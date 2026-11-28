@@ -131,6 +131,13 @@ describe("tool-options lot 2 (T15)", () => {
   });
 });
 
+describe("tool-options OG71 : Tracé sur grille", () => {
+  it("OG71 : sectionsFor trace : les sections d'une ligne fermée, sans Angles ; le panneau s'ouvre avec le Tracé", () => {
+    expect(sectionsFor("trace" as never, [], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+    expect(sectionsFor("trace" as never, [], false, "#ff0000")).toContain("fillStyle");
+    expect(showsPanel("trace" as never, 0, false)).toBe(true);
+  });
+});
 describe("tool-options : losange et ligne fermée (OG12 lot 2a)", () => {
   const sh = (shape: string, extra: object = {}): ElementView =>
     ({ id: "x", kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color: "#000", width: 4 }, shape: { shape, w: 10, h: 10, fill: "#fff", ...extra } }) as unknown as ElementView;
