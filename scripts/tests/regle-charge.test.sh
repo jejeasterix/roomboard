@@ -383,12 +383,13 @@ echo "$out" | grep -q LIBRE_APRES || ko "sccache rendu : le démon retient le ve
 [ "$(grep -c -- '--stop-server' "$T/sccache.log")" -eq 1 ] || ko "sccache rendu : $(grep -c -- '--stop-server' "$T/sccache.log") arrêts au lieu de 1 (rendu puis sortie)"
 for p in $(cat "$T/sccache-pids" 2>/dev/null); do kill "$p" 2>/dev/null; done; rm -f "$T"/sccache-demon-* "$T/sccache-pids"
 
-# 10 d. Repli : le serveur ne démarre pas, ou ne répond pas, ou sccache est absent : aucun wrapper, la commande part, code 0.
+# 10 d. Repli : le serveur ne démarre pas, ou le binaire échoue sur --show-stats, ou sccache est absent : aucun wrapper, la commande part, code 0.
 out=$(FAUX_ECHECS=9 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"'); rc=$?
 echo "$out" | grep -q "W=vide" || ko "repli (démarrage KO) : wrapper posé ($out)"
 echo "$out" | grep -q "sccache ne répond pas, compilation sans cache" || ko "repli (démarrage KO) : message absent ($out)"
 [ "$rc" -eq 0 ] || ko "repli (démarrage KO) : la commande n'est pas partie ($rc)"
 [ "$(grep -c -- '--start-server' "$T/sccache.log")" -eq 3 ] || ko "repli (démarrage KO) : 3 essais attendus"
+grep -q -- '--stop-server' "$T/sccache.log" && ko "repli (démarrage KO) : un arrêt a été demandé alors qu'aucun serveur n'est le nôtre"
 out=$(FAUX_STATS_KO=1 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"'); rc=$?
 echo "$out" | grep -q "W=vide" || ko "repli (pas de réponse) : wrapper posé ($out)"
 [ "$rc" -eq 0 ] || ko "repli (pas de réponse) : la commande n'est pas partie ($rc)"
@@ -411,7 +412,7 @@ echo "$out" | grep -q "W=$T/homesc/.local/bin/sccache" || ko "sccache hors PATH 
 rm -f "$T"/sccache-demon-* "$T/homesc/.local/bin/sccache"
 out=$(RUSTC_WRAPPER=/bin/true sc bash -c 'echo "W=$RUSTC_WRAPPER"')
 echo "$out" | grep -q "W=/bin/true" || ko "RUSTC_WRAPPER donné écrasé ($out)"
-grep -q -- '--start-server' "$T/sccache.log" && ko "RUSTC_WRAPPER donné : un serveur a été démarré"
+grep -q -- '--start-server' "$T/sccache.log" 2>/dev/null && ko "RUSTC_WRAPPER donné : un serveur a été démarré"
 out=$(SC_SANS=1 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"')
 echo "$out" | grep -q "W=vide" || ko "ROOMBOARD_SANS_SCCACHE : wrapper posé ($out)"
 [ -e "$T/sccache.log" ] && ko "ROOMBOARD_SANS_SCCACHE : sccache appelé"

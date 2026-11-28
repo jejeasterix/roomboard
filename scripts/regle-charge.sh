@@ -127,10 +127,12 @@ regle_charge_rendre() { # rend le verrou pris par regle_de_charge, à la fin de 
 
 regle_charge_sccache_arreter() { # affiche les compteurs du cache, arrête le serveur de cette passe, retire le wrapper ; sans effet si cette passe n'a pas branché le cache (OG48)
   [ -n "${REGLE_SCCACHE:-}" ] || return 0
-  "$REGLE_SCCACHE" --show-stats 2>/dev/null |
+  local g=''
+  command -v timeout >/dev/null && g='timeout 20' # un serveur figé ne doit pas bloquer le rendu du verrou
+  $g "$REGLE_SCCACHE" --show-stats 2>/dev/null |
     grep -E '^(Compile requests executed|Cache hits|Cache misses|Cache hits rate|Non-cacheable compilations) +[0-9]' |
     tr -s ' ' | sed 's/^/règle de charge : sccache : /' || true # pipefail : aucune ligne ne doit arrêter la passe
-  "$REGLE_SCCACHE" --stop-server >/dev/null 2>&1 || true
+  $g "$REGLE_SCCACHE" --stop-server >/dev/null 2>&1 || true
   unset RUSTC_WRAPPER SCCACHE_SERVER_PORT
   REGLE_SCCACHE=''
 }
@@ -150,13 +152,14 @@ regle_charge_sccache() { # OG48 : pose RUSTC_WRAPPER si sccache démarre et rép
   export SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT
   local garde=''
   command -v timeout >/dev/null && garde='timeout 60'
+  # Un démarrage raté n'arrête rien : sur un port déjà pris, le serveur qui l'occupe est celui d'une autre passe.
   # Un port libre au hasard : un serveur par passe. Le serveur démarre SANS le descripteur 9 (le verrou) : un démon qui
   # le garderait ouvert retiendrait le verrou après la fin de la passe.
   for i in 1 2 3; do
     port=$((20000 + RANDOM % 20000))
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then continue; fi
-    if SCCACHE_SERVER_PORT=$port $garde "$bin" --start-server >/dev/null 2>&1 9>&- &&
-       SCCACHE_SERVER_PORT=$port $garde "$bin" --show-stats >/dev/null 2>&1 9>&-; then
+    SCCACHE_SERVER_PORT=$port $garde "$bin" --start-server >/dev/null 2>&1 9>&- || continue
+    if SCCACHE_SERVER_PORT=$port $garde "$bin" --show-stats >/dev/null 2>&1 9>&-; then
       export SCCACHE_SERVER_PORT=$port RUSTC_WRAPPER=$bin
       REGLE_SCCACHE=$bin
       echo "règle de charge : cache Rust sccache ($bin, port $port, $SCCACHE_DIR, $SCCACHE_CACHE_SIZE)"
@@ -164,7 +167,7 @@ regle_charge_sccache() { # OG48 : pose RUSTC_WRAPPER si sccache démarre et rép
       [ -n "$(trap -p EXIT)" ] || trap 'regle_charge_sccache_arreter' EXIT
       return 0
     fi
-    SCCACHE_SERVER_PORT=$port "$bin" --stop-server >/dev/null 2>&1 9>&- || true
+    SCCACHE_SERVER_PORT=$port $garde "$bin" --stop-server >/dev/null 2>&1 9>&- || true # démarré par nous, mais muet
   done
   echo "règle de charge : sccache ne répond pas, compilation sans cache"
 }
