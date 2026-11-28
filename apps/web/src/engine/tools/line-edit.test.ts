@@ -139,7 +139,7 @@ describe("Modifier les points (OG12 T9)", () => {
     expect(runs).toEqual([]);
   });
 
-  it("au doigt : portée 22 px", () => {
+  it("au doigt : portée 24 px (OG71, D32)", () => {
     const t = setup({ touch: true });
     t.editor.begin(1, [at(20, 0)]);
     t.editor.close(1, "end");
@@ -148,6 +148,102 @@ describe("Modifier les points (OG12 T9)", () => {
     m.editor.begin(1, [at(20, 0)]);
     m.editor.close(1, "end");
     expect(m.editor.selectedPoints()).toEqual([]);
+    const u = setup({ touch: true });
+    u.editor.begin(1, [at(23, 0)]);
+    u.editor.close(1, "end");
+    expect(u.editor.selectedPoints()).toEqual([0]);
+  });
+});
+
+describe("Modifier les points : retouche du Tracé (OG71 T8)", () => {
+  const grid = (s: number) => ({
+    visible: true, snap: true, above: false,
+    levels: [{ kind: "squares", spacingX: s, spacingY: s, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }],
+  });
+  const withGrid = <T extends ReturnType<typeof setup>>(t: T, s: number): T => {
+    t.doc.apply({ type: "SetGrid", page: t.doc.pageIds()[0]!, grid: grid(s) });
+    return t;
+  };
+
+  it("S5, D32 : un toucher sur un « + » insère le milieu aimanté, une SetLinePoints ; le sommet inséré est choisi", () => {
+    const t = withGrid(setup({ touch: true }), 40);
+    t.editor.begin(1, [at(100, 0)]);
+    t.editor.close(1, "end");
+    expect(t.runs).toEqual([{ type: "SetLinePoints", id: t.id, points: [0, 0, 120, 0, 200, 0], start: null, end: null }]);
+    expect(t.editor.selectedPoints()).toEqual([1]);
+  });
+
+  it("S5, D32, H-16 : côté d'une case : le milieu aimanté retomberait sur un bout, le milieu brut est inséré", () => {
+    const t = withGrid(setup({ touch: true }), 200);
+    t.editor.begin(1, [at(100, 0)]);
+    t.editor.close(1, "end");
+    expect(t.runs).toEqual([{ type: "SetLinePoints", id: t.id, points: [0, 0, 100, 0, 200, 0], start: null, end: null }]);
+  });
+
+  it("D32 : un glisser qui pose un sommet sur son voisin n'écrit rien", () => {
+    const t = withGrid(setup({ inner: [100, 0] }), 50);
+    t.editor.begin(1, [at(100, 0)]);
+    t.editor.extend(1, [at(190, 0)], []);
+    t.editor.close(1, "end");
+    expect(t.runs).toEqual([]);
+  });
+
+  it("S5, D33 : appui long de 500 ms sur un sommet : retiré, une SetLinePoints ; le relâché n'écrit rien de plus", () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ inner: [50, 0, 100, 0], touch: true });
+      t.editor.begin(1, [at(50, 0)]);
+      vi.advanceTimersByTime(499);
+      expect(t.runs).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(t.runs).toEqual([{ type: "SetLinePoints", id: t.id, points: [0, 0, 100, 0, 200, 0], start: null, end: null }]);
+      t.editor.close(1, "end");
+      expect(t.runs).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("S5, D33 : appui long refusé à 3 points (ligne ouverte) et à 3 sommets (ligne fermée) : rien d'écrit, l'objet reste", () => {
+    vi.useFakeTimers();
+    try {
+      const a = setup({ inner: [100, 80], touch: true });
+      a.editor.begin(1, [at(100, 80)]);
+      vi.advanceTimersByTime(600);
+      a.editor.close(1, "end");
+      expect(a.runs).toEqual([]);
+      const b = setup({ closed: [[0, 0], [100, 0], [100, 50]], touch: true });
+      b.editor.begin(1, [at(100, 0)]);
+      vi.advanceTimersByTime(600);
+      b.editor.close(1, "end");
+      expect(b.runs).toEqual([]);
+      expect(b.exit).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("D33 : au doigt, un sommet ne glisse qu'au-delà de 8 px d'écran et le glisser annule l'appui long ; à la souris, 2 px suffisent", () => {
+    vi.useFakeTimers();
+    try {
+      const a = setup({ inner: [50, 0, 100, 0], touch: true });
+      a.editor.begin(1, [at(50, 0)]);
+      a.editor.extend(1, [at(55, 0)], []);
+      a.editor.close(1, "end");
+      expect(a.runs).toEqual([]);
+      a.editor.begin(2, [at(50, 0)]);
+      a.editor.extend(2, [at(50, 30)], []);
+      vi.advanceTimersByTime(600);
+      a.editor.close(2, "end");
+      expect(a.runs).toEqual([{ type: "SetLinePoints", id: a.id, points: [0, 0, 50, 30, 100, 0, 200, 0], start: null, end: null }]);
+      const m = setup({ inner: [50, 0, 100, 0] });
+      m.editor.begin(1, [at(50, 0)]);
+      m.editor.extend(1, [at(50, 3)], []);
+      m.editor.close(1, "end");
+      expect(m.runs).toEqual([{ type: "SetLinePoints", id: m.id, points: [0, 0, 50, 3, 100, 0, 200, 0], start: null, end: null }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
