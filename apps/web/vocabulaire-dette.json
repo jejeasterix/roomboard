@@ -1,1 +1,9 @@
-[]
+[
+  {"fichier": "apps/web/src/core/api.ts", "texte": "ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages", "mot": "objet"},
+  {"fichier": "apps/web/src/core/api.ts", "texte": "ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page", "mot": "objet"},
+  {"fichier": "apps/web/src/core/api.ts", "texte": "groupe invalide (au moins deux objets ou groupes d'une même page, ids connus attendus)", "mot": "objet"},
+  {"fichier": "apps/web/src/core/api.ts", "texte": "objet 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)", "mot": "objet"},
+  {"fichier": "apps/web/src/platform/board-list.ts", "texte": "fichier de tableau trop gros (plus de 100 000 objets)", "mot": "objet"},
+  {"fichier": "apps/web/src/platform/board-list.ts", "texte": "objet illisible ignoré", "mot": "objet"},
+  {"fichier": "apps/web/src/platform/board-list.ts", "texte": "objets illisibles ignorés", "mot": "objet"}
+]

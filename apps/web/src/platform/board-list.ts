@@ -7,12 +7,10 @@
 import type { Matrix, ShapeKind, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
-// vocabulaire : copie exacte d'un message du cœur Rust, comparée par le code ou les contrats ; réécrite avec le Rust (hors OH22, ligne 321 du canal Outillage)
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 objets)";
 /** D16 : borne par fichier (`.ubz` : toutes pages ensemble). */
 export const BOARD_MAX_OBJECTS = 100_000;
 /** Libellés (singulier, pluriel) des objets illisibles, que la page et le lecteur Rust écrivent à l'identique. */
-// vocabulaire : copie exacte d'un message du cœur Rust, comparée par le code ou les contrats ; réécrite avec le Rust (hors OH22, ligne 321 du canal Outillage)
 export const SKIPPED_LABEL = ["objet illisible ignoré", "objets illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
