@@ -6,7 +6,7 @@ import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFi
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { OfficeConvertError } from "../../web/src/platform/office-import";
 import { main } from "./main";
 import { BINARY_MISSING, convertOfficeFile, NO_SOFFICE, officeBinary, processCommands } from "./office-node";
@@ -86,8 +86,12 @@ describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
     const { dir, cache, env } = scratch();
     const src = join(dir, "diapos.pptx");
     copyFileSync(join(FIX, "diapos.pptx"), src);
+    // OH39 : tmpdir propre au test, sinon un `roomboard-office-*` de office-node.test.ts (autre worker) compte comme reste.
+    vi.stubEnv("TMPDIR", dir);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
     const temp = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith("roomboard-office-"));
-    const before = new Set(temp());
     const onInterrupt = vi.fn();
     const pending = convertOfficeFile(src, env, onInterrupt).then(
       () => "converti",
@@ -102,7 +106,7 @@ describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
     expect(onInterrupt).toHaveBeenCalledWith("SIGINT", 130);
     for (let i = 0; i < 50 && processesWith(cache).length > 0; i++) await new Promise((r) => setTimeout(r, 100));
     expect(processesWith(cache)).toEqual([]);
-    expect(temp().filter((n) => !before.has(n))).toEqual([]);
+    expect(temp()).toEqual([]);
   });
 });
 
