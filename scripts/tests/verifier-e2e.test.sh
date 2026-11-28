@@ -52,6 +52,8 @@ grep -q "scripts/essais/restes-og27-navigateur.mjs" scripts/verifier.sh || ko "r
 grep -q "scripts/essais/restes-og23-navigateur.mjs" scripts/verifier.sh || ko "restes-og23-navigateur absent de verifier.sh"
 # OG87 (clic fantôme au doigt sur le panneau d'options) : ligne à part, comme OG34.
 grep -q "scripts/essais/clic-fantome-navigateur.mjs" scripts/verifier.sh || ko "clic-fantome-navigateur absent de verifier.sh"
+# OG71 (T11) : essai du Tracé sur grille, ligne à part, après celui du Créateur.
+grep -q "scripts/essais/grille-trace-navigateur.mjs" scripts/verifier.sh || ko "grille-trace-navigateur absent de verifier.sh"
 if grep -E 'essais/.*-navigateur\.mjs.*--captures?' scripts/verifier.sh >/dev/null; then ko "--e2e ne doit passer aucune option de capture"; fi
 # Les essais ne sont lancés que dans le bloc --e2e.
 awk '/essais\/.*-navigateur\.mjs/ && !in_e2e {print "hors bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' scripts/verifier.sh >&2 || ko "un essai navigateur est lancé hors du bloc --e2e"
