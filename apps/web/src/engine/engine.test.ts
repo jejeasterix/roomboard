@@ -3563,6 +3563,48 @@ describe("moteur — OG90 : édition d'un texte depuis l'outil Sélection", () =
     expect(engine.state()).toMatchObject({ tool: "select", selection: [id] });
   });
 
+  it("page changée pendant la saisie : validée, outil Sélection, aucune sélection venue de l'autre page (relecture)", () => {
+    const { engine, doc, text, textTool } = og90();
+    const id = text();
+    const p1 = engine.state().page;
+    engine.run({ type: "AddPage", after: p1 });
+    const p2 = doc.pageIds().find((p) => p !== p1) ?? "";
+    engine.setTool("select");
+    engine.select([id]);
+    engine.key(key("Enter"));
+    expect(engine.showPage(p2)).toBe(true);
+    expect(textTool().editing()).toBeNull();
+    expect(engine.state()).toMatchObject({ page: p2, tool: "select", selection: [] });
+    expect(engine.key(key("Delete"))).toBe(false);
+    expect(doc.element(id)).not.toBeNull();
+  });
+
+  it("Entrée déjà prise par un contrôle (defaultPrevented, role=button) : rien n'est ouvert (relecture)", () => {
+    const { engine, text, opened } = og90();
+    const id = text();
+    engine.setTool("select");
+    engine.select([id]);
+    expect(engine.key(key("Enter", { defaultPrevented: true }))).toBe(false);
+    expect(engine.key({ ...key("Enter"), target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "button" : null) } })).toBe(false);
+    expect(opened).toEqual([]);
+    expect(engine.state().tool).toBe("select");
+  });
+
+  it("texte d'un groupe : double-clic, puis validation : le groupe entier reste sélectionné (relecture)", () => {
+    const { engine, doc, page, text, tap, textTool } = og90();
+    const id = text();
+    const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0] ?? "";
+    doc.apply({ type: "Group", ids: [id, rect] });
+    engine.setTool("select");
+    tap(1, 150, 220, 0);
+    expect([...engine.state().selection].sort()).toEqual([id, rect].sort());
+    tap(2, 152, 221, 150);
+    expect(textTool().editing()?.id).toBe(id);
+    textTool().requestCommit();
+    expect(engine.state().tool).toBe("select");
+    expect([...engine.state().selection].sort()).toEqual([id, rect].sort());
+  });
+
   it("outil changé pendant l'édition : la saisie validée, l'outil choisi reste", () => {
     const { engine, text, textTool } = og90();
     const id = text();

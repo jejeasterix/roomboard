@@ -680,26 +680,33 @@ export function createEngine(deps: EngineDeps): Engine {
     return true;
   }
 
-  /** OG90 : texte ouvert depuis l'outil Sélection (double-clic, Entrée) ; sa saisie validée, retour à Sélection. */
-  let textFromSelect: string | null = null;
+  /** OG90 : sélection d'avant la saisie ouverte depuis l'outil Sélection (double-clic, Entrée), rendue à la validation
+   *  (un texte groupé rend son groupe) ; null : aucune saisie ouverte ainsi. */
+  let textFromSelect: readonly string[] | null = null;
+  /** OG90 : changement de page en cours (`switchTo`) : la saisie validée rend l'outil Sélection, sans sélection. */
+  let switchingPage = false;
 
   /** OG90 : ouvre l'édition du texte `id` par l'outil Texte, comme un clic de cet outil ; false : pas un texte de la page. */
   function enterTextEdit(id: string): boolean {
     const v = doc.element(id);
     if (v?.kind !== "text" || !doc.elementIds(pageId).includes(id) || textTool.editing() !== null) return false;
+    const before = selectTool.selection();
     engine.setTool("text");
     if (!textTool.edit(id)) return false;
-    textFromSelect = id;
+    textFromSelect = before.includes(id) ? [...before] : [id];
     return true;
   }
 
-  /** OG90 : la saisie ouverte par `enterTextEdit` est validée : outil Sélection, le texte sélectionné s'il reste. */
+  /** OG90 : la saisie ouverte par `enterTextEdit` est validée : outil Sélection, la sélection d'avant (ce qui en reste). */
   function backFromText(): void {
-    const id = textFromSelect;
-    if (id === null || tool !== "text" || textTool.editing() !== null) return;
+    const ids = textFromSelect;
+    if (ids === null || tool !== "text" || textTool.editing() !== null) return;
     textFromSelect = null;
     engine.setTool("select");
-    if (doc.elementIds(pageId).includes(id)) selectTool.setSelection([id]);
+    if (!switchingPage) {
+      const present = new Set(doc.elementIds(pageId));
+      selectTool.setSelection(ids.filter((x) => present.has(x)));
+    }
     requestScene();
   }
 
@@ -749,7 +756,12 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Montre une page : gestes abandonnés, caméra de la page quittée gardée (D17, HL3b-7), ajustée si jamais vue. */
   function switchTo(id: string): void {
     closeAll("abort");
-    leaveAll("page");
+    switchingPage = true;
+    try {
+      leaveAll("page");
+    } finally {
+      switchingPage = false;
+    }
     lineEditor?.leave?.("page");
     lineEditor = null;
     stopPreview();
@@ -1439,7 +1451,8 @@ export function createEngine(deps: EngineDeps): Engine {
         return true;
       }
       // OG90 : Entrée sur un seul texte sélectionné (outil Sélection) : son édition, l'équivalent clavier du double-clic.
-      if (enterAction(e) && tool === "select" && lineEditor === null && !imageBusy) {
+      // Une touche déjà prise par un contrôle (carte de la bibliothèque, `role="button"`) n'ouvre rien.
+      if (enterAction(e) && !e.defaultPrevented && e.target?.getAttribute?.("role") !== "button" && tool === "select" && lineEditor === null && !imageBusy) {
         const sel = selectTool.selection();
         if (sel.length === 1 && enterTextEdit(sel[0]!)) return true;
       }
