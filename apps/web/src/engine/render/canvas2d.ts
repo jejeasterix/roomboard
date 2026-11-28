@@ -22,11 +22,12 @@ import type { ModelFrames } from "./model-frames";
 import { GridLinesCache } from "./grid-cache";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
 import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
+import { paintTrace } from "./trace-paint";
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity } from "./renderer";
-import { cornerRadius, dashOf, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
+import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
 export interface PathSink {
@@ -320,6 +321,16 @@ export function arrowhead(
     ctx.beginPath();
     ctx.arc(tipX - ((tipX - fromX) / d) * r, tipY - ((tipY - fromY) / d) * r, r, 0, Math.PI * 2);
     if (kind === "circle") {
+      if (color !== undefined) ctx.fillStyle = color;
+      ctx.fill();
+    }
+    return true;
+  }
+  if (kind === "diamond" || kind === "diamond_outline") {
+    ctx.beginPath();
+    diamondHead(tipX, tipY, fromX, fromY, width).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    if (kind === "diamond") {
       if (color !== undefined) ctx.fillStyle = color;
       ctx.fill();
     }
@@ -872,14 +883,32 @@ export class Canvas2DRenderer implements Renderer {
       ctx.restore();
     }
     this.paintLineChrome(ctx, o, px);
+    // OG71 (D22) : anneau, pastille témoin, halo et élastique du Tracé, au-dessus du chrome des lignes.
+    if (o.trace) paintTrace(ctx, o.trace, zoom);
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points
-   *  (disque de 10 px, milieu de 8 px à demi-opacité) et poignées « + » (disque de 28 px, signe de 12 px au trait de 1,5 px). */
+   *  (disque de 10 px, milieu en « + » de 28 px, OG71 D32) et poignées « + » (disque de 28 px, signe de 12 px au trait de 1,5 px). */
   private paintLineChrome(ctx: CanvasRenderingContext2D, o: EditOverlay, px: number): void {
     const disc = (x: number, y: number, diameter: number): void => {
       ctx.beginPath();
       ctx.arc(x, y, (diameter / 2) * px, 0, Math.PI * 2);
+    };
+    /** « + » des copies liées et des milieux (OG71, D32) : disque de 28 px, signe de 12 px à 1,5 px ; rend `lineWidth` à 1 px. */
+    const plus = (x: number, y: number): void => {
+      ctx.fillStyle = HANDLE_FILL;
+      ctx.lineWidth = px;
+      disc(x, y, 28);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 1.5 * px;
+      ctx.beginPath();
+      ctx.moveTo(x - 6 * px, y);
+      ctx.lineTo(x + 6 * px, y);
+      ctx.moveTo(x, y - 6 * px);
+      ctx.lineTo(x, y + 6 * px);
+      ctx.stroke();
+      ctx.lineWidth = px;
     };
     if (o.bind) {
       const el = this.source.element(o.bind.id);
@@ -917,10 +946,13 @@ export class Canvas2DRenderer implements Renderer {
       ctx.lineWidth = px;
       ctx.strokeStyle = SELECTION_COLOR;
       for (const p of o.points) {
-        const mid = p.kind === "mid";
-        ctx.globalAlpha = mid ? 0.5 : 1;
+        ctx.globalAlpha = 1;
+        if (p.kind === "mid") {
+          plus(p.x, p.y);
+          continue;
+        }
         ctx.fillStyle = p.selected ? SELECTION_COLOR : HANDLE_FILL;
-        disc(p.x, p.y, mid ? 8 : 10);
+        disc(p.x, p.y, 10);
         ctx.fill();
         ctx.stroke();
       }
@@ -929,20 +961,7 @@ export class Canvas2DRenderer implements Renderer {
     if (o.links && o.links.length > 0) {
       ctx.save();
       ctx.strokeStyle = SELECTION_COLOR;
-      for (const k of o.links) {
-        ctx.fillStyle = HANDLE_FILL;
-        ctx.lineWidth = px;
-        disc(k.x, k.y, 28);
-        ctx.fill();
-        ctx.stroke();
-        ctx.lineWidth = 1.5 * px;
-        ctx.beginPath();
-        ctx.moveTo(k.x - 6 * px, k.y);
-        ctx.lineTo(k.x + 6 * px, k.y);
-        ctx.moveTo(k.x, k.y - 6 * px);
-        ctx.lineTo(k.x, k.y + 6 * px);
-        ctx.stroke();
-      }
+      for (const k of o.links) plus(k.x, k.y);
       ctx.restore();
     }
   }

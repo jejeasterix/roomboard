@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
+import { appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -283,6 +283,20 @@ describe("OG12 : lineEditKey, linkedKey, isCtrlKey", () => {
     expect(linkedKey(k("a", { altKey: true, shiftKey: true }))).toBeNull();
     expect(linkedKey(k("ArrowRight", { altKey: true, shiftKey: true, target: { tagName: "INPUT" } as unknown as KeyLike["target"] }))).toBeNull();
   });
+  it("navKey : Alt+flèche seule ; ni Maj, ni Ctrl, ni Cmd, ni champ, ni IME", () => {
+    expect(navKey(k("ArrowRight", { altKey: true }))).toBe("right");
+    expect(navKey(k("ArrowUp", { altKey: true }))).toBe("up");
+    expect(navKey(k("ArrowDown", { altKey: true }))).toBe("down");
+    expect(navKey(k("ArrowLeft", { altKey: true }))).toBe("left");
+    expect(navKey(k("ArrowRight"))).toBeNull();
+    expect(navKey(k("ArrowRight", { altKey: true, shiftKey: true }))).toBeNull();
+    expect(navKey(k("ArrowRight", { altKey: true, ctrlKey: true }))).toBeNull();
+    expect(navKey(k("ArrowRight", { altKey: true, metaKey: true }))).toBeNull();
+    expect(navKey(k("ArrowRight", { altKey: true, isComposing: true }))).toBeNull();
+    expect(navKey(k("a", { altKey: true }))).toBeNull();
+    expect(navKey(k("ArrowRight", { altKey: true, target: { tagName: "INPUT" } as unknown as KeyLike["target"] }))).toBeNull();
+    expect(navKey(k("ArrowRight", { altKey: true, target: { tagName: "BUTTON" } as unknown as KeyLike["target"] }))).toBeNull();
+  });
   it("orderKey inchangé pour Ctrl+↑", () => {
     expect(orderKey(k("ArrowUp", { ctrlKey: true }))).not.toBeNull();
   });
@@ -383,6 +397,9 @@ describe("arrangeKey (OG23, déc. 24)", () => {
       expect(nudgeKey(k("ArrowLeft", { target }))).toBeNull();
     }
   });
+  it("navKey : une touche déjà traitée (defaultPrevented) ne navigue pas", () => {
+    expect(navKey(k("ArrowRight", { altKey: true, defaultPrevented: true }))).toBeNull();
+  });
   it("nudgeKey : une flèche déjà traitée (defaultPrevented) ne déplace rien", () => {
     expect(nudgeKey(k("ArrowLeft", { defaultPrevented: true }))).toBeNull();
   });
@@ -470,6 +487,12 @@ describe("tableKey S11 : déplacer une ligne ou une colonne", () => {
 });
 
 describe("lettres des outils", () => {
+  it("OG71 (D18) : 9 choisit le Tracé sur grille ; jamais avec un modificateur", () => {
+    expect(TOOL_KEYS["9"]).toBe("trace");
+    expect(toolKey(k("9"))).toBe("trace");
+    expect(toolKey(k("9", { ctrlKey: true }))).toBeNull();
+  });
+
   it("toolKey : lettres et chiffres d'Excalidraw libres", () => {
     const m: Record<string, string> = { v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", "1": "select", "2": "rect", "3": "diamond", "4": "ellipse", "5": "arrow", "6": "line", "7": "pen", "8": "text", "0": "eraser" };
     for (const [key, tool] of Object.entries(m)) expect(toolKey(k(key))).toBe(tool);
@@ -478,7 +501,6 @@ describe("lettres des outils", () => {
   it("toolKey : S et G restent aux sélecteurs de couleur ; rien avec modificateur, IME ou champ", () => {
     expect(toolKey(k("s"))).toBeNull();
     expect(toolKey(k("g"))).toBeNull();
-    expect(toolKey(k("9"))).toBeNull();
     expect(toolKey(k("r", { ctrlKey: true }))).toBeNull();
     expect(toolKey(k("r", { metaKey: true }))).toBeNull();
     expect(toolKey(k("r", { altKey: true }))).toBeNull();

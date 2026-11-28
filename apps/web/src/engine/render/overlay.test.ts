@@ -42,6 +42,15 @@ describe("calque d'édition", () => {
   });
 });
 
+describe("OG71 : calque du Tracé", () => {
+  it("OG71 : trace porté par mergeOverlays ; un calque au seul trace n'est pas vide", () => {
+    const t = { ring: { x: 1, y: 2, r: 12 }, witness: null, halo: null, elastic: null };
+    expect(mergeOverlays([{ ...EMPTY_OVERLAY, trace: t }, { ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 1, y1: 1 } }]).trace).toEqual(t);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, trace: t })).toBe(false);
+    expect(isEmptyOverlay(EMPTY_OVERLAY)).toBe(true);
+  });
+});
+
 describe("OG33 lot 2b : poignée de rotation", () => {
   it("mergeOverlays garde rotate et noResize s'ils sont dans une part, les omet sinon", () => {
     const a = { ...EMPTY_OVERLAY, handles: true, rotate: true, noResize: true };
