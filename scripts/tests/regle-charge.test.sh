@@ -63,10 +63,10 @@ kill "$porteur_a" 2>/dev/null; wait "$porteur_a" 2>/dev/null
 tenir "$T/a.lock" 60; porteur_a=$porteur
 tenu_par "$T/a.lock" || ko "fond : a.lock non pris"
 lacher=$T/lacher
-( exec 8>>"$T/c.lock"; flock 8; while [ ! -e "$lacher" ]; do sleep 0.05; done ) 9>&- & pids+=($!)
+( exec 8>>"$T/c.lock"; flock 8; while [ ! -e "$lacher" ]; do sleep 0.2; done ) 9>&- & pids+=($!)
 tenu_par "$T/c.lock" || ko "fond : c.lock non pris"
 ROOMBOARD_ATTENTE_S=5 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie" 2>&1 9>&- & pids+=($!); attendeur=$!
-for _ in $(seq 600); do grep -q "attente de $T/c.lock" "$T/sortie" && break; sleep 0.05; done
+for _ in $(seq 300); do grep -q "attente de $T/c.lock" "$T/sortie" && break; sleep 0.1; done
 grep -q "attente de $T/c.lock" "$T/sortie" || ko "trois pris, charge 5 : pas d'attente sur c.lock ($(cat "$T/sortie"))"
 echo "0.50 12.00 1.50 1/100 1" > "$T/loadavg"
 touch "$lacher"

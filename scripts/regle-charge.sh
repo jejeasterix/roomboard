@@ -73,22 +73,19 @@ regle_de_charge() {
     local tour=0
     for v in "${vs[@]}" $ROOMBOARD_VERROU_3; do mkdir -p "${v%/*}"; done
     while :; do
-      for v in "${vs[@]}"; do
+      # Les verrous du tour, dans l'ordre : 1 et 2, puis le 3 si la charge est sous son seuil à ce moment.
+      attente=("${vs[@]}")
+      if [ -n "$ROOMBOARD_VERROU_3" ] && regle_charge_sous "$os" "$ROOMBOARD_CHARGE_MAX_3"; then
+        attente+=("$ROOMBOARD_VERROU_3")
+      fi
+      for v in "${attente[@]}"; do
         exec 9>>"$v"
         if flock -n 9; then ROOMBOARD_VERROU_TENU=$v; break 2; fi
         exec 9>&-
       done
-      attente=("${vs[@]}")
-      if [ -n "$ROOMBOARD_VERROU_3" ] && regle_charge_sous "$os" "$ROOMBOARD_CHARGE_MAX_3"; then
-        v=$ROOMBOARD_VERROU_3
-        exec 9>>"$v"
-        if flock -n 9; then ROOMBOARD_VERROU_TENU=$v; break; fi
-        exec 9>&-
-        attente+=("$v")
-      fi
       # Attente bloquante (flock -w), un verrou après l'autre : un simple sondage perdrait toujours contre les
-      # ouvriers qui attendent déjà en `flock` bloquant, réveillés les premiers à chaque libération. Le 3 n'entre dans
-      # le tour que si la charge est sous son seuil à ce moment ; une fois ouvert, la charge est relue.
+      # ouvriers qui attendent déjà en `flock` bloquant, réveillés les premiers à chaque libération. Le 3 ouvert, la
+      # charge est relue : elle a pu remonter pendant l'attente.
       v=${attente[tour % ${#attente[@]}]}
       tour=$((tour + 1))
       echo "règle de charge : verrous pris (${attente[*]}), attente de $v, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
