@@ -11,7 +11,7 @@ use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
 use crate::document::Document;
 use crate::element::out_string;
-use crate::geometry::{read_form, world_bounds, world_outline, Bounds, Form};
+use crate::geometry::{finite_points, read_form, world_outline, Bounds, Form};
 use crate::shape::{shape_polygon, shape_ring, ShapeGeom, ShapeKind};
 
 /// Plafond du masque (Q20) : 2²² cellules, 4 Mio.
@@ -57,13 +57,7 @@ fn area2(r: &[[f64; 2]]) -> f64 {
 impl Wall {
     /// `None` sans aucun sommet fini.
     pub fn new(rings: Vec<Vec<f32>>, even_odd: bool) -> Option<Wall> {
-        let bounds = Bounds::of_points(
-            rings
-                .iter()
-                .flat_map(|r| r.as_chunks::<2>().0)
-                .filter(|c| c[0].is_finite() && c[1].is_finite())
-                .map(|c| (f64::from(c[0]), f64::from(c[1]))),
-        )?;
+        let bounds = Bounds::of_points(rings.iter().flat_map(|r| finite_points(r)))?;
         Some(Wall {
             rings,
             even_odd,
@@ -75,14 +69,7 @@ impl Wall {
     fn contours(&self) -> Vec<Contour> {
         self.rings
             .iter()
-            .map(|r| {
-                r.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .filter(|c| c[0].is_finite() && c[1].is_finite())
-                    .map(|c| [f64::from(c[0]), f64::from(c[1])])
-                    .collect::<Contour>()
-            })
+            .map(|r| finite_points(r).map(|(x, y)| [x, y]).collect::<Contour>())
             .filter(|c| c.len() >= 3)
             .collect()
     }
@@ -820,7 +807,7 @@ impl Document {
                             continue;
                         }
                         let geom = self.form_geom(&txn, &e, form);
-                        if let Some(b) = geom.and_then(|g| world_bounds(&g.transform, &g.outline)) {
+                        if let Some(b) = geom.and_then(|g| g.world_bounds()) {
                             let (x0, y0, x1, y1) =
                                 (b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32);
                             walls.extend(Wall::new(
@@ -1438,7 +1425,7 @@ mod tests {
         assert!((min_x - 300.0).abs() < 1e-3, "{min_x}");
     }
 
-    /// Garde du patron écarté (`element_geom`, `query.rs:136-210`, parcouru par `geoms`, `query.rs:211-226`) : un
+    /// Garde du patron écarté (`element_geom` de `geometry.rs`, parcouru par `geoms` de `query.rs`) : un
     /// rectangle non rempli est un anneau pair-impair (Q8), pas le polygone plein `shape_polygon` ; un clic dedans pose
     /// un `fill` bordé par le côté intérieur du trait (−½ épaisseur). Sous ce patron, le clic tomberait dans le polygone
     /// plein : `OnWall`, aucune étape. Un rectangle rempli, lui, reste un bloc plein : clic dedans, aucune étape.

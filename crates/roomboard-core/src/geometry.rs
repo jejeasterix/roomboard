@@ -57,15 +57,18 @@ impl Bounds {
     }
 }
 
+/// Sommets finis d'un contour à plat (paires x, y), en f64 ; les sommets non finis (séparateurs) sont sautés.
+pub(crate) fn finite_points(poly: &[f32]) -> impl Iterator<Item = (f64, f64)> + '_ {
+    poly.as_chunks::<2>()
+        .0
+        .iter()
+        .filter(|c| c[0].is_finite() && c[1].is_finite())
+        .map(|c| (f64::from(c[0]), f64::from(c[1])))
+}
+
 /// Boîte monde d'un contour local ; les sommets non finis (séparateurs éventuels) sont ignorés.
 pub(crate) fn world_bounds(t: &Transform, poly: &[f32]) -> Option<Bounds> {
-    Bounds::of_points(
-        poly.as_chunks::<2>()
-            .0
-            .iter()
-            .filter(|c| c[0].is_finite() && c[1].is_finite())
-            .map(|c| apply_transform(t, f64::from(c[0]), f64::from(c[1]))),
-    )
+    Bounds::of_points(finite_points(poly).map(|(x, y)| apply_transform(t, x, y)))
 }
 
 /// Contour local porté en monde ; les sommets non finis (séparateurs) sont recopiés tels quels, pour que la règle
@@ -83,18 +86,6 @@ pub(crate) fn world_outline(t: &Transform, poly: &[f32]) -> Vec<f32> {
     out
 }
 
-/// Genre d'un élément à boîte (0, 0)-(w, h).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BoxKind {
-    Text,
-    Image,
-    Table,
-    Media,
-    Model3d,
-    /// Élément inconnu (K8), ou tableau, média, objet 3D, `fill` mal formé (T2, M7, X10, Q11).
-    Unknown,
-}
-
 /// Forme lue d'un élément : ce que les aiguillages par type d'élément en tirent.
 pub(crate) enum Form {
     Stroke {
@@ -108,11 +99,14 @@ pub(crate) enum Form {
         shape: ShapeFields,
     },
     Fill(FillFields),
+    /// Boîte (0, 0)-(w, h) : texte, image, tableau, média, objet 3D, et boîte inconnue (élément inconnu, K8, ou
+    /// tableau, média, objet 3D, `fill` mal formé, T2, M7, X10, Q11) ; `anonymous` : texte et image, qui gardent leur
+    /// géométrie sans `id` lisible.
     Boxed {
-        kind: BoxKind,
         transform: Transform,
         w: f64,
         h: f64,
+        anonymous: bool,
     },
 }
 
@@ -120,77 +114,76 @@ pub(crate) enum Form {
 fn unknown_box<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
     let (transform, u) = unknown_view(txn, e)?;
     Some(Form::Boxed {
-        kind: BoxKind::Unknown,
         transform,
         w: u.w,
         h: u.h,
+        anonymous: false,
     })
 }
 
-fn boxed(kind: BoxKind, (transform, w, h): (Transform, f64, f64)) -> Form {
+fn boxed((transform, w, h): (Transform, f64, f64), anonymous: bool) -> Form {
     Form::Boxed {
-        kind,
         transform,
         w,
         h,
+        anonymous,
     }
 }
 
 /// Forme d'un élément par son `kind` ; `None` pour un trait, une forme, un texte ou une image mal formés. Tableau,
 /// média, objet 3D, `fill` mal formés et `kind` inconnu, absent ou non textuel : la boîte inconnue.
 pub(crate) fn read_form<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
-    read(txn, e, true)
-}
-
-/// `read_form` réduite aux formes et aux éléments à boîte connus (accroche, bord du pot) : un trait, un `fill`, un
-/// élément inconnu ou mal formé rendent `None` sans que leurs points ou leurs anneaux soient lus.
-pub(crate) fn read_box_form<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
-    read(txn, e, false)
-}
-
-fn read<T: ReadTxn>(txn: &T, e: &MapRef, all: bool) -> Option<Form> {
     let kind = out_string(e.get(txn, "kind"));
-    let known = match kind.as_deref() {
-        Some("stroke") if all => {
+    match kind.as_deref() {
+        Some("stroke") => {
             let (transform, style, points) = read_stroke(txn, e)?;
-            return Some(Form::Stroke {
+            Some(Form::Stroke {
                 transform,
                 style,
                 points,
                 constant: constant_ink(txn, e),
-            });
+            })
         }
-        Some("shape") => {
+        Some(k @ ("shape" | "text" | "image")) => read_known_box(txn, e, k),
+        Some(k) if k == FILL_KIND => read_fill(txn, e)
+            .map(Form::Fill)
+            .or_else(|| unknown_box(txn, e)),
+        k => k
+            .and_then(|k| read_known_box(txn, e, k))
+            .or_else(|| unknown_box(txn, e)),
+    }
+}
+
+/// Forme ou élément à boîte connu (accroche, bord du pot) ; `None` pour un trait, un `fill`, un élément inconnu ou mal
+/// formé, sans que leurs points ou leurs anneaux soient lus.
+pub(crate) fn read_box_form<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
+    read_known_box(txn, e, out_string(e.get(txn, "kind"))?.as_str())
+}
+
+fn read_known_box<T: ReadTxn>(txn: &T, e: &MapRef, kind: &str) -> Option<Form> {
+    match kind {
+        "shape" => {
             let shape = read_shape(txn, e)?;
             let transform = out_transform(e.get(txn, "transform"))?;
-            return Some(Form::Shape { transform, shape });
+            Some(Form::Shape { transform, shape })
         }
-        Some("text") => {
+        "text" => {
             let t = read_text(txn, e)?;
             let transform = out_transform(e.get(txn, "transform"))?;
-            return Some(boxed(BoxKind::Text, (transform, t.box_width, t.box_height)));
+            Some(boxed((transform, t.box_width, t.box_height), true))
         }
-        Some("image") => {
-            // C5 (I8) : boîte affichée (rognage, quarts de tour).
-            let (transform, i) = read_image(txn, e)?;
+        // C5 (I8) : boîte affichée (rognage, quarts de tour).
+        "image" => read_image(txn, e).map(|(t, i)| {
             let (w, h) = i.display_size();
-            return Some(boxed(BoxKind::Image, (transform, w, h)));
+            boxed((t, w, h), true)
+        }),
+        k if k == TABLE_KIND => {
+            table::read_raw(txn, e).map(|t| boxed((t.transform, t.width(), t.height()), false))
         }
-        Some(k) if k == TABLE_KIND => table::read_raw(txn, e)
-            .map(|t| boxed(BoxKind::Table, (t.transform, t.width(), t.height()))),
-        Some(k) if k == MEDIA_KIND => {
-            read_media(txn, e).map(|(t, m)| boxed(BoxKind::Media, (t, m.w, m.h)))
-        }
-        Some(k) if k == MODEL3D_KIND => {
-            read_model3d(txn, e).map(|(t, m)| boxed(BoxKind::Model3d, (t, m.w, m.h)))
-        }
-        Some(k) if k == FILL_KIND && all => read_fill(txn, e).map(Form::Fill),
+        k if k == MEDIA_KIND => read_media(txn, e).map(|(t, m)| boxed((t, m.w, m.h), false)),
+        k if k == MODEL3D_KIND => read_model3d(txn, e).map(|(t, m)| boxed((t, m.w, m.h), false)),
         _ => None,
-    };
-    if !all {
-        return known;
     }
-    known.or_else(|| unknown_box(txn, e))
 }
 
 impl Form {
@@ -208,7 +201,7 @@ impl Form {
     pub(crate) fn needs_id(&self) -> bool {
         match self {
             Form::Stroke { .. } | Form::Shape { .. } => false,
-            Form::Boxed { kind, .. } => !matches!(kind, BoxKind::Text | BoxKind::Image),
+            Form::Boxed { anonymous, .. } => !anonymous,
             Form::Fill(_) => true,
         }
     }
@@ -222,6 +215,13 @@ pub(crate) struct Geom {
     pub outline: Rc<[f32]>,
     /// Anneaux locaux d'un `fill` (C8, Q13), extérieur d'abord ; vide pour tout autre genre.
     pub rings: Vec<Vec<f32>>,
+}
+
+impl Geom {
+    /// Boîte monde du contour.
+    pub(crate) fn world_bounds(&self) -> Option<Bounds> {
+        world_bounds(&self.transform, &self.outline)
+    }
 }
 
 impl Document {
@@ -277,6 +277,7 @@ mod characterization {
 
     use yrs::{Any, Array, In, Map, MapPrelim};
 
+    use super::Bounds;
     use crate::asset::AssetRef;
     use crate::commands::Command;
     use crate::document::Document;
@@ -284,7 +285,6 @@ mod characterization {
     use crate::linear::{bind_box, LineInit};
     use crate::media::MediaType;
     use crate::model3d::{Model3dFormat, DEFAULT_PITCH, DEFAULT_YAW};
-    use crate::query::Bounds;
     use crate::shape::ShapeKind;
 
     const PNG: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -347,7 +347,7 @@ mod characterization {
         .expect("matrice");
     }
 
-    fn raw(d: &Document, p: &str, fields: Vec<(&str, In)>) {
+    pub(super) fn raw(d: &Document, p: &str, fields: Vec<(&str, In)>) {
         let elements = {
             let txn = d.read();
             d.page_elements(&txn, p).expect("page")
@@ -948,4 +948,126 @@ mod characterization {
         "Bounds { x0: 640.0, y0: 920.0, x1: 730.0, y1: 1010.0 } eo=false rings=[8] fnv=392d15a08e6379b1\n",
         "Bounds { x0: 337.5226135253906, y0: 1178.636474609375, x1: 522.4959106445313, y1: 1261.1884765625 } eo=false rings=[104] fnv=83aadfca500628ff\n",
     );
+}
+
+#[cfg(test)]
+mod malformed_and_anonymous {
+    //! Complément de la caractérisation (relecture OG40) : trait et image mal formés n'ont aucune géométrie (ni boîte
+    //! inconnue) ; forme et texte sans `id` gardent la leur, sous l'id vide. Valeurs relevées sur le code d'avant OG40.
+    use yrs::{Any, In};
+
+    use super::characterization::raw;
+    use super::Bounds;
+    use crate::document::Document;
+    use crate::element::transform_to_any;
+    use crate::linear::bind_box;
+
+    fn at(x: f64, y: f64) -> In {
+        In::Any(transform_to_any(&[1.0, 0.0, 0.0, 1.0, x, y]))
+    }
+
+    fn num(v: f64) -> In {
+        In::Any(Any::from(v))
+    }
+
+    fn doc() -> (Document, String) {
+        let d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        raw(
+            &d,
+            &p,
+            vec![
+                ("id", "bad-stroke".into()),
+                ("kind", "stroke".into()),
+                ("transform", at(100.0, 100.0)),
+                ("w", num(50.0)),
+                ("h", num(50.0)),
+            ],
+        );
+        raw(
+            &d,
+            &p,
+            vec![
+                ("id", "bad-image".into()),
+                ("kind", "image".into()),
+                ("transform", at(300.0, 100.0)),
+                ("w", num(50.0)),
+                ("h", num(50.0)),
+            ],
+        );
+        raw(
+            &d,
+            &p,
+            vec![
+                ("kind", "shape".into()),
+                ("shape", "rect".into()),
+                ("transform", at(500.0, 100.0)),
+                ("w", num(80.0)),
+                ("h", num(40.0)),
+                ("color", "#000000".into()),
+                ("width", num(2.0)),
+            ],
+        );
+        raw(
+            &d,
+            &p,
+            vec![
+                ("kind", "text".into()),
+                ("transform", at(700.0, 100.0)),
+                ("color", "#000000".into()),
+                ("size", num(20.0)),
+                ("boxWidth", num(90.0)),
+                ("boxHeight", num(30.0)),
+                ("content", In::from(yrs::TextPrelim::new("abc"))),
+            ],
+        );
+        (d, p)
+    }
+
+    #[test]
+    fn malformed_stroke_and_image_have_no_geometry() {
+        let (d, p) = doc();
+        for (id, x) in [("bad-stroke", 125.0), ("bad-image", 325.0)] {
+            let one = [id.to_string()];
+            assert_eq!(d.bounds(&one), None, "{id}");
+            assert_eq!(d.snap_box(&one), None, "{id}");
+            let txn = d.read();
+            let e = d.find_element(&txn, id).expect("élément").element;
+            assert!(bind_box(&txn, &e).is_none(), "{id}");
+            drop(txn);
+            assert_eq!(d.hit_test(&p, x, 125.0, 3.0), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn shape_and_text_without_id_keep_their_geometry() {
+        let (d, p) = doc();
+        assert_eq!(d.hit_test(&p, 501.0, 120.0, 3.0), Some(String::new()));
+        assert_eq!(d.hit_test(&p, 745.0, 115.0, 3.0), Some(String::new()));
+        let all = Bounds {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 2000.0,
+            y1: 2000.0,
+        };
+        assert_eq!(d.ids_in_rect(&p, all), vec![String::new(), String::new()]);
+    }
+
+    #[cfg(feature = "zone")]
+    #[test]
+    fn walls_skip_malformed_and_anonymous_boxes() {
+        let (d, p) = doc();
+        let walls: Vec<(Bounds, bool)> = d
+            .zone_walls(&p)
+            .into_iter()
+            .map(|w| (w.bounds, w.even_odd))
+            .collect();
+        let ring = Bounds {
+            x0: 499.0,
+            y0: 99.0,
+            x1: 581.0,
+            y1: 141.0,
+        };
+        assert_eq!(walls, vec![(ring, true)]);
+    }
 }

@@ -16,7 +16,7 @@ use crate::element::{
     transform_to_any, Transform,
 };
 use crate::fill::set_or_remove;
-use crate::geometry::{read_box_form, Bounds, Form};
+use crate::geometry::{read_box_form, Form};
 use crate::shape::ShapeKind;
 
 /// Plafond des points intérieurs (H8) ; `SetLinePoints` en admet deux de plus (les extrémités).
@@ -652,9 +652,13 @@ impl LinkDir {
 
 /// Boîte monde alignée d'une boîte d'accroche.
 fn world_box(b: &BindBox) -> (f64, f64, f64, f64) {
-    let c = [(0.0, 0.0), (b.w, 0.0), (b.w, b.h), (0.0, b.h)];
-    Bounds::of_points(c.map(|(x, y)| apply_transform(&b.t, x, y)))
-        .map_or((0.0, 0.0, 0.0, 0.0), |r| (r.x0, r.y0, r.x1, r.y1))
+    let c =
+        [(0.0, 0.0), (b.w, 0.0), (b.w, b.h), (0.0, b.h)].map(|(x, y)| apply_transform(&b.t, x, y));
+    let xs = c.map(|p| p.0);
+    let ys = c.map(|p| p.1);
+    let min = |v: [f64; 4]| v.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = |v: [f64; 4]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    (min(xs), min(ys), max(xs), max(ys))
 }
 
 impl Document {

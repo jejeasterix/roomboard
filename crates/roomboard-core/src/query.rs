@@ -124,15 +124,14 @@ impl Document {
     pub fn ids_in_rect(&self, page: &str, rect: Bounds) -> Vec<String> {
         self.geoms(page, false)
             .into_iter()
-            .filter(|g| world_bounds(&g.transform, &g.outline).is_some_and(|b| rect.contains(&b)))
+            .filter(|g| g.world_bounds().is_some_and(|b| rect.contains(&b)))
             .map(|g| g.id)
             .collect()
     }
 
-    /// Boîte monde du contour d'un élément déjà en main, sans recherche par `id` (C8 : `zone_walls`).
+    /// Boîte monde du contour d'un élément déjà en main, sans recherche par `id` (cases liées d'un tableau).
     pub(crate) fn element_bounds<T: ReadTxn>(&self, txn: &T, e: &MapRef) -> Option<Bounds> {
-        let g = self.element_geom(txn, e)?;
-        world_bounds(&g.transform, &g.outline)
+        self.element_geom(txn, e)?.world_bounds()
     }
 
     /// Union des boîtes monde que `rule` donne aux éléments `ids` ; ids inconnus ignorés, `None` si aucun.
@@ -162,9 +161,7 @@ impl Document {
             Form::Shape { transform, shape } => {
                 world_bounds(&transform, &box_polygon(shape.w, shape.h))
             }
-            form => self
-                .form_geom(&txn, e, form)
-                .and_then(|g| world_bounds(&g.transform, &g.outline)),
+            form => self.form_geom(&txn, e, form)?.world_bounds(),
         })
     }
 }
