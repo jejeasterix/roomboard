@@ -99,9 +99,9 @@ export function smartNotebookZip(zip) {
     '<rect x="0" y="0" width="100%" height="100%" fill="#dffffb"/>' +
       '<g class="background"><image x="0" y="0" width="800" height="600" xlink:href="images/fond.png"/></g>' +
       '<g class="foreground">' +
-      '<g class="group"><ellipse cx="150" cy="120" rx="60" ry="40" fill="#ffc0cb" stroke="#000000" stroke-width="3"/><rect x="60" y="180" width="180" height="40" fill="#ffc0cb"/></g>' +
-      '<path fill-rule="evenodd" d="M500.00 100.00 L700.00 100.00 L700.00 200.00 L500.00 200.00 z" fill="#388e8e" stroke="#000000" stroke-width="3"/>' +
-      '<text transform="translate(50,300) rotate(0,150,30) scale(1.000,1.000)" editwidth="300.00" editheight="62.00" forcewidth="1">' +
+      '<g class="group"><ellipse cx="150" cy="200" rx="60" ry="40" fill="#ffc0cb" stroke="#000000" stroke-width="3"/><rect x="60" y="250" width="180" height="30" fill="#ffc0cb"/></g>' +
+      '<path fill-rule="evenodd" d="M500.00 250.00 L700.00 250.00 L700.00 350.00 L500.00 350.00 z" fill="#388e8e" stroke="#000000" stroke-width="3"/>' +
+      '<text transform="translate(50,320) rotate(0,150,30) scale(1.000,1.000)" editwidth="300.00" editheight="62.00" forcewidth="1">' +
       `<tspan justification="left" bullet="0">${line("26.00", "ligne un")}</tspan><tspan justification="left" bullet="0">${line("57.00", "ligne deux")}</tspan>` +
       "</text></g>",
   );

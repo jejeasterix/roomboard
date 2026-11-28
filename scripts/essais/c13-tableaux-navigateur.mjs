@@ -402,19 +402,20 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
 
   // OG93 : page SMART fidèle : un objet par élément (aucun groupe de page), fond image, texte de deux lignes modifiable,
   // forme déplacée seule. Gestes : un appui (clic) sur la forme puis un glisser au pointeur ; clavier : flèches (OG93).
-  await page.click(item("select"));
   await drop("fidele.notebook", smartNotebookZip(zipSync), 4);
+  await page.click(item("select"));
+  await fr();
   check((await lastTab()).includes("fidele.roomboard"), 'OG93 : .notebook SMART : onglet fidele.roomboard, data-elements="4"');
   const nbOrange = await (async () => {
     const c0 = await camera();
     return inkIn(page, [1000 * c0.zoom + c0.tx, 900 * c0.zoom + c0.ty, 1100 * c0.zoom + c0.tx, 1000 * c0.zoom + c0.ty], { rgb: [255, 128, 0], tol: 30 });
   })();
   check(nbOrange > 50, `OG93 : fond image du calque de fond posé sous la page (${nbOrange} pixels orange)`);
-  await clickWorld(1440, 360);
+  await clickWorld(1440, 720);
   await waitAttr("data-selection", "1");
   check((await attr("data-units")) === "1" && (await attr("data-grouped")) !== "1", "OG93 : un clic sur le rectangle ne prend que lui (aucun groupe de page)");
   const bx0 = Number(((await attr("data-bounds")) ?? "").split(",")[0]);
-  const [rx, ry] = await toStage(1440, 360);
+  const [rx, ry] = await toStage(1440, 720);
   await mouse.move(rx, ry);
   await mouse.down();
   await mouse.move(rx + 60, ry, { steps: 6 });
@@ -422,12 +423,12 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await fr();
   const bx1 = Number(((await attr("data-bounds")) ?? "").split(",")[0]);
   check(Math.abs(bx1 - bx0 - 60 / (await camera()).zoom) < 2, `OG93 : le rectangle se déplace seul (${bx0} → ${bx1})`);
-  await clickWorld(360, 288);
+  await clickWorld(360, 480);
   await waitAttr("data-selection", "2");
   check((await attr("data-grouped")) === "1", "OG93 : le groupe fait dans SMART reste un groupe (ellipse et rectangle pris ensemble)");
   await page.keyboard.press("Escape");
   await page.click(item("text"));
-  await clickWorld(200, 750);
+  await clickWorld(200, 800);
   await page.waitForSelector("#texte-edition", { state: "visible", timeout: 5000 });
   const readNb = () => page.$eval("#texte-edition", (a) => ("value" in a ? a.value : a.innerText) ?? "");
   const nbBefore = await readNb();
@@ -436,7 +437,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await page.keyboard.type(" modifiée");
   await page.keyboard.press("Escape");
   await fr();
-  await clickWorld(200, 750);
+  await clickWorld(200, 800);
   await page.waitForSelector("#texte-edition", { state: "visible", timeout: 5000 });
   const nbAfter = await readNb();
   check(nbAfter.includes("ligne deux modifiée"), `OG93 : texte modifié gardé (« ${nbAfter.replace(/\n/g, "⏎")} »)`);
