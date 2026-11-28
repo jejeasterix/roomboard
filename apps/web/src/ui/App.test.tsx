@@ -100,6 +100,11 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     prevPage: vi.fn(),
     fitPage: vi.fn(),
     setPenStyle: vi.fn(),
+    // OH12 : mode Présenter (outil et délai d'effacement rendus à la sortie).
+    tool: vi.fn(() => "pen"),
+    itemStyle: vi.fn(() => ({ inkFade: "off" })),
+    setItemStyle: vi.fn(),
+    adoptItemStyle: vi.fn(),
     showPage: vi.fn(() => true),
     setPageMode: vi.fn(() => true),
     movePage: vi.fn(() => true),
@@ -686,7 +691,7 @@ describe("App — profils (C1)", () => {
     press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
     expect(document.querySelector("[data-class-tools]")).toBeNull();
     press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
-    fireEvent.keyDown(document.querySelector("[data-class-tool]")!, { key: "Escape" });
+    document.querySelector("[data-class-tool]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(document.querySelector("[data-class-tools]")).toBeNull();
   });
   it("OH12 : Présenter cache les barres et pose data-mode=present ; Échap rend les barres", () => {
