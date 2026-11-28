@@ -4,6 +4,7 @@ import { fakeCore } from "../../core/fake-core";
 import { createWasmCore } from "../../core/wasm-core";
 import type { Camera } from "../camera";
 import type { CloseReason } from "../input/gesture";
+import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { worldPoints } from "./line-points";
@@ -345,5 +346,77 @@ describe("Tracé sur grille : gestes et écriture (OG71 T5)", () => {
         expect(v[i]![1]).toBeCloseTo(y, 6);
       });
     });
+  });
+});
+
+describe("Tracé sur grille : clavier (OG71 T6)", () => {
+  const k = (key: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
+
+  it("S4 : curseur-nœud, flèches (Maj : 5 cases), Espace, Retour arrière, retour au premier sommet, Entrée : forme fermée en une étape (D30)", () => {
+    const s = setup();
+    s.tool.showCursor();
+    expect(s.tool.live().overlay?.trace?.ring).toEqual({ x: 320, y: 240, r: RING_PX });
+    expect(s.tool.key(k(" "))).toBe(true);
+    expect(s.tool.key(k("ArrowRight", { shiftKey: true }))).toBe(true);
+    s.tool.key(k(" "));
+    s.tool.key(k("ArrowDown"));
+    s.tool.key(k(" "));
+    expect(s.tool.key(k("Backspace"))).toBe(true);
+    s.tool.key(k("ArrowDown"));
+    s.tool.key(k(" "));
+    s.tool.key(k("ArrowLeft", { shiftKey: true }));
+    s.tool.key(k(" "));
+    s.tool.key(k("ArrowUp"));
+    s.tool.key(k("ArrowUp"));
+    expect(s.tool.key(k("Enter"))).toBe(true);
+    expect(s.runs).toEqual([]);
+    expect(s.inserts()).toBe(1);
+    expect(verts(s.lines()[0])).toEqual([[320, 240], [520, 240], [520, 320], [320, 320]]);
+    s.doc.undo();
+    expect(s.lines()).toHaveLength(0);
+  });
+
+  it("D30 : sans grille, pas de 10 unités (Maj : 50) ; la première flèche montre le curseur sans le déplacer", () => {
+    const s = setup({ grid: null });
+    expect(s.tool.key(k("ArrowRight"))).toBe(true);
+    expect(s.tool.live().overlay?.trace?.ring).toMatchObject({ x: 320, y: 240 });
+    s.tool.key(k("ArrowRight"));
+    s.tool.key(k("ArrowDown", { shiftKey: true }));
+    expect(s.tool.live().overlay?.trace?.ring).toMatchObject({ x: 330, y: 290 });
+  });
+
+  it("D31 : Espace sans curseur n'est pas pris ; rien dans un champ ni avec Ctrl ; Entrée et Retour arrière sans tracé : non pris", () => {
+    const s = setup();
+    expect(s.tool.key(k(" "))).toBe(false);
+    expect(s.tool.key(k("ArrowLeft", { target: { tagName: "INPUT", type: "text" } }))).toBe(false);
+    expect(s.tool.key(k("ArrowLeft", { ctrlKey: true }))).toBe(false);
+    expect(s.tool.key(k("Enter"))).toBe(false);
+    expect(s.tool.key(k("Backspace"))).toBe(false);
+  });
+
+  it("S7, D30 : Échap termine ouvert ; sans tracé, Échap cache le curseur, puis n'est plus pris", () => {
+    const s = setup();
+    s.tool.showCursor();
+    s.tool.key(k(" "));
+    s.tool.key(k("ArrowRight"));
+    s.tool.key(k(" "));
+    expect(s.tool.key(k("Escape"))).toBe(true);
+    expect(s.runs[0]).toMatchObject({ type: "AddShape", x0: 320, y0: 240, x1: 360, y1: 240 });
+    expect(s.tool.key(k("Escape"))).toBe(true);
+    expect(s.tool.live().overlay).toBeUndefined();
+    expect(s.tool.key(k("Escape"))).toBe(false);
+  });
+
+  it("D30 : Entrée hors du premier sommet termine ouvert ; le curseur disparaît au premier geste de pointeur", () => {
+    const s = setup();
+    s.tool.showCursor();
+    s.tool.key(k(" "));
+    s.tool.key(k("ArrowRight"));
+    s.tool.key(k(" "));
+    expect(s.tool.key(k("Enter"))).toBe(true);
+    expect(s.runs).toHaveLength(1);
+    expect(s.inserts()).toBe(0);
+    tap(s.tool, 9, 40, 40);
+    expect(s.tool.key(k(" "))).toBe(false);
   });
 });
