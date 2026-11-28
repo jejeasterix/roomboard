@@ -69,8 +69,6 @@ export function createCellMenu(host: HTMLElement): CellMenuHost {
     if (giveBack && before instanceof HTMLElement) before.focus();
     before = null;
   }
-  // OG71 (D24) : constructeur partagé avec le HUD du Tracé, même DOM qu'avant.
-  const icon = (id: CellMenuItem["id"]): SVGElement | null => iconElement(doc, ICON_OF[id]);
   // L'appui dans le menu ne remonte pas à la scène.
   root.addEventListener("pointerdown", (e) => e.stopPropagation());
   root.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -109,7 +107,7 @@ export function createCellMenu(host: HTMLElement): CellMenuHost {
         b.dataset["menuItem"] = it.id;
         b.style.minHeight = `${MENU_BUTTON_PX}px`;
         b.style.minWidth = `${MENU_BUTTON_PX}px`;
-        const g = icon(it.id);
+        const g = iconElement(doc, ICON_OF[it.id]);
         if (g !== null) b.append(g);
         const t = doc.createElement("span");
         t.textContent = it.label;

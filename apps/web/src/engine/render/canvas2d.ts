@@ -852,6 +852,22 @@ export class Canvas2DRenderer implements Renderer {
       ctx.beginPath();
       ctx.arc(x, y, (diameter / 2) * px, 0, Math.PI * 2);
     };
+    /** « + » des copies liées et des milieux (OG71, D32) : disque de 28 px, signe de 12 px à 1,5 px ; rend `lineWidth` à 1 px. */
+    const plus = (x: number, y: number): void => {
+      ctx.fillStyle = HANDLE_FILL;
+      ctx.lineWidth = px;
+      disc(x, y, 28);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 1.5 * px;
+      ctx.beginPath();
+      ctx.moveTo(x - 6 * px, y);
+      ctx.lineTo(x + 6 * px, y);
+      ctx.moveTo(x, y - 6 * px);
+      ctx.lineTo(x, y + 6 * px);
+      ctx.stroke();
+      ctx.lineWidth = px;
+    };
     if (o.bind) {
       const el = this.source.element(o.bind.id);
       if (el) {
@@ -890,20 +906,7 @@ export class Canvas2DRenderer implements Renderer {
       for (const p of o.points) {
         ctx.globalAlpha = 1;
         if (p.kind === "mid") {
-          // OG71 (D32) : milieu en « + », dans le style du « + » des copies liées (disque de 28 px, signe de 12 px à 1,5 px).
-          ctx.fillStyle = HANDLE_FILL;
-          ctx.lineWidth = px;
-          disc(p.x, p.y, 28);
-          ctx.fill();
-          ctx.stroke();
-          ctx.lineWidth = 1.5 * px;
-          ctx.beginPath();
-          ctx.moveTo(p.x - 6 * px, p.y);
-          ctx.lineTo(p.x + 6 * px, p.y);
-          ctx.moveTo(p.x, p.y - 6 * px);
-          ctx.lineTo(p.x, p.y + 6 * px);
-          ctx.stroke();
-          ctx.lineWidth = px;
+          plus(p.x, p.y);
           continue;
         }
         ctx.fillStyle = p.selected ? SELECTION_COLOR : HANDLE_FILL;
@@ -916,20 +919,7 @@ export class Canvas2DRenderer implements Renderer {
     if (o.links && o.links.length > 0) {
       ctx.save();
       ctx.strokeStyle = SELECTION_COLOR;
-      for (const k of o.links) {
-        ctx.fillStyle = HANDLE_FILL;
-        ctx.lineWidth = px;
-        disc(k.x, k.y, 28);
-        ctx.fill();
-        ctx.stroke();
-        ctx.lineWidth = 1.5 * px;
-        ctx.beginPath();
-        ctx.moveTo(k.x - 6 * px, k.y);
-        ctx.lineTo(k.x + 6 * px, k.y);
-        ctx.moveTo(k.x, k.y - 6 * px);
-        ctx.lineTo(k.x, k.y + 6 * px);
-        ctx.stroke();
-      }
+      for (const k of o.links) plus(k.x, k.y);
       ctx.restore();
     }
   }

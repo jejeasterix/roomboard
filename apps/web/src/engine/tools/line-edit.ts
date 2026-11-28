@@ -16,7 +16,7 @@ import { isClosedShape, isSegment } from "../../core/shapes";
 import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import { EMPTY_OVERLAY } from "../render/overlay";
-import { dragLine, pickHandle, pointHandles, worldPoints, type DraggedLine, type PointHit } from "./line-points";
+import { dragLine, mid, pickHandle, pointHandles, worldPoints, type DraggedLine, type PointHit } from "./line-points";
 import { DRAG_THRESHOLD_PX, SELECT_TOL_PX } from "./select";
 import { HOLD_MS, HOLD_SLOP } from "./table";
 import type { GestureTool, LivePart, ToolContext } from "./tool";
@@ -102,7 +102,7 @@ export function createLineEditor(ctx: ToolContext, id: string, exit: () => void)
     const all = worldPoints(v);
     const a = all[d.hit.index]!;
     const b = all[(d.hit.index + 1) % all.length]!;
-    const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const m = mid(a, b);
     const r = dragLine(ctx, v, d.hit, m[0], m[1], d.zoom, d.touch);
     const pts = r.pts.map((p): [number, number] => [p[0], p[1]]);
     if (doubled(pts, r.index, isClosedShape(v.shape))) pts[r.index] = m;

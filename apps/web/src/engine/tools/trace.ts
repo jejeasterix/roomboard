@@ -17,8 +17,8 @@ import { editAction, enterAction, inControl, isPanKey, nudgeKey, type KeyLike } 
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
 import { newSeed } from "../render/sketch";
-import { casesOf, caseLabel, closedLabel, latticeOf, pushVertex, samePt, step, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
-import { magnetOn, magnetPoint } from "./magnet";
+import { casesOf, caseLabel, closedLabel, latticeOf, near, pushVertex, samePt, step, twiceArea, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
+import { magnetPoint } from "./magnet";
 import { constrainEnd, MIN_SHAPE_PX } from "./shape";
 import { HOLD_SLOP } from "./table";
 import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
@@ -48,7 +48,6 @@ interface Draft {
   /** D7 : aspects figés au premier sommet, graine comprise (déc. 12) : ligne ouverte (sans fond), forme fermée. */
   readonly openLook: Look | undefined;
   readonly closedLook: Look | undefined;
-  readonly seed: number | null;
   pts: Pt[];
   /** D6 : un sommet a été refusé (limite atteinte). */
   full: boolean;
@@ -90,17 +89,14 @@ const NONE: ReadonlySet<string> = new Set<string>();
 
 /** D6 : trois sommets distincts au moins et une aire non nulle (lacet ≠ 0). */
 function closable(ring: readonly Pt[]): boolean {
-  if (new Set(ring.map(([x, y]) => `${x},${y}`)).size < 3) return false;
-  let twice = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const p = ring[i]!;
-    const q = ring[(i + 1) % ring.length]!;
-    twice += p[0] * q[1] - q[0] * p[1];
-  }
-  return Math.abs(twice) > 1e-6;
+  return new Set(ring.map(([x, y]) => `${x},${y}`)).size >= 3 && Math.abs(twiceArea(ring)) > 1e-6;
 }
-/** Même valeur, à la tolérance de `samePt`. */
-const sameV = (u: number, v: number): boolean => samePt([u, 0], [v, 0]);
+/** Boîte `[x0, y0, x1, y1]` des sommets. */
+function boxOf(ring: readonly Pt[]): readonly [number, number, number, number] {
+  const xs = ring.map((p) => p[0]);
+  const ys = ring.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
 /** Sommets, sans le dernier quand il répète le premier. */
 const ringPart = (pts: readonly Pt[]): readonly Pt[] => (pts.length > 1 && samePt(pts[0]!, pts[pts.length - 1]!) ? pts.slice(0, -1) : pts);
 /** D15 : forme revenue sur son premier sommet, D6 satisfait : son anneau (premier sommet non répété) ; sinon null. */
@@ -130,7 +126,10 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     syncHud();
   };
   /** Maille de la page montrée si l'aimant est allumé (Alt relâchée, D9) ; null : sommets libres (D27). */
-  const snapOn = (): Lattice | null => (magnetOn(ctx) ? latticeOf(ctx.doc.page(ctx.page())?.grid ?? null) : null);
+  const snapOn = (): Lattice | null => {
+    const grid = ctx.doc.page(ctx.page())?.grid ?? null;
+    return ctx.alt?.() !== true && grid?.snap === true ? latticeOf(grid) : null;
+  };
   /** Nœud visé : celui du cœur (`magnetPoint`) si une maille accroche, sinon le point brut. */
   const aimOf = (l: Lattice | null, p: Pt): Pt => (l !== null ? magnetPoint(ctx, ctx.page(), p[0], p[1]) : p);
   const last = (d: Draft): Pt => d.pts[d.pts.length - 1]!;
@@ -140,6 +139,8 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     const [x0, y0] = last(draft);
     return constrainEnd("line", x0, y0, p[0], p[1]);
   };
+  /** Point visé d'un pointeur : nœud de la maille, sinon sommet libre (D27). */
+  const aimOrFree = (l: Lattice | null, p: Pt): Pt => (l !== null ? aimOf(l, p) : free(p));
   /** Ajoute un sommet (fusion des alignés, D11) ; au-delà de la limite, le refuse (D6). */
   const add = (d: Draft, p: Pt): void => {
     const next = pushVertex(d.pts, p);
@@ -175,7 +176,6 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       fill: st.background,
       openLook: lookFrom({ ...base, fillStyle: "solid" }, seed),
       closedLook: lookFrom({ ...base, fillStyle: st.background === null ? "solid" : st.fillStyle }, seed),
-      seed,
       pts: [p],
       full: false,
     };
@@ -203,10 +203,9 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     try {
       const page = frag.pageIds()[0];
       if (page === undefined) return false;
-      const xs = ring.map((p) => p[0]);
-      const ys = ring.map((p) => p[1]);
+      const [x0, y0, x1, y1] = boxOf(ring);
       const id = frag.apply({
-        type: "AddShape", page, shape: "rect", x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys),
+        type: "AddShape", page, shape: "rect", x0, y0, x1, y1,
         style: d.style, fill: d.fill, ...(d.closedLook ? { look: d.closedLook } : {}),
       }).ids[0];
       if (id === undefined) return false;
@@ -229,9 +228,8 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     closing = null;
     if (ring !== null && writeClosed(d, ring)) {
       const text = closedLabel(ring, l);
-      const xs = ring.map((p) => p[0]);
-      const ys = ring.map((p) => p[1]);
-      if (text !== null) closing = { text, at: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] };
+      const [x0, y0, x1, y1] = boxOf(ring);
+      if (text !== null) closing = { text, at: [(x0 + x1) / 2, (y0 + y1) / 2] };
       closingVersion = ctx.doc.version();
     } else writeOpen(d);
     ctx.stateChanged?.();
@@ -251,9 +249,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     return true;
   };
   /** D16 : termine ouvert (Terminer, Échap, double toucher, changement d'outil ou de page). */
-  const finish = (): void => {
-    if (draft !== null) settle(null);
-  };
+  const finish = (): void => settle(null);
   /** Le toucher en (sx, sy) écran tombe à moins de `DOUBLE_TAP_PX` du dernier sommet de `before`. */
   const onLast = (before: readonly Pt[], sx: number, sy: number): boolean => {
     const p = before[before.length - 1];
@@ -273,14 +269,16 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     const first = d.pts[0]!;
     return reaches(aim.at, first, aim.lattice, touch) && closable(ringPart(d.pts)) ? { x: first[0], y: first[1] } : null;
   };
+  /** Seuil de `column` et `dropStub`, en monde. */
+  const keepOf = (touch: boolean): number => (touch ? ROW_KEEP_TOUCH_PX : ROW_KEEP_PX) / ctx.camera().zoom;
   /** Revue T12 (n° 3) : lignes et portée : un changement de ligne à moins de `ROW_KEEP_PX` (doigt : `ROW_KEEP_TOUCH_PX`)
    *  d'écran garde l'abscisse du dernier sommet ; la courte marche faite sur la ligne quittée part avec (tremblement). */
   const column = (d: Draft, n: Pt, touch: boolean): Pt => {
     const head = last(d);
-    if (sameV(n[1], head[1])) return n; // même ligne : x libre
-    const keep = (touch ? ROW_KEEP_TOUCH_PX : ROW_KEEP_PX) / ctx.camera().zoom;
+    if (near(n[1], head[1])) return n; // même ligne : x libre
+    const keep = keepOf(touch);
     const prev = d.pts[d.pts.length - 2];
-    if (prev !== undefined && sameV(prev[1], head[1]) && Math.abs(head[0] - prev[0]) < keep && Math.abs(n[0] - prev[0]) < keep) {
+    if (prev !== undefined && near(prev[1], head[1]) && Math.abs(head[0] - prev[0]) < keep && Math.abs(n[0] - prev[0]) < keep) {
       d.pts = d.pts.slice(0, -1);
       return [prev[0], n[1]];
     }
@@ -294,8 +292,8 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     const a = d.pts[n - 3]!;
     const b = d.pts[n - 2]!;
     const h = d.pts[n - 1]!;
-    const keep = (touch ? ROW_KEEP_TOUCH_PX : ROW_KEEP_PX) / ctx.camera().zoom;
-    if (sameV(a[0], b[0]) && sameV(b[1], h[1]) && Math.abs(h[0] - b[0]) < keep) d.pts = d.pts.slice(0, -1);
+    const keep = keepOf(touch);
+    if (near(a[0], b[0]) && near(b[1], h[1]) && Math.abs(h[0] - b[0]) < keep) d.pts = d.pts.slice(0, -1);
   };
   /** Revue T12 (n° 4) : lignes et portée : un dernier sommet à portée du premier devient exactement le premier ; arrivé
    *  par un côté vertical, ce côté se range sur l'abscisse du premier. Rien si la forme ne se fermerait pas (D6). */
@@ -307,7 +305,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     if (samePt(head, first) || !reaches(head, first, l, touch)) return;
     const kept = d.pts.slice(0, -1);
     const prev = kept[kept.length - 1]!;
-    if (sameV(prev[0], head[0])) kept[kept.length - 1] = [first[0], prev[1]];
+    if (near(prev[0], head[0])) kept[kept.length - 1] = [first[0], prev[1]];
     const next = [...kept, first].reduce<Pt[]>((acc, p) => pushVertex(acc, p), []);
     if (closedRing(next) !== null) d.pts = next;
   };
@@ -378,12 +376,14 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     return false;
   };
 
+  /** Le contact glisse sur une maille, au-delà de son seuil. */
+  const glidingNow = (): boolean => contact !== null && contact.lattice !== null && contact.moved >= contact.slop;
   /** OG71 (D25, D6) : longueur en cases du segment en cours (dernier côté pendant un glisser sur la grille, sinon
    *  l'élastique) ; message de limite ; null sur lignes, portée et sans grille. */
   const segmentLabel = (d: Draft, scr: (p: Pt) => readonly [number, number]): TraceHudState["label"] => {
     if (d.full) return { text: LIMIT_MESSAGE, at: scr(last(d)) };
     const a = aimNow();
-    const gliding = contact !== null && contact.lattice !== null && contact.moved >= contact.slop;
+    const gliding = glidingNow();
     const tail = last(d);
     const seg: readonly [Pt, Pt] | null = gliding
       ? d.pts.length >= 2 ? [d.pts[d.pts.length - 2]!, tail] : null
@@ -438,7 +438,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       for (const s of samples) {
         c.moved = Math.max(c.moved, Math.hypot(s.x - c.sx0, s.y - c.sy0));
         c.at = screenToWorld(ctx.camera(), s.x, s.y);
-        c.aim = c.lattice !== null ? aimOf(c.lattice, c.at) : free(c.at);
+        c.aim = aimOrFree(c.lattice, c.at);
         if (c.lattice !== null && c.moved >= c.slop) follow(d, c.lattice, c.lattice.kind === "rows" ? column(d, c.aim, c.touch) : c.aim);
       }
       changed();
@@ -534,14 +534,13 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
         shapes.push({
           shape: "line", x0, y0, x1, y1, points: pts.slice(1, -1).flat(), style: d.style, fill: ring !== null ? d.fill : null,
           ...(look ? { look } : {}),
-          ...(d.seed !== null ? { seed: d.seed } : {}),
           ...(ring !== null ? { polygon: true as const } : {}),
         });
       }
       let trace: TraceOverlay | undefined;
       if (aim !== null) {
         const touch = contact?.touch === true;
-        const gliding = contact !== null && contact.lattice !== null && contact.moved >= contact.slop;
+        const gliding = glidingNow();
         const tail = d === null ? null : last(d);
         trace = {
           ring: { x: aim.at[0], y: aim.at[1], r: touch ? RING_TOUCH_PX : RING_PX },
@@ -557,7 +556,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       if (contact !== null) return;
       const l = snapOn();
       const raw = screenToWorld(ctx.camera(), sx, sy);
-      const at = l !== null ? aimOf(l, raw) : free(raw);
+      const at = aimOrFree(l, raw);
       if (hover !== null && (hover.lattice === null) === (l === null) && samePt(hover.at, at)) return;
       hover = { at, lattice: l };
       // Revue T12 (n° 1) : un survol qui change de nœud reprend le curseur-nœud montré (un seul point visé).
