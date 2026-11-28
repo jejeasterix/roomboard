@@ -93,6 +93,53 @@ fn w1_pages() -> Vec<Page> {
 }
 
 /// Forme comparable : translation repliée, pression 1, flèche en ligne pour le `.ubz`.
+/// W2 (OG89), recopié de `board.rs` (fixtures) : page 1 portrait, page 2 paysage vide.
+fn w2_pages() -> Vec<Page> {
+    let text = |y: f32, s: &str, align: Align| Item::Text {
+        m: IDENTITY,
+        x: 0.0,
+        y,
+        w: 200.0,
+        h: 40.0,
+        size: 24.0,
+        color: [0, 0, 0],
+        spans: vec![Span {
+            text: s.to_string(),
+            ..Span::default()
+        }],
+        align,
+    };
+    vec![
+        Page {
+            background: None,
+            portrait: true,
+            items: vec![
+                Item::Polygon {
+                    m: IDENTITY,
+                    color: [0, 0, 0],
+                    width: 1.0,
+                    fill: Some([255, 0, 0]),
+                    points: vec![[0.0, 0.0], [100.0, 0.0], [50.0, 80.0]],
+                },
+                Item::Shape {
+                    kind: ShapeKind::RoundRect,
+                    m: IDENTITY,
+                    x0: 10.0,
+                    y0: 10.0,
+                    x1: 110.0,
+                    y1: 60.0,
+                    color: [0, 0, 255],
+                    width: 2.0,
+                    fill: None,
+                },
+                text(100.0, "Titre", Align::Center),
+                text(200.0, "Droite", Align::Right),
+            ],
+        },
+        Page::default(),
+    ]
+}
+
 fn canon(it: &Item, ubz: bool) -> Item {
     let tr = |m: &[f32; 6]| m[0] == 1.0 && m[1] == 0.0 && m[2] == 0.0 && m[3] == 1.0;
     match it.clone() {
@@ -157,7 +204,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             size,
             color,
             spans,
-            align,
+            align: if ubz { Align::Start } else { align },
         },
         Item::Image {
             m,
@@ -174,17 +221,32 @@ fn canon(it: &Item, ubz: bool) -> Item {
             h,
             href,
         },
+        Item::Polygon {
+            m,
+            color,
+            width,
+            fill,
+            points,
+        } if tr(&m) => Item::Polygon {
+            m: IDENTITY,
+            color,
+            width,
+            fill,
+            points: points.iter().map(|p| [p[0] + m[4], p[1] + m[5]]).collect(),
+        },
         Item::Group(items) => Item::Group(items.iter().map(|i| canon(i, ubz)).collect()),
         other => other,
     }
 }
 
+/// D13 : en `.iwb`, l'orientation de chaque page est celle du fichier (un seul cadre) ; en `.ubz`, celle de la page.
 fn canon_pages(pages: &[Page], ubz: bool) -> Vec<Page> {
+    let file = pages.iter().any(|p| p.portrait);
     pages
         .iter()
         .map(|p| Page {
             background: p.background,
-            portrait: p.portrait,
+            portrait: if ubz { p.portrait } else { file },
             items: p.items.iter().map(|i| canon(i, ubz)).collect(),
         })
         .collect()
@@ -258,4 +320,49 @@ fn escaped_text_survives_both_formats() {
             other => panic!("{other:?}"),
         }
     }
+}
+
+#[test]
+fn iwb_copy_reads_back_as_w2_with_file_orientation() {
+    let xml = write_iwb(&encode(&w2_pages())).expect("écriture");
+    let back = parse(&read_svg(xml.as_bytes(), Dialect::Iwb, 1).expect("lecture")).expect("liste");
+    assert!(back.iter().all(|p| p.portrait), "{back:?}");
+    assert_eq!(canon_pages(&back, false), canon_pages(&w2_pages(), false));
+}
+
+#[test]
+fn ubz_copy_reads_back_as_w2_without_alignment() {
+    let pages = write_ubz_pages(&encode(&w2_pages())).expect("écriture");
+    let mut back = Vec::new();
+    for (i, xml) in pages.iter().enumerate() {
+        back.extend(
+            parse(&read_svg(xml.as_bytes(), Dialect::Ubz, i as u32 + 1).expect("lecture"))
+                .expect("liste"),
+        );
+    }
+    assert_eq!(
+        back.iter().map(|p| p.portrait).collect::<Vec<_>>(),
+        vec![true, false]
+    );
+    assert_eq!(canon_pages(&back, true), canon_pages(&w2_pages(), true));
+}
+
+/// Review Focus 5 : un groupe de polygones à 4 sommets d'une copie `.ubz` n'est pas relu comme trait à pression.
+#[test]
+fn ubz_copy_of_a_group_of_quads_is_not_a_pressure_stroke() {
+    let quad = |x: f32| Item::Polygon {
+        m: IDENTITY,
+        color: [0, 0, 0],
+        width: 1.0,
+        fill: Some([0, 128, 0]),
+        points: vec![[x + 5.0, 0.0], [x + 10.0, 5.0], [x + 5.0, 10.0], [x, 5.0]],
+    };
+    let pages = vec![Page {
+        background: None,
+        portrait: false,
+        items: vec![Item::Group(vec![quad(0.0), quad(20.0)])],
+    }];
+    let xml = &write_ubz_pages(&encode(&pages)).expect("écriture")[0];
+    let back = parse(&read_svg(xml.as_bytes(), Dialect::Ubz, 1).expect("lecture")).expect("liste");
+    assert_eq!(canon_pages(&back, true), canon_pages(&pages, true));
 }
