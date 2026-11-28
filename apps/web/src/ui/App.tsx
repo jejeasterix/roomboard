@@ -469,11 +469,17 @@ export function App(props: AppProps): JSX.Element {
     screen: props.present?.fullscreen ?? webFullscreen(props.stages.ownerDocument),
     engine: () => ws.active().board.engine,
     f5: props.present?.f5 ?? false,
+    // T9 (I3, #34) : F5 entre comme Ctrl+Maj+Entrée, par l'action (brouillon de profil quitté par `leaveEditor`).
+    request: () => host.runAction("present"),
   });
   const [presenting, setPresenting] = createSignal(false);
   presenter.onChange((on) => {
     setPresenting(on);
     if (on) setPanel(null);
+  });
+  // T9 (M5) : pendant la présentation, aucun panneau ne reste ouvert (`?` et raccourcis de panneau compris).
+  createEffect(() => {
+    if (presenting() && panel() !== null) setPanel(null);
   });
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
