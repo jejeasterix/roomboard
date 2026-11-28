@@ -106,13 +106,30 @@ export function cellKey(e: KeyLike): CellKey | null {
   return null;
 }
 
-export type TableKey = "header-toggle" | "col-wider" | "col-narrower" | "row-taller" | "row-shorter";
+export type TableKey = "header-toggle" | "col-wider" | "col-narrower" | "row-taller" | "row-shorter" | "fit-content" | "ha-next" | "va-next" | "border-set" | "border-none" | "row-up" | "row-down" | "col-left" | "col-right";
 /** personnalisation-3 (H12) : touches de l'outil Tableau : Alt+→ ← largeur ± 8, Alt+↓ ↑ hauteur ± 8 (Ctrl+Alt+flèche est pris par le système : bureau, rotation d'écran ; Ctrl+flèche = ordre, Alt+Maj+flèche = objet relié, OG12) ; hors champ,
- *  hors IME, sans Ctrl, Cmd ni Maj. Le moteur la prend avec l'outil Tableau et une case active, et la page appelle preventDefault (Alt+← = page précédente). */
+ *  hors IME, sans Ctrl, Cmd ni Maj (sauf Alt+Maj+C, Alt+Maj+M : alignements, D15). Le moteur la prend avec l'outil Tableau et une case active, et la page appelle preventDefault (Alt+← = page précédente). */
 export function tableKey(e: KeyLike): TableKey | null {
-  if (e.isComposing || e.metaKey || inEditable(e.target)) return null;
-  if (!e.altKey || e.ctrlKey || e.shiftKey) return null;
+  if (e.isComposing || inEditable(e.target)) return null;
+  // D18 : Ctrl+Maj+flèches déplacent la ligne ou la colonne ; l'ordre des objets ne les prend qu'hors outil Tableau.
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+    if (e.key === "ArrowUp") return "row-up";
+    if (e.key === "ArrowDown") return "row-down";
+    if (e.key === "ArrowLeft") return "col-left";
+    if (e.key === "ArrowRight") return "col-right";
+    return null;
+  }
+  if (!e.altKey || e.ctrlKey || e.metaKey) return null;
+  // D15 : Alt+Maj+C / Alt+Maj+M font tourner l'alignement horizontal / vertical (lus par `code` : Alt+Maj change `key`).
+  if (e.shiftKey) {
+    if (e.code === "KeyC") return "ha-next";
+    if (e.code === "KeyM") return "va-next";
+    if (e.code === "KeyB") return "border-none";
+    return null;
+  }
   if (e.code === "KeyE") return "header-toggle";
+  if (e.code === "KeyA") return "fit-content";
+  if (e.code === "KeyB") return "border-set";
   if (e.key === "ArrowRight") return "col-wider";
   if (e.key === "ArrowLeft") return "col-narrower";
   if (e.key === "ArrowDown") return "row-taller";
@@ -193,6 +210,27 @@ export function appShortcut(e: KeyLike): AppShortcut | null {
   if (inEditable(e.target)) return null;
   const key = e.key.toLowerCase();
   return key === "f" ? "backgrounds" : key === "h" ? "palm-eraser" : null;
+}
+
+export type GridShortcut = "grid-toggle" | "grid" | "magnet";
+/**
+ * OG69 (G4, G5 ; HE5 levée) : Ctrl+' (Cmd+' sous macOS) bascule la grille, comme Excalidraw ; Ctrl+Maj+' ouvre le
+ * Créateur ; Alt+G bascule l'aimant. L'apostrophe est lue par `key` (`code` `Quote` seulement sans caractère) ; avec Maj, elle donne « " »
+ * en QWERTY et « 4 » sur la touche 4 de l'AZERTY. Alt+G est lu par `code` (Option+G donne « © » sous macOS). Hors champ
+ * de saisie, hors composition.
+ */
+export function gridKey(e: KeyLike): GridShortcut | null {
+  if (e.isComposing || inEditable(e.target)) return null;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && !e.altKey) {
+    // Par `key` d'abord (QWERTZ : l'apostrophe est Maj+# et reste « bascule ») ; `code` seulement sans caractère lisible.
+    if (e.key === "'") return "grid-toggle";
+    if (e.key === '"' || (e.shiftKey && e.code === "Digit4" && e.key === "4")) return "grid";
+    if (e.code === "Quote" && e.key.length !== 1) return e.shiftKey ? "grid" : "grid-toggle";
+    return null;
+  }
+  if (e.altKey && !ctrl && !e.shiftKey && (e.code === "KeyG" || e.key.toLowerCase() === "g")) return "magnet";
+  return null;
 }
 
 /** OG23 (déc. 24) : avec Alt, la lettre est lue par `code` (Option+H donne « ˙ » sous macOS), sinon par `key` ; H, V, R

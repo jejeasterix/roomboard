@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { appShortcut, arrangeKey, cellKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
+import { appShortcut, arrangeKey, gridKey, cellKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -230,6 +230,7 @@ describe("cellKey (H12)", () => {
 describe("tableKey (H12)", () => {
   it("tableKey : Alt+flèches seules ; avec Ctrl, Maj, Cmd, sans Alt, en saisie ou en composition : null", () => {
     const a = (key: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, code: key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: true, isComposing: false, target: null, ...o });
+    expect(tableKey(a("a", { code: "KeyA" }))).toBe("fit-content");
     expect(tableKey(a("ArrowRight"))).toBe("col-wider");
     expect(tableKey(a("ArrowLeft"))).toBe("col-narrower");
     expect(tableKey(a("ArrowDown"))).toBe("row-taller");
@@ -375,15 +376,21 @@ describe("arrangeKey (OG23, déc. 24)", () => {
 });
 
 describe("fusion OG23 × OG26 : touches de l'outil Tableau et Disposer disjointes", () => {
-  // Les touches du Tableau (Alt+flèches, Alt+E, Alt+F, Alt+I, Alt+Entrée, Alt+Maj+Entrée) ne tombent sur aucun
+  // Les touches du Tableau (Alt+flèches, Alt+E, Alt+F, Alt+I, Alt+Entrée, Alt+Maj+Entrée, Alt+Maj+C, Alt+Maj+M) ne tombent sur aucun
   // raccourci d'OG23 (Alt+Maj+flèches, Alt+Maj+H/V/R, Alt+H/V, Maj+H/V/R, flèches) : aucun arbitrage de contexte requis.
   const table: KeyLike[] = [
     ...["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((a) => k(a, { code: a, altKey: true })),
     k("e", { code: "KeyE", altKey: true }),
+    k("a", { code: "KeyA", altKey: true }),
     k("f", { code: "KeyF", altKey: true }),
     k("i", { code: "KeyI", altKey: true }),
     k("Enter", { code: "Enter", altKey: true }),
     k("Enter", { code: "Enter", altKey: true, shiftKey: true }),
+    k("C", { code: "KeyC", altKey: true, shiftKey: true }),
+    k("M", { code: "KeyM", altKey: true, shiftKey: true }),
+    k("b", { code: "KeyB", altKey: true }),
+    k("B", { code: "KeyB", altKey: true, shiftKey: true }),
+    ...["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((a) => k(a, { code: a, ctrlKey: true, shiftKey: true })),
   ];
   const og23: KeyLike[] = [
     ...["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].flatMap((a) => [k(a, { code: a, altKey: true, shiftKey: true }), k(a, { code: a }), k(a, { code: a, shiftKey: true })]),
@@ -407,6 +414,40 @@ describe("fusion OG23 × OG26 : touches de l'outil Tableau et Disposer disjointe
   });
 });
 
+describe("tableKey D15 : alignements", () => {
+  it("tableKey : Alt+Maj+C → ha-next, Alt+Maj+M → va-next (lus par code) ; Alt+Maj+→, Alt+C, Ctrl+Alt+Maj+C : null", () => {
+    const a = (key: string, code: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, code, ctrlKey: false, metaKey: false, shiftKey: true, altKey: true, isComposing: false, target: null, ...o });
+    expect(tableKey(a("C", "KeyC"))).toBe("ha-next");
+    expect(tableKey(a("Ç", "KeyC"))).toBe("ha-next");
+    expect(tableKey(a("M", "KeyM"))).toBe("va-next");
+    expect(tableKey(a("ArrowRight", "ArrowRight"))).toBeNull();
+    expect(tableKey(a("c", "KeyC", { shiftKey: false }))).toBeNull();
+    expect(tableKey(a("C", "KeyC", { ctrlKey: true }))).toBeNull();
+    expect(tableKey(a("C", "KeyC", { target: { isContentEditable: true } }))).toBeNull();
+  });
+});
+
+describe("tableKey S9 : bordures", () => {
+  it("tableKey : Alt+B → border-set, Alt+Maj+B → border-none (lus par code) ; Ctrl+Alt+B : null", () => {
+    const a = (key: string, code: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, code, ctrlKey: false, metaKey: false, shiftKey: false, altKey: true, isComposing: false, target: null, ...o });
+    expect(tableKey(a("b", "KeyB"))).toBe("border-set");
+    expect(tableKey(a("B", "KeyB", { shiftKey: true }))).toBe("border-none");
+    expect(tableKey(a("b", "KeyB", { ctrlKey: true }))).toBeNull();
+  });
+});
+
+describe("tableKey S11 : déplacer une ligne ou une colonne", () => {
+  const c = (key: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, code: key, ctrlKey: true, metaKey: false, shiftKey: true, altKey: false, isComposing: false, target: null, ...o });
+  it("tableKey : Ctrl+Maj+flèches → row-up, row-down, col-left, col-right ; Ctrl+↑ seul : null", () => {
+    expect(tableKey(c("ArrowUp"))).toBe("row-up");
+    expect(tableKey(c("ArrowDown"))).toBe("row-down");
+    expect(tableKey(c("ArrowLeft"))).toBe("col-left");
+    expect(tableKey(c("ArrowRight"))).toBe("col-right");
+    expect(tableKey(c("ArrowUp", { shiftKey: false }))).toBeNull();
+    expect(tableKey(c("ArrowUp", { altKey: true }))).toBeNull();
+  });
+});
+
 describe("lettres des outils", () => {
   it("toolKey : lettres et chiffres d'Excalidraw libres", () => {
     const m: Record<string, string> = { v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", "1": "select", "2": "rect", "3": "diamond", "4": "ellipse", "5": "arrow", "6": "line", "7": "pen", "8": "text", "0": "eraser" };
@@ -423,5 +464,29 @@ describe("lettres des outils", () => {
     expect(toolKey(k("r", { shiftKey: true }))).toBeNull();
     expect(toolKey(k("r", { isComposing: true }))).toBeNull();
     expect(toolKey(k("r", { target: { tagName: "INPUT", type: "text" } }))).toBeNull();
+  });
+});
+
+describe("gridKey (OG69, G4 et G5 ; HE5 levée)", () => {
+  it("Ctrl+' bascule la grille, Ctrl+Maj+' ouvre le Créateur, en QWERTY comme en AZERTY ; Cmd sous macOS", () => {
+    expect(gridKey(k("'", { ctrlKey: true, code: "Quote" }))).toBe("grid-toggle");
+    expect(gridKey(k("'", { metaKey: true, code: "Digit4" }))).toBe("grid-toggle");
+    expect(gridKey(k('"', { ctrlKey: true, shiftKey: true, code: "Quote" }))).toBe("grid");
+    expect(gridKey(k("4", { ctrlKey: true, shiftKey: true, code: "Digit4" }))).toBe("grid");
+    expect(gridKey(k("4", { ctrlKey: true, code: "Digit4" }))).toBeNull();
+    expect(gridKey(k("'", {}))).toBeNull();
+    // QWERTZ : l'apostrophe est Maj+# : elle bascule ; Ctrl+ù (AZERTY, code Quote) ne fait rien.
+    expect(gridKey(k("'", { ctrlKey: true, shiftKey: true, code: "Backslash" }))).toBe("grid-toggle");
+    expect(gridKey(k("ù", { ctrlKey: true, code: "Quote" }))).toBeNull();
+    expect(gridKey(k("Dead", { ctrlKey: true, code: "Quote" }))).toBe("grid-toggle");
+  });
+  it("Alt+G bascule l'aimant (lu par code : Option+G donne « © ») ; jamais avec Ctrl ou Maj, ni dans un champ", () => {
+    expect(gridKey(k("g", { altKey: true, code: "KeyG" }))).toBe("magnet");
+    expect(gridKey(k("©", { altKey: true, code: "KeyG" }))).toBe("magnet");
+    expect(gridKey(k("g", { altKey: true, shiftKey: true, code: "KeyG" }))).toBeNull();
+    expect(gridKey(k("g", { altKey: true, ctrlKey: true, code: "KeyG" }))).toBeNull();
+    const field = { tagName: "INPUT", type: "text" } as KeyLike["target"];
+    expect(gridKey(k("g", { altKey: true, code: "KeyG", target: field }))).toBeNull();
+    expect(gridKey(k("'", { ctrlKey: true, code: "Quote", target: field }))).toBeNull();
   });
 });

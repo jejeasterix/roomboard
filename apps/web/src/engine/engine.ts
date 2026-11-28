@@ -5,7 +5,7 @@
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
-import { NO_CHANGE, type Bounds, type Change, type Command, type CoreDocument, type EraseMode, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type EraseMode, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
@@ -20,6 +20,7 @@ import { isBoxShape, isSegment } from "../core/shapes";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
 import { linkedCopy } from "./tools/line-points";
 import { mergeOverlays, overlayKey, EMPTY_OVERLAY } from "./render/overlay";
+import { MIN_DOT_PX, MIN_GRID_PX } from "./render/grid-paint";
 import type { FormatAction, FormatState } from "./rich-edit";
 import type { Renderer } from "./render/renderer";
 import { validColor } from "../core/rich-text";
@@ -84,6 +85,8 @@ export interface EngineState {
   readonly version: number;
   /** Dernier refus du cœur (message lisible), effacé à la commande réussie suivante. */
   readonly error: string | null;
+  /** OG69 (G5) : aimant de la grille de la page montrée (`grid.snap`) ; absent : page sans grille. */
+  readonly magnet?: boolean;
 }
 
 /** Molette en px CSS relatifs à la zone de dessin (deltas déjà ramenés en px par la page). */
@@ -281,6 +284,10 @@ export interface Engine {
   previewGrid(grid: GridView | null): void;
   /** Fin de l'aperçu : la grille du document revient ; sans aperçu, rien. Changer de page la coupe aussi (E8). */
   endGridPreview(): void;
+  /** OG69 (G3) : vrai si le cœur saute un niveau de `grid` sur la page montrée, trop dense au zoom courant. */
+  gridTooFine(grid: GridView | null): boolean;
+  /** OG69 (G5) : bascule l'aimant de la grille de la page montrée (un `SetGrid`, une étape) ; faux sans grille. */
+  toggleMagnet(): boolean;
   /** C5 (DAI4) : séance de retouche de l'image `id` de la page montrée (une seule à la fois) ; null si ce n'en est pas une. */
   editImage(id: string): ImageEdit | null;
   /** C15 (X23, PC2) : séance d'orbite de l'élément `id` de la page montrée (une seule séance modale : ferme la retouche
@@ -345,6 +352,8 @@ export interface Engine {
   setFillTolerance(t: number): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
   tableAction(a: TableAction): void;
+  /** DS1 : réglage de la case active de l'outil Tableau (plage, sinon zone). */
+  tableLook(l: CellLook): void;
   /** Pastille de remplissage (T12) : sur la cellule active ; null retire le remplissage. */
   tableFill(fill: string | null): void;
   /** Style de texte de l'outil Tableau et de la cible d'import (F21) ; l'outil Texte a `textToolStyle`. */
@@ -393,6 +402,7 @@ function inertTable(): TableTool {
     cell: () => null,
     cellState: () => null,
     act() {},
+    look() {},
     fill() {},
     clearCell: () => false,
     clearRange: () => false,
@@ -638,6 +648,7 @@ export function createEngine(deps: EngineDeps): Engine {
       elementCount: doc.elementIds(pageId).length,
       version: doc.version(),
       error,
+      ...(pageView?.grid ? { magnet: pageView.grid.snap } : {}),
     };
   }
 
@@ -1574,6 +1585,16 @@ export function createEngine(deps: EngineDeps): Engine {
       stopPreview();
       requestScene();
     },
+    gridTooFine(grid) {
+      if (grid === null) return false;
+      // Seuils de l'écran (`grid-cache.ts`) ; le saut ne dépend que du pas : un carré d'une unité suffit.
+      const lines = doc.gridLinesOf(pageId, grid, { x0: 0, y0: 0, x1: 1, y1: 1 }, MIN_GRID_PX / camera.zoom, MIN_DOT_PX / camera.zoom);
+      return (lines?.skipped?.length ?? 0) > 0;
+    },
+    toggleMagnet() {
+      const grid = doc.page(pageId)?.grid ?? null;
+      return grid !== null && run({ type: "SetGrid", page: pageId, grid: { ...grid, snap: !grid.snap } }) !== null;
+    },
     editImage(id) {
       if (doc.element(id)?.kind !== "image" || !doc.elementIds(pageId).includes(id)) return null;
       orbit?.close();
@@ -1711,6 +1732,9 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     tableAction(a) {
       tableTool.act(a);
+    },
+    tableLook(l) {
+      tableTool.look(l);
     },
     textStyle,
     tableFill(fill) {
