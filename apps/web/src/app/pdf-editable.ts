@@ -8,7 +8,7 @@
  */
 import { PDF_MAX_PAGES, type TextSpan } from "../core/api";
 import { fontReplacedMessage, pickFont } from "../core/fonts";
-import { BOARD_MAX_OBJECTS, decodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
+import { BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, decodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { APP_VERSION, messageOf } from "../platform/controller";
 import { PDF_EXTENSION, ROOMBOARD_EXTENSION } from "../platform/files";
 import type { ImageDecoder } from "../platform/image-import";
@@ -38,6 +38,13 @@ export interface EditablePdfDeps {
 }
 
 const failed = (name: string, why: unknown): Error => new Error(openFailedMessage(name, why));
+/** Budget de 100 000 éléments dépassé (`decodeBoardList`, `BoardError::TooBig`) : le message du tableau parle d'un
+ *  « fichier de tableau », faux pour un PDF ; celui-ci renvoie au choix de la boîte qui l'ouvre quand même. */
+export const PDF_TOO_MANY_MESSAGE = "Ce PDF contient trop d'éléments pour devenir modifiable. Importez-le avec « Garder la page telle quelle ».";
+const reason = (e: unknown): string => {
+  const m = messageOf(e);
+  return m.includes(BOARD_OBJECTS_MESSAGE) ? PDF_TOO_MANY_MESSAGE : m;
+};
 
 /** D16, D17 : police choisie une fois par famille ; segments réécrits (groupes compris) ; une ligne d'avis par police remplacée. */
 export function withFonts(pages: readonly BoardListPage[], fonts: readonly PdfFontSeen[], installed: (f: string) => boolean): { pages: BoardListPage[]; lines: string[] } {
@@ -96,7 +103,7 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
       }
       ({ pages, lines: fontLines } = withFonts(decoded, parts.flatMap((p) => p.fonts), (f) => deps.installed(f)));
     } catch (e) {
-      throw failed(name, messageOf(e));
+      throw failed(name, reason(e));
     }
     const media = new Map<string, Blob>();
     for (const part of parts) for (const im of part.images) media.set(im.path, new Blob([im.bytes as BlobPart], { type: "image/png" }));
@@ -111,7 +118,7 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
     try {
       built = await buildBoardDocument(deps.core, pages, media, { makeAssets: () => deps.makeAssets(), decode: deps.decode, now: deps.now(), appVersion: APP_VERSION, yieldPage });
     } catch (e) {
-      throw failed(name, messageOf(e));
+      throw failed(name, reason(e));
     }
     const warnings: string[] = [];
     if (result.total > PDF_MAX_PAGES) warnings.push(pdfFirstPagesMessage(name, result.total));
