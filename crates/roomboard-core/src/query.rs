@@ -51,6 +51,8 @@ struct Geom {
     outline: Rc<[f32]>,
     /// Anneaux locaux d'un `fill` (C8, Q13), extérieur d'abord ; vide pour tout autre genre.
     rings: Vec<Vec<f32>>,
+    /// OG73 (D13) : `fill` marqué `cells` (cases coloriées, peintes sous tout) ; faux pour tout autre élément.
+    cells: bool,
 }
 
 /// Boîte (0, 0)-(w, h) d'un élément à boîte (média, objet 3D) ; mal formé : la boîte inconnue (M7, X10).
@@ -72,6 +74,7 @@ fn boxed_geom<T: ReadTxn>(
         transform,
         outline: box_polygon(w, h).into(),
         rings: Vec::new(),
+        cells: false,
     })
 }
 
@@ -174,6 +177,7 @@ impl Document {
                 transform,
                 outline,
                 rings: Vec::new(),
+                cells: false,
             });
         }
         if out_string(e.get(txn, "kind")).as_deref() == Some(TABLE_KIND) {
@@ -190,6 +194,7 @@ impl Document {
                 transform,
                 outline: box_polygon(w, h).into(),
                 rings: Vec::new(),
+                cells: false,
             });
         }
         if out_string(e.get(txn, "kind")).as_deref() == Some(MEDIA_KIND) {
@@ -219,6 +224,7 @@ impl Document {
                 transform: f.transform,
                 outline: rings.first()?.clone().into(),
                 rings,
+                cells: f.cells,
             });
         }
         if let Some((transform, u)) = read_unknown(txn, e) {
@@ -227,6 +233,7 @@ impl Document {
                 transform,
                 outline: box_polygon(u.w, u.h).into(),
                 rings: Vec::new(),
+                cells: false,
             });
         }
         if let Some((transform, i)) = read_image(txn, e) {
@@ -237,6 +244,7 @@ impl Document {
                 transform,
                 outline: box_polygon(bw, bh).into(),
                 rings: Vec::new(),
+                cells: false,
             });
         }
         let transform = out_transform(e.get(txn, "transform"))?;
@@ -246,6 +254,7 @@ impl Document {
                 transform,
                 outline: box_polygon(t.box_width, t.box_height).into(),
                 rings: Vec::new(),
+                cells: false,
             });
         }
         let s = read_shape(txn, e)?;
@@ -254,6 +263,7 @@ impl Document {
             transform,
             outline: shape_polygon(&s.geom(), s.style.width).into(),
             rings: Vec::new(),
+            cells: false,
         })
     }
 
@@ -280,23 +290,29 @@ impl Document {
     /// (constat 1 de T60) : le contour est porté en monde et la distance aux arêtes s'y mesure, exacte pour toute
     /// matrice (échelle anisotrope, cisaillement), là où diviser `tol` par un seul facteur d'échelle ne l'est pas. Le
     /// test « dedans » (pair-impair) ne dépend pas du repère.
+    /// OG73 (D13) : la collision suit le dessin, quel que soit le rang : les `fill` `cells`, peints sous tout, sont
+    /// essayés après tous les autres éléments ; sans cases, l'ordre est celui d'avant.
     pub fn hit_test(&self, page: &str, x: f64, y: f64, tol: f32) -> Option<String> {
-        self.geoms(page, false)
-            .into_iter()
+        let geoms = self.geoms(page, false);
+        let touched = |g: &&Geom| {
+            if g.rings.is_empty() {
+                hit_outline(
+                    &world_outline(&g.transform, &g.outline),
+                    x as f32,
+                    y as f32,
+                    tol,
+                )
+            } else {
+                fill_hit(&g.transform, &g.rings, x as f32, y as f32, tol)
+            }
+        };
+        geoms
+            .iter()
             .rev()
-            .find(|g| {
-                if g.rings.is_empty() {
-                    hit_outline(
-                        &world_outline(&g.transform, &g.outline),
-                        x as f32,
-                        y as f32,
-                        tol,
-                    )
-                } else {
-                    fill_hit(&g.transform, &g.rings, x as f32, y as f32, tol)
-                }
-            })
-            .map(|g| g.id)
+            .filter(|g| !g.cells)
+            .find(touched)
+            .or_else(|| geoms.iter().rev().filter(|g| g.cells).find(touched))
+            .map(|g| g.id.clone())
     }
 
     /// Traits touchés par un chemin (gomme d'objet, aperçu D38), dans l'ordre d'empilement ; chemin et `radius` en

@@ -13,6 +13,9 @@ use crate::rich_text::valid_color;
 
 pub const FILL_KIND: &str = "fill";
 
+/// OG73 (D12) : plafond d'anneaux d'un ensemble de cases (au-delà : `BadFill`).
+pub const MAX_CELLS: usize = 16_384;
+
 /// Champs lus d'un `fill` ; `rings` en repère local, extérieur d'abord, au moins un anneau de 3 points.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FillFields {
@@ -21,6 +24,8 @@ pub(crate) struct FillFields {
     pub h: f64,
     pub color: String,
     pub rings: Vec<Vec<f64>>,
+    /// OG73 (D3, D5) : ensemble de cases coloriées (`cells: true`), un anneau par case.
+    pub cells: bool,
 }
 
 /// `None` si l'élément n'est pas un `fill` ou s'il est mal formé (transform, `w`, `h` finis > 0, couleur, anneaux de 3
@@ -69,13 +74,15 @@ pub(crate) fn read_fill<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<FillFields> {
         h,
         color,
         rings,
+        cells: matches!(e.get(txn, "cells"), Some(Out::Any(Any::Bool(true)))),
     })
 }
 
-/// Y.Map d'un `fill` depuis des anneaux **monde** : translation au coin de leur boîte, `w`, `h` de la boîte (un build
-/// d'avant C8 dessine ainsi le cadre inconnu à la bonne taille), anneaux ramenés en local. `None` sans anneau, avec un
-/// anneau de moins de 3 points ou non fini, ou une boîte vide.
-pub(crate) fn fill_prelim(id: &str, rings: &[Vec<f64>], color: &str) -> Option<MapPrelim> {
+/// Champs géométriques et couleur d'un `fill` depuis des anneaux **monde** (`transform`, `w`, `h`, `color`,
+/// `contours`) : translation au coin de leur boîte, `w`, `h` de la boîte (un build d'avant C8 dessine ainsi le cadre
+/// inconnu à la bonne taille), anneaux ramenés en local. `None` sans anneau, avec un anneau de moins de 3 points, impair
+/// ou non fini, ou une boîte vide. Partagés par la création (`fill_prelim`) et la réécriture des cases (OG73, D4).
+pub(crate) fn fill_fields(rings: &[Vec<f64>], color: &str) -> Option<Vec<(&'static str, In)>> {
     if rings.is_empty()
         || rings
             .iter()
@@ -111,9 +118,7 @@ pub(crate) fn fill_prelim(id: &str, rings: &[Vec<f64>], color: &str) -> Option<M
             Any::Array(local.into())
         })
         .collect();
-    let fields: Vec<(&str, In)> = vec![
-        ("id", In::from(id)),
-        ("kind", In::from(FILL_KIND)),
+    Some(vec![
         (
             "transform",
             In::Any(transform_to_any(&[1.0, 0.0, 0.0, 1.0, x0, y0])),
@@ -122,7 +127,21 @@ pub(crate) fn fill_prelim(id: &str, rings: &[Vec<f64>], color: &str) -> Option<M
         ("h", In::Any(Any::from(h))),
         ("color", In::from(color)),
         ("contours", In::Any(Any::Array(contours.into()))),
-    ];
+    ])
+}
+
+/// Y.Map d'un `fill` neuf depuis des anneaux **monde** (`fill_fields`) ; `cells` : marqué `cells: true` (OG73, D3).
+pub(crate) fn fill_prelim(
+    id: &str,
+    rings: &[Vec<f64>],
+    color: &str,
+    cells: bool,
+) -> Option<MapPrelim> {
+    let mut fields: Vec<(&str, In)> = vec![("id", In::from(id)), ("kind", In::from(FILL_KIND))];
+    fields.extend(fill_fields(rings, color)?);
+    if cells {
+        fields.push(("cells", In::Any(Any::Bool(true))));
+    }
     Some(fields.into_iter().collect())
 }
 
@@ -137,10 +156,33 @@ impl Document {
     ) -> Result<Change, CommandError> {
         let elements = self.page_elements_or_err(page)?;
         let id = yrs::uuid_v4().to_string();
-        let prelim = fill_prelim(&id, rings, color).ok_or(CommandError::BadFill)?;
+        let prelim = fill_prelim(&id, rings, color, false).ok_or(CommandError::BadFill)?;
         {
             let mut txn = self.transact_local();
             elements.push_back(&mut txn, prelim);
+        }
+        Ok(self.done(Change {
+            pages: vec![page.to_string()],
+            ids: vec![id],
+            ..Default::default()
+        }))
+    }
+
+    /// OG73 (D4, DA-1) : nouvel ensemble de cases (`fill` marqué `cells: true`) **au rang 0** de `page`, sous tout le
+    /// reste (ordre de Calques ; la collision, elle, suit le dessin : `hit_test`) ; une transaction, une étape,
+    /// `Change.ids = [id neuf]` ; anneaux monde, un par case ; anneaux illisibles : `BadFill`.
+    pub(crate) fn insert_cells(
+        &mut self,
+        page: &str,
+        rings: &[Vec<f64>],
+        color: &str,
+    ) -> Result<Change, CommandError> {
+        let elements = self.page_elements_or_err(page)?;
+        let id = yrs::uuid_v4().to_string();
+        let prelim = fill_prelim(&id, rings, color, true).ok_or(CommandError::BadFill)?;
+        {
+            let mut txn = self.transact_local();
+            elements.insert(&mut txn, 0, prelim);
         }
         Ok(self.done(Change {
             pages: vec![page.to_string()],

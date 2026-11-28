@@ -504,6 +504,7 @@ impl Document {
                             color: f.color,
                             w: f.w,
                             h: f.h,
+                            cells: f.cells.then_some(true),
                         }),
                         ..ElementView::bare(id, "fill", f.transform)
                     },
@@ -1616,7 +1617,8 @@ mod tests {
             Some(crate::element::FillView {
                 color: "#facc15".into(),
                 w: 400.0,
-                h: 400.0
+                h: 400.0,
+                cells: None
             })
         );
     }

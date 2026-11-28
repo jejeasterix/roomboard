@@ -9,7 +9,7 @@ use crate::asset::AssetRef;
 use crate::commands::{read_shape, Change, CommandError};
 use crate::document::Document;
 use crate::element::{out_string, out_transform, DEFAULT_BACKGROUND};
-use crate::fill_element::FILL_KIND;
+use crate::fill_element::{fill_fields, read_fill, FILL_KIND, MAX_CELLS};
 use crate::ink::hit::dist_to_edges;
 use crate::query::world_outline;
 use crate::rich_text::valid_color;
@@ -73,6 +73,12 @@ pub enum FillTarget {
         y: f64,
         tol: f64,
     },
+    /// OG73 (D3, D4, DA-2) : ensemble de cases coloriées, un anneau **monde** par case (`[x0, y0, x1, y1, …]`) ; `id`
+    /// absent : `fill` neuf marqué `cells` au rang 0 ; présent : ce `fill` `cells` réécrit sur place.
+    Cells {
+        id: Option<String>,
+        rings: Vec<Vec<f64>>,
+    },
 }
 
 /// Clé écrite pour une cible d'élément ; `None` si la cible ne convient pas (intérieur d'une ligne ouverte, d'une flèche,
@@ -111,6 +117,9 @@ impl Document {
         if let FillTarget::Zone { x, y, tol } = target {
             return self.cmd_fill_zone(page, *x, *y, *tol, color);
         }
+        if let FillTarget::Cells { id, rings } = target {
+            return self.cmd_fill_cells(page, id.as_deref(), rings, color);
+        }
         let (map, key, value, ids) = {
             let txn = self.read();
             let (_, page_map) = self
@@ -141,7 +150,7 @@ impl Document {
                         vec![id.clone()],
                     )
                 }
-                FillTarget::Image { .. } | FillTarget::Zone { .. } => {
+                FillTarget::Image { .. } | FillTarget::Zone { .. } | FillTarget::Cells { .. } => {
                     return Err(CommandError::BadFill)
                 }
             }
@@ -200,6 +209,63 @@ impl Document {
         self.cmd_fill(page, &FillTarget::Background, color)
     }
 
+    /// OG73 (D4, D12, DA-2) : ordre des refus : page, couleur absente, anneaux illisibles ou plus de `MAX_CELLS`, puis
+    /// `id` qui n'est pas un `fill` `cells` de cette page (une zone C8 n'est jamais réécrite en cases) : `BadFill`. `id`
+    /// absent : `insert_cells` (rang 0). Présent : `transform`, `w`, `h`, `color`, `contours` réécrits sur place, même
+    /// rang, même id, une étape ; rien ne diffère : aucune étape (D38).
+    fn cmd_fill_cells(
+        &mut self,
+        page: &str,
+        id: Option<&str>,
+        rings: &[Vec<f64>],
+        color: Option<&str>,
+    ) -> Result<Change, CommandError> {
+        {
+            let txn = self.read();
+            if self.find_page(&txn, page).is_none() {
+                return Err(CommandError::UnknownPage(page.to_string()));
+            }
+        }
+        let Some(color) = color else {
+            return Err(CommandError::BadFill);
+        };
+        if rings.len() > MAX_CELLS {
+            return Err(CommandError::BadFill);
+        }
+        let fields = fill_fields(rings, color).ok_or(CommandError::BadFill)?;
+        let Some(id) = id else {
+            return self.insert_cells(page, rings, color);
+        };
+        let map = {
+            let txn = self.read();
+            let found = self
+                .find_element(&txn, id)
+                .filter(|f| f.page_id == page)
+                .ok_or(CommandError::BadFill)?;
+            if !read_fill(&txn, &found.element).is_some_and(|f| f.cells) {
+                return Err(CommandError::BadFill);
+            }
+            if !fields
+                .iter()
+                .any(|(k, v)| differs(&txn, &found.element, k, Some(v)))
+            {
+                return Ok(self.unchanged());
+            }
+            found.element
+        };
+        {
+            let mut txn = self.transact_local();
+            for (k, v) in fields {
+                set_or_remove(&map, &mut txn, k, Some(v));
+            }
+        }
+        Ok(self.done(Change {
+            pages: vec![page.to_string()],
+            ids: vec![id.to_string()],
+            ..Default::default()
+        }))
+    }
+
     /// Bord d'une forme remplissable (D5, DA2 ; C4a : ligne fermée comprise) : distance du point (monde) au tracé
     /// `shape_polygon(geom, 0.0)` porté en monde comme `hit_test`, au plus `tol` + demi-épaisseur × échelle de la matrice
     /// (similitude : son facteur ; sinon racine du déterminant). Faux pour une ligne ouverte, une flèche, un trait, tout
@@ -228,7 +294,6 @@ impl Document {
 mod tests {
     use super::*;
     use crate::commands::Command;
-    use crate::fill_element::read_fill;
 
     fn zone(p: &str, x: f64, y: f64, tol: f64, color: Option<&str>) -> Command {
         Command::Fill {
@@ -384,7 +449,10 @@ mod tests {
         let v = d.element(&id).expect("vue");
         assert_eq!(v.kind, "fill");
         assert_eq!(v.fill.as_ref().map(|f| f.cells), Some(Some(true)));
-        assert_eq!(v.fill.as_ref().map(|f| f.color.clone()), Some("#dc2626".into()));
+        assert_eq!(
+            v.fill.as_ref().map(|f| f.color.clone()),
+            Some("#dc2626".into())
+        );
         assert_eq!(d.fill_rings(&id).map(|r| r.len()), Some(2 * (1 + 8)));
     }
 
@@ -448,7 +516,10 @@ mod tests {
             .expect("recolorer");
         assert_eq!(c.ids, vec![id.clone()]);
         let view = d.element(&id).expect("vue");
-        assert_eq!(view.fill.as_ref().map(|f| f.color.clone()), Some("#16a34a".into()));
+        assert_eq!(
+            view.fill.as_ref().map(|f| f.color.clone()),
+            Some("#16a34a".into())
+        );
         assert_eq!(view.fill.as_ref().map(|f| f.cells), Some(Some(true)));
     }
 
@@ -477,24 +548,51 @@ mod tests {
         );
         bad(&mut d, cells(&p, None, vec![sq(0.0, 0.0)], None));
         bad(&mut d, cells(&p, None, vec![], Some("#dc2626")));
-        bad(&mut d, cells(&p, None, vec![vec![0.0, 0.0, 40.0, 0.0]], Some("#dc2626")));
         bad(
             &mut d,
-            cells(&p, None, vec![vec![0.0, 0.0, 40.0, 0.0, 40.0, 40.0, 0.0]], Some("#dc2626")),
+            cells(&p, None, vec![vec![0.0, 0.0, 40.0, 0.0]], Some("#dc2626")),
         );
         bad(
             &mut d,
-            cells(&p, None, vec![vec![0.0, 0.0, f64::NAN, 0.0, 40.0, 40.0]], Some("#dc2626")),
+            cells(
+                &p,
+                None,
+                vec![vec![0.0, 0.0, 40.0, 0.0, 40.0, 40.0, 0.0]],
+                Some("#dc2626"),
+            ),
         );
         bad(
             &mut d,
-            cells(&p, None, vec![vec![0.0, 0.0, 20.0, 0.0, 40.0, 0.0]], Some("#dc2626")),
+            cells(
+                &p,
+                None,
+                vec![vec![0.0, 0.0, f64::NAN, 0.0, 40.0, 40.0]],
+                Some("#dc2626"),
+            ),
+        );
+        bad(
+            &mut d,
+            cells(
+                &p,
+                None,
+                vec![vec![0.0, 0.0, 20.0, 0.0, 40.0, 0.0]],
+                Some("#dc2626"),
+            ),
         );
         let too_many: Vec<Vec<f64>> = (0..=MAX_CELLS).map(|k| sq(k as f64 * 40.0, 0.0)).collect();
         bad(&mut d, cells(&p, None, too_many, Some("#dc2626")));
-        bad(&mut d, cells(&p, Some("inconnu"), vec![sq(0.0, 0.0)], Some("#dc2626")));
-        bad(&mut d, cells(&p, Some(&r), vec![sq(0.0, 0.0)], Some("#dc2626")));
-        bad(&mut d, cells(&p, Some(&zone_id), vec![sq(0.0, 0.0)], Some("#dc2626")));
+        bad(
+            &mut d,
+            cells(&p, Some("inconnu"), vec![sq(0.0, 0.0)], Some("#dc2626")),
+        );
+        bad(
+            &mut d,
+            cells(&p, Some(&r), vec![sq(0.0, 0.0)], Some("#dc2626")),
+        );
+        bad(
+            &mut d,
+            cells(&p, Some(&zone_id), vec![sq(0.0, 0.0)], Some("#dc2626")),
+        );
         assert_eq!(d.version(), v);
         assert_eq!(d.element_ids(&p), vec![r, zone_id]);
         let max: Vec<Vec<f64>> = (0..MAX_CELLS).map(|k| sq(k as f64 * 40.0, 0.0)).collect();
