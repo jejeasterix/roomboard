@@ -20,6 +20,7 @@ import type { ModelFrames } from "./model-frames";
 import { GridLinesCache } from "./grid-cache";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
 import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
+import { paintTrace } from "./trace-paint";
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle } from "./link-badge";
 import { moveHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
@@ -840,10 +841,12 @@ export class Canvas2DRenderer implements Renderer {
       ctx.restore();
     }
     this.paintLineChrome(ctx, o, px);
+    // OG71 (D22) : anneau, pastille témoin, halo et élastique du Tracé, au-dessus du chrome des lignes.
+    if (o.trace) paintTrace(ctx, o.trace, zoom);
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points
-   *  (disque de 10 px, milieu de 8 px à demi-opacité) et poignées « + » (disque de 28 px, signe de 12 px au trait de 1,5 px). */
+   *  (disque de 10 px, milieu en « + » de 28 px, OG71 D32) et poignées « + » (disque de 28 px, signe de 12 px au trait de 1,5 px). */
   private paintLineChrome(ctx: CanvasRenderingContext2D, o: EditOverlay, px: number): void {
     const disc = (x: number, y: number, diameter: number): void => {
       ctx.beginPath();
@@ -885,10 +888,26 @@ export class Canvas2DRenderer implements Renderer {
       ctx.lineWidth = px;
       ctx.strokeStyle = SELECTION_COLOR;
       for (const p of o.points) {
-        const mid = p.kind === "mid";
-        ctx.globalAlpha = mid ? 0.5 : 1;
+        ctx.globalAlpha = 1;
+        if (p.kind === "mid") {
+          // OG71 (D32) : milieu en « + », dans le style du « + » des copies liées (disque de 28 px, signe de 12 px à 1,5 px).
+          ctx.fillStyle = HANDLE_FILL;
+          ctx.lineWidth = px;
+          disc(p.x, p.y, 28);
+          ctx.fill();
+          ctx.stroke();
+          ctx.lineWidth = 1.5 * px;
+          ctx.beginPath();
+          ctx.moveTo(p.x - 6 * px, p.y);
+          ctx.lineTo(p.x + 6 * px, p.y);
+          ctx.moveTo(p.x, p.y - 6 * px);
+          ctx.lineTo(p.x, p.y + 6 * px);
+          ctx.stroke();
+          ctx.lineWidth = px;
+          continue;
+        }
         ctx.fillStyle = p.selected ? SELECTION_COLOR : HANDLE_FILL;
-        disc(p.x, p.y, mid ? 8 : 10);
+        disc(p.x, p.y, 10);
         ctx.fill();
         ctx.stroke();
       }
