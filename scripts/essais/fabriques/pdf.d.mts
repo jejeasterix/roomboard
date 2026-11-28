@@ -23,3 +23,37 @@ export interface WebRequire {
 export function readLibs(web: WebRequire, opts?: { readonly worker?: boolean }): Promise<PdfReadLibs & { readonly standardFontDataUrl: string }>;
 /** Pages, texte par page, sous-types des XObject par page. */
 export function readPdf(bytes: Uint8Array, libs: PdfReadLibs): Promise<{ pages: number; texts: string[]; overlays: string[][] }>;
+// OG99 (D27) : fabriques au contenu de fabriquer.py d'OG58. Module pdf-lib entier passé (`import * as lib from "pdf-lib"`).
+export interface PdfDrawLib extends PdfMakeLib {
+  readonly StandardFonts: { readonly Helvetica: unknown; readonly HelveticaBold: unknown; readonly HelveticaOblique: unknown };
+  readonly PDFString: { of(value: string): unknown };
+  rgb(r: number, g: number, b: number): unknown;
+  pushGraphicsState(): unknown;
+  popGraphicsState(): unknown;
+  beginText(): unknown;
+  endText(): unknown;
+  setFillingRgbColor(r: number, g: number, b: number): unknown;
+  setFontAndSize(name: never, size: number): unknown;
+  moveText(x: number, y: number): unknown;
+  showText(text: never): unknown;
+}
+/** Mise en page de `pdfDiapos` (points PDF, repère haut-gauche). */
+export const DIAPOS: {
+  readonly w: number;
+  readonly h: number;
+  readonly title: { readonly x: number; readonly top: number; readonly size: number };
+  readonly rect: { readonly x: number; readonly top: number; readonly w: number; readonly h: number };
+  readonly ellipse: { readonly cx: number; readonly cy: number; readonly rx: number; readonly ry: number };
+  readonly arrow: { readonly x0: number; readonly x1: number; readonly y: number; readonly tip: number };
+  readonly star: { readonly cx: number; readonly cy: number; readonly r: number };
+  readonly photo: { readonly x: number; readonly top: number; readonly w: number; readonly h: number };
+};
+export const POLICES: readonly { readonly base: string; readonly family: string; readonly size: number; readonly color: string }[];
+/** Quatre diapositives 792 × 445,5 (texte, formes, photo, tableau). */
+export function pdfDiapos(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
+/** Une page, six polices citées non incluses. */
+export function pdfPolices(lib: PdfDrawLib): Promise<Uint8Array>;
+/** Une page, une image pleine page, aucun texte. */
+export function pdfScan(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
+/** Une page dense de 200 éléments sur deux colonnes. */
+export function pdfDense(lib: PdfDrawLib): Promise<Uint8Array>;
