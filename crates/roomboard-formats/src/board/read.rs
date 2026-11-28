@@ -1146,21 +1146,26 @@ fn area(ring: &[[f32; 2]]) -> f64 {
         / 2.0
 }
 
+/// Rectangle d'axes (`rect_of`) en `Item::Shape` de genre `Rect`, ou `None` si `pts` n'en est pas un.
+fn axis_rect(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Option<Rgb>) -> Option<Item> {
+    rect_of(pts).map(|[x0, y0, x1, y1]| Item::Shape {
+        kind: ShapeKind::Rect,
+        m,
+        x0,
+        y0,
+        x1,
+        y1,
+        color,
+        width,
+        fill,
+    })
+}
+
 /// D9 : contour fermé rempli. Rectangle d'axes (`rect_of`) : même objet qu'un `<rect>` de même style ; contour
 /// dégénéré (moins de 3 sommets distincts, |aire| ≤ 1e-3) : `None`, il reste un trait ; sinon polygone rempli.
 fn filled(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Rgb) -> Option<Item> {
-    if let Some([x0, y0, x1, y1]) = rect_of(pts) {
-        return Some(Item::Shape {
-            kind: ShapeKind::Rect,
-            m,
-            x0,
-            y0,
-            x1,
-            y1,
-            color,
-            width,
-            fill: Some(fill),
-        });
+    if let Some(rect) = axis_rect(pts, m, color, width, Some(fill)) {
+        return Some(rect);
     }
     let ring = open_ring(pts);
     if !three_distinct(ring) || area(ring).abs() <= 1e-3 {
@@ -1516,17 +1521,7 @@ impl State<'_> {
             if closed {
                 let shape = match fill {
                     Some(f) => filled(&pts, c.m, color, width, f),
-                    None => rect_of(&pts).map(|[x0, y0, x1, y1]| Item::Shape {
-                        kind: ShapeKind::Rect,
-                        m: c.m,
-                        x0,
-                        y0,
-                        x1,
-                        y1,
-                        color,
-                        width,
-                        fill: None,
-                    }),
+                    None => axis_rect(&pts, c.m, color, width, None),
                 };
                 if let Some(item) = shape {
                     items.push(item);

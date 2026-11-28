@@ -118,6 +118,13 @@ class Cursor {
     }
     return this.text();
   }
+  fill(): string | null {
+    if (this.int(1) === 1) return this.rgb();
+    this.num();
+    this.num();
+    this.num();
+    return null;
+  }
   shape(): BoardObject {
     const k = this.int(4);
     const m = this.mat();
@@ -127,14 +134,7 @@ class Cursor {
     const y1 = this.num();
     const color = this.rgb();
     const width = this.num();
-    let fill: string | null = null;
-    if (this.int(1) === 1) {
-      fill = this.rgb();
-    } else {
-      this.num();
-      this.num();
-      this.num();
-    }
+    const fill = this.fill();
     return { kind: "shape", shape: k === ROUND_RECT ? "rect" : SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill, ...(k === ROUND_RECT ? { round: true as const } : {}) };
   }
   polygon(): BoardObject {
@@ -142,14 +142,7 @@ class Cursor {
     const m = this.mat();
     const color = this.rgb();
     const width = this.num();
-    let fill: string | null = null;
-    if (this.int(1) === 1) {
-      fill = this.rgb();
-    } else {
-      this.num();
-      this.num();
-      this.num();
-    }
+    const fill = this.fill();
     const n = this.int(MAX_POINTS);
     if (n < 3) throw bad(`polygone de ${n} sommets à ${at} (3 au moins)`);
     const points: number[] = [];
@@ -310,6 +303,14 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
   const mat = (m: Matrix): void => {
     ops.push(m[0], m[1], m[2], m[3], m[4], m[5]);
   };
+  const fill = (f: string | null): void => {
+    if (f === null) {
+      ops.push(0, 0, 0, 0);
+    } else {
+      ops.push(1);
+      rgb(f);
+    }
+  };
   const obj = (o: BoardObject): void => {
     switch (o.kind) {
       case "shape":
@@ -319,12 +320,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         ops.push(o.x0, o.y0, o.x1, o.y1);
         rgb(o.color);
         ops.push(o.width);
-        if (o.fill === null) {
-          ops.push(0, 0, 0, 0);
-        } else {
-          ops.push(1);
-          rgb(o.fill);
-        }
+        fill(o.fill);
         return;
       case "stroke":
         ops.push(BOARD_OP.stroke);
@@ -338,12 +334,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         mat(o.m);
         rgb(o.color);
         ops.push(o.width);
-        if (o.fill === null) {
-          ops.push(0, 0, 0, 0);
-        } else {
-          ops.push(1);
-          rgb(o.fill);
-        }
+        fill(o.fill);
         ops.push(o.points.length / 2);
         for (const v of o.points) ops.push(v);
         return;
