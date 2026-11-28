@@ -316,7 +316,8 @@ async function s3(browser, base, mode, tmp) {
   const dup = '[data-object-bar] [data-selection-action="duplicate"]';
   const del = '[data-object-bar] [data-selection-action="delete"]';
   check((await page.locator(dup).count()) === 1 && (await page.locator(del).count()) === 1, "S3.1 : la barre d'objet montre Dupliquer et Supprimer");
-  check((await page.locator("button[data-selection-action]").count()) > 0, "S3.1 : la barre garde sa rangée Sélection (data-selection-action)");
+  // D22 : avec une sélection, les actions sont dans la barre d'objet ; la barre d'outils n'a plus de rangée Sélection (« Coller » seul, sans sélection).
+  check((await page.locator("[data-toolbar] [data-selection-action]").count()) === 0, "S3.1 : la barre d'outils n'a plus de rangée Sélection avec une sélection (D22)");
   const bounds0 = (await attr(page, "data-bounds")).split(",").map(Number);
   const paste0 = await page.locator(item("paste")).count() ? await page.locator(item("paste")).isDisabled() : null;
   await press(page, mode, dup);

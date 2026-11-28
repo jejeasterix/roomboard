@@ -18,6 +18,7 @@ const dist = opt("--dist");
 const captures = opt("--captures");
 const avant = argv.includes("--avant");
 const BAR = "[data-object-bar]";
+const HANDLE_GRAB_PX = 12;
 const act = (id) => `[data-selection-action="${id}"]`;
 /** Bouton d'action : dans la barre d'objet ; en `--avant` (main), celui de la rangée Sélection à libellés. */
 const inBar = (id) => (avant ? act(id) : `${BAR} ${act(id)}`);
@@ -109,7 +110,11 @@ try {
     const bar = await h.barBox();
     const f = await h.frameBox();
     check(bar !== null && bar.height === 44, `S5 : barre d'objet de 44 px de haut (${bar?.height})`);
-    check(bar !== null && bar.y + bar.height <= f.y - 8 + 0.5, "S5 : la barre est au-dessus du cadre, 8 px au moins au-dessus des poignées");
+    // Poignée la plus haute DESSINÉE : ici une image sans `dragCopy`, donc pas de poignée « Déplacer » (28 px au-dessus,
+    // seulement si `hasDragCopy`, select.ts:402) ; restent les poignées du cadre, prises de 12 px de demi-côté
+    // (`HANDLE_GRAB_PX`, tools/handles.ts) centrées sur le bord haut. La barre est posée en px entiers : 1 px de tolérance.
+    const topHandle = f.y - HANDLE_GRAB_PX;
+    check(bar !== null && bar.y + bar.height <= topHandle - 8 + 1, `S5 : la barre est au-dessus du cadre, 8 px au moins au-dessus de la poignée la plus haute (barre ${bar?.y + bar?.height}, poignée ${topHandle})`);
     check(bar !== null && Math.abs(bar.x + bar.width / 2 - (f.x + f.width / 2)) <= 1, "S5 : centrée sur le cadre");
     const ids = await h.buttons();
     check(["duplicate", "copy", "image", "delete"].every((id) => ids.includes(id)) && !ids.includes("group"), "S5 : Dupliquer, Copier, Image, Supprimer ; aucun bouton inutile");
@@ -137,13 +142,20 @@ try {
     await end();
     const bar2 = await h.barBox();
     const f2 = await h.frameBox();
-    check(bar2 !== null && bar2.y + bar2.height <= f2.y - 8 + 0.5, "S5 : barre reposée au-dessus de la nouvelle place");
+    check(bar2 !== null && bar2.y + bar2.height <= f2.y - HANDLE_GRAB_PX - 8 + 1, "S5 : barre reposée au-dessus de la nouvelle place");
     await page.mouse.move(f2.x + f2.width / 2, f2.y + f2.height / 2);
     await page.keyboard.down("Control");
     await page.mouse.wheel(0, -300);
     await page.keyboard.up("Control");
     const bar3 = await h.barBox();
-    check(bar3 !== null && bar3.height === 44, "S5 : zoom : la barre suit, même taille");
+    const f3 = await h.frameBox();
+    check(Math.abs(f3.width - f2.width) > 1, `S5 : le zoom a changé le cadre (${f2.width} puis ${f3.width})`);
+    check(bar3 !== null && bar3.height === 44, "S5 : zoom : même taille de barre");
+    // La barre se décale en x si un îlot la gêne (centrage non garanti) ; en y elle garde son écart au cadre, donc suit
+    // son déplacement (le cadre monte quand on zoome autour de son centre) à l'arrondi près (px entiers).
+    const dFrame = f3.y - f2.y;
+    const dBar = bar3 === null || bar2 === null ? NaN : bar3.y - bar2.y;
+    check(Math.abs(dFrame) >= 5 && Math.abs(dBar - dFrame) <= 2 && bar3.y + bar3.height <= f3.y - HANDLE_GRAB_PX - 8 + 1, `S5 : zoom : la barre suit la sélection (cadre ${dFrame.toFixed(1)} px en y, barre ${dBar} px)`);
   });
 
   // S6 — place manquante, barre d'outils en bas, panneau et barre latérale, objet qui remplit la vue, flèches.
@@ -166,14 +178,18 @@ try {
     await page.keyboard.press("Shift+ArrowRight"); // 5 unités (≈ 3 px à ce zoom) : la barre est posée en px entiers, une unité (0,6 px) ne la déplace pas
     const after = await h.barBox();
     check(before !== null && after !== null && after.x > before.x, "S6 : Maj+flèche → : l'objet bouge, la barre suit");
-    await page.click('[data-island="pages"] [data-island-collapse]').catch(() => undefined);
+    const pages = '[data-island="pages"]';
+    check((await page.locator(pages).getAttribute("data-collapsed")) === "1", "S6 : barre latérale repliée au départ");
+    await page.click(`${pages} [data-island-collapse]`);
     await frames(page);
+    check((await page.locator(pages).getAttribute("data-collapsed")) === null, "S6 : le clic ouvre la barre latérale");
     const bar2 = await h.barBox();
     check(bar2 !== null && (await islandBoxes(page)).every((i) => apart(bar2, i)), "S6 : barre latérale ouverte : la barre se décale, ne la couvre pas");
     // Objet qui remplit la vue : un rectangle agrandi par le zoom (Ctrl + molette) jusqu'à déborder. La barre latérale ouverte
     // couvre la scène à gauche : on la referme avant de tracer.
-    await page.click('[data-island="pages"] [data-island-collapse]').catch(() => undefined);
+    await page.click(`${pages} [data-island-collapse]`);
     await frames(page);
+    check((await page.locator(pages).getAttribute("data-collapsed")) === "1", "S6 : le second clic referme la barre latérale");
     await page.keyboard.press("Escape");
     await clickItem(page, "rect");
     await h.drag([[560, 400], [720, 520]]);
@@ -225,7 +241,7 @@ try {
     const label = await page.getAttribute(BAR, "aria-label");
     check(role === "toolbar" && label === "Actions de l'objet", "S7 : annoncée « Actions de l'objet, barre d'outils »");
     await page.keyboard.press("Escape");
-    check(await page.evaluate(() => document.activeElement?.closest("[data-object-bar]") === null), "S7 : Échap rend le focus à la scène");
+    check(await page.evaluate(() => document.activeElement?.matches("main.rb-stages") === true), "S7 : Échap rend le focus à la scène (conteneur .rb-stages, jamais body)");
     await page.keyboard.press("?");
     await frames(page);
     check((await page.locator('[data-shortcut-id="object-bar"]').count()) === 1, "S7 : l'Aide liste « Barre de l'objet · Maj+F10 »");
