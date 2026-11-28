@@ -587,7 +587,7 @@ export function App(props: AppProps): JSX.Element {
     onCleanup(() => window.removeEventListener("keydown", onShortcut));
     // OH12 (#28) : touches de présentation en capture, avant le moteur et `pageShortcut` (main.ts:438-447).
     const onPresentKey = (e: KeyboardEvent): void => {
-      if (!annotating()) presenter.key(e);
+      if (!annotating() && presenter.key(e)) e.stopImmediatePropagation();
     };
     window.addEventListener("keydown", onPresentKey, { capture: true });
     onCleanup(() => window.removeEventListener("keydown", onPresentKey, { capture: true }));
