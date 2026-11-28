@@ -2,6 +2,7 @@
 import type { CellLook, Change, Command, CoreDocument } from "../../core/api";
 import type { Camera } from "../camera";
 import type { CloseReason } from "../input/gesture";
+import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
 import type { FormatAction, FormatState } from "../rich-edit";
 import type { CellRef, NavMove, TableAction, TableCellState } from "../table-geom";
@@ -35,6 +36,9 @@ export interface ToolContext {
   pointerType?(): string;
   /** OG12 : entre dans Modifier les points pour la ligne ou la flèche `id` (n° 21). */
   editPoints?(id: string): void;
+  /** OG71 (D5) : insère l'extrait `src` sur la page montrée, une étape, sans changer d'outil ni de sélection ; null si le
+   *  cœur refuse (message dans l'état du moteur) ; absent : sans effet. */
+  insert?(src: CoreDocument): Change | null;
   /** OG33 : ouvre le texte de la forme `id` (double toucher). */
   editText?(id: string): void;
   /** OG33 : séance de texte de forme fermée. */
@@ -99,6 +103,21 @@ export interface TableTool extends GestureTool {
   formatState(): FormatState | null;
   /** La zone a changé sélection ou format : l'état du moteur est republié (R15). */
   formatChanged(): void;
+}
+
+/** OG71 : outil Tracé sur grille. Le moteur lui donne ses touches avant l'espace de déplacement (D31) et, tracé ouvert,
+ *  Annuler retire son dernier sommet (D17). */
+export interface TraceTool extends GestureTool {
+  /** Touche du Tracé (flèches du curseur-nœud, Espace, Retour arrière, Entrée, Échap) ; vrai si prise. */
+  key(e: KeyLike): boolean;
+  /** Un tracé est ouvert : au moins un sommet posé, rien encore d'écrit. */
+  drafting(): boolean;
+  /** Retire le dernier sommet ; un seul : abandonne le tracé ; faux sans tracé. */
+  removeLast(): boolean;
+  /** Termine le tracé ouvert (Terminer, Échap) ; sans tracé : sans effet. */
+  finish(): void;
+  /** Montre le curseur-nœud (outil choisi par la touche 9, D30). */
+  showCursor(): void;
 }
 
 export const NO_LIVE: LivePart = { strokes: [], erasers: [], hidden: new Set<string>() };

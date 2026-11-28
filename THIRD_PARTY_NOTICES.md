@@ -656,6 +656,8 @@ recopiés dans `apps/web/src/ui/icons.ts`.
   nom RoomBoard identique au nom Lucide : `magnet`.
 - Bouton − du pas de la grille (OG72, G7) : `minus`, nom RoomBoard identique au nom Lucide, tracé `M5 12h14` (le trait
   horizontal de `plus`, déjà recopié au même commit).
+- Outil Tracé sur grille (OG71, D21), lu au même commit `7981a0798a` par `gh api`, recopié tel quel, nom RoomBoard
+  identique au nom Lucide : `waypoints`. Ses boutons flottants reprennent `check` et `undo` (chemins de Lucide `undo-2`), déjà listés.
 Licence de Lucide (ISC), qui contient la licence MIT de Feather (Cole Bemis) pour les icônes qui en dérivent,
 recopiée de `LICENSE` au commit `7981a0798a` :
 
