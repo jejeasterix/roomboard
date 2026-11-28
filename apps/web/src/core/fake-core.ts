@@ -1223,10 +1223,11 @@ class FakeDocument implements CoreDocument {
     return changed ? this.writeTable(found, id, { ...t, cells }) : this.unchanged();
   }
 
-  private step(mutate: (s: State) => Omit<Change, "version" | "full">): Change {
+  /** `always` : une étape même sans page rendue (grille des pages neuves seule, OG72). */
+  private step(mutate: (s: State) => Omit<Change, "version" | "full">, always = false): Change {
     const next = clone(this.state);
     const partial = mutate(next);
-    if (partial.ids.length === 0 && partial.removed.length === 0 && partial.pages.length === 0) {
+    if (!always && partial.ids.length === 0 && partial.removed.length === 0 && partial.pages.length === 0) {
       return { ...partial, full: false, version: this.ver };
     }
     this.undoStack.push(this.state);
@@ -2198,17 +2199,15 @@ class FakeDocument implements CoreDocument {
         const changed = cmd.pages.filter((id) => !sameGrid(gridView(this.pageOf(id).grid), g));
         const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, g);
         if (changed.length === 0 && !meta) return this.unchanged();
-        const next = clone(this.state);
-        for (const id of changed) {
-          const p = next.pages.find((q) => q.id === id);
-          if (p) p.grid = g === null ? null : gridRecord(g);
-        }
-        if (meta) next.pageGrid = g;
-        // Étape posée à la main : un changement de la seule grille des pages neuves n'a aucune page rendue.
-        this.undoStack.push(this.state);
-        this.redoStack = [];
-        this.state = next;
-        return { pages: changed, ids: [], removed: [], full: false, version: ++this.ver };
+        // Une étape même quand seule la grille des pages neuves change (aucune page rendue).
+        return this.step((s) => {
+          for (const id of changed) {
+            const p = s.pages.find((q) => q.id === id);
+            if (p) p.grid = g === null ? null : gridRecord(g);
+          }
+          if (meta) s.pageGrid = g;
+          return { pages: changed, ids: [], removed: [] };
+        }, true);
       }
       case "AddTable": {
         // Ordre du cœur : arguments (BadTable), puis page ; x, y et les totaux bornés en f32 (`fits_f32`).

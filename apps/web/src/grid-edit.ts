@@ -10,12 +10,15 @@ import {
   GRID_KINDS,
   MAX_GRID_LINE_WIDTH,
   MIN_GRID_LINE_WIDTH,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
   PDF_PAGE_KIND,
   type GridKind,
   type GridLevel,
   type GridView,
   type PageView,
 } from "./core/api";
+import { pageFrame } from "./engine/page";
 
 export type GridChoice = GridKind | "none" | "other";
 
@@ -30,8 +33,6 @@ export interface GridDraft {
   readonly lineWidth: number;
   /** Magnétisme de tête (`grid.snap`). */
   readonly snap: boolean;
-  /** Le pas a été saisi ou posé par un type : il s'écrit dans spacingX et spacingY (E5). */
-  readonly spacingSet: boolean;
   /** Le type a été choisi : « Aucune » choisi retire la grille ; « Aucune » d'office (sans niveau lisible) la garde (E2, G5). */
   readonly kindSet: boolean;
   /** OG69 (G5) : page ouverte sans grille et magnétisme jamais touché : il suit le type choisi (`SNAP_BY_DEFAULT`). */
@@ -42,8 +43,6 @@ export interface GridDraft {
   readonly square?: boolean;
   /** OG72 (G8) : sous-division (1 : aucune) ; le niveau fin, plus pâle, est le second niveau et c'est lui qui aimante. */
   readonly sub?: Subdivision;
-  /** OG72 (G8) : le second niveau de la grille du document est la sous-division reconnue (remplacée, pas recopiée). */
-  readonly fineIn?: boolean;
   /** OG72 (G9) : grille montrée (`visible`) et peinte au-dessus des objets (`above`) ; absents : ceux du document. */
   readonly visible?: boolean;
   readonly above?: boolean;
@@ -56,8 +55,12 @@ export const SUBDIVISIONS: readonly Subdivision[] = Object.freeze([1, 2, 5, 10])
 export const subdivides = (k: GridChoice): boolean => k !== "seyes" && k !== "music" && k !== "none" && k !== "other";
 /** Opacité du niveau fin, ajoutée à une couleur `#rrggbb` (le rendu lit `#rrggbbaa`, `webgl2.ts`, `canvas2d.ts`). */
 export const FINE_ALPHA = "59";
+/** Couleur `#rrggbb`. */
+const isHex6 = (c: string): boolean => /^#[0-9a-f]{6}$/i.test(c);
+/** Égalité à 1e-6 près, relative (absolue sous 1). */
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
 /** Couleur du niveau fin : celle du pas, plus pâle (alpha 35 %) ; une couleur nommée reste telle quelle. */
-export const fineColor = (c: string): string => (/^#[0-9a-f]{6}$/i.test(c) ? `${c.toLowerCase()}${FINE_ALPHA}` : c);
+export const fineColor = (c: string): string => (isHex6(c) ? `${c.toLowerCase()}${FINE_ALPHA}` : c);
 
 /** Pas posé par le choix d'un type (E5) : Seyès 8 mm à 3,78 unités par mm, portée 20. */
 export const GRID_DEFAULT_SPACING: Readonly<Record<GridKind, number>> = Object.freeze({
@@ -94,7 +97,7 @@ export function draftOf(g: GridView | null): GridDraft {
   const head = g?.levels[0];
   const snap = g?.snap ?? false;
   if (g === null || head === undefined) {
-    return { base: g, kind: "none", spacing: GRID_DEFAULT_SPACING.squares, color: NEW_GRID_COLOR, lineWidth: DEFAULT_GRID_LINE_WIDTH, snap, spacingSet: false, kindSet: false, snapAuto: true };
+    return { base: g, kind: "none", spacing: GRID_DEFAULT_SPACING.squares, color: NEW_GRID_COLOR, lineWidth: DEFAULT_GRID_LINE_WIDTH, snap, kindSet: false, snapAuto: true };
   }
   const sub = subdivisionOf(g);
   return {
@@ -106,10 +109,8 @@ export function draftOf(g: GridView | null): GridDraft {
     color: head.color,
     lineWidth: head.lineWidth,
     snap,
-    spacingSet: false,
     kindSet: false,
     sub,
-    fineIn: sub !== 1,
     visible: g.visible,
     above: g.above,
   };
@@ -121,9 +122,8 @@ export function subdivisionOf(g: GridView | null): Subdivision {
   const [head, fine] = g?.levels ?? [];
   if (head === undefined || fine === undefined || fine.kind !== head.kind || !subdivides(head.kind as GridChoice)) return 1;
   // Seule la forme écrite par `toGrid` : pas aimanté, fin aimanté, couleur `#rrggbb` du pas plus pâle.
-  if (head.snap || !fine.snap || !/^#[0-9a-f]{6}$/i.test(head.color)) return 1;
+  if (head.snap || !fine.snap || !isHex6(head.color)) return 1;
   if (fine.originX !== head.originX || fine.originY !== head.originY || fine.color !== fineColor(head.color)) return 1;
-  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
   for (const n of SUBDIVISIONS) {
     if (n > 1 && near(fine.spacingX * n, head.spacingX) && near(fine.spacingY * n, head.spacingY)) return n;
   }
@@ -137,7 +137,7 @@ export function withKind(d: GridDraft, k: GridKind | "none"): GridDraft {
   if (k === "none") return { ...d, kind: "none", kindSet: true };
   const snap = d.snapAuto === true ? SNAP_BY_DEFAULT(k) : d.snap;
   const sub = subdivides(k) ? (d.sub ?? 1) : 1;
-  return { ...d, kind: k, spacing: GRID_DEFAULT_SPACING[k], spacingY: GRID_DEFAULT_SPACING[k], spacingSet: true, kindSet: true, snap, sub };
+  return { ...d, kind: k, spacing: GRID_DEFAULT_SPACING[k], spacingY: GRID_DEFAULT_SPACING[k], kindSet: true, snap, sub };
 }
 
 /** Pas borné à [4, 400] ; non fini : inchangé (HE9). */
@@ -146,7 +146,7 @@ export function withSpacing(d: GridDraft, v: number): GridDraft {
   const spacing = clampSpacing(v);
   const square = d.square !== false;
   if (spacing === d.spacing && (!square || stepY(d) === spacing)) return d;
-  return square ? { ...d, spacing, spacingY: spacing, spacingSet: true } : { ...d, spacing, spacingSet: true };
+  return square ? { ...d, spacing, spacingY: spacing } : { ...d, spacing };
 }
 
 const clampSpacing = (v: number): number => Math.min(MAX_GRID_SPACING, Math.max(MIN_GRID_SPACING, v));
@@ -157,13 +157,13 @@ export const stepY = (d: GridDraft): number => d.spacingY ?? d.spacing;
 export function withSpacingY(d: GridDraft, v: number): GridDraft {
   if (!Number.isFinite(v) || d.square !== false) return d;
   const spacingY = clampSpacing(v);
-  return spacingY === stepY(d) ? d : { ...d, spacingY, spacingSet: true };
+  return spacingY === stepY(d) ? d : { ...d, spacingY };
 }
 
 /** OG72 (G7) : verrou « carré » ; fermé, Y reprend le pas X. */
 export function withSquare(d: GridDraft, on: boolean): GridDraft {
   if (on === (d.square !== false)) return d;
-  return on ? { ...d, square: true, spacingY: d.spacing, spacingSet: true } : { ...d, square: false };
+  return on ? { ...d, square: true, spacingY: d.spacing } : { ...d, square: false };
 }
 
 /** OG72 (G8) : sous-division ; sans effet sur Seyès, portée, « Aucune » et « Autre ». */
@@ -228,7 +228,7 @@ export const lineWidthOptions = (current: number): readonly number[] =>
   GRID_LINE_WIDTHS.includes(current) ? GRID_LINE_WIDTHS : [...GRID_LINE_WIDTHS, current].sort((a, b) => a - b);
 
 /** Valeur d'un `input type="color"` : `#rrggbb` en minuscules ; toute autre couleur du document montre du noir. */
-export const colorInputValue = (c: string): string => (/^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : "#000000");
+export const colorInputValue = (c: string): string => (isHex6(c) ? c.toLowerCase() : "#000000");
 
 /** Niveau d'une grille neuve (E6) : origine 0, trait plein, aimanté et visible. */
 const NEW_LEVEL = { originX: 0, originY: 0, line: "solid", snap: true, visible: true } as const;
@@ -242,6 +242,8 @@ export function toGrid(d: GridDraft): GridView | null {
   if (d.kind === "other") return { ...base, ...look, snap: d.snap };
   const head = base.levels[0];
   const sub = subdivides(d.kind) ? (d.sub ?? 1) : 1;
+  // Le second niveau du document est-il une sous-division reconnue (remplacée, pas recopiée) ?
+  const fineIn = subdivisionOf(d.base) !== 1;
   // OG72 (D8) : le pas Y du brouillon est écrit tel quel ; X ≠ Y n'est plus écrasé quand on touche au pas X.
   const level: GridLevel = {
     ...NEW_LEVEL,
@@ -252,14 +254,14 @@ export function toGrid(d: GridDraft): GridView | null {
     color: d.color,
     lineWidth: d.lineWidth,
   };
-  const rest = base.levels.slice(d.fineIn === true ? 2 : 1);
+  const rest = base.levels.slice(fineIn ? 2 : 1);
   if (sub === 1) {
     // Sous-division retirée : le niveau du pas aimante de nouveau.
-    return { ...base, ...look, snap: d.snap, levels: [d.fineIn === true ? { ...level, snap: true } : level, ...rest] };
+    return { ...base, ...look, snap: d.snap, levels: [fineIn ? { ...level, snap: true } : level, ...rest] };
   }
   const fine: GridLevel = {
     ...level,
-    ...(d.fineIn === true ? base.levels[1] : { lineWidth: 1 }),
+    ...(fineIn ? base.levels[1] : { lineWidth: 1 }),
     kind: d.kind,
     spacingX: d.spacing / sub,
     spacingY: stepY(d) / sub,
@@ -291,7 +293,7 @@ const A4_PT: readonly [number, number] = [595.28, 841.89];
 const PT_PER_MM = 72 / 25.4;
 /** Largeur d'une page exportée sans page PDF d'origine : 842 pt (`NEW_PAGE_WIDTH`, `pdf-export.ts`), 297 mm. */
 export const EXPORT_PAGE_MM = 297;
-export const DEFAULT_SCALE: GridScale = Object.freeze({ unit: "cases", perMm: 1920 / EXPORT_PAGE_MM, width: 1920, height: 1080 });
+export const DEFAULT_SCALE: GridScale = Object.freeze({ unit: "cases", perMm: PAGE_WIDTH / EXPORT_PAGE_MM, width: PAGE_WIDTH, height: PAGE_HEIGHT });
 
 const isA4 = (w: number, h: number): boolean => {
   const [a, b] = w < h ? [w, h] : [h, w];
@@ -300,10 +302,11 @@ const isA4 = (w: number, h: number): boolean => {
 
 export function gridScaleOf(page: PageView | null): GridScale {
   if (page === null) return DEFAULT_SCALE;
-  const infinite = page.mode === "infinite";
   const b = page.backdrop;
-  const width = infinite ? DEFAULT_SCALE.width : page.width;
-  const height = infinite ? DEFAULT_SCALE.height : Math.max(page.height, b?.rect?.y1 ?? 0);
+  // Cadre de la page (DA4, `pageFrame`) ; Infini, sans cadre : la page par défaut.
+  const frame = pageFrame(page);
+  const width = frame === null ? DEFAULT_SCALE.width : frame.x1 - frame.x0;
+  const height = frame === null ? DEFAULT_SCALE.height : frame.y1 - frame.y0;
   if (b !== null && b.kind === PDF_PAGE_KIND && b.w !== null && b.h !== null && b.rect !== null && isA4(b.w, b.h)) {
     const rw = b.rect.x1 - b.rect.x0;
     if (rw > 0) return { unit: "mm", perMm: rw / (b.w / PT_PER_MM), width, height };
@@ -367,7 +370,7 @@ export const GRID_TEMPLATES: readonly GridTemplate[] = Object.freeze([
 export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridDraft {
   const k = withKind(d, t.kind);
   const spacing = clampSpacing(t.mm * s.perMm);
-  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, spacingSet: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: DEFAULT_GRID_LINE_WIDTH };
+  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: DEFAULT_GRID_LINE_WIDTH };
 }
 
 /** Modèle que le brouillon montre (type, pas, sous-division et couleur), ou null. */
@@ -375,8 +378,7 @@ export function templateOf(d: GridDraft, s: GridScale): GridTemplate | null {
   return (
     GRID_TEMPLATES.find((t) => {
       const v = clampSpacing(t.mm * s.perMm);
-      const near = (a: number): boolean => Math.abs(a - v) <= 1e-6 * v;
-      return t.kind === d.kind && near(d.spacing) && near(stepY(d)) && t.sub === (d.sub ?? 1) && t.color === d.color.toLowerCase();
+      return t.kind === d.kind && near(d.spacing, v) && near(stepY(d), v) && t.sub === (d.sub ?? 1) && t.color === d.color.toLowerCase();
     }) ?? null
   );
 }

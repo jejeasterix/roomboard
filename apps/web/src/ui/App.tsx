@@ -343,7 +343,12 @@ export function App(props: AppProps): JSX.Element {
   };
   /** Séance de la grille (E8, CR3) : moteur `b` figé à l'ouverture (jamais `ws.active()` au rappel : chaque onglet a son
    *  moteur) ; le démontage de `GridPanel` coupe l'aperçu sur ce moteur-là. */
-  const gridPanelFor = (b: BoardSession): JSX.Element => (
+  const gridPanelFor = (b: BoardSession): JSX.Element => {
+    // OG72 : échelle de la page montrée, et d'une autre échelle ailleurs (page à fond PDF, page neuve blanche), lues une
+    // fois à l'ouverture (le panneau se ferme si la page ou la version changent).
+    const scale = gridScaleOf(b.doc.page(b.engine.state().page));
+    const otherScales = [null, ...b.doc.pageIds().map((id) => b.doc.page(id))].some((v) => Math.abs(gridScaleOf(v).perMm - scale.perMm) > 1e-6 * scale.perMm);
+    return (
     <GridPanel
       initial={b.doc.page(b.engine.state().page)?.grid ?? null}
       preview={(g) => b.engine.previewGrid(g)}
@@ -372,19 +377,15 @@ export function App(props: AppProps): JSX.Element {
         setPanel(null);
         return null;
       }}
-      scale={gridScaleOf(b.doc.page(b.engine.state().page))}
-      otherScales={(() => {
-        // Une page neuve est blanche (échelle de `gridScaleOf(null)`) ; les pages du document peuvent avoir un fond PDF.
-        const here = gridScaleOf(b.doc.page(b.engine.state().page)).perMm;
-        const views = [null, ...b.doc.pageIds().map((id) => b.doc.page(id))];
-        return views.some((v) => Math.abs(gridScaleOf(v).perMm - here) > 1e-6 * here);
-      })()}
+      scale={scale}
+      otherScales={otherScales}
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}
       saveAsBackground={props.backgrounds === undefined ? undefined : (grid) => void saveGridAsBackground(b, grid)}
     />
-  );
+    );
+  };
   /** Onglet, page ou version qui change pendant la séance (annuler, rétablir, autre écriture) : panneau fermé (E8). */
   const sessionKey = createMemo(() => `${activeId() ?? ""}|${state().page}|${state().version}`);
   createEffect(

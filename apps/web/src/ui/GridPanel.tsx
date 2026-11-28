@@ -114,49 +114,58 @@ export interface GridPanelProps {
 
 export const OTHER_SCALES_NOTE = "Les pages d'un autre format reçoivent le même pas, à leur échelle : sa taille en mm y change.";
 
-/** OG72 (G6) : vignette d'un modèle, 88 × 88, traits d'un pixel CSS calés sur le demi-pixel (nets en 1x et en 2x). */
+/** OG72 (G6) : vignettes des modèles, 88 × 88, traits d'un pixel CSS calés sur le demi-pixel (nets en 1x et en 2x) ;
+ *  dessins statiques, table au niveau du module (jamais de `switch` sur l'identifiant dans src/ui). */
+const S = 88;
+const at = (step: number): number[] => {
+  const out: number[] = [];
+  for (let v = step; v < S; v += step) out.push(Math.round(v) + 0.5);
+  return out;
+};
+const h = (ys: number[], o = 1): JSX.Element => <For each={ys}>{(y) => <line x1="0" x2={S} y1={y} y2={y} stroke-opacity={o} />}</For>;
+const v = (xs: number[], o = 1): JSX.Element => <For each={xs}>{(x) => <line y1="0" y2={S} x1={x} x2={x} stroke-opacity={o} />}</For>;
+const fineAt = (step: number, every: number): number[] => at(step).filter((_, i) => (i + 1) % every !== 0);
+const iso = (): JSX.Element => {
+  const s = 22;
+  const ks = Array.from({ length: 12 }, (_, i) => i);
+  const diag = (x: number, dir: 1 | -1): string => `M${x} 0 l${(dir * S) / Math.sqrt(3)} ${S}`;
+  return [
+    h(at(s * (Math.sqrt(3) / 2))),
+    // Diagonales : lissées (`geometricPrecision`), les droites horizontales restent calées au pixel.
+    <For each={ks}>{(k) => <path d={diag(k * s - S * 2, 1)} fill="none" shape-rendering="geometricPrecision" />}</For>,
+    <For each={ks}>{(k) => <path d={diag(k * s - S, -1)} fill="none" shape-rendering="geometricPrecision" />}</For>,
+  ];
+};
+const ART: Readonly<Record<string, () => JSX.Element>> = {
+  "petits-carreaux": () => [h(at(11)), v(at(11))],
+  "grands-carreaux": () => [h(at(22)), v(at(22))],
+  seyes: () => [h(fineAt(5.5, 4), 0.45), h(at(22)), v(at(22))],
+  pointe: () => (
+    <For each={at(11).flatMap((y) => at(11).map((x) => [x, y] as const))}>
+      {([x, y]) => <circle cx={x} cy={y} r="1.25" fill="currentColor" stroke="none" />}
+    </For>
+  ),
+  isometrique: iso,
+  millimetre: () => [h(fineAt(4.4, 5), 0.4), v(fineAt(4.4, 5), 0.4), h(at(22)), v(at(22))],
+  portee: () => h([14, 19, 24, 29, 34, 54, 59, 64, 69, 74].map((y) => y + 0.5)),
+  "lignes-cp": () => [h([9, 31, 53, 75].map((y) => y + 0.5), 0.45), h([20, 42, 64, 86].map((y) => y + 0.5))],
+};
+
 function TemplateArt(props: { readonly t: GridTemplate }): JSX.Element {
-  const t = props.t;
-  const S = 88;
-  const at = (step: number): number[] => {
-    const out: number[] = [];
-    for (let v = step; v < S; v += step) out.push(Math.round(v) + 0.5);
-    return out;
-  };
-  const h = (ys: number[], o = 1): JSX.Element => <For each={ys}>{(y) => <line x1="0" x2={S} y1={y} y2={y} stroke-opacity={o} />}</For>;
-  const v = (xs: number[], o = 1): JSX.Element => <For each={xs}>{(x) => <line y1="0" y2={S} x1={x} x2={x} stroke-opacity={o} />}</For>;
-  // Dessin par modèle (table, jamais de `switch` sur l'identifiant dans src/ui).
-  const iso = (): JSX.Element => {
-    const s = 22;
-    const ks = Array.from({ length: 12 }, (_, i) => i);
-    const diag = (x: number, dir: 1 | -1): string => `M${x} 0 l${(dir * S) / Math.sqrt(3)} ${S}`;
-    return [
-      h(at(s * (Math.sqrt(3) / 2))),
-      // Diagonales : lissées (`geometricPrecision`), les droites horizontales restent calées au pixel.
-      <For each={ks}>{(k) => <path d={diag(k * s - S * 2, 1)} fill="none" shape-rendering="geometricPrecision" />}</For>,
-      <For each={ks}>{(k) => <path d={diag(k * s - S, -1)} fill="none" shape-rendering="geometricPrecision" />}</For>,
-    ];
-  };
-  const fine = (step: number, every: number): number[] => at(step).filter((_, i) => (i + 1) % every !== 0);
-  const ART: Readonly<Record<string, () => JSX.Element>> = {
-    "petits-carreaux": () => [h(at(11)), v(at(11))],
-    "grands-carreaux": () => [h(at(22)), v(at(22))],
-    seyes: () => [h(fine(5.5, 4), 0.45), h(at(22)), v(at(22))],
-    pointe: () => (
-      <For each={at(11).flatMap((y) => at(11).map((x) => [x, y] as const))}>
-        {([x, y]) => <circle cx={x} cy={y} r="1.25" fill="currentColor" stroke="none" />}
-      </For>
-    ),
-    isometrique: iso,
-    millimetre: () => [h(fine(4.4, 5), 0.4), v(fine(4.4, 5), 0.4), h(at(22)), v(at(22))],
-    portee: () => h([14, 19, 24, 29, 34, 54, 59, 64, 69, 74].map((y) => y + 0.5)),
-    "lignes-cp": () => [h([9, 31, 53, 75].map((y) => y + 0.5), 0.45), h([20, 42, 64, 86].map((y) => y + 0.5))],
-  };
-  const body = (): JSX.Element => ART[t.id]?.() ?? null;
   return (
-    <svg class="rb-grid-art" viewBox={`0 0 ${S} ${S}`} width={S} height={S} stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" style={{ color: t.color }} aria-hidden="true">
-      {body()}
+    <svg class="rb-grid-art" viewBox={`0 0 ${S} ${S}`} width={S} height={S} stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" style={{ color: props.t.color }} aria-hidden="true">
+      {ART[props.t.id]?.() ?? null}
     </svg>
+  );
+}
+
+/** Interrupteur du panneau (`role="switch"`, libellé dans la cible de 48 px ; Espace : `onKey` du panneau). */
+function GridSwitch(props: { readonly name: string; readonly label: string; readonly on: boolean; readonly disabled: boolean; toggle(): void }): JSX.Element {
+  return (
+    <button type="button" class="rb-grid-switch" role="switch" data-grille={props.name} aria-checked={props.on} disabled={props.disabled} onClick={() => props.toggle()}>
+      <span>{props.label}</span>
+      <span class="rb-grid-knob" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -173,7 +182,7 @@ function TemplateGallery(props: { readonly value: string | null; choose(t: GridT
     props.choose(GRID_TEMPLATES[rank]!);
     queueMicrotask(() => group?.querySelectorAll<HTMLElement>('[role="radio"]')[rank]?.focus());
   };
-  const known = (): boolean => GRID_TEMPLATES.some((t) => t.id === props.value);
+  const known = createMemo(() => GRID_TEMPLATES.some((t) => t.id === props.value));
   return (
     <div ref={group} class="rb-grid-gallery" role="radiogroup" aria-label="Modèle" data-grille="gallery">
       <For each={GRID_TEMPLATES}>
@@ -220,7 +229,8 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
     props.preview(toGrid(next));
   };
   const off = (): boolean => draft().kind === "none" || draft().kind === "other";
-  const scale = (): GridScale => props.scale ?? DEFAULT_SCALE;
+  const scale = createMemo((): GridScale => props.scale ?? DEFAULT_SCALE);
+  const templateId = createMemo(() => templateOf(draft(), scale())?.id ?? null);
   /** G6 : « Réglages fins » replié à l'ouverture, sauf si la grille du document n'est aucun modèle. */
   const [fine, setFine] = createSignal(initialDraft.kind !== "none" && templateOf(initialDraft, props.scale ?? DEFAULT_SCALE) === null);
   const [target, setTarget] = createSignal<GridTarget>("page");
@@ -274,7 +284,7 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
   const widths = createMemo(() => lineWidthOptions(docWidth).map((w) => ({ value: String(w), label: `${w} px` })));
   return (
     <div ref={root} id="grille" class="rb-editor rb-grid" role="group" aria-label="Grille de la page">
-      <TemplateGallery value={templateOf(draft(), scale())?.id ?? null} choose={(t) => edit(withTemplate(draft(), t, scale()))} />
+      <TemplateGallery value={templateId()} choose={(t) => edit(withTemplate(draft(), t, scale()))} />
       <button
         type="button"
         class="rb-grid-disclosure"
@@ -310,18 +320,7 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
             </p>
           </Show>
           <StepField axis="x" draft={draft} scale={scale} off={off} edit={edit} />
-          <button
-            type="button"
-            class="rb-grid-switch"
-            role="switch"
-            data-grille="square"
-            aria-checked={draft().square !== false}
-            disabled={off()}
-            onClick={() => edit(withSquare(draft(), draft().square === false))}
-          >
-            <span>Carré (même pas en largeur et en hauteur)</span>
-            <span class="rb-grid-knob" aria-hidden="true" />
-          </button>
+          <GridSwitch name="square" label="Carré (même pas en largeur et en hauteur)" on={draft().square !== false} disabled={off()} toggle={() => edit(withSquare(draft(), draft().square === false))} />
           <Show when={draft().square === false}>
             <StepField axis="y" draft={draft} scale={scale} off={off} edit={edit} />
           </Show>
@@ -359,42 +358,9 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
               choose={(n) => edit(withSubdivision(draft(), Number(n) as Subdivision))}
             />
           </fieldset>
-          <button
-            type="button"
-            class="rb-grid-switch"
-            role="switch"
-            data-grille="snap"
-            aria-checked={draft().snap}
-            disabled={draft().kind === "none"}
-            onClick={() => edit(withSnap(draft(), !draft().snap))}
-          >
-            <span>Magnétisme</span>
-            <span class="rb-grid-knob" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            class="rb-grid-switch"
-            role="switch"
-            data-grille="above"
-            aria-checked={draft().above ?? false}
-            disabled={off()}
-            onClick={() => edit(withAbove(draft(), !(draft().above ?? false)))}
-          >
-            <span>Au-dessus des objets</span>
-            <span class="rb-grid-knob" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            class="rb-grid-switch"
-            role="switch"
-            data-grille="visible"
-            aria-checked={draft().visible ?? true}
-            disabled={off()}
-            onClick={() => edit(withVisible(draft(), !(draft().visible ?? true)))}
-          >
-            <span>Afficher la grille</span>
-            <span class="rb-grid-knob" aria-hidden="true" />
-          </button>
+          <GridSwitch name="snap" label="Magnétisme" on={draft().snap} disabled={draft().kind === "none"} toggle={() => edit(withSnap(draft(), !draft().snap))} />
+          <GridSwitch name="above" label="Au-dessus des objets" on={draft().above ?? false} disabled={off()} toggle={() => edit(withAbove(draft(), !(draft().above ?? false)))} />
+          <GridSwitch name="visible" label="Afficher la grille" on={draft().visible ?? true} disabled={off()} toggle={() => edit(withVisible(draft(), !(draft().visible ?? true)))} />
           <Show when={draft().visible === false && draft().snap}>
             <p class="rb-grid-note" data-grille="hidden-snap">
               Grille cachée : les objets s'aimantent encore à ses nœuds.
