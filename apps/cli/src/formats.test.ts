@@ -7,6 +7,16 @@ import { asideReasonOf, extOf, FORMAT_LOTS, formatRows, LEFT_ASIDE, leftAsideRea
 const HANDLER_IDS = new Set(["roomboard", "rbitem", "rbpack", "pdf", "iwb", "ubz", "notebook", "olf", "flipchart", "image", "media", "model3d", "model3d-companion", "zip3d", "sheet", "office"]);
 
 describe("FORMAT_LOTS (D9)", () => {
+  it("OG89 (D16) : notes des tableaux : polygone rempli, coins, alignement, portrait", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    expect(notes(".iwb")).toContain("polygone rempli");
+    expect(notes(".iwb")).toContain("texte centré ou à droite");
+    expect(notes(".iwb")).toContain("toutes les pages");
+    expect(notes(".ubz")).toContain("polygone rempli");
+    expect(notes(".ubz")).toContain("page par page");
+    expect(notes(".notebook")).toContain("jamais portrait");
+    expect(notes(".notebook")).toContain("lecture seule");
+  });
   it("chaque extension d'IMPORT_EXTENSIONS et d'OFFICE_EXTENSIONS est une clé de FORMAT_LOTS", () => {
     const wanted = new Set([...IMPORT_EXTENSIONS.map((e) => `.${e}`), ...OFFICE_EXTENSIONS]);
     expect(new Set(Object.keys(FORMAT_LOTS))).toEqual(wanted);
