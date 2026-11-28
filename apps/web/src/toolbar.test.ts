@@ -182,7 +182,7 @@ describe("profil de barre (T83, usage § 8)", () => {
   });
 
   it("tables : chaque outil du moteur a son entrée ; actions de l'ancienne barre présentes", () => {
-    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "hand", "line", "pen", "rect", "select", "table", "text"]);
+    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "hand", "line", "pen", "rect", "select", "table", "text", "trace"]);
     for (const a of ["eraser-mode", "undo", "redo", "page-prev", "page-next", "page-add", "page-remove", "page-insert-file", "fit-page", "file-new", "file-open", "file-save", "file-save-as", "settings", "profiles", "grid"]) {
       expect(ACTION_TABLE[a], a).toBeDefined();
     }
@@ -325,6 +325,9 @@ describe("C1 : modèle du profil (P2-P4, P10, P33)", () => {
 });
 
 describe("actions du tableau (C10a)", () => {
+  it("TOOL_TABLE.trace : « Tracé sur grille », choix trace (OG71, D19)", () => {
+    expect(TOOL_TABLE["trace"]).toEqual({ label: "Tracé sur grille", choice: "trace" });
+  });
   it("TOOL_TABLE.table : « Tableau », choix table", () => {
     expect(TOOL_TABLE["table"]).toEqual({ label: "Tableau", choice: "table" });
   });

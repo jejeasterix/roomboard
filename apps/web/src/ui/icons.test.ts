@@ -114,12 +114,15 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   it("calage : viewBox -0.25 -0.25 24 24", () => {
     expect(ICON_VIEWBOX).toBe("-0.25 -0.25 24 24");
   });
-  it("chaque outil et chaque action connus ont une icône de la table (12 + 44)", () => {
+  it("chaque outil et chaque action connus ont une icône de la table (13 + 44)", () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual(Object.keys(TOOL_TABLE).sort());
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
-    expect(Object.keys(TOOL_ICONS)).toHaveLength(12);
+    expect(Object.keys(TOOL_ICONS)).toHaveLength(13);
     expect(Object.keys(ACTION_ICONS)).toHaveLength(44);
+  });
+  it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {
+    expect(TOOL_ICONS["trace" as keyof typeof TOOL_ICONS]).toBe("waypoints");
   });
   it("balises admises, attributs en chaînes non vides", () => {
     for (const [name, node] of Object.entries(ICONS)) {
