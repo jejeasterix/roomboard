@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ElementView } from "../core/api";
-import { admitsDragCopy, ALIGN_MIN_UNITS, appliesTo, backgroundPicks, DISTRIBUTE_MIN_UNITS, OPEN_BY_DEFAULT, sectionOpen, disabledIn, formValue, sectionsFor, showsPanel, strokePicks, TEXT_SIZES } from "./tool-options";
+import { admitsDragCopy, OPTION_ORDER, ALIGN_MIN_UNITS, appliesTo, backgroundPicks, DISTRIBUTE_MIN_UNITS, OPEN_BY_DEFAULT, sectionOpen, disabledIn, formValue, sectionsFor, showsPanel, strokePicks, TEXT_SIZES } from "./tool-options";
 
 const rect = (id: string, color: string, look?: ElementView["look"]): ElementView =>
   ({ id, kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null }, ...(look ? { look } : {}) }) as ElementView;
@@ -14,7 +14,7 @@ describe("tool-options", () => {
     expect(sectionsFor("ellipse", [], false)).not.toContain("roundness");
   });
   it("sectionsFor pen : trait, largeur, transparence", () => {
-    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "opacity"]);
+    expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
   });
   it("sectionsFor select vide : rien", () => {
     expect(sectionsFor("select", [], false)).toEqual([]);
@@ -206,5 +206,16 @@ describe("tool-options OG34 : sections Média et Objet 3D", () => {
     const both = sectionsFor("select", [media, model], false);
     expect(both).not.toContain("media");
     expect(both).not.toContain("model3d");
+  });
+});
+
+describe("OH12 : section « Encre »", () => {
+  const strokeView = { id: "s", kind: "stroke" } as unknown as ElementView;
+  it("OH12 : section « Encre » pour l'outil Stylo, ouverte par défaut, jamais pour un trait sélectionné", () => {
+    expect(sectionsFor("pen", [], false)).toContain("ink");
+    expect(sectionOpen("ink", {})).toBe(true);
+    expect(sectionsFor("select", [strokeView], false)).not.toContain("ink");
+    expect(appliesTo("ink", strokeView)).toBe(false);
+    expect(OPTION_ORDER.indexOf("ink")).toBe(OPTION_ORDER.indexOf("pressure") + 1);
   });
 });

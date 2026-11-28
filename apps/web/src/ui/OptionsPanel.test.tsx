@@ -908,3 +908,22 @@ describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
     expect(md.defaultPrevented).toBe(true);
   });
 });
+
+describe("OptionsPanel : Encre (OH12)", () => {
+  const inkStyle = (inkFade: ItemStyle["inkFade"]): ItemStyle => ({ ...DEFAULT_ITEM_STYLE, inkFade });
+  it("Encre : Reste enfoncé, pas de durée ; S'efface seule écrit 10", () => {
+    const { container, calls } = mount({ tool: "pen", selection: [], itemStyle: inkStyle("off") });
+    const sec = container.querySelector('[data-option="ink"]')!;
+    expect(sec.querySelector('[data-option-value="keep"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(sec.querySelector('[data-option-value="10"]')).toBeNull();
+    fireEvent.click(sec.querySelector('[data-option-value="fade"]')!);
+    expect(calls).toContainEqual({ inkFade: "10" });
+  });
+  it("Encre : 3 s enfoncé ; Au trait suivant écrit next", () => {
+    const { container, calls } = mount({ tool: "pen", selection: [], itemStyle: inkStyle("3") });
+    const sec = container.querySelector('[data-option="ink"]')!;
+    expect(sec.querySelector('[data-option-value="3"]')!.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sec.querySelector('[data-option-value="next"]')!);
+    expect(calls).toContainEqual({ inkFade: "next" });
+  });
+});
