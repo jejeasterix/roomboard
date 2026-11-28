@@ -107,6 +107,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   diamond: { label: "Losange", choice: "diamond" },
   ellipse: { label: "Ellipse", choice: "ellipse" },
   line: { label: "Ligne", choice: "line" },
+  // OG71 (D19, DA-3) : Tracé sur grille ; hors de la rangée du haut du profil par défaut (D20), atteint par la rangée « Lignes », la touche 9 et l'éditeur de profils.
+  trace: { label: "Tracé sur grille", choice: "trace" },
   arrow: { label: "Flèche", choice: "arrow" },
   text: { label: "Texte", choice: "text" },
   table: { label: "Tableau", choice: "table" },
