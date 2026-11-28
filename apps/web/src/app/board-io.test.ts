@@ -533,3 +533,21 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     expect(r.doc.canUndo()).toBe(false);
   });
 });
+
+describe("board-io : attente entre deux pages (OG99, D25)", () => {
+  it("yieldPage : appelé une fois par page posée, après ses éléments ; le document est le même que sans", async () => {
+    const pages: BoardListPage[] = [
+      { background: null, objects: [{ kind: "shape", shape: "rect", m: ID, x0: 10, y0: 10, x1: 50, y1: 50, color: "#000000", width: 2, fill: null }] },
+      { background: null, objects: [] },
+      { background: "#ff0000", objects: [] },
+    ];
+    const seen: number[] = [];
+    let placed = 0;
+    const yieldPage = vi.fn(async () => void seen.push(placed++));
+    const r = await buildBoardDocument(fakeCore, pages, new Map(), { ...deps(), yieldPage });
+    expect([yieldPage.mock.calls.length, seen]).toEqual([3, [0, 1, 2]]);
+    const plain = await buildBoardDocument(fakeCore, pages, new Map(), deps());
+    expect(r.doc.pageIds().map((id) => r.doc.elementIds(id).length)).toEqual(plain.doc.pageIds().map((id) => plain.doc.elementIds(id).length));
+    expect(r.warnings).toEqual(plain.warnings);
+  });
+});
