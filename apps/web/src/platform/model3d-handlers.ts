@@ -149,6 +149,7 @@ async function insertModel(
 export function model3dHandler(deps: Model3dDeps, shared: Model3dShared = { warnedNoWebgl: false }): ImportHandler {
   return {
     id: "model3d",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => sniffModel3d(head, name) !== null,
     limit: { maxBytes: MODEL3D_MAX_BYTES, message: MODEL3D_TOO_BIG_MESSAGE },
@@ -173,6 +174,7 @@ export function model3dHandler(deps: Model3dDeps, shared: Model3dShared = { warn
 export function zip3dHandler(deps: Model3dDeps, shared: Model3dShared = { warnedNoWebgl: false }): ImportHandler {
   return {
     id: "zip3d",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => extensionOf(name) === "zip" && hasZipMagic(head),
     limit: { maxBytes: MODEL3D_MAX_BYTES, message: MODEL3D_TOO_BIG_MESSAGE },
@@ -227,6 +229,7 @@ export function zip3dHandler(deps: Model3dDeps, shared: Model3dShared = { warned
 export function companionHandler(): ImportHandler {
   return {
     id: "model3d-companion",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (_head, name) => isCompanionName(name),
     async run(file, ctx) {
