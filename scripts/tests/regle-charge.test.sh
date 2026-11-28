@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Test de la règle de charge (OG87, scripts/regle-charge.sh) sur des verrous et une charge simulée en dossier temporaire :
-# verrou libre, verrou pris puis libéré, verrou hérité de l'appelant (ni blocage, ni second verrou), charge haute puis
-# basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché.
+# Test de la règle de charge (OG87, OG98, scripts/regle-charge.sh) sur des verrous et une charge simulée en dossier
+# temporaire : verrou libre, verrou pris puis libéré, verrou hérité de l'appelant (ni blocage, ni second verrou), 3e verrou
+# sous une charge de 10, charge haute puis basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 fail=0
@@ -12,7 +12,7 @@ T=$(mktemp -d)
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -f "$T"/*; rmdir "$T"' EXIT
 unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS
-export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
+export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
 echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 regle() { timeout 20 bash scripts/regle-charge.sh "$@" 2>&1; }
 libre() { flock -n "$1" true; }
@@ -36,12 +36,54 @@ tenu_par "$T/a.lock" || ko "fond : a.lock non pris"
 out=$(regle true)
 echo "$out" | grep -q "verrou pris ($T/b.lock)" || ko "a.lock pris : b.lock non pris ($out)"
 
-# 3. Les deux pris, puis l'un libéré : attente annoncée, puis verrou pris.
+# 3. Les deux pris, charge 12 (≥ 10, sous 16), puis l'un libéré : attente annoncée, le 3 laissé, puis verrou pris.
+echo "0.50 12.00 1.50 1/100 1" > "$T/loadavg"
 tenir "$T/b.lock" 3
 tenu_par "$T/b.lock" || ko "fond : b.lock non pris"
 out=$(regle true)
 echo "$out" | grep -q "verrous pris (.*), attente de " || ko "deux pris : attente non annoncée ($out)"
 echo "$out" | grep -q "verrou pris ($T/b.lock)" || ko "deux pris : b.lock non pris après sa libération ($out)"
+echo "$out" | grep -q "c.lock" && ko "deux pris, charge 12 : le 3e verrou a été pris ou attendu ($out)"
+
+# 3 bis (OG98). Les deux pris, charge 5 : le 3e verrou est pris tout de suite, sans attente.
+echo "0.50 5.00 1.50 1/100 1" > "$T/loadavg"
+tenir "$T/b.lock" 30; porteur_b=$porteur
+tenu_par "$T/b.lock" || ko "fond : b.lock non pris"
+out=$(regle bash -c "flock -n $T/c.lock true && echo C_LIBRE; echo \"TENU=\$ROOMBOARD_VERROU_TENU\"")
+echo "$out" | grep -q "verrou pris ($T/c.lock)" || ko "deux pris, charge 5 : c.lock non pris ($out)"
+echo "$out" | grep -q "attente de" && ko "deux pris, charge 5 : attente au lieu du 3e verrou ($out)"
+echo "$out" | grep -q C_LIBRE && ko "deux pris, charge 5 : c.lock libre pendant la commande"
+echo "$out" | grep -q "TENU=$T/c.lock" || ko "deux pris, charge 5 : ROOMBOARD_VERROU_TENU ≠ c.lock ($out)"
+libre "$T/c.lock" || ko "deux pris, charge 5 : c.lock encore tenu après la fin"
+
+# 3 ter (OG98). Les trois pris, charge 5 : attente sur le 3 ; la charge passe à 12 avant qu'il s'ouvre : il est rendu.
+#    Le tour d'attente passe par a, b puis c (2 s chacun) : c est lâché dès que l'attente sur lui est annoncée.
+kill "$porteur_a" 2>/dev/null; wait "$porteur_a" 2>/dev/null
+tenir "$T/a.lock" 60; porteur_a=$porteur
+tenu_par "$T/a.lock" || ko "fond : a.lock non pris"
+lacher=$T/lacher
+( exec 8>>"$T/c.lock"; flock 8; while [ ! -e "$lacher" ]; do sleep 0.05; done ) 9>&- & pids+=($!)
+tenu_par "$T/c.lock" || ko "fond : c.lock non pris"
+ROOMBOARD_ATTENTE_S=2 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie" 2>&1 9>&- & pids+=($!); attendeur=$!
+for _ in $(seq 400); do grep -q "attente de $T/c.lock" "$T/sortie" && break; sleep 0.05; done
+grep -q "attente de $T/c.lock" "$T/sortie" || ko "trois pris, charge 5 : pas d'attente sur c.lock ($(cat "$T/sortie"))"
+echo "0.50 12.00 1.50 1/100 1" > "$T/loadavg"
+touch "$lacher"
+for _ in $(seq 100); do grep -q "ouvert, mais charge" "$T/sortie" && break; sleep 0.1; done
+grep -q "$T/c.lock ouvert, mais charge sur 5 min ≥ 10, rendu" "$T/sortie" || ko "charge remontée : c.lock non rendu ($(cat "$T/sortie"))"
+grep -q "verrou pris ($T/c.lock)" "$T/sortie" && ko "charge remontée : entré par c.lock"
+kill "$attendeur" 2>/dev/null; wait "$attendeur" 2>/dev/null
+libre "$T/c.lock" || ko "charge remontée : c.lock encore tenu"
+
+# 3 quater (OG98). Verrou 3 hérité, a et b pris : ni blocage, ni second verrou.
+debut=$SECONDS
+out=$(timeout 20 flock -n "$T/c.lock" bash scripts/regle-charge.sh bash -c 'echo "TENU=$ROOMBOARD_VERROU_TENU"' 2>&1); rc=$?
+[ "$rc" -eq 0 ] || ko "3 hérité : code $rc ($out)"
+echo "$out" | grep -q "verrou hérité de l'appelant, gardé ($T/c.lock)" || ko "3 hérité : non reconnu ($out)"
+echo "$out" | grep -q "verrous pris" && ko "3 hérité : attente d'un autre verrou"
+[ $((SECONDS - debut)) -lt 10 ] || ko "3 hérité : $((SECONDS - debut)) s, le script a attendu"
+kill "$porteur_b" 2>/dev/null; wait "$porteur_b" 2>/dev/null
+echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 
 # 4. Verrou hérité (`flock -n a.lock bash …`), b.lock pris ailleurs : ni blocage sur a, ni attente de b.
 tenir "$T/b.lock" 30; porteur_b=$porteur
