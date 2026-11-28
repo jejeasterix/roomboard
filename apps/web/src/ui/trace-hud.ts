@@ -1,7 +1,8 @@
 /**
  * HUD du Tracé sur grille (OG71, D24, DA-4) : deux boutons flottants de 48 px, icônes seules (« Retirer le dernier
- * point », « Terminer »), posés en haut à droite du dernier sommet, hors du doigt ; une étiquette de mesure vive
- * (`aria-live="polite"`). DOM hors de Solid, sur le patron de `cell-menu.ts` : ses événements ne passent pas par
+ * point », « Terminer »), posés en haut à droite du dernier sommet, hors du doigt ; une étiquette de mesure. Revue T12
+ * (n° 8) : seule l'étiquette de fermeture (`at` null) est annoncée (`aria-live="polite"`) ; les cases du segment en cours
+ * changent à chaque nœud d'un glisser et restent muettes (`aria-live="off"`). DOM hors de Solid, sur le patron de `cell-menu.ts` : ses événements ne passent pas par
  * l'échantillonneur de la scène. Positions bornées au conteneur par `placeCellMenu`. Styles : `.rb-trace-*` (`rb.css`).
  * L'outil (`engine/tools/trace.ts`) le pilote aux changements de nœud et de caméra, jamais à chaque image.
  */
@@ -69,7 +70,7 @@ export function createTraceHud(host: HTMLElement, events: TraceHudEvents): Trace
   label.className = "rb-trace-label";
   label.dataset["traceLabel"] = "";
   label.setAttribute("role", "status");
-  label.setAttribute("aria-live", "polite");
+  label.setAttribute("aria-live", "off");
   label.hidden = true;
   root.append(actions, label);
   host.append(root);
@@ -94,6 +95,8 @@ export function createTraceHud(host: HTMLElement, events: TraceHudEvents): Trace
         label.textContent = "";
         return;
       }
+      // Le réglage d'annonce précède le texte : l'étiquette de fermeture arrive dans une zone déjà vive.
+      label.setAttribute("aria-live", s.at === null ? "polite" : "off");
       if (label.textContent !== s.label.text) label.textContent = s.label.text;
       label.hidden = false;
       const size = { width: label.offsetWidth, height: label.offsetHeight };
