@@ -3805,3 +3805,127 @@ describe("moteur — OG90 : édition d'un texte depuis l'outil Sélection", () =
     expect(engine.state().tool).toBe("pen");
   });
 });
+
+describe("OG71 : moteur et Tracé sur grille", () => {
+  function traceSetup() {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const log: string[] = [];
+    const flags = { drafting: false, cursor: false };
+    let traceCtx: ToolContext | null = null;
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", log, ctx),
+      eraser: (ctx) => fakeTool("eraser", log, ctx),
+      trace: (ctx) => {
+        traceCtx = ctx;
+        return {
+          begin() {},
+          extend() {},
+          frame() {},
+          close() {},
+          live: () => NO_LIVE,
+          active: () => false,
+          leave: (r) => {
+            log.push(`trace.leave ${r}`);
+          },
+          key: (e) => {
+            log.push(`trace.key ${e.key}`);
+            return e.key === " " && flags.cursor;
+          },
+          drafting: () => flags.drafting,
+          removeLast: () => {
+            log.push("trace.removeLast");
+            return true;
+          },
+          finish: () => {
+            log.push("trace.finish");
+          },
+          showCursor: () => {
+            log.push("trace.showCursor");
+          },
+        };
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const stroke = (): void => {
+      engine.run({ type: "CommitStroke", page, points: new Float32Array([10, 10, 0.5, 20, 20, 0.5]), style: PEN });
+    };
+    return { doc, page, engine, log, flags, stroke, ctx: (): ToolContext => traceCtx! };
+  }
+
+  it("touche 9 : outil trace, curseur-nœud montré (D18, D30)", () => {
+    const { engine, log } = traceSetup();
+    expect(engine.key(key("9"))).toBe(true);
+    expect(engine.state().tool).toBe("trace");
+    expect(log).toContain("trace.showCursor");
+  });
+
+  it("espace et curseur-nœud (D31) : pris par le Tracé avant l'espace de déplacement ; sans curseur, la vue se déplace comme avant ; hors Tracé, jamais offert", () => {
+    const { engine, flags, log } = traceSetup();
+    engine.setTool("trace");
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(true);
+    engine.keyUp(key(" "));
+    flags.cursor = true;
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(false);
+    engine.setTool("pen");
+    log.length = 0;
+    engine.key(key(" "));
+    expect(log.filter((l) => l.startsWith("trace.key"))).toEqual([]);
+  });
+
+  it("Annuler pendant le tracé (D17, revue 4) : Ctrl+Z et le bouton retirent un point, le document ne bouge pas ; Rétablir pris sans effet, sa pile intacte", () => {
+    const { doc, page, engine, flags, log, stroke } = traceSetup();
+    stroke();
+    stroke();
+    engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(1);
+    expect(engine.state().canRedo).toBe(true);
+    engine.setTool("trace");
+    flags.drafting = true;
+    engine.undo();
+    expect(engine.key(key("z", { ctrlKey: true }))).toBe(true);
+    expect(log.filter((l) => l === "trace.removeLast")).toHaveLength(2);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    engine.redo();
+    expect(engine.key(key("y", { ctrlKey: true }))).toBe(true);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    expect(engine.state().canRedo).toBe(true);
+    flags.drafting = false;
+    engine.redo();
+    expect(doc.elementIds(page)).toHaveLength(2);
+  });
+
+  it("bouton Annuler actif pendant un tracé ouvert, même sur un document vide (D17)", () => {
+    const { engine, flags } = traceSetup();
+    engine.setTool("trace");
+    expect(engine.state().canUndo).toBe(false);
+    flags.drafting = true;
+    expect(engine.state().canUndo).toBe(true);
+  });
+
+  it("ctx.insert (D5) : l'extrait entre en une étape, l'outil Tracé reste actif, aucune sélection", () => {
+    const { doc, page, engine, ctx } = traceSetup();
+    engine.setTool("trace");
+    const frag = doc.extract(page, []);
+    try {
+      frag.apply({ type: "AddShape", page: frag.pageIds()[0]!, shape: "rect", x0: 0, y0: 0, x1: 40, y1: 40, style: PEN, fill: null });
+      expect(ctx().insert?.(frag)?.ids).toHaveLength(1);
+    } finally {
+      frag.free();
+    }
+    expect(engine.state().tool).toBe("trace");
+    expect(engine.state().selection).toEqual([]);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(0);
+  });
+
+  it("changer d'outil quitte le Tracé (D16 : leave « tool »)", () => {
+    const { engine, log } = traceSetup();
+    engine.setTool("trace");
+    engine.setTool("pen");
+    expect(log).toContain("trace.leave tool");
+  });
+});
