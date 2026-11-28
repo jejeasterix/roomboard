@@ -284,6 +284,28 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const host = root?.offsetParent ?? root?.parentElement;
     if (host) onCleanup(observeBox(host, setArea, Math.floor));
   });
+  // OG87 (reste d'OG34) : au doigt, le clic de compatibilité suit le relâché, au point touché. Un toucher qui choisit un
+  // objet sous l'emplacement du panneau fait apparaître une section sous le doigt, et ce clic la touchait (« Effacer le
+  // fond »). Un clic du pointeur (detail > 0) n'agit dans le panneau que si son appui y a été posé ; le clavier
+  // (Entrée, Espace : detail 0) et `element.click()` ne sont pas touchés. Écoutes en capture sur le document : le panneau
+  // naît et disparaît sous un <Show>, et la délégation de Solid écoute le document en bulle, après elles.
+  onMount(() => {
+    const inside = (t: EventTarget | null): boolean => t instanceof Node && root?.contains(t) === true;
+    let downInside = false;
+    const down = (e: PointerEvent): void => { downInside = inside(e.target); };
+    const click = (e: MouseEvent): void => {
+      if (e.detail > 0 && !downInside && inside(e.target)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("click", click, true);
+    onCleanup(() => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("click", click, true);
+    });
+  });
   const pos = (): { x: number; y: number } =>
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
 

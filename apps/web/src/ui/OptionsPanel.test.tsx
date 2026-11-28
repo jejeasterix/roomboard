@@ -834,3 +834,49 @@ describe("OptionsPanel (OG34) : sections Média et Objet 3D en accordéon", () =
     expect(sec.querySelector(".rb-opt-body [data-model3d-bar]")).not.toBeNull();
   });
 });
+
+describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
+  // Au doigt, le navigateur envoie le clic de compatibilité après le relâché, au point touché : si le toucher a choisi
+  // une image sous l'emplacement du panneau, ce clic tombe sur « Effacer le fond » apparu sous le doigt (reste d'OG34).
+  const image = { id: "i", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: {} } as unknown as ElementView;
+  const tap = (down: Element, click: Element): void => {
+    fireEvent.pointerDown(down, { pointerType: "touch", pointerId: 7, isPrimary: true });
+    fireEvent.pointerUp(down, { pointerType: "touch", pointerId: 7, isPrimary: true });
+    fireEvent.click(click, { detail: 1 });
+  };
+  it("toucher posé hors du panneau : son clic tombé sur le panneau ne déclenche rien", () => {
+    const openImage = vi.fn();
+    const { container } = mount({ tool: "select", selection: [image], openImage });
+    const stage = document.body.appendChild(document.createElement("div"));
+    tap(stage, container.querySelector('[data-image-action="panel-background"]')!);
+    stage.remove();
+    expect(openImage).not.toHaveBeenCalled();
+  });
+  it("toucher posé sur le bouton : l'action part", () => {
+    const openImage = vi.fn();
+    const { container } = mount({ tool: "select", selection: [image], openImage });
+    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    tap(b, b);
+    expect(openImage.mock.calls).toEqual([["background"]]);
+  });
+  it("clavier (clic sans appui, detail 0) : l'action part", () => {
+    const openImage = vi.fn();
+    const { container } = mount({ tool: "select", selection: [image], openImage });
+    const stage = document.body.appendChild(document.createElement("div"));
+    fireEvent.pointerDown(stage, { pointerType: "touch" });
+    fireEvent.click(container.querySelector('[data-image-action="panel-background"]')!, { detail: 0 });
+    stage.remove();
+    expect(openImage.mock.calls).toEqual([["background"]]);
+  });
+  it("toucher hors du panneau : ni segment ni en-tête de section ne réagit à son clic", () => {
+    const { container, engine } = mount({ tool: "select", selection: [rectEl("a", "#000000")] });
+    const stage = document.body.appendChild(document.createElement("div"));
+    const head = container.querySelector('[data-option-head="strokeWidth"]')!;
+    const open = head.getAttribute("aria-expanded");
+    tap(stage, head);
+    tap(stage, container.querySelector('[data-option="strokeWidth"] [data-option-value]')!);
+    stage.remove();
+    expect(head.getAttribute("aria-expanded")).toBe(open);
+    expect(engine.setItemStyle).not.toHaveBeenCalled();
+  });
+});
