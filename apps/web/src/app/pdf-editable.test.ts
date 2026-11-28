@@ -30,7 +30,7 @@ function fakePdf(pages = 1): PdfEngine & { opened: number } {
   };
   return e;
 }
-function deps(result: PdfObjectsResult | Error, o: Partial<EditablePdfDeps> & { pdf?: PdfEngine } = {}) {
+function deps(result: PdfObjectsResult | Error, o: Partial<Omit<EditablePdfDeps, "extract">> & { pdf?: PdfEngine } = {}) {
   return {
     core: fakeCore,
     pdf: fakePdf(),
@@ -102,14 +102,14 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const order: string[] = [];
     const yieldPage = vi.fn(async () => void order.push("attente"));
     const measure = vi.fn((name: string, ms: number) => void order.push(`${name} ${ms >= 0}`));
-    const busy = vi.fn(async <T,>(run: () => Promise<T>): Promise<T> => {
+    const busy = async <T,>(run: () => Promise<T>): Promise<T> => {
       order.push("début");
       try {
         return await run();
       } finally {
         order.push("fin");
       }
-    });
+    };
     await readEditablePdf(file(), deps({ kind: "pages", total: 2, pages: [part(textPage(), { ms: 11 }), part(textPage(), { index: 1, ms: 13 })] }, { yieldPage, measure, busy }));
     expect(order).toEqual(["début", "pdf-extraction p1 true", "pdf-extraction p2 true", "pdf-pose p1 true", "attente", "pdf-pose p2 true", "attente", "fin"]);
     expect(measure.mock.calls.slice(0, 2)).toEqual([["pdf-extraction p1", 11], ["pdf-extraction p2", 13]]);
