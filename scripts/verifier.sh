@@ -67,6 +67,7 @@ pnpm exec wasm-opt -Oz "$WASM_OUT/roomboard_wasm_bg.wasm" -o "$WASM_OUT/roomboar
 bash scripts/tests/controle-licences.test.sh
 node scripts/controle-licences.mjs
 # Contrat du vrai module (D33) : exigé ici, il échoue au lieu de se sauter si le .wasm manque. cli-partage (D10) : 3 workers vitest par processus, sauf valeur donnée.
+node --test scripts/tests/vitest-cli-externe.test.mjs # après pnpm install : lit vite et vitest de apps/cli
 ROOMBOARD_WASM_REQUIRED=1 VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test
 pnpm --filter @roomboard/web build
 
