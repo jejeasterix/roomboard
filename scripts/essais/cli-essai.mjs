@@ -332,27 +332,29 @@ try {
   const avantOut = empreinte(outPdf);
   verifie("convert out.pdf vers out.PDF (la source) : code 2, source intacte", cli(["convert", outPdf, join(dir, "out.PDF")]).code === 2 && empreinte(outPdf) === avantOut);
   // ---- OG99 (D30) : --pdf editable sur convert et state ; sans --pdf, sorties inchangées ----
-  const diaposPdf = join(dir, "diapos.pdf");
-  writeFileSync(diaposPdf, await pdfDiapos(pdfLib, solidPng(200, 150, [40, 120, 200])));
-  const dm = join(dir, "diapos-m.roomboard");
-  const cm = cli(["convert", diaposPdf, dm, "--pdf", "editable"]);
-  verifie("OG99 : convert diapos.pdf --pdf editable, 4 pages", cm.code === 0 && cm.lignes[0]?.pages === 4, cm.brut);
-  verifie("stderr vide : convert --pdf editable", cm.stderr === "", cm.stderr);
-  const em = etat(dm);
-  const sortes = em.pages[1].elements.map((e) => (e.kind === "shape" ? (e.shape.polygon === true ? "polygone" : e.shape.shape) : e.kind));
-  verifie("OG99 : page 2 modifiable : texte, rectangle, ellipse, flèche, polygone", ["text", "rect", "ellipse", "arrow", "polygone"].every((k) => sortes.includes(k)), JSON.stringify(sortes));
-  verifie("OG99 : page 3 : une image", em.pages[2].elements.some((e) => e.kind === "image"), JSON.stringify(em.pages[2].elements.map((e) => e.kind)));
-  verifie("OG99 : aucun fond pdf-page en mode modifiable", em.pages.every((pg) => pg.page.backdrop === null), fondsDe(em));
-  const dp = join(dir, "diapos-p.roomboard");
-  const cp = cli(["convert", diaposPdf, dp]);
-  verifie("OG99 : sans --pdf, fonds pdf-page comme avant", cp.code === 0 && fondsPdf(etat(dp)), cp.brut);
-  const scanPdf = join(dir, "scan.pdf");
-  writeFileSync(scanPdf, await pdfScan(pdfLib, solidPng(300, 400, [200, 200, 190])));
-  const ss = cli(["state", scanPdf, "--pdf", "editable"]);
-  const avisScan = "Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
-  verifie("OG99 : state scan.pdf --pdf editable : avis du scan, fond pdf-page", ss.code === 0 && ss.lignes[0]?.notices?.[0] === avisScan && fondsPdf(ss.lignes[0]), ss.brut);
-  const autre = join(dir, "autre.roomboard");
-  verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));
+  {
+    const diaposPdf = join(dir, "diapos.pdf");
+    writeFileSync(diaposPdf, await pdfDiapos(pdfLib, solidPng(200, 150, [40, 120, 200])));
+    const dm = join(dir, "diapos-m.roomboard");
+    const cm = cli(["convert", diaposPdf, dm, "--pdf", "editable"]);
+    verifie("OG99 : convert diapos.pdf --pdf editable, 4 pages", cm.code === 0 && cm.lignes[0]?.pages === 4, cm.brut);
+    verifie("stderr vide : convert --pdf editable", cm.stderr === "", cm.stderr);
+    const em = etat(dm);
+    const sortes = em.pages[1].elements.map((e) => (e.kind === "shape" ? (e.shape.polygon === true ? "polygone" : e.shape.shape) : e.kind));
+    verifie("OG99 : page 2 modifiable : texte, rectangle, ellipse, flèche, polygone", ["text", "rect", "ellipse", "arrow", "polygone"].every((k) => sortes.includes(k)), JSON.stringify(sortes));
+    verifie("OG99 : page 3 : une image", em.pages[2].elements.some((e) => e.kind === "image"), JSON.stringify(em.pages[2].elements.map((e) => e.kind)));
+    verifie("OG99 : aucun fond pdf-page en mode modifiable", em.pages.every((pg) => pg.page.backdrop === null), fondsDe(em));
+    const dp = join(dir, "diapos-p.roomboard");
+    const cp = cli(["convert", diaposPdf, dp]);
+    verifie("OG99 : sans --pdf, fonds pdf-page comme avant", cp.code === 0 && fondsPdf(etat(dp)), cp.brut);
+    const scanPdf = join(dir, "scan.pdf");
+    writeFileSync(scanPdf, await pdfScan(pdfLib, solidPng(300, 400, [200, 200, 190])));
+    const ss = cli(["state", scanPdf, "--pdf", "editable"]);
+    const avisScan = "Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+    verifie("OG99 : state scan.pdf --pdf editable : avis du scan, fond pdf-page", ss.code === 0 && ss.lignes[0]?.notices?.[0] === avisScan && fondsPdf(ss.lignes[0]), ss.brut);
+    const autre = join(dir, "autre.roomboard");
+    verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));
+  }
 
   // ---- cli-partage (cadrage cli-partage, S2, D12) : ouverture par le module partagé, fichiers fabriqués ici ----
   const messageDe = (r) => String(r.err?.error?.message ?? "");
