@@ -7,6 +7,7 @@
  */
 import { PAGE_WIDTH, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
+import { validFont } from "../core/rich-text";
 import { composeMatrix } from "../core/shapes";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
@@ -38,10 +39,11 @@ const LINE_HEIGHT = 1.25;
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
 const BLANK = /^\s*$/;
 const r2 = (v: number): number => Math.round(v * 100) / 100;
-/** D4 : `font` de 1 à 48 caractères, sans `" \ ; { }`. */
+/** D4 : `font` que `valid_font` du cœur accepte (`validFont`) : sans `" \ ; { }` ni caractère de contrôle (Cc : BaseFont
+ *  en octets Shift-JIS → U+0082…), 48 points de code au plus, jamais une moitié de paire ; sinon police par défaut. */
 const fontName = (family: string): string | null => {
-  const f = family.replace(/["\\;{}]/g, "").trim().slice(0, 48).trim();
-  return f === "" ? null : f;
+  const f = Array.from(family.replace(/["\\;{}]|\p{Cc}/gu, "").trim()).slice(0, 48).join("").trim();
+  return f !== "" && validFont(f) ? f : null;
 };
 
 /** Flèche (D12) : trait de 2 points + triangle plein de la couleur du trait, un sommet près de son bout ; la pointe est
