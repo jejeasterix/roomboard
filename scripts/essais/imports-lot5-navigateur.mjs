@@ -58,6 +58,12 @@ async function waitEditor(page, open) {
   await page.locator(EDITOR).waitFor({ state: open ? "visible" : "hidden", timeout: 15000 });
   await frames(page);
 }
+/** Échap : saisie validée, retour à l'outil Sélection (OG90). */
+async function closeEditor(page) {
+  await page.keyboard.press("Escape");
+  await waitEditor(page, false);
+  await waitAttr(page, "data-tool", "select");
+}
 async function useTool(page, id) {
   await page.click(item(id));
   await waitAttr(page, "data-tool", id);
@@ -118,9 +124,7 @@ async function scenario(browser, base, tmp) {
   check((await editorText(page)).trim() === "Bonjour", "double-clic (outil Sélection) : la saisie du texte s'ouvre, son contenu repris");
   await page.keyboard.press("End");
   await page.keyboard.type(" monde");
-  await page.keyboard.press("Escape");
-  await waitEditor(page, false);
-  await waitAttr(page, "data-tool", "select");
+  await closeEditor(page);
   await waitAttr(page, "data-selection", "1");
   check(true, "Échap : saisie validée, retour à l'outil Sélection, le texte sélectionné");
   const s3 = await saved(page, tmp, "i3.roomboard");
@@ -135,9 +139,7 @@ async function scenario(browser, base, tmp) {
   await waitEditor(page, true);
   await waitAttr(page, "data-tool", "text");
   check(true, "double toucher au doigt (outil Sélection) : la saisie du texte s'ouvre");
-  await page.keyboard.press("Escape");
-  await waitEditor(page, false);
-  await waitAttr(page, "data-tool", "select");
+  await closeEditor(page);
 
   current = "I5";
   await waitAttr(page, "data-selection", "1");
@@ -145,9 +147,7 @@ async function scenario(browser, base, tmp) {
   await waitEditor(page, true);
   await waitAttr(page, "data-tool", "text");
   check((await editorText(page)).replace(/\n+$/, "") === "Bonjour monde", "Entrée sur le texte sélectionné : sa saisie s'ouvre");
-  await page.keyboard.press("Escape");
-  await waitEditor(page, false);
-  await waitAttr(page, "data-tool", "select");
+  await closeEditor(page);
   const s5 = await saved(page, tmp, "i5.roomboard");
   check(s5.elements.find((e) => e.kind === "text")?.text?.content === "Bonjour monde", "Entrée n'ajoute aucun saut de ligne au texte");
 

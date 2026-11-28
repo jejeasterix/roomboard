@@ -147,10 +147,11 @@ export function editAction(e: KeyLike): EditAction | null {
   return null;
 }
 
-/** Entrée seule (validation d'un mode d'édition, C5) : hors champ, hors composition, et pas sur un bouton, dont elle est l'activation. */
+/** Entrée seule (validation d'un mode d'édition, C5 ; édition d'un texte, OG90) : hors champ, hors composition, ni déjà
+ *  prise par un contrôle (`defaultPrevented`), ni sur un bouton (`<button>` ou `role="button"`), dont elle est l'activation. */
 export function enterAction(e: KeyLike): boolean {
-  if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return false;
-  return e.target?.tagName?.toUpperCase() !== "BUTTON";
+  if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented || inEditable(e.target)) return false;
+  return e.target?.tagName?.toUpperCase() !== "BUTTON" && e.target?.getAttribute?.("role") !== "button";
 }
 
 export type OrderKey = "up" | "down" | "front" | "back";

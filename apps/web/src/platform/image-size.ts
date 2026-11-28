@@ -6,6 +6,8 @@
  */
 /** Formats lus ici ; `ImageKind` (`image-decode.ts`) y ajoute PNG et JPEG. Feuille du graphe d'import (OG90) : n'importe rien. */
 export type HeaderKind = "gif" | "webp" | "bmp" | "ico" | "svg" | "avif" | "heic";
+/** Octets lus pour `headerSize` : le premier Mio suffit. */
+export const HEADER_SCAN = 1 << 20;
 type Size = { readonly w: number; readonly h: number };
 
 export const at = (b: Uint8Array, i: number): number => b[i] ?? 0;

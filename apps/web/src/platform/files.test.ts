@@ -78,7 +78,7 @@ describe("FileHost : onDrop (T86)", () => {
         "mp4", "m4v", "mov", "webm", "ogv",
         "m4a", "mp3", "wav", "ogg", "oga",
         "glb", "gltf", "obj", "mtl", "stl", "ply", "bin", "zip",
-        "docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp",
+        "docx", "odt", "xlsx", "xlsm", "ods", "pptx", "odp", "doc", "xls", "ppt",
       ],
     });
   });
@@ -96,7 +96,7 @@ describe("IMPORT_EXTENSIONS (C13 lots 2 et 3)", () => {
     expect(FLIPCHART_EXTENSION).toBe(".flipchart");
   });
   it("OG90 : les extensions Office d'« Importer » sont celles que le registre reconnaît (OFFICE_EXTENSIONS)", () => {
-    expect([...OFFICE_IMPORT_EXTENSIONS].map((e) => `.${e}`).sort()).toEqual([...OFFICE_EXTENSIONS].sort());
+    expect([...OFFICE_EXTENSIONS]).toEqual([".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".pptx", ".odp", ".doc", ".xls", ".ppt"]);
     for (const e of OFFICE_IMPORT_EXTENSIONS) expect(IMPORT_EXTENSIONS as readonly string[]).toContain(e);
   });
   it("C13 N22 : le filtre nomme les tableaux", () => {

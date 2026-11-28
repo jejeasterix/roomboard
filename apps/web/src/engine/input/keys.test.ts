@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { appShortcut, arrangeKey, gridKey, cellKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
+import { appShortcut, arrangeKey, gridKey, cellKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -364,6 +364,13 @@ describe("arrangeKey (OG23, déc. 24)", () => {
     ]) {
       expect(nudgeKey(k("ArrowLeft", { target }))).toBeNull();
     }
+  });
+  it("OG90 : enterAction : Entrée seule ; refusée déjà prise (defaultPrevented), sur un <button> ou un role=button", () => {
+    expect(enterAction(k("Enter"))).toBe(true);
+    expect(enterAction(k("Enter", { defaultPrevented: true }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "button" : null) } }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "CANVAS", getAttribute: () => null } }))).toBe(true);
   });
   it("nudgeKey : une flèche déjà traitée (defaultPrevented) ne déplace rien", () => {
     expect(nudgeKey(k("ArrowLeft", { defaultPrevented: true }))).toBeNull();

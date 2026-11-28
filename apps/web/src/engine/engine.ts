@@ -683,8 +683,6 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OG90 : sélection d'avant la saisie ouverte depuis l'outil Sélection (double-clic, Entrée), rendue à la validation
    *  (un texte groupé rend son groupe) ; null : aucune saisie ouverte ainsi. */
   let textFromSelect: readonly string[] | null = null;
-  /** OG90 : changement de page en cours (`switchTo`) : la saisie validée rend l'outil Sélection, sans sélection. */
-  let switchingPage = false;
 
   /** OG90 : ouvre l'édition du texte `id` par l'outil Texte, comme un clic de cet outil ; false : pas un texte de la page. */
   function enterTextEdit(id: string): boolean {
@@ -703,10 +701,8 @@ export function createEngine(deps: EngineDeps): Engine {
     if (ids === null || tool !== "text" || textTool.editing() !== null) return;
     textFromSelect = null;
     engine.setTool("select");
-    if (!switchingPage) {
-      const present = new Set(doc.elementIds(pageId));
-      selectTool.setSelection(ids.filter((x) => present.has(x)));
-    }
+    const present = new Set(doc.elementIds(pageId));
+    selectTool.setSelection(ids.filter((x) => present.has(x)));
     requestScene();
   }
 
@@ -756,12 +752,9 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Montre une page : gestes abandonnés, caméra de la page quittée gardée (D17, HL3b-7), ajustée si jamais vue. */
   function switchTo(id: string): void {
     closeAll("abort");
-    switchingPage = true;
-    try {
-      leaveAll("page");
-    } finally {
-      switchingPage = false;
-    }
+    // OG90 : page quittée pendant une saisie ouverte depuis Sélection : retour à Sélection, rien de l'ancienne page sélectionné.
+    if (textFromSelect !== null) textFromSelect = [];
+    leaveAll("page");
     lineEditor?.leave?.("page");
     lineEditor = null;
     stopPreview();
@@ -1451,8 +1444,7 @@ export function createEngine(deps: EngineDeps): Engine {
         return true;
       }
       // OG90 : Entrée sur un seul texte sélectionné (outil Sélection) : son édition, l'équivalent clavier du double-clic.
-      // Une touche déjà prise par un contrôle (carte de la bibliothèque, `role="button"`) n'ouvre rien.
-      if (enterAction(e) && !e.defaultPrevented && e.target?.getAttribute?.("role") !== "button" && tool === "select" && lineEditor === null && !imageBusy) {
+      if (enterAction(e) && tool === "select" && lineEditor === null && !imageBusy) {
         const sel = selectTool.selection();
         if (sel.length === 1 && enterTextEdit(sel[0]!)) return true;
       }
