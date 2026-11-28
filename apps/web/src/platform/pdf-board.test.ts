@@ -140,13 +140,13 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
   it("intégration : diapos p. 2 (pdf.js réel) — titre, rectangle, ellipse, flèche, polygone ; le flux encodé se relit (mêmes sortes, mêmes textes)", async () => {
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const png1 = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
-    const task = pdfjs.getDocument({ data: await pdfDiapos(pdfLib, png1), fontExtraProperties: true, isEvalSupported: false, isOffscreenCanvasSupported: false, verbosity: 0 });
+    const task = pdfjs.getDocument({ data: await pdfDiapos(pdfLib, png1), fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0 });
     try {
       const doc = await task.promise;
       const p = await extractPdfPage((await doc.getPage(2)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps);
       const r = pdfPageToBoard(p, 1);
       const kinds = r.page.objects.map((o) => (o.kind === "shape" ? o.shape : o.kind));
-      expect(["rect", "ellipse", "arrow", "polygon", "text"].every((k) => kinds.includes(k))).toBe(true);
+      expect(["rect", "ellipse", "arrow", "polygon", "text"].every((k) => (kinds as string[]).includes(k))).toBe(true);
       const title = texts(r.page.objects).find((t) => t.spans[0]!.text.startsWith("Schéma du cycle"));
       expect(title && [title.spans[0]!.attrs.bold, title.spans[0]!.attrs.color, title.size]).toEqual([true, "#1f3864", Math.round(DIAPOS.title.size * (1920 / DIAPOS.w) * 100) / 100]);
       const data = encodeBoardList([r.page]);
