@@ -61,3 +61,13 @@ describe("style courant : police et taille du prochain texte (T31)", () => {
     expect(parseItemStyle('{"color":"#000000"}')?.arrowType).toBe("sharp");
   });
 });
+
+describe("inkFade (OH12)", () => {
+  it("inkFade : défaut « off », champ absent toléré, valeur inconnue refusée", () => {
+    expect(DEFAULT_ITEM_STYLE.inkFade).toBe("off");
+    expect(parseItemStyle(JSON.stringify({ color: "#000000" }))?.inkFade).toBe("off");
+    expect(parseItemStyle(JSON.stringify({ inkFade: "10" }))?.inkFade).toBe("10");
+    expect(parseItemStyle(JSON.stringify({ inkFade: "next" }))?.inkFade).toBe("next");
+    expect(parseItemStyle(JSON.stringify({ inkFade: "5" }))).toBeNull();
+  });
+});
