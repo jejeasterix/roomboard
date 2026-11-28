@@ -3,8 +3,8 @@
 // retour ; un point seul : un disque ; point répété ignoré) adapte `getStrokeOutline` et `addPoint` de
 // `@excalidraw/laser-pointer` 1.3.1 (`packages/laser-pointer/src/state.ts`) ; l'heure portée par chaque point, le rayon
 // fixe à l'écran (taille / zoom) et l'abandon d'une traînée éteinte adaptent `packages/excalidraw/animatedTrail.ts`.
-// Excalidraw (https://github.com/excalidraw/excalidraw, réf. `f179f7f`), Copyright (c) 2020 Excalidraw, licence MIT
-// (THIRD_PARTY_NOTICES.md). Aucun minuteur ni horloge lue ici (Excalidraw lit `performance.now()`) : tout part du
+// Excalidraw (https://github.com/excalidraw/excalidraw, réf. `f179f7f`), Copyright (c) 2020 Excalidraw et, pour
+// `packages/laser-pointer`, Copyright (c) 2023 Excalidraw, licence MIT (THIRD_PARTY_NOTICES.md). Aucun minuteur ni horloge lue ici (Excalidraw lit `performance.now()`) : tout part du
 // `now` reçu.
 import type { InkFade } from "./item-style";
 import type { LiveStrokeView } from "./render/renderer";

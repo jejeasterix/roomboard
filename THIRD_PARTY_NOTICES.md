@@ -341,8 +341,8 @@ Texte : MIT, identique à celui de roughjs ci-dessus, titulaire « Excalidraw »
 
 ## Code adapté d'Excalidraw (OH12, pointeur laser, MIT)
 
-Comportement adapté d'Excalidraw (https://github.com/excalidraw/excalidraw, MIT, Copyright (c) 2020 Excalidraw),
-référence `f179f7f`, mention MIT en tête du fichier concerné :
+Comportement adapté d'Excalidraw (https://github.com/excalidraw/excalidraw, MIT, Copyright (c) 2020 Excalidraw ;
+`packages/laser-pointer` : Copyright (c) 2023 Excalidraw), référence `f179f7f`, mention MIT en tête du fichier concerné :
 
 - contour d'une traînée à rayon par point, bout rond en tête, disque pour un point seul, point répété ignoré
   (`getStrokeOutline`, `addPoint` de `@excalidraw/laser-pointer` 1.3.1, `packages/laser-pointer/src/state.ts`) ; heure
