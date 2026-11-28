@@ -105,6 +105,7 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
         <IconButton icon="pen-fade" label="Stylo éphémère" pressed={penOn()} attrs={{ "data-present-item": "ephemeral-pen" }}
           onPress={() => (penOn() ? props.host.setTool("hand") : props.host.runAction("ephemeral-pen"))} />
         <IconButton icon="next" label="Page suivante" attrs={{ "data-present-item": "next" }} onPress={() => props.presenter.swipe("next")} />
+        <span class="rb-sep" role="separator" aria-hidden="true" />
         <IconButton icon="close" label="Quitter la présentation" attrs={{ "data-present-item": "exit" }} onPress={() => props.presenter.exit()} />
       </div>
     </div>
