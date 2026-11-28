@@ -1676,6 +1676,7 @@ impl Document {
             ("id", In::from(id.as_str())),
             ("kind", In::from("image")),
             ("transform", In::Any(transform_to_any(m))),
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             ("asset", In::from(asset.id.as_str())),
             ("w", In::Any(Any::from(w))),
             ("h", In::Any(Any::from(h))),
@@ -1764,6 +1765,7 @@ impl Document {
                     txn,
                     "backdrop",
                     MapPrelim::from([
+                        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
                         ("asset", In::from(b.asset.id.as_str())),
                         ("kind", In::from("image")),
                         ("w", In::Any(Any::from(b.w))),
