@@ -141,6 +141,7 @@ export function fallbackOverlay(primary: OverlayProducer, secondary: OverlayProd
       try {
         return await primary.pages(requests);
       } catch (e) {
+        // vocabulaire : journal de la console, jamais montré à l'utilisateur
         console.warn(`RoomBoard : superposition vectorielle impossible, image à la place (${e instanceof Error ? e.message : String(e)})`);
         return secondary.pages(requests);
       }
