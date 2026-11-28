@@ -132,7 +132,7 @@ async function s2(browser, base) {
     check((await tip.textContent()) === "Fonds", "texte de l'infobulle : « Fonds » (libellé seul)");
     check((await tip.getAttribute("data-keys")) === keysText("Ctrl+Maj+F"), `infobulle : data-keys ${keysText("Ctrl+Maj+F")}`);
     const after = await tip.evaluate((e) => getComputedStyle(e, "::after").content);
-    check(after === `"${keysText("Ctrl+Maj+F")}"`,`raccourci montré après le libellé (${after})`);
+    check(after === `"${keysText("Ctrl+Maj+F")}"`, `raccourci montré après le libellé (${after})`);
     const t = await tip.boundingBox();
     check(Number.isInteger(t.x) && Number.isInteger(t.y) && t.x + t.width <= BIG.width, `infobulle en px entiers, dans la fenêtre (${t.x}, ${t.y}, ${t.width})`);
     const px = await pixelsOf(page, { x: t.x + 6, y: t.y, width: Math.floor(t.width) - 12, height: t.height });

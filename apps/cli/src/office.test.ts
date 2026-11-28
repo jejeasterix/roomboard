@@ -6,7 +6,7 @@ import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFi
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { OfficeConvertError } from "../../web/src/platform/office-import";
 import { main } from "./main";
 import { BINARY_MISSING, convertOfficeFile, NO_SOFFICE, officeBinary, processCommands } from "./office-node";
@@ -88,9 +88,6 @@ describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
     copyFileSync(join(FIX, "diapos.pptx"), src);
     // OH39 : tmpdir propre au test, sinon un `roomboard-office-*` de office-node.test.ts (autre worker) compte comme reste.
     vi.stubEnv("TMPDIR", dir);
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
     const temp = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith("roomboard-office-"));
     const onInterrupt = vi.fn();
     const pending = convertOfficeFile(src, env, onInterrupt).then(
@@ -100,6 +97,7 @@ describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
     const conversions = join(cache, "roomboard-office", "conversions");
     for (let i = 0; i < 600 && processesWith(conversions).length === 0; i++) await new Promise((r) => setTimeout(r, 100));
     expect(processesWith(conversions).length, "LibreOffice jamais vu sous la racine").toBeGreaterThan(0);
+    expect(temp(), "dossier mkdtemp créé sous le TMPDIR du test").toHaveLength(1);
     // L'écouteur posé par runConversion, sans signal du système : le processus de Vitest ne doit pas en recevoir.
     process.emit("SIGINT");
     expect(await pending).toBe("interrupted");

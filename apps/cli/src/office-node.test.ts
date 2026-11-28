@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OfficeConvertError } from "../../web/src/platform/office-import";
 import { CliError } from "./contract";
 import { BINARY_MISSING, checkOffice, convertOfficeFile, killLeftovers, NO_SOFFICE, officeBinary, officeReady, parsePs, processCommands } from "./office-node";
@@ -106,9 +106,6 @@ describe("Ctrl-C, faux binaire (cli-lot4, D79)", () => {
     const bin = fakeBinary(dir, { check: 0, convert: `echo go > '${mark}'\nexec sleep 30` });
     // OH39 : tmpdir propre au test, sinon un `roomboard-office-*` de office.test.ts (autre worker) compte comme reste.
     vi.stubEnv("TMPDIR", dir);
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
     const temp = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith("roomboard-office-"));
     const leftAtCall: string[][] = [];
     const onInterrupt = vi.fn(() => {
@@ -117,6 +114,7 @@ describe("Ctrl-C, faux binaire (cli-lot4, D79)", () => {
     const pending = convertOfficeFile(join(dir, "x.docx"), { ROOMBOARD_OFFICE: bin }, onInterrupt).catch((e: unknown) => e);
     for (let i = 0; i < 100 && !existsSync(mark); i++) await new Promise((r) => setTimeout(r, 50));
     expect(existsSync(mark), "faux binaire jamais lancé").toBe(true);
+    expect(temp(), "dossier mkdtemp créé sous le TMPDIR du test").toHaveLength(1);
     process.emit("SIGINT");
     expect(await pending).toEqual(new OfficeConvertError("interrupted"));
     expect(onInterrupt).toHaveBeenCalledWith("SIGINT", 130);
