@@ -79,6 +79,19 @@ describe("boîte « Comment importer ce PDF ? » (OG99, D19, D20)", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(choose).not.toHaveBeenCalled();
   });
+  it("D20 : toucher le voile garde le focus dans la boîte : sans cela il part sur body et Suppr atteint la sélection derrière (keydown de main.ts)", async () => {
+    const { q } = setup();
+    await tick();
+    const card = q('[role="radio"][aria-checked="true"]');
+    expect(document.activeElement).toBe(card);
+    const veil = q(".rb-pdf-veil");
+    expect(fireEvent.mouseDown(veil)).toBe(false); // défaut empêché : le navigateur ne déplace pas le focus
+    card.blur(); // ce que fait le navigateur au toucher d'un élément non focalisable (compatibilité tactile comprise)
+    fireEvent.pointerDown(veil);
+    expect(document.activeElement).toBe(card);
+    fireEvent.mouseDown(q(".rb-pdf-title")); // dans la boîte : rien d'empêché
+    expect(fireEvent.mouseDown(q('[data-pdf-action="cancel"]'))).toBe(true);
+  });
   it("D20 : Tab sur « Importer » revient à la carte choisie ; Maj+Tab sur la carte va à « Importer »", async () => {
     const { q } = setup();
     await tick();
