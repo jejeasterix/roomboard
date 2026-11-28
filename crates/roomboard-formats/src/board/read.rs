@@ -1405,8 +1405,12 @@ impl State<'_> {
             && c.top
             && matches!(layer, Some("foreground" | "background"))
         {
+            // Un `rect` couvrant n'est le fond qu'en tête de page ou du calque de fond : en tête du premier plan, c'est
+            // un objet (comme avant OG93, où le calque était un groupe).
+            let under = layer == Some("background");
             let layer_ctx = Ctx {
-                under: layer == Some("background"),
+                under,
+                top: under,
                 ..c.clone()
             };
             return self.children(n, &layer_ctx, out, bg);
@@ -3438,5 +3442,18 @@ mod tests {
             })
             .collect();
         assert_eq!(boxes, vec![(0.0, 300.0), (-100.0, 300.0), (-200.0, 300.0)]);
+    }
+
+    /// OG93 (relecture) : un `rect` qui couvre la page en tête du calque de premier plan reste un objet ; en tête du
+    /// calque de fond, il est la couleur de fond.
+    #[test]
+    fn notebook_covering_rect_is_background_only_in_the_background_layer() {
+        let rect = r##"<rect x="0" y="0" width="800" height="600" fill="#123456"/>"##;
+        let (pages, _) = nb(&format!(r#"<g class="foreground">{rect}</g>"#));
+        assert_eq!(pages[0].background, None);
+        assert_eq!(pages[0].items.len(), 1);
+        let (pages, _) = nb(&format!(r#"<g class="background">{rect}</g>"#));
+        assert_eq!(pages[0].background, Some([0x12, 0x34, 0x56]));
+        assert!(pages[0].items.is_empty());
     }
 }
