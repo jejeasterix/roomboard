@@ -8,6 +8,7 @@ use roomboard_core::asset::is_asset_id;
 use roomboard_core::format::{self, FormatError, Parts};
 use sha2::{Digest, Sha256};
 
+// vocabulaire : nom du dossier de l'archive, jamais montré
 pub const ASSETS_DIR: &str = "assets/";
 
 /// Taille décompressée maximale d'une entrée `assets/` : 512 Mio. Au-delà, l'entrée est ignorée avec un avertissement
