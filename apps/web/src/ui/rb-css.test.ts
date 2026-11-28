@@ -9,6 +9,13 @@ const rule = (sel: string): string =>
   (CSS.replace(/\/\*.*?\*\//g, "").match(/[^{}]+\{[^}]*\}/g) ?? []).find((r) => r.split("{")[0]!.trim() === sel) ?? "";
 
 describe("rb.css (design-l1, L1-6)", () => {
+  it("OG99 (point 5 de la relecture) : .rb-radio hérite la police de la page (font: inherit) : sans cela les cartes prennent celle des boutons du navigateur", () => {
+    expect(rule(".rb-radio")).toContain("font: inherit;");
+  });
+  it("OG99 (point 6 de la relecture) : description de la carte choisie en --rf-gray-800 (#333333 sur #EDE8FD, 10,6:1) ; --rf-text-muted-aa n'y fait que 4,05:1", () => {
+    expect(rule('.rb-radios[data-look="card"] .rb-radio[aria-checked="true"] .rb-radio-detail')).toContain("color: var(--rf-gray-800);");
+    expect(CSS).toContain("--rf-gray-800: #333333;");
+  });
   it("les 29 jetons --rf-* de la maquette 01 sont recopiés à l'identique", () => {
     const start = MAQUETTE.indexOf(":root {");
     const root = MAQUETTE.slice(start, MAQUETTE.indexOf("}", start));
