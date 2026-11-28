@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DIAPOS, pdfDiapos } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list";
 import { pdfPageToBoard } from "./pdf-board";
+import { validFont } from "../core/rich-text";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfTextItem } from "./pdf-objects";
 
 const ID = [1, 0, 0, 1, 0, 0];
@@ -126,6 +127,19 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     const [a, b] = texts(pdfPageToBoard(page(items, [[0], [1]], [{ lines: [0] }, { lines: [1] }]), 0).page.objects);
     expect(a!.spans[0]!.attrs.font).toBe("BadFontx");
     expect(b!.spans[0]!.attrs.font!.length).toBe(48);
+  });
+  it("Review Focus 3 (D4, valid_font du cœur) : caractère de contrôle (BaseFont Shift-JIS, U+0082) retiré, 48 points de code entiers au plus : police acceptée, paragraphe gardé", () => {
+    const items = [
+      item({ str: "a", x: 0, baseline: 50, font: "\u0082l\u0082r\u0083S\u0083V" }),
+      item({ str: "b", x: 0, baseline: 150, font: "a" + "\u{1F600}".repeat(60) }),
+      item({ str: "c", x: 0, baseline: 250, font: "\u0082\u0083" }),
+    ];
+    const all = texts(pdfPageToBoard(page(items, [[0], [1], [2]], [{ lines: [0] }, { lines: [1] }, { lines: [2] }]), 0).page.objects);
+    expect(all.map((t) => t.spans.map((s) => s.text).join(""))).toEqual(["a", "b", "c"]);
+    const fonts = all.map((t) => t.spans[0]!.attrs.font);
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    for (const f of fonts) if (f !== undefined) expect([f, validFont(f), lone.test(f), Array.from(f).length <= 48]).toEqual([f, true, false, true]);
+    expect(fonts[0]).toBeDefined();
   });
   it("T5 : items \" \" de la largeur d'un écart (pdf.js 6.5, 96 pt dans un TJ) : jamais un texte posé seul, ni en tête, ni en queue", () => {
     const items = [item({ str: " ", x: 20, baseline: 200, w: 96 }), item({ str: "Gauche", x: 116, baseline: 200, w: 60 }), item({ str: " ", x: 176, baseline: 200, w: 96 }), item({ str: "Droite", x: 272, baseline: 200, w: 60 }), item({ str: " ", x: 332, baseline: 200, w: 96 }), item({ str: " ", x: 100, baseline: 300, w: 96 })];

@@ -1385,6 +1385,23 @@ describe("espace de travail : PDF (C12)", () => {
     expect([r.opened, r.failed, ws.tabs.list().length, pdf.open.mock.calls.length]).toEqual([[], ["Cours.pdf"], 1, 0]);
     expect(shell.notify).not.toHaveBeenCalled();
   });
+  it("OG99 (D21) : PDF du lancement : createWorkspace rend la main sans poser la question ; openLaunched, appelé après le montage de la boîte, l'importe", async () => {
+    const held: { answer?: (m: "page" | "editable" | null) => void } = {};
+    const askPdfMode = vi.fn((_n: string) => new Promise<"page" | "editable" | null>((r) => void (held.answer = r)));
+    const made = setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps(), launch: async () => [drop("/home/u/Cours.pdf")] });
+    // La boîte n'est montée qu'après le retour de createWorkspace (main.ts : mountApp) : attendre la réponse ici fige le démarrage.
+    const ws = await Promise.race([made, new Promise<"figé">((r) => setTimeout(() => r("figé"), 1000))]);
+    if (ws === "figé") throw new Error("createWorkspace attend la réponse de la boîte du PDF, montée après lui : démarrage figé");
+    expect([askPdfMode.mock.calls.length, ws.tabs.list().length]).toEqual([0, 1]);
+    const opened = ws.openLaunched();
+    await flush();
+    expect(askPdfMode.mock.calls).toEqual([["Cours.pdf"]]);
+    held.answer!("editable");
+    await opened;
+    expect([ws.tabs.list().length, ws.active().files.name()]).toEqual([2, "Cours.roomboard"]);
+    await ws.openLaunched(); // une seule fois
+    expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
+  });
   it("OG99 askPdfMode (D21, H1-8) : PDF converti d'Office (original) : aucune question, mode page", async () => {
     const askPdfMode = vi.fn(async () => "editable" as const);
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
