@@ -69,6 +69,13 @@ describe("overlayKeepOut (OG41, DA2)", () => {
     expect(overlayKeepOut(o, IDENTITY, true)).toEqual([sq(100, 100, 22), sq(300, 100, 22)]);
     expect(overlayKeepOut(o, IDENTITY, false)).toEqual([sq(100, 100, 12), sq(300, 100, 12)]);
   });
+  it("overlayKeepOut : poignée de rotation (OG33) 26 px en diagonale du coin bas droit, 22 px au doigt, 12 à la souris ; absente sans rotate", () => {
+    const o = { ...EMPTY_OVERLAY, frame, handles: true, rotate: true };
+    expect(overlayKeepOut(o, IDENTITY, true)).toContainEqual(sq(326, 326, 22));
+    expect(overlayKeepOut(o, IDENTITY, false)).toContainEqual(sq(326, 326, 12));
+    expect(overlayKeepOut({ ...EMPTY_OVERLAY, frame, handles: true }, IDENTITY, true)).toHaveLength(8);
+    expect(overlayKeepOut({ ...o, handles: false }, IDENTITY, true)).toEqual([]);
+  });
   it("overlayKeepOut : poignées « + », prise de 22 px", () => {
     const r = overlayKeepOut({ ...EMPTY_OVERLAY, frame, handles: true, links: [{ dir: "up", x: 200, y: 160 }] }, IDENTITY, true);
     expect(r).toContainEqual(sq(200, 160, 22));
@@ -93,5 +100,17 @@ describe("overlayKeepOut (OG41, DA2)", () => {
     const mouse = overlayKeepOut(o, IDENTITY, false, [{ bounds: frame, link: true, copy: false }]);
     expect(mouse).toContainEqual(sq(lb.x + lb.size / 2, lb.y + lb.size / 2, 12));
     expect(mouse).toHaveLength(9);
+  });
+});
+
+describe("OG33 lot 2b : poignée de rotation", () => {
+  it("mergeOverlays garde rotate et noResize s'ils sont dans une part, les omet sinon", () => {
+    const a = { ...EMPTY_OVERLAY, handles: true, rotate: true, noResize: true };
+    const m = mergeOverlays([a, { ...EMPTY_OVERLAY }]);
+    expect(m.rotate).toBe(true);
+    expect(m.noResize).toBe(true);
+    const n = mergeOverlays([{ ...EMPTY_OVERLAY, handles: true }, { ...EMPTY_OVERLAY }]);
+    expect("rotate" in n).toBe(false);
+    expect("noResize" in n).toBe(false);
   });
 });

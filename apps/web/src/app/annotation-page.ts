@@ -304,6 +304,7 @@ export function createAnnotationPage(d: AnnotationPageDeps): AnnotationPage {
           void load(p).catch((e: unknown) => console.warn(`RoomBoard : document d'annotation non chargé (${String(e)})`));
         }),
         await d.channel.listen<CollectPayload>(ANNOTATION_EVENTS.collect, (r) => {
+          // vocabulaire : journal de la console, jamais montré à l'utilisateur
           void collect(r).catch((e: unknown) => console.warn(`RoomBoard : document d'annotation non rendu (${String(e)})`));
         }),
       );

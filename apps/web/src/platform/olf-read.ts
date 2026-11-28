@@ -16,6 +16,7 @@ export const OLF_MAX_JSON_BYTES = 64 * 1024 * 1024;
 export const OLF_TOO_BIG_MESSAGE = "fichier endommagé : content.json trop gros (plus de 64 Mio)";
 
 type Label = readonly [string, string];
+// vocabulaire : « rendu » est ici le participe passé de « rendre », pas le terme technique
 const HIGHLIGHTER_LABEL: Label = ["surligneur rendu en trait", "surligneurs rendus en trait"];
 const HIDDEN_LABEL: Label = ["page masquée importée", "pages masquées importées"];
 const WIDGET_LABEL: Label = ["widget non lu", "widgets non lus"];
