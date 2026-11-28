@@ -10,7 +10,7 @@ use quick_xml::{Reader, XmlVersion};
 
 use super::qt_html::read_qt_html;
 use super::{
-    apply, compose, encode, rect_of, BoardError, BoardList, Dialect, Item, Mat, Page, Rgb,
+    apply, compose, encode, rect_of, Align, BoardError, BoardList, Dialect, Item, Mat, Page, Rgb,
     ShapeKind, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
 };
 use crate::pdf::ASCENT;
@@ -569,6 +569,9 @@ fn finite(it: &Item) -> bool {
             ..
         } => ok(m) && ok(&[*x0, *y0, *x1, *y1, *width]),
         Item::Stroke {
+            m, width, points, ..
+        } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)),
+        Item::Polygon {
             m, width, points, ..
         } => ok(m) && width.is_finite() && points.iter().all(|p| ok(p)),
         Item::Text {
@@ -1146,6 +1149,7 @@ impl State<'_> {
         }
         Ok(Page {
             background,
+            portrait: false,
             items: out.into_iter().map(|(_, i)| i).collect(),
         })
     }
@@ -1525,6 +1529,7 @@ impl State<'_> {
             size,
             color,
             spans,
+            align: Align::Start,
         }))
     }
 
@@ -1607,6 +1612,7 @@ impl State<'_> {
             size,
             color: qt.color.unwrap_or(BLACK),
             spans: qt.spans,
+            align: Align::Start,
         }))
     }
 }
@@ -2038,7 +2044,8 @@ mod tests {
                     text: "Magic Square\nsuite".into(),
                     bold: true,
                     ..Span::default()
-                }]
+                }],
+                align: Align::Start,
             }
         );
         match &got[1] {

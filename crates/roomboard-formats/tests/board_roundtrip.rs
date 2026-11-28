@@ -2,8 +2,8 @@
 //! près (l'écriture la rend constante, HU2-2), à la translation près (repliée dans les coordonnées à l'écriture) et à
 //! la flèche près pour le `.ubz` (écrite en ligne).
 use roomboard_formats::board::{
-    encode, parse, read_svg, write_iwb, write_ubz_pages, Dialect, Item, Page, ShapeKind, Span,
-    IDENTITY,
+    encode, parse, read_svg, write_iwb, write_ubz_pages, Align, Dialect, Item, Page, ShapeKind,
+    Span, IDENTITY,
 };
 
 fn w1_pages() -> Vec<Page> {
@@ -11,6 +11,7 @@ fn w1_pages() -> Vec<Page> {
     vec![
         Page {
             background: Some(black),
+            portrait: false,
             items: vec![
                 Item::Shape {
                     kind: ShapeKind::Rect,
@@ -51,6 +52,7 @@ fn w1_pages() -> Vec<Page> {
                             ..Span::default()
                         },
                     ],
+                    align: Align::Start,
                 },
                 Item::Image {
                     m: IDENTITY,
@@ -145,6 +147,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             size,
             color,
             spans,
+            align,
         } if tr(&m) => Item::Text {
             m: IDENTITY,
             x: x + m[4],
@@ -154,6 +157,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             size,
             color,
             spans,
+            align,
         },
         Item::Image {
             m,
@@ -180,6 +184,7 @@ fn canon_pages(pages: &[Page], ubz: bool) -> Vec<Page> {
         .iter()
         .map(|p| Page {
             background: p.background,
+            portrait: p.portrait,
             items: p.items.iter().map(|i| canon(i, ubz)).collect(),
         })
         .collect()
@@ -210,6 +215,7 @@ fn escaped_text_survives_both_formats() {
     let text = "a<b&c\"d'e\nf";
     let pages = vec![Page {
         background: None,
+        portrait: false,
         items: vec![Item::Text {
             m: IDENTITY,
             x: 1.0,
@@ -222,6 +228,7 @@ fn escaped_text_survives_both_formats() {
                 text: text.into(),
                 ..Span::default()
             }],
+            align: Align::Start,
         }],
     }];
     let iwb = parse(
