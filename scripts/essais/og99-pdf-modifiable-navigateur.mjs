@@ -17,7 +17,7 @@ import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, fra
 import { DIAPOS, pdfDense, pdfDiapos, pdfPolices, pdfScan } from "./fabriques/pdf.mjs";
 
 const LABEL = "OG99 PDF modifiable";
-const FIXED = new Date("2026-11-28T08:00:00.000Z");
+
 const web = createRequire(join(ROOT, "apps", "web", "package.json"));
 const lib = web("pdf-lib");
 const CLI = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
@@ -86,6 +86,11 @@ async function scenario(page, url, { tmp, report }) {
   };
   const measures = () =>
     page.evaluate(() => performance.getEntriesByType("measure").filter((m) => /^pdf-(extraction|pose) p\d+$/.test(m.name)).map((m) => ({ name: m.name, ms: Math.round(m.duration) })));
+  /** Attend les `n` poses relevées (la pose des pages suit louverture de longlet, D26). */
+  const waitPoses = (n) =>
+    page.waitForFunction((n) => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length >= n, n, { timeout: 60000 }).catch(() => {
+      throw new Echec(`poses attendues ${n}`);
+    });
   const state = (file) => {
     const r = spawnSync("node", [CLI, "state", file], { encoding: "utf8" });
     if (r.status !== 0) throw new Echec(`state ${file} : code ${r.status} ; ${r.stderr}`);
@@ -159,6 +164,7 @@ async function scenario(page, url, { tmp, report }) {
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await waitTabs(n0 + 1);
   await waitAttr("data-page", "1/4");
+  await waitPoses(4);
   const m1 = await measures();
   check(m1.filter((m) => m.name.startsWith("pdf-extraction")).length === 4 && m1.filter((m) => m.name.startsWith("pdf-pose")).length === 4, `S1 : extraction et pose relevées pour les 4 pages (${m1.map((m) => `${m.name} ${m.ms}`).join(", ")})`);
   report.diapos = m1;
@@ -264,6 +270,7 @@ async function scenario(page, url, { tmp, report }) {
   const a0 = await page.evaluate(() => performance.now());
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await waitTabs(n7 + 1);
+  await waitPoses(1);
   report.dense = await measures();
   const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
   const longues = await page.evaluate(() => window.__longues);
@@ -273,6 +280,11 @@ async function scenario(page, url, { tmp, report }) {
   await fit();
   await shot("dense-modifiable.png");
   await page.click(item("select"));
+  await mouse.move(600, 450);
+  await page.keyboard.down("Control");
+  await mouse.wheel(0, 400);
+  await page.keyboard.up("Control"); // la page dense dépasse la hauteur de la scène : on recule pour la voir en entier
+  await frames(page);
   const c5 = await camera();
   const bb = await stageBox(page, 300);
   const pageH = 1920 * (792 / 612);
@@ -283,7 +295,7 @@ async function scenario(page, url, { tmp, report }) {
   await frames(page);
   const sel = Number(await attr("data-selection"));
   check(sel >= 150, `S5 : page dense sélectionnée en entier (${sel} éléments)`);
-  const [gx, gy] = await toStage(40 * (1920 / 612), (792 - 24) * (1920 / 612)); // première ellipse du bas
+  const [gx, gy] = await toStage(42.5 * (1920 / 612), (792 - 752.5) * (1920 / 612)); // premier carré bleu, en haut à gauche
   const t0 = Date.now();
   await mouse.move(gx, gy);
   await mouse.down();
@@ -404,7 +416,7 @@ async function main() {
   const server = await serve({ headers: { "Content-Security-Policy": coqueCsp() } });
   const port = server.address().port;
   const tmp = await mkdtemp(join(tmpdir(), "roomboard-og99-"));
-  const report = { sha, date: FIXED.toISOString().slice(0, 10), charge: loadavg()[1].toFixed(1) };
+  const report = { sha, date: new Date().toISOString().slice(0, 10), charge: loadavg()[1].toFixed(1) };
   let browser = null;
   try {
     try {
@@ -422,7 +434,7 @@ async function main() {
       return route.abort();
     });
     const page = await context.newPage();
-    await page.clock.setFixedTime(FIXED);
+    // pas de page.clock.setFixedTime : il vide la chronologie de performance (mesures D26 perdues)
     await scenario(page, `http://127.0.0.1:${port}/?fichiers=repli`, { tmp, report });
     if (external.length > 0) throw new Echec(`requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
     report.worker = sizeOf(/^pdf-objects-worker.*\.js$/);
