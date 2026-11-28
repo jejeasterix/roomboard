@@ -8,10 +8,10 @@ use yrs::{In, Map, MapRef, Out, ReadTxn, TransactionMut};
 use crate::asset::AssetRef;
 use crate::commands::{read_shape, Change, CommandError};
 use crate::document::Document;
-use crate::element::{out_string, out_transform, DEFAULT_BACKGROUND};
+use crate::element::{out_string, DEFAULT_BACKGROUND};
 use crate::fill_element::FILL_KIND;
+use crate::geometry::{read_box_form, world_outline, Form};
 use crate::ink::hit::dist_to_edges;
-use crate::query::world_outline;
 use crate::rich_text::valid_color;
 use crate::shape::shape_polygon;
 
@@ -209,8 +209,10 @@ impl Document {
         let Some(found) = self.find_element(&txn, id) else {
             return false;
         };
-        let e = &found.element;
-        let (Some(s), Some(t)) = (read_shape(&txn, e), out_transform(e.get(&txn, "transform")))
+        let Some(Form::Shape {
+            transform: t,
+            shape: s,
+        }) = read_box_form(&txn, &found.element)
         else {
             return false;
         };

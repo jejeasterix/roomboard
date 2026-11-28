@@ -1,4 +1,271 @@
-//! Géométrie d'un élément (OG40, candidat C de l'audit du 2026-11-21).
+//! Géométrie d'un élément (OG40, candidat C de l'audit du 2026-11-21) : un seul aiguillage par type d'élément
+//! (`read_form`), d'où se lisent sa boîte locale et son contour local ; boîte et contour monde d'un contour local ;
+//! union de boîtes. Lu par la collision et les bornes (`query.rs`), la boîte d'accroche des liaisons (`linear.rs`), les
+//! murs du pot (`zone.rs`) et le bord du pot (`fill.rs`) : chacun garde sa règle propre (HC8-1 : image et texte ferment
+//! par leur boîte ; HG6 : accroche d'une forme sans l'épaisseur du trait), seule la lecture est commune.
+
+use std::rc::Rc;
+
+use yrs::{Map, MapRef, ReadTxn};
+
+use crate::commands::{read_shape, read_stroke, read_text, ShapeFields};
+use crate::document::Document;
+use crate::element::{
+    apply_transform, constant_ink, out_string, out_transform, read_image, unknown_view,
+    StrokeStyle, Transform,
+};
+use crate::fill_element::{read_fill, FillFields, FILL_KIND};
+use crate::ink::points::InkPoint;
+use crate::media::{read_media, MEDIA_KIND};
+use crate::model3d::{read_model3d, MODEL3D_KIND};
+use crate::shape::{box_polygon, shape_polygon};
+use crate::table::{self, TABLE_KIND};
+
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Bounds {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+impl Bounds {
+    pub(crate) fn union(self, o: Bounds) -> Bounds {
+        Bounds {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
+    }
+
+    pub(crate) fn contains(&self, o: &Bounds) -> bool {
+        o.x0 >= self.x0 && o.y0 >= self.y0 && o.x1 <= self.x1 && o.y1 <= self.y1
+    }
+
+    /// Boîte des points, `None` sans point.
+    pub(crate) fn of_points(points: impl IntoIterator<Item = (f64, f64)>) -> Option<Bounds> {
+        points
+            .into_iter()
+            .map(|(x, y)| Bounds {
+                x0: x,
+                y0: y,
+                x1: x,
+                y1: y,
+            })
+            .reduce(Bounds::union)
+    }
+}
+
+/// Boîte monde d'un contour local ; les sommets non finis (séparateurs éventuels) sont ignorés.
+pub(crate) fn world_bounds(t: &Transform, poly: &[f32]) -> Option<Bounds> {
+    Bounds::of_points(
+        poly.as_chunks::<2>()
+            .0
+            .iter()
+            .filter(|c| c[0].is_finite() && c[1].is_finite())
+            .map(|c| apply_transform(t, f64::from(c[0]), f64::from(c[1]))),
+    )
+}
+
+/// Contour local porté en monde ; les sommets non finis (séparateurs) sont recopiés tels quels, pour que la règle
+/// pair-impair et la distance aux arêtes les traitent comme dans le repère local.
+pub(crate) fn world_outline(t: &Transform, poly: &[f32]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(poly.len());
+    for c in poly.as_chunks::<2>().0 {
+        if c[0].is_finite() && c[1].is_finite() {
+            let (x, y) = apply_transform(t, f64::from(c[0]), f64::from(c[1]));
+            out.extend([x as f32, y as f32]);
+        } else {
+            out.extend(c);
+        }
+    }
+    out
+}
+
+/// Genre d'un élément à boîte (0, 0)-(w, h).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoxKind {
+    Text,
+    Image,
+    Table,
+    Media,
+    Model3d,
+    /// Élément inconnu (K8), ou tableau, média, objet 3D, `fill` mal formé (T2, M7, X10, Q11).
+    Unknown,
+}
+
+/// Forme lue d'un élément : ce que les aiguillages par type d'élément en tirent.
+pub(crate) enum Form {
+    Stroke {
+        transform: Transform,
+        style: StrokeStyle,
+        points: Vec<InkPoint>,
+        constant: bool,
+    },
+    Shape {
+        transform: Transform,
+        shape: ShapeFields,
+    },
+    Fill(FillFields),
+    Boxed {
+        kind: BoxKind,
+        transform: Transform,
+        w: f64,
+        h: f64,
+    },
+}
+
+/// Boîte inconnue d'un élément (repli d'un tableau, d'un média, d'un objet 3D ou d'un `fill` mal formé, K8).
+fn unknown_box<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
+    let (transform, u) = unknown_view(txn, e)?;
+    Some(Form::Boxed {
+        kind: BoxKind::Unknown,
+        transform,
+        w: u.w,
+        h: u.h,
+    })
+}
+
+fn boxed(kind: BoxKind, (transform, w, h): (Transform, f64, f64)) -> Form {
+    Form::Boxed {
+        kind,
+        transform,
+        w,
+        h,
+    }
+}
+
+/// Forme d'un élément par son `kind` ; `None` pour un trait, une forme, un texte ou une image mal formés. Tableau,
+/// média, objet 3D, `fill` mal formés et `kind` inconnu, absent ou non textuel : la boîte inconnue.
+pub(crate) fn read_form<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
+    read(txn, e, true)
+}
+
+/// `read_form` réduite aux formes et aux éléments à boîte connus (accroche, bord du pot) : un trait, un `fill`, un
+/// élément inconnu ou mal formé rendent `None` sans que leurs points ou leurs anneaux soient lus.
+pub(crate) fn read_box_form<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
+    read(txn, e, false)
+}
+
+fn read<T: ReadTxn>(txn: &T, e: &MapRef, all: bool) -> Option<Form> {
+    let kind = out_string(e.get(txn, "kind"));
+    let known = match kind.as_deref() {
+        Some("stroke") if all => {
+            let (transform, style, points) = read_stroke(txn, e)?;
+            return Some(Form::Stroke {
+                transform,
+                style,
+                points,
+                constant: constant_ink(txn, e),
+            });
+        }
+        Some("shape") => {
+            let shape = read_shape(txn, e)?;
+            let transform = out_transform(e.get(txn, "transform"))?;
+            return Some(Form::Shape { transform, shape });
+        }
+        Some("text") => {
+            let t = read_text(txn, e)?;
+            let transform = out_transform(e.get(txn, "transform"))?;
+            return Some(boxed(BoxKind::Text, (transform, t.box_width, t.box_height)));
+        }
+        Some("image") => {
+            // C5 (I8) : boîte affichée (rognage, quarts de tour).
+            let (transform, i) = read_image(txn, e)?;
+            let (w, h) = i.display_size();
+            return Some(boxed(BoxKind::Image, (transform, w, h)));
+        }
+        Some(k) if k == TABLE_KIND => table::read_raw(txn, e)
+            .map(|t| boxed(BoxKind::Table, (t.transform, t.width(), t.height()))),
+        Some(k) if k == MEDIA_KIND => {
+            read_media(txn, e).map(|(t, m)| boxed(BoxKind::Media, (t, m.w, m.h)))
+        }
+        Some(k) if k == MODEL3D_KIND => {
+            read_model3d(txn, e).map(|(t, m)| boxed(BoxKind::Model3d, (t, m.w, m.h)))
+        }
+        Some(k) if k == FILL_KIND && all => read_fill(txn, e).map(Form::Fill),
+        _ => None,
+    };
+    if !all {
+        return known;
+    }
+    known.or_else(|| unknown_box(txn, e))
+}
+
+impl Form {
+    pub(crate) fn transform(&self) -> &Transform {
+        match self {
+            Form::Stroke { transform, .. }
+            | Form::Shape { transform, .. }
+            | Form::Boxed { transform, .. } => transform,
+            Form::Fill(f) => &f.transform,
+        }
+    }
+
+    /// Un trait, une forme, un texte, une image sans `id` lisible gardent une géométrie (id vide) ; tout autre élément
+    /// n'en a pas (K8).
+    pub(crate) fn needs_id(&self) -> bool {
+        match self {
+            Form::Stroke { .. } | Form::Shape { .. } => false,
+            Form::Boxed { kind, .. } => !matches!(kind, BoxKind::Text | BoxKind::Image),
+            Form::Fill(_) => true,
+        }
+    }
+}
+
+/// Géométrie locale pour la collision et les bornes : contour en cache (trait), polygone avec l'épaisseur du trait
+/// (forme), anneau extérieur et anneaux (`fill`, Q13), boîte (texte, image, tableau, média, objet 3D, élément inconnu).
+pub(crate) struct Geom {
+    pub id: String,
+    pub transform: Transform,
+    pub outline: Rc<[f32]>,
+    /// Anneaux locaux d'un `fill` (C8, Q13), extérieur d'abord ; vide pour tout autre genre.
+    pub rings: Vec<Vec<f32>>,
+}
+
+impl Document {
+    /// Géométrie d'un élément ; aucune sans forme lisible, ni sans `id` lisible quand la forme l'exige (K8).
+    pub(crate) fn element_geom<T: ReadTxn>(&self, txn: &T, e: &MapRef) -> Option<Geom> {
+        self.form_geom(txn, e, read_form(txn, e)?)
+    }
+
+    /// `element_geom` d'une forme déjà lue de `e`.
+    pub(crate) fn form_geom<T: ReadTxn>(&self, txn: &T, e: &MapRef, form: Form) -> Option<Geom> {
+        let raw_id = out_string(e.get(txn, "id"));
+        let id = if form.needs_id() {
+            raw_id?
+        } else {
+            raw_id.unwrap_or_default()
+        };
+        let (outline, rings) = match &form {
+            Form::Stroke {
+                style,
+                points,
+                constant,
+                ..
+            } => (
+                self.cached_outline(&id, style, points, *constant),
+                Vec::new(),
+            ),
+            Form::Shape { shape, .. } => (
+                shape_polygon(&shape.geom(), shape.style.width).into(),
+                Vec::new(),
+            ),
+            Form::Fill(f) => {
+                let rings = f.rings_f32();
+                (rings.first()?.clone().into(), rings)
+            }
+            Form::Boxed { w, h, .. } => (box_polygon(*w, *h).into(), Vec::new()),
+        };
+        Some(Geom {
+            id,
+            transform: *form.transform(),
+            outline,
+            rings,
+        })
+    }
+}
 
 #[cfg(test)]
 mod characterization {
@@ -552,6 +819,59 @@ mod characterization {
             .expect("écrit");
         }
         assert_eq!(r, WALLS, "\n{r}");
+    }
+
+    /// Parité (OG40, audit C) : là où le mur suit le contour de collision (trait, forme remplie, `fill`), `wall_of` et
+    /// `element_geom` donnent le même contour monde ; les autres murs sont voulus différents (anneau d'une forme non
+    /// remplie, bande d'une ligne fermée, boîte d'un élément à boîte).
+    #[cfg(feature = "zone")]
+    #[test]
+    fn wall_and_query_outlines_agree() {
+        use crate::geometry::{read_form, world_outline, Form};
+        let (d, p, _ids) = fixture();
+        let txn = d.read();
+        let elements = d.page_elements(&txn, &p).expect("page");
+        let mut checked = [0; 3];
+        for o in elements.iter(&txn) {
+            let yrs::Out::YMap(e) = o else { continue };
+            let Some(form) = read_form(&txn, &e) else {
+                continue;
+            };
+            let (Some(g), Some(w)) = (d.element_geom(&txn, &e), d.wall_of(&txn, &e, &form)) else {
+                continue;
+            };
+            let world = world_outline(&g.transform, &g.outline);
+            match form {
+                Form::Stroke { .. } => {
+                    let finite: Vec<f32> = world
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .filter(|c| c[0].is_finite() && c[1].is_finite())
+                        .flatten()
+                        .copied()
+                        .collect();
+                    assert_eq!(w.rings.concat(), finite);
+                    checked[0] += 1;
+                }
+                Form::Shape { shape, .. } if shape.fill.is_some() => {
+                    assert_eq!(w.rings, vec![world]);
+                    checked[1] += 1;
+                }
+                Form::Fill(_) => {
+                    let rings: Vec<Vec<f32>> = g
+                        .rings
+                        .iter()
+                        .map(|r| world_outline(&g.transform, r))
+                        .collect();
+                    assert_eq!(w.rings, rings);
+                    assert_eq!(w.rings[0], world);
+                    checked[2] += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(checked, [3, 3, 1]);
     }
 
     const BY_ID: &str = concat!(

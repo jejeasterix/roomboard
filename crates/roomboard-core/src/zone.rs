@@ -9,11 +9,9 @@ use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::overlay::FloatOverlay;
 use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
-use crate::commands::{read_shape, read_stroke};
 use crate::document::Document;
-use crate::element::{constant_ink, out_string, out_transform};
-use crate::fill_element::read_fill;
-use crate::query::{world_outline, Bounds};
+use crate::element::out_string;
+use crate::geometry::{read_form, world_bounds, world_outline, Bounds, Form};
 use crate::shape::{shape_polygon, shape_ring, ShapeGeom, ShapeKind};
 
 /// Plafond du masque (Q20) : 2²² cellules, 4 Mio.
@@ -59,31 +57,17 @@ fn area2(r: &[[f64; 2]]) -> f64 {
 impl Wall {
     /// `None` sans aucun sommet fini.
     pub fn new(rings: Vec<Vec<f32>>, even_odd: bool) -> Option<Wall> {
-        let mut b: Option<Bounds> = None;
-        for c in rings.iter().flat_map(|r| r.as_chunks::<2>().0) {
-            if !(c[0].is_finite() && c[1].is_finite()) {
-                continue;
-            }
-            let (x, y) = (f64::from(c[0]), f64::from(c[1]));
-            b = Some(match b {
-                None => Bounds {
-                    x0: x,
-                    y0: y,
-                    x1: x,
-                    y1: y,
-                },
-                Some(o) => Bounds {
-                    x0: o.x0.min(x),
-                    y0: o.y0.min(y),
-                    x1: o.x1.max(x),
-                    y1: o.y1.max(y),
-                },
-            });
-        }
+        let bounds = Bounds::of_points(
+            rings
+                .iter()
+                .flat_map(|r| r.as_chunks::<2>().0)
+                .filter(|c| c[0].is_finite() && c[1].is_finite())
+                .map(|c| (f64::from(c[0]), f64::from(c[1]))),
+        )?;
         Some(Wall {
             rings,
             even_odd,
-            bounds: b?,
+            bounds,
         })
     }
 
@@ -125,12 +109,7 @@ impl Grid {
 }
 
 fn walls_bounds(walls: &[Wall]) -> Option<Bounds> {
-    walls.iter().map(|w| w.bounds).reduce(|a, b| Bounds {
-        x0: a.x0.min(b.x0),
-        y0: a.y0.min(b.y0),
-        x1: a.x1.max(b.x1),
-        y1: a.y1.max(b.y1),
-    })
+    walls.iter().map(|w| w.bounds).reduce(Bounds::union)
 }
 
 /// Grille du clic à `tol` : 1, puis 2, puis 4 px de la vue par cellule, la première qui tient sous `MAX_CELLS`.
@@ -666,22 +645,7 @@ impl Grid {
 }
 
 fn bounds_of(cs: &[Contour]) -> Option<Bounds> {
-    cs.iter().flatten().fold(None, |b: Option<Bounds>, p| {
-        Some(match b {
-            None => Bounds {
-                x0: p[0],
-                y0: p[1],
-                x1: p[0],
-                y1: p[1],
-            },
-            Some(o) => Bounds {
-                x0: o.x0.min(p[0]),
-                y0: o.y0.min(p[1]),
-                x1: o.x1.max(p[0]),
-                y1: o.y1.max(p[1]),
-            },
-        })
-    })
+    Bounds::of_points(cs.iter().flatten().map(|p| (p[0], p[1])))
 }
 
 fn overlaps(a: &Bounds, b: &Bounds) -> bool {
@@ -844,14 +808,19 @@ impl Document {
                 let Out::YMap(e) = o else {
                     continue;
                 };
-                match self.wall_of(&txn, &e) {
+                // Forme lue une fois : mur, sinon boîte de son contour de collision.
+                let Some(form) = read_form(&txn, &e) else {
+                    continue;
+                };
+                match self.wall_of(&txn, &e, &form) {
                     Some(w) => walls.push(w),
                     None => {
                         // Sans `id` lisible, l'élément ne ferme rien (comme `bounds`, qui le cherche par `id`).
                         if out_string(e.get(&txn, "id")).is_none() {
                             continue;
                         }
-                        if let Some(b) = self.element_bounds(&txn, &e) {
+                        let geom = self.form_geom(&txn, &e, form);
+                        if let Some(b) = geom.and_then(|g| world_bounds(&g.transform, &g.outline)) {
                             let (x0, y0, x1, y1) =
                                 (b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32);
                             walls.extend(Wall::new(
@@ -866,37 +835,49 @@ impl Document {
         walls
     }
 
-    fn wall_of<T: ReadTxn>(&self, txn: &T, e: &MapRef) -> Option<Wall> {
-        if let Some((t, style, pts)) = read_stroke(txn, e) {
-            let id = out_string(e.get(txn, "id")).unwrap_or_default();
-            let outline = self.cached_outline(&id, &style, &pts, constant_ink(txn, e));
-            return Wall::new(split_rings(&world_outline(&t, &outline)), false);
-        }
-        if let Some(s) = read_shape(txn, e) {
-            let t = out_transform(e.get(txn, "transform"))?;
-            if s.fill.is_none() && s.polygon {
-                return polygon_band(&t, &s);
+    /// Mur d'une forme lue de `e` ; `None` pour un élément à boîte (sa boîte le remplace) ou sans sommet fini.
+    pub(crate) fn wall_of<T: ReadTxn>(&self, txn: &T, e: &MapRef, form: &Form) -> Option<Wall> {
+        match form {
+            Form::Stroke {
+                transform,
+                style,
+                points,
+                constant,
+            } => {
+                let id = out_string(e.get(txn, "id")).unwrap_or_default();
+                let outline = self.cached_outline(&id, style, points, *constant);
+                Wall::new(split_rings(&world_outline(transform, &outline)), false)
             }
-            if s.fill.is_none() {
-                if let Some((outer, inner)) = shape_ring(s.kind, s.w, s.h, s.style.width) {
-                    return Wall::new(
-                        vec![world_outline(&t, &outer), world_outline(&t, &inner)],
-                        true,
-                    );
+            Form::Shape {
+                transform: t,
+                shape: s,
+            } => {
+                if s.fill.is_none() && s.polygon {
+                    return polygon_band(t, s);
                 }
+                if s.fill.is_none() {
+                    if let Some((outer, inner)) = shape_ring(s.kind, s.w, s.h, s.style.width) {
+                        return Wall::new(
+                            vec![world_outline(t, &outer), world_outline(t, &inner)],
+                            true,
+                        );
+                    }
+                }
+                Wall::new(
+                    vec![world_outline(t, &shape_polygon(&s.geom(), s.style.width))],
+                    false,
+                )
             }
-            return Wall::new(
-                vec![world_outline(&t, &shape_polygon(&s.geom(), s.style.width))],
-                false,
-            );
+            Form::Fill(f) => {
+                let rings = f
+                    .rings_f32()
+                    .iter()
+                    .map(|r| world_outline(&f.transform, r))
+                    .collect();
+                Wall::new(rings, true)
+            }
+            Form::Boxed { .. } => None,
         }
-        let f = read_fill(txn, e)?;
-        let rings = f
-            .rings_f32()
-            .iter()
-            .map(|r| world_outline(&f.transform, r))
-            .collect();
-        Wall::new(rings, true)
     }
 
     /// Cellules du masque d'un clic du pot sur `page` à `tol` (Q18, `data-zone-cells`) ; 0 sans mur, à `tol` invalide

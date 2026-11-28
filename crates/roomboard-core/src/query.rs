@@ -3,113 +3,19 @@
 //! cache du document (`Document::cached_outline`) : calculés une fois par trait, partagés par le rendu, la collision
 //! et la gomme d'objet (constat du lot 2 : 194 ms pour 1 000 traits sans cache).
 
-use std::rc::Rc;
-
 use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
-use crate::commands::{read_shape, read_stroke, read_text, similarity_scale, world_to_local_path};
+use crate::commands::{read_stroke, similarity_scale, world_to_local_path};
 use crate::document::Document;
-use crate::element::{
-    apply_transform, constant_ink, invert, out_string, out_transform, read_image, read_unknown,
-    unknown_view, Transform,
-};
-use crate::fill_element::{read_fill, FILL_KIND};
+use crate::element::{apply_transform, constant_ink, invert, out_string, Transform};
+use crate::fill_element::read_fill;
+use crate::geometry::{read_form, world_bounds, world_outline, Form, Geom};
 use crate::ink::hit::{dist_to_edges, hit_outline, path_hits_outline, point_in_polygon};
 use crate::ink::points::InkPoint;
 use crate::linear::{bind_box, BindBox, Outline, ANCHOR_RATIOS};
-use crate::media::{read_media, MEDIA_KIND};
-use crate::model3d::{read_model3d, MODEL3D_KIND};
-use crate::shape::{box_polygon, shape_polygon};
-use crate::table::{self, TABLE_KIND};
+use crate::shape::box_polygon;
 
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Bounds {
-    pub x0: f64,
-    pub y0: f64,
-    pub x1: f64,
-    pub y1: f64,
-}
-
-impl Bounds {
-    pub(crate) fn union(self, o: Bounds) -> Bounds {
-        Bounds {
-            x0: self.x0.min(o.x0),
-            y0: self.y0.min(o.y0),
-            x1: self.x1.max(o.x1),
-            y1: self.y1.max(o.y1),
-        }
-    }
-
-    fn contains(&self, o: &Bounds) -> bool {
-        o.x0 >= self.x0 && o.y0 >= self.y0 && o.x1 <= self.x1 && o.y1 <= self.y1
-    }
-}
-
-struct Geom {
-    id: String,
-    transform: Transform,
-    outline: Rc<[f32]>,
-    /// Anneaux locaux d'un `fill` (C8, Q13), extérieur d'abord ; vide pour tout autre genre.
-    rings: Vec<Vec<f32>>,
-}
-
-/// Boîte (0, 0)-(w, h) d'un élément à boîte (média, objet 3D) ; mal formé : la boîte inconnue (M7, X10).
-fn boxed_geom<T: ReadTxn>(
-    txn: &T,
-    e: &MapRef,
-    raw_id: Option<String>,
-    read: Option<(Transform, f64, f64)>,
-) -> Option<Geom> {
-    let (transform, w, h) = match read {
-        Some(r) => r,
-        None => {
-            let (transform, u) = unknown_view(txn, e)?;
-            (transform, u.w, u.h)
-        }
-    };
-    Some(Geom {
-        id: raw_id?,
-        transform,
-        outline: box_polygon(w, h).into(),
-        rings: Vec::new(),
-    })
-}
-
-/// Boîte monde d'un contour local ; les sommets non finis (séparateurs éventuels) sont ignorés.
-fn world_bounds(t: &Transform, poly: &[f32]) -> Option<Bounds> {
-    poly.as_chunks::<2>()
-        .0
-        .iter()
-        .filter(|c| c[0].is_finite() && c[1].is_finite())
-        .map(|c| apply_transform(t, f64::from(c[0]), f64::from(c[1])))
-        .fold(None, |acc: Option<Bounds>, (x, y)| {
-            let b = Bounds {
-                x0: x,
-                y0: y,
-                x1: x,
-                y1: y,
-            };
-            Some(match acc {
-                Some(a) => a.union(b),
-                None => b,
-            })
-        })
-}
-
-/// Contour local porté en monde ; les sommets non finis (séparateurs) sont recopiés tels quels, pour que la règle
-/// pair-impair et la distance aux arêtes les traitent comme dans le repère local.
-pub(crate) fn world_outline(t: &Transform, poly: &[f32]) -> Vec<f32> {
-    let mut out = Vec::with_capacity(poly.len());
-    for c in poly.as_chunks::<2>().0 {
-        if c[0].is_finite() && c[1].is_finite() {
-            let (x, y) = apply_transform(t, f64::from(c[0]), f64::from(c[1]));
-            out.extend([x as f32, y as f32]);
-        } else {
-            out.extend(c);
-        }
-    }
-    out
-}
+pub use crate::geometry::Bounds;
 
 /// Le chemin monde de la gomme touche-t-il le trait (contour local `outline` placé par `t`) à `radius` monde près (T63) ?
 /// Similitude de facteur s : chemin ramené en local, rayon r / s, exact, sur le contour en cache (T17) sans le recopier
@@ -160,101 +66,6 @@ impl Document {
             out.extend(r.iter().map(|v| *v as f32));
         }
         Some(out)
-    }
-
-    /// Géométrie locale pour la collision et les bornes : contour en cache (trait), polygone (forme), boîte (texte,
-    /// image, tableau, élément inconnu). Un élément inconnu sans `id` lisible n'a pas de géométrie (K8).
-    fn element_geom<T: ReadTxn>(&self, txn: &T, e: &MapRef) -> Option<Geom> {
-        let raw_id = out_string(e.get(txn, "id"));
-        let id = raw_id.clone().unwrap_or_default();
-        if let Some((transform, style, pts)) = read_stroke(txn, e) {
-            let outline = self.cached_outline(&id, &style, &pts, constant_ink(txn, e));
-            return Some(Geom {
-                id,
-                transform,
-                outline,
-                rings: Vec::new(),
-            });
-        }
-        if out_string(e.get(txn, "kind")).as_deref() == Some(TABLE_KIND) {
-            // Boîte (0, 0)-(Σ largeurs, Σ hauteurs) ; tableau mal formé : la boîte inconnue (T2).
-            let (transform, w, h) = match table::read_raw(txn, e) {
-                Some(t) => (t.transform, t.width(), t.height()),
-                None => {
-                    let (transform, u) = unknown_view(txn, e)?;
-                    (transform, u.w, u.h)
-                }
-            };
-            return Some(Geom {
-                id: raw_id?,
-                transform,
-                outline: box_polygon(w, h).into(),
-                rings: Vec::new(),
-            });
-        }
-        if out_string(e.get(txn, "kind")).as_deref() == Some(MEDIA_KIND) {
-            return boxed_geom(
-                txn,
-                e,
-                raw_id,
-                read_media(txn, e).map(|(t, m)| (t, m.w, m.h)),
-            );
-        }
-        if out_string(e.get(txn, "kind")).as_deref() == Some(MODEL3D_KIND) {
-            return boxed_geom(
-                txn,
-                e,
-                raw_id,
-                read_model3d(txn, e).map(|(t, m)| (t, m.w, m.h)),
-            );
-        }
-        if out_string(e.get(txn, "kind")).as_deref() == Some(FILL_KIND) {
-            // C8 (Q13) : anneaux locaux ; bornes, rectangle et accroche sur l'extérieur ; mal formé : la boîte inconnue.
-            let Some(f) = read_fill(txn, e) else {
-                return boxed_geom(txn, e, raw_id, None);
-            };
-            let rings = f.rings_f32();
-            return Some(Geom {
-                id: raw_id?,
-                transform: f.transform,
-                outline: rings.first()?.clone().into(),
-                rings,
-            });
-        }
-        if let Some((transform, u)) = read_unknown(txn, e) {
-            return Some(Geom {
-                id: raw_id?,
-                transform,
-                outline: box_polygon(u.w, u.h).into(),
-                rings: Vec::new(),
-            });
-        }
-        if let Some((transform, i)) = read_image(txn, e) {
-            // C5 (I8) : boîte affichée (rognage, quarts de tour) ; collision, bornes, rectangle et accroche suivent.
-            let (bw, bh) = i.display_size();
-            return Some(Geom {
-                id,
-                transform,
-                outline: box_polygon(bw, bh).into(),
-                rings: Vec::new(),
-            });
-        }
-        let transform = out_transform(e.get(txn, "transform"))?;
-        if let Some(t) = read_text(txn, e) {
-            return Some(Geom {
-                id,
-                transform,
-                outline: box_polygon(t.box_width, t.box_height).into(),
-                rings: Vec::new(),
-            });
-        }
-        let s = read_shape(txn, e)?;
-        Some(Geom {
-            id,
-            transform,
-            outline: shape_polygon(&s.geom(), s.style.width).into(),
-            rings: Vec::new(),
-        })
     }
 
     /// Éléments de la page, du dessous vers le dessus ; `strokes_only` : traits seuls (gomme, D12).
@@ -324,45 +135,37 @@ impl Document {
         world_bounds(&g.transform, &g.outline)
     }
 
+    /// Union des boîtes monde que `rule` donne aux éléments `ids` ; ids inconnus ignorés, `None` si aucun.
+    fn union_of<T: ReadTxn>(
+        &self,
+        txn: &T,
+        ids: &[String],
+        rule: impl Fn(&MapRef) -> Option<Bounds>,
+    ) -> Option<Bounds> {
+        ids.iter()
+            .filter_map(|id| self.find_element(txn, id))
+            .filter_map(|found| rule(&found.element))
+            .reduce(Bounds::union)
+    }
+
     /// Boîte monde englobant les contours des éléments ; ids inconnus ignorés, `None` si aucun.
     pub fn bounds(&self, ids: &[String]) -> Option<Bounds> {
         let txn = self.read();
-        let mut acc: Option<Bounds> = None;
-        for id in ids {
-            let Some(found) = self.find_element(&txn, id) else {
-                continue;
-            };
-            if let Some(b) = self.element_bounds(&txn, &found.element) {
-                acc = Some(match acc {
-                    Some(a) => a.union(b),
-                    None => b,
-                });
-            }
-        }
-        acc
+        self.union_of(&txn, ids, |e| self.element_bounds(&txn, e))
     }
 
     /// Boîte d'accroche (G7, HG6) : comme `bounds`, mais une forme compte sa boîte géométrique (0, 0)-(w, h) placée par
     /// sa transformation, sans l'épaisseur du trait ; texte, image, élément inconnu : leur boîte ; trait : son contour.
     pub fn snap_box(&self, ids: &[String]) -> Option<Bounds> {
         let txn = self.read();
-        let mut acc: Option<Bounds> = None;
-        for id in ids {
-            let Some(found) = self.find_element(&txn, id) else {
-                continue;
-            };
-            let e = &found.element;
-            let b = match (read_shape(&txn, e), out_transform(e.get(&txn, "transform"))) {
-                (Some(s), Some(t)) => world_bounds(&t, &box_polygon(s.w, s.h)),
-                _ => self
-                    .element_geom(&txn, e)
-                    .and_then(|g| world_bounds(&g.transform, &g.outline)),
-            };
-            if let Some(b) = b {
-                acc = Some(acc.map_or(b, |a| a.union(b)));
+        self.union_of(&txn, ids, |e| match read_form(&txn, e)? {
+            Form::Shape { transform, shape } => {
+                world_bounds(&transform, &box_polygon(shape.w, shape.h))
             }
-        }
-        acc
+            form => self
+                .form_geom(&txn, e, form)
+                .and_then(|g| world_bounds(&g.transform, &g.outline)),
+        })
     }
 }
 
