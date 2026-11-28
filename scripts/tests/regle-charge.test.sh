@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Test de la règle de charge (OG87, OG98, scripts/regle-charge.sh) sur des verrous et une charge simulée en dossier
 # temporaire : verrou libre, verrou pris puis libéré, verrou hérité de l'appelant (ni blocage, ni second verrou), 3e verrou
-# sous une charge de 10, 4e verrou sous une charge de 12 (OH23), charge haute puis basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché.
-set -uo pipefail
+# sous une charge de 10, 4e verrou sous une charge de 12 (OH23), file d'attente par ordre d'arrivée (OH33), verrou rendu
+# après l'étape Rust (OH33), charge haute puis basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché,
+# ni la vraie file (ROOMBOARD_FILE pointe dans le dossier temporaire).
+set -u # pas de pipefail : `echo "$out" | grep -q` y rendrait 141 (SIGPIPE) quand grep sort au premier succès, sous charge
 cd "$(dirname "$0")/../.."
 fail=0
 ko() { echo "ECHEC : $1" >&2; fail=1; }
@@ -10,9 +12,10 @@ ko() { echo "ECHEC : $1" >&2; fail=1; }
 
 T=$(mktemp -d)
 pids=()
-trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -f "$T"/*; rmdir "$T"' EXIT
+trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -rf "$T"' EXIT
 unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS
 export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_VERROU_4="" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
+export ROOMBOARD_FILE="$T/file" ROOMBOARD_FILE_SONDE_S=0.2 ROOMBOARD_FILE_TRANCHE_S=1
 echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 regle() { timeout 20 bash scripts/regle-charge.sh "$@" 2>&1; }
 libre() { flock -n "$1" true; }
@@ -65,7 +68,7 @@ tenu_par "$T/a.lock" || ko "fond : a.lock non pris"
 lacher=$T/lacher
 ( exec 8>>"$T/c.lock"; flock 8; while [ ! -e "$lacher" ]; do sleep 0.2; done ) 9>&- & pids+=($!)
 tenu_par "$T/c.lock" || ko "fond : c.lock non pris"
-ROOMBOARD_ATTENTE_S=5 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie" 2>&1 9>&- & pids+=($!); attendeur=$!
+ROOMBOARD_ATTENTE_S=5 ROOMBOARD_FILE_TRANCHE_S=5 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie" 2>&1 9>&- & pids+=($!); attendeur=$!
 for _ in $(seq 300); do grep -q "attente de $T/c.lock" "$T/sortie" && break; sleep 0.1; done
 grep -q "attente de $T/c.lock" "$T/sortie" || ko "trois pris, charge 5 : pas d'attente sur c.lock ($(cat "$T/sortie"))"
 echo "0.50 12.00 1.50 1/100 1" > "$T/loadavg"
@@ -133,7 +136,7 @@ echo "0.50 11.00 1.50 1/100 1" > "$T/loadavg"
 lacher4=$T/lacher4
 ( exec 8>>"$T/e4.lock"; flock 8; while [ ! -e "$lacher4" ]; do sleep 0.2; done ) 9>&- & pids+=($!)
 tenu_par "$T/e4.lock" || ko "fond : e4.lock non pris"
-ROOMBOARD_ATTENTE_S=5 quatre timeout 60 bash scripts/regle-charge.sh true > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
+ROOMBOARD_ATTENTE_S=5 ROOMBOARD_FILE_TRANCHE_S=5 quatre timeout 60 bash scripts/regle-charge.sh true > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
 for _ in $(seq 300); do grep -q "attente de $T/e4.lock" "$T/sortie4" && break; sleep 0.1; done
 grep -q "attente de $T/e4.lock" "$T/sortie4" || ko "charge 11 : pas d'attente sur e4.lock ($(cat "$T/sortie4"))"
 echo "0.50 13.00 1.50 1/100 1" > "$T/loadavg"
@@ -151,6 +154,136 @@ echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 # Réglages par défaut : un 4e verrou, ouvert sous une charge de 12.
 grep -q 'roomboard-build-4.lock' scripts/regle-charge.sh || ko "regle-charge.sh : pas de verrou 4 par défaut"
 grep -q 'ROOMBOARD_CHARGE_MAX_4:=12' scripts/regle-charge.sh || ko "regle-charge.sh : seuil du verrou 4 ≠ 12"
+
+# 8 (OH33). File d'attente par ordre d'arrivée. Un seul verrou (f1) : trois passes arrivées dans l'ordre A, B, C le prennent dans cet ordre.
+f=$T/file
+rm -rf "$f" # les passes coupées par `timeout` plus haut ont laissé leur billet : la file repart vide
+f1() { ROOMBOARD_VERROUS="$T/f1.lock" ROOMBOARD_VERROU_3="" ROOMBOARD_VERROU_4="" "$@"; }
+demarrage() { awk '{sub(/^.*\) /, ""); print $20}' "/proc/$1/stat"; }
+tenir "$T/f1.lock" 60; porteur_f=$porteur
+tenu_par "$T/f1.lock" || ko "fond : f1.lock non pris"
+: > "$T/ordre"
+idx=0
+for tag in A B C; do
+  idx=$((idx + 1))
+  ( f1 timeout 60 bash scripts/regle-charge.sh bash -c "echo $tag >> $T/ordre; sleep 0.5" > "$T/sortie-$tag" 2>&1 ) 9>&- & pids+=($!)
+  for _ in $(seq 100); do [ "$(ls "$f" 2>/dev/null | wc -l)" -ge "$idx" ] && break; sleep 0.1; done
+done
+[ "$(ls "$f" 2>/dev/null | wc -l)" -eq 3 ] || ko "file : trois billets attendus pendant l'attente ($(ls "$f" 2>/dev/null | tr '\n' ' '))"
+kill "$porteur_f" 2>/dev/null; wait "$porteur_f" 2>/dev/null
+for _ in $(seq 300); do [ "$(wc -l < "$T/ordre")" -ge 3 ] && break; sleep 0.1; done
+[ "$(tr '\n' ' ' < "$T/ordre")" = "A B C " ] || ko "file : ordre de passage ≠ A B C ($(tr '\n' ' ' < "$T/ordre"))"
+grep -q "passes avant la mienne" "$T/sortie-C" || ko "file : C n'annonce pas qu'il attend des passes avant lui ($(cat "$T/sortie-C"))"
+wait 2>/dev/null
+[ -z "$(ls -A "$f")" ] || ko "file : billets laissés après les trois passes ($(ls -A "$f" | tr '\n' ' '))"
+
+# 8 bis. Billet d'un pid mort : ignoré, puis retiré. Billet d'un pid vivant mais d'une autre époque (pid réutilisé) : idem.
+( : ) & mort=$!; wait "$mort"
+printf '123\n' > "$f/0000000000000001-$mort"
+sleep 60 & reutilise=$!; pids+=($reutilise)
+printf '1\n' > "$f/0000000000000002-$reutilise"
+out=$(f1 regle true)
+echo "$out" | grep -q "verrou pris ($T/f1.lock)" || ko "billets morts : f1.lock non pris ($out)"
+echo "$out" | grep -q "passes avant" && ko "billets morts : la passe a attendu derrière un mort ($out)"
+[ -z "$(ls -A "$f")" ] || ko "billets morts : non retirés ($(ls -A "$f" | tr '\n' ' '))"
+kill "$reutilise" 2>/dev/null; wait "$reutilise" 2>/dev/null
+
+# 8 ter. Billet vivant arrivé avant : la passe attend derrière lui, puis passe quand il disparaît.
+sleep 60 & vivant=$!; pids+=($vivant)
+printf '%s\n' "$(demarrage "$vivant")" > "$f/0000000000000003-$vivant"
+f1 regle true > "$T/sortie-v" 2>&1 & attendant=$!; pids+=($attendant)
+for _ in $(seq 100); do grep -q "passe avant la mienne" "$T/sortie-v" && break; sleep 0.1; done
+sleep 1
+grep -q "verrou pris" "$T/sortie-v" && ko "billet vivant devant : la passe l'a doublé ($(cat "$T/sortie-v"))"
+grep -q "1 passe avant la mienne" "$T/sortie-v" || ko "billet vivant devant : attente non annoncée ($(cat "$T/sortie-v"))"
+libre "$T/f1.lock" || ko "billet vivant devant : f1.lock pris ou essayé par la passe qui attend"
+kill "$vivant" 2>/dev/null; wait "$vivant" 2>/dev/null
+wait "$attendant"
+grep -q "verrou pris ($T/f1.lock)" "$T/sortie-v" || ko "billet vivant parti : f1.lock non pris ($(cat "$T/sortie-v"))"
+[ -z "$(ls -A "$f")" ] || ko "billet vivant parti : billets laissés ($(ls -A "$f" | tr '\n' ' '))"
+
+# 8 ter bis (OH33, relecture). Billet d'un zombie (mort, non récolté) : ignoré. Locales différentes dans la même seconde : l'ordre tient.
+bash -c "sleep 0.1 & echo \$! > $T/zombie; exec sleep 30" & pids+=($!)
+for _ in $(seq 50); do [ -s "$T/zombie" ] && break; sleep 0.1; done
+zombie=$(cat "$T/zombie"); sleep 0.5
+etat=$(awk '{sub(/^.*\) /, ""); print $1}' "/proc/$zombie/stat" 2>/dev/null)
+[ "$etat" = Z ] || ko "fond : le processus $zombie n'est pas un zombie ($etat)"
+printf '%s\n' "$(demarrage "$zombie")" > "$f/0000000000000004-$zombie"
+out=$(f1 regle true)
+echo "$out" | grep -q "verrou pris ($T/f1.lock)" || ko "billet de zombie : f1.lock non pris ($out)"
+echo "$out" | grep -q "passes\? avant" && ko "billet de zombie : la passe a attendu derrière un zombie ($out)"
+rm -f "$f"/*
+LC_ALL=fr_FR.UTF-8 bash -c 't=${EPOCHREALTIME:-}; [ "$t" != "${t/,/}" ]' 2>/dev/null && locale_fr=1 || locale_fr=0
+if [ "$locale_fr" = 1 ]; then
+  tenir "$T/f1.lock" 60; porteur_f=$porteur
+  tenu_par "$T/f1.lock" || ko "fond : f1.lock non pris"
+  : > "$T/ordre"
+  idx=0
+  for loc in C fr_FR.UTF-8 C fr_FR.UTF-8; do
+    idx=$((idx + 1))
+    ( LC_ALL=$loc f1 timeout 60 bash scripts/regle-charge.sh bash -c "echo $loc >> $T/ordre; sleep 0.3" > /dev/null 2>&1 ) 9>&- & pids+=($!)
+    for _ in $(seq 100); do [ "$(ls "$f" 2>/dev/null | wc -l)" -ge "$idx" ] && break; sleep 0.1; done
+  done
+  ls "$f" | grep -q '[^0-9-]' && ko "locales : un billet n'est pas fait de chiffres ($(ls "$f" | tr '\n' ' '))"
+  kill "$porteur_f" 2>/dev/null; wait "$porteur_f" 2>/dev/null
+  for _ in $(seq 300); do [ "$(wc -l < "$T/ordre")" -ge 4 ] && break; sleep 0.1; done
+  [ "$(tr '\n' ' ' < "$T/ordre")" = "C fr_FR.UTF-8 C fr_FR.UTF-8 " ] || ko "locales : ordre de passage ≠ ordre d'arrivée ($(tr '\n' ' ' < "$T/ordre"))"
+  wait 2>/dev/null
+else
+  echo "regle-charge.test.sh : locale fr_FR.UTF-8 absente, essai des locales sauté"
+fi
+
+# 8 ter ter (OH33, relecture). Deux verrous pris, la tête de file attend sur le premier : le second se libère, il est pris sans attendre la fin de l'attente (30 s).
+g=("$T/g1.lock" "$T/g2.lock")
+tenir "${g[0]}" 60; porteur_g1=$porteur; tenu_par "${g[0]}" || ko "fond : g1.lock non pris"
+tenir "${g[1]}" 60; porteur_g2=$porteur; tenu_par "${g[1]}" || ko "fond : g2.lock non pris"
+ROOMBOARD_VERROUS="${g[*]}" ROOMBOARD_VERROU_3="" ROOMBOARD_VERROU_4="" ROOMBOARD_ATTENTE_S=30 ROOMBOARD_FILE_TRANCHE_S=1 timeout 40 bash scripts/regle-charge.sh true > "$T/sortie-g" 2>&1 9>&- & pids+=($!); tete=$!
+for _ in $(seq 100); do grep -q "attente de" "$T/sortie-g" && break; sleep 0.1; done
+debut=$SECONDS
+kill "$porteur_g2" 2>/dev/null; wait "$porteur_g2" 2>/dev/null
+for _ in $(seq 150); do grep -q "verrou pris" "$T/sortie-g" && break; sleep 0.1; done
+grep -q "verrou pris ($T/g2.lock)" "$T/sortie-g" || ko "tête de file : g2.lock libéré, non pris ($(cat "$T/sortie-g"))"
+[ $((SECONDS - debut)) -lt 12 ] || ko "tête de file : g2.lock resté libre $((SECONDS - debut)) s"
+kill "$porteur_g1" 2>/dev/null; wait "$porteur_g1" 2>/dev/null; wait "$tete" 2>/dev/null
+rm -f "$f"/*
+
+# 8 quater. Passe seule : mêmes messages qu'avant, aucun billet laissé. ROOMBOARD_FILE vide : aucune file. Verrou 4 vide respecté.
+out=$(f1 regle true)
+echo "$out" | grep -q "verrou pris ($T/f1.lock)" || ko "passe seule : f1.lock non pris ($out)"
+echo "$out" | grep -q "passes\? avant\|attente" && ko "passe seule : attente annoncée ($out)"
+[ -z "$(ls -A "$f")" ] || ko "passe seule : billet laissé"
+tenir "$T/f1.lock" 30; porteur_f=$porteur
+tenu_par "$T/f1.lock" || ko "fond : f1.lock non pris"
+out=$(ROOMBOARD_FILE= f1 timeout 3 bash scripts/regle-charge.sh true 2>&1)
+echo "$out" | grep -q "attente de $T/f1.lock" || ko "file vide : attente classique absente ($out)"
+[ -z "$(ls -A "$f")" ] || ko "file vide : un billet a été posé"
+kill "$porteur_f" 2>/dev/null; wait "$porteur_f" 2>/dev/null
+# ROOMBOARD_VERROU_4 vide (posé, mais vide) : aucune réserve 4 ; non posé : le verrou par défaut. Verrous par défaut sous un HOME temporaire.
+mkdir -p "$T/home/.cache/tmp"
+echo "0.50 5.00 1.50 1/100 1" > "$T/loadavg"
+tenir_home=()
+for k in 1 2 3; do tenir "$T/home/.cache/tmp/roomboard-build-$k.lock" 60; tenir_home+=("$porteur"); tenu_par "$T/home/.cache/tmp/roomboard-build-$k.lock" || ko "fond : verrou $k du HOME de test non pris"; done
+out=$(env -u ROOMBOARD_VERROUS -u ROOMBOARD_VERROU_3 HOME="$T/home" ROOMBOARD_VERROU_4= timeout 3 bash scripts/regle-charge.sh true 2>&1)
+echo "$out" | grep -q "attente de" || ko "verrou 4 vide : attente non annoncée, essai invalide ($out)"
+echo "$out" | grep -q "roomboard-build-4" && ko "verrou 4 vide : le verrou 4 par défaut a été tenté ($out)"
+echo "$out" | grep -q "verrou pris" && ko "verrou 4 vide : un verrou a été pris ($out)"
+out=$(env -u ROOMBOARD_VERROUS -u ROOMBOARD_VERROU_3 -u ROOMBOARD_VERROU_4 HOME="$T/home" timeout 20 bash scripts/regle-charge.sh true 2>&1)
+echo "$out" | grep -q "verrou pris ($T/home/.cache/tmp/roomboard-build-4.lock)" || ko "verrou 4 non posé : le verrou 4 par défaut n'est pas pris ($out)"
+for p in "${tenir_home[@]}"; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
+echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
+rm -f "$f"/* # les passes coupées par `timeout` laissent leur billet : le pid mort le fait ignorer, puis retirer par la passe suivante (8 bis)
+
+# 9 (OH33). Verrou rendu après l'étape Rust : pris par le script, il est libre ensuite ; hérité de l'appelant, il est gardé.
+out=$(f1 timeout 20 bash -c "source scripts/regle-charge.sh; regle_de_charge; flock -n $T/f1.lock true && echo LIBRE_AVANT; regle_charge_rendre; flock -n $T/f1.lock true && echo LIBRE_APRES; echo \"TENU=\${ROOMBOARD_VERROU_TENU:-vide}\"" 2>&1)
+echo "$out" | grep -q LIBRE_AVANT && ko "rendu : f1.lock libre avant le rendu"
+echo "$out" | grep -q LIBRE_APRES || ko "rendu : f1.lock encore tenu après regle_charge_rendre ($out)"
+echo "$out" | grep -q "verrou rendu ($T/f1.lock, tenu [0-9]* s)" || ko "rendu : message absent ($out)"
+echo "$out" | grep -q "TENU=vide" || ko "rendu : ROOMBOARD_VERROU_TENU encore posé ($out)"
+out=$(f1 timeout 20 flock -n "$T/f1.lock" bash -c "source scripts/regle-charge.sh; regle_de_charge; regle_charge_rendre; flock -n $T/f1.lock true && echo LIBRE_APRES" 2>&1)
+echo "$out" | grep -q LIBRE_APRES && ko "rendu hérité : le verrou de l'appelant a été rendu ($out)"
+echo "$out" | grep -q "verrou de l'appelant, gardé" || ko "rendu hérité : message absent ($out)"
+out=$(f1 ROOMBOARD_VERROU_TENU=x timeout 20 bash -c "source scripts/regle-charge.sh; regle_de_charge; regle_charge_rendre; echo \"TENU=\$ROOMBOARD_VERROU_TENU\"" 2>&1)
+echo "$out" | grep -q "TENU=x" || ko "rendu : un verrou déjà tenu (variable) a été effacé ($out)"
 
 # 5. Charge haute puis basse : attente annoncée, puis départ quand elle baisse.
 echo "1.00 20.00 18.00 1/100 1" > "$T/loadavg"
@@ -175,6 +308,17 @@ grep -q 'renice -n 19 -p \$\$' scripts/regle-charge.sh || ko "regle-charge.sh ne
 grep -q '^source scripts/regle-charge.sh' scripts/verifier.sh || ko "verifier.sh ne source pas regle-charge.sh"
 grep -q '^regle_de_charge$' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_de_charge"
 grep -Eq -- '(^|[[:space:]])-j[[:space:]]*[0-9]' scripts/verifier.sh && ko "verifier.sh garde un -j codé en dur"
+# 7 bis (OH33). verifier.sh rend le verrou après la dernière étape Rust : aucune commande cargo ni wasm-pack après, aucune étape pnpm avant.
+rendre=$(grep -n '^regle_charge_rendre$' scripts/verifier.sh | cut -d: -f1)
+if [ -z "$rendre" ]; then
+  ko "verifier.sh ne rend pas le verrou (regle_charge_rendre)"
+else
+  derniere=$(grep -nE '^(cargo|wasm-pack) ' scripts/verifier.sh | tail -1 | cut -d: -f1)
+  [ "$derniere" -lt "$rendre" ] || ko "verifier.sh : une étape Rust (ligne $derniere) suit le rendu du verrou (ligne $rendre)"
+  tail -n +"$((rendre + 1))" scripts/verifier.sh | grep -vE '^[[:space:]]*#' | grep -Eq '\b(cargo|wasm-pack)\b|tauri build' && ko "verifier.sh : une commande cargo, wasm-pack ou tauri suit le rendu du verrou"
+  premier_pnpm=$(grep -nE '^[^#]*\bpnpm ' scripts/verifier.sh | head -1 | cut -d: -f1)
+  [ "$premier_pnpm" -gt "$rendre" ] || ko "verifier.sh : une étape pnpm (ligne $premier_pnpm) précède le rendu du verrou (ligne $rendre)"
+fi
 
 [ "$fail" -eq 0 ] && echo "regle-charge.test.sh : OK"
 exit "$fail"
