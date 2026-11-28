@@ -56,10 +56,10 @@ describe("board-files : bornes et avis (T14)", () => {
   });
 
   it("T14 : mergeBoardWarnings additionne par (page, sorte), singulier et pluriel, dans l'ordre des pages", () => {
-    expect(mergeBoardWarnings([["page 2 : 1 élément illisible ignoré", "page 1 : 1 élément illisible ignoré", "1 vidéo non lue"], ["page 1 : 1 élément illisible ignoré", "page 2 : 1 image absente de l'archive"]])).toEqual([
+    expect(mergeBoardWarnings([["page 2 : 1 objet illisible ignoré", "page 1 : 1 objet illisible ignoré", "1 vidéo non lue"], ["page 1 : 1 objet illisible ignoré", "page 2 : 1 image absente de l'archive"]])).toEqual([
       "1 vidéo non lue",
-      "page 1 : 2 éléments illisibles ignorés",
-      "page 2 : 1 élément illisible ignoré",
+      "page 1 : 2 objets illisibles ignorés",
+      "page 2 : 1 objet illisible ignoré",
       "page 2 : 1 image absente de l'archive",
     ]);
   });

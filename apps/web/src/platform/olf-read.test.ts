@@ -32,7 +32,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     expect(olfMatrix("1,0,0", 1)).toBeNull();
     // Une valeur absurde (ni absente ni chaîne) rend l'objet illisible, jamais l'identité.
     for (const bad of [5, [1, 0, 0, 0, 1, 0], null, true, {}]) expect(olfMatrix(bad, 1)).toBeNull();
-    expect(readOlf(olf([page([stroke({ matrix: 5 }), stroke({ matrix: [1, 0, 0, 0, 1, 0] })])])).warnings).toEqual(["page 1 : 2 éléments illisibles ignorés"]);
+    expect(readOlf(olf([page([stroke({ matrix: 5 }), stroke({ matrix: [1, 0, 0, 0, 1, 0] })])])).warnings).toEqual(["page 1 : 2 objets illisibles ignorés"]);
   });
 
   it("C13 S2 : trait avec matrice à l'échelle 1920", () => {
@@ -192,7 +192,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
       olf([page([stroke({ points: "1,2" }), stroke({ "pen-width": "x" }), stroke({ stroke: "bleu" }), stroke({ matrix: "1,0" }), { image: { source: "a.png", x: "0" } }])]),
     );
     expect(pages[0]!.objects).toEqual([]);
-    expect(warnings).toEqual(["page 1 : 5 éléments illisibles ignorés"]);
+    expect(warnings).toEqual(["page 1 : 5 objets illisibles ignorés"]);
   });
 
   it("C13 N13 : JSON très imbriqué", () => {
@@ -206,7 +206,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     const json = JSON.stringify(inner).replace('"points":"10,20 30,40"', `"points":${deep(1e4)}`);
     const { pages, warnings } = readOlf(json);
     expect(pages[0]!.objects).toEqual([]);
-    expect(warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
+    expect(warnings).toEqual(["page 1 : 1 objet illisible ignoré"]);
   });
 
   it("C13 N13 : 100 001 objets refusés", () => {
@@ -231,7 +231,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
         .join(",")}]}}]}}`;
     const { pages, warnings } = readOlf(file([`${exactPts} 1,1`, "1,1 2,2"]));
     expect(pages[0]!.objects).toHaveLength(1);
-    expect(warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
+    expect(warnings).toEqual(["page 1 : 1 objet illisible ignoré"]);
     // Borne exacte : MAX_POINTS points acceptés.
     const exact = readOlf(file([exactPts]));
     expect(exact.pages[0]!.objects).toHaveLength(1);
@@ -259,7 +259,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     const box = (n: number): El => ({ textarea: { x: 0, y: 0, width: 10, height: 10, "text-blocks-container": [{ paragraph: { "text-list-container": segs(n) } }] } });
     const { pages, warnings } = readOlf(olf([page([box(MAX_SPANS + 1), box(MAX_SPANS)])]));
     expect(pages[0]!.objects).toHaveLength(1);
-    expect(warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
+    expect(warnings).toEqual(["page 1 : 1 objet illisible ignoré"]);
     // La borne tient dans la boucle : le tableau des segments ne dépasse jamais MAX_SPANS (+ le segment refusé), même pour un bloc géant.
     let max = 0;
     const real = Array.prototype.push;

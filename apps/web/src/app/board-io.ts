@@ -433,7 +433,7 @@ const EXPORT_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["arrow", "flèche écrite en ligne (.ubz)", "flèches écrites en lignes (.ubz)"],
   ["bent", "flèche à plusieurs points écrite sans pointe", "flèches à plusieurs points écrites sans pointe"],
   ["closedFill", "losange ou forme libre rempli exporté sans fond", "losanges ou formes libres remplis exportés sans fond"],
-  ["outside", "élément hors du cadre de la page", "éléments hors du cadre de la page"],
+  ["outside", "élément hors du cadre de la page (à gauche, en haut ou à droite)", "éléments hors du cadre de la page (à gauche, en haut ou à droite)"],
 ];
 const EXT_OF_MIME: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/svg+xml": "svg" };
 const PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent"] as const;
