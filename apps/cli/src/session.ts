@@ -20,6 +20,8 @@ import type { FragmentOps } from "../../web/src/app/fragments";
 import { createContainerIO, type ContainerIO, type ReadKind, type ReadResult } from "../../web/src/app/container-io";
 import { openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "../../web/src/app/open-export";
 import type { PdfLib } from "../../web/src/app/pdf-export";
+import type { EditablePdfDeps } from "../../web/src/app/pdf-editable";
+import type { PdfImportMode } from "../../web/src/app/pdf-mode";
 import type { PdfWriter } from "../../web/src/app/pdf-overlay-vector";
 import type { PdfEngine } from "../../web/src/engine/render/pdf-port";
 import { createTabs, TOO_MANY_TABS, type TabEntry, type Tabs } from "../../web/src/app/tabs";
@@ -29,6 +31,7 @@ import { createPageCodec, type ContainerCodec, type FormatsBinding, type SheetFo
 import { APP_VERSION, messageOf } from "../../web/src/platform/controller";
 import { convertFailureMessage, officeErrorCode } from "../../web/src/platform/office-import";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
+import { extractPdfObjectsInProcess, type PdfjsObjectsModule } from "../../web/src/platform/pdf-objects-reader";
 import type { Point } from "../../web/src/platform/files";
 import { nodeBoardPorts } from "./board-node";
 import { backgroundOp, diskPackFiles, packDir } from "./backgrounds";
@@ -40,7 +43,7 @@ import { extOf, formatOf } from "./formats";
 import { atOf, importInto, nodeDecode, partialMessage } from "./importer";
 import { checkOffice, convertOfficeFile, isOfficeDoc, NO_SOFFICE, unavailableMessage } from "./office-node";
 import { needString, optString, parseOp, type CliOpName, type RefContext } from "./ops";
-import { nodePdfEngine, nodePdfWriter } from "./pdf-node";
+import { loadNodePdfjs, nodePdfEngine, nodePdfWriter } from "./pdf-node";
 import { stateOf } from "./state";
 import { loadCore, loadFormats } from "./wasm-node";
 
@@ -66,6 +69,10 @@ export interface SessionDeps {
   readonly pdf: PdfEngine;
   /** cli-lot3 (D38) : écrivain krilla en processus (`nodePdfWriter`) ; panique → `interrupted` (D29). */
   readonly pdfWriter: PdfWriter;
+  /** OG99 (D30) : mode des PDF lus par la session (`--pdf`) ; absent : « page » (sorties inchangées, H1-9). */
+  readonly pdfMode?: PdfImportMode;
+  /** OG99 (D30, H2-9) : extraction en processus, toute police dite installée, tailles d'image lues dans l'en-tête. */
+  readonly editable?: EditablePdfDeps;
   /** cli-lot4 (D55, D56) : variables du processus (`ROOMBOARD_OFFICE`, `XDG_CACHE_HOME`) ; absent : `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** personnalisation-1b (Q32) : fichiers du pack de fonds, lus sur disque (`diskPackFiles`) ; absent : opération refusée. */
@@ -180,9 +187,16 @@ export function createSession(deps: SessionDeps): Session {
   const readBoardNoticed = (name: string, blob: Blob, format: BoardSourceFormat): Promise<OpenedDocument> =>
     noticed(() => openBoardDocument({ name, blob, format }, { core: deps.core, ports: deps.board, makeAssets: () => createAssetStore(), decode: nodeDecode, now: () => deps.now(), appVersion: APP_VERSION }));
 
-  /** Lit un PDF (D35, D40) ; avis d'ouverture (500 pages) dans les notices (D31). */
+  /** Lit un PDF (D35, D40) ; avis d'ouverture (500 pages, scan, polices) dans les notices (D31). OG99 : mode de la
+   *  session pour un PDF lu ; un PDF converti d'Office (`original`) reste en mode page. */
   const readPdfNoticed = (name: string, blob: Blob, original?: Blob): Promise<OpenedDocument> =>
-    noticed(() => openPdfDocument({ name, blob, ...(original === undefined ? {} : { original }) }, { core: deps.core, pdf: deps.pdf, makeAssets: () => createAssetStore() }));
+    noticed(() =>
+      openPdfDocument(
+        { name, blob, ...(original === undefined ? {} : { original }) },
+        { core: deps.core, pdf: deps.pdf, makeAssets: () => createAssetStore(), ...(deps.editable === undefined ? {} : { editable: deps.editable }) },
+        original === undefined ? (deps.pdfMode ?? "page") : "page",
+      ),
+    );
 
   async function readDoc(path: string, kind: ReadKind): Promise<Pick<ReadResult, "doc" | "assets">> {
     const bytes = await readBytes(path);
@@ -407,6 +421,18 @@ export function createSession(deps: SessionDeps): Session {
   return session;
 }
 
+/** OG99 (D30, DA2) : mode modifiable dans le processus, pdf.js posé par `loadNodePdfjs` (worker dans le processus, D32),
+ *  module chargé une fois ; toute police dite installée (H2-9) ; tailles d'image lues dans l'en-tête (`nodeDecode`). */
+export function nodeEditablePdf(now: () => string): EditablePdfDeps {
+  let loaded: Promise<PdfjsObjectsModule> | null = null;
+  const load = (): Promise<PdfjsObjectsModule> =>
+    (loaded ??= (async () => {
+      await loadNodePdfjs();
+      return (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfjsObjectsModule;
+    })());
+  return { extract: async (bytes) => extractPdfObjectsInProcess(await load(), bytes), installed: () => true, decode: nodeDecode, now };
+}
+
 export interface TestableIO extends CliIO {
   /** Test seulement : module des formats des tableaux, à la place du vrai (câblage de D29). */
   readonly formats?: () => Promise<FormatsBinding>;
@@ -414,7 +440,7 @@ export interface TestableIO extends CliIO {
   readonly pdfLib?: () => Promise<PdfLib>;
 }
 /** Session branchée sur les vrais modules : cœur, conteneur (module formats chargé au premier besoin), date du manifeste. */
-export async function nodeSession(io: TestableIO): Promise<Session> {
+export async function nodeSession(io: TestableIO, opts: { readonly pdfMode?: PdfImportMode } = {}): Promise<Session> {
   nowOf(io.env); // ROOMBOARD_NOW mal formée : usage (code 2) avant tout chargement ni écriture
   const core = await loadCore(io.wasmDir);
   const formats = loadFormats(io.wasmDir);
@@ -445,6 +471,8 @@ export async function nodeSession(io: TestableIO): Promise<Session> {
     loadPdfLib: io.pdfLib ?? loadPdfLib,
     pdf: nodePdfEngine(),
     pdfWriter: nodePdfWriter(io.formats ?? formats, onPanic),
+    pdfMode: opts.pdfMode ?? "page",
+    editable: nodeEditablePdf(now),
     interrupted: () => interrupted,
     env: io.env,
     backgrounds: diskPackFiles(packDir(io.env, io.wasmDir)),
