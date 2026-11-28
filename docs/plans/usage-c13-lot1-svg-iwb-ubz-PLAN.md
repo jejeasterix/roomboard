@@ -77,13 +77,16 @@ police).
 |---|---|---|
 | 1 | page (ouvre une page) | — |
 | 2 | fond de la page courante | r, g, b |
-| 3 | forme | kind (0 rect, 1 ellipse, 2 line, 3 arrow), m×6, x0, y0, x1, y1, r, g, b (contour), épaisseur, aRemplissage (0/1), fr, fg, fb (0, 0, 0 sans remplissage) |
+| 3 | forme | kind (0 rect, 1 ellipse, 2 line, 3 arrow, 4 rectangle arrondi — OG89), m×6, x0, y0, x1, y1, r, g, b (contour), épaisseur, aRemplissage (0/1), fr, fg, fb (0, 0, 0 sans remplissage) |
 | 4 | trait | m×6, r, g, b, épaisseur, n, puis n triplets x, y, pression |
 | 5 | texte | m×6, x, y, largeur, hauteur, taille, r, g, b, n, puis n segments : indiceTexte, drapeaux (1 gras, 2 italique, 4 souligné), taille (0 = absente), r, g, b (−1, −1, −1 = absente), indicePolice (−1 = absente) |
 | 6 | image | m×6, x, y, largeur, hauteur, indiceChemin |
 | 7 | début de groupe | — |
 | 8 | fin de groupe | — |
 | 9 | grille de la page courante (OG70, G11 ; `.flipchart` seul, au plus une par page) | visible, snap, above (0/1), n (≤ 16), puis n niveaux : type (0 squares, 1 lines, 2 dots), pas x, pas y (> 0), origine x, y, r, g, b, trait (0 solid, 1 dashed, 2 dotted), épaisseur (1 à 8), snap, visible (0/1) |
+| 10 | format de la page courante (OG89) : seulement juste après `1`, une fois par page ; écrit avant `2` et `9` | v = 1 (portrait) ; absent = paysage ; 0 et toute autre valeur refusés |
+| 11 | polygone (OG89) | m×6, r, g, b (contour), épaisseur, aRemplissage (0/1), fr, fg, fb (0, 0, 0 sans remplissage), n (3 à 1 000 000), puis n paires x, y (premier sommet non répété) ; ni sommets distincts ni aire contrôlés (garde-fou de la page) |
+| 12 | suffixe d'alignement d'un texte (OG89), jamais en tête : juste après les segments d'un `5`, une fois | a = 1 (centre) ou 2 (droite) ; absent = neutre ; 0 refusé |
 
 Flux témoin **W1** (identique dans `board.rs` et `board-io.test.ts`) :
 
@@ -108,6 +111,26 @@ Lecture : page 1, fond noir ; rectangle rouge (10, 20)-(110, 70) épaisseur 4 re
 de deux points (0, 0, 1) et (10, 10, 0,5) ; texte placé en (100, 200), boîte 300 × 50, taille 24, noir, segments
 « Bonjour » gras puis « monde » taille 32 rouge police « Liberation Sans » ; image `images/a.png` (5, 5) 64 × 32 ;
 groupe d'une ligne (0, 0)-(50, 0) et d'une flèche (0, 10)-(50, 10), noires, épaisseur 2 ; page 2 vide.
+
+Flux témoin **W2** (OG89, identique dans `board.rs` et `board-list.test.ts`) :
+
+```text
+ops = [
+  1, 10, 1,
+  11, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 255, 0, 0, 3, 0, 0, 100, 0, 50, 80,
+  3, 4, 1, 0, 0, 1, 0, 0, 10, 10, 110, 60, 0, 0, 255, 2, 0, 0, 0, 0,
+  5, 1, 0, 0, 1, 0, 0, 0, 100, 200, 40, 24, 0, 0, 0, 1, 0, 0, 0, -1, -1, -1, -1, 12, 1,
+  5, 1, 0, 0, 1, 0, 0, 0, 200, 200, 40, 24, 0, 0, 0, 1, 1, 0, 0, -1, -1, -1, -1, 12, 2,
+  1
+]
+texts = ["Titre", "Droite"]
+```
+
+Lecture : page 1 portrait (polygone rouge à contour noir, rectangle arrondi bleu sans fond, texte centré, texte à
+droite), page 2 paysage vide. Flux acceptés : W2 ; `[1, 10, 1, 2, 0, 0, 0]` ; un `5` à 0 segment suivi de `12, 1`.
+Flux fautifs (`BadList`, « liste de tableau invalide : ») : `[10, 1]` ; `10` après `2` ou après une forme ; `10, 1`
+deux fois ; `10, 0` et `10, 2` ; `[1, 12, 1]`, `12` après un `8` ou une forme ; `5…, 12, 1, 12, 2` ; `5…, 12, 0` et
+`12, 3` ; une forme de code 5 ; un polygone de 0, 1 ou 2 sommets, ou de `MAX_POINTS + 1` sommets.
 
 ## Global Constraints
 

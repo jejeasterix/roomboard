@@ -4,6 +4,7 @@
  * `buildBoardDocument` applique les commandes existantes sur un document jetable et rend une copie sans historique
  * (`saveParts` → `loadParts`, comme l'export PDF). Écriture : `boardListOf` lit l'onglet (vues du cœur, points locaux
  * placés par `transform`) et code le flux que `write_board_xml` écrit. Aucune commande de cœur neuve ; aucun DOM.
+ * OG89 : polygone (D6, DA2), coins (D11), alignement (D10), portrait (D12), par commandes existantes.
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
 import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
@@ -11,7 +12,7 @@ import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
-import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath } from "../core/shapes";
+import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
 import type { ImageKind } from "../platform/image-decode";
@@ -71,6 +72,8 @@ export function mediaOf(media: ReadonlyMap<string, Blob>, path: string): Blob | 
 const finite = (...v: number[]): boolean => v.every((x) => Number.isFinite(x));
 const positive = (x: number): boolean => Number.isFinite(x) && x > 0;
 const det = (m: Matrix): number => m[0] * m[3] - m[1] * m[2];
+/** Épaisseur d'un trait placé par `m` (points mis en monde) : × √|dét|. */
+const scaledWidth = (width: number, m: Matrix): number => width * Math.sqrt(Math.abs(det(m)));
 /** Matrice que le cœur accepte (`valid_matrix` : six nombres finis, |dét| ≥ 1e-12). */
 const validMatrix = (m: Matrix): boolean => finite(...m) && Math.abs(det(m)) >= 1e-12;
 const isIdentity = (m: Matrix): boolean => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
@@ -102,6 +105,15 @@ function run(ctx: Ctx, cmd: Command): Change | null {
   }
 }
 
+/** Retire `ids` du document jetable ; déjà absents : rien. */
+function dropQuietly(ctx: Ctx, ids: readonly string[]): void {
+  try {
+    ctx.draft.apply({ type: "Delete", ids });
+  } catch {
+    // déjà absent
+  }
+}
+
 /** Pose `cmd`, puis compose `m` (Transform : m ∘ placement de la commande) ; matrice refusée : objet retiré, compté. */
 function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   const ch = run(ctx, cmd);
@@ -109,11 +121,7 @@ function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   const ids = [...ch.ids];
   if (m === null || isIdentity(m) || ids.length === 0) return ids;
   if (run(ctx, { type: "Transform", ids, matrix: m }) !== null) return ids;
-  try {
-    ctx.draft.apply({ type: "Delete", ids });
-  } catch {
-    // déjà absent
-  }
+  dropQuietly(ctx, ids);
   return [];
 }
 
@@ -153,6 +161,156 @@ async function placeImage(ctx: Ctx, o: Extract<BoardObject, { kind: "image" }>):
   return ids;
 }
 
+/** D7 : sommets acceptés par `SetLinePoints` pour une ligne fermée (512 intérieurs + 2 bouts, `linear.rs:25`). */
+const MAX_POLYGON_VERTICES = MAX_INNER_POINTS + 2;
+
+/** Boîte [x0, y0, x1, y1] de sommets à plat (x, y). */
+function boxOf(points: readonly number[]): [number, number, number, number] {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    x0 = Math.min(x0, points[i]!);
+    x1 = Math.max(x1, points[i]!);
+    y0 = Math.min(y0, points[i + 1]!);
+    y1 = Math.max(y1, points[i + 1]!);
+  }
+  return [x0, y0, x1, y1];
+}
+
+/** D7 : paquets de la pré-passe linéaire (au plus 2 × 2 048 + 1 sommets entrent dans Ramer-Douglas-Peucker). */
+const PREPASS_BUCKETS = 2048;
+
+/** D7 : pré-passe O(n) de `reducePolygon`, pour `n` > 2 × `buckets` sommets. `buckets` paquets consécutifs ; de chacun,
+ *  son premier sommet et celui qui est le plus loin de la corde (premier du paquet → premier du suivant) ; puis le dernier
+ *  sommet. Sous-suite des sommets reçus, ordre et premier sommet gardés, au plus 2 × `buckets` + 1 sommets. Sans elle, un
+ *  zigzag ou des dents de scie ne perdent qu'un sommet par découpe et relisent toute la corde à chaque fois. */
+function bucketVertices(points: readonly number[], n: number, buckets: number): number[] {
+  const out: number[] = [];
+  for (let j = 0; j < buckets; j++) {
+    const s = Math.floor((j * (n - 1)) / buckets);
+    const e = Math.floor(((j + 1) * (n - 1)) / buckets);
+    const ax = points[2 * s]!;
+    const ay = points[2 * s + 1]!;
+    const dx = points[2 * e]! - ax;
+    const dy = points[2 * e + 1]! - ay;
+    const len = Math.hypot(dx, dy);
+    let far = -1;
+    let dmax = -1;
+    for (let i = s + 1; i < e; i++) {
+      const x = points[2 * i]! - ax;
+      const y = points[2 * i + 1]! - ay;
+      const d = len === 0 ? Math.hypot(x, y) : Math.abs(dy * x - dx * y) / len;
+      if (d > dmax) {
+        dmax = d;
+        far = i;
+      }
+    }
+    out.push(ax, ay);
+    if (far >= 0) out.push(points[2 * far]!, points[2 * far + 1]!);
+  }
+  out.push(points[2 * n - 2]!, points[2 * n - 1]!);
+  return out;
+}
+
+/** D7 (H2-1) : au plus `max` sommets (x, y à plat), premier sommet gardé, sous-suite des sommets reçus.
+ *  Pré-passe linéaire par paquets au-delà de 2 × `PREPASS_BUCKETS` sommets, puis Ramer-Douglas-Peucker itératif (pile
+ *  explicite, jamais de récursion : jusqu'à `MAX_POINTS` sommets), tolérance partant de 0,25 et doublée tant qu'il reste
+ *  plus de `max` sommets ; moins de 3 sommets gardés ou tolérance au-delà de la diagonale de la boîte : repli sur un pas
+ *  régulier. Ne lève jamais. */
+function reducePolygon(points: readonly number[], max: number): number[] {
+  const given = points.length >> 1;
+  if (given <= max) return points.slice(0, 2 * given);
+  const src = given > 2 * PREPASS_BUCKETS ? bucketVertices(points, given, PREPASS_BUCKETS) : points;
+  const n = src.length >> 1;
+  if (n <= max) return src.slice(0, 2 * n);
+  const X = (i: number): number => src[2 * i]!;
+  const Y = (i: number): number => src[2 * i + 1]!;
+  const [x0, y0, x1, y1] = boxOf(src);
+  const diagonal = Math.hypot(x1 - x0, y1 - y0);
+  const keep = new Uint8Array(n);
+  const stack: number[] = [];
+  for (let tol = 0.25; tol <= diagonal; tol *= 2) {
+    keep.fill(0);
+    keep[0] = 1;
+    keep[n - 1] = 1;
+    let kept = 2;
+    stack.length = 0;
+    stack.push(0, n - 1);
+    while (stack.length > 0 && kept <= max) {
+      const b = stack.pop()!;
+      const a = stack.pop()!;
+      const dx = X(b) - X(a);
+      const dy = Y(b) - Y(a);
+      const len = Math.hypot(dx, dy);
+      let far = -1;
+      let dmax = tol;
+      for (let i = a + 1; i < b; i++) {
+        const d = len === 0 ? Math.hypot(X(i) - X(a), Y(i) - Y(a)) : Math.abs(dy * (X(i) - X(a)) - dx * (Y(i) - Y(a))) / len;
+        if (d > dmax) {
+          dmax = d;
+          far = i;
+        }
+      }
+      if (far >= 0) {
+        keep[far] = 1;
+        kept++;
+        stack.push(a, far, far, b);
+      }
+    }
+    if (kept <= max) {
+      if (kept >= 3) {
+        const out: number[] = [];
+        for (let i = 0; i < n; i++) if (keep[i] === 1) out.push(X(i), Y(i));
+        return out;
+      }
+      break; // deux sommets : la tolérance a tout absorbé, le pas régulier garde une forme
+    }
+  }
+  const out: number[] = [];
+  for (let k = 0; k < max; k++) {
+    const i = Math.floor((k * n) / max);
+    out.push(X(i), Y(i));
+  }
+  return out;
+}
+
+const distinctVertices = (p: readonly number[]): number => new Set(Array.from({ length: p.length >> 1 }, (_, i) => `${p[2 * i]},${p[2 * i + 1]}`)).size;
+
+/** D6, DA2 : polygone = AddShape rect (boîte des points monde, style, fond) → ShapeToPolygon → SetLinePoints (points
+ *  monde, sans liaison), sur le document jetable. Garde-fou de la page (le lecteur Rust ne les émet pas, D9) : moins de
+ *  3 sommets distincts ou boîte plate → illisible. Toute la pose (réduction comprise) sous un seul try/catch : une
+ *  étape refusée retire l'objet et compte un illisible (D8b), jamais un échec du fichier. Écart assumé à `run` et
+ *  `placed` : ils compteraient un illisible par étape refusée et ne couvrent pas une exception du calcul. */
+function placePolygon(ctx: Ctx, o: Extract<BoardObject, { kind: "polygon" }>): string[] {
+  let id: string | null = null;
+  try {
+    const p = o.points;
+    if (!validMatrix(o.m) || p.length < 6 || p.length % 2 !== 0 || !p.every((v) => Number.isFinite(v)) || !positive(o.width)) throw new Error("polygone illisible");
+    const raw: number[] = new Array<number>(p.length);
+    for (let i = 0; i < p.length; i += 2) {
+      const [x, y] = applyMatrix(o.m, p[i]!, p[i + 1]!);
+      raw[i] = x;
+      raw[i + 1] = y;
+    }
+    const world = reducePolygon(raw, MAX_POLYGON_VERTICES);
+    if (distinctVertices(world) < 3) throw new Error("polygone dégénéré");
+    const [x0, y0, x1, y1] = boxOf(world);
+    if (!(x1 - x0 > 0 && y1 - y0 > 0)) throw new Error("polygone plat");
+    const style = { color: o.color, width: scaledWidth(o.width, o.m) };
+    id = ctx.draft.apply({ type: "AddShape", page: ctx.page, shape: "rect", x0, y0, x1, y1, style, fill: o.fill }).ids[0] ?? null;
+    if (id === null) throw new Error("forme non posée");
+    ctx.draft.apply({ type: "ShapeToPolygon", id });
+    ctx.draft.apply({ type: "SetLinePoints", id, points: world, start: null, end: null });
+    return [id];
+  } catch {
+    if (id !== null) dropQuietly(ctx, [id]);
+    ctx.notes.skipped++;
+    return [];
+  }
+}
+
 /** Ids écrits pour `o` (tous les objets d'un groupe) ; un groupe de deux unités au moins devient `Group` (D13). */
 async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
   switch (o.kind) {
@@ -185,7 +343,8 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const [x0, y0] = at(o.x0, o.y0);
       const [x1, y1] = at(o.x1, o.y1);
       const style = { color: o.color, width: s === null ? o.width : o.width * s };
-      return placed(ctx, { type: "AddShape", page: ctx.page, shape: o.shape, x0, y0, x1, y1, style, fill: o.fill }, s === null ? o.m : null);
+      const look = o.round === true && o.shape === "rect" ? { look: { roundness: "round" as const } } : {};
+      return placed(ctx, { type: "AddShape", page: ctx.page, shape: o.shape, x0, y0, x1, y1, style, fill: o.fill, ...look }, s === null ? o.m : null);
     }
     case "stroke": {
       const p = o.points;
@@ -200,7 +359,7 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
         world[i + 1] = y;
         world[i + 2] = p[i + 2]!;
       }
-      const style = { color: o.color, width: o.width * Math.sqrt(Math.abs(det(o.m))) };
+      const style = { color: o.color, width: scaledWidth(o.width, o.m) };
       return placed(ctx, { type: "CommitStroke", page: ctx.page, points: world, style }, null);
     }
     case "text": {
@@ -214,9 +373,11 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const k = s ?? 1;
       const [x, y] = s === null ? [o.x, o.y] : applyMatrix(o.m, o.x, o.y);
       const spans: TextSpan[] = o.spans.map((sp) => (s === null || sp.attrs.size === undefined ? sp : { text: sp.text, attrs: { ...sp.attrs, size: sp.attrs.size * k } }));
-      const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans };
+      const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans, ...(o.align !== undefined ? { look: { textAlign: o.align } } : {}) };
       return placed(ctx, cmd, s === null ? o.m : null);
     }
+    case "polygon":
+      return placePolygon(ctx, o);
     case "image":
       return placeImage(ctx, o);
   }
@@ -239,9 +400,12 @@ export async function buildBoardDocument(
     for (const [i, p] of pages.entries()) {
       if (i > 0) {
         const prev: string = page;
-        draft.apply({ type: "AddPage", after: prev });
+        draft.apply({ type: "AddPage", after: prev, ...(p.portrait === true ? { mode: "portrait" as const } : {}) });
         const ids = draft.pageIds();
         page = ids[ids.indexOf(prev) + 1] ?? prev;
+      } else if (p.portrait === true) {
+        // D12 : la première page existe déjà (`blank`) ; les suivantes naissent portrait par `AddPage.mode`.
+        draft.apply({ type: "SetPageMode", page, mode: "portrait" });
       }
       const notes: PageNotes = { skipped: 0, missing: 0 };
       const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, notes };
@@ -361,9 +525,12 @@ function outsideFrame(o: BoardObject): boolean {
       pts = o.shape === "line" || o.shape === "arrow" ? [applyMatrix(o.m, o.x0, o.y0), applyMatrix(o.m, o.x1, o.y1)] : box(o.m, o.x0, o.y0, o.x1, o.y1);
       break;
     case "stroke":
+    case "polygon": {
+      const step = o.kind === "stroke" ? 3 : 2;
       pts = [];
-      for (let i = 0; i + 1 < o.points.length; i += 3) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
+      for (let i = 0; i + 1 < o.points.length; i += step) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
       break;
+    }
     case "text":
       pts = box(o.m, o.x, o.y, o.x + o.boxWidth, o.y + o.boxHeight);
       break;

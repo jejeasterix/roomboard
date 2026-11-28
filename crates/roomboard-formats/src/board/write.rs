@@ -4,8 +4,8 @@
 //! D14) ; cadre de 1 920 de large et `max(1080, bas du contenu)` de haut (D18). Les chaînes d'hôte ne vivent qu'ici,
 //! dans le `.wasm` (D19).
 use super::{
-    apply, parse, BoardError, BoardList, Item, Mat, Page, Rgb, ShapeKind, Span, MAX_OBJECTS,
-    MAX_PAGES, PAGE_HEIGHT, PAGE_WIDTH,
+    apply, parse, Align, BoardError, BoardList, Item, Mat, Page, Rgb, ShapeKind, Span, MAX_OBJECTS,
+    MAX_PAGES, PAGE_HEIGHT, PAGE_WIDTH, PORTRAIT_HEIGHT,
 };
 
 pub const IWB_NS: &str = "http://www.imsglobal.org/xsd/iwb_v1p0";
@@ -86,22 +86,40 @@ fn place(m: &Mat) -> (String, f32, f32) {
     }
 }
 
+/// Ordonnée la plus basse des points `pts` une fois placés par `m`.
+fn lowest(m: &Mat, pts: impl IntoIterator<Item = (f32, f32)>) -> f32 {
+    pts.into_iter()
+        .map(|(x, y)| apply(m, x, y).1)
+        .fold(f32::MIN, f32::max)
+}
+
+/// Attribut `stroke`/`stroke-width`/`fill` commun aux formes et aux polygones.
+fn paint(color: Rgb, width: f32, fill: Option<Rgb>) -> String {
+    format!(
+        r#" stroke="{}" stroke-width="{}" fill="{}""#,
+        hex(color),
+        num(width),
+        fill.map_or_else(|| "none".to_string(), hex)
+    )
+}
+
+/// Liste `x,y` décalée de `(dx, dy)`, séparée par des espaces.
+fn points_attr(pts: impl IntoIterator<Item = (f32, f32)>, dx: f32, dy: f32) -> String {
+    pts.into_iter()
+        .map(|(x, y)| format!("{},{}", num(x + dx), num(y + dy)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn bottom(it: &Item) -> f32 {
-    let lowest = |m: &Mat, pts: &[(f32, f32)]| {
-        pts.iter()
-            .map(|&(x, y)| apply(m, x, y).1)
-            .fold(f32::MIN, f32::max)
-    };
     match it {
         Item::Shape {
             m, x0, y0, x1, y1, ..
-        } => lowest(m, &[(*x0, *y0), (*x1, *y0), (*x0, *y1), (*x1, *y1)]),
-        Item::Stroke { m, points, .. } => points
-            .iter()
-            .map(|q| apply(m, q[0], q[1]).1)
-            .fold(f32::MIN, f32::max),
+        } => lowest(m, [(*x0, *y0), (*x1, *y0), (*x0, *y1), (*x1, *y1)]),
+        Item::Stroke { m, points, .. } => lowest(m, points.iter().map(|q| (q[0], q[1]))),
+        Item::Polygon { m, points, .. } => lowest(m, points.iter().map(|q| (q[0], q[1]))),
         Item::Text { m, x, y, w, h, .. } | Item::Image { m, x, y, w, h, .. } => {
-            lowest(m, &[(*x, *y), (x + w, *y), (*x, y + h), (x + w, y + h)])
+            lowest(m, [(*x, *y), (x + w, *y), (*x, y + h), (x + w, y + h)])
         }
         Item::Group(items) => items.iter().map(bottom).fold(f32::MIN, f32::max),
     }
@@ -116,6 +134,17 @@ fn frame_height(pages: &[Page]) -> f32 {
         .filter(|b| b.is_finite())
         .fold(PAGE_HEIGHT, f32::max)
         .ceil()
+}
+
+/// D13 : cadre d'une copie ; portrait au moins `PORTRAIT_HEIGHT` (relu portrait, rapport ≥ 1,25). `.iwb` : un seul
+/// cadre, portrait dès qu'une page l'est.
+fn page_frame(pages: &[Page]) -> f32 {
+    let h = frame_height(pages);
+    if pages.iter().any(|p| p.portrait) {
+        h.max(PORTRAIT_HEIGHT)
+    } else {
+        h
+    }
 }
 
 fn span_attrs(sp: &Span) -> String {
@@ -246,20 +275,24 @@ impl Out {
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
-                let paint = format!(
-                    r#" stroke="{}" stroke-width="{}" fill="{}""#,
-                    hex(*color),
-                    num(*width),
-                    fill.map_or_else(|| "none".to_string(), hex)
-                );
+                let paint = paint(*color, *width, *fill);
                 let body = match kind {
-                    ShapeKind::Rect => format!(
-                        r#"<{p}rect id="{id}" x="{}" y="{}" width="{}" height="{}"{paint}{t}/>"#,
-                        num(x0.min(*x1) + dx),
-                        num(y0.min(*y1) + dy),
-                        num((x1 - x0).abs()),
-                        num((y1 - y0).abs())
-                    ),
+                    ShapeKind::Rect | ShapeKind::RoundRect => {
+                        // D11 : rayon du cœur, min(¼ du petit côté, 32) (`canvas2d.ts:256`).
+                        let round = if *kind == ShapeKind::RoundRect {
+                            let r = ((x1 - x0).abs().min((y1 - y0).abs()) / 4.0).min(32.0);
+                            format!(r#" rx="{0}" ry="{0}""#, num(r))
+                        } else {
+                            String::new()
+                        };
+                        format!(
+                            r#"<{p}rect id="{id}" x="{}" y="{}" width="{}" height="{}"{round}{paint}{t}/>"#,
+                            num(x0.min(*x1) + dx),
+                            num(y0.min(*y1) + dy),
+                            num((x1 - x0).abs()),
+                            num((y1 - y0).abs())
+                        )
+                    }
                     ShapeKind::Ellipse => format!(
                         r#"<{p}ellipse id="{id}" cx="{}" cy="{}" rx="{}" ry="{}"{paint}{t}/>"#,
                         num((x0 + x1) / 2.0 + dx),
@@ -292,16 +325,48 @@ impl Out {
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
-                let pts: Vec<String> = points
-                    .iter()
-                    .map(|q| format!("{},{}", num(q[0] + dx), num(q[1] + dy)))
-                    .collect();
                 self.s.push_str(&format!(
                     r#"<{p}polyline id="{id}" points="{}" stroke="{}" stroke-width="{}" fill="none" stroke-linecap="round" stroke-linejoin="round"{t}/>"#,
-                    pts.join(" "),
+                    points_attr(points.iter().map(|q| (q[0], q[1])), dx, dy),
                     hex(*color),
                     num(*width)
                 ));
+            }
+            Item::Polygon {
+                m,
+                color,
+                width,
+                fill,
+                points,
+            } => {
+                let id = self.id();
+                let (t, dx, dy) = place(m);
+                let paint = paint(*color, *width, *fill);
+                if self.kind == Kind::Iwb {
+                    self.s.push_str(&format!(
+                        r#"<svg:polygon id="{id}" points="{}"{paint}{t}/>"#,
+                        points_attr(points.iter().map(|q| (q[0], q[1])), dx, dy)
+                    ));
+                } else {
+                    // Un `g` de `polygon` à 4 sommets serait relu comme trait à pression (`pressure_stroke`) : un
+                    // `path` fermé ne l'est jamais, et le lecteur le relit en polygone rempli.
+                    let d: Vec<String> = points
+                        .iter()
+                        .enumerate()
+                        .map(|(k, q)| {
+                            format!(
+                                "{}{} {}",
+                                if k == 0 { "M" } else { "L" },
+                                num(q[0] + dx),
+                                num(q[1] + dy)
+                            )
+                        })
+                        .collect();
+                    self.s.push_str(&format!(
+                        r#"<path id="{id}" d="{} Z"{paint}{t}/>"#,
+                        d.join(" ")
+                    ));
+                }
             }
             Item::Text {
                 m,
@@ -312,13 +377,20 @@ impl Out {
                 size,
                 color,
                 spans,
+                align,
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
                 let (x, y) = (num(x + dx), num(y + dy));
                 if self.kind == Kind::Iwb {
+                    let al = match align {
+                        Align::Start => "",
+                        Align::Center => r#" text-align="center""#,
+                        // SVG Tiny 1.2 (socle d'IWB/CFF) : `start | center | end`, pas `right`.
+                        Align::Right => r#" text-align="end""#,
+                    };
                     let mut s = format!(
-                        r#"<svg:textarea id="{id}" x="{x}" y="{y}" width="{}" height="{}" font-size="{}" fill="{}" xml:space="preserve"{t}>"#,
+                        r#"<svg:textarea id="{id}" x="{x}" y="{y}" width="{}" height="{}" font-size="{}" fill="{}"{al} xml:space="preserve"{t}>"#,
                         num(*w),
                         num(*h),
                         num(*size),
@@ -397,7 +469,7 @@ fn parse_bounded(list: &BoardList) -> Result<Vec<Page>, BoardError> {
 /// `content.xml` d'une copie `.iwb` (un seul cadre pour toutes les pages : le plus haut).
 pub fn write_iwb(list: &BoardList) -> Result<String, BoardError> {
     let pages = parse_bounded(list)?;
-    let hf = frame_height(&pages);
+    let hf = page_frame(&pages);
     let h = num(hf);
     let w = num(PAGE_WIDTH);
     let mut o = Out::new(Kind::Iwb);
@@ -430,7 +502,7 @@ pub fn write_ubz_pages(list: &BoardList) -> Result<Vec<String>, BoardError> {
     Ok(pages
         .iter()
         .map(|p| {
-            let hf = frame_height(std::slice::from_ref(p));
+            let hf = page_frame(std::slice::from_ref(p));
             let (w, h) = (num(PAGE_WIDTH), num(hf));
             let mut o = Out::new(Kind::Ubz);
             o.s.push_str(&format!(
@@ -446,7 +518,7 @@ pub fn write_ubz_pages(list: &BoardList) -> Result<Vec<String>, BoardError> {
                     && matches!(
                         it,
                         Item::Shape {
-                            kind: ShapeKind::Rect,
+                            kind: ShapeKind::Rect | ShapeKind::RoundRect,
                             fill: Some(_),
                             ..
                         }
@@ -474,7 +546,7 @@ pub fn ubz_metadata(pages: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::fixtures::{w1_list, w1_pages};
+    use crate::board::fixtures::{w1_list, w1_pages, w2_list};
     use crate::board::{encode, IDENTITY};
 
     fn well_formed(xml: &str) {
@@ -492,8 +564,71 @@ mod tests {
         encode(&[Page {
             background: None,
             grid: None,
+            portrait: false,
             items,
         }])
+    }
+
+    /// D13 : `.iwb` garde polygone rempli, coins (rayon du cœur), alignement ; un cadre unique, haut dès qu'une page
+    /// est portrait.
+    #[test]
+    fn iwb_of_w2_keeps_polygon_round_corners_alignment_and_a_tall_frame() {
+        let xml = write_iwb(&w2_list()).expect("iwb");
+        well_formed(&xml);
+        for part in [
+            r#"viewBox="0 0 1920 3413.333""#,
+            r##"<svg:polygon id="o1" points="0,0 100,0 50,80" stroke="#000000" stroke-width="1" fill="#ff0000"/>"##,
+            r##"<svg:rect id="o2" x="10" y="10" width="100" height="50" rx="12.5" ry="12.5" stroke="#0000ff" stroke-width="2" fill="none"/>"##,
+            r##"<svg:textarea id="o3" x="0" y="100" width="200" height="40" font-size="24" fill="#000000" text-align="center" xml:space="preserve">"##,
+            r##"<svg:textarea id="o4" x="0" y="200" width="200" height="40" font-size="24" fill="#000000" text-align="end" xml:space="preserve">"##,
+        ] {
+            assert!(xml.contains(part), "{part}\n{xml}");
+        }
+        assert!(!write_iwb(&w1_list()).expect("iwb").contains("text-align"));
+    }
+
+    /// D13, H2-9 : `.ubz` garde polygone (en `path` fermé, jamais relu comme trait à pression), coins et orientation par
+    /// page ; l'alignement est perdu (HTML de Qt).
+    #[test]
+    fn ubz_of_w2_writes_a_closed_path_and_a_frame_per_page_without_alignment() {
+        let pages = write_ubz_pages(&w2_list()).expect("ubz");
+        for p in &pages {
+            well_formed(p);
+        }
+        assert!(
+            pages[0].contains(r#"viewBox="0 0 1920 3413.333""#),
+            "{}",
+            pages[0]
+        );
+        assert!(
+            pages[0].contains(r##"<path id="o1" d="M0 0 L100 0 L50 80 Z" stroke="#000000" stroke-width="1" fill="#ff0000"/>"##),
+            "{}",
+            pages[0]
+        );
+        assert!(pages[0].contains(r#"rx="12.5" ry="12.5""#), "{}", pages[0]);
+        assert!(!pages[0].contains("text-align"));
+        assert!(
+            pages[1].contains(r#"viewBox="0 0 1920 1080""#),
+            "{}",
+            pages[1]
+        );
+    }
+
+    /// D14 : un premier rectangle arrondi plein, sans fond, serait relu comme fond : il est gardé dans un `g`.
+    #[test]
+    fn ubz_first_filled_round_rect_without_background_is_guarded() {
+        let list = one_page(vec![Item::Shape {
+            kind: ShapeKind::RoundRect,
+            m: IDENTITY,
+            x0: 0.0,
+            y0: 0.0,
+            x1: PAGE_WIDTH,
+            y1: PAGE_HEIGHT,
+            color: [0, 0, 0],
+            width: 1.0,
+            fill: Some([255, 0, 0]),
+        }]);
+        assert!(write_ubz_pages(&list).expect("ubz")[0].contains(r#"<g id="o1"><rect id="o2""#));
     }
 
     #[test]
@@ -538,6 +673,7 @@ mod tests {
         let page = Page {
             background: None,
             grid: None,
+            portrait: false,
             items: vec![shape(f32::INFINITY), shape(f32::NAN), shape(2999.5)],
         };
         assert_eq!(frame_height(&[page]), 3000.0);
@@ -636,6 +772,7 @@ mod tests {
                     font: Some("X\"Y".into()),
                     ..Span::default()
                 }],
+                align: Align::Start,
             },
             Item::Image {
                 m: IDENTITY,
