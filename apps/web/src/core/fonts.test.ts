@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FONT_EQUIVALENTS, FONT_REPLACEMENTS, fontReplacedMessage, genreOfGeneric, pdfFontFamily, pickFont } from "./fonts";
+import { FONT_EQUIVALENTS, FONT_REPLACEMENTS, fontNotices, fontReplacedMessage, fontStack, genreOfGeneric, isShipped, pdfFontFamily, pickFont, SHIPPED_FACES, shippedFace } from "./fonts";
 
 describe("table des polices (OG99, D15)", () => {
   it("pdfFontFamily : préfixe ABCDEF+, graisse et style, MT/PS retirés, CamelCase séparé", () => {
@@ -58,5 +58,76 @@ describe("fontReplacedMessage (OG99, D17)", () => {
     expect(fontReplacedMessage("Calibri", "Carlito", true)).toBe("Police Calibri absente : remplacée par Carlito, de même largeur.");
     expect(fontReplacedMessage("Lato", "Liberation Sans", false)).toBe("Police Lato absente : remplacée par Liberation Sans.");
     expect(fontReplacedMessage("Myriad Pro", null, false)).toBe("Police Myriad Pro absente : remplacée par la police par défaut.");
+  });
+});
+
+const F = '"Atkinson Hyperlegible", system-ui, sans-serif';
+
+describe("faces livrées et pile CSS (OH1, D5, D10, D19)", () => {
+  it("SHIPPED_FACES : 26 faces, 7 familles, fichiers uniques sous carlito, caladea, liberation, gelasio, comic-relief", () => {
+    expect(SHIPPED_FACES).toHaveLength(26);
+    expect(new Set(SHIPPED_FACES.map((f) => f.file)).size).toBe(26);
+    expect([...new Set(SHIPPED_FACES.map((f) => f.family))]).toEqual(["Carlito", "Caladea", "Liberation Sans", "Liberation Serif", "Liberation Mono", "Gelasio", "Comic Relief"]);
+    expect(SHIPPED_FACES.filter((f) => f.family === "Comic Relief").map((f) => [f.bold, f.italic, f.file])).toEqual([[false, false, "comic-relief/ComicRelief-Regular.ttf"], [true, false, "comic-relief/ComicRelief-Bold.ttf"]]);
+    expect(SHIPPED_FACES.find((f) => f.family === "Liberation Mono" && f.bold && f.italic)?.file).toBe("liberation/LiberationMono-BoldItalic.ttf");
+  });
+  it("équivalents ajoutés (D5) : Comic Sans MS → Comic Relief, Georgia → Gelasio ; table d'OG99 intacte", () => {
+    expect(FONT_EQUIVALENTS.get("Comic Sans MS")).toEqual(["Comic Relief"]);
+    expect(FONT_EQUIVALENTS.get("Georgia")).toEqual(["Gelasio"]);
+    expect(FONT_EQUIVALENTS.get("Calibri")).toEqual(["Carlito"]);
+    expect(pdfFontFamily("ComicRelief-Bold")).toEqual({ family: "Comic Relief", genre: "sans" });
+    expect(pdfFontFamily("Gelasio-Italic")).toEqual({ family: "Gelasio", genre: "serif" });
+  });
+  it("fontStack : une ligne par équivalence, le repli de l'appelant, générique de Georgia et Courier New", () => {
+    expect(fontStack("Calibri", F)).toBe(`"Calibri", "Carlito", ${F}`);
+    expect(fontStack("Cambria", F)).toBe(`"Cambria", "Caladea", ${F}`);
+    expect(fontStack("Arial", F)).toBe(`"Arial", "Liberation Sans", "Arimo", ${F}`);
+    expect(fontStack("Helvetica", F)).toBe(`"Helvetica", "Liberation Sans", "Arimo", ${F}`);
+    expect(fontStack("Times New Roman", F)).toBe(`"Times New Roman", "Liberation Serif", "Tinos", ${F}`);
+    expect(fontStack("Times", F)).toBe(`"Times", "Liberation Serif", "Tinos", ${F}`);
+    expect(fontStack("Courier New", F)).toBe('"Courier New", "Liberation Mono", "Cousine", monospace');
+    expect(fontStack("Courier", F)).toBe(`"Courier", "Liberation Mono", "Cousine", ${F}`);
+    expect(fontStack("Comic Sans MS", F)).toBe(`"Comic Sans MS", "Comic Relief", ${F}`);
+    expect(fontStack("Georgia", F)).toBe('"Georgia", "Gelasio", serif');
+    expect(fontStack("Arial Narrow", F)).toBe(`"Arial Narrow", "Liberation Sans Narrow", ${F}`);
+    expect(fontStack("Carlito", F)).toBe(`"Carlito", ${F}`);
+    expect(fontStack("Myriad Pro", F)).toBe(`"Myriad Pro", ${F}`);
+  });
+  it("fontStack : clé sans casse ni espaces, guillemets et barres retirés, nom vide → repli seul (Review Focus 1, 2)", () => {
+    expect(fontStack(" calibri ", F)).toBe(`"calibri", "Carlito", ${F}`);
+    expect(fontStack("comic sans ms", F)).toBe(`"comic sans ms", "Comic Relief", ${F}`);
+    expect(fontStack('"Bad\\Name"', F)).toBe(`"BadName", ${F}`);
+    expect(fontStack("   ", F)).toBe(F);
+  });
+  it("isShipped et shippedFace : face exacte, italique absent → droite (H1-8), famille ou équivalent, sinon null", () => {
+    expect([isShipped("Carlito"), isShipped("carlito"), isShipped("Liberation Sans"), isShipped("Calibri"), isShipped("Liberation Sans Narrow"), isShipped("")]).toEqual([true, true, true, false, false, false]);
+    expect(shippedFace({ family: "Calibri", bold: false, italic: false })).toEqual({ family: "Carlito", bold: false, italic: false, file: "carlito/Carlito-Regular.ttf" });
+    expect(shippedFace({ family: "Calibri", bold: true, italic: true })?.file).toBe("carlito/Carlito-BoldItalic.ttf");
+    expect(shippedFace({ family: "Cambria", bold: true, italic: false })?.file).toBe("caladea/Caladea-Bold.ttf");
+    expect(shippedFace({ family: "helvetica", bold: false, italic: false })?.file).toBe("liberation/LiberationSans-Regular.ttf");
+    expect(shippedFace({ family: "Times New Roman", bold: false, italic: true })?.file).toBe("liberation/LiberationSerif-Italic.ttf");
+    expect(shippedFace({ family: "Courier New", bold: true, italic: false })?.file).toBe("liberation/LiberationMono-Bold.ttf");
+    expect(shippedFace({ family: "Georgia", bold: false, italic: true })?.file).toBe("gelasio/Gelasio-Italic.ttf");
+    expect(shippedFace({ family: "Comic Sans MS", bold: false, italic: true })?.file).toBe("comic-relief/ComicRelief-Regular.ttf");
+    expect(shippedFace({ family: "Comic Sans MS", bold: true, italic: true })?.file).toBe("comic-relief/ComicRelief-Bold.ttf");
+    expect(shippedFace({ family: "Carlito", bold: true, italic: false })?.file).toBe("carlito/Carlito-Bold.ttf");
+    for (const family of ["Arial Narrow", "Verdana", "Myriad Pro", "", "sans-serif"]) expect(shippedFace({ family, bold: false, italic: false }), family).toBeNull();
+  });
+  it("fontNotices : une ligne par famille non disponible, équivalent disponible ou police par défaut ; doublons, génériques et vides ignorés", () => {
+    const shipped = (f: string): boolean => isShipped(f);
+    expect(fontNotices(["Comic Sans MS", "Calibri", "Times New Roman", "Arial", "Cambria", "Georgia", "Courier New"], shipped)).toEqual([
+      "Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur.",
+      "Police Calibri absente : remplacée par Carlito, de même largeur.",
+      "Police Times New Roman absente : remplacée par Liberation Serif, de même largeur.",
+      "Police Arial absente : remplacée par Liberation Sans, de même largeur.",
+      "Police Cambria absente : remplacée par Caladea, de même largeur.",
+      "Police Georgia absente : remplacée par Gelasio, de même largeur.",
+      "Police Courier New absente : remplacée par Liberation Mono, de même largeur.",
+    ]);
+    expect(fontNotices(["Arial", "Calibri"], (f) => f === "Arial" || shipped(f))).toEqual(["Police Calibri absente : remplacée par Carlito, de même largeur."]);
+    expect(fontNotices(["Blackadder ITC"], shipped)).toEqual(["Police Blackadder ITC absente : remplacée par la police par défaut."]);
+    expect(fontNotices(["Arial Narrow"], (f) => f === "Liberation Sans Narrow")).toEqual(["Police Arial Narrow absente : remplacée par Liberation Sans Narrow, de même largeur."]);
+    expect(fontNotices(["Calibri", "calibri", " Calibri "], shipped)).toEqual(["Police Calibri absente : remplacée par Carlito, de même largeur."]);
+    expect(fontNotices(["sans-serif", "serif", "monospace", "cursive", "system-ui", "", "   ", "Carlito"], shipped)).toEqual([]);
   });
 });
