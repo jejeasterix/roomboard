@@ -238,7 +238,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -271,6 +271,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.device ? { device: opts.device } : {})}
         {...(opts.backgrounds ? { backgrounds: opts.backgrounds } : {})}
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
+        {...(opts.present ? { present: opts.present } : {})}
       />
     ),
     container,
@@ -676,6 +677,28 @@ describe("App — profils (C1)", () => {
     openMenu(container);
     click(container.querySelector('[data-profile="annotation"]'));
     expect(a.control.enter).toHaveBeenCalledTimes(1);
+  });
+  it("OH12 : Ctrl+Maj+O ouvre et ferme la planche ; Échap la ferme", () => {
+    renderApp();
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    expect(document.querySelector("[data-class-tools]")).not.toBeNull();
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    expect(document.querySelector("[data-class-tools]")).toBeNull();
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(document.querySelector("[data-class-tool]")!, { key: "Escape" });
+    expect(document.querySelector("[data-class-tools]")).toBeNull();
+  });
+  it("OH12 : Présenter cache les barres et pose data-mode=present ; Échap rend les barres", () => {
+    const { container } = renderApp({ profile: "simple", present: { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false } });
+    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    expect(container.querySelectorAll(".rb-slot").length).toBe(0);
+    expect(document.querySelector("[data-present-bar]")).not.toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
+    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
   });
   it("C11a : en annotation, barre seule (data-mode), barre des pages absente, outils vers l'hôte distant, vue de annotate", async () => {
     const a = fakeAnnotationUi();
