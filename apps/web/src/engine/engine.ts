@@ -428,6 +428,7 @@ function inertText(): TextTool {
     format() {},
     formatState: () => null,
     formatChanged() {},
+    edit: () => false,
   };
 }
 
@@ -679,6 +680,29 @@ export function createEngine(deps: EngineDeps): Engine {
     return true;
   }
 
+  /** OG90 : texte ouvert depuis l'outil Sélection (double-clic, Entrée) ; sa saisie validée, retour à Sélection. */
+  let textFromSelect: string | null = null;
+
+  /** OG90 : ouvre l'édition du texte `id` par l'outil Texte, comme un clic de cet outil ; false : pas un texte de la page. */
+  function enterTextEdit(id: string): boolean {
+    const v = doc.element(id);
+    if (v?.kind !== "text" || !doc.elementIds(pageId).includes(id) || textTool.editing() !== null) return false;
+    engine.setTool("text");
+    if (!textTool.edit(id)) return false;
+    textFromSelect = id;
+    return true;
+  }
+
+  /** OG90 : la saisie ouverte par `enterTextEdit` est validée : outil Sélection, le texte sélectionné s'il reste. */
+  function backFromText(): void {
+    const id = textFromSelect;
+    if (id === null || tool !== "text" || textTool.editing() !== null) return;
+    textFromSelect = null;
+    engine.setTool("select");
+    if (doc.elementIds(pageId).includes(id)) selectTool.setSelection([id]);
+    requestScene();
+  }
+
   /** OG12 (n° 21) : entre dans « Modifier les points » pour `id` (ligne ou flèche non coudée), sélection = `id`. */
   function enterLineEdit(id: string): boolean {
     let v = doc.element(id);
@@ -911,12 +935,16 @@ export function createEngine(deps: EngineDeps): Engine {
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
-    stateChanged: () => emit(),
+    stateChanged: () => {
+      backFromText();
+      emit();
+    },
     duplicate: (ids, dx, dy, strip) => engine.duplicate(ids, dx, dy, strip),
     ctrl: () => ctrlHeld,
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
+    editText: (id) => void enterTextEdit(id),
   };
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
@@ -1233,6 +1261,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view,
     tool: () => tool,
     setTool(t) {
+      textFromSelect = null;
       if (t !== "select") exitLineEdit();
       if (t !== tool) {
         leaveAll("tool");
@@ -1408,6 +1437,11 @@ export function createEngine(deps: EngineDeps): Engine {
       if (orbit !== null && edit === "escape") {
         orbit.close();
         return true;
+      }
+      // OG90 : Entrée sur un seul texte sélectionné (outil Sélection) : son édition, l'équivalent clavier du double-clic.
+      if (enterAction(e) && tool === "select" && lineEditor === null && !imageBusy) {
+        const sel = selectTool.selection();
+        if (sel.length === 1 && enterTextEdit(sel[0]!)) return true;
       }
       // OG12 T11 (n° 21 à 23, 28) : Ctrl+Entrée, puis Suppr et Échap de l'éditeur de points, Alt+Maj+flèche.
       if (lineEditKey(e)) {

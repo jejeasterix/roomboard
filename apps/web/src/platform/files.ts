@@ -82,6 +82,9 @@ export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "webm", "ogv"] as const;
 export const AUDIO_EXTENSIONS = ["m4a", "mp3", "wav", "ogg", "oga"] as const;
 /** C15 (X32) : modèles 3D, leurs fichiers liés et les ZIP de modèles. */
 export const MODEL3D_EXTENSIONS = ["glb", "gltf", "obj", "mtl", "stl", "ply", "bin", "zip"] as const;
+/** OG90 : documents Office (C16) ; coque : convertis en pages, web : refus « exportez en PDF », `.xlsx` et `.xlsm` au
+ *  classeur. Mêmes extensions qu'`OFFICE_EXTENSIONS` (`office-import.ts`), sans le point : un test l'exige. */
+export const OFFICE_IMPORT_EXTENSIONS = ["docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp"] as const;
 export const IMPORT_EXTENSIONS = [
   "roomboard",
   "rbitem",
@@ -96,8 +99,9 @@ export const IMPORT_EXTENSIONS = [
   ...VIDEO_EXTENSIONS,
   ...AUDIO_EXTENSIONS,
   ...MODEL3D_EXTENSIONS,
+  ...OFFICE_IMPORT_EXTENSIONS,
 ] as const;
-export const IMPORT_FILTER = { name: "Images, vidéos, sons, 3D, PDF, tableaux et documents RoomBoard", extensions: IMPORT_EXTENSIONS } as const;
+export const IMPORT_FILTER = { name: "Images, vidéos, sons, 3D, PDF, Office, tableaux et documents RoomBoard", extensions: IMPORT_EXTENSIONS } as const;
 
 export interface FileHost {
   readonly kind: HostKind;

@@ -4,9 +4,8 @@
  * Lecteurs purs, sans DOM ni décodeur, appelés par `probeSize` (page, CLI, tableaux blancs) ; null : illisible.
  * H43 : rotation `irot` non appliquée.
  */
-import type { ImageKind } from "./image-decode";
-
-export type HeaderKind = Exclude<ImageKind, "png" | "jpeg">;
+/** Formats lus ici ; `ImageKind` (`image-decode.ts`) y ajoute PNG et JPEG. Feuille du graphe d'import (OG90) : n'importe rien. */
+export type HeaderKind = "gif" | "webp" | "bmp" | "ico" | "svg" | "avif" | "heic";
 type Size = { readonly w: number; readonly h: number };
 
 export const at = (b: Uint8Array, i: number): number => b[i] ?? 0;

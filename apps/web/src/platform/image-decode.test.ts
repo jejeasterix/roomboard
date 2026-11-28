@@ -44,6 +44,36 @@ describe("décodage sans DOM (C6b, B7, B25)", () => {
     const { p } = ports(10, 10);
     await expect(decodeImage(blob, "svg", Infinity, p)).rejects.toThrow("SVG non décodable dans le Worker");
   });
+  it("OG90 : SVG à viewBox seul : taille tirée du viewBox (D64, 300 de large), passée au premier createImageBitmap", async () => {
+    const { p, calls } = ports(0, 0);
+    p.loadSvg = vi.fn(async () => ({}) as ImageBitmapSource);
+    const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600"/></svg>']);
+    const d = await decodeImage(svg, "svg", Infinity, p);
+    expect([d.bitmap.width, d.bitmap.height, d.w, d.h]).toEqual([300, 225, 300, 225]);
+    expect(calls[0]).toMatchObject({ resizeWidth: 300, resizeHeight: 225 });
+  });
+  it("OG90 : SVG à width et height : la taille du SVG, inchangée", async () => {
+    const { p } = ports(0, 0);
+    p.loadSvg = vi.fn(async () => ({}) as ImageBitmapSource);
+    const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/>']);
+    const d = await decodeImage(svg, "svg", Infinity, p);
+    expect([d.bitmap.width, d.bitmap.height, d.w, d.h]).toEqual([120, 80, 120, 80]);
+  });
+  it("OG90 : SVG au-delà de 100 Mpx : refusé avant toute pixellisation", async () => {
+    const { p, calls } = ports(0, 0);
+    p.loadSvg = vi.fn(async () => ({}) as ImageBitmapSource);
+    const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="20000" height="20000"/>']);
+    await expect(decodeImage(svg, "svg", Infinity, p)).rejects.toBeInstanceOf(ImageTooLargeError);
+    expect(calls).toEqual([]);
+  });
+  it("OG90 : SVG plus grand que max : pixellisé une fois, directement à la taille d'affichage", async () => {
+    const { p, calls } = ports(0, 0);
+    p.loadSvg = vi.fn(async () => ({}) as ImageBitmapSource);
+    const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="8192" height="4096"/>']);
+    const d = await decodeImage(svg, "svg", DISPLAY_MAX, p);
+    expect([d.bitmap.width, d.bitmap.height, d.w, d.h]).toEqual([4096, 2048, 8192, 4096]);
+    expect(calls).toHaveLength(1);
+  });
   it("image-import réexporte les mêmes valeurs (appelants inchangés)", () => {
     expect(page.DISPLAY_MAX).toBe(DISPLAY_MAX);
     expect(page.ImageTooLargeError).toBe(ImageTooLargeError);

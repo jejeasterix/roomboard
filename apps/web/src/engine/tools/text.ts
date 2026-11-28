@@ -4,7 +4,7 @@
  * validation, portant les segments de la zone (C7b, R6), hauteur mesurée par `layoutRich` sur eux. Composition IME (CL4-3) : toute demande de validation attend
  * `compositionend` (porte partagée, `commit-gate.ts`) ; rien n'est écrit pendant la composition. Clic pendant l'édition : valide seulement.
  */
-import type { Matrix, TextSpan } from "../../core/api";
+import type { Matrix, TextElement, TextSpan } from "../../core/api";
 import { lookFrom, type Look, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
@@ -71,6 +71,9 @@ export interface TextTool extends GestureTool {
   formatState(): FormatState | null;
   /** La zone a changé sélection ou format : l'état du moteur est republié (R15). */
   formatChanged(): void;
+  /** OG90 : ouvre le texte `id` de la page montrée sans clic (double-clic de l'outil Sélection, Entrée) ; false : pas un
+   *  texte de la page, ou une saisie déjà ouverte. */
+  edit(id: string): boolean;
 }
 
 export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: () => TextStyle, measure: Measure): TextTool {
@@ -109,31 +112,26 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth: s.boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
   };
 
+  const start = (next: TextEditSession, hidden: string | null, cam: Camera): void => {
+    session = next;
+    live = hidden === null ? NO_LIVE : { ...NO_LIVE, hidden: new Set([hidden]) };
+    gate.reset();
+    host.open(next, cam);
+    ctx.stateChanged?.();
+  };
+
+  /** Rouvre le texte `el` (masqué de la scène pendant l'édition). */
+  const reopen = (page: string, el: TextElement, cam: Camera): void =>
+    start({ page, id: el.id, matrix: el.transform, boxWidth: el.text.boxWidth, color: el.style.color, size: el.text.size, initial: el.text.content, spans: el.text.spans }, el.id, cam);
+
   const open = (x: number, y: number): void => {
     const page = ctx.page();
     const cam = ctx.camera();
     const hit = ctx.doc.hitTest(page, x, y, TEXT_HIT_TOL_PX / cam.zoom);
     const el = hit === null ? null : ctx.doc.element(hit);
-    if (el?.kind === "text") {
-      session = {
-        page,
-        id: el.id,
-        matrix: el.transform,
-        boxWidth: el.text.boxWidth,
-        color: el.style.color,
-        size: el.text.size,
-        initial: el.text.content,
-        spans: el.text.spans,
-      };
-      live = { ...NO_LIVE, hidden: new Set([el.id]) };
-    } else {
-      const st = style();
-      session = { page, id: null, matrix: [1, 0, 0, 1, x, y], boxWidth: DEFAULT_TEXT_BOX_WIDTH, color: st.color, size: st.size, initial: "", spans: plainSpans(""), ...(st.font !== undefined ? { font: st.font } : {}) };
-      live = NO_LIVE;
-    }
-    gate.reset();
-    host.open(session, cam);
-    ctx.stateChanged?.();
+    if (el?.kind === "text") return reopen(page, el, cam);
+    const st = style();
+    start({ page, id: null, matrix: [1, 0, 0, 1, x, y], boxWidth: DEFAULT_TEXT_BOX_WIDTH, color: st.color, size: st.size, initial: "", spans: plainSpans(""), ...(st.font !== undefined ? { font: st.font } : {}) }, null, cam);
   };
 
   return {
@@ -178,6 +176,14 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     formatState: () => (session === null ? null : host.formatState()),
     formatChanged() {
       ctx.stateChanged?.();
+    },
+    edit(id) {
+      if (session !== null) return false;
+      const page = ctx.page();
+      const el = ctx.doc.elementIds(page).includes(id) ? ctx.doc.element(id) : null;
+      if (el?.kind !== "text") return false;
+      reopen(page, el, ctx.camera());
+      return true;
     },
   };
 }

@@ -128,6 +128,21 @@ describe("outil Texte (D14, CL4-3 à CL4-6)", () => {
     expect(tool.live().hidden.size).toBe(0);
   });
 
+  it("OG90 : edit(id) ouvre le texte donné sans clic (double-clic de l'outil Sélection, Entrée) ; autre objet : refusé", () => {
+    const { doc, page, host, tool, runs } = setup();
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Bonjour", color: "#1e40af", size: 48, boxWidth: 600, boxHeight: 60 }).ids[0] ?? "";
+    const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    expect(tool.edit(rect)).toBe(false);
+    expect(tool.editing()).toBeNull();
+    expect(tool.edit(id)).toBe(true);
+    expect(tool.editing()).toMatchObject({ id, initial: "Bonjour", size: 48, color: "#1e40af", matrix: [1, 0, 0, 1, 100, 200] });
+    expect([...tool.live().hidden]).toEqual([id]);
+    expect(host.opened).toHaveLength(1);
+    host.text = "Salut";
+    tool.requestCommit();
+    expect(runs.filter((r) => r.type === "SetText")).toMatchObject([{ id, content: "Salut" }]);
+  });
+
   it("contenu inchangé : aucune SetText, même si la mesure a changé", () => {
     const { doc, page, host, tool, runs, click } = setup((s) => s.length * 1000);
     doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Bonjour", color: "#000000", size: 48, boxWidth: 600, boxHeight: 60 });

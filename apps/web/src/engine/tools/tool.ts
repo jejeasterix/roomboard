@@ -32,6 +32,8 @@ export interface ToolContext {
   pointerType?(): string;
   /** OG12 : entre dans Modifier les points pour la ligne ou la flèche `id` (n° 21). */
   editPoints?(id: string): void;
+  /** OG90 : ouvre l'édition du texte `id` (double-clic ou double toucher de l'outil Sélection) ; absent = sans effet. */
+  editText?(id: string): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */

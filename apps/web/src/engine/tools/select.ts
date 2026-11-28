@@ -315,6 +315,12 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
           ctx.editPoints?.(id);
           return;
         }
+        // OG90 : double-clic ou double toucher sur un texte : son édition, comme l'outil Texte.
+        if (id !== null && lastTap?.id === id && isDoubleTap(lastTap, cur) && view?.kind === "text" && (d.mode === "move" || d.mode === "copy")) {
+          lastTap = null;
+          ctx.editText?.(id);
+          return;
+        }
         lastTap = id === null ? null : { ...cur, id };
       }
       if (d.mode === "link") {
