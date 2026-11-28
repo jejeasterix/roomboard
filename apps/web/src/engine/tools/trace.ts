@@ -325,7 +325,6 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
       contact = { pointerId, touch, slop: touch ? HOLD_SLOP : MIN_SHAPE_PX, sx0: s.x, sy0: s.y, t0: s.t, moved: 0, node0, before, lattice: l, aim: node0, at: raw };
       hover = null;
       cursor = null; // D30 : le curseur-nœud disparaît au premier geste de pointeur
-      cursor = null; // D30 : le curseur-nœud disparaît au premier geste de pointeur
       changed();
     },
     extend(pointerId, samples) {
