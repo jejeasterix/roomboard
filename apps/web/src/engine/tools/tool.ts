@@ -1,6 +1,7 @@
 /** Contrat des outils de geste (stylo, gomme ; sélection, formes, texte au lot 4) : aperçu sans écriture, une écriture au relâché (D38). */
 import type { CellLook, Change, Command, CoreDocument } from "../../core/api";
 import type { Camera } from "../camera";
+import type { FadingInk } from "../fading-ink";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
 import type { FormatAction, FormatState } from "../rich-edit";
@@ -35,6 +36,10 @@ export interface ToolContext {
   pointerType?(): string;
   /** OG12 : entre dans Modifier les points pour la ligne ou la flèche `id` (n° 21). */
   editPoints?(id: string): void;
+  /** OH12 (DA-3) : ce qui s'efface seul ; absent : le laser est inerte et le stylo écrit toujours. */
+  fading?: FadingInk;
+  /** OH12 : horloge des images (même base que `frame(now)`) ; absente : performance.now(). */
+  now?(): number;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */

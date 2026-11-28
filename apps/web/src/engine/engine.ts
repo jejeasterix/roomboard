@@ -5,6 +5,7 @@
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
+import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
@@ -132,6 +133,8 @@ export interface EngineDeps {
   /** T18 (déc. 38) : ouverture d'un lien (`ShellPort.openLink`), appelée seulement au relâché d'un toucher du badge avec
    *  l'outil Sélection ; absent : rien ne s'ouvre. */
   readonly openLink?: (url: string) => void;
+  /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
+  readonly ephemeralInk?: boolean;
 }
 
 /**
@@ -445,6 +448,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
   let camera: Camera = IDENTITY;
+  /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
+  const fading = createFadingInk();
   /** « Ajuster la page » : selon la disposition de la page montrée ; en Infini, contenu ∪ fond. */
   const fitTop = (): number => deps.fitTop?.() ?? 16;
   const fit = (w: number, h: number): Camera => {
@@ -729,6 +734,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function switchTo(id: string): void {
     closeAll("abort");
     leaveAll("page");
+    fading.clear(); // OH12 (#21) : rien de ce qui s'efface ne suit sur l'autre page
     lineEditor?.leave?.("page");
     lineEditor = null;
     stopPreview();
@@ -921,7 +927,11 @@ export function createEngine(deps: EngineDeps): Engine {
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
+    now: () => deps.frames.now(),
   };
+  /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
+  const fadingCtx: ToolContext = { ...ctx, fading };
+  const penCtx: ToolContext = deps.ephemeralInk === true ? fadingCtx : ctx;
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
@@ -931,7 +941,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const textTool: TextTool = deps.tools.text?.(ctx, textToolStyle) ?? inertText();
   const shapeTool = (k: ShapeKind): GestureTool => deps.tools.shape?.(ctx, k, () => item) ?? inertTool();
   const tools: Record<DrawTool, GestureTool> = {
-    pen: deps.tools.pen(ctx, () => item),
+    pen: deps.tools.pen(penCtx, () => item),
     eraser: deps.tools.eraser(ctx),
     select: selectTool,
     rect: shapeTool("rect"),
@@ -943,7 +953,7 @@ export function createEngine(deps: EngineDeps): Engine {
     table: tableTool,
     text: textTool,
     fill: deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertTool(),
-    laser: deps.tools.laser?.(ctx) ?? inertTool(),
+    laser: deps.tools.laser?.(fadingCtx) ?? inertTool(),
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
@@ -991,12 +1001,15 @@ export function createEngine(deps: EngineDeps): Engine {
       lastOverlay = key;
     }
     const opacity = parts.find((p) => p.opacity !== undefined && p.strokes.length > 0)?.opacity;
+    // OH12 (G6) : un seul `fading.live` par image ; module vide, rien de concaténé.
+    const fadingViews = fading.live(now, camera.zoom);
+    const live = parts.flatMap((p) => p.strokes);
     renderer.drawLive(
-      { strokes: parts.flatMap((p) => p.strokes), erasers: parts.flatMap((p) => p.erasers), ...(opacity !== undefined ? { opacity } : {}) },
+      { strokes: fadingViews.length === 0 ? live : [...live, ...fadingViews], erasers: parts.flatMap((p) => p.erasers), ...(opacity !== undefined ? { opacity } : {}) },
       camera,
     );
     for (const cb of drawnListeners) cb(now);
-    if (!toolList.some((t) => t.active()) && lineEditor?.active() !== true && imageEdit?.gesture.active() !== true && orbit?.gesture.active() !== true) loop.stop();
+    if (!toolList.some((t) => t.active()) && lineEditor?.active() !== true && imageEdit?.gesture.active() !== true && orbit?.gesture.active() !== true && !fading.active(now)) loop.stop();
   }
 
   const loop = createFrameLoop(deps.frames, frame, ENGINE_FRAME_HISTORY);
@@ -1107,6 +1120,10 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const sink: GestureSink = {
     begin(pointerId, t, samples, pointerType) {
+      // OH12 (#20) : tout début de geste, quel que soit l'outil, lance le fondu des encres « au trait suivant ».
+      const now = deps.frames.now();
+      fading.nextStroke(now);
+      if (fading.active(now)) loop.start();
       lastDeleted = null;
       // OG23 (T8) : pipette armée, un toucher unique lit la couleur et ne va à aucun outil (ni sélection, ni orbite).
       if (pickDone !== null) {
@@ -1146,6 +1163,8 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     extend(pointerId, samples, predicted) {
       owner.get(pointerId)?.extend(pointerId, samples, predicted);
+      // OH12 : laser tenu immobile, la boucle s'est arrêtée (traînée éteinte) ; un point nouveau la relance.
+      if (fading.active(deps.frames.now())) loop.start();
     },
     close(pointerId, how) {
       const g = owner.get(pointerId);
@@ -1521,6 +1540,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     removePage() {
       leaveAll("page"); // texte ouvert validé sur la page encore présente, sélection vidée
+      fading.clear(); // OH12 (#21)
       return run({ type: "RemovePage", page: pageId }) !== null;
     },
     nextPage() {
