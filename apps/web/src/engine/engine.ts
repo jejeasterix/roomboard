@@ -5,7 +5,7 @@
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
-import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type EraseMode, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
@@ -37,7 +37,6 @@ import { NO_LIVE, type GestureTool, type LeaveReason, type LivePart, type Select
 
 export interface EngineState {
   readonly tool: ToolChoice;
-  readonly eraserMode: EraseMode;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly page: string;
@@ -61,6 +60,8 @@ export interface EngineState {
   /** C10b (F29) : zones fusionnées et cellules ombrées de tous les tableaux de la page montrée, quel que soit l'outil. */
   readonly tableMerges: number;
   readonly tableShades: number;
+  /** personnalisation-3 (DS3) : caches ouverts de la page montrée (`#stage[data-table-opens]`). */
+  readonly tableOpens: number;
   /** État de la barre de format (C7b, R15) : saisie ouverte de l'outil Texte ou Tableau actif ; null sinon. */
   readonly textFormat: FormatState | null;
   /** Couleur du pot (C6a, D16) ; null = « Aucune ». Facultative (PC5) : le moteur la publie toujours. */
@@ -102,7 +103,7 @@ export interface WheelInput {
 export interface ToolFactories {
   /** OG11 : le style courant (`ItemStyle` étend la couleur et l'épaisseur du stylo). */
   pen(ctx: ToolContext, style: () => ItemStyle): GestureTool;
-  eraser(ctx: ToolContext, mode: () => EraseMode): GestureTool;
+  eraser(ctx: ToolContext): GestureTool;
   /** Outils d'édition (lot 4) ; absents : outils inertes (tests du moteur, amorce partielle). */
   select?(ctx: ToolContext): SelectionTool;
   shape?(ctx: ToolContext, kind: ShapeKind, style: () => ItemStyle): GestureTool;
@@ -214,7 +215,6 @@ export interface Engine {
   readonly view: ViewSink;
   tool(): ToolChoice;
   setTool(t: ToolChoice): void;
-  setEraserMode(m: EraseMode): void;
   run(cmd: Command): Change | null;
   /** T37 : plusieurs commandes d'un même changement, une seule étape d'annulation (un annuler les défait toutes, un
    *  rétablir les refait) ; une seule émission. Liste vide : null. Une commande refusée arrête la suite (erreur de l'état). */
@@ -523,7 +523,6 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OG12 T11 : cible surlignée du dernier calque peint (`overlay.bind`). */
   let bindHint: string | null = null;
   let lastOverlay = overlayKey(EMPTY_OVERLAY);
-  let eraserMode: EraseMode = "partial";
   let error: string | null = null;
   /** T18 : élément dont l'éditeur de lien est ouvert ; retombe à null dès qu'il n'est plus l'unique sélection. */
   let linkEditing: string | null = null;
@@ -546,19 +545,21 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Comptes de `#stage[data-table-merges|data-table-shades]` (F29), recalculés quand la version ou la page change (PC12).
    *  OE23 (Q7) : seuls les candidats `table` (kind brut) sont lus, chacun confirmé par sa vue (un mal formé est `unknown`). */
-  let counted = { key: "", merges: 0, shades: 0 };
-  const tableCounts = (): { readonly merges: number; readonly shades: number } => {
+  let counted = { key: "", merges: 0, shades: 0, opens: 0 };
+  const tableCounts = (): { readonly merges: number; readonly shades: number; readonly opens: number } => {
     const key = `${pageId}|${doc.version()}`;
     if (counted.key !== key) {
       let merges = 0;
       let shades = 0;
+      let opens = 0;
       for (const id of doc.elementIdsOfKind(pageId, "table")) {
         const el = doc.element(id);
         if (el?.kind !== "table") continue;
         merges += el.table.merges.length;
         shades += el.table.cells.filter((c) => c.shade !== null).length;
+        opens += el.table.cells.filter((c) => c.open === true && c.shade != null).length;
       }
-      counted = { key, merges, shades };
+      counted = { key, merges, shades, opens };
     }
     return counted;
   };
@@ -630,7 +631,6 @@ export function createEngine(deps: EngineDeps): Engine {
     const units = sel.length === 0 ? { units: 0, grouped: false } : selectionUnits(sel, selectedViews());
     return {
       tool,
-      eraserMode,
       canUndo: doc.canUndo(),
       canRedo: doc.canRedo(),
       page: pageId,
@@ -646,6 +646,7 @@ export function createEngine(deps: EngineDeps): Engine {
       tableCell: tableTool.cellState(),
       tableMerges: tableCounts().merges,
       tableShades: tableCounts().shades,
+      tableOpens: tableCounts().opens,
       textFormat: tool === "text" ? textTool.formatState() : tool === "table" ? tableTool.formatState() : null,
       fillColor,
       fillTolerance,
@@ -918,6 +919,7 @@ export function createEngine(deps: EngineDeps): Engine {
     page: () => pageId,
     camera: () => camera,
     run,
+    runAll,
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
@@ -954,7 +956,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const shapeTool = (k: ShapeKind): GestureTool => deps.tools.shape?.(ctx, k, () => item) ?? inertTool();
   const tools: Record<DrawTool, GestureTool> = {
     pen: deps.tools.pen(ctx, () => item),
-    eraser: deps.tools.eraser(ctx, () => eraserMode),
+    eraser: deps.tools.eraser(ctx),
     select: selectTool,
     rect: shapeTool("rect"),
     ellipse: shapeTool("ellipse"),
@@ -1265,10 +1267,6 @@ export function createEngine(deps: EngineDeps): Engine {
         tool = t;
         requestScene();
       }
-      emit();
-    },
-    setEraserMode(m) {
-      eraserMode = m;
       emit();
     },
     run,
