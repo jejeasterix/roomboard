@@ -303,6 +303,8 @@ try {
     await go("ArrowRight", "3/3", "→ sur la dernière : toujours 3 pages");
     await go("ArrowLeft", "2/3", "← : page 2");
     await go("PageDown", "3/3", "Pg suiv : page 3");
+    await go("PageDown", "3/3", "Pg suiv sur la dernière : toujours 3 pages");
+    check((await page_(page)).split("/")[1] === "3", "S5 : → et Pg suiv sur la dernière page : pageCount inchangé (3)");
     await go("ArrowUp", "2/3", "↑ : page 2");
     await go("PageUp", "1/3", "Pg préc : page 1");
     await page.keyboard.press("Tab");
