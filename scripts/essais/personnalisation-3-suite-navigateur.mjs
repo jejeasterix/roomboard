@@ -362,9 +362,26 @@ async function scenario(page, url, { captures }) {
   check((await attr("data-table-column")) === "Nombre|9|10|100", "S13 : Ctrl+Z annule le tri du bouton en une étape");
 
   // S14 (D21, DS5) : 2 × 3 à en-tête « Mammifères », colonne 0 acceptant « chat, chien » ; « chat » loge, « truite » revient.
-  const c14 = await newTable(RX2, 560, 2, 3);
-  await typeIn(c14(0, 0), "Mammifères");
+  const c14top = await newTable(RX2, 560, 2, 3);
+  await typeIn(c14top(0, 0), "Mammifères");
   await page.keyboard.press("Alt+KeyE");
+  await fr();
+  // OG79 (HS9) : « Mammifères » en gras ne tient pas sur une ligne : l'en-tête fait grandir la ligne 0 ; les lignes du
+  // dessous descendent d'autant (hauteur du tableau lue à la Sélection, moins les deux lignes de 64).
+  await page.click(item("select"));
+  await fr();
+  await mouse.click(...screen(c, origin[0] + RX2, origin[1] + 560 + ROW / 2));
+  await fr();
+  const [, ty0, , ty1] = await boundsOf();
+  await page.keyboard.press("Escape");
+  await page.click(item("table"));
+  await fr();
+  const grown14 = ty1 - ty0 - 3 * ROW;
+  check(grown14 > 0, `S14 (HS9) : En-tête : la ligne 0 grandit pour « Mammifères » en gras (+${Math.round(grown14)})`);
+  const c14 = (row, col) => {
+    const p = c14top(row, col);
+    return row === 0 ? p : [p[0], p[1] + grown14 * c.zoom];
+  };
   await mouse.click(...c14(1, 0));
   await page.keyboard.press("Escape");
   if ((await page.getAttribute('[data-option-head="tableAccept"]', "aria-expanded")) !== "true") await page.click('[data-option-head="tableAccept"]');
@@ -403,9 +420,9 @@ async function scenario(page, url, { captures }) {
   check((await attr("data-version")) === v0 && (await attr("data-bounds")) === before, "S14 : « truite » refusée : revenue à sa place, aucune étape");
   await capture("tableau-tri-apres");
 
-  // OG79 : étiquette d'un clic (boîte de 600) logée au doigt en (0, 0) d'un 2 × 1 dont la case (0, 1) est un cache. À la
+  // OG79 : étiquette d'un clic (boîte de 600) logée au doigt en (0, 0) d'un 2 × 2 dont la case (0, 1) est un cache. À la
   // pose, sa boîte prend la largeur du texte (même étape) : elle ne couvre plus le cache, qu'un toucher ouvre.
-  const c79 = await newTable(RX2, 920, 2, 1);
+  const c79 = await newTable(RX2, 900, 2, 2);
   await typeIn(c79(0, 1), "réponse");
   await page.click('[data-table-action="table-shade"]');
   await fr();
