@@ -5893,6 +5893,8 @@ describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
     const k = back.apply({ type: "AddPage", after: first(back) }).pages[0]!;
     expect(back.page(k)?.grid).toEqual(P1B_GRID);
     expect(() => d.apply({ type: "ApplyGrid", pages: ["absente"], grid: null, newPages: false })).toThrow("page inconnue : absente");
+  });
+});
 
 // OG33 (lot 2b, choix 8) : texte de forme, clé `label` de la forme même (jamais un élément `text` lié par `containerId`) ;
 // le vide retire la clé (jamais `""` ni `null`, GC8) ; même ordre de refus sur les deux cœurs.
