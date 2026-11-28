@@ -188,6 +188,7 @@ export function officeNoConverterHandler(): ImportHandler {
 export function officeSheetNoConverterHandler(sheet: ImportHandler): ImportHandler {
   return {
     id: "office-sheet-sans-convertisseur",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => sheet.detect(head, name),
     ...(sheet.limit ? { limit: sheet.limit } : {}),
