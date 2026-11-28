@@ -166,7 +166,9 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   const toScene = (): void => {
     setOpen(false);
     inside = false;
-    const st = props.stage();
+    // `#stage` n'a pas de tabindex : le focus rendu va au conteneur des scènes (`.rb-stages`), comme T39 (App.tsx).
+    const st = props.mount;
+    if (!st.hasAttribute("tabindex")) st.tabIndex = -1;
     st.focus({ preventScroll: true });
     const active = docOf().activeElement;
     if (active !== st && active instanceof HTMLElement) active.blur();
