@@ -754,6 +754,7 @@ class WasmCoreDocument implements CoreDocument {
             cmd.cell?.[2],
             cmd.sizes.flatMap(([t, a, l]) => [t, a, l]),
             new Float64Array(cmd.sizes.map((s) => s[3])),
+            cmd.boxWidth,
           ),
         );
       case "SetTableLineSizes":
@@ -766,8 +767,10 @@ class WasmCoreDocument implements CoreDocument {
             new Float64Array(cmd.rows.map((r) => r[1])),
           ),
         );
-      case "SetTableOptions":
-        return toChange(this.d.set_table_options(cmd.id, cmd.fit, cmd.header));
+      case "SetTableOptions": {
+        const rows = cmd.rows ?? [];
+        return toChange(this.d.set_table_options(cmd.id, cmd.fit, cmd.header, rows.map(([l]) => l), new Float64Array(rows.map(([, h]) => h))));
+      }
       case "SetCellImage":
         return toChange(this.d.set_cell_image(cmd.id, cmd.row, cmd.col, cmd.from ?? undefined));
       case "SetTableLook": {
