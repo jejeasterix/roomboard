@@ -49,7 +49,7 @@ describe("plein écran de la présentation (T9, M4)", () => {
     const { win, resolve } = fakeWin();
     const port = tauriFullscreen(win);
     const entering = port.enter();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(win.setFullscreen).toHaveBeenCalledWith(true));
     await port.exit();
     resolve();
     expect(await entering).toBe(false);

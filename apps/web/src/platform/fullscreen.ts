@@ -10,6 +10,8 @@ export interface FullscreenPort {
 
 export function webFullscreen(doc: Document): FullscreenPort {
   let ours = false;
+  // T9 (M4) : demande retenue avant l'attente ; une sortie pendant l'attente quitte le plein écran à la résolution.
+  let wanted = false;
   const leaves = new Set<() => void>();
   const onChange = (): void => {
     if (doc.fullscreenElement !== null || !ours) return;
@@ -19,17 +21,26 @@ export function webFullscreen(doc: Document): FullscreenPort {
   doc.addEventListener("fullscreenchange", onChange);
   return {
     async enter() {
+      // Plein écran de l'utilisateur avant la présentation : gardé, jamais quitté par elle.
+      if (doc.fullscreenElement !== null) return true;
       const el = doc.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
       if (doc.fullscreenEnabled !== true || typeof el.requestFullscreen !== "function") return false;
+      wanted = true;
       try {
         await el.requestFullscreen();
-        ours = true;
-        return true;
       } catch {
+        wanted = false;
         return false;
       }
+      if (!wanted) {
+        if (doc.fullscreenElement !== null) await doc.exitFullscreen().catch(() => undefined);
+        return false;
+      }
+      ours = true;
+      return true;
     },
     async exit() {
+      wanted = false;
       const was = ours;
       ours = false;
       if (was && doc.fullscreenElement !== null) await doc.exitFullscreen().catch(() => undefined);
@@ -43,6 +54,7 @@ export function webFullscreen(doc: Document): FullscreenPort {
 
 export function tauriFullscreen(win: Pick<TauriWindow, "setFullscreen" | "isFullscreen" | "onResized">): FullscreenPort {
   let ours = false;
+  let wanted = false; // T9 (M4) : comme `webFullscreen`
   const leaves = new Set<() => void>();
   void win
     .onResized(() => {
@@ -56,15 +68,25 @@ export function tauriFullscreen(win: Pick<TauriWindow, "setFullscreen" | "isFull
     .catch(() => undefined);
   return {
     async enter() {
+      wanted = true;
+      // Fenêtre déjà en plein écran avant la présentation : gardée, jamais quittée par elle.
+      if (await win.isFullscreen().catch(() => false)) return true;
+      if (!wanted) return false;
       try {
         await win.setFullscreen(true);
-        ours = true;
-        return true;
       } catch {
+        wanted = false;
         return false;
       }
+      if (!wanted) {
+        await win.setFullscreen(false).catch(() => undefined);
+        return false;
+      }
+      ours = true;
+      return true;
     },
     async exit() {
+      wanted = false;
       if (!ours) return;
       ours = false;
       await win.setFullscreen(false).catch(() => undefined);
