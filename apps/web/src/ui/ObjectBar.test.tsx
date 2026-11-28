@@ -41,8 +41,9 @@ function setup(v: ObjectBarView = BASE, obs: R4[] | (() => R4[]) = [], opts: { d
   Object.defineProperty(mount, "clientWidth", { value: 1280 });
   Object.defineProperty(mount, "clientHeight", { value: 900 });
   const stage = document.createElement("div");
-  if (opts.detached !== true) stage.tabIndex = -1;
-  else stage.focus = () => undefined; // scène non focalisable (sans tabindex), comme dans l'application construite
+  // Comme dans l'application construite : `#stage` n'a pas de tabindex, donc `stage.focus()` ne fait rien ; le focus rendu va
+  // au conteneur des scènes (`mount`, `.rb-stages`), patron T39 de App.tsx.
+  if (opts.detached === true) stage.focus = () => undefined;
   mount.append(stage);
   document.body.append(mount);
   render(() => <ObjectBar view={view} host={host} engine={() => engine} stage={() => stage} mount={mount} obstacles={() => (typeof obs === "function" ? obs() : obs)} />);
@@ -212,7 +213,8 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     expect(engineKeys).not.toHaveBeenCalled();
     expect([...t.bar().querySelectorAll<HTMLElement>("[data-object-button]")].filter((b) => b.tabIndex === 0)).toHaveLength(1);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(document.activeElement).toBe(t.stage);
+    expect(document.activeElement).toBe(t.mount);
+    expect(document.activeElement).not.toBe(document.body);
     window.removeEventListener("keydown", engineKeys);
   });
   it("D24 : scène dont le document, à la création, n'est pas celui de la page, et sans focus possible : Échap retire quand même le focus de la barre", () => {
@@ -227,10 +229,12 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     const t = setup();
     fireEvent.keyDown(window, { key: "ContextMenu" });
     expect(document.activeElement?.getAttribute("data-selection-action")).toBe("duplicate");
-    t.stage.focus();
+    t.mount.tabIndex = -1;
+    t.mount.focus();
     t.setView({ ...BASE, selection: [], selectionBounds: null });
     fireEvent.keyDown(window, { key: "ContextMenu" });
-    expect(document.activeElement).toBe(t.stage);
+    expect(document.activeElement).toBe(t.mount);
+    expect(document.activeElement).not.toBe(document.body);
   });
   it("D24 : sur « … », ↓ ouvre la liste, ↓ et Entrée jouent ; Échap ferme et rend le focus à « … »", () => {
     const t = setup();
@@ -299,7 +303,8 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     del.focus();
     fireEvent.click(del);
     expect(t.bar().hidden).toBe(true);
-    expect(document.activeElement).toBe(t.stage);
+    expect(document.activeElement).toBe(t.mount);
+    expect(document.activeElement).not.toBe(document.body);
   });
   it("revue 4 (D25) : clic droit ou appui long sur la barre : aucun menu natif", () => {
     const t = setup();
