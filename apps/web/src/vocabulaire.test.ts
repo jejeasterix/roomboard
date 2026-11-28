@@ -2,7 +2,8 @@
 // L'essai lit seulement les textes (chaînes, gabarits, texte JSX, index.html, tauri.conf.json), jamais les commentaires.
 // Une chaîne jamais montrée (identifiant, journal, type MIME) se dispense par `// vocabulaire : <raison>` sur la ligne d'avant.
 // Les violations déjà présentes sont dans `vocabulaire-dette.json` : la dette ne fait que diminuer.
-// Limite connue : les textes écrits en Rust (`crates/`, `src-tauri/src`) ne sont pas lus ; seuls `apps/web/src`, `index.html` et `tauri.conf.json` le sont.
+// OH21 : l'essai lit aussi les chaînes Rust montrées (`crates/*/src`, `apps/desktop/src-tauri/src`), voir `vocabulaire-rust.ts` ;
+// il saute `tests/`, `#[cfg(test)]`, `#[test]`, les commentaires, les attributs, les journaux, `panic!`, `assert!`, `.expect(…)` et les octets.
 // Limite connue : une dispense couvre toute la ligne suivante, pour tous les mots.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -10,19 +11,13 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { Window } from "happy-dom";
 import { beforeAll, describe, expect, it } from "vitest";
+import { extraireTextesRust, fichiersRust, normaliser, type Texte } from "./vocabulaire-rust";
 
 export interface Mot {
   readonly mot: string;
   readonly forme: string;
   readonly raison: string;
   readonly proposition: string;
-}
-export interface Texte {
-  readonly fichier: string;
-  readonly texte: string;
-  readonly ligne: number;
-  /** null : pas de dispense ; "" : dispense sans raison ; sinon la raison. */
-  readonly dispense: string | null;
 }
 export interface Violation {
   readonly fichier: string;
@@ -31,7 +26,6 @@ export interface Violation {
 }
 
 const DISPENSE = /^\s*(?:\/\/|\{?\s*\/\*)\s*vocabulaire\s*:(.*?)\s*(?:\*\/\s*\}?\s*)?$/;
-const normaliser = (s: string): string => s.replace(/\s+/g, " ").trim();
 
 /** Chaînes, gabarits et texte JSX d'un source, sans les commentaires ni les chaînes qui ne sont pas des textes (import, type, clé). */
 export function extraireTextes(source: string, fichier: string): Texte[] {
@@ -253,7 +247,7 @@ function fichiersSource(dossier: string): string[] {
     const chemin = join(dossier, entree.name);
     if (entree.isDirectory()) {
       if (entree.name !== "wasm" && entree.name !== "wasm-formats" && entree.name !== "node_modules") out.push(...fichiersSource(chemin));
-    } else if (/\.tsx?$/.test(entree.name) && !/\.test\.tsx?$/.test(entree.name) && !entree.name.endsWith(".d.ts")) {
+    } else if (/\.tsx?$/.test(entree.name) && !/\.test\.tsx?$/.test(entree.name) && !entree.name.endsWith(".d.ts") && entree.name !== "vocabulaire-rust.ts") {
       out.push(chemin);
     }
   }
@@ -274,6 +268,11 @@ describe("textes visibles de RoomBoard (décision 0340)", () => {
     }
     const html = "apps/web/index.html";
     textes.push(...extraireTextesHtml(readFileSync(join(RACINE, html), "utf8"), html));
+    const crates = readdirSync(join(RACINE, "crates"), { withFileTypes: true }).filter((c) => c.isDirectory());
+    const dossiersRust = [...crates.map((c) => `crates/${c.name}/src`), "apps/desktop/src-tauri/src"];
+    for (const chemin of fichiersRust(RACINE, dossiersRust)) {
+      textes.push(...extraireTextesRust(readFileSync(chemin, "utf8"), relative(RACINE, chemin).replaceAll("\\", "/")));
+    }
     const tauri = "apps/desktop/src-tauri/tauri.conf.json";
     textes.push(...extraireTextesTauri(readFileSync(join(RACINE, tauri), "utf8"), tauri));
     resultat = trouverViolations(textes, mots);
