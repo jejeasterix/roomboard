@@ -329,6 +329,203 @@ mod tests {
         assert_eq!(color(&d), "#16a34a");
     }
 
+    /// OG73 (D3, D4) : case carrée de 40 en monde, coin haut gauche (x, y).
+    fn sq(x: f64, y: f64) -> Vec<f64> {
+        vec![x, y, x + 40.0, y, x + 40.0, y + 40.0, x, y + 40.0]
+    }
+    fn cells(p: &str, id: Option<&str>, rings: Vec<Vec<f64>>, color: Option<&str>) -> Command {
+        Command::Fill {
+            page: p.to_string(),
+            target: FillTarget::Cells {
+                id: id.map(str::to_string),
+                rings,
+            },
+            color: color.map(str::to_string),
+        }
+    }
+    fn rect(d: &mut Document, p: &str) -> String {
+        d.apply(Command::AddShape {
+            page: p.into(),
+            shape: crate::shape::ShapeKind::Rect,
+            x0: 300.0,
+            y0: 300.0,
+            x1: 400.0,
+            y1: 400.0,
+            style: crate::element::StrokeStyle {
+                color: "#000000".into(),
+                width: 4.0,
+            },
+            fill: None,
+            look: crate::element::Look::default(),
+            line: crate::linear::LineInit::default(),
+        })
+        .expect("forme")
+        .ids[0]
+            .clone()
+    }
+
+    /// OG73 (D3, D4, D5) : ensemble neuf au rang 0, sous la forme déjà posée, marqué `cells`, un anneau par case.
+    #[test]
+    fn cells_new_set_at_rank_zero_with_flag() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let r = rect(&mut d, &p);
+        let c = d
+            .apply(cells(
+                &p,
+                None,
+                vec![sq(0.0, 0.0), sq(80.0, 0.0)],
+                Some("#dc2626"),
+            ))
+            .expect("cases");
+        let id = c.ids[0].clone();
+        assert_eq!(c.ids, vec![id.clone()]);
+        assert_eq!(d.element_ids(&p), vec![id.clone(), r]);
+        let v = d.element(&id).expect("vue");
+        assert_eq!(v.kind, "fill");
+        assert_eq!(v.fill.as_ref().map(|f| f.cells), Some(Some(true)));
+        assert_eq!(v.fill.as_ref().map(|f| f.color.clone()), Some("#dc2626".into()));
+        assert_eq!(d.fill_rings(&id).map(|r| r.len()), Some(2 * (1 + 8)));
+    }
+
+    /// OG73 (D4) : réécriture sur place : même id, même rang, anneaux remplacés, une seule étape.
+    #[test]
+    fn cells_rewrite_keeps_rank_and_id_one_step() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let r = rect(&mut d, &p);
+        let id = d
+            .apply(cells(
+                &p,
+                None,
+                vec![sq(0.0, 0.0), sq(80.0, 0.0)],
+                Some("#dc2626"),
+            ))
+            .expect("cases")
+            .ids[0]
+            .clone();
+        let v = d.version();
+        let c = d
+            .apply(cells(
+                &p,
+                Some(&id),
+                vec![sq(0.0, 0.0), sq(80.0, 0.0), sq(0.0, 80.0)],
+                Some("#dc2626"),
+            ))
+            .expect("réécrire");
+        assert_eq!(c.ids, vec![id.clone()]);
+        assert_ne!(d.version(), v);
+        assert_eq!(d.element_ids(&p), vec![id.clone(), r.clone()]);
+        assert_eq!(d.fill_rings(&id).map(|r| r.len()), Some(3 * (1 + 8)));
+        let view = d.element(&id).expect("vue");
+        assert_eq!(view.fill.as_ref().map(|f| (f.w, f.h)), Some((120.0, 120.0)));
+        assert!(d.undo());
+        assert_eq!(d.element_ids(&p), vec![id.clone(), r]);
+        assert_eq!(d.fill_rings(&id).map(|r| r.len()), Some(2 * (1 + 8)));
+        let view = d.element(&id).expect("vue");
+        assert_eq!(view.fill.as_ref().map(|f| (f.w, f.h)), Some((120.0, 40.0)));
+    }
+
+    /// OG73 (D4, D38) : mêmes anneaux, même couleur : aucune étape ; couleur seule changée : une étape.
+    #[test]
+    fn cells_same_rings_same_color_is_no_step() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let rings = vec![sq(0.0, 0.0), sq(80.0, 0.0)];
+        let id = d
+            .apply(cells(&p, None, rings.clone(), Some("#dc2626")))
+            .expect("cases")
+            .ids[0]
+            .clone();
+        let v = d.version();
+        let c = d
+            .apply(cells(&p, Some(&id), rings.clone(), Some("#dc2626")))
+            .expect("même");
+        assert!(c.ids.is_empty());
+        assert_eq!(d.version(), v);
+        let c = d
+            .apply(cells(&p, Some(&id), rings, Some("#16a34a")))
+            .expect("recolorer");
+        assert_eq!(c.ids, vec![id.clone()]);
+        let view = d.element(&id).expect("vue");
+        assert_eq!(view.fill.as_ref().map(|f| f.color.clone()), Some("#16a34a".into()));
+        assert_eq!(view.fill.as_ref().map(|f| f.cells), Some(Some(true)));
+    }
+
+    /// OG73 (D4, D12) : page, couleur, anneaux, plafond, puis id ; un refus n'écrit rien. Une zone C8 n'est jamais
+    /// réécrite en cases.
+    #[test]
+    fn cells_refusals_follow_order() {
+        use crate::fill_element::MAX_CELLS;
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let r = rect(&mut d, &p);
+        let zone_id = d
+            .insert_fill(&p, &[sq(500.0, 500.0)], "#facc15")
+            .expect("zone")
+            .ids[0]
+            .clone();
+        let v = d.version();
+        let bad = |d: &mut Document, c: Command| assert_eq!(d.apply(c), Err(CommandError::BadFill));
+        assert_eq!(
+            d.apply(cells("nope", None, vec![], None)),
+            Err(CommandError::UnknownPage("nope".into()))
+        );
+        assert_eq!(
+            d.apply(cells("nope", None, vec![sq(0.0, 0.0)], Some("#dc2626"))),
+            Err(CommandError::UnknownPage("nope".into()))
+        );
+        bad(&mut d, cells(&p, None, vec![sq(0.0, 0.0)], None));
+        bad(&mut d, cells(&p, None, vec![], Some("#dc2626")));
+        bad(&mut d, cells(&p, None, vec![vec![0.0, 0.0, 40.0, 0.0]], Some("#dc2626")));
+        bad(
+            &mut d,
+            cells(&p, None, vec![vec![0.0, 0.0, 40.0, 0.0, 40.0, 40.0, 0.0]], Some("#dc2626")),
+        );
+        bad(
+            &mut d,
+            cells(&p, None, vec![vec![0.0, 0.0, f64::NAN, 0.0, 40.0, 40.0]], Some("#dc2626")),
+        );
+        bad(
+            &mut d,
+            cells(&p, None, vec![vec![0.0, 0.0, 20.0, 0.0, 40.0, 0.0]], Some("#dc2626")),
+        );
+        let too_many: Vec<Vec<f64>> = (0..=MAX_CELLS).map(|k| sq(k as f64 * 40.0, 0.0)).collect();
+        bad(&mut d, cells(&p, None, too_many, Some("#dc2626")));
+        bad(&mut d, cells(&p, Some("inconnu"), vec![sq(0.0, 0.0)], Some("#dc2626")));
+        bad(&mut d, cells(&p, Some(&r), vec![sq(0.0, 0.0)], Some("#dc2626")));
+        bad(&mut d, cells(&p, Some(&zone_id), vec![sq(0.0, 0.0)], Some("#dc2626")));
+        assert_eq!(d.version(), v);
+        assert_eq!(d.element_ids(&p), vec![r, zone_id]);
+        let max: Vec<Vec<f64>> = (0..MAX_CELLS).map(|k| sq(k as f64 * 40.0, 0.0)).collect();
+        assert!(d.apply(cells(&p, None, max, Some("#dc2626"))).is_ok());
+    }
+
+    /// OG73 (D5, effet de bord 8) : une zone C8 garde sa vue d'avant, sans `cells` (ni en JSON) ; un ensemble porte
+    /// `"cells":true`.
+    #[test]
+    fn cells_zone_fill_view_has_no_cells() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let zone_id = d
+            .insert_fill(&p, &[sq(500.0, 500.0)], "#facc15")
+            .expect("zone")
+            .ids[0]
+            .clone();
+        let zone_view = d.element(&zone_id).expect("vue").fill.expect("fill");
+        assert_eq!(zone_view.cells, None);
+        let json = serde_json::to_string(&zone_view).expect("json");
+        assert!(!json.contains("cells"), "{json}");
+        let id = d
+            .apply(cells(&p, None, vec![sq(0.0, 0.0)], Some("#dc2626")))
+            .expect("cases")
+            .ids[0]
+            .clone();
+        let view = d.element(&id).expect("vue").fill.expect("fill");
+        let json = serde_json::to_string(&view).expect("json");
+        assert!(json.contains("\"cells\":true"), "{json}");
+    }
+
     /// Q10 : cœur construit sans `zone` (pour `formats`, qui n'envoie jamais de commande) : `Zone` = `Background`.
     #[cfg(not(feature = "zone"))]
     #[test]

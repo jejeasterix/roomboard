@@ -1269,4 +1269,55 @@ mod tests {
         assert_eq!(d.fill_rings(&s), None);
         assert_eq!(d.fill_rings("inconnu"), None);
     }
+
+    /// OG73 (D13, effet de bord 13) : la collision suit le dessin, quel que soit le rang. Ensemble de cases remonté au
+    /// sommet par `Restack` (comme une copie, un collage ou « Premier plan ») : le rectangle dessous reste touché ;
+    /// hors du rectangle, la case l'est ; une zone C8 au sommet est touchée avant le rectangle, comme avant. Sous le
+    /// seul rang 0 de la création, (150, 150) rendrait l'ensemble.
+    #[test]
+    fn cells_hit_test_tries_cells_last() {
+        use crate::fill::FillTarget;
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let r = rect_at(&mut d, &p, [100.0, 100.0, 300.0, 300.0]);
+        let rings: Vec<Vec<f64>> = [80.0, 160.0, 240.0]
+            .iter()
+            .flat_map(|y| {
+                [80.0, 160.0, 240.0]
+                    .iter()
+                    .map(move |x| vec![*x, *y, x + 80.0, *y, x + 80.0, y + 80.0, *x, y + 80.0])
+            })
+            .collect();
+        let c = d
+            .apply(Command::Fill {
+                page: p.clone(),
+                target: FillTarget::Cells { id: None, rings },
+                color: Some("#dc2626".into()),
+            })
+            .expect("cases")
+            .ids[0]
+            .clone();
+        assert_eq!(d.element_ids(&p), vec![c.clone(), r.clone()]);
+        assert_eq!(d.hit_test(&p, 150.0, 150.0, 2.0), Some(r.clone()));
+        d.apply(Command::Restack {
+            ids: vec![c.clone()],
+            to: 1,
+        })
+        .expect("au sommet");
+        assert_eq!(d.element_ids(&p), vec![r.clone(), c.clone()]);
+        assert_eq!(d.hit_test(&p, 150.0, 150.0, 2.0), Some(r.clone()));
+        assert_eq!(d.hit_test(&p, 90.0, 200.0, 2.0), Some(c.clone()));
+        let z = d
+            .insert_fill(
+                &p,
+                &[vec![200.0, 200.0, 280.0, 200.0, 280.0, 280.0, 200.0, 280.0]],
+                "#facc15",
+            )
+            .expect("zone")
+            .ids[0]
+            .clone();
+        assert_eq!(d.hit_test(&p, 250.0, 250.0, 2.0), Some(z));
+        assert_eq!(d.hit_test(&p, 150.0, 150.0, 2.0), Some(r));
+        assert_eq!(d.hit_test(&p, 90.0, 200.0, 2.0), Some(c));
+    }
 }
