@@ -2,8 +2,8 @@
 # Règle de charge de la VM (OG87, OG98), sourcée par scripts/verifier.sh : le script la tient seul, sans dépendre d'un brief.
 #   1. un des verrous ROOMBOARD_VERROUS (le premier libre), ou, s'ils sont tous pris et que la charge sur 5 min est
 #      sous ROOMBOARD_CHARGE_MAX_3 (10), le verrou de réserve ROOMBOARD_VERROU_3 (vide : pas de réserve) ; sinon attente
-#      bloquante de ROOMBOARD_ATTENTE_S secondes sur l'un, puis sur l'autre, en alternance (le 3 seulement si la charge
-#      est sous 10 au début de l'attente, et rendu aussitôt si elle ne l'est plus quand il s'ouvre) ;
+#      bloquante de ROOMBOARD_ATTENTE_S secondes sur un verrou, puis sur le suivant, à tour de rôle (le 3 n'entre dans
+#      un tour que si la charge est alors sous 10, et il est rendu aussitôt si elle ne l'est plus quand il s'ouvre) ;
 #      un verrou déjà tenu par un processus ancêtre (`flock …-N.lock bash scripts/verifier.sh`, N = 1, 2 ou 3) est
 #      reconnu et gardé : ni blocage sur lui, ni second verrou ;
 #   2. puis une charge sur 5 min sous ROOMBOARD_CHARGE_MAX (lue dans ROOMBOARD_CHARGE_FICHIER, /proc/loadavg) ;
@@ -12,7 +12,7 @@
 # `sysctl -n vm.loadavg` ; cargo à la moitié des cœurs (2 au moins).
 # Exécuté directement (`bash scripts/regle-charge.sh <commande>`), il lance la commande sous la règle (essais).
 
-regle_charge_herite() { # affiche le verrou de ROOMBOARD_VERROUS que ce processus ou un ancêtre a ouvert ; faux sinon.
+regle_charge_herite() { # affiche le verrou (ROOMBOARD_VERROUS ou ROOMBOARD_VERROU_3) que ce processus ou un ancêtre a ouvert ; faux sinon.
   # Un seul parcours, sans fork (`-ef` compare les inodes, `read` lit PPid) : sous nice 19 sur une VM chargée, un fork coûte.
   local pid=$$ fd v cle val _
   while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do

@@ -57,23 +57,24 @@ echo "$out" | grep -q "TENU=$T/c.lock" || ko "deux pris, charge 5 : ROOMBOARD_VE
 libre "$T/c.lock" || ko "deux pris, charge 5 : c.lock encore tenu après la fin"
 
 # 3 ter (OG98). Les trois pris, charge 5 : attente sur le 3 ; la charge passe à 12 avant qu'il s'ouvre : il est rendu.
-#    Le tour d'attente passe par a, b puis c (2 s chacun) : c est lâché dès que l'attente sur lui est annoncée.
+#    Le tour d'attente passe par a, b puis c (5 s chacun) : c est lâché dès que l'attente sur lui est annoncée ; 5 s
+#    laissent la marge à un essai en nice 19 sur une VM chargée.
 kill "$porteur_a" 2>/dev/null; wait "$porteur_a" 2>/dev/null
 tenir "$T/a.lock" 60; porteur_a=$porteur
 tenu_par "$T/a.lock" || ko "fond : a.lock non pris"
 lacher=$T/lacher
 ( exec 8>>"$T/c.lock"; flock 8; while [ ! -e "$lacher" ]; do sleep 0.05; done ) 9>&- & pids+=($!)
 tenu_par "$T/c.lock" || ko "fond : c.lock non pris"
-ROOMBOARD_ATTENTE_S=2 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie" 2>&1 9>&- & pids+=($!); attendeur=$!
-for _ in $(seq 400); do grep -q "attente de $T/c.lock" "$T/sortie" && break; sleep 0.05; done
+ROOMBOARD_ATTENTE_S=5 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie" 2>&1 9>&- & pids+=($!); attendeur=$!
+for _ in $(seq 600); do grep -q "attente de $T/c.lock" "$T/sortie" && break; sleep 0.05; done
 grep -q "attente de $T/c.lock" "$T/sortie" || ko "trois pris, charge 5 : pas d'attente sur c.lock ($(cat "$T/sortie"))"
 echo "0.50 12.00 1.50 1/100 1" > "$T/loadavg"
 touch "$lacher"
 for _ in $(seq 100); do grep -q "ouvert, mais charge" "$T/sortie" && break; sleep 0.1; done
 grep -q "$T/c.lock ouvert, mais charge sur 5 min ≥ 10, rendu" "$T/sortie" || ko "charge remontée : c.lock non rendu ($(cat "$T/sortie"))"
 grep -q "verrou pris ($T/c.lock)" "$T/sortie" && ko "charge remontée : entré par c.lock"
+libre "$T/c.lock" || ko "charge remontée : c.lock encore tenu" # avant l'arrêt de l'attendeur, qui rendrait tout
 kill "$attendeur" 2>/dev/null; wait "$attendeur" 2>/dev/null
-libre "$T/c.lock" || ko "charge remontée : c.lock encore tenu"
 
 # 3 quater (OG98). Verrou 3 hérité, a et b pris : ni blocage, ni second verrou.
 debut=$SECONDS
