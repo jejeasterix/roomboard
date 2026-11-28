@@ -30,6 +30,19 @@ export const iwbRaw3 = () =>
     .map((n) => `<svg:page id="page${n}"><svg:text x="10" y="40" font-size="30">Page ${n}</svg:text><svg:rect x="10" y="100" width="${50 * n}" height="40" fill="green"/></svg:page>`)
     .join("")}</svg:pageset></svg:svg></iwb>`;
 
+/** OG89 (S2) : .iwb SVG brut, cadre 600 × 1000 (portrait) : quatre chemins C/Q fermés et remplis, un chemin ouvert, un
+ *  rectangle à rx, un texte centré : 7 objets, 5 courbes approchées. */
+export const iwbChemins = () =>
+  `${IWB_HEAD}<svg:svg viewbox="0 0 600 1000"><svg:pageset><svg:page id="p1">` +
+  '<svg:path d="M50 50 C100 0 150 100 200 50 L200 150 L50 150 Z" fill="#ff0000"/>' +
+  '<svg:path d="M250 50 Q300 0 350 50 L300 150 Z" fill="#00aa00" stroke="#000000" stroke-width="2"/>' +
+  '<svg:path d="M400 50 C450 20 500 80 550 50 Q560 120 480 150 Z" fill="#0000ff"/>' +
+  '<svg:path d="M50 200 Q125 170 200 200 L125 300 Z" fill="#ffaa00"/>' +
+  '<svg:path d="M250 200 C300 250 350 150 400 200" fill="none" stroke="#333333" stroke-width="3"/>' +
+  '<svg:rect x="50" y="350" width="200" height="100" rx="12" fill="#cccccc" stroke="#000000"/>' +
+  '<svg:textarea x="50" y="500" width="400" height="60" font-size="24" fill="#000000" text-align="center">Titre centré</svg:textarea>' +
+  "</svg:page></svg:pageset></svg:svg></iwb>";
+
 /** S3 : .ubz (fond noir, trait à pression, polyligne, texte OpenBoard, image, règle) : 4 objets. */
 export function ubzZip(zip) {
   const html = '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"><html><body style="font-size:32pt; color:#ffffff;"><p>Texte OpenBoard</p></body></html>';

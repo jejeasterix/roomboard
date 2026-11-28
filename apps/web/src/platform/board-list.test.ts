@@ -3,6 +3,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import * as boardFiles from "../app/board-files";
 import * as boardIo from "../app/board-io";
+import type { Matrix } from "../core/api";
 import type * as ArchivePath from "./archive-path";
 import {
   BOARD_BAD_LIST_PREFIX, BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, BOARD_OP, decodeBoardList, encodeBoardList, hexOf, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, rgbOf, SKIPPED_LABEL,
@@ -81,5 +82,80 @@ describe("board-list (OF13, D6)", () => {
   it("feuille : n'importe que des types de core/api", () => {
     const imports = ts.preProcessFile(readFileSync(new URL("./board-list.ts", import.meta.url), "utf8"), true, true).importedFiles.map((f) => f.fileName);
     expect(imports).toEqual(["../core/api"]);
+  });
+});
+
+/** Flux témoin W2 et grammaire DA1 (OG89), recopiés de `crates/roomboard-formats/src/board.rs` (fixtures) : parité. */
+const ID: Matrix = [1, 0, 0, 1, 0, 0];
+const W2_OPS = [
+  1, 10, 1,
+  11, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 255, 0, 0, 3, 0, 0, 100, 0, 50, 80,
+  3, 4, 1, 0, 0, 1, 0, 0, 10, 10, 110, 60, 0, 0, 255, 2, 0, 0, 0, 0,
+  5, 1, 0, 0, 1, 0, 0, 0, 100, 200, 40, 24, 0, 0, 0, 1, 0, 0, 0, -1, -1, -1, -1, 12, 1,
+  5, 1, 0, 0, 1, 0, 0, 0, 200, 200, 40, 24, 0, 0, 0, 1, 1, 0, 0, -1, -1, -1, -1, 12, 2,
+  1,
+];
+const W2_TEXTS = ["Titre", "Droite"];
+const W2_PAGES: BoardListPage[] = [
+  {
+    background: null,
+    portrait: true,
+    objects: [
+      { kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#ff0000", points: [0, 0, 100, 0, 50, 80] },
+      { kind: "shape", shape: "rect", round: true, m: ID, x0: 10, y0: 10, x1: 110, y1: 60, color: "#0000ff", width: 2, fill: null },
+      { kind: "text", m: ID, x: 0, y: 100, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: "Titre", attrs: {} }], align: "center" },
+      { kind: "text", m: ID, x: 0, y: 200, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: "Droite", attrs: {} }], align: "right" },
+    ],
+  },
+  { background: null, objects: [] },
+];
+const TEXT = [5, 1, 0, 0, 1, 0, 0, 0, 0, 10, 10, 16, 0, 0, 0, 1, 0, 0, 0, -1, -1, -1, -1];
+const TEXT0 = [5, 1, 0, 0, 1, 0, 0, 0, 0, 10, 10, 16, 0, 0, 0, 0];
+const RECT = [3, 0, 1, 0, 0, 1, 0, 0, 0, 0, 10, 10, 0, 0, 0, 1, 0, 0, 0, 0];
+const POLY_HEAD = [11, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+const SHAPE5 = RECT.map((v, i) => (i === 1 ? 5 : v));
+const W2_ACCEPTED = [W2_OPS, [1, 10, 1, 2, 0, 0, 0], [1, ...TEXT0, 12, 1]];
+const W2_REFUSED = [
+  [10, 1],
+  [1, 2, 0, 0, 0, 10, 1],
+  [1, ...RECT, 10, 1],
+  [1, 10, 1, 10, 1],
+  [1, 10, 0],
+  [1, 10, 2],
+  [1, 12, 1],
+  [1, 7, 8, 12, 1],
+  [1, ...RECT, 12, 1],
+  [1, ...TEXT, 12, 1, 12, 2],
+  [1, ...TEXT, 12, 0],
+  [1, ...TEXT, 12, 3],
+  [1, ...SHAPE5],
+  [1, ...POLY_HEAD, 0],
+  [1, ...POLY_HEAD, 1, 0, 0],
+  [1, ...POLY_HEAD, 2, 0, 0, 10, 0],
+  [1, ...POLY_HEAD, 1_000_001],
+];
+
+describe("board-list : OG89 (DA1)", () => {
+  it("OG89 : flux témoin W2 : decodeBoardList rend les pages attendues (parité avec board.rs)", () => {
+    expect(decodeBoardList(W2_OPS, W2_TEXTS)).toEqual(W2_PAGES);
+  });
+  it("OG89 : flux témoin W2 : encodeBoardList(W2) rend les mêmes nombres et les mêmes textes", () => {
+    const l = encodeBoardList(W2_PAGES);
+    expect(Array.from(l.ops)).toEqual(W2_OPS);
+    expect(l.texts).toEqual(W2_TEXTS);
+  });
+  it("OG89 : grammaire DA1 : mêmes flux acceptés et fautifs que board.rs", () => {
+    for (const ops of W2_ACCEPTED) expect(() => decodeBoardList(ops, W2_TEXTS), JSON.stringify(ops)).not.toThrow();
+    for (const ops of W2_REFUSED) expect(() => decodeBoardList(ops, W2_TEXTS), JSON.stringify(ops)).toThrow(/^liste de tableau invalide : /);
+    expect(decodeBoardList([1, 10, 1, 2, 0, 0, 0], [])).toEqual([{ background: "#000000", portrait: true, objects: [] }]);
+    expect(decodeBoardList([1, ...TEXT0, 12, 1], [])[0]!.objects[0]).toMatchObject({ kind: "text", spans: [], align: "center" });
+  });
+  it("OG89 : objets neutres : aucun champ neuf décodé, aucun code neuf écrit", () => {
+    const back = decodeBoardList(encodeBoardList(pages).ops, encodeBoardList(pages).texts);
+    // Strict : une clé neuve posée à `undefined` (`align`, `round`, `portrait`) est une faute (D5), `toEqual` l'ignorerait.
+    expect(back).toStrictEqual(pages);
+    expect(back.some((p) => "portrait" in p)).toBe(false);
+    expect(Array.from(encodeBoardList([{ background: null, objects: [] }]).ops)).toEqual([1]);
+    expect(Array.from(encodeBoardList([{ background: null, objects: [{ kind: "shape", shape: "ellipse", round: true, m: ID, x0: 0, y0: 0, x1: 1, y1: 1, color: "#000000", width: 1, fill: null }] }]).ops)[2]).toBe(1);
   });
 });
