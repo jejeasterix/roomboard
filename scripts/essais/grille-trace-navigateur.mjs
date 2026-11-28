@@ -92,12 +92,12 @@ async function shot(page, tag, name, around) {
   mkdirSync(OUT, { recursive: true });
   const vp = page.viewportSize();
   const box = await stageBox(page);
-  const m = 110;
+  // Marges : le HUD se pose en haut à droite du dernier sommet (boutons de 48 px), la pastille témoin 72 px au-dessus du doigt.
   const xs = around.map((p) => p[0] + box.x);
   const ys = around.map((p) => p[1] + box.y);
-  const x = Math.max(0, Math.floor(Math.min(...xs) - m));
-  const y = Math.max(0, Math.floor(Math.min(...ys) - m));
-  const clip = { x, y, width: Math.min(vp.width - x, Math.ceil(Math.max(...xs) + m - x)), height: Math.min(vp.height - y, Math.ceil(Math.max(...ys) + m - y)) };
+  const x = Math.max(0, Math.floor(Math.min(...xs) - 110));
+  const y = Math.max(0, Math.floor(Math.min(...ys) - 150));
+  const clip = { x, y, width: Math.min(vp.width - x, Math.ceil(Math.max(...xs) + 240 - x)), height: Math.min(vp.height - y, Math.ceil(Math.max(...ys) + 110 - y)) };
   const file = join(OUT, `${tag}-${name}.png`);
   await page.screenshot({ path: file, clip });
   console.log(`capture : ${file}`);
@@ -145,7 +145,7 @@ async function scenario(browser, base, tag, size, tmp) {
   await choose(page, "doigt", "background", FILL);
 
   // S1 — un L au doigt : 3 cases à droite, 2 cases en bas.
-  const a = home(0, 1);
+  const a = home(0, 2);
   const l0 = at(a, 0, 0), l1 = at(a, 3, 0), l2 = at(a, 3, 2);
   const endL = await path(page, cdp, [[l0[0] + 2, l0[1] + 2], l1], { hold: true });
   const lab1 = await label(page);
@@ -171,7 +171,7 @@ async function scenario(browser, base, tag, size, tmp) {
   check(open(s.elements).length === 1, "S1 : Ctrl+Y rend le L");
 
   // S2 — un escalier fermé et rempli : 1 case à droite, 1 en bas, trois fois, puis retour le long du bord.
-  const b = home(0, 5);
+  const b = home(0, 6);
   const st = [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2], [3, 3], [0, 3], [0, 0]].map(([i, j]) => at(b, i, j));
   const endS = await path(page, cdp, st, { hold: true });
   await shot(page, tag, "halo", [st[0], st[6]]);
@@ -257,7 +257,7 @@ async function scenario(browser, base, tag, size, tmp) {
   await waitAttr(page, "data-tool", "select");
   await page.keyboard.press("9");
   await waitAttr(page, "data-tool", "trace");
-  const c = home(7, 1);
+  const c = home(7, 2);
   const t = [at(c, 0, 0), at(c, 3, 0), at(c, 3, 2)];
   const openBefore = open((await saved(page, tmp, `${tag}-s7-avant.roomboard`)).elements).length;
   for (const p of t) await tapStage(page, p);
