@@ -217,6 +217,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   diamond: "diamond",
   ellipse: "ellipse",
   line: "line",
+  trace: "waypoints", // OG71 (D21)
   arrow: "arrow",
   text: "text",
   table: "table",
