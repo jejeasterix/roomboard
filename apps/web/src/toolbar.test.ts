@@ -97,12 +97,12 @@ describe("profil de barre (T83, usage § 8)", () => {
   it("outil inconnu gardé, masqué, réécrit tel quel", () => {
     const json = base();
     const items = ((json.toolbars as any[])[0].groups[0].items as unknown[]);
-    items.push({ id: "laser", kind: "tool", tool: "laser", label: "Laser" });
+    items.push({ id: "tampon", kind: "tool", tool: "tampon", label: "Laser" });
     const { profile, warnings } = ok(json);
-    expect(warnings).toContain("outil inconnu masqué : laser");
-    expect(profile.toolbars[0]!.groups[0]!.items.map((i) => i.id)).toContain("laser");
+    expect(warnings).toContain("outil inconnu masqué : tampon");
+    expect(profile.toolbars[0]!.groups[0]!.items.map((i) => i.id)).toContain("tampon");
     expect(visibleItems(noNav(profile.toolbars[0]!), ALL).map((i) => i.id)).toEqual(["pen", "undo"]);
-    expect(JSON.stringify(serializeProfile(profile))).toContain('"tool":"laser"');
+    expect(JSON.stringify(serializeProfile(profile))).toContain('"tool":"tampon"');
   });
 
   it("action inconnue gardée et masquée", () => {
@@ -163,7 +163,7 @@ describe("profil de barre (T83, usage § 8)", () => {
     const json = base();
     (json.toolbars as any[])[0].groups = [
       { id: "a", items: [{ id: "s0", kind: "separator", label: "" }, { id: "pen", kind: "tool", tool: "pen", label: "Stylo" }] },
-      { id: "b", items: [{ id: "s1", kind: "separator", label: "" }, { id: "laser", kind: "tool", tool: "laser", label: "L" }, { id: "s2", kind: "separator", label: "" }] },
+      { id: "b", items: [{ id: "s1", kind: "separator", label: "" }, { id: "tampon", kind: "tool", tool: "tampon", label: "L" }, { id: "s2", kind: "separator", label: "" }] },
       { id: "c", items: [{ id: "undo", kind: "action", action: "undo", label: "Annuler" }, { id: "s3", kind: "separator", label: "" }] },
     ];
     expect(visibleItems(noNav(ok(json).profile.toolbars[0]!), ALL).map((i) => i.id)).toEqual(["pen", "s1", "undo"]);
@@ -182,7 +182,7 @@ describe("profil de barre (T83, usage § 8)", () => {
   });
 
   it("tables : chaque outil du moteur a son entrée ; actions de l'ancienne barre présentes", () => {
-    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "hand", "line", "pen", "rect", "select", "table", "text"]);
+    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "hand", "laser", "line", "pen", "rect", "select", "table", "text"]);
     for (const a of ["undo", "redo", "page-prev", "page-next", "page-add", "page-remove", "page-insert-file", "fit-page", "file-new", "file-open", "file-save", "file-save-as", "settings", "profiles", "grid"]) {
       expect(ACTION_TABLE[a], a).toBeDefined();
     }
@@ -316,7 +316,7 @@ describe("C1 : modèle du profil (P2-P4, P10, P33)", () => {
   it("isKnownItem : outil, action ou capacité inconnus → faux ; séparateur → vrai", () => {
     const it0 = { id: "x", label: "X", requires: [], rest: {} } as const;
     expect(isKnownItem({ ...it0, kind: "tool", tool: "pen" })).toBe(true);
-    expect(isKnownItem({ ...it0, kind: "tool", tool: "laser" })).toBe(false);
+    expect(isKnownItem({ ...it0, kind: "tool", tool: "tampon" })).toBe(false);
     expect(isKnownItem({ ...it0, kind: "action", action: "minuteur" })).toBe(false);
     expect(isKnownItem({ ...it0, kind: "action", action: "undo", requires: ["projector" as never] })).toBe(false);
     expect(isKnownItem({ ...it0, kind: "dropzone", requires: ["dropPaths"] })).toBe(true);

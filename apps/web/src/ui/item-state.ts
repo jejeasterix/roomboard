@@ -49,6 +49,10 @@ export interface ToolbarView {
   readonly annotation?: AnnotationView;
   /** OG69 (G4, G5) : aimant de la grille de la page montrée ; absent : page sans grille. */
   readonly magnet?: boolean;
+  /** OH12 (#22) : effacement de l'encre en cours ; absent : l'encre dure. */
+  readonly inkFade?: "off" | "3" | "10" | "30" | "next";
+  /** OH12 (O4) : présentation en cours ; absent : non. */
+  readonly presenting?: boolean;
 }
 /** Compteur « 2 / 5 » de la barre d'outils (action `page-number`). */
 export const pagesLabel = (v: { readonly pageIndex: number; readonly pageCount: number }): string => `${v.pageIndex + 1} / ${v.pageCount}`;
@@ -103,6 +107,9 @@ export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<I
   "table-shade": (v) => ({ disabled: !v.tableCell }),
   "table-header": (v) => ({ disabled: !v.tableCell, pressed: v.tableCell?.header === true }),
   "table-unshade": (v) => ({ disabled: v.tableCell?.shaded !== true }),
+  // OH12 : Présenter enfoncé pendant la présentation (grisé en annotation par offInAnnotation, #34).
+  present: (v) => ({ pressed: v.presenting === true }),
+  "ephemeral-pen": (v) => ({ pressed: v.tool === "pen" && v.inkFade !== undefined && v.inkFade !== "off" }),
 };
 
 type Rule = (item: ToolItem, v: ToolbarView) => Partial<ItemState>;
@@ -110,7 +117,10 @@ type Rule = (item: ToolItem, v: ToolbarView) => Partial<ItemState>;
 const BY_KIND: Readonly<Record<ToolItem["kind"], Rule>> = {
   tool: (item, v) => {
     const entry = item.tool !== undefined && Object.hasOwn(TOOL_TABLE, item.tool) ? TOOL_TABLE[item.tool] : undefined;
-    return { pressed: entry !== undefined && v.tool === entry.choice };
+    const pressed = entry !== undefined && v.tool === entry.choice;
+    // OH12 (#22) : l'encre qui s'efface se voit sur le bouton Stylo (nom et icône).
+    const fading = item.tool === "pen" && v.inkFade !== undefined && v.inkFade !== "off";
+    return fading ? { pressed, label: "Stylo éphémère", icon: "pen-fade" } : { pressed };
   },
   action: (item, v) => {
     const rule = item.action !== undefined && Object.hasOwn(ACTION_STATE, item.action) ? ACTION_STATE[item.action] : undefined;
