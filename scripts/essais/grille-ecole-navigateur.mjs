@@ -185,14 +185,14 @@ async function desktop(browser, base) {
   await touch(page, cdp, tile("millimetre"));
   check((await checked(page, "sub")) === "10" && (await checked(page, "kind")) === "squares", "G6, G8 : Millimétré = carreaux 1 cm, sous-division 10");
 
-  // G9 — « Afficher la grille » coupé : rien de peint, l'aimant reste ; « Au-dessus des objets ».
+  // G9 — « Afficher la grille » coupé : rien de peint, l'aimant reste ; « Grille par-dessus les dessins et les images ».
   await touch(page, cdp, tile("grands-carreaux"));
   for (const k of ["above", "visible"]) {
     const b = await box(page, field(k));
     check(b.height >= 48, `G9 : interrupteur ${k} haut de ${b.height} px (≥ 48)`);
   }
   await touch(page, cdp, field("above"));
-  check((await page.getAttribute(field("above"), "aria-checked")) === "true", "G9 : « Au-dessus des objets » au doigt");
+  check((await page.getAttribute(field("above"), "aria-checked")) === "true", "G9 : « Grille par-dessus les dessins et les images » au doigt");
   await page.focus(field("above"));
   await page.keyboard.press(" ");
   await settle(page);
@@ -267,7 +267,7 @@ async function desktop(browser, base) {
   await settle(page);
   const none = await looks();
   check(none.every((l) => !l?.includes("seyes")), `G10 : une seule annulation retire le Seyès des trois pages (${none.join(" ; ")})`);
-  // « Les nouvelles », au clavier : Ctrl+Maj+' ouvre, Tab jusqu'aux pastilles, flèches, Entrée.
+  // « Nouvelles pages », au clavier : Ctrl+Maj+' ouvre, Tab jusqu'aux pastilles, flèches, Entrée.
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
   await page.keyboard.press("Control+Shift+Quote");
   await page.waitForSelector(PANEL, { state: "visible", timeout: 15000 });
@@ -276,7 +276,7 @@ async function desktop(browser, base) {
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await settle(page);
-  check((await checked(page, "target")) === "new" && ((await page.textContent(field("target-hint"))) ?? "").includes("ajoutée ensuite"), "G10 : flèches : « Les nouvelles »");
+  check((await checked(page, "target")) === "new" && ((await page.textContent(field("target-hint"))) ?? "").includes("ajoutée ensuite"), "G10 : flèches : « Nouvelles pages »");
   const v4 = await version(page);
   await page.keyboard.press("Enter");
   await settle(page);

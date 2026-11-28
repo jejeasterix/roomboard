@@ -74,7 +74,7 @@ export type GridTarget = "page" | "all" | "new";
 export const TARGET_OPTIONS: readonly RadioOption<GridTarget>[] = Object.freeze([
   { value: "page", label: "Cette page" },
   { value: "all", label: "Toutes les pages" },
-  { value: "new", label: "Les nouvelles" },
+  { value: "new", label: "Nouvelles pages" },
 ]);
 export const TARGET_HINTS: Readonly<Record<GridTarget, string>> = Object.freeze({
   page: "",
@@ -359,11 +359,11 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
             />
           </fieldset>
           <GridSwitch name="snap" label="Magnétisme" on={draft().snap} disabled={draft().kind === "none"} toggle={() => edit(withSnap(draft(), !draft().snap))} />
-          <GridSwitch name="above" label="Au-dessus des objets" on={draft().above ?? false} disabled={off()} toggle={() => edit(withAbove(draft(), !(draft().above ?? false)))} />
+          <GridSwitch name="above" label="Grille par-dessus les dessins et les images" on={draft().above ?? false} disabled={off()} toggle={() => edit(withAbove(draft(), !(draft().above ?? false)))} />
           <GridSwitch name="visible" label="Afficher la grille" on={draft().visible ?? true} disabled={off()} toggle={() => edit(withVisible(draft(), !(draft().visible ?? true)))} />
           <Show when={draft().visible === false && draft().snap}>
             <p class="rb-grid-note" data-grille="hidden-snap">
-              Grille cachée : les objets s'aimantent encore à ses nœuds.
+              Grille cachée : les formes tracées se calent encore sur ses lignes.
             </p>
           </Show>
         </div>

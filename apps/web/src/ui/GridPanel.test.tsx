@@ -332,7 +332,7 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(last(preview)?.above).toBe(true);
     tick(q("visible"), false);
     expect([last(preview)?.visible, last(preview)?.snap]).toEqual([false, true]);
-    expect(q("hidden-snap").textContent).toContain("aimantent");
+    expect(q("hidden-snap").textContent).toContain("se calent encore");
     choose(q("kind"), "seyes");
     expect(q<HTMLFieldSetElement>("sub").disabled).toBe(true);
     expect(last(preview)?.levels).toHaveLength(1);
