@@ -165,8 +165,8 @@ describe("lettres des outils", () => {
 });
 
 describe("OG41 : barre de l'objet", () => {
-  it("OG41 (D24) : Maj+F10 ou Menu : « Barre de l'objet », groupe Édition", () => {
-    expect(SHORTCUTS.find((x) => x.id === "object-bar")).toEqual({ id: "object-bar", group: "Édition", label: "Barre de l'objet", keys: "Maj+F10, Menu" });
+  it("OG41 (D24) : Maj+F10 ou Menu : « Barre de l'élément », groupe Édition (décision 0340 : pas « objet »)", () => {
+    expect(SHORTCUTS.find((x) => x.id === "object-bar")).toEqual({ id: "object-bar", group: "Édition", label: "Barre de l'élément", keys: "Maj+F10, Menu" });
   });
 });
 

@@ -45,7 +45,7 @@ export interface ObjectBarProps {
   /** Obstacles de l'interface, px de la fenêtre (`getBoundingClientRect`). */
   readonly obstacles: Accessor<readonly Rect[]>;
 }
-export const OBJECT_BAR_LABEL = "Actions de l'objet";
+export const OBJECT_BAR_LABEL = "Actions de l'élément";
 export const MORE_LABEL = "Plus d'actions";
 
 /** ← → Début Fin dans la barre, sans bouclage. */

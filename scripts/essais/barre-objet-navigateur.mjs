@@ -239,12 +239,12 @@ try {
     check((await attr(page, "data-bounds")) === b0, "S7 : → dans la barre : l'objet ne bouge pas");
     const role = await page.getAttribute(BAR, "role");
     const label = await page.getAttribute(BAR, "aria-label");
-    check(role === "toolbar" && label === "Actions de l'objet", "S7 : annoncée « Actions de l'objet, barre d'outils »");
+    check(role === "toolbar" && label === "Actions de l'élément", "S7 : annoncée « Actions de l'élément, barre d'outils »");
     await page.keyboard.press("Escape");
     check(await page.evaluate(() => document.activeElement?.matches("main.rb-stages") === true), "S7 : Échap rend le focus à la scène (conteneur .rb-stages, jamais body)");
     await page.keyboard.press("?");
     await frames(page);
-    check((await page.locator('[data-shortcut-id="object-bar"]').count()) === 1, "S7 : l'Aide liste « Barre de l'objet · Maj+F10 »");
+    check((await page.locator('[data-shortcut-id="object-bar"]').count()) === 1, "S7 : l'Aide liste « Barre de l'élément · Maj+F10 »");
   });
 
   // S8 — tableau supprimé par la barre ; coller depuis l'îlot contextuel.
