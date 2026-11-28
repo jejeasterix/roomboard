@@ -205,19 +205,19 @@ async function scenario(page, url, { captures, tmp }) {
   await waitFor(`${OUTILS}[data-dock="top"]`);
   check((await activeProfile()) === "futur", "1.2 importé : profil futur actif");
   check(
-    (await count(item("laser"))) === 0 && (await count(item("minuteur"))) === 0 && (await count(item("pen"))) === 1,
+    (await count(item("tampon"))) === 0 && (await count(item("minuteur"))) === 0 && (await count(item("pen"))) === 1,
     "1.2 : l'outil et l'action inconnus ne sont pas dans la barre",
   );
   await command("edit");
   await waitFor("[data-profile-editor]");
-  check((await count('[data-edit-item="laser"][data-unknown]')) === 1, "1.2 : l'élément inconnu est grisé dans l'éditeur");
+  check((await count('[data-edit-item="tampon"][data-unknown]')) === 1, "1.2 : l'élément inconnu est grisé dans l'éditeur");
   await page.click('button[data-edit="close"]');
   await gone("[data-profile-editor]");
   const futur = await exportTo("futur.rbprofile");
   const back = JSON.parse(await readFile(futur.file, "utf8"));
   const items = back.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items));
   check(
-    items.some((i) => i.id === "laser" && i.tool === "laser") && back.theme === "sombre" && back.minor === 2 && back.toolbars[0].couleur === "bleu",
+    items.some((i) => i.id === "tampon" && i.tool === "tampon") && back.theme === "sombre" && back.minor === 2 && back.toolbars[0].couleur === "bleu",
     "1.2 réexporté : élément et clés inconnus toujours là, minor 2",
   );
 
