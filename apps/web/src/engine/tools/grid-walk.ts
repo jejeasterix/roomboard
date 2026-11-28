@@ -4,8 +4,9 @@
  * pur : le nœud visé vient toujours du cœur (`magnetPoint`) ; ce module ne calcule jamais le nœud le plus proche.
  */
 import type { GridLevel, GridView } from "../../core/api";
+import type { Pt } from "../../core/shapes";
 
-export type Pt = readonly [number, number];
+export type { Pt };
 export type Dir = "up" | "down" | "left" | "right";
 /** Réseau d'accroche (D10), calqué sur `snap_level` (`crates/roomboard-core/src/grid.rs:295-311`) : nœuds à deux axes
  *  (carreaux, points, Seyès), nœuds isométriques, ou rangées où seul y accroche (lignes, portée). */
@@ -20,7 +21,7 @@ export const FREE_STEP = 10;
 const EPS = 1e-6;
 const ISO_H = Math.sqrt(3) / 2;
 
-const near = (u: number, v: number): boolean => Math.abs(u - v) <= EPS * Math.max(1, Math.abs(u), Math.abs(v));
+export const near = (u: number, v: number): boolean => Math.abs(u - v) <= EPS * Math.max(1, Math.abs(u), Math.abs(v));
 export const samePt = (a: Pt, b: Pt): boolean => near(a[0], b[0]) && near(a[1], b[1]);
 const isInt = (v: number): boolean => Math.abs(v - Math.round(v)) <= EPS;
 const len = (v: Pt): number => Math.hypot(v[0], v[1]);
@@ -65,9 +66,7 @@ function legsOf(v: Pt, l: Lattice): Pt[] | null {
   const [dx, dy] = v;
   if (l.kind === "nodes-ortho") {
     if (!isInt(dx / l.sx) || !isInt(dy / l.stepY)) return null;
-    return near(dx, 0) || near(dy, 0) ? [v] : [[dx, 0], [0, dy]];
-  }
-  if (l.kind === "nodes-iso") {
+  } else if (l.kind === "nodes-iso") {
     // Base du cœur (`grid.rs:256-290`) : b1 = (s·√3/2, s/2), b2 = (0, s) ; troisième direction b1 − b2.
     const h = l.s * ISO_H;
     const a0 = dx / h;
@@ -84,7 +83,8 @@ function legsOf(v: Pt, l: Lattice): Pt[] | null {
     const rb = b + m;
     return ra !== 0 ? [diag, d1(ra)] : rb !== 0 ? [diag, d2(rb)] : [diag];
   }
-  // Rangées : x libre le long de la ligne, changement de ligne à x constant (`grid.rs:301`, `:306`).
+  // Carreaux et rangées : une jambe sur un axe, sinon horizontale puis verticale ; rangées : x libre le long de la ligne,
+  // changement de ligne à x constant (`grid.rs:301`, `:306`).
   return near(dx, 0) || near(dy, 0) ? [v] : [[dx, 0], [0, dy]];
 }
 
@@ -200,17 +200,22 @@ export function selfCrossing(pts: readonly Pt[]): boolean {
   return false;
 }
 
-/** D26 : aire (lacet, valeur absolue) en cases, en triangles de côté `s` en isométrique ; null sur rangées, sans
- *  grille, sous 3 sommets ou si la forme se croise (le lacet y soustrait les lobes). */
-export function areaOf(pts: readonly Pt[], l: Lattice | null): number | null {
-  if (l === null || l.kind === "rows" || pts.length < 3 || selfCrossing(pts)) return null;
+/** Double de l'aire signée (lacet). */
+export function twiceArea(pts: readonly Pt[]): number {
   let twice = 0;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i]!;
     const q = pts[(i + 1) % pts.length]!;
     twice += p[0] * q[1] - q[0] * p[1];
   }
-  const raw = Math.abs(twice) / 2;
+  return twice;
+}
+
+/** D26 : aire (lacet, valeur absolue) en cases, en triangles de côté `s` en isométrique ; null sur rangées, sans
+ *  grille, sous 3 sommets ou si la forme se croise (le lacet y soustrait les lobes). */
+export function areaOf(pts: readonly Pt[], l: Lattice | null): number | null {
+  if (l === null || l.kind === "rows" || pts.length < 3 || selfCrossing(pts)) return null;
+  const raw = Math.abs(twiceArea(pts)) / 2;
   return l.kind === "nodes-ortho" ? raw / (l.sx * l.sy) : raw / ((Math.sqrt(3) / 4) * l.s * l.s);
 }
 
