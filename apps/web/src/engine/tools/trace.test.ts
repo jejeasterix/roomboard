@@ -8,8 +8,9 @@ import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { worldPoints } from "./line-points";
+import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
 import type { ToolContext, TraceTool } from "./tool";
-import { createTraceTool, MAX_TRACE_VERTICES, RING_PX, RING_TOUCH_PX } from "./trace";
+import { createTraceTool, LIMIT_MESSAGE, MAX_TRACE_VERTICES, RING_PX, RING_TOUCH_PX } from "./trace";
 
 // Vrai module Wasm, patron de `render/grid-cache.test.ts` : chargé en Node par `initSync` ; sous
 // `ROOMBOARD_WASM_REQUIRED=1`, un `.wasm` absent fait échouer ce fichier au lieu de sauter le vrai cœur (H-12, S6).
@@ -36,7 +37,7 @@ const squares = (s = 40): GridView => ({ visible: true, snap: true, above: false
 const iso = (s = 40): GridView => ({ visible: true, snap: true, above: false, levels: [level("isometric", s)] });
 const rowsGrid = (s = 40): GridView => ({ visible: true, snap: true, above: false, levels: [level("lines", s)] });
 
-interface Opts { readonly core?: CoreFactory; readonly grid?: GridView | null; readonly touch?: boolean; readonly style?: Partial<ItemStyle> }
+interface Opts { readonly core?: CoreFactory; readonly grid?: GridView | null; readonly touch?: boolean; readonly style?: Partial<ItemStyle>; readonly hud?: TraceHud }
 
 function setup(o: Opts = {}) {
   const doc: CoreDocument = (o.core ?? fakeCore).blank();
@@ -72,7 +73,7 @@ function setup(o: Opts = {}) {
       states++;
     },
   };
-  const tool = createTraceTool(ctx, () => ({ ...DEFAULT_ITEM_STYLE, ...o.style }));
+  const tool = createTraceTool(ctx, () => ({ ...DEFAULT_ITEM_STYLE, ...o.style }), o.hud);
   const lines = (): ShapeElement[] =>
     doc.elementIds(page).map((id) => doc.element(id)).filter((e): e is ShapeElement => e?.kind === "shape" && e.shape.shape === "line");
   return {
@@ -418,5 +419,91 @@ describe("Tracé sur grille : clavier (OG71 T6)", () => {
     expect(s.inserts()).toBe(0);
     tap(s.tool, 9, 40, 40);
     expect(s.tool.key(k(" "))).toBe(false);
+  });
+});
+
+/** Faux HUD : garde chaque état montré (null : caché). */
+function fakeHud() {
+  const log: (TraceHudState | null)[] = [];
+  const hud: TraceHud = {
+    show: (s) => {
+      log.push(s);
+    },
+    hide: () => {
+      log.push(null);
+    },
+  };
+  return { hud, log, last: (): TraceHudState | null | undefined => log[log.length - 1] };
+}
+
+describe("Tracé sur grille : boutons flottants et étiquette (OG71 T7)", () => {
+  it("D24 : HUD au dernier sommet ; Terminer dès deux sommets, Retirer dès un", () => {
+    const h = fakeHud();
+    const s = setup({ touch: true, hud: h.hud });
+    tap(s.tool, 1, 40, 40);
+    expect(h.last()).toEqual({ at: [40, 40], canFinish: false, canRemove: true, label: null });
+    tap(s.tool, 2, 120, 40);
+    expect(h.last()).toMatchObject({ at: [120, 40], canFinish: true, canRemove: true });
+  });
+
+  it("D25 : « 3 cases » sur le segment en cours pendant le glisser ; « 2,83 cases » sur l'élastique diagonal", () => {
+    const h = fakeHud();
+    const s = setup({ touch: true, hud: h.hud });
+    glide(s.tool, 1, [[40, 40], [160, 40]], null);
+    expect(h.last()?.label).toEqual({ text: "3 cases", at: [100, 40] });
+    s.tool.close(1, "end");
+    const m = setup({ hud: h.hud });
+    tap(m.tool, 1, 40, 40);
+    m.tool.hover?.(120, 120);
+    expect(h.last()?.label).toEqual({ text: "2,83 cases", at: [80, 80] });
+  });
+
+  it("S2, D26 : fermeture : « Aire : 6 cases · Périmètre : 12 cases » au centre de la boîte, sans boutons, jusqu'au prochain contact ; changer d'outil cache le HUD", () => {
+    const h = fakeHud();
+    const s = setup({ touch: true, hud: h.hud });
+    glide(s.tool, 1, STAIRS_PATH);
+    expect(h.last()).toEqual({ at: null, canFinish: false, canRemove: false, label: { text: "Aire : 6 cases · Périmètre : 12 cases", at: [100, 100] } });
+    tap(s.tool, 2, 400, 400);
+    expect(h.last()).toMatchObject({ at: [400, 400], label: null });
+    s.tool.leave?.("tool");
+    expect(h.last()).toBeNull();
+  });
+
+  it("D25 : lignes (x libre) : aucune étiquette ; D26 : forme qui se croise : périmètre seul", () => {
+    const h = fakeHud();
+    const r = setup({ grid: rowsGrid(), hud: h.hud });
+    tap(r.tool, 1, 40, 40);
+    r.tool.hover?.(160, 40);
+    expect(h.last()?.label).toBeNull();
+    const b = setup({ touch: true, hud: h.hud });
+    for (const [i, [x, y]] of ([[40, 40], [160, 40], [40, 120], [120, 120], [40, 40]] as const).entries()) tap(b.tool, i + 1, x, y);
+    expect(h.last()?.label?.text).toBe("Périmètre : 11,43 cases");
+  });
+
+  it("D24 (revue 1) : la vue bouge : HUD caché, replacé à l'arrêt", () => {
+    const h = fakeHud();
+    const s = setup({ touch: true, hud: h.hud });
+    tap(s.tool, 1, 40, 40);
+    s.setCamera({ zoom: 1, tx: 30, ty: 0 });
+    s.tool.frame();
+    expect(h.last()).toBeNull();
+    s.tool.frame();
+    expect(h.last()).toMatchObject({ at: [70, 40] });
+  });
+
+  it("D6 : « Limite de points atteinte »", () => {
+    const h = fakeHud();
+    const s = setup({ grid: null, hud: h.hud });
+    for (let i = 0; i < MAX_TRACE_VERTICES + 1; i++) tap(s.tool, i + 1, 20 * i, (i % 2) * 20);
+    expect(h.last()?.label?.text).toBe(LIMIT_MESSAGE);
+  });
+
+  describe.skipIf(wasmCore === null)("S6 : étiquette isométrique (vrai cœur)", () => {
+    it("« Aire : 8 triangles · Périmètre : 8 cases »", () => {
+      const h = fakeHud();
+      const s = setup({ core: wasmCore!, grid: iso(40), touch: true, hud: h.hud });
+      glide(s.tool, 1, RHOMBUS_PATH);
+      expect(h.last()?.label?.text).toBe("Aire : 8 triangles · Périmètre : 8 cases");
+    });
   });
 });
