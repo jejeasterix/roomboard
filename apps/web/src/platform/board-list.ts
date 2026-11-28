@@ -208,12 +208,15 @@ class Cursor {
   }
 }
 
+/** Page en cours de décodage (champs mutables de `BoardListPage`). */
+type DraftPage = { background: string | null; portrait?: true; backdrop?: string; objects: BoardObject[] };
+
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`). Plus de `budget`
  *  objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
-  const pages: Array<{ background: string | null; portrait?: true; backdrop?: string; objects: BoardObject[] }> = [];
+  const pages: DraftPage[] = [];
   const stack: BoardObject[][] = [];
   const push = (o: BoardObject): void => {
     // D16 : feuilles seules ; contrôlé à chaque objet, avant que le flux entier ne devienne des objets.
@@ -233,7 +236,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
     switch (code) {
       case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
-        const page: { background: string | null; portrait?: true; backdrop?: string; objects: BoardObject[] } = { background: null, objects: [] };
+        const page: DraftPage = { background: null, objects: [] };
         if (c.take(BOARD_OP.pageFormat)) {
           if (c.int(1) !== 1) throw bad(`format de page 0 refusé à ${c.i - 1}`);
           page.portrait = true;

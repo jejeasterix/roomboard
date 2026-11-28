@@ -940,10 +940,9 @@ fn collect(
                     looks.push(l);
                     let idx = looks.len() - 1;
                     // Le saut prend la mise en forme de la ligne qu'il ouvre : il ne coupe pas le segment.
-                    if let (Some(last), Some(y)) = (
-                        line_y.as_deref_mut(),
-                        k.attr("y").and_then(|v| v.trim().parse::<f32>().ok()),
-                    ) {
+                    if let (Some(last), Some(y)) =
+                        (line_y.as_deref_mut(), k.attr("y").and_then(length))
+                    {
                         if last.is_some_and(|l| l != y) {
                             out.push((LINE, idx));
                         }
@@ -957,6 +956,12 @@ fn collect(
             },
         }
     }
+}
+
+/// SMART : `width` et `height` à `100%` (fond de page, couleur ou image).
+fn full_page(n: &Node) -> bool {
+    let full = |k: &str| n.attr(k).map(str::trim) == Some("100%");
+    full("width") && full("height")
 }
 
 /// Justifications des paragraphes SMART (`tspan justification`), dans l'ordre du texte.
@@ -1449,8 +1454,7 @@ impl State<'_> {
         first_child: bool,
         bg: &mut Option<Rgb>,
     ) -> Got {
-        let full = |k: &str| n.attr(k).map(str::trim) == Some("100%");
-        if self.dialect == Dialect::Notebook && full("width") && full("height") {
+        if self.dialect == Dialect::Notebook && full_page(n) {
             if bg.is_none() {
                 *bg = fill_of(&c.style);
             }
@@ -1668,7 +1672,7 @@ impl State<'_> {
                 .filter(|v| *v > 0.0)
         };
         let (ew, eh) = estimate(&spans, size);
-        if let Some(edit_w) = edit("editwidth") {
+        let (x, y, w, h) = if let Some(edit_w) = edit("editwidth") {
             // Les lignes de SMART sont déjà coupées : une police de repli plus large ne doit pas les replier. La boîte
             // s'élargit à la ligne la plus longue estimée, autour de son point d'alignement.
             let w = edit_w.max(ew);
@@ -1677,37 +1681,25 @@ impl State<'_> {
                 Align::Center => x - (w - edit_w) / 2.0,
                 Align::Right => x - (w - edit_w),
             };
-            return Ok(Some(Item::Text {
-                m: c.m,
-                x,
-                y,
-                w,
-                h: edit("editheight").unwrap_or(eh),
-                size,
-                color,
-                spans,
-                align,
-            }));
-        }
-        let top = if n.name == "text" {
-            y - size * ASCENT
+            (x, y, w, edit("editheight").unwrap_or(eh))
         } else {
-            y
+            let top = if n.name == "text" {
+                y - size * ASCENT
+            } else {
+                y
+            };
+            let given = |k: &str, est: f32| {
+                n.attr(k)
+                    .and_then(length)
+                    .filter(|v| *v > 0.0)
+                    .unwrap_or(est)
+            };
+            (x, top, given("width", ew), given("height", eh))
         };
-        let w = n
-            .attr("width")
-            .and_then(length)
-            .filter(|v| *v > 0.0)
-            .unwrap_or(ew);
-        let h = n
-            .attr("height")
-            .and_then(length)
-            .filter(|v| *v > 0.0)
-            .unwrap_or(eh);
         Ok(Some(Item::Text {
             m: c.m,
             x,
-            y: top,
+            y,
             w,
             h,
             size,
@@ -1736,12 +1728,7 @@ impl State<'_> {
         }
         // OG93 : fond image SMART : image à 100 % (comme le `rect` de fond), ou image du calque de fond qui couvre la
         // page ; le premier seulement, les suivants restent des objets.
-        let full = |k: &str| n.attr(k).map(str::trim) == Some("100%");
-        if self.dialect == Dialect::Notebook
-            && self.backdrop.is_none()
-            && full("width")
-            && full("height")
-        {
+        if self.dialect == Dialect::Notebook && self.backdrop.is_none() && full_page(n) {
             self.backdrop = Some(normalize_href(href));
             return Ok(None);
         }

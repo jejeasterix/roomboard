@@ -406,10 +406,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await page.click(item("select"));
   await fr();
   check((await lastTab()).includes("fidele.roomboard"), 'OG93 : .notebook SMART : onglet fidele.roomboard, data-elements="4"');
-  const nbOrange = await (async () => {
-    const c0 = await camera();
-    return inkIn(page, [1000 * c0.zoom + c0.tx, 900 * c0.zoom + c0.ty, 1100 * c0.zoom + c0.tx, 1000 * c0.zoom + c0.ty], { rgb: [255, 128, 0], tol: 30 });
-  })();
+  const nbOrange = await inkIn(page, [...(await toStage(1000, 900)), ...(await toStage(1100, 1000))], { rgb: [255, 128, 0], tol: 30 });
   check(nbOrange > 50, `OG93 : fond image du calque de fond posé sous la page (${nbOrange} pixels orange)`);
   await clickWorld(1440, 720);
   await waitAttr("data-selection", "1");

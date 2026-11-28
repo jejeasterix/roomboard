@@ -6,14 +6,13 @@
 // `--dist` (défaut apps/web/dist ; un build « avant » d'un autre worktree se mesure ainsi). La page 1 est cadrée en
 // entier (« Ajuster la page », îlots masqués le temps de la prise), prise en 2x, réduite à la taille de la vignette dans
 // le navigateur, puis comparée en SSIM (luminance, fenêtre gaussienne 11 × 11, σ 1,5, K1 0,01, K2 0,03 ; Wang et al.
-// 2004). La vignette est lue par `unzip -p` ; JPEG nommé .png compris (le navigateur lit sa signature).
+// 2004). La vignette est lue par `zipEntries` ; JPEG nommé .png compris (le navigateur lit sa signature).
 // `--captures` : écrit `<fichier>-<nom>.png` (page 1 en 2x) et `<fichier>-vignette.png`. Sortie : une ligne Markdown
 // `| fichier | SSIM |` par fichier. Code : 0 réussi, 1 échec, 2 outil absent.
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { DIST, TAB, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, TAB, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, zipEntries } from "./commun.mjs";
 
 const LABEL = "OG93 SSIM";
 /** Fenêtre haute : la page SMART (800 × 600) fait 1 920 × 1 440 dans RoomBoard, plus haute qu'une page de 1 080. */
@@ -88,8 +87,8 @@ function ssimOf({ a, b, w, h }) {
 async function measure(context, port, file, o) {
   const name = basename(file);
   const bytes = await readFile(file);
-  const preview = execFileSync("unzip", ["-p", file, "preview.png"], { maxBuffer: 16 << 20 });
-  if (preview.length === 0) throw new Error(`${name} : aucune vignette preview.png`);
+  const preview = zipEntries(bytes).get("preview.png");
+  if (preview === undefined || preview.length === 0) throw new Error(`${name} : aucune vignette preview.png`);
   const page = await context.newPage();
   page.on("dialog", (d) => d.accept());
   try {
@@ -129,7 +128,11 @@ async function measure(context, port, file, o) {
           g.drawImage(bmp, 0, 0, W, H);
           return Array.from(g.getImageData(0, 0, W, H).data);
         };
-        return { a: pixels(a), b: pixels(b), w: W, h: H };
+        const c = new OffscreenCanvas(b.width, b.height);
+        c.getContext("2d").drawImage(b, 0, 0);
+        let bin = "";
+        for (const x of new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer())) bin += String.fromCharCode(x);
+        return { a: pixels(a), b: pixels(b), w: W, h: H, png: btoa(bin) };
       },
       { shot: shot.toString("base64"), preview: preview.toString("base64") },
     );
@@ -138,16 +141,7 @@ async function measure(context, port, file, o) {
       mkdirSync(o.captures, { recursive: true });
       const stem = name.replace(/\.notebook$/i, "");
       writeFileSync(join(o.captures, `${stem}-${o.nom}.png`), shot);
-      const prev = await page.evaluate(async (b64) => {
-        const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))]));
-        const c = new OffscreenCanvas(bmp.width, bmp.height);
-        c.getContext("2d").drawImage(bmp, 0, 0);
-        const out = await c.convertToBlob({ type: "image/png" });
-        let bin = "";
-        for (const x of new Uint8Array(await out.arrayBuffer())) bin += String.fromCharCode(x);
-        return btoa(bin);
-      }, preview.toString("base64"));
-      writeFileSync(join(o.captures, `${stem}-vignette.png`), Buffer.from(prev, "base64"));
+      writeFileSync(join(o.captures, `${stem}-vignette.png`), Buffer.from(px.png, "base64"));
     }
     return score;
   } finally {
