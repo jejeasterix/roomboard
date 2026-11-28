@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DIST, Echec, ROOT, clashes, frames, gitSha, islandBoxes, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, Echec, ROOT, clashes, frames, gitSha, islandBoxes, item, keysAria, keysText, loadPlaywright, serve } from "./commun.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "restes personnalisation 1";
@@ -125,14 +125,14 @@ async function s2(browser, base) {
   current = "S2";
   const { ctx, page, errors } = await start(browser, base, { viewport: BIG });
   try {
-    check((await page.getAttribute(item("backgrounds"), "aria-keyshortcuts")) === "Control+Shift+F", "« Fonds » annonce aria-keyshortcuts Control+Shift+F");
+    check((await page.getAttribute(item("backgrounds"), "aria-keyshortcuts")) === keysAria("Control+Shift+F"), `« Fonds » annonce aria-keyshortcuts ${keysAria("Control+Shift+F")}`);
     await page.hover(item("backgrounds"));
     const tip = page.locator(TIP);
     await tip.waitFor({ state: "visible", timeout: 5000 });
     check((await tip.textContent()) === "Fonds", "texte de l'infobulle : « Fonds » (libellé seul)");
-    check((await tip.getAttribute("data-keys")) === "Ctrl+Maj+F", "infobulle : data-keys Ctrl+Maj+F");
+    check((await tip.getAttribute("data-keys")) === keysText("Ctrl+Maj+F"), `infobulle : data-keys ${keysText("Ctrl+Maj+F")}`);
     const after = await tip.evaluate((e) => getComputedStyle(e, "::after").content);
-    check(after === '"Ctrl+Maj+F"', `raccourci montré après le libellé (${after})`);
+    check(after === `"${keysText("Ctrl+Maj+F")}"`,`raccourci montré après le libellé (${after})`);
     const t = await tip.boundingBox();
     check(Number.isInteger(t.x) && Number.isInteger(t.y) && t.x + t.width <= BIG.width, `infobulle en px entiers, dans la fenêtre (${t.x}, ${t.y}, ${t.width})`);
     const px = await pixelsOf(page, { x: t.x + 6, y: t.y, width: Math.floor(t.width) - 12, height: t.height });
@@ -145,7 +145,7 @@ async function s2(browser, base) {
     check((await tip.getAttribute("data-keys")) === null, "Tableau, sans raccourci dans la table : aucun data-keys");
     await page.mouse.move(BIG.width / 2, BIG.height / 2);
     await tip.waitFor({ state: "detached", timeout: 5000 });
-    await page.keyboard.press("Control+Shift+F");
+    await page.keyboard.press("ControlOrMeta+Shift+F");
     await page.waitForSelector(DIALOG, { state: "visible", timeout: 15000 });
     check(true, "Ctrl+Maj+F ouvre la fenêtre des fonds");
     noErrors(errors);

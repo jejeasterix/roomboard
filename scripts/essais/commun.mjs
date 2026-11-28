@@ -97,6 +97,15 @@ export function inkIn(page, box, opts = {}) {
   );
 }
 
+/** OH39 : Chromium tourne sur le système de l'essai ; sous macOS, l'app montre ⌘ ⇧ ⌥ et annonce `Meta` (OG19,
+ *  `isMac` et `ariaShortcut` de apps/web/src/ui/shortcuts.ts). Les essais pressent `ControlOrMeta` (Playwright) :
+ *  ⌘ sous macOS, comme un vrai utilisateur ; seul ⌘C y déclenche la copie système. */
+export const MAC = process.platform === "darwin";
+/** Texte d'un raccourci tel que l'app le montre ici : « Ctrl+Maj+E », ou « ⌘⇧E » sous macOS (table MAC de shortcuts.ts). */
+export const keysText = (keys) => (MAC ? keys.replaceAll("Ctrl+", "⌘").replaceAll("Maj+", "⇧").replaceAll("Alt+", "⌥") : keys);
+/** Valeur `aria-keyshortcuts` telle que l'app l'annonce ici : `Control`, ou `Meta` sous macOS. */
+export const keysAria = (aria) => (MAC ? aria.replaceAll("Control", "Meta") : aria);
+
 /** Fenêtre de tous les essais du lot 5b : la scène doit garder au moins 640 px de haut sous les barres. */
 export const VIEWPORT = { width: 1280, height: 900 };
 /** Bouton d'un élément de barre (CL5b-11). */
