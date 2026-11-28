@@ -68,6 +68,8 @@ export const browserPdfDom: PdfDom = {
 
 const encrypted = (info: unknown): boolean =>
   typeof info === "object" && info !== null && typeof (info as Record<string, unknown>)["EncryptFilterName"] === "string";
+/** OG99 : même règle pour le Worker d'extraction des PDF (`pdf-objects-reader.ts`). */
+export const encryptedInfo = encrypted;
 
 function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
   const pages = new Map<number, Promise<PdfjsPage>>();
