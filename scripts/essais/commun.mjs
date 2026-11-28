@@ -209,6 +209,16 @@ export async function dropFile(page, selector, name, bytes, type = "", at = [50,
     }
   }, { selector, name, bytes: Array.from(bytes), type, at });
 }
+/** OG99 (D28) : la boîte « Comment importer ce PDF ? » qu'ouvre un dépôt de PDF : touche la carte `mode` (« editable »
+ *  ou « page »), puis « Importer », et attend la fermeture. Les essais qui déposent un PDF y répondent « page » (import
+ *  d'avant) ; l'essai OG99 joue aussi le clavier. */
+export async function choosePdf(page, mode) {
+  const dialog = '[data-panel="pdf-import"]';
+  await page.waitForSelector(dialog, { state: "visible", timeout: 30000 });
+  await page.click(`${dialog} [data-choice="${mode}"]`);
+  await page.click(`${dialog} [data-pdf-action="import"]`);
+  await page.waitForSelector(dialog, { state: "detached", timeout: 30000 });
+}
 /** Dépôt simulé de plusieurs fichiers ensemble (C15, X13) : un seul DataTransfer, un seul `drop`. */
 export async function dropFiles(page, selector, files, at = [50, 50]) {
   await page.evaluate(({ selector, files, at }) => {

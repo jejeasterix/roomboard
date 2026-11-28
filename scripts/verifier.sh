@@ -141,6 +141,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c7b-texte-riche-navigateur.mjs
   node scripts/essais/c3-groupes-navigateur.mjs
   node scripts/essais/c12-pdf-navigateur.mjs
+  node scripts/essais/og99-pdf-modifiable-navigateur.mjs
+  echo "OG99 PDF modifiable : OK"
   node scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
