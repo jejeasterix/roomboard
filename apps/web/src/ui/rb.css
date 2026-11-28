@@ -406,8 +406,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-radios[data-look="card"] { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .rb-radios[data-look="tile"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: var(--rf-space-sm); margin-block: 12px var(--rf-space-md); }
 .rb-radios[data-look="segment"] { display: flex; gap: 0; padding: var(--rf-space-xs); background: var(--rf-gray-50); border-radius: var(--rf-radius-lg); }
-.rb-radio { box-sizing: border-box; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; cursor: pointer; }
-.rb-radios[data-look="card"] .rb-radio { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--rf-space-sm); min-block-size: 104px; padding: var(--rf-space-md); text-align: start; }
+.rb-radio { box-sizing: border-box; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); cursor: pointer; }
+.rb-radios[data-look="card"] .rb-radio { font: inherit; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--rf-space-sm); min-block-size: 104px; padding: var(--rf-space-md); text-align: start; }
 .rb-radios[data-look="card"] .rb-radio-label { font-size: 16px; font-weight: 600; }
 .rb-radio-detail { font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); }
 .rb-radios[data-look="card"] .rb-radio[aria-checked="true"] { border-color: var(--rf-violet-600); box-shadow: inset 0 0 0 1px var(--rf-violet-600); background: var(--rf-violet-100); }
