@@ -10,12 +10,14 @@
  * cli-lot2 (D23) : toute écriture de document vise un `.roomboard`, contrôlé avant tout chargement par `documentTarget`.
  * cli-lot3 : `.pdf` lu (`state`, `run`, `import`, source de `convert`) et écrit (`export`, `convert`, D41).
  * cli-lot4 (D59, D72) : un fichier Office (`state`, `run`, source de `convert`) est converti par `roomboard-office`.
+ * OG99 (D30) : `--pdf editable | page` sur `state`, `import` et `convert` (défaut `page`).
  * personnalisation-1b (Q32) : `backgrounds` liste et cherche les fonds du pack ; opération `background` dans `run` et `apply`.
  */
+import { isPdfImportMode, type PdfImportMode } from "../../web/src/app/pdf-mode";
 import { APP_VERSION } from "../../web/src/platform/controller";
 import { isSheetName } from "../../web/src/platform/import";
 import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
-import { flagStr, parseArgs } from "./args";
+import { flagStr, parseArgs, type ParsedArgs } from "./args";
 import { listBackgrounds } from "./backgrounds";
 import { asCliError, CLI_VERSION, CliError, SCHEMA, usage, type CliIO } from "./contract";
 import { exists, readBytes } from "./disk";
@@ -37,15 +39,23 @@ const USAGE = {
   version: "version",
   formats: "formats",
   new: "new <sortie.roomboard> [--replace]",
-  state: `state <fichier.roomboard | fichier.rbitem | fichier.pdf | fichier Office ${CONVERTED_OFFICE} | tableau .iwb .ubz .notebook .olf .flipchart> [--page <id>] [--points]`,
+  state: `state <fichier.roomboard | fichier.rbitem | fichier.pdf | fichier Office ${CONVERTED_OFFICE} | tableau .iwb .ubz .notebook .olf .flipchart> [--page <id>] [--points] [--pdf editable | page]`,
   run: "run <fichier.roomboard | --new> [--ops <fichier.jsonl> | -] [--save] [--out <fichier>]",
   apply: "apply <fichier.roomboard> '<opération JSON>' [--out <fichier>]",
-  import: "import <fichier.roomboard> <source>… [--page <id>] [--at x,y] [--out <fichier>]",
+  import: "import <fichier.roomboard> <source>… [--page <id>] [--at x,y] [--out <fichier>] [--pdf editable | page]",
   export: "export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>]",
-  convert: "convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf>",
+  convert: "convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> [--pdf editable | page]",
   library: "library list <dossier> [--folder <f>] | library import <dossier> <paquet.rbpack> | library export <dossier> <sortie.rbpack> [--folder <f>]",
   backgrounds: "backgrounds [--search <texte>] [--section colors | lines | lessons | images]",
 } as const;
+
+/** OG99 (D30) : `--pdf editable | page` ; absent : page ; autre valeur : usage (code 2), avant tout chargement. */
+function pdfModeOf(p: ParsedArgs): PdfImportMode {
+  const v = flagStr(p, "--pdf");
+  if (v === undefined) return "page";
+  if (!isPdfImportMode(v)) throw new CliError("usage", `--pdf : « editable » ou « page » attendu, lu « ${v} »`);
+  return v;
+}
 
 const HELP = ["help", "--help", "-h"];
 const USAGE_HELP = "help | --help | -h";
@@ -133,10 +143,11 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     return 0;
   },
   state: async (args, io) => {
-    const p = parseArgs(args, { "--page": "value", "--points": "bool" });
+    const p = parseArgs(args, { "--page": "value", "--points": "bool", "--pdf": "value" });
     const file = p.positional[0];
     if (file === undefined || p.positional.length !== 1) throw usage(USAGE.state);
-    const session = await nodeSession(io);
+    const pdfMode = pdfModeOf(p);
+    const session = await nodeSession(io, { pdfMode });
     const read = await session.readDoc(file, extOf(file) === ".rbitem" ? "fragment" : "document");
     const notices = session.deps.notices; // avis de lecture d'un tableau (vidéo, TIFF…)
     io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points") }), ...(notices.length > 0 ? { notices } : {}) }));
@@ -179,7 +190,7 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     return 0;
   },
   import: async (args, io) => {
-    const p = parseArgs(args, { "--page": "value", "--at": "value", "--out": "value" });
+    const p = parseArgs(args, { "--page": "value", "--at": "value", "--out": "value", "--pdf": "value" });
     const [file, ...sources] = p.positional;
     if (file === undefined || sources.length === 0) throw usage(USAGE.import);
     documentTarget(flagStr(p, "--out") ?? file);
@@ -187,7 +198,8 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     await checkOffice(sources, io.env); // D56 : convertisseur Office, code 3 avant toute lecture (document compris)
     const atText = flagStr(p, "--at");
     const at = atText === undefined ? null : parseAt(atText); // code 2 avant tout import (H7)
-    const session = await nodeSession(io);
+    const pdfMode = pdfModeOf(p);
+    const session = await nodeSession(io, { pdfMode });
     const tab = (await session.open(file)).session;
     const report = await importInto(session, { sources, page: flagStr(p, "--page"), at });
     try {
@@ -223,12 +235,13 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     return 0;
   },
   convert: async (args, io) => {
-    const p = parseArgs(args, {});
+    const p = parseArgs(args, { "--pdf": "value" });
     const [from, to] = p.positional;
     if (from === undefined || to === undefined || p.positional.length !== 2) throw usage(USAGE.convert);
     checkConvert(from, to); // code 2 avant tout chargement (D25, D42)
     await checkNotSource(from, to); // code 2 : jamais la source
-    const session = await nodeSession(io);
+    const pdfMode = pdfModeOf(p);
+    const session = await nodeSession(io, { pdfMode });
     const tab = (await session.open(from)).session;
     if (extOf(to) === ".roomboard") await session.save(tab, to);
     else await exportWhole(session, to);

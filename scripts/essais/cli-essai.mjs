@@ -8,6 +8,7 @@
 // Lot 4 (cadrage cli-lot4, S1 à S5, D71, D79) : médias, images et 3D fabriqués par objets.mjs ; Office par le binaire
 // roomboard-office et LibreOffice (sauté sous ROOMBOARD_SANS_SOFFICE=1, ligne « Office sauté ») ; conversions/ vide et aucun
 // processus ne citant la racine XDG_CACHE_HOME de l'essai ; Ctrl-C d'une conversion : 130 et une ligne {"error":…}.
+// OG99 (cadrage og99-pdf-modifiable, D30) : `--pdf editable` sur convert et state, PDF fabriqués (diapos, scan), défaut page inchangé.
 // cli-partage (cadrage cli-partage, S2, D12) : tableau abîmé, import d'un tableau et d'un PDF, import partiel, 12 onglets, PDF illisible (E1 à E5).
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -20,7 +21,7 @@ import { ROOT, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
 import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
-import { pdfPages, readLibs, readPdf } from "./fabriques/pdf.mjs";
+import { pdfDiapos, pdfPages, pdfScan, readLibs, readPdf } from "./fabriques/pdf.mjs";
 import { ecrireJeu, TAILLES } from "./fabriques/objets.mjs";
 
 const web = createRequire(join(ROOT, "apps", "web", "package.json"));
@@ -319,6 +320,29 @@ try {
   verifie("D23 : new z.pdf : code 2, rien d'écrit", cli(["new", zp]).code === 2 && !existsSync(zp));
   const avantOut = empreinte(outPdf);
   verifie("convert out.pdf vers out.PDF (la source) : code 2, source intacte", cli(["convert", outPdf, join(dir, "out.PDF")]).code === 2 && empreinte(outPdf) === avantOut);
+  // ---- OG99 (D30) : --pdf editable sur convert et state ; sans --pdf, sorties inchangées ----
+  const diaposPdf = join(dir, "diapos.pdf");
+  writeFileSync(diaposPdf, await pdfDiapos(pdfLib, solidPng(200, 150, [40, 120, 200])));
+  const dm = join(dir, "diapos-m.roomboard");
+  const cm = cli(["convert", diaposPdf, dm, "--pdf", "editable"]);
+  verifie("OG99 : convert diapos.pdf --pdf editable, 4 pages", cm.code === 0 && cm.lignes[0]?.pages === 4, cm.brut);
+  verifie("stderr vide : convert --pdf editable", cm.stderr === "", cm.stderr);
+  const em = etat(dm);
+  const sortes = em.pages[1].elements.map((e) => (e.kind === "shape" ? (e.shape.polygon === true ? "polygone" : e.shape.shape) : e.kind));
+  verifie("OG99 : page 2 modifiable : texte, rectangle, ellipse, flèche, polygone", ["text", "rect", "ellipse", "arrow", "polygone"].every((k) => sortes.includes(k)), JSON.stringify(sortes));
+  verifie("OG99 : page 3 : une image", em.pages[2].elements.some((e) => e.kind === "image"), JSON.stringify(em.pages[2].elements.map((e) => e.kind)));
+  verifie("OG99 : aucun fond pdf-page en mode modifiable", em.pages.every((pg) => pg.page.backdrop === null), fondsDe(em));
+  const dp = join(dir, "diapos-p.roomboard");
+  const cp = cli(["convert", diaposPdf, dp]);
+  verifie("OG99 : sans --pdf, fonds pdf-page comme avant", cp.code === 0 && fondsPdf(etat(dp)), cp.brut);
+  const scanPdf = join(dir, "scan.pdf");
+  writeFileSync(scanPdf, await pdfScan(pdfLib, solidPng(300, 400, [200, 200, 190])));
+  const ss = cli(["state", scanPdf, "--pdf", "editable"]);
+  const avisScan = "Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+  verifie("OG99 : state scan.pdf --pdf editable : avis du scan, fond pdf-page", ss.code === 0 && ss.lignes[0]?.notices?.[0] === avisScan && fondsPdf(ss.lignes[0]), ss.brut);
+  const autre = join(dir, "autre.roomboard");
+  verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));
+
   // ---- cli-partage (cadrage cli-partage, S2, D12) : ouverture par le module partagé, fichiers fabriqués ici ----
   const messageDe = (r) => String(r.err?.error?.message ?? "");
   const abime = join(dir, "abime.iwb");
