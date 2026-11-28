@@ -42,6 +42,22 @@ fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
 
 /// Change d'une commande vers JS, erreur comprise (OG35 : une seule copie de ce code, pas une par export).
 #[inline(never)]
+/// OG73 (D4) : anneaux à plat `[n, x0, y0, …]` (miroir de `fill_rings`) ; `n` entier ≥ 3 suivi de ses `2n` valeurs,
+/// sinon `None`.
+fn rings_of_flat(flat: &[f64]) -> Option<Vec<Vec<f64>>> {
+    let mut rings = Vec::new();
+    let mut rest = flat;
+    while let Some((&n, tail)) = rest.split_first() {
+        if n.fract() != 0.0 || n < 3.0 || n * 2.0 > tail.len() as f64 {
+            return None;
+        }
+        let (ring, next) = tail.split_at(n as usize * 2);
+        rings.push(ring.to_vec());
+        rest = next;
+    }
+    Some(rings)
+}
+
 fn change_js(r: Result<Change, CommandError>) -> Result<JsValue, JsError> {
     to_js(&r.map_err(cmd_err)?)
 }
@@ -1755,6 +1771,18 @@ impl Document {
         change_js(self.fill_zone_inner(page, x, y, tol, color))
     }
 
+    /// Ensemble de cases (OG73, D4) : `id` absent : neuf au rang 0 ; présent : réécrit sur place ; `rings` à plat
+    /// `[n, x0, y0, …]` par anneau (monde) ; `color` absent ou null : refusé ; voir `Document::cmd_fill_cells`.
+    pub fn fill_cells(
+        &mut self,
+        page: &str,
+        id: Option<String>,
+        rings: Vec<f64>,
+        color: Option<String>,
+    ) -> Result<JsValue, JsError> {
+        change_js(self.fill_cells_inner(page, id, &rings, color))
+    }
+
     /// Cellules du masque d'un clic du pot sur `page` à `tol` (C8, Q18, `data-zone-cells`), lecture seule.
     pub fn zone_cells(&self, page: &str, tol: f64) -> u32 {
         self.core.zone_cells(page, tol)
@@ -2523,6 +2551,23 @@ impl Document {
         })
     }
 
+    /// Anneaux à plat illisibles : un anneau vide, que le cœur refuse (`BadFill`) à son rang, après la page et la
+    /// couleur, comme la fausse liaison.
+    pub fn fill_cells_inner(
+        &mut self,
+        page: &str,
+        id: Option<String>,
+        flat: &[f64],
+        color: Option<String>,
+    ) -> Result<Change, CommandError> {
+        let rings = rings_of_flat(flat).unwrap_or_else(|| vec![Vec::new()]);
+        self.run(Command::Fill {
+            page: page.to_string(),
+            target: FillTarget::Cells { id, rings },
+            color,
+        })
+    }
+
     pub fn add_page_after_inner(&mut self, after: Option<String>) -> Result<Change, CommandError> {
         self.run(Command::add_page(after))
     }
@@ -2873,8 +2918,15 @@ mod tests {
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
         let red = || Some("#dc2626".to_string());
-        d.commit_stroke_inner(&p, &[100.0, 500.0, 0.5, 500.0, 500.0, 0.5], "#000000", 4.0, Look::default(), None)
-            .expect("trait");
+        d.commit_stroke_inner(
+            &p,
+            &[100.0, 500.0, 0.5, 500.0, 500.0, 0.5],
+            "#000000",
+            4.0,
+            Look::default(),
+            None,
+        )
+        .expect("trait");
         let a = [4.0, 0.0, 0.0, 40.0, 0.0, 40.0, 40.0, 0.0, 40.0];
         let b = [4.0, 80.0, 0.0, 120.0, 0.0, 120.0, 40.0, 80.0, 40.0];
         let id = d.fill_cells_inner(&p, None, &a, red()).expect("cases").ids[0].clone();
