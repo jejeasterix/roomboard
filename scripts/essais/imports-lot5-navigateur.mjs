@@ -24,11 +24,11 @@ const LABEL = "imports lot 5 OG90";
 const ARGS = ["--no-sandbox", "--disable-lcd-text", "--force-color-profile=srgb"];
 const CAPTURES = join(ROOT, "docs", "design", "captures", "imports");
 const OFFICE = [".docx", ".doc", ".odt", ".xlsx", ".xlsm", ".xls", ".ods", ".pptx", ".ppt", ".odp"];
-const SVG_VIEWBOX = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#e11d48"/><circle cx="400" cy="300" r="200" fill="#ffffff"/></svg>';
+const SVG_VIEWBOX = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#e11d48"/></svg>';
 const RED = [225, 29, 72];
 /** Point du texte posé (px de la scène) et point du double-clic, dans sa boîte. */
-const TEXT_AT = [360, 300];
-const TEXT_HIT = [380, 318];
+const TEXT_AT = [700, 360];
+const TEXT_HIT = [720, 378];
 const EDITOR = "#texte-edition";
 const arg = (name) => {
   const i = process.argv.indexOf(name);
@@ -106,9 +106,11 @@ async function scenario(browser, base, tmp) {
   const sb = await stageBox(h.page);
   const cx = sb.width / 2;
   const cy = sb.height / 2;
-  // Bande rouge à gauche du disque blanc : la bitmap est peinte, pas seulement l'objet posé.
-  check((await inkIn(h.page, [cx - 130, cy - 10, cx - 100, cy + 10], { rgb: RED, tol: 40 })) > 200, "SVG à viewBox seul peint au centre de la vue (rouge)");
-  await clickStage(h.page, [cx - 115, cy]);
+  // La bitmap est peinte, pas seulement l'objet posé (avant la correction du port, bitmap transparente).
+  const red = await inkIn(h.page, [cx - 10, cy - 10, cx + 10, cy + 10], { rgb: RED, tol: 40 });
+  check(red >= 380, `SVG à viewBox seul peint au centre de la vue (${red} px rouges sur 400)`);
+  await useTool(h.page, "select");
+  await clickStage(h.page, [cx, cy]);
   await waitAttr(h.page, "data-selection", "1");
   check((await attr(h.page, "data-image")) === "300x225", `SVG à viewBox seul : 300 × 225 (D64), lu « ${await attr(h.page, "data-image")} »`);
   check(h.errors.length === 0, `aucune erreur dans la page${h.errors.length ? ` : ${h.errors.join(" | ")}` : ""}`);
@@ -154,16 +156,16 @@ async function scenario(browser, base, tmp) {
   current = "I6";
   await useTool(page, "line");
   const b = await stageBox(page);
-  await page.mouse.move(b.x + 300, b.y + 520);
+  await page.mouse.move(b.x + 600, b.y + 560);
   await page.mouse.down();
-  await page.mouse.move(b.x + 600, b.y + 520, { steps: 8 });
+  await page.mouse.move(b.x + 900, b.y + 560, { steps: 8 });
   await page.mouse.up();
   await frames(page);
   await useTool(page, "select");
-  await clickStage(page, [450, 520]);
+  await clickStage(page, [750, 560]);
   await waitAttr(page, "data-selection", "1");
   await page.waitForTimeout(400);
-  await dblclickStage(page, [450, 520]);
+  await dblclickStage(page, [750, 560]);
   await page.waitForFunction(() => (document.querySelector("#stage")?.getAttribute("data-line-edit") ?? "") !== "", null, { timeout: 15000 });
   check(!(await editorOpen(page)), "double-clic sur une ligne : « Modifier les points » (data-line-edit), aucune saisie de texte");
   check(h.errors.length === 0, `aucune erreur dans la page${h.errors.length ? ` : ${h.errors.join(" | ")}` : ""}`);

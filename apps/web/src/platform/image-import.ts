@@ -114,13 +114,19 @@ export type ImageDecoder = (blob: Blob, kind: ImageKind) => Promise<DecodedImage
 export function browserDecodePorts(): DecodePorts {
   return {
     createImageBitmap: (src, opts) => globalThis.createImageBitmap(src, opts),
-    loadSvg: (blob) =>
+    loadSvg: (blob, size) =>
       new Promise((resolve, reject) => {
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
           URL.revokeObjectURL(url);
-          resolve(img);
+          if (size === undefined) return resolve(img);
+          // OG90 : peint à la taille voulue ; `createImageBitmap(img, { resizeWidth })` rend transparent un SVG à `viewBox` seul.
+          const canvas = new OffscreenCanvas(size.w, size.h);
+          const g = canvas.getContext("2d");
+          if (g === null) return reject(new Error("SVG illisible"));
+          g.drawImage(img, 0, 0, size.w, size.h);
+          resolve(canvas);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
