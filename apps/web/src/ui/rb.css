@@ -641,3 +641,20 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-mbar-trim .rb-opt-wide[data-keys]::after { content: none; }
 /* Pointes (9 choix) : cinq colonnes sur deux rangées, chaque cible garde 44 px au moins (charte). */
 .rb-options .rb-radios[data-edit="startArrowhead"][data-look="segment"], .rb-options .rb-radios[data-edit="endArrowhead"][data-look="segment"] { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* OG99 (D19, D20) : boîte « Comment importer ce PDF ? » — voile de la fenêtre des fonds (aucun geste ne le ferme), carte
+   blanche au rayon xl et à l'ombre modale de la charte, deux cartes de choix (.rb-radios[data-look="card"], inchangées),
+   « Annuler » en contour et « Importer » violet 600, 48 px au moins ; une colonne de cartes sous 560 px. */
+.rb-pdf-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; box-sizing: border-box; padding: var(--rf-space-md); background: rgba(13, 27, 42, 0.32); }
+.rb-pdf-dialog { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--rf-space-md); inline-size: min(720px, 100%); max-block-size: 100%; overflow-y: auto; padding: var(--rf-space-lg); background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: var(--rf-shadow-modal); color: var(--rf-navy-500); }
+.rb-pdf-dialog:focus { outline: none; }
+.rb-pdf-title { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; }
+.rb-pdf-name { margin: calc(-1 * var(--rf-space-sm)) 0 0; font-size: 14px; line-height: 20px; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
+.rb-pdf-actions { display: flex; justify-content: flex-end; gap: var(--rf-space-sm); }
+.rb-pdf-actions button { box-sizing: border-box; min-inline-size: 128px; min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-md); border-radius: var(--rf-radius-lg); font: inherit; font-size: 15px; cursor: pointer; }
+.rb-pdf-cancel { border: 1px solid var(--rf-gray-300); background: var(--rf-white); font-weight: 500; color: var(--rf-navy-500); }
+.rb-pdf-cancel:hover { background: var(--rf-gray-50); }
+.rb-pdf-import { border: 0; background: var(--rf-violet-600); font-weight: 600; color: var(--rf-white); }
+.rb-pdf-import:hover { background: var(--rf-violet-700); }
+.rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+@media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
