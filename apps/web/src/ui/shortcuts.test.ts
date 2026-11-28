@@ -122,11 +122,13 @@ describe("shortcuts", () => {
   it("fusion lot 2 + OG19 : aucune touche ne sert deux actions de la table", () => {
     // D18 : Ctrl+Maj+↑ / ↓ servent aussi l'ordre des objets (front, back) ; le moteur les donne à la table seulement
     // en outil Tableau (test « S11 » d'engine.test.ts), donc ces deux lignes sont écartées du contrôle de doublon.
-    // Seul ce couple partage ses touches : tout autre doublon, même avec une de ces deux lignes, échoue ici.
+    // OG33 × OG32 lot C : Alt+T / Alt+Maj+T tournent la sélection en outil Sélection et trient le tableau en outil
+    // Tableau, case active (`tableKey` passe avant `rotateKey` seulement dans ce cas, engine.ts) : couple écarté aussi.
+    // Seuls ces couples partagent leurs touches : tout autre doublon échoue ici.
     const byKeys = new Map<string, string[]>();
     for (const s of SHORTCUTS) byKeys.set(String(s.keys), [...(byKeys.get(String(s.keys)) ?? []), s.id]);
     const shared = [...byKeys.values()].filter((ids) => ids.length > 1).map((ids) => [...ids].sort().join(" ↔ "));
-    expect(shared.sort()).toEqual(["back ↔ table-row-down", "front ↔ table-row-up"]);
+    expect(shared.sort()).toEqual(["back ↔ table-row-down", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
   });
   it("ids uniques", () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
