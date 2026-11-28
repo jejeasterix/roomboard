@@ -214,6 +214,10 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans };
       return placed(ctx, cmd, s === null ? o.m : null);
     }
+    case "polygon":
+      // OG89 (D6) : pose à trois commandes à venir ; d'ici là, compté illisible (D8b), jamais un échec du fichier.
+      ctx.notes.skipped++;
+      return [];
     case "image":
       return placeImage(ctx, o);
   }
@@ -358,6 +362,10 @@ function outsideFrame(o: BoardObject): boolean {
     case "stroke":
       pts = [];
       for (let i = 0; i + 1 < o.points.length; i += 3) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
+      break;
+    case "polygon":
+      pts = [];
+      for (let i = 0; i + 1 < o.points.length; i += 2) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
       break;
     case "text":
       pts = box(o.m, o.x, o.y, o.x + o.boxWidth, o.y + o.boxHeight);
