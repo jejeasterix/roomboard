@@ -182,6 +182,7 @@ export function imageHandler(deps: { readonly decode?: ImageDecoder } = {}): Imp
   const decode: ImageDecoder = deps.decode ?? ((b, k) => decodeImage(b, k));
   return {
     id: "image",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => sniffImage(head, name) !== null,
     async run(file, ctx) {
