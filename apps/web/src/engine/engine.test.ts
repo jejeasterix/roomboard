@@ -1081,7 +1081,7 @@ describe("createEngine", () => {
     expect(renderer.previews).toHaveLength(2);
   });
 
-  it("OG41 (DA2) selectionKeepOut : vide sans sélection ; rectangle seul : 8 poignées et 4 « + », px de la scène", () => {
+  it("OG41 (DA2) selectionKeepOut : vide sans sélection ; rectangle seul : 8 poignées, 4 « + » et la poignée de rotation (OG33), px de la scène", () => {
     const doc = fakeCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) } });
     engine.resize(1280, 720, 1);
@@ -1092,8 +1092,10 @@ describe("createEngine", () => {
     const b = engine.state().selectionBounds!;
     const [sx, sy] = worldToScreen(engine.camera(), b.x0, b.y0);
     const keep = engine.selectionKeepOut();
-    expect(keep).toHaveLength(12);
+    expect(keep).toHaveLength(13);
     expect(keep).toContainEqual({ x: sx - 12, y: sy - 12, w: 24, h: 24 });
+    const [rx, ry] = worldToScreen(engine.camera(), b.x1, b.y1);
+    expect(keep.some((r) => r.x + r.w / 2 > rx && r.y + r.h / 2 > ry)).toBe(true);
   });
 });
 

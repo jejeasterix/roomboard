@@ -65,8 +65,8 @@ export function hitMoveHandle(b: Bounds, x: number, y: number, zoom: number, poi
  *  pris par « + » (40 px, n° 28) et « Déplacer » (28 px, OG23), le coin haut droit par le badge du lien (T18), le coin
  *  haut gauche par le badge « copie » (OG23). */
 export const ROTATE_HANDLE_GAP_PX = 26;
-const ROTATE_REACH_TOUCH_PX = 22;
-const ROTATE_REACH_MOUSE_PX = 12;
+export const ROTATE_REACH_TOUCH_PX = 22;
+export const ROTATE_REACH_MOUSE_PX = 12;
 
 /** Centre monde de la poignée de rotation : coin bas droit du cadre, 26 px écran en diagonale. */
 export function rotateHandlePoint(b: Bounds, zoom: number): [number, number] {

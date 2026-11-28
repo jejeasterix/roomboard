@@ -1,7 +1,7 @@
 /** Calque d'édition (lot 4, CL4-1) : aperçus des outils d'édition, peints sur la scène après les éléments. */
 import type { Bounds, LinkDir, Look, Matrix, ShapeKind, StrokeStyle } from "../../core/api";
 import { worldToScreen, type Camera } from "../camera";
-import { HANDLE_GRAB_PX, MOVE_REACH_MOUSE_PX, MOVE_REACH_TOUCH_PX, handlesOf, moveHandlePoint } from "../tools/handles";
+import { HANDLE_GRAB_PX, MOVE_REACH_MOUSE_PX, MOVE_REACH_TOUCH_PX, ROTATE_REACH_MOUSE_PX, ROTATE_REACH_TOUCH_PX, handlesOf, moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import { LINK_REACH_PX, POINT_REACH_PX, POINT_REACH_TOUCH_PX } from "../tools/line-points";
 import { LINK_MOUSE_PX, LINK_TOUCH_PX, copyBadgeBox, linkBadgeBox } from "./link-badge";
 
@@ -121,6 +121,11 @@ export function overlayKeepOut(o: EditOverlay, camera: Camera, touch: boolean, b
       // Le rond dessiné (24 px, `paintMoveHandle`, link-badge.ts:142) tient dans la prise, 12 px de demi-côté au moins.
       const [mx, my] = moveHandlePoint(o.frame, camera.zoom);
       world(mx, my, touch ? MOVE_REACH_TOUCH_PX : MOVE_REACH_MOUSE_PX);
+    }
+    if (o.rotate === true) {
+      // OG33 : poignée de rotation, en diagonale du coin bas droit (`paintRotateHandle`, canvas2d.ts).
+      const [rx, ry] = rotateHandlePoint(o.frame, camera.zoom);
+      world(rx, ry, touch ? ROTATE_REACH_TOUCH_PX : ROTATE_REACH_MOUSE_PX);
     }
   }
   for (const k of o.links ?? []) world(k.x, k.y, LINK_REACH_PX);
