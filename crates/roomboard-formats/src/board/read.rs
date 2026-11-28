@@ -19,6 +19,8 @@ const BLACK: Rgb = [0, 0, 0];
 const DEFAULT_SIZE: f32 = 16.0;
 const MAX_DEPTH: usize = 256;
 const BAD_FRAME: &str = "cadre de page invalide";
+/// D12 : rapport hauteur/largeur à partir duquel une page est portrait (Letter 1,29, A4 1,41, 9:16 1,78).
+const PORTRAIT_RATIO: f32 = 1.25;
 /// Saut de ligne interne (`tbreak`) : jamais repris par la réduction des blancs.
 const LINE: char = '\u{2028}';
 const IMAGE_EXTS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
@@ -48,8 +50,6 @@ enum Sort {
     Compass,
     Curtain,
     Axes,
-    Rounded,
-    PolygonFill,
     Curves,
     Arc,
     TextAlign,
@@ -62,7 +62,7 @@ enum Sort {
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 29] = [
+const LABELS: [(Sort, &str, &str); 27] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -104,16 +104,6 @@ const LABELS: [(Sort, &str, &str); 29] = [
     (Sort::Compass, "compas non lu", "compas non lus"),
     (Sort::Curtain, "rideau non lu", "rideaux non lus"),
     (Sort::Axes, "repère d'axes non lu", "repères d'axes non lus"),
-    (
-        Sort::Rounded,
-        "rectangle dont les coins arrondis ne sont pas lus",
-        "rectangles dont les coins arrondis ne sont pas lus",
-    ),
-    (
-        Sort::PolygonFill,
-        "remplissage de polygone non lu",
-        "remplissages de polygones non lus",
-    ),
     (
         Sort::Curves,
         "courbe approchée par des segments",
@@ -355,6 +345,12 @@ struct Frame {
 }
 
 impl Frame {
+    /// D12 : portrait si hauteur ≥ 1,25 × largeur, hors `.notebook` (SMART garde 800 de large et prolonge la page vers
+    /// le bas : une page prolongée reste paysage, débordement visible).
+    fn portrait(&self, dialect: Dialect) -> bool {
+        dialect != Dialect::Notebook && self.h >= PORTRAIT_RATIO * self.w
+    }
+
     /// Échelle `1920 / largeur` et décalage `-x, -y` vers la page RoomBoard.
     fn base(&self) -> Mat {
         let s = PAGE_WIDTH / self.w;
@@ -463,6 +459,33 @@ fn justify(s: &mut Style, n: &Node) {
     if let Some(j) = n.attr("justification").filter(|_| !own) {
         s.text_align = Some(j.trim().to_string());
     }
+}
+
+/// D10 : `center` → centre ; `right`, `end` → droite ; absent, vide, `left`, `start` → neutre ; toute autre valeur
+/// (`justify`…) → neutre et non lue (`true`). Lecture tolérante : minuscules ASCII, blancs autour retirés.
+fn align_of(v: Option<&str>) -> (Align, bool) {
+    let Some(v) = v else {
+        return (Align::Start, false);
+    };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "" | "left" | "start" => (Align::Start, false),
+        "center" => (Align::Center, false),
+        "right" | "end" => (Align::Right, false),
+        _ => (Align::Start, true),
+    }
+}
+
+/// D10 : un descendant (`tspan`…) qui déclare son propre `text-align`, différent de celui de la boîte : le cœur aligne
+/// la boîte entière, ce choix n'est pas lu.
+fn child_align_differs(n: &Node, boxed: Align) -> bool {
+    n.nodes().any(|k| {
+        Style::default()
+            .inherit(k)
+            .text_align
+            .as_deref()
+            .is_some_and(|a| align_of(Some(a)) != (boxed, false))
+            || child_align_differs(k, boxed)
+    })
 }
 
 #[derive(Clone)]
@@ -1089,6 +1112,69 @@ fn leaves(item: &Item) -> usize {
     }
 }
 
+/// Contour sans le point de fermeture que `flush` (`Z`) ajoute (D4).
+fn open_ring(pts: &[[f32; 2]]) -> &[[f32; 2]] {
+    match pts {
+        [first, .., last] if first == last => &pts[..pts.len() - 1],
+        _ => pts,
+    }
+}
+
+/// Trois sommets distincts au moins (arrêt au troisième : linéaire).
+fn three_distinct(ring: &[[f32; 2]]) -> bool {
+    let mut seen: Vec<[f32; 2]> = Vec::with_capacity(3);
+    for p in ring {
+        if !seen.contains(p) {
+            seen.push(*p);
+            if seen.len() == 3 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Aire signée (formule du lacet), en f64 ; le dernier sommet rejoint le premier.
+fn area(ring: &[[f32; 2]]) -> f64 {
+    let n = ring.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            f64::from(a[0]) * f64::from(b[1]) - f64::from(b[0]) * f64::from(a[1])
+        })
+        .sum::<f64>()
+        / 2.0
+}
+
+/// D9 : contour fermé rempli. Rectangle d'axes (`rect_of`) : même objet qu'un `<rect>` de même style ; contour
+/// dégénéré (moins de 3 sommets distincts, |aire| ≤ 1e-3) : `None`, il reste un trait ; sinon polygone rempli.
+fn filled(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Rgb) -> Option<Item> {
+    if let Some([x0, y0, x1, y1]) = rect_of(pts) {
+        return Some(Item::Shape {
+            kind: ShapeKind::Rect,
+            m,
+            x0,
+            y0,
+            x1,
+            y1,
+            color,
+            width,
+            fill: Some(fill),
+        });
+    }
+    let ring = open_ring(pts);
+    if !three_distinct(ring) || area(ring).abs() <= 1e-3 {
+        return None;
+    }
+    Some(Item::Polygon {
+        m,
+        color,
+        width,
+        fill: Some(fill),
+        points: ring.to_vec(),
+    })
+}
+
 struct State<'a> {
     frame: &'a Frame,
     dialect: Dialect,
@@ -1149,7 +1235,7 @@ impl State<'_> {
         }
         Ok(Page {
             background,
-            portrait: false,
+            portrait: self.frame.portrait(self.dialect),
             items: out.into_iter().map(|(_, i)| i).collect(),
         })
     }
@@ -1218,7 +1304,7 @@ impl State<'_> {
             "circle" | "ellipse" => ellipse(n, &ctx),
             "line" => self.line(n, &ctx, id.as_deref()),
             "polyline" | "polygon" => self.poly(n, &ctx),
-            "path" if self.dialect == Dialect::Notebook => self.path(n, &ctx),
+            "path" => self.path(n, &ctx),
             "text" | "textarea" => self.text(n, &ctx),
             "image" => self.image(n, &ctx, id.as_deref()),
             "foreignObject" => self.foreign(n, &ctx),
@@ -1337,14 +1423,17 @@ impl State<'_> {
                 self.notes.add(c.no, Sort::BackgroundObject);
             }
         }
-        if n.attr("rx").and_then(length).unwrap_or(0.0) > 0.0
+        // D11 : coins arrondis lus ; le rayon est celui du cœur, pas celui du fichier (H1-1).
+        let kind = if n.attr("rx").and_then(length).unwrap_or(0.0) > 0.0
             || n.attr("ry").and_then(length).unwrap_or(0.0) > 0.0
         {
-            self.notes.add(c.no, Sort::Rounded);
-        }
+            ShapeKind::RoundRect
+        } else {
+            ShapeKind::Rect
+        };
         let (color, width) = outline(&c.style, fill);
         Ok(Some(Item::Shape {
-            kind: ShapeKind::Rect,
+            kind,
             m: c.m,
             x0: x,
             y0: y,
@@ -1383,27 +1472,27 @@ impl State<'_> {
         }))
     }
 
+    /// D9 : `<polygon>` rempli → `filled` ; non rempli, dégénéré, ou `<polyline>` (jamais rempli, H2-2) : un trait.
     fn poly(&mut self, n: &Node, c: &Ctx) -> Got {
         let v = numbers(n.attr("points").unwrap_or("")).ok_or(Bad)?;
         if v.len() < 2 || v.len() / 2 > MAX_POINTS as usize {
             return Err(Bad);
         }
-        let mut points: Vec<[f32; 3]> = v
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&[x, y]| [x, y, 1.0])
-            .collect();
+        let pts: &[[f32; 2]] = v.as_chunks::<2>().0;
         let fill = fill_of(&c.style);
-        if n.name == "polygon" {
+        let (color, width) = outline(&c.style, fill);
+        let closed = n.name == "polygon";
+        if let Some(f) = fill.filter(|_| closed) {
+            if let Some(item) = filled(pts, c.m, color, width, f) {
+                return Ok(Some(item));
+            }
+        }
+        let mut points: Vec<[f32; 3]> = pts.iter().map(|&[x, y]| [x, y, 1.0]).collect();
+        if closed {
             if let Some(&p) = points.first() {
                 points.push(p);
             }
-            if fill.is_some() {
-                self.notes.add(c.no, Sort::PolygonFill);
-            }
         }
-        let (color, width) = outline(&c.style, fill);
         Ok(Some(Item::Stroke {
             m: c.m,
             color,
@@ -1412,8 +1501,8 @@ impl State<'_> {
         }))
     }
 
-    /// `path` SMART (N7) : un trait par sous-chemin ; un sous-chemin fermé d'axes est le même objet qu'un `rect` de même
-    /// style (`fill_of`, `outline`) ; un arc : chemin non lu (F2).
+    /// `path` (N7, D8 : les trois dialectes) : un objet par sous-chemin ; fermé rempli → `filled` ; fermé d'axes non
+    /// rempli → `rect` ; un arc : chemin non lu (F2, M6).
     fn path(&mut self, n: &Node, c: &Ctx) -> Got {
         let read = path_subpaths(n.attr("d").unwrap_or("")).ok_or(Bad)?;
         if read.arc {
@@ -1422,12 +1511,12 @@ impl State<'_> {
         }
         let fill = fill_of(&c.style);
         let (color, width) = outline(&c.style, fill);
-        let mut polygon = false;
         let mut items: Vec<Item> = Vec::with_capacity(read.subs.len());
         for (pts, closed) in read.subs {
             if closed {
-                if let Some([x0, y0, x1, y1]) = rect_of(&pts) {
-                    items.push(Item::Shape {
+                let shape = match fill {
+                    Some(f) => filled(&pts, c.m, color, width, f),
+                    None => rect_of(&pts).map(|[x0, y0, x1, y1]| Item::Shape {
                         kind: ShapeKind::Rect,
                         m: c.m,
                         x0,
@@ -1436,11 +1525,13 @@ impl State<'_> {
                         y1,
                         color,
                         width,
-                        fill,
-                    });
+                        fill: None,
+                    }),
+                };
+                if let Some(item) = shape {
+                    items.push(item);
                     continue;
                 }
-                polygon |= fill.is_some();
             }
             items.push(Item::Stroke {
                 m: c.m,
@@ -1448,9 +1539,6 @@ impl State<'_> {
                 width,
                 points: pts.iter().map(|p| [p[0], p[1], 1.0]).collect(),
             });
-        }
-        if polygon {
-            self.notes.add(c.no, Sort::PolygonFill);
         }
         if read.curves {
             self.notes.add(c.no, Sort::Curves);
@@ -1470,11 +1558,8 @@ impl State<'_> {
             .and_then(font_px)
             .unwrap_or(DEFAULT_SIZE);
         let color = c.style.fill.as_deref().and_then(color_of).unwrap_or(BLACK);
-        if c.style
-            .text_align
-            .as_deref()
-            .is_some_and(|a| !matches!(a, "" | "start" | "left"))
-        {
+        let (align, unread) = align_of(c.style.text_align.as_deref());
+        if unread || child_align_differs(n, align) {
             self.notes.add(c.no, Sort::TextAlign);
         }
         let base = Look {
@@ -1529,7 +1614,7 @@ impl State<'_> {
             size,
             color,
             spans,
-            align: Align::Start,
+            align,
         }))
     }
 
@@ -2161,16 +2246,13 @@ mod tests {
                 "page 1 : 1 son non lu",
                 "page 1 : 1 animation Flash non lue",
                 "page 1 : 1 lien perdu (contenu lu)",
-                "page 1 : 1 rectangle dont les coins arrondis ne sont pas lus",
-                "page 1 : 1 remplissage de polygone non lu",
                 "page 1 : 2 images distantes ou hors de l'archive non chargées",
                 "page 1 : 1 image d'un format non lu (EMF, WMF…)",
                 "page 1 : 1 objet HTML non lu",
-                "page 1 : 1 objet d'un type non lu",
             ]
             .map(String::from)
         );
-        assert_eq!(parse(&l).expect("liste")[0].items.len(), 4);
+        assert_eq!(parse(&l).expect("liste")[0].items.len(), 5);
         assert!(!l.texts.iter().any(|t| t.contains("alert")));
     }
 
@@ -2296,18 +2378,42 @@ mod tests {
 
     #[test]
     fn text_align_other_than_start_is_said() {
-        let (_, warnings) = read(
-            &iwb(
-                r#"<svg:textarea x="0" y="0" text-align="center">a</svg:textarea>"#,
-                "",
-            ),
-            Dialect::Iwb,
-            1,
+        let aligns = |body: &str| -> (Vec<Align>, Vec<String>) {
+            let (pages, warnings) = read(&iwb(body, ""), Dialect::Iwb, 1);
+            let a = pages[0]
+                .items
+                .iter()
+                .map(|i| match i {
+                    Item::Text { align, .. } => *align,
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            (a, warnings)
+        };
+        let (a, w) = aligns(
+            r#"<svg:textarea x="0" y="0" text-align="center">a</svg:textarea><svg:textarea x="0" y="0" style="text-align: right">b</svg:textarea><svg:textarea x="0" y="0" text-align=" End ">c</svg:textarea><svg:textarea x="0" y="0" text-align=" Center ">d</svg:textarea><svg:textarea x="0" y="0" text-align="left">e</svg:textarea><svg:textarea x="0" y="0" text-align="start">f</svg:textarea>"#,
         );
         assert_eq!(
-            warnings,
-            vec!["page 1 : 1 alignement de texte non lu".to_string()]
+            a,
+            vec![
+                Align::Center,
+                Align::Right,
+                Align::Right,
+                Align::Center,
+                Align::Start,
+                Align::Start
+            ]
         );
+        assert!(w.is_empty(), "{w:?}");
+        let (a, w) = aligns(r#"<svg:textarea x="0" y="0" text-align="justify">a</svg:textarea>"#);
+        assert_eq!(a, vec![Align::Start]);
+        assert_eq!(w, vec!["page 1 : 1 alignement de texte non lu".to_string()]);
+        // D10 : `text-align` d'un `tspan` différent de la boîte : non lu, signalé une fois par texte.
+        let (a, w) = aligns(
+            r#"<svg:textarea x="0" y="0" text-align="center"><svg:tspan text-align="right">a</svg:tspan><svg:tspan text-align="left">b</svg:tspan></svg:textarea><svg:textarea x="0" y="0" text-align="center"><svg:tspan text-align="center">c</svg:tspan></svg:textarea>"#,
+        );
+        assert_eq!(a, vec![Align::Center, Align::Center]);
+        assert_eq!(w, vec!["page 1 : 1 alignement de texte non lu".to_string()]);
     }
 
     fn one_unreadable(body: &str) {
@@ -2600,9 +2706,23 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 
+    /// D9 : sous-chemin fermé rempli → polygone rempli, sans le point de fermeture ; plusieurs contours → groupe (H1-4).
     #[test]
-    fn path_closed_non_rect_fill_warns_polygon_fill() {
+    fn path_closed_non_rect_fill_is_a_filled_polygon() {
         let (pages, warnings) = nb(r##"<path d="M0 0 L10 0 L5 5 Z" fill="#ff0000"/>"##);
+        assert_eq!(
+            pages[0].items,
+            vec![Item::Polygon {
+                m: S24,
+                color: [255, 0, 0],
+                width: 1.0,
+                fill: Some([255, 0, 0]),
+                points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]]
+            }]
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (pages, warnings) =
+            nb(r##"<path d="M0 0 L10 0 L5 5 Z" fill="none" stroke="#ff0000"/>"##);
         assert_eq!(
             pages[0].items,
             vec![stroke_item(
@@ -2611,12 +2731,142 @@ mod tests {
                 1.0
             )]
         );
-        assert_eq!(
-            warnings,
-            vec!["page 1 : 1 remplissage de polygone non lu".to_string()]
-        );
-        let (_, warnings) = nb(r##"<path d="M0 0 L10 0 L5 5 Z" fill="none" stroke="#ff0000"/>"##);
         assert!(warnings.is_empty(), "{warnings:?}");
+        let (pages, _) =
+            nb(r##"<path d="M0 0 L10 0 L5 5 Z M20 0 L30 0 L25 5 Z" fill="#ff0000"/>"##);
+        assert!(
+            matches!(&pages[0].items[..], [Item::Group(g)] if g.len() == 2 && g.iter().all(|i| matches!(i, Item::Polygon { .. }))),
+            "{:?}",
+            pages[0].items
+        );
+    }
+
+    /// D9 : `<polygon>` rempli → polygone rempli dans les trois dialectes ; d'axes → même objet qu'un `<rect>`.
+    #[test]
+    fn filled_polygon_is_read_in_all_dialects() {
+        let tri = |m: Mat, color: Rgb| Item::Polygon {
+            m,
+            color,
+            width: 1.0,
+            fill: Some([255, 0, 0]),
+            points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]],
+        };
+        let (pages, warnings) = read(
+            &iwb(
+                r##"<svg:polygon points="0,0 10,0 5,5" fill="#ff0000" stroke="#000000"/>"##,
+                "",
+            ),
+            Dialect::Iwb,
+            1,
+        );
+        assert_eq!(pages[0].items, vec![tri(S2, [0, 0, 0])]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let ubz = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><polygon points="0,0 10,0 5,5" fill="#ff0000" stroke="#000000"/></svg>"##;
+        let (pages, warnings) = read(ubz, Dialect::Ubz, 1);
+        assert_eq!(pages[0].items, vec![tri(S2, [0, 0, 0])]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (pages, warnings) = nb(r##"<polygon points="0,0 10,0 5,5" fill="#ff0000"/>"##);
+        assert_eq!(pages[0].items, vec![tri(S24, [255, 0, 0])]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (pages, _) = nb(r##"<polygon points="10,20 110,20 110,70 10,70" fill="#ff0000"/>"##);
+        let (same, _) = nb(r##"<rect x="10" y="20" width="100" height="50" fill="#ff0000"/>"##);
+        assert_eq!(pages[0].items, same[0].items);
+    }
+
+    /// D9 : contour rempli dégénéré (moins de 3 sommets distincts, aire nulle) : un trait, sans avis (rien n'est perdu).
+    #[test]
+    fn degenerate_filled_polygon_stays_a_stroke() {
+        let (pages, warnings) = nb(
+            r##"<polygon points="0,0 100,0 200,0" fill="#ff0000"/><path d="M0 0 L100 100 Z" fill="#ff0000"/>"##,
+        );
+        assert_eq!(
+            pages[0].items,
+            vec![
+                stroke_item(
+                    &[[0.0, 0.0], [100.0, 0.0], [200.0, 0.0], [0.0, 0.0]],
+                    [255, 0, 0],
+                    1.0
+                ),
+                stroke_item(&[[0.0, 0.0], [100.0, 100.0], [0.0, 0.0]], [255, 0, 0], 1.0),
+            ]
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// D11 : `rx` ou `ry` > 0 → rectangle arrondi (rayon du cœur à la pose), sans avis.
+    #[test]
+    fn rounded_rect_is_read() {
+        let got = items(&iwb(
+            r##"<svg:rect x="10" y="20" width="100" height="50" rx="8" fill="#ff0000" stroke="#000000"/><svg:rect width="5" height="5" ry="2" fill="none" stroke="#000000"/><svg:rect width="5" height="5" rx="0" fill="none" stroke="#000000"/>"##,
+            "",
+        ));
+        let kinds: Vec<ShapeKind> = got
+            .iter()
+            .map(|i| match i {
+                Item::Shape { kind, .. } => *kind,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![ShapeKind::RoundRect, ShapeKind::RoundRect, ShapeKind::Rect]
+        );
+        let (_, warnings) = read(
+            &iwb(r#"<svg:rect width="5" height="5" rx="2"/>"#, ""),
+            Dialect::Iwb,
+            1,
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// D12, H1-2 : rapport ≥ 1,25 → portrait ; `.iwb` : toutes les pages (un seul cadre) ; `.ubz` : sa page.
+    #[test]
+    fn tall_frame_gives_portrait_pages() {
+        let iwb2 = |vb: &str| {
+            format!(
+                r#"<iwb xmlns:svg="http://www.w3.org/2000/svg"><svg:svg viewbox="{vb}"><svg:pageset><svg:page/><svg:page/></svg:pageset></svg:svg></iwb>"#
+            )
+        };
+        let portrait = |xml: &str, d: Dialect| -> Vec<bool> {
+            read(xml, d, 1).0.iter().map(|p| p.portrait).collect()
+        };
+        assert_eq!(
+            portrait(&iwb2("0 0 600 1000"), Dialect::Iwb),
+            vec![true, true]
+        );
+        assert_eq!(
+            portrait(&iwb2("0 0 1000 1250"), Dialect::Iwb),
+            vec![true, true]
+        );
+        assert_eq!(
+            portrait(&iwb2("0 0 1000 1249"), Dialect::Iwb),
+            vec![false, false]
+        );
+        assert_eq!(
+            portrait(&iwb2("0 0 1920 1080"), Dialect::Iwb),
+            vec![false, false]
+        );
+        // Copie RoomBoard débordant jusqu'à y = 2 400 : portrait, toutes pages (H1-2, Review Focus).
+        assert_eq!(
+            portrait(&iwb2("0 0 1920 2400"), Dialect::Iwb),
+            vec![true, true]
+        );
+        let ubz = |w: u32, h: u32| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><rect width="1" height="1" fill="none" stroke="black"/></svg>"#
+            )
+        };
+        assert_eq!(portrait(&ubz(595, 842), Dialect::Ubz), vec![true]);
+        assert_eq!(portrait(&ubz(1280, 720), Dialect::Ubz), vec![false]);
+    }
+
+    /// D12 : SMART garde 800 de large et prolonge la page vers le bas : jamais portrait (`History_Ancient_Egypt…`).
+    #[test]
+    fn notebook_tall_page_stays_landscape() {
+        let xml = r#"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1105" viewBox="0 0 800 1105"><rect width="5" height="5" fill="none" stroke="black"/></svg>"#;
+        assert!(!read(xml, Dialect::Notebook, 1).0[0].portrait);
+        let xml = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1000"></svg>"#;
+        assert!(!read(xml, Dialect::Notebook, 1).0[0].portrait);
     }
 
     #[test]
@@ -2702,21 +2952,31 @@ mod tests {
         assert_eq!(path_tokens(&ok).map(|t| t.len()), Some(1003));
     }
 
-    /// Arbitrage F1 : `path` n'est lu qu'en `Dialect::Notebook` ; en `.iwb` et `.ubz` il reste un type non lu.
+    /// D8 : `path` lu dans les trois dialectes (fin de l'arbitrage F1) ; courbes aplaties et avouées (H2-6).
     #[test]
-    fn iwb_path_stays_a_warning() {
+    fn iwb_and_ubz_paths_are_read() {
         let (pages, warnings) = read(&iwb(r#"<svg:path d="M0 0 L10 10"/>"#, ""), Dialect::Iwb, 1);
-        assert!(pages[0].items.is_empty());
         assert_eq!(
-            warnings,
-            vec!["page 1 : 1 objet d'un type non lu".to_string()]
+            pages[0].items,
+            vec![Item::Stroke {
+                m: S2,
+                color: [0, 0, 0],
+                width: 1.0,
+                points: vec![[0.0, 0.0, 1.0], [10.0, 10.0, 1.0]]
+            }]
         );
-        let ubz = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><path d="M0 0 L10 10"/></svg>"#;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let ubz = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><path d="M0 0 L10 10" fill="none" stroke="#000000"/><path d="M0 0 C0 10 10 10 10 0 Z" fill="#00ff00"/></svg>"##;
         let (pages, warnings) = read(ubz, Dialect::Ubz, 1);
-        assert!(pages[0].items.is_empty());
+        assert_eq!(pages[0].items.len(), 2);
+        assert!(
+            matches!(&pages[0].items[1], Item::Polygon { fill: Some([0, 255, 0]), points, .. } if points.len() == 9),
+            "{:?}",
+            pages[0].items
+        );
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet d'un type non lu".to_string()]
+            vec!["page 1 : 1 courbe approchée par des segments".to_string()]
         );
     }
 
@@ -2737,15 +2997,30 @@ mod tests {
         let (pages, warnings) = nb(
             r##"<g fill="#ffffff"><polygon points="100,100 200,100 200,110 100,110"/><polygon points="200,98 300,98 300,112 200,112"/></g>"##,
         );
-        assert!(
-            matches!(&pages[0].items[..], [Item::Group(g)] if g.len() == 2),
-            "{:?}",
-            pages[0].items
-        );
         assert_eq!(
-            warnings,
-            vec!["page 1 : 2 remplissages de polygones non lus".to_string()]
+            pages[0].items,
+            vec![Item::Group(vec![
+                rect_item(
+                    100.0,
+                    100.0,
+                    200.0,
+                    110.0,
+                    [255, 255, 255],
+                    1.0,
+                    Some([255, 255, 255])
+                ),
+                rect_item(
+                    200.0,
+                    98.0,
+                    300.0,
+                    112.0,
+                    [255, 255, 255],
+                    1.0,
+                    Some([255, 255, 255])
+                ),
+            ])]
         );
+        assert!(warnings.is_empty(), "{warnings:?}");
         let (pages, warnings) = nb(
             r##"<rect x="0" y="0" width="800" height="600" fill="#123456"/><rect width="5" height="5" fill="#ff0000"/>"##,
         );
@@ -2771,17 +3046,34 @@ mod tests {
 
     #[test]
     fn notebook_justification_is_text_align() {
-        let (_, warnings) = nb(r#"<text x="0" y="20" justification="center">a</text>"#);
+        let aligns = |pages: &[Page]| -> Vec<Align> {
+            pages[0]
+                .items
+                .iter()
+                .map(|i| match i {
+                    Item::Text { align, .. } => *align,
+                    other => panic!("{other:?}"),
+                })
+                .collect()
+        };
+        let (pages, warnings) = nb(
+            r#"<text x="0" y="20" justification="center">a</text><text x="0" y="40" justification="Right">b</text>"#,
+        );
+        assert_eq!(aligns(&pages), vec![Align::Center, Align::Right]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (pages, warnings) = nb(
+            r#"<text x="0" y="20" justification="left">a</text><text x="0" y="40" text-align="left" justification="right">b</text>"#,
+        );
+        assert_eq!(aligns(&pages), vec![Align::Start, Align::Start]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (pages, warnings) = nb(r#"<text x="0" y="20" justification="justify">a</text>"#);
+        assert_eq!(aligns(&pages), vec![Align::Start]);
         assert_eq!(
             warnings,
             vec!["page 1 : 1 alignement de texte non lu".to_string()]
         );
-        let (_, warnings) = nb(
-            r#"<text x="0" y="20" justification="left">a</text><text x="0" y="40" text-align="left" justification="right">b</text>"#,
-        );
-        assert!(warnings.is_empty(), "{warnings:?}");
         // Propre au dialecte SMART.
-        let (_, warnings) = read(
+        let (pages, warnings) = read(
             &iwb(
                 r#"<svg:textarea x="0" y="0" justification="center">a</svg:textarea>"#,
                 "",
@@ -2789,6 +3081,7 @@ mod tests {
             Dialect::Iwb,
             1,
         );
+        assert_eq!(aligns(&pages), vec![Align::Start]);
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 
