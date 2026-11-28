@@ -92,7 +92,6 @@ fn w1_pages() -> Vec<Page> {
     ]
 }
 
-/// Forme comparable : translation repliée, pression 1, flèche en ligne pour le `.ubz`.
 /// W2 (OG89), recopié de `board.rs` (fixtures) : page 1 portrait, page 2 paysage vide.
 fn w2_pages() -> Vec<Page> {
     let text = |y: f32, s: &str, align: Align| Item::Text {
@@ -140,6 +139,7 @@ fn w2_pages() -> Vec<Page> {
     ]
 }
 
+/// Forme comparable : translation repliée, pression 1, flèche en ligne pour le `.ubz`.
 fn canon(it: &Item, ubz: bool) -> Item {
     let tr = |m: &[f32; 6]| m[0] == 1.0 && m[1] == 0.0 && m[2] == 0.0 && m[3] == 1.0;
     match it.clone() {
@@ -365,4 +365,13 @@ fn ubz_copy_of_a_group_of_quads_is_not_a_pressure_stroke() {
     let xml = &write_ubz_pages(&encode(&pages)).expect("écriture")[0];
     let back = parse(&read_svg(xml.as_bytes(), Dialect::Ubz, 1).expect("lecture")).expect("liste");
     assert_eq!(canon_pages(&back, true), canon_pages(&pages, true));
+}
+
+/// OG89 : la hauteur portrait du lecteur/écrivain suit la constante du cœur (même valeur, au flottant près).
+#[test]
+fn portrait_height_matches_the_core() {
+    assert_eq!(
+        roomboard_formats::board::PORTRAIT_HEIGHT,
+        roomboard_core::element::PORTRAIT_HEIGHT as f32
+    );
 }

@@ -424,6 +424,31 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     expect(v.slice(0, 2)).toEqual([0, 0]);
   }, 30_000);
 
+  it("OG89 D7 : carré de 200 000 sommets, les 4 coins gardés", async () => {
+    // Pas de 0,02 sur le périmètre de 4 000 ; départ décalé de 137 sommets : les coins sont aux indices 49 863, 99 863…,
+    // jamais sur un multiple du pas régulier du repli (le repli seul les perdrait).
+    const n = 200_000;
+    const side = 1000;
+    const points: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = (((i + 137) % n) * 4 * side) / n;
+      const s = Math.floor(t / side);
+      const u = t - s * side;
+      if (s === 0) points.push(u, 0);
+      else if (s === 1) points.push(side, u);
+      else if (s === 2) points.push(side - u, side);
+      else points.push(0, side - u);
+    }
+    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    expect(r.warnings).toEqual([]);
+    const v = worldVertices(shapeOf(r.doc));
+    expect(v.length / 2).toBeLessThanOrEqual(514);
+    for (const [cx, cy] of [[0, 0], [side, 0], [side, side], [0, side]] as const) {
+      const found = Array.from({ length: v.length / 2 }, (_, k) => [v[2 * k]!, v[2 * k + 1]!]).some(([x, y]) => Math.abs(x! - cx) < 1e-3 && Math.abs(y! - cy) < 1e-3);
+      expect(found, `coin (${cx}, ${cy})`).toBe(true);
+    }
+  }, 30_000);
+
   it("OG89 D7 : dents de scie de 1 000 000 de sommets réduites (pré-passe linéaire par paquets) et posées en moins de 5 s", async () => {
     // Chaque découpe Ramer-Douglas-Peucker n'y retire qu'une dent et relit toute la corde : sans pré-passe, ~50 s.
     const n = 1_000_000;
