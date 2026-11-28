@@ -2866,6 +2866,38 @@ mod tests {
         );
     }
 
+    // OG73 (D4) : cases par `fill_cells_inner`, anneaux à plat `[n, x0, y0, …]` ; création au rang 0, réécriture sur
+    // place ; `n` < 3, non entier ou anneau tronqué : `BadFill`.
+    #[test]
+    fn fill_cells_inner_creates_then_rewrites() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let red = || Some("#dc2626".to_string());
+        d.commit_stroke_inner(&p, &[100.0, 500.0, 0.5, 500.0, 500.0, 0.5], "#000000", 4.0, Look::default(), None)
+            .expect("trait");
+        let a = [4.0, 0.0, 0.0, 40.0, 0.0, 40.0, 40.0, 0.0, 40.0];
+        let b = [4.0, 80.0, 0.0, 120.0, 0.0, 120.0, 40.0, 80.0, 40.0];
+        let id = d.fill_cells_inner(&p, None, &a, red()).expect("cases").ids[0].clone();
+        assert_eq!(d.core.element_ids(&p)[0], id);
+        let both: Vec<f64> = a.iter().chain(b.iter()).copied().collect();
+        let c = d
+            .fill_cells_inner(&p, Some(id.clone()), &both, red())
+            .expect("réécriture");
+        assert_eq!(c.ids, vec![id.clone()]);
+        assert_eq!(d.core.element_ids(&p)[0], id);
+        assert_eq!(d.fill_rings(&id).map(|r| r.len()), Some(18));
+        for bad in [
+            vec![2.0, 0.0, 0.0, 1.0, 1.0],
+            vec![3.5, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0],
+            vec![4.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0],
+        ] {
+            assert_eq!(
+                d.fill_cells_inner(&p, None, &bad, red()),
+                Err(CommandError::BadFill)
+            );
+        }
+    }
+
     fn c3_rect(d: &mut Document, p: &str, x: f64) -> String {
         d.add_shape_inner(
             p,

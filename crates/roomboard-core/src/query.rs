@@ -1286,6 +1286,38 @@ mod tests {
         assert_eq!(d.fill_rings("inconnu"), None);
     }
 
+    /// OG73 (B1) : la boîte d'un ensemble de cases (bornes, rectangle de sélection, accroche) couvre tous ses anneaux,
+    /// pas sa seule première case ; la collision vise toujours la case touchée, jamais le vide entre deux cases.
+    #[test]
+    fn cells_bounds_cover_every_ring() {
+        use crate::fill::FillTarget;
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let sq = |x: f64, y: f64| vec![x, y, x + 40.0, y, x + 40.0, y + 40.0, x, y + 40.0];
+        let c = d
+            .apply(Command::Fill {
+                page: p.clone(),
+                target: FillTarget::Cells {
+                    id: None,
+                    rings: vec![sq(100.0, 100.0), sq(500.0, 400.0)],
+                },
+                color: Some("#dc2626".into()),
+            })
+            .expect("cases")
+            .ids[0]
+            .clone();
+        let b = d.bounds(std::slice::from_ref(&c)).expect("bornes");
+        assert_eq!([b.x0, b.y0, b.x1, b.y1], [100.0, 100.0, 540.0, 440.0]);
+        let around = |x0: f64, y0: f64, x1: f64, y1: f64| Bounds { x0, y0, x1, y1 };
+        assert!(d.ids_in_rect(&p, around(90.0, 90.0, 150.0, 150.0)).is_empty());
+        assert_eq!(
+            d.ids_in_rect(&p, around(90.0, 90.0, 550.0, 450.0)),
+            vec![c.clone()]
+        );
+        assert_eq!(d.hit_test(&p, 120.0, 120.0, 2.0), Some(c.clone()));
+        assert_eq!(d.hit_test(&p, 300.0, 250.0, 2.0), None);
+    }
+
     /// OG73 (D13, effet de bord 13) : la collision suit le dessin, quel que soit le rang. Ensemble de cases remonté au
     /// sommet par `Restack` (comme une copie, un collage ou « Premier plan ») : le rectangle dessous reste touché ;
     /// hors du rectangle, la case l'est ; une zone C8 au sommet est touchée avant le rectangle, comme avant. Sous le
