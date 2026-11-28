@@ -13,8 +13,8 @@ for a in "$@"; do
   esac
 done
 
-# Règle de charge de la VM (OG87) : verrou roomboard-build-N.lock (ou celui de l'appelant), charge sur 5 min sous 16,
-# CARGO_BUILD_JOBS (2 par défaut), nice 19. Réglages et cas macOS : scripts/regle-charge.sh.
+# Règle de charge de la VM (OG87, OG98) : verrou roomboard-build-1 ou -2.lock, ou -3.lock si les deux sont pris et que
+# la charge sur 5 min est sous 10 (ou celui de l'appelant), puis charge sur 5 min sous 16, CARGO_BUILD_JOBS 2, nice 19. Réglages et cas macOS : scripts/regle-charge.sh.
 source scripts/regle-charge.sh
 regle_de_charge
 
