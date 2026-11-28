@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CoreDocument, Matrix, TextSpan } from "../core/api";
+import type { CoreDocument, CoreFactory, ElementView, Matrix, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
 import { applyMatrix } from "../core/shapes";
@@ -318,5 +318,152 @@ describe("board-io : losange et ligne fermée (OG12 lot 2a)", () => {
     const l = await withShape("line", { w: 100, h: 60, points: [100, 0], polygon: true, fill: "#facc15" });
     expect(first(l).kind).toBe("stroke");
     expect(l.warnings).toEqual(["1 losange ou forme libre rempli exporté sans fond"]);
+  });
+});
+
+describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
+  type ShapeView = Extract<ElementView, { kind: "shape" }>;
+  const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+  /** Sommets monde d'une ligne fermée : départ = translation (0, 0 local), points intérieurs, dernier = (w, h). */
+  const worldVertices = (s: ShapeView): number[] => {
+    const local = [0, 0, ...(s.shape.points ?? []), s.shape.w, s.shape.h];
+    const out: number[] = [];
+    for (let i = 0; i < local.length; i += 2) out.push(...applyMatrix(s.transform, local[i]!, local[i + 1]!));
+    return out.map(r3);
+  };
+  const shapeOf = (doc: CoreDocument, k = 0): ShapeView => {
+    const v = viewsOf(doc)[k]!;
+    if (v.kind !== "shape") throw new Error(v.kind);
+    return v;
+  };
+
+  it("OG89 D6 : polygone rempli posé par AddShape → ShapeToPolygon → SetLinePoints, points placés par m, épaisseur × √|dét|", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: [2, 0, 0, 2, 10, 0], color: "#000000", width: 1, fill: "#ff0000", points: [0, 0, 100, 0, 50, 80] }]), new Map(), deps());
+    expect(viewsOf(r.doc)).toHaveLength(1);
+    const s = shapeOf(r.doc);
+    expect([s.shape.shape, s.shape.polygon, s.shape.fill, s.style.width]).toEqual(["line", true, "#ff0000", 2]);
+    expect(worldVertices(s)).toEqual([10, 0, 210, 0, 110, 160]);
+    expect(r.warnings).toEqual([]);
+    expect(r.doc.canUndo()).toBe(false);
+  });
+
+  it("OG89 D6 : polygone dégénéré, plat ou non fini : objet illisible, le reste posé", async () => {
+    const poly = (points: number[], m: Matrix = ID): BoardObject => ({ kind: "polygon", m, color: "#000000", width: 1, fill: "#ff0000", points });
+    const r = await buildBoardDocument(fakeCore, onePage([
+      poly([0, 0, 10, 10, 0, 0]),
+      poly([0, 0, 10, 0, 20, 0]),
+      poly([0, 0, Number.NaN, 0, 5, 5]),
+      poly([0, 0, 10, 0, 5, 5], [0, 0, 0, 0, 0, 0]),
+      { kind: "shape", shape: "rect", m: ID, x0: 0, y0: 0, x1: 10, y1: 10, color: "#000000", width: 1, fill: null },
+    ]), new Map(), deps());
+    expect(viewsOf(r.doc).map((v) => (v.kind === "shape" ? v.shape.shape : v.kind))).toEqual(["rect"]);
+    expect(r.warnings).toEqual(["page 1 : 4 objets illisibles ignorés"]);
+  });
+
+  it("OG89 D6 : une commande refusée au milieu de la pose retire l'objet et compte un illisible, sans faire échouer l'import", async () => {
+    const core: CoreFactory = {
+      ...fakeCore,
+      blank: (mode) => {
+        const d = fakeCore.blank(mode);
+        const real = d.apply.bind(d);
+        (d as { apply: CoreDocument["apply"] }).apply = (cmd) => {
+          if (cmd.type === "ShapeToPolygon") throw new Error("refus");
+          return real(cmd);
+        };
+        return d;
+      },
+    };
+    const r = await buildBoardDocument(core, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#ff0000", points: [0, 0, 100, 0, 50, 80] }]), new Map(), deps());
+    expect(viewsOf(r.doc)).toEqual([]);
+    expect(r.warnings).toEqual(["page 1 : 1 objet illisible ignoré"]);
+  });
+
+  it("OG89 D7 : polygone de 200 000 sommets réduit à 514 au plus (Ramer-Douglas-Peucker itératif), posé, sans avis", async () => {
+    let seed = 7;
+    const noise = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const ring = (n: number, radius: () => number): number[] => {
+      const p: number[] = [];
+      for (let k = 0; k < n; k++) {
+        const a = (2 * Math.PI * k) / n;
+        const r = radius();
+        p.push(1000 + r * Math.cos(a), 1000 + r * Math.sin(a));
+      }
+      return p;
+    };
+    // Discrimine la récursion : zigzag d'amplitude croissante (sommet i en (i, ±2e-6·i)) fermé par un sommet lointain.
+    // Le sommet le plus loin de chaque corde (0, k) y est k − 1 : un Ramer-Douglas-Peucker récursif s'enfoncerait
+    // d'environ 137 000 appels à la tolérance 0,25 (pile dépassée, objet compté illisible, avis non vide).
+    const zigzag = (): number[] => {
+      const p: number[] = [];
+      for (let i = 0; i < 199_999; i++) p.push(i, (i % 2 === 0 ? 1 : -1) * 2e-6 * i);
+      p.push(100_000, -1000);
+      return p;
+    };
+    for (const points of [ring(200_000, () => 500), ring(200_000, () => 400 + 200 * noise()), zigzag()]) {
+      const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+      expect(r.warnings).toEqual([]);
+      const v = worldVertices(shapeOf(r.doc));
+      expect(v.length / 2).toBeGreaterThanOrEqual(3);
+      expect(v.length / 2).toBeLessThanOrEqual(514);
+      expect(v.slice(0, 2)).toEqual([r3(points[0]!), r3(points[1]!)]);
+    }
+  }, 30_000);
+
+  it("OG89 D7 : bande de 200 000 sommets en y = ±1 jamais réduite à 2 sommets (repli sur le pas régulier), posée, sans avis", async () => {
+    const n = 200_000;
+    const points: number[] = [];
+    for (let i = 0; i < n; i++) points.push((2000 * i) / (n - 1), i === 0 || i === n - 1 ? 0 : i % 2 === 1 ? 1 : -1);
+    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    expect(r.warnings).toEqual([]);
+    const v = worldVertices(shapeOf(r.doc));
+    expect(v.length / 2).toBeGreaterThanOrEqual(3);
+    expect(v.length / 2).toBeLessThanOrEqual(514);
+    expect(v.slice(0, 2)).toEqual([0, 0]);
+  }, 30_000);
+
+  it("OG89 D7 : dents de scie de 1 000 000 de sommets réduites (pré-passe linéaire par paquets) et posées en moins de 5 s", async () => {
+    // Chaque découpe Ramer-Douglas-Peucker n'y retire qu'une dent et relit toute la corde : sans pré-passe, ~50 s.
+    const n = 1_000_000;
+    const points: number[] = [];
+    for (let i = 0; i < n - 2; i++) points.push((2000 * i) / (n - 2), i % 2 === 0 ? 0 : 40);
+    points.push(2000, 100, 0, 100);
+    const t0 = performance.now();
+    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    // Le calcul est synchrone : le délai de vitest ne le coupe pas, la durée se mesure.
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(r.warnings).toEqual([]);
+    const v = worldVertices(shapeOf(r.doc));
+    expect(v.length / 2).toBeGreaterThanOrEqual(3);
+    expect(v.length / 2).toBeLessThanOrEqual(514);
+    expect(v.slice(0, 2)).toEqual([0, 0]);
+  }, 5_000);
+
+  it("OG89 D11, D10 : rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
+    const text = (y: number, t: string, align?: "center" | "right"): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...(align ? { align } : {}) });
+    const r = await buildBoardDocument(fakeCore, onePage([
+      { kind: "shape", shape: "rect", round: true, m: ID, x0: 10, y0: 10, x1: 110, y1: 60, color: "#0000ff", width: 2, fill: null },
+      text(100, "Titre", "center"),
+      text(200, "Droite", "right"),
+      text(300, "Neutre"),
+    ]), new Map(), deps());
+    expect(viewsOf(r.doc).map((e) => e.look?.roundness ?? e.look?.textAlign ?? null)).toEqual(["round", "center", "right", null]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("OG89 D12 : page portrait posée par SetPageMode (première page) et AddPage.mode (suivantes), paysage sinon", async () => {
+    const PORTRAIT = (1920 * 16) / 9;
+    const r = await buildBoardDocument(fakeCore, [
+      { background: null, portrait: true, objects: [] },
+      { background: null, objects: [] },
+      { background: null, portrait: true, objects: [] },
+    ], new Map(), deps());
+    const h = r.doc.pageIds().map((id) => r.doc.page(id)!.height);
+    expect(h[0]).toBeCloseTo(PORTRAIT, 3);
+    expect(h[1]).toBe(1080);
+    expect(h[2]).toBeCloseTo(PORTRAIT, 3);
+    expect(r.doc.canUndo()).toBe(false);
   });
 });
