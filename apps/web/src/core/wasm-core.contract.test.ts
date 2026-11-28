@@ -5798,6 +5798,11 @@ describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
     expect(d.page(m)?.grid ?? null).toBeNull();
     expect(() => d.apply({ type: "ApplyGrid", pages: [p], grid: { ...P1B_GRID, levels: [{ ...P1B_GRID.levels[0]!, spacingX: 0 }] }, newPages: true })).toThrow(P1B_BAD_GRID);
     expect(() => d.apply({ type: "ApplyGrid", pages: [], grid: null, newPages: false })).toThrow("page inconnue");
+    // La grille des pages neuves va dans le fichier : rechargé, il la rend à la page ajoutée.
+    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true });
+    const back = f.load(d.save("2026-11-28T08:00:00.000Z", "0.0.0"));
+    const k = back.apply({ type: "AddPage", after: first(back) }).pages[0]!;
+    expect(back.page(k)?.grid).toEqual(P1B_GRID);
     expect(() => d.apply({ type: "ApplyGrid", pages: ["absente"], grid: null, newPages: false })).toThrow("page inconnue : absente");
   });
 });

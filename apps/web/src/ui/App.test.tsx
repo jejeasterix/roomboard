@@ -1185,14 +1185,14 @@ describe("App — grille (C9 éditeur, E7, E8)", () => {
     expect(panelOf(container)).toBeNull();
   });
 
-  it("OG72 (G10) : « Toutes les pages » → un ApplyGrid sur toutes les pages ; « Les nouvelles » → la page montrée et newPages", () => {
+  it("OG72 (G10) : « Toutes les pages » → un ApplyGrid sur toutes les pages et les pages neuves ; « Les nouvelles » → la page montrée et newPages", () => {
     const { container, tab } = renderApp();
     click(container.querySelector(GRID));
     chooseKind(container, "squares");
     click(container.querySelector('#grille [data-grille="target"] [data-choice="all"]'));
     click(container.querySelector('#grille [data-grille="apply"]'));
     expect(tab.engine.run).toHaveBeenCalledTimes(1);
-    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: false, grid: { levels: [{ kind: "squares" }] } });
+    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: true, grid: { levels: [{ kind: "squares" }] } });
     expect(panelOf(container)).toBeNull();
     click(container.querySelector(GRID));
     chooseKind(container, "dots");

@@ -208,6 +208,9 @@ describe("OG72 (G7) : pas en millimètres ou en cases, + et −, verrou carré",
     expect(fieldText("0", 4.8, 480)).toBe("4.8");
     expect(fieldText("1000", 4.8, 480)).toBe("480");
     expect(fieldText("0.2", 0.437, 43.75)).toBe("0.44");
+    // Relecture OG72 : « 0 » et « 0. », début de « 0.5 » mm, attendent quand la borne est sous 1.
+    expect(fieldText("0", 0.44, 43.75)).toBeNull();
+    expect(fieldText("0.", 0.44, 43.75)).toBeNull();
     expect(fieldText("50", 0.44, 43.758)).toBe("43.75");
   });
 });
@@ -234,6 +237,11 @@ describe("OG72 (G8) : sous-division", () => {
     expect(withKind(withSubdivision(withKind(draftOf(null), "squares"), 2), "music").sub).toBe(1);
     const g = grid([level("squares", 40), level("dots", 13)]);
     expect(subdivisionOf(g)).toBe(1);
+    // Relecture OG72 : deux niveaux d'une autre source (CLI), même type, pas moitié, tous deux aimantés : pas une
+    // sous-division ; inchangé, le brouillon rend la grille du document.
+    const cli = grid([level("squares", 40, { color: "blue" }), level("squares", 20, { color: "blue" })]);
+    expect(subdivisionOf(cli)).toBe(1);
+    expect(toGrid(draftOf(cli))).toEqual(cli);
     const out = toGrid(withSubdivision(draftOf(g), 2))!;
     expect(out.levels.map((l) => [l.kind, l.spacingX])).toEqual([["squares", 40], ["squares", 20], ["dots", 13]]);
   });

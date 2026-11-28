@@ -269,6 +269,14 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(last(apply)?.levels[1]?.color).toBe("#8f9ad659");
   });
 
+  it("relecture OG72 : à l'ouverture, Entrée sur la première vignette (focus, pas encore choisie) l'applique", () => {
+    const { apply } = mount(null, A4);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(last(apply)?.levels[0]?.kind).toBe("squares");
+    expect(last(apply)!.levels[0]!.spacingX).toBeCloseTo(5 * A4.perMm, 6);
+  });
+
   it("G7 : page A4 : pas en mm, − et + de un en un (Maj : cinq), flèches dans le champ ; autre page : cases", () => {
     const { q, preview, unmount } = mount(null, A4);
     fireEvent.click(q("gallery").querySelector('[data-choice="petits-carreaux"]')!);
@@ -348,7 +356,14 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     fireEvent.click(q("apply"));
     expect(applyTo.mock.calls.at(-1)![1]).toBe("all");
     expect(applyTo.mock.calls.at(-1)![0]?.levels[0]?.kind).toBe("seyes");
+    expect(q("other-scales")).toBeNull();
     unmount();
     expect(mount(null, A4).q("target")).toBeNull();
+    cleanup();
+    const mixed = render(() => <GridPanel initial={null} preview={vi.fn()} endPreview={vi.fn()} apply={vi.fn(() => null)} cancel={vi.fn()} scale={A4} applyTo={applyTo} otherScales />);
+    const sel = (k: string): Element => mixed.container.querySelector(`[data-grille="${k}"]`)!;
+    expect(mixed.container.querySelector('[data-grille="other-scales"]')).toBeNull();
+    choose(sel("target"), "all");
+    expect(sel("other-scales").textContent).toContain("sa taille en mm y change");
   });
 });

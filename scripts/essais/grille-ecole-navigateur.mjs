@@ -313,6 +313,9 @@ async function millimetres(browser, base, size, tag) {
   await touch(page, cdp, field("spacing-plus"));
   check(Number(await page.inputValue(field("spacing"))) === 6, `G7 (${tag}) : + : 6 mm`);
   await touch(page, cdp, field("spacing-minus"));
+  await touch(page, cdp, `${field("target")} [data-choice="new"]`);
+  check(((await page.textContent(field("other-scales"))) ?? "").includes("taille en mm"), `G10 (${tag}) : fiche A4, pages neuves blanches : l'écart d'échelle est dit`);
+  await touch(page, cdp, `${field("target")} [data-choice="page"]`);
   if (captures) {
     await page.locator(field("spacing-row")).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
     await shot(page, `apres-pas-mm-${tag}.png`);

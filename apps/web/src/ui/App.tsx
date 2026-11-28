@@ -364,7 +364,8 @@ export function App(props: AppProps): JSX.Element {
         const page = b.engine.state().page;
         const before = b.doc.page(page)?.grid ?? null;
         const pages = target === "all" ? b.doc.pageIds() : [page];
-        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: target === "new" }) === null) {
+        // « Toutes les pages » vaut aussi pour celles ajoutées ensuite (un cahier entier) : `newPages` dans les deux cas.
+        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: true }) === null) {
           return b.engine.state().error ?? "grille refusée";
         }
         lastGrid = grid ?? before ?? lastGrid;
@@ -372,6 +373,12 @@ export function App(props: AppProps): JSX.Element {
         return null;
       }}
       scale={gridScaleOf(b.doc.page(b.engine.state().page))}
+      otherScales={(() => {
+        // Une page neuve est blanche (échelle de `gridScaleOf(null)`) ; les pages du document peuvent avoir un fond PDF.
+        const here = gridScaleOf(b.doc.page(b.engine.state().page)).perMm;
+        const views = [null, ...b.doc.pageIds().map((id) => b.doc.page(id))];
+        return views.some((v) => Math.abs(gridScaleOf(v).perMm - here) > 1e-6 * here);
+      })()}
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}

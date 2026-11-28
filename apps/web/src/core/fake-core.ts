@@ -2751,6 +2751,8 @@ class FakeDocument implements CoreDocument {
       now,
       appVersion,
       assets: Object.fromEntries(this.state.assets),
+      // OG72 (G10) : grille des pages neuves (`meta.grid` du cœur), gardée dans le fichier.
+      ...(this.state.pageGrid != null ? { pageGrid: this.state.pageGrid } : {}),
       pages: this.state.pages.map((p) => ({
         id: p.id,
         background: p.background,
@@ -3213,7 +3215,8 @@ function loadFake(bytes: Uint8Array, expected: ContainerKind = "document"): Core
     height: finitePositive(p.height) ? p.height : PAGE_HEIGHT,
   }));
   const assets = new Map(isRecord(raw["assets"]) ? Object.entries(raw["assets"]) : []);
-  return new FakeDocument({ pages, assets });
+  const pageGrid = gridView(raw["pageGrid"] ?? null);
+  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }) });
 }
 
 export const fakeCore: CoreFactory = {

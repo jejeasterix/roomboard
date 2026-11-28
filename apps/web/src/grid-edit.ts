@@ -120,6 +120,8 @@ export function draftOf(g: GridView | null): GridDraft {
 export function subdivisionOf(g: GridView | null): Subdivision {
   const [head, fine] = g?.levels ?? [];
   if (head === undefined || fine === undefined || fine.kind !== head.kind || !subdivides(head.kind as GridChoice)) return 1;
+  // Seule la forme écrite par `toGrid` : pas aimanté, fin aimanté, couleur `#rrggbb` du pas plus pâle.
+  if (head.snap || !fine.snap || !/^#[0-9a-f]{6}$/i.test(head.color)) return 1;
   if (fine.originX !== head.originX || fine.originY !== head.originY || fine.color !== fineColor(head.color)) return 1;
   const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
   for (const n of SUBDIVISIONS) {
@@ -194,7 +196,11 @@ export function spacingFieldText(raw: string): string | null {
 export function fieldText(raw: string, lo: number, hi: number): string | null {
   const v = spacingOf(raw);
   if (!Number.isFinite(v)) return null;
-  if (v < lo) return /^\d+$/.test(raw.trim()) && v > 0 && v * 10 <= hi ? null : shown(Math.ceil(lo * 100 - 1e-9) / 100);
+  const t = raw.trim();
+  // « 0 » et « 0. » attendent quand la borne basse est sous 1 (début de « 0.5 » mm) ; un entier qu'un chiffre de plus
+  // rendrait valide attend aussi.
+  const waits = (lo < 1 && /^0\.?$/.test(t)) || (/^\d+$/.test(t) && v > 0 && v * 10 <= hi);
+  if (v < lo) return waits ? null : shown(Math.ceil(lo * 100 - 1e-9) / 100);
   if (v > hi) return shown(Math.floor(hi * 100 + 1e-9) / 100);
   return null;
 }

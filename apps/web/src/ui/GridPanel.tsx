@@ -78,7 +78,7 @@ export const TARGET_OPTIONS: readonly RadioOption<GridTarget>[] = Object.freeze(
 ]);
 export const TARGET_HINTS: Readonly<Record<GridTarget, string>> = Object.freeze({
   page: "",
-  all: "Chaque page du document, sans toucher à son fond.",
+  all: "Chaque page du document et celles ajoutées ensuite, sans toucher à leur fond.",
   new: "Cette page et chaque page ajoutée ensuite.",
 });
 const SUB_OPTIONS: readonly RadioOption<string>[] = Object.freeze(
@@ -107,7 +107,12 @@ export interface GridPanelProps {
   /** OG72 (G10) : « Toutes les pages » et « Les nouvelles » ; rend le refus du cœur ou null. Absent : pas de choix,
    *  « Appliquer » vise la page (`apply`). */
   applyTo?(grid: GridView | null, target: Exclude<GridTarget, "page">): string | null;
+  /** Relecture OG72 : une autre page du document (ou une page neuve) n'a pas l'échelle de la page montrée (fond PDF A4
+   *  et page blanche) : le même pas en unités y fait une autre taille en mm ; dit sous « Appliquer à ». */
+  readonly otherScales?: boolean;
 }
+
+export const OTHER_SCALES_NOTE = "Les pages d'un autre format reçoivent le même pas, à leur échelle : sa taille en mm y change.";
 
 /** OG72 (G6) : vignette d'un modèle, 88 × 88, traits d'un pixel CSS calés sur le demi-pixel (nets en 1x et en 2x). */
 function TemplateArt(props: { readonly t: GridTemplate }): JSX.Element {
@@ -247,6 +252,10 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
     } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && !keepsEnter(e.target)) {
       e.preventDefault();
       e.stopPropagation();
+      // OG72 : Entrée sur un choix pas encore pris (focus d'ouverture sur la première vignette) le prend, puis applique.
+      if (e.target instanceof HTMLElement && e.target.getAttribute("role") === "radio" && e.target.getAttribute("aria-checked") !== "true") {
+        e.target.click();
+      }
       apply();
     }
   };
@@ -405,6 +414,11 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
               {TARGET_HINTS[target()]}
             </p>
           </Show>
+          <Show when={target() !== "page" && props.otherScales === true}>
+            <p class="rb-grid-note" data-grille="other-scales">
+              {OTHER_SCALES_NOTE}
+            </p>
+          </Show>
         </fieldset>
       </Show>
       <div class="rb-editor-actions rb-grid-actions">
@@ -455,7 +469,7 @@ function StepField(props: {
   const text = (): string => shown(shownStep(units(), props.axis, props.scale()));
   const mm = (): boolean => props.scale().unit === "mm";
   const label = (): string =>
-    mm() ? (props.draft().square === false ? (x ? "Pas en largeur" : "Pas en hauteur") : "Pas") : x ? "Cases en largeur" : "Cases en hauteur";
+    mm() ? (props.draft().square === false ? (x ? "Pas en largeur (mm)" : "Pas en hauteur (mm)") : "Pas (mm)") : x ? "Cases en largeur" : "Cases en hauteur";
   const step = (dir: 1 | -1, big: boolean): void => props.edit(stepBy(props.draft(), props.axis, dir, big, props.scale()));
   let typed = false;
   const field = x ? "spacing" : "spacing-y";
