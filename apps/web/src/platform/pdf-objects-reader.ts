@@ -24,6 +24,7 @@ export const PDF_OBJECTS_OPTIONS: Readonly<Record<string, unknown>> = Object.fre
   isOffscreenCanvasSupported: false,
   isImageDecoderSupported: false,
   isEvalSupported: false,
+  useWorkerFetch: false, // sans cela pdf.js lit document.baseURI, absent d'un Worker
   verbosity: 0,
 });
 

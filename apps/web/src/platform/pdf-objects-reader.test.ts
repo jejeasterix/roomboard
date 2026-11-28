@@ -8,6 +8,7 @@ import {
   createPdfObjectsReader,
   extractPdfObjectsInProcess,
   PDF_OBJECTS_FAILED_MESSAGE,
+  PDF_OBJECTS_OPTIONS,
   pdfObjectsJob,
   type PdfjsObjectsModule,
   type PdfObjectsJob,
@@ -144,5 +145,8 @@ describe("client du Worker et parité processus (OG99, DA1, DA2)", () => {
     class PasswordException extends Error {}
     const fake = { OPS: {}, PasswordException, getDocument: () => ({ promise: Promise.reject(new PasswordException("x")), destroy: async () => undefined }) } as unknown as PdfjsObjectsModule;
     await expect(extractPdfObjectsInProcess(fake, new Uint8Array(4))).rejects.toBeInstanceOf(PdfEncryptedError);
+  });
+  it("pdf.js reçoit useWorkerFetch false : dans un Worker il lirait `document` (essai navigateur OG99 T11)", () => {
+    expect(PDF_OBJECTS_OPTIONS.useWorkerFetch).toBe(false);
   });
 });
