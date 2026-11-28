@@ -14,7 +14,7 @@ export const BOARD_MAX_OBJECTS = 100_000;
 export const SKIPPED_LABEL = ["objet illisible ignoré", "objets illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
-export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8 } as const;
+export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, pageFormat: 10, polygon: 11, align: 12 } as const;
 export const BOARD_BAD_LIST_PREFIX = "liste de tableau invalide : ";
 /** Formes du flux : le losange (OG12 lot 2a) n'y entre pas, il s'exporte en polyligne fermée (`roomboard-formats` a son
  *  propre `ShapeKind`, board.rs). */
@@ -22,19 +22,25 @@ export type BoardShape = Exclude<ShapeKind, "diamond">;
 /** Code de chaque forme dans le flux ; `satisfies` oblige à en donner un à chaque `BoardShape`. */
 const SHAPE_CODE = { rect: 0, ellipse: 1, line: 2, arrow: 3 } satisfies Record<BoardShape, number>;
 const SHAPES = (Object.keys(SHAPE_CODE) as BoardShape[]).sort((a, b) => SHAPE_CODE[a] - SHAPE_CODE[b]);
+/** OG89 (D11) : code de forme du rectangle arrondi (`round: true` sur un `rect`). */
+const ROUND_RECT = 4;
 export const MAX_POINTS = 1_000_000;
 export const MAX_SPANS = 10_000;
 const MAX_INDEX = 16_777_216;
 
 export type BoardObject =
-  | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null }
+  | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null; /** OG89 (D11) : coins arrondis, `rect` seulement ; jamais `false`. */ readonly round?: true }
   | { readonly kind: "stroke"; readonly m: Matrix; readonly color: string; readonly width: number; readonly points: readonly number[] }
-  | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[] }
+  /** OG89 (D5) : polygone, x, y à plat, 3 sommets au moins, premier non répété. */
+  | { readonly kind: "polygon"; readonly m: Matrix; readonly color: string; readonly width: number; readonly fill: string | null; readonly points: readonly number[] }
+  | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[]; /** OG89 (D10) : absent = neutre. */ readonly align?: "center" | "right" }
   | { readonly kind: "image"; readonly m: Matrix; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly path: string }
   | { readonly kind: "group"; readonly children: readonly BoardObject[] };
 
 export interface BoardListPage {
   readonly background: string | null;
+  /** OG89 (D12) : page portrait ; absent = paysage (jamais `false`). */
+  readonly portrait?: true;
   readonly objects: readonly BoardObject[];
 }
 export interface BoardListData {
@@ -59,6 +65,12 @@ class Cursor {
   ) {}
   done(): boolean {
     return this.i >= this.v.length;
+  }
+  /** Consomme le nombre suivant s'il vaut exactement `code` (format de page, suffixe d'alignement : DA1). */
+  take(code: number): boolean {
+    if (this.v[this.i] !== code) return false;
+    this.i++;
+    return true;
   }
   num(): number {
     if (this.i >= this.v.length) throw bad(`flux coupé à ${this.i}`);
@@ -107,7 +119,7 @@ class Cursor {
     return this.text();
   }
   shape(): BoardObject {
-    const k = this.int(3);
+    const k = this.int(4);
     const m = this.mat();
     const x0 = this.num();
     const y0 = this.num();
@@ -123,7 +135,26 @@ class Cursor {
       this.num();
       this.num();
     }
-    return { kind: "shape", shape: SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill };
+    return { kind: "shape", shape: k === ROUND_RECT ? "rect" : SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill, ...(k === ROUND_RECT ? { round: true as const } : {}) };
+  }
+  polygon(): BoardObject {
+    const at = this.i;
+    const m = this.mat();
+    const color = this.rgb();
+    const width = this.num();
+    let fill: string | null = null;
+    if (this.int(1) === 1) {
+      fill = this.rgb();
+    } else {
+      this.num();
+      this.num();
+      this.num();
+    }
+    const n = this.int(MAX_POINTS);
+    if (n < 3) throw bad(`polygone de ${n} sommets à ${at} (3 au moins)`);
+    const points: number[] = [];
+    for (let k = 0; k < 2 * n; k++) points.push(this.num());
+    return { kind: "polygon", m, color, width, fill, points };
   }
   stroke(): BoardObject {
     const m = this.mat();
@@ -163,7 +194,13 @@ class Cursor {
         },
       });
     }
-    return { kind: "text", m, x, y, boxWidth, boxHeight, size, color, spans };
+    let align: "center" | "right" | undefined;
+    if (this.take(BOARD_OP.align)) {
+      const a = this.int(2);
+      if (a === 0) throw bad(`alignement 0 refusé à ${this.i - 1}`);
+      align = a === 1 ? "center" : "right";
+    }
+    return { kind: "text", m, x, y, boxWidth, boxHeight, size, color, spans, ...(align !== undefined ? { align } : {}) };
   }
   image(): BoardObject {
     const m = this.mat();
@@ -181,7 +218,7 @@ class Cursor {
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
-  const pages: Array<{ background: string | null; objects: BoardObject[] }> = [];
+  const pages: Array<{ background: string | null; portrait?: true; objects: BoardObject[] }> = [];
   const stack: BoardObject[][] = [];
   const push = (o: BoardObject): void => {
     // D16 : feuilles seules ; contrôlé à chaque objet, avant que le flux entier ne devienne des objets.
@@ -197,11 +234,22 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
   };
   while (!c.done()) {
     const at = c.i;
-    const code = c.int(8);
+    const code = c.int(11);
     switch (code) {
-      case BOARD_OP.page:
+      case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
-        pages.push({ background: null, objects: [] });
+        const page: { background: string | null; portrait?: true; objects: BoardObject[] } = { background: null, objects: [] };
+        if (c.take(BOARD_OP.pageFormat)) {
+          if (c.int(1) !== 1) throw bad(`format de page 0 refusé à ${c.i - 1}`);
+          page.portrait = true;
+        }
+        pages.push(page);
+        break;
+      }
+      case BOARD_OP.pageFormat:
+        throw bad(`format de page ailleurs que juste après une page (${at})`);
+      case BOARD_OP.polygon:
+        push(c.polygon());
         break;
       case BOARD_OP.background: {
         const bg = c.rgb();
@@ -266,7 +314,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
     switch (o.kind) {
       case "shape":
         // OG12 lot 2a : un losange arrive ici déjà converti en polyligne fermée (L3) ; le type l'exclut (C4a).
-        ops.push(BOARD_OP.shape, SHAPE_CODE[o.shape]);
+        ops.push(BOARD_OP.shape, o.round === true && o.shape === "rect" ? ROUND_RECT : SHAPE_CODE[o.shape]);
         mat(o.m);
         ops.push(o.x0, o.y0, o.x1, o.y1);
         rgb(o.color);
@@ -285,6 +333,20 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         ops.push(o.width, o.points.length / 3);
         for (const v of o.points) ops.push(v);
         return;
+      case "polygon":
+        ops.push(BOARD_OP.polygon);
+        mat(o.m);
+        rgb(o.color);
+        ops.push(o.width);
+        if (o.fill === null) {
+          ops.push(0, 0, 0, 0);
+        } else {
+          ops.push(1);
+          rgb(o.fill);
+        }
+        ops.push(o.points.length / 2);
+        for (const v of o.points) ops.push(v);
+        return;
       case "text":
         ops.push(BOARD_OP.text);
         mat(o.m);
@@ -299,6 +361,8 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
           else rgb(a.color);
           ops.push(a.font === undefined ? -1 : text(a.font));
         }
+        if (o.align === "center") ops.push(BOARD_OP.align, 1);
+        else if (o.align === "right") ops.push(BOARD_OP.align, 2);
         return;
       case "image": {
         ops.push(BOARD_OP.image);
@@ -316,6 +380,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
   };
   for (const p of pages) {
     ops.push(BOARD_OP.page);
+    if (p.portrait === true) ops.push(BOARD_OP.pageFormat, 1);
     if (p.background !== null) {
       ops.push(BOARD_OP.background);
       rgb(p.background);
