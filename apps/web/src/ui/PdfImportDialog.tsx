@@ -41,7 +41,15 @@ export interface PdfImportDialogProps {
 export function PdfImportDialog(props: PdfImportDialogProps): JSX.Element {
   const [mode, setMode] = createSignal<PdfImportMode>("editable");
   let dialog: HTMLDivElement | undefined;
-  onMount(() => queueMicrotask(() => dialog?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()));
+  const focusChoice = (): void => dialog?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+  onMount(() => queueMicrotask(focusChoice));
+  // Le voile n'est pas focalisable : touché, il enverrait le focus sur body, hors de `onKey`, et Suppr irait au moteur
+  // (keydown de main.ts), donc à la sélection derrière. Défaut empêché, et focus ramené s'il est déjà parti.
+  const onVeilDown = (e: Event): void => {
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    if (!(dialog?.contains(document.activeElement) ?? false)) focusChoice();
+  };
   const stops = (): HTMLElement[] => [...(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
   const onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey) return;
@@ -69,7 +77,7 @@ export function PdfImportDialog(props: PdfImportDialogProps): JSX.Element {
     }
   };
   return (
-    <div class="rb-pdf-veil">
+    <div class="rb-pdf-veil" onPointerDown={onVeilDown} onMouseDown={onVeilDown}>
       <div ref={dialog} class="rb-pdf-dialog" role="dialog" aria-modal="true" aria-labelledby="rb-pdf-title" data-panel="pdf-import" tabIndex={-1} onKeyDown={onKey}>
         <h2 id="rb-pdf-title" class="rb-pdf-title">{PDF_DIALOG_TITLE}</h2>
         <Show when={props.name}>{(n) => <p class="rb-pdf-name">{n()}</p>}</Show>
