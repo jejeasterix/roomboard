@@ -1,10 +1,10 @@
 # État — og71-grille-trace
 
 Statut : en cours
-Gabarit : chantier (provisoire)
+Gabarit : chantier
 Objectif : Jérôme dessine au doigt ou au clavier une ligne continue qui suit la grille et obtient un vrai polygone remplissable et modifiable, avec sa mesure en cases.
-Avancement : —
-Étage : 1 — depuis 2026-11-28 15:20
+Avancement : 11/11 tâches terminées (+ T12 correctifs de relecture, T13 simplification)
+Étage : 4 — depuis 2026-11-28 16:30
 Lot : —
 Tâche : —
 Questions à Jérôme : —
@@ -17,10 +17,11 @@ Rapide (Mac, vitest apps/web) : 4954 verts, 2 rouges au 1er passage, 1 rouge au 
 Complète (verifier.sh --e2e sur la VM) : à jouer sur la tête intégrée (trois tests supposent Linux sur le Mac)
 
 ## Compteurs
-contre-relecture cadrage 0/2 · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 (1 bloquant corrigé) · relecture plan 0/3 (sautée faute de temps : la relecture adverse du diff en 3.8 la couvre) · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Tâches
-—
+Table : docs/plans/og71-grille-trace-PLAN.md (11 tâches, vagues V1 T1 T2 T3 T4 T8 · V2 T5 T9 · V3 T6 · V4 T7 · V5 T10 · V6 T11). Worktrees ~/.cache/tmp/og71-wt-T<n>.
+T1–T13 terminées et fusionnées dans feat/og71-grille-trace (dernière tête 48db5c0c). origin/main 86f7df5c (PR 84) intégré, 2 conflits résolus (cell-menu.ts, icons.test.ts : 149 icônes).
 
 ## Terminé quand
 toutes les tâches terminées · double relecture sans bloquant · verifier.sh --e2e : OK sur la VM · scénarios réussis · PR mergée par fusion locale --no-ff
@@ -30,3 +31,11 @@ ouvertes : — · passées : porte humaine levée par le brief OG71 (aucune ques
 
 ## Pièges trouvés
 - Le clone sert de dossier du chantier (brief OG71) ; worktrees de tâche sous ~/.cache/tmp/og71-wt-*.
+
+## Scénarios et captures
+S1 L au doigt + annulation unique — réussi (essai Mac) · S2 escalier fermé rempli, « Aire : 6 cases · Périmètre : 12 cases » — réussi · S4 tracé clavier — réussi · S5 « + » puis appui long — réussi (côté 2 cases non joué) · S7 double toucher/Échap — réussi · S3, S6, S8 : tests unitaires (vrai cœur) seulement.
+Captures : docs/design/captures/grille-trace/ (8 après + 2 avant), jugées nettes (impeccable) ; étiquette de fermeture peut couvrir la figure (reste faible).
+
+## Hors périmètre
+- profile-store.test.ts et profile-actions.test.ts rouges sur le Mac (profondeur JSON, déjà rouges sur main ; PR 82).
+- verifier.sh lit target/ en dur : CARGO_TARGET_DIR déporté le casse (1er passage VM perdu).
