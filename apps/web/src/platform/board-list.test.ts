@@ -152,7 +152,8 @@ describe("board-list : OG89 (DA1)", () => {
   });
   it("OG89 : objets neutres : aucun champ neuf décodé, aucun code neuf écrit", () => {
     const back = decodeBoardList(encodeBoardList(pages).ops, encodeBoardList(pages).texts);
-    expect(back).toEqual(pages);
+    // Strict : une clé neuve posée à `undefined` (`align`, `round`, `portrait`) est une faute (D5), `toEqual` l'ignorerait.
+    expect(back).toStrictEqual(pages);
     expect(back.some((p) => "portrait" in p)).toBe(false);
     expect(Array.from(encodeBoardList([{ background: null, objects: [] }]).ops)).toEqual([1]);
     expect(Array.from(encodeBoardList([{ background: null, objects: [{ kind: "shape", shape: "ellipse", round: true, m: ID, x0: 0, y0: 0, x1: 1, y1: 1, color: "#000000", width: 1, fill: null }] }]).ops)[2]).toBe(1);
