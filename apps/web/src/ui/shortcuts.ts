@@ -27,7 +27,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   // Fusion OG12 × OG23 : Alt+Maj+flèche sert aussi « Aligner » (align-*, plus bas). Le geste contextuel prime dans son
   // contexte (engine.ts, `key`) : un rectangle ou une ellipse seul, ou une séance « Modifier les points », va à OG12 ;
   // hors de ces contextes (au moins deux unités), Aligner.
-  s("linked-node", "Édition", "Élément relié", "Alt+Maj+↑ ↓ ← →"),
+  s("linked-node", "Édition", "Ajouter un élément relié", "Alt+Maj+↑ ↓ ← →"),
+  s("flow-nav", "Édition", "Aller à l'élément relié", "Alt+↑ ↓ ← →"),
   s("no-binding", "Édition", "Flèche sans liaison", "Ctrl tenu"),
   s("front", "Disposition", "Premier plan", "Ctrl+Maj+↑"),
   s("forward", "Disposition", "Avancer", "Ctrl+↑"),
@@ -87,8 +88,9 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("page-next", "Pages", "Page suivante", "Pg suiv"),
   s("page-number", "Pages", "Barre latérale, onglet Pages", "Ctrl+Maj+P"),
   // OG25 (déc. 27) : coupe ou rallume la gomme automatique à la paume (réglage de l'appareil), avec un avis.
-  // Lot 2a (n° 35) : lettres et chiffres d'outil d'Excalidraw ; S et G (sélecteurs de couleur) restent pris, 9 sans outil.
+  // Lot 2a (n° 35) : lettres et chiffres d'outil d'Excalidraw ; S et G (sélecteurs de couleur) restent pris, OG71 (D18) : 9 choisit le Tracé sur grille, sans lettre.
   ...TOOL_ROWS.flatMap(([id, label, letter, digit]) => [s(`tool-${id}`, "Outils", label, letter), s(`tool-${id}-num`, "Outils", `${label} (chiffre)`, digit)]),
+  s("tool-trace-num", "Outils", "Tracé sur grille (chiffre)", "9"),
   s("tool-hand", "Outils", "Main", "H"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
 ]);

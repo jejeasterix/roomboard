@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { createCellMenu, placeCellMenu } from "./cell-menu";
+import { ICONS, ICON_VIEWBOX } from "./icons";
 
 describe("menu de case (cell-menu, personnalisation-3 T7)", () => {
   it("cell-menu : ouvre un menu dont les boutons font au moins 44 px ; clic : l'action part et le menu se ferme", () => {
@@ -129,6 +130,14 @@ describe("menu de case (cell-menu, personnalisation-3 T7)", () => {
     expect(root?.hidden).toBe(false);
     root?.querySelector("button")?.dispatchEvent(new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true }));
     expect(root?.hidden).toBe(true);
+  });
+  it("OG71 (D24) : icônes par iconElement : SVG de 24 px, trait 1,5, calage, mêmes nœuds que la table", () => {
+    const menu = createCellMenu(document.body);
+    menu.open(0, 0, [{ id: "fit", label: "Rétrécir", run: () => undefined }]);
+    const svg = menu.element.querySelector<SVGElement>("button svg")!;
+    expect(["viewBox", "width", "height", "stroke-width", "aria-hidden"].map((a) => svg.getAttribute(a))).toEqual([ICON_VIEWBOX, "24", "24", "1.5", "true"]);
+    expect([...svg.children].map((n) => n.tagName.toLowerCase())).toEqual(ICONS["fit"]!.map(([t]) => t));
+    menu.destroy();
   });
 
   it("OG41 (D14) : « Supprimer le tableau » porte l'icône trash-2 et une cible de 44 px", () => {

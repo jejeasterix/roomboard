@@ -1852,6 +1852,18 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     expect(o.arcs).toEqual([[94, 0, 6]]);
     expect(o.calls).not.toContain("fill");
   });
+  it("pointe losange : quatre sommets, fermée ; pleine remplie", () => {
+    // w = 4 : L = max(6, 8) = 8, demi-largeur 4,8 ; pointe en (100, 0), fût venant de la gauche.
+    const c = new PathCtx();
+    expect(arrowhead(asCtx(c), "diamond", 100, 0, 0, 0, 4, "#112233")).toBe(true);
+    expect(c.calls.slice(0, 4)).toEqual(["move 100,0", "line 92,4.8", "line 84,0", "line 92,-4.8"]);
+    expect(c.log).toContain("closePath");
+    expect(c.calls).toContain("fill");
+    const o = new PathCtx();
+    expect(arrowhead(asCtx(o), "diamond_outline", 100, 0, 0, 0, 4)).toBe(true);
+    expect(o.log).toContain("closePath");
+    expect(o.calls).not.toContain("fill");
+  });
   it("flèche à points : les ailes suivent le dernier segment", () => {
     const c = new PathCtx();
     traceShape(asCtx(c), { ...line, shape: "arrow" }, 4);
@@ -1881,11 +1893,26 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
       bind: { id: "t", anchors: [[1, 2], [3, 4], [5, 6], [7, 8]] },
       links: [{ dir: "up", x: 1, y: 1 }, { dir: "right", x: 2, y: 2 }, { dir: "down", x: 3, y: 3 }, { dir: "left", x: 4, y: 4 }],
     });
-    // 3 poignées + 4 ancres + 4 « + » = 11 disques.
+    // 3 poignées + 4 ancres + 4 « + » = 11 disques ; OG71 (D32) : le milieu est un « + » de 28 px, comme les copies liées.
     expect(c.arcs).toHaveLength(11);
     expect(c.arcs.filter((a) => a[2] === 5)).toHaveLength(2);
-    expect(c.arcs.filter((a) => a[2] === 4)).toHaveLength(1 + 4);
-    expect(c.arcs.filter((a) => a[2] === 14)).toHaveLength(4);
+    expect(c.arcs.filter((a) => a[2] === 4)).toHaveLength(4);
+    expect(c.arcs.filter((a) => a[2] === 14)).toHaveLength(1 + 4);
+  });
+  it("OG71 (D32) : poignée de milieu dessinée en « + » : disque de 28 px, signe de 12 px", () => {
+    const c = new PathCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, points: [{ x: 25, y: 0, kind: "mid", selected: false }] });
+    expect(c.arcs).toEqual([[25, 0, 14]]);
+    expect(c.calls).toEqual(expect.arrayContaining(["move 19,0", "line 31,0", "move 25,-6", "line 25,6"]));
+  });
+  it("OG71 (D22) : le calque du Tracé est peint par paintTrace, au-dessus du chrome", () => {
+    const c = new PathCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, trace: { ring: { x: 10, y: 20, r: 12 }, witness: null, halo: null, elastic: null } });
+    expect(c.arcs).toContainEqual([10, 20, 12]);
   });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();

@@ -138,9 +138,9 @@ interface Resize {
   readonly sy: number;
 }
 
-/** Appui long (G8) : durée et mouvement toléré en px écran. */
-const HOLD_MS = 500;
-const HOLD_SLOP = 8;
+/** Appui long (G8) : durée et mouvement toléré en px écran ; OG71 (D13, D33) : repris par le Tracé et « Modifier les points ». */
+export const HOLD_MS = 500;
+export const HOLD_SLOP = 8;
 /** Bord de case sous lequel la poignée n'est ni dessinée ni prise (px écran). */
 const GRIP_MIN_PX = 24;
 

@@ -10,14 +10,15 @@ import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
-import { selectionUnits, viewsOf, type GroupedView } from "./groups";
+import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
 import type { ArrangeHow } from "../core/arrange";
 import { stepTarget, wholeUnits } from "../app/layer-list";
-import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
+import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, type LookPatch } from "../core/look";
 import { isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
+import { linkedNodeIn } from "./flow-nav";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
 import { linkedCopy } from "./tools/line-points";
 import { mergeOverlays, overlayKey, EMPTY_OVERLAY } from "./render/overlay";
@@ -33,7 +34,7 @@ import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./too
 import { SELECT_TOL_PX } from "./tools/select";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext } from "./tools/tool";
+import { NO_LIVE, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 
 export interface EngineState {
   readonly tool: ToolChoice;
@@ -112,6 +113,8 @@ export interface ToolFactories {
   table?(ctx: ToolContext, style: () => TextStyle): TableTool;
   /** Outil Pot (C6a, D15) ; `color` lue au relâché ; absent : outil inerte. */
   fill?(ctx: ToolContext, color: () => string | null, tolerance: () => number): GestureTool;
+  /** OG71 : outil Tracé sur grille (style courant des formes, D7) ; absent : outil inerte. */
+  trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
 }
 
 export interface EngineDeps {
@@ -393,6 +396,10 @@ function inertTool(): GestureTool {
   return { begin() {}, extend() {}, frame() {}, close() {}, live: () => NO_LIVE, active: () => false };
 }
 
+function inertTrace(): TraceTool {
+  return { ...inertTool(), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} };
+}
+
 function inertSelection(): SelectionTool {
   return { ...inertTool(), selection: () => [], setSelection() {}, prune() {} };
 }
@@ -631,7 +638,8 @@ export function createEngine(deps: EngineDeps): Engine {
     const units = sel.length === 0 ? { units: 0, grouped: false } : selectionUnits(sel, selectedViews());
     return {
       tool,
-      canUndo: doc.canUndo(),
+      // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
+      canUndo: doc.canUndo() || (tool === "trace" && traceTool.drafting()),
       canRedo: doc.canRedo(),
       page: pageId,
       pageIndex: ids.indexOf(pageId),
@@ -891,6 +899,14 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   function history(which: "undo" | "redo"): void {
+    // OG71 (D17) : tracé ouvert, Annuler retire le dernier sommet et Rétablir est pris sans effet ; le document et ses
+    // piles ne bougent pas.
+    if (tool === "trace" && traceTool.drafting()) {
+      if (which === "undo") traceTool.removeLast();
+      requestScene();
+      emit();
+      return;
+    }
     const before = doc.pageIds();
     const restore = which === "undo" ? lastDeleted : null;
     lastDeleted = null;
@@ -929,6 +945,8 @@ export function createEngine(deps: EngineDeps): Engine {
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
+    // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
+    insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     editText: (id) => void editShapeText(id),
     labelDone: (id) => {
       engine.setTool("select");
@@ -938,6 +956,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
   };
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
+  const traceTool: TraceTool = deps.tools.trace?.(ctx, () => item) ?? inertTrace();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -967,6 +986,7 @@ export function createEngine(deps: EngineDeps): Engine {
     table: tableTool,
     text: textTool,
     fill: deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertTool(),
+    trace: traceTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
@@ -1356,6 +1376,8 @@ export function createEngine(deps: EngineDeps): Engine {
         altHeld = true;
         return false;
       }
+      // OG71 (D31) : touches du Tracé avant l'espace de déplacement, l'ascenseur, les flèches et Suppr.
+      if (tool === "trace" && traceTool.key(e)) return true;
       if (isPanKey(e)) {
         spaceHeld = true;
         return true;
@@ -1378,6 +1400,23 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tk !== null && tool === "table" && tableTool.cell() !== null) {
         tableTool.act(tk);
         return true;
+      }
+      // OG33 (lot 2b, choix 10) : Alt+flèche, une forme seule choisie, va à l'objet relié dans cette direction ; pas pendant
+      // le rognage ou la pipette, ni « Modifier les points » ; sans objet relié la touche passe.
+      const nav = navKey(e);
+      if (nav !== null && tool === "select" && lineEditor === null && textTool.editing() === null && (imageEdit === null || imageEdit.mode() === "idle")) {
+        // C3 : une seule unité (un élément libre ou un groupe entier) ; depuis un groupe, le lien d'un de ses membres.
+        const sel = selectTool.selection();
+        const views = selectedViews();
+        const next = sel.length > 0 && selectionUnits(sel, views).units === 1
+          ? sel.map((id) => linkedNodeIn(doc, pageId, id, nav)).find((n) => n !== null && !sel.includes(n)) ?? null
+          : null;
+        if (next !== null) {
+          selectTool.setSelection(expandToGroups([next], viewsOf(doc, doc.elementIds(pageId))));
+          requestScene();
+          emit();
+          return true;
+        }
       }
       const order = orderKey(e);
       if (order !== null) {
@@ -1481,6 +1520,8 @@ export function createEngine(deps: EngineDeps): Engine {
       const picked = lineEditor === null ? toolKey(e) : null;
       if (picked !== null && (imageEdit === null || imageEdit.mode() === "idle")) {
         engine.setTool(picked);
+        // OG71 (D30) : choisi au clavier, le Tracé montre son curseur-nœud.
+        if (picked === "trace") traceTool.showCursor();
         return true;
       }
       if (action === null) return false;

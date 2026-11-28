@@ -406,7 +406,7 @@ async function s4(browser, base, tmp) {
     check(f.shape.start === undefined && f.shape.end === undefined, "S4 : liaison coupée, la flèche tirée sur B reste libre");
     await page.keyboard.press("?");
     await page.waitForSelector('[data-panel="aide"]', { state: "visible", timeout: 15000 });
-    for (const [id, titre, touche] of [["line-edit", /Modifier les points/, /Ctrl\+Entrée/], ["linked-node", /Élément relié/, /Alt\+Maj/], ["no-binding", /Flèche sans liaison/, /Ctrl/]]) {
+    for (const [id, titre, touche] of [["line-edit", /Modifier les points/, /Ctrl\+Entrée/], ["linked-node", /Ajouter un élément relié/, /Alt\+Maj/], ["no-binding", /Flèche sans liaison/, /Ctrl/]]) {
       const t = (await page.locator(`[data-panel="aide"] [data-shortcut-id="${id}"]`).innerText()).replace(/\s+/g, " ");
       check(titre.test(t) && touche.test(t), `S4 : l'Aide liste « ${t} »`);
     }
@@ -845,6 +845,8 @@ async function nettete(browser, base, tmp) {
     ["head-bar", `${OPT} [data-option-value="bar"]`],
     ["head-circle", `${OPT} [data-option-value="circle"]`],
     ["head-circle-outline", `${OPT} [data-option-value="circle_outline"]`],
+    ["head-diamond", `${OPT} [data-option-value="diamond"]`],
+    ["head-diamond-outline", `${OPT} [data-option-value="diamond_outline"]`],
     ["arrow-binding", `${OPT} [data-option-value="arrow-binding"]`],
     ["edit-points", `${OPT} [data-option-value="line-edit"]`],
   ];

@@ -1993,6 +1993,22 @@ describe("moteur — C5 (retouche d'image)", () => {
     expect(renderer.imagePreviews.at(-1)).toBeNull();
   });
 
+  it("Alt+→ pendant le rognage d'une image : la sélection ne change pas (OG33 lot 2b)", () => {
+    const { engine, doc, page, id, rect } = c5();
+    const b = rect();
+    const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: PEN, fill: null }).ids[0] ?? "";
+    const a = doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 400, x1: 200, y1: 450, style: PEN, fill: null }).ids[0] ?? "";
+    doc.apply({ type: "SetLinePoints", id: arrow, points: [0, 0, 10, 0], start: { id: a, fx: 0.5, fy: 0.5 }, end: { id: b, fx: 0.5, fy: 0.5 } });
+    engine.select([a]);
+    const edit = engine.editImage(id)!;
+    edit.startCrop();
+    expect(edit.mode()).toBe("crop");
+    const before = engine.state().selection;
+    expect(engine.key(key("ArrowRight", { altKey: true }))).not.toBe(true);
+    expect(engine.state().selection).toEqual(before);
+    expect(edit.mode()).toBe("crop");
+  });
+
   it("C5 selectionImage : l'image sélectionnée seule ; null à deux objets", () => {
     const { engine, id, drag, rect } = c5();
     expect(engine.state().selectionImage).toBe(id);
@@ -3479,6 +3495,53 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     expect(doc.elementIds(page)).toHaveLength(4);
   });
 
+  it("Alt+→ choisit l'objet relié ; sans objet relié, la touche passe", () => {
+    const { engine, doc, page, rect } = og12();
+    const a = rect(100, 100, 200, 200);
+    const b = rect(400, 100, 500, 200);
+    const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: PEN, fill: null }).ids[0] ?? "";
+    doc.apply({ type: "SetLinePoints", id: arrow, points: [0, 0, 10, 0], start: { id: a, fx: 0.5, fy: 0.5 }, end: { id: b, fx: 0.5, fy: 0.5 } });
+    engine.select([a]);
+    expect(engine.key(key("ArrowRight", { altKey: true }))).toBe(true);
+    expect(engine.state().selection).toEqual([b]);
+    expect(engine.key(key("ArrowRight", { altKey: true }))).toBe(false);
+    expect(engine.state().selection).toEqual([b]);
+    expect(engine.key(key("ArrowLeft", { altKey: true }))).toBe(true);
+    expect(engine.state().selection).toEqual([a]);
+    // Deux objets choisis, ou aucun : la touche passe.
+    engine.select([a, b]);
+    expect(engine.key(key("ArrowRight", { altKey: true }))).toBe(false);
+    expect(engine.state().selection).toEqual([a, b]);
+  });
+
+  it("Alt+→ vers un nœud groupé choisit le groupe entier ; depuis un groupe, elle suit le lien de l'un de ses membres (C3)", () => {
+    const { engine, doc, page, rect } = og12();
+    const link = (from: string, to: string): void => {
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: PEN, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [0, 0, 10, 0], start: { id: from, fx: 0.5, fy: 0.5 }, end: { id: to, fx: 0.5, fy: 0.5 } });
+    };
+    const a = rect(100, 100, 200, 200);
+    const b = rect(400, 100, 500, 200);
+    const c = rect(400, 300, 500, 400);
+    const d = rect(700, 100, 800, 200);
+    engine.select([b, c]);
+    expect(engine.group()).toBe(true);
+    link(a, b);
+    link(b, d);
+    engine.select([a]);
+    expect(engine.key(key("ArrowRight", { altKey: true }))).toBe(true);
+    expect([...engine.state().selection].sort()).toEqual([b, c].sort());
+    expect(engine.key(key("ArrowRight", { altKey: true }))).toBe(true);
+    expect(engine.state().selection).toEqual([d]);
+  });
+  it("Alt+Maj+→ : la touche reste à l'objet relié (l'assertion de la sélection suit le test précédent)", () => {
+    const { engine, doc, page, rect } = og12();
+    const a = rect(100, 100, 200, 200);
+    engine.select([a]);
+    expect(engine.key(key("ArrowRight", { altKey: true, shiftKey: true }))).toBe(true);
+    expect(doc.elementIds(page)).toHaveLength(3);
+    expect(engine.state().selection).not.toContain(a);
+  });
   it("Alt+Maj+flèche (fusion OG12 × OG23) : séance « Modifier les points » et rectangle seul à OG12, sinon Aligner", () => {
     const { engine, doc, page, rect, line } = og12();
     const sent: Command[] = [];
@@ -3600,5 +3663,129 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     spy.mockClear();
     engine.hover(10, 10);
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe("OG71 : moteur et Tracé sur grille", () => {
+  function traceSetup() {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const log: string[] = [];
+    const flags = { drafting: false, cursor: false };
+    let traceCtx: ToolContext | null = null;
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", log, ctx),
+      eraser: (ctx) => fakeTool("eraser", log, ctx),
+      trace: (ctx) => {
+        traceCtx = ctx;
+        return {
+          begin() {},
+          extend() {},
+          frame() {},
+          close() {},
+          live: () => NO_LIVE,
+          active: () => false,
+          leave: (r) => {
+            log.push(`trace.leave ${r}`);
+          },
+          key: (e) => {
+            log.push(`trace.key ${e.key}`);
+            return e.key === " " && flags.cursor;
+          },
+          drafting: () => flags.drafting,
+          removeLast: () => {
+            log.push("trace.removeLast");
+            return true;
+          },
+          finish: () => {
+            log.push("trace.finish");
+          },
+          showCursor: () => {
+            log.push("trace.showCursor");
+          },
+        };
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const stroke = (): void => {
+      engine.run({ type: "CommitStroke", page, points: new Float32Array([10, 10, 0.5, 20, 20, 0.5]), style: PEN });
+    };
+    return { doc, page, engine, log, flags, stroke, ctx: (): ToolContext => traceCtx! };
+  }
+
+  it("touche 9 : outil trace, curseur-nœud montré (D18, D30)", () => {
+    const { engine, log } = traceSetup();
+    expect(engine.key(key("9"))).toBe(true);
+    expect(engine.state().tool).toBe("trace");
+    expect(log).toContain("trace.showCursor");
+  });
+
+  it("espace et curseur-nœud (D31) : pris par le Tracé avant l'espace de déplacement ; sans curseur, la vue se déplace comme avant ; hors Tracé, jamais offert", () => {
+    const { engine, flags, log } = traceSetup();
+    engine.setTool("trace");
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(true);
+    engine.keyUp(key(" "));
+    flags.cursor = true;
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(false);
+    engine.setTool("pen");
+    log.length = 0;
+    engine.key(key(" "));
+    expect(log.filter((l) => l.startsWith("trace.key"))).toEqual([]);
+  });
+
+  it("Annuler pendant le tracé (D17, revue 4) : Ctrl+Z et le bouton retirent un point, le document ne bouge pas ; Rétablir pris sans effet, sa pile intacte", () => {
+    const { doc, page, engine, flags, log, stroke } = traceSetup();
+    stroke();
+    stroke();
+    engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(1);
+    expect(engine.state().canRedo).toBe(true);
+    engine.setTool("trace");
+    flags.drafting = true;
+    engine.undo();
+    expect(engine.key(key("z", { ctrlKey: true }))).toBe(true);
+    expect(log.filter((l) => l === "trace.removeLast")).toHaveLength(2);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    engine.redo();
+    expect(engine.key(key("y", { ctrlKey: true }))).toBe(true);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    expect(engine.state().canRedo).toBe(true);
+    flags.drafting = false;
+    engine.redo();
+    expect(doc.elementIds(page)).toHaveLength(2);
+  });
+
+  it("bouton Annuler actif pendant un tracé ouvert, même sur un document vide (D17)", () => {
+    const { engine, flags } = traceSetup();
+    engine.setTool("trace");
+    expect(engine.state().canUndo).toBe(false);
+    flags.drafting = true;
+    expect(engine.state().canUndo).toBe(true);
+  });
+
+  it("ctx.insert (D5) : l'extrait entre en une étape, l'outil Tracé reste actif, aucune sélection", () => {
+    const { doc, page, engine, ctx } = traceSetup();
+    engine.setTool("trace");
+    const frag = doc.extract(page, []);
+    try {
+      frag.apply({ type: "AddShape", page: frag.pageIds()[0]!, shape: "rect", x0: 0, y0: 0, x1: 40, y1: 40, style: PEN, fill: null });
+      expect(ctx().insert?.(frag)?.ids).toHaveLength(1);
+    } finally {
+      frag.free();
+    }
+    expect(engine.state().tool).toBe("trace");
+    expect(engine.state().selection).toEqual([]);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(0);
+  });
+
+  it("changer d'outil quitte le Tracé (D16 : leave « tool »)", () => {
+    const { engine, log } = traceSetup();
+    engine.setTool("trace");
+    engine.setTool("pen");
+    expect(log).toContain("trace.leave tool");
   });
 });
