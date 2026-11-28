@@ -3,8 +3,8 @@
 // retour ; un point seul : un disque ; point répété ignoré) adapte `getStrokeOutline` et `addPoint` de
 // `@excalidraw/laser-pointer` 1.3.1 (`packages/laser-pointer/src/state.ts`) ; l'heure portée par chaque point, le rayon
 // fixe à l'écran (taille / zoom) et l'abandon d'une traînée éteinte adaptent `packages/excalidraw/animatedTrail.ts`.
-// Excalidraw (https://github.com/excalidraw/excalidraw, réf. `f179f7f`), Copyright (c) 2020 Excalidraw, licence MIT
-// (THIRD_PARTY_NOTICES.md). Aucun minuteur ni horloge lue ici (Excalidraw lit `performance.now()`) : tout part du
+// Excalidraw (https://github.com/excalidraw/excalidraw, réf. `f179f7f`), Copyright (c) 2020 Excalidraw et, pour
+// `packages/laser-pointer`, Copyright (c) 2023 Excalidraw, licence MIT (THIRD_PARTY_NOTICES.md). Aucun minuteur ni horloge lue ici (Excalidraw lit `performance.now()`) : tout part du
 // `now` reçu.
 import type { InkFade } from "./item-style";
 import type { LiveStrokeView } from "./render/renderer";
@@ -24,16 +24,18 @@ export interface FadingInk {
   trail(id: number, x: number, y: number, now: number): void;
   /** Doigt levé : la traînée s'éteint d'elle-même. */
   endTrail(id: number): void;
-  /** Encre éphémère finie (contour monde du stylo). */
-  keep(outline: Float32Array, color: string, fade: FadeDelay, now: number): void;
+  /** Encre éphémère finie (contour monde du stylo) ; `opacity` (0 à 100) : transparence du trait (T9, M2). */
+  keep(outline: Float32Array, color: string, fade: FadeDelay, now: number, opacity?: number): void;
   /** Début d'un geste sur la page : les encres « au trait suivant » commencent leur fondu. */
   nextStroke(now: number): void;
   /** Page ou onglet changé : plus rien. */
   clear(): void;
   /** Vues peintes par `drawLive` : pour chaque traînée, halo puis cœur ; puis les encres. */
   live(now: number, zoom: number): readonly LiveStrokeView[];
-  /** Vrai tant qu'une image de plus change ce qui est peint. */
+  /** Vrai tant qu'une image de plus change ce qui est peint : traînée ou fondu en cours, jamais l'attente avant le fondu. */
   active(now: number): boolean;
+  /** T9 (I1) : début du prochain fondu (heure de `now`), pour réveiller la boucle arrêtée ; null : aucun à venir. */
+  wakeAt(): number | null;
 }
 
 interface Dot { readonly x: number; readonly y: number; readonly t: number }
@@ -42,6 +44,7 @@ interface Kept {
   readonly outline: Float32Array;
   readonly rgb: readonly [number, number, number] | null;
   readonly color: string;
+  readonly alpha: number;
   /** Début du fondu ; null : « au trait suivant » pas encore déclenché. */
   fadeFrom: number | null;
 }
@@ -141,8 +144,8 @@ export function createFadingInk(): FadingInk {
       tr.ended = true;
       open.delete(id);
     },
-    keep(outline, color, fade, now) {
-      kept.push({ outline, rgb: rgbOf(color), color, fadeFrom: fade === "next" ? null : now + HOLD_MS[fade] });
+    keep(outline, color, fade, now, opacity = 100) {
+      kept.push({ outline, rgb: rgbOf(color), color, alpha: Math.min(100, Math.max(0, opacity)) / 100, fadeFrom: fade === "next" ? null : now + HOLD_MS[fade] });
     },
     nextStroke(now) {
       for (const k of kept) if (k.fadeFrom === null) k.fadeFrom = now;
@@ -165,15 +168,21 @@ export function createFadingInk(): FadingInk {
       }
       for (const k of kept) {
         const a = k.fadeFrom === null || now <= k.fadeFrom ? 1 : 1 - (now - k.fadeFrom) / FADE_MS;
-        out.push({ outline: k.outline, color: k.rgb === null ? k.color : rgba(k.rgb, a) });
+        out.push({ outline: k.outline, color: k.rgb === null ? k.color : rgba(k.rgb, a * k.alpha) });
       }
       return out.length === 0 ? NONE : out;
     },
     active(now) {
       if (empty()) return false;
       prune(now);
-      // Une traînée ouverte sans point (doigt posé immobile) ou une encre « au trait suivant » ne change rien à l'image.
-      return trails.some((tr) => tr.dots.length > 0) || kept.some((k) => k.fadeFrom !== null);
+      // Une traînée ouverte sans point (doigt posé immobile), une encre « au trait suivant » ou une encre qui attend son
+      // délai (3, 10, 30 s) ne change rien à l'image.
+      return trails.some((tr) => tr.dots.length > 0) || kept.some((k) => k.fadeFrom !== null && now >= k.fadeFrom);
+    },
+    wakeAt() {
+      let at: number | null = null;
+      for (const k of kept) if (k.fadeFrom !== null && (at === null || k.fadeFrom < at)) at = k.fadeFrom;
+      return at;
     },
   };
 }

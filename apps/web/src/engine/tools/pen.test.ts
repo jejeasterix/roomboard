@@ -308,6 +308,46 @@ describe("OH12 : stylo éphémère (module d'effacement, DA-3)", () => {
     return { doc, runs, fading, tool, draw, freed: () => freed };
   }
 
+  function styledPen(start: Partial<typeof DEFAULT_ITEM_STYLE>) {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    const runs: Command[] = [];
+    const fading = createFadingInk();
+    const ctx: ToolContext = {
+      doc,
+      page: () => page,
+      camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
+      run: (c) => {
+        runs.push(c);
+        return doc.apply(c);
+      },
+      fading,
+      now: () => 0,
+    };
+    let cur: typeof DEFAULT_ITEM_STYLE = { ...DEFAULT_ITEM_STYLE, color: "#000000", ...start };
+    const tool = createPenTool(ctx, () => cur);
+    const stroke = (during: Partial<typeof DEFAULT_ITEM_STYLE>): void => {
+      tool.begin(1, [s(10, 10)]);
+      tool.extend(1, [s(20, 10), s(30, 12), s(40, 15)], []);
+      cur = { ...cur, ...during };
+      tool.close(1, "end");
+    };
+    return { runs, fading, stroke };
+  }
+  it("T9 (M2, #5) : l'encre éphémère garde l'opacité du trait ; inkFade lu au début du trait", () => {
+    const { runs, fading, stroke } = styledPen({ opacity: 50, inkFade: "3" });
+    stroke({ inkFade: "off" });
+    expect(runs.filter((c) => c.type === "CommitStroke")).toHaveLength(0);
+    const views = fading.live(0, 1);
+    expect(views).toHaveLength(1);
+    expect(views[0]!.color).toBe("rgba(0, 0, 0, 0.5)");
+  });
+  it("T9 (M2, #5) : un trait commencé sans effacement reste écrit si inkFade change avant le relâché", () => {
+    const { runs, fading, stroke } = styledPen({ inkFade: "off" });
+    stroke({ inkFade: "3" });
+    expect(runs.filter((c) => c.type === "CommitStroke")).toHaveLength(1);
+    expect(fading.live(0, 1)).toHaveLength(0);
+  });
   it("OH12 : stylo éphémère : aucun CommitStroke, le contour passe au module", () => {
     const { doc, runs, fading, tool, draw, freed } = fadingPen(true, "3");
     draw();

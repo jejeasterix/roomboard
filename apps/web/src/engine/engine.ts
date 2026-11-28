@@ -376,6 +376,8 @@ export interface Engine {
   onState(cb: (s: EngineState) => void): () => void;
   onLiveDrawn(cb: (now: number) => void): () => void;
   frameDurations(): number[];
+  /** T9 (M1, #21) : onglet quitté : le laser et l'encre éphémère disparaissent aussitôt. */
+  clearFading(): void;
   dispose(): void;
 }
 
@@ -452,6 +454,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
   const fading = createFadingInk();
+  let wake: ReturnType<typeof setTimeout> | null = null; // T9 (I1) : réveil unique de la boucle (`armWake`)
   /** « Ajuster la page » : selon la disposition de la page montrée ; en Infini, contenu ∪ fond. */
   const fitTop = (): number => deps.fitTop?.() ?? 16;
   const fit = (w: number, h: number): Camera => {
@@ -744,7 +747,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function switchTo(id: string): void {
     closeAll("abort");
     leaveAll("page");
-    fading.clear(); // OH12 (#21) : rien de ce qui s'efface ne suit sur l'autre page
+    clearFading(); // OH12 (#21) : rien de ce qui s'efface ne suit sur l'autre page
     lineEditor?.leave?.("page");
     lineEditor = null;
     stopPreview();
@@ -1035,10 +1038,32 @@ export function createEngine(deps: EngineDeps): Engine {
       camera,
     );
     for (const cb of drawnListeners) cb(now);
-    if (!toolList.some((t) => t.active()) && lineEditor?.active() !== true && imageEdit?.gesture.active() !== true && orbit?.gesture.active() !== true && !fading.active(now)) loop.stop();
+    if (!toolList.some((t) => t.active()) && lineEditor?.active() !== true && imageEdit?.gesture.active() !== true && orbit?.gesture.active() !== true && !fading.active(now)) {
+      loop.stop();
+      armWake(now);
+    }
   }
 
   const loop = createFrameLoop(deps.frames, frame, ENGINE_FRAME_HISTORY);
+  // T9 (I1) : boucle arrêtée pendant l'attente d'une encre éphémère (3, 10, 30 s) ; un réveil unique la relance au début
+  // du fondu. Annulé quand ce qui s'efface est effacé (page, onglet) et à `dispose`.
+  function cancelWake(): void {
+    if (wake !== null) clearTimeout(wake);
+    wake = null;
+  }
+  function armWake(now: number): void {
+    cancelWake();
+    const at = fading.wakeAt();
+    if (at === null) return;
+    wake = setTimeout(() => {
+      wake = null;
+      loop.start();
+    }, Math.max(0, at - now));
+  }
+  function clearFading(): void {
+    fading.clear();
+    cancelWake();
+  }
 
   /** Exécute un geste ; `emit()` si la sélection a changé, ou toujours pour l'éditeur de points (OG12 C3 : ses points
    *  choisis changent sans toucher la sélection, et le relâché d'un glisser émet avant de choisir le point tiré). */
@@ -1843,7 +1868,12 @@ export function createEngine(deps: EngineDeps): Engine {
       };
     },
     frameDurations: () => loop.durations(),
+    clearFading() {
+      clearFading();
+      requestScene(); // une image de plus : la couche vive se vide
+    },
     dispose() {
+      clearFading();
       lineEditor = null;
       imageEdit?.close();
       orbit?.close();

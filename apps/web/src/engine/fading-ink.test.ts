@@ -115,3 +115,28 @@ describe("fading-ink : aucun minuteur, tout part du now reçu (OH12)", () => {
     expect(f.active(4001)).toBe(false);
   });
 });
+
+describe("fading-ink — boucle d'images au repos (T9, I1)", () => {
+  const square = new Float32Array([0, 0, 10, 0, 10, 10, 0, 10]);
+  it("I1 : l'attente avant le fondu ne demande aucune image ; wakeAt donne le début du fondu", () => {
+    const ink = createFadingInk();
+    ink.keep(square, "#000000", "3", 0);
+    expect(ink.active(100)).toBe(false);
+    expect(ink.active(2999)).toBe(false);
+    expect(ink.wakeAt()).toBe(3000);
+    expect(ink.active(3000)).toBe(true);
+    expect(ink.active(3500)).toBe(true);
+    expect(ink.active(4000)).toBe(false);
+    expect(ink.wakeAt()).toBeNull();
+  });
+  it("I1 : « au trait suivant » n'a pas d'heure de réveil ; la plus proche des encres l'emporte", () => {
+    const ink = createFadingInk();
+    ink.keep(square, "#000000", "next", 0);
+    expect(ink.wakeAt()).toBeNull();
+    ink.keep(square, "#000000", "30", 0);
+    ink.keep(square, "#000000", "10", 5);
+    expect(ink.wakeAt()).toBe(10005);
+    ink.clear();
+    expect(ink.wakeAt()).toBeNull();
+  });
+});

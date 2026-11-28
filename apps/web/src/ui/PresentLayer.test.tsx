@@ -70,6 +70,32 @@ describe("PresentLayer (OH12, O4)", () => {
     expect(bar.dataset["shown"]).toBe("1");
     expect(bar.contains(document.activeElement)).toBe(true);
   });
+  it("S4 : le tap qui montre la barre ne presse pas le bouton apparu sous le doigt (clic de compatibilité du toucher)", () => {
+    const { host } = setup();
+    const band = document.querySelector<HTMLElement>("[data-present-band]")!;
+    const pen = document.querySelector<HTMLElement>('[data-present-item="ephemeral-pen"]')!;
+    // Chromium : pointerdown et pointerup sur la bande, puis le clic du même tap vise ce qui est alors sous le doigt.
+    band.dispatchEvent(pointer("pointerdown", 640, 868));
+    band.dispatchEvent(pointer("pointerup", 640, 868));
+    fireEvent.click(pen);
+    expect(host.runAction).not.toHaveBeenCalled();
+    expect(host.setTool).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLElement>("[data-present-bar]")!.dataset["shown"]).toBe("1");
+    // Le tap suivant, posé sur le bouton, agit.
+    pen.dispatchEvent(pointer("pointerdown", 640, 868));
+    pen.dispatchEvent(pointer("pointerup", 640, 868));
+    fireEvent.click(pen);
+    expect(host.runAction).toHaveBeenCalledWith("ephemeral-pen");
+  });
+  it("S4 : un clic sans geste (Entrée au clavier) après un tap sur la bande agit", () => {
+    const { host } = setup();
+    const band = document.querySelector<HTMLElement>("[data-present-band]")!;
+    const laser = document.querySelector<HTMLElement>('[data-present-item="laser"]')!;
+    band.dispatchEvent(pointer("pointerdown", 640, 868));
+    fireEvent.click(band); // le clic du tap est resté sur la bande
+    fireEvent.click(laser);
+    expect(host.setTool).toHaveBeenLastCalledWith("laser");
+  });
   it("se cache 4 s après le dernier geste hors d'elle", () => {
     vi.useFakeTimers();
     try {

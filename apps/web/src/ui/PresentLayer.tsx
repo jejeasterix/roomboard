@@ -26,6 +26,14 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
     }, BAR_HIDE_MS);
   };
   const show = (): void => { setShown(true); arm(); };
+  // T9 (S4) : au toucher, le clic de compatibilité suit le relâché et vise ce qui est alors sous le doigt ; le tap sur la
+  // bande qui fait apparaître la barre ne doit pas presser le bouton apparu dessous. Le premier clic qui suit est donc
+  // retenu s'il tombe dans la barre ; un nouveau pointerdown ou une touche lève la retenue.
+  let revealTap = false;
+  const reveal = (): void => {
+    if (!shown()) revealTap = true;
+    show();
+  };
   const laserOn = (): boolean => props.view().tool === "laser";
   const penOn = (): boolean => props.view().tool === "pen";
   const swiping = (): boolean => !laserOn() && !penOn();
@@ -47,12 +55,23 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
     const win = doc.defaultView!;
     // #32 : un geste hors de la barre et de la bande (un trait) la cache.
     const onDown = (e: PointerEvent): void => {
+      revealTap = false;
       const t = e.target as Node | null;
       if (t !== null && bar!.contains(t)) return arm();
       if (t instanceof Element && t.closest("[data-present-band]") !== null) return;
       setShown(false);
     };
+    const onClick = (e: MouseEvent): void => {
+      if (!revealTap) return;
+      revealTap = false;
+      const t = e.target as Node | null;
+      if (t !== null && bar!.contains(t)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     const onKey = (e: KeyboardEvent): void => {
+      revealTap = false;
       if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (bar!.contains(doc.activeElement)) return arm();
       e.preventDefault();
@@ -60,9 +79,11 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
       bar!.querySelector<HTMLElement>("button")?.focus();
     };
     doc.addEventListener("pointerdown", onDown, true);
+    doc.addEventListener("click", onClick, true);
     win.addEventListener("keydown", onKey, true);
     onCleanup(() => {
       doc.removeEventListener("pointerdown", onDown, true);
+      doc.removeEventListener("click", onClick, true);
       win.removeEventListener("keydown", onKey, true);
       if (timer !== null) clearTimeout(timer);
     });
@@ -74,7 +95,7 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
       <div
         class="rb-present-band"
         data-present-band
-        onPointerDown={show}
+        onPointerDown={reveal}
         onPointerMove={(e) => { if (e.pointerType !== "touch") show(); }}
       />
       <div ref={bar} class="rb-present-bar" role="toolbar" aria-label="Présentation" data-present-bar data-shown={shown() ? "1" : "0"}>

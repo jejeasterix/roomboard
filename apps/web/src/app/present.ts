@@ -4,8 +4,14 @@ import type { ItemStyle } from "../engine/item-style";
 import { inEditable, type KeyLike } from "../engine/input/keys";
 import type { FullscreenPort } from "../platform/fullscreen";
 
-export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "itemStyle" | "adoptItemStyle">;
-export interface PresenterDeps { readonly screen: FullscreenPort; readonly engine: () => PresentEngine; readonly f5: boolean }
+export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "itemStyle" | "setItemStyle">;
+export interface PresenterDeps {
+  readonly screen: FullscreenPort;
+  readonly engine: () => PresentEngine;
+  readonly f5: boolean;
+  /** T9 (I3, #34) : entrée demandée par une touche (F5) ; l'App la fait passer par `leaveEditor`, comme Ctrl+Maj+Entrée. */
+  readonly request?: () => void;
+}
 export interface Presenter {
   active(): boolean;
   enter(): void;
@@ -20,11 +26,20 @@ export const SWIPE = { minDx: 80, ratio: 2, maxMs: 700 } as const;
 const NEXT = new Set(["ArrowRight", "ArrowDown", " ", "Spacebar", "PageDown"]);
 const PREV = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
 
+/** T9 (M6) : Espace sur un bouton ou un champ focalisé lui reste (la petite barre s'active au clavier). */
+function onControl(t: unknown): boolean {
+  const closest = (t as { closest?: unknown } | null)?.closest;
+  return typeof closest === "function" && closest.call(t, "button, [role='button'], input, select, summary") !== null;
+}
+
 export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | null {
   if (e.isComposing || inEditable(e.target)) return null;
-  if (!on) return f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey ? "enter" : null;
+  // T9 (M3) : dans l'application, F5 est pris aussi pendant la présentation (sans effet) : jamais de rechargement.
+  const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  if (!on || f5Key) return f5Key ? "enter" : null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
+  if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;
   if (NEXT.has(e.key)) return "next";
   if (PREV.has(e.key)) return "prev";
   return null;
@@ -63,7 +78,9 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       const e = deps.engine();
       if (before !== null) {
         e.setTool(before.tool as Parameters<PresentEngine["setTool"]>[0]);
-        e.adoptItemStyle({ ...e.itemStyle(), inkFade: before.inkFade });
+        // T9 (I2) : `setItemStyle` prévient `onItemStyle` (style gardé sur l'appareil) ; `patchOf` ignore `inkFade` :
+        // aucune écriture sur la sélection.
+        e.setItemStyle({ inkFade: before.inkFade });
       }
       before = null;
       void deps.screen.exit();
@@ -75,8 +92,9 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       if (k === null) return false;
       ev.preventDefault();
       if (ev.repeat === true && k === "enter") return true;
-      if (k === "enter") p.enter();
-      else if (k === "exit") p.exit();
+      if (k === "enter") {
+        if (!on) (deps.request ?? p.enter)();
+      } else if (k === "exit") p.exit();
       else go(k);
       return true;
     },
