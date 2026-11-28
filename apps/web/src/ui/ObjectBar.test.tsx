@@ -26,7 +26,7 @@ afterEach(() => {
 
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 type R4 = { x: number; y: number; w: number; h: number };
-function setup(v: ObjectBarView = BASE, obs: R4[] | (() => R4[]) = []) {
+function setup(v: ObjectBarView = BASE, obs: R4[] | (() => R4[]) = [], opts: { detached?: boolean } = {}) {
   const [view, setView] = createSignal<ObjectBarView>(v);
   let cam: Camera = { zoom: 1, tx: 0, ty: 0 };
   const places = { n: 0 };
@@ -34,13 +34,19 @@ function setup(v: ObjectBarView = BASE, obs: R4[] | (() => R4[]) = []) {
   const engine = { camera: () => cam, onCamera: (cb: (c: Camera) => void) => (cbs.add(cb), () => void cbs.delete(cb)), selectionKeepOut: () => (places.n++, []) };
   const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
   const mount = document.createElement("main");
+  // `detached` : pendant la création de la barre, la scène annonce un autre document que celui de la page (constaté dans
+  // l'application construite : `mount.ownerDocument` lu à la création n'était pas `document`) ; il se corrige ensuite.
+  let creating = opts.detached === true;
+  if (creating) Object.defineProperty(mount, "ownerDocument", { configurable: true, get: () => (creating ? document.implementation.createHTMLDocument("") : document) });
   Object.defineProperty(mount, "clientWidth", { value: 1280 });
   Object.defineProperty(mount, "clientHeight", { value: 900 });
   const stage = document.createElement("div");
-  stage.tabIndex = -1;
+  if (opts.detached !== true) stage.tabIndex = -1;
+  else stage.focus = () => undefined; // scène non focalisable (sans tabindex), comme dans l'application construite
   mount.append(stage);
   document.body.append(mount);
   render(() => <ObjectBar view={view} host={host} engine={() => engine} stage={() => stage} mount={mount} obstacles={() => (typeof obs === "function" ? obs() : obs)} />);
+  creating = false;
   const bar = (): HTMLElement => mount.querySelector<HTMLElement>("[data-object-bar]")!;
   const ids = (): string[] => [...bar().querySelectorAll("[data-object-button]")].map((b) => b.getAttribute("data-selection-action") ?? "more");
   const moveCamera = (c: Camera): void => {
@@ -208,6 +214,14 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(document.activeElement).toBe(t.stage);
     window.removeEventListener("keydown", engineKeys);
+  });
+  it("D24 : scène dont le document, à la création, n'est pas celui de la page, et sans focus possible : Échap retire quand même le focus de la barre", () => {
+    const t = setup(BASE, [], { detached: true });
+    fireEvent.keyDown(window, { key: "F10", shiftKey: true });
+    const first = t.bar().querySelector<HTMLElement>('[data-selection-action="duplicate"]')!;
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "Escape" });
+    expect(t.bar().contains(document.activeElement)).toBe(false);
   });
   it("D24 : la touche Menu (équivalent clavier du clic droit) met aussi le focus sur la barre ; sans sélection : rien", () => {
     const t = setup();

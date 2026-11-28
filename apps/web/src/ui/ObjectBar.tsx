@@ -67,8 +67,10 @@ function barShortcut(id: string | null): { readonly text: string; readonly aria:
 export function ObjectBar(props: ObjectBarProps): JSX.Element {
   let root: HTMLDivElement | undefined;
   let list: HTMLDivElement | undefined;
-  const doc = props.mount.ownerDocument;
-  const win = doc.defaultView ?? window;
+  // Lus à chaque usage : dans l'application construite, `mount.ownerDocument` lu à la création de la barre n'était pas
+  // `document` (le focus restait dans la barre après Échap) ; la scène est adoptée par la page ensuite.
+  const docOf = (): Document => props.mount.ownerDocument;
+  const winOf = (): Window => docOf().defaultView ?? window;
   /** Pointeurs enfoncés dans la scène (pincement : plusieurs doigts) ; la barre revient au dernier levé. */
   const [down, setDown] = createSignal<ReadonlySet<number>>(new Set());
   const [open, setOpen] = createSignal(false);
@@ -134,8 +136,8 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     if (!shown()) return;
     measure();
     place();
-    win.cancelAnimationFrame(settle);
-    settle = win.requestAnimationFrame(() => {
+    winOf().cancelAnimationFrame(settle);
+    settle = winOf().requestAnimationFrame(() => {
       if (!shown()) return;
       measure();
       place();
@@ -144,14 +146,14 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   /** Événements de caméra : un seul placement par image, sans nouvelle lecture du DOM. */
   const placeOnCamera = (): void => {
     if (camFrame !== 0) return;
-    camFrame = win.requestAnimationFrame(() => {
+    camFrame = winOf().requestAnimationFrame(() => {
       camFrame = 0;
       if (shown()) place();
     });
   };
   onCleanup(() => {
-    win.cancelAnimationFrame(settle);
-    win.cancelAnimationFrame(camFrame);
+    winOf().cancelAnimationFrame(settle);
+    winOf().cancelAnimationFrame(camFrame);
   });
 
   const focusAt = (i: number): void => {
@@ -166,7 +168,8 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     inside = false;
     const st = props.stage();
     st.focus({ preventScroll: true });
-    if (doc.activeElement !== st && doc.activeElement instanceof HTMLElement) doc.activeElement.blur();
+    const active = docOf().activeElement;
+    if (active !== st && active instanceof HTMLElement) active.blur();
   };
   /** Le bouton qui avait le focus a disparu (retiré, ou barre cachée) : focus au bouton de même rang, sinon à la scène. */
   const rescueFocus = (): void => {
@@ -175,7 +178,7 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     // le corps de la page (clic dans la scène) n'est jamais repris.
     const lost = focused === null || !focused.isConnected || !visible();
     if (!lost) {
-      if (!root.contains(doc.activeElement)) inside = false;
+      if (!root.contains(docOf().activeElement)) inside = false;
       return;
     }
     if (visible() && buttons().length > 0) focusAt(current);
@@ -185,7 +188,7 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     setOpen(true);
     const anchor = moreButton();
     if (list === undefined || anchor === null) return;
-    setListAt(placeMenu(anchor.getBoundingClientRect(), { width: list.offsetWidth, height: list.offsetHeight }, { width: win.innerWidth, height: win.innerHeight }));
+    setListAt(placeMenu(anchor.getBoundingClientRect(), { width: list.offsetWidth, height: list.offsetHeight }, { width: winOf().innerWidth, height: winOf().innerHeight }));
     list.querySelector<HTMLButtonElement>("button")?.focus();
   };
   const closeMore = (giveBack: boolean): void => {
@@ -397,13 +400,15 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
       if (!shown() || !objectMenuKey(keyOf(e))) return;
       // Un panneau passager ou une boîte de dialogue qui a le focus garde ses touches.
       const away = (n: unknown): boolean => n instanceof Element && n.closest(".rb-popover, dialog, [role=dialog], [role=alertdialog]") !== null;
-      if (away(doc.activeElement) || away(e.target)) return;
+      if (away(docOf().activeElement) || away(e.target)) return;
       e.preventDefault();
       focusAt(0);
     };
     const outside = (e: Event): void => {
       if (open() && root !== undefined && !root.contains(e.target as Node | null)) setOpen(false);
     };
+    const doc = docOf();
+    const win = winOf();
     win.addEventListener("pointerup", up);
     win.addEventListener("pointercancel", up);
     win.addEventListener("keydown", key);

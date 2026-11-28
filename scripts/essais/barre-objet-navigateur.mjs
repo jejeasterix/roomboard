@@ -42,6 +42,8 @@ const apart = (a, b) => a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5
 
 async function scenario(name, run) {
   const s = await newPage(browser, base, { scale: 2 });
+  // Le bouton « Coller » lit le presse-papiers du système (comme c3-groupes) : permission donnée à l'origine de l'essai.
+  await s.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   try {
     await run(s);
     check(s.errors.length === 0, `${name} : aucune erreur dans la page${s.errors.length ? ` (${s.errors.join(" | ")})` : ""}`);
@@ -149,9 +151,10 @@ try {
     const h = helpers(page);
     // Sous la rangée du haut (îlots à y 16-72) ; « + » et poignées ne laissent pas 52 px au-dessus : barre dessous.
     await clickItem(page, "rect");
-    await h.drag([[150, 100], [300, 200]]);
+    // Hors du panneau d'options (x 80-364, y 80-812), qui couvre la scène à l'outil Rectangle : un tracé dessous ne crée rien.
+    await h.drag([[420, 100], [560, 190]]);
     await clickItem(page, "select");
-    await marquee(page, [330, 230], [120, 70]); // rectangle vide : on le prend par un cadre, pas par son intérieur
+    await marquee(page, [590, 220], [390, 84]); // rectangle vide : on le prend par un cadre, pas par son intérieur
     await waitAttr(page, "data-selection", "1");
     const bar = await h.barBox();
     const f = await h.frameBox();
@@ -159,15 +162,18 @@ try {
     await h.shot("l2-barre-dessous.png", BAR);
     const islands = await islandBoxes(page);
     check(bar !== null && islands.every((i) => apart(bar, i)), "S6 : la barre ne couvre aucun îlot (panneau d'options, barre d'outils)");
+    const before = await h.barBox();
+    await page.keyboard.press("Shift+ArrowRight"); // 5 unités (≈ 3 px à ce zoom) : la barre est posée en px entiers, une unité (0,6 px) ne la déplace pas
+    const after = await h.barBox();
+    check(before !== null && after !== null && after.x > before.x, "S6 : Maj+flèche → : l'objet bouge, la barre suit");
     await page.click('[data-island="pages"] [data-island-collapse]').catch(() => undefined);
     await frames(page);
     const bar2 = await h.barBox();
     check(bar2 !== null && (await islandBoxes(page)).every((i) => apart(bar2, i)), "S6 : barre latérale ouverte : la barre se décale, ne la couvre pas");
-    const before = await h.barBox();
-    await page.keyboard.press("ArrowRight");
-    const after = await h.barBox();
-    check(before !== null && after !== null && after.x > before.x, "S6 : flèche → : l'objet bouge, la barre suit");
-    // Objet qui remplit la vue : un rectangle agrandi par le zoom (Ctrl + molette) jusqu'à déborder.
+    // Objet qui remplit la vue : un rectangle agrandi par le zoom (Ctrl + molette) jusqu'à déborder. La barre latérale ouverte
+    // couvre la scène à gauche : on la referme avant de tracer.
+    await page.click('[data-island="pages"] [data-island-collapse]').catch(() => undefined);
+    await frames(page);
     await page.keyboard.press("Escape");
     await clickItem(page, "rect");
     await h.drag([[560, 400], [720, 520]]);
@@ -180,6 +186,7 @@ try {
     await page.keyboard.up("Control");
     const big = await h.barBox();
     const stage = await page.locator("#stage").boundingBox();
+    lire("grand objet", `barre ${JSON.stringify(big)} scène ${JSON.stringify(stage)} sélection ${await attr(page, "data-selection")} éléments ${await attr(page, "data-elements")} caméra ${await attr(page, "data-camera")}`);
     check(big !== null && big.y >= stage.y && big.y + big.height <= stage.y + stage.height, "S6 : objet qui remplit la vue : barre dans la vue");
   });
 
@@ -187,11 +194,11 @@ try {
   await scenario("S7", async ({ page }) => {
     const h = helpers(page);
     await clickItem(page, "rect");
-    await h.drag([[300, 300], [400, 400]]);
+    await h.drag([[420, 300], [520, 400]]);
     await clickItem(page, "rect");
-    await h.drag([[500, 300], [600, 400]]);
+    await h.drag([[600, 300], [700, 400]]);
     await clickItem(page, "select");
-    await marquee(page, [280, 280], [620, 420]);
+    await marquee(page, [400, 280], [720, 420]);
     await waitAttr(page, "data-selection", "2");
     check((await h.buttons()).includes("group"), "S7 : deux formes : Grouper visible");
     await h.press(inBar("group"));
