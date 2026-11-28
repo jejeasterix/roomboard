@@ -28,7 +28,7 @@ import { iconFor } from "./icons";
 import { itemState, pagesLabel, type ToolbarView } from "./item-state";
 import { padToPixel } from "./Island";
 import { PointerSwitch } from "./PointerSwitch";
-import { buttonShortcut } from "./shortcuts";
+import { buttonShortcut, toolShortcut } from "./shortcuts";
 import { createTip, TIP_HOLD_MS } from "./tooltip";
 
 /** Libellé du curseur du pot (C6b, B10). */
@@ -62,7 +62,7 @@ const DROP_ICON = "drop";
 function Button(props: { item: ToolItem; ctx: Ctx; onPress: () => void }): JSX.Element {
   const st = createMemo(() => itemState(props.item, props.ctx.view()));
   const primary = props.item.kind === "action" && PRIMARY_ACTIONS.has(props.item.action ?? "");
-  const keys = props.item.kind === "action" ? buttonShortcut(props.item.action) : null;
+  const keys = props.item.kind === "action" ? buttonShortcut(props.item.action) : props.item.kind === "tool" ? toolShortcut(props.item.tool) : null;
   return (
     <IconButton
       icon={iconFor(props.item, st().icon)}
@@ -306,14 +306,14 @@ function PresetRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolb
 }
 
 /** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte ; OG71 (D20) : le Tracé aussi. */
-const SHAPE_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace"].map((t) => TOOL_TABLE[t]?.choice ?? t));
+const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
 
 /** OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;
  *  un toucher bascule l'aimant de la grille (une étape). Alt reste la coupure temporaire ; Alt+G bascule au clavier. */
 function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
   return (
-    <Show when={SHAPE_TOOLS.has(props.view().tool) && props.view().magnet !== undefined}>
+    <Show when={MAGNET_TOOLS.has(props.view().tool) && props.view().magnet !== undefined}>
       <span class="rb-sep" role="separator" data-magnet-sep />
       <IconButton
         icon="magnet"
@@ -323,41 +323,6 @@ function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): J
         attrs={{ "data-magnet": "" }}
         onPress={() => props.host.runAction("magnet")}
       />
-    </Show>
-  );
-}
-
-/** OG71 (D20) : famille des lignes ; le Tracé sur grille n'est pas dans la rangée du haut du profil par défaut (f97bbae0). */
-const LINE_TOOLS: readonly ToolId[] = ["line", "trace"];
-const LINE_KEYS: Readonly<Record<string, string>> = { line: "tool-line", trace: "tool-trace-num" };
-
-/** OG71 (D20, branche b) : rangée « Lignes » (Ligne · Tracé sur grille) quand l'un des deux est actif et que l'un des deux
- *  manque à la barre ; copiée sur `MagnetRow`. La fusion de la PR 85 la ramène à une famille de `ShapeRow`. */
-function LineRow(props: { items: Accessor<readonly ToolItem[]>; view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
-  const shown = createMemo(() => {
-    if (!LINE_TOOLS.some((t) => TOOL_TABLE[t]?.choice === props.view().tool)) return false;
-    const inBar = new Set(props.items().filter((i) => i.kind === "tool").map((i) => i.tool));
-    return LINE_TOOLS.some((t) => !inBar.has(t));
-  });
-  return (
-    <Show when={shown()}>
-      <span class="rb-sep" role="separator" data-lines-sep />
-      <For each={LINE_TOOLS}>
-        {(t) => {
-          const item: ToolItem = { id: `line-${t}`, kind: "tool", tool: t, label: TOOL_TABLE[t]?.label ?? t, requires: [], rest: {} };
-          const st = createMemo(() => itemState(item, props.view()));
-          return (
-            <IconButton
-              icon={iconFor(item, st().icon)}
-              label={st().label}
-              pressed={st().pressed}
-              shortcut={buttonShortcut(LINE_KEYS[t])}
-              attrs={{ "data-line-choice": t }}
-              onPress={() => props.host.setTool(t)}
-            />
-          );
-        }}
-      </For>
     </Show>
   );
 }
@@ -403,6 +368,46 @@ function TableActionRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost 
   );
 }
 
+/** OG33 (lot 2b, choix 1) : outils du menu « Formes », dans l'ordre d'Excalidraw (`Tools.tsx`). */
+export const SHAPE_TOOLS: readonly ToolId[] = ["rect", "diamond", "ellipse"];
+/** Familles de la rangée « Formes » : la rangée montre celle de l'outil actif. OG71 (D20, branche a) : Ligne · Tracé sur
+ *  grille, le Tracé n'étant pas dans la rangée du haut du profil par défaut (f97bbae0). */
+export const SHAPE_FAMILIES: readonly (readonly ToolId[])[] = [SHAPE_TOOLS, ["line", "trace"]];
+const shapeItem = (t: ToolId): ToolItem => ({ id: `shape-${t}`, kind: "tool", tool: t, label: TOOL_TABLE[t]?.label ?? t, requires: [], rest: {} });
+
+/** Rangée « Formes » (OG33) : un outil d'une famille actif et au moins un outil de cette famille absent de la barre (le
+ *  Losange du profil par défaut, f97bbae0) : la famille dans l'îlot contextuel, sous la barre ; aucune largeur prise à la barre. */
+function ShapeRow(props: { items: Accessor<readonly ToolItem[]>; view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
+  const family = createMemo((): readonly ToolId[] => {
+    const active = toolOf(props.view().tool);
+    const f = active === null ? undefined : SHAPE_FAMILIES.find((tools) => tools.includes(active));
+    if (f === undefined) return [];
+    const inBar = new Set(props.items().filter((i) => i.kind === "tool").map((i) => i.tool));
+    return f.some((t) => !inBar.has(t)) ? f : [];
+  });
+  return (
+    <Show when={family().length > 0}>
+      <span class="rb-sep" role="separator" data-shapes-sep />
+      <For each={family()}>
+        {(t) => {
+          const item = shapeItem(t);
+          const st = createMemo(() => itemState(item, props.view()));
+          return (
+            <IconButton
+              icon={iconFor(item, st().icon)}
+              label={st().label}
+              pressed={st().pressed}
+              shortcut={toolShortcut(t) ?? buttonShortcut(`tool-${t}-num`)}
+              attrs={{ "data-shape-choice": t }}
+              onPress={() => props.host.setTool(t)}
+            />
+          );
+        }}
+      </For>
+    </Show>
+  );
+}
+
 /** C1 (P18), design-l4 (L4-4) : rôles qui portent les rangées contextuelles (préréglages, tableau, sélection, format). */
 const CONTEXT_ROLES: ReadonlySet<string> = new Set(["tools", ANNOTATION_ROLE]);
 
@@ -413,10 +418,10 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
    *  barre par Island.tsx, toujours à l'intérieur de [data-toolbar] ; en bande, inchangées dans la barre. */
   const rows = (): JSX.Element => (
     <>
+      <ShapeRow items={items} view={props.view} host={props.host} />
       <Show when={props.presets !== undefined}>
         <PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />
       </Show>
-      <LineRow items={items} view={props.view} host={props.host} />
       <MagnetRow view={props.view} host={props.host} />
       <TableActionRow view={props.view} host={props.host} />
       <SelectionRow view={props.view} host={props.host} />

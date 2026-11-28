@@ -25,6 +25,17 @@ const mkBar = (items: ToolItem[], dock: Bar["dock"] = "top"): Bar => ({
 });
 const tool = (id: string, t = id): ToolItem => ({ id, kind: "tool", tool: t, label: id, requires: [], rest: {} });
 
+/** Infobulle d'un bouton (minuteries factices exigées) : texte et raccourci montrés au survol. */
+const tipOf = (container: HTMLElement, sel: string): { text: string | null; keys: string | null } | null => {
+  const el = container.querySelector<HTMLElement>(sel)!;
+  fireEvent.pointerEnter(el, { pointerType: "mouse" });
+  vi.advanceTimersByTime(TIP_HOVER_MS);
+  const tip = document.querySelector('[role="tooltip"]');
+  const seen = tip === null ? null : { text: tip.textContent, keys: tip.getAttribute("data-keys") };
+  fireEvent.pointerLeave(el, { pointerType: "mouse" });
+  return seen;
+};
+
 function setup(bar: Bar = outils, caps: RuntimeCapabilities = NO_CAPS, size: ButtonSize = "m", presets?: PresetTable, mode?: StartMode) {
   const host: ToolbarHost = { setTool: vi.fn(), runAction: vi.fn(), dropFiles: vi.fn(), setMode: vi.fn(), tableFill: vi.fn(), fillColor: vi.fn(), fillTolerance: vi.fn(), textFormat: vi.fn(), selection: vi.fn(), imagePanel: vi.fn() };
   const [c, setC] = createSignal(caps);
@@ -495,15 +506,6 @@ describe("Toolbar — barre d'annotation (design-l4)", () => {
   it("OG19 (H1-11) : l'infobulle d'un bouton porte son raccourci (table unique), le libellé reste le texte", () => {
     vi.useFakeTimers();
     try {
-      const tipOf = (container: HTMLElement, sel: string): { text: string | null; keys: string | null } | null => {
-        const el = container.querySelector<HTMLElement>(sel)!;
-        fireEvent.pointerEnter(el, { pointerType: "mouse" });
-        vi.advanceTimersByTime(TIP_HOVER_MS);
-        const tip = document.querySelector('[role="tooltip"]');
-        const seen = tip === null ? null : { text: tip.textContent, keys: tip.getAttribute("data-keys") };
-        fireEvent.pointerLeave(el, { pointerType: "mouse" });
-        return seen;
-      };
       const { container } = setup();
       expect(tipOf(container, 'button[data-item="backgrounds"]')).toEqual({ text: "Fonds", keys: "Ctrl+Maj+F" });
       expect(container.querySelector('button[data-item="backgrounds"]')!.getAttribute("aria-keyshortcuts")).toBe("Control+Shift+F");
@@ -511,8 +513,10 @@ describe("Toolbar — barre d'annotation (design-l4)", () => {
       expect(tipOf(container, '[data-item="page-number"]')).toEqual({ text: "Numéro de page", keys: "Ctrl+Maj+P" });
       expect(container.querySelector('[data-item="page-number"]')!.getAttribute("aria-keyshortcuts")).toBe("Control+Shift+P");
       // Sans raccourci dans la table : ni attribut, ni texte en plus.
-      expect(tipOf(container, 'button[data-item="pen"]')).toEqual({ text: "Stylo", keys: null });
-      expect(container.querySelector('button[data-item="pen"]')!.hasAttribute("aria-keyshortcuts")).toBe(false);
+      expect(tipOf(container, 'button[data-item="table"]')).toEqual({ text: "Tableau", keys: null });
+      expect(container.querySelector('button[data-item="table"]')!.hasAttribute("aria-keyshortcuts")).toBe(false);
+      // OG33 (lot 2b) : le Stylo montre sa lettre et son chiffre.
+      expect(tipOf(container, 'button[data-item="pen"]')).toEqual({ text: "Stylo", keys: "P ou 7" });
       cleanup();
       const h = setup(historique);
       expect(tipOf(h.container, 'button[data-item="undo"]')).toEqual({ text: "Annuler", keys: "Ctrl+Z" });
@@ -620,28 +624,71 @@ describe("Toolbar — compteur de pages (personnalisation-1a, T6)", () => {
   });
 });
 
-describe("OG71 (D20) : rangée « Lignes »", () => {
+describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
+  const shapes = (c: HTMLElement) => [...c.querySelectorAll("[data-shape-choice]")].map((b) => b.getAttribute("data-shape-choice"));
+  /** D20 (a) : une seule rangée contextuelle ; une seconde rangée « Lignes » doublerait le bouton Tracé. */
+  const traceButtons = (c: HTMLElement) => [...c.querySelectorAll("button")].filter((b) => b.getAttribute("aria-label") === "Tracé sur grille");
   it("OG71 (D20) : Ligne active : la rangée montre Ligne et Tracé sur grille ; un toucher sur Tracé choisit trace", () => {
     const { container, setV, host } = setup();
-    expect(container.querySelector("[data-line-choice]")).toBeNull();
+    expect(container.querySelector("[data-shape-choice]")).toBeNull();
     setV({ ...VIEW, tool: "line" });
-    const ids = [...container.querySelectorAll("[data-line-choice]")].map((b) => b.getAttribute("data-line-choice"));
-    expect(ids).toEqual(["line", "trace"]);
-    expect(container.querySelector('[data-line-choice="line"]')?.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(container.querySelector('[data-line-choice="trace"]')!);
+    expect(shapes(container)).toEqual(["line", "trace"]);
+    expect(traceButtons(container)).toHaveLength(1);
+    expect(container.querySelector("[data-island-context] [data-shape-choice='trace']")).not.toBeNull();
+    expect(container.querySelector('[data-shape-choice="line"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector('[data-shape-choice="trace"]')?.getAttribute("aria-keyshortcuts")).toBe("9");
+    fireEvent.click(container.querySelector('[data-shape-choice="trace"]')!);
     expect(host.setTool).toHaveBeenCalledWith("trace");
   });
-  it("OG71 (D20) : Tracé actif : la rangée reste, Tracé enfoncé ; Rectangle actif : pas de rangée « Lignes » ; le profil par défaut n'a pas le Tracé dans sa barre", () => {
+  it("OG71 (D20) : Tracé actif : la rangée reste, Tracé enfoncé ; Rectangle actif : la famille des formes, sans Ligne ni Tracé ; le profil par défaut n'a pas le Tracé dans sa barre", () => {
     const { container, setV } = setup();
     setV({ ...VIEW, tool: "trace" });
-    expect(container.querySelector('[data-line-choice="trace"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(shapes(container)).toEqual(["line", "trace"]);
+    expect(traceButtons(container)).toHaveLength(1);
+    expect(container.querySelector('[data-shape-choice="trace"]')?.getAttribute("aria-pressed")).toBe("true");
     setV({ ...VIEW, tool: "rect" });
-    expect(container.querySelector("[data-line-choice]")).toBeNull();
+    expect(shapes(container)).toEqual(["rect", "diamond", "ellipse"]);
+    expect(traceButtons(container)).toHaveLength(0);
     expect(container.querySelector('[data-item="trace"]')).toBeNull();
   });
   it("OG71 (D20, G5) : l'Aimant s'affiche aussi avec le Tracé actif sur une page à grille", () => {
     const { container, setV } = setup();
     setV({ ...VIEW, tool: "trace", magnet: true });
     expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+  });
+});
+
+describe("Toolbar — rangée Formes (OG33 lot 2b)", () => {
+  const shapes = (c: HTMLElement) => [...c.querySelectorAll("[data-shape-choice]")].map((b) => b.getAttribute("data-shape-choice"));
+  it("rangée Formes : Rectangle actif dans le profil par défaut : trois formes, hors de la barre, dans l'îlot contextuel", () => {
+    const { container, setV } = setup();
+    expect(shapes(container)).toEqual([]);
+    setV({ ...VIEW, tool: "rect" });
+    expect(shapes(container)).toEqual(["rect", "diamond", "ellipse"]);
+    expect(container.querySelector("[data-island-context] [data-shape-choice='diamond']")).not.toBeNull();
+    expect(container.querySelector('[data-item="diamond"]')).toBeNull();
+  });
+  it("rangée Formes : toucher Losange → setTool(diamond) ; Losange actif : la rangée reste, Losange enfoncé", () => {
+    const { container, setV, host } = setup();
+    setV({ ...VIEW, tool: "rect" });
+    fireEvent.click(container.querySelector("[data-shape-choice='diamond']")!);
+    expect(host.setTool).toHaveBeenCalledWith("diamond");
+    setV({ ...VIEW, tool: "diamond" });
+    expect(container.querySelector("[data-shape-choice='diamond']")!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("rangée Formes : barre qui porte déjà les trois formes : aucune rangée", () => {
+    const { container, setV } = setup(mkBar([tool("rect"), tool("diamond"), tool("ellipse")], "floating"));
+    setV({ ...VIEW, tool: "rect" });
+    expect(shapes(container)).toEqual([]);
+  });
+  it("lettre de l'outil : l'infobulle de Rectangle porte « R ou 2 », aria-keyshortcuts « R 2 »", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = setup();
+      expect(tipOf(container, 'button[data-item="rect"]')).toEqual({ text: "Rectangle", keys: "R ou 2" });
+      expect(container.querySelector('button[data-item="rect"]')!.getAttribute("aria-keyshortcuts")).toBe("R 2");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

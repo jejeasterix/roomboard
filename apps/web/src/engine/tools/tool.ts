@@ -39,6 +39,10 @@ export interface ToolContext {
   /** OG71 (D5) : insère l'extrait `src` sur la page montrée, une étape, sans changer d'outil ni de sélection ; null si le
    *  cœur refuse (message dans l'état du moteur) ; absent : sans effet. */
   insert?(src: CoreDocument): Change | null;
+  /** OG33 : ouvre le texte de la forme `id` (double toucher). */
+  editText?(id: string): void;
+  /** OG33 : séance de texte de forme fermée. */
+  labelDone?(id: string): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */

@@ -132,15 +132,15 @@ async function scenario(browser, base, tag, size, tmp) {
   const home = (di, j) => [left + di, j];
   const at = ([i, j], di, dj) => node([i + di, j + dj]);
 
-  // Rangée « Lignes » : l'îlot d'outils reste sur la ligne du haut ; le Tracé s'y prend au doigt (ou par la touche 9).
+  // Rangée « Formes », famille « Lignes » (D20 a) : l'îlot d'outils reste sur la ligne du haut ; le Tracé s'y prend au doigt (ou par la touche 9).
   await useTool(page, "doigt", "line");
   await waitAttr(page, "data-tool", "line");
-  await page.waitForSelector('[data-line-choice="trace"]', { state: "visible", timeout: 15000 });
+  await page.waitForSelector('[data-shape-choice="trace"]', { state: "visible", timeout: 15000 });
   const tools = await page.locator('[data-toolbar="outils"]').boundingBox();
   // À 820 px la barre passe sur deux lignes par construction (OG19) : la contrainte ne vaut qu'à 1 280 px.
   check(tools !== null && (size.width < 1280 || tools.y < 40), `${tag} : l'îlot d'outils ${size.width < 1280 ? "reste visible" : "reste sur la ligne du haut"} avec la rangée « Lignes » (y = ${tools?.y})`);
-  check((await page.locator("[data-line-choice]").count()) === 2, `${tag} : rangée « Lignes » : Ligne et Tracé sur grille`);
-  await tapButton(page, '[data-line-choice="trace"]');
+  check((await page.locator("[data-shape-choice]").count()) === 2, `${tag} : rangée « Lignes » : Ligne et Tracé sur grille`);
+  await tapButton(page, '[data-shape-choice="trace"]');
   await waitAttr(page, "data-tool", "trace");
   await choose(page, "doigt", "background", FILL);
 
