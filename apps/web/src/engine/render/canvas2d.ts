@@ -326,12 +326,8 @@ export function arrowhead(
     return true;
   }
   if (kind === "diamond" || kind === "diamond_outline") {
-    const [p0, p1, p2, p3] = diamondHead(tipX, tipY, fromX, fromY, width) as [[number, number], [number, number], [number, number], [number, number]];
     ctx.beginPath();
-    ctx.moveTo(p0[0], p0[1]);
-    ctx.lineTo(p1[0], p1[1]);
-    ctx.lineTo(p2[0], p2[1]);
-    ctx.lineTo(p3[0], p3[1]);
+    diamondHead(tipX, tipY, fromX, fromY, width).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.closePath();
     if (kind === "diamond") {
       if (color !== undefined) ctx.fillStyle = color;
