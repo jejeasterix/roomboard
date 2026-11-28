@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test de la règle de charge (OG87, OG98, scripts/regle-charge.sh) sur des verrous et une charge simulée en dossier
 # temporaire : verrou libre, verrou pris puis libéré, verrou hérité de l'appelant (ni blocage, ni second verrou), 3e verrou
-# sous une charge de 10, charge haute puis basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché.
+# sous une charge de 10, 4e verrou sous une charge de 12 (OH23), charge haute puis basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 fail=0
@@ -12,7 +12,7 @@ T=$(mktemp -d)
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -f "$T"/*; rmdir "$T"' EXIT
 unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS
-export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
+export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_VERROU_4="" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
 echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 regle() { timeout 20 bash scripts/regle-charge.sh "$@" 2>&1; }
 libre() { flock -n "$1" true; }
@@ -107,6 +107,50 @@ echo "$out" | grep -q "verrou hérité de l'appelant" || ko "hérité par flock 
 # Appel imbriqué : la variable exportée suffit, sans relire les descripteurs.
 out=$(ROOMBOARD_VERROU_TENU=x regle true)
 echo "$out" | grep -q "verrou déjà tenu (x)" || ko "ROOMBOARD_VERROU_TENU ignoré ($out)"
+
+# 4 bis (OH23). Quatrième verrou : a, b et c pris, il est pris sous une charge de 12 (e1 à e3 tenus : e3 ne compte que sous 10) ; au-dessus, il est laissé.
+#    Verrous propres à cette section (e1 à e4), pour ne dépendre d'aucun état laissé plus haut.
+porteurs_e=()
+for e in e1 e2 e3; do tenir "$T/$e.lock" 60; porteurs_e+=("$porteur"); tenu_par "$T/$e.lock" || ko "fond : $e.lock non pris"; done
+quatre() { env ROOMBOARD_VERROUS="$T/e1.lock $T/e2.lock" ROOMBOARD_VERROU_3="$T/e3.lock" ROOMBOARD_VERROU_4="$T/e4.lock" "$@"; }
+echo "0.50 11.00 1.50 1/100 1" > "$T/loadavg"
+out=$(quatre timeout 20 bash scripts/regle-charge.sh bash -c "flock -n $T/e4.lock true && echo E4_LIBRE; echo \"TENU=\$ROOMBOARD_VERROU_TENU\"" 2>&1)
+echo "$out" | grep -q "verrou pris ($T/e4.lock)" || ko "trois pris, charge 11 : e4.lock non pris ($out)"
+echo "$out" | grep -q "attente de" && ko "trois pris, charge 11 : attente au lieu du 4e verrou ($out)"
+echo "$out" | grep -q E4_LIBRE && ko "trois pris, charge 11 : e4.lock libre pendant la commande"
+echo "$out" | grep -q "TENU=$T/e4.lock" || ko "trois pris, charge 11 : ROOMBOARD_VERROU_TENU ≠ e4.lock ($out)"
+libre "$T/e4.lock" || ko "trois pris, charge 11 : e4.lock encore tenu après la fin"
+echo "0.50 13.00 1.50 1/100 1" > "$T/loadavg"
+out=$(quatre timeout 3 bash scripts/regle-charge.sh true 2>&1) # attend sans fin : coupé à 3 s
+echo "$out" | grep -q "verrous pris (.*), attente de " || ko "trois pris, charge 13 : attente non annoncée ($out)"
+echo "$out" | grep -q "e4.lock" && ko "trois pris, charge 13 : le 4e verrou a été pris ou attendu ($out)"
+# Les trois pris sauf le 4, charge 5 : le 4 est pris (les réserves 3 et 4 sont ouvertes).
+echo "0.50 5.00 1.50 1/100 1" > "$T/loadavg"
+out=$(quatre timeout 20 bash scripts/regle-charge.sh true 2>&1)
+echo "$out" | grep -q "verrou pris ($T/e4.lock)" || ko "trois pris, charge 5 : e4.lock non pris ($out)"
+# Attente sur le 4 (1, 2 et 4 pris, charge 11), puis la charge passe à 13 avant qu'il s'ouvre : il est rendu.
+echo "0.50 11.00 1.50 1/100 1" > "$T/loadavg"
+lacher4=$T/lacher4
+( exec 8>>"$T/e4.lock"; flock 8; while [ ! -e "$lacher4" ]; do sleep 0.2; done ) 9>&- & pids+=($!)
+tenu_par "$T/e4.lock" || ko "fond : e4.lock non pris"
+ROOMBOARD_ATTENTE_S=5 quatre timeout 60 bash scripts/regle-charge.sh true > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
+for _ in $(seq 300); do grep -q "attente de $T/e4.lock" "$T/sortie4" && break; sleep 0.1; done
+grep -q "attente de $T/e4.lock" "$T/sortie4" || ko "charge 11 : pas d'attente sur e4.lock ($(cat "$T/sortie4"))"
+echo "0.50 13.00 1.50 1/100 1" > "$T/loadavg"
+touch "$lacher4"
+for _ in $(seq 100); do grep -q "ouvert, mais charge" "$T/sortie4" && break; sleep 0.1; done
+grep -q "$T/e4.lock ouvert, mais charge sur 5 min ≥ 12, rendu" "$T/sortie4" || ko "charge remontée : e4.lock non rendu ($(cat "$T/sortie4"))"
+grep -q "verrou pris ($T/e4.lock)" "$T/sortie4" && ko "charge remontée : entré par e4.lock"
+libre "$T/e4.lock" || ko "charge remontée : e4.lock encore tenu"
+kill "$attendeur4" 2>/dev/null; wait "$attendeur4" 2>/dev/null
+echo "0.50 5.00 1.50 1/100 1" > "$T/loadavg"
+out=$(quatre timeout 20 flock -n "$T/e4.lock" bash scripts/regle-charge.sh bash -c 'echo "TENU=$ROOMBOARD_VERROU_TENU"' 2>&1)
+echo "$out" | grep -q "verrou hérité de l'appelant, gardé ($T/e4.lock)" || ko "4 hérité : non reconnu ($out)"
+for p in "${porteurs_e[@]}"; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done
+echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
+# Réglages par défaut : un 4e verrou, ouvert sous une charge de 12.
+grep -q 'roomboard-build-4.lock' scripts/regle-charge.sh || ko "regle-charge.sh : pas de verrou 4 par défaut"
+grep -q 'ROOMBOARD_CHARGE_MAX_4:=12' scripts/regle-charge.sh || ko "regle-charge.sh : seuil du verrou 4 ≠ 12"
 
 # 5. Charge haute puis basse : attente annoncée, puis départ quand elle baisse.
 echo "1.00 20.00 18.00 1/100 1" > "$T/loadavg"

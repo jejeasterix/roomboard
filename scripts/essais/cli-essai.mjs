@@ -18,7 +18,7 @@ import { createRequire } from "node:module";
 import { deflateSync, inflateSync } from "node:zlib";
 import { ROOT, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
-import { flipPages, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
+import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
 import { pdfPages, readLibs, readPdf } from "./fabriques/pdf.mjs";
 import { ecrireJeu, TAILLES } from "./fabriques/objets.mjs";
@@ -205,6 +205,22 @@ try {
     if (avis !== null) verifie(`convert ${nom} : avis « ${avis} »`, cv.lignes[0].notices.join(" ").includes(avis), JSON.stringify(cv.lignes[0].notices));
   }
   verifie(".olf : fond #ffeecc", etat(join(dir, "cours.olf.roomboard")).pages[0].page.background.toLowerCase() === "#ffeecc");
+  // OG89 (S2, D16) : SVG à <path> en dialecte iwb → polygones remplis, trait, coins, alignement, page portrait.
+  const cheminsIwb = join(dir, "chemins.iwb");
+  writeFileSync(cheminsIwb, iwbChemins(), "utf8");
+  const cheminsRb = join(dir, "cheminsIwb.roomboard");
+  const ccw = cli(["convert", cheminsIwb, cheminsRb]);
+  verifie("convert chemins.iwb : 1 page", ccw.code === 0 && ccw.lignes[0].pages === 1, ccw.brut);
+  const avisCh = (ccw.lignes[0].notices ?? []).join(" ");
+  verifie("chemins.iwb : avis « courbes approchées », ni « type non lu » ni « remplissage de polygone »", avisCh.includes("courbes approchées") && !avisCh.includes("type non lu") && !avisCh.includes("remplissage de polygone"), avisCh);
+  const pgCh = etat(cheminsRb).pages[0];
+  const elCh = pgCh.elements;
+  verifie("chemins.iwb : page portrait (hauteur 3413,33)", Math.abs(pgCh.page.height - (1920 * 16) / 9) < 0.01, String(pgCh.page.height));
+  verifie("chemins.iwb : 7 objets", elCh.length === 7, JSON.stringify(elCh.map((x) => x.kind)));
+  verifie("chemins.iwb : 4 polygones remplis", elCh.filter((x) => x.kind === "shape" && x.shape.shape === "line" && x.shape.polygon === true && x.shape.fill !== null).length === 4, JSON.stringify(elCh.map((x) => x.shape ?? x.kind)));
+  verifie("chemins.iwb : 1 trait ouvert", elCh.filter((x) => x.kind === "stroke").length === 1);
+  verifie("chemins.iwb : rectangle aux coins arrondis", elCh.some((x) => x.kind === "shape" && x.shape.shape === "rect" && x.look?.roundness === "round"));
+  verifie("chemins.iwb : texte centré", elCh.some((x) => x.kind === "text" && x.look?.textAlign === "center"));
 
   for (const ext of ["iwb", "ubz"]) {
     const outB = join(dir, `b.${ext}`);
