@@ -31,6 +31,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "prev": [["path", { d: "m15 18-6-6 6-6" }]],
   "next": [["path", { d: "m9 18 6-6-6-6" }]],
   "plus": [["path", { d: "M5 12h14" }], ["path", { d: "M12 5v14" }]],
+  // Lucide minus (ISC), trait horizontal de plus : bouton − du pas de la grille (OG72, G7).
+  "minus": [["path", { d: "M5 12h14" }]],
   // Lucide link (ISC), T18 : lien d'un élément (bouton Lien, éditeur ; le badge du canvas reprend les mêmes tracés)
   // Lucide external-link (ISC), T39 : « Ouvrir le lien » de l'éditeur de lien
   "external-link": [["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }], ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]],

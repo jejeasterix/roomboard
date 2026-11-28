@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridLevel, GridView } from "../core/api";
+import type { GridScale } from "../grid-edit";
 import { GridPanel } from "./GridPanel";
 
 afterEach(cleanup);
@@ -16,14 +17,18 @@ function setup(initial: GridView | null = null, more: { tooFine?: (g: GridView |
   const endPreview = vi.fn<() => void>();
   const apply = vi.fn<(g: GridView | null) => string | null>(() => null);
   const cancel = vi.fn<() => void>();
-  const r = render(() => <GridPanel initial={initial} preview={preview} endPreview={endPreview} apply={apply} cancel={cancel} {...more} />);
+  const r = render(() => <GridPanel initial={initial} preview={preview} endPreview={endPreview} apply={apply} cancel={cancel} scale={UNIT_SCALE} {...more} />);
   const q = <T extends Element>(k: string): T => {
     const el = r.container.querySelector<T>(`[data-grille="${k}"]`);
     if (el === null) throw new Error(`absent : ${k}`);
     return el;
   };
+  // OG72 (G6) : les réglages de C9 et d'OG69 sont sous « Réglages fins », replié à l'ouverture d'une page sans grille.
+  if (q("fine").getAttribute("aria-expanded") !== "true") fireEvent.click(q("fine"));
   return { ...r, preview, endPreview, apply, cancel, q };
 }
+/** OG72 (G7) : échelle d'une unité par mm : le champ Pas montre les unités de page, comme avant OG72. */
+const UNIT_SCALE: GridScale = { unit: "mm", perMm: 1, width: 1920, height: 1080 };
 // OG69 (G2) : Type et Épaisseur sont des pastilles (`role="radio"`, `data-choice`), Magnétisme un interrupteur.
 const choose = (el: Element, v: string): void => {
   const b = el.querySelector<HTMLButtonElement>(`[data-choice="${v}"]`);
@@ -155,6 +160,7 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     const apply = vi.fn<(g: GridView | null) => string | null>(() => null);
     const cancel = vi.fn();
     const r = render(() => <GridPanel initial={null} preview={vi.fn()} endPreview={vi.fn()} apply={apply} cancel={cancel} saveAsBackground={save} />);
+    fireEvent.click(r.container.querySelector('[data-grille="fine"]')!);
     const btn = r.container.querySelector<HTMLButtonElement>('[data-grille="save-background"]')!;
     expect(btn.textContent).toBe("Enregistrer comme fond");
     expect(btn.disabled).toBe(true);
@@ -176,7 +182,8 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     expect([a.cancel.mock.calls.length, a.apply.mock.calls.length]).toEqual([1, 0]);
     cleanup();
     const b = setup();
-    expect(document.activeElement?.getAttribute("data-choice")).toBe("none");
+    // OG72 (G6) : page sans grille, « Réglages fins » replié : le focus va au premier modèle de la galerie.
+    expect(document.activeElement?.getAttribute("data-choice")).toBe("petits-carreaux");
     choose(b.q("kind"), "dots");
     fireEvent.keyDown(b.q("kind").querySelector('[data-choice="dots"]')!, { key: "Enter" });
     expect(b.apply).toHaveBeenCalledTimes(1);
@@ -224,5 +231,124 @@ describe("GridPanel (C9 éditeur, E9)", () => {
     fine = false;
     typeIn(spacing, "80");
     expect(status.textContent).toBe("");
+  });
+});
+
+describe("GridPanel, OG72 (G6 à G10)", () => {
+  const A4: GridScale = { unit: "mm", perMm: 1920 / 210, width: 1920, height: 1080 };
+  const CASES: GridScale = { unit: "cases", perMm: 1920 / 297, width: 1920, height: 1080 };
+  function mount(initial: GridView | null, scale: GridScale, applyTo?: (g: GridView | null, t: "all" | "new") => string | null) {
+    const preview = vi.fn<(g: GridView | null) => void>();
+    const apply = vi.fn<(g: GridView | null) => string | null>(() => null);
+    const r = render(() => (
+      <GridPanel initial={initial} preview={preview} endPreview={vi.fn()} apply={apply} cancel={vi.fn()} scale={scale} {...(applyTo ? { applyTo } : {})} />
+    ));
+    const q = <T extends Element>(k: string): T => r.container.querySelector<T>(`[data-grille="${k}"]`)!;
+    return { ...r, preview, apply, q };
+  }
+
+  it("G6 : galerie de huit modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
+    const { q, preview, apply } = mount(null, A4);
+    const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp"]);
+    expect(tiles.every((t) => t.querySelector("svg.rb-grid-art")?.getAttribute("width") === "88")).toBe(true);
+    expect(q("fine").getAttribute("aria-expanded")).toBe("false");
+    expect(q("kind")).toBeNull();
+    expect(document.activeElement).toBe(tiles[0]);
+    fireEvent.click(tiles[2]!);
+    expect(last(preview)?.levels[0]).toMatchObject({ kind: "seyes", color: "#8f9ad6" });
+    expect(last(preview)!.levels[0]!.spacingX).toBeCloseTo(8 * A4.perMm, 6);
+    expect(apply).not.toHaveBeenCalled();
+    expect(tiles[2]!.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(tiles[2]!, { key: "ArrowDown" });
+    expect(last(preview)?.levels.map((l) => l.kind)).toEqual(["music"]);
+    fireEvent.keyDown(tiles[6]!, { key: "ArrowRight" });
+    expect(last(preview)?.levels.map((l) => l.kind)).toEqual(["lines", "lines"]);
+    fireEvent.keyDown(tiles[7]!, { key: "Enter" });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(last(apply)?.levels[1]?.color).toBe("#8f9ad659");
+  });
+
+  it("G7 : page A4 : pas en mm, − et + de un en un (Maj : cinq), flèches dans le champ ; autre page : cases", () => {
+    const { q, preview, unmount } = mount(null, A4);
+    fireEvent.click(q("gallery").querySelector('[data-choice="petits-carreaux"]')!);
+    fireEvent.click(q("fine"));
+    expect(q("spacing-row").textContent).toContain("Pas");
+    expect(q("spacing-row").textContent).toContain("mm");
+    expect(q<HTMLInputElement>("spacing").value).toBe("5");
+    fireEvent.click(q("spacing-plus"));
+    expect(q<HTMLInputElement>("spacing").value).toBe("6");
+    fireEvent.click(q("spacing-minus"), { shiftKey: true });
+    expect(q<HTMLInputElement>("spacing").value).toBe("5");
+    fireEvent.keyDown(q("spacing"), { key: "ArrowUp", shiftKey: true });
+    expect(q<HTMLInputElement>("spacing").value).toBe("10");
+    fireEvent.keyDown(q("spacing"), { key: "ArrowDown" });
+    expect(q<HTMLInputElement>("spacing").value).toBe("9");
+    expect(last(preview)!.levels[0]!.spacingX).toBeCloseTo(9 * A4.perMm, 6);
+    typeIn(q<HTMLInputElement>("spacing"), "12");
+    expect(last(preview)!.levels[0]!.spacingY).toBeCloseTo(12 * A4.perMm, 6);
+    unmount();
+    const c = mount(grid([level("squares", 40)]), CASES);
+    expect(c.q("fine").getAttribute("aria-expanded")).toBe("true");
+    expect(c.q("spacing-row").textContent).toContain("Cases en largeur");
+    expect(c.q<HTMLInputElement>("spacing").value).toBe("48");
+    fireEvent.click(c.q("spacing-plus"));
+    expect(c.q<HTMLInputElement>("spacing").value).toBe("49");
+    expect(last(c.preview)!.levels[0]!.spacingX).toBeCloseTo(1920 / 49, 6);
+    for (const k of ["spacing-plus", "spacing-minus"]) {
+      expect(c.q(k).tagName).toBe("BUTTON");
+      expect(c.q(k).getAttribute("aria-label")).toMatch(/Cases en largeur : (plus|moins)/);
+    }
+  });
+
+  it("G7 (D8) : verrou « Carré » : X ≠ Y ouvre le verrou et montre le champ Y ; le fermer rend Y = X", () => {
+    const { q, preview } = mount(grid([level("lines", 40, { spacingY: 25 })]), CASES);
+    expect(q("square").getAttribute("aria-checked")).toBe("false");
+    expect(q<HTMLInputElement>("spacing-y").value).toBe("43.2");
+    fireEvent.click(q("spacing-plus"));
+    expect(last(preview)?.levels[0]).toMatchObject({ spacingY: 25 });
+    fireEvent.click(q("spacing-y-minus"));
+    expect(last(preview)!.levels[0]!.spacingY).toBeCloseTo(1080 / 43, 6);
+    fireEvent.click(q("square"));
+    expect(q("spacing-y")).toBeNull();
+    expect(last(preview)!.levels[0]!.spacingY).toBeCloseTo(1920 / 49, 6);
+  });
+
+  it("G8 : sous-division aucune, 2, 5, 10 ; grisée sur Seyès ; G9 : au-dessus des objets, afficher la grille (cachée, aimantée)", () => {
+    const { q, preview } = mount(grid([level("squares", 40)]), CASES);
+    expect(choices(q("sub"))).toEqual(["1", "2", "5", "10"]);
+    expect(chosen(q("sub"))).toBe("1");
+    choose(q("sub"), "5");
+    expect(last(preview)?.levels.map((l) => [l.spacingX, l.snap])).toEqual([[40, false], [8, true]]);
+    tick(q("above"), true);
+    expect(last(preview)?.above).toBe(true);
+    tick(q("visible"), false);
+    expect([last(preview)?.visible, last(preview)?.snap]).toEqual([false, true]);
+    expect(q("hidden-snap").textContent).toContain("aimantent");
+    choose(q("kind"), "seyes");
+    expect(q<HTMLFieldSetElement>("sub").disabled).toBe(true);
+    expect(last(preview)?.levels).toHaveLength(1);
+  });
+
+  it("G10 : « Appliquer à » au-dessus d'Appliquer ; Cette page → apply ; Toutes, Les nouvelles → applyTo ; absent sans applyTo", () => {
+    const applyTo = vi.fn<(g: GridView | null, t: "all" | "new") => string | null>(() => null);
+    const { q, apply, container, unmount } = mount(null, A4, applyTo);
+    expect(choices(q("target"))).toEqual(["page", "all", "new"]);
+    expect(chosen(q("target"))).toBe("page");
+    const order = [...container.querySelectorAll("[data-grille]")].map((e) => e.getAttribute("data-grille"));
+    expect(order.indexOf("target")).toBeLessThan(order.indexOf("apply"));
+    fireEvent.click(q("gallery").querySelector('[data-choice="seyes"]')!);
+    fireEvent.click(q("apply"));
+    expect([apply.mock.calls.length, applyTo.mock.calls.length]).toEqual([1, 0]);
+    choose(q("target"), "new");
+    expect(q("target-hint").textContent).toBe("Cette page et chaque page ajoutée ensuite.");
+    fireEvent.click(q("apply"));
+    expect(applyTo.mock.calls.at(-1)![1]).toBe("new");
+    choose(q("target"), "all");
+    fireEvent.click(q("apply"));
+    expect(applyTo.mock.calls.at(-1)![1]).toBe("all");
+    expect(applyTo.mock.calls.at(-1)![0]?.levels[0]?.kind).toBe("seyes");
+    unmount();
+    expect(mount(null, A4).q("target")).toBeNull();
   });
 });

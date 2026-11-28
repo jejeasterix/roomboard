@@ -14,7 +14,7 @@ import { mkdir } from "node:fs/promises";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DIST, Echec, ROOT, TAB, clickItem, foldOptions, frames, gitSha, inkIn, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, Echec, ROOT, TAB, clickItem, foldOptions, frames, gitSha, inkIn, item, loadPlaywright, serve, gridFine } from "./commun.mjs";
 import { edgeRow, fringes, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-1a";
@@ -221,6 +221,7 @@ async function s1(browser, base, tmp) {
   // Grille à carreaux par le panneau.
   await clickItem(page, "grid");
   await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
+  await gridFine(page); // OG72 (G6)
   await page.click('#grille [data-grille="kind"] [data-choice="squares"]');
   await page.click('#grille [data-grille="apply"]');
   await settle(page);

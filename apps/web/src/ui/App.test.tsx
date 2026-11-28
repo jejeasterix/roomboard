@@ -1155,6 +1155,9 @@ describe("App — grille (C9 éditeur, E7, E8)", () => {
   const panelOf = (c: HTMLElement): Element | null => c.querySelector("#grille");
   // OG69 (G2) : Type en pastilles (`role="radio"`, `data-choice`).
   const chooseKind = (c: HTMLElement, kind: string): void => {
+    // OG72 (G6) : Type sous « Réglages fins », replié sur une page sans grille.
+    const fine = c.querySelector<HTMLButtonElement>('#grille [data-grille="fine"][aria-expanded="false"]');
+    fine?.click();
     const el = c.querySelector<HTMLButtonElement>(`#grille [data-grille="kind"] [data-choice="${kind}"]`);
     expect(el).not.toBeNull();
     el!.click();
@@ -1182,6 +1185,22 @@ describe("App — grille (C9 éditeur, E7, E8)", () => {
     expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "SetGrid", page: "p", grid: { levels: [{ kind: "squares" }] } });
     expect(tab.engine.endGridPreview).toHaveBeenCalledTimes(1);
     expect(panelOf(container)).toBeNull();
+  });
+
+  it("OG72 (G10) : « Toutes les pages » → un ApplyGrid sur toutes les pages ; « Les nouvelles » → la page montrée et newPages", () => {
+    const { container, tab } = renderApp();
+    click(container.querySelector(GRID));
+    chooseKind(container, "squares");
+    click(container.querySelector('#grille [data-grille="target"] [data-choice="all"]'));
+    click(container.querySelector('#grille [data-grille="apply"]'));
+    expect(tab.engine.run).toHaveBeenCalledTimes(1);
+    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: false, grid: { levels: [{ kind: "squares" }] } });
+    expect(panelOf(container)).toBeNull();
+    click(container.querySelector(GRID));
+    chooseKind(container, "dots");
+    click(container.querySelector('#grille [data-grille="target"] [data-choice="new"]'));
+    click(container.querySelector('#grille [data-grille="apply"]'));
+    expect(tab.engine.run!.mock.calls[1]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p"], newPages: true, grid: { levels: [{ kind: "dots" }] } });
   });
 
   it("E8, CR6 : Appliquer refusé par le cœur : panneau ouvert, message affiché, aperçu gardé", () => {

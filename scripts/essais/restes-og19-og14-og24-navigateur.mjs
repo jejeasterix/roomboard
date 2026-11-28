@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { DIST, Echec, ROOT, clickItem, dropFile, foldOptions, frames, gitSha, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, Echec, ROOT, clickItem, dropFile, foldOptions, frames, gitSha, item, loadPlaywright, serve, gridFine } from "./commun.mjs";
 
 const LABEL = "restes OG19 OG14 OG24";
 const VIEWS = [
@@ -114,6 +114,7 @@ async function toPdfPage(page) {
 async function toPortrait(page, cdp) {
   await clickItem(page, "grid");
   await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
+  await gridFine(page); // OG72 (G6)
   await page.click('#grille [data-grille="kind"] [data-choice="squares"]');
   await page.click('#grille [data-grille="apply"]');
   await settle(page);

@@ -10,7 +10,7 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import { appShortcut, gridKey } from "../engine/input/keys";
-import { draftOf, GRID_KIND_LABELS, toGrid, withKind } from "../grid-edit";
+import { draftOf, GRID_KIND_LABELS, gridScaleOf, toGrid, withKind } from "../grid-edit";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
 import { createDeviceSettings, type DeviceSettings } from "../device-settings";
 import { createProfileActions } from "../app/profile-actions";
@@ -359,6 +359,19 @@ export function App(props: AppProps): JSX.Element {
         setPanel(null);
         return null;
       }}
+      applyTo={(grid, target) => {
+        // OG72 (G10) : une seule commande, une seule étape ; couleur et fond de chaque page gardés.
+        const page = b.engine.state().page;
+        const before = b.doc.page(page)?.grid ?? null;
+        const pages = target === "all" ? b.doc.pageIds() : [page];
+        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: target === "new" }) === null) {
+          return b.engine.state().error ?? "grille refusée";
+        }
+        lastGrid = grid ?? before ?? lastGrid;
+        setPanel(null);
+        return null;
+      }}
+      scale={gridScaleOf(b.doc.page(b.engine.state().page))}
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}

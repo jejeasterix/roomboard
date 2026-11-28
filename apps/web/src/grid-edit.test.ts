@@ -15,7 +15,25 @@ import {
   withLineWidth,
   withSnap,
   withSpacing,
+  withSpacingY,
+  withSquare,
+  withSubdivision,
+  withVisible,
+  withAbove,
+  withTemplate,
+  templateOf,
+  gridScaleOf,
+  shownStep,
+  shownBounds,
+  stepBy,
+  fieldText,
+  subdivisionOf,
+  fineColor,
+  GRID_TEMPLATES,
+  DEFAULT_SCALE,
+  type GridScale,
 } from "./grid-edit";
+import type { PageView } from "./core/api";
 
 const level = (kind: string, s: number, over: Partial<GridLevel> = {}): GridLevel => ({
   kind, spacingX: s, spacingY: s, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: true, visible: true, ...over,
@@ -45,10 +63,13 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
     expect(GRID_CHOICES).toEqual(["none", "squares", "lines", "dots", "isometric", "music", "seyes"]);
   });
 
-  it("E5 : un seul pas écrit dans spacingX et spacingY ; non touché, les deux valeurs du document restent", () => {
+  it("E5, OG72 (D8) : pas X = Y : un seul pas écrit dans les deux ; X ≠ Y : verrou ouvert, toucher X garde Y", () => {
     const g = grid([level("lines", 40, { spacingY: 25 })]);
     expect(toGrid(draftOf(g))).toEqual(g);
-    expect(toGrid(withSpacing(draftOf(g), 60))?.levels[0]).toMatchObject({ spacingX: 60, spacingY: 60 });
+    expect(draftOf(g).square).toBe(false);
+    expect(toGrid(withSpacing(draftOf(g), 60))?.levels[0]).toMatchObject({ spacingX: 60, spacingY: 25 });
+    expect(toGrid(withSpacing(withSquare(draftOf(g), true), 60))?.levels[0]).toMatchObject({ spacingX: 60, spacingY: 60 });
+    expect(toGrid(withSpacing(draftOf(grid([level("squares", 40)])), 60))?.levels[0]).toMatchObject({ spacingX: 60, spacingY: 60 });
   });
 
   it("HE9, Review Focus 4 : pas borné à [4, 400] ; vide ou illisible : valeur précédente", () => {
@@ -93,10 +114,10 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
     expect(toGrid(draftOf(g))).toEqual(g);
   });
 
-  it("E5 (T8) : pas modifié puis ramené à la valeur du document : spacingX et spacingY écrits (pas de garde par valeur)", () => {
+  it("E5 (T8), OG72 (D8) : pas modifié puis ramené à la valeur du document : la grille du document, Y gardé", () => {
     const g = grid([level("lines", 40, { spacingY: 25 })]);
     const out = toGrid(withSpacing(withSpacing(draftOf(g), 60), 40));
-    expect(out?.levels[0]).toMatchObject({ spacingX: 40, spacingY: 40 });
+    expect(out?.levels[0]).toMatchObject({ spacingX: 40, spacingY: 25 });
   });
 
   it("E2, G5 (T8) : grille sans niveau lisible, brouillon inchangé : la grille du document, pas null", () => {
@@ -130,5 +151,127 @@ describe("brouillon de la grille (C9 éditeur, E4 à E6)", () => {
     expect(spacingFieldText("-3")).toBe("4");
     expect(spacingFieldText("401")).toBe("400");
     expect(spacingFieldText("9000")).toBe("400");
+  });
+});
+
+const pdfPage = (w: number, h: number, over: Partial<PageView> = {}): PageView => ({
+  id: "p", width: 1920, height: 1080, background: "#ffffff", grid: null, mode: "page",
+  backdrop: { asset: "a", kind: "pdf-page", page: 0, w, h, fit: "width", rect: { x0: 0, y0: 0, x1: 1920, y1: 1920 * (h / w) }, original: null },
+  ...over,
+});
+const A4: GridScale = gridScaleOf(pdfPage(595.28, 841.89));
+
+describe("OG72 (G7) : pas en millimètres ou en cases, + et −, verrou carré", () => {
+  it("page à fond PDF A4 : millimètres (largeur du fond = 210 mm) ; autre page : cases, 297 mm pour l'export", () => {
+    expect(A4.unit).toBe("mm");
+    expect(A4.perMm).toBeCloseTo(1920 / 210, 2);
+    expect(gridScaleOf(pdfPage(841.89, 595.28)).perMm).toBeCloseTo(1920 / 297, 2);
+    expect(gridScaleOf(pdfPage(612, 792)).unit).toBe("cases");
+    expect(gridScaleOf(null)).toEqual(DEFAULT_SCALE);
+    const plain = gridScaleOf({ ...pdfPage(1, 1), backdrop: null });
+    expect(plain).toEqual({ unit: "cases", perMm: 1920 / 297, width: 1920, height: 1080 });
+    expect(gridScaleOf({ ...pdfPage(1, 1), backdrop: null, mode: "infinite", height: 5000 })).toEqual(DEFAULT_SCALE);
+  });
+
+  it("pas montré : mm, ou cases sur la largeur (X) et la hauteur (Y) ; bornes du champ depuis [4, 400] unités", () => {
+    expect(shownStep(40, "x", DEFAULT_SCALE)).toBe(48);
+    expect(shownStep(40, "y", DEFAULT_SCALE)).toBe(27);
+    expect(shownStep(10 * A4.perMm, "x", A4)).toBeCloseTo(10, 9);
+    expect(shownBounds("x", DEFAULT_SCALE)).toEqual([4.8, 480]);
+    const [lo, hi] = shownBounds("x", A4);
+    expect([lo, hi].map((v) => Math.round(v * 100) / 100)).toEqual([0.44, 43.75]);
+  });
+
+  it("+ et − : entier suivant de la valeur montrée (Maj : de 5 en 5), bornés", () => {
+    const d = withSpacing(draftOf(grid([level("squares", 40)])), 5 * A4.perMm);
+    expect(shownStep(stepBy(d, "x", 1, false, A4).spacing, "x", A4)).toBeCloseTo(6, 6);
+    expect(shownStep(stepBy(d, "x", -1, false, A4).spacing, "x", A4)).toBeCloseTo(4, 6);
+    expect(shownStep(stepBy(d, "x", 1, true, A4).spacing, "x", A4)).toBeCloseTo(10, 6);
+    const odd = withSpacing(d, 5.5 * A4.perMm);
+    expect(shownStep(stepBy(odd, "x", 1, false, A4).spacing, "x", A4)).toBeCloseTo(6, 6);
+    expect(shownStep(stepBy(odd, "x", -1, false, A4).spacing, "x", A4)).toBeCloseTo(5, 6);
+    // Cases : + ajoute une case (le pas rapetisse) ; au bout, la borne.
+    const c = draftOf(grid([level("squares", 40)]));
+    expect(stepBy(c, "x", 1, false, DEFAULT_SCALE).spacing).toBeCloseTo(1920 / 49, 6);
+    expect(stepBy(withSpacing(c, 400), "x", -1, false, DEFAULT_SCALE).spacing).toBe(400);
+    // Carré : X et Y suivent ; verrou ouvert : + sur Y ne touche pas X.
+    expect(stepBy(c, "x", 1, false, DEFAULT_SCALE).spacingY).toBeCloseTo(1920 / 49, 6);
+    const open = withSquare(c, false);
+    const y = stepBy(open, "y", 1, false, DEFAULT_SCALE);
+    expect([y.spacing, y.spacingY]).toEqual([40, 1080 / 28]);
+    expect(withSpacingY(c, 30)).toBe(c);
+    expect(withSquare(withSpacingY(open, 30), true).spacingY).toBe(40);
+  });
+
+  it("champ borné dans l'unité montrée : un entier qu'un chiffre de plus rendrait valide attend", () => {
+    expect(fieldText("2", 4.8, 480)).toBeNull();
+    expect(fieldText("0", 4.8, 480)).toBe("4.8");
+    expect(fieldText("1000", 4.8, 480)).toBe("480");
+    expect(fieldText("0.2", 0.437, 43.75)).toBe("0.44");
+    expect(fieldText("50", 0.44, 43.758)).toBe("43.75");
+  });
+});
+
+describe("OG72 (G8) : sous-division", () => {
+  it("2, 5, 10 : second niveau plus pâle, même type, pas divisé ; lui seul aimante ; aucune : un seul niveau aimanté", () => {
+    const d = withKind(draftOf(null), "squares");
+    const g = toGrid(withSubdivision(d, 5))!;
+    expect(g.levels).toHaveLength(2);
+    expect(g.levels[0]).toMatchObject({ kind: "squares", spacingX: 40, snap: false, color: NEW_GRID_COLOR });
+    expect(g.levels[1]).toMatchObject({ kind: "squares", spacingX: 8, spacingY: 8, snap: true, color: fineColor(NEW_GRID_COLOR), lineWidth: 1 });
+    expect(fineColor("#94A3B8")).toBe("#94a3b859");
+    // Relu : la sous-division est reconnue ; retirée, le niveau fin part et le pas aimante.
+    expect(subdivisionOf(g)).toBe(5);
+    const back = draftOf(g);
+    expect(back.sub).toBe(5);
+    expect(toGrid(back)).toEqual(g);
+    expect(toGrid(withSubdivision(back, 1))?.levels).toEqual([{ ...g.levels[0], snap: true }]);
+    expect(toGrid(withSpacing(back, 50))?.levels[1]).toMatchObject({ spacingX: 10, spacingY: 10 });
+  });
+
+  it("Seyès et portée : pas de sous-division ; un second niveau étranger reste derrière le niveau fin", () => {
+    expect(withSubdivision(withKind(draftOf(null), "seyes"), 2).sub ?? 1).toBe(1);
+    expect(withKind(withSubdivision(withKind(draftOf(null), "squares"), 2), "music").sub).toBe(1);
+    const g = grid([level("squares", 40), level("dots", 13)]);
+    expect(subdivisionOf(g)).toBe(1);
+    const out = toGrid(withSubdivision(draftOf(g), 2))!;
+    expect(out.levels.map((l) => [l.kind, l.spacingX])).toEqual([["squares", 40], ["squares", 20], ["dots", 13]]);
+  });
+});
+
+describe("OG72 (G9) : au-dessus des objets, cachée mais aimantée", () => {
+  it("visible et above suivent les interrupteurs ; brouillon inchangé : ceux du document", () => {
+    const g = grid([level("squares", 40)], { above: true, visible: false });
+    expect(toGrid(draftOf(g))).toEqual(g);
+    const out = toGrid(withAbove(withVisible(draftOf(g), true), false))!;
+    expect([out.visible, out.above, out.snap]).toEqual([true, false, true]);
+    const neuf = toGrid(withVisible(withKind(draftOf(null), "squares"), false))!;
+    expect([neuf.visible, neuf.snap]).toEqual([false, true]);
+  });
+});
+
+describe("OG72 (G6) : galerie de modèles scolaires", () => {
+  it("huit modèles dans l'ordre de l'annexe ; pas en mm convertis par l'échelle de la page", () => {
+    expect(GRID_TEMPLATES.map((t) => t.label)).toEqual([
+      "Petits carreaux 5 mm", "Grands carreaux 1 cm", "Seyès", "Pointé", "Isométrique", "Millimétré", "Portée", "Lignes d'écriture CP",
+    ]);
+    const seyes = GRID_TEMPLATES[2]!;
+    const g = toGrid(withTemplate(draftOf(null), seyes, A4))!;
+    expect(g.levels).toHaveLength(1);
+    expect(g.levels[0]).toMatchObject({ kind: "seyes", color: "#8f9ad6" });
+    expect(g.levels[0]!.spacingX).toBeCloseTo(8 * A4.perMm, 6);
+    expect(g.snap).toBe(false);
+    const mm = toGrid(withTemplate(draftOf(null), GRID_TEMPLATES[5]!, DEFAULT_SCALE))!;
+    expect(mm.levels.map((l) => Math.round(l.spacingX * 1000) / 1000)).toEqual([64.646, 6.465]);
+    expect(mm.snap).toBe(true);
+  });
+
+  it("le brouillon dit son modèle ; un pas touché n'en a plus ; le modèle garde l'aimant d'une grille du document", () => {
+    const t = GRID_TEMPLATES[0]!;
+    const d = withTemplate(draftOf(null), t, A4);
+    expect(templateOf(d, A4)?.id).toBe("petits-carreaux");
+    expect(templateOf(withSpacing(d, 99), A4)).toBeNull();
+    expect(templateOf(draftOf(toGrid(d)), A4)?.id).toBe("petits-carreaux");
+    expect(withTemplate(draftOf(grid([level("squares", 40)], { snap: false })), t, A4).snap).toBe(false);
   });
 });

@@ -224,7 +224,8 @@ interface FakePage {
   height: number;
 }
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
-interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown> }
+/** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
+interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
 
 const MESSAGES = {
   badShape: "forme invalide (rect, ellipse, line ou arrow, coins finis attendus)",
@@ -409,6 +410,7 @@ const validAsset = (a: AssetRef): boolean => isAssetId(a.id) && a.mime !== "" &&
 const clone = (s: State): State => ({
   pages: s.pages.map((p) => ({ ...p, elements: [...p.elements] })),
   assets: new Map(s.assets),
+  ...(s.pageGrid === undefined ? {} : { pageGrid: s.pageGrid }),
 });
 /** Chemin lisible : tableau non vide de chaînes ; sinon retiré (PC6). */
 const readGroup = (v: unknown): readonly string[] | undefined =>
@@ -1471,6 +1473,8 @@ class FakeDocument implements CoreDocument {
         if (after !== null) this.pageOf(after);
         return this.step((s) => {
           const page = newPage(layout);
+          // OG72 (G10) : la page neuve reçoit la grille des pages neuves, dans la même étape.
+          if (s.pageGrid != null) page.grid = gridRecord(s.pageGrid);
           const at = after === null ? s.pages.length : s.pages.findIndex((p) => p.id === after) + 1;
           s.pages.splice(at, 0, page);
           return { pages: [page.id], ids: [], removed: [] };
@@ -2179,6 +2183,32 @@ class FakeDocument implements CoreDocument {
           if (writesImage && b !== null) putMeta(s.assets, b.asset);
           return { pages: changed, ids: [], removed: [] };
         });
+      }
+      case "ApplyGrid": {
+        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages ; couleur et fond jamais écrits.
+        const g = cmd.grid;
+        if (g !== null && !validGrid(g)) throw new Error(MESSAGES.badGrid);
+        if (cmd.pages.length === 0) throw new Error("page inconnue : ");
+        const seen = new Set<string>();
+        for (const id of cmd.pages) {
+          if (seen.has(id)) throw new Error(`page inconnue : ${id}`);
+          seen.add(id);
+          this.pageOf(id);
+        }
+        const changed = cmd.pages.filter((id) => !sameGrid(gridView(this.pageOf(id).grid), g));
+        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, g);
+        if (changed.length === 0 && !meta) return this.unchanged();
+        const next = clone(this.state);
+        for (const id of changed) {
+          const p = next.pages.find((q) => q.id === id);
+          if (p) p.grid = g === null ? null : gridRecord(g);
+        }
+        if (meta) next.pageGrid = g;
+        // Étape posée à la main : un changement de la seule grille des pages neuves n'a aucune page rendue.
+        this.undoStack.push(this.state);
+        this.redoStack = [];
+        this.state = next;
+        return { pages: changed, ids: [], removed: [], full: false, version: ++this.ver };
       }
       case "AddTable": {
         // Ordre du cœur : arguments (BadTable), puis page ; x, y et les totaux bornés en f32 (`fits_f32`).
