@@ -47,6 +47,8 @@ export interface BoardBuildDeps {
   /** Manifeste de la copie sans historique (`saveParts`). */
   readonly now: string;
   readonly appVersion: string;
+  /** OG99 (D25) : attente rendue entre deux pages posées (la page reste fluide) ; absent : aucune. */
+  yieldPage?(): Promise<void>;
 }
 
 export const skippedMessage = (page: number, n: number): string => `page ${page} : ${n} ${SKIPPED_LABEL[n > 1 ? 1 : 0]}`;
@@ -413,6 +415,7 @@ export async function buildBoardDocument(
       for (const o of p.objects) await place(ctx, o);
       if (notes.skipped > 0) warnings.push(skippedMessage(i + 1, notes.skipped));
       if (notes.missing > 0) warnings.push(missingImagesMessage(i + 1, notes.missing));
+      await deps.yieldPage?.();
     }
     const [manifest, ybin] = draft.saveParts(deps.now, deps.appVersion);
     return { doc: core.loadParts(manifest, ybin), assets, warnings };
