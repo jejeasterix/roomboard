@@ -13,7 +13,13 @@
 #      un verrou déjà tenu par un processus ancêtre (`flock …-N.lock bash scripts/verifier.sh`, N = 1 à 4) est
 #      reconnu et gardé : ni blocage sur lui, ni second verrou ;
 #   2. puis une charge sur 5 min sous ROOMBOARD_CHARGE_MAX (lue dans ROOMBOARD_CHARGE_FICHIER, /proc/loadavg) ;
-#   3. cargo à CARGO_BUILD_JOBS tâches (2 par défaut sur Linux), tout le script en nice 19 sur Linux.
+#   3. cargo à CARGO_BUILD_JOBS tâches (2 par défaut sur Linux), tout le script en nice 19 sur Linux ;
+#   4. cache commun des compilations Rust (OG48) : RUSTC_WRAPPER=sccache, SEULEMENT si un serveur sccache démarre et répond
+#      (sinon, compilation sans cache, jamais d'échec à cause du cache). Cache disque SCCACHE_DIR (~/.cache/sccache, 10G,
+#      SCCACHE_CACHE_SIZE) partagé par tous les worktrees ; un serveur par passe, sur un port libre (SCCACHE_SERVER_PORT),
+#      arrêté au rendu du verrou ou à la sortie du script : un serveur commun, mort avec l'unité de l'ouvrier qui l'a lancé,
+#      ferait échouer la compilation en cours d'un autre ouvrier. ROOMBOARD_SANS_SCCACHE=1 : sans cache. Un RUSTC_WRAPPER
+#      déjà posé est respecté. Installation : claude-config, scripts/vm/installer-sccache.sh.
 # Le verrou ne protège que la compilation Rust : `regle_charge_rendre` le rend (OH33), le reste du script garde nice et
 # CARGO_BUILD_JOBS. Un verrou hérité de l'appelant n'est pas rendu : il appartient à l'appelant.
 # macOS (ni /proc ni flock(1) de base) : aucun verrou, même avec le flock de Homebrew ; charge lue par
@@ -107,6 +113,7 @@ regle_charge_mon_tour() { # vrai si mon billet est le plus ancien billet vivant 
 }
 
 regle_charge_rendre() { # rend le verrou pris par regle_de_charge, à la fin de l'étape Rust ; sans effet sur un verrou de l'appelant
+  regle_charge_sccache_arreter # le cache ne sert qu'aux étapes Rust (OG48)
   if [ -n "${REGLE_SANS_VERROU:-}" ]; then
     return 0 # hors Linux ou sans flock : aucun verrou
   elif [ -n "${REGLE_VERROU_PRIS:-}" ]; then
@@ -116,6 +123,50 @@ regle_charge_rendre() { # rend le verrou pris par regle_de_charge, à la fin de 
   else
     echo "règle de charge : verrou de l'appelant, gardé jusqu'à la fin"
   fi
+}
+
+regle_charge_sccache_arreter() { # affiche les compteurs du cache, arrête le serveur de cette passe, retire le wrapper ; sans effet si cette passe n'a pas branché le cache (OG48)
+  [ -n "${REGLE_SCCACHE:-}" ] || return 0
+  "$REGLE_SCCACHE" --show-stats 2>/dev/null |
+    grep -E '^(Compile requests executed|Cache hits|Cache misses|Cache hits rate|Non-cacheable compilations) +[0-9]' |
+    tr -s ' ' | sed 's/^/règle de charge : sccache : /' || true # pipefail : aucune ligne ne doit arrêter la passe
+  "$REGLE_SCCACHE" --stop-server >/dev/null 2>&1 || true
+  unset RUSTC_WRAPPER SCCACHE_SERVER_PORT
+  REGLE_SCCACHE=''
+}
+
+regle_charge_sccache() { # OG48 : pose RUSTC_WRAPPER si sccache démarre et répond ; sinon ne change rien (compilation sans cache)
+  REGLE_SCCACHE=''
+  [ -z "${ROOMBOARD_SANS_SCCACHE:-}" ] || { echo "règle de charge : sccache écarté (ROOMBOARD_SANS_SCCACHE), compilation sans cache"; return 0; }
+  [ -z "${RUSTC_WRAPPER:-}" ] || { echo "règle de charge : RUSTC_WRAPPER déjà posé ($RUSTC_WRAPPER), laissé tel quel"; return 0; }
+  local bin='' c port i
+  for c in "$(command -v sccache || true)" "$HOME/.local/bin/sccache" "$HOME/.cargo/bin/sccache"; do
+    if [ -n "$c" ] && [ -x "$c" ]; then bin=$c; break; fi
+  done
+  [ -n "$bin" ] || { echo "règle de charge : sccache absent, compilation sans cache"; return 0; }
+  : "${SCCACHE_DIR:=$HOME/.cache/sccache}"
+  : "${SCCACHE_CACHE_SIZE:=10G}"
+  : "${SCCACHE_IDLE_TIMEOUT:=600}" # filet seulement : le serveur est arrêté au rendu du verrou ou à la sortie
+  export SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT
+  local garde=''
+  command -v timeout >/dev/null && garde='timeout 60'
+  # Un port libre au hasard : un serveur par passe. Le serveur démarre SANS le descripteur 9 (le verrou) : un démon qui
+  # le garderait ouvert retiendrait le verrou après la fin de la passe.
+  for i in 1 2 3; do
+    port=$((20000 + RANDOM % 20000))
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then continue; fi
+    if SCCACHE_SERVER_PORT=$port $garde "$bin" --start-server >/dev/null 2>&1 9>&- &&
+       SCCACHE_SERVER_PORT=$port $garde "$bin" --show-stats >/dev/null 2>&1 9>&-; then
+      export SCCACHE_SERVER_PORT=$port RUSTC_WRAPPER=$bin
+      REGLE_SCCACHE=$bin
+      echo "règle de charge : cache Rust sccache ($bin, port $port, $SCCACHE_DIR, $SCCACHE_CACHE_SIZE)"
+      # Arrêt à la sortie, aussi quand la passe échoue avant regle_charge_rendre ; pas d'écrasement d'un trap EXIT de l'appelant.
+      [ -n "$(trap -p EXIT)" ] || trap 'regle_charge_sccache_arreter' EXIT
+      return 0
+    fi
+    SCCACHE_SERVER_PORT=$port "$bin" --stop-server >/dev/null 2>&1 9>&- || true
+  done
+  echo "règle de charge : sccache ne répond pas, compilation sans cache"
 }
 
 regle_de_charge() {
@@ -211,6 +262,7 @@ regle_de_charge() {
     echo "règle de charge : charge sur 5 min $charge ≥ $ROOMBOARD_CHARGE_MAX, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
     sleep "$ROOMBOARD_ATTENTE_S"
   done
+  regle_charge_sccache
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
