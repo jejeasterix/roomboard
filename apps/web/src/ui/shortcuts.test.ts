@@ -21,6 +21,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "palm-eraser": ["app", "palm-eraser"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
+  "tool-trace-num": ["tool", "trace"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
@@ -149,6 +150,11 @@ describe("OG12 : raccourcis des lignes", () => {
 });
 
 describe("lettres des outils", () => {
+  it("OG71 (D18) : « Tracé sur grille (chiffre) » — 9, sans lettre", () => {
+    expect(shortcutText("tool-trace-num", false)).toBe("9");
+    expect(ariaShortcut("tool-trace-num", false)).toBe("9");
+    expect(SHORTCUTS.some((x) => x.id === "tool-trace")).toBe(false);
+  });
   it("chaque lettre d'outil figure dans SHORTCUTS avec son nom ARIA", () => {
     for (const [id, key] of [["tool-select", "V"], ["tool-rect", "R"], ["tool-diamond", "D"], ["tool-ellipse", "O"], ["tool-arrow", "A"], ["tool-line", "L"], ["tool-pen", "P"], ["tool-text", "T"], ["tool-eraser", "E"], ["tool-hand", "H"]] as const) {
       expect(shortcutText(id, false)).toBe(key);
