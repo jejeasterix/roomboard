@@ -14,7 +14,7 @@
 # `sysctl -n vm.loadavg` ; cargo à la moitié des cœurs (2 au moins).
 # Exécuté directement (`bash scripts/regle-charge.sh <commande>`), il lance la commande sous la règle (essais).
 
-regle_charge_herite() { # affiche le verrou (ROOMBOARD_VERROUS ou ROOMBOARD_VERROU_3) que ce processus ou un ancêtre a ouvert ; faux sinon.
+regle_charge_herite() { # affiche le verrou (ROOMBOARD_VERROUS, ROOMBOARD_VERROU_3 ou ROOMBOARD_VERROU_4) que ce processus ou un ancêtre a ouvert ; faux sinon.
   # Un seul parcours, sans fork (`-ef` compare les inodes, `read` lit PPid) : sous nice 19 sur une VM chargée, un fork coûte.
   local pid=$$ fd v cle val _
   while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
@@ -36,16 +36,17 @@ regle_charge_sous() { # $1 : système, $2 : seuil ; vrai si la charge sur 5 min 
   [ -n "$c" ] && awk -v c="$c" -v m="$2" 'BEGIN {exit !(c < m)}'
 }
 
-regle_charge_reserve_ouverte() { # $1 : système, $2 : verrou ; vrai si ce verrou n'est pas une réserve, ou si la charge est sous le seuil de sa réserve
-  case $2 in
-    "$ROOMBOARD_VERROU_3") regle_charge_sous "$1" "$ROOMBOARD_CHARGE_MAX_3" ;;
-    "$ROOMBOARD_VERROU_4") regle_charge_sous "$1" "$ROOMBOARD_CHARGE_MAX_4" ;;
-    *) true ;;
+regle_charge_seuil() { # $1 : verrou ; pose SEUIL (seuil de charge de sa réserve, vide pour un verrou ordinaire), sans fork
+  SEUIL=
+  case $1 in
+    "$ROOMBOARD_VERROU_3") SEUIL=$ROOMBOARD_CHARGE_MAX_3 ;;
+    "$ROOMBOARD_VERROU_4") SEUIL=$ROOMBOARD_CHARGE_MAX_4 ;;
   esac
 }
 
-regle_charge_seuil() { # $1 : verrou de réserve ; son seuil de charge
-  if [ "$1" = "$ROOMBOARD_VERROU_4" ]; then echo "$ROOMBOARD_CHARGE_MAX_4"; else echo "$ROOMBOARD_CHARGE_MAX_3"; fi
+regle_charge_reserve_ouverte() { # $1 : système, $2 : verrou ; vrai si ce verrou n'est pas une réserve, ou si la charge est sous le seuil de sa réserve
+  regle_charge_seuil "$2"
+  [ -z "$SEUIL" ] || regle_charge_sous "$1" "$SEUIL"
 }
 
 regle_charge_lire() { # $1 : système ; charge sur 5 min, ou rien si illisible
@@ -100,7 +101,7 @@ regle_de_charge() {
         exec 9>&-
       done
       # Attente bloquante (flock -w), un verrou après l'autre : un simple sondage perdrait toujours contre les
-      # ouvriers qui attendent déjà en `flock` bloquant, réveillés les premiers à chaque libération. Le 3 ouvert, la
+      # ouvriers qui attendent déjà en `flock` bloquant, réveillés les premiers à chaque libération. Une réserve ouverte, la
       # charge est relue : elle a pu remonter pendant l'attente.
       v=${attente[tour % ${#attente[@]}]}
       tour=$((tour + 1))
@@ -110,7 +111,7 @@ regle_de_charge() {
         if regle_charge_reserve_ouverte "$os" "$v"; then
           ROOMBOARD_VERROU_TENU=$v; break
         fi
-        echo "règle de charge : $v ouvert, mais charge sur 5 min ≥ $(regle_charge_seuil "$v"), rendu"
+        echo "règle de charge : $v ouvert, mais charge sur 5 min ≥ $SEUIL, rendu"
       fi
       exec 9>&-
     done
