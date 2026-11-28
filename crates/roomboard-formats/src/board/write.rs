@@ -86,26 +86,40 @@ fn place(m: &Mat) -> (String, f32, f32) {
     }
 }
 
+/// Ordonnée la plus basse des points `pts` une fois placés par `m`.
+fn lowest(m: &Mat, pts: impl IntoIterator<Item = (f32, f32)>) -> f32 {
+    pts.into_iter()
+        .map(|(x, y)| apply(m, x, y).1)
+        .fold(f32::MIN, f32::max)
+}
+
+/// Attribut `stroke`/`stroke-width`/`fill` commun aux formes et aux polygones.
+fn paint(color: Rgb, width: f32, fill: Option<Rgb>) -> String {
+    format!(
+        r#" stroke="{}" stroke-width="{}" fill="{}""#,
+        hex(color),
+        num(width),
+        fill.map_or_else(|| "none".to_string(), hex)
+    )
+}
+
+/// Liste `x,y` décalée de `(dx, dy)`, séparée par des espaces.
+fn points_attr(pts: impl IntoIterator<Item = (f32, f32)>, dx: f32, dy: f32) -> String {
+    pts.into_iter()
+        .map(|(x, y)| format!("{},{}", num(x + dx), num(y + dy)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn bottom(it: &Item) -> f32 {
-    let lowest = |m: &Mat, pts: &[(f32, f32)]| {
-        pts.iter()
-            .map(|&(x, y)| apply(m, x, y).1)
-            .fold(f32::MIN, f32::max)
-    };
     match it {
         Item::Shape {
             m, x0, y0, x1, y1, ..
-        } => lowest(m, &[(*x0, *y0), (*x1, *y0), (*x0, *y1), (*x1, *y1)]),
-        Item::Stroke { m, points, .. } => points
-            .iter()
-            .map(|q| apply(m, q[0], q[1]).1)
-            .fold(f32::MIN, f32::max),
-        Item::Polygon { m, points, .. } => points
-            .iter()
-            .map(|q| apply(m, q[0], q[1]).1)
-            .fold(f32::MIN, f32::max),
+        } => lowest(m, [(*x0, *y0), (*x1, *y0), (*x0, *y1), (*x1, *y1)]),
+        Item::Stroke { m, points, .. } => lowest(m, points.iter().map(|q| (q[0], q[1]))),
+        Item::Polygon { m, points, .. } => lowest(m, points.iter().map(|q| (q[0], q[1]))),
         Item::Text { m, x, y, w, h, .. } | Item::Image { m, x, y, w, h, .. } => {
-            lowest(m, &[(*x, *y), (x + w, *y), (*x, y + h), (x + w, y + h)])
+            lowest(m, [(*x, *y), (x + w, *y), (*x, y + h), (x + w, y + h)])
         }
         Item::Group(items) => items.iter().map(bottom).fold(f32::MIN, f32::max),
     }
@@ -261,12 +275,7 @@ impl Out {
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
-                let paint = format!(
-                    r#" stroke="{}" stroke-width="{}" fill="{}""#,
-                    hex(*color),
-                    num(*width),
-                    fill.map_or_else(|| "none".to_string(), hex)
-                );
+                let paint = paint(*color, *width, *fill);
                 let body = match kind {
                     ShapeKind::Rect | ShapeKind::RoundRect => {
                         // D11 : rayon du cœur, min(¼ du petit côté, 32) (`canvas2d.ts:256`).
@@ -316,13 +325,9 @@ impl Out {
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
-                let pts: Vec<String> = points
-                    .iter()
-                    .map(|q| format!("{},{}", num(q[0] + dx), num(q[1] + dy)))
-                    .collect();
                 self.s.push_str(&format!(
                     r#"<{p}polyline id="{id}" points="{}" stroke="{}" stroke-width="{}" fill="none" stroke-linecap="round" stroke-linejoin="round"{t}/>"#,
-                    pts.join(" "),
+                    points_attr(points.iter().map(|q| (q[0], q[1])), dx, dy),
                     hex(*color),
                     num(*width)
                 ));
@@ -336,20 +341,11 @@ impl Out {
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
-                let paint = format!(
-                    r#" stroke="{}" stroke-width="{}" fill="{}""#,
-                    hex(*color),
-                    num(*width),
-                    fill.map_or_else(|| "none".to_string(), hex)
-                );
+                let paint = paint(*color, *width, *fill);
                 if self.kind == Kind::Iwb {
-                    let pts: Vec<String> = points
-                        .iter()
-                        .map(|q| format!("{},{}", num(q[0] + dx), num(q[1] + dy)))
-                        .collect();
                     self.s.push_str(&format!(
                         r#"<svg:polygon id="{id}" points="{}"{paint}{t}/>"#,
-                        pts.join(" ")
+                        points_attr(points.iter().map(|q| (q[0], q[1])), dx, dy)
                     ));
                 } else {
                     // Un `g` de `polygon` à 4 sommets serait relu comme trait à pression (`pressure_stroke`) : un

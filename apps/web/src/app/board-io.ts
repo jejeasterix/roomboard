@@ -520,13 +520,12 @@ function outsideFrame(o: BoardObject): boolean {
       pts = o.shape === "line" || o.shape === "arrow" ? [applyMatrix(o.m, o.x0, o.y0), applyMatrix(o.m, o.x1, o.y1)] : box(o.m, o.x0, o.y0, o.x1, o.y1);
       break;
     case "stroke":
+    case "polygon": {
+      const step = o.kind === "stroke" ? 3 : 2;
       pts = [];
-      for (let i = 0; i + 1 < o.points.length; i += 3) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
+      for (let i = 0; i + 1 < o.points.length; i += step) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
       break;
-    case "polygon":
-      pts = [];
-      for (let i = 0; i + 1 < o.points.length; i += 2) pts.push(applyMatrix(o.m, o.points[i]!, o.points[i + 1]!));
-      break;
+    }
     case "text":
       pts = box(o.m, o.x, o.y, o.x + o.boxWidth, o.y + o.boxHeight);
       break;

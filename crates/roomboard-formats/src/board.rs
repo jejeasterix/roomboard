@@ -301,6 +301,16 @@ impl Encoder {
     fn rgb(&mut self, c: Rgb) {
         self.ops.extend(c.iter().map(|&v| f32::from(v)));
     }
+    /// Fond optionnel : drapeau puis couleur (zéros si absent).
+    fn fill(&mut self, fill: Option<Rgb>) {
+        match fill {
+            Some(f) => {
+                self.ops.push(1.0);
+                self.rgb(f);
+            }
+            None => self.ops.extend_from_slice(&[0.0, 0.0, 0.0, 0.0]),
+        }
+    }
     fn item(&mut self, it: &Item) {
         match it {
             Item::Shape {
@@ -320,13 +330,7 @@ impl Encoder {
                 self.ops.extend_from_slice(&[*x0, *y0, *x1, *y1]);
                 self.rgb(*color);
                 self.ops.push(*width);
-                match fill {
-                    Some(f) => {
-                        self.ops.push(1.0);
-                        self.rgb(*f);
-                    }
-                    None => self.ops.extend_from_slice(&[0.0, 0.0, 0.0, 0.0]),
-                }
+                self.fill(*fill);
             }
             Item::Stroke {
                 m,
@@ -354,13 +358,7 @@ impl Encoder {
                 self.ops.extend_from_slice(m);
                 self.rgb(*color);
                 self.ops.push(*width);
-                match fill {
-                    Some(f) => {
-                        self.ops.push(1.0);
-                        self.rgb(*f);
-                    }
-                    None => self.ops.extend_from_slice(&[0.0, 0.0, 0.0, 0.0]),
-                }
+                self.fill(*fill);
                 self.ops.push(points.len() as f32);
                 for p in points {
                     self.ops.extend_from_slice(p);
@@ -552,6 +550,15 @@ impl Cursor<'_> {
             .ok_or_else(|| bad(format!("texte {k} absent")))
     }
     /// −1 : absent.
+    fn fill(&mut self) -> Result<Option<Rgb>, BoardError> {
+        if self.int(1)? == 1 {
+            return Ok(Some(self.rgb()?));
+        }
+        self.num()?;
+        self.num()?;
+        self.num()?;
+        Ok(None)
+    }
     fn opt_text(&mut self) -> Result<Option<String>, BoardError> {
         if self.negative_ahead() {
             self.absent()?;
@@ -568,14 +575,7 @@ fn shape(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     let (x0, y0, x1, y1) = (c.num()?, c.num()?, c.num()?, c.num()?);
     let color = c.rgb()?;
     let width = c.num()?;
-    let fill = if c.int(1)? == 1 {
-        Some(c.rgb()?)
-    } else {
-        c.num()?;
-        c.num()?;
-        c.num()?;
-        None
-    };
+    let fill = c.fill()?;
     Ok(Item::Shape {
         kind,
         m,
@@ -611,14 +611,7 @@ fn polygon(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     let m = c.mat()?;
     let color = c.rgb()?;
     let width = c.num()?;
-    let fill = if c.int(1)? == 1 {
-        Some(c.rgb()?)
-    } else {
-        c.num()?;
-        c.num()?;
-        c.num()?;
-        None
-    };
+    let fill = c.fill()?;
     let n = c.int(MAX_POINTS)?;
     if n < 3 {
         return Err(bad(format!("polygone de {n} sommets à {at} (3 au moins)")));
