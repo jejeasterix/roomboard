@@ -90,6 +90,24 @@ export function notebookZip(zip) {
   );
 }
 
+/** OG93 : page SMART sur le patron du corpus : fond de couleur, fond image (calque `background`), calque `foreground`
+ *  avec un groupe SMART (ellipse et rectangle), un rectangle en `path` rempli et un texte SMART de deux lignes
+ *  (`editwidth`, `tspan justification`, `y` par ligne). Attendu : 4 éléments, le groupe d'un bloc, fond image orange. */
+export function smartNotebookZip(zip) {
+  const line = (y, t) => `<tspan><tspan x="0.00" y="${y}" font-family="Comic Sans MS" font-size="24.00" fill="#000000">${t}</tspan></tspan>`;
+  const page = nbSvg(
+    '<rect x="0" y="0" width="100%" height="100%" fill="#dffffb"/>' +
+      '<g class="background"><image x="0" y="0" width="800" height="600" xlink:href="images/fond.png"/></g>' +
+      '<g class="foreground">' +
+      '<g class="group"><ellipse cx="150" cy="120" rx="60" ry="40" fill="#ffc0cb" stroke="#000000" stroke-width="3"/><rect x="60" y="180" width="180" height="40" fill="#ffc0cb"/></g>' +
+      '<path fill-rule="evenodd" d="M500.00 100.00 L700.00 100.00 L700.00 200.00 L500.00 200.00 z" fill="#388e8e" stroke="#000000" stroke-width="3"/>' +
+      '<text transform="translate(50,300) rotate(0,150,30) scale(1.000,1.000)" editwidth="300.00" editheight="62.00" forcewidth="1">' +
+      `<tspan justification="left" bullet="0">${line("26.00", "ligne un")}</tspan><tspan justification="left" bullet="0">${line("57.00", "ligne deux")}</tspan>` +
+      "</text></g>",
+  );
+  return Buffer.from(zip({ "imsmanifest.xml": enc(NB_MANIFEST.replace('<file href="page0.svg"/>', "")), "page1.svg": enc(page), "images/fond.png": solidPng(16, 12, [255, 128, 0]) }));
+}
+
 /** S2 : .olf 3840 × 2160 (échelle 0,5), fond #FFEECC, trait et image à matrice, zone de texte à deux paragraphes, un widget. */
 export function olfZip(zip) {
   const M = "1,0,200,0,1,200,0,0,1";
