@@ -285,7 +285,15 @@ async function scenario(page, url, { tmp, report }) {
   await mouse.wheel(0, 400);
   await page.keyboard.up("Control"); // la page dense dépasse la hauteur de la scène : on recule pour la voir en entier
   await frames(page);
-  const c5 = await camera();
+  await page.waitForTimeout(500);
+  let c5 = await camera();
+  for (let i = 0; i < 4 && c5.zoom > 0.4; i++) {
+    await page.keyboard.down("Control");
+    await mouse.wheel(0, 400);
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(500);
+    c5 = await camera();
+  }
   const bb = await stageBox(page, 300);
   const pageH = 1920 * (792 / 612);
   await mouse.move(Math.max(2, c5.tx - 15), Math.max(2, c5.ty - 15));
