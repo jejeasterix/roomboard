@@ -210,6 +210,7 @@ async function start(): Promise<void> {
   const measureCtx = document.createElement("canvas").getContext("2d");
   const measure = measureOrFallback(measureCtx);
   // Pixels des images (C5, I18, DAI3) : un Worker par onglet, avec sa propre instance du module `formats`.
+  // vocabulaire : chemin d'un fichier du code, jamais montré
   const spawnPixelWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pixel-worker.ts", import.meta.url), { type: "module" }));
   // Objets 3D (C15, X20, DAX3) : three chargé au premier dépôt 3D ou au premier « Tourner », jamais au démarrage.
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());

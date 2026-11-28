@@ -40,6 +40,10 @@ export interface ToolContext {
   fading?: FadingInk;
   /** OH12 : horloge des images (même base que `frame(now)`) ; absente : performance.now(). */
   now?(): number;
+  /** OG33 : ouvre le texte de la forme `id` (double toucher). */
+  editText?(id: string): void;
+  /** OG33 : séance de texte de forme fermée. */
+  labelDone?(id: string): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
