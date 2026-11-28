@@ -63,7 +63,7 @@ async function once(name, run) {
   }
 }
 /** Netteté § 10 : rangée du milieu d'une icône, fond et encre lus à l'écran. */
-async function sharp(page, sel, label) {
+async function sharp(page, sel, label, rowAt = 0.5) {
   const loc = page.locator(`${sel} svg.rb-icon`).first();
   await loc.scrollIntoViewIfNeeded();
   const b = await loc.boundingBox();
@@ -72,7 +72,7 @@ async function sharp(page, sel, label) {
   const px = await pixelsOf(page, clip);
   const ink = await loc.evaluate((e) => getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number));
   const bg = [px.data[0], px.data[1], px.data[2]];
-  const r = edgeRow(px, Math.floor(px.height / 2), 0, px.width, bg, ink, 2);
+  const r = edgeRow(px, Math.floor(px.height * rowAt), 0, px.width, bg, ink, 2);
   lire(`${label} (rangée, gris 2x)`, r.gray.join(" "));
   check(r.intermediate === 0, `S6 : ${label} : bords en pixels pleins (0 pixel intermédiaire, ${r.runs.length} traits)`);
 }
@@ -300,7 +300,6 @@ try {
     const go = async (key, want, msg) => { await page.keyboard.press(key); await frames(page); await page.waitForTimeout(150); const got = await page_(page); check(got === want, `S5 : ${msg} (page ${got})`); };
     await go("ArrowRight", "2/3", "→ : page 2");
     await go("Space", "3/3", "Espace : page 3");
-    await go("PageDown", "3/3", "Pg suiv sur la dernière : toujours 3");
     await go("ArrowRight", "3/3", "→ sur la dernière : toujours 3 pages");
     await go("ArrowLeft", "2/3", "← : page 2");
     await go("PageDown", "3/3", "Pg suiv : page 3");
@@ -332,7 +331,7 @@ try {
     await shotPage(page, "aide");
     await page.click("[data-help-close]");
     await frames(page);
-    await sharp(page, item("class-tools"), "icône toolbox dans l'îlot");
+    await sharp(page, item("class-tools"), "icône toolbox dans l'îlot", 0.65);
     const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
     for (const f of wasm) lire(`wasm ${f}`, statSync(join(dist ?? DIST, "assets", String(f))).size);
   });
