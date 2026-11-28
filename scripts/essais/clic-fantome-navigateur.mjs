@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DIST, Echec, coqueCsp, dropFile, frames, loadPlaywright, rgbPng, serve } from "./commun.mjs";
-import { attr, newPage, press, tapAt, tapStage } from "./gestes.mjs";
+import { attr, newPage, press, tapAt, tapStage, waitAttr } from "./gestes.mjs";
 
 const LABEL = "clic-fantome";
 const BG = '[data-image-action="panel-background"]';
@@ -40,7 +40,7 @@ async function scenario(browser, base) {
   try {
     // Grande image sous l'emplacement du panneau d'options (à gauche de la scène).
     await dropFile(page, "#stage", "fond.png", rgbPng(560, 560, () => [200, 210, 230]), "image/png", [300, 350]);
-    await until(async () => (await attr(page, "data-elements")) === "1", "image déposée");
+    await waitAttr(page, "data-elements", "1");
     // Premier choix loin du panneau : on lit où « Effacer le fond » apparaît.
     await tapStage(page, 560, 610);
     await until(() => selected(page), "image choisie au doigt, loin du panneau");
@@ -54,10 +54,10 @@ async function scenario(browser, base) {
     // Le toucher : il choisit l'image, la section Image apparaît sous le doigt, son clic ne l'active pas.
     await tapAt(page, at.x, at.y);
     await until(() => selected(page), "toucher sous l'emplacement du panneau : image choisie");
-    await page.waitForTimeout(500);
-    await frames(page);
-    const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-image-action]")?.getAttribute("data-image-action") ?? null, at);
-    check(under === "panel-background", "« Effacer le fond » est apparu sous le doigt");
+    const under = () => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-image-action]")?.getAttribute("data-image-action") ?? null, at);
+    await until(async () => (await under()) === "panel-background", "« Effacer le fond » est apparu sous le doigt");
+    await frames(page); // le clic de compatibilité suit le relâché : il a eu lieu
+    console.log("ok — « Effacer le fond » est apparu sous le doigt");
     check((await page.locator(RETOUCHE).count()) === 0, "aucun clic fantôme : la retouche (Effacer le fond) reste fermée");
 
     // Le même bouton, touché pour de vrai, puis au clavier : la retouche s'ouvre.

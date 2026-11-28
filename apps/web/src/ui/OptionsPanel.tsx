@@ -302,8 +302,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const ghost = (e: MouseEvent): void => {
       if (e.detail === 0 || !inside(e.target)) return;
       const id = (e as Partial<PointerEvent>).pointerId;
-      const began = id !== undefined && downs.has(id) ? downs.get(id)! : last;
-      if (!began) {
+      if (!((id === undefined ? undefined : downs.get(id)) ?? last)) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }

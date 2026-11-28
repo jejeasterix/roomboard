@@ -17,7 +17,7 @@ echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 regle() { timeout 20 bash scripts/regle-charge.sh "$@" 2>&1; }
 libre() { flock -n "$1" true; }
 # Porteur de fond : le processus tué tient lui-même le verrou (fd 8), sans hériter du vrai verrou de verifier.sh (fd 9).
-tenir() { ( exec 8>>"$1"; flock 8; exec sleep "$2" ) 9>&- & pids+=($!); }
+tenir() { ( exec 8>>"$1"; flock 8; exec sleep "$2" ) 9>&- & pids+=($!); porteur=$!; }
 tenu_par() { # attend que le verrou $1 soit pris par un processus de fond
   for _ in $(seq 50); do libre "$1" || return 0; sleep 0.1; done; return 1
 }
@@ -31,22 +31,22 @@ echo "$out" | grep -q "TENU=$T/a.lock" || ko "verrou libre : ROOMBOARD_VERROU_TE
 libre "$T/a.lock" || ko "verrou libre : a.lock encore tenu après la fin"
 
 # 2. Premier verrou pris : le second est pris.
-tenir "$T/a.lock" 30
+tenir "$T/a.lock" 30; porteur_a=$porteur
 tenu_par "$T/a.lock" || ko "fond : a.lock non pris"
 out=$(regle true)
 echo "$out" | grep -q "verrou pris ($T/b.lock)" || ko "a.lock pris : b.lock non pris ($out)"
 
 # 3. Les deux pris, puis l'un libéré : attente annoncée, puis verrou pris.
-tenir "$T/b.lock" 5
+tenir "$T/b.lock" 3
 tenu_par "$T/b.lock" || ko "fond : b.lock non pris"
 out=$(regle true)
 echo "$out" | grep -q "verrous pris" || ko "deux pris : attente non annoncée ($out)"
 echo "$out" | grep -q "verrou pris ($T/b.lock)" || ko "deux pris : b.lock non pris après sa libération ($out)"
 
 # 4. Verrou hérité (`flock -n a.lock bash …`), b.lock pris ailleurs : ni blocage sur a, ni attente de b.
-tenir "$T/b.lock" 30
+tenir "$T/b.lock" 30; porteur_b=$porteur
 tenu_par "$T/b.lock" || ko "fond : b.lock non pris"
-kill "${pids[0]}" 2>/dev/null; wait "${pids[0]}" 2>/dev/null
+kill "$porteur_a" 2>/dev/null; wait "$porteur_a" 2>/dev/null
 debut=$SECONDS
 out=$(timeout 20 flock -n "$T/a.lock" bash scripts/regle-charge.sh bash -c 'echo "TENU=$ROOMBOARD_VERROU_TENU"' 2>&1); rc=$?
 [ "$rc" -eq 0 ] || ko "hérité : code $rc ($out)"
@@ -54,7 +54,7 @@ echo "$out" | grep -q "verrou hérité de l'appelant, gardé ($T/a.lock)" || ko 
 echo "$out" | grep -q "verrous pris" && ko "hérité : attente d'un second verrou"
 [ $((SECONDS - debut)) -lt 10 ] || ko "hérité : $((SECONDS - debut)) s, le script a attendu"
 # Hérité à travers un shell intermédiaire, b.lock libre : il n'est pas pris non plus.
-kill "${pids[2]}" 2>/dev/null; wait "${pids[2]}" 2>/dev/null
+kill "$porteur_b" 2>/dev/null; wait "$porteur_b" 2>/dev/null
 out=$(timeout 20 flock -n "$T/a.lock" bash -c "bash scripts/regle-charge.sh bash -c 'flock -n $T/b.lock true && echo B_LIBRE'" 2>&1)
 echo "$out" | grep -q "verrou hérité" || ko "hérité par un shell : non reconnu ($out)"
 echo "$out" | grep -q B_LIBRE || ko "hérité : un second verrou (b.lock) a été pris"
@@ -67,18 +67,18 @@ echo "$out" | grep -q "verrou déjà tenu (x)" || ko "ROOMBOARD_VERROU_TENU igno
 
 # 5. Charge haute puis basse : attente annoncée, puis départ quand elle baisse.
 echo "1.00 20.00 18.00 1/100 1" > "$T/loadavg"
-( sleep 5; echo "1.00 3.00 18.00 1/100 1" > "$T/loadavg" ) 9>&- & pids+=($!)
+( sleep 3; echo "1.00 3.00 18.00 1/100 1" > "$T/loadavg" ) 9>&- & pids+=($!)
 out=$(regle true)
 echo "$out" | grep -q "charge sur 5 min 20.00 ≥ 16" || ko "charge haute : attente non annoncée ($out)"
 echo "$out" | grep -q "charge sur 5 min 3.00 < 16" || ko "charge basse : départ non annoncé ($out)"
-out=$(ROOMBOARD_CHARGE_MAX=2 timeout 5 bash scripts/regle-charge.sh true 2>&1) # attend sans fin : coupé à 5 s
+out=$(ROOMBOARD_CHARGE_MAX=2 timeout 3 bash scripts/regle-charge.sh true 2>&1) # attend sans fin : coupé à 3 s
 echo "$out" | grep -q "charge sur 5 min 3.00 ≥ 2" || ko "ROOMBOARD_CHARGE_MAX ignoré ($out)"
 
 # 6. CARGO_BUILD_JOBS : 2 par défaut, valeur donnée gardée ; nice 19 sur Linux (joué par verifier.sh, déjà en nice 19,
 #    la mesure ne prouve le renice que lancée seule : la ligne du script est donc aussi exigée).
 out=$(regle bash -c 'echo "JOBS=$CARGO_BUILD_JOBS NICE=$(ps -o ni= -p $$ | tr -d " ")"')
 echo "$out" | grep -q "JOBS=2 " || ko "CARGO_BUILD_JOBS par défaut ≠ 2 ($out)"
-[ "$(uname -s)" = Linux ] && { echo "$out" | grep -q "NICE=19" || ko "nice ≠ 19 ($out)"; }
+echo "$out" | grep -q "NICE=19" || ko "nice ≠ 19 ($out)"
 out=$(CARGO_BUILD_JOBS=3 regle bash -c 'echo "JOBS=$CARGO_BUILD_JOBS"')
 echo "$out" | grep -q "JOBS=3" || ko "CARGO_BUILD_JOBS donné écrasé ($out)"
 

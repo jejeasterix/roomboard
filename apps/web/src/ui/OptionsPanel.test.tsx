@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementView } from "../core/api";
 import { createDeviceSettings } from "../device-settings";
 import type { EngineState } from "../engine/engine";
@@ -839,43 +839,42 @@ describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
   // Au doigt, le navigateur envoie le clic de compatibilité après le relâché, au point touché : si le toucher a choisi
   // une image sous l'emplacement du panneau, ce clic tombe sur « Effacer le fond » apparu sous le doigt (reste d'OG34).
   const image = { id: "i", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: {} } as unknown as ElementView;
+  const BG = '[data-image-action="panel-background"]';
+  let stage: HTMLElement;
+  beforeEach(() => { stage = document.body.appendChild(document.createElement("div")); });
+  afterEach(() => { stage.remove(); });
+  const mountImage = () => {
+    const openImage = vi.fn();
+    const { container } = mount({ tool: "select", selection: [image], openImage });
+    return { openImage, b: container.querySelector(BG)! };
+  };
   const tap = (down: Element, click: Element): void => {
     fireEvent.pointerDown(down, { pointerType: "touch", pointerId: 7, isPrimary: true });
     fireEvent.pointerUp(down, { pointerType: "touch", pointerId: 7, isPrimary: true });
     fireEvent.click(click, { detail: 1 });
   };
   it("toucher posé hors du panneau : son clic tombé sur le panneau ne déclenche rien", () => {
-    const openImage = vi.fn();
-    const { container } = mount({ tool: "select", selection: [image], openImage });
-    const stage = document.body.appendChild(document.createElement("div"));
-    tap(stage, container.querySelector('[data-image-action="panel-background"]')!);
-    stage.remove();
+    const { openImage, b } = mountImage();
+    tap(stage, b);
     expect(openImage).not.toHaveBeenCalled();
   });
   it("toucher posé sur le bouton : l'action part", () => {
-    const openImage = vi.fn();
-    const { container } = mount({ tool: "select", selection: [image], openImage });
-    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    const { openImage, b } = mountImage();
     tap(b, b);
     expect(openImage.mock.calls).toEqual([["background"]]);
   });
   it("clavier (clic sans appui, detail 0) : l'action part", () => {
-    const openImage = vi.fn();
-    const { container } = mount({ tool: "select", selection: [image], openImage });
-    const stage = document.body.appendChild(document.createElement("div"));
+    const { openImage, b } = mountImage();
     fireEvent.pointerDown(stage, { pointerType: "touch" });
-    fireEvent.click(container.querySelector('[data-image-action="panel-background"]')!, { detail: 0 });
-    stage.remove();
+    fireEvent.click(b, { detail: 0 });
     expect(openImage.mock.calls).toEqual([["background"]]);
   });
   it("toucher hors du panneau : ni segment ni en-tête de section ne réagit à son clic", () => {
     const { container, engine } = mount({ tool: "select", selection: [rectEl("a", "#000000")] });
-    const stage = document.body.appendChild(document.createElement("div"));
     const head = container.querySelector('[data-option-head="strokeWidth"]')!;
     const open = head.getAttribute("aria-expanded");
     tap(stage, head);
     tap(stage, container.querySelector('[data-option="strokeWidth"] [data-option-value]')!);
-    stage.remove();
     expect(head.getAttribute("aria-expanded")).toBe(open);
     expect(engine.setItemStyle).not.toHaveBeenCalled();
   });
@@ -884,38 +883,27 @@ describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
     el.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, detail: 1, pointerId, pointerType: "touch" }));
   };
   it("paume posée sur la scène pendant le toucher du bouton : l'action part", () => {
-    const openImage = vi.fn();
-    const { container } = mount({ tool: "select", selection: [image], openImage });
-    const stage = document.body.appendChild(document.createElement("div"));
-    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    const { openImage, b } = mountImage();
     fireEvent.pointerDown(b, { pointerType: "touch", pointerId: 1 });
     fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 2 });
     pointerClick(b, 1);
-    stage.remove();
     expect(openImage.mock.calls).toEqual([["background"]]);
   });
   it("second doigt posé dans le panneau : le clic du premier, posé hors du panneau, ne déclenche rien", () => {
-    const openImage = vi.fn();
-    const { container } = mount({ tool: "select", selection: [image], openImage });
-    const stage = document.body.appendChild(document.createElement("div"));
-    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    const { openImage, b } = mountImage();
     fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 1 });
     fireEvent.pointerDown(b, { pointerType: "touch", pointerId: 2 });
     pointerClick(b, 1);
-    stage.remove();
     expect(openImage).not.toHaveBeenCalled();
   });
   it("mousedown de compatibilité d'un toucher posé hors du panneau : annulé", () => {
-    const { container } = mount({ tool: "select", selection: [image] });
-    const stage = document.body.appendChild(document.createElement("div"));
+    const { b } = mountImage();
     fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 3 });
     // Le curseur d'opacité bouge au mousedown : ce mousedown n'atteint plus aucun contrôle du panneau.
-    const b = container.querySelector('[data-image-action="panel-background"]')!;
     const reached = vi.fn();
     b.addEventListener("mousedown", reached);
     const md = new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 });
     b.dispatchEvent(md);
-    stage.remove();
     expect(reached).not.toHaveBeenCalled();
     expect(md.defaultPrevented).toBe(true);
   });
