@@ -599,13 +599,24 @@ mod tests {
             new_pages: true,
         })
         .expect("grille");
-        let n = d.apply(Command::add_page(Some(p.clone()))).expect("page").pages[0].clone();
+        let n = d
+            .apply(Command::add_page(Some(p.clone())))
+            .expect("page")
+            .pages[0]
+            .clone();
         assert_eq!(d.page(&n).expect("neuve").grid, Some(seyes()));
         assert!(d.undo(), "annuler la page neuve");
         assert!(d.undo(), "annuler la grille, une étape");
         assert!(d.page(&p).expect("page").grid.is_none());
-        let n = d.apply(Command::add_page(Some(p.clone()))).expect("page").pages[0].clone();
-        assert!(d.page(&n).expect("neuve").grid.is_none(), "grille des pages neuves annulée aussi");
+        let n = d
+            .apply(Command::add_page(Some(p.clone())))
+            .expect("page")
+            .pages[0]
+            .clone();
+        assert!(
+            d.page(&n).expect("neuve").grid.is_none(),
+            "grille des pages neuves annulée aussi"
+        );
         d.apply(Command::ApplyGrid {
             pages: vec![p.clone()],
             grid: Some(seyes()),

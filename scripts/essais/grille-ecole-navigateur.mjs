@@ -58,6 +58,9 @@ const box = async (page, sel) => {
 };
 /** Toucher, ou appui tenu `holdMs`, par les événements tactiles du protocole (pointerType « touch »). */
 async function touch(page, cdp, sel, holdMs = 0) {
+  // Le panneau défile (réglages fins dépliés) : la cible est d'abord amenée à l'écran, comme le ferait le doigt.
+  // `scrollIntoView` respecte `scroll-padding` (la barre d'Appliquer, collée en bas, ne couvre pas la cible).
+  await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "center" }));
   const b = await box(page, sel);
   const pt = [{ x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 }];
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt });
@@ -156,7 +159,9 @@ async function desktop(browser, base) {
   check((await page.locator(field("spacing-y")).count()) === 1, "G7 : verrou ouvert au doigt : champ « Cases en hauteur »");
   const y0 = Number(await page.inputValue(field("spacing-y")));
   await touch(page, cdp, field("spacing-y-plus"));
-  check(Number(await page.inputValue(field("spacing-y"))) === Math.floor(y0) + 1 && Number(await page.inputValue(field("spacing"))) === 29, "G7 : + sur Y ne touche pas X (D8)");
+  const y1 = Number(await page.inputValue(field("spacing-y")));
+  const x1 = Number(await page.inputValue(field("spacing")));
+  check(y1 === Math.floor(y0) + 1 && x1 === 29, `G7 : + sur Y ne touche pas X (D8) : Y ${y0} → ${y1}, X ${x1}`);
   await page.focus(field("square"));
   await page.keyboard.press(" ");
   await settle(page);
@@ -198,18 +203,32 @@ async function desktop(browser, base) {
   const v2 = await version(page);
   await touch(page, cdp, field("apply"));
   check((await version(page)) === v2 + 1 && (await painted()) === 0, "G9 : appliquée cachée (une étape)");
-  // Un rectangle tracé hors nœud tombe sur les nœuds de la grille cachée (pas de 1 cm = 1920 / 29,7 unités).
+  // Un rectangle tracé hors nœud, à droite du panneau d'options, tombe sur les nœuds de la grille cachée (pas de 1 cm = 1920 / 29,7 unités).
   await touch(page, cdp, item("rect"));
   const [zoom, tx, ty] = ((await page.getAttribute("#stage", "data-camera")) ?? "").split(",").map(Number);
   const s = 1920 / 29.7;
-  const sx = stage.x + tx + (3 * s + 13) * zoom;
-  const sy = stage.y + ty + (3 * s + 17) * zoom;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: sx, y: sy, id: 1 }] });
-  for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: sx + i * 0.25 * s * zoom, y: sy + i * 0.2 * s * zoom, id: 1 }] });
+  const sx = Math.round(stage.x + tx + (18 * s + 13) * zoom);
+  const sy = Math.round(stage.y + ty + (8 * s + 17) * zoom);
+  await page.waitForTimeout(400); // un contact du protocole qui suit tout de suite un toucher est perdu
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: sx, y: sy }] });
+  for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.round(sx + i * 0.25 * s * zoom), y: Math.round(sy + i * 0.2 * s * zoom) }] });
+  const vr = await version(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await settle(page);
+  await page.waitForTimeout(400);
+  await settle(page);
+  check((await version(page)) === vr + 1, "G9 : rectangle tracé au doigt (une étape)");
+  // Clavier et souris : V (Sélection), puis un cadre de sélection autour du rectangle.
+  await page.keyboard.press("v");
+  await page.mouse.move(sx - 40, sy - 40);
+  await page.mouse.down();
+  await page.mouse.move(sx + 3.5 * s * zoom + 40, sy + 3 * s * zoom + 40, { steps: 8 });
+  await page.mouse.up();
+  await settle(page);
   const bounds = ((await page.getAttribute("#stage", "data-bounds")) ?? "").split(",").map(Number);
-  const onNode = (v) => Math.abs(v / s - Math.round(v / s)) < 0.02;
+  // Boîte de la sélection, trait compris (demi-épaisseur ≈ 2 unités) : un coin aimanté tombe à 0,05 case d'un nœud ;
+  // le doigt est parti à 13 et 17 unités (0,2 et 0,26 case) d'un nœud.
+  const onNode = (v) => Math.abs(v / s - Math.round(v / s)) <= 0.05;
   check(bounds.length === 4 && bounds.every(onNode), `G9 : rectangle tracé hors nœud sur grille cachée : coins aimantés (${bounds.map((v) => (v / s).toFixed(2)).join(", ")} cases)`);
   await page.keyboard.press("Escape");
   await settle(page);
@@ -295,7 +314,7 @@ async function millimetres(browser, base, size, tag) {
   check(Number(await page.inputValue(field("spacing"))) === 6, `G7 (${tag}) : + : 6 mm`);
   await touch(page, cdp, field("spacing-minus"));
   if (captures) {
-    await page.locator(field("spacing-row")).scrollIntoViewIfNeeded();
+    await page.locator(field("spacing-row")).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
     await shot(page, `apres-pas-mm-${tag}.png`);
   }
   check(errors.length === 0, `aucune erreur dans la page (${tag})${errors.length > 0 ? ` : ${errors.join(" | ")}` : ""}`);
@@ -309,9 +328,9 @@ async function ipadCaptures(browser, base) {
   await touch(page, cdp, tile("grands-carreaux"));
   await openFine(page, cdp);
   await touch(page, cdp, `${field("sub")} [data-choice="5"]`);
-  await page.locator(field("sub")).scrollIntoViewIfNeeded();
+  await page.locator(field("sub")).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
   await shot(page, "apres-sous-division-ipad-820.png");
-  await page.locator(field("target")).scrollIntoViewIfNeeded();
+  await page.locator(field("target")).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
   await touch(page, cdp, `${field("target")} [data-choice="new"]`);
   await shot(page, "apres-appliquer-a-ipad-820.png");
   await context.close();

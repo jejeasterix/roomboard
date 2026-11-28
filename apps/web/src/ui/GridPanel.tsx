@@ -120,42 +120,34 @@ function TemplateArt(props: { readonly t: GridTemplate }): JSX.Element {
   };
   const h = (ys: number[], o = 1): JSX.Element => <For each={ys}>{(y) => <line x1="0" x2={S} y1={y} y2={y} stroke-opacity={o} />}</For>;
   const v = (xs: number[], o = 1): JSX.Element => <For each={xs}>{(x) => <line y1="0" y2={S} x1={x} x2={x} stroke-opacity={o} />}</For>;
-  const body = (): JSX.Element => {
-    switch (t.id) {
-      case "petits-carreaux":
-        return [h(at(11)), v(at(11))];
-      case "grands-carreaux":
-        return [h(at(22)), v(at(22))];
-      case "seyes":
-        return [h(at(5.5).filter((_, i) => (i + 1) % 4 !== 0), 0.45), h(at(22)), v(at(22))];
-      case "pointe":
-        return (
-          <For each={at(11).flatMap((y) => at(11).map((x) => [x, y] as const))}>
-            {([x, y]) => <circle cx={x} cy={y} r="1.25" fill="currentColor" stroke="none" />}
-          </For>
-        );
-      case "isometrique": {
-        const s = 22;
-        const r = s * (Math.sqrt(3) / 2);
-        const rows = at(r);
-        const d = (k: number, dir: 1 | -1): string => `M${k * s - S * 2} 0 l${(dir * S) / Math.sqrt(3)} ${S}`;
-        const ks = Array.from({ length: 12 }, (_, i) => i);
-        return [
-          h(rows),
-          <For each={ks}>{(k) => <path d={d(k, 1)} fill="none" />}</For>,
-          <For each={ks}>{(k) => <path d={`M${k * s - S} 0 l${-S / Math.sqrt(3)} ${S}`} fill="none" />}</For>,
-        ];
-      }
-      case "millimetre":
-        return [h(at(4.4).filter((_, i) => (i + 1) % 5 !== 0), 0.4), v(at(4.4).filter((_, i) => (i + 1) % 5 !== 0), 0.4), h(at(22)), v(at(22))];
-      case "portee":
-        return h([14, 19, 24, 29, 34, 54, 59, 64, 69, 74].map((y) => y + 0.5));
-      case "lignes-cp":
-        return [h([20, 42, 64, 86].map((y) => y - 11 + 0.5), 0.45), h([20, 42, 64, 86].map((y) => y + 0.5))];
-      default:
-        return null;
-    }
+  // Dessin par modèle (table, jamais de `switch` sur l'identifiant dans src/ui).
+  const iso = (): JSX.Element => {
+    const s = 22;
+    const ks = Array.from({ length: 12 }, (_, i) => i);
+    const diag = (x: number, dir: 1 | -1): string => `M${x} 0 l${(dir * S) / Math.sqrt(3)} ${S}`;
+    return [
+      h(at(s * (Math.sqrt(3) / 2))),
+      // Diagonales : lissées (`geometricPrecision`), les droites horizontales restent calées au pixel.
+      <For each={ks}>{(k) => <path d={diag(k * s - S * 2, 1)} fill="none" shape-rendering="geometricPrecision" />}</For>,
+      <For each={ks}>{(k) => <path d={diag(k * s - S, -1)} fill="none" shape-rendering="geometricPrecision" />}</For>,
+    ];
   };
+  const fine = (step: number, every: number): number[] => at(step).filter((_, i) => (i + 1) % every !== 0);
+  const ART: Readonly<Record<string, () => JSX.Element>> = {
+    "petits-carreaux": () => [h(at(11)), v(at(11))],
+    "grands-carreaux": () => [h(at(22)), v(at(22))],
+    seyes: () => [h(fine(5.5, 4), 0.45), h(at(22)), v(at(22))],
+    pointe: () => (
+      <For each={at(11).flatMap((y) => at(11).map((x) => [x, y] as const))}>
+        {([x, y]) => <circle cx={x} cy={y} r="1.25" fill="currentColor" stroke="none" />}
+      </For>
+    ),
+    isometrique: iso,
+    millimetre: () => [h(fine(4.4, 5), 0.4), v(fine(4.4, 5), 0.4), h(at(22)), v(at(22))],
+    portee: () => h([14, 19, 24, 29, 34, 54, 59, 64, 69, 74].map((y) => y + 0.5)),
+    "lignes-cp": () => [h([9, 31, 53, 75].map((y) => y + 0.5), 0.45), h([20, 42, 64, 86].map((y) => y + 0.5))],
+  };
+  const body = (): JSX.Element => ART[t.id]?.() ?? null;
   return (
     <svg class="rb-grid-art" viewBox={`0 0 ${S} ${S}`} width={S} height={S} stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" style={{ color: t.color }} aria-hidden="true">
       {body()}
@@ -407,7 +399,7 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
       <Show when={props.applyTo}>
         <fieldset class="rb-grid-field" data-grille="target">
           <legend>Appliquer à</legend>
-          <RadioChoices name="grid-target" label="Appliquer à" look="chips" options={TARGET_OPTIONS} value={target()} choose={setTarget} />
+          <RadioChoices name="grid-target" label="Appliquer à" look="segment" options={TARGET_OPTIONS} value={target()} choose={setTarget} />
           <Show when={TARGET_HINTS[target()] !== ""}>
             <p class="rb-grid-note" data-grille="target-hint">
               {TARGET_HINTS[target()]}
