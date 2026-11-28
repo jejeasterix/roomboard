@@ -51,8 +51,10 @@ import { createCellDrop } from "../engine/tools/cell-drop";
 import { createSelectTool } from "../engine/tools/select";
 import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
+import { createTraceTool } from "../engine/tools/trace";
+import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
-import type { TableTool } from "../engine/tools/tool";
+import type { TableTool, TraceTool } from "../engine/tools/tool";
 import type { AppBenchDeps } from "./banc";
 import { lookTag } from "./backgrounds-apply";
 import { createFillQueue } from "./image-fill";
@@ -354,6 +356,10 @@ async function buildBoardSession(
   const cellMenu = createCellMenu(container);
   undo.push(() => picker.element.remove());
   undo.push(() => cellMenu.destroy());
+  // OG71 (D24, DA-4) : HUD du Tracé sur grille, créé ici comme le menu de case, piloté par l'outil.
+  let traceTool: TraceTool | null = null;
+  const traceHud = createTraceHud(container, { onFinish: () => traceTool?.finish(), onRemove: () => void traceTool?.removeLast() });
+  undo.push(() => traceHud.destroy());
   const cellDrop = (ctx: Parameters<typeof createCellDrop>[0]) => createCellDrop(ctx, measure);
   editor.element.removeAttribute("id");
   undo.push(() => editor.element.remove());
@@ -394,6 +400,7 @@ async function buildBoardSession(
         return tableTool;
       },
       fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run) => fillQueue.submit(r, zoneMarks.timed(run)) }),
+      trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
     },
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
@@ -918,6 +925,7 @@ async function buildBoardSession(
       stage.remove();
       picker.element.remove();
       cellMenu.destroy();
+      traceHud.destroy();
       editor.element.remove();
     },
   };

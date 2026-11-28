@@ -10,17 +10,18 @@
 import type { StrokeStyle } from "../../core/api";
 import { lookFrom, type Look } from "../../core/look";
 import { MAX_INNER_POINTS } from "../../core/shapes";
-import { screenToWorld, worldToScreen } from "../camera";
+import { screenToWorld, worldToScreen, type Camera } from "../camera";
 import { DOUBLE_TAP_PX, isDoubleTap, type Tap } from "../input/double-tap";
 import type { CloseReason } from "../input/gesture";
 import { editAction, enterAction, inControl, isPanKey, nudgeKey, type KeyLike } from "../input/keys";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
 import { newSeed } from "../render/sketch";
-import { latticeOf, pushVertex, samePt, step, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
+import { casesOf, caseLabel, closedLabel, latticeOf, pushVertex, samePt, step, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
 import { magnetOn, magnetPoint } from "./magnet";
 import { constrainEnd, MIN_SHAPE_PX } from "./shape";
 import { HOLD_SLOP } from "./table";
+import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
 import { NO_LIVE, type LivePart, type ToolContext, type TraceTool } from "./tool";
 
 /** D6 : `MAX_INNER_POINTS` + 2 sommets au plus ; au-delà, le point est refusé. */
@@ -100,7 +101,7 @@ const ringPart = (pts: readonly Pt[]): readonly Pt[] => (pts.length > 1 && sameP
 const closedRing = (pts: readonly Pt[]): readonly Pt[] | null =>
   pts.length >= 4 && samePt(pts[0]!, pts[pts.length - 1]!) && closable(pts.slice(0, -1)) ? pts.slice(0, -1) : null;
 
-export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): TraceTool {
+export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: TraceHud): TraceTool {
   let draft: Draft | null = null;
   let contact: Contact | null = null;
   let hover: Aim | null = null;
@@ -108,9 +109,16 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
   /** D30 : curseur-nœud du clavier (et sa maille), ou null s'il est caché ; `row` : rangée de départ du zigzag isométrique. */
   let cursor: Aim | null = null;
   let row = 0;
+  /** OG71 (D26) : étiquette de fermeture (texte, centre de la boîte en monde), jusqu'au prochain contact ou au changement d'outil. */
+  let closing: { readonly text: string; readonly at: Pt } | null = null;
+  /** OG71 (D24) : caméra de la dernière pose, signature de l'état montré, vue en mouvement. */
+  let shownCam: Camera | null = null;
+  let shownSig = "";
+  let moving = false;
 
   const changed = (): void => {
     ctx.requestFrame?.();
+    syncHud();
   };
   /** Maille de la page montrée si l'aimant est allumé (Alt relâchée, D9) ; null : sommets libres (D27). */
   const snapOn = (): Lattice | null => (magnetOn(ctx) ? latticeOf(ctx.doc.page(ctx.page())?.grid ?? null) : null);
@@ -202,13 +210,20 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
       frag.free();
     }
   };
-  /** Fin du tracé : forme fermée si `ring` ; sinon, ou si le cœur la refuse, ligne ouverte. */
-  const settle = (ring: readonly Pt[] | null): void => {
+  /** Fin du tracé : forme fermée si `ring` ; sinon, ou si le cœur la refuse, ligne ouverte. OG71 (D26) : une forme
+   *  fermée garde son étiquette (aire et périmètre de la maille `l`) au centre de sa boîte. */
+  const settle = (ring: readonly Pt[] | null, l: Lattice | null = null): void => {
     const d = draft;
     if (d === null) return;
     draft = null;
     lastTap = null;
-    if (ring === null || !writeClosed(d, ring)) writeOpen(d);
+    closing = null;
+    if (ring !== null && writeClosed(d, ring)) {
+      const text = closedLabel(ring, l);
+      const xs = ring.map((p) => p[0]);
+      const ys = ring.map((p) => p[1]);
+      if (text !== null) closing = { text, at: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] };
+    } else writeOpen(d);
     ctx.stateChanged?.();
     changed();
   };
@@ -276,7 +291,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
     const d = draft;
     if (d === null) return false;
     const ring = ringPart(d.pts);
-    if (cursor !== null && samePt(cursor.at, d.pts[0]!) && closable(ring)) settle(ring);
+    if (cursor !== null && samePt(cursor.at, d.pts[0]!) && closable(ring)) settle(ring, cursor.lattice);
     else settle(null);
     return true;
   };
@@ -310,10 +325,46 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
     return false;
   };
 
+  /** OG71 (D25, D6) : longueur en cases du segment en cours (dernier côté pendant un glisser sur la grille, sinon
+   *  l'élastique) ; message de limite ; null sur lignes, portée et sans grille. */
+  const segmentLabel = (d: Draft, scr: (p: Pt) => readonly [number, number]): TraceHudState["label"] => {
+    if (d.full) return { text: LIMIT_MESSAGE, at: scr(last(d)) };
+    const a = aimNow();
+    const gliding = contact !== null && contact.lattice !== null && contact.moved >= contact.slop;
+    const tail = last(d);
+    const seg: readonly [Pt, Pt] | null = gliding
+      ? d.pts.length >= 2 ? [d.pts[d.pts.length - 2]!, tail] : null
+      : a !== null && !samePt(a.at, tail) ? [tail, a.at] : null;
+    if (seg === null) return null;
+    const n = casesOf(seg[0], seg[1], a?.lattice ?? null);
+    return n === null ? null : { text: caseLabel(n, "case"), at: scr([(seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2]) };
+  };
+  /** OG71 (D24 à D26) : boutons et étiquette, posés seulement quand ce qu'ils montrent change (jamais à chaque image) ;
+   *  rien tant que la vue bouge. */
+  const syncHud = (): void => {
+    if (hud === undefined || moving) return;
+    const cam = ctx.camera();
+    shownCam = cam;
+    const scr = (p: Pt): readonly [number, number] => worldToScreen(cam, p[0], p[1]);
+    const d = draft;
+    const state: TraceHudState | null =
+      d !== null
+        ? { at: scr(last(d)), canFinish: d.pts.length >= 2, canRemove: true, label: segmentLabel(d, scr) }
+        : closing !== null
+          ? { at: null, canFinish: false, canRemove: false, label: { text: closing.text, at: scr(closing.at) } }
+          : null;
+    const sig = JSON.stringify(state);
+    if (sig === shownSig) return;
+    shownSig = sig;
+    if (state === null) hud.hide();
+    else hud.show(state);
+  };
+
   return {
     begin(pointerId, samples) {
       const s = samples[0];
       if (!s || contact !== null) return;
+      closing = null; // OG71 (D26) : l'étiquette de fermeture part au prochain contact
       const l = snapOn();
       const raw = screenToWorld(ctx.camera(), s.x, s.y);
       const node0 = aimOf(l, raw);
@@ -340,7 +391,24 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
       changed();
     },
     frame() {
-      // aperçu calculé dans live()
+      // Aperçu calculé dans live() ; ici, seulement la place du HUD quand la caméra change (OG71, D24).
+      if (hud === undefined || shownCam === null || (draft === null && closing === null)) return;
+      const cam = ctx.camera();
+      if (cam.zoom === shownCam.zoom && cam.tx === shownCam.tx && cam.ty === shownCam.ty) {
+        if (!moving) return;
+        moving = false;
+        shownSig = "";
+        syncHud();
+        return;
+      }
+      // La vue bouge (déplacement, zoom, pincement) : HUD caché, replacé à la première image immobile.
+      if (!moving) {
+        moving = true;
+        shownSig = "";
+        hud.hide();
+      }
+      shownCam = cam;
+      ctx.requestFrame?.();
     },
     close(pointerId: number, how: CloseReason) {
       const c = contact;
@@ -373,7 +441,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
         if (tap) add(d, c.aim);
         const ring = closedRing(d.pts);
         if (ring !== null) {
-          settle(ring);
+          settle(ring, l);
           return;
         }
       } else {
@@ -439,7 +507,11 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
       hover = null;
       lastTap = null;
       cursor = null;
+      closing = null;
       finish();
+      moving = false;
+      shownSig = "";
+      hud?.hide();
     },
     key,
     drafting: () => draft !== null,
