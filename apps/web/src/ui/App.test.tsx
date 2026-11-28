@@ -1343,11 +1343,11 @@ describe("App : barre 3D (C15)", () => {
     expect(tab.model3d.resetModelView).toHaveBeenCalledTimes(1);
   });
 
-  it("sans WebGL : message « 3D indisponible sur ce poste : l'objet garde son image », boutons grisés", async () => {
+  it("sans WebGL : message « 3D indisponible sur ce poste : le modèle garde son image », boutons grisés", async () => {
     const { container, tab } = renderApp();
     tab.showModel3d(MODEL, "sans-webgl");
     await vi.waitFor(() => expect(container.querySelector("[data-model3d-bar]")).not.toBeNull());
-    expect(container.querySelector('[data-model3d="message"]')?.textContent).toBe("3D indisponible sur ce poste : l'objet garde son image");
+    expect(container.querySelector('[data-model3d="message"]')?.textContent).toBe("3D indisponible sur ce poste : le modèle garde son image");
     expect(container.querySelector<HTMLButtonElement>('[data-model3d="orbit"]')!.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>('[data-model3d="reset"]')!.disabled).toBe(true);
   });

@@ -140,7 +140,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
     const { ops, said } = opsOf();
     const dst = tabOf();
     expect(await ops.insert(dst.tab, fakeCore.blank().save(NOW, "0.1.0"), "x.rbitem", null)).toBe(false);
-    expect(said).toEqual(["Ouverture impossible (x.rbitem) : ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages"]);
+    expect(said).toEqual(["Ouverture impossible (x.rbitem) : ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages"]);
     expect(dst.doc.elementIds(dst.doc.pageIds()[0]!)).toEqual([]);
   });
 

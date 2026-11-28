@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, UBZ_TYPE, type FileType } from "./typed-files";
 
-const T: FileType = { extension: ".rbitem", mime: "application/x-roomboard-item", filter: { name: "Objet RoomBoard", extensions: ["rbitem"] }, accept: ".rbitem,application/x-roomboard-item" };
+const T: FileType = { extension: ".rbitem", mime: "application/x-roomboard-item", filter: { name: "Élément RoomBoard", extensions: ["rbitem"] }, accept: ".rbitem,application/x-roomboard-item" };
 const b = (...x: number[]) => new Uint8Array(x);
 
 describe("fichiers typés (DAZ4)", () => {

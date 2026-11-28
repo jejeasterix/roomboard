@@ -125,7 +125,7 @@ describe("objets 3D, partie pure (C15)", () => {
     expect(COMPRESSED_MESSAGE).toBe("modèle 3D compressé (Draco, meshopt ou KTX2) non lu ; exportez-le sans compression");
     expect(COMPANION_ALONE_MESSAGE).toBe("fichier lié d'un modèle 3D : déposez-le avec son modèle");
     expect(ZIP_EMPTY_MESSAGE).toBe("aucun modèle 3D dans ce ZIP");
-    expect(NO_WEBGL_MESSAGE).toBe("3D indisponible sur ce poste : l'objet garde son image");
+    expect(NO_WEBGL_MESSAGE).toBe("3D indisponible sur ce poste : le modèle garde son image");
     expect(["a.MTL", "b.bin", "c.png", "d.obj"].map(isCompanionName)).toEqual([true, true, false, false]);
   });
 

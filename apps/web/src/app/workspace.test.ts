@@ -977,7 +977,7 @@ describe("espace de travail — C3", () => {
   it("pasteItems : enveloppe plus récente → avis, rien inséré, pris", async () => {
     const ws = await setupWorkspace();
     expect(await ws.pasteItems("newer")).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("objets copiés par une version plus récente de RoomBoard : mettez RoomBoard à jour");
+    expect(shell.notify).toHaveBeenCalledWith("éléments copiés par une version plus récente de RoomBoard : mettez RoomBoard à jour");
     expect(strokes(ws.active())).toBe(0);
   });
 
@@ -1022,7 +1022,7 @@ describe("espace de travail — C3", () => {
     const bytes = s.extract(s.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x");
     expect(await ws.openDocument({ name: "x.roomboard", bytes, target: null })).toBe(false);
     expect(ws.tabs.list()).toHaveLength(1);
-    expect(shell.notify).toHaveBeenCalledWith("Ouverture impossible (x.roomboard) : ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page");
+    expect(shell.notify).toHaveBeenCalledWith("Ouverture impossible (x.roomboard) : ce fichier est un élément RoomBoard (.rbitem), pas un tableau : déposez-le ou importez-le sur une page");
   });
 
   it("couper passe par le moteur (même chemin que Suppr, Ctrl+Z resélectionne)", async () => {
@@ -1631,10 +1631,10 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
 
   it("T14 : avertissements du lecteur et de la page additionnés par (page, sorte) : une seule ligne", async () => {
     const dead: BoardListPage = { background: null, objects: [{ kind: "shape", shape: "rect", m: [0, 0, 0, 0, 0, 0], x0: 0, y0: 0, x1: 10, y1: 10, color: "#000000", width: 2, fill: null }] };
-    const b = fakeBoard({ warnings: ["page 1 : 1 objet illisible ignoré"], pages: [dead] });
+    const b = fakeBoard({ warnings: ["page 1 : 1 élément illisible ignoré"], pages: [dead] });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "Cours.iwb", blob: new Blob([ZIP]), format: "iwb" })).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 2 objets illisibles ignorés");
+    expect(shell.notify).toHaveBeenCalledWith("Cours.iwb : ouvert avec 1 avertissement :\n- page 1 : 2 éléments illisibles ignorés");
   });
 
   it("C13 : .iwb XML brut : lu tel quel, sans unzip, aucun avis sans avertissement (S2)", async () => {
@@ -1702,13 +1702,13 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     expect(b.unzip).toHaveBeenCalledTimes(1);
   });
 
-  it("C13 : .ubz de plus de 100 000 objets au total : refus, « fichier de tableau trop gros (plus de 100 000 objets) », aucun onglet (D16)", async () => {
+  it("C13 : .ubz de plus de 100 000 objets au total : refus, « fichier de tableau trop gros (plus de 100 000 éléments) », aucun onglet (D16)", async () => {
     const many = (n: number): BoardListPage => ({ background: null, objects: Array.from({ length: n }, () => rectPage().objects[0]!) });
     const b = fakeBoard({ entries: [{ path: "page1.svg", blob: new Blob(["1"]) }], pages: [many(50_000), many(50_001)] });
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "enorme.ubz", blob: new Blob([ZIP]), format: "ubz" })).toBe(false);
     expect(ws.tabs.list()).toHaveLength(1);
-    expect(shell.notify).toHaveBeenCalledWith("Ouverture impossible (enorme.ubz) : fichier de tableau trop gros (plus de 100 000 objets)");
+    expect(shell.notify).toHaveBeenCalledWith("Ouverture impossible (enorme.ubz) : fichier de tableau trop gros (plus de 100 000 éléments)");
   });
 
   it("C13 : copie .iwb : write, puis zip (content.xml d'abord), nom « Cours.iwb », « Copie enregistrée au format .iwb » (S4)", async () => {
@@ -1793,7 +1793,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     const ws = await setupWorkspace({ board: b.ports });
     expect(await ws.openBoard({ name: "x.olf", blob: new Blob([ZIP]), format: "olf" })).toBe(false);
     expect(ws.tabs.list()).toHaveLength(1);
-    expect(shell.notify).toHaveBeenCalledWith("Ouverture impossible (x.olf) : fichier de tableau trop gros (plus de 100 000 objets)");
+    expect(shell.notify).toHaveBeenCalledWith("Ouverture impossible (x.olf) : fichier de tableau trop gros (plus de 100 000 éléments)");
   });
 
   it("C13 S3 : .olf renommé .notebook s'ouvre comme .olf", async () => {

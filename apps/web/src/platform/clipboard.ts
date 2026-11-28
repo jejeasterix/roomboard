@@ -10,8 +10,8 @@ export const ITEMS_FORMAT = "roomboard-items/1";
 const FORMAT_PREFIX = "roomboard-items/";
 const CURRENT = 1;
 export const MAX_ITEMS_BYTES = 100 * 1024 * 1024;
-export const NEWER_ITEMS_MESSAGE = "objets copiés par une version plus récente de RoomBoard : mettez RoomBoard à jour";
-export const TOO_BIG_ITEMS_MESSAGE = "objets copiés trop gros (plus de 100 Mo)";
+export const NEWER_ITEMS_MESSAGE = "éléments copiés par une version plus récente de RoomBoard : mettez RoomBoard à jour";
+export const TOO_BIG_ITEMS_MESSAGE = "éléments copiés trop gros (plus de 100 Mo)";
 export const INTERNAL_ONLY_MESSAGE = "copié dans RoomBoard seulement";
 export type ItemsRefusal = "newer" | "too-big";
 

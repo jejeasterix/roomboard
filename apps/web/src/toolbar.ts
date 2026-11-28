@@ -343,7 +343,7 @@ function parseRequires(raw: Raw, id: string, path: string, ctx: Ctx): readonly C
 
 function parseItem(raw: unknown, path: string, ctx: Ctx): ToolItem | null {
   if (!isObject(raw)) {
-    ctx.errors.push(`${path} : objet attendu`);
+    ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
   const id = nonEmptyField(raw, "id", path, ctx);
@@ -364,7 +364,7 @@ function parseItem(raw: unknown, path: string, ctx: Ctx): ToolItem | null {
   let options: Rest | undefined;
   if (raw.options !== undefined) {
     if (isObject(raw.options)) options = raw.options;
-    else ctx.errors.push(`${path}.options : objet attendu`);
+    else ctx.errors.push(`${path}.options : ensemble de réglages attendu`);
   }
   if (raw.hidden !== undefined && typeof raw.hidden !== "boolean") ctx.errors.push(`${path}.hidden : booléen attendu`);
   return {
@@ -383,7 +383,7 @@ function parseItem(raw: unknown, path: string, ctx: Ctx): ToolItem | null {
 
 function parseGroup(raw: unknown, path: string, ctx: Ctx): ToolbarGroup | null {
   if (!isObject(raw)) {
-    ctx.errors.push(`${path} : objet attendu`);
+    ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
   const id = nonEmptyField(raw, "id", path, ctx);
@@ -395,7 +395,7 @@ function parseGroup(raw: unknown, path: string, ctx: Ctx): ToolbarGroup | null {
 
 function parseBar(raw: unknown, path: string, ctx: Ctx): Toolbar | null {
   if (!isObject(raw)) {
-    ctx.errors.push(`${path} : objet attendu`);
+    ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
   const id = nonEmptyField(raw, "id", path, ctx);
@@ -422,7 +422,7 @@ function parseBar(raw: unknown, path: string, ctx: Ctx): Toolbar | null {
 
 function parsePreset(raw: unknown, path: string, ctx: Ctx): Preset | null {
   if (!isObject(raw)) {
-    ctx.errors.push(`${path} : objet attendu`);
+    ctx.errors.push(`${path} : ensemble de réglages attendu`);
     return null;
   }
   const id = nonEmptyField(raw, "id", path, ctx);
@@ -443,7 +443,7 @@ function parsePreset(raw: unknown, path: string, ctx: Ctx): Preset | null {
 function parsePresets(raw: unknown, ctx: Ctx): Readonly<Record<ToolId, readonly Preset[]>> {
   if (raw === undefined) return {};
   if (!isObject(raw)) {
-    ctx.errors.push("presets : objet attendu");
+    ctx.errors.push("presets : ensemble de réglages attendu");
     return {};
   }
   return Object.fromEntries(
@@ -464,7 +464,7 @@ function parsePresets(raw: unknown, ctx: Ctx): Readonly<Record<ToolId, readonly 
 function block(raw: unknown, name: string, ctx: Ctx): Raw {
   if (raw === undefined) return {};
   if (isObject(raw)) return raw;
-  ctx.errors.push(`${name} : objet attendu`);
+  ctx.errors.push(`${name} : ensemble de réglages attendu`);
   return {};
 }
 
@@ -544,7 +544,7 @@ function ensureProfilesAccess(bars: readonly Toolbar[], ctx: Ctx): readonly Tool
 
 /** Analyse un profil JSON (règles du plan du lot 5b, T83) ; toutes les erreurs sont rassemblées, sauf format et version. */
 export function parseProfile(json: unknown): ParsedProfile {
-  if (!isObject(json)) return { errors: ["profil : objet JSON attendu"] };
+  if (!isObject(json)) return { errors: ["profil mal formé : ce fichier n'est pas un profil de barre d'outils"] };
   if (json.format !== PROFILE_FORMAT) {
     return { errors: [`profil : format ${show(json.format)} inconnu, ${show(PROFILE_FORMAT)} attendu`] };
   }

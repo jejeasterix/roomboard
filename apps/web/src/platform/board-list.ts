@@ -7,11 +7,11 @@
 import type { Matrix, ShapeKind, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
-export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 objets)";
+export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
 /** D16 : borne par fichier (`.ubz` : toutes pages ensemble). */
 export const BOARD_MAX_OBJECTS = 100_000;
 /** Libellés (singulier, pluriel) des objets illisibles, que la page et le lecteur Rust écrivent à l'identique. */
-export const SKIPPED_LABEL = ["objet illisible ignoré", "objets illisibles ignorés"] as const;
+export const SKIPPED_LABEL = ["élément illisible ignoré", "éléments illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
 export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, pageFormat: 10, polygon: 11, align: 12 } as const;
@@ -222,7 +222,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
       return;
     }
     const page = pages.at(-1);
-    if (page === undefined) throw bad("objet avant la première page");
+    if (page === undefined) throw bad("élément avant la première page");
     page.objects.push(o);
   };
   while (!c.done()) {
