@@ -1,0 +1,379 @@
+/**
+ * Outil Tracé sur grille (OG71, C1 avec l'étiquette de C3) : une ligne continue qui suit la grille, nœud après nœud,
+ * écrite en une étape. Ligne ouverte : une `AddShape line` (D3). Ligne fermée et remplissable : composée dans un extrait
+ * vide (rectangle, `ShapeToPolygon`, `SetLinePoints`) puis insérée par `ctx.insert`, une transaction (D4, DA-1), sans
+ * changer d'outil (D5). Glisser : le trait suit les lignes de la grille (D11) ; toucher : un sommet par nœud, segment
+ * élastique (D12, D13) ; reprise depuis le dernier sommet (D14) ; fermeture sur le premier sommet (D15) ; fin ouverte
+ * (D16). Aimant : `magnet.ts` seul (D9) ; maille et découpage : `grid-walk.ts` (D10, DA-2). Aimant coupé ou page sans
+ * grille : sommets libres, Maj (ou le doigt tardif) à 15° (D27). Aucune liaison des bouts (D8).
+ */
+import type { StrokeStyle } from "../../core/api";
+import { lookFrom, type Look } from "../../core/look";
+import { MAX_INNER_POINTS } from "../../core/shapes";
+import { screenToWorld, worldToScreen } from "../camera";
+import { DOUBLE_TAP_PX, isDoubleTap, type Tap } from "../input/double-tap";
+import type { CloseReason } from "../input/gesture";
+import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
+import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
+import { newSeed } from "../render/sketch";
+import { latticeOf, pushVertex, samePt, walk, type Lattice, type Pt } from "./grid-walk";
+import { magnetOn, magnetPoint } from "./magnet";
+import { constrainEnd, MIN_SHAPE_PX } from "./shape";
+import { HOLD_SLOP } from "./table";
+import { NO_LIVE, type LivePart, type ToolContext, type TraceTool } from "./tool";
+
+/** D6 : `MAX_INNER_POINTS` + 2 sommets au plus ; au-delà, le point est refusé. */
+export const MAX_TRACE_VERTICES = MAX_INNER_POINTS + 2;
+export const LIMIT_MESSAGE = "Limite de points atteinte";
+/** D23 : rayon de l'anneau du nœud visé, px d'écran : souris et stylet, doigt. */
+export const RING_PX = 12;
+export const RING_TOUCH_PX = 28;
+/** D15, D27 : portée du premier sommet quand les sommets sont libres, px d'écran : souris et stylet, doigt. */
+export const CLOSE_REACH_PX = 12;
+export const CLOSE_REACH_TOUCH_PX = 24;
+
+interface Draft {
+  readonly page: string;
+  readonly style: StrokeStyle;
+  /** D7 : fond courant, posé seulement sur une forme fermée. */
+  readonly fill: string | null;
+  /** D7 : aspects figés au premier sommet, graine comprise (déc. 12) : ligne ouverte (sans fond), forme fermée. */
+  readonly openLook: Look | undefined;
+  readonly closedLook: Look | undefined;
+  readonly seed: number | null;
+  pts: Pt[];
+  /** D6 : un sommet a été refusé (limite atteinte). */
+  full: boolean;
+}
+
+interface Contact {
+  readonly pointerId: number;
+  readonly touch: boolean;
+  /** D13 : seuil du toucher, px d'écran : `HOLD_SLOP` au doigt, `MIN_SHAPE_PX` à la souris et au stylet. */
+  readonly slop: number;
+  readonly sx0: number;
+  readonly sy0: number;
+  readonly t0: number;
+  /** Plus grand écart au contact, px d'écran. */
+  moved: number;
+  /** Nœud du contact, ou point brut sans maille. */
+  readonly node0: Pt;
+  /** Sommets d'avant le geste : un `abort` les rend (H-10). */
+  readonly before: readonly Pt[];
+  /** Maille lue au contact (aimant et Alt compris), gardée pour tout le geste. */
+  readonly lattice: Lattice | null;
+  /** Point visé (monde) et point du doigt (monde, pastille témoin). */
+  aim: Pt;
+  at: Pt;
+}
+
+/** Point visé hors d'un contact (survol souris ou stylet ; curseur-nœud, T6) et sa maille. */
+interface Aim {
+  readonly at: Pt;
+  readonly lattice: Lattice | null;
+}
+
+interface TapMark extends Tap {
+  /** Le toucher tombe à moins de `DOUBLE_TAP_PX` du dernier sommet d'avant lui (D16). */
+  readonly onLast: boolean;
+}
+
+const NONE: ReadonlySet<string> = new Set<string>();
+
+/** D6 : trois sommets distincts au moins et une aire non nulle (lacet ≠ 0). */
+function closable(ring: readonly Pt[]): boolean {
+  if (new Set(ring.map(([x, y]) => `${x},${y}`)).size < 3) return false;
+  let twice = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    const q = ring[(i + 1) % ring.length]!;
+    twice += p[0] * q[1] - q[0] * p[1];
+  }
+  return Math.abs(twice) > 1e-6;
+}
+/** Sommets, sans le dernier quand il répète le premier. */
+const ringPart = (pts: readonly Pt[]): readonly Pt[] => (pts.length > 1 && samePt(pts[0]!, pts[pts.length - 1]!) ? pts.slice(0, -1) : pts);
+/** D15 : forme revenue sur son premier sommet, D6 satisfait : son anneau (premier sommet non répété) ; sinon null. */
+const closedRing = (pts: readonly Pt[]): readonly Pt[] | null =>
+  pts.length >= 4 && samePt(pts[0]!, pts[pts.length - 1]!) && closable(pts.slice(0, -1)) ? pts.slice(0, -1) : null;
+
+export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): TraceTool {
+  let draft: Draft | null = null;
+  let contact: Contact | null = null;
+  let hover: Aim | null = null;
+  let lastTap: TapMark | null = null;
+
+  const changed = (): void => {
+    ctx.requestFrame?.();
+  };
+  /** Maille de la page montrée si l'aimant est allumé (Alt relâchée, D9) ; null : sommets libres (D27). */
+  const snapOn = (): Lattice | null => (magnetOn(ctx) ? latticeOf(ctx.doc.page(ctx.page())?.grid ?? null) : null);
+  /** Nœud visé : celui du cœur (`magnetPoint`) si une maille accroche, sinon le point brut. */
+  const aimOf = (l: Lattice | null, p: Pt): Pt => (l !== null ? magnetPoint(ctx, ctx.page(), p[0], p[1]) : p);
+  const last = (d: Draft): Pt => d.pts[d.pts.length - 1]!;
+  /** D27 : sommets libres ; Maj (ou le doigt tardif) contraint à 15° depuis le dernier sommet. */
+  const free = (p: Pt): Pt => {
+    if (draft === null || ctx.shift?.() !== true) return p;
+    const [x0, y0] = last(draft);
+    return constrainEnd("line", x0, y0, p[0], p[1]);
+  };
+  /** Ajoute un sommet (fusion des alignés, D11) ; au-delà de la limite, le refuse (D6). */
+  const add = (d: Draft, p: Pt): void => {
+    const next = pushVertex(d.pts, p);
+    if (next.length > MAX_TRACE_VERTICES) {
+      d.full = true;
+      return;
+    }
+    d.pts = next;
+  };
+  /** D11 : la tête suit le nœud visé le long des lignes de la grille, direction en cours prolongée d'abord. */
+  const follow = (d: Draft, l: Lattice, n: Pt): void => {
+    const head = last(d);
+    if (samePt(head, n)) return;
+    const prev = d.pts[d.pts.length - 2];
+    const dir: Pt | null = prev === undefined ? null : [head[0] - prev[0], head[1] - prev[1]];
+    for (const p of walk(head, n, l, dir)) add(d, p);
+  };
+  /** Premier sommet : style courant, aspect « sharp », graine tirée ici (D7). */
+  const open = (p: Pt): Draft => {
+    const st: ItemStyle = { ...DEFAULT_ITEM_STYLE, ...style() };
+    const seed = st.roughness > 0 ? newSeed() : null;
+    const base = {
+      ...st,
+      roundness: "sharp" as const,
+      elbowed: false,
+      startArrowhead: DEFAULT_ITEM_STYLE.startArrowhead,
+      endArrowhead: DEFAULT_ITEM_STYLE.endArrowhead,
+      textAlign: "left" as const,
+    };
+    const d: Draft = {
+      page: ctx.page(),
+      style: { color: st.color, width: st.width },
+      fill: st.background,
+      openLook: lookFrom({ ...base, fillStyle: "solid" }, seed),
+      closedLook: lookFrom({ ...base, fillStyle: st.background === null ? "solid" : st.fillStyle }, seed),
+      seed,
+      pts: [p],
+      full: false,
+    };
+    draft = d;
+    ctx.stateChanged?.();
+    return d;
+  };
+  /** D3 : ligne ouverte, une `AddShape` ; un sommet seul n'écrit rien. */
+  const writeOpen = (d: Draft): void => {
+    if (d.pts.length < 2) return;
+    const [x0, y0] = d.pts[0]!;
+    const [x1, y1] = last(d);
+    const inner = d.pts.slice(1, -1).flat();
+    ctx.run({
+      type: "AddShape", page: d.page, shape: "line", x0, y0, x1, y1, style: d.style, fill: null,
+      ...(inner.length > 0 ? { points: inner } : {}),
+      ...(d.openLook ? { look: d.openLook } : {}),
+    });
+  };
+  /** D4, DA-1 : forme fermée composée dans un extrait vide (aucune étape du document), insérée en une transaction ;
+   *  faux si le cœur refuse. Patron de `engine.duplicate` ; l'extrait est libéré dans tous les cas. */
+  const writeClosed = (d: Draft, ring: readonly Pt[]): boolean => {
+    if (ctx.insert === undefined) return false;
+    const frag = ctx.doc.extract(d.page, []);
+    try {
+      const page = frag.pageIds()[0];
+      if (page === undefined) return false;
+      const xs = ring.map((p) => p[0]);
+      const ys = ring.map((p) => p[1]);
+      const id = frag.apply({
+        type: "AddShape", page, shape: "rect", x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys),
+        style: d.style, fill: d.fill, ...(d.closedLook ? { look: d.closedLook } : {}),
+      }).ids[0];
+      if (id === undefined) return false;
+      frag.apply({ type: "ShapeToPolygon", id });
+      frag.apply({ type: "SetLinePoints", id, points: ring.flat(), start: null, end: null });
+      return ctx.insert(frag) !== null;
+    } catch {
+      return false;
+    } finally {
+      frag.free();
+    }
+  };
+  /** Fin du tracé : forme fermée si `ring` ; sinon, ou si le cœur la refuse, ligne ouverte. */
+  const settle = (ring: readonly Pt[] | null): void => {
+    const d = draft;
+    if (d === null) return;
+    draft = null;
+    lastTap = null;
+    if (ring === null || !writeClosed(d, ring)) writeOpen(d);
+    ctx.stateChanged?.();
+    changed();
+  };
+  /** D17 : retire le dernier sommet ; un seul : abandonne le tracé ; faux sans tracé. */
+  const removeLast = (): boolean => {
+    const d = draft;
+    if (d === null) return false;
+    d.full = false;
+    if (d.pts.length <= 1) {
+      draft = null;
+      lastTap = null;
+      ctx.stateChanged?.();
+    } else d.pts = d.pts.slice(0, -1);
+    changed();
+    return true;
+  };
+  /** D16 : termine ouvert (Terminer, Échap, double toucher, changement d'outil ou de page). */
+  const finish = (): void => {
+    if (draft !== null) settle(null);
+  };
+  /** Le toucher en (sx, sy) écran tombe à moins de `DOUBLE_TAP_PX` du dernier sommet de `before`. */
+  const onLast = (before: readonly Pt[], sx: number, sy: number): boolean => {
+    const p = before[before.length - 1];
+    if (p === undefined) return false;
+    const [x, y] = worldToScreen(ctx.camera(), p[0], p[1]);
+    return Math.hypot(sx - x, sy - y) <= DOUBLE_TAP_PX;
+  };
+  /** D15 : halo sur le premier sommet quand le point visé y est et que la forme peut se fermer. */
+  const haloOf = (d: Draft | null, aim: Aim, touch: boolean): TraceOverlay["halo"] => {
+    if (d === null) return null;
+    const first = d.pts[0]!;
+    const reach = (touch ? CLOSE_REACH_TOUCH_PX : CLOSE_REACH_PX) / ctx.camera().zoom;
+    const near = aim.lattice !== null ? samePt(aim.at, first) : Math.hypot(aim.at[0] - first[0], aim.at[1] - first[1]) <= reach;
+    return near && closable(ringPart(d.pts)) ? { x: first[0], y: first[1] } : null;
+  };
+  /** Point visé du calque : le contact, sinon le survol. */
+  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : hover);
+
+  return {
+    begin(pointerId, samples) {
+      const s = samples[0];
+      if (!s || contact !== null) return;
+      const l = snapOn();
+      const raw = screenToWorld(ctx.camera(), s.x, s.y);
+      const node0 = aimOf(l, raw);
+      const before: readonly Pt[] = draft?.pts ?? [];
+      if (draft === null) open(node0);
+      // D14 : reprise, segment droit du dernier sommet au nœud du contact (sur la grille ; libre : au relâché).
+      else if (l !== null) add(draft, node0);
+      const touch = ctx.pointerType?.() === "touch";
+      contact = { pointerId, touch, slop: touch ? HOLD_SLOP : MIN_SHAPE_PX, sx0: s.x, sy0: s.y, t0: s.t, moved: 0, node0, before, lattice: l, aim: node0, at: raw };
+      hover = null;
+      changed();
+    },
+    extend(pointerId, samples) {
+      const c = contact;
+      const d = draft;
+      if (c === null || c.pointerId !== pointerId || d === null || samples.length === 0) return;
+      for (const s of samples) {
+        c.moved = Math.max(c.moved, Math.hypot(s.x - c.sx0, s.y - c.sy0));
+        c.at = screenToWorld(ctx.camera(), s.x, s.y);
+        c.aim = c.lattice !== null ? aimOf(c.lattice, c.at) : free(c.at);
+        if (c.lattice !== null && c.moved >= c.slop) follow(d, c.lattice, c.aim);
+      }
+      changed();
+    },
+    frame() {
+      // aperçu calculé dans live()
+    },
+    close(pointerId: number, how: CloseReason) {
+      const c = contact;
+      if (c === null || c.pointerId !== pointerId) return;
+      contact = null;
+      const d = draft;
+      if (d === null) return;
+      if (how === "abort") {
+        // H-10 : paume ou second doigt : les sommets du geste partent, le tracé reste ouvert.
+        if (c.before.length === 0) {
+          draft = null;
+          ctx.stateChanged?.();
+        } else d.pts = [...c.before];
+        changed();
+        return;
+      }
+      if (how === "cancel") {
+        changed(); // D39 : les sommets reçus restent
+        return;
+      }
+      const l = c.lattice;
+      // D13 : sous le seuil, ou levé sur le nœud de son contact (nœuds seulement), c'est un toucher.
+      const tap = c.moved < c.slop || (l !== null && l.kind !== "rows" && samePt(c.aim, c.node0));
+      const mark: TapMark = { t: c.t0, x: c.sx0, y: c.sy0, onLast: onLast(c.before, c.sx0, c.sy0) };
+      if (tap && lastTap !== null && lastTap.onLast && mark.onLast && isDoubleTap(lastTap, mark)) {
+        settle(null); // D16 : double toucher sur le dernier sommet
+        return;
+      }
+      if (l !== null) {
+        if (tap) add(d, c.aim);
+        const ring = closedRing(d.pts);
+        if (ring !== null) {
+          settle(ring);
+          return;
+        }
+      } else {
+        // D27 : toucher : sommet au contact (déjà posé pour un premier sommet) ; glisser : sommet au relâché.
+        const p = tap ? (c.before.length === 0 ? null : free(c.node0)) : c.aim;
+        if (p !== null) {
+          const first = d.pts[0]!;
+          const reach = (c.touch ? CLOSE_REACH_TOUCH_PX : CLOSE_REACH_PX) / ctx.camera().zoom;
+          if (Math.hypot(p[0] - first[0], p[1] - first[1]) <= reach && closable(d.pts)) {
+            settle(d.pts);
+            return;
+          }
+          add(d, p);
+        }
+      }
+      lastTap = tap ? mark : null;
+      changed();
+    },
+    live(): LivePart {
+      const d = draft;
+      const aim = aimNow();
+      if (d === null && aim === null) return NO_LIVE;
+      const shapes: ShapePreview[] = [];
+      if (d !== null && d.pts.length >= 2) {
+        const ring = closedRing(d.pts);
+        const pts = ring ?? d.pts;
+        const look = ring !== null ? d.closedLook : d.openLook;
+        const [x0, y0] = pts[0]!;
+        const [x1, y1] = pts[pts.length - 1]!;
+        shapes.push({
+          shape: "line", x0, y0, x1, y1, points: pts.slice(1, -1).flat(), style: d.style, fill: ring !== null ? d.fill : null,
+          ...(look ? { look } : {}),
+          ...(d.seed !== null ? { seed: d.seed } : {}),
+          ...(ring !== null ? { polygon: true as const } : {}),
+        });
+      }
+      let trace: TraceOverlay | undefined;
+      if (aim !== null) {
+        const touch = contact?.touch === true;
+        const gliding = contact !== null && contact.lattice !== null && contact.moved >= contact.slop;
+        const tail = d === null ? null : last(d);
+        trace = {
+          ring: { x: aim.at[0], y: aim.at[1], r: touch ? RING_TOUCH_PX : RING_PX },
+          witness: touch && contact !== null ? { x: contact.at[0], y: contact.at[1] } : null,
+          halo: haloOf(d, aim, touch),
+          elastic: tail !== null && !gliding && !samePt(tail, aim.at) ? [tail[0], tail[1], aim.at[0], aim.at[1]] : null,
+        };
+      }
+      return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, shapes, ...(trace ? { trace } : {}) } };
+    },
+    active: () => contact !== null,
+    hover(sx, sy) {
+      if (contact !== null) return;
+      const l = snapOn();
+      const raw = screenToWorld(ctx.camera(), sx, sy);
+      const at = l !== null ? aimOf(l, raw) : free(raw);
+      if (hover !== null && (hover.lattice === null) === (l === null) && samePt(hover.at, at)) return;
+      hover = { at, lattice: l };
+      changed();
+    },
+    leave() {
+      contact = null;
+      hover = null;
+      lastTap = null;
+      finish();
+    },
+    key: () => false,
+    drafting: () => draft !== null,
+    removeLast,
+    finish,
+    showCursor() {},
+  };
+}
