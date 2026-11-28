@@ -1,0 +1,277 @@
+/**
+ * Page extraite → page du flux BoardList (OG99, D9 à D13, DA2) : échelle 1920 / largeur de page (comme le fond actuel),
+ * portrait si hauteur / largeur ≥ 1,25 ; formes et images dans l'ordre du PDF, textes au-dessus ; un texte par paragraphe,
+ * lignes gardées par `\n`, coupé en morceaux là où un blanc dépasse 1,5 × la taille ; images en PNG, un fichier par image
+ * du PDF. Pur : aucun DOM ; joué dans le Worker d'extraction et en processus par la CLI. Port de `pdf2rb.mjs` (prototype
+ * OG58), sans le détour par le `.iwb`. Polygones de plus de 514 sommets : réduits à la pose (`placePolygon`).
+ */
+import { PAGE_WIDTH, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
+import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
+import { composeMatrix } from "../core/shapes";
+import type { BoardListPage, BoardObject } from "./board-list";
+import { simplifyRing, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
+import { encodePng } from "./png-encode";
+
+export interface PdfFontSeen {
+  readonly family: string;
+  readonly genre: FontGenre | null;
+}
+export interface PdfBoardImage {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+}
+export interface PdfBoardPage {
+  readonly page: BoardListPage;
+  readonly images: readonly PdfBoardImage[];
+  readonly fonts: readonly PdfFontSeen[];
+  readonly visibleChars: number;
+}
+/** D10 (règle d'OG89) : page portrait au-delà de ce rapport hauteur / largeur. */
+export const PORTRAIT_RATIO = 1.25;
+/** D9 (H2-1) : haut de boîte = ligne de base − 0,76 × taille ; largeur = 1,06 × largeur + taille. */
+export const TEXT_TOP = 0.76;
+export const TEXT_WIDTH = 1.06;
+/** D9 : un blanc de plus de 1,5 × la taille coupe la ligne. */
+export const PIECE_GAP = 1.5;
+/** `TEXT_LINE_HEIGHT` du cœur (`engine/text-layout.ts:13`), recopié : le Worker n'embarque pas le moteur de rendu. */
+const LINE_HEIGHT = 1.25;
+const ID: Matrix = [1, 0, 0, 1, 0, 0];
+const BLANK = /^\s*$/;
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+/** D4 : `font` de 1 à 48 caractères, sans `" \ ; { }`. */
+const fontName = (family: string): string | null => {
+  const f = family.replace(/["\\;{}]/g, "").trim().slice(0, 48).trim();
+  return f === "" ? null : f;
+};
+
+/** Flèche (D12) : trait de 2 points + triangle plein de la couleur du trait, un sommet près de son bout ; la pointe est
+ *  le sommet le plus loin du départ ; le triangle est absorbé. */
+function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>; readonly tip: Map<number, readonly [number, number]> } {
+  const absorbed = new Set<number>();
+  const tip = new Map<number, readonly [number, number]>();
+  paths.forEach((q, i) => {
+    const sub = q.subpaths.length === 1 ? q.subpaths[0] : undefined;
+    if (sub?.kind !== "line" || q.stroke === null) return;
+    const [sx, sy, ex, ey] = sub.points as [number, number, number, number];
+    for (let j = 0; j < paths.length; j++) {
+      const t = paths[j]!;
+      if (j === i || absorbed.has(j) || t.fill !== q.stroke || t.subpaths.length !== 1) continue;
+      const tri = simplifyRing(t.subpaths[0]!.points);
+      if (tri.length !== 6) continue;
+      const vs = [0, 1, 2].map((k) => [tri[2 * k]!, tri[2 * k + 1]!] as const);
+      const near = Math.min(...vs.map(([x, y]) => Math.hypot(x - ex, y - ey)));
+      if (near >= Math.max(8, q.width * 6)) continue;
+      const far = vs.reduce((best, v) => (Math.hypot(v[0] - sx, v[1] - sy) > Math.hypot(best[0] - sx, best[1] - sy) ? v : best));
+      absorbed.add(j);
+      tip.set(i, far);
+      return;
+    }
+  });
+  return { absorbed, tip };
+}
+
+const sameGeometry = (a: PdfPath, b: PdfPath): boolean => {
+  const x = a.subpaths.length === 1 ? a.subpaths[0] : undefined;
+  const y = b.subpaths.length === 1 ? b.subpaths[0] : undefined;
+  return x !== undefined && y !== undefined && x.kind === y.kind && x.points.length === y.points.length && x.box.every((v, k) => Math.abs(v - y.box[k]!) < 0.01);
+};
+
+/** D12 : rectangle d'axes blanc pleine page : ignoré (rendu « blanc ») ; d'une autre couleur : fond de la page. */
+function fullPageColor(q: PdfPath, p: PdfPageObjects): string | null {
+  const sub = q.subpaths.length === 1 ? q.subpaths[0] : undefined;
+  if (sub?.kind !== "rect" || q.fill === null || q.stroke !== null) return null;
+  return sub.box[2] >= 0.98 * p.w && sub.box[3] >= 0.98 * p.h ? q.fill : null;
+}
+
+function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null): BoardObject[] {
+  const color = stroke ?? fill ?? "#000000";
+  const w = Math.max(width, 0.5) * s;
+  const P = sub.points.map((v) => v * s);
+  switch (sub.kind) {
+    case "rect":
+    case "ellipse":
+      return [{ kind: "shape", shape: sub.kind, m: ID, x0: P[0]!, y0: P[1]!, x1: P[2]!, y1: P[3]!, color, width: w, fill }];
+    case "line": {
+      if (stroke === null) return [];
+      const end = tip ?? [sub.points[2]!, sub.points[3]!];
+      return [{ kind: "shape", shape: tip === null ? "line" : "arrow", m: ID, x0: P[0]!, y0: P[1]!, x1: end[0] * s, y1: end[1] * s, color: stroke, width: w, fill: null }];
+    }
+    default: {
+      if (fill !== null && P.length >= 6) {
+        const n = P.length;
+        const pts = Math.hypot(P[0]! - P[n - 2]!, P[1]! - P[n - 1]!) < 0.01 ? P.slice(0, -2) : P; // premier sommet non répété
+        return pts.length >= 6 ? [{ kind: "polygon", m: ID, color, width: w, fill, points: pts }] : [];
+      }
+      if (stroke === null || P.length < 4) return [];
+      const ring = sub.closed ? [...P, P[0]!, P[1]!] : P;
+      const points: number[] = [];
+      for (let k = 0; k + 1 < ring.length; k += 2) points.push(ring[k]!, ring[k + 1]!, 0.5);
+      return [{ kind: "stroke", m: ID, color: stroke, width: w, points }];
+    }
+  }
+}
+
+interface Look {
+  readonly font: string | null;
+  readonly size: number;
+  readonly color: string;
+  readonly bold: boolean;
+  readonly italic: boolean;
+}
+interface Piece {
+  readonly x: number;
+  w: number;
+  readonly baseline: number;
+  readonly items: number[];
+}
+const sameLook = (a: Look, b: Look): boolean => a.font === b.font && a.size === b.size && a.color === b.color && a.bold === b.bold && a.italic === b.italic;
+const attrsOf = (l: Look): TextAttrs => ({ ...(l.bold ? { bold: true as const } : {}), ...(l.italic ? { italic: true as const } : {}), color: l.color, size: l.size, ...(l.font !== null ? { font: l.font } : {}) });
+/** Taille la plus fréquente ; à égalité, la première rencontrée. */
+function mostFrequent(sizes: readonly number[]): number {
+  const n = new Map<number, number>();
+  for (const v of sizes) n.set(v, (n.get(v) ?? 0) + 1);
+  let best = sizes[0] ?? 0;
+  for (const v of sizes) if ((n.get(v) ?? 0) > (n.get(best) ?? 0)) best = v;
+  return best;
+}
+
+/** D9 : une ligne coupée là où un blanc dépasse 1,5 × la taille ; tronçons invisibles laissés. */
+function piecesOf(p: PdfPageObjects, line: PdfTextLine): Piece[] {
+  const ids = line.items.filter((k) => !p.items[k]!.invisible).sort((a, b) => p.items[a]!.x - p.items[b]!.x);
+  const out: Piece[] = [];
+  let cut = true;
+  for (const k of ids) {
+    const t = p.items[k]!;
+    const prev = out[out.length - 1];
+    if (BLANK.test(t.str)) {
+      if (t.w > PIECE_GAP * t.size) cut = true;
+      else prev?.items.push(k);
+      continue;
+    }
+    const pt = prev === undefined ? undefined : p.items[prev.items[prev.items.length - 1]!];
+    if (!cut && prev !== undefined && pt !== undefined && t.x - (pt.x + pt.w) <= PIECE_GAP * Math.max(t.size, pt.size)) {
+      prev.items.push(k);
+      prev.w = Math.max(prev.w, t.x + t.w - prev.x);
+    } else out.push({ x: t.x, w: t.w, baseline: line.baseline, items: [k] });
+    cut = false;
+  }
+  return out;
+}
+
+function spansOf(p: PdfPageObjects, piece: Piece, s: number, seen: Map<string, PdfFontSeen>): Array<{ text: string; look: Look }> {
+  const spans: Array<{ text: string; look: Look }> = [];
+  let color = "#000000";
+  for (const k of piece.items) {
+    const t = p.items[k]!;
+    if (t.invisible || t.str === "") continue;
+    if (t.color !== null) color = t.color;
+    const fam = pdfFontFamily(t.font);
+    const font = fontName(fam.family);
+    if (font !== null && !seen.has(font)) seen.set(font, { family: font, genre: fam.genre ?? genreOfGeneric(t.generic) });
+    const look: Look = { font, size: r2(t.size * s), color, bold: t.bold, italic: t.italic };
+    const last = spans[spans.length - 1];
+    if (last !== undefined && (sameLook(last.look, look) || BLANK.test(t.str))) last.text += t.str;
+    else spans.push({ text: t.str, look });
+  }
+  return spans;
+}
+
+function textOf(p: PdfPageObjects, pieces: readonly Piece[], align: PdfTextBlock["align"], s: number, seen: Map<string, PdfFontSeen>): BoardObject | null {
+  const ls = pieces.map((q) => ({ q, spans: spansOf(p, q, s, seen) })).filter((l) => l.spans.some((sp) => !BLANK.test(sp.text)));
+  if (ls.length === 0) return null;
+  ls.sort((a, b) => a.q.baseline - b.q.baseline);
+  const spans: TextSpan[] = [];
+  ls.forEach((l, k) => l.spans.forEach((sp, j) => spans.push({ text: k < ls.length - 1 && j === l.spans.length - 1 ? `${sp.text}\n` : sp.text, attrs: attrsOf(sp.look) })));
+  const size = mostFrequent(ls.flatMap((l) => l.spans.map((sp) => sp.look.size)));
+  const firstSize = Math.max(...ls[0]!.spans.map((sp) => sp.look.size));
+  const x = Math.min(...ls.map((l) => l.q.x)) * s;
+  const w = Math.max(...ls.map((l) => l.q.x + l.q.w)) * s - x;
+  const boxWidth = w * TEXT_WIDTH + size;
+  const bx = align === "center" ? x + w / 2 - boxWidth / 2 : align === "right" ? x + w - boxWidth : x;
+  return {
+    kind: "text", m: ID, x: r2(bx), y: r2(ls[0]!.q.baseline * s - TEXT_TOP * firstSize), boxWidth: r2(boxWidth), boxHeight: r2(ls.length * size * LINE_HEIGHT), size,
+    color: ls[0]!.spans[0]!.look.color, spans, ...(align === "center" || align === "right" ? { align } : {}),
+  };
+}
+
+/** D9 : texte tourné : un texte par tronçon, matrice de rotation, coin haut-gauche à la ligne de base − 0,76 × taille. */
+function turnedOf(p: PdfPageObjects, piece: Piece, s: number, seen: Map<string, PdfFontSeen>): BoardObject | null {
+  const spans = spansOf(p, piece, s, seen);
+  if (!spans.some((sp) => !BLANK.test(sp.text))) return null;
+  const t = p.items[piece.items[0]!]!;
+  const size = mostFrequent(spans.map((sp) => sp.look.size));
+  const cos = Math.cos(t.angle);
+  const sin = Math.sin(t.angle);
+  const m: Matrix = [cos, sin, -sin, cos, t.ox * s + TEXT_TOP * size * sin, t.oy * s - TEXT_TOP * size * cos];
+  return { kind: "text", m, x: 0, y: 0, boxWidth: r2(t.length * s * TEXT_WIDTH + size), boxHeight: r2(size * LINE_HEIGHT), size, color: spans[0]!.look.color, spans: spans.map((sp) => ({ text: sp.text, attrs: attrsOf(sp.look) })) };
+}
+
+function textObjects(p: PdfPageObjects, s: number): { objects: BoardObject[]; fonts: PdfFontSeen[]; visible: number } {
+  const pieces = p.lines.map((l) => piecesOf(p, l));
+  const minX = p.lines.length === 0 ? 0 : Math.min(...p.lines.map((l) => l.x));
+  const groups: Array<{ pieces: Piece[]; align: PdfTextBlock["align"] }> = [];
+  for (const b of p.blocks) {
+    const ls = b.lines.map((li) => pieces[li] ?? []);
+    if (ls.some((ps) => ps.length > 1)) {
+      for (const ps of ls) for (const q of ps) groups.push({ pieces: [q], align: "left" });
+      continue;
+    }
+    const g = ls.flat();
+    const one = g.length === 1 ? g[0] : undefined;
+    const centered = one !== undefined && Math.abs(one.x + one.w / 2 - p.w / 2) < 0.02 * p.w && one.x > minX + 0.05 * p.w;
+    groups.push({ pieces: g, align: centered ? "center" : b.align });
+  }
+  const seen = new Map<string, PdfFontSeen>();
+  const objects: BoardObject[] = [];
+  for (const g of groups) {
+    const first = g.pieces[0];
+    if (first === undefined) continue;
+    const o = p.items[first.items[0]!]!.angle !== 0 ? turnedOf(p, first, s, seen) : textOf(p, g.pieces, g.align, s, seen);
+    if (o !== null) objects.push(o);
+  }
+  const visible = p.items.reduce((n, t) => (t.invisible ? n : n + t.str.replace(/\s/g, "").length), 0);
+  return { objects, fonts: [...seen.values()], visible };
+}
+
+export function pdfPageToBoard(p: PdfPageObjects, index: number): PdfBoardPage {
+  const s = PAGE_WIDTH / p.w;
+  const drawn: Array<{ readonly order: number; readonly o: BoardObject }> = [];
+  let background: string | null = null;
+  const arrows = arrowTips(p.paths);
+  for (let i = 0; i < p.paths.length; i++) {
+    if (arrows.absorbed.has(i)) continue;
+    const q = p.paths[i]!;
+    let stroke = q.stroke;
+    let width = q.width;
+    const next = p.paths[i + 1];
+    // D12 : remplissage puis contour du même tracé (LibreOffice) : un seul objet.
+    if (q.fill !== null && q.stroke === null && next !== undefined && !arrows.absorbed.has(i + 1) && next.fill === null && next.stroke !== null && sameGeometry(q, next)) {
+      stroke = next.stroke;
+      width = next.width;
+      i++;
+    }
+    const full = fullPageColor(q, p);
+    if (full !== null) {
+      if (full !== "#ffffff") background = full;
+      continue;
+    }
+    const objs = q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null));
+    if (objs.length === 1) drawn.push({ order: q.order, o: objs[0]! });
+    else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
+  }
+  const files = new Map<string, string>();
+  const images: PdfBoardImage[] = [];
+  for (const im of p.images) {
+    let path = files.get(im.key);
+    if (path === undefined) {
+      path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
+      files.set(im.key, path);
+      images.push({ path, bytes: encodePng(im.pxw, im.pxh, im.channels, im.data) });
+    }
+    drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path } });
+  }
+  drawn.sort((a, b) => a.order - b.order);
+  const t = textObjects(p, s);
+  const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects] };
+  return { page, images, fonts: t.fonts, visibleChars: t.visible };
+}
