@@ -244,6 +244,7 @@ impl Document {
         let doc = Doc::new();
         let meta = doc.get_or_insert_map("meta");
         let pages = doc.get_or_insert_array("pages");
+        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
         let assets = doc.get_or_insert_map("assets");
         let cited = cited_by(&src, &picked);
         {
@@ -275,6 +276,7 @@ impl Document {
         let doc = Doc::new();
         let meta = doc.get_or_insert_map("meta");
         let pages = doc.get_or_insert_array("pages");
+        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
         let assets = doc.get_or_insert_map("assets");
         {
             let mut t = doc.transact_mut();
