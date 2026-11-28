@@ -14,6 +14,7 @@
 - Build : `cargo build --workspace` puis `pnpm -r build` (le build web inclut la compilation Wasm)
 - Tests rapides : `cargo test --workspace 2>&1 | tail -20` · `pnpm -r test 2>&1 | tail -20`
 - Tests complets : `scripts/verifier.sh` (fmt, clippy `-D warnings`, cargo test, wasm, tests de l'interface, build web)
+- Le script tient la règle de charge (OG87, `scripts/regle-charge.sh`) : verrou `~/.cache/tmp/roomboard-build-1.lock` ou `-2.lock` (celui de l'appelant s'il le tient déjà), charge sur 5 min sous 16, `CARGO_BUILD_JOBS` 2, nice 19.
 - Motif d'échec : `test result: FAILED`, `error[`, `FAIL `, code de sortie non nul
 - Build Tauri Linux (lourd, un seul à la fois) : `pnpm --filter @roomboard/desktop tauri build`
 
