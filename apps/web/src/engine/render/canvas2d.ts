@@ -27,7 +27,7 @@ import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHa
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
 import { setLiveOpacity } from "./renderer";
-import { cornerRadius, dashOf, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
+import { cornerRadius, dashOf, diamondHead, hatched, headWings, seedOf, sketchShape, strokeWith, wingDashOf, type SketchMemo, type SketchPlan } from "./sketch";
 import { cellTextBoxes, paintTableGrid, type CellTextBox } from "./table-paint";
 
 export interface PathSink {
@@ -321,6 +321,16 @@ export function arrowhead(
     ctx.beginPath();
     ctx.arc(tipX - ((tipX - fromX) / d) * r, tipY - ((tipY - fromY) / d) * r, r, 0, Math.PI * 2);
     if (kind === "circle") {
+      if (color !== undefined) ctx.fillStyle = color;
+      ctx.fill();
+    }
+    return true;
+  }
+  if (kind === "diamond" || kind === "diamond_outline") {
+    ctx.beginPath();
+    diamondHead(tipX, tipY, fromX, fromY, width).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    if (kind === "diamond") {
       if (color !== undefined) ctx.fillStyle = color;
       ctx.fill();
     }
