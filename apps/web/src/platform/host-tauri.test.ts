@@ -88,6 +88,13 @@ function fakes(o: { openPath?: string | null; savePath?: string | null; pickPath
     async setTitle(t) {
       calls.titles.push(t);
     },
+    async setFullscreen() {},
+    async isFullscreen() {
+      return false;
+    },
+    async onResized() {
+      return () => {};
+    },
   };
   const close = async (): Promise<boolean> => {
     let prevented = false;
