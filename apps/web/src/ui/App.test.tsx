@@ -705,6 +705,51 @@ describe("App — profils (C1)", () => {
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
     expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
   });
+  const presentProps = (f5: boolean): NonNullable<AppProps["present"]> => ({ fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5 });
+  const keyDown = (init: KeyboardEventInit): KeyboardEvent => {
+    const ev = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    document.body.dispatchEvent(ev);
+    return ev;
+  };
+  it("T9 (point 11) : pendant la présentation, Pg suiv ne va pas plus loin que la présentation (raccourcis de page)", () => {
+    const { container } = renderApp({ profile: "simple", present: presentProps(false) });
+    const seen: string[] = [];
+    const after = (e: KeyboardEvent): void => void seen.push(e.key);
+    window.addEventListener("keydown", after);
+    try {
+      keyDown({ key: "PageDown", code: "PageDown" });
+      expect(seen).toEqual(["PageDown"]);
+      keyDown({ key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+      expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+      seen.length = 0;
+      keyDown({ key: "PageDown", code: "PageDown" });
+      keyDown({ key: "ArrowRight", code: "ArrowRight" });
+      expect(seen).toEqual([]);
+    } finally {
+      window.removeEventListener("keydown", after);
+    }
+  });
+  it("T9 (M5) : pendant la présentation, ? n'ouvre pas l'aide", () => {
+    const { container } = renderApp({ profile: "simple", present: presentProps(false) });
+    keyDown({ key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    keyDown({ key: "?", code: "Slash", shiftKey: true });
+    expect(document.querySelector(".rb-help-panel")).toBeNull();
+    keyDown({ key: "Escape", code: "Escape" });
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
+    expect(document.querySelector(".rb-help-panel")).toBeNull();
+    keyDown({ key: "?", code: "Slash", shiftKey: true });
+    expect(document.querySelector(".rb-help-panel")).not.toBeNull();
+  });
+  it("T9 (I3, M3) : dans l'application, F5 entre comme Ctrl+Maj+Entrée, puis est pris sans effet pendant la présentation", () => {
+    const { container } = renderApp({ profile: "simple", present: presentProps(true) });
+    const first = keyDown({ key: "F5", code: "F5" });
+    expect(first.defaultPrevented).toBe(true);
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    const again = keyDown({ key: "F5", code: "F5" });
+    expect(again.defaultPrevented).toBe(true);
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+  });
   it("C11a : en annotation, barre seule (data-mode), barre des pages absente, outils vers l'hôte distant, vue de annotate", async () => {
     const a = fakeAnnotationUi();
     const { container } = renderApp({ caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
