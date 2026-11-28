@@ -43,7 +43,7 @@ const PART: PdfPagePart = { index: 0, ops: new Float32Array([1]), texts: [], ima
 describe("corps du Worker d'extraction (OG99, D7, D18)", () => {
   it("pdfObjectsJob : deux pages → start (2, 2), deux pages, done ; flux décodable, texte retrouvé", async () => {
     const ms = await play(await pdfPages(pdfLib, 2));
-    expect(ms.map((m) => m.kind)).toEqual(["start", "page", "page", "done"]);
+    expect(ms.map((m) => m.kind)).toEqual(["start", "probe", "page", "page", "done"]); // texte en page 1 : pré-passe d'une page
     expect(ms[0]).toEqual({ kind: "start", total: 2, pages: 2 });
     const part = pageOf(ms);
     const pages = decodeBoardList(part.ops, part.texts);
@@ -58,7 +58,7 @@ describe("corps du Worker d'extraction (OG99, D7, D18)", () => {
     expect(part.texts).toContain(part.images[0]!.path);
   });
   it("D18 : scan (aucun caractère, une image en page 1) → start puis scan, rien d'extrait", async () => {
-    expect(await play(await pdfScan(pdfLib, PNG_1PX))).toEqual([{ kind: "start", total: 1, pages: 1 }, { kind: "scan", total: 1 }]);
+    expect(await play(await pdfScan(pdfLib, PNG_1PX))).toEqual([{ kind: "start", total: 1, pages: 1 }, { kind: "probe", page: 1 }, { kind: "scan", total: 1 }]);
   });
   it("pré-passe du scan (D18) : un message de vie par page lue, avant la première page extraite (délai d'inactivité compté par page)", async () => {
     const d = await pdfLib.PDFDocument.create();

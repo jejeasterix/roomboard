@@ -3,7 +3,8 @@
  * joué en processus par la CLI et les tests) ; `collectPdfObjects`, contrôle des messages reçus ; `createPdfObjectsReader`,
  * client de la page (un Worker jetable par import, `runStream`, délai d'inactivité de 60 s par page) ;
  * `extractPdfObjectsInProcess`, même corps et mêmes contrôles sans Worker. Pré-passe du scan : texte des pages (500 au
- * plus) jusqu'au premier caractère non blanc ; aucun et une image en page 1 → « scan », rien d'autre n'est extrait.
+ * plus) jusqu'au premier caractère non blanc, un message de vie (`probe`) par page lue, qui réarme le délai ; aucun et une
+ * image en page 1 → « scan », rien d'autre n'est extrait.
  * La poignée de main que le worker de pdf.js poste seul à son import (`sourceName`) est ignorée.
  */
 import { PDF_MAX_PAGES } from "../core/api";
@@ -52,6 +53,8 @@ export interface PdfPagePart {
 export type PdfObjectsResult = { readonly kind: "scan"; readonly total: number } | { readonly kind: "pages"; readonly total: number; readonly pages: readonly PdfPagePart[] };
 export type PdfObjectsMessage =
   | { readonly kind: "start"; readonly total: number; readonly pages: number }
+  /** Page `page` de la pré-passe du scan lue : message de vie seul, ignoré par le lecteur (le délai court par page). */
+  | { readonly kind: "probe"; readonly page: number }
   | { readonly kind: "scan"; readonly total: number }
   | { readonly kind: "page"; readonly part: PdfPagePart }
   | { readonly kind: "done" }
@@ -72,10 +75,12 @@ type ObjectsDocument = PdfjsDocument;
 const pageOf = async (doc: ObjectsDocument, n: number): Promise<PdfjsObjectsPage & { cleanup?(): unknown }> =>
   (await doc.getPage(n)) as unknown as PdfjsObjectsPage & { cleanup?(): unknown };
 
-/** D18 : aucun caractère non blanc sur les `pages` premières pages et une image peinte en page 1. */
-async function looksScanned(doc: ObjectsDocument, ops: PdfjsOps, pages: number): Promise<boolean> {
+/** D18 : aucun caractère non blanc sur les `pages` premières pages et une image peinte en page 1 ; `read(n)` après
+ *  chaque page lue. */
+async function looksScanned(doc: ObjectsDocument, ops: PdfjsOps, pages: number, read: (n: number) => void): Promise<boolean> {
   for (let n = 1; n <= pages; n++) {
     const tc = await (await pageOf(doc, n)).getTextContent();
+    read(n);
     if (tc.items.some((it) => typeof (it as { str?: unknown }).str === "string" && /\S/.test((it as { str: string }).str))) return false;
   }
   const paint = new Set(PAINT_IMAGE.map((k) => ops[k]).filter((v): v is number => v !== undefined));
@@ -83,8 +88,9 @@ async function looksScanned(doc: ObjectsDocument, ops: PdfjsOps, pages: number):
 }
 
 /**
- * Corps du Worker d'extraction : `start`, puis une `page` par page (500 au plus) et `done` ; ou `start` puis `scan` ; ou
- * une `error` seule (chiffré, illisible). Les tampons d'une page sont transférés, chacun une fois.
+ * Corps du Worker d'extraction : `start`, un `probe` par page de la pré-passe, puis une `page` par page (500 au plus) et
+ * `done` ; ou `start`, des `probe` puis `scan` ; ou une `error` seule (chiffré, illisible). Les tampons d'une page sont
+ * transférés, chacun une fois.
  */
 export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJob, emit: (m: PdfObjectsMessage, transfer: Transferable[]) => void): Promise<void> {
   const urls = job.urls === null ? {} : { cMapUrl: job.urls.cMapUrl, cMapPacked: true, standardFontDataUrl: job.urls.standardFontDataUrl, wasmUrl: job.urls.wasmUrl };
@@ -109,7 +115,8 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
       emit({ kind: "done" }, []);
       return;
     }
-    if (await looksScanned(doc, pdfjs.OPS, pages)) {
+    // Jusqu'à 500 pages lues avant la première `page` : sans message, le délai d'inactivité courrait sur toute la pré-passe.
+    if (await looksScanned(doc, pdfjs.OPS, pages, (n) => emit({ kind: "probe", page: n }, []))) {
       emit({ kind: "scan", total }, []);
       return;
     }
@@ -150,7 +157,8 @@ function partOf(v: unknown): PdfPagePart | null {
   return ok ? (p as unknown as PdfPagePart) : null;
 }
 
-/** Contrôle des messages, dans l'ordre : `start`, des `page`, puis `done` ; ou `start` puis `scan` ; ou `error`. */
+/** Contrôle des messages, dans l'ordre : `start`, des `page`, puis `done` ; ou `start` puis `scan` ; ou `error`. Un
+ *  `probe` après `start` est ignoré (« more » : `runStream` réarme le délai). */
 export function collectPdfObjects(): { onPart(d: unknown): "more" | "done"; result(): PdfObjectsResult } {
   let total: number | null = null;
   let scan = false;
@@ -167,6 +175,9 @@ export function collectPdfObjects(): { onPart(d: unknown): "more" | "done"; resu
         case "start":
           if (total !== null || !count(m.total) || !count(m.pages)) return fail();
           total = m.total;
+          return "more";
+        case "probe":
+          if (total === null || !count((m as { page?: unknown }).page)) return fail();
           return "more";
         case "page": {
           const part = partOf(m.part);
