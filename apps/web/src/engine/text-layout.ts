@@ -4,6 +4,7 @@
  * attribut. Coupure gloutonne aux espaces, un mot peut traverser plusieurs segments, mot trop long coupé par graphème.
  */
 import type { TextAttrs, TextSpan } from "../core/api";
+import { fontStack } from "../core/fonts";
 import type { TextAlign } from "../core/look";
 import { TEXT_ATTR_KEYS } from "../core/rich-text";
 
@@ -20,14 +21,11 @@ export interface Face {
   readonly font?: string;
 }
 
-/** Polices à repli générique (OG11, lot 2) : la famille générique remplace Atkinson pour ces deux polices seulement. */
-const GENERIC_FALLBACK: Readonly<Record<string, string>> = { Georgia: "Georgia, serif", "Courier New": '"Courier New", monospace' };
-
-/** `[italic ][bold ]<taille>px <famille>` ; une police nommée passe devant Atkinson, qui reste le repli (T15, D27) ;
- *  Georgia et Courier New se replient sur `serif` et `monospace` ; sans police : chaîne inchangée. */
+/** `[italic ][bold ]<taille>px <famille>` ; une police nommée passe par la pile unique `fontStack` (OH1, D19) : nom,
+ *  équivalents de même largeur, puis `TEXT_FONT_FAMILY` (ou le générique de Georgia et Courier New) ; sans police : inchangé. */
 export const textFont = (size: number, face?: Face): string => {
   const f = face?.font;
-  const family = f ? (GENERIC_FALLBACK[f] ?? `"${f}", ${TEXT_FONT_FAMILY}`) : TEXT_FONT_FAMILY;
+  const family = f ? fontStack(f, TEXT_FONT_FAMILY) : TEXT_FONT_FAMILY;
   return `${face?.italic ? "italic " : ""}${face?.bold ? "bold " : ""}${size}px ${family}`;
 };
 
