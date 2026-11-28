@@ -25,7 +25,7 @@ export function worldPoints(v: ShapeElement): [number, number][] {
   return linePath(v.shape.w, v.shape.h, v.shape.points ?? []).map(([x, y]) => applyMatrix(v.transform, x, y));
 }
 
-const mid = (a: readonly [number, number], b: readonly [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+export const mid = (a: readonly [number, number], b: readonly [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const longEnough = (a: readonly [number, number], b: readonly [number, number], zoom: number): boolean =>
   Math.hypot(b[0] - a[0], b[1] - a[1]) * zoom >= MID_MIN_PX;
 
