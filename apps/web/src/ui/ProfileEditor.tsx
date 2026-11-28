@@ -212,6 +212,9 @@ function barLabels(bars: readonly Toolbar[]): Map<string, string> {
 const sameOptions = (a: readonly RadioOption<string>[], b: readonly RadioOption<string>[]): boolean =>
   a.length === b.length && a.every((o, i) => o.value === b[i]!.value && o.label === b[i]!.label);
 
+/** U13 : action retirée, sans ligne ; le tri (`moveItem`, `moveItemTo`) l'enjambe, ses rangs sont ceux des lignes montrées. */
+const isRetired = (it: ToolItem): boolean => it.kind === "action" && it.action !== undefined && RETIRED_ACTIONS.has(it.action);
+
 /** Ce que les lignes partagent : ligne dévoilée, tri au pointeur, annonce, aide de la poignée. */
 interface RowShared {
   readonly revealed: Accessor<string | null>;
@@ -226,7 +229,7 @@ function ItemRow(props: { barId: string; item: ToolItem; index: number; last: nu
   const name = (): string => itemName(props.item);
   const visible = (): boolean => props.item.hidden !== true;
   const move = (delta: -1 | 1, ...controls: string[]): void => {
-    props.edit((p) => moveItem(p, props.barId, props.item.id, delta));
+    props.edit((p) => moveItem(p, props.barId, props.item.id, delta, isRetired));
     props.row.announce(props.barId, props.item.id);
     props.refocus(rowControl(props.item.id, ...controls));
   };
@@ -294,7 +297,7 @@ function BarBlock(props: {
   row: RowShared;
 }): JSX.Element {
   // U13 : une action retirée reste dans le profil (réécrite telle quelle) mais n'a pas de ligne.
-  const items = (): readonly ToolItem[] => props.bar.groups.flatMap((g) => g.items).filter((it) => !(it.kind === "action" && it.action !== undefined && RETIRED_ACTIONS.has(it.action)));
+  const items = (): readonly ToolItem[] => props.bar.groups.flatMap((g) => g.items).filter((it) => !isRetired(it));
   const choices = (): readonly CatalogEntry[] => catalog(props.draft(), props.bar.id);
   const [adding, setAdding] = createSignal(false);
   let addButton: HTMLButtonElement | undefined;
@@ -542,7 +545,7 @@ export function ProfileEditor(props: ProfileEditorProps): JSX.Element {
         drop: (to) => {
           settle();
           setSorting(false);
-          edit((p) => moveItemTo(p, bar, itemId, to));
+          edit((p) => moveItemTo(p, bar, itemId, to, isRetired));
           announce(bar, itemId);
           refocus(rowControl(itemId, "grip"));
         },
