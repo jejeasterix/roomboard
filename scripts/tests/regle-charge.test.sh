@@ -14,7 +14,7 @@ ko() { echo "ECHEC : $1" >&2; fail=1; }
 T=$(mktemp -d)
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -rf "$T"' EXIT
-unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT
+unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT # verifier.sh les exporte avant cet essai
 export ROOMBOARD_SANS_SCCACHE=1 # OG48 : les essais ci-dessous n'allument jamais le vrai sccache ; l'essai 10 le rallume avec un faux
 export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_VERROU_4="" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
 export ROOMBOARD_FILE="$T/file" ROOMBOARD_FILE_SONDE_S=0.2 ROOMBOARD_FILE_TRANCHE_S=1
