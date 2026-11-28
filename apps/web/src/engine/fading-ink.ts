@@ -32,8 +32,10 @@ export interface FadingInk {
   clear(): void;
   /** Vues peintes par `drawLive` : pour chaque traînée, halo puis cœur ; puis les encres. */
   live(now: number, zoom: number): readonly LiveStrokeView[];
-  /** Vrai tant qu'une image de plus change ce qui est peint. */
+  /** Vrai tant qu'une image de plus change ce qui est peint : traînée ou fondu en cours, jamais l'attente avant le fondu. */
   active(now: number): boolean;
+  /** T9 (I1) : début du prochain fondu (heure de `now`), pour réveiller la boucle arrêtée ; null : aucun à venir. */
+  wakeAt(): number | null;
 }
 
 interface Dot { readonly x: number; readonly y: number; readonly t: number }
@@ -172,8 +174,14 @@ export function createFadingInk(): FadingInk {
     active(now) {
       if (empty()) return false;
       prune(now);
-      // Une traînée ouverte sans point (doigt posé immobile) ou une encre « au trait suivant » ne change rien à l'image.
-      return trails.some((tr) => tr.dots.length > 0) || kept.some((k) => k.fadeFrom !== null);
+      // Une traînée ouverte sans point (doigt posé immobile), une encre « au trait suivant » ou une encre qui attend son
+      // délai (3, 10, 30 s) ne change rien à l'image.
+      return trails.some((tr) => tr.dots.length > 0) || kept.some((k) => k.fadeFrom !== null && now >= k.fadeFrom);
+    },
+    wakeAt() {
+      let at: number | null = null;
+      for (const k of kept) if (k.fadeFrom !== null && (at === null || k.fadeFrom < at)) at = k.fadeFrom;
+      return at;
     },
   };
 }

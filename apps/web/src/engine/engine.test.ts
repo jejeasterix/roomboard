@@ -3678,6 +3678,8 @@ describe("OH12 : ce qui s'efface seul", () => {
     return { frames, renderer, doc, engine, draw };
   }
   it("stylo éphémère de la session : ni version ni annulation, l'encre s'efface puis la boucle s'arrête", () => {
+    vi.useFakeTimers();
+    try {
     const { frames, renderer, doc, engine, draw } = penEngine("3", true);
     const version = doc.version();
     draw();
@@ -3686,10 +3688,53 @@ describe("OH12 : ce qui s'efface seul", () => {
     expect(doc.version()).toBe(version);
     expect(engine.state().canUndo).toBe(false);
     for (let i = 0; i < 300 && frames.pending() > 0; i++) frames.tick();
+    // T9 (I1) : la boucle s'arrête pendant l'attente ; le réveil du moteur la relance au début du fondu.
+    frames.t += 3000;
+    vi.advanceTimersByTime(3000);
+    for (let i = 0; i < 300 && frames.pending() > 0; i++) frames.tick();
     expect(frames.pending()).toBe(0);
     expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
     expect(doc.version()).toBe(version);
     expect(engine.state().canUndo).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("T9 (I1) : aucune image pendant l'attente de 3 s ; le réveil relance le fondu, puis la boucle s'arrête", () => {
+    vi.useFakeTimers();
+    try {
+      const { frames, renderer, draw } = penEngine("3", true);
+      draw();
+      for (let i = 0; i < 5 && frames.pending() > 0; i++) frames.tick();
+      expect(frames.pending()).toBe(0);
+      expect(renderer.lives.at(-1)!.strokes).toHaveLength(1);
+      vi.advanceTimersByTime(2000);
+      expect(frames.pending()).toBe(0);
+      frames.t = 3000;
+      vi.advanceTimersByTime(1000);
+      expect(frames.pending()).toBeGreaterThan(0);
+      for (let i = 0; i < 300 && frames.pending() > 0; i++) frames.tick();
+      expect(frames.pending()).toBe(0);
+      expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("T9 (M1) : clearFading efface aussitôt l'encre en attente et annule le réveil", () => {
+    vi.useFakeTimers();
+    try {
+      const { frames, renderer, engine, draw } = penEngine("10", true);
+      draw();
+      for (let i = 0; i < 5 && frames.pending() > 0; i++) frames.tick();
+      expect(vi.getTimerCount()).toBe(1);
+      engine.clearFading();
+      expect(vi.getTimerCount()).toBe(0);
+      for (let i = 0; i < 5 && frames.pending() > 0; i++) frames.tick();
+      expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("sans ephemeralInk (annotation du bureau) : le même style écrit le trait", () => {
     const { doc, engine, draw } = penEngine("3");
