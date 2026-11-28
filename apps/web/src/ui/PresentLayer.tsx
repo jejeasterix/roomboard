@@ -1,7 +1,6 @@
 // OH12 (O4, cadrage #30 à #32) : couche de balayage, bande basse de 64 px et petite barre du mode Présenter.
 import { createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
-import type { Presenter } from "../app/present";
-import { swipeDir } from "../app/present";
+import { swipeDir, type Presenter } from "../app/present";
 import type { ToolbarHost } from "../app/toolbar-host";
 import { IconButton } from "./IconButton";
 import type { ToolbarView } from "./item-state";
@@ -98,7 +97,7 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
         onPointerDown={reveal}
         onPointerMove={(e) => { if (e.pointerType !== "touch") show(); }}
       />
-      <div ref={bar} class="rb-present-bar" role="toolbar" aria-label="Présentation" data-present-bar data-shown={shown() ? "1" : "0"}>
+      <div ref={bar} class="rb-present-bar rb-bar" role="toolbar" aria-label="Présentation" data-present-bar data-shown={shown() ? "1" : "0"}>
         <IconButton icon="prev" label="Page précédente" attrs={{ "data-present-item": "prev" }} onPress={() => props.presenter.swipe("prev")} />
         <IconButton icon="wand-sparkles" label="Pointeur laser" pressed={laserOn()} attrs={{ "data-present-item": "laser" }}
           onPress={() => props.host.setTool(laserOn() ? "hand" : "laser")} />

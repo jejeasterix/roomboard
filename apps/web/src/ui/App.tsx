@@ -473,6 +473,7 @@ export function App(props: AppProps): JSX.Element {
     request: () => host.runAction("present"),
   });
   const [presenting, setPresenting] = createSignal(false);
+  const classToolsButton = () => props.stages.ownerDocument.querySelector<HTMLElement>('button[data-item="class-tools"]');
   presenter.onChange((on) => {
     setPresenting(on);
     if (on) setPanel(null);
@@ -796,9 +797,9 @@ export function App(props: AppProps): JSX.Element {
         <ClassToolsSheet
           view={view}
           host={host}
-          anchor={() => props.stages.ownerDocument.querySelector<HTMLElement>('button[data-item="class-tools"]')}
+          anchor={classToolsButton}
           close={(refocus) => {
-            const a = props.stages.ownerDocument.querySelector<HTMLElement>('button[data-item="class-tools"]');
+            const a = classToolsButton();
             setPanel(null);
             if (refocus) a?.focus();
           }}

@@ -36,7 +36,8 @@ export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | n
   if (e.isComposing || inEditable(e.target)) return null;
   // T9 (M3) : dans l'application, F5 est pris aussi pendant la présentation (sans effet) : jamais de rechargement.
   const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
-  if (!on || f5Key) return f5Key ? "enter" : null;
+  if (f5Key) return "enter";
+  if (!on) return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
   if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;
