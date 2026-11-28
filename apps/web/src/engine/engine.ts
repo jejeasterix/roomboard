@@ -111,6 +111,8 @@ export interface ToolFactories {
   table?(ctx: ToolContext, style: () => TextStyle): TableTool;
   /** Outil Pot (C6a, D15) ; `color` lue au relâché ; absent : outil inerte. */
   fill?(ctx: ToolContext, color: () => string | null, tolerance: () => number): GestureTool;
+  /** OH12 : pointeur laser ; absent (annotation du bureau, tests) : outil inerte. */
+  laser?(ctx: ToolContext): GestureTool;
 }
 
 export interface EngineDeps {
@@ -941,6 +943,7 @@ export function createEngine(deps: EngineDeps): Engine {
     table: tableTool,
     text: textTool,
     fill: deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertTool(),
+    laser: deps.tools.laser?.(ctx) ?? inertTool(),
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
