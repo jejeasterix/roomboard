@@ -10,7 +10,7 @@ const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX:
 const BIND = { id: "T", fx: 0.5, fy: 0.5 };
 const HIT = { id: "T", fixed: [0.5, 0.5] as const, anchors: [[0, 0], [1, 1], [2, 2], [3, 3]] as const };
 
-function setup(opts: { zoom?: number; touch?: boolean; inner?: number[]; start?: typeof BIND | null; closed?: [number, number][] } = {}) {
+function setup(opts: { zoom?: number; touch?: boolean; pen?: boolean; inner?: number[]; start?: typeof BIND | null; closed?: [number, number][] } = {}) {
   const zoom = opts.zoom ?? 1;
   const doc = fakeCore.blank();
   const page = doc.pageIds()[0] ?? "";
@@ -40,7 +40,7 @@ function setup(opts: { zoom?: number; touch?: boolean; inner?: number[]; start?:
       return cmd.type === "SetLinePoints" ? ({ ids: [id] } as never) : doc.apply(cmd);
     },
     shift: () => shift,
-    pointerType: () => (opts.touch ? "touch" : "mouse"),
+    pointerType: () => (opts.touch ? "touch" : opts.pen ? "pen" : "mouse"),
   };
   const editor = createLineEditor(ctx, id, exit);
   return { doc, ctx, runs, exit, editor, id, setShift: (v: boolean) => { shift = v; } };
@@ -241,6 +241,43 @@ describe("Modifier les points : retouche du Tracé (OG71 T8)", () => {
       m.editor.extend(1, [at(50, 3)], []);
       m.editor.close(1, "end");
       expect(m.runs).toEqual([{ type: "SetLinePoints", id: m.id, points: [0, 0, 50, 3, 100, 0, 200, 0], start: null, end: null }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("revue T12 (n° 5) : à la souris, aucun appui long ; le sommet choisi se retire par Suppr (removeSelected) ; au stylet, l'appui long retire", () => {
+    vi.useFakeTimers();
+    try {
+      const m = setup({ inner: [50, 0, 100, 0] });
+      m.editor.begin(1, [at(50, 0)]);
+      vi.advanceTimersByTime(600);
+      expect(m.runs).toEqual([]);
+      m.editor.close(1, "end");
+      expect(m.runs).toEqual([]);
+      expect(m.editor.selectedPoints()).toEqual([1]);
+      expect(m.editor.removeSelected()).toBe(true);
+      expect(m.runs).toEqual([{ type: "SetLinePoints", id: m.id, points: [0, 0, 100, 0, 200, 0], start: null, end: null }]);
+      const p = setup({ inner: [50, 0, 100, 0], pen: true });
+      p.editor.begin(1, [at(50, 0)]);
+      vi.advanceTimersByTime(500);
+      expect(p.runs).toEqual([{ type: "SetLinePoints", id: p.id, points: [0, 0, 100, 0, 200, 0], start: null, end: null }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("revue T12 (n° 5) : appui long refusé (3 points) : le glisser qui suit déplace encore le sommet", () => {
+    vi.useFakeTimers();
+    try {
+      const a = setup({ inner: [100, 80], touch: true });
+      a.editor.begin(1, [at(100, 80)]);
+      vi.advanceTimersByTime(600);
+      expect(a.runs).toEqual([]);
+      a.editor.extend(1, [at(100, 130)], []);
+      expect(a.editor.live().hidden.has(a.id)).toBe(true);
+      a.editor.close(1, "end");
+      expect(a.runs).toEqual([{ type: "SetLinePoints", id: a.id, points: [0, 0, 100, 130, 200, 0], start: null, end: null }]);
     } finally {
       vi.useRealTimers();
     }

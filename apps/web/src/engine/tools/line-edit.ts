@@ -5,8 +5,9 @@
  * Ligne fermée (lot 2a) : milieu du segment de fermeture, aucune liaison, trois sommets au moins ; comportement adapté de
  * `linearElementEditor.ts` (Excalidraw, MIT).
  * OG71 (D32, D33) : un toucher sur un « + » insère un sommet (milieu aimanté, ou brut s'il retombe sur un bout) ; un glisser
- * qui pose un sommet sur son voisin n'écrit rien ; un appui de `HOLD_MS` sur un sommet le retire (refusé sous 3 points) ;
- * au doigt et au stylet, un sommet ne glisse qu'au-delà de `HOLD_SLOP` px d'écran (la souris garde 2 px).
+ * qui pose un sommet sur son voisin n'écrit rien ; au doigt et au stylet, un appui de `HOLD_MS` sur un sommet le retire
+ * (refusé sous 3 points, le glisser continue alors ; revue T12, n° 5), la souris le retire par Suppr ; au doigt et au
+ * stylet, un sommet ne glisse qu'au-delà de `HOLD_SLOP` px d'écran (la souris garde 2 px).
  * Licence : le comportement reprend Excalidraw (MIT, © Excalidraw contributors), voir THIRD_PARTY_NOTICES.md.
  */
 import type { ShapeElement } from "../../core/api";
@@ -86,13 +87,15 @@ export function createLineEditor(ctx: ToolContext, id: string, exit: () => void)
     ctx.run({ type: "SetLinePoints", id, points: keep.flat(), start, end });
     return true;
   }
-  /** OG71 (D33) : appui long sur le sommet `i` : retiré, refusé s'il laisserait moins de 3 points (jamais l'objet). */
-  const holdRemove = (i: number): void => {
+  /** OG71 (D33) : appui long sur le sommet `i` : retiré, refusé s'il laisserait moins de 3 points (jamais l'objet) ;
+   *  vrai s'il est retiré. */
+  const holdRemove = (i: number): boolean => {
     const v = view();
-    if (v === null || worldPoints(v).length - 1 < 3) return;
+    if (v === null || worldPoints(v).length - 1 < 3) return false;
     selected = [i];
-    removeSelected();
+    const done = removeSelected();
     ctx.requestFrame?.();
+    return done;
   };
   /** OG71 (D32) : toucher sur un « + » : milieu aimanté du côté ; s'il retombe sur un bout, le milieu brut. */
   const insertAt = (v: ShapeElement, d: Drag): void => {
@@ -130,13 +133,14 @@ export function createLineEditor(ctx: ToolContext, id: string, exit: () => void)
         selected = ctx.shift?.() === true ? (selected.includes(i) ? selected.filter((k) => k !== i) : [...selected, i]) : [i];
       }
       const d: Drag = { pointerId, hit, x0: x, y0: y, x, y, zoom: cam.zoom, touch, slop: touch || pointer === "pen" ? HOLD_SLOP : DRAG_THRESHOLD_PX, hold: null };
-      if (hit.kind === "point") {
+      // Revue T12 (n° 5) : appui long au doigt et au stylet seulement ; la souris retire par Suppr (`removeSelected`).
+      if (hit.kind === "point" && pointer !== "mouse") {
         const i = hit.index;
         d.hold = setTimeout(() => {
           d.hold = null;
           if (drag !== d || moved(d)) return;
-          drag = null; // le relâché n'écrit plus rien
-          holdRemove(i);
+          // Retiré : le relâché n'écrit plus rien ; refusé : le glisser continue.
+          if (holdRemove(i)) drag = null;
         }, HOLD_MS);
       }
       drag = d;

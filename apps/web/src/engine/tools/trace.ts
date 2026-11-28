@@ -33,6 +33,10 @@ export const RING_TOUCH_PX = 28;
 /** D15, D27 : portée du premier sommet quand les sommets sont libres, px d'écran : souris et stylet, doigt. */
 export const CLOSE_REACH_PX = 12;
 export const CLOSE_REACH_TOUCH_PX = 24;
+/** Revue T12 (n° 3) : lignes et portée (x libre) : un changement de ligne garde l'abscisse du dernier sommet sous cet
+ *  écart, px d'écran : souris et stylet, doigt. */
+export const ROW_KEEP_PX = 4;
+export const ROW_KEEP_TOUCH_PX = 8;
 /** D30 : sans tracé ni survol, le curseur-nœud naît ici (px d'écran de la scène, sous les îlots du haut). */
 export const CURSOR_HOME_PX: readonly [number, number] = [320, 240];
 
@@ -95,6 +99,8 @@ function closable(ring: readonly Pt[]): boolean {
   }
   return Math.abs(twice) > 1e-6;
 }
+/** Même valeur, à la tolérance de `samePt`. */
+const sameV = (u: number, v: number): boolean => samePt([u, 0], [v, 0]);
 /** Sommets, sans le dernier quand il répète le premier. */
 const ringPart = (pts: readonly Pt[]): readonly Pt[] => (pts.length > 1 && samePt(pts[0]!, pts[pts.length - 1]!) ? pts.slice(0, -1) : pts);
 /** D15 : forme revenue sur son premier sommet, D6 satisfait : son anneau (premier sommet non répété) ; sinon null. */
@@ -109,8 +115,11 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
   /** D30 : curseur-nœud du clavier (et sa maille), ou null s'il est caché ; `row` : rangée de départ du zigzag isométrique. */
   let cursor: Aim | null = null;
   let row = 0;
-  /** OG71 (D26) : étiquette de fermeture (texte, centre de la boîte en monde), jusqu'au prochain contact ou au changement d'outil. */
+  /** OG71 (D26) : étiquette de fermeture (texte, centre de la boîte en monde), jusqu'au prochain contact, au changement
+   *  d'outil ou au premier changement du document (revue T12, n° 6 : Ctrl+Z, Ctrl+Maj+Z) ; `closingVersion` : version
+   *  du document juste après l'écriture de la forme. */
   let closing: { readonly text: string; readonly at: Pt } | null = null;
+  let closingVersion = -1;
   /** OG71 (D24) : caméra de la dernière pose, signature de l'état montré, vue en mouvement. */
   let shownCam: Camera | null = null;
   let shownSig = "";
@@ -223,6 +232,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       const xs = ring.map((p) => p[0]);
       const ys = ring.map((p) => p[1]);
       if (text !== null) closing = { text, at: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] };
+      closingVersion = ctx.doc.version();
     } else writeOpen(d);
     ctx.stateChanged?.();
     changed();
@@ -251,16 +261,59 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     const [x, y] = worldToScreen(ctx.camera(), p[0], p[1]);
     return Math.hypot(sx - x, sy - y) <= DOUBLE_TAP_PX;
   };
+  /** D15, D27, revue T12 (n° 4) : `p` est à portée du premier sommet `first` : le même nœud sur une maille à nœuds ;
+   *  sommets libres, lignes et portée (x libre) : à moins de `CLOSE_REACH_PX` (doigt : `CLOSE_REACH_TOUCH_PX`) d'écran. */
+  const reaches = (p: Pt, first: Pt, l: Lattice | null, touch: boolean): boolean =>
+    l !== null && l.kind !== "rows"
+      ? samePt(p, first)
+      : Math.hypot(p[0] - first[0], p[1] - first[1]) * ctx.camera().zoom <= (touch ? CLOSE_REACH_TOUCH_PX : CLOSE_REACH_PX);
   /** D15 : halo sur le premier sommet quand le point visé y est et que la forme peut se fermer. */
   const haloOf = (d: Draft | null, aim: Aim, touch: boolean): TraceOverlay["halo"] => {
     if (d === null) return null;
     const first = d.pts[0]!;
-    const reach = (touch ? CLOSE_REACH_TOUCH_PX : CLOSE_REACH_PX) / ctx.camera().zoom;
-    const near = aim.lattice !== null ? samePt(aim.at, first) : Math.hypot(aim.at[0] - first[0], aim.at[1] - first[1]) <= reach;
-    return near && closable(ringPart(d.pts)) ? { x: first[0], y: first[1] } : null;
+    return reaches(aim.at, first, aim.lattice, touch) && closable(ringPart(d.pts)) ? { x: first[0], y: first[1] } : null;
   };
-  /** Point visé du calque : le contact, sinon le survol. */
-  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : (hover ?? cursor));
+  /** Revue T12 (n° 3) : lignes et portée : un changement de ligne à moins de `ROW_KEEP_PX` (doigt : `ROW_KEEP_TOUCH_PX`)
+   *  d'écran garde l'abscisse du dernier sommet ; la courte marche faite sur la ligne quittée part avec (tremblement). */
+  const column = (d: Draft, n: Pt, touch: boolean): Pt => {
+    const head = last(d);
+    if (sameV(n[1], head[1])) return n; // même ligne : x libre
+    const keep = (touch ? ROW_KEEP_TOUCH_PX : ROW_KEEP_PX) / ctx.camera().zoom;
+    const prev = d.pts[d.pts.length - 2];
+    if (prev !== undefined && sameV(prev[1], head[1]) && Math.abs(head[0] - prev[0]) < keep && Math.abs(n[0] - prev[0]) < keep) {
+      d.pts = d.pts.slice(0, -1);
+      return [prev[0], n[1]];
+    }
+    return Math.abs(n[0] - head[0]) < keep ? [head[0], n[1]] : n;
+  };
+  /** Revue T12 (n° 3) : au relâché d'un glisser sur lignes ou portée, une marche finale plus courte que le seuil, au bout
+   *  d'un côté vertical, part. */
+  const dropStub = (d: Draft, touch: boolean): void => {
+    const n = d.pts.length;
+    if (n < 3) return;
+    const a = d.pts[n - 3]!;
+    const b = d.pts[n - 2]!;
+    const h = d.pts[n - 1]!;
+    const keep = (touch ? ROW_KEEP_TOUCH_PX : ROW_KEEP_PX) / ctx.camera().zoom;
+    if (sameV(a[0], b[0]) && sameV(b[1], h[1]) && Math.abs(h[0] - b[0]) < keep) d.pts = d.pts.slice(0, -1);
+  };
+  /** Revue T12 (n° 4) : lignes et portée : un dernier sommet à portée du premier devient exactement le premier ; arrivé
+   *  par un côté vertical, ce côté se range sur l'abscisse du premier. Rien si la forme ne se fermerait pas (D6). */
+  const closeOnFirst = (d: Draft, l: Lattice, touch: boolean): void => {
+    const n = d.pts.length;
+    if (n < 3) return;
+    const first = d.pts[0]!;
+    const head = d.pts[n - 1]!;
+    if (samePt(head, first) || !reaches(head, first, l, touch)) return;
+    const kept = d.pts.slice(0, -1);
+    const prev = kept[kept.length - 1]!;
+    if (sameV(prev[0], head[0])) kept[kept.length - 1] = [first[0], prev[1]];
+    const next = [...kept, first].reduce<Pt[]>((acc, p) => pushVertex(acc, p), []);
+    if (closedRing(next) !== null) d.pts = next;
+  };
+  /** Point visé du calque : le contact, sinon le curseur-nœud quand il est montré (revue T12, n° 1 : il prend le pas
+   *  sur le survol, Espace et Entrée agissent là où est l'anneau), sinon le survol. */
+  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : (cursor ?? hover));
   /** D30 : montre le curseur-nœud au dernier sommet, sinon au survol, sinon à `CURSOR_HOME_PX`, posé sur un nœud. */
   const showCursor = (): void => {
     const l = snapOn();
@@ -386,11 +439,16 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
         c.moved = Math.max(c.moved, Math.hypot(s.x - c.sx0, s.y - c.sy0));
         c.at = screenToWorld(ctx.camera(), s.x, s.y);
         c.aim = c.lattice !== null ? aimOf(c.lattice, c.at) : free(c.at);
-        if (c.lattice !== null && c.moved >= c.slop) follow(d, c.lattice, c.aim);
+        if (c.lattice !== null && c.moved >= c.slop) follow(d, c.lattice, c.lattice.kind === "rows" ? column(d, c.aim, c.touch) : c.aim);
       }
       changed();
     },
     frame() {
+      // Revue T12 (n° 6) : le document a changé depuis la fermeture (annulation, rétablissement…) : l'étiquette part.
+      if (closing !== null && ctx.doc.version() !== closingVersion) {
+        closing = null;
+        changed();
+      }
       // Aperçu calculé dans live() ; ici, seulement la place du HUD quand la caméra change (OG71, D24).
       if (hud === undefined || shownCam === null || (draft === null && closing === null)) return;
       const cam = ctx.camera();
@@ -439,6 +497,8 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       }
       if (l !== null) {
         if (tap) add(d, c.aim);
+        else if (l.kind === "rows") dropStub(d, c.touch);
+        if (l.kind === "rows") closeOnFirst(d, l, c.touch);
         const ring = closedRing(d.pts);
         if (ring !== null) {
           settle(ring, l);
@@ -448,9 +508,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
         // D27 : toucher : sommet au contact (déjà posé pour un premier sommet) ; glisser : sommet au relâché.
         const p = tap ? (c.before.length === 0 ? null : free(c.node0)) : c.aim;
         if (p !== null) {
-          const first = d.pts[0]!;
-          const reach = (c.touch ? CLOSE_REACH_TOUCH_PX : CLOSE_REACH_PX) / ctx.camera().zoom;
-          if (Math.hypot(p[0] - first[0], p[1] - first[1]) <= reach && closable(d.pts)) {
+          if (reaches(p, d.pts[0]!, null, c.touch) && closable(d.pts)) {
             settle(d.pts);
             return;
           }
@@ -466,7 +524,9 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       if (d === null && aim === null) return NO_LIVE;
       const shapes: ShapePreview[] = [];
       if (d !== null && d.pts.length >= 2) {
-        const ring = closedRing(d.pts);
+        // Revue T12 (n° 7) : forme fermée montrée seulement pendant un geste (le relâché la ferme) ; sans contact, Échap
+        // et Terminer écrivent une ligne ouverte : l'aperçu la montre ouverte, le halo dit qu'Entrée fermerait.
+        const ring = contact !== null ? closedRing(d.pts) : null;
         const pts = ring ?? d.pts;
         const look = ring !== null ? d.closedLook : d.openLook;
         const [x0, y0] = pts[0]!;
@@ -500,6 +560,11 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       const at = l !== null ? aimOf(l, raw) : free(raw);
       if (hover !== null && (hover.lattice === null) === (l === null) && samePt(hover.at, at)) return;
       hover = { at, lattice: l };
+      // Revue T12 (n° 1) : un survol qui change de nœud reprend le curseur-nœud montré (un seul point visé).
+      if (cursor !== null) {
+        cursor = { at, lattice: l };
+        row = at[1];
+      }
       changed();
     },
     leave() {

@@ -54,7 +54,7 @@ describe("HUD du Tracé (OG71, D24)", () => {
     expect(hud.element.hidden).toBe(true);
     hud.show(STATE);
     const label = hud.element.querySelector<HTMLElement>("[data-trace-label]")!;
-    expect(label.getAttribute("aria-live")).toBe("polite");
+    expect(label.getAttribute("aria-live")).toBe("off"); // revue T12 (n° 8) : le segment en cours n'est pas annoncé
     expect(label.textContent).toBe("3 cases");
     expect(label.hidden).toBe(false);
     hud.show({ ...STATE, label: null });
@@ -63,5 +63,18 @@ describe("HUD du Tracé (OG71, D24)", () => {
     expect(hud.element.hidden).toBe(true);
     hud.destroy();
     expect(host.querySelector(".rb-trace-hud")).toBeNull();
+  });
+  it("revue T12 (n° 8) : pendant un glisser, les cases du segment ne sont pas annoncées ; seule l'étiquette de fermeture l'est", () => {
+    const hud = createTraceHud(document.body, events());
+    const label = (): HTMLElement => hud.element.querySelector<HTMLElement>("[data-trace-label]")!;
+    for (const n of [1, 2, 3]) {
+      hud.show({ ...STATE, label: { text: `${n} cases`, at: [150, 200] } });
+      expect(label().getAttribute("aria-live")).toBe("off");
+    }
+    hud.show({ at: null, canFinish: false, canRemove: false, label: { text: "Aire : 6 cases · Périmètre : 12 cases", at: [10, 10] } });
+    expect(label().getAttribute("aria-live")).toBe("polite");
+    expect(label().textContent).toBe("Aire : 6 cases · Périmètre : 12 cases");
+    hud.show(STATE);
+    expect(label().getAttribute("aria-live")).toBe("off");
   });
 });

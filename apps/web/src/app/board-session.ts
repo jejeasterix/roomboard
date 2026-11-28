@@ -892,6 +892,10 @@ async function buildBoardSession(
       players.pauseAll();
       stage.hidden = true;
       picker.close();
+      // Revue T12 (n° 2) : le HUD du Tracé vit dans le conteneur partagé par les onglets ; le quitter fait comme un
+      // changement de page (`leaveAll("page")`) : tracé terminé ouvert dans son onglet, étiquette et HUD cachés.
+      traceTool?.leave?.("page");
+      traceHud.hide();
       for (const el of [stage, sceneCanvas, choice.interaction, editor.element]) el.removeAttribute("id");
       engine.releaseKeys();
       freeTiles();
