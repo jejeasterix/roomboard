@@ -131,15 +131,16 @@ async function scenario(page, url, { captures, tmp }) {
   }
   await page.click(item("select"));
   await fr();
+  // Lot C (D19, DS3) : toucher la cellule ombrée l'ouvre (`open`), l'ombrage reste ; avant, il effaçait `shade`.
   await mouse.click(...cell1(c1, 0, 2));
-  await waitAttr("data-table-shades", "2");
-  check((await attr("data-selection")) === "0", 'S1 : outil Sélection, toucher la cellule ombrée : data-table-shades="2", aucun élément sélectionné');
+  await waitAttr("data-table-opens", "1");
+  check((await attr("data-selection")) === "0" && (await attr("data-table-shades")) === "3", 'S1 : outil Sélection, toucher la cellule ombrée : data-table-opens="1", ombrage gardé (3), aucun élément sélectionné');
   await page.keyboard.press("Control+z");
-  await waitAttr("data-table-shades", "3");
-  check(true, "S1 : Ctrl+Z : l'ombrage revient (3)");
+  await waitAttr("data-table-opens", "0");
+  check(true, "S1 : Ctrl+Z : le cache se referme (0)");
   await mouse.click(...cell1(c1, 0, 2));
-  await waitAttr("data-table-shades", "2");
-  check(true, "S1 : toucher encore : 2");
+  await waitAttr("data-table-opens", "1");
+  check(true, "S1 : toucher encore : 1");
 
   // S2 : collage d'un <table> HTML porté par un ClipboardEvent, script et image piégés.
   const elements = Number(await attr("data-elements"));
@@ -184,8 +185,8 @@ async function scenario(page, url, { captures, tmp }) {
   const c2 = await camera();
   await readCell(cell1(c2, 0, 1), "4x3@0,0", "Lundi", "S3 : rouvert, la cellule fusionnée montre « Lundi »");
   check(
-    (await attr("data-table-merges")) === "2" && (await attr("data-table-shades")) === "2",
-    'S3 : data-table-merges="2" (fusion du tableau collé comprise, PC6), data-table-shades="2"',
+    (await attr("data-table-merges")) === "2" && (await attr("data-table-shades")) === "3" && (await attr("data-table-opens")) === "1",
+    'S3 : data-table-merges="2" (fusion du tableau collé comprise, PC6), data-table-shades="3", data-table-opens="1" (cache ouvert relu, D19)',
   );
   await readCell(cell2(c2, 0, 1), "2x2@0,0", "Titre", "S3 : le tableau collé garde « Titre » et sa fusion");
   await readCell(cell2(c2, 1, 1), "2x2@1,1", "b", "S3 : et « b »");

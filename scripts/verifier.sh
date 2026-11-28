@@ -13,8 +13,8 @@ for a in "$@"; do
   esac
 done
 
-# Règle de charge de la VM (OG87) : verrou roomboard-build-N.lock (ou celui de l'appelant), charge sur 5 min sous 16,
-# CARGO_BUILD_JOBS (2 par défaut), nice 19. Réglages et cas macOS : scripts/regle-charge.sh.
+# Règle de charge de la VM (OG87, OG98) : verrou roomboard-build-1 ou -2.lock, ou -3.lock si les deux sont pris et que
+# la charge sur 5 min est sous 10 (ou celui de l'appelant), puis charge sur 5 min sous 16, CARGO_BUILD_JOBS 2, nice 19. Réglages et cas macOS : scripts/regle-charge.sh.
 source scripts/regle-charge.sh
 regle_de_charge
 
@@ -178,6 +178,7 @@ if [ "$E2E" = 1 ]; then
   echo "restes personnalisation 1 : OK"
   node scripts/essais/gomme-trait-epais-navigateur.mjs
   node scripts/essais/gomme-paume-navigateur.mjs
+  node scripts/essais/gomme-objets-navigateur.mjs
   node scripts/essais/restes-og19-og14-og24-navigateur.mjs
   echo "restes OG19 OG14 OG24 : OK"
   node scripts/essais/restes-og27-navigateur.mjs

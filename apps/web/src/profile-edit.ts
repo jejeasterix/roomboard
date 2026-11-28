@@ -97,8 +97,13 @@ export function setHidden(p: Profile, itemId: string, hidden: boolean): Profile 
   });
 }
 
-/** Un cran vers le haut (-1) ou le bas (1) ; à la frontière d'un groupe, l'élément entre dans le groupe voisin (P14). */
-export function moveItem(p: Profile, barId: string, itemId: string, delta: -1 | 1): Profile {
+/** Élément sans ligne dans l'éditeur (action retirée, U13) : les rangs et les crans se comptent sans lui, il garde sa place. */
+export type SkipItem = (it: ToolItem) => boolean;
+const NO_SKIP: SkipItem = () => false;
+
+/** Un cran vers le haut (-1) ou le bas (1) ; à la frontière d'un groupe, l'élément entre dans le groupe voisin (P14).
+ *  Les éléments `skip` (sans ligne) sont enjambés : un cran = une ligne montrée. */
+export function moveItem(p: Profile, barId: string, itemId: string, delta: -1 | 1, skip: SkipItem = NO_SKIP): Profile {
   return mapBar(p, barId, (bar) => {
     const g = bar.groups.findIndex((gr) => gr.items.some((it) => it.id === itemId));
     if (g === -1) return bar;
@@ -106,7 +111,8 @@ export function moveItem(p: Profile, barId: string, itemId: string, delta: -1 | 
     const i = items.findIndex((it) => it.id === itemId);
     const moved = items[i]!;
     const lists = bar.groups.map((gr) => [...gr.items]);
-    const j = i + delta;
+    let j = i + delta;
+    while (j >= 0 && j < items.length && skip(items[j]!)) j += delta;
     if (j >= 0 && j < items.length) {
       lists[g]![i] = items[j]!;
       lists[g]![j] = moved;
@@ -124,27 +130,31 @@ export function moveItem(p: Profile, barId: string, itemId: string, delta: -1 | 
 /**
  * design-l3 (L3-14) : lâcher au rang `to` de la liste aplatie de la barre **sans** l'élément (ramené à [0, n]) ; rang 0 :
  * tête du premier groupe ; sinon l'élément rejoint le groupe de celui qui le précède. Un groupe vidé reste (comme
- * `moveItem`). Rang non fini, barre ou élément absents : rien ne change.
+ * `moveItem`). Rang non fini, barre ou élément absents : rien ne change. Les éléments `skip` (sans ligne) ne comptent
+ * pas dans le rang : l'élément se pose juste après la ligne montrée qui le précède.
  */
-export function moveItemTo(p: Profile, barId: string, itemId: string, to: number): Profile {
+export function moveItemTo(p: Profile, barId: string, itemId: string, to: number, skip: SkipItem = NO_SKIP): Profile {
   return mapBar(p, barId, (bar) => {
     if (!Number.isFinite(to)) return bar;
     const g = bar.groups.findIndex((gr) => gr.items.some((it) => it.id === itemId));
     if (g === -1) return bar;
     const moved = bar.groups[g]!.items.find((it) => it.id === itemId)!;
     const lists = bar.groups.map((gr) => gr.items.filter((it) => it.id !== itemId));
-    const total = lists.reduce((n, l) => n + l.length, 0);
+    const shown = (l: ToolItem[]): number => l.filter((it) => !skip(it)).length;
+    const total = lists.reduce((n, l) => n + shown(l), 0);
     const rank = Math.max(0, Math.min(Math.trunc(to), total));
     if (rank === 0) {
       lists[0]!.unshift(moved);
     } else {
       let left = rank;
       for (const l of lists) {
-        if (left <= l.length) {
-          l.splice(left, 0, moved);
+        if (left <= shown(l)) {
+          let at = 0;
+          for (let seen = 0; seen < left; at++) if (!skip(l[at]!)) seen++;
+          l.splice(at, 0, moved);
           break;
         }
-        left -= l.length;
+        left -= shown(l);
       }
     }
     return { ...bar, groups: bar.groups.map((gr, k) => ({ ...gr, items: lists[k]! })) };
