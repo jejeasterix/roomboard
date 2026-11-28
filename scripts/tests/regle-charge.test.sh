@@ -40,7 +40,7 @@ echo "$out" | grep -q "verrou pris ($T/b.lock)" || ko "a.lock pris : b.lock non 
 tenir "$T/b.lock" 3
 tenu_par "$T/b.lock" || ko "fond : b.lock non pris"
 out=$(regle true)
-echo "$out" | grep -q "verrous pris" || ko "deux pris : attente non annoncée ($out)"
+echo "$out" | grep -q "verrous pris (.*), attente de " || ko "deux pris : attente non annoncée ($out)"
 echo "$out" | grep -q "verrou pris ($T/b.lock)" || ko "deux pris : b.lock non pris après sa libération ($out)"
 
 # 4. Verrou hérité (`flock -n a.lock bash …`), b.lock pris ailleurs : ni blocage sur a, ni attente de b.

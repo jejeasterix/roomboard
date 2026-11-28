@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Règle de charge de la VM (OG87), sourcée par scripts/verifier.sh : le script la tient seul, sans dépendre d'un brief.
-#   1. un des verrous ROOMBOARD_VERROUS (le premier libre, sinon attente par pas de ROOMBOARD_ATTENTE_S secondes) ;
+#   1. un des verrous ROOMBOARD_VERROUS (le premier libre, sinon attente bloquante de ROOMBOARD_ATTENTE_S secondes sur
+#      l'un, puis sur l'autre, en alternance) ;
 #      un verrou déjà tenu par un processus ancêtre (`flock …-1.lock bash scripts/verifier.sh`) est reconnu et gardé :
 #      ni blocage sur lui, ni second verrou ;
 #   2. puis une charge sur 5 min sous ROOMBOARD_CHARGE_MAX (lue dans ROOMBOARD_CHARGE_FICHIER, /proc/loadavg) ;
@@ -58,15 +59,23 @@ regle_de_charge() {
     ROOMBOARD_VERROU_TENU="$v (hérité)"
     echo "règle de charge : verrou hérité de l'appelant, gardé ($v)"
   else
-    for v in $ROOMBOARD_VERROUS; do mkdir -p "${v%/*}"; done
+    local -a vs=($ROOMBOARD_VERROUS)
+    local tour=0
+    for v in "${vs[@]}"; do mkdir -p "${v%/*}"; done
     while :; do
-      for v in $ROOMBOARD_VERROUS; do
+      for v in "${vs[@]}"; do
         exec 9>>"$v"
         if flock -n 9; then ROOMBOARD_VERROU_TENU=$v; break 2; fi
         exec 9>&-
       done
-      echo "règle de charge : verrous pris ($ROOMBOARD_VERROUS), nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
-      sleep "$ROOMBOARD_ATTENTE_S"
+      # Attente bloquante (flock -w), un verrou après l'autre : un simple sondage perdrait toujours contre les
+      # ouvriers qui attendent déjà en `flock` bloquant, réveillés les premiers à chaque libération.
+      v=${vs[tour % ${#vs[@]}]}
+      tour=$((tour + 1))
+      echo "règle de charge : verrous pris ($ROOMBOARD_VERROUS), attente de $v, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
+      exec 9>>"$v"
+      if flock -w "$ROOMBOARD_ATTENTE_S" 9; then ROOMBOARD_VERROU_TENU=$v; break; fi
+      exec 9>&-
     done
     echo "règle de charge : verrou pris ($v)"
   fi
