@@ -18,12 +18,14 @@ describe("line-points (OG12)", () => {
     expect(bindEnd(doc(HIT), "p", 401, 30, 1, false, true, "b").bind).toBeNull();
     expect(bindEnd(doc(HIT), "p", 401, 30, 1, false, true).hint).toEqual({ id: "b", anchors: HIT.anchors });
   });
-  it("pickHandle : points d'abord, milieux sous 40 px écran masqués, portée 22 px au doigt", () => {
+  it("pickHandle : points d'abord, milieux sous 40 px écran masqués, portée 24 px au doigt (OG71, D32)", () => {
     const pts: [number, number][] = [[0, 0], [100, 0], [130, 0]];
     expect(pickHandle(pts, 99, 1, 1, false, true)).toEqual({ kind: "point", index: 1 });
     expect(pickHandle(pts, 50, 0, 1, false, true)).toEqual({ kind: "mid", index: 0 });
     expect(pickHandle(pts, 115, 0, 1, false, true)).toBeNull();
     expect(pickHandle(pts, 18, 0, 1, true, false)).toEqual({ kind: "point", index: 0 });
+    expect(pickHandle(pts, 23, 0, 1, true, false)).toEqual({ kind: "point", index: 0 });
+    expect(pickHandle(pts, 23, 0, 1, false, false)).toBeNull();
     expect(pointHandles(pts, [1], 1, true).filter((h) => h.kind === "mid")).toHaveLength(1);
   });
   it("linkHandles : quatre « + » à 40 px écran des milieux du cadre ; pickLink à 22 px", () => {
