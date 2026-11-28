@@ -289,6 +289,15 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-cell-menu button { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); font: inherit; text-align: start; cursor: pointer; }
 .rb-cell-menu button:hover { background: var(--rf-gray-50); }
 .rb-cell-menu button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+/* OG71 (D24) : HUD du Tracé sur grille : deux boutons de 48 px (icônes seules) en îlot, étiquette de mesure ; jetons de la charte. */
+.rb-trace-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.rb-trace-hud[hidden], .rb-trace-actions[hidden], .rb-trace-label[hidden] { display: none; }
+.rb-trace-actions { position: absolute; display: flex; gap: 4px; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); pointer-events: auto; }
+.rb-trace-actions button { display: grid; place-items: center; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; touch-action: manipulation; }
+.rb-trace-actions button:not(:disabled):hover { background: var(--rf-gray-50); }
+.rb-trace-actions button:disabled { color: var(--rf-text-muted-aa); cursor: default; }
+.rb-trace-actions button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-trace-label { position: absolute; padding: 4px 10px; background: var(--rf-navy-500); color: var(--rf-white); font-size: 14px; font-weight: 500; line-height: 20px; border-radius: var(--rf-radius-md); white-space: nowrap; box-shadow: var(--rf-shadow-card); pointer-events: none; }
 
 /* Menu des profils et éditeur (C1, P20, P22) : cibles d'au moins --rb-btn-m, libellés en clair, éléments inconnus grisés. */
 /* design-l3 (L3-22) : menu Profil en îlot, lignes de 48 px icône + texte (D-DS1), profil actif en violet 700. */

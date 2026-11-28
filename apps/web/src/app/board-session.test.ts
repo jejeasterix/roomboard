@@ -241,6 +241,35 @@ describe("createBoardSession (T93)", () => {
     expect(s.stage.hasAttribute("data-tab")).toBe(true);
   });
 
+  it("revue T12 (n° 2) : changer d'onglet pendant un Tracé : HUD caché, tracé terminé ouvert dans son onglet (comme un changement de page) ; « Terminer » n'écrit plus rien", async () => {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const a = await createBoardSession(doc, shared);
+    a.activate();
+    a.engine.setTool("trace");
+    const c = a.engine.camera();
+    const tapAt = (id: number, x: number, y: number, t: number): void => {
+      a.engine.sink.begin(id, "trace", [{ x: x * c.zoom + c.tx, y: y * c.zoom + c.ty, pressure: 0.5, tiltX: 0, tiltY: 0, t }]);
+      a.engine.sink.close(id, "end");
+    };
+    tapAt(1, 100, 100, 0);
+    tapAt(2, 300, 100, 1000);
+    const hud = container.querySelector<HTMLElement>(".rb-trace-hud")!;
+    expect(hud.hidden).toBe(false);
+    expect(doc.elementIds(page)).toHaveLength(0);
+    const b = await createBoardSession(fakeCore.blank(), shared);
+    a.deactivate();
+    b.activate();
+    expect(hud.hidden).toBe(true);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    hud.querySelector<HTMLButtonElement>('[data-trace-action="finish"]')!.click();
+    expect(doc.elementIds(page)).toHaveLength(1);
+    for (const h of container.querySelectorAll<HTMLElement>(".rb-trace-hud")) expect(h.hidden).toBe(true);
+    b.deactivate();
+    a.activate();
+    expect(hud.hidden).toBe(true);
+  });
+
   it("deux sessions : un seul #stage, un seul #texte-edition", async () => {
     const a = await createBoardSession(fakeCore.blank(), shared);
     a.activate();

@@ -439,6 +439,14 @@ describe("gomme automatique à la surface de contact (OG25)", () => {
     expect(router.roleOf(5)).toBeNull();
   });
 
+  it("OG71 (H-10, revue 2) : un tracé sur grille au doigt bascule à la paume comme une forme : abort, puis la gomme", () => {
+    const { router, log } = palmSetup({ tool: "trace" });
+    router.handle(touch("start", 5, 100, 100, 0, 30));
+    router.handle(touch("move", 5, 100, 110, 40, 140, 120));
+    router.handle(touch("end", 5, 0, 0, 0));
+    expect(log.slice(0, 3)).toEqual(["begin 5 trace 1", "close 5 abort", "begin -1 eraser 1"]);
+  });
+
   it("OG25 : doigt qui trace loin d'une paume posée dans sa fenêtre : le trait continue, la gomme se centre sur la paume seule (revue T10)", () => {
     const { router, log, rings } = palmSetup();
     router.handle(touch("start", 5, 100, 100, 0));

@@ -52,8 +52,10 @@ import { createCellDrop } from "../engine/tools/cell-drop";
 import { createSelectTool } from "../engine/tools/select";
 import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
+import { createTraceTool } from "../engine/tools/trace";
+import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
-import type { TableTool } from "../engine/tools/tool";
+import type { TableTool, TraceTool } from "../engine/tools/tool";
 import type { AppBenchDeps } from "./banc";
 import { lookTag } from "./backgrounds-apply";
 import { createFillQueue } from "./image-fill";
@@ -355,6 +357,10 @@ async function buildBoardSession(
   const cellMenu = createCellMenu(container);
   undo.push(() => picker.element.remove());
   undo.push(() => cellMenu.destroy());
+  // OG71 (D24, DA-4) : HUD du Tracé sur grille, créé ici comme le menu de case, piloté par l'outil.
+  let traceTool: TraceTool | null = null;
+  const traceHud = createTraceHud(container, { onFinish: () => traceTool?.finish(), onRemove: () => void traceTool?.removeLast() });
+  undo.push(() => traceHud.destroy());
   const cellDrop = (ctx: Parameters<typeof createCellDrop>[0]) => createCellDrop(ctx, measure);
   editor.element.removeAttribute("id");
   undo.push(() => editor.element.remove());
@@ -397,6 +403,7 @@ async function buildBoardSession(
       fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run) => fillQueue.submit(r, zoneMarks.timed(run)) }),
       // OH12 (O2) : pointeur laser ; l'annotation du bureau ne le reçoit pas (outil inerte).
       laser: createLaserTool,
+      trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,
@@ -890,6 +897,10 @@ async function buildBoardSession(
       players.pauseAll();
       stage.hidden = true;
       picker.close();
+      // Revue T12 (n° 2) : le HUD du Tracé vit dans le conteneur partagé par les onglets ; le quitter fait comme un
+      // changement de page (`leaveAll("page")`) : tracé terminé ouvert dans son onglet, étiquette et HUD cachés.
+      traceTool?.leave?.("page");
+      traceHud.hide();
       for (const el of [stage, sceneCanvas, choice.interaction, editor.element]) el.removeAttribute("id");
       engine.releaseKeys();
       engine.clearFading(); // T9 (M1, #21) : onglet quitté, le laser et l'encre éphémère disparaissent aussitôt
@@ -925,6 +936,7 @@ async function buildBoardSession(
       stage.remove();
       picker.element.remove();
       cellMenu.destroy();
+      traceHud.destroy();
       editor.element.remove();
     },
   };

@@ -5,7 +5,7 @@
  * Ses événements ne passent pas par l'échantillonneur de la scène. Styles : `.rb-cell-menu` dans `ui/rb.css`
  * (habillage de l'îlot : fond, rayon, filet, ombre).
  */
-import { ICONS, ICON_VIEWBOX } from "./icons";
+import { iconElement } from "./icons";
 
 export interface CellMenuItem {
   readonly id: "fit" | "cell-image" | "unplace" | "header" | "sort-asc" | "delete-table";
@@ -47,7 +47,6 @@ export function placeCellMenu(
 /** Cible tactile minimale (G8). */
 export const MENU_BUTTON_PX = 44;
 const ICON_OF: Readonly<Record<CellMenuItem["id"], string>> = { fit: "fit", "cell-image": "wallpaper", unplace: "close", header: "rows-2", "sort-asc": "arrow-down-a-z", "delete-table": "trash-2" };
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function createCellMenu(host: HTMLElement): CellMenuHost {
   const doc = host.ownerDocument;
@@ -70,27 +69,6 @@ export function createCellMenu(host: HTMLElement): CellMenuHost {
     if (giveBack && before instanceof HTMLElement) before.focus();
     before = null;
   }
-  const icon = (id: CellMenuItem["id"]): SVGElement | null => {
-    const nodes = ICONS[ICON_OF[id]];
-    if (nodes === undefined) return null;
-    const svg = doc.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", ICON_VIEWBOX);
-    svg.setAttribute("width", "24");
-    svg.setAttribute("height", "24");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.5");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    for (const [tag, attrs] of nodes) {
-      const n = doc.createElementNS(SVG_NS, tag);
-      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-      svg.append(n);
-    }
-    return svg;
-  };
   // L'appui dans le menu ne remonte pas à la scène.
   root.addEventListener("pointerdown", (e) => e.stopPropagation());
   root.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -129,7 +107,7 @@ export function createCellMenu(host: HTMLElement): CellMenuHost {
         b.dataset["menuItem"] = it.id;
         b.style.minHeight = `${MENU_BUTTON_PX}px`;
         b.style.minWidth = `${MENU_BUTTON_PX}px`;
-        const g = icon(it.id);
+        const g = iconElement(doc, ICON_OF[it.id]);
         if (g !== null) b.append(g);
         const t = doc.createElement("span");
         t.textContent = it.label;
