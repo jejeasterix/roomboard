@@ -1,7 +1,6 @@
 // OH12 (O4, cadrage #30 à #32) : couche de balayage, bande basse de 64 px et petite barre du mode Présenter.
 import { createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
-import type { Presenter } from "../app/present";
-import { swipeDir } from "../app/present";
+import { swipeDir, type Presenter } from "../app/present";
 import type { ToolbarHost } from "../app/toolbar-host";
 import { IconButton } from "./IconButton";
 import type { ToolbarView } from "./item-state";

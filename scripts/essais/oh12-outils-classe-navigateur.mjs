@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Echec, clashes, DIST, frames, islandBoxes, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
-import { attr, newPage, opt, pixelAt, press, saved, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
+import { attr, newPage, opt, pixelAt, press, pressed, saved, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { edgeRow, pixelsOf } from "./nettete.mjs";
 
 const argv = process.argv.slice(2);
@@ -91,7 +91,7 @@ try {
     check((await tiles.nth(1).textContent()).includes("l'encre qui s'efface seule"), "S1 : sous-texte du stylo éphémère");
     check((await tiles.nth(2).textContent()).includes("Présenter"), "S1 : troisième vignette Présenter");
     await shot(page, "[data-class-tools]", "planche");
-    await sharp(page, '[data-class-tool="present"]', "icône d'une vignette").catch((e) => { throw e; });
+    await sharp(page, '[data-class-tool="present"]', "icône d'une vignette");
     await tapAt(page, 1100, 450);
     check(await page.locator("[data-class-tools]").count() === 0, "S1 : tap hors de la planche : fermée");
     await tap(page, item("class-tools"));
@@ -186,12 +186,12 @@ try {
     let reached = false;
     for (let i = 0; i < 60 && !reached; i++) {
       await page.keyboard.press("Tab");
-      reached = await page.evaluate(() => document.activeElement?.closest('[data-option="ink"]') !== null && document.activeElement?.closest('[data-option="ink"]') !== undefined);
+      reached = await page.evaluate(() => document.activeElement?.closest('[data-option="ink"]') != null);
     }
     check(reached, "S3 : Tab jusqu'à la section « Encre »");
     await press(page, "clavier", opt("ink", "fade"));
     await press(page, "clavier", opt("ink", "3"));
-    check((await page.getAttribute(opt("ink", "3"), "aria-checked")) === "true" || (await page.getAttribute(opt("ink", "3"), "aria-pressed")) === "true", "S3 : « S'efface seule » puis « 3 s » choisis");
+    check(await pressed(page, "ink", "3"), "S3 : « S'efface seule » puis « 3 s » choisis");
     check((await page.getAttribute(item("pen"), "aria-label")) === "Stylo éphémère", "S3 : le bouton Stylo s'appelle « Stylo éphémère »");
     await shot(page, '[data-option="ink"]', "section-encre");
     // Trait au doigt, délai de 3 s.

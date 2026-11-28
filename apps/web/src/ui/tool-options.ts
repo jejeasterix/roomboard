@@ -45,7 +45,7 @@ const FORM: readonly OptionKey[] = ["strokeColor", "strokeWidth", "strokeStyle",
 /** OH12 (#24) : l'encre qui s'efface, réglage de l'outil Stylo seul ; un trait posé n'a pas de section « Encre ». */
 const PEN_ELEMENT: readonly OptionKey[] = ["strokeColor", "strokeWidth", "pressure", "opacity"];
 const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
-  pen: [...PEN_ELEMENT.slice(0, 3), "ink", "opacity"],
+  pen: ["strokeColor", "strokeWidth", "pressure", "ink", "opacity"],
   rect: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "roundness", "opacity"],
   ellipse: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   diamond: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
