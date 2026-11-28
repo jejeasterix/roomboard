@@ -98,9 +98,9 @@ describe("profile-edit (C1, DAC1-1)", () => {
   });
 
   it("catalogue : barre tools = outils et actions absents ; barre pages = actions seules (P15)", () => {
-    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "profiles", "grid", "grid-toggle", "library"]); // OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
+    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "laser", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "profiles", "grid", "grid-toggle", "library"]); // OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
     const simple = catalog(SIMPLE, "outils");
-    expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "arrow", "text", "table", "fill"]);
+    expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "arrow", "text", "table", "fill", "laser"]);
     const pages = catalog(DEFAUT, "pages");
     expect(pages.every((e) => e.kind === "action")).toBe(true);
     expect(pages.map((e) => e.ref)).not.toContain("page-next");
@@ -365,5 +365,11 @@ describe("personnalisation-1a T2 : ancre, repli, mode de page neuve, catalogue d
     const refs = catalog(stripped, "outils").map((e) => e.ref);
     expect(refs).toContain("page-number");
     expect(refs).toContain("page-duplicate");
+  });
+
+  it("OH12 : le pointeur laser est proposé aux barres du tableau, jamais à une barre d'annotation", () => {
+    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toContain("laser");
+    const ann = DEFAUT.toolbars.find((b) => b.role === "annotation")!;
+    expect(catalog(DEFAUT, ann.id).map((e) => e.ref)).not.toContain("laser");
   });
 });
