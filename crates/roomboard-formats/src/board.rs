@@ -6,9 +6,6 @@
 use std::collections::HashMap;
 use std::fmt;
 
-pub use roomboard_core::grid::MAX_GRID_LEVELS;
-use roomboard_core::grid::{MAX_LINE_WIDTH, MIN_LINE_WIDTH};
-
 mod notebook;
 pub mod qt_html;
 mod read;
@@ -28,6 +25,11 @@ pub const OP_GROUP_BEGIN: f32 = 7.0;
 pub const OP_GROUP_END: f32 = 8.0;
 /// Grille de la page (OG70, G11) : au plus une par page, après `OP_PAGE`.
 pub const OP_GRID: f32 = 9.0;
+/// Bornes de `SetGrid` (`MAX_GRID_LEVELS`, `MIN_LINE_WIDTH`, `MAX_LINE_WIDTH` du cœur), recopiées : ce module ne parle
+/// que le flux plat (DAU1, D6, test `board_module_speaks_only_the_flat_stream`).
+pub const MAX_GRID_LEVELS: usize = 16;
+const MIN_LINE_WIDTH: f32 = 1.0;
+const MAX_LINE_WIDTH: f32 = 8.0;
 /// Drapeaux d'un segment de texte.
 pub const FLAG_BOLD: u32 = 1;
 pub const FLAG_ITALIC: u32 = 2;
@@ -666,7 +668,7 @@ fn grid(c: &mut Cursor<'_>) -> Result<Grid, BoardError> {
         let color = c.rgb()?;
         let line = [GridLine::Solid, GridLine::Dashed, GridLine::Dotted][c.int(2)? as usize];
         let line_width = c.num()?;
-        if !(MIN_LINE_WIDTH as f32..=MAX_LINE_WIDTH as f32).contains(&line_width) {
+        if !(MIN_LINE_WIDTH..=MAX_LINE_WIDTH).contains(&line_width) {
             return Err(bad(format!(
                 "épaisseur de grille hors de 1 à 8 à {}",
                 c.i - 1
