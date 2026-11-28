@@ -13,6 +13,11 @@ for a in "$@"; do
   esac
 done
 
+# Règle de charge de la VM (OG87) : verrou roomboard-build-N.lock (ou celui de l'appelant), charge sur 5 min sous 16,
+# CARGO_BUILD_JOBS (2 par défaut), nice 19. Réglages et cas macOS : scripts/regle-charge.sh.
+source scripts/regle-charge.sh
+regle_de_charge
+
 WASM_OUT=apps/web/src/wasm
 FORMATS_OUT=apps/web/src/wasm-formats
 
@@ -27,6 +32,7 @@ bash scripts/tests/controle-wasm-bindgen.test.sh
 bash scripts/controle-wasm-bindgen.sh Cargo.lock
 bash scripts/tests/controle-hors-ligne.test.sh
 bash scripts/tests/verifier-e2e.test.sh
+bash scripts/tests/regle-charge.test.sh
 bash scripts/tests/controle-icones.test.sh
 bash scripts/tests/coque-csp.test.sh
 node --test scripts/tests/avis.test.mjs
@@ -53,7 +59,7 @@ pnpm exec wasm-opt -Oz "$WASM_OUT/roomboard_wasm_bg.wasm" -o "$WASM_OUT/roomboar
 bash scripts/tests/controle-licences.test.sh
 node scripts/controle-licences.mjs
 # cli-lot4 (D53, D55) : binaire de conversion Office, construit AVANT `pnpm -r test` (les tests de la CLI le lancent).
-nice -n 10 cargo build -p roomboard-shell --bin roomboard-office -j 4
+cargo build -p roomboard-shell --bin roomboard-office
 # Contrat du vrai module (D33) : exigé ici, il échoue au lieu de se sauter si le .wasm manque. cli-partage (D10) : 3 workers vitest par processus, sauf valeur donnée.
 ROOMBOARD_WASM_REQUIRED=1 VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test
 pnpm --filter @roomboard/web build
@@ -176,6 +182,8 @@ if [ "$E2E" = 1 ]; then
   echo "restes OG27 : OK"
   node scripts/essais/restes-og23-navigateur.mjs
   echo "restes OG23 : OK"
+  node scripts/essais/clic-fantome-navigateur.mjs
+  echo "clic fantôme : OK"
   node scripts/essais/reglages-design-navigateur.mjs
   echo "reglages design : OK"
   node scripts/essais/imports-lot5-navigateur.mjs
