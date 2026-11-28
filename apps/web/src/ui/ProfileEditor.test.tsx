@@ -327,6 +327,46 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
     expect(itemOf(last(save), "eraser-mode")).toEqual(itemOf(r.profile, "eraser-mode"));
   });
 
+  it("OG41 (relecture) : tri avec une action retirée au milieu : Descendre saute la ligne masquée, qui reste dans le profil", () => {
+    const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, any>;
+    json.toolbars[0].groups[0].items.splice(1, 0, { id: "eraser-mode", kind: "action", action: "eraser-mode", label: "Mode gomme" });
+    const r = parseProfile(json);
+    if ("errors" in r) throw new Error(r.errors.join(" ; "));
+    const { q, container, save } = setup(r.profile);
+    const before = rowIds(container);
+    fireEvent.click(q(grip(before[0]!)));
+    fireEvent.click(q(`[data-edit-item="${before[0]}"] button[data-edit="down"]`));
+    expect(rowIds(container).slice(0, 2)).toEqual([before[1], before[0]]);
+    fireEvent.click(q('button[data-edit="save"]'));
+    const ids = outils(last(save)).groups.flatMap((g) => g.items.map((i) => i.id));
+    expect(ids).toContain("eraser-mode");
+    expect(ids.filter((i) => i !== "eraser-mode").slice(0, 2)).toEqual([before[1], before[0]]);
+  });
+
+  it("OG41 (relecture) : glisser avec une action retirée au milieu : la ligne se pose au rang montré, l'action retirée reste", () => {
+    const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, any>;
+    json.toolbars[0].groups[0].items.splice(1, 0, { id: "eraser-mode", kind: "action", action: "eraser-mode", label: "Mode gomme" });
+    const r = parseProfile(json);
+    if ("errors" in r) throw new Error(r.errors.join(" ; "));
+    const { q, container, save } = setup(r.profile);
+    const restore = layoutRows();
+    try {
+      const before = rowIds(container);
+      const y0 = 100 + 24;
+      const g = q<HTMLButtonElement>(grip(before[0]!));
+      g.dispatchEvent(pointer("pointerdown", y0));
+      for (let y = y0 + 8; y <= 100 + 48 * 3 - 4; y += 8) g.dispatchEvent(pointer("pointermove", y));
+      g.dispatchEvent(pointer("pointerup", 100 + 48 * 3 - 4));
+      expect(rowIds(container)).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+      fireEvent.click(q('button[data-edit="save"]'));
+      const ids = outils(last(save)).groups.flatMap((g2) => g2.items.map((i) => i.id));
+      expect(ids).toContain("eraser-mode");
+      expect(ids.filter((i) => i !== "eraser-mode")).toEqual(rowIds(container));
+    } finally {
+      restore();
+    }
+  });
+
   it("P16 : élément inconnu déplacé à la flèche de sa poignée, réécrit tel quel", async () => {
     const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, any>;
     json.toolbars[0].groups[0].items.splice(1, 0, { id: "laser", kind: "tool", tool: "laser", label: "Laser", raccourci: "L" });
