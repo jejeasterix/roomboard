@@ -892,6 +892,7 @@ async function buildBoardSession(
       picker.close();
       for (const el of [stage, sceneCanvas, choice.interaction, editor.element]) el.removeAttribute("id");
       engine.releaseKeys();
+      engine.clearFading(); // T9 (M1, #21) : onglet quitté, le laser et l'encre éphémère disparaissent aussitôt
       freeTiles();
     },
     dispose() {
