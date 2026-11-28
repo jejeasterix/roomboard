@@ -24,8 +24,8 @@ export interface FadingInk {
   trail(id: number, x: number, y: number, now: number): void;
   /** Doigt levé : la traînée s'éteint d'elle-même. */
   endTrail(id: number): void;
-  /** Encre éphémère finie (contour monde du stylo). */
-  keep(outline: Float32Array, color: string, fade: FadeDelay, now: number): void;
+  /** Encre éphémère finie (contour monde du stylo) ; `opacity` (0 à 100) : transparence du trait (T9, M2). */
+  keep(outline: Float32Array, color: string, fade: FadeDelay, now: number, opacity?: number): void;
   /** Début d'un geste sur la page : les encres « au trait suivant » commencent leur fondu. */
   nextStroke(now: number): void;
   /** Page ou onglet changé : plus rien. */
@@ -44,6 +44,7 @@ interface Kept {
   readonly outline: Float32Array;
   readonly rgb: readonly [number, number, number] | null;
   readonly color: string;
+  readonly alpha: number;
   /** Début du fondu ; null : « au trait suivant » pas encore déclenché. */
   fadeFrom: number | null;
 }
@@ -143,8 +144,8 @@ export function createFadingInk(): FadingInk {
       tr.ended = true;
       open.delete(id);
     },
-    keep(outline, color, fade, now) {
-      kept.push({ outline, rgb: rgbOf(color), color, fadeFrom: fade === "next" ? null : now + HOLD_MS[fade] });
+    keep(outline, color, fade, now, opacity = 100) {
+      kept.push({ outline, rgb: rgbOf(color), color, alpha: Math.min(100, Math.max(0, opacity)) / 100, fadeFrom: fade === "next" ? null : now + HOLD_MS[fade] });
     },
     nextStroke(now) {
       for (const k of kept) if (k.fadeFrom === null) k.fadeFrom = now;
@@ -167,7 +168,7 @@ export function createFadingInk(): FadingInk {
       }
       for (const k of kept) {
         const a = k.fadeFrom === null || now <= k.fadeFrom ? 1 : 1 - (now - k.fadeFrom) / FADE_MS;
-        out.push({ outline: k.outline, color: k.rgb === null ? k.color : rgba(k.rgb, a) });
+        out.push({ outline: k.outline, color: k.rgb === null ? k.color : rgba(k.rgb, a * k.alpha) });
       }
       return out.length === 0 ? NONE : out;
     },

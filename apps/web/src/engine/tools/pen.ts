@@ -17,6 +17,8 @@ import type { GestureTool, LivePart, ToolContext } from "./tool";
 interface LiveStroke {
   readonly page: string;
   readonly style: StrokeStyle;
+  /** T9 (M2, cadrage #5) : effacement lu au début du trait, comme la couleur. */
+  readonly fade: NonNullable<ItemStyle["inkFade"]>;
   /** OG11 : transparence du style courant, figée au début du trait (le stylo n'a ni tirets, ni tracé, ni angles). */
   readonly look: Look | undefined;
   readonly builder: StrokeBuilderApi;
@@ -91,6 +93,7 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
       const l: LiveStroke = {
         page: ctx.page(),
         style: st,
+        fade: cur.inkFade ?? "off",
         look: lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: cur.opacity ?? 100, variability: cur.variability }, null),
         builder: ctx.doc.newStrokeBuilder(st, cur.variability === "constant"),
         all: [],
@@ -115,14 +118,14 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
       const l = strokes.get(pointerId);
       if (!l) return;
       strokes.delete(pointerId);
-      const fade = style().inkFade ?? "off";
+      const fade = l.fade;
       // OH12 (#17, #18) : stylo éphémère : même contour que l'encre, passé au module d'effacement ; jamais de CommitStroke
       // (ni version du document ni étape d'annulation). Sans module (annotation du bureau), le trait s'écrit.
       if (fade !== "off" && ctx.fading !== undefined) {
         if (how !== "abort" && l.all.length >= 3) {
           l.ahead = EMPTY; // contour sans les points prédits
           flush(l);
-          ctx.fading.keep(l.outline, l.style.color, fade, ctx.now?.() ?? performance.now());
+          ctx.fading.keep(l.outline, l.style.color, fade, ctx.now?.() ?? performance.now(), l.look?.opacity ?? 100);
         }
         l.builder.free();
         return;
