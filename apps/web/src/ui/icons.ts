@@ -2,7 +2,7 @@ import type { ActionId, ToolId, ToolItem } from "../toolbar";
 
 // Table d'icônes de RoomBoard (cadrage design-l1, L1-1 à L1-3, § 2 bis). Trait 1,5 sur une grille de 24, calage
 // `ICON_VIEWBOX` (coffre 0290). Origines : maquettes `docs/design/maquettes/01-tableau.html` (Lucide
-// lucide-icons/lucide@7981a0798a ; `annotate`, `eraser-part`, `line` dessinées), Lucide lu au même commit par `gh api`
+// lucide-icons/lucide@7981a0798a ; `annotate`, `line` dessinées), Lucide lu au même commit par `gh api`
 // (nom Lucide en commentaire), ou dessinées pour ce lot. Licence : THIRD_PARTY_NOTICES.md (ISC, MIT de Feather).
 
 export type IconTag = "path" | "rect" | "circle" | "line" | "polyline" | "ellipse";
@@ -25,7 +25,6 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "text": [["path", { d: "M12 4v16" }], ["path", { d: "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" }], ["path", { d: "M9 20h6" }]],
   "table": [["path", { d: "M12 3v18" }], ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M3 9h18" }], ["path", { d: "M3 15h18" }]],
   "fill": [["path", { d: "M11 7 6 2" }], ["path", { d: "M18.992 12H2.041" }], ["path", { d: "M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595" }], ["path", { d: "m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33" }]],
-  "eraser-part": [["path", { d: "M8 21a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21H8" }], ["path", { d: "m5.082 11.09 8.828 8.828" }], ["path", { d: "M17 21h4" }]],
   "undo": [["path", { d: "M9 14 4 9l5-5" }], ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" }]],
   "redo": [["path", { d: "m15 14 5-5-5-5" }], ["path", { d: "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" }]],
   "prev": [["path", { d: "m15 18-6-6 6-6" }]],
@@ -168,6 +167,9 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "align-center-horizontal": [["path", { d: "M2 12h20" }], ["path", { d: "M10 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4" }], ["path", { d: "M10 8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4" }], ["path", { d: "M20 16v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1" }], ["path", { d: "M14 8V7c0-1.1.9-2 2-2h2a2 2 0 0 1 2 2v1" }]],
   "align-end-horizontal": [["rect", { width: "6", height: "16", x: "4", y: "2", rx: "2" }], ["rect", { width: "6", height: "9", x: "14", y: "9", rx: "2" }], ["path", { d: "M22 22H2" }]],
   // personnalisation-3 suite (DS10) : Lucide @7981a0798a, ISC (ban : aucune bordure ; move-horizontal, Ajuster au contenu, est celle d'OG34 plus bas).
+  // personnalisation-3 suite (DS9) : Lucide @7981a0798a, ISC (arrow-down-a-z : Trier croissant ; arrow-down-z-a : Trier décroissant).
+  "arrow-down-a-z": [["path", { d: "m3 16 4 4 4-4" }], ["path", { d: "M7 20V4" }], ["path", { d: "M20 8h-5" }], ["path", { d: "M15 10V6.5a2.5 2.5 0 0 1 5 0V10" }], ["path", { d: "M15 14h5l-5 6h5" }]],
+  "arrow-down-z-a": [["path", { d: "m3 16 4 4 4-4" }], ["path", { d: "M7 4v16" }], ["path", { d: "M15 4h5l-5 6h5" }], ["path", { d: "M15 20v-3.5a2.5 2.5 0 0 1 5 0V20" }], ["path", { d: "M20 18h-5" }]],
   "ban": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M4.929 4.929 19.07 19.071" }]],
   "align-horizontal-space-around": [["rect", { width: "6", height: "10", x: "9", y: "7", rx: "2" }], ["path", { d: "M4 22V2" }], ["path", { d: "M20 22V2" }]],
   "align-vertical-space-around": [["rect", { width: "10", height: "6", x: "7", y: "9", rx: "2" }], ["path", { d: "M22 20H2" }], ["path", { d: "M22 4H2" }]],
@@ -223,7 +225,6 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
 
 /** Action → icône (§ 2 bis) ; l'icône d'état (`ItemState.icon`) passe avant (L1-3). */
 export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
-  "eraser-mode": "eraser-part",
   undo: "undo",
   redo: "redo",
   "page-prev": "prev",
