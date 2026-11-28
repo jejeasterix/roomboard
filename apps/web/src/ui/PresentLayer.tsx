@@ -1,0 +1,91 @@
+// OH12 (O4, cadrage #30 à #32) : couche de balayage, bande basse de 64 px et petite barre du mode Présenter.
+import { createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import type { Presenter } from "../app/present";
+import { swipeDir } from "../app/present";
+import type { ToolbarHost } from "../app/toolbar-host";
+import { IconButton } from "./IconButton";
+import type { ToolbarView } from "./item-state";
+import { startPointerGesture } from "./pointer-gesture";
+
+export const BAND_PX = 64;
+export const BAR_HIDE_MS = 4000;
+export interface PresentLayerProps {
+  readonly presenter: Pick<Presenter, "swipe" | "exit">;
+  readonly view: Accessor<ToolbarView>;
+  readonly host: Pick<ToolbarHost, "setTool" | "runAction">;
+}
+
+export function PresentLayer(props: PresentLayerProps): JSX.Element {
+  let bar: HTMLDivElement | undefined;
+  const [shown, setShown] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const arm = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (bar === undefined || !bar.contains(document.activeElement)) setShown(false);
+    }, BAR_HIDE_MS);
+  };
+  const show = (): void => { setShown(true); arm(); };
+  const laserOn = (): boolean => props.view().tool === "laser";
+  const penOn = (): boolean => props.view().tool === "pen";
+  const swiping = (): boolean => !laserOn() && !penOn();
+
+  const onSwipeDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    const x0 = e.clientX, y0 = e.clientY, t0 = performance.now();
+    startPointerGesture(e, {
+      move() {},
+      finish(u, dragged) {
+        if (u === null || !dragged) return;
+        const dir = swipeDir(u.clientX - x0, u.clientY - y0, performance.now() - t0);
+        if (dir !== null) props.presenter.swipe(dir);
+      },
+    });
+  };
+  onMount(() => {
+    const doc = bar!.ownerDocument;
+    const win = doc.defaultView!;
+    // #32 : un geste hors de la barre et de la bande (un trait) la cache.
+    const onDown = (e: PointerEvent): void => {
+      const t = e.target as Node | null;
+      if (t !== null && bar!.contains(t)) return arm();
+      if (t instanceof Element && t.closest("[data-present-band]") !== null) return;
+      setShown(false);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (bar!.contains(doc.activeElement)) return arm();
+      e.preventDefault();
+      show();
+      bar!.querySelector<HTMLElement>("button")?.focus();
+    };
+    doc.addEventListener("pointerdown", onDown, true);
+    win.addEventListener("keydown", onKey, true);
+    onCleanup(() => {
+      doc.removeEventListener("pointerdown", onDown, true);
+      win.removeEventListener("keydown", onKey, true);
+      if (timer !== null) clearTimeout(timer);
+    });
+  });
+
+  return (
+    <div class="rb-present" data-present>
+      <div class="rb-present-swipe" data-present-swipe data-on={swiping() ? "1" : "0"} onPointerDown={onSwipeDown} />
+      <div
+        class="rb-present-band"
+        data-present-band
+        onPointerDown={show}
+        onPointerMove={(e) => { if (e.pointerType !== "touch") show(); }}
+      />
+      <div ref={bar} class="rb-present-bar" role="toolbar" aria-label="Présentation" data-present-bar data-shown={shown() ? "1" : "0"}>
+        <IconButton icon="prev" label="Page précédente" attrs={{ "data-present-item": "prev" }} onPress={() => props.presenter.swipe("prev")} />
+        <IconButton icon="wand-sparkles" label="Pointeur laser" pressed={laserOn()} attrs={{ "data-present-item": "laser" }}
+          onPress={() => props.host.setTool(laserOn() ? "hand" : "laser")} />
+        <IconButton icon="pen-fade" label="Stylo éphémère" pressed={penOn()} attrs={{ "data-present-item": "ephemeral-pen" }}
+          onPress={() => (penOn() ? props.host.setTool("hand") : props.host.runAction("ephemeral-pen"))} />
+        <IconButton icon="next" label="Page suivante" attrs={{ "data-present-item": "next" }} onPress={() => props.presenter.swipe("next")} />
+        <IconButton icon="close" label="Quitter la présentation" attrs={{ "data-present-item": "exit" }} onPress={() => props.presenter.exit()} />
+      </div>
+    </div>
+  );
+}

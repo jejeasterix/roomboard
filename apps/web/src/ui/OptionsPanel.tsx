@@ -13,6 +13,7 @@ import {
 import { isBoxShape, isSegment } from "../core/shapes";
 import type { DeviceSettings } from "../device-settings";
 import type { Engine, EngineState } from "../engine/engine";
+import type { FadeDelay } from "../engine/fading-ink";
 import { DEFAULT_ITEM_STYLE, type ArrowType, type ItemStyle } from "../engine/item-style";
 import type { ButtonSize, Profile } from "../toolbar";
 import { observeBox } from "./Island";
@@ -63,6 +64,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   fillStyle: "Remplissage",
   strokeWidth: "Largeur du contour",
   pressure: "Pression",
+  ink: "Encre",
   tableObjects: "Objets",
   tableAlign: "Alignement",
   tableBorder: "Bordures",
@@ -117,6 +119,11 @@ const ARROW_TYPES: readonly RadioOption<ArrowType>[] = [
   { value: "sharp", label: "Droite", icon: "arrow-type-sharp" },
   { value: "round", label: "Courbe", icon: "arrow-type-round" },
   { value: "elbow", label: "Coudée", icon: "arrow-type-elbow" },
+];
+type InkKeep = "keep" | "fade";
+const INK_KEEP: readonly RadioOption<InkKeep>[] = [{ value: "keep", label: "Reste" }, { value: "fade", label: "S'efface seule" }];
+const INK_FADES: readonly RadioOption<FadeDelay>[] = [
+  { value: "3", label: "3 s" }, { value: "10", label: "10 s" }, { value: "30", label: "30 s" }, { value: "next", label: "Au trait suivant" },
 ];
 const PRESSURE: readonly RadioOption<"constant" | "variable">[] = [
   { value: "constant", label: "Constante", icon: "pressure-constant", tip: "Épaisseur constante" },
@@ -590,6 +597,17 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         />
         <output>{opacityValue() !== null ? `${opacityValue()} %` : "Mixte"}</output>
       </label>
+    ),
+    // OH12 (#24) : rangée 1 « Reste » / « S'efface seule » ; rangée 2, si l'encre s'efface, la durée.
+    ink: () => (
+      <>
+        <RadioChoices keepFocus name="inkKeep" label={LABEL.ink} look="segment" options={INK_KEEP} valueAttr="data-option-value"
+          value={cur().inkFade === "off" ? "keep" : "fade"} choose={(v) => write({ inkFade: v === "keep" ? "off" : "10" })} />
+        <Show when={cur().inkFade !== "off"}>
+          <RadioChoices keepFocus name="inkFade" label="Durée de l'encre" look="segment" options={INK_FADES} valueAttr="data-option-value"
+            value={cur().inkFade === "off" ? null : (cur().inkFade as FadeDelay)} choose={(v) => write({ inkFade: v })} />
+        </Show>
+      </>
     ),
     pressure: () => (
       <RadioChoices keepFocus name="pressure" label={LABEL.pressure} look="segment" options={PRESSURE} valueAttr="data-option-value"
