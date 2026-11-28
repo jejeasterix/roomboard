@@ -1,6 +1,6 @@
 # État — og71-grille-trace
 
-Statut : en cours
+Statut : arrêté (verifier.sh --e2e intermittent : délai filechooser dans personnalisation-1a / C5 image, PR 94 non fusionnée)
 Gabarit : chantier
 Objectif : Jérôme dessine au doigt ou au clavier une ligne continue qui suit la grille et obtient un vrai polygone remplissable et modifiable, avec sa mesure en cases.
 Avancement : 11/11 tâches terminées (+ T12 correctifs de relecture, T13 simplification)
@@ -39,3 +39,6 @@ Captures : docs/design/captures/grille-trace/ (8 après + 2 avant), jugées nett
 ## Hors périmètre
 - profile-store.test.ts et profile-actions.test.ts rouges sur le Mac (profondeur JSON, déjà rouges sur main ; PR 82).
 - verifier.sh lit target/ en dur : CARGO_TARGET_DIR déporté le casse (1er passage VM perdu).
+
+## Fin de tour (2026-11-28 19:35)
+Tête 8e5f5c5e (PR 85 et 96 intégrées, LineRow remplacée par la famille ["line","trace"] de ShapeRow). verifier.sh --e2e : OK sur 4e736511 (passage 3) ; ÉCHEC délai filechooser aux passages 1, 2, 4 ; essais rejoués seuls : OK. Reprise : chercher la cause du délai filechooser (absent chez les autres ouvriers), puis rejouer verifier.sh --e2e, fusion --no-ff.
