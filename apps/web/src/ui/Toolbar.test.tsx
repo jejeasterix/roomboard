@@ -617,3 +617,29 @@ describe("Toolbar — compteur de pages (personnalisation-1a, T6)", () => {
     expect(b.getAttribute("aria-label")).toBe("Nouvelle page");
   });
 });
+
+describe("OG71 (D20) : rangée « Lignes »", () => {
+  it("OG71 (D20) : Ligne active : la rangée montre Ligne et Tracé sur grille ; un toucher sur Tracé choisit trace", () => {
+    const { container, setV, host } = setup();
+    expect(container.querySelector("[data-line-choice]")).toBeNull();
+    setV({ ...VIEW, tool: "line" });
+    const ids = [...container.querySelectorAll("[data-line-choice]")].map((b) => b.getAttribute("data-line-choice"));
+    expect(ids).toEqual(["line", "trace"]);
+    expect(container.querySelector('[data-line-choice="line"]')?.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(container.querySelector('[data-line-choice="trace"]')!);
+    expect(host.setTool).toHaveBeenCalledWith("trace");
+  });
+  it("OG71 (D20) : Tracé actif : la rangée reste, Tracé enfoncé ; Rectangle actif : pas de rangée « Lignes » ; le profil par défaut n'a pas le Tracé dans sa barre", () => {
+    const { container, setV } = setup();
+    setV({ ...VIEW, tool: "trace" });
+    expect(container.querySelector('[data-line-choice="trace"]')?.getAttribute("aria-pressed")).toBe("true");
+    setV({ ...VIEW, tool: "rect" });
+    expect(container.querySelector("[data-line-choice]")).toBeNull();
+    expect(container.querySelector('[data-item="trace"]')).toBeNull();
+  });
+  it("OG71 (D20, G5) : l'Aimant s'affiche aussi avec le Tracé actif sur une page à grille", () => {
+    const { container, setV } = setup();
+    setV({ ...VIEW, tool: "trace", magnet: true });
+    expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+  });
+});
