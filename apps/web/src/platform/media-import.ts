@@ -230,6 +230,7 @@ export async function probeMedia(url: string, ports: MediaPorts = browserMediaPo
 export function unsupportedMediaHandler(kind: "mkv" | "avi"): ImportHandler {
   return {
     id: `media-${kind}`,
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => {
       const s = sniffMedia(head, name);
@@ -308,6 +309,7 @@ export function mediaHandler(deps: MediaHandlerDeps): ImportHandler {
   const linkMedia = deps.linkMedia?.bind(deps);
   return {
     id: "media",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => supported(head, name) !== null,
     limit: { maxBytes: MEDIA_PASTE_MAX_BYTES, message: MEDIA_TOO_BIG },

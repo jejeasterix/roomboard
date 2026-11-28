@@ -127,6 +127,7 @@ export function isRbitemName(name: string): boolean {
 export function rbitemHandler(): ImportHandler {
   return {
     id: "rbitem",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => isRbitemName(name) && hasZipMagic(head),
     async run(f, ctx) {
@@ -173,6 +174,7 @@ export function rbpackHandler(deps: { importPack(name: string, bytes: Uint8Array
 export function sheetHandler(deps: { readSheet(file: Blob): Promise<TableGrid> }): ImportHandler {
   return {
     id: "sheet",
+    // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
     detect: (head, name) => isSheetName(name) && hasZipMagic(head),
     limit: { maxBytes: SHEET_MAX_BYTES, message: SHEET_TOO_BIG_MESSAGE },

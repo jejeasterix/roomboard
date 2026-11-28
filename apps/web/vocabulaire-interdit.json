@@ -1,0 +1,15 @@
+[
+  { "mot": "objet", "forme": "objets?", "raison": "Terme de programmation : l'utilisateur voit des images, des formes, des textes, des modèles 3D.", "proposition": "nommer la chose : « forme », « image », « modèle 3D », « élément »" },
+  { "mot": "vectoriel", "forme": "vectoriel(?:le)?s?", "raison": "Terme de dessin informatique, incompréhensible hors du métier.", "proposition": "« dessin qui reste net à toute taille »" },
+  { "mot": "vecteur", "forme": "vecteurs?", "raison": "Terme de mathématiques ou de dessin informatique.", "proposition": "« dessin », « trait », « forme »" },
+  { "mot": "matriciel", "forme": "matriciel(?:le)?s?", "raison": "Terme de dessin informatique (image faite de points).", "proposition": "« image »" },
+  { "mot": "raster", "forme": "rasters?", "raison": "Anglicisme technique pour une image faite de points.", "proposition": "« image »" },
+  { "mot": "métrique", "forme": "m[ée]triques?", "raison": "Terme de mesure informatique.", "proposition": "« mesure », « taille », « dimension »" },
+  { "mot": "OCR", "forme": "ocr", "raison": "Sigle anglais de la reconnaissance de texte dans une image.", "proposition": "« reconnaître le texte de l'image »" },
+  { "mot": "métadonnée", "forme": "m[ée]ta-?donn[ée]es?", "raison": "Terme de bases de données.", "proposition": "« informations du fichier » (titre, auteur, date)" },
+  { "mot": "instance", "forme": "instances?", "raison": "Terme de programmation (exemplaire d'un modèle).", "proposition": "« exemplaire », « copie », ou supprimer le mot" },
+  { "mot": "asset", "forme": "assets?", "raison": "Anglicisme de programmation (ressource d'un projet).", "proposition": "« fichier », « image », « ressource »" },
+  { "mot": "payload", "forme": "payloads?", "raison": "Anglicisme de programmation (contenu d'un message).", "proposition": "« contenu », « données »" },
+  { "mot": "rendu", "forme": "rendus?", "raison": "Au sens technique (calcul de l'affichage). Le participe passé « rendu impossible » est un faux positif : le dire en dispense.", "proposition": "« affichage », « aperçu », « image obtenue »" },
+  { "mot": "pixel", "forme": "pixels?", "raison": "Unité d'écran : l'utilisateur pense en taille de page ou en centimètres.", "proposition": "« point », ou une taille en centimètres" }
+]
