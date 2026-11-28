@@ -305,8 +305,8 @@ function PresetRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolb
   );
 }
 
-/** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte. */
-const SHAPE_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow"].map((t) => TOOL_TABLE[t]?.choice ?? t));
+/** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte ; OG71 (D20) : le Tracé aussi. */
+const SHAPE_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
 
 /** OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;
@@ -323,6 +323,41 @@ function MagnetRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost }): J
         attrs={{ "data-magnet": "" }}
         onPress={() => props.host.runAction("magnet")}
       />
+    </Show>
+  );
+}
+
+/** OG71 (D20) : famille des lignes ; le Tracé sur grille n'est pas dans la rangée du haut du profil par défaut (f97bbae0). */
+const LINE_TOOLS: readonly ToolId[] = ["line", "trace"];
+const LINE_KEYS: Readonly<Record<string, string>> = { line: "tool-line", trace: "tool-trace-num" };
+
+/** OG71 (D20, branche b) : rangée « Lignes » (Ligne · Tracé sur grille) quand l'un des deux est actif et que l'un des deux
+ *  manque à la barre ; copiée sur `MagnetRow`. La fusion de la PR 85 la ramène à une famille de `ShapeRow`. */
+function LineRow(props: { items: Accessor<readonly ToolItem[]>; view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
+  const shown = createMemo(() => {
+    if (!LINE_TOOLS.some((t) => TOOL_TABLE[t]?.choice === props.view().tool)) return false;
+    const inBar = new Set(props.items().filter((i) => i.kind === "tool").map((i) => i.tool));
+    return LINE_TOOLS.some((t) => !inBar.has(t));
+  });
+  return (
+    <Show when={shown()}>
+      <span class="rb-sep" role="separator" data-lines-sep />
+      <For each={LINE_TOOLS}>
+        {(t) => {
+          const item: ToolItem = { id: `line-${t}`, kind: "tool", tool: t, label: TOOL_TABLE[t]?.label ?? t, requires: [], rest: {} };
+          const st = createMemo(() => itemState(item, props.view()));
+          return (
+            <IconButton
+              icon={iconFor(item, st().icon)}
+              label={st().label}
+              pressed={st().pressed}
+              shortcut={buttonShortcut(LINE_KEYS[t])}
+              attrs={{ "data-line-choice": t }}
+              onPress={() => props.host.setTool(t)}
+            />
+          );
+        }}
+      </For>
     </Show>
   );
 }
@@ -381,6 +416,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       <Show when={props.presets !== undefined}>
         <PresetRow presets={() => props.presets?.() ?? {}} view={props.view} host={props.host} />
       </Show>
+      <LineRow items={items} view={props.view} host={props.host} />
       <MagnetRow view={props.view} host={props.host} />
       <TableActionRow view={props.view} host={props.host} />
       <SelectionRow view={props.view} host={props.host} />
