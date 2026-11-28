@@ -19,6 +19,8 @@ const BLACK: Rgb = [0, 0, 0];
 const DEFAULT_SIZE: f32 = 16.0;
 const MAX_DEPTH: usize = 256;
 const BAD_FRAME: &str = "cadre de page invalide";
+/// D12 : rapport hauteur/largeur à partir duquel une page est portrait (Letter 1,29, A4 1,41, 9:16 1,78).
+const PORTRAIT_RATIO: f32 = 1.25;
 /// Saut de ligne interne (`tbreak`) : jamais repris par la réduction des blancs.
 const LINE: char = '\u{2028}';
 const IMAGE_EXTS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
@@ -48,8 +50,6 @@ enum Sort {
     Compass,
     Curtain,
     Axes,
-    Rounded,
-    PolygonFill,
     Curves,
     Arc,
     TextAlign,
@@ -62,7 +62,7 @@ enum Sort {
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 29] = [
+const LABELS: [(Sort, &str, &str); 27] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -104,16 +104,6 @@ const LABELS: [(Sort, &str, &str); 29] = [
     (Sort::Compass, "compas non lu", "compas non lus"),
     (Sort::Curtain, "rideau non lu", "rideaux non lus"),
     (Sort::Axes, "repère d'axes non lu", "repères d'axes non lus"),
-    (
-        Sort::Rounded,
-        "rectangle dont les coins arrondis ne sont pas lus",
-        "rectangles dont les coins arrondis ne sont pas lus",
-    ),
-    (
-        Sort::PolygonFill,
-        "remplissage de polygone non lu",
-        "remplissages de polygones non lus",
-    ),
     (
         Sort::Curves,
         "courbe approchée par des segments",
@@ -355,6 +345,12 @@ struct Frame {
 }
 
 impl Frame {
+    /// D12 : portrait si hauteur ≥ 1,25 × largeur, hors `.notebook` (SMART garde 800 de large et prolonge la page vers
+    /// le bas : une page prolongée reste paysage, débordement visible).
+    fn portrait(&self, dialect: Dialect) -> bool {
+        dialect != Dialect::Notebook && self.h >= PORTRAIT_RATIO * self.w
+    }
+
     /// Échelle `1920 / largeur` et décalage `-x, -y` vers la page RoomBoard.
     fn base(&self) -> Mat {
         let s = PAGE_WIDTH / self.w;
@@ -463,6 +459,33 @@ fn justify(s: &mut Style, n: &Node) {
     if let Some(j) = n.attr("justification").filter(|_| !own) {
         s.text_align = Some(j.trim().to_string());
     }
+}
+
+/// D10 : `center` → centre ; `right`, `end` → droite ; absent, vide, `left`, `start` → neutre ; toute autre valeur
+/// (`justify`…) → neutre et non lue (`true`). Lecture tolérante : minuscules ASCII, blancs autour retirés.
+fn align_of(v: Option<&str>) -> (Align, bool) {
+    let Some(v) = v else {
+        return (Align::Start, false);
+    };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "" | "left" | "start" => (Align::Start, false),
+        "center" => (Align::Center, false),
+        "right" | "end" => (Align::Right, false),
+        _ => (Align::Start, true),
+    }
+}
+
+/// D10 : un descendant (`tspan`…) qui déclare son propre `text-align`, différent de celui de la boîte : le cœur aligne
+/// la boîte entière, ce choix n'est pas lu.
+fn child_align_differs(n: &Node, boxed: Align) -> bool {
+    n.nodes().any(|k| {
+        Style::default()
+            .inherit(k)
+            .text_align
+            .as_deref()
+            .is_some_and(|a| align_of(Some(a)) != (boxed, false))
+            || child_align_differs(k, boxed)
+    })
 }
 
 #[derive(Clone)]
@@ -1089,6 +1112,69 @@ fn leaves(item: &Item) -> usize {
     }
 }
 
+/// Contour sans le point de fermeture que `flush` (`Z`) ajoute (D4).
+fn open_ring(pts: &[[f32; 2]]) -> &[[f32; 2]] {
+    match pts {
+        [first, .., last] if first == last => &pts[..pts.len() - 1],
+        _ => pts,
+    }
+}
+
+/// Trois sommets distincts au moins (arrêt au troisième : linéaire).
+fn three_distinct(ring: &[[f32; 2]]) -> bool {
+    let mut seen: Vec<[f32; 2]> = Vec::with_capacity(3);
+    for p in ring {
+        if !seen.contains(p) {
+            seen.push(*p);
+            if seen.len() == 3 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Aire signée (formule du lacet), en f64 ; le dernier sommet rejoint le premier.
+fn area(ring: &[[f32; 2]]) -> f64 {
+    let n = ring.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            f64::from(a[0]) * f64::from(b[1]) - f64::from(b[0]) * f64::from(a[1])
+        })
+        .sum::<f64>()
+        / 2.0
+}
+
+/// D9 : contour fermé rempli. Rectangle d'axes (`rect_of`) : même objet qu'un `<rect>` de même style ; contour
+/// dégénéré (moins de 3 sommets distincts, |aire| ≤ 1e-3) : `None`, il reste un trait ; sinon polygone rempli.
+fn filled(pts: &[[f32; 2]], m: Mat, color: Rgb, width: f32, fill: Rgb) -> Option<Item> {
+    if let Some([x0, y0, x1, y1]) = rect_of(pts) {
+        return Some(Item::Shape {
+            kind: ShapeKind::Rect,
+            m,
+            x0,
+            y0,
+            x1,
+            y1,
+            color,
+            width,
+            fill: Some(fill),
+        });
+    }
+    let ring = open_ring(pts);
+    if !three_distinct(ring) || area(ring).abs() <= 1e-3 {
+        return None;
+    }
+    Some(Item::Polygon {
+        m,
+        color,
+        width,
+        fill: Some(fill),
+        points: ring.to_vec(),
+    })
+}
+
 struct State<'a> {
     frame: &'a Frame,
     dialect: Dialect,
@@ -1149,7 +1235,7 @@ impl State<'_> {
         }
         Ok(Page {
             background,
-            portrait: false,
+            portrait: self.frame.portrait(self.dialect),
             items: out.into_iter().map(|(_, i)| i).collect(),
         })
     }
@@ -1218,7 +1304,7 @@ impl State<'_> {
             "circle" | "ellipse" => ellipse(n, &ctx),
             "line" => self.line(n, &ctx, id.as_deref()),
             "polyline" | "polygon" => self.poly(n, &ctx),
-            "path" if self.dialect == Dialect::Notebook => self.path(n, &ctx),
+            "path" => self.path(n, &ctx),
             "text" | "textarea" => self.text(n, &ctx),
             "image" => self.image(n, &ctx, id.as_deref()),
             "foreignObject" => self.foreign(n, &ctx),
@@ -1337,14 +1423,17 @@ impl State<'_> {
                 self.notes.add(c.no, Sort::BackgroundObject);
             }
         }
-        if n.attr("rx").and_then(length).unwrap_or(0.0) > 0.0
+        // D11 : coins arrondis lus ; le rayon est celui du cœur, pas celui du fichier (H1-1).
+        let kind = if n.attr("rx").and_then(length).unwrap_or(0.0) > 0.0
             || n.attr("ry").and_then(length).unwrap_or(0.0) > 0.0
         {
-            self.notes.add(c.no, Sort::Rounded);
-        }
+            ShapeKind::RoundRect
+        } else {
+            ShapeKind::Rect
+        };
         let (color, width) = outline(&c.style, fill);
         Ok(Some(Item::Shape {
-            kind: ShapeKind::Rect,
+            kind,
             m: c.m,
             x0: x,
             y0: y,
@@ -1383,27 +1472,27 @@ impl State<'_> {
         }))
     }
 
+    /// D9 : `<polygon>` rempli → `filled` ; non rempli, dégénéré, ou `<polyline>` (jamais rempli, H2-2) : un trait.
     fn poly(&mut self, n: &Node, c: &Ctx) -> Got {
         let v = numbers(n.attr("points").unwrap_or("")).ok_or(Bad)?;
         if v.len() < 2 || v.len() / 2 > MAX_POINTS as usize {
             return Err(Bad);
         }
-        let mut points: Vec<[f32; 3]> = v
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&[x, y]| [x, y, 1.0])
-            .collect();
+        let pts: &[[f32; 2]] = v.as_chunks::<2>().0;
         let fill = fill_of(&c.style);
-        if n.name == "polygon" {
+        let (color, width) = outline(&c.style, fill);
+        let closed = n.name == "polygon";
+        if let Some(f) = fill.filter(|_| closed) {
+            if let Some(item) = filled(pts, c.m, color, width, f) {
+                return Ok(Some(item));
+            }
+        }
+        let mut points: Vec<[f32; 3]> = pts.iter().map(|&[x, y]| [x, y, 1.0]).collect();
+        if closed {
             if let Some(&p) = points.first() {
                 points.push(p);
             }
-            if fill.is_some() {
-                self.notes.add(c.no, Sort::PolygonFill);
-            }
         }
-        let (color, width) = outline(&c.style, fill);
         Ok(Some(Item::Stroke {
             m: c.m,
             color,
@@ -1412,8 +1501,8 @@ impl State<'_> {
         }))
     }
 
-    /// `path` SMART (N7) : un trait par sous-chemin ; un sous-chemin fermé d'axes est le même objet qu'un `rect` de même
-    /// style (`fill_of`, `outline`) ; un arc : chemin non lu (F2).
+    /// `path` (N7, D8 : les trois dialectes) : un objet par sous-chemin ; fermé rempli → `filled` ; fermé d'axes non
+    /// rempli → `rect` ; un arc : chemin non lu (F2, M6).
     fn path(&mut self, n: &Node, c: &Ctx) -> Got {
         let read = path_subpaths(n.attr("d").unwrap_or("")).ok_or(Bad)?;
         if read.arc {
@@ -1422,12 +1511,12 @@ impl State<'_> {
         }
         let fill = fill_of(&c.style);
         let (color, width) = outline(&c.style, fill);
-        let mut polygon = false;
         let mut items: Vec<Item> = Vec::with_capacity(read.subs.len());
         for (pts, closed) in read.subs {
             if closed {
-                if let Some([x0, y0, x1, y1]) = rect_of(&pts) {
-                    items.push(Item::Shape {
+                let shape = match fill {
+                    Some(f) => filled(&pts, c.m, color, width, f),
+                    None => rect_of(&pts).map(|[x0, y0, x1, y1]| Item::Shape {
                         kind: ShapeKind::Rect,
                         m: c.m,
                         x0,
@@ -1436,11 +1525,13 @@ impl State<'_> {
                         y1,
                         color,
                         width,
-                        fill,
-                    });
+                        fill: None,
+                    }),
+                };
+                if let Some(item) = shape {
+                    items.push(item);
                     continue;
                 }
-                polygon |= fill.is_some();
             }
             items.push(Item::Stroke {
                 m: c.m,
@@ -1448,9 +1539,6 @@ impl State<'_> {
                 width,
                 points: pts.iter().map(|p| [p[0], p[1], 1.0]).collect(),
             });
-        }
-        if polygon {
-            self.notes.add(c.no, Sort::PolygonFill);
         }
         if read.curves {
             self.notes.add(c.no, Sort::Curves);
@@ -1470,11 +1558,8 @@ impl State<'_> {
             .and_then(font_px)
             .unwrap_or(DEFAULT_SIZE);
         let color = c.style.fill.as_deref().and_then(color_of).unwrap_or(BLACK);
-        if c.style
-            .text_align
-            .as_deref()
-            .is_some_and(|a| !matches!(a, "" | "start" | "left"))
-        {
+        let (align, unread) = align_of(c.style.text_align.as_deref());
+        if unread || child_align_differs(n, align) {
             self.notes.add(c.no, Sort::TextAlign);
         }
         let base = Look {
@@ -1529,7 +1614,7 @@ impl State<'_> {
             size,
             color,
             spans,
-            align: Align::Start,
+            align,
         }))
     }
 
