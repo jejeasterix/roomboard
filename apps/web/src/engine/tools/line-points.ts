@@ -13,7 +13,8 @@ export const BIND_TOUCH_PX = 30;
 export const ANCHOR_SNAP_PX = 16;
 export const ANCHOR_SNAP_TOUCH_PX = 24;
 export const POINT_REACH_PX = HANDLE_GRAB_PX;
-export const POINT_REACH_TOUCH_PX = 22;
+/** OG71 (D32) : 24 px au doigt, soit 48 px de cible (22 avant). */
+export const POINT_REACH_TOUCH_PX = 24;
 export const MID_MIN_PX = 40;
 export const LINK_OFFSET_PX = 40;
 export const LINK_REACH_PX = 22;
@@ -30,7 +31,7 @@ const longEnough = (a: readonly [number, number], b: readonly [number, number], 
 
 export interface PointHit { readonly kind: "point" | "mid"; readonly index: number }
 
-/** Poignée sous (x, y) monde : le point le plus proche à portée (12 px, 22 au doigt), sinon le milieu d'un segment d'au
+/** Poignée sous (x, y) monde : le point le plus proche à portée (12 px, 24 au doigt), sinon le milieu d'un segment d'au
  *  moins 40 px écran (si `mids`). */
 export function pickHandle(pts: readonly (readonly [number, number])[], x: number, y: number, zoom: number, touch: boolean, mids: boolean, closed = false): PointHit | null {
   const reach = (touch ? POINT_REACH_TOUCH_PX : POINT_REACH_PX) / zoom;
