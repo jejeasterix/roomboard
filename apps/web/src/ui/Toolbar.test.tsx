@@ -625,6 +625,40 @@ describe("Toolbar — compteur de pages (personnalisation-1a, T6)", () => {
   });
 });
 
+describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
+  const shapes = (c: HTMLElement) => [...c.querySelectorAll("[data-shape-choice]")].map((b) => b.getAttribute("data-shape-choice"));
+  /** D20 (a) : une seule rangée contextuelle ; une seconde rangée « Lignes » doublerait le bouton Tracé. */
+  const traceButtons = (c: HTMLElement) => [...c.querySelectorAll("button")].filter((b) => b.getAttribute("aria-label") === "Tracé sur grille");
+  it("OG71 (D20) : Ligne active : la rangée montre Ligne et Tracé sur grille ; un toucher sur Tracé choisit trace", () => {
+    const { container, setV, host } = setup();
+    expect(container.querySelector("[data-shape-choice]")).toBeNull();
+    setV({ ...VIEW, tool: "line" });
+    expect(shapes(container)).toEqual(["line", "trace"]);
+    expect(traceButtons(container)).toHaveLength(1);
+    expect(container.querySelector("[data-island-context] [data-shape-choice='trace']")).not.toBeNull();
+    expect(container.querySelector('[data-shape-choice="line"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector('[data-shape-choice="trace"]')?.getAttribute("aria-keyshortcuts")).toBe("9");
+    fireEvent.click(container.querySelector('[data-shape-choice="trace"]')!);
+    expect(host.setTool).toHaveBeenCalledWith("trace");
+  });
+  it("OG71 (D20) : Tracé actif : la rangée reste, Tracé enfoncé ; Rectangle actif : la famille des formes, sans Ligne ni Tracé ; le profil par défaut n'a pas le Tracé dans sa barre", () => {
+    const { container, setV } = setup();
+    setV({ ...VIEW, tool: "trace" });
+    expect(shapes(container)).toEqual(["line", "trace"]);
+    expect(traceButtons(container)).toHaveLength(1);
+    expect(container.querySelector('[data-shape-choice="trace"]')?.getAttribute("aria-pressed")).toBe("true");
+    setV({ ...VIEW, tool: "rect" });
+    expect(shapes(container)).toEqual(["rect", "diamond", "ellipse"]);
+    expect(traceButtons(container)).toHaveLength(0);
+    expect(container.querySelector('[data-item="trace"]')).toBeNull();
+  });
+  it("OG71 (D20, G5) : l'Aimant s'affiche aussi avec le Tracé actif sur une page à grille", () => {
+    const { container, setV } = setup();
+    setV({ ...VIEW, tool: "trace", magnet: true });
+    expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+  });
+});
+
 describe("Toolbar — rangée Formes (OG33 lot 2b)", () => {
   const shapes = (c: HTMLElement) => [...c.querySelectorAll("[data-shape-choice]")].map((b) => b.getAttribute("data-shape-choice"));
   it("rangée Formes : Rectangle actif dans le profil par défaut : trois formes, hors de la barre, dans l'îlot contextuel", () => {

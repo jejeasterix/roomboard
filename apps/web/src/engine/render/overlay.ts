@@ -40,6 +40,15 @@ export interface BindHint { readonly id: string; readonly anchors: readonly (rea
 /** OG12 : poignée « + » de copie liée. */
 export interface LinkHandle { readonly dir: LinkDir; readonly x: number; readonly y: number }
 
+/** OG71 (D22, D23) : habillage du Tracé sur grille, en monde ; rayon de l'anneau en px d'écran. `witness` : point du
+ *  doigt, la pastille témoin est peinte 72 px d'écran au-dessus ; `halo` : premier sommet quand la forme peut se fermer. */
+export interface TraceOverlay {
+  readonly ring: { readonly x: number; readonly y: number; readonly r: number };
+  readonly witness: { readonly x: number; readonly y: number } | null;
+  readonly halo: { readonly x: number; readonly y: number } | null;
+  readonly elastic: readonly [number, number, number, number] | null;
+}
+
 export interface EditOverlay {
   readonly ghosts: readonly GhostView[];
   readonly shapes: readonly ShapePreview[];
@@ -62,6 +71,8 @@ export interface EditOverlay {
   readonly points?: readonly PointHandle[];
   readonly bind?: BindHint | null;
   readonly links?: readonly LinkHandle[];
+  /** OG71 : anneau, pastille témoin, halo et segment élastique du Tracé sur grille. */
+  readonly trace?: TraceOverlay;
 }
 
 export const EMPTY_OVERLAY: EditOverlay = { ghosts: [], shapes: [], frame: null, handles: false, band: null };
@@ -73,6 +84,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
   const pts = present.flatMap((p) => p.points ?? []);
   const bind = present.find((p) => p.bind)?.bind ?? null;
   const links = present.flatMap((p) => p.links ?? []);
+  const trace = present.find((p) => p.trace)?.trace;
   return {
     ghosts: present.flatMap((p) => p.ghosts),
     shapes: present.flatMap((p) => p.shapes),
@@ -85,6 +97,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
     ...(pts.length > 0 ? { points: pts } : {}),
     ...(bind ? { bind } : {}),
     ...(links.length > 0 ? { links } : {}),
+    ...(trace ? { trace } : {}),
     ...(present.some((p) => p.rotate === true) ? { rotate: true } : {}),
     ...(present.some((p) => p.noResize === true) ? { noResize: true } : {}),
   };
@@ -95,7 +108,7 @@ export const overlayKey = (o: EditOverlay): string => JSON.stringify(o);
 
 export const isEmptyOverlay = (o: EditOverlay): boolean =>
   o.ghosts.length === 0 && o.shapes.length === 0 && o.frame === null && o.band === null && (o.target ?? null) === null && (o.grips ?? []).length === 0 &&
-  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0;
+  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace;
 
 /** OG41 (DA2) : rectangle écran, px CSS de la scène. Même forme que `Rect` (ui/island-place.ts). */
 export interface ScreenRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }

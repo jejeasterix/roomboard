@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { IDENTITY } from "../camera";
 import { copyBadgeBox, linkBadgeBox } from "./link-badge";
 import { EMPTY_OVERLAY, isEmptyOverlay, mergeOverlays, overlayKey, overlayKeepOut } from "./overlay";
+import { POINT_REACH_TOUCH_PX } from "../tools/line-points";
 
 describe("calque d'édition", () => {
   it("mergeOverlays : rien → EMPTY_OVERLAY ; un seul → lui-même", () => {
@@ -64,9 +65,9 @@ describe("overlayKeepOut (OG41, DA2)", () => {
     expect(overlayKeepOut(o, IDENTITY, true)).toContainEqual(sq(200, 172, 22));
     expect(overlayKeepOut(o, IDENTITY, false)).toContainEqual(sq(200, 172, 12));
   });
-  it("overlayKeepOut : ligne seule (sans cadre) : ses points d'extrémité, 22 px au doigt, 12 à la souris", () => {
+  it("overlayKeepOut : ligne seule (sans cadre) : ses points d'extrémité, prise du doigt (POINT_REACH_TOUCH_PX), 12 à la souris", () => {
     const o = { ...EMPTY_OVERLAY, points: [{ x: 100, y: 100, kind: "point" as const, selected: false }, { x: 300, y: 100, kind: "point" as const, selected: false }] };
-    expect(overlayKeepOut(o, IDENTITY, true)).toEqual([sq(100, 100, 22), sq(300, 100, 22)]);
+    expect(overlayKeepOut(o, IDENTITY, true)).toEqual([sq(100, 100, POINT_REACH_TOUCH_PX), sq(300, 100, POINT_REACH_TOUCH_PX)]);
     expect(overlayKeepOut(o, IDENTITY, false)).toEqual([sq(100, 100, 12), sq(300, 100, 12)]);
   });
   it("overlayKeepOut : poignée de rotation (OG33) 26 px en diagonale du coin bas droit, 22 px au doigt, 12 à la souris ; absente sans rotate", () => {
@@ -100,6 +101,15 @@ describe("overlayKeepOut (OG41, DA2)", () => {
     const mouse = overlayKeepOut(o, IDENTITY, false, [{ bounds: frame, link: true, copy: false }]);
     expect(mouse).toContainEqual(sq(lb.x + lb.size / 2, lb.y + lb.size / 2, 12));
     expect(mouse).toHaveLength(9);
+  });
+});
+
+describe("OG71 : calque du Tracé", () => {
+  it("OG71 : trace porté par mergeOverlays ; un calque au seul trace n'est pas vide", () => {
+    const t = { ring: { x: 1, y: 2, r: 12 }, witness: null, halo: null, elastic: null };
+    expect(mergeOverlays([{ ...EMPTY_OVERLAY, trace: t }, { ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 1, y1: 1 } }]).trace).toEqual(t);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, trace: t })).toBe(false);
+    expect(isEmptyOverlay(EMPTY_OVERLAY)).toBe(true);
   });
 });
 

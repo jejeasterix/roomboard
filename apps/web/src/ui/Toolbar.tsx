@@ -305,8 +305,8 @@ function PresetRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolb
   );
 }
 
-/** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte. */
-const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow"].map((t) => TOOL_TABLE[t]?.choice ?? t));
+/** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte ; OG71 (D20) : le Tracé aussi. */
+const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
 
 /** OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;
@@ -370,21 +370,25 @@ function TableActionRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost 
 
 /** OG33 (lot 2b, choix 1) : outils du menu « Formes », dans l'ordre d'Excalidraw (`Tools.tsx`). */
 export const SHAPE_TOOLS: readonly ToolId[] = ["rect", "diamond", "ellipse"];
+/** Familles de la rangée « Formes » : la rangée montre celle de l'outil actif. OG71 (D20, branche a) : Ligne · Tracé sur
+ *  grille, le Tracé n'étant pas dans la rangée du haut du profil par défaut (f97bbae0). */
+export const SHAPE_FAMILIES: readonly (readonly ToolId[])[] = [SHAPE_TOOLS, ["line", "trace"]];
 const shapeItem = (t: ToolId): ToolItem => ({ id: `shape-${t}`, kind: "tool", tool: t, label: TOOL_TABLE[t]?.label ?? t, requires: [], rest: {} });
 
-/** Rangée « Formes » (OG33) : un outil de forme actif et au moins une des trois formes absente de la barre (le Losange du
- *  profil par défaut, f97bbae0) : les trois formes dans l'îlot contextuel, sous la barre ; aucune largeur prise à la barre. */
+/** Rangée « Formes » (OG33) : un outil d'une famille actif et au moins un outil de cette famille absent de la barre (le
+ *  Losange du profil par défaut, f97bbae0) : la famille dans l'îlot contextuel, sous la barre ; aucune largeur prise à la barre. */
 function ShapeRow(props: { items: Accessor<readonly ToolItem[]>; view: Accessor<ToolbarView>; host: ToolbarHost }): JSX.Element {
-  const shown = createMemo(() => {
+  const family = createMemo((): readonly ToolId[] => {
     const active = toolOf(props.view().tool);
-    if (active === null || !SHAPE_TOOLS.includes(active)) return false;
+    const f = active === null ? undefined : SHAPE_FAMILIES.find((tools) => tools.includes(active));
+    if (f === undefined) return [];
     const inBar = new Set(props.items().filter((i) => i.kind === "tool").map((i) => i.tool));
-    return SHAPE_TOOLS.some((t) => !inBar.has(t));
+    return f.some((t) => !inBar.has(t)) ? f : [];
   });
   return (
-    <Show when={shown()}>
+    <Show when={family().length > 0}>
       <span class="rb-sep" role="separator" data-shapes-sep />
-      <For each={SHAPE_TOOLS}>
+      <For each={family()}>
         {(t) => {
           const item = shapeItem(t);
           const st = createMemo(() => itemState(item, props.view()));
@@ -393,7 +397,7 @@ function ShapeRow(props: { items: Accessor<readonly ToolItem[]>; view: Accessor<
               icon={iconFor(item, st().icon)}
               label={st().label}
               pressed={st().pressed}
-              shortcut={toolShortcut(t)}
+              shortcut={toolShortcut(t) ?? buttonShortcut(`tool-${t}-num`)}
               attrs={{ "data-shape-choice": t }}
               onPress={() => props.host.setTool(t)}
             />
