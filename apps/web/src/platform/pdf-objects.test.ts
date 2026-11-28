@@ -34,7 +34,7 @@ afterAll(async () => {
   for (const t of opened) await t.destroy();
 });
 async function extract(bytes: Uint8Array, n: number): Promise<PdfPageObjects> {
-  const task = pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, isEvalSupported: false, isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: FONTS });
+  const task = pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: FONTS });
   opened.push(task);
   const doc = await task.promise;
   return extractPdfPage((await doc.getPage(n)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps);
@@ -55,6 +55,8 @@ const fillHex = (c: string): pdfLib.PDFOperator => {
   const n = parseInt(c.slice(1), 16);
   return pdfLib.setFillingRgbColor(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
+/** `Tj` d'une chaîne littérale (WinAnsi), comme `pdfPolices`. */
+const tj = (s: string): pdfLib.PDFOperator => pdfLib.PDFOperator.of("Tj" as pdfLib.PDFOperatorNames, [pdfLib.PDFString.of(s)]);
 
 describe("extraction d'une page PDF (OG99, D8, D9, D11, D12)", () => {
   it("correction 2 : tronçon justifié (un seul TJ coupé par pdf.js) — le mot loin du début prend la couleur de son tronçon, pas celle du voisin de dessous", async () => {
@@ -71,7 +73,7 @@ describe("extraction d'une page PDF (OG99, D8, D9, D11, D12)", () => {
       fillHex("#1f4e79"),
       pdfLib.setFontAndSize(font, 12),
       pdfLib.moveText(181, 686),
-      pdfLib.showText(pdfLib.PDFString.of("Voisin")),
+      tj("Voisin"),
       pdfLib.endText(),
     ]);
     const p = await extract(bytes, 1);
@@ -86,9 +88,9 @@ describe("extraction d'une page PDF (OG99, D8, D9, D11, D12)", () => {
       fillHex("#2e7d32"),
       pdfLib.setFontAndSize(font, 20),
       pdfLib.setTextMatrix(1, 0, 0.25, 1, 50, 600),
-      pdfLib.showText(pdfLib.PDFString.of("Penché")),
+      tj("Penché"),
       pdfLib.setTextMatrix(1, 0, 0, 1, 50, 500),
-      pdfLib.showText(pdfLib.PDFString.of("Droit")),
+      tj("Droit"),
       pdfLib.endText(),
     ]);
     const p = await extract(bytes, 1);
