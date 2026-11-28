@@ -286,24 +286,35 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   });
   // OG87 (reste d'OG34) : au doigt, le clic de compatibilité suit le relâché, au point touché. Un toucher qui choisit un
   // objet sous l'emplacement du panneau fait apparaître une section sous le doigt, et ce clic la touchait (« Effacer le
-  // fond »). Un clic du pointeur (detail > 0) n'agit dans le panneau que si son appui y a été posé ; le clavier
+  // fond »). Un clic du pointeur (detail > 0), ou son mousedown de compatibilité, n'agit dans le panneau que si l'appui de
+  // ce pointeur y a été posé (par pointerId : une paume posée sur la scène n'annule pas le doigt du panneau) ; le clavier
   // (Entrée, Espace : detail 0) et `element.click()` ne sont pas touchés. Écoutes en capture sur le document : le panneau
   // naît et disparaît sous un <Show>, et la délégation de Solid écoute le document en bulle, après elles.
   onMount(() => {
     const inside = (t: EventTarget | null): boolean => t instanceof Node && root?.contains(t) === true;
-    let downInside = false;
-    const down = (e: PointerEvent): void => { downInside = inside(e.target); };
-    const click = (e: MouseEvent): void => {
-      if (e.detail > 0 && !downInside && inside(e.target)) {
+    const downs = new Map<number, boolean>();
+    let last = false;
+    const down = (e: PointerEvent): void => {
+      last = inside(e.target);
+      if (downs.size > 16) downs.clear();
+      downs.set(e.pointerId, last);
+    };
+    const ghost = (e: MouseEvent): void => {
+      if (e.detail === 0 || !inside(e.target)) return;
+      const id = (e as Partial<PointerEvent>).pointerId;
+      const began = id !== undefined && downs.has(id) ? downs.get(id)! : last;
+      if (!began) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
     };
     document.addEventListener("pointerdown", down, true);
-    document.addEventListener("click", click, true);
+    document.addEventListener("mousedown", ghost, true);
+    document.addEventListener("click", ghost, true);
     onCleanup(() => {
       document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("click", click, true);
+      document.removeEventListener("mousedown", ghost, true);
+      document.removeEventListener("click", ghost, true);
     });
   });
   const pos = (): { x: number; y: number } =>

@@ -879,4 +879,44 @@ describe("OptionsPanel (OG87) : clic fantôme au doigt", () => {
     expect(head.getAttribute("aria-expanded")).toBe(open);
     expect(engine.setItemStyle).not.toHaveBeenCalled();
   });
+  // Le navigateur émet `click` en PointerEvent, avec le pointerId de l'appui : chaque pointeur est jugé par son propre appui.
+  const pointerClick = (el: Element, pointerId: number): void => {
+    el.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, detail: 1, pointerId, pointerType: "touch" }));
+  };
+  it("paume posée sur la scène pendant le toucher du bouton : l'action part", () => {
+    const openImage = vi.fn();
+    const { container } = mount({ tool: "select", selection: [image], openImage });
+    const stage = document.body.appendChild(document.createElement("div"));
+    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    fireEvent.pointerDown(b, { pointerType: "touch", pointerId: 1 });
+    fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 2 });
+    pointerClick(b, 1);
+    stage.remove();
+    expect(openImage.mock.calls).toEqual([["background"]]);
+  });
+  it("second doigt posé dans le panneau : le clic du premier, posé hors du panneau, ne déclenche rien", () => {
+    const openImage = vi.fn();
+    const { container } = mount({ tool: "select", selection: [image], openImage });
+    const stage = document.body.appendChild(document.createElement("div"));
+    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 1 });
+    fireEvent.pointerDown(b, { pointerType: "touch", pointerId: 2 });
+    pointerClick(b, 1);
+    stage.remove();
+    expect(openImage).not.toHaveBeenCalled();
+  });
+  it("mousedown de compatibilité d'un toucher posé hors du panneau : annulé", () => {
+    const { container } = mount({ tool: "select", selection: [image] });
+    const stage = document.body.appendChild(document.createElement("div"));
+    fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 3 });
+    // Le curseur d'opacité bouge au mousedown : ce mousedown n'atteint plus aucun contrôle du panneau.
+    const b = container.querySelector('[data-image-action="panel-background"]')!;
+    const reached = vi.fn();
+    b.addEventListener("mousedown", reached);
+    const md = new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 });
+    b.dispatchEvent(md);
+    stage.remove();
+    expect(reached).not.toHaveBeenCalled();
+    expect(md.defaultPrevented).toBe(true);
+  });
 });

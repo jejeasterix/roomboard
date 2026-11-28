@@ -5,18 +5,20 @@
 #      ni blocage sur lui, ni second verrou ;
 #   2. puis une charge sur 5 min sous ROOMBOARD_CHARGE_MAX (lue dans ROOMBOARD_CHARGE_FICHIER, /proc/loadavg) ;
 #   3. cargo à CARGO_BUILD_JOBS tâches (2 par défaut sur Linux), tout le script en nice 19 sur Linux.
-# macOS : sans flock(1), aucun verrou ; charge lue par `sysctl -n vm.loadavg` ; cargo à la moitié des cœurs (2 au moins).
+# macOS (ni /proc ni flock(1) de base) : aucun verrou, même avec le flock de Homebrew ; charge lue par `sysctl -n vm.loadavg` ; cargo à la moitié des cœurs (2 au moins).
 # Exécuté directement (`bash scripts/regle-charge.sh <commande>`), il lance la commande sous la règle (essais).
 
 regle_charge_ancetre_tient() { # $1 : chemin du verrou ; vrai si ce processus ou un ancêtre a ce fichier ouvert.
-  local cible pid=$$ fd
-  cible=$(readlink -f "$1" 2>/dev/null) || return 1
-  [ -d /proc/$$/fd ] || return 1
+  # Sans fork (`-ef` compare les inodes, `read` lit PPid) : sous nice 19 sur une VM chargée, chaque fork coûte.
+  local pid=$$ fd cle val _
+  [ -e "$1" ] || return 1
   while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
     for fd in /proc/"$pid"/fd/*; do
-      [ "$(readlink "$fd" 2>/dev/null)" = "$cible" ] && return 0
+      [ "$fd" -ef "$1" ] && return 0
     done
-    pid=$(awk '/^PPid:/ {print $2}' /proc/"$pid"/status 2>/dev/null)
+    val=
+    while read -r cle val _; do [ "$cle" = "PPid:" ] && break; val=; done < /proc/"$pid"/status 2>/dev/null
+    pid=$val
   done
   return 1
 }
@@ -47,8 +49,8 @@ regle_de_charge() {
 
   if [ -n "${ROOMBOARD_VERROU_TENU:-}" ]; then
     echo "règle de charge : verrou déjà tenu ($ROOMBOARD_VERROU_TENU)"
-  elif ! command -v flock >/dev/null; then
-    echo "règle de charge : flock absent, aucun verrou"
+  elif [ "$(uname -s)" != Linux ] || ! command -v flock >/dev/null; then
+    echo "règle de charge : hors Linux ou flock absent, aucun verrou"
   else
     for v in $ROOMBOARD_VERROUS; do
       if regle_charge_ancetre_tient "$v"; then ROOMBOARD_VERROU_TENU="$v (hérité)"; break; fi
