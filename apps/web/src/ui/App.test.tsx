@@ -52,7 +52,6 @@ const selectionOf = (m: unknown): Record<string, unknown> => {
 function baseState(over: Partial<Record<string, unknown>> = {}): EngineState {
   return {
     tool: "pen",
-    eraserMode: "partial",
     canUndo: false,
     canRedo: false,
     page: "p",
@@ -93,7 +92,6 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
       return () => listeners.delete(cb);
     }),
     setTool: vi.fn(),
-    setEraserMode: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
     addPage: vi.fn(),
@@ -109,6 +107,10 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     releaseKeys: vi.fn(),
     previewGrid: vi.fn(),
     endGridPreview: vi.fn(),
+    // OG69 (G3, G5).
+    gridTooFine: vi.fn(() => false),
+    toggleMagnet: vi.fn(() => true),
+    onCamera: vi.fn(() => () => undefined),
     run: vi.fn(() => ({ pages: ["p"], ids: [], removed: [], full: false, version: 1 })),
   };
   const mediaListeners = new Set<() => void>();
@@ -418,7 +420,7 @@ describe("App (T95)", () => {
 
   it("inventaire : chaque bouton de l'ancienne barre a son élément", () => {
     const { container } = renderApp();
-    for (const id of ["pen", "eraser", "hand", "eraser-mode", "undo", "redo", "select", "rect", "ellipse", "line", "arrow", "text",
+    for (const id of ["pen", "eraser", "hand", "undo", "redo", "select", "rect", "ellipse", "line", "arrow", "text",
       "page-prev", "page-next", "page-add", "page-remove", "file-new", "file-open", "file-save", "file-save-as", "fit-page", "settings", "profiles", "grid"]) {
       expect(container.querySelector(`button[data-item="${id}"]`), id).not.toBeNull();
     }
@@ -685,7 +687,7 @@ describe("App — profils (C1)", () => {
     expect(container.querySelector('[data-toolbar="pages"]')).toBeNull();
     click(container.querySelector('[data-item="ann-pen"]'));
     expect(a.remoteCalls).toEqual(["setTool pen"]);
-    a.view({ tool: "eraser", eraserMode: "partial", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1 });
+    a.view({ tool: "eraser", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1 });
     expect(container.querySelector('[data-item="ann-eraser"]')?.getAttribute("aria-pressed")).toBe("true");
     const exit = container.querySelector('[data-item="ann-desktop-annotation"]');
     expect(exit?.textContent).toBe("Quitter l'annotation");
@@ -702,7 +704,7 @@ describe("App — profils (C1)", () => {
     };
     const { container } = renderApp({ caps: { ...CAPS, desktopAnnotation: true }, annotation: ui });
     await a.control.enter();
-    a.view({ tool: "pen", eraserMode: "partial", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, annotation: { active: true, pointer: "draw", screens: 1 } });
+    a.view({ tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, annotation: { active: true, pointer: "draw", screens: 1 } });
     click(container.querySelector('[data-segment="mouse"]'));
     expect(a.remoteCalls).toEqual(["runAction annotation-pointer"]);
   });
@@ -768,10 +770,10 @@ describe("App — profils (C1)", () => {
     const a = fakeAnnotationUi();
     const { container } = renderApp({ caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
     await a.control.enter();
-    const pressed = () => container.querySelector('[data-item="ann-eraser-mode"]')?.getAttribute("aria-pressed");
+    const pressed = () => container.querySelector<HTMLButtonElement>('[data-item="ann-undo"]')?.disabled;
     const before = pressed();
-    a.view({ tool: "select", eraserMode: "object", canUndo: true, canRedo: false, pageIndex: 0, pageCount: 1 });
-    expect(pressed()).toBe("true");
+    a.view({ tool: "select", canUndo: true, canRedo: false, pageIndex: 0, pageCount: 1 });
+    expect(pressed()).toBe(false);
     await a.control.exit();
     await a.control.enter();
     expect(pressed()).toBe(before);
@@ -1149,11 +1151,11 @@ describe("App — profils (C1)", () => {
 describe("App — grille (C9 éditeur, E7, E8)", () => {
   const GRID = 'button[data-item="grid"]';
   const panelOf = (c: HTMLElement): Element | null => c.querySelector("#grille");
+  // OG69 (G2) : Type en pastilles (`role="radio"`, `data-choice`).
   const chooseKind = (c: HTMLElement, kind: string): void => {
-    const el = c.querySelector<HTMLSelectElement>('#grille select[data-grille="kind"]');
+    const el = c.querySelector<HTMLButtonElement>(`#grille [data-grille="kind"] [data-choice="${kind}"]`);
     expect(el).not.toBeNull();
-    el!.value = kind;
-    el!.dispatchEvent(new Event("change", { bubbles: true }));
+    el!.click();
   };
 
   it("E7 : « Grille » ouvre #grille ; Carreaux → aperçu sur l'onglet actif ; second clic : fermé, aperçu coupé, rien d'écrit", () => {
@@ -1505,6 +1507,87 @@ describe("App — panneau d'options sous un panneau passager (T34)", () => {
     click(container.querySelector('button[data-item="settings"]'));
     expect(container.querySelector(".rb-popover")).not.toBeNull();
     expect(container.querySelector("[data-options]")).toBeNull();
+  });
+});
+
+describe("App — grille à un geste et aimant (OG69, G1, G4, G5)", () => {
+  const press = (init: KeyboardEventInit): void => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+  };
+  const setGrids = (tab: FakeTab): unknown[] =>
+    tab.engine.run!.mock.calls.map((c) => c[0] as { type: string; grid?: unknown }).filter((c) => c.type === "SetGrid").map((c) => c.grid);
+
+  it("G4 : « Afficher la grille » (îlot « Annuler et vue ») pose la grille neuve du Créateur, carreaux de 40 aimantés ; Ctrl+' aussi", () => {
+    const { container, tab } = renderApp();
+    const button = container.querySelector<HTMLButtonElement>('button[data-item="grid-toggle"]');
+    expect(button?.getAttribute("aria-label")).toBe("Afficher la grille");
+    expect(button?.getAttribute("aria-keyshortcuts")).toBe("Control+'");
+    click(button);
+    press({ key: "'", code: "Quote", ctrlKey: true });
+    const grids = setGrids(tab);
+    expect(grids).toHaveLength(2);
+    for (const g of grids) expect(g).toMatchObject({ snap: true, levels: [{ kind: "squares", spacingX: 40, spacingY: 40 }] });
+  });
+
+  it("G4 : appui long sur le bouton Grille ou Ctrl+Maj+' : le Créateur s'ouvre, sans basculer la grille", () => {
+    vi.useFakeTimers();
+    try {
+      const { container, tab } = renderApp();
+      const button = container.querySelector<HTMLButtonElement>('button[data-item="grid-toggle"]')!;
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", button: 0 }));
+      vi.advanceTimersByTime(600);
+      button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(container.querySelector("#grille")).not.toBeNull();
+      expect(setGrids(tab)).toEqual([]);
+      press({ key: '"', code: "Quote", ctrlKey: true, shiftKey: true });
+      expect(container.querySelector("#grille")).toBeNull();
+      press({ key: "4", code: "Digit4", ctrlKey: true, shiftKey: true });
+      expect(container.querySelector("#grille")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("G1 : Échap dans le panneau ferme sans appliquer ; le focus revient au bouton qui l'a ouvert", () => {
+    const { container, tab } = renderApp();
+    const opener = container.querySelector<HTMLButtonElement>('button[data-item="grid"]')!;
+    opener.focus();
+    click(opener);
+    const panel = container.querySelector("#grille")!;
+    expect(panel.contains(document.activeElement)).toBe(true);
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(container.querySelector("#grille")).toBeNull();
+    expect(tab.engine.run).not.toHaveBeenCalled();
+    const back = document.activeElement;
+    expect(back === opener || back?.closest('[data-toolbar="menu"]') !== null).toBe(true);
+  });
+
+  it("G1 (relecture) : panneau fermé par un changement de version : le focus ne saute pas au bouton ouvreur", () => {
+    const { container, tab } = renderApp();
+    const opener = container.querySelector<HTMLButtonElement>('button[data-item="grid"]')!;
+    opener.focus();
+    click(opener);
+    expect(container.querySelector("#grille")).not.toBeNull();
+    tab.emit({ version: 7 });
+    expect(container.querySelector("#grille")).toBeNull();
+    expect(document.activeElement).not.toBe(opener);
+    expect(document.activeElement?.closest('[data-toolbar="menu"]') ?? null).toBeNull();
+  });
+
+  it("G5 : Alt+G bascule l'aimant ; bouton Aimant seulement pour un outil de forme sur une page avec grille", () => {
+    const { container, tab } = renderApp();
+    press({ key: "g", code: "KeyG", altKey: true });
+    expect(tab.engine.toggleMagnet).toHaveBeenCalledTimes(1);
+    tab.emit({ tool: "rect" });
+    expect(container.querySelector("[data-magnet]")).toBeNull();
+    tab.emit({ tool: "rect", magnet: true });
+    const magnet = container.querySelector<HTMLButtonElement>("button[data-magnet]");
+    expect([magnet?.getAttribute("aria-label"), magnet?.getAttribute("aria-pressed")]).toEqual(["Aimant", "true"]);
+    click(magnet);
+    expect(tab.engine.toggleMagnet).toHaveBeenCalledTimes(2);
+    tab.emit({ tool: "pen", magnet: true });
+    expect(container.querySelector("[data-magnet]")).toBeNull();
   });
 });
 

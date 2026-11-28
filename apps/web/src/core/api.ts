@@ -72,6 +72,10 @@ export type Command =
   /** OG23 (DA-2) : aligner, répartir, retourner, tourner les `ids` (une même page) en une étape ; groupe extérieur
    *  touché = tous ses membres ; ids vides : aucune étape ; `how` inconnu : `arrangeUnknown(how)`. */
   | { readonly type: "Arrange"; readonly ids: readonly string[]; readonly how: ArrangeHow }
+  /** OG33 (lot 2b, choix 3) : tourne les `ids` d'`angle` degrés (sens horaire à l'écran) autour du centre de leurs boîtes
+   *  d'accroche, en une étape ; portée et groupes comme `Arrange` (texte, tableau, média, objet 3D : place seule) ;
+   *  flèches liées suivies dans la même étape ; angle nul modulo 360 : aucune étape ; non fini : « matrice invalide ». */
+  | { readonly type: "Rotate"; readonly ids: readonly string[]; readonly angle: number }
   /** OG11 : `look` écrit dans la même étape, assaini comme le cœur (`Look::sanitized`) ; nombres hors bornes : « style invalide ». */
   | { readonly type: "CommitStroke"; readonly page: string; readonly points: Float32Array; readonly style: StrokeStyle; readonly look?: Look; readonly cell?: CellLink }
   | { readonly type: "Erase"; readonly page: string; readonly path: Float32Array; readonly radius: number; readonly mode: EraseMode }
@@ -100,6 +104,9 @@ export type Command =
   /** OG12 lot 2a (n° 34, H5) : rectangle, losange ou ellipse convertis en place (même id) en ligne fermée, une étape ;
    *  `roundness` retiré ; refus `BadShape` (ligne, flèche, boîte nulle) ; change.ids = [id]. */
   | { readonly type: "ShapeToPolygon"; readonly id: string }
+  /** OG33 (lot 2b, choix 8) : texte d'un rectangle, d'un losange ou d'une ellipse, une étape ; vide : clé retirée ; même
+   *  texte : aucune étape ; refus, dans l'ordre : `BadText` (> 10 000 caractères), élément inconnu, `BadShape`. */
+  | { readonly type: "SetShapeLabel"; readonly id: string; readonly label: string }
   | {
       readonly type: "SetText";
       readonly page: string;
@@ -207,12 +214,14 @@ export type Command =
   | { readonly type: "SplitTableCell"; readonly id: string; readonly row: string; readonly col: string }
   /** C10b (F9) : shade = couleur, null retire (révéler, retirer l'ombrage). */
   | { readonly type: "SetTableShade"; readonly id: string; readonly from: CellIds; readonly to: CellIds; readonly shade: string | null }
-  /** personnalisation-3 (D3) : tailles, suivi, matrice composée sur ids, cell posé (null : retiré) ; une étape. */
-  | { readonly type: "PlaceInCell"; readonly ids: readonly string[]; readonly matrix: Matrix; readonly cell: CellLink | null; readonly sizes: readonly LineSize[] }
+  /** personnalisation-3 (D3) : tailles, suivi, matrice composée sur ids, cell posé (null : retiré) ; une étape. OG79 :
+   *  `boxWidth` (fini > 0, sinon `badText`) devient la largeur de boîte des textes de `ids`, dans la même étape. */
+  | { readonly type: "PlaceInCell"; readonly ids: readonly string[]; readonly matrix: Matrix; readonly cell: CellLink | null; readonly sizes: readonly LineSize[]; readonly boxWidth?: number }
   /** personnalisation-3 (D4) : tailles par id, objets liés suivis ; une étape. */
   | { readonly type: "SetTableLineSizes"; readonly id: string; readonly cols: readonly (readonly [string, number])[]; readonly rows: readonly (readonly [string, number])[] }
-  /** personnalisation-3 (T7) : `fit` "shrink" écrit, "grow" retire ; `header` true écrit, false retire ; une étape. */
-  | { readonly type: "SetTableOptions"; readonly id: string; readonly fit?: "grow" | "shrink"; readonly header?: boolean }
+  /** personnalisation-3 (T7) : `fit` "shrink" écrit, "grow" retire ; `header` true écrit, false retire ; une étape. OG79
+   *  (HS9) : `rows`, hauteurs de lignes par id écrites dans la même étape, objets liés suivis. */
+  | { readonly type: "SetTableOptions"; readonly id: string; readonly fit?: "grow" | "shrink"; readonly header?: boolean; readonly rows?: readonly (readonly [string, number])[] }
   /** personnalisation-3 (T9) : l'image logée `from` devient le fond de la case et quitte la page ; null retire le fond ; une étape. */
   | { readonly type: "SetCellImage"; readonly id: string; readonly row: string; readonly col: string; readonly from: string | null }
   /** personnalisation-3 (suite OG32, DS1) : une clé de case ou la liste `accept` des colonnes ; une étape. */
@@ -257,6 +266,8 @@ export interface ShapeData {
   /** OG12 lot 2a (n° 34) : ligne fermée, du dernier sommet vers le départ (jamais répété, DA-1) ; absent = ouverte,
    *  jamais écrit à false (GC8) ; lu sur `shape: "line"` seulement. */
   readonly polygon?: true;
+  /** OG33 : texte d'un rectangle, d'un losange ou d'une ellipse ; absent : aucun ; jamais vide. */
+  readonly label?: string;
 }
 export type LinkDir = "up" | "down" | "left" | "right";
 /** OG12 (n° 17) : cible d'accroche ; `anchors` = 4 ancres monde, ordre `ANCHOR_RATIOS`. */
@@ -511,6 +522,8 @@ export interface CoreDocument {
   free(): void;
   /** Point aimanté de la page (G6) ; null sans grille, magnétisme coupé, aucun niveau qui accroche ou page inconnue. */
   snapPoint(page: string, x: number, y: number): readonly [number, number] | null;
+  /** OG69 (G5) : boîte d'accroche (G7) : boîte géométrique d'une forme, sans l'épaisseur du trait ; null sans élément. */
+  snapBox(ids: readonly string[]): Bounds | null;
   /** Déplacement aimanté depuis le déplacement brut (G7) ; brut sans grille, sans magnétisme ou sans élément. */
   snapDelta(page: string, ids: readonly string[], dx: number, dy: number): readonly [number, number];
   /** Lignes visibles de la grille dans `rect` (monde), familles sous `minStep` et points sous `minDotStep` sautés (G9). */
@@ -690,4 +703,7 @@ export interface LevelLines {
 export interface GridLines {
   readonly above: boolean;
   readonly levels: readonly LevelLines[];
+  /** OG69 (G3) : rangs dans `GridView.levels` des niveaux dont une famille est sautée, plus fine que le pas minimal ;
+   *  absent : rien de sauté. */
+  readonly skipped?: readonly number[];
 }

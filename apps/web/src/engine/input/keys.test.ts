@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { appShortcut, arrangeKey, cellKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
+import { appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -231,6 +231,9 @@ describe("tableKey (H12)", () => {
   it("tableKey : Alt+flèches seules ; avec Ctrl, Maj, Cmd, sans Alt, en saisie ou en composition : null", () => {
     const a = (key: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, code: key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: true, isComposing: false, target: null, ...o });
     expect(tableKey(a("a", { code: "KeyA" }))).toBe("fit-content");
+    expect(tableKey(a("t", { code: "KeyT" }))).toBe("sort-asc");
+    expect(tableKey(a("T", { code: "KeyT", shiftKey: true }))).toBe("sort-desc");
+    expect(tableKey(a("t", { code: "KeyT", ctrlKey: true }))).toBeNull();
     expect(tableKey(a("ArrowRight"))).toBe("col-wider");
     expect(tableKey(a("ArrowLeft"))).toBe("col-narrower");
     expect(tableKey(a("ArrowDown"))).toBe("row-taller");
@@ -250,6 +253,13 @@ describe("tableKey TB2", () => {
     expect(tableKey(a())).toBe("header-toggle");
     expect(tableKey(a({ shiftKey: true }))).toBeNull();
     expect(tableKey(a({ ctrlKey: true }))).toBeNull();
+  });
+  it("tableKey : Alt+O (lu par code) ouvre ou referme le cache, sans Maj ni Ctrl", () => {
+    const o = (x: Partial<KeyLike> = {}): KeyLike => ({ key: "o", code: "KeyO", ctrlKey: false, metaKey: false, shiftKey: false, altKey: true, isComposing: false, target: null, ...x });
+    expect(tableKey(o())).toBe("shade-open-toggle");
+    expect(tableKey(o({ key: "ø" }))).toBe("shade-open-toggle");
+    expect(tableKey(o({ shiftKey: true }))).toBeNull();
+    expect(tableKey(o({ ctrlKey: true }))).toBeNull();
   });
 });
 
@@ -323,6 +333,14 @@ describe("arrangeKey (OG23, déc. 24)", () => {
     expect(arrangeKey(k("ArrowLeft", { altKey: true, shiftKey: true, target: { tagName: "CANVAS" } }))).toBe("align-left");
     expect(arrangeKey(k("ArrowLeft", { altKey: true, shiftKey: true, target: null }))).toBe("align-left");
   });
+  it("enterAction : Entrée sur un contrôle (bouton, radio, case de grille) : faux ; sur la scène : vrai (OG33)", () => {
+    const role = (r: string) => ({ tagName: "DIV", getAttribute: (n: string) => (n === "role" ? r : null) });
+    for (const target of [{ tagName: "BUTTON" }, { tagName: "INPUT", type: "radio" }, role("radio"), role("gridcell")]) {
+      expect(enterAction(k("Enter", { target })), JSON.stringify(target)).toBe(false);
+    }
+    expect(enterAction(k("Enter", { target: { tagName: "CANVAS" } }))).toBe(true);
+    expect(enterAction(k("Enter"))).toBe(true);
+  });
   it("nudgeKey : une flèche seule sur un bouton ou un contrôle ne pousse rien (inchangé)", () => {
     expect(nudgeKey(k("ArrowLeft", { target: { tagName: "BUTTON" } }))).toBeNull();
     expect(nudgeKey(k("ArrowLeft", { target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "radio" : null) } }))).toBeNull();
@@ -381,6 +399,7 @@ describe("fusion OG23 × OG26 : touches de l'outil Tableau et Disposer disjointe
   const table: KeyLike[] = [
     ...["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((a) => k(a, { code: a, altKey: true })),
     k("e", { code: "KeyE", altKey: true }),
+    k("o", { code: "KeyO", altKey: true }),
     k("a", { code: "KeyA", altKey: true }),
     k("f", { code: "KeyF", altKey: true }),
     k("i", { code: "KeyI", altKey: true }),
@@ -389,6 +408,8 @@ describe("fusion OG23 × OG26 : touches de l'outil Tableau et Disposer disjointe
     k("C", { code: "KeyC", altKey: true, shiftKey: true }),
     k("M", { code: "KeyM", altKey: true, shiftKey: true }),
     k("b", { code: "KeyB", altKey: true }),
+    k("t", { code: "KeyT", altKey: true }),
+    k("T", { code: "KeyT", altKey: true, shiftKey: true }),
     k("B", { code: "KeyB", altKey: true, shiftKey: true }),
     ...["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((a) => k(a, { code: a, ctrlKey: true, shiftKey: true })),
   ];
@@ -464,5 +485,42 @@ describe("lettres des outils", () => {
     expect(toolKey(k("r", { shiftKey: true }))).toBeNull();
     expect(toolKey(k("r", { isComposing: true }))).toBeNull();
     expect(toolKey(k("r", { target: { tagName: "INPUT", type: "text" } }))).toBeNull();
+  });
+});
+
+describe("rotateKey (OG33 lot 2b, choix 6)", () => {
+  it("rotateKey : Alt+T 15°, Alt+Maj+T −15°, lettre lue par code (Option+T = « † »)", () => {
+    expect(rotateKey(k("†", { code: "KeyT", altKey: true }))).toBe(15);
+    expect(rotateKey(k("ˇ", { code: "KeyT", altKey: true, shiftKey: true }))).toBe(-15);
+  });
+  it("rotateKey : Ctrl, sans Alt, autre lettre ou cible éditable : null", () => {
+    expect(rotateKey(k("t", { code: "KeyT", altKey: true, ctrlKey: true }))).toBeNull();
+    expect(rotateKey(k("t", { code: "KeyT" }))).toBeNull();
+    expect(rotateKey(k("r", { code: "KeyR", altKey: true }))).toBeNull();
+    expect(rotateKey(k("†", { code: "KeyT", altKey: true, target: { tagName: "INPUT" } }))).toBeNull();
+  });
+});
+
+describe("gridKey (OG69, G4 et G5 ; HE5 levée)", () => {
+  it("Ctrl+' bascule la grille, Ctrl+Maj+' ouvre le Créateur, en QWERTY comme en AZERTY ; Cmd sous macOS", () => {
+    expect(gridKey(k("'", { ctrlKey: true, code: "Quote" }))).toBe("grid-toggle");
+    expect(gridKey(k("'", { metaKey: true, code: "Digit4" }))).toBe("grid-toggle");
+    expect(gridKey(k('"', { ctrlKey: true, shiftKey: true, code: "Quote" }))).toBe("grid");
+    expect(gridKey(k("4", { ctrlKey: true, shiftKey: true, code: "Digit4" }))).toBe("grid");
+    expect(gridKey(k("4", { ctrlKey: true, code: "Digit4" }))).toBeNull();
+    expect(gridKey(k("'", {}))).toBeNull();
+    // QWERTZ : l'apostrophe est Maj+# : elle bascule ; Ctrl+ù (AZERTY, code Quote) ne fait rien.
+    expect(gridKey(k("'", { ctrlKey: true, shiftKey: true, code: "Backslash" }))).toBe("grid-toggle");
+    expect(gridKey(k("ù", { ctrlKey: true, code: "Quote" }))).toBeNull();
+    expect(gridKey(k("Dead", { ctrlKey: true, code: "Quote" }))).toBe("grid-toggle");
+  });
+  it("Alt+G bascule l'aimant (lu par code : Option+G donne « © ») ; jamais avec Ctrl ou Maj, ni dans un champ", () => {
+    expect(gridKey(k("g", { altKey: true, code: "KeyG" }))).toBe("magnet");
+    expect(gridKey(k("©", { altKey: true, code: "KeyG" }))).toBe("magnet");
+    expect(gridKey(k("g", { altKey: true, shiftKey: true, code: "KeyG" }))).toBeNull();
+    expect(gridKey(k("g", { altKey: true, ctrlKey: true, code: "KeyG" }))).toBeNull();
+    const field = { tagName: "INPUT", type: "text" } as KeyLike["target"];
+    expect(gridKey(k("g", { altKey: true, code: "KeyG", target: field }))).toBeNull();
+    expect(gridKey(k("'", { ctrlKey: true, code: "Quote", target: field }))).toBeNull();
   });
 });

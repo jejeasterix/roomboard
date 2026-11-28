@@ -15,6 +15,7 @@ import { EMPTY_OVERLAY, type EditOverlay } from "./render/overlay";
 import type { GridPreview, ImagePreview, LiveLayer, PageView, Renderer } from "./render/renderer";
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
+import { createEraserTool } from "./tools/eraser";
 import { createSelectTool } from "./tools/select";
 import { createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
@@ -163,6 +164,43 @@ const key = (k: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
 });
 
 describe("createEngine", () => {
+  it("OG41 gomme : un annuler rend traits et objets (D5, effet de bord 3)", () => {
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const rect = engine.run({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: PEN, fill: "#facc15" })?.ids[0] ?? "";
+    engine.run({ type: "CommitStroke", page, points: new Float32Array([400, 50, 0.5, 400, 150, 0.5, 400, 250, 0.5]), style: PEN });
+    const cam = engine.camera();
+    const at = (x: number, y: number): InputSample => {
+      const [sx, sy] = worldToScreen(cam, x, y);
+      return { x: sx, y: sy, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 };
+    };
+    engine.sink.begin(1, "eraser", [at(50, 150)]);
+    engine.sink.extend(1, [at(450, 150)], []);
+    engine.sink.close(1, "end");
+    expect(doc.element(rect)).toBeNull();
+    engine.undo();
+    expect(doc.element(rect)?.kind).toBe("shape");
+    expect(doc.elementIdsOfKind(page, "stroke")).toHaveLength(1);
+    engine.redo();
+    expect(doc.element(rect)).toBeNull();
+  });
+
+  it("OG41 gomme : un appui dans le vide n'écrit rien, ni version ni étape d'annulation (D38)", () => {
+    const doc = fakeCore.blank();
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    const version = doc.version();
+    const canUndo = engine.state().canUndo;
+    engine.sink.begin(1, "eraser", [{ x: 600, y: 300, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }]);
+    engine.sink.close(1, "end");
+    expect(doc.version()).toBe(version);
+    expect(engine.state().canUndo).toBe(canUndo);
+    expect(doc.canUndo()).toBe(false);
+  });
+
   it("redraw : une scène de plus à l'image suivante (bitmap arrivé)", () => {
     const { engine, frames, renderer } = setup();
     engine.resize(800, 600, 1);
@@ -177,7 +215,6 @@ describe("createEngine", () => {
     const { doc, engine } = setup();
     expect(engine.state()).toMatchObject({
       tool: "pen",
-      eraserMode: "partial",
       canUndo: false,
       canRedo: false,
       elementCount: 0,
@@ -1014,6 +1051,26 @@ describe("createEngine", () => {
     expect(renderer.scenes.length).toBe(n + 2);
   });
 
+  it("OG69 (G3, G5) : gridTooFine suit le zoom ; toggleMagnet bascule grid.snap en une étape ; state().magnet absent sans grille", () => {
+    const { doc, engine } = setup();
+    engine.resize(800, 600, 1);
+    const page = engine.state().page;
+    const level = { kind: "squares", spacingX: 4, spacingY: 4, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: true, visible: true };
+    const fine = { visible: true, snap: true, above: false, levels: [level] };
+    // Pas de 4 : sous les 4 px de l'écran au zoom d'ajustement (< 1), vu à 4 px au zoom 1.
+    expect(engine.camera().zoom).toBeLessThan(1);
+    expect(engine.gridTooFine(fine)).toBe(true);
+    expect(engine.gridTooFine({ ...fine, levels: [{ ...level, spacingX: 80, spacingY: 80 }] })).toBe(false);
+    expect(engine.gridTooFine(null)).toBe(false);
+    expect(engine.state().magnet).toBeUndefined();
+    expect(engine.toggleMagnet()).toBe(false);
+    engine.run({ type: "SetGrid", page, grid: { ...fine, levels: [{ ...level, spacingX: 40, spacingY: 40 }] } });
+    expect(engine.state().magnet).toBe(true);
+    const v = doc.version();
+    expect(engine.toggleMagnet()).toBe(true);
+    expect([engine.state().magnet, doc.version()]).toEqual([false, v + 1]);
+  });
+
   it("switchTo coupe l'aperçu (E8) : page changée → setGridPreview(null), une seule fois", () => {
     const { engine, renderer } = setup();
     const p = engine.state().page;
@@ -1369,6 +1426,40 @@ describe("moteur — C10b (F29, F14)", () => {
     expect([engine.state().tableMerges, engine.state().tableShades]).toEqual([1, 2]);
   });
 
+  it("S12 : tableOpens : compte les caches ouverts de la page montrée (boucle tableCounts)", () => {
+    const { doc, engine } = setup();
+    const page = doc.pageIds()[0] ?? "";
+    const base = tableEl("a", false, 2);
+    const el: ElementView = base.kind === "table" ? { ...base, table: { ...base.table, cells: base.table.cells.map((c, i) => (i === 0 ? { ...c, open: true as const } : c)) } } : base;
+    const realIds = doc.elementIds.bind(doc);
+    const realEl = doc.element.bind(doc);
+    doc.elementIds = (p) => (p === page ? [...realIds(p), "a"] : realIds(p));
+    const realKind = doc.elementIdsOfKind.bind(doc);
+    doc.elementIdsOfKind = (p, k) => (p === page && k === "table" ? [...realKind(p, k), "a"] : realKind(p, k));
+    doc.element = (id) => (id === "a" ? el : realEl(id));
+    engine.run({ type: "AddPage", after: page });
+    expect([engine.state().tableShades, engine.state().tableOpens]).toEqual([2, 1]);
+  });
+
+  it("C4 (HS7) : tableOpens : une case « ouverte » sans ombrage n'est pas un cache ouvert", () => {
+    const { doc, engine } = setup();
+    const page = doc.pageIds()[0] ?? "";
+    const base = tableEl("a", false, 2);
+    if (base.kind !== "table") throw new Error("tableau");
+    const first = base.table.cells[0];
+    if (first === undefined) throw new Error("case");
+    const cells = [...base.table.cells.map((c, i) => (i === 0 ? { ...c, open: true as const } : c)), { ...first, row: "zz", col: "zz", shade: null, open: true as const }];
+    const el: ElementView = { ...base, table: { ...base.table, cells } };
+    const realIds = doc.elementIds.bind(doc);
+    const realEl = doc.element.bind(doc);
+    doc.elementIds = (p) => (p === page ? [...realIds(p), "a"] : realIds(p));
+    const realKind = doc.elementIdsOfKind.bind(doc);
+    doc.elementIdsOfKind = (p, k) => (p === page && k === "table" ? [...realKind(p, k), "a"] : realKind(p, k));
+    doc.element = (id) => (id === "a" ? el : realEl(id));
+    engine.run({ type: "AddPage", after: page });
+    expect([engine.state().tableShades, engine.state().tableOpens]).toEqual([2, 1]);
+  });
+
   it("OE23 (Q7) : tableMerges, tableShades : seule la vue des candidats « table » est lue, jamais celle d'un trait", () => {
     const { doc, engine } = setup();
     const page = doc.pageIds()[0] ?? "";
@@ -1434,6 +1525,10 @@ function fakeTextTool(ctx: ToolContext, log: string[]) {
     },
     formatState: () => fmt,
     formatChanged: () => ctx.stateChanged?.(),
+    openLabel: (id) => {
+      log.push(`text.openLabel ${id}`);
+      return true;
+    },
   };
   return {
     tool,
@@ -3073,12 +3168,25 @@ describe("OG23 T8 : pipette de scène", () => {
 });
 
 describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt tardif, survol", () => {
+  it("Alt+T tourne la sélection de 15°, une étape ; sans sélection : la touche passe", () => {
+    const { engine, rect, doc } = og12();
+    const id = rect(100, 100, 200, 200);
+    expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(false);
+    engine.select([id]);
+    expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+    expect(doc.element(id)!.transform[1]).toBeCloseTo(Math.sin(Math.PI / 12), 9);
+    doc.undo();
+    expect([...doc.element(id)!.transform.slice(0, 4)]).toEqual([1, 0, 0, 1]);
+    expect(engine.key(key("ˇ", { altKey: true, shiftKey: true, code: "KeyT" }))).toBe(true);
+    expect(doc.element(id)!.transform[1]).toBeCloseTo(-Math.sin(Math.PI / 12), 9);
+  });
   function og12() {
     const doc = fakeCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
     let seen: ToolContext | null = null;
+    const textLog: string[] = [];
     const tools: ToolFactories = {
       pen: (ctx) => {
         seen = ctx;
@@ -3090,6 +3198,7 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
         return select;
       },
       shape: (ctx, kind, style) => createShapeTool(ctx, kind, style),
+      text: (ctx) => fakeTextTool(ctx, textLog).tool,
     };
     const engine = createEngine({ doc, renderer, frames, tools });
     const page = engine.state().page;
@@ -3117,7 +3226,7 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
       engine.sink.begin(pointerId, "select", [{ ...sample, x, y, t }]);
       engine.sink.close(pointerId, "end");
     };
-    return { doc, frames, renderer, engine, page, rect, line, ctx, sel, pointsOf, tap };
+    return { doc, frames, renderer, engine, page, rect, line, ctx, sel, pointsOf, tap, textLog };
   }
 
   it("Ctrl+Entrée : Modifier les points sur la flèche seule sélectionnée ; l'outil reste Sélection, la sélection est gardée", () => {
@@ -3128,6 +3237,43 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     expect(engine.state()).toMatchObject({ lineEditing: id, tool: "select", selection: [id], linePointsSelected: 0 });
     expect(engine.key(key("Escape"))).toBe(true);
     expect(engine.state()).toMatchObject({ lineEditing: null, tool: "select", selection: [id] });
+  });
+
+  it("Entrée sur une forme : son texte (OG33, choix 9)", () => {
+    const { engine, rect, textLog } = og12();
+    const id = rect(300, 300, 400, 350);
+    engine.select([id]);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(textLog).toEqual([`text.openLabel ${id}`]);
+    expect(engine.state().tool).toBe("text");
+  });
+
+  it("Entrée sur un losange de 60 px, trop étroit pour un texte : rien ne change, la touche passe (C5, constat 1)", () => {
+    const { engine, doc, page, textLog } = og12();
+    const id = doc.apply({ type: "AddShape", page, shape: "diamond", x0: 300, y0: 300, x1: 360, y1: 360, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    engine.select([id]);
+    expect(engine.key(key("Enter"))).toBe(false);
+    expect(textLog).toEqual([]);
+    expect(engine.state().tool).toBe("select");
+  });
+
+  it("Entrée sur ce losange agrandi ×4 : la boîte se prend en monde, son texte s'ouvre (C5, constat 4)", () => {
+    const { engine, doc, page, textLog } = og12();
+    const id = doc.apply({ type: "AddShape", page, shape: "diamond", x0: 0, y0: 0, x1: 60, y1: 60, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    doc.apply({ type: "Transform", ids: [id], matrix: [4, 0, 0, 4, 0, 0] });
+    engine.select([id]);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(textLog).toEqual([`text.openLabel ${id}`]);
+    expect(engine.state().tool).toBe("text");
+  });
+
+  it("Entrée sur une ligne : la touche passe ; Entrée sur un bouton qui a le focus : le bouton agit, le texte de la forme ne s'ouvre pas", () => {
+    const { engine, rect, line, textLog } = og12();
+    engine.select([line()]);
+    expect(engine.key(key("Enter"))).toBe(false);
+    engine.select([rect(300, 300, 400, 350)]);
+    expect(engine.key(key("Enter", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(textLog).toEqual([]);
   });
 
   it("Ctrl+Entrée : flèche coudée, rien ; sans sélection unique, la touche passe", () => {

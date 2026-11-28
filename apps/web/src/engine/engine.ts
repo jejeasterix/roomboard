@@ -5,7 +5,7 @@
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
-import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type EraseMode, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
@@ -13,13 +13,15 @@ import type { InputSample } from "./input/sampler";
 import { selectionUnits, viewsOf, type GroupedView } from "./groups";
 import type { ArrangeHow } from "../core/arrange";
 import { stepTarget, wholeUnits } from "../app/layer-list";
-import { arrangeKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
+import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, type LookPatch } from "../core/look";
 import { isBoxShape, isSegment } from "../core/shapes";
+import { labelPlacement } from "../core/shape-label";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
 import { linkedCopy } from "./tools/line-points";
 import { mergeOverlays, overlayKey, EMPTY_OVERLAY } from "./render/overlay";
+import { MIN_DOT_PX, MIN_GRID_PX } from "./render/grid-paint";
 import type { FormatAction, FormatState } from "./rich-edit";
 import type { Renderer } from "./render/renderer";
 import { validColor } from "../core/rich-text";
@@ -35,7 +37,6 @@ import { NO_LIVE, type GestureTool, type LeaveReason, type LivePart, type Select
 
 export interface EngineState {
   readonly tool: ToolChoice;
-  readonly eraserMode: EraseMode;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly page: string;
@@ -59,6 +60,8 @@ export interface EngineState {
   /** C10b (F29) : zones fusionnées et cellules ombrées de tous les tableaux de la page montrée, quel que soit l'outil. */
   readonly tableMerges: number;
   readonly tableShades: number;
+  /** personnalisation-3 (DS3) : caches ouverts de la page montrée (`#stage[data-table-opens]`). */
+  readonly tableOpens: number;
   /** État de la barre de format (C7b, R15) : saisie ouverte de l'outil Texte ou Tableau actif ; null sinon. */
   readonly textFormat: FormatState | null;
   /** Couleur du pot (C6a, D16) ; null = « Aucune ». Facultative (PC5) : le moteur la publie toujours. */
@@ -84,6 +87,8 @@ export interface EngineState {
   readonly version: number;
   /** Dernier refus du cœur (message lisible), effacé à la commande réussie suivante. */
   readonly error: string | null;
+  /** OG69 (G5) : aimant de la grille de la page montrée (`grid.snap`) ; absent : page sans grille. */
+  readonly magnet?: boolean;
 }
 
 /** Molette en px CSS relatifs à la zone de dessin (deltas déjà ramenés en px par la page). */
@@ -98,7 +103,7 @@ export interface WheelInput {
 export interface ToolFactories {
   /** OG11 : le style courant (`ItemStyle` étend la couleur et l'épaisseur du stylo). */
   pen(ctx: ToolContext, style: () => ItemStyle): GestureTool;
-  eraser(ctx: ToolContext, mode: () => EraseMode): GestureTool;
+  eraser(ctx: ToolContext): GestureTool;
   /** Outils d'édition (lot 4) ; absents : outils inertes (tests du moteur, amorce partielle). */
   select?(ctx: ToolContext): SelectionTool;
   shape?(ctx: ToolContext, kind: ShapeKind, style: () => ItemStyle): GestureTool;
@@ -210,7 +215,6 @@ export interface Engine {
   readonly view: ViewSink;
   tool(): ToolChoice;
   setTool(t: ToolChoice): void;
-  setEraserMode(m: EraseMode): void;
   run(cmd: Command): Change | null;
   /** T37 : plusieurs commandes d'un même changement, une seule étape d'annulation (un annuler les défait toutes, un
    *  rétablir les refait) ; une seule émission. Liste vide : null. Une commande refusée arrête la suite (erreur de l'état). */
@@ -281,6 +285,10 @@ export interface Engine {
   previewGrid(grid: GridView | null): void;
   /** Fin de l'aperçu : la grille du document revient ; sans aperçu, rien. Changer de page la coupe aussi (E8). */
   endGridPreview(): void;
+  /** OG69 (G3) : vrai si le cœur saute un niveau de `grid` sur la page montrée, trop dense au zoom courant. */
+  gridTooFine(grid: GridView | null): boolean;
+  /** OG69 (G5) : bascule l'aimant de la grille de la page montrée (un `SetGrid`, une étape) ; faux sans grille. */
+  toggleMagnet(): boolean;
   /** C5 (DAI4) : séance de retouche de l'image `id` de la page montrée (une seule à la fois) ; null si ce n'en est pas une. */
   editImage(id: string): ImageEdit | null;
   /** C15 (X23, PC2) : séance d'orbite de l'élément `id` de la page montrée (une seule séance modale : ferme la retouche
@@ -417,6 +425,7 @@ function inertText(): TextTool {
     composing: () => false,
     compositionStart() {},
     compositionEnd() {},
+    openLabel: () => false,
     requestCommit() {},
     format() {},
     formatState: () => null,
@@ -514,7 +523,6 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OG12 T11 : cible surlignée du dernier calque peint (`overlay.bind`). */
   let bindHint: string | null = null;
   let lastOverlay = overlayKey(EMPTY_OVERLAY);
-  let eraserMode: EraseMode = "partial";
   let error: string | null = null;
   /** T18 : élément dont l'éditeur de lien est ouvert ; retombe à null dès qu'il n'est plus l'unique sélection. */
   let linkEditing: string | null = null;
@@ -537,19 +545,21 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Comptes de `#stage[data-table-merges|data-table-shades]` (F29), recalculés quand la version ou la page change (PC12).
    *  OE23 (Q7) : seuls les candidats `table` (kind brut) sont lus, chacun confirmé par sa vue (un mal formé est `unknown`). */
-  let counted = { key: "", merges: 0, shades: 0 };
-  const tableCounts = (): { readonly merges: number; readonly shades: number } => {
+  let counted = { key: "", merges: 0, shades: 0, opens: 0 };
+  const tableCounts = (): { readonly merges: number; readonly shades: number; readonly opens: number } => {
     const key = `${pageId}|${doc.version()}`;
     if (counted.key !== key) {
       let merges = 0;
       let shades = 0;
+      let opens = 0;
       for (const id of doc.elementIdsOfKind(pageId, "table")) {
         const el = doc.element(id);
         if (el?.kind !== "table") continue;
         merges += el.table.merges.length;
         shades += el.table.cells.filter((c) => c.shade !== null).length;
+        opens += el.table.cells.filter((c) => c.open === true && c.shade != null).length;
       }
-      counted = { key, merges, shades };
+      counted = { key, merges, shades, opens };
     }
     return counted;
   };
@@ -590,6 +600,14 @@ export function createEngine(deps: EngineDeps): Engine {
     run({ type: "Arrange", ids, how });
     return doc.version() !== version;
   }
+  /** OG33 (lot 2b, choix 6) : tourne la sélection de `deg` degrés (sens horaire à l'écran) ; une `Rotate`, une étape. */
+  function rotateSelection(deg: number): boolean {
+    const ids = selectedBlock();
+    if (ids.length === 0) return false;
+    const version = doc.version();
+    run({ type: "Rotate", ids, angle: deg });
+    return doc.version() !== version;
+  }
   /** OG23 : déplace la sélection de (dx, dy) unités de scène, quel que soit le zoom ; une `Transform`, une étape. */
   function nudge(dx: number, dy: number): boolean {
     if (selectTool.selection().length === 0) return false;
@@ -613,7 +631,6 @@ export function createEngine(deps: EngineDeps): Engine {
     const units = sel.length === 0 ? { units: 0, grouped: false } : selectionUnits(sel, selectedViews());
     return {
       tool,
-      eraserMode,
       canUndo: doc.canUndo(),
       canRedo: doc.canRedo(),
       page: pageId,
@@ -629,6 +646,7 @@ export function createEngine(deps: EngineDeps): Engine {
       tableCell: tableTool.cellState(),
       tableMerges: tableCounts().merges,
       tableShades: tableCounts().shades,
+      tableOpens: tableCounts().opens,
       textFormat: tool === "text" ? textTool.formatState() : tool === "table" ? tableTool.formatState() : null,
       fillColor,
       fillTolerance,
@@ -641,6 +659,7 @@ export function createEngine(deps: EngineDeps): Engine {
       elementCount: doc.elementIds(pageId).length,
       version: doc.version(),
       error,
+      ...(pageView?.grid ? { magnet: pageView.grid.snap } : {}),
     };
   }
 
@@ -900,6 +919,7 @@ export function createEngine(deps: EngineDeps): Engine {
     page: () => pageId,
     camera: () => camera,
     run,
+    runAll,
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
@@ -909,6 +929,13 @@ export function createEngine(deps: EngineDeps): Engine {
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
+    editText: (id) => void editShapeText(id),
+    labelDone: (id) => {
+      engine.setTool("select");
+      selectTool.setSelection([id]);
+      requestScene();
+      emit();
+    },
   };
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
@@ -917,10 +944,19 @@ export function createEngine(deps: EngineDeps): Engine {
   const textToolStyle = (): TextStyle => ({ ...textStyle(), size: item.fontSize, ...(item.font !== "default" ? { font: item.font } : {}) });
   const tableTool: TableTool = deps.tools.table?.(ctx, textStyle) ?? inertTable();
   const textTool: TextTool = deps.tools.text?.(ctx, textToolStyle) ?? inertText();
+  /** OG33 (choix 9) : texte d'un rectangle, d'un losange ou d'une ellipse de la page montrée, par l'outil Texte. */
+  function editShapeText(id: string): boolean {
+    const v = doc.element(id);
+    if (v?.kind !== "shape" || !isBoxShape(v.shape.shape) || !doc.elementIds(pageId).includes(id)) return false;
+    // C5 : forme trop étroite (en monde) pour un texte : rien ne change, l'outil reste et la touche passe.
+    if (labelPlacement(v.shape, v.transform) === null) return false;
+    if (tool !== "text") engine.setTool("text");
+    return textTool.openLabel(id);
+  }
   const shapeTool = (k: ShapeKind): GestureTool => deps.tools.shape?.(ctx, k, () => item) ?? inertTool();
   const tools: Record<DrawTool, GestureTool> = {
     pen: deps.tools.pen(ctx, () => item),
-    eraser: deps.tools.eraser(ctx, () => eraserMode),
+    eraser: deps.tools.eraser(ctx),
     select: selectTool,
     rect: shapeTool("rect"),
     ellipse: shapeTool("ellipse"),
@@ -1233,10 +1269,6 @@ export function createEngine(deps: EngineDeps): Engine {
       }
       emit();
     },
-    setEraserMode(m) {
-      eraserMode = m;
-      emit();
-    },
     run,
     runAll,
     group,
@@ -1372,6 +1404,12 @@ export function createEngine(deps: EngineDeps): Engine {
           arrange(how);
           return true;
         }
+        // OG33 (lot 2b) : Alt+T / Alt+Maj+T, 15° ; pas pendant « Modifier les points ».
+        const turn = lineEditor === null ? rotateKey(e) : null;
+        if (turn !== null) {
+          rotateSelection(turn);
+          return true;
+        }
         // Lot 2a (L8) : pendant « Modifier les points », les flèches ne déplacent pas la sélection entière.
         const step = lineEditor === null ? nudgeKey(e) : null;
         if (step !== null) {
@@ -1413,6 +1451,11 @@ export function createEngine(deps: EngineDeps): Engine {
       if (lineEditor !== null && edit === "escape") {
         exitLineEdit();
         return true;
+      }
+      // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte.
+      if (enterAction(e) && lineEditor === null && tool === "select" && (imageEdit === null || imageEdit.mode() === "idle")) {
+        const sel = selectTool.selection();
+        if (sel.length === 1 && editShapeText(sel[0]!)) return true;
       }
       const dir = linkedKey(e);
       if (dir !== null) return engine.addLinked(dir);
@@ -1576,6 +1619,16 @@ export function createEngine(deps: EngineDeps): Engine {
       if (!previewing) return;
       stopPreview();
       requestScene();
+    },
+    gridTooFine(grid) {
+      if (grid === null) return false;
+      // Seuils de l'écran (`grid-cache.ts`) ; le saut ne dépend que du pas : un carré d'une unité suffit.
+      const lines = doc.gridLinesOf(pageId, grid, { x0: 0, y0: 0, x1: 1, y1: 1 }, MIN_GRID_PX / camera.zoom, MIN_DOT_PX / camera.zoom);
+      return (lines?.skipped?.length ?? 0) > 0;
+    },
+    toggleMagnet() {
+      const grid = doc.page(pageId)?.grid ?? null;
+      return grid !== null && run({ type: "SetGrid", page: pageId, grid: { ...grid, snap: !grid.snap } }) !== null;
     },
     editImage(id) {
       if (doc.element(id)?.kind !== "image" || !doc.elementIds(pageId).includes(id)) return null;

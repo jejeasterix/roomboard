@@ -45,17 +45,22 @@ grep -q "scripts/essais/reglages-design-navigateur.mjs" scripts/verifier.sh || k
 grep -q "scripts/essais/personnalisation-2-retours-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-2-retours-navigateur absent de verifier.sh"
 # OG25 gomme automatique à la paume : ligne à part, comme OG20.
 grep -q "scripts/essais/gomme-paume-navigateur.mjs" scripts/verifier.sh || ko "gomme-paume-navigateur absent de verifier.sh"
+# OG41 gomme unique (objets entiers, tableau épargné) : ligne à part, comme OG25.
+grep -q "scripts/essais/gomme-objets-navigateur.mjs" scripts/verifier.sh || ko "gomme-objets-navigateur absent de verifier.sh"
 # OG27 (restes d'OG19, d'OG14 et d'OG24) : ligne à part, comme la gomme.
 grep -q "scripts/essais/restes-og19-og14-og24-navigateur.mjs" scripts/verifier.sh || ko "restes-og19-og14-og24-navigateur absent de verifier.sh"
 grep -q "scripts/essais/restes-og27-navigateur.mjs" scripts/verifier.sh || ko "restes-og27-navigateur absent de verifier.sh"
 # OG34 (restes d'OG23 : panneau d'image, sections Média et Objet 3D) : ligne à part.
 grep -q "scripts/essais/restes-og23-navigateur.mjs" scripts/verifier.sh || ko "restes-og23-navigateur absent de verifier.sh"
+# OG87 (clic fantôme au doigt sur le panneau d'options) : ligne à part, comme OG34.
+grep -q "scripts/essais/clic-fantome-navigateur.mjs" scripts/verifier.sh || ko "clic-fantome-navigateur absent de verifier.sh"
 if grep -E 'essais/.*-navigateur\.mjs.*--captures?' scripts/verifier.sh >/dev/null; then ko "--e2e ne doit passer aucune option de capture"; fi
 # Les essais ne sont lancés que dans le bloc --e2e.
 awk '/essais\/.*-navigateur\.mjs/ && !in_e2e {print "hors bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' scripts/verifier.sh >&2 || ko "un essai navigateur est lancé hors du bloc --e2e"
 # CLI : essai de bout en bout joué par verifier.sh, hors du bloc --e2e (aucun navigateur, D14).
 grep -q "scripts/essais/cli-essai.mjs" scripts/verifier.sh || ko "cli-essai absent de verifier.sh"
 grep -q "pnpm --filter @roomboard/cli build" scripts/verifier.sh || ko "build de la CLI absent de verifier.sh"
+grep -q "scripts/essais/outils-excalidraw-2b-navigateur.mjs" scripts/verifier.sh || ko "outils-excalidraw-2b-navigateur absent de verifier.sh"
 # L'essai CLI ne doit pas être dans le bloc --e2e (aucun navigateur, D14). VERIFIER : fichier à contrôler (essai de la garde).
 awk '/essais\/cli-essai\.mjs/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' "${VERIFIER:-scripts/verifier.sh}" >&2 || ko "cli-essai est lancé dans le bloc --e2e"
 # cli-partage (D10) : 3 workers vitest par processus sauf valeur donnée ; « :- » traite aussi la chaîne vide.

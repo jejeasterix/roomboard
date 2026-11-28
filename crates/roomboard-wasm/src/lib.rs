@@ -1184,9 +1184,10 @@ impl Document {
         col: Option<String>,
         size_keys: Vec<String>,
         size_values: &[f64],
+        box_width: Option<f64>,
     ) -> Result<JsValue, JsError> {
         let cell = cell_of(table, row, col).map_err(cmd_err)?;
-        change_js(self.place_in_cell_inner(ids, matrix, cell, &size_keys, size_values))
+        change_js(self.place_in_cell_inner(ids, matrix, cell, &size_keys, size_values, box_width))
     }
 
     /// personnalisation-3 (D4) : ids et tailles de même longueur, sinon `BadTable`.
@@ -1207,8 +1208,10 @@ impl Document {
         id: &str,
         fit: Option<String>,
         header: Option<bool>,
+        row_ids: Vec<String>,
+        row_heights: &[f64],
     ) -> Result<JsValue, JsError> {
-        change_js(self.set_table_options_inner(id, fit, header))
+        change_js(self.set_table_options_inner(id, fit, header, &row_ids, row_heights))
     }
 
     /// personnalisation-3 (T9) : l'image logée `from` devient le fond de la case (`row`, `col`) ; `None` retire le fond.
@@ -1288,6 +1291,14 @@ impl Document {
     /// Point aimanté `[x, y]` (G6) ; `undefined` sans accroche.
     pub fn snap_point(&self, page: &str, x: f64, y: f64) -> Option<Vec<f64>> {
         self.core.snap_point(page, x, y).map(|(a, b)| vec![a, b])
+    }
+
+    /// OG69 (G5) : boîte d'accroche des éléments (`snap_box`, sans l'épaisseur du trait) ; null sans élément.
+    pub fn snap_box(&self, ids: Vec<String>) -> Result<JsValue, JsError> {
+        match self.core.snap_box(&ids) {
+            Some(b) => to_js(&b),
+            None => Ok(JsValue::NULL),
+        }
     }
 
     /// Déplacement aimanté `[dx, dy]` (G7), brut sans accroche.
@@ -1528,6 +1539,11 @@ impl Document {
         change_js(self.shape_to_polygon_inner(id))
     }
 
+    /// OG33 (lot 2b, choix 8) : texte d'un rectangle, d'un losange ou d'une ellipse ; vide : retiré ; une étape.
+    pub fn set_shape_label(&mut self, id: &str, label: &str) -> Result<JsValue, JsError> {
+        change_js(self.set_shape_label_inner(id, label))
+    }
+
     /// OG12 (n° 27) : copie et flèche coudée liée ; direction inconnue : `BadShape`.
     pub fn add_linked(&mut self, id: &str, dir: &str) -> Result<JsValue, JsError> {
         change_js(self.add_linked_inner(id, dir))
@@ -1647,6 +1663,11 @@ impl Document {
     pub fn arrange(&mut self, ids: Vec<String>, how: &str) -> Result<JsValue, JsError> {
         let how = arrange_how(how).map_err(|m| JsError::new(&m))?;
         change_js(self.arrange_inner(ids, how))
+    }
+
+    /// OG33 (lot 2b) : tourne `ids` de `angle` degrés (sens horaire à l'écran) en une étape ; angle non fini : BadMatrix.
+    pub fn rotate(&mut self, ids: Vec<String>, angle: f64) -> Result<JsValue, JsError> {
+        change_js(self.rotate_inner(ids, angle))
     }
 
     /// `matrix` : six nombres `a, b, c, d, e, f`, composés à gauche de la matrice de chaque élément.
@@ -2269,6 +2290,7 @@ impl Document {
         cell: Option<[String; 3]>,
         size_keys: &[String],
         size_values: &[f64],
+        box_width: Option<f64>,
     ) -> Result<Change, CommandError> {
         let matrix: Transform = matrix.try_into().map_err(|_| CommandError::BadMatrix)?;
         if size_keys.len() != 3 * size_values.len() {
@@ -2296,6 +2318,7 @@ impl Document {
             matrix,
             cell,
             sizes,
+            box_width,
         })
     }
 
@@ -2330,11 +2353,21 @@ impl Document {
         id: &str,
         fit: Option<String>,
         header: Option<bool>,
+        row_ids: &[String],
+        row_heights: &[f64],
     ) -> Result<Change, CommandError> {
+        if row_ids.len() != row_heights.len() {
+            return Err(CommandError::BadTable);
+        }
         self.run(Command::SetTableOptions {
             id: id.to_string(),
             fit,
             header,
+            rows: row_ids
+                .iter()
+                .cloned()
+                .zip(row_heights.iter().copied())
+                .collect(),
         })
     }
 
@@ -2540,6 +2573,10 @@ impl Document {
         self.run(Command::Arrange { ids, how })
     }
 
+    pub fn rotate_inner(&mut self, ids: Vec<String>, angle: f64) -> Result<Change, CommandError> {
+        self.run(Command::Rotate { ids, angle })
+    }
+
     pub fn restack_inner(&mut self, ids: Vec<String>, to: u32) -> Result<Change, CommandError> {
         self.run(Command::Restack { ids, to })
     }
@@ -2639,6 +2676,13 @@ impl Document {
 
     pub fn shape_to_polygon_inner(&mut self, id: &str) -> Result<Change, CommandError> {
         self.run(Command::ShapeToPolygon { id: id.to_string() })
+    }
+
+    pub fn set_shape_label_inner(&mut self, id: &str, label: &str) -> Result<Change, CommandError> {
+        self.run(Command::SetShapeLabel {
+            id: id.to_string(),
+            label: label.to_string(),
+        })
     }
 
     pub fn add_linked_inner(&mut self, id: &str, dir: &str) -> Result<Change, CommandError> {
@@ -4310,20 +4354,21 @@ mod tests {
             Some(cell.clone()),
             &keys,
             &[416.0, 316.0],
+            None,
         )
         .expect("logé");
         let after = table_of(&d, &id);
         assert_eq!((after.cols[1].width, after.rows[1].height), (416.0, 316.0));
         assert_eq!(d.core.element(&s).and_then(|e| e.cell), Some(cell));
         assert!(d
-            .place_in_cell_inner(vec![s.clone()], &[1.0], None, &[], &[])
+            .place_in_cell_inner(vec![s.clone()], &[1.0], None, &[], &[], None)
             .is_err());
         assert!(d
-            .place_in_cell_inner(vec![s], &IDENTITY_6, None, &keys[..3], &[])
+            .place_in_cell_inner(vec![s], &IDENTITY_6, None, &keys[..3], &[], None)
             .is_err());
         let bad_axis = vec![id.clone(), "diag".into(), t.cols[1].id.clone()];
         assert!(d
-            .place_in_cell_inner(vec![], &IDENTITY_6, None, &bad_axis, &[300.0])
+            .place_in_cell_inner(vec![], &IDENTITY_6, None, &bad_axis, &[300.0], None)
             .is_err());
         assert!(d
             .set_table_line_sizes_inner(&id, &[t.cols[0].id.clone()], &[], &[], &[])

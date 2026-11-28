@@ -18,7 +18,6 @@ export interface AnnotationView {
 
 export interface ToolbarView {
   readonly tool: string;
-  readonly eraserMode: "partial" | "object";
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly pageIndex: number;
@@ -48,6 +47,8 @@ export interface ToolbarView {
   readonly fillTolerance?: number;
   /** C11a (P6, P8, P15) : absent (tests, coque sans annotation) : tableau. */
   readonly annotation?: AnnotationView;
+  /** OG69 (G4, G5) : aimant de la grille de la page montrée ; absent : page sans grille. */
+  readonly magnet?: boolean;
 }
 /** Compteur « 2 / 5 » de la barre d'outils (action `page-number`). */
 export const pagesLabel = (v: { readonly pageIndex: number; readonly pageCount: number }): string => `${v.pageIndex + 1} / ${v.pageCount}`;
@@ -62,10 +63,6 @@ const spanCols = (c: TableCellState): number => extent(c).c1 - extent(c).c0 + 1;
 
 /** Ce que l'état publié change d'une action ; une action absente de la table garde l'état neutre. */
 export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<ItemState>>> = {
-  "eraser-mode": (v) => ({
-    pressed: v.eraserMode === "object",
-    label: `Gomme : ${v.eraserMode === "object" ? "objet" : "partielle"}`,
-  }),
   "desktop-annotation": (v) => {
     const on = v.annotation?.active === true;
     return { pressed: on, label: on ? "Quitter l'annotation" : "Annotation du bureau" };
@@ -92,6 +89,7 @@ export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<I
   "page-next": (v) => ({ disabled: false, ...(v.pageIndex >= v.pageCount - 1 ? { label: "Nouvelle page" } : {}) }),
   "page-duplicate": () => ({ disabled: false }),
   "page-number": (v) => ({ pressed: v.sidebarOpen === true }),
+  "grid-toggle": (v) => ({ pressed: v.magnet !== undefined }),
   "page-remove": (v) => ({ disabled: v.pageCount <= 1 }),
   "page-clear": (v) => ({ disabled: v.elementCount === 0 }),
   "table-row-insert": (v) => ({ disabled: !v.tableCell || v.tableCell.rows >= TABLE_MAX_LINES }),

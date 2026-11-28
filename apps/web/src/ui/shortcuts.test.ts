@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { appShortcut, arrangeKey, cellKey, editAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "../engine/input/keys";
+import { appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { SHORTCUTS, ariaShortcut, isHelpKey, shortcutText } from "./shortcuts";
+import { SHORTCUTS, ariaShortcut, isHelpKey, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -12,15 +12,17 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   copy: ["native", "c"], cut: ["native", "x"], paste: ["native", "v"], pan: ["pan", " "], bold: ["rich", "b"],
   "stroke-picker": ["object", "stroke-picker"], "fill-picker": ["object", "fill-picker"], link: ["object", "link"],
   "flip-h": ["arrange", "flip-h"], "flip-v": ["arrange", "flip-v"], "rotate-cw": ["arrange", "rotate-cw"], "rotate-ccw": ["arrange", "rotate-ccw"],
+  "rotate-15-cw": ["rotate", "15"], "rotate-15-ccw": ["rotate", "-15"], "rotate-handle": ["shiftDrag", "Maj + glisser"],
   "align-left": ["arrange", "align-left"], "align-right": ["arrange", "align-right"], "align-top": ["arrange", "align-top"], "align-bottom": ["arrange", "align-bottom"],
   "align-center": ["arrange", "align-center"], "align-middle": ["arrange", "align-middle"], "distribute-h": ["arrange", "distribute-h"], "distribute-v": ["arrange", "distribute-v"],
   nudge: ["nudge", "-1,0"], pipette: ["picker", "i"],
   backgrounds: ["app", "backgrounds"], "page-prev": ["page", "prev"], "page-next": ["page", "next"], "page-number": ["page", "sidebar-pages"],
   "line-edit": ["lineEdit", "Enter"], "linked-node": ["linked", "right"], "no-binding": ["ctrlHeld", "Control"],
   "palm-eraser": ["app", "palm-eraser"],
+  "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
-  "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
+  "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
 };
 const NAMED: Readonly<Record<string, string>> = { Suppr: "Delete", "Échap": "Escape", Espace: " ", "Pg préc": "PageUp", "Pg suiv": "PageDown", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight", "Entrée": "Enter" };
@@ -54,9 +56,13 @@ describe("shortcuts", () => {
       else if (by === "edit") expect(editAction(e), s.id).toBe(value);
       else if (by === "help") expect(isHelpKey({ ...press("?"), key: "?" }), s.id).toBe(true);
       else if (by === "arrange") expect(arrangeKey(e), s.id).toBe(value);
+      else if (by === "rotate") expect(String(rotateKey(e)), s.id).toBe(value);
+      else if (by === "shiftDrag") expect(s.keys, s.id).toBe(value);
       else if (by === "nudge") { const n = nudgeKey(e); expect(`${n?.dx},${n?.dy}`, s.id).toBe(value); }
       else if (by === "app") expect(appShortcut(e), s.id).toBe(value);
       else if (by === "page") expect(pageKey(e), s.id).toBe(value);
+      // Ctrl+Maj+' : la touche donne « " » en QWERTY (lue par `key`).
+      else if (by === "grid") expect(gridKey(s.id === "grid" ? { ...e, key: '"' } : e), s.id).toBe(value);
       else if (by === "cell") expect(cellKey({ ...press("Enter"), code: s.keys.endsWith("Entrée") ? "Enter" : `Key${s.keys.slice(-1)}`, altKey: true, shiftKey: s.keys.includes("Maj") }), s.id).toBe(value);
       else if (by === "table") expect(tableKey(pressTable(s.keys)), s.id).toBe(value);
       else if (by === "lineEdit") expect(lineEditKey(e), s.id).toBe(true);
@@ -116,11 +122,13 @@ describe("shortcuts", () => {
   it("fusion lot 2 + OG19 : aucune touche ne sert deux actions de la table", () => {
     // D18 : Ctrl+Maj+↑ / ↓ servent aussi l'ordre des objets (front, back) ; le moteur les donne à la table seulement
     // en outil Tableau (test « S11 » d'engine.test.ts), donc ces deux lignes sont écartées du contrôle de doublon.
-    // Seul ce couple partage ses touches : tout autre doublon, même avec une de ces deux lignes, échoue ici.
+    // OG33 × OG32 lot C : Alt+T / Alt+Maj+T tournent la sélection en outil Sélection et trient le tableau en outil
+    // Tableau, case active (`tableKey` passe avant `rotateKey` seulement dans ce cas, engine.ts) : couple écarté aussi.
+    // Seuls ces couples partagent leurs touches : tout autre doublon échoue ici.
     const byKeys = new Map<string, string[]>();
     for (const s of SHORTCUTS) byKeys.set(String(s.keys), [...(byKeys.get(String(s.keys)) ?? []), s.id]);
     const shared = [...byKeys.values()].filter((ids) => ids.length > 1).map((ids) => [...ids].sort().join(" ↔ "));
-    expect(shared.sort()).toEqual(["back ↔ table-row-down", "front ↔ table-row-up"]);
+    expect(shared.sort()).toEqual(["back ↔ table-row-down", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
   });
   it("ids uniques", () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
@@ -154,3 +162,25 @@ describe("lettres des outils", () => {
   });
 });
 
+
+describe("toolShortcut (OG33 lot 2b)", () => {
+  it("toolShortcut : lettre puis chiffre, aria à deux raccourcis ; Main : la lettre ; sans lettre : null", () => {
+    expect(toolShortcut("rect")).toEqual({ text: "R ou 2", aria: "R 2" });
+    expect(toolShortcut("pen")).toEqual({ text: "P ou 7", aria: "P 7" });
+    expect(toolShortcut("hand")).toEqual({ text: "H", aria: "H" });
+    expect(toolShortcut("table")).toBeNull();
+    expect(toolShortcut(undefined)).toBeNull();
+  });
+});
+
+describe("OG33 lot 2b : rotation au clavier", () => {
+  it("trois lignes au groupe Transformer ; Alt+T annoncé", () => {
+    const rows = SHORTCUTS.filter((s) => s.id.startsWith("rotate-15") || s.id === "rotate-handle");
+    expect(rows.map((s) => [s.id, s.label, s.keys])).toEqual([
+      ["rotate-15-cw", "Tourner de 15° à droite", "Alt+T"],
+      ["rotate-15-ccw", "Tourner de 15° à gauche", "Alt+Maj+T"],
+      ["rotate-handle", "Tourner (poignée ; Maj : pas de 15°)", "Maj + glisser"],
+    ]);
+    expect(ariaShortcut("rotate-15-cw", false)).toBe("Alt+T");
+  });
+});

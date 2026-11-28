@@ -37,6 +37,9 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("flip-v", "Transformer", "Retourner verticalement", "Maj+V"),
   s("rotate-cw", "Transformer", "Tourner de 90° à droite", "Maj+R"),
   s("rotate-ccw", "Transformer", "Tourner de 90° à gauche", "Alt+Maj+R"),
+  s("rotate-15-cw", "Transformer", "Tourner de 15° à droite", "Alt+T"),
+  s("rotate-15-ccw", "Transformer", "Tourner de 15° à gauche", "Alt+Maj+T"),
+  s("rotate-handle", "Transformer", "Tourner (poignée ; Maj : pas de 15°)", "Maj + glisser"),
   s("align-left", "Aligner", "Aligner à gauche", "Alt+Maj+←"),
   s("align-right", "Aligner", "Aligner à droite", "Alt+Maj+→"),
   s("align-top", "Aligner", "Aligner en haut", "Alt+Maj+↑"),
@@ -51,6 +54,10 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   // OG19 (H1-11) : actions de la barre d'outils ; l'id est celui de l'action, l'infobulle de son bouton le montre.
   // Une ligne se range dans le bloc de son groupe : l'Aide affiche les groupes dans l'ordre de la table.
   s("backgrounds", "Vue", "Fonds", "Ctrl+Maj+F"),
+  // OG69 (G4, G5) : HE5 levée par la décision de Jérôme du 28/11 (raccourci de la grille, comme Excalidraw).
+  s("grid-toggle", "Vue", "Afficher ou masquer la grille", "Ctrl+'"),
+  s("grid", "Vue", "Créateur de grille", "Ctrl+Maj+'"),
+  s("magnet", "Vue", "Aimant de la grille", "Alt+G"),
   s("bold", "Texte", "Gras, italique, souligné", "Ctrl+B, I, U"),
   s("stroke-picker", "Options", "Couleur du trait", "S"),
   s("fill-picker", "Options", "Couleur de l'arrière-plan", "G"),
@@ -59,9 +66,12 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("table-fit", "Tableau", "Agrandir ou rétrécir pour les objets", "Alt+F"),
   s("cell-image", "Tableau", "Mettre l'image logée en fond", "Alt+I"),
   s("table-header", "Tableau", "Basculer l'en-tête", "Alt+E"),
+  s("table-shade-open", "Tableau", "Ouvrir ou refermer le cache", "Alt+O"),
   s("table-fit-content", "Tableau", "Ajuster au contenu", "Alt+A"),
   s("table-border-set", "Tableau", "Bordure de la case", "Alt+B"),
   s("table-border-none", "Tableau", "Aucune bordure", "Alt+Maj+B"),
+  s("table-sort-asc", "Tableau", "Trier croissant", "Alt+T"),
+  s("table-sort-desc", "Tableau", "Trier décroissant", "Alt+Maj+T"),
   s("table-ha-next", "Tableau", "Alignement horizontal suivant", "Alt+Maj+C"),
   s("table-va-next", "Tableau", "Alignement vertical suivant", "Alt+Maj+M"),
   s("table-col-wider", "Tableau", "Élargir la colonne", "Alt+→"),
@@ -113,4 +123,14 @@ export function buttonShortcut(action: string | undefined): { readonly text: str
   const mac = isMac();
   const text = shortcutText(action, mac);
   return text === null ? null : { text, aria: ariaShortcut(action, mac) };
+}
+
+/** OG33 (lot 2b, choix 2) : lettre et chiffre d'un outil (lignes `tool-<id>` et `tool-<id>-num`), montrés dans son
+ *  infobulle : « R ou 2 » ; `aria-keyshortcuts` « R 2 » (deux raccourcis séparés par une espace, WAI-ARIA) ; null sans lettre. */
+export function toolShortcut(tool: string | undefined): { readonly text: string; readonly aria: string } | null {
+  if (tool === undefined) return null;
+  const letter = shortcutText(`tool-${tool}`, false);
+  if (letter === null) return null;
+  const digit = shortcutText(`tool-${tool}-num`, false);
+  return digit === null ? { text: letter, aria: letter } : { text: `${letter} ou ${digit}`, aria: `${letter} ${digit}` };
 }

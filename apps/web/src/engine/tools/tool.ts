@@ -14,6 +14,9 @@ export interface ToolContext {
   page(): string;
   camera(): Camera;
   run(cmd: Command): Change | null;
+  /** OG41 (D5) : plusieurs commandes, une seule étape d'annulation (T37, `Engine.runAll`) ; null si la liste est vide ou
+   *  si le cœur refuse. Le moteur le fournit ; la gomme l'exige (aucun repli en commandes séparées). */
+  runAll?(cmds: readonly Command[]): Change | null;
   /** Maj tenue (CL4-12) ; absent = jamais tenue. */
   shift?(): boolean;
   /** Alt tenue (C9, G8) : aucun magnétisme ; absent = jamais tenue. */
@@ -32,6 +35,10 @@ export interface ToolContext {
   pointerType?(): string;
   /** OG12 : entre dans Modifier les points pour la ligne ou la flèche `id` (n° 21). */
   editPoints?(id: string): void;
+  /** OG33 : ouvre le texte de la forme `id` (double toucher). */
+  editText?(id: string): void;
+  /** OG33 : séance de texte de forme fermée. */
+  labelDone?(id: string): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */

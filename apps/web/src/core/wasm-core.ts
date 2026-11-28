@@ -246,8 +246,10 @@ export function toElementView(v: unknown): ElementView | null {
       };
       const start = bindingOf(s["start"]);
       const end = bindingOf(s["end"]);
+      if (s["label"] !== undefined && typeof s["label"] !== "string") throw new Error(ELEMENT);
       return { ...base, kind, style, shape: { shape, w, h, fill: typeof fill === "string" ? fill : null,
-        ...(Array.isArray(points) && points.length > 0 ? { points: points as number[] } : {}), ...(s["polygon"] === true ? { polygon: true as const } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) } };
+        ...(Array.isArray(points) && points.length > 0 ? { points: points as number[] } : {}), ...(s["polygon"] === true ? { polygon: true as const } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}),
+        ...(typeof s["label"] === "string" && s["label"] !== "" ? { label: s["label"] } : {}) } };
     }
     case "text": {
       const style = toStyle(v["style"]);
@@ -442,10 +444,12 @@ const LINES = "GridLines invalide";
 export function toGridLines(v: unknown): GridLines | null {
   if (v === null || v === undefined) return null;
   if (!isRecord(v)) throw new Error(LINES);
-  const { above, levels } = v;
+  const { above, levels, skipped } = v;
   if (typeof above !== "boolean" || !Array.isArray(levels)) throw new Error(LINES);
+  if (skipped !== undefined && !isNumbers(skipped)) throw new Error(LINES);
   return {
     above,
+    ...(skipped === undefined ? {} : { skipped }),
     levels: levels.map((l: unknown) => {
       if (!isRecord(l)) throw new Error(LINES);
       const { color, line, alpha, lineWidth, segments, dots } = l;
@@ -601,6 +605,7 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.add_linked(cmd.id, cmd.dir));
       case "ShapeToPolygon":
         return toChange(this.d.shape_to_polygon(cmd.id));
+      case "SetShapeLabel": return toChange(this.d.set_shape_label(cmd.id, cmd.label));
       case "AddPage": return toChange(this.d.add_page_after(cmd.after, cmd.mode));
       case "RemovePage": return toChange(this.d.remove_page(cmd.page));
       case "SetPageMode": return toChange(this.d.set_page_mode(cmd.page, cmd.mode));
@@ -610,6 +615,7 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.restack([...cmd.ids], checkedRank(cmd.to)));
       // OG23 : `how` inconnu refusé par le pont (« disposition inconnue : <how> »), avant la commande.
       case "Arrange": return toChange(this.d.arrange([...cmd.ids], cmd.how));
+      case "Rotate": return toChange(this.d.rotate([...cmd.ids], cmd.angle));
       case "CommitStroke": {
         const l = cmd.look;
         return toChange(this.d.commit_stroke(cmd.page, cmd.points, cmd.style.color, cmd.style.width, ...lookArgs(l), cmd.cell?.[0], cmd.cell?.[1], cmd.cell?.[2]));
@@ -752,6 +758,7 @@ class WasmCoreDocument implements CoreDocument {
             cmd.cell?.[2],
             cmd.sizes.flatMap(([t, a, l]) => [t, a, l]),
             new Float64Array(cmd.sizes.map((s) => s[3])),
+            cmd.boxWidth,
           ),
         );
       case "SetTableLineSizes":
@@ -764,8 +771,10 @@ class WasmCoreDocument implements CoreDocument {
             new Float64Array(cmd.rows.map((r) => r[1])),
           ),
         );
-      case "SetTableOptions":
-        return toChange(this.d.set_table_options(cmd.id, cmd.fit, cmd.header));
+      case "SetTableOptions": {
+        const rows = cmd.rows ?? [];
+        return toChange(this.d.set_table_options(cmd.id, cmd.fit, cmd.header, rows.map(([l]) => l), new Float64Array(rows.map(([, h]) => h))));
+      }
       case "SetCellImage":
         return toChange(this.d.set_cell_image(cmd.id, cmd.row, cmd.col, cmd.from ?? undefined));
       case "SetTableLook": {
@@ -842,6 +851,7 @@ class WasmCoreDocument implements CoreDocument {
   hitTestPath(page: string, path: Float32Array, radius: number): string[] { return this.d.hit_test_path(page, path, radius); }
   idsInRect(page: string, r: Bounds): string[] { return this.d.ids_in_rect(page, r.x0, r.y0, r.x1, r.y1); }
   bounds(ids: readonly string[]): Bounds | null { return toBounds(this.d.bounds([...ids])); }
+  snapBox(ids: readonly string[]): Bounds | null { return toBounds(this.d.snap_box([...ids])); }
   undo(): Change { return toChange(this.d.undo()); }
   redo(): Change { return toChange(this.d.redo()); }
   canUndo(): boolean { return this.d.can_undo(); }

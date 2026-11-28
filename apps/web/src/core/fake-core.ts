@@ -118,7 +118,7 @@ import {
 import { pageFrame, type PageRect } from "../engine/page";
 import { isAssetId } from "./asset-store";
 import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type Look, type LookPatch } from "./look";
-import { arrangeUnknown, isArrangeHow, planArrange, type ArrangeUnit, type Reach } from "./arrange";
+import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
 import { ARROWHEADS, END_ARROWHEAD_DEFAULT, FILL_STYLES, START_ARROWHEAD_DEFAULT, TEXT_ALIGNS, validLink as validLookLink } from "./look";
 import { cleanPatch, editSpans, formatSpans, normalSpans, plainSpans, sameSpans, utf16Bounds, validColor, validPatch, validSpans } from "./rich-text";
 import { applyMatrix, boxPolygon, composeMatrix, isClosedShape, isIdentity, isSegment, normalizeShape, shapePolygon, translateMatrix as translate } from "./shapes";
@@ -226,6 +226,9 @@ interface FakePage {
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
 interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown> }
 
+/** OG33 : plafond du texte d'une forme, en caractères (`MAX_LABEL_CHARS`, label.rs). */
+const MAX_SHAPE_LABEL_CHARS = 10_000;
+
 const MESSAGES = {
   badShape: "forme invalide (rect, ellipse, line ou arrow, coins finis attendus)",
   badMatrix: "matrice invalide (six nombres finis, inversible)",
@@ -236,7 +239,7 @@ const MESSAGES = {
   badFormat: "mise en forme invalide (attributs bold, italic, underline, color, size, font aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)",
   badGrid: "grille invalide (pas finis > 0, origine finie, type, couleur et trait non vides, au plus 16 niveaux)",
   badTable: TABLE_MESSAGE,
-  badFill: "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle ou d'une ellipse attendus)",
+  badFill: "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle, d'un losange, d'une ellipse ou d'une ligne fermée attendus)",
   badGroup: BAD_GROUP_MESSAGE,
   badImageParams: BAD_IMAGE_PARAMS_MESSAGE,
   badStyle: "style invalide",
@@ -1268,6 +1271,67 @@ class FakeDocument implements CoreDocument {
     return touched;
   }
 
+  /** `arrange_with` du cœur (arrange.rs), corps d'`Arrange` et de `Rotate` : ids dédoublonnés, premier inconnu refusé ;
+   *  aucun id : aucune étape ; pages mêlées refusées ; groupe extérieur touché = tous ses membres de la page ; `fill`,
+   *  inconnu, mal formé jamais bougés ; composée invalide : matrice invalide, rien d'écrit ; `Change.ids` = ids bougés,
+   *  triés, puis (OG33) les lignes suivies quand `plan` rend une matrice pleine (suivi dans la même étape). */
+  private arrangeWith(asked: readonly string[], plan: (units: ArrangeUnit[]) => readonly [Array<readonly [string, Matrix]>, Matrix | null]): Change {
+    const found: Found[] = [];
+    const seen = new Set<string>();
+    for (const id of asked) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const f = this.find(id);
+      if (!f) throw new Error(`élément inconnu : ${id}`);
+      found.push(f);
+    }
+    const page = found[0]?.page;
+    if (!page) return this.unchanged();
+    if (found.some((f) => f.page !== page)) throw new Error("objets de pages différentes");
+    const outers = new Set(found.map((f) => f.element.group?.[0]).filter((g): g is string => g !== undefined));
+    const reachOf = (e: FakeElement): Reach | null =>
+      e.malformed || e.unknown || e.fill ? null
+      : e.local !== undefined || e.shape || e.image ? "matrix"
+      : e.text || e.table || e.media || e.model3d ? "place"
+      : null;
+    const units = new Map<string, { members: { id: string; reach: Reach; bounds: Bounds }[] }>();
+    const transforms = new Map<string, Matrix>();
+    for (const e of page.elements) {
+      const outer = e.group?.[0];
+      if (!seen.has(e.id) && !(outer !== undefined && outers.has(outer))) continue;
+      const reach = reachOf(e);
+      if (reach === null) continue;
+      const bounds = this.snapBox([e.id]);
+      if (bounds === null) continue;
+      transforms.set(e.id, e.transform);
+      const key = outer ?? e.id;
+      const u = units.get(key) ?? { members: [] };
+      u.members.push({ id: e.id, reach, bounds });
+      units.set(key, u);
+    }
+    const [moves, full] = plan([...units.values()] satisfies ArrangeUnit[]);
+    if (moves.length === 0) return this.unchanged();
+    const composed = new Map<string, Matrix>();
+    for (const [id, m] of moves) {
+      const t = transforms.get(id);
+      if (t === undefined) continue;
+      const c = composeMatrix(m, t);
+      if (!validMatrix(c)) throw new Error(MESSAGES.badMatrix);
+      composed.set(id, c);
+    }
+    const ids = [...composed.keys()].sort();
+    return this.step((s) => {
+      const p = s.pages.find((q) => q.id === page.id);
+      if (p) p.elements.forEach((e, i) => {
+        const t = composed.get(e.id);
+        if (t) p.elements[i] = { ...e, transform: t };
+      });
+      // OG33 : suivi et rupture dans la même étape, jamais après (n° 7, S1) ; `Arrange` n'en fait pas (le cœur non plus).
+      const followed = full === null ? [] : this.follow(s, new Set(ids), full);
+      return { pages: [page.id], ids: [...ids, ...followed.filter((x) => !ids.includes(x))], removed: [] };
+    });
+  }
+
   private follow(s: State, moved: ReadonlySet<string>, m: Matrix | null): string[] {
     // C1 (`bound_target`) : cible cherchée sur la page de la ligne seulement ; d'une autre page, bout libre.
     const boxIn = (p: FakePage, b: LineBinding | null): BindBox | null => {
@@ -1410,7 +1474,9 @@ class FakeDocument implements CoreDocument {
               return [w / 2 + (w / 2) * Math.cos(a), h / 2 + (h / 2) * Math.sin(a)];
             });
         const world = local.map(([x, y]) => applyMatrix(e.transform, x, y));
-        const next = withLine({ ...e, shape: { ...s, shape: "line", polygon: true } }, world, null, null);
+        // H5 : le texte de la forme part avec elle, l'annulation le rend.
+        const { label: _t, ...s0 } = s;
+        const next = withLine({ ...e, shape: { ...s0, shape: "line", polygon: true } }, world, null, null);
         if (next === "badMatrix") throw new Error(MESSAGES.badMatrix);
         if (next === "badPoints") throw new Error("points invalides");
         const { look: before, ...bare } = next;
@@ -1421,6 +1487,25 @@ class FakeDocument implements CoreDocument {
           const p = st.pages.find((q) => q.id === pageId);
           const i = p ? p.elements.findIndex((x) => x.id === cmd.id) : -1;
           if (p && i >= 0) p.elements[i] = placed;
+          return { pages: [pageId], ids: [cmd.id], removed: [] };
+        });
+      }
+      case "SetShapeLabel": {
+        // OG33 (lot 2b, choix 8) : `cmd_set_shape_label` (label.rs), même ordre de refus ; vide : clé retirée (GC8).
+        if ([...cmd.label].length > MAX_SHAPE_LABEL_CHARS) throw new Error(MESSAGES.badText);
+        const found = this.find(cmd.id);
+        if (!found) throw new Error(`élément inconnu : ${cmd.id}`);
+        const e = found.element;
+        const s = e.shape;
+        if (!s || isSegment(s.shape)) throw new Error(MESSAGES.badShape);
+        if ((s.label ?? "") === cmd.label) return this.unchanged();
+        const { label: _t, ...rest } = s;
+        const next: FakeElement = { ...e, shape: cmd.label === "" ? rest : { ...rest, label: cmd.label } };
+        const pageId = found.page.id;
+        return this.step((st) => {
+          const p = st.pages.find((q) => q.id === pageId);
+          const i = p ? p.elements.findIndex((x) => x.id === cmd.id) : -1;
+          if (p && i >= 0) p.elements[i] = next;
           return { pages: [pageId], ids: [cmd.id], removed: [] };
         });
       }
@@ -1445,7 +1530,10 @@ class FakeDocument implements CoreDocument {
           if (ux !== 0) dy += sh + LINK_GAP;
           else dx += sw + LINK_GAP;
         }
-        const { group: _g, look: copied, ...bareCopy } = copyElements([e], new Map(), dx, dy)[0]!;
+        const { group: _g, look: copied, ...linked } = copyElements([e], new Map(), dx, dy)[0]!;
+        // OG33 (choix 8) : la copie reliée part sans texte.
+        const { label: _t, ...unlabeled } = linked.shape!;
+        const bareCopy = { ...linked, shape: unlabeled };
         // C1 : ni le lien ni la graine de la source (graine neuve, comme un groupe neuf).
         const { link: _l, ...kept } = copied ?? {};
         const look: Look | undefined = kept.seed === undefined ? kept : { ...kept, seed: newSeed() };
@@ -1554,62 +1642,17 @@ class FakeDocument implements CoreDocument {
       }
       case "Arrange": {
         // `cmd_arrange` (arrange.rs). Pas le patron de `Transform` (qui ignore les inconnus) : celui de `Restack`. `how`
-        // lu d'abord (le pont, `arrange_how`) ; ids dédoublonnés, premier inconnu refusé ; aucun id : aucune étape ;
-        // pages mêlées refusées ; groupe extérieur touché = tous ses membres de la page ; `fill`, inconnu, mal formé
-        // jamais bougés ; composée invalide : matrice invalide, rien d'écrit ; `Change.ids` = ids bougés, triés.
+        // lu d'abord (le pont, `arrange_how`) ; le reste dans `arrangeWith`, sans suivi (comme le cœur).
         if (!isArrangeHow(cmd.how)) throw new Error(arrangeUnknown(String(cmd.how)));
-        const found: Found[] = [];
-        const seen = new Set<string>();
-        for (const id of cmd.ids) {
-          if (seen.has(id)) continue;
-          seen.add(id);
-          const f = this.find(id);
-          if (!f) throw new Error(`élément inconnu : ${id}`);
-          found.push(f);
-        }
-        const page = found[0]?.page;
-        if (!page) return this.unchanged();
-        if (found.some((f) => f.page !== page)) throw new Error("objets de pages différentes");
-        const outers = new Set(found.map((f) => f.element.group?.[0]).filter((g): g is string => g !== undefined));
-        const reachOf = (e: FakeElement): Reach | null =>
-          e.malformed || e.unknown || e.fill ? null
-          : e.local !== undefined || e.shape || e.image ? "matrix"
-          : e.text || e.table || e.media || e.model3d ? "place"
-          : null;
-        const units = new Map<string, { members: { id: string; reach: Reach; bounds: Bounds }[] }>();
-        const transforms = new Map<string, Matrix>();
-        for (const e of page.elements) {
-          const outer = e.group?.[0];
-          if (!seen.has(e.id) && !(outer !== undefined && outers.has(outer))) continue;
-          const reach = reachOf(e);
-          if (reach === null) continue;
-          const bounds = this.snapBox([e.id]);
-          if (bounds === null) continue;
-          transforms.set(e.id, e.transform);
-          const key = outer ?? e.id;
-          const u = units.get(key) ?? { members: [] };
-          u.members.push({ id: e.id, reach, bounds });
-          units.set(key, u);
-        }
-        const moves = planArrange([...units.values()] satisfies ArrangeUnit[], cmd.how);
-        if (moves.length === 0) return this.unchanged();
-        const composed = new Map<string, Matrix>();
-        for (const [id, m] of moves) {
-          const t = transforms.get(id);
-          if (t === undefined) continue;
-          const c = composeMatrix(m, t);
-          if (!validMatrix(c)) throw new Error(MESSAGES.badMatrix);
-          composed.set(id, c);
-        }
-        const ids = [...composed.keys()].sort();
-        return this.step((s) => {
-          const p = s.pages.find((q) => q.id === page.id);
-          if (p) p.elements.forEach((e, i) => {
-            const t = composed.get(e.id);
-            if (t) p.elements[i] = { ...e, transform: t };
-          });
-          return { pages: [page.id], ids, removed: [] };
-        });
+        const how = cmd.how;
+        return this.arrangeWith(cmd.ids, (u) => [planArrange(u, how), null]);
+      }
+      case "Rotate": {
+        // OG33 (lot 2b) : `cmd_rotate` (arrange.rs) : angle non fini refusé d'abord ; règles d'`Arrange`, plus le suivi des
+        // flèches liées dans la même étape, matrice pleine de la rotation (comme `Transform`).
+        if (!Number.isFinite(cmd.angle)) throw new Error(MESSAGES.badMatrix);
+        const angle = cmd.angle;
+        return this.arrangeWith(cmd.ids, (u) => [planRotate(u, angle), rotationOf(u, angle)]);
       }
       case "CommitStroke": {
         const look = creationLook(cmd.look); // OG11 : contrôlé d'abord, comme le pont
@@ -1799,8 +1842,11 @@ class FakeDocument implements CoreDocument {
         if (cmd.fit !== undefined && cmd.fit !== "grow" && cmd.fit !== "shrink") throw new Error(MESSAGES.badTable);
         const fit = cmd.fit === undefined ? t.fit : cmd.fit === "shrink" ? ("shrink" as const) : undefined;
         const header = cmd.header === undefined ? t.header : cmd.header ? true : undefined;
-        if (fit === t.fit && header === t.header) return this.unchanged();
-        const { fit: _f, header: _h, ...rest } = t;
+        // OG79 (HS9) : hauteurs de lignes dans la même étape, contrôlées comme `SetTableLineSizes`.
+        const sized = resizedLines(t, (cmd.rows ?? []).map(([l, size]): readonly [TableAxis, string, number] => ["row", l, size]));
+        if (sized === null) throw new Error(MESSAGES.badTable);
+        if (fit === t.fit && header === t.header && sameLines(t, sized)) return this.unchanged();
+        const { fit: _f, header: _h, ...rest } = sized;
         return this.writeTable(found, cmd.id, { ...rest, ...(fit ? { fit } : {}), ...(header ? { header } : {}) });
       }
       case "SetCellImage": {
@@ -1893,6 +1939,8 @@ class FakeDocument implements CoreDocument {
         // ids (D36), 3 aucun id (aucune étape), 4 plusieurs pages, 5 case visée (D35), 6 tableaux des tailles puis
         // tailles, 7 matrice composée, 8 rien ne change (aucune étape).
         if (!validMatrix(cmd.matrix)) throw new Error(MESSAGES.badMatrix);
+        // OG79 : largeur de boîte des textes contrôlée avec la matrice, avant toute lecture.
+        if (cmd.boxWidth !== undefined && !positive(cmd.boxWidth)) throw new Error(MESSAGES.badText);
         const all = [...new Set(cmd.ids)]
           .map((id) => this.find(id))
           .filter((x): x is Found => x !== undefined && x.element.malformed === undefined);
@@ -1933,7 +1981,8 @@ class FakeDocument implements CoreDocument {
           const n = next.get(x.id);
           return n !== undefined && sameLines(x.t, n);
         });
-        if (isIdentity(cmd.matrix) && sameSizes && hits.every((x) => sameLink(x.element.cell))) return this.unchanged();
+        const resized = new Map(hits.flatMap((x) => (x.element.text !== undefined && cmd.boxWidth !== undefined && x.element.text.boxWidth !== cmd.boxWidth ? [[x.element.id, { ...x.element.text, boxWidth: cmd.boxWidth }] as const] : [])));
+        if (isIdentity(cmd.matrix) && sameSizes && resized.size === 0 && hits.every((x) => sameLink(x.element.cell))) return this.unchanged();
         const skip = new Set(hits.map((x) => x.element.id));
         return this.step((s) => {
           const p = s.pages.find((q) => q.id === pageId);
@@ -1951,7 +2000,8 @@ class FakeDocument implements CoreDocument {
             p.elements.forEach((e, i) => {
               if (!skip.has(e.id)) return;
               const transform = isIdentity(cmd.matrix) ? e.transform : (composed.get(e.id) ?? e.transform);
-              const free = withoutCell(e);
+              const text = resized.get(e.id);
+              const free = text === undefined ? withoutCell(e) : { ...withoutCell(e), text };
               p.elements[i] = target === null ? { ...free, transform } : { ...free, transform, cell: target };
             });
             // T5, comme `lift_above` du cœur : les placés situés sous le tableau visé montent juste au-dessus, ordre gardé.
@@ -1967,6 +2017,8 @@ class FakeDocument implements CoreDocument {
             }
             // OG12 (n° 7, 8), comme `cmd_place_in_cell` : placés déplacés par `m`, leurs lignes liées suivent après eux.
             if (!isIdentity(cmd.matrix)) for (const id of this.follow(s, skip, cmd.matrix)) touched.add(id);
+            // OG79, comme `SetText` : sans déplacement, une boîte réduite recale ses extrémités liées.
+            else if (resized.size > 0) for (const id of this.follow(s, new Set(resized.keys()), null)) touched.add(id);
           }
           return { pages: [pageId], ids: [...touched].sort(), removed: [] };
         });
@@ -2850,7 +2902,7 @@ class FakeDocument implements CoreDocument {
     return p ? gridView(p.grid) : null;
   }
   /** Boîte d'accroche (G7) : forme = boîte (0, 0)-(w, h) sans l'épaisseur du trait ; autre élément : `bounds`. */
-  private snapBox(ids: readonly string[]): Bounds | null {
+  snapBox(ids: readonly string[]): Bounds | null {
     let acc: Bounds | null = null;
     for (const id of ids) {
       const e = this.find(id)?.element;
@@ -3377,21 +3429,25 @@ function gridIndices(o: number, step: number, lo: number, hi: number): readonly 
 function squaresLines(g: GridView, clip: PageRect | null, r: Bounds, minStep: number): GridLines | null {
   if (!g.visible) return null;
   const levels: LevelLines[] = [];
+  const skipped: number[] = [];
   if (![r.x0, r.y0, r.x1, r.y1].every((v) => Number.isFinite(v))) return { above: g.above, levels }; // vue non finie : rien, avant la recoupe
   const c = clip === null ? r : { x0: Math.max(r.x0, clip.x0), y0: Math.max(r.y0, clip.y0), x1: Math.min(r.x1, clip.x1), y1: Math.min(r.y1, clip.y1) };
   const finite = [c.x0, c.y0, c.x1, c.y1].every((v) => Number.isFinite(v));
   if (finite && c.x0 <= c.x1 && c.y0 <= c.y1) {
-    for (const l of g.levels) {
+    for (const [i, l] of g.levels.entries()) {
       if (!l.visible || l.kind !== "squares") continue;
+      const okX = l.spacingX >= minStep * l.lineWidth;
+      const okY = l.spacingY >= minStep * l.lineWidth;
+      if (!okX || !okY) skipped.push(i); // G3 (OG69)
       const segments: number[] = [];
-      const ix = l.spacingX >= minStep * l.lineWidth ? gridIndices(l.originX, l.spacingX, c.x0, c.x1) : null;
+      const ix = okX ? gridIndices(l.originX, l.spacingX, c.x0, c.x1) : null;
       if (ix) {
         for (let k = ix[0]; k <= ix[1]; k++) {
           const x = l.originX + k * l.spacingX;
           segments.push(x, c.y0, x, c.y1);
         }
       }
-      const iy = l.spacingY >= minStep * l.lineWidth ? gridIndices(l.originY, l.spacingY, c.y0, c.y1) : null;
+      const iy = okY ? gridIndices(l.originY, l.spacingY, c.y0, c.y1) : null;
       if (iy) {
         for (let k = iy[0]; k <= iy[1]; k++) {
           const y = l.originY + k * l.spacingY;
@@ -3401,5 +3457,5 @@ function squaresLines(g: GridView, clip: PageRect | null, r: Bounds, minStep: nu
       if (segments.length > 0) levels.push({ color: l.color, line: l.line, alpha: 1, lineWidth: l.lineWidth, segments, dots: [] });
     }
   }
-  return { above: g.above, levels };
+  return skipped.length === 0 ? { above: g.above, levels } : { above: g.above, levels, skipped };
 }

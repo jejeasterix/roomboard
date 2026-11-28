@@ -7,9 +7,12 @@
 import type { Matrix, TextSpan } from "../../core/api";
 import { lookFrom, type Look, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
+import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
+import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
-import { DEFAULT_TEXT_BOX_WIDTH, layoutRich, richBoxHeight, type Measure } from "../text-layout";
+import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, richBoxHeight, type Measure } from "../text-layout";
+import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
 import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
 
@@ -30,9 +33,13 @@ export interface TextEditSession {
   readonly page: string;
   /** null : nouvelle boîte. */
   readonly id: string | null;
+  /** OG33 : forme dont on écrit le texte ; `id` reste null. */
+  readonly shape?: string;
   /** Matrice monde de la boîte (translation pour une boîte neuve). */
   readonly matrix: Matrix;
   readonly boxWidth: number;
+  /** OG79 : texte logé dans une case : édité à la largeur d'un clic, sa boîte reprend sa ligne la plus longue à la validation. */
+  readonly lodged?: boolean;
   readonly color: string;
   readonly size: number;
   readonly initial: string;
@@ -71,6 +78,8 @@ export interface TextTool extends GestureTool {
   formatState(): FormatState | null;
   /** La zone a changé sélection ou format : l'état du moteur est republié (R15). */
   formatChanged(): void;
+  /** OG33 (choix 8, 9) : séance sur le texte de la forme `id` ; faux si ce n'est pas une forme à texte. */
+  openLabel(id: string): boolean;
 }
 
 export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: () => TextStyle, measure: Measure): TextTool {
@@ -101,12 +110,18 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     // La boucle est arrêtée (outil inactif) : sans image, l'id masqué resterait invisible jusqu'au geste suivant.
     if (hadHidden) ctx.requestFrame?.();
     ctx.stateChanged?.();
+    if (s.shape !== undefined) {
+      if (content !== s.initial) ctx.run({ type: "SetShapeLabel", id: s.shape, label: content });
+      ctx.labelDone?.(s.shape);
+      return;
+    }
     if (s.id === null && content === "") return;
     // R6 : texte et segments inchangés : aucune commande ; mise en forme seule (S6) : la commande part.
     if (s.id !== null && content === s.initial && sameSpans(spans, s.spans)) return;
     const look = s.id === null ? currentLook() : undefined;
-    const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, s.boxWidth, measure));
-    ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth: s.boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
+    const boxWidth = s.lodged ? (fittedTextWidth({ spans, size: s.size, boxWidth: s.boxWidth }, measure) ?? s.boxWidth) : s.boxWidth;
+    const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure));
+    ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
   };
 
   const open = (x: number, y: number): void => {
@@ -119,7 +134,9 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
         page,
         id: el.id,
         matrix: el.transform,
-        boxWidth: el.text.boxWidth,
+        // OG79 : la boîte d'un texte logé a été réduite à sa ligne ; l'édition reprend la largeur d'un clic.
+        boxWidth: el.cell === undefined ? el.text.boxWidth : Math.max(el.text.boxWidth, DEFAULT_TEXT_BOX_WIDTH),
+        lodged: el.cell !== undefined,
         color: el.style.color,
         size: el.text.size,
         initial: el.text.content,
@@ -136,7 +153,29 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     ctx.stateChanged?.();
   };
 
+  /** OG33 (choix 8, 9) : séance sur le texte de la forme `id`, zone centrée dans sa boîte ; la forme est masquée et
+   *  repeinte sans son texte (fantôme `noLabel`). */
+  const openLabel = (id: string): boolean => {
+    const el = ctx.doc.element(id);
+    if (el?.kind !== "shape") return false;
+    // C5 : boîte et repère en monde, sans l'échelle de la forme (même calcul que l'écran et l'export).
+    const place = labelPlacement(el.shape, el.transform);
+    if (place === null) return false;
+    const box = place.box;
+    if (session) gate.request();
+    const label = el.shape.label ?? "";
+    const spans = plainSpans(label);
+    const height = Math.max(richBoxHeight(layoutRich(spans, { size: LABEL_SIZE }, box.w, measure)), LABEL_SIZE * TEXT_LINE_HEIGHT);
+    session = { page: ctx.page(), id: null, shape: id, matrix: labelMatrix(place, height), boxWidth: box.w, color: el.style.color, size: LABEL_SIZE, initial: label, spans };
+    live = { ...NO_LIVE, hidden: new Set([id]), overlay: { ...EMPTY_OVERLAY, ghosts: [{ id, matrix: IDENTITY_MATRIX, noLabel: true }] } };
+    gate.reset();
+    host.open(session, ctx.camera());
+    ctx.stateChanged?.();
+    return true;
+  };
+
   return {
+    openLabel,
     begin(_pointerId, samples) {
       const s = samples[0];
       if (!s) return;

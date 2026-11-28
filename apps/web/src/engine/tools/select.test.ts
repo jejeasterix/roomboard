@@ -4,7 +4,7 @@ import { fakeCore } from "../../core/fake-core";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
 import { createSelectTool } from "./select";
-import { moveHandlePoint } from "./handles";
+import { moveHandlePoint, rotateHandlePoint } from "./handles";
 import type { SelectionTool, ToolContext } from "./tool";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
@@ -270,6 +270,30 @@ describe("outil Sélection — magnétisme (C9, S3)", () => {
     }
   });
 
+  it("OG69 (G5) : poignée de boîte aimantée : le coin géométrique (sans le trait) tombe sur un croisement ; Alt ou aimant coupé : brut", () => {
+    const snapped = [1.5, 0, 0, 1.5, -40, -40];
+    for (const [alt, snap] of [[false, true], [true, true], [false, false]] as const) {
+      const { doc, tool, runs, rect, setAlt } = setup();
+      const page = doc.pageIds()[0] ?? "";
+      const a = rect(80, 80, 160, 160);
+      doc.apply({ type: "SetGrid", page, grid: squares40(snap) });
+      tool.setSelection([a]);
+      setAlt(alt);
+      // Poignée « se » du cadre (162, 162), tirée de (+31, +37) : la boîte géométrique (80, 80)-(160, 160) vise (191, 197) → (200, 200).
+      tool.begin(1, [at(162, 162)]);
+      tool.extend(1, [at(193, 199)], []);
+      tool.close(1, "end");
+      expect(runs).toHaveLength(1);
+      if (snap && !alt) {
+        expect(runs[0]).toEqual({ type: "Transform", ids: [a], matrix: snapped });
+        expect(doc.snapBox([a])).toEqual({ x0: 80, y0: 80, x1: 200, y1: 200 });
+      } else {
+        expect(runs[0]).toMatchObject({ type: "Transform", ids: [a] });
+        expect(runs[0]).not.toEqual({ type: "Transform", ids: [a], matrix: snapped });
+      }
+    }
+  });
+
   it("sans grille : déplacement brut, comme avant C9", () => {
     const { tool, runs, rect } = setup();
     const a = rect(13, 17, 113, 77);
@@ -328,13 +352,28 @@ describe("révélation d'un ombrage (F10)", () => {
     return v?.kind === "table" ? v.table.cells.filter((c) => c.shade !== null).length : -1;
   };
 
-  it("F10, S1 : toucher une cellule ombrée : SetTableShade null sur elle, une étape, sélection inchangée", () => {
+  const isOpen = (s: S, id: string): boolean => {
+    const v = s.doc.element(id);
+    return v?.kind === "table" ? v.table.cells[0]?.open === true : false;
+  };
+
+  it("F10, S1 : toucher une cellule ombrée : SetTableLook open sur elle, une étape, sélection inchangée", () => {
     const s = setup();
     const { id, cell } = shadedTable(s);
     gesture(s.tool, [[150, 130]]);
-    expect(s.runs).toEqual([{ type: "SetTableShade", id, from: cell, to: cell, shade: null }]);
-    expect([shades(s, id), s.tool.selection()]).toEqual([0, []]);
+    expect(s.runs).toEqual([{ type: "SetTableLook", id, from: cell, to: cell, look: { key: "open", value: true } }]);
+    expect([shades(s, id), s.tool.selection()]).toEqual([1, []]);
     s.doc.undo();
+    expect(isOpen(s, id)).toBe(false);
+  });
+
+  it("S12 : toucher un cache ouvert le referme (open faux), une étape ; l'ombrage reste", () => {
+    const s = setup();
+    const { id, cell } = shadedTable(s);
+    gesture(s.tool, [[150, 130]]);
+    expect(isOpen(s, id)).toBe(true);
+    gesture(s.tool, [[150, 130]]);
+    expect(s.runs.at(-1)).toEqual({ type: "SetTableLook", id, from: cell, to: cell, look: { key: "open", value: false } });
     expect(shades(s, id)).toBe(1);
   });
 
@@ -342,8 +381,8 @@ describe("révélation d'un ombrage (F10)", () => {
     const s = setup();
     const { id } = shadedTable(s);
     gesture(s.tool, [[150, 130], [155, 130]]);
-    expect(s.runs.map((c) => c.type)).toEqual(["SetTableShade"]);
-    expect(shades(s, id)).toBe(0);
+    expect(s.runs.map((c) => c.type)).toEqual(["SetTableLook"]);
+    expect(isOpen(s, id)).toBe(true);
   });
 
   it("F10 : glisser de 9 px : déplacement depuis le point d'appui, rien de révélé", () => {
@@ -366,12 +405,12 @@ describe("révélation d'un ombrage (F10)", () => {
     expect([s.runs, s.tool.selection()]).toEqual([[], [id]]);
   });
 
-  it("F10 : tableau déjà sélectionné : toucher une cellule ombrée (hors poignée) la révèle, la sélection reste", () => {
+  it("F10 : tableau déjà sélectionné : toucher une cellule ombrée (hors poignée) l'ouvre, la sélection reste", () => {
     const s = setup();
     const { id } = shadedTable(s);
     gesture(s.tool, [[400, 130]]);
     gesture(s.tool, [[150, 130]]);
-    expect(s.runs.map((c) => c.type)).toEqual(["SetTableShade"]);
+    expect(s.runs.map((c) => c.type)).toEqual(["SetTableLook"]);
     expect(s.tool.selection()).toEqual([id]);
   });
 
@@ -553,6 +592,7 @@ function setupLines(pointer: "touch" | "mouse" = "touch") {
   const page = doc.pageIds()[0] ?? "";
   const runs: Command[] = [];
   const edits: string[] = [];
+  const texts: string[] = [];
   let copie = "";
   vi.spyOn(doc, "bindTarget").mockImplementation((_p, x) => (x < 150 ? HIT_A : x > 350 ? HIT_B : null));
   const ctx: ToolContext = {
@@ -577,11 +617,12 @@ function setupLines(pointer: "touch" | "mouse" = "touch") {
     bindingEnabled: () => true,
     pointerType: () => pointer,
     editPoints: (id) => { edits.push(id); },
+    editText: (id) => { texts.push(id); },
   };
   const tool = createSelectTool(ctx);
   const add = (shape: "line" | "arrow" | "rect" | "diamond" | "ellipse", x0: number, y0: number, x1: number, y1: number): string =>
     doc.apply({ type: "AddShape", page, shape, x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
-  return { doc, tool, runs, edits, add, copie: () => copie };
+  return { doc, tool, runs, edits, texts, add, copie: () => copie };
 }
 
 describe("OG12 : poignées d'extrémité, « + » et double toucher (T8)", () => {
@@ -697,6 +738,32 @@ describe("OG12 lot 2a : double toucher sur une forme", () => {
       expect(runs.some((r) => r.type === "ShapeToPolygon"), shape).toBe(false);
     }
   });
+  it("double toucher sur une forme : son texte (OG33, choix 9)", () => {
+    for (const shape of ["rect", "diamond", "ellipse"] as const) {
+      const { tool, texts, edits, runs, add } = setupLines();
+      const id = add(shape, 0, 0, 200, 100);
+      tool.setSelection([id]);
+      tool.begin(1, [atT(100, 50, 0)]);
+      tool.close(1, "end");
+      tool.begin(2, [atT(105, 50, 200)]);
+      tool.close(2, "end");
+      expect(texts, shape).toEqual([id]);
+      expect(edits, shape).toEqual([]);
+      expect(runs.some((r) => r.type === "ShapeToPolygon"), shape).toBe(false);
+    }
+  });
+  it("double toucher : un appui après Échap n'ouvre pas le texte", () => {
+    const { tool, texts, add } = setupLines();
+    const id = add("rect", 0, 0, 200, 100);
+    tool.setSelection([id]);
+    tool.begin(1, [atT(100, 50, 0)]);
+    tool.close(1, "end");
+    tool.setSelection([]); // Échap
+    tool.begin(2, [atT(105, 50, 200)]);
+    tool.close(2, "end");
+    expect(texts).toEqual([]);
+    expect(tool.selection()).toEqual([id]);
+  });
   it("double toucher sur une ligne fermée déjà convertie : editPoints (C4b)", () => {
     const { doc, tool, edits, add } = setupLines();
     const id = add("rect", 0, 0, 200, 100);
@@ -738,4 +805,121 @@ describe("OG12 C2 : double toucher sur une poignée de la ligne sélectionnée",
       });
     }
   }
+});
+
+describe("OG33 lot 2b : poignée de rotation", () => {
+  const turned = (cx: number, cy: number, [x, y]: [number, number], deg: number): [number, number] => {
+    const r = (deg * Math.PI) / 180;
+    return [cx + (x - cx) * Math.cos(r) - (y - cy) * Math.sin(r), cy + (x - cx) * Math.sin(r) + (y - cy) * Math.cos(r)];
+  };
+  const centre = (f: { x0: number; y0: number; x1: number; y1: number }): [number, number] => [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2];
+  it("poignée de rotation : glisser d'un quart de tour écrit une Rotate de 90°", () => {
+    const { tool, runs, rect, doc } = setup();
+    const a = rect(100, 100, 200, 200);
+    tool.setSelection([a]);
+    expect(tool.live().overlay).toMatchObject({ rotate: true });
+    const f = doc.bounds([a])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    gesture(tool, [h, turned(c[0], c[1], h, 45), turned(c[0], c[1], h, 90)]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ type: "Rotate", ids: [a] });
+    expect((runs[0] as { angle: number }).angle).toBeCloseTo(90, 6);
+  });
+  it("poignée de rotation : Maj tenue, 37° demandés, 30° écrits", () => {
+    const { tool, runs, rect, doc, setShift } = setup();
+    const a = rect(100, 100, 200, 200);
+    tool.setSelection([a]);
+    const f = doc.bounds([a])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    setShift(true);
+    gesture(tool, [h, turned(c[0], c[1], h, 37)]);
+    expect((runs[0] as { angle: number }).angle).toBeCloseTo(30, 6);
+  });
+  it("poignée de rotation : objet tourné de 30° : aucune poignée de taille", () => {
+    const { tool, rect, doc } = setup();
+    const a = rect(100, 100, 200, 200);
+    doc.apply({ type: "Rotate", ids: [a], angle: 30 });
+    tool.setSelection([a]);
+    expect(tool.live().overlay).toMatchObject({ handles: true, noResize: true, rotate: true });
+  });
+  it("poignée de rotation : texte seul : aucune poignée ; appui sans glisser : rien d'écrit", () => {
+    const { tool, runs, rect, doc } = setup();
+    const page = doc.pageIds()[0]!;
+    const t = doc.apply({ type: "SetText", page, id: null, x: 0, y: 0, content: "a", color: "#000000", size: 20, boxWidth: 100, boxHeight: 30 }).ids[0]!;
+    tool.setSelection([t]);
+    expect(tool.live().overlay?.rotate).toBeUndefined();
+    const a = rect(100, 100, 200, 200);
+    tool.setSelection([a]);
+    gesture(tool, [rotateHandlePoint(doc.bounds([a])!, 1)]);
+    expect(runs).toEqual([]);
+  });
+  // Discriminant (patron interdit : une matrice unique posée sur tous les fantômes) : l'aperçu suit `planRotate`, un
+  // fantôme par membre ; le texte glisse sans tourner, et chaque fantôme vaut la transformation écrite au relâché.
+  it("poignée de rotation : texte et forme : le texte glisse sans tourner, l'aperçu est l'écrit", () => {
+    const { tool, runs, rect, doc } = setup();
+    const page = doc.pageIds()[0]!;
+    const t = doc.apply({ type: "SetText", page, id: null, x: 0, y: 0, content: "a", color: "#000000", size: 20, boxWidth: 100, boxHeight: 30 }).ids[0]!;
+    const a = rect(100, 100, 200, 200);
+    tool.setSelection([t, a]);
+    const before = new Map([t, a].map((id) => [id, doc.element(id)!.transform] as const));
+    const f = doc.bounds([t, a])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    tool.begin(1, [at(h[0], h[1])]);
+    const end = turned(c[0], c[1], h, 90);
+    tool.extend(1, [at(end[0], end[1])], []);
+    const ghosts = tool.live().overlay?.ghosts ?? [];
+    const of = (id: string) => ghosts.find((g) => g.id === id)?.matrix;
+    const mt = of(t)!;
+    const ma = of(a)!;
+    expect(mt).toBeDefined();
+    expect(ma).toBeDefined();
+    // Texte : partie linéaire identité, centre déplacé (translation non nulle).
+    expect([mt[0], mt[1], mt[2], mt[3]]).toEqual([1, 0, 0, 1]);
+    expect(Math.hypot(mt[4], mt[5])).toBeGreaterThan(1);
+    // Forme : environ un quart de tour horaire (doigt tourné autour du centre du cadre, pivot du cœur sans le trait).
+    expect(ma[1]).toBeGreaterThan(0.99);
+    tool.close(1, "end");
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ type: "Rotate", ids: [t, a] });
+    // Écrit = fantôme ∘ transformation d'avant (le fantôme se pose sur l'élément peint).
+    for (const [id, g] of [[t, mt], [a, ma]] as const) {
+      const o = before.get(id)!;
+      const want = [
+        g[0] * o[0] + g[2] * o[1], g[1] * o[0] + g[3] * o[1],
+        g[0] * o[2] + g[2] * o[3], g[1] * o[2] + g[3] * o[3],
+        g[0] * o[4] + g[2] * o[5] + g[4], g[1] * o[4] + g[3] * o[5] + g[5],
+      ];
+      const w = doc.element(id)!.transform;
+      for (let i = 0; i < 6; i += 1) expect(w[i]).toBeCloseTo(want[i]!, 6);
+    }
+  });
+  // Second patron interdit (D28) : aucune lecture `element()` par image pendant le glisser ; membres lus au `begin`.
+  it("poignée de rotation : pendant le glisser, aucun element() par image", () => {
+    const { tool, rect, doc } = setup();
+    const a = rect(100, 100, 200, 200);
+    const b = rect(300, 100, 400, 200);
+    tool.setSelection([a, b]);
+    tool.live();
+    const f = doc.bounds([a, b])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    tool.begin(1, [at(h[0], h[1])]);
+    const step = (deg: number): void => {
+      const p = turned(c[0], c[1], h, deg);
+      tool.extend(1, [at(p[0], p[1])], []);
+    };
+    step(10);
+    tool.live();
+    const spy = vi.spyOn(doc, "element");
+    for (const deg of [20, 30, 40]) {
+      step(deg);
+      expect(tool.live().overlay?.ghosts).toHaveLength(2);
+    }
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    tool.close(1, "cancel");
+  });
 });

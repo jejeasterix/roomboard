@@ -106,6 +106,13 @@ pub enum Command {
         ids: Vec<String>,
         how: crate::arrange::ArrangeHow,
     },
+    /// OG33 (lot 2b, choix 3) : tourne les `ids` d'`angle` degrés (sens horaire à l'écran) autour du centre de leurs
+    /// boîtes d'accroche, en une étape ; portée et groupes comme `Arrange` ; flèches liées suivies dans la même étape ;
+    /// angle nul modulo 360 : aucune étape ; angle non fini : `BadMatrix`.
+    Rotate {
+        ids: Vec<String>,
+        angle: f64,
+    },
     SetText {
         page: String,
         id: Option<String>,
@@ -262,6 +269,8 @@ pub enum Command {
         matrix: Transform,
         cell: Option<[String; 3]>,
         sizes: Vec<crate::table_links::LineSize>,
+        /// OG79 : largeur de boîte écrite sur les textes de `ids` (finie > 0, sinon `BadText`), même étape.
+        box_width: Option<f64>,
     },
     /// personnalisation-3 (D4) : tailles par id de ligne et de colonne, objets liés suivis ; une étape.
     SetTableLineSizes {
@@ -270,11 +279,13 @@ pub enum Command {
         rows: Vec<(String, f64)>,
     },
     /// personnalisation-3 (T7) : `fit` `"shrink"` écrit, `"grow"` retire ; `header` `true` écrit, `false` retire ; autre
-    /// `fit` : `BadTable` ; rien ne change : aucune étape.
+    /// `fit` : `BadTable` ; rien ne change : aucune étape. OG79 (HS9) : `rows`, hauteurs de lignes écrites dans la même
+    /// étape, objets liés suivis (comme `SetTableLineSizes`) ; une ligne inconnue ou citée deux fois : `BadTable`.
     SetTableOptions {
         id: String,
         fit: Option<String>,
         header: Option<bool>,
+        rows: Vec<(String, f64)>,
     },
     /// personnalisation-3 (T9) : `Some(image)` : l'image logée dans la case (`row`, `col`) devient son fond (`bg`) et
     /// disparaît de la page ; non logée là : `BadTable` ; `None` : fond retiré. Une étape.
@@ -332,6 +343,12 @@ pub enum Command {
     /// `BadShape` sinon (ligne, flèche, boîte nulle).
     ShapeToPolygon {
         id: String,
+    },
+    /// OG33 (lot 2b, choix 8) : texte d'un rectangle, d'un losange ou d'une ellipse, en une étape ; vide : clé retirée ;
+    /// même texte : aucune étape ; plus de 10 000 caractères : `BadText` ; autre genre : `BadShape`.
+    SetShapeLabel {
+        id: String,
+        label: String,
     },
     /// Média (C14, M5) : élément, métadonnée du média (avec `linked` s'il est lié) et du poster ; une transaction, une
     /// étape.
@@ -493,7 +510,7 @@ impl std::fmt::Display for CommandError {
             ),
             CommandError::BadFill => write!(
                 f,
-                "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle ou d'une ellipse attendus)"
+                "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle, d'un losange, d'une ellipse ou d'une ligne fermée attendus)"
             ),
             CommandError::BadMedia => write!(
                 f,
@@ -912,8 +929,10 @@ impl Document {
             } => self.cmd_set_line_points(&id, &points, start.as_ref(), end.as_ref()),
             Command::Transform { ids, matrix } => self.cmd_transform(&ids, &matrix),
             Command::Arrange { ids, how } => self.cmd_arrange(&ids, how),
+            Command::Rotate { ids, angle } => self.cmd_rotate(&ids, angle),
             Command::AddLinked { id, dir } => self.cmd_add_linked(&id, dir),
             Command::ShapeToPolygon { id } => self.cmd_shape_to_polygon(&id),
+            Command::SetShapeLabel { id, label } => self.cmd_set_shape_label(&id, &label),
             Command::SetText {
                 page,
                 id,
@@ -1045,13 +1064,17 @@ impl Document {
                 matrix,
                 cell,
                 sizes,
-            } => self.cmd_place_in_cell(&ids, &matrix, cell.as_ref(), &sizes),
+                box_width,
+            } => self.cmd_place_in_cell(&ids, &matrix, cell.as_ref(), &sizes, box_width),
             Command::SetTableLineSizes { id, cols, rows } => {
                 self.cmd_set_table_line_sizes(&id, &cols, &rows)
             }
-            Command::SetTableOptions { id, fit, header } => {
-                self.cmd_set_table_options(&id, fit.as_deref(), header)
-            }
+            Command::SetTableOptions {
+                id,
+                fit,
+                header,
+                rows,
+            } => self.cmd_set_table_options(&id, fit.as_deref(), header, &rows),
             Command::SetCellImage { id, row, col, from } => {
                 self.cmd_set_cell_image(&id, &row, &col, from.as_deref())
             }
@@ -1433,6 +1456,8 @@ impl Document {
             plan.push(("polygon", Some(In::Any(Any::Bool(true)))));
             // H5 : `roundness` retiré comme `cmd_set_style` pour un neutre, dans la même transaction.
             plan.push(("roundness", None));
+            // H5 : le texte de la forme part avec elle, l'annulation le rend.
+            plan.push(("label", None));
             (found.element, found.page_id, plan)
         };
         {
@@ -3307,6 +3332,7 @@ pub(crate) mod tests {
                 polygon: None,
                 start: None,
                 end: None,
+                label: None,
             })
         );
         assert!(d.undo());
@@ -3440,6 +3466,7 @@ pub(crate) mod tests {
                 polygon: None,
                 start: None,
                 end: None,
+                label: None,
             })
         );
         let id = d
@@ -5210,6 +5237,7 @@ pub(crate) mod tests {
             matrix: crate::element::IDENTITY,
             cell: Some(l.clone()),
             sizes: vec![],
+            box_width: None,
         })
         .expect("logé");
         let c = d

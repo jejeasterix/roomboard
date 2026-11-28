@@ -106,7 +106,7 @@ export function cellKey(e: KeyLike): CellKey | null {
   return null;
 }
 
-export type TableKey = "header-toggle" | "col-wider" | "col-narrower" | "row-taller" | "row-shorter" | "fit-content" | "ha-next" | "va-next" | "border-set" | "border-none" | "row-up" | "row-down" | "col-left" | "col-right";
+export type TableKey = "header-toggle" | "col-wider" | "col-narrower" | "row-taller" | "row-shorter" | "fit-content" | "ha-next" | "va-next" | "border-set" | "border-none" | "row-up" | "row-down" | "col-left" | "col-right" | "shade-open-toggle" | "sort-asc" | "sort-desc";
 /** personnalisation-3 (H12) : touches de l'outil Tableau : Alt+→ ← largeur ± 8, Alt+↓ ↑ hauteur ± 8 (Ctrl+Alt+flèche est pris par le système : bureau, rotation d'écran ; Ctrl+flèche = ordre, Alt+Maj+flèche = objet relié, OG12) ; hors champ,
  *  hors IME, sans Ctrl, Cmd ni Maj (sauf Alt+Maj+C, Alt+Maj+M : alignements, D15). Le moteur la prend avec l'outil Tableau et une case active, et la page appelle preventDefault (Alt+← = page précédente). */
 export function tableKey(e: KeyLike): TableKey | null {
@@ -125,9 +125,12 @@ export function tableKey(e: KeyLike): TableKey | null {
     if (e.code === "KeyC") return "ha-next";
     if (e.code === "KeyM") return "va-next";
     if (e.code === "KeyB") return "border-none";
+    if (e.code === "KeyT") return "sort-desc";
     return null;
   }
   if (e.code === "KeyE") return "header-toggle";
+  if (e.code === "KeyO") return "shade-open-toggle";
+  if (e.code === "KeyT") return "sort-asc";
   if (e.code === "KeyA") return "fit-content";
   if (e.code === "KeyB") return "border-set";
   if (e.key === "ArrowRight") return "col-wider";
@@ -150,7 +153,8 @@ export function editAction(e: KeyLike): EditAction | null {
 /** Entrée seule (validation d'un mode d'édition, C5) : hors champ, hors composition, et pas sur un bouton, dont elle est l'activation. */
 export function enterAction(e: KeyLike): boolean {
   if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return false;
-  return e.target?.tagName?.toUpperCase() !== "BUTTON";
+  // OG33 : Entrée sur un contrôle (bouton, radio, case de grille) l'active ; elle n'ouvre rien (comme `nudgeKey`).
+  return !inControl(e.target);
 }
 
 export type OrderKey = "up" | "down" | "front" | "back";
@@ -212,6 +216,27 @@ export function appShortcut(e: KeyLike): AppShortcut | null {
   return key === "f" ? "backgrounds" : key === "h" ? "palm-eraser" : null;
 }
 
+export type GridShortcut = "grid-toggle" | "grid" | "magnet";
+/**
+ * OG69 (G4, G5 ; HE5 levée) : Ctrl+' (Cmd+' sous macOS) bascule la grille, comme Excalidraw ; Ctrl+Maj+' ouvre le
+ * Créateur ; Alt+G bascule l'aimant. L'apostrophe est lue par `key` (`code` `Quote` seulement sans caractère) ; avec Maj, elle donne « " »
+ * en QWERTY et « 4 » sur la touche 4 de l'AZERTY. Alt+G est lu par `code` (Option+G donne « © » sous macOS). Hors champ
+ * de saisie, hors composition.
+ */
+export function gridKey(e: KeyLike): GridShortcut | null {
+  if (e.isComposing || inEditable(e.target)) return null;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && !e.altKey) {
+    // Par `key` d'abord (QWERTZ : l'apostrophe est Maj+# et reste « bascule ») ; `code` seulement sans caractère lisible.
+    if (e.key === "'") return "grid-toggle";
+    if (e.key === '"' || (e.shiftKey && e.code === "Digit4" && e.key === "4")) return "grid";
+    if (e.code === "Quote" && e.key.length !== 1) return e.shiftKey ? "grid" : "grid-toggle";
+    return null;
+  }
+  if (e.altKey && !ctrl && !e.shiftKey && (e.code === "KeyG" || e.key.toLowerCase() === "g")) return "magnet";
+  return null;
+}
+
 /** OG23 (déc. 24) : avec Alt, la lettre est lue par `code` (Option+H donne « ˙ » sous macOS), sinon par `key` ; H, V, R
  *  sont à la même place en AZERTY, QWERTY et QWERTZ. Jamais avec Ctrl ni Cmd, hors champ de saisie (un bouton, un radio ou une case de grille focalisés ne bloquent pas : seules les flèches seules, `nudgeKey`, leur appartiennent), hors composition, ni si déjà traité. */
 export function arrangeKey(e: KeyLike): ArrangeHow | null {
@@ -230,6 +255,13 @@ export function arrangeKey(e: KeyLike): ArrangeHow | null {
   if (e.altKey) return letter === "h" ? "distribute-h" : letter === "v" ? "distribute-v" : null;
   if (e.shiftKey) return letter === "h" ? "flip-h" : letter === "v" ? "flip-v" : letter === "r" ? "rotate-cw" : null;
   return null;
+}
+
+/** OG33 (lot 2b, choix 6) : Alt+T tourne la sélection de 15° à droite, Alt+Maj+T de 15° à gauche ; lettre lue par `code`
+ *  (Option+T donne « † » sous macOS) ; mêmes refus qu'`arrangeKey`. */
+export function rotateKey(e: KeyLike): 15 | -15 | null {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || e.defaultPrevented === true || inEditable(e.target)) return null;
+  return e.code === "KeyT" ? (e.shiftKey ? -15 : 15) : null;
 }
 
 /** Flèche seule : 1 px ; Maj : 5 px (Excalidraw) ; jamais avec Ctrl, Cmd ou Alt (Ctrl+flèches = Disposition d'OG4). */
