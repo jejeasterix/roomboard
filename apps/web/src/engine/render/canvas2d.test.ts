@@ -520,6 +520,70 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     new Canvas2DRenderer(asCtx(fresh), null, doc).drawScene({ id: p, elementIds: [] }, IDENTITY, new Set());
     expect(fresh.log.filter((l) => l.startsWith("stroke"))).toEqual([]);
   });
+
+  const og73Doc = () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    const rect = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    const cells = doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" }).ids[0] ?? "";
+    doc.apply({ type: "Restack", ids: [cells], to: 1 });
+    doc.apply({ type: "SetGrid", page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")]) });
+    return { doc, p, rect, cells };
+  };
+  it("OG73 (D13) : cases coloriées avant la grille et avant les formes, même remontées au sommet ; zone C8 : à son rang", () => {
+    const { doc, p, rect, cells } = og73Doc();
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    r.drawScene({ id: p, elementIds: doc.elementIds(p) }, IDENTITY, new Set());
+    const log = scene.log.filter((l) => l === "fill #dc2626" || l.startsWith("stroke"));
+    expect(log).toEqual(["fill #dc2626", "stroke #7b68ee 1", "stroke #000000 4"]);
+    expect(doc.elementIds(p)).toEqual([rect, cells]);
+  });
+  it("OG73 (D13) : export (paintContent) : même ordre", () => {
+    const { doc, p } = og73Doc();
+    const out = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc, { makePath: () => new FakePath() as unknown as Path2D });
+    r.paintContent(asCtx(out), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 800, y1: 600 }, 1);
+    const log = out.log.filter((l) => l === "fill #dc2626" || l.startsWith("stroke"));
+    expect(log).toEqual(["fill #dc2626", "stroke #7b68ee 1", "stroke #000000 4"]);
+  });
+  it("OG73 (D9, D14) : aperçu des cases visées et curseur de case peints dans le calque d'édition", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc);
+    r.resize(800, 600, 1);
+    const cells = { color: "#16a34a", rings: [[0, 0, 40, 0, 40, 40, 0, 40]], cursor: [40, 0, 80, 0, 80, 40, 40, 40] };
+    r.drawScene({ id: p, elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, cells });
+    const i = scene.log.indexOf("fill #16a34a");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(scene.log.indexOf("stroke #6044EB 2")).toBeGreaterThan(i);
+  });
+  it("OG73 (D9) : « Aucune » : contour en tirets, sans remplissage", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc);
+    r.resize(800, 600, 1);
+    r.drawScene({ id: p, elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, cells: { color: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40]], cursor: null } });
+    expect(scene.log).toContain("setLineDash 4,4");
+    expect(scene.log).toContain(`stroke ${SELECTION_COLOR} 1`);
+  });
+  it("OG73 : un ensemble de cases saute paintElement mais garde ses badges de lien et de copie", () => {
+    const { doc, p, cells } = og73Doc();
+    const asked: string[][] = [];
+    const src = Object.create(doc, {
+      element: { value: (id: string) => { const e = doc.element(id); return e && id === cells ? ({ ...e, look: { link: "x", dragCopy: true } } as unknown as typeof e) : e; } },
+      bounds: { value: (ids: string[]) => { asked.push(ids); return null; } },
+    }) as typeof doc;
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    r.drawScene({ id: p, elementIds: [cells] }, IDENTITY, new Set());
+    expect(scene.log.filter((l) => l === "fill #dc2626")).toHaveLength(1);
+    expect(asked.filter((a) => a[0] === cells)).toHaveLength(2);
+  });
 });
 
 /** Scène dont la source compte les appels de gridLines (S4) : vue 800 × 600 CSS, dpr 1, caméra S5 descendue de `dy` px. */

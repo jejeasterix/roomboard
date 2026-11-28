@@ -61,4 +61,9 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect("rotate" in n).toBe(false);
     expect("noResize" in n).toBe(false);
   });
+  it("OG73 : mergeOverlays garde cells ; isEmptyOverlay faux avec cells", () => {
+    const cells = { color: "#dc2626", rings: [[0, 0, 1, 0, 1, 1]], cursor: null };
+    expect(mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY, cells }]).cells).toEqual(cells);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, cells })).toBe(false);
+  });
 });
