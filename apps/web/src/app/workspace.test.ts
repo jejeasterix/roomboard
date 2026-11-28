@@ -491,11 +491,14 @@ describe("espace de travail : dépôt et lancement (T86, T87)", () => {
       },
     });
     expect(order).toEqual(["onDrop", "listening", "launch"]);
+    expect(ws.tabs.list()).toHaveLength(1); // OG99 (D21) : importé par openLaunched, après le montage de l'interface
+    await ws.openLaunched();
     expect(ws.tabs.list()).toHaveLength(2);
   });
 
   it("chemin Windows \\\\?\\C:\\… : l'onglet et le titre portent le nom de base seulement", async () => {
     const ws = await setupWorkspace({ launch: async () => [roomboardFile("\\\\?\\C:\\Cours\\a.roomboard")] });
+    await ws.openLaunched();
     expect(ws.active().files.name()).toBe("a.roomboard");
     expect(ws.active().board.stage.dataset["fichier"]).toBe("a.roomboard");
     expect(shell.setTitle).toHaveBeenLastCalledWith(expect.not.stringContaining("C:"));

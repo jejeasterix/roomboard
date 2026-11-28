@@ -177,6 +177,9 @@ export interface Workspace {
   /** Question si l'onglet est modifié ; dernier onglet : un vierge d'abord (CL5b-5). */
   close(id: string): Promise<boolean>;
   importFiles(files: readonly DroppedFile[], at?: Point | null): Promise<ImportReport>;
+  /** OG99 (D21) : fichiers du lancement (lus par `createWorkspace` après l'écoute du dépôt), importés une seule fois ;
+   *  appelée par l'amorce après `mountApp`, car un PDF y attend la réponse de la boîte que monte `App`. */
+  openLaunched(): Promise<void>;
   /** personnalisation-1b (Q22) : fenêtre des fonds ouverte, tout dépôt natif va à `h` (« Mes fonds ») au lieu de la page ;
    *  null : dérivation retirée, le dépôt reprend son chemin. */
   setDropDiverter(h: ((files: readonly DroppedFile[]) => Promise<void>) | null): void;
@@ -270,8 +273,9 @@ function relinkFor(doc: CoreDocument, assets: AssetStore, t: SaveTarget, lost: R
   if (links.length > 0) doc.relinkAssets(links);
 }
 
-/** Ordre fixe : premier onglet, `host.onDrop`, `await dropReady()`, puis `launch()` → importFiles. */
+/** Ordre fixe : premier onglet, `host.onDrop`, `await dropReady()`, puis `launch()` ; `openLaunched()` les importe. */
 export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
+  let launched: readonly DroppedFile[] = [];
   const { core, host, shell } = deps;
   const tabs = createTabs<TabSession>(deps.newId);
   const slots = new Map<TabSession, Slot>();
@@ -775,6 +779,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
     },
     importFiles: (files, at = null) => importer.importFiles(files, at),
+    async openLaunched() {
+      const files = launched;
+      launched = [];
+      if (files.length === 0) return;
+      await importer.importFiles(files, null).then(
+        () => undefined,
+        (e: unknown) => {
+          console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
+        },
+      );
+    },
     setDropDiverter(h) {
       diverter = h;
     },
@@ -1005,17 +1020,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     console.warn(`RoomBoard : écoute du dépôt indisponible (${messageOf(e)})`);
   }
   if (deps.launch !== undefined) {
-    let launched: readonly DroppedFile[] = [];
     try {
       launched = await deps.launch();
     } catch (e) {
       console.warn(`RoomBoard : fichiers du lancement illisibles (${messageOf(e)})`);
     }
-    if (launched.length > 0) {
-      await ws.importFiles(launched, null).catch((e: unknown) => {
-        console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
-      });
-    }
   }
+  // OG99 (D21) : importés par `openLaunched`, après le montage de la boîte ; les attendre ici figeait le démarrage sur un PDF.
   return ws;
 }

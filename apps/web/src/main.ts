@@ -566,6 +566,9 @@ async function start(): Promise<void> {
     },
   });
 
+  // OG99 (D21) : fichiers du lancement importés une fois la boîte « Comment importer ce PDF ? » montée, avant « ready ».
+  await workspace.openLaunched();
+
   if (new URLSearchParams(window.location.search).has("banc")) {
     const { createAppBench, mountBenchPanel } = await import("./app/banc");
     mountBenchPanel(createAppBench(workspace.active().board.bench()));
