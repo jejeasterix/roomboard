@@ -781,6 +781,129 @@ pub(crate) mod fixtures {
             Page::default(),
         ]
     }
+
+    /// Flux témoin W2 (OG89, DA1), recopié dans `apps/web/src/platform/board-list.test.ts` : page 1 portrait (polygone
+    /// rouge à contour noir, rectangle arrondi bleu sans fond, texte centré, texte à droite), page 2 paysage vide.
+    pub const W2_OPS: &[f32] = &[
+        1.0, 10.0, 1.0, //
+        11.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 255.0, 0.0, 0.0, 3.0, 0.0,
+        0.0, 100.0, 0.0, 50.0, 80.0, //
+        3.0, 4.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 110.0, 60.0, 0.0, 0.0, 255.0, 2.0,
+        0.0, 0.0, 0.0, 0.0, //
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 100.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0,
+        0.0, 0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 1.0, //
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 200.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0,
+        1.0, 0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 2.0, //
+        1.0,
+    ];
+
+    pub fn w2_texts() -> Vec<String> {
+        ["Titre", "Droite"].iter().map(|s| s.to_string()).collect()
+    }
+
+    pub fn w2_list() -> BoardList {
+        BoardList {
+            ops: W2_OPS.to_vec(),
+            texts: w2_texts(),
+            warnings: Vec::new(),
+        }
+    }
+
+    pub fn w2_pages() -> Vec<Page> {
+        let text = |y: f32, s: &str, align: Align| Item::Text {
+            m: IDENTITY,
+            x: 0.0,
+            y,
+            w: 200.0,
+            h: 40.0,
+            size: 24.0,
+            color: [0, 0, 0],
+            spans: vec![Span {
+                text: s.to_string(),
+                ..Span::default()
+            }],
+            align,
+        };
+        vec![
+            Page {
+                background: None,
+                portrait: true,
+                items: vec![
+                    Item::Polygon {
+                        m: IDENTITY,
+                        color: [0, 0, 0],
+                        width: 1.0,
+                        fill: Some([255, 0, 0]),
+                        points: vec![[0.0, 0.0], [100.0, 0.0], [50.0, 80.0]],
+                    },
+                    Item::Shape {
+                        kind: ShapeKind::RoundRect,
+                        m: IDENTITY,
+                        x0: 10.0,
+                        y0: 10.0,
+                        x1: 110.0,
+                        y1: 60.0,
+                        color: [0, 0, 255],
+                        width: 2.0,
+                        fill: None,
+                    },
+                    text(100.0, "Titre", Align::Center),
+                    text(200.0, "Droite", Align::Right),
+                ],
+            },
+            Page::default(),
+        ]
+    }
+
+    /// Morceaux des flux de la grammaire DA1 (recopiés dans `board-list.test.ts`).
+    pub const TEXT: &[f32] = &[
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 16.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        0.0, -1.0, -1.0, -1.0, -1.0,
+    ];
+    pub const TEXT0: &[f32] = &[
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 16.0, 0.0, 0.0, 0.0, 0.0,
+    ];
+    pub const RECT: &[f32] = &[
+        3.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0,
+    ];
+    pub const POLY_HEAD: &[f32] = &[
+        11.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    ];
+
+    /// DA1 : flux acceptés.
+    pub fn w2_accepted() -> Vec<Vec<f32>> {
+        vec![
+            W2_OPS.to_vec(),
+            vec![1.0, 10.0, 1.0, 2.0, 0.0, 0.0, 0.0],
+            [&[1.0][..], TEXT0, &[12.0, 1.0]].concat(),
+        ]
+    }
+
+    /// DA1 : flux fautifs (`BadList`), dans l'ordre du cadrage.
+    pub fn w2_refused() -> Vec<Vec<f32>> {
+        let mut shape5 = RECT.to_vec();
+        shape5[1] = 5.0;
+        vec![
+            vec![10.0, 1.0],
+            vec![1.0, 2.0, 0.0, 0.0, 0.0, 10.0, 1.0],
+            [&[1.0][..], RECT, &[10.0, 1.0]].concat(),
+            vec![1.0, 10.0, 1.0, 10.0, 1.0],
+            vec![1.0, 10.0, 0.0],
+            vec![1.0, 10.0, 2.0],
+            vec![1.0, 12.0, 1.0],
+            vec![1.0, 7.0, 8.0, 12.0, 1.0],
+            [&[1.0][..], RECT, &[12.0, 1.0]].concat(),
+            [&[1.0][..], TEXT, &[12.0, 1.0, 12.0, 2.0]].concat(),
+            [&[1.0][..], TEXT, &[12.0, 0.0]].concat(),
+            [&[1.0][..], TEXT, &[12.0, 3.0]].concat(),
+            [&[1.0][..], &shape5[..]].concat(),
+            [&[1.0][..], POLY_HEAD, &[0.0]].concat(),
+            [&[1.0][..], POLY_HEAD, &[1.0, 0.0, 0.0]].concat(),
+            [&[1.0][..], POLY_HEAD, &[2.0, 0.0, 0.0, 10.0, 0.0]].concat(),
+            [&[1.0][..], POLY_HEAD, &[1_000_001.0]].concat(),
+        ]
+    }
 }
 
 #[cfg(test)]
@@ -800,6 +923,70 @@ mod tests {
         assert_eq!(l.ops, W1_OPS.to_vec());
         assert_eq!(l.texts, w1_texts());
         assert!(l.warnings.is_empty());
+    }
+
+    /// W2 (OG89, DA1), joué aussi par `board-list.test.ts` : parité du codage.
+    #[test]
+    fn golden_w2_parses_to_the_expected_pages() {
+        assert_eq!(parse(&w2_list()).expect("W2"), w2_pages());
+    }
+
+    #[test]
+    fn encode_of_w2_pages_gives_w2_back() {
+        let l = encode(&w2_pages());
+        assert_eq!(l.ops, W2_OPS.to_vec());
+        assert_eq!(l.texts, w2_texts());
+    }
+
+    /// DA1 : mêmes flux acceptés et fautifs que `board-list.test.ts` (Review Focus 4).
+    #[test]
+    fn w2_grammar_accepts_and_refuses_like_the_page() {
+        let list = |ops: Vec<f32>| BoardList {
+            ops,
+            texts: w2_texts(),
+            warnings: Vec::new(),
+        };
+        for ops in w2_accepted() {
+            assert!(parse(&list(ops.clone())).is_ok(), "{ops:?}");
+        }
+        for ops in w2_refused() {
+            match parse(&list(ops.clone())) {
+                Err(e @ BoardError::BadList(_)) => {
+                    assert!(e.to_string().starts_with("liste de tableau invalide : "), "{e}")
+                }
+                other => panic!("{ops:?} : {other:?}"),
+            }
+        }
+        let p = parse(&list(vec![1.0, 10.0, 1.0, 2.0, 0.0, 0.0, 0.0])).expect("portrait et fond");
+        assert!(p[0].portrait && p[0].background == Some([0, 0, 0]));
+        let t = parse(&list([&[1.0][..], TEXT0, &[12.0, 1.0]].concat())).expect("texte vide centré");
+        assert!(matches!(
+            &t[0].items[..],
+            [Item::Text { spans, align: Align::Center, .. }] if spans.is_empty()
+        ));
+    }
+
+    /// D3 : une page et un texte neutres s'écrivent comme aujourd'hui (aucun code neuf) ; W1 reste couvert par
+    /// `encode_of_w1_pages_gives_w1_back`.
+    #[test]
+    fn neutral_page_and_text_write_no_new_code() {
+        assert_eq!(encode(&[Page::default()]).ops, vec![1.0]);
+        let page = Page {
+            background: None,
+            portrait: false,
+            items: vec![Item::Text {
+                m: IDENTITY,
+                x: 0.0,
+                y: 0.0,
+                w: 10.0,
+                h: 10.0,
+                size: 16.0,
+                color: [0, 0, 0],
+                spans: Vec::new(),
+                align: Align::Start,
+            }],
+        };
+        assert_eq!(encode(&[page]).ops, [&[1.0][..], TEXT0].concat());
     }
 
     /// Curseur de `pdf.rs` : chaque nombre contrôlé avant usage. Les deux derniers flux ne sont refusés que par un

@@ -474,7 +474,7 @@ pub fn ubz_metadata(pages: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::fixtures::{w1_list, w1_pages};
+    use crate::board::fixtures::{w1_list, w1_pages, w2_list};
     use crate::board::{encode, IDENTITY};
 
     fn well_formed(xml: &str) {
@@ -491,8 +491,63 @@ mod tests {
     fn one_page(items: Vec<Item>) -> BoardList {
         encode(&[Page {
             background: None,
+            portrait: false,
             items,
         }])
+    }
+
+    /// D13 : `.iwb` garde polygone rempli, coins (rayon du cœur), alignement ; un cadre unique, haut dès qu'une page
+    /// est portrait.
+    #[test]
+    fn iwb_of_w2_keeps_polygon_round_corners_alignment_and_a_tall_frame() {
+        let xml = write_iwb(&w2_list()).expect("iwb");
+        well_formed(&xml);
+        for part in [
+            r#"viewBox="0 0 1920 3413.333""#,
+            r##"<svg:polygon id="o1" points="0,0 100,0 50,80" stroke="#000000" stroke-width="1" fill="#ff0000"/>"##,
+            r##"<svg:rect id="o2" x="10" y="10" width="100" height="50" rx="12.5" ry="12.5" stroke="#0000ff" stroke-width="2" fill="none"/>"##,
+            r##"<svg:textarea id="o3" x="0" y="100" width="200" height="40" font-size="24" fill="#000000" text-align="center" xml:space="preserve">"##,
+            r##"<svg:textarea id="o4" x="0" y="200" width="200" height="40" font-size="24" fill="#000000" text-align="right" xml:space="preserve">"##,
+        ] {
+            assert!(xml.contains(part), "{part}\n{xml}");
+        }
+        assert!(!write_iwb(&w1_list()).expect("iwb").contains("text-align"));
+    }
+
+    /// D13, H2-9 : `.ubz` garde polygone (en `path` fermé, jamais relu comme trait à pression), coins et orientation par
+    /// page ; l'alignement est perdu (HTML de Qt).
+    #[test]
+    fn ubz_of_w2_writes_a_closed_path_and_a_frame_per_page_without_alignment() {
+        let pages = write_ubz_pages(&w2_list()).expect("ubz");
+        for p in &pages {
+            well_formed(p);
+        }
+        assert!(pages[0].contains(r#"viewBox="0 0 1920 3413.333""#), "{}", pages[0]);
+        assert!(
+            pages[0].contains(r##"<path id="o1" d="M0 0 L100 0 L50 80 Z" stroke="#000000" stroke-width="1" fill="#ff0000"/>"##),
+            "{}",
+            pages[0]
+        );
+        assert!(pages[0].contains(r#"rx="12.5" ry="12.5""#), "{}", pages[0]);
+        assert!(!pages[0].contains("text-align"));
+        assert!(pages[1].contains(r#"viewBox="0 0 1920 1080""#), "{}", pages[1]);
+    }
+
+    /// D14 : un premier rectangle arrondi plein, sans fond, serait relu comme fond : il est gardé dans un `g`.
+    #[test]
+    fn ubz_first_filled_round_rect_without_background_is_guarded() {
+        let list = one_page(vec![Item::Shape {
+            kind: ShapeKind::RoundRect,
+            m: IDENTITY,
+            x0: 0.0,
+            y0: 0.0,
+            x1: PAGE_WIDTH,
+            y1: PAGE_HEIGHT,
+            color: [0, 0, 0],
+            width: 1.0,
+            fill: Some([255, 0, 0]),
+        }]);
+        assert!(write_ubz_pages(&list).expect("ubz")[0].contains(r#"<g id="o1"><rect id="o2""#));
     }
 
     #[test]
@@ -536,6 +591,7 @@ mod tests {
         };
         let page = Page {
             background: None,
+            portrait: false,
             items: vec![shape(f32::INFINITY), shape(f32::NAN), shape(2999.5)],
         };
         assert_eq!(frame_height(&[page]), 3000.0);
