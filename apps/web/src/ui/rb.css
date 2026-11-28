@@ -630,6 +630,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OG34 : raccourci d'un bouton large (lettre du panneau), en gris au bout du bouton ; hors du texte du bouton. */
 .rb-opt-wide[data-keys]::after, .rb-opt-toggle[data-keys]::after { content: attr(data-keys); margin-inline-start: auto; padding-inline-start: 8px; font-size: 12px; line-height: 16px; color: var(--rf-text-muted-aa); }
 .rb-mbar-trim .rb-opt-wide[data-keys]::after { content: none; }
+/* Pointes (9 choix) : cinq colonnes sur deux rangées, chaque cible garde 44 px au moins (charte). */
+.rb-options .rb-radios[data-edit="startArrowhead"][data-look="segment"], .rb-options .rb-radios[data-edit="endArrowhead"][data-look="segment"] { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
 .rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
