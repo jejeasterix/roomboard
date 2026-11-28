@@ -69,6 +69,8 @@ export interface EditOverlay {
   readonly links?: readonly LinkHandle[];
   /** OG71 : anneau, pastille témoin, halo et segment élastique du Tracé sur grille. */
   readonly trace?: TraceOverlay;
+  /** OG73 (D9, D14) : cases visées pendant le geste (anneaux monde ; `color` null = « Aucune ») et anneau du curseur de case. */
+  readonly cells?: { readonly color: string | null; readonly rings: readonly (readonly number[])[]; readonly cursor: readonly number[] | null };
 }
 
 export const EMPTY_OVERLAY: EditOverlay = { ghosts: [], shapes: [], frame: null, handles: false, band: null };
@@ -81,6 +83,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
   const bind = present.find((p) => p.bind)?.bind ?? null;
   const links = present.flatMap((p) => p.links ?? []);
   const trace = present.find((p) => p.trace)?.trace;
+  const cells = present.find((p) => p.cells)?.cells;
   return {
     ghosts: present.flatMap((p) => p.ghosts),
     shapes: present.flatMap((p) => p.shapes),
@@ -94,6 +97,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
     ...(bind ? { bind } : {}),
     ...(links.length > 0 ? { links } : {}),
     ...(trace ? { trace } : {}),
+    ...(cells ? { cells } : {}),
     ...(present.some((p) => p.rotate === true) ? { rotate: true } : {}),
     ...(present.some((p) => p.noResize === true) ? { noResize: true } : {}),
   };
@@ -104,4 +108,4 @@ export const overlayKey = (o: EditOverlay): string => JSON.stringify(o);
 
 export const isEmptyOverlay = (o: EditOverlay): boolean =>
   o.ghosts.length === 0 && o.shapes.length === 0 && o.frame === null && o.band === null && (o.target ?? null) === null && (o.grips ?? []).length === 0 &&
-  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace;
+  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.cells;
