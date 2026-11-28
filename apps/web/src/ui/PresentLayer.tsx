@@ -97,7 +97,7 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
         onPointerDown={reveal}
         onPointerMove={(e) => { if (e.pointerType !== "touch") show(); }}
       />
-      <div ref={bar} class="rb-present-bar" role="toolbar" aria-label="Présentation" data-present-bar data-shown={shown() ? "1" : "0"}>
+      <div ref={bar} class="rb-present-bar rb-bar" role="toolbar" aria-label="Présentation" data-present-bar data-shown={shown() ? "1" : "0"}>
         <IconButton icon="prev" label="Page précédente" attrs={{ "data-present-item": "prev" }} onPress={() => props.presenter.swipe("prev")} />
         <IconButton icon="wand-sparkles" label="Pointeur laser" pressed={laserOn()} attrs={{ "data-present-item": "laser" }}
           onPress={() => props.host.setTool(laserOn() ? "hand" : "laser")} />
