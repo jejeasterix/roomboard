@@ -907,10 +907,11 @@ async function s5(browser, base, mode, tmp) {
   await useTool(page, mode, "select");
   await marquee(page, [340, 190], [620, 430]);
   await waitAttr(page, "data-selection", "1");
-  // 1. Actions : Dupliquer, Supprimer, la bascule ; Dupliquer donne 2 objets ; Ctrl+Z.
+  // 1. Actions : la bascule seule ; Dupliquer et Supprimer sont dans la barre d'objet (OG41, D33). Dupliquer donne 2 objets ; Ctrl+Z.
   await openSection(page, mode, "actions");
-  for (const v of ["duplicate", "delete", "drag-copy"]) check((await page.locator(opt("actions", v)).count()) === 1, `S5.1 : Actions montre « ${v} »`);
-  await press(page, mode, opt("actions", "duplicate"));
+  check((await page.locator(opt("actions", "drag-copy")).count()) === 1, "S5.1 : Actions montre « drag-copy »");
+  for (const v of ["duplicate", "delete"]) check((await page.locator(opt("actions", v)).count()) === 0, `S5.1 : « ${v} » a quitté Actions pour la barre d'objet (D33)`);
+  await press(page, mode, '[data-object-bar] [data-selection-action="duplicate"]');
   await waitAttr(page, "data-elements", "2");
   await page.keyboard.press("Control+z");
   await waitAttr(page, "data-elements", "1");
