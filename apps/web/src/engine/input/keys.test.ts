@@ -503,3 +503,27 @@ describe("gridKey (OG69, G4 et G5 ; HE5 levée)", () => {
     expect(gridKey(k("'", { ctrlKey: true, code: "Quote", target: field }))).toBeNull();
   });
 });
+
+describe("OH12 : touches des outils de classe", () => {
+  const kl = (key: string, m: { ctrl?: boolean; meta?: boolean; shift?: boolean; alt?: boolean } = {}): KeyLike => ({
+    key, code: "", ctrlKey: m.ctrl ?? false, metaKey: m.meta ?? false, shiftKey: m.shift ?? false, altKey: m.alt ?? false, isComposing: false, target: null,
+  });
+  it("K choisit le pointeur laser", () => {
+    expect(toolKey(kl("k"))).toBe("laser");
+    expect(toolKey(kl("K"))).toBe("laser");
+    expect(toolKey(kl("k", { ctrl: true }))).toBeNull();
+  });
+  it("Ctrl+Maj+O et Cmd+Maj+O : Outils de classe", () => {
+    expect(appShortcut(kl("O", { ctrl: true, shift: true }))).toBe("class-tools");
+    expect(appShortcut(kl("o", { meta: true, shift: true }))).toBe("class-tools");
+    expect(appShortcut(kl("o", { ctrl: true }))).toBeNull();
+  });
+  it("Ctrl+Maj+Entrée et Cmd+Maj+Entrée : Présenter", () => {
+    expect(appShortcut(kl("Enter", { ctrl: true, shift: true }))).toBe("present");
+    expect(appShortcut(kl("Enter", { meta: true, shift: true }))).toBe("present");
+    expect(appShortcut(kl("Enter", { ctrl: true }))).toBeNull();
+  });
+  it("jamais dans un champ", () => {
+    expect(appShortcut({ ...kl("o", { ctrl: true, shift: true }), target: { tagName: "INPUT", type: "text" } } as never)).toBeNull();
+  });
+});
