@@ -69,6 +69,8 @@ export function mediaOf(media: ReadonlyMap<string, Blob>, path: string): Blob | 
 const finite = (...v: number[]): boolean => v.every((x) => Number.isFinite(x));
 const positive = (x: number): boolean => Number.isFinite(x) && x > 0;
 const det = (m: Matrix): number => m[0] * m[3] - m[1] * m[2];
+/** Épaisseur d'un trait placé par `m` (points mis en monde) : × √|dét|. */
+const scaledWidth = (width: number, m: Matrix): number => width * Math.sqrt(Math.abs(det(m)));
 /** Matrice que le cœur accepte (`valid_matrix` : six nombres finis, |dét| ≥ 1e-12). */
 const validMatrix = (m: Matrix): boolean => finite(...m) && Math.abs(det(m)) >= 1e-12;
 const isIdentity = (m: Matrix): boolean => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
@@ -100,6 +102,15 @@ function run(ctx: Ctx, cmd: Command): Change | null {
   }
 }
 
+/** Retire `ids` du document jetable ; déjà absents : rien. */
+function dropQuietly(ctx: Ctx, ids: readonly string[]): void {
+  try {
+    ctx.draft.apply({ type: "Delete", ids });
+  } catch {
+    // déjà absent
+  }
+}
+
 /** Pose `cmd`, puis compose `m` (Transform : m ∘ placement de la commande) ; matrice refusée : objet retiré, compté. */
 function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   const ch = run(ctx, cmd);
@@ -107,11 +118,7 @@ function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   const ids = [...ch.ids];
   if (m === null || isIdentity(m) || ids.length === 0) return ids;
   if (run(ctx, { type: "Transform", ids, matrix: m }) !== null) return ids;
-  try {
-    ctx.draft.apply({ type: "Delete", ids });
-  } catch {
-    // déjà absent
-  }
+  dropQuietly(ctx, ids);
   return [];
 }
 
@@ -154,25 +161,70 @@ async function placeImage(ctx: Ctx, o: Extract<BoardObject, { kind: "image" }>):
 /** D7 : sommets acceptés par `SetLinePoints` pour une ligne fermée (512 intérieurs + 2 bouts, `linear.rs:25`). */
 const MAX_POLYGON_VERTICES = MAX_INNER_POINTS + 2;
 
-/** D7 (H2-1) : au plus `max` sommets (x, y à plat), premier sommet gardé, sous-suite des sommets reçus.
- *  Ramer-Douglas-Peucker itératif (pile explicite, jamais de récursion : jusqu'à `MAX_POINTS` sommets), tolérance
- *  partant de 0,25 et doublée tant qu'il reste plus de `max` sommets ; au-delà de la diagonale de la boîte, repli sur
- *  un pas régulier. Ne lève jamais. */
-function reducePolygon(points: readonly number[], max: number): number[] {
-  const n = points.length >> 1;
-  if (n <= max) return points.slice(0, 2 * n);
-  const X = (i: number): number => points[2 * i]!;
-  const Y = (i: number): number => points[2 * i + 1]!;
+/** Boîte [x0, y0, x1, y1] de sommets à plat (x, y). */
+function boxOf(points: readonly number[]): [number, number, number, number] {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
   let y1 = -Infinity;
-  for (let i = 0; i < n; i++) {
-    x0 = Math.min(x0, X(i));
-    x1 = Math.max(x1, X(i));
-    y0 = Math.min(y0, Y(i));
-    y1 = Math.max(y1, Y(i));
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    x0 = Math.min(x0, points[i]!);
+    x1 = Math.max(x1, points[i]!);
+    y0 = Math.min(y0, points[i + 1]!);
+    y1 = Math.max(y1, points[i + 1]!);
   }
+  return [x0, y0, x1, y1];
+}
+
+/** D7 : paquets de la pré-passe linéaire (au plus 2 × 2 048 + 1 sommets entrent dans Ramer-Douglas-Peucker). */
+const PREPASS_BUCKETS = 2048;
+
+/** D7 : pré-passe O(n) de `reducePolygon`, pour `n` > 2 × `buckets` sommets. `buckets` paquets consécutifs ; de chacun,
+ *  son premier sommet et celui qui est le plus loin de la corde (premier du paquet → premier du suivant) ; puis le dernier
+ *  sommet. Sous-suite des sommets reçus, ordre et premier sommet gardés, au plus 2 × `buckets` + 1 sommets. Sans elle, un
+ *  zigzag ou des dents de scie ne perdent qu'un sommet par découpe et relisent toute la corde à chaque fois. */
+function bucketVertices(points: readonly number[], n: number, buckets: number): number[] {
+  const out: number[] = [];
+  for (let j = 0; j < buckets; j++) {
+    const s = Math.floor((j * (n - 1)) / buckets);
+    const e = Math.floor(((j + 1) * (n - 1)) / buckets);
+    const ax = points[2 * s]!;
+    const ay = points[2 * s + 1]!;
+    const dx = points[2 * e]! - ax;
+    const dy = points[2 * e + 1]! - ay;
+    const len = Math.hypot(dx, dy);
+    let far = -1;
+    let dmax = -1;
+    for (let i = s + 1; i < e; i++) {
+      const x = points[2 * i]! - ax;
+      const y = points[2 * i + 1]! - ay;
+      const d = len === 0 ? Math.hypot(x, y) : Math.abs(dy * x - dx * y) / len;
+      if (d > dmax) {
+        dmax = d;
+        far = i;
+      }
+    }
+    out.push(ax, ay);
+    if (far >= 0) out.push(points[2 * far]!, points[2 * far + 1]!);
+  }
+  out.push(points[2 * n - 2]!, points[2 * n - 1]!);
+  return out;
+}
+
+/** D7 (H2-1) : au plus `max` sommets (x, y à plat), premier sommet gardé, sous-suite des sommets reçus.
+ *  Pré-passe linéaire par paquets au-delà de 2 × `PREPASS_BUCKETS` sommets, puis Ramer-Douglas-Peucker itératif (pile
+ *  explicite, jamais de récursion : jusqu'à `MAX_POINTS` sommets), tolérance partant de 0,25 et doublée tant qu'il reste
+ *  plus de `max` sommets ; moins de 3 sommets gardés ou tolérance au-delà de la diagonale de la boîte : repli sur un pas
+ *  régulier. Ne lève jamais. */
+function reducePolygon(points: readonly number[], max: number): number[] {
+  const given = points.length >> 1;
+  if (given <= max) return points.slice(0, 2 * given);
+  const src = given > 2 * PREPASS_BUCKETS ? bucketVertices(points, given, PREPASS_BUCKETS) : points;
+  const n = src.length >> 1;
+  if (n <= max) return src.slice(0, 2 * n);
+  const X = (i: number): number => src[2 * i]!;
+  const Y = (i: number): number => src[2 * i + 1]!;
+  const [x0, y0, x1, y1] = boxOf(src);
   const diagonal = Math.hypot(x1 - x0, y1 - y0);
   const keep = new Uint8Array(n);
   const stack: number[] = [];
@@ -205,9 +257,12 @@ function reducePolygon(points: readonly number[], max: number): number[] {
       }
     }
     if (kept <= max) {
-      const out: number[] = [];
-      for (let i = 0; i < n; i++) if (keep[i] === 1) out.push(X(i), Y(i));
-      return out;
+      if (kept >= 3) {
+        const out: number[] = [];
+        for (let i = 0; i < n; i++) if (keep[i] === 1) out.push(X(i), Y(i));
+        return out;
+      }
+      break; // deux sommets : la tolérance a tout absorbé, le pas régulier garde une forme
     }
   }
   const out: number[] = [];
@@ -238,31 +293,16 @@ function placePolygon(ctx: Ctx, o: Extract<BoardObject, { kind: "polygon" }>): s
     }
     const world = reducePolygon(raw, MAX_POLYGON_VERTICES);
     if (distinctVertices(world) < 3) throw new Error("polygone dégénéré");
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (let i = 0; i < world.length; i += 2) {
-      x0 = Math.min(x0, world[i]!);
-      x1 = Math.max(x1, world[i]!);
-      y0 = Math.min(y0, world[i + 1]!);
-      y1 = Math.max(y1, world[i + 1]!);
-    }
+    const [x0, y0, x1, y1] = boxOf(world);
     if (!(x1 - x0 > 0 && y1 - y0 > 0)) throw new Error("polygone plat");
-    const style = { color: o.color, width: o.width * Math.sqrt(Math.abs(det(o.m))) };
+    const style = { color: o.color, width: scaledWidth(o.width, o.m) };
     id = ctx.draft.apply({ type: "AddShape", page: ctx.page, shape: "rect", x0, y0, x1, y1, style, fill: o.fill }).ids[0] ?? null;
     if (id === null) throw new Error("forme non posée");
     ctx.draft.apply({ type: "ShapeToPolygon", id });
     ctx.draft.apply({ type: "SetLinePoints", id, points: world, start: null, end: null });
     return [id];
   } catch {
-    if (id !== null) {
-      try {
-        ctx.draft.apply({ type: "Delete", ids: [id] });
-      } catch {
-        // déjà absent
-      }
-    }
+    if (id !== null) dropQuietly(ctx, [id]);
     ctx.notes.skipped++;
     return [];
   }
@@ -316,7 +356,7 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
         world[i + 1] = y;
         world[i + 2] = p[i + 2]!;
       }
-      const style = { color: o.color, width: o.width * Math.sqrt(Math.abs(det(o.m))) };
+      const style = { color: o.color, width: scaledWidth(o.width, o.m) };
       return placed(ctx, { type: "CommitStroke", page: ctx.page, points: world, style }, null);
     }
     case "text": {

@@ -441,7 +441,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     expect(v.slice(0, 2)).toEqual([0, 0]);
   }, 5_000);
 
-  it("OG89 D11, D10 :rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
+  it("OG89 D11, D10 : rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
     const text = (y: number, t: string, align?: "center" | "right"): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...(align ? { align } : {}) });
     const r = await buildBoardDocument(fakeCore, onePage([
       { kind: "shape", shape: "rect", round: true, m: ID, x0: 10, y0: 10, x1: 110, y1: 60, color: "#0000ff", width: 2, fill: null },
