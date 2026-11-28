@@ -13,10 +13,11 @@ import { MAX_INNER_POINTS } from "../../core/shapes";
 import { screenToWorld, worldToScreen } from "../camera";
 import { DOUBLE_TAP_PX, isDoubleTap, type Tap } from "../input/double-tap";
 import type { CloseReason } from "../input/gesture";
+import { editAction, enterAction, inControl, isPanKey, nudgeKey, type KeyLike } from "../input/keys";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
 import { newSeed } from "../render/sketch";
-import { latticeOf, pushVertex, samePt, walk, type Lattice, type Pt } from "./grid-walk";
+import { latticeOf, pushVertex, samePt, step, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
 import { magnetOn, magnetPoint } from "./magnet";
 import { constrainEnd, MIN_SHAPE_PX } from "./shape";
 import { HOLD_SLOP } from "./table";
@@ -31,6 +32,8 @@ export const RING_TOUCH_PX = 28;
 /** D15, D27 : portée du premier sommet quand les sommets sont libres, px d'écran : souris et stylet, doigt. */
 export const CLOSE_REACH_PX = 12;
 export const CLOSE_REACH_TOUCH_PX = 24;
+/** D30 : sans tracé ni survol, le curseur-nœud naît ici (px d'écran de la scène, sous les îlots du haut). */
+export const CURSOR_HOME_PX: readonly [number, number] = [320, 240];
 
 interface Draft {
   readonly page: string;
@@ -102,6 +105,9 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
   let contact: Contact | null = null;
   let hover: Aim | null = null;
   let lastTap: TapMark | null = null;
+  /** D30 : curseur-nœud du clavier (et sa maille), ou null s'il est caché ; `row` : rangée de départ du zigzag isométrique. */
+  let cursor: Aim | null = null;
+  let row = 0;
 
   const changed = (): void => {
     ctx.requestFrame?.();
@@ -239,7 +245,70 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
     return near && closable(ringPart(d.pts)) ? { x: first[0], y: first[1] } : null;
   };
   /** Point visé du calque : le contact, sinon le survol. */
-  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : hover);
+  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : (hover ?? cursor));
+  /** D30 : montre le curseur-nœud au dernier sommet, sinon au survol, sinon à `CURSOR_HOME_PX`, posé sur un nœud. */
+  const showCursor = (): void => {
+    const l = snapOn();
+    const from: Pt = draft !== null ? last(draft) : (hover?.at ?? screenToWorld(ctx.camera(), CURSOR_HOME_PX[0], CURSOR_HOME_PX[1]));
+    const at = aimOf(l, from);
+    cursor = { at, lattice: l };
+    row = at[1];
+    changed();
+  };
+  /** D30 : un pas de maille (`grid-walk.step`), puis le nœud du cœur ; l'aimant est relu à chaque flèche. */
+  const moveCursor = (dir: Dir, n: number): void => {
+    if (cursor === null) return;
+    const l = snapOn();
+    const at = aimOf(l, step(cursor.at, dir, l, n, row));
+    if (dir === "up" || dir === "down" || l?.kind !== "nodes-iso") row = at[1];
+    cursor = { at, lattice: l };
+    changed();
+  };
+  /** D30 : Espace pose un sommet au curseur (le premier ouvre le tracé). */
+  const placeCursor = (): void => {
+    if (cursor === null) return;
+    if (draft === null) open(cursor.at);
+    else add(draft, cursor.at);
+    changed();
+  };
+  /** D30, D15 : Entrée termine ; fermée si le curseur est sur le premier sommet et D6 satisfait ; faux sans tracé. */
+  const enter = (): boolean => {
+    const d = draft;
+    if (d === null) return false;
+    const ring = ringPart(d.pts);
+    if (cursor !== null && samePt(cursor.at, d.pts[0]!) && closable(ring)) settle(ring);
+    else settle(null);
+    return true;
+  };
+  /** D30, D31 : touches du Tracé, lues par les reconnaisseurs de `keys.ts` (modificateurs, IME, champ, contrôle). */
+  const key = (e: KeyLike): boolean => {
+    const nudge = nudgeKey(e);
+    if (nudge !== null) {
+      if (cursor === null) showCursor();
+      else moveCursor(nudge.dx < 0 ? "left" : nudge.dx > 0 ? "right" : nudge.dy < 0 ? "up" : "down", Math.abs(nudge.dx) + Math.abs(nudge.dy));
+      return true;
+    }
+    if (isPanKey(e)) {
+      // D31 : Espace n'est pris que curseur montré ; sinon espace + glisser déplace la vue comme avant.
+      if (cursor === null || inControl(e.target)) return false;
+      placeCursor();
+      return true;
+    }
+    if (enterAction(e)) return enter();
+    const edit = editAction(e);
+    if (edit === "delete") return e.key === "Backspace" && removeLast();
+    if (edit === "escape") {
+      if (draft !== null) {
+        finish();
+        return true;
+      }
+      if (cursor === null) return false;
+      cursor = null;
+      changed();
+      return true;
+    }
+    return false;
+  };
 
   return {
     begin(pointerId, samples) {
@@ -255,6 +324,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
       const touch = ctx.pointerType?.() === "touch";
       contact = { pointerId, touch, slop: touch ? HOLD_SLOP : MIN_SHAPE_PX, sx0: s.x, sy0: s.y, t0: s.t, moved: 0, node0, before, lattice: l, aim: node0, at: raw };
       hover = null;
+      cursor = null; // D30 : le curseur-nœud disparaît au premier geste de pointeur
       changed();
     },
     extend(pointerId, samples) {
@@ -368,12 +438,13 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle): Trace
       contact = null;
       hover = null;
       lastTap = null;
+      cursor = null;
       finish();
     },
-    key: () => false,
+    key,
     drafting: () => draft !== null,
     removeLast,
     finish,
-    showCursor() {},
+    showCursor,
   };
 }
