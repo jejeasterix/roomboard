@@ -328,6 +328,7 @@ impl Document {
         }
         {
             let mut txn = self.transact_local();
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             element.insert(&mut txn, "asset", In::from(asset.id.as_str()));
             if view.source_asset.is_none() {
                 element.insert(&mut txn, "sourceAsset", In::from(view.asset.as_str()));
@@ -371,6 +372,7 @@ impl Document {
             let mut ops = plan(&txn, &found.element, &view.params(), &next);
             if restore {
                 if let Some(src) = &view.source_asset {
+                    // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
                     ops.push(("asset", Some(In::from(src.as_str()))));
                 }
                 if found.element.get(&txn, "sourceAsset").is_some() {
