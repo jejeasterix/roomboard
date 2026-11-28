@@ -1664,7 +1664,15 @@ impl State<'_> {
                 .filter(|v| *v > 0.0)
         };
         let (ew, eh) = estimate(&spans, size);
-        if let Some(w) = edit("editwidth") {
+        if let Some(edit_w) = edit("editwidth") {
+            // Les lignes de SMART sont déjà coupées : une police de repli plus large ne doit pas les replier. La boîte
+            // s'élargit à la ligne la plus longue estimée, autour de son point d'alignement.
+            let w = edit_w.max(ew);
+            let x = match align {
+                Align::Start => x,
+                Align::Center => x - (w - edit_w) / 2.0,
+                Align::Right => x - (w - edit_w),
+            };
             return Ok(Some(Item::Text {
                 m: c.m,
                 x,
@@ -3411,5 +3419,24 @@ mod tests {
         );
         assert_eq!(pages[0].backdrop, None);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+
+    /// OG93 : une ligne SMART plus longue que `editwidth` (police de repli plus large) élargit la boîte au lieu d'être
+    /// repliée ; centrée, la boîte garde son centre ; à droite, son bord droit.
+    #[test]
+    fn notebook_text_box_widens_to_its_longest_line() {
+        let text = |j: &str| {
+            format!(
+                r##"<text editwidth="100" editheight="60"><tspan justification="{j}"><tspan><tspan x="0" y="50" font-size="50">The Bottle</tspan></tspan></tspan></text>"##
+            )
+        };
+        let boxes: Vec<(f32, f32)> = ["left", "center", "right"]
+            .iter()
+            .map(|j| match &nb(&text(j)).0[0].items[..] {
+                [Item::Text { x, w, .. }] => (*x, *w),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(boxes, vec![(0.0, 300.0), (-100.0, 300.0), (-200.0, 300.0)]);
     }
 }
