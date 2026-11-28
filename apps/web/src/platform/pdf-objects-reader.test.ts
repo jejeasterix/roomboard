@@ -60,6 +60,13 @@ describe("corps du Worker d'extraction (OG99, D7, D18)", () => {
   it("D18 : scan (aucun caractère, une image en page 1) → start puis scan, rien d'extrait", async () => {
     expect(await play(await pdfScan(pdfLib, PNG_1PX))).toEqual([{ kind: "start", total: 1, pages: 1 }, { kind: "scan", total: 1 }]);
   });
+  it("pré-passe du scan (D18) : un message de vie par page lue, avant la première page extraite (délai d'inactivité compté par page)", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    for (let i = 0; i < 3; i++) d.addPage([612, 792]);
+    d.addPage([612, 792]).drawText("Enfin du texte", { x: 72, y: 700, size: 30, font: await d.embedFont(pdfLib.StandardFonts.Helvetica) });
+    const ms = (await play(await d.save())) as Array<{ kind: string; page?: number }>;
+    expect(ms.map((m) => (m.kind === "probe" ? `probe ${m.page}` : m.kind))).toEqual(["start", "probe 1", "probe 2", "probe 3", "probe 4", "page", "page", "page", "page", "done"]);
+  });
   it("pdfObjectsJob : PDF illisible → error unreadable avec le message de pdf.js", async () => {
     const ms = await play(new TextEncoder().encode("pas un PDF"));
     expect(ms).toHaveLength(1);
@@ -94,6 +101,12 @@ describe("contrôle des messages (OG99, D7)", () => {
     expect(() => c.onPart({ kind: "page", part: { ...PART, ops: [1] } })).toThrow(PDF_OBJECTS_FAILED_MESSAGE);
     expect(() => collectPdfObjects().onPart({ kind: "page", part: PART })).toThrow(PDF_OBJECTS_FAILED_MESSAGE); // page avant start
   });
+  it("collectPdfObjects : message de vie de la pré-passe (probe) ignoré après start ; avant start → échec de lecture", () => {
+    const c = collectPdfObjects();
+    expect([c.onPart({ kind: "start", total: 2, pages: 2 }), c.onPart({ kind: "probe", page: 1 }), c.onPart({ kind: "probe", page: 2 }), c.onPart({ kind: "scan", total: 2 })]).toEqual(["more", "more", "more", "done"]);
+    expect(c.result()).toEqual({ kind: "scan", total: 2 });
+    expect(() => collectPdfObjects().onPart({ kind: "probe", page: 1 })).toThrow(PDF_OBJECTS_FAILED_MESSAGE);
+  });
   it("collectPdfObjects : résultat demandé avant la fin → échec de lecture", () => {
     const c = collectPdfObjects();
     c.onPart({ kind: "start", total: 1, pages: 1 });
@@ -125,6 +138,20 @@ describe("client du Worker et parité processus (OG99, DA1, DA2)", () => {
     await reader.extract(bytes, null);
     const job = posted[0]!.m as PdfObjectsJob;
     expect([job.bytes === bytes, [...job.bytes], job.urls, posted[0]!.t.length, posted.length, terminate.mock.calls.length]).toEqual([false, [1, 2, 3], URLS, 1, 2, 2]);
+  });
+  it("createPdfObjectsReader : pré-passe plus longue que le délai, un message de vie par page : délai réarmé, scan rendu", async () => {
+    const w = {
+      onmessage: null as ((e: { data: unknown }) => void) | null,
+      onerror: null as ((e: unknown) => void) | null,
+      postMessage() {
+        const send = (data: unknown, at: number): void => void setTimeout(() => w.onmessage?.({ data }), at);
+        send({ kind: "start", total: 8, pages: 8 }, 0);
+        for (let n = 1; n <= 8; n++) send({ kind: "probe", page: n }, 40 * n);
+        send({ kind: "scan", total: 8 }, 40 * 9);
+      },
+      terminate: () => undefined,
+    };
+    expect(await createPdfObjectsReader(() => w as unknown as WorkerLike, 200).extract(new Uint8Array(4), null)).toEqual({ kind: "scan", total: 8 });
   });
   it("parité (DA2) : le corps joué comme un Worker et extractPdfObjectsInProcess rendent le même résultat", async () => {
     const bytes = await pdfPages(pdfLib, 2);
