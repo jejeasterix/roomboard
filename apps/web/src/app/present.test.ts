@@ -15,6 +15,7 @@ function fakeEngine(tool = "pen", inkFade: ItemStyle["inkFade"] = "off") {
     fitPage: vi.fn(),
     itemStyle: () => style,
     adoptItemStyle: vi.fn((s: ItemStyle) => { style = s; }),
+    setItemStyle: vi.fn((p: Partial<ItemStyle>) => { style = { ...style, ...p }; }),
   };
   return { eng: eng as unknown as PresentEngine & typeof eng, page: () => page, style: () => style };
 }
