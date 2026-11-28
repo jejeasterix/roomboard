@@ -563,6 +563,7 @@ mod tests {
     fn one_page(items: Vec<Item>) -> BoardList {
         encode(&[Page {
             background: None,
+            backdrop: None,
             portrait: false,
             items,
         }])
@@ -671,6 +672,7 @@ mod tests {
         };
         let page = Page {
             background: None,
+            backdrop: None,
             portrait: false,
             items: vec![shape(f32::INFINITY), shape(f32::NAN), shape(2999.5)],
         };

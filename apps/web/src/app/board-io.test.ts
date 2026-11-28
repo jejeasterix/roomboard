@@ -519,6 +519,33 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     expect(r.warnings).toEqual([]);
   });
 
+  it("OG93 : fond image d'une page (code 13) : décodé, réécrit à l'identique, refusé avant une page ou en double", () => {
+    const page: BoardListPage = { background: "#010203", backdrop: "images/fond.png", objects: [] };
+    expect(decodeBoardList([1, 2, 1, 2, 3, 13, 0], ["images/fond.png"])).toEqual([page]);
+    const l = encodeBoardList([page]);
+    expect([Array.from(l.ops), l.texts]).toEqual([[1, 2, 1, 2, 3, 13, 0], ["images/fond.png"]]);
+    for (const ops of [[13, 0], [1, 13, 1], [1, 13, 0, 13, 0]]) expect(() => decodeBoardList(ops, ["a"]), String(ops)).toThrow("liste de tableau invalide : ");
+  });
+
+  it("OG93 : fond image posé par SetBackdrop (calé sur la largeur), asset gardé ; absent de l'archive : avis, aucun fond", async () => {
+    const media = new Map([["images/fond.png", PNG]]);
+    const r = await buildBoardDocument(fakeCore, [{ background: "#ffff80", backdrop: "images/fond.png", objects: [] }], media, deps());
+    const v = r.doc.page(r.doc.pageIds()[0]!)!;
+    expect([v.background, v.backdrop?.kind, v.backdrop?.w, v.backdrop?.h, v.backdrop?.fit]).toEqual(["#ffff80", "image", 64, 32, "width"]);
+    expect(r.assets.has(await fakeHasher(PNG))).toBe(true);
+    expect(r.doc.canUndo()).toBe(false);
+    expect(r.warnings).toEqual([]);
+    const none = await buildBoardDocument(fakeCore, [{ background: null, backdrop: "images/absente.png", objects: [] }], new Map(), deps());
+    expect(none.doc.page(none.doc.pageIds()[0]!)!.backdrop).toBeNull();
+    expect(none.warnings).toEqual(["page 1 : 1 image absente de l'archive"]);
+  });
+
+  it("OG93 : copie d'une page à fond image : « fond image non exporté » (pas « fond PDF »)", async () => {
+    const r = await buildBoardDocument(fakeCore, [{ background: null, backdrop: "images/fond.png", objects: [] }], new Map([["images/fond.png", PNG]]), deps());
+    const out = await boardListOf(r.doc, r.assets, "iwb");
+    expect(out.warnings).toEqual(["1 fond image non exporté"]);
+  });
+
   it("OG89 D12 : page portrait posée par SetPageMode (première page) et AddPage.mode (suivantes), paysage sinon", async () => {
     const PORTRAIT = (1920 * 16) / 9;
     const r = await buildBoardDocument(fakeCore, [

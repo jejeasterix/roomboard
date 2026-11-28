@@ -30,6 +30,9 @@ pub const OP_PAGE_FORMAT: f32 = 10.0;
 pub const OP_POLYGON: f32 = 11.0;
 /// OG89 (DA1) : suffixe d'alignement collé aux segments d'un texte (`12, 1` centre, `12, 2` droite) ; jamais en tête.
 pub const OP_ALIGN: f32 = 12.0;
+/// OG93 : fond image de la page courante (`13, index du chemin dans l'archive`), une fois par page, après le format et
+/// la couleur de fond ; la page le pose par `SetBackdrop`.
+pub const OP_BACKDROP: f32 = 13.0;
 /// Drapeaux d'un segment de texte.
 pub const FLAG_BOLD: u32 = 1;
 pub const FLAG_ITALIC: u32 = 2;
@@ -214,6 +217,8 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Page {
     pub background: Option<Rgb>,
+    /// OG93 : fond image, chemin dans l'archive (comme `Item::Image::href`).
+    pub backdrop: Option<String>,
     /// OG89 (D12) : page portrait (9:16) ; faux = paysage.
     pub portrait: bool,
     pub items: Vec<Item>,
@@ -445,6 +450,11 @@ pub fn encode(pages: &[Page]) -> BoardList {
         if let Some(bg) = p.background {
             e.ops.push(OP_BACKGROUND);
             e.rgb(bg);
+        }
+        if let Some(href) = &p.backdrop {
+            e.ops.push(OP_BACKDROP);
+            let k = e.text(href);
+            e.ops.push(k);
         }
         for it in &p.items {
             e.item(it);
@@ -714,7 +724,7 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
     let mut stack: Vec<Vec<Item>> = Vec::new();
     while !c.done() {
         let at = c.i;
-        match c.int(11)? {
+        match c.int(13)? {
             1 => {
                 if !stack.is_empty() {
                     return Err(bad(format!("groupe ouvert à la page suivante ({at})")));
@@ -775,6 +785,15 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                 let it = polygon(&mut c)?;
                 push(&mut pages, &mut stack, it)?;
             }
+            13 => {
+                let href = c.text()?;
+                let page = pages
+                    .last_mut()
+                    .ok_or_else(|| bad("fond image avant la première page".to_string()))?;
+                if page.backdrop.replace(href).is_some() {
+                    return Err(bad(format!("deux fonds image sur une page ({at})")));
+                }
+            }
             code => return Err(bad(format!("code inconnu {code} à {at}"))),
         }
     }
@@ -827,6 +846,7 @@ pub(crate) mod fixtures {
         vec![
             Page {
                 background: Some(black),
+                backdrop: None,
                 portrait: false,
                 items: vec![
                     Item::Shape {
@@ -953,6 +973,7 @@ pub(crate) mod fixtures {
         vec![
             Page {
                 background: None,
+                backdrop: None,
                 portrait: true,
                 items: vec![
                     Item::Polygon {
@@ -1096,6 +1117,35 @@ mod tests {
         ));
     }
 
+    /// OG93 : fond image d'une page (`13, index du chemin`), après le format et la couleur de fond ; relu à l'identique ;
+    /// avant toute page, index hors des textes, ou deux fois sur une page : refus.
+    #[test]
+    fn backdrop_is_written_after_the_background_and_read_back() {
+        let page = Page {
+            background: Some([1, 2, 3]),
+            backdrop: Some("images/fond.png".into()),
+            portrait: true,
+            items: Vec::new(),
+        };
+        let l = encode(std::slice::from_ref(&page));
+        assert_eq!(l.ops, vec![1.0, 10.0, 1.0, 2.0, 1.0, 2.0, 3.0, 13.0, 0.0]);
+        assert_eq!(l.texts, vec!["images/fond.png".to_string()]);
+        assert_eq!(parse(&l).expect("relu"), vec![page]);
+        let texts = vec!["a".to_string()];
+        for ops in [
+            vec![13.0, 0.0],
+            vec![1.0, 13.0, 1.0],
+            vec![1.0, 13.0, 0.0, 13.0, 0.0],
+        ] {
+            let l = BoardList {
+                ops: ops.clone(),
+                texts: texts.clone(),
+                warnings: Vec::new(),
+            };
+            assert!(matches!(parse(&l), Err(BoardError::BadList(_))), "{ops:?}");
+        }
+    }
+
     /// D3 : une page et un texte neutres s'écrivent comme aujourd'hui (aucun code neuf) ; W1 reste couvert par
     /// `encode_of_w1_pages_gives_w1_back`.
     #[test]
@@ -1103,6 +1153,7 @@ mod tests {
         assert_eq!(encode(&[Page::default()]).ops, vec![1.0]);
         let page = Page {
             background: None,
+            backdrop: None,
             portrait: false,
             items: vec![Item::Text {
                 m: IDENTITY,

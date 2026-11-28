@@ -495,6 +495,8 @@ struct Ctx {
     no: u32,
     /// Enfant direct de la page (fond d'une page `.ubz`, D14).
     top: bool,
+    /// OG93 : dans le calque `background` d'une page SMART (fond image).
+    under: bool,
 }
 
 /// `iwb:element` (par `ref`) et `iwb:group` du document IWB, lus avant les pages.
@@ -920,7 +922,15 @@ fn own_look(base: &Look, n: &Node) -> Look {
     l
 }
 
-fn collect(n: &Node, look: usize, looks: &mut Vec<Look>, out: &mut Vec<(char, usize)>) {
+/// `line_y` (SMART, OG93) : `y` de la dernière ligne vue ; un `tspan` d'un autre `y` ouvre une ligne (SMART place
+/// chaque ligne par son `y`, sans `tbreak`).
+fn collect(
+    n: &Node,
+    look: usize,
+    looks: &mut Vec<Look>,
+    out: &mut Vec<(char, usize)>,
+    mut line_y: Option<&mut Option<f32>>,
+) {
     for c in &n.children {
         match c {
             Child::Text(t) => out.extend(t.chars().map(|ch| (ch, look))),
@@ -929,13 +939,33 @@ fn collect(n: &Node, look: usize, looks: &mut Vec<Look>, out: &mut Vec<(char, us
                     let l = own_look(&looks[look], k);
                     looks.push(l);
                     let idx = looks.len() - 1;
-                    collect(k, idx, looks, out);
+                    // Le saut prend la mise en forme de la ligne qu'il ouvre : il ne coupe pas le segment.
+                    if let (Some(last), Some(y)) = (
+                        line_y.as_deref_mut(),
+                        k.attr("y").and_then(|v| v.trim().parse::<f32>().ok()),
+                    ) {
+                        if last.is_some_and(|l| l != y) {
+                            out.push((LINE, idx));
+                        }
+                        *last = Some(y);
+                    }
+                    collect(k, idx, looks, out, line_y.as_deref_mut());
                 }
                 "tbreak" => out.push((LINE, look)),
-                "a" => collect(k, look, looks, out),
+                "a" => collect(k, look, looks, out, line_y.as_deref_mut()),
                 _ => {}
             },
         }
+    }
+}
+
+/// Justifications des paragraphes SMART (`tspan justification`), dans l'ordre du texte.
+fn justifications<'a>(n: &'a Node, out: &mut Vec<&'a str>) {
+    for k in n.nodes() {
+        if let Some(j) = k.attr("justification") {
+            out.push(j);
+        }
+        justifications(k, out);
     }
 }
 
@@ -1186,6 +1216,8 @@ struct State<'a> {
     refs: &'a Refs,
     notes: &'a mut Notes,
     objects: usize,
+    /// OG93 : fond image de la page en cours (`.notebook`).
+    backdrop: Option<String>,
 }
 
 impl State<'_> {
@@ -1231,15 +1263,18 @@ impl State<'_> {
             style: base.inherit(node),
             no,
             top: true,
+            under: false,
         };
         let mut out: Out = Vec::new();
         let mut background = None;
+        self.backdrop = None;
         self.children(node, &ctx, &mut out, &mut background)?;
         for ids in &self.refs.groups {
             group_top(&mut out, ids);
         }
         Ok(Page {
             background,
+            backdrop: self.backdrop.take(),
             portrait: self.frame.portrait(self.dialect),
             items: out.into_iter().map(|(_, i)| i).collect(),
         })
@@ -1282,6 +1317,7 @@ impl State<'_> {
             style,
             no: c.no,
             top: c.top,
+            under: c.under,
         };
         let id = n.attr("id").map(str::to_string);
         if let Some(i) = &id {
@@ -1361,6 +1397,19 @@ impl State<'_> {
                 out.push((id, stroke));
                 return Ok(());
             }
+        }
+        // OG93 : calques d'une page SMART (`g class="foreground"`, `"background"`) : leurs enfants sont des objets de
+        // la page, pas un groupe ; `g class="group"` (groupe fait dans SMART) reste un groupe.
+        let layer = n.attr("class").map(str::trim);
+        if self.dialect == Dialect::Notebook
+            && c.top
+            && matches!(layer, Some("foreground" | "background"))
+        {
+            let layer_ctx = Ctx {
+                under: layer == Some("background"),
+                ..c.clone()
+            };
+            return self.children(n, &layer_ctx, out, bg);
         }
         let inner_ctx = Ctx {
             top: false,
@@ -1553,8 +1602,25 @@ impl State<'_> {
             .and_then(font_px)
             .unwrap_or(DEFAULT_SIZE);
         let color = c.style.fill.as_deref().and_then(color_of).unwrap_or(BLACK);
-        let (align, unread) = align_of(c.style.text_align.as_deref());
-        if unread || child_align_differs(n, align) {
+        let smart = self.dialect == Dialect::Notebook;
+        // OG93 : SMART écrit la justification sur chaque paragraphe (`tspan justification`) ; le premier vaut pour la
+        // boîte quand le `text` n'en déclare pas.
+        let mut paragraphs = Vec::new();
+        if smart {
+            justifications(n, &mut paragraphs);
+        }
+        let boxed = c
+            .style
+            .text_align
+            .as_deref()
+            .or(paragraphs.first().copied());
+        let (align, unread) = align_of(boxed);
+        if unread
+            || child_align_differs(n, align)
+            || paragraphs
+                .iter()
+                .any(|p| align_of(Some(p)) != (align, false))
+        {
             self.notes.add(c.no, Sort::TextAlign);
         }
         let base = Look {
@@ -1575,7 +1641,8 @@ impl State<'_> {
         };
         let mut looks = vec![base];
         let mut chars = Vec::new();
-        collect(n, 0, &mut looks, &mut chars);
+        let mut line_y = None;
+        collect(n, 0, &mut looks, &mut chars, smart.then_some(&mut line_y));
         let spans = spans_of(chars, &looks, n.attr("space") == Some("preserve"));
         if spans.len() > MAX_SPANS as usize {
             return Err(Bad);
@@ -1583,13 +1650,38 @@ impl State<'_> {
         if spans.iter().all(|s| s.text.trim().is_empty()) {
             return Ok(None);
         }
+        // OG93 : taille d'un texte SMART : celle de son premier segment (SMART ne la donne qu'aux `tspan`).
+        let size = match spans.first().and_then(|s| s.size) {
+            Some(first) if smart && c.style.font_size.is_none() => first,
+            _ => size,
+        };
         let (x, y) = (first(n, "x")?, first(n, "y")?);
+        // OG93 : boîte d'un texte SMART : `editwidth` × `editheight` à l'origine de son `transform`.
+        let edit = |k: &str| {
+            n.attr(k)
+                .filter(|_| smart)
+                .and_then(length)
+                .filter(|v| *v > 0.0)
+        };
+        let (ew, eh) = estimate(&spans, size);
+        if let Some(w) = edit("editwidth") {
+            return Ok(Some(Item::Text {
+                m: c.m,
+                x,
+                y,
+                w,
+                h: edit("editheight").unwrap_or(eh),
+                size,
+                color,
+                spans,
+                align,
+            }));
+        }
         let top = if n.name == "text" {
             y - size * ASCENT
         } else {
             y
         };
-        let (ew, eh) = estimate(&spans, size);
         let w = n
             .attr("width")
             .and_then(length)
@@ -1630,6 +1722,17 @@ impl State<'_> {
             self.notes.add(c.no, Sort::ImageFormat);
             return Ok(None);
         }
+        // OG93 : fond image SMART : image à 100 % (comme le `rect` de fond), ou image du calque de fond qui couvre la
+        // page ; le premier seulement, les suivants restent des objets.
+        let full = |k: &str| n.attr(k).map(str::trim) == Some("100%");
+        if self.dialect == Dialect::Notebook
+            && self.backdrop.is_none()
+            && full("width")
+            && full("height")
+        {
+            self.backdrop = Some(normalize_href(href));
+            return Ok(None);
+        }
         let (x, y, w, h) = (
             length_attr(n, "x", 0.0)?,
             length_attr(n, "y", 0.0)?,
@@ -1641,6 +1744,10 @@ impl State<'_> {
         }
         if id.is_some_and(|i| self.refs.flag(i, "background")) {
             self.notes.add(c.no, Sort::BackgroundObject);
+        }
+        if c.under && self.backdrop.is_none() && self.covers(&c.m, x, y, w, h) {
+            self.backdrop = Some(normalize_href(href));
+            return Ok(None);
         }
         Ok(Some(Item::Image {
             m: c.m,
@@ -1985,6 +2092,7 @@ pub fn read_svg(xml: &[u8], dialect: Dialect, first_page: u32) -> Result<BoardLi
             refs: &refs,
             notes: &mut notes,
             objects: 0,
+            backdrop: None,
         };
         let mut pages = Vec::with_capacity(total.min(MAX_PAGES));
         for (i, node) in nodes.iter().take(MAX_PAGES).enumerate() {
@@ -3188,5 +3296,120 @@ mod tests {
             [Item::Text { spans, .. }] => assert_eq!(spans[0].text, "avant après"),
             other => panic!("{other:?}"),
         }
+    }
+
+    /// OG93 : texte SMART fabriqué sur le patron du corpus (`Maths_Shape_behind_the_box`) : boîte `editwidth` ×
+    /// `editheight` à l'origine du `transform`, un paragraphe par `tspan justification`, une ligne par `y` des
+    /// `tspan` feuilles, taille des segments.
+    const SMART_TEXT: &str = r##"<text transform="translate(30,417)" editwidth="146.00" editheight="89.36"><tspan justification="center" bullet="0"><tspan><tspan x="24.50" y="22.14" textLength="97.37" font-family="Sassoon" font-size="24.17" font-weight="bold" fill="#000000">it has no</tspan></tspan></tspan><tspan justification="center" bullet="0"><tspan><tspan x="30.00" y="53.18" font-family="Sassoon" font-size="24.17" font-weight="bold" fill="#000000">straight </tspan></tspan><tspan><tspan x="46.00" y="84.23" font-family="Sassoon" font-size="24.17" font-weight="bold" fill="#000000">sides</tspan></tspan></tspan></text>"##;
+
+    #[test]
+    fn notebook_text_box_lines_size_and_justification() {
+        let (pages, warnings) = nb(SMART_TEXT);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(
+            pages[0].items,
+            vec![Item::Text {
+                m: compose(&S24, &[1.0, 0.0, 0.0, 1.0, 30.0, 417.0]),
+                x: 0.0,
+                y: 0.0,
+                w: 146.0,
+                h: 89.36,
+                size: 24.17,
+                color: BLACK,
+                spans: vec![Span {
+                    text: "it has no\nstraight\nsides".into(),
+                    bold: true,
+                    size: Some(24.17),
+                    color: Some(BLACK),
+                    font: Some("Sassoon".into()),
+                    ..Span::default()
+                }],
+                align: Align::Center,
+            }]
+        );
+    }
+
+    /// OG93 : deux segments sur la même ligne (même `y`) restent sur une ligne ; deux justifications différentes :
+    /// la première vaut pour la boîte, l'écart est dit.
+    #[test]
+    fn notebook_text_same_line_runs_and_mixed_justification() {
+        let (pages, warnings) = nb(
+            r##"<text editwidth="200" editheight="40"><tspan justification="right"><tspan><tspan x="0" y="20" font-size="20">a </tspan><tspan x="10" y="20" font-size="20" font-weight="bold">b</tspan></tspan></tspan><tspan justification="left"><tspan><tspan x="0" y="44" font-size="20">c</tspan></tspan></tspan></text>"##,
+        );
+        match &pages[0].items[..] {
+            [Item::Text {
+                spans, align, size, ..
+            }] => {
+                let text: String = spans.iter().map(|s| s.text.as_str()).collect();
+                assert_eq!(text, "a b\nc");
+                assert_eq!(*align, Align::Right);
+                assert_eq!(*size, 20.0);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 1 alignement de texte non lu".to_string()]
+        );
+    }
+
+    /// OG93 : le calque `foreground` de SMART n'est pas un groupe : ses enfants sont des objets de la page ; un
+    /// `g class="group"` (groupe fait dans SMART) reste un groupe ; hors du dialecte SMART, le calque reste un groupe.
+    #[test]
+    fn notebook_layers_are_not_groups() {
+        let body = r##"<g class="foreground"><rect x="1" y="1" width="5" height="5" fill="#ff0000"/><g class="group"><rect x="10" y="10" width="5" height="5" fill="#00ff00"/><rect x="20" y="20" width="5" height="5" fill="#0000ff"/></g><ellipse cx="50" cy="50" rx="5" ry="5" fill="#000000"/></g>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(&pages[0].items[..], [Item::Shape { .. }, Item::Group(g), Item::Shape { .. }] if g.len() == 2),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, _) = read(
+            &format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">{}</svg>"#,
+                body
+            ),
+            Dialect::Ubz,
+            1,
+        );
+        assert!(
+            matches!(&pages[0].items[..], [Item::Group(g)] if g.len() == 3),
+            "{:?}",
+            pages[0].items
+        );
+    }
+
+    /// OG93 : fond image d'une page SMART : image du calque `background` qui couvre la page, ou image à 100 % ;
+    /// une image qui couvre la page hors du calque de fond reste un objet modifiable.
+    #[test]
+    fn notebook_background_image_is_the_page_backdrop() {
+        let (pages, warnings) = nb(
+            r##"<rect width="100%" height="100%" fill="#ffff80"/><g class="background"><image x="0" y="0" width="800" height="600" xlink:href="images/fond%201.png"/></g><g class="foreground"><image x="10" y="10" width="80" height="60" xlink:href="images/a.png"/></g>"##,
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].background, Some([0xff, 0xff, 0x80]));
+        assert_eq!(pages[0].backdrop.as_deref(), Some("images/fond 1.png"));
+        assert!(
+            matches!(&pages[0].items[..], [Item::Image { href, .. }] if href == "images/a.png"),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) =
+            nb(r##"<image width="100%" height="100%" xlink:href="images/f.jpg"/>"##);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].backdrop.as_deref(), Some("images/f.jpg"));
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        let (pages, _) =
+            nb(r##"<image x="0" y="0" width="800" height="600" xlink:href="images/f.jpg"/>"##);
+        assert_eq!(pages[0].backdrop, None);
+        assert_eq!(pages[0].items.len(), 1);
+        // Image de fond distante ou d'un format non lu : avis de l'image, aucun fond.
+        let (pages, warnings) = nb(
+            r##"<g class="background"><image width="800" height="600" xlink:href="http://exemple.org/f.png"/></g>"##,
+        );
+        assert_eq!(pages[0].backdrop, None);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 }
