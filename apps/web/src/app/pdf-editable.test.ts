@@ -98,6 +98,15 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const r = await readEditablePdf(file(), deps({ kind: "pages", total: 501, pages: [part(textPage("Calibri"), { fonts: [{ family: "Calibri", genre: "sans" }] })] }));
     expect(r.warnings).toEqual([pdfFirstPagesMessage("cours.pdf", 501), boardWarningsMessage("cours.pdf", ["Police Calibri absente : remplacée par Carlito, de même largeur."])]);
   });
+  it("plus de 100 000 éléments (budget du fichier) : message propre au PDF modifiable, en mots de tous les jours, qui renvoie à « Garder la page telle quelle »", async () => {
+    const t = textPage().objects[0]!;
+    const big = part({ ...textPage(), objects: Array.from({ length: 50_001 }, () => t) });
+    const err = await readEditablePdf(file(), deps({ kind: "pages", total: 2, pages: [big, { ...big, index: 1 }] })).then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect(err?.message).toBe("Ouverture impossible (cours.pdf) : Ce PDF contient trop d'éléments pour devenir modifiable. Importez-le avec « Garder la page telle quelle ».");
+  });
   it("D25, D26 : yieldPage une fois par page ; mesures pdf-extraction et pdf-pose par page ; busy enveloppe toute la lecture", async () => {
     const order: string[] = [];
     const yieldPage = vi.fn(async () => void order.push("attente"));
