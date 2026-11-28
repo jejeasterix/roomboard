@@ -390,7 +390,8 @@ impl Out {
                     let al = match align {
                         Align::Start => "",
                         Align::Center => r#" text-align="center""#,
-                        Align::Right => r#" text-align="right""#,
+                        // SVG Tiny 1.2 (socle d'IWB/CFF) : `start | center | end`, pas `right`.
+                        Align::Right => r#" text-align="end""#,
                     };
                     let mut s = format!(
                         r#"<svg:textarea id="{id}" x="{x}" y="{y}" width="{}" height="{}" font-size="{}" fill="{}"{al} xml:space="preserve"{t}>"#,
@@ -582,7 +583,7 @@ mod tests {
             r##"<svg:polygon id="o1" points="0,0 100,0 50,80" stroke="#000000" stroke-width="1" fill="#ff0000"/>"##,
             r##"<svg:rect id="o2" x="10" y="10" width="100" height="50" rx="12.5" ry="12.5" stroke="#0000ff" stroke-width="2" fill="none"/>"##,
             r##"<svg:textarea id="o3" x="0" y="100" width="200" height="40" font-size="24" fill="#000000" text-align="center" xml:space="preserve">"##,
-            r##"<svg:textarea id="o4" x="0" y="200" width="200" height="40" font-size="24" fill="#000000" text-align="right" xml:space="preserve">"##,
+            r##"<svg:textarea id="o4" x="0" y="200" width="200" height="40" font-size="24" fill="#000000" text-align="end" xml:space="preserve">"##,
         ] {
             assert!(xml.contains(part), "{part}\n{xml}");
         }
