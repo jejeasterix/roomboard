@@ -86,6 +86,7 @@ import {
   BAD_MODEL3D_MESSAGE,
   DEFAULT_MODEL3D_PITCH,
   DEFAULT_MODEL3D_YAW,
+  MAX_CELLS,
   MAX_LINK_CHARS,
   MAX_MODEL3D_FILES,
   MAX_MODEL3D_PATH,
@@ -1042,7 +1043,9 @@ function worldPolygon(e: FakeElement): number[] | null {
         : e.model3d
           ? boxPolygon(e.model3d.w, e.model3d.h)
         : e.fill
-          ? [...(e.fill.contours[0] ?? [])]
+          ? e.fill.cells
+            ? boxPolygon(e.fill.w, e.fill.h)
+            : [...(e.fill.contours[0] ?? [])]
         : e.table
           ? boxPolygon(tableWidth(e.table), tableHeight(e.table))
           : e.unknown
@@ -1091,7 +1094,7 @@ function fillHit(e: FakeElement, x: number, y: number, tol: number): boolean {
 /** C8 (Q11) : `fill` lisible depuis le brut ; sinon null (cadre inconnu). */
 function readFill(v: unknown): FakeFill | null {
   if (!isRecord(v)) return null;
-  const { color, w, h, contours } = v;
+  const { color, w, h, contours, cells } = v;
   if (typeof color !== "string" || !validColor(color) || !finitePositive(w) || !finitePositive(h)) return null;
   if (!Array.isArray(contours) || contours.length === 0) return null;
   const rings: number[][] = [];
@@ -1099,7 +1102,53 @@ function readFill(v: unknown): FakeFill | null {
     if (!Array.isArray(r) || r.length < 6 || r.length % 2 !== 0 || !r.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
     rings.push([...(r as number[])]);
   }
-  return { color, w, h, contours: rings };
+  return { color, w, h, contours: rings, ...(cells === true ? { cells } : {}) };
+}
+
+/** OG73 (D4) : champs d'un ensemble de cases depuis des anneaux monde (miroir de `fill_fields`) : translation au coin
+ *  de la boîte de tous les anneaux, `w`, `h` de cette boîte, anneaux ramenés en local. null sans anneau, avec un anneau
+ *  de moins de 3 points, impair ou non fini, ou une boîte vide. Boîte par boucles (jusqu'à MAX_CELLS anneaux). */
+function cellsFields(rings: readonly (readonly number[])[]): { readonly transform: Matrix; readonly w: number; readonly h: number; readonly contours: number[][] } | null {
+  if (rings.length === 0) return null;
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const r of rings) {
+    if (r.length < 6 || r.length % 2 !== 0) return null;
+    for (let i = 0; i < r.length; i += 2) {
+      const x = r[i] ?? Number.NaN;
+      const y = r[i + 1] ?? Number.NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+  }
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (!finitePositive(w) || !finitePositive(h)) return null;
+  const contours = rings.map((r) => {
+    const local: number[] = new Array<number>(r.length);
+    for (let i = 0; i < r.length; i += 2) {
+      local[i] = (r[i] ?? 0) - x0;
+      local[i + 1] = (r[i + 1] ?? 0) - y0;
+    }
+    return local;
+  });
+  return { transform: [1, 0, 0, 1, x0, y0], w, h, contours };
+}
+
+/** OG73 (D38) : même géométrie et même couleur qu'un ensemble de cases (miroir de `differs` sur les champs écrits). */
+function sameCells(e: FakeElement, next: { readonly transform: Matrix; readonly w: number; readonly h: number; readonly contours: readonly (readonly number[])[] }, color: string): boolean {
+  const f = e.fill;
+  if (!f || f.color !== color || f.w !== next.w || f.h !== next.h || f.contours.length !== next.contours.length) return false;
+  if (!e.transform.every((v, i) => v === next.transform[i])) return false;
+  return f.contours.every((r, k) => {
+    const n = next.contours[k];
+    return n !== undefined && r.length === n.length && r.every((v, i) => v === n[i]);
+  });
 }
 
 function polyOutline(points: Float32Array, dx: number, dy: number): Float32Array {
@@ -2491,6 +2540,33 @@ class FakeDocument implements CoreDocument {
         const page = this.pageOf(cmd.page);
         const t = cmd.target;
         const color = cmd.color;
+        // OG73 (D4) : ensemble de cases joué comme `cmd_fill_cells`, sans l'écart Q17 de la zone : page, couleur absente,
+        // plus de MAX_CELLS anneaux, anneaux illisibles, puis `id` d'un ensemble de cases de cette page (BadFill) ;
+        // neuf au rang 0 ; réécrit sur place (même id, même rang) ; rien ne diffère : aucune étape.
+        if (t.kind === "cells") {
+          if (color === null || t.rings.length > MAX_CELLS) throw new Error(MESSAGES.badFill);
+          const next = cellsFields(t.rings);
+          if (!next) throw new Error(MESSAGES.badFill);
+          const fill: FakeFill = { color, w: next.w, h: next.h, contours: next.contours, cells: true };
+          const target = t.id;
+          if (target === null) {
+            const id = newId();
+            return this.step((s) => {
+              s.pages.find((q) => q.id === cmd.page)?.elements.unshift({ id, transform: next.transform, style: NO_STYLE, fill });
+              return { pages: [cmd.page], ids: [id], removed: [] };
+            });
+          }
+          const e = page.elements.find((x) => x.id === target);
+          if (!e?.fill?.cells) throw new Error(MESSAGES.badFill);
+          if (sameCells(e, next, color)) return this.unchanged();
+          return this.step((s) => {
+            const p = s.pages.find((q) => q.id === cmd.page);
+            const i = p ? p.elements.findIndex((x) => x.id === target) : -1;
+            const old = p?.elements[i];
+            if (p && old?.fill) p.elements[i] = { ...old, transform: next.transform, fill: { ...old.fill, ...fill } };
+            return { pages: [cmd.page], ids: [target], removed: [] };
+          });
+        }
         if (t.kind === "zone" && (![t.x, t.y, t.tol].every(Number.isFinite) || t.tol <= 0)) throw new Error(MESSAGES.badFill);
         // C8 (Q17) : second écart au contrat commun (D36) : aucune géométrie booléenne ici, une zone est le fond.
         if (t.kind === "background" || t.kind === "zone") {
@@ -2610,7 +2686,7 @@ class FakeDocument implements CoreDocument {
     const dragged = e.look?.dragCopy ? { look: { dragCopy: true as const } } : {};
     if (e.media) return { ...base, ...dragged, kind: "media", media: e.media };
     if (e.model3d) return { ...base, ...dragged, kind: "model3d", model3d: e.model3d };
-    if (e.fill) return { ...base, kind: "fill", fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h } };
+    if (e.fill) return { ...base, kind: "fill", fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, ...(e.fill.cells ? { cells: true as const } : {}) } };
     if (e.table) return { ...base, ...dragged, kind: "table", table: tableView(e.table) };
     const styled = { ...base, ...looked, style: e.style };
     if (e.shape) return { ...styled, kind: "shape", shape: this.shapeView(e.shape, found.page) };
@@ -2683,17 +2759,20 @@ class FakeDocument implements CoreDocument {
   }
   /** C8 (Q17) : aucune rastérisation dans la fausse liaison. */
   zoneCells(_page: string, _tol: number): number { return 0; }
+  /** OG73 (D13) : deux tours comme `hit_test` : tout sauf les ensembles de cases, du haut vers le bas, puis eux, peints
+   *  sous tout, quel que soit leur rang ; sans cases, l'ordre d'avant. */
   hitTest(page: string, x: number, y: number, tol: number): string | null {
     const els = this.pageOf(page).elements;
-    for (let i = els.length - 1; i >= 0; i--) {
-      const e = els[i];
-      if (!e) continue;
-      if (e.fill) {
-        if (fillHit(e, x, y, tol)) return e.id;
-        continue;
-      }
+    const touched = (e: FakeElement): boolean => {
+      if (e.fill) return fillHit(e, x, y, tol);
       const poly = worldPolygon(e);
-      if (poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol)) return e.id;
+      return poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol);
+    };
+    for (const cellsPass of [false, true]) {
+      for (let i = els.length - 1; i >= 0; i--) {
+        const e = els[i];
+        if (e && (e.fill?.cells === true) === cellsPass && touched(e)) return e.id;
+      }
     }
     return null;
   }
@@ -2989,7 +3068,7 @@ function savedElement(e: FakeElement): SavedElement {
   if (e.image) return { id: e.id, kind: "image", transform: [...e.transform], image: { ...e.imageRaw, ...e.image }, ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
   if (e.media) return { id: e.id, kind: "media", transform: [...e.transform], media: e.media, ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
   if (e.model3d) return { id: e.id, kind: "model3d", transform: [...e.transform], model3d: savedModel3d(e.model3d), ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
-  if (e.fill) return { id: e.id, kind: "fill", transform: [...e.transform], fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, contours: e.fill.contours.map((r) => [...r]) }, ...group, ...cellField(e) };
+  if (e.fill) return { id: e.id, kind: "fill", transform: [...e.transform], fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, contours: e.fill.contours.map((r) => [...r]), ...(e.fill.cells ? { cells: true } : {}) }, ...group, ...cellField(e) };
   return {
     id: e.id,
     transform: [...e.transform],
