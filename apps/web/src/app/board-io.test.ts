@@ -412,7 +412,36 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     }
   }, 30_000);
 
-  it("OG89 D11, D10 : rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
+  it("OG89 D7 : bande de 200 000 sommets en y = ±1 jamais réduite à 2 sommets (repli sur le pas régulier), posée, sans avis", async () => {
+    const n = 200_000;
+    const points: number[] = [];
+    for (let i = 0; i < n; i++) points.push((2000 * i) / (n - 1), i === 0 || i === n - 1 ? 0 : i % 2 === 1 ? 1 : -1);
+    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    expect(r.warnings).toEqual([]);
+    const v = worldVertices(shapeOf(r.doc));
+    expect(v.length / 2).toBeGreaterThanOrEqual(3);
+    expect(v.length / 2).toBeLessThanOrEqual(514);
+    expect(v.slice(0, 2)).toEqual([0, 0]);
+  }, 30_000);
+
+  it("OG89 D7 : dents de scie de 1 000 000 de sommets réduites (pré-passe linéaire par paquets) et posées en moins de 5 s", async () => {
+    // Chaque découpe Ramer-Douglas-Peucker n'y retire qu'une dent et relit toute la corde : sans pré-passe, ~50 s.
+    const n = 1_000_000;
+    const points: number[] = [];
+    for (let i = 0; i < n - 2; i++) points.push((2000 * i) / (n - 2), i % 2 === 0 ? 0 : 40);
+    points.push(2000, 100, 0, 100);
+    const t0 = performance.now();
+    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    // Le calcul est synchrone : le délai de vitest ne le coupe pas, la durée se mesure.
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(r.warnings).toEqual([]);
+    const v = worldVertices(shapeOf(r.doc));
+    expect(v.length / 2).toBeGreaterThanOrEqual(3);
+    expect(v.length / 2).toBeLessThanOrEqual(514);
+    expect(v.slice(0, 2)).toEqual([0, 0]);
+  }, 5_000);
+
+  it("OG89 D11, D10 :rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
     const text = (y: number, t: string, align?: "center" | "right"): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...(align ? { align } : {}) });
     const r = await buildBoardDocument(fakeCore, onePage([
       { kind: "shape", shape: "rect", round: true, m: ID, x0: 10, y0: 10, x1: 110, y1: 60, color: "#0000ff", width: 2, fill: null },
