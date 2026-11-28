@@ -507,3 +507,110 @@ describe("Tracé sur grille : boutons flottants et étiquette (OG71 T7)", () => 
     });
   });
 });
+
+describe("Tracé sur grille : défauts de relecture (OG71 T12)", () => {
+  const k = (key: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
+
+  it("n° 1 : souris posée sur la scène, touche 9 puis trois → : l'anneau, l'élastique et Espace suivent le curseur-nœud ; un survol qui change de nœud reprend le curseur", () => {
+    const s = setup();
+    s.tool.hover?.(43, 38);
+    s.tool.showCursor(); // touche 9 : l'outil choisi au clavier montre le curseur-nœud au survol
+    for (let i = 0; i < 3; i++) s.tool.key(k("ArrowRight"));
+    expect(s.tool.live().overlay?.trace?.ring).toMatchObject({ x: 160, y: 40 });
+    s.tool.key(k(" "));
+    s.tool.key(k("ArrowDown"));
+    expect(s.tool.live().overlay?.trace).toMatchObject({ ring: { x: 160, y: 80 }, elastic: [160, 40, 160, 80] });
+    s.tool.hover?.(83, 122);
+    expect(s.tool.live().overlay?.trace?.ring).toMatchObject({ x: 80, y: 120 });
+    s.tool.key(k(" "));
+    s.tool.finish();
+    expect(s.runs).toHaveLength(1);
+    expect(s.runs[0]).toMatchObject({ type: "AddShape", x0: 160, y0: 40, x1: 80, y1: 120 });
+  });
+
+  it("n° 6 : Ctrl+Z retire la forme fermée et son étiquette « Aire · Périmètre »", () => {
+    const h = fakeHud();
+    const s = setup({ touch: true, hud: h.hud });
+    glide(s.tool, 1, STAIRS_PATH);
+    expect(h.last()?.label?.text).toBe("Aire : 6 cases · Périmètre : 12 cases");
+    s.tool.frame(); // image suivante, document inchangé : l'étiquette reste
+    expect(h.last()?.label?.text).toBe("Aire : 6 cases · Périmètre : 12 cases");
+    s.doc.undo();
+    s.tool.frame();
+    expect(h.last()).toBeNull();
+    s.doc.redo();
+    s.tool.frame();
+    expect(h.last()).toBeNull();
+  });
+
+  it("n° 7 : au clavier, Espace sur le premier sommet : l'aperçu reste ouvert (halo seul) ; Échap et Terminer écrivent cette ligne ouverte ; Entrée ferme", () => {
+    const square = (s: ReturnType<typeof setup>): void => {
+      s.tool.showCursor();
+      s.tool.key(k(" "));
+      s.tool.key(k("ArrowRight", { shiftKey: true }));
+      s.tool.key(k(" "));
+      s.tool.key(k("ArrowDown"));
+      s.tool.key(k(" "));
+      s.tool.key(k("ArrowLeft", { shiftKey: true }));
+      s.tool.key(k(" "));
+      s.tool.key(k("ArrowUp"));
+      s.tool.key(k(" "));
+    };
+    const open = { type: "AddShape", shape: "line", x0: 320, y0: 240, x1: 320, y1: 240, points: [520, 240, 520, 280, 320, 280], fill: null };
+    const e = setup({ style: { background: "#ff0000" } });
+    square(e);
+    const preview = e.tool.live().overlay;
+    expect(preview?.shapes[0]?.polygon).toBeUndefined();
+    expect(preview?.shapes[0]?.fill).toBeNull();
+    expect(preview?.trace?.halo).toEqual({ x: 320, y: 240 });
+    expect(e.tool.key(k("Escape"))).toBe(true);
+    expect(e.runs).toEqual([expect.objectContaining(open)]);
+    expect(e.inserts()).toBe(0);
+    const f = setup({ style: { background: "#ff0000" } });
+    square(f);
+    f.tool.finish();
+    expect(f.runs).toEqual([expect.objectContaining(open)]);
+    const n = setup({ style: { background: "#ff0000" } });
+    square(n);
+    expect(n.tool.key(k("Enter"))).toBe(true);
+    expect(n.inserts()).toBe(1);
+    expect(verts(n.lines()[0])).toEqual([[320, 240], [520, 240], [520, 280], [320, 280]]);
+  });
+
+  describe.skipIf(wasmCore === null)("lignes et portée (vrai cœur)", () => {
+    it("n° 3 : un glisser vertical tremblant au doigt (± 2 px) sur quatre lignes : un seul côté vertical, aucune marche", () => {
+      const s = setup({ core: wasmCore!, grid: rowsGrid(), touch: true });
+      glide(s.tool, 1, [[40, 40], [42, 60], [38, 80], [41, 100], [39, 120], [42, 140], [38, 160], [42, 170]]);
+      s.tool.finish();
+      expect(s.runs).toHaveLength(1);
+      expect(verts(s.lines()[0])).toEqual([[40, 40], [40, 160]]);
+    });
+
+    it("n° 3 : un vrai pas de côté (au-delà du seuil) entre deux lignes reste une marche", () => {
+      const s = setup({ core: wasmCore!, grid: rowsGrid(), touch: true });
+      glide(s.tool, 1, [[40, 40], [40, 120], [100, 120], [100, 200]]);
+      s.tool.finish();
+      expect(verts(s.lines()[0])).toEqual([[40, 40], [40, 120], [100, 120], [100, 200]]);
+    });
+
+    it("n° 4 : fermeture au pointeur à moins de 12 px du premier sommet (24 px au doigt), halo compris ; le point posé devient exactement le premier", () => {
+      const m = setup({ core: wasmCore!, grid: rowsGrid() });
+      glide(m.tool, 1, [[40, 40], [160, 40], [160, 120], [43, 120], [43, 41]], null);
+      expect(m.tool.live().overlay?.trace?.halo).toEqual({ x: 40, y: 40 });
+      m.tool.close(1, "end");
+      expect(m.tool.drafting()).toBe(false);
+      const [l] = m.lines();
+      expect(l?.shape.polygon).toBe(true);
+      expect(verts(l)).toEqual([[40, 40], [160, 40], [160, 120], [40, 120]]);
+      const t = setup({ core: wasmCore!, grid: rowsGrid(), touch: true });
+      for (const [i, [x, y]] of ([[40, 40], [160, 40], [100, 120], [58, 44]] as const).entries()) tap(t.tool, i + 1, x, y);
+      expect(t.tool.drafting()).toBe(false);
+      const [c] = t.lines();
+      expect(c?.shape.polygon).toBe(true);
+      expect(verts(c)).toEqual([[40, 40], [160, 40], [100, 120]]);
+      const far = setup({ core: wasmCore!, grid: rowsGrid() });
+      for (const [i, [x, y]] of ([[40, 40], [160, 40], [100, 120], [58, 44]] as const).entries()) tap(far.tool, i + 1, x, y);
+      expect(far.tool.drafting()).toBe(true); // souris : 18 px, hors de portée
+    });
+  });
+});
