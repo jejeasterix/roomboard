@@ -339,10 +339,22 @@ référence `f4e5226`, mention MIT en tête de chaque fichier concerné :
 
 Texte : MIT, identique à celui de roughjs ci-dessus, titulaire « Excalidraw ».
 
+## Code adapté d'Excalidraw (OH12, pointeur laser, MIT)
+
+Comportement adapté d'Excalidraw (https://github.com/excalidraw/excalidraw, MIT, Copyright (c) 2020 Excalidraw),
+référence `f179f7f`, mention MIT en tête du fichier concerné :
+
+- contour d'une traînée à rayon par point, bout rond en tête, disque pour un point seul, point répété ignoré
+  (`getStrokeOutline`, `addPoint` de `@excalidraw/laser-pointer` 1.3.1, `packages/laser-pointer/src/state.ts`) ; heure
+  portée par chaque point, rayon fixe à l'écran et abandon d'une traînée éteinte (`packages/excalidraw/animatedTrail.ts`) :
+  `apps/web/src/engine/fading-ink.ts`.
+
+Texte : MIT, identique à celui de roughjs ci-dessus, titulaire « Excalidraw ».
+
 ## Icônes Lucide (ISC), OG12
 
 Tracés repris de Lucide (https://github.com/lucide-icons/lucide), recopiés dans `apps/web/src/ui/icons.ts` : `spline`
-(« Modifier les points », icône `edit-points`) et `circle-minus` (« Retirer le point », icône `point-remove`) ; lot 2a : `diamond` (outil « Losange », icône `diamond`). Licence ISC,
+(« Modifier les points », icône `edit-points`) et `circle-minus` (« Retirer le point », icône `point-remove`) ; lot 2a : `diamond` (outil « Losange », icône `diamond`) ; OH12 : `toolbox`, `wand-sparkles`, `presentation` (Lucide, commit `7981a0798a`). Licence ISC,
 texte identique à celui de la section Lucide ci-dessus.
 
 ## Crate `roomboard-formats` (C12, PDF vectoriel par krilla)
