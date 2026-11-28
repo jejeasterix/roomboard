@@ -19,7 +19,7 @@ Copie du prototype hors dépôt, avec un mode `--objets` : `pdf2rb.mjs` écrit `
 | `diapos` (960 × 540 pt, 2 polygones remplis, titre centré, texte à droite) | 1, hauteur 1 080 | 8 commandes, 0 refusée | 0 avis | `"same":true` ; strict : identique |
 | `riche` (A4 portrait, 1 polygone rempli, 1 rectangle, titre centré) | 1, hauteur 3 413,33 (portrait) | 5 commandes, 0 refusée | 0 avis | `"same":true` ; strict : identique |
 
-Les polygones posés sont des `line` à `polygon: true`, `rect` pour le rectangle. Remarque : l'état de la CLI n'expose pas d'attribut d'alignement ; la comparaison de l'alignement passe par la position et la largeur des boîtes de texte, identiques dans le contrôle strict.
+Les polygones posés sont des `line` à `polygon: true`, `rect` pour le rectangle. Remarque : `comparer.mjs` du plan lisait l'alignement à un chemin que l'état ne remplit pas ; l'alignement est donc contrôlé par le contrôle strict (position et largeur des boîtes de texte identiques) et, côté CLI, par `cli-essai.mjs` (`look.textAlign: "center"`, cas `chemins.iwb`).
 
 ## S4 — corpus avant/après
 
@@ -72,4 +72,11 @@ Pas de seuil : la mesure est consignée telle quelle. `origin/main` : aucune pos
 
 ## Suite complète et tailles
 
-(rempli par l'orchestrateur)
+`scripts/verifier.sh --e2e` sur la tête intégrée `cc90496b` (T1–T8 + `origin/main` `35d4646d`) : `verifier.sh : e2e OK`, `verifier.sh : OK`, code 0 (18 h 51). Tests : Rust 1 851 réussis, CLI 295, web 5 120, 2 588 lignes `ok —` d'essais navigateur et CLI.
+
+| module | `origin/main` | tête | plafond | marge |
+|---|---|---|---|---|
+| principal (`roomboard_wasm_bg`) | 1 459 681 o | 1 459 681 o | 1 572 864 o | 113 183 o |
+| formats (`roomboard_formats_wasm_bg`) | 2 795 715 o | 2 802 323 o (+6 608) | 3 145 728 o | 343 405 o |
+
+Le module principal ne bouge pas : le chantier ne touche ni `roomboard-core`, ni `roomboard-wasm`, ni `Cargo.lock` (`git diff origin/main..HEAD -- crates/roomboard-core crates/roomboard-wasm Cargo.lock` vide). Valeurs `origin/main` relevées par les vérifications voisines du même jour (OG33, 18 h 01 ; OG90) ; le 1 418 253 o du brief date d'une base plus ancienne. Rejeu après l'intégration suivante de `main` : voir la PR.
