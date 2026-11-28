@@ -16,7 +16,7 @@ use super::ids;
 use super::index::{parse_index, IndexNode};
 use super::stream::{parse_object_stream_with_stats, Stats, StreamObject, Value, MAX_NESTING};
 use crate::board::{
-    compose, encode, rect_of, BoardError, BoardList, Item, Mat, Page, Rgb, ShapeKind, Span,
+    compose, encode, rect_of, Align, BoardError, BoardList, Item, Mat, Page, Rgb, ShapeKind, Span,
     IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
 };
 
@@ -902,6 +902,7 @@ impl<'a> Reader<'a> {
             size,
             color,
             spans,
+            align: Align::Start,
         })
     }
 

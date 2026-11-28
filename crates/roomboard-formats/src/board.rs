@@ -23,6 +23,13 @@ pub const OP_TEXT: f32 = 5.0;
 pub const OP_IMAGE: f32 = 6.0;
 pub const OP_GROUP_BEGIN: f32 = 7.0;
 pub const OP_GROUP_END: f32 = 8.0;
+/// OG89 (DA1) : format de la page courante, seulement juste après `OP_PAGE`, une fois (`10, 1` = portrait ; absent =
+/// paysage). Le code 9 est laissé à `OP_GRID` (OG70).
+pub const OP_PAGE_FORMAT: f32 = 10.0;
+/// OG89 (DA1) : polygone (ligne fermée, rempli ou non), 3 sommets au moins, premier non répété.
+pub const OP_POLYGON: f32 = 11.0;
+/// OG89 (DA1) : suffixe d'alignement collé aux segments d'un texte (`12, 1` centre, `12, 2` droite) ; jamais en tête.
+pub const OP_ALIGN: f32 = 12.0;
 /// Drapeaux d'un segment de texte.
 pub const FLAG_BOLD: u32 = 1;
 pub const FLAG_ITALIC: u32 = 2;
@@ -30,6 +37,8 @@ pub const FLAG_UNDERLINE: u32 = 4;
 /// Page RoomBoard : 1 920 de large (`PAGE_WIDTH` de `core/api.ts`), hauteur infinie, 1 080 par défaut (D8).
 pub const PAGE_WIDTH: f32 = 1920.0;
 pub const PAGE_HEIGHT: f32 = 1080.0;
+/// Page portrait (9:16) : hauteur de `PORTRAIT_HEIGHT` du cœur (1920 × 16 / 9).
+pub const PORTRAIT_HEIGHT: f32 = PAGE_WIDTH * 16.0 / 9.0;
 /// Bornes (D16, U26) : pages ouvertes au plus (comme le PDF), objets par fichier au plus (au-delà : refus).
 pub const MAX_PAGES: usize = 500;
 pub const MAX_OBJECTS: usize = 100_000;
@@ -105,6 +114,8 @@ pub enum ShapeKind {
     Ellipse,
     Line,
     Arrow,
+    /// OG89 (D11) : rectangle aux coins arrondis, rayon du cœur.
+    RoundRect,
 }
 
 impl ShapeKind {
@@ -114,6 +125,7 @@ impl ShapeKind {
             ShapeKind::Ellipse => 1.0,
             ShapeKind::Line => 2.0,
             ShapeKind::Arrow => 3.0,
+            ShapeKind::RoundRect => 4.0,
         }
     }
     fn of(code: u32) -> Option<ShapeKind> {
@@ -122,9 +134,19 @@ impl ShapeKind {
             1 => Some(ShapeKind::Ellipse),
             2 => Some(ShapeKind::Line),
             3 => Some(ShapeKind::Arrow),
+            4 => Some(ShapeKind::RoundRect),
             _ => None,
         }
     }
+}
+
+/// OG89 (D10) : alignement d'un texte ; `Start` neutre (jamais écrit dans le flux).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    Right,
 }
 
 /// Segment de texte ; `None` : la valeur de l'élément (taille, couleur) ou la police du socle.
@@ -159,6 +181,14 @@ pub enum Item {
         width: f32,
         points: Vec<[f32; 3]>,
     },
+    /// OG89 (D4) : polygone, 3 sommets au moins, le premier n'est pas répété à la fin.
+    Polygon {
+        m: Mat,
+        color: Rgb,
+        width: f32,
+        fill: Option<Rgb>,
+        points: Vec<[f32; 2]>,
+    },
     Text {
         m: Mat,
         x: f32,
@@ -168,6 +198,7 @@ pub enum Item {
         size: f32,
         color: Rgb,
         spans: Vec<Span>,
+        align: Align,
     },
     Image {
         m: Mat,
@@ -183,6 +214,8 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Page {
     pub background: Option<Rgb>,
+    /// OG89 (D12) : page portrait (9:16) ; faux = paysage.
+    pub portrait: bool,
     pub items: Vec<Item>,
 }
 
@@ -310,6 +343,29 @@ impl Encoder {
                     self.ops.extend_from_slice(p);
                 }
             }
+            Item::Polygon {
+                m,
+                color,
+                width,
+                fill,
+                points,
+            } => {
+                self.ops.push(OP_POLYGON);
+                self.ops.extend_from_slice(m);
+                self.rgb(*color);
+                self.ops.push(*width);
+                match fill {
+                    Some(f) => {
+                        self.ops.push(1.0);
+                        self.rgb(*f);
+                    }
+                    None => self.ops.extend_from_slice(&[0.0, 0.0, 0.0, 0.0]),
+                }
+                self.ops.push(points.len() as f32);
+                for p in points {
+                    self.ops.extend_from_slice(p);
+                }
+            }
             Item::Text {
                 m,
                 x,
@@ -319,6 +375,7 @@ impl Encoder {
                 size,
                 color,
                 spans,
+                align,
             } => {
                 self.ops.push(OP_TEXT);
                 self.ops.extend_from_slice(m);
@@ -342,6 +399,11 @@ impl Encoder {
                         None => -1.0,
                     };
                     self.ops.push(f);
+                }
+                match align {
+                    Align::Start => {}
+                    Align::Center => self.ops.extend_from_slice(&[OP_ALIGN, 1.0]),
+                    Align::Right => self.ops.extend_from_slice(&[OP_ALIGN, 2.0]),
                 }
             }
             Item::Image {
@@ -378,6 +440,10 @@ pub fn encode(pages: &[Page]) -> BoardList {
     };
     for p in pages {
         e.ops.push(OP_PAGE);
+        // DA1 : avant le fond (2) et la grille (9 d'OG70).
+        if p.portrait {
+            e.ops.extend_from_slice(&[OP_PAGE_FORMAT, 1.0]);
+        }
         if let Some(bg) = p.background {
             e.ops.push(OP_BACKGROUND);
             e.rgb(bg);
@@ -456,6 +522,15 @@ impl Cursor<'_> {
             )))
         }
     }
+    /// Consomme le nombre suivant s'il vaut exactement `code` (suffixe ou format de page, DA1).
+    fn take(&mut self, code: f32) -> bool {
+        if self.v.get(self.i) == Some(&code) {
+            self.i += 1;
+            true
+        } else {
+            false
+        }
+    }
     fn negative_ahead(&self) -> bool {
         self.v.get(self.i).is_some_and(|&x| x < 0.0)
     }
@@ -487,7 +562,7 @@ impl Cursor<'_> {
 }
 
 fn shape(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
-    let code = c.int(3)?;
+    let code = c.int(4)?;
     let kind = ShapeKind::of(code).ok_or_else(|| bad(format!("forme inconnue {code}")))?;
     let m = c.mat()?;
     let (x0, y0, x1, y1) = (c.num()?, c.num()?, c.num()?, c.num()?);
@@ -531,6 +606,36 @@ fn stroke(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     })
 }
 
+fn polygon(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
+    let at = c.i;
+    let m = c.mat()?;
+    let color = c.rgb()?;
+    let width = c.num()?;
+    let fill = if c.int(1)? == 1 {
+        Some(c.rgb()?)
+    } else {
+        c.num()?;
+        c.num()?;
+        c.num()?;
+        None
+    };
+    let n = c.int(MAX_POINTS)?;
+    if n < 3 {
+        return Err(bad(format!("polygone de {n} sommets à {at} (3 au moins)")));
+    }
+    let mut points = Vec::with_capacity((n as usize).min(PREALLOC));
+    for _ in 0..n {
+        points.push([c.num()?, c.num()?]);
+    }
+    Ok(Item::Polygon {
+        m,
+        color,
+        width,
+        fill,
+        points,
+    })
+}
+
 fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     let m = c.mat()?;
     let (x, y, w, h, size) = (c.num()?, c.num()?, c.num()?, c.num()?, c.num()?);
@@ -556,6 +661,15 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
             font,
         });
     }
+    let align = if c.take(OP_ALIGN) {
+        match c.int(2)? {
+            1 => Align::Center,
+            2 => Align::Right,
+            a => return Err(bad(format!("alignement {a} refusé à {}", c.i - 1))),
+        }
+    } else {
+        Align::Start
+    };
     Ok(Item::Text {
         m,
         x,
@@ -565,6 +679,7 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         size,
         color,
         spans,
+        align,
     })
 }
 
@@ -606,12 +721,19 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
     let mut stack: Vec<Vec<Item>> = Vec::new();
     while !c.done() {
         let at = c.i;
-        match c.int(8)? {
+        match c.int(11)? {
             1 => {
                 if !stack.is_empty() {
                     return Err(bad(format!("groupe ouvert à la page suivante ({at})")));
                 }
-                pages.push(Page::default());
+                let mut page = Page::default();
+                if c.take(OP_PAGE_FORMAT) {
+                    if c.int(1)? != 1 {
+                        return Err(bad(format!("format de page 0 refusé à {}", c.i - 1)));
+                    }
+                    page.portrait = true;
+                }
+                pages.push(page);
             }
             2 => {
                 let bg = c.rgb()?;
@@ -650,6 +772,15 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                     .pop()
                     .ok_or_else(|| bad(format!("fin de groupe sans début ({at})")))?;
                 push(&mut pages, &mut stack, Item::Group(items))?;
+            }
+            10 => {
+                return Err(bad(format!(
+                    "format de page ailleurs que juste après une page ({at})"
+                )))
+            }
+            11 => {
+                let it = polygon(&mut c)?;
+                push(&mut pages, &mut stack, it)?;
             }
             code => return Err(bad(format!("code inconnu {code} à {at}"))),
         }
@@ -703,6 +834,7 @@ pub(crate) mod fixtures {
         vec![
             Page {
                 background: Some(black),
+                portrait: false,
                 items: vec![
                     Item::Shape {
                         kind: ShapeKind::Rect,
@@ -743,6 +875,7 @@ pub(crate) mod fixtures {
                                 ..Span::default()
                             },
                         ],
+                        align: Align::Start,
                     },
                     Item::Image {
                         m: IDENTITY,
@@ -788,12 +921,12 @@ pub(crate) mod fixtures {
         1.0, 10.0, 1.0, //
         11.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 255.0, 0.0, 0.0, 3.0, 0.0,
         0.0, 100.0, 0.0, 50.0, 80.0, //
-        3.0, 4.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 110.0, 60.0, 0.0, 0.0, 255.0, 2.0,
-        0.0, 0.0, 0.0, 0.0, //
-        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 100.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0,
-        0.0, 0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 1.0, //
-        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 200.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0,
-        1.0, 0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 2.0, //
+        3.0, 4.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 110.0, 60.0, 0.0, 0.0, 255.0, 2.0, 0.0,
+        0.0, 0.0, 0.0, //
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 100.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 1.0, //
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 200.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0, 1.0,
+        0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 2.0, //
         1.0,
     ];
 
@@ -857,8 +990,8 @@ pub(crate) mod fixtures {
 
     /// Morceaux des flux de la grammaire DA1 (recopiés dans `board-list.test.ts`).
     pub const TEXT: &[f32] = &[
-        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 16.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
-        0.0, -1.0, -1.0, -1.0, -1.0,
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 16.0, 0.0, 0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, -1.0, -1.0, -1.0, -1.0,
     ];
     pub const TEXT0: &[f32] = &[
         5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 16.0, 0.0, 0.0, 0.0, 0.0,
@@ -952,14 +1085,18 @@ mod tests {
         for ops in w2_refused() {
             match parse(&list(ops.clone())) {
                 Err(e @ BoardError::BadList(_)) => {
-                    assert!(e.to_string().starts_with("liste de tableau invalide : "), "{e}")
+                    assert!(
+                        e.to_string().starts_with("liste de tableau invalide : "),
+                        "{e}"
+                    )
                 }
                 other => panic!("{ops:?} : {other:?}"),
             }
         }
         let p = parse(&list(vec![1.0, 10.0, 1.0, 2.0, 0.0, 0.0, 0.0])).expect("portrait et fond");
         assert!(p[0].portrait && p[0].background == Some([0, 0, 0]));
-        let t = parse(&list([&[1.0][..], TEXT0, &[12.0, 1.0]].concat())).expect("texte vide centré");
+        let t =
+            parse(&list([&[1.0][..], TEXT0, &[12.0, 1.0]].concat())).expect("texte vide centré");
         assert!(matches!(
             &t[0].items[..],
             [Item::Text { spans, align: Align::Center, .. }] if spans.is_empty()
