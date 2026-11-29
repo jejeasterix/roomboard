@@ -84,4 +84,12 @@ describe("Wheel (O15, #13, #17)", () => {
     expect(launch(0)).toBe(2);
     expect(launch(400)).toBe(2);
   });
+  it("la roue se prend au clavier : bouton focalisable « Lancer la roue », parts sans nom dans data-*", () => {
+    const { container } = render(() => <Wheel names={["Zoé-secret"]} pool={[0]} random={cycle(0)} reducedMotion={() => true} spun={() => undefined} />);
+    const w = container.querySelector("[data-wheel]")!;
+    expect(w.getAttribute("tabindex")).toBe("0");
+    expect(w.getAttribute("role")).toBe("button");
+    expect(w.getAttribute("aria-label")).toBe("Lancer la roue");
+    expect(container.querySelector("[data-part]")!.getAttribute("data-part")).toBe("0");
+  });
 });

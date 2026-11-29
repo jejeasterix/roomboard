@@ -12,6 +12,7 @@ import { appendNames, namesText, parseNames } from "../chance/names";
 import { drawIndex, randomInt, type RandomSource } from "../chance/random";
 import type { ChanceSession } from "../chance/session";
 import { ClassWindow, isControl } from "./ClassWindow";
+import { Wheel } from "./Wheel";
 
 export const DEFAULT_LIST_TITLE = "Classe";
 export const ALL_DRAWN = "Tous les noms sont sortis";
@@ -83,9 +84,11 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     if (unique()) s.markDrawn(c.id, i);
     setResult(c.names[i] ?? null);
   };
+  let spin: (() => void) | null = null; // posé par la Roue (T7) ; `draw` le prend seulement en vue Roue
   const draw = (): void => {
     commit();
     if (pool().length === 0) return;
+    if (s.view() === "wheel" && spin !== null) return spin();
     picked(drawIndex(pool(), props.random));
   };
   const again = (): void => {
@@ -149,8 +152,16 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
           <For each={props.lists()}>{(l) => <option value={l.id} selected={l.id === current().id}>{l.title}</option>}</For>
         </select>
       </Show>
+      <button type="button" class="rb-draw-view" data-draw-view onClick={() => { commit(); s.setView(s.view() === "list" ? "wheel" : "list"); }}>
+        {s.view() === "list" ? "Roue" : "Liste"}
+      </button>
+      <Show when={s.view() === "wheel"}>
+        <Wheel names={current().names} pool={pool()} random={props.random} reducedMotion={props.reducedMotion}
+          spun={picked} bind={(f) => { spin = f; }} />
+      </Show>
+      {/* Zone gardée montée, cachée en vue Roue : `area` et sa valeur restent. */}
       <textarea ref={area} class="rb-draw-names" data-draw-names aria-label="Noms, un par ligne" rows={6} spellcheck={false}
-        onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} />
+        hidden={s.view() === "wheel"} onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} />
       <Show when={cut()}><p class="rb-draw-note" data-draw-cut>{CUT_NOTICE}</p></Show>
       <label class="rb-draw-unique">
         <input type="checkbox" data-draw-unique checked={unique()} onChange={(e) => setUnique(e.currentTarget.checked)} />
