@@ -19,8 +19,7 @@ use crate::element::{
     backdrop_view, drag_copy_view, finite_positive, look_view, out_f64, out_string, out_transform,
     read_backdrop, read_cell_link, read_group, read_image, read_style, read_unknown, unknown_view,
     ElementView, FillView, PageLayout, PageView, ShapeView, StrokeStyle, TextView,
-    DEFAULT_BACKGROUND, FIT_WIDTH, INFINITE_MODE, PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND,
-    SCHEMA,
+    DEFAULT_BACKGROUND, FIT_WIDTH, INFINITE_MODE, PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND, SCHEMA,
 };
 use crate::grid::{self, GridLines, GridView};
 use crate::history::History;

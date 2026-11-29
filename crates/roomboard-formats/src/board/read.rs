@@ -359,7 +359,8 @@ impl Frame {
 
     /// OH72 : page SMART 4:3 (800 × 600) gardée à son format ; une page prolongée vers le bas reste paysage (D12).
     fn four_three(&self, dialect: Dialect) -> bool {
-        dialect == Dialect::Notebook && (self.h / self.w - FOUR_THREE_RATIO).abs() <= 0.01 * FOUR_THREE_RATIO
+        dialect == Dialect::Notebook
+            && (self.h / self.w - FOUR_THREE_RATIO).abs() <= 0.01 * FOUR_THREE_RATIO
     }
 
     /// Échelle `1920 / largeur` et décalage `-x, -y` vers la page RoomBoard.

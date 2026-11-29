@@ -2711,7 +2711,10 @@ pub(crate) mod tests {
         set_mode(&mut d, &p, PageLayout::FourThree);
         assert_eq!(n.since(), 1, "une commande = une transaction");
         let v = d.page(&p).expect("page");
-        assert_eq!((v.mode.as_str(), v.width, v.height), ("page", 1920.0, 1440.0));
+        assert_eq!(
+            (v.mode.as_str(), v.width, v.height),
+            ("page", 1920.0, 1440.0)
+        );
         assert_eq!(FOUR_THREE_HEIGHT, 1440.0);
         assert_eq!(raw_mode(&d, &p), None, "absent = Page : jamais écrit");
         let n = writes(&d);
