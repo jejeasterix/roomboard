@@ -29,6 +29,7 @@
   --rb-btn-m: 48px;
   --rb-btn-l: 64px;
   /* OH46 : touches de la calculatrice (cibles de 64 px). */
+  --rb-key-l: 64px;
   --rb-icon: 24px;
   /* Cases du sélecteur de tableau : seules hors de la règle S/M/L (H8). */
   --rb-cell: 36px;
@@ -786,8 +787,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator-display { min-block-size: var(--rb-btn-m); padding: var(--rb-gap); text-align: end; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-calculator-display [data-calc-result] { font-size: 24px; }
 .rb-calculator-display [data-calc-result][data-error] { font-size: 14px; }
-.rb-calculator-keys { display: grid; grid-template-columns: repeat(4, var(--rb-btn-l)); gap: 4px; }
-.rb-calculator [data-calc-key] { inline-size: var(--rb-btn-l); block-size: var(--rb-btn-l); font-size: 20px; background: var(--rf-gray-100); }
+.rb-calculator-keys { display: grid; grid-template-columns: repeat(4, var(--rb-key-l)); gap: 4px; }
+.rb-calculator [data-calc-key] { inline-size: var(--rb-key-l); block-size: var(--rb-key-l); font-size: 20px; background: var(--rf-gray-100); }
 .rb-calculator [data-calc-key="="] { grid-column: span 2; inline-size: auto; background: var(--rf-violet-100); color: var(--rf-violet-700); }
 /* « Poser sur la page » : bouton principal de la charte (violet 600, texte blanc), 48 px ; l'emporte sur `.rb-calculator button`. */
 .rb-calculator .rb-calculator-place { min-block-size: var(--rb-btn-m); margin-block-start: 4px; padding: 0 var(--rb-pad); background: var(--rf-violet-600); color: var(--rf-white); font: inherit; font-weight: 600; cursor: pointer; }
