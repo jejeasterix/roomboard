@@ -131,7 +131,9 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
       return { x: Math.min(x0, x1) + ox, y: Math.min(y0, y1) + oy, w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
     };
     const keep = props.engine().selectionKeepOut().map((r) => shift(r, ox, oy));
-    const from = uncovered !== null && uncovered.key === selKey(v) ? toScreen(uncovered.bounds) : null;
+    // Une autre sélection oublie la zone : elle ne revient pas avec la première.
+    if (uncovered !== null && uncovered.key !== selKey(v)) uncovered = null;
+    const from = uncovered === null ? null : toScreen(uncovered.bounds);
     const next = placeObjectBar(toScreen(b), size, { w: props.mount.clientWidth, h: props.mount.clientHeight }, keep, obstacleCache, from);
     // La liste est posée sous « … » en px de la fenêtre : la barre qui bouge la laisserait détachée.
     const prev = untrack(at);

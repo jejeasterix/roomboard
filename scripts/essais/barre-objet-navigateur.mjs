@@ -308,7 +308,8 @@ try {
     await clickItem(page, "select");
     const n = Number(await attr(page, "data-elements"));
     check(n === 2, `E5 : un texte et un rectangle (${n} éléments)`);
-    const mid = [Math.round((r.x0 + r.x1) / 2), r.y0 + 8]; // dans le rideau, au-dessus des lettres
+    // Centre du rideau : il est dessus, le toucher le prend ; loin des poignées (12 px), donc un déplacement, pas une taille.
+    const mid = [Math.round((r.x0 + r.x1) / 2), Math.round((r.y0 + r.y1) / 2)];
     await tapStage(page, ...mid);
     await waitAttr(page, "data-selection", "1");
     const w = r.x1 - r.x0;
@@ -327,10 +328,11 @@ try {
       const f = await h.frameBox();
       check(bar !== null && apart(bar, text), `E5 ${way} : la barre ne coupe pas le texte découvert (texte ${text.x},${text.y},${text.width}×${text.height})`);
       check(apart(f, text), `E5 ${way} : le rideau a quitté le texte`);
-      // Collée : au plus 60 px entre la barre et le cadre (8 px d'écart, poignées, « + »), et en face du cadre.
+      // Collée : au plus 71 px entre la barre et le cadre (« + » à 40 px, gardés sur 22 px, puis 8 px d'écart ; 1 px d'arrondi),
+      // et en face du cadre.
       const gap = bar === null ? NaN : bar.y + bar.height <= f.y ? f.y - (bar.y + bar.height) : bar.y - (f.y + f.height);
       const facing = bar !== null && bar.x < f.x + f.width && f.x < bar.x + bar.width;
-      check(gap >= 0 && gap <= 60 && facing, `E5 ${way} : la barre reste collée à la sélection (écart ${gap} px)`);
+      check(gap >= 0 && gap <= 71 && facing, `E5 ${way} : la barre reste collée à la sélection (écart ${gap} px)`);
       if (way === "bas" && captures) {
         const top = Math.min(text.y, f.y, bar?.y ?? f.y) - 40;
         const bottom = Math.max(text.y + text.height, f.y + f.height, bar === null ? 0 : bar.y + bar.height) + 40;
@@ -343,8 +345,9 @@ try {
       // Le rideau revient sur le texte (Ctrl+Z) avant le sens suivant ; il reste choisi.
       await page.keyboard.press("Control+z");
       await frames(page);
+      check((await attr(page, "data-selection")) === "1", `E5 ${way} : le rideau reste choisi après Ctrl+Z`);
       const back = await h.frameBox();
-      check(!apart(back, text), `E5 ${way} : Ctrl+Z remet le rideau sur le texte`);
+      check(Number.isFinite(back.x + back.y) && Math.abs(back.x - (stage.x + r.x0)) <= 2 && Math.abs(back.y - (stage.y + r.y0)) <= 2, `E5 ${way} : Ctrl+Z remet le rideau sur le texte`);
     }
   });
 } catch (e) {

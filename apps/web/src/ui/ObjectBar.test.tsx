@@ -176,6 +176,9 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     expect(t.bar().dataset.side).toBe("below");
     t.setView({ ...moved, selection: ["j"] });
     expect([t.bar().style.top, t.bar().dataset.side]).toEqual(["398px", "above"]);
+    // Retour à la première sélection sans geste : la zone est oubliée, pas seulement masquée.
+    t.setView(moved);
+    expect([t.bar().style.top, t.bar().dataset.side]).toEqual(["398px", "above"]);
   });
   it("OH65 : sélection qui n'a pas bougé (toucher sans glisser) : place de la PR 90 inchangée", () => {
     const t = setup();
