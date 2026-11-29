@@ -35,7 +35,8 @@ grep -q "scripts/essais/design-l1-navigateur.mjs" scripts/verifier.sh || ko "des
 grep -q "node --test scripts/tests/nettete.test.mjs" scripts/verifier.sh || ko "nettete.test.mjs absent de verifier.sh"
 # OH69 (D26, DA4) : test du module SSIM partagé, hors du bloc --e2e comme celui de la netteté.
 grep -q "node --test scripts/tests/ssim.test.mjs" scripts/verifier.sh || ko "ssim.test.mjs absent de verifier.sh"
-awk '/scripts\/tests\/ssim\.test\.mjs/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' "${VERIFIER:-scripts/verifier.sh}" >&2 || ko "ssim.test.mjs est lancé dans le bloc --e2e"
+# Tout `node --test` (avis, nettete, ssim, vitest-cli-externe…) reste hors du bloc --e2e (aucun navigateur).
+awk '/node --test/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' "${VERIFIER:-scripts/verifier.sh}" >&2 || ko "un node --test est lancé dans le bloc --e2e"
 # design L4 : ligne à part, comme design L1.
 grep -q "scripts/essais/design-l4-navigateur.mjs" scripts/verifier.sh || ko "design-l4-navigateur absent de verifier.sh"
 # design L3 : ligne à part, comme design L4.
