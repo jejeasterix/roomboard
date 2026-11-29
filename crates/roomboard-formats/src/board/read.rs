@@ -1290,6 +1290,8 @@ impl State<'_> {
             group_top(&mut out, ids);
         }
         Ok(Page {
+            curtain: None,
+            spotlight: None,
             background,
             backdrop: self.backdrop.take(),
             grid: None,
