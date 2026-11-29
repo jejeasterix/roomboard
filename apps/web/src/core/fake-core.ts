@@ -224,7 +224,8 @@ interface FakePage {
   height: number;
 }
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
-interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown> }
+/** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
+interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
 
 /** OG33 : plafond du texte d'une forme, en caractères (`MAX_LABEL_CHARS`, label.rs). */
 const MAX_SHAPE_LABEL_CHARS = 10_000;
@@ -413,6 +414,7 @@ const validAsset = (a: AssetRef): boolean => isAssetId(a.id) && a.mime !== "" &&
 const clone = (s: State): State => ({
   pages: s.pages.map((p) => ({ ...p, elements: [...p.elements] })),
   assets: new Map(s.assets),
+  ...(s.pageGrid === undefined ? {} : { pageGrid: s.pageGrid }),
 });
 /** Chemin lisible : tableau non vide de chaînes ; sinon retiré (PC6). */
 const readGroup = (v: unknown): readonly string[] | undefined =>
@@ -1226,10 +1228,11 @@ class FakeDocument implements CoreDocument {
     return changed ? this.writeTable(found, id, { ...t, cells }) : this.unchanged();
   }
 
-  private step(mutate: (s: State) => Omit<Change, "version" | "full">): Change {
+  /** `always` : une étape même sans page rendue (grille des pages neuves seule, OG72). */
+  private step(mutate: (s: State) => Omit<Change, "version" | "full">, always = false): Change {
     const next = clone(this.state);
     const partial = mutate(next);
-    if (partial.ids.length === 0 && partial.removed.length === 0 && partial.pages.length === 0) {
+    if (!always && partial.ids.length === 0 && partial.removed.length === 0 && partial.pages.length === 0) {
       return { ...partial, full: false, version: this.ver };
     }
     this.undoStack.push(this.state);
@@ -1562,6 +1565,8 @@ class FakeDocument implements CoreDocument {
         if (after !== null) this.pageOf(after);
         return this.step((s) => {
           const page = newPage(layout);
+          // OG72 (G10) : la page neuve reçoit la grille des pages neuves, dans la même étape.
+          if (s.pageGrid != null) page.grid = gridRecord(s.pageGrid);
           const at = after === null ? s.pages.length : s.pages.findIndex((p) => p.id === after) + 1;
           s.pages.splice(at, 0, page);
           return { pages: [page.id], ids: [], removed: [] };
@@ -2227,6 +2232,30 @@ class FakeDocument implements CoreDocument {
           return { pages: changed, ids: [], removed: [] };
         });
       }
+      case "ApplyGrid": {
+        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages ; couleur et fond jamais écrits.
+        const g = cmd.grid;
+        if (g !== null && !validGrid(g)) throw new Error(MESSAGES.badGrid);
+        if (cmd.pages.length === 0) throw new Error("page inconnue : ");
+        const seen = new Set<string>();
+        for (const id of cmd.pages) {
+          if (seen.has(id)) throw new Error(`page inconnue : ${id}`);
+          seen.add(id);
+          this.pageOf(id);
+        }
+        const changed = cmd.pages.filter((id) => !sameGrid(gridView(this.pageOf(id).grid), g));
+        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, g);
+        if (changed.length === 0 && !meta) return this.unchanged();
+        // Une étape même quand seule la grille des pages neuves change (aucune page rendue).
+        return this.step((s) => {
+          for (const id of changed) {
+            const p = s.pages.find((q) => q.id === id);
+            if (p) p.grid = g === null ? null : gridRecord(g);
+          }
+          if (meta) s.pageGrid = g;
+          return { pages: changed, ids: [], removed: [] };
+        }, true);
+      }
       case "AddTable": {
         // Ordre du cœur : arguments (BadTable), puis page ; x, y et les totaux bornés en f32 (`fits_f32`).
         const ok =
@@ -2768,6 +2797,8 @@ class FakeDocument implements CoreDocument {
       now,
       appVersion,
       assets: Object.fromEntries(this.state.assets),
+      // OG72 (G10) : grille des pages neuves (`meta.grid` du cœur), gardée dans le fichier.
+      ...(this.state.pageGrid != null ? { pageGrid: this.state.pageGrid } : {}),
       pages: this.state.pages.map((p) => ({
         id: p.id,
         background: p.background,
@@ -3230,7 +3261,8 @@ function loadFake(bytes: Uint8Array, expected: ContainerKind = "document"): Core
     height: finitePositive(p.height) ? p.height : PAGE_HEIGHT,
   }));
   const assets = new Map(isRecord(raw["assets"]) ? Object.entries(raw["assets"]) : []);
-  return new FakeDocument({ pages, assets });
+  const pageGrid = gridView(raw["pageGrid"] ?? null);
+  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }) });
 }
 
 export const fakeCore: CoreFactory = {

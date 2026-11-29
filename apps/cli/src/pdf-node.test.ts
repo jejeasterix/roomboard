@@ -19,6 +19,16 @@ const formatsOf = (mod: object): (() => Promise<FormatsBinding>) => async () => 
 const REQ = (pageId: string) => ({ pageId, rect: { x0: 0, y0: 0, x1: 1920, y1: 1080 }, box: { w: 842, h: 473.625 } });
 
 describe("pdf.js en processus (cli-lot3, D32, D33)", () => {
+  // OH44 : chargement à froid hors du corps des tests, un hook chacun (chacun son délai). pdf-lib (~0,4 s de CPU) pesait dans
+  // `nodePdfEngine — 3 pages` : sous 10 % de CPU le test montait à 5,2 s (délai 5 s). Le worker de pdf.js (~0,15 s) pesait dans
+  // `loadNodePdfjs` ; pdf.mjs et @napi-rs/canvas se chargent à la collecte (import statique en tête). Le test de
+  // `loadNodePdfjs` efface `globalThis.pdfjsWorker` puis relit le même module en cache : `??=` de pdf-node.ts le repose.
+  beforeAll(async () => {
+    await loadNodePdfjs();
+  });
+  beforeAll(async () => {
+    await loadPdfLib();
+  });
   // Discrimine le patron de la page (`workerSrc`/`workerPort`, pdf-load.ts:53-55) et le faux worker laissé à pdf.js :
   // sous Node, pdf.js règle seul `workerSrc = "./pdf.worker.mjs"` et l'importe au premier document, ce qui pose aussi
   // `globalThis.pdfjsWorker` (pdf.worker.mjs) ; ce chemin relatif casse dans le fichier construit. Le worker doit donc

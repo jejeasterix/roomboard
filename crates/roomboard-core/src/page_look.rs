@@ -104,6 +104,59 @@ impl Document {
     }
 }
 
+impl Document {
+    /// OG72 (G10) : refus sans transaction, grille (`BadGrid`) puis pages (liste vide, doublon, page absente :
+    /// `UnknownPage`) ; puis une transaction `"local"` pour les pages dont la grille change et, si `new_pages`, pour
+    /// `meta.grid` (grille des pages neuves) ; aucune si rien ne change (D38). Couleur et fond ne sont jamais écrits.
+    pub(crate) fn cmd_apply_grid(
+        &mut self,
+        pages: &[String],
+        grid: Option<&GridInput>,
+        new_pages: bool,
+    ) -> Result<Change, CommandError> {
+        if let Some(g) = grid {
+            grid::validate(g)?;
+        }
+        if pages.is_empty() {
+            return Err(CommandError::UnknownPage(String::new()));
+        }
+        let meta = self.meta_ref().clone();
+        let (maps, meta_changes) = {
+            let txn = self.read();
+            let mut seen = BTreeSet::new();
+            let mut maps: Vec<(String, MapRef)> = Vec::new();
+            for id in pages {
+                if !seen.insert(id.as_str()) {
+                    return Err(CommandError::UnknownPage(id.clone()));
+                }
+                let (_, map) = self
+                    .find_page(&txn, id)
+                    .ok_or_else(|| CommandError::UnknownPage(id.clone()))?;
+                if grid::read(&txn, &map).as_ref() != grid {
+                    maps.push((id.clone(), map));
+                }
+            }
+            (maps, new_pages && grid::read(&txn, &meta).as_ref() != grid)
+        };
+        if maps.is_empty() && !meta_changes {
+            return Ok(self.unchanged());
+        }
+        {
+            let mut txn = self.transact_local();
+            for (_, map) in &maps {
+                grid::write(&mut txn, map, grid);
+            }
+            if meta_changes {
+                grid::write(&mut txn, &meta, grid);
+            }
+        }
+        Ok(self.done(Change {
+            pages: maps.into_iter().map(|(id, _)| id).collect(),
+            ..Default::default()
+        }))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::asset::AssetRef;
@@ -475,5 +528,108 @@ mod tests {
             Some("application/octet-stream".into())
         );
         assert!(!d.can_undo(), "métadonnée seule : une seule étape");
+    }
+
+    /// OG72 (G10) : `ApplyGrid` pose la grille sur N pages en une étape, sans toucher la couleur ni le fond de chacune.
+    #[test]
+    fn apply_grid_keeps_each_page_look_in_one_step() {
+        let (mut d, pages) = three();
+        d.apply(look(&pages[..1], "#2f3e46", image(), None))
+            .expect("ardoise");
+        let c = d
+            .apply(Command::ApplyGrid {
+                pages: pages.clone(),
+                grid: Some(seyes()),
+                new_pages: false,
+            })
+            .expect("grille");
+        assert_eq!(c.pages, pages);
+        let v0 = d.page(&pages[0]).expect("page");
+        assert_eq!(v0.background, "#2f3e46");
+        assert!(v0.backdrop.is_some(), "le fond image reste");
+        for p in &pages {
+            assert_eq!(d.page(p).expect("page").grid, Some(seyes()));
+        }
+        assert!(d.undo());
+        for p in &pages {
+            assert!(d.page(p).expect("page").grid.is_none());
+        }
+        assert_eq!(d.page(&pages[0]).expect("page").background, "#2f3e46");
+    }
+
+    /// OG72 (G10, D38) : même grille partout, aucune étape ; pages inconnues ou liste vide refusées.
+    #[test]
+    fn apply_grid_same_value_is_no_step_and_refuses_unknown() {
+        let (mut d, pages) = three();
+        let g = || Command::ApplyGrid {
+            pages: pages.clone(),
+            grid: Some(seyes()),
+            new_pages: false,
+        };
+        d.apply(g()).expect("grille");
+        let w = writes(&d);
+        let c = d.apply(g()).expect("même grille");
+        assert!(c.pages.is_empty());
+        assert_eq!(w.since(), 0);
+        let bad = d.apply(Command::ApplyGrid {
+            pages: vec!["absente".into()],
+            grid: None,
+            new_pages: false,
+        });
+        assert!(matches!(bad, Err(CommandError::UnknownPage(_))));
+        let mut broken = seyes();
+        broken.levels[0].spacing_x = 0.0;
+        let bad = d.apply(Command::ApplyGrid {
+            pages: pages.clone(),
+            grid: Some(broken),
+            new_pages: true,
+        });
+        assert_eq!(bad, Err(CommandError::BadGrid));
+    }
+
+    /// OG72 (G10) : « les nouvelles » : la grille va à la page et à chaque page ajoutée ensuite par `AddPage` ; une
+    /// seule étape ; retirer la grille avec `new_pages` rend des pages neuves sans grille.
+    #[test]
+    fn apply_grid_new_pages_reaches_added_pages() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        d.apply(Command::ApplyGrid {
+            pages: vec![p.clone()],
+            grid: Some(seyes()),
+            new_pages: true,
+        })
+        .expect("grille");
+        let n = d
+            .apply(Command::add_page(Some(p.clone())))
+            .expect("page")
+            .pages[0]
+            .clone();
+        assert_eq!(d.page(&n).expect("neuve").grid, Some(seyes()));
+        assert!(d.undo(), "annuler la page neuve");
+        assert!(d.undo(), "annuler la grille, une étape");
+        assert!(d.page(&p).expect("page").grid.is_none());
+        let n = d
+            .apply(Command::add_page(Some(p.clone())))
+            .expect("page")
+            .pages[0]
+            .clone();
+        assert!(
+            d.page(&n).expect("neuve").grid.is_none(),
+            "grille des pages neuves annulée aussi"
+        );
+        d.apply(Command::ApplyGrid {
+            pages: vec![p.clone()],
+            grid: Some(seyes()),
+            new_pages: true,
+        })
+        .expect("grille");
+        d.apply(Command::ApplyGrid {
+            pages: vec![p.clone()],
+            grid: None,
+            new_pages: true,
+        })
+        .expect("retrait");
+        let n = d.apply(Command::add_page(Some(p))).expect("page").pages[0].clone();
+        assert!(d.page(&n).expect("neuve").grid.is_none());
     }
 }

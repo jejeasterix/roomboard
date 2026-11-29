@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, stageMouse, VIEWPORT , foldOptions } from "./commun.mjs";
+import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, stageMouse, VIEWPORT , foldOptions, gridFine } from "./commun.mjs";
 
 const LABEL = "C4 bibliothèque";
 const FIXED = new Date("2026-11-21T08:00:00.000Z");
@@ -71,6 +71,7 @@ async function scenario(page, url, { captures, tmp }) {
   const thumbDecoded = (sel) => page.$eval(`${sel} img.rb-thumb`, (img) => img.complete && img.naturalWidth > 0).catch(() => false);
   const gridKind = async () => {
     await clickItem(page, "grid");
+    await gridFine(page); // OG72 (G6)
     await page.waitForSelector(gridField("kind"));
     const v = await page.getAttribute(`${gridField("kind")} [aria-checked="true"]`, "data-choice");
     await page.click(gridField("cancel"));
@@ -145,6 +146,7 @@ async function scenario(page, url, { captures, tmp }) {
   // S2 : grille Seyès sur une page, enregistrée en ressource, déposée sur une page sans grille.
   await clickItem(page, "page-add");
   await clickItem(page, "grid");
+  await gridFine(page); // OG72 (G6)
   await page.waitForSelector(gridField("kind"));
   await page.click(`${gridField("kind")} [data-choice="seyes"]`);
   await page.click(gridField("apply"));

@@ -16,7 +16,7 @@ import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
 import { ClassToolsSheet } from "./ClassToolsSheet";
 import { PresentLayer } from "./PresentLayer";
-import { draftOf, GRID_KIND_LABELS, toGrid, withKind } from "../grid-edit";
+import { draftOf, GRID_KIND_LABELS, gridScaleOf, toGrid, withKind } from "../grid-edit";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
 import { createDeviceSettings, type DeviceSettings } from "../device-settings";
 import { createProfileActions } from "../app/profile-actions";
@@ -358,7 +358,12 @@ export function App(props: AppProps): JSX.Element {
   };
   /** Séance de la grille (E8, CR3) : moteur `b` figé à l'ouverture (jamais `ws.active()` au rappel : chaque onglet a son
    *  moteur) ; le démontage de `GridPanel` coupe l'aperçu sur ce moteur-là. */
-  const gridPanelFor = (b: BoardSession): JSX.Element => (
+  const gridPanelFor = (b: BoardSession): JSX.Element => {
+    // OG72 : échelle de la page montrée, et d'une autre échelle ailleurs (page à fond PDF, page neuve blanche), lues une
+    // fois à l'ouverture (le panneau se ferme si la page ou la version changent).
+    const scale = gridScaleOf(b.doc.page(b.engine.state().page));
+    const otherScales = [null, ...b.doc.pageIds().map((id) => b.doc.page(id))].some((v) => Math.abs(gridScaleOf(v).perMm - scale.perMm) > 1e-6 * scale.perMm);
+    return (
     <GridPanel
       initial={b.doc.page(b.engine.state().page)?.grid ?? null}
       preview={(g) => b.engine.previewGrid(g)}
@@ -374,12 +379,28 @@ export function App(props: AppProps): JSX.Element {
         setPanel(null);
         return null;
       }}
+      applyTo={(grid, target) => {
+        // OG72 (G10) : une seule commande, une seule étape ; couleur et fond de chaque page gardés.
+        const page = b.engine.state().page;
+        const before = b.doc.page(page)?.grid ?? null;
+        const pages = target === "all" ? b.doc.pageIds() : [page];
+        // « Toutes les pages » vaut aussi pour celles ajoutées ensuite (un cahier entier) : `newPages` dans les deux cas.
+        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: true }) === null) {
+          return b.engine.state().error ?? "grille refusée";
+        }
+        lastGrid = grid ?? before ?? lastGrid;
+        setPanel(null);
+        return null;
+      }}
+      scale={scale}
+      otherScales={otherScales}
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}
       saveAsBackground={props.backgrounds === undefined ? undefined : (grid) => void saveGridAsBackground(b, grid)}
     />
-  );
+    );
+  };
   /** Onglet, page ou version qui change pendant la séance (annuler, rétablir, autre écriture) : panneau fermé (E8). */
   const sessionKey = createMemo(() => `${activeId() ?? ""}|${state().page}|${state().version}`);
   createEffect(
