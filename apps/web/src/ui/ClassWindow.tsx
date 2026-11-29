@@ -92,7 +92,8 @@ export function ClassWindow(props: ClassWindowProps): null {
   const onBarKey = (e: KeyboardEvent): void => {
     if (e.key === "Home") {
       stop(e);
-      put(startPlace(sizes().box, sizes().area), true);
+      const { box, area } = sizes();
+      put(startPlace(box, area), true);
       return;
     }
     const p = nudge(at, e.key, e.shiftKey);
