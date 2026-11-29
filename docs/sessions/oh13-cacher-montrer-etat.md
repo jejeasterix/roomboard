@@ -3,9 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Avancement : 2/15 tâches terminées
+Avancement : 5/15 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : T3, T6, T7 (vague 3) — depuis 2026-11-30 00:20
+Tâche : T4, T5, T8 (vague 4) — depuis 2026-11-30 00:45
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -42,5 +42,13 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 |----|--------|----------|------|--------|-------------|----------------|
 | T1 | — | chantier | terminée | 1/3 | b9bf743e | covers 12 · core 751, 0 échec |
 | T2 | T1 | chantier | terminée | 1/3 | 1f88338e | contrat 694/694, OH13 24 |
-| T3-T15 | voir plan | | à faire | | | |
+| T3 | T2 | --T3 (retiré) | terminée | 1/3 | d1d08e97 | formats 222 ; covers_stream 3 ; web ciblé 1383 |
+| T6 | T2 | --T6 (retiré) | terminée | 1/3 | 1a35ab60 | src/covers 23 |
+| T7 | T2 | --T7 (retiré) | terminée | 1/3 | 2562c8fd | engine+controller 357, OH13 11 |
+| T4, T5, T8 | T3/T6/T7 | --T4, --T5, --T8 | en cours | 1/3 | — | — |
+| T9-T15 | voir plan | | à faire | | | |
 Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
+
+## Revue immédiate T1+T2 (carnet ~/.cache/tmp/oh13-revue-T1T2.md)
+Importante : `apps/cli/src/ops.test.ts:46` compte 49 → 51 (SetCurtain, SetSpotlight) — confié à T13. Mineures confiées à T13 : forme inconnue du projecteur gardée brute dans le faux cœur (U3) ; rideau mal formé (`"x"`, `5`, `true`) refusé `BadCover` au lieu de couvrir la page (pont et faux cœur) ; test « DuplicatePage, annuler, rétablir ». Simplification proposée (cmd_set_curtain/spotlight génériques) : pour la passe simplify.
+Wasm principal après T2, -Oz : 1 497 424 o (+9 764 o).
