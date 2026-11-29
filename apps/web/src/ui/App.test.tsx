@@ -661,6 +661,21 @@ describe("App — focus du mode Axe (OG73 T15, D40)", () => {
     expect(document.activeElement).toBe(b);
     stages.remove();
   });
+  it("OG73 T21 : symétrique écrite (version changée) : le focus reste sur la scène, les flèches bougent la copie", () => {
+    const { container, stages, tab, workspace } = renderApp();
+    document.body.append(stages);
+    vi.mocked(workspace.selection).mockImplementation((a) => {
+      if (a === "mirror") tab.emit({ mirroring: true });
+    });
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, version: 3 });
+    const b = container.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    b.focus();
+    click(b);
+    expect(document.activeElement).toBe(stages);
+    tab.emit({ mirroring: false, version: 4, selection: ["copie"] });
+    expect(document.activeElement).toBe(stages);
+    stages.remove();
+  });
 });
 
 describe("App — profils (C1)", () => {
