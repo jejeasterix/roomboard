@@ -32,6 +32,8 @@ import type {
 } from "./api";
 import type { BindHit, BorderStyle, LineBinding } from "./api";
 import { isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
+import type { CurtainView, SpotlightView } from "./api";
+import { BAD_COVER_MESSAGE } from "./api";
 import { toLook, type Look } from "./look";
 import { isAssetId } from "./asset-store";
 import { cleanPatch } from "./rich-text";
@@ -421,6 +423,31 @@ function toGridView(v: unknown): GridView | null {
   return { visible, snap, above, levels: levels.map(toGridLevel) };
 }
 
+// OH13 (C2) : `undefined` (Option::None de serde-wasm-bindgen) ou null → null, et la clé n'est pas posée dans la vue de
+// page ; bord `undefined` → null ; champs dans l'ordre de `cover.rs` ; forme fausse → erreur.
+function toCurtainView(v: unknown): CurtainView | null {
+  if (v === null || v === undefined) return null;
+  if (!isRecord(v)) throw new Error(PAGE);
+  const e = (x: unknown): number | null => {
+    if (x === null || x === undefined) return null;
+    if (typeof x !== "number" || !Number.isFinite(x)) throw new Error(PAGE);
+    return x;
+  };
+  return { top: e(v["top"]), bottom: e(v["bottom"]), left: e(v["left"]), right: e(v["right"]) };
+}
+
+function toSpotlightView(v: unknown): SpotlightView | null {
+  if (v === null || v === undefined) return null;
+  if (!isRecord(v)) throw new Error(PAGE);
+  const { shape, x, y, w, h, shade } = v;
+  if (shape !== "round" && shape !== "rect") throw new Error(PAGE);
+  if (typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number" || typeof shade !== "number") {
+    throw new Error(PAGE);
+  }
+  if (![x, y, w, h, shade].every(Number.isFinite)) throw new Error(PAGE);
+  return { shape, x, y, w, h, shade };
+}
+
 export function toPageView(v: unknown): PageView | null {
   if (v === null || v === undefined) return null;
   if (!isRecord(v)) throw new Error(PAGE);
@@ -429,7 +456,13 @@ export function toPageView(v: unknown): PageView | null {
     throw new Error(PAGE);
   }
   if (mode !== "page" && mode !== "infinite") throw new Error(PAGE);
-  return { id, width, height, background, backdrop: toBackdropView(v["backdrop"]), grid: toGridView(v["grid"]), mode };
+  const curtain = toCurtainView(v["curtain"]);
+  const spotlight = toSpotlightView(v["spotlight"]);
+  return {
+    id, width, height, background, backdrop: toBackdropView(v["backdrop"]), grid: toGridView(v["grid"]), mode,
+    ...(curtain === null ? {} : { curtain }),
+    ...(spotlight === null ? {} : { spotlight }),
+  };
 }
 
 export function toAssetInfo(v: unknown): AssetInfo {
@@ -720,6 +753,24 @@ class WasmCoreDocument implements CoreDocument {
         const g = cmd.grid;
         if (g === null) return toChange(this.d.clear_grid(cmd.page));
         return toChange(this.d.set_grid(cmd.page, ...gridArgs(g)));
+      }
+      case "SetCurtain": {
+        // OH13 : NaN = bord absent pour la liaison ; un bord présent non fini (ou pas un nombre, ligne brute de la CLI)
+        // est donc refusé ici, avant la page, comme `validate_curtain` ; clé absente (ligne brute) lue null.
+        const c = cmd.curtain;
+        if (c === null) return toChange(this.d.clear_curtain(cmd.page));
+        const edges: unknown[] = [c.top, c.bottom, c.left, c.right];
+        if (edges.some((v) => v !== null && v !== undefined && !Number.isFinite(v))) throw new Error(BAD_COVER_MESSAGE);
+        return toChange(this.d.set_curtain(cmd.page, new Float64Array(edges.map((v) => (typeof v === "number" ? v : Number.NaN)))));
+      }
+      case "SetSpotlight": {
+        // OH13 : `Float64Array` convertirait un texte en nombre : pas un nombre (ligne brute) refusé avant la page, comme
+        // le faux cœur ; forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
+        const s = cmd.spotlight;
+        if (s === null) return toChange(this.d.clear_spotlight(cmd.page));
+        const nums: unknown[] = [s.x, s.y, s.w, s.h, s.shade];
+        if (typeof s.shape !== "string" || nums.some((n) => typeof n !== "number")) throw new Error(BAD_COVER_MESSAGE);
+        return toChange(this.d.set_spotlight(cmd.page, s.shape, new Float64Array(nums as number[])));
       }
       case "ApplyBackground": {
         // Clé absente (ligne brute) lue comme null, comme dans le faux cœur : « pas de fond », « pas de grille ».

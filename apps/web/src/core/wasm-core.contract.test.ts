@@ -6400,6 +6400,23 @@ describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) 
     expect(d.version()).toBe(v);
     d.free();
   });
+  // Discriminant : ligne brute de la CLI (forme non typée). `Float64Array` de la liaison lirait "100" comme 100 ; le faux
+  // cœur le refuserait : les deux refusent un nombre en texte, et lisent un bord absent comme null.
+  it("OH13 ligne brute : bord absent lu null ; nombre en texte refusé sans écriture", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "SetCurtain", page: p, curtain: { top: 540 } as unknown as CurtainView });
+    expect(d.page(p)?.curtain).toEqual(TOP);
+    const v = d.version();
+    const bad = [
+      (): unknown => d.apply({ type: "SetCurtain", page: p, curtain: { ...TOP, left: "200" } as unknown as CurtainView }),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, x: "100" } as unknown as SpotlightView }),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, shade: "0.5" } as unknown as SpotlightView }),
+    ];
+    expect(bad.map(messageOf)).toEqual(bad.map(() => BAD_COVER_MESSAGE));
+    expect(d.version()).toBe(v);
+    d.free();
+  });
 });
 
 // OH13 (C2) : lecture de la vue venue de Wasm. `undefined` (Option::None de serde-wasm-bindgen) ou null au niveau de la

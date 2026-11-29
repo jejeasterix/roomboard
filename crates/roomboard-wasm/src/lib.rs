@@ -9,6 +9,7 @@ use roomboard_core::arrange::ArrangeHow;
 use roomboard_core::asset::AssetRef;
 use roomboard_core::capabilities::{capabilities as core_capabilities, Platform};
 use roomboard_core::commands::{BackdropInput, Change, Command, CommandError, EraseMode};
+use roomboard_core::cover::{Curtain, SpotShape, Spotlight};
 use roomboard_core::document::Document as CoreDocument;
 use roomboard_core::element::{
     Look, PageLayout, StrokeStyle, Transform, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, SPACE_MAX,
@@ -1052,6 +1053,60 @@ impl Document {
 
     pub fn clear_grid(&mut self, page: &str) -> Result<JsValue, JsError> {
         change_js(self.set_grid_inner(page, None))
+    }
+
+    /// OH13 : rideau de la page ; `edges` = haut, bas, gauche, droite ; NaN = bord absent (bord de l'écran). Un bord non
+    /// fini venu de la page est refusé côté TS avant l'appel (`wasm-core.ts`), le cœur contrôle le reste (`BadCover`).
+    pub fn set_curtain(&mut self, page: &str, edges: &[f64]) -> Result<JsValue, JsError> {
+        let [top, bottom, left, right] = edges else {
+            return Err(cmd_err(CommandError::BadCover));
+        };
+        let e = |v: &f64| if v.is_nan() { None } else { Some(*v) };
+        change_js(self.set_curtain_inner(
+            page,
+            Some(Curtain {
+                top: e(top),
+                bottom: e(bottom),
+                left: e(left),
+                right: e(right),
+            }),
+        ))
+    }
+
+    pub fn clear_curtain(&mut self, page: &str) -> Result<JsValue, JsError> {
+        change_js(self.set_curtain_inner(page, None))
+    }
+
+    /// OH13 : projecteur de la page ; `nums` = x, y, w, h, ombre ; `shape` "round" ou "rect", sinon `BadCover`.
+    pub fn set_spotlight(
+        &mut self,
+        page: &str,
+        shape: &str,
+        nums: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let shape = match shape {
+            "round" => SpotShape::Round,
+            "rect" => SpotShape::Rect,
+            _ => return Err(cmd_err(CommandError::BadCover)),
+        };
+        let [x, y, w, h, shade] = nums else {
+            return Err(cmd_err(CommandError::BadCover));
+        };
+        change_js(self.set_spotlight_inner(
+            page,
+            Some(Spotlight {
+                shape,
+                x: *x,
+                y: *y,
+                w: *w,
+                h: *h,
+                shade: *shade,
+            }),
+        ))
+    }
+
+    pub fn clear_spotlight(&mut self, page: &str) -> Result<JsValue, JsError> {
+        change_js(self.set_spotlight_inner(page, None))
     }
 
     /// Aspect complet de N pages (personnalisation-1b, DA1) : `asset` absent = aucun fond image ; `grid` faux = aucune
@@ -2209,6 +2264,30 @@ impl Document {
         self.run(Command::SetGrid {
             page: page.to_string(),
             grid,
+        })
+    }
+
+    /// OH13 : `None` retire le rideau ; jamais une étape d'annulation.
+    pub fn set_curtain_inner(
+        &mut self,
+        page: &str,
+        curtain: Option<Curtain>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetCurtain {
+            page: page.to_string(),
+            curtain,
+        })
+    }
+
+    /// OH13 : `None` retire le projecteur ; jamais une étape d'annulation.
+    pub fn set_spotlight_inner(
+        &mut self,
+        page: &str,
+        spotlight: Option<Spotlight>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetSpotlight {
+            page: page.to_string(),
+            spotlight,
         })
     }
 
@@ -4244,6 +4323,39 @@ mod tests {
         assert_eq!(lines.levels[0].segments.len(), (3 + 3) * 4);
         d.set_grid_inner(&p, None).expect("retrait");
         assert_eq!(d.core.page(&p).and_then(|v| v.grid), None);
+    }
+
+    /// OH13 (T2) : `set_curtain_inner` et `set_spotlight_inner` passent au cœur ; `page()` les relit ; retrait ; refus.
+    #[test]
+    fn set_curtain_and_spotlight_inner_then_page_and_clear() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let c = Curtain {
+            top: Some(540.0),
+            bottom: None,
+            left: None,
+            right: None,
+        };
+        let ch = d.set_curtain_inner(&p, Some(c.clone())).expect("rideau");
+        assert_eq!(ch.pages, vec![p.clone()]);
+        assert_eq!(d.core.page(&p).and_then(|v| v.curtain), Some(c));
+        let s = Spotlight {
+            shape: SpotShape::Rect,
+            x: 1.0,
+            y: 2.0,
+            w: 3.0,
+            h: 4.0,
+            shade: 1.0,
+        };
+        d.set_spotlight_inner(&p, Some(s.clone())).expect("projecteur");
+        assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), Some(s.clone()));
+        d.set_curtain_inner(&p, None).expect("retrait");
+        assert_eq!(d.core.page(&p).and_then(|v| v.curtain), None);
+        let bad = Spotlight { w: 0.0, ..s };
+        assert!(matches!(
+            d.set_spotlight_inner(&p, Some(bad)),
+            Err(CommandError::BadCover)
+        ));
     }
 
     /// G6, G7 : les méthodes de la liaison rendent `[x, y]` et `[dx, dy]` du cœur (S4, S3) ; élément aligné ramené à
