@@ -107,7 +107,7 @@ function pageSizes(ref, bytes) {
       const v = (await doc.getPage(i)).getViewport({ scale: 1 });
       out.push({ w: v.width, h: v.height });
     }
-    await doc.destroy();
+    await doc.loadingTask.destroy();
     return out;
   }, b64(bytes));
 }
@@ -126,7 +126,7 @@ function reference(ref, bytes, n, w) {
       g.fillStyle = "#ffffff";
       g.fillRect(0, 0, canvas.width, canvas.height);
       await pg.render({ canvas, viewport, background: "#ffffff" }).promise;
-      await doc.destroy();
+      await doc.loadingTask.destroy();
       return canvas.toDataURL("image/png").split(",")[1];
     },
     { data: b64(bytes), n, w },
