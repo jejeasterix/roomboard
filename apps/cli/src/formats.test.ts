@@ -25,6 +25,14 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(notes(".notebook")).toContain("jamais portrait");
     expect(notes(".notebook")).toContain("lecture seule");
   });
+  it("OH13 : notes de FORMAT_LOTS : rideau et projecteur de .roomboard, .flipchart, .iwb, .ubz", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    expect(notes(".roomboard")).toContain("SetCurtain");
+    expect(notes(".roomboard")).toContain("SetSpotlight");
+    expect(notes(".flipchart")).toContain("rideau");
+    expect(notes(".iwb")).toContain("ub:curtain");
+    expect(notes(".ubz")).toContain("ub:curtain");
+  });
   it("OG73 (D28) : la note de .roomboard dit le niveau de grille axes", () => {
     expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("kind: \"axes\"");
   });

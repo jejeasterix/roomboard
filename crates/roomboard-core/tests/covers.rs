@@ -264,6 +264,21 @@ fn duplicate_page_copies_covers() {
 }
 
 #[test]
+fn duplicate_page_undo_redo_reattaches_covers() {
+    let mut d = Document::blank();
+    let p = first(&d);
+    set_curtain(&mut d, &p, Some(top(400.0)));
+    let ch = d.apply(Command::DuplicatePage { page: p.clone() }).unwrap();
+    let copy = ch.pages[0].clone();
+    assert!(d.undo());
+    assert!(d.page(&copy).is_none());
+    assert_eq!(d.page(&p).unwrap().curtain, Some(top(400.0)));
+    assert!(d.redo());
+    assert_eq!(d.page(&copy).unwrap().curtain, Some(top(400.0)));
+    assert_eq!(d.page(&p).unwrap().curtain, Some(top(400.0)));
+}
+
+#[test]
 fn duplicate_page_without_covers_stays_one_transaction() {
     // Le test `duplicate_page_*` de copy.rs compte une transaction : sans entrée, aucune écriture de plus.
     let mut d = Document::blank();

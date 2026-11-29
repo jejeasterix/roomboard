@@ -6419,6 +6419,21 @@ describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) 
   });
 });
 
+describe.each(factories)("contrat OH13 : rideau mal formé : $name", ({ f }) => {
+  it("OH13 ligne brute : rideau « x », 5, true, tableau, bord non fini : BadCover, sans écriture", () => {
+    const d = f.blank();
+    const p = first(d);
+    const v = d.version();
+    const bad = ["x", 5, true, [1, 2], { top: "x" }, { top: true }, { bottom: {} }].map(
+      (curtain) => (): unknown => d.apply({ type: "SetCurtain", page: p, curtain } as unknown as Command),
+    );
+    expect(bad.map(messageOf)).toEqual(bad.map(() => BAD_COVER_MESSAGE));
+    expect(d.page(p)?.curtain).toBeUndefined();
+    expect(d.version()).toBe(v);
+    d.free();
+  });
+});
+
 // OH13 (C2) : lecture de la vue venue de Wasm. `undefined` (Option::None de serde-wasm-bindgen) ou null au niveau de la
 // page : clé non posée ; bord `undefined` : null ; forme fausse : erreur.
 describe("contrat OH13 : toPageView, rideau et projecteur", () => {
