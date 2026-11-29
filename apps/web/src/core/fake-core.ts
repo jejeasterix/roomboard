@@ -79,7 +79,7 @@ import type {
   TextSpan,
   FillData,
 } from "./api";
-import type { BindHit, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
+import type { BindHit, CellLook, ImportedCellLook, LineBinding, LinkDir, ShapeKind, TextAttrs } from "./api";
 import {
   BAD_GROUP_MESSAGE,
   BAD_MEDIA_MESSAGE,
@@ -470,6 +470,30 @@ function inLine(key: string, axis: TableAxis, line: string): boolean {
 }
 /** Zone retenue (F2), en rangs, bornes comprises. */
 interface FakeMerge { readonly r0: number; readonly c0: number; readonly r1: number; readonly c1: number }
+/** OG92 (`cmd_import_table`) : largeurs vides, ou une par colonne, finies > 0, somme bornée en f32. */
+function validImportWidths(widths: readonly number[], cols: number): boolean {
+  return widths.length === 0 || (widths.length === cols && widths.every(positive) && fitsF32([sum(widths)]));
+}
+/** OG92 (`looks_ok`) : rang dans les cases, couleurs valides, alignement écrit (`center`, `right`), un style par case. */
+function validImportLooks(looks: readonly ImportedCellLook[], cells: number): boolean {
+  const seen = new Set<number>();
+  return looks.every((l) => {
+    const ok = Number.isInteger(l.at) && l.at >= 0 && l.at < cells && !seen.has(l.at) && (l.fill === undefined || validColor(l.fill)) &&
+      (l.color === undefined || validColor(l.color)) && (l.ha === undefined || l.ha === "center" || l.ha === "right");
+    seen.add(l.at);
+    return ok;
+  });
+}
+/** OG92 : attributs du texte entier d'une case importée (seuls ceux posés). */
+function lookAttrs(l: ImportedCellLook): TextAttrs {
+  return {
+    ...(l.bold === true ? { bold: true as const } : {}),
+    ...(l.italic === true ? { italic: true as const } : {}),
+    ...(l.underline === true ? { underline: true as const } : {}),
+    ...(l.color !== undefined ? { color: l.color } : {}),
+  };
+}
+
 const EMPTY_CELL: FakeCell = { text: "", spans: plainSpans(""), fill: null, shade: null, bg: null, span: null };
 const overlaps = (a: FakeMerge, b: FakeMerge): boolean => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1;
 const inside = (a: FakeMerge, b: FakeMerge): boolean => b.r0 <= a.r0 && a.r1 <= b.r1 && b.c0 <= a.c0 && a.c1 <= b.c1;
@@ -2574,11 +2598,14 @@ class FakeDocument implements CoreDocument {
         const ok =
           validLines(cmd.cols) && validLines(n) && cmd.cells.length === cmd.cols * n && positive(cmd.colWidth) &&
           cmd.rowHeights.every(positive) && positive(cmd.size) && validColor(cmd.color) && validMatrix(cmd.matrix) &&
-          fitsF32([...cmd.matrix, cmd.cols * cmd.colWidth, sum(cmd.rowHeights)]) && validMerges(cmd.merges, n, cmd.cols);
+          fitsF32([...cmd.matrix, cmd.cols * cmd.colWidth, sum(cmd.rowHeights)]) && validMerges(cmd.merges, n, cmd.cols) &&
+          validImportWidths(cmd.colWidths ?? [], cmd.cols) && validImportLooks(cmd.looks ?? [], cmd.cells.length);
         if (!ok) throw new Error(MESSAGES.badTable);
+        const widths = cmd.colWidths ?? [];
+        const looks = new Map((cmd.looks ?? []).map((l) => [l.at, l] as const));
         this.pageOf(cmd.page);
         return this.writeNewTable(cmd.page, cmd.matrix, () => {
-          const cols = Array.from({ length: cmd.cols }, () => ({ id: newId(), width: cmd.colWidth }));
+          const cols = Array.from({ length: cmd.cols }, (_, j) => ({ id: newId(), width: widths[j] ?? cmd.colWidth }));
           const rows = cmd.rowHeights.map((height) => ({ id: newId(), height }));
           const covered = new Set<number>();
           const spans = new Map<number, [string, string]>();
@@ -2589,10 +2616,22 @@ class FakeDocument implements CoreDocument {
           const cells = new Map<string, FakeCell>();
           cmd.cells.forEach((text, i) => {
             const span = spans.get(i) ?? null;
-            if (covered.has(i) || (text === "" && span === null)) return;
-            cells.set(cellKey(rows[Math.floor(i / cmd.cols)]?.id ?? "", cols[i % cmd.cols]?.id ?? ""), { text, spans: plainSpans(text), fill: null, shade: null, bg: null, span });
+            const look = looks.get(i);
+            const painted = look !== undefined && (look.fill !== undefined || look.ha !== undefined);
+            if (covered.has(i) || (text === "" && span === null && !painted)) return;
+            const attrs: TextAttrs = look === undefined ? {} : lookAttrs(look);
+            const cell: FakeCell = {
+              text,
+              spans: text === "" || Object.keys(attrs).length === 0 ? plainSpans(text) : [{ text, attrs }],
+              fill: look?.fill ?? null,
+              shade: null,
+              bg: null,
+              span,
+              ...(look?.ha !== undefined ? { ha: look.ha } : {}),
+            };
+            cells.set(cellKey(rows[Math.floor(i / cmd.cols)]?.id ?? "", cols[i % cmd.cols]?.id ?? ""), cell);
           });
-          
+
           return { color: cmd.color, size: cmd.size, cols, rows, cells };
         });
       }
