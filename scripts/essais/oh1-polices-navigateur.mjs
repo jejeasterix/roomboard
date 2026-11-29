@@ -392,6 +392,14 @@ async function pdfScenario(context, base, o) {
     return [...f.text].reduce((s, c) => s + t.advance(c.codePointAt(0)), 0) / t.unitsPerEm;
   };
   const cal = POLICES_LARGEURS.find((f) => f.family === "Calibri");
+  /** Capture 2x, page remontée (molette 200) : la dernière ligne sort de sous la barre du bas, la première reste sous la palette. */
+  const shot = async (name) => {
+    await page.mouse.move(640, 450);
+    await page.mouse.wheel(0, 200);
+    await frames(page);
+    await mkdir(OUT, { recursive: true });
+    await page.screenshot({ path: join(OUT, name) });
+  };
   await foldOptions(page);
   await page.goto(base);
   await page.waitForSelector("#stage");
@@ -414,10 +422,7 @@ async function pdfScenario(context, base, o) {
   const pieces = [...new Set(entries.filter((e) => e.text !== cal.text && e.text.trim() !== "" && cal.text.includes(e.text.trim())).map((e) => e.text.trim()))];
   if (o.avant) {
     check(!whole && pieces.length >= 2, `S1 avant : ligne Calibri coupée en ${pieces.length} morceaux (sinon mesure non probante)`);
-    if (o.captures) {
-      await mkdir(OUT, { recursive: true });
-      await page.screenshot({ path: join(OUT, "pdf-avant.png") });
-    }
+    if (o.captures) await shot("pdf-avant.png");
     await page.close();
     return;
   }
@@ -427,10 +432,7 @@ async function pdfScenario(context, base, o) {
     const r = ratio(POLICES_LARGEURS.find((f) => f.family === fam));
     check(r !== null && r >= 0.98 && r <= 1.02, `S1 : ${fam} : largeur du PDF à 2 % près (${r?.toFixed(3)})`);
   }
-  if (o.captures) {
-    await mkdir(OUT, { recursive: true });
-    await page.screenshot({ path: join(OUT, "pdf-apres.png") });
-  }
+  if (o.captures) await shot("pdf-apres.png");
   const saved = await download(page, () => page.keyboard.press("Control+s"), join(o.tmp, "polices-pdf.roomboard"));
   const n = await page.evaluate(() => window.__oh1.length);
   const k2 = dialogs.length;
@@ -488,16 +490,21 @@ async function main() {
       console.error(`${LABEL} : outil absent — Chromium de Playwright : ${e instanceof Error ? e.message.split("\n")[0] : e}`);
       return 2;
     }
-    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: captures ? 2 : 1, hasTouch: true, acceptDownloads: true });
     const external = [];
-    await context.route("**/*", (route) => {
-      const u = new URL(route.request().url());
-      if (u.hostname === "127.0.0.1") return route.continue();
-      external.push(u.href);
-      return route.abort();
-    });
-    await context.addInitScript(spy);
-    await context.clock.setFixedTime(FIXED);
+    // S1 : un contexte neuf par scénario PDF (stockage vide : aucun panneau laissé ouvert par le scénario des tableaux blancs).
+    const newContext = async () => {
+      const c = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: captures ? 2 : 1, hasTouch: true, acceptDownloads: true });
+      await c.route("**/*", (route) => {
+        const u = new URL(route.request().url());
+        if (u.hostname === "127.0.0.1") return route.continue();
+        external.push(u.href);
+        return route.abort();
+      });
+      await c.addInitScript(spy);
+      await c.clock.setFixedTime(FIXED);
+      return c;
+    };
+    const context = await newContext();
     const page = await scenario(context, base, {
       tmp,
       onToast: iwbCaptures
@@ -511,11 +518,11 @@ async function main() {
     });
     if (iwbCaptures) await before(pw, distAvant);
     if (office) await officeScenario(page, tmp);
-    await pdfScenario(context, base, { tmp, captures });
+    await pdfScenario(await newContext(), base, { tmp, captures });
     if (pdfAvant !== null) {
       const pdfServer = await serve({ dist: pdfAvant, headers: { "Content-Security-Policy": coqueCsp() } });
       try {
-        await pdfScenario(context, `http://127.0.0.1:${pdfServer.address().port}/?fichiers=repli`, { tmp, captures, avant: true });
+        await pdfScenario(await newContext(), `http://127.0.0.1:${pdfServer.address().port}/?fichiers=repli`, { tmp, captures, avant: true });
       } finally {
         pdfServer.close();
       }
