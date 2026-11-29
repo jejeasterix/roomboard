@@ -40,6 +40,15 @@ pub const OP_ALIGN: f32 = 12.0;
 /// OG93 : fond image de la page courante (`13, index du chemin dans l'archive`), une fois par page, après le format et
 /// la couleur de fond ; la page le pose par `SetBackdrop`.
 pub const OP_BACKDROP: f32 = 13.0;
+/// OG91 (D23, DA5) : `14, interligne, avant, après` d'un texte, après le suffixe d'alignement, en millièmes entiers
+/// (le flux passe par un `Float32Array` : 1,2 brut y deviendrait 1,2000000476837158). Écrit seulement hors du neutre.
+pub const OP_SPACING: f32 = 14.0;
+/// OG91 (D23) : domaines en millièmes (`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`, `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de
+/// `core/look.ts` × 1000, recopiés dans `SPACING_MILLI` de `board-list.ts`) ; hors domaine : champ neutre.
+const LINE_MILLI_MIN: u32 = 500;
+const LINE_MILLI_MAX: u32 = 4000;
+const LINE_MILLI_NEUTRAL: u32 = 1250;
+const SPACE_MILLI_MAX: u32 = 10_000;
 /// Drapeaux d'un segment de texte.
 pub const FLAG_BOLD: u32 = 1;
 pub const FLAG_ITALIC: u32 = 2;
@@ -157,6 +166,17 @@ pub enum Align {
     Start,
     Center,
     Right,
+    /// OG91 (D23) : `12, 3` du flux ; les lecteurs `.iwb`, `.notebook`, `.flipchart` ne le produisent pas.
+    Justify,
+}
+
+/// OG91 (D23) : interligne (`None` = neutre 1,25) et espaces avant et après un paragraphe, en multiples de la taille ;
+/// `Default` = neutre, jamais écrit dans le flux.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Spacing {
+    pub line_height: Option<f32>,
+    pub before: f32,
+    pub after: f32,
 }
 
 /// Segment de texte ; `None` : la valeur de l'élément (taille, couleur) ou la police du socle.
@@ -209,6 +229,7 @@ pub enum Item {
         color: Rgb,
         spans: Vec<Span>,
         align: Align,
+        spacing: Spacing,
     },
     Image {
         m: Mat,
@@ -445,6 +466,7 @@ impl Encoder {
                 color,
                 spans,
                 align,
+                spacing,
             } => {
                 self.ops.push(OP_TEXT);
                 self.ops.extend_from_slice(m);
@@ -473,6 +495,16 @@ impl Encoder {
                     Align::Start => {}
                     Align::Center => self.ops.extend_from_slice(&[OP_ALIGN, 1.0]),
                     Align::Right => self.ops.extend_from_slice(&[OP_ALIGN, 2.0]),
+                    Align::Justify => self.ops.extend_from_slice(&[OP_ALIGN, 3.0]),
+                }
+                if *spacing != Spacing::default() {
+                    let milli = |v: f32| (v * 1000.0).round();
+                    self.ops.extend_from_slice(&[
+                        OP_SPACING,
+                        spacing.line_height.map_or(LINE_MILLI_NEUTRAL as f32, milli),
+                        milli(spacing.before),
+                        milli(spacing.after),
+                    ]);
                 }
             }
             Item::Image {
@@ -737,13 +769,34 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         });
     }
     let align = if c.take(OP_ALIGN) {
-        match c.int(2)? {
+        match c.int(3)? {
             1 => Align::Center,
             2 => Align::Right,
+            3 => Align::Justify,
             a => return Err(bad(format!("alignement {a} refusé à {}", c.i - 1))),
         }
     } else {
         Align::Start
+    };
+    // D23 : trois entiers du flux (sinon « liste de tableau invalide ») ; hors domaine, le champ reste neutre.
+    let spacing = if c.take(OP_SPACING) {
+        let (line, before, after) = (c.int(MAX_INDEX)?, c.int(MAX_INDEX)?, c.int(MAX_INDEX)?);
+        let space = |v: u32| {
+            if (1..=SPACE_MILLI_MAX).contains(&v) {
+                v as f32 / 1000.0
+            } else {
+                0.0
+            }
+        };
+        Spacing {
+            line_height: ((LINE_MILLI_MIN..=LINE_MILLI_MAX).contains(&line)
+                && line != LINE_MILLI_NEUTRAL)
+                .then(|| line as f32 / 1000.0),
+            before: space(before),
+            after: space(after),
+        }
+    } else {
+        Spacing::default()
     };
     Ok(Item::Text {
         m,
@@ -755,6 +808,7 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         color,
         spans,
         align,
+        spacing,
     })
 }
 
@@ -1011,6 +1065,7 @@ pub(crate) mod fixtures {
                             },
                         ],
                         align: Align::Start,
+                        spacing: Spacing::default(),
                     },
                     Item::Image {
                         m: IDENTITY,
@@ -1091,6 +1146,7 @@ pub(crate) mod fixtures {
                 ..Span::default()
             }],
             align,
+            spacing: Spacing::default(),
         };
         vec![
             Page {
@@ -1256,7 +1312,12 @@ pub(crate) mod fixtures {
             [&[1.0][..], TEXT, &[14.0, -1.0, 0.0, 0.0]].concat(),
             vec![1.0, 14.0, 1250.0, 0.0, 0.0],
             [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0, 12.0, 1.0]].concat(),
-            [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0, 14.0, 1250.0, 0.0, 0.0]].concat(),
+            [
+                &[1.0][..],
+                TEXT,
+                &[14.0, 1250.0, 0.0, 0.0, 14.0, 1250.0, 0.0, 0.0],
+            ]
+            .concat(),
             [&[1.0][..], RECT, &[14.0, 1250.0, 0.0, 0.0]].concat(),
         ]
     }
@@ -1395,7 +1456,10 @@ mod tests {
                 "{tail:?}"
             );
         }
-        let p = parse(&list([&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0]].concat())).expect("neutre");
+        let p = parse(&list(
+            [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0]].concat(),
+        ))
+        .expect("neutre");
         assert_eq!(encode(&p).ops, [&[1.0][..], TEXT].concat());
     }
 
@@ -1449,6 +1513,7 @@ mod tests {
                 color: [0, 0, 0],
                 spans: Vec::new(),
                 align: Align::Start,
+                spacing: Spacing::default(),
             }],
         };
         assert_eq!(encode(&[page]).ops, [&[1.0][..], TEXT0].concat());

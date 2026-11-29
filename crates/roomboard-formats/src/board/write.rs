@@ -378,13 +378,14 @@ impl Out {
                 color,
                 spans,
                 align,
+                ..
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
                 let (x, y) = (num(x + dx), num(y + dy));
                 if self.kind == Kind::Iwb {
                     let al = match align {
-                        Align::Start => "",
+                        Align::Start | Align::Justify => "",
                         Align::Center => r#" text-align="center""#,
                         // SVG Tiny 1.2 (socle d'IWB/CFF) : `start | center | end`, pas `right`.
                         Align::Right => r#" text-align="end""#,
@@ -775,6 +776,7 @@ mod tests {
                     ..Span::default()
                 }],
                 align: Align::Start,
+                spacing: crate::board::Spacing::default(),
             },
             Item::Image {
                 m: IDENTITY,
