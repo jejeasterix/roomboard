@@ -225,14 +225,15 @@ const INSET_NEUTRAL = { left: 8, top: 8 };
  *  la zone). Rend l'écart le plus grand et le nombre de cases mesurées. */
 async function insetGap(h, file, st, index) {
   const pdfjs = await import(pathToFileURL(web.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href);
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await readFile(file)), isEvalSupported: false }).promise;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await readFile(file)), isEvalSupported: false });
+  const doc = await task.promise;
   const pg = await doc.getPage(index + 1);
   const vp = pg.getViewport({ scale: 1 });
   const s = 1920 / vp.width;
   const items = (await pg.getTextContent()).items
     .filter((i) => typeof i.str === "string" && i.str.trim() !== "")
     .map((i) => ({ x: i.transform[4] * s, base: (vp.height - i.transform[5]) * s }));
-  await doc.destroy();
+  await task.destroy();
   let worst = 0;
   let n = 0;
   for (const el of h.tablesOf(st, index)) {
