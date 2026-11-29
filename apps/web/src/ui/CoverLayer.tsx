@@ -14,10 +14,11 @@ import { shadedAt } from "../covers/spotlight";
 import type { Engine } from "../engine/engine";
 import type { CoverStore } from "../app/cover-host";
 import { CurtainPart } from "./CurtainPart";
+import { LoupePart } from "./LoupePart";
 import { SpotlightControls, SpotlightShade } from "./SpotlightPart";
 import type { Rect } from "./island-place";
 
-export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard" | "wheel">;
+export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard" | "wheel" | "paintMagnified">;
 export interface CoverLayerProps {
   readonly engine: Accessor<CoverEngine>;
   readonly doc: Accessor<Pick<CoreDocument, "page">>;
@@ -100,7 +101,8 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
   const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, mountOffset };
   const root = (
     <div class="rb-covers" data-covers data-presenting={props.presenting() ? "1" : "0"}>
-      {/* T10 : loupe (sous l'ombre et le rideau : ce qui est caché le reste, #16). */}
+      {/* Loupe sous l'ombre et le rideau : ce qui est caché le reste (#16). */}
+      <LoupePart {...part} />
       <SpotlightShade {...part} />
       <CurtainPart {...part} />
       <SpotlightControls {...part} />

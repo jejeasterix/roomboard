@@ -705,6 +705,22 @@ export class Canvas2DRenderer implements Renderer {
     return s;
   }
 
+  /** OH13 (T10, loupe) : fond de page, fond (image ou PDF) et contenu pour `rect` à l'échelle `scale`, comme l'écran. */
+  paintView(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void {
+    const camera: Camera = { zoom: scale, tx: -rect.x0 * scale, ty: -rect.y0 * scale };
+    ctx.save();
+    ctx.setTransform(scale, 0, 0, scale, camera.tx, camera.ty);
+    ctx.beginPath();
+    ctx.rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    ctx.clip();
+    ctx.fillStyle = PAGE_BACKGROUND;
+    ctx.fillStyle = page.background ?? PAGE_BACKGROUND;
+    ctx.fillRect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    if (page.backdrop) this.paintBackdrop(ctx, page.backdrop, camera);
+    ctx.restore();
+    this.paintContent(ctx, page, rect, scale);
+  }
+
   /**
    * Contenu d'une page pour l'export (C12, PF20 à PF22) : grille (sous ou sur les éléments, G11) et éléments, sans
    * pourtour, fond blanc, fond de page ni habillage. `rect` (monde) est projeté sur (0, 0)-(largeur × scale,

@@ -795,3 +795,11 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-cover-handle[data-cover-spot-handle]::before { inline-size: 20px; block-size: 20px; border-radius: 50%; }
 .rb-cover-shade-label { display: flex; align-items: center; gap: 8px; block-size: 48px; color: var(--rf-navy-500); }
 .rb-cover-shade-range { inline-size: 140px; block-size: 48px; accent-color: var(--rf-violet-600); }
+
+/* OH13 (#27) : loupe, rond grossissant ; anneau violet ; poignée et « Fermer » de 48 px sur l'anneau. */
+.rb-cover-loupe { position: absolute; z-index: 1; border-radius: 50%; overflow: hidden; pointer-events: auto; touch-action: none; cursor: move; box-shadow: 0 0 0 3px #6044EB, 0 4px 16px rgb(0 0 0 / 0.25); outline: none; background: #ffffff; }
+.rb-cover-loupe:focus-visible { box-shadow: 0 0 0 3px #6044EB, 0 0 0 6px #ffffff, 0 0 0 8px #6044EB; }
+.rb-cover-loupe-canvas { display: block; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.rb-cover-loupe-close { position: absolute; z-index: 1; pointer-events: auto; }
+.rb-cover-handle[data-cover-loupe-handle] { cursor: nwse-resize; }
+.rb-cover-handle[data-cover-loupe-handle]::before { inline-size: 20px; block-size: 20px; border-radius: 50%; }

@@ -430,6 +430,9 @@ export interface Engine {
   onCamera(cb: (c: Camera) => void): () => void;
   prevPage(): boolean;
   wheel(e: WheelInput): void;
+  /** OH13 (T10) : la page montrée peinte dans `ctx` pour le rectangle de la scène `rect` (px CSS) à `scale` px par px CSS
+   *  (grossissement compris), par le chemin vectoriel ; faux si le rendu ne le sait pas. */
+  paintMagnified(ctx: CanvasRenderingContext2D, rect: Bounds, scale: number): boolean;
   resize(width: number, height: number, dpr: number): void;
   /** OG41 (DA2) : rectangles écran (px de la scène) de ce qui entoure le cadre de la sélection, cibles comprises
    *  (`overlayKeepOut` sur le calque peint) ; vide sans sélection. */
@@ -2276,6 +2279,26 @@ export function createEngine(deps: EngineDeps): Engine {
       return () => {
         cameraListeners.delete(cb);
       };
+    },
+    paintMagnified(ctx, rect, scale) {
+      if (renderer.paintView === undefined) return false;
+      const view = doc.page(pageId);
+      const wx = (x: number): number => (x - camera.tx) / camera.zoom;
+      const wy = (y: number): number => (y - camera.ty) / camera.zoom;
+      renderer.paintView(
+        ctx,
+        {
+          id: pageId,
+          elementIds: doc.elementIds(pageId),
+          background: view?.background ?? PAGE_BACKGROUND,
+          backdrop: view?.backdrop ?? null,
+          grid: view?.grid ?? null,
+          ...(view === null ? {} : { width: view.width, height: view.height, mode: view.mode }),
+        },
+        { x0: wx(rect.x0), y0: wy(rect.y0), x1: wx(rect.x1), y1: wy(rect.y1) },
+        scale * camera.zoom,
+      );
+      return true;
     },
     wheel(e) {
       if (e.ctrlKey) {
