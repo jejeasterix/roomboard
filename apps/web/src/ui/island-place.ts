@@ -209,8 +209,17 @@ const crosses = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.
  *  au-dessus de tout ce qui l'entoure (`keepOut` : poignées, « + », « Déplacer », badges, cibles comprises), sinon 8 px en
  *  dessous, sinon dans la vue, 8 px sous les zones gardées du haut du cadre. Chaque place évite les `obstacles` (îlots, panneau d'options, barre
  *  latérale) par `placeLinkAvoiding` ; une place qui en croise encore un est abandonnée pour la suivante (la dernière
- *  essayée est gardée). Bornée à 8 px des bords (`placeWithin`) ; px entiers. */
-export function placeObjectBar(frame: Rect, bar: Box, area: Box, keepOut: readonly Rect[], obstacles: readonly Rect[]): ObjectBarPlace {
+ *  essayée est gardée). Bornée à 8 px des bords (`placeWithin`) ; px entiers. OH65 : `uncovered`, zone que la sélection
+ *  occupait avant son dernier déplacement (ce qu'elle vient de découvrir) ; la première place qui ne la coupe pas, dans le
+ *  même ordre, passe avant les autres. Si aucune ne l'évite, la règle ci-dessus joue seule. */
+export function placeObjectBar(
+  frame: Rect,
+  bar: Box,
+  area: Box,
+  keepOut: readonly Rect[],
+  obstacles: readonly Rect[],
+  uncovered: Rect | null = null,
+): ObjectBarPlace {
   const m = OBJECT_BAR_GAP;
   const around = [frame, ...keepOut];
   const top = Math.min(...around.map((r) => r.y));
@@ -229,15 +238,16 @@ export function placeObjectBar(frame: Rect, bar: Box, area: Box, keepOut: readon
     ["below", bottom + m, bottom + m + bar.h <= area.h - m],
     ["inside", Math.max(topZone, 0) + m, true],
   ];
-  let last: ObjectBarPlace | null = null;
-  for (const [side, y, fits] of tries) {
-    if (!fits) continue;
-    const at = within(x0, y);
-    const left = placeLinkAvoiding({ x: at.x, y: at.y, w: bar.w, h: bar.h }, obstacles, maxX);
-    last = { left, top: at.y, side };
-    if (!obstacles.some((o) => crosses({ x: left, y: at.y, w: bar.w, h: bar.h }, o))) return last;
-  }
-  return last ?? { left: x0, top: m, side: "inside" };
+  const places = tries
+    .filter(([, , fits]) => fits)
+    .map(([side, y]) => {
+      const at = within(x0, y);
+      const left = placeLinkAvoiding({ x: at.x, y: at.y, w: bar.w, h: bar.h }, obstacles, maxX);
+      return { place: { left, top: at.y, side } as ObjectBarPlace, box: { x: left, y: at.y, w: bar.w, h: bar.h } };
+    });
+  const clear = places.filter((p) => !obstacles.some((o) => crosses(p.box, o)));
+  const pick = clear.find((p) => uncovered === null || !crosses(p.box, uncovered)) ?? clear[0] ?? places.at(-1);
+  return pick?.place ?? { left: x0, top: m, side: "inside" };
 }
 
 /** OG11 : bas de la rangée du haut (îlots posés à `EDGE`, hauts de `btn` + 8) pour la taille de bouton `btn` du profil. */
