@@ -10,7 +10,7 @@ import { messageOf } from "./controller";
 import type { Point } from "./files";
 import type { ImportHandler, StageRect } from "./import-handler";
 import { DISPLAY_MAX, decodeImage as decodeWith, ImageTooLargeError, MAX_PIXELS, TOO_MANY_PIXELS, type DecodePorts, type DecodedImage, type ImageKind } from "./image-decode";
-import { headerSize } from "./image-size";
+import { HEADER_SCAN, headerSize } from "./image-size";
 export { DISPLAY_MAX, ImageTooLargeError, MAX_PIXELS, TOO_MANY_PIXELS, type DecodePorts, type DecodedImage, type ImageKind } from "./image-decode";
 /** Cible d'import et rectangle du stage : `import-handler.ts` (OF13, D5), réexportés ici pour leurs importeurs. */
 export type { ImageTarget, StageRect } from "./import-handler";
@@ -32,8 +32,7 @@ export const CASCADE_STEP = 24;
 export const FIT_SHARE = 0.8;
 export const HEIC_UNREADABLE = "HEIC illisible sur ce poste";
 export const TAB_CLOSED_MESSAGE = "onglet fermé pendant l'import, image non insérée";
-/** Le SOFn d'un JPEG est cherché dans le premier Mio (blocs EXIF compris). */
-const HEADER_SCAN = 1 << 20;
+// Le SOFn d'un JPEG est cherché dans le premier Mio (`HEADER_SCAN`, blocs EXIF compris).
 
 const starts = (h: Uint8Array, sig: readonly number[]): boolean => sig.every((b, i) => h[i] === b);
 const ascii = (h: Uint8Array, from: number, to: number): string => String.fromCharCode(...h.subarray(from, to));
@@ -115,13 +114,19 @@ export type ImageDecoder = (blob: Blob, kind: ImageKind) => Promise<DecodedImage
 export function browserDecodePorts(): DecodePorts {
   return {
     createImageBitmap: (src, opts) => globalThis.createImageBitmap(src, opts),
-    loadSvg: (blob) =>
+    loadSvg: (blob, size) =>
       new Promise((resolve, reject) => {
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
           URL.revokeObjectURL(url);
-          resolve(img);
+          if (size === undefined) return resolve(img);
+          // OG90 : peint à la taille voulue ; `createImageBitmap(img, { resizeWidth })` rend transparent un SVG à `viewBox` seul.
+          const canvas = new OffscreenCanvas(size.w, size.h);
+          const g = canvas.getContext("2d");
+          if (g === null) return reject(new Error("SVG illisible"));
+          g.drawImage(img, 0, 0, size.w, size.h);
+          resolve(canvas);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
