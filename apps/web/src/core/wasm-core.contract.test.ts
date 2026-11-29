@@ -4396,6 +4396,129 @@ describe.skipIf(loaded === null)("contrat C8 : vrai module seulement", () => {
   });
 });
 
+// OG73 (D4, D5, D13) : ensemble de cases (`Fill { kind: "cells" }`), joué à l'identique sur les deux cœurs : rien de
+// l'écart Q17 (zone traitée comme le fond) ne s'y applique. Boîte (B1) : celle de tous les anneaux, pas la première case.
+const sq = (x: number, y: number): number[] => [x, y, x + 40, y, x + 40, y + 40, x, y + 40];
+describe("contrôle de forme OG73 (cells)", () => {
+  it("OG73 : Fill cells → fill_cells(page, id ou undefined, anneaux à plat [n, …], couleur) ; vue cells: true gardée", () => {
+    const calls: unknown[][] = [];
+    const ok = { pages: ["p1"], ids: ["f"], removed: [], full: false, version: 1 };
+    const doc = { fill_cells: (...a: unknown[]) => (calls.push(["fill_cells", ...a.map((v) => (v instanceof Float64Array ? [...v] : v))]), ok) };
+    const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
+    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    d.apply({ type: "Fill", page: "p1", target: { kind: "cells", id: null, rings: [[0, 0, 4, 0, 0, 4]] }, color: "#dc2626" });
+    d.apply({ type: "Fill", page: "p1", target: { kind: "cells", id: "f", rings: [[0, 0, 4, 0, 0, 4], sq(8, 0)] }, color: "#dc2626" });
+    expect(calls).toEqual([
+      ["fill_cells", "p1", undefined, [3, 0, 0, 4, 0, 0, 4], "#dc2626"],
+      ["fill_cells", "p1", "f", [3, 0, 0, 4, 0, 0, 4, 4, 8, 0, 48, 0, 48, 40, 8, 40], "#dc2626"],
+    ]);
+    const t = [1, 0, 0, 1, 0, 0];
+    expect(toElementView({ id: "f", kind: "fill", transform: t, fill: { color: "#dc2626", w: 4, h: 4, cells: true } })).toEqual({ id: "f", kind: "fill", transform: t, fill: { color: "#dc2626", w: 4, h: 4, cells: true } });
+    expect(toElementView({ id: "f", kind: "fill", transform: t, fill: { color: "#dc2626", w: 4, h: 4 } })).toEqual({ id: "f", kind: "fill", transform: t, fill: { color: "#dc2626", w: 4, h: 4 } });
+    expect(() => toElementView({ id: "f", kind: "fill", transform: t, fill: { color: "#dc2626", w: 4, h: 4, cells: 1 } })).toThrow("ElementView invalide");
+  });
+});
+describe.each(factories)("contrat OG73 : $name", ({ f }) => {
+  it("OG73 cells : neuf au rang 0, cells: true, une étape ; réécriture : même id, même rang ; identique : aucune étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    commit(d, p, 500);
+    const c = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0), sq(80, 0)] }, color: "#dc2626" });
+    const id = c.ids[0] ?? "";
+    expect(d.elementIds(p)[0]).toBe(id);
+    expect(d.element(id)).toMatchObject({ kind: "fill", fill: { color: "#dc2626", cells: true } });
+    d.apply({ type: "Fill", page: p, target: { kind: "cells", id, rings: [sq(0, 0), sq(80, 0), sq(40, 40)] }, color: "#dc2626" });
+    expect([d.elementIds(p)[0], d.fillRings(id)?.[0], d.fillRings(id)?.length]).toEqual([id, 4, 27]);
+    unchanged(d, () => d.apply({ type: "Fill", page: p, target: { kind: "cells", id, rings: [sq(0, 0), sq(80, 0), sq(40, 40)] }, color: "#dc2626" }));
+    d.undo();
+    expect(d.fillRings(id)?.length).toBe(18);
+  });
+  it("OG73 cells : refus (couleur absente, anneau court, id d'une forme) : même message que BadFill", () => {
+    const d = f.blank();
+    const p = first(d);
+    const s = commit(d, p, 500);
+    const bad = messageOf(() => d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0)] }, color: null }));
+    expect(bad).toContain("remplissage invalide");
+    expect(messageOf(() => d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[0, 0, 1, 1]] }, color: "#dc2626" }))).toBe(bad);
+    expect(messageOf(() => d.apply({ type: "Fill", page: p, target: { kind: "cells", id: s, rings: [sq(0, 0)] }, color: "#dc2626" }))).toBe(bad);
+  });
+  it("OG73 cells : collision : un trait posé sur les cases est touché avant elles, même sous l'ensemble remonté", () => {
+    const d = f.blank();
+    const p = first(d);
+    const c = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(80, 480)] }, color: "#dc2626" }).ids[0] ?? "";
+    const s = commit(d, p, 500);
+    d.apply({ type: "Restack", ids: [c], to: 1 });
+    expect(d.hitTest(p, 110, 500, 2)).toBe(s);
+    expect(d.hitTest(p, 90, 490, 1)).toBe(c);
+  });
+  it("OG73 bounds : deux cases éloignées : boîte = leur union ; rectangle autour de la première seule : rien ; entre elles : rien de touché", () => {
+    const d = f.blank();
+    const p = first(d);
+    const c = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(100, 100), sq(500, 400)] }, color: "#dc2626" }).ids[0] ?? "";
+    expect(d.bounds([c])).toEqual({ x0: 100, y0: 100, x1: 540, y1: 440 });
+    expect(d.idsInRect(p, { x0: 90, y0: 90, x1: 150, y1: 150 })).toEqual([]);
+    expect(d.idsInRect(p, { x0: 90, y0: 90, x1: 550, y1: 450 })).toEqual([c]);
+    expect(d.hitTest(p, 120, 120, 2)).toBe(c);
+    expect(d.hitTest(p, 300, 250, 2)).toBeNull();
+  });
+  it("OG73 cells : enregistrer, rouvrir : un fill cells avec les mêmes anneaux", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0)] }, color: "#dc2626" }).ids[0] ?? "";
+    const back = f.load(d.save(now, "0.1.0"));
+    const p2 = back.pageIds()[0] ?? "";
+    const id2 = back.elementIds(p2)[0] ?? "";
+    expect(id2).toBe(id);
+    expect(back.element(id2)).toMatchObject({ kind: "fill", fill: { cells: true } });
+    expect([...(back.fillRings(id2) ?? [])]).toEqual([...(d.fillRings(id) ?? [])]);
+  });
+  // OG73 (L3, D26) : « Cacher » sur la symétrique d'un ensemble de cases ; même vue sur les deux cœurs (`style.rs`
+  // `writes_for`, vue `fill` par `look_view`).
+  it("OG73 opacité : SetStyle opacity 0 sur un fill : vue look.opacity 0, une étape ; 100 : look absent ; enregistrer et rouvrir : gardée", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0), sq(80, 0)] }, color: "#dc2626" }).ids[0] ?? "";
+    expect(d.element(id)).not.toHaveProperty("look");
+    expect(d.apply({ type: "SetStyle", ids: [id], patch: { opacity: 0 } }).ids).toEqual([id]);
+    expect(d.element(id)).toMatchObject({ kind: "fill", fill: { color: "#dc2626", cells: true }, look: { opacity: 0 } });
+    expect(d.element(id)?.look).toEqual({ opacity: 0 });
+    const back = f.load(d.save(now, "0.1.0"));
+    expect(back.element(id)?.look).toEqual({ opacity: 0 });
+    d.undo();
+    expect(d.element(id)).not.toHaveProperty("look");
+    expect(d.element(id)).toMatchObject({ kind: "fill", fill: { cells: true } });
+    d.apply({ type: "SetStyle", ids: [id], patch: { opacity: 0 } });
+    expect(d.apply({ type: "SetStyle", ids: [id], patch: { opacity: 100 } }).ids).toEqual([id]);
+    expect(d.element(id)).not.toHaveProperty("look");
+    expect(f.load(d.save(now, "0.1.0")).element(id)).not.toHaveProperty("look");
+  });
+  // Patron écarté : ouvrir au `fill` la liste « aspect lu » ouvrirait `link` et `dragCopy` ; seule l'opacité s'y écrit.
+  it("OG73 opacité : sur un fill, seule l'opacité s'écrit ; couleur, trait, lien, glisser une copie : aucune étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0)] }, color: "#dc2626" }).ids[0] ?? "";
+    const before = d.element(id);
+    for (const patch of [
+      { color: "#1d4ed8", width: 8 },
+      { fill: "#22c55e" },
+      { strokeStyle: "dashed" },
+      { roughness: 1 },
+      { roundness: "round" },
+      { fillStyle: "hachure" },
+      { textAlign: "center" },
+      { link: "https://example.com" },
+      { variability: "constant" },
+      { dragCopy: true },
+    ] as LookPatch[]) {
+      unchanged(d, () => expect(d.apply({ type: "SetStyle", ids: [id], patch }).ids, JSON.stringify(patch)).toEqual([]));
+    }
+    expect(d.element(id)).toEqual(before);
+    const mixed: LookPatch = { color: "#1d4ed8", link: "https://example.com", dragCopy: true, opacity: 0 };
+    expect(d.apply({ type: "SetStyle", ids: [id], patch: mixed }).ids).toEqual([id]);
+    expect(d.element(id)).toEqual({ ...before, look: { opacity: 0 } });
+  });
+});
+
 // OE23 (Q7) : ids d'une page filtrés par le champ `kind` brut, dans l'ordre de la page, sans vue ; page inconnue : [].
 describe.each(factories)("contrat elementIdsOfKind : $name", ({ f }) => {
   it("OE23 : ids d'un kind dans l'ordre de la page ; kind absent et page inconnue : [] ; rien d'écrit", () => {

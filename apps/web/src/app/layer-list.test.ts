@@ -107,3 +107,22 @@ describe("dropTarget et stepTarget (rang pour Restack)", () => {
     expect(stepTarget(doc, page, [], "up")).toBeNull();
   });
 });
+
+describe("layerRows — cases coloriées (OG73 T7)", () => {
+  it("OG73 T7 : un fill cells s'appelle « Cases coloriées », une zone « Zone remplie »", () => {
+    const { doc, page } = scene();
+    doc.apply({ type: "Fill", page, target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40]] }, color: "#dc2626" });
+    const labels = layerRows(doc, page).map((r) => r.label);
+    expect(labels).toContain("Cases coloriées");
+    expect(labels).not.toContain("Zone remplie");
+  });
+  it("OG73 T7 : un fill sans cells reste « Zone remplie »", () => {
+    const doc = {
+      elementIds: () => ["z"],
+      element: () => ({ kind: "fill", fill: { color: "#dc2626", w: 1, h: 1 } }),
+      page: () => null,
+    };
+    const rows = layerRows(doc as never, "p");
+    expect(rows.map((r) => r.label)).toContain("Zone remplie");
+  });
+});

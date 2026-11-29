@@ -44,6 +44,7 @@ function labelOf(el: ElementView): string {
     const first = el.text.content.trim().split("\n")[0] ?? "";
     return first === "" ? "Texte" : `Texte : ${first.length > TEXT_EXCERPT ? `${first.slice(0, TEXT_EXCERPT - 1)}…` : first}`;
   }
+  if (el.kind === "fill" && el.fill.cells === true) return "Cases coloriées";
   return KIND_LABELS[el.kind] ?? "Élément";
 }
 

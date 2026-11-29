@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolbarHost } from "../app/toolbar-host";
 import type { Camera } from "../engine/camera";
@@ -376,6 +378,103 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     for (const b of [t.bar().querySelector('[data-selection-action="duplicate"]')!, t.bar().querySelector("[data-object-more]")!]) {
       expect(fireEvent.pointerDown(b)).toBe(false);
       expect(fireEvent.mouseDown(b)).toBe(false);
+    }
+  });
+});
+
+describe("OG73 : Symétrique et Cacher dans la barre d'objet (jamais grisés)", () => {
+  const GRID: ObjectBarView = { ...BASE, mirrorable: true, hideable: true };
+  it("OG73 : sans grille, Symétrique est absent ; tableau, média ou objet 3D dans la sélection : Cacher absent (pas grisé)", () => {
+    const t = setup({ ...BASE, mirrorable: false, hideable: false });
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "delete", "more"]);
+    expect(t.bar().querySelector('[data-selection-action="mirror"]')).toBeNull();
+    expect(t.bar().querySelector('[data-selection-action="hide"]')).toBeNull();
+    t.setView({ ...BASE, mirrorable: true, hideable: false });
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "mirror", "delete", "more"]);
+    t.setView({ ...BASE, mirrorable: false, hideable: true });
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "hide", "delete", "more"]);
+  });
+  it("OG73 : avec une grille et une sélection qui se cache : icônes seules, aria-label Symétrique et Cacher, jamais grisés", () => {
+    const t = setup(GRID);
+    expect(t.ids()).toEqual(["duplicate", "copy", "image", "mirror", "hide", "delete", "more"]);
+    const mirror = t.bar().querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    const hide = t.bar().querySelector<HTMLButtonElement>('[data-selection-action="hide"]')!;
+    expect(mirror.getAttribute("aria-label")).toBe("Symétrique");
+    expect(hide.getAttribute("aria-label")).toBe("Cacher");
+    for (const b of [mirror, hide]) {
+      expect(b.disabled).toBe(false);
+      expect(b.querySelector("svg.rb-icon")).not.toBeNull();
+      expect(visibleText(b)).toBe("");
+    }
+    expect(mirror.getAttribute("aria-pressed")).toBe("false");
+  });
+  it("OG73 : mode Axe ouvert : Symétrique aria-pressed ; tout caché : Montrer", () => {
+    const t = setup(GRID);
+    t.setView({ ...GRID, mirroring: true, selectionHidden: true });
+    expect(t.bar().querySelector('[data-selection-action="mirror"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(t.bar().querySelector('[data-selection-action="hide"]')?.getAttribute("aria-label")).toBe("Montrer");
+  });
+  it("OG73 : toucher Symétrique ou Cacher joue host.selection(mirror / hide)", () => {
+    const t = setup(GRID);
+    fireEvent.click(t.bar().querySelector('[data-selection-action="mirror"]')!);
+    expect(t.host.selection).toHaveBeenCalledWith("mirror");
+    fireEvent.click(t.bar().querySelector('[data-selection-action="hide"]')!);
+    expect(t.host.selection).toHaveBeenCalledWith("hide");
+  });
+  it("OG73 : clavier : Maj+F10, → jusqu'à Symétrique, Entrée : host.selection(mirror)", () => {
+    const t = setup(GRID);
+    fireEvent.keyDown(window, { key: "F10", shiftKey: true });
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("data-selection-action")).toBe("mirror");
+    fireEvent.click(document.activeElement!);
+    expect(t.host.selection).toHaveBeenCalledWith("mirror");
+  });
+});
+
+describe("barre d'objet — Symétrique, Cacher (OG73 T15, déménagés de la rangée Sélection)", () => {
+  const ONE: ObjectBarView = { tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["a"], selectionUnits: 1, selectionBounds: { x0: 200, y0: 300, x1: 400, y1: 400 } };
+  const btn = (t: ReturnType<typeof setup>, id: string): HTMLButtonElement | null => t.bar().querySelector<HTMLButtonElement>(`[data-selection-action="${id}"]`);
+  it("OG73 T15 : Symétrique absent sans ligne candidate (jamais grisé), présent sinon ; toucher : host.selection(\"mirror\")", () => {
+    const t = setup(ONE);
+    expect(btn(t, "mirror")).toBeNull();
+    t.setView({ ...ONE, mirrorable: true });
+    expect(btn(t, "mirror")!.disabled).toBe(false);
+    expect(btn(t, "mirror")!.querySelector('[data-icon="flip-horizontal"]')).not.toBeNull();
+    fireEvent.click(btn(t, "mirror")!);
+    expect(t.host.selection).toHaveBeenCalledWith("mirror");
+  });
+  it("OG73 T15 : Cacher / Montrer suit selectionHidden ; absent si hideable faux (tableau, son, vidéo ou modèle 3D), jamais grisé", () => {
+    const t = setup(ONE);
+    expect(btn(t, "hide")).toBeNull();
+    t.setView({ ...ONE, hideable: true });
+    expect(btn(t, "hide")!.disabled).toBe(false);
+    expect(btn(t, "hide")!.getAttribute("aria-label")).toBe("Cacher");
+    expect(btn(t, "hide")!.querySelector('[data-icon="eye-off"]')).not.toBeNull();
+    fireEvent.click(btn(t, "hide")!);
+    t.setView({ ...ONE, hideable: true, selectionHidden: true });
+    expect(btn(t, "hide")!.getAttribute("aria-label")).toBe("Montrer");
+    expect(btn(t, "hide")!.querySelector('[data-icon="eye"]')).not.toBeNull();
+    fireEvent.click(btn(t, "hide")!);
+    expect((t.host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["hide", "hide"]);
+  });
+  it("OG73 T15 : aria-pressed de Symétrique suit mirroring", () => {
+    const t = setup({ ...ONE, mirrorable: true });
+    expect(btn(t, "mirror")!.getAttribute("aria-pressed")).toBe("false");
+    t.setView({ ...ONE, mirrorable: true, mirroring: true });
+    expect(btn(t, "mirror")!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("OG73 T15 : les deux boutons ont la cible de la barre (36 px, 44 px avec ::before), comme Dupliquer ; pressé : fond violet", () => {
+    // La cible de 48 px (`.rb-bar button.rb-target`) ne vaut que dans la barre d'outils ; dans la barre d'objet, sa cible de
+    // 44 px, la même pour chaque bouton, fait foi (OG41).
+    const t = setup({ ...ONE, mirrorable: true, hideable: true });
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
+    expect(/\.rb-object-bar > button\.rb-ib \{[^}]*inline-size:\s*36px;[^}]*block-size:\s*36px/.test(css)).toBe(true);
+    expect(/\.rb-object-bar > button\.rb-ib::before \{[^}]*inset:\s*-4px/.test(css)).toBe(true);
+    expect(/\.rb-object-bar > button\.rb-ib\[aria-pressed="true"\] \{[^}]*background:\s*var\(--rf-violet-100\)/.test(css)).toBe(true);
+    const ref = btn(t, "duplicate")!.className;
+    for (const id of ["mirror", "hide"]) {
+      expect(btn(t, id)!.className).toBe(ref);
+      expect(btn(t, id)!.classList.contains("rb-ib")).toBe(true);
     }
   });
 });

@@ -16,6 +16,7 @@ import type { GridPreview, ImagePreview, LiveLayer, PageView, Renderer } from ".
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
+import { createFillTool } from "./tools/fill";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
@@ -1786,7 +1787,7 @@ describe("moteur — pot (C6a)", () => {
         eraser: () => inert,
         fill: (_ctx, c) => {
           got.color = c;
-          return inert;
+          return { ...inert, key: () => false };
         },
       },
     });
@@ -1807,7 +1808,7 @@ describe("moteur — pot (C6a)", () => {
         eraser: () => inert,
         fill: (_ctx, _c, t) => {
           got.tolerance = t;
-          return inert;
+          return { ...inert, key: () => false };
         },
       },
     });
@@ -2387,10 +2388,12 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
+    let selectCtx: ToolContext | null = null;
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
       select: (ctx) => {
+        selectCtx = ctx;
         select = createSelectTool(ctx);
         return select;
       },
@@ -2434,8 +2437,135 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       const ids = doc.elementIds(page);
       return { seeds, id: ids[ids.length - 1] ?? "" };
     };
-    return { doc, frames, renderer, engine, page, addRect, sel, colorOf, lookOf, drawRect };
+    /** OG73 (D22) : contexte remis à l'outil Sélection (`ctx.reflect`). */
+    const toolCtx = (): ToolContext => {
+      if (!selectCtx) throw new Error("contexte de la Sélection absent");
+      return selectCtx;
+    };
+    return { doc, frames, renderer, engine, page, addRect, sel, colorOf, lookOf, drawRect, toolCtx };
   }
+
+  describe("OG73 symétrique (D21, D22, D26)", () => {
+    const squares = (visible = true) => ({
+      visible,
+      snap: false,
+      above: false,
+      levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }],
+    });
+    const transformOf = (doc: ReturnType<typeof fakeCore.blank>, id: string): readonly number[] =>
+      (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
+    const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+
+    it("OG73 symétrique : reflect d'un rectangle par x = 300 : une copie miroir, choisie, une étape (undo retire la copie)", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      const before = doc.bounds([a])!;
+      expect(toolCtx().reflect?.([a], { dir: "v", x: 300 })).toBe(true);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      const copy = ids.find((id) => id !== a) ?? "";
+      expect(engine.state().selection).toEqual([copy]);
+      const after = doc.bounds([copy])!;
+      near(after.x0, 600 - before.x1);
+      near(after.x1, 600 - before.x0);
+      near(after.y0, before.y0);
+      near(after.y1, before.y1);
+      // Une forme prend la matrice de réflexion entière (D21) : elle est inversée, pas seulement déplacée.
+      expect(transformOf(doc, copy)[0] ?? 0).toBeLessThan(0);
+      // L'original ne bouge pas.
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+      expect(doc.element(copy)).toBeNull();
+    });
+
+    it("OG73 T21 symétrique : deux rectangles reliés par une flèche liée : la copie reste liée aux copies, reflétée une fois", () => {
+      const { doc, page, toolCtx } = styleSetup();
+      const ink = { color: "#000000", width: 2 };
+      const rect = (x0: number, x1: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0, y0: 0, x1, y1: 40, style: ink, fill: null }).ids[0] ?? "";
+      const a = rect(0, 40);
+      const b = rect(100, 140);
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: ink, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [40, 20, 100, 20], start: { id: a, fx: 1, fy: 0.5 }, end: { id: b, fx: 0, fy: 0.5 } });
+      const before = new Set(doc.elementIds(page));
+      expect(toolCtx().reflect?.([a, b, arrow], { dir: "v", x: 200 })).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => !before.has(id));
+      expect(fresh).toHaveLength(3);
+      const [a2, b2, arrow2] = fresh as [string, string, string];
+      const v = doc.element(arrow2);
+      if (v?.kind !== "shape") throw new Error("flèche attendue");
+      // Liée aux copies, pas aux originaux, ni déliée (une Transform de la flèche seule la délie).
+      expect(v.shape.start?.id).toBe(a2);
+      expect(v.shape.end?.id).toBe(b2);
+      // Reflétée une fois : du côté miroir de l'axe x = 200 (deux fois, elle reviendrait du côté des originaux).
+      const box = doc.bounds([arrow2]);
+      expect(box !== null && box.x0 >= 200).toBe(true);
+      expect(doc.bounds([a2])).toMatchObject({ x0: 359, x1: 401 }); // 360 à 400, plus la demi-épaisseur du trait
+    });
+    it("OG73 symétrique : tableau et rectangle choisis à rebours de la pile : le tableau n'est pas inversé, seule sa place suit", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const rect = addRect();
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+      // Sélection à rebours de la pile : l'appariement des copies se fait par rang dans la pile, pas dans la sélection.
+      sel().setSelection([table, rect]);
+      const tb = doc.bounds([table])!;
+      const rb = doc.bounds([rect])!;
+      expect(toolCtx().reflect?.([table, rect], { dir: "v", x: 400 })).toBe(true);
+      const copies = engine.state().selection;
+      expect(copies).toHaveLength(2);
+      const tCopy = copies.find((id) => doc.element(id)?.kind === "table") ?? "";
+      const rCopy = copies.find((id) => doc.element(id)?.kind === "shape") ?? "";
+      const tAfter = doc.bounds([tCopy])!;
+      near(tAfter.x0, 800 - tb.x1);
+      near(tAfter.x1, 800 - tb.x0);
+      near(tAfter.y0, tb.y0);
+      expect(transformOf(doc, tCopy)[0] ?? 1).toBeGreaterThan(0);
+      const rAfter = doc.bounds([rCopy])!;
+      near(rAfter.x0, 800 - rb.x1);
+      near(rAfter.x1, 800 - rb.x0);
+      expect(transformOf(doc, rCopy)[0] ?? 0).toBeLessThan(0);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([rect, table]);
+    });
+
+    it("OG73 symétrique : setSelectionHidden(true) : opacité 0, une étape ; selectionHidden vrai ; (false) : look absent", () => {
+      const { engine, addRect, sel, lookOf } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      expect(engine.state().selectionHidden).toBe(false);
+      expect(engine.setSelectionHidden(true)).toBe(true);
+      expect(lookOf(a)?.opacity).toBe(0);
+      expect(engine.state().selectionHidden).toBe(true);
+      engine.undo();
+      expect(lookOf(a)?.opacity).toBeUndefined();
+      engine.redo();
+      expect(lookOf(a)?.opacity).toBe(0);
+      expect(engine.setSelectionHidden(false)).toBe(true);
+      expect(lookOf(a)?.opacity).toBeUndefined();
+      expect(engine.state().selectionHidden).toBe(false);
+    });
+
+    it("OG73 symétrique : état : mirrorable faux grille invisible ; hideable faux avec un tableau", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      expect(engine.state().mirrorable).toBe(false);
+      expect(engine.state().hideable).toBe(false);
+      sel().setSelection([a]);
+      expect(engine.state().mirrorable).toBe(false);
+      expect(engine.state().hideable).toBe(true);
+      engine.run({ type: "SetGrid", page, grid: squares(true) });
+      sel().setSelection([a]);
+      expect(engine.state().mirrorable).toBe(true);
+      engine.run({ type: "SetGrid", page, grid: squares(false) });
+      sel().setSelection([a]);
+      expect(engine.state().mirrorable).toBe(false);
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 300, cols: 1, rows: 1, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+      sel().setSelection([a, table]);
+      expect(engine.state().hideable).toBe(false);
+      expect(engine.state().mirroring).toBe(false);
+    });
+  });
 
   it("setItemStyle : une étape sur la sélection, et style courant", () => {
     const { engine, doc, addRect, sel, colorOf } = styleSetup();
@@ -2651,6 +2781,164 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     engine.undo();
     expect(doc.element(copy)).toBeNull();
     expect(engine.state().elementCount).toBe(1);
+  });
+
+  describe("OG73 aimant (D19, D20)", () => {
+    type LevelKind = "squares" | "isometric" | "lines";
+    const level = (kind: LevelKind, spacing: number) => ({
+      kind, spacingX: spacing, spacingY: spacing, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: true, visible: true,
+    });
+    /** Page de `styleSetup` munie d'une grille d'un niveau ; `snap` : aimant de la grille. */
+    function magnetSetup(kind: LevelKind, spacing: number, snap = true) {
+      const s = styleSetup();
+      s.engine.run({ type: "SetGrid", page: s.page, grid: { visible: true, snap, above: false, levels: [level(kind, spacing)] } });
+      expect(s.engine.state().magnet).toBe(snap);
+      const corner = (id: string): [number, number] => {
+        const b = s.doc.snapBox([id])!;
+        return [b.x0, b.y0];
+      };
+      const rectAt = (x: number, y: number): string =>
+        s.doc.apply({ type: "AddShape", page: s.page, shape: "rect", x0: x, y0: y, x1: x + 50, y1: y + 50, style: PEN, fill: null }).ids[0] ?? "";
+      return { ...s, corner, rectAt };
+    }
+    /** Une touche : vrai, une seule commande écrite (une étape). */
+    function press(s: ReturnType<typeof magnetSetup>, k: string, mods: Partial<Omit<KeyLike, "key">> = {}): void {
+      const v = s.doc.version();
+      expect(s.engine.key(key(k, mods))).toBe(true);
+      expect(s.doc.version()).toBe(v + 1);
+    }
+
+    it("OG73 aimant : flèche → une case (50) ; Maj+↓ : cinq cases (250) ; une Transform, une étape chacune", () => {
+      const s = magnetSetup("squares", 50);
+      const a = s.addRect();
+      s.sel().setSelection([a]);
+      expect(s.corner(a)).toEqual([100, 100]);
+      press(s, "ArrowRight");
+      expect(s.corner(a)).toEqual([150, 100]);
+      press(s, "ArrowDown", { shiftKey: true });
+      expect(s.corner(a)).toEqual([150, 350]);
+      press(s, "ArrowLeft");
+      press(s, "ArrowUp");
+      expect(s.corner(a)).toEqual([100, 300]);
+      s.engine.undo();
+      s.engine.undo();
+      s.engine.undo();
+      expect(s.corner(a)).toEqual([150, 100]);
+      s.engine.undo();
+      expect(s.corner(a)).toEqual([100, 100]);
+    });
+
+    it("OG73 aimant : aimant coupé (grid.snap faux) : 1 px et 5 px, comme avant ; Alt tenue : 1 px", () => {
+      const off = magnetSetup("squares", 50, false);
+      const a = off.addRect();
+      off.sel().setSelection([a]);
+      press(off, "ArrowRight");
+      expect(off.corner(a)).toEqual([101, 100]);
+      press(off, "ArrowDown", { shiftKey: true });
+      expect(off.corner(a)).toEqual([101, 105]);
+      const alt = magnetSetup("squares", 50);
+      const b = alt.addRect();
+      alt.sel().setSelection([b]);
+      expect(alt.engine.key(key("Alt"))).toBe(false);
+      press(alt, "ArrowRight");
+      expect(alt.corner(b)).toEqual([101, 100]);
+      alt.engine.releaseKeys();
+      press(alt, "ArrowRight");
+      expect(alt.corner(b)).toEqual([150, 100]);
+    });
+
+    it("OG73 aimant : Ctrl+D aimanté : copie à (+50, +50), choisie, une étape ; aimant coupé : (+10, +10)", () => {
+      const s = magnetSetup("squares", 50);
+      const a = s.addRect();
+      s.sel().setSelection([a]);
+      press(s, "d", { ctrlKey: true });
+      const sel = s.engine.state().selection;
+      expect(sel).toHaveLength(1);
+      const copy = sel[0] ?? "";
+      expect(copy).not.toBe(a);
+      expect(s.corner(copy)).toEqual([150, 150]);
+      expect(s.corner(a)).toEqual([100, 100]);
+      s.engine.undo();
+      expect(s.doc.element(copy)).toBeNull();
+      const off = magnetSetup("squares", 50, false);
+      const b = off.addRect();
+      off.sel().setSelection([b]);
+      press(off, "d", { ctrlKey: true });
+      expect(off.corner(off.engine.state().selection[0] ?? "")).toEqual([110, 110]);
+    });
+
+    it("OG73 aimant : après Ctrl+D, → → déplace la copie de deux cases, coins sur les nœuds", () => {
+      const s = magnetSetup("squares", 50);
+      const a = s.rectAt(103, 97);
+      s.sel().setSelection([a]);
+      press(s, "ArrowRight");
+      expect(s.corner(a)).toEqual([150, 100]);
+      press(s, "d", { ctrlKey: true });
+      const copy = s.engine.state().selection[0] ?? "";
+      expect(copy).not.toBe(a);
+      expect(s.corner(copy)).toEqual([200, 150]);
+      press(s, "ArrowRight");
+      press(s, "ArrowRight");
+      expect(s.corner(copy)).toEqual([300, 150]);
+      expect(s.corner(a)).toEqual([150, 100]);
+    });
+
+    it("OG73 aimant : lignes aimantées : → 1 px, ↓ ligne voisine", () => {
+      const s = magnetSetup("lines", 40);
+      const a = s.rectAt(100, 240);
+      s.sel().setSelection([a]);
+      press(s, "ArrowRight");
+      expect(s.corner(a)).toEqual([101, 240]);
+      press(s, "ArrowRight", { shiftKey: true });
+      expect(s.corner(a)).toEqual([106, 240]);
+      press(s, "ArrowDown");
+      expect(s.corner(a)).toEqual([106, 280]);
+      press(s, "ArrowUp", { shiftKey: true });
+      expect(s.corner(a)).toEqual([106, 80]);
+    });
+
+    it("OG73 aimant : isométrique : → → ← ← en zigzag depuis la rangée de départ, ↓ d'un pas, Ctrl+D droite puis bas", () => {
+      // Le patron écarté, un pas fixe (s·√3/2, 0) puis `snapDelta`, tombe à mi-chemin de deux nœuds : jamais ce zigzag.
+      const sp = 40;
+      const h = (sp * Math.sqrt(3)) / 2;
+      const s = magnetSetup("isometric", sp);
+      const a = s.rectAt(0, 0);
+      s.sel().setSelection([a]);
+      const at = (x: number, y: number): void => {
+        const [cx, cy] = s.corner(a);
+        expect(cx).toBeCloseTo(x, 6);
+        expect(cy).toBeCloseTo(y, 6);
+      };
+      press(s, "ArrowRight");
+      at(h, sp / 2);
+      press(s, "ArrowRight");
+      at(2 * h, 0);
+      press(s, "ArrowLeft");
+      at(h, sp / 2);
+      press(s, "ArrowLeft");
+      at(0, 0);
+      press(s, "ArrowDown");
+      at(0, sp);
+      press(s, "d", { ctrlKey: true });
+      const [cx, cy] = s.corner(s.engine.state().selection[0] ?? "");
+      expect(cx).toBeCloseTo(h, 6);
+      expect(cy).toBeCloseTo(sp + sp / 2 + sp, 6);
+    });
+
+    it("OG73 aimant : isométrique : après l'annulation d'un ↓, → repart de la rangée lue, jamais d'une rangée périmée", () => {
+      const sp = 40;
+      const h = (sp * Math.sqrt(3)) / 2;
+      const s = magnetSetup("isometric", sp);
+      const a = s.rectAt(0, 0);
+      s.sel().setSelection([a]);
+      press(s, "ArrowDown");
+      s.engine.undo();
+      expect(s.corner(a)).toEqual([0, 0]);
+      press(s, "ArrowRight");
+      const [cx, cy] = s.corner(a);
+      expect(cx).toBeCloseTo(h, 6);
+      expect(cy).toBeCloseTo(sp / 2, 6);
+    });
   });
 
   describe("Glisser une copie (OG23, T11)", () => {
@@ -4138,5 +4426,38 @@ describe("OG71 : moteur et Tracé sur grille", () => {
     engine.setTool("trace");
     engine.setTool("pen");
     expect(log).toContain("trace.leave tool");
+  });
+});
+
+describe("OG73 Pot : clavier", () => {
+  const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
+  function potEngine(withFill: boolean) {
+    const doc = fakeCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      ...(withFill ? { fill: (ctx, color) => createFillTool(ctx, color, (t) => t.length * 10) } : {}),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [lvl] } });
+    engine.setTool("fill");
+    return { doc, engine, page };
+  }
+  it("OG73 Pot : flèche puis Espace jouent la case avant l'espace de déplacement", () => {
+    const { doc, engine, page } = potEngine(true);
+    expect(engine.key(key("ArrowRight"))).toBe(true);
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(false);
+    expect(doc.elementIdsOfKind(page, "fill")).toHaveLength(1);
+    engine.undo();
+    expect(doc.elementIdsOfKind(page, "fill")).toHaveLength(0);
+  });
+  it("OG73 Pot : Pot inerte : Espace reste l'espace tenu", () => {
+    const { engine } = potEngine(false);
+    expect(engine.key(key("ArrowRight"))).toBe(false);
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(true);
   });
 });

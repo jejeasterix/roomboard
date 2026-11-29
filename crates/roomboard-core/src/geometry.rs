@@ -226,6 +226,8 @@ pub(crate) struct Geom {
     pub outline: Rc<[f32]>,
     /// Anneaux locaux d'un `fill` (C8, Q13), extérieur d'abord ; vide pour tout autre genre.
     pub rings: Vec<Vec<f32>>,
+    /// OG73 (D13) : `fill` marqué `cells` (cases coloriées, peintes sous tout) ; faux pour tout autre élément.
+    pub cells: bool,
 }
 
 impl Geom {
@@ -265,7 +267,14 @@ impl Document {
             ),
             Form::Fill(f) => {
                 let rings = f.rings_f32();
-                (rings.first()?.clone().into(), rings)
+                // OG73 (B1) : un ensemble de cases a pour boîte celle de tous ses anneaux, (0, 0)-(w, h) en local
+                // (`fill_fields`), et non sa première case ; la collision, elle, suit les anneaux (`fill_hit`).
+                let outline = if f.cells {
+                    box_polygon(f.w, f.h)
+                } else {
+                    rings.first()?.clone()
+                };
+                (outline.into(), rings)
             }
             Form::Boxed { w, h, .. } => (box_polygon(*w, *h).into(), Vec::new()),
         };
@@ -274,6 +283,7 @@ impl Document {
             transform: *form.transform(),
             outline,
             rings,
+            cells: matches!(&form, Form::Fill(f) if f.cells),
         })
     }
 }
