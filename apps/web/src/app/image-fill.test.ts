@@ -206,9 +206,9 @@ describe("file du pot (C6b, DAB2, B13, B14)", () => {
     const w = world();
     createFillQueue(w.deps).submit(at(), w.run);
     await flush();
-    w.jobs[0]?.reject(new Error("module des pixels indisponible"));
+    w.jobs[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
-    expect([lastReport(w), w.states.at(-1), w.writes.length]).toEqual([fillFailure("module des pixels indisponible"), "echec", 0]);
+    expect([lastReport(w), w.states.at(-1), w.writes.length]).toEqual([fillFailure("module de calcul de l'image indisponible"), "echec", 0]);
     const v = world();
     const { runner: _unused, ...noRunner } = v.deps;
     createFillQueue(noRunner).submit(at(), v.run);

@@ -27,7 +27,7 @@ export interface LibraryPanelProps {
 const keywordsOf = (s: string): string[] => s.split(",").map((k) => k.trim()).filter((k) => k !== "");
 
 /** K5 (H2-4) : pastille du type lu ; type inconnu : « ? », jamais un type inventé. */
-const KIND_BADGES: Readonly<Record<ResourceKind, string>> = { grid: "Grille", fragment: "Objets" };
+const KIND_BADGES: Readonly<Record<ResourceKind, string>> = { grid: "Grille", fragment: "Éléments" };
 
 function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: LibraryPanelProps["place"]; remove(entry: ResourceEntry): void; showFolder?: boolean }): JSX.Element {
   // Vignette lue une fois par entrée (une entrée relue par `refresh` est une nouvelle carte) ; l'URL d'objet est révoquée

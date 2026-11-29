@@ -43,8 +43,8 @@
       },
       {
         "ext": ["rbitem"],
-        "name": "Objet RoomBoard",
-        "description": "Objet RoomBoard",
+        "name": "Élément RoomBoard",
+        "description": "Élément RoomBoard",
         "mimeType": "application/x-roomboard-item",
         "role": "Editor"
       },

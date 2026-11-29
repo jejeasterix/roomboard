@@ -979,7 +979,7 @@ describe("espace de travail — C3", () => {
   it("pasteItems : enveloppe plus récente → avis, rien inséré, pris", async () => {
     const ws = await setupWorkspace();
     expect(await ws.pasteItems("newer")).toBe(true);
-    expect(shell.notify).toHaveBeenCalledWith("objets copiés par une version plus récente de RoomBoard : mettez RoomBoard à jour");
+    expect(shell.notify).toHaveBeenCalledWith("éléments copiés par une version plus récente de RoomBoard : mettez RoomBoard à jour");
     expect(strokes(ws.active())).toBe(0);
   });
 

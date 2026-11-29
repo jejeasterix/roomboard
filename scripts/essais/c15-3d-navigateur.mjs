@@ -246,7 +246,7 @@ async function scenario(page, url, { captures, tmp, noWebgl, file }) {
       throw e;
     });
     const msg = await page.$eval('[data-model3d="message"]', (e) => e.textContent ?? "");
-    check(msg.includes("3D indisponible sur ce poste : l'objet garde son image"), `S5 : message « ${msg} »`);
+    check(msg.includes("3D indisponible sur ce poste : le modèle garde son image"), `S5 : message « ${msg} »`);
     await dropFile(page, "#stage", "cube.glb", cube, "model/gltf-binary", [700, 500]);
     await elements(7, "S5 : GLB déposé sans WebGL, 7 éléments");
     await messageSeen("3D indisponible sur ce poste");

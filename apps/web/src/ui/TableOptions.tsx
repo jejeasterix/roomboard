@@ -37,7 +37,7 @@ const BORDER_WIDTHS: readonly RadioOption<string>[] = WIDTH_OPTIONS;
 /** Alt+F bascule : raccourci du groupe (`shortcut` de `RadioChoices`), jamais d'un segment. */
 const FIT_OPTIONS: readonly RadioOption<"grow" | "shrink">[] = [
   { value: "grow", label: "Agrandir la case" },
-  { value: "shrink", label: "Rétrécir l'objet" },
+  { value: "shrink", label: "Rétrécir l'élément" },
 ];
 
 export function TableSection(props: {
@@ -55,7 +55,7 @@ export function TableSection(props: {
   const bodies: Readonly<Record<TableSectionKey, () => JSX.Element>> = {
     tableObjects: () => (
       <div class="rb-opt-stack">
-        <RadioChoices keepFocus name="tableFit" label="Objets dans les cases" look="segment" options={FIT_OPTIONS} valueAttr="data-option-value"
+        <RadioChoices keepFocus name="tableFit" label="Éléments dans les cases" look="segment" options={FIT_OPTIONS} valueAttr="data-option-value"
           shortcut={buttonShortcut("table-fit")} value={fit()} choose={(v) => { if (v !== fit()) props.host.act("fit-toggle"); }} />
         <IconButton keepFocus icon={null} label="Ajuster au contenu" shortcut={buttonShortcut("table-fit-content")}
           attrs={{ "data-table-option": "fit-content", class: "rb-opt-btn rb-opt-wide" }} onPress={() => props.host.act("fit-content")}>

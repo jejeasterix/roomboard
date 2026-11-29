@@ -443,16 +443,16 @@ export async function buildBoardDocument(
 const EXPORT_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["table", "tableau non exporté", "tableaux non exportés"],
   ["media", "vidéo ou son non exporté", "vidéos ou sons non exportés"],
-  ["model3d", "objet 3D non exporté", "objets 3D non exportés"],
+  ["model3d", "modèle 3D non exporté", "modèles 3D non exportés"],
   ["fill", "zone remplie au pot non exportée", "zones remplies au pot non exportées"],
-  ["unknown", "objet inconnu non exporté", "objets inconnus non exportés"],
+  ["unknown", "élément inconnu non exporté", "éléments inconnus non exportés"],
   ["backdrop", "fond PDF non exporté", "fonds PDF non exportés"],
   ["backdropImage", "fond image non exporté", "fonds image non exportés"],
   ["params", "réglage d'image non exporté (image d'origine écrite)", "réglages d'image non exportés (images d'origine écrites)"],
   ["arrow", "flèche écrite en ligne (.ubz)", "flèches écrites en lignes (.ubz)"],
   ["bent", "flèche à plusieurs points écrite sans pointe", "flèches à plusieurs points écrites sans pointe"],
   ["closedFill", "losange ou forme libre rempli exporté sans fond", "losanges ou formes libres remplis exportés sans fond"],
-  ["outside", "objet hors du cadre (coordonnées négatives ou au-delà de 1 920)", "objets hors du cadre (coordonnées négatives ou au-delà de 1 920)"],
+  ["outside", "élément hors du cadre de la page (à gauche, en haut ou à droite)", "éléments hors du cadre de la page (à gauche, en haut ou à droite)"],
 ];
 const EXT_OF_MIME: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/svg+xml": "svg" };
 const PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent"] as const;

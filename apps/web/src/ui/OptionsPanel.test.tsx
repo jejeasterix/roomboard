@@ -836,7 +836,7 @@ describe("OptionsPanel (OG34) : sections Média et Objet 3D en accordéon", () =
     const { container } = mount({ tool: "select", selection: [model], model3d: () => <div data-model3d-bar>barre</div> });
     const sec = container.querySelector('[data-option="model3d"]')!;
     expect(sec.hasAttribute("data-open")).toBe(true);
-    expect(sec.querySelector('[data-option-head="model3d"]')!.textContent).toContain("Objet 3D");
+    expect(sec.querySelector('[data-option-head="model3d"]')!.textContent).toContain("Modèle 3D");
     expect(sec.querySelector(".rb-opt-body [data-model3d-bar]")).not.toBeNull();
   });
 });
