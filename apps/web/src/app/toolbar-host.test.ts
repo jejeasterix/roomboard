@@ -382,3 +382,11 @@ describe("barre : Modifier dans l'application d'origine (C16, O19)", () => {
     expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("edit-original")).not.toThrow();
   });
 });
+
+describe("OH15 : les Dés", () => {
+  it("ACTIONS.dice ouvre la fenêtre des Dés par chance(\"dice\")", () => {
+    const chance = vi.fn();
+    ACTIONS["dice"]!({ chance } as unknown as HostTargets);
+    expect(chance.mock.calls).toEqual([["dice"]]);
+  });
+});
