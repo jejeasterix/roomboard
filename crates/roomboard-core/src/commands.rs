@@ -17,7 +17,6 @@ use crate::element::{
     group_to_any, invert, look_fields, out_bytes, out_f64, out_string, out_transform,
     read_backdrop, read_group, read_style, style_fields, transform_to_any, Look, PageLayout,
     RawBackdrop, StrokeStyle, Transform, FIT_WIDTH, IDENTITY, INFINITE_MODE, LOOK_KEYS,
-    PAGE_HEIGHT, PORTRAIT_HEIGHT,
 };
 use crate::grid::{self, GridInput};
 use crate::ink::erase::erase_with;
@@ -1842,7 +1841,7 @@ impl Document {
         }))
     }
 
-    /// Paysage et Portrait : `mode` retiré s'il vaut `"infinite"` (valeur inconnue gardée, U3) et hauteur écrite ;
+    /// Paysage, Portrait et 4:3 : `mode` retiré s'il vaut `"infinite"` (valeur inconnue gardée, U3) et hauteur écrite ;
     /// Infini : `mode` écrit, hauteur gardée (décision 6). Même disposition : aucune étape (D38).
     fn cmd_set_page_mode(
         &mut self,
@@ -1859,10 +1858,7 @@ impl Document {
                 out_f64(m.get(&txn, "height")),
             )
         };
-        let target_h = match layout {
-            PageLayout::Portrait => PORTRAIT_HEIGHT,
-            _ => PAGE_HEIGHT,
-        };
+        let target_h = layout.height();
         let same = match layout {
             PageLayout::Infinite => infinite,
             _ => !infinite && height == Some(target_h),
@@ -2341,6 +2337,7 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::element::{FOUR_THREE_HEIGHT, PORTRAIT_HEIGHT};
     use crate::ink::points::{to_flat, InkPoint};
 
     fn pen() -> StrokeStyle {
@@ -2702,6 +2699,41 @@ pub(crate) mod tests {
         assert_eq!(i.page(&first(&i)).expect("page").mode, "infinite");
         let b = Document::blank_with(None);
         assert_eq!(raw_mode(&b, &first(&b)), None);
+    }
+
+    /// OH72 : page 4:3 (Écran 4:3, page SMART) : largeur gardée, hauteur 1 440, `mode` jamais écrit ; une étape, et
+    /// le retour en Paysage rend 1 080.
+    #[test]
+    fn page_mode_four_three_writes_1440() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let n = writes(&d);
+        set_mode(&mut d, &p, PageLayout::FourThree);
+        assert_eq!(n.since(), 1, "une commande = une transaction");
+        let v = d.page(&p).expect("page");
+        assert_eq!((v.mode.as_str(), v.width, v.height), ("page", 1920.0, 1440.0));
+        assert_eq!(FOUR_THREE_HEIGHT, 1440.0);
+        assert_eq!(raw_mode(&d, &p), None, "absent = Page : jamais écrit");
+        let n = writes(&d);
+        set_mode(&mut d, &p, PageLayout::FourThree);
+        assert_eq!(n.since(), 0, "D38 : même disposition, aucune étape");
+        set_mode(&mut d, &p, PageLayout::Landscape);
+        assert_eq!(d.page(&p).expect("page").height, 1080.0);
+        assert!(d.undo());
+        assert_eq!(d.page(&p).expect("page").height, 1440.0);
+        let added = d
+            .apply(Command::AddPage {
+                after: Some(p),
+                mode: Some(PageLayout::FourThree),
+            })
+            .expect("ajout")
+            .pages[0]
+            .clone();
+        assert_eq!(d.page(&added).expect("page").height, 1440.0);
+        let b = Document::blank_with(Some(PageLayout::FourThree));
+        assert_eq!(b.page(&first(&b)).expect("page").height, 1440.0);
+        assert_eq!(PageLayout::parse("four-three"), Some(PageLayout::FourThree));
+        assert_eq!(PageLayout::FourThree.as_str(), "four-three");
     }
 
     #[test]

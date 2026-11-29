@@ -20,7 +20,7 @@ use crate::element::{
     read_backdrop, read_cell_link, read_group, read_image, read_style, read_unknown, unknown_view,
     ElementView, FillView, PageLayout, PageView, ShapeView, StrokeStyle, TextView,
     DEFAULT_BACKGROUND, FIT_WIDTH, INFINITE_MODE, PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND,
-    PORTRAIT_HEIGHT, SCHEMA,
+    SCHEMA,
 };
 use crate::grid::{self, GridLines, GridView};
 use crate::history::History;
@@ -97,8 +97,8 @@ fn roots(doc: &Doc) -> (MapRef, ArrayRef, MapRef) {
     )
 }
 
-/// Page neuve à `index` : Portrait porte `PORTRAIT_HEIGHT`, Infini `mode = "infinite"` ; `None` et Paysage
-/// n'écrivent jamais `mode` (absent = Page).
+/// Page neuve à `index` : Portrait porte `PORTRAIT_HEIGHT`, 4:3 `FOUR_THREE_HEIGHT`, Infini `mode = "infinite"` ;
+/// `None` et Paysage n'écrivent jamais `mode` (absent = Page).
 pub(crate) fn insert_page(
     pages: &ArrayRef,
     txn: &mut TransactionMut,
@@ -106,11 +106,7 @@ pub(crate) fn insert_page(
     layout: Option<PageLayout>,
 ) -> String {
     let id = yrs::uuid_v4();
-    let height = if layout == Some(PageLayout::Portrait) {
-        PORTRAIT_HEIGHT
-    } else {
-        PAGE_HEIGHT
-    };
+    let height = layout.map_or(PAGE_HEIGHT, PageLayout::height);
     let mut fields = vec![
         ("id", In::from(id.clone())),
         ("width", In::from(PAGE_WIDTH)),
