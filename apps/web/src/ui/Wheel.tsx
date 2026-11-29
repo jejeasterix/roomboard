@@ -107,7 +107,7 @@ export function Wheel(props: WheelProps): JSX.Element {
   };
   const seg = (): number => 360 / Math.max(1, parts().length);
   return (
-    <svg class="rb-wheel" viewBox="-110 -110 220 220" role="button" tabIndex={0} aria-label="Lancer la roue" data-wheel
+    <svg class="rb-wheel" viewBox="-110 -110 220 220" role="button" tabindex="0" aria-label="Lancer la roue" data-wheel
       data-turning={turning() ? "1" : "0"} on:pointerdown={onDown} on:keydown={onKey}>
       <g style={{ transform: `rotate(${angle()}deg)`, transition: ms() > 0 ? `transform ${ms()}ms cubic-bezier(0.17, 0.67, 0.21, 1)` : "none" }}>
         <For each={parts()}>

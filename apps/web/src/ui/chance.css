@@ -31,3 +31,7 @@
 .rb-draw-result { display: block; min-block-size: 80px; text-align: center; font-size: 64px; font-weight: 700; line-height: 80px; overflow-wrap: anywhere; color: var(--rf-navy-900); }
 .rb-draw-actions { display: flex; flex-wrap: wrap; gap: var(--rf-space-sm, 8px); }
 .rb-cw .rb-draw-go { background: var(--rf-navy-500); border-color: var(--rf-navy-500); color: #ffffff; font-weight: 600; }
+.rb-wheel { display: block; inline-size: min(320px, 100%); margin-inline: auto; touch-action: none; cursor: pointer; }
+.rb-wheel:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: 4px; border-radius: 50%; }
+.rb-wheel-pointer { fill: var(--rf-navy-900); }
+@media (prefers-reduced-motion: reduce) { .rb-wheel g { transition: none !important; } }
