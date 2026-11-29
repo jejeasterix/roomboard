@@ -723,7 +723,7 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
   it("OH67 D8b : tableau sans colonne, ou d'épaisseur nulle : compté illisible", async () => {
     const r = await buildBoardDocument(fakeCore, onePage([{ ...TABLE, cols: [], cells: [] }, { ...TABLE, width: 0 }]), new Map(), deps());
     expect(viewsOf(r.doc)).toEqual([]);
-    expect(r.warnings).toEqual(["page 1 : 2 objets illisibles ignorés"]);
+    expect(r.warnings).toEqual(["page 1 : 2 éléments illisibles ignorés"]);
   });
   it("OH67 H5 : copie .iwb d'un document né d'un tableau importé : « 1 tableau non exporté »", async () => {
     const r = await buildBoardDocument(fakeCore, onePage([TABLE]), new Map(), deps());
