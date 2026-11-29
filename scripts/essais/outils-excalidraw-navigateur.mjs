@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, sha256, stageBox, VIEWPORT, zipEntries } from "./commun.mjs";
+import { DIST, Echec, frames, gitSha, item, keysText, loadPlaywright, ROOT, serve, sha256, stageBox, VIEWPORT, zipEntries } from "./commun.mjs";
 import { attr, BIN, choose, doubleTouch, newPage, OPT, opt, pressed, press, readState, saved, tapAt, tapStage, touchDrag, touchDragWithLateFinger, useTool, waitAttr } from "./gestes.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
@@ -101,7 +101,7 @@ const polyline = (e) => {
   return [p0, ...mid, p1];
 };
 const undo = async (page) => {
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await frames(page);
 };
 const [bx, by] = [0, 0];
@@ -202,7 +202,7 @@ async function s2(browser, base, tmp) {
   // Enregistrer, rouvrir (Ctrl+O) : mêmes points, même type, mêmes liaisons.
   const f0 = key(arrows(s.elements));
   const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Control+o");
+  await page.keyboard.press("ControlOrMeta+o");
   await (await chooser).setFiles(s.file);
   await page.waitForTimeout(1200);
   await frames(page);
@@ -223,7 +223,7 @@ async function s2octets(browser, base, tmp) {
   if (r.status !== 0) throw new Echec(`CLI run --new : code ${r.status} ${r.stderr}${r.stdout}`);
   const { ctx, page, errors } = await newPage(browser, base);
   const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Control+o");
+  await page.keyboard.press("ControlOrMeta+o");
   await (await chooser).setFiles(f);
   await page.waitForTimeout(1200);
   await frames(page);
@@ -312,7 +312,7 @@ async function s4(browser, base, tmp) {
   {
     const { ctx, page, errors } = await poseAB(browser, base, tmp, "s4a-avant");
     await tool(page, "arrow");
-    await mouseDrag(page, [A[2], 300], [B[0], 300], { mods: ["Control"] });
+    await mouseDrag(page, [A[2], 300], [B[0], 300], { mods: ["ControlOrMeta"] });
     let s = await saved(page, tmp, "s4a-ctrl.roomboard");
     const f = arrows(s.elements)[0];
     lire("S4.ctrl.free", f.shape.start === undefined && f.shape.end === undefined ? 1 : 0);
@@ -335,7 +335,7 @@ async function s4(browser, base, tmp) {
     await tool(page, "select");
     await mouseClick(page, [630, 300]);
     await waitAttr(page, "data-selection", "1");
-    await page.keyboard.press("Control+Enter");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await waitNonEmpty(page, "data-line-edit");
     check(true, "S4 : flèche sélectionnée, Ctrl+Entrée ouvre « Modifier les points »");
     await mouseDrag(page, MID, [MID[0], MID[1] - 70]);
@@ -371,7 +371,7 @@ async function s4(browser, base, tmp) {
     await page.mouse.click(1200, 800); // vide : rien de sélectionné
     await mouseDrag(page, [420, 200], [1000, 420]);
     await waitAttr(page, "data-selection", "3");
-    await page.keyboard.press("Control+d");
+    await page.keyboard.press("ControlOrMeta+d");
     await page.waitForTimeout(500);
     let s = await saved(page, tmp, "s4c-copie.roomboard");
     const fl = arrows(s.elements);
@@ -383,7 +383,7 @@ async function s4(browser, base, tmp) {
     await mouseClick(page, [1200, 800]);
     await mouseClick(page, [630, 300]);
     await waitAttr(page, "data-selection", "1");
-    await page.keyboard.press("Control+d");
+    await page.keyboard.press("ControlOrMeta+d");
     await page.waitForTimeout(500);
     s = await saved(page, tmp, "s4c-seule.roomboard");
     const libres = arrows(s.elements).filter((f) => f.shape.start === undefined && f.shape.end === undefined);
@@ -406,9 +406,9 @@ async function s4(browser, base, tmp) {
     check(f.shape.start === undefined && f.shape.end === undefined, "S4 : liaison coupée, la flèche tirée sur B reste libre");
     await page.keyboard.press("?");
     await page.waitForSelector('[data-panel="aide"]', { state: "visible", timeout: 15000 });
-    for (const [id, titre, touche] of [["line-edit", /Modifier les points/, /Ctrl\+Entrée/], ["linked-node", /Objet relié/, /Alt\+Maj/], ["no-binding", /Flèche sans liaison/, /Ctrl/]]) {
+    for (const [id, titre, touche] of [["line-edit", /Modifier les points/, keysText("Ctrl+Entrée")], ["linked-node", /Objet relié/, keysText("Alt+Maj+")], ["no-binding", /Flèche sans liaison/, "Ctrl tenu"]]) {
       const t = (await page.locator(`[data-panel="aide"] [data-shortcut-id="${id}"]`).innerText()).replace(/\s+/g, " ");
-      check(titre.test(t) && touche.test(t), `S4 : l'Aide liste « ${t} »`);
+      check(titre.test(t) && t.includes(touche), `S4 : l'Aide liste « ${t} »`);
     }
     await page.keyboard.press("Escape");
     check(errors.length === 0, "S4 : aucune erreur dans la page (interrupteur, Aide)");
@@ -618,7 +618,7 @@ async function s9(browser, base, tmp) {
     await tool(page, "select");
     await mouseClick(page, [860, 300]);
     await waitAttr(page, "data-selection", "1");
-    await page.keyboard.press("Control+Enter");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await waitNonEmpty(page, "data-line-edit");
     let s = await saved(page, tmp, "s9-ferme.roomboard");
     check(closedLines(s.elements).length === 1 && vertices(closedLines(s.elements)[0]) === 4, "S9 : losange sélectionné à la souris, Ctrl+Entrée : ligne fermée à 4 sommets");

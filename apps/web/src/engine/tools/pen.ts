@@ -7,7 +7,7 @@
 import type { CellLink, StrokeBuilderApi, StrokeStyle } from "../../core/api";
 import { cellContaining } from "../table-geom";
 import { lookFrom, type Look } from "../../core/look";
-import type { ItemStyle } from "../item-style";
+import type { InkFade, ItemStyle } from "../item-style";
 import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
@@ -17,6 +17,8 @@ import type { GestureTool, LivePart, ToolContext } from "./tool";
 interface LiveStroke {
   readonly page: string;
   readonly style: StrokeStyle;
+  /** T9 (M2, cadrage #5) : effacement lu au début du trait, comme la couleur. */
+  readonly fade: InkFade;
   /** OG11 : transparence du style courant, figée au début du trait (le stylo n'a ni tirets, ni tracé, ni angles). */
   readonly look: Look | undefined;
   readonly builder: StrokeBuilderApi;
@@ -35,7 +37,7 @@ const EMPTY = new Float32Array(0);
 const NONE: ReadonlySet<string> = new Set<string>();
 
 /** OG11 : le style courant (`ItemStyle`) ; un style de stylo seul (couleur, épaisseur) vaut opaque. */
-export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Partial<Pick<ItemStyle, "opacity" | "variability">>): GestureTool {
+export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Partial<Pick<ItemStyle, "opacity" | "variability" | "inkFade">>): GestureTool {
   const strokes = new Map<number, LiveStroke>();
   let pressureVaries = false;
 
@@ -91,6 +93,7 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
       const l: LiveStroke = {
         page: ctx.page(),
         style: st,
+        fade: cur.inkFade ?? "off",
         look: lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: cur.opacity ?? 100, variability: cur.variability }, null),
         builder: ctx.doc.newStrokeBuilder(st, cur.variability === "constant"),
         all: [],
@@ -115,6 +118,17 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
       const l = strokes.get(pointerId);
       if (!l) return;
       strokes.delete(pointerId);
+      // OH12 (#17, #18) : stylo éphémère : même contour que l'encre, passé au module d'effacement ; jamais de CommitStroke
+      // (ni version du document ni étape d'annulation). Sans module (annotation du bureau), le trait s'écrit.
+      if (l.fade !== "off" && ctx.fading !== undefined) {
+        if (how !== "abort" && l.all.length >= 3) {
+          l.ahead = EMPTY; // contour sans les points prédits
+          flush(l);
+          ctx.fading.keep(l.outline, l.style.color, l.fade, ctx.now?.() ?? performance.now(), l.look?.opacity ?? 100);
+        }
+        l.builder.free();
+        return;
+      }
       l.builder.free();
       if (how === "abort" || l.all.length < 3) return;
       // T8 (D10) : la case n'est cherchée qu'ici, au relâché (jamais pendant le tracé : chemin de l'encre intact).

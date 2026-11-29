@@ -238,12 +238,12 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
   it("design-l2 L2-4 : menu, historique, panneaux et pages de defaut", () => {
     expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
     // OG69 (G4) : « Afficher la grille » à côté d'« Ajuster la page ».
-    expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle"]);
+    expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
     expect(flat("defaut", "panneaux")).toEqual(["library", "profiles"]);
     expect(flat("defaut", "pages")).toEqual(["page-add", "page-duplicate", "page-remove"]);
   });
   it("design-l2 L2-4, H1 : simple : outils et pages inchangés, pages en îlot", () => {
-    expect(flat("simple", "outils")).toEqual(["pen", "eraser", "hand", "sep-1", "undo", "redo", "sep-2", "fit-page", "profiles", "settings", "backgrounds", "desktop-annotation", "page-prev", "page-number", "page-next"]);
+    expect(flat("simple", "outils")).toEqual(["pen", "eraser", "hand", "sep-1", "undo", "redo", "sep-2", "fit-page", "profiles", "settings", "backgrounds", "desktop-annotation", "class-tools", "page-prev", "page-number", "page-next"]);
     expect(flat("simple", "pages")).toEqual(["page-add", "page-duplicate", "page-remove", "page-insert-file", "export-pdf", "export-iwb", "export-ubz"]);
   });
   it("design-l2 L2-3 : rôles tools, menu, history, panels, pages, annotation ; ids uniques dans le profil", () => {
