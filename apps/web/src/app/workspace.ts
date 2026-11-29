@@ -21,7 +21,7 @@ import {
   type FileController,
   type FileKey,
 } from "../platform/controller";
-import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame } from "../engine/page";
+import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
 import type { PdfEngine } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
@@ -421,6 +421,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     measure: () => t.board.measure,
     textStyle: () => t.board.engine.textStyle(),
     run: (cmd) => t.board.engine.run(cmd),
+    // OG92 : page neuve d'une feuille de classeur, au format de la page `after`, sans la montrer.
+    addPage: (after) => {
+      const v = t.board.doc.page(after);
+      return t.board.engine.run({ type: "AddPage", after, ...(v !== null ? { mode: pageLayoutOf(v) } : {}) })?.pages[0] ?? null;
+    },
     // Z10 : le `.rbitem` déposé s'insère dans cet onglet ; refus déjà dit par `fragments`.
     insertFragment: async (rbitem, at, index, name) => (await fragments.insertResource(t, rbitem, baseName(name), at, index)) === "inserted",
   });

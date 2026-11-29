@@ -2,8 +2,8 @@
  * Documents Office (C16, O1 à O4, O14, O25) : `office` (coque : conversion en PDF par LibreOffice ou Microsoft Office,
  * puis ouverture comme un PDF, l'original gardé) et `office-web` (web, iPad : « exportez en PDF depuis Office »). Reconnus
  * par l'extension ET l'en-tête : ZIP pour OOXML et ODF, CFB pour `.doc`, `.xls`, `.ppt` (U23). Placés avant `sheet` dans
- * le registre : sur le web, `.xlsx` et `.xlsm` restent au classeur (C10b) ; dans la coque, ils sont convertis, avec repli
- * sur le classeur sans convertisseur ou sans chemin.
+ * le registre : sur le web, les classeurs (`.xlsx`, `.xlsm`, `.ods`, `.xls`, `isSheetName`, OG92) restent au classeur
+ * (C10b) ; dans la coque, ils sont convertis, avec repli sur le classeur sans convertisseur ou sans chemin.
  */
 import { OFFICE_IMPORT_EXTENSIONS, type DroppedFile } from "./files";
 import { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, type ImportContext, type ImportHandler, type ImportOutcome } from "./import-handler";

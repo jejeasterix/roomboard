@@ -1,9 +1,12 @@
-//! Première feuille d'un classeur `.xlsx` en valeurs (U35, F22 à F24, C10b, DAB4) : `calamine` (MIT), lecteur `Xlsx`
-//! seul, lecture en flux. Garde contre une bombe ZIP : toute entrée de l'archive refusée au-delà de 64 Mio décompressés
-//! déclarés, et leur somme au-delà de 256 Mio (PC3). Première feuille visible ; 64 lignes gardées à partir de la première non vide, 64 colonnes à partir
-//! de la première non vide parmi elles, la suite comptée pour le message (F22) ; rectangle utilisé ; fusions gardées si
-//! entièrement dedans ; valeurs calculées en texte français (F24) ; textes coupés à 2 000 caractères. Servie dans un
-//! Worker jetable par `roomboard-formats-wasm` (un `panic` n'atteint pas l'instance qui enregistre, DAB4).
+//! Classeur en tableaux (U35, F22 à F24, C10b, DAB4, OG92) : `calamine` (MIT). `.xlsx` / `.xlsm` lus en flux avec
+//! leurs styles (fond plein, gras, italique, souligné, couleur du texte, alignement), fusions et largeurs de colonnes
+//! (`sheet_cols`) ; `.xls` et `.ods` en valeurs (fusions du `.xls` gardées). Valeurs des formules : celles en cache,
+//! RoomBoard ne calcule pas. Garde contre une bombe ZIP : toute entrée de l'archive refusée au-delà de 64 Mio
+//! décompressés déclarés, et leur somme au-delà de 256 Mio (PC3). Chaque feuille de calcul visible et non vide, dans
+//! l'ordre, 20 au plus (`MAX_SHEETS`) ; par feuille, 64 lignes gardées à partir de la première non vide, 64 colonnes à
+//! partir de la première non vide parmi elles, la suite comptée pour le message (F22) ; rectangle utilisé ; fusions
+//! gardées si entièrement dedans ; valeurs calculées en texte français (F24) ; textes coupés à 2 000 caractères. Servie
+//! dans un Worker jetable par `roomboard-formats-wasm` (un `panic` n'atteint pas l'instance qui enregistre, DAB4).
 use std::io::Cursor;
 
 use calamine::{DataRef, Dimensions, ExcelDateTime, Reader, SheetVisible, Xlsx};
@@ -14,13 +17,16 @@ use roomboard_core::table::MAX_TABLE_LINES;
 pub const MAX_PART_BYTES: u64 = 64 * 1024 * 1024;
 /// Caractères gardés d'une cellule (F22, HB-13), suivis de « … ».
 pub const MAX_CELL_CHARS: usize = 2000;
-pub const EMPTY_SHEET: &str = "la première feuille est vide";
+pub const EMPTY_SHEET: &str = "le classeur est vide";
 pub const TOO_BIG: &str = "classeur trop gros pour un import en valeurs";
 
 /// Feuille lue : `rows × cols` textes en rangées bout à bout ; `merges` = `[rang de ligne, rang de colonne, lignes,
 /// colonnes]` ; `source_rows × source_cols` = lignes et colonnes non vides comptées sur toute la feuille (F22).
+/// OG92 : `name` = nom de la feuille ; `first_col` = colonne du fichier de la première gardée ; `widths` = largeur de
+/// chaque colonne gardée en pixels d'Excel (vide : non lue) ; `looks` = styles des cases, par rang croissant.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sheet {
+    pub name: String,
     pub rows: u32,
     pub cols: u32,
     pub cells: Vec<String>,
@@ -28,6 +34,9 @@ pub struct Sheet {
     pub source_rows: u32,
     pub source_cols: u32,
     pub cut_cells: bool,
+    pub first_col: u32,
+    pub widths: Vec<f64>,
+    pub looks: Vec<CellLook>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -190,15 +199,73 @@ fn cut_text(s: String) -> (String, bool) {
     }
 }
 
-/// Cellules non vides reçues dans l'ordre du fichier : fenêtre de 64 × 64 tenue en mémoire constante (une colonne plus à
-/// gauche resserre la fenêtre), le reste seulement compté.
+/// Style d'une case gardé (OG92) : fond plein, texte gras, italique, souligné, de couleur (noir écarté : le texte
+/// prend alors la couleur du tableau), alignement (`ALIGN_CENTER`, `ALIGN_RIGHT`, 0 = gauche). Couleurs `0xRRGGBB`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Look {
+    pub fill: Option<u32>,
+    pub color: Option<u32>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub align: u8,
+}
+
+pub const ALIGN_CENTER: u8 = 1;
+pub const ALIGN_RIGHT: u8 = 2;
+
+/// Style d'une case de la grille gardée : `at` = rang dans `cells`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellLook {
+    pub at: u32,
+    pub look: Look,
+}
+
+fn rgb(c: calamine::Color) -> u32 {
+    (u32::from(c.red) << 16) | (u32::from(c.green) << 8) | u32::from(c.blue)
+}
+
+/// Style d'Excel → `Look` ; rien de visible gardé : `None`. Seul le fond plein compte (motifs ignorés).
+fn look_of(s: &calamine::Style) -> Option<Look> {
+    use calamine::{FillPattern, HorizontalAlignment as H};
+    let mut l = Look::default();
+    if let Some(f) = &s.font {
+        l.bold = f.is_bold();
+        l.italic = f.is_italic();
+        l.underline = f.has_underline();
+        l.color = f.color.filter(|c| !c.is_black()).map(rgb);
+    }
+    if let Some(f) = s.fill.as_ref().filter(|f| f.pattern == FillPattern::Solid) {
+        l.fill = f.get_color().map(rgb);
+    }
+    if let Some(a) = &s.alignment {
+        l.align = match a.horizontal {
+            H::Center | H::CenterContinuous => ALIGN_CENTER,
+            H::Right => ALIGN_RIGHT,
+            _ => 0,
+        };
+    }
+    (l != Look::default()).then_some(l)
+}
+
+/// Case reçue : rang depuis la première ligne gardée, colonne absolue, texte (vide : case seulement stylée), style.
+struct Kept {
+    off: u32,
+    col: u32,
+    text: String,
+    look: Option<Look>,
+}
+
+/// Cellules reçues dans l'ordre du fichier : fenêtre de 64 × 64 tenue en mémoire constante (une colonne plus à gauche
+/// resserre la fenêtre), le reste seulement compté. Le rectangle suit les valeurs ; une case vide n'y entre que pour
+/// son style (OG92), si elle tombe dans la fenêtre déjà ouverte.
 struct Acc {
     first_row: Option<u32>,
     last_row: u32,
     min_col: u32,
     max_col: u32,
     win_min: Option<u32>,
-    kept: Vec<(u32, u32, String)>,
+    kept: Vec<Kept>,
     cut_cells: bool,
 }
 
@@ -215,7 +282,11 @@ impl Acc {
         }
     }
 
-    fn push(&mut self, r: u32, c: u32, text: String) {
+    fn push(&mut self, r: u32, c: u32, text: String, look: Option<Look>) {
+        if text.is_empty() {
+            self.push_look(r, c, look);
+            return;
+        }
         let r0 = *self.first_row.get_or_insert(r);
         let Some(off) = r.checked_sub(r0) else {
             return;
@@ -229,25 +300,59 @@ impl Acc {
         let lo = self.win_min.map_or(c, |m| m.min(c));
         if self.win_min != Some(lo) {
             self.win_min = Some(lo);
-            self.kept.retain(|(_, cc, _)| *cc < lo + MAX_TABLE_LINES);
+            self.kept.retain(|k| k.col < lo + MAX_TABLE_LINES);
         }
         if c >= lo + MAX_TABLE_LINES {
             return;
         }
         let (text, cut) = cut_text(text);
         self.cut_cells |= cut;
-        self.kept.push((off, c, text));
+        self.kept.push(Kept {
+            off,
+            col: c,
+            text,
+            look,
+        });
     }
 
-    fn finish(self, merges: &[Dimensions]) -> Result<Sheet, SheetError> {
+    fn push_look(&mut self, r: u32, c: u32, look: Option<Look>) {
+        let (Some(look), Some(r0), Some(lo)) = (look, self.first_row, self.win_min) else {
+            return;
+        };
+        let Some(off) = r.checked_sub(r0) else {
+            return;
+        };
+        if off < MAX_TABLE_LINES && c >= lo && c < lo + MAX_TABLE_LINES {
+            self.kept.push(Kept {
+                off,
+                col: c,
+                text: String::new(),
+                look: Some(look),
+            });
+        }
+    }
+
+    fn finish(self, name: &str, merges: &[Dimensions]) -> Result<Sheet, SheetError> {
         let (Some(r0), Some(c0)) = (self.first_row, self.win_min) else {
             return Err(SheetError::Empty);
         };
-        let rows = self.kept.iter().map(|k| k.0).max().unwrap_or(0) + 1;
-        let cols = self.kept.iter().map(|k| k.1 - c0).max().unwrap_or(0) + 1;
+        let values = || self.kept.iter().filter(|k| !k.text.is_empty());
+        let rows = values().map(|k| k.off).max().unwrap_or(0) + 1;
+        let cols = values().map(|k| k.col - c0).max().unwrap_or(0) + 1;
         let mut cells = vec![String::new(); (rows * cols) as usize];
-        for (r, c, t) in self.kept {
-            cells[(r * cols + (c - c0)) as usize] = t;
+        let mut looks: std::collections::BTreeMap<u32, Look> = std::collections::BTreeMap::new();
+        for k in self.kept {
+            if k.off >= rows || k.col - c0 >= cols {
+                continue;
+            }
+            let at = k.off * cols + (k.col - c0);
+            if !k.text.is_empty() {
+                cells[at as usize] = k.text;
+            }
+            match k.look {
+                Some(l) => looks.insert(at, l),
+                None => looks.remove(&at),
+            };
         }
         let mut kept: Vec<[u32; 4]> = Vec::new();
         for d in merges {
@@ -265,6 +370,7 @@ impl Acc {
             kept.push(m);
         }
         Ok(Sheet {
+            name: name.to_string(),
             rows,
             cols,
             cells,
@@ -272,36 +378,203 @@ impl Acc {
             source_rows: self.last_row - r0 + 1,
             source_cols: self.max_col - self.min_col + 1,
             cut_cells: self.cut_cells,
+            first_col: c0,
+            widths: Vec::new(),
+            looks: looks
+                .into_iter()
+                .map(|(at, look)| CellLook { at, look })
+                .collect(),
         })
     }
 }
 
-/// Première feuille visible (à défaut la première) en valeurs (F23).
-pub fn read_first_sheet(bytes: &[u8]) -> Result<Sheet, SheetError> {
-    guard(bytes)?;
-    let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes)).map_err(unreadable)?;
-    let name = {
-        let sheets = wb.sheets_metadata();
-        sheets
-            .iter()
-            .find(|s| matches!(s.visible, SheetVisible::Visible))
-            .or_else(|| sheets.first())
-            .map(|s| s.name.clone())
+/// Classeur lu (OG92) : feuilles gardées dans l'ordre du fichier ; `source_sheets` = feuilles visibles du fichier
+/// (pour le message de troncature au-delà de `MAX_SHEETS`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Book {
+    pub sheets: Vec<Sheet>,
+    pub source_sheets: u32,
+    /// Vrai si des feuilles visibles restent non lues au-delà de `MAX_SHEETS`.
+    pub cut_sheets: bool,
+}
+
+/// Feuilles gardées au plus (OG92) : une page chacune.
+pub const MAX_SHEETS: usize = 20;
+
+/// Feuilles de calcul visibles dans l'ordre (à défaut la première de calcul, puis la première).
+fn visible_sheets(meta: &[calamine::Sheet]) -> Vec<String> {
+    use calamine::SheetType;
+    let work = |s: &&calamine::Sheet| s.typ == SheetType::WorkSheet;
+    let names: Vec<String> = meta
+        .iter()
+        .filter(work)
+        .filter(|s| matches!(s.visible, SheetVisible::Visible))
+        .map(|s| s.name.clone())
+        .collect();
+    if !names.is_empty() {
+        return names;
     }
-    .ok_or(SheetError::Empty)?;
-    let merges = wb.merge_cells_by_sheet_name(&name).map_err(unreadable)?;
-    let mut acc = Acc::new();
-    {
-        let mut reader = wb.worksheet_cells_reader(&name).map_err(unreadable)?;
-        while let Some(cell) = reader.next_cell().map_err(unreadable)? {
-            let (r, c) = cell.get_position();
-            let text = value_text(cell.get_value());
-            if !text.is_empty() {
-                acc.push(r, c, text);
-            }
+    meta.iter()
+        .find(work)
+        .or_else(|| meta.first())
+        .map(|s| vec![s.name.clone()])
+        .unwrap_or_default()
+}
+
+/// Feuilles non vides gardées, jusqu'à `MAX_SHEETS` ; toutes vides : `Empty`.
+fn collect(
+    names: &[String],
+    mut read: impl FnMut(&str) -> Result<Sheet, SheetError>,
+) -> Result<Book, SheetError> {
+    let mut sheets = Vec::new();
+    let mut cut_sheets = false;
+    for name in names {
+        if sheets.len() == MAX_SHEETS {
+            cut_sheets = true;
+            break;
+        }
+        match read(name) {
+            Ok(s) => sheets.push(s),
+            Err(SheetError::Empty) => {}
+            Err(e) => return Err(e),
         }
     }
-    acc.finish(&merges)
+    if sheets.is_empty() {
+        return Err(SheetError::Empty);
+    }
+    Ok(Book {
+        sheets,
+        source_sheets: u32::try_from(names.len()).unwrap_or(u32::MAX),
+        cut_sheets,
+    })
+}
+
+fn read_xlsx_sheet(
+    wb: &mut Xlsx<Cursor<&[u8]>>,
+    bytes: &[u8],
+    name: &str,
+) -> Result<Sheet, SheetError> {
+    let merges = wb.merge_cells_by_sheet_name(name).map_err(unreadable)?;
+    let mut acc = Acc::new();
+    {
+        let mut reader = wb.worksheet_cells_reader(name).map_err(unreadable)?;
+        let mut cache: Vec<Option<Option<Look>>> = vec![None; reader.styles().len()];
+        while let Some((cell, style)) = reader.next_cell_with_style_id().map_err(unreadable)? {
+            let (r, c) = cell.get_position();
+            let text = value_text(cell.get_value());
+            let look = match cache.get(style) {
+                Some(Some(l)) => *l,
+                Some(None) => {
+                    let l = reader.styles().get(style).and_then(look_of);
+                    cache[style] = Some(l);
+                    l
+                }
+                None => None,
+            };
+            acc.push(r, c, text, look);
+        }
+    }
+    let mut sheet = acc.finish(name, &merges)?;
+    if let Some(w) = crate::sheet_cols::read_col_widths(bytes, name) {
+        sheet.widths = (sheet.first_col..sheet.first_col + sheet.cols)
+            .map(|c| w.px(c))
+            .collect();
+    }
+    Ok(sheet)
+}
+
+/// `.xlsx` / `.xlsm` : valeurs, styles, fusions et largeurs de chaque feuille visible (F23, OG92).
+fn read_xlsx(bytes: &[u8]) -> Result<Book, SheetError> {
+    let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes)).map_err(unreadable)?;
+    let names = visible_sheets(wb.sheets_metadata());
+    collect(&names, |name| read_xlsx_sheet(&mut wb, bytes, name))
+}
+
+/// Valeur d'un `Range` (`.xls`, `.ods`) vue comme celle du flux `.xlsx`.
+fn data_ref(d: &calamine::Data) -> DataRef<'_> {
+    use calamine::Data;
+    match d {
+        Data::Int(i) => DataRef::Int(*i),
+        Data::Float(f) => DataRef::Float(*f),
+        Data::String(s) => DataRef::SharedString(s),
+        Data::Bool(b) => DataRef::Bool(*b),
+        Data::DateTime(t) => DataRef::DateTime(*t),
+        Data::DateTimeIso(s) => DataRef::DateTimeIso(s.clone()),
+        Data::DurationIso(s) => DataRef::DurationIso(s.clone()),
+        Data::Error(e) => DataRef::Error(e.clone()),
+        Data::Empty => DataRef::Empty,
+    }
+}
+
+/// Feuille d'un `Range` en valeurs (`.xls`, `.ods`, OG92) : même fenêtre que le flux.
+fn range_sheet(
+    name: &str,
+    range: &calamine::Range<calamine::Data>,
+    merges: &[Dimensions],
+) -> Result<Sheet, SheetError> {
+    let mut acc = Acc::new();
+    let (sr, sc) = range.start().unwrap_or((0, 0));
+    for (r, c, v) in range.used_cells() {
+        let text = value_text(&data_ref(v));
+        acc.push(sr + r as u32, sc + c as u32, text, None);
+    }
+    acc.finish(name, merges)
+}
+
+/// `.xls` (Excel 97-2003) en valeurs, fusions comprises (OG92).
+fn read_xls(bytes: &[u8]) -> Result<Book, SheetError> {
+    let mut wb: calamine::Xls<_> = calamine::Xls::new(Cursor::new(bytes)).map_err(unreadable)?;
+    let names = visible_sheets(wb.sheets_metadata());
+    collect(&names, |name| {
+        let range = wb.worksheet_range(name).map_err(unreadable)?;
+        let merges = wb.merge_cells_by_sheet_name(name).unwrap_or_default();
+        range_sheet(name, &range, &merges)
+    })
+}
+
+/// `.ods` (OpenDocument) en valeurs (OG92) ; `calamine` n'y lit pas les fusions.
+fn read_ods(bytes: &[u8]) -> Result<Book, SheetError> {
+    guard(bytes)?;
+    let mut wb: calamine::Ods<_> = calamine::Ods::new(Cursor::new(bytes)).map_err(unreadable)?;
+    let names = visible_sheets(wb.sheets_metadata());
+    collect(&names, |name| {
+        let range = wb.worksheet_range(name).map_err(unreadable)?;
+        range_sheet(name, &range, &[])
+    })
+}
+
+/// En-tête d'un fichier composé (CFB) : `.xls`.
+const CFB_MAGIC: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+/// ZIP d'OpenDocument : entrée `mimetype` d'un classeur, ou `content.xml` sans `xl/`.
+fn is_ods(bytes: &[u8]) -> bool {
+    let Ok(mut zip) = zip::ZipArchive::new(Cursor::new(bytes)) else {
+        return false;
+    };
+    if let Ok(mut f) = zip.by_name("mimetype") {
+        let mut head = [0u8; 64];
+        let n = std::io::Read::read(&mut f, &mut head).unwrap_or(0);
+        return head[..n].starts_with(b"application/vnd.oasis.opendocument.spreadsheet");
+    }
+    false
+}
+
+/// Classeur entier (OG92) : reconnu par son contenu (`.xls` par l'en-tête CFB, `.ods` par son `mimetype`, sinon
+/// `.xlsx` / `.xlsm`). Garde contre une bombe ZIP avant toute lecture d'une archive.
+pub fn read_book(bytes: &[u8]) -> Result<Book, SheetError> {
+    if bytes.starts_with(&CFB_MAGIC) {
+        return read_xls(bytes);
+    }
+    guard(bytes)?;
+    if is_ods(bytes) {
+        return read_ods(bytes);
+    }
+    read_xlsx(bytes)
+}
+
+/// Première feuille visible (à défaut la première) en valeurs (F23) : la première de `read_book`.
+pub fn read_first_sheet(bytes: &[u8]) -> Result<Sheet, SheetError> {
+    read_book(bytes).map(|b| b.sheets.into_iter().next().expect("au moins une feuille"))
 }
 
 #[cfg(test)]
@@ -330,15 +603,30 @@ mod tests {
     /// Classeur `.xlsx` minimal (F32) : relations, styles (0 général, 1 date 14, 2 durée 46, 3 date et heure 22,
     /// 4 heure 20), chaînes partagées, une partie par feuille.
     fn xlsx(sheets: &[Ws<'_>], shared: &[&str]) -> Vec<u8> {
+        xlsx_with(sheets, shared, STYLES, &[])
+    }
+
+    const STYLES: &str = r#"<cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="46" applyNumberFormat="1"/><xf numFmtId="22" applyNumberFormat="1"/><xf numFmtId="20" applyNumberFormat="1"/></cellXfs>"#;
+
+    /// OG92 : même classeur, corps de `styles.xml` donné, et pour chaque feuille de rang `i` un début de feuille
+    /// (`heads[i]`, avant `<sheetData>` : `<sheetFormatPr>`, `<cols>`).
+    fn xlsx_with(sheets: &[Ws<'_>], shared: &[&str], styles: &str, heads: &[&str]) -> Vec<u8> {
         let mut w = ZipWriter::new(Cursor::new(Vec::new()));
         let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         let mut put = |name: &str, body: String| {
             w.start_file(name, o).expect("entrée");
             w.write_all(body.as_bytes()).expect("écriture");
         };
+        // Parties déclarées une à une (OG92) : LibreOffice, qui convertit `tableur.xlsx`, les exige.
+        const SML: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+        let parts: String = (1..=sheets.len())
+            .map(|i| format!(r#"<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{SML}.worksheet+xml"/>"#))
+            .collect();
         put(
             "[Content_Types].xml",
-            r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_string(),
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{SML}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="{SML}.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{SML}.sharedStrings+xml"/>{parts}</Types>"#
+            ),
         );
         put(
             "_rels/.rels",
@@ -377,7 +665,7 @@ mod tests {
         put(
             "xl/styles.xml",
             format!(
-                r#"<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="{NS}"><cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="46" applyNumberFormat="1"/><xf numFmtId="22" applyNumberFormat="1"/><xf numFmtId="20" applyNumberFormat="1"/></cellXfs></styleSheet>"#
+                r#"<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="{NS}">{styles}</styleSheet>"#
             ),
         );
         let si: String = shared
@@ -408,7 +696,8 @@ mod tests {
             put(
                 &format!("xl/worksheets/sheet{}.xml", i + 1),
                 format!(
-                    r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetData>{}</sheetData>{merges}</worksheet>"#,
+                    r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}">{}<sheetData>{}</sheetData>{merges}</worksheet>"#,
+                    heads.get(i).copied().unwrap_or(""),
                     s.data
                 ),
             );
@@ -527,6 +816,221 @@ mod tests {
             "feuille cachée jamais lue"
         );
         assert_eq!(s.cells[63 * 6], "L66C1");
+    }
+
+    /// OG92 : styles d'Excel (polices, fonds, alignements) ; xf 1 gras rouge centré sur fond jaune, xf 2 fond bleu
+    /// (thème 4, teinte retirée), xf 3 italique souligné aligné à droite, xf 4 motif non plein (ignoré), xf 5 texte noir.
+    const LOOK_STYLES: &str = r#"<fonts count="4"><font><sz val="11"/></font><font><b/><color rgb="FFC00000"/></font><font><i/><u/></font><font><color rgb="FF000000"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFEEAA"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill><fill><patternFill patternType="darkGrid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills><cellXfs count="6"><xf fontId="0" fillId="0"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf fontId="0" fillId="3" applyFill="1"/><xf fontId="2" fillId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf fontId="0" fillId="4" applyFill="1"/><xf fontId="3" fillId="0" applyFont="1"/></cellXfs>"#;
+
+    fn styled(r: &str, t: &str, style: u32) -> String {
+        format!(r#"<c r="{r}" s="{style}" t="inlineStr"><is><t>{t}</t></is></c>"#)
+    }
+    fn blank(r: &str, style: u32) -> String {
+        format!(r#"<c r="{r}" s="{style}"/>"#)
+    }
+
+    /// OG92 : fond plein, gras, couleur, italique, souligné, alignement ; motif non plein et texte noir écartés ; une
+    /// case vide stylée dans le rectangle garde son fond ; hors du rectangle, elle est ignorée.
+    #[test]
+    fn cell_looks_are_read_and_mapped() {
+        let data = [
+            row(1, &[styled("A1", "Titre", 1), blank("B1", 2), styled("C1", "x", 4)]),
+            row(2, &[styled("A2", "a", 5), styled("B2", "b", 3), blank("H2", 2)]),
+        ]
+        .concat();
+        let bytes = xlsx_with(
+            &[Ws {
+                name: "F",
+                hidden: false,
+                data,
+                merges: &[],
+            }],
+            &[],
+            LOOK_STYLES,
+            &[],
+        );
+        let s = read_first_sheet(&bytes).expect("lecture");
+        assert_eq!((s.rows, s.cols), (2, 3), "le rectangle suit les valeurs");
+        let title = Look {
+            fill: Some(0xffeeaa),
+            color: Some(0xc00000),
+            bold: true,
+            align: ALIGN_CENTER,
+            ..Look::default()
+        };
+        let blue = Look {
+            fill: Some(0xddebf7),
+            ..Look::default()
+        };
+        let b = Look {
+            italic: true,
+            underline: true,
+            align: ALIGN_RIGHT,
+            ..Look::default()
+        };
+        assert_eq!(
+            s.looks,
+            vec![
+                CellLook { at: 0, look: title },
+                CellLook { at: 1, look: blue },
+                CellLook { at: 4, look: b },
+            ]
+        );
+    }
+
+    /// OG92 : largeurs de `<cols>` et largeur par défaut de `<sheetFormatPr>` en pixels, pour les colonnes gardées.
+    #[test]
+    fn column_widths_are_read_in_pixels() {
+        let data = row(1, &[inline("B1", "b"), inline("C1", "c"), inline("E1", "e")]);
+        let head = r#"<sheetFormatPr defaultColWidth="10.7109375"/><cols><col min="1" max="2" width="20.7109375" customWidth="1"/><col min="4" max="5" width="3.7109375" customWidth="1"/></cols>"#;
+        let bytes = xlsx_with(
+            &[Ws {
+                name: "Largeurs",
+                hidden: false,
+                data,
+                merges: &[],
+            }],
+            &[],
+            STYLES,
+            &[head],
+        );
+        let s = read_first_sheet(&bytes).expect("lecture");
+        assert_eq!((s.first_col, s.cols), (1, 4));
+        assert_eq!(s.widths, vec![145.0, 75.0, 26.0, 26.0]);
+        let plain = read_first_sheet(&one(row(1, &[inline("A1", "a")]), &[])).expect("lecture");
+        assert_eq!(plain.widths, vec![64.0], "sans <cols> : largeur d'Excel par défaut");
+    }
+
+    fn named(name: &str, hidden: bool, data: String) -> Ws<'_> {
+        Ws {
+            name,
+            hidden,
+            data,
+            merges: &[],
+        }
+    }
+
+    /// OG92 : chaque feuille visible et non vide, dans l'ordre du fichier, avec son nom ; cachée ou vide : sautée.
+    #[test]
+    fn every_visible_non_empty_sheet_is_read_in_order() {
+        let bytes = xlsx(
+            &[
+                named("Notes", false, row(1, &[inline("A1", "n")])),
+                named("Cachée", true, row(1, &[inline("A1", "secret")])),
+                named("Vide", false, String::new()),
+                named("Absences", false, row(2, &[inline("B2", "a")])),
+            ],
+            &[],
+        );
+        let b = read_book(&bytes).expect("lecture");
+        assert_eq!(
+            b.sheets.iter().map(|s| (s.name.as_str(), s.cells[0].as_str())).collect::<Vec<_>>(),
+            vec![("Notes", "n"), ("Absences", "a")]
+        );
+        assert_eq!((b.source_sheets, b.cut_sheets), (3, false));
+    }
+
+    /// OG92 : au-delà de 20 feuilles non vides, la suite n'est pas lue et le classeur le dit.
+    #[test]
+    fn sheets_beyond_twenty_are_cut() {
+        let names: Vec<String> = (1..=22).map(|i| format!("F{i}")).collect();
+        let sheets: Vec<Ws<'_>> = names
+            .iter()
+            .map(|n| named(n, false, row(1, &[inline("A1", n)])))
+            .collect();
+        let b = read_book(&xlsx(&sheets, &[])).expect("lecture");
+        assert_eq!((b.sheets.len(), b.source_sheets, b.cut_sheets), (MAX_SHEETS, 22, true));
+        assert_eq!(b.sheets[19].name, "F20");
+    }
+
+    /// OG92 : toutes les feuilles vides : « le classeur est vide ».
+    #[test]
+    fn a_book_of_empty_sheets_is_empty() {
+        let bytes = xlsx(&[named("A", false, String::new()), named("B", false, String::new())], &[]);
+        assert_eq!(read_book(&bytes), Err(SheetError::Empty));
+    }
+
+    fn fixtures(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
+    }
+
+    /// Styles de `tableur.xlsx` : xf 1 titre gras centré sur fond bleu, xf 2 en-tête gras sur fond jaune, xf 3 date,
+    /// xf 4 texte rouge sur fond rose.
+    const TABLEUR_STYLES: &str = r#"<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FFC00000"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE4D6"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf fontId="0" fillId="0"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf fontId="1" fillId="3" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" applyNumberFormat="1"/><xf fontId="2" fillId="4" applyFont="1" applyFill="1"/></cellXfs>"#;
+
+    /// `tableur.xlsx` (OG92, critère de l'étude OG58) : « Notes » (titre fusionné, en-têtes, trois élèves, une formule
+    /// avec sa valeur en cache, colonnes de largeurs différentes), « Absences », une feuille cachée.
+    fn tableur() -> Vec<u8> {
+        let notes = [
+            row(1, &[styled("A1", "Relevé de notes", 1), blank("B1", 1), blank("C1", 1)]),
+            row(2, &[styled("A2", "Élève", 2), styled("B2", "Note", 2), styled("C2", "Date", 2)]),
+            row(3, &[inline("A3", "Alice"), num("B3", "15.5", 0), num("C3", "46346", 3)]),
+            row(4, &[inline("A4", "Bruno"), num("B4", "9", 4), num("C4", "46347", 3)]),
+            row(
+                5,
+                &[
+                    inline("A5", "Chloé"),
+                    r#"<c r="B5"><f>B3+1</f><v>16.5</v></c>"#.to_string(),
+                    num("C5", "46348", 3),
+                ],
+            ),
+        ]
+        .concat();
+        let absences = [
+            row(1, &[styled("A1", "Élève", 2), styled("B1", "Absences", 2)]),
+            row(2, &[inline("A2", "Alice"), num("B2", "2", 0)]),
+            row(3, &[inline("A3", "Bruno"), num("B3", "0", 0)]),
+        ]
+        .concat();
+        let cols = r#"<cols><col min="1" max="1" width="22.7109375" customWidth="1"/><col min="2" max="2" width="10.7109375" customWidth="1"/><col min="3" max="3" width="14.7109375" customWidth="1"/></cols>"#;
+        xlsx_with(
+            &[
+                Ws {
+                    name: "Notes",
+                    hidden: false,
+                    data: notes,
+                    merges: &["A1:C1"],
+                },
+                named("Absences", false, absences),
+                named("Calcul", true, row(1, &[inline("A1", "interne")])),
+            ],
+            &[],
+            TABLEUR_STYLES,
+            &[cols, cols],
+        )
+    }
+
+    /// OG92 : `tableur.xlsx` régénéré par `ROOMBOARD_REGENERER_FIXTURES=1` ; `tableur.xls` et `tableur.ods` en sont des
+    /// conversions locales (`scripts/fixtures/classeurs.sh`). Deux feuilles, trois fonds, le gras, fusion du titre,
+    /// largeurs ; `.xls` et `.ods` lus en valeurs, mêmes textes.
+    #[test]
+    fn tableur_fixtures_read_in_every_format() {
+        if std::env::var("ROOMBOARD_REGENERER_FIXTURES").as_deref() == Ok("1") {
+            std::fs::write(fixtures("tableur.xlsx"), tableur()).expect("écriture");
+        }
+        let xlsx = read_book(&std::fs::read(fixtures("tableur.xlsx")).expect("tableur.xlsx")).expect("xlsx");
+        assert_eq!(
+            xlsx.sheets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            vec!["Notes", "Absences"]
+        );
+        let notes = &xlsx.sheets[0];
+        let fills: std::collections::BTreeSet<u32> =
+            notes.looks.iter().filter_map(|l| l.look.fill).collect();
+        assert_eq!(fills.len(), 3, "trois fonds : {fills:x?}");
+        assert!(notes.looks.iter().any(|l| l.look.bold));
+        assert_eq!(notes.merges, vec![[0, 0, 1, 3]]);
+        assert_eq!(notes.widths.len(), notes.cols as usize);
+        assert!(notes.widths[0] > notes.widths[1], "première colonne plus large");
+        for f in ["tableur.xls", "tableur.ods"] {
+            let b = read_book(&std::fs::read(fixtures(f)).expect(f)).expect(f);
+            assert_eq!(
+                b.sheets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+                vec!["Notes", "Absences"],
+                "{f}"
+            );
+            assert_eq!(b.sheets[0].cells, notes.cells, "{f} : mêmes valeurs");
+            assert!(b.sheets[0].looks.is_empty(), "{f} : en valeurs");
+        }
     }
 
     /// F24, HB-8, HB-17 : nombres à virgule et 15 chiffres, dates françaises (1900 et 1904), heures, durées, booléens,

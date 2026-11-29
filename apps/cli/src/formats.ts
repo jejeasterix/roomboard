@@ -10,7 +10,7 @@
  * le code 3 ne sort plus que d'une variante non lue : en-tête illisible, convertisseur Office absent, format laissé de côté
  * (H48).
  */
-import { isSheetName } from "../../web/src/platform/import";
+import { hasExtension } from "../../web/src/platform/import";
 import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
 
 export type Lot = 1 | 2 | 3 | 4;
@@ -56,9 +56,14 @@ const IMAGES_BY_HEADER = "images lues par leur en-tête";
 const HEADER_SIZE = "taille lue dans l'en-tête ; illisible : code 3";
 const PDF_EXPORT = "export .pdf : refusé, aucun décodeur d'image dans la CLI (code 1, D69)";
 
+/** D58 : classeurs lus en tableau par la CLI : `.xlsx` et `.xlsm` seulement. OG92 : `.xls` et `.ods`, lus en valeurs par
+ *  la page, restent convertis par roomboard-office dans la CLI (comportement de cli-lot4 inchangé). */
+export const CLI_SHEET_EXTENSIONS: readonly string[] = Object.freeze([".xlsx", ".xlsm"]);
+export const isCliSheetName = (name: string): boolean => CLI_SHEET_EXTENSIONS.some((e) => hasExtension(name, e));
+
 const OFFICE_CONVERTED = "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset";
 /** Office hors Word et hors tableur (`.xlsx`, `.xlsm` : lecteur `sheet`). */
-const OTHER_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`) && !WORD_EXTENSIONS.includes(e));
+const OTHER_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isCliSheetName(`x${e}`) && !WORD_EXTENSIONS.includes(e));
 
 const each = (exts: readonly string[], e: FormatEntry): Array<readonly [string, FormatEntry]> => exts.map((x) => [x, e] as const);
 
@@ -84,7 +89,7 @@ const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
   ...each([".glb", ".gltf", ".obj", ".stl", ".ply"], lot4("model3d", "validé par three, sans instantané (cadre gris dans l'application, H40)")),
   ...each([".mtl", ".bin"], lot4("model3d-companion", "avec son modèle seulement")),
   [".zip", lot4("zip3d", "modèles 3D d'un ZIP, validés par three, sans instantané")],
-  ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs de la première feuille ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
+  ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs, fonds, gras, couleurs, fusions et largeurs de colonnes de chaque feuille, une page par feuille (20 au plus, OG92) ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
   ...each(WORD_EXTENSIONS, lot4("office", OFFICE_CONVERTED, "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original (l'original n'est gardé qu'en mode page) ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut ; la CLI choisit un fichier Office par son extension : un PDF renommé .docx part à la conversion", "lecture seule")),
   ...each(OTHER_OFFICE, lot4("office", OFFICE_CONVERTED, "lecture seule")),
 ];
