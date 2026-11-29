@@ -19,6 +19,7 @@ import { PresentLayer } from "./PresentLayer";
 import { draftOf, GRID_KIND_LABELS, gridScaleOf, toGrid, withKind } from "../grid-edit";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
 import { createDeviceSettings, type DeviceSettings } from "../device-settings";
+import type { PdfChoice } from "../app/pdf-choice";
 import { createProfileActions } from "../app/profile-actions";
 import { createLocalToolbarHost, type ToolbarHost } from "../app/toolbar-host";
 import type { AnnotationControl, AnnotationState, PointerMode } from "../platform/annotation-port";
@@ -45,6 +46,7 @@ import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
 import { dropTarget, layerRows } from "../app/layer-list";
 import { SideBar, type LayersPort, type PagesPort } from "./SideBar";
 import { createPageThumbs, type PageThumbs } from "./page-thumbs";
+import { PdfImportDialog } from "./PdfImportDialog";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
@@ -95,6 +97,8 @@ export interface AppProps {
   readonly device?: DeviceSettings;
   /** personnalisation-1a (décision 25) : l'application y pose `toggle` ; l'amorce le branche sur Ctrl+Maj+P (`pageShortcut`). */
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
+  /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
+  readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
 }
@@ -986,6 +990,9 @@ export function App(props: AppProps): JSX.Element {
             />
           </div>
         )}
+      </Show>
+      <Show when={props.pdfChoice?.pending() ?? null}>
+        {(name) => <PdfImportDialog name={name()} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
       </Show>
     </div>
   );

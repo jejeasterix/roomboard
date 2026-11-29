@@ -251,6 +251,8 @@ interface SetupOptions {
   readonly clipboard?: WorkspaceDeps["clipboard"];
   readonly itemFiles?: WorkspaceDeps["itemFiles"];
   readonly pdf?: WorkspaceDeps["pdf"];
+  readonly askPdfMode?: WorkspaceDeps["askPdfMode"];
+  readonly editable?: WorkspaceDeps["editable"];
   readonly pdfFiles?: WorkspaceDeps["pdfFiles"];
   readonly loadPdfLib?: WorkspaceDeps["loadPdfLib"];
   readonly overlay?: WorkspaceDeps["overlay"];
@@ -311,6 +313,8 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.clipboard ? { clipboard: o.clipboard } : {}),
     ...(o.itemFiles ? { itemFiles: o.itemFiles } : {}),
     ...(o.pdf ? { pdf: o.pdf } : {}),
+    ...(o.askPdfMode ? { askPdfMode: o.askPdfMode } : {}),
+    ...(o.editable ? { editable: o.editable } : {}),
     ...(o.pdfFiles ? { pdfFiles: o.pdfFiles } : {}),
     ...(o.loadPdfLib ? { loadPdfLib: o.loadPdfLib } : {}),
     ...(o.overlay ? { overlay: o.overlay } : {}),
@@ -489,11 +493,14 @@ describe("espace de travail : dépôt et lancement (T86, T87)", () => {
       },
     });
     expect(order).toEqual(["onDrop", "listening", "launch"]);
+    expect(ws.tabs.list()).toHaveLength(1); // OG99 (D21) : importé par openLaunched, après le montage de l'interface
+    await ws.openLaunched();
     expect(ws.tabs.list()).toHaveLength(2);
   });
 
   it("chemin Windows \\\\?\\C:\\… : l'onglet et le titre portent le nom de base seulement", async () => {
     const ws = await setupWorkspace({ launch: async () => [roomboardFile("\\\\?\\C:\\Cours\\a.roomboard")] });
+    await ws.openLaunched();
     expect(ws.active().files.name()).toBe("a.roomboard");
     expect(ws.active().board.stage.dataset["fichier"]).toBe("a.roomboard");
     expect(shell.setTitle).toHaveBeenLastCalledWith(expect.not.stringContaining("C:"));
@@ -1351,6 +1358,82 @@ describe("espace de travail : PDF (C12)", () => {
     const ws = await setupWorkspace({ loadPdfLib, overlay: () => producer() });
     expect(await ws.exportPdf()).toBe(false);
     expect(shell.notify).not.toHaveBeenCalled();
+  });
+
+  const textPart = () => {
+    const d = encodeBoardList([{ background: null, objects: [{ kind: "text", m: [1, 0, 0, 1, 0, 0], x: 100, y: 100, boxWidth: 400, boxHeight: 60, size: 48, color: "#000000", spans: [{ text: "Titre", attrs: { size: 48 } }] }] }]);
+    return { index: 0, ops: d.ops, texts: d.texts, images: [], fonts: [], visibleChars: 5, ms: 2 };
+  };
+  const editableDeps = () => ({
+    extract: vi.fn(async (_b: Uint8Array) => ({ kind: "pages" as const, total: 1, pages: [textPart()] })),
+    installed: () => true,
+    decode: async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }),
+    now: () => "2026-11-20T00:00:00Z",
+  });
+
+  it("OG99 askPdfMode (D21) : « editable » : question posée avec le nom de base, onglet aux textes modifiables, aucun fond", async () => {
+    const askPdfMode = vi.fn(async (_n: string) => "editable" as const);
+    const editable = editableDeps();
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable });
+    const r = await ws.importFiles([drop("/home/u/Cours.pdf")], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["/home/u/Cours.pdf"], [["Cours.pdf"]]]);
+    const doc = ws.active().board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([doc.page(page)?.backdrop ?? null, doc.elementIds(page).length, ws.active().files.name(), editable.extract.mock.calls.length]).toEqual([null, 1, "Cours.roomboard", 1]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OG99 askPdfMode (D21) : « page » : fonds pdf-page comme avant, rien d'extrait", async () => {
+    const editable = editableDeps();
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "page", editable });
+    expect(await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+    const doc = ws.active().board.doc;
+    expect(doc.pageIds().map((id) => doc.page(id)?.backdrop?.kind)).toEqual(["pdf-page", "pdf-page", "pdf-page"]);
+    expect(editable.extract).not.toHaveBeenCalled();
+  });
+  it("OG99 askPdfMode (D21, H2-8) : Annuler (null) : aucun onglet, aucun avis, fichier compté en échec, PDF jamais ouvert", async () => {
+    const pdf = fakePdf();
+    const ws = await setupWorkspace({ pdf: pdf.engine, askPdfMode: async () => null, editable: editableDeps() });
+    const r = await ws.importFiles([drop("Cours.pdf")], null);
+    expect([r.opened, r.failed, ws.tabs.list().length, pdf.open.mock.calls.length]).toEqual([[], ["Cours.pdf"], 1, 0]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OG99 (D21) : PDF du lancement : createWorkspace rend la main sans poser la question ; openLaunched, appelé après le montage de la boîte, l'importe", async () => {
+    const held: { answer?: (m: "page" | "editable" | null) => void } = {};
+    const askPdfMode = vi.fn((_n: string) => new Promise<"page" | "editable" | null>((r) => void (held.answer = r)));
+    const made = setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps(), launch: async () => [drop("/home/u/Cours.pdf")] });
+    // La boîte n'est montée qu'après le retour de createWorkspace (main.ts : mountApp) : attendre la réponse ici fige le démarrage.
+    const ws = await Promise.race([made, new Promise<"figé">((r) => setTimeout(() => r("figé"), 1000))]);
+    if (ws === "figé") throw new Error("createWorkspace attend la réponse de la boîte du PDF, montée après lui : démarrage figé");
+    expect([askPdfMode.mock.calls.length, ws.tabs.list().length]).toEqual([0, 1]);
+    const opened = ws.openLaunched();
+    await flush();
+    expect(askPdfMode.mock.calls).toEqual([["Cours.pdf"]]);
+    held.answer!("editable");
+    await opened;
+    expect([ws.tabs.list().length, ws.active().files.name()]).toEqual([2, "Cours.roomboard"]);
+    await ws.openLaunched(); // une seule fois
+    expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
+  });
+  it("OG99 askPdfMode (D21, H1-8) : PDF converti d'Office (original) : aucune question, mode page", async () => {
+    const askPdfMode = vi.fn(async () => "editable" as const);
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
+    expect(await ws.openPdf({ name: "cours.docx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
+    expect(askPdfMode).not.toHaveBeenCalled();
+    expect(ws.active().board.doc.page(ws.active().board.doc.pageIds()[0]!)?.backdrop?.kind).toBe("pdf-page");
+  });
+  it("OG99 askPdfMode (D21) : sans editable : aucune question, mode page", async () => {
+    const askPdfMode = vi.fn(async () => "editable" as const);
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode });
+    expect(await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+    expect(askPdfMode).not.toHaveBeenCalled();
+  });
+  it("OG99 askPdfMode (D21) : onglets pleins : TOO_MANY_TABS, aucune question", async () => {
+    const askPdfMode = vi.fn(async () => "editable" as const);
+    const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
+    for (let i = 1; i < MAX_TABS; i++) await ws.newBlank();
+    await ws.importFiles([drop("a.pdf")], null);
+    expect(shell.notify).toHaveBeenCalledWith(TOO_MANY_TABS);
+    expect(askPdfMode).not.toHaveBeenCalled();
   });
 });
 
