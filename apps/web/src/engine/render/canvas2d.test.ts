@@ -368,7 +368,7 @@ describe("Canvas2DRenderer — C7 (texte par segments)", () => {
     r.drawScene({ id: "p", elementIds: ["rt"] }, IDENTITY, new Set());
     expect(wants).toContainEqual({ family: "Calibri", bold: true, italic: false });
     expect(wants).toContainEqual({ family: "Comic Sans MS", bold: false, italic: true });
-    expect(wants.every((w) => w.family !== "")).toBe(true);
+    expect(new Set(wants.map((w) => w.family))).toEqual(new Set(["Calibri", "Comic Sans MS"]));
     expect(scene.texts.find((t) => t.text === "chat")?.font).toBe('bold 36px "Calibri", "Carlito", "Atkinson Hyperlegible", system-ui, sans-serif');
     // La porte suit la mise en lignes, pas la peinture : lignes en cache, aucune nouvelle demande.
     const asked = wants.length;
