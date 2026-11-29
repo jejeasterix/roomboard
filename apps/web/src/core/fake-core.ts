@@ -1103,9 +1103,7 @@ function polygonHit(poly: number[], x: number, y: number, tol: number): boolean 
   return inside || edge <= tol;
 }
 
-/** C8 (Q13) : `fill` touché dedans (pair-impair sur ses anneaux) et à plus de `tol` de chacun de ses bords (miroir de
- *  `fill_hit`, `query.rs`). */
-/** Miroir de `shape_edge_hit` (`query.rs`) : tracé `shapePolygon(kind, w, h, 0, géométrie)` porté par la matrice, arêtes
+/** Miroir de `shape_edge_hit` (`geometry.rs`) : tracé `shapePolygon(kind, w, h, 0, géométrie)` porté par la matrice, arêtes
  *  seules (jamais l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon
  *  racine du déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`). */
 function shapeEdgeHit(e: FakeElement, s: ShapeData, x: number, y: number, tol: number): boolean {
@@ -1122,6 +1120,8 @@ function shapeEdgeHit(e: FakeElement, s: ShapeData, x: number, y: number, tol: n
   return edge <= tol + (e.style.width / 2) * scale;
 }
 
+/** C8 (Q13) : `fill` touché dedans (pair-impair sur ses anneaux) et à plus de `tol` de chacun de ses bords (miroir de
+ *  `fill_hit`, `query.rs`). */
 function fillHit(e: FakeElement, x: number, y: number, tol: number): boolean {
   const f = e.fill;
   if (!f) return false;
