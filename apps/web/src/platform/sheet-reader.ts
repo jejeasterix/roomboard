@@ -51,6 +51,7 @@ export interface SheetBinding {
   widths?(): Float64Array;
   looks?(): Uint32Array;
   source_sheets?(): number;
+  cut_sheets?(): boolean;
 }
 
 /** OG92 : bit de présence d'une couleur dans `looks` (`LOOK_COLOR_SET` de `roomboard-formats-wasm`). */
@@ -83,7 +84,8 @@ function sheetOf(r: SheetBinding): TableGrid {
   return { ...gridOf(r), ...(name !== undefined ? { name } : {}), ...(widths.length > 0 ? { widths } : {}), ...(looks.length > 0 ? { looks } : {}) };
 }
 
-/** OG92 : classeur entier : la première feuille, qui porte les suivantes (`next`) et le nombre de feuilles du fichier. */
+/** OG92 : classeur entier : la première feuille, qui porte les suivantes (`next`) et, si certaines restent non lues,
+ *  le nombre de feuilles du fichier (`sourceSheets`). */
 export function bookOf(r: SheetBinding): TableGrid {
   const n = r.count?.() ?? 1;
   const sheets = Array.from({ length: n }, (_, i) => {
@@ -91,7 +93,8 @@ export function bookOf(r: SheetBinding): TableGrid {
     return sheetOf(r);
   });
   const [first = gridOf(r), ...next] = sheets;
-  const source = r.source_sheets?.();
+  // Feuilles du fichier dites seulement si certaines restent non lues (au-delà de `MAX_SHEETS`).
+  const source = r.cut_sheets?.() === true ? r.source_sheets?.() : undefined;
   return { ...first, ...(next.length > 0 ? { next } : {}), ...(source !== undefined ? { sourceSheets: source } : {}) };
 }
 

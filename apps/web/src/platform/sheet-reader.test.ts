@@ -85,9 +85,13 @@ describe("classeur entier (OG92)", () => {
       rows: () => 2, cols: () => 2, cells: () => cur().cells, merges: () => new Uint32Array(cur().merges),
       source_rows: () => 2, source_cols: () => 2, cut_cells: () => false, free: () => undefined,
       count: () => sheets.length, select: (i: number) => { at = i; }, name: () => cur().name,
-      widths: () => new Float64Array(cur().widths), looks: () => new Uint32Array(cur().looks), source_sheets: () => 3,
+      widths: () => new Float64Array(cur().widths), looks: () => new Uint32Array(cur().looks), source_sheets: () => 3, cut_sheets: () => true,
     };
   }
+
+  it("bookOf : sans feuille laissée de côté, aucun nombre de feuilles (aucun message de troncature)", () => {
+    expect(bookOf({ ...twoSheets(), cut_sheets: () => false }).sourceSheets).toBeUndefined();
+  });
 
   it("bookOf : première feuille avec nom, largeurs et styles ; feuilles suivantes dans next ; feuilles du fichier comptées", () => {
     const g = bookOf(twoSheets());
