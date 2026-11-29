@@ -307,7 +307,15 @@ async function s4(browser, base, tmp) {
   // Le texte importé est sous le panneau : la main décale la page au doigt, puis la Sélection montre son cadre.
   await useTool(page, "doigt", "hand");
   await touchDrag(page, h.cdp, [800, 700], [1150, 700]);
+  // Un toucher qui suit de près un contact du protocole peut se perdre (gestes.mjs, touchDrag) : l'outil choisi est relu,
+  // et le toucher rejoué une fois s'il n'a pas pris.
   await useTool(page, "doigt", "select");
+  const toolIs = (id) => page.waitForFunction((v) => document.querySelector("#stage")?.getAttribute("data-tool") === v, id, { timeout: 3000 });
+  if (!(await toolIs("select").then(() => true, () => false))) {
+    await page.waitForTimeout(400);
+    await useTool(page, "doigt", "select");
+    await toolIs("select");
+  }
   {
     const [cx, cy] = await toStage(page, t.transform[4] + 400, t.transform[5] + t.text.size * 0.6);
     const sb = await stageBox(page);
