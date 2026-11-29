@@ -129,6 +129,16 @@ describe("DrawWindow (O14, #7, #9, #10, #16)", () => {
     const attrs = [...mount.querySelectorAll("*")].flatMap((el) => [...el.attributes].filter((a) => a.name.startsWith("data-")).map((a) => a.value));
     expect(attrs.some((v) => v.includes("Zoé"))).toBe(false);
   });
+  it("Roue / Liste : la roue montre les restants ; Entrée sur la fenêtre la lance, le nom sort en grand", () => {
+    const { q, press } = open([{ id: "a", title: "Classe", names: ALICE }]);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    expect(q("[data-draw-view]").textContent).toBe("Liste");
+    expect(q("[data-wheel]")).not.toBeNull();
+    press("Enter");
+    expect(ALICE).toContain(q("[data-draw-result]").textContent);
+    q<HTMLButtonElement>("[data-draw-view]").click();
+    expect(q("[data-draw-view]").textContent).toBe("Roue");
+  });
 });
 
 function mountHas(q: (s: string) => Element | null, s: string): boolean {
