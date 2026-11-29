@@ -964,6 +964,29 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     spy.mockRestore();
     tool.close(1, "cancel");
   });
+  // OH29 : même règle pour le déplacement (page dense de 156 éléments : 40 ms par pas, surtout `bounds` et `element`
+  // relus à chaque image) ; cadre et « Glisser une copie » lus une fois par version du document et par sélection.
+  it("déplacement de la sélection : pendant le glisser, ni element() ni bounds() par image ; cadre à jour après", () => {
+    const { tool, rect, doc } = setup();
+    const ids = [rect(100, 100, 200, 200), rect(300, 100, 400, 200), rect(100, 300, 200, 400)];
+    tool.setSelection(ids);
+    const before = tool.live().overlay?.frame;
+    tool.begin(1, [at(150, 150)]);
+    tool.extend(1, [at(160, 150)], []);
+    tool.live();
+    const element = vi.spyOn(doc, "element");
+    const bounds = vi.spyOn(doc, "bounds");
+    for (const x of [170, 180, 190]) {
+      tool.extend(1, [at(x, 150)], []);
+      expect(tool.live().overlay?.ghosts).toHaveLength(3);
+    }
+    expect(element).not.toHaveBeenCalled();
+    expect(bounds).not.toHaveBeenCalled();
+    element.mockRestore();
+    bounds.mockRestore();
+    tool.close(1, "end");
+    expect(tool.live().overlay?.frame).toEqual({ ...before!, x0: before!.x0 + 40, x1: before!.x1 + 40 });
+  });
 });
 
 describe("OG73 copier en glissant", () => {

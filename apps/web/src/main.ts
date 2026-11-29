@@ -411,7 +411,6 @@ async function start(): Promise<void> {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
       // OH1 (D12) : disponible = installée ou livrée : pickFont choisit Carlito même sans Carlito installé.
       installed: (f: string) => fontLoader.available(f),
-      decode: decodeImage,
       yieldPage: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
       busy: (run) => markConversion(run),
       measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),
