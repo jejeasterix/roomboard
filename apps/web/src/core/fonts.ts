@@ -9,10 +9,10 @@ export type FontGenre = "sans" | "serif" | "mono";
 /** Familles connues, écrites comme le système les nomme, et leur genre. */
 const KNOWN: ReadonlyArray<readonly [string, FontGenre]> = [
   ["Arial", "sans"], ["Arial Narrow", "sans"], ["Helvetica", "sans"], ["Calibri", "sans"], ["Carlito", "sans"],
-  ["Verdana", "sans"], ["Tahoma", "sans"], ["Segoe UI", "sans"], ["Lato", "sans"], ["Comic Sans MS", "sans"],
+  ["Verdana", "sans"], ["Tahoma", "sans"], ["Segoe UI", "sans"], ["Lato", "sans"], ["Comic Sans MS", "sans"], ["Comic Relief", "sans"],
   ["Liberation Sans", "sans"], ["Liberation Sans Narrow", "sans"], ["Arimo", "sans"], ["DejaVu Sans", "sans"],
   ["Noto Sans", "sans"], ["Nimbus Sans", "sans"], ["Nimbus Sans Narrow", "sans"], ["Open Sans", "sans"], ["Roboto", "sans"],
-  ["Times New Roman", "serif"], ["Times", "serif"], ["Cambria", "serif"], ["Caladea", "serif"], ["Georgia", "serif"],
+  ["Times New Roman", "serif"], ["Times", "serif"], ["Cambria", "serif"], ["Caladea", "serif"], ["Georgia", "serif"], ["Gelasio", "serif"],
   ["Garamond", "serif"], ["Palatino", "serif"], ["Liberation Serif", "serif"], ["Tinos", "serif"], ["DejaVu Serif", "serif"],
   ["Noto Serif", "serif"], ["Nimbus Roman", "serif"], ["C059", "serif"], ["P052", "serif"],
   ["Courier New", "mono"], ["Courier", "mono"], ["Consolas", "mono"], ["Liberation Mono", "mono"], ["Cousine", "mono"],
@@ -32,6 +32,8 @@ export const FONT_EQUIVALENTS: ReadonlyMap<string, readonly string[]> = new Map<
   ["Courier New", ["Liberation Mono", "Cousine"]],
   ["Courier", ["Liberation Mono", "Cousine"]],
   ["Arial Narrow", ["Liberation Sans Narrow"]],
+  ["Comic Sans MS", ["Comic Relief"]],
+  ["Georgia", ["Gelasio"]],
 ]);
 
 /** D15 : remplaçants par genre, des plus répandus (Windows, macOS) aux polices libres (Linux). */
@@ -81,4 +83,103 @@ export function pickFont(family: string, genre: FontGenre | null, installed: (f:
 export function fontReplacedMessage(from: string, to: string | null, same: boolean): string {
   if (to === null) return `Police ${from} absente : remplacée par la police par défaut.`;
   return same ? `Police ${from} absente : remplacée par ${to}, de même largeur.` : `Police ${from} absente : remplacée par ${to}.`;
+}
+
+// ---- OH1 : polices livrées de même largeur (cadrage oh1-polices, D4, D5, D10, D12, D15, D19) ----
+
+/** OH1 (D11) : face demandée par le dessin. */
+export interface FaceKey {
+  readonly family: string;
+  readonly bold: boolean;
+  readonly italic: boolean;
+}
+/** OH1 (D10) : face livrée ; `file` sous `fonts/` de l'application (`apps/web/public/fonts/`, provenance `SOURCES.json`). */
+export interface ShippedFace {
+  readonly family: string;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly file: string;
+}
+
+const four = (family: string, dir: string, stem: string): ShippedFace[] => [
+  { family, bold: false, italic: false, file: `${dir}/${stem}-Regular.ttf` },
+  { family, bold: true, italic: false, file: `${dir}/${stem}-Bold.ttf` },
+  { family, bold: false, italic: true, file: `${dir}/${stem}-Italic.ttf` },
+  { family, bold: true, italic: true, file: `${dir}/${stem}-BoldItalic.ttf` },
+];
+
+/** OH1 (D10) : 4 faces par famille, 2 pour Comic Relief (aucun italique publié) : 26 fichiers. */
+export const SHIPPED_FACES: readonly ShippedFace[] = Object.freeze([
+  ...four("Carlito", "carlito", "Carlito"),
+  ...four("Caladea", "caladea", "Caladea"),
+  ...four("Liberation Sans", "liberation", "LiberationSans"),
+  ...four("Liberation Serif", "liberation", "LiberationSerif"),
+  ...four("Liberation Mono", "liberation", "LiberationMono"),
+  ...four("Gelasio", "gelasio", "Gelasio"),
+  { family: "Comic Relief", bold: false, italic: false, file: "comic-relief/ComicRelief-Regular.ttf" },
+  { family: "Comic Relief", bold: true, italic: false, file: "comic-relief/ComicRelief-Bold.ttf" },
+]);
+
+/** Nom tel que la pile l'écrit : guillemets et barres retirés, blancs du bord retirés. */
+const cleanFamily = (family: string): string => family.replace(/["\\]/g, "").trim();
+const EQUIVALENTS_BY_KEY: ReadonlyMap<string, readonly string[]> = new Map([...FONT_EQUIVALENTS].map(([k, v]) => [compact(k), v]));
+const SHIPPED_BY_KEY: ReadonlyMap<string, readonly ShippedFace[]> = (() => {
+  const m = new Map<string, ShippedFace[]>();
+  for (const f of SHIPPED_FACES) {
+    const k = compact(f.family);
+    m.set(k, [...(m.get(k) ?? []), f]);
+  }
+  return m;
+})();
+/** D19 (règle d'OG11) : générique qui remplace le repli de l'appelant. */
+const STACK_GENERIC: ReadonlyMap<string, string> = new Map([["georgia", "serif"], ["couriernew", "monospace"]]);
+/** Review Focus 1 : familles génériques CSS, toujours disponibles : jamais d'avis ni de face livrée. */
+const CSS_GENERICS: ReadonlySet<string> = new Set(["serif", "sansserif", "monospace", "cursive", "fantasy", "systemui", "uisansserif", "uiserif", "uimonospace", "uirounded", "math", "emoji", "fangsong"]);
+
+/** D12 : la famille est elle-même livrée (`Carlito` oui, `Calibri` non). */
+export function isShipped(family: string): boolean {
+  return SHIPPED_BY_KEY.has(compact(cleanFamily(family)));
+}
+
+/** D19 : `"<famille>", <équivalents de la table dans l'ordre>, <repli>` ; Georgia et Courier New : leur générique au lieu
+ *  du repli ; nom vide : le repli seul. Le repli vient de l'appelant (`TEXT_FONT_FAMILY`) : aucun import d'`engine/`. */
+export function fontStack(family: string, fallback: string): string {
+  const name = cleanFamily(family);
+  if (name === "") return fallback;
+  const key = compact(name);
+  const tail = STACK_GENERIC.get(key) ?? fallback;
+  return [`"${name}"`, ...(EQUIVALENTS_BY_KEY.get(key) ?? []).map((e) => `"${e}"`), tail].join(", ");
+}
+
+/** D10, D11 : face livrée qui sert `face` : sa famille si elle est livrée, sinon le premier équivalent livré ; graisse et
+ *  style exacts, sinon même graisse droite (Comic Relief, H1-8), sinon la face normale ; aucune : null. */
+export function shippedFace(face: FaceKey): ShippedFace | null {
+  const key = compact(cleanFamily(face.family));
+  if (key === "" || CSS_GENERICS.has(key)) return null;
+  let faces = SHIPPED_BY_KEY.get(key);
+  for (const e of faces === undefined ? (EQUIVALENTS_BY_KEY.get(key) ?? []) : []) {
+    faces = SHIPPED_BY_KEY.get(compact(e));
+    if (faces !== undefined) break;
+  }
+  if (faces === undefined) return null;
+  const found = faces;
+  const pick = (bold: boolean, italic: boolean): ShippedFace | undefined => found.find((f) => f.bold === bold && f.italic === italic);
+  return pick(face.bold, face.italic) ?? pick(face.bold, false) ?? pick(false, false) ?? null;
+}
+
+/** D15 : une ligne par famille non disponible (premier nom écrit gardé ; doublons sans casse ni espaces, génériques et
+ *  vides ignorés) ; premier équivalent disponible → « … de même largeur. », aucun → « … la police par défaut. ». */
+export function fontNotices(families: readonly string[], available: (f: string) => boolean): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const raw of families) {
+    const name = cleanFamily(raw);
+    const key = compact(name);
+    if (key === "" || seen.has(key) || CSS_GENERICS.has(key)) continue;
+    seen.add(key);
+    if (available(name)) continue;
+    const to = (EQUIVALENTS_BY_KEY.get(key) ?? []).find((f) => available(f)) ?? null;
+    lines.push(fontReplacedMessage(name, to, to !== null));
+  }
+  return lines;
 }
