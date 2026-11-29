@@ -207,6 +207,8 @@ if [ "$E2E" = 1 ]; then
   echo "reglages design : OK"
   node scripts/essais/imports-lot5-navigateur.mjs
   echo "imports lot 5 OG90 : OK"
+  # OH29 : import à images et glisser d'une page dense ; échoue si un pas dépasse 50 ms (VM au repos : rejoué seul au-dessus de 6).
+  node scripts/essais/oh29-fluidite-navigateur.mjs
   echo "verifier.sh : e2e OK"
 fi
 echo "verifier.sh : OK"

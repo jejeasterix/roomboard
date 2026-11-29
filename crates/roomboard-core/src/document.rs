@@ -733,11 +733,17 @@ impl Document {
     /// relue à chaque image) ; une commande qui écrit entre deux recherches garde le parcours.
     pub(crate) fn find_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<FoundElement> {
         let state = txn.state_vector();
-        if !self.places.borrow().as_ref().is_some_and(|p| p.state == state) {
+        if !self
+            .places
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| p.state == state)
+        {
             if self.places_state.replace(Some(state.clone())).as_ref() != Some(&state) {
                 return self.scan_element(txn, id);
             }
-            self.places.replace(Some(self.index_places(txn, state.clone())));
+            self.places
+                .replace(Some(self.index_places(txn, state.clone())));
         }
         if let Some(found) = self.indexed_element(txn, id) {
             return found;
@@ -751,7 +757,11 @@ impl Document {
     /// Réponse de l'index : `Some(None)` absent, `Some(Some(_))` place relue, `None` place à relever (rangs décalés).
     /// Un id en double est cherché par le parcours (premier trouvé).
     fn indexed_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Option<FoundElement>> {
-        let place = self.places.borrow().as_ref().and_then(|p| p.at.get(id).copied());
+        let place = self
+            .places
+            .borrow()
+            .as_ref()
+            .and_then(|p| p.at.get(id).copied());
         match place {
             None => Some(None),
             Some(None) => Some(self.scan_element(txn, id)),
@@ -760,7 +770,13 @@ impl Document {
     }
 
     /// L'élément au rang `index` de la page de rang `page`, s'il porte bien l'id `id`.
-    fn placed_element<T: ReadTxn>(&self, txn: &T, id: &str, page: u32, index: u32) -> Option<FoundElement> {
+    fn placed_element<T: ReadTxn>(
+        &self,
+        txn: &T,
+        id: &str,
+        page: u32,
+        index: u32,
+    ) -> Option<FoundElement> {
         let Some(Out::YMap(pm)) = self.pages.get(txn, page) else {
             return None;
         };
@@ -2109,8 +2125,11 @@ mod tests {
         assert_eq!(b.y1, 2715.0);
     }
 
-    /// Place (page, rang) que rend `find_element`, et celle du parcours complet de référence.
-    fn places(d: &Document, id: &str) -> (Option<(String, u32)>, Option<(String, u32)>) {
+    /// Place d'un élément : id de sa page et rang.
+    type Place = Option<(String, u32)>;
+
+    /// Place que rend `find_element`, et celle du parcours complet de référence.
+    fn places(d: &Document, id: &str) -> (Place, Place) {
         let txn = d.read();
         let of = |f: Option<FoundElement>| f.map(|f| (f.page_id, f.index));
         (of(d.find_element(&txn, id)), of(d.scan_element(&txn, id)))
@@ -2122,7 +2141,9 @@ mod tests {
     fn find_element_repeated_lookups_walk_the_pages_once() {
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
-        let ids: Vec<String> = (0..40).map(|i| stroke(&mut d, &p, i as f32 * 10.0)).collect();
+        let ids: Vec<String> = (0..40)
+            .map(|i| stroke(&mut d, &p, i as f32 * 10.0))
+            .collect();
         let s0 = d.element_scans();
         for _ in 0..3 {
             for id in &ids {
@@ -2130,7 +2151,11 @@ mod tests {
             }
         }
         assert!(d.bounds(&ids).is_some());
-        assert!(d.element_scans() - s0 <= 2, "{} parcours complets", d.element_scans() - s0);
+        assert!(
+            d.element_scans() - s0 <= 2,
+            "{} parcours complets",
+            d.element_scans() - s0
+        );
     }
 
     /// OH29 : la place servie est toujours celle du parcours complet (premier trouvé), après suppression, nouvel
@@ -2139,7 +2164,9 @@ mod tests {
     fn find_element_places_match_the_full_walk() {
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
-        let mut ids: Vec<String> = (0..12).map(|i| stroke(&mut d, &p, i as f32 * 10.0)).collect();
+        let mut ids: Vec<String> = (0..12)
+            .map(|i| stroke(&mut d, &p, i as f32 * 10.0))
+            .collect();
         let same = |d: &Document, ids: &[String]| {
             for id in ids.iter().map(String::as_str).chain(["absent"]) {
                 let (got, want) = places(d, id);
@@ -2147,11 +2174,22 @@ mod tests {
             }
         };
         same(&d, &ids);
-        d.apply(crate::commands::Command::Delete { ids: vec![ids[2].clone()] }).expect("suppression");
+        d.apply(crate::commands::Command::Delete {
+            ids: vec![ids[2].clone()],
+        })
+        .expect("suppression");
         same(&d, &ids);
-        d.apply(crate::commands::Command::Restack { ids: vec![ids[0].clone()], to: 9 }).expect("ordre");
+        d.apply(crate::commands::Command::Restack {
+            ids: vec![ids[0].clone()],
+            to: 9,
+        })
+        .expect("ordre");
         same(&d, &ids);
-        d.apply(crate::commands::Command::AddPage { after: Some(p.clone()), mode: None }).expect("page");
+        d.apply(crate::commands::Command::AddPage {
+            after: Some(p.clone()),
+            mode: None,
+        })
+        .expect("page");
         let q = d.page_ids()[1].clone();
         ids.push(stroke(&mut d, &q, 50.0));
         same(&d, &ids);
