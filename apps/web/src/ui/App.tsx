@@ -9,9 +9,12 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, gridKey } from "../engine/input/keys";
+import { appShortcut, gridKey, instrumentKey } from "../engine/input/keys";
+import { createInstrumentHost } from "../app/instrument-host";
+import { InstrumentBar } from "./InstrumentBar";
+import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
-import { ephemeralFade } from "../class-tools";
+import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
 import { ClassToolsSheet } from "./ClassToolsSheet";
@@ -278,6 +281,9 @@ export function App(props: AppProps): JSX.Element {
   };
   /** Repli du panneau d'options : réglages d'appareil, ou mémoire seule quand l'hôte n'en fournit pas. */
   const optionSettings = props.device ?? createDeviceSettings(null);
+  // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
+  const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
+  const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
     state();
@@ -550,6 +556,9 @@ export function App(props: AppProps): JSX.Element {
         e.setTool("pen");
         e.setItemStyle({ inkFade: fade });
       },
+      instrument: (kind) => {
+        if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -630,6 +639,13 @@ export function App(props: AppProps): JSX.Element {
         e.preventDefault();
         // Les actions de la barre (`ACTIONS`) ; Créateur ouvert, seul Ctrl+Maj+' agit (il le ferme).
         if (!e.repeat && (panel() !== "grid" || grid === "grid")) host.runAction(grid);
+        return;
+      }
+      // OH45 (#29) : J, Q, U, C posent un instrument (lettres seules, hors champ, hors annotation).
+      const inst = annotating() ? null : instrumentKey(key);
+      if (inst !== null) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction(inst);
         return;
       }
       const action = annotating() ? null : appShortcut(key);
@@ -869,6 +885,27 @@ export function App(props: AppProps): JSX.Element {
             mount={props.stages}
             obstacles={() => [...islands(), ...popoverRects()]}
           />
+          {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
+          <Show when={!annotating()}>
+            <InstrumentLayer
+              engine={() => board().engine}
+              doc={() => board().doc}
+              stage={() => board().stage}
+              mount={props.stages}
+              store={() => instruments.storeOf(board())}
+              penInContact={() => board().sampler.penInContact()}
+              notify={(text) => showToast({ text })}
+            />
+            <InstrumentBar
+              engine={() => board().engine}
+              doc={() => board().doc}
+              store={() => instruments.storeOf(board())}
+              stage={() => board().stage}
+              mount={props.stages}
+              obstacles={() => [...islands(), ...popoverRects()]}
+              notify={(text) => showToast({ text })}
+            />
+          </Show>
           </>
         )}
         onTopFree={setPopTop}
@@ -879,6 +916,8 @@ export function App(props: AppProps): JSX.Element {
           view={view}
           host={host}
           anchor={classToolsButton}
+          initialTab={classTab()}
+          onTab={setClassTab}
           close={(refocus) => {
             const a = classToolsButton();
             setPanel(null);

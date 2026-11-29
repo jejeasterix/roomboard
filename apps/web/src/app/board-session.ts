@@ -491,7 +491,8 @@ async function buildBoardSession(
     surface: stage,
     // Le routeur est l'unique décideur : la traînée ne suit que les gestes qu'il a classés « ink » (aucune règle recopiée).
     styleFor: trailStyleFor(
-      router.roleOf,
+      // OH45 (#11) : un trait guidé par un instrument ne laisse aucune traînée déléguée (ses points sont projetés).
+      (pointerId) => (engine.guided(pointerId) ? null : router.roleOf(pointerId)),
       {
         get color() {
           return engine.itemStyle().color;

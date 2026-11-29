@@ -166,6 +166,11 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "class-tools": { label: "Outils de classe" },
   "ephemeral-pen": { label: "Stylo éphémère" },
   present: { label: "Présenter" },
+  // OH45 (#27, #28) : instruments, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
+  ruler: { label: "Règle" },
+  "set-square": { label: "Équerre" },
+  protractor: { label: "Rapporteur" },
+  compass: { label: "Compas" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */
