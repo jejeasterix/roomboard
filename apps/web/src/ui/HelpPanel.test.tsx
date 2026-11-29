@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { INSTRUMENT_GESTURES, SHORTCUTS } from "./shortcuts";
+import { INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -22,7 +22,7 @@ describe("HelpPanel", () => {
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
     // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table.
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments"]);
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths"]);
   });
   it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -37,6 +37,19 @@ describe("HelpPanel", () => {
       expect(li.textContent).toContain(label);
       expect(li.querySelector("kbd")!.textContent).toBe(letter);
     }
+  });
+  it("OH46 : section « Maths » : Exposant, Indice, Symbole, Calculatrice, Déplacer la calculatrice, doigt puis clavier", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    expect(document.querySelectorAll("[data-group='Maths'] [data-gesture-id]")).toHaveLength(MATHS_GESTURES.length);
+    const text = (id: string) => document.querySelector(`[data-group='Maths'] [data-gesture-id='${id}']`)!.textContent!;
+    for (const [id, label, touch, keys] of [
+      ["superscript", "Exposant", "x² dans la rangée Format", "Ctrl+Maj+="],
+      ["subscript", "Indice", "x₂", "Ctrl+="],
+      ["symbol", "Symbole", "Toucher un symbole de la rangée", "Entrée ; Échap range la rangée"],
+      ["calculator", "Calculatrice", "onglet Maths", "N"],
+      ["move-calculator", "Déplacer la calculatrice", "Glisser sa barre", "Tab jusqu'à la barre"],
+    ] as const) for (const part of [label, touch, keys]) expect(text(id), id).toContain(part);
+    expect(document.querySelector("[data-shortcut-id='calculator'] kbd")!.textContent).toBe("N");
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
     const close = vi.fn();
