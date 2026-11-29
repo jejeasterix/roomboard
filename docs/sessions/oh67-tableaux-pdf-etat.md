@@ -3,10 +3,10 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : un tableau d'un PDF importé en éléments modifiables s'ouvre comme un tableau de RoomBoard, avec ses cases et leur texte, sans perte pour un tableau douteux.
-Avancement : 8/11 tâches terminées (lot A complet)
-Étage : 3 (vague 1) — depuis 2026-11-29 12:58
+Avancement : 11/11 tâches du plan + T12, T13 terminées ; relecture et e2e à venir
+Étage : 4 — depuis 2026-11-29 17:05
 Lot : —
-Tâche : T9 — fusions et deux pages — depuis 2026-11-29 14:55
+Tâche : —
 Questions à Jérôme : —
 Worktree : /Users/jeromedenis/.cache/tmp/oh67-clone (Mac, édition) · VM ~/.cache/tmp/oh67-clone (builds, tests, mesures)   Branche : feat/oh67-tableaux-pdf   Base : origin/main @ 466e7baf
 Cadrage : docs/plans/oh67-tableaux-pdf-cadrage.md   Plan(s) : docs/plans/oh67-tableaux-pdf-PLAN.md
