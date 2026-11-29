@@ -19,6 +19,11 @@ export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, 
  *  `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de `core/look.ts` × 1000, recopiés : cette feuille n'importe que des types ; mêmes
  *  bornes que `board.rs`). Hors domaine : champ omis, jamais une erreur. */
 export const SPACING_MILLI = { lineMin: 500, lineMax: 4000, lineNeutral: 1250, spaceMax: 10000 } as const;
+/** OG91 (D23) : valeur du flux en millièmes ; absente, non finie ou hors [min ; max] : le neutre. */
+function milli(v: number | undefined, min: number, max: number, neutral: number): number {
+  const m = v === undefined || !Number.isFinite(v) ? neutral : Math.round(v * 1000);
+  return m >= min && m <= max ? m : neutral;
+}
 /** OG70 : types et traits de grille du flux, par code (`GridKind`, `GridLine` de board.rs) ; bornes de `SetGrid`
  *  (`MAX_GRID_LEVELS`, épaisseur de 1 à 8 de `core/api`), recopiées : cette feuille n'importe que des types. */
 const GRID_FLOW_KINDS = ["squares", "lines", "dots"] as const satisfies readonly GridKind[];
@@ -427,10 +432,6 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         {
           // Comme board.rs : suffixe écrit seulement si une valeur du domaine diffère du neutre ; hors domaine → neutre.
           const { lineMin, lineMax, lineNeutral, spaceMax } = SPACING_MILLI;
-          const milli = (v: number | undefined, min: number, max: number, neutral: number): number => {
-            const m = v === undefined || !Number.isFinite(v) ? neutral : Math.round(v * 1000);
-            return m >= min && m <= max ? m : neutral;
-          };
           const line = milli(o.lineHeight, lineMin, lineMax, lineNeutral);
           const before = milli(o.spaceBefore, 0, spaceMax, 0);
           const after = milli(o.spaceAfter, 0, spaceMax, 0);
