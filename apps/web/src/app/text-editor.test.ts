@@ -622,3 +622,72 @@ describe("OG91 zone de saisie : interligne et alignement", () => {
     expect(editorMatrix({ ...session, matrix: [0, 1, -1, 0, 100, 50], spacing: { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 } })).toEqual([0, 1, -1, 0, 118, 50]);
   });
 });
+
+describe("OH46 (M2) : zone de saisie et rangée de symboles", () => {
+  it("OH46 (M2) : Échap désarme d'abord, un second Échap valide", () => {
+    const { calls, events } = recorder();
+    const { zone, editor } = mount(() => events);
+    editor.open(session, IDENTITY);
+    // Crochet de la rangée armée : prend le premier Échap (désarme), laisse passer le second.
+    let armed = true;
+    const seen: string[] = [];
+    editor.setKeyHook((e) => {
+      seen.push(e.key);
+      if (e.key === "Escape" && armed) {
+        armed = false;
+        return true;
+      }
+      return false;
+    });
+    const first = fire(zone, key("Escape"));
+    expect(first.defaultPrevented).toBe(true);
+    expect(calls).not.toContain("commit");
+    expect(editor.isOpen()).toBe(true);
+    fire(zone, key("Escape"));
+    expect(calls).toEqual(["commit"]);
+    expect(seen).toEqual(["Escape", "Escape"]);
+    // Pendant une composition, le crochet n'est pas lu (la touche appartient à l'IME).
+    fire(zone, compose("compositionstart"));
+    fire(zone, key("ArrowRight"));
+    expect(seen).toEqual(["Escape", "Escape"]);
+    editor.setKeyHook(null);
+  });
+
+  it("OH46 (M2) : insertText insère à la sélection en une étape, format en attente compris", () => {
+    const { events } = recorder();
+    const { zone, editor } = mount(() => events);
+    editor.insertText("π"); // fermée : rien
+    expect(editor.value()).toBe("");
+    editor.open(withText([plain("ab")]), IDENTITY);
+    caret(zone, 1);
+    editor.format({ type: "bold" });
+    editor.insertText("π");
+    expect(editor.value()).toBe("aπb");
+    expect(readText(zone)).toBe("aπb");
+    expect(editor.spans().find((s) => s.text === "π")?.attrs).toMatchObject({ bold: true });
+    expect(readSelection(zone)).toEqual({ start: 2, end: 2 });
+    fire(zone, key("z", { ctrlKey: true }));
+    expect(editor.value()).toBe("ab");
+    // Pendant une composition : rien.
+    fire(zone, compose("compositionstart"));
+    editor.insertText("∞");
+    expect(editor.value()).toBe("ab");
+  });
+
+  it("OH46 (M2) : onSession appelé à l'ouverture et à la fermeture", () => {
+    const { events } = recorder();
+    const { zone, editor } = mount(() => events);
+    const got: [boolean, boolean][] = [];
+    const off = editor.onSession((open) => got.push([open, open && document.activeElement === zone]));
+    expect(editor.isOpen()).toBe(false);
+    editor.open(session, IDENTITY);
+    expect(editor.isOpen()).toBe(true);
+    editor.close();
+    expect(editor.isOpen()).toBe(false);
+    // Ouverture : après le focus de la zone.
+    expect(got).toEqual([[true, true], [false, false]]);
+    off();
+    editor.open(session, IDENTITY);
+    expect(got).toHaveLength(2);
+  });
+});
