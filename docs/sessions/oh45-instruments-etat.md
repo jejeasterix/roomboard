@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : Livrer la règle, l'équerre, le rapporteur et le compas, jouables au doigt puis au clavier, rangés dans l'onglet « Maths » de la boîte « Outils de classe ».
-Avancement : 5/14 tâches terminées
+Avancement : 13/14 tâches terminées
 Étage : 3 (reprise, tour 2) — depuis 2026-11-29 07:55
 PR : https://github.com/jejeasterix/roomboard/pull/115 (brouillon)
 Questions à Jérôme : —
@@ -23,11 +23,11 @@ contre-relecture cadrage 1/2 (2 bloquants, 7 à corriger : corrigés) · relectu
 | T2+T3 | T1 | ensemble (engine.ts) | terminées | 210671fe, 2e392d05 | engine + zone-s6-banc : 291 verts |
 | T4 | T1 | seul | terminée | 04ddf7d7 | keys, shortcuts, HelpPanel, present, PresentLayer : 121 verts |
 | T5 | T2,T3 | seul | terminée | fc48107c, a3fa9e51 | instruments + device-settings : 55 verts ; suite web 5 833 |
-| T6-T9 | T5 | ensemble (4 instruments) | à faire | — | — |
-| T10 | T4,T6-T9 | seul | à faire | — | — |
-| T11 | T10 | seul | à faire | — | — |
-| T12 | T1 | seul | à faire | — | — |
-| T13 | T10-T12 | seul | à faire | — | — |
+| T6-T9 | T5 | par deux | terminées | 2e7acdbb, 2da2f73c, cf68698e, ff4a53ba | instruments : 58 verts |
+| T10 | T4,T6-T9 | seul | terminée | 28e3037d, ecd61c6d | InstrumentLayer + pointer-gesture : 37 verts |
+| T11 | T10 | seul | terminée | c7a1196f | InstrumentBar + rb-css + vocabulaire : 397 verts |
+| T12 | T1 | seul | terminée | 1b791d79 | class-tools, ClassToolsSheet, toolbar, icons, profile-edit : 143 verts |
+| T13 | T10-T12 | seul | terminée | 03b1f05c | instrument-host, board-session, App : 186 verts ; suite web 5 918 |
 | T14 | T13 | seul | à faire | — | — |
 
 ## Terminé quand
@@ -41,6 +41,8 @@ S1 La règle au doigt · S2 Deux instruments, deux doigts, grille · S3 Rapporte
 ouvertes : — · passées : départ (PR 102 fusionnée, dd1d7125 dans origin/main)
 
 ## Pièges trouvés
+- c7a1196f (T11) porte « Co-Authored-By: Claude Sonnet 5.5 » : déjà poussé, non réécrit (pas de --force).
+- Lucide n'a pas de « protractor » : icône du rapporteur dessinée dans la même grille.
 - Tour 1 coupé pendant T6-T9 : seul un ruler.test.ts partiel est resté sur le Mac, rien sur la VM.
 - T4 : `.rb-help-touch` (colonne « doigt » de l'Aide) sans style dans rb.css : à poser en T13.
 - Prémisses démenties : la boîte n'a pas d'onglets (champ `tab` à ajouter) ; snap_point l. 316 et interdit en direct (0337, passer par magnet.ts) ; annulation = pile TS du moteur (engine.ts:876), pas history.rs ; Ctrl+flèches pris hors contexte (Disposition) ; present.ts et PresentLayer.tsx captent flèches et Tab.
