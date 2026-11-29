@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
+import { clashes, clickItem, coqueCsp, DIST, Echec, frames, gitSha, islandBoxes, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
 import { attr, BIN, choose, newPage, pixelAt, saved, tapAt, touchDrag, touchHoldDrag, useTool, waitAttr } from "./gestes.mjs";
 
 const LABEL = "grille classe (OG73)";
@@ -356,6 +356,167 @@ async function s3(ctx0) {
   await c.ctx.close();
 }
 
+/** Doigt posé en `at` (sans le lever) : rend la fonction qui le lève. */
+async function touchDown(page, cdp, at) {
+  const b = await stageBox(page);
+  const p = { x: Math.round(b.x + at[0]), y: Math.round(b.y + at[1]) };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
+  await frames(page);
+  await page.waitForTimeout(150);
+  return async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+    await frames(page);
+  };
+}
+/** Clavier, comme un utilisateur : Tab jusqu'au bouton de la rangée de sélection `data-selection-action` voulu. */
+async function tabToAction(page, id) {
+  for (let n = 1; n <= 60; n++) {
+    await page.keyboard.press("Tab");
+    if ((await page.evaluate(() => document.activeElement?.dataset?.selectionAction ?? "")) === id) return n;
+  }
+  throw new Error(`Tab : le bouton « ${id} » de la sélection n'a pas pris le focus en 60 essais`);
+}
+const onButton = (page, id) => page.evaluate((v) => document.activeElement?.dataset?.selectionAction === v, id);
+
+/** S4 — Symétrique : toucher une ligne de la grille retourne la figure de l'autre côté (doigt), Cacher / Montrer (opacité),
+ *  ensemble de cases retourné, Pot sur la figure, puis tout au clavier (Tab, Entrée, flèches, Entrée ; Échap rend le focus). */
+async function s4(ctx0) {
+  const { browser, base, tag, size, tmp } = ctx0;
+  const c = await open(browser, base, tag, size, tmp, "squares");
+  const { page, cdp, node, pitch, key, shot, read } = c;
+  // Cases coloriées au Pot, loin de la figure, puis forme fermée 2 × 2 cases au Tracé (comme S3).
+  await tapStage(page, node([c.left + 0.5, 7.5]));
+  await tapStage(page, node([c.left + 1.5, 7.5]));
+  await useTool(page, "doigt", "line");
+  await waitAttr(page, "data-tool", "line");
+  await page.waitForSelector('[data-shape-choice="trace"]', { state: "visible", timeout: 15000 });
+  await tapButton(page, '[data-shape-choice="trace"]');
+  await waitAttr(page, "data-tool", "trace");
+  await choose(page, "doigt", "background", ROUGE_TRACE);
+  const panel = await page.locator("[data-options]").first().boundingBox().catch(() => null);
+  const left = Math.max(1, Math.ceil(((panel === null ? 0 : panel.x + panel.width) + 30 - node([0, 0])[0]) / pitch));
+  const at = (i, j) => node([left + i, j]);
+  await glide(page, cdp, [at(0, 2), at(2, 2), at(2, 4), at(0, 4), at(0, 2)]);
+  await useTool(page, "doigt", "select");
+  await waitAttr(page, "data-tool", "select");
+  const center = at(1, 3);
+  await tapStage(page, center);
+  await waitAttr(page, "data-selection", "1");
+
+  // Boîte (monde) d'une ligne fermée : sommets passés par la matrice de l'élément.
+  const spanX = (e) => {
+    const [a, b, cc, d, tx, ty] = e.transform;
+    const p = e.shape.points ?? [];
+    const rel = [[0, 0]];
+    for (let k = 0; k < p.length; k += 2) rel.push([p[k], p[k + 1]]);
+    rel.push([e.shape.w, e.shape.h]);
+    const xs = rel.map(([x, y]) => a * x + cc * y + tx);
+    return [Math.min(...xs), Math.max(...xs)];
+  };
+  const [x0, x1] = spanX(polygons((await read("forme")).elements)[0]);
+  const AXE = left + 3; // verticale touchée, à droite de la figure (x0 = left × pas, x1 = (left + 2) × pas)
+  const copyAt = (els, lo, hi) => polygons(els).filter((e) => near(spanX(e)[0], lo, 1) && near(spanX(e)[1], hi, 1));
+  const cote = (n) => 2 * n * SPACING;
+  lire(key("S4.figure"), `${x0.toFixed(0)}..${x1.toFixed(0)}`);
+
+  // Doigt : « Symétrique », mode Axe (étiquette, ligne), toucher la verticale.
+  check(Math.abs(x0 - left * SPACING) < 2 && Math.abs(x1 - (left + 2) * SPACING) < 2, `S4 ${tag} : la figure fermée occupe les colonnes ${left} à ${left + 2}`);
+  const mirror = page.locator('[data-selection-action="mirror"]').first();
+  const mb = await mirror.boundingBox();
+  check(mb !== null && mb.width >= 48 && mb.height >= 48, `S4 ${tag} : le bouton Symétrique fait au moins 48 px (${Math.round(mb?.width ?? 0)}x${Math.round(mb?.height ?? 0)})`);
+  await tapButton(page, '[data-selection-action="mirror"]');
+  check((await mirror.getAttribute("aria-pressed")) === "true", `S4 ${tag} : toucher Symétrique ouvre le mode Axe (bouton enfoncé)`);
+  const boxes = await islandBoxes(page);
+  check(clashes(boxes).length === 0, `S4 ${tag} : aucun recouvrement des îlots en mode Axe${clashes(boxes).length > 0 ? ` (${clashes(boxes).join(", ")})` : ""}`);
+  const up = await touchDown(page, cdp, node([AXE, 3.5]));
+  await shot("avant-symetrique");
+  await up();
+  await shot("apres-symetrique");
+  let s = await read("miroir");
+  lire(key("S4.miroir"), polygons(s.elements).map((e) => spanX(e).map((v) => v.toFixed(0)).join("..")).join(" | "));
+  check(polygons(s.elements).length === 2 && copyAt(s.elements, x0, x1).length === 1, `S4 ${tag} : l'original reste à sa place`);
+  check(copyAt(s.elements, 2 * x0 - x1, x0).length === 1, `S4 ${tag} : la copie est de l'autre côté de la ligne (colonnes ${left + 4} à ${left + 6})`);
+  check((await attr(page, "data-selection")) === "1" && !(await mirror.getAttribute("aria-pressed") === "true"), `S4 ${tag} : la copie est choisie, le mode Axe est fermé`);
+
+  // Cacher / Montrer : opacité de la copie.
+  const opacity = (els) => polygons(els).find((e) => near(spanX(e)[0], cote(AXE) - x1, 1))?.look?.opacity;
+  await shot("avant-cacher");
+  await tapButton(page, '[data-selection-action="hide"]');
+  s = await read("cache");
+  check(opacity(s.elements) === 0, `S4 ${tag} : Cacher : l'opacité de la copie tombe à 0`);
+  await shot("symetrique-cachee");
+  check((await page.locator('[data-selection-action="hide"]').first().innerText()).includes("Montrer"), `S4 ${tag} : le bouton devient « Montrer »`);
+  await tapButton(page, '[data-selection-action="hide"]');
+  s = await read("montre");
+  check(opacity(s.elements) === undefined, `S4 ${tag} : Montrer : l'opacité de la copie est rendue (aucune opacité posée)`);
+
+  // Annuler trois fois : Montrer, Cacher, puis la symétrique (une seule étape).
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("annule-montrer");
+  check(opacity(s.elements) === 0, `S4 ${tag} : Ctrl+Z défait Montrer`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("annule-cacher");
+  check(polygons(s.elements).length === 2 && opacity(s.elements) === undefined, `S4 ${tag} : Ctrl+Z défait Cacher`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("annule-miroir");
+  check(polygons(s.elements).length === 1 && copyAt(s.elements, x0, x1).length === 1, `S4 ${tag} : Ctrl+Z défait la symétrique en une étape`);
+
+  // Ensemble de cases : toucher une case, Symétrique, toucher la même verticale : un second ensemble.
+  await tapStage(page, node([left + 0.5, 7.5]));
+  await waitAttr(page, "data-selection", "1");
+  await tapButton(page, '[data-selection-action="mirror"]');
+  await tapStage(page, node([c.left + 3, 7.5]));
+  s = await read("cases");
+  lire(key("S4.cases"), s.sets.map(box).join(" | "));
+  check(s.sets.length === 2 && s.sets[0].fill.w === s.sets[1].fill.w && s.sets[0].fill.color === s.sets[1].fill.color, `S4 ${tag} : un ensemble de cases se retourne aussi : deux ensembles de même taille et de même couleur`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+
+  // Pot sur la figure : la figure se remplit (Fill inside), aucun ensemble de cases de plus.
+  await useTool(page, "doigt", "fill");
+  await waitAttr(page, "data-tool", "fill");
+  const avantSets = (await read("pot-avant")).sets.length;
+  await tapStage(page, center);
+  s = await read("pot");
+  lire(key("S4.pot"), `${polygons(s.elements)[0]?.shape?.fill ?? "aucun"} / ${s.sets.length} ensemble(s)`);
+  check(polygons(s.elements)[0]?.shape?.fill === RED && s.sets.length === avantSets, `S4 ${tag} : le Pot sur la figure la remplit de rouge, sans ensemble de cases de plus`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  await useTool(page, "doigt", "select");
+  await waitAttr(page, "data-tool", "select");
+
+  // Clavier, sans blur() : Tab jusqu'à « Symétrique », Entrée (focus sur la scène), Échap rend le focus au bouton.
+  await tapStage(page, center);
+  await waitAttr(page, "data-selection", "1");
+  const n = await tabToAction(page, "mirror");
+  lire(key("S4.tab"), n);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  check(await onStage(page), `S4 ${tag} : Tab puis Entrée sur Symétrique : le focus passe à la scène (main.rb-stages)`);
+  await page.keyboard.press("Escape");
+  await frames(page);
+  check(await onButton(page, "mirror"), `S4 ${tag} : Échap ferme le mode Axe et rend le focus au bouton Symétrique`);
+  check(polygons((await read("echap")).elements).length === 1, `S4 ${tag} : Échap n'écrit rien`);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await frames(page);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  s = await read("clavier");
+  lire(key("S4.clavier"), polygons(s.elements).map((e) => spanX(e).map((v) => v.toFixed(0)).join("..")).join(" | "));
+  // La droite de la figure est à la colonne left + 2 ; deux lignes à gauche : la colonne left, axe au bord gauche.
+  check(polygons(s.elements).length === 2 && copyAt(s.elements, cote(left) - x1, cote(left) - x0).length === 1, `S4 ${tag} : flèche gauche ×2 puis Entrée : la copie est de l'autre côté de la verticale à deux lignes du bord droit`);
+  await shot("apres-symetrique-clavier");
+  check(c.errors.length === 0, `S4 ${tag} : aucune erreur dans la page${c.errors.length > 0 ? ` : ${c.errors.join(" | ")}` : ""}`);
+  await c.ctx.close();
+}
+
 /** Aide : la section « Outils de la grille » est lisible, sans mot interdit (OH6). */
 async function aide(ctx) {
   const { page, tag, shot } = ctx;
@@ -380,6 +541,7 @@ async function scenario(browser, base, tag, size, tmp) {
   await aide(ctx);
   await s2(ctx);
   await s3(ctx);
+  await s4(ctx);
   check(ctx.errors.length === 0, `${tag} : aucune erreur dans la page${ctx.errors.length > 0 ? ` : ${ctx.errors.join(" | ")}` : ""}`);
   await ctx.ctx.close();
 }
