@@ -161,6 +161,15 @@ refuse 27 "$tmp/propre" "$tmp/c16-opener/tauri.conf.json" "tauri-plugin-opener"
 refuse 28 "$tmp/propre" "$tmp/c16-watch/tauri.conf.json" "feature watch"
 refuse 29 "$tmp/propre" "$tmp/c16-perm-opener/tauri.conf.json" "opener:default"
 refuse 30 "$tmp/propre" "$tmp/c16-perm-watch/tauri.conf.json" "fs:allow-watch"
+# 31. OH1 (D9) : OFL.txt d'une police livrée (hôtes de la licence cités, jamais chargés) → 0.
+mkdir -p "$tmp/polices/fonts/carlito" && cp -r "$tmp/propre/." "$tmp/polices/"
+printf 'This Font Software is licensed under the SIL Open Font License, Version 1.1.\nhttps://openfontlicense.org\nhttp://scripts.sil.org/OFL\n' > "$tmp/polices/fonts/carlito/OFL.txt"
+node "$script" "$tmp/polices" "$tmp/bonne.json" > "$tmp/out" 2>&1 || echec "cas 31 : OFL.txt des polices refusé ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+# 32. OH1 (D9) : les vraies licences de apps/web/public/fonts dans un faux dist → 0.
+mkdir -p "$tmp/polices-vraies" && cp -r "$tmp/propre/." "$tmp/polices-vraies/" && cp -r "$racine/apps/web/public/fonts" "$tmp/polices-vraies/fonts"
+node "$script" "$tmp/polices-vraies" "$tmp/bonne.json" > "$tmp/out" 2>&1 || echec "cas 32 : licences livrées refusées ($(cat "$tmp/out"))"
+cas=$((cas + 1))
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 
