@@ -397,6 +397,13 @@ describe("arrangeKey (OG23, déc. 24)", () => {
       expect(nudgeKey(k("ArrowLeft", { target }))).toBeNull();
     }
   });
+  it("OG90 : enterAction : Entrée seule ; refusée déjà prise (defaultPrevented), sur un <button> ou un role=button", () => {
+    expect(enterAction(k("Enter"))).toBe(true);
+    expect(enterAction(k("Enter", { defaultPrevented: true }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "button" : null) } }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "CANVAS", getAttribute: () => null } }))).toBe(true);
+  });
   it("navKey : une touche déjà traitée (defaultPrevented) ne navigue pas", () => {
     expect(navKey(k("ArrowRight", { altKey: true, defaultPrevented: true }))).toBeNull();
   });

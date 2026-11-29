@@ -43,6 +43,8 @@ grep -q "scripts/essais/restes-personnalisation-1-navigateur.mjs" scripts/verifi
 grep -q "scripts/essais/gomme-trait-epais-navigateur.mjs" scripts/verifier.sh || ko "gomme-trait-epais-navigateur absent de verifier.sh"
 # OG39 panneau Réglages au design des îlots : ligne à part, comme OG20.
 grep -q "scripts/essais/reglages-design-navigateur.mjs" scripts/verifier.sh || ko "reglages-design-navigateur absent de verifier.sh"
+# OG90 (imports, lot 5) : ligne à part, comme les réglages de design.
+grep -q "scripts/essais/imports-lot5-navigateur.mjs" scripts/verifier.sh || ko "imports-lot5-navigateur absent de verifier.sh"
 # OG23 personnalisation-2-retours : ligne à part, comme OG20.
 grep -q "scripts/essais/personnalisation-2-retours-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-2-retours-navigateur absent de verifier.sh"
 # OG25 gomme automatique à la paume : ligne à part, comme OG20.

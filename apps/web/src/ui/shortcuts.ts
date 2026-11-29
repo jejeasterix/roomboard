@@ -25,6 +25,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("link", "Édition", "Lien", "Ctrl+K"),
   s("line-edit", "Édition", "Modifier les points", "Ctrl+Entrée"),
   s("object-bar", "Édition", "Barre de l'élément", "Maj+F10, Menu"),
+  // OG90 : Entrée sur un seul texte sélectionné ouvre sa saisie, l'équivalent clavier du double-clic (engine.ts, `key`).
+  s("text-edit", "Édition", "Modifier le texte", "Entrée"),
   // Fusion OG12 × OG23 : Alt+Maj+flèche sert aussi « Aligner » (align-*, plus bas). Le geste contextuel prime dans son
   // contexte (engine.ts, `key`) : un rectangle ou une ellipse seul, ou une séance « Modifier les points », va à OG12 ;
   // hors de ces contextes (au moins deux unités), Aligner.
