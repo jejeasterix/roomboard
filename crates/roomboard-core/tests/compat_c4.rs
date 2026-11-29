@@ -105,13 +105,13 @@ fn messages_of_before_c4_are_unchanged() {
             .map(|e| e.to_string())
             .as_deref(),
         Some(
-            "ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page"
+            "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page"
         )
     );
     let doc = save(&Document::blank(), &meta()).expect("document");
     assert_eq!(
         load_fragment(&doc).err().map(|e| e.to_string()).as_deref(),
-        Some("ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages")
+        Some("ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages")
     );
     assert_eq!(
         load_resource(&doc, KIND_GRID).err(),
@@ -128,9 +128,9 @@ fn messages_of_before_c4_are_unchanged() {
 /// fragment se dirait « document », lue comme document se dirait « objet », et un document lu comme grille « objet ».
 #[test]
 fn wrong_kind_message_names_what_the_file_is() {
-    const DOC: &str = "ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages";
+    const DOC: &str = "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages";
     const OBJ: &str =
-        "ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
+        "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
     const GRID: &str = "ce fichier est une grille RoomBoard : déposez-la sur une page";
     let files = [
         (

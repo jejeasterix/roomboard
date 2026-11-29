@@ -493,7 +493,7 @@ impl std::fmt::Display for CommandError {
             CommandError::UnknownElement(id) => write!(f, "élément inconnu : {id}"),
             CommandError::BadAsset => write!(
                 f,
-                "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)"
+                "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)"
             ),
             CommandError::BadImage => write!(
                 f,
@@ -509,7 +509,7 @@ impl std::fmt::Display for CommandError {
             ),
             CommandError::BadGroup => write!(
                 f,
-                "groupe invalide (au moins deux objets ou groupes d'une même page, ids connus attendus)"
+                "groupe invalide (au moins deux éléments ou groupes d'une même page, ids connus attendus)"
             ),
             CommandError::BadTable => write!(
                 f,
@@ -529,11 +529,11 @@ impl std::fmt::Display for CommandError {
             ),
             CommandError::BadModel3d => write!(
                 f,
-                "objet 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)"
+                "modèle 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)"
             ),
             CommandError::BadStyle => write!(f, "style invalide"),
             CommandError::BadIndex => write!(f, "rang de page hors bornes"),
-            CommandError::MixedPages => write!(f, "objets de pages différentes"),
+            CommandError::MixedPages => write!(f, "éléments de pages différentes"),
         }
     }
 }
@@ -2880,7 +2880,7 @@ pub(crate) mod tests {
         assert_eq!(n.since(), 0);
         assert_eq!(
             CommandError::MixedPages.to_string(),
-            "objets de pages différentes"
+            "éléments de pages différentes"
         );
         assert_eq!(d.element_ids(&p), vec![a, b, c, e]);
         assert_eq!(d.element_ids(&q), vec![x]);
@@ -4100,7 +4100,7 @@ pub(crate) mod tests {
     fn new_asset_errors_have_readable_messages() {
         assert!(CommandError::BadAsset
             .to_string()
-            .starts_with("asset invalide"));
+            .starts_with("fichier invalide"));
         assert!(CommandError::BadImage.to_string().contains("« width »"));
     }
 
@@ -5096,7 +5096,7 @@ pub(crate) mod tests {
         assert_eq!(w.since(), 1);
         assert_eq!(
             CommandError::BadGroup.to_string(),
-            "groupe invalide (au moins deux objets ou groupes d'une même page, ids connus attendus)"
+            "groupe invalide (au moins deux éléments ou groupes d'une même page, ids connus attendus)"
         );
     }
 

@@ -1075,7 +1075,7 @@ describe("fakeCore — personnalisation-1a (mode de page, MovePage, DuplicatePag
     const q = d.apply({ type: "AddPage", after: p }).pages[0] ?? "";
     const x = commit(d, q, 100);
     const v = d.version();
-    expect(() => d.apply({ type: "Restack", ids: [a, x], to: 0 })).toThrow("objets de pages différentes");
+    expect(() => d.apply({ type: "Restack", ids: [a, x], to: 0 })).toThrow("éléments de pages différentes");
     expect(() => d.apply({ type: "Restack", ids: [a, b], to: 3 })).toThrow("rang de page hors bornes");
     expect(() => d.apply({ type: "Restack", ids: [a], to: -1 })).toThrow("rang de page hors bornes");
     expect(() => d.apply({ type: "Restack", ids: [], to: 0 })).toThrow("rang de page hors bornes");
