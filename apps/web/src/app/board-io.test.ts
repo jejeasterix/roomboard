@@ -705,6 +705,14 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
     await buildBoardDocument(recording(plainLog), onePage([TABLE]), new Map(), deps());
     expect(plainLog.some((c) => c.type === "SetTableLook" && c.look.key === "inset")).toBe(false);
   });
+  it("OH67 T13 : trait de 0,9 pt d'une diapo d'Impress (2,18) : bordure [couleur, 2,18, solid], épaisseur du PDF ; trait de 2 : aucune", async () => {
+    const log: Command[] = [];
+    await buildBoardDocument(recording(log), onePage([{ ...TABLE, width: 2.18 }]), new Map(), deps());
+    expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "border")).toEqual([expect.objectContaining({ look: { key: "border", value: [TABLE.color, 2.18, "solid"] } })]);
+    const plain: Command[] = [];
+    await buildBoardDocument(recording(plain), onePage([{ ...TABLE, width: 2 }]), new Map(), deps());
+    expect(plain.some((c) => c.type === "SetTableLook" && c.look.key === "border")).toBe(false);
+  });
   it("OH67 D14 : trait de 2,35 (0,75 pt d'un A4) : bordure [couleur, 2,35, solid] sur les cases ; fusion passée à ImportTable", async () => {
     const log: Command[] = [];
     const r = await buildBoardDocument(recording(log), onePage([{ ...TABLE, width: 2.35, merges: [{ row: 0, col: 1, rows: 1, cols: 2 }] }]), new Map(), deps());
