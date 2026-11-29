@@ -272,7 +272,7 @@ function justified(pieces: readonly Piece[], boxWidth: number, measure: Measure)
   const stretches: boolean[] = [];
   let at = 0;
   let word = false;
-  // Comme `text-align: justify` de la zone de saisie : chaque espace (U+0020, U+00A0) porte sa part ; une tabulation non.
+  // Comme `text-align: justify` de la zone de saisie : chaque espace (U+0020, U+00A0) porte sa part. Tabulation et blancs de tête : non étirés, écart au CSS non mesuré.
   for (const token of textOf(pieces).split(/([ \u00A0])/)) {
     const range = slicePieces(pieces, at, at + token.length);
     at += token.length;
