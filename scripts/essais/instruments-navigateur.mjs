@@ -83,7 +83,8 @@ const inst = (page, kind, nth = -1) => page.evaluate(([kind, nth]) => {
   return {
     id: g.getAttribute("data-instrument"),
     label: g.getAttribute("aria-label"),
-    body: nums(g.querySelector(".rb-instrument-body").getAttribute("d")),
+    // Le compas n'a pas de corps : ses branches sont des « mark », ses prises des « handle ».
+    body: ((b) => (b === null ? [] : nums(b.getAttribute("d"))))(g.querySelector(".rb-instrument-body")),
     hits: [...g.querySelectorAll(".rb-instrument-hit")].map(c),
     handles: [...g.querySelectorAll(".rb-instrument-handle")].map(c),
     marks: [...g.querySelectorAll(".rb-instrument-mark")].map((e) => nums(e.getAttribute("d"))),
@@ -97,6 +98,11 @@ const angleOf = (i) => Number.parseInt(i.label.split(", ")[1], 10);
 const centroid = (pts) => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
 const elements = async (page) => Number(await attr(page, "data-elements"));
 const camera = async (page) => (await attr(page, "data-camera")).split(",").map(Number);
+// Pas de la grille en px de la scène, comme grille-trace-navigateur.mjs (l. 47-51) : le champ « spacing » compte des cases
+// sur les 1 920 unités de large de la page neuve (OG72, G7), le nœud (i, j) est à tx + i × pas, ty + j × pas.
+const GRID_CASES = 24;
+const gridPitch = async (page) => (await camera(page))[0] * (1920 / GRID_CASES);
+const stageAt = async (page) => { const b = await page.locator("#stage").boundingBox(); return [b.x, b.y]; };
 const focusKind = (page) => page.evaluate(() => document.activeElement?.getAttribute?.("data-kind") ?? (document.activeElement?.closest?.("[data-instrument-bar]") ? "bar" : document.activeElement?.tagName));
 const barBtn = (label) => `[data-instrument-bar] button[aria-label="${label}"]`;
 const wait = (page, ms) => page.waitForTimeout(ms);
@@ -324,8 +330,18 @@ try {
     check(near(leg(q)[0] / leg(q)[1], Math.sqrt(3), 0.02), "S2 : « 30° et 60° » : les côtés sont dans le rapport √3");
     // Ranger la règle plus bas : glisser par le corps.
     let r = await inst(page, "ruler");
-    await drag(page, cdp, r.hits[0], [r.hits[0][0], r.hits[0][1] + 250]);
-    check(Math.abs(((await inst(page, "ruler")).body[0][1]) - r.body[0][1] - 250) <= 3, "S2 : la règle glissée plus bas, l'équerre n'a pas bougé de place");
+    // L'équerre, posée 24 px plus loin (#27), recouvre le milieu de la règle : le doigt prend la règle là où elle est
+    // dessus, sur sa ligne médiane, loin des deux bouts.
+    const owner = (pt) => page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e === null ? "?" : e.closest("[data-instrument]")?.getAttribute("data-kind") ?? (e.closest("[data-instrument-bar]") ? "barre" : e.closest(".rb-island") ? "ilot" : "scene"); }, pt);
+    lire("S2 : sous le centre de la zone du corps de la règle", await owner(r.hits[0]));
+    const rmid = centroid(r.body.slice(0, 4));
+    const along = (t) => [rmid[0] + (t - 0.5) * (r.body[1][0] - r.body[0][0]), rmid[1] + (t - 0.5) * (r.body[1][1] - r.body[0][1])];
+    let grip = null;
+    for (const t of [0.3, 0.25, 0.35, 0.2, 0.4, 0.7, 0.75, 0.65, 0.8]) if ((await owner(along(t))) === "ruler") { grip = along(t); break; }
+    check(grip !== null, "S2 : un point de la règle reste découvert");
+    await drag(page, cdp, grip, [grip[0], grip[1] + 250]);
+    const q1 = await inst(page, "set-square");
+    check(Math.abs(((await inst(page, "ruler")).body[0][1]) - r.body[0][1] - 250) <= 3 && near(q1.body[0][0], q.body[0][0], 1) && near(q1.body[0][1], q.body[0][1], 1), "S2 : la règle glissée plus bas, l'équerre n'a pas bougé de place");
     q = await inst(page, "set-square");
     // Deux doigts posés sur l'équerre : l'angle affiché suit.
     const c = centroid(q.body);
@@ -361,19 +377,19 @@ try {
     await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
     await gridFine(page);
     await page.click('#grille [data-grille="kind"] [data-choice="squares"]');
-    await page.fill('#grille [data-grille="spacing"]', "24");
+    await page.fill('#grille [data-grille="spacing"]', String(GRID_CASES));
     if ((await page.getAttribute('#grille [data-grille="snap"]', "aria-checked")) !== "true") await page.click('#grille [data-grille="snap"]');
     await page.click('#grille [data-grille="apply"]');
     await frames(page);
     await wait(page, 200);
-    r = await inst(page, "ruler");
-    const pitch = r.ticks[1][0][0] - r.ticks[0][0][0];
+    const pitch = await gridPitch(page);
     lire("pas de la grille (px)", r2(pitch));
     q = await inst(page, "set-square");
     await drag(page, cdp, centroid(q.body), [centroid(q.body)[0] + 137, centroid(q.body)[1] + 53]);
     q = await inst(page, "set-square");
     const [, tx, ty] = await camera(page);
-    const kx = (q.body[0][0] - tx) / pitch; const ky = (q.body[0][1] - ty) / pitch;
+    const [sx, sy] = await stageAt(page);
+    const kx = (q.body[0][0] - sx - tx) / pitch; const ky = (q.body[0][1] - sy - ty) / pitch;
     lire("sommet de l'angle droit, en pas de la grille", `${r2(kx)} ${r2(ky)}`);
     check(near(kx, Math.round(kx), 0.04) && near(ky, Math.round(ky), 0.04), "S2 : l'aimant : le sommet de l'angle droit tombe sur un nœud de la grille");
     await shot(page, "grille-aimant");
@@ -417,7 +433,10 @@ try {
     await tap(page, barBtn("Tracer"));
     check((await elements(page)) === 1, "S3 : « Secteur » puis « Tracer » : un seul trait");
     const s0 = await saved(page, tmp, "s3a.roomboard");
-    const pts = s0.elements[0]?.points ?? s0.elements[0]?.geometry?.points ?? null;
+    // Le résumé de la CLI ne donne pas les points d'un trait (`kind: "stroke"`, transformation, style) : la fermeture
+    // du secteur n'est vérifiée ici que si une version future les donne (protractor.test.ts la garde).
+    const findPts = (o) => { if (o === null || typeof o !== "object") return null; if (Array.isArray(o.points)) return o.points; for (const v of Object.values(o)) { const f = findPts(v); if (f) return f; } return null; };
+    const pts = findPts(s0.elements[0] ?? null);
     if (pts) {
       const flat = Array.isArray(pts[0]) ? pts : Array.from({ length: pts.length / 3 }, (_, k) => [pts[3 * k], pts[3 * k + 1]]);
       lire("secteur : premier et dernier point", `${JSON.stringify(flat[0].map(r2))} ${JSON.stringify(flat[flat.length - 1].map(r2))}`);
@@ -533,14 +552,14 @@ try {
     await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
     await gridFine(page);
     await page.click('#grille [data-grille="kind"] [data-choice="squares"]');
-    await page.fill('#grille [data-grille="spacing"]', "24");
+    await page.fill('#grille [data-grille="spacing"]', String(GRID_CASES));
     if ((await page.getAttribute('#grille [data-grille="snap"]', "aria-checked")) !== "true") await page.click('#grille [data-grille="snap"]');
     await page.click('#grille [data-grille="apply"]');
     await frames(page);
     await wait(page, 200);
     await page.locator('[data-instrument][data-kind="ruler"]').focus();
     r = await inst(page, "ruler");
-    const pitch = r.ticks[1][0][0] - r.ticks[0][0][0];
+    const pitch = await gridPitch(page);
     const x1 = r.body[0][0];
     await page.keyboard.press("ArrowRight");
     r = await inst(page, "ruler");
