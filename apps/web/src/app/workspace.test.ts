@@ -2072,7 +2072,7 @@ describe("espace de travail : Office (C16)", () => {
     expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(DOCX));
   });
 
-  it("page sans original : avis « cette page ne vient pas d'un fichier Word, Excel ou PowerPoint », rien envoyé (O19)", async () => {
+  it("page sans original : avis « cette page n'est pas liée à un fichier Word, Excel ou PowerPoint », rien envoyé (O19, OH69 D10)", async () => {
     const openOriginal = vi.fn(async () => undefined);
     const ws = await setupWorkspace({ openOriginal });
     expect(await ws.editOriginal()).toBe(false);
