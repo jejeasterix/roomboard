@@ -62,8 +62,9 @@ export function symbolsKey(s: SymbolsKeys, e: SymbolsKeyEvent): SymbolsKeyResult
   const n = MATH_SYMBOLS.length;
   const step = Object.hasOwn(STEPS, e.key) ? STEPS[e.key]! : undefined;
   if (step !== undefined) return { state: { armed: true, active: step(s.active, n) }, insert: null, taken: true };
-  // Aucune touche active : Entrée passe à la zone (retour à la ligne).
-  if (e.key === "Enter" && s.active >= 0) return { state: s, insert: MATH_SYMBOLS[s.active]!.char, taken: true };
+  // Aucune touche active : Entrée passe à la zone (retour à la ligne). Avec une touche active : insère puis désarme (le curseur
+  // retrouve flèches et Entrée ; Ctrl+. réarme).
+  if (e.key === "Enter" && s.active >= 0) return { state: IDLE_KEYS, insert: MATH_SYMBOLS[s.active]!.char, taken: true };
   if (e.key === "Escape") return { state: IDLE_KEYS, insert: null, taken: true };
   return { state: s, insert: null, taken: false };
 }

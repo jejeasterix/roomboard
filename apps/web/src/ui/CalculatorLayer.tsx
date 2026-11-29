@@ -16,9 +16,6 @@ export const CALC_GRIP_LABEL = "Déplacer la calculatrice";
 export const PLACE_LABEL = "Poser sur la page";
 export const CLOSE_LABEL = "Fermer";
 
-/** Même règle que `FormatRow` : l'appui sur une touche ne lui donne pas le focus (Entrée rejouerait le bouton) ; Tab reste possible. */
-const keep = (e: Event): void => e.preventDefault();
-
 /** Taille de repli (avant mesure) : 4 touches de 64 px, écarts et marges ; hauteur : barre, affichage, 6 rangées, bouton. */
 const FALLBACK_W = 288;
 const FALLBACK_H = 640;
@@ -36,6 +33,13 @@ export interface CalculatorLayerProps {
 export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   const [state, setState] = createSignal<CalcState>(EMPTY_CALC);
   let el: HTMLDivElement | undefined;
+  /** Même règle que `FormatRow` : l'appui sur une touche ne lui donne pas le focus (Entrée rejouerait le bouton) ; Tab reste possible.
+   *  Le focus revient à la calculatrice : resté sur un outil de la barre, il irait à la scène (`watchStageFocus`) et les chiffres
+   *  choisiraient un outil. Le calque est dans `.rb-stages` : `watchStageFocus` ne le reprend pas ensuite. */
+  const keep = (e: Event): void => {
+    e.preventDefault();
+    el?.focus({ preventScroll: true });
+  };
 
   const bounds = (): { w: number; h: number } => {
     const r = props.mount.getBoundingClientRect();

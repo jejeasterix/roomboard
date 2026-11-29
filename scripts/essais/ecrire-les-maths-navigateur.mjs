@@ -264,6 +264,10 @@ try {
         await page.keyboard.press("Enter");
         await frames(page);
         check((await zoneText(page)).endsWith("π≤÷"), `S3 ${label} : Entrée insère « ÷ » (${JSON.stringify(await zoneText(page))})`);
+        check((await page.getAttribute(row, "data-armed")) === null, `S3 ${label} : Entrée désarme la rangée (le curseur retrouve flèches et Entrée)`);
+        await page.keyboard.press("Control+Period");
+        await frames(page);
+        check((await page.getAttribute(row, "data-armed")) === "1", `S3 ${label} : Ctrl+. réarme la rangée`);
         await page.keyboard.press("Escape");
         await frames(page);
         check((await page.getAttribute(row, "data-armed")) === null && (await page.getAttribute("#texte-edition", "aria-activedescendant")) === null, `S3 ${label} : un premier Échap désarme la rangée`);

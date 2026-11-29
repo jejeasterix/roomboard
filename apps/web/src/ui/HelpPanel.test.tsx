@@ -45,9 +45,9 @@ describe("HelpPanel", () => {
     for (const [id, label, touch, keys] of [
       ["superscript", "Exposant", "x² dans la rangée Format", "Ctrl+Maj+="],
       ["subscript", "Indice", "x₂", "Ctrl+="],
-      ["symbol", "Symbole", "Toucher un symbole de la rangée", "Entrée ; Échap range la rangée"],
+      ["symbol", "Symbole", "Toucher un symbole de la rangée", "Entrée (insère et désarme) ; Échap range la rangée"],
       ["calculator", "Calculatrice", "onglet Maths", "N"],
-      ["move-calculator", "Déplacer la calculatrice", "Glisser sa barre", "Tab jusqu'à la barre"],
+      ["move-calculator", "Déplacer la calculatrice", "Glisser sa barre", "Tab jusqu'à la barre, flèches, Maj : grand pas"],
     ] as const) for (const part of [label, touch, keys]) expect(text(id), id).toContain(part);
     expect(document.querySelector("[data-shortcut-id='calculator'] kbd")!.textContent).toBe("N");
   });

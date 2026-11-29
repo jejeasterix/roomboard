@@ -8,11 +8,11 @@ Essai : `node scripts/essais/ecrire-les-maths-navigateur.mjs` (S1 à S6, doigt p
 |---|---|
 | Exposant : x² dans la rangée Format, avant d'écrire ou sur la sélection | Ctrl+Maj+= |
 | Indice : x₂ dans la rangée Format | Ctrl+= |
-| Symbole : toucher un symbole de la rangée au-dessus du texte (elle défile à 820 px) | Ctrl+. arme, ← →, Entrée ; Échap désarme, un second Échap valide |
+| Symbole : toucher un symbole de la rangée au-dessus du texte (elle défile à 820 px) | Ctrl+. arme, ← →, Entrée insère et désarme ; Échap désarme, un second Échap valide |
 | Calculatrice : Outils de classe, onglet Maths | N |
 | Calculer : touche = | Entrée |
 | Poser sur la page : bouton, ou glisser le calcul sur la page | Ctrl+Entrée |
-| Déplacer la calculatrice : glisser sa barre | Tab jusqu'à la barre, flèches (16 px, Maj : 64 px) |
+| Déplacer la calculatrice : glisser sa barre | Tab jusqu'à la barre, flèches (Maj : grand pas) |
 | Remettre la calculatrice à sa place : (pas de geste) | Début, sur la barre |
 | Fermer : Fermer | Échap |
 | Touches de calcul : touches de la calculatrice | chiffres, + - * / (+ − × ÷), ( ), %, ^, virgule, R (racine), Suppr (tout effacer) |

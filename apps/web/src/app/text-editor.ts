@@ -61,9 +61,11 @@ export function editorMove(e: MoveKey, value: string, start: number, end: number
 /** Raccourci de format (R11, PC16) : Ctrl ou Cmd + B, I, U ; jamais avec Alt (Alt Gr = Ctrl+Alt sous Windows). */
 export function formatKey(e: KeyMods & { readonly key: string; readonly code?: string; readonly shiftKey?: boolean }): FormatAction | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
-  // Exposant et indice (OH46) : Ctrl+= indice, Ctrl+Maj+= ou Ctrl++ exposant ; code Equal en repli (touche morte).
+  // Exposant et indice (OH46) : Ctrl+= indice, Ctrl++ (Ctrl+Maj+= sur clavier français ou américain) exposant. Le caractère
+  // fait foi : sur un clavier allemand ou suisse « = » se tape Maj+0. Maj ne départage que le repli `code` Equal (touche morte).
   if (e.key === "+") return { type: "script", script: "super" };
-  if (e.key === "=" || (e.code === "Equal" && e.key.length !== 1)) return { type: "script", script: e.shiftKey ? "super" : "sub" };
+  if (e.key === "=") return { type: "script", script: "sub" };
+  if (e.code === "Equal") return { type: "script", script: e.shiftKey ? "super" : "sub" };
   const k = e.key.toLowerCase();
   if (k === "b") return { type: "bold" };
   if (k === "i") return { type: "italic" };

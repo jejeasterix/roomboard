@@ -106,6 +106,10 @@ describe("OH46 (M2) : rangée de symboles de maths", () => {
     zone.dispatchEvent(key("Enter"));
     expect(editor.value()).toBe("÷");
     expect(document.activeElement).toBe(zone);
+    // Revue finale : Entrée désarme la rangée ; Ctrl+. la réarme.
+    expect(row().dataset.armed).toBeUndefined();
+    zone.dispatchEvent(key(".", { ctrlKey: true }));
+    expect(row().dataset.armed).toBe("1");
     // Premier Échap : désarme sans valider ; second : valide.
     zone.dispatchEvent(key("Escape"));
     expect(row().dataset.armed).toBeUndefined();
