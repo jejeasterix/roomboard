@@ -4,6 +4,7 @@
  */
 import { GRID_KINDS, type Bounds, type CoreDocument, type GridView } from "../../core/api";
 import { reachOfKind, type ArrangeMember, type MirrorAxis } from "../../core/arrange";
+import { axesOf } from "../repere";
 import { finestLevel, ISO_H, type Dir } from "./grid-walk";
 
 export type Axis = MirrorAxis;
@@ -51,11 +52,17 @@ export function axisLinesOf(grid: GridView | null | undefined, rect: Bounds): Ax
   const { kind, spacingX: sx, spacingY: sy, originX: ox, originY: oy } = l;
   const vs = (pitch: number): number[] => family(ox, pitch, rect.x0, rect.x1);
   const hs = (pitch: number): number[] => family(oy, pitch, rect.y0, rect.y1);
-  // OG73 L4 (D24, D29) : point d'extension des axes du Repère
-  if (kind === "isometric") return { v: vs(sx * ISO_H), h: [] };
-  if (kind === "lines") return { v: [], h: hs(sy) };
-  if (kind === "music") return { v: [], h: family(oy, sy, rect.y0, rect.y1, [0, sy, 2 * sy, 3 * sy, 4 * sy], 10 * sy) };
-  return { v: vs(sx), h: hs(kind === "seyes" ? sy / 4 : sy) };
+  const lines: AxisLines =
+    kind === "isometric" ? { v: vs(sx * ISO_H), h: [] }
+    : kind === "lines" ? { v: [], h: hs(sy) }
+    : kind === "music" ? { v: [], h: family(oy, sy, rect.y0, rect.y1, [0, sy, 2 * sy, 3 * sy, 4 * sy], 10 * sy) }
+    : { v: vs(sx), h: hs(kind === "seyes" ? sy / 4 : sy) };
+  // OG73 L4 (D24, D29) : les deux axes d'un Repère visible sont des lignes candidates (dans `rect`, triés, sans doublon).
+  const a = axesOf(grid);
+  if (a === null || !a.visible) return lines;
+  const plus = (xs: readonly number[], c: number, lo: number, hi: number): readonly number[] =>
+    c < lo || c > hi || xs.some((x) => Math.abs(x - c) <= EPS * Math.max(1, Math.abs(c))) ? xs : [...xs, c].sort((p, q) => p - q);
+  return { v: plus(lines.v, a.originX, rect.x0, rect.x1), h: plus(lines.h, a.originY, rect.y0, rect.y1) };
 }
 
 const nearestIndex = (xs: readonly number[], t: number): number => {

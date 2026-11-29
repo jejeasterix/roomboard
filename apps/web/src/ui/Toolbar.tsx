@@ -306,7 +306,7 @@ function PresetRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolb
 }
 
 /** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte ; OG71 (D20) : le Tracé aussi. */
-const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace", "fill"].map((t) => TOOL_TABLE[t]?.choice ?? t));
+const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace", "point", "fill"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
 
 /** OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;
@@ -371,8 +371,8 @@ function TableActionRow(props: { view: Accessor<ToolbarView>; host: ToolbarHost 
 /** OG33 (lot 2b, choix 1) : outils du menu « Formes », dans l'ordre d'Excalidraw (`Tools.tsx`). */
 export const SHAPE_TOOLS: readonly ToolId[] = ["rect", "diamond", "ellipse"];
 /** Familles de la rangée « Formes » : la rangée montre celle de l'outil actif. OG71 (D20, branche a) : Ligne · Tracé sur
- *  grille, le Tracé n'étant pas dans la rangée du haut du profil par défaut (f97bbae0). */
-export const SHAPE_FAMILIES: readonly (readonly ToolId[])[] = [SHAPE_TOOLS, ["line", "trace"]];
+ *  grille · Point (OG73, D32), le Tracé et le Point n'étant pas dans la rangée du haut du profil par défaut (f97bbae0). */
+export const SHAPE_FAMILIES: readonly (readonly ToolId[])[] = [SHAPE_TOOLS, ["line", "trace", "point"]];
 const shapeItem = (t: ToolId): ToolItem => ({ id: `shape-${t}`, kind: "tool", tool: t, label: TOOL_TABLE[t]?.label ?? t, requires: [], rest: {} });
 
 /** Rangée « Formes » (OG33) : un outil d'une famille actif et au moins un outil de cette famille absent de la barre (le

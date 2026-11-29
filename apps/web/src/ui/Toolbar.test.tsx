@@ -636,7 +636,7 @@ describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
     const { container, setV, host } = setup();
     expect(container.querySelector("[data-shape-choice]")).toBeNull();
     setV({ ...VIEW, tool: "line" });
-    expect(shapes(container)).toEqual(["line", "trace"]);
+    expect(shapes(container)).toEqual(["line", "trace", "point"]);
     expect(traceButtons(container)).toHaveLength(1);
     expect(container.querySelector("[data-island-context] [data-shape-choice='trace']")).not.toBeNull();
     expect(container.querySelector('[data-shape-choice="line"]')?.getAttribute("aria-pressed")).toBe("true");
@@ -647,7 +647,7 @@ describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
   it("OG71 (D20) : Tracé actif : la rangée reste, Tracé enfoncé ; Rectangle actif : la famille des formes, sans Ligne ni Tracé ; le profil par défaut n'a pas le Tracé dans sa barre", () => {
     const { container, setV } = setup();
     setV({ ...VIEW, tool: "trace" });
-    expect(shapes(container)).toEqual(["line", "trace"]);
+    expect(shapes(container)).toEqual(["line", "trace", "point"]);
     expect(traceButtons(container)).toHaveLength(1);
     expect(container.querySelector('[data-shape-choice="trace"]')?.getAttribute("aria-pressed")).toBe("true");
     setV({ ...VIEW, tool: "rect" });
@@ -658,6 +658,24 @@ describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
   it("OG71 (D20, G5) : l'Aimant s'affiche aussi avec le Tracé actif sur une page à grille", () => {
     const { container, setV } = setup();
     setV({ ...VIEW, tool: "trace", magnet: true });
+    expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+  });
+});
+
+describe("OG73 (D32) : Point dans la rangée « Lignes »", () => {
+  const shapes = (c: HTMLElement) => [...c.querySelectorAll("[data-shape-choice]")].map((b) => b.getAttribute("data-shape-choice"));
+  it("OG73 : rangée « Lignes » : Ligne, Tracé, Point ; Point actif : Aimant affiché sur une page à grille", () => {
+    const { container, setV, host } = setup();
+    setV({ ...VIEW, tool: "line" });
+    expect(shapes(container)).toEqual(["line", "trace", "point"]);
+    const b = container.querySelector<HTMLButtonElement>('[data-shape-choice="point"]')!;
+    expect(b.getAttribute("aria-label")).toBe("Point");
+    expect(b.hasAttribute("aria-keyshortcuts")).toBe(false);
+    fireEvent.click(b);
+    expect(host.setTool).toHaveBeenCalledWith("point");
+    setV({ ...VIEW, tool: "point", magnet: true });
+    expect(shapes(container)).toEqual(["line", "trace", "point"]);
+    expect(container.querySelector('[data-shape-choice="point"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector("button[data-magnet]")).not.toBeNull();
   });
 });
