@@ -785,8 +785,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-time-row { display: flex; align-items: center; gap: 8px; }
 .rb-time-digits { flex: 1; margin: 0; text-align: center; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--rf-navy-500); white-space: nowrap; }
 .rb-time-digits[data-ended="1"] { color: var(--rf-violet-700); }
-.rb-time-presets, .rb-time-actions { display: flex; gap: 8px; }
-.rb-time-btn { flex: 1; display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: 8px; background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+/* T8bis : un bouton ne descend pas sous son contenu (aucun libellé rogné) ; trop étroite, la rangée passe à la ligne. */
+.rb-time-presets, .rb-time-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-time-btn { flex: 1; display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: 8px; background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
 /* Netteté § 10 : l'icône d'un bouton à texte reste à 13 points de son bord (filet 1 + marge 12), jamais centrée avec un
    texte de largeur fractionnaire (essai S5 sur `rotate-ccw`) ; un bouton sans icône centre son texte. */
 .rb-time-btn:not(:has(svg)) { justify-content: center; }

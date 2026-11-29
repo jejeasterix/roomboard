@@ -43,6 +43,8 @@ export interface TimeSession {
   now(): number;
   wallClock(): Date;
   onChange(cb: () => void): () => void;
+  /** App démontée : minuteur planifié annulé, abonnés oubliés, plus aucune fin. */
+  dispose(): void;
 }
 
 export function createTimeSession(deps: TimeSessionDeps): TimeSession {
@@ -53,6 +55,7 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
   let ends: EndOptions = DEFAULT_ENDS;
   let blinkUntil: number | null = null;
   let cancel: (() => void) | null = null;
+  let gone = false;
   const subs = new Set<() => void>();
   const tell = (): void => {
     for (const cb of [...subs]) cb();
@@ -77,6 +80,7 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
   /** Passage de la marche à la fin, une seule fois : son, clignotement, page suivante, dans cet ordre ; onglet Minuteur.
    *  L'état passe à `ended` avant tout effet : un rafraîchissement rappelé par le son ou la page ne rejoue pas la fin. */
   const settle = (): boolean => {
+    if (gone) return false;
     const r = cd.settle(c, deps.now());
     if (!r.ended) return false;
     c = r.c;
@@ -116,7 +120,8 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
     ends: () => ends,
     blinking: () => blinkUntil !== null && deps.now() < blinkUntil,
     run(cmd) {
-      settle();
+      // T8bis : une touche traitée pile après la fin la voit d'abord ; Démarrer ou Espace ne relancent pas dans le même appel.
+      const ended = settle();
       const now = deps.now();
       switch (cmd.type) {
         case "preset": c = cd.preset(c, cmd.min); break;
@@ -125,6 +130,7 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
         case "step": c = cd.step(c, cmd.by, now); break;
         case "start":
         case "toggle":
+          if (ended) break;
           if (c.phase !== "running") {
             unlock();
             blinkUntil = null;
@@ -167,6 +173,12 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
       return () => {
         subs.delete(cb);
       };
+    },
+    dispose() {
+      gone = true;
+      cancel?.();
+      cancel = null;
+      subs.clear();
     },
   };
 }

@@ -38,7 +38,7 @@ const MODES: readonly RadioOption<"real" | "exercise">[] = [
   { value: "exercise", label: "Exercice" },
 ];
 /** Touche tenue : une seule action par appui pour ces commandes. */
-const ONCE: ReadonlySet<TimeCommand["type"]> = new Set(["start", "toggle", "reset", "watch-toggle", "lap", "watch-reset", "clock-random"]);
+const ONCE: ReadonlySet<TimeCommand["type"]> = new Set(["digit", "start", "toggle", "reset", "watch-toggle", "lap", "watch-reset", "clock-random"]);
 const NUMBERS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 /** T8 : hauteur prise en plus au contenu par la place réservée au coin d'agrandissement (48 au lieu de 16 en bas). */
@@ -86,11 +86,12 @@ function TimeButton(props: { readonly label: string; readonly icon?: string; rea
   );
 }
 
-/** Cadran SVG : tout le cadran est la cible ; à plus de 60 % du rayon, l'aiguille des minutes, sinon celle des heures. */
-function ClockFace(props: { readonly minutes: number; readonly seconds: number | null; readonly size: number; readonly spoken: string; set(minutes: number): void }): JSX.Element {
+/** Cadran SVG : tout le cadran est la cible ; à plus de 60 % du rayon, l'aiguille des minutes, sinon celle des heures.
+ *  T8bis : les aiguilles ne se tirent qu'en Exercice ; en Heure actuelle, un toucher choisit seulement la fenêtre. */
+function ClockFace(props: { readonly minutes: number; readonly seconds: number | null; readonly size: number; readonly spoken: string; readonly exercise: boolean; set(minutes: number): void }): JSX.Element {
   const a = () => handAngles(props.minutes, props.seconds ?? undefined);
   const onDown = (e: PointerEvent): void => {
-    if (e.button > 0) return;
+    if (e.button > 0 || !props.exercise) return;
     const box = (e.currentTarget as Element).getBoundingClientRect();
     const at = (p: PointerEvent): { readonly r: number; readonly deg: number } => {
       const dx = p.clientX - (box.left + box.width / 2);
@@ -151,13 +152,25 @@ export interface TimeWindowProps {
 
 export function TimeWindow(props: TimeWindowProps): JSX.Element {
   const s = props.session;
+  let root: HTMLDivElement | undefined;
   const [ver, bump] = createSignal(undefined, { equals: false });
   const [now, setNow] = createSignal(s.now());
   const [wall, setWall] = createSignal(s.wallClock());
+  const holds = (): boolean => root !== undefined && root.contains(root.ownerDocument.activeElement);
+  /** T8bis : le focus était dans la fenêtre et son élément a disparu (onglet changé à la fin) ou s'est grisé (« Tour »,
+   *  « − ») : il revient sur la racine, jamais sur la page, où Espace tournerait la page et R choisirait le Rectangle. */
+  const refocus = (): void => {
+    if (root === undefined || !root.isConnected) return;
+    const a = root.ownerDocument.activeElement;
+    const lost = a === null || !a.isConnected || !root.contains(a);
+    if (lost || (a as HTMLButtonElement).disabled === true) root.focus({ preventScroll: true });
+  };
   const sync = (): void => {
+    const had = holds();
     setNow(s.now());
     setWall(s.wallClock());
     bump();
+    if (had) refocus();
   };
   onCleanup(s.onChange(sync));
   onMount(() => {
@@ -284,6 +297,7 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
           seconds={k().exercise ? null : wall().getSeconds()}
           size={dialPx(size().w, size().h, k().look === "both")}
           spoken={spokenTime(shownMin(), h24())}
+          exercise={k().exercise}
           set={(m) => run({ type: "clock-set", minutes: m })}
         />
       </Show>
@@ -296,7 +310,6 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     </div>
   );
 
-  let root: HTMLDivElement | undefined;
   createEffect(() => root?.setAttribute("data-blink", blinking() ? "1" : "0"));
   return (
     <ToolWindow
