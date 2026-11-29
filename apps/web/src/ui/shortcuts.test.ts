@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, type KeyLike } from "../engine/input/keys";
+import { appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
 import { SHORTCUTS, ariaShortcut, isHelpKey, shortcutText, toolShortcut } from "./shortcuts";
 
@@ -18,7 +18,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   nudge: ["nudge", "-1,0"], pipette: ["picker", "i"],
   backgrounds: ["app", "backgrounds"], "page-prev": ["page", "prev"], "page-next": ["page", "next"], "page-number": ["page", "sidebar-pages"],
   "line-edit": ["lineEdit", "Enter"], "text-edit": ["enter", "Enter"], "linked-node": ["linked", "right"], "flow-nav": ["nav", "right"], "no-binding": ["ctrlHeld", "Control"],
-  "palm-eraser": ["app", "palm-eraser"],
+  "palm-eraser": ["app", "palm-eraser"], "object-bar": ["objectMenu", "F10"],
   "class-tools": ["app", "class-tools"], present: ["app", "present"], "tool-laser": ["tool", "laser"],
   "ephemeral-pen": ["doc", "P"], "present-next": ["doc", "→"], "present-prev": ["doc", "←"], "present-bar": ["doc", "Tab"], "present-exit": ["doc", "Échap"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
@@ -28,7 +28,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
 };
-const NAMED: Readonly<Record<string, string>> = { Suppr: "Delete", "Échap": "Escape", Espace: " ", "Pg préc": "PageUp", "Pg suiv": "PageDown", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight", "Entrée": "Enter" };
+const NAMED: Readonly<Record<string, string>> = { Suppr: "Delete", "Échap": "Escape", Espace: " ", "Pg préc": "PageUp", "Pg suiv": "PageDown", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight", "Entrée": "Enter", F10: "F10" };
 const ARROWS: Readonly<Record<string, string>> = { "→": "ArrowRight", "←": "ArrowLeft", "↑": "ArrowUp", "↓": "ArrowDown" };
 /** Raccourci de l'outil Tableau (Alt ou Ctrl, Maj, lettre par `code`, flèche) lu comme un `KeyLike`. */
 const pressTable = (keys: string): KeyLike => {
@@ -74,6 +74,7 @@ describe("shortcuts", () => {
       else if (by === "nav") expect(navKey({ ...press("→"), key: "ArrowRight", altKey: true }), s.id).toBe(value);
       else if (by === "ctrlHeld") expect(isCtrlKey({ key: "Control" }), s.id).toBe(true);
       else if (by === "tool") expect(toolKey(e), s.id).toBe(value);
+      else if (by === "objectMenu") expect([objectMenuKey(e), e.key, e.shiftKey], s.id).toEqual([true, value, true]);
       // OH12 : touches lues par present.ts ou par le panneau de la classe (autre tâche) ; ici, la première touche de la ligne.
       else if (by === "doc") expect(s.keys.split(/, | \+ /)[0], s.id).toBe(value);
       else if (by === "pan") expect(isPanKey(press(s.keys.split(/, | \+ /)[0]!)), s.id).toBe(true);
@@ -187,6 +188,11 @@ describe("lettres des outils", () => {
   });
 });
 
+describe("OG41 : barre de l'objet", () => {
+  it("OG41 (D24) : Maj+F10 ou Menu : « Barre de l'élément », groupe Édition (décision 0340 : pas « objet »)", () => {
+    expect(SHORTCUTS.find((x) => x.id === "object-bar")).toEqual({ id: "object-bar", group: "Édition", label: "Barre de l'élément", keys: "Maj+F10, Menu" });
+  });
+});
 
 describe("toolShortcut (OG33 lot 2b)", () => {
   it("toolShortcut : lettre puis chiffre, aria à deux raccourcis ; Main : la lettre ; sans lettre : null", () => {

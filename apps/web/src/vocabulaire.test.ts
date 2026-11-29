@@ -254,28 +254,51 @@ function fichiersSource(dossier: string): string[] {
   return out.sort();
 }
 
-describe("textes visibles de RoomBoard (décision 0340)", () => {
-  let resultat: ReturnType<typeof trouverViolations>;
-  let dette: Violation[];
-  let mots: Mot[];
+/** Une lecture : un fichier source, la page HTML ou `tauri.conf.json`. Chacune a son propre test, donc son propre délai. */
+interface Unite {
+  readonly nom: string;
+  readonly lire: () => Texte[];
+}
 
-  beforeAll(() => {
-    mots = lireJson<Mot[]>("apps/web/vocabulaire-interdit.json");
-    dette = lireJson<Violation[]>("apps/web/vocabulaire-dette.json");
-    const textes: Texte[] = [];
-    for (const chemin of fichiersSource(join(RACINE, "apps/web/src"))) {
-      textes.push(...extraireTextes(readFileSync(chemin, "utf8"), relative(RACINE, chemin).replaceAll("\\", "/")));
+/** Les lectures, dans l'ordre historique : sources web, `index.html`, sources Rust, `tauri.conf.json`. */
+function unitesDeLecture(): Unite[] {
+  const nomRelatif = (chemin: string): string => relative(RACINE, chemin).replaceAll("\\", "/");
+  const unites: Unite[] = fichiersSource(join(RACINE, "apps/web/src")).map((chemin) => {
+    const nom = nomRelatif(chemin);
+    return { nom, lire: () => extraireTextes(readFileSync(chemin, "utf8"), nom) };
+  });
+  const html = "apps/web/index.html";
+  unites.push({ nom: html, lire: () => extraireTextesHtml(readFileSync(join(RACINE, html), "utf8"), html) });
+  const crates = readdirSync(join(RACINE, "crates"), { withFileTypes: true }).filter((c) => c.isDirectory());
+  const dossiersRust = [...crates.map((c) => `crates/${c.name}/src`), "apps/desktop/src-tauri/src"];
+  for (const chemin of fichiersRust(RACINE, dossiersRust)) {
+    const nom = nomRelatif(chemin);
+    unites.push({ nom, lire: () => extraireTextesRust(readFileSync(chemin, "utf8"), nom) });
+  }
+  const tauri = "apps/desktop/src-tauri/tauri.conf.json";
+  unites.push({ nom: tauri, lire: () => extraireTextesTauri(readFileSync(join(RACINE, tauri), "utf8"), tauri) });
+  return unites;
+}
+
+describe("textes visibles de RoomBoard (décision 0340)", () => {
+  const mots = lireJson<Mot[]>("apps/web/vocabulaire-interdit.json");
+  const dette = lireJson<Violation[]>("apps/web/vocabulaire-dette.json");
+  const unites = unitesDeLecture();
+  const lus = new Map<string, Texte[]>();
+  const textesDe = (unite: Unite): Texte[] => {
+    let textes = lus.get(unite.nom);
+    if (textes === undefined) {
+      textes = unite.lire();
+      lus.set(unite.nom, textes);
     }
-    const html = "apps/web/index.html";
-    textes.push(...extraireTextesHtml(readFileSync(join(RACINE, html), "utf8"), html));
-    const crates = readdirSync(join(RACINE, "crates"), { withFileTypes: true }).filter((c) => c.isDirectory());
-    const dossiersRust = [...crates.map((c) => `crates/${c.name}/src`), "apps/desktop/src-tauri/src"];
-    for (const chemin of fichiersRust(RACINE, dossiersRust)) {
-      textes.push(...extraireTextesRust(readFileSync(chemin, "utf8"), relative(RACINE, chemin).replaceAll("\\", "/")));
-    }
-    const tauri = "apps/desktop/src-tauri/tauri.conf.json";
-    textes.push(...extraireTextesTauri(readFileSync(join(RACINE, tauri), "utf8"), tauri));
-    resultat = trouverViolations(textes, mots);
+    return textes;
+  };
+  let calcule: ReturnType<typeof trouverViolations> | undefined;
+  const resultat = (): ReturnType<typeof trouverViolations> => (calcule ??= trouverViolations(unites.flatMap(textesDe), mots));
+
+  // Un test par lecture : aucun délai ne couvre toute l'analyse (plus de 290 fichiers). `%s` garde le chemin entier (`$nom` le coupe à 40 signes).
+  it.each(unites.map((u) => [u.nom, u] as const))("lit les textes de %s", (_nom, unite) => {
+    textesDe(unite);
   });
 
   it("le fichier de mots est complet et ses formes sont des expressions valides", () => {
@@ -300,18 +323,25 @@ describe("textes visibles de RoomBoard (décision 0340)", () => {
     expect(new Set(dette.map(cle)).size).toBe(dette.length);
   });
 
-  it("aucune dispense « // vocabulaire : » sans raison", () => {
-    expect(resultat.dispensesSansRaison.map((t) => `${t.fichier}:${t.ligne} « ${t.texte} »`)).toEqual([]);
-  });
+  // Les contrôles qui suivent reprennent les lectures ci-dessus. Lancés seuls, le crochet les fait lui-même, sous son propre délai.
+  describe("contrôle de tous les textes", () => {
+    beforeAll(() => {
+      resultat();
+    });
 
-  it("aucun texte visible nouveau ne contient un terme technique (sinon : le réécrire en mots de tous les jours)", () => {
-    const { nouvelles } = comparerDette(resultat.violations, dette);
-    const propositions = new Map(mots.map((m) => [m.mot, m.proposition]));
-    expect(nouvelles.map((v) => `${v.fichier} : « ${v.texte} » contient « ${v.mot} » → ${propositions.get(v.mot) ?? ""}`)).toEqual([]);
-  });
+    it("aucune dispense « // vocabulaire : » sans raison", () => {
+      expect(resultat().dispensesSansRaison.map((t) => `${t.fichier}:${t.ligne} « ${t.texte} »`)).toEqual([]);
+    });
 
-  it("la dette ne fait que diminuer : une entrée corrigée doit être retirée de vocabulaire-dette.json", () => {
-    const { perimees } = comparerDette(resultat.violations, dette);
-    expect(perimees.map((v) => `${v.fichier} : « ${v.texte} » (${v.mot})`)).toEqual([]);
+    it("aucun texte visible nouveau ne contient un terme technique (sinon : le réécrire en mots de tous les jours)", () => {
+      const { nouvelles } = comparerDette(resultat().violations, dette);
+      const propositions = new Map(mots.map((m) => [m.mot, m.proposition]));
+      expect(nouvelles.map((v) => `${v.fichier} : « ${v.texte} » contient « ${v.mot} » → ${propositions.get(v.mot) ?? ""}`)).toEqual([]);
+    });
+
+    it("la dette ne fait que diminuer : une entrée corrigée doit être retirée de vocabulaire-dette.json", () => {
+      const { perimees } = comparerDette(resultat().violations, dette);
+      expect(perimees.map((v) => `${v.fichier} : « ${v.texte} » (${v.mot})`)).toEqual([]);
+    });
   });
 });
