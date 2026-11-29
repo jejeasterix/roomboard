@@ -2,7 +2,9 @@ import * as pdfLib from "pdf-lib";
 import { crc32, deflateSync } from "node:zlib";
 import { PDFDict, PDFDocument, PDFName, PDFStream, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { DIAPOS, pdfDense, pdfDiapos, pdfPages, pdfPolices, pdfScan, readPdf } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { readFileSync } from "node:fs";
+import { DIAPOS, pdfDense, pdfDiapos, pdfPages, pdfPolices, POLICES_LARGEURS, pdfPolicesLargeurs, pdfScan, readPdf } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { ttfFace } from "../../../../scripts/essais/fabriques/ttf.mjs";
 
 const FONTS = new URL("../../node_modules/pdfjs-dist/standard_fonts/", import.meta.url).href;
 
@@ -82,5 +84,38 @@ describe("fabriques PDF d'OG99 (D27)", () => {
     const r = await readPdf(bytes, await libs());
     expect((r.texts[0]!.match(/texte dense de la page/g) ?? []).length).toBe(60);
     expect(r.texts[0]).toContain("Colonne 2, ligne 30");
+  });
+});
+
+
+describe("OH1 T12 : pdfPolicesLargeurs", () => {
+  it("OH1 (D38, D27 a) : pdfPolicesLargeurs : Widths des faces livrées, aucune police incluse ; ligne Calibri : largeur pdf.js = avances Carlito à 0,5 % ; en Liberation Sans elle dépasse la boîte d'OG99 d'au moins 3 %", async () => {
+    const read = (f: string) => new Uint8Array(readFileSync(new URL(`../../public/fonts/${f}`, import.meta.url)));
+    const faces = Object.fromEntries(POLICES_LARGEURS.map((f) => [f.fichier, read(f.fichier)]));
+    const bytes = await pdfPolicesLargeurs(pdfLib, faces);
+    const page = (await PDFDocument.load(bytes)).getPage(0);
+    const fonts = page.node.Resources()!.lookup(PDFName.of("Font"), PDFDict);
+    const dicts = fonts.keys().map((k) => fonts.lookup(k, PDFDict));
+    expect(dicts.map((d) => String(d.get(PDFName.of("BaseFont"))))).toEqual(POLICES_LARGEURS.map((f) => `/${f.base}`));
+    for (const d of dicts) {
+      expect(d.get(PDFName.of("Widths"))).toBeDefined();
+      const fd = d.lookup(PDFName.of("FontDescriptor"), PDFDict);
+      expect([fd.get(PDFName.of("FontFile")), fd.get(PDFName.of("FontFile2")), fd.get(PDFName.of("FontFile3"))]).toEqual([undefined, undefined, undefined]);
+    }
+    const cal = POLICES_LARGEURS.find((f) => f.family === "Calibri")!;
+    const sum = (b: Uint8Array, text: string, size: number) => {
+      const t = ttfFace(b);
+      return ([...text].reduce((s, c) => s + t.advance(c.codePointAt(0)!), 0) * size) / t.unitsPerEm;
+    };
+    const carlito = sum(faces[cal.fichier]!, cal.text, cal.size);
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0, standardFontDataUrl: FONTS });
+    const doc = await task.promise;
+    const items = (await (await doc.getPage(1)).getTextContent()).items.filter((it): it is { str: string; width: number } & typeof it => "str" in it);
+    const line = items.find((it) => it.str === cal.text)!;
+    expect(Math.abs(line.width / carlito - 1)).toBeLessThan(0.005);
+    const liberation = sum(read("liberation/LiberationSans-Regular.ttf"), cal.text, cal.size);
+    expect(liberation).toBeGreaterThanOrEqual(1.03 * (1.06 * carlito + cal.size));
+    await task.destroy();
   });
 });

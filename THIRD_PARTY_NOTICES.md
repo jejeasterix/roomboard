@@ -236,6 +236,24 @@ La CLI (`apps/cli`) ne copie pas ces polices : elle les lit à l'exécution dans
 embarque dans les PDF annotés qu'elle écrit, sous l'exception de police (cadrage cli-lot3, D48). Remplacer Liberation
 par une police sous OFL dans la page et la CLI reste à décider.
 
+## Polices livrées (OH1)
+
+Polices libres de même largeur que des polices de Windows, copiées telles que publiées (fichiers TTF non retouchés) dans
+`apps/web/public/fonts/<famille>/`, chacune avec le texte de sa licence (`OFL.txt`) à côté. Provenance de chaque
+fichier (adresse, version, empreinte SHA-256, phrase de licence lue) : `apps/web/fonts/SOURCES.json`.
+
+| famille | remplace | version | licence | source |
+|---|---|---|---|---|
+| Carlito | Calibri | google/fonts `ofl/carlito` (commit 605c9f2) | OFL-1.1 | https://github.com/google/fonts/tree/main/ofl/carlito |
+| Caladea | Cambria | huertatipografica/Caladea (commit 336a529) | OFL-1.1 | https://github.com/huertatipografica/Caladea |
+| Liberation Sans, Liberation Serif, Liberation Mono | Arial et Helvetica, Times New Roman et Times, Courier New et Courier | 2.1.5 | OFL-1.1 (Reserved Font Name Liberation) | https://github.com/liberationfonts/liberation-fonts |
+| Gelasio | Georgia | SorkinType/Gelasio (commit 7ab20e7) | OFL-1.1 | https://github.com/SorkinType/Gelasio |
+| Comic Relief | Comic Sans MS | 1.300 | OFL-1.1 | https://github.com/loudifier/Comic-Relief |
+
+Elles servent au dessin du texte dans la page et à la conversion des fichiers Office par LibreOffice (profil jetable).
+Les polices Liberation 1.07.4 de `pdfjs-dist` (GPL-2.0 avec exception de police) restent réservées à pdf.js et à
+l'export PDF.
+
 ## Paquets npm de l'application (C15, objets 3D)
 
 `three` est chargé par import dynamique au premier objet 3D (`apps/web/src/platform/model-view-three.ts`), jamais au
