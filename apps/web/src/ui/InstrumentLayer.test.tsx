@@ -222,6 +222,25 @@ describe("couche des instruments (OH45, DA-1)", () => {
     expect(store.get(r.id)!.x).toBeCloseTo(200, 9);
     expect(store.get(r.id)!.y).toBeCloseTo(300, 9);
   });
+  it("OH45 : un appui sur la page hors de tout instrument retire le choix (instrument toujours posé) et garde son effet normal", () => {
+    const { store, stage, mount } = setup();
+    const r = store.pose("ruler", "p1", [200, 300], scale);
+    expect(store.chosen()).toBe(r.id);
+    const seen: boolean[] = [];
+    mount.addEventListener("pointerdown", (e) => void seen.push(e.defaultPrevented));
+    stage.dispatchEvent(pointer("pointerdown", 900, 700));
+    expect(store.chosen()).toBeNull();
+    expect(store.get(r.id)).not.toBeNull();
+    expect(seen).toEqual([false]);
+  });
+  it("OH45 : un appui sur l'instrument garde le choix ; le focus qui le quitte ne change rien", () => {
+    const { store } = setup();
+    const r = store.pose("ruler", "p1", [200, 300], scale);
+    hitOf(r.id).dispatchEvent(pointer("pointerdown", 600, 360));
+    expect(store.chosen()).toBe(r.id);
+    gOf(r.id).dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(store.chosen()).toBe(r.id);
+  });
   it("OH45 (#17) : un stylet trace : un doigt sur la règle la tient sans la bouger, et la choisit", () => {
     const { store, steps } = setup({ pen: true });
     const r = store.pose("ruler", "p1", [200, 300], scale);
