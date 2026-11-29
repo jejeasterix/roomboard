@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
+import type { BoardObject } from "../platform/board-list";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { encodeBoardList, type BoardListPage } from "../platform/board-list";
 import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
@@ -160,5 +161,12 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const g = r.pages[0]!.objects[0]!;
     const child = g.kind === "group" ? g.children[0] : undefined;
     expect(child?.kind === "text" ? child.spans[0]!.attrs.font : null).toBe("Carlito");
+  });
+  it("OH67 (D11) : withFonts réécrit aussi les polices des cases d'un tableau, un seul avis", () => {
+    const table: BoardObject = { kind: "table", m: [1, 0, 0, 1, 0, 0], cols: [200, 200], rows: [60], color: "#000000", width: 2, size: 24, merges: [], cells: [{ row: 0, col: 0, spans: [{ text: "Gaz", attrs: { size: 24, font: "Calibri" } }], fill: null }] };
+    const r = withFonts([{ background: null, objects: [table] }], [{ family: "Calibri", genre: "sans" }], (f) => f === "Carlito");
+    const out = r.pages[0]!.objects[0]!;
+    expect(out.kind === "table" ? out.cells[0]!.spans[0]!.attrs.font : null).toBe("Carlito");
+    expect(r.lines).toHaveLength(1);
   });
 });
