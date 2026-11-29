@@ -191,7 +191,8 @@ export type Command =
     }
   /** OG72 (G10) : grille de N pages en une étape, couleur et fond gardés ; `newPages` : elle devient aussi la grille des
    *  pages neuves du document (reprise par `AddPage`). Même grille : aucune étape. Refus : BadGrid, puis page inconnue. */
-  | { readonly type: "ApplyGrid"; readonly pages: readonly string[]; readonly grid: GridInput | null; readonly newPages: boolean }
+  /** OH62 : `grid` à l'échelle de la page `from` ; chaque page la reçoit convertie à la sienne (même taille réelle). */
+  | { readonly type: "ApplyGrid"; readonly pages: readonly string[]; readonly grid: GridInput | null; readonly newPages: boolean; readonly from: string }
   /** C10a : 1 à 64 colonnes et lignes ; coin en (x, y). */
   | {
       readonly type: "AddTable";
@@ -678,6 +679,8 @@ export interface TextSpan { readonly text: string; readonly attrs: TextAttrs }
 /** Types de grille dessinés et aimantés (U31) ; tout autre kind est gardé tel quel, ignoré (C4). */
 export const GRID_KINDS = ["squares", "lines", "dots", "isometric", "music", "seyes"] as const;
 export type GridKind = (typeof GRID_KINDS)[number];
+/** OG73 (D28) : niveau « axes » du Repère, inconnu du cœur (gardé, ignoré) ; hors de GRID_KINDS. */
+export const AXES_KIND = "axes";
 export const MAX_GRID_LEVELS = 16;
 /** Plafond des points d'un niveau et des lignes d'une famille (G9). */
 export const MAX_GRID_DOTS = 65_536;

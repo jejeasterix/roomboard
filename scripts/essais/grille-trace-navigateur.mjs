@@ -141,7 +141,9 @@ async function scenario(browser, base, tag, size, tmp) {
   const tools = await page.locator('[data-toolbar="outils"]').boundingBox();
   // À 820 px la barre passe sur deux lignes par construction (OG19) : la contrainte ne vaut qu'à 1 280 px.
   check(tools !== null && (size.width < 1280 || tools.y < 40), `${tag} : l'îlot d'outils ${size.width < 1280 ? "reste visible" : "reste sur la ligne du haut"} avec la rangée « Lignes » (y = ${tools?.y})`);
-  check((await page.locator("[data-shape-choice]").count()) === 2, `${tag} : rangée « Lignes » : Ligne et Tracé sur grille`);
+  // OG73 (D32) : le Point du Repère rejoint la rangée « Lignes ».
+  const row = await page.$$eval("[data-shape-choice]", (els) => els.map((e) => e.getAttribute("data-shape-choice")).join(","));
+  check(row === "line,trace,point", `${tag} : rangée « Lignes » : Ligne, Tracé sur grille et Point (${row})`);
   await tapButton(page, '[data-shape-choice="trace"]');
   await waitAttr(page, "data-tool", "trace");
   await choose(page, "doigt", "background", FILL);

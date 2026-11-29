@@ -2027,6 +2027,15 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     expect(c.calls[i + 1]).toBe("line 280,400");
     expect(c.calls.slice(i)).toContain(`styled ${TRACE_RING_COLOR} 1`);
   });
+  it("OG73 Point : poignée d'origine du Repère : anneau de 12 px écran (24 px), plein puis tracé", () => {
+    const c = new PathCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, origin: { x: 400, y: 300, active: false } });
+    const i = c.calls.indexOf("arc 400,300,6");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(c.calls.slice(i, i + 3)).toEqual(["arc 400,300,6", "fill", "stroke"]);
+  });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();
     const el = { id: "i", kind: "image" as const, transform: [1, 0, 0, 1, 10, 20] as const };
@@ -2110,6 +2119,74 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     };
     expect(paint({ rotate: true })).toBeGreaterThan(paint({}));
     expect(paint({ rotate: true, handles: false })).toBe(paint({ handles: false }));
+  });
+});
+
+describe("Canvas2DRenderer — axes du repère (OG73 T17)", () => {
+  const AXES = "#aa0000";
+  const axesScene = (over: { visible?: boolean; above?: boolean; levelVisible?: boolean } = {}) => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null });
+    const ax: GridLevel = { ...gridLevel("axes", 40, AXES), lineWidth: 2, visible: over.levelVisible ?? true };
+    doc.apply({ type: "SetGrid", page: p, grid: { visible: over.visible ?? true, snap: false, above: over.above ?? false, levels: [gridLevel("squares", 40, "#7b68ee"), ax] } });
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    return { doc, p, scene, r };
+  };
+  const order = (f: FakeCtx) => f.log.filter((l) => l.startsWith("stroke"));
+
+  it("OG73 T17 axes : peints après la grille du dessous et avant les éléments", () => {
+    const { doc, p, scene, r } = axesScene();
+    r.drawScene({ id: p, elementIds: doc.elementIds(p) }, IDENTITY, new Set());
+    const o = order(scene);
+    const g = o.indexOf("stroke #7b68ee 1");
+    const a = o.indexOf(`stroke ${AXES} 2`);
+    const e = o.indexOf("stroke #000000 4");
+    expect(g).toBeGreaterThanOrEqual(0);
+    expect(a).toBeGreaterThan(g);
+    expect(e).toBeGreaterThan(a);
+  });
+
+  it("OH71 axes : la grille donnée par la page de la scène est lue telle quelle, sans `page()` de plus (PF29)", () => {
+    const { doc, p, scene } = axesScene();
+    let reads = 0;
+    const src = { ...doc, element: (id: string) => doc.element(id), outline: (id: string) => doc.outline(id), page: (id: string) => (reads++, doc.page(id)) } as unknown as typeof doc;
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    const grid = doc.page(p)?.grid ?? null;
+    reads = 0;
+    r.drawScene({ id: p, elementIds: doc.elementIds(p), grid }, IDENTITY, new Set());
+    expect(order(scene)).toContain(`stroke ${AXES} 2`);
+    expect(reads).toBe(0);
+  });
+
+  it("OG73 T17 axes : grille au-dessus : axes après les éléments", () => {
+    const { doc, p, scene, r } = axesScene({ above: true });
+    r.drawScene({ id: p, elementIds: doc.elementIds(p) }, IDENTITY, new Set());
+    const o = order(scene);
+    expect(o.indexOf(`stroke ${AXES} 2`)).toBeGreaterThan(o.indexOf("stroke #000000 4"));
+    expect(o.indexOf(`stroke ${AXES} 2`)).toBeGreaterThan(o.indexOf("stroke #7b68ee 1"));
+  });
+
+  it("OG73 T17 axes : grille invisible ou niveau invisible : aucun axe", () => {
+    for (const over of [{ visible: false }, { levelVisible: false }]) {
+      const { doc, p, scene, r } = axesScene(over);
+      r.drawScene({ id: p, elementIds: doc.elementIds(p) }, IDENTITY, new Set());
+      expect(scene.log).not.toContain(`stroke ${AXES} 2`);
+    }
+  });
+
+  it("OG73 T17 axes : export (paintContent) : mêmes axes, l'aperçu de la galerie passe avant la grille du document", () => {
+    const { doc, p, r } = axesScene();
+    const out = new FakeCtx();
+    r.paintContent(asCtx(out), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 800, y1: 600 }, 1);
+    expect(out.log).toContain(`stroke ${AXES} 2`);
+    r.setGridPreview({ page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")]) });
+    const noAxes = new FakeCtx();
+    r.paintContent(asCtx(noAxes), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 800, y1: 600 }, 1);
+    expect(noAxes.log).not.toContain(`stroke ${AXES} 2`);
   });
 });
 

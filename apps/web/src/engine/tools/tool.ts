@@ -143,4 +143,12 @@ export interface TraceTool extends GestureTool {
   showCursor(): void;
 }
 
+/** OG73 (D32 à D35) : outil Point du Repère. Le moteur lui donne ses touches avant l'espace de déplacement. */
+export interface PointTool extends GestureTool {
+  /** Flèches (curseur-nœud), Entrée (pose), Maj+Entrée (origine), Échap (cache) ; vrai si la touche est prise. */
+  key(e: KeyLike): boolean;
+  /** Montre le curseur-nœud. */
+  showCursor(): void;
+}
+
 export const NO_LIVE: LivePart = { strokes: [], erasers: [], hidden: new Set<string>() };

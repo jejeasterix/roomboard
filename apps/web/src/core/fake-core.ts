@@ -117,6 +117,7 @@ import {
   unknownKindMessage,
 } from "./api";
 import { pageFrame, type PageRect } from "../engine/page";
+import { DEFAULT_SCALE, gridScaleOf } from "../grid-edit";
 import { isAssetId } from "./asset-store";
 import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type Look, type LookPatch } from "./look";
 import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
@@ -228,6 +229,13 @@ interface FakePage {
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
 /** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
 interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
+/** OH62 : grille `g` (échelle `from`, unités par mm) à l'échelle `to` : pas et origines multipliés ; même échelle : telle
+ *  quelle. Même règle que `scaled` du cœur (page_look.rs). */
+function scaledGrid(g: GridView | null, from: number, to: number): GridView | null {
+  if (g === null || from === to) return g;
+  const r = to / from;
+  return { ...g, levels: g.levels.map((l) => ({ ...l, spacingX: l.spacingX * r, spacingY: l.spacingY * r, originX: l.originX * r, originY: l.originY * r })) };
+}
 
 /** OG33 : plafond du texte d'une forme, en caractères (`MAX_LABEL_CHARS`, label.rs). */
 const MAX_SHAPE_LABEL_CHARS = 10_000;
@@ -2318,7 +2326,9 @@ class FakeDocument implements CoreDocument {
         });
       }
       case "ApplyGrid": {
-        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages ; couleur et fond jamais écrits.
+        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages, `from` ; couleur et fond jamais écrits. OH62 :
+        // chaque page reçoit la grille convertie de l'échelle de `from` à la sienne ; les pages neuves, à l'échelle
+        // d'une page blanche.
         const g = cmd.grid;
         if (g !== null && !validGrid(g)) throw new Error(MESSAGES.badGrid);
         if (cmd.pages.length === 0) throw new Error("page inconnue : ");
@@ -2328,17 +2338,24 @@ class FakeDocument implements CoreDocument {
           seen.add(id);
           this.pageOf(id);
         }
-        const changed = cmd.pages.filter((id) => !sameGrid(gridView(this.pageOf(id).grid), g));
-        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, g);
-        if (changed.length === 0 && !meta) return this.unchanged();
+        this.pageOf(cmd.from); // garde : « page inconnue » d'abord, comme le cœur
+        const base = gridScaleOf(this.page(cmd.from)).perMm;
+        const grids: { id: string; grid: GridView | null }[] = [];
+        for (const id of cmd.pages) {
+          const grid = scaledGrid(g, base, gridScaleOf(this.page(id)).perMm);
+          if (!sameGrid(gridView(this.pageOf(id).grid), grid, true)) grids.push({ id, grid });
+        }
+        const newGrid = scaledGrid(g, base, DEFAULT_SCALE.perMm);
+        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, newGrid, true);
+        if (grids.length === 0 && !meta) return this.unchanged();
         // Une étape même quand seule la grille des pages neuves change (aucune page rendue).
         return this.step((s) => {
-          for (const id of changed) {
-            const p = s.pages.find((q) => q.id === id);
-            if (p) p.grid = g === null ? null : gridRecord(g);
+          for (const t of grids) {
+            const p = s.pages.find((q) => q.id === t.id);
+            if (p) p.grid = t.grid === null ? null : gridRecord(t.grid);
           }
-          if (meta) s.pageGrid = g;
-          return { pages: changed, ids: [], removed: [] };
+          if (meta) s.pageGrid = newGrid;
+          return { pages: grids.map((t) => t.id), ids: [], removed: [] };
         }, true);
       }
       case "AddTable": {
@@ -3483,8 +3500,13 @@ const LEVEL_KEYS = ["kind", "spacingX", "spacingY", "originX", "originY", "color
 type MissingLevelKey = Exclude<keyof GridLevel, (typeof LEVEL_KEYS)[number]>;
 const LEVEL_KEYS_COMPLETE: [MissingLevelKey] extends [never] ? true : never = true;
 void LEVEL_KEYS_COMPLETE;
-/** Même grille, champ par champ sur la vue (G5), comme le cœur. */
-function sameGrid(a: GridView | null, b: GridInput | null): boolean {
+/** Pas et origines, les seuls champs qu'`ApplyGrid` convertit d'une échelle à l'autre (OH62). */
+const SCALED_KEYS: ReadonlySet<string> = new Set(["spacingX", "spacingY", "originX", "originY"]);
+const close = (x: unknown, y: unknown): boolean =>
+  typeof x === "number" && typeof y === "number" && Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
+/** Même grille, champ par champ sur la vue (G5), comme le cœur. `scaled` : pas et origines égaux aux arrondis près (1e-9 relatif), comme `same_grid` du cœur (page_look.rs) : un
+ *  aller-retour d'une échelle à l'autre n'est pas exact en flottant, et ne doit pas réécrire une page (D38). */
+function sameGrid(a: GridView | null, b: GridInput | null, scaled = false): boolean {
   if (a === null || b === null) return a === b;
   return (
     a.visible === b.visible &&
@@ -3493,7 +3515,7 @@ function sameGrid(a: GridView | null, b: GridInput | null): boolean {
     a.levels.length === b.levels.length &&
     a.levels.every((l, i) => {
       const m = b.levels[i];
-      return m !== undefined && LEVEL_KEYS.every((k) => l[k] === m[k]);
+      return m !== undefined && LEVEL_KEYS.every((k) => l[k] === m[k] || (scaled && SCALED_KEYS.has(k) && close(l[k], m[k])));
     })
   );
 }
