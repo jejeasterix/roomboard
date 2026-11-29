@@ -16,7 +16,7 @@
 import { isPdfImportMode, type PdfImportMode } from "../../web/src/app/pdf-mode";
 import { APP_VERSION } from "../../web/src/platform/controller";
 import { isSheetName } from "../../web/src/platform/import";
-import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
+import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
 import { flagStr, parseArgs, type ParsedArgs } from "./args";
 import { listBackgrounds } from "./backgrounds";
 import { asCliError, CLI_VERSION, CliError, SCHEMA, usage, type CliIO } from "./contract";
@@ -36,7 +36,7 @@ type Handler = (args: readonly string[], io: CliIO) => Promise<number>;
 const CONVERTED_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`)).join(" ");
 
 /** OG99 (D30), OH69 (D23) : `--pdf editable | page` vaut pour un PDF et pour un document Word converti (défaut `page`). */
-const PDF_FLAG = "[--pdf editable | page (PDF, .docx .doc .odt)]";
+const PDF_FLAG = `[--pdf editable | page (PDF, ${WORD_EXTENSIONS.join(" ")})]`;
 
 const USAGE = {
   version: "version",

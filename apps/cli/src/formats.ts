@@ -10,6 +10,8 @@
  * le code 3 ne sort plus que d'une variante non lue : en-tête illisible, convertisseur Office absent, format laissé de côté
  * (H48).
  */
+import { WORD_EXTENSIONS } from "../../web/src/platform/office-import";
+
 export type Lot = 1 | 2 | 3 | 4;
 export const LOT_LIVRE: Lot = 4;
 
@@ -78,7 +80,7 @@ const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
   ...each([".mtl", ".bin"], lot4("model3d-companion", "avec son modèle seulement")),
   [".zip", lot4("zip3d", "modèles 3D d'un ZIP, validés par three, sans instantané")],
   ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs de la première feuille ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
-  ...each([".docx", ".doc", ".odt"], lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut", "lecture seule")),
+  ...each(WORD_EXTENSIONS, lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut ; la CLI choisit un fichier Office par son extension : un PDF renommé .docx part à la conversion", "lecture seule")),
   ...each([".ods", ".pptx", ".odp", ".xls", ".ppt"], lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "lecture seule")),
 ];
 

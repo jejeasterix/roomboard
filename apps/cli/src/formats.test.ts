@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IMPORT_EXTENSIONS } from "../../web/src/platform/files";
-import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
+import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
 import { asideReasonOf, extOf, FORMAT_LOTS, formatRows, LEFT_ASIDE, leftAsideReason, lotOf, LOT_LIVRE, type FormatEntry } from "./formats";
 
 /** Ids des lecteurs du registre d'import (`import.ts`, `image-import.ts`, `media-import.ts`, `model3d-handlers.ts`, `office-import.ts`). */
@@ -28,6 +28,11 @@ describe("FORMAT_LOTS (D9)", () => {
   it("chaque extension d'IMPORT_EXTENSIONS et d'OFFICE_EXTENSIONS est une clé de FORMAT_LOTS", () => {
     const wanted = new Set([...IMPORT_EXTENSIONS.map((e) => `.${e}`), ...OFFICE_EXTENSIONS]);
     expect(new Set(Object.keys(FORMAT_LOTS))).toEqual(wanted);
+  });
+  it("OH69 (D23) : les extensions notées « --pdf editable » sont exactement WORD_EXTENSIONS (hors .pdf) ; un PDF renommé part à la conversion", () => {
+    const noted = formatRows().filter((r) => r.ext !== ".pdf" && r.notes.some((n) => n.includes("--pdf editable"))).map((r) => r.ext);
+    expect(noted.sort()).toEqual([...WORD_EXTENSIONS].sort());
+    for (const r of formatRows().filter((x) => WORD_EXTENSIONS.includes(x.ext))) expect(r.notes.join(" ")).toContain("un PDF renommé .docx part à la conversion");
   });
   it("chaque lecteur nommé est un id du registre d'import", () => {
     for (const [ext, e] of Object.entries(FORMAT_LOTS)) expect(HANDLER_IDS.has(e.handler), ext).toBe(true);
