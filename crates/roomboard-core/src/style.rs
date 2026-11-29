@@ -7,8 +7,8 @@ use crate::commands::{Change, CommandError};
 use crate::document::Document;
 use crate::element::{
     finite_positive, out_string, read_look, read_polygon, valid_link, ARROWHEADS,
-    END_ARROWHEAD_DEFAULT, FILL_STYLES, START_ARROWHEAD_DEFAULT, STROKE_STYLES, TEXT_ALIGNS,
-    VARIABILITY_CONSTANT,
+    END_ARROWHEAD_DEFAULT, FILL_STYLES, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL,
+    SPACE_MAX, START_ARROWHEAD_DEFAULT, STROKE_STYLES, TEXT_ALIGNS, VARIABILITY_CONSTANT,
 };
 use crate::fill::{differs, set_or_remove};
 use crate::media::MEDIA_KIND;
@@ -40,6 +40,18 @@ pub struct StylePatch {
     pub drag_copy: Option<bool>,
     /// OG12 (n° 12 c) : `Some(Some(true))` écrit `elbowed`, `Some(None)` et `Some(Some(false))` le retirent ; flèche seulement.
     pub elbowed: Option<Option<bool>>,
+    /// OG91 (D2, D5) : interligne du texte, dans [`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`] ; `Some(Some(1.25))` (neutre) et
+    /// `Some(None)` retirent la clé ; texte seul.
+    pub line_height: Option<Option<f64>>,
+    /// OG91 : espace avant le paragraphe, dans [0, `SPACE_MAX`] ; `Some(Some(0.0))` et `Some(None)` retirent la clé.
+    pub space_before: Option<Option<f64>>,
+    /// OG91 : espace après le paragraphe, même domaine que `space_before`.
+    pub space_after: Option<Option<f64>>,
+}
+
+/// `Some(Some(x))` non fini ou hors de `[lo, hi]`.
+fn out_of_range(v: Option<Option<f64>>, lo: f64, hi: f64) -> bool {
+    matches!(v, Some(Some(x)) if !(x.is_finite() && (lo..=hi).contains(&x)))
 }
 
 /// `Some(Some(s))` hors de `allowed`.
@@ -75,6 +87,9 @@ impl StylePatch {
             || outside(&self.text_align, &TEXT_ALIGNS)
             || matches!(&self.link, Some(Some(l)) if !valid_link(l))
             || outside(&self.variability, &[VARIABILITY_CONSTANT])
+            || out_of_range(self.line_height, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX)
+            || out_of_range(self.space_before, 0.0, SPACE_MAX)
+            || out_of_range(self.space_after, 0.0, SPACE_MAX)
         {
             return bad;
         }
@@ -182,9 +197,24 @@ fn writes_for(
             w.push(("endArrowhead", head(h, END_ARROWHEAD_DEFAULT)));
         }
     }
-    if let Some(a) = &p.text_align {
-        if kind == "text" {
+    if kind == "text" {
+        if let Some(a) = &p.text_align {
             w.push(("textAlign", a.as_deref().map(In::from)));
+        }
+        // OG91 (D4) : un neutre retire la clé, jamais il ne s'écrit.
+        if let Some(x) = p.line_height {
+            w.push((
+                "lineHeight",
+                x.filter(|v| *v != LINE_HEIGHT_NEUTRAL).map(num),
+            ));
+        }
+        for (key, x) in [
+            ("spaceBefore", p.space_before),
+            ("spaceAfter", p.space_after),
+        ] {
+            if let Some(x) = x {
+                w.push((key, x.filter(|v| *v != 0.0).map(num)));
+            }
         }
     }
     if let Some(l) = &p.link {

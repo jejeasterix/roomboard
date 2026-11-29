@@ -462,6 +462,16 @@ pub struct Look {
     /// OG12 (n° 2) : flèche coudée ; `true` seul s'écrit, jamais `false` (neutre).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elbowed: Option<bool>,
+    /// OG91 (D3) : interligne, multiple de la plus grande taille de la ligne, dans
+    /// [`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`] ; [`LINE_HEIGHT_NEUTRAL`] est le neutre, jamais gardé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
+    /// OG91 (D3) : espace avant le paragraphe, multiple de la taille du texte, dans ]0, [`SPACE_MAX`]] ; 0 est le neutre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space_before: Option<f64>,
+    /// OG91 (D3) : espace après le paragraphe, même domaine que `space_before`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space_after: Option<f64>,
 }
 
 /// Styles de trait lisibles ; le trait plein est le neutre (champ absent).
@@ -485,8 +495,29 @@ pub const ARROWHEADS: [&str; 9] = [
 pub const START_ARROWHEAD_DEFAULT: &str = "none";
 pub const END_ARROWHEAD_DEFAULT: &str = "arrow";
 
-/// Alignements lisibles ; la gauche est le neutre (champ absent).
-pub const TEXT_ALIGNS: [&str; 2] = ["center", "right"];
+/// Alignements lisibles ; la gauche est le neutre (champ absent). OG91 (D6) : `justify` admis.
+pub const TEXT_ALIGNS: [&str; 3] = ["center", "right", "justify"];
+
+/// OG91 (D5) : domaine de l'interligne, bornes comprises ; le neutre (règle d'avant OG91) n'est jamais écrit.
+pub const LINE_HEIGHT_MIN: f64 = 0.5;
+pub const LINE_HEIGHT_MAX: f64 = 4.0;
+pub const LINE_HEIGHT_NEUTRAL: f64 = 1.25;
+/// OG91 (D5) : borne haute des espaces avant et après un paragraphe ; 0 est le neutre.
+pub const SPACE_MAX: f64 = 10.0;
+
+/// Interligne gardé : fini, dans le domaine, différent du neutre.
+fn line_height_kept(v: Option<f64>) -> Option<f64> {
+    v.filter(|x| {
+        x.is_finite()
+            && (LINE_HEIGHT_MIN..=LINE_HEIGHT_MAX).contains(x)
+            && *x != LINE_HEIGHT_NEUTRAL
+    })
+}
+
+/// Espace gardé : fini, `> 0` et `≤ SPACE_MAX`.
+fn space_kept(v: Option<f64>) -> Option<f64> {
+    v.filter(|x| x.is_finite() && *x > 0.0 && *x <= SPACE_MAX)
+}
 
 /// Seule valeur lue de `variability` (OG23) ; absent = pression variable, le neutre.
 pub const VARIABILITY_CONSTANT: &str = "constant";
@@ -564,6 +595,9 @@ impl Look {
                 .filter(|s| s == VARIABILITY_CONSTANT),
             drag_copy: self.drag_copy.filter(|b| *b),
             elbowed: self.elbowed.filter(|b| *b),
+            line_height: line_height_kept(self.line_height),
+            space_before: space_kept(self.space_before),
+            space_after: space_kept(self.space_after),
         }
     }
 }
@@ -610,6 +644,16 @@ pub(crate) fn look_fields(l: &Look, stroke: bool) -> Vec<(&'static str, In)> {
     if l.elbowed == Some(true) {
         v.push(("elbowed", In::Any(Any::Bool(true))));
     }
+    let numbers = [
+        ("lineHeight", l.line_height),
+        ("spaceBefore", l.space_before),
+        ("spaceAfter", l.space_after),
+    ];
+    for (key, x) in numbers {
+        if let Some(x) = x {
+            v.push((key, In::Any(Any::from(x))));
+        }
+    }
     v
 }
 
@@ -638,6 +682,9 @@ pub(crate) fn read_look<T: ReadTxn>(txn: &T, e: &MapRef) -> Look {
             Some(Out::Any(Any::Bool(b))) => Some(b),
             _ => None,
         },
+        line_height: out_f64(e.get(txn, "lineHeight")),
+        space_before: out_f64(e.get(txn, "spaceBefore")),
+        space_after: out_f64(e.get(txn, "spaceAfter")),
     }
     .sanitized()
 }

@@ -1783,7 +1783,7 @@ fn og91_neutral_removes_key() {
         line_height: Some(None),
         space_before: Some(Some(0.0)),
         space_after: Some(None),
-        ..neutral
+        ..neutral.clone()
     };
     for p in [neutral, again] {
         let c = set_style(&mut d, &[&t], p.clone()).expect("neutres redonnés");
