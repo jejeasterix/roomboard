@@ -394,29 +394,29 @@ async function placeTable(ctx: Ctx, o: BoardTable): Promise<string[]> {
   try {
     id = ctx.draft.apply({ type: "ImportTable", page: ctx.page, matrix: o.m, colWidth: o.cols[0]!, rowHeights: o.rows, cols: nc, cells, merges: o.merges.map((g) => [g.row, g.col, g.rows, g.cols] as const), color: o.color, size: o.size }).ids[0] ?? null;
     if (id === null) throw new Error("tableau non posé");
-    const tid = id;
-    const el = ctx.draft.element(tid);
+    const el = ctx.draft.element(id);
     if (el?.kind !== "table") throw new Error("tableau illisible");
     const colIds = el.table.cols.map((c) => c.id);
     const rowIds = el.table.rows.map((r) => r.id);
     const widths = o.cols.flatMap((w, j) => (w === o.cols[0] ? [] : [[colIds[j]!, w] as const]));
-    if (widths.length > 0) ctx.draft.apply({ type: "SetTableLineSizes", id: tid, cols: widths, rows: [] });
+    if (widths.length > 0) ctx.draft.apply({ type: "SetTableLineSizes", id, cols: widths, rows: [] });
+    const whole = { from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! } };
     for (const c of o.cells) {
       const at = { row: rowIds[c.row]!, col: colIds[c.col]! };
       const content = cells[c.row * nc + c.col]!;
-      if (content !== "") ctx.draft.apply({ type: "SetTableCell", id: tid, ...at, content, spans: c.spans });
-      if (c.ha !== undefined) ctx.draft.apply({ type: "SetTableLook", id: tid, from: at, to: at, look: { key: "ha", value: c.ha } });
-      if (c.va !== undefined) ctx.draft.apply({ type: "SetTableLook", id: tid, from: at, to: at, look: { key: "va", value: c.va } });
-      if (c.fill !== null) ctx.draft.apply({ type: "SetTableFill", id: tid, ...at, fill: c.fill });
+      if (content !== "") ctx.draft.apply({ type: "SetTableCell", id, ...at, content, spans: c.spans });
+      if (c.ha !== undefined) ctx.draft.apply({ type: "SetTableLook", id, from: at, to: at, look: { key: "ha", value: c.ha } });
+      if (c.va !== undefined) ctx.draft.apply({ type: "SetTableLook", id, from: at, to: at, look: { key: "va", value: c.va } });
+      if (c.fill !== null) ctx.draft.apply({ type: "SetTableFill", id, ...at, fill: c.fill });
     }
     // T13 : une marge pour tout le tableau (une SetTableLook), cases vides comprises : le texte se pose à sa place du PDF.
     if (o.inset !== undefined) {
-      ctx.draft.apply({ type: "SetTableLook", id: tid, from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! }, look: { key: "inset", value: o.inset } });
+      ctx.draft.apply({ type: "SetTableLook", id, ...whole, look: { key: "inset", value: o.inset } });
     }
     if (Math.abs(o.width - TABLE_LINE_WIDTH) > BORDER_DIFF) {
-      ctx.draft.apply({ type: "SetTableLook", id: tid, from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! }, look: { key: "border", value: [o.color, Math.min(32, o.width), "solid"] as const } });
+      ctx.draft.apply({ type: "SetTableLook", id, ...whole, look: { key: "border", value: [o.color, Math.min(32, o.width), "solid"] as const } });
     }
-    return [tid];
+    return [id];
   } catch {
     if (id !== null) dropQuietly(ctx, [id]);
     const ids: string[] = [];

@@ -50,8 +50,8 @@ const TABLE_FLOW_LINES = 64;
 export interface BoardTableMerge { readonly row: number; readonly col: number; readonly rows: number; readonly cols: number }
 /** OH67 : case d'ancre non vide (texte ou fond) ; `ha`, `va` absents : gauche, haut. */
 export interface BoardTableCell { readonly row: number; readonly col: number; readonly spans: readonly TextSpan[]; readonly fill: string | null; readonly ha?: "center" | "right"; readonly va?: "middle" | "bottom" }
-/** OH67 (DA2) : tableau reconnu d'un PDF ; coin haut gauche par `m`, largeurs, hauteurs et épaisseur en unités de page. */
-/** T13 : `inset` = marge gauche et haute du texte de toutes les cases (unités de page) ; absente : TABLE_PADDING. */
+/** OH67 (DA2) : tableau reconnu d'un PDF ; coin haut gauche par `m`, largeurs, hauteurs et épaisseur en unités de page.
+ *  T13 : `inset` = marge gauche et haute du texte de toutes les cases (unités de page) ; absente : TABLE_PADDING. */
 export interface BoardTableObject { readonly kind: "table"; readonly m: Matrix; readonly cols: readonly number[]; readonly rows: readonly number[]; readonly color: string; readonly width: number; readonly size: number; readonly merges: readonly BoardTableMerge[]; readonly cells: readonly BoardTableCell[]; readonly inset?: CellInset }
 
 export type BoardObject =
