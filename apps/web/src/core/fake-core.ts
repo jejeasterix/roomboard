@@ -121,7 +121,7 @@ import { isAssetId } from "./asset-store";
 import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type Look, type LookPatch } from "./look";
 import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
 import { ARROWHEADS, END_ARROWHEAD_DEFAULT, FILL_STYLES, START_ARROWHEAD_DEFAULT, TEXT_ALIGNS, validLink as validLookLink } from "./look";
-import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX } from "./look";
+import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, lineHeightKept, SPACE_MAX, spaceKept } from "./look";
 import { cleanPatch, editSpans, formatSpans, normalSpans, plainSpans, sameSpans, utf16Bounds, validColor, validPatch, validSpans } from "./rich-text";
 import { applyMatrix, boxPolygon, composeMatrix, isClosedShape, isIdentity, isSegment, normalizeShape, shapePolygon, translateMatrix as translate } from "./shapes";
 import { ANCHOR_RATIOS, anchorPoint, BIND_RATIO_MAX, bindGap, invertMatrix, lineGeomOf, linePath, MAX_INNER_POINTS, type BindBox, type Outline } from "./shapes";
@@ -392,10 +392,10 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
   if ("textAlign" in p && kind === "text") put("textAlign", p.textAlign ?? undefined);
   // OG91 (`writes_for`) : texte seul ; un neutre (1,25 ; 0) retire la clé.
   if (kind === "text") {
-    const off = (v: number | null | undefined, neutral: number): number | undefined => (absent(v) || v === neutral ? undefined : v);
-    if ("lineHeight" in p) put("lineHeight", off(p.lineHeight, LINE_HEIGHT_NEUTRAL));
-    if ("spaceBefore" in p) put("spaceBefore", off(p.spaceBefore, 0));
-    if ("spaceAfter" in p) put("spaceAfter", off(p.spaceAfter, 0));
+    // Valeurs déjà bornées par `validStyle` : `lineHeightKept`/`spaceKept` ne retirent que l'absent et le neutre.
+    if ("lineHeight" in p) put("lineHeight", lineHeightKept(p.lineHeight));
+    if ("spaceBefore" in p) put("spaceBefore", spaceKept(p.spaceBefore));
+    if ("spaceAfter" in p) put("spaceAfter", spaceKept(p.spaceAfter));
   }
   if ("link" in p && aspect) put("link", p.link ?? undefined);
   // OG23 (`writes_for`) : la pression ne s'écrit que sur un trait.
