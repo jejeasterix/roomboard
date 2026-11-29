@@ -247,7 +247,13 @@ describe("séance du temps (OH14, DA-3)", () => {
       chime: () => ({ unlock: () => undefined, play: () => { plays++; again(); } }),
       nextPage: () => { pages++; again(); },
     });
-    again = () => { h.s.refresh(); h.s.run({ type: "lap" }); };
+    // Réentrée bornée : sous le mauvais patron (effets avant le passage à `ended`), un échec net plutôt qu'une boucle.
+    let calls = 0;
+    again = () => {
+      if (calls++ >= 4) return;
+      h.s.refresh();
+      h.s.run({ type: "lap" });
+    };
     h.s.onChange(() => h.s.refresh());
     h.s.open("timer");
     h.s.setEnds({ nextPage: true });
