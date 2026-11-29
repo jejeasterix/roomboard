@@ -19,6 +19,7 @@ grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.s
 grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c16-office-navigateur absent de verifier.sh"
 # OG99 (PDF modifiable) : ligne à part, comme C16.
 grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oh73-texte-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh73-texte-pdf-navigateur absent de verifier.sh"
 # OG91 (texte fidèle) : ligne à part, comme C16.
 grep -q "scripts/essais/og91-texte-fidele-navigateur.mjs" scripts/verifier.sh || ko "og91-texte-fidele-navigateur absent de verifier.sh"
 # OH29 (import à images, glisser d'une page dense) : ligne à part, comme C16.

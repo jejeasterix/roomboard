@@ -339,10 +339,11 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       composing = false;
       model = createRichEdit(session.spans, { size: session.size, color: session.color });
       cam = camera;
-      // OH73 : texte d'une ligne : la zone s'élargit avec la frappe (aucun repli), au moins à la largeur de la boîte.
-      s.width = session.grow ? "max-content" : `${session.boxWidth}px`;
-      s.minWidth = session.grow ? `${session.boxWidth}px` : "";
-      s.whiteSpace = session.grow ? "pre" : "pre-wrap";
+      // OH73 : texte d'une ligne : la zone s'élargit avec la frappe, de la boîte au bord droit de la page, puis replie.
+      const grow = session.grow;
+      s.width = grow === undefined ? `${session.boxWidth}px` : "max-content";
+      s.minWidth = grow === undefined ? "" : `${session.boxWidth}px`;
+      s.maxWidth = grow === undefined ? "" : `${grow}px`;
       s.font = textFont(session.size, session.font !== undefined ? { font: session.font } : undefined);
       // Après `font` : ce raccourci remet `line-height` à `normal`.
       place(session);

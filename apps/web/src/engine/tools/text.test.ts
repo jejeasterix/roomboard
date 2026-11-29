@@ -590,11 +590,23 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     const { doc, page, host, tool, runs, click } = setup();
     const id = title(doc, page);
     click(110, 210);
-    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: true });
+    // Page de 1920 de large, boîte à x = 100 : elle s'élargit jusqu'au bord droit (1820).
+    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: 1820 });
     host.text = "Titre beaucoup plus long";
     tool.requestCommit();
     // 24 × 10 = 240, + 36 / 8 → 245 ; une ligne (45 de haut) : rien ne descend sur la forme du dessous (OH75).
     expect(runs.at(-1)).toMatchObject({ type: "SetText", id, content: "Titre beaucoup plus long", boxWidth: 245, boxHeight: 45 });
+  });
+
+  it("OH73 : arrivé au bord droit de la page, le texte s'arrête d'élargir et revient à la ligne", () => {
+    const { doc, page, host, tool, runs, click } = setup();
+    const id = title(doc, page);
+    click(110, 210);
+    host.text = "mot ".repeat(60).trim(); // 239 × 10 = 2390, plus large que les 1820 qui restent
+    tool.requestCommit();
+    const set = runs.at(-1) as { boxWidth: number; boxHeight: number };
+    expect(set.boxWidth).toBeLessThanOrEqual(1820);
+    expect(set.boxHeight).toBe(90);
   });
 
   it("OH73 : raccourci, le texte garde sa boîte (jamais plus étroite qu'avant)", () => {

@@ -44,9 +44,10 @@ export interface TextEditSession {
   readonly boxWidth: number;
   /** OG79 : texte logé dans une case : édité à la largeur d'un clic, sa boîte reprend sa ligne la plus longue à la validation. */
   readonly lodged?: boolean;
-  /** OH73 : texte libre d'une ligne rouvert (titre d'un PDF importé, boîte serrée sur sa ligne) : la zone s'élargit avec
-   *  la frappe au lieu de replier ; à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant. */
-  readonly grow?: boolean;
+  /** OH73 : texte libre d'une ligne rouvert (titre d'un PDF importé, boîte serrée sur sa ligne) : largeur la plus grande,
+   *  jusqu'au bord droit de la page. La zone s'élargit avec la frappe au lieu de replier, et ne replie qu'à cette largeur ;
+   *  à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant. */
+  readonly grow?: number;
   readonly color: string;
   readonly size: number;
   readonly initial: string;
@@ -167,7 +168,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const boxWidth = s.lodged
       ? (fittedTextWidth({ spans, size: s.size, boxWidth: s.boxWidth }, measure) ?? s.boxWidth)
       : s.grow
-        ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: Infinity }, measure) ?? s.boxWidth)
+        ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
         : s.boxWidth;
     const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure, spacingOf(look0), textAlignOf(look0)));
     ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
@@ -185,6 +186,15 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
   const oneLine = (el: TextElement): boolean =>
     !el.text.content.includes("\n") && layoutRich(el.text.spans, { size: el.text.size }, el.text.boxWidth, measure, spacingOf(el.look), textAlignOf(el.look)).length === 1;
 
+  /** OH73 : texte libre, droit, d'une ligne, qui a de la place à sa droite dans la page : il s'élargira jusqu'au bord. */
+  const growOf = (page: string, el: TextElement): { grow?: number } => {
+    const [a, b, c, d, tx] = el.transform;
+    const width = ctx.doc.page(page)?.width;
+    if (el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || width === undefined || !oneLine(el)) return {};
+    const grow = width - tx;
+    return grow > el.text.boxWidth ? { grow } : {};
+  };
+
   /** Rouvre le texte `el` (masqué de la scène pendant l'édition). */
   const reopen = (page: string, el: TextElement, cam: Camera): void =>
     start(
@@ -195,7 +205,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
         // OG79 : la boîte d'un texte logé a été réduite à sa ligne ; l'édition reprend la largeur d'un clic.
         boxWidth: el.cell === undefined ? el.text.boxWidth : Math.max(el.text.boxWidth, DEFAULT_TEXT_BOX_WIDTH),
         lodged: el.cell !== undefined,
-        ...(el.cell === undefined && oneLine(el) ? { grow: true } : {}),
+        ...growOf(page, el),
         color: el.style.color,
         size: el.text.size,
         initial: el.text.content,

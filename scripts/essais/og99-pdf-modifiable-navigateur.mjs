@@ -56,6 +56,14 @@ async function scenario(page, url, { tmp, report }) {
     page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, n, { timeout: 60000 }).catch(async () => {
       throw new Echec(`onglets attendus ${n}, lus ${await tabs()}`);
     });
+  const bulles = () => page.evaluate(() => window.__bulles.slice());
+  /** OH73 : bulles parues depuis `from` ; attend qu'une contienne `text` (30 s). */
+  const waitBulle = async (from, text) => {
+    await page.waitForFunction(([f, t]) => window.__bulles.slice(f).some((b) => b.includes(t)), [from, text], { timeout: 30000 }).catch(async () => {
+      throw new Echec(`bulle attendue « ${text} » ; vues : ${(await bulles()).slice(from).join(" | ")}`);
+    });
+    return (await bulles()).slice(from);
+  };
   const shot = async (name) => {
     if (!opts.captures) return;
     mkdirSync(CAPTURES, { recursive: true });
@@ -131,6 +139,12 @@ async function scenario(page, url, { tmp, report }) {
   };
 
   await page.addInitScript(() => {
+    // OH73 : chaque bulle d'avis montrée (texte), relevée dès son apparition (elle s'efface seule).
+    window.__bulles = [];
+    new MutationObserver(() => {
+      const t = document.querySelector(".rb-toasts[role=status] [data-toast-text]")?.textContent;
+      if (t && window.__bulles.at(-1) !== t) window.__bulles.push(t);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
     window.__longues = [];
     try {
       new PerformanceObserver((l) => {
@@ -233,14 +247,16 @@ async function scenario(page, url, { tmp, report }) {
   await writeFile(polices, await pdfPolices(lib));
   const n5 = await tabs();
   const d0 = dialogs.length;
+  const b0 = (await bulles()).length;
   const chooser = page.waitForEvent("filechooser");
   await clickItem(page, "file-import");
   await (await chooser).setFiles(polices);
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.keyboard.press("Enter");
   await waitTabs(n5 + 1);
-  const avis = dialogs.slice(d0).join("\n");
-  check(avis.includes("Police Calibri absente : remplacée par "), `S2 : avis des polices (${avis.replace(/\n/g, " | ")})`);
+  const avis = (await waitBulle(b0, "Police Calibri absente : remplacée par ")).join("\n");
+  check(avis.includes("Police Calibri absente : remplacée par "), `S2 : avis des polices en bulle (${avis.replace(/\n/g, " | ")})`);
+  check(dialogs.length === d0, "OH73 : aucune boîte du navigateur à la fin de l'import");
   report.avisPolices = avis;
   const spans = state(await download(() => page.keyboard.press("Control+s"), "polices.roomboard")).pages[0].elements.filter((e) => e.kind === "text").flatMap((e) => e.text.spans);
   check(spans.some((s) => s.attrs.bold === true) && spans.some((s) => s.attrs.italic === true), "S2 : gras et italique gardés");
@@ -251,13 +267,15 @@ async function scenario(page, url, { tmp, report }) {
   // ---- S4 : PDF scanné, choix 1 gardé, avis, la page en fond ----
   const n6 = await tabs();
   const d1 = dialogs.length;
+  const b1 = (await bulles()).length;
   await dropFile(page, "#stage", "scan.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await waitTabs(n6 + 1);
   await waitAttr("data-fond", "pret");
-  check(dialogs.slice(d1).includes(SCAN_MESSAGE), `S4 : avis du scan (${dialogs.slice(d1).join(" | ")}), la page en fond`);
-  report.avisScan = dialogs.slice(d1);
+  const scan = await waitBulle(b1, SCAN_MESSAGE);
+  check(scan.includes(SCAN_MESSAGE) && dialogs.length === d1, `S4 : avis du scan en bulle (${scan.join(" | ")}), aucune boîte, la page en fond`);
+  report.avisScan = scan;
 
   // ---- S5 : page dense : aucune tâche longue de plus de 200 ms pendant l'extraction ; sélection entière en 20 pas ----
   await page.evaluate(() => {
@@ -389,7 +407,7 @@ ${rows(r.dense)}
 - Polices posées : ${(r.polices ?? []).join(", ")}
 - Scan (scan.pdf) : ${(r.avisScan ?? []).join(" ⏎ ")}
 
-Les avis sont des boîtes du navigateur (\`alert\`, H1-2) : aucune capture ne les montre, leur texte est recopié ici.
+Les avis sont des bulles de l'app (OH73), relevées à leur apparition : leur texte est recopié ici.
 
 ## Tailles
 
