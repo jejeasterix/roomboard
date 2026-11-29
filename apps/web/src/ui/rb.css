@@ -795,7 +795,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-time-icon { display: grid; place-items: center; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0; border: 1px solid var(--rf-gray-300); border-radius: 8px; background: var(--rf-white); color: var(--rf-navy-500); cursor: pointer; touch-action: manipulation; }
 .rb-time-icon:disabled { opacity: 0.4; cursor: default; }
 .rb-time-status { margin: 0; min-block-size: 24px; text-align: center; font-weight: 600; color: var(--rf-violet-700); }
-.rb-time-ends { display: grid; margin: 0; padding: 0; border: 0; }
+/* T8 : rangées à la largeur de leur texte : aucune ne passe sous le coin d'agrandissement (à 416 × 560, le Minuteur déborde de quelques points dans la place réservée). */
+.rb-time-ends { display: grid; justify-items: start; margin: 0; padding: 0; border: 0; }
 .rb-time-ends legend { padding: 0; font-size: 14px; color: var(--rf-text-muted-aa); }
 .rb-time-end { display: flex; align-items: center; gap: 12px; min-block-size: var(--rb-btn-m); font-size: 16px; color: var(--rf-gray-800); cursor: pointer; touch-action: manipulation; }
 .rb-time-end input { inline-size: calc(var(--rb-btn-m) / 2); block-size: calc(var(--rb-btn-m) / 2); margin: 0; accent-color: var(--rf-violet-600); }

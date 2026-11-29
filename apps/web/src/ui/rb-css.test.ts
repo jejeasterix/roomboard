@@ -453,6 +453,8 @@ describe("rb.css — fenêtre du temps (OH14)", () => {
     expect(rule(".rb-tool-window-grip, .rb-tool-window-corner")).toContain("block-size: var(--rb-btn-m);");
     expect(rule(".rb-tool-window-corner")).toMatch(/position: absolute; right: 0; bottom: 0;/);
     expect(rule(".rb-tool-window-body")).toContain("padding-block-end: var(--rb-btn-m);");
+    // Rangées « Fin du minuteur » à la largeur de leur texte : le Minuteur à sa taille de départ déborde un peu dans la réserve.
+    expect(rule(".rb-time-ends")).toContain("justify-items: start;");
   });
   it("OH14 (#33, G5) : cibles de la fenêtre par --rb-btn-m, jamais 48px en dur ; surfaces glissées sans geste du navigateur", () => {
     for (const sel of [".rb-tool-window-grip, .rb-tool-window-corner", ".rb-time-tab", ".rb-time-btn", ".rb-time-end", ".rb-time-icon", ".rb-tool-window-head [data-window-close]"]) {
