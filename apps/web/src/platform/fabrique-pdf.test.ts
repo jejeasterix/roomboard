@@ -84,3 +84,43 @@ describe("fabriques PDF d'OG99 (D27)", () => {
     expect(r.texts[0]).toContain("Colonne 2, ligne 30");
   });
 });
+
+// ---- OH1 T12 (D38, D27 a) : fabrique pdfPolicesLargeurs ----
+import { createRequire as oh1Require } from "node:module";
+import { readFileSync as oh1ReadFile } from "node:fs";
+import * as oh1PdfLib from "pdf-lib";
+import { POLICES_LARGEURS, pdfPolicesLargeurs, readLibs as oh1ReadLibs } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { ttfFace as oh1TtfFace } from "../../../../scripts/essais/fabriques/ttf.mjs";
+
+describe("OH1 T12 : pdfPolicesLargeurs", () => {
+  it("OH1 (D38, D27 a) : pdfPolicesLargeurs : Widths des faces livrées, aucune police incluse ; ligne Calibri : largeur pdf.js = avances Carlito à 0,5 % ; en Liberation Sans elle dépasse la boîte d'OG99 d'au moins 3 %", async () => {
+    const { PDFDocument, PDFName, PDFDict } = oh1PdfLib;
+    const read = (f: string) => new Uint8Array(oh1ReadFile(new URL(`../../public/fonts/${f}`, import.meta.url)));
+    const faces = Object.fromEntries(POLICES_LARGEURS.map((f) => [f.fichier, read(f.fichier)]));
+    const bytes = await pdfPolicesLargeurs(oh1PdfLib, faces);
+    const page = (await PDFDocument.load(bytes)).getPage(0);
+    const fonts = page.node.Resources()!.lookup(PDFName.of("Font"), PDFDict);
+    const dicts = fonts.keys().map((k) => fonts.lookup(k, PDFDict));
+    expect(dicts.map((d) => String(d.get(PDFName.of("BaseFont"))))).toEqual(POLICES_LARGEURS.map((f) => `/${f.base}`));
+    for (const d of dicts) {
+      expect(d.get(PDFName.of("Widths"))).toBeDefined();
+      const fd = d.lookup(PDFName.of("FontDescriptor"), PDFDict);
+      expect([fd.get(PDFName.of("FontFile")), fd.get(PDFName.of("FontFile2")), fd.get(PDFName.of("FontFile3"))]).toEqual([undefined, undefined, undefined]);
+    }
+    const cal = POLICES_LARGEURS.find((f) => f.family === "Calibri")!;
+    const sum = (b: Uint8Array, text: string, size: number) => {
+      const t = oh1TtfFace(b);
+      return ([...text].reduce((s, c) => s + t.advance(c.codePointAt(0)!), 0) * size) / t.unitsPerEm;
+    };
+    const carlito = sum(faces[cal.fichier]!, cal.text, cal.size);
+    const libs = await oh1ReadLibs(oh1Require(new URL("../../package.json", import.meta.url)) as never);
+    const pdfjs = libs.pdfjs as unknown as { getDocument(src: object): { promise: Promise<{ getPage(n: number): Promise<{ getTextContent(): Promise<{ items: object[] }> }>; destroy(): Promise<void> }> } };
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0, standardFontDataUrl: libs.standardFontDataUrl }).promise;
+    const items = (await (await doc.getPage(1)).getTextContent()).items.filter((it): it is { str: string; width: number } => "str" in it);
+    const line = items.find((it) => it.str === cal.text)!;
+    expect(Math.abs(line.width / carlito - 1)).toBeLessThan(0.005);
+    const liberation = sum(read("liberation/LiberationSans-Regular.ttf"), cal.text, cal.size);
+    expect(liberation).toBeGreaterThanOrEqual(1.03 * (1.06 * carlito + cal.size));
+    await doc.destroy();
+  });
+});
