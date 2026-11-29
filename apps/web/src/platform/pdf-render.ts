@@ -66,7 +66,8 @@ export const browserPdfDom: PdfDom = {
   },
 };
 
-const encrypted = (info: unknown): boolean =>
+/** Document chiffré ; même règle pour le Worker d'extraction des PDF (OG99, `pdf-objects-reader.ts`). */
+export const encryptedInfo = (info: unknown): boolean =>
   typeof info === "object" && info !== null && typeof (info as Record<string, unknown>)["EncryptFilterName"] === "string";
 
 function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
@@ -142,7 +143,7 @@ export function createPdfEngine(load: () => Promise<PdfjsBinding>, dom: PdfDom =
         throw e;
       }
       const meta = await doc.getMetadata().catch(() => ({ info: null }));
-      if (encrypted(meta.info)) {
+      if (encryptedInfo(meta.info)) {
         await doc.destroy();
         throw new PdfEncryptedError();
       }

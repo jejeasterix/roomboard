@@ -9,17 +9,15 @@ use std::collections::HashSet;
 
 use yrs::{Any, Array, In, Map, MapRef, Out, ReadTxn, TransactionMut};
 
-use crate::commands::{read_shape, read_text, Change, CommandError, ShapeFields};
+use crate::commands::{read_shape, Change, CommandError, ShapeFields};
 use crate::document::Document;
 use crate::element::{
     any_f64, apply_transform, finite_positive, fits_f32, invert, out_string, out_transform,
-    read_image, transform_to_any, Transform,
+    transform_to_any, Transform,
 };
 use crate::fill::set_or_remove;
-use crate::media::{read_media, MEDIA_KIND};
-use crate::model3d::{read_model3d, MODEL3D_KIND};
+use crate::geometry::{read_box_form, Form};
 use crate::shape::ShapeKind;
-use crate::table::{self, TABLE_KIND};
 
 /// Plafond des points intérieurs (H8) ; `SetLinePoints` en admet deux de plus (les extrémités).
 pub const MAX_INNER_POINTS: usize = 512;
@@ -200,53 +198,22 @@ pub fn bind_gap(width: f64) -> f64 {
 /// inconnu ; boîte nulle ou non finie : aucune (n° 6, H13).
 pub(crate) fn bind_box<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<BindBox> {
     let id = out_string(e.get(txn, "id"))?;
-    let kind = out_string(e.get(txn, "kind"))?;
-    let (t, w, h, outline, width) = match kind.as_str() {
-        "shape" => {
-            let s = read_shape(txn, e)?;
-            if s.kind.is_segment() {
-                return None;
-            }
-            let t = out_transform(e.get(txn, "transform"))?;
-            (
-                t,
-                s.w,
-                s.h,
-                match s.kind {
-                    ShapeKind::Ellipse => Outline::Ellipse,
-                    ShapeKind::Diamond => Outline::Diamond,
-                    _ => Outline::Box,
-                },
-                f64::from(s.style.width),
-            )
-        }
-        "text" => {
-            let tf = read_text(txn, e)?;
-            (
-                out_transform(e.get(txn, "transform"))?,
-                tf.box_width,
-                tf.box_height,
-                Outline::Box,
-                0.0,
-            )
-        }
-        "image" => {
-            let (t, i) = read_image(txn, e)?;
-            let (bw, bh) = i.display_size();
-            (t, bw, bh, Outline::Box, 0.0)
-        }
-        k if k == TABLE_KIND => {
-            let tb = table::read_raw(txn, e)?;
-            (tb.transform, tb.width(), tb.height(), Outline::Box, 0.0)
-        }
-        k if k == MEDIA_KIND => {
-            let (t, m) = read_media(txn, e)?;
-            (t, m.w, m.h, Outline::Box, 0.0)
-        }
-        k if k == MODEL3D_KIND => {
-            let (t, m) = read_model3d(txn, e)?;
-            (t, m.w, m.h, Outline::Box, 0.0)
-        }
+    let (t, w, h, outline, width) = match read_box_form(txn, e)? {
+        Form::Shape { transform, shape } if !shape.kind.is_segment() => (
+            transform,
+            shape.w,
+            shape.h,
+            match shape.kind {
+                ShapeKind::Ellipse => Outline::Ellipse,
+                ShapeKind::Diamond => Outline::Diamond,
+                _ => Outline::Box,
+            },
+            f64::from(shape.style.width),
+        ),
+        // `read_box_form` ne rend ni trait, ni `fill`, ni boîte inconnue.
+        Form::Boxed {
+            transform, w, h, ..
+        } => (transform, w, h, Outline::Box, 0.0),
         _ => return None,
     };
     (finite_positive(w) && finite_positive(h)).then(|| BindBox {

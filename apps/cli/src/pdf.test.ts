@@ -2,14 +2,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { PDF_CUT_MESSAGE, PDF_RASTER_MISSING_MESSAGE } from "../../web/src/app/pdf-export";
+import { PDF_SCAN_MESSAGE } from "../../web/src/app/pdf-editable";
 import { PDF_WRITE_FAILED_MESSAGE } from "../../web/src/app/pdf-overlay-vector";
 import { UNREAD_ASSETS_MESSAGE } from "../../web/src/platform/controller";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
+import { pdfDiapos, pdfScan } from "../../../scripts/essais/fabriques/pdf.mjs";
 import { exportPdfFile } from "./exporter";
 import { main } from "./main";
 import { loadNodePdfjs, NO_RASTER_SUFFIX } from "./pdf-node";
 import { INTERRUPTED_MESSAGE, nodeSession } from "./session";
-import { describeWasm, memoryIO, pdfFixture, pdfPanickingFormats, readPdfBack, refusingPdfLib, stampOf, tmpDir, WEB_SRC, type Json } from "./testing";
+import { describeWasm, memoryIO, pdfFixture, pdfPanickingFormats, pngBytes, readPdfBack, refusingPdfLib, stampOf, tmpDir, WEB_SRC, type Json } from "./testing";
 
 const backdropsOf = async (file: string): Promise<Json[]> => {
   const st = memoryIO();
@@ -322,5 +324,63 @@ describeWasm("PDF : trait transparent (OG23)", () => {
     expect(clear.fnArray.filter((f) => strokes(clear.OPS).includes(f))).toEqual([]);
     const solid = await opsOf("#1e40af");
     expect(solid.fnArray.some((f) => strokes(solid.OPS).includes(f))).toBe(true);
+  });
+});
+
+describeWasm("OG99 — PDF modifiable dans la CLI (D30)", () => {
+  beforeAll(async () => {
+    await loadNodePdfjs(); // premier chargement hors du délai des tests (T8 de cli-lot3)
+    await import("pdfjs-dist/legacy/build/pdf.mjs");
+    await (await nodeSession(memoryIO())).deps.formats();
+  });
+  const diapos = async (dir: string): Promise<string> => {
+    const p = join(dir, "diapos.pdf");
+    writeFileSync(p, await pdfDiapos(await loadPdfLib(), pngBytes(20, 15)));
+    return p;
+  };
+  it("OG99 S3 — convert diapos.pdf --pdf editable : textes à segments, formes, image, aucun fond ; sans --pdf : fonds pdf-page", async () => {
+    const dir = tmpDir();
+    const src = await diapos(dir);
+    const out = join(dir, "d.roomboard");
+    const cv = memoryIO();
+    expect(await main(["convert", src, out, "--pdf", "editable"], cv)).toBe(0);
+    expect(cv.json()[0]).toMatchObject({ file: out, from: src, pages: 4 });
+    expect(cv.stderr).toEqual([]);
+    const st = memoryIO();
+    expect(await main(["state", out], st)).toBe(0);
+    const s = st.json()[0];
+    expect(s.pages.every((p: Json) => p.page.backdrop === null)).toBe(true);
+    const kinds = s.pages[1].elements.map((e: Json) => (e.kind === "shape" ? (e.shape.polygon === true ? "polygone" : e.shape.shape) : e.kind));
+    expect(["text", "rect", "ellipse", "arrow", "polygone"].every((k) => kinds.includes(k))).toBe(true);
+    const title = s.pages[1].elements.find((e: Json) => e.kind === "text" && String(e.text.content).startsWith("Schéma du cycle"));
+    expect(title.text.spans[0].attrs).toMatchObject({ bold: true, color: "#1f3864", font: "Helvetica" });
+    expect(s.pages[2].elements.some((e: Json) => e.kind === "image")).toBe(true);
+    const page = join(dir, "p.roomboard");
+    expect(await main(["convert", src, page], memoryIO())).toBe(0);
+    expect((await backdropsOf(page)).map((b: Json) => b.kind)).toEqual(["pdf-page", "pdf-page", "pdf-page", "pdf-page"]);
+  });
+  it("OG99 — state scan.pdf --pdf editable : avis du scan, fond pdf-page ; import --pdf editable : onglet ouvert", async () => {
+    const dir = tmpDir();
+    const scan = join(dir, "scan.pdf");
+    writeFileSync(scan, await pdfScan(await loadPdfLib(), pngBytes(30, 40)));
+    const io = memoryIO();
+    expect(await main(["state", scan, "--pdf", "editable"], io)).toBe(0);
+    const s = io.json()[0];
+    expect([s.notices, s.pages.map((p: Json) => p.page.backdrop.kind)]).toEqual([[PDF_SCAN_MESSAGE], ["pdf-page"]]);
+    const a = join(dir, "a.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const im = memoryIO();
+    expect(await main(["import", a, await diapos(dir), "--pdf", "editable"], im)).toBe(0);
+    expect(im.json()[0]).toMatchObject({ opened: ["diapos.pdf"], inserted: [], refused: [], failed: [] });
+  });
+  it("OG99 — --pdf d'une autre valeur : code 2, rien d'écrit ; run ne prend pas --pdf", async () => {
+    const dir = tmpDir();
+    const src = await diapos(dir);
+    const out = join(dir, "x.roomboard");
+    const io = memoryIO();
+    expect(await main(["convert", src, out, "--pdf", "autre"], io)).toBe(2);
+    expect(io.stderr.join(" ")).toContain("--pdf : « editable » ou « page » attendu, lu « autre »");
+    expect(existsSync(out)).toBe(false);
+    expect(await main(["run", "--new", "--pdf", "editable"], memoryIO())).toBe(2);
   });
 });

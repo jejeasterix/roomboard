@@ -8,7 +8,7 @@ import { createWasmCore, type WasmModule } from "../core/wasm-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { APP_VERSION, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import { readBoardFile } from "./board-convert";
-import { BOARD_OP, type BoardPorts } from "./board-io";
+import { BOARD_OP, encodeBoardList, type BoardPorts } from "./board-io";
 import { boardWarningsMessage, UBZ_NOT_ZIP_MESSAGE } from "./board-files";
 import { pdfFirstPagesMessage } from "./pdf-convert";
 import { exportBlocked, exportBoardDocument, exportFailedMessage, openBoardDocument, openFailedMessage, openPdfDocument } from "./open-export";
@@ -121,6 +121,19 @@ describe("openPdfDocument (cli-partage, R2)", () => {
     const small = await openPdfDocument({ name: "a.pdf", blob: new Blob([PDF_HEAD]) }, pdfDeps(fakePdf()));
     expect(small.notices).toEqual([]);
     small.doc.free();
+  });
+  it("OG99 (D24) : mode absent → page ; « editable » avec deps.editable → lecture modifiable ; PDF converti d'Office → page", async () => {
+    const d = encodeBoardList([{ background: null, objects: [{ kind: "text", m: [1, 0, 0, 1, 0, 0], x: 10, y: 10, boxWidth: 200, boxHeight: 50, size: 40, color: "#000000", spans: [{ text: "Titre", attrs: {} }] }] }]);
+    const extract = vi.fn(async () => ({ kind: "pages" as const, total: 1, pages: [{ index: 0, ops: d.ops, texts: d.texts, images: [], fonts: [], visibleChars: 5, ms: 1 }] }));
+    const editable = { extract, installed: () => true, decode: async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }), now: () => T1 };
+    const src = { name: "a.pdf", blob: new Blob([PDF_HEAD]) };
+    const page = await openPdfDocument(src, { ...pdfDeps(fakePdf({ pages: 1 })), editable });
+    expect([page.doc.page(page.doc.pageIds()[0]!)?.backdrop?.kind, extract.mock.calls.length]).toEqual(["pdf-page", 0]);
+    const mod = await openPdfDocument(src, { ...pdfDeps(fakePdf({ pages: 1 })), editable }, "editable");
+    expect([mod.doc.page(mod.doc.pageIds()[0]!)?.backdrop ?? null, mod.doc.elementIds(mod.doc.pageIds()[0]!).length, mod.tabName, mod.notices]).toEqual([null, 1, "a.roomboard", []]);
+    const office = await openPdfDocument({ ...src, original: new Blob([new Uint8Array([80, 75, 3, 4])]) }, { ...pdfDeps(fakePdf({ pages: 1 })), editable }, "editable");
+    expect([office.doc.page(office.doc.pageIds()[0]!)?.backdrop?.kind, extract.mock.calls.length]).toEqual(["pdf-page", 1]);
+    for (const o of [page, mod, office]) o.doc.free();
   });
 });
 
