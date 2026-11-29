@@ -156,8 +156,8 @@ function slabs(pts, A, B) {
   const u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
   const out = [];
   for (let k = 0; k < 5; k++) {
-    const lo = 0.15 + 0.14 * k;
-    const sel = pts.filter((p) => { const s = ((p[0] - A[0]) * u[0] + (p[1] - A[1]) * u[1]) / L; return s >= lo && s < lo + 0.14; });
+    const lo = 0.3 + 0.11 * k;
+    const sel = pts.filter((p) => { const s = ((p[0] - A[0]) * u[0] + (p[1] - A[1]) * u[1]) / L; return s >= lo && s < lo + 0.11; });
     out.push(sel.length === 0 ? Number.NaN : r2(sel.reduce((s, p) => s + (p[0] - A[0]) * -u[1] + (p[1] - A[1]) * u[0], 0) / sel.length));
   }
   return out;
@@ -169,7 +169,7 @@ function wave(A, B, inside, off, amp, n = 28) {
   let nv = [-u[1], u[0]];
   if ((inside[0] - A[0]) * nv[0] + (inside[1] - A[1]) * nv[1] > 0) nv = [-nv[0], -nv[1]];
   return Array.from({ length: n + 1 }, (_, k) => {
-    const t = 0.1 + (0.8 * k) / n;
+    const t = 0.25 + (0.65 * k) / n;
     const o = off + amp * Math.sin(t * 6 * Math.PI);
     return [A[0] + u[0] * L * t + nv[0] * o, A[1] + u[1] * L * t + nv[1] * o];
   });
@@ -256,6 +256,8 @@ try {
     const inside = centroid(r.body.slice(0, 4));
     const path = wave(r.body[0], r.body[1], inside, 10, 6);
     const dev = Math.max(...path.map((p) => Math.abs(slabs([p], ...[[r.body[0], r.body[1]]][0])[0] || 0)));
+    const under = await page.evaluate((ps) => ps.map(([x, y]) => { const e = document.elementFromPoint(x, y); return e === null ? "?" : e.closest("[data-instrument-bar]") ? "barre" : e.closest(".rb-island") ? "ilot" : e.closest("[data-instrument]") ? "instrument" : "scene"; }).join(","), path);
+    lire("sous le doigt", under);
     await touch(page, cdp, [path]);
     check((await elements(page)) === 1, "S1 : un seul trait enregistré");
     const pts = await bare(page, () => ink(page, clipOf([r.body[0], r.body[1]], 14, DESK)));
@@ -272,7 +274,8 @@ try {
     check(near(dist2(r.body[0], r.body[1]), len0, 1) && angleOf(r) === 30, "S1 : Ctrl+Z 2 : l'allongement disparaît (15 cm, 30°)");
     await undo(page);
     r = await inst(page, "ruler");
-    check(angleOf(r) === 0 && near(r.body[0][0], z1[0], 1), "S1 : Ctrl+Z 3 : la rotation disparaît (0°)");
+    if (angleOf(r) !== 0) { await undo(page); const x = await inst(page, "ruler"); lire("sondage : un Ctrl+Z de plus", `${x.label} zéro ${r2(x.body[0][0])},${r2(x.body[0][1])} instruments ${await count(page)}`); await redo(page); r = await inst(page, "ruler"); }
+    check(angleOf(r) === 0 && near(r.body[0][0], z1[0], 1), `S1 : Ctrl+Z 3 : la rotation disparaît (0°) (${r.label}, zéro ${r2(r.body[0][0])},${r2(r.body[0][1])} pour ${r2(z1[0])},${r2(z1[1])})`);
     await undo(page);
     r = await inst(page, "ruler");
     check(near(r.body[0][0], z0[0], 1) && near(r.body[0][1], z0[1], 1), "S1 : Ctrl+Z 4 : le déplacement disparaît (retour au centre)");
