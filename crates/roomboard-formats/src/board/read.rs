@@ -3479,4 +3479,58 @@ mod tests {
         assert_eq!(pages[0].background, Some([0x12, 0x34, 0x56]));
         assert!(pages[0].items.is_empty());
     }
+
+    fn ubz_page(body: &str) -> String {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:ub="http://uniboard.mnemis.com/document" viewBox="0 0 1920 1080">{body}</svg>"##
+        )
+    }
+
+    #[test]
+    fn ub_curtain_is_read_as_page_curtain() {
+        let (pages, warnings) = read(
+            &ubz_page(r#"<ub:curtain x="960" y="540" width="1920" height="540"/>"#),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(
+            pages[0].curtain,
+            Some([Some(270.0), Some(810.0), None, None])
+        );
+        assert!(!warnings.iter().any(|w| w.contains("rideau")), "{warnings:?}");
+    }
+
+    #[test]
+    fn ub_curtain_full_page_has_no_edge() {
+        let (pages, _) = read(
+            &ubz_page(r#"<ub:curtain x="960" y="540" width="1921" height="1081"/>"#),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(pages[0].curtain, Some([None, None, None, None]));
+    }
+
+    #[test]
+    fn ub_curtain_second_one_is_warned() {
+        let body = r#"<ub:curtain x="960" y="540" width="1920" height="540"/><ub:curtain x="100" y="100" width="50" height="50"/>"#;
+        let (pages, warnings) = read(&ubz_page(body), Dialect::Ubz, 1);
+        assert_eq!(
+            pages[0].curtain,
+            Some([Some(270.0), Some(810.0), None, None])
+        );
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
+    }
+
+    #[test]
+    fn ub_curtain_turned_is_warned() {
+        let (pages, warnings) = read(
+            &ubz_page(
+                r#"<ub:curtain x="960" y="540" width="400" height="300" transform="rotate(10)"/>"#,
+            ),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(pages[0].curtain, None);
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
+    }
 }
