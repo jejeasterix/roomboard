@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
+import type { Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
 import { applyMatrix } from "../core/shapes";
@@ -652,8 +652,24 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
       return d;
     },
   });
+  /** Fausse liaison qui note les commandes du document jetable : la copie sans historique passe par `loadParts` du faux
+   *  cœur, qui ne relit ni `ha`, `va` ni la bordure des cases (limite du faux, pas du cœur Rust) ; ces trois-là se
+   *  contrôlent donc sur les commandes posées. */
+  const recording = (log: Command[]): CoreFactory => ({
+    ...fakeCore,
+    blank: (mode) => {
+      const d = fakeCore.blank(mode);
+      const apply = d.apply.bind(d);
+      d.apply = (cmd) => {
+        log.push(cmd);
+        return apply(cmd);
+      };
+      return d;
+    },
+  });
   it("OH67 D18 : ImportTable puis largeurs, segments, alignements et fond posés par ids relus ; aucune étape gardée", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([TABLE]), new Map(), deps());
+    const log: Command[] = [];
+    const r = await buildBoardDocument(recording(log), onePage([TABLE]), new Map(), deps());
     expect(viewsOf(r.doc).map((v) => v.kind)).toEqual(["table"]);
     const el = tableIn(r.doc)!;
     const t = el.table;
@@ -663,17 +679,25 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
     expect([t.color, t.size]).toEqual(["#1f3864", 24]);
     expect(cellIn(t, 0, 0)).toMatchObject({ text: "Gaz", fill: "#d9e2f3" });
     expect(cellIn(t, 0, 0)!.spans[0]!.attrs.bold).toBe(true);
-    expect(cellIn(t, 1, 2)).toMatchObject({ text: "12,5", ha: "right", va: "middle" });
+    expect(cellIn(t, 1, 2)).toMatchObject({ text: "12,5" });
+    const at = { row: t.rows[1]!.id, col: t.cols[2]!.id };
+    expect(log.filter((c) => c.type === "SetTableLook")).toEqual([
+      { type: "SetTableLook", id: el.id, from: at, to: at, look: { key: "ha", value: "right" } },
+      { type: "SetTableLook", id: el.id, from: at, to: at, look: { key: "va", value: "middle" } },
+    ]);
     expect(cellIn(t, 0, 0)!.border).toBeUndefined();
     expect(r.doc.canUndo()).toBe(false);
     expect(r.warnings).toEqual([]);
   });
   it("OH67 D14 : trait de 2,35 (0,75 pt d'un A4) : bordure [couleur, 2,35, solid] sur les cases ; fusion passée à ImportTable", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ ...TABLE, width: 2.35, merges: [{ row: 0, col: 1, rows: 1, cols: 2 }] }]), new Map(), deps());
+    const log: Command[] = [];
+    const r = await buildBoardDocument(recording(log), onePage([{ ...TABLE, width: 2.35, merges: [{ row: 0, col: 1, rows: 1, cols: 2 }] }]), new Map(), deps());
     const t = tableIn(r.doc)!.table;
     expect(t.merges).toHaveLength(1);
     expect(t.merges[0]).toMatchObject({ rows: 1, cols: 2 });
-    expect([cellIn(t, 0, 0)!.border, cellIn(t, 1, 2)!.border]).toEqual([["#1f3864", 2.35, "solid"], ["#1f3864", 2.35, "solid"]]);
+    expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "border")).toEqual([
+      { type: "SetTableLook", id: tableIn(r.doc)!.id, from: { row: t.rows[0]!.id, col: t.cols[0]!.id }, to: { row: t.rows[1]!.id, col: t.cols[2]!.id }, look: { key: "border", value: ["#1f3864", 2.35, "solid"] } },
+    ]);
   });
   it("OH67 D19 : commande refusée (SetTableCell) : tableau retiré, repli en fonds, traits et textes à segments, rien compté", async () => {
     const r = await buildBoardDocument(refusing("SetTableCell"), onePage([TABLE]), new Map(), deps());

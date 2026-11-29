@@ -12,6 +12,7 @@ import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
+import { TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
@@ -328,13 +329,99 @@ function placePolygon(ctx: Ctx, o: Extract<BoardObject, { kind: "polygon" }>): s
   }
 }
 
+type BoardTable = Extract<BoardObject, { kind: "table" }>;
+/** D14 : écart d'épaisseur au-delà duquel le trait du PDF devient une bordure de case. */
+const BORDER_DIFF = 0.25;
+
+/** OH67 (D19, H13) : repli d'un tableau refusé par le cœur, par les chemins de `place`, dans le repère du tableau (`m`) :
+ *  fonds de case en rectangles pleins, un trait par bord hors zone fusionnée, un texte par case à sa boîte intérieure,
+ *  avec ses segments et son alignement horizontal. */
+function tableFallback(o: BoardTable): BoardObject[] {
+  const xs = [0];
+  for (const w of o.cols) xs.push(xs.at(-1)! + w);
+  const ys = [0];
+  for (const h of o.rows) ys.push(ys.at(-1)! + h);
+  const nc = o.cols.length;
+  const nr = o.rows.length;
+  const zone = new Array<number>(nr * nc).fill(-1);
+  o.merges.forEach((g, k) => {
+    for (let r = g.row; r < g.row + g.rows; r++) for (let c = g.col; c < g.col + g.cols; c++) zone[r * nc + c] = k;
+  });
+  const same = (r0: number, c0: number, r1: number, c1: number): boolean => r1 < nr && c1 < nc && zone[r0 * nc + c0]! >= 0 && zone[r0 * nc + c0] === zone[r1 * nc + c1];
+  const rect = (c: { readonly row: number; readonly col: number }): [number, number, number, number] => {
+    const g = o.merges.find((x) => x.row === c.row && x.col === c.col);
+    return [xs[c.col]!, ys[c.row]!, xs[c.col + (g?.cols ?? 1)]!, ys[c.row + (g?.rows ?? 1)]!];
+  };
+  const out: BoardObject[] = [];
+  for (const c of o.cells) {
+    if (c.fill === null) continue;
+    const [x0, y0, x1, y1] = rect(c);
+    out.push({ kind: "shape", shape: "rect", m: o.m, x0, y0, x1, y1, color: c.fill, width: 1, fill: c.fill });
+  }
+  const line = (x0: number, y0: number, x1: number, y1: number): void => {
+    out.push({ kind: "shape", shape: "line", m: o.m, x0, y0, x1, y1, color: o.color, width: o.width, fill: null });
+  };
+  for (let r = 0; r <= nr; r++) for (let c = 0; c < nc; c++) if (!(r > 0 && same(r - 1, c, r, c))) line(xs[c]!, ys[r]!, xs[c + 1]!, ys[r]!);
+  for (let c = 0; c <= nc; c++) for (let r = 0; r < nr; r++) if (!(c > 0 && same(r, c - 1, r, c))) line(xs[c]!, ys[r]!, xs[c]!, ys[r + 1]!);
+  for (const c of o.cells) {
+    if (c.spans.length === 0) continue;
+    const [x0, y0, x1, y1] = rect(c);
+    out.push({
+      kind: "text", m: o.m, x: x0 + TABLE_PADDING, y: y0 + TABLE_PADDING, boxWidth: Math.max(1, x1 - x0 - 2 * TABLE_PADDING), boxHeight: Math.max(1, y1 - y0 - 2 * TABLE_PADDING),
+      size: o.size, color: c.spans[0]!.attrs.color ?? o.color, spans: c.spans, ...(c.ha !== undefined ? { align: c.ha } : {}),
+    });
+  }
+  return out;
+}
+
+/** OH67 (D18, DA3) : `ImportTable` (textes bruts, hauteurs, fusions), ids relus par `element`, puis largeurs, segments,
+ *  alignements, fonds et bordure par les commandes existantes. Refus du cœur : tableau retiré, repli (D19) ; forme
+ *  impossible (aucune ligne, taille ou épaisseur nulle, matrice refusée) : objet illisible (D8b). */
+async function placeTable(ctx: Ctx, o: BoardTable): Promise<string[]> {
+  const nc = o.cols.length;
+  const nr = o.rows.length;
+  if (!validMatrix(o.m) || nc === 0 || nr === 0 || !o.cols.every(positive) || !o.rows.every(positive) || !positive(o.size) || !positive(o.width)) {
+    ctx.notes.skipped++;
+    return [];
+  }
+  const cells = new Array<string>(nr * nc).fill("");
+  for (const c of o.cells) cells[c.row * nc + c.col] = c.spans.map((sp) => sp.text).join("");
+  let id: string | null = null;
+  try {
+    id = ctx.draft.apply({ type: "ImportTable", page: ctx.page, matrix: o.m, colWidth: o.cols[0]!, rowHeights: o.rows, cols: nc, cells, merges: o.merges.map((g) => [g.row, g.col, g.rows, g.cols] as const), color: o.color, size: o.size }).ids[0] ?? null;
+    if (id === null) throw new Error("tableau non posé");
+    const tid = id;
+    const el = ctx.draft.element(tid);
+    if (el?.kind !== "table") throw new Error("tableau illisible");
+    const colIds = el.table.cols.map((c) => c.id);
+    const rowIds = el.table.rows.map((r) => r.id);
+    const widths = o.cols.flatMap((w, j) => (w === o.cols[0] ? [] : [[colIds[j]!, w] as const]));
+    if (widths.length > 0) ctx.draft.apply({ type: "SetTableLineSizes", id: tid, cols: widths, rows: [] });
+    for (const c of o.cells) {
+      const at = { row: rowIds[c.row]!, col: colIds[c.col]! };
+      const content = cells[c.row * nc + c.col]!;
+      if (content !== "") ctx.draft.apply({ type: "SetTableCell", id: tid, ...at, content, spans: c.spans });
+      if (c.ha !== undefined) ctx.draft.apply({ type: "SetTableLook", id: tid, from: at, to: at, look: { key: "ha", value: c.ha } });
+      if (c.va !== undefined) ctx.draft.apply({ type: "SetTableLook", id: tid, from: at, to: at, look: { key: "va", value: c.va } });
+      if (c.fill !== null) ctx.draft.apply({ type: "SetTableFill", id: tid, ...at, fill: c.fill });
+    }
+    if (Math.abs(o.width - TABLE_LINE_WIDTH) > BORDER_DIFF) {
+      ctx.draft.apply({ type: "SetTableLook", id: tid, from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! }, look: { key: "border", value: [o.color, Math.min(32, o.width), "solid"] as const } });
+    }
+    return [tid];
+  } catch {
+    if (id !== null) dropQuietly(ctx, [id]);
+    const ids: string[] = [];
+    for (const f of tableFallback(o)) ids.push(...(await place(ctx, f)));
+    return ids;
+  }
+}
+
 /** Ids écrits pour `o` (tous les objets d'un groupe) ; un groupe de deux unités au moins devient `Group` (D13). */
 async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
   switch (o.kind) {
     case "table":
-      // OH67 : posé par `placeTable` (tâche suivante du chantier) ; d'ici là, compté comme objet illisible (D8b).
-      ctx.notes.skipped++;
-      return [];
+      return placeTable(ctx, o);
     case "group": {
       const ids: string[] = [];
       let units = 0;
