@@ -235,7 +235,6 @@ const MESSAGES = {
   badMatrix: "matrice invalide (six nombres finis, inversible)",
   badText: "texte invalide (taille et boîte finies > 0 attendues)",
   badWidth: "épaisseur de trait invalide (nombre fini > 0 attendu)",
-  // vocabulaire : double d'essai du cœur, jamais livré ni montré
   badAsset: "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)",
   badImage: "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)",
   badFormat: "mise en forme invalide (attributs bold, italic, underline, color, size, font aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)",
@@ -1292,7 +1291,6 @@ class FakeDocument implements CoreDocument {
     }
     const page = found[0]?.page;
     if (!page) return this.unchanged();
-    // vocabulaire : double d'essai du cœur, jamais livré ni montré
     if (found.some((f) => f.page !== page)) throw new Error("éléments de pages différentes");
     const outers = new Set(found.map((f) => f.element.group?.[0]).filter((g): g is string => g !== undefined));
     const reachOf = (e: FakeElement): Reach | null =>
@@ -1631,7 +1629,6 @@ class FakeDocument implements CoreDocument {
         }
         const page = found[0]?.page;
         if (!page) throw new Error("rang de page hors bornes");
-        // vocabulaire : double d'essai du cœur, jamais livré ni montré
         if (found.some((f) => f.page !== page)) throw new Error("éléments de pages différentes");
         found.sort((x, y) => x.index - y.index);
         const to = cmd.to;
