@@ -3,7 +3,7 @@
 // de 16 px laissées au Stylo. Bords : gradué (v = 0, index 0) et lisse (v = T, index 1), tous deux guident le Stylo.
 import { worldToScreen } from "../engine/camera";
 import {
-  GUIDE_REACH_IN_PX, TARGET_PX, arcWorld, baseInstrument, dirOf, localRect, normDeg, normalOf, screenPath, squareAngle, toWorld,
+  GUIDE_REACH_IN_PX, TARGET_PX, arcWorld, baseInstrument, dirOf, localRect, normDeg, normalOf, padLabel, screenPath, squareAngle, toWorld,
   type Edge, type Geo, type HitShape, type Instrument, type InstrumentScale, type KindDef, type PaintPart, type PaintView, type Pt,
 } from "./model";
 import { segmentPoints } from "./trace";
@@ -34,7 +34,7 @@ export function clampLength(len: number, scale: InstrumentScale): number {
 /** Poignée de rotation : au bout droit, côté lisse, hors du bout et des bandes. */
 export function handleOf(i: Instrument, geo: Geo): Pt {
   const z = geo.zoom;
-  return toWorld(i, i.size - (END_IN_PX + HANDLE_R_PX + 12) / z, thickness(geo.scale, z) - 40 / z);
+  return toWorld(i, i.size - (END_IN_PX + HANDLE_R_PX + 12) / z, thickness(geo.scale, z) - 30 / z);
 }
 
 const neg = ([x, y]: Pt): Pt => [-x, -y];
@@ -70,7 +70,7 @@ function paint(i: Instrument, view: PaintView): PaintPart[] {
   for (const t of ticksOf(L, view.scale, zoom)) {
     out.push({ tag: "path", d: screenPath(cam, [toWorld(i, t.at, 0), toWorld(i, t.at, TICK_PX[t.level] / zoom)], false, sharp, dpr), cls: "tick" });
     if (t.label === null) continue;
-    const [wx, wy] = toWorld(i, t.at, LABEL_PX / zoom);
+    const [wx, wy] = toWorld(i, padLabel(t.at, L, zoom), LABEL_PX / zoom);
     const [x, y] = worldToScreen(cam, wx, wy);
     out.push({ tag: "text", x, y, text: t.label, rotate: -i.angle, cls: "label" });
   }

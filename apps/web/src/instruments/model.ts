@@ -246,3 +246,23 @@ export function screenPath(cam: Camera, pts: readonly Pt[], closed: boolean, sha
   });
   return parts.join(" ") + (closed ? " Z" : "");
 }
+
+/** Marge intérieure (px d'écran) entre un chiffre de graduation et le bout de l'instrument. */
+export const LABEL_END_PAD_PX = 14;
+
+/** Abscisse d'un libellé de graduation : ramenée à l'intérieur des bouts, pour que « 0 » et le dernier chiffre ne soient pas mordus. */
+export const padLabel = (at: number, len: number, zoom: number): number => {
+  const pad = LABEL_END_PAD_PX / zoom;
+  return Math.min(len - pad, Math.max(pad, at));
+};
+
+/** Centre (px d'écran) d'un libellé de w×h posé à côté d'une ligne de direction `dir` passant par `m` : du côté haut
+ *  (à droite si la ligne est verticale), à `gap` px du trait quel que soit l'angle. */
+export function labelBeside(m: Pt, dir: Pt, w: number, h: number, gap: number): Pt {
+  const len = Math.hypot(dir[0], dir[1]) || 1;
+  let nx = -dir[1] / len;
+  let ny = dir[0] / len;
+  if (ny > 1e-9 || (Math.abs(ny) <= 1e-9 && nx < 0)) { nx = -nx; ny = -ny; }
+  const d = (w / 2) * Math.abs(nx) + (h / 2) * Math.abs(ny) + gap;
+  return [m[0] + nx * d, m[1] + ny * d];
+}

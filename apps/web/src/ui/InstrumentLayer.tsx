@@ -19,15 +19,18 @@ import { lineWidthPx } from "../engine/render/grid-paint";
 import { latticeOf, step as gridStep, type Dir } from "../engine/tools/grid-walk";
 import { magnetOn, magnetPoint } from "../engine/tools/magnet";
 import type { ToolContext } from "../engine/tools/tool";
-import { arcOfSweep, sweepStep } from "../instruments/compass";
+import { arcOfSweep, pencilOf, sweepStep } from "../instruments/compass";
 import { defOf } from "../instruments/kinds";
 import {
-  GUIDE_REACH_IN_PX, GUIDE_REACH_OUT_PX, arcWorld, dragInstrument, nearestEdge, normDeg, projectOn, screenPath, twoFinger, zoneAt,
+  GUIDE_REACH_IN_PX, GUIDE_REACH_OUT_PX, arcWorld, dragInstrument, labelBeside, nearestEdge, normDeg, projectOn, screenPath, twoFinger, zoneAt,
   type DragCtx, type Geo, type HitShape, type Instrument, type MeasureUnit, type PaintPart, type PaintView, type Pt, type Zone,
 } from "../instruments/model";
 import type { InstrumentStore } from "../instruments/store";
 import { TRACE_BLOCKED_TEXT, traceTo } from "../instruments/trace";
 import { scaleOf } from "../instruments/units";
+
+const BUBBLE_CHAR_PX = 8;
+const BUBBLE_H_PX = 16;
 import { startPointerGesture } from "./pointer-gesture";
 
 export type InstrumentEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "wheel" | "setStrokeGuide" | "commitTrace" | "traceStyle" | "traceBlocked">;
@@ -408,7 +411,13 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
               const i = inst();
               if (i === null || props.store().chosen() !== id) return null;
               const [x, y] = worldToScreen(cam(), i.x, i.y);
-              return { x: x + 16, y: y - 24, text: defOf(i.kind).measure(i, geoOf(i).scale, holds.get(id)?.zone ?? null) };
+              const text = defOf(i.kind).measure(i, geoOf(i).scale, holds.get(id)?.zone ?? null);
+              if (i.kind === "compass") {
+                const [px, py] = worldToScreen(cam(), ...pencilOf(i));
+                const [bx, by] = labelBeside([(x + px) / 2, (y + py) / 2], [px - x, py - y], BUBBLE_CHAR_PX * text.length, BUBBLE_H_PX, 8);
+                return { x: bx, y: by, text, middle: true };
+              }
+              return { x: x + 16, y: y - 24, text, middle: false };
             };
             const wire = (g: SVGGElement): void => {
               g.addEventListener("keydown", (e) => onKey(id, e));
@@ -443,7 +452,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
                 </Index>
                 <Show when={bubble()}>
                   {(b) => (
-                    <text class="rb-instrument-bubble" data-instrument-bubble x={b().x} y={b().y} pointer-events="none">
+                    <text class="rb-instrument-bubble" data-instrument-bubble x={b().x} y={b().y} text-anchor={b().middle ? "middle" : undefined} dominant-baseline={b().middle ? "central" : undefined} pointer-events="none">
                       {b().text}
                     </text>
                   )}

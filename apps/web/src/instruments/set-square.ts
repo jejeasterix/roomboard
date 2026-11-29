@@ -2,7 +2,7 @@
 // long de u, côté b vers −v (au-dessus du côté a à 0°). 45° : côtés de `size` ; 30° et 60° : `size·√3` et `size`.
 import { worldToScreen } from "../engine/camera";
 import {
-  GUIDE_REACH_IN_PX, TARGET_PX, arcWorld, baseInstrument, dirOf, normDeg, normalOf, screenPath, squareAngle, toWorld,
+  GUIDE_REACH_IN_PX, TARGET_PX, arcWorld, baseInstrument, dirOf, normDeg, normalOf, padLabel, screenPath, squareAngle, toWorld,
   type Edge, type Geo, type HitShape, type Instrument, type KindDef, type PaintPart, type PaintView, type Pt,
 } from "./model";
 import { segmentPoints } from "./trace";
@@ -68,7 +68,7 @@ function paint(i: Instrument, view: PaintView): PaintPart[] {
   for (const t of ticksOf(A, view.scale, zoom)) {
     out.push({ tag: "path", d: screenPath(cam, [toWorld(i, t.at, 0), toWorld(i, t.at, -TICK_PX[t.level] / zoom)], false, sharp, dpr), cls: "tick" });
     if (t.label === null) continue;
-    const [wx, wy] = toWorld(i, t.at, -LABEL_PX / zoom);
+    const [wx, wy] = toWorld(i, padLabel(t.at, A, zoom), -LABEL_PX / zoom);
     const [x, y] = worldToScreen(cam, wx, wy);
     out.push({ tag: "text", x, y, text: t.label, rotate: -i.angle, cls: "label" });
   }

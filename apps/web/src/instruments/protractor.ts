@@ -16,6 +16,11 @@ const HANDLE_R_PX = TARGET_PX / 2;
 const HANDLE_DRAW_PX = 10;
 const TICK_PX = { 1: 7, 5: 11, 10: 16 } as const;
 const RAD = Math.PI / 180;
+const INNER_LABEL_PX = 46;
+const MARK_CLEAR_PX = 58;
+
+/** Rayon où s'arrête la ligne de la marque : avant la rangée de chiffres intérieurs, jamais en deçà de la poignée. */
+export const markEndRadius = (R: number, zoom: number): number => Math.max(MARK_RADIUS * R + HANDLE_DRAW_PX / zoom, R - MARK_CLEAR_PX / zoom);
 
 const spanOf = (i: Instrument): number => (i.half ? 180 : 360);
 const centerOf = (i: Instrument): Pt => [i.x, i.y];
@@ -61,13 +66,13 @@ function paint(i: Instrument, view: PaintView): PaintPart[] {
     const len = deg % 10 === 0 ? TICK_PX[10] : deg % 5 === 0 ? TICK_PX[5] : TICK_PX[1];
     out.push({ tag: "path", d: screenPath(cam, [at(i, deg, R), at(i, deg, R - len / zoom)], false, false, dpr), cls: "tick" });
     if (deg % 10 !== 0) continue;
-    for (const [value, r] of [[deg, R - 30 / zoom], [(span - deg) % 360, R - 46 / zoom]] as const) {
+    for (const [value, r] of [[deg, R - 30 / zoom], [(span - deg) % 360, R - INNER_LABEL_PX / zoom]] as const) {
       const [wx, wy] = at(i, deg, r);
       const [x, y] = worldToScreen(cam, wx, wy);
       out.push({ tag: "text", x, y, text: String(value), rotate: 90 - (i.angle + deg), cls: "label" });
     }
   }
-  out.push({ tag: "path", d: screenPath(cam, [centerOf(i), at(i, i.mark, R)], false, false, dpr), cls: "mark" });
+  out.push({ tag: "path", d: screenPath(cam, [centerOf(i), at(i, i.mark, markEndRadius(R, zoom))], false, false, dpr), cls: "mark" });
   out.push({ tag: "path", d: screenPath(cam, arcWorld(markOf(i), HANDLE_DRAW_PX / zoom, 0, 360, 15), true, false, dpr), cls: "handle" });
   for (const e of edges(i, view)) {
     if (e.id !== view.guidedEdge) continue;
