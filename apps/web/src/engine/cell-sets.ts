@@ -6,6 +6,7 @@
  * case de la grille du moment (`Cell.key`) : la grille peut avoir changé, et une symétrique inverse l'ordre des sommets.
  */
 import { type Command, type CoreDocument, MAX_CELLS } from "../core/api";
+import { opacityOf } from "../core/look";
 import { applyMatrix } from "../core/shapes";
 import { type Cell, sameRing } from "./tools/grid-cells";
 
@@ -52,7 +53,7 @@ export function readCellSets(doc: CellDoc, page: string): CellSet[] {
   const out: CellSet[] = [];
   for (const id of doc.elementIdsOfKind(page, "fill")) {
     const e = doc.element(id);
-    if (e?.kind !== "fill" || e.fill.cells !== true || e.look?.opacity === 0) continue;
+    if (e?.kind !== "fill" || e.fill.cells !== true || opacityOf(e.look) === 0) continue;
     const raw = doc.fillRings(id);
     const rings = raw ? worldRings(raw, e.transform) : null;
     if (rings) out.push({ id, color: e.fill.color, rings });
