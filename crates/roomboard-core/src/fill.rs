@@ -10,8 +10,8 @@ use crate::commands::{read_shape, Change, CommandError};
 use crate::document::Document;
 use crate::element::{out_string, out_transform, DEFAULT_BACKGROUND};
 use crate::fill_element::{fill_fields, read_fill, FILL_KIND, MAX_CELLS};
+use crate::geometry::world_outline;
 use crate::ink::hit::dist_to_edges;
-use crate::query::world_outline;
 use crate::rich_text::valid_color;
 use crate::shape::shape_polygon;
 

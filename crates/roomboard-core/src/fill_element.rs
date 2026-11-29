@@ -9,6 +9,7 @@ use crate::document::Document;
 use crate::element::{
     any_f64, finite_positive, out_f64, out_string, out_transform, transform_to_any, Transform,
 };
+use crate::geometry::Bounds;
 use crate::rich_text::valid_color;
 
 pub const FILL_KIND: &str = "fill";
@@ -90,18 +91,12 @@ pub(crate) fn fill_fields(rings: &[Vec<f64>], color: &str) -> Option<Vec<(&'stat
     {
         return None;
     }
-    let (mut x0, mut y0, mut x1, mut y1) = (
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    );
-    for p in rings.iter().flat_map(|r| r.as_chunks::<2>().0) {
-        x0 = x0.min(p[0]);
-        y0 = y0.min(p[1]);
-        x1 = x1.max(p[0]);
-        y1 = y1.max(p[1]);
-    }
+    let Bounds { x0, y0, x1, y1 } = Bounds::of_points(
+        rings
+            .iter()
+            .flat_map(|r| r.as_chunks::<2>().0)
+            .map(|p| (p[0], p[1])),
+    )?;
     let (w, h) = (x1 - x0, y1 - y0);
     if !(finite_positive(w) && finite_positive(h)) {
         return None;

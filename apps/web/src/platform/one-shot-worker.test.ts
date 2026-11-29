@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inlineWorker, runOnce, type WorkerLike } from "./one-shot-worker";
+import { inlineWorker, runOnce, runStream, type WorkerLike } from "./one-shot-worker";
 
 function fake(reply?: (w: WorkerLike, m: unknown) => void) {
   const terminate = vi.fn();
@@ -84,5 +84,53 @@ describe("Worker en processus (cli-lot2, DA7)", () => {
   });
   it("inlineWorker : terminate sans effet", () => {
     expect(() => inlineWorker(plusUn)().terminate()).not.toThrow();
+  });
+});
+
+describe("Worker à plusieurs réponses (OG99, D7, DA1)", () => {
+  const until = (d: unknown): "more" | "done" => {
+    if (d === "fin") return "done";
+    if (typeof d !== "number") throw new Error("part mal formée");
+    return "more";
+  };
+  it("runStream : parts lues jusqu'à « done », rien après, Worker arrêté une fois", async () => {
+    const seen: unknown[] = [];
+    const f = fake((w) => queueMicrotask(() => { for (const data of [1, 2, "fin", 3]) w.onmessage?.({ data }); }));
+    await runStream(() => f.w, { a: 1 }, [], 1000, (d) => { seen.push(d); return until(d); }, "interrompu");
+    expect([seen, f.posted, f.terminate.mock.calls.length]).toEqual([[1, 2, "fin"], [{ a: 1 }], 1]);
+  });
+  it("runStream : délai d'inactivité remis à zéro à chaque part, aucun délai global", async () => {
+    vi.useFakeTimers();
+    const f = fake((w) => {
+      let n = 0;
+      const next = (): void => {
+        n++;
+        w.onmessage?.({ data: n < 4 ? n : "fin" });
+        if (n < 4) setTimeout(next, 400);
+      };
+      setTimeout(next, 400);
+    });
+    const p = runStream(() => f.w, {}, [], 500, until, "interrompu");
+    await vi.advanceTimersByTimeAsync(1600);
+    await expect(p).resolves.toBeUndefined();
+    expect(f.terminate).toHaveBeenCalledTimes(1);
+  });
+  it("runStream : silence au-delà du délai → failure, Worker arrêté", async () => {
+    vi.useFakeTimers();
+    const f = fake((w) => setTimeout(() => w.onmessage?.({ data: 1 }), 100));
+    const p = runStream(() => f.w, {}, [], 500, until, "interrompu");
+    const seen = p.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(599);
+    expect(f.terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(((await seen) as Error).message).toBe("interrompu");
+    expect(f.terminate).toHaveBeenCalledTimes(1);
+  });
+  it("runStream : onPart qui lève → son message ; onerror → failure ; Worker arrêté chaque fois", async () => {
+    const bad = fake((w) => queueMicrotask(() => w.onmessage?.({ data: "x" })));
+    await expect(runStream(() => bad.w, {}, [], 1000, until, "interrompu")).rejects.toThrow("part mal formée");
+    const crash = fake((w) => queueMicrotask(() => w.onerror?.(new Error("unreachable"))));
+    await expect(runStream(() => crash.w, {}, [], 1000, until, "interrompu")).rejects.toThrow("interrompu");
+    expect([bad.terminate.mock.calls.length, crash.terminate.mock.calls.length]).toEqual([1, 1]);
   });
 });

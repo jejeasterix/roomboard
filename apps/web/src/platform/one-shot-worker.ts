@@ -5,6 +5,7 @@
  * ne survit pas à la tâche qui l'a causée. Partagé par la lecture des classeurs (`sheet-reader.ts`) et l'écriture des
  * PDF vectoriels (`app/pdf-overlay-vector.ts`).
  * cli-lot2 (DA7) : `inlineWorker` joue le corps d'un Worker dans le processus.
+ * OG99 : `runStream`, plusieurs réponses (extraction des PDF, `pdf-objects-reader.ts`).
  */
 
 /** Forme d'un Worker utile ici (le vrai `Worker` du navigateur, un faux dans les tests). */
@@ -37,6 +38,56 @@ export async function runOnce<T>(
         }
       };
       worker.onerror = () => reject(new Error(failure));
+      worker.postMessage(message, transfer);
+    });
+  } finally {
+    clearTimeout(timer);
+    worker.terminate();
+  }
+}
+
+/**
+ * Worker à plusieurs réponses (OG99, D7, DA1) : un message, puis des réponses lues par `onPart` jusqu'à « done » ; délai
+ * d'inactivité `idleMs` remis à zéro à chaque réponse (aucun délai global) ; une réponse après « done » est ignorée.
+ * `onPart` qui lève : rejet avec son message ; `onerror` ou délai dépassé : rejet en `failure`. Worker arrêté en
+ * `finally`, comme `runOnce`.
+ */
+export async function runStream(
+  spawn: () => WorkerLike,
+  message: unknown,
+  transfer: Transferable[],
+  idleMs: number,
+  onPart: (d: unknown) => "more" | "done",
+  failure: string,
+): Promise<void> {
+  const worker = spawn();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let finished = false;
+      const stop = (err: Error | null): void => {
+        finished = true;
+        clearTimeout(timer);
+        if (err === null) resolve();
+        else reject(err);
+      };
+      const arm = (): void => {
+        clearTimeout(timer);
+        timer = setTimeout(() => stop(new Error(failure)), idleMs);
+      };
+      arm();
+      worker.onmessage = (e) => {
+        if (finished) return;
+        try {
+          if (onPart(e.data) === "done") stop(null);
+          else arm();
+        } catch (err) {
+          stop(err instanceof Error ? err : new Error(failure));
+        }
+      };
+      worker.onerror = () => {
+        if (!finished) stop(new Error(failure));
+      };
       worker.postMessage(message, transfer);
     });
   } finally {

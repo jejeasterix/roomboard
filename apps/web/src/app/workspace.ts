@@ -4,6 +4,8 @@
  * (CL5b-3). Une seule garde de fermeture pour la fenêtre, vraie si un onglet au moins est modifié (CL5b-6) ; le titre
  * de la fenêtre est celui de l'onglet actif. Le marquage `#stage[data-fichiers|data-modifie|data-fichier|data-tab]` est
  * tenu sur le stage de chaque onglet : l'id `stage` suivant l'onglet actif (CL5b-2), `#stage` décrit l'onglet montré.
+ * OG99 (D21) : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF qui n'est pas converti d'Office ;
+ * sans la dépendance, mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
 import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
@@ -47,6 +49,8 @@ import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
 import type { SelectionAction } from "./toolbar-host";
 import type { BoardFile } from "./board-convert";
 import { writePdfFile } from "./pdf-convert";
+import type { EditablePdfDeps } from "./pdf-editable";
+import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
 import { exportBlocked, exportBoardDocument, exportFailedMessage, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
@@ -118,6 +122,12 @@ export interface WorkspaceDeps {
   readonly itemFiles?: TypedFiles;
   /** C12 (PF11, PF12) : moteur PDF de la page (`createPdfEngine(loadPdfjs)` dans l'amorce) ; absent : `.pdf` refusé. */
   readonly pdf?: PdfEngine;
+  /** OG99 (D21) : mode d'import d'un PDF déposé, importé ou passé au lancement (boîte « Comment importer ce PDF ? ») ;
+   *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
+  askPdfMode?(name: string): Promise<PdfImportMode | null>;
+  /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
+   *  mode modifiable ; absent : mode page, aucune question. */
+  readonly editable?: EditablePdfDeps;
   /** C12 (PF19) : écriture du PDF exporté (`PDF_TYPE`) ; absent : « Exporter en PDF… » sans effet. */
   readonly pdfFiles?: TypedFiles;
   /** C12 (PF21) : `loadPdfLib` (import dynamique) dans l'amorce. */
@@ -167,6 +177,9 @@ export interface Workspace {
   /** Question si l'onglet est modifié ; dernier onglet : un vierge d'abord (CL5b-5). */
   close(id: string): Promise<boolean>;
   importFiles(files: readonly DroppedFile[], at?: Point | null): Promise<ImportReport>;
+  /** OG99 (D21) : fichiers du lancement (lus par `createWorkspace` après l'écoute du dépôt), importés une seule fois ;
+   *  appelée par l'amorce après `mountApp`, car un PDF y attend la réponse de la boîte que monte `App`. */
+  openLaunched(): Promise<void>;
   /** personnalisation-1b (Q22) : fenêtre des fonds ouverte, tout dépôt natif va à `h` (« Mes fonds ») au lieu de la page ;
    *  null : dérivation retirée, le dépôt reprend son chemin. */
   setDropDiverter(h: ((files: readonly DroppedFile[]) => Promise<void>) | null): void;
@@ -260,8 +273,9 @@ function relinkFor(doc: CoreDocument, assets: AssetStore, t: SaveTarget, lost: R
   if (links.length > 0) doc.relinkAssets(links);
 }
 
-/** Ordre fixe : premier onglet, `host.onDrop`, `await dropReady()`, puis `launch()` → importFiles. */
+/** Ordre fixe : premier onglet, `host.onDrop`, `await dropReady()`, puis `launch()` ; `openLaunched()` les importe. */
 export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
+  let launched: readonly DroppedFile[] = [];
   const { core, host, shell } = deps;
   const tabs = createTabs<TabSession>(deps.newId);
   const slots = new Map<TabSession, Slot>();
@@ -548,9 +562,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
+      // OG99 (D21) : question seulement pour un PDF déposé ou importé (jamais converti d'Office, H1-8), avec ses deux ports.
+      const editable = deps.editable;
+      let mode: PdfImportMode = "page";
+      if (file.original === undefined && editable !== undefined && deps.askPdfMode !== undefined) {
+        const asked = await deps.askPdfMode(name);
+        if (asked === null) return false; // Annuler : compté en échec, sans message (H2-8)
+        mode = asked;
+      }
       let opened: OpenedDocument;
       try {
-        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets });
+        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }) }, mode);
       } catch (e) {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
@@ -757,6 +779,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
     },
     importFiles: (files, at = null) => importer.importFiles(files, at),
+    async openLaunched() {
+      const files = launched;
+      launched = [];
+      if (files.length === 0) return;
+      await importer.importFiles(files, null).catch((e: unknown) => {
+        console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
+      });
+    },
     setDropDiverter(h) {
       diverter = h;
     },
@@ -991,17 +1021,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     console.warn(`RoomBoard : écoute du dépôt indisponible (${messageOf(e)})`);
   }
   if (deps.launch !== undefined) {
-    let launched: readonly DroppedFile[] = [];
     try {
       launched = await deps.launch();
     } catch (e) {
       console.warn(`RoomBoard : fichiers du lancement illisibles (${messageOf(e)})`);
     }
-    if (launched.length > 0) {
-      await ws.importFiles(launched, null).catch((e: unknown) => {
-        console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
-      });
-    }
   }
+  // OG99 (D21) : importés par `openLaunched`, après le montage de la boîte ; les attendre ici figeait le démarrage sur un PDF.
   return ws;
 }

@@ -1586,7 +1586,7 @@ mod tests {
                     snapshot: None,
                     matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
                 },
-                other => panic!("kind sans fabrique : {other} (ajouter sa commande ici, son bras dans element() et element_geom)"),
+                other => panic!("kind sans fabrique : {other} (ajouter sa commande ici, son bras dans element() et read_form)"),
             };
             let id = d.apply(cmd).expect(kind).ids[0].clone();
             assert_eq!(
