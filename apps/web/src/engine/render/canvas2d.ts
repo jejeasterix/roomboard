@@ -23,7 +23,7 @@ import type { ModelFrames } from "./model-frames";
 import { GridLinesCache } from "./grid-cache";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
 import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
-import { paintTrace } from "./trace-paint";
+import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
@@ -122,6 +122,9 @@ const FAR = 1e7;
 
 /** Demi-épaisseur du stylo par défaut (4 unités, HL3-3) : la coupe réelle vaut rayon + demi-épaisseur (HL3-2). */
 export const PEN_HALF_WIDTH = 2;
+
+/** OG73 : ensemble de cases coloriées (peint à part, sous la grille). */
+const isCellSet = (el: ElementView): boolean => el.kind === "fill" && el.fill.cells === true;
 
 export const SELECTION_COLOR = "#1e3a8a";
 export const BAND_FILL = "rgba(30, 58, 138, 0.08)";
@@ -570,14 +573,19 @@ export class Canvas2DRenderer implements Renderer {
     const state = page.backdrop ? this.paintBackdrop(ctx, page.backdrop, camera) : "";
     this.onBackdrop?.(state);
     const grid = this.gridOf(page.id, camera);
-    if (grid && !grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
-    const linked: string[] = [];
-    const copyable: string[] = [];
+    // OG73 (D13) : vues lues une fois ; les ensembles de cases se peignent d'abord, sous la grille, quel que soit leur rang.
+    const views: [string, ElementView][] = [];
     for (const id of page.elementIds) {
       if (hidden.has(id)) continue;
       const el = this.source.element(id);
-      if (!el) continue;
-      this.paintElement(ctx, this.withImagePreview(el), null);
+      if (el) views.push([id, el]);
+    }
+    for (const [, el] of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
+    if (grid && !grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    const linked: string[] = [];
+    const copyable: string[] = [];
+    for (const [id, el] of views) {
+      if (!isCellSet(el)) this.paintElement(ctx, this.withImagePreview(el), null);
       if (el.look?.link !== undefined) linked.push(id);
       if (el.look?.dragCopy === true) copyable.push(id);
     }
@@ -585,7 +593,7 @@ export class Canvas2DRenderer implements Renderer {
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
     this.paintLinkBadges(ctx, linked, camera);
-    this.paintCopyBadges(ctx, copyable, camera);
+    this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
     this.paintMoveHandle(ctx, overlay, camera);
     this.paintRotateHandle(ctx, overlay, camera);
     this.images?.endScene?.();
@@ -688,11 +696,14 @@ export class Canvas2DRenderer implements Renderer {
     ctx.rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
     ctx.clip();
     const grid = this.source.gridLines?.(page.id, rect, MIN_GRID_PX / scale, MIN_DOT_PX / scale) ?? null;
-    if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    const views: ElementView[] = [];
     for (const id of page.elementIds) {
       const el = this.source.element(id);
-      if (el) this.paintElement(ctx, el, null);
+      if (el) views.push(el);
     }
+    for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
+    if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    for (const el of views) if (!isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     ctx.restore();
   }
@@ -810,6 +821,25 @@ export class Canvas2DRenderer implements Renderer {
 
   /** Contenu du calque d'édition (CL4-1) : fantômes et formes en cours, sous une grille `above` (G11). */
   private paintOverlayContent(ctx: CanvasRenderingContext2D, o: EditOverlay): void {
+    if (o.cells && o.cells.rings.length > 0) {
+      // OG73 (D9) : cases visées, remplies à moitié ; « Aucune » : contour en tirets (px de monde, la scène est à l'échelle).
+      ctx.save();
+      const px = 1 / this.zoom;
+      if (o.cells.color !== null) {
+        ctx.fillStyle = o.cells.color;
+        ctx.globalAlpha = 0.5;
+      } else {
+        ctx.strokeStyle = SELECTION_COLOR;
+        ctx.lineWidth = px;
+        ctx.setLineDash([4 * px, 4 * px]);
+      }
+      for (const ring of o.cells.rings) {
+        this.traceRing(ctx, ring);
+        if (o.cells.color !== null) ctx.fill();
+        else ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const g of o.ghosts) {
       const el = this.source.element(g.id);
       if (el) this.paintElement(ctx, this.withImagePreview(el), g.matrix, g.noLabel ? { noLabel: true } : undefined);
@@ -825,9 +855,25 @@ export class Canvas2DRenderer implements Renderer {
     }
   }
 
+  /** Un anneau à plat (x, y, x, y…) en chemin courant, fermé. */
+  private traceRing(ctx: CanvasRenderingContext2D, ring: readonly number[]): void {
+    ctx.beginPath();
+    tracePolygons(ctx, ring);
+  }
+
   /** Habillage d'édition (CL4-1), en coordonnées monde, toujours au-dessus de la grille ; traits du cadre à 1 px écran. */
   private paintOverlayChrome(ctx: CanvasRenderingContext2D, o: EditOverlay, zoom: number): void {
     const px = 1 / zoom;
+    if (o.cells?.cursor) {
+      // OG73 (D14) : curseur de case, contour de 2 px écran.
+      ctx.save();
+      ctx.strokeStyle = TRACE_RING_COLOR;
+      ctx.lineWidth = 2 * px;
+      ctx.setLineDash([]);
+      this.traceRing(ctx, o.cells.cursor);
+      ctx.stroke();
+      ctx.restore();
+    }
     const box = (b: Bounds): void => {
       ctx.beginPath();
       ctx.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -898,6 +944,19 @@ export class Canvas2DRenderer implements Renderer {
     this.paintLineChrome(ctx, o, px);
     // OG71 (D22) : anneau, pastille témoin, halo et élastique du Tracé, au-dessus du chrome des lignes.
     if (o.trace) paintTrace(ctx, o.trace, zoom);
+    if (o.axis) {
+      // OG73 (D23) : ligne de l'axe en mode Axe, trait plein de 2 px écran.
+      const [x0, y0, x1, y1] = o.axis;
+      ctx.save();
+      ctx.strokeStyle = TRACE_RING_COLOR;
+      ctx.lineWidth = 2 * px;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points

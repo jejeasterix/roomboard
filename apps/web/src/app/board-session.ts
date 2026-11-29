@@ -394,7 +394,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx)),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);
@@ -404,7 +404,7 @@ async function buildBoardSession(
         tableTool = createTableTool(ctx, editor, picker, style, measure, cellMenu, cellDrop(ctx), (text) => showToast({ text }));
         return tableTool;
       },
-      fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run) => fillQueue.submit(r, zoneMarks.timed(run)) }),
+      fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run, runAll) => fillQueue.submit(r, zoneMarks.timed(run), runAll) }),
       // OH12 (O2) : pointeur laser ; l'annotation du bureau ne le reçoit pas (outil inerte).
       laser: createLaserTool,
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),

@@ -160,6 +160,9 @@ pub struct FillView {
     pub color: String,
     pub w: f64,
     pub h: f64,
+    /// OG73 (D5) : `Some(true)` pour un ensemble de cases coloriées ; tout autre `fill` reste sans le champ.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cells: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

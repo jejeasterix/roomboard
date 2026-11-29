@@ -48,6 +48,7 @@
    4e rangée (scène 610 px en 1280 × 900) ; 8 px de chaque côté la ramène à 3 (658 px). Hauteur et largeur minimales
    inchangées ; `:where` garde la spécificité de la règle ci-dessus, les boutons contextuels resserrés plus bas l'emportent. */
 .rb-bar:where([data-dock="top"], [data-dock="bottom"]) button { padding: 0 var(--rb-gap); }
+.rb-bar button.rb-target { min-height: var(--rb-btn-m); }
 .rb-bar button[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
 .rb-bar button:not(:disabled, [aria-pressed="true"], [aria-current="page"]):hover { background: var(--rf-gray-50); }
 .rb-bar button:disabled { color: var(--rf-text-muted-aa); }
@@ -139,7 +140,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island[data-compact="1"] > .rb-island-chrome:not([data-island-grip]) { inline-size: var(--rb-btn-s); }
 /* L2-13 : rangée contextuelle en îlot séparé sous la barre (posé par Island.tsx), dans [data-toolbar] ; vide : cachée ;
    séparateur de tête masqué. */
-.rb-context { position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; inline-size: max-content; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+/* OG73 : la rangée passe à la ligne quand la fenêtre est étroite (iPad portrait 820 px : Cacher et Image sortaient de l'écran) ; à 1 280 px elle tient sur une ligne, aspect inchangé. */
+.rb-context { max-inline-size: calc(100vw - 16px); flex-wrap: wrap; position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; inline-size: max-content; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-context:empty { display: none; }
 .rb-context > .rb-sep:first-child { display: none; }
 /* design-l2 (L2-6, maquette 01 .menu) : bouton Menu violet quand la liste est ouverte ; liste en îlot de 320 px sous lui,
@@ -305,6 +307,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-object-bar > button.rb-ib::before { content: ""; position: absolute; inset: -4px; }
 .rb-object-bar > button.rb-ib:hover { background: var(--rf-gray-50); }
 .rb-object-bar > button.rb-ib:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+/* OG73 : « Symétrique » pressé pendant le choix de l'axe ; la cible reste celle de la barre (36 px, 44 px avec ::before). */
+.rb-object-bar > button.rb-ib[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
 /* OG71 (D24) : HUD du Tracé sur grille : deux boutons de 48 px (icônes seules) en îlot, étiquette de mesure ; jetons de la charte. */
 .rb-trace-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .rb-trace-hud[hidden], .rb-trace-actions[hidden], .rb-trace-label[hidden] { display: none; }

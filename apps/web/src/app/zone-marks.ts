@@ -9,7 +9,7 @@ import type { Change, Command } from "../core/api";
 export interface ZoneDoc {
   /** OE23 (Q7) : ids des éléments de `page` dont le `kind` brut vaut `kind` ; chaque candidat est confirmé par `element`. */
   elementIdsOfKind(page: string, kind: string): readonly string[];
-  element(id: string): { readonly kind: string } | null;
+  element(id: string): { readonly kind: string; readonly fill?: { readonly cells?: true } } | null;
   zoneCells(page: string, tol: number): number;
 }
 export interface ZoneTags { readonly zones: string; readonly zoneMs: string; readonly zoneCells: string }
@@ -60,7 +60,10 @@ export function createZoneMarks(
     },
     tags: (page, version) => {
       if (counted === null || (!running && (counted.page !== page || counted.version !== version))) {
-        const zones = doc.elementIdsOfKind(page, "fill").filter((id) => doc.element(id)?.kind === "fill").length;
+        const zones = doc.elementIdsOfKind(page, "fill").filter((id) => {
+          const el = doc.element(id);
+          return el?.kind === "fill" && el.fill?.cells !== true;
+        }).length;
         counted = { page, version, zones: String(zones) };
       }
       return { zones: counted.zones, zoneMs, zoneCells };

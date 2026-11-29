@@ -51,6 +51,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
+import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
 import { LibraryPanel, type SharedFolder } from "./LibraryPanel";
@@ -553,11 +554,37 @@ export function App(props: AppProps): JSX.Element {
     },
     shownProfile,
   );
+  /** OG73 (D40) : le mode Axe se ferme par Échap (la page ne change pas) : le focus revient à « Symétrique » de la barre
+   *  d'objet, ou à la scène si la barre est cachée. T21 : après
+   *  une copie écrite (version du document changée), le focus reste sur la scène, où les flèches bougent la copie. */
+  let mirrorFrom: number | undefined;
+  createEffect(
+    on(
+      () => state().mirroring === true,
+      (now, was) => {
+        if (now) mirrorFrom = state().version;
+        if (was !== true || now) return;
+        const written = mirrorFrom !== undefined && state().version !== mirrorFrom;
+        mirrorFrom = undefined;
+        if (written) return;
+        const a = props.stages.ownerDocument.activeElement;
+        if (a !== props.stages && a !== null && a !== props.stages.ownerDocument.body) return;
+        // Le bouton vit dans la barre d'objet (OG41) ; barre cachée pendant un geste : le focus reste à la scène.
+        const b = props.stages.ownerDocument.querySelector<HTMLElement>('[data-object-bar] [data-selection-action="mirror"]');
+        if (b !== null && b.closest("[hidden]") === null) b.focus();
+        else focusStage(props.stages);
+      },
+      { defer: true },
+    ),
+  );
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
   const host: ToolbarHost = {
-    setTool: (tool, preset) => pick().setTool(tool, preset),
+    setTool: (tool, preset) => {
+      pick().setTool(tool, preset);
+      if (FOCUS_TOOLS.has(tool)) focusStage(props.stages);
+    },
     runAction: (id) => pick().runAction(id),
     dropFiles: (files, at) => pick().dropFiles(files, at),
     setMode: (m) => pick().setMode(m),
@@ -565,7 +592,10 @@ export function App(props: AppProps): JSX.Element {
     fillColor: (c) => pick().fillColor(c),
     fillTolerance: (v) => pick().fillTolerance(v),
     textFormat: (a) => pick().textFormat(a),
-    selection: (a) => pick().selection(a),
+    selection: (a) => {
+      pick().selection(a);
+      if (a === "mirror" && state().mirroring === true) focusStage(props.stages);
+    },
     imagePanel: () => pick().imagePanel(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {
@@ -589,6 +619,7 @@ export function App(props: AppProps): JSX.Element {
   // personnalisation-1b (Q28) : Ctrl+Maj+F (Cmd+Maj+F sous macOS) ouvre ou ferme la fenêtre des fonds, hors champ de
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
+  onMount(() => onCleanup(watchStageFocus(props.stages)));
   onMount(() => {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
