@@ -5,7 +5,9 @@
  * l'envelopperait dans un `div` et ne la créerait qu'après les effets du composant. Seuls les boutons utiles
  * (`objectActionShown`) ; « … » porte Premier plan, Arrière-plan, Exporter. Replacée à chaque état et caméra, taille
  * constante à l'écran ; cachée tant qu'un doigt (ou le pointeur) est enfoncé dans la scène, reposée au dernier levé ; la
- * liste « … » se ferme dès que la barre bouge ou qu'une action est jouée. Toucher = action, appui long = infobulle seule
+ * liste « … » se ferme dès que la barre bouge ou qu'une action est jouée. OH65 : après un geste qui a déplacé la sélection,
+ * la zone qu'elle occupait au premier appui (ce qu'elle vient de découvrir) reste à éviter jusqu'au geste suivant dans la
+ * scène ou jusqu'à une autre sélection. Toucher = action, appui long = infobulle seule
  * (D25 : à la différence des barres d'outils, où l'appui long n'annule pas le clic, `tooltip.ts`) ; pas de menu natif au
  * clic droit ni à l'appui long. Clavier : Maj+F10 ou Menu y met le focus (tabindex itinérant, un arrêt de Tab), ← → Début
  * Fin, Entrée ou Espace, ↓ ou Entrée ouvre « … » (↑ ↓ Début Fin Entrée), Échap ferme puis rend le focus à la scène ; un
@@ -92,6 +94,10 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   let offset = { x: 0, y: 0 };
   let obstacleCache: readonly Rect[] = [];
   let camFrame = 0;
+  /** OH65 : sélection (ids) et cadre (monde) au premier appui du geste en cours, puis zone découverte par ce geste. */
+  const selKey = (v: ObjectBarView): string => (v.selection ?? []).join("\n");
+  let gestureStart: { readonly key: string; readonly bounds: Bounds } | null = null;
+  let uncovered: { readonly key: string; readonly bounds: Bounds } | null = null;
 
   const visible = createMemo(() => {
     const v = props.view();
@@ -114,15 +120,19 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   };
   /** Ne relit que la caméra et `keepOut` ; tout le reste vient du cache de `measure`. */
   const place = (): void => {
-    const b = props.view().selectionBounds ?? null;
+    const v = props.view();
+    const b = v.selectionBounds ?? null;
     if (root === undefined || b === null) return;
     const c = props.engine().camera();
-    const [x0, y0] = worldToScreen(c, b.x0, b.y0);
-    const [x1, y1] = worldToScreen(c, b.x1, b.y1);
     const { x: ox, y: oy } = offset;
-    const frame: Rect = { x: Math.min(x0, x1) + ox, y: Math.min(y0, y1) + oy, w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+    const toScreen = (w: Bounds): Rect => {
+      const [x0, y0] = worldToScreen(c, w.x0, w.y0);
+      const [x1, y1] = worldToScreen(c, w.x1, w.y1);
+      return { x: Math.min(x0, x1) + ox, y: Math.min(y0, y1) + oy, w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+    };
     const keep = props.engine().selectionKeepOut().map((r) => shift(r, ox, oy));
-    const next = placeObjectBar(frame, size, { w: props.mount.clientWidth, h: props.mount.clientHeight }, keep, obstacleCache);
+    const from = uncovered !== null && uncovered.key === selKey(v) ? toScreen(uncovered.bounds) : null;
+    const next = placeObjectBar(toScreen(b), size, { w: props.mount.clientWidth, h: props.mount.clientHeight }, keep, obstacleCache, from);
     // La liste est posée sous « … » en px de la fenêtre : la barre qui bouge la laisserait détachée.
     const prev = untrack(at);
     if (prev !== null && (prev.left !== next.left || prev.top !== next.top) && untrack(open)) setOpen(false);
@@ -370,6 +380,12 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
     const st = props.stage();
     const press = (e: PointerEvent): void => {
       setOpen(false);
+      if (untrack(down).size === 0) {
+        const v = untrack(props.view);
+        const b = v.selectionBounds ?? null;
+        gestureStart = b === null ? null : { key: selKey(v), bounds: b };
+        uncovered = null;
+      }
       setDown((s) => new Set(s).add(e.pointerId));
     };
     st.addEventListener("pointerdown", press);
@@ -392,6 +408,15 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   onMount(() => {
     const up = (e: PointerEvent): void => {
       if (!down().has(e.pointerId)) return;
+      if (down().size === 1 && gestureStart !== null) {
+        // Dernier doigt levé : avant `setDown`, qui repose la barre. Même sélection, autre cadre : la zone de départ est découverte.
+        const v = props.view();
+        const b = v.selectionBounds ?? null;
+        const g = gestureStart.bounds;
+        const moved = b !== null && (b.x0 !== g.x0 || b.y0 !== g.y0 || b.x1 !== g.x1 || b.y1 !== g.y1);
+        uncovered = moved && selKey(v) === gestureStart.key ? gestureStart : null;
+        gestureStart = null;
+      }
       setDown((s) => {
         const n = new Set(s);
         n.delete(e.pointerId);

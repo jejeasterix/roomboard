@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // OG41 L2 : barre d'objet en icônes, collée à la sélection (cadrage docs/plans/gomme-et-barre-objet-cadrage.md, § 6,
-// S5 à S8). Application construite servie en local, Chromium sans tête, `deviceScaleFactor` 2. Lectures d'abord (boîtes,
+// S5 à S8) ; E5 : le rideau d'OH65. Application construite servie en local, Chromium sans tête, `deviceScaleFactor` 2. Lectures d'abord (boîtes,
 // boutons, px entiers), captures ensuite. `--avant` : même parcours sur `main`, contrôles imprimés sans arrêter.
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 // Usage : node scripts/essais/barre-objet-navigateur.mjs [--dist <build>] [--captures <dossier>] [--avant]
@@ -280,6 +280,72 @@ try {
     await page.keyboard.press("Control+v");
     await waitAttr(page, "data-elements", String(n1 + 2));
     check(true, "S8 : Coller (bouton) puis Ctrl+V : même résultat");
+  });
+  // E5 (OH65) — le « rideau » : un rectangle plein cache « Réponse : 42 » ; tiré au doigt vers le bas, le haut, la gauche et
+  // la droite, il découvre le texte. La barre ne coupe jamais la boîte du texte et reste collée à la sélection.
+  await scenario("E5", async ({ page, cdp }) => {
+    const h = helpers(page);
+    const stage = await page.locator("#stage").boundingBox();
+    const local = (b) => ({ x: b.x - stage.x, y: b.y - stage.y, width: b.width, height: b.height });
+    await clickItem(page, "text");
+    await stageMouse(page).click(560, 430);
+    await page.keyboard.type("Réponse : 42");
+    await page.keyboard.press("Escape");
+    await clickItem(page, "select");
+    await page.keyboard.press("Escape");
+    await marquee(page, [520, 380], [900, 500]);
+    await waitAttr(page, "data-selection", "1");
+    const text = await h.frameBox();
+    const t = local(text);
+    await page.keyboard.press("Escape");
+    // Rideau : 24 px autour du texte, rempli au pot (un toucher dans le coin, loin des lettres).
+    const r = { x0: Math.round(t.x - 24), y0: Math.round(t.y - 24), x1: Math.round(t.x + t.width + 24), y1: Math.round(t.y + t.height + 24) };
+    await clickItem(page, "rect");
+    await h.drag([[r.x0, r.y0], [r.x1, r.y1]]);
+    await clickItem(page, "fill");
+    await stageMouse(page).click(r.x0 + 8, r.y0 + 8);
+    await frames(page);
+    await clickItem(page, "select");
+    const n = Number(await attr(page, "data-elements"));
+    check(n === 2, `E5 : un texte et un rectangle (${n} éléments)`);
+    const mid = [Math.round((r.x0 + r.x1) / 2), r.y0 + 8]; // dans le rideau, au-dessus des lettres
+    await tapStage(page, ...mid);
+    await waitAttr(page, "data-selection", "1");
+    const w = r.x1 - r.x0;
+    const hh = r.y1 - r.y0;
+    const ways = [
+      ["bas", [0, hh + 40]],
+      ["haut", [0, -(hh + 40)]],
+      ["gauche", [-(w + 40), 0]],
+      ["droite", [w + 40, 0]],
+    ];
+    for (const [way, [dx, dy]] of ways) {
+      const end = await touchDrag(page, cdp, mid, [mid[0] + dx, mid[1] + dy], { hold: true });
+      check(!(await page.locator(BAR).isVisible()), `E5 ${way} : barre cachée pendant le glisser`);
+      await end();
+      const bar = await h.barBox();
+      const f = await h.frameBox();
+      check(bar !== null && apart(bar, text), `E5 ${way} : la barre ne coupe pas le texte découvert (texte ${text.x},${text.y},${text.width}×${text.height})`);
+      check(apart(f, text), `E5 ${way} : le rideau a quitté le texte`);
+      // Collée : au plus 60 px entre la barre et le cadre (8 px d'écart, poignées, « + »), et en face du cadre.
+      const gap = bar === null ? NaN : bar.y + bar.height <= f.y ? f.y - (bar.y + bar.height) : bar.y - (f.y + f.height);
+      const facing = bar !== null && bar.x < f.x + f.width && f.x < bar.x + bar.width;
+      check(gap >= 0 && gap <= 60 && facing, `E5 ${way} : la barre reste collée à la sélection (écart ${gap} px)`);
+      if (way === "bas" && captures) {
+        const top = Math.min(text.y, f.y, bar?.y ?? f.y) - 40;
+        const bottom = Math.max(text.y + text.height, f.y + f.height, bar === null ? 0 : bar.y + bar.height) + 40;
+        const left = Math.min(text.x, f.x, bar?.x ?? f.x) - 40;
+        const right = Math.max(text.x + text.width, f.x + f.width, bar === null ? 0 : bar.x + bar.width) + 40;
+        const path = join(captures, "e5-rideau-bas.png");
+        await page.screenshot({ path, clip: { x: left, y: top, width: right - left, height: bottom - top }, animations: "disabled", caret: "hide", scale: "device" });
+        console.log(`capture : ${path}`);
+      }
+      // Le rideau revient sur le texte (Ctrl+Z) avant le sens suivant ; il reste choisi.
+      await page.keyboard.press("Control+z");
+      await frames(page);
+      const back = await h.frameBox();
+      check(!apart(back, text), `E5 ${way} : Ctrl+Z remet le rideau sur le texte`);
+    }
   });
 } catch (e) {
   failed = true;
