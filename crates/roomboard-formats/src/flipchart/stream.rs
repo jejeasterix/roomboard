@@ -302,7 +302,7 @@ pub(crate) fn parse_object_stream(data: &[u8]) -> Result<StreamObject, String> {
 /// [`Value::Unread`].
 pub(crate) fn parse_object_stream_with_stats(data: &[u8]) -> Result<(StreamObject, Stats), String> {
     if data.len() < HEADER || !data.starts_with(SIGNATURE) {
-        return Err(String::from("signature de flux d'objets absente"));
+        return Err(String::from("signature de la liste des éléments absente"));
     }
     let mut stats = Stats::default();
     let object = read_object(&mut Reader::new(data, HEADER, data.len()), 0, &mut stats)?;

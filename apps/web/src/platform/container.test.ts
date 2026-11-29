@@ -47,9 +47,9 @@ describe("codec du conteneur dans la page (R10, DAR1)", () => {
 
   it("read : manifeste, ybin, assets en Blob, avertissements ; lecteur libéré", async () => {
     const id = "a".repeat(64);
-    const f = fakeBinding({ assets: [[id, new Uint8Array([1, 2, 3])]], warnings: ["asset ignoré : x"] });
+    const f = fakeBinding({ assets: [[id, new Uint8Array([1, 2, 3])]], warnings: ["fichier ignoré : x"] });
     const c = await createPageCodec(async () => f.binding).read(blobOf(7, 8));
-    expect([Array.from(c.manifest), Array.from(c.ybin), c.warnings]).toEqual([[1], [7, 8], ["asset ignoré : x"]]);
+    expect([Array.from(c.manifest), Array.from(c.ybin), c.warnings]).toEqual([[1], [7, 8], ["fichier ignoré : x"]]);
     expect(c.assets.map(([i]) => i)).toEqual([id]);
     expect(Array.from(new Uint8Array(await c.assets[0]![1].arrayBuffer()))).toEqual([1, 2, 3]);
     expect(f.freed).toEqual([1]);

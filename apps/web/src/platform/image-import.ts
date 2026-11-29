@@ -111,6 +111,15 @@ export async function probeSize(blob: Blob, kind: ImageKind): Promise<{ readonly
 
 export type ImageDecoder = (blob: Blob, kind: ImageKind) => Promise<DecodedImage>;
 
+/** OH29 : décodeur d'images sûres (PNG de l'extraction PDF, valides et sans orientation) : taille lue dans l'en-tête,
+ *  mêmes refus que `decodeImage` (illisible, plus de 100 Mpx) ; aucun pixel décodé, le rendu les décode une fois. */
+export const headerDecode: ImageDecoder = async (blob, kind) => {
+  const size = await probeSize(blob, kind);
+  if (size === null) throw new Error(`image ${kind} : taille illisible dans l'en-tête`);
+  if (size.w * size.h > MAX_PIXELS) throw new ImageTooLargeError();
+  return { bitmap: { close: () => undefined } as unknown as ImageBitmap, w: size.w, h: size.h };
+};
+
 export function browserDecodePorts(): DecodePorts {
   return {
     createImageBitmap: (src, opts) => globalThis.createImageBitmap(src, opts),

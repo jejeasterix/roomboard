@@ -118,7 +118,7 @@ impl fmt::Display for BoardError {
         match self {
             BoardError::Broken(m) => write!(f, "fichier endommagé : {m}"),
             BoardError::TooBig => {
-                write!(f, "fichier de tableau trop gros (plus de 100 000 objets)")
+                write!(f, "fichier de tableau trop gros (plus de 100 000 éléments)")
             }
             BoardError::BadList(m) => write!(f, "liste de tableau invalide : {m}"),
         }
@@ -873,7 +873,7 @@ fn push(pages: &mut [Page], stack: &mut [Vec<Item>], item: Item) -> Result<(), B
     }
     pages
         .last_mut()
-        .ok_or_else(|| bad("objet avant la première page".to_string()))?
+        .ok_or_else(|| bad("élément avant la première page".to_string()))?
         .items
         .push(item);
     Ok(())
@@ -1636,7 +1636,7 @@ mod tests {
         );
         assert_eq!(
             BoardError::TooBig.to_string(),
-            "fichier de tableau trop gros (plus de 100 000 objets)"
+            "fichier de tableau trop gros (plus de 100 000 éléments)"
         );
         assert_eq!(
             BoardError::BadList("x".into()).to_string(),

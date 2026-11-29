@@ -3,7 +3,7 @@ import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { DIAPOS, PARAGRAPHES, pdfDiapos, pdfParagraphes } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list";
-import { measuredLineHeight, pdfPageToBoard } from "./pdf-board";
+import { encodeBoardImages, measuredLineHeight, pdfPageToBoard } from "./pdf-board";
 import { validFont } from "../core/rich-text";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfTextItem } from "./pdf-objects";
 
@@ -103,18 +103,19 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     const blue = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#1f3864" })] }), 0).page;
     expect([blue.background, blue.objects.length]).toEqual(["#1f3864", 0]);
   });
-  it("D11 : image : matrice × échelle, x = y = 0, w × h en pixels, PNG lisible au chemin images/p<n>-<clé>.png", () => {
+  it("D11 : image : matrice × échelle, x = y = 0, w × h en pixels, PNG lisible au chemin images/p<n>-<clé>.png", async () => {
     const im: PdfImage = { order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
     const r = pdfPageToBoard(page([], [], [], { images: [im] }), 2);
     expect(r.page.objects[0]).toEqual({ kind: "image", m: [40, 0, 0, 30, 84, 198], x: 0, y: 0, w: 2, h: 1, path: "images/p3-img_p1_1.png" });
-    expect(r.images.map((i) => i.path)).toEqual(["images/p3-img_p1_1.png"]);
-    expect([...r.images[0]!.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
-    expect(unzlibSync(r.images[0]!.bytes.subarray(41, r.images[0]!.bytes.length - 16)).length).toBe(7);
+    const images = await encodeBoardImages(r.pixels);
+    expect(images.map((i) => i.path)).toEqual(["images/p3-img_p1_1.png"]);
+    expect([...images[0]!.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
+    expect(unzlibSync(images[0]!.bytes.subarray(41, images[0]!.bytes.length - 16)).length).toBe(7);
   });
   it("Review Focus 2 (D11) : la même image dessinée deux fois → un seul PNG, deux images au même chemin", () => {
     const base: PdfImage = { order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
     const r = pdfPageToBoard(page([], [], [], { images: [base, { ...base, order: 2, matrix: [10, 0, 0, 10, 50, 0] }] }), 0);
-    expect(r.images).toHaveLength(1);
+    expect(r.pixels).toHaveLength(1);
     expect(r.page.objects.map((o) => (o.kind === "image" ? o.path : ""))).toEqual(["images/p1-img_1.png", "images/p1-img_1.png"]);
   });
   it("D13 : formes et images dans l'ordre du PDF, textes au-dessus", () => {
