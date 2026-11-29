@@ -188,13 +188,13 @@ export function createSession(deps: SessionDeps): Session {
     noticed(() => openBoardDocument({ name, blob, format }, { core: deps.core, ports: deps.board, makeAssets: () => createAssetStore(), decode: nodeDecode, now: () => deps.now(), appVersion: APP_VERSION }));
 
   /** Lit un PDF (D35, D40) ; avis d'ouverture (500 pages, scan, polices) dans les notices (D31). OG99 : mode de la
-   *  session pour un PDF lu ; un PDF converti d'Office (`original`) reste en mode page. */
+   *  session pour un PDF lu ; un PDF converti d'Office (`original`) reste en mode page (`openPdfDocument`). */
   const readPdfNoticed = (name: string, blob: Blob, original?: Blob): Promise<OpenedDocument> =>
     noticed(() =>
       openPdfDocument(
         { name, blob, ...(original === undefined ? {} : { original }) },
         { core: deps.core, pdf: deps.pdf, makeAssets: () => createAssetStore(), ...(deps.editable === undefined ? {} : { editable: deps.editable }) },
-        original === undefined ? (deps.pdfMode ?? "page") : "page",
+        deps.pdfMode ?? "page",
       ),
     );
 
