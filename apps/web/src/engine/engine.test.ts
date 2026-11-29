@@ -26,7 +26,7 @@ import type { TableCellState } from "./table-geom";
 import { createTableTool, type TablePicker } from "./tools/table";
 import { plainSpans } from "../core/rich-text";
 import type { FormatState } from "./rich-edit";
-import type { TextEditorHost, TextEditSession, TextStyle, TextTool } from "./tools/text";
+import { createTextTool, type TextEditorHost, type TextEditSession, type TextStyle, type TextTool } from "./tools/text";
 import { NO_LIVE, type GestureTool, type TableTool, type ToolContext } from "./tools/tool";
 
 class Frames implements FrameLoopDeps {
@@ -1528,6 +1528,7 @@ function fakeTextTool(ctx: ToolContext, log: string[]) {
     },
     formatState: () => fmt,
     formatChanged: () => ctx.stateChanged?.(),
+    edit: () => false,
     openLabel: (id) => {
       log.push(`text.openLabel ${id}`);
       return true;
@@ -3953,6 +3954,145 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     spy.mockClear();
     engine.hover(10, 10);
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe("moteur — OG90 : édition d'un texte depuis l'outil Sélection", () => {
+  function og90() {
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const opened: TextEditSession[] = [];
+    const host: TextEditorHost & { text: string } = {
+      text: "",
+      open(s: TextEditSession) {
+        opened.push(s);
+        host.text = s.initial;
+      },
+      close() {},
+      value: () => host.text,
+      spans: () => plainSpans(host.text),
+      format: () => undefined,
+      formatState: () => null,
+    };
+    const holder: { text?: TextTool } = {};
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      shape: (ctx, kind, style) => createShapeTool(ctx, kind, style),
+      text: (ctx, style) => {
+        holder.text = createTextTool(ctx, host, style, (s) => s.length * 10);
+        return holder.text;
+      },
+    };
+    const engine = createEngine({ doc, renderer, frames, tools });
+    const page = engine.state().page;
+    const text = (): string =>
+      doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Bonjour", color: "#000000", size: 48, boxWidth: 600, boxHeight: 60 }).ids[0] ?? "";
+    const tap = (pointerId: number, wx: number, wy: number, t: number): void => {
+      const [x, y] = worldToScreen(engine.camera(), wx, wy);
+      engine.sink.begin(pointerId, "select", [{ ...sample, x, y, t }]);
+      engine.sink.close(pointerId, "end");
+    };
+    const textTool = (): TextTool => {
+      if (holder.text === undefined) throw new Error("outil Texte absent");
+      return holder.text;
+    };
+    return { doc, engine, page, host, opened, text, tap, textTool };
+  }
+
+  it("Entrée sur un seul texte sélectionné : son édition ; validée : retour à Sélection, le texte sélectionné", () => {
+    const { engine, doc, host, opened, text, textTool } = og90();
+    const id = text();
+    engine.setTool("select");
+    engine.select([id]);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(engine.state().tool).toBe("text");
+    expect(textTool().editing()?.id).toBe(id);
+    expect(opened).toHaveLength(1);
+    host.text = "Salut";
+    textTool().requestCommit();
+    expect(doc.element(id)).toMatchObject({ kind: "text", text: { content: "Salut" } });
+    expect(engine.state()).toMatchObject({ tool: "select", selection: [id] });
+  });
+
+  it("Entrée : rien sur une forme, sur deux objets ou sans sélection (la touche passe)", () => {
+    const { engine, doc, page, text, opened } = og90();
+    const id = text();
+    const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0] ?? "";
+    engine.setTool("select");
+    for (const sel of [[], [rect], [id, rect]]) {
+      engine.select(sel);
+      expect(engine.key(key("Enter")), sel.join()).toBe(false);
+    }
+    expect(opened).toEqual([]);
+    expect(engine.state().tool).toBe("select");
+  });
+
+  it("double-clic sur un texte avec l'outil Sélection : son édition, comme l'outil Texte", () => {
+    const { engine, text, tap, textTool } = og90();
+    const id = text();
+    engine.setTool("select");
+    tap(1, 150, 220, 0);
+    tap(2, 152, 221, 150);
+    expect(engine.state().tool).toBe("text");
+    expect(textTool().editing()?.id).toBe(id);
+    textTool().requestCommit();
+    expect(engine.state()).toMatchObject({ tool: "select", selection: [id] });
+  });
+
+  it("page changée pendant la saisie : validée, outil Sélection, aucune sélection venue de l'autre page (relecture)", () => {
+    const { engine, doc, text, textTool } = og90();
+    const id = text();
+    const p1 = engine.state().page;
+    engine.run({ type: "AddPage", after: p1 });
+    const p2 = doc.pageIds().find((p) => p !== p1) ?? "";
+    engine.setTool("select");
+    engine.select([id]);
+    engine.key(key("Enter"));
+    expect(engine.showPage(p2)).toBe(true);
+    expect(textTool().editing()).toBeNull();
+    expect(engine.state()).toMatchObject({ page: p2, tool: "select", selection: [] });
+    expect(engine.key(key("Delete"))).toBe(false);
+    expect(doc.element(id)).not.toBeNull();
+  });
+
+  it("Entrée déjà prise par un contrôle (defaultPrevented, role=button) : rien n'est ouvert (relecture)", () => {
+    const { engine, text, opened } = og90();
+    const id = text();
+    engine.setTool("select");
+    engine.select([id]);
+    expect(engine.key(key("Enter", { defaultPrevented: true }))).toBe(false);
+    expect(engine.key({ ...key("Enter"), target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "button" : null) } })).toBe(false);
+    expect(opened).toEqual([]);
+    expect(engine.state().tool).toBe("select");
+  });
+
+  it("texte d'un groupe : double-clic, puis validation : le groupe entier reste sélectionné (relecture)", () => {
+    const { engine, doc, page, text, tap, textTool } = og90();
+    const id = text();
+    const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0] ?? "";
+    doc.apply({ type: "Group", ids: [id, rect] });
+    engine.setTool("select");
+    tap(1, 150, 220, 0);
+    expect([...engine.state().selection].sort()).toEqual([id, rect].sort());
+    tap(2, 152, 221, 150);
+    expect(textTool().editing()?.id).toBe(id);
+    textTool().requestCommit();
+    expect(engine.state().tool).toBe("select");
+    expect([...engine.state().selection].sort()).toEqual([id, rect].sort());
+  });
+
+  it("outil changé pendant l'édition : la saisie validée, l'outil choisi reste", () => {
+    const { engine, text, textTool } = og90();
+    const id = text();
+    engine.setTool("select");
+    engine.select([id]);
+    engine.key(key("Enter"));
+    engine.setTool("pen");
+    expect(textTool().editing()).toBeNull();
+    expect(engine.state().tool).toBe("pen");
   });
 });
 

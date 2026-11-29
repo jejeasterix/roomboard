@@ -234,7 +234,7 @@ describe("hôte FSA : save passe la cible choisie (C14)", () => {
 });
 
 describe("IMPORT_TYPES : filtre « Importer » (Z10)", () => {
-  it("rbitem : entrée propre (valeurs littérales), le reste hors roomboard sous image/*", () => {
+  it("rbitem : entrée propre (valeurs littérales), le reste hors roomboard sous image/*, Office sous une entrée à part (OG90)", () => {
     expect(IMPORT_TYPES).toHaveLength(1);
     expect(IMPORT_TYPES[0]!.accept).toEqual({
       "application/x-roomboard": [".roomboard"],
@@ -245,6 +245,7 @@ describe("IMPORT_TYPES : filtre « Importer » (Z10)", () => {
       "audio/*": [".m4a", ".mp3", ".wav", ".ogg", ".oga"],
       "application/octet-stream": [".glb", ".gltf", ".obj", ".mtl", ".stl", ".ply", ".bin"],
       "application/zip": [".zip"],
+      "application/vnd.ms-office": [".docx", ".odt", ".xlsx", ".xlsm", ".ods", ".pptx", ".odp", ".doc", ".xls", ".ppt"],
     });
   });
 

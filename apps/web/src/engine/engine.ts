@@ -466,6 +466,7 @@ function inertText(): TextTool {
     format() {},
     formatState: () => null,
     formatChanged() {},
+    edit: () => false,
   };
 }
 
@@ -784,6 +785,32 @@ export function createEngine(deps: EngineDeps): Engine {
     return true;
   }
 
+  /** OG90 : sélection d'avant la saisie ouverte depuis l'outil Sélection (double-clic, Entrée), rendue à la validation
+   *  (un texte groupé rend son groupe) ; null : aucune saisie ouverte ainsi. */
+  let textFromSelect: readonly string[] | null = null;
+
+  /** OG90 : ouvre l'édition du texte `id` par l'outil Texte, comme un clic de cet outil ; false : pas un texte de la page. */
+  function enterTextEdit(id: string): boolean {
+    const v = doc.element(id);
+    if (v?.kind !== "text" || !doc.elementIds(pageId).includes(id) || textTool.editing() !== null) return false;
+    const before = selectTool.selection();
+    engine.setTool("text");
+    if (!textTool.edit(id)) return false;
+    textFromSelect = before.includes(id) ? [...before] : [id];
+    return true;
+  }
+
+  /** OG90 : la saisie ouverte par `enterTextEdit` est validée : outil Sélection, la sélection d'avant (ce qui en reste). */
+  function backFromText(): void {
+    const ids = textFromSelect;
+    if (ids === null || tool !== "text" || textTool.editing() !== null) return;
+    textFromSelect = null;
+    engine.setTool("select");
+    const present = new Set(doc.elementIds(pageId));
+    selectTool.setSelection(ids.filter((x) => present.has(x)));
+    requestScene();
+  }
+
   /** OG12 (n° 21) : entre dans « Modifier les points » pour `id` (ligne ou flèche non coudée), sélection = `id`. */
   function enterLineEdit(id: string): boolean {
     let v = doc.element(id);
@@ -830,6 +857,8 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Montre une page : gestes abandonnés, caméra de la page quittée gardée (D17, HL3b-7), ajustée si jamais vue. */
   function switchTo(id: string): void {
     closeAll("abort");
+    // OG90 : page quittée pendant une saisie ouverte depuis Sélection : retour à Sélection, rien de l'ancienne page sélectionné.
+    if (textFromSelect !== null) textFromSelect = [];
     leaveAll("page");
     clearFading(); // OH12 (#21) : rien de ce qui s'efface ne suit sur l'autre page
     lineEditor?.leave?.("page");
@@ -1054,7 +1083,10 @@ export function createEngine(deps: EngineDeps): Engine {
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
-    stateChanged: () => emit(),
+    stateChanged: () => {
+      backFromText();
+      emit();
+    },
     duplicate: (ids, dx, dy, strip) => engine.duplicate(ids, dx, dy, strip),
     reflect,
     ctrl: () => ctrlHeld,
@@ -1064,7 +1096,8 @@ export function createEngine(deps: EngineDeps): Engine {
     now: () => deps.frames.now(),
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
-    editText: (id) => void editShapeText(id),
+    // OG90 : un texte ; OG33 : le texte d'une forme.
+    editText: (id) => void (enterTextEdit(id) || editShapeText(id)),
     notice: (m) => {
       error = m;
       emit();
@@ -1438,6 +1471,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view,
     tool: () => tool,
     setTool(t) {
+      textFromSelect = null;
       if (t !== "select") exitLineEdit();
       if (t !== tool) {
         leaveAll("tool");
@@ -1666,10 +1700,11 @@ export function createEngine(deps: EngineDeps): Engine {
         exitLineEdit();
         return true;
       }
-      // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte.
-      if (enterAction(e) && lineEditor === null && tool === "select" && (imageEdit === null || imageEdit.mode() === "idle")) {
+      // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte ; OG90 : sur un texte seul, sa saisie (l'équivalent
+      // clavier du double-clic).
+      if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
-        if (sel.length === 1 && editShapeText(sel[0]!)) return true;
+        if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!))) return true;
       }
       const dir = linkedKey(e);
       if (dir !== null) return engine.addLinked(dir);

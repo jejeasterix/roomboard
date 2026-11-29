@@ -311,8 +311,9 @@ export function createImporter(deps: ImportDeps): Importer {
       unsupportedMediaHandler("avi"),
       imageHandler(deps.decode ? { decode: deps.decode } : {}),
       ...(model3d ? [model3dHandler(model3d, shared3d)] : []), // C15 (X12) : après `image`
-      // C16 (O3, O4, O33) : avant `sheet` ; coque : conversion, `.xlsx` compris (repli sur `sheet` sans convertisseur) ;
-      // web : message, `.xlsx` laissé à `sheet`.
+      // C16 (O3, O4, O33) : avant `sheet` ; coque : conversion en pages, `.xlsx` et `.xlsm` compris (`office.rs`,
+      // `OFFICE_EXTENSIONS`), repli sur `sheet` sans convertisseur ou sans chemin ; web : message, `.xlsx` et `.xlsm`
+      // laissés à `sheet`. La CLI les garde en tableau (D58, H37, `apps/cli/src/formats.ts`) : choix de la CLI (OG90).
       ...(convertOffice && openOffice
         ? deps.officeConverter === false
           ? [officeNoConverterHandler(), ...(sheet ? [officeSheetNoConverterHandler(sheet)] : [])]

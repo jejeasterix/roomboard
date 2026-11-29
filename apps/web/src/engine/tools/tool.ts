@@ -45,7 +45,8 @@ export interface ToolContext {
   /** OG71 (D5) : insère l'extrait `src` sur la page montrée, une étape, sans changer d'outil ni de sélection ; null si le
    *  cœur refuse (message dans l'état du moteur) ; absent : sans effet. */
   insert?(src: CoreDocument): Change | null;
-  /** OG33 : ouvre le texte de la forme `id` (double toucher). */
+  /** Ouvre le texte de `id` (double toucher ou double-clic de l'outil Sélection) : le texte lui-même (OG90) ou celui
+   *  d'une forme (OG33). */
   editText?(id: string): void;
   /** OG33 : séance de texte de forme fermée. */
   labelDone?(id: string): void;
