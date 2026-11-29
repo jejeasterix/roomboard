@@ -12,7 +12,7 @@
  */
 import { PAGE_WIDTH, TABLE_MAX_LINES, type CellInset } from "../core/api";
 import { applyMatrix } from "../core/shapes";
-import { TABLE_PADDING } from "../engine/table-geom";
+import { insetBottom, TABLE_PADDING } from "../engine/table-geom";
 import { TEXT_LINE_HEIGHT } from "../engine/text-layout";
 import type { GridMerge } from "./html-table";
 import type { PdfPageObjects, PdfPath, PdfSubpath, PdfTextItem } from "./pdf-objects";
@@ -344,17 +344,16 @@ function zonesOf(nr: number, nc: number, hEdge: readonly (readonly Edge[])[], vE
   return { anchor, zones, merges };
 }
 
-/** D28, T13 : chaque ligne de la case, posée par RoomBoard (marge gauche et haute `inset`, TABLE_PADDING à droite et en
- *  bas, première ligne de base à haut de cadre + CELL_TEXT_TOP × taille, lignes suivantes à TEXT_LINE_HEIGHT × taille,
+/** D28, T13 : chaque ligne de la case, posée par RoomBoard (marge gauche et haute `inset`, TABLE_PADDING à droite, `insetBottom`
+ *  en bas, première ligne de base à haut de cadre + CELL_TEXT_TOP × taille, lignes suivantes à TEXT_LINE_HEIGHT × taille,
  *  `ha` et `va` appliqués comme `cellTextFrame` et `cellInnerBox`), reste à TABLE_FIDELITY × taille près (FIDELITY_MIN
  *  au moins) de sa place dans le PDF, en unités de page (échelle `s`). `lines` : tronçons visibles par ligne, taille lue
  *  sur la première. */
 function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number, inset: CellInset): boolean {
   const size = Math.max(...lines[0]!.map((t) => t.size)) * s;
   const [left, top, right, bottom] = rect.map((v) => v * s) as [number, number, number, number];
-  const pad = TABLE_PADDING;
   const step = size * TEXT_LINE_HEIGHT;
-  const free = Math.max(0, bottom - top - inset.top - pad - lines.length * step);
+  const free = Math.max(0, bottom - top - inset.top - insetBottom(inset.top) - lines.length * step);
   const base = top + inset.top + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
   const tol = tolOf(size);
   return lines.every((ts, i) => {

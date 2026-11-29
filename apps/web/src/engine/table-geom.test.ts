@@ -342,6 +342,12 @@ describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
     expect(cellTextFrame(base({ inset, va: "bottom" }), a0, 45)).toMatchObject({ y: 30 + (134 - 45) });
     expect(cellTextFrame(base({ inset, va: "middle" }), a0, 45)).toMatchObject({ y: 30 + (134 - 45) / 2 });
   });
+  it("relecture OH67 (tour 2) : requiredSizes suit la marge de la case : objet + gauche + TABLE_PADDING, + haute + bas", () => {
+    const t: TableData = { ...base({ inset }), rows: [{ id: "r", height: 64 }] };
+    const r = requiredSizes(t, [{ row: "r", col: "a", w: 400, h: 300 }], [240], (s, size) => s.length * size * 0.5);
+    expect(r.cols).toEqual([400 + 20 + TABLE_PADDING]);
+    expect(r.rows).toEqual([300 + 30]);
+  });
   it("sans marge (absente) : la sortie d'aujourd'hui", () => {
     expect(cellInnerBox(base({}), a0)).toEqual({ x: TABLE_PADDING, y: TABLE_PADDING, w: 240 - 2 * TABLE_PADDING, h: 164 - 2 * TABLE_PADDING });
   });

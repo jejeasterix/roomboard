@@ -381,8 +381,10 @@ export function requiredSizes(t: TableData, linked: readonly LinkedBox[], colWid
     for (let c = z.c0; c < z.c1; c++) otherW += width(c);
     let otherH = 0;
     for (let r = z.r0; r < z.r1; r++) otherH += height(r);
-    cols[z.c1] = Math.max(cols[z.c1] ?? 0, o.w + 2 * TABLE_PADDING - otherW);
-    rows[z.r1] = Math.max(rows[z.r1] ?? 0, o.h + 2 * TABLE_PADDING - otherH);
+    // OH67 (relecture, tour 2) : la marge de la case (ancre), comme `cellInnerBox` ; sans marge : 2 × TABLE_PADDING.
+    const ins = cellInset(t, cell);
+    cols[z.c1] = Math.max(cols[z.c1] ?? 0, o.w + ins.left + TABLE_PADDING - otherW);
+    rows[z.r1] = Math.max(rows[z.r1] ?? 0, o.h + ins.top + insetBottom(ins.top) - otherH);
   }
   return { rows, cols };
 }

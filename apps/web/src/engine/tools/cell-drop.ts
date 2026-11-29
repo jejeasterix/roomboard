@@ -167,8 +167,7 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
     // T7 (S2) : mode rétrécir : la case ne change pas ; l'objet est réduit (échelle uniforme, jamais agrandi) à la boîte
     // intérieure de la case et posé à son coin haut-gauche. Tableau tourné : hors périmètre (cadrage § 7).
     if (hit.table.fit === "shrink") {
-      const inner = cellInnerBox(hit.table, hit.cell);
-      const k = Math.min(1, inner.w / (local.x1 - local.x0), inner.h / (local.y1 - local.y0));
+      const k = Math.min(1, corner.w / (local.x1 - local.x0), corner.h / (local.y1 - local.y0));
       return { type: "PlaceInCell", ids: [...selection], matrix: [k, 0, 0, k, tx - k * box.x0, ty - k * box.y0], cell: link, sizes: left, ...narrow };
     }
     const widths = hit.table.cols.map((c) => c.width);
