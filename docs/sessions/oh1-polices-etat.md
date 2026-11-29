@@ -3,7 +3,8 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Un texte importé dont la police manque garde sa mise en page, grâce à des polices libres de même largeur que RoomBoard livre et substitue d'elles-mêmes, chargées à la demande.
-Étage : 1 — depuis 2026-11-28 23:35
+Avancement : 9/12 tâches terminées
+Étage : 3 (vague 4) — depuis 2026-11-29 01:22
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh1-polices   Branche : feat/oh1-polices   Base : origin/main @ 7e37abf9
 Branche principale locale au lancement : 6224b009
@@ -14,7 +15,23 @@ Rapide : —
 Complète (origin/main @ 7e37abf9, verifier.sh --e2e) : Rust vert (fmt, clippy, cargo test) ; apps/cli 5 échecs sur délai sous charge 20 (model3d, pdf, main, pdf-node : zone OH38, fusionnée depuis en aba91e75) ; apps/web interrompu par pnpm (SIGTERM), non mesuré.
 
 ## Compteurs
-contre-relecture cadrage 1/2 · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 · relecture plan 1/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+
+## Tâches
+| id | dépend | état | essais | commit vert | preuve rejouée |
+|----|--------|------|--------|-------------|----------------|
+| T1 | — | terminée | 1/3 | 550f0792 | fonts-sources 6 tests ; hors ligne 32 cas |
+| T2 | — | terminée | 1/3 | 1980200b | fonts+text-layout+text-editor 79 tests |
+| T3 | T1,T2 | terminée | 1/3 | 3576e2f4 | fabrique-ttf + fonts-sources 10 tests |
+| T4 | — | terminée | 1/3 | 6d70a9ea | fabrique-office 1 test ; H1-10 confirmée (+Carlito) |
+| T5 | T2 | terminée | 1/3 | 72fc20c1 | font-loader 9 tests |
+| T6 | T2 | terminée | 1/3 | adb13726 | canvas2d 141 tests ; relecture immédiate : 0 bloquant, 3 mineurs, 1 simplification |
+| T7 | T2 | terminée | 1/3 | fc09a605 | 4 fichiers 30 tests |
+| T8 | T1,T4 | terminée | 1/3 | 3024ad40 | office::tests 28, coque_c16 9, office-node 22 |
+| T9 | T5,T6,T7 | terminée | 1/3 | da5bc29d | workspace + App 284 tests ; tsc muet |
+| T10 | T3,T4,T8,T9 | à faire | 0/3 | — | — |
+| T11 | T10 | à faire | 0/3 | — | — |
+| T12 | T11 + OG99 dans main | à faire | 0/3 | — | — |
 
 ## Terminé quand
 polices.pdf et un .pptx fabriqué en Calibri gardent leurs coupures de ligne après import (mesuré avant et après) · double relecture sans bloquant · verifier.sh --e2e : OK sur la tête intégrée · PR fusionnée dans main
