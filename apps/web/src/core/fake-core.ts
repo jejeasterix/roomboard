@@ -298,9 +298,10 @@ function validStyle(p: LookPatch): number | undefined {
   return opacityArg(p.opacity);
 }
 
-type StyleKind = "stroke" | "shape" | "text" | "image" | "table" | "media" | "model3d";
+type StyleKind = "stroke" | "shape" | "text" | "image" | "table" | "media" | "model3d" | "fill";
+// OG73 (L3) : un `fill` lisible n'admet que l'opacité ; mal formé, il est `unknown` (aucune écriture).
 const styleKind = (e: FakeElement): StyleKind | null =>
-  e.malformed || e.unknown ? null : e.table ? "table" : e.media ? "media" : e.model3d ? "model3d" : e.image ? "image" : e.shape ? "shape" : e.text ? "text" : e.local !== undefined ? "stroke" : null;
+  e.malformed || e.unknown ? null : e.table ? "table" : e.media ? "media" : e.model3d ? "model3d" : e.fill ? "fill" : e.image ? "image" : e.shape ? "shape" : e.text ? "text" : e.local !== undefined ? "stroke" : null;
 
 /** `writes_for` + `differs` : l'élément restylé, ou null si aucune écriture effective (champ inapplicable ou même valeur). */
 function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): FakeElement | null {
@@ -353,7 +354,8 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
   // OG12 lot 2a (H5) : inapplicable sur une ligne fermée (aucune étape).
   if ("roundness" in p && shape && !isClosedShape(shape) && (shape.shape === "rect" || shape.shape === "line" || shape.shape === "arrow")) put("roundness", p.roundness ?? undefined);
   const aspect = kind === "stroke" || kind === "shape" || kind === "text" || kind === "image"; // `look_view` : jamais tableau, média, objet 3D
-  if (opacity !== undefined && aspect) put("opacity", opacity < 100 ? opacity : undefined);
+  // OG73 (L3, D26, `writes_for`) : « Cacher » vaut aussi pour un `fill`, dont c'est le seul champ admis.
+  if (opacity !== undefined && (aspect || kind === "fill")) put("opacity", opacity < 100 ? opacity : undefined);
   // T12 (`writes_for`) : une pointe égale à son défaut retire le champ, jamais elle ne s'écrit.
   if ("fillStyle" in p && shape && fillable) put("fillStyle", p.fillStyle ?? undefined);
   if (shape?.shape === "arrow") {
@@ -377,8 +379,8 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
   if ("link" in p && aspect) put("link", p.link ?? undefined);
   // OG23 (`writes_for`) : la pression ne s'écrit que sur un trait.
   if ("variability" in p && kind === "stroke") put("variability", p.variability ?? undefined);
-  // OG23 (T10, `writes_for`) : tout genre dont l'aspect est lu ; seul `true` s'écrit.
-  if (p.dragCopy !== undefined) put("dragCopy", p.dragCopy ? true : undefined);
+  // OG23 (T10, `writes_for`) : tout objet sauf le remplissage de zone (`fill`) ; seul `true` s'écrit.
+  if (p.dragCopy !== undefined && kind !== "fill") put("dragCopy", p.dragCopy ? true : undefined);
   if (!changed) return null;
   const { look: _old, ...rest } = e;
   return { ...rest, style, ...(shape ? { shape } : {}), ...(Object.keys(look).length > 0 ? { look } : {}) };
@@ -2686,7 +2688,8 @@ class FakeDocument implements CoreDocument {
     const dragged = e.look?.dragCopy ? { look: { dragCopy: true as const } } : {};
     if (e.media) return { ...base, ...dragged, kind: "media", media: e.media };
     if (e.model3d) return { ...base, ...dragged, kind: "model3d", model3d: e.model3d };
-    if (e.fill) return { ...base, kind: "fill", fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, ...(e.fill.cells ? { cells: true as const } : {}) } };
+    // OG73 (L3, vue `fill` par `look_view`) : l'opacité posée par « Cacher ».
+    if (e.fill) return { ...base, ...looked, kind: "fill", fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, ...(e.fill.cells ? { cells: true as const } : {}) } };
     if (e.table) return { ...base, ...dragged, kind: "table", table: tableView(e.table) };
     const styled = { ...base, ...looked, style: e.style };
     if (e.shape) return { ...styled, kind: "shape", shape: this.shapeView(e.shape, found.page) };
@@ -3068,7 +3071,7 @@ function savedElement(e: FakeElement): SavedElement {
   if (e.image) return { id: e.id, kind: "image", transform: [...e.transform], image: { ...e.imageRaw, ...e.image }, ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
   if (e.media) return { id: e.id, kind: "media", transform: [...e.transform], media: e.media, ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
   if (e.model3d) return { id: e.id, kind: "model3d", transform: [...e.transform], model3d: savedModel3d(e.model3d), ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
-  if (e.fill) return { id: e.id, kind: "fill", transform: [...e.transform], fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, contours: e.fill.contours.map((r) => [...r]), ...(e.fill.cells ? { cells: true } : {}) }, ...group, ...cellField(e) };
+  if (e.fill) return { id: e.id, kind: "fill", transform: [...e.transform], fill: { color: e.fill.color, w: e.fill.w, h: e.fill.h, contours: e.fill.contours.map((r) => [...r]), ...(e.fill.cells ? { cells: true } : {}) }, ...(e.look ? { look: e.look } : {}), ...group, ...cellField(e) };
   return {
     id: e.id,
     transform: [...e.transform],
@@ -3220,7 +3223,7 @@ function loadElement(e: SavedElement): FakeElement {
     const source = e.fill ?? e.raw?.["fill"];
     const fill = readFill(source);
     const m = toMatrix6(e.transform);
-    if (fill !== null && m !== null) return { id: e.id, transform: m, style: NO_STYLE, fill, ...group, ...cell };
+    if (fill !== null && m !== null) return { id: e.id, transform: m, style: NO_STYLE, fill, ...lookField(e), ...group, ...cell };
     const unknown: FakeUnknown = {
       sourceKind: "fill",
       raw: { fill: source },

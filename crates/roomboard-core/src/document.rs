@@ -508,6 +508,8 @@ impl Document {
                             h: f.h,
                             cells: f.cells.then_some(true),
                         }),
+                        // OG73 (L3, D26) : l'opacité écrite par « Cacher » (seul champ que `SetStyle` y pose).
+                        look: look_view(&txn, e),
                         ..ElementView::bare(id, "fill", f.transform)
                     },
                     // Q11 : `fill` mal formé → cadre inconnu de sa boîte `w`, `h` (repli du média, pas de l'image).

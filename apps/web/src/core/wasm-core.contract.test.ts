@@ -4448,6 +4448,51 @@ describe.each(factories)("contrat OG73 : $name", ({ f }) => {
     expect(back.element(id2)).toMatchObject({ kind: "fill", fill: { cells: true } });
     expect([...(back.fillRings(id2) ?? [])]).toEqual([...(d.fillRings(id) ?? [])]);
   });
+  // OG73 (L3, D26) : « Cacher » sur la symétrique d'un ensemble de cases ; même vue sur les deux cœurs (`style.rs`
+  // `writes_for`, vue `fill` par `look_view`).
+  it("OG73 opacité : SetStyle opacity 0 sur un fill : vue look.opacity 0, une étape ; 100 : look absent ; enregistrer et rouvrir : gardée", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0), sq(80, 0)] }, color: "#dc2626" }).ids[0] ?? "";
+    expect(d.element(id)).not.toHaveProperty("look");
+    expect(d.apply({ type: "SetStyle", ids: [id], patch: { opacity: 0 } }).ids).toEqual([id]);
+    expect(d.element(id)).toMatchObject({ kind: "fill", fill: { color: "#dc2626", cells: true }, look: { opacity: 0 } });
+    expect(d.element(id)?.look).toEqual({ opacity: 0 });
+    const back = f.load(d.save(now, "0.1.0"));
+    expect(back.element(id)?.look).toEqual({ opacity: 0 });
+    d.undo();
+    expect(d.element(id)).not.toHaveProperty("look");
+    expect(d.element(id)).toMatchObject({ kind: "fill", fill: { cells: true } });
+    d.apply({ type: "SetStyle", ids: [id], patch: { opacity: 0 } });
+    expect(d.apply({ type: "SetStyle", ids: [id], patch: { opacity: 100 } }).ids).toEqual([id]);
+    expect(d.element(id)).not.toHaveProperty("look");
+    expect(f.load(d.save(now, "0.1.0")).element(id)).not.toHaveProperty("look");
+  });
+  // Patron écarté : ouvrir au `fill` la liste « aspect lu » ouvrirait `link` et `dragCopy` ; seule l'opacité s'y écrit.
+  it("OG73 opacité : sur un fill, seule l'opacité s'écrit ; couleur, trait, lien, glisser une copie : aucune étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [sq(0, 0)] }, color: "#dc2626" }).ids[0] ?? "";
+    const before = d.element(id);
+    for (const patch of [
+      { color: "#1d4ed8", width: 8 },
+      { fill: "#22c55e" },
+      { strokeStyle: "dashed" },
+      { roughness: 1 },
+      { roundness: "round" },
+      { fillStyle: "hachure" },
+      { textAlign: "center" },
+      { link: "https://example.com" },
+      { variability: "constant" },
+      { dragCopy: true },
+    ] as LookPatch[]) {
+      unchanged(d, () => expect(d.apply({ type: "SetStyle", ids: [id], patch }).ids, JSON.stringify(patch)).toEqual([]));
+    }
+    expect(d.element(id)).toEqual(before);
+    const mixed: LookPatch = { color: "#1d4ed8", link: "https://example.com", dragCopy: true, opacity: 0 };
+    expect(d.apply({ type: "SetStyle", ids: [id], patch: mixed }).ids).toEqual([id]);
+    expect(d.element(id)).toEqual({ ...before, look: { opacity: 0 } });
+  });
 });
 
 // OE23 (Q7) : ids d'une page filtrés par le champ `kind` brut, dans l'ordre de la page, sans vue ; page inconnue : [].
