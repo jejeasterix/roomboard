@@ -325,8 +325,8 @@ describe("cellTextFrame (D15, DS6)", () => {
 });
 
 /** OH67 (T13) : marge gauche et haute d'une case (`inset`, tableau importé d'un PDF). Seules la gauche et le haut
- *  changent ; droite et bas gardent TABLE_PADDING, et la hauteur exigée ne prend la marge haute qu'une fois : une marge
- *  symétrique ferait grandir les lignes au-delà des hauteurs du PDF. */
+ *  changent ; droite et bas gardent TABLE_PADDING, et la hauteur exigée vaut texte + max(2 × TABLE_PADDING, marge haute) :
+ *  une marge symétrique (ou marge haute + texte + TABLE_PADDING) ferait grandir les lignes au-delà des hauteurs du PDF. */
 describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
   const inset = { left: 20, top: 30 } as const;
   const base = (cell: Partial<TableData["cells"][number]>, text = "x"): TableData => ({
@@ -344,9 +344,16 @@ describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
   it("sans marge (absente) : la sortie d'aujourd'hui", () => {
     expect(cellInnerBox(base({}), a0)).toEqual({ x: TABLE_PADDING, y: TABLE_PADDING, w: 240 - 2 * TABLE_PADDING, h: 164 - 2 * TABLE_PADDING });
   });
-  it("rowHeightsFor : marge haute + texte + TABLE_PADDING, jamais deux fois la marge haute", () => {
+  it("rowHeightsFor : texte + max(2 × TABLE_PADDING, marge haute), jamais deux fois la marge haute", () => {
     const plain = rowHeightsFor(base({}), [240], narrow)[0]!;
-    expect(rowHeightsFor(base({ inset }), [240], narrow)[0]).toBe(plain + (30 - TABLE_PADDING));
+    expect(rowHeightsFor(base({ inset }), [240], narrow)[0]).toBe(plain + (30 - 2 * TABLE_PADDING));
+    // Marge haute sous 2 × TABLE_PADDING : la hauteur d'aujourd'hui.
+    expect(rowHeightsFor(base({ inset: { left: 20, top: 12 } }), [240], narrow)[0]).toBe(plain);
+    // Ligne d'un tableau de Writer (deux-pages.pdf) : 60,63 unités, texte de 35,48, marge haute 16,09 : la saisie ne la
+    // fait pas grandir.
+    const writer = (top: number): number => cellHeight(plainSpans("Élève"), 35.48, 487.66, narrow, { left: 9.35, top });
+    expect(writer(16.09)).toBeLessThanOrEqual(60.63);
+    expect(writer(16.09) + TABLE_PADDING).toBeGreaterThan(60.63);
     // Largeur du texte : colonne − marge gauche − TABLE_PADDING (22 caractères de 10 tiennent dans 212, pas dans 200).
     const long = "aaaaaaaaaa bbbbbbbbbb";
     const one = rowHeightsFor(base({ inset }, long), [240], narrow)[0]!;
