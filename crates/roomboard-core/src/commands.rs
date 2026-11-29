@@ -165,10 +165,12 @@ pub enum Command {
     },
     /// OG72 (G10) : grille de N pages en une étape, couleur et fond de chaque page gardés ; `new_pages` : elle devient
     /// aussi la grille des pages neuves du document (`meta.grid`, reprise par `AddPage`). Même grille : aucune étape.
+    /// OH62 : `grid` est à l'échelle de la page `from` ; chaque page la reçoit convertie à la sienne (même taille réelle).
     ApplyGrid {
         pages: Vec<String>,
         grid: Option<GridInput>,
         new_pages: bool,
+        from: String,
     },
     /// Tableau (U32, C10a, T3) : `cols` × `rows` (1 à 64), colonnes et lignes à la taille donnée ; coin en (x, y).
     AddTable {
@@ -992,7 +994,8 @@ impl Document {
                 pages,
                 grid,
                 new_pages,
-            } => self.cmd_apply_grid(&pages, grid.as_ref(), new_pages),
+                from,
+            } => self.cmd_apply_grid(&pages, grid.as_ref(), new_pages, &from),
             Command::AddTable {
                 page,
                 x,
