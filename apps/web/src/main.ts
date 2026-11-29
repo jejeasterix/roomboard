@@ -382,14 +382,12 @@ async function start(): Promise<void> {
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
   const markConversion = withConversionMark(document.documentElement);
   // OG99 (D6, D16, D22, D25, D26) : Worker d'extraction jetable par import, ressources de pdf.js en URL absolues (le
-  // Worker n'a pas `document.baseURI`, pdf-load.ts:50-58), sonde des polices sur une toile hors document, pont de la
+  // Worker n'a pas `document.baseURI`, pdf-load.ts:50-58), pont de la
   // boîte « Comment importer ce PDF ? », mesures par page (lues par l'essai, jamais montrées).
   const spawnPdfObjectsWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pdf-objects-worker.ts", import.meta.url), { type: "module" }));
   const pdfObjects = createPdfObjectsReader(spawnPdfObjectsWorker);
   const pdfjsDir = (name: string): string => new URL(`${PDFJS_BASE}${name}/`, document.baseURI).href;
   const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
-  const probeCtx = document.createElement("canvas").getContext("2d");
-  const installedFont = probeCtx === null ? () => true : createFontProbe(probeCtx);
   const pdfChoice = createPdfChoice();
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
@@ -411,7 +409,8 @@ async function start(): Promise<void> {
     askPdfMode: (name: string) => pdfChoice.ask(name),
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
-      installed: installedFont,
+      // OH1 (D12) : disponible = installée ou livrée : pickFont choisit Carlito même sans Carlito installé.
+      installed: (f: string) => fontLoader.available(f),
       decode: decodeImage,
       yieldPage: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
       busy: (run) => markConversion(run),

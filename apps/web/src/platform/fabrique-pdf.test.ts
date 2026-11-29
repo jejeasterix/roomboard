@@ -109,7 +109,7 @@ describe("OH1 T12 : pdfPolicesLargeurs", () => {
     };
     const carlito = sum(faces[cal.fichier]!, cal.text, cal.size);
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0, standardFontDataUrl: FONTS });
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0, standardFontDataUrl: FONTS });
     const doc = await task.promise;
     const items = (await (await doc.getPage(1)).getTextContent()).items.filter((it): it is { str: string; width: number } & typeof it => "str" in it);
     const line = items.find((it) => it.str === cal.text)!;
