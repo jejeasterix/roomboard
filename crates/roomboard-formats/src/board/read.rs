@@ -11,7 +11,7 @@ use quick_xml::{Reader, XmlVersion};
 use super::qt_html::read_qt_html;
 use super::{
     apply, compose, encode, rect_of, Align, BoardError, BoardList, Dialect, Item, Mat, Page, Rgb,
-    ShapeKind, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
+    ShapeKind, Spacing, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
 };
 use crate::pdf::ASCENT;
 
@@ -1682,7 +1682,7 @@ impl State<'_> {
             // s'élargit à la ligne la plus longue estimée, autour de son point d'alignement.
             let w = edit_w.max(ew);
             let x = match align {
-                Align::Start => x,
+                Align::Start | Align::Justify => x,
                 Align::Center => x - (w - edit_w) / 2.0,
                 Align::Right => x - (w - edit_w),
             };
@@ -1711,6 +1711,7 @@ impl State<'_> {
             color,
             spans,
             align,
+            spacing: Spacing::default(),
         }))
     }
 
@@ -1804,6 +1805,7 @@ impl State<'_> {
             color: qt.color.unwrap_or(BLACK),
             spans: qt.spans,
             align: Align::Start,
+            spacing: Spacing::default(),
         }))
     }
 }
@@ -2238,6 +2240,7 @@ mod tests {
                     ..Span::default()
                 }],
                 align: Align::Start,
+                spacing: Spacing::default(),
             }
         );
         match &got[1] {
@@ -3330,6 +3333,7 @@ mod tests {
                     ..Span::default()
                 }],
                 align: Align::Center,
+                spacing: Spacing::default(),
             }]
         );
     }

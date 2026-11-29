@@ -60,3 +60,14 @@ export function pdfPolicesLargeurs(lib: PdfDrawLib, faces: Readonly<Record<strin
 export function pdfScan(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
 /** Une page dense de 200 éléments sur deux colonnes. */
 export function pdfDense(lib: PdfDrawLib): Promise<Uint8Array>;
+/** OG91 (D28) : un paragraphe justifié de quatre lignes (Helvetica 12, interligne 14,4, largeur 300), repère haut-gauche. */
+export const PARAGRAPHES: {
+  readonly x: number;
+  readonly top: number;
+  readonly size: number;
+  readonly leading: number;
+  readonly width: number;
+  readonly lines: readonly string[];
+};
+/** Une page 612 × 792 : le paragraphe de `PARAGRAPHES`, trois lignes étirées par `Tw`, la dernière naturelle. */
+export function pdfParagraphes(lib: PdfDrawLib & { setWordSpacing(w: number): unknown }, lines?: readonly string[]): Promise<Uint8Array>;

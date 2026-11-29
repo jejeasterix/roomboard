@@ -10,7 +10,7 @@ import type { ToolContext } from "../engine/tools/tool";
 import { isEditable } from "../platform/paste";
 import { textFont } from "../engine/text-layout";
 import { readSelection, readText, renderSpans, setSelection } from "./rich-dom";
-import { createTextEditor, cssMatrix, editorMove, formatKey, historyKey, plainPaste, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
+import { createTextEditor, cssMatrix, editorMatrix, editorMove, formatKey, historyKey, plainPaste, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
 
 const parents: HTMLElement[] = [];
 afterEach(() => {
@@ -575,5 +575,45 @@ describe("zone de saisie : police du style courant (T32)", () => {
       editor.open({ ...session, font }, IDENTITY);
       expect(strip(zone.style.fontFamily), font).toBe(want);
     }
+  });
+});
+
+describe("OG91 zone de saisie : interligne et alignement", () => {
+  const cam = { zoom: 1, tx: 0, ty: 0 };
+  it("OG91 interligne 2", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open({ ...session, spacing: { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 }, align: "justify" }, cam);
+    expect(zone.style.lineHeight).toBe("2");
+    expect(zone.style.minHeight).toBe("96px");
+    expect(zone.style.textAlign).toBe("justify");
+    expect(zone.style.transform).toBe("matrix(1, 0, 0, 1, 100, 32)");
+  });
+
+  it("OG91 neutre : rien ne bouge", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open(session, cam);
+    expect(zone.style.lineHeight).toBe("1.25");
+    expect(zone.style.minHeight).toBe("60px");
+    expect(zone.style.textAlign).toBe("");
+    expect(zone.style.transform).toBe("matrix(1, 0, 0, 1, 100, 50)");
+  });
+
+  it("OG91 restyle pendant la saisie", () => {
+    const { zone, editor } = mount(() => null);
+    editor.restyle({ lineHeight: 2.5, spaceBefore: 0, spaceAfter: 0 }, "right");
+    expect(zone.style.transform).toBe("");
+    editor.open(session, { zoom: 2, tx: 10, ty: 20 });
+    const text = zone.textContent;
+    editor.restyle({ lineHeight: 2.5, spaceBefore: 0, spaceAfter: 0 }, "right");
+    expect(zone.style.transform).toBe("matrix(2, 0, 0, 2, 210, 60)");
+    expect(zone.style.textAlign).toBe("right");
+    expect(zone.textContent).toBe(text);
+    editor.close();
+    editor.restyle({ lineHeight: 1.25, spaceBefore: 0, spaceAfter: 0 }, "left");
+    expect(zone.style.transform).toBe("matrix(2, 0, 0, 2, 210, 60)");
+  });
+
+  it("OG91 editorMatrix tournée", () => {
+    expect(editorMatrix({ ...session, matrix: [0, 1, -1, 0, 100, 50], spacing: { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 } })).toEqual([0, 1, -1, 0, 118, 50]);
   });
 });

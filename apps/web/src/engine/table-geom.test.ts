@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakeCore } from "../core/fake-core";
 import type { CoreDocument, ElementView, Matrix, TableData } from "../core/api";
 import { plainSpans } from "../core/rich-text";
-import { acceptsDrop, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
+import { acceptsDrop, contentBounds, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
 import { layoutRich, richBoxHeight, type Measure } from "./text-layout";
 
 /** 10 unités par caractère à toute taille. */
@@ -407,5 +407,17 @@ describe("acceptsDrop, parseLabels (D21, DS5)", () => {
   it("parseLabels : virgule, point-virgule, retour ; blancs, vides et doublons (sans casse) retirés ; 64 au plus", () => {
     expect(parseLabels(" chat, chien ;Chat\n\n poisson ")).toEqual(["chat", "chien", "poisson"]);
     expect(parseLabels(Array.from({ length: 70 }, (_, i) => `e${i}`).join(","))).toHaveLength(64);
+  });
+});
+
+describe("OG91 texte logé justifié", () => {
+  it("OG91 texte logé justifié : bord droit = bw ; à gauche, le bout de la plus longue ligne", () => {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    const measure: Measure = (s, size) => s.length * size * 0.5;
+    const put = (look?: { textAlign: "justify" }): string =>
+      doc.apply({ type: "SetText", page, id: null, x: 0, y: 0, content: "aa bb cc dd ee", color: "#000000", size: 20, boxWidth: 85, boxHeight: 50, ...(look ? { look } : {}) }).ids[0] ?? "";
+    expect(contentBounds(doc, [put({ textAlign: "justify" })], measure)!.x1).toBeCloseTo(85);
+    expect(contentBounds(doc, [put()], measure)!.x1).toBeCloseTo(80);
   });
 });

@@ -4,16 +4,18 @@
  * (`pickFont`, le document garde la police posée, H1-1), pose par `buildBoardDocument` avec une attente rendue entre deux
  * pages. Un PDF scanné (aucun texte visible, au moins une image) s'ouvre tel quel par `readPdfFile`, avec son avis.
  * Mêmes refus que `readPdfFile` (chiffré, illisible, sans page) et même avis des 500 premières pages ; avis des polices
- * et des éléments illisibles dans un seul message (`boardWarningsMessage`). Aucun DOM.
+ * et des éléments illisibles dans un seul message (`boardWarningsMessage`). OG91 (D28) : un paragraphe justifié n'est reflué
+ * que s'il redonne les lignes du PDF (`softenJustified`). Aucun DOM.
  */
 import { PDF_MAX_PAGES, type TextSpan } from "../core/api";
 import { fontReplacedMessage, pickFont } from "../core/fonts";
 import { BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, decodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { APP_VERSION, messageOf } from "../platform/controller";
 import { PDF_EXTENSION, ROOMBOARD_EXTENSION } from "../platform/files";
+import { layoutRich, NEUTRAL_SPACING, type Measure } from "../engine/text-layout";
 import { headerDecode } from "../platform/image-import";
 import { openFailedMessage } from "../platform/messages";
-import type { PdfFontSeen } from "../platform/pdf-board";
+import { TEXT_WIDTH, type PdfFontSeen } from "../platform/pdf-board";
 import type { PdfObjectsResult } from "../platform/pdf-objects-reader";
 import { PDF_ENCRYPTED_MESSAGE, PdfEncryptedError } from "../platform/pdf-render";
 import { boardObjectCount, boardWarningsMessage, stem } from "./board-files";
@@ -33,6 +35,8 @@ export interface EditablePdfDeps {
   busy?<T>(run: () => Promise<T>): Promise<T>;
   /** D26 : « pdf-extraction p<n> » et « pdf-pose p<n> » en millisecondes ; absent : rien. */
   measure?(name: string, ms: number): void;
+  /** OG91 (D28) : mesure du texte de la page ; absente (CLI, H1-3) : un paragraphe justifié garde ses lignes coupées. */
+  readonly measureText?: Measure;
   now(): string;
 }
 
@@ -69,6 +73,36 @@ export function withFonts(pages: readonly BoardListPage[], fonts: readonly PdfFo
   return { pages: pages.map((p) => ({ ...p, objects: p.objects.map(obj) })), lines };
 }
 
+/** OG91 (D28, DA6) : largeurs essayées pour refluer un paragraphe justifié, en multiples de la largeur W de ses lignes. */
+export const REFLOW_WIDTHS: readonly number[] = [1, 1.01, 1.02, 1.03];
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+const ceil2 = (v: number): number => Math.ceil(v * 100 - 1e-6) / 100;
+type TextObject = Extract<BoardObject, { kind: "text" }>;
+
+/** Reflux vérifié : `\n` → blanc, mise en lignes à W, W × 1,01… ; la première largeur qui redonne exactement les lignes du
+ *  PDF est gardée (justifié, interligne gardés). Sinon, ou sans mesure : lignes coupées, largeur d'OG99
+ *  (`pdf-board.ts`, W × TEXT_WIDTH + taille), alignement neutre (D7 : des lignes coupées ne s'étirent pas). */
+function softened(o: TextObject, measure: Measure | undefined): TextObject {
+  if (measure !== undefined) {
+    const want = o.spans.map((sp) => sp.text).join("").split("\n").map((l) => l.trim());
+    const spans = o.spans.map((sp) => ({ text: sp.text.replaceAll("\n", " "), attrs: sp.attrs }));
+    for (const k of REFLOW_WIDTHS) {
+      const boxWidth = ceil2(o.boxWidth * k);
+      const got = layoutRich(spans, { size: o.size }, boxWidth, measure, NEUTRAL_SPACING, "justify").map((l) => l.segments.map((sg) => sg.text).join("").trim());
+      if (got.length === want.length && got.every((l, i) => l === want[i])) return { ...o, spans, boxWidth };
+    }
+  }
+  const { align: _justify, ...rest } = o;
+  return { ...rest, boxWidth: r2(o.boxWidth * TEXT_WIDTH + o.size) };
+}
+
+/** OG91 (D28) : textes justifiés (groupes parcourus) reflués s'ils redonnent leurs lignes, sinon repli ; le reste inchangé. */
+export function softenJustified(pages: readonly BoardListPage[], measure: Measure | undefined): BoardListPage[] {
+  const obj = (o: BoardObject): BoardObject =>
+    o.kind === "text" ? (o.align === "justify" ? softened(o, measure) : o) : o.kind === "group" ? { ...o, children: o.children.map(obj) } : o;
+  return pages.map((p) => ({ ...p, objects: p.objects.map(obj) }));
+}
+
 /** D18 : PDF scanné ouvert tel quel (mode page), avis du scan en tête. */
 async function scanned(file: PdfSource, deps: PdfReadDeps): Promise<PdfRead> {
   const r = await readPdfFile(file, deps);
@@ -103,6 +137,7 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
         deps.measure?.(`pdf-extraction p${part.index + 1}`, part.ms);
       }
       ({ pages, lines: fontLines } = withFonts(decoded, parts.flatMap((p) => p.fonts), (f) => deps.installed(f)));
+      pages = softenJustified(pages, deps.measureText);
     } catch (e) {
       throw failed(name, reason(e));
     }

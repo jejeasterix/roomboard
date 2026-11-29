@@ -17,7 +17,7 @@ import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
-import { elbowedOf, opacityOf, type LookPatch } from "../core/look";
+import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
@@ -1121,7 +1121,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
-  const textToolStyle = (): TextStyle => ({ ...textStyle(), size: item.fontSize, ...(item.font !== "default" ? { font: item.font } : {}) });
+  const textToolStyle = (): TextStyle => ({ ...textStyle(), size: item.fontSize, ...(item.font !== "default" ? { font: item.font } : {}), ...(item.lineHeight !== LINE_HEIGHT_NEUTRAL ? { lineHeight: item.lineHeight } : {}), ...(item.spaceAfter !== 0 ? { spaceAfter: item.spaceAfter } : {}) });
   const tableTool: TableTool = deps.tools.table?.(ctx, textStyle) ?? inertTable();
   const textTool: TextTool = deps.tools.text?.(ctx, textToolStyle) ?? inertText();
   /** OG33 (choix 9) : texte d'un rectangle, d'un losange ou d'une ellipse de la page montrée, par l'outil Texte. */
@@ -1415,6 +1415,9 @@ export function createEngine(deps: EngineDeps): Engine {
       ...(p.startArrowhead !== undefined ? { startArrowhead: p.startArrowhead } : {}),
       ...(p.endArrowhead !== undefined ? { endArrowhead: p.endArrowhead } : {}),
       ...(p.textAlign !== undefined ? { textAlign: p.textAlign === "left" ? null : p.textAlign } : {}),
+      ...(p.lineHeight !== undefined ? { lineHeight: p.lineHeight === LINE_HEIGHT_NEUTRAL ? null : p.lineHeight } : {}),
+      // D21 : le style courant ne porte que l'espace après ; l'espace avant (texte importé) part dans la même commande.
+      ...(p.spaceAfter !== undefined ? { spaceAfter: p.spaceAfter === 0 ? null : p.spaceAfter, spaceBefore: null } : {}),
       ...(p.variability !== undefined ? { variability: p.variability === "constant" ? "constant" : null } : {}),
     };
   }
@@ -1434,6 +1437,10 @@ export function createEngine(deps: EngineDeps): Engine {
     // T31 : un texte rouvert en saisie est la cible quand rien n'est sélectionné (le panneau agit sur lui, comme Excalidraw).
     const editedId = tool === "text" ? textTool.editing()?.id ?? null : null;
     const ids = sel.length > 0 ? [...sel] : editedId !== null ? [editedId] : [];
+    // OG91 (D19) : une saisie ouverte suit l'interligne, l'espacement et l'alignement, après la commande s'il y en a une.
+    const follow = (): void => {
+      if (tool === "text" && ("lineHeight" in kept || "spaceAfter" in kept || "textAlign" in kept)) textTool.restyle?.();
+    };
     if (writeSelection && ids.length > 0) {
       const accepted = {
         ...(Object.fromEntries(keys.filter((k) => k in kept && kept[k] === next[k]).map((k) => [k, kept[k]])) as Partial<ItemStyle>),
@@ -1445,6 +1452,9 @@ export function createEngine(deps: EngineDeps): Engine {
       const patch = patchOf(rest);
       // `font` et `fontSize` ne sont que le style du prochain texte : aucune commande.
       if (Object.keys(patch).length > 0) cmds.push({ type: "SetStyle", ids, patch });
+      // OG91 (D16) : la hauteur des textes suit leur nouvel aspect dans le même lot (`runAll` : un seul Ctrl+Z),
+      // jamais posée à part après le SetStyle.
+      if ("lineHeight" in patch || "spaceAfter" in patch || "textAlign" in patch) cmds.push(...(textTool.refit?.(ids, patch) ?? []));
       if (arrowType !== undefined) {
         const arrows = ids.filter((id) => {
           const v = doc.element(id);
@@ -1457,9 +1467,11 @@ export function createEngine(deps: EngineDeps): Engine {
       if (cmds.length > 0) {
         if (cmds.length === 1) run(cmds[0]!);
         else runAll(cmds);
+        follow();
         return;
       }
     }
+    follow();
     if (changed) emit();
   }
 

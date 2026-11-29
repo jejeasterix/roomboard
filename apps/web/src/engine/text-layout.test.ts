@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { faceOf, graphemes, layoutRich, lineShift, measureOrFallback, offsetAt, wordAt, layoutText, richBoxHeight, styleOf, textBoxHeight, textFont, type Face, type Measure, type RichLine } from "./text-layout";
+import { NEUTRAL_SPACING, spacingOf, faceOf, graphemes, layoutRich, lineShift, measureOrFallback, offsetAt, wordAt, layoutText, richBoxHeight, styleOf, textBoxHeight, textFont, type Face, type Measure, type RichLine } from "./text-layout";
 import type { TextSpan } from "../core/api";
+import type { TextAlign } from "../core/look";
 
 /** Chaque caractère vaut 100 unités, quelle que soit la taille. */
 const wide: Measure = (s) => s.length * 100;
@@ -218,5 +219,86 @@ describe("lineShift (D15, DS6)", () => {
     // À droite : « b » occupe 90..100 ; avant le décalage (75), hors du texte.
     expect(offsetAt(spans, { size: 36 }, 100, m, 95, 5, "right")).toBe(1);
     expect(offsetAt(spans, { size: 36 }, 100, m, 75, 5, "right")).toBeNull();
+  });
+});
+
+describe("OG91 interligne et espace entre paragraphes", () => {
+  const narrow: Measure = (s) => s.length * 10;
+  const plain = (text: string): TextSpan[] => [{ text, attrs: {} }];
+
+  it("OG91 sans espacement : sortie identique, champ par champ", () => {
+    const spans = plain("aaa bbb\nc d e");
+    const a = layoutRich(spans, { size: 20 }, 40, narrow);
+    const b = layoutRich(spans, { size: 20 }, 40, narrow, NEUTRAL_SPACING, "left");
+    expect(b).toEqual(a);
+    expect(richBoxHeight(a)).toBe(a.reduce((h, l) => h + l.height, 0));
+  });
+
+  it("OG91 interligne 2", () => {
+    const l = layoutRich(plain("aaa bbb"), { size: 20 }, 30, narrow, { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 });
+    expect(l.map((x) => [x.top, x.height])).toEqual([[0, 40], [40, 40]]);
+    expect(richBoxHeight(l)).toBe(80);
+  });
+
+  it("OG91 espace entre paragraphes", () => {
+    const l = layoutRich(plain("a\nb\nc"), { size: 20 }, 100, narrow, { lineHeight: 1.25, spaceBefore: 0.5, spaceAfter: 1 });
+    expect(l.map((x) => x.top)).toEqual([0, 55, 110]);
+    expect(richBoxHeight(l)).toBe(135);
+  });
+
+  it("OG91 une ligne repliée n'est pas un paragraphe", () => {
+    const l = layoutRich(plain("aaa bbb"), { size: 20 }, 30, narrow, { lineHeight: 1.25, spaceBefore: 1, spaceAfter: 1 });
+    expect(l.map((x) => x.top)).toEqual([0, 25]);
+  });
+
+  it("OG91 spacingOf", () => {
+    expect(spacingOf(undefined)).toBe(NEUTRAL_SPACING);
+    expect(spacingOf({ textAlign: "center" })).toBe(NEUTRAL_SPACING);
+    expect(spacingOf({ lineHeight: 2, spaceAfter: 0.5 })).toEqual({ lineHeight: 2, spaceBefore: 0, spaceAfter: 0.5 });
+  });
+
+  it("OG91 offsetAt suit l'interligne", () => {
+    const spans = plain("aaa bbb");
+    expect(offsetAt(spans, { size: 20 }, 30, narrow, 5, 55, "left", { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 })).toBe(4);
+    expect(offsetAt(spans, { size: 20 }, 30, narrow, 5, 55)).toBeNull();
+  });
+});
+
+describe("OG91 justifié", () => {
+  const measure: Measure = (s, size) => (graphemes(s).length * size) / 2;
+  const spans = (t: string): TextSpan[] => [{ text: t, attrs: {} }];
+  const ends = (lines: readonly RichLine[]): number[] => lines.map((l) => {
+    const last = l.segments[l.segments.length - 1];
+    return last === undefined ? 0 : last.x + last.width;
+  });
+  const words = (lines: readonly RichLine[]): string[] => lines.map((l) => l.segments.map((s) => s.text).join(""));
+
+  it("OG91 justifié : bord droit sauf la dernière ligne, mêmes coupures", () => {
+    const j = layoutRich(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
+    const l = layoutRich(spans("aa bb cc dd ee"), { size: 20 }, 85, measure);
+    expect(words(j)).toEqual(["aa bb cc", "dd ee"]);
+    expect(words(j)).toEqual(words(l));
+    expect(ends(j)).toEqual([85, 50]);
+    expect(j[0]!.segments.map((s) => [s.text, s.x])).toEqual([["aa", 0], [" ", 20], ["bb", 32.5], [" ", 52.5], ["cc", 65]]);
+  });
+  it("OG91 justifié comme CSS : chaque espace porte sa part, une suite de deux espaces en porte deux (relecture)", () => {
+    // 9 caractères × 10 = 90 de large naturel dans une boîte de 95 : 5 répartis sur 3 espaces.
+    const j = layoutRich(spans("aa  bb cc dd"), { size: 20 }, 95, measure, NEUTRAL_SPACING, "justify");
+    expect(words(j)[0]).toBe("aa  bb cc");
+    const blanks = j[0]!.segments.filter((s) => /^ +$/.test(s.text));
+    const shares = new Set(blanks.map((s) => Math.round((s.width / s.text.length) * 1000)));
+    expect(shares.size, JSON.stringify(blanks)).toBe(1);
+    expect(ends(j)[0]).toBe(95);
+  });
+  it("OG91 lignes jamais étirées : dernière ligne d'un paragraphe, ligne d'un seul mot", () => {
+    const j = layoutRich(spans("aa bb\ncc dd ee ff\nabcdefghijkl"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
+    expect(ends(j)).toEqual([50, 85, 20, 80, 40]);
+  });
+  it("OG91 lineShift et offsetAt du justifié : le blanc étiré se touche", () => {
+    const j = layoutRich(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
+    expect(lineShift(j[0]!, 85, "justify")).toBe(0);
+    const at = (x: number, align: TextAlign): number | null => offsetAt(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, x, 5, align);
+    expect([at(63, "justify"), at(31, "justify")]).toEqual([5, 2]);
+    expect([at(63, "left"), at(31, "left")]).toEqual([6, 3]);
   });
 });

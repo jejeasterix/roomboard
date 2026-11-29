@@ -4,14 +4,14 @@
  * validation, portant les segments de la zone (C7b, R6), hauteur mesurée par `layoutRich` sur eux. Composition IME (CL4-3) : toute demande de validation attend
  * `compositionend` (porte partagée, `commit-gate.ts`) ; rien n'est écrit pendant la composition. Clic pendant l'édition : valide seulement.
  */
-import type { Matrix, TextElement, TextSpan } from "../../core/api";
-import { lookFrom, type Look, type TextAlign } from "../../core/look";
+import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
+import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
-import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, richBoxHeight, type Measure } from "../text-layout";
+import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
 import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
@@ -24,9 +24,13 @@ export interface TextStyle {
   /** OG11 : transparence du style courant (0..100) pour une boîte neuve ; absente : opaque. */
   readonly opacity?: number;
   /** T28 : alignement du style courant ; absent ou `left` : rien écrit. */
-  readonly textAlign?: "left" | "center" | "right";
+  readonly textAlign?: TextAlign;
   /** T31 : police du style courant (absente : la normale) ; portée par les segments d'une boîte neuve. */
   readonly font?: string;
+  /** OG91 (D17) : interligne du style courant, écrit seulement s'il n'est pas neutre (1,25). */
+  readonly lineHeight?: number;
+  /** OG91 (D17) : espace après le paragraphe du style courant, écrit seulement s'il n'est pas neutre (0). */
+  readonly spaceAfter?: number;
 }
 
 export interface TextEditSession {
@@ -51,6 +55,8 @@ export interface TextEditSession {
   readonly align?: TextAlign;
   /** T32 : police du style courant d'une boîte neuve, pour que la zone la montre pendant la frappe ; absente : la normale. */
   readonly font?: string;
+  /** OG91 (D18) : interligne et espaces de la boîte ; absent : neutres. */
+  readonly spacing?: TextSpacing;
 }
 
 /** Zone de saisie de la page (DOM, T56 ; riche en C7b, R18) : le moteur n'en connaît que ceci. */
@@ -64,6 +70,8 @@ export interface TextEditorHost {
   format(a: FormatAction): void;
   /** État de la barre (R15) ; fermée : null. */
   formatState(): FormatState | null;
+  /** OG91 (D19) : l'aspect de la boîte ouverte a changé ; la zone suit (interligne, alignement). */
+  restyle?(spacing: TextSpacing, align: TextAlign): void;
 }
 
 export interface TextTool extends GestureTool {
@@ -83,6 +91,24 @@ export interface TextTool extends GestureTool {
   edit(id: string): boolean;
   /** OG33 (choix 8, 9) : séance sur le texte de la forme `id` ; faux si ce n'est pas une forme à texte. */
   openLabel(id: string): boolean;
+  /** OG91 (D19) : séance ouverte hors forme : relit l'aspect, met la séance à jour et prévient la zone ; sinon rien. */
+  restyle?(): void;
+  /** OG91 (D16) : hauteur de chaque texte de `ids` sous l'aspect patché ; une FormatText de hauteur seule par texte dont
+   *  elle change, à envoyer dans le même lot que le SetStyle. */
+  refit?(ids: readonly string[], patch: LookPatch): Command[];
+}
+
+/** Clés de mise en page d'un patch posées sur un aspect (`null` retire), relu comme le cœur (`toLook`). */
+const LAYOUT_KEYS = ["lineHeight", "spaceBefore", "spaceAfter", "textAlign"] as const;
+function patchedLook(look: Look | undefined, patch: LookPatch): Look | undefined {
+  const out: Record<string, unknown> = { ...look };
+  for (const k of LAYOUT_KEYS) {
+    if (!(k in patch)) continue;
+    const v = patch[k];
+    if (v === null || v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return toLook(out);
 }
 
 export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: () => TextStyle, measure: Measure): TextTool {
@@ -91,7 +117,19 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
   /** Aspect du style courant pour une boîte neuve (transparence, alignement) ; relu à la validation pour que le panneau agisse pendant la saisie. */
   const currentLook = (): Look | undefined => {
     const st = style();
-    return lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: st.opacity ?? 100, textAlign: st.textAlign ?? "left" }, null);
+    return lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: st.opacity ?? 100, textAlign: st.textAlign ?? "left", ...(st.lineHeight !== undefined ? { lineHeight: st.lineHeight } : {}), ...(st.spaceAfter !== undefined ? { spaceAfter: st.spaceAfter } : {}) }, null);
+  };
+  /** OG91 (D18) : aspect qui met la boîte en lignes : celui du texte rouvert, sinon le style courant. */
+  const layoutOf = (s: TextEditSession): Look | undefined => {
+    if (s.id === null) return currentLook();
+    const el = ctx.doc.element(s.id);
+    return el?.kind === "text" ? el.look : undefined;
+  };
+  /** Espacement et alignement à poser dans la séance : seulement s'ils ne sont pas neutres. */
+  const styling = (look: Look | undefined): { spacing?: TextSpacing; align?: TextAlign } => {
+    const spacing = spacingOf(look);
+    const align = textAlignOf(look);
+    return { ...(spacing !== NEUTRAL_SPACING ? { spacing } : {}), ...(align !== "left" ? { align } : {}) };
   };
   /** Porte IME (CL4-3), partagée avec l'outil Tableau : toute validation attend la fin d'une composition. */
   const gate = createCommitGate(() => commit(), () => session !== null);
@@ -106,6 +144,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const font = s.font;
     const spans = s.id === null && font !== undefined ? typed.map((x) => (x.attrs.font === undefined ? { ...x, attrs: { ...x.attrs, font } } : x)) : typed;
     const hadHidden = live.hidden.size > 0;
+    const look0 = s.shape === undefined ? layoutOf(s) : undefined;
     session = null;
     gate.reset();
     live = NO_LIVE;
@@ -123,7 +162,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     if (s.id !== null && content === s.initial && sameSpans(spans, s.spans)) return;
     const look = s.id === null ? currentLook() : undefined;
     const boxWidth = s.lodged ? (fittedTextWidth({ spans, size: s.size, boxWidth: s.boxWidth }, measure) ?? s.boxWidth) : s.boxWidth;
-    const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure));
+    const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure, spacingOf(look0), textAlignOf(look0)));
     ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
   };
 
@@ -149,6 +188,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
         size: el.text.size,
         initial: el.text.content,
         spans: el.text.spans,
+        ...styling(el.look),
       },
       el.id,
       cam,
@@ -161,7 +201,7 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const el = hit === null ? null : ctx.doc.element(hit);
     if (el?.kind === "text") return reopen(page, el, cam);
     const st = style();
-    start({ page, id: null, matrix: [1, 0, 0, 1, x, y], boxWidth: DEFAULT_TEXT_BOX_WIDTH, color: st.color, size: st.size, initial: "", spans: plainSpans(""), ...(st.font !== undefined ? { font: st.font } : {}) }, null, cam);
+    start({ page, id: null, matrix: [1, 0, 0, 1, x, y], boxWidth: DEFAULT_TEXT_BOX_WIDTH, color: st.color, size: st.size, initial: "", spans: plainSpans(""), ...(st.font !== undefined ? { font: st.font } : {}), ...styling(currentLook()) }, null, cam);
   };
 
   /** OG33 (choix 8, 9) : séance sur le texte de la forme `id`, zone centrée dans sa boîte ; la forme est masquée et
@@ -187,6 +227,26 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
 
   return {
     openLabel,
+    refit(ids, patch) {
+      const out: Command[] = [];
+      for (const id of ids) {
+        const el = ctx.doc.element(id);
+        if (el?.kind !== "text") continue;
+        const a = patchedLook(el.look, patch);
+        const t = el.text;
+        const boxHeight = richBoxHeight(layoutRich(t.spans, { size: t.size }, t.boxWidth, measure, spacingOf(a), textAlignOf(a)));
+        if (boxHeight !== t.boxHeight) out.push({ type: "FormatText", id, start: 0, len: 0, attrs: {}, boxHeight });
+      }
+      return out;
+    },
+    restyle() {
+      const s = session;
+      if (s === null || s.shape !== undefined) return;
+      const { spacing, align } = styling(layoutOf(s));
+      const { spacing: _s, align: _a, ...rest } = s;
+      session = { ...rest, ...(spacing !== undefined ? { spacing } : {}), ...(align !== undefined ? { align } : {}) };
+      host.restyle?.(spacing ?? NEUTRAL_SPACING, align ?? "left");
+    },
     begin(_pointerId, samples) {
       const s = samples[0];
       if (!s) return;
