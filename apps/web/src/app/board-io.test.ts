@@ -627,3 +627,17 @@ describe("board-io : attente entre deux pages (OG99, D25)", () => {
     expect(r.warnings).toEqual(plain.warnings);
   });
 });
+
+describe("board-io : OG91 (texte du flux)", () => {
+  it("OG91 (D25) texte du flux : justifié, interligne et espaces posés dans SetText.look ; texte sans champ : aucun look", async () => {
+    const text = (y: number, t: string, extra: Partial<Extract<BoardObject, { kind: "text" }>> = {}): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...extra });
+    const r = await buildBoardDocument(fakeCore, onePage([
+      text(100, "Titre", { align: "justify", lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 1 }),
+      text(200, "Neutre"),
+    ]), new Map(), deps());
+    const views = viewsOf(r.doc);
+    expect(views[0]!.look).toEqual({ textAlign: "justify", lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 1 });
+    expect(views[1]!.look).toBeUndefined();
+    expect(r.warnings).toEqual([]);
+  });
+});
