@@ -826,6 +826,28 @@ try {
     verifie("OG33 : SetShapeLabel sur une ligne : code 1", mauvais.code === 1 && mauvais.brut.includes("forme invalide"), mauvais.brut);
     console.log("OG33 : SetShapeLabel");
   }
+  // OG73 (L1) : ensemble de cases (`Fill` cible `cells`) : posé, réécrit sur place (id gardé), annulé, relu, exporté en PDF.
+  {
+    const f = join(dir, "cases.roomboard");
+    const carre = (x) => [x, 0, x + 40, 0, x + 40, 40, x, 40];
+    const cases = (id, rings) => ({ type: "Fill", page: "$page:0", target: { kind: "cells", id, rings }, color: "#dc2626" });
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(cases(null, [carre(0), carre(40)]), { op: "state" }));
+    const fills = (r, k) => (r.lignes[k]?.state?.pages?.[0]?.elements ?? []).filter((e) => e.kind === "fill");
+    const un = fills(neuf, 1);
+    verifie("OG73 : Fill cells : un fill cells rouge de 2 cases (w 80)", neuf.code === 0 && un.length === 1 && un[0].fill?.cells === true && un[0].fill?.color === "#dc2626" && un[0].fill?.w === 80, neuf.brut);
+    const id = un[0].id;
+    const re = cli(["run", f, "--save", "--ops", "-"], lignesOps(cases(id, [carre(0), carre(40), carre(80)]), { op: "state" }, { op: "undo" }, { op: "state" }));
+    verifie("OG73 : réécriture à 3 cases : même id, w 120", re.code === 0 && fills(re, 1).length === 1 && fills(re, 1)[0].id === id && fills(re, 1)[0].fill.w === 120, re.brut);
+    verifie("OG73 : undo en une étape : retour à 2 cases (w 80)", fills(re, 3).length === 1 && fills(re, 3)[0].fill.w === 80, re.brut);
+    const relu = etat(f).pages[0].elements.filter((e) => e.kind === "fill");
+    verifie("OG73 : relecture : cells true gardé", relu.length === 1 && relu[0].fill.cells === true && relu[0].id === id, JSON.stringify(relu));
+    const pdf = join(dir, "cases.pdf");
+    const ex = cli(["export", f, pdf]);
+    verifie("OG73 : export cases.pdf : code 0, kind pdf, stderr vide", ex.code === 0 && ex.lignes[0]?.kind === "pdf" && ex.stderr === "", ex.brut);
+    const sans = cli(["run", f, "--ops", "-"], lignesOps({ type: "Fill", page: "$page:0", target: { kind: "cells", id: null, rings: [carre(0)] } }));
+    verifie("OG73 : Fill cells sans couleur : code 1", sans.code === 1, sans.brut);
+    console.log("OG73 : cases coloriées");
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);

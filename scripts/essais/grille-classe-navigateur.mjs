@@ -1,0 +1,333 @@
+#!/usr/bin/env node
+// Essai OG73 « Outils de la grille en classe » au navigateur (cadrage D37 à D39, S1, S2) : le Pot colorie des cases de la
+// grille du Créateur (carreaux, isométrique, points), au doigt (événements tactiles du protocole : touchStart, touchMove,
+// touchEnd) puis au clavier (Tab jusqu'au bouton Pot, Entrée, flèches, Espace), SANS `blur()` (D39). Application construite
+// (apps/web/dist) servie en local avec la CSP de la coque, Chromium headless, mode repli. Joué deux fois : desktop 1 280 × 900,
+// iPad portrait 820 × 1 180.
+// Structure par scénarios : `scenario` ouvre une page par grille et appelle `s1(ctx)`, `s2(ctx)` ; les lots suivants ajoutent
+// `s3`, `s4`, `s5` (une ligne `ok — … S<n>` par scénario). `ctx = { page, cdp, tag, tmp, node, pitch, key, lire, check, shot, … }`.
+// Les anneaux d'un ensemble de cases ne sont pas dans `roomboard state` : on lit la boîte de l'ensemble (`fill.w`, `fill.h`,
+// transform) et la couleur du pixel au centre des cases ; les anneaux eux-mêmes sont couverts par engine/cell-sets.test.ts.
+// Lancé par scripts/verifier.sh --e2e, sans option de capture.
+// Usage : node scripts/essais/grille-classe-navigateur.mjs [--captures]
+//   --captures : captures 2x dans docs/design/captures/grille-outils-de-classe/ (desktop et ipad-820).
+// Code de sortie : 0 réussi, 1 échec, 2 outil absent.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
+import { attr, BIN, newPage, pixelAt, saved, tapAt, useTool, waitAttr } from "./gestes.mjs";
+
+const LABEL = "grille classe (OG73)";
+const OUT = join(ROOT, "docs", "design", "captures", "grille-outils-de-classe");
+const SIZES = [
+  ["desktop", { width: 1280, height: 900 }],
+  ["ipad-820", { width: 820, height: 1180 }],
+];
+const SPACING = 80;
+const RED = "#dc2626";
+const TRIANGLE_H = SPACING * (Math.sqrt(3) / 2);
+
+const captures = process.argv.slice(2).includes("--captures");
+
+const check = (cond, msg) => {
+  if (!cond) throw new Echec(msg);
+  console.log(`ok — ${msg}`);
+};
+const lire = (k, v) => console.log(`Lire : ${k}=${v}`);
+const near = (a, b, tol = 3) => Math.abs(a - b) <= tol;
+
+/** Ensembles de cases du fichier relu : `fill` marqués `cells`, avec leur boîte (monde). */
+const sets = (els) => els.filter((e) => e.kind === "fill" && e.fill?.cells === true);
+const box = (e) => (e === undefined ? "absent" : `${e.fill.w}x${e.fill.h}@${e.transform[4]},${e.transform[5]}`);
+/** Fond de la page 0 d'un fichier enregistré. */
+function pageBackground(file) {
+  const r = spawnSync("node", [BIN, "state", file], { encoding: "utf8" });
+  if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status} ${r.stderr}`);
+  return JSON.parse(r.stdout.split("\n").find((l) => l !== "")).pages[0].page.background;
+}
+
+/** Nœud (i, j) de la grille en px de la scène, d'après `#stage[data-camera]` (zoom, tx, ty) : monde = nœud × pas. */
+async function grid(page) {
+  const [zoom, tx, ty] = (await attr(page, "data-camera")).split(",").map(Number);
+  const pitch = zoom * SPACING;
+  const node = ([i, j]) => [Math.round(tx + i * pitch), Math.round(ty + j * pitch)];
+  return { pitch, node };
+}
+
+/** Doigt posé en `pts[0]`, glissé de point en point (touchMove interpolés), puis levé. */
+async function glide(page, cdp, pts, steps = 6) {
+  const b = await stageBox(page);
+  const at = ([x, y]) => ({ x: Math.round(b.x + x), y: Math.round(b.y + y) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(pts[0])] });
+  for (let k = 1; k < pts.length; k++) {
+    for (let s = 1; s <= steps; s++) {
+      const p = [pts[k - 1][0] + ((pts[k][0] - pts[k - 1][0]) * s) / steps, pts[k - 1][1] + ((pts[k][1] - pts[k - 1][1]) * s) / steps];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(p)] });
+    }
+  }
+  await frames(page);
+  await page.waitForTimeout(150);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(400); // un tap qui suit tout de suite un contact du protocole est perdu
+  await frames(page);
+}
+const tapStage = async (page, [x, y]) => {
+  const b = await stageBox(page);
+  await tapAt(page, b.x + x, b.y + y);
+  await page.waitForTimeout(350);
+};
+const tapButton = async (page, sel) => {
+  const b = await page.locator(sel).first().boundingBox();
+  if (!b) throw new Echec(`absent : ${sel}`);
+  await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(350);
+};
+/** Clavier, comme un utilisateur : Tab jusqu'au bouton `data-item` voulu (60 essais au plus). Rend le nombre de Tab. */
+async function tabTo(page, id) {
+  for (let n = 1; n <= 60; n++) {
+    await page.keyboard.press("Tab");
+    if ((await page.evaluate(() => document.activeElement?.dataset?.item ?? "")) === id) return n;
+  }
+  throw new Echec(`Tab : le bouton « ${id} » n'a pas pris le focus en 60 essais`);
+}
+const onStage = (page) => page.evaluate(() => document.activeElement?.tagName === "MAIN" && document.activeElement.classList.contains("rb-stages"));
+
+/** Créateur de grille : `kind`, pas de 80, aimant allumé d'office. */
+async function setGrid(page, kind) {
+  await page.keyboard.press("Control+Shift+Quote");
+  await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
+  await page.click(`#grille [data-grille="kind"] [data-choice="${kind}"]`);
+  await page.fill('#grille [data-grille="spacing"]', String(SPACING));
+  await frames(page);
+  await page.focus('#grille [data-grille="kind"] [aria-checked="true"]');
+  await page.keyboard.press("Enter");
+  await frames(page);
+  await frames(page);
+}
+
+/** Une page neuve avec la grille `kind` et le Pot rouge pris au doigt ; rend le contexte des scénarios. */
+async function open(browser, base, tag, size, tmp, kind) {
+  const o = await newPage(browser, base, { scale: captures ? 2 : 1, size });
+  const { page } = o;
+  await setGrid(page, kind);
+  const { pitch, node } = await grid(page);
+  await useTool(page, "doigt", "fill");
+  await waitAttr(page, "data-tool", "fill");
+  await tapButton(page, 'button[data-preset="rouge"]');
+  // Les îlots (outils, pages, options) couvrent des bords de la scène : les cases se prennent dans une colonne libre, à leur droite.
+  const free = (l) =>
+    page.evaluate(
+      (pts) => pts.every(([x, y]) => { const e = document.elementFromPoint(x, y); return e !== null && e.closest(".rb-island, [data-options], [data-toolbar]") === null; }),
+      Array.from({ length: 9 * 9 }, (_, k) => node([l + (k % 9) + 0.5, 1 + Math.floor(k / 9) + 0.5])),
+    );
+  let left = 1;
+  while (left < 40 && !(await free(left))) left++;
+  const key = (k) => k.replace(/^(S\d)\./, `$1.${tag}.`);
+  const shot = async (name) => {
+    if (!captures) return;
+    mkdirSync(OUT, { recursive: true });
+    const file = join(OUT, `${name}-${tag}.png`);
+    await page.screenshot({ path: file });
+    console.log(`capture : ${file}`);
+  };
+  const read = async (name) => {
+    const s = await saved(page, tmp, `${tag}-${kind}-${name}.roomboard`);
+    return { ...s, sets: sets(s.elements) };
+  };
+  return { ...o, tag, tmp, kind, pitch, node, left, key, lire, check, shot, read, size };
+}
+
+/** S1 — carreaux : toucher, glisser, vider, annuler (doigt) puis une case au clavier. */
+async function s1(ctx) {
+  const { page, cdp, tag, node, pitch, left, key, shot, read } = ctx;
+  const cell = (di, j) => node([left + di + 0.5, j + 0.5]);
+  const red = async (di, j) => {
+    const px = await pixelAt(page, ...cell(di, j));
+    return px[0] > 180 && px[1] < 90 && px[2] < 90;
+  };
+  lire(key("S1.pitch"), pitch.toFixed(1));
+  check(pitch >= 20, `S1 ${tag} : pas de grille de ${pitch.toFixed(1)} px à l'écran (≥ 20)`);
+  await shot("avant-pot");
+
+  await tapStage(page, cell(0, 1));
+  let s = await read("toucher");
+  lire(key("S1.toucher"), box(s.sets[0]));
+  check(s.sets.length === 1 && s.sets[0].fill.color === RED && near(s.sets[0].fill.w, SPACING) && near(s.sets[0].fill.h, SPACING), `S1 ${tag} : toucher une case : un ensemble rouge d'une case`);
+  check(await red(0, 1), `S1 ${tag} : la case touchée est rouge à l'écran`);
+
+  await glide(page, cdp, [cell(1, 1), cell(4, 1)]);
+  s = await read("glisser");
+  lire(key("S1.glisser"), box(s.sets[0]));
+  check(s.sets.length === 1 && near(s.sets[0].fill.w, 5 * SPACING) && near(s.sets[0].fill.h, SPACING), `S1 ${tag} : glisser sur 4 cases : le même ensemble, 5 cases de large`);
+  check((await red(2, 1)) && !(await red(6, 1)), `S1 ${tag} : cases rouges sous les lignes, la case d'après reste vide`);
+  await shot("apres-pot");
+
+  await tapStage(page, cell(4, 1));
+  s = await read("vider");
+  lire(key("S1.vider"), box(s.sets[0]));
+  check(s.sets.length === 1 && near(s.sets[0].fill.w, 4 * SPACING) && !(await red(4, 1)), `S1 ${tag} : toucher une case rouge la vide`);
+
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("annule-vider");
+  check(s.sets.length === 1 && near(s.sets[0].fill.w, 5 * SPACING), `S1 ${tag} : Ctrl+Z rend la case vidée`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("annule-glisser");
+  check(s.sets.length === 1 && near(s.sets[0].fill.w, SPACING), `S1 ${tag} : Ctrl+Z suivant : le glisser revient en entier, d'un coup`);
+  await page.keyboard.press("Control+y");
+  await frames(page);
+  s = await read("final");
+  lire(key("S1.final"), box(s.sets[0]));
+  check(s.sets.length === 1 && s.elements.length === 1 && s.elements[0].kind === "fill" && s.sets[0].fill.color === RED && near(s.sets[0].fill.w, 5 * SPACING), `S1 ${tag} : enregistré puis relu : un seul ensemble rouge, rang 0, 5 cases`);
+
+  // Clavier : Tab jusqu'au Pot, Entrée, la scène prend le focus ; flèches, Espace colorie, Espace revide (même état qu'avant).
+  await useTool(page, "doigt", "select");
+  await waitAttr(page, "data-tool", "select");
+  const avant = box((await read("clavier-avant")).sets[0]);
+  const n = await tabTo(page, "fill");
+  lire(key("S1.tab"), n);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  await waitAttr(page, "data-tool", "fill");
+  const focus = await onStage(page);
+  lire(key("S1.focus"), focus ? "main" : "autre");
+  check(focus, `S1 ${tag} : Tab puis Entrée sur le Pot : le focus passe à la scène (main.rb-stages)`);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await frames(page);
+  await shot("clavier-curseur");
+  await page.keyboard.press("Space");
+  await frames(page);
+  s = await read("clavier-colorie");
+  const colorie = box(s.sets[0]);
+  lire(key("S1.clavier"), `${avant} -> ${colorie}`);
+  check(s.sets.length === 1 && colorie !== avant, `S1 ${tag} : au clavier, Espace change l'ensemble (${avant} -> ${colorie})`);
+  await page.keyboard.press("Space");
+  await frames(page);
+  s = await read("clavier-revide");
+  check(s.sets.length === 1 && box(s.sets[0]) === avant, `S1 ${tag} : Espace de nouveau : l'ensemble revient à l'état d'avant`);
+}
+
+/** S2 — autres grilles : isométrique (triangles, bande, clavier), points (carrés de 4 points, Aimant coupé : fond de page). */
+async function s2(ctx0) {
+  const { browser, base, tag, size, tmp } = ctx0;
+  const iso = await open(browser, base, tag, size, tmp, "isometric");
+  {
+    const { page, cdp, node, left, key, shot, read } = iso;
+    await shot("avant-iso");
+    await tapStage(page, node([left + 1.2, 2.3]));
+    let s = await read("toucher");
+    lire(key("S2.iso.toucher"), box(s.sets[0]));
+    check(s.sets.length === 1 && [s.sets[0].fill.w, s.sets[0].fill.h].sort((p, q) => p - q).every((v, i) => near(v, [TRIANGLE_H, SPACING][i], 4)), `S2 ${tag} : isométrique, toucher : un triangle (${box(s.sets[0])})`);
+    await glide(page, cdp, [node([left + 0.5, 5.3]), node([left + 3.5, 5.3])]);
+    s = await read("glisser");
+    lire(key("S2.iso.glisser"), box(s.sets[0]));
+    check(s.sets.length === 1 && s.sets[0].fill.w * s.sets[0].fill.h > 3 * SPACING * TRIANGLE_H, `S2 ${tag} : isométrique, glisser : une bande de triangles (${box(s.sets[0])})`);
+    await shot("apres-iso");
+    await useTool(page, "doigt", "select");
+    await waitAttr(page, "data-tool", "select");
+    const avant = box(s.sets[0]);
+    await tabTo(page, "fill");
+    await page.keyboard.press("Enter");
+    await frames(page);
+    await waitAttr(page, "data-tool", "fill");
+    for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+    await frames(page);
+    s = await read("clavier");
+    check(s.sets.length === 1 && box(s.sets[0]) !== avant, `S2 ${tag} : isométrique, flèches puis Espace : une case de plus ou de moins (${avant} -> ${box(s.sets[0])})`);
+  }
+  await iso.ctx.close();
+
+  const dots = await open(browser, base, tag, size, tmp, "dots");
+  {
+    const { page, node, left, key, shot, read } = dots;
+    await tapStage(page, node([left + 1.5, 2.5]));
+    let s = await read("toucher");
+    lire(key("S2.points.toucher"), box(s.sets[0]));
+    check(s.sets.length === 1 && near(s.sets[0].fill.w, SPACING) && near(s.sets[0].fill.h, SPACING), `S2 ${tag} : points, toucher : un carré entre 4 points`);
+    const magnet = page.locator("button[data-magnet]").first();
+    const mb = await magnet.boundingBox();
+    lire(key("S2.aimant"), mb === null ? "absent" : `${Math.round(mb.width)}x${Math.round(mb.height)}`);
+    check(mb !== null && mb.width >= 48 && mb.height >= 48, `S2 ${tag} : le bouton Aimant de la rangée du Pot fait au moins 48 px`);
+    await tapButton(page, "button[data-magnet]");
+    check((await magnet.getAttribute("aria-pressed")) === "false", `S2 ${tag} : un toucher coupe l'Aimant`);
+    await tapStage(page, node([left + 4.5, 6.5]));
+    s = await read("fond");
+    const bg = pageBackground(s.file);
+    lire(key("S2.fond"), bg);
+    check(bg === RED && s.sets.length === 1, `S2 ${tag} : Aimant coupé, toucher le vide : le fond de la page devient rouge, aucun ensemble de plus`);
+    await shot("apres-points-aimant-coupe");
+  }
+  await dots.ctx.close();
+}
+
+/** Aide : la section « Outils de la grille » est lisible, sans mot interdit (OH6). */
+async function aide(ctx) {
+  const { page, tag, shot } = ctx;
+  await clickItem(page, "help");
+  await page.waitForSelector('[data-panel="aide"] [data-grid-gestures]', { state: "visible", timeout: 15000 });
+  const text = (await page.locator("[data-grid-gestures]").innerText()).replace(/\s+/g, " ");
+  lire(`S2.${tag}.aide`, text);
+  check(text.toLowerCase().includes("outils de la grille") && text.includes("Colorier des cases"), `S2 ${tag} : l'Aide montre « Outils de la grille » et « Colorier des cases »`);
+  const interdits = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
+  const visibles = [text, (await page.locator("button[data-magnet]").first().getAttribute("aria-label").catch(() => "")) ?? ""].join(" ");
+  const pris = interdits.filter((m) => new RegExp(`(?<![\\p{L}])(?:${m.forme})(?![\\p{L}])`, "iu").test(visibles)).map((m) => m.mot);
+  check(pris.length === 0, `S2 ${tag} : textes neufs sans mot interdit${pris.length > 0 ? ` (${pris.join(", ")})` : ""}`);
+  await page.locator("[data-grid-gestures]").scrollIntoViewIfNeeded();
+  await shot("aide");
+}
+
+/** Un jeu de scénarios par taille d'écran ; les lots suivants ajoutent `s3`, `s4`, `s5` ici. */
+async function scenario(browser, base, tag, size, tmp) {
+  const ctx = await open(browser, base, tag, size, tmp, "squares");
+  Object.assign(ctx, { browser, base });
+  await s1(ctx);
+  await aide(ctx);
+  await s2(ctx);
+  check(ctx.errors.length === 0, `${tag} : aucune erreur dans la page${ctx.errors.length > 0 ? ` : ${ctx.errors.join(" | ")}` : ""}`);
+  await ctx.ctx.close();
+}
+
+async function main() {
+  console.log(`sha ${gitSha()}`);
+  if (!existsSync(join(DIST, "index.html"))) {
+    console.error(`${LABEL} : ÉCHEC — ${DIST}/index.html absent : lancer d'abord scripts/verifier.sh`);
+    return 1;
+  }
+  const pw = await loadPlaywright();
+  if (!pw) {
+    console.error(`${LABEL} : outil absent — Playwright introuvable`);
+    return 2;
+  }
+  const server = await serve({ headers: { "Content-Security-Policy": coqueCsp() }, dist: DIST });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const tmp = mkdtempSync(join(tmpdir(), "og73-classe-"));
+  let browser = null;
+  try {
+    try {
+      browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
+    } catch (e) {
+      console.error(`${LABEL} : outil absent — Chromium : ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+      return 2;
+    }
+    for (const [tag, size] of SIZES) await scenario(browser, base, tag, size, tmp);
+    console.log(`${LABEL} : OK`);
+    return 0;
+  } catch (e) {
+    console.error(`${LABEL} : ÉCHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
+    return 1;
+  } finally {
+    await browser?.close();
+    server.close();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+process.exitCode = await main();
