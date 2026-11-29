@@ -56,6 +56,8 @@ export function withFonts(pages: readonly BoardListPage[], fonts: readonly PdfFo
     chosen.set(f.family, c.font);
     if (c.replaced) lines.push(fontReplacedMessage(f.family, c.font, c.same));
   }
+  // Aucune police changée (la CLI, un poste qui a les polices) : pas de copie du document.
+  if ([...chosen].every(([from, to]) => to === from)) return { pages: [...pages], lines };
   const span = (sp: TextSpan): TextSpan => {
     const from = sp.attrs.font;
     if (from === undefined || !chosen.has(from)) return sp;
