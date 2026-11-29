@@ -13,7 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
-import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { DIAPOS, pdfDense, pdfDiapos, pdfPolices, pdfScan } from "./fabriques/pdf.mjs";
 
 const LABEL = "OG99 PDF modifiable";
@@ -84,8 +84,7 @@ async function scenario(page, url, { tmp, report }) {
     await (await dl).saveAs(file);
     return file;
   };
-  const measures = () =>
-    page.evaluate(() => performance.getEntriesByType("measure").filter((m) => /^pdf-(extraction|pose) p\d+$/.test(m.name)).map((m) => ({ name: m.name, ms: Math.round(m.duration) })));
+  const measures = () => pdfMeasures(page);
   /** Attend les `n` poses relevées (la pose des pages suit louverture de longlet, D26). */
   const waitPoses = (n) =>
     page.waitForFunction((n) => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length >= n, n, { timeout: 60000 }).catch(() => {

@@ -152,16 +152,17 @@ export async function installerCoqueSimulee(context, page, o) {
       ecoutes.add(event);
       return { valeur: null };
     },
-    // plugin-dialog 2.8.4 : `message` sert aussi `ask` (boutons `YesNo` ou `OkCancelCustom`) ; réponse : premier bouton.
+    // plugin-dialog 2.8.4 (dist-js/index.js:127, :176-186) : `message` sert aussi `ask` (boutons `YesNo` ou
+    // `OkCancelCustom`) ; réponse : premier bouton, que `ask` compare à son libellé « oui ».
     "plugin:dialog|message": ({ message, buttons }) => {
       messages.push(String(message));
       if (buttons === "YesNo") return { valeur: "Yes" };
       if (buttons !== null && typeof buttons === "object" && Array.isArray(buttons.OkCancelCustom)) return { valeur: buttons.OkCancelCustom[0] };
       return { valeur: "Ok" };
     },
-    // plugin-dialog 2.8.4 `save` : le fichier proposé, rangé dans `o.dir`.
+    // plugin-dialog 2.8.4 `save` (dist-js/index.js:124) : le fichier proposé, rangé dans `o.dir`.
     "plugin:dialog|save": ({ options }) => ({ valeur: join(o.dir, basename(String(options?.defaultPath ?? "sans-nom.roomboard"))) }),
-    // plugin-fs 2.7.1 `writeFile` : corps brut, chemin encodé dans l'en-tête `path`.
+    // plugin-fs 2.7.1 `writeFile` (dist-js/index.js:754-759) : corps brut, chemin encodé dans l'en-tête `path`.
     "plugin:fs|write_file": (args, headers) => {
       const path = decodeURIComponent(headers?.path ?? "");
       writeFileSync(path, Buffer.from(args.__octets ?? "", "base64"));
@@ -179,8 +180,9 @@ export async function installerCoqueSimulee(context, page, o) {
     commandes.add(cmd);
     const f = Object.hasOwn(table, cmd) ? table[cmd] : undefined;
     if (f === undefined) {
-      // ROUGE (patron `mockIPC`, mocks.js:127-133, gardé pour voir l'essai échouer) : réponse générique, rien relevé.
-      return { valeur: undefined };
+      // H2-8 : jamais de réponse générique (patron `mockIPC`, mocks.js:127-133) ; refus avec le nom, relevé.
+      inconnues.push(cmd);
+      return { erreur: `coque simulée : commande inconnue ${cmd}` };
     }
     try {
       return await f(args ?? {}, headers);
