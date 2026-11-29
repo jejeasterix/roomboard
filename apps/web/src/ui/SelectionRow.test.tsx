@@ -38,3 +38,13 @@ describe("rangée Sélection (OG41, D22)", () => {
     expect(selection).toHaveBeenCalledWith("paste");
   });
 });
+
+describe("rangée Sélection — Symétrique, Cacher (OG73 T15)", () => {
+  it("OG73 T15 : Symétrique et Cacher ont quitté la rangée pour la barre d'objet (OG41) : aucun bouton, même permis", () => {
+    const { container, setView } = setup({ ...base, selection: ["a"], selectionUnits: 1, mirrorable: true, hideable: true, canPaste: true });
+    expect(container.querySelector('[data-selection-action="mirror"]')).toBeNull();
+    expect(container.querySelector('[data-selection-action="hide"]')).toBeNull();
+    setView({ ...base, mirrorable: true, hideable: true, canPaste: true });
+    expect([...container.querySelectorAll("[data-selection-action]")].map((b) => b.getAttribute("data-selection-action"))).toEqual(["paste"]);
+  });
+});

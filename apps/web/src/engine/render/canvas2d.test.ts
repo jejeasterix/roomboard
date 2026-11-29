@@ -14,6 +14,7 @@ import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FI
 import { cellTextFrame } from "../table-geom";
 import { layoutRich, offsetAt, type RichLine } from "../text-layout";
 import { asCtx, FakeCtx } from "./fake-ctx";
+import { TRACE_RING_COLOR } from "./trace-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
 import { headWings } from "./sketch";
 import type { ImageSource } from "./image-cache";
@@ -533,6 +534,70 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     const fresh = new FakeCtx();
     new Canvas2DRenderer(asCtx(fresh), null, doc).drawScene({ id: p, elementIds: [] }, IDENTITY, new Set());
     expect(fresh.log.filter((l) => l.startsWith("stroke"))).toEqual([]);
+  });
+
+  const og73Doc = () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    const rect = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    const cells = doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" }).ids[0] ?? "";
+    doc.apply({ type: "Restack", ids: [cells], to: 1 });
+    doc.apply({ type: "SetGrid", page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")]) });
+    return { doc, p, rect, cells };
+  };
+  it("OG73 (D13) : cases coloriées avant la grille et avant les formes, même remontées au sommet ; zone C8 : à son rang", () => {
+    const { doc, p, rect, cells } = og73Doc();
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    r.drawScene({ id: p, elementIds: doc.elementIds(p) }, IDENTITY, new Set());
+    const log = scene.log.filter((l) => l === "fill #dc2626" || l.startsWith("stroke"));
+    expect(log).toEqual(["fill #dc2626", "stroke #7b68ee 1", "stroke #000000 4"]);
+    expect(doc.elementIds(p)).toEqual([rect, cells]);
+  });
+  it("OG73 (D13) : export (paintContent) : même ordre", () => {
+    const { doc, p } = og73Doc();
+    const out = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc, { makePath: () => new FakePath() as unknown as Path2D });
+    r.paintContent(asCtx(out), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 800, y1: 600 }, 1);
+    const log = out.log.filter((l) => l === "fill #dc2626" || l.startsWith("stroke"));
+    expect(log).toEqual(["fill #dc2626", "stroke #7b68ee 1", "stroke #000000 4"]);
+  });
+  it("OG73 (D9, D14) : aperçu des cases visées et curseur de case peints dans le calque d'édition", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc);
+    r.resize(800, 600, 1);
+    const cells = { color: "#16a34a", rings: [[0, 0, 40, 0, 40, 40, 0, 40]], cursor: [40, 0, 80, 0, 80, 40, 40, 40] };
+    r.drawScene({ id: p, elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, cells });
+    const i = scene.log.indexOf("fill #16a34a");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(scene.log.indexOf("stroke #6044EB 2")).toBeGreaterThan(i);
+  });
+  it("OG73 (D9) : « Aucune » : contour en tirets, sans remplissage", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, doc);
+    r.resize(800, 600, 1);
+    r.drawScene({ id: p, elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, cells: { color: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40]], cursor: null } });
+    expect(scene.log).toContain("setLineDash 4,4");
+    expect(scene.log).toContain(`stroke ${SELECTION_COLOR} 1`);
+  });
+  it("OG73 : un ensemble de cases saute paintElement mais garde ses badges de lien et de copie", () => {
+    const { doc, p, cells } = og73Doc();
+    const asked: string[][] = [];
+    const src = Object.create(doc, {
+      element: { value: (id: string) => { const e = doc.element(id); return e && id === cells ? ({ ...e, look: { link: "x", dragCopy: true } } as unknown as typeof e) : e; } },
+      bounds: { value: (ids: string[]) => { asked.push(ids); return null; } },
+    }) as typeof doc;
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    r.drawScene({ id: p, elementIds: [cells] }, IDENTITY, new Set());
+    expect(scene.log.filter((l) => l === "fill #dc2626")).toHaveLength(1);
+    expect(asked.filter((a) => a[0] === cells)).toHaveLength(2);
   });
 });
 
@@ -1229,6 +1294,23 @@ describe("Canvas2DRenderer — badge de copie (OG23, T11)", () => {
   });
   it("badge de copie absent à l'export", () => {
     expect(paint(true)).not.toContain("fill #ffffff");
+  });
+  it("OG73 badge : copyBadges peint le badge copie d'un objet sans dragCopy, une seule fois s'il l'a déjà", () => {
+    const count = (el: ElementView, badges: readonly string[], forExport = false): number => {
+      const scene = new FakeCtx();
+      const src: SceneSource = { element: (id) => (id === "c" ? el : null), outline: () => null, bounds: () => ({ x0: 100, y0: 120, x1: 300, y1: 220 }) };
+      const r = new Canvas2DRenderer(asCtx(scene), null, src, { forExport });
+      r.resize(400, 300, 1);
+      r.drawScene({ id: "p", elementIds: ["c"] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, copyBadges: badges });
+      return scene.log.filter((l) => l === "fill #ffffff").length;
+    };
+    const plain: ElementView = { ...copyable, look: {} };
+    const none = count(plain, []);
+    const once = count(copyable, []);
+    expect(once).toBeGreaterThan(none);
+    expect(count(plain, ["c"])).toBe(once);
+    expect(count(copyable, ["c"])).toBe(once);
+    expect(count(plain, ["c"], true)).toBe(none);
   });
 });
 
@@ -1927,6 +2009,23 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, trace: { ring: { x: 10, y: 20, r: 12 }, witness: null, halo: null, elastic: null } });
     expect(c.arcs).toContainEqual([10, 20, 12]);
+  });
+  it("OG73 axe : overlay.axis tracé, 2 px écran, TRACE_RING_COLOR", () => {
+    class AxisCtx extends PathCtx {
+      override stroke(): void {
+        super.stroke();
+        const me = this as unknown as { strokeStyle: unknown; lineWidth: unknown };
+        this.calls.push(`styled ${String(me.strokeStyle)} ${String(me.lineWidth)}`);
+      }
+    }
+    const c = new AxisCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, axis: [280, -100, 280, 400] });
+    const i = c.calls.indexOf("move 280,-100");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(c.calls[i + 1]).toBe("line 280,400");
+    expect(c.calls.slice(i)).toContain(`styled ${TRACE_RING_COLOR} 1`);
   });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();

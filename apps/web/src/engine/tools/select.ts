@@ -11,16 +11,20 @@
  * personnalisation-3 (DA3) : glisser vers une case par `cell-drop.ts`, 4 points d'appel.
  */
 import type { Bounds, LinkDir, Matrix, ShapeElement, ElementView } from "../../core/api";
-import { planRotate, reachOfKind, rotationOf, type ArrangeMember } from "../../core/arrange";
+import { mirrorPlan, planRotate, reachOfKind, rotationOf, type ArrangeMember } from "../../core/arrange";
 import { elbowedOf } from "../../core/look";
 import { IDENTITY_MATRIX, isBoxShape, isClosedShape, isSegment } from "../../core/shapes";
-import { screenToWorld } from "../camera";
+import { screenToWorld, worldToScreen } from "../camera";
+import { editAction, enterAction, nudgeKey } from "../input/keys";
+import type { TraceHud } from "../../ui/trace-hud";
+import { AXIS_MESSAGE, AXIS_REACH_PX, AXIS_REACH_TOUCH_PX, axisLinesOf, hasAxisLines, mirrorMembers, nearestAxis, stepAxis, type Axis, type AxisLines } from "./mirror";
+import type { Dir } from "./grid-walk";
 import type { CloseReason } from "../input/gesture";
 import { isDoubleTap, type Tap } from "../input/double-tap";
 import type { InputSample } from "../input/sampler";
 import { dragCopyOf } from "../../core/look";
 import { BOUND_DRAG_PX, dragLine, linkHandles, linkedCopy, pickHandle, pickLink, pointHandles, worldPoints, type DraggedLine, type PointHit } from "./line-points";
-import { EMPTY_OVERLAY, type EditOverlay, type ShapePreview } from "../render/overlay";
+import { EMPTY_OVERLAY, type EditOverlay, type GhostView, type ShapePreview } from "../render/overlay";
 import {
   HANDLE_GRAB_PX,
   handlePoint,
@@ -41,6 +45,7 @@ import { expandToGroups, keepWholeGroups, viewsOf, type GroupedView } from "../g
 import { cellContent, cellLook, tableAt } from "../table-geom";
 import type { LivePart, SelectionTool, ToolContext } from "./tool";
 import { magnetOn, magnetResize } from "./magnet";
+import { HOLD_MS, HOLD_SLOP } from "./table";
 
 export const SELECT_TOL_PX = 6;
 export const DRAG_THRESHOLD_PX = 2;
@@ -83,6 +88,9 @@ interface Drag {
   readonly pivot?: readonly [number, number];
   readonly angle0?: number;
   readonly members?: readonly ArrangeMember[];
+  /** OG73 (L2) : minuteur de l'appui long qui arme la copie (doigt, stylet) ; `armed` : copie armée. */
+  hold?: ReturnType<typeof setTimeout> | null;
+  armed?: boolean;
   readonly t: number;
   readonly sx: number;
   readonly sy: number;
@@ -132,8 +140,69 @@ function grabbedHandle(frame: Bounds, x: number, y: number, zoom: number): Handl
 
 const pointerTypeOf = (s: InputSample): string | undefined => (s as { readonly pointerType?: string }).pointerType;
 
-export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): SelectionTool {
+/** OG73 (D23, D25) : mode Axe ouvert : lignes candidates (sur `rect`), boîte de la sélection, axe visé, fantômes lus
+ *  une fois par axe, pointeur du toucher en cours. */
+interface Mirror {
+  readonly lines: AxisLines;
+  readonly box: Bounds;
+  readonly rect: Bounds;
+  axis: Axis | null;
+  plan: { readonly key: string; readonly ghosts: readonly GhostView[] } | null;
+  pointerId: number | null;
+}
+
+/** OG73 (D23) : lignes candidates lues autour de la sélection, à cette distance (px d'écran). */
+const AXIS_SPAN_PX = 2000;
+
+export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud): SelectionTool {
   let selection: string[] = [];
+  let mirror: Mirror | null = null;
+  const exitMirror = (): void => {
+    if (mirror === null) return;
+    mirror = null;
+    hud?.hide();
+    ctx.requestFrame?.();
+  };
+  const openMirror = (): boolean => {
+    if (selection.length === 0) return false;
+    const grid = ctx.doc.page(ctx.page())?.grid ?? null;
+    if (!hasAxisLines(grid)) return false;
+    const box = ctx.doc.bounds(selection);
+    if (box === null) return false;
+    const cam = ctx.camera();
+    const pad = AXIS_SPAN_PX / cam.zoom;
+    const rect = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
+    const lines = axisLinesOf(grid, rect);
+    if (lines.v.length === 0 && lines.h.length === 0) return false;
+    mirror = { lines, box, rect, axis: null, plan: null, pointerId: null };
+    hud?.show({ at: null, canFinish: false, canRemove: false, label: { text: AXIS_MESSAGE, at: worldToScreen(cam, (box.x0 + box.x1) / 2, box.y0) } });
+    ctx.requestFrame?.();
+    return true;
+  };
+  /** Sort du mode, puis écrit la symétrique si un axe est visé (le moteur choisit la copie). */
+  const writeMirror = (): void => {
+    const axis = mirror?.axis ?? null;
+    const ids = [...selection];
+    exitMirror();
+    if (axis === null || ctx.reflect?.(ids, axis) !== true) ctx.stateChanged?.();
+  };
+  const aimMirror = (m: Mirror, s: InputSample): void => {
+    const [x, y] = screenToWorld(ctx.camera(), s.x, s.y);
+    const reach = (ctx.pointerType?.() === "touch" ? AXIS_REACH_TOUCH_PX : AXIS_REACH_PX) / ctx.camera().zoom;
+    const next = nearestAxis(m.lines, x, y, reach);
+    if (JSON.stringify(next) !== JSON.stringify(m.axis)) {
+      m.axis = next;
+      ctx.requestFrame?.();
+    }
+  };
+  const mirrorGhosts = (m: Mirror): readonly GhostView[] => {
+    if (m.axis === null) return [];
+    const key = JSON.stringify(m.axis);
+    if (m.plan?.key !== key) {
+      m.plan = { key, ghosts: mirrorPlan([{ members: mirrorMembers(ctx.doc, selection) }], m.axis).map(([id, matrix]) => ({ id, matrix })) };
+    }
+    return m.plan.ghosts;
+  };
   let drag: Drag | null = null;
   let lastTap: (Tap & { id: string }) | null = null;
   let first: InputSample | null = null;
@@ -157,6 +226,10 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
    *  s'efface (Alt+Maj+↑ le garde), les trois autres restent ; sans la propriété, les quatre « + ». */
   const nodeLinks = (frame: Bounds, zoom: number) =>
     hasDragCopy(selection) ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
+  const stopHold = (d: Drag): void => {
+    if (d.hold) clearTimeout(d.hold);
+    d.hold = null;
+  };
   const moved = (d: Drag): boolean => Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= (d.bound ? BOUND_DRAG_PX : DRAG_THRESHOLD_PX);
 
   /** OG33 : poignée de rotation et poignées de taille, lues une fois par version du document et par sélection (D28). */
@@ -272,6 +345,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
     begin(pointerId, samples) {
       const s = samples[0];
       if (drag !== null || !s) return;
+      // OG73 (D23) : en mode Axe, un toucher vise la ligne la plus proche, même sur la sélection ; la sélection reste.
+      if (mirror !== null) {
+        if (mirror.pointerId !== null) return;
+        mirror.pointerId = pointerId;
+        aimMirror(mirror, s);
+        return;
+      }
       first = s;
       selBefore = selection;
       const [x, y] = world(s);
@@ -338,6 +418,17 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
         if (!selection.includes(hit)) selection = unit;
         const sel = one();
         startDrag(pointerId, hasDragCopy(selection) ? "copy" : "move", x, y, { bound: isLine(sel) && !!(sel.shape.start || sel.shape.end), target: hit, touch });
+        // OG73 (L2) : appui long au doigt ou au stylet (jamais la souris) : la copie s'arme si le doigt n'a pas bougé.
+        const d = drag as Drag | null;
+        if (d !== null && d.mode === "move" && (ctx.pointerType?.() ?? pointerTypeOf(s)) !== "mouse") {
+          d.hold = setTimeout(() => {
+            d.hold = null;
+            if (drag !== d || d.mode !== "move" || Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= HOLD_SLOP) return;
+            d.mode = "copy";
+            d.armed = true;
+            ctx.requestFrame?.();
+          }, HOLD_MS);
+        }
         return;
       }
       if (!shift) selection = [];
@@ -345,10 +436,15 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
     },
     extend(pointerId, samples) {
       const s = samples[samples.length - 1];
+      if (mirror !== null && mirror.pointerId === pointerId && s) {
+        aimMirror(mirror, s);
+        return;
+      }
       if (!drag || drag.pointerId !== pointerId || !s) return;
       const [x, y] = world(s);
       drag.x = x;
       drag.y = y;
+      if (drag.hold && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= HOLD_SLOP) stopHold(drag);
       // F10 : au-delà de 8 px écran, le toucher devient un déplacement depuis le point d'appui.
       if (drag.mode === "tap-shade" && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= REVEAL_TAP_PX) {
         const id = drag.reveal?.id;
@@ -363,8 +459,15 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       // rien à pousser : l'aperçu se calcule dans live()
     },
     close(pointerId: number, how: CloseReason) {
+      if (mirror !== null && mirror.pointerId === pointerId) {
+        mirror.pointerId = null;
+        // Loin de toute ligne, rien ne s'écrit et le mode reste ; "cancel" et "abort" n'écrivent rien.
+        if (how === "end" && mirror.axis !== null) writeMirror();
+        return;
+      }
       const d = drag;
       if (!d || d.pointerId !== pointerId) return;
+      stopHold(d);
       drag = null;
       if (how !== "end") return;
       if (!moved(d)) {
@@ -433,6 +536,15 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       ctx.run(placed ?? { type: "Transform", ids: [...selection], matrix: m });
     },
     live(): LivePart {
+      const mm = mirror;
+      if (mm !== null) {
+        // OG73 : cadre de la sélection, fantômes miroir, original peint, ligne de l'axe sur le rectangle des lignes.
+        const a = mm.axis;
+        const axis: readonly [number, number, number, number] | null =
+          a === null ? null : a.dir === "v" ? [a.x, mm.rect.y0, a.x, mm.rect.y1] : [mm.rect.x0, a.y, mm.rect.x1, a.y];
+        const overlay: EditOverlay = { ...EMPTY_OVERLAY, ghosts: mirrorGhosts(mm), frame: mm.box, ...(axis !== null ? { axis } : {}) };
+        return { strokes: [], erasers: [], hidden: NONE, overlay };
+      }
       const d = drag;
       if (d && d.mode === "band") {
         return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
@@ -460,11 +572,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
         // OG23 (T11) : une ligne `dragCopy` glissée laisse l'original peint, seul le fantôme suit (comme les autres genres).
         const m = d && (d.mode === "move" || d.mode === "copy") ? matrixOf(d) : IDENTITY_MATRIX;
         const dragging = !isIdentity(m);
+        const armed = d?.armed === true;
         const { pts, mids } = endHandles(v);
         const overlay: EditOverlay = {
           ...EMPTY_OVERLAY,
-          ghosts: dragging ? [{ id: v.id, matrix: m }] : [],
-          ...(dragging ? {} : { points: pointHandles(pts, [], zoom, mids) }),
+          ghosts: dragging || armed ? [{ id: v.id, matrix: m }] : [],
+          ...(dragging || armed ? {} : { points: pointHandles(pts, [], zoom, mids) }),
+          ...(armed ? { copyBadges: [...selection] } : {}),
           target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
         };
         return { strokes: [], erasers: [], hidden: dragging && d?.mode !== "copy" ? new Set(selection) : NONE, overlay };
@@ -488,12 +602,14 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       const m = d && (d.mode === "move" || d.mode === "copy" || d.mode === "resize") ? matrixOf(d) : IDENTITY_MATRIX;
       const dragging = !isIdentity(m);
       const copying = dragging && d?.mode === "copy";
+      const armed = d?.armed === true;
       const overlay: EditOverlay = {
         ...EMPTY_OVERLAY,
-        ghosts: dragging ? selection.map((id) => ({ id, matrix: m })) : [],
+        ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
         frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
-        handles: !dragging,
-        move: !dragging && hasDragCopy(selection),
+        handles: !dragging && !armed,
+        move: !dragging && !armed && hasDragCopy(selection),
+        ...(armed ? { copyBadges: [...selection] } : {}),
         target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
         ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
         ...(d === null && turnState().rotate ? { rotate: true } : {}),
@@ -502,10 +618,41 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       // Copie : l'original reste peint (rien de masqué), seul le fantôme suit le doigt.
       return { strokes: [], erasers: [], hidden: dragging && !copying ? new Set(selection) : NONE, overlay };
     },
-    active: () => drag !== null,
+    active: () => drag !== null || (mirror?.pointerId ?? null) !== null,
     selection: () => selection,
     setSelection(ids) {
+      if (mirror !== null && (ids.length !== selection.length || ids.some((id, k) => id !== selection[k]))) exitMirror();
       selection = [...ids];
+    },
+    mirrorMode(on) {
+      if (!on) {
+        if (mirror === null) return false;
+        exitMirror();
+        return true;
+      }
+      return mirror !== null || openMirror();
+    },
+    mirroring: () => mirror !== null,
+    mirrorKey(e) {
+      const m = mirror;
+      if (m === null) return false;
+      const nudge = nudgeKey(e);
+      if (nudge !== null) {
+        const dir: Dir = nudge.dx < 0 ? "left" : nudge.dx > 0 ? "right" : nudge.dy < 0 ? "up" : "down";
+        m.axis = stepAxis(m.lines, m.axis, m.box, dir, Math.abs(nudge.dx) + Math.abs(nudge.dy));
+        ctx.requestFrame?.();
+        return true;
+      }
+      if (enterAction(e)) {
+        writeMirror();
+        return true;
+      }
+      if (editAction(e) === "escape") {
+        exitMirror();
+        ctx.stateChanged?.();
+        return true;
+      }
+      return false;
     },
     placeInCell(out) {
       const cmd = cellDrop?.place(selection, out) ?? null;
@@ -513,9 +660,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
     },
     prune() {
       const present = new Set(ctx.doc.elementIds(ctx.page()));
-      selection = selection.filter((id) => present.has(id));
+      const kept = selection.filter((id) => present.has(id));
+      if (kept.length !== selection.length) exitMirror();
+      selection = kept;
     },
     leave() {
+      exitMirror();
+      if (drag) stopHold(drag);
       selection = [];
       drag = null;
     },

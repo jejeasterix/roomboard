@@ -328,9 +328,11 @@ export function toElementView(v: unknown): ElementView | null {
     case "fill": {
       const fl = v["fill"];
       if (!isRecord(fl)) throw new Error(ELEMENT);
-      const { color, w, h } = fl;
+      const { color, w, h, cells } = fl;
       if (typeof color !== "string" || !finitePositive(w) || !finitePositive(h)) throw new Error(ELEMENT);
-      return { ...base, kind, fill: { color, w, h } };
+      // OG73 (D5) : `cells` absent ou `true`, rien d'autre.
+      if (cells !== undefined && cells !== true) throw new Error(ELEMENT);
+      return { ...base, kind, fill: { color, w, h, ...(cells === true ? { cells } : {}) } };
     }
     case "unknown": {
       const u = v["unknown"];
@@ -822,6 +824,8 @@ class WasmCoreDocument implements CoreDocument {
         }
         // C8 (Q10) : zone fermée calculée par le cœur à l'écriture ; null → undefined : « Aucune ».
         if (t.kind === "zone") return toChange(this.d.fill_zone(cmd.page, t.x, t.y, t.tol, cmd.color ?? undefined));
+        // OG73 (D4) : anneaux à plat `[n, x0, y0, …]` (miroir de `fillRings`) ; id null → undefined : neuf au rang 0.
+        if (t.kind === "cells") return toChange(this.d.fill_cells(cmd.page, t.id ?? undefined, new Float64Array(t.rings.flatMap((r) => [r.length / 2, ...r])), cmd.color ?? undefined));
         return toChange(this.d.fill(cmd.page, t.kind, t.kind === "background" ? undefined : t.id, cmd.color ?? undefined));
       }
       case "SetImageParams":

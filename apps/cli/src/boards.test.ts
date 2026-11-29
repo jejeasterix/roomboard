@@ -150,9 +150,15 @@ describeWasm("S2 — lire les cinq tableaux (D22)", () => {
 });
 
 describeWasm("caractérisation cli-partage (D13) : ouverture d'un tableau par la CLI", () => {
+  // OH44, OH38 : un hook par chargement, chacun son délai de 10 s (patron de pdf-node.test.ts). Réunis dans un seul hook,
+  // pdf.js, pdf-lib et le Wasm des formats dépassaient 10 s sous 10 % de CPU.
   beforeAll(async () => {
     await loadNodePdfjs();
+  });
+  beforeAll(async () => {
     await loadPdfLib();
+  });
+  beforeAll(async () => {
     await (await nodeSession(memoryIO())).deps.formats();
   });
   async function readerOf(path: string): Promise<{ why: string | null; warnings: string[] }> {

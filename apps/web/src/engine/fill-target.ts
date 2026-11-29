@@ -32,8 +32,10 @@ export interface ImageFillAt {
 }
 /** Remplissage d'image avec la tolérance lue au relâché (B10). */
 export type ImageFillRequest = ImageFillAt & { readonly tolerance: number };
-/** Ce que l'outil Pot confie à la file (B13) : une commande vectorielle, ou un remplissage d'image. */
-export type FillRequest = { readonly command: Command } | ImageFillRequest;
+/** Ce que l'outil Pot confie à la file (B13) : une commande vectorielle, un geste sur des cases (OG73 : plan évalué au
+ *  moment de l'exécution, derrière un remplissage d'image il lit l'état laissé par les clics précédents), ou un
+ *  remplissage d'image. */
+export type FillRequest = { readonly command: Command } | { readonly plan: () => readonly Command[] } | ImageFillRequest;
 
 const clamp = (v: number, max: number): number => Math.min(Math.max(v, 0), max);
 /** Dans [0, max) : `cellAt` exclut le bord droit et le bas. */
