@@ -71,3 +71,21 @@ describe("inkFade (OH12)", () => {
     expect(parseItemStyle(JSON.stringify({ inkFade: "5" }))).toBeNull();
   });
 });
+
+describe("OG91 interligne et espace après", () => {
+  it("OG91 défauts 1,25 et 0 ; style ancien", () => {
+    expect(DEFAULT_ITEM_STYLE.lineHeight).toBe(1.25);
+    expect(DEFAULT_ITEM_STYLE.spaceAfter).toBe(0);
+    const old = parseItemStyle('{"color":"#ff0000"}');
+    expect(old).toMatchObject({ color: "#ff0000", lineHeight: 1.25, spaceAfter: 0 });
+  });
+
+  it("OG91 bornes", () => {
+    const m = mergeItemStyle(DEFAULT_ITEM_STYLE, { lineHeight: 2.5, spaceAfter: 1.5 });
+    expect(m).toMatchObject({ lineHeight: 2.5, spaceAfter: 1.5 });
+    const bad = mergeItemStyle(m, { lineHeight: 9, spaceAfter: -1 });
+    expect(bad).toMatchObject({ lineHeight: 2.5, spaceAfter: 1.5 });
+    expect(parseItemStyle('{"lineHeight":0.4}')).toBeNull();
+    expect(parseItemStyle('{"spaceAfter":10.5}')).toBeNull();
+  });
+});
