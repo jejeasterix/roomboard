@@ -219,32 +219,39 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   };
 
   const world = (s: InputSample): [number, number] => screenToWorld(ctx.camera(), s.x, s.y);
-  /** OG23 (T11) : la sélection contient un objet « Glisser une copie ». */
-  const hasDragCopy = (ids: readonly string[]): boolean => ids.some((id) => dragCopyOf(ctx.doc.element(id)?.look));
   /** Fusion OG12 × OG23 : la poignée « Déplacer » d'un objet `dragCopy` (28 px au-dessus du cadre) recouvre le « + » du
    *  haut d'OG12 (40 px) ; le geste contextuel prime dans son contexte : avec « Glisser une copie », le « + » du haut
    *  s'efface (Alt+Maj+↑ le garde), les trois autres restent ; sans la propriété, les quatre « + ». */
   const nodeLinks = (frame: Bounds, zoom: number) =>
-    hasDragCopy(selection) ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
+    selectionState().dragCopy ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
   const stopHold = (d: Drag): void => {
     if (d.hold) clearTimeout(d.hold);
     d.hold = null;
   };
   const moved = (d: Drag): boolean => Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= (d.bound ? BOUND_DRAG_PX : DRAG_THRESHOLD_PX);
 
-  /** OG33 : poignée de rotation et poignées de taille, lues une fois par version du document et par sélection (D28). */
-  let turnMemo: { readonly key: string; readonly rotate: boolean; readonly turned: boolean } | null = null;
-  const turnState = (): { readonly rotate: boolean; readonly turned: boolean } => {
+  /** OG33 : poignée de rotation et poignées de taille, lues une fois par version du document et par sélection (D28) ;
+   *  OH29 : le cadre et « Glisser une copie » aussi (relus à chaque image : 25 ms sur une page dense de 156 éléments). */
+  interface SelectionState {
+    readonly rotate: boolean;
+    readonly turned: boolean;
+    readonly dragCopy: boolean;
+    readonly bounds: Bounds | null;
+  }
+  let selectionMemo: (SelectionState & { readonly key: string }) | null = null;
+  const selectionState = (): SelectionState => {
     const key = `${ctx.doc.version()}|${selection.join(",")}`;
-    if (turnMemo?.key !== key) {
+    if (selectionMemo?.key !== key) {
       const views = selection.map((id) => ctx.doc.element(id));
-      turnMemo = {
+      selectionMemo = {
         key,
         rotate: views.some((v) => v !== null && reachOfKind(v.kind) === "matrix"),
         turned: views.some((v) => v !== null && !isAxisAligned(v.transform)),
+        dragCopy: views.some((v) => dragCopyOf(v?.look)),
+        bounds: ctx.doc.bounds(selection),
       };
     }
-    return turnMemo;
+    return selectionMemo;
   };
   /** Membres de l'aperçu, lus au `begin` : portée de `reachOfKind` et boîte d'accroche du cœur (`snap_box`, query.rs :
    *  forme = boîte (0, 0)-(w, h) placée par sa transformation, sans le trait ; autre genre : `bounds`). La boîte avec le
@@ -379,13 +386,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       // T18 : la poignée de taille prime dans sa portée ; la zone « Déplacer » du doigt (22 px) la recouvre sinon.
       // n° 39 : une ligne seule n'a pas de cadre à 8 poignées.
       // OG33 (choix 7) : un objet tourné hors des quarts de tour n'a plus de poignée de taille.
-      const h = frame && !isLine(v) && !turnState().turned ? grabbedHandle(frame, x, y, zoom) : null;
+      const h = frame && !isLine(v) && !selectionState().turned ? grabbedHandle(frame, x, y, zoom) : null;
       if (frame && h) {
         startDrag(pointerId, "resize", x, y, { handle: h, base: frame });
         return;
       }
       // OG33 (lot 2b) : poignée de rotation (choix 4) ; Maj ou doigt tardif : pas de 15° (choix 5).
-      if (frame && !isLine(v) && turnState().rotate && hitRotateHandle(frame, x, y, zoom, pointerTypeOf(s))) {
+      if (frame && !isLine(v) && selectionState().rotate && hitRotateHandle(frame, x, y, zoom, pointerTypeOf(s))) {
         const members = rotateMembers();
         startDrag(pointerId, "rotate", x, y, {
           pivot: pivotOf(members) ?? [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2],
@@ -394,7 +401,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         });
         return;
       }
-      if (frame && hasDragCopy(selection) && hitMoveHandle(frame, x, y, zoom, pointerTypeOf(s))) {
+      if (frame && selectionState().dragCopy && hitMoveHandle(frame, x, y, zoom, pointerTypeOf(s))) {
         startDrag(pointerId, "move", x, y);
         return;
       }
@@ -417,7 +424,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         }
         if (!selection.includes(hit)) selection = unit;
         const sel = one();
-        startDrag(pointerId, hasDragCopy(selection) ? "copy" : "move", x, y, { bound: isLine(sel) && !!(sel.shape.start || sel.shape.end), target: hit, touch });
+        startDrag(pointerId, selectionState().dragCopy ? "copy" : "move", x, y, { bound: isLine(sel) && !!(sel.shape.start || sel.shape.end), target: hit, touch });
         // OG73 (L2) : appui long au doigt ou au stylet (jamais la souris) : la copie s'arme si le doigt n'a pas bougé.
         const d = drag as Drag | null;
         if (d !== null && d.mode === "move" && (ctx.pointerType?.() ?? pointerTypeOf(s)) !== "mouse") {
@@ -452,7 +459,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
           const views = pageViews();
           selection = widen(expandToGroups([id], views), views);
         }
-        drag.mode = hasDragCopy(selection) ? "copy" : "move";
+        drag.mode = selectionState().dragCopy ? "copy" : "move";
       }
     },
     frame() {
@@ -550,7 +557,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
       }
       if (selection.length === 0) return { strokes: [], erasers: [], hidden: NONE };
-      const bounds = ctx.doc.bounds(selection);
+      const bounds = selectionState().bounds;
       const zoom = ctx.camera().zoom;
       const v = oneOf(d);
       if (isLine(v)) {
@@ -608,12 +615,12 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
         frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
         handles: !dragging && !armed,
-        move: !dragging && !armed && hasDragCopy(selection),
+        move: !dragging && !armed && selectionState().dragCopy,
         ...(armed ? { copyBadges: [...selection] } : {}),
         target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
         ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
-        ...(d === null && turnState().rotate ? { rotate: true } : {}),
-        ...(turnState().turned ? { noResize: true } : {}),
+        ...(d === null && selectionState().rotate ? { rotate: true } : {}),
+        ...(selectionState().turned ? { noResize: true } : {}),
       };
       // Copie : l'original reste peint (rien de masqué), seul le fantôme suit le doigt.
       return { strokes: [], erasers: [], hidden: dragging && !copying ? new Set(selection) : NONE, overlay };

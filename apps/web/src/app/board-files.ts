@@ -132,7 +132,7 @@ const KNOWN_LABELS: readonly (readonly [string, string])[] = [SKIPPED_LABEL, MIS
 const WARNING_LINE = /^(?:page (\d+) : )?(\d+) (.+)$/;
 
 /** Avertissements du lecteur Rust puis de la page, mis bout à bout : les comptes de même (page, sorte) s'additionnent
- *  (une seule ligne « page 1 : 2 objets illisibles ignorés ») ; ordre des pages, document entier d'abord. Une ligne
+ *  (une seule ligne « page 1 : 2 éléments illisibles ignorés ») ; ordre des pages, document entier d'abord. Une ligne
  *  d'une sorte inconnue reste telle quelle. */
 export function mergeBoardWarnings(lists: readonly (readonly string[])[]): string[] {
   const rows: Array<{ page: number; text: string; pair?: readonly [string, string]; n: number }> = [];

@@ -56,8 +56,8 @@ describe("board-list (OF13, D6)", () => {
 
   it("bornes et libellés à l'identique", () => {
     expect([BOARD_MAX_OBJECTS, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS]).toEqual([100_000, 256, 1_000_000, 10_000]);
-    expect(BOARD_OBJECTS_MESSAGE).toBe("fichier de tableau trop gros (plus de 100 000 objets)");
-    expect(SKIPPED_LABEL).toEqual(["objet illisible ignoré", "objets illisibles ignorés"]);
+    expect(BOARD_OBJECTS_MESSAGE).toBe("fichier de tableau trop gros (plus de 100 000 éléments)");
+    expect(SKIPPED_LABEL).toEqual(["élément illisible ignoré", "éléments illisibles ignorés"]);
     expect([hexOf(1, 2, 255), rgbOf("#0102ff"), rgbOf("rouge")]).toEqual(["#0102ff", [1, 2, 255], [0, 0, 0]]);
   });
 

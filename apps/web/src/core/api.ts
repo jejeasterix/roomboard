@@ -609,7 +609,7 @@ export const MAX_MODEL3D_PATH = 1024;
 export const SNAPSHOT_MIME = "image/png";
 /** Message de BadModel3d du cœur (C15), repris à l'identique par la fausse liaison. */
 export const BAD_MODEL3D_MESSAGE =
-  "objet 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)";
+  "modèle 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)";
 export const NO_CHANGE: Change = { pages: [], ids: [], removed: [], full: false, version: 0 };
 export const DEFAULT_ASSET_MIME = "application/octet-stream";
 export const UNKNOWN_BOX = 100;
@@ -632,7 +632,7 @@ export const TABLE_MAX_LINES = 64;
 export const DEFAULT_TABLE_COLOR = "#000000";
 export const DEFAULT_TABLE_SIZE = 36;
 /** Messages C3 du cœur (G10), repris à l'identique par la fausse liaison. */
-export const BAD_GROUP_MESSAGE = "groupe invalide (au moins deux objets ou groupes d'une même page, ids connus attendus)";
+export const BAD_GROUP_MESSAGE = "groupe invalide (au moins deux éléments ou groupes d'une même page, ids connus attendus)";
 /** Message de `BadTable` du cœur, repris par la fausse liaison et par l'adaptateur Wasm (forme d'un `CellLook`, C1). */
 export const TABLE_MESSAGE =
   "tableau invalide (1 à 64 lignes et colonnes, tailles finies > 0, couleur valide, ligne ou colonne existante, au moins une ligne et une colonne attendues)";
@@ -640,8 +640,8 @@ export const TABLE_MESSAGE =
 /** C5 (I5) : message de `BadImageParams` du cœur, repris par la fausse liaison. */
 export const BAD_IMAGE_PARAMS_MESSAGE =
   "réglages d'image invalides (image lisible, rognage entier dans l'image, quarts de tour 0 à 3, luminosité et contraste entiers de -100 à 100, couleur #rrggbb, tolérance et plume entières de 0 à 100 attendus)";
-export const NOT_A_DOCUMENT_MESSAGE = "ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
-export const NOT_A_FRAGMENT_MESSAGE = "ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages";
+export const NOT_A_DOCUMENT_MESSAGE = "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
+export const NOT_A_FRAGMENT_MESSAGE = "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages";
 /** C4 (D3) : type d'un conteneur RoomBoard ; `kind` absent = document (U8). */
 export type ContainerKind = "document" | "fragment" | "grid";
 export const IS_A_GRID_MESSAGE = "ce fichier est une grille RoomBoard : déposez-la sur une page";

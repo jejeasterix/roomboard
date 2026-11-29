@@ -24,7 +24,7 @@ impl std::fmt::Display for PixelError {
             PixelError::BadSize => {
                 write!(
                     f,
-                    "pixels incohérents (4 × largeur × hauteur octets attendus)"
+                    "image incohérente (4 × largeur × hauteur octets attendus)"
                 )
             }
         }
@@ -547,7 +547,7 @@ mod tests {
         );
         assert_eq!(
             PixelError::BadSize.to_string(),
-            "pixels incohérents (4 × largeur × hauteur octets attendus)"
+            "image incohérente (4 × largeur × hauteur octets attendus)"
         );
     }
 
