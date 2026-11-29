@@ -53,6 +53,9 @@ export const POLICES: readonly { readonly base: string; readonly family: string;
 export function pdfDiapos(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
 /** Une page, six polices citées non incluses. */
 export function pdfPolices(lib: PdfDrawLib): Promise<Uint8Array>;
+export const POLICES_LARGEURS: readonly { readonly base: string; readonly family: string; readonly fichier: string; readonly size: number; readonly text: string }[];
+/** OH1 (D38) : une page, six polices citées non incluses, Widths des faces livrées. */
+export function pdfPolicesLargeurs(lib: PdfDrawLib, faces: Readonly<Record<string, Uint8Array>>): Promise<Uint8Array>;
 /** Une page, une image pleine page, aucun texte. */
 export function pdfScan(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
 /** Une page dense de 200 éléments sur deux colonnes. */
