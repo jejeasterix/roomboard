@@ -449,6 +449,10 @@ describe("rb.css — fenêtre du temps (OH14)", () => {
     for (const p of pops) expect(p).toBeGreaterThan(host);
     expect(rule('.rb-layout[data-mode="present"] .rb-time-host')).toContain("z-index: 33;");
   });
+  it("OH14 T8bis : aucun libellé d'un bouton du temps n'est rogné : taille minimale du contenu, rangée qui passe à la ligne", () => {
+    expect(rule(".rb-time-btn")).not.toContain("min-inline-size: var(--rb-btn-m)");
+    expect(rule(".rb-time-presets, .rb-time-actions")).toContain("flex-wrap: wrap;");
+  });
   it("OH14 T8 : le coin d'agrandissement a sa place réservée au bas du contenu, aucun bouton ne passe dessous (trois onglets)", () => {
     expect(rule(".rb-tool-window-grip, .rb-tool-window-corner")).toContain("block-size: var(--rb-btn-m);");
     expect(rule(".rb-tool-window-corner")).toMatch(/position: absolute; right: 0; bottom: 0;/);

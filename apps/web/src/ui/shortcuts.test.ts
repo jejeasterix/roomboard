@@ -153,7 +153,12 @@ describe("shortcuts", () => {
     expect(shortcutText("compass", false)).toBe("C");
   });
   it("OH14 (#30) : table des gestes du temps : chaque geste a son doigt et sa touche, aucune touche globale", () => {
-    expect(TIME_GESTURES.map((g) => g.label)).toEqual(["Ouvrir", "Choisir la fenêtre", "Durée", "Démarrer", "Pause ou reprise", "Remettre à zéro", "Tour", "Avancer ou reculer l'horloge", "Heure au hasard", "Fin du minuteur", "Déplacer la fenêtre", "Agrandir la fenêtre", "Rendre la main à la page", "Fermer"]);
+    expect(TIME_GESTURES.map((g) => g.label)).toEqual(["Ouvrir", "Choisir la fenêtre", "Changer d'onglet", "Durée", "Démarrer", "Pause ou reprise", "Remettre à zéro", "Tour", "Aspect et mode de l'horloge", "Avancer ou reculer l'horloge", "Heure au hasard", "Fin du minuteur", "Déplacer la fenêtre", "Agrandir la fenêtre", "Rendre la main à la page", "Fermer"]);
+    // T8bis : Entrée ne démarre que le Minuteur ; le Chronomètre démarre par Espace.
+    const by = (id: string) => TIME_GESTURES.find((g) => g.id === id);
+    expect(by("time-start")?.keys).toBe("Minuteur : Entrée ; Chronomètre : Espace");
+    expect(by("time-tab")?.keys).toBe("Tab jusqu'à l'onglet, Entrée");
+    expect(by("time-clock-look")?.keys).toBe("Tab jusqu'au choix, flèches");
     expect(new Set(TIME_GESTURES.map((g) => g.id)).size).toBe(TIME_GESTURES.length);
     for (const g of TIME_GESTURES) {
       expect(g.touch.length, g.id).toBeGreaterThan(0);
