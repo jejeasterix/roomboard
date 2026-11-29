@@ -16,7 +16,6 @@ const PAD = 8;
 const LAYOUTS = [
   {
     label: "Nombres",
-    tooltip: "Nombres",
     rows: [
       ["7", "8", "9", "+", "−"],
       ["4", "5", "6", "\\times", "\\div"],
@@ -26,7 +25,6 @@ const LAYOUTS = [
   },
   {
     label: "Fractions et racines",
-    tooltip: "Fractions et racines",
     rows: [
       [
         { latex: "\\frac{#@}{#?}", label: "a/b", aria: "Fraction" },
@@ -46,7 +44,6 @@ const LAYOUTS = [
   },
   {
     label: "Symboles",
-    tooltip: "Symboles",
     rows: [
       ["\\pi", "\\le", "\\ge", "\\ne", "\\approx"],
       ["\\degree", "\\angle", "\\parallel", "\\perp", "€"],

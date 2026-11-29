@@ -73,8 +73,13 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
         field.onKeyboard(place);
         field.showKeyboard();
         field.focus();
-        setReady(true);
         place();
+        // Le champ ne prend le focus qu'une fois rendu : repris à l'image suivante, puis l'éditeur est dit prêt.
+        requestAnimationFrame(() => {
+          field?.focus();
+          setReady(true);
+          place();
+        });
       })
       .catch((e: unknown) => {
         props.notify(`${FORMULA_LOAD_ERROR} ${e instanceof Error ? e.message : String(e)}`);
@@ -100,7 +105,8 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
     onCleanup(() => el.removeEventListener("keydown", onKeyCapture, { capture: true }));
   };
 
-  return (
+  // Monté dans `.rb-stages` (au-dessus de la scène), comme la calculatrice : sinon la scène prend les toucher.
+  const el = (
     <div
       ref={ref}
       class="rb-formula"
@@ -120,5 +126,8 @@ export function FormulaLayer(props: FormulaLayerProps): JSX.Element {
         </button>
       </Show>
     </div>
-  );
+  ) as HTMLDivElement;
+  props.mount.append(el);
+  onCleanup(() => el.remove());
+  return null;
 }

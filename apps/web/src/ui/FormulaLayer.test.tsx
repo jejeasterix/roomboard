@@ -51,7 +51,8 @@ describe("FormulaLayer (OH46 M4)", () => {
   it("ouvre le cadre au point touché, le clavier de maths et le focus ; prérempli de la source à rouvrir", async () => {
     const { kit, calls } = fakeKit();
     const { container } = await setup(kit, "x^2");
-    expect(calls).toEqual(["mount x^2", "show", "focus"]);
+    expect(calls.slice(0, 3)).toEqual(["mount x^2", "show", "focus"]);
+    expect(calls.slice(3).every((c) => c === "focus")).toBe(true); // repris à l'image suivante
     expect(container.querySelector("[data-formula]")?.getAttribute("data-ready")).toBe("1");
     expect(container.querySelector("[data-formula-field] math-field")).not.toBeNull();
     expect(container.querySelector("[data-formula-done]")?.textContent).toBe(DONE_LABEL);
