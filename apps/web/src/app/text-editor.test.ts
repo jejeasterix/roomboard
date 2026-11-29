@@ -470,7 +470,7 @@ describe("zone de saisie riche (C7b)", () => {
     editor.format({ type: "bold" });
     editor.format({ type: "color", color: "#dc2626" });
     expect(editor.spans()).toEqual([plain("Le "), { text: "chat", attrs: { bold: true, color: "#dc2626" } }]);
-    expect(editor.formatState()).toEqual({ bold: true, italic: false, underline: false, size: 48, color: "#dc2626" });
+    expect(editor.formatState()).toEqual({ bold: true, italic: false, underline: false, size: 48, color: "#dc2626", script: null });
     expect(readSelection(zone)).toEqual({ start: 3, end: 7 });
     expect(c.count()).toBeGreaterThanOrEqual(afterOpen + 3);
     editor.close();
@@ -524,6 +524,29 @@ describe("zone de saisie riche (C7b)", () => {
     expect(historyKey({ key: "y", metaKey: true })).toBe("redo");
     expect(historyKey({ key: "z", ctrlKey: true, altKey: true })).toBeNull();
     expect(plainPaste("a\r\nb\rc")).toBe("a\nb\nc");
+  });
+
+  it("OH46 : formatKey : Ctrl+= indice, Ctrl+Maj+= et Ctrl++ exposant, code Equal en repli, jamais avec Alt ni sans Ctrl", () => {
+    expect(formatKey({ key: "=", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "=", metaKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "=", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
+    expect(formatKey({ key: "+", ctrlKey: true })).toEqual({ type: "script", script: "super" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
+    expect(formatKey({ key: "=", ctrlKey: true, altKey: true })).toBeNull();
+    expect(formatKey({ key: "=" })).toBeNull();
+    expect(formatKey({ key: "+", shiftKey: true })).toBeNull();
+  });
+
+  it("OH46 : Ctrl+= dans la zone : defaultPrevented et H₂O", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open(withText([plain("H")]), IDENTITY);
+    caret(zone, 1);
+    expect(fire(zone, key("=", { ctrlKey: true })).defaultPrevented).toBe(true);
+    expect(editor.formatState().script).toBe("sub");
+    typeIn(zone, "2");
+    selectionChange();
+    expect(editor.spans()).toEqual([plain("H"), { text: "2", attrs: { script: "sub" } }]);
   });
 
   it("raccourcis globaux et collage global : la zone est une cible éditable (keys.ts, paste.ts inchangés)", () => {

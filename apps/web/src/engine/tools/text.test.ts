@@ -313,7 +313,7 @@ describe("outil Texte (D14, CL4-3 à CL4-6)", () => {
 
 describe("outil Texte — C7b (segments, barre)", () => {
   const ITALIC = { italic: true } as const;
-  const PLAIN_STATE: FormatState = { bold: false, italic: false, underline: false, size: 36, color: "default" };
+  const PLAIN_STATE: FormatState = { bold: false, italic: false, underline: false, size: 36, color: "default", script: null };
 
   it("SetText porte les segments de la zone ; hauteur mesurée sur eux (R6, R18)", () => {
     const { host, tool, runs, click } = setup();

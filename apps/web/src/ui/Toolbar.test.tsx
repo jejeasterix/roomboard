@@ -289,7 +289,7 @@ describe("Toolbar — rangée du tableau (C10a, T10)", () => {
 });
 
 describe("Toolbar — rangée Format (C7b, R13)", () => {
-  const PLAIN = { bold: false, italic: false, underline: false, size: 36, color: "default" } as const;
+  const PLAIN = { bold: false, italic: false, underline: false, size: 36, color: "default", script: null } as const;
 
   it("outil Texte : rangée Format ; outil Tableau : après la rangée du tableau ; autre outil : rien", () => {
     const { container, setV } = setup();
