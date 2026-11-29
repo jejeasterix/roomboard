@@ -52,6 +52,8 @@ import { writePdfFile } from "./pdf-convert";
 import type { EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
+import type { FontLoader } from "../platform/font-loader";
+import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
 import { exportBlocked, exportBoardDocument, exportFailedMessage, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
 
@@ -87,6 +89,9 @@ interface TabOptions {
   readonly activate?: boolean;
   readonly replace?: string;
 }
+
+/** OH1 (D14, H2-2) : attente au plus, avant l'onglet d'un tableau blanc, des faces livrées qu'il cite. */
+export const FONT_WAIT_MS = 2000;
 
 export interface WorkspaceDeps {
   /** C15 (X39) : rendu 3D partagé et lecteur de ZIP pour l'import ; absent : fichiers 3D refusés comme avant. */
@@ -166,6 +171,8 @@ export interface WorkspaceDeps {
   annotation?(): AnnotationGate | null;
   /** C11a (P25) : sortie de l'application, relancée après la sortie de l'annotation ; absent (web) : rien n'est relancé. */
   quit?(): Promise<void>;
+  /** OH1 (D11 à D16) : chargeur des polices livrées de la page ; absent (tests) : ni attente, ni bandeau des polices. */
+  readonly fonts?: FontLoader;
 }
 
 export interface Workspace {
@@ -224,6 +231,8 @@ export interface Workspace {
   selection(a: SelectionAction): void;
   canPaste(): boolean;
   onClipboard(cb: () => void): () => void;
+  /** OH1 (D13) : une face livrée est arrivée, tous les onglets déjà redessinés ; rend le désabonnement. */
+  onFontsReady(cb: () => void): () => void;
   anyDirty(): boolean;
   /** Raccourcis de fichier vers l'onglet actif ; vrai si pris. */
   key(e: FileKey): boolean;
@@ -280,6 +289,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const tabs = createTabs<TabSession>(deps.newId);
   const slots = new Map<TabSession, Slot>();
   let shown: TabSession | null = null;
+  // OH1 (D13, DA2) : une face livrée arrivée redessine chaque onglet, puis prévient les abonnés (vignettes de l'interface).
+  const fontWatchers = new Set<() => void>();
+  const stopFonts =
+    deps.fonts?.onReady(() => {
+      for (const t of tabs.list()) t.session.board.engine.redraw();
+      for (const cb of [...fontWatchers]) cb();
+    }) ?? ((): void => undefined);
 
   // Relais tel quel (OF6) : la nature de l'avis n'est transmise que si l'appelant l'a donnée.
   const say: Notify = async (...a) => {
@@ -625,14 +641,23 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
+      const fonts = deps.fonts;
       let opened: OpenedDocument;
       try {
-        opened = await openBoardDocument({ ...file, name }, { core, ports: board, makeAssets, decode: deps.decode ?? ((b, k) => decodeImage(b, k)), now: deps.now, appVersion: APP_VERSION });
+        opened = await openBoardDocument(
+          { ...file, name },
+          { core, ports: board, makeAssets, decode: deps.decode ?? ((b, k) => decodeImage(b, k)), now: deps.now, appVersion: APP_VERSION, ...(fonts === undefined ? {} : { available: (f: string) => fonts.available(f) }) },
+        );
       } catch (e) {
         await say(messageOf(e)); // « Ouverture impossible (<nom>) : … », composé par openBoardDocument
         return false;
       }
+      // OH1 (D14) : premier dessin à la bonne largeur : faces livrées attendues au plus FONT_WAIT_MS.
+      if (fonts !== undefined && opened.faces !== undefined) await fonts.load(opened.faces, FONT_WAIT_MS);
       if ((await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) === null) return false;
+      // OH1 (D16, DA3) : polices remplacées dans le bandeau, sans rien arrêter.
+      const fontToast = fontNoticeToast(opened.fontNotices ?? []);
+      if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       for (const n of opened.notices) await say(n); // après l'onglet, comme avant (D4)
       return true;
     },
@@ -898,6 +923,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
     canPaste: () => clipboard.last() !== null,
     onClipboard: (cb) => clipboard.onChange(cb),
+    onFontsReady(cb) {
+      fontWatchers.add(cb);
+      return () => {
+        fontWatchers.delete(cb);
+      };
+    },
     anyDirty,
     key: (e) => ws.active().files.key(e),
     async quitRequested(quit) {
@@ -934,6 +965,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       stopDrop();
       stopOriginal();
       stopTabs();
+      stopFonts();
+      fontWatchers.clear();
       for (const t of tabs.list()) release(t.session);
     },
   };

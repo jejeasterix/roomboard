@@ -52,6 +52,7 @@ import { createIdbPendingStore, createUnavailablePendingStore } from "./platform
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
 import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE } from "./platform/typed-files";
 import { createBoardCodec } from "./platform/board-reader";
+import { createFontLoader } from "./platform/font-loader";
 import { browserKeyValue, createProfileStore } from "./profile-store";
 import { detectPlatform, runtimeCapabilities } from "./runtime-capabilities";
 import { BUILTIN_PROFILES } from "./toolbar-profiles";
@@ -212,6 +213,15 @@ async function start(): Promise<void> {
   // Mesure du texte (CL4-4) : la même police que le rendu, par un Canvas 2D hors page.
   const measureCtx = document.createElement("canvas").getContext("2d");
   const measure = measureOrFallback(measureCtx);
+  // OH1 (D11, D12, DA2) : polices livrées chargées à la demande ; disponible = installée (sonde d'OG99) ou livrée.
+  const fontProbe = measureCtx === null ? (): boolean => false : createFontProbe(measureCtx);
+  const fontLoader = createFontLoader({
+    set: document.fonts,
+    face: (family, url, d) => new FontFace(family, `url("${url}")`, d),
+    // vocabulaire : dossier des fichiers de l'application, jamais montré
+    base: new URL("fonts/", document.baseURI).href,
+    installed: fontProbe,
+  });
   // Pixels des images (C5, I18, DAI3) : un Worker par onglet, avec sa propre instance du module `formats`.
   // vocabulaire : chemin d'un fichier du code, jamais montré
   const spawnPixelWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pixel-worker.ts", import.meta.url), { type: "module" }));
@@ -219,7 +229,7 @@ async function start(): Promise<void> {
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
   const shared: SessionShared = {
-    container: stages, settings, parsed, support: detectSupport(), measure, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
+    container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).
@@ -372,14 +382,12 @@ async function start(): Promise<void> {
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
   const markConversion = withConversionMark(document.documentElement);
   // OG99 (D6, D16, D22, D25, D26) : Worker d'extraction jetable par import, ressources de pdf.js en URL absolues (le
-  // Worker n'a pas `document.baseURI`, pdf-load.ts:50-58), sonde des polices sur une toile hors document, pont de la
+  // Worker n'a pas `document.baseURI`, pdf-load.ts:50-58), pont de la
   // boîte « Comment importer ce PDF ? », mesures par page (lues par l'essai, jamais montrées).
   const spawnPdfObjectsWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pdf-objects-worker.ts", import.meta.url), { type: "module" }));
   const pdfObjects = createPdfObjectsReader(spawnPdfObjectsWorker);
   const pdfjsDir = (name: string): string => new URL(`${PDFJS_BASE}${name}/`, document.baseURI).href;
   const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
-  const probeCtx = document.createElement("canvas").getContext("2d");
-  const installedFont = probeCtx === null ? () => true : createFontProbe(probeCtx);
   const pdfChoice = createPdfChoice();
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
@@ -397,10 +405,12 @@ async function start(): Promise<void> {
     clipboard: createClipboard(browserSystemClipboard(navigator)),
     itemFiles,
     pdf,
+    fonts: fontLoader,
     askPdfMode: (name: string) => pdfChoice.ask(name),
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
-      installed: installedFont,
+      // OH1 (D12) : disponible = installée ou livrée : pickFont choisit Carlito même sans Carlito installé.
+      installed: (f: string) => fontLoader.available(f),
       yieldPage: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
       busy: (run) => markConversion(run),
       measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),

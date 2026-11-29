@@ -93,7 +93,7 @@ describe("mise en lignes par segments (C7, T9)", () => {
 
   // Review Focus 4 (cadrage T10, T15).
   it("Review Focus 4 : police nommée devant Atkinson, gras et italique dans l'ordre CSS", () => {
-    expect(textFont(48, { bold: true, italic: true, font: "Comic Sans MS" })).toBe('italic bold 48px "Comic Sans MS", "Atkinson Hyperlegible", system-ui, sans-serif');
+    expect(textFont(48, { bold: true, italic: true, font: "Comic Sans MS" })).toBe('italic bold 48px "Comic Sans MS", "Comic Relief", "Atkinson Hyperlegible", system-ui, sans-serif');
     expect(textFont(36, {})).toBe(textFont(36));
     expect(textFont(36, faceOf(styleOf({}, { size: 36 })))).toBe('36px "Atkinson Hyperlegible", system-ui, sans-serif');
   });
@@ -201,8 +201,8 @@ describe("polices (OG11, lot 2)", () => {
   it("police absente : chaîne inchangée", () => {
     expect(textFont(24)).toBe('24px "Atkinson Hyperlegible", system-ui, sans-serif');
     expect(textFont(24, { bold: true })).toBe('bold 24px "Atkinson Hyperlegible", system-ui, sans-serif');
-    expect(textFont(24, { font: "Georgia" })).toContain("Georgia, serif");
-    expect(textFont(24, { font: "Courier New" })).toBe('24px "Courier New", monospace');
+    expect(textFont(24, { font: "Georgia" })).toBe('24px "Georgia", "Gelasio", serif');
+    expect(textFont(24, { font: "Courier New" })).toBe('24px "Courier New", "Liberation Mono", "Cousine", monospace');
   });
 });
 
