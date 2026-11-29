@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : un tableau d'un PDF importé en éléments modifiables s'ouvre comme un tableau de RoomBoard, avec ses cases et leur texte, sans perte pour un tableau douteux.
-Avancement : 11/11 tâches du plan + T12, T13 terminées ; relecture et e2e à venir
-Étage : 4 — depuis 2026-11-29 17:05
+Avancement : 11/11 tâches du plan + T12, T13 et corrections de la relecture (M1, m1, m2, m3) terminées ; fusion de main, relecture finale, simplify, e2e à venir
+Étage : 4 — depuis 2026-11-29 20:55
 Lot : —
 Tâche : —
 Questions à Jérôme : —
