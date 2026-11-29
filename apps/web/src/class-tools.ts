@@ -20,6 +20,10 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("laser") },
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
+  // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil.
+  { item: action("timer") },
+  { item: action("stopwatch") },
+  { item: action("clock") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },

@@ -173,6 +173,10 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "set-square": { label: "Équerre" },
   protractor: { label: "Rapporteur" },
   compass: { label: "Compas" },
+  // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
+  timer: { label: "Minuteur" },
+  stopwatch: { label: "Chronomètre" },
+  clock: { label: "Horloge" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */

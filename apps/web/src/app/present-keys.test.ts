@@ -2,9 +2,10 @@
 // T9 (relecture OH12) : sortie par `setItemStyle` (I2), F5 par la demande d'entrée de l'App (I3, #34) et pris pendant la
 // présentation (M3), Espace laissé au bouton focalisé (M6).
 import { describe, expect, it, vi } from "vitest";
+import type { KeyLike } from "../engine/input/keys";
 import type { FullscreenPort } from "../platform/fullscreen";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
-import { createPresenter, presentKey, type PresentEngine } from "./present";
+import { createPresenter, KEEPS_OWN_KEYS, presentKey, type PresentEngine } from "./present";
 
 function engineSpy(inkFade: ItemStyle["inkFade"] = "off") {
   let t = "pen";
@@ -77,5 +78,21 @@ describe("présentation — corrections de la relecture (T9)", () => {
     expect(presentKey(key(" ", icon) as never, true, false)).toBeNull();
     expect(presentKey(key(" ", document.body) as never, true, false)).toBe("next");
     expect(presentKey(key("ArrowRight", button) as never, true, false)).toBe("next");
+  });
+  it("OH14 (#13) : fenêtre du temps : ses touches lui restent, Pg suiv tourne la page", () => {
+    const w = document.createElement("div");
+    w.setAttribute("data-time-window", "");
+    const inner = document.createElement("p");
+    w.append(inner);
+    document.body.append(w);
+    try {
+      for (const k of [" ", "ArrowRight", "ArrowLeft", "ArrowDown", "Escape", "Enter"]) expect(presentKey(key(k, inner) as unknown as KeyLike, true, false), k).toBeNull();
+      expect(presentKey(key("PageDown", inner) as unknown as KeyLike, true, false)).toBe("next");
+      expect(presentKey(key("PageUp", inner) as unknown as KeyLike, true, false)).toBe("prev");
+      expect(presentKey(key("ArrowRight", document.body) as unknown as KeyLike, true, false)).toBe("next");
+      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-time-window]");
+    } finally {
+      w.remove();
+    }
   });
 });
