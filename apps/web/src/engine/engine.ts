@@ -34,7 +34,7 @@ import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./too
 import { SELECT_TOL_PX } from "./tools/select";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 
 export interface EngineState {
   readonly tool: ToolChoice;
@@ -112,7 +112,7 @@ export interface ToolFactories {
   /** Outil Tableau (C10a) ; absent : outil inerte. */
   table?(ctx: ToolContext, style: () => TextStyle): TableTool;
   /** Outil Pot (C6a, D15) ; `color` lue au relâché ; absent : outil inerte. */
-  fill?(ctx: ToolContext, color: () => string | null, tolerance: () => number): GestureTool;
+  fill?(ctx: ToolContext, color: () => string | null, tolerance: () => number): FillTool;
   /** OG71 : outil Tracé sur grille (style courant des formes, D7) ; absent : outil inerte. */
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
 }
@@ -394,6 +394,10 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
 
 function inertTool(): GestureTool {
   return { begin() {}, extend() {}, frame() {}, close() {}, live: () => NO_LIVE, active: () => false };
+}
+
+function inertFill(): FillTool {
+  return { ...inertTool(), key: () => false };
 }
 
 function inertTrace(): TraceTool {
@@ -948,6 +952,10 @@ export function createEngine(deps: EngineDeps): Engine {
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     editText: (id) => void editShapeText(id),
+    notice: (m) => {
+      error = m;
+      emit();
+    },
     labelDone: (id) => {
       engine.setTool("select");
       selectTool.setSelection([id]);
@@ -957,6 +965,7 @@ export function createEngine(deps: EngineDeps): Engine {
   };
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
   const traceTool: TraceTool = deps.tools.trace?.(ctx, () => item) ?? inertTrace();
+  const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -985,7 +994,7 @@ export function createEngine(deps: EngineDeps): Engine {
     arrow: shapeTool("arrow"),
     table: tableTool,
     text: textTool,
-    fill: deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertTool(),
+    fill: fillTool,
     trace: traceTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
@@ -1378,6 +1387,8 @@ export function createEngine(deps: EngineDeps): Engine {
       }
       // OG71 (D31) : touches du Tracé avant l'espace de déplacement, l'ascenseur, les flèches et Suppr.
       if (tool === "trace" && traceTool.key(e)) return true;
+      // OG73 (D14) : flèches, Espace et Échap du curseur de case du Pot, avant l'espace de déplacement.
+      if (tool === "fill" && fillTool.key(e)) return true;
       if (isPanKey(e)) {
         spaceHeld = true;
         return true;

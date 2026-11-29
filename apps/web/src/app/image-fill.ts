@@ -39,7 +39,8 @@ export interface FillQueueDeps {
 }
 
 export interface FillQueue {
-  submit(r: FillRequest, run: (c: Command) => Change | null): void;
+  /** `runAll` joue le plan d'un geste sur des cases en une seule étape (OG73) ; absent : commande par commande. */
+  submit(r: FillRequest, run: (c: Command) => Change | null, runAll?: RunAll): void;
   /** État courant (B21), lu par le marquage de la session (E4). */
   state(): PotState;
   /** Onglet fermé : la file se vide, un résultat en route est fermé sans rien écrire (RF4). */
@@ -47,11 +48,13 @@ export interface FillQueue {
 }
 
 type Run = (c: Command) => Change | null;
+type RunAll = (cs: readonly Command[]) => Change | null;
 interface Item {
   readonly r: FillRequest;
   readonly run: Run;
+  readonly runAll?: RunAll;
 }
-const isImage = (r: FillRequest): r is ImageFillRequest => !("command" in r);
+const isImage = (r: FillRequest): r is ImageFillRequest => "seed" in r;
 
 export function createFillQueue(deps: FillQueueDeps): FillQueue {
   const items: Item[] = [];
@@ -86,6 +89,18 @@ export function createFillQueue(deps: FillQueueDeps): FillQueue {
     pump();
   }
 
+  /** Commande vectorielle, ou plan de cases évalué ici, à son tour (OG73) : sans effet, aucune étape. */
+  function runItem(it: Item, r: Exclude<FillRequest, ImageFillRequest>): void {
+    if ("command" in r) {
+      it.run(r.command);
+      return;
+    }
+    const cmds = r.plan();
+    if (cmds.length === 0) return;
+    if (it.runAll !== undefined) it.runAll(cmds);
+    else for (const c of cmds) it.run(c);
+  }
+
   function pump(): void {
     while (!disposed && !busy && items.length > 0) {
       // Jeton vérifié avant chaque étape de la file (calcul ou commande vectorielle).
@@ -99,7 +114,7 @@ export function createFillQueue(deps: FillQueueDeps): FillQueue {
         busy = true;
         void compute(it.r, it.run);
       } else {
-        it.run(it.r.command);
+        runItem(it, it.r);
         token = deps.doc.version();
       }
     }
@@ -200,14 +215,14 @@ export function createFillQueue(deps: FillQueueDeps): FillQueue {
   }
 
   return {
-    submit(r, run) {
+    submit(r, run, runAll) {
       if (disposed) return;
       if (!isImage(r) && !busy && items.length === 0) {
-        run(r.command);
+        runItem({ r, run, ...(runAll ? { runAll } : {}) }, r);
         return;
       }
       if (token === null) token = deps.doc.version();
-      items.push({ r, run });
+      items.push({ r, run, ...(runAll ? { runAll } : {}) });
       pump();
     },
     state: () => current,

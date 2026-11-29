@@ -399,7 +399,7 @@ async function buildBoardSession(
         tableTool = createTableTool(ctx, editor, picker, style, measure, cellMenu, cellDrop(ctx), (text) => showToast({ text }));
         return tableTool;
       },
-      fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run) => fillQueue.submit(r, zoneMarks.timed(run)) }),
+      fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run, runAll) => fillQueue.submit(r, zoneMarks.timed(run), runAll) }),
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
     },
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),

@@ -16,6 +16,7 @@ import type { GridPreview, ImagePreview, LiveLayer, PageView, Renderer } from ".
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
+import { createFillTool } from "./tools/fill";
 import { createSelectTool } from "./tools/select";
 import { createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
@@ -1766,7 +1767,7 @@ describe("moteur — pot (C6a)", () => {
         eraser: () => inert,
         fill: (_ctx, c) => {
           got.color = c;
-          return inert;
+          return { ...inert, key: () => false };
         },
       },
     });
@@ -1787,7 +1788,7 @@ describe("moteur — pot (C6a)", () => {
         eraser: () => inert,
         fill: (_ctx, _c, t) => {
           got.tolerance = t;
-          return inert;
+          return { ...inert, key: () => false };
         },
       },
     });
@@ -3787,5 +3788,38 @@ describe("OG71 : moteur et Tracé sur grille", () => {
     engine.setTool("trace");
     engine.setTool("pen");
     expect(log).toContain("trace.leave tool");
+  });
+});
+
+describe("OG73 Pot : clavier", () => {
+  const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
+  function potEngine(withFill: boolean) {
+    const doc = fakeCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      ...(withFill ? { fill: (ctx, color) => createFillTool(ctx, color, (t) => t.length * 10) } : {}),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [lvl] } });
+    engine.setTool("fill");
+    return { doc, engine, page };
+  }
+  it("OG73 Pot : flèche puis Espace jouent la case avant l'espace de déplacement", () => {
+    const { doc, engine, page } = potEngine(true);
+    expect(engine.key(key("ArrowRight"))).toBe(true);
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(false);
+    expect(doc.elementIdsOfKind(page, "fill")).toHaveLength(1);
+    engine.undo();
+    expect(doc.elementIdsOfKind(page, "fill")).toHaveLength(0);
+  });
+  it("OG73 Pot : Pot inerte : Espace reste l'espace tenu", () => {
+    const { engine } = potEngine(false);
+    expect(engine.key(key("ArrowRight"))).toBe(false);
+    expect(engine.key(key(" "))).toBe(true);
+    expect(engine.panHeld()).toBe(true);
   });
 });
