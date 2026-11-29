@@ -66,8 +66,26 @@ const shippedWidth = (page, font, text, family) =>
     return ctx.measureText(text).width;
   }, [font, text, family]);
 
-const fontEntries = (page) =>
-  page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("/fonts/")).map((e) => ({ file: e.name.split("/fonts/")[1], start: Math.round(e.startTime), ms: Math.round(e.duration) })));
+/** Requêtes fonts/ d'une page, vues par Playwright (le chronométrage de ressources du navigateur est vide sous heure figée).
+ *  Durée : fin de réponse − début de requête, en ms. */
+const fontLog = new WeakMap();
+const trackFonts = (page) => {
+  const log = [];
+  fontLog.set(page, log);
+  page.on("request", (r) => {
+    if (r.url().includes("/fonts/")) log.push({ file: r.url().split("/fonts/")[1], req: r });
+  });
+};
+const fontEntries = async (page) => {
+  const out = [];
+  for (const { file, req } of fontLog.get(page)) {
+    const r = await req.response();
+    if (r) await r.finished();
+    const t = req.timing();
+    out.push({ file, start: Math.round(t.startTime), ms: Math.round(t.responseEnd) });
+  }
+  return out;
+};
 const drawn = (page, text) => page.evaluate((t) => window.__oh1.filter((e) => e.scene && e.text === t), text);
 const waitDrawn = (page, text, family = null) =>
   page.waitForFunction(([t, f]) => window.__oh1.some((e) => e.scene && e.text === t && (f === null || e.loaded.includes(f))), [text, family], { timeout: 30000 }).catch(() => {
@@ -104,6 +122,7 @@ async function scenario(context, base, o) {
   const tabs = () => page.locator(TAB).count();
 
   // S3 : démarrage sans requête fonts/.
+  trackFonts(page);
   await foldOptions(page);
   await page.goto(base);
   await page.waitForSelector("#stage");
@@ -121,7 +140,7 @@ async function scenario(context, base, o) {
   const firstComic = (await drawn(page, COMIC.text))[0];
   check(firstComic.loaded.includes("Comic Relief") && firstCal.loaded.includes("Carlito"), "S2 : Comic Relief et Carlito chargées avant le premier dessin de l'onglet (D14)");
   releve(`S3 : premier import : dépôt → onglet dessiné : ${Math.round(firstCal.t - t0)} ms`);
-  for (const e of await fontEntries(page)) releve(`S3 : ${e.file} : ${e.ms} ms (début ${e.start} ms)`);
+  for (const e of await fontEntries(page)) releve(`S3 : ${e.file} : ${e.ms} ms`);
   const toast = page.locator('.rb-toast[data-tone="info"]');
   await toast.waitFor({ state: "visible", timeout: 10000 });
   const lines = await toast.locator("[data-toast-text], [data-toast-line]").allTextContents();
@@ -261,7 +280,8 @@ async function officeScenario(page, tmp) {
   await writeFile(input, pptxCalibri(zipSync, paragraphs));
   const pdfjs = await import(pathToFileURL(WEB.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href);
   const linesOf = async (bytes) => {
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0 }).promise;
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0 });
+    const doc = await task.promise;
     const tc = await (await doc.getPage(1)).getTextContent();
     const rows = new Map();
     for (const it of tc.items) {
@@ -281,7 +301,7 @@ async function officeScenario(page, tmp) {
       }
       return s.replace(/\s+/g, " ").trim();
     }).filter((l) => l !== "");
-    await doc.destroy();
+    await task.destroy();
     return out;
   };
   const convert = async (tag, fonts) => {
