@@ -220,16 +220,19 @@ export function Island(props: IslandProps): JSX.Element {
       return;
     }
     const me = el.getBoundingClientRect();
-    const r = ctx.getBoundingClientRect();
     const area = props.area();
-    const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
-    const top = t.top - p.y;
     const obstacles: Rect[] = [];
     for (const o of el.parentElement?.querySelectorAll<HTMLElement>('.rb-island[data-anchor^="side-"]') ?? []) {
       if (o === el) continue;
       const b = o.getBoundingClientRect();
       if (b.width > 0 && b.height > 0) obstacles.push({ x: b.left - me.left, y: b.top - me.top, w: b.width, h: b.height });
     }
+    // OG73 : la rangée passe à la ligne plutôt que de sortir de la case : largeur permise = case moins les barres latérales (à gauche de l'îlot) et les écarts.
+    const barres = obstacles.reduce((m, o) => (o.x + o.w / 2 + p.x < area.w / 2 ? Math.max(m, o.x + o.w + p.x) : m), 0);
+    ctx.style.maxInlineSize = `${Math.max(0, Math.floor(area.w - barres - 2 * GAP))}px`;
+    const r = ctx.getBoundingClientRect();
+    const t = placeTip({ left: p.x, top: p.y, right: p.x + me.width, bottom: p.y + me.height }, { width: r.width, height: r.height }, { width: area.w, height: area.h }, GAP);
+    const top = t.top - p.y;
     ctx.style.left = `${beyondObstacles(t.left - p.x, { top, height: r.height }, obstacles, GAP)}px`;
     ctx.style.top = `${top}px`;
     // Rectangle de la rangée dans le repère de la case, pour que le panneau d'options passe dessous.

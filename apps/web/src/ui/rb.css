@@ -140,7 +140,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island[data-compact="1"] > .rb-island-chrome:not([data-island-grip]) { inline-size: var(--rb-btn-s); }
 /* L2-13 : rangée contextuelle en îlot séparé sous la barre (posé par Island.tsx), dans [data-toolbar] ; vide : cachée ;
    séparateur de tête masqué. */
-.rb-context { position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; inline-size: max-content; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+/* OG73 : la rangée passe à la ligne quand la fenêtre est étroite (iPad portrait 820 px : Cacher et Image sortaient de l'écran) ; à 1 280 px elle tient sur une ligne, aspect inchangé. */
+.rb-context { max-inline-size: calc(100vw - 16px); flex-wrap: wrap; position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; inline-size: max-content; padding: 4px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-context:empty { display: none; }
 .rb-context > .rb-sep:first-child { display: none; }
 /* design-l2 (L2-6, maquette 01 .menu) : bouton Menu violet quand la liste est ouverte ; liste en îlot de 320 px sous lui,
