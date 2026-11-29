@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { SHORTCUTS, ariaShortcut, isHelpKey, shortcutText, toolShortcut } from "./shortcuts";
+import { INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -24,6 +24,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
   "tool-trace-num": ["tool", "trace"],
+  ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
@@ -74,6 +75,7 @@ describe("shortcuts", () => {
       else if (by === "nav") expect(navKey({ ...press("→"), key: "ArrowRight", altKey: true }), s.id).toBe(value);
       else if (by === "ctrlHeld") expect(isCtrlKey({ key: "Control" }), s.id).toBe(true);
       else if (by === "tool") expect(toolKey(e), s.id).toBe(value);
+      else if (by === "instrument") expect(instrumentKey(e), s.id).toBe(value);
       else if (by === "objectMenu") expect([objectMenuKey(e), e.key, e.shiftKey], s.id).toEqual([true, value, true]);
       // OH12 : touches lues par present.ts ou par le panneau de la classe (autre tâche) ; ici, la première touche de la ligne.
       else if (by === "doc") expect(s.keys.split(/, | \+ /)[0], s.id).toBe(value);
@@ -138,6 +140,17 @@ describe("shortcuts", () => {
     for (const s of SHORTCUTS) byKeys.set(String(s.keys), [...(byKeys.get(String(s.keys)) ?? []), s.id]);
     const shared = [...byKeys.values()].filter((ids) => ids.length > 1).map((ids) => [...ids].sort().join(" ↔ "));
     expect(shared.sort()).toEqual(["back ↔ table-row-down", "escape ↔ present-exit", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
+  });
+  it("OH45 (#31) : table des gestes des instruments : chaque geste a son doigt et sa touche", () => {
+    expect(INSTRUMENT_GESTURES.map((g) => g.label)).toEqual(["Poser", "Déplacer", "Tourner", "Rallonger", "Rayon", "Marque", "Tracer", "Bord suivant", "Ranger", "Passer au suivant", "Barre de l'instrument"]);
+    expect(new Set(INSTRUMENT_GESTURES.map((g) => g.id)).size).toBe(INSTRUMENT_GESTURES.length);
+    for (const g of INSTRUMENT_GESTURES) {
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    expect(macKeys("Ctrl+← →", true)).toBe("⌘← →");
+    expect(macKeys("Ctrl+← →", false)).toBe("Ctrl+← →");
+    expect(shortcutText("compass", false)).toBe("C");
   });
   it("ids uniques", () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);

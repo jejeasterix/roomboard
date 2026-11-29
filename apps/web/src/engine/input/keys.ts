@@ -1,4 +1,5 @@
 import type { ArrangeHow } from "../../core/arrange";
+import type { InstrumentKind } from "../../instruments/model";
 /** Raccourcis d'annulation (D11) : Ctrl+Z, Ctrl+Y, Ctrl+Maj+Z ; Cmd sous macOS. Ctrl+G grouper, Ctrl+Maj+G dégrouper (C3, Z13). */
 export interface KeyLike {
   readonly key: string;
@@ -307,4 +308,13 @@ export function toolKey(e: KeyLike): ToolKeyChoice | null {
   if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return null;
   const k = e.key.toLowerCase();
   return Object.hasOwn(TOOL_KEYS, k) ? TOOL_KEYS[k]! : null;
+}
+
+/** OH45 (#29, H1-8) : lettres d'ouverture des instruments, seules (ni Ctrl, Cmd, Alt ni Maj), hors IME et hors champ ;
+ *  libres dans TOOL_KEYS, les écoutes de la page et la coque ; M (mesure, C3) et B (M8) restent réservées. */
+export const INSTRUMENT_OPEN_KEYS: Readonly<Record<string, InstrumentKind>> = Object.freeze({ j: "ruler", q: "set-square", u: "protractor", c: "compass" });
+export function instrumentKey(e: KeyLike): InstrumentKind | null {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return null;
+  const k = e.key.toLowerCase();
+  return Object.hasOwn(INSTRUMENT_OPEN_KEYS, k) ? INSTRUMENT_OPEN_KEYS[k]! : null;
 }

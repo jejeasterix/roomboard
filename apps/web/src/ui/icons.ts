@@ -229,6 +229,12 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "presentation": [["path", { d: "M2 3h20" }], ["path", { d: "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" }], ["path", { d: "m7 21 5-5 5 5" }]],
   // OH12 (#36) : dessinée pour RoomBoard — tracé `pen` de Lucide et trois tirets décroissants (l'encre qui s'efface).
   "pen-fade": [["path", { d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" }], ["path", { d: "m15 5 4 4" }], ["path", { d: "M12 21h4" }], ["path", { d: "M18 21h2" }], ["path", { d: "M21.5 21h.5" }]],
+  // OH45 (#32) : instruments. Lucide (7981a0798a) : ruler, triangle-right, drafting-compass ; protractor dessinée pour
+  // RoomBoard dans la même grille (demi-disque, trois graduations).
+  "ruler": [["path", { d: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" }], ["path", { d: "m14.5 12.5 2-2" }], ["path", { d: "m11.5 9.5 2-2" }], ["path", { d: "m8.5 6.5 2-2" }], ["path", { d: "m17.5 15.5 2-2" }]],
+  "triangle-right": [["path", { d: "M22 18a2 2 0 0 1-2 2H3c-1.1 0-1.3-.6-.4-1.3L20.4 4.3c.9-.7 1.6-.4 1.6.7Z" }]],
+  "drafting-compass": [["path", { d: "m12.99 6.74 1.93 3.44" }], ["path", { d: "M19.136 12a10 10 0 0 1-14.271 0" }], ["path", { d: "m21 21-2.16-3.84" }], ["path", { d: "m3 21 8.02-14.26" }], ["circle", { cx: "12", cy: "5", r: "2" }]],
+  "protractor": [["path", { d: "M3 17a9 9 0 0 1 18 0Z" }], ["path", { d: "M12 8v3" }], ["path", { d: "m5.6 10.6 2.1 2.1" }], ["path", { d: "m18.4 10.6-2.1 2.1" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
 });
 
@@ -281,6 +287,10 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "class-tools": "toolbox",
   "ephemeral-pen": "pen-fade",
   present: "presentation",
+  ruler: "ruler",
+  "set-square": "triangle-right",
+  protractor: "protractor",
+  compass: "drafting-compass",
   library: "library",
   backgrounds: "wallpaper",
   "desktop-annotation": "annotate",

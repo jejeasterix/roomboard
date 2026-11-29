@@ -98,7 +98,7 @@ describe("profile-edit (C1, DAC1-1)", () => {
   });
 
   it("catalogue : barre tools = outils et actions absents ; barre pages = actions seules (P15)", () => {
-    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "trace", "laser", "point", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "profiles", "grid", "grid-toggle", "library", "class-tools", "ephemeral-pen", "present"]); // OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
+    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "trace", "laser", "point", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "profiles", "grid", "grid-toggle", "library", "class-tools", "ephemeral-pen", "present", "ruler", "set-square", "protractor", "compass"]); // OH45 : quatre instruments en fin ; OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
     const simple = catalog(SIMPLE, "outils");
     expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "trace", "arrow", "text", "table", "fill", "laser", "point"]);
     const pages = catalog(DEFAUT, "pages");
@@ -371,5 +371,14 @@ describe("personnalisation-1a T2 : ancre, repli, mode de page neuve, catalogue d
     expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toContain("laser");
     const ann = DEFAUT.toolbars.find((b) => b.role === "annotation")!;
     expect(catalog(DEFAUT, ann.id).map((e) => e.ref)).not.toContain("laser");
+  });
+
+  it("OH45 (#28) : les quatre instruments sont offerts à une barre du tableau, jamais à une barre de rôle annotation", () => {
+    const four = ["ruler", "set-square", "protractor", "compass"];
+    const board = catalog(DEFAUT, "outils").filter((e) => e.kind === "action").map((e) => e.ref);
+    expect(board).toEqual(expect.arrayContaining(four));
+    const ann = DEFAUT.toolbars.find((b) => b.role === "annotation")!;
+    const annotation = catalog(DEFAUT, ann.id).map((e) => e.ref);
+    for (const id of four) expect(annotation).not.toContain(id);
   });
 });

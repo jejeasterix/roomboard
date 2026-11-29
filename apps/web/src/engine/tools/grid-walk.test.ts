@@ -111,6 +111,12 @@ describe("grid-walk : cases, aire, périmètre (D25, D26)", () => {
     expect(casesOf([0, 0], [10, 0], ROWS)).toBeNull();
     expect(casesOf([0, 0], [10, 0], null)).toBeNull();
   });
+  it("caseLabel accepte cm : virgule, arrondi au centième, jamais de pluriel", () => {
+    expect(caseLabel(3.5, "cm")).toBe("3,5 cm");
+    expect(caseLabel(20, "cm")).toBe("20 cm");
+    expect(caseLabel(0.5, "cm")).toBe("0,5 cm");
+    expect(caseLabel(2, "case")).toBe("2 cases");
+  });
   it("caseLabel : au centième, sans zéro final, virgule ; singulier sous 2", () => {
     expect(caseLabel(1, "case")).toBe("1 case");
     expect(caseLabel(3, "case")).toBe("3 cases");
