@@ -3,7 +3,7 @@
 // compte de tics. Ses touches ne valent que fenêtre choisie (focus dedans), par `timeKey` (DA-4), avant celles de la page.
 import { createEffect, createSignal, For, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { EndOptions, TimeSession } from "../app/time-session";
-import type { KeyLike } from "../engine/input/keys";
+import { keyOf } from "../key-of";
 import { angleOf, dragHour, dragMinute, formatClock, handAngles, handAt, realMinutes, spokenTime, type ClockLook, type ClockState } from "../time/clock-face";
 import * as cd from "../time/countdown";
 import * as sw from "../time/stopwatch";
@@ -54,18 +54,6 @@ export function dialPx(w: number, h: number, withDigits: boolean): number {
   return Math.max(120, Math.floor(Math.min(w - 48, h - (withDigits ? 420 : 330) - CORNER_RESERVE)));
 }
 
-const keyOf = (e: KeyboardEvent): KeyLike => ({
-  key: e.key,
-  code: e.code,
-  ctrlKey: e.ctrlKey,
-  metaKey: e.metaKey,
-  shiftKey: e.shiftKey,
-  altKey: e.altKey,
-  isComposing: e.isComposing,
-  repeat: e.repeat,
-  defaultPrevented: e.defaultPrevented,
-  target: e.target instanceof Element ? (e.target as HTMLElement) : null,
-});
 const polar = (deg: number, r: number): { readonly x: number; readonly y: number } => ({ x: Math.sin((deg * Math.PI) / 180) * r, y: -Math.cos((deg * Math.PI) / 180) * r });
 const fix = (v: number): string => v.toFixed(2);
 
