@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Essai OH67 au navigateur (cadrage oh67-tableaux-pdf, S1 et S4 ; S2 et S3 au lot B ; D23, D29) : PDF de tableaux
+// Essai OH67 au navigateur (cadrage oh67-tableaux-pdf, S1 à S4 ; D23, D29) : PDF de tableaux
 // fabriqué ici (`pdfTableaux`, fabriques/pdf.mjs) déposé et importé en « Pouvoir modifier le texte et les images » ; la
 // page 1 porte un tableau 4 × 5 ; outil Tableau touché au doigt, case touchée et retapée, « + Ligne », colonnes restées
 // alignées, enregistré, rouvert ; la CLI voit le même tableau ; pages douteuses gardées en traits et boîtes, texte
@@ -244,6 +244,57 @@ async function corpusA(h) {
   console.log(`relevé — corpus : diapo-tableau.pdf (Impress) : ${h.tablesOf(diapo, 0).length} tableau(x) en page 1`);
 }
 
+/** Lot B : S2 (page 3, deux fusions, ligne ajoutée dans la fusion verticale) et S3 (pages 5 et 6). Lit `<tmp>/tableaux.pdf` (s1s4). */
+async function s2s3(h) {
+  const { page, check, attr, waitAttr } = h;
+  const cli = h.state(join(h.tmp, "tableaux.pdf"), ["--pdf", "editable"]);
+  const f = TABLEAUX.fusions;
+  // ---- S2 : page 3 en tableau à deux fusions ; « + Ligne » sous la ligne 2 : la fusion verticale reste entière ----
+  const [t3] = h.tablesOf(cli, 2);
+  check(t3 !== undefined && t3.table.merges.length === 2 && h.cellText(t3.table, 0, 1) === f.rows[0][1] && h.cellText(t3.table, 1, 0) === f.rows[1][0], `S2 : state --pdf editable : page 3 = un tableau à 2 fusions, « ${f.rows[0][1]} » et « ${f.rows[1][0]} » d'un bloc`);
+  await pageTo(page, 3);
+  await h.fit();
+  await page.tap(item("table"));
+  await frames(page);
+  await h.tapAt(...cellCenter(TABLEAUX.x, TABLEAUX.top, f.cols, f.row, 1, 0));
+  await waitAttr("data-table", "4x4@1,0");
+  const v = await h.editorValue();
+  check((await attr("data-table-merges")) === "2" && v === f.rows[1][0], `S2 : la case fusionnée touchée au doigt s'ouvre sur « ${v} » (data-table-merges="2")`);
+  await page.keyboard.press("Escape");
+  await h.tapAt(...cellCenter(TABLEAUX.x, TABLEAUX.top, f.cols, f.row, 1, 1));
+  await waitAttr("data-table", "4x4@1,1");
+  await page.keyboard.press("Escape");
+  await page.$eval('button[data-table-action="table-row-insert"]', (b) => b.click());
+  await waitAttr("data-table", "4x5@1,1");
+  check((await attr("data-table-merges")) === "2", 'S2 : « + Ligne » sous la ligne 2 : data-table="4x5@1,1", toujours 2 fusions');
+  const st = h.state(await h.download(() => page.keyboard.press("Control+s"), "fusions.roomboard"));
+  const [t] = h.tablesOf(st, 2);
+  const tall = t?.table.merges.find((m) => m.col === t.table.cols[0].id);
+  check(t !== undefined && t.table.merges.length === 2 && tall !== undefined && tall.rows >= 2 && h.cellText(t.table, 1, 0) === f.rows[1][0], `S2 : enregistré : la fusion verticale reste entière (${tall?.rows} lignes), son texte d'un bloc`);
+  // ---- S3 : pages 5 et 6, un tableau de 3 colonnes par page, en-tête répété, aucune ligne perdue ni dédoublée ----
+  const k = TABLEAUX.coupe;
+  const [a] = h.tablesOf(cli, 4);
+  const [b] = h.tablesOf(cli, 5);
+  check(a?.table.cols.length === 3 && b?.table.cols.length === 3 && a.table.rows.length === k.first + 1 && b.table.rows.length === k.second + 1, `S3 : pages 5 et 6 : tableaux de 3 colonnes, ${a?.table.rows.length} puis ${b?.table.rows.length} lignes`);
+  const col0 = (el) => el.table.rows.map((_, r) => h.cellText(el.table, r, 0));
+  const all = [...col0(a), ...col0(b)];
+  const eleves = Array.from({ length: k.first + k.second }, (_, i) => `Élève ${i + 1}`);
+  check(all.filter((s) => s === k.header[0]).length === 2 && JSON.stringify(all.filter((s) => s !== k.header[0])) === JSON.stringify(eleves), "S3 : en-tête répété sur les deux pages, chaque élève une seule fois");
+}
+
+/** --corpus (lot B) : fusions.pdf à deux fusions ; deux-pages.pdf à un tableau de 3 colonnes par page. Lit `<tmp>/corpus/` (corpusA). */
+async function corpusB(h) {
+  const dir = join(h.tmp, "corpus");
+  const fus = h.state(join(dir, "fusions.pdf"), ["--pdf", "editable"]);
+  const [t] = h.tablesOf(fus, 0);
+  h.check(t !== undefined && t.table.merges.length === 2, `corpus : fusions.pdf (Writer) : un tableau à 2 fusions (${t?.table.merges.length ?? 0})`);
+  const two = h.state(join(dir, "deux-pages.pdf"), ["--pdf", "editable"]);
+  const tables = two.pages.flatMap((_, i) => h.tablesOf(two, i));
+  const first = tables.flatMap((el) => el.table.rows.map((_, r) => h.cellText(el.table, r, 0)));
+  const lignes = Array.from({ length: 59 }, (_, i) => `Ligne ${i + 1}`);
+  h.check(two.pages.length >= 2 && tables.length === two.pages.length && tables.every((el) => el.table.cols.length === 3) && JSON.stringify(first.filter((s) => s !== "Élève")) === JSON.stringify(lignes), `corpus : deux-pages.pdf : un tableau de 3 colonnes par page (${tables.length} pages), chaque ligne une seule fois`);
+}
+
 async function scenario(page, url, tmp) {
   const h = helpers(page, tmp);
   await foldOptions(page);
@@ -251,7 +302,11 @@ async function scenario(page, url, tmp) {
   await page.waitForSelector("#stage");
   await frames(page);
   await s1s4(h);
-  if (opts.corpus) await corpusA(h);
+  await s2s3(h);
+  if (opts.corpus) {
+    await corpusA(h);
+    await corpusB(h);
+  }
   h.check(h.errors.length === 0, `aucune erreur dans la page${h.errors.length > 0 ? ` : ${h.errors.join(" | ")}` : ""}`);
 }
 
