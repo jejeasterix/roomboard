@@ -331,6 +331,10 @@ function placePolygon(ctx: Ctx, o: Extract<BoardObject, { kind: "polygon" }>): s
 /** Ids écrits pour `o` (tous les objets d'un groupe) ; un groupe de deux unités au moins devient `Group` (D13). */
 async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
   switch (o.kind) {
+    case "table":
+      // OH67 : posé par `placeTable` (tâche suivante du chantier) ; d'ici là, compté comme objet illisible (D8b).
+      ctx.notes.skipped++;
+      return [];
     case "group": {
       const ids: string[] = [];
       let units = 0;
@@ -556,6 +560,9 @@ function outsideFrame(o: BoardObject): boolean {
       break;
     case "image":
       pts = box(o.m, o.x, o.y, o.x + o.w, o.y + o.h);
+      break;
+    case "table":
+      pts = box(o.m, 0, 0, o.cols.reduce((a, b) => a + b, 0), o.rows.reduce((a, b) => a + b, 0));
       break;
   }
   return pts.some(([x, y]) => x < 0 || y < 0 || x > PAGE_WIDTH);

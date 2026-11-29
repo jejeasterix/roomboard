@@ -87,6 +87,8 @@ police).
 | 10 | format de la page courante (OG89) : seulement juste après `1`, une fois par page ; écrit avant `2` et `9` | v = 1 (portrait) ; absent = paysage ; 0 et toute autre valeur refusés |
 | 11 | polygone (OG89) | m×6, r, g, b (contour), épaisseur, aRemplissage (0/1), fr, fg, fb (0, 0, 0 sans remplissage), n (3 à 1 000 000), puis n paires x, y (premier sommet non répété) ; ni sommets distincts ni aire contrôlés (garde-fou de la page) |
 | 12 | suffixe d'alignement d'un texte (OG89), jamais en tête : juste après les segments d'un `5`, une fois | a = 1 (centre) ou 2 (droite) ; absent = neutre ; 0 refusé |
+| 13 | fond image de la page courante (OG93 ; `board.rs:42`, `OP_BACKDROP`), au plus un par page | indiceChemin |
+| 15 | tableau (OH67), page seulement : ni lu ni écrit par `board.rs`, jamais envoyé vers Rust | m×6, r, g, b (trait), épaisseur, taille, nc (1 à 64), nc largeurs, nr (1 à 64), nr hauteurs, nf, puis nf fusions : ligne, colonne, lignes, colonnes (≥ 1, dans le tableau), nk, puis nk cases : ligne, colonne, ha (0 gauche, 1 centre, 2 droite), va (0 haut, 1 milieu, 2 bas), aFond (0/1), fr, fg, fb, n, puis n segments à la forme du `5` |
 
 Flux témoin **W1** (identique dans `board.rs` et `board-io.test.ts`) :
 
