@@ -15,7 +15,7 @@ import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-lay
 import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
-import type { ImageKind } from "../platform/image-decode";
+import { MAX_PIXELS, type ImageKind } from "../platform/image-decode";
 import { IMAGE_MIME, sniffImage, type ImageDecoder } from "../platform/image-import";
 import type { OlfPart, ZipFile } from "../platform/zip-read";
 import { MISSING_LABEL, SKIPPED_LABEL } from "./board-files";
@@ -155,7 +155,8 @@ async function loadImage(ctx: Ctx, path: string, valid: boolean): Promise<{ asse
       ({ w, h } = d);
     } else {
       const d = await ctx.size(file, kind);
-      if (d === null) throw new Error("taille illisible");
+      // Mêmes refus que le décodage : illisible, ou plus de 100 Mpx (U26).
+      if (d === null || d.w * d.h > MAX_PIXELS) throw new Error("taille illisible ou trop grande");
       ({ w, h } = d);
     }
   } catch {

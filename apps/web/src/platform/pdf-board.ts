@@ -287,7 +287,10 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number): PdfBoardPage {
   return { page, pixels, fonts: t.fonts, visibleChars: t.visible };
 }
 
-/** PNG des images d'une page, encodées ensemble (compression native : hors du fil du Worker), dans l'ordre reçu. */
-export function encodeBoardImages(pixels: readonly PdfBoardPixels[]): Promise<PdfBoardImage[]> {
-  return Promise.all(pixels.map(async (im) => ({ path: im.path, bytes: await encodePng(im.w, im.h, im.channels, im.data) })));
+/** PNG des images d'une page, une à une (une seule image en cours de compression : mémoire bornée), dans l'ordre reçu.
+ *  La compression native se fait hors du fil du Worker : la page suivante s'extrait pendant ce temps. */
+export async function encodeBoardImages(pixels: readonly PdfBoardPixels[]): Promise<PdfBoardImage[]> {
+  const images: PdfBoardImage[] = [];
+  for (const im of pixels) images.push({ path: im.path, bytes: await encodePng(im.w, im.h, im.channels, im.data) });
+  return images;
 }

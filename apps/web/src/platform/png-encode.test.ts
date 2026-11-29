@@ -1,6 +1,6 @@
 import { unzlibSync } from "fflate";
 import { crc32 } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { encodePng } from "./png-encode";
 
 interface Chunk { readonly type: string; readonly data: Uint8Array; readonly crcOk: boolean }
@@ -55,6 +55,16 @@ describe("encodePng (OG99, D11)", () => {
     const one = opaque.slice();
     one[15] = 254;
     expect(chunks(await encodePng(2, 2, 4, one))[0]!.data[9]).toBe(6);
+  });
+  it("encodePng : sans compression native (repli fflate), même PNG lisible", async () => {
+    vi.stubGlobal("CompressionStream", undefined);
+    try {
+      const cs = chunks(await encodePng(2, 1, 3, Uint8Array.from([1, 2, 3, 4, 5, 6])));
+      expect(cs.every((c) => c.crcOk)).toBe(true);
+      expect([...unzlibSync(cs.find((c) => c.type === "IDAT")!.data)]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("encodePng : CRC et IDAT justes sur une image de plusieurs millions d'octets", async () => {
     const w = 1000;

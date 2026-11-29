@@ -62,9 +62,14 @@ pub struct Document {
     outline_misses: Cell<u64>,
     element_scans: Cell<u64>,
     places: RefCell<Option<ElementPlaces>>,
-    /// Vecteur d'état de la recherche précédente : l'index n'est relevé qu'au deuxième appel sur le même état.
-    places_state: RefCell<Option<StateVector>>,
+    /// Vecteur d'état des recherches précédentes et leur nombre : l'index n'est relevé qu'à la `PLACES_AFTER`-ième.
+    places_state: RefCell<Option<(StateVector, u32)>>,
 }
+
+/// Recherches sur un même état avant le relevé de l'index (OH29). Un relevé coûte un parcours complet ; trois parcours
+/// arrêtés au premier trouvé en coûtent en moyenne un et demi : une commande qui lit deux ou trois éléments garde le
+/// parcours, un rendu (une lecture par élément de la page) relève l'index dès la quatrième.
+const PLACES_AFTER: u32 = 4;
 
 /// Places des éléments (OH29) : id → (rang de la page, rang dans la page), relevées en un parcours, pour le vecteur
 /// d'état `state` (aucune insertion depuis). Une suppression décale les rangs sans changer le vecteur d'état : chaque
@@ -729,7 +734,7 @@ impl Document {
     }
 
     /// Élément d'id `id` : le premier trouvé en parcourant les pages dans l'ordre. OH29 : servi par l'index des places
-    /// quand le document n'a pas changé depuis la recherche précédente (rendu, cadre de la sélection : une page dense
+    /// quand le document n'a pas changé depuis `PLACES_AFTER` recherches (rendu, cadre de la sélection : une page dense
     /// relue à chaque image) ; une commande qui écrit entre deux recherches garde le parcours.
     pub(crate) fn find_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<FoundElement> {
         let state = txn.state_vector();
@@ -739,7 +744,19 @@ impl Document {
             .as_ref()
             .is_some_and(|p| p.state == state)
         {
-            if self.places_state.replace(Some(state.clone())).as_ref() != Some(&state) {
+            let mut seen = self.places_state.borrow_mut();
+            let lookups = match seen.as_mut() {
+                Some((s, n)) if *s == state => {
+                    *n += 1;
+                    *n
+                }
+                _ => {
+                    *seen = Some((state.clone(), 1));
+                    1
+                }
+            };
+            drop(seen);
+            if lookups < PLACES_AFTER {
                 return self.scan_element(txn, id);
             }
             self.places
@@ -2152,7 +2169,7 @@ mod tests {
         }
         assert!(d.bounds(&ids).is_some());
         assert!(
-            d.element_scans() - s0 <= 2,
+            d.element_scans() - s0 <= u64::from(PLACES_AFTER),
             "{} parcours complets",
             d.element_scans() - s0
         );

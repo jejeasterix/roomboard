@@ -8,6 +8,7 @@ import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-read
 import { PdfEncryptedError } from "../platform/pdf-render";
 import { encodePng } from "../platform/png-encode";
 import { boardWarningsMessage } from "./board-files";
+import { skippedMessage } from "./board-io";
 import { pdfFirstPagesMessage } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, readEditablePdf, withFonts, type EditablePdfDeps } from "./pdf-editable";
 
@@ -145,6 +146,15 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const p = r.doc.pageIds()[0]!;
     const v = r.doc.element(r.doc.elementIds(p)[0]!);
     expect(v?.kind === "image" ? [v.image.w, v.image.h] : null).toEqual([3, 2]);
+  });
+  it("images : au-delà de 100 Mpx lus dans l'en-tête, image écartée et comptée illisible, comme au décodage", async () => {
+    const png = await encodePng(1, 1, 3, new Uint8Array(3));
+    new DataView(png.buffer).setUint32(16, 10_001); // IHDR : 10 001 × 10 001
+    new DataView(png.buffer).setUint32(20, 10_001);
+    const page: BoardListPage = { background: null, objects: [{ kind: "image", m: ID, x: 0, y: 0, w: 10_001, h: 10_001, path: "images/p1-a.png" }] };
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: png }] })] }));
+    expect(r.doc.elementIds(r.doc.pageIds()[0]!)).toEqual([]);
+    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", [skippedMessage(1, 1)])]);
   });
   it("withFonts : une police vue sur plusieurs pages n'a qu'un avis ; groupes parcourus", () => {
     const grouped: BoardListPage = { background: null, objects: [{ kind: "group", children: textPage("Calibri").objects }] };

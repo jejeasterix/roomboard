@@ -131,13 +131,15 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
       const t0 = performance.now();
       const page = await pageOf(doc, n);
       const board = pdfPageToBoard(await extractPdfPage(page, pdfjs.OPS), n - 1);
-      const encoded = encodeBoardImages(board.pixels).then((images) => ({ images }), (e: unknown) => ({ failure: failureOf(e) }));
+      // `ms` : extraction puis encodage de cette page, sans l'attente de la page précédente.
+      const t1 = performance.now();
+      const encoded = encodeBoardImages(board.pixels).then((images) => ({ images, ms: t1 - t0 + performance.now() - t1 }), (e: unknown) => ({ failure: failureOf(e) }));
       await settled();
       sent = encoded
         .then((r) => {
           if ("failure" in r) return r.failure;
           const data = encodeBoardList([board.page]);
-          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: r.images, fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(performance.now() - t0) };
+          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: r.images, fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(r.ms) };
           // Un tampon cité deux fois dans `transfer` fait échouer `postMessage` (DataCloneError) : chacun une fois.
           const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...r.images.map((im) => im.bytes.buffer as ArrayBuffer)]);
           emit({ kind: "page", part }, [...transfer]);
