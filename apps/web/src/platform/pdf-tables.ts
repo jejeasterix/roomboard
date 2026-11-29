@@ -27,9 +27,13 @@ export const MIN_CELL = 4;
 /** D6 : au-delà, aucun tableau sur la page (borne de temps du Worker). */
 export const MAX_TABLE_SEGMENTS = 5000;
 /** D28 : écart admis entre le texte du PDF et sa place dans la case = TABLE_FIDELITY × taille du texte, FIDELITY_MIN au
- *  moins (unités de page). Valeurs du cadrage ; la mesure avant / après de S5 peut les revoir. */
-export const TABLE_FIDELITY = 0.35;
-export const FIDELITY_MIN = 6;
+ *  moins (unités de page). Repli par pas, le plancher descendant avec le seuil : (0,35 ; 6) → (0,25 ; 4) → (0,15 ; 2) →
+ *  (0 ; 0), ce dernier pas redonnant la sortie d'aujourd'hui (un plancher fixe garderait convertis les petits textes
+ *  décalés). Valeur retenue par la mesure S5 (docs/essais/oh67-tableaux-pdf.md, T12) : (0,15 ; 2). Tout l'écart de SSIM
+ *  y venait du texte des cases, posé à la marge fixe TABLE_PADDING : LibreOffice Writer pose le sien ≈ 1 unité plus à
+ *  droite et ≈ 6 à 8 plus bas, Impress ≈ 9 plus à droite ; au pas (0,25 ; 4), ces tableaux restaient convertis. */
+export const TABLE_FIDELITY = 0.15;
+export const FIDELITY_MIN = 2;
 /** `TEXT_TOP` de `pdf-board.ts:41`, recopié : `pdf-board` importe ce module (cycle évité) ; l'égalité est testée. */
 export const CELL_TEXT_TOP = 0.76;
 /** D3 : un rectangle plein dont un côté fait au plus 3 pt est un filet. */

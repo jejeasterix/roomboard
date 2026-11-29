@@ -9,8 +9,9 @@
 // d'apps/web, même version que l'application) dans un onglet hors application, fond blanc, à la largeur de la prise ;
 // les trois images y sont réduites à MESURE_W px et comparées par `ssimOf` (ssim.mjs). Éléments par page
 // (#stage[data-elements]) avant → après ; tableaux et cases écrites par `roomboard state --pdf editable` (CLI de la
-// tête) ; temps `pdf-extraction p<n>` et `pdf-pose p<n>` avant → après. Critère (D28) : par fichier, SSIM moyen après ≥
-// avant ; page sans tableau identique à 0,001 près. Code : 0 réussi, 1 échec, 2 outil absent. Jamais par verifier.sh.
+// tête) ; temps `pdf-extraction p<n>` et `pdf-pose p<n>` avant → après. Critère (D28, brief : « fidélité SSIM au moins
+// égale à l'import d'aujourd'hui », T12) : chaque page, SSIM après ≥ avant, et par fichier la moyenne ; page sans tableau
+// identique à 0,001 près. Code : 0 réussi, 1 échec, 2 outil absent. Jamais par verifier.sh.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -42,9 +43,9 @@ function args(argv) {
   return o;
 }
 
-/** Valeur de TABLE_FIDELITY écrite dans le code de la tête (rapport D28). */
-function fidelity() {
-  const m = /export const TABLE_FIDELITY = ([0-9.]+)/.exec(readFileSync(join(ROOT, "apps", "web", "src", "platform", "pdf-tables.ts"), "utf8"));
+/** Valeur d'une constante de la garde (TABLE_FIDELITY, FIDELITY_MIN) écrite dans le code de la tête (rapport D28). */
+function fidelity(name) {
+  const m = new RegExp(`export const ${name} = ([0-9.]+)`).exec(readFileSync(join(ROOT, "apps", "web", "src", "platform", "pdf-tables.ts"), "utf8"));
   return m === null ? "?" : m[1];
 }
 
@@ -226,7 +227,7 @@ async function main() {
     await routeRef(context);
     const ref = await context.newPage();
     await prepareRef(ref);
-    console.log(`sha ${gitSha()} ; avant ${o.avant} ; après ${DIST} ; TABLE_FIDELITY ${fidelity()}`);
+    console.log(`sha ${gitSha()} ; avant ${o.avant} ; après ${DIST} ; TABLE_FIDELITY ${fidelity("TABLE_FIDELITY")} ; FIDELITY_MIN ${fidelity("FIDELITY_MIN")}`);
     console.log("| fichier | page | SSIM avant | SSIM après | éléments | tableaux | extraction ms | pose ms |");
     console.log("|---|---|---|---|---|---|---|---|");
     for (const file of o.files) {
@@ -249,6 +250,7 @@ async function main() {
         const s = await compare(ref, { ref: r, avant: sa.png.toString("base64"), apres: sb.png.toString("base64") });
         scores.push(s);
         const t = tables[n - 1] ?? [];
+        if (s.apres < s.avant) failures.push(`${name} p. ${n} : SSIM après ${s.apres.toFixed(5)} sous l'avant ${s.avant.toFixed(5)}`);
         if (t.length === 0 && Math.abs(s.apres - s.avant) > 0.001) failures.push(`${name} p. ${n} : page sans tableau changée (${s.avant.toFixed(4)} → ${s.apres.toFixed(4)})`);
         if (o.captures !== null && t.length > 0) {
           mkdirSync(o.captures, { recursive: true });

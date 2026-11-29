@@ -1,6 +1,7 @@
 import * as pdfLib from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { pdfDiapos, pdfTableaux, TABLEAUX } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { PAGE_WIDTH } from "../core/api";
 import { TABLE_PADDING } from "../engine/table-geom";
 import { TEXT_TOP } from "./pdf-board";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextItem } from "./pdf-objects";
@@ -179,7 +180,11 @@ describe("OH67 : reconnaissance des tableaux (D2 à D8, D10, D12, D13, D28)", ()
       inCell("Gauche", g.xs, g.ys, 0, 0),
       { ...center, x: g.xs[1]! + (120 - center.w) / 2, ox: g.xs[1]! + (120 - center.w) / 2 },
       word("12,5", g.xs[3]! - 3 - 24, g.ys[0]! + 12.12),
-      word("Haut", g.xs[0]! + 3, g.ys[1]! + 24.2),
+      // T12 : au pas (0,15 ; 2), la garde admet 0,15 × taille (1,8 pt) autour du milieu de RoomBoard (ligne de base à 21,62 pt
+      // du haut de cette ligne de 40 pt) et alignOn veut les deux marges de la boîte (0,9 × taille au-dessus de la base,
+      // 1,1 de haut) à moins de 2 pt, donc la base à 1 pt au plus du centre du PDF (24,2) : fenêtre commune 23,2 à 23,42.
+      // Un texte exactement centré à la façon du PDF est 0,215 × taille sous le milieu de RoomBoard et revient en traits.
+      word("Haut", g.xs[0]! + 3, g.ys[1]! + 23.3),
     ];
     const t = findPdfTables(page(items, g.paths)).tables[0]!;
     expect([cellOf(t, 0, 0)?.ha, cellOf(t, 0, 1)?.ha, cellOf(t, 0, 2)?.ha]).toEqual([undefined, "center", "right"]);
@@ -262,7 +267,10 @@ describe("OH67 : reconnaissance des tableaux (D2 à D8, D10, D12, D13, D28)", ()
     const xs = Array.from({ length: n + 1 }, (_, k) => 50 + 20 * k);
     const paths = [...xs.map((y, k) => path([seg(50, y, 50 + 20 * n, y)], { order: k })), ...xs.map((x, k) => path([seg(x, 50, x, 50 + 20 * n)], { order: n + 1 + k }))];
     const items: PdfTextItem[] = [];
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) items.push(inCell("a", xs, xs, r, c));
+    // T12 : texte à la place de RoomBoard (marge et ligne de base de la case, page de 1 500 pt) ; à 3 pt du bord il s'en
+    // écarterait de 4,2 unités, au-delà de la garde retenue (0,15 × 15,4 = 2,3) : ce test de coût veut un tableau.
+    const s = PAGE_WIDTH / 1500;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) items.push(word("a", xs[c]! + TABLE_PADDING / s, xs[r]! + (TABLE_PADDING + CELL_TEXT_TOP * SIZE * s) / s));
     const p = page(items, paths, { w: 1500, h: 1500 });
     const probe = { pairs: 0, lineVisits: 0 };
     const f = findPdfTables(p, probe);
@@ -370,5 +378,49 @@ describe("OH67 : pdf.js réel sur pdfTableaux et pdfDiapos (D26)", () => {
     const f = findPdfTables(tab[4]!);
     expect(f.tables).toHaveLength(1);
     expect(f.tables[0]!.cells.filter((c) => c.va !== undefined).length).toBe(0);
+  });
+});
+
+/** T12 (D28, mesure S5, docs/essais/oh67-tableaux-pdf.md) : le texte d'une case RoomBoard est posé à TABLE_PADDING du bord,
+ *  première ligne de base à TABLE_PADDING + CELL_TEXT_TOP × taille du haut. Mesuré sur le corpus LibreOffice : tout
+ *  l'écart de SSIM vient du texte des cases (intérieur des cases remplacé par l'avant : SSIM de l'avant retrouvé ; traits,
+ *  fonds et hors tableau : ±0,00004), décalage qui ne se corrige pas sans une marge par tableau dans le cœur. Le repli
+ *  rend donc douteux les tableaux de Writer (base à 0,1 cm + 0,905 × taille, non à 3 pt + 0,76 × taille comme `inCell`) et
+ *  d'Impress, et son plancher descend avec le seuil (un plancher fixe garderait convertis les petits textes décalés). */
+describe("OH67 T12 : garde de fidélité au pas retenu", () => {
+  const A4 = [595.28, 841.89] as const;
+  /** Diapo d'Impress (28 × 15,75 cm). */
+  const DIAPO = [793.7, 446.46] as const;
+  const cm = (v: number): number => (v / 2.54) * 72;
+  /** Grille de 2 × 2 cases, un mot par case, à (dx, dy) unités de page de la place où RoomBoard poserait le texte. */
+  const shifted = (size: number, [w, h]: readonly [number, number], dx: number, dy: number): PdfPageObjects => {
+    const s = PAGE_WIDTH / w;
+    const g = grid(50, 100, [150, 150], [6 * size, 6 * size]);
+    const items = [0, 1].flatMap((r) => [0, 1].map((c) => word("Ab", g.xs[c]! + (TABLE_PADDING + dx) / s, g.ys[r]! + (TABLE_PADDING + CELL_TEXT_TOP * size * s + dy) / s, { size })));
+    return page(items, g.paths, { w, h });
+  };
+
+  it("un texte posé exactement où RoomBoard le pose garde son tableau", () => {
+    expect(findPdfTables(shifted(11, A4, 0, 0)).tables).toHaveLength(1);
+  });
+
+  it("le tableau de Writer revient en traits : marges de 0,1 cm, ligne de base à 0,1 cm + jambage haut (0,905 × taille)", () => {
+    const s = PAGE_WIDTH / A4[0];
+    const dx = cm(0.1) * s - TABLE_PADDING; // ≈ 1,1 unité
+    const dy = (cm(0.1) + 0.905 * 11) * s - (TABLE_PADDING + CELL_TEXT_TOP * 11 * s); // ≈ 6,3 unités ; mesuré 7,2 à 7,9
+    expect(dy).toBeGreaterThan(6);
+    none(shifted(11, A4, dx, dy));
+  });
+
+  it("le tableau d'Impress revient en traits : marge gauche de 0,25 cm, texte de 18 pt", () => {
+    const dx = cm(0.25) * (PAGE_WIDTH / DIAPO[0]) - TABLE_PADDING; // ≈ 9,2 unités ; mesuré 9,4 sur diapo-tableau.pdf
+    none(shifted(18, DIAPO, dx, 0));
+  });
+
+  it("le plancher descend avec le seuil : un texte de 6 pt décalé de 4 unités rend le tableau douteux", () => {
+    // 6 pt sur A4 ≈ 19,4 unités : à l'ancien plancher (6), 4 unités passaient quel que soit TABLE_FIDELITY.
+    expect(FIDELITY_MIN).toBeLessThan(4);
+    expect(TABLE_FIDELITY * 6 * (PAGE_WIDTH / A4[0])).toBeLessThan(4);
+    none(shifted(6, A4, 0, 4));
   });
 });
