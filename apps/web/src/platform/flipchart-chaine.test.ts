@@ -126,3 +126,16 @@ describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("cha
     });
   });
 });
+
+describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("chaîne .flipchart à rideau (OH13, S5)", () => {
+  it("OH13 page 1 (27 = 1, 13 = 300) : rideau au bord du haut ; page 2 (27 = 0) : rien ; aucun avis", async () => {
+    if (formats === null) throw new Error("module formats absent");
+    const data = makeFlipchart([{ presentation: { tools: 1, curtain: 300 } }, { presentation: { tools: 0 } }], zlibSync) as Uint8Array;
+    const entries = bambooEntries(data).map((e) => ({ path: e.path, blob: new Blob([new Uint8Array(e.bytes)]) }));
+    const r = await open(formats, flipchartSources(entries).structure);
+    expect(r.warnings()).toEqual([]);
+    const [p1, p2] = decodeBoardList(r.ops(), r.texts());
+    expect(p1?.curtain).toEqual({ top: 300 * (1920 / 1024), bottom: null, left: null, right: null });
+    expect(p2?.curtain).toBeUndefined();
+  });
+});
