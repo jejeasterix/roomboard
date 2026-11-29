@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Livrer quatre outils de classe sur la grille (colorier des cases, copier en glissant, repère, symétrique), jouables au doigt puis au clavier, fusionnés dans main.
-Avancement : —
-Étage : 2 — depuis 2026-11-29 00:05
+Avancement : 16/20 tâches terminées (L1, L2, L3 fusionnés dans la branche ; L4 : T17 en cours, T18-T20 à faire)
+Étage : 3 (lot L4) + e2e de L1-L3 — depuis 2026-11-29 03:05
 Lot : —
 Tâche : —
 Questions à Jérôme : —
@@ -19,10 +19,20 @@ Web (vitest seul, ~/.cache/tmp/og73-ref-web.log) : 5250 réussis, 6 ignorés ; 1
 Wasm avant : principal 1 459 713 o (plafond 1 572 864, marge 113 151) ; formats 2 802 323 o (plafond 3 145 728).
 
 ## Compteurs
-contre-relecture cadrage 1/2 (2e tour sauté : relecture du plan la reprend, temps) · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 (2e tour sauté : relecture du plan la reprend, temps) · relecture plan 1/3 (L1-L2 relus ; T12-T20 en 2e tour) · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Tâches
-(à l'étage 2)
+Table complète : en tête du plan. Terminées : T1 (c7a7e5ba, 6 tests cells_ rejoués), T3 (fc99a41d, 66 tests rejoués) — fusionnées (2c4f0ef9).
+Terminées et fusionnées : T1-T16, T15b (correctif rangée 820 px, comptes d'icônes et de la barre). origin/main intégré deux fois (OH12 0a5af6ff ; OG72 + OG93 9663cf3c). T17 : 3 commits dans og73-grille-classe--T17 (6c3f678e), preuve non rejouée.
+
+## Amendements au plan (relecture 1, portés dans les prompts)
+- B1 → T2 : Geom d'un fill cells = boîte de tous les anneaux (query.rs:218-224, fake-core.ts:1044) + tests bounds union.
+- B2 → T6 : la file image-fill reçoit un plan évalué à l'exécution (() => Command[]) + test « A et B gardés ».
+- B3 levé : rejeu montre fill::tests::cells_ ×5 + query::tests::cells_ ×1.
+- M1 levé : cellCenter = milieu de la boîte (rapport T3).
+- M2 → T10 : rangées (lignes, portée) : flèche horizontale [±n,0] + test.
+- M3 → T11 : Wasm copié dans chaque worktree de tâche ; rouge S3 sur une construction d'avant T9-T10.
+- Mineurs : T4 ≥ 10 tests ; T5 ne saute que paintElement ; T8 S1 par le Créateur (Grands carreaux = OG72).
 
 ## Terminé quand
 C2, C6, C7 (et C4 si G6 d'OG72 est dans main) jouables au doigt puis au clavier dans l'essai navigateur · captures 2x · double relecture sans bloquant · verifier.sh --e2e OK sur la tête intégrée · PR fusionnée dans main par merge --no-ff local.
