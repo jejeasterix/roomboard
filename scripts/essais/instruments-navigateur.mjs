@@ -468,10 +468,18 @@ try {
     await touch(page, cdp, [ring]);
     check((await elements(page)) === n0 + 1, "S3 : tourner le crayon d'un tour : un seul trait de plus");
     const dots = await bare(page, () => ink(page, clipOf([[pivot[0] - R2, pivot[1] - R2], [pivot[0] + R2, pivot[1] + R2]], 12, DESK)));
-    const bx = [Math.min(...dots.map((d) => d[0])), Math.max(...dots.map((d) => d[0]))];
-    const by = [Math.min(...dots.map((d) => d[1])), Math.max(...dots.map((d) => d[1]))];
-    lire("cercle du compas : centre, rayon (px)", `${r2((bx[0] + bx[1]) / 2)},${r2((by[0] + by[1]) / 2)} r=${r2((bx[1] - bx[0]) / 2)}/${r2((by[1] - by[0]) / 2)} pour pointe ${r2(pivot[0])},${r2(pivot[1])} r=${r2(R2)}`);
-    check(near((bx[0] + bx[1]) / 2, pivot[0], 4) && near((by[0] + by[1]) / 2, pivot[1], 4) && near((bx[1] - bx[0]) / 2, R2, 5) && near((by[1] - by[0]) / 2, R2, 5), "S3 : un cercle de 5 cm de rayon autour de la pointe");
+    // Le secteur du rapporteur, tracé plus tôt, entre dans le cadre : une boîte englobante le mêlerait au cercle. On
+    // cherche donc l'encre sur l'anneau, direction par direction, et le rayon médian des points de l'anneau.
+    const inkAt = new Set(dots.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`));
+    const onRing = (th) => {
+      for (let d = -4; d <= 4; d += 0.5) if (inkAt.has(`${Math.round(pivot[0] + (R2 + d) * Math.cos(th))},${Math.round(pivot[1] + (R2 + d) * Math.sin(th))}`)) return true;
+      return false;
+    };
+    const covered = Array.from({ length: 72 }, (_, j) => onRing((j * 5 * Math.PI) / 180)).filter(Boolean).length;
+    const ds = dots.map((p) => dist2(p, pivot)).filter((d) => Math.abs(d - R2) <= 8).sort((a, b) => a - b);
+    const med = ds.length === 0 ? Number.NaN : ds[ds.length >> 1];
+    lire("cercle du compas : directions encrées, rayon médian (px)", `${covered}/72, ${r2(med)} pour pointe ${r2(pivot[0])},${r2(pivot[1])} r=${r2(R2)}`);
+    check(covered === 72 && near(med, R2, 2), "S3 : un cercle de 5 cm de rayon autour de la pointe");
     await shot(page, "compas-cercle");
     await undo(page);
     check((await elements(page)) === n0 && (await count(page, "compass")) === 1, "S3 : Ctrl+Z : le cercle seul disparaît, le compas reste");
@@ -558,8 +566,17 @@ try {
     await frames(page);
     await wait(page, 200);
     await page.locator('[data-instrument][data-kind="ruler"]').focus();
-    r = await inst(page, "ruler");
     const pitch = await gridPitch(page);
+    // Partie hors nœud, la règle va d'abord au nœud suivant (`gridStep`) ; le pas se mesure au second appui.
+    await page.keyboard.press("ArrowRight");
+    r = await inst(page, "ruler");
+    {
+      const [, tx, ty] = await camera(page);
+      const [sx, sy] = await stageAt(page);
+      const kx = (r.body[0][0] - sx - tx) / pitch; const ky = (r.body[0][1] - sy - ty) / pitch;
+      lire("carreaux : zéro de la règle après →, en pas de la grille", `${r2(kx)} ${r2(ky)}`);
+      check(near(kx, Math.round(kx), 0.04) && near(ky, Math.round(ky), 0.04), "S4 : carreaux : → pose le zéro de la règle sur un nœud");
+    }
     const x1 = r.body[0][0];
     await page.keyboard.press("ArrowRight");
     r = await inst(page, "ruler");
