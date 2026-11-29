@@ -2465,6 +2465,35 @@ describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
     d.free();
   });
 
+  // OH67 (T13) : marge gauche et haute ; cases absentes créées ; la marge par défaut [8, 8] et null retirent (rien
+  // d'écrit sur un tableau sans marge) ; une étape ; relue après saveParts / loadParts par les deux liaisons.
+  it("SetTableLook inset (OH67, T13) : tout le tableau, une étape ; neutre : rien d'écrit ; refus ; relue au chargement", () => {
+    const d = f.blank();
+    const s = p3Placed(d);
+    unchanged(d, () => p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: { left: 8, top: 8 } }));
+    unchanged(d, () => p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: null }));
+    for (const bad of [{ left: -0.5, top: 8 }, { left: 8, top: 64.5 }, { left: Number.NaN, top: 8 }, { left: 8, top: Number.POSITIVE_INFINITY }]) {
+      unchanged(d, () => expect(messageOf(() => p3Look(d, s, [0, 0], [0, 0], { key: "inset", value: bad }))).toBe(TABLE_MESSAGE));
+    }
+    for (const bad of [{ key: "inset" }, { key: "inset", value: { left: "8", top: 8 } }, { key: "inset", value: { left: 8 } }, { key: "inset", value: [9, 16] }]) {
+      unchanged(d, () => expect(messageOf(() => p3Look(d, s, [0, 0], [0, 0], bad as unknown as CellLook))).toBe(TABLE_MESSAGE));
+    }
+    const ins = { left: 9.5, top: 16.25 };
+    expect(p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: ins }).ids).toEqual([s.t]);
+    expect(tableOf(d, s.t).cells.map((c) => c.inset)).toEqual(Array(9).fill(ins));
+    unchanged(d, () => p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: { ...ins } }));
+    const [manifest, ybin] = d.saveParts("2026-11-29T00:00:00Z", "0.1.0");
+    const back = f.loadParts(manifest, ybin);
+    expect(tableOf(back, s.t).cells.map((c) => c.inset)).toEqual(Array(9).fill(ins));
+    back.free();
+    d.undo();
+    expect(tableOf(d, s.t).cells).toEqual([]);
+    d.redo();
+    p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: { left: 8, top: 8 } });
+    expect(tableOf(d, s.t).cells).toEqual([]);
+    d.free();
+  });
+
   it("SetTableLook refus : clé inconnue (message tableau, aucune étape) ; tableau inconnu", () => {
     const d = f.blank();
     const s = p3Placed(d);
