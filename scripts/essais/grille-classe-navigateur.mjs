@@ -432,7 +432,7 @@ async function s4(ctx0) {
   // Tous les boutons de la rangée Sélection sont entiers dans la fenêtre (820 px : la rangée ne doit pas déborder), ≥ 48 px.
   const vue = page.viewportSize();
   const rangee = await page.$$eval("[data-selection-action]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { id: e.getAttribute("data-selection-action"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
-  const dehors = rangee.filter((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.w > vue.width + 0.5 || r.y + r.h > vue.height + 0.5).map((r) => r.id);
+  const dehors = rangee.filter((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.w > vue.width + 0.5 || r.y + r.h > vue.height + 0.5).map((r) => `${r.id} ${Math.round(r.x)}+${Math.round(r.w)}/${vue.width}`);
   const petits = rangee.filter((r) => r.h < 47.5 || r.w < 47.5).map((r) => r.id);
   check(rangee.length === 10 && dehors.length === 0, `S4 ${tag} : les 10 boutons de la rangée Sélection sont entiers dans la fenêtre${dehors.length > 0 ? ` (dehors : ${dehors.join(", ")})` : ""}`);
   check(petits.length === 0, `S4 ${tag} : chaque bouton de la rangée Sélection fait au moins 48 px${petits.length > 0 ? ` (trop petits : ${petits.join(", ")})` : ""}`);
