@@ -11,17 +11,21 @@
 // --captures --avant <dist> (hors verifier.sh) : captures 2x (deviceScaleFactor 2, 2560 × 1800) dans OUT : apres-iwb.png
 // et bandeau.png (application construite), avant-iwb.png (dist « avant » de scripts/essais/dist-avant.sh, sans les polices
 // livrées : police de repli). Sans l'option, aucune capture n'est écrite et le verdict est celui de toujours.
-// Usage : node scripts/essais/oh1-polices-navigateur.mjs [--office] [--captures --avant <dist>]   Code : 0 réussi, 1 échec, 2 outil absent.
+// S1 (OG99) : polices.pdf de pdfPolicesLargeurs importé en mode modifiable ; --pdf-avant <dist> : même dépôt dans la construction de base (ligne Calibri coupée exigée).
+// --captures avec --pdf-avant seul : captures pdf-avant.png et pdf-apres.png, sans celles des tableaux blancs (qui gardent --avant).
+// Usage : node scripts/essais/oh1-polices-navigateur.mjs [--office] [--captures] [--avant <dist>] [--pdf-avant <dist>]   Code : 0 réussi, 1 échec, 2 outil absent.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, openSideOf, pageTo, ROOT, serve, stageBox, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
+import { choosePdf, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, openSideOf, pageTo, ROOT, serve, stageBox, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
 import { PPTX_BOX_WIDTH_PT, PPTX_FONT_PT, pptxCalibri } from "./fabriques/office.mjs";
+import { POLICES_LARGEURS, pdfPolicesLargeurs } from "./fabriques/pdf.mjs";
 import { iwbPolices, POLICES_IWB } from "./fabriques/tableaux.mjs";
+import { ttfFace } from "./fabriques/ttf.mjs";
 
 const LABEL = "OH1 polices";
 const FIXED = new Date("2026-11-29T08:00:00.000Z");
@@ -366,16 +370,100 @@ async function before(pw, distAvant) {
   }
 }
 
+/** S1 (D27) : polices.pdf importé en mode modifiable. `o.avant` : construction de base, la ligne Calibri doit être
+ *  coupée (sinon mesure non probante) ; sinon : ligne entière, largeurs à 2 %, message d'OG99, réouverture sans avis. */
+async function pdfScenario(context, base, o) {
+  const page = await context.newPage();
+  const dialogs = [];
+  const errors = [];
+  page.on("dialog", (d) => {
+    dialogs.push(d.message());
+    return d.accept();
+  });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const check = (cond, msg) => {
+    if (!cond) throw new Echec(`${msg} ; avis : ${JSON.stringify(dialogs)} ; erreurs : ${errors.join(" | ")}`);
+    console.log(`ok — ${msg}`);
+  };
+  const faces = Object.fromEntries(POLICES_LARGEURS.map((f) => [f.fichier, new Uint8Array(readFileSync(join(FONTS, f.fichier)))]));
+  const bytes = await pdfPolicesLargeurs(WEB("pdf-lib"), faces);
+  const em = (f) => {
+    const t = ttfFace(faces[f.fichier]);
+    return [...f.text].reduce((s, c) => s + t.advance(c.codePointAt(0)), 0) / t.unitsPerEm;
+  };
+  const cal = POLICES_LARGEURS.find((f) => f.family === "Calibri");
+  await foldOptions(page);
+  await page.goto(base);
+  await page.waitForSelector("#stage");
+  await frames(page);
+  const k = dialogs.length;
+  await dropFile(page, "#stage", "polices.pdf", bytes, "application/pdf");
+  await choosePdf(page, "editable");
+  await page.waitForFunction((t) => window.__oh1.some((e) => e.scene && e.text.trim().length > 3 && t.includes(e.text.trim())), cal.text, { timeout: 30000 });
+  await page.waitForTimeout(3000); // D13 : faces livrées arrivées, onglet redessiné
+  await frames(page);
+  const entries = await page.evaluate(() => window.__oh1.filter((e) => e.scene));
+  const ratio = (f) => {
+    const last = entries.filter((e) => e.text === f.text).at(-1);
+    if (last === undefined) return null;
+    return last.width / Number(/(\d+(?:\.\d+)?)px/.exec(last.font)[1]) / em(f);
+  };
+  for (const f of POLICES_LARGEURS) console.log(`relevé — S1 ${o.avant ? "avant" : "après"} : ${f.family} : rapport ${ratio(f)?.toFixed(3) ?? "ligne coupée"}`);
+  console.log(`relevé — S1 ${o.avant ? "avant" : "après"} : avis ${JSON.stringify(dialogs.slice(k))}`);
+  const whole = entries.some((e) => e.text === cal.text);
+  const pieces = [...new Set(entries.filter((e) => e.text !== cal.text && e.text.trim() !== "" && cal.text.includes(e.text.trim())).map((e) => e.text.trim()))];
+  if (o.avant) {
+    check(!whole && pieces.length >= 2, `S1 avant : ligne Calibri coupée en ${pieces.length} morceaux (sinon mesure non probante)`);
+    if (o.captures) {
+      await mkdir(OUT, { recursive: true });
+      await page.screenshot({ path: join(OUT, "pdf-avant.png") });
+    }
+    await page.close();
+    return;
+  }
+  check(dialogs.slice(k).some((d) => d.includes(LINE.calibri)), `S1 : message d'OG99 « ${LINE.calibri} »`);
+  check(whole, "S1 : ligne Calibri dessinée entière");
+  for (const fam of ["Calibri", "Cambria", "Comic Sans MS"]) {
+    const r = ratio(POLICES_LARGEURS.find((f) => f.family === fam));
+    check(r !== null && r >= 0.98 && r <= 1.02, `S1 : ${fam} : largeur du PDF à 2 % près (${r?.toFixed(3)})`);
+  }
+  if (o.captures) {
+    await mkdir(OUT, { recursive: true });
+    await page.screenshot({ path: join(OUT, "pdf-apres.png") });
+  }
+  const saved = await download(page, () => page.keyboard.press("Control+s"), join(o.tmp, "polices-pdf.roomboard"));
+  const n = await page.evaluate(() => window.__oh1.length);
+  const k2 = dialogs.length;
+  await dropFile(page, "#stage", "polices-pdf.roomboard", await readFile(saved));
+  await page.waitForFunction(([t, n]) => window.__oh1.slice(n).some((e) => e.scene && e.text === t), [cal.text, n], { timeout: 30000 });
+  await frames(page);
+  const again = await page.evaluate(([t, n]) => window.__oh1.slice(n).filter((e) => e.scene && e.text === t).at(-1), [cal.text, n]);
+  const w = await shippedWidth(page, again.font, again.text, "Carlito");
+  check(dialogs.length === k2 && again.font.includes("Carlito") && Math.abs(again.width - w) < 0.5, "S1 : enregistré puis rouvert : Carlito, aucun avis");
+  await page.close();
+}
+
 async function main() {
   console.log(`sha ${gitSha()}`);
   const office = process.argv.includes("--office");
   const captures = process.argv.includes("--captures");
   const ia = process.argv.indexOf("--avant");
   const distAvant = ia >= 0 && process.argv[ia + 1] ? resolve(process.argv[ia + 1]) : null;
-  if (captures && (distAvant === null || !existsSync(join(distAvant, "index.html")))) {
-    console.error(`${LABEL} : ÉCHEC — --captures exige --avant <dist> (scripts/essais/dist-avant.sh <dossier>)`);
+  const pdfAt = process.argv.indexOf("--pdf-avant");
+  const pdfAvant = pdfAt === -1 ? null : resolve(process.argv[pdfAt + 1] ?? "");
+  if (pdfAvant !== null && !existsSync(join(pdfAvant, "index.html"))) {
+    console.error(`${LABEL} : ÉCHEC — --pdf-avant attend un dist construit (scripts/essais/dist-avant.sh <dossier>)`);
     return 1;
   }
+  if (captures && pdfAvant === null && (distAvant === null || !existsSync(join(distAvant, "index.html")))) {
+    console.error(`${LABEL} : ÉCHEC — --captures exige --avant <dist> ou --pdf-avant <dist> (scripts/essais/dist-avant.sh <dossier>)`);
+    return 1;
+  }
+  if (distAvant !== null && !existsSync(join(distAvant, "index.html"))) {
+    console.error(`${LABEL} : ÉCHEC — --avant attend un dist construit (scripts/essais/dist-avant.sh <dossier>)`);
+    return 1;
+  }
+  const iwbCaptures = captures && distAvant !== null;
   if (!existsSync(join(DIST, "index.html"))) {
     console.error(`${LABEL} : ÉCHEC — apps/web/dist absent : lancer d'abord pnpm --filter @roomboard/web build`);
     return 1;
@@ -412,7 +500,7 @@ async function main() {
     await context.clock.setFixedTime(FIXED);
     const page = await scenario(context, base, {
       tmp,
-      onToast: captures
+      onToast: iwbCaptures
         ? async (p) => {
             await frames(p);
             await mkdir(OUT, { recursive: true });
@@ -421,8 +509,17 @@ async function main() {
           }
         : undefined,
     });
-    if (captures) await before(pw, distAvant);
+    if (iwbCaptures) await before(pw, distAvant);
     if (office) await officeScenario(page, tmp);
+    await pdfScenario(context, base, { tmp, captures });
+    if (pdfAvant !== null) {
+      const pdfServer = await serve({ dist: pdfAvant, headers: { "Content-Security-Policy": coqueCsp() } });
+      try {
+        await pdfScenario(context, `http://127.0.0.1:${pdfServer.address().port}/?fichiers=repli`, { tmp, captures, avant: true });
+      } finally {
+        pdfServer.close();
+      }
+    }
     if (external.length > 0) throw new Echec(`requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
     console.log("ok — zéro requête hors de 127.0.0.1 pendant tout l'essai");
     console.log(`${LABEL} : OK`);
