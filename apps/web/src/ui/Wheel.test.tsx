@@ -92,4 +92,15 @@ describe("Wheel (O15, #13, #17)", () => {
     expect(w.getAttribute("aria-label")).toBe("Lancer la roue");
     expect(container.querySelector("[data-part]")!.getAttribute("data-part")).toBe("0");
   });
+  it("les noms de la moitié gauche sont retournés de 180° pour se lire à l'endroit, aussi après un lancer", () => {
+    const names = ["A", "B", "C", "D"];
+    const { container } = render(() => <Wheel names={names} pool={[0, 1, 2, 3]} random={cycle(0)} reducedMotion={() => true} spun={() => undefined} />);
+    const flips = (): boolean[] => [...container.querySelectorAll("[data-part] text")].map((t) => /rotate\(180\)/.test(t.getAttribute("transform") ?? ""));
+    expect(flips()).toEqual([false, false, true, true]); // au repos : centres à 45°, 135°, 225°, 315° ; les deux derniers sont à gauche
+    container.querySelector("[data-wheel]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    const g = container.querySelector("[data-wheel] > g")!.getAttribute("style") ?? "";
+    const a = Number(/rotate\((-?[\d.]+)deg\)/.exec(g)![1]);
+    const expected = [0, 1, 2, 3].map((k) => Math.sin((((k + 0.5) * 90 + a) * Math.PI) / 180) < -1e-9);
+    expect(flips()).toEqual(expected);
+  });
 });
