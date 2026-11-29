@@ -256,6 +256,20 @@ describe("Canvas2DRenderer — lot 4 (formes, texte, calque)", () => {
     expect(scene.font).toBe('20px "Atkinson Hyperlegible", system-ui, sans-serif');
   });
 
+  it("OG91 interligne de l'aspect : lignes écartées, cache par clé", () => {
+    let look: unknown = undefined;
+    const src: SceneSource = { element: (id) => (id === "t" ? ({ ...(VIEWS["t"] as ElementView), ...(look === undefined ? {} : { look }) } as ElementView) : null), outline: () => null };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    const page = { id: "p", elementIds: ["t"] };
+    r.drawScene(page, IDENTITY, new Set());
+    expect(scene.log.filter((l) => l.startsWith("fillText"))).toEqual(["fillText un deux 0,0", "fillText trois 0,25"]);
+    scene.log.length = 0;
+    look = { lineHeight: 2, spaceAfter: 0.5 };
+    r.drawScene(page, IDENTITY, new Set());
+    expect(scene.log.filter((l) => l.startsWith("fillText"))).toEqual(["fillText un deux 0,0", "fillText trois 0,50"]);
+  });
+
   it("calque d'édition : fantômes, formes, cadre, poignées, rectangle", () => {
     const { r, scene } = makeViews();
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), {
@@ -2173,5 +2187,15 @@ describe("Canvas2DRenderer — axes du repère (OG73 T17)", () => {
     const noAxes = new FakeCtx();
     r.paintContent(asCtx(noAxes), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 800, y1: 600 }, 1);
     expect(noAxes.log).not.toContain(`stroke ${AXES} 2`);
+  });
+});
+
+describe("OG91 texte justifié au dessin", () => {
+  it("OG91 (D13) souligné continu d'une ligne justifiée : blancs étirés compris", () => {
+    const measure = (s: string, size: number): number => (s.length * size) / 2;
+    const lines = layoutRich([{ text: "aa bb cc dd ee", attrs: { underline: true } }], { size: 20 }, 85, measure, undefined, "justify");
+    const c = new FakeCtx();
+    paintText(asCtx(c), lines, "#000000", 85, "justify");
+    expect(c.rects.slice(0, 5).map(([x, , w]) => [x, w])).toEqual([[0, 20], [20, 12.5], [32.5, 20], [52.5, 12.5], [65, 20]]);
   });
 });

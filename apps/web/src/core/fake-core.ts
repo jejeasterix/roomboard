@@ -121,6 +121,7 @@ import { isAssetId } from "./asset-store";
 import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type Look, type LookPatch } from "./look";
 import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
 import { ARROWHEADS, END_ARROWHEAD_DEFAULT, FILL_STYLES, START_ARROWHEAD_DEFAULT, TEXT_ALIGNS, validLink as validLookLink } from "./look";
+import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, lineHeightKept, SPACE_MAX, spaceKept } from "./look";
 import { cleanPatch, editSpans, formatSpans, normalSpans, plainSpans, sameSpans, utf16Bounds, validColor, validPatch, validSpans } from "./rich-text";
 import { applyMatrix, boxPolygon, composeMatrix, isClosedShape, isIdentity, isSegment, normalizeShape, shapePolygon, translateMatrix as translate } from "./shapes";
 import { ANCHOR_RATIOS, anchorPoint, BIND_RATIO_MAX, bindGap, invertMatrix, lineGeomOf, linePath, MAX_INNER_POINTS, type BindBox, type Outline } from "./shapes";
@@ -260,15 +261,23 @@ const smallInt = (v: unknown, max: number): number | undefined =>
 /** Opacité finie de 0..=100, arrondie (`f64::round`, identique à Math.round sur un positif). */
 const opacityArg = (v: unknown): number | undefined =>
   absent(v) ? undefined : typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) || 0 : badStyle();
+/** OG91 : `ranged` du pont : nombre fini de [lo ; hi] ; absent : undefined ; sinon « style invalide ». */
+const rangeArg = (v: unknown, lo: number, hi: number): number | undefined =>
+  absent(v) ? undefined : typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : badStyle();
 /** Graine neuve (`random_seed` du cœur) : entier de 0..=u32::MAX. */
 
-/** Aspect d'une création : bornes du pont (`look_of`), puis `Look::sanitized` ; undefined s'il est neutre. */
-function creationLook(l: Look | undefined): Look | undefined {
+/** Aspect d'une création : bornes du pont (`look_of`), puis `Look::sanitized` ; undefined s'il est neutre. OG91 : `text`
+ *  (`set_text` seul) contrôle interligne et espaces comme `ranged` ; sinon ils sont retirés (`add_shape` et
+ *  `commit_stroke` ne les reçoivent pas). */
+function creationLook(l: Look | undefined, text = false): Look | undefined {
   if (absent(l)) return undefined;
   const o = opacityArg(l.opacity);
   const r = smallInt(l.roughness, 2);
   const seed = smallInt(l.seed, 0xffffffff);
-  return toLook({ ...l, opacity: o, roughness: r, seed });
+  const lineHeight = text ? rangeArg(l.lineHeight, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX) : undefined;
+  const spaceBefore = text ? rangeArg(l.spaceBefore, 0, SPACE_MAX) : undefined;
+  const spaceAfter = text ? rangeArg(l.spaceAfter, 0, SPACE_MAX) : undefined;
+  return toLook({ ...l, opacity: o, roughness: r, seed, lineHeight, spaceBefore, spaceAfter });
 }
 
 /** `StylePatch::validate` (et `roughness_arg` du pont) : tout le patch avant la moindre lecture ; rend l'opacité arrondie. */
@@ -295,6 +304,10 @@ function validStyle(p: LookPatch): number | undefined {
   const drag: unknown = p.dragCopy;
   if (drag !== undefined && typeof drag !== "boolean") badStyle();
   if ("elbowed" in p && !absent(p.elbowed) && typeof p.elbowed !== "boolean") badStyle();
+  // OG91 (`out_of_range`) : interligne dans [0,5 ; 4], espaces dans [0 ; 10], finis.
+  rangeArg(p.lineHeight, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX);
+  rangeArg(p.spaceBefore, 0, SPACE_MAX);
+  rangeArg(p.spaceAfter, 0, SPACE_MAX);
   return opacityArg(p.opacity);
 }
 
@@ -376,6 +389,13 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
     }
   }
   if ("textAlign" in p && kind === "text") put("textAlign", p.textAlign ?? undefined);
+  // OG91 (`writes_for`) : texte seul ; un neutre (1,25 ; 0) retire la clé.
+  if (kind === "text") {
+    // Valeurs déjà bornées par `validStyle` : `lineHeightKept`/`spaceKept` ne retirent que l'absent et le neutre.
+    if ("lineHeight" in p) put("lineHeight", lineHeightKept(p.lineHeight));
+    if ("spaceBefore" in p) put("spaceBefore", spaceKept(p.spaceBefore));
+    if ("spaceAfter" in p) put("spaceAfter", spaceKept(p.spaceAfter));
+  }
   if ("link" in p && aspect) put("link", p.link ?? undefined);
   // OG23 (`writes_for`) : la pression ne s'écrit que sur un trait.
   if ("variability" in p && kind === "stroke") put("variability", p.variability ?? undefined);
@@ -1800,8 +1820,8 @@ class FakeDocument implements CoreDocument {
         });
       }
       case "SetText": {
-        // OG11 : `look` contrôlé d'abord (le pont), écrit sur une boîte neuve seulement.
-        const look = creationLook(cmd.look);
+        // OG11 : `look` contrôlé d'abord (le pont), écrit sur une boîte neuve seulement ; OG91 : interligne et espaces aussi.
+        const look = creationLook(cmd.look, true);
         // C7b (R7, PC2) : segments contrôlés en premier, comme le cœur ; état voulu normalisé (forme de read_spans).
         if (cmd.spans !== undefined && !validSpans(cmd.content, cmd.spans)) throw new Error(MESSAGES.badFormat);
         const want = cmd.spans === undefined ? null : normalSpans(cmd.spans);

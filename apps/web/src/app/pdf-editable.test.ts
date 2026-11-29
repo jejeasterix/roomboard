@@ -3,14 +3,14 @@ import type { CoreDocument, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
-import { encodeBoardList, type BoardListPage } from "../platform/board-list";
+import { encodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
 import { PdfEncryptedError } from "../platform/pdf-render";
 import { encodePng } from "../platform/png-encode";
 import { boardWarningsMessage } from "./board-files";
 import { skippedMessage } from "./board-io";
 import { pdfFirstPagesMessage } from "./pdf-convert";
-import { PDF_SCAN_MESSAGE, readEditablePdf, withFonts, type EditablePdfDeps } from "./pdf-editable";
+import { PDF_SCAN_MESSAGE, readEditablePdf, REFLOW_WIDTHS, softenJustified, withFonts, type EditablePdfDeps } from "./pdf-editable";
 
 const ID = [1, 0, 0, 1, 0, 0] as const;
 const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
@@ -160,5 +160,54 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const g = r.pages[0]!.objects[0]!;
     const child = g.kind === "group" ? g.children[0] : undefined;
     expect(child?.kind === "text" ? child.spans[0]!.attrs.font : null).toBe("Carlito");
+  });
+});
+
+// OG91 (D28, DA6) : reflux vérifié d'un bloc justifié ; mesure de test : 10 par caractère, taille 20.
+const m10 = (s: string): number => s.length * 10;
+const justText = (lines: readonly string[], w: number): BoardObject => ({
+  kind: "text", m: ID, x: 10, y: 10, boxWidth: w, boxHeight: 72, size: 20, color: "#000000", align: "justify", lineHeight: 1.2,
+  spans: [{ text: lines.join("\n"), attrs: { size: 20 } }],
+});
+const onPage = (...objects: BoardObject[]): BoardListPage => ({ background: null, objects });
+const firstOf = (pages: readonly BoardListPage[]): BoardObject => pages[0]!.objects[0]!;
+
+describe("OG91 : reflux vérifié d'un paragraphe justifié à l'import (D28, DA6)", () => {
+  it("OG91 reflux à W : lignes du PDF redonnées → un segment sans retour, largeur W, justifié et interligne gardés", () => {
+    expect(REFLOW_WIDTHS).toEqual([1, 1.01, 1.02, 1.03]);
+    const o = firstOf(softenJustified([onPage(justText(["aa bb cc", "dd ee ff", "gg"], 80))], m10));
+    expect(o).toEqual({ ...justText([], 80), spans: [{ text: "aa bb cc dd ee ff gg", attrs: { size: 20 } }] });
+  });
+  it("OG91 reflux à W × 1,03 : première largeur essayée qui redonne les lignes, arrondie au centième au-dessus", () => {
+    const o = firstOf(softenJustified([onPage(justText(["aaa bb cc", "dd ee ff", "gg"], 88))], m10));
+    expect(o).toEqual({ ...justText([], 90.64), spans: [{ text: "aaa bb cc dd ee ff gg", attrs: { size: 20 } }] });
+  });
+  it("OG91 repli : aucune largeur ne redonne les lignes → lignes coupées gardées, largeur d'OG99, alignement neutre", () => {
+    const o = firstOf(softenJustified([onPage(justText(["aa", "bb cc dd"], 80))], m10));
+    const { align: _a, ...rest } = justText(["aa", "bb cc dd"], 104.8) as Extract<BoardObject, { kind: "text" }>;
+    expect(o).toEqual(rest);
+    expect("align" in o).toBe(false);
+  });
+  it("OG91 sans mesure (CLI) : repli ; non justifiés et groupes", () => {
+    const centered: BoardObject = { ...textPage().objects[0]!, align: "center" } as BoardObject;
+    const plain = textPage().objects[0]!;
+    const page = onPage({ kind: "group", children: [justText(["aa bb cc", "dd ee ff", "gg"], 80), centered] }, plain);
+    const none = softenJustified([page], undefined)[0]!.objects;
+    const { align: _a, ...fallback } = justText(["aa bb cc", "dd ee ff", "gg"], 104.8) as Extract<BoardObject, { kind: "text" }>;
+    expect(none).toEqual([{ kind: "group", children: [fallback, centered] }, plain]);
+    const measured = softenJustified([page], m10)[0]!.objects;
+    expect(measured).toEqual([{ kind: "group", children: [{ ...justText([], 80), spans: [{ text: "aa bb cc dd ee ff gg", attrs: { size: 20 } }] }, centered] }, plain]);
+  });
+  it("OG91 readEditablePdf : avec la mesure de la page, texte reflué et justifié ; sans, lignes coupées et alignement neutre", async () => {
+    const result: PdfObjectsResult = { kind: "pages", total: 1, pages: [part(onPage(justText(["aa bb cc", "dd ee ff", "gg"], 80)))] };
+    const textOf = (doc: CoreDocument) => {
+      const v = doc.pageIds().flatMap((p) => doc.elementIds(p).map((id) => doc.element(id)))[0];
+      if (v?.kind !== "text") throw new Error("texte attendu");
+      return { text: v.text.spans.map((s) => s.text).join(""), look: v.look, boxWidth: v.text.boxWidth };
+    };
+    const withMeasure = await readEditablePdf(file(), deps(result, { measureText: m10 }));
+    expect(textOf(withMeasure.doc)).toEqual({ text: "aa bb cc dd ee ff gg", look: { textAlign: "justify", lineHeight: 1.2 }, boxWidth: 80 });
+    const without = await readEditablePdf(file(), deps(result));
+    expect(textOf(without.doc)).toEqual({ text: "aa bb cc\ndd ee ff\ngg", look: { lineHeight: 1.2 }, boxWidth: 104.8 });
   });
 });

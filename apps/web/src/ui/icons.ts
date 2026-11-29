@@ -160,6 +160,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "align-left": [["path", { d: "M21 5H3" }], ["path", { d: "M15 12H3" }], ["path", { d: "M17 19H3" }]],
   "align-center": [["path", { d: "M21 5H3" }], ["path", { d: "M17 12H7" }], ["path", { d: "M19 19H5" }]],
   "align-right": [["path", { d: "M21 5H3" }], ["path", { d: "M21 12H9" }], ["path", { d: "M21 19H7" }]],
+  // OG91 (T6) : Lucide (text-align-justify), ISC.
+  "align-justify": [["path", { d: "M3 5h18" }], ["path", { d: "M3 12h18" }], ["path", { d: "M3 19h18" }]],
   // Dessinées pour RoomBoard (même grille, trait 1,5) : trois remplissages et quatre pointes (la pointe de début est la
   // même icône retournée par la feuille de style).
   "fill-solid": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M8 8h8v8H8z" }], ["path", { d: "M12 12h.01" }]],
