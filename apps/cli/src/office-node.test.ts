@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { OfficeConvertError } from "../../web/src/platform/office-import";
 import { CliError } from "./contract";
-import { BINARY_MISSING, checkOffice, convertOfficeFile, killLeftovers, NO_SOFFICE, officeBinary, officeReady, parsePs, processCommands } from "./office-node";
+import { BINARY_MISSING, checkOffice, childEnv, convertOfficeFile, FONTS_DIR, killLeftovers, NO_SOFFICE, officeBinary, officeReady, parsePs, processCommands } from "./office-node";
 import { tmpDir } from "./testing";
 
 /** Faux binaire `sh` : `--check` rend `check` (code, et la racine `root` sur stdout si 0) ; une conversion rend `convert`. */
@@ -210,4 +210,20 @@ describe("killLeftovers (cli-lot4, D79, G4)", () => {
       { pid: 100, cmd: "soffice --headless /r/caché é/conversions/77-1/x.docx" },
       { pid: 7, cmd: "/bin/zsh" },
     ]));
+});
+
+describe("polices livrées (OH1, D22)", () => {
+  it("OH1 : childEnv pose ROOMBOARD_FONTS sur apps/web/public/fonts du dépôt ; une valeur donnée l'emporte", () => {
+    expect(FONTS_DIR.endsWith(join("apps", "web", "public", "fonts"))).toBe(true);
+    expect(existsSync(join(FONTS_DIR, "carlito", "Carlito-Regular.ttf"))).toBe(true);
+    expect(childEnv({})["ROOMBOARD_FONTS"]).toBe(process.env["ROOMBOARD_FONTS"] ?? FONTS_DIR);
+    expect(childEnv({ ROOMBOARD_FONTS: "/ailleurs" })["ROOMBOARD_FONTS"]).toBe("/ailleurs");
+  });
+  it("OH1 : le binaire reçoit ROOMBOARD_FONTS à la conversion", async () => {
+    const dir = tmpDir();
+    const env = { ROOMBOARD_OFFICE: fakeBinary(dir, { check: 0, convert: `printf '%%PDF-1.7 %s' "$ROOMBOARD_FONTS" > "$2"; exit 0` }) };
+    writeFileSync(join(dir, "x.pptx"), "PK");
+    const pdf = await convertOfficeFile(join(dir, "x.pptx"), env);
+    expect(new TextDecoder().decode(await pdf.arrayBuffer())).toBe(`%PDF-1.7 ${process.env["ROOMBOARD_FONTS"] ?? FONTS_DIR}`);
+  });
 });

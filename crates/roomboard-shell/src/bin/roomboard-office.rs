@@ -4,6 +4,8 @@
 //! `roomboard-office --check` : 0 « convertisseur : <chemin> » puis « racine : <racine> » ; 3 sans convertisseur.
 //! `roomboard-office <entrée> <sortie.pdf>` : 0 succès, 1 échec (code de `ConvertError` en premier mot de stderr),
 //! 2 usage, 3 aucun convertisseur.
+//! `ROOMBOARD_FONTS=<dossier>` (OH1, D22) : polices copiées dans le profil LibreOffice de chaque conversion ; absent ou
+//! pas un dossier : aucune.
 //! `ROOMBOARD_OFFICE_PATH_ONLY=1` : seul `PATH` cherche le convertisseur (essais ; builds de debug seulement).
 //! Racine de travail : `$XDG_CACHE_HOME/roomboard-office` (absolu), sinon `$HOME/.cache/roomboard-office`, jamais
 //! `temp_dir()` (partagé). Au démarrage, les conversions des processus morts sont purgées ; à la fin, seule la conversion
@@ -32,6 +34,13 @@ fn work_root() -> Option<PathBuf> {
         .map(|c| c.join("roomboard-office"))
 }
 
+/// OH1 (D22) : dossier des polices livrées (`ROOMBOARD_FONTS`) ; absent ou pas un dossier : aucune.
+fn fonts_dir() -> Option<PathBuf> {
+    std::env::var_os("ROOMBOARD_FONTS")
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+}
+
 fn describe(c: &Converter) -> String {
     match c {
         Converter::LibreOffice(p) => p.display().to_string(),
@@ -53,7 +62,14 @@ fn check(c: Option<&Converter>, root: &Path) -> ExitCode {
 fn convert(c: Option<&Converter>, input: &Path, output: &Path, root: &Path) -> ExitCode {
     let granted = GrantedPaths::default();
     granted.grant([input.to_path_buf()]);
-    match convert_granted(&granted, input, c, root, CONVERT_TIMEOUT) {
+    match convert_granted(
+        &granted,
+        input,
+        c,
+        root,
+        fonts_dir().as_deref(),
+        CONVERT_TIMEOUT,
+    ) {
         Ok(done) => {
             let copied = std::fs::copy(&done.pdf, output);
             release_conversion(&granted, root, &done.id);
