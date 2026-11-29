@@ -198,7 +198,9 @@ describe("OH67 : tableaux dans la page (D15, D17, D20, D21, D34)", () => {
     const r = pdfPageToBoard(page(items, [[0], [1]], [{ lines: [0] }, { lines: [1] }], { paths: [before, ...grid2(1), after] }, 612, 792), 0);
     expect(r.page.objects.map((o) => (o.kind === "shape" ? o.fill : o.kind))).toEqual(["#ff0000", "table", "#00ff00", "text"]);
     const [t] = tablesIn(r.page.objects);
-    expect([t!.cols, t!.rows, t!.m]).toEqual([[r2(100 * S612), r2(100 * S612)], [r2(24 * S612), r2(24 * S612)], [1, 0, 0, 1, r2(72 * S612), r2(100 * S612)]]);
+    // T13 : pas tirés des positions arrondies (r2(172 S) − r2(72 S)…), non arrondis un à un.
+    const stepsOf = (v: readonly number[]): number[] => v.slice(1).map((x, k) => r2(r2(x * S612) - r2(v[k]! * S612)));
+    expect([t!.cols, t!.rows, t!.m]).toEqual([stepsOf([72, 172, 272]), stepsOf([100, 124, 148]), [1, 0, 0, 1, r2(72 * S612), r2(100 * S612)]]);
     expect([t!.color, t!.width]).toEqual(["#000000", r2(0.75 * S612)]);
     expect(t!.cells).toEqual([{ row: 0, col: 0, spans: [{ text: "Gaz", attrs: { color: "#000000", size: r2(12 * S612), font: "Helvetica" } }], fill: null }]);
     expect(texts(r.page.objects).map((x) => x.spans.map((sp) => sp.text).join(""))).toEqual(["Hors"]);
@@ -210,6 +212,21 @@ describe("OH67 : tableaux dans la page (D15, D17, D20, D21, D34)", () => {
     const [t] = tablesIn(r.page.objects);
     expect(t!.size).toBe(r2(12 * S612));
     expect(t!.cells).toEqual([{ row: 0, col: 0, spans: [], fill: "#d9e2f3" }, { row: 0, col: 1, spans: [], fill: "#d9e2f3" }]);
+  });
+  it("OH67 T13 : hauteurs et largeurs tirées des positions du PDF arrondies : la ligne i reste au centième de sa place, sans dérive cumulée", () => {
+    // 11 lignes de 24 pt sur une page de 612 : un pas vaut 75,2941… ; arrondi pas à pas (75,29), la ligne 11 serait 0,045 trop haut.
+    const ys = Array.from({ length: 12 }, (_, i) => 100 + 24 * i);
+    const xs = [72, 172, 272];
+    const paths = [
+      ...ys.map((y, k) => path({ order: 1 + k, stroke: "#000000", width: 0.75, subpaths: [lineSub(72, y, 272, y)] })),
+      ...xs.map((x, k) => path({ order: 20 + k, stroke: "#000000", width: 0.75, subpaths: [lineSub(x, 100, x, ys[11]!)] })),
+    ];
+    const r = pdfPageToBoard(page([item({ str: "Gaz", x: 75, baseline: 112.12, size: 12 })], [[0]], [{ lines: [0] }], { paths }, 612, 792), 0);
+    const [t] = tablesIn(r.page.objects);
+    expect(t!.rows).toHaveLength(11);
+    const placed = (o: number, steps: readonly number[], i: number): number => o + steps.slice(0, i).reduce((a, b) => a + b, 0);
+    ys.forEach((y, i) => expect(Math.abs(placed(t!.m[5], t!.rows, i) - y * S612)).toBeLessThanOrEqual(0.0051));
+    xs.forEach((x, i) => expect(Math.abs(placed(t!.m[4], t!.cols, i) - x * S612)).toBeLessThanOrEqual(0.0051));
   });
   it("OH67 D11 : police vue seulement dans une case : rendue dans les polices de la page", () => {
     const r = pdfPageToBoard(page([item({ str: "Gaz", x: 75, baseline: 112.12, size: 12, font: "Calibri" })], [[0]], [{ lines: [0] }], { paths: grid2(1) }, 612, 792), 0);
