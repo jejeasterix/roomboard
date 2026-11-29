@@ -6,6 +6,9 @@ import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list
 import { encodeBoardImages, measuredLineHeight, pdfPageToBoard } from "./pdf-board";
 import { validFont } from "../core/rich-text";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfTextItem } from "./pdf-objects";
+import { beforeAll } from "vitest";
+import { pdfTableaux, TABLEAUX } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { NO_PDF_TABLES } from "./pdf-tables";
 
 const ID = [1, 0, 0, 1, 0, 0];
 type Text = Extract<BoardObject, { kind: "text" }>;
@@ -171,6 +174,122 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     } finally {
       await task.destroy();
     }
+  });
+});
+
+type TableObj = Extract<BoardObject, { kind: "table" }>;
+const tablesIn = (objs: readonly BoardObject[]): TableObj[] => objs.filter((o): o is TableObj => o.kind === "table");
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+const lineSub = (x0: number, y0: number, x1: number, y1: number) => ({ kind: "line" as const, points: [x0, y0, x1, y1], closed: false, box: [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)] as const });
+/** Grille 2 × 2 de cases 100 × 24 au coin (72, 100) d'une page 612 × 792 : un chemin par trait, ordres first, first + 1… */
+function grid2(first: number): PdfPath[] {
+  const out: PdfPath[] = [];
+  for (const y of [100, 124, 148]) out.push(path({ order: first + out.length, stroke: "#000000", width: 0.75, subpaths: [lineSub(72, y, 272, y)] }));
+  for (const x of [72, 172, 272]) out.push(path({ order: first + out.length, stroke: "#000000", width: 0.75, subpaths: [lineSub(x, 100, x, 148)] }));
+  return out;
+}
+const S612 = 1920 / 612;
+
+describe("OH67 : tableaux dans la page (D15, D17, D20, D21, D34)", () => {
+  it("OH67 D20, D21 : grille synthétique → un objet table à l'ordre de son premier trait, entre la forme d'avant et celle d'après ; tronçon repris retiré des textes", () => {
+    const before = path({ order: 0, fill: "#ff0000", subpaths: [rect(300, 300, 20, 20)] });
+    const after = path({ order: 50, fill: "#00ff00", subpaths: [rect(300, 400, 20, 20)] });
+    const items = [item({ str: "Gaz", x: 75, baseline: 112.12, size: 12 }), item({ str: "Hors", x: 400, baseline: 112.12, size: 12 })];
+    const r = pdfPageToBoard(page(items, [[0], [1]], [{ lines: [0] }, { lines: [1] }], { paths: [before, ...grid2(1), after] }, 612, 792), 0);
+    expect(r.page.objects.map((o) => (o.kind === "shape" ? o.fill : o.kind))).toEqual(["#ff0000", "table", "#00ff00", "text"]);
+    const [t] = tablesIn(r.page.objects);
+    // T13 : pas tirés des positions arrondies (r2(172 S) − r2(72 S)…), non arrondis un à un.
+    const stepsOf = (v: readonly number[]): number[] => v.slice(1).map((x, k) => r2(r2(x * S612) - r2(v[k]! * S612)));
+    expect([t!.cols, t!.rows, t!.m]).toEqual([stepsOf([72, 172, 272]), stepsOf([100, 124, 148]), [1, 0, 0, 1, r2(72 * S612), r2(100 * S612)]]);
+    expect([t!.color, t!.width]).toEqual(["#000000", r2(0.75 * S612)]);
+    expect(t!.cells).toEqual([{ row: 0, col: 0, spans: [{ text: "Gaz", attrs: { color: "#000000", size: r2(12 * S612), font: "Helvetica" } }], fill: null }]);
+    expect(texts(r.page.objects).map((x) => x.spans.map((sp) => sp.text).join(""))).toEqual(["Hors"]);
+  });
+  it("OH67 D15 : tableau sans texte : taille de 12 pt mise à l'échelle ; cases à fond seul gardées ; le fond est repris", () => {
+    const fond = path({ order: 0, fill: "#d9e2f3", subpaths: [rect(72, 100, 200, 24)] });
+    const r = pdfPageToBoard(page([], [], [], { paths: [fond, ...grid2(1)] }, 612, 792), 0);
+    expect(r.page.objects).toHaveLength(1);
+    const [t] = tablesIn(r.page.objects);
+    expect(t!.size).toBe(r2(12 * S612));
+    expect(t!.cells).toEqual([{ row: 0, col: 0, spans: [], fill: "#d9e2f3" }, { row: 0, col: 1, spans: [], fill: "#d9e2f3" }]);
+  });
+  it("OH67 T13 : hauteurs et largeurs tirées des positions du PDF arrondies : la ligne i reste au centième de sa place, sans dérive cumulée", () => {
+    // 11 lignes de 24 pt sur une page de 612 : un pas vaut 75,2941… ; arrondi pas à pas (75,29), la ligne 11 serait 0,045 trop haut.
+    const ys = Array.from({ length: 12 }, (_, i) => 100 + 24 * i);
+    const xs = [72, 172, 272];
+    const paths = [
+      ...ys.map((y, k) => path({ order: 1 + k, stroke: "#000000", width: 0.75, subpaths: [lineSub(72, y, 272, y)] })),
+      ...xs.map((x, k) => path({ order: 20 + k, stroke: "#000000", width: 0.75, subpaths: [lineSub(x, 100, x, ys[11]!)] })),
+    ];
+    const r = pdfPageToBoard(page([item({ str: "Gaz", x: 75, baseline: 112.12, size: 12 })], [[0]], [{ lines: [0] }], { paths }, 612, 792), 0);
+    const [t] = tablesIn(r.page.objects);
+    expect(t!.rows).toHaveLength(11);
+    const placed = (o: number, steps: readonly number[], i: number): number => o + steps.slice(0, i).reduce((a, b) => a + b, 0);
+    ys.forEach((y, i) => expect(Math.abs(placed(t!.m[5], t!.rows, i) - y * S612)).toBeLessThanOrEqual(0.0051));
+    xs.forEach((x, i) => expect(Math.abs(placed(t!.m[4], t!.cols, i) - x * S612)).toBeLessThanOrEqual(0.0051));
+  });
+  it("OH67 D11 : police vue seulement dans une case : rendue dans les polices de la page", () => {
+    const r = pdfPageToBoard(page([item({ str: "Gaz", x: 75, baseline: 112.12, size: 12, font: "Calibri" })], [[0]], [{ lines: [0] }], { paths: grid2(1) }, 612, 792), 0);
+    expect(tablesIn(r.page.objects)).toHaveLength(1);
+    expect(r.fonts.map((f) => f.family)).toEqual(["Calibri"]);
+  });
+});
+
+describe("OH67 : pdf.js réel (D17, D34, S1, S4)", () => {
+  let tab: PdfPageObjects[] = [];
+  let diapos: PdfPageObjects[] = [];
+  beforeAll(async () => {
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const read = async (bytes: Uint8Array, nums: number[]): Promise<PdfPageObjects[]> => {
+      const task = pdfjs.getDocument({ data: bytes, fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0 });
+      try {
+        const doc = await task.promise;
+        const out: PdfPageObjects[] = [];
+        for (const n of nums) out.push(await extractPdfPage((await doc.getPage(n)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps));
+        return out;
+      } finally {
+        await task.destroy();
+      }
+    };
+    const png1 = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    tab = await read(await pdfTableaux(pdfLib), [1, 2, 3, 4]);
+    diapos = await read(await pdfDiapos(pdfLib, png1), [2, 4]);
+  }, 60_000);
+  it("OH67 D34 : pages douteuses (tableaux p. 2 et 4, diapos p. 2 et 4) : sortie et flux identiques à la page sans reconnaissance", () => {
+    for (const [p, i] of [[tab[1]!, 1], [tab[3]!, 3], [diapos[0]!, 1], [diapos[1]!, 3]] as const) {
+      const a = pdfPageToBoard(p, i);
+      const b = pdfPageToBoard(p, i, () => NO_PDF_TABLES);
+      expect(a).toEqual(b);
+      expect(encodeBoardList([a.page])).toEqual(encodeBoardList([b.page]));
+    }
+  });
+  it("OH67 S1 : tableaux p. 1 → un objet table 4 × 5 : « Gaz » gras sur son fond, « Débit » à droite ; plus aucun trait ni texte de la grille", () => {
+    const r = pdfPageToBoard(tab[0]!, 0);
+    const S = 1920 / TABLEAUX.w;
+    const tables = tablesIn(r.page.objects);
+    expect(tables).toHaveLength(1);
+    const t = tables[0]!;
+    t.cols.forEach((w, j) => expect(w).toBeCloseTo(TABLEAUX.cols[j]! * S, 0));
+    expect(t.rows).toHaveLength(5);
+    expect(t.m[4]).toBeCloseTo(TABLEAUX.x * S, 0);
+    expect(t.m[5]).toBeCloseTo(TABLEAUX.top * S, 0);
+    const at = (row: number, col: number) => t.cells.find((c) => c.row === row && c.col === col);
+    expect(at(0, 0)!.spans.map((sp) => sp.text).join("")).toBe("Gaz");
+    expect(at(0, 0)!.spans[0]!.attrs.bold).toBe(true);
+    expect(at(0, 0)!.fill).toBe(TABLEAUX.fill);
+    expect([1, 2, 3, 4].map((row) => at(row, 3)!.ha)).toEqual(["right", "right", "right", "right"]);
+    expect(t.size).toBe(r2(TABLEAUX.size * S));
+    expect(r.page.objects.filter((o) => o.kind === "shape")).toEqual([]);
+    expect(texts(r.page.objects).map((x) => x.spans.map((sp) => sp.text).join(""))).toEqual([TABLEAUX.titre.text]);
+    expect(r.fonts.some((f) => f.family === "Helvetica")).toBe(true);
+  });
+  it("OH67 D17 : le flux de la page 1 se relit : un objet table, mêmes cases, mêmes textes, mêmes fonds", () => {
+    const r = pdfPageToBoard(tab[0]!, 0);
+    const d = encodeBoardList([r.page]);
+    const back = decodeBoardList(d.ops, d.texts)[0]!;
+    expect(back.objects.map((o) => o.kind)).toEqual(r.page.objects.map((o) => o.kind));
+    const shape = (t: TableObj) => t.cells.map((c) => [c.row, c.col, c.spans.map((sp) => sp.text).join(""), c.fill, c.ha ?? null]);
+    expect(shape(tablesIn(back.objects)[0]!)).toEqual(shape(tablesIn(r.page.objects)[0]!));
   });
 });
 
