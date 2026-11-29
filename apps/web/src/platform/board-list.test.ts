@@ -203,6 +203,9 @@ describe("board-list : tableau (OH67, D17, D31, D32, DA2)", () => {
       return o;
     };
     for (const [k, v] of [[13, 0], [20, 2], [22, 0], [23, 3], [25, 2], [26, 2], [27, 3]] as const) expect(() => decodeBoardList(at(k, v), d.texts), `ops[${k}] = ${v}`).toThrow(BOARD_BAD_LIST_PREFIX);
+    // `[13, 0]` échoue plus loin (largeur lue comme nr) : ces flux atteignent la garde « sans ligne ou sans colonne » elle-même
+    // (nc = 0 puis nr = 0 ; nc = 1, largeur 5, puis nr = 0).
+    for (const ops of [[1, 15, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 10, 0, 0, 0, 0], [1, 15, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 10, 1, 5, 0, 0, 0]]) expect(() => decodeBoardList(ops, []), JSON.stringify(ops)).toThrow(`${BOARD_BAD_LIST_PREFIX}tableau sans ligne ou sans colonne à 2`);
     expect(() => decodeBoardList([1, 14], [])).toThrow(`${BOARD_BAD_LIST_PREFIX}code inconnu 14 à 1`);
   });
   it("OH67 : BoardTableMerge a la forme de GridMerge (html-table.ts:17)", () => {

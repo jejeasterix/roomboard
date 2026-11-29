@@ -318,8 +318,10 @@ function readTable(c: Cursor): BoardTableObject {
 /** Page en cours de décodage (champs mutables de `BoardListPage`). */
 type DraftPage = { background: string | null; portrait?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
 
-/** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`). Plus de `budget`
- *  objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
+/** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`), sauf le code 15
+ *  (OH67, tableau), qui n'existe que côté page : Rust le refuse (`board.rs:839`, code lu de 0 à 13, puis `:918`). Le
+ *  code est lu ici de 0 à 15 : pour 14 ou 16 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
+ *  « entier de 0 à 15 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
