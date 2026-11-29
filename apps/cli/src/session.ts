@@ -44,7 +44,7 @@ import { atOf, importInto, nodeDecode, partialMessage } from "./importer";
 import { checkOffice, convertOfficeFile, isOfficeDoc, NO_SOFFICE, unavailableMessage } from "./office-node";
 import { needString, optString, parseOp, type CliOpName, type RefContext } from "./ops";
 import { loadNodePdfjs, nodePdfEngine, nodePdfWriter } from "./pdf-node";
-import { stateOf } from "./state";
+import { formulaSources, stateOf } from "./state";
 import { loadCore, loadFormats } from "./wasm-node";
 
 export interface CliTab {
@@ -318,7 +318,7 @@ export function createSession(deps: SessionDeps): Session {
       }
       case "state": {
         const tab = active();
-        return { state: stateOf(tab.doc, tab.file, { page: optString(args, "page"), points: args["points"] === true }) };
+        return { state: stateOf(tab.doc, tab.file, { page: optString(args, "page"), points: args["points"] === true, formulas: await formulaSources(tab.doc, tab.assets) }) };
       }
       case "save":
         return { file: await save(active(), optString(args, "to") ?? null) };

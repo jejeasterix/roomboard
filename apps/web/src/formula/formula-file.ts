@@ -24,7 +24,7 @@ const isPng = (b: Uint8Array): boolean => b.length >= 33 && SIGNATURE.every((x, 
 const u32 = (b: Uint8Array, at: number): number => new DataView(b.buffer, b.byteOffset + at, 4).getUint32(0);
 
 /** Copie du PNG avec le bloc de la source juste après IHDR. `key` et `version` : essais seulement. */
-export function withFormulaSource(png: Uint8Array, source: string, opts: { readonly key?: string; readonly version?: number } = {}): Uint8Array {
+export function withFormulaSource(png: Uint8Array, source: string, opts: { readonly key?: string; readonly version?: number } = {}): Uint8Array<ArrayBuffer> {
   if (!isPng(png) || String.fromCharCode(...png.subarray(12, 16)) !== "IHDR") throw new Error("PNG attendu");
   const enc = new TextEncoder();
   const key = enc.encode(opts.key ?? FORMULA_KEY);

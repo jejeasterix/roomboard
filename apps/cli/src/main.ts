@@ -26,7 +26,7 @@ import { extOf, formatRows } from "./formats";
 import { libraryExport, libraryImport, libraryList, openLibrary } from "./library";
 import { checkOffice, checkSources, importInto, parseAt, partialMessage } from "./importer";
 import { documentTarget, nodeSession, type CliTab, type Session } from "./session";
-import { stateOf } from "./state";
+import { formulaSources, stateOf } from "./state";
 import type { TabEntry } from "../../web/src/app/tabs";
 import { loadCore } from "./wasm-node";
 
@@ -150,7 +150,8 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     const session = await nodeSession(io, { pdfMode });
     const read = await session.readDoc(file, extOf(file) === ".rbitem" ? "fragment" : "document");
     const notices = session.deps.notices; // avis de lecture d'un tableau (vidéo, TIFF…)
-    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points") }), ...(notices.length > 0 ? { notices } : {}) }));
+    const formulas = await formulaSources(read.doc, read.assets);
+    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points"), formulas }), ...(notices.length > 0 ? { notices } : {}) }));
     return 0;
   },
   run: async (args, io) => {
