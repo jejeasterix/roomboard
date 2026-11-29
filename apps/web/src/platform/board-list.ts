@@ -424,9 +424,17 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         if (o.align === "center") ops.push(BOARD_OP.align, 1);
         else if (o.align === "right") ops.push(BOARD_OP.align, 2);
         else if (o.align === "justify") ops.push(BOARD_OP.align, 3);
-        if (o.lineHeight !== undefined || o.spaceBefore !== undefined || o.spaceAfter !== undefined) {
-          const milli = (v: number): number => Math.round(v * 1000);
-          ops.push(BOARD_OP.spacing, o.lineHeight === undefined ? SPACING_MILLI.lineNeutral : milli(o.lineHeight), milli(o.spaceBefore ?? 0), milli(o.spaceAfter ?? 0));
+        {
+          // Comme board.rs : suffixe écrit seulement si une valeur du domaine diffère du neutre ; hors domaine → neutre.
+          const { lineMin, lineMax, lineNeutral, spaceMax } = SPACING_MILLI;
+          const milli = (v: number | undefined, min: number, max: number, neutral: number): number => {
+            const m = v === undefined || !Number.isFinite(v) ? neutral : Math.round(v * 1000);
+            return m >= min && m <= max ? m : neutral;
+          };
+          const line = milli(o.lineHeight, lineMin, lineMax, lineNeutral);
+          const before = milli(o.spaceBefore, 0, spaceMax, 0);
+          const after = milli(o.spaceAfter, 0, spaceMax, 0);
+          if (line !== lineNeutral || before !== 0 || after !== 0) ops.push(BOARD_OP.spacing, line, before, after);
         }
         return;
       case "image": {

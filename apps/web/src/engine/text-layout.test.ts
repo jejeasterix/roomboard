@@ -281,6 +281,15 @@ describe("OG91 justifié", () => {
     expect(ends(j)).toEqual([85, 50]);
     expect(j[0]!.segments.map((s) => [s.text, s.x])).toEqual([["aa", 0], [" ", 20], ["bb", 32.5], [" ", 52.5], ["cc", 65]]);
   });
+  it("OG91 justifié comme CSS : chaque espace porte sa part, une suite de deux espaces en porte deux (relecture)", () => {
+    // 9 caractères × 10 = 90 de large naturel dans une boîte de 95 : 5 répartis sur 3 espaces.
+    const j = layoutRich(spans("aa  bb cc dd"), { size: 20 }, 95, measure, NEUTRAL_SPACING, "justify");
+    expect(words(j)[0]).toBe("aa  bb cc");
+    const blanks = j[0]!.segments.filter((s) => /^ +$/.test(s.text));
+    const shares = new Set(blanks.map((s) => Math.round((s.width / s.text.length) * 1000)));
+    expect(shares.size, JSON.stringify(blanks)).toBe(1);
+    expect(ends(j)[0]).toBe(95);
+  });
   it("OG91 lignes jamais étirées : dernière ligne d'un paragraphe, ligne d'un seul mot", () => {
     const j = layoutRich(spans("aa bb\ncc dd ee ff\nabcdefghijkl"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
     expect(ends(j)).toEqual([50, 85, 20, 80, 40]);

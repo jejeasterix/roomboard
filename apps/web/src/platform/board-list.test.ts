@@ -224,6 +224,14 @@ describe("board-list : OG91 (DA5)", () => {
     for (const k of SPACING_KEYS) expect(k in neutral[0]!.objects[0]!, k).toBe(false);
     expect(Array.from(encodeBoardList(neutral).ops)).toEqual([1, ...TEXT]);
   });
+  it("OG91 écriture à parité avec board.rs : neutres explicites et hors domaine jamais écrits (relecture)", () => {
+    const enc = (o: Parameters<typeof plainText>[0]): number[] => Array.from(encodeBoardList([{ background: null, objects: [plainText(o)] }]).ops);
+    expect(enc({ lineHeight: 1.25, spaceBefore: 0, spaceAfter: 0 })).toEqual([1, ...TEXT]);
+    expect(enc({ lineHeight: 9, spaceBefore: -0.5, spaceAfter: 11 })).toEqual([1, ...TEXT]);
+    expect(enc({ lineHeight: 9, spaceAfter: 0.5 })).toEqual([1, ...TEXT, 14, 1250, 0, 500]);
+    const page = encodeBoardList([{ background: null, objects: [plainText({ spaceBefore: -0.5, lineHeight: 2 })] }]);
+    expect(() => decodeBoardList(page.ops, page.texts)).not.toThrow();
+  });
   it("OG91 neutre jamais écrit : texte sans les trois champs → aucun suffixe 14 ; un seul champ → interligne neutre 1250", () => {
     expect(Array.from(encodeBoardList([{ background: null, objects: [plainText()] }]).ops)).toEqual([1, ...TEXT]);
     expect(Array.from(encodeBoardList([{ background: null, objects: [plainText({ align: "justify" })] }]).ops)).toEqual([1, ...TEXT, 12, 3]);

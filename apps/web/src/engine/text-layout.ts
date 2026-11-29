@@ -265,18 +265,19 @@ function toLine(pieces: readonly Piece[], top: number, emptySize: number, measur
 }
 
 /** OG91 (D6, D7) : ligne recoupée en mots et blancs (concaténation = texte de la ligne) ; l'écart au bord droit, somme
- *  des largeurs naturelles des morceaux déduite, est réparti à parts égales sur les blancs qui suivent le premier mot
+ *  des largeurs naturelles des morceaux déduite, est réparti à parts égales sur les espaces qui suivent le premier mot
  *  (le dernier morceau d'un blanc porte sa part). null : aucun blanc à étirer, ou la ligne remplit déjà la boîte. */
 function justified(pieces: readonly Piece[], boxWidth: number, measure: Measure): { pieces: Piece[]; extra: number[] } | null {
   const out: Piece[] = [];
   const stretches: boolean[] = [];
   let at = 0;
   let word = false;
-  for (const token of textOf(pieces).split(/(\s+)/)) {
+  // Comme `text-align: justify` de la zone de saisie : chaque espace (U+0020, U+00A0) porte sa part ; une tabulation non.
+  for (const token of textOf(pieces).split(/([ \u00A0])/)) {
     const range = slicePieces(pieces, at, at + token.length);
     at += token.length;
     if (token === "") continue;
-    const blank = /^\s+$/.test(token);
+    const blank = token === " " || token === "\u00A0";
     range.forEach((p, i) => {
       out.push(p);
       stretches.push(blank && word && i === range.length - 1);
