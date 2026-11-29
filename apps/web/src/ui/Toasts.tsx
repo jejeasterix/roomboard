@@ -24,7 +24,7 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
       </Show>
       <span class="rb-toast-text">
         {/* OH73 : avis (fin d'import) : une ligne par avis, repliée seulement si l'écran est trop étroit. */}
-        <span data-toast-text style={props.message.notice === true ? { "white-space": "pre-line" } : undefined}>
+        <span data-toast-text classList={{ "rb-toast-notice": props.message.notice === true }}>
           {props.message.text}
         </span>
         <Show when={props.message.strong}>

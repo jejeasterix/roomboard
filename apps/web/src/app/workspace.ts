@@ -580,9 +580,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
       }
-      // Avant l'onglet, comme avant (D4) ; OH73 : en une seule bulle (une bulle remplace la précédente).
-      if (deps.toast === undefined) for (const n of opened.notices) await say(n);
-      else if (opened.notices.length > 0) deps.toast(opened.notices.join("\n"));
+      // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
+      const toast = deps.toast;
+      for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
       return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
     },
     async exportPdf() {

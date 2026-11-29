@@ -36,7 +36,7 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
       showNotice("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
       const text = container.querySelector<HTMLElement>(".rb-toasts[role=status] [data-toast-text]")!;
       expect(text.textContent).toBe("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
-      expect(text.style.whiteSpace).toBe("pre-line");
+      expect(text.classList.contains("rb-toast-notice")).toBe(true);
       // Un avis n'est pas un succès : aucune coche verte.
       expect(container.querySelector(".rb-toast-ok")).toBeNull();
       vi.advanceTimersByTime(2 * TOAST_MS - 1);
@@ -44,7 +44,7 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
       vi.advanceTimersByTime(1);
       expect(container.querySelector(".rb-toast")).toBeNull();
       showToast({ text: "Une ligne" });
-      expect(container.querySelector<HTMLElement>("[data-toast-text]")!.style.whiteSpace).toBe("");
+      expect(container.querySelector<HTMLElement>("[data-toast-text]")!.classList.contains("rb-toast-notice")).toBe(false);
     } finally {
       vi.useRealTimers();
     }

@@ -185,7 +185,8 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
   /**
    * OH73 : texte qui s'élargira avec la frappe : libre (hors case), droit, aligné à gauche ou justifié (l'ancre reste le
    * bord gauche), sans saut de ligne, tenu sur une ligne qui remplit sa boîte (titre d'un PDF importé : boîte de la ligne
-   * plus 6 % et une taille ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord droit de la page ; aucune
+   * plus 6 % et une taille, `TEXT_WIDTH` de `platform/pdf-board.ts` ; seuil : un dixième et deux tailles, pour qu'une
+   * police remplacée plus étroite passe encore ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord droit de la page ; aucune
    * en page infinie.
    */
   const growOf = (page: string, el: TextElement): { grow?: number } => {

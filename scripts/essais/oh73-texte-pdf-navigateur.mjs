@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { DIAPOS, pdfDiapos, pdfPolices } from "./fabriques/pdf.mjs";
 
 const LABEL = "OH73 texte PDF";
@@ -90,13 +90,7 @@ async function scenario(page, url, tmp) {
     const rectTop = rect.transform[5] + Math.min(0, rect.transform[3] * rect.shape.h);
     return { content: String(title.text.content), right: title.transform[4] + title.text.boxWidth, w: title.text.boxWidth, h: title.text.boxHeight, size: title.text.size, bottom: ty + title.text.boxHeight, rectTop };
   };
-  await page.addInitScript(() => {
-    window.__bulles = [];
-    new MutationObserver(() => {
-      const t = document.querySelector(".rb-toasts[role=status] [data-toast-text]")?.textContent;
-      if (t && window.__bulles.at(-1) !== t) window.__bulles.push(t);
-    }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
+  await watchToasts(page);
   await foldOptions(page);
   await page.goto(url);
   await page.waitForSelector("#stage");
@@ -142,20 +136,15 @@ async function scenario(page, url, tmp) {
   await writeFile(polices, await pdfPolices(lib));
   const n1 = await tabs();
   const d0 = dialogs.length;
-  const b0 = await page.evaluate(() => window.__bulles.length);
+  const b0 = (await toastsSince(page)).length;
   const chooser = page.waitForEvent("filechooser");
   await clickItem(page, "file-import");
   await (await chooser).setFiles(polices);
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
   await page.keyboard.press("Enter");
   await waitTabs(n1 + 1);
-  await page
-    .waitForFunction((f) => window.__bulles.slice(f).some((b) => b.includes("Police Calibri absente : remplacée par ")), b0, { timeout: 30000 })
-    .catch(async () => {
-      if (shotName === "avant") return;
-      throw new Echec(`bulle attendue ; vues : ${(await page.evaluate((f) => window.__bulles.slice(f), b0)).join(" | ")} ; boîtes : ${dialogs.slice(d0).join(" | ")}`);
-    });
-  const avis = (await page.evaluate((f) => window.__bulles.slice(f), b0)).join("\n");
+  // Sur main (`avant`), aucune bulle : le constat continue avec ce qui a été vu.
+  const avis = (await waitToast(page, b0, "Police Calibri absente : remplacée par ").catch((e) => (shotName === "avant" ? toastsSince(page, b0) : Promise.reject(e)))).join("\n");
   check(/^polices\.pdf : ouvert avec \d+ avertissements? :\n- Police Calibri absente : remplacée par /.test(avis), `avis en bulle, phrase d'OG99 (${avis.replace(/\n/g, " ⏎ ")})`);
   const live = await page.$$eval(".rb-toast", (ts) => ts.some((t) => t.closest("[role=status]") !== null));
   check(live, "la bulle est dans la zone role=status (lue au lecteur d'écran)");
