@@ -1152,6 +1152,45 @@ mod tests {
         let bytes = save_resource(&grid, &meta(), KIND_GRID, "g").expect("grille");
         let (g, _) = load_resource(&bytes, KIND_GRID).expect("relue");
         assert_eq!(g.page_ids().len(), 1);
+        // Annuler et vider : la clé n'est plus vivante, mais l'état encodé garde l'élément supprimé et ses noms.
+        let set = |d: &mut Document, names: Vec<String>| {
+            let lists = if names.is_empty() {
+                vec![]
+            } else {
+                vec![crate::name_lists::NameListInput {
+                    id: "l1".into(),
+                    title: "Classe".into(),
+                    names,
+                }]
+            };
+            d.apply(crate::commands::Command::SetNameLists { lists })
+                .expect("listes");
+        };
+        let mut undone = Document::blank();
+        set(&mut undone, vec!["Alice".into()]);
+        assert!(undone.undo(), "annuler");
+        let mut emptied = Document::blank();
+        set(&mut emptied, vec!["Alice".into()]);
+        set(&mut emptied, vec![]);
+        for (label, d) in [("annuler", &undone), ("vider", &emptied)] {
+            assert!(d.name_lists().is_empty(), "{label} : aucune liste vue");
+            assert!(
+                has(&d.encode_v1(), b"Alice"),
+                "{label} : témoin, l'état complet garde les noms supprimés"
+            );
+            let parts = [
+                save_fragment_parts(d, &meta(), "Sélection").expect("fragment"),
+                save_resource_parts(d, &meta(), KIND_GRID, "Grille").expect("grille"),
+            ];
+            for (i, p) in parts.iter().enumerate() {
+                for needle in [key, b"Alice".as_slice()] {
+                    assert!(
+                        !has(&p.ybin, needle) && !has(&p.manifest, needle),
+                        "{label}, ressource {i} : listes écrites"
+                    );
+                }
+            }
+        }
     }
 
     /// Sans liste, une ressource garde ses octets (D25) : `document.ybin` = état complet.
