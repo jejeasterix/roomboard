@@ -24,8 +24,9 @@ S2 au clavier, S3 (socle v1), S4 (paragraphe PDF importé « modifiable »). 29 
 `OG91 texte fidèle : OK`. Relevés : « Justifié » garde la hauteur ; 6 lignes sur 8 touchent la bande du bord droit (les 2 dernières
 lignes de paragraphe restent libres) ; « Aéré » 504 = 360 × 1,4 ; « Moyen » 540 = 504 + 36 ; trois Ctrl+Z défont chacun un
 geste ; S2 : `line-height` 90px, zone à -14,2 px du haut du texte (attendu -22,5 × 0,633), export PDF : écart 47,36 pt (attendu 47,36).
-S4 : **repli** constaté (4 lignes coupées, neutre, `lineHeight 1.2`) : le reflux justifié n'est pas posé sur ce paragraphe
-fabriqué (même constat par la CLI, `cli-essai.mjs`) ; l'essai accepte l'un ou l'autre et relève lequel.
+S4 : premier passage en **repli** (lignes de la fabrique coupées à la main, voir plus bas) ; après correction de la
+fabrique (49af30b5), **reflux constaté** dans Chromium (justifié, sans retour à la ligne, justifié gardé après la saisie).
+La CLI, sans mesure de texte, garde toujours le repli (`cli-essai.mjs`).
 
 ## Mesure tracemonkey (T10)
 
@@ -52,10 +53,9 @@ Nimbus Sans, aux métriques Helvetica). Lignes remplacées par une coupe glouton
 métriques Helvetica de pdf-lib) : les lignes de `PARAGRAPHES` refluent ; des lignes non gloutonnes restent en repli.
 Navigateur : « S4 paragraphe : reflux constaté (justifié, sans retour à la ligne) ».
 
-**Essai navigateur : ÉCHEC préexistant en S4, sans lien avec le reflux.** Après le glissé au doigt (outil Main),
-`useTool(page, "doigt", "select")` ne rend pas la Sélection (capture : Main toujours active), le clic sur la ligne 1
-ne sélectionne rien : `#stage data-selection attendu « 1 », lu « 0 »`. Reproduit deux fois (charge sur 5 min 8,1 puis
-5,98), et à l'identique avec les anciennes lignes (repli) dans une sonde limitée à S4 : à reprendre, non corrigé ici.
+**Essai navigateur, S4 : corrigé (209024fe).** Après le glissé au doigt (outil Main), le toucher sur « Sélection » se
+perdait parfois (artefact déjà noté dans `gestes.mjs`, `touchDrag`) : l'essai relit l'outil choisi et rejoue le toucher
+une fois. Essai entier : `OG91 texte fidèle : OK`.
 
 **tracemonkey, 0 justifiés refluées : hors périmètre.** Les 15 passages de texte de la page 1 portent la police
 « Arial » (remplacement d'un Times par une sans empattement, plus large : lot 4 « polices compatibles en métrique ») et
