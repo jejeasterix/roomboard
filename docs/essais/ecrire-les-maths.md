@@ -1,6 +1,6 @@
 # Écrire les maths (OH46, lot 1) : essai au navigateur
 
-Essai : `node scripts/essais/ecrire-les-maths-navigateur.mjs` (S1 à S6, doigt puis clavier, 109 lignes `ok —`). Captures : `--captures docs/design/captures/ecrire-les-maths` ; « avant » : `--avant --dist <construction de départ>`. Jamais écrites par `verifier.sh --e2e`.
+Essai : `node scripts/essais/ecrire-les-maths-navigateur.mjs` (S1 à S6, doigt puis clavier, 115 lignes `ok —`). Captures : `--captures docs/design/captures/ecrire-les-maths` ; « avant » : `--avant --dist <construction de départ>`. Jamais écrites par `verifier.sh --e2e`.
 
 ## Gestes et touches
 
@@ -21,7 +21,7 @@ Essai : `node scripts/essais/ecrire-les-maths-navigateur.mjs` (S1 à S6, doigt p
 Lettre N pour la calculatrice ; 16 symboles ; code d'erreur du calcul en chaîne ; place de la calculatrice oubliée à la fermeture.
 
 ## Limites
-Rangée de symboles absente de la fenêtre d'annotation ; ⌘. et Ctrl+. en coque (H11, H12) : aux essais du Mac et du PC. À 820 px avec le panneau d'options déplié, la rangée (812 px) ne trouve pas de place libre près d'un texte posé à droite du panneau : l'essai plie le panneau pour ses vérifications de place.
+Rangée de symboles absente de la fenêtre d'annotation ; ⌘. et Ctrl+. en coque (H11, H12) : aux essais du Mac et du PC. À 820 px avec le panneau d'options déplié, la rangée se raccourcit et défile à côté du panneau, sans couvrir le texte (`placeSymbolsRow`) ; l'essai le vérifie panneau déplié.
 
 ## Wasm
 Module principal : 1 511 638 o (marge 61 226 o sous 1 572 864) ; module formats : 2 810 364 o.
