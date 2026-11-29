@@ -15,6 +15,7 @@ use crate::element::{
     StrokeStyle, Transform,
 };
 use crate::fill_element::{read_fill, FillFields, FILL_KIND};
+use crate::ink::hit::dist_to_edges;
 use crate::ink::points::InkPoint;
 use crate::media::{read_media, MEDIA_KIND};
 use crate::model3d::{read_model3d, MODEL3D_KIND};
@@ -84,6 +85,16 @@ pub(crate) fn world_outline(t: &Transform, poly: &[f32]) -> Vec<f32> {
         }
     }
     out
+}
+
+/// Distance du point (monde) au tracé `shape_polygon(geom, 0.0)` de la forme placée par `t`, au plus `tol` +
+/// demi-épaisseur × échelle de la matrice (similitude : son facteur ; sinon racine du déterminant) : `edge_hit` et
+/// `hit_test_solid`.
+pub(crate) fn shape_edge_hit(s: &ShapeFields, t: &Transform, x: f64, y: f64, tol: f32) -> bool {
+    let scale = (t[0] * t[3] - t[1] * t[2]).abs().sqrt();
+    let band = f64::from(tol) + f64::from(s.style.width) / 2.0 * scale;
+    let outline = world_outline(t, &shape_polygon(&s.geom(), 0.0));
+    f64::from(dist_to_edges(&outline, x as f32, y as f32)) <= band
 }
 
 /// Forme lue d'un élément : ce que les aiguillages par type d'élément en tirent.

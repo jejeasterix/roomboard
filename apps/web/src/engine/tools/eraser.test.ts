@@ -27,10 +27,16 @@ function setup(cam: Camera = IDENTITY, withRunAll = true) {
   const page = doc.pageIds()[0] ?? "";
   const alls: Command[][] = [];
   const hits = { n: 0 };
+  // Sondes du cœur (D8) : `hitTest` et `hitTestSolid` (OH51) comptent ensemble.
   const original = doc.hitTest.bind(doc);
   doc.hitTest = (p: string, x: number, y: number, tol: number): string | null => {
     hits.n++;
     return original(p, x, y, tol);
+  };
+  const solid = doc.hitTestSolid.bind(doc);
+  doc.hitTestSolid = (p: string, x: number, y: number, tol: number, edge: number): string | null => {
+    hits.n++;
+    return solid(p, x, y, tol, edge);
   };
   const runAll = (cmds: readonly Command[]): Change | null => {
     alls.push([...cmds]);
@@ -350,15 +356,31 @@ describe("createEraserTool (OG41 : une seule gomme, D2-D8)", () => {
     expect(deleted(t.alls)).toEqual([poly]);
   });
 
-  it("limite connue (H18) : image sous un cadre vide : gardée", () => {
+  it("H18 : image sous un cadre sans fond : l'image effacée, le cadre gardé ; puis son contour l'efface", () => {
     const t = setup();
     const img = t.image(150, 150);
     const frame = t.rect(100, 100, 300, 300, null);
-    // hitTest rend le cadre à toute tolérance : l'image dessous n'est jamais le premier plan.
-    sweep(t.tool(), [[160, 200], [240, 200]]);
-    expect(deleted(t.alls)).toEqual([]);
-    expect(t.doc.element(img)).not.toBeNull();
+    const tool = t.tool();
+    sweep(tool, [[160, 200], [240, 200]]);
+    expect(deleted(t.alls)).toEqual([img]);
     expect(t.doc.element(frame)).not.toBeNull();
+    expect(t.alls).toHaveLength(1);
+    sweep(tool, [[90, 200], [110, 200]], 64, 2);
+    expect(deleted(t.alls)).toEqual([img, frame]);
+  });
+
+  it("H18 : sous deux cadres sans fond, la forme pleine est atteinte ; un trait posé dessus la protège (D3)", () => {
+    const t = setup();
+    const full = t.rect(150, 150, 250, 250, "#facc15");
+    const img = t.image(500, 150);
+    // Le trait est entre l'image et le cadre : le cadre passé, il est le premier plan.
+    t.stroke(hline(200, 520, 580, 2));
+    const frames = [t.rect(100, 100, 300, 300, null), t.rect(50, 50, 350, 350, null), t.rect(450, 100, 650, 300, null)];
+    sweep(t.tool(), [[190, 200], [210, 200]]);
+    sweep(t.tool(), [[530, 200], [570, 200]], 64, 2);
+    expect(deleted(t.alls)).toEqual([full]);
+    expect(t.doc.element(img)).not.toBeNull();
+    for (const f of frames) expect(t.doc.element(f)).not.toBeNull();
   });
 
   it("D4 : un objet logé renvoyé sous son tableau (Arrière-plan) a le tableau pour premier plan : gardé", () => {
