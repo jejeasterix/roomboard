@@ -4,7 +4,7 @@ import type { Look, TextAlign } from "../core/look";
 import { fakeCore } from "../core/fake-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, fitWidth, worldToScreen, type Camera } from "./camera";
+import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
 import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
@@ -29,6 +29,9 @@ import { plainSpans } from "../core/rich-text";
 import type { FormatState } from "./rich-edit";
 import { createTextTool, type TextEditorHost, type TextEditSession, type TextStyle, type TextTool } from "./tools/text";
 import { NO_LIVE, type GestureTool, type TableTool, type ToolContext } from "./tools/tool";
+import { DEFAULT_PREFS } from "../instruments/model";
+import { createInstrumentStore } from "../instruments/store";
+import { scaleOf } from "../instruments/units";
 
 class Frames implements FrameLoopDeps {
   private next = 1;
@@ -4427,6 +4430,312 @@ describe("OG71 : moteur et Tracé sur grille", () => {
     engine.setTool("trace");
     engine.setTool("pen");
     expect(log).toContain("trace.leave tool");
+  });
+});
+
+describe("moteur — OH45 (DA-2) : étapes hors document", () => {
+  const side = (log: string[], name: string, page: string) => ({ page, undo: () => void log.push(`${name}.undo`), redo: () => void log.push(`${name}.redo`) });
+  const stroke = (engine: ReturnType<typeof setup>["engine"]): void => {
+    engine.sink.begin(1, "pen", [sample]);
+    engine.sink.close(1, "end");
+  };
+  it("OH45 (DA-2) : pose, trait, déplacement : Ctrl+Z trois fois dans l'ordre réel, Ctrl+Y trois fois", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    engine.pushSideStep(side(log, "pose", page));
+    stroke(engine);
+    engine.pushSideStep(side(log, "move", page));
+    expect(engine.state()).toMatchObject({ elementCount: 1, canUndo: true, canRedo: false });
+    engine.undo();
+    expect(log).toEqual(["move.undo"]);
+    expect(engine.state().elementCount).toBe(1);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(log).toEqual(["move.undo"]);
+    engine.undo();
+    expect(log).toEqual(["move.undo", "pose.undo"]);
+    expect(engine.state().canUndo).toBe(false);
+    engine.redo();
+    expect(log.at(-1)).toBe("pose.redo");
+    engine.redo();
+    expect(engine.state().elementCount).toBe(1);
+    engine.redo();
+    expect(log.at(-1)).toBe("move.redo");
+    expect(engine.state().canRedo).toBe(false);
+  });
+  it("OH45 (DA-2) : une étape d'instrument masque Rétablir du cœur jusqu'à la prochaine écriture", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    stroke(engine);
+    engine.undo();
+    expect(engine.state()).toMatchObject({ elementCount: 0, canRedo: true });
+    engine.pushSideStep(side(log, "move", page));
+    expect(engine.state().canRedo).toBe(false);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(log).toEqual([]);
+    engine.undo();
+    expect(log).toEqual(["move.undo"]);
+    expect(engine.state().canRedo).toBe(true);
+    engine.redo();
+    expect(log).toEqual(["move.undo", "move.redo"]);
+    expect(engine.state().canRedo).toBe(false);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(0);
+    stroke(engine);
+    expect(engine.state().elementCount).toBe(1);
+  });
+  it("OH45 (DA-2) : trait gardé, trait annulé, règle déplacée deux fois : Ctrl+Y ne refait jamais le trait annulé", () => {
+    const { engine, doc } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    stroke(engine);
+    stroke(engine);
+    engine.undo();
+    expect(engine.state()).toMatchObject({ elementCount: 1, canRedo: true });
+    engine.pushSideStep(side(log, "move1", page));
+    engine.pushSideStep(side(log, "move2", page));
+    for (let i = 0; i < 3; i++) engine.redo();
+    expect(engine.state().elementCount).toBe(1);
+    expect(log).toEqual([]);
+    engine.undo();
+    engine.undo();
+    expect(log).toEqual(["move2.undo", "move1.undo"]);
+    for (let i = 0; i < 4; i++) engine.redo();
+    expect(log).toEqual(["move2.undo", "move1.undo", "move1.redo", "move2.redo"]);
+    expect(doc.elementIds(page)).toHaveLength(1);
+    expect(engine.state().canRedo).toBe(false);
+  });
+  it("OH45 (DA-2, #9) : Annuler une étape d'une autre page montre d'abord cette page", () => {
+    const { engine, doc } = setup();
+    const log: string[] = [];
+    const first = engine.state().page;
+    engine.addPage();
+    const second = doc.pageIds()[1]!;
+    while (engine.state().pageIndex > 0) engine.prevPage();
+    engine.pushSideStep(side(log, "pose", first));
+    engine.nextPage();
+    expect(engine.state().page).toBe(second);
+    engine.undo();
+    expect(log).toEqual(["pose.undo"]);
+    expect(engine.state().page).toBe(first);
+  });
+  it("OH45 (DA-2) : une écriture hors commit jette les étapes d'instrument", () => {
+    const { engine, doc } = setup();
+    const log: string[] = [];
+    engine.pushSideStep(side(log, "pose", engine.state().page));
+    doc.apply({ type: "CommitStroke", page: engine.state().page, points: new Float32Array([0, 0, 0.5, 9, 9, 0.5]), style: PEN });
+    expect(() => engine.undo()).not.toThrow();
+    expect(() => engine.redo()).not.toThrow();
+    expect(log).toEqual([]);
+  });
+  it("OH45 (DA-2) : sur un document vide, une seule étape d'instrument rend Annuler actif et émet l'état", () => {
+    const { engine } = setup();
+    const seen: boolean[] = [];
+    engine.onState((s) => void seen.push(s.canUndo));
+    expect(engine.state().canUndo).toBe(false);
+    engine.pushSideStep(side([], "pose", engine.state().page));
+    expect(engine.state().canUndo).toBe(true);
+    expect(seen.at(-1)).toBe(true);
+  });
+  // Défaut de l'essai S1 : `moveLot` ne recalait que le lot juste sous le trait défait ; les étapes d'instrument plus bas
+  // (largeur 0, même version du document) restaient à l'ancienne version et la continuité jetait les deux piles.
+  it("OH45 (DA-2, S1) : quatre étapes d'instrument sous un trait : Ctrl+Z cinq fois les défait toutes, Ctrl+Y cinq fois les refait", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    for (const name of ["pose", "move", "turn", "grow"]) engine.pushSideStep(side(log, name, page));
+    stroke(engine);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    for (let i = 0; i < 4; i++) engine.undo();
+    expect(log).toEqual(["grow.undo", "turn.undo", "move.undo", "pose.undo"]);
+    expect(engine.state().canUndo).toBe(false);
+    for (let i = 0; i < 4; i++) engine.redo();
+    expect(log.slice(4)).toEqual(["pose.redo", "move.redo", "turn.redo", "grow.redo"]);
+    expect(engine.state().elementCount).toBe(0);
+    engine.redo();
+    expect(engine.state()).toMatchObject({ elementCount: 1, canRedo: false });
+  });
+  it("OH45 (DA-2) : deux étapes d'instrument entre deux traits : défaites puis refaites dans l'ordre, les deux traits compris", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    stroke(engine);
+    engine.pushSideStep(side(log, "a", page));
+    engine.pushSideStep(side(log, "b", page));
+    stroke(engine);
+    for (let i = 0; i < 3; i++) engine.undo();
+    expect(engine.state().elementCount).toBe(1);
+    expect(log).toEqual(["b.undo", "a.undo"]);
+    engine.undo();
+    expect(engine.state()).toMatchObject({ elementCount: 0, canUndo: false });
+    engine.redo();
+    expect(engine.state().elementCount).toBe(1);
+    engine.redo();
+    engine.redo();
+    expect(log.slice(2)).toEqual(["a.redo", "b.redo"]);
+    engine.redo();
+    expect(engine.state()).toMatchObject({ elementCount: 2, canRedo: false });
+  });
+  it("OH45 (DA-2, S1) : magasin réel sur le moteur réel : pose, déplacement, rotation au doigt, allongement, trait ; cinq Ctrl+Z puis cinq Ctrl+Y", () => {
+    const { engine } = setup();
+    const page = engine.state().page;
+    const store = createInstrumentStore({ engine, prefs: DEFAULT_PREFS, savePrefs: () => undefined });
+    const posed = store.pose("ruler", page, [640, 400], scaleOf(null, null));
+    store.apply(posed.id, { ...posed, x: 300, y: 560 });
+    const moved = store.get(posed.id)!;
+    // Rotation au doigt, chemin de la couche : `update` pendant le geste, `settle` depuis l'état du toucher à la levée.
+    store.update(posed.id, { ...moved, angle: 15 });
+    store.update(posed.id, { ...moved, angle: 30 });
+    store.settle(posed.id, moved);
+    const turned = store.get(posed.id)!;
+    store.apply(posed.id, { ...turned, size: (turned.size * 4) / 3 });
+    const grown = store.get(posed.id)!;
+    stroke(engine);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(store.get(posed.id)).toEqual(grown);
+    engine.undo();
+    expect(store.get(posed.id)).toEqual(turned);
+    engine.undo();
+    expect(store.get(posed.id)).toEqual(moved);
+    engine.undo();
+    expect(store.get(posed.id)).toEqual(posed);
+    engine.undo();
+    expect(store.all()).toHaveLength(0);
+    expect(engine.state().canUndo).toBe(false);
+    engine.redo();
+    engine.redo();
+    expect(store.get(posed.id)).toEqual(moved);
+    engine.redo();
+    expect(store.get(posed.id)).toEqual(turned);
+    engine.redo();
+    expect(store.get(posed.id)).toEqual(grown);
+    engine.redo();
+    expect(engine.state()).toMatchObject({ elementCount: 1, canRedo: false });
+  });
+});
+
+describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => {
+  const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
+  type Stroke = Extract<Command, { type: "CommitStroke" }>;
+  function realPen(inkFade: InkFade = "off", ephemeralInk?: boolean) {
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const doc = fakeCore.blank();
+    const engine = createEngine({
+      doc,
+      renderer,
+      frames,
+      itemStyle: { ...DEFAULT_ITEM_STYLE, inkFade },
+      ...(ephemeralInk === undefined ? {} : { ephemeralInk }),
+      tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) },
+    });
+    engine.resize(1280, 720, 1);
+    frames.tick();
+    const apply = vi.spyOn(doc, "apply");
+    const strokes = (): Stroke[] => apply.mock.calls.map(([c]) => c).filter((c): c is Stroke => c.type === "CommitStroke");
+    const wavy = (id = 1, tool: "pen" | "eraser" = "pen"): void => {
+      engine.sink.begin(id, tool, [at(100, 110)], "touch");
+      engine.sink.extend(id, [at(140, 96), at(180, 112), at(220, 94), at(260, 108)], [at(280, 90)]);
+      engine.sink.close(id, "end");
+    };
+    return { doc, engine, strokes, wavy };
+  }
+  it("OH45 (DA-3) : sans source, ou source qui rend null : mêmes points, à l'octet", () => {
+    const a = realPen();
+    a.wavy();
+    const b = realPen();
+    b.engine.setStrokeGuide(() => null);
+    b.wavy();
+    expect(a.strokes()).toHaveLength(1);
+    expect([...b.strokes()[0]!.points]).toEqual([...a.strokes()[0]!.points]);
+  });
+  it("OH45 (DA-3) : source posée : chaque point projeté, guide demandé une fois, done une fois", () => {
+    const { engine, strokes } = realPen();
+    const done = vi.fn();
+    const seen: string[] = [];
+    engine.setStrokeGuide((id, s, type) => {
+      seen.push(`${id}:${type}:${s.x},${s.y}`);
+      return { project: (p) => ({ ...p, y: 100 }), done };
+    });
+    engine.sink.begin(1, "pen", [at(100, 110)], "touch");
+    expect(engine.guided(1)).toBe(true);
+    engine.sink.extend(1, [at(140, 96), at(180, 112)], [at(200, 90)]);
+    engine.sink.close(1, "end");
+    expect(engine.guided(1)).toBe(false);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["1:touch:100,110"]);
+    const pts = strokes()[0]!.points;
+    const y = screenToWorld(engine.camera(), 0, 100)[1];
+    for (let k = 1; k < pts.length; k += 3) expect(pts[k]).toBeCloseTo(y, 3);
+  });
+  it("OH45 (DA-3) : trait guidé abandonné (second doigt) : done appelé, rien d'écrit", () => {
+    const { engine, strokes } = realPen();
+    const done = vi.fn();
+    engine.setStrokeGuide(() => ({ project: (p) => p, done }));
+    engine.sink.begin(1, "pen", [at(100, 110)], "touch");
+    engine.sink.close(1, "abort");
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(engine.guided(1)).toBe(false);
+    expect(strokes()).toHaveLength(0);
+  });
+  it("OH45 (DA-3) : la gomme près d'un bord n'est pas guidée", () => {
+    const { engine, wavy } = realPen();
+    const source = vi.fn(() => ({ project: (p: InputSample) => p }));
+    engine.setStrokeGuide(source);
+    wavy(1, "eraser");
+    expect(source).not.toHaveBeenCalled();
+    expect(engine.guided(1)).toBe(false);
+  });
+  it("OH45 (DA-3, #8) : trait guidé en encre éphémère : il reste éphémère, aucune CommitStroke, aucune étape", () => {
+    const { engine, strokes, wavy } = realPen("3", true);
+    const done = vi.fn();
+    engine.setStrokeGuide(() => ({ project: (p) => ({ ...p, y: 100 }), done }));
+    wavy();
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(strokes()).toHaveLength(0);
+    expect(engine.state().canUndo).toBe(false);
+  });
+  it("OH45 (DA-3) : outil quitté pendant un trait guidé : le bord s'éteint une seule fois", () => {
+    const { engine } = realPen();
+    const done = vi.fn();
+    engine.setStrokeGuide(() => ({ project: (p) => p, done }));
+    engine.sink.begin(1, "pen", [at(100, 110)], "touch");
+    engine.setTool("eraser");
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(engine.guided(1)).toBe(false);
+    engine.sink.close(1, "end");
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+  it("OH45 (DA-4) : commitTrace : une CommitStroke au style du Stylo, une étape, encre ordinaire même en éphémère", () => {
+    const { engine, strokes, doc } = realPen("3", true);
+    engine.setItemStyle({ color: "#1d4ed8", width: 6 });
+    const v = doc.version();
+    expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5, 20, 0, 0.5])).not.toBeNull();
+    expect(doc.version()).not.toBe(v);
+    expect(strokes()).toHaveLength(1);
+    expect(strokes()[0]).toMatchObject({ page: engine.state().page, style: { color: "#1d4ed8", width: 6 } });
+    expect(strokes()[0]).not.toHaveProperty("cell");
+    expect([...strokes()[0]!.points]).toEqual([0, 0, 0.5, 10, 0, 0.5, 20, 0, 0.5]);
+    expect(engine.traceStyle()).toEqual({ color: "#1d4ed8", width: 6 });
+    expect(engine.state().canUndo).toBe(true);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+  });
+  it("OH45 (DA-4, #12) : pipette armée : traceBlocked vrai, commitTrace refusé ; un seul point : refusé", () => {
+    const { engine, strokes } = realPen();
+    void engine.pickColor();
+    expect(engine.traceBlocked()).toBe(true);
+    expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5])).toBeNull();
+    engine.cancelPick();
+    expect(engine.traceBlocked()).toBe(false);
+    expect(engine.commitTrace([0, 0, 0.5])).toBeNull();
+    expect(strokes()).toHaveLength(0);
+    expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5])).not.toBeNull();
   });
 });
 
