@@ -371,18 +371,33 @@ async function touchDown(page, cdp, at) {
     await frames(page);
   };
 }
-/** Clavier, comme un utilisateur : Tab jusqu'au bouton de la rangée de sélection `data-selection-action` voulu (le panneau d'options passe d'abord : 200 essais au plus). */
-async function tabToAction(page, id) {
-  for (let n = 1; n <= 200; n++) {
-    await page.keyboard.press("Tab");
-    if ((await page.evaluate(() => document.activeElement?.dataset?.selectionAction ?? "")) === id) return n;
+/** Clavier, comme un utilisateur : Maj+F10 donne le focus à la barre d'objet (OG41), puis → jusqu'au bouton
+ *  `data-selection-action` voulu (12 appuis au plus) ; rend le nombre de flèches. */
+async function barToAction(page, id) {
+  await page.keyboard.press("Shift+F10");
+  await frames(page);
+  const at = () => page.evaluate(() => (document.activeElement?.closest("[data-object-bar]") ? document.activeElement.dataset.selectionAction ?? "more" : ""));
+  if ((await at()) === "") throw new Echec("Maj+F10 : la barre d'objet n'a pas pris le focus");
+  for (let n = 0; n <= 12; n++) {
+    if ((await at()) === id) return n;
+    await page.keyboard.press("ArrowRight");
   }
-  throw new Error(`Tab : le bouton « ${id} » de la sélection n'a pas pris le focus en 200 essais`);
+  throw new Echec(`Maj+F10 puis → : le bouton « ${id} » de la barre d'objet n'a pas pris le focus en 12 appuis`);
 }
+/** Boutons de la barre d'objet, cible comprise (`::before`, OG41 : 36 px, 44 px avec la marge de 4 px). */
+const barButtons = (page) =>
+  page.$$eval("[data-object-bar]:not([hidden]) [data-object-button]", (els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      const m = -parseFloat(getComputedStyle(e, "::before").top || "0") || 0;
+      return { id: e.getAttribute("data-selection-action") ?? "more", x: r.x, y: r.y, w: r.width, h: r.height, cible: Math.min(r.width, r.height) + 2 * m };
+    }),
+  );
 const onButton = (page, id) => page.evaluate((v) => document.activeElement?.dataset?.selectionAction === v, id);
 
 /** S4 — Symétrique : toucher une ligne de la grille retourne la figure de l'autre côté (doigt), Cacher / Montrer (opacité),
- *  ensemble de cases retourné, Pot sur la figure, puis tout au clavier (Tab, Entrée, flèches, Entrée ; Échap rend le focus). */
+ *  ensemble de cases retourné, Pot sur la figure, puis tout au clavier (Maj+F10, flèches, Entrée dans la barre d'objet,
+ *  flèches, Entrée ; Échap rend le focus au bouton de la barre). */
 async function s4(ctx0) {
   const { browser, base, tag, size, tmp } = ctx0;
   const c = await open(browser, base, tag, size, tmp, "squares");
@@ -426,18 +441,26 @@ async function s4(ctx0) {
 
   // Doigt : « Symétrique », mode Axe (étiquette, ligne), toucher la verticale.
   check(Math.abs(x0 - left * SPACING) < 2 && Math.abs(x1 - (left + 2) * SPACING) < 2, `S4 ${tag} : la figure fermée occupe les colonnes ${left} à ${left + 2}`);
-  const mirror = page.locator('[data-selection-action="mirror"]').first();
-  const mb = await mirror.boundingBox();
-  check(mb !== null && mb.width >= 48 && mb.height >= 48, `S4 ${tag} : le bouton Symétrique fait au moins 48 px (${Math.round(mb?.width ?? 0)}x${Math.round(mb?.height ?? 0)})`);
-  await tapButton(page, '[data-selection-action="mirror"]');
-  check((await mirror.getAttribute("aria-pressed")) === "true", `S4 ${tag} : toucher Symétrique ouvre le mode Axe (bouton enfoncé)`);
-  // Tous les boutons de la rangée Sélection sont entiers dans la fenêtre (820 px : la rangée ne doit pas déborder), ≥ 48 px.
+  // Symétrique et Cacher vivent dans la barre d'objet (OG41), plus dans la rangée Sélection de la barre d'outils.
+  const MIRROR = '[data-object-bar] [data-selection-action="mirror"]';
+  const HIDE = '[data-object-bar] [data-selection-action="hide"]';
+  const mirror = page.locator(MIRROR).first();
+  await mirror.waitFor({ state: "visible", timeout: 15000 });
+  check((await page.locator(".rb-bar [data-selection-action]").count()) === 0, `S4 ${tag} : avec une sélection, la rangée Sélection de la barre d'outils n'a aucun bouton (la barre d'objet les porte)`);
+  const avantAxe = await barButtons(page);
+  lire(key("S4.barre"), avantAxe.map((r) => r.id).join(" "));
+  check(avantAxe.map((r) => r.id).join(" ") === "duplicate copy mirror hide delete more", `S4 ${tag} : barre d'objet d'un dessin sur la grille : Dupliquer, Copier, Symétrique, Cacher, Supprimer, « … » (${avantAxe.map((r) => r.id).join(" ")})`);
+  const mb = avantAxe.find((r) => r.id === "mirror");
+  check(mb !== undefined && mb.cible >= 43.5, `S4 ${tag} : la cible du bouton Symétrique fait au moins 44 px, celle de la barre (${Math.round(mb?.w ?? 0)} px, cible ${Math.round(mb?.cible ?? 0)} px)`);
+  await tapButton(page, MIRROR);
+  check((await mirror.getAttribute("aria-pressed")) === "true", `S4 ${tag} : toucher Symétrique dans la barre d'objet ouvre le mode Axe (bouton enfoncé)`);
+  // Tous les boutons de la barre d'objet sont entiers dans la fenêtre (820 px : la barre ne doit pas déborder), cible ≥ 44 px.
   const vue = page.viewportSize();
-  const rangee = await page.$$eval("[data-selection-action]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { id: e.getAttribute("data-selection-action"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
-  const dehors = rangee.filter((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.w > vue.width + 0.5 || r.y + r.h > vue.height + 0.5).map((r) => `${r.id} ${Math.round(r.x)}+${Math.round(r.w)}/${vue.width}`);
-  const petits = rangee.filter((r) => r.h < 47.5 || r.w < 47.5).map((r) => r.id);
-  check(rangee.length === 10 && dehors.length === 0, `S4 ${tag} : les 10 boutons de la rangée Sélection sont entiers dans la fenêtre${dehors.length > 0 ? ` (dehors : ${dehors.join(", ")})` : ""}`);
-  check(petits.length === 0, `S4 ${tag} : chaque bouton de la rangée Sélection fait au moins 48 px${petits.length > 0 ? ` (trop petits : ${petits.join(", ")})` : ""}`);
+  const barre = await barButtons(page);
+  const dehors = barre.filter((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.w > vue.width + 0.5 || r.y + r.h > vue.height + 0.5).map((r) => `${r.id} ${Math.round(r.x)}+${Math.round(r.w)}/${vue.width}`);
+  const petits = barre.filter((r) => r.cible < 43.5).map((r) => r.id);
+  check(barre.length === 6 && dehors.length === 0, `S4 ${tag} : les 6 boutons de la barre d'objet sont entiers dans la fenêtre en mode Axe${dehors.length > 0 ? ` (dehors : ${dehors.join(", ")})` : ` (${barre.length})`}`);
+  check(petits.length === 0, `S4 ${tag} : chaque bouton de la barre d'objet a une cible d'au moins 44 px${petits.length > 0 ? ` (trop petits : ${petits.join(", ")})` : ""}`);
   const boxes = await islandBoxes(page);
   check(clashes(boxes).length === 0, `S4 ${tag} : aucun recouvrement des îlots en mode Axe${clashes(boxes).length > 0 ? ` (${clashes(boxes).join(", ")})` : ""}`);
   const up = await touchDown(page, cdp, node([AXE, 3.5]));
@@ -453,12 +476,12 @@ async function s4(ctx0) {
   // Cacher / Montrer : opacité de la copie.
   const opacity = (els) => polygons(els).find((e) => near(spanX(e)[0], cote(AXE) - x1, 1))?.look?.opacity;
   await shot("avant-cacher");
-  await tapButton(page, '[data-selection-action="hide"]');
+  await tapButton(page, HIDE);
   s = await read("cache");
   check(opacity(s.elements) === 0, `S4 ${tag} : Cacher : l'opacité de la copie tombe à 0`);
   await shot("symetrique-cachee");
-  check((await page.locator('[data-selection-action="hide"]').first().innerText()).includes("Montrer"), `S4 ${tag} : le bouton devient « Montrer »`);
-  await tapButton(page, '[data-selection-action="hide"]');
+  check((await page.locator(HIDE).first().getAttribute("aria-label")) === "Montrer", `S4 ${tag} : le bouton de la barre d'objet devient « Montrer »`);
+  await tapButton(page, HIDE);
   s = await read("montre");
   check(opacity(s.elements) === undefined, `S4 ${tag} : Montrer : l'opacité de la copie est rendue (aucune opacité posée)`);
 
@@ -479,7 +502,8 @@ async function s4(ctx0) {
   // Ensemble de cases : toucher une case, Symétrique, toucher la même verticale : un second ensemble.
   await tapStage(page, at(0.5, 7.5));
   await waitAttr(page, "data-selection", "1");
-  await tapButton(page, '[data-selection-action="mirror"]');
+  await page.locator(MIRROR).first().waitFor({ state: "visible", timeout: 15000 });
+  await tapButton(page, MIRROR);
   await tapStage(page, at(3, 7.5));
   s = await read("cases");
   lire(key("S4.cases"), s.sets.map(box).join(" | "));
@@ -500,17 +524,19 @@ async function s4(ctx0) {
   await useTool(page, "doigt", "select");
   await waitAttr(page, "data-tool", "select");
 
-  // Clavier, sans blur() : Tab jusqu'à « Symétrique », Entrée (focus sur la scène), Échap rend le focus au bouton.
+  // Clavier, sans blur() : Maj+F10, → jusqu'à « Symétrique » dans la barre d'objet, Entrée (focus sur la scène), Échap rend
+  // le focus au bouton de la barre.
   await tapStage(page, center);
   await waitAttr(page, "data-selection", "1");
-  const n = await tabToAction(page, "mirror");
-  lire(key("S4.tab"), n);
+  await page.locator(MIRROR).first().waitFor({ state: "visible", timeout: 15000 });
+  const n = await barToAction(page, "mirror");
+  lire(key("S4.fleches"), n);
   await page.keyboard.press("Enter");
   await frames(page);
-  check(await onStage(page), `S4 ${tag} : Tab puis Entrée sur Symétrique : le focus passe à la scène (main.rb-stages)`);
+  check(await onStage(page), `S4 ${tag} : Maj+F10, flèches puis Entrée sur Symétrique : le focus passe à la scène (main.rb-stages)`);
   await page.keyboard.press("Escape");
   await frames(page);
-  check(await onButton(page, "mirror"), `S4 ${tag} : Échap ferme le mode Axe et rend le focus au bouton Symétrique`);
+  check(await onButton(page, "mirror") && (await page.evaluate(() => document.activeElement?.closest("[data-object-bar]") !== null)), `S4 ${tag} : Échap ferme le mode Axe et rend le focus au bouton Symétrique de la barre d'objet`);
   check(polygons((await read("echap")).elements).length === 1, `S4 ${tag} : Échap n'écrit rien`);
   await page.keyboard.press("Enter");
   await frames(page);
