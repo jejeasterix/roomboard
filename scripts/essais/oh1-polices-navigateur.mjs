@@ -408,9 +408,15 @@ async function pdfScenario(context, base, o) {
   await dropFile(page, "#stage", "polices.pdf", bytes, "application/pdf");
   await choosePdf(page, "editable");
   await page.waitForFunction((t) => window.__oh1.some((e) => e.scene && e.text.trim().length > 3 && t.includes(e.text.trim())), cal.text, { timeout: 30000 });
+  // Dernier état seul : entrées notées depuis la dernière attente, redessin forcé (molette aller-retour) après l'arrivée des faces.
+  const n0 = await page.evaluate(() => window.__oh1.length);
   await page.waitForTimeout(3000); // D13 : faces livrées arrivées, onglet redessiné
+  await page.mouse.move(640, 450);
+  await page.mouse.wheel(0, 40);
+  await page.mouse.wheel(0, -40);
   await frames(page);
-  const entries = await page.evaluate(() => window.__oh1.filter((e) => e.scene));
+  const entries = await page.evaluate((n) => window.__oh1.slice(n).filter((e) => e.scene), n0);
+  if (entries.length === 0) throw new Echec("S1 : aucun dessin après la dernière attente (redessin forcé sans effet)");
   const ratio = (f) => {
     const last = entries.filter((e) => e.text === f.text).at(-1);
     if (last === undefined) return null;
@@ -427,7 +433,7 @@ async function pdfScenario(context, base, o) {
     return;
   }
   check(dialogs.slice(k).some((d) => d.includes(LINE.calibri)), `S1 : message d'OG99 « ${LINE.calibri} »`);
-  check(whole, "S1 : ligne Calibri dessinée entière");
+  check(whole && pieces.length === 0, "S1 : ligne Calibri dessinée entière");
   for (const fam of ["Calibri", "Cambria", "Comic Sans MS"]) {
     const r = ratio(POLICES_LARGEURS.find((f) => f.family === fam));
     check(r !== null && r >= 0.98 && r <= 1.02, `S1 : ${fam} : largeur du PDF à 2 % près (${r?.toFixed(3)})`);
