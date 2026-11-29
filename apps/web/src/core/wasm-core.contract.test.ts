@@ -624,6 +624,15 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
     const line = shape(d, p, "line", [0, 400, 400, 400]);
     expect(d.hitTestSolid(p, 200, 401, 0, 6)).toBe(line);
     d.free();
+    // Trait sous un cadre sans fond ; au rayon (second sondage de la gomme) : le cadre, hors de lui, près de son bord.
+    const e = f.blank();
+    const q = first(e);
+    const s = commit(e, q, 200);
+    const box = shape(e, q, "rect", [150, 150, 250, 250]);
+    expect(e.hitTestSolid(q, 200, 200, 0, 6)).toBe(s);
+    expect(e.hitTestSolid(q, 142, 160, 12, 12)).toBe(box);
+    expect(e.hitTestSolid(q, 200, 170, 12, 12)).toBeNull();
+    e.free();
   });
 
   it("save puis load garde formes, textes et matrices", () => {

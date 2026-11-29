@@ -59,8 +59,10 @@ try {
     await m.move(780, 520, { steps: 8 });
     await m.up();
     await frames(page);
-    const a = await kinds("depart");
-    check(a.join(",") === "image,shape", "départ : une image sous un cadre sans fond");
+    const { elements } = await saved(page, tmp, "depart.roomboard");
+    const [under, frame] = elements;
+    console.log(`lu — depart ${JSON.stringify(elements.map((e) => ({ kind: e.kind, fill: e.shape?.fill })))}`);
+    check(elements.length === 2 && under.kind === "image" && frame.kind === "shape" && frame.shape?.fill === null, "départ : une image sous un cadre sans fond");
     await shot("avant/h18-image-sous-cadre.png");
     await clickItem(page, "eraser");
     // Au milieu du cadre, à plus de 100 px de son contour : sur l'image.
@@ -71,7 +73,7 @@ try {
     await page.keyboard.press("Control+z");
     check((await kinds("annule")).join(",") === "image,shape", "un seul Ctrl+Z rend l'image (une étape)");
     await page.keyboard.press("Control+y");
-    await frames(page);
+    check((await kinds("retabli")).join(",") === "shape", "Ctrl+Y : le cadre seul");
     await shot("avant/h18-cadre-seul.png");
     // Le long du contour gauche du cadre (x 420).
     await touchDrag(page, cdp, [420, 340], [420, 460], { steps: 12 });

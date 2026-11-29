@@ -373,8 +373,9 @@ describe("createEraserTool (OG41 : une seule gomme, D2-D8)", () => {
     const t = setup();
     const full = t.rect(150, 150, 250, 250, "#facc15");
     const img = t.image(500, 150);
-    const frames = [t.rect(100, 100, 300, 300, null), t.rect(50, 50, 350, 350, null), t.rect(450, 100, 650, 300, null)];
+    // Le trait est entre l'image et le cadre : le cadre passé, il est le premier plan.
     t.stroke(hline(200, 520, 580, 2));
+    const frames = [t.rect(100, 100, 300, 300, null), t.rect(50, 50, 350, 350, null), t.rect(450, 100, 650, 300, null)];
     sweep(t.tool(), [[190, 200], [210, 200]]);
     sweep(t.tool(), [[530, 200], [570, 200]], 64, 2);
     expect(deleted(t.alls)).toEqual([full]);

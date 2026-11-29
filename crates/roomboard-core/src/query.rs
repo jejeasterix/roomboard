@@ -296,16 +296,12 @@ impl Document {
     /// matrice (échelle anisotrope, cisaillement), là où diviser `tol` par un seul facteur d'échelle ne l'est pas. Le
     /// test « dedans » (pair-impair) ne dépend pas du repère.
     pub fn hit_test(&self, page: &str, x: f64, y: f64, tol: f32) -> Option<String> {
-        self.geoms(page, false)
-            .into_iter()
-            .rev()
-            .find(|g| geom_hit(g, x, y, tol))
-            .map(|g| g.id)
+        self.top_hit(page, x, y, tol, None)
     }
 
     /// Premier élément non creux sous (x, y) monde (gomme, OH51, H18) : `hit_test`, sauf qu'une forme remplissable sans
     /// fond n'arrête la recherche que si le point est sur son trait (`edge_hit` à `edge` près) ; dans son intérieur, la
-    /// recherche continue vers le dessous. Les géométries sont lues du dessus et la recherche s'arrête au premier trouvé.
+    /// recherche continue vers le dessous.
     pub fn hit_test_solid(
         &self,
         page: &str,
@@ -314,6 +310,11 @@ impl Document {
         tol: f32,
         edge: f32,
     ) -> Option<String> {
+        self.top_hit(page, x, y, tol, Some(edge))
+    }
+
+    /// `hit_test` (`edge` absent) et `hit_test_solid` : géométries lues du dessus, arrêt au premier élément trouvé.
+    fn top_hit(&self, page: &str, x: f64, y: f64, tol: f32, edge: Option<f32>) -> Option<String> {
         let txn = self.read();
         let elements: Vec<MapRef> = self
             .page_elements(&txn, page)?
@@ -326,10 +327,12 @@ impl Document {
         elements.iter().rev().find_map(|e| {
             let g = self.element_geom(&txn, e)?;
             let hollow = || {
-                read_shape(&txn, e).is_some_and(|s| {
-                    s.fillable()
-                        && s.fill.is_none()
-                        && !shape_edge_hit(&s, &g.transform, x, y, edge)
+                edge.is_some_and(|edge| {
+                    read_shape(&txn, e).is_some_and(|s| {
+                        s.fillable()
+                            && s.fill.is_none()
+                            && !shape_edge_hit(&s, &g.transform, x, y, edge)
+                    })
                 })
             };
             (geom_hit(&g, x, y, tol) && !hollow()).then_some(g.id)
