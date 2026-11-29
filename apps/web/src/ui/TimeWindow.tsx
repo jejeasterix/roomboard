@@ -1,7 +1,7 @@
 // OH14 (DA-6, cadrage #5 à #34) : fenêtre du temps. Trois onglets (Minuteur, Chronomètre, Horloge), trois cases de fin.
 // Tout l'état vit dans la séance (`app/time-session.ts`) : la fenêtre relit l'horloge à chaque rafraîchissement, jamais un
 // compte de tics. Ses touches ne valent que fenêtre choisie (focus dedans), par `timeKey` (DA-4), avant celles de la page.
-import { createEffect, createSignal, For, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { EndOptions, TimeSession } from "../app/time-session";
 import { keyOf } from "../key-of";
 import { angleOf, dragHour, dragMinute, formatClock, handAngles, handAt, realMinutes, spokenTime, type ClockLook, type ClockState } from "../time/clock-face";
@@ -77,7 +77,7 @@ function TimeButton(props: { readonly label: string; readonly icon?: string; rea
 /** Cadran SVG : tout le cadran est la cible ; à plus de 60 % du rayon, l'aiguille des minutes, sinon celle des heures.
  *  T8bis : les aiguilles ne se tirent qu'en Exercice ; en Heure actuelle, un toucher choisit seulement la fenêtre. */
 function ClockFace(props: { readonly minutes: number; readonly seconds: number | null; readonly size: number; readonly spoken: string; readonly exercise: boolean; set(minutes: number): void }): JSX.Element {
-  const a = () => handAngles(props.minutes, props.seconds ?? undefined);
+  const a = createMemo(() => handAngles(props.minutes, props.seconds ?? undefined));
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || !props.exercise) return;
     const box = (e.currentTarget as Element).getBoundingClientRect();
@@ -180,6 +180,9 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
     ver();
     return s.stopwatch();
   };
+  /** Lignes des tours recalculées seulement quand le chronomètre change, pas à chaque rafraîchissement. */
+  const watch = createMemo(w);
+  const laps = createMemo(() => sw.lapRows(watch()));
   const k = (): ClockState => {
     ver();
     return s.clock();
@@ -268,7 +271,7 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
         <TimeButton label="Remettre à zéro" icon="rotate-ccw" attrs={{ "data-watch-reset": "" }} onPress={() => run({ type: "watch-reset" })} />
       </div>
       <ol class="rb-time-laps" data-time-laps>
-        <For each={sw.lapRows(w())}>{(r) => <li data-lap={String(r.n)}>{sw.lapText(r)}</li>}</For>
+        <For each={laps()}>{(r) => <li data-lap={String(r.n)}>{sw.lapText(r)}</li>}</For>
       </ol>
     </div>
   );
