@@ -417,7 +417,8 @@ pub fn save_resource_parts(
         serde_json::to_vec_pretty(&manifest).map_err(|e| FormatError::Corrupt(e.to_string()))?;
     Ok(Parts {
         manifest: json,
-        ybin: doc.encode_v1(),
+        // OH15 (DA-1) : jamais les listes de noms ; le document entier les garde (`save_parts`).
+        ybin: doc.encode_v1_without_name_lists(),
     })
 }
 
@@ -1114,22 +1115,24 @@ mod tests {
     /// ZIP fouillés » (entrée deflate, rien n'y est lisible) : on fouille le `document.ybin` en clair, témoin `save_parts`.
     #[test]
     fn resources_never_carry_name_lists() {
+        let key = crate::name_lists::NAME_LISTS_KEY.as_bytes();
         let frag = with_names(one_rect());
         let grid = with_names(Document::blank());
         let doc = save_parts(&frag, &meta()).expect("document");
         assert!(
-            has(&doc.ybin, crate::name_lists::NAME_LISTS_KEY.as_bytes()) && has(&doc.ybin, b"Alice"),
+            has(&doc.ybin, key) && has(&doc.ybin, b"Alice"),
             "témoin : le document garde ses listes"
         );
-        let whole = |b: Vec<u8>| open(&b).expect("open").parts;
+        let frag_file = save_fragment(&frag, &meta(), "Sélection").expect("fragment");
+        let grid_file = save_resource(&grid, &meta(), KIND_GRID, "Grille").expect("grille");
         let all = [
             save_fragment_parts(&frag, &meta(), "Sélection").expect("fragment"),
-            whole(save_fragment(&frag, &meta(), "Sélection").expect("fragment")),
+            open(&frag_file).expect("open").parts,
             save_resource_parts(&grid, &meta(), KIND_GRID, "Grille").expect("grille"),
-            whole(save_resource(&grid, &meta(), KIND_GRID, "Grille").expect("grille")),
+            open(&grid_file).expect("open").parts,
         ];
         for (i, p) in all.iter().enumerate() {
-            for needle in [crate::name_lists::NAME_LISTS_KEY.as_bytes(), b"Alice".as_slice()] {
+            for needle in [key, b"Alice".as_slice()] {
                 assert!(
                     !has(&p.ybin, needle) && !has(&p.manifest, needle),
                     "ressource {i} : listes écrites"
@@ -1137,16 +1140,17 @@ mod tests {
             }
         }
         assert_eq!(frag.name_lists().len(), 1, "source intacte");
-        let (back, _) = load_fragment(&save_fragment(&frag, &meta(), "x").expect("fragment"))
-            .expect("relu");
+        let bytes = save_fragment(&frag, &meta(), "x").expect("fragment");
+        assert!(
+            bytes == save_fragment(&frag, &meta(), "x").expect("fragment"),
+            "octets stables"
+        );
+        let (back, _) = load_fragment(&bytes).expect("relu");
         let page = |d: &Document| d.element_ids(&d.page_ids()[0]);
         assert_eq!(page(&back), page(&frag), "éléments gardés");
         assert!(back.name_lists().is_empty());
-        let (g, _) = load_resource(
-            &save_resource(&grid, &meta(), KIND_GRID, "g").expect("grille"),
-            KIND_GRID,
-        )
-        .expect("relue");
+        let bytes = save_resource(&grid, &meta(), KIND_GRID, "g").expect("grille");
+        let (g, _) = load_resource(&bytes, KIND_GRID).expect("relue");
         assert_eq!(g.page_ids().len(), 1);
     }
 
@@ -1156,7 +1160,8 @@ mod tests {
         let d = one_rect();
         let p = save_fragment_parts(&d, &meta(), "x").expect("fragment");
         assert!(p.ybin == d.encode_v1());
-        let g = save_resource_parts(&Document::blank(), &meta(), KIND_GRID, "g").expect("grille");
-        assert!(!g.ybin.is_empty());
+        let b = Document::blank();
+        let g = save_resource_parts(&b, &meta(), KIND_GRID, "g").expect("grille");
+        assert!(g.ybin == b.encode_v1());
     }
 }
