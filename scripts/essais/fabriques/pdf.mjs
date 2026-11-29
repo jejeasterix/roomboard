@@ -187,7 +187,9 @@ export async function pdfDense(lib) {
   return d.save();
 }
 
-/** OG91 (D28) : paragraphe justifié, quatre lignes de 300 points, interligne 14,4 (1,2 × 12), repère haut-gauche. */
+/** OG91 (D28) : paragraphe justifié, quatre lignes de 300 points, interligne 14,4 (1,2 × 12), repère haut-gauche. Les lignes
+ *  sont celles d'une mise en lignes gloutonne à 300 pt en Helvetica 12 (marges : 6,65 pt dedans, 4,79 pt pour le mot
+ *  suivant) : sans cela, aucune largeur de 300 à 309 pt ne les redonne et D28 tombe toujours en repli. */
 export const PARAGRAPHES = Object.freeze({
   x: 72,
   top: 100,
@@ -195,9 +197,9 @@ export const PARAGRAPHES = Object.freeze({
   leading: 14.4,
   width: 300,
   lines: Object.freeze([
-    "Le texte fidele garde la largeur exacte de chaque",
-    "ligne du paragraphe justifie, afin que le recoupage",
-    "reste possible quand on modifie le bloc importe de",
+    "Le texte fidele garde la largeur exacte de chaque ligne",
+    "du paragraphe justifie, afin que le recoupage du bloc",
+    "reste possible quand on modifie le texte importe depuis",
     "la page.",
   ]),
 });
