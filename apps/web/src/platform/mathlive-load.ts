@@ -1,0 +1,172 @@
+/**
+ * OH46 M4 (#30 à #32) : chargement réel de MathLive (0.111.4, MIT) : `import()` au premier besoin, comme `pdf-load.ts` et
+ * `model-view-three.ts`. Importé par l'amorce seule : aucun test ne résout `mathlive` par ce fichier ; une page sans formule
+ * ne charge rien de lui. Polices et feuilles servies par l'application (`./mathlive/`, copiées par `vite.config.ts`), sons
+ * coupés. Tout ce que le rendu figé lit est pris au chargement : l'image se fait ensuite sans aucune requête (essai M4-T0).
+ */
+import { formulaSourceOf, withFormulaSource } from "../formula/formula-file";
+import type { FormulaField, FormulaKit, RenderedFormula } from "../formula/kit";
+import { FORMULA_SCALE } from "../formula/place";
+import { formulaSvg, inlineFonts, svgDataUrl } from "../formula/svg";
+
+export const MATHLIVE_BASE = "./mathlive/";
+const PAD = 8;
+
+/** Trois dispositions maison (H16), touches de 64 px par les variables CSS de `rb.css`. */
+const LAYOUTS = [
+  {
+    label: "Nombres",
+    tooltip: "Nombres",
+    rows: [
+      ["7", "8", "9", "+", "−"],
+      ["4", "5", "6", "\\times", "\\div"],
+      ["1", "2", "3", "=", "("],
+      ["0", "{,}", ")", "[left]", "[right]", "[backspace]"],
+    ],
+  },
+  {
+    label: "Fractions et racines",
+    tooltip: "Fractions et racines",
+    rows: [
+      [
+        { latex: "\\frac{#@}{#?}", label: "a/b", aria: "Fraction" },
+        { latex: "#@^{#?}", label: "x²", aria: "Exposant" },
+        { latex: "#@_{#?}", label: "x₂", aria: "Indice" },
+        { latex: "\\sqrt{#0}", label: "√", aria: "Racine carrée" },
+        { latex: "\\sqrt[#?]{#0}", label: "ⁿ√", aria: "Racine" },
+      ],
+      [
+        { latex: "\\left(#0\\right)", label: "( )", aria: "Parenthèses" },
+        { latex: "\\begin{cases}#0\\\\#?\\end{cases}", label: "{", aria: "Système" },
+        "[left]",
+        "[right]",
+        "[backspace]",
+      ],
+    ],
+  },
+  {
+    label: "Symboles",
+    tooltip: "Symboles",
+    rows: [
+      ["\\pi", "\\le", "\\ge", "\\ne", "\\approx"],
+      ["\\degree", "\\angle", "\\parallel", "\\perp", "€"],
+      ["x", "y", "a", "b", "[backspace]"],
+    ],
+  },
+];
+
+async function base64Of(url: string): Promise<string> {
+  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function renderCss(base: string): Promise<string> {
+  const [fontCss, staticCss] = await Promise.all(["mathlive-fonts.css", "mathlive-static.css"].map(async (f) => (await fetch(`${base}${f}`)).text()));
+  const rels = [...new Set([...(fontCss ?? "").matchAll(/url\((fonts\/[^)]+)\)/g)].map((m) => m[1]!))];
+  const fonts = new Map(await Promise.all(rels.map(async (rel) => [rel, await base64Of(`${base}${rel}`)] as const)));
+  return inlineFonts(fontCss ?? "", fonts) + (staticCss ?? "");
+}
+
+let pending: Promise<FormulaKit> | null = null;
+
+export function loadMathlive(): Promise<FormulaKit> {
+  pending ??= open().catch((e: unknown) => {
+    pending = null;
+    throw e;
+  });
+  return pending;
+}
+
+async function open(): Promise<FormulaKit> {
+  const ml = await import("mathlive");
+  const base = new URL(MATHLIVE_BASE, document.baseURI).href;
+  ml.MathfieldElement.fontsDirectory = `${base}fonts/`;
+  ml.MathfieldElement.soundsDirectory = null;
+  ml.MathfieldElement.keypressSound = null;
+  ml.MathfieldElement.plonkSound = null;
+  const css = await renderCss(base);
+  const keyboard = window.mathVirtualKeyboard;
+  keyboard.layouts = LAYOUTS;
+  keyboard.editToolbar = "none";
+
+  const mount = (host: HTMLElement, source: string): FormulaField => {
+    const mf = new ml.MathfieldElement();
+    mf.mathVirtualKeyboardPolicy = "manual";
+    mf.setAttribute("aria-label", "Formule");
+    host.append(mf);
+    // Options lues par le champ monté (« Mathfield not mounted » sinon, essai M4-T0) : ni menu, ni mode source.
+    mf.menuItems = [];
+    mf.popoverPolicy = "off";
+    mf.inlineShortcuts = {};
+    mf.keybindings = [...mf.keybindings, { key: "alt+[KeyR]", command: ["insert", "\\sqrt{#0}"] }];
+    mf.value = source;
+    // La barre oblique inverse ouvrirait la saisie de la source : refusée.
+    const noSource = (e: KeyboardEvent): void => {
+      if (e.key === "\\") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    mf.addEventListener("keydown", noSource, { capture: true });
+    const listeners = new Set<() => void>();
+    const changed = (): void => {
+      for (const cb of listeners) cb();
+    };
+    keyboard.addEventListener("geometrychange", changed);
+    keyboard.addEventListener("virtual-keyboard-toggle", changed);
+    return {
+      value: () => mf.getValue("latex"),
+      focus: () => mf.focus(),
+      showKeyboard: () => keyboard.show({ animate: false }),
+      hideKeyboard: () => keyboard.hide({ animate: false }),
+      keyboardTop: () => (keyboard.visible ? keyboard.boundingRect.top : null),
+      onKeyboard: (cb) => void listeners.add(cb),
+      destroy() {
+        keyboard.removeEventListener("geometrychange", changed);
+        keyboard.removeEventListener("virtual-keyboard-toggle", changed);
+        listeners.clear();
+        mf.removeEventListener("keydown", noSource, { capture: true });
+        keyboard.hide({ animate: false });
+        mf.remove();
+      },
+    };
+  };
+
+  const render = async (source: string, size: number, color: string): Promise<RenderedFormula | null> => {
+    if (source.trim() === "") return null;
+    const inner = document.createElement("span");
+    inner.innerHTML = ml.convertLatexToMarkup(source, { defaultMode: "math" });
+    const probe = document.createElement("div");
+    probe.style.cssText = `position:fixed;left:-100000px;top:0;display:inline-block;font-size:${size}px;padding:${PAD}px;line-height:normal`;
+    probe.append(inner);
+    document.body.append(probe);
+    try {
+      await document.fonts.ready;
+      const r = probe.getBoundingClientRect();
+      const w = Math.ceil(r.width);
+      const h = Math.ceil(r.height);
+      const svg = formulaSvg({ xhtml: new XMLSerializer().serializeToString(inner), css, w, h, size, color, pad: PAD });
+      const img = new Image();
+      img.src = svgDataUrl(svg);
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = w * FORMULA_SCALE;
+      canvas.height = h * FORMULA_SCALE;
+      const g = canvas.getContext("2d");
+      if (g === null) throw new Error("toile indisponible");
+      g.scale(FORMULA_SCALE, FORMULA_SCALE);
+      g.drawImage(img, 0, 0, w, h);
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
+      if (blob === null) throw new Error("image de la formule impossible");
+      const png = withFormulaSource(new Uint8Array(await blob.arrayBuffer()), source);
+      if (formulaSourceOf(png) !== source) throw new Error("source de la formule illisible dans l'image");
+      return { png, w: canvas.width, h: canvas.height };
+    } finally {
+      probe.remove();
+    }
+  };
+
+  return { version: ml.version.mathlive, mount, render };
+}

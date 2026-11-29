@@ -96,15 +96,20 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 169 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet ; circle-dot de l'outil Point), OG91 (justifié), OH45 (4 instruments), OH46 (calculatrice)", () => {
+  it("ICONS : 170 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet ; circle-dot de l'outil Point), OG91 (justifié), OH45 (4 instruments), OH46 (calculatrice, radical de la Formule)", () => {
     const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(169);
+    expect(Object.keys(ICONS)).toHaveLength(170);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
     for (const n of ["ruler", "triangle-right", "drafting-compass", "protractor"]) expect(Object.hasOwn(ICONS, n), n).toBe(true);
     for (const n of ["ruler", "triangle-right", "drafting-compass"]) expect(NOTICE).toContain(`\`${n}\``);
+  });
+  it("OH46 M4 : radical recopiée de Lucide (7981a0798a), icône de l'outil Formule, nommée dans la notice", () => {
+    expect(TOOL_ICONS["formula"]).toBe("radical");
+    expect(ICONS["radical"]).toEqual([["path", { d: "M3 12h3.28a1 1 0 0 1 .948.684l2.298 7.934a.5.5 0 0 0 .96-.044L13.82 4.771A1 1 0 0 1 14.792 4H21" }]]);
+    expect(NOTICE).toContain("`radical`");
   });
   it("OH46 (#32) : calculator recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
     expect(ACTION_ICONS["calculator"]).toBe("calculator");
@@ -144,11 +149,11 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   it("calage : viewBox -0.25 -0.25 24 24", () => {
     expect(ICON_VIEWBOX).toBe("-0.25 -0.25 24 24");
   });
-  it("chaque outil et chaque action connus ont une icône de la table (15 + 51)", () => {
+  it("chaque outil et chaque action connus ont une icône de la table (16 + 51)", () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual(Object.keys(TOOL_TABLE).sort());
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
-    expect(Object.keys(TOOL_ICONS)).toHaveLength(15);
+    expect(Object.keys(TOOL_ICONS)).toHaveLength(16);
     expect(Object.keys(ACTION_ICONS)).toHaveLength(51);
   });
   it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {

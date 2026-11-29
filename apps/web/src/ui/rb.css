@@ -781,3 +781,12 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator [data-calc-key="="] { grid-column: span 2; inline-size: auto; background: var(--rf-violet-100); color: var(--rf-violet-700); }
 .rb-calculator-place { min-block-size: var(--rb-btn-m); background: var(--rf-violet-100); color: var(--rf-violet-700); }
 .rb-calculator-place:disabled { opacity: 0.5; }
+
+/* OH46 M4 : éditeur de formule (planche M4 de l'étude) : cadre au point touché, case active violette, bouton « Terminé ».
+   Clavier de maths de MathLive (en bas de l'écran) aux couleurs de la charte, touches de 64 px (H16). */
+.rb-formula { position: absolute; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 2px var(--rf-violet-600), var(--rf-shadow-hover); color: var(--rf-navy-500); }
+.rb-formula-field { min-inline-size: 240px; }
+.rb-formula math-field { display: block; min-block-size: var(--rb-key-l); min-inline-size: 240px; padding: 4px 8px; font-size: 32px; color: var(--rf-navy-500); border: none; outline: none; background: transparent; --primary: var(--rf-violet-600); --selection-background-color: var(--rf-violet-100); --contains-highlight-background-color: var(--rf-violet-100); --caret-color: var(--rf-violet-600); --placeholder-color: var(--rf-violet-600); }
+.rb-formula math-field::part(menu-toggle), .rb-formula math-field::part(virtual-keyboard-toggle) { display: none; }
+.rb-formula-done { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rb-pad); border: none; border-radius: var(--rf-radius-lg); background: var(--rf-violet-600); color: var(--rf-white); font: inherit; font-weight: 600; }
+body { --keyboard-zindex: 40; --keycap-height: var(--rb-key-l); --keycap-max-width: 96px; --keycap-font-size: 24px; --keycap-small-font-size: 18px; --keyboard-toolbar-font-size: 18px; --keyboard-background: var(--rf-gray-100); --keycap-background: var(--rf-white); --keycap-text: var(--rf-navy-500); --keyboard-toolbar-text-active: var(--rf-violet-600); --keyboard-accent-color: var(--rf-violet-600); --keycap-secondary-background: var(--rf-violet-100); --keycap-secondary-text: var(--rf-violet-700); }

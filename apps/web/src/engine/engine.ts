@@ -1916,6 +1916,11 @@ export function createEngine(deps: EngineDeps): Engine {
         exitLineEdit();
         return true;
       }
+      // OH46 M4 (H15) : outil Formule au clavier : Entrée ouvre l'éditeur au centre de la vue (l'équivalent du toucher).
+      if (enterAction(e) && tool === "formula" && deps.formula !== undefined && viewW > 0 && viewH > 0) {
+        deps.formula({ kind: "new", at: screenToWorld(camera, viewW / 2, viewH / 2) });
+        return true;
+      }
       // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte ; OG90 : sur un texte seul, sa saisie (l'équivalent
       // clavier du double-clic).
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {

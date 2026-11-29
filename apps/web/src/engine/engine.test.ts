@@ -4956,6 +4956,14 @@ describe("OH46 M4 : outil Formule", () => {
     expect(asks).toEqual([]);
   });
 
+  it("au clavier : outil Formule, Entrée ouvre l'éditeur au centre de la vue (H15)", () => {
+    const { engine, asks } = formulaEngine();
+    engine.setTool("formula");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const [cx, cy] = screenToWorld(engine.camera(), 640, 360);
+    expect(asks).toEqual([{ kind: "new", at: [cx, cy] }]);
+  });
+
   it("Entrée sur la formule choisie : elle se rouvre (#29) ; sur une image ordinaire : la touche passe", () => {
     const { engine, doc, asks, page } = formulaEngine();
     const f = doc.apply({ type: "AddImage", page, asset: formulaAsset, w: 400, h: 200, matrix: [0.25, 0, 0, 0.25, 100, 100] }).ids[0] ?? "";
