@@ -3,9 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Avancement : 0/15 tâches terminées
+Avancement : 2/15 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : T1 — Cœur Rust cover.rs, commandes, racine covers — depuis 2026-11-29 23:50
+Tâche : T3, T6, T7 (vague 3) — depuis 2026-11-30 00:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -40,7 +40,7 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 ## Tâches (table complète : plan, en tête)
 | id | dépend | worktree | état | essais | commit vert | preuve rejouée |
 |----|--------|----------|------|--------|-------------|----------------|
-| T1 | — | chantier | en cours | 1/3 | — | — |
-| T2 | T1 | chantier | à faire | 0/3 | — | — |
+| T1 | — | chantier | terminée | 1/3 | b9bf743e | covers 12 · core 751, 0 échec |
+| T2 | T1 | chantier | terminée | 1/3 | 1f88338e | contrat 694/694, OH13 24 |
 | T3-T15 | voir plan | | à faire | | | |
 Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
