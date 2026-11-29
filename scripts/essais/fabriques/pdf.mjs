@@ -195,10 +195,10 @@ export const PARAGRAPHES = Object.freeze({
   leading: 14.4,
   width: 300,
   lines: Object.freeze([
-    "Le texte fidele garde la largeur exacte",
-    "de chaque ligne du paragraphe justifie,",
-    "afin que le recoupage reste possible a",
-    "la modification du bloc importe.",
+    "Le texte fidele garde la largeur exacte de chaque",
+    "ligne du paragraphe justifie, afin que le recoupage",
+    "reste possible quand on modifie le bloc importe de",
+    "la page.",
   ]),
 });
 
