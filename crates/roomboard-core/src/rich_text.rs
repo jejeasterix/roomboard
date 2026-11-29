@@ -1378,4 +1378,90 @@ mod tests {
         assert_eq!(raw_bold(&d, "Le"), Some(Any::from("oui")));
         assert_eq!(view_spans(&d, &id), vec![plain("Le chat noir")]);
     }
+
+    fn script(s: Script) -> SpanAttrs {
+        SpanAttrs {
+            script: Some(s),
+            ..SpanAttrs::default()
+        }
+    }
+
+    /// Valeur brute de `key` sur le morceau de chaîne `s` du `Y.Text`.
+    fn raw_attr(d: &Document, text: &TextRef, s: &str, key: &str) -> Option<Any> {
+        text.diff(&d.read(), YChange::identity)
+            .into_iter()
+            .find(|c| matches!(&c.insert, Out::Any(Any::String(t)) if t.as_ref() == s))
+            .and_then(|c| c.attributes)
+            .and_then(|a| a.get(key).cloned())
+    }
+
+    /// OH46 (DA-1, #2) : `script` posé par `FormatText` sur « 2 » de « x2 », écrit en chaîne ; la valeur suivante
+    /// remplace la précédente (exclusifs : une seule clé, une seule valeur). Patron écarté : un booléen ne
+    /// distinguerait pas `sub` de `super`.
+    #[test]
+    fn script_round_trips_through_format_text() {
+        let (mut d, id, text) = core_text("x2");
+        d.apply(format_cmd(
+            &id,
+            1,
+            1,
+            vec![TextAttr::Script(Some(Script::Super))],
+        ))
+        .expect("exposant");
+        assert_eq!(
+            view_spans(&d, &id),
+            vec![plain("x"), with("2", script(Script::Super))]
+        );
+        assert_eq!(raw_attr(&d, &text, "2", "script"), Some(Any::from("super")));
+        d.apply(format_cmd(
+            &id,
+            1,
+            1,
+            vec![TextAttr::Script(Some(Script::Sub))],
+        ))
+        .expect("indice");
+        assert_eq!(
+            view_spans(&d, &id),
+            vec![plain("x"), with("2", script(Script::Sub))]
+        );
+        assert_eq!(raw_attr(&d, &text, "2", "script"), Some(Any::from("sub")));
+        assert_eq!(Script::parse("super"), Some(Script::Super));
+        assert_eq!(Script::parse("sub"), Some(Script::Sub));
+        assert_eq!(Script::parse("haut"), None);
+        assert_eq!(Script::Super.as_str(), "super");
+        assert_eq!(Script::Sub.as_str(), "sub");
+    }
+
+    /// OH46 (#2) : `Script(None)` retire la clé (retour à la ligne normale) ; sur un texte sans `script`, aucune
+    /// étape (D38).
+    #[test]
+    fn script_none_removes_the_key() {
+        let (mut d, id, text) = core_text("x2");
+        d.apply(format_cmd(&id, 1, 1, vec![TextAttr::Script(Some(Script::Sub))]))
+            .expect("indice");
+        d.apply(format_cmd(&id, 1, 1, vec![TextAttr::Script(None)]))
+            .expect("retrait");
+        assert_eq!(view_spans(&d, &id), vec![plain("x2")]);
+        assert!(text
+            .diff(&d.read(), YChange::identity)
+            .iter()
+            .all(|c| c
+                .attributes
+                .as_ref()
+                .is_none_or(|a| a.get("script").is_none_or(|v| *v == Any::Null))));
+        let v = d.version();
+        d.apply(format_cmd(&id, 0, 2, vec![TextAttr::Script(None)]))
+            .expect("sans effet");
+        assert_eq!(d.version(), v, "aucun script : aucune étape");
+    }
+
+    /// OH46 (DA-1) : sept clés connues, `script` en dernier (ordre de `TextAttr`) ; `from_entries` les relit.
+    #[test]
+    fn entries_lists_seven_keys() {
+        let e = entries(&SpanAttrs::default());
+        assert_eq!(e.len(), 7);
+        assert_eq!(e[6], TextAttr::Script(None));
+        let s = script(Script::Super);
+        assert_eq!(SpanAttrs::from_entries(entries(&s).to_vec()), s);
+    }
 }

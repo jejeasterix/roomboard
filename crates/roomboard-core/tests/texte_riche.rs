@@ -4,8 +4,9 @@
 use roomboard_core::commands::{Command, CommandError};
 use roomboard_core::document::Document;
 use roomboard_core::element::Look;
-use roomboard_core::rich_text::{SpanAttrs, SpanInput, TextSpanView};
+use roomboard_core::rich_text::{Script, SpanAttrs, SpanInput, TextSpanView};
 use std::sync::Arc;
+use yrs::types::text::YChange;
 use yrs::updates::decoder::Decode;
 
 use yrs::{Any, Array, Doc, Map, Out, ReadTxn, StateVector, Text, Transact, Update};
@@ -649,4 +650,108 @@ fn foreign_size_outside_f32_domain_is_absent_from_view_and_view_round_trips() {
             .unwrap_or_else(|e| panic!("{foreign} : {e:?}"));
         assert_eq!(content(&d, &id), "abcd");
     }
+}
+
+/// Valeurs brutes de `key`, par morceau de chaîne, du `content` du premier élément de la première page, relues dans un
+/// `Doc` neuf tiré des octets du document (le `Y.Text` rechargé).
+fn raw_values(d: &Document, key: &str) -> Vec<(String, Option<Any>)> {
+    let raw = Doc::new();
+    let pages = raw.get_or_insert_array("pages");
+    raw.transact_mut()
+        .apply_update(Update::decode_v1(&d.encode_v1()).expect("décodage"))
+        .expect("application");
+    let txn = raw.transact();
+    let Some(Out::YMap(p)) = pages.get(&txn, 0) else {
+        panic!("page")
+    };
+    let Some(Out::YArray(els)) = p.get(&txn, "elements") else {
+        panic!("éléments")
+    };
+    let Some(Out::YMap(t)) = els.get(&txn, 0) else {
+        panic!("texte")
+    };
+    let Some(Out::YText(c)) = t.get(&txn, "content") else {
+        panic!("contenu")
+    };
+    c.diff(&txn, YChange::identity)
+        .into_iter()
+        .filter_map(|ch| match &ch.insert {
+            Out::Any(Any::String(s)) => Some((
+                s.to_string(),
+                ch.attributes.as_ref().and_then(|a| a.get(key).cloned()),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// OH46 (S6, cadrage #4) : une valeur `script` inconnue (`"haut"`, version future ou client étranger) est absente de
+/// la vue ; renvoyer la vue en segments, plus « d », est accepté et la valeur brute reste dans le `Y.Text` rechargé.
+/// Patron écarté : aligner sur la valeur brute (`format_changes`) au lieu de la vue normalisée (`differing`)
+/// réécrirait « a » au défaut et perdrait la clé.
+#[test]
+fn unknown_script_value_is_ignored_and_kept() {
+    let (d, page, id) = text_doc("abc");
+    let raw = Doc::new();
+    let pages = raw.get_or_insert_array("pages");
+    raw.transact_mut()
+        .apply_update(Update::decode_v1(&d.encode_v1()).expect("décodage"))
+        .expect("application");
+    {
+        let mut txn = raw.transact_mut();
+        let Some(Out::YMap(p)) = pages.get(&txn, 0) else {
+            panic!("page")
+        };
+        let Some(Out::YArray(els)) = p.get(&txn, "elements") else {
+            panic!("éléments")
+        };
+        let Some(Out::YMap(t)) = els.get(&txn, 0) else {
+            panic!("texte")
+        };
+        let Some(Out::YText(c)) = t.get(&txn, "content") else {
+            panic!("contenu")
+        };
+        c.format(
+            &mut txn,
+            0,
+            1,
+            [(Arc::from("script"), Any::from("haut"))].into(),
+        );
+    }
+    let bytes = raw
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    let mut d = Document::from_update_v1(&bytes).expect("rechargement");
+    let haut = ("a".to_string(), Some(Any::from("haut")));
+    assert_eq!(raw_values(&d, "script").first(), Some(&haut), "précondition");
+    let spans = text_spans(&d, &id);
+    assert_eq!(spans, vec![view("abc", none())]);
+    let mut back: Vec<SpanInput> = spans.iter().map(|v| sp(&v.text, v.attrs.clone())).collect();
+    back.push(sp("d", none()));
+    d.apply(set_text(&page, Some(&id), "abcd", Some(back)))
+        .expect("segments relus");
+    assert_eq!(content(&d, &id), "abcd");
+    assert_eq!(text_spans(&d, &id), vec![view("abcd", none())]);
+    let reloaded = Document::from_update_v1(&d.encode_v1()).expect("rechargement");
+    assert_eq!(raw_values(&reloaded, "script").first(), Some(&haut), "clé perdue");
+}
+
+/// OH46 (#2, R7) : `SetText` avec un segment en exposant l'écrit en une seule étape ; `undo` rend l'avant.
+#[test]
+fn set_text_spans_with_script_is_one_step() {
+    let (mut d, page, id) = text_doc("x2");
+    let sup = SpanAttrs {
+        script: Some(Script::Super),
+        ..SpanAttrs::default()
+    };
+    d.apply(set_text(
+        &page,
+        Some(&id),
+        "x2",
+        Some(vec![sp("x", none()), sp("2", sup.clone())]),
+    ))
+    .expect("exposant");
+    assert_eq!(text_spans(&d, &id), vec![view("x", none()), view("2", sup)]);
+    assert!(d.undo());
+    assert_eq!(text_spans(&d, &id), vec![view("x2", none())]);
 }
