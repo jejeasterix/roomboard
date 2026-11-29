@@ -65,6 +65,11 @@ describe("lecture d'une opération (D6)", () => {
     const img = parseOp({ type: "SetImageParams", id: "a", params: { transparent: { color: "#ffffff", tolerance: 10, soft: 0, contiguous: true, x: 0, y: 0 } }, matrix: [1, 0, 0, 1, 0, 0] }, ctx());
     expect(img.kind === "command" ? img.cmd : null).toMatchObject({ params: { transparent: { x: 0, y: 0 } } });
   });
+  it("OG91 SetStyle lineHeight, spaceBefore null, spaceAfter, justify passent tels quels", () => {
+    const patch = { lineHeight: 1.5, spaceBefore: null, spaceAfter: 0.5, textAlign: "justify" };
+    const op = parseOp({ type: "SetStyle", ids: ["a"], patch }, ctx());
+    expect(op.kind === "command" ? op.cmd : null).toEqual({ type: "SetStyle", ids: ["a"], patch });
+  });
   it("Restack lu (T13, D15) : références d'éléments résolues, rang gardé", () => {
     const op = parseOp({ type: "Restack", ids: ["$1.2", "$1"], to: 0 }, ctx());
     expect(op.kind === "command" ? op.cmd : null).toEqual({ type: "Restack", ids: ["e2", "e1"], to: 0 });
