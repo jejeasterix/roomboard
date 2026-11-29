@@ -175,4 +175,15 @@ describe("OH46 (M2) : rangée armée, accesseur de l'éditeur relu", () => {
     expect(row.dataset.armed).toBe("1");
     expect(editor.element.getAttribute("aria-activedescendant")).toBe("rb-math-symbol-0");
   });
+
+  it("OH46 revue : armée sans touche active, Entrée passe à la zone ; aria-controls vers la rangée", () => {
+    const { editor, zone, row } = setup();
+    editor.open(session, IDENTITY);
+    expect(zone.getAttribute("aria-controls")).toBe(row().id);
+    zone.dispatchEvent(key(".", { ctrlKey: true }));
+    expect(row().dataset.armed).toBe("1");
+    const enter = key("Enter");
+    zone.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+  });
 });

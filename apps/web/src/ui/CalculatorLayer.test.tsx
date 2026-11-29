@@ -115,4 +115,33 @@ describe("OH46 : calculatrice", () => {
     expect(t.place).toHaveBeenCalledWith("12 × 7 = 84", { x: 10, y: 120 });
     void NNBSP;
   });
+
+  it("OH46 revue : l'appui sur une touche ou sur « Poser » ne prend pas le focus (Entrée calcule ensuite)", () => {
+    const t = setup();
+    for (const el of [t.key("7"), t.placeBtn()]) {
+      for (const type of ["pointerdown", "mousedown"]) {
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        el.dispatchEvent(ev);
+        expect(ev.defaultPrevented, `${type} ${el.textContent}`).toBe(true);
+      }
+    }
+    fireEvent.click(t.key("1"));
+    fireEvent.click(t.key("2"));
+    fireEvent.click(t.key("×"));
+    fireEvent.click(t.key("7"));
+    t.root.focus();
+    fireEvent.keyDown(t.root, { key: "Enter" });
+    expect(t.result().textContent).toBe("84");
+  });
+
+  it("OH46 revue : une touche avec Ctrl reconnue par la calculatrice ne remonte pas au moteur", () => {
+    const t = setup();
+    const seen = vi.fn();
+    t.mount.addEventListener("keydown", seen);
+    document.body.addEventListener("keydown", seen);
+    fireEvent.keyDown(t.root, { key: "Enter", ctrlKey: true });
+    expect(seen).not.toHaveBeenCalled();
+    fireEvent.keyDown(t.root, { key: "z", ctrlKey: true });
+    expect(seen).toHaveBeenCalled();
+  });
 });
