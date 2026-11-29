@@ -63,6 +63,27 @@ export async function touchDrag(page, cdp, from, to, { hold = false, steps = 10 
   await end();
   return end;
 }
+/** Doigt, appui long puis glisser (OG73) : touchStart, attente `holdMs` sans bouger (le seuil d'appui long est de 500 ms),
+ *  touchMove interpolés jusqu'à `to`, touchEnd, 400 ms. `frames` rend la main à l'appelant avant le relâché si `hold` est vrai
+ *  (l'appelant appelle alors `end()`, pour une capture prise pendant le glisser). */
+export async function touchHoldDrag(page, cdp, from, to, { holdMs = 650, steps = 10, hold = false } = {}) {
+  const box = await stageBox(page);
+  const at = ([x, y]) => ({ x: Math.round(box.x + x), y: Math.round(box.y + y) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(from)] });
+  await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= steps; i++) {
+    const p = at([from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps]);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [p] });
+  }
+  await frames(page);
+  const end = async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400); // un tap qui suit tout de suite un contact du protocole est perdu
+    await frames(page);
+  };
+  if (!hold) await end();
+  return end;
+}
 /** Cadre de sélection : à la souris (un doigt posé sur le vide fait glisser la page, comme dans les essais existants). */
 export async function marquee(page, from, to) {
   const b = await stageBox(page);

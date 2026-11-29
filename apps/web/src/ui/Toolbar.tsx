@@ -306,7 +306,7 @@ function PresetRow(props: { presets: Accessor<PresetTable>; view: Accessor<Toolb
 }
 
 /** OG69 (G5) : outils de forme, qui portent le bouton Aimant dans leur ligne de contexte ; OG71 (D20) : le Tracé aussi. */
-const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace"].map((t) => TOOL_TABLE[t]?.choice ?? t));
+const MAGNET_TOOLS: ReadonlySet<string> = new Set(["rect", "diamond", "ellipse", "line", "arrow", "trace", "fill"].map((t) => TOOL_TABLE[t]?.choice ?? t));
 export const MAGNET_LABEL = "Aimant";
 
 /** OG69 (G5) : bouton Aimant (enfoncé = aimant allumé), seulement pour un outil de forme sur une page qui a une grille ;

@@ -506,7 +506,10 @@ impl Document {
                             color: f.color,
                             w: f.w,
                             h: f.h,
+                            cells: f.cells.then_some(true),
                         }),
+                        // OG73 (L3, D26) : l'opacité écrite par « Cacher » (seul champ que `SetStyle` y pose).
+                        look: look_view(&txn, e),
                         ..ElementView::bare(id, "fill", f.transform)
                     },
                     // Q11 : `fill` mal formé → cadre inconnu de sa boîte `w`, `h` (repli du média, pas de l'image).
@@ -1623,7 +1626,8 @@ mod tests {
             Some(crate::element::FillView {
                 color: "#facc15".into(),
                 w: 400.0,
-                h: 400.0
+                h: 400.0,
+                cells: None
             })
         );
     }
