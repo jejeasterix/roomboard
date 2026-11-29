@@ -7,13 +7,14 @@ use std::rc::Rc;
 
 use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
-use crate::commands::{read_shape, read_stroke, read_text, similarity_scale, world_to_local_path};
+use crate::commands::{
+    read_shape, read_stroke, read_text, similarity_scale, world_to_local_path, ShapeFields,
+};
 use crate::document::Document;
 use crate::element::{
     apply_transform, constant_ink, invert, out_string, out_transform, read_image, read_unknown,
     unknown_view, Transform,
 };
-use crate::fill::shape_edge_hit;
 use crate::fill_element::{read_fill, FILL_KIND};
 use crate::ink::hit::{dist_to_edges, hit_outline, path_hits_outline, point_in_polygon};
 use crate::ink::points::InkPoint;
@@ -130,6 +131,14 @@ fn fill_hit(t: &Transform, rings: &[Vec<f32>], x: f32, y: f32, tol: f32) -> bool
     let world: Vec<Vec<f32>> = rings.iter().map(|r| world_outline(t, r)).collect();
     world.iter().filter(|r| point_in_polygon(r, x, y)).count() % 2 == 1
         && world.iter().all(|r| dist_to_edges(r, x, y) > tol)
+}
+
+/// Distance du point (monde) au tracé de la forme placée par `t`, au plus `tol` + demi-épaisseur × échelle (`edge_hit`).
+pub(crate) fn shape_edge_hit(s: &ShapeFields, t: &Transform, x: f64, y: f64, tol: f32) -> bool {
+    let scale = (t[0] * t[3] - t[1] * t[2]).abs().sqrt();
+    let band = f64::from(tol) + f64::from(s.style.width) / 2.0 * scale;
+    let outline = world_outline(t, &shape_polygon(&s.geom(), 0.0));
+    f64::from(dist_to_edges(&outline, x as f32, y as f32)) <= band
 }
 
 /// (x, y) monde touche-t-il la géométrie à `tol` près (`hit_test`) ?
@@ -272,18 +281,25 @@ impl Document {
         })
     }
 
-    /// Éléments de la page, du dessous vers le dessus ; `strokes_only` : traits seuls (gomme, D12).
-    fn geoms(&self, page: &str, strokes_only: bool) -> Vec<Geom> {
-        let txn = self.read();
-        let Some(elements) = self.page_elements(&txn, page) else {
+    /// Éléments (cartes) de la page, du dessous vers le dessus ; page inconnue : aucun.
+    fn page_maps<T: ReadTxn>(&self, txn: &T, page: &str) -> Vec<MapRef> {
+        let Some(elements) = self.page_elements(txn, page) else {
             return Vec::new();
         };
         elements
-            .iter(&txn)
+            .iter(txn)
             .filter_map(|o| match o {
                 Out::YMap(e) => Some(e),
                 _ => None,
             })
+            .collect()
+    }
+
+    /// Éléments de la page, du dessous vers le dessus ; `strokes_only` : traits seuls (gomme, D12).
+    fn geoms(&self, page: &str, strokes_only: bool) -> Vec<Geom> {
+        let txn = self.read();
+        self.page_maps(&txn, page)
+            .into_iter()
             .filter(|e| {
                 !strokes_only || out_string(e.get(&txn, "kind")).as_deref() == Some("stroke")
             })
@@ -316,15 +332,7 @@ impl Document {
     /// `hit_test` (`edge` absent) et `hit_test_solid` : géométries lues du dessus, arrêt au premier élément trouvé.
     fn top_hit(&self, page: &str, x: f64, y: f64, tol: f32, edge: Option<f32>) -> Option<String> {
         let txn = self.read();
-        let elements: Vec<MapRef> = self
-            .page_elements(&txn, page)?
-            .iter(&txn)
-            .filter_map(|o| match o {
-                Out::YMap(e) => Some(e),
-                _ => None,
-            })
-            .collect();
-        elements.iter().rev().find_map(|e| {
+        self.page_maps(&txn, page).iter().rev().find_map(|e| {
             let g = self.element_geom(&txn, e)?;
             let hollow = || {
                 edge.is_some_and(|edge| {

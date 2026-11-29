@@ -1073,6 +1073,23 @@ function polygonHit(poly: number[], x: number, y: number, tol: number): boolean 
 
 /** C8 (Q13) : `fill` touché dedans (pair-impair sur ses anneaux) et à plus de `tol` de chacun de ses bords (miroir de
  *  `fill_hit`, `query.rs`). */
+/** Miroir de `shape_edge_hit` (`query.rs`) : tracé `shapePolygon(kind, w, h, 0, géométrie)` porté par la matrice, arêtes
+ *  seules (jamais l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon
+ *  racine du déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`). */
+function shapeEdgeHit(e: FakeElement, s: ShapeData, x: number, y: number, tol: number): boolean {
+  const local = shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s));
+  const world: number[] = [];
+  for (let i = 0; i + 1 < local.length; i += 2) world.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
+  const n = world.length / 2;
+  let edge = Number.POSITIVE_INFINITY;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    edge = Math.min(edge, distToSegment(x, y, world[2 * i] ?? 0, world[2 * i + 1] ?? 0, world[2 * j] ?? 0, world[2 * j + 1] ?? 0));
+  }
+  const m = e.transform;
+  const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+  return edge <= tol + (e.style.width / 2) * scale;
+}
+
 function fillHit(e: FakeElement, x: number, y: number, tol: number): boolean {
   const f = e.fill;
   if (!f) return false;
@@ -2731,29 +2748,15 @@ class FakeDocument implements CoreDocument {
       const poly = worldPolygon(e);
       if (!(poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol))) continue;
       const s = e.shape;
-      if (edge !== null && s && isFillableShape(s) && s.fill === null && !this.edgeHit(e.id, x, y, edge)) continue;
+      if (edge !== null && s && isFillableShape(s) && s.fill === null && !shapeEdgeHit(e, s, x, y, edge)) continue;
       return e.id;
     }
     return null;
   }
   edgeHit(id: string, x: number, y: number, tol: number): boolean {
-    // Miroir d'`edge_hit` (`fill.rs`) : tracé `shapePolygon(kind, w, h, 0, géométrie)` porté par la matrice, arêtes seules (jamais
-    // l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon racine du
-    // déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`).
     const e = this.find(id)?.element;
     const s = e?.shape;
-    if (!e || !s || !isFillableShape(s)) return false;
-    const local = shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s));
-    const world: number[] = [];
-    for (let i = 0; i + 1 < local.length; i += 2) world.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
-    const n = world.length / 2;
-    let edge = Number.POSITIVE_INFINITY;
-    for (let i = 0, j = n - 1; i < n; j = i++) {
-      edge = Math.min(edge, distToSegment(x, y, world[2 * i] ?? 0, world[2 * i + 1] ?? 0, world[2 * j] ?? 0, world[2 * j + 1] ?? 0));
-    }
-    const m = e.transform;
-    const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
-    return edge <= tol + (e.style.width / 2) * scale;
+    return !!e && !!s && isFillableShape(s) && shapeEdgeHit(e, s, x, y, tol);
   }
   hitTestPath(page: string, path: Float32Array, radius: number): string[] {
     return this.pageOf(page).elements.filter((e) => e.local !== undefined && strokeTouches(e, path, radius)).map((e) => e.id);
