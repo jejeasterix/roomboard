@@ -45,12 +45,14 @@ function worldRings(raw: Float32Array, m: Parameters<typeof applyMatrix>[0]): nu
 }
 
 /** Ensembles de cases de `page`, ordre de pile (bas d'abord), sans lire de vue de toute la page (OE23). Un ensemble dont
- *  les anneaux sont illisibles est laissé de côté : le réécrire en perdrait des cases. */
+ *  les anneaux sont illisibles est laissé de côté : le réécrire en perdrait des cases. OG73 (T21) : un ensemble caché
+ *  (« Cacher », opacité 0) aussi : il n'est ni cible ni `holder`, le Pot ne le vide ni ne le réécrit (la réponse cachée
+ *  d'une symétrique reste entière) ; une case peinte au même endroit va dans un ensemble visible. */
 export function readCellSets(doc: CellDoc, page: string): CellSet[] {
   const out: CellSet[] = [];
   for (const id of doc.elementIdsOfKind(page, "fill")) {
     const e = doc.element(id);
-    if (e?.kind !== "fill" || e.fill.cells !== true) continue;
+    if (e?.kind !== "fill" || e.fill.cells !== true || e.look?.opacity === 0) continue;
     const raw = doc.fillRings(id);
     const rings = raw ? worldRings(raw, e.transform) : null;
     if (rings) out.push({ id, color: e.fill.color, rings });
