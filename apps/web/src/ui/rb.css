@@ -760,3 +760,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .rb-help-touch { color: var(--rf-text-muted-aa); }
 .rb-instrument-measure { padding: 0 var(--rb-gap); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* OH46 (M2, DA-4) : rangée de symboles de maths pendant la saisie, défilable au doigt, touches de 48 px. */
+.rb-math-symbols { position: absolute; z-index: 4; display: flex; gap: 4px; padding: 4px; overflow-x: auto; touch-action: pan-x; overscroll-behavior: contain; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-math-symbols[hidden] { display: none; }
+.rb-math-symbols > button { flex: none; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); }
+.rb-math-symbols > button[data-active] { background: var(--rf-violet-100); color: var(--rf-violet-700); }

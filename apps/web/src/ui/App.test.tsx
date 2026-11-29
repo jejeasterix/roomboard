@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardSession } from "../app/board-session";
+import { createTextEditor } from "../app/text-editor";
 import { createTabs } from "../app/tabs";
 import type { TabSession, Workspace } from "../app/workspace";
 import { createResourceLibrary, type ResourceLibrary } from "../app/library";
@@ -175,6 +176,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     activate: vi.fn(),
     deactivate: vi.fn(),
     dispose: vi.fn(),
+    // OH46 (M2) : zone de saisie de la session, lue par la rangée de symboles de maths.
+    textEditor: createTextEditor(document.createElement("div"), () => null),
   } as unknown as BoardSession;
   return {
     session: { board, files, assets: createAssetStore() },

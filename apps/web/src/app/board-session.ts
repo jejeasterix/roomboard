@@ -67,7 +67,7 @@ import { watchDpr } from "./mesure-outils";
 import { createCellMenu } from "../ui/cell-menu";
 import { showToast } from "../ui/toast";
 import { createTablePicker } from "./table-picker";
-import { createTextEditor, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
+import { createTextEditor, TEXT_EDITOR_ID, type TextEditor, type TextEditorEvents } from "./text-editor";
 
 export interface SessionShared {
   /** Conteneur des scènes (case centrale de la grille, T95) ; les zones de texte y sont aussi, hors des scènes (CL4-2). */
@@ -158,6 +158,8 @@ export interface BoardSession {
   mediaState(id: string): MediaPlayState | null;
   /** Séance 3D de l'onglet (C15, DAX3) : au plus un objet chargé, rien avant « Tourner » ou « Vue initiale » (X20). */
   readonly models: ModelSessions;
+  /** OH46 (M2) : zone de saisie riche de la session (texte, case, texte de forme), lue par la rangée de symboles. */
+  readonly textEditor: TextEditor;
   /** Le seul élément sélectionné, s'il est un objet 3D hors groupe ; sinon null. */
   selectedModel3d(): Model3dElement | null;
   modelState(id: string): ModelState;
@@ -855,6 +857,7 @@ async function buildBoardSession(
     selectedMedia,
     mediaState,
     models,
+    textEditor: editor,
     selectedModel3d,
     modelState: (id) => models.state(id),
     toggleOrbit,

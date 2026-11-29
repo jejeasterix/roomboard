@@ -1,0 +1,156 @@
+/**
+ * OH46 (M2, #15 à #19, DA-4) : rangée de 16 symboles de maths pendant toute saisie riche (texte, case, texte de forme),
+ * au-dessus de la zone de saisie, posée par `placeObjectBar` dans la partie visible de la fenêtre (`visualViewport` :
+ * clavier du système exclu ; px du conteneur décalés de `oy`), défilable au doigt. La racine est ajoutée au conteneur
+ * des scènes à la main (patron `ObjectBar.tsx`). Le focus ne quitte jamais la zone : sa perte validerait le texte
+ * (`text-editor.ts`, `blur`). Toucher : appui empêché (`keep`, comme `FormatRow`), le clic insère. Clavier, par le
+ * crochet de touches de la zone (lu avant son Échap) : Ctrl+. arme ou désarme, ← → Début Fin, Entrée insère, Échap
+ * désarme ; la touche active est désignée par `aria-activedescendant` sur la zone, jamais par le focus.
+ */
+import { For, createEffect, createSignal, onCleanup, untrack, type Accessor, type JSX } from "solid-js";
+import type { TextEditor } from "../app/text-editor";
+import type { Engine } from "../engine/engine";
+import { OBJECT_BAR_GAP, placeObjectBar, visibleRects, type Rect } from "./island-place";
+import { IDLE_KEYS, MATH_SYMBOLS, symbolsKey, visibleArea, type SymbolsKeys } from "./math-symbols";
+
+export const MATH_SYMBOLS_LABEL = "Symboles de maths";
+
+/** Même règle que `FormatRow` : l'appui ne prend pas le focus de la zone. */
+const keep = (e: Event): void => e.preventDefault();
+const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
+const symbolId = (k: number): string => `rb-math-symbol-${k}`;
+
+export interface MathSymbolsRowProps {
+  readonly editor: Accessor<TextEditor>;
+  readonly engine: Accessor<Pick<Engine, "onCamera">>;
+  readonly mount: HTMLElement;
+  /** Obstacles de l'interface, px de la fenêtre (`getBoundingClientRect`). */
+  readonly obstacles: Accessor<readonly Rect[]>;
+}
+
+export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [keys, setKeys] = createSignal<SymbolsKeys>(IDLE_KEYS);
+  const [at, setAt] = createSignal<{ readonly left: number; readonly top: number; readonly max: number } | null>(null);
+  const docOf = (): Document => props.mount.ownerDocument;
+  const winOf = (): Window => docOf().defaultView ?? window;
+  let root: HTMLDivElement | undefined;
+
+  const place = (): void => {
+    if (root === undefined || !untrack(open)) return;
+    const zone = untrack(props.editor).element;
+    const host = props.mount.getBoundingClientRect();
+    const { oy, area } = visibleArea({ top: host.top, width: props.mount.clientWidth, height: props.mount.clientHeight }, winOf().visualViewport ?? null);
+    const z = zone.getBoundingClientRect();
+    const frame: Rect = { x: z.left - host.left, y: z.top - host.top - oy, w: z.width, h: z.height };
+    const obstacles = [...props.obstacles(), ...visibleRects(docOf(), "[data-object-bar]:not([hidden])")].map((r) => shift(r, -host.left, -host.top - oy));
+    const max = Math.max(0, area.w - 2 * OBJECT_BAR_GAP);
+    const p = placeObjectBar(frame, { w: Math.min(root.offsetWidth, max), h: root.offsetHeight }, area, [], obstacles);
+    setAt({ left: p.left, top: p.top + oy, max });
+  };
+  let frameId = 0;
+  const placeSoon = (): void => {
+    if (frameId !== 0) return;
+    frameId = winOf().requestAnimationFrame(() => {
+      frameId = 0;
+      place();
+    });
+  };
+  onCleanup(() => winOf().cancelAnimationFrame(frameId));
+
+  // Par éditeur : crochet de touches, séances, tailles de la zone et de la rangée.
+  createEffect(() => {
+    const ed = props.editor();
+    const zone = ed.element;
+    const sync = (isOpen: boolean): void => {
+      setKeys(IDLE_KEYS);
+      setOpen(isOpen);
+      if (!isOpen) return;
+      place();
+      placeSoon();
+    };
+    ed.setKeyHook((e) => {
+      const r = symbolsKey(untrack(keys), e);
+      if (!r.taken) return false;
+      setKeys(r.state);
+      if (r.insert !== null) ed.insertText(r.insert);
+      return true;
+    });
+    const off = ed.onSession(sync);
+    untrack(() => sync(ed.isOpen()));
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(() => place());
+      ro.observe(zone);
+      if (root !== undefined) ro.observe(root);
+    }
+    onCleanup(() => {
+      off();
+      ed.setKeyHook(null);
+      ro?.disconnect();
+      zone.removeAttribute("aria-activedescendant");
+    });
+  });
+  // Caméra : une place par image ; partie visible et fenêtre : à chaque changement.
+  createEffect(() => {
+    const off = props.engine().onCamera(() => placeSoon());
+    onCleanup(off);
+  });
+  const win = winOf();
+  const vv = win.visualViewport ?? null;
+  vv?.addEventListener("resize", place);
+  vv?.addEventListener("scroll", place);
+  win.addEventListener("resize", place);
+  onCleanup(() => {
+    vv?.removeEventListener("resize", place);
+    vv?.removeEventListener("scroll", place);
+    win.removeEventListener("resize", place);
+  });
+  // Touche active : désignée sur la zone (le focus y reste), amenée dans la partie défilée de la rangée.
+  createEffect(() => {
+    const zone = props.editor().element;
+    const k = keys();
+    if (!open() || !k.armed || k.active < 0) {
+      zone.removeAttribute("aria-activedescendant");
+      return;
+    }
+    zone.setAttribute("aria-activedescendant", symbolId(k.active));
+    root?.querySelector<HTMLElement>(`#${symbolId(k.active)}`)?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  });
+
+  const el = (
+    <div
+      ref={root}
+      class="rb-math-symbols"
+      role="toolbar"
+      aria-label={MATH_SYMBOLS_LABEL}
+      data-math-symbols
+      data-armed={keys().armed ? "1" : undefined}
+      hidden={!open()}
+      style={at() === null ? { visibility: "hidden" } : { left: `${at()!.left}px`, top: `${at()!.top}px`, "max-inline-size": `${at()!.max}px` }}
+      onPointerDown={keep}
+      onMouseDown={keep}
+    >
+      <For each={MATH_SYMBOLS}>
+        {(s, k) => (
+          <button
+            type="button"
+            id={symbolId(k())}
+            data-math-symbol={s.char}
+            aria-label={s.label}
+            data-active={keys().armed && keys().active === k() ? "" : undefined}
+            tabIndex={-1}
+            onPointerDown={keep}
+            onMouseDown={keep}
+            onClick={() => props.editor().insertText(s.char)}
+          >
+            {s.char}
+          </button>
+        )}
+      </For>
+    </div>
+  ) as HTMLDivElement;
+  props.mount.append(el);
+  onCleanup(() => el.remove());
+  return null;
+}

@@ -38,6 +38,7 @@ import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
+import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
 import { POPOVER_OBSTACLES, visibleRects, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
@@ -878,6 +879,8 @@ export function App(props: AppProps): JSX.Element {
             mount={props.stages}
             obstacles={() => [...islands(), ...popoverRects()]}
           />
+          {/* OH46 (M2, DA-4) : rangée de symboles de maths pendant la saisie, dans .rb-stages, posée dans la partie visible. */}
+          <MathSymbolsRow editor={() => board().textEditor} engine={() => board().engine} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
           {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
           <Show when={!annotating()}>
             <InstrumentLayer
