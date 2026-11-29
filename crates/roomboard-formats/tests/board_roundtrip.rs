@@ -14,6 +14,7 @@ fn w1_pages() -> Vec<Page> {
             backdrop: None,
             grid: None,
             portrait: false,
+            four_three: false,
             items: vec![
                 Item::Shape {
                     kind: ShapeKind::Rect,
@@ -118,6 +119,7 @@ fn w2_pages() -> Vec<Page> {
             backdrop: None,
             grid: None,
             portrait: true,
+            four_three: false,
             items: vec![
                 Item::Polygon {
                     m: IDENTITY,
@@ -257,6 +259,8 @@ fn canon_pages(pages: &[Page], ubz: bool) -> Vec<Page> {
             backdrop: p.backdrop.clone(),
             grid: p.grid.clone(),
             portrait: if ubz { p.portrait } else { file },
+            // OH72 : seul un `.notebook` se relit en 4:3 ; une copie `.iwb` ou `.ubz` reste paysage.
+            four_three: false,
             items: p.items.iter().map(|i| canon(i, ubz)).collect(),
         })
         .collect()
@@ -290,6 +294,7 @@ fn escaped_text_survives_both_formats() {
         backdrop: None,
         grid: None,
         portrait: false,
+        four_three: false,
         items: vec![Item::Text {
             m: IDENTITY,
             x: 1.0,
@@ -375,6 +380,7 @@ fn ubz_copy_of_a_group_of_quads_is_not_a_pressure_stroke() {
         backdrop: None,
         grid: None,
         portrait: false,
+        four_three: false,
         items: vec![Item::Group(vec![quad(0.0), quad(20.0)])],
     }];
     let xml = &write_ubz_pages(&encode(&pages)).expect("écriture")[0];
