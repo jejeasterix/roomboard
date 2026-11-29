@@ -207,7 +207,11 @@ describe("couche des instruments (OH45, DA-1)", () => {
   it("OH45 (#17) : molette au-dessus d'une règle : rendue au moteur", () => {
     const { store, wheel } = setup();
     const r = store.pose("ruler", "p1", [200, 300], scale);
-    hitOf(r.id).dispatchEvent(new WheelEvent("wheel", { deltaY: 100, clientX: 300, clientY: 350, ctrlKey: true, bubbles: true, cancelable: true }));
+    // happy-dom : `WheelEvent` ne porte pas les champs de `MouseEvent` (position, Ctrl) qu'un navigateur lui donne.
+    const e = new WheelEvent("wheel", { deltaY: 100, clientX: 300, clientY: 350, ctrlKey: true, bubbles: true, cancelable: true });
+    Object.defineProperties(e, { clientX: { value: 300 }, clientY: { value: 350 }, ctrlKey: { value: true }, metaKey: { value: false } });
+    hitOf(r.id).dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
     expect(wheel).toHaveBeenCalledWith(expect.objectContaining({ x: 300, y: 350, deltaY: 100, ctrlKey: true }));
   });
   it("OH45 (#16) : clic droit : choisie, aucun menu natif", () => {
