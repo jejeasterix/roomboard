@@ -57,3 +57,25 @@ export function pdfPolices(lib: PdfDrawLib): Promise<Uint8Array>;
 export function pdfScan(lib: PdfDrawLib, png: Uint8Array): Promise<Uint8Array>;
 /** Une page dense de 200 éléments sur deux colonnes. */
 export function pdfDense(lib: PdfDrawLib): Promise<Uint8Array>;
+// OH67 (D26) : tableaux à grille de traits (points PDF, repère haut-gauche).
+export const TABLEAUX: {
+  readonly w: number;
+  readonly h: number;
+  readonly pad: number;
+  readonly size: number;
+  readonly trait: number;
+  readonly titre: { readonly text: string; readonly x: number; readonly top: number; readonly size: number };
+  readonly x: number;
+  readonly top: number;
+  readonly cols: readonly number[];
+  readonly row: number;
+  readonly fill: string;
+  readonly header: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+  readonly seules: { readonly cols: readonly number[]; readonly rows: readonly (readonly string[])[] };
+  readonly fusions: { readonly cols: readonly number[]; readonly row: number; readonly rows: readonly (readonly string[])[] };
+  readonly cheval: { readonly cols: readonly number[]; readonly row: number; readonly rows: readonly (readonly string[])[] };
+  readonly coupe: { readonly cols: readonly number[]; readonly row: number; readonly header: readonly string[]; readonly first: number; readonly second: number };
+};
+/** Six pages 612 × 792 : grille pleine, filets seuls, fusions, texte à cheval, tableau coupé sur deux pages. */
+export function pdfTableaux(lib: PdfDrawLib): Promise<Uint8Array>;
