@@ -580,3 +580,53 @@ describe("OG91 outil Texte : interligne, espace après, restyle", () => {
     expect(tool.editing()?.align).toBe("right");
   });
 });
+
+describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
+  // Titre d'un PDF importé : boîte serrée sur sa ligne (« Titre » = 50, boîte 60).
+  const title = (doc: ReturnType<typeof setup>["doc"], page: string, content = "Titre"): string =>
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content, color: "#000000", size: 36, boxWidth: 60, boxHeight: 45 }).ids[0] ?? "";
+
+  it("OH73 : un texte d'une ligne rouvert s'élargit avec la frappe : une seule ligne, boîte à sa ligne", () => {
+    const { doc, page, host, tool, runs, click } = setup();
+    const id = title(doc, page);
+    click(110, 210);
+    expect(tool.editing()).toMatchObject({ id, boxWidth: 60, grow: true });
+    host.text = "Titre beaucoup plus long";
+    tool.requestCommit();
+    // 24 × 10 = 240, + 36 / 8 → 245 ; une ligne (45 de haut) : rien ne descend sur la forme du dessous (OH75).
+    expect(runs.at(-1)).toMatchObject({ type: "SetText", id, content: "Titre beaucoup plus long", boxWidth: 245, boxHeight: 45 });
+  });
+
+  it("OH73 : raccourci, le texte garde sa boîte (jamais plus étroite qu'avant)", () => {
+    const { doc, page, host, tool, runs, click } = setup();
+    const id = title(doc, page);
+    click(110, 210);
+    host.text = "Tit";
+    tool.requestCommit();
+    expect(runs.at(-1)).toMatchObject({ type: "SetText", id, boxWidth: 60, boxHeight: 45 });
+  });
+
+  it("OH73 : un paragraphe de plusieurs lignes garde sa largeur et se replie", () => {
+    const { doc, page, host, tool, runs, click } = setup();
+    // « un deux trois » (130) dans 60 : trois lignes.
+    const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "un deux trois", color: "#000000", size: 36, boxWidth: 60, boxHeight: 135 }).ids[0] ?? "";
+    click(110, 210);
+    expect(tool.editing()?.grow).toBeUndefined();
+    host.text = "un deux trois quatre";
+    tool.requestCommit();
+    expect(runs.at(-1)).toMatchObject({ type: "SetText", id, boxWidth: 60 });
+  });
+
+  it("OH73 : un texte à saut de ligne n'est pas d'une ligne", () => {
+    const { doc, page, tool, click } = setup();
+    title(doc, page, "a\nb");
+    click(105, 210);
+    expect(tool.editing()?.grow).toBeUndefined();
+  });
+
+  it("OH73 : une boîte neuve garde la largeur d'un clic", () => {
+    const { tool, click } = setup();
+    click(100, 200);
+    expect(tool.editing()?.grow).toBeUndefined();
+  });
+});

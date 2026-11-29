@@ -101,6 +101,19 @@ describe("zone de saisie du texte (CL4-2, CL4-3)", () => {
     expect(readSelection(zone)).toEqual({ start: 7, end: 7 });
   });
 
+  it("OH73 : séance qui s'élargit : la zone suit la frappe sur une ligne, jamais plus étroite que la boîte ; sinon, largeur fixe", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open({ ...session, boxWidth: 60, grow: true }, IDENTITY);
+    expect(zone.style.width).toBe("max-content");
+    expect(zone.style.minWidth).toBe("60px");
+    expect(zone.style.whiteSpace).toBe("pre");
+    editor.close();
+    editor.open(session, IDENTITY);
+    expect(zone.style.width).toBe("600px");
+    expect(zone.style.minWidth).toBe("");
+    expect(zone.style.whiteSpace).toBe("pre-wrap");
+  });
+
   it("close : zone cachée et vidée ; value lit la saisie", () => {
     const { zone, editor } = mount(() => null);
     editor.open(session, IDENTITY);
