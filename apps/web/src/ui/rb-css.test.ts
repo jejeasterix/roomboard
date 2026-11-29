@@ -386,6 +386,24 @@ describe("rb.css (T33)", () => {
   });
 });
 
+describe("barre d'objet (OG41, D18, D26)", () => {
+  it("T12-3 : la barre d'objet ne passe pas au-dessus des panneaux passagers ni des toasts", () => {
+    const z = (sel: string): number => Number(/z-index: (\d+)/.exec(rule(sel))?.[1] ?? NaN);
+    expect(z(".rb-object-bar")).toBeLessThanOrEqual(z(".rb-popover"));
+    expect(z(".rb-object-bar")).toBeLessThan(z(".rb-toasts"));
+  });
+  it("îlot blanc rayon xl, filet et ombre ; caché par [hidden] ; boutons de 36 px, cible de 44 px", () => {
+    expect(rule(".rb-object-bar")).toContain("position: absolute");
+    expect(rule(".rb-object-bar")).toContain("block-size: 44px");
+    expect(rule(".rb-object-bar")).toContain("gap: 8px");
+    expect(rule(".rb-object-bar")).toContain("var(--rf-radius-xl)");
+    expect(rule(".rb-object-bar")).toContain("var(--rf-shadow-hover)");
+    expect(rule(".rb-object-bar[hidden]")).toContain("display: none");
+    expect(rule(".rb-object-bar > button.rb-ib")).toContain("inline-size: 36px");
+    expect(rule(".rb-object-bar > button.rb-ib::before")).toContain("inset: -4px");
+  });
+});
+
 describe("rb.css — panneau de la grille (OG69, G2)", () => {
   it("cibles de 48 px : puces de Type, champs, interrupteur Magnétisme, boutons ; Appliquer en violet 600", () => {
     expect(rule('.rb-grid .rb-radios[data-look="chips"] .rb-radio')).toContain("min-block-size: 48px;");

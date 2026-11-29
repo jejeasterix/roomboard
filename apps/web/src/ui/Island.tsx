@@ -5,7 +5,7 @@ import type { ButtonSize, Toolbar as Bar } from "../toolbar";
 import { Icon, TipBubble, tipPointerHandlers } from "./IconButton";
 import {
   BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, pixelPad, placeIsland, sheetLane, sideCorners, tabsWidth,
-  beyondObstacles, withContextRow, type Anchor, type Box, type Corners, type Lane, type Point, type Rect,
+  beyondObstacles, withContextRow, visibleRects, type Anchor, type Box, type Corners, type Lane, type Point, type Rect,
 } from "./island-place";
 import { startPointerGesture } from "./pointer-gesture";
 import { createTip, placeTip } from "./tooltip";
@@ -391,8 +391,9 @@ export interface IslandLayerProps {
   readonly sheetOpen: Accessor<boolean>;
   readonly watch?: Accessor<unknown>;
   /** T22 : îlot posé dans la zone du calque (panneau d'options) : mêmes bornes que les îlots. OG11 × OG4 : reçoit le
-   *  rectangle de l'îlot latéral de début (`side-start`, barre latérale ou outils, déplié ou replié) pour se poser à sa droite. */
-  readonly extra?: (sideStart: Accessor<Rect | null>, above: Accessor<readonly Rect[]>) => JSX.Element;
+   *  rectangle de l'îlot latéral de début (`side-start`, barre latérale ou outils, déplié ou replié) pour se poser à sa droite.
+   *  OG41 (D20) : `islands()`, rectangles fenêtre de tous les îlots visibles du calque (lus à l'appel), obstacles de la barre d'objet. */
+  readonly extra?: (sideStart: Accessor<Rect | null>, above: Accessor<readonly Rect[]>, islands: () => readonly Rect[]) => JSX.Element;
   /** T16 (design-l4) : haut libre des panneaux passagers, px de la case : 16 px sous la rangée des coins et sous l'îlot
    *  d'outils qu'elle place (sur la rangée ou descendu sur la voie suivante ; déplacé : non compté). */
   onTopFree?(y: number): void;
@@ -432,6 +433,9 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
     const t = tools();
     return t === null || t.moved ? [] : withContextRow({ x: t.x, y: t.y, w: t.w, h: t.h }, t.ctx ?? null);
   });
+  /** OG41 (D20) : rectangles posés, px de la fenêtre, de chaque îlot visible du calque (barres, onglets, panneau d'options,
+   *  éditeur de lien, rangée contextuelle) ; lus à l'appel (la barre d'objet se replace à chaque état et caméra). */
+  const islandRects = (): readonly Rect[] => (layer === undefined ? [] : visibleRects(layer, ".rb-island, [data-island-context]"));
   const placeSide = (id: string, p: Placed | null): void => {
     setSidePlaced((m) => {
       const { [id]: _old, ...rest } = m;
@@ -548,7 +552,7 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
   };
   return (
     <div ref={layer} class="rb-islands">
-      {props.extra?.(sideStart, toolsAbove)}
+      {props.extra?.(sideStart, toolsAbove, islandRects)}
       <div ref={topStart} class="rb-corner" data-corner="top-start">
         <div ref={menu} class="rb-corner-menu">
           {islands(starts)}
