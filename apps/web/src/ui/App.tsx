@@ -332,11 +332,12 @@ export function App(props: AppProps): JSX.Element {
   props.stages.addEventListener(FORMULA_EVENT, onFormulaAsk);
   onCleanup(() => props.stages.removeEventListener(FORMULA_EVENT, onFormulaAsk));
   /** Fin de l'éditeur : la formule rendue se pose dans l'onglet qui l'a demandée (une étape), le focus revient à la page. */
-  const finishFormula = (rendered: RenderedFormula | null): void => {
+  const finishFormula = (rendered: RenderedFormula | null, source: string): void => {
     const open = formulaOpen();
     setFormulaOpen(null);
     focusStage(props.stages);
-    if (open === null || rendered === null) return;
+    // Rouverte puis fermée sans changement : rien n'est écrit (aucune étape d'annulation).
+    if (open === null || rendered === null || (open.ask.kind === "edit" && source === open.view.source)) return;
     const tab = ws.active();
     if (tab !== open.tab) return;
     const e = tab.board.engine;
@@ -977,7 +978,7 @@ export function App(props: AppProps): JSX.Element {
                 ask={open().view}
                 size={board().engine.textStyle().size}
                 color={board().engine.textStyle().color}
-                finish={(r) => finishFormula(r)}
+                finish={(r, source) => finishFormula(r, source)}
                 notify={(text) => showToast({ text })}
               />
             )}

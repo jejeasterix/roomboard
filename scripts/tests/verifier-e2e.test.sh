@@ -86,5 +86,7 @@ grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "
 grep -q "scripts/essais/grille-par-page-navigateur.mjs" scripts/verifier.sh || ko "grille-par-page-navigateur absent de verifier.sh"
 # OH45 (instruments) : ligne à part, comme OH12.
 grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "instruments-navigateur absent de verifier.sh"
+# OH46 M4 (outil Formule) : ligne à part, comme OH45.
+grep -q "scripts/essais/formule-navigateur.mjs" scripts/verifier.sh || ko "formule-navigateur absent de verifier.sh"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"
