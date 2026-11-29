@@ -408,6 +408,24 @@ async function pdfScenario(context, base, o) {
   await dropFile(page, "#stage", "polices.pdf", bytes, "application/pdf");
   await choosePdf(page, "editable");
   await page.waitForFunction((t) => window.__oh1.some((e) => e.scene && e.text.trim().length > 3 && t.includes(e.text.trim())), cal.text, { timeout: 30000 });
+  // Faces livrées du PDF chargées AVANT la marque : elles arrivent une à une, et le redessin à l'arrivée de Caladea (D13)
+  // peut encore couper la ligne Calibri si Carlito manque ; posée plus tôt, la marque comptait ce dessin (rejeu sous
+  // charge 9). Carlito, Caladea et Comic Relief (avis d'OG99) sont exigés ; aucune autre face livrée ne doit être en cours
+  // de chargement. `document.fonts.check` seul ne suffit pas : il est vrai tant que la face n'est pas dans l'ensemble.
+  // Construction de base (`o.avant`) : pas de chargeur d'OH1, rien à attendre ; une ligne coupée y reste coupée.
+  if (!o.avant) {
+    const need = ["Carlito", "Caladea", "Comic Relief"];
+    const shipped = [...need, "Liberation Sans", "Liberation Serif", "Liberation Mono"];
+    await page
+      .waitForFunction(([need, shipped]) => {
+        const faces = [...document.fonts].map((f) => ({ family: f.family.replace(/"/g, ""), status: f.status }));
+        const ready = (fam) => faces.some((f) => f.family === fam && f.status === "loaded") && document.fonts.check(`16px "${fam}"`);
+        return need.every(ready) && faces.every((f) => !shipped.includes(f.family) || f.status !== "loading");
+      }, [need, shipped], { timeout: 30000 })
+      .catch(() => {
+        throw new Echec(`S1 : faces livrées du PDF (${need.join(", ")}) non chargées en 30 s`);
+      });
+  }
   // Dernier état seul : entrées notées depuis la dernière attente, redessin forcé (molette aller-retour) après l'arrivée des faces.
   const n0 = await page.evaluate(() => window.__oh1.length);
   await page.waitForTimeout(3000); // D13 : faces livrées arrivées, onglet redessiné
