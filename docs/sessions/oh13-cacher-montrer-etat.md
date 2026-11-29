@@ -3,7 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Étage : 2 — depuis 2026-11-29 23:35
+Avancement : 0/15 tâches terminées
+Étage : 3 (vague 1) — depuis 2026-11-29 23:50
+Tâche : T1 — Cœur Rust cover.rs, commandes, racine covers — depuis 2026-11-29 23:50
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -14,7 +16,7 @@ Rapide/Complète (origin/main b8c6d6ae, verifier.sh sans --e2e, 2026-11-29) : OK
 Wasm avant : principal 1 487 660 o · formats 2 810 455 o · marge principal 107 663 o (relecteur)
 
 ## Compteurs
-contre-relecture cadrage 1/2 · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 · relecture plan 1/3 (corrections C1-C9 tranchées dans le plan) · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Terminé quand
 trois outils jouables au doigt puis au clavier dans l'essai navigateur · rideau et projecteur retrouvés après enregistrement et réouverture · fichier ActivInspire d'essai à rideau ouvert avec son rideau · captures 2x · relecture adversariale sans bloquant · fusionné dans main avec verifier.sh --e2e : OK
@@ -34,3 +36,11 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 - verifier.sh lit `target/` en dur : CARGO_TARGET_DIR casse wasm-bindgen ; lien `target` -> ~/.cache/tmp/oh13-target (exclu par info/exclude).
 - Prémisse démentie : propriétés rideau/projecteur présentes sur toutes les pages ActivInspire réelles ; seule la propriété 27 (outils de la page) décide (H1-1).
 - Chantiers sur les mêmes fichiers : OH46 (class-tools, shortcuts, HelpPanel, App, commands.rs, FORMAT_LOTS, cli-essai), OG92 (commands.rs, api.ts, fake-core), OH74 (fake-core), OH73 (main.ts, rb.css, verifier.sh), OH14.
+
+## Tâches (table complète : plan, en tête)
+| id | dépend | worktree | état | essais | commit vert | preuve rejouée |
+|----|--------|----------|------|--------|-------------|----------------|
+| T1 | — | chantier | en cours | 1/3 | — | — |
+| T2 | T1 | chantier | à faire | 0/3 | — | — |
+| T3-T15 | voir plan | | à faire | | | |
+Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
