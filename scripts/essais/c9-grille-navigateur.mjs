@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox, TAB, VIEWPORT } from "./commun.mjs";
+import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox, TAB, VIEWPORT, gridFine } from "./commun.mjs";
 
 const LABEL = "C9 grille";
 const FIXED = new Date("2026-11-20T08:00:00.000Z");
@@ -39,6 +39,7 @@ async function scenario(page, url, { captures, tmp }) {
   const openPanel = async () => {
     await clickItem(page, "grid");
     await page.waitForSelector(PANEL, { state: "visible", timeout: 15000 });
+    await gridFine(page); // OG72 (G6)
   };
   const waitTabs = async (n) => {
     await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, n, { timeout: 15000 });
@@ -73,7 +74,7 @@ async function scenario(page, url, { captures, tmp }) {
   const n1 = await painted();
   check(n1 > 0, `Carreaux : la grille apparaît avant « Appliquer » (${n1} pixels)`);
   check((await version()) === v0, `Carreaux en aperçu : data-version inchangé (${v0})`);
-  await page.fill(field("spacing"), "80");
+  await page.fill(field("spacing"), "24"); // OG72 (G7) : 24 cases sur 1920 = pas de 80 unités
   await page.click(`${field("lineWidth")} [data-choice="3"]`);
   await settle();
   const n2 = await painted();
@@ -101,7 +102,7 @@ async function scenario(page, url, { captures, tmp }) {
   // Séance 2 : « Appliquer », une seule étape.
   await openPanel();
   await page.click(`${field("kind")} [data-choice="squares"]`);
-  await page.fill(field("spacing"), "80");
+  await page.fill(field("spacing"), "24"); // OG72 (G7) : 24 cases sur 1920 = pas de 80 unités
   await page.click(`${field("lineWidth")} [data-choice="3"]`);
   if ((await page.getAttribute(field("snap"), "aria-checked")) !== "true") await page.click(field("snap")); // OG69 : interrupteur
   await page.click(field("apply"));
@@ -129,7 +130,7 @@ async function scenario(page, url, { captures, tmp }) {
   check((await painted()) > 0, "rouvert dans un nouvel onglet : grille visible");
   await openPanel();
   check((await page.getAttribute(`${field("kind")} [aria-checked="true"]`, "data-choice")) === "squares", "rouvert, « Grille » : Carreaux");
-  check(Number(await page.inputValue(field("spacing"))) === 80, "rouvert : pas 80");
+  check(Number(await page.inputValue(field("spacing"))) === 24, "rouvert : pas 80 (24 cases en largeur, OG72)");
   check((await page.getAttribute(`${field("lineWidth")} [aria-checked="true"]`, "data-choice")) === "3", "rouvert : épaisseur 3 px");
   check((await page.getAttribute(field("snap"), "aria-checked")) === "true", "rouvert : magnétisme coché");
   const vR = await version();

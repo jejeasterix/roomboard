@@ -328,3 +328,12 @@ export async function openOptionSections(page) {
   const keys = ["strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness", "font", "fontSize", "textAlign", "arrowType", "arrowheads", "opacity", "image", "media", "model3d", "layers", "align", "transform", "actions"];
   await page.addInitScript((ks) => window.localStorage.setItem("roomboard.options-sections", JSON.stringify(Object.fromEntries(ks.map((k) => [k, true])))), keys);
 }
+
+/** OG72 (G6) : les réglages de C9 et d'OG69 sont sous « Réglages fins » du Créateur de grille, replié sur une page sans
+ *  grille : l'ouvre s'il est replié (panneau `#grille` déjà ouvert ou en train de s'ouvrir). */
+export async function gridFine(page) {
+  const sel = '#grille [data-grille="fine"]';
+  await page.waitForSelector(sel, { state: "visible", timeout: 15000 });
+  if ((await page.getAttribute(sel, "aria-expanded")) !== "true") await page.click(sel);
+  await page.waitForSelector('#grille [data-grille="kind"]', { state: "visible", timeout: 15000 });
+}

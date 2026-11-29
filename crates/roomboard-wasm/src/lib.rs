@@ -1076,6 +1076,34 @@ impl Document {
         change_js(self.apply_background_inner(pages, color, backdrop, grid))
     }
 
+    /// OG72 (G10) : grille de N pages en une étape, couleur et fond gardés ; `new_pages` : grille des pages neuves aussi.
+    /// `grid` faux = retirer (tableaux ignorés), `nums` comme `set_grid` (`grid_input`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_grid(
+        &mut self,
+        pages: Vec<String>,
+        new_pages: bool,
+        grid: bool,
+        visible: bool,
+        snap: bool,
+        above: bool,
+        kinds: Vec<String>,
+        colors: Vec<String>,
+        lines: Vec<String>,
+        nums: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let grid = if grid {
+            Some(grid_input(visible, snap, above, kinds, colors, lines, nums).map_err(cmd_err)?)
+        } else {
+            None
+        };
+        change_js(self.run(Command::ApplyGrid {
+            pages,
+            grid,
+            new_pages,
+        }))
+    }
+
     /// Tableau (C10a, T13) : `cols`, `rows` en u32 ; une valeur hors des u32 arrive comme u32::MAX (`toU32` de la page),
     /// refusée en `BadTable`.
     #[allow(clippy::too_many_arguments)]

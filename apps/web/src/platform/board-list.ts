@@ -14,7 +14,7 @@ export const BOARD_MAX_OBJECTS = 100_000;
 export const SKIPPED_LABEL = ["objet illisible ignoré", "objets illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
-export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12 } as const;
+export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13 } as const;
 /** OG70 : types et traits de grille du flux, par code (`GridKind`, `GridLine` de board.rs) ; bornes de `SetGrid`
  *  (`MAX_GRID_LEVELS`, épaisseur de 1 à 8 de `core/api`), recopiées : cette feuille n'importe que des types. */
 const GRID_FLOW_KINDS = ["squares", "lines", "dots"] as const satisfies readonly GridKind[];
@@ -48,6 +48,8 @@ export interface BoardListPage {
   readonly grid?: GridView;
   /** OG89 (D12) : page portrait ; absent = paysage (jamais `false`). */
   readonly portrait?: true;
+  /** OG93 : fond image, chemin dans l'archive (posé par `SetBackdrop`) ; absent = aucun. */
+  readonly backdrop?: string;
   readonly objects: readonly BoardObject[];
 }
 export interface BoardListData {
@@ -239,12 +241,15 @@ class Cursor {
   }
 }
 
+/** Page en cours de décodage (champs mutables de `BoardListPage`). */
+type DraftPage = { background: string | null; portrait?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
+
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`). Plus de `budget`
  *  objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
-  const pages: Array<{ background: string | null; portrait?: true; grid?: GridView; objects: BoardObject[] }> = [];
+  const pages: DraftPage[] = [];
   const stack: BoardObject[][] = [];
   const push = (o: BoardObject): void => {
     // D16 : feuilles seules ; contrôlé à chaque objet, avant que le flux entier ne devienne des objets.
@@ -260,11 +265,11 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
   };
   while (!c.done()) {
     const at = c.i;
-    const code = c.int(11);
+    const code = c.int(13);
     switch (code) {
       case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
-        const page: { background: string | null; portrait?: true; objects: BoardObject[] } = { background: null, objects: [] };
+        const page: DraftPage = { background: null, objects: [] };
         if (c.take(BOARD_OP.pageFormat)) {
           if (c.int(1) !== 1) throw bad(`format de page 0 refusé à ${c.i - 1}`);
           page.portrait = true;
@@ -282,6 +287,14 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
         const page = pages.at(-1);
         if (page === undefined) throw bad("fond avant la première page");
         page.background = bg;
+        break;
+      }
+      case BOARD_OP.backdrop: {
+        const path = c.text();
+        const page = pages.at(-1);
+        if (page === undefined) throw bad("fond image avant la première page");
+        if (page.backdrop !== undefined) throw bad(`deux fonds image sur une page (${at})`);
+        page.backdrop = path;
         break;
       }
       case BOARD_OP.grid: {
@@ -417,6 +430,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
       ops.push(BOARD_OP.background);
       rgb(p.background);
     }
+    if (p.backdrop !== undefined) ops.push(BOARD_OP.backdrop, text(p.backdrop));
     if (p.grid !== undefined) {
       const g = p.grid;
       ops.push(BOARD_OP.grid, +g.visible, +g.snap, +g.above, g.levels.length);

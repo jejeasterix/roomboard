@@ -189,6 +189,9 @@ export type Command =
       readonly backdrop: BackdropInput | null;
       readonly grid: GridInput | null;
     }
+  /** OG72 (G10) : grille de N pages en une étape, couleur et fond gardés ; `newPages` : elle devient aussi la grille des
+   *  pages neuves du document (reprise par `AddPage`). Même grille : aucune étape. Refus : BadGrid, puis page inconnue. */
+  | { readonly type: "ApplyGrid"; readonly pages: readonly string[]; readonly grid: GridInput | null; readonly newPages: boolean }
   /** C10a : 1 à 64 colonnes et lignes ; coin en (x, y). */
   | {
       readonly type: "AddTable";
