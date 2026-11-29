@@ -13,6 +13,8 @@ import {
 import * as boardReader from "./board-reader";
 import type * as Rbpack from "./rbpack";
 import type * as ZipRead from "./zip-read";
+import { BOARD_TABLE_OP, type BoardTableMerge } from "./board-list";
+import type { GridMerge } from "./html-table";
 
 /** Vrai seulement si A et B sont le même type (contrôlé par `tsc --noEmit`). */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -160,6 +162,73 @@ describe("board-list : OG89 (DA1)", () => {
     expect(back.some((p) => "portrait" in p)).toBe(false);
     expect(Array.from(encodeBoardList([{ background: null, objects: [] }]).ops)).toEqual([1]);
     expect(Array.from(encodeBoardList([{ background: null, objects: [{ kind: "shape", shape: "ellipse", round: true, m: ID, x0: 0, y0: 0, x1: 1, y1: 1, color: "#000000", width: 1, fill: null }] }]).ops)[2]).toBe(1);
+  });
+});
+
+describe("board-list : tableau (OH67, D17, D31, D32, DA2)", () => {
+  // Valeurs exactes en f32 : le flux passe par un Float32Array.
+  const TABLE: BoardObject = {
+    kind: "table", m: [1, 0, 0, 1, 225.5, 376.25], cols: [376.5, 345], rows: [75.25, 75.25], color: "#1f3864", width: 2.25, size: 37.5,
+    merges: [{ row: 0, col: 0, rows: 1, cols: 2 }],
+    cells: [
+      { row: 0, col: 0, spans: [{ text: "Gaz\n", attrs: { bold: true, color: "#000000", size: 37.5, font: "Helvetica" } }, { text: "froid", attrs: { italic: true, underline: true } }], fill: "#d9e2f3", ha: "center", va: "middle" },
+      { row: 1, col: 0, spans: [{ text: "8", attrs: {} }], fill: null },
+      { row: 1, col: 1, spans: [], fill: null, ha: "right", va: "bottom" },
+    ],
+  };
+  const flow = (): BoardListData => encodeBoardList([{ background: null, objects: [TABLE] }]);
+  it("OH67 : aller-retour encode → decode identique (fusion, fond, ha, va, segments à drapeaux, taille, couleur, police)", () => {
+    const pages: BoardListPage[] = [{ background: null, portrait: true, objects: [TABLE] }];
+    const d = encodeBoardList(pages);
+    // Strict : une case sans `ha` ni `va` ne doit pas revenir avec ces clés à `undefined` (règle D5 d'OG89).
+    expect(decodeBoardList(d.ops, d.texts)).toStrictEqual(pages);
+  });
+  it("OH67 : code 15 en tête de l'objet ; texte d'un segment interné avant sa police", () => {
+    const d = flow();
+    expect(BOARD_TABLE_OP).toBe(15);
+    // D32 : le code 15 vit hors de `BOARD_OP`, table miroir de `board.rs` (que la PR 120 réécrit) ; Rust ne le lit jamais.
+    expect(Object.values(BOARD_OP)).not.toContain(BOARD_TABLE_OP);
+    expect(Array.from(d.ops.slice(0, 2))).toEqual([BOARD_OP.page, BOARD_TABLE_OP]);
+    expect(d.texts).toEqual(["Gaz\n", "Helvetica", "froid", "8"]);
+  });
+  it("OH67 T13 : marge du tableau en fin d'objet (aMarge, gauche, haut) ; absente : un 0 ; hors de 0 à 64 : refusée", () => {
+    const withInset: BoardObject = { ...TABLE, inset: { left: 9.5, top: 16.25 } } as BoardObject;
+    const pages: BoardListPage[] = [{ background: null, objects: [withInset] }];
+    const d = encodeBoardList(pages);
+    expect(decodeBoardList(d.ops, d.texts)).toStrictEqual(pages);
+    expect(Array.from(d.ops.slice(-3))).toEqual([1, 9.5, 16.25]);
+    const plain = flow();
+    expect(plain.ops[plain.ops.length - 1]).toBe(0);
+    expect(decodeBoardList(plain.ops, plain.texts)[0]!.objects[0]).not.toHaveProperty("inset");
+    for (const v of [-0.5, 64.5]) {
+      const bad = Float32Array.from(d.ops);
+      bad[bad.length - 1] = v;
+      expect(() => decodeBoardList(bad, d.texts)).toThrow(/marge de tableau/);
+    }
+  });
+  it("OH67 : un tableau compte une feuille dans le budget d'objets", () => {
+    const d = encodeBoardList([{ background: null, objects: [TABLE, TABLE] }]);
+    expect(() => decodeBoardList(d.ops, d.texts, 1)).toThrow(BOARD_OBJECTS_MESSAGE);
+    expect(decodeBoardList(d.ops, d.texts, 2)[0]!.objects).toHaveLength(2);
+  });
+  it("OH67 : flux fautifs refusés : sans colonne, fusion hors du tableau ou vide, case hors du tableau, ha hors de 0 à 2 ; code 14 inconnu", () => {
+    const d = flow();
+    // [0] page, [1] 15, [2-7] m, [8-10] trait, [11] épaisseur, [12] taille, [13] nc, [14-15] largeurs, [16] nr,
+    // [17-18] hauteurs, [19] nf, [20-23] fusion, [24] nk, [25] ligne, [26] colonne, [27] ha, [28] va de la case 0.
+    const at = (k: number, v: number): number[] => {
+      const o = Array.from(d.ops);
+      o[k] = v;
+      return o;
+    };
+    for (const [k, v] of [[13, 0], [20, 2], [22, 0], [23, 3], [25, 2], [26, 2], [27, 3]] as const) expect(() => decodeBoardList(at(k, v), d.texts), `ops[${k}] = ${v}`).toThrow(BOARD_BAD_LIST_PREFIX);
+    // `[13, 0]` échoue plus loin (largeur lue comme nr) : ces flux atteignent la garde « sans ligne ou sans colonne » elle-même
+    // (nc = 0 puis nr = 0 ; nc = 1, largeur 5, puis nr = 0).
+    for (const ops of [[1, 15, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 10, 0, 0, 0, 0], [1, 15, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 10, 1, 5, 0, 0, 0]]) expect(() => decodeBoardList(ops, []), JSON.stringify(ops)).toThrow(`${BOARD_BAD_LIST_PREFIX}tableau sans ligne ou sans colonne à 2`);
+    expect(() => decodeBoardList([1, 14], [])).toThrow(`${BOARD_BAD_LIST_PREFIX}code inconnu 14 à 1`);
+  });
+  it("OH67 : BoardTableMerge a la forme de GridMerge (html-table.ts:17)", () => {
+    const same: Same<BoardTableMerge, GridMerge> = true;
+    expect(same).toBe(true);
   });
 });
 
