@@ -3,9 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Avancement : 8/15 tâches terminées
+Avancement : 10/15 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : T9, T13 (vague 5) — depuis 2026-11-30 01:15
+Tâche : T10 ∥ T11+T12 (vague 6) — depuis 2026-11-30 01:35
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -48,8 +48,10 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 | T4 | T3 | --T4 (retiré) | terminée | 1/3 | ad78871f | formats 232 ; flipchart::read+ub_curtain 37 ; chaîne+fabrique 14 |
 | T5 | T3 | --T5 (retiré) | terminée | 1/3 | 2a041a10 | ub_curtain 4 |
 | T8 | T6, T7 | --T8 (retiré) | terminée | 1/3 | f12c0405 | CoverLayer+host+App+S6+Instrument 166 ; S6 inchangée ; tsc 0 |
-| T9, T13 | T8 / T4,T5 | --T9, --T13 | en cours | 1/3 | — | — |
-| T10-T12, T14, T15 | voir plan | | à faire | | | |
+| T9 | T8 | --T9 (retiré) | terminée | 1/3 | 84289f40 | Spotlight+Cover+host+S6+core 993 ; tsc 0 |
+| T13 | T4, T5 | --T13 (retiré) | terminée | 1/3 | c19e6d57 | CLI 314 ; CLI : OK ; contrat 696 ; covers 13 |
+| T10 ∥ T11+T12 | T9 | --T10, --T11 | en cours | 1/3 | — | — |
+| T14, T15 | voir plan | | à faire | | | |
 Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
 
 ## Revue immédiate T1+T2 (carnet ~/.cache/tmp/oh13-revue-T1T2.md)
@@ -60,3 +62,5 @@ Wasm principal après T2, -Oz : 1 497 424 o (+9 764 o).
 - T8 : la molette est relayée aussi depuis les commandes de la couche (poignées, bandes, barre), comme `InstrumentLayer.tsx:220-225` — fait en T9 (ajout de `wheel` à `CoverEngine`).
 - T8 : `Tab` après la dernière poignée passe par « Ranger le rideau » puis sort de la couche, comme la barre des instruments (écart à la lettre de #22, accepté).
 - T8 : `App.test.tsx` (faux moteur) reçoit `writeCover` et `setCoverGuard`, comme OH45 ; aucune assertion changée.
+- T13 : un rideau `{}` (sans bord) reste accepté, comme le « rideau sans bord » déjà testé.
+- Vague 6 : T10 en parallèle de T11+T12 (aucun fichier commun ; T11 branche la loupe par `cover-host`), pour tenir le délai.
