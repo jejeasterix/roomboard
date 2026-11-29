@@ -707,3 +707,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-present-bar[data-shown="0"] { opacity: 0; pointer-events: none; }
 .rb-present-bar { align-items: center; gap: 4px; }
 .rb-present-bar button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+/* OH45 : barre de l'instrument (posée par placeObjectBar, comme la barre d'objet) */
+.rb-instrument-bar { position: absolute; z-index: 3; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-instrument-bar[data-shown="0"] { display: none; }
+.rb-instrument-measure { padding: 0 var(--rb-gap); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
