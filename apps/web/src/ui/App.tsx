@@ -845,7 +845,7 @@ export function App(props: AppProps): JSX.Element {
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
             model3d={() => (
               <Show when={selectedModel3d()}>
-                {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Objet 3D"} controls={model3dControls} />}
+                {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Modèle 3D"} controls={model3dControls} />}
               </Show>
             )}
           />

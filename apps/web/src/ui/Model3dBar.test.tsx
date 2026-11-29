@@ -17,7 +17,7 @@ describe("Model3dBar (C15, X24)", () => {
   it("rôle et libellé ; nom ; Tourner et Vue initiale, libellés en toutes lettres", () => {
     const a = setup();
     const root = a.container.querySelector("[data-model3d-bar]")!;
-    expect([root.getAttribute("role"), root.getAttribute("aria-label")]).toEqual(["group", "Commandes de l'objet 3D"]);
+    expect([root.getAttribute("role"), root.getAttribute("aria-label")]).toEqual(["group", "Commandes du modèle 3D"]);
     expect([a.q("name")!.textContent, a.q("orbit")!.textContent, a.q("reset")!.textContent]).toEqual(["cube.glb", "Tourner", "Vue initiale"]);
   });
   it("Tourner : aria-pressed vrai en orbite, faux sinon ; un clic = un toggle", () => {
@@ -34,17 +34,17 @@ describe("Model3dBar (C15, X24)", () => {
     expect(a.reset).toHaveBeenCalledTimes(1);
   });
   it("sans WebGL : Tourner et Vue initiale grisés, message affiché (S5, X26)", () => {
-    const a = setup("sans-webgl", "3D indisponible sur ce poste : l'objet garde son image");
+    const a = setup("sans-webgl", "3D indisponible sur ce poste : le modèle garde son image");
     expect([(a.q("orbit") as HTMLButtonElement).disabled, (a.q("reset") as HTMLButtonElement).disabled]).toEqual([true, true]);
-    expect(a.q("message")!.textContent).toBe("3D indisponible sur ce poste : l'objet garde son image");
+    expect(a.q("message")!.textContent).toBe("3D indisponible sur ce poste : le modèle garde son image");
   });
   it("C3 : échec : « Tourner » reste actif (nouvel essai, un clic = un toggle), « Vue initiale » grisée, message affiché", () => {
-    const a = setup("echec", "objet 3D illisible sur ce poste : il garde son image");
+    const a = setup("echec", "modèle 3D illisible sur ce poste : il garde son image");
     const orbit = a.q("orbit") as HTMLButtonElement;
     expect([orbit.disabled, (a.q("reset") as HTMLButtonElement).disabled]).toEqual([false, true]);
     orbit.click();
     expect(a.toggle).toHaveBeenCalledTimes(1);
-    expect(a.q("message")!.textContent).toBe("objet 3D illisible sur ce poste : il garde son image");
+    expect(a.q("message")!.textContent).toBe("modèle 3D illisible sur ce poste : il garde son image");
   });
   it("chargement : « Chargement… », boutons grisés ; aucun message sans texte", () => {
     const a = setup("chargement");

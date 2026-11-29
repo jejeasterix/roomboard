@@ -22,7 +22,7 @@ export type PotState = "" | "attente" | "pret" | "refus" | "abandon" | "echec";
 export const FILL_ABANDONED_MESSAGE = "remplissage abandonné : le document a changé";
 export const FILL_MISSING_MESSAGE = "pot : image absente du document";
 export const FILL_NOT_READY_MESSAGE = "pot : image pas encore prête";
-export const FILL_NO_RUNNER = "calcul des pixels indisponible";
+export const FILL_NO_RUNNER = "calcul de l'image indisponible";
 /** Message de `#etat` d'un échec du Worker ou du module (patron `pixelNotice`). */
 export const fillFailure = (cause: string): string => `pot sur image impossible : ${cause}`;
 /** Nom du nouvel asset (HB10) : celui de l'image, extension remplacée par `.png` (ajoutée s'il n'y en a pas). */

@@ -32,7 +32,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   stroke: "Trait",
   image: "Image",
   media: "Média",
-  model3d: "Objet 3D",
+  model3d: "Modèle 3D",
   table: "Tableau",
   fill: "Zone remplie",
 };
@@ -45,7 +45,7 @@ function labelOf(el: ElementView): string {
     return first === "" ? "Texte" : `Texte : ${first.length > TEXT_EXCERPT ? `${first.slice(0, TEXT_EXCERPT - 1)}…` : first}`;
   }
   if (el.kind === "fill" && el.fill.cells === true) return "Cases coloriées";
-  return KIND_LABELS[el.kind] ?? "Objet";
+  return KIND_LABELS[el.kind] ?? "Élément";
 }
 
 /** Icône d'une sorte : celle de son outil (forme : rect, ellipse, ligne ou flèche), sinon `rect`. */

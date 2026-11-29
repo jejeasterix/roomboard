@@ -25,7 +25,7 @@ export const missingPackFile = (file: string): string => `fond introuvable : ${f
 export const appliedMessage = (n: number): string => `Fond appliqué à ${n} pages`;
 export const pdfKeptMessage = (n: number): string =>
   `${n} ${n > 1 ? "pages PDF gardent leur page" : "page PDF garde sa page"} : couleur et grille seulement`;
-export const OUTSIDE_FRAME_MESSAGE = "objets hors du cadre non repris";
+export const OUTSIDE_FRAME_MESSAGE = "éléments hors du cadre non repris";
 /** Miniatures rendues (Q29) : 1920 × 1080 → 480 × 270, deux fois la carte. */
 export const THUMB_SCALE = 0.25;
 

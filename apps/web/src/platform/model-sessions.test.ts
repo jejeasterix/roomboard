@@ -172,7 +172,7 @@ describe("séances 3D (C15, DAX3)", () => {
     expect(sessions.state("c")).toBe("echec");
     expect(sessions.state("b")).toBe("instantane");
     expect(sessions.current()).toBeNull();
-    expect(MODEL3D_FAILED_MESSAGE).toBe("objet 3D illisible sur ce poste : il garde son image");
+    expect(MODEL3D_FAILED_MESSAGE).toBe("modèle 3D illisible sur ce poste : il garde son image");
   });
 
   it("C3 : après un échec, un nouvel essai charge l'objet : orbite, puis instantane à la fermeture (échec oublié)", async () => {
