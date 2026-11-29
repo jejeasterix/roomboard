@@ -93,6 +93,20 @@ describe("faces livrées et pile CSS (OH1, D5, D10, D19)", () => {
     expect(fontStack("Carlito", F)).toBe(`"Carlito", ${F}`);
     expect(fontStack("Myriad Pro", F)).toBe(`"Myriad Pro", ${F}`);
   });
+  it.each([...FONT_EQUIVALENTS.entries()])("équivalence %s : fontStack, shippedFace et fontNotices la suivent (D15, D19)", (name, equivalents) => {
+    const tail = name === "Georgia" ? "serif" : name === "Courier New" ? "monospace" : F;
+    expect(fontStack(name, F)).toBe([`"${name}"`, ...equivalents.map((e) => `"${e}"`), tail].join(", "));
+    const shipped = equivalents.find((e) => isShipped(e));
+    expect(shippedFace({ family: name, bold: false, italic: false })?.family ?? null).toBe(shipped ?? null);
+    expect(fontNotices([name], (f) => isShipped(f))).toEqual([
+      shipped === undefined ? `Police ${name} absente : remplacée par la police par défaut.` : `Police ${name} absente : remplacée par ${shipped}, de même largeur.`,
+    ]);
+  });
+  it("fontStack : un générique CSS reçu comme famille reste un mot-clé, sans guillemets (Review Focus 1)", () => {
+    expect(fontStack("serif", F)).toBe(`serif, ${F}`);
+    expect(fontStack(" Sans-Serif ", F)).toBe(`Sans-Serif, ${F}`);
+    expect(fontStack("monospace", F)).toBe(`monospace, ${F}`);
+  });
   it("fontStack : clé sans casse ni espaces, guillemets et barres retirés, nom vide → repli seul (Review Focus 1, 2)", () => {
     expect(fontStack(" calibri ", F)).toBe(`"calibri", "Carlito", ${F}`);
     expect(fontStack("comic sans ms", F)).toBe(`"comic sans ms", "Comic Relief", ${F}`);

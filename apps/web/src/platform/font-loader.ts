@@ -6,7 +6,7 @@
  * Une famille installée, ou dont la face livrée est installée, n'entraîne aucun chargement. Pur : jeu de polices,
  * fabrique de faces, adresse de base et sonde injectés (page : `document.fonts`, `new FontFace`, sonde d'OG99).
  */
-import { isShipped, shippedFace, type FaceKey } from "../core/fonts";
+import { faceKey, isShipped, shippedFace, type FaceKey } from "../core/fonts";
 
 export interface LoadableFace {
   load(): Promise<unknown>;
@@ -41,7 +41,7 @@ export function createFontLoader<F extends LoadableFace>(env: FontLoaderEnv<F>):
   let epoch = 0;
 
   const start = (face: FaceKey): Promise<void> | null => {
-    const key = `${face.family.trim().toLowerCase()}|${face.bold}|${face.italic}`;
+    const key = faceKey(face);
     const known = byFace.get(key);
     if (known !== undefined) return known;
     const s = shippedFace(face);

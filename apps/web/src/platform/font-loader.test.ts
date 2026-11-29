@@ -85,6 +85,15 @@ describe("chargeur de faces (OH1, D11, D12, DA2)", () => {
     l.want(face("Calibri"));
     expect([made.length, added.length, l.epoch(), ready.mock.calls.length, warn.mock.calls.length]).toEqual([1, 0, 0, 0, 1]);
   });
+  it("load d'une face en échec : se résout sans rejeter, époque toujours 0", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { env, made } = fakeEnv();
+    const l = createFontLoader(env);
+    const p = l.load([face("Calibri")], 2000);
+    made[0]!.ko(new Error("404"));
+    await expect(p).resolves.toBeUndefined();
+    expect(l.epoch()).toBe(0);
+  });
   it("load : résolue quand toutes les faces demandées sont prêtes ; aucune face à charger : résolue tout de suite", async () => {
     const { env, made } = fakeEnv();
     const l = createFontLoader(env);

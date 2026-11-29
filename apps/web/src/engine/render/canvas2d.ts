@@ -38,7 +38,8 @@ export interface PathSink {
 }
 
 /** OH1 (D13, DA2) : porte des polices livrées : `want` à chaque segment nommé mis en lignes ; `epoch` avance quand une
- *  face arrive et entre dans la clé des caches de lignes. Donnée par la page (`platform/font-loader.ts`). */
+ *  face arrive et entre dans la clé des caches de lignes. Donnée par la page (`platform/font-loader.ts`). `want` ne rappelle jamais en synchrone ; l'époque n'avance
+ *  qu'hors de la mesure. */
 export interface FontGate {
   want(face: FaceKey): void;
   epoch(): number;

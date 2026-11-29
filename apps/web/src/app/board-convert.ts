@@ -7,7 +7,7 @@ import type { ImageDecoder } from "../platform/image-import";
 import { hasZipMagic } from "../platform/import";
 import type { WorkerLike } from "../platform/one-shot-worker";
 import { createOlfReader, createZipReader, createZipWriter } from "../platform/zip-read";
-import { fontNotices, type FaceKey } from "../core/fonts";
+import { faceKey, fontNotices, type FaceKey } from "../core/fonts";
 import { boardListOf, buildBoardDocument, decodeBoardList, type BoardFormat, type BoardObject, type BoardListPage, type BoardPorts, type BoardSourceFormat } from "./board-io";
 import { BOARD_MAX_OBJECTS, BOARD_NO_PAGE_MESSAGE, boardFirstPagesMessage, boardNoContentMessage, boardObjectCount, boardSources, flipchartSources, mergeBoardWarnings, resolveBoardFormat, UBZ_NOT_ZIP_MESSAGE, type BoardSources } from "./board-files";
 
@@ -39,7 +39,7 @@ export function boardFaces(pages: readonly BoardListPage[]): FaceKey[] {
           const family = s.attrs.font?.trim() ?? "";
           if (family === "") continue;
           const face: FaceKey = { family, bold: s.attrs.bold === true, italic: s.attrs.italic === true };
-          const key = `${family.toLowerCase()}|${face.bold}|${face.italic}`;
+          const key = faceKey(face);
           if (!seen.has(key)) seen.set(key, face);
         }
       }

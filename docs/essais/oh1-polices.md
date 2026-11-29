@@ -17,15 +17,15 @@ Verdict : H1-10 confirmée (variante : profil neuf, polices copiées dans `user/
 
 ## Mesures S2 à S5 (VM, Chromium headless, `scripts/essais/oh1-polices-navigateur.mjs --office`)
 
-Commit mesuré : 234bab13 (essai corrigé ensuite : requêtes lues par Playwright, voir plus bas). Trois passages, la VM étant chargée : les durées varient, les lignes de S4 sont stables.
+Commit mesuré : b3faaa5a (essai `--office --captures --avant` rejoué sur la tête finale de T13, VM chargée : les durées varient, les lignes de S4 sont stables ; `roomboard-office` pris dans le `target/` du worktree principal).
 
 | mesure | valeur |
 |---|---|
 | requêtes `fonts/` au démarrage | 0 |
-| premier import (polices.iwb) : dépôt → onglet dessiné | 632 ms (323 et 365 ms aux deux autres passages) |
-| chargement de `comic-relief/ComicRelief-Regular.ttf` | 18 ms |
-| chargement de `carlito/Carlito-Regular.ttf` | 25 ms |
-| second fichier : dépôt → onglet dessiné | 241 ms (158 et 205 ms) ; requêtes neuves : 0 |
+| premier import (polices.iwb) : dépôt → onglet dessiné | 699 ms (497 et 535 ms aux deux passages précédents) |
+| chargement de `comic-relief/ComicRelief-Regular.ttf` | 35 ms |
+| chargement de `carlito/Carlito-Regular.ttf` | 59 ms |
+| second fichier : dépôt → onglet dessiné | 243 ms (234 et 170 ms) ; requêtes neuves : 0 |
 | page 2 puis page 1 (Calibri) | requêtes neuves : 0 |
 | lignes du bandeau | `["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur.","Police Calibri absente : remplacée par Carlito, de même largeur."]` |
 | S4 sans polices : coupures de ligne | 9 lignes (6 prévues) : `de l ecole … les` / `enfants … puis` / `dessinent les` / … |
@@ -36,7 +36,7 @@ Lignes de S4 avec polices : `["de l ecole les graines poussent sous la pluie dou
 
 Chaque mesure peut échouer : S4 exige que « sans » diffère des lignes prévues (sinon la mesure n'est pas probante) et que « avec » leur soit égale ; les largeurs dessinées sont comparées à celles de la face livrée à 0,5 px près ; les requêtes `fonts/` sont comptées par Playwright.
 
-Écart au plan : l'essai du plan lisait les requêtes par le chronométrage de ressources du navigateur ; sous heure figée (`context.clock.setFixedTime`) il reste vide (0 entrée, même quand deux polices sont chargées), ce qui rendait « aucune requête » toujours vrai. L'essai lit donc les événements `request` de Playwright (durée = `request.timing().responseEnd`).
+Écart au plan : l'essai du plan lisait les requêtes par le chronométrage de ressources du navigateur ; sous heure figée (`context.clock.setFixedTime`) il reste vide, ce qui rendait « aucune requête » toujours vrai. L'essai lit donc les événements `request` de Playwright (durée = `request.timing().responseEnd`).
 
 ## Ce que les mesures ne prouvent pas
 

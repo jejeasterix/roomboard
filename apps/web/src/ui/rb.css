@@ -156,6 +156,10 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OH1 (D16, D32) : variante info du bandeau (polices remplacées) : pastille --rf-gray-100, icône text en --rf-gray-800,
    une ligne par police en bloc, 560 px au plus avec retour. */
 .rb-toast[data-tone="info"] { align-items: flex-start; white-space: normal; max-inline-size: 560px; }
+/* Lignes équilibrées, `balance` (pas de « de / même largeur. » orphelin), --rf-space-xs entre deux avis (le premier est `data-toast-text`, chaque `data-toast-line` en suit un autre). */
+.rb-toast[data-tone="info"] [data-toast-text],
+.rb-toast[data-tone="info"] [data-toast-line] { text-wrap: balance; }
+.rb-toast[data-tone="info"] [data-toast-line] { margin-block-start: var(--rf-space-xs); }
 .rb-toast[data-tone="info"] .rb-toast-ok { background: var(--rf-gray-100); color: var(--rf-gray-800); }
 .rb-toast[data-tone="info"] [data-toast-text],
 .rb-toast[data-tone="info"] [data-toast-line] { display: block; }

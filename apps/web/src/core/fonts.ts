@@ -121,7 +121,7 @@ export const SHIPPED_FACES: readonly ShippedFace[] = Object.freeze([
 ]);
 
 /** Nom tel que la pile l'écrit : guillemets et barres retirés, blancs du bord retirés. */
-const cleanFamily = (family: string): string => family.replace(/["\\]/g, "").trim();
+export const cleanFamily = (family: string): string => family.replace(/["\\]/g, "").trim();
 const EQUIVALENTS_BY_KEY: ReadonlyMap<string, readonly string[]> = new Map([...FONT_EQUIVALENTS].map(([k, v]) => [compact(k), v]));
 const SHIPPED_BY_KEY: ReadonlyMap<string, readonly ShippedFace[]> = (() => {
   const m = new Map<string, ShippedFace[]>();
@@ -142,28 +142,27 @@ export function isShipped(family: string): boolean {
 }
 
 /** D19 : `"<famille>", <équivalents de la table dans l'ordre>, <repli>` ; Georgia et Courier New : leur générique au lieu
- *  du repli ; nom vide : le repli seul. Le repli vient de l'appelant (`TEXT_FONT_FAMILY`) : aucun import d'`engine/`. */
+ *  du repli ; nom vide : le repli seul ; générique CSS : écrit tel quel, sans guillemets (mot-clé). Le repli vient de l'appelant (`TEXT_FONT_FAMILY`) : aucun import d'`engine/`. */
 export function fontStack(family: string, fallback: string): string {
   const name = cleanFamily(family);
   if (name === "") return fallback;
   const key = compact(name);
+  if (CSS_GENERICS.has(key)) return `${name}, ${fallback}`;
   const tail = STACK_GENERIC.get(key) ?? fallback;
   return [`"${name}"`, ...(EQUIVALENTS_BY_KEY.get(key) ?? []).map((e) => `"${e}"`), tail].join(", ");
 }
+
+/** Clé d'une face demandée : famille sans casse ni blancs du bord, graisse, style (cache du chargeur, liste de l'import). */
+export const faceKey = (f: FaceKey): string => `${f.family.trim().toLowerCase()}|${f.bold}|${f.italic}`;
 
 /** D10, D11 : face livrée qui sert `face` : sa famille si elle est livrée, sinon le premier équivalent livré ; graisse et
  *  style exacts, sinon même graisse droite (Comic Relief, H1-8), sinon la face normale ; aucune : null. */
 export function shippedFace(face: FaceKey): ShippedFace | null {
   const key = compact(cleanFamily(face.family));
   if (key === "" || CSS_GENERICS.has(key)) return null;
-  let faces = SHIPPED_BY_KEY.get(key);
-  for (const e of faces === undefined ? (EQUIVALENTS_BY_KEY.get(key) ?? []) : []) {
-    faces = SHIPPED_BY_KEY.get(compact(e));
-    if (faces !== undefined) break;
-  }
+  const faces = SHIPPED_BY_KEY.get(key) ?? (EQUIVALENTS_BY_KEY.get(key) ?? []).map((e) => SHIPPED_BY_KEY.get(compact(e))).find((f) => f !== undefined);
   if (faces === undefined) return null;
-  const found = faces;
-  const pick = (bold: boolean, italic: boolean): ShippedFace | undefined => found.find((f) => f.bold === bold && f.italic === italic);
+  const pick = (bold: boolean, italic: boolean): ShippedFace | undefined => faces.find((f) => f.bold === bold && f.italic === italic);
   return pick(face.bold, face.italic) ?? pick(face.bold, false) ?? pick(false, false) ?? null;
 }
 

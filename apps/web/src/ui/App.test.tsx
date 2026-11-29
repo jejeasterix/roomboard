@@ -339,6 +339,20 @@ function oldCopy(): Profile {
   return r.profile;
 }
 
+const thumbsMade = vi.hoisted(() => [] as { invalidate: ReturnType<typeof vi.fn> }[]);
+vi.mock("./page-thumbs", async (orig) => {
+  const m = await orig<typeof import("./page-thumbs")>();
+  return {
+    ...m,
+    createPageThumbs: (...a: Parameters<typeof m.createPageThumbs>) => {
+      const t = m.createPageThumbs(...a);
+      const spy = { invalidate: vi.fn() };
+      thumbsMade.push(spy);
+      return { ...t, invalidate: (p: readonly string[]) => { spy.invalidate(p); t.invalidate(p); } };
+    },
+  };
+});
+
 const click = (el: Element | null): void => {
   expect(el).not.toBeNull();
   (el as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -354,11 +368,20 @@ afterEach(() => {
 });
 
 describe("App (T95)", () => {
-  it("OH1 (D13) : App s'abonne une fois à onFontsReady ; l'appel refait les vignettes sans erreur ; démontage : désabonné", () => {
-    const { workspace } = renderApp();
+  it("OH1 (D13) : App s'abonne une fois à onFontsReady ; l'appel refait les vignettes de chaque onglet avec ses pageIds ; démontage : désabonné", async () => {
+    thumbsMade.length = 0;
+    const second = fakeTab("B.roomboard");
+    (second.session.board.doc as unknown as { pageIds: () => string[] }).pageIds = () => ["q1", "q2"];
+    const { container, workspace } = renderApp();
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    workspace.tabs.add("board", second.session, true);
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(2));
     const sub = vi.mocked(workspace.onFontsReady);
     expect(sub).toHaveBeenCalledTimes(1);
-    expect(() => sub.mock.calls[0]![0]()).not.toThrow();
+    for (const t of thumbsMade) t.invalidate.mockClear();
+    sub.mock.calls[0]![0]();
+    expect(thumbsMade.map((t) => t.invalidate.mock.calls)).toEqual([[[["p1", "p2", "p3"]]], [[["q1", "q2"]]]]);
     const stop = sub.mock.results[0]!.value as ReturnType<typeof vi.fn>;
     for (const d of disposers.splice(0)) d();
     expect(stop).toHaveBeenCalledTimes(1);
