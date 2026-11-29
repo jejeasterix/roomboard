@@ -607,9 +607,11 @@ impl<'a> Reader<'a> {
             show_grid: flag(&object, key::PAGE_SHOW_GRID),
             storages: OnceCell::new(),
         };
-        let mut page = Page::default();
-        page.curtain = curtain;
-        page.spotlight = spotlight;
+        let mut page = Page {
+            curtain,
+            spotlight,
+            ..Page::default()
+        };
         let mut backdrop = None;
         let mut list = self.children(&sheet, tree, &sheet.base, 1);
         for p in &mut list {
@@ -2727,10 +2729,7 @@ mod tests {
                 "page 1 : 1 rideau non lu".to_string()
             ]
         );
-        assert_eq!(
-            (pages[0].curtain.clone(), pages[0].spotlight.clone()),
-            (None, None)
-        );
+        assert_eq!((pages[0].curtain, pages[0].spotlight.clone()), (None, None));
     }
 
     fn sheet_with(f: impl FnOnce(Obj) -> Obj) -> Vec<(String, Vec<u8>)> {
@@ -2803,11 +2802,7 @@ mod tests {
                     .float_rect(PAGE_SPOT, 0.0, 0.0, 200.0, 200.0)
             }));
             assert_eq!(
-                (
-                    pages[0].curtain.clone(),
-                    pages[0].spotlight.clone(),
-                    warnings.len()
-                ),
+                (pages[0].curtain, pages[0].spotlight.clone(), warnings.len()),
                 (None, None, 0),
                 "27 = {t}"
             );
