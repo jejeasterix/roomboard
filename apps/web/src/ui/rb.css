@@ -554,7 +554,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-options-sec { display: grid; gap: 4px; min-inline-size: 0; }
 .rb-opt-head { display: flex; align-items: center; gap: 6px; inline-size: 100%; min-block-size: var(--rb-btn-size); padding: 0 4px; border: 0; border-radius: var(--rf-radius-lg); background: transparent; font: inherit; font-size: 14px; line-height: 20px; text-align: start; cursor: pointer; }
 .rb-opt-head:hover { background: var(--rf-gray-50); }
-.rb-opt-title { font-weight: 500; color: var(--rf-gray-800); }
+.rb-opt-title { flex: none; white-space: nowrap; font-weight: 500; color: var(--rf-gray-800); }
 .rb-opt-sum { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--rf-text-muted-aa); }
 .rb-opt-head > .rb-icon { flex: none; margin-inline-start: auto; color: var(--rf-navy-500); transition: transform 120ms; }
 .rb-opt-head[aria-expanded="true"] > .rb-icon { transform: rotate(180deg); }
@@ -586,6 +586,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-options .rb-radios[data-look="segment"] .rb-radio:not(:has(.rb-icon)) .rb-radio-label { font-size: 14px; line-height: 20px; text-align: center; white-space: normal; overflow-wrap: anywhere; }
 .rb-options .rb-radios[data-look="segment"] .rb-radio-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rb-options .rb-radios[data-look="segment"] .rb-radio:not(:has(.rb-icon)) .rb-radio-label { position: static; inline-size: auto; block-size: auto; clip-path: none; }
+/* OG91 : quatre mots par rangée (« Double », « Moyen ») ; la marge de 8 px coupait « Double » en gras au milieu du mot. */
+.rb-options .rb-radios:is([data-edit="lineSpacing"], [data-edit="paragraphSpacing"]) .rb-radio:not(:has(.rb-icon)) { padding-inline: 2px; }
 .rb-opacity { display: flex; align-items: center; gap: 8px; }
 /* DS5 : champ « Accepte » du tableau de tri, cible ≥ 44 px (G8). */
 .rb-options input[type="text"], .rb-options textarea { block-size: var(--rb-btn-m); box-sizing: border-box; padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-navy-500); }

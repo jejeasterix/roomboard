@@ -948,7 +948,7 @@ describe("OptionsPanel OG91 : espace entre les lignes et entre les paragraphes (
     expect(paras.map((b) => b.getAttribute("data-choice"))).toEqual(["0", "0.5", "1", "1.5"]);
     ["Aucun", "Petit", "Moyen", "Grand"].forEach((w, i) => expect(paras[i]!.textContent).toContain(w));
     expect(container.querySelector('[data-edit="lineSpacing"]')!.getAttribute("aria-label")).toBe("Espace entre les lignes");
-    expect(container.querySelector('[data-edit="paragraphSpacing"]')!.getAttribute("aria-label")).toBe("Espace entre les paragraphes");
+    expect(container.querySelector('[data-edit="paragraphSpacing"]')!.getAttribute("aria-label")).toBe("Espace entre paragraphes");
   });
   it("OG91 texte importé (1,2 ; 0,5 + 0,5) : aucune pastille d'interligne, « Moyen » en paragraphes ; un appui écrit la valeur", () => {
     const { container, calls } = mount({ tool: "select", selection: [imported()] });

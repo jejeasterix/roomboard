@@ -208,7 +208,7 @@ async function s2(browser, base, tmp) {
     await page.keyboard.press("Tab");
     if (await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, psel)) break;
   }
-  check(n < 6, `Tab : une pastille « Espace entre les paragraphes » atteinte en ${n + 1} Tab`);
+  check(n < 6, `Tab : une pastille « Espace entre paragraphes » atteinte en ${n + 1} Tab`);
   await page.keyboard.press("ArrowRight");
   await frames(page);
   check(await pressed(page, "paragraphSpacing", "0.5"), "flèche droite : « Petit » enfoncée");

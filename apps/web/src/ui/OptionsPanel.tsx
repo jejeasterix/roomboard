@@ -78,7 +78,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   fontSize: "Taille",
   textAlign: "Alignement du texte",
   lineSpacing: "Espace entre les lignes",
-  paragraphSpacing: "Espace entre les paragraphes",
+  paragraphSpacing: "Espace entre paragraphes",
   arrowType: "Type de flèche",
   arrowheads: "Pointes",
   opacity: "Transparence",
