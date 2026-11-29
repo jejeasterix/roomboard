@@ -335,11 +335,12 @@ describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
     cells: [{ row: "r", col: "a", text, fill: null, shade: null, spans: plainSpans(text), ...cell }],
   });
   const a0 = { row: 0, col: 0 };
-  it("cellInnerBox, cellTextFrame : la boîte part de la marge ; droite et bas restent TABLE_PADDING", () => {
-    expect(cellInnerBox(base({ inset }), a0)).toEqual({ x: 20, y: 30, w: 240 - 20 - TABLE_PADDING, h: 164 - 30 - TABLE_PADDING });
-    expect(cellTextFrame(base({ inset }), a0, 45)).toEqual({ x: 20, y: 30, w: 212, h: 126, ha: "left" });
-    expect(cellTextFrame(base({ inset, va: "bottom" }), a0, 45)).toMatchObject({ y: 30 + (126 - 45) });
-    expect(cellTextFrame(base({ inset, va: "middle" }), a0, 45)).toMatchObject({ y: 30 + (126 - 45) / 2 });
+  // m1 (relecture OH67) : le bas suit `cellHeight` (max(2 × TABLE_PADDING − haut, 0), 0 pour une marge haute de 30).
+  it("cellInnerBox, cellTextFrame : la boîte part de la marge ; droite TABLE_PADDING, bas max(2 × TABLE_PADDING − haut, 0)", () => {
+    expect(cellInnerBox(base({ inset }), a0)).toEqual({ x: 20, y: 30, w: 240 - 20 - TABLE_PADDING, h: 164 - 30 });
+    expect(cellTextFrame(base({ inset }), a0, 45)).toEqual({ x: 20, y: 30, w: 212, h: 134, ha: "left" });
+    expect(cellTextFrame(base({ inset, va: "bottom" }), a0, 45)).toMatchObject({ y: 30 + (134 - 45) });
+    expect(cellTextFrame(base({ inset, va: "middle" }), a0, 45)).toMatchObject({ y: 30 + (134 - 45) / 2 });
   });
   it("sans marge (absente) : la sortie d'aujourd'hui", () => {
     expect(cellInnerBox(base({}), a0)).toEqual({ x: TABLE_PADDING, y: TABLE_PADDING, w: 240 - 2 * TABLE_PADDING, h: 164 - 2 * TABLE_PADDING });

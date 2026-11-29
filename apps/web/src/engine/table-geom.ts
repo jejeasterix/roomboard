@@ -295,13 +295,18 @@ export function cellInset(t: TableData, c: Cell): CellInset {
 /** Largeur du texte dans une colonne de `colWidth` : moins la marge gauche et TABLE_PADDING à droite, 1 au moins. */
 const innerWidth = (colWidth: number, left = TABLE_PADDING): number => Math.max(1, colWidth - left - TABLE_PADDING);
 
+/** Marge du bas d'une case de marge haute `top` (m1 de la relecture OH67) : ce que `cellHeight` ajoute sous le texte,
+ *  max(2 × TABLE_PADDING − haut, 0) ; sans marge (8) : TABLE_PADDING. */
+export const insetBottom = (top: number): number => Math.max(0, 2 * TABLE_PADDING - top);
+
 /** Zone intérieure d'une cellule (de sa zone), repère local du tableau : coin après la marge gauche et haute (`cellInset`),
- *  largeur et hauteur moins ces marges et TABLE_PADDING à droite et en bas. */
+ *  largeur moins la gauche et TABLE_PADDING à droite, hauteur moins la haute et `insetBottom` : la boîte (découpe du
+ *  texte) contient le texte d'une ligne à sa hauteur exigée. */
 export interface CellBox { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 export function cellInnerBox(t: TableData, c: Cell): CellBox {
   const r = cellRect(t, c);
   const i = cellInset(t, c);
-  return { x: r.x0 + i.left, y: r.y0 + i.top, w: innerWidth(r.x1 - r.x0, i.left), h: Math.max(0, r.y1 - r.y0 - i.top - TABLE_PADDING) };
+  return { x: r.x0 + i.left, y: r.y0 + i.top, w: innerWidth(r.x1 - r.x0, i.left), h: Math.max(0, r.y1 - r.y0 - i.top - insetBottom(i.top)) };
 }
 
 /** Réglages d'une case (DS1) ; absents : gauche, haut, trait du tableau, fermé. */

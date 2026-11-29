@@ -12,7 +12,7 @@ import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
-import { TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
+import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
@@ -365,11 +365,13 @@ function tableFallback(o: BoardTable): BoardObject[] {
   };
   for (let r = 0; r <= nr; r++) for (let c = 0; c < nc; c++) if (!(r > 0 && same(r - 1, c, r, c))) line(xs[c]!, ys[r]!, xs[c + 1]!, ys[r]!);
   for (let c = 0; c <= nc; c++) for (let r = 0; r < nr; r++) if (!(c > 0 && same(r, c - 1, r, c))) line(xs[c]!, ys[r]!, xs[c]!, ys[r + 1]!);
+  // m2 (relecture OH67) : la marge du tableau, comme `cellInnerBox` ; absente : TABLE_PADDING.
+  const ins = o.inset ?? { left: TABLE_PADDING, top: TABLE_PADDING };
   for (const c of o.cells) {
     if (c.spans.length === 0) continue;
     const [x0, y0, x1, y1] = rect(c);
     out.push({
-      kind: "text", m: o.m, x: x0 + TABLE_PADDING, y: y0 + TABLE_PADDING, boxWidth: Math.max(1, x1 - x0 - 2 * TABLE_PADDING), boxHeight: Math.max(1, y1 - y0 - 2 * TABLE_PADDING),
+      kind: "text", m: o.m, x: x0 + ins.left, y: y0 + ins.top, boxWidth: Math.max(1, x1 - x0 - ins.left - TABLE_PADDING), boxHeight: Math.max(1, y1 - y0 - ins.top - insetBottom(ins.top)),
       size: o.size, color: c.spans[0]!.attrs.color ?? o.color, spans: c.spans, ...(c.ha !== undefined ? { align: c.ha } : {}),
     });
   }

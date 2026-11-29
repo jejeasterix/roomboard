@@ -10,7 +10,7 @@
 import type { Bounds, CellLink, Command, ElementView, LineSize, Matrix, TableElement } from "../../core/api";
 import { applyMatrix, invertMatrix } from "../../core/shapes";
 import type { GroupedView } from "../groups";
-import { acceptsDrop, cellContent, cellInnerBox, cellRect, contentBounds, linkedBoxes, mergeAt, requiredSizes, tableHitIn, TABLE_COL_WIDTH, TABLE_PADDING, TABLE_ROW_HEIGHT, type LinkedBox, type TableHit } from "../table-geom";
+import { acceptsDrop, cellContent, cellInnerBox, cellRect, contentBounds, linkedBoxes, mergeAt, requiredSizes, tableHitIn, TABLE_COL_WIDTH, TABLE_ROW_HEIGHT, type LinkedBox, type TableHit } from "../table-geom";
 import { fittedTextWidth, type Measure } from "../text-layout";
 import { transformBounds, translateMatrix } from "./handles";
 import type { ToolContext } from "./tool";
@@ -161,8 +161,9 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
     const link: CellLink = [hit.id, r.id, k.id];
     const mine: LinkedBox = { row: r.id, col: k.id, w: asked.x1 - asked.x0, h: asked.y1 - asked.y0 };
     const others = linkedBoxes(ctx.doc, ctx.page(), hit, measure, selection);
-    const corner = cellRect(hit.table, hit.cell);
-    const [tx, ty] = applyMatrix(hit.transform, corner.x0 + TABLE_PADDING, corner.y0 + TABLE_PADDING);
+    // m3 (relecture OH67) : coin de la boîte intérieure, qui suit la marge de la case (`cellInset`).
+    const corner = cellInnerBox(hit.table, hit.cell);
+    const [tx, ty] = applyMatrix(hit.transform, corner.x, corner.y);
     // T7 (S2) : mode rétrécir : la case ne change pas ; l'objet est réduit (échelle uniforme, jamais agrandi) à la boîte
     // intérieure de la case et posé à son coin haut-gauche. Tableau tourné : hors périmètre (cadrage § 7).
     if (hit.table.fit === "shrink") {

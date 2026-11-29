@@ -368,7 +368,9 @@ function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "ce
 /** T13 : marge d'un tableau, unités de page : médiane, sur les cases au début (gauche) puis en haut, de l'écart entre le
  *  bord de case et le début du texte, puis entre le haut de case et la première ligne de base moins CELL_TEXT_TOP ×
  *  taille ; 0 au moins, au centième ; aucune telle case, ou au-delà d'INSET_MAX : TABLE_PADDING (sortie d'avant, la
- *  garde tranche) ; égale à TABLE_PADDING des deux côtés : null. Une seule valeur par tableau : une ligne ajoutée garde l'aspect de ses voisines. */
+ *  garde tranche) ; égale à TABLE_PADDING des deux côtés : null. Une seule valeur par tableau, posée sur toutes ses cases
+ *  (`SetTableLook`) ; ensuite le cœur la recopie, dans la même étape, sur une ligne ou colonne insérée (depuis sa voisine)
+ *  et sur une case révélée par une défusion (depuis son ancre). */
 function insetOf(read: readonly { readonly vis: readonly (readonly PdfTextItem[])[]; readonly rect: Box; readonly ha?: string; readonly va?: string }[], s: number): CellInset | null {
   const lefts = read.filter((c) => c.ha === undefined).map((c) => (Math.min(...c.vis.flat().map((t) => t.x)) - c.rect[0]) * s);
   const tops = read.filter((c) => c.va === undefined).map((c) => {

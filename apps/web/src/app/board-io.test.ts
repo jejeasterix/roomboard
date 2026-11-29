@@ -4,6 +4,7 @@ import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
 import { applyMatrix } from "../core/shapes";
 import { BOARD_OBJECTS_MESSAGE } from "../platform/board-reader";
+import { TABLE_PADDING } from "../engine/table-geom";
 import { boardListOf, buildBoardDocument, decodeBoardList, encodeBoardList, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, mediaOf, type BoardListPage, type BoardObject } from "./board-io";
 
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
