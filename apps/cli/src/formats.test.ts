@@ -83,3 +83,9 @@ describe("FORMAT_LOTS (D9)", () => {
     }
   });
 });
+
+describe("FORMAT_LOTS : OH67", () => {
+  it("OH67 (D24) : la note .pdf dit que --pdf editable rend les tableaux à grille nette en tableaux", () => {
+    expect(formatRows().find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("tableaux à grille nette en tableaux");
+  });
+});
