@@ -154,8 +154,10 @@ export async function insertWorkbook(
     }
     const added = target.addPage?.(page) ?? null;
     if (added === null) return first;
-    page = added;
-    await insertTableGrid(target, g, null, 0, notify, label(g), { page, matrix: (w, h) => placement(w, h, center, room, 0) });
+    const done = await insertTableGrid(target, g, null, 0, notify, label(g), { page: added, matrix: (w, h) => placement(w, h, center, room, 0) });
+    // Tableau refusé : sa page, restée vide, est retirée ; les feuilles suivantes partent de la dernière page posée.
+    if (done === "failed") target.run({ type: "RemovePage", page: added });
+    else page = added;
   }
   return first;
 }

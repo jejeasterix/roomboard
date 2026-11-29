@@ -248,6 +248,32 @@ fn look_of(s: &calamine::Style) -> Option<Look> {
     (l != Look::default()).then_some(l)
 }
 
+/// Alignement d'Excel pour l'alignement « Standard » : nombres, dates et durées à droite, vrai/faux et erreurs au
+/// centre, texte à gauche (0).
+fn general_align(v: &DataRef<'_>) -> u8 {
+    match v {
+        DataRef::Int(_)
+        | DataRef::Float(_)
+        | DataRef::DateTime(_)
+        | DataRef::DateTimeIso(_)
+        | DataRef::DurationIso(_) => ALIGN_RIGHT,
+        DataRef::Bool(_) | DataRef::Error(_) => ALIGN_CENTER,
+        _ => 0,
+    }
+}
+
+/// Style d'une case et son alignement « Standard » appliqué à sa valeur (OG92).
+fn with_general(look: Option<Look>, general: bool, v: &DataRef<'_>) -> Option<Look> {
+    let align = if general { general_align(v) } else { 0 };
+    if align == 0 {
+        return look;
+    }
+    Some(Look {
+        align,
+        ..look.unwrap_or_default()
+    })
+}
+
 /// Case reçue : rang depuis la première ligne gardée, colonne absolue, texte (vide : case seulement stylée), style.
 struct Kept {
     off: u32,
@@ -266,8 +292,13 @@ struct Acc {
     max_col: u32,
     win_min: Option<u32>,
     kept: Vec<Kept>,
+    /// Cases vides stylées `(ligne, colonne, style)`, positions du fichier (OG92).
+    styled: Vec<(u32, u32, Look)>,
     cut_cells: bool,
 }
+
+/// Cases vides stylées gardées au plus : deux fenêtres de large sur 64 lignes.
+const MAX_STYLED: usize = (MAX_TABLE_LINES * MAX_TABLE_LINES * 2) as usize;
 
 impl Acc {
     fn new() -> Acc {
@@ -278,6 +309,7 @@ impl Acc {
             max_col: 0,
             win_min: None,
             kept: Vec::new(),
+            styled: Vec::new(),
             cut_cells: false,
         }
     }
@@ -315,20 +347,29 @@ impl Acc {
         });
     }
 
+    /// Case vide stylée : gardée à part, positions absolues, puis triée au `finish`. Avant la première valeur, seules
+    /// celles de la ligne en cours peuvent tomber dans le rectangle (sa première ligne) ; ensuite, celles des 64
+    /// lignes et des colonnes que la fenêtre peut encore couvrir, `MAX_STYLED` au plus.
     fn push_look(&mut self, r: u32, c: u32, look: Option<Look>) {
-        let (Some(look), Some(r0), Some(lo)) = (look, self.first_row, self.win_min) else {
+        let Some(look) = look else {
             return;
         };
-        let Some(off) = r.checked_sub(r0) else {
-            return;
-        };
-        if off < MAX_TABLE_LINES && c >= lo && c < lo + MAX_TABLE_LINES {
-            self.kept.push(Kept {
-                off,
-                col: c,
-                text: String::new(),
-                look: Some(look),
-            });
+        match (self.first_row, self.win_min) {
+            (Some(r0), Some(lo)) => {
+                let near = r.checked_sub(r0).is_some_and(|o| o < MAX_TABLE_LINES)
+                    && c + MAX_TABLE_LINES > lo;
+                if near && self.styled.len() < MAX_STYLED {
+                    self.styled.push((r, c, look));
+                }
+            }
+            _ => {
+                if self.styled.last().is_some_and(|s| s.0 != r) {
+                    self.styled.clear();
+                }
+                if self.styled.len() < MAX_STYLED {
+                    self.styled.push((r, c, look));
+                }
+            }
         }
     }
 
@@ -341,6 +382,11 @@ impl Acc {
         let cols = values().map(|k| k.col - c0).max().unwrap_or(0) + 1;
         let mut cells = vec![String::new(); (rows * cols) as usize];
         let mut looks: std::collections::BTreeMap<u32, Look> = std::collections::BTreeMap::new();
+        for &(r, c, look) in &self.styled {
+            if r >= r0 && r - r0 < rows && c >= c0 && c - c0 < cols {
+                looks.insert((r - r0) * cols + (c - c0), look);
+            }
+        }
         for k in self.kept {
             if k.off >= rows || k.col - c0 >= cols {
                 continue;
@@ -349,6 +395,7 @@ impl Acc {
             if !k.text.is_empty() {
                 cells[at as usize] = k.text;
             }
+            // La case du texte décide de son style (une case vide stylée au même rang ne vient que d'un fichier faux).
             match k.look {
                 Some(l) => looks.insert(at, l),
                 None => looks.remove(&at),
@@ -458,20 +505,25 @@ fn read_xlsx_sheet(
     let mut acc = Acc::new();
     {
         let mut reader = wb.worksheet_cells_reader(name).map_err(unreadable)?;
-        let mut cache: Vec<Option<Option<Look>>> = vec![None; reader.styles().len()];
+        // Par style : `Look` gardé et alignement « Standard » (aucun alignement horizontal choisi).
+        let mut cache: Vec<Option<(Option<Look>, bool)>> = vec![None; reader.styles().len()];
         while let Some((cell, style)) = reader.next_cell_with_style_id().map_err(unreadable)? {
             let (r, c) = cell.get_position();
             let text = value_text(cell.get_value());
-            let look = match cache.get(style) {
+            let (look, general) = match cache.get(style) {
                 Some(Some(l)) => *l,
                 Some(None) => {
-                    let l = reader.styles().get(style).and_then(look_of);
+                    let st = reader.styles().get(style);
+                    let general = st
+                        .and_then(|x| x.alignment.as_ref())
+                        .is_none_or(|a| a.horizontal == calamine::HorizontalAlignment::General);
+                    let l = (st.and_then(look_of), general);
                     cache[style] = Some(l);
                     l
                 }
-                None => None,
+                None => (None, true),
             };
-            acc.push(r, c, text, look);
+            acc.push(r, c, text, with_general(look, general, cell.get_value()));
         }
     }
     let mut sheet = acc.finish(name, &merges)?;
@@ -515,8 +567,14 @@ fn range_sheet(
     let mut acc = Acc::new();
     let (sr, sc) = range.start().unwrap_or((0, 0));
     for (r, c, v) in range.used_cells() {
-        let text = value_text(&data_ref(v));
-        acc.push(sr + r as u32, sc + c as u32, text, None);
+        let v = data_ref(v);
+        let text = value_text(&v);
+        acc.push(
+            sr + r as u32,
+            sc + c as u32,
+            text,
+            with_general(None, true, &v),
+        );
     }
     acc.finish(name, merges)
 }
@@ -532,9 +590,60 @@ fn read_xls(bytes: &[u8]) -> Result<Book, SheetError> {
     })
 }
 
+/// Cases pleines qu'un `.ods` peut déclarer (répétitions comprises) avant d'être refusé : `calamine` développe chaque
+/// répétition en mémoire (jusqu'à 100 M de cases), un fichier de quelques octets pourrait y réserver des Go.
+pub const MAX_ODS_CELLS: u64 = 4_000_000;
+
+/// Garde d'un `.ods` (OG92) : garde ZIP, puis `content.xml` lu en flux, sans rien garder : somme, pour chaque case
+/// valuée (`office:value-type`), de ses répétitions de colonne × celles de sa ligne ; au-delà de `MAX_ODS_CELLS`,
+/// `TooBig`. Les répétitions de cases vides (fin de feuille d'un tableur) ne comptent pas.
+fn ods_guard(bytes: &[u8]) -> Result<(), SheetError> {
+    use quick_xml::events::Event;
+    guard(bytes)?;
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(unreadable)?;
+    let part = zip.by_name("content.xml").map_err(unreadable)?;
+    let mut reader = quick_xml::Reader::from_reader(std::io::BufReader::new(part));
+    let mut buf = Vec::new();
+    let repeat = |e: &quick_xml::events::BytesStart<'_>, key: &str| -> (u64, bool) {
+        let mut n = 1u64;
+        let mut valued = false;
+        for a in e.attributes().flatten() {
+            let k = a.key.as_ref();
+            if k == key {
+                n = a.value.parse().unwrap_or(1);
+            } else if k == "office:value-type" {
+                valued = true;
+            }
+        }
+        (n.max(1), valued)
+    };
+    let (mut rows, mut total) = (1u64, 0u64);
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e) | Event::Empty(e)) => match e.name().as_ref() {
+                "table:table-row" => rows = repeat(&e, "table:number-rows-repeated").0,
+                "table:table-cell" => {
+                    let (cols, valued) = repeat(&e, "table:number-columns-repeated");
+                    if valued {
+                        total = total.saturating_add(rows.saturating_mul(cols));
+                        if total > MAX_ODS_CELLS {
+                            return Err(SheetError::TooBig);
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) => return Ok(()),
+            Err(e) => return Err(unreadable(e)),
+            _ => {}
+        }
+    }
+}
+
 /// `.ods` (OpenDocument) en valeurs (OG92) ; `calamine` n'y lit pas les fusions.
 fn read_ods(bytes: &[u8]) -> Result<Book, SheetError> {
-    guard(bytes)?;
+    ods_guard(bytes)?;
     let mut wb: calamine::Ods<_> = calamine::Ods::new(Cursor::new(bytes)).map_err(unreadable)?;
     let names = visible_sheets(wb.sheets_metadata());
     collect(&names, |name| {
@@ -546,7 +655,7 @@ fn read_ods(bytes: &[u8]) -> Result<Book, SheetError> {
 /// En-tête d'un fichier composé (CFB) : `.xls`.
 const CFB_MAGIC: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
-/// ZIP d'OpenDocument : entrée `mimetype` d'un classeur, ou `content.xml` sans `xl/`.
+/// ZIP d'OpenDocument : entrée `mimetype` d'un classeur.
 fn is_ods(bytes: &[u8]) -> bool {
     let Ok(mut zip) = zip::ZipArchive::new(Cursor::new(bytes)) else {
         return false;
@@ -834,8 +943,18 @@ mod tests {
     #[test]
     fn cell_looks_are_read_and_mapped() {
         let data = [
-            row(1, &[styled("A1", "Titre", 1), blank("B1", 2), styled("C1", "x", 4)]),
-            row(2, &[styled("A2", "a", 5), styled("B2", "b", 3), blank("H2", 2)]),
+            row(
+                1,
+                &[
+                    styled("A1", "Titre", 1),
+                    blank("B1", 2),
+                    styled("C1", "x", 4),
+                ],
+            ),
+            row(
+                2,
+                &[styled("A2", "a", 5), styled("B2", "b", 3), blank("H2", 2)],
+            ),
         ]
         .concat();
         let bytes = xlsx_with(
@@ -881,7 +1000,10 @@ mod tests {
     /// OG92 : largeurs de `<cols>` et largeur par défaut de `<sheetFormatPr>` en pixels, pour les colonnes gardées.
     #[test]
     fn column_widths_are_read_in_pixels() {
-        let data = row(1, &[inline("B1", "b"), inline("C1", "c"), inline("E1", "e")]);
+        let data = row(
+            1,
+            &[inline("B1", "b"), inline("C1", "c"), inline("E1", "e")],
+        );
         let head = r#"<sheetFormatPr defaultColWidth="10.7109375"/><cols><col min="1" max="2" width="20.7109375" customWidth="1"/><col min="4" max="5" width="3.7109375" customWidth="1"/></cols>"#;
         let bytes = xlsx_with(
             &[Ws {
@@ -898,7 +1020,11 @@ mod tests {
         assert_eq!((s.first_col, s.cols), (1, 4));
         assert_eq!(s.widths, vec![145.0, 75.0, 26.0, 26.0]);
         let plain = read_first_sheet(&one(row(1, &[inline("A1", "a")]), &[])).expect("lecture");
-        assert_eq!(plain.widths, vec![64.0], "sans <cols> : largeur d'Excel par défaut");
+        assert_eq!(
+            plain.widths,
+            vec![64.0],
+            "sans <cols> : largeur d'Excel par défaut"
+        );
     }
 
     fn named(name: &str, hidden: bool, data: String) -> Ws<'_> {
@@ -924,7 +1050,10 @@ mod tests {
         );
         let b = read_book(&bytes).expect("lecture");
         assert_eq!(
-            b.sheets.iter().map(|s| (s.name.as_str(), s.cells[0].as_str())).collect::<Vec<_>>(),
+            b.sheets
+                .iter()
+                .map(|s| (s.name.as_str(), s.cells[0].as_str()))
+                .collect::<Vec<_>>(),
             vec![("Notes", "n"), ("Absences", "a")]
         );
         assert_eq!((b.source_sheets, b.cut_sheets), (3, false));
@@ -939,19 +1068,30 @@ mod tests {
             .map(|n| named(n, false, row(1, &[inline("A1", n)])))
             .collect();
         let b = read_book(&xlsx(&sheets, &[])).expect("lecture");
-        assert_eq!((b.sheets.len(), b.source_sheets, b.cut_sheets), (MAX_SHEETS, 22, true));
+        assert_eq!(
+            (b.sheets.len(), b.source_sheets, b.cut_sheets),
+            (MAX_SHEETS, 22, true)
+        );
         assert_eq!(b.sheets[19].name, "F20");
     }
 
     /// OG92 : toutes les feuilles vides : « le classeur est vide ».
     #[test]
     fn a_book_of_empty_sheets_is_empty() {
-        let bytes = xlsx(&[named("A", false, String::new()), named("B", false, String::new())], &[]);
+        let bytes = xlsx(
+            &[
+                named("A", false, String::new()),
+                named("B", false, String::new()),
+            ],
+            &[],
+        );
         assert_eq!(read_book(&bytes), Err(SheetError::Empty));
     }
 
     fn fixtures(name: &str) -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name)
     }
 
     /// Styles de `tableur.xlsx` : xf 1 titre gras centré sur fond bleu, xf 2 en-tête gras sur fond jaune, xf 3 date,
@@ -962,10 +1102,38 @@ mod tests {
     /// avec sa valeur en cache, colonnes de largeurs différentes), « Absences », une feuille cachée.
     fn tableur() -> Vec<u8> {
         let notes = [
-            row(1, &[styled("A1", "Relevé de notes", 1), blank("B1", 1), blank("C1", 1)]),
-            row(2, &[styled("A2", "Élève", 2), styled("B2", "Note", 2), styled("C2", "Date", 2)]),
-            row(3, &[inline("A3", "Alice"), num("B3", "15.5", 0), num("C3", "46346", 3)]),
-            row(4, &[inline("A4", "Bruno"), num("B4", "9", 4), num("C4", "46347", 3)]),
+            row(
+                1,
+                &[
+                    styled("A1", "Relevé de notes", 1),
+                    blank("B1", 1),
+                    blank("C1", 1),
+                ],
+            ),
+            row(
+                2,
+                &[
+                    styled("A2", "Élève", 2),
+                    styled("B2", "Note", 2),
+                    styled("C2", "Date", 2),
+                ],
+            ),
+            row(
+                3,
+                &[
+                    inline("A3", "Alice"),
+                    num("B3", "15.5", 0),
+                    num("C3", "46346", 3),
+                ],
+            ),
+            row(
+                4,
+                &[
+                    inline("A4", "Bruno"),
+                    num("B4", "9", 4),
+                    num("C4", "46347", 3),
+                ],
+            ),
             row(
                 5,
                 &[
@@ -1008,9 +1176,13 @@ mod tests {
         if std::env::var("ROOMBOARD_REGENERER_FIXTURES").as_deref() == Ok("1") {
             std::fs::write(fixtures("tableur.xlsx"), tableur()).expect("écriture");
         }
-        let xlsx = read_book(&std::fs::read(fixtures("tableur.xlsx")).expect("tableur.xlsx")).expect("xlsx");
+        let xlsx = read_book(&std::fs::read(fixtures("tableur.xlsx")).expect("tableur.xlsx"))
+            .expect("xlsx");
         assert_eq!(
-            xlsx.sheets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            xlsx.sheets
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["Notes", "Absences"]
         );
         let notes = &xlsx.sheets[0];
@@ -1020,7 +1192,10 @@ mod tests {
         assert!(notes.looks.iter().any(|l| l.look.bold));
         assert_eq!(notes.merges, vec![[0, 0, 1, 3]]);
         assert_eq!(notes.widths.len(), notes.cols as usize);
-        assert!(notes.widths[0] > notes.widths[1], "première colonne plus large");
+        assert!(
+            notes.widths[0] > notes.widths[1],
+            "première colonne plus large"
+        );
         for f in ["tableur.xls", "tableur.ods"] {
             let b = read_book(&std::fs::read(fixtures(f)).expect(f)).expect(f);
             assert_eq!(
@@ -1029,8 +1204,134 @@ mod tests {
                 "{f}"
             );
             assert_eq!(b.sheets[0].cells, notes.cells, "{f} : mêmes valeurs");
-            assert!(b.sheets[0].looks.is_empty(), "{f} : en valeurs");
+            assert!(
+                b.sheets[0]
+                    .looks
+                    .iter()
+                    .all(|l| l.look.fill.is_none() && !l.look.bold),
+                "{f} : en valeurs, sans fond ni gras"
+            );
         }
+    }
+
+    /// OG92 (relecture) : case vide stylée à gauche de la première valeur (coin d'un emploi du temps) ou à gauche de la
+    /// fenêtre ouverte : son fond est gardé.
+    #[test]
+    fn empty_styled_cells_left_of_the_values_keep_their_fill() {
+        let data = [
+            row(
+                1,
+                &[
+                    blank("A1", 2),
+                    styled("B1", "Lundi", 0),
+                    styled("C1", "Mardi", 0),
+                ],
+            ),
+            row(2, &[styled("A2", "Matin", 0)]),
+        ]
+        .concat();
+        let s = read_first_sheet(&xlsx_with(
+            &[named("E", false, data)],
+            &[],
+            LOOK_STYLES,
+            &[],
+        ))
+        .expect("coin");
+        assert_eq!((s.rows, s.cols, s.cells[0].as_str()), (2, 3, ""));
+        assert_eq!(
+            s.looks.first().map(|l| (l.at, l.look.fill)),
+            Some((0, Some(0xddebf7)))
+        );
+        let data = [
+            row(1, &[styled("B1", "Titre", 0)]),
+            row(2, &[blank("A2", 2)]),
+            row(3, &[styled("A3", "y", 0)]),
+        ]
+        .concat();
+        let s = read_first_sheet(&xlsx_with(
+            &[named("G", false, data)],
+            &[],
+            LOOK_STYLES,
+            &[],
+        ))
+        .expect("gauche");
+        assert_eq!((s.rows, s.cols), (3, 2));
+        assert!(
+            s.looks
+                .iter()
+                .any(|l| l.at == 2 && l.look.fill == Some(0xddebf7)),
+            "{:?}",
+            s.looks
+        );
+    }
+
+    /// OG92 (relecture) : nombres et dates à droite, vrai/faux au centre quand l'alignement est « Standard » ; un
+    /// alignement choisi l'emporte.
+    #[test]
+    fn general_alignment_follows_the_value() {
+        let data = row(
+            1,
+            &[
+                inline("A1", "t"),
+                num("B1", "4", 0),
+                num("C1", "46346", 1),
+                r#"<c r="D1" t="b"><v>1</v></c>"#.to_string(),
+                r#"<c r="E1" s="3"><v>5</v></c>"#.to_string(),
+            ],
+        );
+        let s = read_first_sheet(&xlsx_with(
+            &[named("A", false, data)],
+            &[],
+            LOOK_STYLES,
+            &[],
+        ))
+        .expect("lecture");
+        let at = |i: u32| s.looks.iter().find(|l| l.at == i).map(|l| l.look.align);
+        // C1 : nombre au style 1 (centré choisi) : le choix l'emporte sur « Standard ».
+        assert_eq!(
+            [at(0), at(1), at(2), at(3), at(4)],
+            [
+                None,
+                Some(ALIGN_RIGHT),
+                Some(ALIGN_CENTER),
+                Some(ALIGN_CENTER),
+                Some(ALIGN_RIGHT)
+            ]
+        );
+    }
+
+    /// `.ods` minimal dont `content.xml` est donné.
+    fn ods(content: &str) -> Vec<u8> {
+        let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        w.start_file("mimetype", stored).expect("entrée");
+        w.write_all(b"application/vnd.oasis.opendocument.spreadsheet")
+            .expect("écriture");
+        w.start_file("META-INF/manifest.xml", SimpleFileOptions::default())
+            .expect("entrée");
+        w.write_all(br#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>"#).expect("écriture");
+        w.start_file("content.xml", SimpleFileOptions::default())
+            .expect("entrée");
+        w.write_all(content.as_bytes()).expect("écriture");
+        w.finish().expect("fin").into_inner()
+    }
+
+    /// OG92 (relecture) : `.ods` de quelques octets qui déclare des millions de cases répétées : « trop gros », avant
+    /// que `calamine` ne les développe ; répétitions de cases vides (fin de feuille) : lu.
+    #[test]
+    fn ods_with_millions_of_repeated_cells_is_too_big() {
+        const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="F">"#;
+        const TAIL: &str =
+            "</table:table></office:spreadsheet></office:body></office:document-content>";
+        let bomb = format!(
+            r#"{HEAD}<table:table-row table:number-rows-repeated="10000"><table:table-cell table:number-columns-repeated="1000" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell></table:table-row>{TAIL}"#
+        );
+        assert_eq!(read_book(&ods(&bomb)), Err(SheetError::TooBig));
+        let tail = format!(
+            r#"{HEAD}<table:table-row><table:table-cell office:value-type="string"><text:p>a</text:p></table:table-cell></table:table-row><table:table-row table:number-rows-repeated="1048575"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>{TAIL}"#
+        );
+        let b = read_book(&ods(&tail)).expect("fin de feuille vide");
+        assert_eq!(b.sheets[0].cells, vec!["a"]);
     }
 
     /// F24, HB-8, HB-17 : nombres à virgule et 15 chiffres, dates françaises (1900 et 1904), heures, durées, booléens,

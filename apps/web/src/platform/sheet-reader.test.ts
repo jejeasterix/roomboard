@@ -104,7 +104,7 @@ describe("classeur entier (OG92)", () => {
   it("isTableGrid : styles, largeurs, noms et feuilles suivantes de forme fausse refusés", () => {
     for (const bad of [
       { ...G, name: 3 }, { ...G, widths: [1, Number.NaN] }, { ...G, widths: [1] }, { ...G, looks: [{ at: 2 }] }, { ...G, looks: [{ at: 0, fill: "rouge vif" }] },
-      { ...G, looks: [{ at: 0, ha: "left" }] }, { ...G, next: [{ rows: 1 }] }, { ...G, next: [{ ...G, next: [G] }] }, { ...G, sourceSheets: -1 },
+      { ...G, looks: [{ at: 0, ha: "left" }] }, { ...G, looks: [{ at: 0 }, { at: 0, bold: true }] }, { ...G, next: [{ rows: 1 }] }, { ...G, next: [{ ...G, next: [G] }] }, { ...G, sourceSheets: -1 },
     ]) {
       expect(isTableGrid(bad), JSON.stringify(bad)).toBe(false);
     }

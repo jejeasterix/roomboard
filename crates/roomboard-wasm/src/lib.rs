@@ -2991,7 +2991,6 @@ fn imported_looks(
         .collect()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4692,23 +4691,43 @@ mod tests {
         let c = run(
             &mut d,
             &[0, BOLD | CENTER, 1, 0],
-            ["#ffeeaa", "#c00000", "#ddebf7", ""].map(String::from).to_vec(),
+            ["#ffeeaa", "#c00000", "#ddebf7", ""]
+                .map(String::from)
+                .to_vec(),
         )
         .expect("import");
         let t = table_of(&d, &c.ids[0]);
-        assert_eq!(t.cols.iter().map(|c| c.width).collect::<Vec<_>>(), vec![300.0, 120.0]);
+        assert_eq!(
+            t.cols.iter().map(|c| c.width).collect::<Vec<_>>(),
+            vec![300.0, 120.0]
+        );
         let title = &t.cells[0];
-        assert_eq!((title.fill.as_deref(), title.ha.as_deref()), (Some("#ffeeaa"), Some("center")));
+        assert_eq!(
+            (title.fill.as_deref(), title.ha.as_deref()),
+            (Some("#ffeeaa"), Some("center"))
+        );
         assert!(title.spans[0].attrs.bold);
         assert_eq!(title.spans[0].attrs.color.as_deref(), Some("#c00000"));
         assert_eq!(t.cells[1].fill.as_deref(), Some("#ddebf7"));
         for (what, flags, colors) in [
             ("paire incomplète", vec![0], vec![String::new()]),
             ("couleurs manquantes", vec![0, 0], vec![]),
-            ("drapeau inconnu", vec![0, 32], vec![String::new(), String::new()]),
-            ("centré et à droite", vec![0, CENTER | RIGHT], vec![String::new(), String::new()]),
+            (
+                "drapeau inconnu",
+                vec![0, 32],
+                vec![String::new(), String::new()],
+            ),
+            (
+                "centré et à droite",
+                vec![0, CENTER | RIGHT],
+                vec![String::new(), String::new()],
+            ),
         ] {
-            assert_eq!(run(&mut d, &flags, colors).err(), Some(CommandError::BadTable), "{what}");
+            assert_eq!(
+                run(&mut d, &flags, colors).err(),
+                Some(CommandError::BadTable),
+                "{what}"
+            );
         }
     }
 

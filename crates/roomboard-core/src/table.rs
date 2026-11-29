@@ -12,8 +12,8 @@
 use std::collections::{HashMap, HashSet};
 
 use yrs::{
-    Any, Array, ArrayPrelim, ArrayRef, GetString, In, Map, MapPrelim, MapRef, Out, ReadTxn,
-    Text, TextPrelim, TextRef, TransactionMut,
+    Any, Array, ArrayPrelim, ArrayRef, GetString, In, Map, MapPrelim, MapRef, Out, ReadTxn, Text,
+    TextPrelim, TextRef, TransactionMut,
 };
 
 use crate::commands::{valid_matrix, Change, CommandError};
@@ -1935,7 +1935,10 @@ pub(crate) mod tests {
         assert!(title.spans[0].attrs.bold);
         assert_eq!(title.spans[0].attrs.color.as_deref(), Some("#c00000"));
         let empty = by(0, 1).expect("case vide au fond écrite");
-        assert_eq!((empty.text.as_str(), empty.fill.as_deref()), ("", Some("#ddebf7")));
+        assert_eq!(
+            (empty.text.as_str(), empty.fill.as_deref()),
+            ("", Some("#ddebf7"))
+        );
         let b = by(1, 1).expect("b");
         assert!(b.spans[0].attrs.italic && b.spans[0].attrs.underline && !b.spans[0].attrs.bold);
         assert!(by(1, 0).expect("a").spans[0].attrs == crate::rich_text::SpanAttrs::default());
@@ -1984,7 +1987,10 @@ pub(crate) mod tests {
             ("fond invalide", imp(vec![], vec![bad_fill])),
             ("couleur invalide", imp(vec![], vec![bad_color])),
             ("alignement par défaut écrit", imp(vec![], vec![bad_ha])),
-            ("deux styles pour une case", imp(vec![], vec![look(1), look(1)])),
+            (
+                "deux styles pour une case",
+                imp(vec![], vec![look(1), look(1)]),
+            ),
         ] {
             assert_eq!(d.apply(c), Err(CommandError::BadTable), "{what}");
         }

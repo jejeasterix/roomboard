@@ -807,6 +807,8 @@ class WasmCoreDocument implements CoreDocument {
       case "ReorderTableLines":
         return toChange(this.d.reorder_table_lines(cmd.id, cmd.axis === "row", [...cmd.order]));
       case "ImportTable":
+        // OG92 : couleur vide ou alignement non écrit refusés comme le faux cœur (`""` vaut « aucun » à plat).
+        if ((cmd.looks ?? []).some((l) => l.fill === "" || l.color === "" || (l.ha !== undefined && l.ha !== "center" && l.ha !== "right"))) throw new Error(TABLE_MESSAGE);
         return toChange(
           this.d.import_table(
             cmd.page,

@@ -121,6 +121,14 @@ describe("classeur fidèle (OG92)", () => {
     expect((t.cmds[1] as Import).matrix).toEqual([1, 0, 0, 1, 960 - 240, 540 - 64]);
   });
 
+  it("tableau d'une feuille suivante refusé : sa page vide est retirée", async () => {
+    const t = fakeTarget({ pages: true });
+    const run = t.target.run;
+    const target = { ...t.target, run: (cmd: Command) => (cmd.type === "ImportTable" && cmd.page === "p2" ? (t.cmds.push(cmd), null) : run(cmd)) };
+    await insertWorkbook(target, grid({ name: "A", next: [grid({ name: "B" })] }), null, 0, vi.fn(async () => undefined), "t.xlsx");
+    expect(t.cmds.map((c) => c.type)).toEqual(["ImportTable", "ImportTable", "RemovePage"]);
+  });
+
   it("feuilles au-delà de 20 : un message ; sans pages possibles (collage, cible ancienne) : la première seule, avec un message", async () => {
     const notify = vi.fn(async (_m: string) => undefined);
     const t = fakeTarget({ pages: true });

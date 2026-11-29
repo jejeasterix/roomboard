@@ -2066,7 +2066,7 @@ describe.each(c10bFactories)("contrat C10b : $name", ({ f }) => {
     for (const over of [
       { colWidths: [240] }, { colWidths: [240, 0] }, { colWidths: [240, Number.NaN] }, { colWidths: [240, 4e38] },
       { looks: [{ at: 4 }] }, { looks: [{ at: 0, fill: "pas une couleur" }] }, { looks: [{ at: 0, color: "#12" }] },
-      { looks: [{ at: 1 }, { at: 1 }] },
+      { looks: [{ at: 1 }, { at: 1 }] }, { looks: [{ at: 0, fill: "" }] }, { looks: [{ at: 0, color: "" }] }, { looks: [{ at: 0, ha: "left" }] },
     ] as Partial<Imp>[]) {
       unchanged(d, () => expect(messageOf(() => d.apply({ ...ok, ...over }))).toBe(TABLE_MESSAGE));
     }

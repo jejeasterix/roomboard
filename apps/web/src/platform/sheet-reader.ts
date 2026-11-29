@@ -136,7 +136,7 @@ export function isTableGrid(v: unknown, nested = false): v is TableGrid {
   return (
     optional(g["name"], (x) => typeof x === "string") &&
     optional(g["widths"], (w) => Array.isArray(w) && w.length === g["cols"] && w.every((x) => typeof x === "number" && Number.isFinite(x) && x >= 0)) &&
-    optional(g["looks"], (ls) => Array.isArray(ls) && ls.every(isLook(n))) &&
+    optional(g["looks"], (ls) => Array.isArray(ls) && ls.every(isLook(n)) && new Set(ls.map((l) => (l as { at: number }).at)).size === ls.length) &&
     optional(g["sourceSheets"], isCount) &&
     optional(g["next"], (ns) => !nested && Array.isArray(ns) && ns.every((x) => isTableGrid(x, true)))
   );

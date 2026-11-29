@@ -61,9 +61,7 @@ fn each_element(xml: &str, name: &str, mut f: impl FnMut(&BytesStart<'_>)) {
     let mut reader = Reader::from_str(xml);
     loop {
         match reader.read_event() {
-            Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == name => {
-                f(&e)
-            }
+            Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == name => f(&e),
             Ok(Event::Eof) | Err(_) => return,
             _ => {}
         }
@@ -153,7 +151,8 @@ pub fn read_col_widths(bytes: &[u8], sheet: &str) -> Option<ColWidths> {
                 "col" => {
                     let n = |k: &str| attr(&e, k).and_then(|v| v.parse::<u32>().ok());
                     let w = attr(&e, "width").and_then(|w| w.parse::<f64>().ok());
-                    if let (Some(lo), Some(hi), Some(px)) = (n("min"), n("max"), w.and_then(px_of)) {
+                    if let (Some(lo), Some(hi), Some(px)) = (n("min"), n("max"), w.and_then(px_of))
+                    {
                         if lo >= 1 && hi >= lo {
                             out.ranges.push((lo - 1, hi - 1, px));
                         }
@@ -176,9 +175,15 @@ mod tests {
 
     #[test]
     fn join_resolves_relative_absolute_and_parent_paths() {
-        assert_eq!(join("xl/", "worksheets/sheet1.xml"), "xl/worksheets/sheet1.xml");
+        assert_eq!(
+            join("xl/", "worksheets/sheet1.xml"),
+            "xl/worksheets/sheet1.xml"
+        );
         assert_eq!(join("xl/", "/xl/worksheets/s.xml"), "xl/worksheets/s.xml");
-        assert_eq!(join("xl/sub/", "../worksheets/s.xml"), "xl/worksheets/s.xml");
+        assert_eq!(
+            join("xl/sub/", "../worksheets/s.xml"),
+            "xl/worksheets/s.xml"
+        );
         assert_eq!(join("", "xl/workbook.xml"), "xl/workbook.xml");
     }
 
@@ -191,7 +196,10 @@ mod tests {
             ranges: vec![(0, 0, 140.0), (2, 4, 30.0)],
             default_px: 64.0,
         };
-        assert_eq!([w.px(0), w.px(1), w.px(3), w.px(9)], [140.0, 64.0, 30.0, 64.0]);
+        assert_eq!(
+            [w.px(0), w.px(1), w.px(3), w.px(9)],
+            [140.0, 64.0, 30.0, 64.0]
+        );
     }
 
     #[test]

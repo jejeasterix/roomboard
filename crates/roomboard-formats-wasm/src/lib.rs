@@ -715,20 +715,29 @@ mod tests {
             "../../roomboard-formats/tests/fixtures/tableur.xlsx"
         ))
         .expect("lecture");
-        assert_eq!((r.count(), r.source_sheets(), r.cut_sheets()), (2, 2, false));
+        assert_eq!(
+            (r.count(), r.source_sheets(), r.cut_sheets()),
+            (2, 2, false)
+        );
         assert_eq!((r.name(), r.rows(), r.cols()), ("Notes".to_string(), 5, 3));
         assert_eq!(r.widths(), vec![159.0, 75.0, 103.0]);
         let looks = r.looks();
         assert_eq!(&looks[0..4], &[0, 1 | 8, LOOK_COLOR_SET | 0xddebf7, 0]);
         r.select(1);
-        assert_eq!((r.name(), r.cells()[1].clone()), ("Absences".to_string(), "Absences".to_string()));
+        assert_eq!(
+            (r.name(), r.cells()[1].clone()),
+            ("Absences".to_string(), "Absences".to_string())
+        );
         r.select(9);
         assert_eq!(r.name(), "Absences");
         let x = SheetReader::open_inner(include_bytes!(
             "../../roomboard-formats/tests/fixtures/tableur.xls"
         ))
         .expect("xls");
-        assert_eq!((x.count(), x.looks().len(), x.cells()[0].clone()), (2, 0, "Relevé de notes".to_string()));
+        assert_eq!(
+            (x.count(), x.looks().len(), x.cells()[0].clone()),
+            (2, 0, "Relevé de notes".to_string())
+        );
     }
 
     /// OG23 (T10) : 3 × 1 blanc, rouge, blanc ; départ (2, 0) : seul le pixel de droite s'efface.
