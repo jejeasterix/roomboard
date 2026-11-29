@@ -134,6 +134,16 @@ export interface RichLine {
   readonly size: number;
 }
 
+/** OH46 (#7, H5) : taille affichée d'un exposant ou d'un indice (multiple de la taille nominale), montée de la ligne de
+ *  base d'un exposant et descente d'un indice (multiples de la taille nominale). */
+export const SCRIPT_SCALE = 0.62;
+export const SUPER_RISE = 0.36;
+export const SUB_DROP = 0.16;
+
+/** Taille mesurée et dessinée d'un segment : la seule que lisent `widthOf`, `toLine`, `offsetAt`, `paintText` et la zone
+ *  de saisie. La hauteur de ligne et le décalage de ligne de base restent sur `size` (nominale). */
+export const shownSize = (s: SegmentStyle): number => (s.script === null ? s.size : s.size * SCRIPT_SCALE);
+
 export const styleOf = (attrs: TextAttrs, base: { readonly size: number }): SegmentStyle => ({
   size: attrs.size ?? base.size,
   bold: attrs.bold === true,
@@ -184,7 +194,7 @@ function trimEnd(pieces: readonly Piece[]): Piece[] {
 }
 
 const widthOf = (pieces: readonly Piece[], measure: Measure): number =>
-  pieces.reduce((w, p) => w + measure(p.text, p.style.size, faceOf(p.style)), 0);
+  pieces.reduce((w, p) => w + measure(p.text, shownSize(p.style), faceOf(p.style)), 0);
 
 const graphemePieces = (pieces: readonly Piece[]): Piece[] => pieces.flatMap((p) => graphemes(p.text).map((g) => ({ text: g, style: p.style })));
 
@@ -262,7 +272,7 @@ function breakParagraph(pieces: readonly Piece[], boxWidth: number, measure: Mea
 function toLine(pieces: readonly Piece[], top: number, emptySize: number, measure: Measure, lineHeight: number, extra?: readonly number[]): RichLine {
   let x = 0;
   const segments = pieces.map((p, i): RichSegment => {
-    const width = measure(p.text, p.style.size, faceOf(p.style)) + (extra?.[i] ?? 0);
+    const width = measure(p.text, shownSize(p.style), faceOf(p.style)) + (extra?.[i] ?? 0);
     const s = { text: p.text, style: p.style, x, width };
     x += width;
     return s;
@@ -373,11 +383,12 @@ export function offsetAt(spans: readonly TextSpan[], base: { readonly size: numb
     let at = start;
     for (const seg of line.segments) {
       const face = faceOf(seg.style);
+      const shown = shownSize(seg.style);
       let k = 0;
       for (const g of graphemes(seg.text)) {
-        const x0 = seg.x + measure(seg.text.slice(0, k), seg.style.size, face);
+        const x0 = seg.x + measure(seg.text.slice(0, k), shown, face);
         // OG91 (D12) : le dernier graphème couvre jusqu'au bout du segment (un blanc étiré se touche sur toute sa largeur).
-        const x1 = k + g.length === seg.text.length ? seg.x + seg.width : seg.x + measure(seg.text.slice(0, k + g.length), seg.style.size, face);
+        const x1 = k + g.length === seg.text.length ? seg.x + seg.width : seg.x + measure(seg.text.slice(0, k + g.length), shown, face);
         if (px >= x0 && px < x1) return at + k;
         k += g.length;
       }

@@ -7,7 +7,7 @@
  */
 import type { TextAttrs, TextSpan } from "../core/api";
 import { spansText, TEXT_ATTR_KEYS } from "../core/rich-text";
-import { faceOf, styleOf, TEXT_FONT_FAMILY } from "../engine/text-layout";
+import { faceOf, shownSize, styleOf, SUB_DROP, SUPER_RISE, TEXT_FONT_FAMILY } from "../engine/text-layout";
 
 export const END_BR = "data-rb-fin";
 const ATTRS = "data-rb-attrs";
@@ -37,7 +37,10 @@ export function renderSpans(root: HTMLElement, spans: readonly TextSpan[], base:
     const el = doc.createElement("span");
     const st = styleOf(s.attrs, base);
     const face = faceOf(st);
-    el.style.fontSize = `${st.size}px`;
+    // OH46 (#7) : même taille affichée que la mesure et le dessin ; montée ou descente en multiple de la taille nominale.
+    el.style.fontSize = `${shownSize(st)}px`;
+    if (st.script === "super") el.style.verticalAlign = `${SUPER_RISE * st.size}px`;
+    else if (st.script === "sub") el.style.verticalAlign = `${-SUB_DROP * st.size}px`;
     if (face?.bold) el.style.fontWeight = "bold";
     if (face?.italic) el.style.fontStyle = "italic";
     if (face?.font !== undefined) el.style.fontFamily = `"${face.font}", ${TEXT_FONT_FAMILY}`;
