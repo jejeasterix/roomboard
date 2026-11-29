@@ -11,7 +11,7 @@ import type { Bounds, CellLink, CoreDocument, ElementView, HAlign, Matrix, Table
 import { plainSpans } from "../core/rich-text";
 import { applyMatrix, invertMatrix } from "../core/shapes";
 import { textAlignOf } from "../core/look";
-import { layoutRich, lineEnd, lineShift, richBoxHeight, type Measure } from "./text-layout";
+import { layoutRich, lineEnd, lineShift, richBoxHeight, spacingOf, type Measure } from "./text-layout";
 import { transformBounds } from "./tools/handles";
 
 export const TABLE_COL_WIDTH = 240;
@@ -441,7 +441,8 @@ export function contentBounds(doc: Pick<CoreDocument, "element" | "bounds">, ids
   const bw = boxWidth ?? t.boxWidth;
   const align = textAlignOf(v.look);
   let w = 0;
-  for (const line of layoutRich(t.spans, { size: t.size }, bw, measure)) if (line.segments.length > 0) w = Math.max(w, lineShift(line, bw, align) + lineEnd(line));
+  // OG91 : mêmes lignes qu'au dessin (espacement, justifié : la ligne étirée va jusqu'à `bw`).
+  for (const line of layoutRich(t.spans, { size: t.size }, bw, measure, spacingOf(v.look), align)) if (line.segments.length > 0) w = Math.max(w, lineShift(line, bw, align) + lineEnd(line));
   return transformBounds(v.transform, { x0: 0, y0: 0, x1: w, y1: t.boxHeight });
 }
 

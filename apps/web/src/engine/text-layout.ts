@@ -251,16 +251,42 @@ function breakParagraph(pieces: readonly Piece[], boxWidth: number, measure: Mea
   return out;
 }
 
-function toLine(pieces: readonly Piece[], top: number, emptySize: number, measure: Measure, lineHeight: number): RichLine {
+/** `extra` (OG91, justifié) : largeur ajoutée à chaque morceau, rang pour rang ; absent : largeurs naturelles. */
+function toLine(pieces: readonly Piece[], top: number, emptySize: number, measure: Measure, lineHeight: number, extra?: readonly number[]): RichLine {
   let x = 0;
-  const segments = pieces.map((p): RichSegment => {
-    const width = measure(p.text, p.style.size, faceOf(p.style));
+  const segments = pieces.map((p, i): RichSegment => {
+    const width = measure(p.text, p.style.size, faceOf(p.style)) + (extra?.[i] ?? 0);
     const s = { text: p.text, style: p.style, x, width };
     x += width;
     return s;
   });
   const size = pieces.length === 0 ? emptySize : Math.max(...pieces.map((p) => p.style.size));
   return { segments, top, height: size * lineHeight, size };
+}
+
+/** OG91 (D6, D7) : ligne recoupée en mots et blancs (concaténation = texte de la ligne) ; l'écart au bord droit, somme
+ *  des largeurs naturelles des morceaux déduite, est réparti à parts égales sur les blancs qui suivent le premier mot
+ *  (le dernier morceau d'un blanc porte sa part). null : aucun blanc à étirer, ou la ligne remplit déjà la boîte. */
+function justified(pieces: readonly Piece[], boxWidth: number, measure: Measure): { pieces: Piece[]; extra: number[] } | null {
+  const out: Piece[] = [];
+  const stretches: boolean[] = [];
+  let at = 0;
+  let word = false;
+  for (const token of textOf(pieces).split(/(\s+)/)) {
+    const range = slicePieces(pieces, at, at + token.length);
+    at += token.length;
+    if (token === "") continue;
+    const blank = /^\s+$/.test(token);
+    range.forEach((p, i) => {
+      out.push(p);
+      stretches.push(blank && word && i === range.length - 1);
+    });
+    if (!blank) word = true;
+  }
+  const n = stretches.filter(Boolean).length;
+  const stretch = boxWidth - widthOf(out, measure);
+  if (n === 0 || stretch <= 0) return null;
+  return { pieces: out, extra: stretches.map((s) => (s ? stretch / n : 0)) };
 }
 
 /** Lignes d'un texte riche (T9) : hauteur = plus grande taille × 1,25 ; ligne vide = taille du `\n`, sinon de l'élément. */
@@ -270,7 +296,7 @@ export function layoutRich(
   boxWidth: number,
   measure: Measure,
   spacing: TextSpacing = NEUTRAL_SPACING,
-  _align: TextAlign = "left",
+  align: TextAlign = "left",
 ): RichLine[] {
   const lines: RichLine[] = [];
   let top = 0;
@@ -282,7 +308,9 @@ export function layoutRich(
     const broken = breakParagraph(para.pieces, boxWidth, measure);
     broken.forEach((pieces, i) => {
       const empty = i === broken.length - 1 && para.end !== null ? para.end : base.size;
-      const line = toLine(pieces, top, empty, measure, spacing.lineHeight);
+      // D7 : comme en CSS, la dernière ligne d'un paragraphe ne s'étire pas ; les coupures restent celles de la gauche.
+      const just = align === "justify" && i < broken.length - 1 ? justified(pieces, boxWidth, measure) : null;
+      const line = just === null ? toLine(pieces, top, empty, measure, spacing.lineHeight) : toLine(just.pieces, top, empty, measure, spacing.lineHeight, just.extra);
       lines.push(line);
       top += line.height;
     });
@@ -309,6 +337,8 @@ export function fittedTextWidth(t: { readonly spans: readonly TextSpan[]; readon
 /** Décalage horizontal d'une ligne dans sa boîte (OG11 ; D15, DS6) : seul calcul de l'alignement, lu par le dessin
  *  (`paintText`) et par la collision du texte (`offsetAt`). Droite : `boxWidth - largeur` ; centre : la moitié. */
 export function lineShift(line: RichLine, boxWidth: number, align: TextAlign): number {
+  // OG91 (D7) : une ligne justifiée remplit la boîte, la dernière reste à gauche : aucun décalage.
+  if (align === "justify") return 0;
   const rest = align === "left" || line.segments.length === 0 ? 0 : boxWidth - lineEnd(line);
   return align === "right" ? rest : align === "center" ? rest / 2 : 0;
 }
@@ -338,7 +368,8 @@ export function offsetAt(spans: readonly TextSpan[], base: { readonly size: numb
       let k = 0;
       for (const g of graphemes(seg.text)) {
         const x0 = seg.x + measure(seg.text.slice(0, k), seg.style.size, face);
-        const x1 = seg.x + measure(seg.text.slice(0, k + g.length), seg.style.size, face);
+        // OG91 (D12) : le dernier graphème couvre jusqu'au bout du segment (un blanc étiré se touche sur toute sa largeur).
+        const x1 = k + g.length === seg.text.length ? seg.x + seg.width : seg.x + measure(seg.text.slice(0, k + g.length), seg.style.size, face);
         if (px >= x0 && px < x1) return at + k;
         k += g.length;
       }

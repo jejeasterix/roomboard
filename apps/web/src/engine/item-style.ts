@@ -49,7 +49,7 @@ const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
   fillStyle: (v) => v === "solid" || (typeof v === "string" && FILL_STYLES.includes(v)),
   startArrowhead: (v) => typeof v === "string" && ARROWHEADS.includes(v),
   endArrowhead: (v) => typeof v === "string" && ARROWHEADS.includes(v),
-  textAlign: (v) => v === "left" || v === "center" || v === "right",
+  textAlign: (v) => v === "left" || v === "center" || v === "right" || v === "justify",
   lineHeight: (v) => typeof v === "number" && Number.isFinite(v) && v >= LINE_HEIGHT_MIN && v <= LINE_HEIGHT_MAX,
   spaceAfter: (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SPACE_MAX,
   font: (v) => typeof v === "string" && v !== "" && v.length <= 64,

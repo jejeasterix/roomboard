@@ -108,6 +108,7 @@ const ALIGNS: readonly RadioOption<TextAlign>[] = [
   { value: "left", label: "À gauche", icon: "align-left" },
   { value: "center", label: "Centré", icon: "align-center" },
   { value: "right", label: "À droite", icon: "align-right" },
+  { value: "justify", label: "Justifié", icon: "align-justify", tip: "Aligné à gauche et à droite" },
 ];
 /** OG91 (D20, D21) : interligne (multiple de la taille) et espace entre paragraphes (posé après le paragraphe) ; une
  *  valeur hors liste (texte importé) n'enfonce aucune pastille. */
