@@ -3,10 +3,10 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : un tableau d'un PDF importé en éléments modifiables s'ouvre comme un tableau de RoomBoard, avec ses cases et leur texte, sans perte pour un tableau douteux.
-Avancement : 4/11 tâches terminées
+Avancement : 8/11 tâches terminées (lot A complet)
 Étage : 3 (vague 1) — depuis 2026-11-29 12:58
 Lot : —
-Tâche : T5 — CLI tableaux — depuis 2026-11-29 14:20
+Tâche : T9 — fusions et deux pages — depuis 2026-11-29 14:55
 Questions à Jérôme : —
 Worktree : /Users/jeromedenis/.cache/tmp/oh67-clone (Mac, édition) · VM ~/.cache/tmp/oh67-clone (builds, tests, mesures)   Branche : feat/oh67-tableaux-pdf   Base : origin/main @ 466e7baf
 Cadrage : docs/plans/oh67-tableaux-pdf-cadrage.md   Plan(s) : docs/plans/oh67-tableaux-pdf-PLAN.md
@@ -18,7 +18,7 @@ Mesure avant (SSIM, éléments, temps) : à faire sur la VM, base 466e7baf.
 contre-relecture cadrage 1/2 · relecture plan 1/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Tâches
-Table : docs/plans/oh67-tableaux-pdf-PLAN.md (11 tâches, séquentielles, clone partagé). T1 : rouge cad964f6, vert 152617ad, preuve rejouée (4 fichiers, 59 tests, tsc 0) ; relecture : 3 défauts (alignement plein, coût quadratique, mineurs) renvoyés, même essai. Corrigé bd87961c (69 tests rejoués). T2 : 30c8a9a2 + 6c743b18, relu, 61 tests rejoués. T3 : 791f8002, 67 tests rejoués (6 OH67). T4 : 723e722b, 39 tests rejoués (6 OH67), suite web 6101 tests rapportée.
+Table : docs/plans/oh67-tableaux-pdf-PLAN.md (11 tâches, séquentielles, clone partagé). T1 : rouge cad964f6, vert 152617ad, preuve rejouée (4 fichiers, 59 tests, tsc 0) ; relecture : 3 défauts (alignement plein, coût quadratique, mineurs) renvoyés, même essai. Corrigé bd87961c (69 tests rejoués). T2 : 30c8a9a2 + 6c743b18, relu, 61 tests rejoués. T3 : 791f8002, 67 tests rejoués (6 OH67). T4 : 723e722b, 39 tests rejoués (6 OH67), suite web 6101 tests rapportée. T5 : 24d01324, 37 tests CLI + CLI : OK rejoués. T6 : 87424100, ssim.test 3/3, verifier-e2e.test OK rejoués. T7 : 30ae141a, corpus 6 PDF rejoué (grille-pleine 4x5, deux-pages 2, diapo 1, douteux/fusions/lignes-seules 0). T8 : b643c8cd, essai navigateur --corpus 26 ok, code 0 rejoué.
 
 ## Terminé quand
 corpus ≥ 4 PDF à tableaux (grille pleine, lignes seules, cases fusionnées, deux pages) · chaque tableau à grille nette ouvert en élément tableau (C10) avec cases et texte · tableau douteux en traits et boîtes, sans perte · SSIM après ≥ SSIM avant · essai navigateur (case retapée, ligne ajoutée) · captures 2x · verifier.sh --e2e OK sur la tête intégrée · relecture adversariale sans bloquant · PR fusionnée dans main
