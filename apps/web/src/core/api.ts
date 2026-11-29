@@ -510,6 +510,9 @@ export interface CoreDocument {
   /** Bord d'un rectangle ou d'une ellipse sous (x, y) monde (C6a, DA2) : tol + demi-épaisseur à l'échelle de la forme ;
    *  faux pour tout autre élément ou un id inconnu. Rien n'est écrit. */
   edgeHit(id: string, x: number, y: number, tol: number): boolean;
+  /** Gomme (OH51, H18) : `hitTest`, sauf qu'une forme remplissable sans fond ne compte que sur son trait (`edgeHit` à
+   *  `edge` près) ; dans son intérieur, l'élément plein posé dessous. Rien n'est écrit. */
+  hitTestSolid(page: string, x: number, y: number, tol: number, edge: number): string | null;
   hitTestPath(page: string, path: Float32Array, radius: number): string[];
   idsInRect(page: string, rect: Bounds): string[];
   bounds(ids: readonly string[]): Bounds | null;

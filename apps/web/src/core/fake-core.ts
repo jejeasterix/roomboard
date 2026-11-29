@@ -2713,6 +2713,13 @@ class FakeDocument implements CoreDocument {
   /** C8 (Q17) : aucune rastérisation dans la fausse liaison. */
   zoneCells(_page: string, _tol: number): number { return 0; }
   hitTest(page: string, x: number, y: number, tol: number): string | null {
+    return this.topHit(page, x, y, tol, null);
+  }
+  hitTestSolid(page: string, x: number, y: number, tol: number, edge: number): string | null {
+    return this.topHit(page, x, y, tol, edge);
+  }
+  /** Miroir d'`hit_test` et d'`hit_test_solid` (`query.rs`) ; `edge` null : `hitTest`, aucune forme n'est creuse. */
+  private topHit(page: string, x: number, y: number, tol: number, edge: number | null): string | null {
     const els = this.pageOf(page).elements;
     for (let i = els.length - 1; i >= 0; i--) {
       const e = els[i];
@@ -2722,7 +2729,10 @@ class FakeDocument implements CoreDocument {
         continue;
       }
       const poly = worldPolygon(e);
-      if (poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol)) return e.id;
+      if (!(poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol))) continue;
+      const s = e.shape;
+      if (edge !== null && s && isFillableShape(s) && s.fill === null && !this.edgeHit(e.id, x, y, edge)) continue;
+      return e.id;
     }
     return null;
   }

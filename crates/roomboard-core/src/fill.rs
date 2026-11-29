@@ -6,9 +6,9 @@
 use yrs::{In, Map, MapRef, Out, ReadTxn, TransactionMut};
 
 use crate::asset::AssetRef;
-use crate::commands::{read_shape, Change, CommandError};
+use crate::commands::{read_shape, Change, CommandError, ShapeFields};
 use crate::document::Document;
-use crate::element::{out_string, out_transform, DEFAULT_BACKGROUND};
+use crate::element::{out_string, out_transform, Transform, DEFAULT_BACKGROUND};
 use crate::fill_element::FILL_KIND;
 use crate::ink::hit::dist_to_edges;
 use crate::query::world_outline;
@@ -214,14 +214,16 @@ impl Document {
         else {
             return false;
         };
-        if !s.fillable() {
-            return false;
-        }
-        let scale = (t[0] * t[3] - t[1] * t[2]).abs().sqrt();
-        let band = f64::from(tol) + f64::from(s.style.width) / 2.0 * scale;
-        let outline = world_outline(&t, &shape_polygon(&s.geom(), 0.0));
-        f64::from(dist_to_edges(&outline, x as f32, y as f32)) <= band
+        s.fillable() && shape_edge_hit(&s, &t, x, y, tol)
     }
+}
+
+/// Distance du point (monde) au tracé de la forme placée par `t`, au plus `tol` + demi-épaisseur × échelle (`edge_hit`).
+pub(crate) fn shape_edge_hit(s: &ShapeFields, t: &Transform, x: f64, y: f64, tol: f32) -> bool {
+    let scale = (t[0] * t[3] - t[1] * t[2]).abs().sqrt();
+    let band = f64::from(tol) + f64::from(s.style.width) / 2.0 * scale;
+    let outline = world_outline(t, &shape_polygon(&s.geom(), 0.0));
+    f64::from(dist_to_edges(&outline, x as f32, y as f32)) <= band
 }
 
 #[cfg(test)]

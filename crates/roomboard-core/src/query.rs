@@ -13,6 +13,7 @@ use crate::element::{
     apply_transform, constant_ink, invert, out_string, out_transform, read_image, read_unknown,
     unknown_view, Transform,
 };
+use crate::fill::shape_edge_hit;
 use crate::fill_element::{read_fill, FILL_KIND};
 use crate::ink::hit::{dist_to_edges, hit_outline, path_hits_outline, point_in_polygon};
 use crate::ink::points::InkPoint;
@@ -129,6 +130,20 @@ fn fill_hit(t: &Transform, rings: &[Vec<f32>], x: f32, y: f32, tol: f32) -> bool
     let world: Vec<Vec<f32>> = rings.iter().map(|r| world_outline(t, r)).collect();
     world.iter().filter(|r| point_in_polygon(r, x, y)).count() % 2 == 1
         && world.iter().all(|r| dist_to_edges(r, x, y) > tol)
+}
+
+/// (x, y) monde touche-t-il la géométrie à `tol` près (`hit_test`) ?
+fn geom_hit(g: &Geom, x: f64, y: f64, tol: f32) -> bool {
+    if g.rings.is_empty() {
+        hit_outline(
+            &world_outline(&g.transform, &g.outline),
+            x as f32,
+            y as f32,
+            tol,
+        )
+    } else {
+        fill_hit(&g.transform, &g.rings, x as f32, y as f32, tol)
+    }
 }
 
 impl Document {
@@ -284,19 +299,41 @@ impl Document {
         self.geoms(page, false)
             .into_iter()
             .rev()
-            .find(|g| {
-                if g.rings.is_empty() {
-                    hit_outline(
-                        &world_outline(&g.transform, &g.outline),
-                        x as f32,
-                        y as f32,
-                        tol,
-                    )
-                } else {
-                    fill_hit(&g.transform, &g.rings, x as f32, y as f32, tol)
-                }
-            })
+            .find(|g| geom_hit(g, x, y, tol))
             .map(|g| g.id)
+    }
+
+    /// Premier élément non creux sous (x, y) monde (gomme, OH51, H18) : `hit_test`, sauf qu'une forme remplissable sans
+    /// fond n'arrête la recherche que si le point est sur son trait (`edge_hit` à `edge` près) ; dans son intérieur, la
+    /// recherche continue vers le dessous. Les géométries sont lues du dessus et la recherche s'arrête au premier trouvé.
+    pub fn hit_test_solid(
+        &self,
+        page: &str,
+        x: f64,
+        y: f64,
+        tol: f32,
+        edge: f32,
+    ) -> Option<String> {
+        let txn = self.read();
+        let elements: Vec<MapRef> = self
+            .page_elements(&txn, page)?
+            .iter(&txn)
+            .filter_map(|o| match o {
+                Out::YMap(e) => Some(e),
+                _ => None,
+            })
+            .collect();
+        elements.iter().rev().find_map(|e| {
+            let g = self.element_geom(&txn, e)?;
+            let hollow = || {
+                read_shape(&txn, e).is_some_and(|s| {
+                    s.fillable()
+                        && s.fill.is_none()
+                        && !shape_edge_hit(&s, &g.transform, x, y, edge)
+                })
+            };
+            (geom_hit(&g, x, y, tol) && !hollow()).then_some(g.id)
+        })
     }
 
     /// Traits touchés par un chemin (gomme d'objet, aperçu D38), dans l'ordre d'empilement ; chemin et `radius` en

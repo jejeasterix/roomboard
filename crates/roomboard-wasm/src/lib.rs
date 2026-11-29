@@ -1793,6 +1793,18 @@ impl Document {
         self.core.edge_hit(id, x, y, tol)
     }
 
+    /// Premier élément non creux sous le point (gomme, OH51, H18), lecture seule ; `tol` et `edge` en unités monde.
+    pub fn hit_test_solid(
+        &self,
+        page: &str,
+        x: f64,
+        y: f64,
+        tol: f32,
+        edge: f32,
+    ) -> Option<String> {
+        self.core.hit_test_solid(page, x, y, tol, edge)
+    }
+
     pub fn hit_test_path(&self, page: &str, path: &[f32], radius: f32) -> Vec<String> {
         self.core.hit_test_path(page, path, radius)
     }

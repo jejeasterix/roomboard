@@ -36,13 +36,34 @@ fn setup() -> (Document, String) {
 #[test]
 fn solid_under_hollow_frame_is_reached() {
     let (mut d, p) = setup();
-    let under = shape(&mut d, &p, ShapeKind::Rect, [150.0, 150.0, 250.0, 250.0], Some("#facc15"));
-    let frame = shape(&mut d, &p, ShapeKind::Rect, [100.0, 100.0, 300.0, 300.0], None);
+    let under = shape(
+        &mut d,
+        &p,
+        ShapeKind::Rect,
+        [150.0, 150.0, 250.0, 250.0],
+        Some("#facc15"),
+    );
+    let frame = shape(
+        &mut d,
+        &p,
+        ShapeKind::Rect,
+        [100.0, 100.0, 300.0, 300.0],
+        None,
+    );
     // `hit_test` rend le cadre, `hit_test_solid` la forme pleine dessous.
-    assert_eq!(d.hit_test(&p, 200.0, 200.0, 0.0).as_deref(), Some(frame.as_str()));
-    assert_eq!(d.hit_test_solid(&p, 200.0, 200.0, 0.0, 12.0).as_deref(), Some(under.as_str()));
+    assert_eq!(
+        d.hit_test(&p, 200.0, 200.0, 0.0).as_deref(),
+        Some(frame.as_str())
+    );
+    assert_eq!(
+        d.hit_test_solid(&p, 200.0, 200.0, 0.0, 12.0).as_deref(),
+        Some(under.as_str())
+    );
     // Sur le trait du cadre (à `edge` près) : le cadre.
-    assert_eq!(d.hit_test_solid(&p, 108.0, 200.0, 0.0, 12.0).as_deref(), Some(frame.as_str()));
+    assert_eq!(
+        d.hit_test_solid(&p, 108.0, 200.0, 0.0, 12.0).as_deref(),
+        Some(frame.as_str())
+    );
     // Dans le cadre, hors de la forme pleine : rien.
     assert_eq!(d.hit_test_solid(&p, 130.0, 200.0, 0.0, 6.0), None);
 }
@@ -50,26 +71,77 @@ fn solid_under_hollow_frame_is_reached() {
 #[test]
 fn hollow_frames_stack_and_filled_shapes_stay_solid() {
     let (mut d, p) = setup();
-    let under = shape(&mut d, &p, ShapeKind::Ellipse, [150.0, 150.0, 250.0, 250.0], None);
-    shape(&mut d, &p, ShapeKind::Rect, [100.0, 100.0, 300.0, 300.0], None);
-    shape(&mut d, &p, ShapeKind::Diamond, [50.0, 50.0, 350.0, 350.0], None);
+    let under = shape(
+        &mut d,
+        &p,
+        ShapeKind::Ellipse,
+        [150.0, 150.0, 250.0, 250.0],
+        None,
+    );
+    shape(
+        &mut d,
+        &p,
+        ShapeKind::Rect,
+        [100.0, 100.0, 300.0, 300.0],
+        None,
+    );
+    shape(
+        &mut d,
+        &p,
+        ShapeKind::Diamond,
+        [50.0, 50.0, 350.0, 350.0],
+        None,
+    );
     // Deux cadres creux au-dessus d'une ellipse creuse : au centre, aucun trait, rien de plein.
     assert_eq!(d.hit_test_solid(&p, 200.0, 200.0, 0.0, 6.0), None);
     // Sur le trait de l'ellipse (sommet gauche), elle compte.
-    assert_eq!(d.hit_test_solid(&p, 151.0, 200.0, 0.0, 6.0).as_deref(), Some(under.as_str()));
-    let full = shape(&mut d, &p, ShapeKind::Rect, [180.0, 180.0, 220.0, 220.0], Some("#ff0000"));
-    let top = shape(&mut d, &p, ShapeKind::Rect, [0.0, 0.0, 400.0, 400.0], Some("#00ff00"));
+    assert_eq!(
+        d.hit_test_solid(&p, 151.0, 200.0, 0.0, 6.0).as_deref(),
+        Some(under.as_str())
+    );
+    let full = shape(
+        &mut d,
+        &p,
+        ShapeKind::Rect,
+        [180.0, 180.0, 220.0, 220.0],
+        Some("#ff0000"),
+    );
+    let top = shape(
+        &mut d,
+        &p,
+        ShapeKind::Rect,
+        [0.0, 0.0, 400.0, 400.0],
+        Some("#00ff00"),
+    );
     // Une forme pleine au premier plan arrête la requête, comme `hit_test`.
-    assert_eq!(d.hit_test_solid(&p, 200.0, 200.0, 0.0, 6.0).as_deref(), Some(top.as_str()));
+    assert_eq!(
+        d.hit_test_solid(&p, 200.0, 200.0, 0.0, 6.0).as_deref(),
+        Some(top.as_str())
+    );
     d.apply(Command::Delete { ids: vec![top] }).expect("delete");
-    assert_eq!(d.hit_test_solid(&p, 200.0, 200.0, 0.0, 6.0).as_deref(), Some(full.as_str()));
+    assert_eq!(
+        d.hit_test_solid(&p, 200.0, 200.0, 0.0, 6.0).as_deref(),
+        Some(full.as_str())
+    );
 }
 
 #[test]
 fn open_line_and_arrow_are_never_hollow() {
     let (mut d, p) = setup();
-    let line = shape(&mut d, &p, ShapeKind::Line, [0.0, 100.0, 400.0, 100.0], None);
-    assert_eq!(d.hit_test_solid(&p, 200.0, 101.0, 0.0, 6.0).as_deref(), Some(line.as_str()));
-    assert_eq!(d.hit_test_solid(&p, 200.0, 101.0, 0.0, 6.0), d.hit_test(&p, 200.0, 101.0, 0.0));
+    let line = shape(
+        &mut d,
+        &p,
+        ShapeKind::Line,
+        [0.0, 100.0, 400.0, 100.0],
+        None,
+    );
+    assert_eq!(
+        d.hit_test_solid(&p, 200.0, 101.0, 0.0, 6.0).as_deref(),
+        Some(line.as_str())
+    );
+    assert_eq!(
+        d.hit_test_solid(&p, 200.0, 101.0, 0.0, 6.0),
+        d.hit_test(&p, 200.0, 101.0, 0.0)
+    );
     assert_eq!(d.hit_test_solid("inconnue", 200.0, 101.0, 0.0, 6.0), None);
 }
