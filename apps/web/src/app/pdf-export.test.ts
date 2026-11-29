@@ -1,6 +1,6 @@
 import { degrees, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFStream, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import type { Bounds } from "../core/api";
+import type { Bounds, CurtainView, SpotlightView } from "../core/api";
 import {
   exportPdf,
   PDF_RASTER_MESSAGE,
@@ -419,5 +419,33 @@ describe("rectangle d'une page neuve et cadre de page (DA4, T9)", () => {
       { x0: 0, y0: 0, x1: 1920, y1: 1500 },
       { x0: 0, y0: 0, x1: 1920, y1: 2000 },
     ]);
+  });
+});
+
+describe("export PDF : rideau et projecteur (OH13, #14)", () => {
+  it("OH13 (#14) : une page à rideau et projecteur s'exporte au même PDF, avec les mêmes demandes de dessin, que sans eux", async () => {
+    const curtain: CurtainView = { top: 270, bottom: 810, left: null, right: null };
+    const spotlight: SpotlightView = { shape: "rect", x: 100, y: 50, w: 400, h: 300, shade: 0.6 };
+    const base = source(pdfPages(2, () => ({ elements: 1 })));
+    // Source bâtie comme celle de l'onglet fermé (`:340`) : mêmes fonctions, la vue de page porte en plus rideau et projecteur.
+    const covered: ExportSource = {
+      pageIds: base.pageIds,
+      elementIds: base.elementIds,
+      bounds: base.bounds,
+      page: (id) => {
+        const v = base.page(id);
+        return v === null ? null : Object.assign({}, v, { curtain, spotlight });
+      },
+    };
+    expect(covered.page("p0")).toMatchObject({ curtain, spotlight });
+    const pdf = await sourcePdf({ pages: 2 });
+    const seenBare: OverlayRequest[] = [];
+    const seenCovered: OverlayRequest[] = [];
+    const bare = await done(exportPdf(base, store({ [A]: pdf }), deps({ overlay: pngProducer(seenBare) })));
+    const covers = await done(exportPdf(covered, store({ [A]: pdf }), deps({ overlay: pngProducer(seenCovered) })));
+    expect(seenBare.length).toBeGreaterThan(0);
+    expect(seenCovered).toEqual(seenBare);
+    expect({ ...covers, bytes: null }).toEqual({ ...bare, bytes: null });
+    expect(covers.bytes).toEqual(bare.bytes);
   });
 });

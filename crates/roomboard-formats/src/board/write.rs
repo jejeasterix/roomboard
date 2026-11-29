@@ -563,6 +563,8 @@ mod tests {
 
     fn one_page(items: Vec<Item>) -> BoardList {
         encode(&[Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,
@@ -674,6 +676,8 @@ mod tests {
             fill: None,
         };
         let page = Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,

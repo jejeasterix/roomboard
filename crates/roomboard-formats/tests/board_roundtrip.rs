@@ -10,6 +10,8 @@ fn w1_pages() -> Vec<Page> {
     let black = [0, 0, 0];
     vec![
         Page {
+            curtain: None,
+            spotlight: None,
             background: Some(black),
             backdrop: None,
             grid: None,
@@ -115,6 +117,8 @@ fn w2_pages() -> Vec<Page> {
     };
     vec![
         Page {
+            curtain: None,
+            spotlight: None,
             background: None,
             backdrop: None,
             grid: None,
@@ -255,6 +259,8 @@ fn canon_pages(pages: &[Page], ubz: bool) -> Vec<Page> {
     pages
         .iter()
         .map(|p| Page {
+            curtain: None,
+            spotlight: None,
             background: p.background,
             backdrop: p.backdrop.clone(),
             grid: p.grid.clone(),
@@ -290,6 +296,8 @@ fn ubz_copy_reads_back_as_w1_with_arrow_as_line() {
 fn escaped_text_survives_both_formats() {
     let text = "a<b&c\"d'e\nf";
     let pages = vec![Page {
+        curtain: None,
+        spotlight: None,
         background: None,
         backdrop: None,
         grid: None,
@@ -376,6 +384,8 @@ fn ubz_copy_of_a_group_of_quads_is_not_a_pressure_stroke() {
         points: vec![[x + 5.0, 0.0], [x + 10.0, 5.0], [x + 5.0, 10.0], [x, 5.0]],
     };
     let pages = vec![Page {
+        curtain: None,
+        spotlight: None,
         background: None,
         backdrop: None,
         grid: None,
