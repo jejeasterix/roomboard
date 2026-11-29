@@ -6,6 +6,11 @@ const TOOL_ROWS: ReadonlyArray<readonly [string, string, string, string]> = [
   ["select", "Sélection", "V", "1"], ["rect", "Rectangle", "R", "2"], ["diamond", "Losange", "D", "3"], ["ellipse", "Ellipse", "O", "4"],
   ["arrow", "Flèche", "A", "5"], ["line", "Ligne", "L", "6"], ["pen", "Crayon", "P", "7"], ["text", "Texte", "T", "8"], ["eraser", "Gomme", "E", "0"],
 ];
+/** OG73 (D36) : un outil de la grille, montré par l'Aide sous « Outils de la grille » (jamais un raccourci de `SHORTCUTS`). */
+export interface GridGesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
+export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
+  Object.freeze({ id: "fill-cells", label: "Colorier des cases", touch: "Pot sur la grille, aimant allumé : toucher ou glisser sur les cases", keys: "Flèches pour choisir la case, puis Espace" }),
+]);
 export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-new", "Fichier", "Nouveau", "Ctrl+N"),
   s("file-open", "Fichier", "Ouvrir", "Ctrl+O"),

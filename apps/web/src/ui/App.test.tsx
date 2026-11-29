@@ -628,6 +628,16 @@ describe("App (T95)", () => {
   });
 });
 
+describe("App — focus de la scène (OG73 T7, D40)", () => {
+  it("OG73 (D40) : choisir le Pot dans la barre met le focus sur la scène", () => {
+    const { container, stages } = renderApp();
+    document.body.append(stages);
+    click(container.querySelector('button[data-item="fill"]'));
+    expect(document.activeElement).toBe(stages);
+    stages.remove();
+  });
+});
+
 describe("App — profils (C1)", () => {
   const openMenu = (c: HTMLElement): void => click(c.querySelector('button[data-item="profiles"]'));
   const openEditor = (c: HTMLElement): void => {
