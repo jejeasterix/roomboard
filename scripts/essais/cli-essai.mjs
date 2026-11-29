@@ -922,11 +922,13 @@ try {
     const grid = { visible: true, snap: false, above: false, levels: [{ ...lv, kind: "squares", lineWidth: 1 }, { ...lv, kind: "axes", lineWidth: 2 }] };
     const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "SetGrid", page: "$page:0", grid }));
     const relu = etat(f).pages[0].page.grid;
+    // Mêmes valeurs, clés dans l'ordre du cœur : comparaison à clés triées.
+    const canon = (v) => JSON.stringify(v, (_, x) => (x !== null && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
     const pdf = join(dir, "axes.pdf");
-    const ex = cli(["export", f, pdf, "--all"]);
+    const ex = cli(["export", f, pdf]);
     verifie(
       "OG73 (L4) : SetGrid avec axes, relu, export .pdf",
-      neuf.code === 0 && JSON.stringify(relu) === JSON.stringify(grid) && ex.code === 0 && ex.lignes[0]?.kind === "pdf",
+      neuf.code === 0 && canon(relu) === canon(grid) && ex.code === 0 && ex.lignes[0]?.kind === "pdf",
       `${neuf.brut} ${JSON.stringify(relu)} ${ex.brut}`,
     );
     console.log("ok — OG73 (L4) : SetGrid avec axes, relu, export .pdf");
