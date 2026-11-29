@@ -933,3 +933,51 @@ describe("OptionsPanel : Encre (OH12)", () => {
     expect(calls).toContainEqual({ inkFade: "next" });
   });
 });
+
+describe("OptionsPanel OG91 : espace entre les lignes et entre les paragraphes (T5)", () => {
+  const imported = (): ElementView =>
+    ({ id: "t", kind: "text", style: { color: "#000000", width: 4 }, look: { lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 0.5 }, text: { content: "abc", size: 36, boxWidth: 100, boxHeight: 40, spans: [{ text: "abc", attrs: {} }] } }) as unknown as ElementView;
+  const choices = (c: HTMLElement, sec: string): HTMLButtonElement[] => [...c.querySelectorAll<HTMLButtonElement>(`[data-option="${sec}"] [data-choice]`)];
+
+  it("OG91 quatre pastilles par section", () => {
+    const { container } = mount({ tool: "text", selection: [] });
+    const lines = choices(container, "lineSpacing");
+    expect(lines.map((b) => b.getAttribute("data-choice"))).toEqual(["1", "1.25", "1.75", "2.5"]);
+    ["Serré", "Normal", "Aéré", "Double"].forEach((w, i) => expect(lines[i]!.textContent).toContain(w));
+    const paras = choices(container, "paragraphSpacing");
+    expect(paras.map((b) => b.getAttribute("data-choice"))).toEqual(["0", "0.5", "1", "1.5"]);
+    ["Aucun", "Petit", "Moyen", "Grand"].forEach((w, i) => expect(paras[i]!.textContent).toContain(w));
+    expect(container.querySelector('[data-edit="lineSpacing"]')!.getAttribute("aria-label")).toBe("Espace entre les lignes");
+    expect(container.querySelector('[data-edit="paragraphSpacing"]')!.getAttribute("aria-label")).toBe("Espace entre paragraphes");
+  });
+  it("OG91 texte importé (1,2 ; 0,5 + 0,5) : aucune pastille d'interligne, « Moyen » en paragraphes ; un appui écrit la valeur", () => {
+    const { container, calls } = mount({ tool: "select", selection: [imported()] });
+    expect(container.querySelector('[data-option="lineSpacing"] [aria-checked="true"]')).toBeNull();
+    expect(container.querySelector('[data-option="paragraphSpacing"] [aria-checked="true"]')!.getAttribute("data-choice")).toBe("1");
+    fireEvent.click(container.querySelector('[data-option="lineSpacing"] [data-choice="1.75"]')!);
+    expect(calls).toContainEqual({ lineHeight: 1.75 });
+    fireEvent.click(container.querySelector('[data-option="paragraphSpacing"] [data-choice="1"]')!);
+    expect(calls).toContainEqual({ spaceAfter: 1 });
+  });
+  it("OG91 clavier : « Normal » prend le focus, la flèche droite choisit « Aéré »", async () => {
+    const { container, calls } = mount({ tool: "text", selection: [] });
+    const normal = container.querySelector<HTMLButtonElement>('[data-option="lineSpacing"] [data-choice="1.25"]')!;
+    expect(normal.tabIndex).toBe(0);
+    expect(container.querySelector<HTMLButtonElement>('[data-option="lineSpacing"] [data-choice="1"]')!.tabIndex).toBe(-1);
+    normal.focus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    await Promise.resolve();
+    expect(calls).toContainEqual({ lineHeight: 1.75 });
+  });
+});
+
+describe("OptionsPanel OG91 : Justifié (T6)", () => {
+  it("OG91 Justifié en 4e segment", () => {
+    const { container, calls } = mount({ tool: "text", selection: [] });
+    const bs = [...container.querySelectorAll<HTMLButtonElement>('[data-option="textAlign"] [data-choice]')];
+    expect(bs.map((b) => b.getAttribute("data-choice"))).toEqual(["left", "center", "right", "justify"]);
+    expect(bs[3]!.textContent).toContain("Justifié");
+    fireEvent.click(bs[3]!);
+    expect(calls).toContainEqual({ textAlign: "justify" });
+  });
+});

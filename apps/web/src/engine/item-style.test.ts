@@ -17,7 +17,7 @@ describe("item-style", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { opacity: 40 }).opacity).toBe(40);
   });
   it("défaut : Architecte, Droits, plein, opaque", () => {
-    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off" });
+    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off" });
   });
   it("parseItemStyle : couleur invalide refusée (color, background)", () => {
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, color: "red" }))?.color).toBe("red"); // nom CSS valide
@@ -69,5 +69,30 @@ describe("inkFade (OH12)", () => {
     expect(parseItemStyle(JSON.stringify({ inkFade: "10" }))?.inkFade).toBe("10");
     expect(parseItemStyle(JSON.stringify({ inkFade: "next" }))?.inkFade).toBe("next");
     expect(parseItemStyle(JSON.stringify({ inkFade: "5" }))).toBeNull();
+  });
+});
+
+describe("OG91 interligne et espace après", () => {
+  it("OG91 défauts 1,25 et 0 ; style ancien", () => {
+    expect(DEFAULT_ITEM_STYLE.lineHeight).toBe(1.25);
+    expect(DEFAULT_ITEM_STYLE.spaceAfter).toBe(0);
+    const old = parseItemStyle('{"color":"#ff0000"}');
+    expect(old).toMatchObject({ color: "#ff0000", lineHeight: 1.25, spaceAfter: 0 });
+  });
+
+  it("OG91 bornes", () => {
+    const m = mergeItemStyle(DEFAULT_ITEM_STYLE, { lineHeight: 2.5, spaceAfter: 1.5 });
+    expect(m).toMatchObject({ lineHeight: 2.5, spaceAfter: 1.5 });
+    const bad = mergeItemStyle(m, { lineHeight: 9, spaceAfter: -1 });
+    expect(bad).toMatchObject({ lineHeight: 2.5, spaceAfter: 1.5 });
+    expect(parseItemStyle('{"lineHeight":0.4}')).toBeNull();
+    expect(parseItemStyle('{"spaceAfter":10.5}')).toBeNull();
+  });
+});
+
+describe("OG91 justify", () => {
+  it("OG91 justify admis au style courant et à la relecture", () => {
+    expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { textAlign: "justify" }).textAlign).toBe("justify");
+    expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, textAlign: "justify" }))?.textAlign).toBe("justify");
   });
 });
