@@ -59,7 +59,7 @@ import { createActiveProfile } from "./ui/active-profile";
 import { mountApp, showStartError } from "./ui/App";
 import { tauriFullscreen, webFullscreen } from "./platform/fullscreen";
 import { createDeviceSettings } from "./device-settings";
-import { showToast } from "./ui/toast";
+import { showNotice, showToast } from "./ui/toast";
 import { sentToBoardToast } from "./platform/annotation-port";
 import init, * as wasm from "./wasm/roomboard_wasm";
 import { withConversionMark, type OriginalChange } from "./platform/office-import";
@@ -390,6 +390,8 @@ async function start(): Promise<void> {
     host: prepared.host,
     kind: prepared.kind,
     shell: prepared.shell,
+    // OH73 : avis de fin d'import d'un PDF dans la bulle de l'app, jamais une fenêtre qui bloque la page.
+    toast: showNotice,
     // Conteneur avec images (R7) : second module chargé au premier Ouvrir ou au premier enregistrement avec image.
     codec,
     readSheet: (b) => sheets.read(b),

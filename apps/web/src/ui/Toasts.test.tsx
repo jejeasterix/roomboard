@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearToast, showToast } from "./toast";
+import { clearToast, showNotice, showToast, TOAST_MS } from "./toast";
 import { Toasts } from "./Toasts";
 
 afterEach(() => {
@@ -28,6 +28,24 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
     expect(t.querySelector("[data-toast-text]")?.textContent).toBe("Envoyé au tableau :");
     expect(t.querySelector("b")?.textContent).toBe("page 2");
     expect(t.textContent).toBe("Envoyé au tableau : page 2");
+  });
+  it("OH73 : avis de plusieurs lignes (showNotice) : une ligne par avis, dans le conteneur role=status, montré 4 s par ligne", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(() => <Toasts />);
+      showNotice("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
+      const text = container.querySelector<HTMLElement>(".rb-toasts[role=status] [data-toast-text]")!;
+      expect(text.textContent).toBe("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
+      expect(text.style.whiteSpace).toBe("pre");
+      vi.advanceTimersByTime(2 * TOAST_MS - 1);
+      expect(container.querySelector(".rb-toast")).not.toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(container.querySelector(".rb-toast")).toBeNull();
+      showToast({ text: "Une ligne" });
+      expect(container.querySelector<HTMLElement>("[data-toast-text]")!.style.whiteSpace).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("bandeau (Toasts) : remplacé par le suivant, effacé par clearToast ; sans partie en gras, aucun <b>", () => {
     const { container } = render(() => <Toasts />);

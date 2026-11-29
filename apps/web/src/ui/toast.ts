@@ -32,6 +32,11 @@ export function showToast(m: ToastMessage, ms: number = TOAST_MS): void {
   }, ms);
 }
 
+/** OH73 : avis de fin d'import (une ligne par avis, `\n`) : montré `TOAST_MS` par ligne, le temps de le lire. */
+export function showNotice(text: string): void {
+  showToast({ text }, TOAST_MS * text.split("\n").length);
+}
+
 export function clearToast(): void {
   stop();
   setCurrent(null);

@@ -21,7 +21,10 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
         <Icon name={TOAST_ICON} />
       </span>
       <span class="rb-toast-text">
-        <span data-toast-text>{props.message.text}</span>
+        {/* OH73 : avis de plusieurs lignes (fin d'import) : une ligne par avis, sans repli. */}
+        <span data-toast-text style={props.message.text.includes("\n") ? { "white-space": "pre" } : undefined}>
+          {props.message.text}
+        </span>
         <Show when={props.message.strong}>
           {(s) => (
             <>
