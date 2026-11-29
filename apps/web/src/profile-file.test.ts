@@ -47,7 +47,7 @@ describe("profile-file (C1, DAC1-3)", () => {
     expect(warnings).toEqual(
       expect.arrayContaining([
         "profil 1.2 plus récent que 1.1 : clés inconnues conservées",
-        "outil inconnu masqué : laser",
+        "outil inconnu masqué : tampon",
         "action inconnue masquée : minuteur",
         "capacité inconnue : projector (élément projeter masqué)",
       ]),

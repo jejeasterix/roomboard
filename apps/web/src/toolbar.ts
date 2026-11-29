@@ -113,6 +113,7 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   text: { label: "Texte", choice: "text" },
   table: { label: "Tableau", choice: "table" },
   fill: { label: "Pot", choice: "fill" },
+  laser: { label: "Pointeur laser", choice: "laser" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */
@@ -161,6 +162,10 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "table-shade": { label: "Ombrer" },
   "table-unshade": { label: "Désombrer" },
   "table-header": { label: "En-tête" },
+  // OH12 : boîte « Outils de classe », stylo éphémère, Présenter.
+  "class-tools": { label: "Outils de classe" },
+  "ephemeral-pen": { label: "Stylo éphémère" },
+  present: { label: "Présenter" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */

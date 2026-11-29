@@ -92,7 +92,16 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   ...TOOL_ROWS.flatMap(([id, label, letter, digit]) => [s(`tool-${id}`, "Outils", label, letter), s(`tool-${id}-num`, "Outils", `${label} (chiffre)`, digit)]),
   s("tool-trace-num", "Outils", "Tracé sur grille (chiffre)", "9"),
   s("tool-hand", "Outils", "Main", "H"),
+  // OH12 (#35) : outils de classe, pointeur laser, stylo éphémère ; groupe « Présenter » (touches de present.ts).
+  s("class-tools", "Outils", "Outils de classe", "Ctrl+Maj+O"),
+  s("tool-laser", "Outils", "Pointeur laser", "K"),
+  s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
+  s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
+  s("present-next", "Présenter", "Page suivante", "→, ↓, Espace, Pg suiv"),
+  s("present-prev", "Présenter", "Page précédente", "←, ↑, Pg préc"),
+  s("present-bar", "Présenter", "Petite barre", "Tab"),
+  s("present-exit", "Présenter", "Quitter la présentation", "Échap"),
 ]);
 const MAC: ReadonlyArray<readonly [string, string]> = [["Ctrl+", "⌘"], ["Maj+", "⇧"], ["Alt+", "⌥"]];
 export function shortcutText(id: string, mac: boolean): string | null {

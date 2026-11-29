@@ -5,7 +5,7 @@ import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, worldToScreen, type Camera } from "./camera";
 import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type ToolFactories } from "./engine";
-import { DEFAULT_ITEM_STYLE, type ItemStyle } from "./item-style";
+import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
 import type { KeyLike } from "./input/keys";
 import { linkBadgeBox } from "./render/link-badge";
@@ -16,6 +16,8 @@ import type { GridPreview, ImagePreview, LiveLayer, PageView, Renderer } from ".
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
+import { createLaserTool } from "./tools/laser";
+import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
 import { createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
@@ -3663,6 +3665,159 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     spy.mockClear();
     engine.hover(10, 10);
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe("OH12 : ce qui s'efface seul", () => {
+  const sample = (x: number, y: number) => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
+  function laserEngine() {
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const doc = fakeCore.blank();
+    const engine = createEngine({ doc, renderer, frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), laser: (ctx) => createLaserTool(ctx) } });
+    engine.resize(1280, 720, 1);
+    frames.tick();
+    return { frames, renderer, doc, engine };
+  }
+  it("la boucle s'arrête après le fondu", () => {
+    const { frames, renderer, doc, engine } = laserEngine();
+    const version = doc.version();
+    engine.setTool("laser");
+    engine.sink.begin(1, "laser", [sample(100, 100)]);
+    engine.sink.extend(1, [sample(200, 100)], []);
+    engine.sink.close(1, "end");
+    frames.tick();
+    expect(renderer.lives.at(-1)!.strokes.length).toBeGreaterThan(0);
+    for (let i = 0; i < 80 && frames.pending() > 0; i++) frames.tick();
+    expect(frames.pending()).toBe(0);
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+    expect(doc.version()).toBe(version);
+    expect(engine.state().canUndo).toBe(false);
+  });
+  it("changer de page efface aussitôt le laser", () => {
+    const { frames, renderer, engine } = laserEngine();
+    void engine.addPage();
+    void engine.prevPage();
+    frames.tick();
+    engine.setTool("laser");
+    engine.sink.begin(1, "laser", [sample(100, 100)]);
+    frames.tick();
+    void engine.nextPage();
+    frames.tick();
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+  });
+  it("laser tenu immobile puis déplacé : la boucle s'arrête, puis repart au point suivant", () => {
+    const { frames, renderer, engine } = laserEngine();
+    engine.setTool("laser");
+    engine.sink.begin(1, "laser", [sample(100, 100)]);
+    for (let i = 0; i < 80 && frames.pending() > 0; i++) frames.tick();
+    expect(frames.pending()).toBe(0);
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+    engine.sink.extend(1, [sample(200, 100)], []);
+    expect(frames.pending()).toBeGreaterThan(0);
+    frames.tick();
+    expect(renderer.lives.at(-1)!.strokes.length).toBeGreaterThan(0);
+  });
+
+  function penEngine(inkFade: InkFade, ephemeralInk?: boolean) {
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const doc = fakeCore.blank();
+    const engine = createEngine({
+      doc,
+      renderer,
+      frames,
+      itemStyle: { ...DEFAULT_ITEM_STYLE, inkFade },
+      ...(ephemeralInk === undefined ? {} : { ephemeralInk }),
+      tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) },
+    });
+    engine.resize(1280, 720, 1);
+    frames.tick();
+    const draw = (id = 1): void => {
+      engine.sink.begin(id, "pen", [sample(100, 100)]);
+      engine.sink.extend(id, [sample(120, 100), sample(140, 110), sample(160, 120), sample(180, 120)], []);
+      engine.sink.close(id, "end");
+    };
+    return { frames, renderer, doc, engine, draw };
+  }
+  it("stylo éphémère de la session : ni version ni annulation, l'encre s'efface puis la boucle s'arrête", () => {
+    vi.useFakeTimers();
+    try {
+    const { frames, renderer, doc, engine, draw } = penEngine("3", true);
+    const version = doc.version();
+    draw();
+    frames.tick();
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(1);
+    expect(doc.version()).toBe(version);
+    expect(engine.state().canUndo).toBe(false);
+    for (let i = 0; i < 300 && frames.pending() > 0; i++) frames.tick();
+    // T9 (I1) : la boucle s'arrête pendant l'attente ; le réveil du moteur la relance au début du fondu.
+    frames.t += 3000;
+    vi.advanceTimersByTime(3000);
+    for (let i = 0; i < 300 && frames.pending() > 0; i++) frames.tick();
+    expect(frames.pending()).toBe(0);
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+    expect(doc.version()).toBe(version);
+    expect(engine.state().canUndo).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("T9 (I1) : aucune image pendant l'attente de 3 s ; le réveil relance le fondu, puis la boucle s'arrête", () => {
+    vi.useFakeTimers();
+    try {
+      const { frames, renderer, draw } = penEngine("3", true);
+      draw();
+      for (let i = 0; i < 5 && frames.pending() > 0; i++) frames.tick();
+      expect(frames.pending()).toBe(0);
+      expect(renderer.lives.at(-1)!.strokes).toHaveLength(1);
+      vi.advanceTimersByTime(2000);
+      expect(frames.pending()).toBe(0);
+      frames.t = 3000;
+      vi.advanceTimersByTime(1000);
+      expect(frames.pending()).toBeGreaterThan(0);
+      for (let i = 0; i < 300 && frames.pending() > 0; i++) frames.tick();
+      expect(frames.pending()).toBe(0);
+      expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("T9 (M1) : clearFading efface aussitôt l'encre en attente et annule le réveil", () => {
+    vi.useFakeTimers();
+    try {
+      const { frames, renderer, engine, draw } = penEngine("10", true);
+      draw();
+      for (let i = 0; i < 5 && frames.pending() > 0; i++) frames.tick();
+      expect(vi.getTimerCount()).toBe(1);
+      engine.clearFading();
+      expect(vi.getTimerCount()).toBe(0);
+      for (let i = 0; i < 5 && frames.pending() > 0; i++) frames.tick();
+      expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("sans ephemeralInk (annotation du bureau) : le même style écrit le trait", () => {
+    const { doc, engine, draw } = penEngine("3");
+    const version = doc.version();
+    draw();
+    expect(doc.version()).not.toBe(version);
+    expect(engine.state().canUndo).toBe(true);
+  });
+  it("« au trait suivant » : l'encre reste sans tenir la boucle, puis s'efface au geste suivant", () => {
+    const { frames, renderer, engine, draw } = penEngine("next", true);
+    draw();
+    for (let i = 0; i < 20 && frames.pending() > 0; i++) frames.tick();
+    expect(frames.pending()).toBe(0);
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(1);
+    engine.setTool("eraser");
+    engine.sink.begin(2, "eraser", [sample(900, 600)]);
+    engine.sink.close(2, "end");
+    for (let i = 0; i < 80 && frames.pending() > 0; i++) frames.tick();
+    expect(frames.pending()).toBe(0);
+    expect(renderer.lives.at(-1)!.strokes).toHaveLength(0);
   });
 });
 

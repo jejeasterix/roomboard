@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Test de la règle de charge (OG87, OG98, scripts/regle-charge.sh) sur des verrous et une charge simulée en dossier
+# Test de la règle de charge (OG87, OG98, OG48, scripts/regle-charge.sh) sur des verrous et une charge simulée en dossier
 # temporaire : verrou libre, verrou pris puis libéré, verrou hérité de l'appelant (ni blocage, ni second verrou), 3e verrou
 # sous une charge de 10, 4e verrou sous une charge de 12 (OH23), file d'attente par ordre d'arrivée (OH33), verrou rendu
-# après l'étape Rust (OH33), charge haute puis basse, CARGO_BUILD_JOBS et nice 19. Aucun vrai verrou de la VM n'est touché,
+# après l'étape Rust (OH33), charge haute puis basse, CARGO_BUILD_JOBS et nice 19, cache sccache branché seulement s'il
+# répond (OG48, faux sccache). Aucun vrai verrou de la VM n'est touché,
 # ni la vraie file (ROOMBOARD_FILE pointe dans le dossier temporaire).
 set -u # pas de pipefail : `echo "$out" | grep -q` y rendrait 141 (SIGPIPE) quand grep sort au premier succès, sous charge
 cd "$(dirname "$0")/../.."
@@ -13,7 +14,8 @@ ko() { echo "ECHEC : $1" >&2; fail=1; }
 T=$(mktemp -d)
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -rf "$T"' EXIT
-unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS
+unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT # verifier.sh les exporte avant cet essai
+export ROOMBOARD_SANS_SCCACHE=1 # OG48 : les essais ci-dessous n'allument jamais le vrai sccache ; l'essai 10 le rallume avec un faux
 export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_VERROU_4="" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
 export ROOMBOARD_FILE="$T/file" ROOMBOARD_FILE_SONDE_S=0.2 ROOMBOARD_FILE_TRANCHE_S=1
 echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
@@ -319,6 +321,107 @@ else
   premier_pnpm=$(grep -nE '^[^#]*\bpnpm ' scripts/verifier.sh | head -1 | cut -d: -f1)
   [ "$premier_pnpm" -gt "$rendre" ] || ko "verifier.sh : une étape pnpm (ligne $premier_pnpm) précède le rendu du verrou (ligne $rendre)"
 fi
+
+# 10 (OG48). Cache Rust sccache : un FAUX sccache (aucun vrai serveur, aucun vrai cache). Il note ses appels, « démarre » un
+#     démon factice (un sleep qui hérite des descripteurs du lanceur) et garde un marqueur par port.
+mkdir -p "$T/faux" "$T/homesc" "$T/vide"
+cat > "$T/faux/sccache" <<FAUX
+#!/usr/bin/env bash
+echo "\$* port=\${SCCACHE_SERVER_PORT:-} dir=\${SCCACHE_DIR:-} taille=\${SCCACHE_CACHE_SIZE:-}" >> "$T/sccache.log"
+case "\$1" in
+  --start-server)
+    n=\$(cat "$T/sccache-essais" 2>/dev/null || echo 0); echo \$((n + 1)) > "$T/sccache-essais"
+    [ "\$n" -lt "\${FAUX_ECHECS:-0}" ] && exit 1
+    ( exec sleep 30 ) & echo \$! > "$T/sccache-demon-\$SCCACHE_SERVER_PORT"; echo \$! >> "$T/sccache-pids"; exit 0 ;;
+  --show-stats)
+    [ -e "$T/sccache-demon-\$SCCACHE_SERVER_PORT" ] && [ -z "\${FAUX_STATS_KO:-}" ] || exit 1
+    printf 'Compile requests executed             12\nCache hits                             9\nCache misses                           3\nCache hits rate                    75.00 %%\nNon-cacheable compilations             0\nCache location    Local disk\n' ;;
+  --stop-server) [ -e "$T/sccache-demon-\$SCCACHE_SERVER_PORT" ] && { [ -n "\${FAUX_SANS_ARRET:-}" ] || kill "\$(cat "$T/sccache-demon-\$SCCACHE_SERVER_PORT")" 2>/dev/null; rm -f "$T/sccache-demon-\$SCCACHE_SERVER_PORT"; } ;;
+esac
+exit 0
+FAUX
+chmod +x "$T/faux/sccache"
+sc() { # règle sous un HOME de test, faux sccache en tête du PATH, cache rallumé (sauf SC_SANS=1) ; arguments : la commande
+  rm -f "$T/sccache.log" "$T/sccache-essais"
+  env ROOMBOARD_SANS_SCCACHE="${SC_SANS:-}" HOME="$T/homesc" PATH="$T/faux:$PATH" ROOMBOARD_VERROUS="$T/sc1.lock" ROOMBOARD_VERROU_3= ROOMBOARD_VERROU_4= \
+    timeout 30 bash scripts/regle-charge.sh "$@" 2>&1 9>&-
+}
+sc_src() { # comme sc, mais sans passer par scripts/regle-charge.sh exécuté : le script de l'essai le source, comme verifier.sh
+  rm -f "$T/sccache.log" "$T/sccache-essais"
+  env ROOMBOARD_SANS_SCCACHE= HOME="$T/homesc" PATH="$T/faux:$PATH" ROOMBOARD_VERROUS="$T/sc1.lock" ROOMBOARD_VERROU_3= ROOMBOARD_VERROU_4= \
+    timeout 30 bash -c "$1" 2>&1 9>&-
+}
+demons() { ls "$T"/sccache-demon-* 2>/dev/null | wc -l; }
+rm -f "$T"/sccache-demon-*
+
+# 10 a. sccache répond : wrapper, port, dossier et taille posés ; serveur arrêté à la sortie, compteurs du cache affichés.
+out=$(sc bash -c 'echo "W=$RUSTC_WRAPPER P=$SCCACHE_SERVER_PORT D=$SCCACHE_DIR S=$SCCACHE_CACHE_SIZE"; echo "DEMONS=$(ls '"$T"'/sccache-demon-* | wc -l)"')
+echo "$out" | grep -q "W=$T/faux/sccache " || ko "sccache : RUSTC_WRAPPER non posé ($out)"
+echo "$out" | grep -Eq "P=[23][0-9]{4} " || ko "sccache : port du serveur hors 20000-39999 ($out)"
+echo "$out" | grep -q "D=$T/homesc/.cache/sccache S=10G" || ko "sccache : dossier ou taille par défaut faux ($out)"
+echo "$out" | grep -q "DEMONS=1" || ko "sccache : serveur non démarré pendant la commande ($out)"
+echo "$out" | grep -q "cache Rust sccache ($T/faux/sccache, port " || ko "sccache : message de branchement absent ($out)"
+echo "$out" | grep -q "sccache : Cache hits rate 75.00 %" || ko "sccache : compteurs absents à la sortie ($out)"
+echo "$out" | grep -q "Cache location" && ko "sccache : une ligne hors compteurs est affichée ($out)"
+grep -q -- '--stop-server' "$T/sccache.log" || ko "sccache : serveur non arrêté à la sortie (trap EXIT)"
+[ "$(demons)" -eq 0 ] || ko "sccache : serveur resté après la sortie"
+sccache_start=$(grep -c -- '--start-server' "$T/sccache.log"); [ "$sccache_start" -eq 1 ] || ko "sccache : $sccache_start démarrages au lieu de 1"
+
+# 10 b. Réglages donnés respectés ; un seul serveur arrêté ; code de sortie de la commande gardé, aussi quand elle échoue.
+out=$(SCCACHE_CACHE_SIZE=3G SCCACHE_DIR="$T/mon-cache" sc bash -c 'echo "D=$SCCACHE_DIR S=$SCCACHE_CACHE_SIZE"; exit 3'); rc=$?
+echo "$out" | grep -q "D=$T/mon-cache S=3G" || ko "sccache : SCCACHE_DIR ou SCCACHE_CACHE_SIZE donnés écrasés ($out)"
+[ "$rc" -eq 3 ] || ko "sccache : code de sortie de la commande perdu ($rc)"
+grep -q -- '--stop-server' "$T/sccache.log" || ko "sccache : commande en échec, serveur non arrêté"
+[ "$(demons)" -eq 0 ] || ko "sccache : commande en échec, serveur resté"
+
+# 10 c. Rendu du verrou : le serveur est arrêté et le wrapper retiré ; le démon n'a PAS hérité du verrou (descripteur 9 fermé).
+# Le faux arrêt ne tue pas le démon (FAUX_SANS_ARRET) : seule la fermeture du descripteur 9 au démarrage libère alors le verrou.
+out=$(FAUX_SANS_ARRET=1 sc_src 'source scripts/regle-charge.sh; regle_de_charge; flock -n '"$T"'/sc1.lock true && echo LIBRE_AVANT; regle_charge_rendre; echo "APRES=${RUSTC_WRAPPER:-vide} P=${SCCACHE_SERVER_PORT:-vide} DEMONS=$(ls '"$T"'/sccache-demon-* 2>/dev/null | wc -l)"; flock -n '"$T"'/sc1.lock true && echo LIBRE_APRES')
+echo "$out" | grep -q LIBRE_AVANT && ko "sccache rendu : verrou libre avant le rendu"
+echo "$out" | grep -q "APRES=vide P=vide DEMONS=0" || ko "sccache rendu : wrapper, port ou serveur encore là ($out)"
+echo "$out" | grep -q LIBRE_APRES || ko "sccache rendu : le démon retient le verrou après le rendu ($out)"
+[ "$(grep -c -- '--stop-server' "$T/sccache.log")" -eq 1 ] || ko "sccache rendu : $(grep -c -- '--stop-server' "$T/sccache.log") arrêts au lieu de 1 (rendu puis sortie)"
+for p in $(cat "$T/sccache-pids" 2>/dev/null); do kill "$p" 2>/dev/null; done; rm -f "$T"/sccache-demon-* "$T/sccache-pids"
+
+# 10 d. Repli : le serveur ne démarre pas, ou le binaire échoue sur --show-stats, ou sccache est absent : aucun wrapper, la commande part, code 0.
+out=$(FAUX_ECHECS=9 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"'); rc=$?
+echo "$out" | grep -q "W=vide" || ko "repli (démarrage KO) : wrapper posé ($out)"
+echo "$out" | grep -q "sccache ne répond pas, compilation sans cache" || ko "repli (démarrage KO) : message absent ($out)"
+[ "$rc" -eq 0 ] || ko "repli (démarrage KO) : la commande n'est pas partie ($rc)"
+[ "$(grep -c -- '--start-server' "$T/sccache.log")" -eq 3 ] || ko "repli (démarrage KO) : 3 essais attendus"
+grep -q -- '--stop-server' "$T/sccache.log" && ko "repli (démarrage KO) : un arrêt a été demandé alors qu'aucun serveur n'est le nôtre"
+out=$(FAUX_STATS_KO=1 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"'); rc=$?
+echo "$out" | grep -q "W=vide" || ko "repli (pas de réponse) : wrapper posé ($out)"
+[ "$rc" -eq 0 ] || ko "repli (pas de réponse) : la commande n'est pas partie ($rc)"
+[ "$(demons)" -eq 0 ] || ko "repli (pas de réponse) : un serveur est resté"
+rm -f "$T"/sccache-demon-*
+out=$(env -u ROOMBOARD_SANS_SCCACHE HOME="$T/homesc" PATH="$T/vide:/usr/bin:/bin" ROOMBOARD_VERROUS="$T/sc1.lock" ROOMBOARD_VERROU_3= ROOMBOARD_VERROU_4= \
+  timeout 30 bash scripts/regle-charge.sh bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"' 2>&1 9>&-)
+echo "$out" | grep -q "W=vide" || ko "sccache absent : wrapper posé ($out)"
+echo "$out" | grep -q "sccache absent, compilation sans cache" || ko "sccache absent : message absent ($out)"
+# Un premier essai raté, le second réussit (port déjà pris par autre chose).
+out=$(FAUX_ECHECS=1 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"')
+echo "$out" | grep -q "W=$T/faux/sccache" || ko "sccache : le second essai n'a pas branché le cache ($out)"
+rm -f "$T"/sccache-demon-*
+
+# 10 e. Sccache trouvé hors du PATH (~/.local/bin du HOME) ; wrapper déjà posé respecté ; ROOMBOARD_SANS_SCCACHE écarte le cache.
+mkdir -p "$T/homesc/.local/bin"; cp "$T/faux/sccache" "$T/homesc/.local/bin/sccache"
+out=$(env -u ROOMBOARD_SANS_SCCACHE HOME="$T/homesc" PATH="$T/vide:/usr/bin:/bin" ROOMBOARD_VERROUS="$T/sc1.lock" ROOMBOARD_VERROU_3= ROOMBOARD_VERROU_4= \
+  timeout 30 bash scripts/regle-charge.sh bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"' 2>&1 9>&-)
+echo "$out" | grep -q "W=$T/homesc/.local/bin/sccache" || ko "sccache hors PATH : ~/.local/bin non trouvé ($out)"
+rm -f "$T"/sccache-demon-* "$T/homesc/.local/bin/sccache"
+out=$(RUSTC_WRAPPER=/bin/true sc bash -c 'echo "W=$RUSTC_WRAPPER"')
+echo "$out" | grep -q "W=/bin/true" || ko "RUSTC_WRAPPER donné écrasé ($out)"
+grep -q -- '--start-server' "$T/sccache.log" 2>/dev/null && ko "RUSTC_WRAPPER donné : un serveur a été démarré"
+out=$(SC_SANS=1 sc bash -c 'echo "W=${RUSTC_WRAPPER:-vide}"')
+echo "$out" | grep -q "W=vide" || ko "ROOMBOARD_SANS_SCCACHE : wrapper posé ($out)"
+[ -e "$T/sccache.log" ] && ko "ROOMBOARD_SANS_SCCACHE : sccache appelé"
+
+# 10 f. Un trap EXIT de l'appelant n'est pas écrasé ; le serveur est alors arrêté par le rendu.
+out=$(sc_src "trap 'echo MON_TRAP' EXIT; source scripts/regle-charge.sh; regle_de_charge; regle_charge_rendre")
+echo "$out" | grep -q MON_TRAP || ko "trap EXIT de l'appelant écrasé ($out)"
+[ "$(grep -c -- '--stop-server' "$T/sccache.log")" -eq 1 ] || ko "trap EXIT de l'appelant : serveur non arrêté par le rendu"
+[ "$(demons)" -eq 0 ] || ko "trap EXIT de l'appelant : serveur resté"
 
 [ "$fail" -eq 0 ] && echo "regle-charge.test.sh : OK"
 exit "$fail"

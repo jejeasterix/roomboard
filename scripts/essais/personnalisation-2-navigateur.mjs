@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, openMenuOf, openOptionSections, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
+import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, keysText, loadPlaywright, openMenuOf, openOptionSections, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-2";
@@ -179,7 +179,7 @@ async function pixelAt(page, x, y) {
 /** Enregistre (Ctrl+S, repli : un téléchargement) et lit l'état par `roomboard state` : éléments à plat. */
 async function saved(page, tmp, name) {
   const dl = page.waitForEvent("download");
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   const file = join(tmp, name);
   await (await dl).saveAs(file);
   return { file, elements: readState(file) };
@@ -227,7 +227,7 @@ async function s1(browser, base, mode, tmp) {
   check(l.strokeStyle === "dashed" && l.roughness === 1 && l.roundness === "round" && l.opacity === 50 && s.elements[0].style.width === 8, "S1.3 : strokeStyle dashed, roughness 1, roundness round, opacity 50, width 8");
   check(Number.isInteger(l.seed) && s.elements[0].shape.fill !== null, "S1.3 : seed entier et fill présents");
   // Même rectangle en Architecte : empreinte différente.
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await waitAttr(page, "data-elements", "0");
   check(true, "S1.4 : Ctrl+Z, le rectangle disparaît");
   await choose(page, mode, "roughness", "0");
@@ -235,7 +235,7 @@ async function s1(browser, base, mode, tmp) {
   await waitAttr(page, "data-elements", "1");
   const architect = await fingerprint(page, box);
   check(architect !== posed, `S1.3 : l'empreinte d'Artiste (${posed}) diffère de celle d'Architecte (${architect})`);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await waitAttr(page, "data-elements", "0");
   await choose(page, mode, "roughness", "1");
   await touchDrag(page, cdp, rect[0], rect[1]);
@@ -245,7 +245,7 @@ async function s1(browser, base, mode, tmp) {
   // Rouvrir : le fichier enregistré passe par le sélecteur de fichier du repli.
   const tabs0 = await page.locator('[role="tab"][data-tab]').count();
   const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Control+o");
+  await page.keyboard.press("ControlOrMeta+o");
   await (await chooser).setFiles(s.file);
   await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, tabs0 + 1, { timeout: 15000 });
   await waitAttr(page, "data-elements", "1");
@@ -273,7 +273,7 @@ async function s2(browser, base, mode, tmp) {
   await choose(page, mode, "strokeColor", BLUE);
   let s = await saved(page, tmp, `s2a-${mode}.roomboard`);
   check(s.elements.length === 2 && s.elements.every((e) => e.style.color === BLUE), "S2.3 : Bleu : les deux rectangles sont bleus");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await frames(page);
   s = await saved(page, tmp, `s2b-${mode}.roomboard`);
   check(s.elements.map((e) => e.style.color).sort().join() === ["#000000", RED].sort().join(), `S2.3 : Ctrl+Z, une étape : noir et rouge reviennent (${s.elements.map((e) => e.style.color)})`);
@@ -327,14 +327,14 @@ async function s3(browser, base, mode, tmp) {
   check(Math.abs(bounds1[0] - bounds0[0] - 10) < 0.5 && Math.abs(bounds1[1] - bounds0[1] - 10) < 0.5, `S3.2 : la copie est décalée de +10/+10 (${bounds1[0] - bounds0[0]}, ${bounds1[1] - bounds0[1]}, zoom ${cam[0]})`);
   const paste1 = await page.locator(item("paste")).count() ? await page.locator(item("paste")).isDisabled() : null;
   check(paste0 === paste1, `S3.2 : le presse-papiers n'a pas changé (paste désactivé : ${paste0} puis ${paste1})`);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await waitAttr(page, "data-elements", "1");
   check(true, "S3.2 : Ctrl+Z : 1 objet");
   const selAfterUndo = await attr(page, "data-selection");
   lire("sélection après Ctrl+Z", selAfterUndo);
   if (selAfterUndo === "0") await marquee(page, [360, 260], [580, 440]); // le Ctrl+Z a retiré la copie sélectionnée : on reprend l'original
   await waitAttr(page, "data-selection", "1");
-  await page.keyboard.press("Control+d");
+  await page.keyboard.press("ControlOrMeta+d");
   await waitAttr(page, "data-elements", "2");
   check(true, "S3.2 : Ctrl+D : 2 objets");
   await press(page, mode, del);
@@ -381,7 +381,7 @@ async function s4(browser, base, mode) {
   check(ORDER.every((id, i) => ids.indexOf(id) === (i === 0 ? ids.indexOf(id) : ids.indexOf(ORDER[i - 1]) + 1) && ids.indexOf(id) >= 0), `S4.1 : Nouveau, Ouvrir, Importer, Enregistrer, Enregistrer sous dans l'ordre (${ids.slice(0, 6)})`);
   const open = rows.find((r) => r.id === "file-open");
   lire("[data-shortcut] de file-open", open?.key);
-  check(open?.key === "Ctrl+O", "S4.1 : Ouvrir porte « Ctrl+O »");
+  check(open?.key === keysText("Ctrl+O"), `S4.1 : Ouvrir porte « ${keysText("Ctrl+O")} »`);
   const tail = ids.slice(-3).join();
   check(/grid/.test(tail) && /settings/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Profil (${tail})`);
   check(!rows.some((r) => /github|discord|thème|langue|recherche/i.test(r.text)), "S4.1 : aucune ligne GitHub, Discord, thème, langue ou recherche");
@@ -670,14 +670,14 @@ async function s6(browser, base, mode) {
   await frames(page);
   lire("S6 pixel au chevauchement=couleur du rectangle", `${await rendered()} (${rgbHex(await colorAt(page, ...at))})`);
   check((await rendered()) === "rectangle", "S6.2 : Premier plan : au chevauchement, les pixels sont ceux du rectangle");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await frames(page);
   check((await rendered()) === "ellipse", "S6.2 : Ctrl+Z : les pixels sont ceux de l'ellipse");
   if ((await attr(page, "data-selection")) !== "1") await selectAt(page, mode, 430, 365);
-  await page.keyboard.press("Control+Shift+ArrowUp");
+  await page.keyboard.press("ControlOrMeta+Shift+ArrowUp");
   await frames(page);
   check((await rendered()) === "rectangle", "S6.3 : Ctrl+Maj+↑ donne le même résultat (rectangle)");
-  await page.keyboard.press("Control+ArrowDown");
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
   await frames(page);
   check((await rendered()) === "ellipse", "S6.3 : Ctrl+↓ recule le rectangle d'un rang (ellipse)");
   check(errors.length === 0, `S6 (${mode}) : aucune erreur dans la page${errors.length ? ` : ${errors.join(" | ")}` : ""}`);
@@ -707,10 +707,10 @@ async function s7Multi(browser, base, mode, tmp) {
   await choose(page, mode, "font", "Georgia");
   await frames(page);
   const apres = await fonts(`s7m1-${mode}.roomboard`);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await frames(page);
   const undo = await fonts(`s7m2-${mode}.roomboard`);
-  await page.keyboard.press("Control+y");
+  await page.keyboard.press("ControlOrMeta+y");
   await frames(page);
   const redo = await fonts(`s7m3-${mode}.roomboard`);
   lire("S7.4 polices avant / Georgia / Ctrl+Z / Ctrl+Y", [avant, apres, undo, redo].map((l) => l.join("|")).join(" / "));
@@ -765,7 +765,7 @@ async function s7(browser, base, mode, tmp) {
   }
   check((await page.evaluate(() => String(getSelection()))) === "Bon", "S7.2 : « Bon » est sélectionné dans la zone");
   if (mode === "doigt") await tapAt(page, ...(await centerOf(page, 'button[data-format="bold"]')));
-  else await page.keyboard.press("Control+b");
+  else await page.keyboard.press("ControlOrMeta+b");
   await frames(page);
   check(await pressed2(page, 'button[data-format="bold"]'), "S7.2 : FormatRow met « Bon » en gras (G enfoncé)");
   lire("S7 sélection pendant la saisie", await attr(page, "data-selection"));
@@ -898,8 +898,8 @@ async function s8(browser, base, mode, tmp) {
   const dup = await page.locator('[data-panel="aide"] [data-shortcut-id="duplicate"]').innerText();
   const lnk = await page.locator('[data-panel="aide"] [data-shortcut-id="link"]').innerText();
   lire("[data-panel=aide] contient Ctrl+D Dupliquer", `${dup.replace(/\s+/g, " ")} | ${lnk.replace(/\s+/g, " ")}`);
-  check(/Dupliquer/.test(dup) && /Ctrl\+D/.test(dup), "S8.3 : l'Aide liste Ctrl+D « Dupliquer »");
-  check(/Lien/.test(lnk) && /Ctrl\+K/.test(lnk), "S8.3 : l'Aide liste Ctrl+K « Lien »");
+  check(/Dupliquer/.test(dup) && dup.includes(keysText("Ctrl+D")), `S8.3 : l'Aide liste ${keysText("Ctrl+D")} « Dupliquer »`);
+  check(/Lien/.test(lnk) && lnk.includes(keysText("Ctrl+K")), `S8.3 : l'Aide liste ${keysText("Ctrl+K")} « Lien »`);
   if (mode === "doigt") await tapAt(page, ...(await centerOf(page, "[data-help-close]")));
   else await page.keyboard.press("Escape");
   await page.waitForSelector('[data-panel="aide"]', { state: "hidden", timeout: 15000 });
@@ -929,7 +929,7 @@ async function s8(browser, base, mode, tmp) {
   await page.keyboard.press("Escape");
   await page.mouse.click(1100, 700);
   await frames(page);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await waitAttr(page, "data-elements", String(n0));
   check(true, `S8.4 : Effacer vide la page (0 objet), Ctrl+Z rend les ${n0} objets`);
   // 5. Lien.
@@ -955,7 +955,7 @@ async function s8(browser, base, mode, tmp) {
     await page.locator(linkBtn).scrollIntoViewIfNeeded();
     await tapAt(page, ...(await centerOf(page, linkBtn)));
   }
-  else await page.keyboard.press("Control+k");
+  else await page.keyboard.press("ControlOrMeta+k");
   await popup("[data-link-popover]").waitFor({ state: "visible", timeout: 15000 });
   const input = "[data-link-popover] input";
   check(await page.evaluate(() => document.activeElement?.closest("[data-link-popover]") !== null), `S8.5 : ${mode === "doigt" ? "le bouton Lien du panneau, touché," : "Ctrl+K"} ouvre l'éditeur de lien, focus dans le champ`);
@@ -991,7 +991,7 @@ async function s8(browser, base, mode, tmp) {
   check(ouverts.length === 1 && ouverts[0][0] === "https://example.org" && ouverts[0][1] === "_blank" && ouverts[0][2] === "noopener", "S8.5 : toucher le badge ouvre le lien par window.open(url, \"_blank\", \"noopener\")");
   // Ouverture au clavier : Ctrl+K rouvre l'éditeur, Tab (Valider), Tab (Ouvrir le lien), Entrée.
   await page.evaluate(() => { window.__ouverts = []; });
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await popup("[data-link-popover]").waitFor({ state: "visible", timeout: 15000 });
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
@@ -1191,12 +1191,12 @@ async function captures2(browser, base) {
   await h.page.click(item("select"));
   await marquee(h.page, [430, 280], [760, 500]);
   await waitAttr(h.page, "data-selection", "1");
-  await h.page.keyboard.press("Control+k");
+  await h.page.keyboard.press("ControlOrMeta+k");
   await h.page.locator("[data-link-popover]").waitFor({ state: "visible", timeout: 15000 });
   await h.page.locator("[data-link-popover] input").fill("https://example.org");
   await h.page.keyboard.press("Enter");
   await h.page.locator("[data-link-popover]").waitFor({ state: "hidden", timeout: 15000 });
-  await h.page.keyboard.press("Control+k");
+  await h.page.keyboard.press("ControlOrMeta+k");
   await h.page.locator("[data-link-popover]").waitFor({ state: "visible", timeout: 15000 });
   await shoot(h.page, "lien");
   errs.push(...h.errors);

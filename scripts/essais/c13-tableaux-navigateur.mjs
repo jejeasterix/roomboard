@@ -378,7 +378,14 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   }
   const redPx = await (async () => {
     const c0 = await camera();
-    return inkIn(page, [200 * c0.zoom + c0.tx, 200 * c0.zoom + c0.ty, 220 * c0.zoom + c0.tx, 220 * c0.zoom + c0.ty], { rgb: [255, 0, 0], tol: 30 });
+    const box = [200 * c0.zoom + c0.tx, 200 * c0.zoom + c0.ty, 220 * c0.zoom + c0.tx, 220 * c0.zoom + c0.ty];
+    // OH39 : au Mac, la scène n'est pas encore peinte quand l'onglet paraît (canvas transparent) : relue, 5 s au plus.
+    let px = await inkIn(page, box, { rgb: [255, 0, 0], tol: 30 });
+    for (let i = 0; i < 50 && px <= 50; i++) {
+      await page.waitForTimeout(100);
+      px = await inkIn(page, box, { rgb: [255, 0, 0], tol: 30 });
+    }
+    return px;
   })();
   check(redPx > 50, `S1 (lot 2) : rectangle \`path\` rempli de rouge dessiné (${redPx} pixels rouges)`);
   await page.click(item("text"));

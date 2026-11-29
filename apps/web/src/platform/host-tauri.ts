@@ -53,6 +53,10 @@ export interface CloseEventLike {
 export interface TauriWindow {
   onCloseRequested(h: (e: CloseEventLike) => Promise<void>): Promise<() => void>;
   setTitle(title: string): Promise<void>;
+  /** OH12 (DA-4) : plein écran de la fenêtre (permission core:window:allow-set-fullscreen). */
+  setFullscreen(on: boolean): Promise<void>;
+  isFullscreen(): Promise<boolean>;
+  onResized(cb: () => void): Promise<() => void>;
 }
 
 export const APP_TITLE = "RoomBoard";
@@ -345,6 +349,9 @@ export async function loadTauriPorts(): Promise<{
     win: {
       onCloseRequested: (h) => current.onCloseRequested(h),
       setTitle: (t) => current.setTitle(t),
+      setFullscreen: (on) => current.setFullscreen(on),
+      isFullscreen: () => current.isFullscreen(),
+      onResized: (cb) => current.onResized(() => cb()),
     },
     ipc: {
       invoke: (cmd, args, options) => core.invoke(cmd, args, options === undefined ? undefined : { headers: { ...options.headers } }),
