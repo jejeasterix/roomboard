@@ -148,6 +148,9 @@ describe("board-list : OG89 (DA1)", () => {
     for (const ops of W2_ACCEPTED) expect(() => decodeBoardList(ops, W2_TEXTS), JSON.stringify(ops)).not.toThrow();
     for (const ops of W2_REFUSED) expect(() => decodeBoardList(ops, W2_TEXTS), JSON.stringify(ops)).toThrow(/^liste de tableau invalide : /);
     expect(decodeBoardList([1, 10, 1, 2, 0, 0, 0], [])).toEqual([{ background: "#000000", portrait: true, objects: [] }]);
+    // OH72 : `10, 2` = page 4:3, réécrite aux mêmes nombres (`four_three_page_round_trips` de board.rs).
+    expect(decodeBoardList([1, 10, 2, 2, 0, 0, 0], [])).toStrictEqual([{ background: "#000000", fourThree: true, objects: [] }]);
+    expect(Array.from(encodeBoardList([{ background: null, fourThree: true, objects: [] }]).ops)).toEqual([1, 10, 2]);
     expect(decodeBoardList([1, ...TEXT0, 12, 1], [])[0]!.objects[0]).toMatchObject({ kind: "text", spans: [], align: "center" });
   });
   it("OG89 : objets neutres : aucun champ neuf décodé, aucun code neuf écrit", () => {

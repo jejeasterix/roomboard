@@ -90,7 +90,8 @@ export function fitFrame(viewW: number, viewH: number, frame: PageRect, top: num
 }
 
 /** « Ajuster la page » selon l'orientation (décision 10) : paysage et portrait = largeur (OG24 : Jérôme renverse H4, le
- *  portrait remplit l'écran et défile) ; infini = contenu entier, sinon 1920 × 1080 en largeur. */
+ *  portrait remplit l'écran et défile) ; 4:3 (OH72) = page entière, elle ne défile pas ; infini = contenu entier, sinon
+ *  1920 × 1080 en largeur. */
 export function fitFor(
   layout: FrameLayout,
   viewW: number,
@@ -99,6 +100,7 @@ export function fitFor(
   content: PageRect | null,
   top: number,
 ): Camera {
+  if (layout === "four-three" && frame) return fitFrame(viewW, viewH, frame, top);
   if (layout !== "infinite" && frame) return fitWidth(viewW, viewH, frame.x1 - frame.x0, 0.95, top);
   if (layout === "infinite" && content) return fitFrame(viewW, viewH, content, top);
   return fitWidth(viewW, viewH, PAGE_WIDTH, 0.95, top);

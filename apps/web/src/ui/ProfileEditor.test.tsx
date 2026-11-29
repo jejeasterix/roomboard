@@ -140,7 +140,7 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
 
   it("personnalisation-1a : Page neuve : Infini → behavior.pageMode infinite", () => {
     const { q, save } = setup();
-    expect([...document.querySelectorAll('[data-edit="page-mode"] [data-choice]')].map((b) => b.textContent)).toEqual(["Paysage", "Portrait", "Infini"]);
+    expect([...document.querySelectorAll('[data-edit="page-mode"] [data-choice]')].map((b) => b.textContent)).toEqual(["Paysage", "Portrait", "Écran 4:3", "Infini"]);
     fireEvent.click(q('[data-edit="page-mode"] [data-choice="infinite"]'));
     fireEvent.click(q('button[data-edit="save"]'));
     expect(last(save).behavior.pageMode).toBe("infinite");

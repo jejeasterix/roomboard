@@ -21,7 +21,9 @@ export interface FrameSource {
   readonly backdrop: { readonly rect: { readonly y1: number } | null } | null;
   readonly mode?: string;
 }
-export type FrameLayout = "landscape" | "portrait" | "infinite";
+export type FrameLayout = "landscape" | "portrait" | "four-three" | "infinite";
+/** OH72 : rapport hauteur / largeur d'un cadre 4:3, à 1 % près (page 1 920 × 1 440, fond PDF 4:3). */
+const FOUR_THREE_RATIO = 0.75;
 
 /** Cadre d'une page Page : (0, 0) → (width, max(height, bas du fond)) ; null en Infini (DA4). */
 export function pageFrame(p: FrameSource): PageRect | null {
@@ -30,10 +32,13 @@ export function pageFrame(p: FrameSource): PageRect | null {
   return { x0: 0, y0: 0, x1: p.width, y1: bottom };
 }
 
-/** Orientation montrée par le segment : infini, portrait si le cadre est plus haut que large, sinon paysage. */
+/** Orientation montrée par le segment : infini, portrait si le cadre est plus haut que large, 4:3 (OH72) si son rapport
+ *  l'est, sinon paysage. */
 export function pageLayoutOf(p: FrameSource): FrameLayout {
   const f = pageFrame(p);
-  return f === null ? "infinite" : f.y1 - f.y0 > f.x1 - f.x0 ? "portrait" : "landscape";
+  if (f === null) return "infinite";
+  const ratio = (f.y1 - f.y0) / (f.x1 - f.x0);
+  return ratio > 1 ? "portrait" : Math.abs(ratio - FOUR_THREE_RATIO) <= 0.01 * FOUR_THREE_RATIO ? "four-three" : "landscape";
 }
 
 /** Partie visible du cadre (fond blanc) ; Infini (frame null) : toute la vue. null si rien n'est visible. */

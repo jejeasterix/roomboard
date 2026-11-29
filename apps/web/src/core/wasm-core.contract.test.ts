@@ -5247,6 +5247,14 @@ describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Re
     expect(d.page(p1)?.height).toBe(before);
     unchanged(d, () => d.apply({ type: "SetPageMode", page: p1, mode: "landscape" }));
   });
+  it("SetPageMode four-three (OH72) : hauteur 1 440, mode Page ; même mode : aucune étape ; AddPage à 1 440", () => {
+    const { d, p1 } = twoPages();
+    d.apply({ type: "SetPageMode", page: p1, mode: "four-three" });
+    expect(d.page(p1)).toMatchObject({ mode: "page", width: 1920, height: 1440 });
+    unchanged(d, () => d.apply({ type: "SetPageMode", page: p1, mode: "four-three" }));
+    const added = d.apply({ type: "AddPage", after: p1, mode: "four-three" }).pages[0] ?? "";
+    expect(d.page(added)?.height).toBe(1440);
+  });
   it("SetPageMode : page inconnue refusée, rien n'est écrit", () => {
     const { d } = twoPages();
     unchanged(d, () => expect(() => d.apply({ type: "SetPageMode", page: "nulle", mode: "portrait" })).toThrow(/page inconnue : nulle/));

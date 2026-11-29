@@ -180,10 +180,16 @@ describe("SideBar (T10)", () => {
   it("segments Mode : portrait appelle setLayout ; PDF fixé : infobulle « cadre fixé par le fond PDF »", () => {
     const a = setup();
     const modes = a.container.querySelector('[data-edit="page-mode"]')!;
-    expect([...modes.querySelectorAll("[data-choice]")].map((x) => x.getAttribute("data-choice"))).toEqual(["landscape", "portrait", "infinite"]);
+    expect([...modes.querySelectorAll("[data-choice]")].map((x) => x.getAttribute("data-choice"))).toEqual(["landscape", "portrait", "four-three", "infinite"]);
     expect(modes.querySelector('[data-icon="rectangle-vertical"]')).not.toBeNull();
     fireEvent.click(modes.querySelector('[data-choice="portrait"]')!);
     expect(a.pages.setLayout).toHaveBeenCalledWith("portrait");
+    // OH72 : « Écran 4:3 », mots de tous les jours (décision 0340), icône d'écran.
+    const four = modes.querySelector('[data-choice="four-three"]')!;
+    expect(four.textContent).toBe("Écran 4:3");
+    expect(four.querySelector('[data-icon="monitor"]')).not.toBeNull();
+    fireEvent.click(four);
+    expect(a.pages.setLayout).toHaveBeenCalledWith("four-three");
     expect(a.container.querySelector("[data-side-mode]")!.hasAttribute("title")).toBe(false);
     cleanup();
     const b = setup({ fixed: true });
@@ -262,8 +268,13 @@ describe("SideBar (T10)", () => {
     cleanup();
     const port = setup({ thumb: "l", layout: "portrait" });
     await vi.advanceTimersByTimeAsync(0);
-    spy.mockRestore();
     const widthPort = (port.pages.thumb.mock.calls[0] as unknown as [string, number])[1];
+    cleanup();
+    const four = setup({ thumb: "l", layout: "four-three" });
+    await vi.advanceTimersByTimeAsync(0);
+    spy.mockRestore();
+    // OH72 : page 4:3 contenue dans la boîte 16:9 : hauteur de la boîte (300 × 9/16) × 4/3, × dpr.
+    expect((four.pages.thumb.mock.calls[0] as unknown as [string, number])[1]).toBe(Math.round(300 * (9 / 16) * (4 / 3) * 2));
     expect(boxLand).toBe(600);
     expect(widthPort).toBe(Math.round((300 * 81 / 256) * 2)); // hauteur de la boîte (300 × 9/16) × 9/16, × dpr
     expect(widthPort).toBeLessThan(boxLand);

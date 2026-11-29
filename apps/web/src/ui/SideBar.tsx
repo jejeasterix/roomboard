@@ -80,6 +80,7 @@ export const FIXED_BY_BACKDROP = "Cadre fixé par le fond PDF";
 const MODES = [
   { value: "landscape", label: "Paysage", icon: "rectangle-horizontal" },
   { value: "portrait", label: "Portrait", icon: "rectangle-vertical" },
+  { value: "four-three", label: "Écran 4:3", icon: "monitor" },
   { value: "infinite", label: "Infini", icon: "infinity" },
 ] as const satisfies readonly { value: PageLayout; label: string; icon: string }[];
 const SIZES = [
@@ -146,8 +147,9 @@ export function SideBar(props: SideBarProps): JSX.Element {
   /** Largeur du tampon : la largeur réelle de la miniature (la place utile de la ligne, mesurée, au moins THUMB_CSS) × devicePixelRatio. */
   const bufferWidth = (): number => {
     const box = Math.max(lineWidth(), THUMB_CSS[thumbSize()]);
-    // Boîte 16:9 ; une page portrait (9:16) y est contenue : sa largeur est la hauteur de la boîte × 9/16.
-    const shown = pages.layout() === "portrait" ? (box * 9 * 9) / (16 * 16) : box;
+    // Boîte 16:9 ; une page portrait (9:16) ou 4:3 y est contenue : sa largeur est la hauteur de la boîte × 9/16 ou × 4/3.
+    const layout = pages.layout();
+    const shown = layout === "portrait" ? (box * 9 * 9) / (16 * 16) : layout === "four-three" ? (box * 9 * 4) / (16 * 3) : box;
     return Math.round(shown * pixelRatio());
   };
   const index = (id: string): number => pages.ids().indexOf(id);
