@@ -64,6 +64,7 @@ Chaque ligne qui concerne une tâche est recopiée dans la section de cette tâc
 - GC13 — Aucun processus laissé (Chromium, `soffice`, `broadwayd`, binaire de la coque) : à la fin de la tâche,
   `pgrep -af "soffice|chrome-headless|chromium|broadwayd|roomboard-desktop"` ne montre rien que la tâche a lancé.
 - GC14 — Aucun changement Rust (D4) : `git diff --stat 5d664c32 -- crates apps/desktop` vide à toute tâche.
+  Amendé par T15 : voir D4 et la carte d'impact du cadrage (`roomboard-shell` `grant_if_in_scope` et `capture.rs`, `main.rs` `convert_office` et `link_media`) ; les modules Wasm restent intacts.
 
 ## Review Focus
 

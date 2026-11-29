@@ -130,7 +130,54 @@ Un fichier par lancement (`flock … timeout 600 nice -n 19`, sans `--rapport`, 
 <!-- /apres -->
 
 <!-- wasm -->
+## Tailles Wasm
+
+| module | avant (base 5d664c32) | après (tête intégrée, `verifier.sh` de T11) | plafond | marge |
+|---|---|---|---|---|
+| principal | 1 473 761 o | 1 481 302 o | 1 572 864 o | 91 562 o |
+| formats | 2 809 543 o | 2 810 364 o | | |
+
+L'écart vient de `main` intégré (OG91, OH29) : aucun fichier des crates du Wasm n'est changé par ce chantier. `git diff origin/main..HEAD -- crates/roomboard-core crates/roomboard-wasm crates/roomboard-formats crates/roomboard-formats-wasm` est vide (vérifié le 2026-11-29 sur la tête 2a6ce81e).
 <!-- /wasm -->
 
 <!-- coque -->
+## Coque (Broadway)
+
+Joué dans la coque (Broadway), au deuxième essai. S2 est joué par coque simulée. Les captures sont à l'échelle 1x de Broadway : Chromium `devicePixelRatio` 1, fenêtre agrandie à 1400 × 1000.
+
+Build : binaire debug (`--features tauri/custom-protocol`, sans `tauri build` ni `--release`). Essai 1 sur la tête 32bea6f3 (`Finished` en 3 min 22, pic RSS 1 140 236 Ko). Essai 2 sur le binaire reconstruit à 12:56 avec 92769843 et fb63efbc.
+
+### Essai 1 (12:45 à 12:52) : écart
+
+- Démarrage : `SIGSEGV` dans `XCloseDisplay`. Dans `capture.rs:364`, `(!d.is_null()).then_some(Conn { x, d })` construit `Conn` même quand `XOpenDisplay` rend NULL (aucun X11 sous Broadway). Son `Drop` appelle alors `XCloseDisplay(NULL)`. L'appel vient de `annotation_support` (`main.rs:360`), au chargement de la page. Contournement hors dépôt : shim `x11nul.so`. Corrigé par 92769843.
+- ☰ → Importer → `word.docx` : avis « Import impossible (word.docx) : la conversion en PDF a échoué » ; `coque.log` : `convert_office : not-granted`. `convert_granted` exigeait un chemin accordé ; un chemin choisi dans la boîte restait seulement dans la portée `fs`. Corrigé par fb63efbc (patron de `link_media`).
+
+### Essai 2 (12:58 à 13:08) : réussi, avec une réserve sur Writer
+
+- Démarrage sans `x11nul.so` (shim DPI 96 seul) : conforme, la coque tient.
+- Profil « Par défaut » choisi (☰ absent du profil « Simple » de la VM), puis remis à « Simple » à la fin.
+- ☰ → Importer → boîte GTK « Open File » (filtre « Images, vidéos, sons, 3D, PDF, Office, tableaux et documents RoomBoard ») → Ctrl+L → `/home/adminjd/.cache/tmp/oh69-corpus/word.docx` → Entrée : conforme. La boîte « Comment importer ce document ? » s'ouvre, avec `word.docx` et le choix « Pouvoir modifier le texte et les images » coché par défaut. Capture `coque-boite-document.png`.
+- Importer (modifiable) : conforme. Onglet `word.roomboard`, 1 / 2, titre « La cellule, unité du vivant », paragraphe, rectangle bleu, « Ce que fait une cellule ».
+- Outil Texte, clic sur le titre, Fin, ` MODIFIE`, Échap : conforme. Le titre devient « La cellule, unité du vivant MODIFIE » et le document est marqué modifié (« • word.roomboard »). Réserve : `MODIFIE` passe à la ligne (boîte de largeur fixe) et chevauche la première ligne du paragraphe. Capture `coque-docx-modifiable.png`.
+- `word.doc` en modifiable : conforme. Boîte « Comment importer ce document ? » avec `word.doc`, puis un nouvel onglet `word.roomboard` (1 / 2) : titre, paragraphe, rectangle et intertitre vus.
+- `word.odt` en modifiable : conforme. Boîte avec `word.odt`, puis un nouvel onglet aux mêmes éléments.
+- `word.docx` en « Garder la page telle quelle » : conforme. La page arrive en image fidèle (positions légèrement décalées du rendu modifiable).
+- ☰ → « Modifier dans l'application d'origine » : en partie conforme. La coque lance `oosplash --writer` / `soffice.bin --writer file:///home/adminjd/.cache/org.roomboard.app/originaux/3900752-0/word.docx` (copie de l'original). La fenêtre de Writer n'apparaît pas sous Broadway : Writer n'est pas client de `broadwayd` (seule connexion : D-Bus). Il n'y a donc rien à fermer par ✕. La réimportation après modification n'a pas été jouée.
+- Fermeture par ✕ : question « Le document a des modifications non enregistrées. Les abandonner ? » → Yes → la coque sort. Cinq onglets étaient vus avant la fermeture.
+
+Réutilisation : `convert_granted` appelé (coque réelle).
+
+Charge pendant l'essai 2 : 6,9 au lancement, 1,8 à l'arrêt.
+
+Commandes servies :
+
+```bash
+cd ~/.cache/tmp/oh69-broadway
+nice -n 19 broadwayd :5 > broadwayd.log 2>&1 &
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:5 LD_PRELOAD=$PWD/dpi96.so \
+  nice -n 19 ~/.cache/tmp/oh69-coque-target/debug/roomboard-desktop > coque.log 2>&1 &
+nice -n 19 node suite.mjs derniere.png clic:44,81 clic:110,249 …   # pilote Playwright du client http://127.0.0.1:8085/
+```
+
+Arrêt : fenêtre fermée par son ✕, puis `broadwayd` arrêté par son PID. Writer reste vivant (PID 3920310 `oosplash`, 3920332 `soffice.bin`) : la coque l'a détaché (parent 1), et la garde `garde-arret` refuse de l'arrêter (« parent disparu, propriétaire inconnu »). Il vient pourtant de l'essai : son chemin contient `3900752`, le PID de la coque, et aucun `soffice` ne tournait avant l'essai. Son arrêt est laissé à l'orchestrateur ou au pilote.
 <!-- /coque -->

@@ -107,7 +107,8 @@ export async function installerCoqueSimulee(context, page, o) {
   const ecoutes = new Set();
   const inconnues = [];
   // Portée fs de la coque : les fichiers rendus par `plugin:dialog|save` (Documents/RoomBoard n'existe pas ici : le
-  // dossier Documents est refusé, K8).
+  // dossier Documents est refusé, K8). La vraie coque accorde aussi un chemin de la portée fs choisi par la boîte
+  // (`grant_if_in_scope`, T15) ; la simulation ne sert pas `plugin:dialog|open`, donc seul le dépôt y est simulé.
   const portee = new Set();
   let n = 0;
   // H2-8 : jamais de réponse générique (patron `mockIPC`, mocks.js:127-133) ; refus avec le nom, relevé.

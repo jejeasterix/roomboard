@@ -115,5 +115,6 @@ puis `soffice --headless --convert-to docx|doc|odt word.fodt`, joints à la fich
 | OH69-2 | Office seul (Word, COM) : même geste avec `word.docx` | même boîte, même résultat ; aucune fenêtre Word visible |
 | OH69-3 | sur une page de `word.roomboard` importé en modifiable : « Modifier dans l'application d'origine » | avis « cette page n'est pas liée à un fichier Word, Excel ou PowerPoint » ; rien ne s'ouvre |
 | OH69-4 | déposer `word.docx`, choisir « Garder la page telle quelle », puis « Modifier dans l'application d'origine » | Word (ou Writer) ouvre la copie de `word.docx` |
+| OH69-5 | Importer `cours.docx` puis `diapos.pptx` par la boîte (☰ → Importer, fichiers choisis dans la boîte, non déposés) | `cours.docx` : boîte « Comment importer ce document ? » ; `diapos.pptx` : onglet en page figée, sans question |
 
 Rapporter chaque geste : conforme / écart (une ligne). Capture : `coque-windows-c16-modifier.png` (geste C16-2).
