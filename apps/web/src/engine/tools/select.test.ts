@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "../../core/api";
 import { fakeCore } from "../../core/fake-core";
 import type { CloseReason } from "../input/gesture";
@@ -9,7 +9,7 @@ import type { SelectionTool, ToolContext } from "./tool";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 
-function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
+function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string) {
   const base = fakeCore.blank();
   // `flagged` : ids dont la vue porte `dragCopy` (injecté ici sans passer par SetStyle).
   const doc = new Proxy(base, {
@@ -23,6 +23,7 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
   let shift = false;
   let alt = false;
   const runs: Command[] = [];
+  const dups: unknown[][] = [];
   const ctx: ToolContext = {
     doc,
     page: () => page,
@@ -37,7 +38,10 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
     },
     shift: () => shift,
     alt: () => alt,
+    ...(pointer !== undefined ? { pointerType: () => pointer } : {}),
+    requestFrame: () => {},
     duplicate: (ids, dx, dy, strip) => {
+      dups.push([[...ids], dx, dy, strip]);
       const fragment = doc.extract(page, ids);
       try {
         if (strip) fragment.apply({ type: "SetStyle", ids: fragment.elementIds(fragment.pageIds()[0] ?? ""), patch: { dragCopy: false } });
@@ -52,7 +56,7 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
   const tool = createSelectTool(ctx);
   const rect = (x0: number, y0: number, x1: number, y1: number): string =>
     doc.apply({ type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
-  return { doc, tool, runs, rect, setShift: (v: boolean) => { shift = v; }, setAlt: (v: boolean) => { alt = v; } };
+  return { doc, tool, runs, dups, rect, setShift: (v: boolean) => { shift = v; }, setAlt: (v: boolean) => { alt = v; } };
 }
 
 function gesture(tool: SelectionTool, pts: [number, number][], how: CloseReason = "end", id = 1): void {
@@ -921,5 +925,97 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
     tool.close(1, "cancel");
+  });
+});
+
+describe("OG73 copier en glissant", () => {
+  const press = (pointer = "touch") => {
+    const t = setup(1, new Set<string>(), pointer);
+    const a = t.rect(100, 100, 200, 200);
+    return { ...t, a };
+  };
+  const squares50 = {
+    visible: true,
+    snap: true,
+    above: false,
+    levels: [{ kind: "squares", spacingX: 50, spacingY: 50, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }],
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("OG73 doigt : appui tenu 500 ms puis glisser : la copie est posée (duplicate), l'original reste", () => {
+    const { doc, tool, dups, runs, a } = press();
+    const before = doc.bounds([a]);
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(500);
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([[[a], 100, 0, true]]);
+    expect(runs.some((c) => c.type === "Transform")).toBe(false);
+    expect(doc.bounds([a])).toEqual(before);
+  });
+
+  it("OG73 appui de 499 ms puis glisser : déplacement (Transform), comme avant", () => {
+    const { tool, dups, runs, a } = press();
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(499);
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+    expect(runs).toEqual([{ type: "Transform", ids: [a], matrix: [1, 0, 0, 1, 100, 0] }]);
+  });
+
+  it("OG73 bouger de 8 px avant 500 ms : pas d'armement", () => {
+    const { tool, dups } = press();
+    tool.begin(1, [at(150, 150)]);
+    tool.extend(1, [at(158, 150)], []);
+    vi.advanceTimersByTime(600);
+    expect(tool.live().overlay?.copyBadges).toBeUndefined();
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+  });
+
+  it("OG73 souris : jamais d'armement, même après 2 s", () => {
+    const { tool, dups, runs } = press("mouse");
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(2000);
+    expect(tool.live().overlay?.copyBadges).toBeUndefined();
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+    expect(runs).toHaveLength(1);
+  });
+
+  it("OG73 armé puis relâché sans bouger : rien d'écrit", () => {
+    const { tool, dups, runs } = press("pen");
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(500);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+    expect(runs).toEqual([]);
+  });
+
+  it("OG73 à l'armement : fantôme sur l'original, original peint, badge copie (overlay.copyBadges)", () => {
+    const { tool, a } = press();
+    tool.begin(1, [at(150, 150)]);
+    expect(tool.live().overlay?.copyBadges).toBeUndefined();
+    vi.advanceTimersByTime(500);
+    const live = tool.live();
+    expect(live.overlay?.ghosts).toEqual([{ id: a, matrix: [1, 0, 0, 1, 0, 0] }]);
+    expect(live.hidden.size).toBe(0);
+    expect(live.overlay?.copyBadges).toEqual([a]);
+  });
+
+  it("OG73 aimant : le delta de la copie est celui de snapDelta", () => {
+    const { doc, tool, dups, a } = press();
+    doc.apply({ type: "SetGrid", page: doc.pageIds()[0] ?? "", grid: squares50 });
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(500);
+    tool.extend(1, [at(270, 150)], []);
+    expect(tool.live().overlay?.ghosts).toEqual([{ id: a, matrix: [1, 0, 0, 1, 100, 0] }]);
+    tool.close(1, "end");
+    expect(dups).toEqual([[[a], 100, 0, true]]);
   });
 });

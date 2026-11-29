@@ -1280,6 +1280,23 @@ describe("Canvas2DRenderer — badge de copie (OG23, T11)", () => {
   it("badge de copie absent à l'export", () => {
     expect(paint(true)).not.toContain("fill #ffffff");
   });
+  it("OG73 badge : copyBadges peint le badge copie d'un objet sans dragCopy, une seule fois s'il l'a déjà", () => {
+    const count = (el: ElementView, badges: readonly string[], forExport = false): number => {
+      const scene = new FakeCtx();
+      const src: SceneSource = { element: (id) => (id === "c" ? el : null), outline: () => null, bounds: () => ({ x0: 100, y0: 120, x1: 300, y1: 220 }) };
+      const r = new Canvas2DRenderer(asCtx(scene), null, src, { forExport });
+      r.resize(400, 300, 1);
+      r.drawScene({ id: "p", elementIds: ["c"] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, copyBadges: badges });
+      return scene.log.filter((l) => l === "fill #ffffff").length;
+    };
+    const plain: ElementView = { ...copyable, look: {} };
+    const none = count(plain, []);
+    const once = count(copyable, []);
+    expect(once).toBeGreaterThan(none);
+    expect(count(plain, ["c"])).toBe(once);
+    expect(count(copyable, ["c"])).toBe(once);
+    expect(count(plain, ["c"], true)).toBe(none);
+  });
 });
 
 describe("exportPainterOptions (C14, R7, M34)", () => {
