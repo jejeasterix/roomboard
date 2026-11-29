@@ -739,7 +739,7 @@ describe("images et éléments inconnus (R16, U3)", () => {
     expect(scene.rects).toContainEqual([0, 0, 200, 100]);
   });
 
-  it("élément inconnu : cadre gris et libellé « objet non pris en charge »", () => {
+  it("élément inconnu : cadre gris et libellé « élément non pris en charge »", () => {
     const unknown: ElementView = { id: "u", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "pdf-page", w: 50, h: 40 } };
     const scene = sceneOf(unknown);
     expect(scene.rects).toContainEqual([0, 0, 50, 40]);

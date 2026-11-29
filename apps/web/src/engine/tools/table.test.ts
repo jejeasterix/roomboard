@@ -1121,7 +1121,7 @@ describe("outil Tableau — TB2 en-tête et D35", () => {
     const n = s.runs.length;
     s.tool.act("shade");
     expect(s.runs.length).toBe(n);
-    expect(s.notices).toEqual(["Retirez d'abord les objets de la case."]);
+    expect(s.notices).toEqual(["Retirez d'abord ce qui est dans la case."]);
   });
   it("C3 : saisie dans l'en-tête : rowHeight mesuré en gras (la ligne 0 grandit, le peintre pose le gras)", () => {
     // 10 par caractère, 14 en gras : « aaaaaaaaa bbbbbbbbb » tient sur une ligne (190 <= 224), pas en gras (266 > 224).
@@ -1205,7 +1205,7 @@ describe("outil Tableau — TB2 en-tête et D35", () => {
     const n = s.runs.length;
     s.tool.act("shade");
     expect(s.runs.length).toBe(n);
-    expect(s.notices).toEqual(["Retirez d'abord les objets de la case."]);
+    expect(s.notices).toEqual(["Retirez d'abord ce qui est dans la case."]);
     s.click(100 + 240 + 120, 220);
     s.tool.requestCommit();
     s.tool.act("shade");

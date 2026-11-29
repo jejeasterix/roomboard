@@ -29,7 +29,7 @@ export interface Model3dDeps {
 /** X6 : boîte 4:3 avant placement (HX2-2). */
 export const MODEL_BOX = { w: 640, h: 480 } as const;
 export const MODEL3D_UNREADABLE = "modèle 3D illisible";
-export const MODEL3D_TAB_CLOSED = "onglet fermé pendant l'import, objet 3D non inséré";
+export const MODEL3D_TAB_CLOSED = "onglet fermé pendant l'import, modèle 3D non inséré";
 
 const IMAGE_MIME: Readonly<Record<string, string>> = {
   png: "image/png",

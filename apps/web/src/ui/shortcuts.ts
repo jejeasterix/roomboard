@@ -24,12 +24,13 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("escape", "Édition", "Désélectionner", "Échap"),
   s("link", "Édition", "Lien", "Ctrl+K"),
   s("line-edit", "Édition", "Modifier les points", "Ctrl+Entrée"),
+  s("object-bar", "Édition", "Barre de l'élément", "Maj+F10, Menu"),
   // OG90 : Entrée sur un seul texte sélectionné ouvre sa saisie, l'équivalent clavier du double-clic (engine.ts, `key`).
   s("text-edit", "Édition", "Modifier le texte", "Entrée"),
   // Fusion OG12 × OG23 : Alt+Maj+flèche sert aussi « Aligner » (align-*, plus bas). Le geste contextuel prime dans son
   // contexte (engine.ts, `key`) : un rectangle ou une ellipse seul, ou une séance « Modifier les points », va à OG12 ;
   // hors de ces contextes (au moins deux unités), Aligner.
-  s("linked-node", "Édition", "Objet relié", "Alt+Maj+↑ ↓ ← →"),
+  s("linked-node", "Édition", "Ajouter un élément relié", "Alt+Maj+↑ ↓ ← →"),
   s("flow-nav", "Édition", "Aller à l'élément relié", "Alt+↑ ↓ ← →"),
   s("no-binding", "Édition", "Flèche sans liaison", "Ctrl tenu"),
   s("front", "Disposition", "Premier plan", "Ctrl+Maj+↑"),
@@ -66,7 +67,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("fill-picker", "Options", "Couleur de l'arrière-plan", "G"),
   s("pipette", "Options", "Pipette (sélecteur ouvert)", "I"),
   s("cell-place", "Tableau", "Loger la sélection dans la case", "Alt+Entrée"),
-  s("table-fit", "Tableau", "Agrandir ou rétrécir pour les objets", "Alt+F"),
+  s("table-fit", "Tableau", "Agrandir ou rétrécir pour les éléments", "Alt+F"),
   s("cell-image", "Tableau", "Mettre l'image logée en fond", "Alt+I"),
   s("table-header", "Tableau", "Basculer l'en-tête", "Alt+E"),
   s("table-shade-open", "Tableau", "Ouvrir ou refermer le cache", "Alt+O"),

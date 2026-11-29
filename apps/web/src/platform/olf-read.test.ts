@@ -120,7 +120,7 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
   it("C13 N9 : type inconnu averti", () => {
     const { pages, warnings } = readOlf(olf([page([{ hologram: { x: 0 } }, { hologram: {} }, { video: {} }])]));
     expect(pages[0]!.objects).toEqual([]);
-    expect(warnings).toEqual(["page 1 : 3 objets d'un type non lu"]);
+    expect(warnings).toEqual(["page 1 : 3 éléments d'un type non lu"]);
   });
 
   it("C13 N9 : surligneur averti", () => {

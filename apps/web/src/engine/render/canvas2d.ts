@@ -142,7 +142,7 @@ function paintHandles(ctx: CanvasRenderingContext2D, frame: Bounds, px: number):
 /** Cadre d'une image pas encore décodée et d'un élément inconnu (U3, R16). */
 export const PLACEHOLDER_FILL = "#e5e7eb";
 export const PLACEHOLDER_STROKE = "#9ca3af";
-export const UNKNOWN_LABEL = "objet non pris en charge";
+export const UNKNOWN_LABEL = "élément non pris en charge";
 /** Voile hors du cadre de rognage (C5, I28). */
 export const CROP_VEIL = "rgba(15, 23, 42, 0.5)";
 /** C12 (PF14) : fond de page pas encore rendu (gris clair), et libellé d'un fond PDF illisible. */
@@ -221,7 +221,7 @@ function paintMedia(
 }
 
 /** C15 (X25) : carte d'un objet 3D sans image (instantané absent ou pas encore décodé). */
-export const MODEL3D_CARD_LABEL = "Objet 3D";
+export const MODEL3D_CARD_LABEL = "Modèle 3D";
 
 /** Boîte (0, 0)-(w, h) d'un objet 3D : image du rendu partagé, sinon instantané, sinon carte « Objet 3D » + nom.
  *  Même boîte pour l'image vivante et l'instantané : pas de saut au relâché. */

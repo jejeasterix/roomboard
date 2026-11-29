@@ -144,7 +144,7 @@ export const HOLD_SLOP = 8;
 /** Bord de case sous lequel la poignée n'est ni dessinée ni prise (px écran). */
 const GRIP_MIN_PX = 24;
 
-export const SHADE_REFUSED = "Retirez d'abord les objets de la case.";
+export const SHADE_REFUSED = "Retirez d'abord ce qui est dans la case.";
 
 /** Ligne ou colonne tirée par sa poignée (D18) : bloc a..b, ligne d'arrivée k. */
 interface Moving { readonly pointerId: number; readonly id: string; readonly axis: TableAxis; readonly a: number; readonly b: number; k: number }
