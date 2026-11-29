@@ -36,6 +36,11 @@ interface LiveStroke {
 const EMPTY = new Float32Array(0);
 const NONE: ReadonlySet<string> = new Set<string>();
 
+/** Aspect d'un trait de Stylo (plein, droit, sans angles) : transparence et variabilité du style courant. Aussi celui du tracé d'un instrument. */
+export function penLook(s: Partial<Pick<ItemStyle, "opacity" | "variability">>): Look | undefined {
+  return lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: s.opacity ?? 100, variability: s.variability }, null);
+}
+
 /** OG11 : le style courant (`ItemStyle`) ; un style de stylo seul (couleur, épaisseur) vaut opaque. */
 export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Partial<Pick<ItemStyle, "opacity" | "variability" | "inkFade">>): GestureTool {
   const strokes = new Map<number, LiveStroke>();
@@ -94,7 +99,7 @@ export function createPenTool(ctx: ToolContext, style: () => StrokeStyle & Parti
         page: ctx.page(),
         style: st,
         fade: cur.inkFade ?? "off",
-        look: lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: cur.opacity ?? 100, variability: cur.variability }, null),
+        look: penLook(cur),
         builder: ctx.doc.newStrokeBuilder(st, cur.variability === "constant"),
         all: [],
         pending: [],

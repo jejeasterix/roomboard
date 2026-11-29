@@ -84,5 +84,7 @@ grep -qF 'VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test' scripts/ve
 grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "grille-ecole-navigateur absent de verifier.sh"
 # OH62 : grille à l'échelle de chaque page, à la suite de l'essai d'OG72.
 grep -q "scripts/essais/grille-par-page-navigateur.mjs" scripts/verifier.sh || ko "grille-par-page-navigateur absent de verifier.sh"
+# OH45 (instruments) : ligne à part, comme OH12.
+grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "instruments-navigateur absent de verifier.sh"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"

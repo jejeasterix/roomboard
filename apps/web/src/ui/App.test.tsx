@@ -118,6 +118,13 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     // OG69 (G3, G5).
     gridTooFine: vi.fn(() => false),
     toggleMagnet: vi.fn(() => true),
+    // OH45 : la couche des instruments lit le moteur de l'onglet (guide de trait, tracé, molette, étapes d'annulation).
+    setStrokeGuide: vi.fn(),
+    commitTrace: vi.fn(),
+    traceStyle: vi.fn(() => ({ color: "#000000", width: 4 })),
+    traceBlocked: vi.fn(() => false),
+    wheel: vi.fn(),
+    pushSideStep: vi.fn(),
     run: vi.fn(() => ({ pages: ["p"], ids: [], removed: [], full: false, version: 1 })),
   };
   const mediaListeners = new Set<() => void>();

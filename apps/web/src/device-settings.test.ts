@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDeviceSettings, FRAME_KEY, ITEM_STYLE_KEY, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY } from "./device-settings";
+import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY } from "./device-settings";
 import { DEFAULT_ITEM_STYLE } from "./engine/item-style";
+import { DEFAULT_PREFS } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
 
 function memoryKv(init: Record<string, string> = {}): KeyValue & { readonly map: Map<string, string> } {
@@ -257,5 +258,39 @@ describe("gomme automatique à la paume (OG25, déc. 25)", () => {
     s.setPalmEraser(false);
     expect(s.frame()).toBe(true);
     expect(kv.map.has(FRAME_KEY)).toBe(false);
+  });
+});
+
+describe("réglages des instruments (OH45, DA-6)", () => {
+  const memory = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
+  };
+  it("OH45 (DA-6) : parseInstrumentPrefs : rien ou illisible : défauts ; champs inconnus ou faux : défaut du champ", () => {
+    expect(parseInstrumentPrefs(null)).toEqual(DEFAULT_PREFS);
+    expect(parseInstrumentPrefs("{")).toEqual(DEFAULT_PREFS);
+    expect(parseInstrumentPrefs("[1]")).toEqual(DEFAULT_PREFS);
+    expect(parseInstrumentPrefs(JSON.stringify({ snap: false, square: "30-60", half: "non", shape: "sector", unit: "cases" }))).toEqual({ snap: false, square: "30-60", half: true, shape: "sector", unit: "cases" });
+    expect(parseInstrumentPrefs(JSON.stringify({ square: "60", unit: "mm" }))).toEqual(DEFAULT_PREFS);
+  });
+  it("OH45 (DA-6) : écrits sous roomboard.instruments, relus ; stockage refusé : défauts, faux", () => {
+    const kv = memory();
+    const p = { ...DEFAULT_PREFS, snap: false, square: "30-60" as const };
+    expect(writeInstrumentPrefs(kv, p)).toBe(true);
+    expect(kv.m.has(INSTRUMENTS_KEY)).toBe(true);
+    expect(INSTRUMENTS_KEY).toBe("roomboard.instruments");
+    expect(readInstrumentPrefs(kv)).toEqual(p);
+    const broken = { getItem: () => { throw new Error("refus"); }, setItem: () => { throw new Error("refus"); }, removeItem: () => undefined };
+    expect(readInstrumentPrefs(broken)).toEqual(DEFAULT_PREFS);
+    expect(writeInstrumentPrefs(broken, p)).toBe(false);
+    expect(writeInstrumentPrefs(null, p)).toBe(false);
+  });
+  it("OH45 (DA-6) : DeviceSettings.instruments : gardé en mémoire même sans stockage, relu après rechargement", () => {
+    const none = createDeviceSettings(null);
+    expect(none.setInstruments({ ...DEFAULT_PREFS, half: false })).toBe(false);
+    expect(none.instruments().half).toBe(false);
+    const kv = memory();
+    createDeviceSettings(kv).setInstruments({ ...DEFAULT_PREFS, shape: "closed-arc" });
+    expect(createDeviceSettings(kv).instruments().shape).toBe("closed-arc");
   });
 });
