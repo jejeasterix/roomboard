@@ -61,3 +61,51 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     expect(gridMove(0, "a", 3)).toBeNull();
   });
 });
+
+describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
+  function setupTabs(initialTab?: "classe" | "maths") {
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    const close = vi.fn();
+    const onTab = vi.fn();
+    render(() => <ClassToolsSheet view={view} host={host} anchor={() => null} close={close} onTab={onTab} {...(initialTab ? { initialTab } : {})} />);
+    const tabs = () => [...document.querySelectorAll<HTMLButtonElement>("[role='tab'][data-class-tab]")];
+    const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
+    return { host, close, onTab, tabs, tiles };
+  }
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, trois vignettes", () => {
+    const { tabs, tiles } = setupTabs();
+    expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
+    expect(document.querySelector("[role='tablist']")).not.toBeNull();
+    expect(tiles()).toHaveLength(3);
+  });
+  it("OH45 : toucher « Maths » : quatre vignettes Règle, Équerre, Rapporteur, Compas ; toucher Règle pose la règle", () => {
+    const { tabs, tiles, onTab, host, close } = setupTabs();
+    fireEvent.click(tabs()[1]!);
+    expect(onTab).toHaveBeenCalledWith("maths");
+    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass"]);
+    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas"]);
+    fireEvent.click(tiles()[0]!);
+    expect(close).toHaveBeenCalledWith(false);
+    expect(host.runAction).toHaveBeenCalledWith("ruler");
+  });
+  it("OH45 (#26) : ↑ depuis la première rangée : focus sur l'onglet montré ; → change d'onglet ; ↓ revient aux vignettes", () => {
+    const { tabs, tiles } = setupTabs();
+    fireEvent.keyDown(tiles()[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(tabs()[0]);
+    fireEvent.keyDown(tabs()[0]!, { key: "ArrowRight" });
+    expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tabs()[1]);
+    fireEvent.keyDown(tabs()[1]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tiles()[0]);
+    expect(tiles()[0]!.dataset["classTool"]).toBe("ruler");
+  });
+  it("OH45 : les onglets de la boîte ne portent pas data-tab", () => {
+    setupTabs();
+    expect(document.querySelectorAll("[role='tab'][data-tab]")).toHaveLength(0);
+  });
+  it("OH45 (#25) : l'App rend le dernier onglet de la séance : ouverture sur Maths", () => {
+    const { tabs, tiles } = setupTabs("maths");
+    expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(tiles()).toHaveLength(4);
+  });
+});

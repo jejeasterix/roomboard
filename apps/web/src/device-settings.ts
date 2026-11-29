@@ -1,4 +1,5 @@
 import { parseItemStyle, type ItemStyle } from "./engine/item-style";
+import { DEFAULT_PREFS, type InstrumentPrefs } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
 
 // Réglages de l'appareil (cadrage design-l4, L4-14, Q4) : gardés sur le poste (stockage local), jamais dans le profil
@@ -15,6 +16,45 @@ const PALM_ERASER_OFF = "non";
 
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
+
+/** OH45 (DA-6) : réglages des instruments de maths (calage, équerre, demi-cercle, forme du tracé, unité), JSON ; jamais la
+ *  place d'un instrument. Illisible : défauts, champ par champ. */
+export const INSTRUMENTS_KEY = "roomboard.instruments";
+export function parseInstrumentPrefs(raw: string | null): InstrumentPrefs {
+  if (raw === null) return DEFAULT_PREFS;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return DEFAULT_PREFS;
+  }
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return DEFAULT_PREFS;
+  const o = v as Record<string, unknown>;
+  const d = DEFAULT_PREFS;
+  return {
+    snap: typeof o.snap === "boolean" ? o.snap : d.snap,
+    square: o.square === "45" || o.square === "30-60" ? o.square : d.square,
+    half: typeof o.half === "boolean" ? o.half : d.half,
+    shape: o.shape === "arc" || o.shape === "sector" || o.shape === "closed-arc" ? o.shape : d.shape,
+    unit: o.unit === "cm" || o.unit === "cases" ? o.unit : d.unit,
+  };
+}
+export function readInstrumentPrefs(kv: KeyValue | null): InstrumentPrefs {
+  try {
+    return parseInstrumentPrefs(kv?.getItem(INSTRUMENTS_KEY) ?? null);
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+export function writeInstrumentPrefs(kv: KeyValue | null, p: InstrumentPrefs): boolean {
+  if (kv === null) return false;
+  try {
+    kv.setItem(INSTRUMENTS_KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** OG23 : sections du panneau d'options ouvertes ou repliées par l'utilisateur, JSON objet de booléens ; illisible : `{}`. */
 export const OPTION_SECTIONS_KEY = "roomboard.options-sections";
@@ -128,6 +168,10 @@ export interface DeviceSettings {
   optionSections(): Sections;
   /** Écrit la seule clé touchée. Vrai si gardé sur l'appareil ; faux : mémoire seule. Ne déclenche pas `onChange`. */
   setOptionSection(key: string, open: boolean): boolean;
+  /** OH45 (DA-6) : réglages des instruments ; rien ou illisible : défauts. */
+  instruments(): InstrumentPrefs;
+  /** Gardé en mémoire, puis sur le poste s'il le permet (vrai) ; faux : mémoire seule. Ne déclenche pas `onChange`. */
+  setInstruments(p: InstrumentPrefs): boolean;
   onChange(cb: () => void): () => void;
 }
 
@@ -161,6 +205,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let item: ItemStyle | null | undefined;
   let sidebar: SidebarState | null = null;
   let sections: Sections | null = null;
+  let instruments: InstrumentPrefs | null = null;
   return {
     frame: () => frame,
     setFrame(on) {
@@ -217,6 +262,13 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       } catch {
         return false;
       }
+    },
+    instruments() {
+      return instruments ?? readInstrumentPrefs(kv);
+    },
+    setInstruments(p) {
+      instruments = parseInstrumentPrefs(JSON.stringify(p));
+      return writeInstrumentPrefs(kv, instruments);
     },
     sidebar() {
       if (sidebar !== null) return sidebar;

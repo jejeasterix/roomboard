@@ -24,6 +24,12 @@ export function startPointerGesture(e: PointerEvent, g: PointerGesture): () => v
   const y0 = e.clientY;
   let dragged = false;
   let done = false;
+  /** OH45 : deux doigts sur la même source (rotation d'un instrument) : chaque geste ne suit que son pointeur ; un
+   *  événement sans `pointerId` (doublure de test) reste le sien, comme avant. */
+  const mine = (ev: Event): boolean => {
+    const id = (ev as Partial<PointerEvent>).pointerId;
+    return id === undefined || id === e.pointerId;
+  };
   source.setPointerCapture?.(e.pointerId);
 
   const release = (): void => {
@@ -41,6 +47,7 @@ export function startPointerGesture(e: PointerEvent, g: PointerGesture): () => v
     g.finish(u, dragged);
   };
   function move(m: PointerEvent): void {
+    if (!mine(m)) return;
     if (!dragged) {
       const dx = Math.abs(m.clientX - x0);
       const dy = Math.abs(m.clientY - y0);
@@ -54,10 +61,10 @@ export function startPointerGesture(e: PointerEvent, g: PointerGesture): () => v
     g.move(m);
   }
   function up(u: PointerEvent): void {
-    end(u);
+    if (mine(u)) end(u);
   }
-  function cancel(): void {
-    end(null);
+  function cancel(c: Event): void {
+    if (mine(c)) end(null);
   }
   function key(k: KeyboardEvent): void {
     if (k.key !== "Escape") return;
