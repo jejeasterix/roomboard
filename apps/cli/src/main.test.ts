@@ -390,7 +390,7 @@ describeWasm("S4 — library par la commande", () => {
 describeWasm("OH15 — listes de noms : run, state, --names", () => {
   beforeAll(warmModules);
   it("OH15 : state compte sans nommer ; --names nomme ; refus du cœur : code 1", async () => {
-    const dir = tmpDir("oh15");
+    const dir = tmpDir();
     const a = join(dir, "a.roomboard");
     const ops = join(dir, "ops.jsonl");
     writeFileSync(ops, `${JSON.stringify({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice", "Bruno", "Chloé", "David"] }] })}\n`);
