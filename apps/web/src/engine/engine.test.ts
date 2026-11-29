@@ -17,6 +17,7 @@ import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
+import { createPointTool } from "./tools/point";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
@@ -4459,5 +4460,38 @@ describe("OG73 Pot : clavier", () => {
     expect(engine.key(key("ArrowRight"))).toBe(false);
     expect(engine.key(key(" "))).toBe(true);
     expect(engine.panHeld()).toBe(true);
+  });
+});
+
+describe("OG73 Point : clavier", () => {
+  const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
+  function pointEngine(withPoint: boolean) {
+    const doc = fakeCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      ...(withPoint ? { point: (ctx, style) => createPointTool(ctx, style) } : {}),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [lvl] } });
+    engine.setTool("point");
+    return { doc, engine, page };
+  }
+  it("OG73 Point : touches du Point avant l'espace de déplacement : flèche puis Entrée posent un point, une étape", () => {
+    const { doc, engine, page } = pointEngine(true);
+    expect(engine.state().tool).toBe("point");
+    expect(engine.key(key("ArrowRight"))).toBe(true);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(doc.elementIdsOfKind(page, "text")).toHaveLength(1);
+    expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(1);
+    engine.undo();
+    expect(doc.elementIdsOfKind(page, "text")).toHaveLength(0);
+    expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(0);
+  });
+  it("OG73 Point : Point inerte : la flèche n'est pas prise", () => {
+    const { engine } = pointEngine(false);
+    expect(engine.key(key("ArrowRight"))).toBe(false);
   });
 });

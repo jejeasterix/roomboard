@@ -114,6 +114,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   table: { label: "Tableau", choice: "table" },
   fill: { label: "Pot", choice: "fill" },
   laser: { label: "Pointeur laser", choice: "laser" },
+  // OG73 (D32) : Point du Repère, dans la rangée « Lignes », sans touche seule (H2-6).
+  point: { label: "Point", choice: "point" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */

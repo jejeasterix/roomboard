@@ -53,6 +53,7 @@ import { createSelectTool } from "../engine/tools/select";
 import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
+import { createPointTool } from "../engine/tools/point";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
 import type { TableTool, TraceTool } from "../engine/tools/tool";
@@ -404,6 +405,7 @@ async function buildBoardSession(
       // OH12 (O2) : pointeur laser ; l'annotation du bureau ne le reçoit pas (outil inerte).
       laser: createLaserTool,
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
+      point: (ctx, style) => createPointTool(ctx, style, measure),
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,

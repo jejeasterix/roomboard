@@ -2013,6 +2013,15 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     expect(c.calls[i + 1]).toBe("line 280,400");
     expect(c.calls.slice(i)).toContain(`styled ${TRACE_RING_COLOR} 1`);
   });
+  it("OG73 Point : poignée d'origine du Repère : anneau de 12 px écran (24 px), plein puis tracé", () => {
+    const c = new PathCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, origin: { x: 400, y: 300, active: false } });
+    const i = c.calls.indexOf("arc 400,300,6");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(c.calls.slice(i, i + 3)).toEqual(["arc 400,300,6", "fill", "stroke"]);
+  });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();
     const el = { id: "i", kind: "image" as const, transform: [1, 0, 0, 1, 10, 20] as const };

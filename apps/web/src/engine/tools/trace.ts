@@ -19,6 +19,7 @@ import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/o
 import { newSeed } from "../render/sketch";
 import { casesOf, caseLabel, closedLabel, latticeOf, near, pushVertex, samePt, step, twiceArea, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
 import { magnetPoint } from "./magnet";
+import { createNodeCursor } from "./node-cursor";
 import { constrainEnd, MIN_SHAPE_PX } from "./shape";
 import { HOLD_SLOP } from "./table";
 import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
@@ -37,8 +38,8 @@ export const CLOSE_REACH_TOUCH_PX = 24;
  *  écart, px d'écran : souris et stylet, doigt. */
 export const ROW_KEEP_PX = 4;
 export const ROW_KEEP_TOUCH_PX = 8;
-/** D30 : sans tracé ni survol, le curseur-nœud naît ici (px d'écran de la scène, sous les îlots du haut). */
-export const CURSOR_HOME_PX: readonly [number, number] = [320, 240];
+/** D30 : sans tracé ni survol, le curseur-nœud naît ici ; défini avec le curseur-nœud commun (OG73, D35). */
+export { CURSOR_HOME_PX } from "./node-cursor";
 
 interface Draft {
   readonly page: string;
@@ -108,9 +109,6 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
   let contact: Contact | null = null;
   let hover: Aim | null = null;
   let lastTap: TapMark | null = null;
-  /** D30 : curseur-nœud du clavier (et sa maille), ou null s'il est caché ; `row` : rangée de départ du zigzag isométrique. */
-  let cursor: Aim | null = null;
-  let row = 0;
   /** OG71 (D26) : étiquette de fermeture (texte, centre de la boîte en monde), jusqu'au prochain contact, au changement
    *  d'outil ou au premier changement du document (revue T12, n° 6 : Ctrl+Z, Ctrl+Maj+Z) ; `closingVersion` : version
    *  du document juste après l'écriture de la forme. */
@@ -124,6 +122,13 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
   const changed = (): void => {
     ctx.requestFrame?.();
     syncHud();
+  };
+  /** D30 : curseur-nœud du clavier, commun avec le Point (OG73, D35, `node-cursor.ts`). */
+  const nc = createNodeCursor(ctx, changed);
+  /** Curseur-nœud montré (point et maille), ou null. */
+  const cursorAim = (): Aim | null => {
+    const at = nc.at();
+    return at === null ? null : { at, lattice: nc.lattice() };
   };
   /** Maille de la page montrée si l'aimant est allumé (Alt relâchée, D9) ; null : sommets libres (D27). */
   const snapOn = (): Lattice | null => {
@@ -311,30 +316,17 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
   };
   /** Point visé du calque : le contact, sinon le curseur-nœud quand il est montré (revue T12, n° 1 : il prend le pas
    *  sur le survol, Espace et Entrée agissent là où est l'anneau), sinon le survol. */
-  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : (cursor ?? hover));
+  const aimNow = (): Aim | null => (contact !== null ? { at: contact.aim, lattice: contact.lattice } : (cursorAim() ?? hover));
   /** D30 : montre le curseur-nœud au dernier sommet, sinon au survol, sinon à `CURSOR_HOME_PX`, posé sur un nœud. */
-  const showCursor = (): void => {
-    const l = snapOn();
-    const from: Pt = draft !== null ? last(draft) : (hover?.at ?? screenToWorld(ctx.camera(), CURSOR_HOME_PX[0], CURSOR_HOME_PX[1]));
-    const at = aimOf(l, from);
-    cursor = { at, lattice: l };
-    row = at[1];
-    changed();
-  };
+  const showCursor = (): void => nc.show(draft !== null ? last(draft) : (hover?.at ?? null));
   /** D30 : un pas de maille (`grid-walk.step`), puis le nœud du cœur ; l'aimant est relu à chaque flèche. */
-  const moveCursor = (dir: Dir, n: number): void => {
-    if (cursor === null) return;
-    const l = snapOn();
-    const at = aimOf(l, step(cursor.at, dir, l, n, row));
-    if (dir === "up" || dir === "down" || l?.kind !== "nodes-iso") row = at[1];
-    cursor = { at, lattice: l };
-    changed();
-  };
+  const moveCursor = (dir: Dir, n: number): void => nc.move(dir, n);
   /** D30 : Espace pose un sommet au curseur (le premier ouvre le tracé). */
   const placeCursor = (): void => {
-    if (cursor === null) return;
-    if (draft === null) open(cursor.at);
-    else add(draft, cursor.at);
+    const at = nc.at();
+    if (at === null) return;
+    if (draft === null) open(at);
+    else add(draft, at);
     changed();
   };
   /** D30, D15 : Entrée termine ; fermée si le curseur est sur le premier sommet et D6 satisfait ; faux sans tracé. */
@@ -342,7 +334,8 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     const d = draft;
     if (d === null) return false;
     const ring = ringPart(d.pts);
-    if (cursor !== null && samePt(cursor.at, d.pts[0]!) && closable(ring)) settle(ring, cursor.lattice);
+    const at = nc.at();
+    if (at !== null && samePt(at, d.pts[0]!) && closable(ring)) settle(ring, nc.lattice());
     else settle(null);
     return true;
   };
@@ -350,13 +343,13 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
   const key = (e: KeyLike): boolean => {
     const nudge = nudgeKey(e);
     if (nudge !== null) {
-      if (cursor === null) showCursor();
+      if (nc.at() === null) showCursor();
       else moveCursor(nudge.dx < 0 ? "left" : nudge.dx > 0 ? "right" : nudge.dy < 0 ? "up" : "down", Math.abs(nudge.dx) + Math.abs(nudge.dy));
       return true;
     }
     if (isPanKey(e)) {
       // D31 : Espace n'est pris que curseur montré ; sinon espace + glisser déplace la vue comme avant.
-      if (cursor === null || inControl(e.target)) return false;
+      if (nc.at() === null || inControl(e.target)) return false;
       placeCursor();
       return true;
     }
@@ -368,8 +361,8 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
         finish();
         return true;
       }
-      if (cursor === null) return false;
-      cursor = null;
+      if (nc.at() === null) return false;
+      nc.hide();
       changed();
       return true;
     }
@@ -428,7 +421,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       const touch = ctx.pointerType?.() === "touch";
       contact = { pointerId, touch, slop: touch ? HOLD_SLOP : MIN_SHAPE_PX, sx0: s.x, sy0: s.y, t0: s.t, moved: 0, node0, before, lattice: l, aim: node0, at: raw };
       hover = null;
-      cursor = null; // D30 : le curseur-nœud disparaît au premier geste de pointeur
+      nc.hide(); // D30 : le curseur-nœud disparaît au premier geste de pointeur
       changed();
     },
     extend(pointerId, samples) {
@@ -560,17 +553,14 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       if (hover !== null && (hover.lattice === null) === (l === null) && samePt(hover.at, at)) return;
       hover = { at, lattice: l };
       // Revue T12 (n° 1) : un survol qui change de nœud reprend le curseur-nœud montré (un seul point visé).
-      if (cursor !== null) {
-        cursor = { at, lattice: l };
-        row = at[1];
-      }
-      changed();
+      if (nc.at() !== null) nc.show(at);
+      else changed();
     },
     leave() {
       contact = null;
       hover = null;
       lastTap = null;
-      cursor = null;
+      nc.hide();
       closing = null;
       finish();
       moving = false;
