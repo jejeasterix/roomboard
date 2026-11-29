@@ -180,6 +180,22 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     t.setView(moved);
     expect([t.bar().style.top, t.bar().dataset.side]).toEqual(["398px", "above"]);
   });
+  it("OH65 : redimensionnement (autre taille) : rien n'est découvert, place de la PR 90", () => {
+    const t = setup();
+    fireEvent.pointerDown(t.stage, { pointerType: "touch" });
+    t.setView({ ...BASE, selectionBounds: { x0: 200, y0: 300, x1: 400, y1: 360 } });
+    fireEvent.pointerUp(window, { pointerType: "touch" });
+    expect([t.bar().style.top, t.bar().dataset.side]).toEqual(["248px", "above"]);
+  });
+  it("OH65 : déplacée puis remise à sa place (Ctrl+Z) : la zone n'est plus évitée", () => {
+    const t = setup();
+    fireEvent.pointerDown(t.stage, { pointerType: "touch" });
+    t.setView({ ...BASE, selectionBounds: { x0: 200, y0: 450, x1: 400, y1: 550 } });
+    fireEvent.pointerUp(window, { pointerType: "touch" });
+    expect(t.bar().dataset.side).toBe("below");
+    t.setView(BASE);
+    expect([t.bar().style.top, t.bar().dataset.side]).toEqual(["248px", "above"]);
+  });
   it("OH65 : sélection qui n'a pas bougé (toucher sans glisser) : place de la PR 90 inchangée", () => {
     const t = setup();
     fireEvent.pointerDown(t.stage, { pointerType: "touch" });

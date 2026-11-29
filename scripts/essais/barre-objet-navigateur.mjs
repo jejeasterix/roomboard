@@ -6,7 +6,7 @@
 // Usage : node scripts/essais/barre-objet-navigateur.mjs [--dist <build>] [--captures <dossier>] [--avant]
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { Echec, clickItem, dropFile, frames, islandBoxes, loadPlaywright, serve, solidPng, stageMouse } from "./commun.mjs";
+import { Echec, clickItem, dropFile, frames, islandBoxes, loadPlaywright, serve, solidPng, stageBox, stageMouse } from "./commun.mjs";
 import { attr, marquee, newPage, tapStage, touchDrag, waitAttr } from "./gestes.mjs";
 
 const argv = process.argv.slice(2);
@@ -88,11 +88,12 @@ const helpers = (page) => ({
     lire("boutons", ids.join(","));
     return ids;
   },
+  /** `sel` : sélecteur (capture autour de lui) ou rectangle de capture déjà calculé. */
   shot: async (name, sel) => {
     if (!captures) return;
     const path = join(captures, name);
-    const box = sel && (await page.locator(sel).count()) > 0 ? await page.locator(sel).first().boundingBox() : null;
-    const clip = box ? { x: Math.max(0, box.x - 120), y: Math.max(0, box.y - 120), width: box.width + 240, height: box.height + 320 } : undefined;
+    const box = typeof sel === "string" && (await page.locator(sel).count()) > 0 ? await page.locator(sel).first().boundingBox() : null;
+    const clip = typeof sel === "object" ? sel : box ? { x: Math.max(0, box.x - 120), y: Math.max(0, box.y - 120), width: box.width + 240, height: box.height + 320 } : undefined;
     await page.screenshot({ path, ...(clip ? { clip } : {}), animations: "disabled", caret: "hide", scale: "device" });
     console.log(`capture : ${path}`);
   },
@@ -285,7 +286,7 @@ try {
   // la droite, il découvre le texte. La barre ne coupe jamais la boîte du texte et reste collée à la sélection.
   await scenario("E5", async ({ page, cdp }) => {
     const h = helpers(page);
-    const stage = await page.locator("#stage").boundingBox();
+    const stage = await stageBox(page);
     const local = (b) => ({ x: b.x - stage.x, y: b.y - stage.y, width: b.width, height: b.height });
     await clickItem(page, "text");
     await stageMouse(page).click(560, 430);
@@ -333,14 +334,13 @@ try {
       const gap = bar === null ? NaN : bar.y + bar.height <= f.y ? f.y - (bar.y + bar.height) : bar.y - (f.y + f.height);
       const facing = bar !== null && bar.x < f.x + f.width && f.x < bar.x + bar.width;
       check(gap >= 0 && gap <= 71 && facing, `E5 ${way} : la barre reste collée à la sélection (écart ${gap} px)`);
-      if (way === "bas" && captures) {
-        const top = Math.min(text.y, f.y, bar?.y ?? f.y) - 40;
-        const bottom = Math.max(text.y + text.height, f.y + f.height, bar === null ? 0 : bar.y + bar.height) + 40;
-        const left = Math.min(text.x, f.x, bar?.x ?? f.x) - 40;
-        const right = Math.max(text.x + text.width, f.x + f.width, bar === null ? 0 : bar.x + bar.width) + 40;
-        const path = join(captures, "e5-rideau-bas.png");
-        await page.screenshot({ path, clip: { x: left, y: top, width: right - left, height: bottom - top }, animations: "disabled", caret: "hide", scale: "device" });
-        console.log(`capture : ${path}`);
+      if (way === "bas") {
+        const all = [text, f, ...(bar === null ? [] : [bar])];
+        const left = Math.min(...all.map((b) => b.x)) - 40;
+        const top = Math.min(...all.map((b) => b.y)) - 40;
+        const right = Math.max(...all.map((b) => b.x + b.width)) + 40;
+        const bottom = Math.max(...all.map((b) => b.y + b.height)) + 40;
+        await h.shot("e5-rideau-bas.png", { x: left, y: top, width: right - left, height: bottom - top });
       }
       // Le rideau revient sur le texte (Ctrl+Z) avant le sens suivant ; il reste choisi.
       await page.keyboard.press("Control+z");

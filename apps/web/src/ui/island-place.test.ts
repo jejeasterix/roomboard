@@ -396,9 +396,8 @@ describe("placeObjectBar (OG41, D20)", () => {
   });
   it("placeObjectBar : aucune place hors de la zone découverte : repli de la PR 90 inchangé (OH65)", () => {
     const whole = { x: 0, y: 0, w: 1280, h: 900 };
-    expect(placeObjectBar(whole, bar, area, [], [], { x: 0, y: 0, w: 1280, h: 900 })).toEqual(placeObjectBar(whole, bar, area, [], []));
-    const from = { x: 0, y: 0, w: 1280, h: 900 };
-    expect(placeObjectBar(frame, bar, area, [], [], from)).toEqual(placeObjectBar(frame, bar, area, [], []));
+    expect(placeObjectBar(whole, bar, area, [], [], whole)).toEqual(placeObjectBar(whole, bar, area, [], []));
+    expect(placeObjectBar(frame, bar, area, [], [], whole)).toEqual(placeObjectBar(frame, bar, area, [], []));
   });
   it("placeObjectBar : sans zone découverte (sélection qui n'a pas bougé) : rien ne change (OH65)", () => {
     expect(placeObjectBar(frame, bar, area, [], [], null)).toEqual(placeObjectBar(frame, bar, area, [], []));

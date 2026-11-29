@@ -240,15 +240,14 @@ export function placeObjectBar(
   ];
   const places = tries
     .filter(([, , fits]) => fits)
-    .map(([side, y]): ObjectBarPlace => {
+    .map(([side, y]) => {
       const at = within(x0, y);
-      return { left: placeLinkAvoiding({ x: at.x, y: at.y, w: bar.w, h: bar.h }, obstacles, maxX), top: at.y, side };
+      const left = placeLinkAvoiding({ x: at.x, y: at.y, w: bar.w, h: bar.h }, obstacles, maxX);
+      return { place: { left, top: at.y, side } as ObjectBarPlace, box: { x: left, y: at.y, w: bar.w, h: bar.h } };
     });
-  const box = (p: ObjectBarPlace): Rect => ({ x: p.left, y: p.top, w: bar.w, h: bar.h });
-  const clear = places.filter((p) => !obstacles.some((o) => crosses(box(p), o)));
-  return (
-    clear.find((p) => uncovered === null || !crosses(box(p), uncovered)) ?? clear[0] ?? places.at(-1) ?? { left: x0, top: m, side: "inside" }
-  );
+  const clear = places.filter((p) => !obstacles.some((o) => crosses(p.box, o)));
+  const pick = clear.find((p) => uncovered === null || !crosses(p.box, uncovered)) ?? clear[0] ?? places.at(-1);
+  return pick?.place ?? { left: x0, top: m, side: "inside" };
 }
 
 /** OG11 : bas de la rangée du haut (îlots posés à `EDGE`, hauts de `btn` + 8) pour la taille de bouton `btn` du profil. */

@@ -7,7 +7,7 @@
  * constante à l'écran ; cachée tant qu'un doigt (ou le pointeur) est enfoncé dans la scène, reposée au dernier levé ; la
  * liste « … » se ferme dès que la barre bouge ou qu'une action est jouée. OH65 : après un geste qui a déplacé la sélection,
  * la zone qu'elle occupait au premier appui (ce qu'elle vient de découvrir) reste à éviter jusqu'au geste suivant dans la
- * scène ou jusqu'à une autre sélection. Toucher = action, appui long = infobulle seule
+ * scène, jusqu'à une autre sélection, ou jusqu'au retour à sa place (Ctrl+Z). Toucher = action, appui long = infobulle seule
  * (D25 : à la différence des barres d'outils, où l'appui long n'annule pas le clic, `tooltip.ts`) ; pas de menu natif au
  * clic droit ni à l'appui long. Clavier : Maj+F10 ou Menu y met le focus (tabindex itinérant, un arrêt de Tab), ← → Début
  * Fin, Entrée ou Espace, ↓ ou Entrée ouvre « … » (↑ ↓ Début Fin Entrée), Échap ferme puis rend le focus à la scène ; un
@@ -94,10 +94,21 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   let offset = { x: 0, y: 0 };
   let obstacleCache: readonly Rect[] = [];
   let camFrame = 0;
-  /** OH65 : sélection (ids) et cadre (monde) au premier appui du geste en cours, puis zone découverte par ce geste. */
+  /** OH65 : sélection (ids) et cadre (monde) au premier appui du dernier geste dans la scène. */
   const selKey = (v: ObjectBarView): string => (v.selection ?? []).join("\n");
   let gestureStart: { readonly key: string; readonly bounds: Bounds } | null = null;
-  let uncovered: { readonly key: string; readonly bounds: Bounds } | null = null;
+  /** Zone découverte : cadre du premier appui si la même sélection a été déplacée (même taille, autre place). Un
+   *  redimensionnement ou une rotation ne découvre rien ; une autre sélection oublie la zone. */
+  const uncoveredBy = (v: ObjectBarView, b: Bounds): Bounds | null => {
+    const g = gestureStart;
+    if (g === null) return null;
+    if (g.key !== selKey(v)) {
+      gestureStart = null;
+      return null;
+    }
+    const sameSize = Math.abs(b.x1 - b.x0 - (g.bounds.x1 - g.bounds.x0)) < 1e-6 && Math.abs(b.y1 - b.y0 - (g.bounds.y1 - g.bounds.y0)) < 1e-6;
+    return sameSize && (b.x0 !== g.bounds.x0 || b.y0 !== g.bounds.y0) ? g.bounds : null;
+  };
 
   const visible = createMemo(() => {
     const v = props.view();
@@ -131,9 +142,8 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
       return { x: Math.min(x0, x1) + ox, y: Math.min(y0, y1) + oy, w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
     };
     const keep = props.engine().selectionKeepOut().map((r) => shift(r, ox, oy));
-    // Une autre sélection oublie la zone : elle ne revient pas avec la première.
-    if (uncovered !== null && uncovered.key !== selKey(v)) uncovered = null;
-    const from = uncovered === null ? null : toScreen(uncovered.bounds);
+    const z = uncoveredBy(v, b);
+    const from = z === null ? null : toScreen(z);
     const next = placeObjectBar(toScreen(b), size, { w: props.mount.clientWidth, h: props.mount.clientHeight }, keep, obstacleCache, from);
     // La liste est posée sous « … » en px de la fenêtre : la barre qui bouge la laisserait détachée.
     const prev = untrack(at);
@@ -386,7 +396,6 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
         const v = untrack(props.view);
         const b = v.selectionBounds ?? null;
         gestureStart = b === null ? null : { key: selKey(v), bounds: b };
-        uncovered = null;
       }
       setDown((s) => new Set(s).add(e.pointerId));
     };
@@ -410,15 +419,6 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
   onMount(() => {
     const up = (e: PointerEvent): void => {
       if (!down().has(e.pointerId)) return;
-      if (down().size === 1 && gestureStart !== null) {
-        // Dernier doigt levé : avant `setDown`, qui repose la barre. Même sélection, autre cadre : la zone de départ est découverte.
-        const v = props.view();
-        const b = v.selectionBounds ?? null;
-        const g = gestureStart.bounds;
-        const moved = b !== null && (b.x0 !== g.x0 || b.y0 !== g.y0 || b.x1 !== g.x1 || b.y1 !== g.y1);
-        uncovered = moved && selKey(v) === gestureStart.key ? gestureStart : null;
-        gestureStart = null;
-      }
       setDown((s) => {
         const n = new Set(s);
         n.delete(e.pointerId);
