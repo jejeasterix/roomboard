@@ -41,6 +41,7 @@ import { expandToGroups, keepWholeGroups, viewsOf, type GroupedView } from "../g
 import { cellContent, cellLook, tableAt } from "../table-geom";
 import type { LivePart, SelectionTool, ToolContext } from "./tool";
 import { magnetOn, magnetResize } from "./magnet";
+import { HOLD_MS, HOLD_SLOP } from "./table";
 
 export const SELECT_TOL_PX = 6;
 export const DRAG_THRESHOLD_PX = 2;
@@ -83,6 +84,9 @@ interface Drag {
   readonly pivot?: readonly [number, number];
   readonly angle0?: number;
   readonly members?: readonly ArrangeMember[];
+  /** OG73 (L2) : minuteur de l'appui long qui arme la copie (doigt, stylet) ; `armed` : copie armée. */
+  hold?: ReturnType<typeof setTimeout> | null;
+  armed?: boolean;
   readonly t: number;
   readonly sx: number;
   readonly sy: number;
@@ -157,6 +161,10 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
    *  s'efface (Alt+Maj+↑ le garde), les trois autres restent ; sans la propriété, les quatre « + ». */
   const nodeLinks = (frame: Bounds, zoom: number) =>
     hasDragCopy(selection) ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
+  const stopHold = (d: Drag): void => {
+    if (d.hold) clearTimeout(d.hold);
+    d.hold = null;
+  };
   const moved = (d: Drag): boolean => Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= (d.bound ? BOUND_DRAG_PX : DRAG_THRESHOLD_PX);
 
   /** OG33 : poignée de rotation et poignées de taille, lues une fois par version du document et par sélection (D28). */
@@ -338,6 +346,17 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
         if (!selection.includes(hit)) selection = unit;
         const sel = one();
         startDrag(pointerId, hasDragCopy(selection) ? "copy" : "move", x, y, { bound: isLine(sel) && !!(sel.shape.start || sel.shape.end), target: hit, touch });
+        // OG73 (L2) : appui long au doigt ou au stylet (jamais la souris) : la copie s'arme si le doigt n'a pas bougé.
+        const d = drag as Drag | null;
+        if (d !== null && d.mode === "move" && (ctx.pointerType?.() ?? pointerTypeOf(s)) !== "mouse") {
+          d.hold = setTimeout(() => {
+            d.hold = null;
+            if (drag !== d || d.mode !== "move" || Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= HOLD_SLOP) return;
+            d.mode = "copy";
+            d.armed = true;
+            ctx.requestFrame?.();
+          }, HOLD_MS);
+        }
         return;
       }
       if (!shift) selection = [];
@@ -349,6 +368,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       const [x, y] = world(s);
       drag.x = x;
       drag.y = y;
+      if (drag.hold && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= HOLD_SLOP) stopHold(drag);
       // F10 : au-delà de 8 px écran, le toucher devient un déplacement depuis le point d'appui.
       if (drag.mode === "tap-shade" && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= REVEAL_TAP_PX) {
         const id = drag.reveal?.id;
@@ -365,6 +385,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
     close(pointerId: number, how: CloseReason) {
       const d = drag;
       if (!d || d.pointerId !== pointerId) return;
+      stopHold(d);
       drag = null;
       if (how !== "end") return;
       if (!moved(d)) {
@@ -459,11 +480,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
         // OG23 (T11) : une ligne `dragCopy` glissée laisse l'original peint, seul le fantôme suit (comme les autres genres).
         const m = d && (d.mode === "move" || d.mode === "copy") ? matrixOf(d) : IDENTITY_MATRIX;
         const dragging = !isIdentity(m);
+        const armed = d?.armed === true;
         const { pts, mids } = endHandles(v);
         const overlay: EditOverlay = {
           ...EMPTY_OVERLAY,
-          ghosts: dragging ? [{ id: v.id, matrix: m }] : [],
-          ...(dragging ? {} : { points: pointHandles(pts, [], zoom, mids) }),
+          ghosts: dragging || armed ? [{ id: v.id, matrix: m }] : [],
+          ...(dragging || armed ? {} : { points: pointHandles(pts, [], zoom, mids) }),
+          ...(armed ? { copyBadges: [...selection] } : {}),
           target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
         };
         return { strokes: [], erasers: [], hidden: dragging && d?.mode !== "copy" ? new Set(selection) : NONE, overlay };
@@ -487,12 +510,14 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       const m = d && (d.mode === "move" || d.mode === "copy" || d.mode === "resize") ? matrixOf(d) : IDENTITY_MATRIX;
       const dragging = !isIdentity(m);
       const copying = dragging && d?.mode === "copy";
+      const armed = d?.armed === true;
       const overlay: EditOverlay = {
         ...EMPTY_OVERLAY,
-        ghosts: dragging ? selection.map((id) => ({ id, matrix: m })) : [],
+        ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
         frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
-        handles: !dragging,
-        move: !dragging && hasDragCopy(selection),
+        handles: !dragging && !armed,
+        move: !dragging && !armed && hasDragCopy(selection),
+        ...(armed ? { copyBadges: [...selection] } : {}),
         target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
         ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
         ...(d === null && turnState().rotate ? { rotate: true } : {}),
@@ -515,6 +540,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
       selection = selection.filter((id) => present.has(id));
     },
     leave() {
+      if (drag) stopHold(drag);
       selection = [];
       drag = null;
     },
