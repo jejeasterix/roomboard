@@ -2,7 +2,9 @@ import * as pdfLib from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { pdfDiapos, pdfTableaux, TABLEAUX } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { PAGE_WIDTH } from "../core/api";
-import { TABLE_PADDING } from "../engine/table-geom";
+import { cellHeight, TABLE_PADDING } from "../engine/table-geom";
+import type { Measure } from "../engine/text-layout";
+import { plainSpans } from "../core/rich-text";
 import { TEXT_TOP } from "./pdf-board";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextItem } from "./pdf-objects";
 import { alignOn, CELL_TEXT_TOP, FIDELITY_MIN, findPdfTables, INSET_MAX, MAX_TABLE_SEGMENTS, NO_PDF_TABLES, TABLE_FIDELITY, type PdfTable } from "./pdf-tables";
@@ -437,5 +439,25 @@ describe("OH67 T13 : garde de fidélité avec la marge du tableau", () => {
   it("une marge au-delà d'INSET_MAX (mise en page à la main) : douteux", () => {
     none(shifted(11, A4, INSET_MAX - TABLE_PADDING + 2, 0));
     expect(one(shifted(11, A4, INSET_MAX - TABLE_PADDING - 2, 0)).inset?.left).toBeCloseTo(INSET_MAX - 2, 1);
+  });
+
+  it("rangée de Writer (deux-pages.pdf : 60,63 unités, texte de 11 pt, marges 9,35 et 16,09) : hauteurs du PDF à l'import, la première saisie ne les fait pas grandir", () => {
+    // Le cœur n'écrit la hauteur exigée que plus grande (SetTableCell, commands.rs) : la ligne reste celle du PDF tant que
+    // cellHeight ≤ sa hauteur. « marge haute + texte + TABLE_PADDING » exigerait 68,4 et la ferait grandir.
+    const s = PAGE_WIDTH / A4[0];
+    const row = 60.63;
+    const inset = { left: 9.35, top: 16.09 };
+    const g = grid(50, 100, [150, 150], [row / s, row / s]);
+    const items = [0, 1].flatMap((r) => [0, 1].map((c) => word("Élève", g.xs[c]! + inset.left / s, g.ys[r]! + (inset.top + CELL_TEXT_TOP * 11 * s) / s, { size: 11 })));
+    const t = one(page(items, g.paths, { w: A4[0], h: A4[1] }));
+    const heights = t.ys.slice(1).map((y, i) => (y - t.ys[i]!) * s);
+    expect(heights.map((h) => Math.round(h * 100) / 100)).toEqual([row, row]);
+    expect(t.inset).toEqual({ left: expect.closeTo(inset.left, 1), top: expect.closeTo(inset.top, 1) });
+    const measure: Measure = (x, size) => x.length * size * 0.5;
+    expect(t.cells).toHaveLength(4);
+    for (const c of t.cells) {
+      const need = cellHeight(plainSpans("Élève"), 11 * s, (t.xs[c.col + 1]! - t.xs[c.col]!) * s, measure, t.inset!);
+      expect(need).toBeLessThanOrEqual(heights[c.row]!);
+    }
   });
 });
