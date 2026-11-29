@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { ttfFace } from "../../../../scripts/essais/fabriques/ttf.mjs";
+import { SHIPPED_FACES } from "./fonts";
 
 // OH1 (D7, D9, D30) : fichiers de police livrés, empreintes, licences, provenance unique.
 interface FontSource {
@@ -59,5 +61,18 @@ describe("polices livrées (OH1, D9, D30)", () => {
     expect(NOTICE).toContain("## Polices livrées (OH1)");
     expect(NOTICE).toContain("apps/web/fonts/SOURCES.json");
     for (const fam of ["Carlito", "Caladea", "Liberation", "Gelasio", "Comic Relief"]) expect(NOTICE, fam).toContain(fam);
+  });
+});
+
+describe("faces livrées : table du code et fichiers (OH1, D30)", () => {
+  it("SHIPPED_FACES de core/fonts.ts = projection de SOURCES.json (famille, gras, italique, fichier)", () => {
+    const key = (f: { family: string; bold: boolean; italic: boolean; file: string }) => `${f.file}|${f.family}|${f.bold}|${f.italic}`;
+    expect(SHIPPED_FACES.map(key).sort()).toEqual(raw.faces.map((f) => key({ ...f, file: f.fichier })).sort());
+  });
+  it("famille de la table name (ID 1) et bits gras/italique de head.macStyle de chaque fichier = SOURCES.json", () => {
+    for (const f of raw.faces) {
+      const t = ttfFace(new Uint8Array(readFileSync(join(FONTS, f.fichier))));
+      expect([t.family, t.bold, t.italic], f.fichier).toEqual([f.family, f.bold, f.italic]);
+    }
   });
 });
