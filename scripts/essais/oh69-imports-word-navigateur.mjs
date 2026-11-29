@@ -444,7 +444,7 @@ async function avecLibreOffice(page, coque, t, o, { tmp, conv, report }) {
     ligne.corpus = corpus.includes(f);
     if (o.avant && ligne.corpus) ligne.cli = etatWord(f);
     report.fichiers.push(ligne);
-    console.log(`ok — S2 : ${ligne.fichier} : SSIM ${ligne.ssim.map((s) => s.toFixed(3)).join(", ")} (moyenne ${ligne.moyenne.toFixed(3)}), éléments ${ligne.elements.join(", ")}`);
+    console.log(`ok — S2 : ${ligne.fichier} : SSIM ${ligne.ssim.map((s) => s.toFixed(3)).join(", ")} (moyenne ${ligne.moyenne.toFixed(3)}), éléments ${ligne.elements.join(", ")}, conversion ${ligne.conversionMs} ms, dépôt → onglet prêt ${ligne.totalMs} ms (dépôt → boîte ${ligne.boiteMs}, Importer → prêt ${ligne.importMs})`);
   }
   if (!o.avant) for (const l of report.fichiers.filter((l) => l.corpus)) t.check(l.moyenne >= SEUIL, `S2 : ${l.fichier} : moyenne ${l.moyenne.toFixed(3)} ≥ ${SEUIL}`);
 }
