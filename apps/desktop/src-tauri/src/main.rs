@@ -165,7 +165,9 @@ async fn convert_office(app: AppHandle, path: String) -> Result<ConvertedPayload
         let granted = handle.state::<GrantedPaths>();
         // Un chemin choisi par le sélecteur de fichiers est dans la portée fs : il devient accordé ici.
         let path = PathBuf::from(path);
-        granted.grant_if_in_scope(&path, |p| handle.fs_scope().is_allowed(p));
+        let path = granted
+            .grant_if_in_scope(&path, |p| handle.fs_scope().is_allowed(p))
+            .unwrap_or(path);
         office::convert_granted(
             &granted,
             &path,

@@ -10,7 +10,8 @@
  * le code 3 ne sort plus que d'une variante non lue : en-tête illisible, convertisseur Office absent, format laissé de côté
  * (H48).
  */
-import { WORD_EXTENSIONS } from "../../web/src/platform/office-import";
+import { isSheetName } from "../../web/src/platform/import";
+import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
 
 export type Lot = 1 | 2 | 3 | 4;
 export const LOT_LIVRE: Lot = 4;
@@ -55,6 +56,10 @@ const IMAGES_BY_HEADER = "images lues par leur en-tête";
 const HEADER_SIZE = "taille lue dans l'en-tête ; illisible : code 3";
 const PDF_EXPORT = "export .pdf : refusé, aucun décodeur d'image dans la CLI (code 1, D69)";
 
+const OFFICE_CONVERTED = "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset";
+/** Office hors Word et hors tableur (`.xlsx`, `.xlsm` : lecteur `sheet`). */
+const OTHER_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`) && !WORD_EXTENSIONS.includes(e));
+
 const each = (exts: readonly string[], e: FormatEntry): Array<readonly [string, FormatEntry]> => exts.map((x) => [x, e] as const);
 
 /** OG89 (D16) : objets que le flux BoardList porte à l'import (export inchangé, H2-4). */
@@ -80,8 +85,8 @@ const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
   ...each([".mtl", ".bin"], lot4("model3d-companion", "avec son modèle seulement")),
   [".zip", lot4("zip3d", "modèles 3D d'un ZIP, validés par three, sans instantané")],
   ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs de la première feuille ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
-  ...each(WORD_EXTENSIONS, lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut ; la CLI choisit un fichier Office par son extension : un PDF renommé .docx part à la conversion", "lecture seule")),
-  ...each([".ods", ".pptx", ".odp", ".xls", ".ppt"], lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "lecture seule")),
+  ...each(WORD_EXTENSIONS, lot4("office", OFFICE_CONVERTED, "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut ; la CLI choisit un fichier Office par son extension : un PDF renommé .docx part à la conversion", "lecture seule")),
+  ...each(OTHER_OFFICE, lot4("office", OFFICE_CONVERTED, "lecture seule")),
 ];
 
 export const FORMAT_LOTS: Readonly<Record<string, FormatEntry>> = Object.freeze(Object.fromEntries(ROWS));

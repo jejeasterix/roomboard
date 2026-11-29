@@ -9,7 +9,7 @@
 //   node scripts/essais/coque-simulee.mjs --essai : démarrage dans la coque simulée (commandes et écoutes relevées), puis
 //   dépôt de diapos.pptx (PDF fabriqué) → onglet diapos.roomboard, sans question ; enfin une commande que la coque ne
 //   sert pas doit être refusée avec son nom. Code : 0 réussi, 1 échec, 2 outil absent.
-import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -27,6 +27,17 @@ const NAME_HEADER = "x-roomboard-name";
 const OFFICE_EXTENSIONS = ["docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp"];
 /** api path.js:58 : `BaseDirectory.Document`. */
 const DOCUMENT_DIR = 6;
+
+/** Le seul morceau `[offset, offset + len)` du fichier (plus court en fin de fichier), sans lire le fichier entier. */
+function lireMorceau(path, offset, len) {
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.alloc(len);
+    return buf.subarray(0, readSync(fd, buf, 0, len, offset));
+  } finally {
+    closeSync(fd);
+  }
+}
 
 /** Contexte de la page, sérialisé par `addInitScript` : aucune variable extérieure. */
 function coquePage() {
@@ -129,7 +140,7 @@ export async function installerCoqueSimulee(context, page, o) {
     // main.rs:74 : taille d'un chemin accordé.
     granted_file_size: ({ path }) => accorde(path) ?? { valeur: statSync(path).size },
     // main.rs:62 : morceau brut (`ipc::Response` : ArrayBuffer côté page).
-    read_granted_file: ({ path, offset, len }) => accorde(path) ?? { octets: readFileSync(path).subarray(offset, offset + len).toString("base64") },
+    read_granted_file: ({ path, offset, len }) => accorde(path) ?? { octets: lireMorceau(path, offset, len).toString("base64") },
     // main.rs:164 (`ConvertedPayload`, main.rs:142) : `{ id, pdf, size }`, le PDF accordé ; rejet : code stable (chaîne),
     // « not-granted » pour un chemin non accordé, « not-office » hors `OFFICE_EXTENSIONS` (office.rs:64-65, :578-579).
     convert_office: async ({ path }) => {

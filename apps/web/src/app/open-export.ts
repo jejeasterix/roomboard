@@ -94,7 +94,7 @@ export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { rea
   try {
     read = await readEditablePdf(file, { ...deps, ...editable });
   } catch (e) {
-    console.warn(`${file.name} : lecture modifiable impossible, repli en fond figé : ${e instanceof Error ? e.message : String(e)}`);
+    console.warn(`${file.name} : lecture modifiable impossible, repli en fond figé : ${messageOf(e)}`);
     const page = await (editable.busy === undefined ? readPdfFile(file, deps) : editable.busy(() => readPdfFile(file, deps))); // D14 : rejette avec son propre message, sans avis de repli
     return openedOf(page, page.tabName, [wordFallbackMessage(file.name), ...page.warnings]);
   }

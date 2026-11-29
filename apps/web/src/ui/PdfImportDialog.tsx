@@ -31,7 +31,7 @@ export const PDF_MODE_OPTIONS: readonly RadioOption<PdfImportMode>[] = [
 /** OH69 (D11) : titre pour un document Word converti (aucun « PDF » à l'écran, D34). */
 export const PDF_DIALOG_WORD_TITLE = "Comment importer ce document ?";
 /** OH69 (D12, D9) : détail de « Garder la page telle quelle » pour un Word : l'original n'est gardé que dans ce mode. */
-export const WORD_PAGE_DETAIL = "Chaque page arrive comme une image fidèle. Vous écrivez et dessinez par-dessus. « Modifier dans l'application d'origine » reste possible.";
+export const WORD_PAGE_DETAIL = `${PDF_MODE_OPTIONS.find((o) => o.value === "page")?.detail ?? ""} « Modifier dans l'application d'origine » reste possible.`;
 /** Cartes d'un document Word : libellés mot pour mot (décision 0361) ; seul le détail de « page » change. */
 export const WORD_MODE_OPTIONS: readonly RadioOption<PdfImportMode>[] = Object.freeze(PDF_MODE_OPTIONS.map((o) => (o.value === "page" ? { ...o, detail: WORD_PAGE_DETAIL } : o)));
 export const PDF_IMPORT_LABEL = "Importer";

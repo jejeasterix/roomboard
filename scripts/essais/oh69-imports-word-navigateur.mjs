@@ -185,7 +185,7 @@ function outils(page, coque, attente) {
     });
   const tabs = () => page.locator(TAB).count();
   const waitTabs = (n) =>
-    page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, n, { timeout: attente }).catch(async () => {
+    page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length === n, [TAB, n], { timeout: attente }).catch(async () => {
       throw new Echec(`onglets attendus ${n}, lus ${await tabs()} ; avis : ${coque.messages.join(" | ")} ; erreurs : ${errors.join(" | ")}`);
     });
   const waitPoses = (n) =>

@@ -78,11 +78,7 @@ impl GrantedPaths {
     /// Chemin canonique de `path` s'il est accordé (égalité stricte, aucune recherche par préfixe).
     pub fn granted_path(&self, path: &Path) -> Option<PathBuf> {
         let c = path.canonicalize().ok()?;
-        self.paths
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains(&c)
-            .then_some(c)
+        self.is_granted(&c).then_some(c)
     }
 
     /// Accorde `path` s'il ne l'est pas encore et que `in_scope` (portée fs du sélecteur de fichiers) le permet ;
@@ -94,10 +90,13 @@ impl GrantedPaths {
         in_scope: impl FnOnce(&Path) -> bool,
     ) -> Option<PathBuf> {
         let c = path.canonicalize().ok()?;
-        if !self.is_granted(&c) && in_scope(&c) {
-            self.grant([c.clone()]);
+        if self.is_granted(&c) {
+            return Some(c);
         }
-        self.is_granted(&c).then_some(c)
+        if !in_scope(&c) {
+            return None;
+        }
+        self.grant([c]).pop()
     }
 
     /// Retire l'accord de `path` (O35) : chemin canonique s'il se résout encore, et chemin reçu ; vrai si l'un des deux
