@@ -10,7 +10,7 @@
 //   --captures : docs/design/captures/imports-texte/og91-*.png (1280 × 900 à 2x).
 // Code : 0 réussi, 1 échec, 2 outil absent. Dernière ligne : « OG91 texte fidèle : OK ».
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,29 +57,6 @@ const shot = async (page, name) => {
 };
 const textOf = (els) => els.find((e) => e.kind === "text");
 const heightOf = (els) => textOf(els).text.boxHeight;
-/** Rangées d'encre (px CSS de la scène) dans la boîte [x0, y0, x1, y1] : une valeur booléenne par rangée. */
-const rowInk = (page, [x0, y0, x1, y1]) =>
-  page.$eval(
-    "#scene",
-    (c, [x0, y0, x1, y1]) => {
-      const sx = c.width / c.clientWidth;
-      const sy = c.height / c.clientHeight;
-      const w = Math.max(1, Math.round((x1 - x0) * sx));
-      const h = Math.max(1, Math.round((y1 - y0) * sy));
-      const d = c.getContext("2d").getImageData(Math.round(x0 * sx), Math.round(y0 * sy), w, h).data;
-      const rows = [];
-      for (let j = 0; j < h; j++) {
-        let hit = false;
-        for (let i = 0; i < w && !hit; i++) {
-          const k = 4 * (j * w + i);
-          hit = d[k] + d[k + 1] + d[k + 2] < 450;
-        }
-        rows.push(hit);
-      }
-      return rows;
-    },
-    [x0, y0, x1, y1],
-  );
 /** Rend, par ligne (hauteur `lh` px de scène, haut `top`), s'il y a de l'encre dans la bande du bord droit. */
 async function edgeInk(page, el, lines) {
   const t = el.transform;
