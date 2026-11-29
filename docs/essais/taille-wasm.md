@@ -391,3 +391,13 @@ Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.
 | Formats | 2 802 323 | 2 807 294 | +4 971 | 3 145 728 | 338 434 |
 
 Aucun plafond ne bouge ; la marge du module principal (107 663 o) dépasse les 40 960 o exigés. Le module formats a pris 4 971 o depuis la mesure de L1 : ils viennent de `origin/main` intégré dans la branche (non attribués ici), sa marge reste de 338 434 o.
+
+## OH46 lot 1 (exposant, lecteur d'expressions, 2026-11-29)
+
+Taille lue sur `apps/web/src/wasm/roomboard_wasm_bg.wasm` après `wasm-opt -Oz` (bloc W du plan), après T1 (clé `script`) et T5 (`expr`, `evaluate_expression`). « Avant » : relevé de départ à `dfff1df3`.
+
+| Module | Avant (dfff1df3) | Après T5 | Écart | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 481 302 | 1 507 954 | +26 652 | 1 572 864 | 64 910 |
+
+Aucun plafond ne bouge ; la marge du module principal (64 910 o) dépasse les 40 960 o exigés. L'écart cumule T1 et T5 (le relevé isolé avant T5 n'a pas été fait). Module formats : non touché.

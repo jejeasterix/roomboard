@@ -38,6 +38,12 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// OH46 (DA-2) : valeur d'une expression de la calculatrice ; l'erreur est le code du cœur (`ExprError::code`).
+#[wasm_bindgen]
+pub fn evaluate_expression(src: &str) -> Result<f64, JsValue> {
+    roomboard_core::expr::evaluate(src).map_err(|e| JsValue::from_str(&e.code()))
+}
+
 fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
     serde_wasm_bindgen::to_value(v).map_err(ser_err)
 }
