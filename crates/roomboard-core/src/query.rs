@@ -5,11 +5,11 @@
 
 use yrs::{Array, Map, MapRef, Out, ReadTxn};
 
-use crate::commands::{read_stroke, similarity_scale, world_to_local_path};
+use crate::commands::{read_shape, read_stroke, similarity_scale, world_to_local_path};
 use crate::document::Document;
 use crate::element::{apply_transform, constant_ink, invert, out_string, Transform};
 use crate::fill_element::read_fill;
-use crate::geometry::{read_form, world_bounds, world_outline, Form, Geom};
+use crate::geometry::{read_form, shape_edge_hit, world_bounds, world_outline, Form, Geom};
 use crate::ink::hit::{dist_to_edges, hit_outline, path_hits_outline, point_in_polygon};
 use crate::ink::points::InkPoint;
 use crate::linear::{bind_box, BindBox, Outline, ANCHOR_RATIOS};
@@ -35,6 +35,20 @@ fn fill_hit(t: &Transform, rings: &[Vec<f32>], x: f32, y: f32, tol: f32) -> bool
     let world: Vec<Vec<f32>> = rings.iter().map(|r| world_outline(t, r)).collect();
     world.iter().filter(|r| point_in_polygon(r, x, y)).count() % 2 == 1
         && world.iter().all(|r| dist_to_edges(r, x, y) > tol)
+}
+
+/// (x, y) monde touche-t-il la géométrie à `tol` près (`hit_test`) ?
+fn geom_hit(g: &Geom, x: f64, y: f64, tol: f32) -> bool {
+    if g.rings.is_empty() {
+        hit_outline(
+            &world_outline(&g.transform, &g.outline),
+            x as f32,
+            y as f32,
+            tol,
+        )
+    } else {
+        fill_hit(&g.transform, &g.rings, x as f32, y as f32, tol)
+    }
 }
 
 impl Document {
@@ -68,18 +82,25 @@ impl Document {
         Some(out)
     }
 
-    /// Éléments de la page, du dessous vers le dessus ; `strokes_only` : traits seuls (gomme, D12).
-    fn geoms(&self, page: &str, strokes_only: bool) -> Vec<Geom> {
-        let txn = self.read();
-        let Some(elements) = self.page_elements(&txn, page) else {
+    /// Éléments (cartes) de la page, du dessous vers le dessus ; page inconnue : aucun.
+    fn page_maps<T: ReadTxn>(&self, txn: &T, page: &str) -> Vec<MapRef> {
+        let Some(elements) = self.page_elements(txn, page) else {
             return Vec::new();
         };
         elements
-            .iter(&txn)
+            .iter(txn)
             .filter_map(|o| match o {
                 Out::YMap(e) => Some(e),
                 _ => None,
             })
+            .collect()
+    }
+
+    /// Éléments de la page, du dessous vers le dessus ; `strokes_only` : traits seuls (gomme, D12).
+    fn geoms(&self, page: &str, strokes_only: bool) -> Vec<Geom> {
+        let txn = self.read();
+        self.page_maps(&txn, page)
+            .into_iter()
             .filter(|e| {
                 !strokes_only || out_string(e.get(&txn, "kind")).as_deref() == Some("stroke")
             })
@@ -94,26 +115,54 @@ impl Document {
     /// OG73 (D13) : la collision suit le dessin, quel que soit le rang : les `fill` `cells`, peints sous tout, sont
     /// essayés après tous les autres éléments ; sans cases, l'ordre est celui d'avant.
     pub fn hit_test(&self, page: &str, x: f64, y: f64, tol: f32) -> Option<String> {
-        let geoms = self.geoms(page, false);
-        let touched = |g: &&Geom| {
-            if g.rings.is_empty() {
-                hit_outline(
-                    &world_outline(&g.transform, &g.outline),
-                    x as f32,
-                    y as f32,
-                    tol,
-                )
-            } else {
-                fill_hit(&g.transform, &g.rings, x as f32, y as f32, tol)
-            }
-        };
-        geoms
+        self.top_hit(page, x, y, tol, None)
+    }
+
+    /// Premier élément non creux sous (x, y) monde (gomme, OH51, H18) : `hit_test`, sauf qu'une forme remplissable sans
+    /// fond n'arrête la recherche que si le point est sur son trait (`edge_hit` à `edge` près) ; dans son intérieur, la
+    /// recherche continue vers le dessous.
+    pub fn hit_test_solid(
+        &self,
+        page: &str,
+        x: f64,
+        y: f64,
+        tol: f32,
+        edge: f32,
+    ) -> Option<String> {
+        self.top_hit(page, x, y, tol, Some(edge))
+    }
+
+    /// `hit_test` (`edge` absent) et `hit_test_solid` : géométries lues du dessus, arrêt au premier élément trouvé ; les
+    /// ensembles de cases (OG73, D13), gardés au passage, sont essayés ensuite, du haut vers le bas.
+    fn top_hit(&self, page: &str, x: f64, y: f64, tol: f32, edge: Option<f32>) -> Option<String> {
+        let txn = self.read();
+        let mut cells = Vec::new();
+        self.page_maps(&txn, page)
             .iter()
             .rev()
-            .filter(|g| !g.cells)
-            .find(touched)
-            .or_else(|| geoms.iter().rev().filter(|g| g.cells).find(touched))
-            .map(|g| g.id.clone())
+            .find_map(|e| {
+                let g = self.element_geom(&txn, e)?;
+                if g.cells {
+                    cells.push(g);
+                    return None;
+                }
+                let hollow = || {
+                    edge.is_some_and(|edge| {
+                        read_shape(&txn, e).is_some_and(|s| {
+                            s.fillable()
+                                && s.fill.is_none()
+                                && !shape_edge_hit(&s, &g.transform, x, y, edge)
+                        })
+                    })
+                };
+                (geom_hit(&g, x, y, tol) && !hollow()).then_some(g.id)
+            })
+            .or_else(|| {
+                cells
+                    .into_iter()
+                    .find(|g| geom_hit(g, x, y, tol))
+                    .map(|g| g.id)
+            })
     }
 
     /// Traits touchés par un chemin (gomme d'objet, aperçu D38), dans l'ordre d'empilement ; chemin et `radius` en
