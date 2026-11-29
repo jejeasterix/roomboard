@@ -4223,3 +4223,20 @@ cd /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer && for f in docs/desig
   cible (`onCover`) plutôt que `covers.hasFocus()` (T11) ; garde d'écriture du moteur au lieu d'un relais d'appuis (T7, T8).
 - **Non couvert ici.** Test négatif de l'export PDF (`pdf-export.test.ts`, #14) : la source d'export (`ExportSource`)
   ne porte pas les champs du rideau, rien ne peut les peindre ; à reprendre si la relecture l'exige.
+
+---
+
+## Corrections de la relecture du plan (tour 1, tranchées par l'orchestrateur, 2026-11-29) — font foi sur les sections
+
+Carnet : `~/.cache/tmp/relecture-plan-oh13-2026-11-29-2322.md`.
+
+- **C1 · T1** : le test `old_file_opens_without_covers_and_resaves_identically` reprend la méta de `crates/roomboard-core/tests/compat_socle.rs:21` (date `2026-11-20`), car `manifest.modified = meta.now` (`format/mod.rs:225`). `cover.rs` importe `yrs::types::AsPrelim` (comme `commands.rs:5`).
+- **C2 · T1/T2** : `curtain` et `spotlight` sont **absents** de la vue de page quand ils sont vides (Rust : `#[serde(skip_serializing_if = "Option::is_none")]` ; faux cœur : clé non posée), jamais `null`. Ainsi `wasm-core.contract.test.ts:168`, `:170`, `:760` restent verts sans retouche. Côté TS : champs facultatifs `curtain?:`, `spotlight?:`.
+- **C3 · T7** : la garde lit le paramètre `t` de `begin` (`engine.ts:1487`), pas la variable `tool` (`engine.ts:596`). Le test appelle `engine.sink.begin(id, <un vrai DrawTool, ex. "pen">, [sample])` puis `extend` (pas `move`, `gesture.ts:17`). Pas de condition `tool !== "hand"` (Main et Espace ne passent pas par le sink, `router.ts:6`), pas de `Set` `coverBlocked` (sans `owner.set`, `extend`/`close` ne font rien, `engine.ts:1536-1546`). Le test « modifié » de `controller.test.ts` reste mais il est noté « vert dès T2 » au rapport.
+- **C4 · T3** : le test négatif de l'export PDF (#14) est rétabli : dans `apps/web/src/app/pdf-export.test.ts`, une source bâtie comme `:340` à partir d'un document dont la page a un rideau et un projecteur ; l'export rend le même PDF (ou les mêmes opérations de dessin) que sans eux. Ajouté aux fichiers touchés de T3. Le test « pas de 15 ni 16 dans l'export .iwb » est noté « vert d'emblée, verrou ».
+- **C5 · T10** : la loupe peint par le chemin vectoriel, comme `thumbnail.ts` : `paintContent` + `BackdropPainter`, à l'échelle du grossissement (netteté exigée par Jérôme). La recopie de la toile de scène n'est plus le chemin retenu. La traînée du laser et le trait en cours (toile vive en WebGL, `preserveDrawingBuffer: false`) ne sont pas grossis : accepté, écrit en hypothèse H2-5 « à revoir ». Si le banc d'un rendu dépasse 16 ms à ×4 sur une page chargée, la loupe redessine au plus une fois par image (`requestAnimationFrame`), sans repli.
+- **C6 · T14** : `scripts/tests/verifier-e2e.test.sh` (liste des essais, lignes 13-28) entre dans les fichiers touchés et dans le `git add` de T14.
+- **C7 · T11** : aucun contrôle des tracés Lucide n'existe dans le dépôt. Les tracés `blinds`, `flashlight`, `zoom-in` sont relus contre la source Lucide (`gh api repos/lucide-icons/lucide/contents/icons/<nom>.svg?ref=7981a0798a` ou la révision déjà citée dans `apps/web/src/ui/icons.ts`), et le diff est donné au rapport.
+- **C8 · T6** : `scaleSpot` arrondit comme la note de la section l'exige.
+- **C9 · carte d'impact** : `PresentLayer.tsx` n'est pas touché (l'effet passe par `rb.css` z 33 et `present.ts`) ; écart écrit au rapport de T11. `fabrique-flipchart.test.ts` est étendu en T4 d'un cas « page à outil rideau ».
+- **Hors périmètre consigné** : insérer les pages d'un fichier dans un onglet ouvert (`fragments.ts:61`, `insert_pages`) ne reprend pas le rideau ni le projecteur (la racine `covers` est hors de `pages`).
