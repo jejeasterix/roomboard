@@ -96,13 +96,22 @@ async function scenario(page, url, { captures, tmp }) {
       .catch(async () => {
         throw new Echec(`${name} attendu « ${v} », lu « ${await attr(name)} »`);
       });
-  /** Attend que l'attribut quitte `old` (valeur du clic précédent) : on ne relit jamais l'ancienne mesure. */
+  /** Attend que l'attribut quitte `old` (valeur d'avant le clic). */
   const waitChange = (name, old) =>
     page
       .waitForFunction(([n, w]) => document.querySelector("#stage")?.getAttribute(n) !== w, [name, old], { timeout: 15000 })
       .catch(async () => {
         throw new Echec(`${name} inchangé (« ${old} ») après le clic`);
       });
+  /** Clic du Pot, puis sa mesure : on ne relit jamais l'ancienne. La version du document change avec le `Fill`, et
+   *  `data-zone-ms` est écrit dans la même tâche (zone-marks.ts). OH39 : deux clics peuvent durer la même ms (horloge
+   *  figée, « 11.0 » deux fois au Mac) ; attendre que `data-zone-ms` change échouait alors. */
+  const potClick = async (p) => {
+    const v = (await attr("data-version")) ?? "";
+    await click(p);
+    await waitChange("data-version", v);
+    return Number(await attr("data-zone-ms"));
+  };
   const camera = async () => {
     const [zoom, tx, ty] = ((await attr("data-camera")) ?? "").split(",").map(Number);
     return { zoom, tx, ty };
@@ -246,13 +255,9 @@ async function scenario(page, url, { captures, tmp }) {
   await pick("jaune");
   const ms = [];
   let cells = 0;
-  let last = (await attr("data-zone-ms")) ?? "";
   for (let k = 0; k < 3; k++) {
-    await click([ix, iy]);
+    ms.push(await potClick([ix, iy]));
     await waitAttr("data-zones", "1");
-    await waitChange("data-zone-ms", last);
-    last = (await attr("data-zone-ms")) ?? "";
-    ms.push(Number(last));
     cells = Number(await attr("data-zone-cells"));
     await key("Control+z");
     await waitAttr("data-zones", "0");
@@ -261,10 +266,8 @@ async function scenario(page, url, { captures, tmp }) {
   check(cells >= MIN_CELLS, `S6 : masque de ${cells} cellules (>= ${MIN_CELLS})`);
   check(ms[1] <= GATE_MS, `S6 : médiane ${ms[1]} ms du clic à l'écriture (<= ${GATE_MS} ms ; ${ms.join(", ")})`);
   await pick("bleu");
-  await click([ox, oy]);
-  await waitChange("data-zone-ms", last);
+  const out = await potClick([ox, oy]);
   check((await near([ox, oy], BLUE)) > 150, "S6 : hors du triangle, le fond change");
-  const out = Number(await attr("data-zone-ms"));
   check(out <= GATE_MS && (await attr("data-zones")) === "0", `S6 : fond en ${out} ms (<= ${GATE_MS}), aucun fill`);
   const hFinal = (await stageBox(page)).height;
   check(hFinal >= 640, `S5 : Pot actif : scène mesurée ${Math.round(hFinal)} px (>= 640)`);
