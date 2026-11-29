@@ -744,6 +744,16 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
     expect(gaz.text.boxWidth).toBe(100 + 150 - 16);
     expect(r.warnings).toEqual([]);
   });
+  it("m2 (relecture OH67) : repli d'un tableau à marge : le texte part de la marge du tableau (largeur moins la marge gauche)", async () => {
+    const inset = { left: 9.5, top: 16.25 };
+    const gazOf = (doc: CoreDocument): TextElement => viewsOf(doc).find((v): v is TextElement => v.kind === "text" && v.text.content === "Gaz")!;
+    const withInset = gazOf((await buildBoardDocument(refusing("SetTableCell"), onePage([{ ...TABLE, inset }]), new Map(), deps())).doc);
+    const plain = gazOf((await buildBoardDocument(refusing("SetTableCell"), onePage([TABLE]), new Map(), deps())).doc);
+    expect(plain.text.boxWidth).toBe(100 - 2 * TABLE_PADDING);
+    expect(withInset.text.boxWidth).toBe(100 - 9.5 - TABLE_PADDING);
+    expect(withInset.transform[4] - plain.transform[4]).toBeCloseTo(9.5 - TABLE_PADDING, 9);
+    expect(withInset.transform[5] - plain.transform[5]).toBeCloseTo(16.25 - TABLE_PADDING, 9);
+  });
   it("OH67 D8b : tableau sans colonne, ou d'épaisseur nulle : compté illisible", async () => {
     const r = await buildBoardDocument(fakeCore, onePage([{ ...TABLE, cols: [], cells: [] }, { ...TABLE, width: 0 }]), new Map(), deps());
     expect(viewsOf(r.doc)).toEqual([]);

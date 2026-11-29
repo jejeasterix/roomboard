@@ -344,6 +344,19 @@ describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
   it("sans marge (absente) : la sortie d'aujourd'hui", () => {
     expect(cellInnerBox(base({}), a0)).toEqual({ x: TABLE_PADDING, y: TABLE_PADDING, w: 240 - 2 * TABLE_PADDING, h: 164 - 2 * TABLE_PADDING });
   });
+  // m1 (relecture OH67) : la boîte sert de découpe (`cellTextBoxes`) ; elle suit `cellHeight` : bas = max(2 × TABLE_PADDING
+  // − marge haute, 0). Texte de 8 dans une rangée de Writer (marge haute 16,09) : le bas des jambages reste dedans.
+  it("la boîte contient le bas du texte dans une rangée à sa hauteur exigée ; sans marge, bas = TABLE_PADDING", () => {
+    for (const ins of [{ left: 9.35, top: 16.09 }, { left: 20, top: 30 }, { left: 20, top: 12 }, { left: 8, top: 8 }]) {
+      const t0: TableData = { ...base({ inset: ins }), size: 8 };
+      const h = rowHeightsFor(t0, [240], narrow)[0] ?? 0;
+      const t: TableData = { ...t0, rows: [{ id: "r", height: h }] };
+      const text = h - Math.max(2 * TABLE_PADDING, ins.top);
+      const box = cellInnerBox(t, a0);
+      expect(box.y + box.h, `marge haute ${ins.top}`).toBeCloseTo(ins.top + text, 9);
+    }
+    expect(cellInnerBox(base({}), a0).h).toBe(164 - 2 * TABLE_PADDING);
+  });
   it("rowHeightsFor : texte + max(2 × TABLE_PADDING, marge haute), jamais deux fois la marge haute", () => {
     const plain = rowHeightsFor(base({}), [240], narrow)[0]!;
     expect(rowHeightsFor(base({ inset }), [240], narrow)[0]).toBe(plain + (30 - 2 * TABLE_PADDING));
