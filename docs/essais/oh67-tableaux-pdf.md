@@ -168,3 +168,39 @@ pdf-editable) : 997 verts ; `npx tsc --noEmit` : 0 ; CLI `src/pdf.test.ts` (ROOM
 `cli-essai.mjs` : `CLI : OK` ; `cargo test -p roomboard-core` : 511 verts ; clippy et fmt : 0. Essai
 `oh67-tableaux-pdf-navigateur.mjs --corpus` : `TypeError: doc.destroy is not a function` (contrôle de la marge, pdf.js
 de cette version), corrigé en détruisant la tâche de chargement.
+
+## T13 — diagnostic des pages sous l'avant (étape 3)
+
+Méthode de T12 (`~/.cache/tmp/oh67-diag` sur la VM, prises de `diag-capture.mjs`, SSIM officiel de `diag-ssim.mjs`),
+une partie de l'après remplacée par l'avant : texte (encre de l'intérieur des cases), fonds (intérieur sans encre),
+traits (±3 px autour de chaque bord). Tête 4ad95b22, avant et après reproduits au 5e chiffre.
+
+| page | avant | après | texte remplacé | fonds remplacés | traits remplacés | partie qui porte l'écart |
+|---|---|---|---|---|---|---|
+| deux-pages p. 1 | 0.63678 | 0.63662 | 0.63679 | 0.63662 | 0.63661 | texte |
+| diapo-tableau p. 1 | 0.99703 | 0.99699 | 0.99699 (aucun pixel changé) | 0.99699 | 0.99703 | traits |
+| fusions p. 1 | 0.94009 | 0.94009 | 0.94008 | 0.94009 | 0.94009 | sous le 5e chiffre |
+| tableaux p. 1 | 0.91028 | 0.91028 | 0.91029 | 0.91028 | 0.91027 | texte |
+| tableaux p. 6 | 0.87374 | 0.87370 | 0.87375 | 0.87371 | 0.87370 | texte |
+
+Causes et suite :
+
+- **Traits de la diapo (corrigé, 4a8eb932)** : le PDF trace 0,9 pt (2,18 unités) ; à 0,18 de TABLE_LINE_WIDTH (2), sous
+  `BORDER_DIFF` 0,25 (D14), aucune bordure n'était posée et le tableau peignait à 2 : traits verticaux plus minces
+  (profil 224 / 0 / 0 / 88 contre 194 / 0 / 0 / 57 à la référence). `BORDER_DIFF` = 0,005 : diapo-tableau p. 1 n'échoue plus.
+  Valeur de D14 changée : à confirmer par l'orchestrateur.
+- **Dérive des pas (corrigé, 4fb81714)** : `steps` arrondissait chaque pas au centième ; la ligne i cumulait i arrondis
+  (pdfTableaux p. 6 : −0,005 unité par ligne, −0,039 à la 9e). Pas tirés des positions arrondies : ligne de base de chaque
+  case à ±0,005 de celle du PDF. La mesure recule pourtant : deux-pages p. 2 0,70490 → 0,70475 (avant 0,70483),
+  tableaux p. 5 0,82570 → 0,82556 (avant 0,82567) ; la dérive compensait en partie la cause suivante.
+- **Largeur du texte dessiné (non corrigé, porte tout le reste)** : à place exacte, le centre d'encre de l'après reste
+  décalé en x de l'avant : +1,07 px 2x en moyenne (écart-type 1,34) sur tableaux p. 5, +0,86 (0,81) sur p. 6, +0,28 (0,51)
+  sur deux-pages p. 2 ; encre de l'après 0,65 % plus faible sur pdfTableaux. Le décalage varie d'une case à l'autre :
+  le texte d'une case est dessiné à la largeur naturelle de la police, alors que le texte posé hors tableau suit la
+  largeur du PDF. Piste : porter dans les segments de la case l'ajustement de largeur du texte importé (à vérifier dans
+  `pdf-board.ts`, `attrsOf`). Writer ajoute un écart propre d'un twip (0,05 pt ≈ 0,16 unité) une ligne sur deux entre
+  le haut de ligne et la ligne de base, qu'une marge par tableau ne suit pas (deux-pages p. 1 et 2 : dy 0,00 / 0,17).
+
+Passe finale (tête 4a8eb932, charge 6.13 → 4.49) : `OH67 SSIM : ÉCHEC` sur deux-pages p. 1 (0,63662 / 0,63678) et
+p. 2 (0,70475 / 0,70483), fusions p. 1 (6e chiffre), tableaux p. 1 (0,91027 / 0,91028), p. 5 (0,82556 / 0,82567) et
+p. 6 (0,87373 / 0,87374) ; diapo-tableau OK ; pages sans tableau identiques. Wasm principal 1 482 954 o (inchangé).
