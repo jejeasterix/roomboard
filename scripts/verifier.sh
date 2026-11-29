@@ -202,6 +202,8 @@ if [ "$E2E" = 1 ]; then
   echo "clic fantôme : OK"
   node scripts/essais/reglages-design-navigateur.mjs
   echo "reglages design : OK"
+  node scripts/essais/imports-lot5-navigateur.mjs
+  echo "imports lot 5 OG90 : OK"
   echo "verifier.sh : e2e OK"
 fi
 echo "verifier.sh : OK"

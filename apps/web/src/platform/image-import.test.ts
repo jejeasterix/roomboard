@@ -132,7 +132,7 @@ describe("decodeImage (R13, R15)", () => {
     const t = ports(4, 4);
     const blob = new Blob([bytes("<svg/>")], { type: "image/svg+xml" });
     await decodeImage(blob, "svg", 4096, t.p);
-    expect(t.loadSvg).toHaveBeenCalledWith(blob);
+    expect(t.loadSvg).toHaveBeenCalledWith(blob, { w: 300, h: 150 }); // OG90 : taille D64 de `<svg/>`
     expect(t.calls[0]![0]).toEqual({ svg: true });
   });
 });
