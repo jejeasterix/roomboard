@@ -2004,7 +2004,7 @@ describe("App — le temps (OH14)", () => {
   it("OH14 (T5) : une page suivante qui échoue ne casse pas la fenêtre : la fin reste montrée, sur l'onglet Minuteur", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
     const { tab } = renderApp();
-    tab.engine.nextPage.mockImplementation(() => {
+    tab.engine.nextPage!.mockImplementation(() => {
       throw new Error("page suivante impossible");
     });
     const win = await openTool("timer");
