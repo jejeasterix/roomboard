@@ -296,6 +296,7 @@ mod tests {
 
     use super::{CellInset, CellLook};
     use crate::commands::{Command, CommandError};
+    use crate::table::TableAxis;
     use crate::document::Document;
 
     fn first(d: &Document) -> String {
@@ -759,5 +760,175 @@ mod tests {
             panic!("positionnel, jamais Any::Map (U3)")
         };
         assert_eq!(items.len(), 2);
+    }
+
+    const INS2: CellInset = CellInset {
+        left: 12.5,
+        top: 20.0,
+    };
+    /// Clés des cases écrites dans `cells` (et clés de chaque case), triées : « aucun octet en plus » se lit ici.
+    fn written(d: &Document, t: &str) -> Vec<(String, Vec<String>)> {
+        let txn = d.read();
+        let f = d.find_element(&txn, t).expect("t");
+        let Some(Out::YMap(cells)) = f.element.get(&txn, "cells") else {
+            return Vec::new();
+        };
+        let mut out: Vec<(String, Vec<String>)> = cells
+            .iter(&txn)
+            .map(|(k, c)| {
+                let mut keys: Vec<String> = match c {
+                    Out::YMap(m) => m.keys(&txn).map(str::to_string).collect(),
+                    _ => Vec::new(),
+                };
+                keys.sort();
+                (k.to_string(), keys)
+            })
+            .collect();
+        out.sort();
+        out
+    }
+    fn insert(d: &mut Document, t: &str, axis: TableAxis, at: u32) {
+        d.apply(Command::InsertTableLine {
+            id: t.into(),
+            axis,
+            at,
+        })
+        .expect("insertion");
+    }
+    fn merge(d: &mut Document, t: &str, a: (usize, usize), b: (usize, usize)) {
+        let (from, to) = (ids(d, t, a.0, a.1), ids(d, t, b.0, b.1));
+        d.apply(Command::MergeTableCells {
+            id: t.into(),
+            from,
+            to,
+        })
+        .expect("fusion");
+    }
+    fn split(d: &mut Document, t: &str, a: (usize, usize)) {
+        let (row, col) = ids(d, t, a.0, a.1);
+        d.apply(Command::SplitTableCell {
+            id: t.into(),
+            row,
+            col,
+        })
+        .expect("défusion");
+    }
+    /// `(ligne, colonne) → (inset, ha)` des cases de la vue, par rangs.
+    fn looks(d: &Document, t: &str) -> Vec<((usize, usize), Option<CellInset>, Option<String>)> {
+        let v = view(d, t);
+        let mut out: Vec<_> = v
+            .cells
+            .iter()
+            .map(|c| {
+                let r = v.rows.iter().position(|l| l.id == c.row).expect("ligne");
+                let k = v.cols.iter().position(|l| l.id == c.col).expect("colonne");
+                ((r, k), c.inset, c.ha.clone())
+            })
+            .collect();
+        out.sort_by_key(|x| x.0);
+        out
+    }
+
+    /// OH67 (M1) : une ligne insérée reprend, case par case, la marge de la voisine dont elle copie la taille, dans la
+    /// même étape ; seulement `inset` (le `ha` de la voisine n'est pas recopié). Patron écarté : la page posant la marge
+    /// par un `SetTableLook` après coup (deux étapes), ou toutes les clés de la voisine recopiées.
+    #[test]
+    fn insert_row_takes_the_neighbour_inset_case_by_case_in_one_step() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        look(&mut d, &t, (2, 0), (2, 2), CellLook::Inset(Some(INS))).expect("marge");
+        look(&mut d, &t, (2, 1), (2, 1), CellLook::Inset(Some(INS2))).expect("autre");
+        look(&mut d, &t, (2, 0), (2, 2), CellLook::Ha(Some("center".into()))).expect("ha");
+        let before = written(&d, &t);
+        insert(&mut d, &t, TableAxis::Row, 3);
+        let fresh: Vec<_> = looks(&d, &t).into_iter().filter(|x| x.0 .0 == 3).collect();
+        assert_eq!(
+            fresh,
+            vec![
+                ((3, 0), Some(INS), None),
+                ((3, 1), Some(INS2), None),
+                ((3, 2), Some(INS), None)
+            ]
+        );
+        assert!(d.undo());
+        assert_eq!(view(&d, &t).rows.len(), 3);
+        assert_eq!(written(&d, &t), before, "une seule étape");
+    }
+
+    /// Colonne en tête (`at` = 0 : voisine 0, comme la taille) et au milieu ; case voisine couverte : la marge de son
+    /// ancre ; case neuve couverte par une zone qui grandit (F5) : jamais écrite.
+    #[test]
+    fn insert_col_and_merged_neighbour_take_the_anchor_inset() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        look(&mut d, &t, (0, 0), (1, 0), CellLook::Inset(Some(INS))).expect("marge");
+        insert(&mut d, &t, TableAxis::Col, 0);
+        let col0: Vec<_> = looks(&d, &t).into_iter().filter(|x| x.0 .1 == 0).collect();
+        assert_eq!(
+            col0,
+            vec![((0, 0), Some(INS), None), ((1, 0), Some(INS), None)]
+        );
+        assert!(d.undo());
+        insert(&mut d, &t, TableAxis::Col, 1);
+        let col1: Vec<_> = looks(&d, &t).into_iter().filter(|x| x.0 .1 == 1).collect();
+        assert_eq!(
+            col1,
+            vec![((0, 1), Some(INS), None), ((1, 1), Some(INS), None)]
+        );
+        assert!(d.undo());
+        merge(&mut d, &t, (0, 0), (1, 0));
+        let zoned = written(&d, &t);
+        insert(&mut d, &t, TableAxis::Row, 1);
+        assert_eq!(written(&d, &t).len(), zoned.len(), "case couverte jamais écrite");
+        assert!(d.undo());
+        insert(&mut d, &t, TableAxis::Row, 2);
+        assert_eq!(
+            looks(&d, &t).into_iter().filter(|x| x.0 .0 == 2).collect::<Vec<_>>(),
+            vec![((2, 0), Some(INS), None)],
+            "voisine couverte : la marge de l'ancre (0, 0)"
+        );
+    }
+
+    /// Défusion : les cases révélées reprennent la marge de l'ancre, même étape ; `ha` de l'ancre non recopié.
+    #[test]
+    fn split_reveals_cells_with_the_anchor_inset_in_one_step() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        look(&mut d, &t, (0, 0), (0, 0), CellLook::Inset(Some(INS))).expect("marge");
+        look(&mut d, &t, (0, 0), (0, 0), CellLook::Ha(Some("right".into()))).expect("ha");
+        merge(&mut d, &t, (0, 0), (1, 1));
+        let merged = written(&d, &t);
+        split(&mut d, &t, (0, 0));
+        assert_eq!(
+            looks(&d, &t),
+            vec![
+                ((0, 0), Some(INS), Some("right".into())),
+                ((0, 1), Some(INS), None),
+                ((1, 0), Some(INS), None),
+                ((1, 1), Some(INS), None)
+            ]
+        );
+        assert!(d.undo());
+        assert_eq!(written(&d, &t), merged, "une seule étape");
+    }
+
+    /// Tableau sans marge : insertion de ligne et de colonne, défusion : aucune case ni clé écrite en plus.
+    #[test]
+    fn table_without_inset_writes_nothing_more() {
+        let mut d = Document::blank();
+        let p = first(&d);
+        let t = table3(&mut d, &p);
+        insert(&mut d, &t, TableAxis::Row, 3);
+        insert(&mut d, &t, TableAxis::Col, 0);
+        insert(&mut d, &t, TableAxis::Col, 2);
+        assert_eq!(written(&d, &t), Vec::new());
+        merge(&mut d, &t, (0, 0), (1, 1));
+        let merged = written(&d, &t);
+        split(&mut d, &t, (0, 0));
+        let anchor = merged[0].0.clone();
+        assert_eq!(written(&d, &t), vec![(anchor, vec!["text".to_string()])]);
     }
 }

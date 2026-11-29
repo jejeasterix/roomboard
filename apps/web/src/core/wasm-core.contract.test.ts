@@ -6210,3 +6210,55 @@ describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {
     d.free();
   });
 });
+
+// OH67 (M1) : la marge `inset` suit l'insertion d'une ligne et la défusion, dans la même étape ; seulement `inset`.
+// Patron écarté : la page posant la marge après coup (`SetTableLook`, deux étapes) ou toutes les clés de la voisine.
+describe.each(c10bFactories)("contrat OH67 marge : $name", ({ f }) => {
+  const WRITER = { left: 9.35, top: 16.09 };
+  const looks = (t: TableData): string[] =>
+    t.cells
+      .map((x) => `${t.rows.findIndex((l) => l.id === x.row)}:${t.cols.findIndex((l) => l.id === x.col)}=${x.inset === undefined ? "-" : `${x.inset.left},${x.inset.top}`}/${x.ha ?? "-"}`)
+      .sort();
+  const inset = (d: CoreDocument, id: string, a: CellIds, b: CellIds, value: { left: number; top: number }): void => {
+    d.apply({ type: "SetTableLook", id, from: a, to: b, look: { key: "inset", value } });
+  };
+
+  it("InsertTableLine : la ligne neuve reprend, case par case, la marge de la voisine ; une étape ; ha non recopié", () => {
+    const d = f.blank();
+    const id = addTable(d, first(d), { cols: 2, rows: 2 });
+    const g = c10bIds(tableOf(d, id));
+    inset(d, id, c10bAt(g, 1, 0), c10bAt(g, 1, 1), WRITER);
+    d.apply({ type: "SetTableLook", id, from: c10bAt(g, 1, 0), to: c10bAt(g, 1, 0), look: { key: "ha", value: "center" } });
+    const before = tableOf(d, id).cells;
+    d.apply({ type: "InsertTableLine", id, axis: "row", at: 2 });
+    expect(looks(tableOf(d, id))).toEqual(["1:0=9.35,16.09/center", "1:1=9.35,16.09/-", "2:0=9.35,16.09/-", "2:1=9.35,16.09/-"]);
+    d.undo();
+    expect(tableOf(d, id).rows.length).toBe(2);
+    expect(tableOf(d, id).cells).toEqual(before);
+    d.apply({ type: "InsertTableLine", id, axis: "col", at: 0 });
+    expect(looks(tableOf(d, id))).toEqual(["1:0=9.35,16.09/-", "1:1=9.35,16.09/center", "1:2=9.35,16.09/-"]);
+    d.free();
+  });
+
+  it("SplitTableCell : les cases révélées reprennent la marge de l'ancre ; une étape ; sans marge, aucune case écrite", () => {
+    const d = f.blank();
+    const id = addTable(d, first(d), { cols: 2, rows: 2 });
+    const g = c10bIds(tableOf(d, id));
+    const a = c10bAt(g, 0, 0);
+    inset(d, id, a, a, WRITER);
+    d.apply({ type: "MergeTableCells", id, from: a, to: c10bAt(g, 1, 1) });
+    const merged = tableOf(d, id).cells;
+    d.apply({ type: "SplitTableCell", id, ...a });
+    expect(looks(tableOf(d, id))).toEqual(["0:0=9.35,16.09/-", "0:1=9.35,16.09/-", "1:0=9.35,16.09/-", "1:1=9.35,16.09/-"]);
+    d.undo();
+    expect(tableOf(d, id).cells).toEqual(merged);
+    const plain = addTable(d, first(d), { x: 4000, cols: 2, rows: 2 });
+    const h = c10bIds(tableOf(d, plain));
+    d.apply({ type: "MergeTableCells", id: plain, from: c10bAt(h, 0, 0), to: c10bAt(h, 1, 1) });
+    d.apply({ type: "SplitTableCell", id: plain, ...c10bAt(h, 0, 0) });
+    d.apply({ type: "InsertTableLine", id: plain, axis: "row", at: 2 });
+    d.apply({ type: "InsertTableLine", id: plain, axis: "col", at: 0 });
+    expect(tableOf(d, plain).cells).toEqual([]);
+    d.free();
+  });
+});
