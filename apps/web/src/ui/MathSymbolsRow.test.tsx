@@ -56,7 +56,7 @@ function setup(obstacles: readonly { x: number; y: number; w: number; h: number 
 
 describe("OH46 (M2) : rangée de symboles de maths", () => {
   it("montrée à l'ouverture, cachée à la fermeture", () => {
-    const { editor, row } = setup();
+    const { editor, row, mount } = setup();
     expect(row().getAttribute("aria-label")).toBe(MATH_SYMBOLS_LABEL);
     expect(row().getAttribute("role")).toBe("toolbar");
     expect(row().hidden).toBe(true);
@@ -64,7 +64,9 @@ describe("OH46 (M2) : rangée de symboles de maths", () => {
     expect(row().hidden).toBe(false);
     const all = [...row().querySelectorAll<HTMLButtonElement>("[data-math-symbol]")];
     expect(all.map((b) => b.dataset.mathSymbol).join("")).toBe("×÷−±≤≥≠≈π√°∠∥⊥∞€");
-    expect(all.every((b) => b.tabIndex === -1)).toBe(true);
+    // Aucun `tabindex` dans la rangée : l'Échap de la barre latérale cherche `main.rb-stages [tabindex]` pour rendre le
+    // focus à la scène (SideBar.tsx) ; une touche cachée trouvée là garderait le focus dans la barre (personnalisation-1a S5).
+    expect(mount.querySelector("[data-math-symbols] [tabindex]")).toBeNull();
     expect(all[8]!.getAttribute("aria-label")).toBe("Pi");
     editor.close();
     expect(row().hidden).toBe(true);

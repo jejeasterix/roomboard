@@ -144,7 +144,6 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
             data-math-symbol={s.char}
             aria-label={s.label}
             data-active={keys().armed && keys().active === k() ? "" : undefined}
-            tabIndex={-1}
             onPointerDown={keep}
             onMouseDown={keep}
             onClick={() => editor().insertText(s.char)}
