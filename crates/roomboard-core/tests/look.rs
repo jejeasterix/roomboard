@@ -1206,7 +1206,7 @@ fn lot2_out_of_domain_refused() {
             ..Default::default()
         },
         StylePatch {
-            text_align: s("justify"),
+            text_align: s("start"),
             ..Default::default()
         },
         StylePatch {
@@ -1254,10 +1254,10 @@ fn lot2_neutral_writes_no_key_and_unreadable_is_kept() {
     let a = add_kind(&mut d, ShapeKind::Arrow, Look::default());
     let d = with_raw_field(&d, &a, "fillStyle", In::from("zigzag"));
     let d = with_raw_field(&d, &a, "startArrowhead", In::Any(Any::from(3.0)));
-    let d = with_raw_field(&d, &a, "textAlign", In::from("justify"));
+    let d = with_raw_field(&d, &a, "textAlign", In::from("start"));
     assert_eq!(d.element(&a).expect("vue").look, None);
     assert_eq!(raw_field(&d, &a, "fillStyle").as_deref(), Some("zigzag"));
-    assert_eq!(raw_field(&d, &a, "textAlign").as_deref(), Some("justify"));
+    assert_eq!(raw_field(&d, &a, "textAlign").as_deref(), Some("start"));
     assert!(raw_field(&d, &a, "startArrowhead").is_some());
 }
 
@@ -1712,6 +1712,213 @@ fn drag_copy_is_in_the_view_of_table_media_and_model3d() {
     for id in ids {
         assert_eq!(d.element(id).expect("vue").look, None);
     }
+}
+
+// --- OG91 (T1, D2 à D6) : interligne, espace avant et après, justifié — sur le texte seul, neutres jamais écrits. ---
+
+const OG91_KEYS: [&str; 3] = ["lineHeight", "spaceBefore", "spaceAfter"];
+
+fn og91_patch(lh: f64, before: f64, after: f64, align: &str) -> StylePatch {
+    StylePatch {
+        line_height: Some(Some(lh)),
+        space_before: Some(Some(before)),
+        space_after: Some(Some(after)),
+        text_align: Some(Some(align.into())),
+        ..Default::default()
+    }
+}
+
+fn og91_view(d: &Document, id: &str) -> (Option<f64>, Option<f64>, Option<f64>, Option<String>) {
+    let l = look_of(d, id);
+    (l.line_height, l.space_before, l.space_after, l.text_align)
+}
+
+fn og91_text(d: &mut Document) -> String {
+    set_text(d, None, "Bonjour le monde", Look::default())[0].clone()
+}
+
+#[test]
+fn og91_set_style_spacing_and_justify_on_text_only() {
+    let mut d = blank();
+    let r = add_rect(&mut d, Look::default());
+    let t = og91_text(&mut d);
+    let c = set_style(&mut d, &[&r, &t], og91_patch(1.5, 0.5, 1.0, "justify")).expect("style");
+    assert_eq!(c.ids, vec![t.clone()]);
+    assert_eq!(
+        og91_view(&d, &t),
+        (Some(1.5), Some(0.5), Some(1.0), Some("justify".to_string()))
+    );
+    assert_eq!(raw_field(&d, &t, "lineHeight").as_deref(), Some("1.5"));
+    assert_eq!(raw_field(&d, &t, "spaceBefore").as_deref(), Some("0.5"));
+    assert_eq!(raw_field(&d, &t, "spaceAfter").as_deref(), Some("1"));
+    assert_eq!(raw_field(&d, &t, "textAlign").as_deref(), Some("justify"));
+    for k in OG91_KEYS {
+        assert_eq!(raw_field(&d, &r, k), None, "{k} écrit sur le rectangle");
+    }
+    assert_eq!(d.element(&r).expect("vue").look, None);
+}
+
+#[test]
+fn og91_neutral_removes_key() {
+    let mut d = blank();
+    let t = og91_text(&mut d);
+    set_style(&mut d, &[&t], og91_patch(2.0, 1.0, 3.0, "center")).expect("pose");
+    let neutral = StylePatch {
+        line_height: Some(Some(1.25)),
+        space_before: Some(None),
+        space_after: Some(Some(0.0)),
+        ..Default::default()
+    };
+    let c = set_style(&mut d, &[&t], neutral.clone()).expect("neutres");
+    assert_eq!(c.ids, vec![t.clone()]);
+    for k in OG91_KEYS {
+        assert_eq!(raw_field(&d, &t, k), None, "{k} gardé après son neutre");
+    }
+    assert_eq!(
+        og91_view(&d, &t),
+        (None, None, None, Some("center".to_string()))
+    );
+    let v = d.version();
+    let again = StylePatch {
+        line_height: Some(None),
+        space_before: Some(Some(0.0)),
+        space_after: Some(None),
+        ..neutral.clone()
+    };
+    for p in [neutral, again] {
+        let c = set_style(&mut d, &[&t], p.clone()).expect("neutres redonnés");
+        assert!(c.ids.is_empty(), "{p:?}");
+    }
+    assert_eq!(d.version(), v);
+}
+
+#[test]
+fn og91_out_of_domain_refused_bounds_admitted() {
+    use roomboard_core::element::{
+        LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX, TEXT_ALIGNS,
+    };
+    assert_eq!(
+        (
+            LINE_HEIGHT_MIN,
+            LINE_HEIGHT_MAX,
+            LINE_HEIGHT_NEUTRAL,
+            SPACE_MAX
+        ),
+        (0.5, 4.0, 1.25, 10.0)
+    );
+    assert_eq!(TEXT_ALIGNS, ["center", "right", "justify"]);
+    let mut d = blank();
+    let r = add_rect(&mut d, Look::default());
+    let t = og91_text(&mut d);
+    let v = d.version();
+    let lh = |x: f64| StylePatch {
+        line_height: Some(Some(x)),
+        ..Default::default()
+    };
+    let before = |x: f64| StylePatch {
+        space_before: Some(Some(x)),
+        ..Default::default()
+    };
+    let after = |x: f64| StylePatch {
+        space_after: Some(Some(x)),
+        ..Default::default()
+    };
+    let colored = StylePatch {
+        color: Some("#1d4ed8".into()),
+        line_height: Some(Some(0.49)),
+        ..Default::default()
+    };
+    for p in [
+        lh(0.49),
+        lh(4.01),
+        lh(f64::NAN),
+        lh(f64::INFINITY),
+        before(-0.1),
+        before(f64::INFINITY),
+        after(10.01),
+        after(f64::NAN),
+        colored,
+    ] {
+        // Refusé avant toute lecture : même sur une sélection où seul le rectangle porterait la couleur.
+        assert_eq!(
+            set_style(&mut d, &[&r, &t], p.clone()),
+            Err(CommandError::BadStyle),
+            "{p:?}"
+        );
+    }
+    assert_eq!(d.version(), v);
+    assert_eq!(d.element(&t).expect("vue").look, None);
+    assert_eq!(d.element(&r).expect("vue").look, None);
+    set_style(&mut d, &[&t], lh(0.5)).expect("0,5 admis");
+    assert_eq!(look_of(&d, &t).line_height, Some(0.5));
+    set_style(&mut d, &[&t], lh(4.0)).expect("4 admis");
+    assert_eq!(look_of(&d, &t).line_height, Some(4.0));
+    set_style(&mut d, &[&t], before(10.0)).expect("avant 10 admis");
+    set_style(&mut d, &[&t], after(10.0)).expect("après 10 admis");
+    assert_eq!(og91_view(&d, &t), (Some(4.0), Some(10.0), Some(10.0), None));
+}
+
+#[test]
+fn og91_creation_writes_only_non_neutral() {
+    let mut d = blank();
+    let look = Look {
+        line_height: Some(1.2),
+        space_after: Some(0.5),
+        text_align: Some("justify".into()),
+        ..Look::default()
+    };
+    let t = set_text(&mut d, None, "Bonjour", look)[0].clone();
+    assert_eq!(raw_field(&d, &t, "lineHeight").as_deref(), Some("1.2"));
+    assert_eq!(raw_field(&d, &t, "spaceBefore"), None);
+    assert_eq!(raw_field(&d, &t, "spaceAfter").as_deref(), Some("0.5"));
+    assert_eq!(raw_field(&d, &t, "textAlign").as_deref(), Some("justify"));
+    assert_eq!(
+        og91_view(&d, &t),
+        (Some(1.2), None, Some(0.5), Some("justify".to_string()))
+    );
+    let neutral = Look {
+        line_height: Some(1.25),
+        space_before: Some(0.0),
+        space_after: Some(10.5),
+        ..Look::default()
+    };
+    assert!(neutral.is_neutral(), "{neutral:?}");
+    let u = set_text(&mut d, None, "Salut", neutral)[0].clone();
+    for k in OG91_KEYS {
+        assert_eq!(raw_field(&d, &u, k), None, "{k} écrit à la création");
+    }
+    assert_eq!(d.element(&u).expect("vue").look, None);
+}
+
+/// Review Focus 2 (D5, G12) : une valeur illisible écrite par un autre client est lue neutre, gardée, jamais réécrite ;
+/// `justify` brut devient lisible.
+#[test]
+fn og91_unreadable_kept_and_justify_read() {
+    let mut d = blank();
+    let t = og91_text(&mut d);
+    let d = with_raw_field(&d, &t, "lineHeight", In::Any(Any::from(9.0)));
+    let d = with_raw_field(&d, &t, "spaceAfter", In::from("grand"));
+    let d = with_raw_field(&d, &t, "spaceBefore", In::Any(Any::from(-1.0)));
+    assert_eq!(d.element(&t).expect("vue").look, None);
+    assert_eq!(raw_field(&d, &t, "lineHeight").as_deref(), Some("9"));
+    assert_eq!(raw_field(&d, &t, "spaceAfter").as_deref(), Some("grand"));
+    let mut d = with_raw_field(&d, &t, "textAlign", In::from("justify"));
+    assert_eq!(
+        og91_view(&d, &t),
+        (None, None, None, Some("justify".to_string()))
+    );
+    set_style(
+        &mut d,
+        &[&t],
+        StylePatch {
+            color: Some("#1d4ed8".into()),
+            ..Default::default()
+        },
+    )
+    .expect("couleur");
+    assert_eq!(raw_field(&d, &t, "lineHeight").as_deref(), Some("9"));
+    assert_eq!(raw_field(&d, &t, "spaceAfter").as_deref(), Some("grand"));
+    assert_eq!(raw_field(&d, &t, "spaceBefore").as_deref(), Some("-1"));
 }
 
 /// OG73 (L3, D26) : un `fill` d'ensemble de cases (un anneau monde), couleur posée par le Pot ; son id.

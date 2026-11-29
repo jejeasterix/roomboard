@@ -21,6 +21,8 @@ grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c1
 grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
 # OH67 (tableaux d'un PDF importé) : ligne à part, comme OG99.
 grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh67-tableaux-pdf-navigateur absent de verifier.sh"
+# OG91 (texte fidèle) : ligne à part, comme C16.
+grep -q "scripts/essais/og91-texte-fidele-navigateur.mjs" scripts/verifier.sh || ko "og91-texte-fidele-navigateur absent de verifier.sh"
 # OH29 (import à images, glisser d'une page dense) : ligne à part, comme C16.
 grep -q "scripts/essais/oh29-fluidite-navigateur.mjs" scripts/verifier.sh || ko "oh29-fluidite-navigateur absent de verifier.sh"
 # C11a : ligne à part, comme C16.
@@ -84,5 +86,7 @@ grep -qF 'VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test' scripts/ve
 grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "grille-ecole-navigateur absent de verifier.sh"
 # OH67 : SSIM partagé (ssim.mjs) testé hors du bloc --e2e, comme nettete.test.mjs.
 grep -q "node --test scripts/tests/ssim.test.mjs" scripts/verifier.sh || ko "ssim.test.mjs absent de verifier.sh"
+# OH45 (instruments) : ligne à part, comme OH12.
+grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "instruments-navigateur absent de verifier.sh"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"

@@ -97,6 +97,9 @@ export function inkIn(page, box, opts = {}) {
   );
 }
 
+// SSIM moyen (OG93) : un seul exemplaire, dans ssim.mjs (sans import, servi aussi à l’onglet de référence d’OH67).
+export { ssimOf } from "./ssim.mjs";
+
 /** OH39 : sous macOS, l'app montre ⌘⇧⌥ et annonce `Meta` (apps/web/src/ui/shortcuts.ts) ; les essais pressent `ControlOrMeta`. */
 const MAC = process.platform === "darwin";
 /** Copie de la table MAC de shortcuts.ts (TypeScript, non importable ici). */
@@ -335,7 +338,7 @@ export async function foldOptions(page, profileId = null) {
 /** OG23 (déc. 7) : toutes les sections du panneau d'options ouvertes avant tout chargement (clé `roomboard.options-sections`
  *  de `device-settings.ts`), pour qu'un essai ancien trouve les corps visibles. À appeler avant `goto`. */
 export async function openOptionSections(page) {
-  const keys = ["strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness", "font", "fontSize", "textAlign", "arrowType", "arrowheads", "opacity", "image", "media", "model3d", "layers", "align", "transform", "actions"];
+  const keys = ["strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "arrowType", "arrowheads", "opacity", "image", "media", "model3d", "layers", "align", "transform", "actions"];
   await page.addInitScript((ks) => window.localStorage.setItem("roomboard.options-sections", JSON.stringify(Object.fromEntries(ks.map((k) => [k, true])))), keys);
 }
 

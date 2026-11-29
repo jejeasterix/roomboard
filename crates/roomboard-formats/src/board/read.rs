@@ -11,7 +11,7 @@ use quick_xml::{Reader, XmlVersion};
 use super::qt_html::read_qt_html;
 use super::{
     apply, compose, encode, rect_of, Align, BoardError, BoardList, Dialect, Item, Mat, Page, Rgb,
-    ShapeKind, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
+    ShapeKind, Spacing, Span, IDENTITY, MAX_OBJECTS, MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
 };
 use crate::pdf::ASCENT;
 
@@ -75,8 +75,8 @@ const LABELS: [(Sort, &str, &str); 27] = [
     ),
     (
         Sort::Metadata,
-        "bloc de métadonnées non lu",
-        "blocs de métadonnées non lus",
+        "bloc d'informations du fichier non lu",
+        "blocs d'informations du fichier non lus",
     ),
     (Sort::Script, "script ignoré", "scripts ignorés"),
     (Sort::Video, "vidéo non lue", "vidéos non lues"),
@@ -130,21 +130,25 @@ const LABELS: [(Sort, &str, &str); 27] = [
         "image d'un format non lu (EMF, WMF…)",
         "images d'un format non lu (EMF, WMF…)",
     ),
-    (Sort::HtmlObject, "objet HTML non lu", "objets HTML non lus"),
+    (
+        Sort::HtmlObject,
+        "élément HTML non lu",
+        "éléments HTML non lus",
+    ),
     (
         Sort::UnknownObject,
-        "objet d'un type non lu",
-        "objets d'un type non lu",
+        "élément d'un type non lu",
+        "éléments d'un type non lu",
     ),
     (
         Sort::BackgroundObject,
-        "objet de fond gardé comme objet",
-        "objets de fond gardés comme objets",
+        "élément de fond gardé comme élément",
+        "éléments de fond gardés comme éléments",
     ),
     (
         Sort::Unreadable,
-        "objet illisible ignoré",
-        "objets illisibles ignorés",
+        "élément illisible ignoré",
+        "éléments illisibles ignorés",
     ),
 ];
 
@@ -1678,7 +1682,7 @@ impl State<'_> {
             // s'élargit à la ligne la plus longue estimée, autour de son point d'alignement.
             let w = edit_w.max(ew);
             let x = match align {
-                Align::Start => x,
+                Align::Start | Align::Justify => x,
                 Align::Center => x - (w - edit_w) / 2.0,
                 Align::Right => x - (w - edit_w),
             };
@@ -1707,6 +1711,7 @@ impl State<'_> {
             color,
             spans,
             align,
+            spacing: Spacing::default(),
         }))
     }
 
@@ -1800,6 +1805,7 @@ impl State<'_> {
             color: qt.color.unwrap_or(BLACK),
             spans: qt.spans,
             align: Align::Start,
+            spacing: Spacing::default(),
         }))
     }
 }
@@ -2234,6 +2240,7 @@ mod tests {
                     ..Span::default()
                 }],
                 align: Align::Start,
+                spacing: Spacing::default(),
             }
         );
         match &got[1] {
@@ -2328,7 +2335,7 @@ mod tests {
         assert_eq!(pages[0].items.len(), 1);
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet de fond gardé comme objet".to_string()]
+            vec!["page 1 : 1 élément de fond gardé comme élément".to_string()]
         );
         let ubz = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect x="0" y="0" width="1280" height="720" fill="#000000"/><rect x="0" y="0" width="1280" height="720" fill="#ffffff"/></svg>"##;
         let (pages, warnings) = read(ubz, Dialect::Ubz, 1);
@@ -2351,7 +2358,7 @@ mod tests {
                 "page 1 : 1 lien perdu (contenu lu)",
                 "page 1 : 2 images distantes ou hors de l'archive non chargées",
                 "page 1 : 1 image d'un format non lu (EMF, WMF…)",
-                "page 1 : 1 objet HTML non lu",
+                "page 1 : 1 élément HTML non lu",
             ]
             .map(String::from)
         );
@@ -2391,7 +2398,7 @@ mod tests {
         assert_eq!(pages[0].items.len(), 1);
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet illisible ignoré".to_string()]
+            vec!["page 1 : 1 élément illisible ignoré".to_string()]
         );
     }
 
@@ -2524,7 +2531,7 @@ mod tests {
         assert!(pages[0].items.is_empty(), "{body}");
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet illisible ignoré".to_string()]
+            vec!["page 1 : 1 élément illisible ignoré".to_string()]
         );
     }
 
@@ -2566,7 +2573,7 @@ mod tests {
         assert_eq!(pages[0].items.len(), 1);
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet de fond gardé comme objet".to_string()]
+            vec!["page 1 : 1 élément de fond gardé comme élément".to_string()]
         );
     }
 
@@ -2578,7 +2585,7 @@ mod tests {
         assert_eq!(pages[0].items.len(), 1);
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet de fond gardé comme objet".to_string()]
+            vec!["page 1 : 1 élément de fond gardé comme élément".to_string()]
         );
     }
 
@@ -2597,7 +2604,7 @@ mod tests {
         assert_eq!(pages[0].items.len(), 1);
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet illisible ignoré".to_string()]
+            vec!["page 1 : 1 élément illisible ignoré".to_string()]
         );
         let spans = r#"<svg:tspan font-weight="bold">a</svg:tspan><svg:tspan>b</svg:tspan>"#
             .repeat(crate::board::MAX_SPANS as usize / 2 + 1);
@@ -2980,7 +2987,7 @@ mod tests {
         assert_eq!(pages[0].items.len(), 1);
         assert_eq!(
             warnings,
-            vec!["page 1 : 5 objets illisibles ignorés".to_string()]
+            vec!["page 1 : 5 éléments illisibles ignorés".to_string()]
         );
     }
 
@@ -2994,7 +3001,7 @@ mod tests {
         assert!(pages[0].items.is_empty());
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet illisible ignoré".to_string()]
+            vec!["page 1 : 1 élément illisible ignoré".to_string()]
         );
     }
 
@@ -3266,7 +3273,7 @@ mod tests {
             warnings,
             vec![
                 "page 1 : 1 animation Flash non lue".to_string(),
-                "page 1 : 3 objets d'un type non lu".to_string()
+                "page 1 : 3 éléments d'un type non lu".to_string()
             ]
         );
     }
@@ -3326,6 +3333,7 @@ mod tests {
                     ..Span::default()
                 }],
                 align: Align::Center,
+                spacing: Spacing::default(),
             }]
         );
     }

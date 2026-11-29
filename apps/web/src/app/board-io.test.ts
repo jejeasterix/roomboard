@@ -188,7 +188,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
       { kind: "shape", shape: "ellipse", m: ID, x0: 0, y0: 0, x1: 10, y1: 10, color: "#000000", width: 1, fill: null },
     ]), new Map(), deps());
     expect(viewsOf(r.doc).map((v) => v.kind)).toEqual(["shape"]);
-    expect(r.warnings).toEqual(["page 1 : 3 objets illisibles ignorés"]);
+    expect(r.warnings).toEqual(["page 1 : 3 éléments illisibles ignorés"]);
   });
 
   it("C13 : image absente de l'archive : sautée, « page 1 : 1 image absente de l'archive »", async () => {
@@ -228,7 +228,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
     expect(ok.assets.has(id)).toBe(true);
     const dead = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: [0, 0, 0, 0, 0, 0], x: 0, y: 0, w: 64, h: 32, path: "images/a.png" }]), media, deps());
     expect(dead.assets.has(id)).toBe(false);
-    expect(dead.warnings).toEqual(["page 1 : 1 objet illisible ignoré"]);
+    expect(dead.warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
   });
 
   it("C13 : groupe d'un seul objet lisible : aucun groupe (D13)", async () => {
@@ -447,7 +447,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
       { kind: "shape", shape: "rect", m: ID, x0: 0, y0: 0, x1: 10, y1: 10, color: "#000000", width: 1, fill: null },
     ]), new Map(), deps());
     expect(viewsOf(r.doc).map((v) => (v.kind === "shape" ? v.shape.shape : v.kind))).toEqual(["rect"]);
-    expect(r.warnings).toEqual(["page 1 : 4 objets illisibles ignorés"]);
+    expect(r.warnings).toEqual(["page 1 : 4 éléments illisibles ignorés"]);
   });
 
   it("OG89 D6 : une commande refusée au milieu de la pose retire l'objet et compte un illisible, sans faire échouer l'import", async () => {
@@ -465,7 +465,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     };
     const r = await buildBoardDocument(core, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#ff0000", points: [0, 0, 100, 0, 50, 80] }]), new Map(), deps());
     expect(viewsOf(r.doc)).toEqual([]);
-    expect(r.warnings).toEqual(["page 1 : 1 objet illisible ignoré"]);
+    expect(r.warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
   });
 
   it("OG89 D7 : polygone de 200 000 sommets réduit à 514 au plus (Ramer-Douglas-Peucker itératif), posé, sans avis", async () => {
@@ -728,5 +728,19 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
   it("OH67 H5 : copie .iwb d'un document né d'un tableau importé : « 1 tableau non exporté »", async () => {
     const r = await buildBoardDocument(fakeCore, onePage([TABLE]), new Map(), deps());
     expect((await boardListOf(r.doc, r.assets, "iwb")).warnings).toEqual(["1 tableau non exporté"]);
+  });
+});
+
+describe("board-io : OG91 (texte du flux)", () => {
+  it("OG91 (D25) texte du flux : justifié, interligne et espaces posés dans SetText.look ; texte sans champ : aucun look", async () => {
+    const text = (y: number, t: string, extra: Partial<Extract<BoardObject, { kind: "text" }>> = {}): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...extra });
+    const r = await buildBoardDocument(fakeCore, onePage([
+      text(100, "Titre", { align: "justify", lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 1 }),
+      text(200, "Neutre"),
+    ]), new Map(), deps());
+    const views = viewsOf(r.doc);
+    expect(views[0]!.look).toEqual({ textAlign: "justify", lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 1 });
+    expect(views[1]!.look).toBeUndefined();
+    expect(r.warnings).toEqual([]);
   });
 });

@@ -680,3 +680,9 @@ describe("OG12 lot 2a : losange", () => {
     expect(TOOL_TABLE.diamond).toEqual({ label: "Losange", choice: "diamond" });
   });
 });
+
+describe("OH45 : actions d'instrument", () => {
+  it("OH45 (#27) : quatre actions d'instrument, libellés français", () => {
+    expect(["ruler", "set-square", "protractor", "compass"].map((id) => ACTION_TABLE[id]?.label)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas"]);
+  });
+});

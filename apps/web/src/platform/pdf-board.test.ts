@@ -1,9 +1,9 @@
 import * as pdfLib from "pdf-lib";
 import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { DIAPOS, pdfDiapos } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { DIAPOS, PARAGRAPHES, pdfDiapos, pdfParagraphes } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list";
-import { encodeBoardImages, pdfPageToBoard } from "./pdf-board";
+import { encodeBoardImages, measuredLineHeight, pdfPageToBoard } from "./pdf-board";
 import { validFont } from "../core/rich-text";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfTextItem } from "./pdf-objects";
 import { beforeAll } from "vitest";
@@ -273,5 +273,49 @@ describe("OH67 : pdf.js réel (D17, D34, S1, S4)", () => {
     expect(back.objects.map((o) => o.kind)).toEqual(r.page.objects.map((o) => o.kind));
     const shape = (t: TableObj) => t.cells.map((c) => [c.row, c.col, c.spans.map((sp) => sp.text).join(""), c.fill, c.ha ?? null]);
     expect(shape(tablesIn(back.objects)[0]!)).toEqual(shape(tablesIn(r.page.objects)[0]!));
+  });
+});
+
+describe("OG91 : interligne mesuré et paragraphe justifié (D26, D28)", () => {
+  const lines3 = (gap: number, extra: Partial<PdfTextItem> = {}) => [0, 1, 2].map((i) => item({ str: `ligne ${i}`, x: 100, baseline: 200 + gap * i, w: 200, ...extra }));
+  it("OG91 3 lignes à écart 1,2 × taille", () => {
+    const [t] = texts(pdfPageToBoard(page(lines3(24), [[0], [1], [2]], [{ lines: [0, 1, 2] }]), 0).page.objects);
+    expect([t!.lineHeight, t!.boxHeight, t!.size]).toEqual([1.2, 144, 40]);
+  });
+  it("OG91 écart 1,25 et une ligne : aucun champ", () => {
+    const two = texts(pdfPageToBoard(page(lines3(25).slice(0, 2), [[0], [1]], [{ lines: [0, 1] }]), 0).page.objects)[0]!;
+    expect([two.lineHeight, two.boxHeight]).toEqual([undefined, 100]);
+    const one = texts(pdfPageToBoard(page(lines3(25).slice(0, 1), [[0]], [{ lines: [0] }]), 0).page.objects)[0]!;
+    expect([one.lineHeight, one.boxHeight]).toEqual([undefined, 50]);
+  });
+  it("OG91 médiane et bornes", () => {
+    expect(measuredLineHeight([0, 24, 48, 100], 1, 20)).toBe(1.2);
+    expect(measuredLineHeight([0, 200], 1, 20)).toBe(4);
+    expect(measuredLineHeight([0, 1], 1, 20)).toBe(0.5);
+    expect(measuredLineHeight([5], 1, 20)).toBeUndefined();
+  });
+  it("OG91 (D28) paragraphe justifié de 3 lignes", () => {
+    const items = lines3(24).map((t, i) => ({ ...t, x: 100 + 0 * i }));
+    const [t] = texts(pdfPageToBoard(page(items, [[0], [1], [2]], [{ lines: [0, 1, 2], align: "justify" }]), 0).page.objects);
+    expect([t!.align, t!.boxWidth, t!.spans.map((sp) => sp.text).join("").split("\n").length]).toEqual(["justify", 400, 3]);
+  });
+  it("OG91 justifié de 2 lignes : règle d'OG99 (aucun alignement)", () => {
+    const [t] = texts(pdfPageToBoard(page(lines3(24).slice(0, 2), [[0], [1]], [{ lines: [0, 1], align: "justify" }]), 0).page.objects);
+    expect(t!.align).toBeUndefined();
+  });
+  it("OG91 intégration pdf.js : pdfParagraphes", async () => {
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = pdfjs.getDocument({ data: await pdfParagraphes(pdfLib), fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0 });
+    try {
+      const doc = await task.promise;
+      const p = await extractPdfPage((await doc.getPage(1)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps);
+      const [t] = texts(pdfPageToBoard(p, 0).page.objects);
+      expect(t!.align).toBe("justify");
+      expect(t!.lineHeight).toBe(1.2);
+      expect(t!.spans.map((sp) => sp.text).join("").split("\n")).toHaveLength(PARAGRAPHES.lines.length);
+      expect(t!.boxWidth).toBeCloseTo((PARAGRAPHES.width * 1920) / 612, -1);
+    } finally {
+      await task.destroy();
+    }
   });
 });

@@ -17,7 +17,8 @@ import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
-import { elbowedOf, opacityOf, type LookPatch } from "../core/look";
+import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
+import { penLook } from "./tools/pen";
 import { isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
@@ -106,6 +107,23 @@ export interface EngineState {
   /** OG73 (D23) : mode Axe ouvert. */
   readonly mirroring?: boolean;
 }
+
+/** OH45 (DA-2) : étape hors document (pose, déplacement, réglage d'un instrument) ; `page` : la page où elle a lieu. */
+export interface SideStep {
+  readonly page: string;
+  undo(): void;
+  redo(): void;
+}
+
+/** OH45 (DA-3) : guide d'un trait du Stylo ; `project` reçoit et rend des points en px de la scène. */
+export interface StrokeGuide {
+  project(s: InputSample): InputSample;
+  /** Fin du trait guidé (relâché, abandon, outil quitté, page changée) : le bord s'éteint. */
+  done?(): void;
+}
+
+/** OH45 (DA-3) : lue au début de chaque geste du Stylo ; null : trait libre. */
+export type StrokeGuideSource = (pointerId: number, at: InputSample, pointerType: string) => StrokeGuide | null;
 
 /** Molette en px CSS relatifs à la zone de dessin (deltas déjà ramenés en px par la page). */
 export interface WheelInput {
@@ -263,6 +281,21 @@ export interface Engine {
   insertPages(src: CoreDocument): Change | null;
   undo(): void;
   redo(): void;
+  /** OH45 (DA-2) : empile une étape hors document (instrument) à la version courante ; Ctrl+Z la défait dans l'ordre
+   *  réel, mêlée aux lots du cœur ; elle masque Rétablir du cœur jusqu'à la prochaine écriture. */
+  pushSideStep(step: SideStep): void;
+  /** OH45 (DA-3) : source du trait guidé, posée par la couche des instruments ; null la retire (trait inchangé). */
+  setStrokeGuide(fn: StrokeGuideSource | null): void;
+  /** OH45 (#11) : vrai pendant un trait guidé du pointeur `pointerId` (la traînée déléguée ne dessine rien). */
+  guided(pointerId: number): boolean;
+  /** OH45 (DA-4) : trait d'encre ordinaire (une CommitStroke, une étape) sur la page montrée, au style du Stylo, ni case
+   *  ni fondu, même en encre éphémère ; points monde x, y, p ; null si moins de 2 points ou si la pipette, le rognage ou
+   *  l'orbite sont ouverts (l'avis est affiché par la barre de l'instrument, #12). */
+  commitTrace(points: readonly number[]): Change | null;
+  /** OH45 (#12) : couleur et épaisseur du Stylo, pour l'aperçu d'un arc dans la couche. */
+  traceStyle(): { readonly color: string; readonly width: number };
+  /** OH45 (#12) : vrai tant que la pipette, le rognage ou l'orbite prennent les gestes. */
+  traceBlocked(): boolean;
   /** Vrai si la touche est prise par le moteur (annuler, rétablir, espace tenu) : la page appelle preventDefault. */
   key(e: KeyLike): boolean;
   /** Relâché d'une touche : vrai si c'était l'espace tenu par le moteur. */
@@ -725,8 +758,9 @@ export function createEngine(deps: EngineDeps): Engine {
     return {
       tool,
       // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
-      canUndo: doc.canUndo() || (tool === "trace" && traceTool.drafting()),
-      canRedo: doc.canRedo(),
+      // OH45 (DA-2) : une étape d'instrument au sommet compte ; Rétablir du cœur masqué ne compte pas.
+      canUndo: doc.canUndo() || sideOnTop("undo") !== null || (tool === "trace" && traceTool.drafting()),
+      canRedo: sideOnTop("redo") !== null || (redoLots.length > 0 || !coreRedoMasked ? doc.canRedo() : false),
       page: pageId,
       pageIndex: ids.indexOf(pageId),
       pageCount: ids.length,
@@ -948,21 +982,44 @@ export function createEngine(deps: EngineDeps): Engine {
    *  Pile des écritures passées par `commit` : `end` = version du document qu'elles laissent (tout état a sa version,
    *  annuler et rétablir en changent aussi). Une écriture hors `commit` rompt la correspondance : les piles sont jetées
    *  et l'annulation retombe sur une étape simple. */
-  interface Lot { at: number; width: number }
+  interface Lot { at: number; width: number; side?: SideStep }
   const undoLots: Lot[] = [];
   const redoLots: Lot[] = [];
   let lotWidth = 1;
+  /** OH45 (DA-2) : une étape d'instrument a été empilée depuis la dernière écriture du cœur ; le cœur garde alors une
+   *  pile de rétablir que le moteur ne doit plus rejouer (history.rs n'a que `clear()`). */
+  let coreRedoMasked = false;
 
   function trackSteps(v0: number): void {
     const width = lotWidth;
     lotWidth = 1;
     const v = doc.version();
     if (v === v0) return;
+    coreRedoMasked = false;
     // Continuité : le sommet doit finir à `v0`, sinon une écriture hors `commit` s'est glissée entre les deux.
     const top = undoLots[undoLots.length - 1];
     if (top !== undefined && top.at !== v0) undoLots.length = 0;
     undoLots.push({ at: v, width });
     redoLots.length = 0;
+  }
+
+  /** OH45 (DA-2) : l'étape hors document est un lot de largeur 0 laissé à la version courante (même continuité que
+   *  `trackSteps`) ; elle jette les lots à refaire et masque Rétablir du cœur. */
+  function pushSideStep(step: SideStep): void {
+    const v = doc.version();
+    const top = undoLots[undoLots.length - 1];
+    if (top !== undefined && top.at !== v) undoLots.length = 0;
+    undoLots.push({ at: v, width: 0, side: step });
+    redoLots.length = 0;
+    coreRedoMasked = true;
+    emit();
+  }
+
+  /** OH45 : étape hors document au sommet de la pile `which`, encore en continuité avec le document. */
+  function sideOnTop(which: "undo" | "redo"): Lot | null {
+    const mine = which === "undo" ? undoLots : redoLots;
+    const top = mine[mine.length - 1];
+    return top?.side !== undefined && top.at === doc.version() ? top : null;
   }
 
   function mergeChange(a: Change, b: Change): Change {
@@ -1013,8 +1070,14 @@ export function createEngine(deps: EngineDeps): Engine {
     from.pop();
     const v = doc.version();
     to.push({ at: v, width });
-    const next = from[from.length - 1];
-    if (next !== undefined) next.at = v;
+    // OH45 (DA-2) : une étape d'instrument (largeur 0) laisse la version du lot qu'elle couvre ; le bloc d'étapes
+    // d'instrument au sommet et le premier lot du cœur sous lui passent ensemble à la version d'arrivée, sinon la
+    // continuité de `sideOnTop` et de `lotWidthFor` casse dès la deuxième étape d'instrument (essai S1).
+    for (let k = from.length - 1; k >= 0; k--) {
+      const lot = from[k]!;
+      lot.at = v;
+      if (lot.side === undefined) break;
+    }
   }
 
   function history(which: "undo" | "redo"): void {
@@ -1026,6 +1089,23 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
       return;
     }
+    // OH45 (DA-2) : étape d'instrument au sommet : elle seule est défaite ou refaite ; sa page est montrée d'abord (#9).
+    const sideLot = sideOnTop(which);
+    if (sideLot !== null) {
+      const step = sideLot.side!;
+      lastDeleted = null;
+      if (step.page !== pageId && doc.pageIds().includes(step.page)) switchTo(step.page);
+      (which === "undo" ? undoLots : redoLots).pop();
+      (which === "undo" ? redoLots : undoLots).push(sideLot);
+      if (which === "undo") step.undo();
+      else step.redo();
+      requestScene();
+      emit();
+      return;
+    }
+    // OH45 : Rétablir du cœur masqué (aucun lot à refaire, une étape d'instrument depuis la dernière écriture) : jamais
+    // `doc.redo()`, sinon le trait annulé avant le déplacement de la règle reviendrait.
+    if (which === "redo" && coreRedoMasked && redoLots.length === 0) return;
     const before = doc.pageIds();
     const restore = which === "undo" ? lastDeleted : null;
     lastDeleted = null;
@@ -1121,7 +1201,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
-  const textToolStyle = (): TextStyle => ({ ...textStyle(), size: item.fontSize, ...(item.font !== "default" ? { font: item.font } : {}) });
+  const textToolStyle = (): TextStyle => ({ ...textStyle(), size: item.fontSize, ...(item.font !== "default" ? { font: item.font } : {}), ...(item.lineHeight !== LINE_HEIGHT_NEUTRAL ? { lineHeight: item.lineHeight } : {}), ...(item.spaceAfter !== 0 ? { spaceAfter: item.spaceAfter } : {}) });
   const tableTool: TableTool = deps.tools.table?.(ctx, textStyle) ?? inertTable();
   const textTool: TextTool = deps.tools.text?.(ctx, textToolStyle) ?? inertText();
   /** OG33 (choix 9) : texte d'un rectangle, d'un losange ou d'une ellipse de la page montrée, par l'outil Texte. */
@@ -1152,8 +1232,23 @@ export function createEngine(deps: EngineDeps): Engine {
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
+  /** OH45 (DA-3) : source du trait guidé (null : trait libre, chemin inchangé) et guides des traits en cours. */
+  let strokeGuide: StrokeGuideSource | null = null;
+  const guides = new Map<number, StrokeGuide>();
+
+  /** OH45 (DA-3) : fin d'un trait guidé (relâché, abandon, outil quitté, page changée) : le bord s'éteint une fois. */
+  function endGuide(pointerId: number): void {
+    const guide = guides.get(pointerId);
+    if (guide === undefined) return;
+    guides.delete(pointerId);
+    guide.done?.();
+  }
+
   function leaveAll(reason: LeaveReason): void {
     for (const t of toolList) t.leave?.(reason);
+    // OH45 (DA-3) : l'enveloppe d'un trait guidé n'est pas dans `toolList` (et `switchTo` vide `owner`) : l'outil quitté ou
+    // la page changée éteignent ici le bord ; le relâché qui suit n'éteint plus rien.
+    if (guides.size > 0) for (const id of [...guides.keys()]) endGuide(id);
   }
 
   /** OG12 T11 : outils peints ; en « Modifier les points », l'éditeur remplace le calque de l'outil Sélection. */
@@ -1340,6 +1435,42 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   };
 
+  /** OH45 (DA-3) : enveloppe d'outil (patron `missedOrbit`) : chaque point, prédits compris, passe par `guide.project`. */
+  const guidedTool = (g: GestureTool, pointerId: number, guide: StrokeGuide): GestureTool => {
+    endGuide(pointerId);
+    guides.set(pointerId, guide);
+    return {
+      begin(id, samples) {
+        g.begin(id, samples.map((s) => guide.project(s)));
+      },
+      extend(id, samples, predicted) {
+        g.extend(id, samples.map((s) => guide.project(s)), predicted.map((s) => guide.project(s)));
+      },
+      frame: () => g.frame(),
+      close(id, how) {
+        g.close(id, how);
+        endGuide(pointerId);
+      },
+      live: () => g.live(),
+      active: () => g.active(),
+      ...(g.resize !== undefined ? { resize: (id: number, r: number) => g.resize!(id, r) } : {}),
+    };
+  };
+
+  /** OH45 (#12) : la pipette, le rognage ou l'orbite prennent les gestes (même test que `gesturesToTools`). */
+  function traceBlocked(): boolean {
+    return pickDone !== null || orbit !== null || (imageEdit !== null && imageEdit.mode() !== "idle");
+  }
+
+  /** OH45 (DA-4) : tracé d'un instrument, jamais par `sink` (pipette, orbite, rognage, case, encre éphémère le
+   *  détourneraient) : la CommitStroke du Stylo (`pen.ts`, `base`), sans case, par `run` (une étape). */
+  function commitTrace(points: readonly number[]): Change | null {
+    if (points.length < 6 || traceBlocked()) return null;
+    const style: StrokeStyle = { color: item.color, width: item.width };
+    const look = penLook(item);
+    return run({ type: "CommitStroke", page: pageId, points: new Float32Array(points), style, ...(look ? { look } : {}) });
+  }
+
   const sink: GestureSink = {
     begin(pointerId, t, samples, pointerType) {
       // OH12 (#20) : tout début de geste, quel que soit l'outil, lance le fondu des encres « au trait suivant ».
@@ -1379,8 +1510,16 @@ export function createEngine(deps: EngineDeps): Engine {
             : lineEditor !== null && t === "select"
               ? lineEditor
               : tools[t];
-      owner.set(pointerId, g);
-      emitIfSelectionChanged(() => g.begin(pointerId, samples), g);
+      // OH45 (DA-3) : un geste du Stylo (pas le rognage, l'orbite ni « Modifier les points ») demande un guide à la
+      // couche ; sans source posée, une comparaison à null et le chemin du trait reste le même.
+      let h = g;
+      if (strokeGuide !== null && t === "pen" && g === tools.pen) {
+        const head = samples[0];
+        const guide = head === undefined ? null : strokeGuide(pointerId, head, pointerType ?? "mouse");
+        if (guide !== null) h = guidedTool(g, pointerId, guide);
+      }
+      owner.set(pointerId, h);
+      emitIfSelectionChanged(() => h.begin(pointerId, samples), h);
       loop.start();
     },
     extend(pointerId, samples, predicted) {
@@ -1415,6 +1554,9 @@ export function createEngine(deps: EngineDeps): Engine {
       ...(p.startArrowhead !== undefined ? { startArrowhead: p.startArrowhead } : {}),
       ...(p.endArrowhead !== undefined ? { endArrowhead: p.endArrowhead } : {}),
       ...(p.textAlign !== undefined ? { textAlign: p.textAlign === "left" ? null : p.textAlign } : {}),
+      ...(p.lineHeight !== undefined ? { lineHeight: p.lineHeight === LINE_HEIGHT_NEUTRAL ? null : p.lineHeight } : {}),
+      // D21 : le style courant ne porte que l'espace après ; l'espace avant (texte importé) part dans la même commande.
+      ...(p.spaceAfter !== undefined ? { spaceAfter: p.spaceAfter === 0 ? null : p.spaceAfter, spaceBefore: null } : {}),
       ...(p.variability !== undefined ? { variability: p.variability === "constant" ? "constant" : null } : {}),
     };
   }
@@ -1434,6 +1576,10 @@ export function createEngine(deps: EngineDeps): Engine {
     // T31 : un texte rouvert en saisie est la cible quand rien n'est sélectionné (le panneau agit sur lui, comme Excalidraw).
     const editedId = tool === "text" ? textTool.editing()?.id ?? null : null;
     const ids = sel.length > 0 ? [...sel] : editedId !== null ? [editedId] : [];
+    // OG91 (D19) : une saisie ouverte suit l'interligne, l'espacement et l'alignement, après la commande s'il y en a une.
+    const follow = (): void => {
+      if (tool === "text" && ("lineHeight" in kept || "spaceAfter" in kept || "textAlign" in kept)) textTool.restyle?.();
+    };
     if (writeSelection && ids.length > 0) {
       const accepted = {
         ...(Object.fromEntries(keys.filter((k) => k in kept && kept[k] === next[k]).map((k) => [k, kept[k]])) as Partial<ItemStyle>),
@@ -1445,6 +1591,9 @@ export function createEngine(deps: EngineDeps): Engine {
       const patch = patchOf(rest);
       // `font` et `fontSize` ne sont que le style du prochain texte : aucune commande.
       if (Object.keys(patch).length > 0) cmds.push({ type: "SetStyle", ids, patch });
+      // OG91 (D16) : la hauteur des textes suit leur nouvel aspect dans le même lot (`runAll` : un seul Ctrl+Z),
+      // jamais posée à part après le SetStyle.
+      if ("lineHeight" in patch || "spaceAfter" in patch || "textAlign" in patch) cmds.push(...(textTool.refit?.(ids, patch) ?? []));
       if (arrowType !== undefined) {
         const arrows = ids.filter((id) => {
           const v = doc.element(id);
@@ -1457,9 +1606,11 @@ export function createEngine(deps: EngineDeps): Engine {
       if (cmds.length > 0) {
         if (cmds.length === 1) run(cmds[0]!);
         else runAll(cmds);
+        follow();
         return;
       }
     }
+    follow();
     if (changed) emit();
   }
 
@@ -1591,6 +1742,14 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     undo: () => history("undo"),
     redo: () => history("redo"),
+    pushSideStep,
+    setStrokeGuide(fn) {
+      strokeGuide = fn;
+    },
+    guided: (pointerId) => guides.has(pointerId),
+    commitTrace,
+    traceStyle: () => ({ color: item.color, width: item.width }),
+    traceBlocked,
     key(e) {
       if (pickDone !== null && e.key === "Escape") {
         settlePick(null);

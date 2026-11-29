@@ -481,7 +481,9 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const k = s ?? 1;
       const [x, y] = s === null ? [o.x, o.y] : applyMatrix(o.m, o.x, o.y);
       const spans: TextSpan[] = o.spans.map((sp) => (s === null || sp.attrs.size === undefined ? sp : { text: sp.text, attrs: { ...sp.attrs, size: sp.attrs.size * k } }));
-      const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans, ...(o.align !== undefined ? { look: { textAlign: o.align } } : {}) };
+      // OG91 (D25) : alignement, interligne et espaces de l'objet, posés s'ils sont définis ; aucun `look` sinon.
+      const look = { ...(o.align !== undefined ? { textAlign: o.align } : {}), ...(o.lineHeight !== undefined ? { lineHeight: o.lineHeight } : {}), ...(o.spaceBefore !== undefined ? { spaceBefore: o.spaceBefore } : {}), ...(o.spaceAfter !== undefined ? { spaceAfter: o.spaceAfter } : {}) };
+      const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans, ...(Object.keys(look).length > 0 ? { look } : {}) };
       return placed(ctx, cmd, s === null ? o.m : null);
     }
     case "polygon":

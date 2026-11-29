@@ -9,7 +9,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
 import {
   dragCopyOf, endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf,
-  elbowedOf, type Arrowhead, type FillKind, type StrokeKind, type TextAlign,
+  elbowedOf, LINE_HEIGHT_NEUTRAL, type Arrowhead, type FillKind, type StrokeKind, type TextAlign,
 } from "../core/look";
 import { isBoxShape, isSegment } from "../core/shapes";
 import type { DeviceSettings } from "../device-settings";
@@ -77,6 +77,8 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   font: "Police",
   fontSize: "Taille",
   textAlign: "Alignement du texte",
+  lineSpacing: "Espace entre les lignes",
+  paragraphSpacing: "Espace entre paragraphes",
   arrowType: "Type de flèche",
   arrowheads: "Pointes",
   opacity: "Transparence",
@@ -106,6 +108,15 @@ const ALIGNS: readonly RadioOption<TextAlign>[] = [
   { value: "left", label: "À gauche", icon: "align-left" },
   { value: "center", label: "Centré", icon: "align-center" },
   { value: "right", label: "À droite", icon: "align-right" },
+  { value: "justify", label: "Justifié", icon: "align-justify", tip: "Aligné à gauche et à droite" },
+];
+/** OG91 (D20, D21) : interligne (multiple de la taille) et espace entre paragraphes (posé après le paragraphe) ; une
+ *  valeur hors liste (texte importé) n'enfonce aucune pastille. */
+const LINE_SPACINGS: readonly RadioOption<string>[] = [
+  { value: "1", label: "Serré" }, { value: "1.25", label: "Normal" }, { value: "1.75", label: "Aéré" }, { value: "2.5", label: "Double" },
+];
+const PARAGRAPH_SPACINGS: readonly RadioOption<string>[] = [
+  { value: "0", label: "Aucun" }, { value: "0.5", label: "Petit" }, { value: "1", label: "Moyen" }, { value: "1.5", label: "Grand" },
 ];
 const HEADS: readonly RadioOption<Arrowhead>[] = [
   { value: "none", label: "Aucune", icon: "head-none" },
@@ -169,7 +180,7 @@ const LAYERS = [
 /** Sections à segments : valeur (chaîne) et mot du résumé gris de l'en-tête. */
 const SUMMARY: Readonly<Partial<Record<OptionKey, readonly RadioOption<string>[]>>> = {
   strokeWidth: WIDTH_OPTIONS, pressure: PRESSURE, strokeStyle: STROKES, roughness: ROUGH, roundness: CORNERS, fillStyle: FILLS,
-  font: FONT_OPTIONS, fontSize: SIZE_OPTIONS, textAlign: ALIGNS,
+  font: FONT_OPTIONS, fontSize: SIZE_OPTIONS, textAlign: ALIGNS, lineSpacing: LINE_SPACINGS, paragraphSpacing: PARAGRAPH_SPACINGS,
 };
 
 /** T18 : taille de l'éditeur de lien (largeur bornée à la zone ; hauteur avec la ligne d'erreur). */
@@ -251,6 +262,9 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     opacity: (e) => opacityOf(e.look),
     fillStyle: (e) => fillStyleOf(e.look),
     textAlign: (e) => textAlignOf(e.look),
+    lineSpacing: (e) => (e.kind === "text" ? String(e.look?.lineHeight ?? LINE_HEIGHT_NEUTRAL) : undefined),
+    // D21 : avant + après, l'écart vu entre deux paragraphes (un texte importé peut porter les deux).
+    paragraphSpacing: (e) => (e.kind === "text" ? String((e.look?.spaceBefore ?? 0) + (e.look?.spaceAfter ?? 0)) : undefined),
     startArrowhead: (e) => startArrowheadOf(e.look),
     endArrowhead: (e) => endArrowheadOf(e.look),
     font: (e) => (e.kind === "text" ? common(e.text.spans.map((x) => x.attrs.font ?? "default")) : undefined),
@@ -268,6 +282,8 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     opacity: (s) => s.opacity,
     fillStyle: (s) => s.fillStyle,
     textAlign: (s) => s.textAlign,
+    lineSpacing: (s) => String(s.lineHeight),
+    paragraphSpacing: (s) => String(s.spaceAfter),
     startArrowhead: (s) => s.startArrowhead,
     endArrowhead: (s) => s.endArrowhead,
     font: (s) => s.font,
@@ -546,6 +562,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     textAlign: () => (
       <RadioChoices keepFocus name="textAlign" label={LABEL.textAlign} look="segment" options={ALIGNS} valueAttr="data-option-value"
         value={(value("textAlign") as TextAlign | null) ?? null} choose={(a) => write({ textAlign: a })} />
+    ),
+    lineSpacing: () => (
+      <RadioChoices keepFocus name="lineSpacing" label={LABEL.lineSpacing} look="segment" options={LINE_SPACINGS} valueAttr="data-option-value"
+        value={(value("lineSpacing") as string | null) ?? null} choose={(v) => write({ lineHeight: Number(v) })} />
+    ),
+    paragraphSpacing: () => (
+      <RadioChoices keepFocus name="paragraphSpacing" label={LABEL.paragraphSpacing} look="segment" options={PARAGRAPH_SPACINGS} valueAttr="data-option-value"
+        value={(value("paragraphSpacing") as string | null) ?? null} choose={(v) => write({ spaceAfter: Number(v) })} />
     ),
     arrowType: () => (
       <RadioChoices keepFocus name="arrowType" label={LABEL.arrowType} look="segment" options={ARROW_TYPES} valueAttr="data-option-value"

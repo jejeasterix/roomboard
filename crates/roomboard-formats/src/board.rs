@@ -40,6 +40,15 @@ pub const OP_ALIGN: f32 = 12.0;
 /// OG93 : fond image de la page courante (`13, index du chemin dans l'archive`), une fois par page, après le format et
 /// la couleur de fond ; la page le pose par `SetBackdrop`.
 pub const OP_BACKDROP: f32 = 13.0;
+/// OG91 (D23, DA5) : `14, interligne, avant, après` d'un texte, après le suffixe d'alignement, en millièmes entiers
+/// (le flux passe par un `Float32Array` : 1,2 brut y deviendrait 1,2000000476837158). Écrit seulement hors du neutre.
+pub const OP_SPACING: f32 = 14.0;
+/// OG91 (D23) : domaines en millièmes (`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`, `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de
+/// `core/look.ts` × 1000, recopiés dans `SPACING_MILLI` de `board-list.ts`) ; hors domaine : champ neutre.
+const LINE_MILLI_MIN: u32 = 500;
+const LINE_MILLI_MAX: u32 = 4000;
+const LINE_MILLI_NEUTRAL: u32 = 1250;
+const SPACE_MILLI_MAX: u32 = 10_000;
 /// Drapeaux d'un segment de texte.
 pub const FLAG_BOLD: u32 = 1;
 pub const FLAG_ITALIC: u32 = 2;
@@ -109,7 +118,7 @@ impl fmt::Display for BoardError {
         match self {
             BoardError::Broken(m) => write!(f, "fichier endommagé : {m}"),
             BoardError::TooBig => {
-                write!(f, "fichier de tableau trop gros (plus de 100 000 objets)")
+                write!(f, "fichier de tableau trop gros (plus de 100 000 éléments)")
             }
             BoardError::BadList(m) => write!(f, "liste de tableau invalide : {m}"),
         }
@@ -157,6 +166,17 @@ pub enum Align {
     Start,
     Center,
     Right,
+    /// OG91 (D23) : `12, 3` du flux ; les lecteurs `.iwb`, `.notebook`, `.flipchart` ne le produisent pas.
+    Justify,
+}
+
+/// OG91 (D23) : interligne (`None` = neutre 1,25) et espaces avant et après un paragraphe, en multiples de la taille ;
+/// `Default` = neutre, jamais écrit dans le flux.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Spacing {
+    pub line_height: Option<f32>,
+    pub before: f32,
+    pub after: f32,
 }
 
 /// Segment de texte ; `None` : la valeur de l'élément (taille, couleur) ou la police du socle.
@@ -209,6 +229,7 @@ pub enum Item {
         color: Rgb,
         spans: Vec<Span>,
         align: Align,
+        spacing: Spacing,
     },
     Image {
         m: Mat,
@@ -445,6 +466,7 @@ impl Encoder {
                 color,
                 spans,
                 align,
+                spacing,
             } => {
                 self.ops.push(OP_TEXT);
                 self.ops.extend_from_slice(m);
@@ -473,6 +495,16 @@ impl Encoder {
                     Align::Start => {}
                     Align::Center => self.ops.extend_from_slice(&[OP_ALIGN, 1.0]),
                     Align::Right => self.ops.extend_from_slice(&[OP_ALIGN, 2.0]),
+                    Align::Justify => self.ops.extend_from_slice(&[OP_ALIGN, 3.0]),
+                }
+                if *spacing != Spacing::default() {
+                    let milli = |v: f32| (v * 1000.0).round();
+                    self.ops.extend_from_slice(&[
+                        OP_SPACING,
+                        spacing.line_height.map_or(LINE_MILLI_NEUTRAL as f32, milli),
+                        milli(spacing.before),
+                        milli(spacing.after),
+                    ]);
                 }
             }
             Item::Image {
@@ -737,13 +769,34 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         });
     }
     let align = if c.take(OP_ALIGN) {
-        match c.int(2)? {
+        match c.int(3)? {
             1 => Align::Center,
             2 => Align::Right,
+            3 => Align::Justify,
             a => return Err(bad(format!("alignement {a} refusé à {}", c.i - 1))),
         }
     } else {
         Align::Start
+    };
+    // D23 : trois entiers du flux (sinon « liste de tableau invalide ») ; hors domaine, le champ reste neutre.
+    let spacing = if c.take(OP_SPACING) {
+        let (line, before, after) = (c.int(MAX_INDEX)?, c.int(MAX_INDEX)?, c.int(MAX_INDEX)?);
+        let space = |v: u32| {
+            if (1..=SPACE_MILLI_MAX).contains(&v) {
+                v as f32 / 1000.0
+            } else {
+                0.0
+            }
+        };
+        Spacing {
+            line_height: ((LINE_MILLI_MIN..=LINE_MILLI_MAX).contains(&line)
+                && line != LINE_MILLI_NEUTRAL)
+                .then(|| line as f32 / 1000.0),
+            before: space(before),
+            after: space(after),
+        }
+    } else {
+        Spacing::default()
     };
     Ok(Item::Text {
         m,
@@ -755,6 +808,7 @@ fn text(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
         color,
         spans,
         align,
+        spacing,
     })
 }
 
@@ -819,7 +873,7 @@ fn push(pages: &mut [Page], stack: &mut [Vec<Item>], item: Item) -> Result<(), B
     }
     pages
         .last_mut()
-        .ok_or_else(|| bad("objet avant la première page".to_string()))?
+        .ok_or_else(|| bad("élément avant la première page".to_string()))?
         .items
         .push(item);
     Ok(())
@@ -1011,6 +1065,7 @@ pub(crate) mod fixtures {
                             },
                         ],
                         align: Align::Start,
+                        spacing: Spacing::default(),
                     },
                     Item::Image {
                         m: IDENTITY,
@@ -1091,6 +1146,7 @@ pub(crate) mod fixtures {
                 ..Span::default()
             }],
             align,
+            spacing: Spacing::default(),
         };
         vec![
             Page {
@@ -1166,12 +1222,103 @@ pub(crate) mod fixtures {
             [&[1.0][..], RECT, &[12.0, 1.0]].concat(),
             [&[1.0][..], TEXT, &[12.0, 1.0, 12.0, 2.0]].concat(),
             [&[1.0][..], TEXT, &[12.0, 0.0]].concat(),
-            [&[1.0][..], TEXT, &[12.0, 3.0]].concat(),
             [&[1.0][..], &shape5[..]].concat(),
             [&[1.0][..], POLY_HEAD, &[0.0]].concat(),
             [&[1.0][..], POLY_HEAD, &[1.0, 0.0, 0.0]].concat(),
             [&[1.0][..], POLY_HEAD, &[2.0, 0.0, 0.0, 10.0, 0.0]].concat(),
             [&[1.0][..], POLY_HEAD, &[1_000_001.0]].concat(),
+        ]
+    }
+
+    /// Flux témoin W3 (OG91, DA5), recopié dans `apps/web/src/platform/board-list.test.ts` : une page paysage, texte
+    /// « Titre » justifié (interligne 1,2, espace après 0,5), texte « Droite » centré (espace avant 1). Interligne et
+    /// espaces en millièmes entiers (D23) : 1,2 reste 1,2 après le `Float32Array` de la page.
+    pub const W3_OPS: &[f32] = &[
+        1.0, //
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 100.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 3.0, 14.0, 1200.0, 0.0, 500.0, //
+        5.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 200.0, 200.0, 40.0, 24.0, 0.0, 0.0, 0.0, 1.0, 1.0,
+        0.0, 0.0, -1.0, -1.0, -1.0, -1.0, 12.0, 1.0, 14.0, 1250.0, 1000.0, 0.0,
+    ];
+
+    pub fn w3_list() -> BoardList {
+        BoardList {
+            ops: W3_OPS.to_vec(),
+            texts: w2_texts(),
+            warnings: Vec::new(),
+        }
+    }
+
+    pub fn w3_pages() -> Vec<Page> {
+        let text = |y: f32, s: &str, align: Align, spacing: Spacing| Item::Text {
+            m: IDENTITY,
+            x: 0.0,
+            y,
+            w: 200.0,
+            h: 40.0,
+            size: 24.0,
+            color: [0, 0, 0],
+            spans: vec![Span {
+                text: s.to_string(),
+                ..Span::default()
+            }],
+            align,
+            spacing,
+        };
+        vec![Page {
+            items: vec![
+                text(
+                    100.0,
+                    "Titre",
+                    Align::Justify,
+                    Spacing {
+                        line_height: Some(1.2),
+                        before: 0.0,
+                        after: 0.5,
+                    },
+                ),
+                text(
+                    200.0,
+                    "Droite",
+                    Align::Center,
+                    Spacing {
+                        line_height: None,
+                        before: 1.0,
+                        after: 0.0,
+                    },
+                ),
+            ],
+            ..Page::default()
+        }]
+    }
+
+    /// DA5 : flux acceptés (recopiés dans `board-list.test.ts`).
+    pub fn w3_accepted() -> Vec<Vec<f32>> {
+        vec![
+            W3_OPS.to_vec(),
+            [&[1.0][..], TEXT, &[12.0, 3.0]].concat(),
+            [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0]].concat(),
+            [&[1.0][..], TEXT0, &[14.0, 9000.0, 20000.0, 0.0]].concat(),
+            [&[1.0][..], TEXT, &[12.0, 2.0, 14.0, 500.0, 10000.0, 1.0]].concat(),
+        ]
+    }
+
+    /// DA5 : flux fautifs (`BadList`), dans l'ordre du plan.
+    pub fn w3_refused() -> Vec<Vec<f32>> {
+        vec![
+            [&[1.0][..], TEXT, &[12.0, 4.0]].concat(),
+            [&[1.0][..], TEXT, &[14.0, 1.5, 0.0, 0.0]].concat(),
+            [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0]].concat(),
+            [&[1.0][..], TEXT, &[14.0, -1.0, 0.0, 0.0]].concat(),
+            vec![1.0, 14.0, 1250.0, 0.0, 0.0],
+            [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0, 12.0, 1.0]].concat(),
+            [
+                &[1.0][..],
+                TEXT,
+                &[14.0, 1250.0, 0.0, 0.0, 14.0, 1250.0, 0.0, 0.0],
+            ]
+            .concat(),
+            [&[1.0][..], RECT, &[14.0, 1250.0, 0.0, 0.0]].concat(),
         ]
     }
 }
@@ -1240,6 +1387,82 @@ mod tests {
         ));
     }
 
+    /// W3 (OG91, DA5), joué aussi par `board-list.test.ts` : justifié et espacement relus, puis réécrits aux mêmes
+    /// nombres (millièmes entiers, jamais les `f32` bruts : `14, 1.2, 0, 0.5` ferait échouer la parité).
+    #[test]
+    fn og91_golden_w3_parses_and_encodes_back() {
+        assert_eq!(parse(&w3_list()).expect("W3"), w3_pages());
+        let l = encode(&w3_pages());
+        assert_eq!(l.ops, W3_OPS.to_vec());
+        assert_eq!(l.texts, w2_texts());
+        assert!(l.warnings.is_empty());
+    }
+
+    /// DA5 : mêmes flux acceptés et fautifs que `board-list.test.ts` ; bornes du domaine gardées.
+    #[test]
+    fn og91_w3_grammar_like_the_page() {
+        let list = |ops: Vec<f32>| BoardList {
+            ops,
+            texts: w2_texts(),
+            warnings: Vec::new(),
+        };
+        for ops in w3_accepted() {
+            assert!(parse(&list(ops.clone())).is_ok(), "{ops:?}");
+        }
+        for ops in w3_refused() {
+            match parse(&list(ops.clone())) {
+                Err(e @ BoardError::BadList(_)) => {
+                    assert!(
+                        e.to_string().starts_with("liste de tableau invalide : "),
+                        "{e}"
+                    )
+                }
+                other => panic!("{ops:?} : {other:?}"),
+            }
+        }
+        let p = parse(&list(
+            [&[1.0][..], TEXT, &[12.0, 2.0, 14.0, 500.0, 10000.0, 1.0]].concat(),
+        ))
+        .expect("bornes");
+        assert!(matches!(
+            &p[0].items[..],
+            [Item::Text { align: Align::Right, spacing, .. }]
+                if *spacing == Spacing { line_height: Some(0.5), before: 10.0, after: 0.001 }
+        ));
+        let j = parse(&list([&[1.0][..], TEXT, &[12.0, 3.0]].concat())).expect("justifié");
+        assert!(matches!(
+            &j[0].items[..],
+            [Item::Text { align: Align::Justify, spacing, .. }] if *spacing == Spacing::default()
+        ));
+    }
+
+    /// D23 : une valeur hors domaine est omise (champ neutre), jamais une erreur : le texte reste ; le neutre explicite
+    /// `14, 1250, 0, 0` se relit neutre et se réécrit sans suffixe.
+    #[test]
+    fn og91_spacing_out_of_domain_omitted_text_kept() {
+        let list = |ops: Vec<f32>| BoardList {
+            ops,
+            texts: w2_texts(),
+            warnings: Vec::new(),
+        };
+        for tail in [
+            &[14.0, 9000.0, 20000.0, 0.0][..],
+            &[14.0, 499.0, 0.0, 10001.0][..],
+            &[14.0, 4001.0, 0.0, 0.0][..],
+        ] {
+            let p = parse(&list([&[1.0][..], TEXT0, tail].concat())).expect("hors domaine : omis");
+            assert!(
+                matches!(&p[0].items[..], [Item::Text { spacing, .. }] if *spacing == Spacing::default()),
+                "{tail:?}"
+            );
+        }
+        let p = parse(&list(
+            [&[1.0][..], TEXT, &[14.0, 1250.0, 0.0, 0.0]].concat(),
+        ))
+        .expect("neutre");
+        assert_eq!(encode(&p).ops, [&[1.0][..], TEXT].concat());
+    }
+
     /// OG93 : fond image d'une page (`13, index du chemin`), après le format et la couleur de fond ; relu à l'identique ;
     /// avant toute page, index hors des textes, ou deux fois sur une page : refus.
     #[test]
@@ -1290,6 +1513,7 @@ mod tests {
                 color: [0, 0, 0],
                 spans: Vec::new(),
                 align: Align::Start,
+                spacing: Spacing::default(),
             }],
         };
         assert_eq!(encode(&[page]).ops, [&[1.0][..], TEXT0].concat());
@@ -1412,7 +1636,7 @@ mod tests {
         );
         assert_eq!(
             BoardError::TooBig.to_string(),
-            "fichier de tableau trop gros (plus de 100 000 objets)"
+            "fichier de tableau trop gros (plus de 100 000 éléments)"
         );
         assert_eq!(
             BoardError::BadList("x".into()).to_string(),

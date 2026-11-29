@@ -79,3 +79,14 @@ export const TABLEAUX: {
 };
 /** Six pages 612 × 792 : grille pleine, filets seuls, fusions, texte à cheval, tableau coupé sur deux pages. */
 export function pdfTableaux(lib: PdfDrawLib): Promise<Uint8Array>;
+/** OG91 (D28) : un paragraphe justifié de quatre lignes (Helvetica 12, interligne 14,4, largeur 300), repère haut-gauche. */
+export const PARAGRAPHES: {
+  readonly x: number;
+  readonly top: number;
+  readonly size: number;
+  readonly leading: number;
+  readonly width: number;
+  readonly lines: readonly string[];
+};
+/** Une page 612 × 792 : le paragraphe de `PARAGRAPHES`, trois lignes étirées par `Tw`, la dernière naturelle. */
+export function pdfParagraphes(lib: PdfDrawLib & { setWordSpacing(w: number): unknown }, lines?: readonly string[]): Promise<Uint8Array>;

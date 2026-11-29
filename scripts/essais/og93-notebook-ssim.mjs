@@ -12,8 +12,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { DIST, TAB, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, zipEntries } from "./commun.mjs";
-import { ssimOf } from "./ssim.mjs";
+import { DIST, TAB, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, ssimOf, zipEntries } from "./commun.mjs";
 
 const LABEL = "OG93 SSIM";
 /** Fenêtre haute : la page SMART (800 × 600) fait 1 920 × 1 440 dans RoomBoard, plus haute qu'une page de 1 080. */

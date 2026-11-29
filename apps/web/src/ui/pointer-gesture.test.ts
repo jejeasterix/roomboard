@@ -200,3 +200,51 @@ describe("pointer-gesture (design-l3, DA-L3-1)", () => {
     expect(s.releasePointerCapture).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("startPointerGesture — deux pointeurs (OH45)", () => {
+  const ev = (type: string, id: number, x: number) => new PointerEvent(type, { pointerId: id, clientX: x, clientY: 0, button: 0, bubbles: true });
+  it("OH45 : deux pointeurs sur la même source : chacun ne suit que le sien, deux pointeurs, deux fins", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const moves: number[][] = [[], []];
+    const done = [vi.fn(), vi.fn()];
+    // Un geste par pointeur, comme la couche des instruments (pas `{ once: true }` : il retirerait l'écouteur du
+    // pointeur 2 dès l'appui du pointeur 1).
+    const started = new Set<number>();
+    el.addEventListener("pointerdown", (e) => {
+      const id = (e as PointerEvent).pointerId;
+      if (started.has(id)) return;
+      started.add(id);
+      startPointerGesture(e as PointerEvent, { move: (m) => void moves[id - 1]!.push(m.clientX), finish: done[id - 1]! });
+    });
+    el.dispatchEvent(ev("pointerdown", 1, 0));
+    el.dispatchEvent(ev("pointerdown", 2, 100));
+    el.dispatchEvent(ev("pointermove", 1, 20));
+    el.dispatchEvent(ev("pointermove", 2, 150));
+    el.dispatchEvent(ev("pointerup", 2, 150));
+    expect(done[1]).toHaveBeenCalledTimes(1);
+    expect(done[0]).not.toHaveBeenCalled();
+    el.dispatchEvent(ev("pointermove", 1, 40));
+    el.dispatchEvent(ev("pointerup", 1, 40));
+    expect(moves).toEqual([[20, 40], [150]]);
+    expect(done[0]).toHaveBeenCalledTimes(1);
+    el.remove();
+  });
+  it("OH45 : la capture perdue ou l'annulation d'un autre pointeur n'arrêtent pas le geste ; les siennes oui", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const moves: number[] = [];
+    const finish = vi.fn();
+    el.addEventListener("pointerdown", (e) => void startPointerGesture(e as PointerEvent, { move: (m) => void moves.push(m.clientX), finish }), { once: true });
+    el.dispatchEvent(ev("pointerdown", 1, 0));
+    el.dispatchEvent(ev("lostpointercapture", 2, 0));
+    el.dispatchEvent(ev("pointercancel", 2, 0));
+    expect(finish).not.toHaveBeenCalled();
+    el.dispatchEvent(ev("pointermove", 1, 30));
+    el.dispatchEvent(ev("pointercancel", 1, 30));
+    expect(moves).toEqual([30]);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith(null, true);
+    el.remove();
+  });
+});

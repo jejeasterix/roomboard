@@ -103,11 +103,11 @@ impl std::fmt::Display for FormatError {
             ),
             FormatError::WrongKind { found, .. } if *found == KIND_DOCUMENT => write!(
                 f,
-                "ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages"
+                "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages"
             ),
             FormatError::WrongKind { .. } => write!(
                 f,
-                "ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page"
+                "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page"
             ),
         }
     }
@@ -650,7 +650,7 @@ mod tests {
                 found: KIND_FRAGMENT
             }
             .to_string(),
-            "ce fichier est un objet RoomBoard (.rbitem) : déposez-le ou importez-le sur une page"
+            "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page"
         );
     }
 
@@ -678,7 +678,7 @@ mod tests {
                 found: KIND_DOCUMENT
             }
             .to_string(),
-            "ce fichier est un document RoomBoard (.roomboard), pas un objet : ouvrez-le ou insérez ses pages"
+            "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages"
         );
     }
 

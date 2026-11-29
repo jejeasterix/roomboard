@@ -14,7 +14,8 @@ import type { Matrix, TextSpan } from "../core/api";
 import { plainSpans } from "../core/rich-text";
 import type { Camera } from "../engine/camera";
 import { createRichEdit, type FormatAction, type FormatState, type RichEdit } from "../engine/rich-edit";
-import { textFont, TEXT_LINE_HEIGHT } from "../engine/text-layout";
+import { NEUTRAL_SPACING, textFont, TEXT_LINE_HEIGHT, type TextSpacing } from "../engine/text-layout";
+import type { TextAlign } from "../core/look";
 import type { TextEditorHost, TextEditSession } from "../engine/tools/text";
 import { readSelection, readText, renderSpans, sameRender, setSelection } from "./rich-dom";
 
@@ -91,6 +92,8 @@ export interface TextEditor extends TextEditorHost {
   readonly element: HTMLElement;
   /** Session ouverte : réapplique la matrice CSS pour la caméra donnée (CL4-15) ; fermée : rien. */
   follow(camera: Camera): void;
+  /** OG91 (D19) : interligne et alignement changés pendant la saisie ; fermée : rien. */
+  restyle(spacing: TextSpacing, align: TextAlign): void;
   /** Segments de la séance (C7b, R18) ; fermée : un segment vide. */
   spans(): readonly TextSpan[];
   /** Action de la barre (R8) ; fermée ou pendant une composition : rien (R5). */
@@ -104,6 +107,19 @@ export function cssMatrix(camera: Camera, m: Matrix): string {
   const z = camera.zoom;
   const [a, b, c, d, e, f] = m;
   return `matrix(${z * a}, ${z * b}, ${z * c}, ${z * d}, ${z * e + camera.tx}, ${z * f + camera.ty})`;
+}
+
+/** OG91 : interligne de la séance ; absent : le neutre. */
+const lineHeightOf = (session: TextEditSession): number => session.spacing?.lineHeight ?? TEXT_LINE_HEIGHT;
+
+/** OG91 (D18) : matrice de la zone. Le navigateur centre le texte dans l'interligne, le dessin le pose en haut de la
+ *  ligne de 1,25 : la zone est remontée de `(lh − 1,25) × taille ÷ 2` le long de l'axe y de la boîte. */
+export function editorMatrix(session: TextEditSession): Matrix {
+  const m = session.matrix;
+  const lh = lineHeightOf(session);
+  const dy = -((lh - TEXT_LINE_HEIGHT) * session.size) / 2;
+  if (dy === 0) return m;
+  return [m[0], m[1], m[2], m[3], m[4] + m[2] * dy, m[5] + m[3] * dy];
 }
 
 export function createTextEditor(parent: HTMLElement, events: () => TextEditorEvents | null): TextEditor {
@@ -132,6 +148,16 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
   s.zIndex = "3";
   let opened = false;
   let current: TextEditSession | null = null;
+  let cam: Camera = { zoom: 1, tx: 0, ty: 0 };
+  /** OG91 : alignement, interligne, hauteur mini et matrice de la zone, à l'ouverture et à chaque `restyle`. */
+  const place = (session: TextEditSession): void => {
+    const lh = lineHeightOf(session);
+    // D15 : zone d'une case alignée ; absent (texte libre) : la règle de la feuille, comme avant.
+    s.textAlign = session.align ?? "";
+    s.lineHeight = String(lh);
+    s.minHeight = `${session.size * lh}px`;
+    s.transform = cssMatrix(cam, editorMatrix(session));
+  };
   let model: RichEdit | null = null;
   /** Composition IME en cours (R5) : ni relecture, ni redessin, ni raccourci, ni action de barre. */
   let composing = false;
@@ -312,13 +338,11 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       current = session;
       composing = false;
       model = createRichEdit(session.spans, { size: session.size, color: session.color });
-      s.transform = cssMatrix(camera, session.matrix);
+      cam = camera;
       s.width = `${session.boxWidth}px`;
-      // D15 : zone d'une case alignée ; absent (texte libre) : la règle de la feuille, comme avant.
-      s.textAlign = session.align ?? "";
-      s.minHeight = `${session.size * TEXT_LINE_HEIGHT}px`;
       s.font = textFont(session.size, session.font !== undefined ? { font: session.font } : undefined);
-      s.lineHeight = String(TEXT_LINE_HEIGHT);
+      // Après `font` : ce raccourci remet `line-height` à `normal`.
+      place(session);
       s.color = session.color;
       s.background = session.background ?? "transparent";
       zone.hidden = false;
@@ -340,7 +364,14 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       changed();
     },
     follow(camera) {
-      if (current) s.transform = cssMatrix(camera, current.matrix);
+      cam = camera;
+      if (current) s.transform = cssMatrix(camera, editorMatrix(current));
+    },
+    restyle(spacing: TextSpacing, align: TextAlign) {
+      if (!current) return;
+      const { spacing: _s, align: _a, ...rest } = current;
+      current = { ...rest, ...(spacing !== NEUTRAL_SPACING && spacing.lineHeight !== TEXT_LINE_HEIGHT ? { spacing } : {}), ...(align !== "left" ? { align } : {}) };
+      place(current);
     },
     value: () => (model === null ? "" : model.text()),
     spans: () => (model === null ? plainSpans("") : model.state().spans),

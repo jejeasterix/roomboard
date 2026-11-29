@@ -150,6 +150,8 @@ if [ "$E2E" = 1 ]; then
   echo "OG99 PDF modifiable : OK"
   node scripts/essais/oh67-tableaux-pdf-navigateur.mjs
   echo "OH67 tableaux PDF : OK"
+  node scripts/essais/og91-texte-fidele-navigateur.mjs
+  echo "OG91 texte fidèle : OK"
   node scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
@@ -206,6 +208,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oh12-outils-classe-navigateur.mjs
   echo "OH12 outils de classe : OK"
   echo "restes OG23 : OK"
+  node scripts/essais/instruments-navigateur.mjs
   node scripts/essais/clic-fantome-navigateur.mjs
   echo "clic fantôme : OK"
   node scripts/essais/reglages-design-navigateur.mjs

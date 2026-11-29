@@ -7,14 +7,23 @@
 import type { GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
-export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 objets)";
+export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
 /** D16 : borne par fichier (`.ubz` : toutes pages ensemble). */
 export const BOARD_MAX_OBJECTS = 100_000;
 /** Libellés (singulier, pluriel) des objets illisibles, que la page et le lecteur Rust écrivent à l'identique. */
-export const SKIPPED_LABEL = ["objet illisible ignoré", "objets illisibles ignorés"] as const;
+export const SKIPPED_LABEL = ["élément illisible ignoré", "éléments illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
-export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13 } as const;
+export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13, spacing: 14 } as const;
+/** OG91 (D23) : domaines de l'interligne et des espaces du flux, en millièmes entiers (`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`,
+ *  `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de `core/look.ts` × 1000, recopiés : cette feuille n'importe que des types ; mêmes
+ *  bornes que `board.rs`). Hors domaine : champ omis, jamais une erreur. */
+export const SPACING_MILLI = { lineMin: 500, lineMax: 4000, lineNeutral: 1250, spaceMax: 10000 } as const;
+/** OG91 (D23) : valeur du flux en millièmes ; absente, non finie ou hors [min ; max] : le neutre. */
+function milli(v: number | undefined, min: number, max: number, neutral: number): number {
+  const m = v === undefined || !Number.isFinite(v) ? neutral : Math.round(v * 1000);
+  return m >= min && m <= max ? m : neutral;
+}
 /** OG70 : types et traits de grille du flux, par code (`GridKind`, `GridLine` de board.rs) ; bornes de `SetGrid`
  *  (`MAX_GRID_LEVELS`, épaisseur de 1 à 8 de `core/api`), recopiées : cette feuille n'importe que des types. */
 const GRID_FLOW_KINDS = ["squares", "lines", "dots"] as const satisfies readonly GridKind[];
@@ -50,7 +59,7 @@ export type BoardObject =
   | { readonly kind: "stroke"; readonly m: Matrix; readonly color: string; readonly width: number; readonly points: readonly number[] }
   /** OG89 (D5) : polygone, x, y à plat, 3 sommets au moins, premier non répété. */
   | { readonly kind: "polygon"; readonly m: Matrix; readonly color: string; readonly width: number; readonly fill: string | null; readonly points: readonly number[] }
-  | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[]; /** OG89 (D10) : absent = neutre. */ readonly align?: "center" | "right" }
+  | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[]; /** OG89 (D10), OG91 (D23) : absent = neutre. */ readonly align?: "center" | "right" | "justify"; /** OG91 (D23) : multiples de la taille ; absents = neutres (interligne 1,25, espaces 0). */ readonly lineHeight?: number; readonly spaceBefore?: number; readonly spaceAfter?: number }
   | { readonly kind: "image"; readonly m: Matrix; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly path: string }
   | { readonly kind: "group"; readonly children: readonly BoardObject[] };
 
@@ -208,13 +217,24 @@ class Cursor {
         },
       });
     }
-    let align: "center" | "right" | undefined;
+    let align: "center" | "right" | "justify" | undefined;
     if (this.take(BOARD_OP.align)) {
-      const a = this.int(2);
+      const a = this.int(3);
       if (a === 0) throw bad(`alignement 0 refusé à ${this.i - 1}`);
-      align = a === 1 ? "center" : "right";
+      align = a === 1 ? "center" : a === 2 ? "right" : "justify";
     }
-    return { kind: "text", m, x, y, boxWidth, boxHeight, size, color, spans, ...(align !== undefined ? { align } : {}) };
+    // OG91 (D23) : trois entiers du flux, en millièmes (sinon « liste de tableau invalide ») ; hors domaine, champ omis.
+    const spacing: { lineHeight?: number; spaceBefore?: number; spaceAfter?: number } = {};
+    if (this.take(BOARD_OP.spacing)) {
+      const line = this.int(MAX_INDEX);
+      const before = this.int(MAX_INDEX);
+      const after = this.int(MAX_INDEX);
+      const { lineMin, lineMax, lineNeutral, spaceMax } = SPACING_MILLI;
+      if (line >= lineMin && line <= lineMax && line !== lineNeutral) spacing.lineHeight = line / 1000;
+      if (before >= 1 && before <= spaceMax) spacing.spaceBefore = before / 1000;
+      if (after >= 1 && after <= spaceMax) spacing.spaceAfter = after / 1000;
+    }
+    return { kind: "text", m, x, y, boxWidth, boxHeight, size, color, spans, ...(align !== undefined ? { align } : {}), ...spacing };
   }
   bool(): boolean {
     return this.int(1) === 1;
@@ -512,6 +532,15 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         }
         if (o.align === "center") ops.push(BOARD_OP.align, 1);
         else if (o.align === "right") ops.push(BOARD_OP.align, 2);
+        else if (o.align === "justify") ops.push(BOARD_OP.align, 3);
+        {
+          // Comme board.rs : suffixe écrit seulement si une valeur du domaine diffère du neutre ; hors domaine → neutre.
+          const { lineMin, lineMax, lineNeutral, spaceMax } = SPACING_MILLI;
+          const line = milli(o.lineHeight, lineMin, lineMax, lineNeutral);
+          const before = milli(o.spaceBefore, 0, spaceMax, 0);
+          const after = milli(o.spaceAfter, 0, spaceMax, 0);
+          if (line !== lineNeutral || before !== 0 || after !== 0) ops.push(BOARD_OP.spacing, line, before, after);
+        }
         return;
       case "image": {
         ops.push(BOARD_OP.image);

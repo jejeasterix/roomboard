@@ -73,7 +73,7 @@ pub fn write_container_inner(
 ) -> Result<Vec<u8>, String> {
     if ids.len() != mimes.len() || ids.len() != sizes.len() {
         return Err(format!(
-            "assets incohérents : {} empreintes, {} types, {} tailles",
+            "fichiers incohérents : {} empreintes, {} types, {} tailles",
             ids.len(),
             mimes.len(),
             sizes.len()
@@ -82,7 +82,7 @@ pub fn write_container_inner(
     let total: u64 = sizes.iter().map(|&s| u64::from(s)).sum();
     if total != bytes.len() as u64 {
         return Err(format!(
-            "assets incohérents : {total} octets annoncés, {} reçus",
+            "fichiers incohérents : {total} octets annoncés, {} reçus",
             bytes.len()
         ));
     }
@@ -202,7 +202,7 @@ impl BoardReader {
 
 #[wasm_bindgen]
 impl BoardReader {
-    /// Lève une Error : « fichier endommagé : … », « fichier de tableau trop gros (plus de 100 000 objets) »,
+    /// Lève une Error : « fichier endommagé : … », « fichier de tableau trop gros (plus de 100 000 éléments) »,
     /// « format de tableau inconnu : … ».
     pub fn open(xml: &[u8], dialect: &str, first_page: u32) -> Result<BoardReader, JsError> {
         Self::open_inner(xml, dialect, first_page).map_err(|m| JsError::new(&m))
@@ -252,7 +252,7 @@ impl FlipchartReader {
 
 #[wasm_bindgen]
 impl FlipchartReader {
-    /// Lève une Error : « fichier endommagé : … » ou « fichier de tableau trop gros (plus de 100 000 objets) ».
+    /// Lève une Error : « fichier endommagé : … » ou « fichier de tableau trop gros (plus de 100 000 éléments) ».
     pub fn open(names: Vec<String>, data: &[u8], ends: &[u32]) -> Result<FlipchartReader, JsError> {
         Self::open_inner(&names, data, ends).map_err(|m| JsError::new(&m))
     }
@@ -594,11 +594,11 @@ mod tests {
         let p = format::save_parts(&doc(), &meta()).expect("parts");
         assert_eq!(
             write_container_inner(&p.manifest, &p.ybin, &["a".into()], &[], &[1], b"x"),
-            Err("assets incohérents : 1 empreintes, 0 types, 1 tailles".to_string())
+            Err("fichiers incohérents : 1 empreintes, 0 types, 1 tailles".to_string())
         );
         assert_eq!(
             write_container_inner(&p.manifest, &p.ybin, &[], &[], &[], b"x"),
-            Err("assets incohérents : 0 octets annoncés, 1 reçus".to_string())
+            Err("fichiers incohérents : 0 octets annoncés, 1 reçus".to_string())
         );
     }
 
@@ -686,7 +686,7 @@ mod tests {
         assert_eq!(px, vec![255, 255, 255, 0, 0, 0, 0, 255]);
         assert_eq!(
             image_transparent_inner(&mut px, 3, 1, &t),
-            Err("pixels incohérents (4 × largeur × hauteur octets attendus)".to_string())
+            Err("image incohérente (4 × largeur × hauteur octets attendus)".to_string())
         );
     }
 
