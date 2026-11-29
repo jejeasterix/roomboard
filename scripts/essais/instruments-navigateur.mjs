@@ -746,7 +746,11 @@ try {
   const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
   const sizes = wasm.map((f) => statSync(join(dist ?? DIST, "assets", String(f))).size);
   wasm.forEach((f, k) => lire(`wasm ${f}`, sizes[k]));
-  check(sizes.includes(1465002) && sizes.includes(2809539), "GC9 : modules Wasm identiques à la référence (1 465 002 et 2 809 539 octets)");
+  // Les instruments ne touchent pas crates/ : la taille suit main. On garde la marge d'OH45 (40 Ko sous le plafond H2-13).
+  const main = sizes.find((_, k) => String(wasm[k]).includes("roomboard_wasm_bg"));
+  const formats = sizes.find((_, k) => String(wasm[k]).includes("roomboard_formats_wasm_bg"));
+  check(main !== undefined && main <= 1572864 - 40960, `GC9 : module principal à 40 Ko au moins sous 1,5 Mo (${main} octets)`);
+  check(formats !== undefined && formats <= 3145728, `GC9 : module formats sous 3 Mio (${formats} octets)`);
   const banned = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
   const all = texts.join(" ");
   for (const b of banned) check(!new RegExp(`(?<![\\p{L}])(?:${b.forme})(?![\\p{L}])`, "iu").test(all), `GC6 : le mot « ${b.mot} » n'est pas à l'écran (boîte, barres, Aide)`);
