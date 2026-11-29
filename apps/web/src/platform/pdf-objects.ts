@@ -8,7 +8,7 @@
  * pile) recollés en un tronçon. Dégradés, motifs, détourages, transparences : comptés, jamais rendus (D14).
  */
 import type { Matrix } from "../core/api";
-import { composeMatrix } from "../core/shapes";
+import { applyMatrix, composeMatrix, IDENTITY_MATRIX as IDENTITY } from "../core/shapes";
 
 export interface PdfjsTextItem { readonly str: string; readonly transform: readonly number[]; readonly width: number; readonly height: number; readonly fontName: string }
 export interface PdfjsTextStyle { readonly fontFamily?: string; readonly ascent?: number; readonly descent?: number }
@@ -31,19 +31,19 @@ export interface PdfPath { readonly order: number; readonly subpaths: readonly P
 export interface PdfImage { readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array }
 export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>> }
 
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 /** `first` puis `second` (convention PDF [a b c d e f] : x' = a·x + c·y + e). */
 const then = (first: Matrix, second: Matrix): Matrix => composeMatrix(second, first);
-const at = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const at = applyMatrix;
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const num = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 /** Six nombres finis (un `Array` ou le `Float32Array` de pdf.js 6), sinon null. */
 function matrixOf(v: unknown): Matrix | null {
   if (!(Array.isArray(v) || ArrayBuffer.isView(v))) return null;
-  const a = Array.from(v as ArrayLike<unknown>);
-  if (a.length < 6 || !a.slice(0, 6).every((x) => typeof x === "number" && Number.isFinite(x))) return null;
-  const n = a as number[];
-  return [n[0]!, n[1]!, n[2]!, n[3]!, n[4]!, n[5]!];
+  const n = v as ArrayLike<unknown>;
+  if (!(n.length >= 6)) return null;
+  for (let i = 0; i < 6; i++) if (typeof n[i] !== "number" || !Number.isFinite(n[i])) return null;
+  const m = n as ArrayLike<number>;
+  return [m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!];
 }
 const hexColor = (v: unknown, keep: string): string => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : keep);
 
@@ -419,6 +419,11 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     paths.push({ order: order++, subpaths: subs.map(classify), fill: doFill ? g.fill : null, stroke: doStroke ? g.stroke : null, width: r2(g.lw * sc), fillAlpha: g.fa, strokeAlpha: g.sa });
   };
 
+  /** Passage à la ligne de texte : `Tlm` décalé de (dx, dy), `Tm` repart de là. */
+  const moveLine = (dx: number, dy: number): void => {
+    Tlm = then([1, 0, 0, 1, dx, dy], Tlm);
+    Tm = Tlm;
+  };
   for (let k = 0; k < list.fnArray.length; k++) {
     const fn = list.fnArray[k]!;
     const a = list.argsArray[k] ?? [];
@@ -427,6 +432,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         stack.push({ ...g });
         break;
       case O.restore:
+      case O.formEnd:
         g = stack.pop() ?? g;
         break;
       case O.transform: {
@@ -440,9 +446,6 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         if (m !== null) g.ctm = then(m, g.ctm);
         break;
       }
-      case O.formEnd:
-        g = stack.pop() ?? g;
-        break;
       case O.fillRGB:
         g.fill = hexColor(a[0], g.fill);
         break;
@@ -499,13 +502,11 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         rmode = num(a[0], 0);
         break;
       case O.moveText:
-        Tlm = then([1, 0, 0, 1, num(a[0], 0), num(a[1], 0)], Tlm);
-        Tm = Tlm;
+        moveLine(num(a[0], 0), num(a[1], 0));
         break;
       case O.leadingMoveText:
         leading = -num(a[1], 0);
-        Tlm = then([1, 0, 0, 1, num(a[0], 0), num(a[1], 0)], Tlm);
-        Tm = Tlm;
+        moveLine(num(a[0], 0), num(a[1], 0));
         break;
       case O.textMatrix: {
         // Correction 1 du prototype : pdf.js 6 passe `[Float32Array(6)]`, plus anciennement six nombres.
@@ -517,23 +518,20 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         break;
       }
       case O.nextLine:
-        Tlm = then([1, 0, 0, 1, 0, -leading], Tlm);
-        Tm = Tlm;
+        moveLine(0, -leading);
         break;
       case O.showText:
       case O.showSpaced:
         show(a[0]);
         break;
       case O.nextLineShow:
-        Tlm = then([1, 0, 0, 1, 0, -leading], Tlm);
-        Tm = Tlm;
+        moveLine(0, -leading);
         show(a[0]);
         break;
       case O.nextLineSpacingShow:
         ws = num(a[0], ws);
         cs = num(a[1], cs);
-        Tlm = then([1, 0, 0, 1, 0, -leading], Tlm);
-        Tm = Tlm;
+        moveLine(0, -leading);
         show(a[2]);
         break;
       case O.image:
@@ -700,6 +698,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const last = lines[grp[grp.length - 1]!]!;
       let next = -1;
       let nd = Infinity;
+      const bx = Math.min(...grp.map((k) => lines[k]!.x)); // bord gauche du paragraphe, fixe pendant la recherche
       for (let j = 0; j < lines.length; j++) {
         if (taken.has(j)) continue;
         const n = lines[j]!;
@@ -710,7 +709,6 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
         if (grp.length >= 2) {
           const prev = last.baseline - lines[grp[grp.length - 2]!]!.baseline;
           if (dy > 1.12 * prev + 0.5) continue; // interligne plus grand : nouveau paragraphe
-          const bx = Math.min(...grp.map((k) => lines[k]!.x));
           if (n.x - bx > 0.8 * n.size && last.x - bx < 0.5 * n.size) continue; // retrait de première ligne
         } else if (dy > 1.6 * Math.max(last.size, n.size)) continue;
         const overlap = Math.min(last.x + last.w, n.x + n.w) - Math.max(last.x, n.x);
