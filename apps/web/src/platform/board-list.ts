@@ -4,7 +4,7 @@
  * (`app/board-io.ts`, qui réexporte tout), le Worker ZIP (`zip-worker.ts`) et le lecteur `.olf` (`olf-read.ts`).
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import type { GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
+import type { CellInset, GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
@@ -51,7 +51,8 @@ export interface BoardTableMerge { readonly row: number; readonly col: number; r
 /** OH67 : case d'ancre non vide (texte ou fond) ; `ha`, `va` absents : gauche, haut. */
 export interface BoardTableCell { readonly row: number; readonly col: number; readonly spans: readonly TextSpan[]; readonly fill: string | null; readonly ha?: "center" | "right"; readonly va?: "middle" | "bottom" }
 /** OH67 (DA2) : tableau reconnu d'un PDF ; coin haut gauche par `m`, largeurs, hauteurs et épaisseur en unités de page. */
-export interface BoardTableObject { readonly kind: "table"; readonly m: Matrix; readonly cols: readonly number[]; readonly rows: readonly number[]; readonly color: string; readonly width: number; readonly size: number; readonly merges: readonly BoardTableMerge[]; readonly cells: readonly BoardTableCell[] }
+/** T13 : `inset` = marge gauche et haute du texte de toutes les cases (unités de page) ; absente : TABLE_PADDING. */
+export interface BoardTableObject { readonly kind: "table"; readonly m: Matrix; readonly cols: readonly number[]; readonly rows: readonly number[]; readonly color: string; readonly width: number; readonly size: number; readonly merges: readonly BoardTableMerge[]; readonly cells: readonly BoardTableCell[]; readonly inset?: CellInset }
 
 export type BoardObject =
   | BoardTableObject
@@ -274,9 +275,12 @@ class Cursor {
 }
 
 const TABLE_HA = [undefined, "center", "right"] as const;
+/** T13 : `MAX_INSET` du cœur (`table_look.rs`), recopié (feuille). */
+const TABLE_INSET_MAX = 64;
 const TABLE_VA = [undefined, "middle", "bottom"] as const;
 /** OH67 (DA2) : `15, m×6, r, g, b, épaisseur, taille, nc, largeurs, nr, hauteurs, nf, fusions (ligne, colonne, lignes,
- *  colonnes), nk, cases (ligne, colonne, ha 0-2, va 0-2, aFond, r, g, b, n, segments)`. Segments : forme du code 5,
+ *  colonnes), nk, cases (ligne, colonne, ha 0-2, va 0-2, aFond, r, g, b, n, segments), aMarge 0-1[, gauche, haut]` (T13 :
+ *  marge ajoutée en fin, 0 à TABLE_INSET_MAX). Segments : forme du code 5,
  *  recopiée de `textObject` (D32 : la PR 120 change ce bloc ; à réunir une fois OG91 fusionné). */
 function readTable(c: Cursor): BoardTableObject {
   const at = c.i;
@@ -332,7 +336,11 @@ function readTable(c: Cursor): BoardTableObject {
     }
     cells.push({ row, col, spans, fill, ...(ha !== undefined ? { ha } : {}), ...(va !== undefined ? { va } : {}) });
   }
-  return { kind: "table", m, cols, rows, color, width, size, merges, cells };
+  if (c.int(1) === 0) return { kind: "table", m, cols, rows, color, width, size, merges, cells };
+  const left = c.num();
+  const top = c.num();
+  if (!(left >= 0 && left <= TABLE_INSET_MAX && top >= 0 && top <= TABLE_INSET_MAX)) throw bad(`marge de tableau hors de 0 à ${TABLE_INSET_MAX} à ${c.i - 2}`);
+  return { kind: "table", m, cols, rows, color, width, size, merges, cells, inset: { left, top } };
 }
 
 /** Page en cours de décodage (champs mutables de `BoardListPage`). */
@@ -485,6 +493,8 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         ops.push(a.font === undefined ? -1 : text(a.font));
       }
     }
+    if (o.inset === undefined) ops.push(0);
+    else ops.push(1, o.inset.left, o.inset.top);
   };
   const obj = (o: BoardObject): void => {
     switch (o.kind) {

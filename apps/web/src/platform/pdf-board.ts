@@ -287,6 +287,8 @@ function tableObject(p: PdfPageObjects, t: PdfTable, s: number, seen: Map<string
   return {
     kind: "table", m: [1, 0, 0, 1, r2(t.xs[0]! * s), r2(t.ys[0]! * s)], cols: steps(t.xs), rows: steps(t.ys), color: t.stroke,
     width: r2(Math.max(t.width, 0.5) * s), size: sizes.length === 0 ? r2(EMPTY_TABLE_SIZE * s) : mostFrequent(sizes), merges: t.merges, cells,
+    // T13 : marge du tableau (déjà en unités de page), posée sur toutes ses cases par `placeTable`.
+    ...(t.inset !== null ? { inset: t.inset } : {}),
   };
 }
 

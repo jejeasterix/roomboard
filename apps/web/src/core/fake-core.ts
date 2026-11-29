@@ -79,7 +79,7 @@ import type {
   TextSpan,
   FillData,
 } from "./api";
-import type { BindHit, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
+import type { BindHit, CellInset, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
 import {
   BAD_GROUP_MESSAGE,
   BAD_MEDIA_MESSAGE,
@@ -201,6 +201,8 @@ interface FakeCell {
   readonly va?: "middle" | "bottom";
   readonly border?: TableBorder;
   readonly open?: true;
+  /** OH67 (T13) : marge gauche et haute ; absente : la marge par défaut (jamais écrite). */
+  readonly inset?: CellInset;
 }
 /** Tableau (C10a) : objets repris tels quels d'une étape à l'autre, sauf ceux qu'une commande change. */
 interface FakeTable {
@@ -525,6 +527,13 @@ const LOOK_STYLES: readonly string[] = ["solid", "dashed", "dotted", "none"];
 const MAX_BORDER_WIDTH = 32;
 const MAX_ACCEPT = 64;
 const MAX_LABEL_CHARS = 200;
+/** OH67 (T13), comme `INSET_DEFAULT` et `MAX_INSET` du cœur (`table_look.rs`). */
+const INSET_DEFAULT = 8;
+const MAX_INSET = 64;
+const insetOk = (v: unknown): v is CellInset =>
+  typeof v === "object" && v !== null && [(v as CellInset).left, (v as CellInset).top].every((x) => typeof x === "number" && x >= 0 && x <= MAX_INSET);
+/** Valeur écrite de `inset` (`norm_inset` du cœur) : la marge par défaut ne s'écrit pas. */
+const normInset = (v: CellInset | null): CellInset | undefined => (v === null || (v.left === INSET_DEFAULT && v.top === INSET_DEFAULT) ? undefined : v);
 /** DS1, comme `check` du cœur (`table_look.rs`) : la valeur admise, sinon null (refus avant la recherche du tableau). La
  *  forme (types) est celle de l'adaptateur Wasm (`isCellLookShape`, C1) ; s'y ajoutent les domaines du cœur. */
 function checkedLook(l: unknown): CellLook | null {
@@ -534,6 +543,7 @@ function checkedLook(l: unknown): CellLook | null {
     : l.key === "va" ? LOOK_VA.includes(l.value)
     : l.key === "border" ? l.value === null || (validColor(l.value[0]) && finitePositive(l.value[1]) && l.value[1] <= MAX_BORDER_WIDTH && LOOK_STYLES.includes(l.value[2]))
     : l.key === "open" ? true
+    : l.key === "inset" ? l.value === null || insetOk(l.value)
     : l.value.length <= MAX_ACCEPT && l.value.every((x) => x.trim() !== "" && [...x].length <= MAX_LABEL_CHARS);
   return ok ? l : null;
 }
@@ -556,6 +566,12 @@ function lookCell(cell: FakeCell | undefined, look: Exclude<CellLook, { key: "ac
     const { va: _v, ...rest } = base;
     return v === undefined ? rest : { ...rest, va: v };
   }
+  if (look.key === "inset") {
+    const v = normInset(look.value);
+    if (base.inset?.left === v?.left && base.inset?.top === v?.top) return cell;
+    const { inset: _i, ...rest } = base;
+    return v === undefined ? rest : { ...rest, inset: { left: v.left, top: v.top } };
+  }
   if (look.key === "border") {
     const v = look.value ?? undefined;
     if (sameBorder(base.border, v)) return cell;
@@ -574,13 +590,14 @@ function tableView(t: FakeTable): TableData {
   for (const r of t.rows) {
     for (const c of t.cols) {
       const cell = t.cells.get(cellKey(r.id, c.id));
-      if (cell && (cell.text !== "" || cell.fill !== null || cell.shade !== null || cell.bg !== null || cell.ha !== undefined || cell.va !== undefined || cell.border !== undefined)) {
+      if (cell && (cell.text !== "" || cell.fill !== null || cell.shade !== null || cell.bg !== null || cell.ha !== undefined || cell.va !== undefined || cell.border !== undefined || cell.inset !== undefined)) {
         cells.push({
           row: r.id, col: c.id, text: cell.text, fill: cell.fill, shade: cell.shade, spans: cell.spans,
           ...(cell.bg === null ? {} : { bg: cell.bg }),
           ...(cell.ha === undefined ? {} : { ha: cell.ha }),
           ...(cell.va === undefined ? {} : { va: cell.va }),
           ...(cell.border === undefined ? {} : { border: cell.border }),
+          ...(cell.inset === undefined ? {} : { inset: cell.inset }),
           // Comme la vue du cœur (`cell.open && cell.shade.is_some()`).
           ...(cell.open === true && cell.shade !== null ? { open: true as const } : {}),
         });
@@ -3167,6 +3184,8 @@ function loadTable(v: unknown): FakeTable | null {
       const bg = c["bg"];
       const span = c["span"];
       const s = c["spans"];
+      // OH67 (T13) : la marge est relue (`read_inset` du cœur) ; `ha`, `va`, `border`, `open` ne le sont pas (constat).
+      const inset = c["inset"];
       // C7b : segments lisibles normalisés ; JSON d'avant C7b ou segments illisibles : un segment (R16).
       const spans = Array.isArray(s) && validSpans(text, s as TextSpan[]) ? normalSpans(s as TextSpan[]) : plainSpans(text);
       cells.set(k, {
@@ -3176,6 +3195,7 @@ function loadTable(v: unknown): FakeTable | null {
         shade: typeof shade === "string" && validColor(shade) ? shade : null,
         bg: typeof bg === "string" && isAssetId(bg) ? bg : null,
         span: Array.isArray(span) && span.length === 2 && typeof span[0] === "string" && typeof span[1] === "string" ? [span[0], span[1]] : null,
+        ...(insetOk(inset) ? { inset: { left: inset.left, top: inset.top } } : {}),
       });
     }
   }

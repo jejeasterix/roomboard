@@ -188,6 +188,21 @@ describe("board-list : tableau (OH67, D17, D31, D32, DA2)", () => {
     expect(Array.from(d.ops.slice(0, 2))).toEqual([BOARD_OP.page, BOARD_TABLE_OP]);
     expect(d.texts).toEqual(["Gaz\n", "Helvetica", "froid", "8"]);
   });
+  it("OH67 T13 : marge du tableau en fin d'objet (aMarge, gauche, haut) ; absente : un 0 ; hors de 0 à 64 : refusée", () => {
+    const withInset: BoardObject = { ...TABLE, inset: { left: 9.5, top: 16.25 } } as BoardObject;
+    const pages: BoardListPage[] = [{ background: null, objects: [withInset] }];
+    const d = encodeBoardList(pages);
+    expect(decodeBoardList(d.ops, d.texts)).toStrictEqual(pages);
+    expect(Array.from(d.ops.slice(-3))).toEqual([1, 9.5, 16.25]);
+    const plain = flow();
+    expect(plain.ops[plain.ops.length - 1]).toBe(0);
+    expect(decodeBoardList(plain.ops, plain.texts)[0]!.objects[0]).not.toHaveProperty("inset");
+    for (const v of [-0.5, 64.5]) {
+      const bad = Float32Array.from(d.ops);
+      bad[bad.length - 1] = v;
+      expect(() => decodeBoardList(bad, d.texts)).toThrow(/marge de tableau/);
+    }
+  });
   it("OH67 : un tableau compte une feuille dans le budget d'objets", () => {
     const d = encodeBoardList([{ background: null, objects: [TABLE, TABLE] }]);
     expect(() => decodeBoardList(d.ops, d.texts, 1)).toThrow(BOARD_OBJECTS_MESSAGE);

@@ -10,7 +10,7 @@
  * partie, rend le tableau douteux. Points PDF, repère haut-gauche ; la garde compare en unités de page. Pur : aucun DOM ; joué dans
  * le Worker d'extraction et en processus par la CLI.
  */
-import { PAGE_WIDTH, TABLE_MAX_LINES } from "../core/api";
+import { PAGE_WIDTH, TABLE_MAX_LINES, type CellInset } from "../core/api";
 import { applyMatrix } from "../core/shapes";
 import { TABLE_PADDING } from "../engine/table-geom";
 import { TEXT_LINE_HEIGHT } from "../engine/text-layout";
@@ -28,12 +28,18 @@ export const MIN_CELL = 4;
 export const MAX_TABLE_SEGMENTS = 5000;
 /** D28 : écart admis entre le texte du PDF et sa place dans la case = TABLE_FIDELITY × taille du texte, FIDELITY_MIN au
  *  moins (unités de page). Repli par pas, le plancher descendant avec le seuil : (0,35 ; 6) → (0,25 ; 4) → (0,15 ; 2) →
- *  (0 ; 0), ce dernier pas redonnant la sortie d'aujourd'hui (un plancher fixe garderait convertis les petits textes
- *  décalés). Valeur retenue par la mesure S5 (docs/essais/oh67-tableaux-pdf.md, T12) : (0,15 ; 2). Tout l'écart de SSIM
- *  y venait du texte des cases, posé à la marge fixe TABLE_PADDING : LibreOffice Writer pose le sien ≈ 1 unité plus à
- *  droite et ≈ 6 à 8 plus bas, Impress ≈ 9 plus à droite ; au pas (0,25 ; 4), ces tableaux restaient convertis. */
-export const TABLE_FIDELITY = 0.15;
-export const FIDELITY_MIN = 2;
+ *  (0 ; 0). T12 : tout l'écart de SSIM venait du texte des cases, posé à la marge fixe TABLE_PADDING (Writer ≈ 1,4 unité
+ *  plus à droite et ≈ 8 plus bas, Impress ≈ 9 plus à droite). T13 : la case porte la marge du tableau (`PdfTable.inset`,
+ *  clé `inset` du cœur), qui absorbe ce décalage commun ; la garde ne mesure plus que l'écart d'une case à la place
+ *  commune (≤ 0,7 unité sur le corpus). Pas remonté à (0,25 ; 4) : cinq fois cet écart, de quoi garder les arrondis par
+ *  case d'autres producteurs, tandis qu'une case posée à part (retrait, marge propre) rend le tableau douteux. */
+export const TABLE_FIDELITY = 0.25;
+export const FIDELITY_MIN = 4;
+/** T13 : marge retenue (gauche et haute) au plus, unités de page (3 × TABLE_PADDING). Writer (0,1 cm ≈ 9,4 et ≈ 16),
+ *  Impress (0,25 cm ≈ 17,2 et ≈ 15) et pdf-lib (3 pt ≈ 6,6) y tiennent ; au-delà, c'est une mise en page à la main
+ *  (`pdfDiapos` p. 4, texte à 12 pt du bord : ≈ 29 et ≈ 55), que S4 et le cadrage (H3, l. 165) gardent en traits : ce côté
+ *  reprend TABLE_PADDING et la garde tranche comme avant. */
+export const INSET_MAX = 24;
 /** `TEXT_TOP` de `pdf-board.ts:41`, recopié : `pdf-board` importe ce module (cycle évité) ; l'égalité est testée. */
 export const CELL_TEXT_TOP = 0.76;
 /** D3 : un rectangle plein dont un côté fait au plus 3 pt est un filet. */
@@ -63,6 +69,9 @@ export interface PdfTable {
   readonly stroke: string;
   /** Épaisseur du trait, points PDF. */
   readonly width: number;
+  /** T13 : marge gauche et haute du texte, unités de page, une par tableau (médiane des cases au début et en haut,
+   *  bornée à 0 et INSET_MAX, au centième) ; null : TABLE_PADDING des deux côtés (rien à poser). */
+  readonly inset: CellInset | null;
 }
 export interface PdfTables {
   readonly tables: readonly PdfTable[];
@@ -335,24 +344,43 @@ function zonesOf(nr: number, nc: number, hEdge: readonly (readonly Edge[])[], vE
   return { anchor, zones, merges };
 }
 
-/** D28 : chaque ligne de la case, posée par RoomBoard (marge TABLE_PADDING, première ligne de base à haut de cadre +
- *  CELL_TEXT_TOP × taille, lignes suivantes à TEXT_LINE_HEIGHT × taille, `ha` et `va` appliqués comme `cellTextFrame`),
- *  reste à TABLE_FIDELITY × taille près (FIDELITY_MIN au moins) de sa place dans le PDF, en unités de page (échelle `s`).
- *  `lines` : tronçons visibles par ligne, taille lue sur la première. */
-function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number): boolean {
+/** D28, T13 : chaque ligne de la case, posée par RoomBoard (marge gauche et haute `inset`, TABLE_PADDING à droite et en
+ *  bas, première ligne de base à haut de cadre + CELL_TEXT_TOP × taille, lignes suivantes à TEXT_LINE_HEIGHT × taille,
+ *  `ha` et `va` appliqués comme `cellTextFrame` et `cellInnerBox`), reste à TABLE_FIDELITY × taille près (FIDELITY_MIN
+ *  au moins) de sa place dans le PDF, en unités de page (échelle `s`). `lines` : tronçons visibles par ligne, taille lue
+ *  sur la première. */
+function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number, inset: CellInset): boolean {
   const size = Math.max(...lines[0]!.map((t) => t.size)) * s;
   const [left, top, right, bottom] = rect.map((v) => v * s) as [number, number, number, number];
   const pad = TABLE_PADDING;
   const step = size * TEXT_LINE_HEIGHT;
-  const free = Math.max(0, bottom - top - 2 * pad - lines.length * step);
-  const base = top + pad + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
+  const free = Math.max(0, bottom - top - inset.top - pad - lines.length * step);
+  const base = top + inset.top + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
   const tol = tolOf(size);
   return lines.every((ts, i) => {
     const x = Math.min(...ts.map((t) => t.x)) * s;
     const w = Math.max(...ts.map((t) => t.x + t.w)) * s - x;
-    const wantX = ha === "right" ? right - pad - w : ha === "center" ? left + pad + (right - left - 2 * pad - w) / 2 : left + pad;
+    const wantX = ha === "right" ? right - pad - w : ha === "center" ? left + inset.left + (right - left - inset.left - pad - w) / 2 : left + inset.left;
     return Math.abs(x - wantX) <= tol && Math.abs(ts[0]!.baseline * s - (base + i * step)) <= tol;
   });
+}
+
+/** T13 : marge d'un tableau, unités de page : médiane, sur les cases au début (gauche) puis en haut, de l'écart entre le
+ *  bord de case et le début du texte, puis entre le haut de case et la première ligne de base moins CELL_TEXT_TOP ×
+ *  taille ; 0 au moins, au centième ; aucune telle case, ou au-delà d'INSET_MAX : TABLE_PADDING (sortie d'avant, la
+ *  garde tranche) ; égale à TABLE_PADDING des deux côtés : null. Une seule valeur par tableau : une ligne ajoutée garde l'aspect de ses voisines. */
+function insetOf(read: readonly { readonly vis: readonly (readonly PdfTextItem[])[]; readonly rect: Box; readonly ha?: string; readonly va?: string }[], s: number): CellInset | null {
+  const lefts = read.filter((c) => c.ha === undefined).map((c) => (Math.min(...c.vis.flat().map((t) => t.x)) - c.rect[0]) * s);
+  const tops = read.filter((c) => c.va === undefined).map((c) => {
+    const size = Math.max(...c.vis[0]!.map((t) => t.size)) * s;
+    return (c.vis[0]![0]!.baseline - c.rect[1]) * s - CELL_TEXT_TOP * size;
+  });
+  const keep = (v: readonly number[]): number => {
+    const m = median(v);
+    return v.length === 0 || m > INSET_MAX ? TABLE_PADDING : Math.round(Math.max(0, m) * 100) / 100;
+  };
+  const inset = { left: keep(lefts), top: keep(tops) };
+  return inset.left === TABLE_PADDING && inset.top === TABLE_PADDING ? null : inset;
 }
 
 interface Found { readonly table: PdfTable; readonly units: readonly number[]; readonly items: readonly number[] }
@@ -485,6 +513,8 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], i
   const medTop = median([...boxes].map(([key, b]) => b[1] - rectOf(key)[1]));
   const s = PAGE_WIDTH / p.w;
   const cells: PdfTableCell[] = [];
+  // T13 : alignements lus d'abord, puis la marge du tableau (`insetOf`), puis la garde de chaque case avec cette marge.
+  const read: { readonly vis: readonly (readonly PdfTextItem[])[]; readonly rect: Box; readonly ha?: "center" | "right"; readonly va?: "middle" | "bottom" }[] = [];
   for (const key of keys) {
     const ls = linesOf.get(key)!;
     if (ls.length === 0 && !fill.has(key)) continue; // blancs seuls : consommés, aucune case
@@ -509,12 +539,15 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], i
       const v = freeV > tol ? alignOn(tb[1] - rect[1], rect[3] - tb[3], rect[3] - rect[1], medTop) : null;
       ha = h === "center" ? "center" : h === "end" ? "right" : undefined;
       va = v === "center" ? "middle" : v === "end" ? "bottom" : undefined;
-      if (!faithful(vis, rect, ha, va, s)) return null;
+      read.push({ vis, rect, ...(ha !== undefined ? { ha } : {}), ...(va !== undefined ? { va } : {}) });
     }
     cells.push({ row: Math.floor(key / nc), col: key % nc, lines: ls, fill: fill.get(key) ?? null, ...(ha !== undefined ? { ha } : {}), ...(va !== undefined ? { va } : {}) });
   }
+  const inset = insetOf(read, s);
+  const guard = inset ?? { left: TABLE_PADDING, top: TABLE_PADDING };
+  if (!read.every((c) => faithful(c.vis, c.rect, c.ha, c.va, s, guard))) return null;
   const order = Math.min(...[...used].map((k) => cand.units[k]!.order));
-  return { table: { order, xs, ys, merges: z.merges, cells, stroke: first.color, width: first.width }, units: [...used], items: taken };
+  return { table: { order, xs, ys, merges: z.merges, cells, stroke: first.color, width: first.width, inset }, units: [...used], items: taken };
 }
 
 /** Tableaux nets de la page et ce qu'ils consomment (DA1) ; aucun : `NO_PDF_TABLES`. */

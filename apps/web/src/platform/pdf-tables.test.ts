@@ -5,7 +5,7 @@ import { PAGE_WIDTH } from "../core/api";
 import { TABLE_PADDING } from "../engine/table-geom";
 import { TEXT_TOP } from "./pdf-board";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextItem } from "./pdf-objects";
-import { alignOn, CELL_TEXT_TOP, FIDELITY_MIN, findPdfTables, MAX_TABLE_SEGMENTS, NO_PDF_TABLES, TABLE_FIDELITY, type PdfTable } from "./pdf-tables";
+import { alignOn, CELL_TEXT_TOP, FIDELITY_MIN, findPdfTables, INSET_MAX, MAX_TABLE_SEGMENTS, NO_PDF_TABLES, TABLE_FIDELITY, type PdfTable } from "./pdf-tables";
 
 const SIZE = 12;
 /** Tronçon : 0,5 × taille par caractère, boîte de 1,1 × taille dont 0,9 au-dessus de la ligne de base. */
@@ -196,12 +196,14 @@ describe("OH67 : reconnaissance des tableaux (D2 à D8, D10, D12, D13, D28)", ()
     const d = grid(85, 113, [207, 207, 207], [57, 57, 57]);
     none(page([word("Gaz", 85 + 12, 113 + 38, { size: 20 })], d.paths, { w: 792, h: 445.5 }));
   });
-  it("D28 : marge d'Impress (0,25 cm, 18 pt sur 793) : tableau si l'écart tient sous TABLE_FIDELITY × taille", () => {
+  it("D28, T13 : marge d'Impress (0,25 cm, 18 pt sur 793) : tableau, marge gauche du tableau à 7,09 pt", () => {
     const s = 1920 / 793;
     const d = grid(85, 113, [200, 200], [40, 40]);
     const baseline = 113 + (TABLE_PADDING + CELL_TEXT_TOP * 18 * s) / s;
-    const found = findPdfTables(page([word("Gaz", 85 + 7.09, baseline, { size: 18 })], d.paths, { w: 793, h: 446 })).tables.length === 1;
-    expect(found).toBe(Math.abs(7.09 * s - TABLE_PADDING) <= Math.max(FIDELITY_MIN, TABLE_FIDELITY * 18 * s));
+    // T13 : la marge du tableau prend l'écart d'Impress ; le texte se pose à sa place.
+    const found = findPdfTables(page([word("Gaz", 85 + 7.09, baseline, { size: 18 })], d.paths, { w: 793, h: 446 })).tables;
+    expect(found).toHaveLength(1);
+    expect(found[0]!.inset?.left).toBeCloseTo(7.09 * s, 1);
   });
   it("lot B (D7) : fusion de 2 colonnes et de 2 lignes → merges en rangs, texte de chaque zone à son ancre", () => {
     const g = grid(72, 100, [100, 100, 100, 100], [24, 24, 24, 24], (axis, line, k) => (axis === "v" && line === 2 && k === 0) || (axis === "h" && line === 2 && k === 0));
@@ -381,46 +383,59 @@ describe("OH67 : pdf.js réel sur pdfTableaux et pdfDiapos (D26)", () => {
   });
 });
 
-/** T12 (D28, mesure S5, docs/essais/oh67-tableaux-pdf.md) : le texte d'une case RoomBoard est posé à TABLE_PADDING du bord,
- *  première ligne de base à TABLE_PADDING + CELL_TEXT_TOP × taille du haut. Mesuré sur le corpus LibreOffice : tout
- *  l'écart de SSIM vient du texte des cases (intérieur des cases remplacé par l'avant : SSIM de l'avant retrouvé ; traits,
- *  fonds et hors tableau : ±0,00004), décalage qui ne se corrige pas sans une marge par tableau dans le cœur. Le repli
- *  rend donc douteux les tableaux de Writer (base à 0,1 cm + 0,905 × taille, non à 3 pt + 0,76 × taille comme `inCell`) et
- *  d'Impress, et son plancher descend avec le seuil (un plancher fixe garderait convertis les petits textes décalés). */
-describe("OH67 T12 : garde de fidélité au pas retenu", () => {
+/** T12 (D28, mesure S5, docs/essais/oh67-tableaux-pdf.md) : tout l'écart de SSIM venait du texte des cases, posé à la marge
+ *  fixe TABLE_PADDING. T13 : le tableau porte la marge mesurée (`inset`, médiane des cases au début et en haut) et la
+ *  garde compare avec elle : Writer (base à 0,1 cm + 0,905 × taille) et Impress (0,25 cm) gardent leur tableau, texte à sa
+ *  place ; une case posée à part de ses voisines rend le tableau douteux ; une marge au-delà d'INSET_MAX aussi. */
+describe("OH67 T13 : garde de fidélité avec la marge du tableau", () => {
   const A4 = [595.28, 841.89] as const;
   /** Diapo d'Impress (28 × 15,75 cm). */
   const DIAPO = [793.7, 446.46] as const;
   const cm = (v: number): number => (v / 2.54) * 72;
-  /** Grille de 2 × 2 cases, un mot par case, à (dx, dy) unités de page de la place où RoomBoard poserait le texte. */
-  const shifted = (size: number, [w, h]: readonly [number, number], dx: number, dy: number): PdfPageObjects => {
+  /** Grille de 2 × 2 cases, un mot par case, à (dx, dy) unités de page de la place où RoomBoard poserait le texte sans
+   *  marge ; `off(r, c)` : écart propre à une case, ajouté en x. */
+  const shifted = (size: number, [w, h]: readonly [number, number], dx: number, dy: number, off: (r: number, c: number) => number = () => 0): PdfPageObjects => {
     const s = PAGE_WIDTH / w;
     const g = grid(50, 100, [150, 150], [6 * size, 6 * size]);
-    const items = [0, 1].flatMap((r) => [0, 1].map((c) => word("Ab", g.xs[c]! + (TABLE_PADDING + dx) / s, g.ys[r]! + (TABLE_PADDING + CELL_TEXT_TOP * size * s + dy) / s, { size })));
+    const items = [0, 1].flatMap((r) => [0, 1].map((c) => word("Ab", g.xs[c]! + (TABLE_PADDING + dx + off(r, c)) / s, g.ys[r]! + (TABLE_PADDING + CELL_TEXT_TOP * size * s + dy) / s, { size })));
     return page(items, g.paths, { w, h });
   };
+  const one = (p: PdfPageObjects): PdfTable => {
+    const f = findPdfTables(p);
+    expect(f.tables).toHaveLength(1);
+    return f.tables[0]!;
+  };
 
-  it("un texte posé exactement où RoomBoard le pose garde son tableau", () => {
-    expect(findPdfTables(shifted(11, A4, 0, 0)).tables).toHaveLength(1);
+  it("un texte posé exactement où RoomBoard le pose garde son tableau, sans marge (null : rien à poser)", () => {
+    expect(one(shifted(11, A4, 0, 0)).inset).toBeNull();
   });
 
-  it("le tableau de Writer revient en traits : marges de 0,1 cm, ligne de base à 0,1 cm + jambage haut (0,905 × taille)", () => {
+  it("Writer : marges de 0,1 cm, ligne de base à 0,1 cm + jambage haut (0,905 × taille) : tableau, marge mesurée", () => {
     const s = PAGE_WIDTH / A4[0];
     const dx = cm(0.1) * s - TABLE_PADDING; // ≈ 1,1 unité
     const dy = (cm(0.1) + 0.905 * 11) * s - (TABLE_PADDING + CELL_TEXT_TOP * 11 * s); // ≈ 6,3 unités ; mesuré 7,2 à 7,9
-    expect(dy).toBeGreaterThan(6);
-    none(shifted(11, A4, dx, dy));
+    expect(dy).toBeGreaterThan(FIDELITY_MIN);
+    const t = one(shifted(11, A4, dx, dy));
+    expect(t.inset?.left).toBeCloseTo(TABLE_PADDING + dx, 1);
+    expect(t.inset?.top).toBeCloseTo(TABLE_PADDING + dy, 1);
   });
 
-  it("le tableau d'Impress revient en traits : marge gauche de 0,25 cm, texte de 18 pt", () => {
+  it("Impress : marge gauche de 0,25 cm, texte de 18 pt : tableau, marge gauche mesurée", () => {
     const dx = cm(0.25) * (PAGE_WIDTH / DIAPO[0]) - TABLE_PADDING; // ≈ 9,2 unités ; mesuré 9,4 sur diapo-tableau.pdf
-    none(shifted(18, DIAPO, dx, 0));
+    expect(dx).toBeGreaterThan(FIDELITY_MIN);
+    const t = one(shifted(18, DIAPO, dx, 0));
+    expect(t.inset).toEqual({ left: expect.closeTo(TABLE_PADDING + dx, 1), top: expect.closeTo(TABLE_PADDING, 1) });
   });
 
-  it("le plancher descend avec le seuil : un texte de 6 pt décalé de 4 unités rend le tableau douteux", () => {
-    // 6 pt sur A4 ≈ 19,4 unités : à l'ancien plancher (6), 4 unités passaient quel que soit TABLE_FIDELITY.
-    expect(FIDELITY_MIN).toBeLessThan(4);
-    expect(TABLE_FIDELITY * 6 * (PAGE_WIDTH / A4[0])).toBeLessThan(4);
-    none(shifted(6, A4, 0, 4));
+  it("une case posée à part de la marge commune rend le tableau douteux ; en deçà de la tolérance, le tableau reste", () => {
+    const s = PAGE_WIDTH / A4[0];
+    const tol = Math.max(FIDELITY_MIN, TABLE_FIDELITY * 11 * s);
+    none(shifted(11, A4, 3, 7, (r, c) => (r === 1 && c === 1 ? tol + 0.5 : 0)));
+    expect(one(shifted(11, A4, 3, 7, (r, c) => (r === 1 && c === 1 ? tol - 0.5 : 0))).inset?.left).toBeCloseTo(TABLE_PADDING + 3, 1);
+  });
+
+  it("une marge au-delà d'INSET_MAX (mise en page à la main) : douteux", () => {
+    none(shifted(11, A4, INSET_MAX - TABLE_PADDING + 2, 0));
+    expect(one(shifted(11, A4, INSET_MAX - TABLE_PADDING - 2, 0)).inset?.left).toBeCloseTo(INSET_MAX - 2, 1);
   });
 });

@@ -7,7 +7,7 @@
  * (`layoutRich`, B1) ; sur une ancre de plusieurs lignes, la dernière ligne porte le reste (F7). Tailles par défaut en
  * unités de page (T4) ; la largeur de page se lit sur la page, jamais ici.
  */
-import type { Bounds, CellLink, CoreDocument, ElementView, HAlign, Matrix, TableAxis, TableBorder, TableData, TableElement, TextSpan, VAlign } from "../core/api";
+import type { Bounds, CellInset, CellLink, CoreDocument, ElementView, HAlign, Matrix, TableAxis, TableBorder, TableData, TableElement, TextSpan, VAlign } from "../core/api";
 import { plainSpans } from "../core/rich-text";
 import { applyMatrix, invertMatrix } from "../core/shapes";
 import { textAlignOf } from "../core/look";
@@ -281,14 +281,27 @@ export function step(t: TableData, c: Cell, move: NavMove): Cell | "add-row" | n
   return here.r1 + 1 < t.rows.length ? toAnchor((here.r1 + 1) * cols + here.c0) : null;
 }
 
-/** Largeur du texte dans une colonne de `colWidth` : moins les deux marges, 1 au moins. */
-const innerWidth = (colWidth: number): number => Math.max(1, colWidth - 2 * TABLE_PADDING);
+/** OH67 (T13) : marge par défaut des deux côtés réglables. */
+const NO_INSET: CellInset = { left: TABLE_PADDING, top: TABLE_PADDING };
+/** Marge gauche et haute du texte de la case `c` (de son ancre) ; absente : TABLE_PADDING. Droite et bas restent
+ *  TABLE_PADDING : une marge symétrique ferait grandir les lignes au-delà des hauteurs d'un PDF importé. */
+export function cellInset(t: TableData, c: Cell): CellInset {
+  const a = anchorOf(t, c);
+  const rowId = t.rows[a.row]?.id;
+  const colId = t.cols[a.col]?.id;
+  return t.cells.find((x) => x.row === rowId && x.col === colId)?.inset ?? NO_INSET;
+}
 
-/** Zone intérieure d'une cellule (de sa zone), repère local du tableau : coin après la marge, largeur et hauteur moins les marges. */
+/** Largeur du texte dans une colonne de `colWidth` : moins la marge gauche et TABLE_PADDING à droite, 1 au moins. */
+const innerWidth = (colWidth: number, left = TABLE_PADDING): number => Math.max(1, colWidth - left - TABLE_PADDING);
+
+/** Zone intérieure d'une cellule (de sa zone), repère local du tableau : coin après la marge gauche et haute (`cellInset`),
+ *  largeur et hauteur moins ces marges et TABLE_PADDING à droite et en bas. */
 export interface CellBox { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 export function cellInnerBox(t: TableData, c: Cell): CellBox {
   const r = cellRect(t, c);
-  return { x: r.x0 + TABLE_PADDING, y: r.y0 + TABLE_PADDING, w: innerWidth(r.x1 - r.x0), h: Math.max(0, r.y1 - r.y0 - 2 * TABLE_PADDING) };
+  const i = cellInset(t, c);
+  return { x: r.x0 + i.left, y: r.y0 + i.top, w: innerWidth(r.x1 - r.x0, i.left), h: Math.max(0, r.y1 - r.y0 - i.top - TABLE_PADDING) };
 }
 
 /** Réglages d'une case (DS1) ; absents : gauche, haut, trait du tableau, fermé. */
@@ -309,9 +322,10 @@ export function cellTextFrame(t: TableData, cell: Cell, textHeight: number): Cel
   return { x: box.x, y: box.y + dy, w: box.w, h: box.h - dy, ha: look.ha };
 }
 
-/** Hauteur exigée par les segments `spans` (C7b, R17) dans une colonne de `colWidth` (T5, B1) : lignes du dessin + deux marges. */
-export function cellHeight(spans: readonly TextSpan[], size: number, colWidth: number, measure: Measure): number {
-  return richBoxHeight(layoutRich(spans, { size }, innerWidth(colWidth), measure)) + 2 * TABLE_PADDING;
+/** Hauteur exigée par les segments `spans` (C7b, R17) dans une colonne de `colWidth` (T5, B1) : marge haute + lignes du
+ *  dessin + TABLE_PADDING en bas (OH67, T13 : la marge haute compte une fois, la marge du bas reste TABLE_PADDING). */
+export function cellHeight(spans: readonly TextSpan[], size: number, colWidth: number, measure: Measure, inset: CellInset = NO_INSET): number {
+  return richBoxHeight(layoutRich(spans, { size }, innerWidth(colWidth, inset.left), measure)) + inset.top + TABLE_PADDING;
 }
 
 /** Hauteur exigée de chaque ligne aux largeurs `colWidths` (Uniformiser T11, import F21) ; cellule vide : une ligne de
@@ -329,12 +343,12 @@ export function rowHeightsFor(t: TableData, colWidths: readonly number[], measur
       if (z !== undefined && (z.r0 !== r || z.c0 !== c)) return;
       if (z !== undefined && z.r1 > z.r0) return;
       const w = z === undefined ? (colWidths[c] ?? col.width) : width(z.c0, z.c1);
-      h = Math.max(h, cellHeight(spans(r, c), t.size, w, measure));
+      h = Math.max(h, cellHeight(spans(r, c), t.size, w, measure, cellInset(t, { row: r, col: c })));
     });
     return h > 0 ? h : empty;
   });
   for (const z of zones.filter((x) => x.r1 > x.r0).sort((a, b) => a.r1 - b.r1)) {
-    const need = cellHeight(spans(z.r0, z.c0), t.size, width(z.c0, z.c1), measure);
+    const need = cellHeight(spans(z.r0, z.c0), t.size, width(z.c0, z.c1), measure, cellInset(t, { row: z.r0, col: z.c0 }));
     const above = sum(heights.slice(z.r0, z.r1));
     heights[z.r1] = Math.max(heights[z.r1] ?? 0, need - above);
   }
@@ -475,21 +489,23 @@ export const FIT_MAX_WIDTH = 4 * TABLE_COL_WIDTH;
 const NO_WRAP = 1e9;
 
 /** Largeur naturelle d'une colonne (D14) : ligne de texte la plus longue sans retour automatique, sur les ancres d'une
- *  seule colonne (une zone de plusieurs colonnes et une cellule couverte sont ignorées), plus deux marges. */
+ *  seule colonne (une zone de plusieurs colonnes et une cellule couverte sont ignorées), plus sa marge gauche (OH67,
+ *  `cellInset`) et TABLE_PADDING à droite. */
 export function naturalWidth(t: TableData, col: number, measure: Measure): number {
   const k = t.cols[col];
   if (k === undefined) return 2 * TABLE_PADDING;
   const zones = mergeRanges(t);
-  let w = 0;
+  let w = TABLE_PADDING;
   t.rows.forEach((_, i) => {
     const z = zones.find((x) => inRange(x, { row: i, col }));
     if (z !== undefined && (z.c0 !== z.c1 || z.r0 !== i)) return;
+    const left = cellInset(t, { row: i, col }).left;
     for (const line of layoutRich(shownSpans(t, { row: i, col }), { size: t.size }, NO_WRAP, measure)) {
       const last = line.segments[line.segments.length - 1];
-      if (last !== undefined) w = Math.max(w, last.x + last.width);
+      if (last !== undefined) w = Math.max(w, left + last.x + last.width);
     }
   });
-  return w + 2 * TABLE_PADDING;
+  return w + TABLE_PADDING;
 }
 
 export const REORDER_REFUSED = "Une cellule fusionnée empêche ce déplacement.";

@@ -405,6 +405,10 @@ async function placeTable(ctx: Ctx, o: BoardTable): Promise<string[]> {
       if (c.va !== undefined) ctx.draft.apply({ type: "SetTableLook", id: tid, from: at, to: at, look: { key: "va", value: c.va } });
       if (c.fill !== null) ctx.draft.apply({ type: "SetTableFill", id: tid, ...at, fill: c.fill });
     }
+    // T13 : une marge pour tout le tableau (une SetTableLook), cases vides comprises : le texte se pose à sa place du PDF.
+    if (o.inset !== undefined) {
+      ctx.draft.apply({ type: "SetTableLook", id: tid, from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! }, look: { key: "inset", value: o.inset } });
+    }
     if (Math.abs(o.width - TABLE_LINE_WIDTH) > BORDER_DIFF) {
       ctx.draft.apply({ type: "SetTableLook", id: tid, from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! }, look: { key: "border", value: [o.color, Math.min(32, o.width), "solid"] as const } });
     }

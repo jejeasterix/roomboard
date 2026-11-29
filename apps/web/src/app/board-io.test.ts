@@ -689,6 +689,22 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
     expect(r.doc.canUndo()).toBe(false);
     expect(r.warnings).toEqual([]);
   });
+  it("OH67 T13 : marge du tableau posée par une SetTableLook sur tout le tableau, relue sur toutes les cases ; sans marge : aucune", async () => {
+    const log: Command[] = [];
+    const inset = { left: 9.5, top: 16.25 };
+    const r = await buildBoardDocument(recording(log), onePage([{ ...TABLE, inset }]), new Map(), deps());
+    const el = tableIn(r.doc)!;
+    const t = el.table;
+    expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "inset")).toEqual([
+      { type: "SetTableLook", id: el.id, from: { row: t.rows[0]!.id, col: t.cols[0]!.id }, to: { row: t.rows[1]!.id, col: t.cols[2]!.id }, look: { key: "inset", value: inset } },
+    ]);
+    // Copie sans historique (saveParts puis loadParts du faux cœur) : la marge est relue, cases vides comprises.
+    expect(t.cells.map((c) => c.inset)).toEqual(Array(6).fill(inset));
+    expect(t.rows.map((x) => x.height)).toEqual([40, 50]);
+    const plainLog: Command[] = [];
+    await buildBoardDocument(recording(plainLog), onePage([TABLE]), new Map(), deps());
+    expect(plainLog.some((c) => c.type === "SetTableLook" && c.look.key === "inset")).toBe(false);
+  });
   it("OH67 D14 : trait de 2,35 (0,75 pt d'un A4) : bordure [couleur, 2,35, solid] sur les cases ; fusion passée à ImportTable", async () => {
     const log: Command[] = [];
     const r = await buildBoardDocument(recording(log), onePage([{ ...TABLE, width: 2.35, merges: [{ row: 0, col: 1, rows: 1, cols: 2 }] }]), new Map(), deps());
