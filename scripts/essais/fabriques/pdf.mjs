@@ -42,3 +42,147 @@ export async function readLibs(web, { worker = false } = {}) {
   const { PDFDocument, PDFName, PDFDict, PDFStream } = web("pdf-lib");
   return { pdfjs, PDFDocument, PDFName, PDFDict, PDFStream, standardFontDataUrl: pathToFileURL(join(dirname(web.resolve("pdfjs-dist/package.json")), "standard_fonts") + sep).href };
 }
+// ---- OG99 (cadrage og99-pdf-modifiable, D27) : contenu de fabriquer.py d'OG58, fabriqué par pdf-lib, aucun PDF suivi ----
+
+/** `#rrggbb` → couleur pdf-lib. */
+const hex = (lib, c) => {
+  const n = parseInt(c.slice(1), 16);
+  return lib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+};
+
+/** Mise en page de `pdfDiapos` (points PDF, repère haut-gauche, comme diapos.fodp d'OG58 : 28 × 15,75 cm) ; les essais
+ *  y lisent où toucher (S1, D29). */
+export const DIAPOS = Object.freeze({
+  w: 792,
+  h: 445.5,
+  title: Object.freeze({ x: 42, top: 28, size: 36 }),
+  rect: Object.freeze({ x: 57, top: 113, w: 198, h: 99 }),
+  ellipse: Object.freeze({ cx: 595, cy: 162.5, rx: 99, ry: 49.5 }),
+  arrow: Object.freeze({ x0: 264, x1: 440, y: 162.5, tip: 14 }),
+  star: Object.freeze({ cx: 396, cy: 330, r: 70 }),
+  photo: Object.freeze({ x: 42, top: 99, w: 340, h: 255 }),
+});
+
+/**
+ * Quatre diapositives 792 × 445,5 : 1. titre (Helvetica-Bold 40, #1f3864), trois puces (24), une ligne verte (#2e7d32) ;
+ * 2. « Schéma du cycle », rectangle #4472c4 bordé #1f3864, ellipse #ed7d31, flèche #c00000 (trait puis pointe pleine
+ * de même couleur), étoile remplie #4472c4 ; 3. « Photo et légende », la photo `png` (340 × 255), deux légendes et une
+ * note en italique vert ; 4. « Tableau des échanges », tableau 3 × 3 en traits fins.
+ */
+export async function pdfDiapos(lib, png) {
+  const d = await lib.PDFDocument.create();
+  const regular = await d.embedFont(lib.StandardFonts.Helvetica);
+  const bold = await d.embedFont(lib.StandardFonts.HelveticaBold);
+  const oblique = await d.embedFont(lib.StandardFonts.HelveticaOblique);
+  const { w, h } = DIAPOS;
+  // y de pdf-lib : ligne de base ; `top` : haut du texte depuis le haut de la page (ligne de base à top + size).
+  const text = (page, s, x, top, size, font, color) => page.drawText(s, { x, y: h - top - size, size, font, color: hex(lib, color) });
+  const title = (page, s) => text(page, s, DIAPOS.title.x, DIAPOS.title.top, DIAPOS.title.size, bold, "#1f3864");
+
+  const p1 = d.addPage([w, h]);
+  text(p1, "La respiration cellulaire", 42, 28, 40, bold, "#1f3864");
+  ["• Glucose + oxygène : énergie", "• Se produit dans les mitochondries", "• Rejette du dioxyde de carbone et de l'eau"].forEach((s, i) => text(p1, s, 42, 130 + 36 * i, 24, regular, "#000000"));
+  text(p1, "Texte en Lato vert", 42, 260, 28, regular, "#2e7d32");
+
+  const p2 = d.addPage([w, h]);
+  title(p2, "Schéma du cycle");
+  const r = DIAPOS.rect;
+  p2.drawRectangle({ x: r.x, y: h - r.top - r.h, width: r.w, height: r.h, color: hex(lib, "#4472c4"), borderColor: hex(lib, "#1f3864"), borderWidth: 2.3 });
+  text(p2, "Glucose", r.x + 60, r.top + 38, 20, regular, "#ffffff");
+  const e = DIAPOS.ellipse;
+  p2.drawEllipse({ x: e.cx, y: h - e.cy, xScale: e.rx, yScale: e.ry, color: hex(lib, "#ed7d31") });
+  text(p2, "Énergie", e.cx - 36, e.cy - 10, 18, regular, "#000000");
+  const a = DIAPOS.arrow;
+  p2.drawLine({ start: { x: a.x0, y: h - a.y }, end: { x: a.x1, y: h - a.y }, thickness: 3.4, color: hex(lib, "#c00000") });
+  p2.drawSvgPath(`M 0 -7 L ${a.tip} 0 L 0 7 Z`, { x: a.x1, y: h - a.y, color: hex(lib, "#c00000") });
+  const s = DIAPOS.star;
+  const star = Array.from({ length: 10 }, (_, k) => {
+    const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+    const rad = k % 2 === 0 ? s.r : s.r * 0.4;
+    return `${k === 0 ? "M" : "L"} ${(rad * Math.cos(ang)).toFixed(2)} ${(rad * Math.sin(ang)).toFixed(2)}`;
+  }).join(" ");
+  p2.drawSvgPath(`${star} Z`, { x: s.cx, y: h - s.cy, color: hex(lib, "#4472c4") });
+
+  const p3 = d.addPage([w, h]);
+  title(p3, "Photo et légende");
+  const ph = DIAPOS.photo;
+  p3.drawImage(await d.embedPng(png), { x: ph.x, y: h - ph.top - ph.h, width: ph.w, height: ph.h });
+  text(p3, "Image posée à gauche.", 420, 140, 24, regular, "#000000");
+  text(p3, "Légende verte", 420, 190, 28, regular, "#2e7d32");
+  text(p3, "Note en italique vert.", 420, 240, 20, oblique, "#2e7d32");
+
+  const p4 = d.addPage([w, h]);
+  title(p4, "Tableau des échanges");
+  const rows = [["Gaz", "Entrée", "Sortie"], ["O2", "oui", "non"], ["CO2", "non", "oui"]];
+  const x0 = 85;
+  const top0 = 113;
+  const cw = 207;
+  const ch = 57;
+  const black = hex(lib, "#000000");
+  for (let i = 0; i <= 3; i++) p4.drawLine({ start: { x: x0, y: h - top0 - i * ch }, end: { x: x0 + 3 * cw, y: h - top0 - i * ch }, thickness: 0.75, color: black });
+  for (let j = 0; j <= 3; j++) p4.drawLine({ start: { x: x0 + j * cw, y: h - top0 }, end: { x: x0 + j * cw, y: h - top0 - 3 * ch }, thickness: 0.75, color: black });
+  rows.forEach((row, i) => row.forEach((c, j) => text(p4, c, x0 + j * cw + 12, top0 + i * ch + 18, 20, i === 0 ? bold : regular, "#000000")));
+  return d.save();
+}
+
+/** Polices de `pdfPolices` : nom écrit dans le PDF (BaseFont), famille lue par l'utilisateur, taille, couleur. */
+export const POLICES = Object.freeze([
+  Object.freeze({ base: "Calibri", family: "Calibri", size: 24, color: "#000000" }),
+  Object.freeze({ base: "Lato-Bold", family: "Lato", size: 22, color: "#1f4e79" }),
+  Object.freeze({ base: "ComicSansMS-Italic", family: "Comic Sans MS", size: 20, color: "#2e7d32" }),
+  Object.freeze({ base: "ArialMT", family: "Arial", size: 18, color: "#000000" }),
+  Object.freeze({ base: "TimesNewRomanPSMT", family: "Times New Roman", size: 16, color: "#c00000" }),
+  Object.freeze({ base: "CourierNewPSMT", family: "Courier New", size: 14, color: "#000000" }),
+]);
+
+/** Une page 612 × 792, une ligne par police de `POLICES`, polices citées (TrueType, WinAnsi) sans être incluses. */
+export async function pdfPolices(lib) {
+  const d = await lib.PDFDocument.create();
+  const page = d.addPage([612, 792]);
+  POLICES.forEach((f, i) => {
+    const ref = d.context.register(d.context.obj({ Type: "Font", Subtype: "TrueType", BaseFont: f.base, Encoding: "WinAnsiEncoding" }));
+    const key = page.node.newFontDictionary(`F${i + 1}`, ref);
+    const n = parseInt(f.color.slice(1), 16);
+    page.pushOperators(
+      lib.pushGraphicsState(),
+      lib.beginText(),
+      lib.setFillingRgbColor(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255),
+      lib.setFontAndSize(key, f.size),
+      lib.moveText(56, 720 - 60 * i),
+      lib.showText(lib.PDFString.of(`Police ${f.family} : le vif renard brun 0123`)),
+      lib.endText(),
+      lib.popGraphicsState(),
+    );
+  });
+  return d.save();
+}
+
+/** PDF « scanné » : une page 612 × 792, l'image `png` sur toute la page, aucun texte (D18). */
+export async function pdfScan(lib, png) {
+  const d = await lib.PDFDocument.create();
+  const page = d.addPage([612, 792]);
+  page.drawImage(await d.embedPng(png), { x: 0, y: 0, width: 612, height: 792 });
+  return d.save();
+}
+
+/** Page dense (S5, H2-12) : 612 × 792, deux colonnes de 30 lignes (carré, texte Helvetica 9, trait gris dessous),
+ *  20 ellipses en bas : 200 éléments. */
+export async function pdfDense(lib) {
+  const d = await lib.PDFDocument.create();
+  const font = await d.embedFont(lib.StandardFonts.Helvetica);
+  const page = d.addPage([612, 792]);
+  const blue = hex(lib, "#1f4e79");
+  const grey = hex(lib, "#bfbfbf");
+  const orange = hex(lib, "#ed7d31");
+  const black = hex(lib, "#000000");
+  for (const [c, x] of [[0, 40], [1, 320]]) {
+    for (let i = 0; i < 30; i++) {
+      const y = 750 - 24 * i;
+      page.drawRectangle({ x, y, width: 5, height: 5, color: blue });
+      page.drawText(`Colonne ${c + 1}, ligne ${i + 1} : texte dense de la page`, { x: x + 10, y, size: 9, font, color: black });
+      page.drawLine({ start: { x, y: y - 4 }, end: { x: x + 250, y: y - 4 }, thickness: 0.5, color: grey });
+    }
+  }
+  for (let k = 0; k < 20; k++) page.drawEllipse({ x: 40 + 27 * k, y: 24, xScale: 8, yScale: 6, color: orange });
+  return d.save();
+}

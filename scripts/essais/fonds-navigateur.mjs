@@ -13,7 +13,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, solidPng, TAB, zipEntries, gridFine } from "./commun.mjs";
+import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, solidPng, TAB, zipEntries, gridFine } from "./commun.mjs";
 import { pdfPages } from "./fabriques/pdf.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
@@ -169,6 +169,7 @@ async function s2(page, captures) {
   await settle(page);
   check((await allLooks(page, 3)).every((l) => l === BLANK), "S2 : un seul « Annuler » rend les trois pages blanches");
   await dropFile(page, "#stage", "essai-2-pages.pdf", await pdfPages({ PDFDocument, StandardFonts }, 2), "application/pdf");
+  await choosePdf(page, "page");
   await page.waitForFunction(() => /pdf-page:/.test(document.querySelector("#stage")?.dataset.look ?? ""), null, { timeout: 30000 });
   await settle(page);
   await openDialog(page);
