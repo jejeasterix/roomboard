@@ -123,4 +123,20 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect("rotate" in n).toBe(false);
     expect("noResize" in n).toBe(false);
   });
+  it("OG73 : mergeOverlays garde cells ; isEmptyOverlay faux avec cells", () => {
+    const cells = { color: "#dc2626", rings: [[0, 0, 1, 0, 1, 1]], cursor: null };
+    expect(mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY, cells }]).cells).toEqual(cells);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, cells })).toBe(false);
+  });
+  it("OG73 T9 : copyBadges fusionnés, sans doublon ; isEmptyOverlay inchangé", () => {
+    const m = mergeOverlays([{ ...EMPTY_OVERLAY, copyBadges: ["a", "b"] }, { ...EMPTY_OVERLAY, copyBadges: ["b", "c"] }]);
+    expect(m.copyBadges).toEqual(["a", "b", "c"]);
+    expect("copyBadges" in mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY }])).toBe(false);
+  });
+  it("OG73 : axis fusionné ; isEmptyOverlay faux avec axis", () => {
+    const axis = [280, -1900, 280, 2150] as const;
+    expect(mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY, axis }]).axis).toEqual(axis);
+    expect("axis" in mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY }])).toBe(false);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, axis })).toBe(false);
+  });
 });

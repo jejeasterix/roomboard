@@ -1713,3 +1713,174 @@ fn drag_copy_is_in_the_view_of_table_media_and_model3d() {
         assert_eq!(d.element(id).expect("vue").look, None);
     }
 }
+
+/// OG73 (L3, D26) : un `fill` d'ensemble de cases (un anneau monde), couleur posée par le Pot ; son id.
+fn add_cells_fill(d: &mut Document) -> String {
+    let page = first_page(d);
+    let c = d
+        .apply(Command::Fill {
+            page,
+            target: roomboard_core::fill::FillTarget::Cells {
+                id: None,
+                rings: vec![vec![0.0, 0.0, 40.0, 0.0, 40.0, 40.0, 0.0, 40.0]],
+            },
+            color: Some("#ef4444".into()),
+        })
+        .expect("fill cells");
+    assert_eq!(c.ids.len(), 1, "un seul fill créé");
+    let id = c.ids[0].clone();
+    let v = d.element(&id).expect("fill lu");
+    assert!(v.fill.is_some(), "vue fill");
+    assert_eq!(v.look, None, "fill neuf sans aspect");
+    id
+}
+
+/// OG73 (L3, D26) : « Cacher » sur un `fill` : `opacity: 0` s'écrit en une étape et la vue porte `look: { opacity: 0 }`
+/// seul (même vue que la fausse liaison) ; `100` retire la clé brute. Discrimine `writes_for` qui refuse le `fill` et la
+/// vue `fill` sans `look`.
+#[test]
+fn fill_opacity_written_and_removed() {
+    let mut d = blank();
+    let f = add_cells_fill(&mut d);
+    let keys = raw_keys(&d, &f);
+    let op = |o: f64| StylePatch {
+        opacity: Some(o),
+        ..Default::default()
+    };
+    let c = set_style(&mut d, &[&f], op(0.0)).expect("0");
+    assert_eq!(c.ids, vec![f.clone()]);
+    let v = d.element(&f).unwrap();
+    assert_eq!(
+        v.look,
+        Some(Look {
+            opacity: Some(0),
+            ..Look::default()
+        }),
+        "seule l'opacité dans l'aspect du fill"
+    );
+    assert_eq!(v.fill.as_ref().unwrap().color, "#ef4444", "couleur gardée");
+    assert_eq!(raw_field(&d, &f, "opacity").as_deref(), Some("0"));
+    assert!(d.undo(), "une étape");
+    assert_eq!(
+        d.element(&f).unwrap().look,
+        None,
+        "l'annulation rend le fill visible"
+    );
+    assert!(
+        d.element(&f).unwrap().fill.is_some(),
+        "le fill reste : une seule étape"
+    );
+    set_style(&mut d, &[&f], op(0.0)).expect("0 encore");
+    let c = set_style(&mut d, &[&f], op(100.0)).expect("100");
+    assert_eq!(c.ids, vec![f.clone()]);
+    assert_eq!(d.element(&f).unwrap().look, None, "100 : aspect neutre");
+    assert_eq!(raw_field(&d, &f, "opacity"), None, "100 retire le champ");
+    assert_eq!(raw_keys(&d, &f), keys, "aucune autre clé écrite");
+}
+
+/// OG73 (L3, patron écarté) : seule l'opacité s'ouvre au `fill`. Chaque autre champ du patch, y compris ceux des genres
+/// « dont l'aspect est lu » (`link`, `dragCopy`), est ignoré sur un `fill` : aucune étape, `c.ids` vide, clés brutes
+/// inchangées ; dans un patch mêlé, seule l'opacité s'écrit. Discrimine l'ajout de `fill` à la liste de l'aspect lu.
+#[test]
+fn fill_opacity_other_style_fields_ignored() {
+    let mut d = blank();
+    let f = add_cells_fill(&mut d);
+    let keys = raw_keys(&d, &f);
+    let v = d.version();
+    let patches: Vec<(&str, StylePatch)> = vec![
+        (
+            "color + width",
+            StylePatch {
+                color: Some("#1d4ed8".into()),
+                width: Some(8.0),
+                ..Default::default()
+            },
+        ),
+        (
+            "fill",
+            StylePatch {
+                fill: Some(Some("#22c55e".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "strokeStyle",
+            StylePatch {
+                stroke_style: Some(Some("dashed".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "roughness",
+            StylePatch {
+                roughness: Some(1),
+                ..Default::default()
+            },
+        ),
+        (
+            "roundness",
+            StylePatch {
+                roundness: Some(Some("round".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "fillStyle",
+            StylePatch {
+                fill_style: Some(Some("hachure".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "textAlign",
+            StylePatch {
+                text_align: Some(Some("center".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "link",
+            StylePatch {
+                link: Some(Some("https://example.com".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "variability",
+            StylePatch {
+                variability: Some(Some("constant".into())),
+                ..Default::default()
+            },
+        ),
+        (
+            "dragCopy",
+            StylePatch {
+                drag_copy: Some(true),
+                ..Default::default()
+            },
+        ),
+    ];
+    for (name, p) in patches {
+        let c = set_style(&mut d, &[&f], p).unwrap_or_else(|e| panic!("{name} : {e:?}"));
+        assert!(c.ids.is_empty(), "{name} : aucune écriture sur un fill");
+        assert_eq!(d.version(), v, "{name} : aucune étape");
+        assert_eq!(raw_keys(&d, &f), keys, "{name} : clés brutes inchangées");
+    }
+    let mixed = StylePatch {
+        color: Some("#1d4ed8".into()),
+        width: Some(8.0),
+        link: Some(Some("https://example.com".into())),
+        drag_copy: Some(true),
+        opacity: Some(0.0),
+        ..Default::default()
+    };
+    let c = set_style(&mut d, &[&f], mixed).expect("mêlé");
+    assert_eq!(c.ids, vec![f.clone()]);
+    let mut want = keys.clone();
+    want.push("opacity".into());
+    want.sort();
+    let mut got = raw_keys(&d, &f);
+    got.sort();
+    assert_eq!(got, want, "seule l'opacité s'ajoute");
+    assert_eq!(d.element(&f).unwrap().fill.unwrap().color, "#ef4444");
+}
