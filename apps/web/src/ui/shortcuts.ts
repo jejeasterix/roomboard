@@ -112,6 +112,10 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("set-square", "Outils", "Équerre", "Q"),
   s("protractor", "Outils", "Rapporteur", "U"),
   s("compass", "Outils", "Compas", "C"),
+  // OH13 (#20, #21) : rideau, projecteur, loupe ; lettres par `code` (`coverKey`) ; Ctrl+Maj+R dans l'application seulement.
+  s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
+  s("spotlight", "Outils", "Projecteur", "Alt+P"),
+  s("magnifier", "Outils", "Loupe", "Alt+L"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
@@ -157,6 +161,24 @@ export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "put-away", label: "Ranger", touch: "« Ranger » dans sa barre", keys: "Échap, Suppr" },
   { id: "next", label: "Passer au suivant", touch: "Toucher l'instrument", keys: "Tab, Maj+Tab" },
   { id: "bar", label: "Barre de l'instrument", touch: "Toucher l'instrument", keys: "Maj+F10, Menu" },
+]);
+
+/** OH13 (#34) : gestes du rideau, du projecteur et de la loupe, doigt puis clavier ; même forme que `GRID_GESTURES`.
+ *  Hors de `SHORTCUTS` (sauf l'ouverture) : ces touches n'agissent que sur l'outil qui a le focus. */
+export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "curtain-open", label: "Lancer ou retirer le rideau", touch: "Outils de classe, « Rideau »", keys: "Alt+R" },
+  { id: "curtain-edge", label: "Tirer un bord du rideau", touch: "Glisser une poignée violette, ou le bord lui-même", keys: "Tab pour choisir le bord, puis les flèches (Maj : grand pas)" },
+  { id: "curtain-away", label: "Ranger le rideau", touch: "« Ranger le rideau » dans sa barre", keys: "Échap" },
+  { id: "spot-open", label: "Lancer ou retirer le projecteur", touch: "Outils de classe, « Projecteur »", keys: "Alt+P" },
+  { id: "spot-move", label: "Déplacer la zone éclairée", touch: "Glisser dedans", keys: "↑ ↓ ← →, Maj : grand pas" },
+  { id: "spot-size", label: "Agrandir ou réduire", touch: "Glisser sa poignée", keys: "+ −, Ctrl+flèches pour la largeur et la hauteur" },
+  { id: "spot-shape", label: "Rond ou rectangle", touch: "Pastille de forme dans sa barre", keys: "F" },
+  { id: "spot-shade", label: "Ombre", touch: "Curseur « Ombre » dans sa barre", keys: "Maj+F10, puis les flèches" },
+  { id: "loupe-open", label: "Lancer ou fermer la loupe", touch: "Outils de classe, « Loupe »", keys: "Alt+L" },
+  { id: "loupe-move", label: "Déplacer la loupe", touch: "Glisser dedans", keys: "↑ ↓ ← →, Maj : grand pas" },
+  { id: "loupe-zoom", label: "Grossir (×2, ×3, ×4)", touch: "Pincer dedans à deux doigts", keys: "+ −" },
+  { id: "loupe-size", label: "Taille de la loupe", touch: "Glisser son bord", keys: "Ctrl+↑ ↓" },
+  { id: "cover-away", label: "Ranger le projecteur ou la loupe", touch: "« Ranger » ou « Fermer »", keys: "Échap" },
 ]);
 
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */

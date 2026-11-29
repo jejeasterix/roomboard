@@ -20,6 +20,10 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("laser") },
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
+  // OH13 (#31) : rideau, projecteur, loupe (lot B du chapitre 5).
+  { item: action("curtain") },
+  { item: action("spotlight") },
+  { item: action("magnifier") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },

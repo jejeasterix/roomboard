@@ -83,7 +83,7 @@ try {
     await tap(page, item("class-tools"));
     check(await page.locator("[data-class-tools]").count() === 1, "S1 : la planche s'ouvre au doigt");
     const tiles = page.locator("[data-class-tool]");
-    check((await tiles.count()) === 3, "S1 : trois vignettes");
+    check((await tiles.count()) === 6, "S1 : six vignettes (OH13 : Rideau, Projecteur, Loupe)");
     const box = await tiles.first().boundingBox();
     lire("vignette", `${box.width}x${box.height}`);
     check(Math.round(box.width) === 120 && Math.round(box.height) === 120, "S1 : vignettes de 120 px");

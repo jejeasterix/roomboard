@@ -318,3 +318,16 @@ export function instrumentKey(e: KeyLike): InstrumentKind | null {
   const k = e.key.toLowerCase();
   return Object.hasOwn(INSTRUMENT_OPEN_KEYS, k) ? INSTRUMENT_OPEN_KEYS[k]! : null;
 }
+
+export type CoverShortcut = "curtain" | "spotlight" | "magnifier";
+/** OH13 (#20, #21) : Alt+R rideau, Alt+P projecteur, Alt+L loupe, lettres lues par `code` (Option+lettre donne un signe
+ *  sous macOS), sans Ctrl, Cmd ni Maj ; Ctrl+Maj+R (⌘+Maj+R) en plus, dans l'application seulement (`app`) : dans le
+ *  navigateur elle recharge la page et reste au navigateur (même choix qu'OH12 pour F5). Hors champ, hors composition. */
+export function coverKey(e: KeyLike, app: boolean): CoverShortcut | null {
+  if (e.isComposing || inEditable(e.target)) return null;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const code = e.code ?? "";
+  if (e.altKey && !ctrl && !e.shiftKey) return code === "KeyR" ? "curtain" : code === "KeyP" ? "spotlight" : code === "KeyL" ? "magnifier" : null;
+  if (app && ctrl && e.shiftKey && !e.altKey && (code === "KeyR" || e.key.toLowerCase() === "r")) return "curtain";
+  return null;
+}

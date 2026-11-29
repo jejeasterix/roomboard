@@ -238,6 +238,10 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "drafting-compass": [["path", { d: "m12.99 6.74 1.93 3.44" }], ["path", { d: "M19.136 12a10 10 0 0 1-14.271 0" }], ["path", { d: "m21 21-2.16-3.84" }], ["path", { d: "m3 21 8.02-14.26" }], ["circle", { cx: "12", cy: "5", r: "2" }]],
   "protractor": [["path", { d: "M3 17a9 9 0 0 1 18 0Z" }], ["path", { d: "M12 8v3" }], ["path", { d: "m5.6 10.6 2.1 2.1" }], ["path", { d: "m18.4 10.6-2.1 2.1" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
+  // OH13 (#32) : Lucide (7981a0798a, lus par gh api) : blinds (rideau), flashlight (projecteur), zoom-in (loupe).
+  "blinds": [["path", { d: "M3 3h18" }], ["path", { d: "M20 7H8" }], ["path", { d: "M20 11H8" }], ["path", { d: "M10 19h10" }], ["path", { d: "M8 15h12" }], ["path", { d: "M4 3v14" }], ["circle", { cx: "4", cy: "19", r: "2" }]],
+  "flashlight": [["path", { d: "M12 13v1" }], ["path", { d: "M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" }], ["path", { d: "M6 6h12" }]],
+  "zoom-in": [["circle", { cx: "11", cy: "11", r: "8" }], ["path", { d: "m21 21-4.35-4.35" }], ["path", { d: "M11 8v6" }], ["path", { d: "M8 11h6" }]],
 });
 
 /** Outil → icône (§ 2 bis). */
@@ -293,6 +297,10 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "set-square": "triangle-right",
   protractor: "protractor",
   compass: "drafting-compass",
+  // OH13 (#32) : rideau, projecteur, loupe.
+  curtain: "blinds",
+  spotlight: "flashlight",
+  magnifier: "zoom-in",
   library: "library",
   backgrounds: "wallpaper",
   "desktop-annotation": "annotate",

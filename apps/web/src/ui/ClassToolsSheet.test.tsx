@@ -13,9 +13,9 @@ function setup() {
 }
 afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
-  it("trois vignettes, libellés et sous-texte, focus sur la première", () => {
+  it("six vignettes, libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "curtain", "spotlight", "magnifier"]);
     expect(tiles[1]!.textContent).toContain("Stylo éphémère");
     expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[2]);
+    expect(document.activeElement).toBe(tiles[5]); // OH13 : six vignettes dans l'onglet Classe
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
@@ -72,11 +72,11 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
     return { host, close, onTab, tabs, tiles };
   }
-  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, trois vignettes", () => {
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, six vignettes", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(3);
+    expect(tiles()).toHaveLength(6);
   });
   it("OH45 : toucher « Maths » : quatre vignettes Règle, Équerre, Rapporteur, Compas ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
@@ -107,5 +107,15 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const { tabs, tiles } = setupTabs("maths");
     expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
     expect(tiles()).toHaveLength(4);
+  });
+});
+
+describe("planche « Outils de classe » : rideau, projecteur, loupe (OH13, #31)", () => {
+  it("OH13 (#31) : la vignette Rideau est appuyée quand le rideau est posé", () => {
+    const host = { setTool: vi.fn(), runAction: vi.fn() };
+    const covered = () => ({ ...view(), covers: { curtain: true, spotlight: false, magnifier: false } });
+    render(() => <ClassToolsSheet view={covered} host={host} anchor={() => null} close={vi.fn()} />);
+    expect(document.querySelector('[data-class-tool="curtain"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('[data-class-tool="spotlight"]')!.getAttribute("aria-pressed")).toBe("false");
   });
 });
