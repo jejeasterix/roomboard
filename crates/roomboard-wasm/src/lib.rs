@@ -4347,7 +4347,8 @@ mod tests {
             h: 4.0,
             shade: 1.0,
         };
-        d.set_spotlight_inner(&p, Some(s.clone())).expect("projecteur");
+        d.set_spotlight_inner(&p, Some(s.clone()))
+            .expect("projecteur");
         assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), Some(s.clone()));
         d.set_curtain_inner(&p, None).expect("retrait");
         assert_eq!(d.core.page(&p).and_then(|v| v.curtain), None);
