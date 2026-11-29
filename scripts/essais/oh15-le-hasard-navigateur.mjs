@@ -220,6 +220,17 @@ try {
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector("[data-wheel]")?.getAttribute("data-turning") === "0", null, { timeout: 6000 });
     check(NAMES.includes(await text(page, "[data-draw-result]")), "S4 : la roue tourne et s'arrête sur un nom de la liste");
+    // Espace sur un contrôle natif de la fenêtre : l'action du contrôle, pas « espace + glisser » de la table.
+    const onUnique = () => page.evaluate(() => document.activeElement?.hasAttribute("data-draw-unique"));
+    for (let i = 0; i < 12 && !(await onUnique()); i++) await page.keyboard.press("Tab");
+    check(await onUnique(), "S4 : Tab atteint la case « Ne pas tirer deux fois le même »");
+    const was = await page.locator("[data-draw-unique]").isChecked();
+    await page.keyboard.press(" ");
+    await frames(page);
+    check((await page.locator("[data-draw-unique]").isChecked()) === !was, "S4 : Espace sur la case : la case change");
+    await page.keyboard.press(" ");
+    await frames(page);
+    check((await page.locator("[data-draw-unique]").isChecked()) === was, "S4 : Espace encore : la case revient");
   });
 
   // S5 — présentation, Aide, tailles.

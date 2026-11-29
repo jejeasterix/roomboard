@@ -106,7 +106,11 @@ export function ClassWindow(props: ClassWindowProps): null {
     if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       stop(e);
       props.close(true);
+      return;
     }
+    // Espace ou Entrée sur un contrôle natif (case, bouton, liste, zone) : l'action du contrôle. Arrêtée avant `window`,
+    // où la table prend Espace (espace + glisser) et empêcherait l'action ; défaut gardé. Hors de la fenêtre : rien.
+    if ((e.key === " " || e.key === "Enter") && !e.ctrlKey && !e.metaKey && !e.altKey && isControl(e.target)) e.stopPropagation();
   };
   const onPaste = (e: ClipboardEvent): void => {
     e.stopPropagation(); // jamais sur la page

@@ -65,9 +65,15 @@ export function Wheel(props: WheelProps): JSX.Element {
     clearTimeout(timer);
     abort?.();
   });
-  // Noms changés (écriture, annulation, autre liste) : parts refaites. Le seul réservoir qui change (un nom tiré) ne les
-  // refait pas : la part tirée reste sous le repère jusqu'au lancer suivant.
-  createEffect(on(() => props.names.join("\n"), () => setParts(wheelParts(props.pool, null, props.random)), { defer: true }));
+  // Noms changés (écriture, annulation, autre liste) : parts refaites, et une rotation en cours est arrêtée sans nom (le
+  // rang tiré viserait l'autre liste). Le seul réservoir qui change (un nom tiré) ne les refait pas : la part tirée reste
+  // sous le repère jusqu'au lancer suivant.
+  createEffect(on(() => props.names.join("\n"), () => {
+    clearTimeout(timer);
+    setTurning(false);
+    setMs(0);
+    setParts(wheelParts(props.pool, null, props.random));
+  }, { defer: true }));
   const spin = (turns = 5, duration = SPIN_MS): void => {
     if (turning() || props.pool.length === 0) return;
     const chosen = drawIndex(props.pool, props.random); // tiré avant l'animation (#13)

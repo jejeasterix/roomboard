@@ -1,12 +1,13 @@
 /**
  * Fenêtre du Tirage au sort (OH15, O14) : listes de noms du tableau (`meta.nameLists`), écrites par `SetNameLists` à la
- * sortie du champ, à Échap, à « Tirer » et à la fermeture (une étape par séance d'édition, #7), jamais à chaque frappe.
+ * sortie du champ (même sans « change »), à Échap, à « Tirer », avant un raccourci Ctrl ou Cmd qui remonte, à la fermeture
+ * et au démontage (une étape par séance d'édition, #7), jamais à chaque frappe.
  * Sans liste, « Classe » est un brouillon : rien n'est écrit avant un nom (RF2). Tirés en mémoire de l'onglet
  * (`ChanceSession`), remis à zéro dès que les noms changent, annulation comprise (#9). La valeur de la zone de texte
  * n'est pas liée à un signal (le curseur sauterait) : elle est posée par un effet, seulement hors saisie. Aucun nom hors
  * du texte de l'`output` et de la zone (GC6).
  */
-import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js";
 import { MAX_NAME_LISTS, type NameList } from "../core/api";
 import { appendNames, namesText, parseNames } from "../chance/names";
 import { drawIndex, randomInt, type RandomSource } from "../chance/random";
@@ -18,6 +19,10 @@ export const DEFAULT_LIST_TITLE = "Classe";
 export const ALL_DRAWN = "Tous les noms sont sortis";
 export const CUT_NOTICE = "Liste coupée : 200 noms au plus, 80 caractères par nom.";
 export const removeQuestion = (title: string): string => `Supprimer la liste « ${title} » ? Ctrl+Z la rétablit.`;
+/** Combinaisons Ctrl ou Cmd que la zone garde pour elle (sélection, copie, collage, annulation de la frappe, mots,
+ *  modificateur seul) : la saisie continue. Toute autre remonte (Ctrl+S, Ctrl+W…) : la liste est écrite avant. */
+const TEXT_KEYS = new Set(["a", "c", "x", "v", "z", "y", "arrowleft", "arrowright", "arrowup", "arrowdown", "home", "end",
+  "backspace", "delete", "control", "meta", "shift", "alt"]);
 
 export interface DrawWindowProps {
   readonly mount: HTMLElement;
@@ -133,6 +138,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
         return true;
       }
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) return draw(), true;
+      if ((e.ctrlKey || e.metaKey) && !TEXT_KEYS.has(e.key.toLowerCase())) commit();
       return false;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -143,6 +149,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
     commit();
     props.close(r);
   };
+  onCleanup(commit); // démontage (changement d'onglet, annotation) : la saisie en cours n'est pas perdue
   return (
     <ClassWindow kind="draw" title="Tirage au sort" mount={props.mount} start={s.place("draw")} moved={(p) => s.setPlace("draw", p)}
       close={close} key={key} paste={paste} initialFocus={() => (current().names.length === 0 ? area : null)}>
@@ -161,7 +168,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
       </Show>
       {/* Zone gardée montée, cachée en vue Roue : `area` et sa valeur restent. */}
       <textarea ref={area} class="rb-draw-names" data-draw-names aria-label="Noms, un par ligne" rows={6} spellcheck={false}
-        hidden={s.view() === "wheel"} onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} />
+        hidden={s.view() === "wheel"} onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} onBlur={commit} />
       <Show when={cut()}><p class="rb-draw-note" data-draw-cut>{CUT_NOTICE}</p></Show>
       <label class="rb-draw-unique">
         <input type="checkbox" data-draw-unique checked={unique()} onChange={(e) => setUnique(e.currentTarget.checked)} />
