@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { AssetRef, LineBinding, CellIds, CellLink, CellLook, Change, Command, CoreDocument, CoreFactory, GridInput, GridLevel, ImageElement, ImageParams, Look, LookPatch, Matrix, ShapeElement, ShapeKind, TableBorder, TableData, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 import { BAD_GROUP_MESSAGE, BAD_IMAGE_PARAMS_MESSAGE, BAD_MEDIA_MESSAGE, MIXED_SOURCE_MESSAGE, NOT_A_DOCUMENT_MESSAGE, NOT_A_FRAGMENT_MESSAGE, PACK_MESSAGE, unknownKindMessage } from "./api";
 import { BAD_MODEL3D_MESSAGE, DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MAX_MODEL3D_FILES, MAX_MODEL3D_PATH, MODEL3D_PITCH_LIMIT } from "./api";
+import type { CurtainView, SpotlightView } from "./api";
+import { BAD_COVER_MESSAGE } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
 import { Canvas2DRenderer } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
@@ -6264,5 +6266,160 @@ describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {
     d.undo();
     expect(shapeOf(d, r).label).toBe("Bonjour");
     d.free();
+  });
+});
+
+// OH13 (T2, C2) : rideau et projecteur, même forme exacte par les deux fabriques. Sans rideau ni projecteur, les clés
+// sont ABSENTES de la vue de page (jamais `null`) ; bords absents d'un rideau à `null`, clés dans l'ordre du cœur
+// (`cover.rs` : top, bottom, left, right ; shape, x, y, w, h, shade) ; même valeur (par valeur, pas par ordre de clés) :
+// aucune écriture ; mêmes refus que `validate_curtain` / `validate_spotlight`.
+describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) => {
+  const TOP: CurtainView = { top: 540, bottom: null, left: null, right: null };
+  const SPOT: SpotlightView = { shape: "round", x: 100, y: 100, w: 400, h: 400, shade: 0.75 };
+  it("OH13 SetCurtain : vue relue, version montée, aucune étape ; même valeur : aucune écriture", () => {
+    const d = f.blank();
+    const p = first(d);
+    const v0 = d.version();
+    d.apply({ type: "SetCurtain", page: p, curtain: TOP });
+    expect(d.page(p)?.curtain).toEqual(TOP);
+    expect(d.version()).toBeGreaterThan(v0);
+    expect(d.canUndo()).toBe(false);
+    unchanged(d, () => d.apply({ type: "SetCurtain", page: p, curtain: TOP }));
+    d.apply({ type: "SetCurtain", page: p, curtain: null });
+    expect(d.page(p)?.curtain ?? null).toBeNull();
+    d.free();
+  });
+  it("OH13 SetSpotlight : vue relue ; rideau et projecteur ensemble", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "SetSpotlight", page: p, spotlight: SPOT });
+    d.apply({ type: "SetCurtain", page: p, curtain: TOP });
+    expect([d.page(p)?.curtain, d.page(p)?.spotlight]).toEqual([TOP, SPOT]);
+    d.free();
+  });
+  it("OH13 BadCover : bord non fini, cadre nul, ombre hors bornes refusés sans écriture ; page inconnue", () => {
+    const d = f.blank();
+    const p = first(d);
+    const v = d.version();
+    expect(() => d.apply({ type: "SetCurtain", page: p, curtain: { ...TOP, top: Number.NaN } })).toThrow(BAD_COVER_MESSAGE);
+    for (const s of [{ ...SPOT, w: 0 }, { ...SPOT, h: -1 }, { ...SPOT, shade: 0.2 }, { ...SPOT, shade: 1.01 }]) {
+      expect(() => d.apply({ type: "SetSpotlight", page: p, spotlight: s })).toThrow(BAD_COVER_MESSAGE);
+    }
+    expect(() => d.apply({ type: "SetCurtain", page: "absente", curtain: TOP })).toThrow("page inconnue : absente");
+    expect(d.version()).toBe(v);
+    d.free();
+  });
+  it("OH13 trait, rideau, annuler : le trait part, le rideau reste (#6 c)", () => {
+    const d = f.blank();
+    const p = first(d);
+    commit(d, p, 100);
+    d.apply({ type: "SetCurtain", page: p, curtain: TOP });
+    d.undo();
+    expect(d.elementIds(p)).toEqual([]);
+    expect(d.page(p)?.curtain).toEqual(TOP);
+    expect(d.canUndo()).toBe(false);
+    d.free();
+  });
+  it("OH13 enregistrer puis rouvrir : rideau et projecteur relus (#4)", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "SetCurtain", page: p, curtain: TOP });
+    d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, shape: "rect", shade: 1 } });
+    const back = f.load(d.save(now, "0.1.0"));
+    expect([back.page(p)?.curtain, back.page(p)?.spotlight]).toEqual([TOP, { ...SPOT, shape: "rect", shade: 1 }]);
+    back.free();
+    d.free();
+  });
+  it("OH13 DuplicatePage recopie rideau et projecteur sous l'id neuf (#10)", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "SetCurtain", page: p, curtain: TOP });
+    const copy = d.apply({ type: "DuplicatePage", page: p }).pages[0] ?? "";
+    expect(d.page(copy)?.curtain).toEqual(TOP);
+    d.free();
+  });
+  it("OH13 page sans rideau : curtain et spotlight à null", () => {
+    const d = f.blank();
+    const v = d.page(first(d));
+    expect([v?.curtain ?? null, v?.spotlight ?? null]).toEqual([null, null]);
+    d.free();
+  });
+  // Discriminant (C2) : `?? null` à la place d'une clé absente rend ce test rouge sur la fabrique fautive.
+  it("OH13 forme : clés curtain et spotlight absentes quand vides, jamais null ; retirer sans rien : aucune écriture", () => {
+    const d = f.blank();
+    const p = first(d);
+    const keys = (): boolean[] => ["curtain", "spotlight"].map((k) => Object.hasOwn(d.page(p) ?? {}, k));
+    expect(keys()).toEqual([false, false]);
+    unchanged(d, () => d.apply({ type: "SetCurtain", page: p, curtain: null }));
+    unchanged(d, () => d.apply({ type: "SetSpotlight", page: p, spotlight: null }));
+    d.apply({ type: "SetSpotlight", page: p, spotlight: SPOT });
+    expect(keys()).toEqual([false, true]);
+    d.apply({ type: "SetCurtain", page: p, curtain: TOP });
+    d.apply({ type: "SetSpotlight", page: p, spotlight: null });
+    expect(keys()).toEqual([true, false]);
+    d.apply({ type: "SetCurtain", page: p, curtain: null });
+    expect(keys()).toEqual([false, false]);
+    expect(d.page(p)).toEqual({ id: p, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null, mode: "page" });
+    d.free();
+  });
+  // Discriminant : un faux cœur qui garde l'objet de l'appelant (ordre de ses clés) ou compare par `JSON.stringify` de
+  // cet objet diverge du cœur (champs ordonnés par `cover.rs`, comparaison par valeur).
+  it("OH13 forme exacte : clés dans l'ordre du cœur ; même valeur donnée dans un autre ordre : aucune écriture", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "SetCurtain", page: p, curtain: { right: null, left: 200, bottom: null, top: 540 } });
+    expect(JSON.stringify(d.page(p)?.curtain)).toBe('{"top":540,"bottom":null,"left":200,"right":null}');
+    unchanged(d, () => d.apply({ type: "SetCurtain", page: p, curtain: { top: 540, bottom: null, left: 200, right: null } }));
+    d.apply({ type: "SetSpotlight", page: p, spotlight: { shade: 0.5, h: 30, w: 20, y: -10, x: -5, shape: "rect" } });
+    expect(JSON.stringify(d.page(p)?.spotlight)).toBe('{"shape":"rect","x":-5,"y":-10,"w":20,"h":30,"shade":0.5}');
+    unchanged(d, () => d.apply({ type: "SetSpotlight", page: p, spotlight: { shape: "rect", x: -5, y: -10, w: 20, h: 30, shade: 0.5 } }));
+    d.free();
+  });
+  // Discriminant : mêmes bornes que `validate_curtain` / `validate_spotlight` (inclusives, cadre hors page permis), et la
+  // valeur contrôlée avant la page.
+  it("OH13 bornes du cœur : ombre 0,3 et 1, cadre hors page, rideau sans bord acceptés ; infini, forme inconnue refusés", () => {
+    const d = f.blank();
+    const p = first(d);
+    for (const shade of [0.3, 1]) {
+      d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, x: -50, y: 5000, shade } });
+      expect(d.page(p)?.spotlight).toEqual({ ...SPOT, x: -50, y: 5000, shade });
+    }
+    const NONE: CurtainView = { top: null, bottom: null, left: null, right: null };
+    d.apply({ type: "SetCurtain", page: p, curtain: NONE });
+    expect(d.page(p)?.curtain).toEqual(NONE);
+    const v = d.version();
+    const bad = [
+      (): unknown => d.apply({ type: "SetCurtain", page: p, curtain: { ...NONE, left: Number.POSITIVE_INFINITY } }),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, shape: "oval" } as unknown as SpotlightView }),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, x: Number.NaN } }),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: { ...SPOT, h: Number.POSITIVE_INFINITY } }),
+      (): unknown => d.apply({ type: "SetSpotlight", page: "absente", spotlight: { ...SPOT, w: 0 } }),
+      (): unknown => d.apply({ type: "SetCurtain", page: "absente", curtain: { ...TOP, top: Number.NaN } }),
+    ];
+    expect(bad.map(messageOf)).toEqual(bad.map(() => BAD_COVER_MESSAGE));
+    expect(d.version()).toBe(v);
+    d.free();
+  });
+});
+
+// OH13 (C2) : lecture de la vue venue de Wasm. `undefined` (Option::None de serde-wasm-bindgen) ou null au niveau de la
+// page : clé non posée ; bord `undefined` : null ; forme fausse : erreur.
+describe("contrat OH13 : toPageView, rideau et projecteur", () => {
+  const page = { id: "p1", width: 1920, height: 1080, background: "#ffffff", mode: "page" };
+  const spot = { shape: "rect", x: -5, y: 0, w: 20, h: 30, shade: 0.5 };
+  it("OH13 toPageView : vide, undefined ou null : clés non posées ; bords undefined ou absents lus null", () => {
+    for (const raw of [page, { ...page, curtain: undefined, spotlight: undefined }, { ...page, curtain: null, spotlight: null }]) {
+      const v = toPageView(raw);
+      expect(v).toEqual({ ...page, backdrop: null, grid: null });
+      expect([Object.hasOwn(v ?? {}, "curtain"), Object.hasOwn(v ?? {}, "spotlight")]).toEqual([false, false]);
+    }
+    const v = toPageView({ ...page, curtain: { top: 540, bottom: undefined, left: null }, spotlight: spot });
+    expect(JSON.stringify(v?.curtain)).toBe('{"top":540,"bottom":null,"left":null,"right":null}');
+    expect(JSON.stringify(v?.spotlight)).toBe(JSON.stringify(spot));
+  });
+  it("OH13 toPageView : forme fausse → PageView invalide", () => {
+    for (const bad of [{ curtain: 3 }, { curtain: { top: "540" } }, { curtain: { top: Number.POSITIVE_INFINITY } }, { spotlight: 1 }, { spotlight: { ...spot, shape: "oval" } }, { spotlight: { ...spot, w: "20" } }]) {
+      expect(() => toPageView({ ...page, ...bad })).toThrow("PageView invalide");
+    }
   });
 });
