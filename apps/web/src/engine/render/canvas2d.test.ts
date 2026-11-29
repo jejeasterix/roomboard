@@ -1837,7 +1837,7 @@ describe("pointes, hachures et alignement (OG11, lot 2)", () => {
   });
   it("texte centré", () => {
     const c = new FakeCtx();
-    const line: RichLine = { top: 0, height: 45, size: 36, segments: [{ text: "Bonjour", x: 0, width: 70, style: { size: 36, bold: false, italic: false, underline: false, font: null, color: null } }] };
+    const line: RichLine = { top: 0, height: 45, size: 36, segments: [{ text: "Bonjour", x: 0, width: 70, style: { size: 36, bold: false, italic: false, underline: false, font: null, color: null, script: null } }] };
     paintText(asCtx(c), [line], "#000000", 200, "center");
     expect(c.texts[0]?.x).toBe(65);
     const r = new FakeCtx();

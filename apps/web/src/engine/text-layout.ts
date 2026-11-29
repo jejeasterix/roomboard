@@ -105,7 +105,12 @@ export function wordAt(content: string, offset: number): readonly [number, numbe
   return [points[a]?.at ?? 0, (last?.at ?? 0) + (last?.ch.length ?? 0)];
 }
 
-/** Style résolu d'un segment (T3) : `color` null = couleur de l'élément, `font` null = police du socle. */
+/** OH46 (#7) : exposant ou indice d'un segment. */
+export type TextScript = "super" | "sub";
+
+/** Style résolu d'un segment (T3) : `color` null = couleur de l'élément, `font` null = police du socle, `script` null = ni
+ *  exposant ni indice. `size` reste la taille nominale (hauteur de ligne, ligne de base) ; la taille mesurée et dessinée
+ *  est `shownSize`. */
 export interface SegmentStyle {
   readonly size: number;
   readonly bold: boolean;
@@ -113,6 +118,7 @@ export interface SegmentStyle {
   readonly underline: boolean;
   readonly font: string | null;
   readonly color: string | null;
+  readonly script: TextScript | null;
 }
 export interface RichSegment {
   readonly text: string;
@@ -135,6 +141,7 @@ export const styleOf = (attrs: TextAttrs, base: { readonly size: number }): Segm
   underline: attrs.underline === true,
   font: attrs.font ?? null,
   color: attrs.color ?? null,
+  script: attrs.script ?? null,
 });
 
 /** Mêmes clés que `TextAttrs` (`sameAttrs` de `rich-text.ts`), valeurs résolues. */
