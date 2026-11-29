@@ -39,6 +39,8 @@ export function renderSpans(root: HTMLElement, spans: readonly TextSpan[], base:
     const face = faceOf(st);
     // OH46 (#7) : même taille affichée que la mesure et le dessin ; montée ou descente en multiple de la taille nominale.
     el.style.fontSize = `${shownSize(st)}px`;
+    // La montée ou la descente ne doit pas agrandir la ligne pendant l'écriture.
+    if (st.script === "super" || st.script === "sub") el.style.lineHeight = "0";
     if (st.script === "super") el.style.verticalAlign = `${SUPER_RISE * st.size}px`;
     else if (st.script === "sub") el.style.verticalAlign = `${-SUB_DROP * st.size}px`;
     if (face?.bold) el.style.fontWeight = "bold";

@@ -18,6 +18,7 @@ export const MATH_SYMBOLS_LABEL = "Symboles de maths";
 /** Même règle que `FormatRow` : l'appui ne prend pas le focus de la zone. */
 const keep = (e: Event): void => e.preventDefault();
 const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
+const ROW_ID = "rb-math-symbols";
 const symbolId = (k: number): string => `rb-math-symbol-${k}`;
 
 export interface MathSymbolsRowProps {
@@ -64,6 +65,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
   createEffect(() => {
     const ed = editor();
     const zone = ed.element;
+    zone.setAttribute("aria-controls", ROW_ID);
     const sync = (isOpen: boolean): void => {
       setKeys(IDLE_KEYS);
       setOpen(isOpen);
@@ -91,6 +93,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
       ed.setKeyHook(null);
       ro?.disconnect();
       zone.removeAttribute("aria-activedescendant");
+      zone.removeAttribute("aria-controls");
     });
   });
   // Caméra : une place par image ; partie visible et fenêtre : à chaque changement.
@@ -123,6 +126,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
   const el = (
     <div
       ref={root}
+      id={ROW_ID}
       class="rb-math-symbols"
       role="toolbar"
       aria-label={MATH_SYMBOLS_LABEL}

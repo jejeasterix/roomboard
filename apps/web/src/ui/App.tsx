@@ -285,6 +285,7 @@ export function App(props: AppProps): JSX.Element {
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
   const [calcOpen, setCalcOpen] = createSignal(false);
   let calcPlaces = new WeakMap<object, Point>();
+  createEffect(on(calcOpen, (o) => { if (!o) calcPlaces = new WeakMap(); }, { defer: true }));
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
@@ -928,7 +929,6 @@ export function App(props: AppProps): JSX.Element {
               place={(text, at) => placeCalculation(board(), text, at) !== null}
               close={(refocus) => {
                 setCalcOpen(false);
-                calcPlaces = new WeakMap();
                 if (refocus) focusStage(props.stages);
               }}
             />

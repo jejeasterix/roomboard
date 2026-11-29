@@ -33,8 +33,8 @@ describe("OH46 (M2) : rangée de symboles, logique pure", () => {
     expect(r.insert).toBe("÷");
     expect(r.taken).toBe(true);
     expect(r.state).toEqual({ armed: true, active: 1 });
-    // Entrée sans touche active : prise, rien d'inséré (la zone ne passe pas à la ligne).
-    expect(symbolsKey(ARMED, { key: "Enter" })).toEqual({ state: ARMED, insert: null, taken: true });
+    // Revue : Entrée sans touche active n'est pas prise, la zone passe à la ligne.
+    expect(symbolsKey(ARMED, { key: "Enter" })).toEqual({ state: ARMED, insert: null, taken: false });
     // Une autre touche n'est pas prise : la frappe continue.
     expect(symbolsKey({ armed: true, active: 2 }, { key: "a" })).toEqual({ state: { armed: true, active: 2 }, insert: null, taken: false });
   });

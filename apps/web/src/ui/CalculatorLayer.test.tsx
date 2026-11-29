@@ -118,6 +118,12 @@ describe("OH46 : calculatrice", () => {
 
   it("OH46 revue : l'appui sur une touche ou sur « Poser » ne prend pas le focus (Entrée calcule ensuite)", () => {
     const t = setup();
+    fireEvent.click(t.key("1"));
+    fireEvent.click(t.key("2"));
+    fireEvent.click(t.key("×"));
+    fireEvent.click(t.key("7"));
+    fireEvent.click(t.key("="));
+    t.root.focus();
     for (const el of [t.key("7"), t.placeBtn()]) {
       for (const type of ["pointerdown", "mousedown"]) {
         const ev = new Event(type, { bubbles: true, cancelable: true });
@@ -125,11 +131,12 @@ describe("OH46 : calculatrice", () => {
         expect(ev.defaultPrevented, `${type} ${el.textContent}`).toBe(true);
       }
     }
+    t.root.focus();
+    fireEvent.click(t.key("C"));
     fireEvent.click(t.key("1"));
     fireEvent.click(t.key("2"));
     fireEvent.click(t.key("×"));
     fireEvent.click(t.key("7"));
-    t.root.focus();
     fireEvent.keyDown(t.root, { key: "Enter" });
     expect(t.result().textContent).toBe("84");
   });
