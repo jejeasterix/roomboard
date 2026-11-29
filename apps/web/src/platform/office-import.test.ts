@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { DroppedFile } from "./files";
 import { SHEET_MAX_BYTES, type ImportContext, type ImportHandler, type ImportOutcome } from "./import";
 import {
-  CONVERSION_ATTR, convertFailureMessage, hasCfbMagic, isOfficeFile, isOfficeName, NOT_OFFICE_PAGE_MESSAGE, OFFICE_EXPORT_MESSAGE,
+  CONVERSION_ATTR, convertFailureMessage, hasCfbMagic, isOfficeFile, isOfficeName, isWordName, NOT_OFFICE_PAGE_MESSAGE, OFFICE_EXPORT_MESSAGE,
   OFFICE_EXTENSIONS, OFFICE_FAILED_MESSAGE, OFFICE_INSTALL_MESSAGE, OFFICE_MAX_BYTES, OFFICE_TIMEOUT_MESSAGE, OFFICE_TOO_BIG_MESSAGE,
   OFFICE_VALUES_MESSAGE, OfficeConvertError, officeHandler, officeMimeOf, officeNoConverterHandler, officeSheetNoConverterHandler, officeStemOf, officeWebHandler, originalChangedMessage,
-  withConversionMark,
+  withConversionMark, WORD_EXTENSIONS,
 } from "./office-import";
 
 const PK = new Uint8Array([0x50, 0x4b, 3, 4, 7]);
@@ -34,11 +34,18 @@ describe("office-import (C16)", () => {
       "conversion trop longue (plus de 120 s)",
       "la conversion en PDF a échoué",
       "importé en valeurs ; installez LibreOffice ou Microsoft Office pour ses pages",
-      "cette page ne vient pas d'un fichier Word, Excel ou PowerPoint",
+      "cette page n'est pas liée à un fichier Word, Excel ou PowerPoint",
     ]);
     expect(originalChangedMessage("cours.docx")).toBe("cours.docx a été modifié. Le réimporter dans un nouvel onglet ?");
     expect(OFFICE_MAX_BYTES).toBe(SHEET_MAX_BYTES);
     expect([...OFFICE_EXTENSIONS].sort()).toEqual([".doc", ".docx", ".odp", ".ods", ".odt", ".ppt", ".pptx", ".xls", ".xlsm", ".xlsx"]);
+  });
+
+  it("OH69 (D8) : WORD_EXTENSIONS, isWordName : .docx, .doc, .odt seulement, casse ignorée", () => {
+    expect([...WORD_EXTENSIONS]).toEqual([".docx", ".doc", ".odt"]);
+    expect(Object.isFrozen(WORD_EXTENSIONS)).toBe(true);
+    expect(["cours.docx", "COURS.DOCX", "Cours 3.Doc", "a.odt"].map(isWordName)).toEqual([true, true, true, true]);
+    expect(["diapos.pptx", "notes.xlsx", "x.ods", "y.odp", "z.ppt", "w.xls", "cours.pdf", "docx", "cours.docx.pdf"].map(isWordName)).toEqual([false, false, false, false, false, false, false, false, false]);
   });
 
   it("isOfficeFile : extension ET en-tête, casse ignorée (O2, Review Focus 1)", () => {

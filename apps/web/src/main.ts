@@ -406,7 +406,7 @@ async function start(): Promise<void> {
     itemFiles,
     pdf,
     fonts: fontLoader,
-    askPdfMode: (name: string) => pdfChoice.ask(name),
+    askPdfMode: (name: string, word?: boolean) => pdfChoice.ask(name, word),
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
       // OH1 (D12) : disponible = installée ou livrée : pickFont choisit Carlito même sans Carlito installé.
