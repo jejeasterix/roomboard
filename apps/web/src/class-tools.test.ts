@@ -7,10 +7,21 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("trois outils, dans l'ordre de la planche", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter"]);
+  it("six outils, dans l'ordre de la planche", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
+  });
+  it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
+    const timeWindow = vi.fn();
+    const t = { timeWindow } as unknown as HostTargets;
+    ACTIONS["timer"]!(t);
+    ACTIONS["stopwatch"]!(t);
+    ACTIONS["clock"]!(t);
+    expect(timeWindow.mock.calls).toEqual([["timer"], ["stopwatch"], ["clock"]]);
+    expect(() => ACTIONS["timer"]!({} as HostTargets)).not.toThrow();
+    expect([ACTION_ICONS["timer"], ACTION_ICONS["stopwatch"], ACTION_ICONS["clock"]]).toEqual(["hourglass", "timer", "clock"]);
+    expect(CLASS_TOOLS.some((c) => c.item.id === "minuteur")).toBe(false);
   });
   it("chaque outil de classe a sa table, son icône et son gestionnaire", () => {
     for (const { item } of CLASS_TOOLS) {
