@@ -378,7 +378,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
       data-instruments
       style={{ position: "absolute", left: `${box().x}px`, top: `${box().y}px`, width: `${box().w}px`, height: `${box().h}px`, "pointer-events": "none" }}
     >
-      <svg width="100%" height="100%" pointer-events="none" ref={(el) => el.addEventListener("wheel", onWheel, { passive: false })}>
+      <svg width="100%" height="100%" pointer-events="none" style={{ "touch-action": "none" }} ref={(el) => el.addEventListener("wheel", onWheel, { passive: false })}>
         <For each={ids()}>
           {(id) => {
             const inst = createMemo((): Instrument | null => {

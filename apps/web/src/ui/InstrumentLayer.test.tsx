@@ -81,6 +81,11 @@ describe("couche des instruments (OH45, DA-1)", () => {
     expect(g.querySelectorAll(".rb-instrument-tick").length).toBe(151);
     expect(document.querySelector("[data-instruments]")!.parentElement).toBe(document.querySelector("main"));
   });
+  it("OH45 : le doigt n'est pas repris par le navigateur : touch-action none sur le svg racine (Chromium l'ignore sur les chemins)", () => {
+    const { store } = setup();
+    store.pose("ruler", "p1", [200, 300], scale);
+    expect(document.querySelector<SVGSVGElement>("[data-instruments] > svg")!.style.touchAction).toBe("none");
+  });
   it("OH45 : glisser le corps : la règle suit le doigt ; une seule étape au relâché", () => {
     const { store, steps } = setup();
     const r = store.pose("ruler", "p1", [200, 300], scale);
