@@ -730,7 +730,7 @@ class WasmCoreDocument implements CoreDocument {
       case "ApplyGrid": {
         const g = cmd.grid;
         const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(g ?? NO_GRID);
-        return toChange(this.d.apply_grid([...cmd.pages], cmd.newPages, g !== null, visible, snap, above, kinds, colors, lines, nums));
+        return toChange(this.d.apply_grid([...cmd.pages], cmd.from, cmd.newPages, g !== null, visible, snap, above, kinds, colors, lines, nums));
       }
       case "AddTable":
         return toChange(

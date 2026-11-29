@@ -315,7 +315,8 @@ async function millimetres(browser, base, size, tag) {
   check(Number(await page.inputValue(field("spacing"))) === 6, `G7 (${tag}) : + : 6 mm`);
   await touch(page, cdp, field("spacing-minus"));
   await touch(page, cdp, `${field("target")} [data-choice="new"]`);
-  check(((await page.textContent(field("other-scales"))) ?? "").includes("taille en mm"), `G10 (${tag}) : fiche A4, pages neuves blanches : l'écart d'échelle est dit`);
+  // OH62 : la grille va convertie à l'échelle de chaque page ; plus de note d'échelle (grille-par-page-navigateur.mjs).
+  check((await page.locator(field("other-scales")).count()) === 0, `G10 (${tag}) : fiche A4, pages neuves blanches : aucune note d'échelle`);
   await touch(page, cdp, `${field("target")} [data-choice="page"]`);
   if (captures) {
     await page.locator(field("spacing-row")).evaluate((e) => e.scrollIntoView({ block: "nearest" }));

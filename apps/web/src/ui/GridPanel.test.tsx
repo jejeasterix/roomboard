@@ -356,14 +356,9 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     fireEvent.click(q("apply"));
     expect(applyTo.mock.calls.at(-1)![1]).toBe("all");
     expect(applyTo.mock.calls.at(-1)![0]?.levels[0]?.kind).toBe("seyes");
-    expect(q("other-scales")).toBeNull();
+    // OH62 : plus de note d'échelle, le cœur convertit la grille pour chaque page.
+    expect(container.querySelector('[data-grille="other-scales"]')).toBeNull();
     unmount();
     expect(mount(null, A4).q("target")).toBeNull();
-    cleanup();
-    const mixed = render(() => <GridPanel initial={null} preview={vi.fn()} endPreview={vi.fn()} apply={vi.fn(() => null)} cancel={vi.fn()} scale={A4} applyTo={applyTo} otherScales />);
-    const sel = (k: string): Element => mixed.container.querySelector(`[data-grille="${k}"]`)!;
-    expect(mixed.container.querySelector('[data-grille="other-scales"]')).toBeNull();
-    choose(sel("target"), "all");
-    expect(sel("other-scales").textContent).toContain("sa taille en mm y change");
   });
 });

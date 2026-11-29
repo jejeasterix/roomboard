@@ -116,6 +116,7 @@ import {
   unknownKindMessage,
 } from "./api";
 import { pageFrame, type PageRect } from "../engine/page";
+import { DEFAULT_SCALE, gridScaleOf } from "../grid-edit";
 import { isAssetId } from "./asset-store";
 import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type Look, type LookPatch } from "./look";
 import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
@@ -224,6 +225,13 @@ interface FakePage {
   height: number;
 }
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
+/** OH62 : grille `g` (échelle `from`, unités par mm) à l'échelle `to` : pas et origines multipliés ; même échelle : telle
+ *  quelle. Même règle que `scaled` du cœur (page_look.rs). */
+function scaledGrid(g: GridView | null, from: number, to: number): GridView | null {
+  if (g === null || from === to) return g;
+  const r = to / from;
+  return { ...g, levels: g.levels.map((l) => ({ ...l, spacingX: l.spacingX * r, spacingY: l.spacingY * r, originX: l.originX * r, originY: l.originY * r })) };
+}
 /** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
 interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
 
@@ -2233,7 +2241,9 @@ class FakeDocument implements CoreDocument {
         });
       }
       case "ApplyGrid": {
-        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages ; couleur et fond jamais écrits.
+        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages, `from` ; couleur et fond jamais écrits. OH62 :
+        // chaque page reçoit la grille convertie de l'échelle de `from` à la sienne ; les pages neuves, à l'échelle
+        // d'une page blanche.
         const g = cmd.grid;
         if (g !== null && !validGrid(g)) throw new Error(MESSAGES.badGrid);
         if (cmd.pages.length === 0) throw new Error("page inconnue : ");
@@ -2243,17 +2253,22 @@ class FakeDocument implements CoreDocument {
           seen.add(id);
           this.pageOf(id);
         }
-        const changed = cmd.pages.filter((id) => !sameGrid(gridView(this.pageOf(id).grid), g));
-        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, g);
-        if (changed.length === 0 && !meta) return this.unchanged();
+        this.pageOf(cmd.from);
+        const base = gridScaleOf(this.page(cmd.from)).perMm;
+        const grids = cmd.pages
+          .map((id) => ({ id, grid: scaledGrid(g, base, gridScaleOf(this.page(id)).perMm) }))
+          .filter((t) => !sameGrid(gridView(this.pageOf(t.id).grid), t.grid));
+        const newGrid = scaledGrid(g, base, DEFAULT_SCALE.perMm);
+        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, newGrid);
+        if (grids.length === 0 && !meta) return this.unchanged();
         // Une étape même quand seule la grille des pages neuves change (aucune page rendue).
         return this.step((s) => {
-          for (const id of changed) {
-            const p = s.pages.find((q) => q.id === id);
-            if (p) p.grid = g === null ? null : gridRecord(g);
+          for (const t of grids) {
+            const p = s.pages.find((q) => q.id === t.id);
+            if (p) p.grid = t.grid === null ? null : gridRecord(t.grid);
           }
-          if (meta) s.pageGrid = g;
-          return { pages: changed, ids: [], removed: [] };
+          if (meta) s.pageGrid = newGrid;
+          return { pages: grids.map((t) => t.id), ids: [], removed: [] };
         }, true);
       }
       case "AddTable": {
