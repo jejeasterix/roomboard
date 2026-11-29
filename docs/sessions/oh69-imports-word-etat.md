@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Dans la coque, un document Word (DOCX, DOC, ODT) importé arrive en textes et images modifiables, avec le fond figé en repli, sans rien changer sur le web.
-Avancement : 8/14 tâches terminées
+Avancement : 10/15 tâches terminées
 Étage : 3 (tour 2) — depuis 2026-11-29 12:35
 Lot : —
 Tâche : —
@@ -27,14 +27,15 @@ Exécution séquentielle dans le clone (partagé). Table complète : tête du pl
 | T2 | corpus Word word.fodt | implementeur-tdd | terminée | 1/3 | 79fe90e5 |
 | T3 | coque simulée | concepteur-critique | terminée (revue immédiate : 1 major + 5 mineurs corrigés) | 1/3 | 6eab3f05 |
 | T4 | essai OH69 | concepteur-critique | terminée (revue immédiate : 1 major + 5 mineurs corrigés) | 1/3 | 08eff24c |
-| T5 | mesure avant | orchestrateur | à rejouer sur 08eff24c, chaque fichier sous timeout 600 | 1/3 | — |
+| T5 | mesure avant | implementeur-tdd | terminée (bug65649 : dépasse 10 min, 178 pages) | 2/3 | 33e3ca1f |
 | T6 | reconnaître un Word | implementeur-tdd | terminée | 1/3 | 4121f03e |
 | T7 | openPdfDocument | concepteur-critique | terminée (revue : 0 bloquant, 2 mineurs pour la simplification) | 1/3 | 2a18a5cc |
 | T8 | boîte et pont | implementeur-tdd | terminée | 1/3 | 490400b5 |
 | T9 | espace de travail, fiches | implementeur-tdd | terminée (essai OH69 par défaut : OK) | 1/3 | 6d872af1 |
-| T10 | CLI | implementeur-tdd | à faire | 0/3 | — |
+| T10 | CLI | implementeur-tdd | terminée | 1/3 | 32bea6f3 |
 | T11 | mesure après, captures | implementeur-tdd | à faire | 0/3 | — |
-| T12 | coque sous Broadway | orchestrateur | à faire | 0/3 | — |
+| T12 | coque sous Broadway | général | essai 1 : écart (Importer → not-granted ; SIGSEGV capture.rs sous Broadway) | 1/3 | — |
+| T15 | convert_office accorde un chemin choisi (patron link_media) ; capture.rs XCloseDisplay(NULL) | implementeur-tdd | à faire | 0/3 | — |
 | T13 | tailles Wasm | orchestrateur | à faire | 0/3 | — |
 | T14 | verifier.sh --e2e final | orchestrateur | à faire | 0/3 | — |
 
@@ -49,6 +50,10 @@ ouvertes : — · passées : Q1 tranchée par Jérôme (« Je suis ta recommanda
 S1 .docx modifiable (boîte, titre réécrit, image déplacée, enregistrer, rouvrir) · S2 trois formats mesurés (SSIM ≥ 0,76, éléments, temps, Wasm) · S3 garder la page ou annuler · S4 repli fond figé, .pptx inchangé, PDF nommé .docx garde le titre PDF · S5 web et CLI inchangés par défaut, e2e OK
 
 ## Pièges trouvés
+- Coque réelle : « Importer » d'un fichier Office rend not-granted (convert_office n'accorde pas le chemin choisi dans la boîte ; link_media le fait, main.rs:87). Antérieur au chantier ; C16 n'était essayé que par dépôt.
+- Coque sous Broadway : SIGSEGV au démarrage, capture.rs:364 `then_some(Conn{x,d})` construit Conn même si XOpenDisplay rend NULL, puis XCloseDisplay(NULL).
+- poi-bug65649.docx n'est pas figé : 178 pages, l'essai dépasse 10 min ; CLI --pdf editable : 28,8 s, 452 Mo.
+- Build coque debug (custom-protocol) : 3 min 22, pic RSS 1 140 236 Ko.
 - poi-bug65649.docx (téléchargé) fige l'import modifiable par la voie OG99 après la boîte (essai figé 25 min, aucun délai) : à diagnostiquer, un Word ne doit pas figer la coque.
 - garde-arret refuse d'arrêter un essai lancé détaché par un sous-agent (parent disparu) : lancer les essais en run_in_background, jamais détachés.
 - Prémisse démentie : un échec de LibreOffice ne donne aucun PDF, donc aucun fond figé ; le repli vaut pour PDF → éléments.
