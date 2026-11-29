@@ -78,6 +78,19 @@ impl GrantedPaths {
             .then_some(c)
     }
 
+    /// Accorde `path` s'il ne l'est pas encore et que `in_scope` (portée fs du sélecteur de fichiers) le permet ;
+    /// n'élargit jamais l'accord au-delà. Rend le chemin canonique s'il est accordé à l'issue.
+    pub fn grant_if_in_scope(
+        &self,
+        path: &Path,
+        in_scope: impl FnOnce(&Path) -> bool,
+    ) -> Option<PathBuf> {
+        if self.granted_path(path).is_none() && in_scope(path) {
+            self.grant([path.to_path_buf()]);
+        }
+        self.granted_path(path)
+    }
+
     /// Retire l'accord de `path` (O35) : chemin canonique s'il se résout encore, et chemin reçu ; vrai si l'un des deux
     /// était accordé.
     pub fn revoke(&self, path: &Path) -> bool {
@@ -188,6 +201,28 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn grant_if_in_scope_grants_only_what_scope_allows() {
+        let d = dir("scope");
+        let f = d.join("a.docx");
+        fs::write(&f, b"x").unwrap();
+        let g = GrantedPaths::default();
+        assert!(g.grant_if_in_scope(&f, |_| false).is_none());
+        assert!(g.granted_path(&f).is_none());
+        assert!(g.grant_if_in_scope(&f, |_| true).is_some());
+        assert!(g.granted_path(&f).is_some());
+    }
+
+    #[test]
+    fn grant_if_in_scope_skips_scope_when_already_granted() {
+        let d = dir("scope-done");
+        let f = d.join("a.docx");
+        fs::write(&f, b"x").unwrap();
+        let g = GrantedPaths::default();
+        g.grant([f.clone()]);
+        assert!(g.grant_if_in_scope(&f, |_| unreachable!()).is_some());
     }
 
     #[test]
