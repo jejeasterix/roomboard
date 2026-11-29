@@ -142,10 +142,9 @@ export function ariaShortcut(id: string, mac: boolean): string | null {
 }
 export const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** OH45 (#31) : gestes des instruments, doigt puis clavier ; même forme que `GRID_GESTURES` (PR 111), à réunir à la
- *  fusion. Hors de `SHORTCUTS` : ces touches n'agissent que sur un instrument qui a le focus (doublons voulus). */
-export interface Gesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
-export const INSTRUMENT_GESTURES: readonly Gesture[] = Object.freeze([
+/** OH45 (#31) : gestes des instruments, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` :
+ *  ces touches n'agissent que sur un instrument qui a le focus (doublons voulus). */
+export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "pose", label: "Poser", touch: "Outils de classe, onglet Maths", keys: "J, Q, U, C" },
   { id: "move", label: "Déplacer", touch: "Glisser le corps (compas : la pointe)", keys: "↑ ↓ ← →, Maj : 1 cm" },
   { id: "turn", label: "Tourner", touch: "Glisser la poignée, ou deux doigts posés dessus", keys: "Ctrl+← →" },

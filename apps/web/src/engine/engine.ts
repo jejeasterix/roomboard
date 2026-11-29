@@ -17,7 +17,8 @@ import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
-import { elbowedOf, lookFrom, opacityOf, type LookPatch } from "../core/look";
+import { elbowedOf, opacityOf, type LookPatch } from "../core/look";
+import { penLook } from "./tools/pen";
 import { isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
@@ -1466,7 +1467,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function commitTrace(points: readonly number[]): Change | null {
     if (points.length < 6 || traceBlocked()) return null;
     const style: StrokeStyle = { color: item.color, width: item.width };
-    const look = lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: item.opacity ?? 100, variability: item.variability }, null);
+    const look = penLook(item);
     return run({ type: "CommitStroke", page: pageId, points: new Float32Array(points), style, ...(look ? { look } : {}) });
   }
 

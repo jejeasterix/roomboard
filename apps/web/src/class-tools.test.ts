@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { ACTIONS, type HostTargets } from "./app/toolbar-host";
-import { CLASS_TABS, CLASS_TOOLS, classToolItems, classToolsOf, ephemeralFade } from "./class-tools";
+import { CLASS_TABS, CLASS_TOOLS, classToolsOf, ephemeralFade } from "./class-tools";
 import { ACTION_TABLE, TOOL_TABLE } from "./toolbar";
 import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 
+const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
+
 describe("registre des outils de classe (OH12, DA-1)", () => {
   it("trois outils, dans l'ordre de la planche", () => {
-    expect(classToolItems().map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present"]);
-    expect(classToolItems().map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter"]);
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("chaque outil de classe a sa table, son icône et son gestionnaire", () => {
@@ -39,8 +41,7 @@ describe("registre des outils de classe (OH12, DA-1)", () => {
 describe("OH45 : onglet « Maths » du registre", () => {
   it("OH45 (DA-5) : onglet « Maths » : Règle, Équerre, Rapporteur, Compas ; « Classe » par défaut inchangé", () => {
     expect(CLASS_TABS.map((t) => [t.id, t.label])).toEqual([["classe", "Classe"], ["maths", "Maths"]]);
-    expect(classToolItems("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"]]);
-    expect(classToolItems("classe")).toEqual(classToolItems());
+    expect(items("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"]]);
     expect(classToolsOf("maths").every((c) => c.tab === "maths")).toBe(true);
   });
   it("OH45 (#27) : les quatre actions appellent HostTargets.instrument ; hôte partiel : sans effet", () => {

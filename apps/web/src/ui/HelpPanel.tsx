@@ -1,11 +1,31 @@
 import { For, onMount, type JSX } from "solid-js";
-import { GRID_GESTURES, INSTRUMENT_GESTURES, isMac, macKeys, SHORTCUTS, shortcutText, type Shortcut } from "./shortcuts";
+import { GRID_GESTURES, INSTRUMENT_GESTURES, isMac, macKeys, SHORTCUTS, shortcutText, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
 }
 
 /** Les raccourcis de la table unique `shortcuts.ts`, par groupe dans l'ordre de la table (aucune liste recopiée ici). */
+/** Une section de gestes : libellé, geste au doigt, touches (Ctrl devient ⌘ sur Mac). */
+function GestureSection(props: { readonly title: string; readonly rows: readonly GridGesture[]; readonly attrs: Record<string, string> }): JSX.Element {
+  return (
+    <div class="rb-help-group" {...props.attrs}>
+      <h3>{props.title}</h3>
+      <ul>
+        <For each={props.rows}>
+          {(g) => (
+            <li data-gesture-id={g.id}>
+              <span>{g.label}</span>
+              <span class="rb-help-touch">{g.touch}</span>
+              <kbd>{macKeys(g.keys, isMac())}</kbd>
+            </li>
+          )}
+        </For>
+      </ul>
+    </div>
+  );
+}
+
 export function groupedShortcuts(list: readonly Shortcut[] = SHORTCUTS): ReadonlyArray<readonly [string, readonly Shortcut[]]> {
   const groups = new Map<string, Shortcut[]>();
   for (const s of list) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
@@ -47,34 +67,8 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
           </div>
         )}
       </For>
-      <div class="rb-help-group" data-grid-gestures>
-        <h3>Outils de la grille</h3>
-        <ul>
-          <For each={GRID_GESTURES}>
-            {(g) => (
-              <li data-gesture-id={g.id}>
-                <span>{g.label}</span>
-                <span>{g.touch}</span>
-                <kbd>{g.keys}</kbd>
-              </li>
-            )}
-          </For>
-        </ul>
-      </div>
-      <div class="rb-help-group" data-group="Instruments">
-        <h3>Instruments</h3>
-        <ul>
-          <For each={INSTRUMENT_GESTURES}>
-            {(g) => (
-              <li data-gesture-id={g.id}>
-                <span>{g.label}</span>
-                <span class="rb-help-touch">{g.touch}</span>
-                <kbd>{macKeys(g.keys, isMac())}</kbd>
-              </li>
-            )}
-          </For>
-        </ul>
-      </div>
+      <GestureSection title="Outils de la grille" rows={GRID_GESTURES} attrs={{ "data-grid-gestures": "" }} />
+      <GestureSection title="Instruments" rows={INSTRUMENT_GESTURES} attrs={{ "data-group": "Instruments" }} />
     </section>
   );
 }

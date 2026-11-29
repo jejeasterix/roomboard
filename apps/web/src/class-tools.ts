@@ -31,10 +31,6 @@ export function classToolsOf(tab: ClassTab): readonly ClassTool[] {
   return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab);
 }
 
-export function classToolItems(tab: ClassTab = "classe"): readonly ToolItem[] {
-  return classToolsOf(tab).map((c) => c.item);
-}
-
 /** Délai que pose « Stylo éphémère » : le réglage en cours s'il s'efface, sinon le dernier choisi, sinon « 10 ». */
 export function ephemeralFade(current: InkFade, last: FadeDelay | null): FadeDelay {
   return current !== "off" ? current : last ?? "10";

@@ -145,7 +145,7 @@ describe("présentation (OH12, DA-6)", () => {
   });
   it("OH45 : focus sur un instrument : Pg suiv et Pg préc tournent quand même la page (l'instrument ne les prend pas)", () => {
     const target = { closest: (sel: string) => (sel === "[data-instrument]" ? {} : null) };
-    const at = (k: string) => key(k, { target } as unknown as Partial<KeyboardEvent>);
+    const at = (k: string) => key(k, { target } as unknown as Partial<KeyboardEvent>) as unknown as Parameters<typeof presentKey>[0];
     expect(presentKey(at("PageDown"), true, false)).toBe("next");
     expect(presentKey(at("PageUp"), true, false)).toBe("prev");
     expect(presentKey(at("ArrowRight"), true, false)).toBeNull();
