@@ -155,6 +155,16 @@ pub enum Command {
         page: String,
         grid: Option<GridInput>,
     },
+    /// OH13 (#5, #6) : rideau de la page ; `None` retire. Hors annulation (racine `covers`, transaction sans origine).
+    SetCurtain {
+        page: String,
+        curtain: Option<crate::cover::Curtain>,
+    },
+    /// OH13 (#5, #6) : projecteur de la page ; `None` retire. Hors annulation.
+    SetSpotlight {
+        page: String,
+        spotlight: Option<crate::cover::Spotlight>,
+    },
     /// Aspect complet de N pages (personnalisation-1b, DA1) : couleur, grille et fond image en une étape ; seules les
     /// pages qui changent sont écrites et rendues ; une page à fond `pdf-page` ne reçoit que couleur et grille (Q35).
     ApplyBackground {
@@ -462,6 +472,7 @@ pub enum CommandError {
     BadStyle,
     BadIndex,
     MixedPages,
+    BadCover,
 }
 
 impl std::fmt::Display for CommandError {
@@ -535,6 +546,10 @@ impl std::fmt::Display for CommandError {
             CommandError::BadStyle => write!(f, "style invalide"),
             CommandError::BadIndex => write!(f, "rang de page hors bornes"),
             CommandError::MixedPages => write!(f, "éléments de pages différentes"),
+            CommandError::BadCover => write!(
+                f,
+                "rideau ou projecteur invalide (bords finis, cadre fini de largeur et hauteur > 0, ombre de 0,3 à 1 attendus)"
+            ),
         }
     }
 }
@@ -984,6 +999,10 @@ impl Document {
                 box_height,
             } => self.cmd_format_text(&id, (start, len), &attrs, box_height),
             Command::SetGrid { page, grid } => self.cmd_set_grid(&page, grid.as_ref()),
+            Command::SetCurtain { page, curtain } => self.cmd_set_curtain(&page, curtain.as_ref()),
+            Command::SetSpotlight { page, spotlight } => {
+                self.cmd_set_spotlight(&page, spotlight.as_ref())
+            }
             Command::ApplyBackground {
                 pages,
                 color,
@@ -1918,9 +1937,26 @@ impl Document {
     }
 
     /// Recopie de la page juste après elle (ids neufs, champs inconnus gardés) : une étape ; `Change.pages` = [copie].
+    /// OH13 (#10) : l'entrée `covers` est recopiée sous l'id neuf, hors annulation (annuler la copie laisse une entrée
+    /// orpheline, ignorée à la lecture) ; sans entrée, aucune transaction de plus.
     fn cmd_duplicate_page(&mut self, page: &str) -> Result<Change, CommandError> {
         let tmp = self.extract_page(page)?;
-        self.insert_pages(&tmp, page)
+        let mut ch = self.insert_pages(&tmp, page)?;
+        let has_cover = {
+            let txn = self.read();
+            crate::cover::has_entry(&txn, self.covers_ref(), page)
+        };
+        if let Some(copy) = ch.pages.first().cloned().filter(|_| has_cover) {
+            let covers = self.covers_ref().clone();
+            let wrote = {
+                let mut txn = self.transact_untracked();
+                crate::cover::copy_entry(&mut txn, &covers, page, &copy)
+            };
+            if wrote {
+                ch.version = self.bump();
+            }
+        }
+        Ok(ch)
     }
 
     /// Retire les `ids` puis réinsère leurs recopies complètes (`id` et `group` compris, DA2), dans l'ordre de la pile,
@@ -2326,6 +2362,66 @@ impl Document {
         {
             let mut txn = self.transact_local();
             grid::write(&mut txn, &page_map, input);
+        }
+        Ok(self.done(Change {
+            pages: vec![page.to_string()],
+            ..Default::default()
+        }))
+    }
+
+    /// OH13 (#5, DA-2) : validé (`BadCover`), page connue, même valeur : aucune écriture (D38) ; sinon une transaction
+    /// sans origine sur `covers` (jamais d'étape, jamais `pages`), version incrémentée (l'onglet devient modifié, #7).
+    fn cmd_set_curtain(
+        &mut self,
+        page: &str,
+        c: Option<&crate::cover::Curtain>,
+    ) -> Result<Change, CommandError> {
+        if let Some(c) = c {
+            crate::cover::validate_curtain(c)?;
+        }
+        let current = {
+            let txn = self.read();
+            self.find_page(&txn, page)
+                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
+            crate::cover::read_curtain(&txn, self.covers_ref(), page)
+        };
+        if current.as_ref() == c {
+            return Ok(self.unchanged());
+        }
+        {
+            let covers = self.covers_ref().clone();
+            let mut txn = self.transact_untracked();
+            crate::cover::write_curtain(&mut txn, &covers, page, c);
+        }
+        Ok(self.done(Change {
+            pages: vec![page.to_string()],
+            ..Default::default()
+        }))
+    }
+
+    /// OH13 (#5, DA-2) : même contrat que `cmd_set_curtain`, pour le projecteur. Une valeur de `shape` inconnue, lue
+    /// rond, renvoyée telle quelle : même valeur, aucune écriture, la valeur brute reste (U3).
+    fn cmd_set_spotlight(
+        &mut self,
+        page: &str,
+        s: Option<&crate::cover::Spotlight>,
+    ) -> Result<Change, CommandError> {
+        if let Some(s) = s {
+            crate::cover::validate_spotlight(s)?;
+        }
+        let current = {
+            let txn = self.read();
+            self.find_page(&txn, page)
+                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
+            crate::cover::read_spotlight(&txn, self.covers_ref(), page)
+        };
+        if current.as_ref() == s {
+            return Ok(self.unchanged());
+        }
+        {
+            let covers = self.covers_ref().clone();
+            let mut txn = self.transact_untracked();
+            crate::cover::write_spotlight(&mut txn, &covers, page, s);
         }
         Ok(self.done(Change {
             pages: vec![page.to_string()],
