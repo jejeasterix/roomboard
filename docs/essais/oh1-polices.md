@@ -60,3 +60,30 @@ Captures 2x (deviceScaleFactor 2, fenêtre 1280 × 900) dans `docs/design/captur
 | `avant-iwb.png` | 2560 × 1800 | polices.iwb sans polices livrées : Comic Sans MS et Calibri dessinés dans la police de repli (largeurs : 1055,3 et 1002,8 px) |
 | `apres-iwb.png` | 2560 × 1800 | même page avec Comic Relief et Carlito, bandeau en bas à droite |
 | `bandeau.png` | 1120 × 180 | bandeau seul : pastille grise, icône `text`, une ligne par police (dont « Police Calibri absente : remplacée par Carlito, de même largeur. ») |
+
+## S1 — PDF modifiable (polices.pdf de `pdfPolicesLargeurs`)
+
+Avant : construction de `b3d91b2e` (OG99 sans OH1, même geste que `dist-avant.sh` : la base `merge-base HEAD origin/main`
+n'a pas encore OG99) ; après : cette branche. Commande : `node scripts/essais/oh1-polices-navigateur.mjs --captures
+--pdf-avant ~/.cache/tmp/oh1-avant-pdf` (VM, Chromium headless). Rapport = largeur dessinée / largeur du PDF (em).
+
+| police | avant | après |
+|---|---|---|
+| Calibri | ligne coupée | 0,995 |
+| Cambria | 0,988 | 0,999 |
+| Arial | 1,000 | 1,000 |
+| Times New Roman | 0,998 | 0,998 |
+| Courier New | 1,000 | 1,000 |
+| Comic Sans MS | 0,964 | 1,000 |
+
+Ligne Calibri : avant, 2 morceaux ; après, entière. Message d'OG99 reçu après : « Police Calibri absente : remplacée par
+Carlito, de même largeur. » (avec Cambria → Caladea et Comic Sans MS → Comic Relief, de même largeur) ; avant : Calibri et
+Comic Sans MS remplacées par Arial, Cambria par Times New Roman. Enregistré puis rouvert : Carlito, aucun avis.
+
+Ce que la mesure ne prouve pas : pour Arial, Times New Roman et Courier New, avant et après sont égaux sur la VM
+(Liberation installée) : la mesure ne prouve rien pour elles. Cambria avant (0,988) est déjà dans la borne de 2 % : seul le
+choix de Caladea, dit par le message, distingue l'après.
+
+Captures (2x, 2560 × 1800) : `pdf-avant.png` (la ligne Calibri passe sur deux lignes, « sages » seul en dessous) ;
+`pdf-apres.png` (la ligne Calibri tient sur une seule ligne ; le panneau Pages, resté ouvert par le scénario des tableaux
+blancs, cache le début des lignes Calibri et Cambria).
