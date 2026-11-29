@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { DIST, TAB, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, zipEntries } from "./commun.mjs";
+import { DIST, TAB, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, ssimOf, zipEntries } from "./commun.mjs";
 
 const LABEL = "OG93 SSIM";
 /** Fenêtre haute : la page SMART (800 × 600) fait 1 920 × 1 440 dans RoomBoard, plus haute qu'une page de 1 080. */
@@ -29,59 +29,6 @@ function args(argv) {
     else o.files.push(a);
   }
   return o;
-}
-
-/** SSIM moyen de deux images de même taille (données RVBA), sur la luminance (BT.601). */
-function ssimOf({ a, b, w, h }) {
-  const luma = (d) => {
-    const y = new Float64Array(w * h);
-    for (let i = 0; i < w * h; i++) y[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
-    return y;
-  };
-  const x = luma(a);
-  const z = luma(b);
-  const R = 5;
-  const g = [];
-  let s = 0;
-  for (let k = -R; k <= R; k++) {
-    const v = Math.exp(-(k * k) / (2 * 1.5 * 1.5));
-    g.push(v);
-    s += v;
-  }
-  for (let k = 0; k < g.length; k++) g[k] /= s;
-  const blur = (src) => {
-    const t = new Float64Array(w * h);
-    const out = new Float64Array(w * h);
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        let acc = 0;
-        for (let k = -R; k <= R; k++) acc += g[k + R] * src[j * w + Math.min(w - 1, Math.max(0, i + k))];
-        t[j * w + i] = acc;
-      }
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        let acc = 0;
-        for (let k = -R; k <= R; k++) acc += g[k + R] * t[Math.min(h - 1, Math.max(0, j + k)) * w + i];
-        out[j * w + i] = acc;
-      }
-    return out;
-  };
-  const mul = (p, q) => p.map((v, i) => v * q[i]);
-  const mx = blur(x);
-  const mz = blur(z);
-  const sxx = blur(mul(x, x));
-  const szz = blur(mul(z, z));
-  const sxz = blur(mul(x, z));
-  const C1 = (0.01 * 255) ** 2;
-  const C2 = (0.03 * 255) ** 2;
-  let total = 0;
-  for (let i = 0; i < w * h; i++) {
-    const vx = sxx[i] - mx[i] * mx[i];
-    const vz = szz[i] - mz[i] * mz[i];
-    const cxz = sxz[i] - mx[i] * mz[i];
-    total += ((2 * mx[i] * mz[i] + C1) * (2 * cxz + C2)) / ((mx[i] ** 2 + mz[i] ** 2 + C1) * (vx + vz + C2));
-  }
-  return total / (w * h);
 }
 
 async function measure(context, port, file, o) {

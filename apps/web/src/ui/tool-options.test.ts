@@ -226,3 +226,19 @@ describe("OH12 : section « Encre »", () => {
     expect(OPTION_ORDER.indexOf("ink")).toBe(OPTION_ORDER.indexOf("pressure") + 1);
   });
 });
+
+describe("OG91 sections", () => {
+  it("OG91 sections : espace entre les lignes puis entre les paragraphes, après l'alignement, outil Texte seul, actives en saisie", () => {
+    expect(OPTION_ORDER.indexOf("lineSpacing")).toBe(OPTION_ORDER.indexOf("textAlign") + 1);
+    expect(OPTION_ORDER.indexOf("paragraphSpacing")).toBe(OPTION_ORDER.indexOf("lineSpacing") + 1);
+    const text = sectionsFor("text", [], false);
+    expect(text).toContain("lineSpacing");
+    expect(text).toContain("paragraphSpacing");
+    expect(text.indexOf("paragraphSpacing")).toBeLessThan(text.indexOf("opacity"));
+    const rect = sectionsFor("rect", [], false);
+    expect(rect).not.toContain("lineSpacing");
+    expect(rect).not.toContain("paragraphSpacing");
+    expect(disabledIn("lineSpacing", true)).toBe(false);
+    expect(disabledIn("paragraphSpacing", true)).toBe(false);
+  });
+});

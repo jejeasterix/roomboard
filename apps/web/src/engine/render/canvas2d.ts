@@ -11,7 +11,7 @@ import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from 
 import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, textFont, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, spacingOf, textFont, type RichLine } from "../text-layout";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
@@ -714,7 +714,7 @@ export class Canvas2DRenderer implements Renderer {
     } else if (el.kind === "shape") {
       paintShape(ctx, el.shape, el.style, el.look, el.look === undefined ? undefined : (el.look.seed ?? seedOf(el.id)), { id: el.id, cache: this.sketches });
     } else if (el.kind === "text") {
-      paintText(ctx, this.linesOf(ctx, el.id, el.text), el.style.color, el.text.boxWidth, textAlignOf(el.look));
+      paintText(ctx, this.linesOf(ctx, el.id, el.text, el.look), el.style.color, el.text.boxWidth, textAlignOf(el.look));
     } else if (el.kind === "image") {
       this.paintImage(ctx, el);
     } else if (el.kind === "media") {
@@ -1076,11 +1076,13 @@ export class Canvas2DRenderer implements Renderer {
     return this.source.gridLines?.(page, rect, minStep, minDotStep) ?? null;
   }
 
-  private linesOf(ctx: CanvasRenderingContext2D, id: string, t: TextData): readonly RichLine[] {
-    const key = `${t.size}|${t.boxWidth}|${JSON.stringify(t.spans)}`;
+  private linesOf(ctx: CanvasRenderingContext2D, id: string, t: TextData, look: Look | undefined): readonly RichLine[] {
+    const sp = spacingOf(look);
+    const align = textAlignOf(look);
+    const key = `${t.size}|${t.boxWidth}|${sp.lineHeight},${sp.spaceBefore},${sp.spaceAfter}|${align}|${JSON.stringify(t.spans)}`;
     const cached = this.textLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measureWith(ctx));
+    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measureWith(ctx), sp, align);
     this.textLines.set(id, { key, lines });
     return lines;
   }

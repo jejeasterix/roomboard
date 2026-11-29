@@ -17,8 +17,8 @@ use super::index::{parse_index, IndexNode};
 use super::stream::{parse_object_stream_with_stats, Stats, StreamObject, Value, MAX_NESTING};
 use crate::board::{
     compose, encode, rect_of, Align, BoardError, BoardList, Grid, GridKind, GridLevel, GridLine,
-    Item, Mat, Page, Rgb, ShapeKind, Span, IDENTITY, MAX_GRID_LEVELS, MAX_OBJECTS, MAX_PAGES,
-    MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
+    Item, Mat, Page, Rgb, ShapeKind, Spacing, Span, IDENTITY, MAX_GRID_LEVELS, MAX_OBJECTS,
+    MAX_PAGES, MAX_POINTS, MAX_SPANS, PAGE_WIDTH,
 };
 
 /// Numéros de propriétés, recopiés à la main de `flipchartids.h` d'ActCraft, sous des noms à nous.
@@ -1048,6 +1048,7 @@ impl<'a> Reader<'a> {
             color,
             spans,
             align: Align::Start,
+            spacing: Spacing::default(),
         })
     }
 

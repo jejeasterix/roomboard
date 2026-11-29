@@ -4,13 +4,29 @@
  * attribut. Coupure gloutonne aux espaces, un mot peut traverser plusieurs segments, mot trop long coupé par graphème.
  */
 import type { TextAttrs, TextSpan } from "../core/api";
-import type { TextAlign } from "../core/look";
+import { LINE_HEIGHT_NEUTRAL, type Look, type TextAlign } from "../core/look";
 import { TEXT_ATTR_KEYS } from "../core/rich-text";
 
 export const TEXT_FONT_FAMILY = '"Atkinson Hyperlegible", system-ui, sans-serif';
 export const TEXT_SIZES: readonly number[] = [24, 36, 48, 72];
 export const DEFAULT_TEXT_SIZE = 36;
-export const TEXT_LINE_HEIGHT = 1.25;
+export const TEXT_LINE_HEIGHT = LINE_HEIGHT_NEUTRAL;
+
+/** OG91 (D3, D8) : interligne (multiple de la plus grande taille de la ligne) et espaces avant/après un paragraphe (multiples de la taille du texte). */
+export interface TextSpacing {
+  readonly lineHeight: number;
+  readonly spaceBefore: number;
+  readonly spaceAfter: number;
+}
+export const NEUTRAL_SPACING: TextSpacing = Object.freeze({ lineHeight: LINE_HEIGHT_NEUTRAL, spaceBefore: 0, spaceAfter: 0 });
+
+/** Espacement d'un aspect ; les trois neutres : `NEUTRAL_SPACING` lui-même. */
+export function spacingOf(look: Look | undefined): TextSpacing {
+  const lineHeight = look?.lineHeight ?? LINE_HEIGHT_NEUTRAL;
+  const spaceBefore = look?.spaceBefore ?? 0;
+  const spaceAfter = look?.spaceAfter ?? 0;
+  return lineHeight === LINE_HEIGHT_NEUTRAL && spaceBefore === 0 && spaceAfter === 0 ? NEUTRAL_SPACING : { lineHeight, spaceBefore, spaceAfter };
+}
 export const DEFAULT_TEXT_BOX_WIDTH = 600;
 
 /** Gras, italique, police d'un segment (C7) ; absente : le style du socle. */
@@ -235,27 +251,67 @@ function breakParagraph(pieces: readonly Piece[], boxWidth: number, measure: Mea
   return out;
 }
 
-function toLine(pieces: readonly Piece[], top: number, emptySize: number, measure: Measure): RichLine {
+/** `extra` (OG91, justifié) : largeur ajoutée à chaque morceau, rang pour rang ; absent : largeurs naturelles. */
+function toLine(pieces: readonly Piece[], top: number, emptySize: number, measure: Measure, lineHeight: number, extra?: readonly number[]): RichLine {
   let x = 0;
-  const segments = pieces.map((p): RichSegment => {
-    const width = measure(p.text, p.style.size, faceOf(p.style));
+  const segments = pieces.map((p, i): RichSegment => {
+    const width = measure(p.text, p.style.size, faceOf(p.style)) + (extra?.[i] ?? 0);
     const s = { text: p.text, style: p.style, x, width };
     x += width;
     return s;
   });
   const size = pieces.length === 0 ? emptySize : Math.max(...pieces.map((p) => p.style.size));
-  return { segments, top, height: size * TEXT_LINE_HEIGHT, size };
+  return { segments, top, height: size * lineHeight, size };
+}
+
+/** OG91 (D6, D7) : ligne recoupée en mots et blancs (concaténation = texte de la ligne) ; l'écart au bord droit, somme
+ *  des largeurs naturelles des morceaux déduite, est réparti à parts égales sur les espaces qui suivent le premier mot
+ *  (le dernier morceau d'un blanc porte sa part). null : aucun blanc à étirer, ou la ligne remplit déjà la boîte. */
+function justified(pieces: readonly Piece[], boxWidth: number, measure: Measure): { pieces: Piece[]; extra: number[] } | null {
+  const out: Piece[] = [];
+  const stretches: boolean[] = [];
+  let at = 0;
+  let word = false;
+  // Comme `text-align: justify` de la zone de saisie : chaque espace (U+0020, U+00A0) porte sa part. Tabulation et blancs de tête : non étirés, écart au CSS non mesuré.
+  for (const token of textOf(pieces).split(/([ \u00A0])/)) {
+    const range = slicePieces(pieces, at, at + token.length);
+    at += token.length;
+    if (token === "") continue;
+    const blank = token === " " || token === "\u00A0";
+    range.forEach((p, i) => {
+      out.push(p);
+      stretches.push(blank && word && i === range.length - 1);
+    });
+    if (!blank) word = true;
+  }
+  const n = stretches.filter(Boolean).length;
+  const stretch = boxWidth - widthOf(out, measure);
+  if (n === 0 || stretch <= 0) return null;
+  return { pieces: out, extra: stretches.map((s) => (s ? stretch / n : 0)) };
 }
 
 /** Lignes d'un texte riche (T9) : hauteur = plus grande taille × 1,25 ; ligne vide = taille du `\n`, sinon de l'élément. */
-export function layoutRich(spans: readonly TextSpan[], base: { readonly size: number }, boxWidth: number, measure: Measure): RichLine[] {
+export function layoutRich(
+  spans: readonly TextSpan[],
+  base: { readonly size: number },
+  boxWidth: number,
+  measure: Measure,
+  spacing: TextSpacing = NEUTRAL_SPACING,
+  align: TextAlign = "left",
+): RichLine[] {
   const lines: RichLine[] = [];
   let top = 0;
+  let first = true;
   for (const para of paragraphs(spans, base)) {
+    // D8 : espace après le paragraphe précédent + avant celui-ci, jamais aux bords ; une ligne repliée n'est pas un paragraphe.
+    if (!first) top += (spacing.spaceAfter + spacing.spaceBefore) * base.size;
+    first = false;
     const broken = breakParagraph(para.pieces, boxWidth, measure);
     broken.forEach((pieces, i) => {
       const empty = i === broken.length - 1 && para.end !== null ? para.end : base.size;
-      const line = toLine(pieces, top, empty, measure);
+      // D7 : comme en CSS, la dernière ligne d'un paragraphe ne s'étire pas ; les coupures restent celles de la gauche.
+      const just = align === "justify" && i < broken.length - 1 ? justified(pieces, boxWidth, measure) : null;
+      const line = just === null ? toLine(pieces, top, empty, measure, spacing.lineHeight) : toLine(just.pieces, top, empty, measure, spacing.lineHeight, just.extra);
       lines.push(line);
       top += line.height;
     });
@@ -282,6 +338,8 @@ export function fittedTextWidth(t: { readonly spans: readonly TextSpan[]; readon
 /** Décalage horizontal d'une ligne dans sa boîte (OG11 ; D15, DS6) : seul calcul de l'alignement, lu par le dessin
  *  (`paintText`) et par la collision du texte (`offsetAt`). Droite : `boxWidth - largeur` ; centre : la moitié. */
 export function lineShift(line: RichLine, boxWidth: number, align: TextAlign): number {
+  // OG91 (D7) : une ligne justifiée remplit la boîte, la dernière reste à gauche : aucun décalage.
+  if (align === "justify") return 0;
   const rest = align === "left" || line.segments.length === 0 ? 0 : boxWidth - lineEnd(line);
   return align === "right" ? rest : align === "center" ? rest / 2 : 0;
 }
@@ -293,11 +351,11 @@ export function lineShift(line: RichLine, boxWidth: number, align: TextAlign): n
  * un saut de ligne les séparent). null hors des caractères : marge, après la fin d'une ligne, sous la dernière.
  * `align` (D15) : la ligne est décalée de `lineShift`, comme au dessin ; absent : gauche (texte libre inchangé).
  */
-export function offsetAt(spans: readonly TextSpan[], base: { readonly size: number }, boxWidth: number, measure: Measure, lx: number, ly: number, align: TextAlign = "left"): number | null {
+export function offsetAt(spans: readonly TextSpan[], base: { readonly size: number }, boxWidth: number, measure: Measure, lx: number, ly: number, align: TextAlign = "left", spacing: TextSpacing = NEUTRAL_SPACING): number | null {
   if (!Number.isFinite(lx) || !Number.isFinite(ly) || lx < 0 || ly < 0) return null;
   const content = spans.map((s) => s.text).join("");
   let cursor = 0;
-  for (const line of layoutRich(spans, base, boxWidth, measure)) {
+  for (const line of layoutRich(spans, base, boxWidth, measure, spacing, align)) {
     const text = line.segments.map((s) => s.text).join("");
     const found = text === "" ? cursor : content.indexOf(text, cursor);
     const start = found < 0 ? cursor : found;
@@ -311,7 +369,8 @@ export function offsetAt(spans: readonly TextSpan[], base: { readonly size: numb
       let k = 0;
       for (const g of graphemes(seg.text)) {
         const x0 = seg.x + measure(seg.text.slice(0, k), seg.style.size, face);
-        const x1 = seg.x + measure(seg.text.slice(0, k + g.length), seg.style.size, face);
+        // OG91 (D12) : le dernier graphème couvre jusqu'au bout du segment (un blanc étiré se touche sur toute sa largeur).
+        const x1 = k + g.length === seg.text.length ? seg.x + seg.width : seg.x + measure(seg.text.slice(0, k + g.length), seg.style.size, face);
         if (px >= x0 && px < x1) return at + k;
         k += g.length;
       }
@@ -328,5 +387,8 @@ export function layoutText(content: string, size: number, boxWidth: number, meas
 
 export const textBoxHeight = (lines: number, size: number): number => Math.max(1, lines) * size * TEXT_LINE_HEIGHT;
 
-/** Hauteur de boîte d'un texte riche : somme des lignes (au moins une, `layoutRich` en rend toujours une). */
-export const richBoxHeight = (lines: readonly RichLine[]): number => lines.reduce((h, l) => h + l.height, 0);
+/** Hauteur de boîte d'un texte riche : bas de la dernière ligne (espaces de paragraphes compris ; 0 sans ligne). */
+export const richBoxHeight = (lines: readonly RichLine[]): number => {
+  const last = lines[lines.length - 1];
+  return last === undefined ? 0 : last.top + last.height;
+};
