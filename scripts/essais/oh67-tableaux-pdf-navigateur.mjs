@@ -1,0 +1,308 @@
+#!/usr/bin/env node
+// Essai OH67 au navigateur (cadrage oh67-tableaux-pdf, S1 et S4 ; S2 et S3 au lot B ; D23, D29) : PDF de tableaux
+// fabriqué ici (`pdfTableaux`, fabriques/pdf.mjs) déposé et importé en « Pouvoir modifier le texte et les images » ; la
+// page 1 porte un tableau 4 × 5 ; outil Tableau touché au doigt, case touchée et retapée, « + Ligne », colonnes restées
+// alignées, enregistré, rouvert ; la CLI voit le même tableau ; pages douteuses gardées en traits et boîtes, texte
+// modifiable. Application construite servie avec la CSP de la coque, Chromium headless, repli (`?fichiers=repli`),
+// écran tactile (`hasTouch`). Code : 0 réussi, 1 échec, 2 outil absent.
+// Options : --captures (captures 2x dans docs/design/captures/imports-pdf-tableaux/, à la main seulement), --corpus
+// (corpus LibreOffice d'oh67-corpus.py : critère de fin, jamais par verifier.sh).
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB } from "./commun.mjs";
+import { pdfDiapos, pdfTableaux, TABLEAUX } from "./fabriques/pdf.mjs";
+
+const LABEL = "OH67 tableaux PDF";
+const web = createRequire(join(ROOT, "apps", "web", "package.json"));
+const lib = web("pdf-lib");
+const CLI = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
+const CORPUS = join(ROOT, "scripts", "essais", "fabriques", "oh67-corpus.py");
+const CAPTURES = join(ROOT, "docs", "design", "captures", "imports-pdf-tableaux");
+const DIALOG = '[data-panel="pdf-import"]';
+const ROW_INSERT = 'button[data-table-action="table-row-insert"]';
+/** Fenêtre large : la rangée contextuelle du tableau tient à côté des îlots. */
+const VIEW = { width: 1600, height: 1000 };
+const S = 1920 / TABLEAUX.w;
+const args = process.argv.slice(2);
+const opts = { captures: args.includes("--captures"), corpus: args.includes("--corpus") };
+const sum = (v, n) => v.slice(0, n).reduce((a, b) => a + b, 0);
+/** Centre (unités de page) de la case (r, c) d'une grille de `pdfTableaux` au coin (x, top), en points PDF. */
+const cellCenter = (x, top, cols, row, r, c) => [(x + sum(cols, c) + cols[c] / 2) * S, (top + r * row + row / 2) * S];
+
+function helpers(page, tmp) {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  page.on("dialog", (d) => d.accept());
+  const check = (cond, msg) => {
+    if (!cond) throw new Echec(msg);
+    console.log(`ok — ${msg}`);
+  };
+  const attr = (name) => page.getAttribute("#stage", name);
+  const waitAttr = (name, v) =>
+    page.waitForFunction(([n, v]) => document.querySelector("#stage")?.getAttribute(n) === v, [name, v], { timeout: 60000 }).catch(async () => {
+      throw new Echec(`${name} attendu « ${v} », lu « ${await attr(name)} »`);
+    });
+  const tabs = () => page.locator(TAB).count();
+  const waitTabs = (n) =>
+    page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, n, { timeout: 60000 }).catch(async () => {
+      throw new Echec(`onglets attendus ${n}, lus ${await tabs()}`);
+    });
+  const poses = () => page.evaluate(() => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length);
+  const camera = async () => {
+    const [zoom, tx, ty] = ((await attr("data-camera")) ?? "").split(",").map(Number);
+    return { zoom, tx, ty };
+  };
+  const fit = async () => {
+    await clickItem(page, "fit-page").catch(() => undefined);
+    await frames(page);
+  };
+  const toStage = async (x, y) => {
+    const c = await camera();
+    return [x * c.zoom + c.tx, y * c.zoom + c.ty];
+  };
+  /** Toucher au doigt le point monde (x, y). */
+  const tapAt = async (x, y) => {
+    const [sx, sy] = await toStage(x, y);
+    const b = await stageBox(page);
+    await page.touchscreen.tap(b.x + sx, b.y + sy);
+    await frames(page);
+  };
+  const mouse = stageMouse(page);
+  const editorValue = () => page.$eval("#texte-edition", (z) => ("value" in z ? z.value : z.textContent) ?? "");
+  const shot = async (name) => {
+    if (!opts.captures) return;
+    mkdirSync(CAPTURES, { recursive: true });
+    const path = join(CAPTURES, name);
+    await frames(page);
+    await page.screenshot({ path });
+    console.log(`capture : ${path}`);
+  };
+  const download = async (press, name) => {
+    const dl = page.waitForEvent("download");
+    await press();
+    const file = join(tmp, name);
+    await (await dl).saveAs(file);
+    return file;
+  };
+  const state = (file, extra = []) => {
+    const r = spawnSync("node", [CLI, "state", file, ...extra], { encoding: "utf8", maxBuffer: 1 << 28 });
+    if (r.status !== 0) throw new Echec(`state ${file} : code ${r.status} ; ${r.stderr}`);
+    return JSON.parse(r.stdout.split("\n")[0]);
+  };
+  const tablesOf = (st, i) => st.pages[i].elements.filter((e) => e.kind === "table");
+  const textsOf = (st, i) => st.pages[i].elements.filter((e) => e.kind === "text").map((e) => String(e.text.content));
+  /** Texte de la case (r, c) d'une vue de tableau lue par `state` (ids de lignes et de colonnes). */
+  const cellText = (t, r, c) => t.cells.find((x) => x.row === t.rows[r].id && x.col === t.cols[c].id)?.text ?? "";
+  /** Centre (unités de page) de la case (r, c) d'un élément tableau lu par `state`. */
+  const centerOf = (el, r, c) => [
+    el.transform[4] + sum(el.table.cols.map((x) => x.width), c) + el.table.cols[c].width / 2,
+    el.transform[5] + sum(el.table.rows.map((x) => x.height), r) + el.table.rows[r].height / 2,
+  ];
+  /** Dépôt d'un PDF, choix 1 vérifié, « Importer » touché au doigt ; attend l'onglet, la page 1 et les `pages` poses. */
+  const importPdf = async (name, bytes, pages) => {
+    const n0 = await tabs();
+    const p0 = await poses();
+    await dropFile(page, "#stage", name, bytes, "application/pdf");
+    await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
+    check((await page.getAttribute(`${DIALOG} [data-choice="editable"]`, "aria-checked")) === "true", `${name} : « Pouvoir modifier le texte et les images » choisi à l'ouverture`);
+    await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+    await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
+    await waitTabs(n0 + 1);
+    await waitAttr("data-page", `1/${pages}`);
+    await page
+      .waitForFunction(([p0, n]) => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length >= p0 + n, [p0, pages], { timeout: 120000 })
+      .catch(() => {
+        throw new Echec(`${name} : ${pages} poses attendues`);
+      });
+  };
+  /** Outil Texte, clic au point monde (x, y) : la saisie s'ouvre ; rend son texte, Échap, retour à Sélection. */
+  const openText = async (x, y) => {
+    await page.click(item("text"));
+    const [sx, sy] = await toStage(x, y);
+    await mouse.click(sx, sy);
+    await page.waitForSelector("#texte-edition", { state: "visible", timeout: 5000 });
+    const v = await editorValue();
+    await page.keyboard.press("Escape");
+    await frames(page);
+    await page.click(item("select"));
+    return v;
+  };
+  return { page, errors, check, attr, waitAttr, tabs, waitTabs, fit, tapAt, editorValue, shot, download, state, tablesOf, textsOf, cellText, centerOf, importPdf, openText, tmp };
+}
+
+/** S1 et S4 sur `pdfTableaux` (et S4 sur `pdfDiapos` p. 4). Écrit `<tmp>/tableaux.pdf`, relu par le lot B. */
+async function s1s4(h) {
+  const { page, check, attr, waitAttr } = h;
+  const bytes = await pdfTableaux(lib);
+  const pdfFile = join(h.tmp, "tableaux.pdf");
+  await writeFile(pdfFile, bytes);
+
+  // ---- S1 : dépôt, « Importer » touché, page 1 = un tableau 4 × 5 ; case touchée et retapée, « + Ligne » ----
+  await h.importPdf("tableaux.pdf", bytes, 6);
+  await h.fit();
+  await h.shot("tableau-importe.png");
+  await page.tap(item("table"));
+  await frames(page);
+  check((await attr("data-tool")) === "table", 'S1 : outil Tableau touché au doigt (data-tool="table")');
+  const toolH = await page.$eval(item("table"), (b) => Math.round(b.getBoundingClientRect().height));
+  check(toolH >= 48, `S1 : bouton Tableau de ${toolH} px (48 au moins)`);
+  await h.tapAt(...cellCenter(TABLEAUX.x, TABLEAUX.top, TABLEAUX.cols, TABLEAUX.row, 1, 0));
+  await waitAttr("data-table", "4x5@1,0");
+  const before = await h.editorValue();
+  check(before === TABLEAUX.rows[0][0], `S1 : la case touchée au doigt s'ouvre en saisie (« ${before} », data-table="4x5@1,0")`);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("Hélium");
+  await page.keyboard.press("Escape");
+  await frames(page);
+  check((await page.$eval("#texte-edition", (z) => z.hidden)) && (await attr("data-table")) === "4x5@1,0", "S1 : « Hélium » tapé, Échap : saisie fermée, la case reste active");
+  await h.shot("tableau-case-retapee.png");
+  const rowH = await page.$eval(ROW_INSERT, (b) => Math.round(b.getBoundingClientRect().height));
+  check(rowH >= 48, `S1 : bouton « + Ligne » de ${rowH} px (48 au moins)`);
+  // « + Ligne » par le DOM, comme c10a-tableau-navigateur.mjs (la rangée contextuelle peut passer sous un îlot).
+  await page.$eval(ROW_INSERT, (b) => b.click());
+  await waitAttr("data-table", "4x6@1,0");
+  check(true, 'S1 : « + Ligne » : data-table="4x6@1,0"');
+  await h.shot("tableau-ligne-ajoutee.png");
+  const saved = await h.download(() => page.keyboard.press("Control+s"), "tableaux.roomboard");
+  const st = h.state(saved);
+  const [t] = h.tablesOf(st, 0);
+  check(h.tablesOf(st, 0).length === 1 && t.table.cols.length === 4 && t.table.rows.length === 6, "S1 : enregistré : page 1 = un tableau de 4 colonnes et 6 lignes");
+  const widths = t.table.cols.map((c) => c.width);
+  check(
+    widths.every((w, j) => Math.abs(w - TABLEAUX.cols[j] * S) < 0.5) && Math.abs(t.transform[4] - TABLEAUX.x * S) < 0.5 && Math.abs(t.transform[5] - TABLEAUX.top * S) < 0.5,
+    `S1 : colonnes restées alignées sur le PDF (${widths.map((w) => w.toFixed(1)).join(", ")})`,
+  );
+  const heights = t.table.rows.map((r) => r.height);
+  check(heights.slice(0, 5).every((v) => Math.abs(v - TABLEAUX.row * S) < 0.5), `S1 : bords des lignes restés alignés après « + Ligne » (${heights.slice(0, 5).map((v) => v.toFixed(1)).join(", ")}, ligne ajoutée ${heights[5].toFixed(1)})`);
+  check(h.cellText(t.table, 1, 0) === "Hélium", "S1 : enregistré : la case retapée garde « Hélium »");
+  const head = t.table.cells.find((x) => x.row === t.table.rows[0].id && x.col === t.table.cols[0].id);
+  check(head?.text === "Gaz" && head.spans.some((s) => s.attrs.bold === true) && head.fill === TABLEAUX.fill, `S1 : en-tête « Gaz » en gras sur son fond ${TABLEAUX.fill}`);
+  const debit = t.table.cells.filter((x) => x.col === t.table.cols[3].id && x.row !== t.table.rows[0].id && x.text !== "");
+  check(debit.length === 4 && debit.every((x) => x.ha === "right"), "S1 : les nombres de « Débit » restent alignés à droite");
+  const n1 = await h.tabs();
+  await dropFile(page, "#stage", "tableaux.roomboard", await readFile(saved), "application/x-roomboard");
+  await h.waitTabs(n1 + 1);
+  await waitAttr("data-page", "1/6");
+  const again = h.state(await h.download(() => page.keyboard.press("Control+s"), "tableaux-rouvert.roomboard"));
+  const [t2] = h.tablesOf(again, 0);
+  check(t2 !== undefined && t2.table.rows.length === 6 && h.cellText(t2.table, 1, 0) === "Hélium", "S1 : rouvert : la ligne ajoutée et « Hélium » sont là");
+  const cli = h.state(pdfFile, ["--pdf", "editable"]);
+  const [ct] = h.tablesOf(cli, 0);
+  check(ct !== undefined && ct.table.cols.length === 4 && ct.table.rows.length === 5 && ct.table.cells.some((c) => c.text === "Gaz"), "S1 : roomboard state tableaux.pdf --pdf editable : page 1 = un tableau 4 × 5 qui contient « Gaz »");
+
+  // ---- S4 : pages douteuses en traits et boîtes, sans perte, texte modifiable ----
+  for (const [i, rows] of [[1, TABLEAUX.seules.rows], [3, TABLEAUX.cheval.rows]]) {
+    const words = rows.flat().filter((w) => w !== "");
+    const texts = h.textsOf(st, i).join(" ");
+    check(h.tablesOf(st, i).length === 0 && h.tablesOf(cli, i).length === 0 && words.every((w) => texts.includes(w)), `S4 : page ${i + 1} : aucun tableau, tout le texte présent (${words.length} mots)`);
+  }
+  await pageTo(page, 2);
+  await h.fit();
+  const jour = await h.openText((TABLEAUX.x + TABLEAUX.pad + 8) * S, (TABLEAUX.top + TABLEAUX.row / 2) * S);
+  check(jour.includes(TABLEAUX.seules.rows[0][0]), `S4 : page 2 : outil Texte, clic sur « ${TABLEAUX.seules.rows[0][0]} » : il s'ouvre en saisie (« ${jour} »)`);
+  const diaposPdf = join(h.tmp, "diapos.pdf");
+  await writeFile(diaposPdf, await pdfDiapos(lib, solidPng(200, 150, [40, 120, 200])));
+  const dst = h.state(diaposPdf, ["--pdf", "editable"]);
+  const lines = dst.pages[3].elements.filter((e) => e.kind === "shape" && e.shape.shape === "line").length;
+  const dwords = ["Gaz", "Entrée", "Sortie", "O2", "CO2", "oui", "non"];
+  check(h.tablesOf(dst, 3).length === 0 && lines === 8 && dwords.every((w) => h.textsOf(dst, 3).join(" ").includes(w)), `S4 : diapos p. 4 (texte à 12 pt du bord, D28) : aucun tableau, ${lines} traits, textes gardés`);
+}
+
+/** --corpus (lot A) : grille-pleine.pdf de Writer en tableau, case touchée, « + Ligne » ; filets seuls et image : aucun tableau. */
+async function corpusA(h) {
+  const { page, check, waitAttr } = h;
+  const dir = join(h.tmp, "corpus");
+  const py = spawnSync("nice", ["-n", "19", "python3", "-I", CORPUS, dir], { encoding: "utf8", timeout: 1_200_000 });
+  if (py.status !== 0) throw new Echec(`oh67-corpus.py : code ${py.status} ; ${py.stderr}`);
+  const pdf = (name) => join(dir, name);
+  const grille = h.state(pdf("grille-pleine.pdf"), ["--pdf", "editable"]);
+  const [t] = h.tablesOf(grille, 0);
+  check(t !== undefined && t.table.cols.length === 4 && t.table.rows.length === 5 && t.table.cells.some((c) => c.text === "Gaz"), "corpus : grille-pleine.pdf (Writer) : page 1 = un tableau 4 × 5 qui contient « Gaz »");
+  await h.importPdf("grille-pleine.pdf", await readFile(pdf("grille-pleine.pdf")), grille.pages.length);
+  await h.fit();
+  await page.tap(item("table"));
+  await frames(page);
+  await h.tapAt(...h.centerOf(t, 1, 0));
+  await waitAttr("data-table", "4x5@1,0");
+  check((await h.editorValue()) === "O2", "corpus : grille-pleine.pdf : la case touchée au doigt s'ouvre sur « O2 »");
+  await page.keyboard.press("Escape");
+  await page.$eval(ROW_INSERT, (b) => b.click());
+  await waitAttr("data-table", "4x6@1,0");
+  check(true, 'corpus : grille-pleine.pdf : « + Ligne » : data-table="4x6@1,0"');
+  for (const name of ["lignes-seules.pdf", "douteux.pdf"]) {
+    const st = h.state(pdf(name), ["--pdf", "editable"]);
+    check(st.pages.every((_, i) => h.tablesOf(st, i).length === 0) && h.textsOf(st, 0).length > 0, `corpus : ${name} : aucun tableau, texte gardé`);
+  }
+  const diapo = h.state(pdf("diapo-tableau.pdf"), ["--pdf", "editable"]);
+  console.log(`relevé — corpus : diapo-tableau.pdf (Impress) : ${h.tablesOf(diapo, 0).length} tableau(x) en page 1`);
+}
+
+async function scenario(page, url, tmp) {
+  const h = helpers(page, tmp);
+  await foldOptions(page);
+  await page.goto(url);
+  await page.waitForSelector("#stage");
+  await frames(page);
+  await s1s4(h);
+  if (opts.corpus) await corpusA(h);
+  h.check(h.errors.length === 0, `aucune erreur dans la page${h.errors.length > 0 ? ` : ${h.errors.join(" | ")}` : ""}`);
+}
+
+async function main() {
+  console.log(`sha ${gitSha()}`);
+  if (!existsSync(join(DIST, "index.html"))) {
+    console.error(`${LABEL} : ÉCHEC — apps/web/dist absent : lancer d'abord scripts/verifier.sh (Wasm et application)`);
+    return 1;
+  }
+  if (!existsSync(CLI)) {
+    console.error(`${LABEL} : ÉCHEC — apps/cli/dist absent : lancer d'abord scripts/verifier.sh (CLI construite)`);
+    return 1;
+  }
+  const pw = await loadPlaywright();
+  if (!pw) {
+    console.error(`${LABEL} : outil absent — Playwright introuvable (npx -y playwright@1.65.1 --version, ou PLAYWRIGHT_MODULE=…)`);
+    return 2;
+  }
+  const server = await serve({ headers: { "Content-Security-Policy": coqueCsp() } });
+  const port = server.address().port;
+  const tmp = await mkdtemp(join(tmpdir(), "roomboard-oh67-"));
+  let browser = null;
+  try {
+    try {
+      browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
+    } catch (e) {
+      console.error(`${LABEL} : outil absent — Chromium de Playwright : ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+      return 2;
+    }
+    const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: opts.captures ? 2 : 1, hasTouch: true, acceptDownloads: true });
+    const external = [];
+    await context.route("**/*", (route) => {
+      const u = new URL(route.request().url());
+      if (u.hostname === "127.0.0.1") return route.continue();
+      external.push(u.href);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    // pas de page.clock.setFixedTime : il vide la chronologie de performance (poses attendues)
+    await scenario(page, `http://127.0.0.1:${port}/?fichiers=repli`, tmp);
+    if (external.length > 0) throw new Echec(`requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
+    console.log(`${LABEL} : OK`);
+    return 0;
+  } catch (e) {
+    console.error(`${LABEL} : ÉCHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
+    return 1;
+  } finally {
+    await browser?.close();
+    server.close();
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+process.exitCode = await main();
