@@ -9,13 +9,14 @@ import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
   | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
-  | "font" | "fontSize" | "textAlign" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
+  | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
   "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
   // OG12 : la place réservée `editPoints` est devenue sa vraie section, « Type de flèche » (`arrowType`), à l'ordre
   // décidé par OG12 (avant les pointes, comme Excalidraw) ; « Modifier les points » est un bouton d'`actions`.
-  "font", "fontSize", "textAlign", "arrowType", "arrowheads", "opacity", "image",
+  // OG91 (D20) : interligne et espace entre paragraphes, juste après l'alignement.
+  "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "arrowType", "arrowheads", "opacity", "image",
   // OG34 : les commandes du média et de l'objet 3D (barres flottantes de C14 et C15) deviennent des sections.
   "media", "model3d",
   "layers", "align", "transform", "actions",
@@ -53,7 +54,7 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
   // OG71 (D7) : le Tracé pose une ligne ouverte ou fermée, au style courant, fond compris ; aspect forcé « sharp » : pas d'Angles.
   trace: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   arrow: [...FORM.slice(0, 4), "arrowType", "arrowheads", "opacity"],
-  text: ["strokeColor", "font", "fontSize", "textAlign", "opacity"],
+  text: ["strokeColor", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "opacity"],
 };
 /** OG12 lot 2a : ligne fermée (`polygon: true`), options d'une forme sans Angles. */
 const POLYGON: readonly OptionKey[] = BY_TOOL["diamond"]!;

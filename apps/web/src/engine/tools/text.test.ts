@@ -3,9 +3,10 @@ import type { Command, TextSpan } from "../../core/api";
 import { editSpans, plainSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { fakeCore } from "../../core/fake-core";
-import type { Measure } from "../text-layout";
+import type { Measure, TextSpacing } from "../text-layout";
+import type { TextAlign } from "../../core/look";
 import type { InputSample } from "../input/sampler";
-import { createTextTool, type TextEditorHost, type TextEditSession } from "./text";
+import { createTextTool, type TextEditorHost, type TextEditSession, type TextStyle } from "./text";
 import type { ToolContext } from "./tool";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
@@ -19,6 +20,10 @@ class FakeHost implements TextEditorHost {
   /** Segments imposés par le test ; null : ceux d'une zone qui hérite (`editSpans` sur le texte saisi). */
   rich: TextSpan[] | null = null;
   formats: FormatAction[] = [];
+  restyled: Array<[TextSpacing, TextAlign]> = [];
+  restyle(spacing: TextSpacing, align: TextAlign): void {
+    this.restyled.push([spacing, align]);
+  }
   state: FormatState | null = null;
   open(s: TextEditSession): void {
     this.opened.push(s);
@@ -43,7 +48,7 @@ class FakeHost implements TextEditorHost {
   }
 }
 
-function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?: (id: string) => void) {
+function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?: (id: string) => void, styleOf?: () => TextStyle) {
   const doc = fakeCore.blank();
   const page = doc.pageIds()[0] ?? "";
   let shown = page;
@@ -67,7 +72,7 @@ function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?
     ...(labelDone ? { labelDone } : {}),
   };
   const host = new FakeHost();
-  const tool = createTextTool(ctx, host, () => ({ color: "#000000", size: 36, ...(opacity === undefined ? {} : { opacity }) }), measure);
+  const tool = createTextTool(ctx, host, styleOf ?? (() => ({ color: "#000000", size: 36, ...(opacity === undefined ? {} : { opacity }) })), measure);
   const click = (x: number, y: number): void => {
     tool.begin(1, [at(x, y)]);
     tool.close(1, "end");
@@ -538,5 +543,40 @@ describe("texte de forme (OG33 lot 2b, choix 8, 9)", () => {
     const id = doc.apply({ type: "AddShape", page, shape: "line", x0: 0, y0: 0, x1: 200, y1: 0, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
     expect(tool.openLabel(id)).toBe(false);
     expect(host.opened).toHaveLength(0);
+  });
+});
+
+describe("OG91 outil Texte : interligne, espace après, restyle", () => {
+  it("OG91 boîte neuve", () => {
+    const { host, tool, runs, click } = setup(narrow, 1, undefined, undefined, () => ({ color: "#000000", size: 20, lineHeight: 2, spaceAfter: 0.5 }));
+    click(0, 0);
+    expect(tool.editing()?.spacing).toEqual({ lineHeight: 2, spaceBefore: 0, spaceAfter: 0.5 });
+    host.text = "a\nb";
+    tool.requestCommit();
+    expect(runs.at(-1)).toMatchObject({ type: "SetText", boxHeight: 90, look: { lineHeight: 2, spaceAfter: 0.5 } });
+  });
+
+  it("OG91 texte rouvert : son aspect donne la hauteur", () => {
+    const { doc, page, host, tool, runs, click } = setup();
+    const id = doc.apply({ type: "SetText", page, id: null, x: 0, y: 0, content: "x", color: "#000000", size: 20, boxWidth: 600, boxHeight: 25, look: { lineHeight: 1.75 } }).ids[0] ?? "";
+    click(2, 2);
+    expect(tool.editing()).toMatchObject({ id });
+    host.text = "x\ny";
+    tool.requestCommit();
+    const cmd = runs.at(-1);
+    expect(cmd).toMatchObject({ type: "SetText", id, boxHeight: 70 });
+    expect(cmd).not.toHaveProperty("look");
+  });
+
+  it("OG91 restyle", () => {
+    let st: TextStyle = { color: "#000000", size: 36 };
+    const { host, tool, click } = setup(narrow, 1, undefined, undefined, () => st);
+    tool.restyle?.();
+    expect(host.restyled).toEqual([]);
+    click(0, 0);
+    st = { color: "#000000", size: 36, lineHeight: 2.5, textAlign: "right" };
+    tool.restyle?.();
+    expect(host.restyled).toEqual([[{ lineHeight: 2.5, spaceBefore: 0, spaceAfter: 0 }, "right"]]);
+    expect(tool.editing()?.align).toBe("right");
   });
 });

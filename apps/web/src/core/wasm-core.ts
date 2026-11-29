@@ -642,7 +642,9 @@ class WasmCoreDocument implements CoreDocument {
         const l = cmd.look;
         return toChange(
           this.d.set_text(cmd.page, cmd.id ?? undefined, cmd.x, cmd.y, cmd.content, cmd.color, cmd.size, cmd.boxWidth, cmd.boxHeight, spansArg(cmd.spans),
-            ...lookArgs(l)),
+            // OG91 (D10) : interligne et espaces après l'aspect commun, jamais dans `lookArgs` (il sert `add_shape` et
+            // `commit_stroke`) ; non nombre : NaN, que le pont refuse.
+            ...lookArgs(l), num(l?.lineHeight), num(l?.spaceBefore), num(l?.spaceAfter)),
         );
       }
       case "SetStyle": {
@@ -663,6 +665,8 @@ class WasmCoreDocument implements CoreDocument {
           // OG23 (T10) : `true` pose, `false` retire, absent laisse.
           typeof drag === "boolean" ? drag : undefined,
           "elbowed" in p, p.elbowed ?? undefined,
+          // OG91 (D10) : paires `*_set`, valeur ; non nombre : NaN, refusé par `StylePatch::validate`.
+          "lineHeight" in p, num(p.lineHeight), "spaceBefore" in p, num(p.spaceBefore), "spaceAfter" in p, num(p.spaceAfter),
         ));
       }
       case "Transform":
