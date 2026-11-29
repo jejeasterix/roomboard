@@ -13,6 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB } from "./commun.mjs";
 import { pdfDiapos, pdfTableaux, TABLEAUX } from "./fabriques/pdf.mjs";
 
@@ -134,7 +135,7 @@ function helpers(page, tmp) {
     await page.click(item("select"));
     return v;
   };
-  return { page, errors, check, attr, waitAttr, tabs, waitTabs, fit, tapAt, editorValue, shot, download, state, tablesOf, textsOf, cellText, centerOf, importPdf, openText, tmp };
+  return { page, errors, check, attr, waitAttr, tabs, waitTabs, camera, fit, tapAt, editorValue, shot, download, state, tablesOf, textsOf, cellText, centerOf, importPdf, openText, tmp };
 }
 
 /** S1 et S4 sur `pdfTableaux` (et S4 sur `pdfDiapos` p. 4). Écrit `<tmp>/tableaux.pdf`, relu par le lot B. */
@@ -215,27 +216,88 @@ async function s1s4(h) {
   check(h.tablesOf(dst, 3).length === 0 && lines === 8 && dwords.every((w) => h.textsOf(dst, 3).join(" ").includes(w)), `S4 : diapos p. 4 (texte à 12 pt du bord, D28) : aucun tableau, ${lines} traits, textes gardés`);
 }
 
-/** Raison (T12, docs/essais/oh67-tableaux-pdf.md) : LibreOffice pose le texte de ses cases 7,8 à 8,25 unités plus bas
- *  (Writer : marge de 0,1 cm + jambage de 0,905 × taille, dans des cases d'une ligne où il reste 0,3 à 0,6 unité de place)
- *  ou 9,1 unités plus à droite (Impress : marge de 0,25 cm) que la marge fixe du cœur (TABLE_PADDING, première ligne de
- *  base à 8 + 0,76 × taille) ; la mesure S5 montre que ce décalage fait perdre du SSIM. Au pas retenu de la garde
- *  (TABLE_FIDELITY 0,15, FIDELITY_MIN 2), ces tableaux restent en traits et boîtes comme aujourd'hui, sans perte ; une
- *  marge du texte par tableau dans le cœur (H3) les convertira. S1 à S4 restent joués sur `pdfTableaux`. */
-const CORPUS_TEXTS = { "grille-pleine.pdf": ["Gaz", "O2"], "deux-pages.pdf": Array.from({ length: 59 }, (_, i) => `Ligne ${i + 1}`) };
-/** Le PDF `name` du corpus : aucun tableau sur aucune page, du texte sur chaque page, et ses textes connus tous présents. */
-function keptAsToday(h, dir, name) {
-  const st = h.state(join(dir, name), ["--pdf", "editable"]);
-  const all = ` ${st.pages.flatMap((_, i) => h.textsOf(st, i)).join(" ").replace(/\s+/g, " ")} `;
-  const missing = (CORPUS_TEXTS[name] ?? []).filter((s) => !all.includes(` ${s} `));
-  h.check(st.pages.every((_, i) => h.tablesOf(st, i).length === 0 && h.textsOf(st, i).length > 0) && missing.length === 0, `corpus : ${name} : aucun tableau, traits et boîtes, texte gardé sur ses ${st.pages.length} page(s)${missing.length > 0 ? ` (manque ${missing.slice(0, 3).join(", ")})` : ""}`);
+/** T13 : première ligne de base d'une case = haut + marge haute + CELL_TEXT_TOP × taille (`pdf-tables.ts`). */
+const CELL_TEXT_TOP = 0.76;
+const INSET_NEUTRAL = { left: 8, top: 8 };
+/** T13 : pour chaque case non vide au début et en haut des tableaux de la page `index` (vue `state`), écart (unités de page)
+ *  entre la place où RoomBoard pose son texte (coin de la zone + marge `inset`, ligne de base à + CELL_TEXT_TOP × taille
+ *  du premier segment) et celle que lit pdf.js dans le PDF (origine du premier tronçon, ligne de base la plus haute dans
+ *  la zone). Rend l'écart le plus grand et le nombre de cases mesurées. */
+async function insetGap(h, file, st, index) {
+  const pdfjs = await import(pathToFileURL(web.resolve("pdfjs-dist/legacy/build/pdf.mjs")).href);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await readFile(file)), isEvalSupported: false }).promise;
+  const pg = await doc.getPage(index + 1);
+  const vp = pg.getViewport({ scale: 1 });
+  const s = 1920 / vp.width;
+  const items = (await pg.getTextContent()).items
+    .filter((i) => typeof i.str === "string" && i.str.trim() !== "")
+    .map((i) => ({ x: i.transform[4] * s, base: (vp.height - i.transform[5]) * s }));
+  await doc.destroy();
+  let worst = 0;
+  let n = 0;
+  for (const el of h.tablesOf(st, index)) {
+    const t = el.table;
+    const ws = t.cols.map((x) => x.width);
+    const hs = t.rows.map((x) => x.height);
+    for (const c of t.cells) {
+      if (c.text.trim() === "" || c.ha !== undefined || c.va !== undefined) continue;
+      const r = t.rows.findIndex((x) => x.id === c.row);
+      const k = t.cols.findIndex((x) => x.id === c.col);
+      const z = t.merges.find((m) => m.row === c.row && m.col === c.col) ?? { rows: 1, cols: 1 };
+      const x0 = el.transform[4] + sum(ws, k);
+      const y0 = el.transform[5] + sum(hs, r);
+      const x1 = x0 + sum(ws.slice(k), z.cols);
+      const y1 = y0 + sum(hs.slice(r), z.rows);
+      const inside = items.filter((i) => i.x >= x0 - 1 && i.x < x1 && i.base > y0 && i.base <= y1 + 1);
+      if (inside.length === 0) continue;
+      const base = Math.min(...inside.map((i) => i.base));
+      const x = Math.min(...inside.filter((i) => Math.abs(i.base - base) < 1).map((i) => i.x));
+      const ins = c.inset ?? INSET_NEUTRAL;
+      const size = c.spans[0]?.attrs?.size ?? t.size;
+      worst = Math.max(worst, Math.abs(x - (x0 + ins.left)), Math.abs(base - (y0 + ins.top + CELL_TEXT_TOP * size)));
+      n++;
+    }
+  }
+  return { worst, n };
+}
+/** Contrôle T13 : texte des cases à moins d'un pixel 2x de sa place PDF, au zoom `zoom` (px CSS par unité de page). */
+function checkInset(h, name, gap, zoom) {
+  const px = gap.worst * zoom * 2;
+  h.check(gap.n > 0 && px < 1, `corpus : ${name} : texte des cases à sa place PDF (${gap.n} cases, écart max ${gap.worst.toFixed(2)} unité, ${px.toFixed(2)} px 2x < 1)`);
 }
 
-/** --corpus (lot A) : grille-pleine.pdf (Writer), diapo-tableau.pdf (Impress), filets seuls et image : aucun tableau, texte gardé. */
+/** --corpus (lot A) : grille-pleine.pdf de Writer en tableau, texte à sa place (T13), case touchée, « + Ligne » ; filets
+ *  seuls et image : aucun tableau. Rend le zoom d'« Ajuster la page » sur un A4, lu par corpusB. */
 async function corpusA(h) {
+  const { page, check, waitAttr } = h;
   const dir = join(h.tmp, "corpus");
   const py = spawnSync("nice", ["-n", "19", "python3", "-I", CORPUS, dir], { encoding: "utf8", timeout: 1_200_000 });
   if (py.status !== 0) throw new Echec(`oh67-corpus.py : code ${py.status} ; ${py.stderr}`);
-  for (const name of ["grille-pleine.pdf", "diapo-tableau.pdf", "lignes-seules.pdf", "douteux.pdf"]) keptAsToday(h, dir, name);
+  const pdf = (name) => join(dir, name);
+  const grille = h.state(pdf("grille-pleine.pdf"), ["--pdf", "editable"]);
+  const [t] = h.tablesOf(grille, 0);
+  check(t !== undefined && t.table.cols.length === 4 && t.table.rows.length === 5 && t.table.cells.some((c) => c.text === "Gaz"), "corpus : grille-pleine.pdf (Writer) : page 1 = un tableau 4 × 5 qui contient « Gaz »");
+  await h.importPdf("grille-pleine.pdf", await readFile(pdf("grille-pleine.pdf")), grille.pages.length);
+  await h.fit();
+  const { zoom } = await h.camera();
+  checkInset(h, "grille-pleine.pdf", await insetGap(h, pdf("grille-pleine.pdf"), grille, 0), zoom);
+  await page.tap(item("table"));
+  await frames(page);
+  await h.tapAt(...h.centerOf(t, 1, 0));
+  await waitAttr("data-table", "4x5@1,0");
+  check((await h.editorValue()) === "O2", "corpus : grille-pleine.pdf : la case touchée au doigt s'ouvre sur « O2 »");
+  await page.keyboard.press("Escape");
+  await page.$eval(ROW_INSERT, (b) => b.click());
+  await waitAttr("data-table", "4x6@1,0");
+  check(true, 'corpus : grille-pleine.pdf : « + Ligne » : data-table="4x6@1,0"');
+  for (const name of ["lignes-seules.pdf", "douteux.pdf"]) {
+    const st = h.state(pdf(name), ["--pdf", "editable"]);
+    check(st.pages.every((_, i) => h.tablesOf(st, i).length === 0) && h.textsOf(st, 0).length > 0, `corpus : ${name} : aucun tableau, texte gardé`);
+  }
+  const diapo = h.state(pdf("diapo-tableau.pdf"), ["--pdf", "editable"]);
+  const dg = await insetGap(h, pdf("diapo-tableau.pdf"), diapo, 0);
+  console.log(`relevé — corpus : diapo-tableau.pdf (Impress) : ${h.tablesOf(diapo, 0).length} tableau(x) en page 1, marge ${JSON.stringify(h.tablesOf(diapo, 0)[0]?.table.cells[0]?.inset ?? null)}, écart max ${dg.worst.toFixed(2)} unité sur ${dg.n} cases`);
+  return zoom;
 }
 
 /** Lot B : S2 (page 3, deux fusions, ligne ajoutée dans la fusion verticale) et S3 (pages 5 et 6). Lit `<tmp>/tableaux.pdf` (s1s4). */
@@ -276,10 +338,20 @@ async function s2s3(h) {
   check(all.filter((s) => s === k.header[0]).length === 2 && JSON.stringify(all.filter((s) => s !== k.header[0])) === JSON.stringify(eleves), "S3 : en-tête répété sur les deux pages, chaque élève une seule fois");
 }
 
-/** --corpus (lot B) : fusions.pdf et deux-pages.pdf (Writer) : aucun tableau, texte gardé (raison au-dessus de corpusA). */
-async function corpusB(h) {
+/** --corpus (lot B) : fusions.pdf à deux fusions ; deux-pages.pdf à un tableau de 3 colonnes par page ; texte des cases à
+ *  sa place (T13) au zoom `zoom` de corpusA (même A4). Lit `<tmp>/corpus/` (corpusA). */
+async function corpusB(h, zoom) {
   const dir = join(h.tmp, "corpus");
-  for (const name of ["fusions.pdf", "deux-pages.pdf"]) keptAsToday(h, dir, name);
+  const fus = h.state(join(dir, "fusions.pdf"), ["--pdf", "editable"]);
+  const [t] = h.tablesOf(fus, 0);
+  h.check(t !== undefined && t.table.merges.length === 2, `corpus : fusions.pdf (Writer) : un tableau à 2 fusions (${t?.table.merges.length ?? 0})`);
+  checkInset(h, "fusions.pdf", await insetGap(h, join(dir, "fusions.pdf"), fus, 0), zoom);
+  const two = h.state(join(dir, "deux-pages.pdf"), ["--pdf", "editable"]);
+  const tables = two.pages.flatMap((_, i) => h.tablesOf(two, i));
+  const first = tables.flatMap((el) => el.table.rows.map((_, r) => h.cellText(el.table, r, 0)));
+  const lignes = Array.from({ length: 59 }, (_, i) => `Ligne ${i + 1}`);
+  h.check(two.pages.length >= 2 && tables.length === two.pages.length && tables.every((el) => el.table.cols.length === 3) && JSON.stringify(first.filter((s) => s !== "Élève")) === JSON.stringify(lignes), `corpus : deux-pages.pdf : un tableau de 3 colonnes par page (${tables.length} pages), chaque ligne une seule fois`);
+  for (let i = 0; i < two.pages.length; i++) checkInset(h, `deux-pages.pdf p. ${i + 1}`, await insetGap(h, join(dir, "deux-pages.pdf"), two, i), zoom);
 }
 
 async function scenario(page, url, tmp) {
@@ -291,8 +363,8 @@ async function scenario(page, url, tmp) {
   await s1s4(h);
   await s2s3(h);
   if (opts.corpus) {
-    await corpusA(h);
-    await corpusB(h);
+    const zoom = await corpusA(h);
+    await corpusB(h, zoom);
   }
   h.check(h.errors.length === 0, `aucune erreur dans la page${h.errors.length > 0 ? ` : ${h.errors.join(" | ")}` : ""}`);
 }
