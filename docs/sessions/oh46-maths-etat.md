@@ -4,7 +4,7 @@ Statut : en cours
 Gabarit : lots (lot 1 : M1 à M3 ; lot 2 : M4)
 Objectif : Écrire les maths dans RoomBoard au doigt puis au clavier : exposants et indices, symboles, calculatrice posée sur la page, puis éditeur de formule à boutons (MathLive) après ses essais sur iPad et Windows.
 Avancement : 0/2 lots clos
-Étage : 4 (lot 1 : e2e) ; lot 2 (M4) en exécution dans ~/projets/roomboard-wt/oh46-formule — depuis 2026-11-29 19:30
+Étage : 4 (lot 1 : PR 128 brouillon, e2e 4 en attente de place) ; lot 2 (M4) poussé sur feat/oh46-formule (11d5a4a8), en pause — depuis 2026-11-29 20:45
 Lot : 1 « M1 à M3 » — 9/9 tâches terminées — depuis 2026-11-29 17:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh46-maths   Branche : feat/oh46-maths   Base : origin/main @ dfff1df3
@@ -46,3 +46,6 @@ ouvertes : — · passées : départ (PR 102 dd1d7125 et OH45 4aee3080 dans orig
 - Wasm principal après T5 : 1 507 954 o (+26 652 depuis dfff1df3, dont T1 +1 165) ; marge 64 910 o.
 - Relecture adverse lot 1 : aucun bloquant ; 6 points corrigés (81ebfb44). Passe simplify : d6ced271 (jeton --rb-key-l rétabli : ca394784).
 - e2e 1 (19:11) : lancé à 3 e2e (OH69 parti à la même seconde ; arrêt refusé par garde-arret) ; rouge réel : apps/cli main.test.ts attendait 4 notes .roomboard (corrigé 9647a07f).
+- Tour 2 (reprise 19:32) : lot 2 sauvé et poussé (11d5a4a8) ; origin/main 04914aab (OH1) intégré, conflit d'imports canvas2d.ts résolu par union (488d4248).
+- Relecture finale lot 1 : aucun bloquant ; 4 points corrigés (88a3ed2a : focus rendu à la calculatrice, Ctrl+= toujours indice, Entrée désarme la rangée, « Maj : grand pas »). Simplify : aucun changement.
+- e2e 3 (20:07, charge 2,67, 1 e2e, 88a3ed2a) : rouge réel personnalisation-1a S5 (Échap de la barre latérale) ; vert sur main ; cause : touches de la rangée en tabindex=-1 trouvées par `main.rb-stages [tabindex]` ; corrigé 44f3c2f0-ish (fix: symbols row keys carry no tabindex) ; essais seuls verts.
