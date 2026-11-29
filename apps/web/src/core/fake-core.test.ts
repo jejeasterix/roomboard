@@ -1189,3 +1189,17 @@ describe("Arrange (OG23)", () => {
     expect(d.version()).toBe(v);
   });
 });
+
+describe("OH13 faux cœur : projecteur d'un fichier", () => {
+  it("OH13 forme de projecteur inconnue : lue « round », réécrite telle quelle (U3)", () => {
+    const d = fakeCore.blank();
+    const p = firstPage(d);
+    d.apply({ type: "SetSpotlight", page: p, spotlight: { shape: "rect", x: 1, y: 2, w: 30, h: 40, shade: 0.5 } });
+    const raw = JSON.parse(new TextDecoder().decode(d.save("2026-11-16T14:00:00Z", "0.1.0")));
+    raw.covers[p].spotlight.shape = "star";
+    const back = fakeCore.load(new TextEncoder().encode(JSON.stringify(raw)));
+    expect(back.page(p)?.spotlight?.shape).toBe("round");
+    const again = JSON.parse(new TextDecoder().decode(back.save("2026-11-16T14:00:00Z", "0.1.0")));
+    expect(again.covers[p].spotlight.shape).toBe("star");
+  });
+});

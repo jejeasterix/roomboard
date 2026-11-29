@@ -1230,10 +1230,15 @@ function rawKind(e: FakeElement): string {
 
 /** OH13 (DA-2) : rideau et projecteur par id de page, hors de `State` : jamais repris par annuler ou rétablir (la racine
  *  `covers` du cœur, hors de la portée de l'historique). Entrée vidée : retirée, comme `write_field` de `cover.rs`. */
-interface FakeCover { curtain?: CurtainView; spotlight?: SpotlightView }
+interface FakeCover {
+  curtain?: CurtainView;
+  spotlight?: SpotlightView;
+  /** Forme inconnue d'un fichier (U3) : lue « round », réécrite telle quelle tant que le projecteur n'est pas remplacé. */
+  rawShape?: string;
+}
 /** `validate_curtain` : chaque bord présent fini ; clé absente (ligne brute) lue null, comme la liaison. */
 const validCurtain = (c: CurtainView): boolean =>
-  [c.top, c.bottom, c.left, c.right].every((v) => v === null || v === undefined || Number.isFinite(v));
+  typeof c === "object" && c !== null && !Array.isArray(c) && [c.top, c.bottom, c.left, c.right].every((v) => v === null || v === undefined || (typeof v === "number" && Number.isFinite(v)));
 /** `validate_spotlight` (et la forme de `set_spotlight` de la liaison) : bornes de l'ombre incluses. */
 const validSpotlight = (s: SpotlightView): boolean =>
   (s.shape === "round" || s.shape === "rect") && [s.x, s.y].every(Number.isFinite) && finitePositive(s.w) &&
@@ -1245,6 +1250,9 @@ const spotlightOf = (s: SpotlightView): SpotlightView => ({ shape: s.shape, x: s
 /** Comparaison par valeur (le `PartialEq` du cœur) : les deux côtés passent par `curtainOf` / `spotlightOf`. */
 const sameCover = (a: CurtainView | SpotlightView | undefined, b: CurtainView | SpotlightView | null): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b);
+/** Entrée de fichier : la forme brute inconnue reprend sa place dans le projecteur (U3). */
+const coverJson = ({ rawShape, ...c }: FakeCover): FakeCover =>
+  rawShape === undefined || c.spotlight === undefined ? c : { ...c, spotlight: { ...c.spotlight, shape: rawShape as SpotlightView["shape"] } };
 /** Lecture tolérante d'un fichier, comme `read_curtain` / `read_spotlight` : bord illisible → null ; cadre illisible :
  *  pas de projecteur ; ombre hors bornes → défaut ; forme inconnue → rond. */
 function readCover(raw: unknown): FakeCover | null {
@@ -1262,6 +1270,8 @@ function readCover(raw: unknown): FakeCover | null {
     if (finite(x) && finite(y) && finitePositive(w) && finitePositive(h)) {
       const sh = finite(shade) && shade >= SPOT_SHADE.min && shade <= SPOT_SHADE.max ? shade : SPOT_SHADE.default;
       out.spotlight = { shape: s["shape"] === "rect" ? "rect" : "round", x, y, w, h, shade: sh };
+      const shape = s["shape"];
+      if (typeof shape === "string" && shape !== "rect" && shape !== "round") out.rawShape = shape;
     }
   }
   return out.curtain === undefined && out.spotlight === undefined ? null : out;
@@ -1287,6 +1297,7 @@ class FakeDocument implements CoreDocument {
     const cur = this.covers.get(page) ?? {};
     if (sameCover(cur[key], value)) return this.unchanged();
     const next: FakeCover = { ...cur };
+    if (key === "spotlight") delete next.rawShape;
     if (value === null) delete next[key];
     else if (key === "curtain") next.curtain = value as CurtainView;
     else next.spotlight = value as SpotlightView;
@@ -3006,7 +3017,7 @@ class FakeDocument implements CoreDocument {
       // OG72 (G10) : grille des pages neuves (`meta.grid` du cœur), gardée dans le fichier.
       ...(this.state.pageGrid != null ? { pageGrid: this.state.pageGrid } : {}),
       // OH13 (#4) : rideaux et projecteurs, hors des pages comme la racine `covers` du cœur.
-      ...(this.covers.size > 0 ? { covers: Object.fromEntries(this.covers) } : {}),
+      ...(this.covers.size > 0 ? { covers: Object.fromEntries([...this.covers].map(([id, c]) => [id, coverJson(c)])) } : {}),
       pages: this.state.pages.map((p) => ({
         id: p.id,
         background: p.background,

@@ -41,9 +41,16 @@ describe("lecture d'une opération (D6)", () => {
     expect(codeOf(() => parseOp({ type: "CommitStroke", page: "p", points: [1, "a"], style }, ctx()))).toBe("usage");
     expect(codeOf(() => parseOp({ type: "Erase", page: "p", path: "0,0", radius: 4, mode: "object" }, ctx()))).toBe("usage");
   });
-  it("COMMAND_TYPES couvre les 49 commandes de Command, sans doublon (Arrange d'OG23, les quatre du Tableau d'OG26, ShapeToPolygon du lot 2a, les deux du Tableau d'OG32, Rotate et SetShapeLabel d'OG33, ApplyGrid d'OG72 comprises)", () => {
+  it("OH13 COMMAND_TYPES couvre les 51 commandes de Command, sans doublon (SetCurtain et SetSpotlight d'OH13, Arrange d'OG23, les quatre du Tableau d'OG26, ShapeToPolygon du lot 2a, les deux du Tableau d'OG32, Rotate et SetShapeLabel d'OG33, ApplyGrid d'OG72 comprises)", () => {
     expect(ALL_COMMANDS).toBe(true);
-    expect(new Set(COMMAND_TYPES).size).toBe(49);
+    expect(new Set(COMMAND_TYPES).size).toBe(51);
+  });
+  it("OH13 SetCurtain et SetSpotlight lus (D15) : références de page résolues, valeurs passées telles quelles", () => {
+    const cmd = (o: object) => { const op = parseOp(o, ctx()); return op.kind === "command" ? op.cmd : null; };
+    const curtain = { top: 300, bottom: null, left: null, right: null };
+    expect(cmd({ type: "SetCurtain", page: "$page:0", curtain })).toEqual({ type: "SetCurtain", page: "p0", curtain });
+    const spotlight = { shape: "rect", x: 1, y: 2, w: 3, h: 4, shade: 0.5 };
+    expect(cmd({ type: "SetSpotlight", page: "$page:1", spotlight })).toEqual({ type: "SetSpotlight", page: "p1", spotlight });
   });
   it("COMMAND_TYPES : chaque type une seule fois, la Restack d'OG4 comprise", () => {
     expect(COMMAND_TYPES).toHaveLength(new Set(COMMAND_TYPES).size);

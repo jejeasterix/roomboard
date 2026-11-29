@@ -759,8 +759,9 @@ class WasmCoreDocument implements CoreDocument {
         // est donc refusé ici, avant la page, comme `validate_curtain` ; clé absente (ligne brute) lue null.
         const c = cmd.curtain;
         if (c === null) return toChange(this.d.clear_curtain(cmd.page));
+        if (typeof c !== "object" || Array.isArray(c)) throw new Error(BAD_COVER_MESSAGE);
         const edges: unknown[] = [c.top, c.bottom, c.left, c.right];
-        if (edges.some((v) => v !== null && v !== undefined && !Number.isFinite(v))) throw new Error(BAD_COVER_MESSAGE);
+        if (edges.some((v) => v !== null && v !== undefined && (typeof v !== "number" || !Number.isFinite(v)))) throw new Error(BAD_COVER_MESSAGE);
         return toChange(this.d.set_curtain(cmd.page, new Float64Array(edges.map((v) => (typeof v === "number" ? v : Number.NaN)))));
       }
       case "SetSpotlight": {
