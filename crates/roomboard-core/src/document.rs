@@ -686,6 +686,11 @@ impl Document {
         &self.pages
     }
 
+    /// Racine `meta` : `meta.grid` est la grille des pages neuves (OG72, G10).
+    pub(crate) fn meta_ref(&self) -> &MapRef {
+        &self.meta
+    }
+
     pub(crate) fn find_page<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<(u32, MapRef)> {
         self.pages.iter(txn).enumerate().find_map(|(i, o)| match o {
             Out::YMap(m) if out_string(m.get(txn, "id")).as_deref() == Some(id) => {

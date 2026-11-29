@@ -52,6 +52,8 @@ const OPTION_ICONS = ["copy-plus", "link", "external-link", "trash-2", "sliders-
 /** OG34 : panneau de retouche d'image, sections Média et Objet 3D (Lucide, noms identiques). */
 /** OG69 (G5) : bouton Aimant de la ligne de contexte des formes (Lucide magnet). */
 const OG69_ICONS = ["magnet"];
+/** OG72 (G7) : bouton − du pas de la grille (Lucide minus). */
+const OG72_ICONS = ["minus"];
 /** OG71 (D21) : outil Tracé sur grille (Lucide waypoints). */
 const OG71_ICONS = ["waypoints"];
 const OG34_ICONS = ["play", "pause", "repeat", "volume-2", "arrow-right-to-line", "arrow-left-to-line", "move-horizontal", "rotate-3d", "scan", "sun", "contrast", "rotate-ccw"];
@@ -90,10 +92,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 159 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant)", () => {
-    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS]);
+  it("ICONS : 160 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas)", () => {
+    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(159);
+    expect(Object.keys(ICONS)).toHaveLength(160);
   });
   it("DS10 : move-horizontal et ban recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
     expect(ICONS["move-horizontal"]).toEqual([["path", { d: "m18 8 4 4-4 4" }], ["path", { d: "M2 12h20" }], ["path", { d: "m6 8-4 4 4 4" }]]);

@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { clickItem, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, inkIn, item, loadPlaywright, openMenuOf, openSideOf, pageTo, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
 import { bambooContainer, makeFlipchart } from "./fabriques/flipchart.mjs";
-import { flipPages, iwbRaw3, iwbZip, nbSvg, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
+import { flipPages, iwbRaw3, iwbZip, nbSvg, notebookZip, olfZip, smartNotebookZip, ubzZip } from "./fabriques/tableaux.mjs";
 
 const LABEL = "C13 tableaux";
 const FIXED = new Date("2026-11-21T08:00:00.000Z");
@@ -406,6 +406,49 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await drop("lecon.roomboard", await readFile(nbSaved), 4, "1/2");
   check(true, 'S1 (lot 2) : enregistré en .roomboard puis rouvert : data-page="1/2", data-elements="4"');
   console.log('ok — S1 : .notebook déposé : 2 pages dans l\'ordre du manifeste, 4 objets + Flash dit non lu, texte éditable, aller-retour .roomboard');
+
+  // OG93 : page SMART fidèle : un objet par élément (aucun groupe de page), fond image, texte de deux lignes modifiable,
+  // forme déplacée seule. Gestes : un appui (clic) sur la forme puis un glisser au pointeur ; clavier : flèches (OG93).
+  await drop("fidele.notebook", smartNotebookZip(zipSync), 4);
+  await page.click(item("select"));
+  await fr();
+  check((await lastTab()).includes("fidele.roomboard"), 'OG93 : .notebook SMART : onglet fidele.roomboard, data-elements="4"');
+  const nbOrange = await inkIn(page, [...(await toStage(1000, 900)), ...(await toStage(1100, 1000))], { rgb: [255, 128, 0], tol: 30 });
+  check(nbOrange > 50, `OG93 : fond image du calque de fond posé sous la page (${nbOrange} pixels orange)`);
+  await clickWorld(1440, 720);
+  await waitAttr("data-selection", "1");
+  check((await attr("data-units")) === "1" && (await attr("data-grouped")) !== "1", "OG93 : un clic sur le rectangle ne prend que lui (aucun groupe de page)");
+  const bx0 = Number(((await attr("data-bounds")) ?? "").split(",")[0]);
+  const [rx, ry] = await toStage(1440, 720);
+  await mouse.move(rx, ry);
+  await mouse.down();
+  await mouse.move(rx + 60, ry, { steps: 6 });
+  await mouse.up();
+  await fr();
+  const bx1 = Number(((await attr("data-bounds")) ?? "").split(",")[0]);
+  check(Math.abs(bx1 - bx0 - 60 / (await camera()).zoom) < 2, `OG93 : le rectangle se déplace seul (${bx0} → ${bx1})`);
+  await clickWorld(360, 480);
+  await waitAttr("data-selection", "2");
+  check((await attr("data-grouped")) === "1", "OG93 : le groupe fait dans SMART reste un groupe (ellipse et rectangle pris ensemble)");
+  await page.keyboard.press("Escape");
+  await page.click(item("text"));
+  await clickWorld(200, 800);
+  await page.waitForSelector("#texte-edition", { state: "visible", timeout: 5000 });
+  const readNb = () => page.$eval("#texte-edition", (a) => ("value" in a ? a.value : a.innerText) ?? "");
+  const nbBefore = await readNb();
+  check(/ligne un\s*\n\s*ligne deux/.test(nbBefore), `OG93 : texte SMART sur deux lignes, éditable (« ${nbBefore.replace(/\n/g, "⏎")} »)`);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" modifiée");
+  await page.keyboard.press("Escape");
+  await fr();
+  await clickWorld(200, 800);
+  await page.waitForSelector("#texte-edition", { state: "visible", timeout: 5000 });
+  const nbAfter = await readNb();
+  check(nbAfter.includes("ligne deux modifiée"), `OG93 : texte modifié gardé (« ${nbAfter.replace(/\n/g, "⏎")} »)`);
+  await page.keyboard.press("Escape");
+  await page.click(item("select"));
+  await fr();
+  console.log("ok — OG93 : .notebook SMART : 4 objets sans groupe de page, fond image, forme déplacée seule, groupe SMART gardé, texte de deux lignes modifié");
 
   // S2 : .olf.
   const k420 = dialogs.length;
