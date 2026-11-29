@@ -2199,3 +2199,37 @@ describe("OG91 texte justifié au dessin", () => {
     expect(c.rects.slice(0, 5).map(([x, , w]) => [x, w])).toEqual([[0, 20], [20, 12.5], [32.5, 20], [52.5, 12.5], [65, 20]]);
   });
 });
+
+describe("OH46 : exposant et indice dessinés (M1, #7)", () => {
+  const bySize = (s: string, size: number): number => s.length * size;
+  /** « x » puis « 2 » en exposant ou en indice, taille 36 : une ligne en haut 0, de taille 36. */
+  const drawn = (script: "super" | "sub", underline = false): FakeCtx => {
+    const c = new FakeCtx();
+    const lines = layoutRich([{ text: "x", attrs: {} }, { text: "2", attrs: underline ? { script, underline } : { script } }], { size: 36 }, 1000, bySize);
+    expect([lines[0]?.top, lines[0]?.size]).toEqual([0, 36]);
+    paintText(asCtx(c), lines, "#000000");
+    return c;
+  };
+
+  it("OH46 : exposant dessiné plus petit et plus haut", () => {
+    const c = drawn("super");
+    expect(c.texts.map((t) => t.text)).toEqual(["x", "2"]);
+    expect(c.texts[0]?.y).toBe(0);
+    expect(c.texts[0]?.font).toContain("36px");
+    expect(c.texts[1]?.font).toContain("22.32px");
+    expect(c.texts[1]?.x).toBe(36);
+    expect(c.texts[1]?.y).toBeCloseTo(-2.016, 9);
+  });
+
+  it("OH46 : indice", () => {
+    const c = drawn("sub", true);
+    expect(c.texts[1]?.font).toContain("22.32px");
+    expect(c.texts[1]?.y).toBeCloseTo(16.704, 9);
+    // Souligné à la taille affichée, sous l'indice.
+    const [x, y, w, h] = c.rects[0] ?? [];
+    expect(x).toBe(36);
+    expect(y).toBeCloseTo(16.704 + 22.32 * 0.92, 9);
+    expect(w).toBeCloseTo(22.32, 9);
+    expect(h).toBeCloseTo(22.32 / 16, 9);
+  });
+});

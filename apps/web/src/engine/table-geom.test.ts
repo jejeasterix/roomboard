@@ -421,3 +421,13 @@ describe("OG91 texte logé justifié", () => {
     expect(contentBounds(doc, [put()], measure)!.x1).toBeCloseTo(80);
   });
 });
+
+describe("OH46 : case avec exposant (M1, #7)", () => {
+  it("OH46 : case avec exposant : hauteur inchangée", () => {
+    const plainH = cellHeight(plainSpans("x2"), 36, 240, narrow);
+    expect(plainH).toBe(36 * 1.25 + 2 * TABLE_PADDING);
+    expect(cellHeight([{ text: "x", attrs: {} }, { text: "2", attrs: { script: "super" } }], 36, 240, narrow)).toBe(plainH);
+    expect(cellHeight([{ text: "2", attrs: { script: "super" } }], 36, 240, narrow)).toBe(plainH);
+    expect(cellHeight([{ text: "2", attrs: { script: "sub" } }], 36, 240, narrow)).toBe(plainH);
+  });
+});
