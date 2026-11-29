@@ -29,7 +29,7 @@ use roomboard_core::shape::ShapeKind;
 use roomboard_core::style::StylePatch;
 use roomboard_core::table::TableAxis;
 use roomboard_core::table_links::LineSize;
-use roomboard_core::table_look::CellLook;
+use roomboard_core::table_look::{CellInset, CellLook};
 use wasm_bindgen::prelude::*;
 
 /// Version du cœur, pour vérifier que le module Wasm est chargé.
@@ -1301,6 +1301,7 @@ impl Document {
         text: Option<String>,
         width: f64,
         labels: Vec<String>,
+        top: f64,
     ) -> Result<JsValue, JsError> {
         change_js(self.set_table_look_inner(
             id,
@@ -1310,6 +1311,7 @@ impl Document {
             text,
             width,
             labels,
+            top,
         ))
     }
 
@@ -2498,7 +2500,8 @@ impl Document {
         })
     }
 
-    /// Clé inconnue : `BadTable` (comme le faux cœur).
+    /// Clé inconnue : `BadTable` (comme le faux cœur). OH67 (T13) : `inset` posé quand `text` est présent (`width` =
+    /// gauche, `top` = haut), retiré sinon.
     #[allow(clippy::too_many_arguments)]
     pub fn set_table_look_inner(
         &mut self,
@@ -2509,6 +2512,7 @@ impl Document {
         text: Option<String>,
         width: f64,
         labels: Vec<String>,
+        top: f64,
     ) -> Result<Change, CommandError> {
         let look = match key {
             "ha" => CellLook::Ha(text),
@@ -2518,6 +2522,7 @@ impl Document {
             ),
             "open" => CellLook::Open(width != 0.0),
             "accept" => CellLook::Accept(labels),
+            "inset" => CellLook::Inset(text.map(|_| CellInset { left: width, top })),
             _ => return Err(CommandError::BadTable),
         };
         self.run(Command::SetTableLook {
@@ -4479,6 +4484,7 @@ mod tests {
             Some("center".into()),
             0.0,
             vec![],
+            0.0,
         )
         .expect("ha");
         assert_eq!(table_of(&d, &id).cells[0].ha.as_deref(), Some("center"));
@@ -4490,6 +4496,7 @@ mod tests {
             Some("#dc2626".into()),
             8.0,
             vec!["dashed".into()],
+            0.0,
         )
         .expect("border");
         assert_eq!(
@@ -4497,9 +4504,30 @@ mod tests {
             Some(("#dc2626".to_string(), 8.0, "dashed".to_string()))
         );
         assert_eq!(
-            d.set_table_look_inner(&id, [&r, &c], [&r, &c], "zz", None, 0.0, vec![]),
+            d.set_table_look_inner(&id, [&r, &c], [&r, &c], "zz", None, 0.0, vec![], 0.0),
             Err(CommandError::BadTable)
         );
+        d.set_table_look_inner(
+            &id,
+            [&r, &c],
+            [&r, &c],
+            "inset",
+            Some(String::new()),
+            9.5,
+            vec![],
+            16.0,
+        )
+        .expect("inset");
+        assert_eq!(
+            table_of(&d, &id).cells[0].inset,
+            Some(CellInset {
+                left: 9.5,
+                top: 16.0
+            })
+        );
+        d.set_table_look_inner(&id, [&r, &c], [&r, &c], "inset", None, 0.0, vec![], 0.0)
+            .expect("retire");
+        assert_eq!(table_of(&d, &id).cells[0].inset, None);
     }
 
     // personnalisation-3 (D18) : `ReorderTableLines` par `reorder_table_lines_inner` (`row` vrai = lignes).

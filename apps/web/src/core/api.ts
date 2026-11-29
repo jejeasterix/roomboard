@@ -395,7 +395,11 @@ export interface TableCell {
   readonly border?: TableBorder;
   /** personnalisation-3 (DS3) : case ombrée ouverte ; absent : fermée (Ombrer et Désombrer referment). */
   readonly open?: true;
+  /** OH67 (T13) : marge gauche et haute du texte (unités de page) ; absente : TABLE_PADDING des deux côtés. */
+  readonly inset?: CellInset;
 }
+/** OH67 (T13) : marge gauche et haute du texte d'une case, 0 à 64 ; droite et bas restent TABLE_PADDING. */
+export interface CellInset { readonly left: number; readonly top: number }
 export type HAlign = "left" | "center" | "right";
 export type VAlign = "top" | "middle" | "bottom";
 export type BorderStyle = "solid" | "dashed" | "dotted" | "none";
@@ -407,7 +411,8 @@ export type CellLook =
   | { readonly key: "va"; readonly value: VAlign }
   | { readonly key: "border"; readonly value: TableBorder | null }
   | { readonly key: "open"; readonly value: boolean }
-  | { readonly key: "accept"; readonly value: readonly string[] };
+  | { readonly key: "accept"; readonly value: readonly string[] }
+  | { readonly key: "inset"; readonly value: CellInset | null };
 /** C1 (DS1) : forme d'un `CellLook`, types seulement (clé connue, valeur du type de sa clé ; domaines non vérifiés).
  *  Seul contrôle de forme : l'adaptateur Wasm le fait avant l'appel (le cœur lit des types primitifs, les domaines restent
  *  à `check` de `table_look.rs`) ; la fausse liaison y ajoute ces domaines (`checkedLook`). */
@@ -424,6 +429,8 @@ export function isCellLookShape(l: unknown): l is CellLook {
       return typeof v === "boolean";
     case "accept":
       return Array.isArray(v) && v.every((x) => typeof x === "string");
+    case "inset":
+      return v === null || (typeof v === "object" && typeof (v as { left?: unknown }).left === "number" && typeof (v as { top?: unknown }).top === "number");
     default:
       return false;
   }

@@ -230,6 +230,103 @@ export async function pdfDense(lib) {
   return d.save();
 }
 
+// ---- OH67 (cadrage oh67-tableaux-pdf, D26) : tableaux à grille de traits, fabriqués par pdf-lib, aucun PDF suivi ----
+
+/** Mise en page de `pdfTableaux` (points PDF, repère haut-gauche) ; texte à 3 pt du bord de case (marge de Writer),
+ *  ligne de base à haut de case + 3 + 0,76 × taille. Les essais y lisent où toucher (S1 à S4). */
+export const TABLEAUX = Object.freeze({
+  w: 612,
+  h: 792,
+  pad: 3,
+  size: 12,
+  trait: 0.75,
+  titre: Object.freeze({ text: "Relevé des gaz", x: 72, top: 80, size: 18 }),
+  /** p. 1 : grille pleine 4 colonnes × 5 lignes ; en-tête gras sur fond ; « Débit » en nombres alignés à droite. */
+  x: 72,
+  top: 120,
+  cols: Object.freeze([120, 110, 110, 100]),
+  row: 24,
+  fill: "#d9e2f3",
+  header: Object.freeze(["Gaz", "Entrée", "Sortie", "Débit"]),
+  rows: Object.freeze([["O2", "oui", "non", "12,5"], ["CO2", "non", "oui", "8"], ["N2", "oui", "oui", "140"], ["Ar", "non", "non", "0,9"]].map((r) => Object.freeze(r))),
+  /** p. 2 : filets horizontaux seuls, 3 colonnes × 5 lignes (douteux, D8). */
+  seules: Object.freeze({ cols: Object.freeze([150, 150, 150]), rows: Object.freeze([["Jour", "Matin", "Soir"], ["Lundi", "Maths", "Sport"], ["Mardi", "Français", "Musique"], ["Mercredi", "Histoire", "Dessin"], ["Jeudi", "Anglais", "Sciences"]].map((r) => Object.freeze(r))) }),
+  /** p. 3 : 4 × 4, fusion de 2 colonnes (ligne 0, colonnes 1-2) et de 2 lignes (lignes 1-2, colonne 0). */
+  fusions: Object.freeze({ cols: Object.freeze([110, 110, 110, 110]), row: 30, rows: Object.freeze([["Gaz", "Fusion large", "", "Débit"], ["Fusion haute", "a", "b", "c"], ["", "d", "e", "f"], ["Ar", "g", "h", "i"]].map((r) => Object.freeze(r))) }),
+  /** p. 4 : 3 × 3, un texte à cheval sur deux cases (douteux, D6). */
+  cheval: Object.freeze({ cols: Object.freeze([150, 150, 150]), row: 30, rows: Object.freeze([["Nom", "Rôle", "Salle"], ["Texte beaucoup trop long pour sa case", "", ""], ["Léa", "Aide", "B2"]].map((r) => Object.freeze(r))) }),
+  /** p. 5 et 6 : 3 colonnes, en-tête répété ; 12 lignes puis 8 (D9, S3). */
+  coupe: Object.freeze({ cols: Object.freeze([150, 150, 150]), row: 20, header: Object.freeze(["Élève", "Classe", "Note"]), first: 12, second: 8 }),
+});
+
+/**
+ * Six pages 612 × 792, Helvetica 12, traits noirs de 0,75 pt, chaque bord élémentaire tracé à part : 1. grille pleine
+ * 4 × 5 sous un titre ; 2. filets horizontaux seuls ; 3. deux fusions ; 4. texte à cheval sur deux cases ; 5 et 6. un
+ * tableau de 3 colonnes coupé (en-tête + 12 lignes, puis en-tête + 8).
+ */
+export async function pdfTableaux(lib) {
+  const d = await lib.PDFDocument.create();
+  const regular = await d.embedFont(lib.StandardFonts.Helvetica);
+  const bold = await d.embedFont(lib.StandardFonts.HelveticaBold);
+  const { w, h, pad, size, trait } = TABLEAUX;
+  const black = hex(lib, "#000000");
+  const sum = (a, n) => a.slice(0, n).reduce((s, v) => s + v, 0);
+  const hline = (page, x0, x1, top) => page.drawLine({ start: { x: x0, y: h - top }, end: { x: x1, y: h - top }, thickness: trait, color: black });
+  const vline = (page, x, top0, top1) => page.drawLine({ start: { x, y: h - top0 }, end: { x, y: h - top1 }, thickness: trait, color: black });
+  /** Texte de case : à `pad` du bord gauche (ou droit si `right`), ligne de base à top + pad + 0,76 × taille. */
+  const put = (page, s, x0, x1, top, font, right = false) => {
+    const tw = font.widthOfTextAtSize(s, size);
+    page.drawText(s, { x: right ? x1 - pad - tw : x0 + pad, y: h - (top + pad + 0.76 * size), size, font, color: black });
+  };
+  /** Grille de colonnes `cols` et de `n` lignes de `row` : chaque bord élémentaire tracé, sauf ceux que `skip` retire
+   *  (`skip("h", ligne, colonne)`, `skip("v", colonne, ligne)`). Rend les frontières x. */
+  const grid = (page, x0, top0, cols, n, row, skip = () => false) => {
+    const xs = cols.map((_, k) => x0 + sum(cols, k)).concat(x0 + sum(cols, cols.length));
+    for (let j = 0; j <= n; j++) for (let i = 0; i < cols.length; i++) if (!skip("h", j, i)) hline(page, xs[i], xs[i + 1], top0 + j * row);
+    for (let i = 0; i <= cols.length; i++) for (let j = 0; j < n; j++) if (!skip("v", i, j)) vline(page, xs[i], top0 + j * row, top0 + (j + 1) * row);
+    return xs;
+  };
+  const title = (page, s) => page.drawText(s, { x: TABLEAUX.titre.x, y: h - TABLEAUX.titre.top - TABLEAUX.titre.size, size: TABLEAUX.titre.size, font: bold, color: black });
+
+  const p1 = d.addPage([w, h]);
+  title(p1, TABLEAUX.titre.text);
+  p1.drawRectangle({ x: TABLEAUX.x, y: h - TABLEAUX.top - TABLEAUX.row, width: sum(TABLEAUX.cols, 4), height: TABLEAUX.row, color: hex(lib, TABLEAUX.fill) });
+  const xs1 = grid(p1, TABLEAUX.x, TABLEAUX.top, TABLEAUX.cols, 5, TABLEAUX.row);
+  TABLEAUX.header.forEach((s, i) => put(p1, s, xs1[i], xs1[i + 1], TABLEAUX.top, bold));
+  TABLEAUX.rows.forEach((r, j) => r.forEach((s, i) => put(p1, s, xs1[i], xs1[i + 1], TABLEAUX.top + (j + 1) * TABLEAUX.row, regular, i === 3)));
+
+  const p2 = d.addPage([w, h]);
+  title(p2, "Emploi du temps");
+  const xs2 = TABLEAUX.seules.cols.map((_, k) => TABLEAUX.x + sum(TABLEAUX.seules.cols, k)).concat(TABLEAUX.x + sum(TABLEAUX.seules.cols, 3));
+  for (let j = 0; j <= 5; j++) hline(p2, xs2[0], xs2[3], TABLEAUX.top + j * TABLEAUX.row);
+  TABLEAUX.seules.rows.forEach((r, j) => r.forEach((s, i) => put(p2, s, xs2[i], xs2[i + 1], TABLEAUX.top + j * TABLEAUX.row, j === 0 ? bold : regular)));
+
+  const p3 = d.addPage([w, h]);
+  title(p3, "Fusions");
+  const f = TABLEAUX.fusions;
+  const xs3 = grid(p3, TABLEAUX.x, TABLEAUX.top, f.cols, 4, f.row, (axe, a, b) => (axe === "v" && a === 2 && b === 0) || (axe === "h" && a === 2 && b === 0));
+  f.rows.forEach((r, j) => r.forEach((s, i) => { if (s !== "") put(p3, s, xs3[i], xs3[i + 1], TABLEAUX.top + j * f.row, regular); }));
+
+  const p4 = d.addPage([w, h]);
+  title(p4, "Texte à cheval");
+  const c = TABLEAUX.cheval;
+  const xs4 = grid(p4, TABLEAUX.x, TABLEAUX.top, c.cols, 3, c.row);
+  c.rows.forEach((r, j) => r.forEach((s, i) => { if (s !== "") put(p4, s, xs4[i], xs4[i + 1], TABLEAUX.top + j * c.row, j === 0 ? bold : regular); }));
+
+  const k = TABLEAUX.coupe;
+  let n = 0;
+  for (const count of [k.first, k.second]) {
+    const pg = d.addPage([w, h]);
+    const xs = grid(pg, TABLEAUX.x, TABLEAUX.top, k.cols, count + 1, k.row);
+    k.header.forEach((s, i) => put(pg, s, xs[i], xs[i + 1], TABLEAUX.top, bold));
+    for (let j = 1; j <= count; j++) {
+      n++;
+      [`Élève ${n}`, "6e A", String(10 + (n % 10))].forEach((s, i) => put(pg, s, xs[i], xs[i + 1], TABLEAUX.top + j * k.row, regular, i === 2));
+    }
+  }
+  return d.save();
+}
+
 /** OG91 (D28) : paragraphe justifié, quatre lignes de 300 points, interligne 14,4 (1,2 × 12), repère haut-gauche. Les lignes
  *  sont celles d'une mise en lignes gloutonne à 300 pt en Helvetica 12 (marges : 6,65 pt dedans, 4,79 pt pour le mot
  *  suivant) : sans cela, aucune largeur de 300 à 309 pt ne les redonne et D28 tombe toujours en repli. */

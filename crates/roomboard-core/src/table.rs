@@ -65,6 +65,9 @@ pub struct TableCellView {
     /// DS3 : cache ouvert (seulement sur une case ombrée).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
+    /// OH67 (T13) : marge gauche et haute du texte ; absente = `INSET_DEFAULT` des deux côtés.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inset: Option<crate::table_look::CellInset>,
     pub spans: Vec<TextSpanView>,
 }
 
@@ -130,6 +133,7 @@ pub(crate) struct RawCell {
     pub va: Option<String>,
     pub border: Option<crate::table_look::CellBorder>,
     pub open: bool,
+    pub inset: Option<crate::table_look::CellInset>,
 }
 
 pub(crate) fn cell_key(row: &str, col: &str) -> String {
@@ -241,6 +245,7 @@ pub(crate) fn read_cell<T: ReadTxn>(
     let va = out_string(map.get(txn, "va")).filter(|v| crate::table_look::VA.contains(&v.as_str()));
     let border = crate::table_look::read_border(map.get(txn, "border"));
     let open = matches!(map.get(txn, "open"), Some(Out::Any(Any::Bool(true))));
+    let inset = crate::table_look::read_inset(map.get(txn, "inset"));
     Some(RawCell {
         map,
         text,
@@ -252,6 +257,7 @@ pub(crate) fn read_cell<T: ReadTxn>(
         va,
         border,
         open,
+        inset,
     })
 }
 
@@ -364,6 +370,7 @@ impl RawTable {
                     && cell.ha.is_none()
                     && cell.va.is_none()
                     && cell.border.is_none()
+                    && cell.inset.is_none()
                 {
                     continue;
                 }
@@ -378,6 +385,7 @@ impl RawTable {
                     ha: cell.ha,
                     va: cell.va,
                     border: cell.border,
+                    inset: cell.inset,
                     spans: rich_text::cell_spans(txn, cell.text.as_ref()),
                 });
             }
@@ -620,6 +628,46 @@ pub(crate) fn targets(rect: &Merge, merges: &[Merge]) -> Vec<(usize, usize)> {
         }
     }
     out
+}
+
+/// OH67 (M1) : marges d'une ligne (colonne) insérée au rang `at` : case par case, celle de la voisine `at - 1` (0 en
+/// tête), la même dont la taille est copiée ; voisine couverte : la marge de son ancre ; case neuve couverte par une zone
+/// qui grandit (F5) : rien. Rend `(id de la ligne ou colonne croisée, marge)`, seulement les marges écrites.
+fn line_insets<T: ReadTxn>(
+    raw: &RawTable,
+    txn: &T,
+    axis: TableAxis,
+    at: usize,
+) -> Vec<(String, crate::table_look::CellInset)> {
+    let merges = merges_of(raw, txn);
+    let near = at.saturating_sub(1);
+    let across = match axis {
+        TableAxis::Row => &raw.cols,
+        TableAxis::Col => &raw.rows,
+    };
+    across
+        .iter()
+        .enumerate()
+        .filter_map(|(k, other)| {
+            let (r, c) = match axis {
+                TableAxis::Row => (near, k),
+                TableAxis::Col => (k, near),
+            };
+            let covered = merges.iter().any(|m| match axis {
+                TableAxis::Row => m.r0 < at && at <= m.r1 && (m.c0..=m.c1).contains(&k),
+                TableAxis::Col => m.c0 < at && at <= m.c1 && (m.r0..=m.r1).contains(&k),
+            });
+            if covered {
+                return None;
+            }
+            let (ar, ac) = merges
+                .iter()
+                .find(|m| m.contains(r, c))
+                .map_or((r, c), |m| (m.r0, m.c0));
+            let cell = read_cell(txn, raw.cells.as_ref(), &raw.rows[ar].id, &raw.cols[ac].id)?;
+            crate::table_look::norm_inset(cell.inset).map(|i| (other.id.clone(), i))
+        })
+        .collect()
 }
 
 /// Report d'une zone au retrait de lignes (F6), calculé avant la transaction.
@@ -1016,10 +1064,26 @@ impl Document {
             lines[at as usize].index
         };
         let line_id = yrs::uuid_v4().to_string();
+        let insets = {
+            let txn = self.read();
+            line_insets(&raw, &txn, axis, at as usize)
+        };
         let before = crate::table_links::offsets(&raw);
         let moved = {
             let mut txn = self.transact_local();
             arr.insert(&mut txn, index, line_prelim(&line_id, size_key(axis), size));
+            // OH67 (M1) : marge de la voisine, case par case, même étape ; tableau sans marge : rien d'écrit.
+            if !insets.is_empty() {
+                let cells = cells_map(&mut txn, &e, raw.cells.as_ref());
+                for (other, inset) in insets {
+                    let key = match axis {
+                        TableAxis::Row => cell_key(&line_id, &other),
+                        TableAxis::Col => cell_key(&other, &line_id),
+                    };
+                    let map = insert_cell(&mut txn, &cells, key, "", Vec::new());
+                    crate::table_look::write_inset(&mut txn, &map, Some(inset));
+                }
+            }
             // C1 : tableau élargi : ses objets logés, puis ses lignes liées et celles des objets déplacés suivent, même étape.
             self.follow_in(&mut txn, &page, &e, id, &before, &HashSet::new())
         };
@@ -1306,18 +1370,45 @@ impl Document {
         id: &str,
         cell: (&str, &str),
     ) -> Result<Change, CommandError> {
-        let (page, _, raw) = self.table_of(id)?;
+        let (page, e, raw) = self.table_of(id)?;
         let (r, c) = raw.ranks(cell).ok_or(CommandError::BadTable)?;
-        let anchor = {
+        let (anchor, want, revealed) = {
             let txn = self.read();
-            if !merges_of(&raw, &txn).iter().any(|m| m.r0 == r && m.c0 == c) {
+            let Some(zone) = merges_of(&raw, &txn)
+                .into_iter()
+                .find(|m| m.r0 == r && m.c0 == c)
+            else {
                 return Err(CommandError::BadTable);
+            };
+            let anchor = read_cell(&txn, raw.cells.as_ref(), cell.0, cell.1)
+                .ok_or(CommandError::BadTable)?;
+            // OH67 (M1) : une case révélée reprend la marge de l'ancre (seulement `inset`, seulement si elle diffère).
+            let want = crate::table_look::norm_inset(anchor.inset);
+            let mut revealed = Vec::new();
+            for rr in zone.r0..=zone.r1 {
+                for cc in zone.c0..=zone.c1 {
+                    if (rr, cc) == (r, c) {
+                        continue;
+                    }
+                    let x = read_cell(&txn, raw.cells.as_ref(), &raw.rows[rr].id, &raw.cols[cc].id);
+                    if x.as_ref().and_then(|x| x.inset) != want {
+                        revealed.push((raw.key(rr, cc), x.map(|x| x.map)));
+                    }
+                }
             }
-            read_cell(&txn, raw.cells.as_ref(), cell.0, cell.1).ok_or(CommandError::BadTable)?
+            (anchor, want, revealed)
         };
         {
             let mut txn = self.transact_local();
             anchor.map.remove(&mut txn, "span");
+            if !revealed.is_empty() {
+                let cells = cells_map(&mut txn, &e, raw.cells.as_ref());
+                for (key, map) in revealed {
+                    let map =
+                        map.unwrap_or_else(|| insert_cell(&mut txn, &cells, key, "", Vec::new()));
+                    crate::table_look::write_inset(&mut txn, &map, want);
+                }
+            }
         }
         Ok(self.table_done(page, id))
     }
@@ -1460,7 +1551,8 @@ pub(crate) mod tests {
                     ha: None,
                     va: None,
                     border: None,
-                    open: false
+                    open: false,
+                    inset: None
                 },
                 TableCellView {
                     row: "r2".into(),
@@ -1473,7 +1565,8 @@ pub(crate) mod tests {
                     ha: None,
                     va: None,
                     border: None,
-                    open: false
+                    open: false,
+                    inset: None
                 },
             ]
         );
@@ -2680,7 +2773,8 @@ pub(crate) mod tests {
                 ha: None,
                 va: None,
                 border: None,
-                open: false
+                open: false,
+                inset: None
             }]
         );
         let w = writes(&d);
