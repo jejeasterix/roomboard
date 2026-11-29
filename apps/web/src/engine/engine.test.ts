@@ -2530,6 +2530,28 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       expect(doc.elementIds(page)).toEqual([rect, table]);
     });
 
+    // OH71 : reste d'OG73 (« un tableau choisi avec un dessin posé dessus est déplacé deux fois »). Le dessin est retourné avant
+    // que la place du tableau ne bouge : l'emport (D6) ne le déplace pas une seconde fois. Rejoué aussi sur le vrai cœur.
+    it("OH71 symétrique : tableau choisi avec un rectangle logé dans sa case : la copie du rectangle est retournée une seule fois", () => {
+      const { doc, engine, page, sel, toolCtx } = styleSetup();
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 200, rowHeight: 200, color: "#000000", size: 36 }).ids[0] ?? "";
+      const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null }).ids[0] ?? "";
+      const tv = doc.element(table);
+      if (tv?.kind !== "table") throw new Error("tableau absent");
+      doc.apply({ type: "PlaceInCell", ids: [rect], matrix: [1, 0, 0, 1, 140, 260], cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+      expect(doc.element(rect)?.cell).toBeDefined();
+      sel().setSelection([table, rect]);
+      const rb = doc.bounds([rect])!;
+      // Axe qui traverse le tableau (100 à 500) : le rectangle retourné (310 à 360) reste dans la boîte du tableau.
+      expect(toolCtx().reflect?.([table, rect], { dir: "v", x: 250 })).toBe(true);
+      const copies = engine.state().selection;
+      const rCopy = copies.find((id) => doc.element(id)?.kind === "shape") ?? "";
+      const rAfter = doc.bounds([rCopy])!;
+      near(rAfter.x0, 500 - rb.x1);
+      near(rAfter.x1, 500 - rb.x0);
+      near(rAfter.y0, rb.y0);
+    });
+
     it("OG73 symétrique : setSelectionHidden(true) : opacité 0, une étape ; selectionHidden vrai ; (false) : look absent", () => {
       const { engine, addRect, sel, lookOf } = styleSetup();
       const a = addRect();
