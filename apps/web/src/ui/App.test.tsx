@@ -125,6 +125,9 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     traceBlocked: vi.fn(() => false),
     wheel: vi.fn(),
     pushSideStep: vi.fn(),
+    // OH13 : la couche des caches écrit le rideau et le projecteur hors annulation et pose la garde d'écriture.
+    writeCover: vi.fn(() => true),
+    setCoverGuard: vi.fn(),
     run: vi.fn(() => ({ pages: ["p"], ids: [], removed: [], full: false, version: 1 })),
   };
   const mediaListeners = new Set<() => void>();
