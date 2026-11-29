@@ -9,6 +9,8 @@
 // roomboard-office et LibreOffice (sauté sous ROOMBOARD_SANS_SOFFICE=1, ligne « Office sauté ») ; conversions/ vide et aucun
 // processus ne citant la racine XDG_CACHE_HOME de l'essai ; Ctrl-C d'une conversion : 130 et une ligne {"error":…}.
 // OG99 (cadrage og99-pdf-modifiable, D30) : `--pdf editable` sur convert et state, PDF fabriqués (diapos, scan), défaut page inchangé.
+// OG91 (cadrage og91-texte-fidele, D30, S5) : SetStyle interligne, espace après, justifié relus par state, hors borne refusé ;
+// paragraphe justifié en `--pdf editable` : interligne gardé, lignes coupées, aucun alignement (repli de la CLI).
 // cli-partage (cadrage cli-partage, S2, D12) : tableau abîmé, import d'un tableau et d'un PDF, import partiel, 12 onglets, PDF illisible (E1 à E5).
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -21,7 +23,7 @@ import { ROOT, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
 import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
-import { pdfDiapos, pdfPages, pdfScan, readLibs, readPdf } from "./fabriques/pdf.mjs";
+import { pdfDiapos, pdfPages, pdfParagraphes, pdfScan, readLibs, readPdf } from "./fabriques/pdf.mjs";
 import { ecrireJeu, TAILLES } from "./fabriques/objets.mjs";
 
 const web = createRequire(join(ROOT, "apps", "web", "package.json"));
@@ -354,6 +356,31 @@ try {
     verifie("OG99 : state scan.pdf --pdf editable : avis du scan, fond pdf-page", ss.code === 0 && ss.lignes[0]?.notices?.[0] === avisScan && fondsPdf(ss.lignes[0]), ss.brut);
     const autre = join(dir, "autre.roomboard");
     verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));
+  }
+
+  // ---- OG91 (D30, S5) : interligne, espace après et justifié par SetStyle ; paragraphe justifié importé (repli de la CLI) ----
+  {
+    const ts = join(dir, "texte-og91.roomboard");
+    verifie("OG91 : new texte-og91.roomboard", cli(["new", ts]).code === 0);
+    const pose = cli(["run", ts, "--ops", "-", "--save"], `${JSON.stringify({ type: "SetText", page: "$page:0", id: null, x: 100, y: 100, content: "Un paragraphe", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 })}\n`);
+    verifie("OG91 : texte posé", pose.code === 0, pose.brut);
+    const id = etat(ts).pages[0].elements[0].id;
+    const st = cli(["run", ts, "--ops", "-", "--save"], `${JSON.stringify({ type: "SetStyle", ids: [id], patch: { lineHeight: 1.5, spaceAfter: 0.5, textAlign: "justify" } })}\n`);
+    verifie("OG91 : SetStyle interligne, espace après, justifié : code 0", st.code === 0, st.brut);
+    const lu = etat(ts).pages[0].elements[0].look ?? {};
+    verifie("OG91 : state relit les trois valeurs", lu.lineHeight === 1.5 && lu.spaceAfter === 0.5 && lu.textAlign === "justify", JSON.stringify(lu));
+    const avantStyle = empreinte(ts);
+    const hors = cli(["run", ts, "--ops", "-", "--save"], `${JSON.stringify({ type: "SetStyle", ids: [id], patch: { lineHeight: 9 } })}\n`);
+    verifie("OG91 : interligne 9 avec --save : code 1, « style invalide », fichier inchangé", hors.code === 1 && String(hors.err?.error?.message ?? "").includes("style invalide") && empreinte(ts) === avantStyle, hors.brut);
+    const paraPdf = join(dir, "paragraphes.pdf");
+    writeFileSync(paraPdf, await pdfParagraphes(pdfLib));
+    const pr = join(dir, "p.roomboard");
+    const cv = cli(["convert", paraPdf, pr, "--pdf", "editable"]);
+    verifie("OG91 : convert paragraphes.pdf --pdf editable : code 0", cv.code === 0, cv.brut);
+    verifie("stderr vide : convert paragraphes.pdf --pdf editable", cv.stderr === "", cv.stderr);
+    const tx = etat(pr).pages[0].elements.filter((e) => e.kind === "text");
+    const texte = tx.length === 1 ? tx[0].text.spans.map((sp) => sp.text).join("") : "";
+    verifie("OG91 : paragraphe lu par la CLI : interligne 1,2, 4 lignes coupées, aucun alignement", tx.length === 1 && tx[0].look?.lineHeight === 1.2 && texte.split("\n").length === 4 && tx[0].look?.textAlign === undefined, JSON.stringify(tx.map((e) => [e.look, texte])));
   }
 
   // ---- cli-partage (cadrage cli-partage, S2, D12) : ouverture par le module partagé, fichiers fabriqués ici ----
