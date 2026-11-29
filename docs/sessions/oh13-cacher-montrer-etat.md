@@ -3,9 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Avancement : 5/15 tâches terminées
+Avancement : 8/15 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : T4, T5, T8 (vague 4) — depuis 2026-11-30 00:45
+Tâche : T9, T13 (vague 5) — depuis 2026-11-30 01:15
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -45,10 +45,18 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 | T3 | T2 | --T3 (retiré) | terminée | 1/3 | d1d08e97 | formats 222 ; covers_stream 3 ; web ciblé 1383 |
 | T6 | T2 | --T6 (retiré) | terminée | 1/3 | 1a35ab60 | src/covers 23 |
 | T7 | T2 | --T7 (retiré) | terminée | 1/3 | 2562c8fd | engine+controller 357, OH13 11 |
-| T4, T5, T8 | T3/T6/T7 | --T4, --T5, --T8 | en cours | 1/3 | — | — |
-| T9-T15 | voir plan | | à faire | | | |
+| T4 | T3 | --T4 (retiré) | terminée | 1/3 | ad78871f | formats 232 ; flipchart::read+ub_curtain 37 ; chaîne+fabrique 14 |
+| T5 | T3 | --T5 (retiré) | terminée | 1/3 | 2a041a10 | ub_curtain 4 |
+| T8 | T6, T7 | --T8 (retiré) | terminée | 1/3 | f12c0405 | CoverLayer+host+App+S6+Instrument 166 ; S6 inchangée ; tsc 0 |
+| T9, T13 | T8 / T4,T5 | --T9, --T13 | en cours | 1/3 | — | — |
+| T10-T12, T14, T15 | voir plan | | à faire | | | |
 Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
 
 ## Revue immédiate T1+T2 (carnet ~/.cache/tmp/oh13-revue-T1T2.md)
 Importante : `apps/cli/src/ops.test.ts:46` compte 49 → 51 (SetCurtain, SetSpotlight) — confié à T13. Mineures confiées à T13 : forme inconnue du projecteur gardée brute dans le faux cœur (U3) ; rideau mal formé (`"x"`, `5`, `true`) refusé `BadCover` au lieu de couvrir la page (pont et faux cœur) ; test « DuplicatePage, annuler, rétablir ». Simplification proposée (cmd_set_curtain/spotlight génériques) : pour la passe simplify.
 Wasm principal après T2, -Oz : 1 497 424 o (+9 764 o).
+
+## Choix tranchés en cours d'exécution
+- T8 : la molette est relayée aussi depuis les commandes de la couche (poignées, bandes, barre), comme `InstrumentLayer.tsx:220-225` — fait en T9 (ajout de `wheel` à `CoverEngine`).
+- T8 : `Tab` après la dernière poignée passe par « Ranger le rideau » puis sort de la couche, comme la barre des instruments (écart à la lettre de #22, accepté).
+- T8 : `App.test.tsx` (faux moteur) reçoit `writeCover` et `setCoverGuard`, comme OH45 ; aucune assertion changée.
