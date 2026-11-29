@@ -13,6 +13,7 @@ export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
   Object.freeze({ id: "drag-copy", label: "Copier en glissant", touch: "Sélection : appui long sur un dessin, puis glisser", keys: "Ctrl+D, puis les flèches (une case par appui)" }),
   Object.freeze({ id: "mirror", label: "Symétrique", touch: "Choisir le dessin, toucher « Symétrique » dans la barre de l'élément, puis une ligne de la grille", keys: "Maj+F10, flèches jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
   Object.freeze({ id: "hide", label: "Cacher", touch: "Toucher « Cacher » dans la barre de l'élément, puis « Montrer »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" }),
+  Object.freeze({ id: "point", label: "Point", touch: "Outil Point : toucher un nœud ; glisser l'origine pour la déplacer", keys: "Flèches pour choisir le nœud, Entrée pose le point, Maj+Entrée pose l'origine" }),
 ]);
 export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-new", "Fichier", "Nouveau", "Ctrl+N"),

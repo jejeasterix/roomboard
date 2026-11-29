@@ -1274,6 +1274,23 @@ describe.each(c9Factories)("contrat C9 : $name", ({ f }) => {
     d.free();
   });
 
+  it("OG73 axes : SetGrid avec un niveau axes, enregistrer, rouvrir : niveau identique ; gridLines ne le dessine pas", () => {
+    const d = f.blank();
+    const p = first(d);
+    const axes = { ...gridLevel("axes", 40, "#112233"), lineWidth: 2, originX: 120, originY: 80 };
+    const g = gridOf([gridLevel("squares", 40), axes]);
+    setGrid(d, p, g);
+    expect(d.page(p)?.grid).toEqual(g);
+    const lines = d.gridLines(p, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 4, 8);
+    expect(lines?.levels.map((l) => l.color)).not.toContain("#112233");
+    const bytes = d.save(now, "0.1.0");
+    const back = f.load(bytes);
+    expect(back.page(first(back))?.grid).toEqual(g);
+    expect(f.load(back.save(now, "0.1.0")).page(first(back))?.grid).toEqual(g);
+    back.free();
+    d.free();
+  });
+
   it("snapPoint (S4) : croisement le plus proche, bornes de la page ; null sans grille, sans magnétisme ou page inconnue", () => {
     const d = f.blank();
     const p = first(d);

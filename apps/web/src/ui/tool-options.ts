@@ -144,7 +144,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "arrow", "text", "table"]);
+const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "point", "arrow", "text", "table"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;
