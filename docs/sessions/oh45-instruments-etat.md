@@ -1,6 +1,6 @@
 # État — oh45-instruments
 
-Statut : en cours
+Statut : en cours — tout est poussé ; reste : e2e final sur la tête (en file depuis 10:57 : charge ≥ 6 ou deux autres e2e à chaque relevé de 5 min), puis PR prête, fusion --no-ff, ménage
 Gabarit : chantier (provisoire)
 Objectif : Livrer la règle, l'équerre, le rapporteur et le compas, jouables au doigt puis au clavier, rangés dans l'onglet « Maths » de la boîte « Outils de classe ».
 Avancement : 14/14 tâches terminées
