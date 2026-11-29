@@ -5,7 +5,7 @@
 // (apps/web/dist) servie en local avec la CSP de la coque, Chromium headless, mode repli. Joué deux fois : desktop 1 280 × 900,
 // iPad portrait 820 × 1 180.
 // Structure par scénarios : `scenario` ouvre une page par grille et appelle `s1(ctx)`, `s2(ctx)` ; les lots suivants ajoutent
-// `s3`, `s4`, `s5` (une ligne `ok — … S<n>` par scénario). `ctx = { page, cdp, tag, tmp, node, pitch, key, lire, check, shot, … }`.
+// `s3`, `s4`, `s5` (une ligne `ok — … S<n>` par scénario). S5 : le Repère (OG73 L4), captures dans grille-repere/. `ctx = { page, cdp, tag, tmp, node, pitch, key, lire, check, shot, … }`.
 // Les anneaux d'un ensemble de cases ne sont pas dans `roomboard state` : on lit la boîte de l'ensemble (`fill.w`, `fill.h`,
 // transform) et la couleur du pixel au centre des cases ; les anneaux eux-mêmes sont couverts par engine/cell-sets.test.ts.
 // Lancé par scripts/verifier.sh --e2e, sans option de capture.
@@ -554,6 +554,177 @@ async function s4(ctx0) {
   await c.ctx.close();
 }
 
+/* ---------------------------------------------------------------------------------------------------------------------
+ * S5 — Repère (OG73 L4, C4) : galerie « Repère », outil Point au doigt (A, B), poignée d'origine glissée d'une case (une
+ * étape), enregistré puis relu, Symétrique sur l'axe des ordonnées, export PDF par la CLI ; puis au clavier (Tab jusqu'au
+ * Point, Entrée, flèches, Entrée, Maj+Entrée), sans `blur()`. Captures dans `docs/design/captures/grille-repere/`.
+ * ------------------------------------------------------------------------------------------------------------------- */
+const OUT_REPERE = join(ROOT, "docs", "design", "captures", "grille-repere");
+/** Grille de la page 0 d'un fichier enregistré (`roomboard state`). */
+function pageGrid(file) {
+  const r = spawnSync("node", [BIN, "state", file], { encoding: "utf8" });
+  if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status} ${r.stderr}`);
+  return JSON.parse(r.stdout.split("\n").find((l) => l !== "")).pages[0].page.grid ?? null;
+}
+const axesOfGrid = (g) => g?.levels?.find((l) => l.kind === "axes") ?? null;
+const textsOf = (els) => els.filter((e) => e.kind === "text").map((e) => e.text.content).sort();
+const discsOf = (els) => els.filter((e) => e.shape?.shape === "ellipse");
+/** Abscisse du centre d'un disque, par sa matrice (une copie retournée a `a = −1`). */
+const discX = (e) => e.transform[0] * (e.shape.w / 2) + e.transform[2] * (e.shape.h / 2) + e.transform[4];
+/** Doigt posé, tenu 800 ms, levé, sur le centre de `sel` (patron de `grille-ecole-navigateur.mjs`). */
+async function touchSel(page, cdp, sel, holdMs = 0) {
+  await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const b = await page.locator(sel).first().boundingBox();
+  if (!b) throw new Echec(`absent : ${sel}`);
+  const pt = [{ x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt });
+  if (holdMs > 0) await page.waitForTimeout(holdMs);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(350);
+  await frames(page);
+}
+/** Clavier : Tab jusqu'à l'élément qui vérifie `sel` (60 essais au plus) ; rend le nombre de Tab. */
+async function tabToSel(page, sel) {
+  for (let n = 1; n <= 60; n++) {
+    await page.keyboard.press("Tab");
+    if (await page.evaluate((q) => document.activeElement?.matches(q) === true, sel)) return n;
+  }
+  throw new Echec(`Tab : « ${sel} » n'a pas pris le focus en 60 essais`);
+}
+
+async function s5(ctx0) {
+  const { browser, base, tag, size, tmp } = ctx0;
+  const o = await newPage(browser, base, { scale: captures ? 2 : 1, size });
+  const { page, cdp } = o;
+  const key = (k) => k.replace(/^(S\d)\./, `$1.${tag}.`);
+  const shot = async (name) => {
+    if (!captures) return;
+    mkdirSync(OUT_REPERE, { recursive: true });
+    const file = join(OUT_REPERE, `${name}-${tag}.png`);
+    await page.screenshot({ path: file });
+    console.log(`capture : ${file}`);
+  };
+  let n = 0;
+  const read = async (name) => {
+    const s = await saved(page, tmp, `${tag}-s5-${++n}-${name}.roomboard`);
+    return { ...s, grid: pageGrid(s.file) };
+  };
+
+  // Galerie au doigt : Grille (appui long), tuile « Repère » avec son sous-texte, Appliquer.
+  await touchSel(page, cdp, item("grid-toggle"), 800);
+  await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
+  const TILE = '#grille [data-grille="gallery"] [data-choice="repere"]';
+  const tb = await page.locator(TILE).boundingBox();
+  check(tb !== null && tb.width >= 48 && tb.height >= 48, `S5 ${tag} : tuile « Repère » de ${Math.round(tb?.width ?? 0)} × ${Math.round(tb?.height ?? 0)} px (≥ 48)`);
+  check((await page.locator(`${TILE} .rb-grid-tile-hint`).innerText()) === "Deux axes gradués pour placer des points", `S5 ${tag} : sous-texte « Deux axes gradués pour placer des points »`);
+  await touchSel(page, cdp, TILE);
+  check((await page.getAttribute(TILE, "aria-checked")) === "true", `S5 ${tag} : toucher « Repère » le choisit (aperçu)`);
+  await shot("avant-repere");
+  await touchSel(page, cdp, '#grille [data-grille="apply"]');
+  await page.waitForSelector("#grille", { state: "hidden", timeout: 15000 });
+  let s = await read("repere");
+  const a0 = axesOfGrid(s.grid);
+  const head = s.grid?.levels?.[0];
+  lire(key("S5.repere"), JSON.stringify(a0));
+  check(head?.kind === "squares" && a0 !== null && a0.lineWidth === 2 && a0.snap === false, `S5 ${tag} : Appliquer pose des carreaux et un niveau « axes » (trait de 2, sans aimant)`);
+  const sp = a0.spacingX;
+  const onNode = (v, o) => Math.abs(((v - o) / sp) - Math.round((v - o) / sp)) < 1e-6;
+  check(onNode(a0.originX, head.originX) && onNode(a0.originY, head.originY) && Math.abs(a0.originX - 960) <= sp / 2 && Math.abs(a0.originY - 540) <= sp / 2, `S5 ${tag} : origine (${a0.originX.toFixed(1)} ; ${a0.originY.toFixed(1)}) au centre du cadre, sur un nœud`);
+  const [zoom, tx, ty] = (await attr(page, "data-camera")).split(",").map(Number);
+  const scr = (x, y) => [x * zoom + tx, y * zoom + ty];
+  const node = (i, j) => scr(a0.originX + i * sp, a0.originY - j * sp);
+
+  // Outil Point au doigt, dans la rangée « Lignes ».
+  await useTool(page, "doigt", "line");
+  await waitAttr(page, "data-tool", "line");
+  const POINT = '[data-shape-choice="point"]';
+  await page.waitForSelector(POINT, { state: "visible", timeout: 15000 });
+  const pb = await page.locator(POINT).boundingBox();
+  lire(key("S5.bouton"), `${Math.round(pb.width)}x${Math.round(pb.height)}`);
+  await tapButton(page, POINT);
+  await waitAttr(page, "data-tool", "point");
+  await tapStage(page, node(2, 3));
+  await tapStage(page, node(-1, 0));
+  s = await read("points");
+  lire(key("S5.textes"), textsOf(s.elements).join(" | "));
+  check(textsOf(s.elements).join(" | ") === "A (2 ; 3) | B (−1 ; 0)", `S5 ${tag} : deux touchers : « A (2 ; 3) » et « B (−1 ; 0) »`);
+  check(discsOf(s.elements).length === 2 && s.elements.filter((e) => (e.group?.length ?? 0) > 0).length === 4, `S5 ${tag} : chaque point est un disque et son texte, groupés`);
+  await shot("apres-repere");
+
+  // Poignée d'origine : un toucher à 23 px du centre la prend (cible de 48 px) ; glissée d'une case à droite.
+  const [ox, oy] = scr(a0.originX, a0.originY);
+  const [nx] = node(1, 0);
+  lire(key("S5.poignee"), 48);
+  await touchDrag(page, cdp, [ox, oy + 23], [nx, oy], { steps: 10 });
+  await page.waitForTimeout(400);
+  await frames(page);
+  s = await read("origine");
+  const a1 = axesOfGrid(s.grid);
+  check(Math.abs(a1.originX - (a0.originX + sp)) < 1e-6 && a1.originY === a0.originY, `S5 ${tag} : glisser la poignée (prise à 23 px) déplace l'origine d'une case à droite`);
+  check(textsOf(s.elements).join(" | ") === "A (2 ; 3) | B (−1 ; 0)" && discsOf(s.elements).length === 2, `S5 ${tag} : les points gardent place et texte quand l'origine bouge`);
+  await shot("apres-origine");
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("origine-annulee");
+  check(axesOfGrid(s.grid)?.originX === a0.originX && discsOf(s.elements).length === 2, `S5 ${tag} : Ctrl+Z défait le déplacement de l'origine seul (une étape)`);
+  check(JSON.stringify(s.grid) === JSON.stringify((await read("relu")).grid), `S5 ${tag} : enregistré puis relu, la grille et son niveau « axes » sont identiques`);
+
+  // Symétrique sur l'axe des ordonnées : le point A se retourne en x = origine − 2 cases.
+  await useTool(page, "doigt", "select");
+  await waitAttr(page, "data-tool", "select");
+  await tapStage(page, node(2, 3));
+  await waitAttr(page, "data-selection", "2"); // le disque et son texte, groupés
+  const MIRROR = '[data-object-bar] [data-selection-action="mirror"]';
+  await page.locator(MIRROR).first().waitFor({ state: "visible", timeout: 15000 });
+  await tapButton(page, MIRROR);
+  await tapStage(page, node(0, -1.5)); // sur l'axe, entre deux horizontales
+  s = await read("miroir");
+  const xs = discsOf(s.elements).map(discX).sort((p, q) => p - q);
+  lire(key("S5.miroir"), xs.map((v) => v.toFixed(1)).join(" "));
+  check(xs.length === 3 && xs.some((v) => Math.abs(v - (a0.originX - 2 * sp)) < 0.5), `S5 ${tag} : Symétrique, puis toucher l'axe des ordonnées : la copie du point A est de l'autre côté de l'axe`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  await page.keyboard.press("Escape");
+  await frames(page);
+
+  // Export PDF par la CLI.
+  const pdf = join(tmp, `${tag}-repere.pdf`);
+  const ex = spawnSync("node", [BIN, "export", s.file, pdf], { encoding: "utf8" });
+  check(ex.status === 0 && existsSync(pdf), `S5 ${tag} : roomboard export du Repère en .pdf : code ${ex.status}`);
+
+  // Clavier, sans blur() : Tab jusqu'au Point (rangée « Lignes », outil Ligne pris), Entrée (focus sur la scène),
+  // flèches, Entrée : « C … » ; Maj+Entrée : l'origine au curseur.
+  await useTool(page, "doigt", "line");
+  await waitAttr(page, "data-tool", "line");
+  const tabs = await tabToSel(page, POINT);
+  lire(key("S5.tab"), tabs);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  await waitAttr(page, "data-tool", "point");
+  check(await onStage(page), `S5 ${tag} : Tab jusqu'au Point, Entrée : outil Point, focus sur la scène (main.rb-stages)`);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await frames(page);
+  await page.keyboard.press("Enter");
+  await frames(page);
+  s = await read("clavier");
+  const c = textsOf(s.elements).find((t) => t.startsWith("C ("));
+  lire(key("S5.clavier"), c ?? "aucun");
+  check(c !== undefined && discsOf(s.elements).length === 3, `S5 ${tag} : flèches puis Entrée posent le point « ${c ?? "?"} »`);
+  await page.keyboard.press("Shift+Enter");
+  await frames(page);
+  s = await read("origine-clavier");
+  const a2 = axesOfGrid(s.grid);
+  const cx = discsOf(s.elements).map(discX);
+  check(a2 !== null && (a2.originX !== a0.originX || a2.originY !== a0.originY) && cx.some((v) => Math.abs(v - a2.originX) < 0.5), `S5 ${tag} : Maj+Entrée pose l'origine au curseur (${a2?.originX.toFixed(1)} ; ${a2?.originY.toFixed(1)})`);
+  await page.keyboard.press("Escape");
+  await frames(page);
+  await shot("apres-repere-clavier");
+  check(o.errors.length === 0, `S5 ${tag} : aucune erreur dans la page${o.errors.length > 0 ? ` : ${o.errors.join(" | ")}` : ""}`);
+  await o.ctx.close();
+}
+
 /** Aide : la section « Outils de la grille » est lisible, sans mot interdit (OH6). */
 async function aide(ctx) {
   const { page, tag, shot } = ctx;
@@ -579,6 +750,7 @@ async function scenario(browser, base, tag, size, tmp) {
   await s2(ctx);
   await s3(ctx);
   await s4(ctx);
+  await s5(ctx);
   check(ctx.errors.length === 0, `${tag} : aucune erreur dans la page${ctx.errors.length > 0 ? ` : ${ctx.errors.join(" | ")}` : ""}`);
   await ctx.ctx.close();
 }

@@ -15,10 +15,14 @@ const TICK = 4;
 const MIN_LABEL_PX = 24;
 const MIN_TICK_PX = 4;
 const FONT_SIZE = 12;
+/** OH71 : blanc entre deux nombres voisins d'une même rangée, et devant la lettre « x » du bout de l'axe (px CSS). */
+const LABEL_GAP = 8;
+const LETTER_GAP = 4;
 
-/** Plus petit multiple de la suite 1, 2, 5, 10, 20, 50… tel que `k · pas ≥ 24` px. */
-function labelEvery(stepPx: number): number {
-  for (let d = 1; ; d *= 10) for (const k of [1, 2, 5]) if (k * d * stepPx >= MIN_LABEL_PX) return k * d;
+/** Plus petit multiple de la suite 1, 2, 5, 10, 20, 50… tel que `k · pas ≥ min` px (24 au moins). */
+function labelEvery(stepPx: number, min = MIN_LABEL_PX): number {
+  const need = Math.max(MIN_LABEL_PX, min);
+  for (let d = 1; ; d *= 10) for (const k of [1, 2, 5]) if (k * d * stepPx >= need) return k * d;
 }
 
 export function paintAxes(ctx: CanvasRenderingContext2D, level: GridLevel, camera: Camera, rect: Bounds, scale: number): void {
@@ -96,11 +100,19 @@ export function paintAxes(ctx: CanvasRenderingContext2D, level: GridLevel, camer
   ctx.fill();
   // Nombres : tous les k pas, k = 1, 2, 5, 10… le plus petit qui écarte de 24 px au moins.
   if (onX) {
-    const k = labelEvery(stepX);
-    for (let n = Math.ceil((left - ox) / stepX / k) * k; ox + n * stepX <= right - MIN_LABEL_PX; n += k) {
-      if (n !== 0) text(num(n), ox + n * stepX, ay + TICK + 4, false);
+    // OH71 : les nombres sont côte à côte, centrés : l'écart tient compte du plus large des deux bouts.
+    const widest = Math.max(ctx.measureText(num(Math.floor((left - ox) / stepX))).width, ctx.measureText(num(Math.ceil((right - ox) / stepX))).width);
+    const k = labelEvery(stepX, widest + LABEL_GAP);
+    const xAt = right - ARROW_LEN - 8;
+    // Bord gauche de la lettre « x » (centrée en xAt) : aucun nombre ne s'en approche à moins de LETTER_GAP.
+    const stop = xAt - ctx.measureText("x").width / 2 - LETTER_GAP;
+    for (let n = Math.ceil((left - ox) / stepX / k) * k; ox + n * stepX <= right; n += k) {
+      if (n === 0) continue;
+      const s = num(n);
+      if (ox + n * stepX + ctx.measureText(s).width / 2 > stop) break;
+      text(s, ox + n * stepX, ay + TICK + 4, false);
     }
-    text("x", right - ARROW_LEN - 8, ay + ARROW_HALF + 2, false);
+    text("x", xAt, ay + ARROW_HALF + 2, false);
   }
   if (onY) {
     const k = labelEvery(stepY);

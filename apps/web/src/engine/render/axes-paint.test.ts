@@ -54,6 +54,17 @@ describe("paintAxes (OG73 T17)", () => {
     }
   });
 
+  it("OH71 : nombres de l'axe des abscisses jamais collés (largeur mesurée + 8 px) ; le dernier laisse la place au « x »", () => {
+    // Pas de 30 px : « −20 » mesure 30 px (faux contexte) ; tous les pas, les nombres se toucheraient.
+    const f = run(lvl({ originX: 800, originY: 200 }), { zoom: 0.75, tx: 0, ty: 0 }, { x0: 0, y0: 0, x1: 1600, y1: 400 });
+    const row = f.texts.filter((t) => t.y > 150 + 4 && t.y < 150 + 20 && t.text !== "x" && t.text !== "0").sort((p, q) => p.x - q.x);
+    expect(row.length).toBeGreaterThan(5);
+    for (let i = 1; i < row.length; i++) expect(row[i]!.x - (row[i - 1]!.x + row[i - 1]!.text.length * 10)).toBeGreaterThanOrEqual(8);
+    const x = f.texts.find((t) => t.text === "x")!;
+    const last = row.at(-1)!;
+    expect(x.x - (last.x + last.text.length * 10)).toBeGreaterThanOrEqual(4);
+  });
+
   it("origine hors du rectangle : aucun axe", () => {
     const f = run(lvl({ originX: -500, originY: -500 }));
     expect(f.path).toEqual([]);
