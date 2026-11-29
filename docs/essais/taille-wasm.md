@@ -391,3 +391,12 @@ Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.
 | Formats | 2 802 323 | 2 807 294 | +4 971 | 3 145 728 | 338 434 |
 
 Aucun plafond ne bouge ; la marge du module principal (107 663 o) dépasse les 40 960 o exigés. Le module formats a pris 4 971 o depuis la mesure de L1 : ils viennent de `origin/main` intégré dans la branche (non attribués ici), sa marge reste de 338 434 o.
+
+## OH15 (le hasard : listes de noms, 2026-11-29)
+
+Taille lue par `~/.cache/tmp/oh15-wasm.sh` (VM), sorties `-Oz`, plafonds de `scripts/verifier.sh`.
+
+| Module | Avant (branche sans code, octets) | Après OH15 (octets) | Écart | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 487 660 | à relever (T9) | — | 1 572 864 | — |
+| Formats | 2 810 455 | à relever (T9) | — | 3 145 728 | — |
