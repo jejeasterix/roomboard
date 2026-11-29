@@ -347,6 +347,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-art { box-shadow: 0 0 0 2px var(--rf-violet-600); }
 .rb-grid-tile-label { max-inline-size: 88px; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-tile-label { color: var(--rf-violet-700); }
+.rb-grid-tile-hint { max-inline-size: 88px; margin-block-start: -4px; font-size: 12px; line-height: 16px; text-align: center; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
 .rb-grid .rb-grid-tile:focus-visible { outline: none; }
 .rb-grid-tile:focus-visible .rb-grid-art { outline: 2px solid var(--rf-violet-600); outline-offset: 3px; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */

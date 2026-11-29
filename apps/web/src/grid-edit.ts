@@ -6,6 +6,7 @@
  * origine, trait, `snap` et `visible` du niveau) est recopié tel quel. Une fonction qui ne change rien rend son entrée.
  */
 import {
+  AXES_KIND,
   DEFAULT_GRID_LINE_WIDTH,
   GRID_KINDS,
   MAX_GRID_LINE_WIDTH,
@@ -19,6 +20,7 @@ import {
   type PageView,
 } from "./core/api";
 import { pageFrame } from "./engine/page";
+import { axesLevel, axesOf } from "./engine/repere";
 
 export type GridChoice = GridKind | "none" | "other";
 
@@ -46,6 +48,8 @@ export interface GridDraft {
   /** OG72 (G9) : grille montrée (`visible`) et peinte au-dessus des objets (`above`) ; absents : ceux du document. */
   readonly visible?: boolean;
   readonly above?: boolean;
+  /** OG73 (D31) : origine du Repère (niveau « axes », ajouté en dernier) ; null ou absent : aucun repère. */
+  readonly axes?: readonly [number, number] | null;
 }
 
 /** OG72 (G8) : choix de la sous-division ; 1 = aucune. */
@@ -85,6 +89,8 @@ export const GRID_CHOICES: readonly (GridKind | "none")[] = Object.freeze(["none
 export const OTHER_KIND_LABEL = "Autre (non pris en charge)";
 /** Couleur d'une grille neuve (E6) : gris ardoise des séparateurs (`rb.css`). */
 export const NEW_GRID_COLOR = "#94a3b8";
+/** OG73 (D28) : axes du Repère à l'encre de la charte (`--rf-navy-500`, `rb.css`). */
+export const AXES_COLOR = "#182946";
 export const GRID_LINE_WIDTHS: readonly number[] = Object.freeze([1, 2, 3, 4]);
 export const MIN_GRID_SPACING = 4;
 export const MAX_GRID_SPACING = 400;
@@ -100,6 +106,7 @@ export function draftOf(g: GridView | null): GridDraft {
     return { base: g, kind: "none", spacing: GRID_DEFAULT_SPACING.squares, color: NEW_GRID_COLOR, lineWidth: DEFAULT_GRID_LINE_WIDTH, snap, kindSet: false, snapAuto: true };
   }
   const sub = subdivisionOf(g);
+  const axes = axesOf(g);
   return {
     base: g,
     kind: isKind(head.kind) ? head.kind : "other",
@@ -113,6 +120,7 @@ export function draftOf(g: GridView | null): GridDraft {
     sub,
     visible: g.visible,
     above: g.above,
+    axes: axes === null ? null : [axes.originX, axes.originY],
   };
 }
 
@@ -254,7 +262,13 @@ export function toGrid(d: GridDraft): GridView | null {
     color: d.color,
     lineWidth: d.lineWidth,
   };
-  const rest = base.levels.slice(fineIn ? 2 : 1);
+  // OG73 (D31) : le niveau « axes » est retiré du reste, puis remis en dernier si le brouillon a une origine ; il garde
+  // son aspect et suit le pas de tête (une graduation par case).
+  const rest = base.levels.slice(fineIn ? 2 : 1).filter((l) => l.kind !== AXES_KIND);
+  if (d.axes) {
+    const kept = axesOf(d.base) ?? axesLevel(d.axes, d.spacing, AXES_COLOR);
+    rest.push({ ...kept, originX: d.axes[0], originY: d.axes[1], spacingX: d.spacing, spacingY: stepY(d) });
+  }
   if (sub === 1) {
     // Sous-division retirée : le niveau du pas aimante de nouveau.
     return { ...base, ...look, snap: d.snap, levels: [fineIn ? { ...level, snap: true } : level, ...rest] };
@@ -352,6 +366,10 @@ export interface GridTemplate {
   readonly mm: number;
   readonly sub: Subdivision;
   readonly color: string;
+  /** OG73 (D31) : le modèle pose un Repère (niveau « axes »). */
+  readonly axes?: true;
+  /** OG73 (D31) : sous-texte de la tuile. */
+  readonly hint?: string;
 }
 /** Lavande du Seyès du pack (`backgrounds/drawn.ts`) ; orangé du papier millimétré. */
 export const SEYES_COLOR = "#8f9ad6";
@@ -365,12 +383,17 @@ export const GRID_TEMPLATES: readonly GridTemplate[] = Object.freeze([
   { id: "millimetre", label: "Millimétré", kind: "squares", mm: 10, sub: 10, color: MILLIMETRE_COLOR },
   { id: "portee", label: "Portée", kind: "music", mm: 3, sub: 1, color: NEW_GRID_COLOR },
   { id: "lignes-cp", label: "Lignes d'écriture CP", kind: "lines", mm: 10, sub: 2, color: SEYES_COLOR },
+  { id: "repere", label: "Repère", hint: "Deux axes gradués pour placer des points", kind: "squares", mm: 10, sub: 1, color: NEW_GRID_COLOR, axes: true },
 ] as const);
 
 export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridDraft {
   const k = withKind(d, t.kind);
   const spacing = clampSpacing(t.mm * s.perMm);
-  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: DEFAULT_GRID_LINE_WIDTH };
+  // OG73 (D31) : origine du Repère au centre du cadre, posée sur le nœud le plus proche du niveau de tête.
+  const head = d.base?.levels[0];
+  const node = (c: number, o: number): number => o + Math.round((c - o) / spacing) * spacing;
+  const axes = t.axes ? ([node(s.width / 2, head?.originX ?? 0), node(s.height / 2, head?.originY ?? 0)] as const) : null;
+  return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: DEFAULT_GRID_LINE_WIDTH, axes };
 }
 
 /** Modèle que le brouillon montre (type, pas, sous-division et couleur), ou null. */
@@ -378,6 +401,8 @@ export function templateOf(d: GridDraft, s: GridScale): GridTemplate | null {
   return (
     GRID_TEMPLATES.find((t) => {
       const v = clampSpacing(t.mm * s.perMm);
+      // OG73 (D31) : le Repère a les valeurs de « Grands carreaux » ; seul le repère du brouillon les sépare.
+      if ((t.axes === true) !== Boolean(d.axes)) return false;
       return t.kind === d.kind && near(d.spacing, v) && near(stepY(d), v) && t.sub === (d.sub ?? 1) && t.color === d.color.toLowerCase();
     }) ?? null
   );
