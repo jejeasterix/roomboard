@@ -370,6 +370,14 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await drop("lecon.notebook", notebookZip(zipSync), 4, "1/2");
   await waitDialog("Flash non lu", k386);
   check((await lastTab()).includes("lecon.roomboard"), "S1 (lot 2) : onglet lecon.roomboard");
+  // OH72 : page SMART 800 × 600 = 1 920 × 1 440 : Écran 4:3, page entière visible et blanche jusqu'en bas (plus de
+  // bande grise sous 1 080). Geste : aucun, le dépôt seul ; clavier : celui du dépôt, inchangé.
+  await fr();
+  check((await attr("data-page-mode")) === "four-three", "OH72 : page SMART 800 × 600 importée en Écran 4:3 (data-page-mode=four-three)");
+  const low = [...(await toStage(900, 1340)), ...(await toStage(1020, 1420))];
+  const lowArea = await inkIn(page, low, { rgb: [128, 128, 128], tol: 255 }); // tous les pixels de la zone, à l'échelle du canevas
+  const lowWhite = await inkIn(page, low, { rgb: [255, 255, 255], tol: 3 });
+  check(lowWhite >= 0.8 * lowArea, `OH72 : fond de page blanc entre y 1 340 et 1 420 (${lowWhite} pixels blancs sur ${lowArea})`);
   if (captureNotebook) {
     await fr();
     const path = join(ROOT, "docs", "essais", "c13-notebook-lecon.png");
