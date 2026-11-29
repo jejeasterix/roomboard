@@ -92,8 +92,22 @@ pub(crate) fn read_inset(o: Option<Out>) -> Option<CellInset> {
 }
 
 /// Valeur écrite de `inset` (la marge par défaut ne s'écrit pas).
-fn norm_inset(v: Option<CellInset>) -> Option<CellInset> {
+pub(crate) fn norm_inset(v: Option<CellInset>) -> Option<CellInset> {
     v.filter(|i| i.left != INSET_DEFAULT || i.top != INSET_DEFAULT)
+}
+
+/// `inset` écrit sur la case `map` (la marge par défaut retirée) ; partagé par `SetTableLook`, l'insertion d'une ligne
+/// et la défusion (OH67, M1), qui ne touchent que cette clé.
+pub(crate) fn write_inset(txn: &mut TransactionMut, map: &MapRef, v: Option<CellInset>) {
+    match norm_inset(v) {
+        Some(i) => {
+            let v = Any::Array(vec![Any::from(i.left), Any::from(i.top)].into());
+            map.insert(txn, "inset", In::Any(v));
+        }
+        None => {
+            map.remove(txn, "inset");
+        }
+    }
 }
 
 /// `accept` lisible : 1 à `MAX_ACCEPT` chaînes ; toute autre forme : aucun (gardée).
@@ -186,15 +200,7 @@ fn write(txn: &mut TransactionMut, map: &MapRef, look: &CellLook) {
         CellLook::Open(false) => {
             map.remove(txn, "open");
         }
-        CellLook::Inset(v) => match norm_inset(*v) {
-            Some(i) => {
-                let v = Any::Array(vec![Any::from(i.left), Any::from(i.top)].into());
-                map.insert(txn, "inset", In::Any(v));
-            }
-            None => {
-                map.remove(txn, "inset");
-            }
-        },
+        CellLook::Inset(v) => write_inset(txn, map, *v),
         CellLook::Accept(_) => {}
     }
 }
@@ -296,8 +302,8 @@ mod tests {
 
     use super::{CellInset, CellLook};
     use crate::commands::{Command, CommandError};
-    use crate::table::TableAxis;
     use crate::document::Document;
+    use crate::table::TableAxis;
 
     fn first(d: &Document) -> String {
         d.page_ids()[0].clone()
@@ -813,8 +819,9 @@ mod tests {
         })
         .expect("défusion");
     }
-    /// `(ligne, colonne) → (inset, ha)` des cases de la vue, par rangs.
-    fn looks(d: &Document, t: &str) -> Vec<((usize, usize), Option<CellInset>, Option<String>)> {
+    /// `(ligne, colonne) → (inset, ha)` d'une case de la vue, par rangs.
+    type CaseLook = ((usize, usize), Option<CellInset>, Option<String>);
+    fn looks(d: &Document, t: &str) -> Vec<CaseLook> {
         let v = view(d, t);
         let mut out: Vec<_> = v
             .cells
@@ -839,7 +846,14 @@ mod tests {
         let t = table3(&mut d, &p);
         look(&mut d, &t, (2, 0), (2, 2), CellLook::Inset(Some(INS))).expect("marge");
         look(&mut d, &t, (2, 1), (2, 1), CellLook::Inset(Some(INS2))).expect("autre");
-        look(&mut d, &t, (2, 0), (2, 2), CellLook::Ha(Some("center".into()))).expect("ha");
+        look(
+            &mut d,
+            &t,
+            (2, 0),
+            (2, 2),
+            CellLook::Ha(Some("center".into())),
+        )
+        .expect("ha");
         let before = written(&d, &t);
         insert(&mut d, &t, TableAxis::Row, 3);
         let fresh: Vec<_> = looks(&d, &t).into_iter().filter(|x| x.0 .0 == 3).collect();
@@ -881,11 +895,18 @@ mod tests {
         merge(&mut d, &t, (0, 0), (1, 0));
         let zoned = written(&d, &t);
         insert(&mut d, &t, TableAxis::Row, 1);
-        assert_eq!(written(&d, &t).len(), zoned.len(), "case couverte jamais écrite");
+        assert_eq!(
+            written(&d, &t).len(),
+            zoned.len(),
+            "case couverte jamais écrite"
+        );
         assert!(d.undo());
         insert(&mut d, &t, TableAxis::Row, 2);
         assert_eq!(
-            looks(&d, &t).into_iter().filter(|x| x.0 .0 == 2).collect::<Vec<_>>(),
+            looks(&d, &t)
+                .into_iter()
+                .filter(|x| x.0 .0 == 2)
+                .collect::<Vec<_>>(),
             vec![((2, 0), Some(INS), None)],
             "voisine couverte : la marge de l'ancre (0, 0)"
         );
@@ -898,7 +919,14 @@ mod tests {
         let p = first(&d);
         let t = table3(&mut d, &p);
         look(&mut d, &t, (0, 0), (0, 0), CellLook::Inset(Some(INS))).expect("marge");
-        look(&mut d, &t, (0, 0), (0, 0), CellLook::Ha(Some("right".into()))).expect("ha");
+        look(
+            &mut d,
+            &t,
+            (0, 0),
+            (0, 0),
+            CellLook::Ha(Some("right".into())),
+        )
+        .expect("ha");
         merge(&mut d, &t, (0, 0), (1, 1));
         let merged = written(&d, &t);
         split(&mut d, &t, (0, 0));
