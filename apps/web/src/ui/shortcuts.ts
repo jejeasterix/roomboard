@@ -174,6 +174,8 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "place-calculation", label: "Poser sur la page", touch: "Bouton, ou glisser le calcul sur la page", keys: "Ctrl+Entrée" },
   { id: "move-calculator", label: "Déplacer la calculatrice", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : 64 px" },
   { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
+  { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
+  { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * / pour + − × ÷, parenthèses, %, ^" },
 ]);
 
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */
