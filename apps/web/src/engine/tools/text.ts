@@ -4,8 +4,8 @@
  * validation, portant les segments de la zone (C7b, R6), hauteur mesurée par `layoutRich` sur eux. Composition IME (CL4-3) : toute demande de validation attend
  * `compositionend` (porte partagée, `commit-gate.ts`) ; rien n'est écrit pendant la composition. Clic pendant l'édition : valide seulement.
  */
-import type { Matrix, TextElement, TextSpan } from "../../core/api";
-import { lookFrom, textAlignOf, type Look, type TextAlign } from "../../core/look";
+import type { Command, Matrix, TextElement, TextSpan } from "../../core/api";
+import { lookFrom, textAlignOf, toLook, type Look, type LookPatch, type TextAlign } from "../../core/look";
 import { plainSpans, sameSpans } from "../../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { IDENTITY_MATRIX } from "../../core/shapes";
@@ -93,6 +93,22 @@ export interface TextTool extends GestureTool {
   openLabel(id: string): boolean;
   /** OG91 (D19) : séance ouverte hors forme : relit l'aspect, met la séance à jour et prévient la zone ; sinon rien. */
   restyle?(): void;
+  /** OG91 (D16) : hauteur de chaque texte de `ids` sous l'aspect patché ; une FormatText de hauteur seule par texte dont
+   *  elle change, à envoyer dans le même lot que le SetStyle. */
+  refit?(ids: readonly string[], patch: LookPatch): Command[];
+}
+
+/** Clés de mise en page d'un patch posées sur un aspect (`null` retire), relu comme le cœur (`toLook`). */
+const LAYOUT_KEYS = ["lineHeight", "spaceBefore", "spaceAfter", "textAlign"] as const;
+function patchedLook(look: Look | undefined, patch: LookPatch): Look | undefined {
+  const out: Record<string, unknown> = { ...look };
+  for (const k of LAYOUT_KEYS) {
+    if (!(k in patch)) continue;
+    const v = patch[k];
+    if (v === null || v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return toLook(out);
 }
 
 export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: () => TextStyle, measure: Measure): TextTool {
@@ -211,6 +227,18 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
 
   return {
     openLabel,
+    refit(ids, patch) {
+      const out: Command[] = [];
+      for (const id of ids) {
+        const el = ctx.doc.element(id);
+        if (el?.kind !== "text") continue;
+        const a = patchedLook(el.look, patch);
+        const t = el.text;
+        const boxHeight = richBoxHeight(layoutRich(t.spans, { size: t.size }, t.boxWidth, measure, spacingOf(a), textAlignOf(a)));
+        if (boxHeight !== t.boxHeight) out.push({ type: "FormatText", id, start: 0, len: 0, attrs: {}, boxHeight });
+      }
+      return out;
+    },
     restyle() {
       const s = session;
       if (s === null || s.shape !== undefined) return;
