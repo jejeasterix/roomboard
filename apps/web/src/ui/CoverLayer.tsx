@@ -14,9 +14,10 @@ import { shadedAt } from "../covers/spotlight";
 import type { Engine } from "../engine/engine";
 import type { CoverStore } from "../app/cover-host";
 import { CurtainPart } from "./CurtainPart";
+import { SpotlightControls, SpotlightShade } from "./SpotlightPart";
 import type { Rect } from "./island-place";
 
-export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard">;
+export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard" | "wheel">;
 export interface CoverLayerProps {
   readonly engine: Accessor<CoverEngine>;
   readonly doc: Accessor<Pick<CoreDocument, "page">>;
@@ -87,15 +88,25 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
     });
     onCleanup(() => e.setCoverGuard(null));
   });
+  // Molette au-dessus d'une commande (poignée, bande, zone éclairée, barre) : relayée au moteur comme `InstrumentLayer`.
+  const onWheel = (e: WheelEvent): void => {
+    if (!(e.target instanceof Element) || e.target.closest("[data-cover-ctl]") === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = props.stage().getBoundingClientRect();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
+    props.engine().wheel({ x: e.clientX - r.left, y: e.clientY - r.top, deltaX: e.deltaX * unit, deltaY: e.deltaY * unit, ctrlKey: e.ctrlKey || e.metaKey });
+  };
   const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, mountOffset };
   const root = (
     <div class="rb-covers" data-covers data-presenting={props.presenting() ? "1" : "0"}>
       {/* T10 : loupe (sous l'ombre et le rideau : ce qui est caché le reste, #16). */}
-      {/* T9 : ombre du projecteur. */}
+      <SpotlightShade {...part} />
       <CurtainPart {...part} />
-      {/* T9 : commandes du projecteur. */}
+      <SpotlightControls {...part} />
     </div>
   ) as HTMLDivElement;
+  root.addEventListener("wheel", onWheel, { passive: false });
   onMount(() => props.mount.appendChild(root));
   onCleanup(() => root.remove());
   return null;

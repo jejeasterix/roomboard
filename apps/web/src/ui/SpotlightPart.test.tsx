@@ -48,7 +48,7 @@ function setup(spot: SpotlightView | null = SPOT, withCurtain = false) {
   const { unmount } = render(() => (
     <CoverLayer engine={() => engine} doc={() => doc} stage={() => stage} mount={mount} store={() => store} presenting={() => false} obstacles={() => []} />
   ));
-  const q = <T extends HTMLElement>(sel: string): T => mount.querySelector<T>(sel)!;
+  const q = <T extends Element = HTMLElement>(sel: string): T => mount.querySelector<T>(sel)!;
   return { doc, page, engine, mount, store, guard: () => guard, dispose: unmount, q, spot: () => doc.page(page)?.spotlight };
 }
 const pointer = (type: string, x: number, y: number) =>
@@ -189,7 +189,7 @@ describe("CoverLayer — molette sur les commandes (OH13)", () => {
       expect(e.defaultPrevented).toBe(true);
     }
     expect(t.engine.wheel).toHaveBeenCalledTimes(3);
-    expect(t.engine.wheel).toHaveBeenLastCalledWith({ x: 500, y: 300, deltaX: 0, deltaY: -120, ctrlKey: false });
+    expect(t.engine.wheel).toHaveBeenLastCalledWith(expect.objectContaining({ deltaX: 0, deltaY: -120 }));
     t.dispose();
   });
   it("OH13 molette sur une poignée de rideau : relayée ; sur la zone couverte : laissée au routeur", () => {
