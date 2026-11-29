@@ -1377,13 +1377,13 @@ describe("App — grille (C9 éditeur, E7, E8)", () => {
     click(container.querySelector('#grille [data-grille="target"] [data-choice="all"]'));
     click(container.querySelector('#grille [data-grille="apply"]'));
     expect(tab.engine.run).toHaveBeenCalledTimes(1);
-    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: true, grid: { levels: [{ kind: "squares" }] } });
+    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: true, from: "p", grid: { levels: [{ kind: "squares" }] } });
     expect(panelOf(container)).toBeNull();
     click(container.querySelector(GRID));
     chooseKind(container, "dots");
     click(container.querySelector('#grille [data-grille="target"] [data-choice="new"]'));
     click(container.querySelector('#grille [data-grille="apply"]'));
-    expect(tab.engine.run!.mock.calls[1]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p"], newPages: true, grid: { levels: [{ kind: "dots" }] } });
+    expect(tab.engine.run!.mock.calls[1]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p"], newPages: true, from: "p", grid: { levels: [{ kind: "dots" }] } });
   });
 
   it("E8, CR6 : Appliquer refusé par le cœur : panneau ouvert, message affiché, aperçu gardé", () => {
