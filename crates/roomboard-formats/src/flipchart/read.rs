@@ -232,7 +232,7 @@ fn read_with(
         .copied()
         .ok_or_else(|| {
             broken(format!(
-                "élément du paperboard {} absent",
+                "partie principale du paperboard ({}) absente",
                 tree.storage_name()
             ))
         })?;
@@ -257,7 +257,7 @@ fn read_with(
             }
         }
         Err(e) => head.push(format!(
-            "élément du paperboard illisible ({e}) : ressources et taille de page ignorées"
+            "partie principale du paperboard illisible ({e}) : ressources et taille de page ignorées"
         )),
     }
 
