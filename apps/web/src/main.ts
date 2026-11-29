@@ -397,7 +397,7 @@ async function start(): Promise<void> {
     clipboard: createClipboard(browserSystemClipboard(navigator)),
     itemFiles,
     pdf,
-    askPdfMode: (name: string) => pdfChoice.ask(name),
+    askPdfMode: (name: string, word?: boolean) => pdfChoice.ask(name, word),
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
       installed: installedFont,

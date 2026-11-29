@@ -1023,7 +1023,7 @@ export function App(props: AppProps): JSX.Element {
         )}
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
-        {(name) => <PdfImportDialog name={name()} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
+        {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
       </Show>
     </div>
   );
