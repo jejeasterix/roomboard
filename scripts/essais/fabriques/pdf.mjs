@@ -204,12 +204,12 @@ export const PARAGRAPHES = Object.freeze({
 
 /** Une page 612 × 792 : Helvetica 12, une ligne par `showText`, `Tw` = (largeur − largeur naturelle) / blancs pour les
  *  trois premières lignes, 0 pour la dernière. */
-export async function pdfParagraphes(lib) {
+export async function pdfParagraphes(lib, lines = PARAGRAPHES.lines) {
   const d = await lib.PDFDocument.create();
   const font = await d.embedFont(lib.StandardFonts.Helvetica);
   const page = d.addPage([612, 792]);
   const key = page.node.newFontDictionary("F1", font.ref);
-  const { x, top, size, leading, width, lines } = PARAGRAPHES;
+  const { x, top, size, leading, width } = PARAGRAPHES;
   lines.forEach((text, i) => {
     const blanks = text.split(" ").length - 1;
     const tw = i < lines.length - 1 ? (width - font.widthOfTextAtSize(text, size)) / blanks : 0;

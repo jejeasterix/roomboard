@@ -67,4 +67,4 @@ export const PARAGRAPHES: {
   readonly lines: readonly string[];
 };
 /** Une page 612 × 792 : le paragraphe de `PARAGRAPHES`, trois lignes étirées par `Tw`, la dernière naturelle. */
-export function pdfParagraphes(lib: PdfDrawLib & { setWordSpacing(w: number): unknown }): Promise<Uint8Array>;
+export function pdfParagraphes(lib: PdfDrawLib & { setWordSpacing(w: number): unknown }, lines?: readonly string[]): Promise<Uint8Array>;
