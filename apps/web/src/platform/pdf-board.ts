@@ -8,7 +8,7 @@
 import { PAGE_WIDTH, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
 import { validFont } from "../core/rich-text";
-import { composeMatrix } from "../core/shapes";
+import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { encodePng } from "./png-encode";
@@ -36,8 +36,9 @@ export const TEXT_WIDTH = 1.06;
 export const PIECE_GAP = 1.5;
 /** `TEXT_LINE_HEIGHT` du cœur (`engine/text-layout.ts:13`), recopié : le Worker n'embarque pas le moteur de rendu. */
 const LINE_HEIGHT = 1.25;
-const ID: Matrix = [1, 0, 0, 1, 0, 0];
 const BLANK = /^\s*$/;
+/** Sous-chemin unique d'un chemin, sinon `undefined`. */
+const onlySub = (q: PdfPath): PdfSubpath | undefined => (q.subpaths.length === 1 ? q.subpaths[0] : undefined);
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 /** D4 : `font` que `valid_font` du cœur accepte (`validFont`) : sans `" \ ; { }` ni caractère de contrôle (Cc : BaseFont
  *  en octets Shift-JIS → U+0082…), 48 points de code au plus, jamais une moitié de paire ; sinon police par défaut. */
@@ -52,7 +53,7 @@ function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>;
   const absorbed = new Set<number>();
   const tip = new Map<number, readonly [number, number]>();
   paths.forEach((q, i) => {
-    const sub = q.subpaths.length === 1 ? q.subpaths[0] : undefined;
+    const sub = onlySub(q);
     if (sub?.kind !== "line" || q.stroke === null) return;
     const [sx, sy, ex, ey] = sub.points as [number, number, number, number];
     for (let j = 0; j < paths.length; j++) {
@@ -73,14 +74,14 @@ function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>;
 }
 
 const sameGeometry = (a: PdfPath, b: PdfPath): boolean => {
-  const x = a.subpaths.length === 1 ? a.subpaths[0] : undefined;
-  const y = b.subpaths.length === 1 ? b.subpaths[0] : undefined;
+  const x = onlySub(a);
+  const y = onlySub(b);
   return x !== undefined && y !== undefined && x.kind === y.kind && x.points.length === y.points.length && x.box.every((v, k) => Math.abs(v - y.box[k]!) < 0.01);
 };
 
 /** D12 : rectangle d'axes blanc pleine page : ignoré (rendu « blanc ») ; d'une autre couleur : fond de la page. */
 function fullPageColor(q: PdfPath, p: PdfPageObjects): string | null {
-  const sub = q.subpaths.length === 1 ? q.subpaths[0] : undefined;
+  const sub = onlySub(q);
   if (sub?.kind !== "rect" || q.fill === null || q.stroke !== null) return null;
   return sub.box[2] >= 0.98 * p.w && sub.box[3] >= 0.98 * p.h ? q.fill : null;
 }
