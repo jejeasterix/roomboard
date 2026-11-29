@@ -2483,7 +2483,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       // Reflétée une fois : du côté miroir de l'axe x = 200 (deux fois, elle reviendrait du côté des originaux).
       const box = doc.bounds([arrow2]);
       expect(box !== null && box.x0 >= 200).toBe(true);
-      expect(doc.bounds([a2])).toMatchObject({ x0: 360, x1: 400 });
+      expect(doc.bounds([a2])).toMatchObject({ x0: 359, x1: 401 }); // 360 à 400, plus la demi-épaisseur du trait
     });
     it("OG73 symétrique : tableau et rectangle choisis à rebours de la pile : le tableau n'est pas inversé, seule sa place suit", () => {
       const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
