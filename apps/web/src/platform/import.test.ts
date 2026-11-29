@@ -201,7 +201,7 @@ describe("importFiles : images (R1, R3 à R6, R14, R15)", () => {
       .importFiles([file("big.png", pngHead(20000, 6000))]);
     expect(decode).not.toHaveBeenCalled();
     expect(r.failed).toEqual(["big.png"]);
-    expect(notify).toHaveBeenCalledWith("big.png : image trop grande (plus de 100 millions de pixels)");
+    expect(notify).toHaveBeenCalledWith("big.png : image trop grande (plus de 100 millions de points)");
   });
 
   it("HEIC que la WebView ne lit pas : « HEIC illisible sur ce poste »", async () => {

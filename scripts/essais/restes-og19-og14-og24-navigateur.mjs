@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { DIST, Echec, ROOT, clickItem, dropFile, foldOptions, frames, gitSha, item, keysAria, keysText, loadPlaywright, serve, gridFine } from "./commun.mjs";
+import { DIST, Echec, ROOT, choosePdf, clickItem, dropFile, foldOptions, frames, gitSha, item, keysAria, keysText, loadPlaywright, serve, gridFine } from "./commun.mjs";
 
 const LABEL = "restes OG19 OG14 OG24";
 const VIEWS = [
@@ -106,6 +106,7 @@ async function openSide(page, cdp) {
 /** Page au fond PDF A4 montrée, ajustée. */
 async function toPdfPage(page) {
   await dropFile(page, "#stage", "a4.pdf", await a4Pdf(), "application/pdf");
+  await choosePdf(page, "page");
   await page.waitForFunction(() => /pdf-page:/.test(document.querySelector("#stage")?.dataset.look ?? ""), null, { timeout: 30000 });
   await page.click(item("fit-page"));
   await settle(page, 200);

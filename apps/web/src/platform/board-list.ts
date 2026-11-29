@@ -260,7 +260,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
       return;
     }
     const page = pages.at(-1);
-    if (page === undefined) throw bad("objet avant la première page");
+    if (page === undefined) throw bad("élément avant la première page");
     page.objects.push(o);
   };
   while (!c.done()) {

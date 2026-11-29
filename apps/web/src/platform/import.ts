@@ -133,7 +133,7 @@ export function rbitemHandler(): ImportHandler {
     async run(f, ctx) {
       const insert = ctx.target?.insertFragment?.bind(ctx.target);
       if (insert === undefined) {
-        await ctx.notify(`Import impossible (${f.name}) : aucun onglet ne peut recevoir cet objet`);
+        await ctx.notify(`Import impossible (${f.name}) : aucun onglet ne peut recevoir cet élément`);
         return "failed";
       }
       try {

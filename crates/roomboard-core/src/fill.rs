@@ -10,7 +10,7 @@ use crate::commands::{read_shape, Change, CommandError};
 use crate::document::Document;
 use crate::element::{out_string, out_transform, DEFAULT_BACKGROUND};
 use crate::fill_element::FILL_KIND;
-use crate::query::shape_edge_hit;
+use crate::geometry::shape_edge_hit;
 use crate::rich_text::valid_color;
 
 /// Pose `v` sous `key` (ou retire la clé si `None`) ; faux si la valeur lue dans `txn` est déjà celle-là (aucune

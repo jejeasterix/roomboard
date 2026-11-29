@@ -185,10 +185,10 @@ describe("SettingsPanel : gomme automatique à la paume (OG25, déc. 26)", () =>
 describe("SettingsPanel : design des îlots (OG39)", () => {
   const both = () => setup({ device: createDeviceSettings(null), palmEraser: createDeviceSettings(null) });
 
-  it("OG39 sections : « Stylet et doigt », « Rendu de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
+  it("OG39 sections : « Stylet et doigt », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Rendu de l'encre", "Annotation"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Affichage de l'encre", "Annotation"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
