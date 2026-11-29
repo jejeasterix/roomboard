@@ -886,12 +886,34 @@ function bindBoxOf(e: FakeElement): BindBox | null {
   // OG12 lot 2a : la ligne fermée reste un segment, non accrochable.
   const outlineOf = (k: ShapeKind): Outline => (k === "ellipse" ? "ellipse" : k === "diamond" ? "diamond" : "box");
   if (e.shape) return isSegment(e.shape.shape) ? null : box(e.shape.w, e.shape.h, outlineOf(e.shape.shape), e.style.width);
-  if (e.text) return box(e.text.boxWidth, e.text.boxHeight, "box", 0);
-  if (e.image) return box(...displaySize(e.image), "box", 0);
-  if (e.table) return box(tableWidth(e.table), tableHeight(e.table), "box", 0);
-  if (e.media) return box(e.media.w, e.media.h, "box", 0);
-  if (e.model3d) return box(e.model3d.w, e.model3d.h, "box", 0);
+  const size = boxedSize(e);
+  return size ? box(...size, "box", 0) : null;
+}
+/** Taille locale d'un élément à boîte connu (`Form::Boxed` de `geometry.rs`) : texte, image, tableau, média, 3D ; null
+ *  sinon. Seul aiguillage par type partagé par `bindBoxOf` et `worldPolygon`. */
+function boxedSize(e: FakeElement): [number, number] | null {
+  if (e.text) return [e.text.boxWidth, e.text.boxHeight];
+  if (e.image) return displaySize(e.image);
+  if (e.table) return [tableWidth(e.table), tableHeight(e.table)];
+  if (e.media) return [e.media.w, e.media.h];
+  if (e.model3d) return [e.model3d.w, e.model3d.h];
   return null;
+}
+/** Contour local (x, y alternés) porté en monde par `m` (`world_outline` de `geometry.rs`). */
+function worldOutline(m: Matrix, local: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < local.length; i += 2) out.push(...applyMatrix(m, local[i] ?? 0, local[i + 1] ?? 0));
+  return out;
+}
+/** Boîte alignée d'un contour monde (`Bounds::of_points`) ; null s'il est vide. */
+function outlineBounds(poly: readonly number[]): Bounds | null {
+  let b: Bounds | null = null;
+  for (let i = 0; i + 1 < poly.length; i += 2) {
+    const x = poly[i] ?? 0;
+    const y = poly[i + 1] ?? 0;
+    b = union(b, { x0: x, y0: y, x1: x, y1: y });
+  }
+  return b;
 }
 /** Points monde d'une ligne (`world_of`). */
 const worldOf = (e: FakeElement): Pt2[] =>
@@ -1063,29 +1085,19 @@ function strokeTouches(e: FakeElement, path: Float32Array, radius: number): bool
 
 /** Polygone monde (x, y alternés) d'une forme, d'un texte, d'une image, d'un tableau ou d'un inconnu ; null pour un trait. */
 function worldPolygon(e: FakeElement): number[] | null {
+  const size = boxedSize(e);
   const local = e.shape
     ? shapePolygon(e.shape.shape, e.shape.w, e.shape.h, e.style.width, lineGeomOf(e.shape, e.look))
-    : e.text
-      ? boxPolygon(e.text.boxWidth, e.text.boxHeight)
-      : e.image
-        ? boxPolygon(...displaySize(e.image))
-        : e.media
-          ? boxPolygon(e.media.w, e.media.h)
-        : e.model3d
-          ? boxPolygon(e.model3d.w, e.model3d.h)
-        : e.fill
-          ? e.fill.cells
-            ? boxPolygon(e.fill.w, e.fill.h)
-            : [...(e.fill.contours[0] ?? [])]
-        : e.table
-          ? boxPolygon(tableWidth(e.table), tableHeight(e.table))
-          : e.unknown
-            ? boxPolygon(e.unknown.box.w, e.unknown.box.h)
-            : null;
-  if (!local) return null;
-  const out: number[] = [];
-  for (let i = 0; i + 1 < local.length; i += 2) out.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
-  return out;
+    : size
+      ? boxPolygon(...size)
+      : e.fill
+        ? e.fill.cells
+          ? boxPolygon(e.fill.w, e.fill.h)
+          : (e.fill.contours[0] ?? [])
+        : e.unknown
+          ? boxPolygon(e.unknown.box.w, e.unknown.box.h)
+          : null;
+  return local ? worldOutline(e.transform, local) : null;
 }
 
 function polygonHit(poly: number[], x: number, y: number, tol: number): boolean {
@@ -1107,9 +1119,7 @@ function polygonHit(poly: number[], x: number, y: number, tol: number): boolean 
  *  seules (jamais l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon
  *  racine du déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`). */
 function shapeEdgeHit(e: FakeElement, s: ShapeData, x: number, y: number, tol: number): boolean {
-  const local = shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s));
-  const world: number[] = [];
-  for (let i = 0; i + 1 < local.length; i += 2) world.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
+  const world = worldOutline(e.transform, shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s)));
   const n = world.length / 2;
   let edge = Number.POSITIVE_INFINITY;
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -2884,21 +2894,17 @@ class FakeDocument implements CoreDocument {
   }
   bounds(ids: readonly string[]): Bounds | null {
     let b: Bounds | null = null;
-    const add = (x0: number, y0: number, x1: number, y1: number): void => {
-      b = b === null
-        ? { x0, y0, x1, y1 }
-        : { x0: Math.min(b.x0, x0), y0: Math.min(b.y0, y0), x1: Math.max(b.x1, x1), y1: Math.max(b.y1, y1) };
-    };
     for (const id of ids) {
       const e = this.find(id)?.element;
       if (!e) continue;
       const poly = worldPolygon(e);
       if (poly) {
-        for (let i = 0; i + 1 < poly.length; i += 2) add(poly[i] ?? 0, poly[i + 1] ?? 0, poly[i] ?? 0, poly[i + 1] ?? 0);
+        const p = outlineBounds(poly);
+        if (p) b = union(b, p);
         continue;
       }
       const h = strokeHalfWidth(e);
-      for (const [x, y] of worldPoints(e)) add(x - h, y - h, x + h, y + h);
+      for (const [x, y] of worldPoints(e)) b = union(b, { x0: x - h, y0: y - h, x1: x + h, y1: y + h });
     }
     return b;
   }
@@ -3070,16 +3076,7 @@ class FakeDocument implements CoreDocument {
     for (const id of ids) {
       const e = this.find(id)?.element;
       if (!e) continue;
-      let box: Bounds | null = null;
-      if (e.shape) {
-        const poly = boxPolygon(e.shape.w, e.shape.h);
-        for (let i = 0; i + 1 < poly.length; i += 2) {
-          const [x, y] = applyMatrix(e.transform, poly[i] ?? 0, poly[i + 1] ?? 0);
-          box = union(box, { x0: x, y0: y, x1: x, y1: y });
-        }
-      } else {
-        box = this.bounds([id]);
-      }
+      const box = e.shape ? outlineBounds(worldOutline(e.transform, boxPolygon(e.shape.w, e.shape.h))) : this.bounds([id]);
       if (box !== null) acc = union(acc, box);
     }
     return acc;
