@@ -7,6 +7,7 @@ import { PDF_WRITE_FAILED_MESSAGE } from "../../web/src/app/pdf-overlay-vector";
 import { UNREAD_ASSETS_MESSAGE } from "../../web/src/platform/controller";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { pdfDiapos, pdfScan } from "../../../scripts/essais/fabriques/pdf.mjs";
+import { pdfTableaux } from "../../../scripts/essais/fabriques/pdf.mjs";
 import { exportPdfFile } from "./exporter";
 import { main } from "./main";
 import { loadNodePdfjs, NO_RASTER_SUFFIX } from "./pdf-node";
@@ -382,5 +383,47 @@ describeWasm("OG99 — PDF modifiable dans la CLI (D30)", () => {
     expect(io.stderr.join(" ")).toContain("--pdf : « editable » ou « page » attendu, lu « autre »");
     expect(existsSync(out)).toBe(false);
     expect(await main(["run", "--new", "--pdf", "editable"], memoryIO())).toBe(2);
+  });
+});
+
+describeWasm("OH67 — tableaux d'un PDF dans la CLI (D24)", () => {
+  // OH44 : un chargement par hook, hors du délai des tests.
+  beforeAll(async () => {
+    await loadNodePdfjs();
+  });
+  beforeAll(async () => {
+    await import("pdfjs-dist/legacy/build/pdf.mjs");
+  });
+  beforeAll(async () => {
+    await (await nodeSession(memoryIO())).deps.formats();
+  });
+  beforeAll(async () => {
+    await loadPdfLib();
+  });
+  const stateOf = async (file: string): Promise<Json> => {
+    const st = memoryIO();
+    expect(await main(["state", file, "--pdf", "editable"], st)).toBe(0);
+    return st.json()[0];
+  };
+  const tablesOf = (s: Json, i: number): Json[] => s.pages[i].elements.filter((e: Json) => e.kind === "table");
+  it("OH67 S1 — state tableaux.pdf --pdf editable : page 1 = un tableau 4 × 5 qui contient « Gaz » ; pages 2 et 4 sans tableau", async () => {
+    const src = join(tmpDir(), "tableaux.pdf");
+    writeFileSync(src, await pdfTableaux(await loadPdfLib()));
+    const s = await stateOf(src);
+    expect(tablesOf(s, 0)).toHaveLength(1);
+    const t = tablesOf(s, 0)[0].table;
+    expect([t.cols.length, t.rows.length]).toEqual([4, 5]);
+    expect(t.cells.some((c: Json) => c.text === "Gaz")).toBe(true);
+    expect([tablesOf(s, 1), tablesOf(s, 3)]).toEqual([[], []]);
+  });
+  it("OH67 S4 — state diapos.pdf --pdf editable : page 4 garde ses 8 traits et ses textes (garde de fidélité, D28), aucun tableau", async () => {
+    const src = join(tmpDir(), "diapos.pdf");
+    writeFileSync(src, await pdfDiapos(await loadPdfLib(), pngBytes(20, 15)));
+    const s = await stateOf(src);
+    const els = s.pages[3].elements;
+    expect(tablesOf(s, 3)).toEqual([]);
+    expect(els.filter((e: Json) => e.kind === "shape" && e.shape.shape === "line")).toHaveLength(8);
+    const words = els.filter((e: Json) => e.kind === "text").map((e: Json) => String(e.text.content)).join(" ");
+    expect(["Gaz", "Entrée", "Sortie", "O2", "CO2", "oui", "non"].every((w) => words.includes(w))).toBe(true);
   });
 });

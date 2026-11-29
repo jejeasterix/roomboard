@@ -12,6 +12,7 @@ import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
+import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
 import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
@@ -328,9 +329,107 @@ function placePolygon(ctx: Ctx, o: Extract<BoardObject, { kind: "polygon" }>): s
   }
 }
 
+type BoardTable = Extract<BoardObject, { kind: "table" }>;
+/** D14 : écart d'épaisseur au-delà duquel le trait du PDF devient une bordure de case. T13 : 0,005 (le centième de
+ *  `r2`) au lieu de 0,25 : le trait de 0,9 pt d'Impress (2,18) était peint à 2, plus mince que le PDF (diapo-tableau p. 1 :
+ *  SSIM 0,99699 sous l'avant 0,99703, porté par les seuls traits). */
+const BORDER_DIFF = 0.005;
+
+/** OH67 (D19, H13) : repli d'un tableau refusé par le cœur, par les chemins de `place`, dans le repère du tableau (`m`) :
+ *  fonds de case en rectangles pleins, un trait par bord hors zone fusionnée, un texte par case à sa boîte intérieure,
+ *  avec ses segments et son alignement horizontal. */
+function tableFallback(o: BoardTable): BoardObject[] {
+  const xs = [0];
+  for (const w of o.cols) xs.push(xs.at(-1)! + w);
+  const ys = [0];
+  for (const h of o.rows) ys.push(ys.at(-1)! + h);
+  const nc = o.cols.length;
+  const nr = o.rows.length;
+  const zone = new Array<number>(nr * nc).fill(-1);
+  o.merges.forEach((g, k) => {
+    for (let r = g.row; r < g.row + g.rows; r++) for (let c = g.col; c < g.col + g.cols; c++) zone[r * nc + c] = k;
+  });
+  const same = (r0: number, c0: number, r1: number, c1: number): boolean => r1 < nr && c1 < nc && zone[r0 * nc + c0]! >= 0 && zone[r0 * nc + c0] === zone[r1 * nc + c1];
+  const rect = (c: { readonly row: number; readonly col: number }): [number, number, number, number] => {
+    const g = o.merges.find((x) => x.row === c.row && x.col === c.col);
+    return [xs[c.col]!, ys[c.row]!, xs[c.col + (g?.cols ?? 1)]!, ys[c.row + (g?.rows ?? 1)]!];
+  };
+  const out: BoardObject[] = [];
+  for (const c of o.cells) {
+    if (c.fill === null) continue;
+    const [x0, y0, x1, y1] = rect(c);
+    out.push({ kind: "shape", shape: "rect", m: o.m, x0, y0, x1, y1, color: c.fill, width: 1, fill: c.fill });
+  }
+  const line = (x0: number, y0: number, x1: number, y1: number): void => {
+    out.push({ kind: "shape", shape: "line", m: o.m, x0, y0, x1, y1, color: o.color, width: o.width, fill: null });
+  };
+  for (let r = 0; r <= nr; r++) for (let c = 0; c < nc; c++) if (!(r > 0 && same(r - 1, c, r, c))) line(xs[c]!, ys[r]!, xs[c + 1]!, ys[r]!);
+  for (let c = 0; c <= nc; c++) for (let r = 0; r < nr; r++) if (!(c > 0 && same(r, c - 1, r, c))) line(xs[c]!, ys[r]!, xs[c]!, ys[r + 1]!);
+  // m2 (relecture OH67) : la marge du tableau, comme `cellInnerBox` ; absente : TABLE_PADDING.
+  const ins = o.inset ?? { left: TABLE_PADDING, top: TABLE_PADDING };
+  for (const c of o.cells) {
+    if (c.spans.length === 0) continue;
+    const [x0, y0, x1, y1] = rect(c);
+    out.push({
+      kind: "text", m: o.m, x: x0 + ins.left, y: y0 + ins.top, boxWidth: Math.max(1, x1 - x0 - ins.left - TABLE_PADDING), boxHeight: Math.max(1, y1 - y0 - ins.top - insetBottom(ins.top)),
+      size: o.size, color: c.spans[0]!.attrs.color ?? o.color, spans: c.spans, ...(c.ha !== undefined ? { align: c.ha } : {}),
+    });
+  }
+  return out;
+}
+
+/** OH67 (D18, DA3) : `ImportTable` (textes bruts, hauteurs, fusions), ids relus par `element`, puis largeurs, segments,
+ *  alignements, fonds et bordure par les commandes existantes. Refus du cœur : tableau retiré, repli (D19) ; forme
+ *  impossible (aucune ligne, taille ou épaisseur nulle, matrice refusée) : objet illisible (D8b). */
+async function placeTable(ctx: Ctx, o: BoardTable): Promise<string[]> {
+  const nc = o.cols.length;
+  const nr = o.rows.length;
+  if (!validMatrix(o.m) || nc === 0 || nr === 0 || !o.cols.every(positive) || !o.rows.every(positive) || !positive(o.size) || !positive(o.width)) {
+    ctx.notes.skipped++;
+    return [];
+  }
+  const cells = new Array<string>(nr * nc).fill("");
+  for (const c of o.cells) cells[c.row * nc + c.col] = c.spans.map((sp) => sp.text).join("");
+  let id: string | null = null;
+  try {
+    id = ctx.draft.apply({ type: "ImportTable", page: ctx.page, matrix: o.m, colWidth: o.cols[0]!, rowHeights: o.rows, cols: nc, cells, merges: o.merges.map((g) => [g.row, g.col, g.rows, g.cols] as const), color: o.color, size: o.size }).ids[0] ?? null;
+    if (id === null) throw new Error("tableau non posé");
+    const el = ctx.draft.element(id);
+    if (el?.kind !== "table") throw new Error("tableau illisible");
+    const colIds = el.table.cols.map((c) => c.id);
+    const rowIds = el.table.rows.map((r) => r.id);
+    const widths = o.cols.flatMap((w, j) => (w === o.cols[0] ? [] : [[colIds[j]!, w] as const]));
+    if (widths.length > 0) ctx.draft.apply({ type: "SetTableLineSizes", id, cols: widths, rows: [] });
+    const whole = { from: { row: rowIds[0]!, col: colIds[0]! }, to: { row: rowIds[nr - 1]!, col: colIds[nc - 1]! } };
+    for (const c of o.cells) {
+      const at = { row: rowIds[c.row]!, col: colIds[c.col]! };
+      const content = cells[c.row * nc + c.col]!;
+      if (content !== "") ctx.draft.apply({ type: "SetTableCell", id, ...at, content, spans: c.spans });
+      if (c.ha !== undefined) ctx.draft.apply({ type: "SetTableLook", id, from: at, to: at, look: { key: "ha", value: c.ha } });
+      if (c.va !== undefined) ctx.draft.apply({ type: "SetTableLook", id, from: at, to: at, look: { key: "va", value: c.va } });
+      if (c.fill !== null) ctx.draft.apply({ type: "SetTableFill", id, ...at, fill: c.fill });
+    }
+    // T13 : une marge pour tout le tableau (une SetTableLook), cases vides comprises : le texte se pose à sa place du PDF.
+    if (o.inset !== undefined) {
+      ctx.draft.apply({ type: "SetTableLook", id, ...whole, look: { key: "inset", value: o.inset } });
+    }
+    if (Math.abs(o.width - TABLE_LINE_WIDTH) > BORDER_DIFF) {
+      ctx.draft.apply({ type: "SetTableLook", id, ...whole, look: { key: "border", value: [o.color, Math.min(32, o.width), "solid"] as const } });
+    }
+    return [id];
+  } catch {
+    if (id !== null) dropQuietly(ctx, [id]);
+    const ids: string[] = [];
+    for (const f of tableFallback(o)) ids.push(...(await place(ctx, f)));
+    return ids;
+  }
+}
+
 /** Ids écrits pour `o` (tous les objets d'un groupe) ; un groupe de deux unités au moins devient `Group` (D13). */
 async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
   switch (o.kind) {
+    case "table":
+      return placeTable(ctx, o);
     case "group": {
       const ids: string[] = [];
       let units = 0;
@@ -559,6 +658,9 @@ function outsideFrame(o: BoardObject): boolean {
       break;
     case "image":
       pts = box(o.m, o.x, o.y, o.x + o.w, o.y + o.h);
+      break;
+    case "table":
+      pts = box(o.m, 0, 0, o.cols.reduce((a, b) => a + b, 0), o.rows.reduce((a, b) => a + b, 0));
       break;
   }
   return pts.some(([x, y]) => x < 0 || y < 0 || x > PAGE_WIDTH);
