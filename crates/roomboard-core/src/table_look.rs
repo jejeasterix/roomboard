@@ -690,7 +690,11 @@ mod tests {
         assert_eq!(d.version(), ver, "valeur neutre : rien d'écrit");
         look(&mut d, &t, (0, 0), (2, 2), CellLook::Inset(Some(INS))).expect("marge");
         let v = view(&d, &t);
-        assert_eq!(v.cells.len(), 9, "cases vides gardées dans la vue : leur marge compte");
+        assert_eq!(
+            v.cells.len(),
+            9,
+            "cases vides gardées dans la vue : leur marge compte"
+        );
         assert!(v.cells.iter().all(|c| c.inset == Some(INS)));
         let ver = d.version();
         look(&mut d, &t, (0, 0), (2, 2), CellLook::Inset(Some(INS))).expect("même");
