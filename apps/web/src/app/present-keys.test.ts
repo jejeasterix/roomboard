@@ -78,4 +78,14 @@ describe("présentation — corrections de la relecture (T9)", () => {
     expect(presentKey(key(" ", document.body) as never, true, false)).toBe("next");
     expect(presentKey(key("ArrowRight", button) as never, true, false)).toBe("next");
   });
+  it("OH13 (#19) : outil de la couche focalisé : Échap et flèches lui restent ; Pg suiv tourne la page", () => {
+    const ctl = document.createElement("div");
+    ctl.setAttribute("data-cover-ctl", "");
+    document.body.append(ctl);
+    const k = (key: string) => ({ key, code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: ctl });
+    expect(presentKey(k("Escape"), true, false)).toBeNull();
+    expect(presentKey(k("ArrowRight"), true, false)).toBeNull();
+    expect(presentKey(k("PageDown"), true, false)).toBe("next");
+    ctl.remove();
+  });
 });
