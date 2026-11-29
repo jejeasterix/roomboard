@@ -157,6 +157,61 @@ echo "0.50 1.00 1.50 1/100 1" > "$T/loadavg"
 grep -q 'roomboard-build-4.lock' scripts/regle-charge.sh || ko "regle-charge.sh : pas de verrou 4 par défaut"
 grep -q 'ROOMBOARD_CHARGE_MAX_4:=12' scripts/regle-charge.sh || ko "regle-charge.sh : seuil du verrou 4 ≠ 12"
 
+# 5 bis (OH38, OH57). La charge s'attend AVANT de prendre le verrou : une passe qui attend la charge ne tient aucun verrou
+#    ni billet de file. Deux départs simultanés sous charge 20, un seul verrou (g1) : g1 reste libre pendant l'attente ; la
+#    charge baissée, les deux passes passent l'une après l'autre ; « verrou pris » vient APRÈS « charge sur 5 min … < 16 ».
+g1() { ROOMBOARD_VERROUS="$T/g1.lock" ROOMBOARD_VERROU_3="" ROOMBOARD_VERROU_4="" "$@"; }
+horodate() { while IFS= read -r l; do printf '%s %s\n' "$(date +%s.%N)" "$l"; done; }
+echo "1.00 20.00 18.00 1/100 1" > "$T/loadavg"
+rm -rf "$T/file"
+for tag in X Y; do
+  ( g1 timeout 60 bash scripts/regle-charge.sh bash -c "echo $tag >> $T/ordre-g; sleep 0.5" 2>&1 | horodate > "$T/sortie-g$tag" ) 9>&- & pids+=($!)
+done
+: > "$T/ordre-g"
+for _ in $(seq 100); do grep -q "≥ 16" "$T/sortie-gX" 2>/dev/null && grep -q "≥ 16" "$T/sortie-gY" 2>/dev/null && break; sleep 0.1; done
+grep -q "≥ 16" "$T/sortie-gX" && grep -q "≥ 16" "$T/sortie-gY" || ko "charge haute, deux départs : attente non annoncée ($(cat "$T/sortie-gX" "$T/sortie-gY" 2>/dev/null))"
+libre "$T/g1.lock" || ko "charge haute : g1.lock tenu pendant l'attente de la charge (verrou pris avant la charge)"
+[ -z "$(ls -A "$T/file" 2>/dev/null)" ] || ko "charge haute : billet de file posé pendant l'attente de la charge ($(ls -A "$T/file" | tr '\n' ' '))"
+echo "1.00 3.00 18.00 1/100 1" > "$T/loadavg"
+for _ in $(seq 200); do [ "$(wc -l < "$T/ordre-g")" -ge 2 ] && break; sleep 0.1; done
+[ "$(wc -l < "$T/ordre-g")" -eq 2 ] || ko "charge baissée : les deux passes n'ont pas toutes deux joué ($(cat "$T/ordre-g"))"
+wait 2>/dev/null
+for tag in X Y; do
+  tc=$(grep "< 16" "$T/sortie-g$tag" | head -1 | cut -d' ' -f1)
+  tv=$(grep "verrou pris" "$T/sortie-g$tag" | head -1 | cut -d' ' -f1)
+  { [ -n "$tc" ] && [ -n "$tv" ] && awk -v c="$tc" -v v="$tv" 'BEGIN {exit !(c <= v)}'; } || ko "passe $tag : verrou pris avant la charge basse (charge $tc, verrou $tv)"
+done
+
+# 5 ter (OH38). Charge basse à l'arrivée, verrou g1 tenu par un autre : la passe attend en file ; la charge remonte à 20 ;
+#    le verrou s'ouvre, la passe le prend, voit la charge et le rend aussitôt (g1 libre, aucun billet pendant l'attente), puis
+#    le reprend quand elle baisse, avec le billet de son premier passage (même heure : elle garde son rang dans la file).
+echo "1.00 3.00 18.00 1/100 1" > "$T/loadavg"
+rm -rf "$T/file"
+tenir "$T/g1.lock" 60; porteur_g=$porteur
+tenu_par "$T/g1.lock" || ko "fond : g1.lock non pris"
+( g1 timeout 60 bash scripts/regle-charge.sh true > "$T/sortie-g2" 2>&1 ) 9>&- & pids+=($!); passe_g=$!
+for _ in $(seq 100); do grep -q "attente de $T/g1.lock" "$T/sortie-g2" 2>/dev/null && break; sleep 0.1; done
+grep -q "attente de $T/g1.lock" "$T/sortie-g2" || ko "charge remontée : pas d'attente sur g1.lock ($(cat "$T/sortie-g2"))"
+billet_avant=$(ls "$T/file" 2>/dev/null)
+[ -n "$billet_avant" ] || ko "charge remontée : aucun billet pendant l'attente du verrou"
+echo "1.00 20.00 18.00 1/100 1" > "$T/loadavg"
+kill "$porteur_g" 2>/dev/null; wait "$porteur_g" 2>/dev/null
+for _ in $(seq 100); do grep -q "charge sur 5 min 20.00 ≥ 16" "$T/sortie-g2" && break; sleep 0.1; done
+grep -q "verrou rendu avant d'attendre la charge" "$T/sortie-g2" || ko "charge remontée : verrou non rendu avant l'attente ($(cat "$T/sortie-g2"))"
+libre "$T/g1.lock" || ko "charge remontée : g1.lock tenu pendant l'attente de la charge"
+[ -z "$(ls -A "$T/file" 2>/dev/null)" ] || ko "charge remontée : billet gardé pendant l'attente de la charge ($(ls -A "$T/file" | tr '\n' ' '))"
+# Un autre tient g1 avant que la charge baisse : le billet de la passe reparaît, à l'heure de son premier billet.
+tenir "$T/g1.lock" 60; porteur_g=$porteur
+tenu_par "$T/g1.lock" || ko "fond : g1.lock non repris"
+echo "1.00 3.00 18.00 1/100 1" > "$T/loadavg"
+for _ in $(seq 100); do [ -n "$(ls -A "$T/file" 2>/dev/null)" ] && break; sleep 0.1; done
+[ "$(ls "$T/file" 2>/dev/null)" = "$billet_avant" ] || ko "charge redescendue : billet ($(ls "$T/file" 2>/dev/null)) ≠ billet du premier passage ($billet_avant) : rang perdu"
+kill "$porteur_g" 2>/dev/null; wait "$porteur_g" 2>/dev/null
+wait "$passe_g" 2>/dev/null; code_g=$?
+[ "$code_g" -eq 0 ] || ko "charge redescendue : la passe a fini avec le code $code_g ($(cat "$T/sortie-g2"))"
+[ "$(grep -c "verrou pris ($T/g1.lock)" "$T/sortie-g2")" -eq 2 ] || ko "charge redescendue : g1.lock non repris après le rendu ($(cat "$T/sortie-g2"))"
+[ -z "$(ls -A "$T/file" 2>/dev/null)" ] || ko "charge remontée : billets laissés ($(ls -A "$T/file" | tr '\n' ' '))"
+
 # 8 (OH33). File d'attente par ordre d'arrivée. Un seul verrou (f1) : trois passes arrivées dans l'ordre A, B, C le prennent dans cet ordre.
 f=$T/file
 rm -rf "$f" # les passes coupées par `timeout` plus haut ont laissé leur billet : la file repart vide

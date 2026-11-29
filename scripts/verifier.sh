@@ -13,9 +13,9 @@ for a in "$@"; do
   esac
 done
 
-# Règle de charge de la VM (OG87, OG98, OH23, OH33) : file par ordre d'arrivée, puis verrou roomboard-build-1 ou -2.lock,
-# ou -3.lock si les deux sont pris et que la charge sur 5 min est sous 10, ou -4.lock sous 12 (ou celui de l'appelant), puis
-# charge sur 5 min sous 16, CARGO_BUILD_JOBS 2, nice 19. Le verrou n'est tenu que pendant les étapes Rust (cargo fmt à
+# Règle de charge de la VM (OG87, OG98, OH23, OH33, OH38) : charge sur 5 min sous 16 attendue d'abord, sans verrou ni billet ;
+# puis file par ordre d'arrivée et verrou roomboard-build-1 ou -2.lock, ou -3.lock si les deux sont pris et que la charge
+# sur 5 min est sous 10, ou -4.lock sous 12 (ou celui de l'appelant) ; CARGO_BUILD_JOBS 2, nice 19. Le verrou n'est tenu que pendant les étapes Rust (cargo fmt à
 # cargo build) : regle_charge_rendre le rend avant wasm-bindgen, pnpm, vitest, vite build et les essais ; nice et
 # CARGO_BUILD_JOBS restent. Réglages et cas macOS : scripts/regle-charge.sh.
 source scripts/regle-charge.sh
@@ -140,9 +140,13 @@ if [ "$E2E" = 1 ]; then
   echo "grille Créateur OG69, OG72 : OK"
   node scripts/essais/grille-trace-navigateur.mjs
   echo "grille Tracé OG71 : OK"
+  node scripts/essais/grille-classe-navigateur.mjs
+  echo "grille classe OG73 : OK"
   node scripts/essais/c7b-texte-riche-navigateur.mjs
   node scripts/essais/c3-groupes-navigateur.mjs
   node scripts/essais/c12-pdf-navigateur.mjs
+  node scripts/essais/og99-pdf-modifiable-navigateur.mjs
+  echo "OG99 PDF modifiable : OK"
   node scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
   node scripts/essais/c6a-pot-navigateur.mjs

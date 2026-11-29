@@ -17,6 +17,8 @@ done
 grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.sh || ko "og70-flipchart-grille-navigateur absent de verifier.sh"
 # C16 : ligne à part (la liste ci-dessus est partagée avec d'autres chantiers, O33).
 grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c16-office-navigateur absent de verifier.sh"
+# OG99 (PDF modifiable) : ligne à part, comme C16.
+grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
 # C11a : ligne à part, comme C16.
 grep -q "scripts/essais/c11a-annotation-navigateur.mjs" scripts/verifier.sh || ko "c11a-annotation-navigateur absent de verifier.sh"
 # C11b : ligne à part, comme C11a.
@@ -61,6 +63,8 @@ grep -q "scripts/essais/restes-og23-navigateur.mjs" scripts/verifier.sh || ko "r
 grep -q "scripts/essais/clic-fantome-navigateur.mjs" scripts/verifier.sh || ko "clic-fantome-navigateur absent de verifier.sh"
 # OG71 (T11) : essai du Tracé sur grille, ligne à part, après celui du Créateur.
 grep -q "scripts/essais/grille-trace-navigateur.mjs" scripts/verifier.sh || ko "grille-trace-navigateur absent de verifier.sh"
+# OG73 (T8) : essai des outils de la grille en classe, ligne à part, après celui du Tracé.
+grep -q "scripts/essais/grille-classe-navigateur.mjs" scripts/verifier.sh || ko "grille-classe-navigateur absent de verifier.sh"
 if grep -E 'essais/.*-navigateur\.mjs.*--captures?' scripts/verifier.sh >/dev/null; then ko "--e2e ne doit passer aucune option de capture"; fi
 # Les essais ne sont lancés que dans le bloc --e2e.
 awk '/essais\/.*-navigateur\.mjs/ && !in_e2e {print "hors bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' scripts/verifier.sh >&2 || ko "un essai navigateur est lancé hors du bloc --e2e"

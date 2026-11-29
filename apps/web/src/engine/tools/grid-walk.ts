@@ -19,7 +19,7 @@ type Rows = Extract<Lattice, { kind: "rows" }>;
 /** D30 : sans grille, pas du curseur-nœud en unités de page (Maj : 5 pas). */
 export const FREE_STEP = 10;
 const EPS = 1e-6;
-const ISO_H = Math.sqrt(3) / 2;
+export const ISO_H = Math.sqrt(3) / 2;
 
 export const near = (u: number, v: number): boolean => Math.abs(u - v) <= EPS * Math.max(1, Math.abs(u), Math.abs(v));
 export const samePt = (a: Pt, b: Pt): boolean => near(a[0], b[0]) && near(a[1], b[1]);
@@ -45,19 +45,27 @@ function latticeOfLevel(l: GridLevel): Lattice {
   return { kind: "nodes-ortho", sx, sy, stepY: kind === "seyes" ? sy / 4 : sy };
 }
 
-/** D10, H-9 : grille aimantée, niveaux aimantés d'un type connu, le pas le plus fin (le premier à égalité) ; sinon null. */
-export function latticeOf(grid: GridView | null | undefined): Lattice | null {
-  if (!grid || !grid.snap) return null;
+/** Niveau de pas le plus fin parmi ceux que `keep` retient et dont le pas est valide (le premier à égalité) ; ne lit pas
+ *  `grid.snap` (l'appelant décide). */
+export function finestLevel(grid: GridView | null | undefined, keep: (l: GridLevel) => boolean): GridLevel | null {
+  if (!grid) return null;
   let best: GridLevel | null = null;
   let bestPitch = Number.POSITIVE_INFINITY;
   for (const l of grid.levels) {
-    if (!l.snap) continue;
+    if (!keep(l)) continue;
     const p = pitchOf(l);
     if (p !== null && p < bestPitch) {
       best = l;
       bestPitch = p;
     }
   }
+  return best;
+}
+
+/** D10, H-9 : grille aimantée, niveaux aimantés d'un type connu, le pas le plus fin (le premier à égalité) ; sinon null. */
+export function latticeOf(grid: GridView | null | undefined): Lattice | null {
+  if (!grid || !grid.snap) return null;
+  const best = finestLevel(grid, (l) => l.snap);
   return best === null ? null : latticeOfLevel(best);
 }
 

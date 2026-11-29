@@ -38,7 +38,7 @@ export function Model3dBar(props: Model3dBarProps): JSX.Element {
     v: () => (blocked() ? false : props.controls.reset()),
   });
   return (
-    <div role="group" aria-label="Commandes de l'objet 3D" data-model3d-bar class="rb-mbar" onKeyDown={onKeyDown}>
+    <div role="group" aria-label="Commandes du modèle 3D" data-model3d-bar class="rb-mbar" onKeyDown={onKeyDown}>
       <span data-model3d="name" class="rb-mbar-name">{props.name}</span>
       <div class="rb-opt-stack">
         <LabelButton icon="rotate-3d" label="Tourner" look="toggle" keys="T" pressed={status() === "orbite"} disabled={noTurn()} attrs={{ "data-model3d": "orbit" }} onPress={() => props.controls.toggle()} />

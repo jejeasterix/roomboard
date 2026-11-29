@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, TAB, VIEWPORT, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
+import { DIST, Echec, ROOT, TAB, VIEWPORT, choosePdf, coqueCsp, dropFile, frames, gitSha, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
 
 const LABEL = "C16 Office";
 const FIXED = new Date("2026-11-21T08:00:00.000Z");
@@ -103,6 +103,7 @@ async function scenario(page, url, { captures, tmp }) {
     check(pdf.subarray(0, 5).toString("latin1") === "%PDF-", `S4 : diapos.pptx converti par ${converter} : %PDF-`);
     const n2 = await tabs();
     await dropFile(page, "#stage", "diapos.pdf", pdf, "application/pdf");
+    await choosePdf(page, "page");
     await waitTabs(n2 + 1);
     await waitAttr("data-page", "1/2");
     await waitAttr("data-fond", "pret");

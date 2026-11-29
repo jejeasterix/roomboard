@@ -63,6 +63,27 @@ export async function touchDrag(page, cdp, from, to, { hold = false, steps = 10 
   await end();
   return end;
 }
+/** Doigt, appui long puis glisser (OG73) : touchStart, attente `holdMs` sans bouger (le seuil d'appui long est de 500 ms),
+ *  touchMove interpolés jusqu'à `to`, touchEnd, 400 ms. `frames` rend la main à l'appelant avant le relâché si `hold` est vrai
+ *  (l'appelant appelle alors `end()`, pour une capture prise pendant le glisser). */
+export async function touchHoldDrag(page, cdp, from, to, { holdMs = 650, steps = 10, hold = false } = {}) {
+  const box = await stageBox(page);
+  const at = ([x, y]) => ({ x: Math.round(box.x + x), y: Math.round(box.y + y) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(from)] });
+  await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= steps; i++) {
+    const p = at([from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps]);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [p] });
+  }
+  await frames(page);
+  const end = async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400); // un tap qui suit tout de suite un contact du protocole est perdu
+    await frames(page);
+  };
+  if (!hold) await end();
+  return end;
+}
 /** Cadre de sélection : à la souris (un doigt posé sur le vide fait glisser la page, comme dans les essais existants). */
 export async function marquee(page, from, to) {
   const b = await stageBox(page);
@@ -153,15 +174,18 @@ export async function touchDragWithLateFinger(page, cdp, from, to, second, { aft
   await page.waitForTimeout(400);
   await frames(page);
 }
-/** Double toucher par le protocole (deux contacts à 120 ms), en px de la scène. */
+/** Double toucher par le protocole (deux contacts à 120 ms), en px de la scène. L'écart est celui des horodatages donnés au
+ *  protocole (`timestamp`, lu par la page dans `timeStamp`), pas celui de l'envoi : sous charge, une pause de 120 ms et
+ *  les allers-retours du protocole dépassaient les 300 ms de `TAP_TWICE_MS` et le double toucher n'en était plus un (OG339). */
 export async function doubleTouch(page, cdp, [x, y]) {
   const box = await stageBox(page);
   const p = { x: Math.round(box.x + x), y: Math.round(box.y + y) };
+  const t0 = Date.now() / 1000;
   for (let k = 0; k < 2; k++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    if (k === 0) await page.waitForTimeout(120);
+    const timestamp = t0 + k * 0.12;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p], timestamp });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: timestamp + 0.01 });
   }
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(520); // 400 ms vus par la page : le second contact est horodaté 120 ms en avance
   await frames(page);
 }

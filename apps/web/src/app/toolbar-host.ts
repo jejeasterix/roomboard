@@ -7,7 +7,7 @@ import type { InstrumentKind } from "../instruments/model";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
 
-export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete";
+export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide";
 
 /** U15 : ce que la barre sait du reste ; implémentation locale par appels directs. */
 export interface ToolbarHost {
@@ -37,7 +37,7 @@ export interface HostTargets {
     send?(to: SendTarget): Promise<void>;
     pointer?(mode: PointerMode): Promise<void>;
   };
-  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet">;
+  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden">;
   /** « Effacer la page » : identifiants des objets de la page montrée. */
   pageElementIds(): readonly string[];
   /** Question oui / non (shell) ; absent : refus. */

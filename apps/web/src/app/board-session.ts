@@ -304,7 +304,7 @@ async function buildBoardSession(
   undo.push(() => players.dispose());
   // C15 (DAX3) : une séance 3D, pas un lecteur par élément ; rien n'est chargé avant « Tourner » ou « Vue initiale » (X20).
   const views = shared.modelView ?? createModelViewLoader(async () => {
-    throw new Error("rendu 3D absent");
+    throw new Error("aperçu 3D absent");
   });
   /** Boîte de l'objet à l'écran, hors zoom (`w·sx`, `h·sy`) : le rendu vivant et l'instantané ont le même aspect. */
   const modelBox = (e: Model3dElement): readonly [number, number] => {
@@ -323,7 +323,7 @@ async function buildBoardSession(
         const blob = assets.get(f.asset);
         if (blob !== undefined) files.set(f.path, blob);
       }
-      return { format: e.model3d.format, name: doc.asset(e.model3d.asset)?.name ?? "objet 3D", main, files };
+      return { format: e.model3d.format, name: doc.asset(e.model3d.asset)?.name ?? "modèle 3D", main, files };
     },
     px(id) {
       const e = doc.element(id);
@@ -390,7 +390,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx)),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);
@@ -400,7 +400,7 @@ async function buildBoardSession(
         tableTool = createTableTool(ctx, editor, picker, style, measure, cellMenu, cellDrop(ctx), (text) => showToast({ text }));
         return tableTool;
       },
-      fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run) => fillQueue.submit(r, zoneMarks.timed(run)) }),
+      fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run, runAll) => fillQueue.submit(r, zoneMarks.timed(run), runAll) }),
       // OH12 (O2) : pointeur laser ; l'annotation du bureau ne le reçoit pas (outil inerte).
       laser: createLaserTool,
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
@@ -657,7 +657,7 @@ async function buildBoardSession(
       return;
     }
     if (!untouched(id, base)) return;
-    const snapshot = { id: await assets.put(png), name: `${doc.asset(now.model3d.asset)?.name ?? "objet 3D"}.png`, mime: SNAPSHOT_MIME, size: png.size };
+    const snapshot = { id: await assets.put(png), name: `${doc.asset(now.model3d.asset)?.name ?? "modèle 3D"}.png`, mime: SNAPSHOT_MIME, size: png.size };
     const last = doc.element(id);
     if (last === null || last.kind !== "model3d") {
       if (orbit?.id === id) closeOrbit();

@@ -44,6 +44,9 @@ import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter,
 import { prepareHost, startDocument } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
+import { createPdfChoice } from "./app/pdf-choice";
+import { createFontProbe } from "./platform/font-probe";
+import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-objects-reader";
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
 import { createIdbPendingStore, createUnavailablePendingStore } from "./platform/pending";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
@@ -368,6 +371,16 @@ async function start(): Promise<void> {
   const packFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
   const markConversion = withConversionMark(document.documentElement);
+  // OG99 (D6, D16, D22, D25, D26) : Worker d'extraction jetable par import, ressources de pdf.js en URL absolues (le
+  // Worker n'a pas `document.baseURI`, pdf-load.ts:50-58), sonde des polices sur une toile hors document, pont de la
+  // boîte « Comment importer ce PDF ? », mesures par page (lues par l'essai, jamais montrées).
+  const spawnPdfObjectsWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pdf-objects-worker.ts", import.meta.url), { type: "module" }));
+  const pdfObjects = createPdfObjectsReader(spawnPdfObjectsWorker);
+  const pdfjsDir = (name: string): string => new URL(`${PDFJS_BASE}${name}/`, document.baseURI).href;
+  const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
+  const probeCtx = document.createElement("canvas").getContext("2d");
+  const installedFont = probeCtx === null ? () => true : createFontProbe(probeCtx);
+  const pdfChoice = createPdfChoice();
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
     // C11a (P17, P18, P25) : contrôleur relu à chaque appel (créé juste après) ; sortie relancée après l'annotation.
@@ -384,6 +397,16 @@ async function start(): Promise<void> {
     clipboard: createClipboard(browserSystemClipboard(navigator)),
     itemFiles,
     pdf,
+    askPdfMode: (name: string) => pdfChoice.ask(name),
+    editable: {
+      extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
+      installed: installedFont,
+      decode: decodeImage,
+      yieldPage: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+      busy: (run) => markConversion(run),
+      measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),
+      now: () => new Date().toISOString(),
+    },
     pdfFiles,
     board: createBoardPorts({ zip: spawnZipWorker }, boards),
     iwbFiles,
@@ -440,7 +463,7 @@ async function start(): Promise<void> {
   window.addEventListener("keydown", (e) => {
     let taken = workspace.active().board.engine.key(keyOf(e));
     // Raccourcis de page (DA9, H7) avant ceux de fichier ; la barre latérale est branchée par `sidebar.toggle` (T10).
-    if (pageShortcut({ ...keyOf(e), repeat: e.repeat }, workspace.active().board.engine, sidebar.toggle)) taken = true;
+    if (pageShortcut(keyOf(e), workspace.active().board.engine, sidebar.toggle)) taken = true;
     // OG24 : ↑ ↓, Maj+↑ ↓, Début, Fin font défiler une page portrait ; une flèche déjà prise par un composant (segments, menu) passe.
     if (!taken && !e.defaultPrevented && scrollShortcut(keyOf(e), workspace.active().board.engine)) taken = true;
     if (!e.isComposing && workspace.key(e)) taken = true;
@@ -524,6 +547,7 @@ async function start(): Promise<void> {
   const note = workspace.active().board.choice.note;
   mountApp(root, {
     workspace,
+    pdfChoice,
     active,
     store,
     settings,
@@ -543,6 +567,9 @@ async function start(): Promise<void> {
       window.location.search = search;
     },
   });
+
+  // OG99 (D21) : fichiers du lancement importés une fois la boîte « Comment importer ce PDF ? » montée, avant « ready ».
+  await workspace.openLaunched();
 
   if (new URLSearchParams(window.location.search).has("banc")) {
     const { createAppBench, mountBenchPanel } = await import("./app/banc");

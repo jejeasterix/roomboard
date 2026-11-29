@@ -68,7 +68,7 @@ try {
 
   // S1 — sections et icônes.
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Rendu de l'encre", "Annotation"]), `S1 : trois sections titrées (${heads.join(", ")})`);
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Affichage de l'encre", "Annotation"]), `S1 : trois sections titrées (${heads.join(", ")})`);
 
   // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));

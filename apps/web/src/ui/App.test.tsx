@@ -643,6 +643,75 @@ describe("App (T95)", () => {
   });
 });
 
+describe("App — focus de la scène (OG73 T7, D40)", () => {
+  it("OG73 (D40) : choisir le Pot dans la barre met le focus sur la scène", () => {
+    const { container, stages } = renderApp();
+    document.body.append(stages);
+    click(container.querySelector('button[data-item="fill"]'));
+    expect(document.activeElement).toBe(stages);
+    stages.remove();
+  });
+});
+
+describe("App — focus du mode Axe (OG73 T15, D40)", () => {
+  const BOUNDS = { x0: 100, y0: 100, x1: 200, y1: 200 };
+  it("OG73 T15 (D40) : Symétrique au clavier (Entrée) : focus sur la scène ; mirroring retombé sans écriture : focus rendu au bouton", () => {
+    const { container, stages, tab, workspace } = renderApp();
+    document.body.append(stages);
+    vi.mocked(workspace.selection).mockImplementation((a) => {
+      if (a === "mirror") tab.emit({ mirroring: true });
+    });
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, selectionBounds: BOUNDS });
+    // OG41 : Symétrique vit dans la barre d'objet (dans main.rb-stages), plus dans la rangée de la barre d'outils.
+    expect(container.querySelector('[data-toolbar] [data-selection-action="mirror"]')).toBeNull();
+    const b = stages.querySelector<HTMLButtonElement>('[data-object-bar] [data-selection-action="mirror"]')!;
+    b.focus();
+    click(b);
+    expect(workspace.selection).toHaveBeenCalledWith("mirror");
+    expect(document.activeElement).toBe(stages);
+    tab.emit({ mirroring: false });
+    expect(document.activeElement).toBe(b);
+    stages.remove();
+  });
+  it("OG73 (OG41) : barre d'objet cachée pendant un geste dans la scène quand le mode Axe se ferme : le focus reste à la scène", () => {
+    const { stages, tab, workspace } = renderApp();
+    document.body.append(stages);
+    vi.mocked(workspace.selection).mockImplementation((a) => {
+      if (a === "mirror") tab.emit({ mirroring: true });
+    });
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, selectionBounds: BOUNDS });
+    const bar = stages.querySelector<HTMLElement>("[data-object-bar]")!;
+    const b = bar.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    b.focus();
+    click(b);
+    expect(document.activeElement).toBe(stages);
+    // Scène factice de `fakeTab` (`board.stage`), celle que la barre d'objet écoute (`stage` de ObjectBar, App.tsx).
+    const stage = (tab as unknown as { session: { board: { stage: HTMLElement } } }).session.board.stage;
+    expect(stage).not.toBeNull();
+    stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7 }));
+    expect(bar.hidden).toBe(true);
+    tab.emit({ mirroring: false });
+    expect(document.activeElement).toBe(stages);
+    stages.remove();
+  });
+  it("OG73 T21 : symétrique écrite (version changée) : le focus reste sur la scène, les flèches bougent la copie", () => {
+    const { container, stages, tab, workspace } = renderApp();
+    document.body.append(stages);
+    vi.mocked(workspace.selection).mockImplementation((a) => {
+      if (a === "mirror") tab.emit({ mirroring: true });
+    });
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, version: 3, selectionBounds: BOUNDS });
+    expect(container.querySelector('[data-toolbar] [data-selection-action="mirror"]')).toBeNull();
+    const b = stages.querySelector<HTMLButtonElement>('[data-object-bar] [data-selection-action="mirror"]')!;
+    b.focus();
+    click(b);
+    expect(document.activeElement).toBe(stages);
+    tab.emit({ mirroring: false, version: 4, selection: ["copie"] });
+    expect(document.activeElement).toBe(stages);
+    stages.remove();
+  });
+});
+
 describe("App — profils (C1)", () => {
   const openMenu = (c: HTMLElement): void => click(c.querySelector('button[data-item="profiles"]'));
   const openEditor = (c: HTMLElement): void => {
@@ -1444,11 +1513,11 @@ describe("App : barre 3D (C15)", () => {
     expect(tab.model3d.resetModelView).toHaveBeenCalledTimes(1);
   });
 
-  it("sans WebGL : message « 3D indisponible sur ce poste : l'objet garde son image », boutons grisés", async () => {
+  it("sans WebGL : message « 3D indisponible sur ce poste : le modèle garde son image », boutons grisés", async () => {
     const { container, tab } = renderApp();
     tab.showModel3d(MODEL, "sans-webgl");
     await vi.waitFor(() => expect(container.querySelector("[data-model3d-bar]")).not.toBeNull());
-    expect(container.querySelector('[data-model3d="message"]')?.textContent).toBe("3D indisponible sur ce poste : l'objet garde son image");
+    expect(container.querySelector('[data-model3d="message"]')?.textContent).toBe("3D indisponible sur ce poste : le modèle garde son image");
     expect(container.querySelector<HTMLButtonElement>('[data-model3d="orbit"]')!.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>('[data-model3d="reset"]')!.disabled).toBe(true);
   });

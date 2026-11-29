@@ -310,7 +310,7 @@ describe("board-io : copie au format (C13, D18)", () => {
     draft.apply({ type: "AddShape", page: pid, shape: "arrow", x0: 100, y0: 100, x1: 200, y1: 100, style: { color: "#000000", width: 2 }, fill: null });
     draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: -10, y0: 10, x1: 20, y1: 40, style: { color: "#000000", width: 2 }, fill: null });
     const assets = createAssetStore(fakeHasher);
-    const outside = "1 objet hors du cadre (coordonnées négatives ou au-delà de 1 920)";
+    const outside = "1 élément hors du cadre de la page (à gauche, en haut ou à droite)";
     expect((await boardListOf(draft, assets, "ubz")).warnings).toEqual(["1 tableau non exporté", "1 flèche écrite en ligne (.ubz)", outside]);
     expect((await boardListOf(draft, assets, "iwb")).warnings).toEqual(["1 tableau non exporté", outside]);
   });
@@ -607,5 +607,23 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     expect(h[1]).toBe(1080);
     expect(h[2]).toBeCloseTo(PORTRAIT, 3);
     expect(r.doc.canUndo()).toBe(false);
+  });
+});
+
+describe("board-io : attente entre deux pages (OG99, D25)", () => {
+  it("yieldPage : appelé une fois par page posée, après ses éléments ; le document est le même que sans", async () => {
+    const pages: BoardListPage[] = [
+      { background: null, objects: [{ kind: "shape", shape: "rect", m: ID, x0: 10, y0: 10, x1: 50, y1: 50, color: "#000000", width: 2, fill: null }] },
+      { background: null, objects: [] },
+      { background: "#ff0000", objects: [] },
+    ];
+    const seen: number[] = [];
+    let placed = 0;
+    const yieldPage = vi.fn(async () => void seen.push(placed++));
+    const r = await buildBoardDocument(fakeCore, pages, new Map(), { ...deps(), yieldPage });
+    expect([yieldPage.mock.calls.length, seen]).toEqual([3, [0, 1, 2]]);
+    const plain = await buildBoardDocument(fakeCore, pages, new Map(), deps());
+    expect(r.doc.pageIds().map((id) => r.doc.elementIds(id).length)).toEqual(plain.doc.pageIds().map((id) => plain.doc.elementIds(id).length));
+    expect(r.warnings).toEqual(plain.warnings);
   });
 });

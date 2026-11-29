@@ -9,7 +9,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox, stageMouse, TAB, VIEWPORT, foldOptions } from "./commun.mjs";
+import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox, stageMouse, TAB, VIEWPORT, foldOptions } from "./commun.mjs";
 import { pdfPages, readLibs, readPdf } from "./fabriques/pdf.mjs";
 
 const LABEL = "C12 PDF";
@@ -65,6 +65,7 @@ async function scenario(page, url, { captures, tmp, requests }) {
   // S1 : dépôt d'un PDF de 3 pages généré ici.
   const n0 = await tabs();
   await dropFile(page, "#stage", "essai-3-pages.pdf", await pdfPages({ PDFDocument, StandardFonts }), "application/pdf");
+  await choosePdf(page, "page");
   await waitTabs(n0 + 1);
   await waitAttr("data-page", "1/3");
   await waitAttr("data-fond", "pret");
@@ -108,6 +109,7 @@ async function scenario(page, url, { captures, tmp, requests }) {
   // Redéposer le PDF exporté : 3 pages.
   const n1 = await tabs();
   await dropFile(page, "#stage", "essai-3-pages annoté.pdf", await readFile(exported), "application/pdf");
+  await choosePdf(page, "page");
   await waitTabs(n1 + 1);
   await waitAttr("data-page", "1/3");
   check(true, 'S1 : PDF exporté redéposé : data-page="1/3"');

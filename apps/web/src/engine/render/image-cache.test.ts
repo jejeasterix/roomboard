@@ -199,7 +199,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
   it("m5 : échec puis retour à l'image sans retouche : plus d'échec affiché (I33)", async () => {
     const { c, calls } = await ready();
     c.bitmapOf(el({ brightness: 20 }));
-    calls[0]?.reject(new Error("module des pixels indisponible"));
+    calls[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     c.bitmapOf(el({}));
@@ -225,15 +225,15 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
     const onFailure = vi.fn();
     const { c, raw, calls, runner } = await ready({ onFailure });
     c.bitmapOf(el({ brightness: 20 }));
-    calls[0]?.reject(new Error("module des pixels indisponible"));
+    calls[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.bitmapOf(el({ brightness: 20 }))).toBe(raw);
     expect(c.pixelState()).toBe("echec");
     c.bitmapOf(el({ brightness: 40 }, "f"));
-    calls[1]?.reject(new Error("module des pixels indisponible"));
+    calls[1]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(onFailure).toHaveBeenCalledTimes(1);
-    expect(onFailure).toHaveBeenCalledWith("module des pixels indisponible");
+    expect(onFailure).toHaveBeenCalledWith("module de calcul de l'image indisponible");
     expect(runner.run).toHaveBeenCalledTimes(2);
   });
 
@@ -383,7 +383,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
     c.beginScene();
     c.bitmapOf(el({ brightness: 20 }));
     c.endScene();
-    calls[0]?.reject(new Error("module des pixels indisponible"));
+    calls[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     c.beginScene();
@@ -406,7 +406,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
     c.beginScene(); // page 1 : image e, calcul en échec
     c.bitmapOf(el({ brightness: 20 }));
     c.endScene();
-    calls[1]?.reject(new Error("module des pixels indisponible"));
+    calls[1]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     c.beginScene(); // retour à la page 2, aucun nouveau calcul
@@ -423,7 +423,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
   it("C5 (I33) : Valider après l'échec de l'aperçu : l'élément, brut, reste en échec", async () => {
     const { c, raw, calls } = await ready();
     c.bitmapOf(el({ brightness: 20 }), true);
-    calls[0]?.reject(new Error("module des pixels indisponible"));
+    calls[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     c.dropPreview("e");
@@ -435,7 +435,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
   it("C5 (I33) : échec puis aperçu réussi puis Valider : l'élément dessine l'aperçu, data-pixels pret", async () => {
     const { c, calls } = await ready();
     c.bitmapOf(el({ brightness: 20 }));
-    calls[0]?.reject(new Error("module des pixels indisponible"));
+    calls[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     c.bitmapOf(el({ brightness: 40 }), true);
@@ -451,7 +451,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
     c.beginScene();
     c.bitmapOf(el({ brightness: 20 }));
     c.endScene();
-    calls[0]?.reject(new Error("module des pixels indisponible"));
+    calls[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     c.beginScene(); // séance de retouche : seul l'aperçu est dessiné
@@ -477,7 +477,7 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
     calls[0]?.resolve(k1);
     await flush();
     c.bitmapOf(el({ brightness: 40 }));
-    calls[1]?.reject(new Error("module des pixels indisponible"));
+    calls[1]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
     expect(c.pixelState()).toBe("echec");
     expect(c.bitmapOf(el({ brightness: 20 }))).toBe(k1);

@@ -117,8 +117,8 @@ describe("lanceur de pixels (DAI3, I18, I19)", () => {
     const { spawn, workers, runner } = setup();
     const a = runner.run("e", job("a")).catch((e: unknown) => (e as Error).message);
     await tick();
-    workers[0]?.reply(0, { error: "module des pixels indisponible" });
-    await expect(a).resolves.toBe("module des pixels indisponible");
+    workers[0]?.reply(0, { error: "module de calcul de l'image indisponible" });
+    await expect(a).resolves.toBe("module de calcul de l'image indisponible");
     expect(workers[0]?.terminated).toBe(true);
     const b = runner.run("e", job("b")).catch((e: unknown) => (e as Error).message);
     await tick();
@@ -178,7 +178,7 @@ describe("calcul dans le Worker (I10, I17)", () => {
 
   it("messages : panique Wasm → PIXELS_FAILED_MESSAGE ; erreur connue gardée ; avis de #etat ; garde hasPixels", () => {
     expect(pixelErrorMessage(new WebAssembly.RuntimeError("unreachable"))).toBe(PIXELS_FAILED_MESSAGE);
-    expect(pixelErrorMessage(new Error("module des pixels indisponible"))).toBe("module des pixels indisponible");
+    expect(pixelErrorMessage(new Error("module de calcul de l'image indisponible"))).toBe("module de calcul de l'image indisponible");
     expect(pixelErrorMessage(42)).toBe(PIXELS_FAILED_MESSAGE);
     expect(pixelNotice("x")).toBe("retouches de l'image non affichées : x");
     const base = { ContainerReader: { open: vi.fn() }, write_container: vi.fn() };
@@ -248,8 +248,8 @@ describe("remplissage d'image dans le lanceur (C6b, B14)", () => {
     const { workers, runner } = setup();
     const a = runner.fill(fillJob());
     await tick();
-    workers[0]?.reply(0, { error: "module des pixels indisponible" });
-    await expect(a).rejects.toThrow("module des pixels indisponible");
+    workers[0]?.reply(0, { error: "module de calcul de l'image indisponible" });
+    await expect(a).rejects.toThrow("module de calcul de l'image indisponible");
   });
 
   it("dispose : remplissage en attente → null", async () => {

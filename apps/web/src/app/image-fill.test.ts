@@ -206,9 +206,9 @@ describe("file du pot (C6b, DAB2, B13, B14)", () => {
     const w = world();
     createFillQueue(w.deps).submit(at(), w.run);
     await flush();
-    w.jobs[0]?.reject(new Error("module des pixels indisponible"));
+    w.jobs[0]?.reject(new Error("module de calcul de l'image indisponible"));
     await flush();
-    expect([lastReport(w), w.states.at(-1), w.writes.length]).toEqual([fillFailure("module des pixels indisponible"), "echec", 0]);
+    expect([lastReport(w), w.states.at(-1), w.writes.length]).toEqual([fillFailure("module de calcul de l'image indisponible"), "echec", 0]);
     const v = world();
     const { runner: _unused, ...noRunner } = v.deps;
     createFillQueue(noRunner).submit(at(), v.run);
@@ -267,5 +267,33 @@ describe("file du pot (C6b, DAB2, B13, B14)", () => {
 
   it("pngName : extension remplacée par .png ; sans extension : ajoutée (HB10)", () => {
     expect([pngName("photo.jpg"), pngName("scan"), pngName("a.b.webp"), pngName("x.png")]).toEqual(["photo.png", "scan.png", "a.b.png", "x.png"]);
+  });
+
+  it("OG73 : { plan } joué par runAll, après une image en cours, dans l'ordre des clics ; deux touchers derrière une image : A et B gardés", async () => {
+    const w = world();
+    const q = createFillQueue(w.deps);
+    const runAll = vi.fn((cs: readonly Command[]) => {
+      for (const c of cs) w.run(c);
+      return w.run({ type: "Delete", ids: [] });
+    });
+    // L'état des cases lu à l'exécution : A écrit « S + A », B lit alors cet état et écrit « S + A + B ».
+    let set = ["S"];
+    const touch = (cell: string): FillRequest => ({
+      plan: () => {
+        set = [...set, cell];
+        return [{ type: "Fill", page: "p", target: { kind: "cells", id: "set", rings: [set.map((n) => n.length)] }, color: "#facc15" }];
+      },
+    });
+    q.submit(at(), w.run);
+    q.submit(touch("A"), w.run, runAll);
+    q.submit(touch("B"), w.run, runAll);
+    expect(runAll).not.toHaveBeenCalled();
+    expect(set).toEqual(["S"]);
+    w.jobs[0]!.resolve({ changed: 0 } as unknown as PixelFillResult);
+    await flush();
+    expect(runAll).toHaveBeenCalledTimes(2);
+    expect(set).toEqual(["S", "A", "B"]);
+    const rings = w.writes.filter((c) => c.type === "Fill" && c.target.kind === "cells").map((c) => (c as unknown as { target: { rings: number[][] } }).target.rings[0]!.length);
+    expect(rings).toEqual([2, 3]);
   });
 });

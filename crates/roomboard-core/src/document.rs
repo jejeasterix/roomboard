@@ -506,7 +506,10 @@ impl Document {
                             color: f.color,
                             w: f.w,
                             h: f.h,
+                            cells: f.cells.then_some(true),
                         }),
+                        // OG73 (L3, D26) : l'opacité écrite par « Cacher » (seul champ que `SetStyle` y pose).
+                        look: look_view(&txn, e),
                         ..ElementView::bare(id, "fill", f.transform)
                     },
                     // Q11 : `fill` mal formé → cadre inconnu de sa boîte `w`, `h` (repli du média, pas de l'image).
@@ -1583,7 +1586,7 @@ mod tests {
                     snapshot: None,
                     matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
                 },
-                other => panic!("kind sans fabrique : {other} (ajouter sa commande ici, son bras dans element() et element_geom)"),
+                other => panic!("kind sans fabrique : {other} (ajouter sa commande ici, son bras dans element() et read_form)"),
             };
             let id = d.apply(cmd).expect(kind).ids[0].clone();
             assert_eq!(
@@ -1623,7 +1626,8 @@ mod tests {
             Some(crate::element::FillView {
                 color: "#facc15".into(),
                 w: 400.0,
-                h: 400.0
+                h: 400.0,
+                cells: None
             })
         );
     }

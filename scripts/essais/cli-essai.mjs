@@ -8,6 +8,7 @@
 // Lot 4 (cadrage cli-lot4, S1 à S5, D71, D79) : médias, images et 3D fabriqués par objets.mjs ; Office par le binaire
 // roomboard-office et LibreOffice (sauté sous ROOMBOARD_SANS_SOFFICE=1, ligne « Office sauté ») ; conversions/ vide et aucun
 // processus ne citant la racine XDG_CACHE_HOME de l'essai ; Ctrl-C d'une conversion : 130 et une ligne {"error":…}.
+// OG99 (cadrage og99-pdf-modifiable, D30) : `--pdf editable` sur convert et state, PDF fabriqués (diapos, scan), défaut page inchangé.
 // cli-partage (cadrage cli-partage, S2, D12) : tableau abîmé, import d'un tableau et d'un PDF, import partiel, 12 onglets, PDF illisible (E1 à E5).
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -20,7 +21,7 @@ import { ROOT, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
 import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
-import { pdfPages, readLibs, readPdf } from "./fabriques/pdf.mjs";
+import { pdfDiapos, pdfPages, pdfScan, readLibs, readPdf } from "./fabriques/pdf.mjs";
 import { ecrireJeu, TAILLES } from "./fabriques/objets.mjs";
 
 const web = createRequire(join(ROOT, "apps", "web", "package.json"));
@@ -330,6 +331,31 @@ try {
   verifie("D23 : new z.pdf : code 2, rien d'écrit", cli(["new", zp]).code === 2 && !existsSync(zp));
   const avantOut = empreinte(outPdf);
   verifie("convert out.pdf vers out.PDF (la source) : code 2, source intacte", cli(["convert", outPdf, join(dir, "out.PDF")]).code === 2 && empreinte(outPdf) === avantOut);
+  // ---- OG99 (D30) : --pdf editable sur convert et state ; sans --pdf, sorties inchangées ----
+  {
+    const diaposPdf = join(dir, "diapos.pdf");
+    writeFileSync(diaposPdf, await pdfDiapos(pdfLib, solidPng(200, 150, [40, 120, 200])));
+    const dm = join(dir, "diapos-m.roomboard");
+    const cm = cli(["convert", diaposPdf, dm, "--pdf", "editable"]);
+    verifie("OG99 : convert diapos.pdf --pdf editable, 4 pages", cm.code === 0 && cm.lignes[0]?.pages === 4, cm.brut);
+    verifie("stderr vide : convert --pdf editable", cm.stderr === "", cm.stderr);
+    const em = etat(dm);
+    const sortes = em.pages[1].elements.map((e) => (e.kind === "shape" ? (e.shape.polygon === true ? "polygone" : e.shape.shape) : e.kind));
+    verifie("OG99 : page 2 modifiable : texte, rectangle, ellipse, flèche, polygone", ["text", "rect", "ellipse", "arrow", "polygone"].every((k) => sortes.includes(k)), JSON.stringify(sortes));
+    verifie("OG99 : page 3 : une image", em.pages[2].elements.some((e) => e.kind === "image"), JSON.stringify(em.pages[2].elements.map((e) => e.kind)));
+    verifie("OG99 : aucun fond pdf-page en mode modifiable", em.pages.every((pg) => pg.page.backdrop === null), fondsDe(em));
+    const dp = join(dir, "diapos-p.roomboard");
+    const cp = cli(["convert", diaposPdf, dp]);
+    verifie("OG99 : sans --pdf, fonds pdf-page comme avant", cp.code === 0 && fondsPdf(etat(dp)), cp.brut);
+    const scanPdf = join(dir, "scan.pdf");
+    writeFileSync(scanPdf, await pdfScan(pdfLib, solidPng(300, 400, [200, 200, 190])));
+    const ss = cli(["state", scanPdf, "--pdf", "editable"]);
+    const avisScan = "Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+    verifie("OG99 : state scan.pdf --pdf editable : avis du scan, fond pdf-page", ss.code === 0 && ss.lignes[0]?.notices?.[0] === avisScan && fondsPdf(ss.lignes[0]), ss.brut);
+    const autre = join(dir, "autre.roomboard");
+    verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));
+  }
+
   // ---- cli-partage (cadrage cli-partage, S2, D12) : ouverture par le module partagé, fichiers fabriqués ici ----
   const messageDe = (r) => String(r.err?.error?.message ?? "");
   const abime = join(dir, "abime.iwb");
@@ -825,6 +851,42 @@ try {
     const mauvais = cli(["run", f, "--ops", "-"], lignesOps({ type: "SetShapeLabel", id: ligne, label: "x" }));
     verifie("OG33 : SetShapeLabel sur une ligne : code 1", mauvais.code === 1 && mauvais.brut.includes("forme invalide"), mauvais.brut);
     console.log("OG33 : SetShapeLabel");
+  }
+  // OG73 (L1) : ensemble de cases (`Fill` cible `cells`) : posé, réécrit sur place (id gardé), annulé, relu, exporté en PDF.
+  {
+    const f = join(dir, "cases.roomboard");
+    const carre = (x) => [x, 0, x + 40, 0, x + 40, 40, x, 40];
+    const cases = (id, rings) => ({ type: "Fill", page: "$page:0", target: { kind: "cells", id, rings }, color: "#dc2626" });
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(cases(null, [carre(0), carre(40)]), { op: "state" }));
+    const fills = (r, k) => (r.lignes[k]?.state?.pages?.[0]?.elements ?? []).filter((e) => e.kind === "fill");
+    const un = fills(neuf, 1);
+    verifie("OG73 : Fill cells : un fill cells rouge de 2 cases (w 80)", neuf.code === 0 && un.length === 1 && un[0].fill?.cells === true && un[0].fill?.color === "#dc2626" && un[0].fill?.w === 80, neuf.brut);
+    const id = un[0].id;
+    const re = cli(["run", f, "--save", "--ops", "-"], lignesOps(cases(id, [carre(0), carre(40), carre(80)]), { op: "state" }, { op: "undo" }, { op: "state" }));
+    verifie("OG73 : réécriture à 3 cases : même id, w 120", re.code === 0 && fills(re, 1).length === 1 && fills(re, 1)[0].id === id && fills(re, 1)[0].fill.w === 120, re.brut);
+    verifie("OG73 : undo en une étape : retour à 2 cases (w 80)", fills(re, 3).length === 1 && fills(re, 3)[0].fill.w === 80, re.brut);
+    const relu = etat(f).pages[0].elements.filter((e) => e.kind === "fill");
+    verifie("OG73 : relecture : cells true gardé", relu.length === 1 && relu[0].fill.cells === true && relu[0].id === id, JSON.stringify(relu));
+    const pdf = join(dir, "cases.pdf");
+    const ex = cli(["export", f, pdf]);
+    verifie("OG73 : export cases.pdf : code 0, kind pdf, stderr vide", ex.code === 0 && ex.lignes[0]?.kind === "pdf" && ex.stderr === "", ex.brut);
+    const sans = cli(["run", f, "--ops", "-"], lignesOps({ type: "Fill", page: "$page:0", target: { kind: "cells", id: null, rings: [carre(0)] } }));
+    verifie("OG73 : Fill cells sans couleur : code 1", sans.code === 1, sans.brut);
+    console.log("OG73 : cases coloriées");
+  }
+  // OG73 (L3, D26) : « Cacher » sur un ensemble de cases : SetStyle opacity 0 écrit et relu caché ; la couleur reste refusée.
+  {
+    const f = join(dir, "cases-cachees.roomboard");
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "Fill", page: "$page:0", target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40]] }, color: "#dc2626" }));
+    const id = neuf.lignes[0]?.change?.ids?.[0];
+    const s = cli(["run", f, "--save", "--ops", "-"], lignesOps({ type: "SetStyle", ids: [id], patch: { opacity: 0 } }, { type: "SetStyle", ids: [id], patch: { color: "#1d4ed8", link: "https://example.com" } }));
+    const relu = etat(f).pages[0].elements.filter((e) => e.kind === "fill");
+    verifie(
+      "OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché",
+      neuf.code === 0 && s.code === 0 && s.lignes[0]?.change?.ids?.[0] === id && (s.lignes[1]?.change?.ids ?? []).length === 0 && relu.length === 1 && relu[0].look?.opacity === 0 && relu[0].look?.link === undefined && relu[0].fill.color === "#dc2626",
+      `${s.brut} ${JSON.stringify(relu)}`,
+    );
+    console.log("ok — OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché");
   }
   console.log("CLI : OK");
 } catch (e) {

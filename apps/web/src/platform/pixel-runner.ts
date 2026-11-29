@@ -16,13 +16,13 @@ import type { WorkerLike } from "./sheet-reader";
 export const PIXEL_IDLE_MS = 10_000;
 /** Même délai que la lecture d'un classeur (C10b, `SHEET_WORKER_TIMEOUT_MS`). */
 export const PIXEL_TIMEOUT_MS = 60_000;
-export const PIXELS_FAILED_MESSAGE = "calcul des pixels interrompu";
+export const PIXELS_FAILED_MESSAGE = "calcul de l'image interrompu";
 /** Message de `#etat` au premier échec d'un onglet (I24). */
 export const pixelNotice = (cause: string): string => `retouches de l'image non affichées : ${cause}`;
 /** Erreur rendue par le Worker quand l'original ne se décode pas (B20). */
 export const FILL_UNREADABLE_MESSAGE = "pot : image illisible";
 /** Module `formats` d'avant C6b : `image_flood_fill` ne rend pas de nombre. */
-export const FILL_MODULE_OLD_MESSAGE = "module des pixels sans pot sur image";
+export const FILL_MODULE_OLD_MESSAGE = "module de calcul de l'image trop ancien, sans pot sur image";
 
 /** Réglages calculés par le Worker (sous-ensemble d'`ImageParams`). */
 export type PixelParams = Pick<ImageParams, "transparent" | "brightness" | "contrast">;

@@ -191,4 +191,16 @@ describe("peinture transparente (OG23)", () => {
     expect(ops.length).toBeGreaterThan(empty);
     expect(ops[empty]).toBe(OP.stroke);
   });
+
+  it("OG73 : paintContent d'une page avec grille et cases coloriées : enregistré sans méthode manquante", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    doc.apply({ type: "SetGrid", page: p, grid: { visible: true, snap: false, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#7b68ee", line: "solid", lineWidth: 1, snap: false, visible: true }] } });
+    doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40], [80, 0, 120, 0, 120, 40, 80, 40]] }, color: "#dc2626" });
+    const r = rec();
+    r.page(842, 473.625);
+    new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc, { makePath: () => new RecordingPath() as unknown as Path2D })
+      .paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 842 / 1920);
+    expect(r.encode().drawn[0]).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Règle de charge de la VM (OG87, OG98), sourcée par scripts/verifier.sh : le script la tient seul, sans dépendre d'un brief.
-#   0. une file par ordre d'arrivée (OH33, ROOMBOARD_FILE ; vide : pas de file) : chaque passe pose un billet horodaté, et
+#   0. une file par ordre d'arrivée (OH33, ROOMBOARD_FILE ; vide : pas de file), jointe une fois la charge basse (2.) : chaque passe pose un billet horodaté, et
 #      seule la plus ancienne passe vivante tente les verrous. Elle attend par tranches de ROOMBOARD_FILE_TRANCHE_S (15 s) ;
 #      les autres sondent leur rang toutes les ROOMBOARD_FILE_SONDE_S (2 s). L'attente alternée sur les verrous n'était pas
-#      équitable : une passe pouvait perdre sans fin (OG41). Le billet d'un processus mort est ignoré, puis retiré ;
+#      équitable : une passe pouvait perdre sans fin (OG41). Le billet d'un processus mort est ignoré, puis retiré. Une passe qui rend
+#      son verrou (charge remontée) rejoint la file avec l'heure de son premier billet : elle garde son rang ;
 #   1. un des verrous ROOMBOARD_VERROUS (le premier libre), ou, s'ils sont tous pris et que la charge sur 5 min est
 #      sous ROOMBOARD_CHARGE_MAX_3 (10), le verrou de réserve ROOMBOARD_VERROU_3, ou sous ROOMBOARD_CHARGE_MAX_4 (12),
 #      le verrou de réserve ROOMBOARD_VERROU_4 (OH23 ; vide : pas de réserve) ; sinon attente bloquante de
@@ -12,7 +13,10 @@
 #      s'ouvre) ;
 #      un verrou déjà tenu par un processus ancêtre (`flock …-N.lock bash scripts/verifier.sh`, N = 1 à 4) est
 #      reconnu et gardé : ni blocage sur lui, ni second verrou ;
-#   2. puis une charge sur 5 min sous ROOMBOARD_CHARGE_MAX (lue dans ROOMBOARD_CHARGE_FICHIER, /proc/loadavg) ;
+#   2. une charge sur 5 min sous ROOMBOARD_CHARGE_MAX (lue dans ROOMBOARD_CHARGE_FICHIER, /proc/loadavg), attendue AVANT
+#      la file et les verrous (OH38) : une passe qui attend la charge ne tient ni billet ni verrou, et ne bloque personne.
+#      La charge est relue une fois le verrou pris ; remontée entre-temps, le verrou est rendu et la passe l'attend de
+#      nouveau hors verrou. Un verrou hérité de l'appelant ne se rend pas : la charge s'attend alors après ;
 #   3. cargo à CARGO_BUILD_JOBS tâches (2 par défaut sur Linux), tout le script en nice 19 sur Linux ;
 #   4. cache commun des compilations Rust (OG48) : RUSTC_WRAPPER=sccache, SEULEMENT si un serveur sccache démarre et répond
 #      (sinon, compilation sans cache, jamais d'échec à cause du cache). Cache disque SCCACHE_DIR (~/.cache/sccache, 10G,
@@ -42,10 +46,9 @@ regle_charge_herite() { # affiche le verrou (ROOMBOARD_VERROUS, ROOMBOARD_VERROU
   return 1
 }
 
-regle_charge_sous() { # $1 : système, $2 : seuil ; vrai si la charge sur 5 min est lisible et sous le seuil
-  local c
-  c=$(regle_charge_lire "$1")
-  [ -n "$c" ] && awk -v c="$c" -v m="$2" 'BEGIN {exit !(c < m)}'
+regle_charge_sous() { # $1 : système, $2 : seuil ; pose CHARGE (charge sur 5 min lue) ; vrai si elle est lisible et sous le seuil
+  CHARGE=$(regle_charge_lire "$1")
+  [ -n "$CHARGE" ] && awk -v c="$CHARGE" -v m="$2" 'BEGIN {exit !(c < m)}'
 }
 
 regle_charge_seuil() { # $1 : verrou ; pose SEUIL (seuil de charge de sa réserve, vide pour un verrou ordinaire), sans fork
@@ -91,9 +94,11 @@ regle_charge_billet_vivant() { # $1 : billet ; vrai si son pid existe encore et 
 }
 
 regle_charge_billet_poser() { # pose BILLET pour ce processus ; écrit sous un nom caché puis renomme : jamais lu à moitié
-  local t=${EPOCHREALTIME:-}
+  # ARRIVEE : l'heure du premier billet de la passe, gardée quand elle rend le verrou (charge remontée) : elle retrouve son rang (OH33).
+  local t=${ARRIVEE:-${EPOCHREALTIME:-}}
   t=${t//[!0-9]/} # le séparateur décimal de EPOCHREALTIME suit la locale (virgule en français)
   [ -n "$t" ] || t=$(date +%s%6N)
+  ARRIVEE=$t
   mkdir -p "$ROOMBOARD_FILE"
   regle_charge_demarrage $$
   BILLET=$ROOMBOARD_FILE/$t-$$
@@ -172,6 +177,25 @@ regle_charge_sccache() { # OG48 : pose RUSTC_WRAPPER si sccache démarre et rép
   echo "règle de charge : sccache ne répond pas, compilation sans cache"
 }
 
+regle_charge_basse() { # $1 : système ; pose CHARGE ; vrai si la charge sur 5 min est sous ROOMBOARD_CHARGE_MAX, ou illisible (aucune attente)
+  regle_charge_sous "$1" "$ROOMBOARD_CHARGE_MAX" || [ -z "$CHARGE" ]
+}
+
+regle_charge_attendre() { # $1 : système ; attend une charge sur 5 min sous ROOMBOARD_CHARGE_MAX, par tranches de ROOMBOARD_ATTENTE_S
+  while :; do
+    if regle_charge_basse "$1"; then
+      if [ -z "$CHARGE" ]; then
+        echo "règle de charge : charge illisible, aucune attente"
+      else
+        echo "règle de charge : charge sur 5 min $CHARGE < $ROOMBOARD_CHARGE_MAX, CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"
+      fi
+      return 0
+    fi
+    echo "règle de charge : charge sur 5 min $CHARGE ≥ $ROOMBOARD_CHARGE_MAX, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
+    sleep "$ROOMBOARD_ATTENTE_S"
+  done
+}
+
 regle_de_charge() {
   : "${ROOMBOARD_VERROUS:=$HOME/.cache/tmp/roomboard-build-1.lock $HOME/.cache/tmp/roomboard-build-2.lock}"
   : "${ROOMBOARD_VERROU_3=$HOME/.cache/tmp/roomboard-build-3.lock}"
@@ -184,9 +208,9 @@ regle_de_charge() {
   : "${ROOMBOARD_FILE=$HOME/.cache/tmp/roomboard-build-file}"
   : "${ROOMBOARD_FILE_SONDE_S:=2}"
   : "${ROOMBOARD_FILE_TRANCHE_S:=15}"
-  local os v charge
+  local os v
   REGLE_VERROU_PRIS='' REGLE_SANS_VERROU=''
-  BILLET=''
+  BILLET='' ARRIVEE=''
   os=$(uname -s)
   if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
     if [ "$os" = Darwin ]; then
@@ -198,6 +222,7 @@ regle_de_charge() {
   export CARGO_BUILD_JOBS
   [ "$os" = Linux ] && renice -n 19 -p $$ >/dev/null
 
+  local charge_attendue=''
   if [ -n "${ROOMBOARD_VERROU_TENU:-}" ]; then
     echo "règle de charge : verrou déjà tenu ($ROOMBOARD_VERROU_TENU)"
   elif [ "$os" != Linux ] || ! command -v flock >/dev/null; then
@@ -207,64 +232,65 @@ regle_de_charge() {
     ROOMBOARD_VERROU_TENU="$v (hérité)"
     echo "règle de charge : verrou hérité de l'appelant, gardé ($v)"
   else
-    local -a vs=($ROOMBOARD_VERROUS) attente
-    local tour=0 avant_dit=-1 tranche=$ROOMBOARD_ATTENTE_S
-    # Avec la file, une seule passe attend en `flock` : par tranches courtes, pour qu'un verrou libéré ailleurs ne reste pas inoccupé.
-    [ -z "$ROOMBOARD_FILE" ] || tranche=$ROOMBOARD_FILE_TRANCHE_S
-    for v in "${vs[@]}" $ROOMBOARD_VERROU_3 $ROOMBOARD_VERROU_4; do mkdir -p "${v%/*}"; done
-    [ -z "$ROOMBOARD_FILE" ] || regle_charge_billet_poser
+    charge_attendue=1
+    # La charge s'attend AVANT la file et les verrous (OH38) : attendue verrou en main, une passe en bloquerait d'autres
+    # sans rien faire. Relue une fois le verrou pris : remontée entre-temps, le verrou est rendu et la charge attendue de nouveau.
     while :; do
-      # File : seule la plus ancienne passe vivante tente les verrous (OH33) ; les autres sondent leur rang.
-      if [ -n "$BILLET" ] && ! regle_charge_mon_tour; then
-        if [ "$AVANT" -ne "$avant_dit" ]; then
-          echo "règle de charge : file d'attente, $AVANT passe$([ "$AVANT" -gt 1 ] && echo s) avant la mienne"
-          avant_dit=$AVANT
+      regle_charge_attendre "$os"
+      local -a vs=($ROOMBOARD_VERROUS) attente
+      local tour=0 avant_dit=-1 tranche=$ROOMBOARD_ATTENTE_S
+      # Avec la file, une seule passe attend en `flock` : par tranches courtes, pour qu'un verrou libéré ailleurs ne reste pas inoccupé.
+      [ -z "$ROOMBOARD_FILE" ] || tranche=$ROOMBOARD_FILE_TRANCHE_S
+      for v in "${vs[@]}" $ROOMBOARD_VERROU_3 $ROOMBOARD_VERROU_4; do mkdir -p "${v%/*}"; done
+      [ -z "$ROOMBOARD_FILE" ] || regle_charge_billet_poser
+      while :; do
+        # File : seule la plus ancienne passe vivante tente les verrous (OH33) ; les autres sondent leur rang.
+        if [ -n "$BILLET" ] && ! regle_charge_mon_tour; then
+          if [ "$AVANT" -ne "$avant_dit" ]; then
+            echo "règle de charge : file d'attente, $AVANT passe$([ "$AVANT" -gt 1 ] && echo s) avant la mienne"
+            avant_dit=$AVANT
+          fi
+          sleep "$ROOMBOARD_FILE_SONDE_S"
+          continue
         fi
-        sleep "$ROOMBOARD_FILE_SONDE_S"
-        continue
-      fi
-      # Les verrous du tour, dans l'ordre : 1 et 2, puis chaque réserve (3, 4) dont la charge est sous le seuil à ce moment.
-      attente=("${vs[@]}")
-      for v in $ROOMBOARD_VERROU_3 $ROOMBOARD_VERROU_4; do
-        regle_charge_reserve_ouverte "$os" "$v" && attente+=("$v")
-      done
-      for v in "${attente[@]}"; do
+        # Les verrous du tour, dans l'ordre : 1 et 2, puis chaque réserve (3, 4) dont la charge est sous le seuil à ce moment.
+        attente=("${vs[@]}")
+        for v in $ROOMBOARD_VERROU_3 $ROOMBOARD_VERROU_4; do
+          regle_charge_reserve_ouverte "$os" "$v" && attente+=("$v")
+        done
+        for v in "${attente[@]}"; do
+          exec 9>>"$v"
+          if flock -n 9; then ROOMBOARD_VERROU_TENU=$v; break 2; fi
+          exec 9>&-
+        done
+        # Attente bloquante (flock -w), un verrou après l'autre : un simple sondage perdrait contre les ouvriers d'une
+        # version sans file, qui attendent déjà en `flock` bloquant et sont réveillés les premiers à chaque libération.
+        # Une réserve ouverte, la charge est relue : elle a pu remonter pendant l'attente.
+        v=${attente[tour % ${#attente[@]}]}
+        tour=$((tour + 1))
+        echo "règle de charge : verrous pris (${attente[*]}), attente de $v, nouvel essai dans ${tranche} s"
         exec 9>>"$v"
-        if flock -n 9; then ROOMBOARD_VERROU_TENU=$v; break 2; fi
+        if flock -w "$tranche" 9; then
+          if regle_charge_reserve_ouverte "$os" "$v"; then
+            ROOMBOARD_VERROU_TENU=$v; break
+          fi
+          echo "règle de charge : $v ouvert, mais charge sur 5 min ≥ $SEUIL, rendu"
+        fi
         exec 9>&-
       done
-      # Attente bloquante (flock -w), un verrou après l'autre : un simple sondage perdrait contre les ouvriers d'une
-      # version sans file, qui attendent déjà en `flock` bloquant et sont réveillés les premiers à chaque libération.
-      # Une réserve ouverte, la charge est relue : elle a pu remonter pendant l'attente.
-      v=${attente[tour % ${#attente[@]}]}
-      tour=$((tour + 1))
-      echo "règle de charge : verrous pris (${attente[*]}), attente de $v, nouvel essai dans ${tranche} s"
-      exec 9>>"$v"
-      if flock -w "$tranche" 9; then
-        if regle_charge_reserve_ouverte "$os" "$v"; then
-          ROOMBOARD_VERROU_TENU=$v; break
-        fi
-        echo "règle de charge : $v ouvert, mais charge sur 5 min ≥ $SEUIL, rendu"
-      fi
+      [ -z "$BILLET" ] || rm -f "$BILLET"
+      REGLE_VERROU_PRIS=$v
+      REGLE_VERROU_DEPUIS=$SECONDS
+      echo "règle de charge : verrou pris ($v)"
+      regle_charge_basse "$os" && break
       exec 9>&-
+      unset ROOMBOARD_VERROU_TENU REGLE_VERROU_PRIS REGLE_VERROU_DEPUIS
+      echo "règle de charge : charge sur 5 min remontée à $CHARGE (≥ $ROOMBOARD_CHARGE_MAX), verrou rendu avant d'attendre la charge"
     done
-    [ -z "$BILLET" ] || rm -f "$BILLET"
-    REGLE_VERROU_PRIS=$v
-    REGLE_VERROU_DEPUIS=$SECONDS
-    echo "règle de charge : verrou pris ($v)"
   fi
   export ROOMBOARD_VERROU_TENU
 
-  while :; do
-    charge=$(regle_charge_lire "$os")
-    if [ -z "$charge" ]; then echo "règle de charge : charge illisible, aucune attente"; break; fi
-    if awk -v c="$charge" -v m="$ROOMBOARD_CHARGE_MAX" 'BEGIN {exit !(c < m)}'; then
-      echo "règle de charge : charge sur 5 min $charge < $ROOMBOARD_CHARGE_MAX, CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"
-      break
-    fi
-    echo "règle de charge : charge sur 5 min $charge ≥ $ROOMBOARD_CHARGE_MAX, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
-    sleep "$ROOMBOARD_ATTENTE_S"
-  done
+  if [ -z "$charge_attendue" ]; then regle_charge_attendre "$os"; fi # verrou de l'appelant ou aucun verrou : rien à rendre, la charge s'attend ici
   regle_charge_sccache
 }
 
