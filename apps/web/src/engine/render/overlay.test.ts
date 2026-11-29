@@ -71,4 +71,10 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect(m.copyBadges).toEqual(["a", "b", "c"]);
     expect("copyBadges" in mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY }])).toBe(false);
   });
+  it("OG73 : axis fusionné ; isEmptyOverlay faux avec axis", () => {
+    const axis = [280, -1900, 280, 2150] as const;
+    expect(mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY, axis }]).axis).toEqual(axis);
+    expect("axis" in mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY }])).toBe(false);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, axis })).toBe(false);
+  });
 });

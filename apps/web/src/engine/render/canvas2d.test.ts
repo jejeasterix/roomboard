@@ -14,6 +14,7 @@ import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FI
 import { cellTextFrame } from "../table-geom";
 import { layoutRich, offsetAt, type RichLine } from "../text-layout";
 import { asCtx, FakeCtx } from "./fake-ctx";
+import { TRACE_RING_COLOR } from "./trace-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
 import { headWings } from "./sketch";
 import type { ImageSource } from "./image-cache";
@@ -1994,6 +1995,23 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), { ...EMPTY_OVERLAY, trace: { ring: { x: 10, y: 20, r: 12 }, witness: null, halo: null, elastic: null } });
     expect(c.arcs).toContainEqual([10, 20, 12]);
+  });
+  it("OG73 axe : overlay.axis tracé, 2 px écran, TRACE_RING_COLOR", () => {
+    class AxisCtx extends PathCtx {
+      override stroke(): void {
+        super.stroke();
+        const me = this as unknown as { strokeStyle: unknown; lineWidth: unknown };
+        this.calls.push(`styled ${String(me.strokeStyle)} ${String(me.lineWidth)}`);
+      }
+    }
+    const c = new AxisCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, axis: [280, -100, 280, 400] });
+    const i = c.calls.indexOf("move 280,-100");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(c.calls[i + 1]).toBe("line 280,400");
+    expect(c.calls.slice(i)).toContain(`styled ${TRACE_RING_COLOR} 1`);
   });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();
