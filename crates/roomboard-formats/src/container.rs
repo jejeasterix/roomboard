@@ -76,13 +76,13 @@ pub fn write(parts: &Parts, assets: &[AssetBytes<'_>]) -> Result<Vec<u8>, Format
     for a in assets {
         if !is_asset_id(a.id) {
             return Err(FormatError::Corrupt(format!(
-                "empreinte d'asset invalide : {}",
+                "empreinte de fichier invalide : {}",
                 a.id
             )));
         }
         if sha256_hex(a.bytes) != a.id {
             return Err(FormatError::Corrupt(format!(
-                "le contenu de l'asset {} ne correspond pas à son empreinte",
+                "le contenu du fichier {} ne correspond pas à son empreinte",
                 a.id
             )));
         }
@@ -136,7 +136,7 @@ pub fn read_limited(file: &[u8], max: u64) -> Result<Unpacked, FormatError> {
             continue; // entrée de dossier `assets/` : pas un asset, rien à signaler
         }
         if rest.contains('/') || !is_asset_id(id) {
-            warnings.push(format!("entrée ignorée : {name} (nom d'asset invalide)"));
+            warnings.push(format!("entrée ignorée : {name} (nom de fichier invalide)"));
             continue;
         }
         let read = match archive.by_name(&name) {
@@ -147,23 +147,23 @@ pub fn read_limited(file: &[u8], max: u64) -> Result<Unpacked, FormatError> {
             Ok(b) => b,
             Err(format::BoundedReadError::TooLarge) => {
                 warnings.push(format!(
-                    "asset ignoré : {name} (trop gros : plus de {max} octets)"
+                    "fichier ignoré : {name} (trop gros : plus de {max} octets)"
                 ));
                 continue;
             }
             Err(format::BoundedReadError::Io(e)) => {
-                warnings.push(format!("asset ignoré : {name} (illisible : {e})"));
+                warnings.push(format!("fichier ignoré : {name} (illisible : {e})"));
                 continue;
             }
         };
         if sha256_hex(&bytes) != id {
             warnings.push(format!(
-                "asset ignoré : {name} (contenu différent de son empreinte)"
+                "fichier ignoré : {name} (contenu différent de son empreinte)"
             ));
             continue;
         }
         if assets.contains_key(id) {
-            warnings.push(format!("asset ignoré : {name} (empreinte en double)"));
+            warnings.push(format!("fichier ignoré : {name} (empreinte en double)"));
             continue;
         }
         assets.insert(id.to_string(), bytes);

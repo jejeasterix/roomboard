@@ -3,7 +3,7 @@
 //! la flèche près pour le `.ubz` (écrite en ligne).
 use roomboard_formats::board::{
     encode, parse, read_svg, write_iwb, write_ubz_pages, Align, Dialect, Item, Page, ShapeKind,
-    Span, IDENTITY,
+    Spacing, Span, IDENTITY,
 };
 
 fn w1_pages() -> Vec<Page> {
@@ -55,6 +55,7 @@ fn w1_pages() -> Vec<Page> {
                         },
                     ],
                     align: Align::Start,
+                    spacing: Spacing::default(),
                 },
                 Item::Image {
                     m: IDENTITY,
@@ -109,6 +110,7 @@ fn w2_pages() -> Vec<Page> {
             ..Span::default()
         }],
         align,
+        spacing: Spacing::default(),
     };
     vec![
         Page {
@@ -199,6 +201,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             color,
             spans,
             align,
+            ..
         } if tr(&m) => Item::Text {
             m: IDENTITY,
             x: x + m[4],
@@ -209,6 +212,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             color,
             spans,
             align: if ubz { Align::Start } else { align },
+            spacing: Spacing::default(),
         },
         Item::Image {
             m,
@@ -299,6 +303,7 @@ fn escaped_text_survives_both_formats() {
                 ..Span::default()
             }],
             align: Align::Start,
+            spacing: Spacing::default(),
         }],
     }];
     let iwb = parse(

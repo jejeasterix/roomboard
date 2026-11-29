@@ -41,7 +41,7 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(rows.filter((r) => r.write).map((r) => r.ext).sort()).toEqual([".iwb", ".pdf", ".rbitem", ".rbpack", ".roomboard", ".ubz"]);
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("pdf-page");
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("aucun décodeur");
-    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open` et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)"] });
+    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open` et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)"] });
     expect(rows.find((r) => r.ext === ".rbitem")?.notes.join(" ")).toContain("--grid");
     expect(rows).toContainEqual(expect.objectContaining({ ext: ".rbitem", read: true, write: true, readLot: 2, writeLot: 1 }));
     expect(rows.find((r) => r.ext === ".svg")?.notes.join(" ")).toContain("300 × 150");
@@ -67,6 +67,9 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(asideReasonOf(entry(4, false, [`${LEFT_ASIDE}lecteur absent`]))).toBe("lecteur absent");
     expect(asideReasonOf(entry(4, false, []))).toBe("lecture non branchée");
     expect(asideReasonOf(entry(4, true, [`${LEFT_ASIDE}ignoré`]))).toBeNull();
+  });
+  it("OG91 note .pdf : interligne des paragraphes gardé", () => {
+    expect(formatRows().find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("interligne des paragraphes gardé");
   });
   it("lotOf : .pdf → 3, .notebook → 2, inconnu → null (cli-lot3 : plus aucun code 3 à l'export)", () => {
     expect(lotOf("a.pdf")).toBe(3);

@@ -401,10 +401,10 @@ async function start(): Promise<void> {
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
       installed: installedFont,
-      decode: decodeImage,
       yieldPage: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
       busy: (run) => markConversion(run),
       measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),
+      measureText: measure,
       now: () => new Date().toISOString(),
     },
     pdfFiles,

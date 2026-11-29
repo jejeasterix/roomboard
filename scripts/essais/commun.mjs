@@ -97,6 +97,59 @@ export function inkIn(page, box, opts = {}) {
   );
 }
 
+/** SSIM moyen de deux images de même taille (données RVBA), sur la luminance (BT.601). */
+export function ssimOf({ a, b, w, h }) {
+  const luma = (d) => {
+    const y = new Float64Array(w * h);
+    for (let i = 0; i < w * h; i++) y[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return y;
+  };
+  const x = luma(a);
+  const z = luma(b);
+  const R = 5;
+  const g = [];
+  let s = 0;
+  for (let k = -R; k <= R; k++) {
+    const v = Math.exp(-(k * k) / (2 * 1.5 * 1.5));
+    g.push(v);
+    s += v;
+  }
+  for (let k = 0; k < g.length; k++) g[k] /= s;
+  const blur = (src) => {
+    const t = new Float64Array(w * h);
+    const out = new Float64Array(w * h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        let acc = 0;
+        for (let k = -R; k <= R; k++) acc += g[k + R] * src[j * w + Math.min(w - 1, Math.max(0, i + k))];
+        t[j * w + i] = acc;
+      }
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        let acc = 0;
+        for (let k = -R; k <= R; k++) acc += g[k + R] * t[Math.min(h - 1, Math.max(0, j + k)) * w + i];
+        out[j * w + i] = acc;
+      }
+    return out;
+  };
+  const mul = (p, q) => p.map((v, i) => v * q[i]);
+  const mx = blur(x);
+  const mz = blur(z);
+  const sxx = blur(mul(x, x));
+  const szz = blur(mul(z, z));
+  const sxz = blur(mul(x, z));
+  const C1 = (0.01 * 255) ** 2;
+  const C2 = (0.03 * 255) ** 2;
+  let total = 0;
+  for (let i = 0; i < w * h; i++) {
+    const vx = sxx[i] - mx[i] * mx[i];
+    const vz = szz[i] - mz[i] * mz[i];
+    const cxz = sxz[i] - mx[i] * mz[i];
+    total += ((2 * mx[i] * mz[i] + C1) * (2 * cxz + C2)) / ((mx[i] ** 2 + mz[i] ** 2 + C1) * (vx + vz + C2));
+  }
+  return total / (w * h);
+}
+
 /** OH39 : sous macOS, l'app montre ⌘⇧⌥ et annonce `Meta` (apps/web/src/ui/shortcuts.ts) ; les essais pressent `ControlOrMeta`. */
 const MAC = process.platform === "darwin";
 /** Copie de la table MAC de shortcuts.ts (TypeScript, non importable ici). */
@@ -340,7 +393,7 @@ export async function foldOptions(page, profileId = null) {
 /** OG23 (déc. 7) : toutes les sections du panneau d'options ouvertes avant tout chargement (clé `roomboard.options-sections`
  *  de `device-settings.ts`), pour qu'un essai ancien trouve les corps visibles. À appeler avant `goto`. */
 export async function openOptionSections(page) {
-  const keys = ["strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness", "font", "fontSize", "textAlign", "arrowType", "arrowheads", "opacity", "image", "media", "model3d", "layers", "align", "transform", "actions"];
+  const keys = ["strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "arrowType", "arrowheads", "opacity", "image", "media", "model3d", "layers", "align", "transform", "actions"];
   await page.addInitScript((ks) => window.localStorage.setItem("roomboard.options-sections", JSON.stringify(Object.fromEntries(ks.map((k) => [k, true])))), keys);
 }
 

@@ -21,9 +21,8 @@ import { createRequire } from "node:module";
 import { homedir, loadavg, tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { installerCoqueSimulee, K8_NOTICE } from "./coque-simulee.mjs";
-import { clickItem, coqueCsp, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, sha256, solidPng, stageMouse, TAB } from "./commun.mjs";
+import { clickItem, coqueCsp, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, sha256, solidPng, ssimOf, stageMouse, TAB } from "./commun.mjs";
 import { DIAPOS, pdfDiapos, pdfScan } from "./fabriques/pdf.mjs";
-import { ssimOf } from "./ssim.mjs";
 
 const LABEL = "OH69 imports Word";
 const lib = createRequire(join(ROOT, "apps", "web", "package.json"))("pdf-lib");

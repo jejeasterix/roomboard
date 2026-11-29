@@ -1,9 +1,9 @@
-// OH69 (cadrage oh69-imports-word, D26, DA4) : `ssimOf` déplacé tel quel d'og93-notebook-ssim.mjs vers ssim.mjs. Valeurs
+// OH69 (cadrage oh69-imports-word, D26, DA4) : `ssimOf` déplacé tel quel d'og93-notebook-ssim.mjs vers commun.mjs (comme main l'a fait en parallèle). Valeurs
 // figées relevées sur l'ancienne fonction avant le déplacement (sha 5d664c32). Joué par scripts/verifier.sh hors du bloc
 // --e2e (aucun navigateur).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ssimOf } from "../essais/ssim.mjs";
+import { ssimOf } from "../essais/commun.mjs";
 
 /** Données RVBA de `w × h` pixels, `f(i, j)` rend [r, g, b]. */
 const image = (w, h, f) => {

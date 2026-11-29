@@ -134,7 +134,7 @@ describe("contrôle de forme des valeurs venues de Wasm", () => {
       // OG11 : les dix derniers arguments sont l'aspect (stroke_style, roughness, seed, roundness, opacity, puis au lot 2
       // fill_style, start_arrowhead, end_arrowhead, text_align, link), absents ici.
       ["add_shape", "p1", "rect", 1, 2, 3, 4, "#1e40af", 4, "#ff0000", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined], // OG23 : 11 arguments d'aspect, puis les 6 d'OG12
-      ["set_text", "p1", "e1", 5, 6, "Bonjour", "#000000", 36, 600, 45, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined],
+      ["set_text", "p1", "e1", 5, 6, "Bonjour", "#000000", 36, 600, 45, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined], // OG91 : trois de plus
       ["transform", ["e1", "e2"], new Float64Array([2, 0, 0, 2, 10, 20])],
     ]);
   });
@@ -651,7 +651,7 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
 // C2 (cœur) : image, fond, métadonnées. T8 remplace `c2Factories` par `factories` (vrai module compris).
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 const EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-const BAD_ASSET = "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
+const BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
 const png = { id: ABC, name: "photo.png", mime: "image/png", size: 3 } as const;
 const jpg = { id: EMPTY_HASH, name: "fond.jpg", mime: "image/jpeg", size: 0 } as const;
@@ -2775,7 +2775,7 @@ describe("contrôle de forme C7b (cellules, appels de la liaison)", () => {
     const spansArgOf = (a: unknown[], i: number): unknown => (i < 2 ? a[9] : a.at(-1));
     expect(calls.map(spansArgOf)).toEqual([[{ text: "a", attrs: { bold: true } }], undefined, [{ text: "a", attrs: { bold: true } }]]);
     expect((calls[0]?.[9] as { attrs: unknown }[])[0]?.attrs).toStrictEqual({ bold: true });
-    expect(calls[0]?.slice(10)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]); // aspect absent (lots 1 et 2, OG23)
+    expect(calls[0]?.slice(10)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]); // aspect absent (lots 1 et 2, OG23, OG91)
   });
 });
 
@@ -3332,7 +3332,7 @@ describe("contrôle de forme C3", () => {
 // liaison calquée sur SetBackdrop (une étape par page, puis historique vidé) y échouerait sur la version et le genre.
 const C12_PDF = { id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 1234 };
 const C12_SIZES = [{ w: 612, h: 792 }, { w: 792, h: 612 }, { w: 595, h: 842 }];
-const C12_BAD_ASSET = "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
+const C12_BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const C12_BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
 describe.each(factories)("contrat C12 : $name", ({ f }) => {
   it("fromPdfPages : une page par taille, fond pdf-page d'indice i calé sur 1920, hauteur 1080, rien à annuler (S1)", () => {
@@ -4893,7 +4893,7 @@ describe.each(factories)("contrat OG11 lot 2 : $name", ({ f }) => {
     const v = d.version();
     for (const patch of [
       { fillStyle: odd<"hachure">("solid") }, { fillStyle: odd<"hachure">("zigzag") }, { startArrowhead: odd<"arrow">("cardinality_one") },
-      { endArrowhead: odd<"arrow">("Arrow") }, { textAlign: odd<"center">("left") }, { textAlign: odd<"center">("justify") },
+      { endArrowhead: odd<"arrow">("Arrow") }, { textAlign: odd<"center">("left") }, { textAlign: odd<"center">("start") },
       { startArrowhead: "triangle", link: "javascript:alert(1)" },
     ] as LookPatch[]) {
       expect(messageOf(() => restyle(d, [a], patch)), JSON.stringify(patch)).toBe("style invalide");
@@ -4911,6 +4911,114 @@ describe.each(factories)("contrat OG11 lot 2 : $name", ({ f }) => {
     expect(d.element(box(d, p, { textAlign: "center" }))?.look).toEqual({ textAlign: "center" });
     const neutral = odd<Look>({ fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", link: "ftp://x" });
     expect(d.element(shape(d, p, "rect", neutral))?.look).toBeUndefined();
+  });
+});
+
+// OG91 (T2, D5, D10) : interligne, espaces de paragraphe et justifié, joués sur les deux cœurs. Discrimine les patrons
+// interdits : un contrôle laissé au seul cœur Rust (qui assainit la création en silence) laisserait passer
+// `SetText { look: { lineHeight: 9 } }` sans erreur ; trois valeurs ajoutées à `lookArgs` (qui sert `add_shape` et
+// `commit_stroke`) en poseraient sur une forme ou un trait.
+describe.each(factories)("contrat OG91 : $name", ({ f }) => {
+  const black = { color: "#000000", width: 4 };
+  const shape = (d: CoreDocument, p: string, look?: Look): string =>
+    d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: black, fill: null, ...(look ? { look } : {}) }).ids[0] ?? "";
+  const box = (d: CoreDocument, p: string, look?: Look): string =>
+    d.apply({ type: "SetText", page: p, id: null, x: 10, y: 10, content: "abc def", color: "#000000", size: 16, boxWidth: 100, boxHeight: 30, ...(look ? { look } : {}) }).ids[0] ?? "";
+  const restyle = (d: CoreDocument, ids: readonly string[], patch: LookPatch): Change => d.apply({ type: "SetStyle", ids, patch });
+  const odd = <T>(v: unknown): T => v as T;
+  const spaced: Look = { lineHeight: 1.5, spaceBefore: 0.5, spaceAfter: 1, textAlign: "justify" };
+
+  it("OG91 SetStyle sur le texte seul, une étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    const r = shape(d, p);
+    const t = box(d, p);
+    const v = d.version();
+    expect(restyle(d, [r, t], spaced).ids).toEqual([t]);
+    expect(d.version()).toBe(v + 1);
+    expect(d.element(t)?.look).toEqual(spaced);
+    expect(d.element(r)?.look).toBeUndefined();
+    d.undo();
+    expect(d.element(t)?.look).toBeUndefined();
+    expect(d.element(t)).not.toBeNull();
+    d.free();
+  });
+
+  it("OG91 neutre retire la clé", () => {
+    const d = f.blank();
+    const p = first(d);
+    const t = box(d, p, { lineHeight: 2, spaceBefore: 1, spaceAfter: 3 });
+    expect(d.element(t)?.look).toEqual({ lineHeight: 2, spaceBefore: 1, spaceAfter: 3 });
+    expect(restyle(d, [t], { lineHeight: 1.25, spaceBefore: 0, spaceAfter: null }).ids).toEqual([t]);
+    expect(d.element(t)?.look).toBeUndefined();
+    const v = d.version();
+    expect(restyle(d, [t], { lineHeight: null, spaceBefore: null, spaceAfter: 0 }).ids).toEqual([]);
+    expect(d.version()).toBe(v);
+    d.free();
+  });
+
+  it("OG91 hors domaine : style invalide, rien d'écrit", () => {
+    const d = f.blank();
+    const p = first(d);
+    const r = shape(d, p);
+    const t = box(d, p);
+    const v = d.version();
+    for (const patch of [
+      { lineHeight: 0.49 }, { lineHeight: 4.01 }, { lineHeight: Number.NaN }, { lineHeight: odd<number>("2") }, { lineHeight: Number.POSITIVE_INFINITY },
+      { spaceBefore: -0.1 }, { spaceAfter: 10.01 }, { spaceAfter: odd<number>("1") }, { color: "#1d4ed8", spaceBefore: -0.1 },
+    ] as LookPatch[]) {
+      expect(messageOf(() => restyle(d, [r, t], patch)), String(Object.entries(patch))).toBe("style invalide");
+    }
+    expect(d.version()).toBe(v);
+    expect(d.element(t)?.look).toBeUndefined();
+    expect(d.element(r)?.look).toBeUndefined();
+    d.free();
+  });
+
+  it("OG91 bornes admises", () => {
+    const d = f.blank();
+    const p = first(d);
+    const t = box(d, p);
+    restyle(d, [t], { lineHeight: 0.5 });
+    expect(d.element(t)?.look).toEqual({ lineHeight: 0.5 });
+    restyle(d, [t], { lineHeight: 4, spaceBefore: 10, spaceAfter: 10 });
+    expect(d.element(t)?.look).toEqual({ lineHeight: 4, spaceBefore: 10, spaceAfter: 10 });
+    const edge: Look = { lineHeight: 0.5, spaceBefore: 10, spaceAfter: 10 };
+    expect(d.element(box(d, p, edge))?.look).toEqual(edge);
+    d.free();
+  });
+
+  it("OG91 SetText : création écrite, hors domaine refusé, jamais sur une forme ni un trait", () => {
+    const d = f.blank();
+    const p = first(d);
+    const look: Look = { lineHeight: 1.2, spaceAfter: 0.5, textAlign: "justify" };
+    expect(d.element(box(d, p, look))?.look).toEqual(look);
+    expect(d.element(box(d, p, { lineHeight: 1.25, spaceBefore: 0, spaceAfter: 0 }))?.look).toBeUndefined();
+    const n = d.elementIds(p).length;
+    const v = d.version();
+    for (const bad of [{ lineHeight: 9 }, { lineHeight: 0.49 }, { lineHeight: Number.NaN }, { lineHeight: odd<number>("2") }, { spaceBefore: -1 }, { spaceAfter: 10.5 }] as Look[]) {
+      expect(messageOf(() => box(d, p, bad)), String(Object.entries(bad))).toBe("style invalide");
+    }
+    expect(d.version()).toBe(v);
+    expect(d.elementIds(p)).toHaveLength(n);
+    const far = odd<Look>({ lineHeight: 2, spaceBefore: 1, spaceAfter: 1 });
+    expect(d.element(shape(d, p, far))?.look).toBeUndefined();
+    const pts = new Float32Array([0, 300, 0.5, 50, 300, 0.5, 100, 300, 0.5]);
+    const s = d.apply({ type: "CommitStroke", page: p, points: pts, style: black, look: far }).ids[0] ?? "";
+    expect(d.element(s)?.look).toBeUndefined();
+    d.free();
+  });
+
+  it("OG91 enregistrer, recharger", () => {
+    const d = f.blank();
+    const p = first(d);
+    const t = box(d, p, spaced);
+    const plain = box(d, p);
+    const back = f.load(d.save(now, "0.1.0"));
+    expect(back.element(t)?.look).toEqual(spaced);
+    expect(back.element(plain)?.look).toBeUndefined();
+    back.free();
+    d.free();
   });
 });
 
@@ -4995,7 +5103,7 @@ describe.each(factories)("contrat Restack : $name", ({ f }) => {
       [{ type: "Restack", ids: [a], to: 2 ** 32 + 1 }, range],
       [{ type: "Restack", ids: [a, "inconnu"], to: 0 }, "élément inconnu : inconnu"],
       [{ type: "Restack", ids: [], to: 0 }, range],
-      [{ type: "Restack", ids: [a, z], to: 0 }, "objets de pages différentes"],
+      [{ type: "Restack", ids: [a, z], to: 0 }, "éléments de pages différentes"],
     ] as const satisfies readonly (readonly [Command, string])[]) {
       unchanged(d, () => expect(messageOf(() => d.apply(cmd))).toBe(message));
     }
@@ -5014,7 +5122,7 @@ const P1B_GRID: GridInput = {
   levels: [{ kind: "seyes", spacingX: 30.24, spacingY: 30.24, originX: 0, originY: 0, color: "#8f9ad6", line: "solid", lineWidth: 1, snap: true, visible: true }],
 };
 const P1B_BAD_FILL = "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle, d'un losange, d'une ellipse ou d'une ligne fermée attendus)";
-const P1B_BAD_ASSET = "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
+const P1B_BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const P1B_BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
 const P1B_BAD_GRID = "grille invalide (pas finis > 0, origine finie, type, couleur et trait non vides, au plus 16 niveaux)";
 const p1bLook = (d: CoreDocument, p: string) => {
@@ -5192,7 +5300,7 @@ describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Re
       messageOf(() => d.apply({ type: "Restack", ids: ["nulle"], to: 0 })),
       messageOf(() => d.apply({ type: "Restack", ids: [a, c], to: 0 })),
       messageOf(() => d.apply({ type: "SetPageMode", page: p1, mode: "a4" as never })),
-    ]).toEqual(["rang de page hors bornes", "rang de page hors bornes", "élément inconnu : nulle", "objets de pages différentes", "mode de page inconnu : a4"]);
+    ]).toEqual(["rang de page hors bornes", "rang de page hors bornes", "élément inconnu : nulle", "éléments de pages différentes", "mode de page inconnu : a4"]);
   });
 });
 
@@ -5283,7 +5391,7 @@ describe.each(factories)("contrat Arrange : $name", ({ f }) => {
     d.apply({ type: "AddPage", after: null });
     const z = rect(d, d.pageIds()[1]!, 0);
     unchanged(d, () => expect(messageOf(() => d.apply({ type: "Arrange", ids: [b, "absent", a], how: "align-left" }))).toBe("élément inconnu : absent"));
-    unchanged(d, () => expect(messageOf(() => d.apply({ type: "Arrange", ids: [a, z], how: "align-left" }))).toBe("objets de pages différentes"));
+    unchanged(d, () => expect(messageOf(() => d.apply({ type: "Arrange", ids: [a, z], how: "align-left" }))).toBe("éléments de pages différentes"));
     unchanged(d, () => expect(d.apply({ type: "Arrange", ids: [], how: "align-left" }).ids).toEqual([]));
     d.free();
   });

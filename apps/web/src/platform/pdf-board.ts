@@ -7,6 +7,7 @@
  */
 import { PAGE_WIDTH, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
+import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
 import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import type { BoardListPage, BoardObject } from "./board-list";
@@ -21,9 +22,17 @@ export interface PdfBoardImage {
   readonly path: string;
   readonly bytes: Uint8Array;
 }
+/** OH29 : pixels d'une image de la page, encodés en PNG à part (`encodeBoardImages`), pendant la page suivante. */
+export interface PdfBoardPixels {
+  readonly path: string;
+  readonly w: number;
+  readonly h: number;
+  readonly channels: 1 | 3 | 4;
+  readonly data: Uint8Array;
+}
 export interface PdfBoardPage {
   readonly page: BoardListPage;
-  readonly images: readonly PdfBoardImage[];
+  readonly pixels: readonly PdfBoardPixels[];
   readonly fonts: readonly PdfFontSeen[];
   readonly visibleChars: number;
 }
@@ -179,6 +188,17 @@ function spansOf(p: PdfPageObjects, piece: Piece, s: number, seen: Map<string, P
   return spans;
 }
 
+/** OG91 (D26) : interligne d'un bloc = médiane des écarts de lignes de base × échelle ÷ taille, au millième, borné ;
+ *  moins de 2 lignes : `undefined`. */
+export function measuredLineHeight(baselines: readonly number[], s: number, size: number): number | undefined {
+  if (baselines.length < 2 || !(size > 0)) return undefined;
+  const gaps = baselines.slice(1).map((b, i) => b - baselines[i]!).sort((a, b) => a - b);
+  const mid = gaps.length >> 1;
+  const median = gaps.length % 2 === 1 ? gaps[mid]! : (gaps[mid - 1]! + gaps[mid]!) / 2;
+  const v = Math.round(((median * s) / size) * 1000) / 1000;
+  return Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, v));
+}
+
 function textOf(p: PdfPageObjects, pieces: readonly Piece[], align: PdfTextBlock["align"], s: number, seen: Map<string, PdfFontSeen>): BoardObject | null {
   const ls = pieces.map((q) => ({ q, spans: spansOf(p, q, s, seen) })).filter((l) => l.spans.some((sp) => !BLANK.test(sp.text)));
   if (ls.length === 0) return null;
@@ -189,11 +209,18 @@ function textOf(p: PdfPageObjects, pieces: readonly Piece[], align: PdfTextBlock
   const firstSize = Math.max(...ls[0]!.spans.map((sp) => sp.look.size));
   const x = Math.min(...ls.map((l) => l.q.x)) * s;
   const w = Math.max(...ls.map((l) => l.q.x + l.q.w)) * s - x;
-  const boxWidth = w * TEXT_WIDTH + size;
+  // D28 : paragraphe justifié de 3 lignes ou plus : largeur exacte des lignes, marqué « justify » ; sinon règle d'OG99.
+  const justify = align === "justify" && ls.length >= 3;
+  const boxWidth = justify ? w : w * TEXT_WIDTH + size;
   const bx = align === "center" ? x + w / 2 - boxWidth / 2 : align === "right" ? x + w - boxWidth : x;
+  // D26 : interligne mesuré (2 lignes ou plus) ; hauteur = Σ (plus grande taille de la ligne × interligne).
+  const lh = measuredLineHeight(ls.map((l) => l.q.baseline), s, size);
+  const lineHeight = lh !== undefined && lh !== LINE_HEIGHT ? lh : undefined;
+  const boxHeight = lh === undefined ? ls.length * size * LINE_HEIGHT : ls.reduce((n, l) => n + Math.max(...l.spans.map((sp) => sp.look.size)) * lh, 0);
   return {
-    kind: "text", m: ID, x: r2(bx), y: r2(ls[0]!.q.baseline * s - TEXT_TOP * firstSize), boxWidth: r2(boxWidth), boxHeight: r2(ls.length * size * LINE_HEIGHT), size,
-    color: ls[0]!.spans[0]!.look.color, spans, ...(align === "center" || align === "right" ? { align } : {}),
+    kind: "text", m: ID, x: r2(bx), y: r2(ls[0]!.q.baseline * s - TEXT_TOP * firstSize), boxWidth: r2(boxWidth), boxHeight: r2(boxHeight), size,
+    color: ls[0]!.spans[0]!.look.color, spans, ...(align === "center" || align === "right" ? { align } : justify ? { align: "justify" as const } : {}),
+    ...(lineHeight !== undefined ? { lineHeight } : {}),
   };
 }
 
@@ -263,18 +290,26 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number): PdfBoardPage {
     else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
   }
   const files = new Map<string, string>();
-  const images: PdfBoardImage[] = [];
+  const pixels: PdfBoardPixels[] = [];
   for (const im of p.images) {
     let path = files.get(im.key);
     if (path === undefined) {
       path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
       files.set(im.key, path);
-      images.push({ path, bytes: encodePng(im.pxw, im.pxh, im.channels, im.data) });
+      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data });
     }
     drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path } });
   }
   drawn.sort((a, b) => a.order - b.order);
   const t = textObjects(p, s);
   const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects] };
-  return { page, images, fonts: t.fonts, visibleChars: t.visible };
+  return { page, pixels, fonts: t.fonts, visibleChars: t.visible };
+}
+
+/** PNG des images d'une page, une à une (une seule image en cours de compression : mémoire bornée), dans l'ordre reçu.
+ *  La compression native se fait hors du fil du Worker : la page suivante s'extrait pendant ce temps. */
+export async function encodeBoardImages(pixels: readonly PdfBoardPixels[]): Promise<PdfBoardImage[]> {
+  const images: PdfBoardImage[] = [];
+  for (const im of pixels) images.push({ path: im.path, bytes: await encodePng(im.w, im.h, im.channels, im.data) });
+  return images;
 }

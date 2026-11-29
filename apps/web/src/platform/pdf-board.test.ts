@@ -1,9 +1,9 @@
 import * as pdfLib from "pdf-lib";
 import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { DIAPOS, pdfDiapos } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import { DIAPOS, PARAGRAPHES, pdfDiapos, pdfParagraphes } from "../../../../scripts/essais/fabriques/pdf.mjs";
 import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list";
-import { pdfPageToBoard } from "./pdf-board";
+import { encodeBoardImages, measuredLineHeight, pdfPageToBoard } from "./pdf-board";
 import { validFont } from "../core/rich-text";
 import { extractPdfPage, type PdfImage, type PdfjsObjectsPage, type PdfjsOps, type PdfPageObjects, type PdfPath, type PdfTextItem } from "./pdf-objects";
 
@@ -103,18 +103,19 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     const blue = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#1f3864" })] }), 0).page;
     expect([blue.background, blue.objects.length]).toEqual(["#1f3864", 0]);
   });
-  it("D11 : image : matrice × échelle, x = y = 0, w × h en pixels, PNG lisible au chemin images/p<n>-<clé>.png", () => {
+  it("D11 : image : matrice × échelle, x = y = 0, w × h en pixels, PNG lisible au chemin images/p<n>-<clé>.png", async () => {
     const im: PdfImage = { order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
     const r = pdfPageToBoard(page([], [], [], { images: [im] }), 2);
     expect(r.page.objects[0]).toEqual({ kind: "image", m: [40, 0, 0, 30, 84, 198], x: 0, y: 0, w: 2, h: 1, path: "images/p3-img_p1_1.png" });
-    expect(r.images.map((i) => i.path)).toEqual(["images/p3-img_p1_1.png"]);
-    expect([...r.images[0]!.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
-    expect(unzlibSync(r.images[0]!.bytes.subarray(41, r.images[0]!.bytes.length - 16)).length).toBe(7);
+    const images = await encodeBoardImages(r.pixels);
+    expect(images.map((i) => i.path)).toEqual(["images/p3-img_p1_1.png"]);
+    expect([...images[0]!.bytes.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
+    expect(unzlibSync(images[0]!.bytes.subarray(41, images[0]!.bytes.length - 16)).length).toBe(7);
   });
   it("Review Focus 2 (D11) : la même image dessinée deux fois → un seul PNG, deux images au même chemin", () => {
     const base: PdfImage = { order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
     const r = pdfPageToBoard(page([], [], [], { images: [base, { ...base, order: 2, matrix: [10, 0, 0, 10, 50, 0] }] }), 0);
-    expect(r.images).toHaveLength(1);
+    expect(r.pixels).toHaveLength(1);
     expect(r.page.objects.map((o) => (o.kind === "image" ? o.path : ""))).toEqual(["images/p1-img_1.png", "images/p1-img_1.png"]);
   });
   it("D13 : formes et images dans l'ordre du PDF, textes au-dessus", () => {
@@ -167,6 +168,50 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
       const back = decodeBoardList(data.ops, data.texts)[0]!; // flux en Float32 : on compare la forme, pas les décimales
       expect(back.objects.map((o) => o.kind)).toEqual(r.page.objects.map((o) => o.kind));
       expect(texts(back.objects).map((t) => t.spans.map((sp) => sp.text).join(""))).toEqual(texts(r.page.objects).map((t) => t.spans.map((sp) => sp.text).join("")));
+    } finally {
+      await task.destroy();
+    }
+  });
+});
+
+describe("OG91 : interligne mesuré et paragraphe justifié (D26, D28)", () => {
+  const lines3 = (gap: number, extra: Partial<PdfTextItem> = {}) => [0, 1, 2].map((i) => item({ str: `ligne ${i}`, x: 100, baseline: 200 + gap * i, w: 200, ...extra }));
+  it("OG91 3 lignes à écart 1,2 × taille", () => {
+    const [t] = texts(pdfPageToBoard(page(lines3(24), [[0], [1], [2]], [{ lines: [0, 1, 2] }]), 0).page.objects);
+    expect([t!.lineHeight, t!.boxHeight, t!.size]).toEqual([1.2, 144, 40]);
+  });
+  it("OG91 écart 1,25 et une ligne : aucun champ", () => {
+    const two = texts(pdfPageToBoard(page(lines3(25).slice(0, 2), [[0], [1]], [{ lines: [0, 1] }]), 0).page.objects)[0]!;
+    expect([two.lineHeight, two.boxHeight]).toEqual([undefined, 100]);
+    const one = texts(pdfPageToBoard(page(lines3(25).slice(0, 1), [[0]], [{ lines: [0] }]), 0).page.objects)[0]!;
+    expect([one.lineHeight, one.boxHeight]).toEqual([undefined, 50]);
+  });
+  it("OG91 médiane et bornes", () => {
+    expect(measuredLineHeight([0, 24, 48, 100], 1, 20)).toBe(1.2);
+    expect(measuredLineHeight([0, 200], 1, 20)).toBe(4);
+    expect(measuredLineHeight([0, 1], 1, 20)).toBe(0.5);
+    expect(measuredLineHeight([5], 1, 20)).toBeUndefined();
+  });
+  it("OG91 (D28) paragraphe justifié de 3 lignes", () => {
+    const items = lines3(24).map((t, i) => ({ ...t, x: 100 + 0 * i }));
+    const [t] = texts(pdfPageToBoard(page(items, [[0], [1], [2]], [{ lines: [0, 1, 2], align: "justify" }]), 0).page.objects);
+    expect([t!.align, t!.boxWidth, t!.spans.map((sp) => sp.text).join("").split("\n").length]).toEqual(["justify", 400, 3]);
+  });
+  it("OG91 justifié de 2 lignes : règle d'OG99 (aucun alignement)", () => {
+    const [t] = texts(pdfPageToBoard(page(lines3(24).slice(0, 2), [[0], [1]], [{ lines: [0, 1], align: "justify" }]), 0).page.objects);
+    expect(t!.align).toBeUndefined();
+  });
+  it("OG91 intégration pdf.js : pdfParagraphes", async () => {
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = pdfjs.getDocument({ data: await pdfParagraphes(pdfLib), fontExtraProperties: true, isOffscreenCanvasSupported: false, verbosity: 0 });
+    try {
+      const doc = await task.promise;
+      const p = await extractPdfPage((await doc.getPage(1)) as unknown as PdfjsObjectsPage, pdfjs.OPS as unknown as PdfjsOps);
+      const [t] = texts(pdfPageToBoard(p, 0).page.objects);
+      expect(t!.align).toBe("justify");
+      expect(t!.lineHeight).toBe(1.2);
+      expect(t!.spans.map((sp) => sp.text).join("").split("\n")).toHaveLength(PARAGRAPHES.lines.length);
+      expect(t!.boxWidth).toBeCloseTo((PARAGRAPHES.width * 1920) / 612, -1);
     } finally {
       await task.destroy();
     }

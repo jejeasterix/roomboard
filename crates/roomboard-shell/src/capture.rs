@@ -428,6 +428,7 @@ mod platform {
                 })
             } else {
                 Err(CaptureError::Failed(format!(
+                    // vocabulaire : détail écrit au journal seul (`eprintln!` de la coque), la page ne reçoit que le code « failed »
                     "format X11 non pris en charge ({} bits par pixel)",
                     i.bits_per_pixel
                 )))
