@@ -1,5 +1,5 @@
 import { For, onMount, type JSX } from "solid-js";
-import { isMac, SHORTCUTS, shortcutText, type Shortcut } from "./shortcuts";
+import { GRID_GESTURES, isMac, SHORTCUTS, shortcutText, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -47,6 +47,20 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
           </div>
         )}
       </For>
+      <div class="rb-help-group" data-grid-gestures>
+        <h3>Outils de la grille</h3>
+        <ul>
+          <For each={GRID_GESTURES}>
+            {(g) => (
+              <li data-gesture-id={g.id}>
+                <span>{g.label}</span>
+                <span>{g.touch}</span>
+                <kbd>{g.keys}</kbd>
+              </li>
+            )}
+          </For>
+        </ul>
+      </div>
     </section>
   );
 }

@@ -11,6 +11,7 @@ use crate::element::{
     VARIABILITY_CONSTANT,
 };
 use crate::fill::{differs, set_or_remove};
+use crate::fill_element::FILL_KIND;
 use crate::media::MEDIA_KIND;
 use crate::model3d::MODEL3D_KIND;
 use crate::rich_text::valid_color;
@@ -159,7 +160,9 @@ fn writes_for(
         }
     }
     if let Some(o) = opacity {
-        if matches!(kind, "stroke" | "shape" | "text" | "image") {
+        // OG73 (L3, D26) : « Cacher » vaut aussi pour le remplissage de zone ou d'ensemble de cases (`fill`), dont c'est le
+        // seul champ d'aspect admis ; sa couleur passe par le Pot.
+        if matches!(kind, "stroke" | "shape" | "text" | "image") || kind == FILL_KIND {
             w.push(("opacity", (o < 100).then(|| num(f64::from(o)))));
         }
     }
@@ -188,7 +191,7 @@ fn writes_for(
         }
     }
     if let Some(l) = &p.link {
-        // Tout élément dont l'aspect est lu (`look_view`) ; jamais le remplissage de zone (`fill`).
+        // Trait, forme, texte, image ; jamais le remplissage de zone (`fill`), dont l'aspect ne porte que l'opacité (OG73 L3).
         if matches!(kind, "stroke" | "shape" | "text" | "image") {
             w.push(("link", l.as_deref().map(In::from)));
         }

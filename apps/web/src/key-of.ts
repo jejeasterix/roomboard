@@ -11,6 +11,7 @@ export function keyOf(e: KeyboardEvent): KeyLike {
     altKey: e.altKey,
     isComposing: e.isComposing,
     defaultPrevented: e.defaultPrevented,
+    repeat: e.repeat,
     target: e.target instanceof HTMLElement ? e.target : null,
   };
 }
