@@ -104,6 +104,15 @@ export interface TextEditor extends TextEditorHost {
   format(a: FormatAction): void;
   /** État de la barre (R15) ; fermée : null. */
   formatState(): FormatState | null;
+  /** OH46 (M2) : séance ouverte. */
+  isOpen(): boolean;
+  /** OH46 (M2) : appelé à l'ouverture (après le focus de la zone) et à la fermeture ; rend le désabonnement. */
+  onSession(cb: (open: boolean) => void): () => void;
+  /** OH46 (M2) : crochet lu à chaque touche hors composition, avant Échap et les raccourcis de la zone ; `true` : la
+   *  touche est prise (défaut empêché, la zone ne la voit pas). Le focus reste dans la zone. */
+  setKeyHook(hook: ((e: KeyboardEvent) => boolean) | null): void;
+  /** OH46 (M2) : insère `text` à la sélection, en une étape, format en attente compris ; fermée ou composition : rien. */
+  insertText(text: string): void;
 }
 
 /** Écran (px CSS) = caméra ∘ m : `matrix(z·a, z·b, z·c, z·d, z·e + tx, z·f + ty)`. */
@@ -167,6 +176,12 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
   let composing = false;
 
   const changed = (): void => events()?.formatChanged?.();
+  /** OH46 (M2) : rangée de symboles (crochet de touches, abonnés à l'ouverture et à la fermeture). */
+  let keyHook: ((e: KeyboardEvent) => boolean) | null = null;
+  const sessionCbs = new Set<(open: boolean) => void>();
+  const announce = (open: boolean): void => {
+    for (const cb of [...sessionCbs]) cb(open);
+  };
 
   /** Redessine depuis le modèle si le DOM diffère (ou toujours), sélection remise par positions UTF-16. */
   const redraw = (force: boolean): void => {
@@ -274,6 +289,11 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
   zone.addEventListener("keydown", (e: KeyboardEvent) => {
     // Pendant une composition, toute touche appartient à l'IME (choix d'un candidat, CL4-3) : rien n'est pris.
     if (e.isComposing || composing) return;
+    // OH46 (M2) : avant Échap, la rangée armée prend la touche (Échap désarme sans valider).
+    if (keyHook?.(e) === true) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       events()?.requestCommit();
@@ -356,6 +376,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       setSelection(zone, st.start, st.end);
       doc.addEventListener("selectionchange", onSelection);
       changed();
+      announce(true);
     },
     close() {
       current = null;
@@ -366,6 +387,7 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       zone.hidden = true;
       zone.replaceChildren();
       changed();
+      announce(false);
     },
     follow(camera) {
       cam = camera;
@@ -383,5 +405,17 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       apply(a);
     },
     formatState: () => (model === null ? null : model.formatState()),
+    isOpen: () => opened,
+    onSession(cb) {
+      sessionCbs.add(cb);
+      return () => void sessionCbs.delete(cb);
+    },
+    setKeyHook(hook) {
+      keyHook = hook;
+    },
+    insertText(text) {
+      if (!opened || composing) return;
+      insert(text);
+    },
   };
 }
