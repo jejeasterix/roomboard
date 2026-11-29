@@ -443,7 +443,7 @@ impl<'de> serde::de::Visitor<'de> for PatchVisitor {
     type Value = PatchSlots;
 
     fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("un objet")
+        f.write_str("des réglages de texte")
     }
 
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
@@ -1451,7 +1451,7 @@ impl Document {
     }
 
     /// Ordre des objets (décision 16) : les `ids` en un bloc dont le bas est au rang `to` (0 = arrière-plan), ids
-    /// gardés, une étape ; même ordre : aucune ; pages mêlées : Error « objets de pages différentes ».
+    /// gardés, une étape ; même ordre : aucune ; pages mêlées : Error « éléments de pages différentes ».
     pub fn restack(&mut self, ids: Vec<String>, to: u32) -> Result<JsValue, JsError> {
         change_js(self.restack_inner(ids, to))
     }

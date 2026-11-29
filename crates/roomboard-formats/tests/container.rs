@@ -327,11 +327,11 @@ fn read_ignores_bad_asset_entries_with_warnings() {
         u.warnings
     );
     assert!(
-        has("assets/pasunhash.png", "nom d'asset invalide"),
+        has("assets/pasunhash.png", "nom de fichier invalide"),
         "{:?}",
         u.warnings
     );
-    assert!(has(&sub, "nom d'asset invalide"), "{:?}", u.warnings);
+    assert!(has(&sub, "nom de fichier invalide"), "{:?}", u.warnings);
     assert!(
         has(&format!("assets/{EMPTY}."), "empreinte en double"),
         "{:?}",
