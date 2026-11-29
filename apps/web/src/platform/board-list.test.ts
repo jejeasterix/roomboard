@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import * as boardFiles from "../app/board-files";
 import * as boardIo from "../app/board-io";
 import type { Matrix } from "../core/api";
+import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX } from "../core/look";
 import type * as ArchivePath from "./archive-path";
 import {
-  BOARD_BAD_LIST_PREFIX, BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, BOARD_OP, decodeBoardList, encodeBoardList, hexOf, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, rgbOf, SKIPPED_LABEL,
+  BOARD_BAD_LIST_PREFIX, BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, BOARD_OP, decodeBoardList, encodeBoardList, hexOf, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, rgbOf, SKIPPED_LABEL, SPACING_MILLI,
   type BoardListData, type BoardListPage, type BoardObject,
 } from "./board-list";
 import * as boardReader from "./board-reader";
@@ -56,8 +57,8 @@ describe("board-list (OF13, D6)", () => {
 
   it("bornes et libellés à l'identique", () => {
     expect([BOARD_MAX_OBJECTS, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS]).toEqual([100_000, 256, 1_000_000, 10_000]);
-    expect(BOARD_OBJECTS_MESSAGE).toBe("fichier de tableau trop gros (plus de 100 000 objets)");
-    expect(SKIPPED_LABEL).toEqual(["objet illisible ignoré", "objets illisibles ignorés"]);
+    expect(BOARD_OBJECTS_MESSAGE).toBe("fichier de tableau trop gros (plus de 100 000 éléments)");
+    expect(SKIPPED_LABEL).toEqual(["élément illisible ignoré", "éléments illisibles ignorés"]);
     expect([hexOf(1, 2, 255), rgbOf("#0102ff"), rgbOf("rouge")]).toEqual(["#0102ff", [1, 2, 255], [0, 0, 0]]);
   });
 
@@ -127,7 +128,6 @@ const W2_REFUSED = [
   [1, ...RECT, 12, 1],
   [1, ...TEXT, 12, 1, 12, 2],
   [1, ...TEXT, 12, 0],
-  [1, ...TEXT, 12, 3],
   [1, ...SHAPE5],
   [1, ...POLY_HEAD, 0],
   [1, ...POLY_HEAD, 1, 0, 0],
@@ -157,5 +157,88 @@ describe("board-list : OG89 (DA1)", () => {
     expect(back.some((p) => "portrait" in p)).toBe(false);
     expect(Array.from(encodeBoardList([{ background: null, objects: [] }]).ops)).toEqual([1]);
     expect(Array.from(encodeBoardList([{ background: null, objects: [{ kind: "shape", shape: "ellipse", round: true, m: ID, x0: 0, y0: 0, x1: 1, y1: 1, color: "#000000", width: 1, fill: null }] }]).ops)[2]).toBe(1);
+  });
+});
+
+/** Flux témoin W3 et grammaire DA5 (OG91), recopiés de `crates/roomboard-formats/src/board.rs` (fixtures) : justifié,
+ *  interligne et espaces en millièmes entiers (D23). */
+const W3_OPS = [
+  1,
+  5, 1, 0, 0, 1, 0, 0, 0, 100, 200, 40, 24, 0, 0, 0, 1, 0, 0, 0, -1, -1, -1, -1, 12, 3, 14, 1200, 0, 500,
+  5, 1, 0, 0, 1, 0, 0, 0, 200, 200, 40, 24, 0, 0, 0, 1, 1, 0, 0, -1, -1, -1, -1, 12, 1, 14, 1250, 1000, 0,
+];
+const W3_PAGES: BoardListPage[] = [
+  {
+    background: null,
+    objects: [
+      { kind: "text", m: ID, x: 0, y: 100, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: "Titre", attrs: {} }], align: "justify", lineHeight: 1.2, spaceAfter: 0.5 },
+      { kind: "text", m: ID, x: 0, y: 200, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: "Droite", attrs: {} }], align: "center", spaceBefore: 1 },
+    ],
+  },
+];
+const W3_ACCEPTED = [
+  W3_OPS,
+  [1, ...TEXT, 12, 3],
+  [1, ...TEXT, 14, 1250, 0, 0],
+  [1, ...TEXT0, 14, 9000, 20000, 0],
+  [1, ...TEXT, 12, 2, 14, 500, 10000, 1],
+];
+const W3_REFUSED = [
+  [1, ...TEXT, 12, 4],
+  [1, ...TEXT, 14, 1.5, 0, 0],
+  [1, ...TEXT, 14, 1250, 0],
+  [1, ...TEXT, 14, -1, 0, 0],
+  [1, 14, 1250, 0, 0],
+  [1, ...TEXT, 14, 1250, 0, 0, 12, 1],
+  [1, ...TEXT, 14, 1250, 0, 0, 14, 1250, 0, 0],
+  [1, ...RECT, 14, 1250, 0, 0],
+];
+const SPACING_KEYS = ["lineHeight", "spaceBefore", "spaceAfter"] as const;
+const plainText = (extra: Partial<Extract<BoardObject, { kind: "text" }>> = {}): BoardObject => ({ kind: "text", m: ID, x: 0, y: 0, boxWidth: 10, boxHeight: 10, size: 16, color: "#000000", spans: [{ text: "Titre", attrs: {} }], ...extra });
+
+describe("board-list : OG91 (DA5)", () => {
+  it("OG91 témoin W3 à parité : décodage, codage aux mêmes nombres et textes, aller-retour par Float32Array exact", () => {
+    expect(decodeBoardList(W3_OPS, W2_TEXTS)).toStrictEqual(W3_PAGES);
+    const l = encodeBoardList(W3_PAGES);
+    expect(Array.from(l.ops)).toEqual(W3_OPS);
+    expect(l.texts).toEqual(W2_TEXTS);
+    // D23 : un `f32` brut relirait 1,2 en 1,2000000476837158 ; en millièmes entiers, 1,2 reste 1,2 (S5).
+    expect(decodeBoardList(l.ops, l.texts)).toStrictEqual(W3_PAGES);
+  });
+  it("OG91 grammaire : mêmes flux acceptés et fautifs que board.rs, bornes du domaine gardées", () => {
+    for (const ops of W3_ACCEPTED) expect(() => decodeBoardList(ops, W2_TEXTS), JSON.stringify(ops)).not.toThrow();
+    for (const ops of W3_REFUSED) expect(() => decodeBoardList(ops, W2_TEXTS), JSON.stringify(ops)).toThrow(/^liste de tableau invalide : /);
+    expect(decodeBoardList([1, ...TEXT, 12, 2, 14, 500, 10000, 1], W2_TEXTS)[0]!.objects[0]).toMatchObject({ align: "right", lineHeight: 0.5, spaceBefore: 10, spaceAfter: 0.001 });
+    const j = decodeBoardList([1, ...TEXT, 12, 3], W2_TEXTS)[0]!.objects[0]!;
+    expect(j).toMatchObject({ align: "justify" });
+    for (const k of SPACING_KEYS) expect(k in j, k).toBe(false);
+  });
+  it("OG91 hors domaine omis : le texte reste, aucune clé d'espacement (Review Focus 3)", () => {
+    for (const tail of [[14, 9000, 20000, 0], [14, 499, 0, 10001], [14, 4001, 0, 0]]) {
+      const objects = decodeBoardList([1, ...TEXT0, ...tail], W2_TEXTS)[0]!.objects;
+      expect(objects, JSON.stringify(tail)).toHaveLength(1);
+      expect(objects[0]).toMatchObject({ kind: "text" });
+      for (const k of SPACING_KEYS) expect(k in objects[0]!, `${k} ${JSON.stringify(tail)}`).toBe(false);
+    }
+    const neutral = decodeBoardList([1, ...TEXT, 14, 1250, 0, 0], W2_TEXTS);
+    for (const k of SPACING_KEYS) expect(k in neutral[0]!.objects[0]!, k).toBe(false);
+    expect(Array.from(encodeBoardList(neutral).ops)).toEqual([1, ...TEXT]);
+  });
+  it("OG91 écriture à parité avec board.rs : neutres explicites et hors domaine jamais écrits (relecture)", () => {
+    const enc = (o: Parameters<typeof plainText>[0]): number[] => Array.from(encodeBoardList([{ background: null, objects: [plainText(o)] }]).ops);
+    expect(enc({ lineHeight: 1.25, spaceBefore: 0, spaceAfter: 0 })).toEqual([1, ...TEXT]);
+    expect(enc({ lineHeight: 9, spaceBefore: -0.5, spaceAfter: 11 })).toEqual([1, ...TEXT]);
+    expect(enc({ lineHeight: 9, spaceAfter: 0.5 })).toEqual([1, ...TEXT, 14, 1250, 0, 500]);
+    const page = encodeBoardList([{ background: null, objects: [plainText({ spaceBefore: -0.5, lineHeight: 2 })] }]);
+    expect(() => decodeBoardList(page.ops, page.texts)).not.toThrow();
+  });
+  it("OG91 neutre jamais écrit : texte sans les trois champs → aucun suffixe 14 ; un seul champ → interligne neutre 1250", () => {
+    expect(Array.from(encodeBoardList([{ background: null, objects: [plainText()] }]).ops)).toEqual([1, ...TEXT]);
+    expect(Array.from(encodeBoardList([{ background: null, objects: [plainText({ align: "justify" })] }]).ops)).toEqual([1, ...TEXT, 12, 3]);
+    expect(Array.from(encodeBoardList([{ background: null, objects: [plainText({ spaceAfter: 0.5 })] }]).ops)).toEqual([1, ...TEXT, 14, 1250, 0, 500]);
+  });
+  it("OG91 bornes recopiées : SPACING_MILLI = bornes de core/look × 1000, code 14", () => {
+    expect(BOARD_OP.spacing).toBe(14);
+    expect(SPACING_MILLI).toEqual({ lineMin: LINE_HEIGHT_MIN * 1000, lineMax: LINE_HEIGHT_MAX * 1000, lineNeutral: LINE_HEIGHT_NEUTRAL * 1000, spaceMax: SPACE_MAX * 1000 });
   });
 });

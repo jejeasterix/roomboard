@@ -359,6 +359,49 @@ describe("placeObjectBar (OG41, D20)", () => {
     expect(p.side).toBe("below");
     expect(p.top).toBe(408);
   });
+  // OH65 : après un déplacement, la barre ne recouvre pas la zone que la sélection occupait avant le geste (`uncovered`).
+  const hits = (p: { left: number; top: number }, z: { x: number; y: number; w: number; h: number }): boolean =>
+    p.left < z.x + z.w && z.x < p.left + bar.w && p.top < z.y + z.h && z.y < p.top + bar.h;
+  it("placeObjectBar : tirée vers le bas, zone découverte au-dessus : la barre passe dessous (OH65)", () => {
+    const from = { x: 400, y: 180, w: 200, h: 100 };
+    const p = placeObjectBar(frame, bar, area, [], [], from);
+    expect(p).toEqual({ left: 410, top: 408, side: "below" });
+    expect(hits(p, from)).toBe(false);
+  });
+  it("placeObjectBar : tirée vers le haut, zone découverte dessous : la barre reste au-dessus (OH65)", () => {
+    const from = { x: 400, y: 420, w: 200, h: 100 };
+    const p = placeObjectBar(frame, bar, area, [], [], from);
+    expect(p).toEqual({ left: 410, top: 248, side: "above" });
+    expect(hits(p, from)).toBe(false);
+  });
+  it("placeObjectBar : tirée à gauche ou à droite, zone découverte à côté : la barre reste au-dessus (OH65)", () => {
+    for (const from of [{ x: 640, y: 300, w: 200, h: 100 }, { x: 160, y: 300, w: 200, h: 100 }, { x: 520, y: 300, w: 200, h: 100 }]) {
+      const p = placeObjectBar(frame, bar, area, [], [], from);
+      expect(p).toEqual({ left: 410, top: 248, side: "above" });
+      expect(hits(p, from)).toBe(false);
+    }
+  });
+  it("placeObjectBar : tirée un peu en diagonale vers le bas : dessous, hors de la zone découverte (OH65)", () => {
+    const from = { x: 360, y: 260, w: 200, h: 100 };
+    const p = placeObjectBar(frame, bar, area, [], [], from);
+    expect(p.side).toBe("below");
+    expect(hits(p, from)).toBe(false);
+  });
+  it("placeObjectBar : tirée vers le bas contre le bas de la vue, sans place dessous : dedans, hors de la zone découverte (OH65)", () => {
+    const low = { x: 400, y: 790, w: 200, h: 100 };
+    const from = { x: 400, y: 690, w: 200, h: 100 };
+    const p = placeObjectBar(low, bar, area, [], [], from);
+    expect(p.side).toBe("inside");
+    expect(hits(p, from)).toBe(false);
+  });
+  it("placeObjectBar : aucune place hors de la zone découverte : repli de la PR 90 inchangé (OH65)", () => {
+    const whole = { x: 0, y: 0, w: 1280, h: 900 };
+    expect(placeObjectBar(whole, bar, area, [], [], whole)).toEqual(placeObjectBar(whole, bar, area, [], []));
+    expect(placeObjectBar(frame, bar, area, [], [], whole)).toEqual(placeObjectBar(frame, bar, area, [], []));
+  });
+  it("placeObjectBar : sans zone découverte (sélection qui n'a pas bougé) : rien ne change (OH65)", () => {
+    expect(placeObjectBar(frame, bar, area, [], [], null)).toEqual(placeObjectBar(frame, bar, area, [], []));
+  });
   it("placeObjectBar : vue plus étroite que la barre : bornée à 8 px, px entiers (Review Focus 5)", () => {
     const p = placeObjectBar({ x: 40.3, y: 200.6, w: 50.2, h: 30.1 }, bar, { w: 150, h: 400 }, [], []);
     expect(p.left).toBe(8);

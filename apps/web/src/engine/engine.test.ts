@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, Change, Command, ElementView, StrokeStyle } from "../core/api";
+import type { Look, TextAlign } from "../core/look";
 import { fakeCore } from "../core/fake-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
@@ -13,7 +14,7 @@ import type { InputSample } from "./input/sampler";
 import { DEFAULT_CAMERA, type ModelCamera } from "./render/model-frames";
 import { EMPTY_OVERLAY, type EditOverlay } from "./render/overlay";
 import type { GridPreview, ImagePreview, LiveLayer, PageView, Renderer } from "./render/renderer";
-import { DEFAULT_TEXT_SIZE } from "./text-layout";
+import { DEFAULT_TEXT_SIZE, type TextSpacing } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
@@ -4735,6 +4736,79 @@ describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => 
     expect(engine.commitTrace([0, 0, 0.5])).toBeNull();
     expect(strokes()).toHaveLength(0);
     expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5])).not.toBeNull();
+  });
+});
+
+describe("moteur — OG91 : espace entre les lignes et les paragraphes depuis le panneau", () => {
+  function og91() {
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const restyled: [TextSpacing, TextAlign][] = [];
+    const host: TextEditorHost & { text: string } = {
+      text: "",
+      open(s: TextEditSession) {
+        host.text = s.initial;
+      },
+      close() {},
+      value: () => host.text,
+      spans: () => plainSpans(host.text),
+      format: () => undefined,
+      formatState: () => null,
+      restyle(spacing, align) {
+        restyled.push([spacing, align]);
+      },
+    };
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      shape: (ctx, kind, style) => createShapeTool(ctx, kind, style),
+      text: (ctx, style) => createTextTool(ctx, host, style, (s) => s.length * 10),
+    };
+    const engine = createEngine({ doc, renderer, frames, tools });
+    const page = engine.state().page;
+    // taille 20, deux paragraphes : 2 × 20 × 1,25 = 50
+    const text = (look?: Look): string =>
+      doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "a\nb", color: "#000000", size: 20, boxWidth: 600, boxHeight: 50, ...(look ? { look } : {}) }).ids[0] ?? "";
+    const view = (id: string): { look?: Look; height: number } => {
+      const v = doc.element(id);
+      if (v?.kind !== "text") throw new Error("pas un texte");
+      return { ...(v.look !== undefined ? { look: v.look } : {}), height: v.text.boxHeight };
+    };
+    return { doc, engine, text, view, restyled };
+  }
+
+  it("OG91 Aéré : interligne et hauteur en une étape", () => {
+    const { engine, text, view } = og91();
+    const id = text();
+    engine.setTool("select");
+    engine.select([id]);
+    engine.setItemStyle({ lineHeight: 1.75 });
+    expect(view(id)).toEqual({ look: { lineHeight: 1.75 }, height: 70 });
+    engine.undo();
+    expect(view(id)).toEqual({ height: 50 });
+  });
+
+  it("OG91 Moyen retire l'espace avant ; Aucun rend la hauteur d'origine", () => {
+    const { engine, text, view } = og91();
+    const id = text({ spaceBefore: 0.5 });
+    engine.setTool("select");
+    engine.select([id]);
+    engine.setItemStyle({ spaceAfter: 1 });
+    expect(view(id)).toEqual({ look: { spaceAfter: 1 }, height: 70 });
+    engine.setItemStyle({ spaceAfter: 0 });
+    expect(view(id)).toEqual({ height: 50 });
+  });
+
+  it("OG91 saisie ouverte : la zone suit l'interligne, aucune commande", () => {
+    const { doc, engine, restyled } = og91();
+    engine.setTool("text");
+    engine.sink.begin(1, "text", [{ ...sample, x: 50, y: 50, t: 0 }]);
+    const before = doc.version();
+    engine.setItemStyle({ lineHeight: 2.5 });
+    expect(restyled).toEqual([[{ lineHeight: 2.5, spaceBefore: 0, spaceAfter: 0 }, "left"]]);
+    expect(doc.version()).toBe(before);
   });
 });
 

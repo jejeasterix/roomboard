@@ -422,7 +422,7 @@ export function createSession(deps: SessionDeps): Session {
 }
 
 /** OG99 (D30, DA2) : mode modifiable dans le processus, pdf.js posé par `loadNodePdfjs` (worker dans le processus, D32),
- *  module chargé une fois ; toute police dite installée (H2-9) ; tailles d'image lues dans l'en-tête (`nodeDecode`). */
+ *  module chargé une fois ; toute police dite installée (H2-9) ; tailles d'image lues dans l'en-tête (`headerDecode` de `readEditablePdf`, OH29). */
 export function nodeEditablePdf(now: () => string): EditablePdfDeps {
   let loaded: Promise<PdfjsObjectsModule> | null = null;
   const load = (): Promise<PdfjsObjectsModule> =>
@@ -430,7 +430,7 @@ export function nodeEditablePdf(now: () => string): EditablePdfDeps {
       await loadNodePdfjs();
       return (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfjsObjectsModule;
     })());
-  return { extract: async (bytes) => extractPdfObjectsInProcess(await load(), bytes), installed: () => true, decode: nodeDecode, now };
+  return { extract: async (bytes) => extractPdfObjectsInProcess(await load(), bytes), installed: () => true, now };
 }
 
 export interface TestableIO extends CliIO {
