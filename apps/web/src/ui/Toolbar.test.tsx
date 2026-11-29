@@ -67,6 +67,9 @@ describe("Toolbar", () => {
     expect(container.querySelectorAll("[data-selection-action]")).toHaveLength(0);
     setV({ ...VIEW, tool: "select", canPaste: true });
     expect([...container.querySelectorAll("[data-selection-action]")].map((b) => b.getAttribute("data-selection-action"))).toEqual(["paste"]);
+    // OG73 : Symétrique et Cacher vivent dans la barre d'objet (OG41), plus dans la rangée : aucun bouton, même permis.
+    setV({ ...VIEW, tool: "select", canPaste: true, selection: ["a"], selectionUnits: 1, mirrorable: true, hideable: true });
+    expect([...container.querySelectorAll("[data-selection-action]")].map((b) => b.getAttribute("data-selection-action"))).toEqual([]);
   });
   it("defaut : un bouton par élément visible, dans l'ordre", () => {
     const { container } = setup();
@@ -656,6 +659,16 @@ describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
     const { container, setV } = setup();
     setV({ ...VIEW, tool: "trace", magnet: true });
     expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+  });
+});
+
+describe("Toolbar — Aimant du Pot (OG73 T7)", () => {
+  it("OG73 T7 (D6) : Pot actif sur une page à grille : bouton Aimant dans la rangée ; sans grille : absent", () => {
+    const { container, setV } = setup();
+    setV({ ...VIEW, tool: "fill", magnet: true });
+    expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+    setV({ ...VIEW, tool: "fill" });
+    expect(container.querySelector("button[data-magnet]")).toBeNull();
   });
 });
 

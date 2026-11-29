@@ -53,7 +53,11 @@ export type FillTarget =
   | { readonly kind: "edge" | "inside"; readonly id: string }
   | { readonly kind: "background" }
   | { readonly kind: "image"; readonly id: string; readonly asset: AssetRef }
-  | { readonly kind: "zone"; readonly x: number; readonly y: number; readonly tol: number };
+  | { readonly kind: "zone"; readonly x: number; readonly y: number; readonly tol: number }
+  /** OG73 (D4) : ensemble de cases, un anneau monde (x, y alternés) par case ; `id` null : neuf au rang 0 ; sinon
+   *  réécrit sur place. Couleur absente, anneau illisible, `id` qui n'est pas un ensemble de cases, plus de
+   *  `MAX_CELLS` anneaux : BadFill. */
+  | { readonly kind: "cells"; readonly id: string | null; readonly rings: readonly (readonly number[])[] };
 
 import type { PageLayout } from "../toolbar";
 /** Disposition d'une page (décisions 3, 4, 6) : même littéral que le profil (`toolbar.ts`), aucune copie. */
@@ -444,7 +448,13 @@ export interface UnknownElement extends ElementBase { readonly kind: "unknown"; 
 export interface TableElement extends ElementBase { readonly kind: "table"; readonly table: TableData }
 /** Zone remplie au pot (C8, Q11, Q12) : couleur et boîte locale (0, 0)-(w, h) ; anneaux par `fillRings(id)` ; mal formé :
  *  élément unknown, sourceKind "fill". */
-export interface FillData { readonly color: string; readonly w: number; readonly h: number }
+export interface FillData {
+  readonly color: string;
+  readonly w: number;
+  readonly h: number;
+  /** OG73 (D5) : ensemble de cases coloriées, un anneau par case ; absent pour tout autre `fill`. */
+  readonly cells?: true;
+}
 export interface FillElement extends ElementBase { readonly kind: "fill"; readonly fill: FillData }
 export type ElementView = StrokeElement | ShapeElement | TextElement | ImageElement | MediaElement | Model3dElement | TableElement | FillElement | UnknownElement;
 
@@ -576,6 +586,8 @@ export const BAD_MEDIA_MESSAGE =
   "média invalide (vidéo ou son, boîte finie > 0, durée finie ≥ 0, début ≥ 0 avant la fin, fin dans la durée, volume de 0 à 1, chemin lié de 1 à 4 096 caractères attendus)";
 /** Longueur maximale d'un chemin lié, en points de code (`MAX_LINK_CHARS` du cœur). */
 export const MAX_LINK_CHARS = 4096;
+/** OG73 (D4) : nombre d'anneaux au plus d'un ensemble de cases (`MAX_CELLS` du cœur, `fill_element.rs`). */
+export const MAX_CELLS = 16_384;
 /** Genre de l'élément média (`MEDIA_KIND` du cœur, C14). */
 export const MEDIA_KIND = "media";
 /** Genre de l'élément objet 3D (`MODEL3D_KIND` du cœur, C15). */

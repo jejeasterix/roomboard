@@ -23,7 +23,7 @@ import { Icon, IconButton } from "./IconButton";
 import { placeObjectBar, type Box, type ObjectBarPlace, type Rect } from "./island-place";
 import type { ToolbarView } from "./item-state";
 import { MENU_STEP, placeMenu } from "./MenuBar";
-import { OBJECT_ACTIONS, objectActionShown, playObjectAction, type ObjectAction } from "./object-bar";
+import { OBJECT_ACTIONS, objectActionLook, objectActionShown, playObjectAction, type ObjectAction } from "./object-bar";
 import { buttonShortcut } from "./shortcuts";
 import { TIP_HOLD_MS } from "./tooltip";
 
@@ -309,8 +309,9 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
       <For each={main()}>
         {(a) => (
           <IconButton
-            icon={a.icon}
-            label={a.label}
+            icon={objectActionLook(a, props.view()).icon}
+            label={objectActionLook(a, props.view()).label}
+            pressed={objectActionLook(a, props.view()).pressed}
             shortcut={barShortcut(a.shortcut)}
             keepFocus
             attrs={{ "data-selection-action": a.id, "data-object-button": "" }}
