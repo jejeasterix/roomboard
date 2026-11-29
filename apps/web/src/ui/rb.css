@@ -158,11 +158,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-toast[data-tone="info"] { align-items: flex-start; white-space: normal; max-inline-size: 560px; }
 /* Lignes équilibrées, `balance` (pas de « de / même largeur. » orphelin), --rf-space-xs entre deux avis (le premier est `data-toast-text`, chaque `data-toast-line` en suit un autre). */
 .rb-toast[data-tone="info"] [data-toast-text],
-.rb-toast[data-tone="info"] [data-toast-line] { text-wrap: balance; }
+.rb-toast[data-tone="info"] [data-toast-line] { display: block; text-wrap: balance; }
 .rb-toast[data-tone="info"] [data-toast-line] { margin-block-start: var(--rf-space-xs); }
 .rb-toast[data-tone="info"] .rb-toast-ok { background: var(--rf-gray-100); color: var(--rf-gray-800); }
-.rb-toast[data-tone="info"] [data-toast-text],
-.rb-toast[data-tone="info"] [data-toast-line] { display: block; }
 /* design-l2 (L2-15, D-DS2) : panneaux passagers en îlot (rayon 12, filet, ombre) ; Réglages et Grille sous la rangée
    du haut (88 px), à gauche ; Image à droite (C5, I26, inchangé). T16 : 16 px sous l'îlot d'outils quand il descend sur
    la voie suivante (--rb-pop-top, posé par App depuis IslandLayer ; 88 px sinon). */

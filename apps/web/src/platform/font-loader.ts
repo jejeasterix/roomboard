@@ -7,6 +7,7 @@
  * fabrique de faces, adresse de base et sonde injectés (page : `document.fonts`, `new FontFace`, sonde d'OG99).
  */
 import { faceKey, isShipped, shippedFace, type FaceKey } from "../core/fonts";
+import { messageOf } from "./messages";
 
 export interface LoadableFace {
   load(): Promise<unknown>;
@@ -57,7 +58,7 @@ export function createFontLoader<F extends LoadableFace>(env: FontLoaderEnv<F>):
             for (const cb of [...listeners]) cb();
           },
           (e: unknown) => {
-            console.warn(`RoomBoard : police ${s.family} non chargée (${e instanceof Error ? e.message : String(e)})`);
+            console.warn(`RoomBoard : police ${s.family} non chargée (${messageOf(e)})`);
           },
         );
         byFile.set(s.file, p);

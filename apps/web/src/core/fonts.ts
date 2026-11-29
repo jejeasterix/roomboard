@@ -94,10 +94,7 @@ export interface FaceKey {
   readonly italic: boolean;
 }
 /** OH1 (D10) : face livrée ; `file` sous `fonts/` de l'application (`apps/web/public/fonts/`, provenance `SOURCES.json`). */
-export interface ShippedFace {
-  readonly family: string;
-  readonly bold: boolean;
-  readonly italic: boolean;
+export interface ShippedFace extends FaceKey {
   readonly file: string;
 }
 
@@ -127,7 +124,9 @@ const SHIPPED_BY_KEY: ReadonlyMap<string, readonly ShippedFace[]> = (() => {
   const m = new Map<string, ShippedFace[]>();
   for (const f of SHIPPED_FACES) {
     const k = compact(f.family);
-    m.set(k, [...(m.get(k) ?? []), f]);
+    const l = m.get(k);
+    if (l === undefined) m.set(k, [f]);
+    else l.push(f);
   }
   return m;
 })();
@@ -143,7 +142,18 @@ export function isShipped(family: string): boolean {
 
 /** D19 : `"<famille>", <équivalents de la table dans l'ordre>, <repli>` ; Georgia et Courier New : leur générique au lieu
  *  du repli ; nom vide : le repli seul ; générique CSS : écrit tel quel, sans guillemets (mot-clé). Le repli vient de l'appelant (`TEXT_FONT_FAMILY`) : aucun import d'`engine/`. */
+const STACKS = new Map<string, string>();
 export function fontStack(family: string, fallback: string): string {
+  // Chemin chaud (chaque mesure, chaque segment dessiné) : la pile, pure, est gardée par repli et famille.
+  const memo = `${fallback}\0${family}`;
+  let stack = STACKS.get(memo);
+  if (stack === undefined) {
+    stack = buildStack(family, fallback);
+    STACKS.set(memo, stack);
+  }
+  return stack;
+}
+function buildStack(family: string, fallback: string): string {
   const name = cleanFamily(family);
   if (name === "") return fallback;
   const key = compact(name);

@@ -102,8 +102,7 @@ export async function readBoardFile(file: BoardFile, deps: BoardReadDeps): Promi
   });
   const warnings = [...(total > PDF_MAX_PAGES ? [boardFirstPagesMessage(total)] : []), ...mergeBoardWarnings([parts.flatMap((p) => p.warnings), built.warnings])];
   const faces = boardFaces(pages);
-  const available = deps.available;
-  const fontLines = available === undefined ? [] : fontNotices(faces.map((f) => f.family), available);
+  const fontLines = deps.available === undefined ? [] : fontNotices(faces.map((f) => f.family), deps.available);
   return { doc: built.doc, assets: built.assets, warnings, faces, fontNotices: fontLines };
 }
 

@@ -36,9 +36,8 @@ fn work_root() -> Option<PathBuf> {
 
 /// OH1 (D22) : dossier des polices livrées (`ROOMBOARD_FONTS`) ; absent ou pas un dossier : aucune.
 fn fonts_dir() -> Option<PathBuf> {
-    std::env::var_os("ROOMBOARD_FONTS")
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
+    // `write_profile` écarte ce qui n'est pas un dossier.
+    std::env::var_os("ROOMBOARD_FONTS").map(PathBuf::from)
 }
 
 fn describe(c: &Converter) -> String {

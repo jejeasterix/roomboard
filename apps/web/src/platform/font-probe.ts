@@ -21,8 +21,7 @@ export function createFontProbe(ctx: Pick<CanvasRenderingContext2D, "font" | "me
     if (name === "") return false;
     const known = cache.get(name);
     if (known !== undefined) return known;
-    base ??= GENERICS.map((g) => width(`${SIZE}px ${g}`));
-    const seen = base;
+    const seen = (base ??= GENERICS.map((g) => width(`${SIZE}px ${g}`)));
     const found = GENERICS.some((g, i) => width(`${SIZE}px "${name}", ${g}`) !== seen[i]);
     cache.set(name, found);
     return found;
