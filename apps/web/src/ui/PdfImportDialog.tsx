@@ -8,6 +8,7 @@
  */
 import { createSignal, onMount, Show, type JSX } from "solid-js";
 import type { PdfImportMode } from "../app/pdf-mode";
+import { ENGINE_KEYS } from "../app/table-picker";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 
 export const PDF_DIALOG_TITLE = "Comment importer ce PDF ?";
@@ -29,7 +30,7 @@ export const PDF_IMPORT_LABEL = "Importer";
 export const PDF_CANCEL_LABEL = "Annuler";
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"])';
 /** Touches gardées par la boîte : le moteur derrière ne les reçoit pas (Ctrl et Méta remontent, Ctrl+S compris). */
-const KEPT: ReadonlySet<string> = new Set(["Enter", "Escape", "Tab", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Delete"]);
+const KEPT: ReadonlySet<string> = new Set([...ENGINE_KEYS, "Enter", "Tab"]);
 
 export interface PdfImportDialogProps {
   /** Nom du PDF, montré sous le titre (plusieurs PDF déposés : une boîte par fichier, D23). */
