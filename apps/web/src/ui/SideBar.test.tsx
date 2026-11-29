@@ -259,9 +259,8 @@ describe("SideBar (T10)", () => {
     expect(rule(".rb-page-img img")).toMatch(/box-shadow: 0 0 0 1px var\(--rf-gray-300\)/);
     expect(rule(".rb-page-img")).toMatch(/background: var\(--rf-gray-50\)/);
     expect(rule(".rb-page-img")).not.toMatch(/box-shadow/);
-    // OH72 : quatre modes en deux rangées de deux (la barre garde sa largeur), cibles de 48 px.
+    // OH72 : quatre modes en deux rangées de deux, la barre garde sa largeur.
     expect(rule('.rb-side [data-side-mode] .rb-radios[data-look="segment"]')).toMatch(/display: grid; grid-template-columns: 1fr 1fr/);
-    expect(rule('.rb-side [data-side-mode] .rb-radios[data-look="segment"] .rb-radio')).toMatch(/min-block-size: 48px/);
     const dpr = window.devicePixelRatio;
     Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
     const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(340);

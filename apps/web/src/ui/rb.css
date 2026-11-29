@@ -212,9 +212,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-group { display: flex; flex-direction: column; gap: 4px; }
 .rb-side-label { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rf-text-muted-aa); }
 .rb-side .rb-radios[data-look="segment"] .rb-radio { min-block-size: var(--rb-btn-s); padding: 0 var(--rf-space-sm); gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
-/* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; cibles de 48 px. */
+/* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; hauteur des autres segments. */
 .rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: 1fr 1fr; }
-.rb-side [data-side-mode] .rb-radios[data-look="segment"] .rb-radio { min-block-size: 48px; min-inline-size: 0; }
 .rb-pages-list { --rb-thumb: 220px; min-inline-size: calc(var(--rb-thumb) + 40px); display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
 .rb-side .rb-page-thumb { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 4px; flex: none; min-block-size: var(--rb-btn-s); padding: 4px; border-radius: var(--rf-radius-lg); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-side .rb-page-thumb[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--rf-violet-600); }
