@@ -68,7 +68,7 @@ describe("profile-file (C1, DAC1-3)", () => {
       expect(errorsOf(text).length, text).toBeGreaterThan(0);
     }
     expect(errorsOf("{pas du json")[0]).toMatch(/^fichier de profil illisible : /);
-    expect(errorsOf("[]")).toEqual(["profil : objet JSON attendu"]);
+    expect(errorsOf("[]")).toEqual(["profil mal formé : ce fichier n'est pas un profil de barre d'outils"]);
   });
 
   it("P33 à l'import : profil sans accès Profil, accès ajouté", () => {

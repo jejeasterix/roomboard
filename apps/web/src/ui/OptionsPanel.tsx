@@ -3,6 +3,7 @@
  * Largeur, Style du trait, Style de tracé, Angles, Transparence, Actions), valeurs mixtes sans choix enfoncé. Visuel
  * RoomBoard : îlot, jetons `--rf-*`, icônes de `icons.ts`. Cibles = taille du profil (`--rb-btn-size`), pointeur d'abord.
  * Comportement copié d'Excalidraw (packages/excalidraw/components/Actions.tsx), Copyright (c) 2020 Excalidraw, licence MIT.
+ * OG41 (D33) : Dupliquer et Supprimer sont dans la barre d'objet.
  */
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
@@ -65,7 +66,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   strokeWidth: "Largeur du contour",
   pressure: "Pression",
   ink: "Encre",
-  tableObjects: "Objets",
+  tableObjects: "Éléments",
   tableAlign: "Alignement",
   tableBorder: "Bordures",
   tableRows: "Lignes",
@@ -81,7 +82,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   opacity: "Transparence",
   image: "Image",
   media: "Média",
-  model3d: "Objet 3D",
+  model3d: "Modèle 3D",
   layers: "Disposition",
   align: "Aligner",
   transform: "Transformer",
@@ -653,8 +654,6 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         <Show when={props.state().selection.length === 1}>
           <IconButton keepFocus icon="link" label="Lien (Ctrl+K)" attrs={{ "data-option-value": "link", class: "rb-opt-btn" }} onPress={() => void props.engine().editLink()} />
         </Show>
-        <IconButton keepFocus icon="copy-plus" label="Dupliquer" attrs={{ "data-option-value": "duplicate", class: "rb-opt-btn" }} onPress={() => void props.engine().duplicateSelection()} />
-        <IconButton keepFocus icon="trash-2" label="Supprimer" attrs={{ "data-option-value": "delete", class: "rb-opt-btn" }} onPress={() => void props.engine().deleteSelection()} />
       </div>
       </>
     ),

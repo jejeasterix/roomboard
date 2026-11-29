@@ -498,7 +498,7 @@ describe("createBoardSession (T93)", () => {
         const w: WorkerLike = {
           onmessage: null,
           onerror: null,
-          postMessage: (m) => queueMicrotask(() => w.onmessage?.({ data: { id: (m as { id: number }).id, error: "module des pixels indisponible" } })),
+          postMessage: (m) => queueMicrotask(() => w.onmessage?.({ data: { id: (m as { id: number }).id, error: "module de calcul de l'image indisponible" } })),
           terminate: vi.fn(),
         };
         return w;
@@ -506,7 +506,7 @@ describe("createBoardSession (T93)", () => {
       const s = await createBoardSession(doc, { ...shared, decode, pixels: spawn }, assets);
       s.activate();
       await vi.waitFor(() => expect(s.stage.dataset["pixels"]).toBe("echec"), { timeout: 5000 });
-      expect(s.engine.state().error).toBe("retouches de l'image non affichées : module des pixels indisponible");
+      expect(s.engine.state().error).toBe("retouches de l'image non affichées : module de calcul de l'image indisponible");
       expect(spawn).toHaveBeenCalledTimes(1);
       s.dispose();
     } finally {

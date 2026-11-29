@@ -406,7 +406,7 @@ async function s4(browser, base, tmp) {
     check(f.shape.start === undefined && f.shape.end === undefined, "S4 : liaison coupée, la flèche tirée sur B reste libre");
     await page.keyboard.press("?");
     await page.waitForSelector('[data-panel="aide"]', { state: "visible", timeout: 15000 });
-    for (const [id, titre, touche] of [["line-edit", /Modifier les points/, keysText("Ctrl+Entrée")], ["linked-node", /Objet relié/, keysText("Alt+Maj+")], ["no-binding", /Flèche sans liaison/, "Ctrl tenu"]]) {
+    for (const [id, titre, touche] of [["line-edit", /Modifier les points/, keysText("Ctrl+Entrée")], ["linked-node", /Ajouter un élément relié/, keysText("Alt+Maj+")], ["no-binding", /Flèche sans liaison/, "Ctrl tenu"]]) {
       const t = (await page.locator(`[data-panel="aide"] [data-shortcut-id="${id}"]`).innerText()).replace(/\s+/g, " ");
       check(titre.test(t) && t.includes(touche), `S4 : l'Aide liste « ${t} »`);
     }

@@ -55,13 +55,13 @@ describe("AssetStore (K13)", () => {
     expect(store.get(ABC)).toBe(b);
     store.adopt(ABC, new Blob(["autre"]));
     expect(store.get(ABC)).toBe(b);
-    expect(() => store.adopt(ABC.toUpperCase(), b)).toThrow("empreinte d'asset invalide");
+    expect(() => store.adopt(ABC.toUpperCase(), b)).toThrow("empreinte de fichier invalide");
     expect(store.has(ABC.toUpperCase())).toBe(false);
   });
 
   it("put contrôle l'empreinte rendue par le hasher : majuscules refusées, rien n'est rangé", async () => {
     const store = createAssetStore(async () => "A".repeat(64));
-    await expect(store.put(new Blob(["x"]))).rejects.toThrow("empreinte d'asset invalide");
+    await expect(store.put(new Blob(["x"]))).rejects.toThrow("empreinte de fichier invalide");
     expect(store.has("A".repeat(64))).toBe(false);
     expect(store.pick(["A".repeat(64)])).toEqual({ present: [], missing: ["A".repeat(64)] });
   });
@@ -101,7 +101,7 @@ describe("AssetStore : liens (C14)", () => {
     store.link(ID, "/v/a.mp4");
     store.link(ID, "/v/b.mp4");
     expect(store.linked(ID)).toBe("/v/b.mp4");
-    expect(() => store.link("zz", "/v/a.mp4")).toThrow("empreinte d'asset invalide");
+    expect(() => store.link("zz", "/v/a.mp4")).toThrow("empreinte de fichier invalide");
     expect(store.has(ID)).toBe(false);
     expect(store.pick([ID])).toEqual({ present: [], missing: [ID] });
   });

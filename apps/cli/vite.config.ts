@@ -35,5 +35,4 @@ export default defineConfig({
       output: { entryFileNames: "roomboard.mjs", inlineDynamicImports: true, banner: "#!/usr/bin/env node" },
     },
   },
-  test: { environment: "node", unstubEnvs: true },
 });

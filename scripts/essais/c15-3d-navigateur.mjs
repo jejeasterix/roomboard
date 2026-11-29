@@ -226,6 +226,9 @@ async function scenario(page, url, { captures, tmp, noWebgl, file }) {
         // (« Replier les options ») cacherait les commandes 3D. Sa boîte est relue à chaque point.
         const o = await page.$eval("[data-options]", (e) => e.getBoundingClientRect().toJSON()).catch(() => null);
         if (o !== null && bs.x + x >= o.x && bs.x + x <= o.x + o.width && bs.y + y >= o.y && bs.y + y <= o.y + o.height) continue;
+        // La barre d'objet colle à la sélection : sa boîte est relue à chaque point, comme celle du panneau d'options.
+        const ob = await page.$eval("[data-object-bar]", (e) => (e.hidden ? null : e.getBoundingClientRect().toJSON())).catch(() => null);
+        if (ob !== null && bs.x + x >= ob.x && bs.x + x <= ob.x + ob.width && bs.y + y >= ob.y && bs.y + y <= ob.y + ob.height) continue;
         await mouse.click(x, y);
         await fr();
         found = (await tag()).startsWith("glb;");
@@ -243,7 +246,7 @@ async function scenario(page, url, { captures, tmp, noWebgl, file }) {
       throw e;
     });
     const msg = await page.$eval('[data-model3d="message"]', (e) => e.textContent ?? "");
-    check(msg.includes("3D indisponible sur ce poste : l'objet garde son image"), `S5 : message « ${msg} »`);
+    check(msg.includes("3D indisponible sur ce poste : le modèle garde son image"), `S5 : message « ${msg} »`);
     await dropFile(page, "#stage", "cube.glb", cube, "model/gltf-binary", [700, 500]);
     await elements(7, "S5 : GLB déposé sans WebGL, 7 éléments");
     await messageSeen("3D indisponible sur ce poste");

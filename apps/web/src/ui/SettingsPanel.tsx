@@ -151,7 +151,12 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           {(dev) => <SwitchRow reglage="gomme-paume" on={palmOn()} labels={PALM_ERASER_LABELS} toggle={() => void dev().setPalmEraser(!dev().palmEraser())} />}
         </Show>
       </Section>
-      <Section id="rendu" icon="pen-line" title="Rendu de l'encre">
+      <Section
+        // vocabulaire : identifiant de la section (ancre et essais), jamais montré
+        id="rendu"
+        icon="pen-line"
+        title="Affichage de l'encre"
+      >
         <For each={RENDU}>{engineRow}</For>
         <p id="reglages-recharge" class="rb-set-hint">{RELOAD_HINT}</p>
       </Section>
