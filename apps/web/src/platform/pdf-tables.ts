@@ -352,6 +352,7 @@ function zonesOf(nr: number, nc: number, hEdge: readonly (readonly Edge[])[], vE
 function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number, inset: CellInset): boolean {
   const size = Math.max(...lines[0]!.map((t) => t.size)) * s;
   const [left, top, right, bottom] = rect.map((v) => v * s) as [number, number, number, number];
+  const pad = TABLE_PADDING;
   const step = size * TEXT_LINE_HEIGHT;
   const free = Math.max(0, bottom - top - inset.top - insetBottom(inset.top) - lines.length * step);
   const base = top + inset.top + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
