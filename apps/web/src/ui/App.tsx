@@ -520,6 +520,19 @@ export function App(props: AppProps): JSX.Element {
     },
     shownProfile,
   );
+  /** OG73 (D40) : le mode Axe se ferme par Échap (la page ne change pas) : le focus revient à « Symétrique ». */
+  createEffect(
+    on(
+      () => state().mirroring === true,
+      (now, was) => {
+        if (was !== true || now) return;
+        const a = props.stages.ownerDocument.activeElement;
+        if (a !== props.stages && a !== null && a !== props.stages.ownerDocument.body) return;
+        props.stages.ownerDocument.querySelector<HTMLElement>('[data-selection-action="mirror"]')?.focus();
+      },
+      { defer: true },
+    ),
+  );
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
@@ -535,7 +548,10 @@ export function App(props: AppProps): JSX.Element {
     fillColor: (c) => pick().fillColor(c),
     fillTolerance: (v) => pick().fillTolerance(v),
     textFormat: (a) => pick().textFormat(a),
-    selection: (a) => pick().selection(a),
+    selection: (a) => {
+      pick().selection(a);
+      if (a === "mirror" && state().mirroring === true) focusStage(props.stages);
+    },
     imagePanel: () => pick().imagePanel(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {

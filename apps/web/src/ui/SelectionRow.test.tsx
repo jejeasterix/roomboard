@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
@@ -106,7 +107,7 @@ describe("rangée Sélection — Symétrique, Cacher (OG73 T15)", () => {
   });
   it("OG73 T15 : les deux boutons ont la classe de cible de 48 px au moins", () => {
     const { container } = setup({ ...base, selection: ["a"], mirrorable: true, hideable: true });
-    const css = readFileSync(new URL("./rb.css", import.meta.url), "utf8");
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
     const rule = /\.rb-bar button\.rb-target\s*\{[^}]*min-height:\s*var\(--rb-btn-m\)/.test(css);
     expect(rule).toBe(true);
     for (const id of ["mirror", "hide"]) expect(btn(container, id)!.classList.contains("rb-target")).toBe(true);

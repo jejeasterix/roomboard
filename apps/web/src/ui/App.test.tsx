@@ -654,8 +654,7 @@ describe("App — focus du mode Axe (OG73 T15, D40)", () => {
     tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true });
     const b = container.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
     b.focus();
-    fireEvent.keyDown(b, { key: "Enter" });
-    fireEvent.click(b);
+    click(b);
     expect(workspace.selection).toHaveBeenCalledWith("mirror");
     expect(document.activeElement).toBe(stages);
     tab.emit({ mirroring: false });
