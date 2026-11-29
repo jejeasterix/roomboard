@@ -378,8 +378,9 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
           ctx.editPoints?.(id);
           return;
         }
-        // OG33 (choix 9, décision du lot 2a) : double toucher ou double-clic sur une forme = son texte, jamais la conversion.
-        if (id !== null && already && lastTap?.id === id && isDoubleTap(lastTap, cur) && isNode(view)) {
+        // OG33 (choix 9, décision du lot 2a) : double toucher ou double-clic sur une forme = son texte, jamais la conversion ;
+        // OG90 : sur un texte, son édition, comme l'outil Texte.
+        if (id !== null && already && lastTap?.id === id && isDoubleTap(lastTap, cur) && (isNode(view) || view?.kind === "text")) {
           lastTap = null;
           ctx.editText?.(id);
           return;

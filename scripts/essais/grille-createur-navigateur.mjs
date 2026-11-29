@@ -9,7 +9,7 @@
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, inkIn, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
+import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, gridFine, inkIn, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
 
 const LABEL = "grille Créateur (OG69)";
 const FIXED = new Date("2026-11-28T08:00:00.000Z");
@@ -134,9 +134,10 @@ async function after(browser, base) {
   await touch(page, cdp, toggle, 800);
   check((await page.locator(PANEL).count()) === 1 && (await version(page)) === v1, "G4 : appui long → Créateur ouvert, rien d'écrit");
 
-  // G1 — focus sur Type, Échap ferme sans appliquer, focus rendu.
-  const focusInType = () => page.evaluate(() => document.activeElement?.closest('[data-grille="kind"]') !== null && document.activeElement?.getAttribute("role") === "radio");
-  check(await focusInType(), "G1 : focus sur Type à l'ouverture");
+  // G1 — focus sur le premier choix (OG72 : la galerie de modèles, qui tient lieu de Type), Échap ferme sans appliquer,
+  // focus rendu.
+  const focusInType = () => page.evaluate(() => document.activeElement?.closest('[data-grille="gallery"], [data-grille="kind"]') !== null && document.activeElement?.getAttribute("role") === "radio");
+  check(await focusInType(), "G1 : focus sur le premier choix (galerie) à l'ouverture");
   await page.keyboard.press("Escape");
   await settle(page);
   check((await page.locator(PANEL).count()) === 0 && (await version(page)) === v1, "G1 : Échap ferme sans appliquer");
@@ -145,10 +146,12 @@ async function after(browser, base) {
   // G1, G2 au clavier : Ctrl+Maj+' ouvre, flèche → Carreaux, Entrée applique.
   await page.keyboard.press("Control+Shift+Quote");
   await page.waitForSelector(PANEL, { state: "visible", timeout: 15000 });
-  check(await focusInType(), "G1 : Ctrl+Maj+' ouvre le Créateur, focus sur Type");
+  check(await focusInType(), "G1 : Ctrl+Maj+' ouvre le Créateur, focus sur la galerie");
   await page.keyboard.press("ArrowRight");
   await settle(page);
-  check((await page.getAttribute(`${field("kind")} [aria-checked="true"]`, "data-choice")) === "squares", "G2 : flèche → dans les pastilles : Carreaux");
+  check((await page.getAttribute(`${field("gallery")} [aria-checked="true"]`, "data-choice")) === "grands-carreaux", "G2 : flèche → dans la galerie : Grands carreaux (OG72)");
+  await gridFine(page); // OG72 (G6) : Type, Pas, Épaisseur et Magnétisme sous « Réglages fins »
+  check((await page.getAttribute(`${field("kind")} [aria-checked="true"]`, "data-choice")) === "squares", "G2 : Type suit le modèle : Carreaux");
   check((await page.getAttribute(field("snap"), "aria-checked")) === "true", "G5 : aimant allumé d'office sur une grille neuve");
 
   // G2 — cibles de 48 px.
@@ -164,19 +167,20 @@ async function after(browser, base) {
   await page.keyboard.press(" ");
   await settle(page);
 
-  // G3 — pas trop fin : le dire ; borne dès la saisie.
+  // G3 — pas trop fin : le dire ; borne dès la saisie. OG72 (G7) : page sans fond A4, pas en cases sur la largeur
+  // (1920 unités) : 480 cases = pas de 4 unités, la borne basse ; 40 cases = pas de 48.
   await page.fill(field("spacing"), "900");
   await settle(page);
-  check((await page.inputValue(field("spacing"))) === "400", "G3 : 900 ramené à 400 dès la saisie");
-  await page.fill(field("spacing"), "2");
+  check((await page.inputValue(field("spacing"))) === "480", "G3 : 900 cases ramenées à 480 dès la saisie");
+  await page.fill(field("spacing"), "480");
   await settle(page);
   const status = (await page.textContent(field("too-fine")))?.trim();
-  check(status === TOO_FINE, `G3 : pas 2 : « ${status} » (role=status)`);
+  check(status === TOO_FINE, `G3 : 480 cases (pas 4) : « ${status} » (role=status)`);
   check((await page.getAttribute(field("too-fine"), "role")) === "status", "G3 : message lu par role=status");
   if (captures) await shot(page, "apres-trop-fin.png", await panelClip(page));
   await page.fill(field("spacing"), "40");
   await settle(page);
-  check(((await page.textContent(field("too-fine"))) ?? "").trim() === "", "G3 : pas 40 : plus de message");
+  check(((await page.textContent(field("too-fine"))) ?? "").trim() === "", "G3 : 40 cases (pas 48) : plus de message");
   if (captures) await shot(page, "apres-panneau-desktop.png");
   await page.focus(`${field("kind")} [aria-checked="true"]`);
   await page.keyboard.press("Enter");
@@ -208,6 +212,7 @@ async function after(browser, base) {
     const ipad = await open(browser, base, IPAD, 2);
     await ipad.page.keyboard.press("Control+Shift+Quote");
     await ipad.page.waitForSelector(PANEL, { state: "visible", timeout: 15000 });
+    await gridFine(ipad.page);
     await ipad.page.click(`${field("kind")} [data-choice="squares"]`);
     await settle(ipad.page);
     await shot(ipad.page, "apres-panneau-ipad-820.png");

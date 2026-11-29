@@ -19,7 +19,7 @@
           "replie": false,
           "items": [
             { "id": "pen", "kind": "tool", "tool": "pen", "label": "Stylo", "raccourci": "P" },
-            { "id": "laser", "kind": "tool", "tool": "laser", "label": "Laser" },
+            { "id": "tampon", "kind": "tool", "tool": "tampon", "label": "Laser" },
             { "id": "minuteur", "kind": "action", "action": "minuteur", "label": "Minuteur" },
             { "id": "projeter", "kind": "action", "action": "undo", "label": "Annuler (projecteur)", "requires": ["projector"] },
             { "id": "profiles", "kind": "action", "action": "profiles", "label": "Profil" }

@@ -397,6 +397,13 @@ describe("arrangeKey (OG23, déc. 24)", () => {
       expect(nudgeKey(k("ArrowLeft", { target }))).toBeNull();
     }
   });
+  it("OG90 : enterAction : Entrée seule ; refusée déjà prise (defaultPrevented), sur un <button> ou un role=button", () => {
+    expect(enterAction(k("Enter"))).toBe(true);
+    expect(enterAction(k("Enter", { defaultPrevented: true }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "button" : null) } }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "CANVAS", getAttribute: () => null } }))).toBe(true);
+  });
   it("navKey : une touche déjà traitée (defaultPrevented) ne navigue pas", () => {
     expect(navKey(k("ArrowRight", { altKey: true, defaultPrevented: true }))).toBeNull();
   });
@@ -544,5 +551,29 @@ describe("gridKey (OG69, G4 et G5 ; HE5 levée)", () => {
     const field = { tagName: "INPUT", type: "text" } as KeyLike["target"];
     expect(gridKey(k("g", { altKey: true, code: "KeyG", target: field }))).toBeNull();
     expect(gridKey(k("'", { ctrlKey: true, code: "Quote", target: field }))).toBeNull();
+  });
+});
+
+describe("OH12 : touches des outils de classe", () => {
+  const kl = (key: string, m: { ctrl?: boolean; meta?: boolean; shift?: boolean; alt?: boolean } = {}): KeyLike => ({
+    key, code: "", ctrlKey: m.ctrl ?? false, metaKey: m.meta ?? false, shiftKey: m.shift ?? false, altKey: m.alt ?? false, isComposing: false, target: null,
+  });
+  it("K choisit le pointeur laser", () => {
+    expect(toolKey(kl("k"))).toBe("laser");
+    expect(toolKey(kl("K"))).toBe("laser");
+    expect(toolKey(kl("k", { ctrl: true }))).toBeNull();
+  });
+  it("Ctrl+Maj+O et Cmd+Maj+O : Outils de classe", () => {
+    expect(appShortcut(kl("O", { ctrl: true, shift: true }))).toBe("class-tools");
+    expect(appShortcut(kl("o", { meta: true, shift: true }))).toBe("class-tools");
+    expect(appShortcut(kl("o", { ctrl: true }))).toBeNull();
+  });
+  it("Ctrl+Maj+Entrée et Cmd+Maj+Entrée : Présenter", () => {
+    expect(appShortcut(kl("Enter", { ctrl: true, shift: true }))).toBe("present");
+    expect(appShortcut(kl("Enter", { meta: true, shift: true }))).toBe("present");
+    expect(appShortcut(kl("Enter", { ctrl: true }))).toBeNull();
+  });
+  it("jamais dans un champ", () => {
+    expect(appShortcut({ ...kl("o", { ctrl: true, shift: true }), target: { tagName: "INPUT", type: "text" } } as never)).toBeNull();
   });
 });

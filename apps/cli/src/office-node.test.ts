@@ -104,20 +104,22 @@ describe("Ctrl-C, faux binaire (cli-lot4, D79)", () => {
     const dir = tmpDir();
     const mark = join(dir, "lance");
     const bin = fakeBinary(dir, { check: 0, convert: `echo go > '${mark}'\nexec sleep 30` });
+    // OH39 : tmpdir propre au test, sinon un `roomboard-office-*` de office.test.ts (autre worker) compte comme reste.
+    vi.stubEnv("TMPDIR", dir);
     const temp = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith("roomboard-office-"));
-    const before = new Set(temp());
     const leftAtCall: string[][] = [];
     const onInterrupt = vi.fn(() => {
-      leftAtCall.push(temp().filter((n) => !before.has(n)));
+      leftAtCall.push(temp());
     });
     const pending = convertOfficeFile(join(dir, "x.docx"), { ROOMBOARD_OFFICE: bin }, onInterrupt).catch((e: unknown) => e);
     for (let i = 0; i < 100 && !existsSync(mark); i++) await new Promise((r) => setTimeout(r, 50));
     expect(existsSync(mark), "faux binaire jamais lancé").toBe(true);
+    expect(temp(), "dossier mkdtemp créé sous le TMPDIR du test").toHaveLength(1);
     process.emit("SIGINT");
     expect(await pending).toEqual(new OfficeConvertError("interrupted"));
     expect(onInterrupt).toHaveBeenCalledWith("SIGINT", 130);
     expect(leftAtCall).toEqual([[]]);
-    expect(temp().filter((n) => !before.has(n))).toEqual([]);
+    expect(temp()).toEqual([]);
   });
 });
 

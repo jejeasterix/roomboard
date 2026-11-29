@@ -164,6 +164,13 @@ pub enum Command {
         backdrop: Option<BackdropInput>,
         grid: Option<GridInput>,
     },
+    /// OG72 (G10) : grille de N pages en une étape, couleur et fond de chaque page gardés ; `new_pages` : elle devient
+    /// aussi la grille des pages neuves du document (`meta.grid`, reprise par `AddPage`). Même grille : aucune étape.
+    ApplyGrid {
+        pages: Vec<String>,
+        grid: Option<GridInput>,
+        new_pages: bool,
+    },
     /// Tableau (U32, C10a, T3) : `cols` × `rows` (1 à 64), colonnes et lignes à la taille donnée ; coin en (x, y).
     AddTable {
         page: String,
@@ -982,6 +989,11 @@ impl Document {
                 backdrop,
                 grid,
             } => self.cmd_apply_background(&pages, &color, backdrop.as_ref(), grid.as_ref()),
+            Command::ApplyGrid {
+                pages,
+                grid,
+                new_pages,
+            } => self.cmd_apply_grid(&pages, grid.as_ref(), new_pages),
             Command::AddTable {
                 page,
                 x,
@@ -1791,9 +1803,18 @@ impl Document {
             }
             None => self.page_count(),
         };
+        // OG72 (G10) : une page neuve reçoit la grille des pages neuves (`meta.grid`), dans la même étape.
         let id = {
+            let meta = self.meta_ref().clone();
             let mut txn = self.transact_local();
-            insert_page(self.pages_ref(), &mut txn, index, mode)
+            let grid = grid::read(&txn, &meta);
+            let id = insert_page(self.pages_ref(), &mut txn, index, mode);
+            if let Some(g) = grid {
+                if let Some(yrs::Out::YMap(m)) = self.pages_ref().get(&txn, index) {
+                    grid::write(&mut txn, &m, Some(&g));
+                }
+            }
+            id
         };
         Ok(self.done(Change {
             pages: vec![id],

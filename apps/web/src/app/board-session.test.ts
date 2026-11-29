@@ -449,6 +449,14 @@ describe("createBoardSession (T93)", () => {
     expect(s.engine.panHeld()).toBe(false);
   });
 
+  it("T9 (M1, #21) : deactivate efface ce qui s'efface seul (laser, encre éphémère)", async () => {
+    const s = await createBoardSession(fakeCore.blank(), shared);
+    s.activate();
+    const clear = vi.spyOn(s.engine, "clearFading");
+    s.deactivate();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   it("activate ajuste la taille par la case CSS de la scène (clientWidth, clientHeight), pas la fenêtre", async () => {
     const s = await createBoardSession(fakeCore.blank(), shared);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });

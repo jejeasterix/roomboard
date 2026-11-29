@@ -24,6 +24,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("escape", "Édition", "Désélectionner", "Échap"),
   s("link", "Édition", "Lien", "Ctrl+K"),
   s("line-edit", "Édition", "Modifier les points", "Ctrl+Entrée"),
+  // OG90 : Entrée sur un seul texte sélectionné ouvre sa saisie, l'équivalent clavier du double-clic (engine.ts, `key`).
+  s("text-edit", "Édition", "Modifier le texte", "Entrée"),
   // Fusion OG12 × OG23 : Alt+Maj+flèche sert aussi « Aligner » (align-*, plus bas). Le geste contextuel prime dans son
   // contexte (engine.ts, `key`) : un rectangle ou une ellipse seul, ou une séance « Modifier les points », va à OG12 ;
   // hors de ces contextes (au moins deux unités), Aligner.
@@ -92,7 +94,16 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   ...TOOL_ROWS.flatMap(([id, label, letter, digit]) => [s(`tool-${id}`, "Outils", label, letter), s(`tool-${id}-num`, "Outils", `${label} (chiffre)`, digit)]),
   s("tool-trace-num", "Outils", "Tracé sur grille (chiffre)", "9"),
   s("tool-hand", "Outils", "Main", "H"),
+  // OH12 (#35) : outils de classe, pointeur laser, stylo éphémère ; groupe « Présenter » (touches de present.ts).
+  s("class-tools", "Outils", "Outils de classe", "Ctrl+Maj+O"),
+  s("tool-laser", "Outils", "Pointeur laser", "K"),
+  s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
+  s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
+  s("present-next", "Présenter", "Page suivante", "→, ↓, Espace, Pg suiv"),
+  s("present-prev", "Présenter", "Page précédente", "←, ↑, Pg préc"),
+  s("present-bar", "Présenter", "Petite barre", "Tab"),
+  s("present-exit", "Présenter", "Quitter la présentation", "Échap"),
 ]);
 const MAC: ReadonlyArray<readonly [string, string]> = [["Ctrl+", "⌘"], ["Maj+", "⇧"], ["Alt+", "⌥"]];
 export function shortcutText(id: string, mac: boolean): string | null {

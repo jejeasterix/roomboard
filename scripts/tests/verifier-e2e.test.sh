@@ -43,6 +43,8 @@ grep -q "scripts/essais/restes-personnalisation-1-navigateur.mjs" scripts/verifi
 grep -q "scripts/essais/gomme-trait-epais-navigateur.mjs" scripts/verifier.sh || ko "gomme-trait-epais-navigateur absent de verifier.sh"
 # OG39 panneau Réglages au design des îlots : ligne à part, comme OG20.
 grep -q "scripts/essais/reglages-design-navigateur.mjs" scripts/verifier.sh || ko "reglages-design-navigateur absent de verifier.sh"
+# OG90 (imports, lot 5) : ligne à part, comme les réglages de design.
+grep -q "scripts/essais/imports-lot5-navigateur.mjs" scripts/verifier.sh || ko "imports-lot5-navigateur absent de verifier.sh"
 # OG23 personnalisation-2-retours : ligne à part, comme OG20.
 grep -q "scripts/essais/personnalisation-2-retours-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-2-retours-navigateur absent de verifier.sh"
 # OG25 gomme automatique à la paume : ligne à part, comme OG20.
@@ -69,5 +71,7 @@ grep -q "scripts/essais/outils-excalidraw-2b-navigateur.mjs" scripts/verifier.sh
 awk '/essais\/cli-essai\.mjs/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' "${VERIFIER:-scripts/verifier.sh}" >&2 || ko "cli-essai est lancé dans le bloc --e2e"
 # cli-partage (D10) : 3 workers vitest par processus sauf valeur donnée ; « :- » traite aussi la chaîne vide.
 grep -qF 'VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test' scripts/verifier.sh || ko "VITEST_MAX_WORKERS=3 par défaut absent de verifier.sh"
+# OG72 (G6 à G10) : ligne à part, à la suite de l'essai du lot 1 de la grille.
+grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "grille-ecole-navigateur absent de verifier.sh"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"

@@ -315,10 +315,13 @@ async function scenario(page, url, { captures }) {
   await page.keyboard.press("Escape");
   await fr();
   check((await attr("data-table-linked")) === "1", `S12 : après Désombrer, la case redevient normale : l'étiquette y loge (data-table-linked=${await attr("data-table-linked")})`);
-  // Étiquette d'essai retirée (elle recouvrirait « secret » dans les captures suivantes).
+  // Étiquette d'essai retirée (elle recouvrirait « secret » dans les captures suivantes). Logée, elle se cale au coin haut
+  // gauche de la case, et sa largeur suit la police (OH39) : clic près du coin, pas au centre.
   await page.click(item("select"));
   await fr();
-  await mouse.click(...c12(0, 0));
+  await mouse.click(...screen(c, origin[0] + RX2 + 20, origin[1] + 20));
+  const sel12 = await attr("data-selection");
+  check(sel12 === "1", `S12 : un clic dans l'étiquette logée ne prend qu'elle (data-selection=${sel12})`);
   await page.keyboard.press("Delete");
   await fr();
   await page.click(item("table"));
@@ -361,13 +364,13 @@ async function scenario(page, url, { captures }) {
   await fr();
   check((await attr("data-table-column")) === "Nombre|9|10|100", "S13 : Ctrl+Z annule le tri du bouton en une étape");
 
-  // S14 (D21, DS5) : 2 × 3 à en-tête « Mammifères », colonne 0 acceptant « chat, chien » ; « chat » loge, « truite » revient.
+  // S14 (D21, DS5) : 2 × 3 à en-tête « Mammifères marins », colonne 0 acceptant « chat, chien » ; « chat » loge, « truite » revient.
   const c14top = await newTable(RX2, 560, 2, 3);
-  await typeIn(c14top(0, 0), "Mammifères");
+  await typeIn(c14top(0, 0), "Mammifères marins");
   await page.keyboard.press("Alt+KeyE");
   await fr();
-  // OG79 (HS9) : « Mammifères » en gras ne tient pas sur une ligne : l'en-tête fait grandir la ligne 0 ; les lignes du
-  // dessous descendent d'autant (hauteur du tableau lue à la Sélection, moins les deux lignes de 64).
+  // OG79 (HS9) : « Mammifères marins » en gras ne tient pas sur une ligne : l'en-tête fait grandir la ligne 0 ; les lignes
+  // du dessous descendent d'autant (hauteur du tableau lue à la Sélection, moins les deux lignes de 64). Le gras seul : table.test.ts.
   await page.click(item("select"));
   await fr();
   await mouse.click(...screen(c, origin[0] + RX2, origin[1] + 560 + ROW / 2));
@@ -377,7 +380,7 @@ async function scenario(page, url, { captures }) {
   await page.click(item("table"));
   await fr();
   const grown14 = ty1 - ty0 - 3 * ROW;
-  check(grown14 > 0, `S14 (HS9) : En-tête : la ligne 0 grandit pour « Mammifères » en gras (+${Math.round(grown14)})`);
+  check(grown14 > 0, `S14 (HS9) : En-tête : la ligne 0 grandit pour « Mammifères marins » en gras (+${Math.round(grown14)})`);
   const c14 = (row, col) => {
     const p = c14top(row, col);
     return row === 0 ? p : [p[0], p[1] + grown14 * c.zoom];

@@ -5,6 +5,7 @@
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
+import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
@@ -113,6 +114,8 @@ export interface ToolFactories {
   table?(ctx: ToolContext, style: () => TextStyle): TableTool;
   /** Outil Pot (C6a, D15) ; `color` lue au relâché ; absent : outil inerte. */
   fill?(ctx: ToolContext, color: () => string | null, tolerance: () => number): GestureTool;
+  /** OH12 : pointeur laser ; absent (annotation du bureau, tests) : outil inerte. */
+  laser?(ctx: ToolContext): GestureTool;
   /** OG71 : outil Tracé sur grille (style courant des formes, D7) ; absent : outil inerte. */
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
 }
@@ -134,6 +137,8 @@ export interface EngineDeps {
   /** T18 (déc. 38) : ouverture d'un lien (`ShellPort.openLink`), appelée seulement au relâché d'un toucher du badge avec
    *  l'outil Sélection ; absent : rien ne s'ouvre. */
   readonly openLink?: (url: string) => void;
+  /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
+  readonly ephemeralInk?: boolean;
 }
 
 /**
@@ -374,6 +379,8 @@ export interface Engine {
   onState(cb: (s: EngineState) => void): () => void;
   onLiveDrawn(cb: (now: number) => void): () => void;
   frameDurations(): number[];
+  /** T9 (M1, #21) : onglet quitté : le laser et l'encre éphémère disparaissent aussitôt. */
+  clearFading(): void;
   dispose(): void;
 }
 
@@ -437,6 +444,7 @@ function inertText(): TextTool {
     format() {},
     formatState: () => null,
     formatChanged() {},
+    edit: () => false,
   };
 }
 
@@ -452,6 +460,9 @@ export function createEngine(deps: EngineDeps): Engine {
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
   let camera: Camera = IDENTITY;
+  /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
+  const fading = createFadingInk();
+  let wake: ReturnType<typeof setTimeout> | null = null; // T9 (I1) : réveil unique de la boucle (`armWake`)
   /** « Ajuster la page » : selon la disposition de la page montrée ; en Infini, contenu ∪ fond. */
   const fitTop = (): number => deps.fitTop?.() ?? 16;
   const fit = (w: number, h: number): Camera => {
@@ -698,6 +709,32 @@ export function createEngine(deps: EngineDeps): Engine {
     return true;
   }
 
+  /** OG90 : sélection d'avant la saisie ouverte depuis l'outil Sélection (double-clic, Entrée), rendue à la validation
+   *  (un texte groupé rend son groupe) ; null : aucune saisie ouverte ainsi. */
+  let textFromSelect: readonly string[] | null = null;
+
+  /** OG90 : ouvre l'édition du texte `id` par l'outil Texte, comme un clic de cet outil ; false : pas un texte de la page. */
+  function enterTextEdit(id: string): boolean {
+    const v = doc.element(id);
+    if (v?.kind !== "text" || !doc.elementIds(pageId).includes(id) || textTool.editing() !== null) return false;
+    const before = selectTool.selection();
+    engine.setTool("text");
+    if (!textTool.edit(id)) return false;
+    textFromSelect = before.includes(id) ? [...before] : [id];
+    return true;
+  }
+
+  /** OG90 : la saisie ouverte par `enterTextEdit` est validée : outil Sélection, la sélection d'avant (ce qui en reste). */
+  function backFromText(): void {
+    const ids = textFromSelect;
+    if (ids === null || tool !== "text" || textTool.editing() !== null) return;
+    textFromSelect = null;
+    engine.setTool("select");
+    const present = new Set(doc.elementIds(pageId));
+    selectTool.setSelection(ids.filter((x) => present.has(x)));
+    requestScene();
+  }
+
   /** OG12 (n° 21) : entre dans « Modifier les points » pour `id` (ligne ou flèche non coudée), sélection = `id`. */
   function enterLineEdit(id: string): boolean {
     let v = doc.element(id);
@@ -744,7 +781,10 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Montre une page : gestes abandonnés, caméra de la page quittée gardée (D17, HL3b-7), ajustée si jamais vue. */
   function switchTo(id: string): void {
     closeAll("abort");
+    // OG90 : page quittée pendant une saisie ouverte depuis Sélection : retour à Sélection, rien de l'ancienne page sélectionné.
+    if (textFromSelect !== null) textFromSelect = [];
     leaveAll("page");
+    clearFading(); // OH12 (#21) : rien de ce qui s'efface ne suit sur l'autre page
     lineEditor?.leave?.("page");
     lineEditor = null;
     stopPreview();
@@ -939,15 +979,20 @@ export function createEngine(deps: EngineDeps): Engine {
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
-    stateChanged: () => emit(),
+    stateChanged: () => {
+      backFromText();
+      emit();
+    },
     duplicate: (ids, dx, dy, strip) => engine.duplicate(ids, dx, dy, strip),
     ctrl: () => ctrlHeld,
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
+    now: () => deps.frames.now(),
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
-    editText: (id) => void editShapeText(id),
+    // OG90 : un texte ; OG33 : le texte d'une forme.
+    editText: (id) => void (enterTextEdit(id) || editShapeText(id)),
     labelDone: (id) => {
       engine.setTool("select");
       selectTool.setSelection([id]);
@@ -955,6 +1000,9 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
     },
   };
+  /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
+  const fadingCtx: ToolContext = { ...ctx, fading };
+  const penCtx: ToolContext = deps.ephemeralInk === true ? fadingCtx : ctx;
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
   const traceTool: TraceTool = deps.tools.trace?.(ctx, () => item) ?? inertTrace();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
@@ -974,7 +1022,7 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   const shapeTool = (k: ShapeKind): GestureTool => deps.tools.shape?.(ctx, k, () => item) ?? inertTool();
   const tools: Record<DrawTool, GestureTool> = {
-    pen: deps.tools.pen(ctx, () => item),
+    pen: deps.tools.pen(penCtx, () => item),
     eraser: deps.tools.eraser(ctx),
     select: selectTool,
     rect: shapeTool("rect"),
@@ -986,6 +1034,7 @@ export function createEngine(deps: EngineDeps): Engine {
     table: tableTool,
     text: textTool,
     fill: deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertTool(),
+    laser: deps.tools.laser?.(fadingCtx) ?? inertTool(),
     trace: traceTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
@@ -1034,15 +1083,40 @@ export function createEngine(deps: EngineDeps): Engine {
       lastOverlay = key;
     }
     const opacity = parts.find((p) => p.opacity !== undefined && p.strokes.length > 0)?.opacity;
+    // OH12 (G6) : un seul `fading.live` par image ; module vide, rien de concaténé.
+    const fadingViews = fading.live(now, camera.zoom);
+    const live = parts.flatMap((p) => p.strokes);
     renderer.drawLive(
-      { strokes: parts.flatMap((p) => p.strokes), erasers: parts.flatMap((p) => p.erasers), ...(opacity !== undefined ? { opacity } : {}) },
+      { strokes: fadingViews.length === 0 ? live : [...live, ...fadingViews], erasers: parts.flatMap((p) => p.erasers), ...(opacity !== undefined ? { opacity } : {}) },
       camera,
     );
     for (const cb of drawnListeners) cb(now);
-    if (!toolList.some((t) => t.active()) && lineEditor?.active() !== true && imageEdit?.gesture.active() !== true && orbit?.gesture.active() !== true) loop.stop();
+    if (!toolList.some((t) => t.active()) && lineEditor?.active() !== true && imageEdit?.gesture.active() !== true && orbit?.gesture.active() !== true && !fading.active(now)) {
+      loop.stop();
+      armWake(now);
+    }
   }
 
   const loop = createFrameLoop(deps.frames, frame, ENGINE_FRAME_HISTORY);
+  // T9 (I1) : boucle arrêtée pendant l'attente d'une encre éphémère (3, 10, 30 s) ; un réveil unique la relance au début
+  // du fondu. Annulé quand ce qui s'efface est effacé (page, onglet) et à `dispose`.
+  function cancelWake(): void {
+    if (wake !== null) clearTimeout(wake);
+    wake = null;
+  }
+  function armWake(now: number): void {
+    cancelWake();
+    const at = fading.wakeAt();
+    if (at === null) return;
+    wake = setTimeout(() => {
+      wake = null;
+      loop.start();
+    }, Math.max(0, at - now));
+  }
+  function clearFading(): void {
+    fading.clear();
+    cancelWake();
+  }
 
   /** Exécute un geste ; `emit()` si la sélection a changé, ou toujours pour l'éditeur de points (OG12 C3 : ses points
    *  choisis changent sans toucher la sélection, et le relâché d'un glisser émet avant de choisir le point tiré). */
@@ -1150,6 +1224,10 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const sink: GestureSink = {
     begin(pointerId, t, samples, pointerType) {
+      // OH12 (#20) : tout début de geste, quel que soit l'outil, lance le fondu des encres « au trait suivant ».
+      const now = deps.frames.now();
+      fading.nextStroke(now);
+      if (fading.active(now)) loop.start();
       lastDeleted = null;
       // OG23 (T8) : pipette armée, un toucher unique lit la couleur et ne va à aucun outil (ni sélection, ni orbite).
       if (pickDone !== null) {
@@ -1189,6 +1267,8 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     extend(pointerId, samples, predicted) {
       owner.get(pointerId)?.extend(pointerId, samples, predicted);
+      // OH12 : laser tenu immobile, la boucle s'est arrêtée (traînée éteinte) ; un point nouveau la relance.
+      if (fading.active(deps.frames.now())) loop.start();
     },
     close(pointerId, how) {
       const g = owner.get(pointerId);
@@ -1281,6 +1361,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view,
     tool: () => tool,
     setTool(t) {
+      textFromSelect = null;
       if (t !== "select") exitLineEdit();
       if (t !== tool) {
         leaveAll("tool");
@@ -1491,10 +1572,11 @@ export function createEngine(deps: EngineDeps): Engine {
         exitLineEdit();
         return true;
       }
-      // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte.
-      if (enterAction(e) && lineEditor === null && tool === "select" && (imageEdit === null || imageEdit.mode() === "idle")) {
+      // OG33 (choix 9) : Entrée sur une forme seule choisie ouvre son texte ; OG90 : sur un texte seul, sa saisie (l'équivalent
+      // clavier du double-clic).
+      if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
-        if (sel.length === 1 && editShapeText(sel[0]!)) return true;
+        if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!))) return true;
       }
       const dir = linkedKey(e);
       if (dir !== null) return engine.addLinked(dir);
@@ -1596,6 +1678,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     removePage() {
       leaveAll("page"); // texte ouvert validé sur la page encore présente, sélection vidée
+      fading.clear(); // OH12 (#21)
       return run({ type: "RemovePage", page: pageId }) !== null;
     },
     nextPage() {
@@ -1861,7 +1944,12 @@ export function createEngine(deps: EngineDeps): Engine {
       };
     },
     frameDurations: () => loop.durations(),
+    clearFading() {
+      clearFading();
+      requestScene(); // une image de plus : la couche vive se vide
+    },
     dispose() {
+      clearFading();
       lineEditor = null;
       imageEdit?.close();
       orbit?.close();

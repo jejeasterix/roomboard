@@ -30,6 +30,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "prev": [["path", { d: "m15 18-6-6 6-6" }]],
   "next": [["path", { d: "m9 18 6-6-6-6" }]],
   "plus": [["path", { d: "M5 12h14" }], ["path", { d: "M12 5v14" }]],
+  // Lucide minus (ISC), trait horizontal de plus : bouton − du pas de la grille (OG72, G7).
+  "minus": [["path", { d: "M5 12h14" }]],
   // Lucide link (ISC), T18 : lien d'un élément (bouton Lien, éditeur ; le badge du canvas reprend les mêmes tracés)
   // Lucide external-link (ISC), T39 : « Ouvrir le lien » de l'éditeur de lien
   "external-link": [["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }], ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]],
@@ -208,6 +210,12 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "scan": [["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }], ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }], ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }], ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }]],
   "sun": [["circle", { cx: "12", cy: "12", r: "4" }], ["path", { d: "M12 2v2" }], ["path", { d: "M12 20v2" }], ["path", { d: "m4.93 4.93 1.41 1.41" }], ["path", { d: "m17.66 17.66 1.41 1.41" }], ["path", { d: "M2 12h2" }], ["path", { d: "M20 12h2" }], ["path", { d: "m6.34 17.66-1.41 1.41" }], ["path", { d: "m19.07 4.93-1.41 1.41" }]],
   "contrast": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 18a6 6 0 0 0 0-12v12z" }]],
+  // OH12 (Lucide @7981a0798a, lus par gh api) : boîte « Outils de classe », pointeur laser, Présenter.
+  "toolbox": [["path", { d: "M16 12v4" }], ["path", { d: "M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2" }], ["path", { d: "M17 6a2 2 0 011.414.586l3 3A2 2 0 0122 11v8a2 2 0 01-2 2H4a2 2 0 01-2-2v-8a2 2 0 01.586-1.414l3-3A2 2 0 017 6z" }], ["path", { d: "M2 14h20" }], ["path", { d: "M8 12v4" }]],
+  "wand-sparkles": [["path", { d: "m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72" }], ["path", { d: "m14 7 3 3" }], ["path", { d: "M5 6v4" }], ["path", { d: "M19 14v4" }], ["path", { d: "M10 2v2" }], ["path", { d: "M7 8H3" }], ["path", { d: "M21 16h-4" }], ["path", { d: "M11 3H9" }]],
+  "presentation": [["path", { d: "M2 3h20" }], ["path", { d: "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" }], ["path", { d: "m7 21 5-5 5 5" }]],
+  // OH12 (#36) : dessinée pour RoomBoard — tracé `pen` de Lucide et trois tirets décroissants (l'encre qui s'efface).
+  "pen-fade": [["path", { d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" }], ["path", { d: "m15 5 4 4" }], ["path", { d: "M12 21h4" }], ["path", { d: "M18 21h2" }], ["path", { d: "M21.5 21h.5" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
 });
 
@@ -226,6 +234,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   text: "text",
   table: "table",
   fill: "fill",
+  laser: "wand-sparkles",
 });
 
 /** Action → icône (§ 2 bis) ; l'icône d'état (`ItemState.icon`) passe avant (L1-3). */
@@ -255,6 +264,9 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   profiles: "profile",
   grid: "grid",
   "grid-toggle": "grid",
+  "class-tools": "toolbox",
+  "ephemeral-pen": "pen-fade",
+  present: "presentation",
   library: "library",
   backgrounds: "wallpaper",
   "desktop-annotation": "annotate",
