@@ -92,6 +92,9 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
       return () => listeners.delete(cb);
     }),
     setTool: vi.fn(),
+    camera: vi.fn(() => ({ zoom: 1, tx: 0, ty: 0 })),
+    onCamera: vi.fn(() => () => undefined),
+    selectionKeepOut: vi.fn(() => []),
     undo: vi.fn(),
     redo: vi.fn(),
     addPage: vi.fn(),
@@ -115,7 +118,6 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     // OG69 (G3, G5).
     gridTooFine: vi.fn(() => false),
     toggleMagnet: vi.fn(() => true),
-    onCamera: vi.fn(() => () => undefined),
     run: vi.fn(() => ({ pages: ["p"], ids: [], removed: [], full: false, version: 1 })),
   };
   const mediaListeners = new Set<() => void>();
@@ -645,14 +647,17 @@ describe("App — focus de la scène (OG73 T7, D40)", () => {
 });
 
 describe("App — focus du mode Axe (OG73 T15, D40)", () => {
+  const BOUNDS = { x0: 100, y0: 100, x1: 200, y1: 200 };
   it("OG73 T15 (D40) : Symétrique au clavier (Entrée) : focus sur la scène ; mirroring retombé sans écriture : focus rendu au bouton", () => {
     const { container, stages, tab, workspace } = renderApp();
     document.body.append(stages);
     vi.mocked(workspace.selection).mockImplementation((a) => {
       if (a === "mirror") tab.emit({ mirroring: true });
     });
-    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true });
-    const b = container.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, selectionBounds: BOUNDS });
+    // OG41 : Symétrique vit dans la barre d'objet (dans main.rb-stages), plus dans la rangée de la barre d'outils.
+    expect(container.querySelector('[data-toolbar] [data-selection-action="mirror"]')).toBeNull();
+    const b = stages.querySelector<HTMLButtonElement>('[data-object-bar] [data-selection-action="mirror"]')!;
     b.focus();
     click(b);
     expect(workspace.selection).toHaveBeenCalledWith("mirror");
@@ -661,14 +666,36 @@ describe("App — focus du mode Axe (OG73 T15, D40)", () => {
     expect(document.activeElement).toBe(b);
     stages.remove();
   });
+  it("OG73 (OG41) : barre d'objet cachée pendant un geste dans la scène quand le mode Axe se ferme : le focus reste à la scène", () => {
+    const { stages, tab, workspace } = renderApp();
+    document.body.append(stages);
+    vi.mocked(workspace.selection).mockImplementation((a) => {
+      if (a === "mirror") tab.emit({ mirroring: true });
+    });
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, selectionBounds: BOUNDS });
+    const bar = stages.querySelector<HTMLElement>("[data-object-bar]")!;
+    const b = bar.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    b.focus();
+    click(b);
+    expect(document.activeElement).toBe(stages);
+    // Scène factice de `fakeTab` (`board.stage`), celle que la barre d'objet écoute (`stage` de ObjectBar, App.tsx).
+    const stage = (tab as unknown as { session: { board: { stage: HTMLElement } } }).session.board.stage;
+    expect(stage).not.toBeNull();
+    stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7 }));
+    expect(bar.hidden).toBe(true);
+    tab.emit({ mirroring: false });
+    expect(document.activeElement).toBe(stages);
+    stages.remove();
+  });
   it("OG73 T21 : symétrique écrite (version changée) : le focus reste sur la scène, les flèches bougent la copie", () => {
     const { container, stages, tab, workspace } = renderApp();
     document.body.append(stages);
     vi.mocked(workspace.selection).mockImplementation((a) => {
       if (a === "mirror") tab.emit({ mirroring: true });
     });
-    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, version: 3 });
-    const b = container.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true, version: 3, selectionBounds: BOUNDS });
+    expect(container.querySelector('[data-toolbar] [data-selection-action="mirror"]')).toBeNull();
+    const b = stages.querySelector<HTMLButtonElement>('[data-object-bar] [data-selection-action="mirror"]')!;
     b.focus();
     click(b);
     expect(document.activeElement).toBe(stages);
@@ -1794,3 +1821,36 @@ describe("Aide : focus rendu et Échap (T39)", () => {
     expect(seen).toHaveBeenCalledTimes(1);
   });
 });
+
+
+describe("OG41 : barre d'objet montée", () => {
+  const sel = { tool: "select", selection: ["a"], selectionUnits: 1, selectionBounds: { x0: 100, y0: 100, x1: 200, y1: 200 } };
+  it("barre d'objet montée dans main.rb-stages, hors des barres ; Dupliquer relayé (D18, D22)", () => {
+    const { stages, workspace } = renderApp({ tab: fakeTab("Sans titre.roomboard", sel) });
+    const bar = stages.querySelector<HTMLElement>("[data-object-bar]");
+    expect(bar).not.toBeNull();
+    expect(bar!.hidden).toBe(false);
+    expect(bar!.closest("[data-toolbar]")).toBeNull();
+    bar!.querySelector<HTMLButtonElement>('[data-selection-action="duplicate"]')!.click();
+    expect(workspace.selection).toHaveBeenCalledWith("duplicate");
+  });
+  it("barre d'objet cachée pendant « Modifier les points » (Suppr y retire des points, OG33), revenue après", () => {
+    const tab = fakeTab("Sans titre.roomboard", sel);
+    const { stages } = renderApp({ tab });
+    const bar = stages.querySelector<HTMLElement>("[data-object-bar]")!;
+    tab.emit({ lineEditing: "a" });
+    expect(bar.hidden).toBe(true);
+    tab.emit({ lineEditing: null });
+    expect(bar.hidden).toBe(false);
+  });
+  it("barre d'objet cachée avec l'outil Gomme, sans sélection ou en annotation", () => {
+    const tab = fakeTab("Sans titre.roomboard", sel);
+    const { stages } = renderApp({ tab });
+    const bar = stages.querySelector<HTMLElement>("[data-object-bar]")!;
+    tab.emit({ tool: "eraser" });
+    expect(bar.hidden).toBe(true);
+    tab.emit({ tool: "select", selection: [], selectionBounds: null });
+    expect(bar.hidden).toBe(true);
+  });
+});
+

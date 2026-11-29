@@ -861,6 +861,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         export: () => void ws.exportSelection(),
         mirror: () => void engine.mirrorSelection(),
         hide: () => void engine.setSelectionHidden(engine.state().selectionHidden !== true),
+        duplicate: () => void engine.duplicateSelection(),
+        delete: () => void engine.deleteSelection(),
       };
       actions[a]();
     },

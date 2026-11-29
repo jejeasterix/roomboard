@@ -11,8 +11,8 @@ export interface GridGesture { readonly id: string; readonly label: string; read
 export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
   Object.freeze({ id: "fill-cells", label: "Colorier des cases", touch: "Pot sur la grille, aimant allumé : toucher ou glisser sur les cases", keys: "Flèches pour choisir la case, puis Espace" }),
   Object.freeze({ id: "drag-copy", label: "Copier en glissant", touch: "Sélection : appui long sur un dessin, puis glisser", keys: "Ctrl+D, puis les flèches (une case par appui)" }),
-  Object.freeze({ id: "mirror", label: "Symétrique", touch: "Choisir le dessin, toucher « Symétrique », puis une ligne de la grille", keys: "Tab jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
-  Object.freeze({ id: "hide", label: "Cacher", touch: "Toucher « Cacher », puis « Montrer »", keys: "Tab jusqu'au bouton, Entrée" }),
+  Object.freeze({ id: "mirror", label: "Symétrique", touch: "Choisir le dessin, toucher « Symétrique » dans la barre de l'élément, puis une ligne de la grille", keys: "Maj+F10, flèches jusqu'à « Symétrique », Entrée, flèches, Entrée" }),
+  Object.freeze({ id: "hide", label: "Cacher", touch: "Toucher « Cacher » dans la barre de l'élément, puis « Montrer »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" }),
 ]);
 export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-new", "Fichier", "Nouveau", "Ctrl+N"),
@@ -32,6 +32,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("escape", "Édition", "Désélectionner", "Échap"),
   s("link", "Édition", "Lien", "Ctrl+K"),
   s("line-edit", "Édition", "Modifier les points", "Ctrl+Entrée"),
+  s("object-bar", "Édition", "Barre de l'élément", "Maj+F10, Menu"),
   // OG90 : Entrée sur un seul texte sélectionné ouvre sa saisie, l'équivalent clavier du double-clic (engine.ts, `key`).
   s("text-edit", "Édition", "Modifier le texte", "Entrée"),
   // Fusion OG12 × OG23 : Alt+Maj+flèche sert aussi « Aligner » (align-*, plus bas). Le geste contextuel prime dans son
