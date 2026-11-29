@@ -543,7 +543,7 @@ describe("zone de saisie riche (C7b)", () => {
     editor.open(withText([plain("H")]), IDENTITY);
     caret(zone, 1);
     expect(fire(zone, key("=", { ctrlKey: true })).defaultPrevented).toBe(true);
-    expect(editor.formatState().script).toBe("sub");
+    expect(editor.formatState()?.script).toBe("sub");
     typeIn(zone, "2");
     selectionChange();
     expect(editor.spans()).toEqual([plain("H"), { text: "2", attrs: { script: "sub" } }]);

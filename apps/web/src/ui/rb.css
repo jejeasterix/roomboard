@@ -521,6 +521,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-format[data-format="bold"] { font-weight: 700; }
 .rb-format[data-format="italic"] { font-style: italic; }
 .rb-format[data-format="underline"] { text-decoration: underline; }
+.rb-format[data-format="super"], .rb-format[data-format="sub"] { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
 /* Boutons contextuels resserrés (rangées Tableau et Format) : outil Tableau actif, les deux rangées tiennent avec la
    barre de base sur trois lignes et la scène garde 640 px en 1280 × 900 (HC10-15). Hauteur et largeur minimales inchangées. */
 .rb-bar [data-table-action], .rb-bar [data-table-fill], .rb-bar .rb-format { padding: 0 calc(var(--rb-pad) / 2); }

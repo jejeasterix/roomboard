@@ -69,7 +69,7 @@ describe("séance riche (C7b)", () => {
     e.select(0, 4);
     e.format({ type: "size", size: 72 });
     e.format({ type: "color", color: "#dc2626" });
-    expect(e.state().spans).toEqual([{ text: "chat", attrs: { size: 72, color: "#dc2626", script: null } }]);
+    expect(e.state().spans).toEqual([{ text: "chat", attrs: { size: 72, color: "#dc2626" } }]);
     e.format({ type: "size", size: 36 });
     e.format({ type: "color", color: null });
     expect(e.state().spans).toEqual([plain("chat")]);
@@ -142,7 +142,7 @@ describe("séance riche (C7b)", () => {
   });
 
   it("formatState : valeurs effectives ; mixed ; taille de l'élément et « default » sans attribut (R15)", () => {
-    const e = createRichEdit([plain("Le "), { text: "chat", attrs: { bold: true, size: 72, color: "#dc2626", script: null } }], BASE);
+    const e = createRichEdit([plain("Le "), { text: "chat", attrs: { bold: true, size: 72, color: "#dc2626" } }], BASE);
     e.select(0, 2);
     expect(e.formatState()).toEqual({ bold: false, italic: false, underline: false, size: 36, color: "default", script: null });
     e.select(3, 7);
