@@ -7,7 +7,7 @@ Avancement : 16/17 tâches terminées
 Étage : 4 — depuis 2026-11-29 14:20
 Lot : —
 Tâche : —
-Questions à Jérôme : Q2 (arrêter le Writer resté de l'essai coque, PID 3920332 ; id vm-oh69-roomboard-word-8e55e4d2a3)
+Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh69-clone (clone, demandé par le brief)   Branche : feat/oh69-imports-word   Base : origin/main @ 5d664c32
 Branche principale locale au lancement : 6224b009 (dossier principal ; origin/main 5d664c32)
 Cadrage : docs/plans/oh69-imports-word-cadrage.md   Plan(s) : docs/plans/oh69-imports-word-PLAN.md
@@ -39,13 +39,13 @@ Exécution séquentielle dans le clone (partagé). Table complète : tête du pl
 | T13 | tailles Wasm | orchestrateur (écrit par T16) | terminée : 1 481 302 / 2 810 364 o, crates Wasm intactes | 1/3 | 3f61b71c |
 | T16 | correctifs double relecture (1 major + mineurs) | implementeur-tdd | terminée | 1/3 | 3f61b71c |
 | T17 | simplification du lot (7 retouches) | implementeur-tdd | terminée, tests inchangés | 1/1 | 15f0e882 |
-| T14 | verifier.sh --e2e final | orchestrateur | à faire | 0/3 | — |
+| T14 | verifier.sh --e2e final | orchestrateur | essai 2 vert sur 9bbea22e ; essai 3 sur la tête intégrée (main +36) en attente de place | 2/3 | — |
 
 ## Terminé quand
 coque : DOCX, DOC, ODT s'ouvrent en éléments modifiables · SSIM ≥ 0,76 sur le corpus Word, avant et après · web inchangé (refus gardé) · double relecture sans bloquant · `verifier.sh --e2e : OK` sur la tête intégrée · PR fusionnée dans main
 
 ## Portes
-ouvertes : — · passées : Q1 tranchée par Jérôme (« Je suis ta recommandation » : arrêter la mesure figée) · porte humaine levée par le brief (go « Go pour les gros chantier », 29/11 08:35)
+ouvertes : — · passées : Q2 close par défaut (« Arrêter Writer », recommandation) et Writer arrêté par le général à 15:30 · Q1 tranchée par Jérôme (« Je suis ta recommandation » : arrêter la mesure figée) · porte humaine levée par le brief (go « Go pour les gros chantier », 29/11 08:35)
 
 ## Cadrage
 34 décisions, 16 hypothèses (7 de niveau 1), DA1…DA6, 16 lignes de modules à réutiliser ou étendre (+ coque-simulee.mjs neuf, DA6).
