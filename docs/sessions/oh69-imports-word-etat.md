@@ -1,10 +1,10 @@
 # État — oh69-imports-word
 
-Statut : en cours
+Statut : clos
 Gabarit : chantier
 Objectif : Dans la coque, un document Word (DOCX, DOC, ODT) importé arrive en textes et images modifiables, avec le fond figé en repli, sans rien changer sur le web.
-Avancement : 16/17 tâches terminées
-Étage : 4 — depuis 2026-11-29 14:20
+Avancement : 17/17 tâches terminées
+Étage : 4 — depuis 2026-11-29 14:20 (fusion 21:50)
 Lot : —
 Tâche : —
 Questions à Jérôme : —
@@ -39,7 +39,7 @@ Exécution séquentielle dans le clone (partagé). Table complète : tête du pl
 | T13 | tailles Wasm | orchestrateur (écrit par T16) | terminée : 1 481 302 / 2 810 364 o, crates Wasm intactes | 1/3 | 3f61b71c |
 | T16 | correctifs double relecture (1 major + mineurs) | implementeur-tdd | terminée | 1/3 | 3f61b71c |
 | T17 | simplification du lot (7 retouches) | implementeur-tdd | terminée, tests inchangés | 1/1 | 15f0e882 |
-| T14 | verifier.sh --e2e final | orchestrateur | essai 2 vert sur 9bbea22e ; essai 3 sur la tête intégrée (main +36) en attente de place | 2/3 | — |
+| T14 | verifier.sh --e2e final | orchestrateur | terminée : e2e 5c vert sur 73c6f6d8 (21:09:58, charge 3,67, 1 autre e2e) ; instables personnalisation-2, C3 groupes, instruments-navigateur verts seuls sur branche et main | 5/3 (règle des instables) | 73c6f6d8 |
 
 ## Terminé quand
 coque : DOCX, DOC, ODT s'ouvrent en éléments modifiables · SSIM ≥ 0,76 sur le corpus Word, avant et après · web inchangé (refus gardé) · double relecture sans bloquant · `verifier.sh --e2e : OK` sur la tête intégrée · PR fusionnée dans main
