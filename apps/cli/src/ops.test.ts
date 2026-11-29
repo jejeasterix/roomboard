@@ -175,3 +175,12 @@ describe("SetShapeLabel (OG33)", () => {
     expect(op.kind === "command" ? op.cmd : null).toEqual({ type: "SetShapeLabel", id: "e1", label: "Bonjour" });
   });
 });
+
+describe("OH15 : SetNameLists", () => {
+  it("OH15 : SetNameLists sans liste ou mal formée : usage, avant le cœur", () => {
+    for (const bad of [{ type: "SetNameLists" }, { type: "SetNameLists", lists: "a" }, { type: "SetNameLists", lists: [{ id: "a", title: "", names: [1] }] }]) {
+      expect(codeOf(() => parseOp(bad, ctx()))).toBe("usage");
+    }
+    expect(parseOp({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice"] }] }, ctx()).kind).toBe("command");
+  });
+});
