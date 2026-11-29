@@ -4,7 +4,11 @@
 //! D38). Les noms sont des données d'élèves : aucun message ne les cite (`BadNames`).
 use std::collections::HashSet;
 
-use yrs::{Any, Array, ArrayPrelim, In, Map, MapPrelim, MapRef, Out, ReadTxn, TransactionMut};
+use yrs::types::AsPrelim;
+use yrs::{
+    Any, Array, ArrayPrelim, ArrayRef, Doc, In, Map, MapPrelim, MapRef, Out, ReadTxn, StateVector,
+    Transact, TransactionMut,
+};
 
 use crate::commands::{Change, CommandError};
 use crate::document::Document;
@@ -120,6 +124,57 @@ fn same(view: &[NameListView], input: &[NameListInput]) -> bool {
             .all(|(a, b)| a.id == b.id && a.title == b.title && a.names == b.names)
 }
 
+/// Recopie profonde de `from` dans `to`, sans la clé `skip` : clés triées, écrites une à une (ordre fixe, octets
+/// stables, D25) ; carte ou liste imbriquée recréée vide puis remplie ; le reste par `as_prelim`.
+fn copy_map<T: ReadTxn>(
+    src: &T,
+    from: &MapRef,
+    txn: &mut TransactionMut,
+    to: &MapRef,
+    skip: Option<&str>,
+) {
+    let mut entries: Vec<(String, Out)> = from
+        .iter(src)
+        .filter(|(k, _)| Some(*k) != skip)
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    for (k, v) in entries {
+        match v {
+            Out::YMap(m) => {
+                let n = to.insert(txn, k.as_str(), MapPrelim::default());
+                copy_map(src, &m, txn, &n, None);
+            }
+            Out::YArray(a) => {
+                let n = to.insert(txn, k.as_str(), ArrayPrelim::from(Vec::<In>::new()));
+                copy_array(src, &a, txn, &n);
+            }
+            other => {
+                to.insert(txn, k.as_str(), other.as_prelim(src));
+            }
+        }
+    }
+}
+
+/// Recopie profonde de `from` à la fin de `to`, dans l'ordre (mêmes règles que `copy_map`).
+fn copy_array<T: ReadTxn>(src: &T, from: &ArrayRef, txn: &mut TransactionMut, to: &ArrayRef) {
+    for v in from.iter(src) {
+        match v {
+            Out::YMap(m) => {
+                let n = to.push_back(txn, MapPrelim::default());
+                copy_map(src, &m, txn, &n, None);
+            }
+            Out::YArray(a) => {
+                let n = to.push_back(txn, ArrayPrelim::from(Vec::<In>::new()));
+                copy_array(src, &a, txn, &n);
+            }
+            other => {
+                to.push_back(txn, other.as_prelim(src));
+            }
+        }
+    }
+}
+
 impl Document {
     /// OH15 : listes de noms du tableau, dans l'ordre du document.
     pub fn name_lists(&self) -> Vec<NameListView> {
@@ -141,6 +196,30 @@ impl Document {
             write(&mut txn, self.meta_ref(), lists);
         }
         Ok(self.done(Change::default()))
+    }
+
+    /// État v1 sans `meta.nameLists` (DA-1) : un fragment ou une grille n'emporte jamais les noms. Sans liste :
+    /// `encode_v1`, octets inchangés. Avec : `Doc` neuf (client fixe, octets stables) où les trois racines sont recopiées
+    /// sans la clé ; jamais effacée d'une copie, elle y resterait en pierre tombale (clé écrite dans l'état).
+    pub(crate) fn encode_v1_without_name_lists(&self) -> Vec<u8> {
+        let has_lists = self.meta_ref().get(&self.read(), NAME_LISTS_KEY).is_some();
+        if !has_lists {
+            return self.encode_v1();
+        }
+        let src = self.read();
+        let doc = Doc::with_client_id(1);
+        let meta = doc.get_or_insert_map("meta");
+        let pages = doc.get_or_insert_array("pages");
+        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
+        let assets = doc.get_or_insert_map("assets");
+        {
+            let mut t = doc.transact_mut();
+            copy_map(&src, self.meta_ref(), &mut t, &meta, Some(NAME_LISTS_KEY));
+            copy_array(&src, self.pages_ref(), &mut t, &pages);
+            copy_map(&src, self.assets_ref(), &mut t, &assets, None);
+        }
+        let txn = doc.transact();
+        txn.encode_state_as_update_v1(&StateVector::default())
     }
 }
 
