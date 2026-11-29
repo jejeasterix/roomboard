@@ -191,7 +191,8 @@ export type Command =
     }
   /** OG72 (G10) : grille de N pages en une étape, couleur et fond gardés ; `newPages` : elle devient aussi la grille des
    *  pages neuves du document (reprise par `AddPage`). Même grille : aucune étape. Refus : BadGrid, puis page inconnue. */
-  | { readonly type: "ApplyGrid"; readonly pages: readonly string[]; readonly grid: GridInput | null; readonly newPages: boolean }
+  /** OH62 : `grid` à l'échelle de la page `from` ; chaque page la reçoit convertie à la sienne (même taille réelle). */
+  | { readonly type: "ApplyGrid"; readonly pages: readonly string[]; readonly grid: GridInput | null; readonly newPages: boolean; readonly from: string }
   /** C10a : 1 à 64 colonnes et lignes ; coin en (x, y). */
   | {
       readonly type: "AddTable";
