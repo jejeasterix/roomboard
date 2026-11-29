@@ -27,6 +27,9 @@ import { plainSpans } from "../core/rich-text";
 import type { FormatState } from "./rich-edit";
 import { createTextTool, type TextEditorHost, type TextEditSession, type TextStyle, type TextTool } from "./tools/text";
 import { NO_LIVE, type GestureTool, type TableTool, type ToolContext } from "./tools/tool";
+import { DEFAULT_PREFS } from "../instruments/model";
+import { createInstrumentStore } from "../instruments/store";
+import { scaleOf } from "../instruments/units";
 
 class Frames implements FrameLoopDeps {
   private next = 1;
@@ -4247,6 +4250,83 @@ describe("moteur — OH45 (DA-2) : étapes hors document", () => {
     engine.pushSideStep(side([], "pose", engine.state().page));
     expect(engine.state().canUndo).toBe(true);
     expect(seen.at(-1)).toBe(true);
+  });
+  // Défaut de l'essai S1 : `moveLot` ne recalait que le lot juste sous le trait défait ; les étapes d'instrument plus bas
+  // (largeur 0, même version du document) restaient à l'ancienne version et la continuité jetait les deux piles.
+  it("OH45 (DA-2, S1) : quatre étapes d'instrument sous un trait : Ctrl+Z cinq fois les défait toutes, Ctrl+Y cinq fois les refait", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    for (const name of ["pose", "move", "turn", "grow"]) engine.pushSideStep(side(log, name, page));
+    stroke(engine);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    for (let i = 0; i < 4; i++) engine.undo();
+    expect(log).toEqual(["grow.undo", "turn.undo", "move.undo", "pose.undo"]);
+    expect(engine.state().canUndo).toBe(false);
+    for (let i = 0; i < 4; i++) engine.redo();
+    expect(log.slice(4)).toEqual(["pose.redo", "move.redo", "turn.redo", "grow.redo"]);
+    expect(engine.state().elementCount).toBe(0);
+    engine.redo();
+    expect(engine.state()).toMatchObject({ elementCount: 1, canRedo: false });
+  });
+  it("OH45 (DA-2) : deux étapes d'instrument entre deux traits : défaites puis refaites dans l'ordre, les deux traits compris", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    stroke(engine);
+    engine.pushSideStep(side(log, "a", page));
+    engine.pushSideStep(side(log, "b", page));
+    stroke(engine);
+    for (let i = 0; i < 3; i++) engine.undo();
+    expect(engine.state().elementCount).toBe(1);
+    expect(log).toEqual(["b.undo", "a.undo"]);
+    engine.undo();
+    expect(engine.state()).toMatchObject({ elementCount: 0, canUndo: false });
+    engine.redo();
+    expect(engine.state().elementCount).toBe(1);
+    engine.redo();
+    engine.redo();
+    expect(log.slice(2)).toEqual(["a.redo", "b.redo"]);
+    engine.redo();
+    expect(engine.state()).toMatchObject({ elementCount: 2, canRedo: false });
+  });
+  it("OH45 (DA-2, S1) : magasin réel sur le moteur réel : pose, déplacement, rotation au doigt, allongement, trait ; cinq Ctrl+Z puis cinq Ctrl+Y", () => {
+    const { engine } = setup();
+    const page = engine.state().page;
+    const store = createInstrumentStore({ engine, prefs: DEFAULT_PREFS, savePrefs: () => undefined });
+    const posed = store.pose("ruler", page, [640, 400], scaleOf(null, null));
+    store.apply(posed.id, { ...posed, x: 300, y: 560 });
+    const moved = store.get(posed.id)!;
+    // Rotation au doigt, chemin de la couche : `update` pendant le geste, `settle` depuis l'état du toucher à la levée.
+    store.update(posed.id, { ...moved, angle: 15 });
+    store.update(posed.id, { ...moved, angle: 30 });
+    store.settle(posed.id, moved);
+    const turned = store.get(posed.id)!;
+    store.apply(posed.id, { ...turned, size: (turned.size * 4) / 3 });
+    const grown = store.get(posed.id)!;
+    stroke(engine);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(store.get(posed.id)).toEqual(grown);
+    engine.undo();
+    expect(store.get(posed.id)).toEqual(turned);
+    engine.undo();
+    expect(store.get(posed.id)).toEqual(moved);
+    engine.undo();
+    expect(store.get(posed.id)).toEqual(posed);
+    engine.undo();
+    expect(store.all()).toHaveLength(0);
+    expect(engine.state().canUndo).toBe(false);
+    engine.redo();
+    engine.redo();
+    expect(store.get(posed.id)).toEqual(moved);
+    engine.redo();
+    expect(store.get(posed.id)).toEqual(turned);
+    engine.redo();
+    expect(store.get(posed.id)).toEqual(grown);
+    engine.redo();
+    expect(engine.state()).toMatchObject({ elementCount: 1, canRedo: false });
   });
 });
 

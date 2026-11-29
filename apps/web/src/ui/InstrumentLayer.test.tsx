@@ -151,6 +151,47 @@ describe("couche des instruments (OH45, DA-1)", () => {
     expect(store.get(r.id)!.angle).toBe(270);
     expect(steps).toHaveLength(2);
   });
+  it("OH45 (DA-2, S1) : rotation à un doigt par la poignée : l'étape défaite rend l'instrument d'avant le toucher", () => {
+    const { store, steps } = setup();
+    const r = store.pose("ruler", "p1", [200, 300], scale);
+    const shapes = defOf("ruler").hitShapes(r, { zoom: 1, scale });
+    const handle = shapes.find((s) => s.zone === "rotate")!;
+    const c: Pt =
+      handle.kind === "disc"
+        ? handle.c
+        : [handle.pts.reduce((a, p) => a + p[0], 0) / handle.pts.length, handle.pts.reduce((a, p) => a + p[1], 0) / handle.pts.length];
+    const body = document.querySelectorAll(`[data-instrument="${r.id}"] .rb-instrument-hit`)[shapes.findIndex((s) => s.zone === "body")]!;
+    const [dx, dy] = [c[0] - 200, c[1] - 300];
+    body.dispatchEvent(pointer("pointerdown", c[0], c[1]));
+    body.dispatchEvent(pointer("pointermove", (c[0] + 200 - dy) / 2, (c[1] + 300 + dx) / 2));
+    body.dispatchEvent(pointer("pointermove", 200 - dy, 300 + dx));
+    body.dispatchEvent(pointer("pointerup", 200 - dy, 300 + dx));
+    const turned = store.get(r.id)!;
+    expect(turned.angle).toBe(270);
+    expect(steps).toHaveLength(2);
+    steps[1]!.undo();
+    expect(store.get(r.id)).toEqual(r);
+    steps[1]!.redo();
+    expect(store.get(r.id)).toEqual(turned);
+  });
+  it("OH45 (DA-2, #13) : rotation à deux doigts : l'étape défaite rend l'instrument d'avant le premier toucher", () => {
+    const { store, steps } = setup();
+    const r = store.pose("ruler", "p1", [200, 300], scale);
+    const hit = hitOf(r.id);
+    hit.dispatchEvent(pointer("pointerdown", 300, 360, 1));
+    hit.dispatchEvent(pointer("pointerdown", 500, 360, 2));
+    hit.dispatchEvent(pointer("pointermove", 400, 260, 1));
+    hit.dispatchEvent(pointer("pointermove", 400, 460, 2));
+    hit.dispatchEvent(pointer("pointerup", 400, 460, 2));
+    hit.dispatchEvent(pointer("pointerup", 400, 260, 1));
+    const turned = store.get(r.id)!;
+    expect(turned.angle).toBe(270);
+    expect(steps).toHaveLength(2);
+    steps[1]!.undo();
+    expect(store.get(r.id)).toEqual(r);
+    steps[1]!.redo();
+    expect(store.get(r.id)).toEqual(turned);
+  });
   it("OH45 : un second doigt hors de l'instrument ne le fait pas tourner", () => {
     const { store, stage } = setup();
     const r = store.pose("ruler", "p1", [200, 300], scale);
