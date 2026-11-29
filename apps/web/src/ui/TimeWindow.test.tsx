@@ -293,12 +293,74 @@ describe("TimeWindow (OH14, DA-6)", () => {
     expect(digitsPx(536, 680, 5)).toBe(130);
     expect(digitsPx(100, 100, 5)).toBe(48);
     expect(digitsPx(5000, 5000, 5)).toBe(400);
-    expect(dialPx(416, 560, false)).toBe(230);
-    expect(dialPx(416, 560, true)).toBe(140);
+    // T8 : 32 points de hauteur réservés au coin d'agrandissement (230 − 32, 140 − 32 borné à 120).
+    expect(dialPx(416, 560, false)).toBe(198);
+    expect(dialPx(416, 560, true)).toBe(120);
     expect(dialPx(100, 100, true)).toBe(120);
     const { q, setRect } = setup();
     const before = parseFloat(q<HTMLElement>("[data-time-digits]").style.fontSize);
     setRect({ x: 100, y: 80, w: 536, h: 680 });
     expect(parseFloat(q<HTMLElement>("[data-time-digits]").style.fontSize)).toBeGreaterThan(before);
+  });
+});
+
+describe("OH14 T8bis : le focus reste dans la fenêtre, cadran, touche tenue", () => {
+  /** Focus dans la fenêtre, sur un élément qui le prend encore (ni retiré ni grisé). */
+  const inside = (root: HTMLElement): boolean => {
+    const a = document.activeElement;
+    return a !== null && a.isConnected && root.contains(a) && (a as HTMLButtonElement).disabled !== true;
+  };
+  it("fin du minuteur vue depuis le Chronomètre : le bouton focalisé disparaît, le focus revient dans la fenêtre ; R ne remonte pas à la page", () => {
+    const { root, q, key, advance, clickOn } = setup();
+    key("1");
+    key("Enter");
+    clickOn('[data-time-tab="stopwatch"]');
+    q<HTMLButtonElement>("[data-watch-go]").focus();
+    expect(document.activeElement?.hasAttribute("data-watch-go")).toBe(true);
+    advance(60_000);
+    expect(root.querySelector("[data-watch-go]")).toBeNull();
+    expect(inside(root)).toBe(true);
+    seen.length = 0;
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true, cancelable: true }));
+    expect(seen).toEqual([]);
+  });
+  it("« − » focalisé qui devient grisé sous 1 min : le focus revient sur la fenêtre", () => {
+    const { root, q, key } = setup();
+    key("2");
+    const minus = q<HTMLButtonElement>('[data-time-step="-1"]');
+    minus.focus();
+    minus.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(minus.disabled).toBe(true);
+    expect(inside(root)).toBe(true);
+  });
+  it("« Tour » focalisé qui devient grisé après R : le focus revient sur la fenêtre", () => {
+    const { root, q, key } = setup("stopwatch");
+    key(" ");
+    const lap = q<HTMLButtonElement>("[data-watch-lap]");
+    expect(lap.disabled).toBe(false);
+    lap.focus();
+    key("r", {}, lap);
+    expect(lap.disabled).toBe(true);
+    expect(inside(root)).toBe(true);
+  });
+  it("cadran en « Heure actuelle » : un toucher choisit la fenêtre, sans passer en Exercice ni changer l'heure", () => {
+    const { root, q, session, stages } = setup("clock");
+    stages.tabIndex = -1;
+    stages.focus();
+    const dial = q<SVGSVGElement>("[data-time-dial]");
+    dial.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const p = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { clientX: x, clientY: y, pointerId: 3, pointerType: "touch", bubbles: true, button: 0, buttons: 1 });
+    dial.dispatchEvent(p("pointerdown", 100, 10));
+    for (const [x, y] of [[145, 22], [178, 55], [190, 100]] as const) dial.dispatchEvent(p("pointermove", x, y));
+    dial.dispatchEvent(p("pointerup", 190, 100));
+    expect(session.clock().exercise).toBe(false);
+    expect(q("[data-time-dial]").getAttribute("aria-label")).toBe("Il est 15 h 25");
+    expect(document.activeElement).toBe(root);
+  });
+  it("chiffre tenu : une seule action par appui (la durée n'alterne pas)", () => {
+    const { key, digits } = setup();
+    key("1");
+    key("1", { repeat: true });
+    expect(digits()).toBe("01:00");
   });
 });

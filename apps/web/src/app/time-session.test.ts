@@ -317,3 +317,33 @@ describe("séance du temps (OH14, DA-3)", () => {
     }
   });
 });
+
+describe("OH14 T8bis : fin et commande dans le même appel ; dispose", () => {
+  it("une touche traitée pile après la fin ne relance pas une marche (Espace ou Entrée)", () => {
+    for (const type of ["toggle", "start"] as const) {
+      const { s, jump, chime } = harness();
+      s.open("timer");
+      s.run({ type: "preset", min: 1 });
+      s.run({ type: "start" });
+      jump(MIN);
+      s.run({ type });
+      expect(s.countdown().phase, type).toBe("ended");
+      expect(chime.play, type).toHaveBeenCalledTimes(1);
+    }
+  });
+  it("dispose (App démontée) : le minuteur planifié est annulé, ni fin ni abonné prévenu après", () => {
+    const { s, live, advance, chime } = harness();
+    s.open("timer");
+    s.run({ type: "preset", min: 1 });
+    s.run({ type: "start" });
+    expect(live()).toHaveLength(1);
+    const cb = vi.fn();
+    s.onChange(cb);
+    s.dispose();
+    expect(live()).toHaveLength(0);
+    advance(MIN);
+    s.refresh();
+    expect(chime.play).not.toHaveBeenCalled();
+    expect(cb).not.toHaveBeenCalled();
+  });
+});

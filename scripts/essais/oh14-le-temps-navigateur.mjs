@@ -54,6 +54,44 @@ const pageNo = (page) => attr(page, "data-page");
 const waitPage = (page, prefix) => page.waitForFunction((v) => document.querySelector("#stage")?.getAttribute("data-page")?.startsWith(v), prefix, { timeout: 15000 });
 const mode = (page) => page.getAttribute(".rb-layout", "data-mode");
 const blink = (page) => page.getAttribute(WIN, "data-blink");
+/** T8bis : cibles de la fenêtre d'au moins 48 px, et aucun texte de bouton qui déborde (libellé rogné), onglet montré. */
+const targets = async (page, label) => {
+  const r = await page.$$eval(`${WIN} button, ${WIN} label`, (els) =>
+    els
+      .map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? (e.textContent ?? "").trim(), w: b.width, h: b.height, sw: e.scrollWidth, cw: e.clientWidth }; })
+      .filter((b) => b.w > 0),
+  );
+  const small = r.filter((b) => b.w < 47.5 || b.h < 47.5);
+  const clipped = r.filter((b) => b.sw > b.cw);
+  lire(`${label} : cibles de moins de 48`, JSON.stringify(small));
+  lire(`${label} : textes qui débordent`, JSON.stringify(clipped));
+  check(small.length === 0, `${label} : toutes les cibles de la fenêtre font au moins 48 px`);
+  check(clipped.length === 0, `${label} : aucun texte de bouton ne déborde`);
+};
+/** T8 : la poignée est le premier élément sous le doigt, en son centre et à 4 px de ses coins : aucun îlot dessus. */
+const gripFree = async (page, label) => {
+  const cover = await page.$eval(`${WIN} [data-window-grip]`, (g) => {
+    const r = g.getBoundingClientRect();
+    const pts = [[r.x + r.width / 2, r.y + r.height / 2], [r.x + 4, r.y + 4], [r.right - 4, r.y + 4], [r.x + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]];
+    return pts.map(([x, y]) => document.elementFromPoint(x, y)).filter((e) => !g.contains(e)).map((e) => String(e?.closest("[class]")?.getAttribute("class") ?? e?.tagName));
+  });
+  lire(`${label} : éléments sur la poignée`, JSON.stringify(cover));
+  check(cover.length === 0, `${label} : aucun îlot ne couvre la poignée`);
+};
+/** T8 : aucun bouton, case ou cadran de l'onglet montré ne passe sous le coin d'agrandissement, et le coin est pris au doigt. */
+const cornerClear = async (page, label) => {
+  const r = await page.$eval(WIN, (w) => {
+    const corner = w.querySelector("[data-window-corner]");
+    const c = corner.getBoundingClientRect();
+    const hit = [...w.querySelectorAll("button:not([data-window-corner]), label, input, [data-time-dial]")]
+      .map((e) => ({ e, b: e.getBoundingClientRect() }))
+      .filter(({ b }) => b.width > 0 && b.height > 0 && b.x < c.right && b.right > c.x && b.y < c.bottom && b.bottom > c.y)
+      .map(({ e }) => e.getAttribute("aria-label") ?? (e.textContent ?? "").trim().slice(0, 30));
+    return { hit, onTop: corner.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2)) };
+  });
+  lire(`${label} : sous le coin`, JSON.stringify(r.hit));
+  check(r.hit.length === 0 && r.onTop, `${label} : aucun bouton sous le coin d'agrandissement, le coin est pris au doigt`);
+};
 /** Avance l'horloge installée du navigateur (minuteurs échus joués une fois), puis deux images. */
 const forward = async (page, ms) => { await page.clock.fastForward(ms); await frames(page); };
 const shot = async (page, sel, name) => {
@@ -140,13 +178,9 @@ try {
     await tap(page, '[data-class-tool="timer"]');
     await page.waitForSelector(WIN);
     check((await page.getAttribute(`${WIN} [data-time-tab="timer"]`, "aria-selected")) === "true", "S1 : la fenêtre s'ouvre au doigt, sur l'onglet Minuteur");
-    const small = await page.$$eval(`${WIN} button, ${WIN} label`, (els) =>
-      els
-        .map((e) => { const r = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? (e.textContent ?? "").trim(), w: r.width, h: r.height }; })
-        .filter((b) => b.w > 0 && (b.w < 47.5 || b.h < 47.5)),
-    );
-    lire("cibles de moins de 48", JSON.stringify(small));
-    check(small.length === 0, "S1 : toutes les cibles de la fenêtre font au moins 48 px");
+    await targets(page, "S1 : Minuteur");
+    await gripFree(page, "S1 : à l'ouverture");
+    await cornerClear(page, "S1 : Minuteur");
     await tap(page, `${WIN} [data-time-preset="3"]`);
     check((await digits(page)) === "03:00", "S1 : « 3 min » : 03:00");
     await tap(page, `${WIN} [data-time-step="1"]`);
@@ -165,6 +199,7 @@ try {
     const moved = await page.locator(WIN).boundingBox();
     lire("fenêtre", `${before.x},${before.y} → ${moved.x},${moved.y}`);
     check(Math.round(before.x - moved.x) === 200 && Math.round(moved.y) === Math.round(before.y), "S1 : poignée glissée de 200 vers la gauche : la fenêtre suit");
+    await gripFree(page, "S1 : fenêtre glissée vers l'îlot des couleurs");
     const fontOf = () => page.$eval(DIGITS, (e) => parseFloat(getComputedStyle(e).fontSize));
     const font0 = await fontOf();
     const corner = await center(page, `${WIN} [data-window-corner]`);
@@ -174,6 +209,8 @@ try {
     lire("taille", `${moved.width}x${moved.height} → ${grown.width}x${grown.height}, police ${font0} → ${font1}`);
     check(Math.round(grown.width - moved.width) === 120 && Math.round(grown.height - moved.height) === 120, "S1 : coin glissé de 120 : la fenêtre grandit");
     check(font1 > font0, "S1 : le temps grandit avec la fenêtre");
+    await gripFree(page, "S1 : fenêtre agrandie");
+    await cornerClear(page, "S1 : Minuteur agrandi");
     await shot(page, WIN, "minuteur");
     const left0 = await digits(page);
     if (await page.locator(item("page-next")).first().isVisible()) await tap(page, item("page-next"));
@@ -268,10 +305,13 @@ try {
     check(rows.length === 2 && rows[0].startsWith("Tour 2 ·") && rows[1].startsWith("Tour 1 ·"), "S3 : deux tours, le plus récent en haut");
     const lapSec = (r) => { const m = /· (\d\d):(\d\d),(\d) ·/.exec(r); return m ? Number(m[1]) * 60 + Number(m[2]) + Number(m[3]) / 10 : NaN; };
     check(lapSec(rows[1]) >= 1.2 && lapSec(rows[1]) < 2.2 && lapSec(rows[0]) >= 0.5 && lapSec(rows[0]) < 1.5, "S3 : tour 1 de 1,2 s, tour 2 de 0,5 s (plus le temps propre du navigateur)");
+    await cornerClear(page, "S3 : Chronomètre, deux tours");
+    await targets(page, "S3 : Chronomètre en marche");
     await tap(page, `${WIN} [data-watch-go]`);
     const frozen = await digits(page);
     await forward(page, 1000);
     check((await digits(page)) === frozen, "S3 : « Pause » : figé");
+    await targets(page, "S3 : Chronomètre en pause (« Reprendre »)");
     await shot(page, WIN, "chronometre");
     await tap(page, `${WIN} [data-watch-reset]`);
     check((await digits(page)) === "00:00,0", "S3 : « Remettre à zéro » : 00:00,0");
@@ -304,12 +344,16 @@ try {
     check((await page.getAttribute(`${WIN} [data-time-tab="clock"]`, "aria-selected")) === "true", "S4 : « Horloge » ouvre l'onglet Horloge");
     check((await page.getAttribute(`${WIN} [data-time-dial]`, "aria-label")) === "Il est 15 h 25", "S4 : l'heure actuelle du navigateur : « Il est 15 h 25 »");
     check((await page.locator(`${WIN} [data-hand="second"]`).count()) === 1, "S4 : aiguilles et secondes");
+    await cornerClear(page, "S4 : Horloge, aiguilles");
+    await targets(page, "S4 : Horloge, aiguilles");
     await shot(page, WIN, "horloge-aiguilles");
     await tap(page, `${WIN} [data-edit="time-look"] [data-choice="digits"]`);
     check((await text(page, CLOCK)) === "15:25", "S4 : « Chiffres » : 15:25");
     await tap(page, `${WIN} [data-edit="time-look"] [data-choice="both"]`);
     await tap(page, `${WIN} [data-edit="time-mode"] [data-choice="exercise"]`);
     check((await text(page, CLOCK)) === "3:25", "S4 : « Exercice » : 3:25, l'heure actuelle arrondie aux 5 min");
+    await cornerClear(page, "S4 : Horloge, les deux, exercice");
+    await targets(page, "S4 : Horloge, les deux, exercice");
     const dial = await page.locator(`${WIN} [data-time-dial]`).boundingBox();
     const cx = dial.x + dial.width / 2;
     const cy = dial.y + dial.height / 2;
@@ -384,9 +428,14 @@ try {
     await forward(page, 61_000);
     await waitPage(page, "3/");
     check((await pageNo(page)).startsWith("3/3"), "S5 : fin en présentation : la page suivante (3/3)");
+    const osc5 = await page.evaluate(() => window.__oscillators);
     await tap(page, `${WIN} [data-time-go]`);
     await forward(page, 61_000);
     await frames(page);
+    // T8bis : la fin a bien eu lieu (00:00, « Temps écoulé », trois notes de plus) avant de lire qu'aucune page n'est ajoutée.
+    const osc6 = await page.evaluate(() => window.__oscillators);
+    lire("S5 : fin sur la dernière page", `${await digits(page)} · ${await text(page, `${WIN} [data-time-status]`)} · notes ${osc5} → ${osc6}`);
+    check((await digits(page)) === "00:00" && (await text(page, `${WIN} [data-time-status]`)) === "Temps écoulé" && osc6 === osc5 + 3, "S5 : fin sur la dernière page : 00:00, « Temps écoulé », trois notes");
     check((await pageNo(page)).startsWith("3/3"), "S5 : fin sur la dernière page : aucune page ajoutée");
     await tap(page, DIGITS);
     await page.keyboard.press("Escape");
@@ -394,14 +443,31 @@ try {
     await page.keyboard.press("Escape");
     await frames(page);
     check((await mode(page)) === "board", "S5 : sortie de la présentation");
+    // T8 : fenêtre glissée à gauche, sous la place de l'Aide ; l'Aide ouverte ensuite passe devant elle.
+    const home = await page.locator(WIN).boundingBox();
+    const stage = await stageBox(page);
+    const g5 = await center(page, `${WIN} [data-window-grip]`);
+    await dragPage(s, g5, [g5[0] - (home.x - stage.x - 48), g5[1]]);
+    await page.keyboard.press("Escape");
+    await frames(page);
     await page.keyboard.press("?");
     await page.waitForSelector('[aria-label="Aide — raccourcis"]');
     await frames(page);
+    const helpOver = await page.evaluate(() => {
+      const h = document.querySelector(".rb-popover.rb-help").getBoundingClientRect();
+      const w = document.querySelector("[data-time-window]").getBoundingClientRect();
+      const x0 = Math.max(h.x, w.x), x1 = Math.min(h.right, w.right), y0 = Math.max(h.y, w.y), y1 = Math.min(h.bottom, w.bottom);
+      if (x1 - x0 < 8 || y1 - y0 < 8) return { area: 0, front: false };
+      const e = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
+      return { area: Math.round((x1 - x0) * (y1 - y0)), front: document.querySelector(".rb-popover.rb-help").contains(e) };
+    });
+    lire("Aide sur la fenêtre", JSON.stringify(helpOver));
+    check(helpOver.area > 0 && helpOver.front, "S5 : l'Aide ouverte sur la fenêtre passe devant elle");
     const section = page.locator('.rb-help-panel [data-group="Le temps"]');
     check(((await section.locator("h3").textContent()) ?? "").trim() === "Minuteur, chronomètre et horloge", "S5 : « ? » ouvre l'Aide avec la section « Minuteur, chronomètre et horloge »");
     const helpRows = await section.locator("[data-gesture-id]").count();
     lire("lignes de la section", helpRows);
-    check(helpRows === 14, "S5 : quatorze gestes, doigt puis clavier");
+    check(helpRows === 16, "S5 : seize gestes, doigt puis clavier");
     await shotPage(page, "aide");
     await page.click("[data-help-close]");
     await frames(page);

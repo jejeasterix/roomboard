@@ -551,6 +551,8 @@ export function App(props: AppProps): JSX.Element {
   });
   const [timeTab, setTimeTab] = createSignal<TimeTab | null>(null);
   onCleanup(time.onChange(() => setTimeTab(time.tab())));
+  // T8bis : App démontée, le minuteur planifié de la séance ne lui survit pas.
+  onCleanup(() => time.dispose());
   const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
   const [timeRect, setTimeRect] = createSignal<WindowRect | null>(null);
   const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
