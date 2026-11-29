@@ -83,7 +83,7 @@ police).
 | 6 | image | m×6, x, y, largeur, hauteur, indiceChemin |
 | 7 | début de groupe | — |
 | 8 | fin de groupe | — |
-| 9 | réservé à la grille de page (OG70) | — |
+| 9 | grille de la page courante (OG70, G11 ; `.flipchart` seul, au plus une par page) | visible, snap, above (0/1), n (≤ 16), puis n niveaux : type (0 squares, 1 lines, 2 dots), pas x, pas y (> 0), origine x, y, r, g, b, trait (0 solid, 1 dashed, 2 dotted), épaisseur (1 à 8), snap, visible (0/1) |
 | 10 | format de la page courante (OG89) : seulement juste après `1`, une fois par page ; écrit avant `2` et `9` | v = 1 (portrait) ; absent = paysage ; 0 et toute autre valeur refusés |
 | 11 | polygone (OG89) | m×6, r, g, b (contour), épaisseur, aRemplissage (0/1), fr, fg, fb (0, 0, 0 sans remplissage), n (3 à 1 000 000), puis n paires x, y (premier sommet non répété) ; ni sommets distincts ni aire contrôlés (garde-fou de la page) |
 | 12 | suffixe d'alignement d'un texte (OG89), jamais en tête : juste après les segments d'un `5`, une fois | a = 1 (centre) ou 2 (droite) ; absent = neutre ; 0 refusé |
