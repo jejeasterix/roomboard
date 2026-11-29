@@ -108,6 +108,9 @@ describe("zone de saisie du texte (CL4-2, CL4-3)", () => {
     expect(zone.style.minWidth).toBe("60px");
     expect(zone.style.maxWidth).toBe("1820px");
     editor.close();
+    editor.open({ ...session, boxWidth: 60, grow: Infinity }, IDENTITY);
+    expect(zone.style.maxWidth).toBe("none");
+    editor.close();
     editor.open(session, IDENTITY);
     expect(zone.style.width).toBe("600px");
     expect(zone.style.minWidth).toBe("");

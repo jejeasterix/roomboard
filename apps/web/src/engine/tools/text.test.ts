@@ -636,6 +636,33 @@ describe("outil Texte — texte d'une ligne qui s'élargit (OH73)", () => {
     expect(tool.editing()?.grow).toBeUndefined();
   });
 
+  it("OH73 : un texte posé à la main (boîte de 600, ligne courte) ne s'élargit pas : il replie à 600 comme avant", () => {
+    const { doc, page, tool, click } = setup();
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
+    click(110, 210);
+    expect(tool.editing()?.grow).toBeUndefined();
+  });
+
+  it("OH73 : un texte centré ou à droite garde son ancre : il ne s'élargit pas", () => {
+    for (const textAlign of ["center", "right"] as const) {
+      const { doc, page, tool, click } = setup();
+      doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Titre", color: "#000000", size: 36, boxWidth: 60, boxHeight: 45, look: { textAlign } });
+      click(110, 210);
+      expect(tool.editing()?.grow, textAlign).toBeUndefined();
+    }
+  });
+
+  it("OH73 : page infinie : aucun bord, le texte s'élargit sans borne", () => {
+    const { doc, page, host, tool, runs, click } = setup();
+    doc.apply({ type: "SetPageMode", page, mode: "infinite" });
+    const id = title(doc, page);
+    click(110, 210);
+    expect(tool.editing()?.grow).toBe(Infinity);
+    host.text = "mot ".repeat(60).trim();
+    tool.requestCommit();
+    expect(runs.at(-1)).toMatchObject({ type: "SetText", id, boxWidth: 2395, boxHeight: 45 });
+  });
+
   it("OH73 : une boîte neuve garde la largeur d'un clic", () => {
     const { tool, click } = setup();
     click(100, 200);

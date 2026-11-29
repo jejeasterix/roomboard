@@ -11,7 +11,7 @@ import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label"
 import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
-import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
+import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, lineEnd, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
 import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
@@ -45,7 +45,7 @@ export interface TextEditSession {
   /** OG79 : texte logé dans une case : édité à la largeur d'un clic, sa boîte reprend sa ligne la plus longue à la validation. */
   readonly lodged?: boolean;
   /** OH73 : texte libre d'une ligne rouvert (titre d'un PDF importé, boîte serrée sur sa ligne) : largeur la plus grande,
-   *  jusqu'au bord droit de la page. La zone s'élargit avec la frappe au lieu de replier, et ne replie qu'à cette largeur ;
+   *  jusqu'au bord droit de la page (Infinity en page infinie). La zone s'élargit avec la frappe au lieu de replier, et ne replie qu'à cette largeur ;
    *  à la validation, la boîte prend sa ligne la plus longue, jamais moins large qu'avant. */
   readonly grow?: number;
   readonly color: string;
@@ -182,17 +182,22 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     ctx.stateChanged?.();
   };
 
-  /** OH73 : sans saut de ligne et tenu sur une seule ligne dans sa boîte. */
-  const oneLine = (el: TextElement): boolean =>
-    !el.text.content.includes("\n") && layoutRich(el.text.spans, { size: el.text.size }, el.text.boxWidth, measure, spacingOf(el.look), textAlignOf(el.look)).length === 1;
-
-  /** OH73 : texte libre, droit, d'une ligne, qui a de la place à sa droite dans la page : il s'élargira jusqu'au bord. */
+  /**
+   * OH73 : texte qui s'élargira avec la frappe : libre (hors case), droit, aligné à gauche ou justifié (l'ancre reste le
+   * bord gauche), sans saut de ligne, tenu sur une ligne qui remplit sa boîte (titre d'un PDF importé : boîte de la ligne
+   * plus 6 % et une taille ; un texte posé à la main garde sa boîte d'un clic). Borne : le bord droit de la page ; aucune
+   * en page infinie.
+   */
   const growOf = (page: string, el: TextElement): { grow?: number } => {
     const [a, b, c, d, tx] = el.transform;
-    const width = ctx.doc.page(page)?.width;
-    if (el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || width === undefined || !oneLine(el)) return {};
-    const grow = width - tx;
-    return grow > el.text.boxWidth ? { grow } : {};
+    const view = ctx.doc.page(page);
+    const t = el.text;
+    const align = textAlignOf(el.look);
+    if (view === null || el.cell !== undefined || a !== 1 || b !== 0 || c !== 0 || d !== 1 || (align !== "left" && align !== "justify") || t.content.includes("\n")) return {};
+    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measure, spacingOf(el.look), align);
+    if (lines.length !== 1 || t.boxWidth - lineEnd(lines[0]!) > t.boxWidth / 10 + 2 * t.size) return {};
+    const grow = view.mode === "infinite" ? Infinity : view.width - tx;
+    return grow > t.boxWidth ? { grow } : {};
   };
 
   /** Rouvre le texte `el` (masqué de la scène pendant l'édition). */

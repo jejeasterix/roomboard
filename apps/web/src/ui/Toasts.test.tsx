@@ -36,13 +36,36 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
       showNotice("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
       const text = container.querySelector<HTMLElement>(".rb-toasts[role=status] [data-toast-text]")!;
       expect(text.textContent).toBe("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
-      expect(text.style.whiteSpace).toBe("pre");
+      expect(text.style.whiteSpace).toBe("pre-line");
+      // Un avis n'est pas un succès : aucune coche verte.
+      expect(container.querySelector(".rb-toast-ok")).toBeNull();
       vi.advanceTimersByTime(2 * TOAST_MS - 1);
       expect(container.querySelector(".rb-toast")).not.toBeNull();
       vi.advanceTimersByTime(1);
       expect(container.querySelector(".rb-toast")).toBeNull();
       showToast({ text: "Une ligne" });
       expect(container.querySelector<HTMLElement>("[data-toast-text]")!.style.whiteSpace).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("OH73 : un avis arrivé pendant qu'un autre est montré s'y ajoute (rien de perdu) ; un succès ne s'y ajoute pas", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(() => <Toasts />);
+      showNotice("scan.pdf : premier");
+      vi.advanceTimersByTime(TOAST_MS - 1);
+      showNotice("gros.pdf : second");
+      expect(container.querySelector("[data-toast-text]")?.textContent).toBe("scan.pdf : premier\ngros.pdf : second");
+      vi.advanceTimersByTime(2 * TOAST_MS - 1);
+      expect(container.querySelector(".rb-toast")).not.toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(container.querySelector(".rb-toast")).toBeNull();
+      showNotice("a.pdf : seul");
+      expect(container.querySelector("[data-toast-text]")?.textContent).toBe("a.pdf : seul");
+      showToast({ text: "Envoyé" });
+      showNotice("b.pdf : après un succès");
+      expect(container.querySelector("[data-toast-text]")?.textContent).toBe("b.pdf : après un succès");
     } finally {
       vi.useRealTimers();
     }

@@ -7,6 +7,8 @@ export interface ToastMessage {
   readonly text: string;
   /** Partie en gras après le texte (« page N »). */
   readonly strong?: string;
+  /** OH73 : avis (fin d'import) : aucune coche de succès, plusieurs lignes possibles. */
+  readonly notice?: true;
 }
 
 export const TOAST_MS = 4000;
@@ -32,9 +34,12 @@ export function showToast(m: ToastMessage, ms: number = TOAST_MS): void {
   }, ms);
 }
 
-/** OH73 : avis de fin d'import (une ligne par avis, `\n`) : montré `TOAST_MS` par ligne, le temps de le lire. */
+/** OH73 : avis de fin d'import (une ligne par avis, `\n`) : montré `TOAST_MS` par ligne, le temps de le lire ; un avis
+ *  encore montré n'est pas remplacé, le nouveau s'ajoute dessous (deux PDF déposés ensemble). */
 export function showNotice(text: string): void {
-  showToast({ text }, TOAST_MS * text.split("\n").length);
+  const shown = current();
+  const all = shown?.notice === true ? `${shown.text}\n${text}` : text;
+  showToast({ text: all, notice: true }, TOAST_MS * all.split("\n").length);
 }
 
 export function clearToast(): void {

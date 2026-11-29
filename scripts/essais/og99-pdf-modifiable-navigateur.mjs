@@ -274,7 +274,7 @@ async function scenario(page, url, { tmp, report }) {
   await waitTabs(n6 + 1);
   await waitAttr("data-fond", "pret");
   const scan = await waitBulle(b1, SCAN_MESSAGE);
-  check(scan.includes(SCAN_MESSAGE) && dialogs.length === d1, `S4 : avis du scan en bulle (${scan.join(" | ")}), aucune boîte, la page en fond`);
+  check(scan.some((b) => b.includes(SCAN_MESSAGE)) && dialogs.length === d1, `S4 : avis du scan en bulle (${scan.join(" | ")}), aucune boîte, la page en fond`);
   report.avisScan = scan;
 
   // ---- S5 : page dense : aucune tâche longue de plus de 200 ms pendant l'extraction ; sélection entière en 20 pas ----

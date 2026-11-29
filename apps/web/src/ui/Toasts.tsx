@@ -17,12 +17,14 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
   });
   return (
     <div class="rb-toast" ref={el}>
-      <span class="rb-toast-ok" aria-hidden="true">
-        <Icon name={TOAST_ICON} />
-      </span>
+      <Show when={props.message.notice !== true}>
+        <span class="rb-toast-ok" aria-hidden="true">
+          <Icon name={TOAST_ICON} />
+        </span>
+      </Show>
       <span class="rb-toast-text">
-        {/* OH73 : avis de plusieurs lignes (fin d'import) : une ligne par avis, sans repli. */}
-        <span data-toast-text style={props.message.text.includes("\n") ? { "white-space": "pre" } : undefined}>
+        {/* OH73 : avis (fin d'import) : une ligne par avis, repliée seulement si l'écran est trop étroit. */}
+        <span data-toast-text style={props.message.notice === true ? { "white-space": "pre-line" } : undefined}>
           {props.message.text}
         </span>
         <Show when={props.message.strong}>
