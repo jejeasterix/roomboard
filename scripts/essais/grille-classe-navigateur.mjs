@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clickItem, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
-import { attr, BIN, newPage, pixelAt, saved, tapAt, useTool, waitAttr } from "./gestes.mjs";
+import { attr, BIN, choose, newPage, pixelAt, saved, tapAt, touchDrag, touchHoldDrag, useTool, waitAttr } from "./gestes.mjs";
 
 const LABEL = "grille classe (OG73)";
 const OUT = join(ROOT, "docs", "design", "captures", "grille-outils-de-classe");
@@ -268,6 +268,94 @@ async function s2(ctx0) {
   await dots.ctx.close();
 }
 
+/** Lignes fermées du fichier relu. */
+const polygons = (els) => els.filter((e) => e.shape?.shape === "line" && e.shape.polygon === true);
+const ROUGE_TRACE = "#bbf7d0";
+
+/** S3 — copie glissée au doigt (appui long de 650 ms puis glisser de 3 cases) et copie au clavier (Ctrl+D puis flèches), sur
+ *  une forme fermée de 2 × 2 cases posée au Tracé. L'aimant est allumé d'office : tous les sommets restent sur des nœuds. */
+async function s3(ctx0) {
+  const { browser, base, tag, size, tmp } = ctx0;
+  const c = await open(browser, base, tag, size, tmp, "squares");
+  const { page, cdp, node, pitch, key, shot, read } = c;
+  // Forme fermée 2 × 2 cases, au Tracé (rangée « Lignes »), remplie pour qu'un toucher au milieu la prenne.
+  await useTool(page, "doigt", "line");
+  await waitAttr(page, "data-tool", "line");
+  await page.waitForSelector('[data-shape-choice="trace"]', { state: "visible", timeout: 15000 });
+  await tapButton(page, '[data-shape-choice="trace"]');
+  await waitAttr(page, "data-tool", "trace");
+  await choose(page, "doigt", "background", ROUGE_TRACE);
+  // Le panneau d'options du Tracé couvre la gauche de la scène : la forme se pose à sa droite.
+  const panel = await page.locator("[data-options]").first().boundingBox().catch(() => null);
+  const left = Math.max(1, Math.ceil(((panel === null ? 0 : panel.x + panel.width) + 30 - node([0, 0])[0]) / pitch));
+  const at = (i, j) => node([left + i, j]);
+  await glide(page, cdp, [at(0, 2), at(2, 2), at(2, 4), at(0, 4), at(0, 2)]);
+  await useTool(page, "doigt", "select");
+  await waitAttr(page, "data-tool", "select");
+  const center = at(1, 3);
+  await tapStage(page, center);
+  await waitAttr(page, "data-selection", "1");
+  const corners = (e) => {
+    const [ox, oy] = [e.transform[4], e.transform[5]];
+    const p = e.shape.points ?? [];
+    const rel = [[0, 0]];
+    for (let k = 0; k < p.length; k += 2) rel.push([p[k], p[k + 1]]);
+    rel.push([e.shape.w, e.shape.h]);
+    return rel.map(([x, y]) => [ox + x, oy + y]);
+  };
+  const onNodes = (e) => corners(e).every(([x, y]) => near(x % SPACING, 0, 1) || near(x % SPACING, SPACING, 1)) && corners(e).every(([, y]) => near(y % SPACING, 0, 1) || near(y % SPACING, SPACING, 1));
+  const origin = (e) => [e.transform[4], e.transform[5]];
+  let s = await read("forme");
+  const [ox, oy] = origin(polygons(s.elements)[0]);
+  check(polygons(s.elements).length === 1 && onNodes(polygons(s.elements)[0]), `S3 ${tag} : une forme fermée de 2 cases sur 2, sommets sur des nœuds`);
+  const apart = (list, dx, dy) => polygons(list).filter((e) => near(origin(e)[0], ox + dx) && near(origin(e)[1], oy + dy));
+
+  // Doigt : appui long de 650 ms puis glisser de 3 cases à droite ; la copie tombe sur un nœud, l'original reste.
+  const to = at(4, 3);
+  const end = await touchHoldDrag(page, cdp, center, to, { holdMs: 650, hold: true });
+  await shot("avant-copie-glissee");
+  await end();
+  await shot("apres-copie-glissee");
+  s = await read("copie-doigt");
+  lire(key("S3.doigt"), polygons(s.elements).map((e) => origin(e).join(",")).join(" | "));
+  check(polygons(s.elements).length === 2 && apart(s.elements, 0, 0).length === 1, `S3 ${tag} : appui long puis glisser : deux lignes fermées, l'original reste à sa place`);
+  check(apart(s.elements, 3 * SPACING, 0).length === 1 && polygons(s.elements).every(onNodes), `S3 ${tag} : la copie est décalée de 3 cases, ses sommets sur des multiples du pas`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+  s = await read("copie-doigt-annulee");
+  check(polygons(s.elements).length === 1 && apart(s.elements, 0, 0).length === 1, `S3 ${tag} : Ctrl+Z retire la copie en une étape`);
+
+  // Glisser sans appui long : la forme se déplace, il n'y a toujours qu'un élément.
+  await touchDrag(page, cdp, center, to);
+  s = await read("deplace");
+  check(polygons(s.elements).length === 1 && apart(s.elements, 3 * SPACING, 0).length === 1, `S3 ${tag} : glisser sans appui long : la forme se déplace, un seul élément`);
+  await page.keyboard.press("Control+z");
+  await frames(page);
+
+  // Clavier : le toucher laisse le focus sur la scène (D40), Ctrl+D copie d'une case en diagonale, une flèche = une case.
+  await tapStage(page, center);
+  await waitAttr(page, "data-selection", "1");
+  const focus = await onStage(page);
+  lire(key("S3.focus"), focus ? "main" : "autre");
+  check(focus, `S3 ${tag} : après le toucher, le focus est sur la scène (main.rb-stages), sans blur()`);
+  await page.keyboard.press("Control+d");
+  await frames(page);
+  s = await read("clavier-copie");
+  check(polygons(s.elements).length === 2 && apart(s.elements, SPACING, SPACING).length === 1 && apart(s.elements, 0, 0).length === 1, `S3 ${tag} : Ctrl+D : une copie à une case en diagonale, l'original reste`);
+  await page.keyboard.press("ArrowRight");
+  await frames(page);
+  s = await read("clavier-fleche-1");
+  check(apart(s.elements, 2 * SPACING, SPACING).length === 1, `S3 ${tag} : une flèche droite : la copie avance d'une case`);
+  await page.keyboard.press("ArrowRight");
+  await frames(page);
+  s = await read("clavier-fleche-2");
+  lire(key("S3.clavier"), polygons(s.elements).map((e) => origin(e).join(",")).join(" | "));
+  check(polygons(s.elements).length === 2 && apart(s.elements, 3 * SPACING, SPACING).length === 1 && polygons(s.elements).every(onNodes), `S3 ${tag} : deux flèches droites de plus : la copie est à une case de plus à chaque appui, coins sur les nœuds`);
+  await shot("apres-copie-clavier");
+  check(c.errors.length === 0, `S3 ${tag} : aucune erreur dans la page${c.errors.length > 0 ? ` : ${c.errors.join(" | ")}` : ""}`);
+  await c.ctx.close();
+}
+
 /** Aide : la section « Outils de la grille » est lisible, sans mot interdit (OH6). */
 async function aide(ctx) {
   const { page, tag, shot } = ctx;
@@ -291,6 +379,7 @@ async function scenario(browser, base, tag, size, tmp) {
   await s1(ctx);
   await aide(ctx);
   await s2(ctx);
+  await s3(ctx);
   check(ctx.errors.length === 0, `${tag} : aucune erreur dans la page${ctx.errors.length > 0 ? ` : ${ctx.errors.join(" | ")}` : ""}`);
   await ctx.ctx.close();
 }
