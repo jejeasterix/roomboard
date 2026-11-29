@@ -7,9 +7,9 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("quatre outils, dans l'ordre de la planche (OH15 : Dés en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "dice"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Dés"]);
+  it("cinq outils, dans l'ordre de la planche (OH15 : Dés, Tirage au sort en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "dice", "name-draw"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Dés", "Tirage au sort"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("chaque outil de classe a sa table, son icône et son gestionnaire", () => {
@@ -54,6 +54,8 @@ describe("OH45 : onglet « Maths » du registre", () => {
     const chance = vi.fn();
     ACTIONS["dice"]!({ chance } as unknown as HostTargets);
     expect(chance).toHaveBeenCalledWith("dice");
+    ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
+    expect(chance.mock.calls).toEqual([["dice"], ["draw"]]);
     expect(() => ACTIONS["dice"]!({} as unknown as HostTargets)).not.toThrow();
   });
 });

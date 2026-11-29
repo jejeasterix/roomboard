@@ -112,6 +112,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   });
   it("OH15 : dices et shuffle recopiées de Lucide (7981a0798a), nommées dans la notice ; Dés → dices", () => {
     expect(ACTION_ICONS["dice"]).toBe("dices");
+    expect(ACTION_ICONS["name-draw"]).toBe("shuffle");
     for (const n of ["dices", "shuffle"]) {
       expect(Object.hasOwn(ICONS, n), n).toBe(true);
       expect(NOTICE).toContain(`\`${n}\``);

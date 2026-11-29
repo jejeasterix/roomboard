@@ -389,4 +389,9 @@ describe("OH15 : les Dés", () => {
     ACTIONS["dice"]!({ chance } as unknown as HostTargets);
     expect(chance.mock.calls).toEqual([["dice"]]);
   });
+  it("ACTIONS[\"name-draw\"] ouvre la fenêtre du Tirage au sort par chance(\"draw\")", () => {
+    const chance = vi.fn();
+    ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
+    expect(chance.mock.calls).toEqual([["draw"]]);
+  });
 });
