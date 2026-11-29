@@ -2775,6 +2775,21 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       expect(cx).toBeCloseTo(h, 6);
       expect(cy).toBeCloseTo(sp + sp / 2 + sp, 6);
     });
+
+    it("OG73 aimant : isométrique : après l'annulation d'un ↓, → repart de la rangée lue, jamais d'une rangée périmée", () => {
+      const sp = 40;
+      const h = (sp * Math.sqrt(3)) / 2;
+      const s = magnetSetup("isometric", sp);
+      const a = s.rectAt(0, 0);
+      s.sel().setSelection([a]);
+      press(s, "ArrowDown");
+      s.engine.undo();
+      expect(s.corner(a)).toEqual([0, 0]);
+      press(s, "ArrowRight");
+      const [cx, cy] = s.corner(a);
+      expect(cx).toBeCloseTo(h, 6);
+      expect(cy).toBeCloseTo(sp / 2, 6);
+    });
   });
 
   describe("Glisser une copie (OG23, T11)", () => {
