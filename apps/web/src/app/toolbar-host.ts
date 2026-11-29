@@ -3,6 +3,7 @@ import type { Engine } from "../engine/engine";
 import type { DroppedFile, Point } from "../platform/files";
 import type { FileCommand } from "../platform/controller";
 import type { AnnotationControl, PointerMode, SendTarget } from "../platform/annotation-port";
+import type { InstrumentKind } from "../instruments/model";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
 
@@ -48,6 +49,8 @@ export interface HostTargets {
   present?(): void;
   /** OH12 (O3) : choisit le Stylo et pose l'encre qui s'efface ; absent : sans effet. */
   ephemeralPen?(): void;
+  /** OH45 (#27) : pose un instrument au centre de la vue, choisi, avec le focus ; absent (hôte partiel) : sans effet. */
+  instrument?(kind: InstrumentKind): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
   toggleGrid?(): void;
   /** T8 : barre latérale (onglet Pages ou Calques) ; branché par T10, absent : sans effet. */
@@ -106,6 +109,11 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "class-tools": (t) => t.toggle("class-tools"),
   present: (t) => t.present?.(),
   "ephemeral-pen": (t) => t.ephemeralPen?.(),
+  // OH45 (#27) : instruments.
+  ruler: (t) => t.instrument?.("ruler"),
+  "set-square": (t) => t.instrument?.("set-square"),
+  protractor: (t) => t.instrument?.("protractor"),
+  compass: (t) => t.instrument?.("compass"),
   "file-new": file("new"),
   "file-open": file("open"),
   "file-import": file("import"),

@@ -693,6 +693,12 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-class-tool-icon svg { stroke-width: 1; }
 .rb-class-tool-label { color: var(--rf-gray-800); font-size: 16px; line-height: 20px; }
 .rb-class-tool-hint { font-size: 14px; line-height: 18px; color: var(--rf-text-muted-aa); text-align: center; }
+/* OH45 (DA-5, #25) : onglets « Classe » et « Maths » sur toute la largeur de la planche ; 48 px au doigt (56 px de plus avec l'écart). */
+.rb-class-tabs { grid-column: 1 / -1; display: flex; gap: 8px; }
+.rb-class-tab { min-block-size: var(--rb-btn-m); padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.rb-class-tab:not([aria-selected="true"]):hover { background: var(--rf-gray-50); }
+.rb-class-tab[aria-selected="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
+.rb-class-tab:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 /* Présentation : scène, couche de présentation et avis restent ; barres, onglets, panneaux, options, barre latérale et barre de l'objet sont cachés. */
 .rb-layout[data-mode="present"] .rb-slot,
 .rb-layout[data-mode="present"] [data-island],

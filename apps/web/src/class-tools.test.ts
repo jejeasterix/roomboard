@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { ACTIONS } from "./app/toolbar-host";
-import { CLASS_TOOLS, classToolItems, ephemeralFade } from "./class-tools";
+import { describe, expect, it, vi } from "vitest";
+import { ACTIONS, type HostTargets } from "./app/toolbar-host";
+import { CLASS_TABS, CLASS_TOOLS, classToolItems, classToolsOf, ephemeralFade } from "./class-tools";
 import { ACTION_TABLE, TOOL_TABLE } from "./toolbar";
 import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 
@@ -33,5 +33,20 @@ describe("registre des outils de classe (OH12, DA-1)", () => {
     expect(ephemeralFade("3", null)).toBe("3");
     expect(ephemeralFade("off", "30")).toBe("30");
     expect(ephemeralFade("off", null)).toBe("10");
+  });
+});
+
+describe("OH45 : onglet « Maths » du registre", () => {
+  it("OH45 (DA-5) : onglet « Maths » : Règle, Équerre, Rapporteur, Compas ; « Classe » par défaut inchangé", () => {
+    expect(CLASS_TABS.map((t) => [t.id, t.label])).toEqual([["classe", "Classe"], ["maths", "Maths"]]);
+    expect(classToolItems("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"]]);
+    expect(classToolItems("classe")).toEqual(classToolItems());
+    expect(classToolsOf("maths").every((c) => c.tab === "maths")).toBe(true);
+  });
+  it("OH45 (#27) : les quatre actions appellent HostTargets.instrument ; hôte partiel : sans effet", () => {
+    const instrument = vi.fn();
+    for (const k of ["ruler", "set-square", "protractor", "compass"]) ACTIONS[k]!({ instrument } as unknown as HostTargets);
+    expect(instrument.mock.calls.map((c) => c[0])).toEqual(["ruler", "set-square", "protractor", "compass"]);
+    expect(() => ACTIONS["ruler"]!({} as unknown as HostTargets)).not.toThrow();
   });
 });
