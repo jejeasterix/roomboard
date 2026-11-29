@@ -18,6 +18,7 @@ import { DEFAULT_TEXT_SIZE, type TextSpacing } from "./text-layout";
 import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
+import { createPointTool } from "./tools/point";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
@@ -2546,6 +2547,28 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       expect(doc.elementIds(page)).toEqual([rect, table]);
     });
 
+    // OH71 : reste d'OG73 (« un tableau choisi avec un dessin posé dessus est déplacé deux fois »). Le dessin est retourné avant
+    // que la place du tableau ne bouge : l'emport (D6) ne le déplace pas une seconde fois. Rejoué aussi sur le vrai cœur.
+    it("OH71 symétrique : tableau choisi avec un rectangle logé dans sa case : la copie du rectangle est retournée une seule fois", () => {
+      const { doc, engine, page, sel, toolCtx } = styleSetup();
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 200, rowHeight: 200, color: "#000000", size: 36 }).ids[0] ?? "";
+      const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null }).ids[0] ?? "";
+      const tv = doc.element(table);
+      if (tv?.kind !== "table") throw new Error("tableau absent");
+      doc.apply({ type: "PlaceInCell", ids: [rect], matrix: [1, 0, 0, 1, 140, 260], cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+      expect(doc.element(rect)?.cell).toBeDefined();
+      sel().setSelection([table, rect]);
+      const rb = doc.bounds([rect])!;
+      // Axe qui traverse le tableau (100 à 500) : le rectangle retourné (310 à 360) reste dans la boîte du tableau.
+      expect(toolCtx().reflect?.([table, rect], { dir: "v", x: 250 })).toBe(true);
+      const copies = engine.state().selection;
+      const rCopy = copies.find((id) => doc.element(id)?.kind === "shape") ?? "";
+      const rAfter = doc.bounds([rCopy])!;
+      near(rAfter.x0, 500 - rb.x1);
+      near(rAfter.x1, 500 - rb.x0);
+      near(rAfter.y0, rb.y0);
+    });
+
     it("OG73 symétrique : setSelectionHidden(true) : opacité 0, une étape ; selectionHidden vrai ; (false) : look absent", () => {
       const { engine, addRect, sel, lookOf } = styleSetup();
       const a = addRect();
@@ -4855,5 +4878,55 @@ describe("OG73 Pot : clavier", () => {
     expect(engine.key(key("ArrowRight"))).toBe(false);
     expect(engine.key(key(" "))).toBe(true);
     expect(engine.panHeld()).toBe(true);
+  });
+});
+
+describe("OG73 Point : clavier", () => {
+  const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
+  function pointEngine(withPoint: boolean) {
+    const doc = fakeCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      ...(withPoint ? { point: (ctx, style) => createPointTool(ctx, style) } : {}),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [lvl] } });
+    engine.setTool("point");
+    return { doc, engine, page };
+  }
+  it("OG73 Point : touches du Point avant l'espace de déplacement : flèche puis Entrée posent un point, une étape", () => {
+    const { doc, engine, page } = pointEngine(true);
+    expect(engine.state().tool).toBe("point");
+    expect(engine.key(key("ArrowRight"))).toBe(true);
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(doc.elementIdsOfKind(page, "text")).toHaveLength(1);
+    expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(1);
+    engine.undo();
+    expect(doc.elementIdsOfKind(page, "text")).toHaveLength(0);
+    expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(0);
+  });
+  it("OH71 Point : la poignée d'origine n'est peinte qu'avec l'outil Point", () => {
+    const doc = fakeCore.blank();
+    const renderer = new FakeRenderer();
+    const frames = new Frames();
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), point: (ctx, style) => createPointTool(ctx, style) };
+    const engine = createEngine({ doc, renderer, frames, tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const axes = { ...lvl, kind: "axes", snap: false, lineWidth: 2, originX: 400, originY: 400 };
+    doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [lvl, axes] } });
+    engine.setTool("pen");
+    frames.tick();
+    expect(renderer.overlays.at(-1)?.origin).toBeUndefined();
+    engine.setTool("point");
+    frames.tick();
+    expect(renderer.overlays.at(-1)?.origin).toMatchObject({ x: 400, y: 400 });
+  });
+  it("OG73 Point : Point inerte : la flèche n'est pas prise", () => {
+    const { engine } = pointEngine(false);
+    expect(engine.key(key("ArrowRight"))).toBe(false);
   });
 });

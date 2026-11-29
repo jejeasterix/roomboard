@@ -111,6 +111,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    en px entiers par Island.tsx (left, top, max-inline-size) ; aucune translation, aucune colonne fractionnaire, aucun
    flou. L'habillage d'îlot (fond blanc, rayon 12, filet gris 300 en anneau d'ombre, ombre de survol) n'est qu'ici. */
 .rb-islands { grid-area: stage; position: relative; z-index: 2; min-inline-size: 0; min-block-size: 0; pointer-events: none; }
+/* OH71 : un menu ouvert (liste `[data-menu-list]`, z-index 30 mais pris dans le contexte des îlots) passe devant les panneaux
+   passagers (`.rb-popover`, z-index 3) : le panneau Grille, plus haut d'une rangée, couvrait l'entrée « Grille » du menu. */
+.rb-islands:has([data-menu-list]:not([hidden])) { z-index: 4; }
 .rb-corner { position: absolute; display: flex; align-items: flex-start; gap: 8px; max-inline-size: calc(100% - 32px); pointer-events: none; }
 .rb-corner[data-corner="top-start"] { left: 16px; top: 16px; }
 .rb-corner[data-corner="top-end"] { right: 16px; top: 16px; }
@@ -349,6 +352,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-art { box-shadow: 0 0 0 2px var(--rf-violet-600); }
 .rb-grid-tile-label { max-inline-size: 88px; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-tile-label { color: var(--rf-violet-700); }
+.rb-grid-tile-hint { max-inline-size: 88px; margin-block-start: -4px; font-size: 12px; line-height: 16px; text-align: center; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
 .rb-grid .rb-grid-tile:focus-visible { outline: none; }
 .rb-grid-tile:focus-visible .rb-grid-art { outline: 2px solid var(--rf-violet-600); outline-offset: 3px; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */

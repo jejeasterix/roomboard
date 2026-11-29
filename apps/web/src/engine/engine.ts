@@ -37,7 +37,7 @@ import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./too
 import { SELECT_TOL_PX } from "./tools/select";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -150,6 +150,8 @@ export interface ToolFactories {
   laser?(ctx: ToolContext): GestureTool;
   /** OG71 : outil Tracé sur grille (style courant des formes, D7) ; absent : outil inerte. */
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
+  /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
+  point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
 
 export interface EngineDeps {
@@ -463,6 +465,10 @@ function inertFill(): FillTool {
 
 function inertTrace(): TraceTool {
   return { ...inertTool(), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} };
+}
+
+function inertPoint(): PointTool {
+  return { ...inertTool(), key: () => false, showCursor() {} };
 }
 
 function inertSelection(): SelectionTool {
@@ -1199,6 +1205,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
   const traceTool: TraceTool = deps.tools.trace?.(ctx, () => item) ?? inertTrace();
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
+  const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -1230,6 +1237,7 @@ export function createEngine(deps: EngineDeps): Engine {
     fill: fillTool,
     laser: deps.tools.laser?.(fadingCtx) ?? inertTool(),
     trace: traceTool,
+    point: pointTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
@@ -1254,7 +1262,9 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OG12 T11 : outils peints ; en « Modifier les points », l'éditeur remplace le calque de l'outil Sélection. */
   function liveTools(): readonly GestureTool[] {
-    return lineEditor === null ? toolList : [...toolList.filter((t) => t !== selectTool), lineEditor];
+    // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
+    const shown = tool === "point" ? toolList : toolList.filter((t) => t !== pointTool);
+    return lineEditor === null ? shown : [...shown.filter((t) => t !== selectTool), lineEditor];
   }
 
   /** Calque peint à partir des parts des outils (`liveTools`) ; OG41 : aussi lu par `selectionKeepOut`. */
@@ -1286,6 +1296,7 @@ export function createEngine(deps: EngineDeps): Engine {
           elementIds: doc.elementIds(pageId),
           background: view?.background ?? PAGE_BACKGROUND,
           backdrop: view?.backdrop ?? null,
+          grid: view?.grid ?? null,
           ...(view === null ? {} : { width: view.width, height: view.height, mode: view.mode }),
         },
         camera,
@@ -1772,6 +1783,8 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tool === "trace" && traceTool.key(e)) return true;
       // OG73 (D14) : flèches, Espace et Échap du curseur de case du Pot, avant l'espace de déplacement.
       if (tool === "fill" && fillTool.key(e)) return true;
+      // OG73 (D35) : flèches, Entrée, Maj+Entrée et Échap du Point, avant l'espace de déplacement.
+      if (tool === "point" && pointTool.key(e)) return true;
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
       if (isPanKey(e)) {

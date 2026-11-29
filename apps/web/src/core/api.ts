@@ -675,6 +675,8 @@ export interface TextSpan { readonly text: string; readonly attrs: TextAttrs }
 /** Types de grille dessinés et aimantés (U31) ; tout autre kind est gardé tel quel, ignoré (C4). */
 export const GRID_KINDS = ["squares", "lines", "dots", "isometric", "music", "seyes"] as const;
 export type GridKind = (typeof GRID_KINDS)[number];
+/** OG73 (D28) : niveau « axes » du Repère, inconnu du cœur (gardé, ignoré) ; hors de GRID_KINDS. */
+export const AXES_KIND = "axes";
 export const MAX_GRID_LEVELS = 16;
 /** Plafond des points d'un niveau et des lignes d'une famille (G9). */
 export const MAX_GRID_DOTS = 65_536;
