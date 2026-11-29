@@ -5,7 +5,18 @@
 pub const MAX_CHARS: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ExprError { Empty, Incomplete, UnclosedParen, StrayParen, DivByZero, NegativeRoot, TooBig, BadPower, UnknownSign(char), TooLong }
+pub enum ExprError {
+    Empty,
+    Incomplete,
+    UnclosedParen,
+    StrayParen,
+    DivByZero,
+    NegativeRoot,
+    TooBig,
+    BadPower,
+    UnknownSign(char),
+    TooLong,
+}
 
 impl ExprError {
     /// Code lu par la page (`apps/web/src/core/calculator.ts`).
@@ -25,8 +36,226 @@ impl ExprError {
     }
 }
 
-pub fn evaluate(_src: &str) -> Result<f64, ExprError> {
-    Err(ExprError::Empty)
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tok {
+    Num(f64),
+    Plus,
+    Minus,
+    Times,
+    Divide,
+    Power,
+    Percent,
+    Root,
+    Open,
+    Close,
+}
+
+fn finite(v: f64) -> Result<f64, ExprError> {
+    if v.is_finite() {
+        Ok(v)
+    } else {
+        Err(ExprError::TooBig)
+    }
+}
+
+/// Nombre commençant en `chars[start]` : chiffres et au plus un séparateur (`,` ou `.`) ; valeur et indice suivant.
+fn number(chars: &[char], start: usize) -> Result<(f64, usize), ExprError> {
+    let mut text = String::new();
+    let mut sep = None;
+    let mut i = start;
+    while let Some(&c) = chars.get(i) {
+        if c.is_ascii_digit() {
+            text.push(c);
+        } else if c == '.' || c == ',' {
+            if sep.is_some() {
+                return Err(ExprError::UnknownSign(c));
+            }
+            sep = Some(c);
+            text.push('.');
+        } else {
+            break;
+        }
+        i += 1;
+    }
+    if !text.bytes().any(|b| b.is_ascii_digit()) {
+        return Err(ExprError::UnknownSign(sep.unwrap_or(',')));
+    }
+    let v: f64 = text.parse().map_err(|_| ExprError::Incomplete)?;
+    Ok((finite(v)?, i))
+}
+
+fn tokens(src: &str) -> Result<Vec<Tok>, ExprError> {
+    let chars: Vec<char> = src.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        if c.is_ascii_digit() || c == '.' || c == ',' {
+            let (v, next) = number(&chars, i)?;
+            out.push(Tok::Num(v));
+            i = next;
+            continue;
+        }
+        out.push(match c {
+            '+' => Tok::Plus,
+            '-' | '−' => Tok::Minus,
+            '*' | '×' => Tok::Times,
+            '/' | '÷' => Tok::Divide,
+            '^' => Tok::Power,
+            '%' => Tok::Percent,
+            '√' => Tok::Root,
+            '(' => Tok::Open,
+            ')' => Tok::Close,
+            other => return Err(ExprError::UnknownSign(other)),
+        });
+        i += 1;
+    }
+    Ok(out)
+}
+
+struct Parser {
+    toks: Vec<Tok>,
+    at: usize,
+}
+
+impl Parser {
+    fn peek(&self) -> Option<Tok> {
+        self.toks.get(self.at).copied()
+    }
+    fn bump(&mut self) -> Option<Tok> {
+        let t = self.peek();
+        self.at += 1;
+        t
+    }
+    fn after_close(&self) -> bool {
+        matches!(
+            self.at.checked_sub(1).and_then(|i| self.toks.get(i)),
+            Some(Tok::Close)
+        )
+    }
+    fn expr(&mut self) -> Result<f64, ExprError> {
+        let mut v = self.term()?;
+        loop {
+            match self.peek() {
+                Some(Tok::Plus) => {
+                    self.at += 1;
+                    v = finite(v + self.term()?)?;
+                }
+                Some(Tok::Minus) => {
+                    self.at += 1;
+                    v = finite(v - self.term()?)?;
+                }
+                _ => return Ok(v),
+            }
+        }
+    }
+    fn term(&mut self) -> Result<f64, ExprError> {
+        let mut v = self.unary()?;
+        loop {
+            match self.peek() {
+                Some(Tok::Times) => {
+                    self.at += 1;
+                    v = finite(v * self.unary()?)?;
+                }
+                Some(Tok::Divide) => {
+                    self.at += 1;
+                    let d = self.unary()?;
+                    if d == 0.0 {
+                        return Err(ExprError::DivByZero);
+                    }
+                    v = finite(v / d)?;
+                }
+                Some(Tok::Open | Tok::Root) => v = finite(v * self.power()?)?,
+                Some(Tok::Num(_)) if self.after_close() => v = finite(v * self.power()?)?,
+                _ => return Ok(v),
+            }
+        }
+    }
+    fn unary(&mut self) -> Result<f64, ExprError> {
+        match self.peek() {
+            Some(Tok::Minus) => {
+                self.at += 1;
+                Ok(-self.unary()?)
+            }
+            Some(Tok::Plus) => {
+                self.at += 1;
+                self.unary()
+            }
+            _ => self.power(),
+        }
+    }
+    fn power(&mut self) -> Result<f64, ExprError> {
+        let base = self.postfix()?;
+        if self.peek() != Some(Tok::Power) {
+            return Ok(base);
+        }
+        self.at += 1;
+        let exp = self.unary()?;
+        let r = base.powf(exp);
+        if r.is_nan() || (base == 0.0 && exp < 0.0) {
+            return Err(ExprError::BadPower);
+        }
+        finite(r)
+    }
+    fn postfix(&mut self) -> Result<f64, ExprError> {
+        let mut v = self.primary()?;
+        while self.peek() == Some(Tok::Percent) {
+            self.at += 1;
+            v /= 100.0;
+        }
+        Ok(v)
+    }
+    fn primary(&mut self) -> Result<f64, ExprError> {
+        match self.bump() {
+            Some(Tok::Num(v)) => Ok(v),
+            Some(Tok::Open) => {
+                let v = self.expr()?;
+                match self.bump() {
+                    Some(Tok::Close) => Ok(v),
+                    _ => Err(ExprError::UnclosedParen),
+                }
+            }
+            Some(Tok::Root) => {
+                let v = self.signed()?;
+                if v < 0.0 {
+                    return Err(ExprError::NegativeRoot);
+                }
+                Ok(v.sqrt())
+            }
+            _ => Err(ExprError::Incomplete),
+        }
+    }
+    /// Opérande de `√` : signes, puis nombre, parenthèse ou racine, `%` compris.
+    fn signed(&mut self) -> Result<f64, ExprError> {
+        match self.peek() {
+            Some(Tok::Minus) => {
+                self.at += 1;
+                Ok(-self.signed()?)
+            }
+            Some(Tok::Plus) => {
+                self.at += 1;
+                self.signed()
+            }
+            _ => self.postfix(),
+        }
+    }
+}
+
+/// Valeur de `src` (DA-2) ; −0 rendu 0.
+pub fn evaluate(src: &str) -> Result<f64, ExprError> {
+    if src.chars().count() > MAX_CHARS {
+        return Err(ExprError::TooLong);
+    }
+    let toks = tokens(src)?;
+    if toks.is_empty() {
+        return Err(ExprError::Empty);
+    }
+    let mut p = Parser { toks, at: 0 };
+    let v = p.expr()?;
+    match p.peek() {
+        None => Ok(if v == 0.0 { 0.0 } else { v }),
+        Some(Tok::Close) => Err(ExprError::StrayParen),
+        Some(_) => Err(ExprError::Incomplete),
+    }
 }
 
 #[cfg(test)]
