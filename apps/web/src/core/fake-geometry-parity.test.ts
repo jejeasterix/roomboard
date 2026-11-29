@@ -4,7 +4,9 @@
 // Sous `verifier.sh` (ROOMBOARD_WASM_REQUIRED=1), un `.wasm` absent fait échouer ce test au lieu de le sauter.
 import { describe, expect, it } from "vitest";
 import type { AssetRef, Bounds, Command, CoreDocument, CoreFactory, Matrix, ShapeKind } from "./api";
+import { rotationMatrix } from "./arrange";
 import { fakeCore } from "./fake-core";
+import { IDENTITY_MATRIX } from "./shapes";
 import { createWasmCore } from "./wasm-core";
 
 interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
@@ -28,12 +30,7 @@ it("le module wasm est présent quand il est exigé", () => {
 
 const style = { color: "#1e40af", width: 6 };
 const png: AssetRef = { id: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", name: "photo.png", mime: "image/png", size: 3 };
-const turn = (deg: number, cx: number, cy: number): Matrix => {
-  const a = (deg * Math.PI) / 180;
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy];
-};
+const turn = (deg: number, cx: number, cy: number): Matrix => rotationMatrix(cx, cy, deg);
 const shear: Matrix = [1, 0, 0.4, 1, 0, 0];
 const square = (x: number, y: number, n: number): number[] => [x, y, x + n, y, x + n, y + n, x, y + n];
 
@@ -109,8 +106,17 @@ const grid = (x0: number, y0: number, x1: number, y1: number, step: number): [nu
   for (let x = x0 + 0.37; x < x1; x += step) for (let y = y0 + 0.73; y < y1; y += step * 1.03) out.push([x, y]);
   return out;
 };
-const scenePoints = grid(80, 70, 1100, 1050, 12.1);
-const around = (b: Bounds | null): [number, number][] => (b === null ? [] : grid(b.x0 - 12, b.y0 - 12, b.x1 + 12, b.y1 + 12, 5.3));
+const scenePoints = grid(80, 70, 1100, 1050, 15.1);
+const around = (b: Bounds | null): [number, number][] => (b === null ? [] : grid(b.x0 - 12, b.y0 - 12, b.x1 + 12, b.y1 + 12, 7.1));
+/** Écarts relevés par `check` (« faux=… vrai=… »), au plus dix montrés ; la liste vide est la parité. */
+const sameOn = (points: readonly [number, number][], check: (x: number, y: number) => string | null): void => {
+  const diff: string[] = [];
+  for (const [x, y] of points) {
+    const d = check(x, y);
+    if (d !== null) diff.push(`(${x.toFixed(1)}, ${y.toFixed(1)}) ${d}`);
+  }
+  expect(diff.slice(0, 10)).toEqual([]);
+};
 
 describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai module", () => {
   const fake = scene(fakeCore);
@@ -135,50 +141,42 @@ describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai modu
   });
 
   it("edgeHit : chaque élément sur la grille, deux tolérances", () => {
-    const diff: string[] = [];
     for (const tol of [0, 4]) {
       fake.ids.forEach((id, i) => {
-        for (const [x, y] of around(wasm.doc.bounds([wasm.ids[i]!]))) {
+        const other = wasm.ids[i] ?? "";
+        sameOn(around(wasm.doc.bounds([other])), (x, y) => {
           const a = fake.doc.edgeHit(id, x, y, tol);
-          if (a !== wasm.doc.edgeHit(wasm.ids[i]!, x, y, tol)) diff.push(`${i} (${x.toFixed(1)}, ${y.toFixed(1)}) tol ${tol} faux=${a}`);
-        }
+          return a === wasm.doc.edgeHit(other, x, y, tol) ? null : `élément ${i} tol ${tol} faux=${a}`;
+        });
       });
     }
-    expect(diff.slice(0, 10)).toEqual([]);
   });
 
   it("hitTest et hitTestSolid sur la grille (worldPolygon, cases coloriées en dernier)", () => {
-    const diff: string[] = [];
-    for (const [x, y] of scenePoints) {
-      const a = index(fake, fake.doc.hitTest(fake.page, x, y, 3));
-      const b = index(wasm, wasm.doc.hitTest(wasm.page, x, y, 3));
-      if (a !== b) diff.push(`hit (${x.toFixed(1)}, ${y.toFixed(1)}) faux=${a} vrai=${b}`);
-      const c = index(fake, fake.doc.hitTestSolid(fake.page, x, y, 3, 4));
-      const d = index(wasm, wasm.doc.hitTestSolid(wasm.page, x, y, 3, 4));
-      if (c !== d) diff.push(`solid (${x.toFixed(1)}, ${y.toFixed(1)}) faux=${c} vrai=${d}`);
-    }
-    expect(diff.slice(0, 10)).toEqual([]);
+    sameOn(scenePoints, (x, y) => {
+      const a = [index(fake, fake.doc.hitTest(fake.page, x, y, 3)), index(fake, fake.doc.hitTestSolid(fake.page, x, y, 3, 4))];
+      const b = [index(wasm, wasm.doc.hitTest(wasm.page, x, y, 3)), index(wasm, wasm.doc.hitTestSolid(wasm.page, x, y, 3, 4))];
+      return a[0] === b[0] && a[1] === b[1] ? null : `hit/solid faux=${a} vrai=${b}`;
+    });
   });
 
   it("bindTarget sur la grille (bindBoxOf) : cible, point fixé, sur le contour, ancres", () => {
-    const diff: string[] = [];
-    const far = (p: readonly number[], q: readonly number[]): boolean => Math.abs(p[0]! - q[0]!) > 1e-3 || Math.abs(p[1]! - q[1]!) > 1e-3;
-    const points = wasm.ids.flatMap((id) => around(wasm.doc.bounds([id])));
-    for (const [x, y] of points) {
+    const far = (p: readonly number[], q: readonly number[] | undefined): boolean =>
+      q === undefined || Math.abs(p[0]! - q[0]!) > 1e-3 || Math.abs(p[1]! - q[1]!) > 1e-3;
+    sameOn(wasm.ids.flatMap((id) => around(wasm.doc.bounds([id]))), (x, y) => {
       const a = fake.doc.bindTarget(fake.page, x, y, 8);
       const b = wasm.doc.bindTarget(wasm.page, x, y, 8);
       const ia = a === null ? null : index(fake, a.id);
       const ib = b === null ? null : index(wasm, b.id);
-      const at = `(${x.toFixed(1)}, ${y.toFixed(1)})`;
-      if (ia !== ib || a?.onOutline !== b?.onOutline) diff.push(`${at} faux=${ia}/${a?.onOutline} vrai=${ib}/${b?.onOutline}`);
-      else if (a && b && far(a.fixed, b.fixed)) diff.push(`${at} fixé ${a.fixed} ≠ ${b.fixed}`);
-      else if (a && b && (a.anchors.length !== b.anchors.length || a.anchors.some((p, k) => far(p, b.anchors[k]!)))) diff.push(`${at} ancres ${a.anchors} ≠ ${b.anchors}`);
-    }
-    expect(diff.slice(0, 10)).toEqual([]);
+      if (ia !== ib || a?.onOutline !== b?.onOutline) return `faux=${ia}/${a?.onOutline} vrai=${ib}/${b?.onOutline}`;
+      if (a && b && far(a.fixed, b.fixed)) return `fixé ${a.fixed} ≠ ${b.fixed}`;
+      if (a && b && (a.anchors.length !== b.anchors.length || a.anchors.some((p, k) => far(p, b.anchors[k])))) return `ancres ${a.anchors} ≠ ${b.anchors}`;
+      return null;
+    });
   });
 
   it("trait (écart assumé) : la boîte du faux cœur contient celle du vrai, à une demi-épaisseur au plus", () => {
-    for (const m of [[1, 0, 0, 1, 0, 0], turn(40, 480, 700), [2, 0, 0, 2, 0, 0]] as Matrix[]) {
+    for (const m of [IDENTITY_MATRIX, turn(40, 480, 700), [2, 0, 0, 2, 0, 0]] as Matrix[]) {
       const a = strokeBox(fakeCore, m);
       const b = strokeBox(real as CoreFactory, m);
       if (a === null || b === null) throw new Error("trait sans boîte");

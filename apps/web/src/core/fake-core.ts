@@ -889,8 +889,8 @@ function bindBoxOf(e: FakeElement): BindBox | null {
   const size = boxedSize(e);
   return size ? box(...size, "box", 0) : null;
 }
-/** Taille locale d'un élément à boîte connu (`Form::Boxed` de `geometry.rs`) : texte, image, tableau, média, 3D ; null
- *  sinon. Seul aiguillage par type partagé par `bindBoxOf` et `worldPolygon`. */
+/** Taille locale d'un élément à boîte connu (bras `Boxed` de `read_known_box`, `geometry.rs`) : texte, image, tableau,
+ *  média, 3D ; null sinon (l'inconnu garde sa branche). Partagée par `bindBoxOf` et `worldPolygon`. */
 function boxedSize(e: FakeElement): [number, number] | null {
   if (e.text) return [e.text.boxWidth, e.text.boxHeight];
   if (e.image) return displaySize(e.image);
@@ -907,13 +907,17 @@ function worldOutline(m: Matrix, local: readonly number[]): number[] {
 }
 /** Boîte alignée d'un contour monde (`Bounds::of_points`) ; null s'il est vide. */
 function outlineBounds(poly: readonly number[]): Bounds | null {
-  let b: Bounds | null = null;
+  if (poly.length < 2) return null;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i + 1 < poly.length; i += 2) {
     const x = poly[i] ?? 0;
     const y = poly[i + 1] ?? 0;
-    b = union(b, { x0: x, y0: y, x1: x, y1: y });
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
   }
-  return b;
+  return { x0, y0, x1, y1 };
 }
 /** Points monde d'une ligne (`world_of`). */
 const worldOf = (e: FakeElement): Pt2[] =>
@@ -1085,19 +1089,16 @@ function strokeTouches(e: FakeElement, path: Float32Array, radius: number): bool
 
 /** Polygone monde (x, y alternés) d'une forme, d'un texte, d'une image, d'un tableau ou d'un inconnu ; null pour un trait. */
 function worldPolygon(e: FakeElement): number[] | null {
-  const size = boxedSize(e);
-  const local = e.shape
-    ? shapePolygon(e.shape.shape, e.shape.w, e.shape.h, e.style.width, lineGeomOf(e.shape, e.look))
-    : size
-      ? boxPolygon(...size)
-      : e.fill
-        ? e.fill.cells
-          ? boxPolygon(e.fill.w, e.fill.h)
-          : (e.fill.contours[0] ?? [])
-        : e.unknown
-          ? boxPolygon(e.unknown.box.w, e.unknown.box.h)
-          : null;
+  const local = localPolygon(e);
   return local ? worldOutline(e.transform, local) : null;
+}
+/** Contour local de `worldPolygon` (bras de `form_geom`). */
+function localPolygon(e: FakeElement): readonly number[] | null {
+  if (e.shape) return shapePolygon(e.shape.shape, e.shape.w, e.shape.h, e.style.width, lineGeomOf(e.shape, e.look));
+  const size = boxedSize(e);
+  if (size) return boxPolygon(...size);
+  if (e.fill) return e.fill.cells ? boxPolygon(e.fill.w, e.fill.h) : (e.fill.contours[0] ?? []);
+  return e.unknown ? boxPolygon(e.unknown.box.w, e.unknown.box.h) : null;
 }
 
 function polygonHit(poly: number[], x: number, y: number, tol: number): boolean {
@@ -2899,8 +2900,7 @@ class FakeDocument implements CoreDocument {
       if (!e) continue;
       const poly = worldPolygon(e);
       if (poly) {
-        const p = outlineBounds(poly);
-        if (p) b = union(b, p);
+        b = union(b, outlineBounds(poly));
         continue;
       }
       const h = strokeHalfWidth(e);
@@ -3077,7 +3077,7 @@ class FakeDocument implements CoreDocument {
       const e = this.find(id)?.element;
       if (!e) continue;
       const box = e.shape ? outlineBounds(worldOutline(e.transform, boxPolygon(e.shape.w, e.shape.h))) : this.bounds([id]);
-      if (box !== null) acc = union(acc, box);
+      acc = union(acc, box);
     }
     return acc;
   }
@@ -3440,9 +3440,10 @@ const GRID_EPS = 1e-9;
 const SNAP_DELTA_EPS = 1e-9;
 const settleDelta = (v: number): number => (Math.abs(v) < SNAP_DELTA_EPS ? 0 : v);
 /** Plus petite boîte qui contient `acc` (s'il y en a une) et `b`. */
-const union = (acc: Bounds | null, b: Bounds): Bounds =>
-  acc === null
-    ? b
+/** Union de deux boîtes ; une boîte absente (null) ne compte pas. */
+const union = (acc: Bounds | null, b: Bounds | null): Bounds | null =>
+  acc === null || b === null
+    ? (acc ?? b)
     : { x0: Math.min(acc.x0, b.x0), y0: Math.min(acc.y0, b.y0), x1: Math.max(acc.x1, b.x1), y1: Math.max(acc.y1, b.y1) };
 const boolOr = (v: unknown, d: boolean): boolean => (typeof v === "boolean" ? v : d);
 const finiteOr = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
