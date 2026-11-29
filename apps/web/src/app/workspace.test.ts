@@ -1376,7 +1376,7 @@ describe("espace de travail : PDF (C12)", () => {
     const editable = editableDeps();
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable });
     const r = await ws.importFiles([drop("/home/u/Cours.pdf")], null);
-    expect([r.opened, askPdfMode.mock.calls]).toEqual([["/home/u/Cours.pdf"], [["Cours.pdf"]]]);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["/home/u/Cours.pdf"], [["Cours.pdf", false]]]);
     const doc = ws.active().board.doc;
     const page = doc.pageIds()[0]!;
     expect([doc.page(page)?.backdrop ?? null, doc.elementIds(page).length, ws.active().files.name(), editable.extract.mock.calls.length]).toEqual([null, 1, "Cours.roomboard", 1]);
@@ -1407,18 +1407,20 @@ describe("espace de travail : PDF (C12)", () => {
     expect([askPdfMode.mock.calls.length, ws.tabs.list().length]).toEqual([0, 1]);
     const opened = ws.openLaunched();
     await flush();
-    expect(askPdfMode.mock.calls).toEqual([["Cours.pdf"]]);
+    expect(askPdfMode.mock.calls).toEqual([["Cours.pdf", false]]);
     held.answer!("editable");
     await opened;
     expect([ws.tabs.list().length, ws.active().files.name()]).toEqual([2, "Cours.roomboard"]);
     await ws.openLaunched(); // une seule fois
     expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
   });
-  it("OG99 askPdfMode (D21, H1-8) : PDF converti d'Office (original) : aucune question, mode page", async () => {
-    const askPdfMode = vi.fn(async () => "editable" as const);
+  it("OG99 askPdfMode (D21), OH69 (D6) : PDF converti d'un Word (original) : question avec word: true ; converti d'un .pptx : aucune question, mode page", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "page" as const);
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
     expect(await ws.openPdf({ name: "cours.docx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode).not.toHaveBeenCalled();
+    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true]]);
+    expect(await ws.openPdf({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
+    expect(askPdfMode.mock.calls).toHaveLength(1);
     expect(ws.active().board.doc.page(ws.active().board.doc.pageIds()[0]!)?.backdrop?.kind).toBe("pdf-page");
   });
   it("OG99 askPdfMode (D21) : sans editable : aucune question, mode page", async () => {
@@ -2164,6 +2166,82 @@ describe("espace de travail : Office (C16)", () => {
     expect(r.inserted).toEqual(["notes.xlsx"]);
     expect(convertOffice).not.toHaveBeenCalled();
     expect(shell.notify).toHaveBeenCalledWith(`notes.xlsx : ${OFFICE_VALUES_MESSAGE}`);
+  });
+  // OH69 : document Word converti, lu en éléments modifiables (D6, D7, D13, D18, D24 (1), (2)).
+  const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  const wordPart = () => {
+    const d = encodeBoardList([
+      {
+        background: null,
+        objects: [
+          { kind: "text", m: [1, 0, 0, 1, 0, 0], x: 100, y: 100, boxWidth: 400, boxHeight: 60, size: 48, color: "#000000", spans: [{ text: "RoomBoard cours", attrs: { size: 48 } }] },
+          { kind: "image", m: [1, 0, 0, 1, 0, 0], x: 100, y: 300, w: 1, h: 1, path: "images/p1-a.png" },
+        ],
+      },
+    ]);
+    return { index: 0, ops: d.ops, texts: d.texts, images: [{ path: "images/p1-a.png", bytes: PNG_1PX }], fonts: [], visibleChars: 15, ms: 2 };
+  };
+  const wordEditable = () => ({
+    extract: vi.fn(async (_b: Uint8Array) => ({ kind: "pages" as const, total: 1, pages: [wordPart()] })),
+    installed: () => true,
+    decode: async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }),
+    now: () => "2026-11-20T00:00:00Z",
+  });
+
+  it("OH69 D24 (1) : cours.docx déposé dans la coque : question (« cours.docx », word: true) ; « editable » : onglet cours.roomboard, un texte et une image, aucun fond, aucun original", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "editable" as const);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode, editable });
+    const r = await ws.importFiles([office("cours.docx")], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["cours.docx"], [["cours.docx", true]]]);
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([tab.files.name(), doc.page(page)?.backdrop ?? null, doc.elementIdsOfKind(page, "text").length, doc.elementIdsOfKind(page, "image").length]).toEqual(["cours.roomboard", null, 1, 1]);
+    expect(doc.citedAssets().some((a) => a.name === "cours.docx")).toBe(false);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OH69 D24 (2), S3 : même dépôt, « page » : fonds pdf-page, rien d'extrait ; « Modifier dans l'application d'origine » envoie cours.docx et ses octets", async () => {
+    const openOriginal = vi.fn(async (_f: { readonly name: string; readonly blob: Blob }) => undefined);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => "page", editable, openOriginal });
+    await ws.importFiles([office("cours.docx")], null);
+    const doc = ws.active().board.doc;
+    expect(doc.pageIds().map((id) => doc.page(id)?.backdrop?.kind)).toEqual(["pdf-page", "pdf-page"]);
+    expect(editable.extract).not.toHaveBeenCalled();
+    expect(await ws.editOriginal()).toBe(true);
+    const arg = openOriginal.mock.calls[0]![0];
+    expect(arg.name).toBe("cours.docx");
+    expect(Array.from(new Uint8Array(await arg.blob.arrayBuffer()))).toEqual(Array.from(DOCX));
+  });
+  it("OH69 D10, S3 : page modifiable d'un Word : « Modifier dans l'application d'origine » dit l'avis, rien envoyé", async () => {
+    const openOriginal = vi.fn(async () => undefined);
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode: async () => "editable", editable: wordEditable(), openOriginal });
+    await ws.importFiles([office("cours.docx")], null);
+    expect(await ws.editOriginal()).toBe(false);
+    expect(shell.notify).toHaveBeenCalledWith(NOT_OFFICE_PAGE_MESSAGE);
+    expect(openOriginal).not.toHaveBeenCalled();
+  });
+  it("OH69 D13 : Annuler sur un Word : aucun onglet, aucun avis, fichier compté en échec", async () => {
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => null, editable: wordEditable() });
+    const r = await ws.importFiles([office("cours.docx")], null);
+    expect([r.opened, r.failed, ws.tabs.list().length]).toEqual([[], ["cours.docx"], 1]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OH69 D2, S4 : diapos.pptx converti : aucune question, rien d'extrait, original sur chaque fond", async () => {
+    const askPdfMode = vi.fn(async () => "editable" as const);
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode, editable });
+    await ws.importFiles([office("diapos.pptx")], null);
+    expect(askPdfMode).not.toHaveBeenCalled();
+    expect(editable.extract).not.toHaveBeenCalled();
+    expect(originals(ws.active().board.doc).every((id) => id !== null)).toBe(true);
+  });
+  it("OH69 D18 : deux Word déposés ensemble : une question par fichier, dans l'ordre, chacune avec word: true", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "page" as const);
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode, editable: wordEditable() });
+    await ws.importFiles([office("a.docx"), office("b.odt")], null);
+    expect(askPdfMode.mock.calls).toEqual([["a.docx", true], ["b.odt", true]]);
   });
 });
 
