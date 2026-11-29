@@ -77,7 +77,7 @@ const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
   ...each([".glb", ".gltf", ".obj", ".stl", ".ply"], lot4("model3d", "validé par three, sans instantané (cadre gris dans l'application, H40)")),
   ...each([".mtl", ".bin"], lot4("model3d-companion", "avec son modèle seulement")),
   [".zip", lot4("zip3d", "modèles 3D d'un ZIP, validés par three, sans instantané")],
-  ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs de la première feuille ; largeur du texte approchée (H1)", "jamais converti en pages, même avec LibreOffice (H37)")),
+  ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs de la première feuille ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
   ...each([".docx", ".odt", ".ods", ".pptx", ".odp", ".doc", ".xls", ".ppt"], lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "lecture seule")),
 ];
 

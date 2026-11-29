@@ -35,7 +35,7 @@ export const inEditable = (t: KeyLike["target"]): boolean => {
 };
 
 const CONTROL_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON"]);
-const CONTROL_ROLES = new Set(["radio", "gridcell", "tab", "menuitem", "menuitemradio", "menuitemcheckbox", "slider", "option"]);
+const CONTROL_ROLES = new Set(["button", "radio", "gridcell", "tab", "menuitem", "menuitemradio", "menuitemcheckbox", "slider", "option"]);
 /** Contrôle de l'interface qui garde les flèches (bouton, champ de tout type, réglette, case de grille, onglet, menu,
  *  segment, option, zone éditable) ; la scène et le body n'en sont pas (OG23, T17). */
 export const inControl = (t: KeyLike["target"]): boolean => {
@@ -156,10 +156,12 @@ export function editAction(e: KeyLike): EditAction | null {
   return null;
 }
 
-/** Entrée seule (validation d'un mode d'édition, C5) : hors champ, hors composition, et pas sur un bouton, dont elle est l'activation. */
+/** Entrée seule (validation d'un mode d'édition, C5 ; édition d'un texte, OG90) : hors champ, hors composition, ni déjà
+ *  prise par un contrôle (`defaultPrevented`), ni sur un bouton (`<button>` ou `role="button"`), dont elle est l'activation. */
 export function enterAction(e: KeyLike): boolean {
-  if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return false;
+  if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented === true || inEditable(e.target)) return false;
   // OG33 : Entrée sur un contrôle (bouton, radio, case de grille) l'active ; elle n'ouvre rien (comme `nudgeKey`).
+  // OG90 : ni une Entrée déjà prise par un contrôle (`defaultPrevented`, carte de la bibliothèque).
   return !inControl(e.target);
 }
 

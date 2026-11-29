@@ -8,6 +8,7 @@ import {
   AUDIO_EXTENSIONS,
   IMAGE_EXTENSIONS,
   IMPORT_FILTER,
+  OFFICE_IMPORT_EXTENSIONS,
   MODEL3D_EXTENSIONS,
   RBITEM_EXTENSION,
   PDF_EXTENSION,
@@ -38,7 +39,8 @@ export const FSA_TYPES: readonly PickerType[] = [
   { description: "Document RoomBoard", accept: { [ROOMBOARD_MIME]: [ROOMBOARD_EXTENSION] } },
 ];
 
-/** Filtre de « Importer » (R18) : documents RoomBoard, PDF (PF3), images d'U33, vidéos et sons (C14) et objets 3D (C15). */
+/** Filtre de « Importer » (R18) : documents RoomBoard, PDF (PF3), images d'U33, vidéos et sons (C14), objets 3D (C15) et
+ *  documents Office (OG90). */
 export const IMPORT_TYPES: readonly PickerType[] = [
   {
     description: IMPORT_FILTER.name,
@@ -51,6 +53,8 @@ export const IMPORT_TYPES: readonly PickerType[] = [
       "audio/*": AUDIO_EXTENSIONS.map((e) => `.${e}`),
       "application/octet-stream": MODEL3D_EXTENSIONS.filter((e) => e !== "zip").map((e) => `.${e}`),
       "application/zip": [".zip"],
+      // OG90 : une seule entrée pour les dix documents Office ; Chromium unit les extensions de toutes les entrées.
+      "application/vnd.ms-office": OFFICE_IMPORT_EXTENSIONS.map((e) => `.${e}`),
     },
   },
 ];

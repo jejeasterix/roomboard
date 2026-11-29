@@ -39,6 +39,12 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(rows.find((r) => r.ext === ".svg")?.notes.join(" ")).toContain("300 × 150");
     expect(rows.find((r) => r.ext === ".docx")?.notes.join(" ")).toContain("roomboard-office");
     expect(rows.find((r) => r.ext === ".xlsx")?.notes.join(" ")).toContain("H37");
+    // OG90 : la note dit le comportement de la CLI sans contredire la coque (office.rs convertit .xlsx en pages).
+    for (const ext of [".xlsx", ".xlsm"]) {
+      const notes = rows.find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+      expect(notes, ext).toContain("dans la CLI");
+      expect(notes, ext).toContain("la coque le convertit en pages");
+    }
   });
   it("D68 — aucune entrée « au lot N » : aucune note ne cite un lot", () => {
     for (const r of formatRows()) for (const n of r.notes) expect(n, r.ext).not.toMatch(/\blots?\b/i);
