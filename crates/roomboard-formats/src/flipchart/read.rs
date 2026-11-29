@@ -1364,7 +1364,8 @@ mod tests {
     use super::super::ids;
     use super::super::writer::{index, Bytes, Node, Obj};
     use crate::board::{
-        self, BoardError, BoardList, GridKind, GridLevel, GridLine, Item, Page, ShapeKind,
+        self, BoardError, BoardList, GridKind, GridLevel, GridLine, Item, Page, ShapeKind, SpotOut,
+        DEFAULT_SHADE_MILLI,
     };
     use std::sync::mpsc;
     use std::time::Duration;
@@ -1374,7 +1375,9 @@ mod tests {
     const DOC_START_SIZE: u16 = 18;
     const PAGE_SIZE: u16 = 6;
     const PAGE_CURTAIN: u16 = 13;
+    const PAGE_SPOT_MODE: u16 = 16;
     const PAGE_SPOT: u16 = 18;
+    const PAGE_TOOLS: u16 = 27;
     const PAGE_ORIGIN: u16 = 29;
     const ITEM_BOX: u16 = 7;
     const ITEM_LAYER: u16 = 8;
@@ -2631,7 +2634,7 @@ mod tests {
         );
     }
 
-    /// N12 : rideau, projecteur et repère XY de la page sont avertis.
+    /// OH13 (DA-3) : 27 absente, 13 ≠ 0 : « rideau non lu » reste ; 18 seul (présent partout) ne dit plus rien.
     #[test]
     fn presentation_settings_are_warned() {
         let page = Obj::new(ids::PAGE, 0)
@@ -2639,17 +2642,103 @@ mod tests {
             .real(PAGE_CURTAIN, 40.0)
             .float_rect(PAGE_SPOT, 0.0, 0.0, 10.0, 10.0)
             .point(PAGE_ORIGIN, 5.0, 5.0);
-        let (_, mut warnings) =
+        let (pages, mut warnings) =
             pages_of(&flipchart(document(), &[], vec![Sheet::new(10).page(page)]));
         warnings.sort();
         assert_eq!(
             warnings,
             vec![
-                "page 1 : 1 projecteur non lu".to_string(),
                 "page 1 : 1 repère XY non lu".to_string(),
-                "page 1 : 1 rideau non lu".to_string(),
+                "page 1 : 1 rideau non lu".to_string()
             ]
         );
+        assert_eq!(
+            (pages[0].curtain.clone(), pages[0].spotlight.clone()),
+            (None, None)
+        );
+    }
+
+    fn sheet_with(f: impl FnOnce(Obj) -> Obj) -> Vec<(String, Vec<u8>)> {
+        let page = f(Obj::new(ids::PAGE, 0).size_f(PAGE_SIZE, 1024.0, 768.0));
+        flipchart(document(), &[], vec![Sheet::new(10).page(page)])
+    }
+
+    #[test]
+    fn presentation_tools_1_reads_curtain() {
+        let (pages, warnings) =
+            pages_of(&sheet_with(|o| o.integer(PAGE_TOOLS, 1).real(PAGE_CURTAIN, 300.0)));
+        let k = 1920.0 / 1024.0;
+        assert_eq!(pages[0].curtain, Some([Some(300.0 * k), None, None, None]));
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    #[test]
+    fn presentation_tools_1_without_13_covers_everything() {
+        let (pages, _) = pages_of(&sheet_with(|o| o.integer(PAGE_TOOLS, 1)));
+        assert_eq!(pages[0].curtain, Some([None, None, None, None]));
+    }
+
+    #[test]
+    fn presentation_tools_2_reads_spotlight() {
+        let (pages, warnings) = pages_of(&sheet_with(|o| {
+            o.integer(PAGE_TOOLS, 2)
+                .integer(PAGE_SPOT_MODE, 2)
+                .float_rect(PAGE_SPOT, 10.0, 20.0, 200.0, 100.0)
+        }));
+        let k = 1920.0 / 1024.0;
+        assert_eq!(
+            pages[0].spotlight,
+            Some(SpotOut {
+                rect: true,
+                x: 10.0 * k,
+                y: 20.0 * k,
+                w: 200.0 * k,
+                h: 100.0 * k,
+                shade_milli: DEFAULT_SHADE_MILLI
+            })
+        );
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn presentation_round_is_a_circle_and_full_forms_are_warned() {
+        let (pages, _) = pages_of(&sheet_with(|o| {
+            o.integer(PAGE_TOOLS, 2)
+                .integer(PAGE_SPOT_MODE, 1)
+                .float_rect(PAGE_SPOT, 0.0, 0.0, 200.0, 100.0)
+        }));
+        let s = pages[0].spotlight.clone().unwrap();
+        assert!(!s.rect && (s.w - s.h).abs() < 1e-3, "rond = cercle (#3)");
+        let (pages, warnings) = pages_of(&sheet_with(|o| {
+            o.integer(PAGE_TOOLS, 2)
+                .integer(PAGE_SPOT_MODE, 3)
+                .float_rect(PAGE_SPOT, 0.0, 0.0, 200.0, 200.0)
+        }));
+        assert!(!pages[0].spotlight.clone().unwrap().rect);
+        assert_eq!(warnings, vec!["page 1 : 1 projecteur non lu".to_string()]);
+    }
+
+    #[test]
+    fn presentation_tools_0_or_3_says_nothing() {
+        for t in [0, 3] {
+            let (pages, warnings) = pages_of(&sheet_with(|o| {
+                o.integer(PAGE_TOOLS, t)
+                    .real(PAGE_CURTAIN, 0.0)
+                    .float_rect(PAGE_SPOT, 0.0, 0.0, 200.0, 200.0)
+            }));
+            assert_eq!(
+                (pages[0].curtain.clone(), pages[0].spotlight.clone(), warnings.len()),
+                (None, None, 0),
+                "27 = {t}"
+            );
+        }
+    }
+
+    #[test]
+    fn presentation_tools_other_value_warns_curtain() {
+        let (pages, warnings) = pages_of(&sheet_with(|o| o.integer(PAGE_TOOLS, 5)));
+        assert_eq!(pages[0].curtain, None);
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
     }
 
     /// N13 : au-delà de 500 pages, les 500 premières sont lues, avec un avis.
