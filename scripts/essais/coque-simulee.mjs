@@ -224,6 +224,7 @@ async function essai(argv) {
   const lib = createRequire(join(ROOT, "apps", "web", "package.json"))("pdf-lib");
   const server = await serve({ headers: { "Content-Security-Policy": coqueCsp() } });
   const tmp = await mkdtemp(join(tmpdir(), "roomboard-coque-simulee-"));
+  const horsDir = await mkdtemp(join(tmpdir(), "roomboard-coque-simulee-hors-"));
   let browser = null;
   try {
     browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
@@ -266,6 +267,15 @@ async function essai(argv) {
     if (!coque.commandes.has("convert_office") || !coque.commandes.has("release_conversion")) throw new Error(`conversion non servie : ${[...coque.commandes].join(", ")}`);
     if (servis.some((p) => existsSync(p))) throw new Error("release_conversion n'a pas retiré le PDF converti");
     if (coque.inconnues.length > 0) throw new Error(`commandes inconnues : ${coque.inconnues.join(", ")}`);
+    // Portée fs (tauri-plugin-fs error.rs:23) : seul un chemin rendu par `plugin:dialog|save` s'écrit ; tout autre est
+    // refusé par « forbidden path: <chemin> », sans fichier écrit.
+    const ecriture = (path) =>
+      page.evaluate((p) => window.__TAURI_INTERNALS__.invoke("plugin:fs|write_file", new Uint8Array([82, 66]), { headers: { path: encodeURIComponent(p), options: "{}" } }).then(() => "écrit", (e) => String(e)), path);
+    const hors = join(horsDir, "hors-portee.roomboard");
+    const refusHors = await ecriture(hors);
+    if (refusHors !== `forbidden path: ${hors}` || existsSync(hors)) throw new Error(`écriture hors portée : « ${refusHors} »`);
+    const choisi = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("plugin:dialog|save", { options: { defaultPath: "essai.roomboard" } }));
+    if ((await ecriture(choisi)) !== "écrit" || !coque.ecrits.includes(choisi)) throw new Error(`écriture du fichier choisi refusée : ${choisi}`);
     // H2-8 : une commande que la coque ne sert pas est refusée avec son nom et relevée ; jamais servie par une valeur
     // générique (patron `mockIPC`, mocks.js:127-133 : `undefined` passerait en silence et l'essai prouverait une coque
     // qui n'existe pas).
@@ -286,6 +296,7 @@ async function essai(argv) {
     await browser?.close();
     server.close();
     await rm(tmp, { recursive: true, force: true });
+    await rm(horsDir, { recursive: true, force: true });
   }
 }
 
