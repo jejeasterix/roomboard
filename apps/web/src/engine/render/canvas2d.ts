@@ -845,11 +845,7 @@ export class Canvas2DRenderer implements Renderer {
   /** Un anneau à plat (x, y, x, y…) en chemin courant, fermé. */
   private traceRing(ctx: CanvasRenderingContext2D, ring: readonly number[]): void {
     ctx.beginPath();
-    for (let i = 0; i + 1 < ring.length; i += 2) {
-      if (i === 0) ctx.moveTo(ring[0] ?? 0, ring[1] ?? 0);
-      else ctx.lineTo(ring[i] ?? 0, ring[i + 1] ?? 0);
-    }
-    ctx.closePath();
+    tracePolygons(ctx, ring);
   }
 
   /** Habillage d'édition (CL4-1), en coordonnées monde, toujours au-dessus de la grille ; traits du cadre à 1 px écran. */

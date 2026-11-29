@@ -217,12 +217,13 @@ export function createFillQueue(deps: FillQueueDeps): FillQueue {
   return {
     submit(r, run, runAll) {
       if (disposed) return;
+      const item: Item = { r, run, ...(runAll ? { runAll } : {}) };
       if (!isImage(r) && !busy && items.length === 0) {
-        runItem({ r, run, ...(runAll ? { runAll } : {}) }, r);
+        runItem(item, r);
         return;
       }
       if (token === null) token = deps.doc.version();
-      items.push({ r, run, ...(runAll ? { runAll } : {}) });
+      items.push(item);
       pump();
     },
     state: () => current,

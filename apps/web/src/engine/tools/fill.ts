@@ -117,9 +117,10 @@ export function createFillTool(ctx: ToolContext, color: () => string | null, mea
       presses.set(pointerId, { page, x, y, zoom: cam.zoom });
     },
     extend(pointerId, samples) {
-      const g = presses.get(pointerId)?.cases;
-      const page = presses.get(pointerId)?.page ?? "";
-      if (g === undefined) return;
+      const press = presses.get(pointerId);
+      const g = press?.cases;
+      if (press === undefined || g === undefined) return;
+      const page = press.page;
       for (const s of samples) {
         if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
         g.moved = Math.max(g.moved, Math.hypot(s.x - g.sx0, s.y - g.sy0));

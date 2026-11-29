@@ -440,7 +440,7 @@ async function start(): Promise<void> {
   window.addEventListener("keydown", (e) => {
     let taken = workspace.active().board.engine.key(keyOf(e));
     // Raccourcis de page (DA9, H7) avant ceux de fichier ; la barre latérale est branchée par `sidebar.toggle` (T10).
-    if (pageShortcut({ ...keyOf(e), repeat: e.repeat }, workspace.active().board.engine, sidebar.toggle)) taken = true;
+    if (pageShortcut(keyOf(e), workspace.active().board.engine, sidebar.toggle)) taken = true;
     // OG24 : ↑ ↓, Maj+↑ ↓, Début, Fin font défiler une page portrait ; une flèche déjà prise par un composant (segments, menu) passe.
     if (!taken && !e.defaultPrevented && scrollShortcut(keyOf(e), workspace.active().board.engine)) taken = true;
     if (!e.isComposing && workspace.key(e)) taken = true;
