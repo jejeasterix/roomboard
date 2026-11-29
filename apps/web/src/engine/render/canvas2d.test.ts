@@ -255,6 +255,20 @@ describe("Canvas2DRenderer — lot 4 (formes, texte, calque)", () => {
     expect(scene.font).toBe('20px "Atkinson Hyperlegible", system-ui, sans-serif');
   });
 
+  it("OG91 interligne de l'aspect : lignes écartées, cache par clé", () => {
+    let look: unknown = undefined;
+    const src: SceneSource = { element: (id) => (id === "t" ? ({ ...(VIEWS["t"] as ElementView), ...(look === undefined ? {} : { look }) } as ElementView) : null), outline: () => null };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    const page = { id: "p", elementIds: ["t"] };
+    r.drawScene(page, IDENTITY, new Set());
+    expect(scene.log.filter((l) => l.startsWith("fillText"))).toEqual(["fillText un deux 0,0", "fillText trois 0,25"]);
+    scene.log.length = 0;
+    look = { lineHeight: 2, spaceAfter: 0.5 };
+    r.drawScene(page, IDENTITY, new Set());
+    expect(scene.log.filter((l) => l.startsWith("fillText"))).toEqual(["fillText un deux 0,0", "fillText trois 0,50"]);
+  });
+
   it("calque d'édition : fantômes, formes, cadre, poignées, rectangle", () => {
     const { r, scene } = makeViews();
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set(), {

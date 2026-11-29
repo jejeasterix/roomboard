@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { faceOf, graphemes, layoutRich, lineShift, measureOrFallback, offsetAt, wordAt, layoutText, richBoxHeight, styleOf, textBoxHeight, textFont, type Face, type Measure, type RichLine } from "./text-layout";
+import { NEUTRAL_SPACING, spacingOf, faceOf, graphemes, layoutRich, lineShift, measureOrFallback, offsetAt, wordAt, layoutText, richBoxHeight, styleOf, textBoxHeight, textFont, type Face, type Measure, type RichLine } from "./text-layout";
 import type { TextSpan } from "../core/api";
 
 /** Chaque caractère vaut 100 unités, quelle que soit la taille. */
@@ -218,5 +218,47 @@ describe("lineShift (D15, DS6)", () => {
     // À droite : « b » occupe 90..100 ; avant le décalage (75), hors du texte.
     expect(offsetAt(spans, { size: 36 }, 100, m, 95, 5, "right")).toBe(1);
     expect(offsetAt(spans, { size: 36 }, 100, m, 75, 5, "right")).toBeNull();
+  });
+});
+
+describe("OG91 interligne et espace entre paragraphes", () => {
+  const narrow: Measure = (s) => s.length * 10;
+  const plain = (text: string): TextSpan[] => [{ text, attrs: {} }];
+
+  it("OG91 sans espacement : sortie identique, champ par champ", () => {
+    const spans = plain("aaa bbb\nc d e");
+    const a = layoutRich(spans, { size: 20 }, 40, narrow);
+    const b = layoutRich(spans, { size: 20 }, 40, narrow, NEUTRAL_SPACING, "left");
+    expect(b).toEqual(a);
+    expect(richBoxHeight(a)).toBe(a.reduce((h, l) => h + l.height, 0));
+  });
+
+  it("OG91 interligne 2", () => {
+    const l = layoutRich(plain("aaa bbb"), { size: 20 }, 30, narrow, { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 });
+    expect(l.map((x) => [x.top, x.height])).toEqual([[0, 40], [40, 40]]);
+    expect(richBoxHeight(l)).toBe(80);
+  });
+
+  it("OG91 espace entre paragraphes", () => {
+    const l = layoutRich(plain("a\nb\nc"), { size: 20 }, 100, narrow, { lineHeight: 1.25, spaceBefore: 0.5, spaceAfter: 1 });
+    expect(l.map((x) => x.top)).toEqual([0, 55, 110]);
+    expect(richBoxHeight(l)).toBe(135);
+  });
+
+  it("OG91 une ligne repliée n'est pas un paragraphe", () => {
+    const l = layoutRich(plain("aaa bbb"), { size: 20 }, 30, narrow, { lineHeight: 1.25, spaceBefore: 1, spaceAfter: 1 });
+    expect(l.map((x) => x.top)).toEqual([0, 25]);
+  });
+
+  it("OG91 spacingOf", () => {
+    expect(spacingOf(undefined)).toBe(NEUTRAL_SPACING);
+    expect(spacingOf({ textAlign: "center" })).toBe(NEUTRAL_SPACING);
+    expect(spacingOf({ lineHeight: 2, spaceAfter: 0.5 })).toEqual({ lineHeight: 2, spaceBefore: 0, spaceAfter: 0.5 });
+  });
+
+  it("OG91 offsetAt suit l'interligne", () => {
+    const spans = plain("aaa bbb");
+    expect(offsetAt(spans, { size: 20 }, 30, narrow, 5, 55, "left", { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 })).toBe(4);
+    expect(offsetAt(spans, { size: 20 }, 30, narrow, 5, 55)).toBeNull();
   });
 });
