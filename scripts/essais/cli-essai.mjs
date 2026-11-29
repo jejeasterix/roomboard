@@ -383,6 +383,30 @@ try {
     verifie("OG91 : paragraphe lu par la CLI : interligne 1,2, 4 lignes coupées, aucun alignement", tx.length === 1 && tx[0].look?.lineHeight === 1.2 && texte.split("\n").length === 4 && tx[0].look?.textAlign === undefined, JSON.stringify(tx.map((e) => [e.look, texte])));
   }
 
+  // ---- OH46 (S6) : exposant et indice par FormatText, relus par state, PDF ----
+  {
+    const sc = join(dir, "script-oh46.roomboard");
+    verifie("OH46 : new script-oh46.roomboard", cli(["new", sc]).code === 0);
+    const ops = (o) => `${JSON.stringify(o)}\n`;
+    const pose = cli(["run", sc, "--ops", "-", "--save"], ops({ type: "SetText", page: "$page:0", id: null, x: 100, y: 100, content: "H2O x2", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }));
+    verifie("OH46 : texte « H2O x2 » posé", pose.code === 0, pose.brut);
+    const id = etat(sc).pages[0].elements[0].id;
+    const sub = cli(["run", sc, "--ops", "-", "--save"], ops({ type: "FormatText", id, start: 1, len: 1, attrs: { script: "sub" } }));
+    const sup = cli(["run", sc, "--ops", "-", "--save"], ops({ type: "FormatText", id, start: 5, len: 1, attrs: { script: "super" } }));
+    verifie("OH46 : FormatText script sub puis super : code 0", sub.code === 0 && sup.code === 0, sub.brut + sup.brut);
+    const spans = etat(sc).pages[0].elements[0].text.spans;
+    const vue = spans.map((sp) => `${sp.text}${sp.script ?? sp.attrs?.script ? `[${sp.script ?? sp.attrs.script}]` : ""}`).join("|");
+    verifie("OH46 : state relit les segments [H][2 sub][O x][2 super]", vue === "H|2[sub]|O x|2[super]", vue);
+    const avant = empreinte(sc);
+    const mauvais = cli(["run", sc, "--ops", "-", "--save"], ops({ type: "FormatText", id, start: 0, len: 1, attrs: { script: "haut" } }));
+    verifie("OH46 : script « haut » avec --save : code 1, « mise en forme invalide », fichier inchangé", mauvais.code === 1 && String(mauvais.err?.error?.message ?? "").includes("mise en forme invalide") && empreinte(sc) === avant, mauvais.brut);
+    const pdfScript = join(dir, "script-oh46.pdf");
+    const ex = cli(["export", sc, pdfScript]);
+    verifie("OH46 : export en PDF : code 0, stderr vide", ex.code === 0 && ex.stderr === "", ex.brut);
+    const relu = await readPdf(readFileSync(pdfScript), lecture);
+    verifie("OH46 : le PDF relu contient « H2O »", (relu.texts[0] ?? "").replace(/\s/g, "").includes("H2O"), JSON.stringify(relu.texts));
+  }
+
   // ---- cli-partage (cadrage cli-partage, S2, D12) : ouverture par le module partagé, fichiers fabriqués ici ----
   const messageDe = (r) => String(r.err?.error?.message ?? "");
   const abime = join(dir, "abime.iwb");
