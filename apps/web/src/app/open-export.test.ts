@@ -201,9 +201,46 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     expect(wordFallbackMessage("cours.docx")).toBe("cours.docx : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.");
     r.doc.free();
   });
-  it("OH69 (D14) : pose refusée (liste invalide) : même repli", async () => {
+  it("OH69 (D14) : contrôle refusé (liste invalide) : même repli", async () => {
     const r = await openPdfDocument(word(), deps(pages(1, Float32Array.of(99))), "editable");
     expect([backdrop(r)?.kind, r.notices]).toEqual(["pdf-page", [wordFallbackMessage("cours.docx")]]);
+    r.doc.free();
+  });
+  it("OH69 (D14) : le repli de la lecture passe sous busy, comme la lecture modifiable", async () => {
+    let depth = 0;
+    const seen: number[] = [];
+    const pdf: PdfEngine = {
+      open: async (): Promise<PdfFile> => {
+        seen.push(depth);
+        return { pageCount: 1, pageSize: async () => ({ w: 612, h: 792 }), renderTile: async () => ({}) as TileBitmap, destroy: () => {} };
+      },
+    };
+    const busy = async <T,>(run: () => Promise<T>): Promise<T> => {
+      depth++;
+      try {
+        return await run();
+      } finally {
+        depth--;
+      }
+    };
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument(word(), { ...pdfDeps(pdf), editable: { ...editable(extract), busy } }, "editable");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((d) => d > 0)).toBe(true);
+    r.doc.free();
+  });
+  it("OH69 (D14) : la cause de l'échec de la lecture modifiable reste en console, avec le nom du fichier", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument(word(), deps(extract), "editable");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain("cours.docx");
+    expect(String(warn.mock.calls[0]![0])).toContain("extraction cassée");
+    warn.mockRestore();
     r.doc.free();
   });
   it("OH69 (D14) : repli dont readPdfFile échoue : son message tel quel, aucun avis de repli", async () => {
