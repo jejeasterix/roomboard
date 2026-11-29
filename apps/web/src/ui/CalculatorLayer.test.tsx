@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CalcResult, Calculator } from "../core/calculator";
 import { CALC_KEYS } from "../calculator/calc-state";
@@ -92,7 +92,7 @@ describe("OH46 : calculatrice", () => {
     const keys = [...t.mount.querySelectorAll("[data-calc-key]")];
     expect(keys).toHaveLength(CALC_KEYS.length);
     expect(keys.map((k) => k.getAttribute("data-calc-key"))).toEqual(CALC_KEYS.map((k) => k.label));
-    const css = readFileSync(fileURLToPath(new URL("./rb.css", import.meta.url)), "utf8");
+    const css = readFileSync(resolve(process.cwd(), "src/ui/rb.css"), "utf8");
     expect(css).toMatch(/--rb-key-l:\s*64px/);
     expect(css).toMatch(/\.rb-calculator \[data-calc-key\][^{]*\{[^}]*inline-size:\s*var\(--rb-key-l\)[^}]*block-size:\s*var\(--rb-key-l\)/);
   });
