@@ -7,7 +7,7 @@
  * crochet de touches de la zone (lu avant son Échap) : Ctrl+. arme ou désarme, ← → Début Fin, Entrée insère, Échap
  * désarme ; la touche active est désignée par `aria-activedescendant` sur la zone, jamais par le focus.
  */
-import { For, createEffect, createSignal, onCleanup, untrack, type Accessor, type JSX } from "solid-js";
+import { For, createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type JSX } from "solid-js";
 import type { TextEditor } from "../app/text-editor";
 import type { Engine } from "../engine/engine";
 import { OBJECT_BAR_GAP, placeObjectBar, visibleRects, type Rect } from "./island-place";
@@ -29,6 +29,8 @@ export interface MathSymbolsRowProps {
 }
 
 export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
+  // L'accesseur relu à chaque version du document rend le même éditeur : le mémo évite de rejouer l'effet (et de désarmer la rangée).
+  const editor = createMemo(() => props.editor());
   const [open, setOpen] = createSignal(false);
   const [keys, setKeys] = createSignal<SymbolsKeys>(IDLE_KEYS);
   const [at, setAt] = createSignal<{ readonly left: number; readonly top: number; readonly max: number } | null>(null);
@@ -38,7 +40,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
 
   const place = (): void => {
     if (root === undefined || !untrack(open)) return;
-    const zone = untrack(props.editor).element;
+    const zone = untrack(editor).element;
     const host = props.mount.getBoundingClientRect();
     const { oy, area } = visibleArea({ top: host.top, width: props.mount.clientWidth, height: props.mount.clientHeight }, winOf().visualViewport ?? null);
     const z = zone.getBoundingClientRect();
@@ -60,7 +62,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
 
   // Par éditeur : crochet de touches, séances, tailles de la zone et de la rangée.
   createEffect(() => {
-    const ed = props.editor();
+    const ed = editor();
     const zone = ed.element;
     const sync = (isOpen: boolean): void => {
       setKeys(IDLE_KEYS);
@@ -108,7 +110,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
   });
   // Touche active : désignée sur la zone (le focus y reste), amenée dans la partie défilée de la rangée.
   createEffect(() => {
-    const zone = props.editor().element;
+    const zone = editor().element;
     const k = keys();
     if (!open() || !k.armed || k.active < 0) {
       zone.removeAttribute("aria-activedescendant");
@@ -142,7 +144,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
             tabIndex={-1}
             onPointerDown={keep}
             onMouseDown={keep}
-            onClick={() => props.editor().insertText(s.char)}
+            onClick={() => editor().insertText(s.char)}
           >
             {s.char}
           </button>

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTextEditor, type TextEditorEvents } from "../app/text-editor";
 import { IDENTITY, type Camera } from "../engine/camera";
@@ -122,5 +123,27 @@ describe("OH46 (M2) : rangée de symboles de maths", () => {
     expect(row().style.top).toBe("388px");
     expect(row().style.left).toBe("50px");
     expect(row().style.maxInlineSize).toBe("804px");
+  });
+});
+
+describe("OH46 (M2) : rangée armée, accesseur de l'éditeur relu", () => {
+  it("l'accesseur de l'éditeur relu (nouvelle version du document) ne désarme pas la rangée", () => {
+    const events: TextEditorEvents = { compositionStart: () => {}, compositionEnd: () => {}, requestCommit: () => {} };
+    const mount = document.createElement("main");
+    Object.defineProperty(mount, "clientWidth", { value: 820 });
+    Object.defineProperty(mount, "clientHeight", { value: 1130 });
+    document.body.append(mount);
+    const editor = createTextEditor(mount, () => events);
+    const engine = { onCamera: () => () => {} };
+    const [tick, setTick] = createSignal(0);
+    render(() => <MathSymbolsRow editor={() => (tick(), editor)} engine={() => engine} mount={mount} obstacles={() => []} />);
+    editor.open(session, IDENTITY);
+    editor.element.dispatchEvent(key(".", { ctrlKey: true }));
+    editor.element.dispatchEvent(key("ArrowRight"));
+    const row = mount.querySelector<HTMLElement>("[data-math-symbols]")!;
+    expect(row.dataset.armed).toBe("1");
+    setTick(1);
+    expect(row.dataset.armed).toBe("1");
+    expect(editor.element.getAttribute("aria-activedescendant")).toBe("rb-math-symbol-0");
   });
 });
