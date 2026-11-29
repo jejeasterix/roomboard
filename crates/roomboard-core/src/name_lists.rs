@@ -198,13 +198,17 @@ impl Document {
         Ok(self.done(Change::default()))
     }
 
-    /// État v1 sans `meta.nameLists` (DA-1) : un fragment ou une grille n'emporte jamais les noms. Sans liste :
-    /// `encode_v1`, octets inchangés. Avec : `Doc` neuf (client fixe, octets stables) où les trois racines sont recopiées
-    /// sans la clé ; jamais effacée d'une copie, elle y resterait en pierre tombale (clé écrite dans l'état).
+    /// État v1 sans `meta.nameLists` (DA-1) : un fragment ou une grille n'emporte jamais les noms. Aucune trace de la
+    /// clé dans l'état encodé : `encode_v1`, octets inchangés. Sinon : `Doc` neuf (client fixe, octets stables) où les
+    /// trois racines sont recopiées sans la clé ; jamais effacée d'une copie, elle y resterait en pierre tombale.
+    /// La trace, pas la clé vivante : après une annulation ou un `SetNameLists []`, l'élément supprimé et ses noms restent
+    /// dans l'état (gardés pour l'annulation). Le premier élément écrit sous la clé n'a pas de voisin : il l'écrit en clair,
+    /// et il n'est jamais retiré de l'état. Un texte qui contient « nameLists » prend aussi la copie : sans fuite.
     pub(crate) fn encode_v1_without_name_lists(&self) -> Vec<u8> {
-        let has_lists = self.meta_ref().get(&self.read(), NAME_LISTS_KEY).is_some();
-        if !has_lists {
-            return self.encode_v1();
+        let full = self.encode_v1();
+        let key = NAME_LISTS_KEY.as_bytes();
+        if !full.windows(key.len()).any(|w| w == key) {
+            return full;
         }
         let src = self.read();
         let doc = Doc::with_client_id(1);
