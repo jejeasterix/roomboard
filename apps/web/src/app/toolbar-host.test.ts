@@ -68,9 +68,9 @@ describe("ToolbarHost local", () => {
     host.setTool("rect");
     expect(engine.setTool).toHaveBeenCalledWith("rect");
   });
-  it('setTool("laser") inconnu → rien', () => {
+  it('setTool("tampon") inconnu → rien', () => {
     const { host, engine } = setup();
-    host.setTool("laser");
+    host.setTool("tampon");
     expect(engine.setTool).not.toHaveBeenCalled();
   });
   it('setTool("pen", "rouge") → setPenStyle puis setTool', () => {

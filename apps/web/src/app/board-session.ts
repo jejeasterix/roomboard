@@ -47,6 +47,7 @@ import { browserPlayerPorts, createMediaPlayers, mediaTag, type MediaPlaySpec, t
 import { createEraserTool } from "../engine/tools/eraser";
 import { createFillTool } from "../engine/tools/fill";
 import { createPenTool } from "../engine/tools/pen";
+import { createLaserTool } from "../engine/tools/laser";
 import { createCellDrop } from "../engine/tools/cell-drop";
 import { createSelectTool } from "../engine/tools/select";
 import { createShapeTool } from "../engine/tools/shape";
@@ -404,8 +405,12 @@ async function buildBoardSession(
         return tableTool;
       },
       fill: (ctx, color, tolerance) => createFillTool(ctx, color, measure, { tolerance, submit: (r, run) => fillQueue.submit(r, zoneMarks.timed(run)) }),
+      // OH12 (O2) : pointeur laser ; l'annotation du bureau ne le reçoit pas (outil inerte).
+      laser: createLaserTool,
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
     },
+    // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
+    ephemeralInk: true,
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
   // OG11 (déc. 23) : le style courant est gardé sur l'appareil à chaque changement.
@@ -902,6 +907,7 @@ async function buildBoardSession(
       traceHud.hide();
       for (const el of [stage, sceneCanvas, choice.interaction, editor.element]) el.removeAttribute("id");
       engine.releaseKeys();
+      engine.clearFading(); // T9 (M1, #21) : onglet quitté, le laser et l'encre éphémère disparaissent aussitôt
       freeTiles();
     },
     dispose() {

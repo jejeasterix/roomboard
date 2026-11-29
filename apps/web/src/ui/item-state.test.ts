@@ -193,4 +193,19 @@ describe("icône d'état (design-l1, L1-3)", () => {
   it("chaque icône d'état est une clé d'ICONS", () => {
     for (const icon of ["pointer", "pen-line", "reset"]) expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
   });
+
+  it("OH12 : le bouton Stylo devient « Stylo éphémère » quand l'encre s'efface", () => {
+    const pen: ToolItem = { id: "pen", kind: "tool", tool: "pen", label: "Stylo", requires: [], rest: {} };
+    const base = { tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1 };
+    expect(itemState(pen, { ...base, inkFade: "off" })).toMatchObject({ label: "Stylo", pressed: true });
+    expect(itemState(pen, { ...base, inkFade: "10" })).toMatchObject({ label: "Stylo éphémère", icon: "pen-fade", pressed: true });
+  });
+  it("OH12 : Présenter enfoncé en présentation, grisé en annotation ; Stylo éphémère enfoncé si choisi", () => {
+    const act = (action: string): ToolItem => ({ id: action, kind: "action", action, label: action, requires: [], rest: {} });
+    const base = { tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1 };
+    expect(itemState(act("present"), { ...base, presenting: true }).pressed).toBe(true);
+    expect(itemState(act("present"), { ...base, annotation: { active: true } as never }).disabled).toBe(true);
+    expect(itemState(act("ephemeral-pen"), { ...base, inkFade: "3" }).pressed).toBe(true);
+    expect(itemState(act("ephemeral-pen"), { ...base, tool: "hand", inkFade: "3" }).pressed).toBe(false);
+  });
 });

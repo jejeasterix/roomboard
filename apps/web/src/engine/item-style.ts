@@ -3,6 +3,7 @@ import { ARROWHEADS, FILL_STYLES, STROKE_STYLES, type Arrowhead, type FillKind, 
 import { validColor } from "../core/rich-text";
 
 export type ArrowType = "sharp" | "round" | "elbow";
+export type InkFade = "off" | "3" | "10" | "30" | "next";
 export interface ItemStyle {
   readonly color: string;
   readonly width: number;
@@ -25,10 +26,13 @@ export interface ItemStyle {
   readonly arrowType: ArrowType;
   /** OG12 (n° 19, H12) : réglage « Liaison des flèches », gardé sur l'appareil. */
   readonly arrowBinding: boolean;
+  /** OH12 (#5, #22) : stylo éphémère ; « off » : l'encre reste. Gardé sur l'appareil avec le style courant. */
+  readonly inkFade: InkFade;
 }
 export const DEFAULT_ITEM_STYLE: ItemStyle = Object.freeze({
   color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100,
   fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true,
+  inkFade: "off",
 });
 const KINDS: readonly string[] = ["solid", ...STROKE_STYLES];
 const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
@@ -48,6 +52,7 @@ const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
   variability: (v) => v === "variable" || v === "constant",
   arrowType: (v) => v === "sharp" || v === "round" || v === "elbow",
   arrowBinding: (v) => typeof v === "boolean",
+  inkFade: (v) => v === "off" || v === "3" || v === "10" || v === "30" || v === "next",
 };
 const KEYS = Object.keys(ok) as (keyof ItemStyle)[];
 
