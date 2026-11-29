@@ -644,6 +644,26 @@ describe("App — focus de la scène (OG73 T7, D40)", () => {
   });
 });
 
+describe("App — focus du mode Axe (OG73 T15, D40)", () => {
+  it("OG73 T15 (D40) : Symétrique au clavier (Entrée) : focus sur la scène ; mirroring retombé sans écriture : focus rendu au bouton", () => {
+    const { container, stages, tab, workspace } = renderApp();
+    document.body.append(stages);
+    vi.mocked(workspace.selection).mockImplementation((a) => {
+      if (a === "mirror") tab.emit({ mirroring: true });
+    });
+    tab.emit({ tool: "select", selection: ["a"], selectionUnits: 1, mirrorable: true });
+    const b = container.querySelector<HTMLButtonElement>('[data-selection-action="mirror"]')!;
+    b.focus();
+    fireEvent.keyDown(b, { key: "Enter" });
+    fireEvent.click(b);
+    expect(workspace.selection).toHaveBeenCalledWith("mirror");
+    expect(document.activeElement).toBe(stages);
+    tab.emit({ mirroring: false });
+    expect(document.activeElement).toBe(b);
+    stages.remove();
+  });
+});
+
 describe("App — profils (C1)", () => {
   const openMenu = (c: HTMLElement): void => click(c.querySelector('button[data-item="profiles"]'));
   const openEditor = (c: HTMLElement): void => {

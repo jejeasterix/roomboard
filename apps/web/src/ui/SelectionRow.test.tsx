@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
@@ -25,7 +26,7 @@ describe("rangée Sélection (Z13)", () => {
     expect(container.querySelectorAll("[data-selection-action]")).toHaveLength(0);
     setView({ ...base });
     const ids = [...container.querySelectorAll("[data-selection-action]")].map((b) => [b.getAttribute("data-selection-action"), b.textContent]);
-    expect(ids).toEqual([["group", "Grouper"], ["ungroup", "Dégrouper"], ["copy", "Copier"], ["paste", "Coller"], ["export", "Exporter"], ["layer-front", "Premier plan"], ["layer-back", "Arrière-plan"], ["image", "Image"]]);
+    expect(ids).toEqual([["group", "Grouper"], ["ungroup", "Dégrouper"], ["copy", "Copier"], ["paste", "Coller"], ["export", "Exporter"], ["layer-front", "Premier plan"], ["layer-back", "Arrière-plan"], ["mirror", "Symétrique"], ["hide", "Cacher"], ["image", "Image"]]);
     expect(SELECTION_ACTIONS.map((a) => a.id)).toEqual(["group", "ungroup", "copy", "paste", "export"]);
   });
   it("Image : grisé hors d'une seule image ; clic : host.imagePanel()", () => {
@@ -69,5 +70,45 @@ describe("rangée Sélection (Z13)", () => {
     fireEvent.click(btn(container, "layer-back")!);
     expect(runAction.mock.calls.map((c) => c[0])).toEqual(["layer-front", "layer-back"]);
     expect(selection).not.toHaveBeenCalled();
+  });
+});
+
+describe("rangée Sélection — Symétrique, Cacher (OG73 T15)", () => {
+  it("OG73 T15 : Symétrique grisé sans ligne candidate, actif sinon ; toucher : host.selection(\"mirror\")", () => {
+    const { container, setView, selection } = setup({ ...base, selection: ["a"], selectionUnits: 1 });
+    expect(btn(container, "mirror")!.disabled).toBe(true);
+    setView({ ...base, selection: ["a"], selectionUnits: 1, mirrorable: true });
+    expect(btn(container, "mirror")!.disabled).toBe(false);
+    expect(btn(container, "mirror")!.querySelector('[data-icon="flip-horizontal"]')).not.toBeNull();
+    fireEvent.click(btn(container, "mirror")!);
+    expect(selection).toHaveBeenCalledWith("mirror");
+  });
+  it("OG73 T15 : Cacher / Montrer suit selectionHidden ; grisé si hideable faux, avec sa raison", () => {
+    const { container, setView, selection } = setup({ ...base, selection: ["a"], selectionUnits: 1 });
+    expect(btn(container, "hide")!.disabled).toBe(true);
+    expect(btn(container, "hide")!.title).toContain("tableau");
+    setView({ ...base, selection: ["a"], selectionUnits: 1, hideable: true });
+    expect(btn(container, "hide")!.disabled).toBe(false);
+    expect(btn(container, "hide")!.textContent).toBe("Cacher");
+    expect(btn(container, "hide")!.querySelector('[data-icon="eye-off"]')).not.toBeNull();
+    fireEvent.click(btn(container, "hide")!);
+    setView({ ...base, selection: ["a"], selectionUnits: 1, hideable: true, selectionHidden: true });
+    expect(btn(container, "hide")!.textContent).toBe("Montrer");
+    expect(btn(container, "hide")!.querySelector('[data-icon="eye"]')).not.toBeNull();
+    fireEvent.click(btn(container, "hide")!);
+    expect(selection.mock.calls.map((c) => c[0])).toEqual(["hide", "hide"]);
+  });
+  it("OG73 T15 : aria-pressed de Symétrique suit mirroring", () => {
+    const { container, setView } = setup({ ...base, selection: ["a"], mirrorable: true });
+    expect(btn(container, "mirror")!.getAttribute("aria-pressed")).toBe("false");
+    setView({ ...base, selection: ["a"], mirrorable: true, mirroring: true });
+    expect(btn(container, "mirror")!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("OG73 T15 : les deux boutons ont la classe de cible de 48 px au moins", () => {
+    const { container } = setup({ ...base, selection: ["a"], mirrorable: true, hideable: true });
+    const css = readFileSync(new URL("./rb.css", import.meta.url), "utf8");
+    const rule = /\.rb-bar button\.rb-target\s*\{[^}]*min-height:\s*var\(--rb-btn-m\)/.test(css);
+    expect(rule).toBe(true);
+    for (const id of ["mirror", "hide"]) expect(btn(container, id)!.classList.contains("rb-target")).toBe(true);
   });
 });
