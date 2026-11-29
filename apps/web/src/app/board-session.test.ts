@@ -14,6 +14,8 @@ import { createSettingsStore, echelonsTag, parseSettings, type ParsedSettings } 
 import { readSelection, readText, setSelection } from "./rich-dom";
 import type { WorkerLike } from "../platform/sheet-reader";
 import { stageTags } from "./stage-tags";
+import { createInstrumentHost } from "./instrument-host";
+import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
@@ -1412,6 +1414,48 @@ describe("session : style courant (OG11 T9)", () => {
     const pen = spy.mock.calls[0]?.[1];
     expect(pen).toMatchObject({ color: "#1d4ed8", width: 7 });
     spy.mockRestore();
+    s.dispose();
+  });
+  it("OH45 (#11) : traînée : un trait guidé n'a pas le rôle « ink » ; un trait libre le garde", async () => {
+    const trail = await import("../engine/render/trail-style");
+    const spy = vi.spyOn(trail, "trailStyleFor");
+    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const roleOf = spy.mock.calls[0]![0];
+    s.activate();
+    s.engine.setTool("pen");
+    // Les gestes passent par la scène, donc par le routeur : un trait libre est « ink ».
+    const down = (id: number, type: string): void => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      const f = { pointerId: id, pointerType: "pen", pressure: 0.5, tiltX: 0, tiltY: 0, clientX: 40, clientY: 40, buttons: type === "pointerup" ? 0 : 1, timeStamp: 100 };
+      for (const [k, v] of Object.entries(f)) Object.defineProperty(e, k, { value: v });
+      s.stage.dispatchEvent(e);
+    };
+    down(7, "pointerdown");
+    expect(s.engine.guided(7)).toBe(false);
+    expect(roleOf(7)).toBe("ink");
+    down(7, "pointerup");
+    s.engine.setStrokeGuide(() => ({ project: (p) => p }));
+    down(8, "pointerdown");
+    expect(s.engine.guided(8)).toBe(true);
+    expect(roleOf(8)).toBeNull();
+    down(8, "pointerup");
+    spy.mockRestore();
+    s.dispose();
+  });
+});
+
+describe("session : instruments (OH45)", () => {
+  it("OH45 (#6) : un enregistrement ne contient aucun instrument posé", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    s.activate();
+    const before = s.doc.save("2026-11-29T00:00:00Z", "t");
+    const host = createInstrumentHost({ prefs: () => DEFAULT_PREFS, savePrefs: () => undefined });
+    const board = { engine: s.engine, doc: s.doc, stage: s.stage };
+    for (const k of ["ruler", "set-square", "protractor", "compass"] as const) host.pose(board, k);
+    expect(host.storeOf(board).onPage(s.engine.state().page)).toHaveLength(4);
+    const after = s.doc.save("2026-11-29T00:00:00Z", "t");
+    expect(Array.from(after)).toEqual(Array.from(before));
+    expect(new TextDecoder().decode(after)).not.toMatch(/instrument|ruler|compass|protractor/i);
     s.dispose();
   });
 });
