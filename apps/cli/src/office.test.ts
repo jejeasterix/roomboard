@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { OfficeConvertError } from "../../web/src/platform/office-import";
 import { main } from "./main";
-import { BINARY_MISSING, convertOfficeFile, NO_SOFFICE, officeBinary } from "./office-node";
+import { BINARY_MISSING, convertOfficeFile, NO_SOFFICE, officeBinary, processCommands } from "./office-node";
 import { describeWasm, memoryIO, stampOf, tmpDir, XLSX_FIXTURE, warmModules, type Json } from "./testing";
 
 const REAL = process.env["ROOMBOARD_SANS_SOFFICE"] !== "1";
@@ -18,23 +18,8 @@ const FIX = fileURLToPath(new URL("../../../crates/roomboard-shell/tests/fixture
 const SLOW = { timeout: 180_000 };
 const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
-/** Processus vivants dont la ligne de commande cite `needle` (Linux). */
-function processesWith(needle: string): string[] {
-  let names: string[];
-  try {
-    names = readdirSync("/proc").filter((n) => /^\d+$/.test(n));
-  } catch {
-    return [];
-  }
-  return names.flatMap((n) => {
-    try {
-      const c = readFileSync(join("/proc", n, "cmdline"), "utf8").replaceAll("\0", " ");
-      return c.includes(needle) ? [c] : [];
-    } catch {
-      return [];
-    }
-  });
-}
+/** Processus vivants dont la ligne de commande cite `needle` (`/proc` sous Linux, `ps` sous macOS : `processCommands`). */
+const processesWith = (needle: string): string[] => processCommands().flatMap((p) => (p.cmd.includes(needle) ? [p.cmd] : []));
 
 function scratch(): { dir: string; cache: string; env: Record<string, string> } {
   const dir = tmpDir();
@@ -101,8 +86,9 @@ describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
     const { dir, cache, env } = scratch();
     const src = join(dir, "diapos.pptx");
     copyFileSync(join(FIX, "diapos.pptx"), src);
+    // OH39 : tmpdir propre au test, sinon un `roomboard-office-*` de office-node.test.ts (autre worker) compte comme reste.
+    vi.stubEnv("TMPDIR", dir);
     const temp = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith("roomboard-office-"));
-    const before = new Set(temp());
     const onInterrupt = vi.fn();
     const pending = convertOfficeFile(src, env, onInterrupt).then(
       () => "converti",
@@ -111,13 +97,14 @@ describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
     const conversions = join(cache, "roomboard-office", "conversions");
     for (let i = 0; i < 600 && processesWith(conversions).length === 0; i++) await new Promise((r) => setTimeout(r, 100));
     expect(processesWith(conversions).length, "LibreOffice jamais vu sous la racine").toBeGreaterThan(0);
+    expect(temp(), "dossier mkdtemp créé sous le TMPDIR du test").toHaveLength(1);
     // L'écouteur posé par runConversion, sans signal du système : le processus de Vitest ne doit pas en recevoir.
     process.emit("SIGINT");
     expect(await pending).toBe("interrupted");
     expect(onInterrupt).toHaveBeenCalledWith("SIGINT", 130);
     for (let i = 0; i < 50 && processesWith(cache).length > 0; i++) await new Promise((r) => setTimeout(r, 100));
     expect(processesWith(cache)).toEqual([]);
-    expect(temp().filter((n) => !before.has(n))).toEqual([]);
+    expect(temp()).toEqual([]);
   });
 });
 

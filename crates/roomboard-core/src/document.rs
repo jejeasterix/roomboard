@@ -75,6 +75,7 @@ fn roots(doc: &Doc) -> (MapRef, ArrayRef, MapRef) {
     (
         doc.get_or_insert_map("meta"),
         doc.get_or_insert_array("pages"),
+        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
         doc.get_or_insert_map("assets"),
     )
 }
@@ -199,6 +200,7 @@ impl Document {
                 insert_page(&pages, &mut txn, index, None);
                 if let Some(Out::YMap(page)) = pages.get(&txn, index) {
                     let mut fields = vec![
+                        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
                         ("asset", In::from(asset.id.as_str())),
                         ("kind", In::from(PDF_PAGE_KIND)),
                         ("page", In::Any(Any::from(f64::from(index)))),
@@ -682,6 +684,11 @@ impl Document {
     #[allow(dead_code)] // appelée par commands.rs / format (lot 2)
     pub(crate) fn pages_ref(&self) -> &ArrayRef {
         &self.pages
+    }
+
+    /// Racine `meta` : `meta.grid` est la grille des pages neuves (OG72, G10).
+    pub(crate) fn meta_ref(&self) -> &MapRef {
+        &self.meta
     }
 
     pub(crate) fn find_page<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<(u32, MapRef)> {

@@ -13,8 +13,11 @@ for a in "$@"; do
   esac
 done
 
-# Règle de charge de la VM (OG87, OG98) : verrou roomboard-build-1 ou -2.lock, ou -3.lock si les deux sont pris et que
-# la charge sur 5 min est sous 10 (ou celui de l'appelant), puis charge sur 5 min sous 16, CARGO_BUILD_JOBS 2, nice 19. Réglages et cas macOS : scripts/regle-charge.sh.
+# Règle de charge de la VM (OG87, OG98, OH23, OH33) : file par ordre d'arrivée, puis verrou roomboard-build-1 ou -2.lock,
+# ou -3.lock si les deux sont pris et que la charge sur 5 min est sous 10, ou -4.lock sous 12 (ou celui de l'appelant), puis
+# charge sur 5 min sous 16, CARGO_BUILD_JOBS 2, nice 19. Le verrou n'est tenu que pendant les étapes Rust (cargo fmt à
+# cargo build) : regle_charge_rendre le rend avant wasm-bindgen, pnpm, vitest, vite build et les essais ; nice et
+# CARGO_BUILD_JOBS restent. Réglages et cas macOS : scripts/regle-charge.sh.
 source scripts/regle-charge.sh
 regle_de_charge
 
@@ -30,6 +33,13 @@ cargo test -p roomboard-core
 
 bash scripts/tests/controle-wasm-bindgen.test.sh
 bash scripts/controle-wasm-bindgen.sh Cargo.lock
+# Les trois dernières compilations Rust (OH33) : modules Wasm, puis binaire de conversion Office (cli-lot4, D53, D55), construit
+# AVANT `pnpm -r test` (les tests de la CLI le lancent). Après elles, le verrou est rendu : le reste n'est plus du Rust.
+cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release
+cargo build -p roomboard-formats-wasm --target wasm32-unknown-unknown --release
+cargo build -p roomboard-shell --bin roomboard-office
+regle_charge_rendre
+
 bash scripts/tests/controle-hors-ligne.test.sh
 bash scripts/tests/verifier-e2e.test.sh
 bash scripts/tests/regle-charge.test.sh
@@ -37,13 +47,11 @@ bash scripts/tests/controle-icones.test.sh
 bash scripts/tests/coque-csp.test.sh
 node --test scripts/tests/avis.test.mjs
 node --test scripts/tests/nettete.test.mjs
-cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
 wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
   target/wasm32-unknown-unknown/release/roomboard_wasm.wasm
 # Second module (R8, R9) : conteneur avec assets, chargé par la page au premier besoin ; 3 Mio au plus.
-cargo build -p roomboard-formats-wasm --target wasm32-unknown-unknown --release
 rm -rf "$FORMATS_OUT"
 wasm-bindgen --target web --remove-name-section --out-dir "$FORMATS_OUT" \
   target/wasm32-unknown-unknown/release/roomboard_formats_wasm.wasm
@@ -58,9 +66,8 @@ pnpm exec wasm-opt -Oz "$WASM_OUT/roomboard_wasm_bg.wasm" -o "$WASM_OUT/roomboar
 # Licences des dépendances (U39, R21) : après pnpm install, sur le node_modules réel.
 bash scripts/tests/controle-licences.test.sh
 node scripts/controle-licences.mjs
-# cli-lot4 (D53, D55) : binaire de conversion Office, construit AVANT `pnpm -r test` (les tests de la CLI le lancent).
-cargo build -p roomboard-shell --bin roomboard-office
 # Contrat du vrai module (D33) : exigé ici, il échoue au lieu de se sauter si le .wasm manque. cli-partage (D10) : 3 workers vitest par processus, sauf valeur donnée.
+node --test scripts/tests/vitest-cli-externe.test.mjs # après pnpm install : lit vite et vitest de apps/cli
 ROOMBOARD_WASM_REQUIRED=1 VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test
 pnpm --filter @roomboard/web build
 
@@ -129,7 +136,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/personnalisation-3-suite-navigateur.mjs
   node scripts/essais/c9-grille-navigateur.mjs
   node scripts/essais/grille-createur-navigateur.mjs
-  echo "grille Créateur OG69 : OK"
+  node scripts/essais/grille-ecole-navigateur.mjs
+  echo "grille Créateur OG69, OG72 : OK"
   node scripts/essais/grille-trace-navigateur.mjs
   echo "grille Tracé OG71 : OK"
   node scripts/essais/c7b-texte-riche-navigateur.mjs
@@ -150,6 +158,7 @@ if [ "$E2E" = 1 ]; then
   echo "C4 bibliothèque : OK"
   node scripts/essais/c13-tableaux-navigateur.mjs
   echo "C13 tableaux : OK"
+  node scripts/essais/og70-flipchart-grille-navigateur.mjs
   node scripts/essais/c11a-annotation-navigateur.mjs
   echo "C11a annotation : OK"
   node scripts/essais/c11b-capture-navigateur.mjs
@@ -186,6 +195,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/restes-og27-navigateur.mjs
   echo "restes OG27 : OK"
   node scripts/essais/restes-og23-navigateur.mjs
+  node scripts/essais/oh12-outils-classe-navigateur.mjs
+  echo "OH12 outils de classe : OK"
   echo "restes OG23 : OK"
   node scripts/essais/clic-fantome-navigateur.mjs
   echo "clic fantôme : OK"

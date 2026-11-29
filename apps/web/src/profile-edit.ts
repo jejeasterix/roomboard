@@ -171,6 +171,9 @@ const ACTS_IN_ANNOTATION: ReadonlySet<ActionId> = new Set([...ANNOTATION_MAIN_AC
 /** personnalisation-1a (décision 27) : navigation de page, dans la barre d'outils, jamais proposée à la barre `pages`. */
 const PAGE_NAV: ReadonlySet<ActionId> = new Set(["page-prev", "page-next", "page-number"]);
 
+/** OH12 (#15) : outils du tableau seul, jamais proposés à une barre de rôle `annotation` (fenêtre `annotate` sans fabrique laser). */
+const BOARD_ONLY_TOOLS: ReadonlySet<string> = new Set(["laser"]);
+
 type CatalogKind = "annotation" | "shown-in-annotation" | "board";
 /** design-l3 (L3-17) : actions proposées selon la barre (table, ferme le constat `toolbar-profiles.ts:112`). */
 const CATALOG_ACTIONS: Readonly<Record<CatalogKind, (id: ActionId) => boolean>> = {
@@ -196,7 +199,8 @@ export function catalog(p: Profile, barId: string): CatalogEntry[] {
   const toolEntries: CatalogEntry[] =
     bar.role === "pages"
       ? []
-      : Object.entries(TOOL_TABLE).filter(([id]) => !tools.has(id)).map(([id, e]) => ({ kind: "tool", ref: id, label: e.label }));
+      : Object.entries(TOOL_TABLE).filter(([id]) => !tools.has(id) && !(catalogKind(p, bar) === "annotation" && BOARD_ONLY_TOOLS.has(id)))
+        .map(([id, e]) => ({ kind: "tool", ref: id, label: e.label }));
   const actionEntries: CatalogEntry[] = Object.entries(ACTION_TABLE)
     .filter(([id]) => offered(id) && !actions.has(id) && !TABLE_ACTIONS.includes(id)) // actions du tableau : rangée contextuelle (C10a)
     .filter(([id]) => bar.role !== "pages" || !PAGE_NAV.has(id))

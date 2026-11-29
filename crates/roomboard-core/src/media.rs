@@ -107,6 +107,7 @@ pub(crate) fn read_media<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform, 
         return None;
     }
     let transform = out_transform(e.get(txn, "transform"))?;
+    // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
     let asset = out_string(e.get(txn, "asset")).filter(|a| is_asset_id(a))?;
     let media_type =
         out_string(e.get(txn, "mediaType")).filter(|t| MediaType::parse(t).is_some())?;
@@ -193,6 +194,7 @@ impl Document {
             ("id", In::from(id.as_str())),
             ("kind", In::from(MEDIA_KIND)),
             ("transform", In::Any(transform_to_any(m.matrix))),
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             ("asset", In::from(m.asset.id.as_str())),
             ("mediaType", In::from(m.media_type.as_str())),
             ("w", In::Any(Any::from(m.w))),

@@ -54,6 +54,7 @@ import { detectPlatform, runtimeCapabilities } from "./runtime-capabilities";
 import { BUILTIN_PROFILES } from "./toolbar-profiles";
 import { createActiveProfile } from "./ui/active-profile";
 import { mountApp, showStartError } from "./ui/App";
+import { tauriFullscreen, webFullscreen } from "./platform/fullscreen";
 import { createDeviceSettings } from "./device-settings";
 import { showToast } from "./ui/toast";
 import { sentToBoardToast } from "./platform/annotation-port";
@@ -534,6 +535,7 @@ async function start(): Promise<void> {
     backgrounds: { mine: myBackgrounds, thumbs: thumbDeps, core, makeAssets: () => createAssetStore(), files: fetchPackFiles(), now: () => new Date() },
     device,
     sidebar,
+    present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null
       ? {}
       : { annotation: { control: ctl, remote: (local) => createRemoteToolbarHost((m) => ctl.command(m), local, ANNOTATION_REMOTE_ACTIONS), onView: (cb) => windows.onView(cb) } }),

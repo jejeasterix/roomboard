@@ -109,6 +109,7 @@ fn read_files<T: ReadTxn>(txn: &T, a: &ArrayRef) -> Vec<Model3dFile> {
         let Out::YMap(m) = v else { continue };
         let (Some(path), Some(asset)) = (
             out_string(m.get(txn, "path")),
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             out_string(m.get(txn, "asset")),
         ) else {
             continue;
@@ -132,6 +133,7 @@ pub(crate) fn read_model3d<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform
         return None;
     }
     let transform = out_transform(e.get(txn, "transform"))?;
+    // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
     let asset = out_string(e.get(txn, "asset")).filter(|a| is_asset_id(a))?;
     let format = out_string(e.get(txn, "format")).filter(|f| Model3dFormat::parse(f).is_some())?;
     let w = out_f64(e.get(txn, "w")).filter(|v| valid_box(*v, 1.0))?;
@@ -192,6 +194,7 @@ impl Document {
             ("id", In::from(id.as_str())),
             ("kind", In::from(MODEL3D_KIND)),
             ("transform", In::Any(transform_to_any(m.matrix))),
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             ("asset", In::from(m.asset.id.as_str())),
             ("format", In::from(m.format.as_str())),
             ("w", In::Any(Any::from(m.w))),
@@ -204,6 +207,7 @@ impl Document {
                 .map(|(p, a)| {
                     In::Map(MapPrelim::from_iter([
                         ("path", In::from(p.as_str())),
+                        // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
                         ("asset", In::from(a.id.as_str())),
                     ]))
                 })

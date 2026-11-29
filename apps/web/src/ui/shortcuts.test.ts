@@ -19,6 +19,8 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   backgrounds: ["app", "backgrounds"], "page-prev": ["page", "prev"], "page-next": ["page", "next"], "page-number": ["page", "sidebar-pages"],
   "line-edit": ["lineEdit", "Enter"], "text-edit": ["enter", "Enter"], "linked-node": ["linked", "right"], "flow-nav": ["nav", "right"], "no-binding": ["ctrlHeld", "Control"],
   "palm-eraser": ["app", "palm-eraser"],
+  "class-tools": ["app", "class-tools"], present: ["app", "present"], "tool-laser": ["tool", "laser"],
+  "ephemeral-pen": ["doc", "P"], "present-next": ["doc", "→"], "present-prev": ["doc", "←"], "present-bar": ["doc", "Tab"], "present-exit": ["doc", "Échap"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
   "tool-trace-num": ["tool", "trace"],
@@ -72,6 +74,8 @@ describe("shortcuts", () => {
       else if (by === "nav") expect(navKey({ ...press("→"), key: "ArrowRight", altKey: true }), s.id).toBe(value);
       else if (by === "ctrlHeld") expect(isCtrlKey({ key: "Control" }), s.id).toBe(true);
       else if (by === "tool") expect(toolKey(e), s.id).toBe(value);
+      // OH12 : touches lues par present.ts ou par le panneau de la classe (autre tâche) ; ici, la première touche de la ligne.
+      else if (by === "doc") expect(s.keys.split(/, | \+ /)[0], s.id).toBe(value);
       else if (by === "pan") expect(isPanKey(press(s.keys.split(/, | \+ /)[0]!)), s.id).toBe(true);
       else if (by === "picker") {
         // Pipette (sélecteur ouvert) : « I » sans modificateur, lue par e.key ; aucun autre reconnaisseur ne la prend.
@@ -125,17 +129,30 @@ describe("shortcuts", () => {
   it("fusion lot 2 + OG19 : aucune touche ne sert deux actions de la table", () => {
     // D18 : Ctrl+Maj+↑ / ↓ servent aussi l'ordre des objets (front, back) ; le moteur les donne à la table seulement
     // en outil Tableau (test « S11 » d'engine.test.ts), donc ces deux lignes sont écartées du contrôle de doublon.
+    // Seuls ces couples partagent leurs touches : tout autre doublon échoue ici.
     // OG33 × OG32 lot C : Alt+T / Alt+Maj+T tournent la sélection en outil Sélection et trient le tableau en outil
     // Tableau, case active (`tableKey` passe avant `rotateKey` seulement dans ce cas, engine.ts) : couple écarté aussi.
-    // Seuls ces couples partagent leurs touches : tout autre doublon échoue ici.
+    // OH12 (#35) : Échap désélectionne hors présentation et quitte la présentation.
     const byKeys = new Map<string, string[]>();
     for (const s of SHORTCUTS) byKeys.set(String(s.keys), [...(byKeys.get(String(s.keys)) ?? []), s.id]);
     const shared = [...byKeys.values()].filter((ids) => ids.length > 1).map((ids) => [...ids].sort().join(" ↔ "));
-    expect(shared.sort()).toEqual(["back ↔ table-row-down", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
+    expect(shared.sort()).toEqual(["back ↔ table-row-down", "escape ↔ present-exit", "front ↔ table-row-up", "rotate-15-ccw ↔ table-sort-desc", "rotate-15-cw ↔ table-sort-asc"]);
   });
   it("ids uniques", () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
     expect(SHORTCUTS.map((s) => s.id).sort()).toEqual(Object.keys(EXPECT).sort());
+  });
+});
+
+describe("OH12 : Aide", () => {
+  it("OH12 : l'Aide dit Outils de classe, Pointeur laser, Présenter et Stylo éphémère", () => {
+    const by = (id: string) => SHORTCUTS.find((s) => s.id === id);
+    expect(by("class-tools")).toMatchObject({ group: "Outils", label: "Outils de classe", keys: "Ctrl+Maj+O" });
+    expect(by("tool-laser")).toMatchObject({ group: "Outils", label: "Pointeur laser", keys: "K" });
+    expect(by("ephemeral-pen")?.keys).toBe("P, puis Tab vers le panneau");
+    expect(by("present")?.keys).toBe("Ctrl+Maj+Entrée, F5 dans l'application");
+    expect(SHORTCUTS.filter((s) => s.group === "Présenter").map((s) => s.id)).toEqual(["present", "present-next", "present-prev", "present-bar", "present-exit"]);
+    expect(shortcutText("class-tools", true)).toBe("⌘⇧O");
   });
 });
 
