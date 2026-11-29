@@ -398,5 +398,7 @@ Taille lue par `~/.cache/tmp/oh15-wasm.sh` (VM), sorties `-Oz`, plafonds de `scr
 
 | Module | Avant (branche sans code, octets) | Après OH15 (octets) | Écart | Plafond | Marge |
 |---|---|---|---|---|---|
-| Principal | 1 487 660 | à relever (T9) | — | 1 572 864 | — |
-| Formats | 2 810 455 | à relever (T9) | — | 3 145 728 | — |
+| Principal | 1 487 660 | 1 504 637 | +16 977 | 1 572 864 | 68 227 |
+| Formats | 2 810 455 | 2 810 455 | 0 | 3 145 728 | 335 273 |
+
+La marge du module principal (68 227 o) dépasse les 40 960 o exigés ; l'ajout vient de `SetNameLists`, de la vue et de `BadNames`. Le module formats n'a pas bougé.

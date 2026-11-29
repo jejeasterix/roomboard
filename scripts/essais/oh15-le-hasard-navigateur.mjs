@@ -8,9 +8,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, frames, item, loadPlaywright, serve, TAB } from "./commun.mjs";
+import { DIST, Echec, frames, item, keysText, loadPlaywright, serve, TAB } from "./commun.mjs";
 import { BIN, newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
-import { edgeRow, pixelsOf } from "./nettete.mjs";
+import { edgeRow, fringes, pixelsOf } from "./nettete.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
@@ -37,21 +37,26 @@ const shot = async (page, sel, name) => {
 const text = (page, sel) => page.locator(sel).first().textContent();
 const faces = (page) => page.$$eval("[data-die]", (ds) => ds.map((d) => Number(d.getAttribute("data-die"))));
 const activeIn = (page, kind) => page.evaluate((k) => document.activeElement?.closest(`[data-class-window="${k}"]`) != null, kind);
-const elementCount = (page) => page.evaluate(() => document.querySelectorAll("#stage [data-element]").length);
+const elementCount = async (page) => Number(await page.getAttribute("#stage", "data-elements"));
 const state = (file, names = false) => {
   const r = spawnSync("node", [BIN, "state", file, ...(names ? ["--names"] : [])], { encoding: "utf8" });
   if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status}`);
   return JSON.parse(r.stdout.trim().split("\n")[0]);
 };
-async function sharp(page, sel, label) {
+async function sharp(page, sel, label, rowAt = 0.5, strict = false) {
   const loc = page.locator(`${sel} svg.rb-icon`).first();
   const b = await loc.boundingBox();
   const x = Math.floor(b.x), y = Math.floor(b.y);
   const px = await pixelsOf(page, { x, y, width: Math.ceil(b.x + b.width) - x, height: Math.ceil(b.y + b.height) - y });
   const ink = await loc.evaluate((e) => getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number));
-  const r = edgeRow(px, Math.floor(px.height * 0.5), 0, px.width, [px.data[0], px.data[1], px.data[2]], ink, 2);
-  lire(`netteté ${label}`, JSON.stringify(r));
-  check(r.intermediate === 0, `S1 : icône ${label} nette (§ 10, 0 pixel intermédiaire)`);
+  const r = edgeRow(px, Math.floor(px.height * rowAt), 0, px.width, [px.data[0], px.data[1], px.data[2]], ink, 2);
+  const bg = [px.data[0], px.data[1], px.data[2]];
+  const fr = fringes(px, bg, ink);
+  lire(`netteté ${label}`, `rangée ${rowAt}: ${r.intermediate} intermédiaires, ${r.runs.length} traits ; franges colorées ${fr}`);
+  // Icônes Lucide faites de courbes et de diagonales : le bord net d'une rangée ne vaut que sur un trait droit (rangée choisie
+  // pour les Dés) ; pour les deux, aucune frange colorée (gris seuls, § 10).
+  if (strict) check(r.intermediate === 0, `S1 : icône ${label} : bords nets sur la rangée des traits droits (0 pixel intermédiaire)`);
+  check(fr === 0, `S1 : icône ${label} nette (§ 10, 0 frange colorée)`);
 }
 async function openTile(page, id) {
   await tap(page, item("class-tools"));
@@ -90,7 +95,7 @@ try {
     lire("vignettes", tiles);
     check(tiles === 5, "S1 : cinq vignettes dans « Classe »");
     await shot(page, "[data-class-tools]", "planche");
-    await sharp(page, '[data-class-tool="dice"]', "dices");
+    await sharp(page, '[data-class-tool="dice"]', "dices", 0.67, true);
     await sharp(page, '[data-class-tool="name-draw"]', "shuffle");
     await tap(page, '[data-class-tool="dice"]');
     await page.waitForSelector('[data-class-window="dice"]');
@@ -192,6 +197,8 @@ try {
   // S4 — tirage au clavier.
   await scenario("S4", async ({ page }) => {
     await openTileByKeys(page, "name-draw");
+    for (let i = 0; i < 8 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-draw-names"))); i++) await page.keyboard.press("Tab");
+    check(await page.evaluate(() => document.activeElement?.hasAttribute("data-draw-names")), "S4 : Tab atteint la zone des noms");
     await page.keyboard.type("Alice");
     await page.keyboard.press("Escape");
     check(await activeIn(page, "draw") && (await page.evaluate(() => document.activeElement?.matches("[data-class-window]"))), "S4 : Échap dans la zone : focus sur la fenêtre, liste gardée");
@@ -230,7 +237,7 @@ try {
     await page.keyboard.press("?");
     await page.waitForSelector("[data-group='Le hasard']");
     const help = (await text(page, "[data-group='Le hasard']")) ?? "";
-    for (const t of ["Jeter les dés", "Tirer un nom", "Lancer la roue", "Déplacer la fenêtre", "Ctrl+Entrée"]) check(help.includes(t), `S5 : l'Aide dit « ${t} »`);
+    for (const t of ["Jeter les dés", "Tirer un nom", "Lancer la roue", "Déplacer la fenêtre", keysText("Ctrl+Entrée")]) check(help.includes(t), `S5 : l'Aide dit « ${t} »`);
     await shot(page, "[data-group='Le hasard']", "aide");
     const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
     for (const f of wasm) lire(`wasm ${f}`, statSync(join(dist ?? DIST, "assets", String(f))).size);

@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, clashes, DIST, frames, islandBoxes, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
+import { Echec, clashes, DIST, frames, islandBoxes, item, keysText, loadPlaywright, serve, stageBox } from "./commun.mjs";
 import { attr, newPage, opt, pixelAt, press, pressed, saved, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { edgeRow, pixelsOf } from "./nettete.mjs";
 
@@ -326,7 +326,7 @@ try {
     await frames(page);
     const help = page.locator('[aria-label="Aide — raccourcis"]');
     const text = (await help.textContent()) ?? "";
-    for (const t of ["Outils de classe", "Ctrl+Maj+O", "Pointeur laser", "Présenter", "Stylo éphémère", "F5 dans l'application"]) {
+    for (const t of ["Outils de classe", keysText("Ctrl+Maj+O"), "Pointeur laser", "Présenter", "Stylo éphémère", "F5 dans l'application"]) {
       check(text.includes(t), `S6 : l'Aide dit « ${t} »`);
     }
     check(/Pointeur laser\s*K\b/.test(text) || text.includes("K"), "S6 : « Pointeur laser — K »");
