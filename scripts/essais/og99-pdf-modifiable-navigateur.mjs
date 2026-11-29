@@ -84,7 +84,6 @@ async function scenario(page, url, { tmp, report }) {
     await (await dl).saveAs(file);
     return file;
   };
-  const measures = () => pdfMeasures(page);
   /** Attend les `n` poses relevées (la pose des pages suit louverture de longlet, D26). */
   const waitPoses = (n) =>
     page.waitForFunction((n) => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length >= n, n, { timeout: 60000 }).catch(() => {
@@ -164,7 +163,7 @@ async function scenario(page, url, { tmp, report }) {
   await waitTabs(n0 + 1);
   await waitAttr("data-page", "1/4");
   await waitPoses(4);
-  const m1 = await measures();
+  const m1 = await pdfMeasures(page);
   check(m1.filter((m) => m.name.startsWith("pdf-extraction")).length === 4 && m1.filter((m) => m.name.startsWith("pdf-pose")).length === 4, `S1 : extraction et pose relevées pour les 4 pages (${m1.map((m) => `${m.name} ${m.ms}`).join(", ")})`);
   report.diapos = m1;
   await pageTo(page, 2);
@@ -270,7 +269,7 @@ async function scenario(page, url, { tmp, report }) {
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await waitTabs(n7 + 1);
   await waitPoses(1);
-  report.dense = await measures();
+  report.dense = await pdfMeasures(page);
   const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
   const longues = await page.evaluate(() => window.__longues);
   const pendant = longues.filter((l) => l.start >= a0 && (poseStart === null || l.start < poseStart) && l.ms > 200);

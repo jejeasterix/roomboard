@@ -9,11 +9,11 @@
 //   node scripts/essais/coque-simulee.mjs --essai : démarrage dans la coque simulée (commandes et écoutes relevées), puis
 //   dépôt de diapos.pptx (PDF fabriqué) → onglet diapos.roomboard, sans question ; enfin une commande que la coque ne
 //   sert pas doit être refusée avec son nom. Code : 0 réussi, 1 échec, 2 outil absent.
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { coqueCsp, DIST, frames, loadPlaywright, ROOT, serve, solidPng, TAB, VIEWPORT } from "./commun.mjs";
 import { pdfDiapos } from "./fabriques/pdf.mjs";
@@ -23,6 +23,10 @@ export const DROPPED_EVENT = "roomboard://dropped";
 export const K8_NOTICE = "Bibliothèque : dossier Documents introuvable";
 /** `host-tauri.ts:83` : nom de l'original, encodé en pourcentage. */
 const NAME_HEADER = "x-roomboard-name";
+/** office.rs:21-23 (`OFFICE_EXTENSIONS`) : extensions que `convert_office` accepte. */
+const OFFICE_EXTENSIONS = ["docx", "doc", "odt", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp"];
+/** api path.js:58 : `BaseDirectory.Document`. */
+const DOCUMENT_DIR = 6;
 
 /** Contexte de la page, sérialisé par `addInitScript` : aucune variable extérieure. */
 function coquePage() {
@@ -102,7 +106,15 @@ export async function installerCoqueSimulee(context, page, o) {
   const commandes = new Set();
   const ecoutes = new Set();
   const inconnues = [];
+  // Portée fs de la coque : les fichiers rendus par `plugin:dialog|save` (Documents/RoomBoard n'existe pas ici : le
+  // dossier Documents est refusé, K8).
+  const portee = new Set();
   let n = 0;
+  // H2-8 : jamais de réponse générique (patron `mockIPC`, mocks.js:127-133) ; refus avec le nom, relevé.
+  const inconnue = (nom) => {
+    inconnues.push(nom);
+    return { erreur: `coque simulée : commande inconnue ${nom}` };
+  };
   const accorde = (path) => (accordes.has(path) ? null : { erreur: `chemin non accordé : ${path}` });
   // Une ligne par commande relevée (démarrage, dépôt, conversion, enregistrement, original) ; forme de la réponse Rust.
   const table = {
@@ -110,16 +122,18 @@ export async function installerCoqueSimulee(context, page, o) {
     office_converter: () => ({ valeur: true }),
     // main.rs:121 : fichiers passés au lancement.
     launch_files: () => ({ valeur: [] }),
-    // main.rs:357 (`AnnotationSupport`, main.rs:324) : annotation non prise en charge ici (aucun écran).
-    annotation_support: () => ({ valeur: { supported: false, reason: null, screens: 1, transparent: true } }),
+    // main.rs:357-364 (`AnnotationSupport`, main.rs:324) : session Wayland native, forme de main.rs:363 ; `transparent`
+    // vrai pour Wayland natif (annotation.rs:201) ; un écran.
+    annotation_support: () => ({ valeur: { supported: false, reason: "wayland", screens: 1, transparent: true } }),
     // main.rs:74 : taille d'un chemin accordé.
     granted_file_size: ({ path }) => accorde(path) ?? { valeur: statSync(path).size },
     // main.rs:62 : morceau brut (`ipc::Response` : ArrayBuffer côté page).
     read_granted_file: ({ path, offset, len }) => accorde(path) ?? { octets: readFileSync(path).subarray(offset, offset + len).toString("base64") },
-    // main.rs:164 (`ConvertedPayload`, main.rs:142) : `{ id, pdf, size }`, le PDF accordé ; rejet : code stable (chaîne).
+    // main.rs:164 (`ConvertedPayload`, main.rs:142) : `{ id, pdf, size }`, le PDF accordé ; rejet : code stable (chaîne),
+    // « not-granted » pour un chemin non accordé, « not-office » hors `OFFICE_EXTENSIONS` (office.rs:64-65, :578-579).
     convert_office: async ({ path }) => {
-      const refus = accorde(path);
-      if (refus !== null) return refus;
+      if (!accordes.has(path)) return { erreur: "not-granted" };
+      if (!OFFICE_EXTENSIONS.includes(extname(path).slice(1).toLowerCase())) return { erreur: "not-office" };
       let pdf;
       try {
         pdf = await o.convert(path);
@@ -141,10 +155,19 @@ export async function installerCoqueSimulee(context, page, o) {
       }
       return { valeur: null };
     },
-    // main.rs:208 : corps brut, nom dans l'en-tête `x-roomboard-name` ; rend l'id de la copie.
+    // main.rs:208-221 : corps brut, sinon « corps brut attendu » ; nom dans l'en-tête `x-roomboard-name`, sinon « nom
+    // absent » ; rend l'id de la copie.
     open_original: (args, headers) => {
-      o.originals.push(decodeURIComponent(headers?.[NAME_HEADER] ?? ""));
-      o.octets?.push(Buffer.from(args.__octets ?? "", "base64"));
+      if (typeof args.__octets !== "string") return { erreur: "corps brut attendu" };
+      let name = null;
+      try {
+        name = typeof headers?.[NAME_HEADER] === "string" ? decodeURIComponent(headers[NAME_HEADER]) : null;
+      } catch {
+        name = null;
+      }
+      if (name === null || name === "") return { erreur: "nom absent" };
+      o.originals.push(name);
+      o.octets?.push(Buffer.from(args.__octets, "base64"));
       return { valeur: `copie-${o.originals.length}` };
     },
     // api event.js:134 : l'écoute est tenue dans la page ; Node la relève.
@@ -161,10 +184,17 @@ export async function installerCoqueSimulee(context, page, o) {
       return { valeur: "Ok" };
     },
     // plugin-dialog 2.8.4 `save` (dist-js/index.js:124) : le fichier proposé, rangé dans `o.dir`.
-    "plugin:dialog|save": ({ options }) => ({ valeur: join(o.dir, basename(String(options?.defaultPath ?? "sans-nom.roomboard"))) }),
+    // La vraie boîte ajoute le fichier choisi à la portée fs : seul lui s'écrit ensuite.
+    "plugin:dialog|save": ({ options }) => {
+      const path = join(o.dir, basename(String(options?.defaultPath ?? "sans-nom.roomboard")));
+      portee.add(path);
+      return { valeur: path };
+    },
     // plugin-fs 2.7.1 `writeFile` (dist-js/index.js:754-759) : corps brut, chemin encodé dans l'en-tête `path`.
     "plugin:fs|write_file": (args, headers) => {
       const path = decodeURIComponent(headers?.path ?? "");
+      // tauri-plugin-fs error.rs:23 : chemin hors portée.
+      if (!portee.has(path)) return { erreur: `forbidden path: ${path}` };
       writeFileSync(path, Buffer.from(args.__octets ?? "", "base64"));
       ecrits.push(path);
       return { valeur: null };
@@ -174,16 +204,13 @@ export async function installerCoqueSimulee(context, page, o) {
     // api path.js:345 (`documentDir`) : appelé au démarrage par main.ts:331 et :341 (host-tauri.ts:372). Rejet, comme le
     // vrai greffon quand le dossier Documents manque (`Error::UnknownPath`, « unknown path ») : la page passe par le repli
     // K8 (`mineOrMemory`, library.ts:411-418), « Mes ressources » et « Mes fonds » en mémoire, avis dans `messages`.
-    "plugin:path|resolve_directory": () => ({ erreur: "unknown path" }),
+    // Tout autre dossier n'est pas relevé : commande inconnue, avec le numéro du dossier.
+    "plugin:path|resolve_directory": ({ directory }) => (directory === DOCUMENT_DIR ? { erreur: "unknown path" } : inconnue(`plugin:path|resolve_directory(${directory})`)),
   };
   await page.exposeFunction("__coqueCommande", async (cmd, args, headers) => {
     commandes.add(cmd);
     const f = Object.hasOwn(table, cmd) ? table[cmd] : undefined;
-    if (f === undefined) {
-      // H2-8 : jamais de réponse générique (patron `mockIPC`, mocks.js:127-133) ; refus avec le nom, relevé.
-      inconnues.push(cmd);
-      return { erreur: `coque simulée : commande inconnue ${cmd}` };
-    }
+    if (f === undefined) return inconnue(cmd);
     try {
       return await f(args ?? {}, headers);
     } catch (e) {
@@ -193,8 +220,22 @@ export async function installerCoqueSimulee(context, page, o) {
   await page.addInitScript(coquePage);
   return {
     async deposer(paths) {
-      for (const p of paths) accordes.add(p); // la coque accorde les chemins avant d'émettre (CL5b-13)
-      const seen = await page.evaluate(([event, payload]) => window.__coqueEmettre(event, payload), [DROPPED_EVENT, { paths, position: null }]);
+      // main.rs:266-268, lib.rs:57-65 : la coque accorde d'abord (chemin canonique, fichier seulement), puis émet les seuls
+      // chemins gardés ; aucun gardé : rien n'est émis (CL5b-13).
+      const kept = [];
+      for (const p of paths) {
+        let c;
+        try {
+          c = realpathSync(p);
+        } catch {
+          continue;
+        }
+        if (!statSync(c).isFile()) continue;
+        accordes.add(c);
+        kept.push(c);
+      }
+      if (kept.length === 0) return;
+      const seen = await page.evaluate(([event, payload]) => window.__coqueEmettre(event, payload), [DROPPED_EVENT, { paths: kept, position: null }]);
       if (seen === 0) throw new Error(`coque simulée : aucune écoute de ${DROPPED_EVENT}`);
     },
     messages,
@@ -260,7 +301,7 @@ async function essai(argv) {
     if (!coque.ecoutes.has(DROPPED_EVENT)) throw new Error(`aucune écoute de ${DROPPED_EVENT}`);
     const n0 = await page.locator(TAB).count();
     await coque.deposer([join(ROOT, "crates", "roomboard-shell", "tests", "fixtures", "diapos.pptx")]);
-    await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n + 1, n0, { timeout: 60000 });
+    await page.waitForFunction(([tab, n]) => document.querySelectorAll(tab).length === n + 1, [TAB, n0], { timeout: 60000 });
     const fichier = await page.getAttribute("#stage", "data-fichier");
     if (fichier !== "diapos.roomboard") throw new Error(`onglet attendu « diapos.roomboard », lu « ${fichier} »`);
     if ((await page.locator('[data-panel="pdf-import"]').count()) !== 0) throw new Error("diapos.pptx : une boîte de choix s'est ouverte");
