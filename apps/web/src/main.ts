@@ -49,6 +49,8 @@ import { createIdbPendingStore, createUnavailablePendingStore } from "./platform
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
 import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE } from "./platform/typed-files";
 import { createBoardCodec } from "./platform/board-reader";
+import { createFontLoader } from "./platform/font-loader";
+import { createFontProbe } from "./platform/font-probe";
 import { browserKeyValue, createProfileStore } from "./profile-store";
 import { detectPlatform, runtimeCapabilities } from "./runtime-capabilities";
 import { BUILTIN_PROFILES } from "./toolbar-profiles";
@@ -208,6 +210,15 @@ async function start(): Promise<void> {
   // Mesure du texte (CL4-4) : la même police que le rendu, par un Canvas 2D hors page.
   const measureCtx = document.createElement("canvas").getContext("2d");
   const measure = measureOrFallback(measureCtx);
+  // OH1 (D11, D12, DA2) : polices livrées chargées à la demande ; disponible = installée (sonde d'OG99) ou livrée.
+  const fontProbe = measureCtx === null ? (): boolean => false : createFontProbe(measureCtx);
+  const fontLoader = createFontLoader({
+    set: document.fonts,
+    face: (family, url, d) => new FontFace(family, `url("${url}")`, d),
+    // vocabulaire : dossier des fichiers de l'application, jamais montré
+    base: new URL("fonts/", document.baseURI).href,
+    installed: fontProbe,
+  });
   // Pixels des images (C5, I18, DAI3) : un Worker par onglet, avec sa propre instance du module `formats`.
   // vocabulaire : chemin d'un fichier du code, jamais montré
   const spawnPixelWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pixel-worker.ts", import.meta.url), { type: "module" }));
@@ -215,7 +226,7 @@ async function start(): Promise<void> {
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
   const shared: SessionShared = {
-    container: stages, settings, parsed, support: detectSupport(), measure, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
+    container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).
@@ -383,6 +394,7 @@ async function start(): Promise<void> {
     clipboard: createClipboard(browserSystemClipboard(navigator)),
     itemFiles,
     pdf,
+    fonts: fontLoader,
     pdfFiles,
     board: createBoardPorts({ zip: spawnZipWorker }, boards),
     iwbFiles,
