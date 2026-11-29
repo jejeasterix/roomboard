@@ -148,7 +148,7 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     const d = encodeBoardList([{ background: null, objects: [TEXT, IMAGE] }]);
     return { index: 0, ops: ops ?? d.ops, texts: d.texts, images: [{ path: "images/p1-a.png", bytes: PNG_1PX }], fonts: [], visibleChars: 5, ms: 1 };
   };
-  const editable = (extract: EditablePdfDeps["extract"]): EditablePdfDeps => ({ extract, installed: () => true, decode: async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }), now: () => T1 });
+  const editable = (extract: EditablePdfDeps["extract"]): EditablePdfDeps => ({ extract, installed: () => true, now: () => T1 });
   const pages = (total = 1, ops?: Float32Array) => vi.fn(async (_b: Uint8Array) => ({ kind: "pages" as const, total, pages: [part(ops)] }));
   const deps = (extract: EditablePdfDeps["extract"], pdf: PdfEngine = fakePdf({ pages: 1 })) => ({ ...pdfDeps(pdf), editable: editable(extract) });
   const word = (name = "cours.docx") => ({ name, blob: new Blob([PDF_HEAD]), original: DOCX });
