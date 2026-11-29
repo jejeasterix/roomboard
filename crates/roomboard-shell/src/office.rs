@@ -872,7 +872,7 @@ mod tests {
     #[test]
     fn profile_has_the_six_values() {
         let d = dir("profil");
-        write_profile(&d.join("profil")).expect("profil");
+        write_profile(&d.join("profil"), None).expect("profil");
         let xcu = fs::read_to_string(
             d.join("profil")
                 .join("user")
@@ -908,6 +908,75 @@ mod tests {
             );
             assert!(xcu.contains(&item), "{path} {name} = {value} absent");
         }
+    }
+
+    /// OH1 (DA4, D21) : les `.ttf` du dossier donné sont copiés à plat sous `<profil>/user/fonts/` ; licences et autres
+    /// fichiers laissés ; le profil garde ses six valeurs.
+    #[test]
+    fn profile_copies_shipped_fonts_flat() {
+        let d = dir("polices");
+        let src = d.join("fonts");
+        fs::create_dir_all(src.join("carlito")).unwrap();
+        fs::create_dir_all(src.join("liberation")).unwrap();
+        fs::write(src.join("carlito").join("Carlito-Regular.ttf"), b"ttf-a").unwrap();
+        fs::write(src.join("carlito").join("OFL.txt"), b"licence").unwrap();
+        fs::write(src.join("liberation").join("LiberationSans-Bold.ttf"), b"ttf-b").unwrap();
+        let p = d.join("profil");
+        write_profile(&p, Some(&src)).expect("profil");
+        let fonts = p.join("user").join("fonts");
+        let mut names: Vec<String> = fs::read_dir(&fonts)
+            .expect("dossier")
+            .map(|e| e.expect("entrée").file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Carlito-Regular.ttf", "LiberationSans-Bold.ttf"]);
+        assert_eq!(fs::read(fonts.join("Carlito-Regular.ttf")).expect("copie"), b"ttf-a");
+        assert!(p.join("user").join("registrymodifications.xcu").is_file());
+    }
+
+    /// OH1 : sans dossier, ou dossier absent, aucun `user/fonts/` (profil d'avant OH1).
+    #[test]
+    fn profile_without_fonts_has_no_fonts_dir() {
+        let d = dir("sans-polices");
+        write_profile(&d.join("a"), None).expect("profil");
+        assert!(!d.join("a").join("user").join("fonts").exists());
+        write_profile(&d.join("b"), Some(&d.join("absent"))).expect("profil");
+        assert!(!d.join("b").join("user").join("fonts").exists());
+    }
+
+    /// OH1 : un lien symbolique du dossier des polices (fichier ou dossier) n'est jamais suivi.
+    #[cfg(unix)]
+    #[test]
+    fn profile_fonts_skip_symlinks() {
+        let d = dir("polices-lien");
+        let src = d.join("fonts");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(d.join("secret.ttf"), b"s").unwrap();
+        std::os::unix::fs::symlink(d.join("secret.ttf"), src.join("lien.ttf")).unwrap();
+        std::os::unix::fs::symlink(&d, src.join("boucle")).unwrap();
+        write_profile(&d.join("profil"), Some(&src)).expect("profil");
+        assert_eq!(fs::read_dir(d.join("profil").join("user").join("fonts")).expect("dossier").count(), 0);
+    }
+
+    /// OH1 (S4) : la conversion lance LibreOffice avec les polices dans son profil ; le profil disparaît ensuite.
+    #[cfg(unix)]
+    #[test]
+    fn conversion_profile_holds_the_fonts() {
+        let d = dir("conv-polices");
+        let fonts = d.join("fonts");
+        fs::create_dir_all(fonts.join("carlito")).unwrap();
+        fs::write(fonts.join("carlito").join("Carlito-Regular.ttf"), b"ttf").unwrap();
+        let conv = fake_converter(
+            &d,
+            "ls \"$(pwd)/profil/user/fonts\" > \"$d/polices.txt\"\nprintf '%%PDF-1.4' > \"$(pwd)/source.pdf\"",
+        );
+        let (g, src) = granted(&d, "diapos.pptx", b"PK\x03\x04x");
+        let work = d.join("travail");
+        let c = convert_granted(&g, &src, Some(&conv), &work, Some(&fonts), CONVERT_TIMEOUT).expect("converti");
+        assert_eq!(fs::read_to_string(d.join("polices.txt")).expect("liste").trim(), "Carlito-Regular.ttf");
+        assert!(!c.pdf.parent().expect("dossier").join("profil").exists());
+        release_conversion(&g, &work, &c.id);
+        assert_eq!(left_in(&work), 0);
     }
 
     #[cfg(unix)]
@@ -1186,7 +1255,7 @@ mod tests {
         for (name, bytes, pages) in cases {
             let (g, src) = granted(&d, name, &bytes);
             let t = Instant::now();
-            let c = convert_granted(&g, &src, Some(&conv), &work, CONVERT_TIMEOUT)
+            let c = convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT)
                 .unwrap_or_else(|e| panic!("{name} : {e}"));
             // Durée par format, montrée avec `--nocapture` (rapport de T3).
             eprintln!("conversion {name} : {:?}, {} octets", t.elapsed(), c.size);
@@ -1234,7 +1303,7 @@ mod tests {
         );
         let (g, src) = granted(&d, "cours.docx", b"PK\x03\x04x");
         let work = d.join("travail");
-        let r = convert_granted(&g, &src, Some(&conv), &work, Duration::from_secs(2));
+        let r = convert_granted(&g, &src, Some(&conv), &work, None, Duration::from_secs(2));
         assert_eq!(r.err(), Some(ConvertError::Timeout));
         let started = fs::metadata(d.join("parent.pid"))
             .and_then(|m| m.modified())
@@ -1266,7 +1335,7 @@ mod tests {
         let (g, src) = granted(&d, "-x; $(touch pwn).docx", b"PK\x03\x04x");
         let work = d.join("travail");
         assert_eq!(
-            convert_granted(&g, &src, Some(&conv), &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::NoOutput)
         );
         let args = fs::read_to_string(d.join("args.txt")).expect("arguments");
@@ -1300,7 +1369,7 @@ mod tests {
         let (g, src) = granted(&d, "cours.docx", b"PK\x03\x04x");
         let work = d.join("travail");
         assert_eq!(
-            convert_granted(&g, &src, Some(&conv), &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::NoOutput)
         );
         assert_eq!(
@@ -1325,6 +1394,7 @@ mod tests {
                 &src,
                 Some(&conv),
                 &work,
+                None,
                 CONVERT_TIMEOUT
             )
             .err(),
@@ -1350,22 +1420,22 @@ mod tests {
         let g = GrantedPaths::default();
         g.grant([big.clone()]);
         assert_eq!(
-            convert_granted(&g, &big, Some(&conv), &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g, &big, Some(&conv), &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::TooLarge)
         );
         let (g2, fake) = granted(&d, "faux.docx", b"MZ\x90\x00");
         assert_eq!(
-            convert_granted(&g2, &fake, Some(&conv), &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g2, &fake, Some(&conv), &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::NotOffice)
         );
         let (g3, pdf) = granted(&d, "cours.pdf", b"%PDF-");
         assert_eq!(
-            convert_granted(&g3, &pdf, Some(&conv), &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g3, &pdf, Some(&conv), &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::NotOffice)
         );
         let (g4, ok) = granted(&d, "cours.docx", b"PK\x03\x04x");
         assert_eq!(
-            convert_granted(&g4, &ok, None, &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g4, &ok, None, &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::NoProgram)
         );
         assert!(!d.join("lance").exists());
@@ -1383,7 +1453,7 @@ mod tests {
         std::os::unix::fs::symlink(&real, &link).unwrap();
         let (g, src) = granted(&d, "cours.docx", b"PK\x03\x04x");
         assert!(matches!(
-            convert_granted(&g, &src, Some(&conv), &link, CONVERT_TIMEOUT),
+            convert_granted(&g, &src, Some(&conv), &link, None, CONVERT_TIMEOUT),
             Err(ConvertError::Io(_))
         ));
         assert!(!d.join("lance").exists());
@@ -1399,7 +1469,7 @@ mod tests {
         let d = dir("abime");
         let (g, src) = granted(&d, "abime.docx", b"PK\x03\x04garbagegarbage");
         let work = d.join("travail");
-        let r = convert_granted(&g, &src, Some(&conv), &work, CONVERT_TIMEOUT);
+        let r = convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT);
         assert!(
             matches!(
                 r,
@@ -1471,7 +1541,7 @@ mod tests {
         );
         let (g, src) = granted(&d, "cours.docx", b"PK\x03\x04x");
         let work = d.join("travail");
-        let c = convert_granted(&g, &src, Some(&conv), &work, CONVERT_TIMEOUT).expect("converti");
+        let c = convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT).expect("converti");
         let pid: u32 = fs::read_to_string(d.join("enfant.pid"))
             .expect("enfant.pid")
             .trim()
@@ -1508,7 +1578,7 @@ mod tests {
         );
         let (g, src) = granted(&d, "cours.docx", b"PK\x03\x04x");
         let rel = PathBuf::from(format!("rb-rel-{}", std::process::id()));
-        let r = convert_granted(&g, &src, Some(&conv), &rel, CONVERT_TIMEOUT);
+        let r = convert_granted(&g, &src, Some(&conv), &rel, None, CONVERT_TIMEOUT);
         let _ = fs::remove_dir_all(&rel);
         r.expect("converti");
         let args = fs::read_to_string(d.join("args")).unwrap();
@@ -1539,7 +1609,7 @@ mod tests {
             .unwrap();
         let work = d.join("travail");
         assert_eq!(
-            convert_granted(&g, &src, Some(&conv), &work, CONVERT_TIMEOUT).err(),
+            convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT).err(),
             Some(ConvertError::TooLarge)
         );
         assert_eq!(left_in(&work), 0);
