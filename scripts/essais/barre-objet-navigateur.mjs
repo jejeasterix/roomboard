@@ -293,8 +293,8 @@ try {
     await page.keyboard.type("Réponse : 42");
     await page.keyboard.press("Escape");
     await clickItem(page, "select");
-    await page.keyboard.press("Escape");
-    await marquee(page, [520, 380], [900, 500]);
+    // Un toucher sur les lettres choisit le texte ; sa boîte (largeur fixe du bloc) dépasse les lettres à droite.
+    await tapStage(page, 600, 440);
     await waitAttr(page, "data-selection", "1");
     const text = await h.frameBox();
     const t = local(text);
