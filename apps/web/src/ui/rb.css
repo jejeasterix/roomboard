@@ -760,6 +760,21 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instruments svg { display: block; overflow: visible; }
 .rb-instruments [data-instrument] { outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .rb-instruments [data-instrument]:focus-visible .rb-instrument-outline { stroke-width: 3px; }
+/* OH13 (#15, #17, #19, #25, #35) : couche du rideau, du projecteur et de la loupe. Racine sans z-index : ses commandes passent
+   au-dessus du balayage en Présenter. Zone couverte et ombre sans appui (la garde du moteur refuse l'écriture). */
+.rb-covers { position: absolute; inset: 0; pointer-events: none; }
+.rb-cover-curtain { position: absolute; z-index: 1; background: var(--rf-navy-500); pointer-events: none; }
+.rb-cover-edge { position: absolute; z-index: 1; pointer-events: auto; touch-action: none; }
+.rb-cover-edge[data-axis="y"] { cursor: ns-resize; }
+.rb-cover-edge[data-axis="x"] { cursor: ew-resize; }
+.rb-cover-handle { position: absolute; z-index: 1; inline-size: 48px; block-size: 48px; margin: -24px 0 0 -24px; display: grid; place-items: center; pointer-events: auto; touch-action: none; outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.rb-cover-handle[data-axis="y"] { cursor: ns-resize; }
+.rb-cover-handle[data-axis="x"] { cursor: ew-resize; }
+.rb-cover-handle::before { content: ""; inline-size: 32px; block-size: 8px; border-radius: 4px; background: var(--rf-violet-600); box-shadow: 0 0 0 1.5px var(--rf-white); }
+.rb-cover-handle[data-axis="x"]::before { inline-size: 8px; block-size: 32px; }
+.rb-cover-handle:focus-visible::before { box-shadow: 0 0 0 2px var(--rf-white), 0 0 0 4px var(--rf-violet-600); }
+.rb-cover-bar { position: absolute; z-index: 3; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); pointer-events: auto; }
+.rb-layout[data-mode="present"] .rb-cover-ctl { z-index: 33; }
 .rb-instrument-body { fill: color-mix(in srgb, var(--rf-violet-600) 9%, transparent); stroke: color-mix(in srgb, var(--rf-navy-500) 40%, transparent); stroke-width: 1px; }
 .rb-instrument-tick, .rb-instrument-mark { fill: none; stroke: var(--rf-navy-500); }
 .rb-instrument-mark { stroke-width: 1px; }
