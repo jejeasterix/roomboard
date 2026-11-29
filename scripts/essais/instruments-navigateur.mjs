@@ -274,7 +274,6 @@ try {
     check(near(dist2(r.body[0], r.body[1]), len0, 1) && angleOf(r) === 30, "S1 : Ctrl+Z 2 : l'allongement disparaît (15 cm, 30°)");
     await undo(page);
     r = await inst(page, "ruler");
-    if (angleOf(r) !== 0) { await undo(page); const x = await inst(page, "ruler"); lire("sondage : un Ctrl+Z de plus", `${x.label} zéro ${r2(x.body[0][0])},${r2(x.body[0][1])} instruments ${await count(page)}`); await redo(page); r = await inst(page, "ruler"); }
     check(angleOf(r) === 0 && near(r.body[0][0], z1[0], 1), `S1 : Ctrl+Z 3 : la rotation disparaît (0°) (${r.label}, zéro ${r2(r.body[0][0])},${r2(r.body[0][1])} pour ${r2(z1[0])},${r2(z1[1])})`);
     await undo(page);
     r = await inst(page, "ruler");

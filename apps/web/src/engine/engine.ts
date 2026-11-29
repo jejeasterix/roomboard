@@ -993,8 +993,14 @@ export function createEngine(deps: EngineDeps): Engine {
     from.pop();
     const v = doc.version();
     to.push({ at: v, width });
-    const next = from[from.length - 1];
-    if (next !== undefined) next.at = v;
+    // OH45 (DA-2) : une étape d'instrument (largeur 0) laisse la version du lot qu'elle couvre ; le bloc d'étapes
+    // d'instrument au sommet et le premier lot du cœur sous lui passent ensemble à la version d'arrivée, sinon la
+    // continuité de `sideOnTop` et de `lotWidthFor` casse dès la deuxième étape d'instrument (essai S1).
+    for (let k = from.length - 1; k >= 0; k--) {
+      const lot = from[k]!;
+      lot.at = v;
+      if (lot.side === undefined) break;
+    }
   }
 
   function history(which: "undo" | "redo"): void {
