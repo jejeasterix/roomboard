@@ -81,7 +81,7 @@ async function scenario(page, url, { captures, tmp }) {
   await drag(90, 210, 400, 420);
   await waitAttr("data-selection", "3");
   check((await attr("data-units")) === "3" && (await attr("data-grouped")) === "0", "S1 : trois objets sélectionnés, trois unités, aucun groupe");
-  await page.keyboard.press("Control+g");
+  await page.keyboard.press("ControlOrMeta+g");
   await waitAttr("data-grouped", "1");
   check((await attr("data-units")) === "1", 'S1 : Ctrl+G : data-units="1", data-grouped="1"');
   await page.keyboard.press("Escape");
@@ -97,7 +97,7 @@ async function scenario(page, url, { captures, tmp }) {
   const dx = (moved[0] - before[0]) * cam[0];
   const dy = (moved[1] - before[1]) * cam[0];
   check(Math.abs(dx - 100) < 2 && Math.abs(dy - 50) < 2 && (await attr("data-selection")) === "3", `S1 : glisser : les trois bougent ensemble (Δx écran ${dx.toFixed(1)} px, Δy ${dy.toFixed(1)} px)`);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await page.waitForFunction((b) => document.querySelector("#stage")?.getAttribute("data-bounds") === b, before.join(","), { timeout: 15000 }).catch(() => undefined);
   check((await bounds()).join(",") === before.join(","), "S1 : Annuler une fois : les trois reviennent");
   await page.click('button[data-selection-action="ungroup"]');
@@ -109,7 +109,7 @@ async function scenario(page, url, { captures, tmp }) {
   check((await attr("data-units")) === "1" && (await attr("data-grouped")) === "0", "S1 : Dégrouper : un clic ne prend plus qu'un objet");
   await page.keyboard.press("Escape");
   await waitAttr("data-selection", "0");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await mouse.click(170, 280);
   await waitAttr("data-selection", "3");
   check((await attr("data-grouped")) === "1", "S1 : Annuler rend le groupe : un clic reprend les trois objets");
@@ -120,7 +120,7 @@ async function scenario(page, url, { captures, tmp }) {
   await waitAttr("data-selection", "0");
   await mouse.click(170, 280);
   await waitAttr("data-selection", "3");
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   // Sondage côté Node : un readText refusé ou en attente ne bloque pas l'attente, la limite reste 15 s.
   let envelope = null;
   for (const t0 = Date.now(); envelope === null && Date.now() - t0 < 15000; ) {
@@ -147,7 +147,7 @@ async function scenario(page, url, { captures, tmp }) {
   const b2 = await bounds();
   check(Math.abs(b2[0] - b1[0] - 24) < 0.2 && Math.abs(b2[1] - b1[1] - 24) < 0.2, "S2 : second collage décalé de 24 px");
   await shot("c3-collage.png");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await waitAttr("data-elements", String(n0 + 3));
   check(true, "S2 : Annuler retire un collage");
   await page.click('button[data-selection-action="paste"]');
@@ -173,12 +173,12 @@ async function scenario(page, url, { captures, tmp }) {
 
   // S5 : enregistrer, rouvrir, le groupe est là.
   const save = page.waitForEvent("download");
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   const saved = join(tmp, "c3.roomboard");
   await (await save).saveAs(saved);
   const tabs = await page.locator(TAB).count();
   const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Control+o");
+  await page.keyboard.press("ControlOrMeta+o");
   await (await chooser).setFiles(saved);
   await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, tabs + 1, { timeout: 15000 });
   await fr();

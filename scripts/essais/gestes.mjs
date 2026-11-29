@@ -124,7 +124,7 @@ export async function pixelAt(page, x, y) {
 /** Enregistre (Ctrl+S, repli : un téléchargement) et lit l'état par `roomboard state` : éléments à plat. */
 export async function saved(page, tmp, name) {
   const dl = page.waitForEvent("download");
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   const file = join(tmp, name);
   await (await dl).saveAs(file);
   return { file, elements: readState(file) };
