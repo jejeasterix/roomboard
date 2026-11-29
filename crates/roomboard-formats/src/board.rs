@@ -1335,6 +1335,66 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
+    /// Flux témoin C1 (OH13) : page à rideau (haut 270, bas 810) et projecteur rectangle ; page nue. Recopié dans
+    /// `board-io.test.ts` : parité du décodage des codes 15 et 16 (DA-4).
+    pub(crate) const C1_OPS: &[f32] = &[
+        1.0, 15.0, 3.0, 270.0, 810.0, 0.0, 0.0, 16.0, 1.0, 100.0, 50.0, 400.0, 300.0, 600.0, //
+        1.0,
+    ];
+
+    #[test]
+    fn covers_stream_round_trip() {
+        let pages = vec![
+            Page {
+                curtain: Some([Some(270.0), Some(810.0), None, None]),
+                spotlight: Some(SpotOut {
+                    rect: true,
+                    x: 100.0,
+                    y: 50.0,
+                    w: 400.0,
+                    h: 300.0,
+                    shade_milli: 600,
+                }),
+                ..Page::default()
+            },
+            Page::default(),
+        ];
+        let l = encode(&pages);
+        assert_eq!(l.ops, C1_OPS);
+        assert_eq!(parse(&l).unwrap(), pages);
+    }
+
+    #[test]
+    fn covers_stream_refuses_bad_values() {
+        for ops in [
+            vec![15.0, 0.0, 0.0, 0.0, 0.0, 0.0],                         // avant la première page
+            vec![1.0, 15.0, 16.0, 0.0, 0.0, 0.0, 0.0],                   // masque > 15
+            vec![1.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0], // deux rideaux
+            vec![1.0, 16.0, 0.0, 0.0, 0.0, 0.0, 10.0, 750.0],            // w = 0
+            vec![1.0, 16.0, 2.0, 0.0, 0.0, 10.0, 10.0, 750.0],           // forme 2
+            vec![1.0, 16.0, 0.0, 0.0, 0.0, 10.0, 10.0, 200.0],           // ombre < 300
+            vec![1.0, 16.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0, 16.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0], // deux projecteurs
+        ] {
+            let l = BoardList {
+                ops: ops.clone(),
+                texts: Vec::new(),
+                warnings: Vec::new(),
+            };
+            assert!(parse(&l).is_err(), "{ops:?}");
+        }
+    }
+
+    #[test]
+    fn covers_stream_absent_edge_is_written_zero_and_read_none() {
+        let p = Page {
+            curtain: Some([None, None, None, Some(1500.0)]),
+            ..Page::default()
+        };
+        let l = encode(&[p.clone()]);
+        assert_eq!(l.ops, vec![1.0, 15.0, 8.0, 0.0, 0.0, 0.0, 1500.0]);
+        assert_eq!(parse(&l).unwrap(), vec![p]);
+    }
+
     /// Flux témoin W1, joué aussi par `board-io.test.ts` (T5) : parité du codage (D6).
     #[test]
     fn golden_w1_parses_to_the_expected_pages() {
