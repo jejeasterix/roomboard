@@ -848,6 +848,20 @@ try {
     verifie("OG73 : Fill cells sans couleur : code 1", sans.code === 1, sans.brut);
     console.log("OG73 : cases coloriées");
   }
+  // OG73 (L3, D26) : « Cacher » sur un ensemble de cases : SetStyle opacity 0 écrit et relu caché ; la couleur reste refusée.
+  {
+    const f = join(dir, "cases-cachees.roomboard");
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "Fill", page: "$page:0", target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40]] }, color: "#dc2626" }));
+    const id = neuf.lignes[0]?.change?.ids?.[0];
+    const s = cli(["run", f, "--save", "--ops", "-"], lignesOps({ type: "SetStyle", ids: [id], patch: { opacity: 0 } }, { type: "SetStyle", ids: [id], patch: { color: "#1d4ed8", link: "https://example.com" } }));
+    const relu = etat(f).pages[0].elements.filter((e) => e.kind === "fill");
+    verifie(
+      "OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché",
+      neuf.code === 0 && s.code === 0 && s.lignes[0]?.change?.ids?.[0] === id && (s.lignes[1]?.change?.ids ?? []).length === 0 && relu.length === 1 && relu[0].look?.opacity === 0 && relu[0].look?.link === undefined && relu[0].fill.color === "#dc2626",
+      `${s.brut} ${JSON.stringify(relu)}`,
+    );
+    console.log("ok — OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché");
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);
