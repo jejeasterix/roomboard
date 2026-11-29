@@ -20,7 +20,9 @@ import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
 import { GridLinesCache } from "./grid-cache";
+import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
+import { axesOf } from "../repere";
 import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
 import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
@@ -569,6 +571,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const [, el] of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    this.paintAxesOf(ctx, page.id, false, camera, this.sx, visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame));
     const linked: string[] = [];
     const copyable: string[] = [];
     for (const [id, el] of views) {
@@ -578,6 +581,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     this.paintOverlayContent(ctx, overlay);
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    this.paintAxesOf(ctx, page.id, true, camera, this.sx, visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame));
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
     this.paintLinkBadges(ctx, linked, camera);
     this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
@@ -642,6 +646,18 @@ export class Canvas2DRenderer implements Renderer {
     return this.gridCache.get(page, rect, camera.zoom, this.frame);
   }
 
+  /** Axes du repère (OG73, D30) : niveau `axes` de la grille de la page (celle de l'aperçu de la galerie d'abord), peint
+   *  juste après les lignes, au même rang (dessous ou `above`) ; rien si la grille ou le niveau est invisible. */
+  private paintAxesOf(ctx: CanvasRenderingContext2D, page: string, above: boolean, camera: Camera, scale: number, rect: Bounds | null): void {
+    if (rect === null) return;
+    const p = this.gridPreview;
+    const grid = p !== null && p.page === page ? p.grid : (this.source.page?.(page)?.grid ?? null);
+    if (grid === null || !grid.visible || grid.above !== above) return;
+    const level = axesOf(grid);
+    if (level === null || !level.visible) return;
+    paintAxes(ctx, level, camera, rect, scale);
+  }
+
   /** Placeholder sur `rect`, puis le bitmap d'un fond `image` ou le peintre d'un fond `pdf-page` (PF14) ; un autre genre
    *  (version plus récente) garde le placeholder seul. */
   private paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, camera: Camera): BackdropState {
@@ -690,8 +706,10 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    this.paintAxesOf(ctx, page.id, false, camera, 1, rect);
     for (const el of views) if (!isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    this.paintAxesOf(ctx, page.id, true, camera, 1, rect);
     ctx.restore();
   }
 
