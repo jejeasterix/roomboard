@@ -80,6 +80,7 @@ import type {
   FillData,
 } from "./api";
 import type { BindHit, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
+import { BAD_NAMES_MESSAGE, MAX_LIST_TITLE_CHARS, MAX_NAME_CHARS, MAX_NAME_LISTS, MAX_NAMES, type NameList } from "./api";
 import {
   BAD_GROUP_MESSAGE,
   BAD_MEDIA_MESSAGE,
@@ -228,7 +229,7 @@ interface FakePage {
 }
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
 /** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
-interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
+interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null; nameLists?: readonly NameList[] }
 /** OH62 : grille `g` (échelle `from`, unités par mm) à l'échelle `to` : pas et origines multipliés ; même échelle : telle
  *  quelle. Même règle que `scaled` du cœur (page_look.rs). */
 function scaledGrid(g: GridView | null, from: number, to: number): GridView | null {
@@ -449,6 +450,7 @@ const clone = (s: State): State => ({
   pages: s.pages.map((p) => ({ ...p, elements: [...p.elements] })),
   assets: new Map(s.assets),
   ...(s.pageGrid === undefined ? {} : { pageGrid: s.pageGrid }),
+  ...(s.nameLists === undefined ? {} : { nameLists: s.nameLists }),
 });
 /** Chemin lisible : tableau non vide de chaînes ; sinon retiré (PC6). */
 const readGroup = (v: unknown): readonly string[] | undefined =>
@@ -2558,6 +2560,17 @@ class FakeDocument implements CoreDocument {
           return { pages, ids, removed: [] };
         });
       }
+      case "SetNameLists": {
+        // Ordre du cœur : BadNames sans écriture, puis mêmes listes : aucune étape (D38) ; une étape sans page rendue.
+        if (!validNameLists(cmd.lists)) throw new Error(BAD_NAMES_MESSAGE);
+        if (sameNameLists(this.state.nameLists ?? [], cmd.lists)) return this.unchanged();
+        const lists = cmd.lists.map((l) => ({ id: l.id, title: l.title, names: [...l.names] }));
+        return this.step((s) => {
+          if (lists.length === 0) delete s.nameLists;
+          else s.nameLists = lists;
+          return { pages: [], ids: [], removed: [] };
+        }, true);
+      }
       case "SplitTableCell": {
         const { found, t } = this.tableOf(cmd.id);
         const r = t.rows.findIndex((l) => l.id === cmd.row);
@@ -2943,7 +2956,9 @@ class FakeDocument implements CoreDocument {
     };
   }
   save(now: string, appVersion: string): Uint8Array {
-    return new TextEncoder().encode(JSON.stringify(this.json(now, appVersion)));
+    // OH15 (DA-1) : les listes vont dans le document seul, jamais dans `json()` (commun au fragment et à la grille).
+    const lists = this.state.nameLists;
+    return new TextEncoder().encode(JSON.stringify({ ...this.json(now, appVersion), ...(lists === undefined ? {} : { nameLists: lists }) }));
   }
   saveFragment(now: string, appVersion: string, name: string): Uint8Array {
     const n = this.state.pages.length;
@@ -2963,6 +2978,7 @@ class FakeDocument implements CoreDocument {
     const manifest = new TextEncoder().encode(JSON.stringify({ format: "roomboard-fake", kind: "grid", name, appVersion, modified: now }));
     return [manifest, this.saveGrid(now, appVersion, name)] as const;
   }
+  nameLists(): readonly NameList[] { return (this.state.nameLists ?? []).map((l) => ({ ...l, names: [...l.names] })); }
   extract(page: string, ids: readonly string[]): CoreDocument {
     // Ordre du cœur : page inconnue, puis premier id absent de la page.
     const p = this.pageOf(page);
@@ -3394,7 +3410,8 @@ function loadFake(bytes: Uint8Array, expected: ContainerKind = "document"): Core
   }));
   const assets = new Map(isRecord(raw["assets"]) ? Object.entries(raw["assets"]) : []);
   const pageGrid = gridView(raw["pageGrid"] ?? null);
-  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }) });
+  const nameLists = expected === "document" ? readNameLists(raw["nameLists"]) : [];
+  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }), ...(nameLists.length === 0 ? {} : { nameLists }) });
 }
 
 export const fakeCore: CoreFactory = {
@@ -3525,6 +3542,30 @@ function sameGrid(a: GridView | null, b: GridInput | null, scaled = false): bool
 }
 
 /** `BadGrid` (G2) : pas finis > 0, origine finie, kind, color, line non vides, au plus 16 niveaux. */
+/** OH15 : même règle que `name_lists::validate` du cœur : `n === ""` (jamais `trim`), longueur en points de code. */
+const codePoints = (s: string): number => [...s].length;
+export function validNameLists(lists: readonly NameList[]): boolean {
+  if (!Array.isArray(lists) || lists.length > MAX_NAME_LISTS) return false;
+  const ids = new Set<string>();
+  for (const l of lists) {
+    if (typeof l?.id !== "string" || typeof l.title !== "string" || !Array.isArray(l.names)) return false;
+    if (l.id === "" || ids.has(l.id) || codePoints(l.title) > MAX_LIST_TITLE_CHARS || l.names.length > MAX_NAMES) return false;
+    ids.add(l.id);
+    for (const n of l.names) if (typeof n !== "string" || n === "" || codePoints(n) > MAX_NAME_CHARS || /[\r\n]/.test(n)) return false;
+  }
+  return true;
+}
+const sameNameLists = (a: readonly NameList[], b: readonly NameList[]): boolean =>
+  a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.title === b[i]!.title && x.names.length === b[i]!.names.length && x.names.every((n, k) => n === b[i]!.names[k]));
+/** Lecture tolérante (comme `name_lists::read`) : entrée sans id non vide absente ; titre absent vide ; nom non chaîne absent. */
+function readNameLists(raw: unknown): NameList[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x): NameList[] =>
+    isRecord(x) && typeof x["id"] === "string" && x["id"] !== ""
+      ? [{ id: x["id"], title: typeof x["title"] === "string" ? x["title"] : "", names: Array.isArray(x["names"]) ? x["names"].filter((n): n is string => typeof n === "string") : [] }]
+      : [],
+  );
+}
 const validGrid = (g: GridInput): boolean =>
   g.levels.length <= MAX_GRID_LEVELS &&
   g.levels.every(

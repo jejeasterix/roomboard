@@ -31,6 +31,7 @@ import type {
   TextSpan,
 } from "./api";
 import type { BindHit, BorderStyle, LineBinding } from "./api";
+import type { NameList } from "./api";
 import { isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
 import { toLook, type Look } from "./look";
 import { isAssetId } from "./asset-store";
@@ -626,6 +627,10 @@ class WasmCoreDocument implements CoreDocument {
       case "Delete": return toChange(this.d.delete([...cmd.ids]));
       case "Group": return toChange(this.d.group([...cmd.ids]));
       case "Ungroup": return toChange(this.d.ungroup([...cmd.ids]));
+      case "SetNameLists": {
+        const ls = cmd.lists;
+        return toChange(this.d.set_name_lists(ls.map((l) => l.id), ls.map((l) => l.title), new Uint32Array(ls.map((l) => l.names.length)), ls.flatMap((l) => [...l.names])));
+      }
       case "AddShape": {
         const l = cmd.look;
         return toChange(
@@ -889,6 +894,17 @@ class WasmCoreDocument implements CoreDocument {
   saveGrid(now: string, appVersion: string, name: string): Uint8Array { return this.d.save_grid(now, appVersion, name); }
   saveGridParts(now: string, appVersion: string, name: string): readonly [Uint8Array, Uint8Array] {
     return takeParts(this.d.save_grid_parts(now, appVersion, name));
+  }
+  nameLists(): readonly NameList[] {
+    const v: unknown = this.d.name_lists();
+    if (!Array.isArray(v)) throw new Error("NameList invalide");
+    return v.map((x: unknown) => {
+      const names = isRecord(x) ? x["names"] : undefined;
+      if (!isRecord(x) || typeof x["id"] !== "string" || typeof x["title"] !== "string" || !Array.isArray(names) || !names.every((n: unknown) => typeof n === "string")) {
+        throw new Error("NameList invalide");
+      }
+      return { id: x["id"], title: x["title"], names: names as string[] };
+    });
   }
 
   newStrokeBuilder(style: StrokeStyle, constant = false): StrokeBuilderApi {
