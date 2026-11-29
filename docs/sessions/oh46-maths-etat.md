@@ -4,8 +4,8 @@ Statut : en cours
 Gabarit : lots (lot 1 : M1 à M3 ; lot 2 : M4)
 Objectif : Écrire les maths dans RoomBoard au doigt puis au clavier : exposants et indices, symboles, calculatrice posée sur la page, puis éditeur de formule à boutons (MathLive) après ses essais sur iPad et Windows.
 Avancement : 0/2 lots clos
-Étage : 3 — depuis 2026-11-29 17:20
-Lot : 1 « M1 à M3 » — 5/9 tâches terminées — depuis 2026-11-29 17:20
+Étage : 4 (lot 1 : e2e) ; lot 2 (M4) en exécution dans ~/projets/roomboard-wt/oh46-formule — depuis 2026-11-29 19:30
+Lot : 1 « M1 à M3 » — 9/9 tâches terminées — depuis 2026-11-29 17:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh46-maths   Branche : feat/oh46-maths   Base : origin/main @ dfff1df3
 Cadrage : docs/plans/oh46-maths-cadrage.md   Plan(s) : docs/plans/oh46-maths-lot1-PLAN.md
@@ -40,7 +40,9 @@ ouvertes : — · passées : départ (PR 102 dd1d7125 et OH45 4aee3080 dans orig
 | T4 | T3 | rangée de symboles | concepteur-critique | terminée | 1/3 | 194c3624 |
 | T5 | T1 | lecteur d'expressions + Wasm | implementeur-tdd | terminée | 1/3 | 715adbf3 |
 | T6 | T5 | calculatrice logique pure | implementeur-tdd | terminée | 1/3 | bb149415 |
-| T7 | T4,T6 | calque calculatrice, rangement, pose | implementeur-tdd | à faire | 0/3 | — |
-| T8 | T7 | Aide et CLI | implementeur-tdd | à faire | 0/3 | — |
-| T9 | T8 | essai navigateur, captures | implementeur-tdd | à faire | 0/3 | — |
+| T7 | T4,T6 | calque calculatrice, rangement, pose | implementeur-tdd | terminée | 1/3 | 2326ea78 |
+| T8 | T7 | Aide et CLI | implementeur-tdd | terminée | 1/3 | 2326ea78 |
+| T9 | T8 | essai navigateur, captures | implementeur-tdd | terminée | 1/3 | 96ca82a2 |
 - Wasm principal après T5 : 1 507 954 o (+26 652 depuis dfff1df3, dont T1 +1 165) ; marge 64 910 o.
+- Relecture adverse lot 1 : aucun bloquant ; 6 points corrigés (81ebfb44). Passe simplify : d6ced271 (jeton --rb-key-l rétabli : ca394784).
+- e2e 1 (19:11) : lancé à 3 e2e (OH69 parti à la même seconde ; arrêt refusé par garde-arret) ; rouge réel : apps/cli main.test.ts attendait 4 notes .roomboard (corrigé 9647a07f).
