@@ -786,3 +786,12 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .rb-help-touch { color: var(--rf-text-muted-aa); }
 .rb-instrument-measure { padding: 0 var(--rb-gap); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* OH13 (#3, #26) : ombre du projecteur (sans appui), zone éclairée (glisser dedans), poignée ronde, barre (forme, Ombre, Ranger). */
+.rb-cover-shade { position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
+.rb-cover-spot { position: absolute; z-index: 1; pointer-events: auto; touch-action: none; cursor: move; outline: none; }
+.rb-cover-spot[data-shape="round"] { border-radius: 50%; }
+.rb-cover-spot:focus-visible { box-shadow: 0 0 0 2px var(--rf-white), 0 0 0 4px var(--rf-violet-600); }
+.rb-cover-handle[data-cover-spot-handle] { cursor: nwse-resize; }
+.rb-cover-handle[data-cover-spot-handle]::before { inline-size: 20px; block-size: 20px; border-radius: 50%; }
+.rb-cover-shade-label { display: flex; align-items: center; gap: 8px; block-size: 48px; color: var(--rf-navy-500); }
+.rb-cover-shade-range { inline-size: 140px; block-size: 48px; accent-color: var(--rf-violet-600); }
