@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clashes, clickItem, coqueCsp, DIST, Echec, frames, gitSha, islandBoxes, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
+import { clashes, clickItem, coqueCsp, DIST, Echec, frames, gitSha, gridFine, islandBoxes, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
 import { attr, BIN, choose, newPage, pixelAt, saved, tapAt, touchDrag, touchHoldDrag, useTool, waitAttr } from "./gestes.mjs";
 
 const LABEL = "grille classe (OG73)";
@@ -98,8 +98,10 @@ const onStage = (page) => page.evaluate(() => document.activeElement?.tagName ==
 async function setGrid(page, kind) {
   await page.keyboard.press("Control+Shift+Quote");
   await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
+  await gridFine(page); // OG72 (G6) : Type et pas sous « Réglages fins »
   await page.click(`#grille [data-grille="kind"] [data-choice="${kind}"]`);
-  await page.fill('#grille [data-grille="spacing"]', String(SPACING));
+  // OG72 (G7) : page sans fond A4, pas en cases sur la largeur de 1 920 unités (pas de SPACING unités).
+  await page.fill('#grille [data-grille="spacing"]', String(1920 / SPACING));
   await frames(page);
   await page.focus('#grille [data-grille="kind"] [aria-checked="true"]');
   await page.keyboard.press("Enter");
