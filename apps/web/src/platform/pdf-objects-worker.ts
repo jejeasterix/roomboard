@@ -4,6 +4,7 @@
  * `{ kind: "error", code: "unreadable" }`. Le worker de pdf.js s'amorce seul sur `self` à son import et poste une poignée
  * de main que la page ignore (`collectPdfObjects`). Créé par `main.ts`, jamais par un test ; arrêté par `runStream`.
  */
+import { messageOf } from "./messages";
 import { pdfObjectsJob, type PdfjsObjectsModule, type PdfObjectsJob } from "./pdf-objects-reader";
 
 async function loadPdfjs(): Promise<PdfjsObjectsModule> {
@@ -16,6 +17,6 @@ self.onmessage = async (e: MessageEvent<PdfObjectsJob>): Promise<void> => {
   try {
     await pdfObjectsJob(await loadPdfjs(), e.data, (m, transfer) => self.postMessage(m, { transfer }));
   } catch (err) {
-    self.postMessage({ kind: "error", code: "unreadable", message: err instanceof Error ? err.message : String(err) });
+    self.postMessage({ kind: "error", code: "unreadable", message: messageOf(err) });
   }
 };

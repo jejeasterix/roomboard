@@ -11,6 +11,7 @@ import { PDF_MAX_PAGES } from "../core/api";
 import { encodeBoardList } from "./board-list";
 import { runStream, type WorkerLike } from "./one-shot-worker";
 import { pdfPageToBoard, type PdfBoardImage, type PdfFontSeen } from "./pdf-board";
+import { messageOf } from "./messages";
 import { pdfjsBinding, type PdfjsModule } from "./pdf-load";
 import { extractPdfPage, type PdfjsObjectsPage, type PdfjsOps } from "./pdf-objects";
 import { encryptedInfo, PDF_ENCRYPTED_MESSAGE, PdfEncryptedError, type PdfjsDocument } from "./pdf-render";
@@ -67,17 +68,15 @@ export interface PdfObjectsReader {
   extract(bytes: Uint8Array, urls: PdfObjectsUrls | null): Promise<PdfObjectsResult>;
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const ENCRYPTED: PdfObjectsMessage = { kind: "error", code: "encrypted", message: PDF_ENCRYPTED_MESSAGE };
 const PAINT_IMAGE = ["paintImageXObject", "paintImageXObjectRepeat", "paintInlineImageXObject", "paintImageMaskXObject"] as const;
-type ObjectsDocument = PdfjsDocument;
 /** Le type local `PdfjsPage` (rendu) ne dit pas ce que l'extraction lit : la page réelle de pdf.js porte les deux. */
-const pageOf = async (doc: ObjectsDocument, n: number): Promise<PdfjsObjectsPage & { cleanup?(): unknown }> =>
+const pageOf = async (doc: PdfjsDocument, n: number): Promise<PdfjsObjectsPage & { cleanup?(): unknown }> =>
   (await doc.getPage(n)) as unknown as PdfjsObjectsPage & { cleanup?(): unknown };
 
 /** D18 : aucun caractère non blanc sur les `pages` premières pages et une image peinte en page 1 ; `read(n)` après
  *  chaque page lue. */
-async function looksScanned(doc: ObjectsDocument, ops: PdfjsOps, pages: number, read: (n: number) => void): Promise<boolean> {
+async function looksScanned(doc: PdfjsDocument, ops: PdfjsOps, pages: number, read: (n: number) => void): Promise<boolean> {
   for (let n = 1; n <= pages; n++) {
     const tc = await (await pageOf(doc, n)).getTextContent();
     read(n);
@@ -95,7 +94,7 @@ async function looksScanned(doc: ObjectsDocument, ops: PdfjsOps, pages: number, 
 export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJob, emit: (m: PdfObjectsMessage, transfer: Transferable[]) => void): Promise<void> {
   const urls = job.urls === null ? {} : { cMapUrl: job.urls.cMapUrl, cMapPacked: true, standardFontDataUrl: job.urls.standardFontDataUrl, wasmUrl: job.urls.wasmUrl };
   const binding = pdfjsBinding(pdfjs, { ...PDF_OBJECTS_OPTIONS, ...urls });
-  let doc: ObjectsDocument;
+  let doc: PdfjsDocument;
   try {
     doc = await binding.open(job.bytes);
   } catch (e) {
