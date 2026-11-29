@@ -47,7 +47,11 @@ export function cellAt(l: CellLattice, x: number, y: number): Cell {
   const b = (y - l.oy - (a * l.s) / 2) / l.s;
   const u = Math.floor(a);
   const v = Math.floor(b);
-  const k = a - u + (b - v) < 1 ? 0 : 1;
+  return triCell(l, u, v, a - u + (b - v) < 1 ? 0 : 1);
+}
+
+/** Triangle `k` (0 : pointe à droite, 1 : pointe à gauche) de la maille (u, v). */
+function triCell(l: Extract<CellLattice, { kind: "tri" }>, u: number, v: number, k: 0 | 1): Cell {
   const p = k === 0 ? [node(l, u, v), node(l, u + 1, v), node(l, u, v + 1)] : [node(l, u + 1, v), node(l, u + 1, v + 1), node(l, u, v + 1)];
   return { key: `t:${u}:${v}:${k}`, ring: p.flat() };
 }
@@ -76,8 +80,21 @@ export function cellCenter(c: Cell): Pt {
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
 }
 
-/** Case atteinte en décalant le centre de `n` pas dans le sens `dir` (rect : `sx`/`sy` ; tri : `s·√3/2` en x, `s` en y). */
+/** Case atteinte en `n` pas dans le sens `dir` : rect, le centre décalé de `sx`/`sy` ; tri, ↑ ↓ de `s` en y, et (T21)
+ *  ← → de triangle en triangle par leur côté vertical commun, (u, v, 0) → (u, v, 1) → (u + 1, v, 0) : un décalage d'une
+ *  colonne entière sauterait l'autre sens de triangle, inaccessible au clavier. */
 export function cellStep(l: CellLattice, c: Cell, dir: Dir, n: number): Cell {
+  if (l.kind === "tri" && (dir === "left" || dir === "right")) {
+    const m = /^t:(-?\d+):(-?\d+):([01])$/.exec(c.key);
+    if (m !== null) {
+      let [u, v, k] = [Number(m[1]), Number(m[2]), Number(m[3]) as 0 | 1];
+      for (let i = 0; i < n; i++) {
+        if (dir === "right") [u, k] = k === 0 ? [u, 1] : [u + 1, 0];
+        else [u, k] = k === 1 ? [u, 0] : [u - 1, 1];
+      }
+      return triCell(l, u, v, k);
+    }
+  }
   const [cx, cy] = cellCenter(c);
   const dx = l.kind === "rect" ? l.sx : l.s * ISO_H;
   const dy = l.kind === "rect" ? l.sy : l.s;
