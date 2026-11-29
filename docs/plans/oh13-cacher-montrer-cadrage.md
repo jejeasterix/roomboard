@@ -288,3 +288,5 @@ Joués dans `scripts/essais/oh13-cacher-montrer-navigateur.mjs` (Chromium sans t
 ## 8. Portes immédiates
 
 Aucune.
+
+> Note (fusion avec main) : codes renumérotés 16 (rideau) et 17 (projecteur) après OH67, qui a pris le code 15 pour le tableau ; les « 15 » et « 16 » du texte ci-dessus se lisent 16 et 17.

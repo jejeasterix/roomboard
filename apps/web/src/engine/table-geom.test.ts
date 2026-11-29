@@ -324,6 +324,67 @@ describe("cellTextFrame (D15, DS6)", () => {
   });
 });
 
+/** OH67 (T13) : marge gauche et haute d'une case (`inset`, tableau importé d'un PDF). Seules la gauche et le haut
+ *  changent ; droite et bas gardent TABLE_PADDING, et la hauteur exigée vaut texte + max(2 × TABLE_PADDING, marge haute) :
+ *  une marge symétrique (ou marge haute + texte + TABLE_PADDING) ferait grandir les lignes au-delà des hauteurs du PDF. */
+describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
+  const inset = { left: 20, top: 30 } as const;
+  const base = (cell: Partial<TableData["cells"][number]>, text = "x"): TableData => ({
+    color: "#000", size: 36, merges: [],
+    cols: [{ id: "a", width: 240 }], rows: [{ id: "r", height: 164 }],
+    cells: [{ row: "r", col: "a", text, fill: null, shade: null, spans: plainSpans(text), ...cell }],
+  });
+  const a0 = { row: 0, col: 0 };
+  // m1 (relecture OH67) : le bas suit `cellHeight` (max(2 × TABLE_PADDING − haut, 0), 0 pour une marge haute de 30).
+  it("cellInnerBox, cellTextFrame : la boîte part de la marge ; droite TABLE_PADDING, bas max(2 × TABLE_PADDING − haut, 0)", () => {
+    expect(cellInnerBox(base({ inset }), a0)).toEqual({ x: 20, y: 30, w: 240 - 20 - TABLE_PADDING, h: 164 - 30 });
+    expect(cellTextFrame(base({ inset }), a0, 45)).toEqual({ x: 20, y: 30, w: 212, h: 134, ha: "left" });
+    expect(cellTextFrame(base({ inset, va: "bottom" }), a0, 45)).toMatchObject({ y: 30 + (134 - 45) });
+    expect(cellTextFrame(base({ inset, va: "middle" }), a0, 45)).toMatchObject({ y: 30 + (134 - 45) / 2 });
+  });
+  it("relecture OH67 (tour 2) : requiredSizes suit la marge de la case : objet + gauche + TABLE_PADDING, + haute + bas", () => {
+    const t: TableData = { ...base({ inset }), rows: [{ id: "r", height: 64 }] };
+    const r = requiredSizes(t, [{ row: "r", col: "a", w: 400, h: 300 }], [240], (s, size) => s.length * size * 0.5);
+    expect(r.cols).toEqual([400 + 20 + TABLE_PADDING]);
+    expect(r.rows).toEqual([300 + 30]);
+  });
+  it("sans marge (absente) : la sortie d'aujourd'hui", () => {
+    expect(cellInnerBox(base({}), a0)).toEqual({ x: TABLE_PADDING, y: TABLE_PADDING, w: 240 - 2 * TABLE_PADDING, h: 164 - 2 * TABLE_PADDING });
+  });
+  // m1 (relecture OH67) : la boîte sert de découpe (`cellTextBoxes`) ; elle suit `cellHeight` : bas = max(2 × TABLE_PADDING
+  // − marge haute, 0). Texte de 8 dans une rangée de Writer (marge haute 16,09) : le bas des jambages reste dedans.
+  it("la boîte contient le bas du texte dans une rangée à sa hauteur exigée ; sans marge, bas = TABLE_PADDING", () => {
+    for (const ins of [{ left: 9.35, top: 16.09 }, { left: 20, top: 30 }, { left: 20, top: 12 }, { left: 8, top: 8 }]) {
+      const t0: TableData = { ...base({ inset: ins }), size: 8 };
+      const h = rowHeightsFor(t0, [240], narrow)[0] ?? 0;
+      const t: TableData = { ...t0, rows: [{ id: "r", height: h }] };
+      const text = h - Math.max(2 * TABLE_PADDING, ins.top);
+      const box = cellInnerBox(t, a0);
+      expect(box.y + box.h, `marge haute ${ins.top}`).toBeCloseTo(ins.top + text, 9);
+    }
+    expect(cellInnerBox(base({}), a0).h).toBe(164 - 2 * TABLE_PADDING);
+  });
+  it("rowHeightsFor : texte + max(2 × TABLE_PADDING, marge haute), jamais deux fois la marge haute", () => {
+    const plain = rowHeightsFor(base({}), [240], narrow)[0]!;
+    expect(rowHeightsFor(base({ inset }), [240], narrow)[0]).toBe(plain + (30 - 2 * TABLE_PADDING));
+    // Marge haute sous 2 × TABLE_PADDING : la hauteur d'aujourd'hui.
+    expect(rowHeightsFor(base({ inset: { left: 20, top: 12 } }), [240], narrow)[0]).toBe(plain);
+    // Ligne d'un tableau de Writer (deux-pages.pdf) : 60,63 unités, texte de 35,48, marge haute 16,09 : la saisie ne la
+    // fait pas grandir.
+    const writer = (top: number): number => cellHeight(plainSpans("Élève"), 35.48, 487.66, narrow, { left: 9.35, top });
+    expect(writer(16.09)).toBeLessThanOrEqual(60.63);
+    expect(writer(16.09) + TABLE_PADDING).toBeGreaterThan(60.63);
+    // Largeur du texte : colonne − marge gauche − TABLE_PADDING (22 caractères de 10 tiennent dans 212, pas dans 200).
+    const long = "aaaaaaaaaa bbbbbbbbbb";
+    const one = rowHeightsFor(base({ inset }, long), [240], narrow)[0]!;
+    expect(one).toBe(rowHeightsFor(base({ inset }), [240], narrow)[0]);
+    expect(rowHeightsFor(base({ inset: { left: 20 + 13, top: 30 } }, long), [240], narrow)[0]).toBeGreaterThan(one);
+  });
+  it("naturalWidth : ligne la plus longue + marge gauche + TABLE_PADDING", () => {
+    expect(naturalWidth(base({ inset }, "abcdefghij"), 0, narrow)).toBe(100 + 20 + TABLE_PADDING);
+  });
+});
+
 describe("movedOrder, keepsMerges (D18, DS8)", () => {
   it("movedOrder : ligne 2 sur la ligne 0 : 2, 0, 1 ; bloc 0..1 sur la ligne 2 : 2, 0, 1", () => {
     expect(movedOrder(["a", "b", "c"], 2, 2, destOf(2, 2, 0))).toEqual(["c", "a", "b"]);

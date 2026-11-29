@@ -4240,3 +4240,5 @@ Carnet : `~/.cache/tmp/relecture-plan-oh13-2026-11-29-2322.md`.
 - **C8 · T6** : `scaleSpot` arrondit comme la note de la section l'exige.
 - **C9 · carte d'impact** : `PresentLayer.tsx` n'est pas touché (l'effet passe par `rb.css` z 33 et `present.ts`) ; écart écrit au rapport de T11. `fabrique-flipchart.test.ts` est étendu en T4 d'un cas « page à outil rideau ».
 - **Hors périmètre consigné** : insérer les pages d'un fichier dans un onglet ouvert (`fragments.ts:61`, `insert_pages`) ne reprend pas le rideau ni le projecteur (la racine `covers` est hors de `pages`).
+
+> Note (fusion avec main) : codes renumérotés 16 (rideau) et 17 (projecteur) après OH67, qui a pris le code 15 pour le tableau ; les « 15 » et « 16 » du texte ci-dessus se lisent 16 et 17.

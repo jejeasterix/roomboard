@@ -79,7 +79,7 @@ import type {
   TextSpan,
   FillData,
 } from "./api";
-import type { BindHit, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
+import type { BindHit, CellInset, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
 import { BAD_COVER_MESSAGE, SPOT_SHADE } from "./api";
 import {
@@ -204,6 +204,8 @@ interface FakeCell {
   readonly va?: "middle" | "bottom";
   readonly border?: TableBorder;
   readonly open?: true;
+  /** OH67 (T13) : marge gauche et haute ; absente : la marge par défaut (jamais écrite). */
+  readonly inset?: CellInset;
 }
 /** Tableau (C10a) : objets repris tels quels d'une étape à l'autre, sauf ceux qu'une commande change. */
 interface FakeTable {
@@ -539,6 +541,33 @@ const LOOK_STYLES: readonly string[] = ["solid", "dashed", "dotted", "none"];
 const MAX_BORDER_WIDTH = 32;
 const MAX_ACCEPT = 64;
 const MAX_LABEL_CHARS = 200;
+/** OH67 (T13), comme `INSET_DEFAULT` et `MAX_INSET` du cœur (`table_look.rs`). */
+const INSET_DEFAULT = 8;
+const MAX_INSET = 64;
+const insetOk = (v: unknown): v is CellInset =>
+  typeof v === "object" && v !== null && [(v as CellInset).left, (v as CellInset).top].every((x) => typeof x === "number" && x >= 0 && x <= MAX_INSET);
+/** Valeur écrite de `inset` (`norm_inset` du cœur) : la marge par défaut ne s'écrit pas. */
+const normInset = (v: CellInset | null): CellInset | undefined => (v === null || (v.left === INSET_DEFAULT && v.top === INSET_DEFAULT) ? undefined : v);
+/** OH67 (M1), comme `line_insets` du cœur (`table.rs`) : cases de la ligne (colonne) `line` insérée au rang `at`, case
+ *  par case la marge de la voisine `at - 1` (0 en tête), celle dont la taille est copiée ; voisine couverte : la marge de
+ *  son ancre ; case neuve couverte par une zone qui grandit (F5) : rien ; aucune marge : `t.cells` tel quel. */
+function lineInsets(t: FakeTable, axis: TableAxis, at: number, line: string): FakeTable["cells"] {
+  const merges = mergesOf(t);
+  const near = Math.max(0, at - 1);
+  const across: readonly { readonly id: string }[] = axis === "row" ? t.cols : t.rows;
+  let cells: Map<string, FakeCell> | null = null;
+  for (const [k, other] of across.entries()) {
+    const [r, c] = axis === "row" ? [near, k] : [k, near];
+    const covered = merges.some((m) => (axis === "row" ? m.r0 < at && at <= m.r1 && m.c0 <= k && k <= m.c1 : m.c0 < at && at <= m.c1 && m.r0 <= k && k <= m.r1));
+    if (covered) continue;
+    const z = merges.find((m) => contains(m, r, c));
+    const inset = normInset(t.cells.get(keyAt(t, z?.r0 ?? r, z?.c0 ?? c))?.inset ?? null);
+    if (inset === undefined) continue;
+    cells ??= new Map(t.cells);
+    cells.set(axis === "row" ? cellKey(line, other.id) : cellKey(other.id, line), { ...EMPTY_CELL, inset });
+  }
+  return cells ?? t.cells;
+}
 /** DS1, comme `check` du cœur (`table_look.rs`) : la valeur admise, sinon null (refus avant la recherche du tableau). La
  *  forme (types) est celle de l'adaptateur Wasm (`isCellLookShape`, C1) ; s'y ajoutent les domaines du cœur. */
 function checkedLook(l: unknown): CellLook | null {
@@ -548,6 +577,7 @@ function checkedLook(l: unknown): CellLook | null {
     : l.key === "va" ? LOOK_VA.includes(l.value)
     : l.key === "border" ? l.value === null || (validColor(l.value[0]) && finitePositive(l.value[1]) && l.value[1] <= MAX_BORDER_WIDTH && LOOK_STYLES.includes(l.value[2]))
     : l.key === "open" ? true
+    : l.key === "inset" ? l.value === null || insetOk(l.value)
     : l.value.length <= MAX_ACCEPT && l.value.every((x) => x.trim() !== "" && [...x].length <= MAX_LABEL_CHARS);
   return ok ? l : null;
 }
@@ -570,6 +600,12 @@ function lookCell(cell: FakeCell | undefined, look: Exclude<CellLook, { key: "ac
     const { va: _v, ...rest } = base;
     return v === undefined ? rest : { ...rest, va: v };
   }
+  if (look.key === "inset") {
+    const v = normInset(look.value);
+    if (base.inset?.left === v?.left && base.inset?.top === v?.top) return cell;
+    const { inset: _i, ...rest } = base;
+    return v === undefined ? rest : { ...rest, inset: { left: v.left, top: v.top } };
+  }
   if (look.key === "border") {
     const v = look.value ?? undefined;
     if (sameBorder(base.border, v)) return cell;
@@ -588,13 +624,14 @@ function tableView(t: FakeTable): TableData {
   for (const r of t.rows) {
     for (const c of t.cols) {
       const cell = t.cells.get(cellKey(r.id, c.id));
-      if (cell && (cell.text !== "" || cell.fill !== null || cell.shade !== null || cell.bg !== null || cell.ha !== undefined || cell.va !== undefined || cell.border !== undefined)) {
+      if (cell && (cell.text !== "" || cell.fill !== null || cell.shade !== null || cell.bg !== null || cell.ha !== undefined || cell.va !== undefined || cell.border !== undefined || cell.inset !== undefined)) {
         cells.push({
           row: r.id, col: c.id, text: cell.text, fill: cell.fill, shade: cell.shade, spans: cell.spans,
           ...(cell.bg === null ? {} : { bg: cell.bg }),
           ...(cell.ha === undefined ? {} : { ha: cell.ha }),
           ...(cell.va === undefined ? {} : { va: cell.va }),
           ...(cell.border === undefined ? {} : { border: cell.border }),
+          ...(cell.inset === undefined ? {} : { inset: cell.inset }),
           // Comme la vue du cœur (`cell.open && cell.shade.is_some()`).
           ...(cell.open === true && cell.shade !== null ? { open: true as const } : {}),
         });
@@ -2497,12 +2534,14 @@ class FakeDocument implements CoreDocument {
         const near = Math.max(0, at - 1);
         const sizes = cmd.axis === "row" ? t.rows.map((l) => l.height) : t.cols.map((l) => l.width);
         if (!fitsF32([sum(sizes) + (sizes[near] ?? 0)])) throw new Error(MESSAGES.badTable);
+        const line = newId();
+        const cells = lineInsets(t, cmd.axis, at, line); // OH67 (M1) : marge de la voisine, même étape
         if (cmd.axis === "row") {
           const height = t.rows[near]?.height ?? 0;
-          return this.writeTable(found, cmd.id, { ...t, rows: [...t.rows.slice(0, at), { id: newId(), height }, ...t.rows.slice(at)] });
+          return this.writeTable(found, cmd.id, { ...t, rows: [...t.rows.slice(0, at), { id: line, height }, ...t.rows.slice(at)], cells });
         }
         const width = t.cols[near]?.width ?? 0;
-        return this.writeTable(found, cmd.id, { ...t, cols: [...t.cols.slice(0, at), { id: newId(), width }, ...t.cols.slice(at)] });
+        return this.writeTable(found, cmd.id, { ...t, cols: [...t.cols.slice(0, at), { id: line, width }, ...t.cols.slice(at)], cells });
       }
       case "RemoveTableLine": {
         const { found, t } = this.tableOf(cmd.id);
@@ -2643,10 +2682,25 @@ class FakeDocument implements CoreDocument {
         const { found, t } = this.tableOf(cmd.id);
         const r = t.rows.findIndex((l) => l.id === cmd.row);
         const c = t.cols.findIndex((l) => l.id === cmd.col);
-        if (r < 0 || c < 0 || !mergesOf(t).some((m) => m.r0 === r && m.c0 === c)) throw new Error(MESSAGES.badTable);
+        const zone = r < 0 || c < 0 ? undefined : mergesOf(t).find((m) => m.r0 === r && m.c0 === c);
+        if (zone === undefined) throw new Error(MESSAGES.badTable);
         const key = cellKey(cmd.row, cmd.col);
         const cells = new Map(t.cells);
-        cells.set(key, { ...(t.cells.get(key) ?? EMPTY_CELL), span: null });
+        const anchor = t.cells.get(key) ?? EMPTY_CELL;
+        cells.set(key, { ...anchor, span: null });
+        // OH67 (M1), comme `cmd_split_table_cell` du cœur : une case révélée reprend la marge de l'ancre (seulement
+        // `inset`, seulement si elle diffère), même étape.
+        const want = normInset(anchor.inset ?? null);
+        for (let rr = zone.r0; rr <= zone.r1; rr++) {
+          for (let cc = zone.c0; cc <= zone.c1; cc++) {
+            if (rr === r && cc === c) continue;
+            const k = keyAt(t, rr, cc);
+            const x = t.cells.get(k);
+            if (x?.inset?.left === want?.left && x?.inset?.top === want?.top) continue;
+            const { inset: _i, ...rest } = x ?? EMPTY_CELL;
+            cells.set(k, want === undefined ? rest : { ...rest, inset: want });
+          }
+        }
         return this.writeTable(found, cmd.id, { ...t, cells });
       }
       case "ImportTable": {
@@ -3287,6 +3341,8 @@ function loadTable(v: unknown): FakeTable | null {
       const bg = c["bg"];
       const span = c["span"];
       const s = c["spans"];
+      // OH67 (T13) : la marge est relue (`read_inset` du cœur) ; `ha`, `va`, `border`, `open` ne le sont pas (constat).
+      const inset = c["inset"];
       // C7b : segments lisibles normalisés ; JSON d'avant C7b ou segments illisibles : un segment (R16).
       const spans = Array.isArray(s) && validSpans(text, s as TextSpan[]) ? normalSpans(s as TextSpan[]) : plainSpans(text);
       cells.set(k, {
@@ -3296,6 +3352,7 @@ function loadTable(v: unknown): FakeTable | null {
         shade: typeof shade === "string" && validColor(shade) ? shade : null,
         bg: typeof bg === "string" && isAssetId(bg) ? bg : null,
         span: Array.isArray(span) && span.length === 2 && typeof span[0] === "string" && typeof span[1] === "string" ? [span[0], span[1]] : null,
+        ...(insetOk(inset) ? { inset: { left: inset.left, top: inset.top } } : {}),
       });
     }
   }

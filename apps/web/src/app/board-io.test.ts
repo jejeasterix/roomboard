@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CoreDocument, CoreFactory, ElementView, GridView, Matrix, TextSpan } from "../core/api";
+import type { Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
 import { applyMatrix } from "../core/shapes";
 import { pageFrame } from "../engine/page";
 import { BOARD_OBJECTS_MESSAGE } from "../platform/board-reader";
+import { TABLE_PADDING } from "../engine/table-geom";
 import { boardListOf, buildBoardDocument, decodeBoardList, encodeBoardList, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, mediaOf, type BoardListPage, type BoardObject } from "./board-io";
 
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
@@ -645,6 +646,143 @@ describe("board-io : attente entre deux pages (OG99, D25)", () => {
   });
 });
 
+describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
+  type Table = Extract<BoardObject, { kind: "table" }>;
+  const TABLE: Table = {
+    kind: "table", m: [1, 0, 0, 1, 200, 300], cols: [100, 150, 120], rows: [40, 50], color: "#1f3864", width: 2, size: 24, merges: [],
+    cells: [
+      { row: 0, col: 0, spans: [{ text: "Gaz", attrs: { bold: true, size: 24, color: "#000000" } }], fill: "#d9e2f3" },
+      { row: 1, col: 2, spans: [{ text: "12,5", attrs: { size: 24, color: "#000000" } }], fill: null, ha: "right", va: "middle" },
+    ],
+  };
+  const tableIn = (doc: CoreDocument): TableElement | undefined => viewsOf(doc).find((v): v is TableElement => v.kind === "table");
+  const cellIn = (t: TableElement["table"], r: number, c: number) => t.cells.find((x) => x.row === t.rows[r]!.id && x.col === t.cols[c]!.id);
+  /** Fausse liaison qui refuse la commande `type` (défaut du cœur, D19). */
+  const refusing = (type: string): CoreFactory => ({
+    ...fakeCore,
+    blank: (mode) => {
+      const d = fakeCore.blank(mode);
+      const apply = d.apply.bind(d);
+      d.apply = (cmd) => {
+        if (cmd.type === type) throw new Error("refusé");
+        return apply(cmd);
+      };
+      return d;
+    },
+  });
+  /** Fausse liaison qui note les commandes du document jetable : la copie sans historique passe par `loadParts` du faux
+   *  cœur, qui ne relit ni `ha`, `va` ni la bordure des cases (limite du faux, pas du cœur Rust) ; ces trois-là se
+   *  contrôlent donc sur les commandes posées. */
+  const recording = (log: Command[]): CoreFactory => ({
+    ...fakeCore,
+    blank: (mode) => {
+      const d = fakeCore.blank(mode);
+      const apply = d.apply.bind(d);
+      d.apply = (cmd) => {
+        log.push(cmd);
+        return apply(cmd);
+      };
+      return d;
+    },
+  });
+  it("OH67 D18 : ImportTable puis largeurs, segments, alignements et fond posés par ids relus ; aucune étape gardée", async () => {
+    const log: Command[] = [];
+    const r = await buildBoardDocument(recording(log), onePage([TABLE]), new Map(), deps());
+    expect(viewsOf(r.doc).map((v) => v.kind)).toEqual(["table"]);
+    const el = tableIn(r.doc)!;
+    const t = el.table;
+    expect(t.cols.map((c) => c.width)).toEqual([100, 150, 120]);
+    expect(t.rows.map((x) => x.height)).toEqual([40, 50]);
+    expect(el.transform).toEqual([1, 0, 0, 1, 200, 300]);
+    expect([t.color, t.size]).toEqual(["#1f3864", 24]);
+    expect(cellIn(t, 0, 0)).toMatchObject({ text: "Gaz", fill: "#d9e2f3" });
+    expect(cellIn(t, 0, 0)!.spans[0]!.attrs.bold).toBe(true);
+    expect(cellIn(t, 1, 2)).toMatchObject({ text: "12,5" });
+    const at = { row: t.rows[1]!.id, col: t.cols[2]!.id };
+    expect(log.filter((c) => c.type === "SetTableLook")).toEqual([
+      { type: "SetTableLook", id: el.id, from: at, to: at, look: { key: "ha", value: "right" } },
+      { type: "SetTableLook", id: el.id, from: at, to: at, look: { key: "va", value: "middle" } },
+    ]);
+    expect(cellIn(t, 0, 0)!.border).toBeUndefined();
+    expect(r.doc.canUndo()).toBe(false);
+    expect(r.warnings).toEqual([]);
+  });
+  it("OH67 T13 : marge du tableau posée par une SetTableLook sur tout le tableau, relue sur toutes les cases ; sans marge : aucune", async () => {
+    const log: Command[] = [];
+    const inset = { left: 9.5, top: 16.25 };
+    const r = await buildBoardDocument(recording(log), onePage([{ ...TABLE, inset }]), new Map(), deps());
+    const el = tableIn(r.doc)!;
+    const t = el.table;
+    expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "inset")).toEqual([
+      { type: "SetTableLook", id: el.id, from: { row: t.rows[0]!.id, col: t.cols[0]!.id }, to: { row: t.rows[1]!.id, col: t.cols[2]!.id }, look: { key: "inset", value: inset } },
+    ]);
+    // Copie sans historique (saveParts puis loadParts du faux cœur) : la marge est relue, cases vides comprises.
+    expect(t.cells.map((c) => c.inset)).toEqual(Array(6).fill(inset));
+    expect(t.rows.map((x) => x.height)).toEqual([40, 50]);
+    const plainLog: Command[] = [];
+    await buildBoardDocument(recording(plainLog), onePage([TABLE]), new Map(), deps());
+    expect(plainLog.some((c) => c.type === "SetTableLook" && c.look.key === "inset")).toBe(false);
+  });
+  it("OH67 T13 : trait de 0,9 pt d'une diapo d'Impress (2,18) : bordure [couleur, 2,18, solid], épaisseur du PDF ; trait de 2 : aucune", async () => {
+    const log: Command[] = [];
+    await buildBoardDocument(recording(log), onePage([{ ...TABLE, width: 2.18 }]), new Map(), deps());
+    expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "border")).toEqual([expect.objectContaining({ look: { key: "border", value: [TABLE.color, 2.18, "solid"] } })]);
+    const plain: Command[] = [];
+    await buildBoardDocument(recording(plain), onePage([{ ...TABLE, width: 2 }]), new Map(), deps());
+    expect(plain.some((c) => c.type === "SetTableLook" && c.look.key === "border")).toBe(false);
+  });
+  it("OH67 D14 : trait de 2,35 (0,75 pt d'un A4) : bordure [couleur, 2,35, solid] sur les cases ; fusion passée à ImportTable", async () => {
+    const log: Command[] = [];
+    const r = await buildBoardDocument(recording(log), onePage([{ ...TABLE, width: 2.35, merges: [{ row: 0, col: 1, rows: 1, cols: 2 }] }]), new Map(), deps());
+    const t = tableIn(r.doc)!.table;
+    expect(t.merges).toHaveLength(1);
+    expect(t.merges[0]).toMatchObject({ rows: 1, cols: 2 });
+    expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "border")).toEqual([
+      { type: "SetTableLook", id: tableIn(r.doc)!.id, from: { row: t.rows[0]!.id, col: t.cols[0]!.id }, to: { row: t.rows[1]!.id, col: t.cols[2]!.id }, look: { key: "border", value: ["#1f3864", 2.35, "solid"] } },
+    ]);
+  });
+  it("OH67 D19 : commande refusée (SetTableCell) : tableau retiré, repli en fonds, traits et textes à segments, rien compté", async () => {
+    const r = await buildBoardDocument(refusing("SetTableCell"), onePage([TABLE]), new Map(), deps());
+    const views = viewsOf(r.doc);
+    expect(views.some((v) => v.kind === "table")).toBe(false);
+    const shapes = views.filter((v): v is ShapeElement => v.kind === "shape");
+    expect(shapes.filter((s) => s.shape.shape === "rect" && s.shape.fill === "#d9e2f3")).toHaveLength(1);
+    expect(shapes.filter((s) => s.shape.shape === "line")).toHaveLength(3 * 3 + 4 * 2);
+    const texts = views.filter((v): v is TextElement => v.kind === "text");
+    expect(texts.map((t) => t.text.content).sort()).toEqual(["12,5", "Gaz"]);
+    expect(texts.find((t) => t.text.content === "Gaz")!.text.spans[0]!.attrs.bold).toBe(true);
+    expect(r.warnings).toEqual([]);
+  });
+  it("OH67 D19 : repli d'un tableau à fusion : aucun trait dans la zone, texte de la zone à sa largeur intérieure", async () => {
+    const merged: Table = { ...TABLE, merges: [{ row: 0, col: 0, rows: 1, cols: 2 }] };
+    const r = await buildBoardDocument(refusing("SetTableLineSizes"), onePage([merged]), new Map(), deps());
+    const lines = viewsOf(r.doc).filter((v): v is ShapeElement => v.kind === "shape" && v.shape.shape === "line");
+    expect(lines).toHaveLength(3 * 3 + 4 * 2 - 1);
+    const gaz = viewsOf(r.doc).find((v): v is TextElement => v.kind === "text" && v.text.content === "Gaz")!;
+    expect(gaz.text.boxWidth).toBe(100 + 150 - 16);
+    expect(r.warnings).toEqual([]);
+  });
+  it("m2 (relecture OH67) : repli d'un tableau à marge : le texte part de la marge du tableau (largeur moins la marge gauche)", async () => {
+    const inset = { left: 9.5, top: 16.25 };
+    const gazOf = (doc: CoreDocument): TextElement => viewsOf(doc).find((v): v is TextElement => v.kind === "text" && v.text.content === "Gaz")!;
+    const withInset = gazOf((await buildBoardDocument(refusing("SetTableCell"), onePage([{ ...TABLE, inset }]), new Map(), deps())).doc);
+    const plain = gazOf((await buildBoardDocument(refusing("SetTableCell"), onePage([TABLE]), new Map(), deps())).doc);
+    expect(plain.text.boxWidth).toBe(100 - 2 * TABLE_PADDING);
+    expect(withInset.text.boxWidth).toBe(100 - 9.5 - TABLE_PADDING);
+    expect(withInset.transform[4] - plain.transform[4]).toBeCloseTo(9.5 - TABLE_PADDING, 9);
+    expect(withInset.transform[5] - plain.transform[5]).toBeCloseTo(16.25 - TABLE_PADDING, 9);
+  });
+  it("OH67 D8b : tableau sans colonne, ou d'épaisseur nulle : compté illisible", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([{ ...TABLE, cols: [], cells: [] }, { ...TABLE, width: 0 }]), new Map(), deps());
+    expect(viewsOf(r.doc)).toEqual([]);
+    expect(r.warnings).toEqual(["page 1 : 2 éléments illisibles ignorés"]);
+  });
+  it("OH67 H5 : copie .iwb d'un document né d'un tableau importé : « 1 tableau non exporté »", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([TABLE]), new Map(), deps());
+    expect((await boardListOf(r.doc, r.assets, "iwb")).warnings).toEqual(["1 tableau non exporté"]);
+  });
+});
+
 describe("board-io : OG91 (texte du flux)", () => {
   it("OG91 (D25) texte du flux : justifié, interligne et espaces posés dans SetText.look ; texte sans champ : aucun look", async () => {
     const text = (y: number, t: string, extra: Partial<Extract<BoardObject, { kind: "text" }>> = {}): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...extra });
@@ -659,8 +797,8 @@ describe("board-io : OG91 (texte du flux)", () => {
   });
 });
 
-/** Flux témoin C1 (OH13), recopié de `board.rs` (tests) : parité du décodage des codes 15 et 16 (DA-4). */
-const C1_OPS = [1, 15, 3, 270, 810, 0, 0, 16, 1, 100, 50, 400, 300, 600, 1];
+/** Flux témoin C1 (OH13), recopié de `board.rs` (tests) : parité du décodage des codes 16 et 17 (DA-4). */
+const C1_OPS = [1, 16, 3, 270, 810, 0, 0, 17, 1, 100, 50, 400, 300, 600, 1];
 const C1_PAGES: BoardListPage[] = [
   { background: null, curtain: { top: 270, bottom: 810, left: null, right: null }, spotlight: { shape: "rect", x: 100, y: 50, w: 400, h: 300, shade: 0.6 }, objects: [] },
   { background: null, objects: [] },
@@ -675,13 +813,13 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
 
   it("OH13 flux invalides refusés (mêmes cas que board.rs)", () => {
     for (const ops of [
-      [15, 0, 0, 0, 0, 0], // avant la première page
-      [1, 15, 16, 0, 0, 0, 0], // masque > 15
-      [1, 15, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0], // deux rideaux
-      [1, 16, 0, 0, 0, 0, 10, 750], // w = 0
-      [1, 16, 2, 0, 0, 10, 10, 750], // forme 2
-      [1, 16, 0, 0, 0, 10, 10, 200], // ombre < 300
-      [1, 16, 0, 0, 0, 10, 10, 750, 16, 0, 0, 0, 10, 10, 750], // deux projecteurs
+      [16, 0, 0, 0, 0, 0], // avant la première page
+      [1, 16, 16, 0, 0, 0, 0], // masque > 15
+      [1, 16, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0], // deux rideaux
+      [1, 17, 0, 0, 0, 0, 10, 750], // w = 0
+      [1, 17, 2, 0, 0, 10, 10, 750], // forme 2
+      [1, 17, 0, 0, 0, 10, 10, 200], // ombre < 300
+      [1, 17, 0, 0, 0, 10, 10, 750, 17, 0, 0, 0, 10, 10, 750], // deux projecteurs
     ]) {
       expect(() => decodeBoardList(ops, []), JSON.stringify(ops)).toThrow(/^liste de tableau invalide : /);
     }
@@ -698,7 +836,7 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
     expect(r.doc.canUndo()).toBe(false);
   });
 
-  it("OH13 (#14) : rideau et projecteur bien posés, l'export .iwb et .ubz rend le même flux que sans eux, ni 15 ni 16", async () => {
+  it("OH13 (#14) : rideau et projecteur bien posés, l'export .iwb et .ubz rend le même flux que sans eux, ni 16 ni 17", async () => {
     const r = await buildBoardDocument(fakeCore, C1_PAGES, new Map(), deps());
     const bare = await buildBoardDocument(fakeCore, C1_BARE, new Map(), deps());
     // Sans cette garde, le test passerait aussi sur un import qui oublie le rideau.
@@ -710,8 +848,8 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
       expect(Array.from(out.list.ops), format).toEqual(Array.from(ref.list.ops));
       expect(out.list.texts, format).toEqual(ref.list.texts);
       expect(out.warnings, format).toEqual(ref.warnings);
-      expect(Array.from(out.list.ops), format).not.toContain(15);
       expect(Array.from(out.list.ops), format).not.toContain(16);
+      expect(Array.from(out.list.ops), format).not.toContain(17);
     }
   });
 });

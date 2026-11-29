@@ -43,13 +43,13 @@ pub const OP_BACKDROP: f32 = 13.0;
 /// OG91 (D23, DA5) : `14, interligne, avant, après` d'un texte, après le suffixe d'alignement, en millièmes entiers
 /// (le flux passe par un `Float32Array` : 1,2 brut y deviendrait 1,2000000476837158). Écrit seulement hors du neutre.
 pub const OP_SPACING: f32 = 14.0;
-/// OH13 (DA-4) : rideau de la page courante, une fois par page : `15, masque, haut, bas, gauche, droite`. Masque des
+/// OH13 (DA-4) : rideau de la page courante, une fois par page : `16, masque, haut, bas, gauche, droite`. Masque des
 /// bords présents (1 haut, 2 bas, 4 gauche, 8 droite) ; bord absent écrit 0. Écrit par les lecteurs seulement : l'export
 /// (`write.rs`, `encodeBoardList`) ne l'écrit jamais (#14).
-pub const OP_CURTAIN: f32 = 15.0;
-/// OH13 (DA-4) : projecteur de la page courante, une fois par page : `16, forme (0 rond, 1 rectangle), x, y, w, h,
+pub const OP_CURTAIN: f32 = 16.0;
+/// OH13 (DA-4) : projecteur de la page courante, une fois par page : `17, forme (0 rond, 1 rectangle), x, y, w, h,
 /// ombre × 1000` (300 à 1000). Lu seulement, comme `OP_CURTAIN`.
-pub const OP_SPOTLIGHT: f32 = 16.0;
+pub const OP_SPOTLIGHT: f32 = 17.0;
 /// OH13 : ombre par défaut du projecteur, en millièmes (`DEFAULT_SHADE` de `cover.rs` × 1000, recopiée : ce module ne
 /// parle que le flux plat).
 pub const DEFAULT_SHADE_MILLI: u32 = 750;
@@ -941,7 +941,7 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
     let mut stack: Vec<Vec<Item>> = Vec::new();
     while !c.done() {
         let at = c.i;
-        match c.int(16)? {
+        match c.int(17)? {
             1 => {
                 if !stack.is_empty() {
                     return Err(bad(format!("groupe ouvert à la page suivante ({at})")));
@@ -1021,7 +1021,7 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                     return Err(bad(format!("deux fonds image sur une page ({at})")));
                 }
             }
-            15 => {
+            16 => {
                 let mask = c.int(15)?;
                 let mut edges = [None; 4];
                 for (k, slot) in edges.iter_mut().enumerate() {
@@ -1037,7 +1037,7 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                     return Err(bad(format!("deux rideaux sur une page ({at})")));
                 }
             }
-            16 => {
+            17 => {
                 let rect = c.int(1)? == 1;
                 let (x, y, w, h) = (c.num()?, c.num()?, c.num()?, c.num()?);
                 let shade_milli = c.int(1000)?;
@@ -1426,9 +1426,9 @@ mod tests {
     use super::*;
 
     /// Flux témoin C1 (OH13) : page à rideau (haut 270, bas 810) et projecteur rectangle ; page nue. Recopié dans
-    /// `board-io.test.ts` : parité du décodage des codes 15 et 16 (DA-4).
+    /// `board-io.test.ts` : parité du décodage des codes 16 et 17 (DA-4).
     pub(crate) const C1_OPS: &[f32] = &[
-        1.0, 15.0, 3.0, 270.0, 810.0, 0.0, 0.0, 16.0, 1.0, 100.0, 50.0, 400.0, 300.0,
+        1.0, 16.0, 3.0, 270.0, 810.0, 0.0, 0.0, 17.0, 1.0, 100.0, 50.0, 400.0, 300.0,
         600.0, //
         1.0,
     ];
@@ -1459,15 +1459,15 @@ mod tests {
     fn covers_stream_refuses_bad_values() {
         for ops in [
             vec![15.0, 0.0, 0.0, 0.0, 0.0, 0.0], // avant la première page
-            vec![1.0, 15.0, 16.0, 0.0, 0.0, 0.0, 0.0], // masque > 15
+            vec![1.0, 16.0, 16.0, 0.0, 0.0, 0.0, 0.0], // masque > 15
             vec![
-                1.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                1.0, 16.0, 0.0, 0.0, 0.0, 0.0, 0.0, 16.0, 0.0, 0.0, 0.0, 0.0, 0.0,
             ], // deux rideaux
-            vec![1.0, 16.0, 0.0, 0.0, 0.0, 0.0, 10.0, 750.0], // w = 0
-            vec![1.0, 16.0, 2.0, 0.0, 0.0, 10.0, 10.0, 750.0], // forme 2
-            vec![1.0, 16.0, 0.0, 0.0, 0.0, 10.0, 10.0, 200.0], // ombre < 300
+            vec![1.0, 17.0, 0.0, 0.0, 0.0, 0.0, 10.0, 750.0], // w = 0
+            vec![1.0, 17.0, 2.0, 0.0, 0.0, 10.0, 10.0, 750.0], // forme 2
+            vec![1.0, 17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 200.0], // ombre < 300
             vec![
-                1.0, 16.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0, 16.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0,
+                1.0, 17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0, 17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0,
             ], // deux projecteurs
         ] {
             let l = BoardList {
@@ -1486,7 +1486,7 @@ mod tests {
             ..Page::default()
         };
         let l = encode(std::slice::from_ref(&p));
-        assert_eq!(l.ops, vec![1.0, 15.0, 8.0, 0.0, 0.0, 0.0, 1500.0]);
+        assert_eq!(l.ops, vec![1.0, 16.0, 8.0, 0.0, 0.0, 0.0, 1500.0]);
         assert_eq!(parse(&l).unwrap(), vec![p]);
     }
 

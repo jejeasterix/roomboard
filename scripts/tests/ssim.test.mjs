@@ -30,3 +30,32 @@ test("symétrie et octets : ssim(a, b) = ssim(b, a), Uint8Array comme tableau", 
   assert.equal(ssimOf({ a: degrade, b: damier, w: W, h: H }).toFixed(12), "0.009855961556");
   assert.equal(ssimOf({ a: Uint8Array.from(damier), b: Uint8Array.from(decale), w: W, h: H }).toFixed(12), "0.451174285155");
 });
+
+// OH67 (D27) : ssimOf vit dans scripts/essais/ssim.mjs (sans import, servi à l'onglet de référence d'oh67-pdf-ssim.mjs), réexporté par commun.mjs.
+
+const WF = 40;
+const HF = 30;
+/** Image RVBA grise WF × HF, valeur f(x, y). */
+const gray = (f) => {
+  const d = new Uint8ClampedArray(4 * WF * HF);
+  for (let y = 0; y < HF; y++) for (let x = 0; x < WF; x++) d.set([f(x, y), f(x, y), f(x, y), 255], 4 * (y * WF + x));
+  return d;
+};
+/** Damier de cases de 4 px. */
+const motif = (x, y) => (((x >> 2) + (y >> 2)) % 2 === 0 ? 30 : 220);
+
+test("ssimOf : deux images égales → 1", () => {
+  const a = gray(motif);
+  assert.ok(Math.abs(ssimOf({ a, b: a, w: WF, h: HF }) - 1) < 1e-12);
+});
+test("ssimOf : image décalée de deux pixels → sous 0,99 ; image inversée → plus bas encore", () => {
+  const a = gray(motif);
+  const shifted = ssimOf({ a, b: gray((x, y) => motif(x + 2, y)), w: WF, h: HF });
+  const inverted = ssimOf({ a, b: gray((x, y) => 250 - motif(x, y)), w: WF, h: HF });
+  assert.ok(shifted < 0.99, `décalée : ${shifted}`);
+  assert.ok(inverted < shifted, `inversée ${inverted}, décalée ${shifted}`);
+});
+test("ssimOf : image unie contre elle-même → 1 (constantes C1, C2)", () => {
+  const a = gray(() => 255);
+  assert.equal(Math.round(ssimOf({ a, b: a, w: WF, h: HF }) * 1e9) / 1e9, 1);
+});
