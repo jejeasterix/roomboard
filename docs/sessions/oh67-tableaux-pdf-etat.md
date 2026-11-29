@@ -3,10 +3,10 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : un tableau d'un PDF importé en éléments modifiables s'ouvre comme un tableau de RoomBoard, avec ses cases et leur texte, sans perte pour un tableau douteux.
-Avancement : —
-Étage : 2 — depuis 2026-11-29 11:48
+Avancement : 4/11 tâches terminées
+Étage : 3 (vague 1) — depuis 2026-11-29 12:58
 Lot : —
-Tâche : —
+Tâche : T5 — CLI tableaux — depuis 2026-11-29 14:20
 Questions à Jérôme : —
 Worktree : /Users/jeromedenis/.cache/tmp/oh67-clone (Mac, édition) · VM ~/.cache/tmp/oh67-clone (builds, tests, mesures)   Branche : feat/oh67-tableaux-pdf   Base : origin/main @ 466e7baf
 Cadrage : docs/plans/oh67-tableaux-pdf-cadrage.md   Plan(s) : docs/plans/oh67-tableaux-pdf-PLAN.md
@@ -15,10 +15,10 @@ Cadrage : docs/plans/oh67-tableaux-pdf-cadrage.md   Plan(s) : docs/plans/oh67-ta
 Mesure avant (SSIM, éléments, temps) : à faire sur la VM, base 466e7baf.
 
 ## Compteurs
-contre-relecture cadrage 1/2 · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 · relecture plan 1/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Tâches
-(étage 2)
+Table : docs/plans/oh67-tableaux-pdf-PLAN.md (11 tâches, séquentielles, clone partagé). T1 : rouge cad964f6, vert 152617ad, preuve rejouée (4 fichiers, 59 tests, tsc 0) ; relecture : 3 défauts (alignement plein, coût quadratique, mineurs) renvoyés, même essai. Corrigé bd87961c (69 tests rejoués). T2 : 30c8a9a2 + 6c743b18, relu, 61 tests rejoués. T3 : 791f8002, 67 tests rejoués (6 OH67). T4 : 723e722b, 39 tests rejoués (6 OH67), suite web 6101 tests rapportée.
 
 ## Terminé quand
 corpus ≥ 4 PDF à tableaux (grille pleine, lignes seules, cases fusionnées, deux pages) · chaque tableau à grille nette ouvert en élément tableau (C10) avec cases et texte · tableau douteux en traits et boîtes, sans perte · SSIM après ≥ SSIM avant · essai navigateur (case retapée, ligne ajoutée) · captures 2x · verifier.sh --e2e OK sur la tête intégrée · relecture adversariale sans bloquant · PR fusionnée dans main
@@ -31,7 +31,9 @@ ouvertes : — · passées : porte humaine levée par le brief (go de Jérôme 2
 - Clone simple sous ~/.cache/tmp/oh67-clone au lieu d'un worktree (brief) ; édition sur le Mac, synchronisation vers la VM par rsync pour builds et mesures.
 
 ## Pièges trouvés
-- …
+- Le faux cœur (fake-core.ts) ne relit pas ha, va ni la bordure des cases après saveParts/loadParts (T3).
+- pdf.js insère des tronçons blancs entre deux textes d’une ligne : blancs de bord retirés des cases (T1).
+- Interligne Writer 1,15 : une case de 4 lignes ou plus peut devenir douteuse (garde par ligne, T1) : à surveiller en T7 et T11.
 
 ## Notes du coffre à poser
 - …
