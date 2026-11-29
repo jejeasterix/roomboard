@@ -1022,7 +1022,7 @@ describe("OG73 copier en glissant", () => {
 
 describe("OG73 axe (D23, D24, D25)", () => {
   type Reflected = readonly [readonly string[], unknown];
-  const key = (k: string, shiftKey = false) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey, altKey: false });
+  const key = (k: string, shiftKey = false) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey, altKey: false, isComposing: false, target: null });
   /** Grille de carreaux 40 (visible ou non), un rectangle (100, 100)-(150, 150), `reflect` simulé qui note ses appels. */
   function axisSetup(opts: { zoom?: number; pointer?: string; visible?: boolean } = {}) {
     const zoom = opts.zoom ?? 1;
