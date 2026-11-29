@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
-import type { BoardObject } from "../platform/board-list";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { encodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
