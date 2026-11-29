@@ -11,7 +11,7 @@ import { fontReplacedMessage, pickFont } from "../core/fonts";
 import { BOARD_MAX_OBJECTS, BOARD_OBJECTS_MESSAGE, decodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { APP_VERSION, messageOf } from "../platform/controller";
 import { PDF_EXTENSION, ROOMBOARD_EXTENSION } from "../platform/files";
-import type { ImageDecoder } from "../platform/image-import";
+import { probeSize, type ImageDecoder } from "../platform/image-import";
 import { openFailedMessage } from "../platform/messages";
 import type { PdfFontSeen } from "../platform/pdf-board";
 import type { PdfObjectsResult } from "../platform/pdf-objects-reader";
@@ -118,7 +118,8 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
     };
     let built: Awaited<ReturnType<typeof buildBoardDocument>>;
     try {
-      built = await buildBoardDocument(deps.core, pages, media, { makeAssets: () => deps.makeAssets(), decode: deps.decode, now: deps.now(), appVersion: APP_VERSION, yieldPage });
+      // OH29 : PNG de l'extraction (`encodePng`) : taille lue dans l'en-tête ; décodés une seule fois, au rendu.
+      built = await buildBoardDocument(deps.core, pages, media, { makeAssets: () => deps.makeAssets(), decode: deps.decode, size: probeSize, now: deps.now(), appVersion: APP_VERSION, yieldPage });
     } catch (e) {
       throw failed(name, reason(e));
     }

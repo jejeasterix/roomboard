@@ -10,7 +10,7 @@
 import { PDF_MAX_PAGES } from "../core/api";
 import { encodeBoardList } from "./board-list";
 import { runStream, type WorkerLike } from "./one-shot-worker";
-import { pdfPageToBoard, type PdfBoardImage, type PdfFontSeen } from "./pdf-board";
+import { encodeBoardImages, pdfPageToBoard, type PdfBoardImage, type PdfFontSeen } from "./pdf-board";
 import { messageOf } from "./messages";
 import { pdfjsBinding, type PdfjsModule } from "./pdf-load";
 import { extractPdfPage, type PdfjsObjectsPage, type PdfjsOps } from "./pdf-objects";
@@ -101,6 +101,7 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
     emit(binding.isPasswordError(e) ? ENCRYPTED : { kind: "error", code: "unreadable", message: messageOf(e) }, []);
     return;
   }
+  let sent: Promise<unknown> = Promise.resolve(null);
   try {
     const meta = await doc.getMetadata().catch(() => null);
     if (meta !== null && encryptedInfo(meta.info)) {
@@ -119,19 +120,36 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
       emit({ kind: "scan", total }, []);
       return;
     }
+    // OH29 : les PNG d'une page s'encodent pendant l'extraction de la suivante (deux pages au plus en cours) ; les pages
+    // partent dans l'ordre. Une promesse en cours ne rejette jamais : son échec est rendu, puis levé à l'attente suivante.
+    const failureOf = (e: unknown): unknown => e ?? new Error(PDF_OBJECTS_FAILED_MESSAGE);
+    const settled = async (): Promise<void> => {
+      const failure = await sent;
+      if (failure !== null) throw failure;
+    };
     for (let n = 1; n <= pages; n++) {
       const t0 = performance.now();
       const page = await pageOf(doc, n);
       const board = pdfPageToBoard(await extractPdfPage(page, pdfjs.OPS), n - 1);
-      const data = encodeBoardList([board.page]);
-      const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: board.images, fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(performance.now() - t0) };
-      // Un tampon cité deux fois dans `transfer` fait échouer `postMessage` (DataCloneError) : chacun une fois.
-      const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...board.images.map((im) => im.bytes.buffer as ArrayBuffer)]);
-      emit({ kind: "page", part }, [...transfer]);
-      page.cleanup?.();
+      const encoded = encodeBoardImages(board.pixels).then((images) => ({ images }), (e: unknown) => ({ failure: failureOf(e) }));
+      await settled();
+      sent = encoded
+        .then((r) => {
+          if ("failure" in r) return r.failure;
+          const data = encodeBoardList([board.page]);
+          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: r.images, fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(performance.now() - t0) };
+          // Un tampon cité deux fois dans `transfer` fait échouer `postMessage` (DataCloneError) : chacun une fois.
+          const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...r.images.map((im) => im.bytes.buffer as ArrayBuffer)]);
+          emit({ kind: "page", part }, [...transfer]);
+          page.cleanup?.();
+          return null;
+        })
+        .catch(failureOf);
     }
+    await settled();
     emit({ kind: "done" }, []);
   } finally {
+    await sent; // une page encore en cours part avant la fermeture du document, jamais après
     await doc.destroy().catch(() => undefined);
   }
 }

@@ -159,9 +159,10 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
     hasDragCopy(selection) ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
   const moved = (d: Drag): boolean => Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= (d.bound ? BOUND_DRAG_PX : DRAG_THRESHOLD_PX);
 
-  /** OG33 : poignée de rotation et poignées de taille, lues une fois par version du document et par sélection (D28). */
-  let turnMemo: { readonly key: string; readonly rotate: boolean; readonly turned: boolean } | null = null;
-  const turnState = (): { readonly rotate: boolean; readonly turned: boolean } => {
+  /** OG33 : poignée de rotation et poignées de taille, lues une fois par version du document et par sélection (D28) ;
+   *  OH29 : le cadre aussi (`bounds` à chaque image coûtait 25 ms sur une page dense de 156 éléments). */
+  let turnMemo: { readonly key: string; readonly rotate: boolean; readonly turned: boolean; readonly bounds: Bounds | null } | null = null;
+  const turnState = (): { readonly rotate: boolean; readonly turned: boolean; readonly bounds: Bounds | null } => {
     const key = `${ctx.doc.version()}|${selection.join(",")}`;
     if (turnMemo?.key !== key) {
       const views = selection.map((id) => ctx.doc.element(id));
@@ -169,6 +170,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
         key,
         rotate: views.some((v) => v !== null && reachOfKind(v.kind) === "matrix"),
         turned: views.some((v) => v !== null && !isAxisAligned(v.transform)),
+        bounds: ctx.doc.bounds(selection),
       };
     }
     return turnMemo;
@@ -438,7 +440,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop): Selecti
         return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
       }
       if (selection.length === 0) return { strokes: [], erasers: [], hidden: NONE };
-      const bounds = ctx.doc.bounds(selection);
+      const bounds = turnState().bounds;
       const zoom = ctx.camera().zoom;
       const v = oneOf(d);
       if (isLine(v)) {

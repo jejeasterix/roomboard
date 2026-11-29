@@ -6,6 +6,7 @@ import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { encodeBoardList, type BoardListPage } from "../platform/board-list";
 import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
 import { PdfEncryptedError } from "../platform/pdf-render";
+import { encodePng } from "../platform/png-encode";
 import { boardWarningsMessage } from "./board-files";
 import { pdfFirstPagesMessage } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, readEditablePdf, withFonts, type EditablePdfDeps } from "./pdf-editable";
@@ -132,6 +133,18 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: PNG_1PX }] })] }));
     const asset = r.doc.citedAssets()[0];
     expect([asset?.mime, r.assets.get(asset?.id ?? "")?.type]).toEqual(["image/png", "image/png"]);
+  });
+  // OH29 : le PNG d'une part vient de l'encodeur de l'extraction (valide, sans orientation) : sa taille est lue dans
+  // l'en-tête ; décodé à la pose puis au rendu, une photo l'était deux fois.
+  it("images : taille du PNG lue dans son en-tête, aucun décodage à la pose", async () => {
+    const png = await encodePng(3, 2, 3, new Uint8Array(18));
+    const page: BoardListPage = { background: null, objects: [{ kind: "image", m: ID, x: 0, y: 0, w: 3, h: 2, path: "images/p1-a.png" }] };
+    const decode = vi.fn(async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }));
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: png }] })] }, { decode }));
+    expect(decode).not.toHaveBeenCalled();
+    const p = r.doc.pageIds()[0]!;
+    const v = r.doc.element(r.doc.elementIds(p)[0]!);
+    expect(v?.kind === "image" ? [v.image.w, v.image.h] : null).toEqual([3, 2]);
   });
   it("withFonts : une police vue sur plusieurs pages n'a qu'un avis ; groupes parcourus", () => {
     const grouped: BoardListPage = { background: null, objects: [{ kind: "group", children: textPage("Calibri").objects }] };

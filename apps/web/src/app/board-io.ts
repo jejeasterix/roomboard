@@ -44,6 +44,9 @@ export interface BoardPorts {
 export interface BoardBuildDeps {
   makeAssets(): AssetStore;
   readonly decode: ImageDecoder;
+  /** OH29 : taille d'une image sûre sans la décoder (PNG de l'extraction PDF, lu dans son en-tête) ; null : illisible.
+   *  Absent : `decode` complet (image venue d'un fichier : la décoder la valide et applique son orientation). */
+  readonly size?: (blob: Blob, kind: ImageKind) => Promise<{ readonly w: number; readonly h: number } | null>;
   /** Manifeste de la copie sans historique (`saveParts`). */
   readonly now: string;
   readonly appVersion: string;
@@ -94,6 +97,7 @@ interface Ctx {
   /** Magasin jetable : calcule l'empreinte et garde le Blob jusqu'à l'acceptation de la commande. */
   readonly scratch: AssetStore;
   readonly decode: ImageDecoder;
+  readonly size: BoardBuildDeps["size"];
   readonly notes: PageNotes;
 }
 
@@ -145,10 +149,15 @@ async function loadImage(ctx: Ctx, path: string, valid: boolean): Promise<{ asse
   let w: number;
   let h: number;
   try {
-    const d = await ctx.decode(file, kind);
-    w = d.w;
-    h = d.h;
-    d.bitmap.close();
+    if (ctx.size === undefined) {
+      const d = await ctx.decode(file, kind);
+      d.bitmap.close();
+      ({ w, h } = d);
+    } else {
+      const d = await ctx.size(file, kind);
+      if (d === null) throw new Error("taille illisible");
+      ({ w, h } = d);
+    }
   } catch {
     ctx.notes.skipped++;
     return null;
@@ -425,7 +434,7 @@ export async function buildBoardDocument(
         draft.apply({ type: "SetPageMode", page, mode: "portrait" });
       }
       const notes: PageNotes = { skipped: 0, missing: 0 };
-      const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, notes };
+      const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, size: deps.size, notes };
       if (p.background !== null) run(ctx, { type: "Fill", page, target: { kind: "background" }, color: p.background });
       if (p.backdrop !== undefined) await placeBackdrop(ctx, p.backdrop);
       // OG70 (G11) : grille d'un `.flipchart` ; refusée par le cœur : comptée comme objet illisible (D8b).

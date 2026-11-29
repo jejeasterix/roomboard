@@ -60,6 +60,18 @@ pub struct Document {
     version: u64,
     outlines: RefCell<HashMap<String, CachedOutline>>,
     outline_misses: Cell<u64>,
+    element_scans: Cell<u64>,
+    places: RefCell<Option<ElementPlaces>>,
+    /// Vecteur d'état de la recherche précédente : l'index n'est relevé qu'au deuxième appel sur le même état.
+    places_state: RefCell<Option<StateVector>>,
+}
+
+/// Places des éléments (OH29) : id → (rang de la page, rang dans la page), relevées en un parcours, pour le vecteur
+/// d'état `state` (aucune insertion depuis). Une suppression décale les rangs sans changer le vecteur d'état : chaque
+/// place est relue avant d'être servie. `None` : id en double, cherché par le parcours.
+struct ElementPlaces {
+    state: StateVector,
+    at: HashMap<String, Option<(u32, u32)>>,
 }
 
 #[allow(dead_code)] // appelée par commands.rs / format (lot 2)
@@ -148,6 +160,9 @@ impl Document {
             version: 0,
             outlines: RefCell::new(HashMap::new()),
             outline_misses: Cell::new(0),
+            element_scans: Cell::new(0),
+            places: RefCell::new(None),
+            places_state: RefCell::new(None),
         }
     }
 
@@ -671,6 +686,11 @@ impl Document {
         self.outline_misses.get()
     }
 
+    /// Parcours complets des pages faits par la recherche d'un élément (mesure de l'index des places, OH29).
+    pub fn element_scans(&self) -> u64 {
+        self.element_scans.get()
+    }
+
     /// Contours actuellement en cache.
     pub fn outline_cache_len(&self) -> usize {
         self.outlines.borrow().len()
@@ -708,7 +728,81 @@ impl Document {
         }
     }
 
+    /// Élément d'id `id` : le premier trouvé en parcourant les pages dans l'ordre. OH29 : servi par l'index des places
+    /// quand le document n'a pas changé depuis la recherche précédente (rendu, cadre de la sélection : une page dense
+    /// relue à chaque image) ; une commande qui écrit entre deux recherches garde le parcours.
     pub(crate) fn find_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<FoundElement> {
+        let state = txn.state_vector();
+        if !self.places.borrow().as_ref().is_some_and(|p| p.state == state) {
+            if self.places_state.replace(Some(state.clone())).as_ref() != Some(&state) {
+                return self.scan_element(txn, id);
+            }
+            self.places.replace(Some(self.index_places(txn, state.clone())));
+        }
+        if let Some(found) = self.indexed_element(txn, id) {
+            return found;
+        }
+        // Rangs décalés par une suppression (le vecteur d'état ne bouge pas) : relevé refait une fois.
+        self.places.replace(Some(self.index_places(txn, state)));
+        self.indexed_element(txn, id)
+            .unwrap_or_else(|| self.scan_element(txn, id))
+    }
+
+    /// Réponse de l'index : `Some(None)` absent, `Some(Some(_))` place relue, `None` place à relever (rangs décalés).
+    /// Un id en double est cherché par le parcours (premier trouvé).
+    fn indexed_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<Option<FoundElement>> {
+        let place = self.places.borrow().as_ref().and_then(|p| p.at.get(id).copied());
+        match place {
+            None => Some(None),
+            Some(None) => Some(self.scan_element(txn, id)),
+            Some(Some((page, index))) => self.placed_element(txn, id, page, index).map(Some),
+        }
+    }
+
+    /// L'élément au rang `index` de la page de rang `page`, s'il porte bien l'id `id`.
+    fn placed_element<T: ReadTxn>(&self, txn: &T, id: &str, page: u32, index: u32) -> Option<FoundElement> {
+        let Some(Out::YMap(pm)) = self.pages.get(txn, page) else {
+            return None;
+        };
+        let Some(Out::YArray(els)) = pm.get(txn, "elements") else {
+            return None;
+        };
+        let Some(Out::YMap(e)) = els.get(txn, index) else {
+            return None;
+        };
+        (out_string(e.get(txn, "id")).as_deref() == Some(id)).then(|| FoundElement {
+            page_id: out_string(pm.get(txn, "id")).unwrap_or_default(),
+            elements: els,
+            index,
+            element: e,
+        })
+    }
+
+    /// Relevé des places en un parcours ; un id vu deux fois n'a pas de place.
+    fn index_places<T: ReadTxn>(&self, txn: &T, state: StateVector) -> ElementPlaces {
+        self.element_scans.set(self.element_scans.get() + 1);
+        let mut at: HashMap<String, Option<(u32, u32)>> = HashMap::new();
+        for (p, page) in self.pages.iter(txn).enumerate() {
+            let Out::YMap(pm) = page else { continue };
+            let Some(Out::YArray(els)) = pm.get(txn, "elements") else {
+                continue;
+            };
+            for (i, o) in els.iter(txn).enumerate() {
+                if let Out::YMap(e) = o {
+                    if let Some(id) = out_string(e.get(txn, "id")) {
+                        at.entry(id)
+                            .and_modify(|v| *v = None)
+                            .or_insert(Some((p as u32, i as u32)));
+                    }
+                }
+            }
+        }
+        ElementPlaces { state, at }
+    }
+
+    /// Parcours complet des pages, dans l'ordre : le premier élément d'id `id`.
+    fn scan_element<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<FoundElement> {
+        self.element_scans.set(self.element_scans.get() + 1);
         for page in self.pages.iter(txn) {
             let Out::YMap(pm) = page else { continue };
             let Some(Out::YArray(els)) = pm.get(txn, "elements") else {
@@ -2013,5 +2107,71 @@ mod tests {
         );
         assert_eq!(h.last(), Some(&2715.0));
         assert_eq!(b.y1, 2715.0);
+    }
+
+    /// Place (page, rang) que rend `find_element`, et celle du parcours complet de référence.
+    fn places(d: &Document, id: &str) -> (Option<(String, u32)>, Option<(String, u32)>) {
+        let txn = d.read();
+        let of = |f: Option<FoundElement>| f.map(|f| (f.page_id, f.index));
+        (of(d.find_element(&txn, id)), of(d.scan_element(&txn, id)))
+    }
+
+    /// OH29 : une page dense relue à chaque image (cadre de la sélection, fantômes du glisser) ne refait pas le
+    /// parcours de toute la page à chaque élément.
+    #[test]
+    fn find_element_repeated_lookups_walk_the_pages_once() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let ids: Vec<String> = (0..40).map(|i| stroke(&mut d, &p, i as f32 * 10.0)).collect();
+        let s0 = d.element_scans();
+        for _ in 0..3 {
+            for id in &ids {
+                assert_eq!(d.element(id).map(|v| v.id), Some(id.clone()));
+            }
+        }
+        assert!(d.bounds(&ids).is_some());
+        assert!(d.element_scans() - s0 <= 2, "{} parcours complets", d.element_scans() - s0);
+    }
+
+    /// OH29 : la place servie est toujours celle du parcours complet (premier trouvé), après suppression, nouvel
+    /// ordre, page ajoutée, annuler, et avec un id en double ajouté sans historique.
+    #[test]
+    fn find_element_places_match_the_full_walk() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let mut ids: Vec<String> = (0..12).map(|i| stroke(&mut d, &p, i as f32 * 10.0)).collect();
+        let same = |d: &Document, ids: &[String]| {
+            for id in ids.iter().map(String::as_str).chain(["absent"]) {
+                let (got, want) = places(d, id);
+                assert_eq!(got, want, "{id}");
+            }
+        };
+        same(&d, &ids);
+        d.apply(crate::commands::Command::Delete { ids: vec![ids[2].clone()] }).expect("suppression");
+        same(&d, &ids);
+        d.apply(crate::commands::Command::Restack { ids: vec![ids[0].clone()], to: 9 }).expect("ordre");
+        same(&d, &ids);
+        d.apply(crate::commands::Command::AddPage { after: Some(p.clone()), mode: None }).expect("page");
+        let q = d.page_ids()[1].clone();
+        ids.push(stroke(&mut d, &q, 50.0));
+        same(&d, &ids);
+        assert!(d.undo());
+        same(&d, &ids);
+        // id en double, d'abord en fin de page puis en tête : le premier trouvé l'emporte, comme le parcours.
+        push_raw(&d, vec![("id", In::Any(Any::from(ids[5].as_str())))]);
+        same(&d, &ids);
+        let els = {
+            let txn = d.read();
+            d.page_elements(&txn, &p).expect("éléments")
+        };
+        els.insert(
+            &mut d.doc.transact_mut(),
+            0,
+            vec![("id", In::Any(Any::from(ids[7].as_str())))]
+                .into_iter()
+                .collect::<MapPrelim>(),
+        );
+        same(&d, &ids);
+        assert_eq!(places(&d, &ids[7]).0, Some((p.clone(), 0)));
     }
 }
