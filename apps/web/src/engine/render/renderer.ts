@@ -10,6 +10,8 @@ export interface PageView {
   readonly background?: string;
   /** C12 (PF14) : fond de la page, lu par le moteur dans `doc.page(id)` ; absent ou null : aucun fond. */
   readonly backdrop?: BackdropView | null;
+  /** OH71 (PF29) : grille de la page, lue par le moteur dans le même `doc.page(id)` ; absente : le peintre la lit. */
+  readonly grid?: GridView | null;
   /** DA4 : champs du cadre (`pageFrame`), ceux de `PageView` du cœur ; absents : 1920 × 1080, mode Page. */
   readonly width?: number;
   readonly height?: number;
@@ -61,8 +63,8 @@ export function setLiveOpacity(canvas: unknown, opacity: number | undefined): vo
 export const EMPTY_LIVE: LiveLayer = { strokes: [], erasers: [] };
 
 /** Ce que le rendu lit du document : vue d'un élément, contour local, lignes de la grille et, pour l'aperçu de l'éditeur,
- *  lignes d'une grille non enregistrée (C9). */
-export type SceneSource = Pick<CoreDocument, "element" | "outline"> & Partial<Pick<CoreDocument, "gridLines" | "gridLinesOf" | "fillRings" | "bounds">>;
+ *  lignes d'une grille non enregistrée (C9) ; `page` (OG73) : grille de la page, d'où viennent les axes du repère. */
+export type SceneSource = Pick<CoreDocument, "element" | "outline"> & Partial<Pick<CoreDocument, "gridLines" | "gridLinesOf" | "fillRings" | "bounds" | "page">>;
 
 /** Aperçu de la grille (C9 éditeur, DAE1) : `grid` remplace celle du document sur `page` ; null = aucune grille. */
 export interface GridPreview {
