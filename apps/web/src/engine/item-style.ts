@@ -1,5 +1,5 @@
 // OG11 (déc. 23) : style courant commun à tous les outils (currentItem* d'Excalidraw), gardé sur l'appareil.
-import { ARROWHEADS, FILL_STYLES, STROKE_STYLES, type Arrowhead, type FillKind, type Roughness, type Roundness, type StrokeKind, type TextAlign } from "../core/look";
+import { ARROWHEADS, FILL_STYLES, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_NEUTRAL, SPACE_MAX, STROKE_STYLES, type Arrowhead, type FillKind, type Roughness, type Roundness, type StrokeKind, type TextAlign } from "../core/look";
 import { validColor } from "../core/rich-text";
 
 export type ArrowType = "sharp" | "round" | "elbow";
@@ -17,6 +17,9 @@ export interface ItemStyle {
   readonly startArrowhead: Arrowhead;
   readonly endArrowhead: Arrowhead;
   readonly textAlign: TextAlign;
+  /** OG91 (D17) : interligne et espace après le paragraphe du prochain texte ; 1,25 et 0 sont les neutres. */
+  readonly lineHeight: number;
+  readonly spaceAfter: number;
   /** T31 : police et taille du prochain texte (Excalidraw : currentItemFontFamily, currentItemFontSize) ; `default` : la police normale. */
   readonly font: string;
   readonly fontSize: number;
@@ -31,7 +34,7 @@ export interface ItemStyle {
 }
 export const DEFAULT_ITEM_STYLE: ItemStyle = Object.freeze({
   color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100,
-  fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true,
+  fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: LINE_HEIGHT_NEUTRAL, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true,
   inkFade: "off",
 });
 const KINDS: readonly string[] = ["solid", ...STROKE_STYLES];
@@ -47,6 +50,8 @@ const ok: { readonly [K in keyof ItemStyle]: (v: unknown) => boolean } = {
   startArrowhead: (v) => typeof v === "string" && ARROWHEADS.includes(v),
   endArrowhead: (v) => typeof v === "string" && ARROWHEADS.includes(v),
   textAlign: (v) => v === "left" || v === "center" || v === "right",
+  lineHeight: (v) => typeof v === "number" && Number.isFinite(v) && v >= LINE_HEIGHT_MIN && v <= LINE_HEIGHT_MAX,
+  spaceAfter: (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SPACE_MAX,
   font: (v) => typeof v === "string" && v !== "" && v.length <= 64,
   fontSize: (v) => typeof v === "number" && Number.isFinite(v) && v > 0,
   variability: (v) => v === "variable" || v === "constant",

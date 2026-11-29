@@ -17,7 +17,7 @@ describe("item-style", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { opacity: 40 }).opacity).toBe(40);
   });
   it("défaut : Architecte, Droits, plein, opaque", () => {
-    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off" });
+    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", lineHeight: 1.25, spaceAfter: 0, font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off" });
   });
   it("parseItemStyle : couleur invalide refusée (color, background)", () => {
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, color: "red" }))?.color).toBe("red"); // nom CSS valide
