@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : Livrer la règle, l'équerre, le rapporteur et le compas, jouables au doigt puis au clavier, rangés dans l'onglet « Maths » de la boîte « Outils de classe ».
-Avancement : 13/14 tâches terminées
-Étage : 3 (reprise, tour 2) — depuis 2026-11-29 07:55
+Avancement : 14/14 tâches terminées
+Étage : 4 (clôture, tour 3) — depuis 2026-11-29 10:58
 PR : https://github.com/jejeasterix/roomboard/pull/115 (brouillon)
 Questions à Jérôme : —
 Worktree : vm-bureau:~/.cache/tmp/oh45-wt (git, builds, tests) · copie d'édition : Mac ~/.cache/tmp/oh45-mac (envoi par ~/.cache/tmp/oh45-vm.sh)   Branche : feat/oh45-instruments   Base : origin/main @ c30c1c78
@@ -28,7 +28,9 @@ contre-relecture cadrage 1/2 (2 bloquants, 7 à corriger : corrigés) · relectu
 | T11 | T10 | seul | terminée | c7a1196f | InstrumentBar + rb-css + vocabulaire : 397 verts |
 | T12 | T1 | seul | terminée | 1b791d79 | class-tools, ClassToolsSheet, toolbar, icons, profile-edit : 143 verts |
 | T13 | T10-T12 | seul | terminée | 03b1f05c | instrument-host, board-session, App : 186 verts ; suite web 5 918 |
-| T14 | T13 | seul | à faire | — | — |
+| T14 | T13 | seul | terminée | 70bfef8d, e81f2c0c, 78524667, 126bbfed, eed6ea89, 90276190 ; finition 5679da51, f35eae59, ca8b266a ; 66e412c6 | instruments-navigateur : OK seul (56 s, charge 5,48) |
+| fusion main | — | — | faite | bd286722 | web 6 185 verts |
+| relecture + simplify | — | — | faites | d6fa4e4c, e46aa3d1, c11416da | web 6 188 verts |
 
 ## Terminé quand
 toutes les tâches terminées · relecture sans bloquant · verifier.sh --e2e OK sur la tête intégrée · essai navigateur des quatre instruments au doigt puis au clavier · captures 2x · fusion --no-ff dans main poussée
@@ -41,6 +43,9 @@ S1 La règle au doigt · S2 Deux instruments, deux doigts, grille · S3 Rapporte
 ouvertes : — · passées : départ (PR 102 fusionnée, dd1d7125 dans origin/main)
 
 ## Pièges trouvés
+- e2e 1 (c11416da, 10:46) : tout vert sauf GC9 de l'essai OH45, qui comparait les tailles Wasm à des valeurs fixes ; la fusion de main avait changé le cœur (1 473 761 o). 66e412c6 vérifie la marge (40 Ko sous 1,5 Mo).
+- Annulation : le bloc d'étapes d'instrument n'était recalé que d'une étape quand une étape du document était défaite (trouvé par l'essai, 126bbfed).
+- Chromium ignore touch-action sur un chemin SVG : posé sur le svg racine.
 - c7a1196f (T11) porte « Co-Authored-By: Claude Sonnet 5.5 » : déjà poussé, non réécrit (pas de --force).
 - Lucide n'a pas de « protractor » : icône du rapporteur dessinée dans la même grille.
 - Tour 1 coupé pendant T6-T9 : seul un ruler.test.ts partiel est resté sur le Mac, rien sur la VM.
