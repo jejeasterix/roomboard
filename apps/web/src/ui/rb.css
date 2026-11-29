@@ -160,6 +160,14 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-toast { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); font-size: 16px; color: var(--rf-gray-800); white-space: nowrap; box-sizing: border-box; }
 .rb-toast-ok { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--rf-success); color: var(--rf-white); }
 .rb-toast b { font-weight: 600; color: var(--rf-violet-700); }
+/* OH1 (D16, D32) : variante info du bandeau (polices remplacées) : pastille --rf-gray-100, icône text en --rf-gray-800,
+   une ligne par police en bloc, 560 px au plus avec retour. */
+.rb-toast[data-tone="info"] { align-items: flex-start; white-space: normal; max-inline-size: 560px; }
+/* Lignes équilibrées, `balance` (pas de « de / même largeur. » orphelin), --rf-space-xs entre deux avis (le premier est `data-toast-text`, chaque `data-toast-line` en suit un autre). */
+.rb-toast[data-tone="info"] [data-toast-text],
+.rb-toast[data-tone="info"] [data-toast-line] { display: block; text-wrap: balance; }
+.rb-toast[data-tone="info"] [data-toast-line] { margin-block-start: var(--rf-space-xs); }
+.rb-toast[data-tone="info"] .rb-toast-ok { background: var(--rf-gray-100); color: var(--rf-gray-800); }
 /* design-l2 (L2-15, D-DS2) : panneaux passagers en îlot (rayon 12, filet, ombre) ; Réglages et Grille sous la rangée
    du haut (88 px), à gauche ; Image à droite (C5, I26, inchangé). T16 : 16 px sous l'îlot d'outils quand il descend sur
    la voie suivante (--rb-pop-top, posé par App depuis IslandLayer ; 88 px sinon). */

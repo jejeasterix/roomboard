@@ -162,6 +162,13 @@ export function App(props: AppProps): JSX.Element {
     for (const c of thumbsOf.values()) c.dispose();
     thumbsOf.clear();
   });
+  // OH1 (D13, H2-7) : une face livrée arrivée refait toutes les miniatures ; l'état relu relance leur demande.
+  const stopFonts = ws.onFontsReady(() => {
+    for (const [t, c] of thumbsOf) c.invalidate(t.board.doc.pageIds());
+    const shownTab = ws.tabs.active()?.session;
+    if (shownTab !== undefined) setState(shownTab.board.engine.state());
+  });
+  onCleanup(stopFonts);
   /** Barre latérale ouverte (décision 25) : lue par `page-number` ; posée par le rendu de la barre `pages`. */
   const [sidebarOpen, setSidebarOpen] = createSignal(false);
 

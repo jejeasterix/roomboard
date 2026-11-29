@@ -8,6 +8,7 @@
  */
 import type { CoreDocument, CoreFactory } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
+import type { FaceKey } from "../core/fonts";
 import { APP_VERSION, messageOf, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import { openFailedMessage } from "../platform/messages";
 import { readBoardFile, writeBoardFile, type BoardFile, type BoardReadDeps } from "./board-convert";
@@ -25,6 +26,10 @@ export interface OpenedDocument {
   /** `<racine>.roomboard` : nom de l'onglet de la page ; la CLI l'ignore (onglet sans fichier). */
   readonly tabName: string;
   readonly notices: readonly string[];
+  /** OH1 (D14) : faces à charger avant l'onglet (tableaux blancs) ; absent : aucune. */
+  readonly faces?: readonly FaceKey[];
+  /** OH1 (D15, DA3) : lignes du bandeau des polices remplacées ; absent : aucune. La CLI les ignore. */
+  readonly fontNotices?: readonly string[];
 }
 export interface BoardExportDeps {
   readonly ports: Pick<BoardPorts, "write" | "zip">;
@@ -54,6 +59,8 @@ export async function openBoardDocument(file: BoardFile, deps: BoardReadDeps): P
     assets: read.assets,
     tabName: boardTabName(file.name, file.format),
     notices: read.warnings.length > 0 ? [boardWarningsMessage(file.name, read.warnings)] : [],
+    ...(read.faces.length > 0 ? { faces: read.faces } : {}),
+    ...(read.fontNotices.length > 0 ? { fontNotices: read.fontNotices } : {}),
   };
 }
 
