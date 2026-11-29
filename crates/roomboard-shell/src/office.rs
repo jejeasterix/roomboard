@@ -307,10 +307,35 @@ pub fn ensure_private_dir(p: &Path) -> Result<(), ConvertError> {
 }
 
 /// Écrit le profil jetable `<profil>/user/registrymodifications.xcu` (O10) avant le lancement.
-pub fn write_profile(profile: &Path) -> Result<(), ConvertError> {
+pub fn write_profile(profile: &Path, fonts: Option<&Path>) -> Result<(), ConvertError> {
     let user = profile.join("user");
     fs::create_dir_all(&user).map_err(io)?;
-    fs::write(user.join("registrymodifications.xcu"), PROFILE_XCU).map_err(io)
+    fs::write(user.join("registrymodifications.xcu"), PROFILE_XCU).map_err(io)?;
+    if let Some(src) = fonts.filter(|p| p.is_dir()) {
+        let dest = user.join("fonts");
+        fs::create_dir_all(&dest).map_err(io)?;
+        copy_fonts(src, &dest, 0)?;
+    }
+    Ok(())
+}
+
+/// `.ttf` de `src` et de ses sous-dossiers directs, copiés à plat dans `dest` ; `file_type` ne suit pas les liens.
+fn copy_fonts(src: &Path, dest: &Path, depth: u32) -> Result<(), ConvertError> {
+    for entry in fs::read_dir(src).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let kind = entry.file_type().map_err(io)?;
+        let path = entry.path();
+        if kind.is_dir() && depth == 0 {
+            copy_fonts(&path, dest, 1)?;
+        } else if kind.is_file()
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("ttf"))
+        {
+            fs::copy(&path, dest.join(entry.file_name())).map_err(io)?;
+        }
+    }
+    Ok(())
 }
 
 /// Une conversion à la fois (O12) : la seconde attend la première ; le délai ne court que pendant le processus.
@@ -512,11 +537,12 @@ fn run_libreoffice(
     program: &Path,
     input: &Path,
     dir: &Path,
+    fonts: Option<&Path>,
     timeout: Duration,
 ) -> Result<(), ConvertError> {
     let profile = dir.join("profil");
     let _profile_guard = RemoveOnDrop(Some(profile.clone()));
-    write_profile(&profile)?;
+    write_profile(&profile, fonts)?;
     let out = fs::File::create(dir.join("soffice.out")).map_err(io)?;
     let err = fs::File::create(dir.join("soffice.err")).map_err(io)?;
     let mut cmd = Command::new(program);
@@ -567,12 +593,14 @@ fn checked_output(dir: &Path) -> Result<PathBuf, ConvertError> {
 
 /// Convertit en PDF un fichier accordé (O8 à O12, O35). Refus dans l'ordre : non accordé, extension, taille, en-tête,
 /// aucun convertisseur ; puis copie sous `source.<ext>` dans un dossier neuf, lancement, contrôle et accord de la
-/// sortie. Tout échec supprime le dossier.
+/// sortie. Tout échec supprime le dossier. OH1 (D22) : `fonts` : polices livrées copiées dans le profil LibreOffice ;
+/// ignoré par PowerPoint (COM).
 pub fn convert_granted(
     g: &GrantedPaths,
     path: &Path,
     c: Option<&Converter>,
     work_root: &Path,
+    fonts: Option<&Path>,
     timeout: Duration,
 ) -> Result<Converted, ConvertError> {
     let src = g.granted_path(path).ok_or(ConvertError::NotGranted)?;
@@ -597,7 +625,7 @@ pub fn convert_granted(
     copy_bounded(&mut file, &mut copy, OFFICE_MAX_BYTES)?;
     drop(copy);
     match converter {
-        Converter::LibreOffice(program) => run_libreoffice(program, &input, &dir, timeout)?,
+        Converter::LibreOffice(program) => run_libreoffice(program, &input, &dir, fonts, timeout)?,
         #[cfg(windows)]
         Converter::MsOffice => com::convert(&input, &dir.join(OUTPUT_NAME), timeout)?,
     }
@@ -920,17 +948,29 @@ mod tests {
         fs::create_dir_all(src.join("liberation")).unwrap();
         fs::write(src.join("carlito").join("Carlito-Regular.ttf"), b"ttf-a").unwrap();
         fs::write(src.join("carlito").join("OFL.txt"), b"licence").unwrap();
-        fs::write(src.join("liberation").join("LiberationSans-Bold.ttf"), b"ttf-b").unwrap();
+        fs::write(
+            src.join("liberation").join("LiberationSans-Bold.ttf"),
+            b"ttf-b",
+        )
+        .unwrap();
         let p = d.join("profil");
         write_profile(&p, Some(&src)).expect("profil");
         let fonts = p.join("user").join("fonts");
         let mut names: Vec<String> = fs::read_dir(&fonts)
             .expect("dossier")
-            .map(|e| e.expect("entrée").file_name().to_string_lossy().into_owned())
+            .map(|e| {
+                e.expect("entrée")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
         names.sort();
         assert_eq!(names, ["Carlito-Regular.ttf", "LiberationSans-Bold.ttf"]);
-        assert_eq!(fs::read(fonts.join("Carlito-Regular.ttf")).expect("copie"), b"ttf-a");
+        assert_eq!(
+            fs::read(fonts.join("Carlito-Regular.ttf")).expect("copie"),
+            b"ttf-a"
+        );
         assert!(p.join("user").join("registrymodifications.xcu").is_file());
     }
 
@@ -955,7 +995,12 @@ mod tests {
         std::os::unix::fs::symlink(d.join("secret.ttf"), src.join("lien.ttf")).unwrap();
         std::os::unix::fs::symlink(&d, src.join("boucle")).unwrap();
         write_profile(&d.join("profil"), Some(&src)).expect("profil");
-        assert_eq!(fs::read_dir(d.join("profil").join("user").join("fonts")).expect("dossier").count(), 0);
+        assert_eq!(
+            fs::read_dir(d.join("profil").join("user").join("fonts"))
+                .expect("dossier")
+                .count(),
+            0
+        );
     }
 
     /// OH1 (S4) : la conversion lance LibreOffice avec les polices dans son profil ; le profil disparaît ensuite.
@@ -972,8 +1017,14 @@ mod tests {
         );
         let (g, src) = granted(&d, "diapos.pptx", b"PK\x03\x04x");
         let work = d.join("travail");
-        let c = convert_granted(&g, &src, Some(&conv), &work, Some(&fonts), CONVERT_TIMEOUT).expect("converti");
-        assert_eq!(fs::read_to_string(d.join("polices.txt")).expect("liste").trim(), "Carlito-Regular.ttf");
+        let c = convert_granted(&g, &src, Some(&conv), &work, Some(&fonts), CONVERT_TIMEOUT)
+            .expect("converti");
+        assert_eq!(
+            fs::read_to_string(d.join("polices.txt"))
+                .expect("liste")
+                .trim(),
+            "Carlito-Regular.ttf"
+        );
         assert!(!c.pdf.parent().expect("dossier").join("profil").exists());
         release_conversion(&g, &work, &c.id);
         assert_eq!(left_in(&work), 0);
@@ -1541,7 +1592,8 @@ mod tests {
         );
         let (g, src) = granted(&d, "cours.docx", b"PK\x03\x04x");
         let work = d.join("travail");
-        let c = convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT).expect("converti");
+        let c =
+            convert_granted(&g, &src, Some(&conv), &work, None, CONVERT_TIMEOUT).expect("converti");
         let pid: u32 = fs::read_to_string(d.join("enfant.pid"))
             .expect("enfant.pid")
             .trim()

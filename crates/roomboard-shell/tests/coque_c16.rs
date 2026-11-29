@@ -273,14 +273,12 @@ fn office_state_carries_the_shipped_fonts() {
     let call = MAIN_RS
         .split("office::convert_granted(")
         .nth(1)
-        .and_then(|s| s.split(')').next())
+        .and_then(|s| s.split("CONVERT_TIMEOUT").next())
         .expect("appel de convert_granted");
-    let args: Vec<&str> = call.split(',').map(str::trim).collect();
-    let fonts = args
-        .iter()
-        .position(|a| *a == "office.fonts.as_deref()")
-        .expect("polices passées à convert_granted");
-    assert_eq!(args.get(fonts + 1), Some(&"CONVERT_TIMEOUT"));
+    assert!(
+        call.trim_end().ends_with("office.fonts.as_deref(),"),
+        "les polices ne précèdent pas le délai dans convert_granted"
+    );
 }
 
 /// OH1 (D22) : `bundle.resources` emporte les polices du dépôt sous `fonts/`, et le dossier source existe.
@@ -299,8 +297,8 @@ fn bundle_ships_the_fonts_folder() {
         from.ends_with("web/public/fonts/"),
         "source inattendue : {from}"
     );
-    let tauri_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../apps/desktop/src-tauri");
+    let tauri_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri");
     let src = tauri_dir.join(from);
     assert!(src.is_dir(), "{} introuvable ({to})", src.display());
     assert!(src.join("carlito").join("Carlito-Regular.ttf").is_file());
