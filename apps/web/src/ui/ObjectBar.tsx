@@ -22,7 +22,7 @@ import { worldToScreen, type Camera } from "../engine/camera";
 import { objectMenuKey } from "../engine/input/keys";
 import { keyOf } from "../key-of";
 import { Icon, IconButton } from "./IconButton";
-import { placeObjectBar, type Box, type ObjectBarPlace, type Rect } from "./island-place";
+import { placeObjectBar, shift, type Box, type ObjectBarPlace, type Rect } from "./island-place";
 import type { ToolbarView } from "./item-state";
 import { MENU_STEP, placeMenu } from "./MenuBar";
 import { OBJECT_ACTIONS, objectActionLook, objectActionShown, playObjectAction, type ObjectAction } from "./object-bar";
@@ -57,7 +57,6 @@ const BAR_STEP: Readonly<Record<string, (i: number, n: number) => number>> = {
   Home: () => 0,
   End: (_i, n) => n - 1,
 };
-const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
 
 /** Raccourci d'une action dans la barre : texte de l'infobulle toujours ; `aria-keyshortcuts` seulement si la touche agit
  *  aussi depuis la barre. Une touche du moteur sans Ctrl ni Méta (Suppr) y est avalée (D24, `ENGINE_KEYS`) : pas d'annonce. */

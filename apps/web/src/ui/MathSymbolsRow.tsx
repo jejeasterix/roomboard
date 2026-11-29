@@ -10,14 +10,13 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type JSX } from "solid-js";
 import type { TextEditor } from "../app/text-editor";
 import type { Engine } from "../engine/engine";
-import { visibleRects, type Rect } from "./island-place";
+import { shift, visibleRects, type Rect } from "./island-place";
 import { IDLE_KEYS, MATH_SYMBOLS, placeSymbolsRow, symbolsKey, visibleArea, type SymbolsKeys } from "./math-symbols";
 
 export const MATH_SYMBOLS_LABEL = "Symboles de maths";
 
 /** Même règle que `FormatRow` : l'appui ne prend pas le focus de la zone. */
 const keep = (e: Event): void => e.preventDefault();
-const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
 const ROW_ID = "rb-math-symbols";
 const symbolId = (k: number): string => `rb-math-symbol-${k}`;
 

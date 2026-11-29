@@ -63,8 +63,7 @@ export function formatKey(e: KeyMods & { readonly key: string; readonly code?: s
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
   // Exposant et indice (OH46) : Ctrl+= indice, Ctrl+Maj+= ou Ctrl++ exposant ; code Equal en repli (touche morte).
   if (e.key === "+") return { type: "script", script: "super" };
-  if (e.key === "=") return { type: "script", script: e.shiftKey ? "super" : "sub" };
-  if (e.code === "Equal" && e.key.length !== 1) return { type: "script", script: e.shiftKey ? "super" : "sub" };
+  if (e.key === "=" || (e.code === "Equal" && e.key.length !== 1)) return { type: "script", script: e.shiftKey ? "super" : "sub" };
   const k = e.key.toLowerCase();
   if (k === "b") return { type: "bold" };
   if (k === "i") return { type: "italic" };

@@ -199,6 +199,9 @@ export function visibleRects(root: ParentNode, selector: string): Rect[] {
 /** OG41 (D20) : barres flottantes (média, objet 3D) et panneaux passagers (Image, Aide, Bibliothèque, Grille) : obstacles de la barre d'objet. */
 export const POPOVER_OBSTACLES = ".rb-media-bar, .rb-popover";
 
+/** Rectangle décalé de (dx, dy). */
+export const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
+
 /** OG41 (D20) : écart entre la barre d'objet et ce qui entoure le cadre, et marge aux bords de la vue. */
 export const OBJECT_BAR_GAP = 8;
 export interface ObjectBarPlace { readonly left: number; readonly top: number; readonly side: "above" | "below" | "inside" }
