@@ -17,9 +17,8 @@ import { editAction, enterAction, inControl, isPanKey, nudgeKey, type KeyLike } 
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
 import { newSeed } from "../render/sketch";
-import { casesOf, caseLabel, closedLabel, latticeOf, near, pushVertex, samePt, step, twiceArea, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
-import { magnetPoint } from "./magnet";
-import { createNodeCursor } from "./node-cursor";
+import { casesOf, caseLabel, closedLabel, near, pushVertex, samePt, twiceArea, walk, type Dir, type Lattice, type Pt } from "./grid-walk";
+import { aimOf as gridAim, createNodeCursor, snapOn as gridSnap } from "./node-cursor";
 import { constrainEnd, MIN_SHAPE_PX } from "./shape";
 import { HOLD_SLOP } from "./table";
 import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
@@ -38,8 +37,6 @@ export const CLOSE_REACH_TOUCH_PX = 24;
  *  écart, px d'écran : souris et stylet, doigt. */
 export const ROW_KEEP_PX = 4;
 export const ROW_KEEP_TOUCH_PX = 8;
-/** D30 : sans tracé ni survol, le curseur-nœud naît ici ; défini avec le curseur-nœud commun (OG73, D35). */
-export { CURSOR_HOME_PX } from "./node-cursor";
 
 interface Draft {
   readonly page: string;
@@ -130,13 +127,9 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     const at = nc.at();
     return at === null ? null : { at, lattice: nc.lattice() };
   };
-  /** Maille de la page montrée si l'aimant est allumé (Alt relâchée, D9) ; null : sommets libres (D27). */
-  const snapOn = (): Lattice | null => {
-    const grid = ctx.doc.page(ctx.page())?.grid ?? null;
-    return ctx.alt?.() !== true && grid?.snap === true ? latticeOf(grid) : null;
-  };
-  /** Nœud visé : celui du cœur (`magnetPoint`) si une maille accroche, sinon le point brut. */
-  const aimOf = (l: Lattice | null, p: Pt): Pt => (l !== null ? magnetPoint(ctx, ctx.page(), p[0], p[1]) : p);
+  /** Maille si l'aimant est allumé (D9), sinon sommets libres (D27) ; nœud visé : règles communes de `node-cursor.ts`. */
+  const snapOn = (): Lattice | null => gridSnap(ctx);
+  const aimOf = (l: Lattice | null, p: Pt): Pt => gridAim(ctx, l, p);
   const last = (d: Draft): Pt => d.pts[d.pts.length - 1]!;
   /** D27 : sommets libres ; Maj (ou le doigt tardif) contraint à 15° depuis le dernier sommet. */
   const free = (p: Pt): Pt => {

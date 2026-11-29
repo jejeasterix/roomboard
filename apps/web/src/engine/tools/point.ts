@@ -13,8 +13,8 @@ import type { CloseReason } from "../input/gesture";
 import { editAction, enterAction, nudgeKey, type KeyLike } from "../input/keys";
 import type { ItemStyle } from "../item-style";
 import { EMPTY_OVERLAY, type EditOverlay, type TraceOverlay } from "../render/overlay";
-import { axesOf, coordsOf, nextPointName, pointLabel, withOrigin } from "../repere";
-import { FALLBACK_CHAR_WIDTH, TEXT_LINE_HEIGHT, type Measure } from "../text-layout";
+import { axesOf, coordsOf, nearestNode, nextPointName, pointLabel, withOrigin } from "../repere";
+import { measureOrFallback, TEXT_LINE_HEIGHT, type Measure } from "../text-layout";
 import { samePt, type Pt } from "./grid-walk";
 import { magnetOn, magnetPoint } from "./magnet";
 import { createNodeCursor } from "./node-cursor";
@@ -51,6 +51,7 @@ const shiftEnter = (e: KeyLike): boolean =>
 
 /** `measure` (largeur d'un texte à une taille) : boîte du texte à sa largeur ; absente : estimation large. */
 export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measure?: Measure): PointTool {
+  const measureText = measure ?? measureOrFallback(null);
   let contact: Contact | null = null;
   let hover: Pt | null = null;
   const changed = (): void => ctx.requestFrame?.();
@@ -69,7 +70,7 @@ export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measur
   const place = (p: Pt): boolean => {
     if (ctx.insert === undefined) return false;
     const page = ctx.page();
-    const texts = ctx.doc.elementIds(page).flatMap((id) => {
+    const texts = ctx.doc.elementIdsOfKind(page, "text").flatMap((id) => {
       const e = ctx.doc.element(id);
       return e?.kind === "text" ? [e.text.content] : [];
     });
@@ -87,7 +88,7 @@ export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measur
       const text = add({
         type: "SetText", page: fp, id: null, x: p[0] + LABEL_GAP, y: p[1] - LABEL_GAP - size, content: label, color: st.color, size,
         // Boîte d'une ligne, sans retour à la ligne : la mesure du texte, sinon une estimation large.
-        boxWidth: Math.ceil((measure?.(label, size) ?? label.length * size * FALLBACK_CHAR_WIDTH) + size / 2), boxHeight: Math.ceil(size * TEXT_LINE_HEIGHT),
+        boxWidth: Math.ceil(measureText(label, size) + size / 2), boxHeight: Math.ceil(size * TEXT_LINE_HEIGHT),
       }).ids[0];
       if (disc === undefined || text === undefined) return false;
       add({ type: "Group", ids: [disc, text] });
@@ -105,16 +106,7 @@ export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measur
     const head = view?.grid?.levels.find((l) => l.kind !== AXES_KIND);
     if (view === null || view === undefined || head === undefined || !(head.spacingX > 0) || !(head.spacingY > 0)) return p;
     const f = pageFrame(view);
-    const node = (v: number, o: number, sp: number, lo: number, hi: number): number => {
-      const k = Math.round((v - o) / sp);
-      const kmin = Math.ceil((lo - o) / sp);
-      const kmax = Math.floor((hi - o) / sp);
-      return o + (kmin <= kmax ? Math.min(kmax, Math.max(kmin, k)) : k) * sp;
-    };
-    return [
-      node(p[0], head.originX, head.spacingX, f?.x0 ?? -Infinity, f?.x1 ?? Infinity),
-      node(p[1], head.originY, head.spacingY, f?.y0 ?? -Infinity, f?.y1 ?? Infinity),
-    ];
+    return [nearestNode(p[0], head.originX, head.spacingX, f?.x0, f?.x1), nearestNode(p[1], head.originY, head.spacingY, f?.y0, f?.y1)];
   };
   /** D34 : un `SetGrid` où seul le niveau « axes » change ; rien si l'origine ne bouge pas. */
   const moveOrigin = (p: Pt): boolean => {

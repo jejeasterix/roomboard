@@ -8,6 +8,7 @@ import type { GridLevel } from "../../core/api";
 import type { Bounds } from "../../core/api";
 import type { Camera } from "../camera";
 import { textFont } from "../text-layout";
+import { coordText } from "../repere";
 
 const ARROW_LEN = 10;
 const ARROW_HALF = 6;
@@ -51,9 +52,8 @@ export function paintAxes(ctx: CanvasRenderingContext2D, level: GridLevel, camer
   ctx.lineWidth = w / scale;
   ctx.font = textFont(FONT_SIZE);
   ctx.textBaseline = "top";
-  const num = (n: number): string => (n < 0 ? `−${-n}` : String(n));
-  const text = (s: string, x: number, y: number, rightAligned: boolean): void => {
-    const width = ctx.measureText(s).width;
+  const num = coordText;
+  const text = (s: string, x: number, y: number, rightAligned: boolean, width = ctx.measureText(s).width): void => {
     ctx.fillText(s, rightAligned ? x - width : x - width / 2, y);
   };
   // Axes.
@@ -105,15 +105,17 @@ export function paintAxes(ctx: CanvasRenderingContext2D, level: GridLevel, camer
     const widest = Math.max(ctx.measureText(num(Math.floor((left - ox) / stepX))).width, ctx.measureText(num(Math.ceil((right - ox) / stepX))).width);
     const k = labelEvery(stepX, widest + LABEL_GAP);
     const xAt = right - ARROW_LEN - 8;
+    const xw = ctx.measureText("x").width;
     // Bord gauche de la lettre « x » (centrée en xAt) : aucun nombre ne s'en approche à moins de LETTER_GAP.
-    const stop = xAt - ctx.measureText("x").width / 2 - LETTER_GAP;
+    const stop = xAt - xw / 2 - LETTER_GAP;
     for (let n = Math.ceil((left - ox) / stepX / k) * k; ox + n * stepX <= right; n += k) {
       if (n === 0) continue;
       const s = num(n);
-      if (ox + n * stepX + ctx.measureText(s).width / 2 > stop) break;
-      text(s, ox + n * stepX, ay + TICK + 4, false);
+      const sw = ctx.measureText(s).width;
+      if (ox + n * stepX + sw / 2 > stop) break;
+      text(s, ox + n * stepX, ay + TICK + 4, false, sw);
     }
-    text("x", xAt, ay + ARROW_HALF + 2, false);
+    text("x", xAt, ay + ARROW_HALF + 2, false, xw);
   }
   if (onY) {
     const k = labelEvery(stepY);

@@ -45,6 +45,14 @@ export function axesLevel(origin: readonly [number, number], spacing: number, co
   return { kind: AXES_KIND, spacingX: spacing, spacingY: spacing, originX: origin[0], originY: origin[1], color, line: "solid", lineWidth: 2, snap: false, visible: true };
 }
 
+/** Nœud le plus proche de `v` sur une famille de pas `sp` partant de `o`, borné à [lo, hi] quand un nœud y tombe. */
+export function nearestNode(v: number, o: number, sp: number, lo = -Infinity, hi = Infinity): number {
+  const k = Math.round((v - o) / sp);
+  const kmin = Math.ceil((lo - o) / sp);
+  const kmax = Math.floor((hi - o) / sp);
+  return o + (kmin <= kmax ? Math.min(kmax, Math.max(kmin, k)) : k) * sp;
+}
+
 /** Grille dont seul le niveau « axes » change d'origine. */
 export function withOrigin(grid: GridView, x: number, y: number): GridView {
   return { ...grid, levels: grid.levels.map((l) => (l.kind === AXES_KIND ? { ...l, originX: x, originY: y } : l)) };

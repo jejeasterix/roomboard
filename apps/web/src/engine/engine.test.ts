@@ -4512,6 +4512,23 @@ describe("OG73 Point : clavier", () => {
     expect(doc.elementIdsOfKind(page, "text")).toHaveLength(0);
     expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(0);
   });
+  it("OH71 Point : la poignée d'origine n'est peinte qu'avec l'outil Point", () => {
+    const doc = fakeCore.blank();
+    const renderer = new FakeRenderer();
+    const frames = new Frames();
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), point: (ctx, style) => createPointTool(ctx, style) };
+    const engine = createEngine({ doc, renderer, frames, tools });
+    engine.resize(1280, 720, 1);
+    const page = engine.state().page;
+    const axes = { ...lvl, kind: "axes", snap: false, lineWidth: 2, originX: 400, originY: 400 };
+    doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [lvl, axes] } });
+    engine.setTool("pen");
+    frames.tick();
+    expect(renderer.overlays.at(-1)?.origin).toBeUndefined();
+    engine.setTool("point");
+    frames.tick();
+    expect(renderer.overlays.at(-1)?.origin).toMatchObject({ x: 400, y: 400 });
+  });
   it("OG73 Point : Point inerte : la flèche n'est pas prise", () => {
     const { engine } = pointEngine(false);
     expect(engine.key(key("ArrowRight"))).toBe(false);

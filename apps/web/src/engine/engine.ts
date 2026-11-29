@@ -1166,7 +1166,9 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OG12 T11 : outils peints ; en « Modifier les points », l'éditeur remplace le calque de l'outil Sélection. */
   function liveTools(): readonly GestureTool[] {
-    return lineEditor === null ? toolList : [...toolList.filter((t) => t !== selectTool), lineEditor];
+    // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
+    const shown = tool === "point" ? toolList : toolList.filter((t) => t !== pointTool);
+    return lineEditor === null ? shown : [...shown.filter((t) => t !== selectTool), lineEditor];
   }
 
   /** Calque peint à partir des parts des outils (`liveTools`) ; OG41 : aussi lu par `selectionKeepOut`. */

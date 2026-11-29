@@ -41,12 +41,13 @@ const near = (a, b, tol = 3) => Math.abs(a - b) <= tol;
 /** Ensembles de cases du fichier relu : `fill` marqués `cells`, avec leur boîte (monde). */
 const sets = (els) => els.filter((e) => e.kind === "fill" && e.fill?.cells === true);
 const box = (e) => (e === undefined ? "absent" : `${e.fill.w}x${e.fill.h}@${e.transform[4]},${e.transform[5]}`);
-/** Fond de la page 0 d'un fichier enregistré. */
-function pageBackground(file) {
+/** Page 0 d'un fichier enregistré (`roomboard state`) : fond, grille… */
+function firstPage(file) {
   const r = spawnSync("node", [BIN, "state", file], { encoding: "utf8" });
   if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status} ${r.stderr}`);
-  return JSON.parse(r.stdout.split("\n").find((l) => l !== "")).pages[0].page.background;
+  return JSON.parse(r.stdout.split("\n").find((l) => l !== "")).pages[0].page;
 }
+const pageBackground = (file) => firstPage(file).background;
 
 /** Nœud (i, j) de la grille en px de la scène, d'après `#stage[data-camera]` (zoom, tx, ty) : monde = nœud × pas. */
 async function grid(page) {
@@ -84,13 +85,14 @@ const tapButton = async (page, sel) => {
   await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
   await page.waitForTimeout(350);
 };
-/** Clavier, comme un utilisateur : Tab jusqu'au bouton `data-item` voulu (60 essais au plus). Rend le nombre de Tab. */
-async function tabTo(page, id) {
+/** Clavier, comme un utilisateur : Tab jusqu'au bouton `data-item` voulu, ou jusqu'à l'élément qui vérifie le sélecteur
+ *  `sel` (60 essais au plus). Rend le nombre de Tab. */
+async function tabTo(page, id, sel = `[data-item="${id}"]`) {
   for (let n = 1; n <= 60; n++) {
     await page.keyboard.press("Tab");
-    if ((await page.evaluate(() => document.activeElement?.dataset?.item ?? "")) === id) return n;
+    if (await page.evaluate((q) => document.activeElement?.matches(q) === true, sel)) return n;
   }
-  throw new Echec(`Tab : le bouton « ${id} » n'a pas pris le focus en 60 essais`);
+  throw new Echec(`Tab : « ${id} » n'a pas pris le focus en 60 essais`);
 }
 const onStage = (page) => page.evaluate(() => document.activeElement?.tagName === "MAIN" && document.activeElement.classList.contains("rb-stages"));
 
@@ -560,12 +562,7 @@ async function s4(ctx0) {
  * Point, Entrée, flèches, Entrée, Maj+Entrée), sans `blur()`. Captures dans `docs/design/captures/grille-repere/`.
  * ------------------------------------------------------------------------------------------------------------------- */
 const OUT_REPERE = join(ROOT, "docs", "design", "captures", "grille-repere");
-/** Grille de la page 0 d'un fichier enregistré (`roomboard state`). */
-function pageGrid(file) {
-  const r = spawnSync("node", [BIN, "state", file], { encoding: "utf8" });
-  if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status} ${r.stderr}`);
-  return JSON.parse(r.stdout.split("\n").find((l) => l !== "")).pages[0].page.grid ?? null;
-}
+const pageGrid = (file) => firstPage(file).grid ?? null;
 const axesOfGrid = (g) => g?.levels?.find((l) => l.kind === "axes") ?? null;
 const textsOf = (els) => els.filter((e) => e.kind === "text").map((e) => e.text.content).sort();
 const discsOf = (els) => els.filter((e) => e.shape?.shape === "ellipse");
@@ -582,14 +579,6 @@ async function touchSel(page, cdp, sel, holdMs = 0) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(350);
   await frames(page);
-}
-/** Clavier : Tab jusqu'à l'élément qui vérifie `sel` (60 essais au plus) ; rend le nombre de Tab. */
-async function tabToSel(page, sel) {
-  for (let n = 1; n <= 60; n++) {
-    await page.keyboard.press("Tab");
-    if (await page.evaluate((q) => document.activeElement?.matches(q) === true, sel)) return n;
-  }
-  throw new Echec(`Tab : « ${sel} » n'a pas pris le focus en 60 essais`);
 }
 
 async function s5(ctx0) {
@@ -696,7 +685,7 @@ async function s5(ctx0) {
   // flèches, Entrée : « C … » ; Maj+Entrée : l'origine au curseur.
   await useTool(page, "doigt", "line");
   await waitAttr(page, "data-tool", "line");
-  const tabs = await tabToSel(page, POINT);
+  const tabs = await tabTo(page, "Point", POINT);
   lire(key("S5.tab"), tabs);
   await page.keyboard.press("Enter");
   await frames(page);

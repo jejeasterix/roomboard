@@ -20,7 +20,7 @@ import {
   type PageView,
 } from "./core/api";
 import { pageFrame } from "./engine/page";
-import { axesLevel, axesOf } from "./engine/repere";
+import { axesLevel, axesOf, nearestNode } from "./engine/repere";
 
 export type GridChoice = GridKind | "none" | "other";
 
@@ -393,8 +393,7 @@ export function withTemplate(d: GridDraft, t: GridTemplate, s: GridScale): GridD
   const spacing = clampSpacing(t.mm * s.perMm);
   // OG73 (D31) : origine du Repère au centre du cadre, posée sur le nœud le plus proche du niveau de tête.
   const head = d.base?.levels[0];
-  const node = (c: number, o: number): number => o + Math.round((c - o) / spacing) * spacing;
-  const axes = t.axes ? ([node(s.width / 2, head?.originX ?? 0), node(s.height / 2, head?.originY ?? 0)] as const) : null;
+  const axes = t.axes ? ([nearestNode(s.width / 2, head?.originX ?? 0, spacing), nearestNode(s.height / 2, head?.originY ?? 0, spacing)] as const) : null;
   return { ...k, kind: t.kind, spacing, spacingY: spacing, square: true, kindSet: true, sub: t.sub, color: t.color, lineWidth: DEFAULT_GRID_LINE_WIDTH, axes };
 }
 

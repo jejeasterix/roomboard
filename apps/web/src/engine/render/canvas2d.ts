@@ -575,7 +575,8 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const [, el] of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
-    this.paintAxesOf(ctx, page, false, camera, this.sx, visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame));
+    const axesRect = visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame);
+    this.paintAxesOf(ctx, page, false, camera, this.sx, axesRect);
     const linked: string[] = [];
     const copyable: string[] = [];
     for (const [id, el] of views) {
@@ -585,7 +586,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     this.paintOverlayContent(ctx, overlay);
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
-    this.paintAxesOf(ctx, page, true, camera, this.sx, visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame));
+    this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
     this.paintLinkBadges(ctx, linked, camera);
     this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
