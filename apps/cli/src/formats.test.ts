@@ -7,6 +7,14 @@ import { asideReasonOf, extOf, FORMAT_LOTS, formatRows, LEFT_ASIDE, leftAsideRea
 const HANDLER_IDS = new Set(["roomboard", "rbitem", "rbpack", "pdf", "iwb", "ubz", "notebook", "olf", "flipchart", "image", "media", "model3d", "model3d-companion", "zip3d", "sheet", "office"]);
 
 describe("FORMAT_LOTS (D9)", () => {
+  it("OH69 (D23) : .docx, .doc, .odt : note `--pdf editable` ; les autres fichiers Office sans elle", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    for (const ext of [".docx", ".doc", ".odt"]) {
+      expect(notes(ext), ext).toContain("--pdf editable");
+      expect(notes(ext), ext).toContain("roomboard-office");
+    }
+    for (const ext of [".pptx", ".ppt", ".odp", ".ods", ".xls", ".xlsx", ".xlsm"]) expect(notes(ext), ext).not.toContain("--pdf editable");
+  });
   it("OG89 (D16) : notes des tableaux : polygone rempli, coins, alignement, portrait", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
     expect(notes(".iwb")).toContain("polygone rempli");
