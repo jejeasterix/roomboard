@@ -293,8 +293,9 @@ describe("TimeWindow (OH14, DA-6)", () => {
     expect(digitsPx(536, 680, 5)).toBe(130);
     expect(digitsPx(100, 100, 5)).toBe(48);
     expect(digitsPx(5000, 5000, 5)).toBe(400);
-    expect(dialPx(416, 560, false)).toBe(230);
-    expect(dialPx(416, 560, true)).toBe(140);
+    // T8 : 32 points de hauteur réservés au coin d'agrandissement (230 − 32, 140 − 32 borné à 120).
+    expect(dialPx(416, 560, false)).toBe(198);
+    expect(dialPx(416, 560, true)).toBe(120);
     expect(dialPx(100, 100, true)).toBe(120);
     const { q, setRect } = setup();
     const before = parseFloat(q<HTMLElement>("[data-time-digits]").style.fontSize);

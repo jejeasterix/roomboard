@@ -41,15 +41,17 @@ const MODES: readonly RadioOption<"real" | "exercise">[] = [
 const ONCE: ReadonlySet<TimeCommand["type"]> = new Set(["start", "toggle", "reset", "watch-toggle", "lap", "watch-reset", "clock-random"]);
 const NUMBERS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
+/** T8 : hauteur prise en plus au contenu par la place réservée au coin d'agrandissement (48 au lieu de 16 en bas). */
+const CORNER_RESERVE = 32;
 /** Taille du temps (points de police, entiers) selon la place libre : 48 à 400. */
 export function digitsPx(w: number, h: number, chars: number): number {
   const byWidth = (w - 144) / (chars * 0.6);
-  const byHeight = h - 430;
+  const byHeight = h - 430 - CORNER_RESERVE;
   return Math.max(48, Math.min(400, Math.floor(Math.min(byWidth, byHeight))));
 }
 /** Côté du cadran (points entiers) ; plus petit quand les chiffres l'accompagnent. */
 export function dialPx(w: number, h: number, withDigits: boolean): number {
-  return Math.max(120, Math.floor(Math.min(w - 48, h - (withDigits ? 420 : 330))));
+  return Math.max(120, Math.floor(Math.min(w - 48, h - (withDigits ? 420 : 330) - CORNER_RESERVE)));
 }
 
 const keyOf = (e: KeyboardEvent): KeyLike => ({
