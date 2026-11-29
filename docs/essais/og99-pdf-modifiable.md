@@ -39,8 +39,8 @@ Les avis sont des boîtes du navigateur (`alert`, H1-2) : aucune capture ne les 
 ## Tailles
 
 - Worker d'extraction et pdf.js qu'il embarque (`assets/pdf-objects-worker*`) : 34690 o.
-- Module Wasm principal : 1601664 o (avant OG99 : 1 451 919 o ; plafond 1 572 864 o).
-- Module formats : 2802323 o (avant OG99 : 2 795 715 o ; plafond 3 145 728 o).
+- Module Wasm principal : 1 459 713 o, relevé par verifier.sh sur la tête intégrée (identique à main, aucun Rust changé ; 1 451 919 o au brief, avant les fusions récentes de main ; plafond 1 572 864 o, marge 113 151 o). Le 1 601 664 o qu'a d'abord écrit l'essai venait d'un module copié avant son passage par wasm-opt : chiffre faux, remplacé.
+- Module formats : 2 807 294 o, relevé par verifier.sh (identique à main ; 2 795 715 o au brief ; plafond 3 145 728 o).
 
 ## Corpus d'OG58 (LibreOffice)
 
