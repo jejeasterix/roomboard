@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { COVER_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -237,5 +237,11 @@ describe("OG33 lot 2b : rotation au clavier", () => {
       ["magnifier", "Outils", "Loupe", "Alt+L"],
     ]);
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
+  });
+  it("OH13 : COVER_GESTURES : chaque ligne a un geste au doigt et une touche, ids uniques, aucun mot technique", () => {
+    expect(COVER_GESTURES.length).toBe(13);
+    for (const g of COVER_GESTURES) expect(g.touch.length > 0 && g.keys.length > 0).toBe(true);
+    expect(new Set(COVER_GESTURES.map((g) => g.id)).size).toBe(COVER_GESTURES.length);
+    expect(COVER_GESTURES.some((g) => /overlay|widget|objet|calque/i.test(`${g.label} ${g.touch}`))).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { INSTRUMENT_GESTURES, SHORTCUTS } from "./shortcuts";
+import { COVER_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -21,8 +21,8 @@ describe("HelpPanel", () => {
     const rows = [...container.querySelectorAll("[data-shortcut-id]")].map((r) => r.getAttribute("data-shortcut-id"));
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
-    // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table.
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments"]);
+    // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table ; OH13 : puis « Rideau, projecteur et loupe ».
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Rideau, projecteur et loupe"]);
   });
   it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -52,5 +52,14 @@ describe("HelpPanel", () => {
     expect(/--rb-btn-s:\s*(\d+)px/.exec(css)?.[1]).toBe("44");
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     expect(container.querySelector("button[data-help-close]")!.classList.contains("rb-help-close")).toBe(true);
+  });
+  it("OH13 (#34) : section « Rideau, projecteur et loupe », doigt puis clavier, après « Instruments »", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const groups = [...document.querySelectorAll<HTMLElement>(".rb-help-group")].map((g) => g.dataset["group"] ?? "");
+    expect(groups.indexOf("Rideau, projecteur et loupe")).toBe(groups.indexOf("Instruments") + 1);
+    const sec = document.querySelector('[data-group="Rideau, projecteur et loupe"]')!;
+    expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(COVER_GESTURES.length);
+    expect(sec.textContent).toContain("Glisser une poignée violette");
+    expect(sec.textContent).toContain("Pincer dedans à deux doigts");
   });
 });
