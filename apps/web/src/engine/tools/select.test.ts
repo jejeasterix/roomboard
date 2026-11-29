@@ -1019,3 +1019,151 @@ describe("OG73 copier en glissant", () => {
     expect(dups).toEqual([[[a], 100, 0, true]]);
   });
 });
+
+describe("OG73 axe (D23, D24, D25)", () => {
+  type Reflected = readonly [readonly string[], unknown];
+  const key = (k: string, shiftKey = false) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey, altKey: false, isComposing: false, target: null });
+  /** Grille de carreaux 40 (visible ou non), un rectangle (100, 100)-(150, 150), `reflect` simulé qui note ses appels. */
+  function axisSetup(opts: { zoom?: number; pointer?: string; visible?: boolean } = {}) {
+    const zoom = opts.zoom ?? 1;
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    doc.apply({
+      type: "SetGrid", page,
+      grid: { visible: opts.visible ?? true, snap: false, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }] },
+    });
+    const reflected: Reflected[] = [];
+    const runs: Command[] = [];
+    const hud: { shown: unknown[]; hidden: number } = { shown: [], hidden: 0 };
+    let pointer = opts.pointer ?? "touch";
+    const ctx: ToolContext = {
+      doc,
+      page: () => page,
+      camera: () => ({ zoom, tx: 0, ty: 0 }),
+      run: (cmd) => {
+        runs.push(cmd);
+        return doc.apply(cmd);
+      },
+      pointerType: () => pointer,
+      requestFrame: () => {},
+      reflect: (ids, axis) => {
+        reflected.push([[...ids], axis]);
+        return true;
+      },
+    };
+    const tool = createSelectTool(ctx, undefined, { show: (s) => void hud.shown.push(s), hide: () => void hud.hidden++ });
+    const a = doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 150, y1: 150, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    return { doc, tool, a, reflected, runs, hud, setPointer: (p: string) => { pointer = p; } };
+  }
+
+  it("OG73 axe : mirrorMode : vrai avec une sélection et une grille ; faux sans sélection ; faux grille invisible", () => {
+    const s = axisSetup();
+    expect(s.tool.mirrorMode?.(true)).toBe(false);
+    expect(s.tool.mirroring?.()).toBe(false);
+    s.tool.setSelection([s.a]);
+    expect(s.tool.mirrorMode?.(true)).toBe(true);
+    expect(s.tool.mirroring?.()).toBe(true);
+    expect(s.hud.shown).toHaveLength(1);
+    expect((s.hud.shown[0] as { label: { text: string } }).label.text).toBe("Touchez une ligne de la grille");
+    expect((s.hud.shown[0] as { at: unknown }).at).toBeNull();
+    const hidden = axisSetup({ visible: false });
+    hidden.tool.setSelection([hidden.a]);
+    expect(hidden.tool.mirrorMode?.(true)).toBe(false);
+    expect(hidden.tool.mirroring?.()).toBe(false);
+  });
+
+  it("OG73 axe : doigt à 18 px d'une verticale sur une rangée médiane : axe x, fantôme miroir, rien d'écrit avant le relâché", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // Rangée médiane (y = 140, à 20 px des horizontales 120 et 160) ; x = 298 : 18 px de la verticale 280.
+    s.tool.begin(1, [at(298, 140)]);
+    s.tool.extend(1, [at(298, 140)], []);
+    const o = s.tool.live().overlay;
+    expect(o?.ghosts).toEqual([{ id: s.a, matrix: [-1, 0, 0, 1, 560, 0] }]);
+    const axis = o?.axis ?? [];
+    expect(axis[0]).toBe(280);
+    expect(axis[2]).toBe(280);
+    expect(axis[1] ?? 0).toBeLessThan(100);
+    expect(axis[3] ?? 0).toBeGreaterThan(150);
+    expect(o?.frame).not.toBeNull();
+    // L'original reste peint ; la sélection est gardée ; rien n'est écrit.
+    expect(s.tool.live().hidden.size).toBe(0);
+    expect(s.tool.selection()).toEqual([s.a]);
+    expect(s.reflected).toEqual([]);
+    expect(s.runs).toEqual([]);
+  });
+
+  it("OG73 axe : relâché sur la ligne : reflect(sel, { dir: \"v\", x }) une fois, mode fermé", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // Un toucher sur la sélection vise aussi la ligne la plus proche (D23) : (118, 140) est à 2 px de la verticale 120.
+    s.tool.begin(1, [at(118, 140)]);
+    s.tool.close(1, "end");
+    expect(s.reflected).toEqual([[[s.a], { dir: "v", x: 120 }]]);
+    expect(s.tool.mirroring?.()).toBe(false);
+    expect(s.hud.hidden).toBeGreaterThan(0);
+    expect(s.tool.live().overlay?.axis).toBeUndefined();
+    expect(s.runs).toEqual([]);
+  });
+
+  it("OG73 axe : toucher loin de toute ligne (souris, 13 px) : rien d'écrit, le mode reste", () => {
+    const s = axisSetup({ pointer: "mouse" });
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // (293, 133) : 13 px de la verticale 280 et de l'horizontale 120 ; portée de la souris : 12 px.
+    s.tool.begin(1, [at(293, 133)]);
+    expect(s.tool.live().overlay?.axis).toBeUndefined();
+    s.tool.close(1, "end");
+    expect(s.reflected).toEqual([]);
+    expect(s.tool.mirroring?.()).toBe(true);
+    expect(s.tool.selection()).toEqual([s.a]);
+    // Au doigt, la même distance est dans la portée (24 px).
+    s.setPointer("touch");
+    s.tool.begin(2, [at(293, 133)]);
+    s.tool.close(2, "end");
+    expect(s.reflected).toEqual([[[s.a], { dir: "v", x: 280 }]]);
+  });
+
+  it("OG73 axe : clavier : ← ← puis Entrée : axe deux lignes à gauche du bord droit ; Échap : sort sans écrire", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // Bord droit : la verticale 160 ; ← : 120, ← : 80.
+    expect(s.tool.mirrorKey?.(key("ArrowLeft"))).toBe(true);
+    expect(s.tool.live().overlay?.axis?.[0]).toBe(120);
+    expect(s.tool.mirrorKey?.(key("ArrowLeft"))).toBe(true);
+    expect(s.tool.mirrorKey?.(key("a"))).toBe(false);
+    expect(s.reflected).toEqual([]);
+    expect(s.tool.mirrorKey?.(key("Enter"))).toBe(true);
+    expect(s.reflected).toEqual([[[s.a], { dir: "v", x: 80 }]]);
+    expect(s.tool.mirroring?.()).toBe(false);
+    // Maj : cinq lignes ; ↓ part du bord bas.
+    s.tool.mirrorMode?.(true);
+    expect(s.tool.mirrorKey?.(key("ArrowDown", true))).toBe(true);
+    expect(s.tool.live().overlay?.axis?.[1]).toBe(360);
+    expect(s.tool.mirrorKey?.(key("Escape"))).toBe(true);
+    expect(s.tool.mirroring?.()).toBe(false);
+    expect(s.reflected).toHaveLength(1);
+    expect(s.tool.selection()).toEqual([s.a]);
+  });
+
+  it("OG73 axe : changement d'outil (leave) : sort", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    s.tool.begin(1, [at(298, 140)]);
+    s.tool.leave?.("tool");
+    expect(s.tool.mirroring?.()).toBe(false);
+    expect(s.hud.hidden).toBeGreaterThan(0);
+    expect(s.tool.live().overlay?.axis).toBeUndefined();
+    s.tool.close(1, "end");
+    expect(s.reflected).toEqual([]);
+    // mirrorMode(false) sort aussi.
+    s.tool.setSelection([s.a]);
+    expect(s.tool.mirrorMode?.(true)).toBe(true);
+    expect(s.tool.mirrorMode?.(false)).toBe(true);
+    expect(s.tool.mirroring?.()).toBe(false);
+  });
+});

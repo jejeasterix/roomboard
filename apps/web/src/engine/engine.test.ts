@@ -2368,10 +2368,12 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
+    let selectCtx: ToolContext | null = null;
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
       select: (ctx) => {
+        selectCtx = ctx;
         select = createSelectTool(ctx);
         return select;
       },
@@ -2415,8 +2417,112 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       const ids = doc.elementIds(page);
       return { seeds, id: ids[ids.length - 1] ?? "" };
     };
-    return { doc, frames, renderer, engine, page, addRect, sel, colorOf, lookOf, drawRect };
+    /** OG73 (D22) : contexte remis à l'outil Sélection (`ctx.reflect`). */
+    const toolCtx = (): ToolContext => {
+      if (!selectCtx) throw new Error("contexte de la Sélection absent");
+      return selectCtx;
+    };
+    return { doc, frames, renderer, engine, page, addRect, sel, colorOf, lookOf, drawRect, toolCtx };
   }
+
+  describe("OG73 symétrique (D21, D22, D26)", () => {
+    const squares = (visible = true) => ({
+      visible,
+      snap: false,
+      above: false,
+      levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }],
+    });
+    const transformOf = (doc: ReturnType<typeof fakeCore.blank>, id: string): readonly number[] =>
+      (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
+    const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+
+    it("OG73 symétrique : reflect d'un rectangle par x = 300 : une copie miroir, choisie, une étape (undo retire la copie)", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      const before = doc.bounds([a])!;
+      expect(toolCtx().reflect?.([a], { dir: "v", x: 300 })).toBe(true);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      const copy = ids.find((id) => id !== a) ?? "";
+      expect(engine.state().selection).toEqual([copy]);
+      const after = doc.bounds([copy])!;
+      near(after.x0, 600 - before.x1);
+      near(after.x1, 600 - before.x0);
+      near(after.y0, before.y0);
+      near(after.y1, before.y1);
+      // Une forme prend la matrice de réflexion entière (D21) : elle est inversée, pas seulement déplacée.
+      expect(transformOf(doc, copy)[0] ?? 0).toBeLessThan(0);
+      // L'original ne bouge pas.
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+      expect(doc.element(copy)).toBeNull();
+    });
+
+    it("OG73 symétrique : tableau et rectangle choisis à rebours de la pile : le tableau n'est pas inversé, seule sa place suit", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const rect = addRect();
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+      // Sélection à rebours de la pile : l'appariement des copies se fait par rang dans la pile, pas dans la sélection.
+      sel().setSelection([table, rect]);
+      const tb = doc.bounds([table])!;
+      const rb = doc.bounds([rect])!;
+      expect(toolCtx().reflect?.([table, rect], { dir: "v", x: 400 })).toBe(true);
+      const copies = engine.state().selection;
+      expect(copies).toHaveLength(2);
+      const tCopy = copies.find((id) => doc.element(id)?.kind === "table") ?? "";
+      const rCopy = copies.find((id) => doc.element(id)?.kind === "shape") ?? "";
+      const tAfter = doc.bounds([tCopy])!;
+      near(tAfter.x0, 800 - tb.x1);
+      near(tAfter.x1, 800 - tb.x0);
+      near(tAfter.y0, tb.y0);
+      expect(transformOf(doc, tCopy)[0] ?? 1).toBeGreaterThan(0);
+      const rAfter = doc.bounds([rCopy])!;
+      near(rAfter.x0, 800 - rb.x1);
+      near(rAfter.x1, 800 - rb.x0);
+      expect(transformOf(doc, rCopy)[0] ?? 0).toBeLessThan(0);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([rect, table]);
+    });
+
+    it("OG73 symétrique : setSelectionHidden(true) : opacité 0, une étape ; selectionHidden vrai ; (false) : look absent", () => {
+      const { engine, addRect, sel, lookOf } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      expect(engine.state().selectionHidden).toBe(false);
+      expect(engine.setSelectionHidden(true)).toBe(true);
+      expect(lookOf(a)?.opacity).toBe(0);
+      expect(engine.state().selectionHidden).toBe(true);
+      engine.undo();
+      expect(lookOf(a)?.opacity).toBeUndefined();
+      engine.redo();
+      expect(lookOf(a)?.opacity).toBe(0);
+      expect(engine.setSelectionHidden(false)).toBe(true);
+      expect(lookOf(a)?.opacity).toBeUndefined();
+      expect(engine.state().selectionHidden).toBe(false);
+    });
+
+    it("OG73 symétrique : état : mirrorable faux grille invisible ; hideable faux avec un tableau", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      expect(engine.state().mirrorable).toBe(false);
+      expect(engine.state().hideable).toBe(false);
+      sel().setSelection([a]);
+      expect(engine.state().mirrorable).toBe(false);
+      expect(engine.state().hideable).toBe(true);
+      engine.run({ type: "SetGrid", page, grid: squares(true) });
+      sel().setSelection([a]);
+      expect(engine.state().mirrorable).toBe(true);
+      engine.run({ type: "SetGrid", page, grid: squares(false) });
+      sel().setSelection([a]);
+      expect(engine.state().mirrorable).toBe(false);
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 300, cols: 1, rows: 1, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+      sel().setSelection([a, table]);
+      expect(engine.state().hideable).toBe(false);
+      expect(engine.state().mirroring).toBe(false);
+    });
+  });
 
   it("setItemStyle : une étape sur la sélection, et style courant", () => {
     const { engine, doc, addRect, sel, colorOf } = styleSetup();

@@ -389,7 +389,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx)),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);

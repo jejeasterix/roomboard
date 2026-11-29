@@ -935,6 +935,19 @@ export class Canvas2DRenderer implements Renderer {
     this.paintLineChrome(ctx, o, px);
     // OG71 (D22) : anneau, pastille témoin, halo et élastique du Tracé, au-dessus du chrome des lignes.
     if (o.trace) paintTrace(ctx, o.trace, zoom);
+    if (o.axis) {
+      // OG73 (D23) : ligne de l'axe en mode Axe, trait plein de 2 px écran.
+      const [x0, y0, x1, y1] = o.axis;
+      ctx.save();
+      ctx.strokeStyle = TRACE_RING_COLOR;
+      ctx.lineWidth = 2 * px;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points

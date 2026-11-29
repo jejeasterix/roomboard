@@ -11,11 +11,12 @@ import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scro
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
-import type { ArrangeHow } from "../core/arrange";
+import { mirrorPlan, type ArrangeHow, type MirrorAxis } from "../core/arrange";
+import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
-import { elbowedOf, type LookPatch } from "../core/look";
+import { elbowedOf, opacityOf, type LookPatch } from "../core/look";
 import { isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
@@ -37,6 +38,9 @@ import type { ModelCamera } from "./render/model-frames";
 import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
+
+/** OG73 (D26) : genres que « Cacher » ne prend pas (tableau, média, objet 3D). */
+const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
 
 export interface EngineState {
   readonly tool: ToolChoice;
@@ -92,6 +96,14 @@ export interface EngineState {
   readonly error: string | null;
   /** OG69 (G5) : aimant de la grille de la page montrée (`grid.snap`) ; absent : page sans grille. */
   readonly magnet?: boolean;
+  /** OG73 (D24) : « Symétrique » permis : sélection non vide et grille visible à lignes candidates. */
+  readonly mirrorable?: boolean;
+  /** OG73 (D26) : « Cacher » permis : sélection non vide, sans tableau, média ni objet 3D. */
+  readonly hideable?: boolean;
+  /** OG73 (D26) : tout ce qui est choisi est caché (opacité 0) : le bouton dit « Montrer ». */
+  readonly selectionHidden?: boolean;
+  /** OG73 (D23) : mode Axe ouvert. */
+  readonly mirroring?: boolean;
 }
 
 /** Molette en px CSS relatifs à la zone de dessin (deltas déjà ramenés en px par la page). */
@@ -321,6 +333,10 @@ export interface Engine {
   /** OG23 (T11) : pose ou retire « Glisser une copie » sur la sélection (un SetStyle, une étape), hors style courant ;
    *  faux sans sélection ou si le cœur refuse. */
   setDragCopy(on: boolean): boolean;
+  /** OG73 (D23) : ouvre le mode Axe (fermé) ou le ferme (ouvert) ; faux si rien n'a changé. */
+  mirrorSelection(): boolean;
+  /** OG73 (D26) : « Cacher » (opacité 0) ou « Montrer » (100, champ retiré) sur la sélection, une étape ; faux sans sélection. */
+  setSelectionHidden(hidden: boolean): boolean;
   /** OG23 : Aligner, Répartir, Retourner, Tourner la sélection (groupes entiers) ; vrai si le document a changé. */
   arrange(how: ArrangeHow): boolean;
   /** OG23 : déplace la sélection de (dx, dy) unités de scène ; faux sans sélection. */
@@ -724,6 +740,10 @@ export function createEngine(deps: EngineDeps): Engine {
       version: doc.version(),
       error,
       ...(pageView?.grid ? { magnet: pageView.grid.snap } : {}),
+      mirrorable: sel.length > 0 && hasAxisLines(pageView?.grid ?? null),
+      hideable: sel.length > 0 && sel.every((id) => !UNHIDEABLE.has(doc.element(id)?.kind ?? "")),
+      selectionHidden: sel.length > 0 && sel.every((id) => opacityOf((doc.element(id) as { look?: Parameters<typeof opacityOf>[0] } | null)?.look) === 0),
+      mirroring: selectTool.mirroring?.() === true,
     };
   }
 
@@ -986,6 +1006,26 @@ export function createEngine(deps: EngineDeps): Engine {
     emit();
   }
 
+  /** OG73 (D22) : copie miroir, une étape, sans Rust. Les copies de l'extrait sont neuves et dans l'ordre de pile :
+   *  appariées par rang aux originaux rangés par `elementIds`, chacune avec sa matrice de `mirrorPlan` (D21 : un texte,
+   *  un tableau, un média ne prennent que la place). */
+  function reflect(ids: readonly string[], axis: MirrorAxis): boolean {
+    const order = doc.elementIds(pageId).filter((id) => ids.includes(id));
+    if (order.length === 0) return false;
+    const plan = mirrorPlan([{ members: mirrorMembers(doc, order) }], axis);
+    const fragment = doc.extract(pageId, order);
+    try {
+      const copies = fragment.elementIds(fragment.pageIds()[0] ?? "");
+      if (copies.length !== order.length) return false;
+      const copyOf = new Map(order.map((id, k) => [id, copies[k] ?? ""]));
+      for (const [id, matrix] of plan) fragment.apply({ type: "Transform", ids: [copyOf.get(id) ?? ""], matrix });
+      const change = engine.insertFragment(fragment, 0, 0);
+      return change !== null && change.ids.length > 0;
+    } finally {
+      fragment.free();
+    }
+  }
+
   const ctx: ToolContext = {
     doc,
     page: () => pageId,
@@ -997,6 +1037,7 @@ export function createEngine(deps: EngineDeps): Engine {
     requestFrame: requestScene,
     stateChanged: () => emit(),
     duplicate: (ids, dx, dy, strip) => engine.duplicate(ids, dx, dy, strip),
+    reflect,
     ctrl: () => ctrlHeld,
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
@@ -1386,6 +1427,17 @@ export function createEngine(deps: EngineDeps): Engine {
       if (sel.length === 0) return false;
       return run({ type: "SetStyle", ids: [...sel], patch: { dragCopy: on } }) !== null;
     },
+    mirrorSelection() {
+      const open = selectTool.mirroring?.() === true;
+      const changed = selectTool.mirrorMode?.(!open) === true;
+      emit();
+      return changed;
+    },
+    setSelectionHidden(hidden) {
+      const ids = selectedBlock();
+      if (ids.length === 0) return false;
+      return run({ type: "SetStyle", ids, patch: { opacity: hidden ? 0 : 100 } }) !== null;
+    },
     restack,
     arrange,
     nudge,
@@ -1444,6 +1496,8 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tool === "trace" && traceTool.key(e)) return true;
       // OG73 (D14) : flèches, Espace et Échap du curseur de case du Pot, avant l'espace de déplacement.
       if (tool === "fill" && fillTool.key(e)) return true;
+      // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
+      if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
       if (isPanKey(e)) {
         spaceHeld = true;
         return true;

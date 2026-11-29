@@ -1,5 +1,6 @@
 /** Contrat des outils de geste (stylo, gomme ; sélection, formes, texte au lot 4) : aperçu sans écriture, une écriture au relâché (D38). */
 import type { CellLook, Change, Command, CoreDocument } from "../../core/api";
+import type { MirrorAxis } from "../../core/arrange";
 import type { Camera } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import type { KeyLike } from "../input/keys";
@@ -45,6 +46,9 @@ export interface ToolContext {
   labelDone?(id: string): void;
   /** OG73 : message court pour l'utilisateur (`#etat`), sans écrire ; absent = sans effet. */
   notice?(message: string): void;
+  /** OG73 (D22) : pose la copie miroir de `ids` par rapport à `axis` (une étape, copie choisie) ; faux sans copie posée ;
+   *  absent : sans effet. */
+  reflect?(ids: readonly string[], axis: MirrorAxis): boolean;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -85,6 +89,12 @@ export interface SelectionTool extends GestureTool {
   prune(): void;
   /** personnalisation-3 : loge la sélection dans la case sous son centre (out : la sort) ; false si rien à faire. */
   placeInCell?(out: boolean): boolean;
+  /** OG73 (D23) : ouvre (vrai) ou ferme le mode Axe ; ouvrir est faux sans sélection ou sans ligne de grille. */
+  mirrorMode?(on: boolean): boolean;
+  /** OG73 : le mode Axe est ouvert. */
+  mirroring?(): boolean;
+  /** OG73 (D25) : touche du mode Axe (flèches, Maj, Entrée, Échap) ; vrai si prise. */
+  mirrorKey?(e: KeyLike): boolean;
 }
 
 /** Outil Tableau (C10a) : cellule active tenue par ids, retirée par prune quand elle disparaît (I1). */
