@@ -8,13 +8,16 @@
 // à sa place à la sortie ; page 2 puis page 1 : aucune requête neuve. --office (S4, hors verifier.sh) : pptxCalibri
 // converti par roomboard-office sans puis avec ROOMBOARD_FONTS. Application construite servie avec la CSP de la coque,
 // Chromium headless, repli (`?fichiers=repli`), heure figée ; toute requête hors de 127.0.0.1 est comptée et coupée.
-// Usage : node scripts/essais/oh1-polices-navigateur.mjs [--office]   Code : 0 réussi, 1 échec, 2 outil absent.
+// --captures --avant <dist> (hors verifier.sh) : captures 2x (deviceScaleFactor 2, 2560 × 1800) dans OUT : apres-iwb.png
+// et bandeau.png (application construite), avant-iwb.png (dist « avant » de scripts/essais/dist-avant.sh, sans les polices
+// livrées : police de repli). Sans l'option, aucune capture n'est écrite et le verdict est celui de toujours.
+// Usage : node scripts/essais/oh1-polices-navigateur.mjs [--office] [--captures --avant <dist>]   Code : 0 réussi, 1 échec, 2 outil absent.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, openSideOf, pageTo, ROOT, serve, stageBox, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
 import { PPTX_BOX_WIDTH_PT, PPTX_FONT_PT, pptxCalibri } from "./fabriques/office.mjs";
@@ -25,6 +28,8 @@ const FIXED = new Date("2026-11-29T08:00:00.000Z");
 const WEB = createRequire(join(ROOT, "apps", "web", "package.json"));
 const { zipSync } = WEB("fflate");
 const FONTS = join(ROOT, "apps", "web", "public", "fonts");
+/** Dossier des captures 2x (D31). */
+const OUT = join(ROOT, "docs", "design", "captures", "imports-polices");
 /** Échelle des .iwb fabriqués : viewbox 960 × 540 → page de 1920 × 1080. */
 const IWB_SCALE = 2;
 const LINE = Object.freeze({
@@ -323,9 +328,54 @@ async function officeScenario(page, tmp) {
   check(after.carlito, "S4 : police du texte nommée Carlito dans le PDF");
 }
 
+/** Captures (--captures) : « avant » = polices.iwb dessiné par la construction sans polices livrées (police de repli). */
+async function before(pw, distAvant) {
+  const server = await serve({ headers: { "Content-Security-Policy": coqueCsp() }, dist: distAvant });
+  const browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
+  try {
+    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, hasTouch: true });
+    const external = [];
+    await context.route("**/*", (route) => {
+      const u = new URL(route.request().url());
+      if (u.hostname === "127.0.0.1") return route.continue();
+      external.push(u.href);
+      return route.abort();
+    });
+    await context.addInitScript(spy);
+    await context.clock.setFixedTime(FIXED);
+    const page = await context.newPage();
+    await foldOptions(page);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?fichiers=repli`);
+    await page.waitForSelector("#stage");
+    await frames(page);
+    await dropFile(page, "#stage", "polices.iwb", iwbPolices(zipSync));
+    await waitDrawn(page, CALIBRI.text);
+    await waitDrawn(page, COMIC.text);
+    await frames(page);
+    await page.waitForTimeout(500);
+    for (const f of [COMIC, CALIBRI]) {
+      const last = (await drawn(page, f.text)).at(-1);
+      console.log(`relevé — avant : ${f.family} dessinée en « ${last.font} » : ${last.width.toFixed(1)} px, faces chargées ${JSON.stringify(last.loaded)}`);
+    }
+    await mkdir(OUT, { recursive: true });
+    await page.screenshot({ path: join(OUT, "avant-iwb.png") });
+    if (external.length > 0) throw new Echec(`avant : requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
 async function main() {
   console.log(`sha ${gitSha()}`);
   const office = process.argv.includes("--office");
+  const captures = process.argv.includes("--captures");
+  const ia = process.argv.indexOf("--avant");
+  const distAvant = ia >= 0 && process.argv[ia + 1] ? resolve(process.argv[ia + 1]) : null;
+  if (captures && (distAvant === null || !existsSync(join(distAvant, "index.html")))) {
+    console.error(`${LABEL} : ÉCHEC — --captures exige --avant <dist> (scripts/essais/dist-avant.sh <dossier>)`);
+    return 1;
+  }
   if (!existsSync(join(DIST, "index.html"))) {
     console.error(`${LABEL} : ÉCHEC — apps/web/dist absent : lancer d'abord pnpm --filter @roomboard/web build`);
     return 1;
@@ -350,7 +400,7 @@ async function main() {
       console.error(`${LABEL} : outil absent — Chromium de Playwright : ${e instanceof Error ? e.message.split("\n")[0] : e}`);
       return 2;
     }
-    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true });
+    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: captures ? 2 : 1, hasTouch: true, acceptDownloads: true });
     const external = [];
     await context.route("**/*", (route) => {
       const u = new URL(route.request().url());
@@ -360,7 +410,18 @@ async function main() {
     });
     await context.addInitScript(spy);
     await context.clock.setFixedTime(FIXED);
-    const page = await scenario(context, base, { tmp });
+    const page = await scenario(context, base, {
+      tmp,
+      onToast: captures
+        ? async (p) => {
+            await frames(p);
+            await mkdir(OUT, { recursive: true });
+            await p.screenshot({ path: join(OUT, "apres-iwb.png") });
+            await p.locator('.rb-toast[data-tone="info"]').screenshot({ path: join(OUT, "bandeau.png") });
+          }
+        : undefined,
+    });
+    if (captures) await before(pw, distAvant);
     if (office) await officeScenario(page, tmp);
     if (external.length > 0) throw new Echec(`requêtes hors de 127.0.0.1 : ${external.join(", ")}`);
     console.log("ok — zéro requête hors de 127.0.0.1 pendant tout l'essai");

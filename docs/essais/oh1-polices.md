@@ -48,3 +48,15 @@ rapport de largeur du PDF (S1). Windows et macOS (WKWebView, H1-7) ne sont pas m
 ## Taille livrée
 
 `du -sb apps/web/public/fonts` : 8 193 185 octets, 26 fichiers TTF et 5 licences (OFL-1.1 seulement).
+
+## Captures
+
+Captures 2x (deviceScaleFactor 2, fenêtre 1280 × 900) dans `docs/design/captures/imports-polices/`, écrites seulement par
+`node scripts/essais/oh1-polices-navigateur.mjs --captures --avant <dist>` (jamais par `verifier.sh`). `<dist>` vient de
+`bash scripts/essais/dist-avant.sh <dossier>` (construction de la base du morceau, sans les polices livrées).
+
+| fichier | taille | contenu |
+|---|---|---|
+| `avant-iwb.png` | 2560 × 1800 | polices.iwb sans polices livrées : Comic Sans MS et Calibri dessinés dans la police de repli (largeurs : 1055,3 et 1002,8 px) |
+| `apres-iwb.png` | 2560 × 1800 | même page avec Comic Relief et Carlito, bandeau en bas à droite |
+| `bandeau.png` | 1120 × 180 | bandeau seul : pastille grise, icône `text`, une ligne par police (dont « Police Calibri absente : remplacée par Carlito, de même largeur. ») |
