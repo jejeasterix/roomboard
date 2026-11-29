@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IDENTITY } from "../engine/camera";
-import { DEFAULT_PREFS, LABEL_END_PAD_PX, labelBeside, padLabel, type PaintPart, type PaintView } from "./model";
+import { DEFAULT_PREFS, LABEL_END_PAD_PX, boxOfShapes, bubbleSpot, padLabel, type PaintPart, type PaintView } from "./model";
 import { PROTRACTOR, markEndRadius } from "./protractor";
 import { RULER, handleOf, thickness } from "./ruler";
 
@@ -29,16 +29,27 @@ describe("Finition visuelle OH45", () => {
     expect(hy - 200 - 10).toBeGreaterThanOrEqual(28 + 7 + 4);
     expect(thickness(scale, 1) - (hy - 200) - 10).toBeGreaterThanOrEqual(10);
   });
-  it("labelBeside : le libellé ne touche jamais la ligne, à tout angle", () => {
-    const w = 40, h = 13, gap = 6;
-    for (let deg = 0; deg < 360; deg += 15) {
-      const dir: [number, number] = [Math.cos((deg * Math.PI) / 180), -Math.sin((deg * Math.PI) / 180)];
-      const [cx, cy] = labelBeside([300, 300], dir, w, h, gap);
-      const dist = Math.abs((cx - 300) * -dir[1] + (cy - 300) * dir[0]);
-      const half = (w / 2) * Math.abs(dir[1]) + (h / 2) * Math.abs(dir[0]);
-      expect(dist).toBeGreaterThanOrEqual(half + gap - 1e-9);
+  it("bubbleSpot : la bulle est hors de la boîte de l'instrument et dans la fenêtre", () => {
+    const win = { x: 0, y: 0, w: 1000, h: 700 };
+    const w = 40, h = 16;
+    const overlap = (c: readonly [number, number], b: { x0: number; y0: number; x1: number; y1: number }) =>
+      c[0] + w / 2 > b.x0 && c[0] - w / 2 < b.x1 && c[1] + h / 2 > b.y0 && c[1] - h / 2 < b.y1;
+    const inside = (c: readonly [number, number]) => c[0] - w / 2 >= 0 && c[0] + w / 2 <= 1000 && c[1] - h / 2 >= 0 && c[1] + h / 2 <= 700;
+    for (const b of [
+      { x0: 300, y0: 100, x1: 700, y1: 300 },
+      { x0: 300, y0: 400, x1: 700, y1: 690 },
+      { x0: 0, y0: 0, x1: 1000, y1: 300 },
+      { x0: 10, y0: 200, x1: 990, y1: 690 },
+    ]) {
+      const c = bubbleSpot(b, w, h, win, 8);
+      expect(overlap(c, b)).toBe(false);
+      expect(inside(c)).toBe(true);
     }
-    expect(labelBeside([0, 0], [1, 0], 40, 13, 6)[1]).toBeLessThan(0);
+    expect(bubbleSpot({ x0: 300, y0: 100, x1: 700, y1: 300 }, w, h, win, 8)[1]).toBeGreaterThan(300);
+    expect(bubbleSpot({ x0: 300, y0: 400, x1: 700, y1: 690 }, w, h, win, 8)[1]).toBeLessThan(400);
+  });
+  it("boxOfShapes : boîte englobante des zones, disques compris", () => {
+    expect(boxOfShapes([{ zone: "body", kind: "poly", pts: [[0, 0], [10, 5]] }, { zone: "rotate", kind: "disc", c: [20, 20], r: 4 }])).toEqual({ x0: 0, y0: 0, x1: 24, y1: 24 });
   });
   it("rapporteur : la marque s'arrête avant les chiffres intérieurs", () => {
     const R = 400;

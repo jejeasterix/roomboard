@@ -256,13 +256,31 @@ export const padLabel = (at: number, len: number, zoom: number): number => {
   return Math.min(len - pad, Math.max(pad, at));
 };
 
-/** Centre (px d'écran) d'un libellé de w×h posé à côté d'une ligne de direction `dir` passant par `m` : du côté haut
- *  (à droite si la ligne est verticale), à `gap` px du trait quel que soit l'angle. */
-export function labelBeside(m: Pt, dir: Pt, w: number, h: number, gap: number): Pt {
-  const len = Math.hypot(dir[0], dir[1]) || 1;
-  let nx = -dir[1] / len;
-  let ny = dir[0] / len;
-  if (ny > 1e-9 || (Math.abs(ny) <= 1e-9 && nx < 0)) { nx = -nx; ny = -ny; }
-  const d = (w / 2) * Math.abs(nx) + (h / 2) * Math.abs(ny) + gap;
-  return [m[0] + nx * d, m[1] + ny * d];
+export interface Box { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+
+/** Boîte englobante (mêmes unités que les formes) des zones d'un instrument. */
+export function boxOfShapes(shapes: readonly HitShape[]): Box {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x: number, y: number): void => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const s of shapes) {
+    if (s.kind === "poly") for (const [x, y] of s.pts) add(x, y);
+    else { add(s.c[0] - s.r, s.c[1] - s.r); add(s.c[0] + s.r, s.c[1] + s.r); }
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** Centre (px d'écran) d'une bulle de mesure de w×h posée hors de la boîte `box` de l'instrument, à `gap` px : dessous
+ *  d'abord (les graduations sont du côté haut au départ), sinon dessus, à droite, à gauche ; toujours dans `win`. */
+export function bubbleSpot(box: Box, w: number, h: number, win: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, gap: number): Pt {
+  const cl = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+  const cx = cl((box.x0 + box.x1) / 2, win.x + w / 2, win.x + win.w - w / 2);
+  const cy = cl((box.y0 + box.y1) / 2, win.y + h / 2, win.y + win.h - h / 2);
+  const fits = ([x, y]: Pt): boolean => x - w / 2 >= win.x && x + w / 2 <= win.x + win.w && y - h / 2 >= win.y && y + h / 2 <= win.y + win.h;
+  const spots: Pt[] = [
+    [cx, box.y1 + gap + h / 2],
+    [cx, box.y0 - gap - h / 2],
+    [box.x1 + gap + w / 2, cy],
+    [box.x0 - gap - w / 2, cy],
+  ];
+  return spots.find(fits) ?? spots[0]!;
 }

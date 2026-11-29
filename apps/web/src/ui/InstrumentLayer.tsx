@@ -19,10 +19,10 @@ import { lineWidthPx } from "../engine/render/grid-paint";
 import { latticeOf, step as gridStep, type Dir } from "../engine/tools/grid-walk";
 import { magnetOn, magnetPoint } from "../engine/tools/magnet";
 import type { ToolContext } from "../engine/tools/tool";
-import { arcOfSweep, pencilOf, sweepStep } from "../instruments/compass";
+import { arcOfSweep, sweepStep } from "../instruments/compass";
 import { defOf } from "../instruments/kinds";
 import {
-  GUIDE_REACH_IN_PX, GUIDE_REACH_OUT_PX, arcWorld, dragInstrument, labelBeside, nearestEdge, normDeg, projectOn, screenPath, twoFinger, zoneAt,
+  GUIDE_REACH_IN_PX, GUIDE_REACH_OUT_PX, arcWorld, dragInstrument, boxOfShapes, bubbleSpot, nearestEdge, normDeg, projectOn, screenPath, twoFinger, zoneAt,
   type DragCtx, type Geo, type HitShape, type Instrument, type MeasureUnit, type PaintPart, type PaintView, type Pt, type Zone,
 } from "../instruments/model";
 import type { InstrumentStore } from "../instruments/store";
@@ -31,6 +31,8 @@ import { scaleOf } from "../instruments/units";
 
 const BUBBLE_CHAR_PX = 8;
 const BUBBLE_H_PX = 16;
+// Les graduations et les chiffres dépassent les zones de prise : marge ajoutée à la boîte avant de poser la bulle.
+const BUBBLE_MARGIN_PX = 44;
 import { startPointerGesture } from "./pointer-gesture";
 
 export type InstrumentEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "wheel" | "setStrokeGuide" | "commitTrace" | "traceStyle" | "traceBlocked">;
@@ -410,14 +412,15 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
             const bubble = () => {
               const i = inst();
               if (i === null || props.store().chosen() !== id) return null;
-              const [x, y] = worldToScreen(cam(), i.x, i.y);
               const text = defOf(i.kind).measure(i, geoOf(i).scale, holds.get(id)?.zone ?? null);
-              if (i.kind === "compass") {
-                const [px, py] = worldToScreen(cam(), ...pencilOf(i));
-                const [bx, by] = labelBeside([(x + px) / 2, (y + py) / 2], [px - x, py - y], BUBBLE_CHAR_PX * text.length, BUBBLE_H_PX, 8);
-                return { x: bx, y: by, text, middle: true };
-              }
-              return { x: x + 16, y: y - 24, text, middle: false };
+              const bx = boxOfShapes(defOf(i.kind).hitShapes(i, geoOf(i)));
+              const [ax, ay] = worldToScreen(cam(), bx.x0, bx.y0);
+              const [cx, cy] = worldToScreen(cam(), bx.x1, bx.y1);
+              const [x, y] = bubbleSpot(
+                { x0: Math.min(ax, cx) - BUBBLE_MARGIN_PX, y0: Math.min(ay, cy) - BUBBLE_MARGIN_PX, x1: Math.max(ax, cx) + BUBBLE_MARGIN_PX, y1: Math.max(ay, cy) + BUBBLE_MARGIN_PX },
+                BUBBLE_CHAR_PX * text.length, BUBBLE_H_PX, box(), 6,
+              );
+              return { x, y, text };
             };
             const wire = (g: SVGGElement): void => {
               g.addEventListener("keydown", (e) => onKey(id, e));
@@ -452,7 +455,7 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
                 </Index>
                 <Show when={bubble()}>
                   {(b) => (
-                    <text class="rb-instrument-bubble" data-instrument-bubble x={b().x} y={b().y} text-anchor={b().middle ? "middle" : undefined} dominant-baseline={b().middle ? "central" : undefined} pointer-events="none">
+                    <text class="rb-instrument-bubble" data-instrument-bubble x={b().x} y={b().y} text-anchor="middle" dominant-baseline="central" pointer-events="none">
                       {b().text}
                     </text>
                   )}
