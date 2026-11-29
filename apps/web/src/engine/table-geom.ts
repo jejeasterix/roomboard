@@ -322,10 +322,13 @@ export function cellTextFrame(t: TableData, cell: Cell, textHeight: number): Cel
   return { x: box.x, y: box.y + dy, w: box.w, h: box.h - dy, ha: look.ha };
 }
 
-/** Hauteur exigée par les segments `spans` (C7b, R17) dans une colonne de `colWidth` (T5, B1) : marge haute + lignes du
- *  dessin + TABLE_PADDING en bas (OH67, T13 : la marge haute compte une fois, la marge du bas reste TABLE_PADDING). */
+/** Hauteur exigée par les segments `spans` (C7b, R17) dans une colonne de `colWidth` (T5, B1) : lignes du dessin + deux
+ *  marges. OH67 (T13) : + max(2 × TABLE_PADDING, marge haute) ; la marge haute prend d'abord sur celle du bas, jamais
+ *  moins qu'aujourd'hui. Mesuré sur le corpus (docs/essais/oh67-tableaux-pdf.md) : une ligne de Writer (60,63 unités,
+ *  texte de 35,48, marge haute 16,09) exige 60,44 ; « marge haute + texte + TABLE_PADDING » exigerait 68,4 et la ferait
+ *  grandir à la première saisie. */
 export function cellHeight(spans: readonly TextSpan[], size: number, colWidth: number, measure: Measure, inset: CellInset = NO_INSET): number {
-  return richBoxHeight(layoutRich(spans, { size }, innerWidth(colWidth, inset.left), measure)) + inset.top + TABLE_PADDING;
+  return richBoxHeight(layoutRich(spans, { size }, innerWidth(colWidth, inset.left), measure)) + Math.max(2 * TABLE_PADDING, inset.top);
 }
 
 /** Hauteur exigée de chaque ligne aux largeurs `colWidths` (Uniformiser T11, import F21) ; cellule vide : une ligne de
