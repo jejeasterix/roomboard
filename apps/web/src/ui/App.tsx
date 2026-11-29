@@ -9,7 +9,10 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, gridKey, instrumentKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, gridKey, instrumentKey } from "../engine/input/keys";
+import { CalculatorLayer } from "./CalculatorLayer";
+import { placeCalculation } from "../calculator/place";
+import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
 import { InstrumentBar } from "./InstrumentBar";
 import { InstrumentLayer } from "./InstrumentLayer";
@@ -25,6 +28,7 @@ import { createDeviceSettings, type DeviceSettings } from "../device-settings";
 import type { PdfChoice } from "../app/pdf-choice";
 import { createProfileActions } from "../app/profile-actions";
 import { createLocalToolbarHost, type ToolbarHost } from "../app/toolbar-host";
+import type { Point } from "../platform/files";
 import type { AnnotationControl, AnnotationState, PointerMode } from "../platform/annotation-port";
 import type { TabSession, Workspace } from "../app/workspace";
 import type { EngineState } from "../engine/engine";
@@ -106,6 +110,8 @@ export interface AppProps {
   readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
+  /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
+  readonly calculator?: Calculator;
 }
 
 type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools";
@@ -276,6 +282,9 @@ export function App(props: AppProps): JSX.Element {
   /** Repli du panneau d'options : réglages d'appareil, ou mémoire seule quand l'hôte n'en fournit pas. */
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
+  /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
+  const [calcOpen, setCalcOpen] = createSignal(false);
+  let calcPlaces = new WeakMap<object, Point>();
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
@@ -553,6 +562,9 @@ export function App(props: AppProps): JSX.Element {
       instrument: (kind) => {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
+      calculator: () => {
+        if (!annotating()) leaveEditor(() => setCalcOpen((o) => !o));
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -640,6 +652,12 @@ export function App(props: AppProps): JSX.Element {
       if (inst !== null) {
         e.preventDefault();
         if (!e.repeat) host.runAction(inst);
+        return;
+      }
+      // OH46 (#21) : N ouvre ou ferme la calculatrice (lettre seule, hors champ, hors annotation).
+      if (!annotating() && calculatorKey(key)) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("calculator");
         return;
       }
       const action = annotating() ? null : appShortcut(key);
@@ -900,6 +918,21 @@ export function App(props: AppProps): JSX.Element {
               mount={props.stages}
               obstacles={() => [...islands(), ...popoverRects()]}
               notify={(text) => showToast({ text })}
+            />
+          </Show>
+          {/* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; pose un texte ordinaire sur la page ; aucune en annotation. */}
+          <Show when={!annotating() && calcOpen() && props.calculator !== undefined}>
+            <CalculatorLayer
+              calculator={props.calculator!}
+              mount={props.stages}
+              start={calcPlaces.get(board()) ?? null}
+              moved={(p) => calcPlaces.set(board(), p)}
+              place={(text, at) => placeCalculation(board(), text, at) !== null}
+              close={(refocus) => {
+                setCalcOpen(false);
+                calcPlaces = new WeakMap();
+                if (refocus) focusStage(props.stages);
+              }}
             />
           </Show>
           </>
