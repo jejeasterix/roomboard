@@ -681,6 +681,7 @@ pub(crate) fn read_image<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform, 
         return None;
     }
     let transform = out_transform(e.get(txn, "transform"))?;
+    // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
     let asset = out_string(e.get(txn, "asset")).filter(|a| is_asset_id(a))?;
     let w = out_f64(e.get(txn, "w")).filter(|v| finite_positive(*v))?;
     let h = out_f64(e.get(txn, "h")).filter(|v| finite_positive(*v))?;
@@ -742,6 +743,7 @@ pub(crate) struct RawBackdrop {
 pub(crate) fn read_backdrop<T: ReadTxn>(txn: &T, page: &MapRef) -> Option<RawBackdrop> {
     Some(match page.get(txn, "backdrop")? {
         Out::YMap(b) => RawBackdrop {
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
             asset: out_string(b.get(txn, "asset")),
             kind: out_string(b.get(txn, "kind")),
             page: out_f64(b.get(txn, "page")),

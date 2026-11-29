@@ -100,6 +100,11 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     prevPage: vi.fn(),
     fitPage: vi.fn(),
     setPenStyle: vi.fn(),
+    // OH12 : mode Présenter (outil et délai d'effacement rendus à la sortie).
+    tool: vi.fn(() => "pen"),
+    itemStyle: vi.fn(() => ({ inkFade: "off" })),
+    setItemStyle: vi.fn(),
+    adoptItemStyle: vi.fn(),
     showPage: vi.fn(() => true),
     setPageMode: vi.fn(() => true),
     movePage: vi.fn(() => true),
@@ -238,7 +243,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -271,6 +276,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.device ? { device: opts.device } : {})}
         {...(opts.backgrounds ? { backgrounds: opts.backgrounds } : {})}
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
+        {...(opts.present ? { present: opts.present } : {})}
       />
     ),
     container,
@@ -686,6 +692,73 @@ describe("App — profils (C1)", () => {
     openMenu(container);
     click(container.querySelector('[data-profile="annotation"]'));
     expect(a.control.enter).toHaveBeenCalledTimes(1);
+  });
+  it("OH12 : Ctrl+Maj+O ouvre et ferme la planche ; Échap la ferme", () => {
+    renderApp();
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    expect(document.querySelector("[data-class-tools]")).not.toBeNull();
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    expect(document.querySelector("[data-class-tools]")).toBeNull();
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    document.querySelector("[data-class-tool]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(document.querySelector("[data-class-tools]")).toBeNull();
+  });
+  it("OH12 : Présenter cache les barres et pose data-mode=present ; Échap rend les barres", () => {
+    const { container } = renderApp({ profile: "simple", present: { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false } });
+    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    expect(container.querySelectorAll(".rb-slot").length).toBe(0);
+    expect(document.querySelector("[data-present-bar]")).not.toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
+    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+  });
+  const presentProps = (f5: boolean): NonNullable<AppProps["present"]> => ({ fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5 });
+  const keyDown = (init: KeyboardEventInit): KeyboardEvent => {
+    const ev = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    document.body.dispatchEvent(ev);
+    return ev;
+  };
+  it("T9 (point 11) : pendant la présentation, Pg suiv ne va pas plus loin que la présentation (raccourcis de page)", () => {
+    const { container } = renderApp({ profile: "simple", present: presentProps(false) });
+    const seen: string[] = [];
+    const after = (e: KeyboardEvent): void => void seen.push(e.key);
+    window.addEventListener("keydown", after);
+    try {
+      keyDown({ key: "PageDown", code: "PageDown" });
+      expect(seen).toEqual(["PageDown"]);
+      keyDown({ key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+      expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+      seen.length = 0;
+      keyDown({ key: "PageDown", code: "PageDown" });
+      keyDown({ key: "ArrowRight", code: "ArrowRight" });
+      expect(seen).toEqual([]);
+    } finally {
+      window.removeEventListener("keydown", after);
+    }
+  });
+  it("T9 (M5) : pendant la présentation, ? n'ouvre pas l'aide", () => {
+    const { container } = renderApp({ profile: "simple", present: presentProps(false) });
+    keyDown({ key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    keyDown({ key: "?", code: "Slash", shiftKey: true });
+    expect(document.querySelector(".rb-help-panel")).toBeNull();
+    keyDown({ key: "Escape", code: "Escape" });
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
+    expect(document.querySelector(".rb-help-panel")).toBeNull();
+    keyDown({ key: "?", code: "Slash", shiftKey: true });
+    expect(document.querySelector(".rb-help-panel")).not.toBeNull();
+  });
+  it("T9 (I3, M3) : dans l'application, F5 entre comme Ctrl+Maj+Entrée, puis est pris sans effet pendant la présentation", () => {
+    const { container } = renderApp({ profile: "simple", present: presentProps(true) });
+    const first = keyDown({ key: "F5", code: "F5" });
+    expect(first.defaultPrevented).toBe(true);
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    const again = keyDown({ key: "F5", code: "F5" });
+    expect(again.defaultPrevented).toBe(true);
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
   });
   it("C11a : en annotation, barre seule (data-mode), barre des pages absente, outils vers l'hôte distant, vue de annotate", async () => {
     const a = fakeAnnotationUi();

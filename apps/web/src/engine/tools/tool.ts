@@ -2,6 +2,7 @@
 import type { CellLook, Change, Command, CoreDocument } from "../../core/api";
 import type { MirrorAxis } from "../../core/arrange";
 import type { Camera } from "../camera";
+import type { FadingInk } from "../fading-ink";
 import type { CloseReason } from "../input/gesture";
 import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
@@ -37,6 +38,10 @@ export interface ToolContext {
   pointerType?(): string;
   /** OG12 : entre dans Modifier les points pour la ligne ou la flèche `id` (n° 21). */
   editPoints?(id: string): void;
+  /** OH12 (DA-3) : ce qui s'efface seul ; absent : le laser est inerte et le stylo écrit toujours. */
+  fading?: FadingInk;
+  /** OH12 : horloge des images (même base que `frame(now)`) ; absente : performance.now(). */
+  now?(): number;
   /** OG71 (D5) : insère l'extrait `src` sur la page montrée, une étape, sans changer d'outil ni de sélection ; null si le
    *  cœur refuse (message dans l'état du moteur) ; absent : sans effet. */
   insert?(src: CoreDocument): Change | null;

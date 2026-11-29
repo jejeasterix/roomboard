@@ -33,6 +33,7 @@ pub const OFFICE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 pub const ERR_KEEP: usize = 2048;
 
 /// Profil jetable (O10) : macros coupées, liens jamais mis à jour, formules jamais recalculées au chargement.
+// vocabulaire : profil de réglage de LibreOffice (XML), jamais montré
 pub const PROFILE_XCU: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>

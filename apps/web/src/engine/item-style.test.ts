@@ -17,7 +17,7 @@ describe("item-style", () => {
     expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { opacity: 40 }).opacity).toBe(40);
   });
   it("défaut : Architecte, Droits, plein, opaque", () => {
-    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true });
+    expect(DEFAULT_ITEM_STYLE).toEqual({ color: "#000000", width: 4, background: null, strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: 100, fillStyle: "solid", startArrowhead: "none", endArrowhead: "arrow", textAlign: "left", font: "default", fontSize: 36, variability: "variable", arrowType: "sharp", arrowBinding: true, inkFade: "off" });
   });
   it("parseItemStyle : couleur invalide refusée (color, background)", () => {
     expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, color: "red" }))?.color).toBe("red"); // nom CSS valide
@@ -59,5 +59,15 @@ describe("style courant : police et taille du prochain texte (T31)", () => {
     expect([s?.arrowType, s?.arrowBinding]).toEqual(["elbow", false]);
     expect(parseItemStyle('{"arrowType":"x"}')).toBeNull();
     expect(parseItemStyle('{"color":"#000000"}')?.arrowType).toBe("sharp");
+  });
+});
+
+describe("inkFade (OH12)", () => {
+  it("inkFade : défaut « off », champ absent toléré, valeur inconnue refusée", () => {
+    expect(DEFAULT_ITEM_STYLE.inkFade).toBe("off");
+    expect(parseItemStyle(JSON.stringify({ color: "#000000" }))?.inkFade).toBe("off");
+    expect(parseItemStyle(JSON.stringify({ inkFade: "10" }))?.inkFade).toBe("10");
+    expect(parseItemStyle(JSON.stringify({ inkFade: "next" }))?.inkFade).toBe("next");
+    expect(parseItemStyle(JSON.stringify({ inkFade: "5" }))).toBeNull();
   });
 });

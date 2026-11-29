@@ -1,0 +1,109 @@
+// OH12 (DA-6, cadrage #25 à #34) : contrôleur du mode Présenter, sans DOM. App décide ce qui est montré.
+import type { Engine } from "../engine/engine";
+import type { ItemStyle } from "../engine/item-style";
+import { inEditable, type KeyLike } from "../engine/input/keys";
+import type { FullscreenPort } from "../platform/fullscreen";
+
+export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "itemStyle" | "setItemStyle">;
+export interface PresenterDeps {
+  readonly screen: FullscreenPort;
+  readonly engine: () => PresentEngine;
+  readonly f5: boolean;
+  /** T9 (I3, #34) : entrée demandée par une touche (F5) ; l'App la fait passer par `leaveEditor`, comme Ctrl+Maj+Entrée. */
+  readonly request?: () => void;
+}
+export interface Presenter {
+  active(): boolean;
+  enter(): void;
+  exit(): void;
+  key(e: KeyboardEvent): boolean;
+  swipe(dir: "next" | "prev"): void;
+  onChange(cb: (on: boolean) => void): () => void;
+}
+export type PresentKey = "enter" | "next" | "prev" | "exit";
+export const SWIPE = { minDx: 80, ratio: 2, maxMs: 700 } as const;
+
+const NEXT = new Set(["ArrowRight", "ArrowDown", " ", "Spacebar", "PageDown"]);
+const PREV = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
+
+/** T9 (M6) : Espace sur un bouton ou un champ focalisé lui reste (la petite barre s'active au clavier). */
+function onControl(t: unknown): boolean {
+  const closest = (t as { closest?: unknown } | null)?.closest;
+  return typeof closest === "function" && closest.call(t, "button, [role='button'], input, select, summary") !== null;
+}
+
+export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | null {
+  if (e.isComposing || inEditable(e.target)) return null;
+  // T9 (M3) : dans l'application, F5 est pris aussi pendant la présentation (sans effet) : jamais de rechargement.
+  const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  if (f5Key) return "enter";
+  if (!on) return null;
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.key === "Escape") return "exit";
+  if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;
+  if (NEXT.has(e.key)) return "next";
+  if (PREV.has(e.key)) return "prev";
+  return null;
+}
+
+export function swipeDir(dx: number, dy: number, ms: number): "next" | "prev" | null {
+  if (ms > SWIPE.maxMs || Math.abs(dx) < SWIPE.minDx || Math.abs(dx) < SWIPE.ratio * Math.abs(dy)) return null;
+  return dx < 0 ? "next" : "prev";
+}
+
+export function createPresenter(deps: PresenterDeps): Presenter {
+  let on = false;
+  let before: { tool: string; inkFade: ItemStyle["inkFade"] } | null = null;
+  const subs = new Set<(on: boolean) => void>();
+  const tell = (): void => { for (const cb of [...subs]) cb(on); };
+  const go = (dir: "next" | "prev"): void => {
+    const e = deps.engine();
+    if (dir === "next" ? e.nextPage() : e.prevPage()) e.fitPage();
+  };
+  deps.screen.onLeave(() => { if (on) p.exit(); });
+  const p: Presenter = {
+    active: () => on,
+    enter() {
+      if (on) return;
+      const e = deps.engine();
+      before = { tool: e.tool(), inkFade: e.itemStyle().inkFade };
+      on = true;
+      e.setTool("hand");
+      e.fitPage();
+      tell();
+      void deps.screen.enter().then(() => { if (on) deps.engine().fitPage(); });
+    },
+    exit() {
+      if (!on) return;
+      on = false;
+      const e = deps.engine();
+      if (before !== null) {
+        e.setTool(before.tool as Parameters<PresentEngine["setTool"]>[0]);
+        // T9 (I2) : `setItemStyle` prévient `onItemStyle` (style gardé sur l'appareil) ; `patchOf` ignore `inkFade` :
+        // aucune écriture sur la sélection.
+        e.setItemStyle({ inkFade: before.inkFade });
+      }
+      before = null;
+      void deps.screen.exit();
+      e.fitPage();
+      tell();
+    },
+    key(ev) {
+      const k = presentKey(ev as unknown as KeyLike, on, deps.f5);
+      if (k === null) return false;
+      ev.preventDefault();
+      if (ev.repeat === true && k === "enter") return true;
+      if (k === "enter") {
+        if (!on) (deps.request ?? p.enter)();
+      } else if (k === "exit") p.exit();
+      else go(k);
+      return true;
+    },
+    swipe: (dir) => { if (on) go(dir); },
+    onChange(cb) {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+  };
+  return p;
+}
