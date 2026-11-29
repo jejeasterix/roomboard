@@ -48,14 +48,14 @@ const S1_DEFAUT = {
   onglet: "cours.roomboard",
   pages: 4,
   titre: { page: 2, x: (DIAPOS.title.x + 40) * SD, y: (DIAPOS.title.top + DIAPOS.title.size / 2) * SD, debut: "Schéma du cycle" },
-  image: { page: 3, x: (DIAPOS.photo.x + DIAPOS.photo.w / 2) * SD, y: (DIAPOS.photo.top + DIAPOS.photo.h / 2) * SD },
+  image: { page: 3, x: (DIAPOS.photo.x + DIAPOS.photo.w / 2) * SD, y: (DIAPOS.photo.top + DIAPOS.photo.h / 2) * SD, x0: DIAPOS.photo.x * SD, w: DIAPOS.photo.w * SD },
 };
 /** S1 avec LibreOffice : repères de word.fodt (og58-corpus.py, D25) — titre en haut de page 1, image 1 à 11 × 5 cm. */
 const S1_WORD = {
   onglet: "word.roomboard",
   pages: 2,
   titre: { page: 1, x: (2 * CM + 40) * SW, y: (2 * CM + 13) * SW, debut: "La cellule" },
-  image: { page: 1, x: 15 * CM * SW, y: 8 * CM * SW },
+  image: { page: 1, x: 15 * CM * SW, y: 8 * CM * SW, x0: 11 * CM * SW, w: 8 * CM * SW },
 };
 const ENTETE = `# OH69 — Documents Word modifiables dans la coque : mesures
 
@@ -108,12 +108,39 @@ function etatWord(fichier) {
   return { elements: st.pages.reduce((n, p) => n + p.elements.length, 0), fonds: [...new Set(st.pages.map((p) => p.page.backdrop?.kind ?? "aucun"))].join(", ") };
 }
 
+/**
+ * GC13 : tue par PID les processus lancés avec un profil LibreOffice sous `dossier` (`-env:UserInstallation=file://…`,
+ * office.rs:257-260), et eux seuls ; sans /proc (macOS), rien. roomboard-office lance soffice dans son propre groupe
+ * (office.rs:531) : tuer roomboard-office au délai ne l'atteint pas.
+ */
+function tuerProfil(dossier) {
+  if (!existsSync("/proc")) return;
+  for (const pid of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
+    let args;
+    try {
+      args = readFileSync(join("/proc", pid, "cmdline"), "utf8").split("\0");
+    } catch {
+      continue;
+    }
+    if (!args.some((a) => a.startsWith("-env:UserInstallation=file://") && a.includes(dossier))) continue;
+    try {
+      process.kill(Number(pid), "SIGKILL");
+    } catch {
+      // déjà fini
+    }
+  }
+}
+
 /** Conversion par le vrai roomboard-office (même `convert_granted` que la coque), chronométrée (D29). */
 function convertir(fichier, dossier) {
   mkdirSync(dossier, { recursive: true });
   const out = join(dossier, `${basename(fichier)}.pdf`);
+  // TMPDIR propre : roomboard-office travaille sous temp_dir() (roomboard-office.rs:9), son profil naît donc sous `travail`.
+  const travail = join(dossier, "tmp");
+  mkdirSync(travail, { recursive: true });
   const t0 = Date.now();
-  const r = spawnSync("nice", ["-n", "19", OFFICE, fichier, out], { encoding: "utf8", timeout: 600_000 });
+  const r = spawnSync("nice", ["-n", "19", OFFICE, fichier, out], { encoding: "utf8", timeout: 600_000, env: { ...process.env, TMPDIR: travail } });
+  if (r.error || r.signal) tuerProfil(travail);
   if (r.status !== 0 || !existsSync(out)) throw new Echec(`roomboard-office ${basename(fichier)} : code ${r.status} ; ${r.stderr}`);
   return { pdf: out, ms: Date.now() - t0 };
 }
@@ -128,6 +155,7 @@ function fabriquerCorpus(tmp) {
   if (py.status !== 0) throw new Echec(`og58-corpus.py : code ${py.status} ; ${py.stderr}`);
   for (const fmt of ["docx", "doc", "odt"]) {
     const lo = spawnSync("nice", ["-n", "19", "soffice", `-env:UserInstallation=file://${join(tmp, "lo")}`, "--headless", "--convert-to", fmt, "--outdir", CORPUS, join(CORPUS, "word.fodt")], { encoding: "utf8", timeout: 1_200_000 });
+    if (lo.error || lo.signal) tuerProfil(join(tmp, "lo"));
     if (lo.status !== 0 || !existsSync(join(CORPUS, `word.${fmt}`))) throw new Echec(`LibreOffice (${fmt}) : code ${lo.status} ; ${lo.stderr}`);
   }
   return ["docx", "doc", "odt"].map((e) => join(CORPUS, `word.${e}`));
@@ -230,7 +258,7 @@ function outils(page, coque, attente) {
 }
 
 /** S1 : dépôt, boîte du document, choix 1 touché au doigt, titre réécrit, image glissée, enregistré, rouvert. */
-async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captures }) {
+async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captures, originals }) {
   const n0 = await t.tabs();
   await page.evaluate(() => performance.clearMeasures());
   await coque.deposer([fichier]);
@@ -249,6 +277,11 @@ async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captur
   await t.fit();
   const els = Number(await t.attr("data-elements"));
   t.check(els > 0, `S1 : onglet ${onglet}, page ${titre.page} : ${els} éléments`);
+  const m0 = coque.messages.length;
+  const o0 = originals.length;
+  await clickItem(page, "edit-original");
+  await attendre(async () => coque.messages.length > m0, 10000, "avis de « Modifier dans l'application d'origine »");
+  t.check(coque.messages.slice(m0).some((m) => m.includes(NOT_LINKED)) && originals.length === o0, `S1 : onglet modifiable importé : « ${NOT_LINKED} », rien envoyé`);
   if (captures) await shot(page, "docx-modifiable.png");
   const before = await t.rewrite(titre.x, titre.y);
   t.check(before.startsWith(titre.debut), `S1 : outil Texte puis clic : le titre s'ouvre (« ${before.slice(0, 40)} »)`);
@@ -261,11 +294,20 @@ async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captur
   const st = etat(saved);
   t.check(st.pages.every((p) => p.page.backdrop === null), "S1 : enregistré : aucun fond pdf-page");
   t.check(st.pages[titre.page - 1].elements.some((e) => e.kind === "text" && String(e.text.content).includes("MODIFIE")), "S1 : enregistré : le titre garde « MODIFIE »");
-  t.check(st.pages[image.page - 1].elements.some((e) => e.kind === "image"), "S1 : enregistré : l'image est là");
+  // Comme og99-pdf-modifiable-navigateur.mjs:202-204 : la photo est à son origine plus le glissé, avec sa largeur (boîte
+  // (0, 0)-(image.w, image.h) placée par sa transformation), pas celle de la page.
+  const cible = image.x0 + g.moved;
+  const imageDe = (doc) => doc.pages[image.page - 1].elements.filter((e) => e.kind === "image").sort((a, b) => Math.abs(a.transform[4] - cible) - Math.abs(b.transform[4] - cible))[0];
+  const largeur = (e) => Math.hypot(e.transform[0], e.transform[1]) * e.image.w;
+  const img0 = imageDe(st);
+  t.check(img0 !== undefined && Math.abs(img0.transform[4] - cible) < 2, `S1 : enregistré : l'image est à sa nouvelle place (x ${img0?.transform[4].toFixed(1)} pour ${cible.toFixed(1)} attendus)`);
+  t.check(Math.abs(largeur(img0) - image.w) < 0.05 * image.w, `S1 : enregistré : l'image a la largeur de la photo (${largeur(img0).toFixed(1)} pour ${image.w.toFixed(1)}), pas celle de la page`);
   t.check(!st.assets.some((a) => a.name === basename(fichier)), "S1 : enregistré : aucun original du document en mode modifiable (D9)");
   const n1 = await t.tabs();
   await coque.deposer([saved]);
   await t.waitTabs(n1 + 1);
+  const img1 = imageDe(etat(await t.enregistrer()));
+  t.check(img1 !== undefined && Math.abs(img1.transform[4] - img0.transform[4]) < 0.5 && Math.abs(largeur(img1) - largeur(img0)) < 0.5, `S1 : rouvert : l'image déplacée est à sa nouvelle place (x ${img1?.transform[4].toFixed(1)}), même largeur`);
   await pageTo(page, titre.page);
   await t.fit();
   const again = await t.rewrite(titre.x, titre.y);
@@ -273,14 +315,14 @@ async function s1(page, coque, t, { fichier, onglet, pages, titre, image, captur
   await pageTo(page, image.page);
   await t.fit();
   const moved = await t.drag(image.x + g.moved, image.y);
-  t.check(moved.selection === "1", "S1 : rouvert : l'image déplacée est à sa nouvelle place");
+  t.check(moved.selection === "1", "S1 : rouvert : l'image déplacée se saisit à sa nouvelle place");
   return g;
 }
 
 /** Mode par défaut : S1, S3, S4 avec un PDF fabriqué (aucun LibreOffice). */
 async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   const cours = join(FIX, "cours.docx");
-  await s1(page, coque, t, { fichier: cours, ...S1_DEFAUT, captures: false });
+  await s1(page, coque, t, { fichier: cours, ...S1_DEFAUT, captures: false, originals });
   // S3 : sur la page modifiable (onglet rouvert de S1), « Modifier dans l'application d'origine » dit l'avis de D10.
   const m0 = coque.messages.length;
   await clickItem(page, "edit-original");
@@ -308,6 +350,15 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await page.waitForTimeout(1000);
   t.check((await t.tabs()) === n && coque.messages.length === m1, "S3 : Échap : aucun onglet, aucun message");
+  // S3 : « Annuler » touché au doigt : aucun onglet, aucun message.
+  n = await t.tabs();
+  const mA = coque.messages.length;
+  await coque.deposer([cours]);
+  await t.dialogue(WORD_TITLE);
+  await page.tap(`${DIALOG} [data-pdf-action="cancel"]`);
+  await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
+  await page.waitForTimeout(1000);
+  t.check((await t.tabs()) === n && coque.messages.length === mA, "S3 : « Annuler » touché : aucun onglet, aucun message");
   // S4 : document fait d'images : avis de D15, fond figé, original gardé.
   const images = join(tmp, "images.docx");
   copyFileSync(cours, images);
@@ -396,6 +447,10 @@ async function mesurer(page, coque, t, { fichier, pdf, dims, avant, captures }) 
       await pageTo(page, p);
       await t.fit();
       if (mode === "page") await t.waitAttr("data-fond", "pret");
+      if (mode === "editable") {
+        const fond = (await t.attr("data-fond")) ?? "";
+        if (fond !== "") throw new Echec(`S2 : ${basename(depot)} page ${p} en modifiable : data-fond « ${fond} », vide attendu`);
+      }
       await page.waitForTimeout(1000);
       const voile = await page.addStyleTag({ content: ".rb-island { visibility: hidden !important; }" });
       await frames(page);
@@ -424,27 +479,34 @@ async function mesurer(page, coque, t, { fichier, pdf, dims, avant, captures }) 
   // Aucune page comparée à elle-même : la référence est la page figée (aucun élément), la prise mesurée a ses éléments.
   if (refs.some((r) => r.elements !== 0)) throw new Echec(`S2 : ${basename(fichier)} : référence à éléments (${refs.map((r) => r.elements).join(", ")}) : « Garder la page telle quelle » attendu`);
   if (!mods.some((m) => m.elements > 0)) throw new Echec(`S2 : ${basename(fichier)} : aucun élément modifiable (${mods.map((m) => m.elements).join(", ")}) : la page figée serait comparée à elle-même`);
+  // Le document modifiable a au moins un texte et une image (avant comme après), lus dans le fichier enregistré.
+  const sorte = etat(await t.enregistrer()).pages.flatMap((pg) => pg.elements.map((e) => e.kind));
+  const textes = sorte.filter((k) => k === "text").length;
+  const images = sorte.filter((k) => k === "image").length;
+  if (textes === 0 || images === 0) throw new Echec(`S2 : ${basename(fichier)} : un texte et une image attendus dans le document modifiable ; lus ${textes} texte(s), ${images} image(s)`);
   if (captures && ext !== "docx") await shot(page, `${ext}-modifiable.png`);
   const ssim = [];
   for (let i = 0; i < dims.length; i++) ssim.push(await ssimPage(page, refs[i].png, mods[i].png));
   const moyenne = ssim.reduce((a, b) => a + b, 0) / ssim.length;
-  return { fichier: basename(fichier), pages: dims.length, ssim, moyenne, plusBasse: Math.min(...ssim), elements: mods.map((m) => m.elements), totalMs: mod.totalMs, boiteMs: mod.boiteMs, importMs: mod.importMs, mesures: mod.mesures };
+  return { fichier: basename(fichier), pages: dims.length, ssim, moyenne, plusBasse: Math.min(...ssim), elements: mods.map((m) => m.elements), textes, images, totalMs: mod.totalMs, boiteMs: mod.boiteMs, importMs: mod.importMs, mesures: mod.mesures };
 }
 
 /** --libreoffice : corpus converti, S1 sur word.docx (après), S2 sur le corpus et les fichiers en argument. */
-async function avecLibreOffice(page, coque, t, o, { tmp, conv, report }) {
+async function avecLibreOffice(page, coque, t, o, { tmp, conv, report, originals }) {
   const corpus = fabriquerCorpus(tmp);
-  if (!o.avant) report.s1 = await s1(page, coque, t, { fichier: corpus[0], ...S1_WORD, captures: o.captures });
+  if (!o.avant) report.s1 = await s1(page, coque, t, { fichier: corpus[0], ...S1_WORD, captures: o.captures, originals });
   report.fichiers = [];
   for (const f of [...corpus, ...o.fichiers]) {
     const { pdf, ms } = convertir(f, join(tmp, "pdf"));
     const dims = etat(pdf).pages.map((p) => [p.page.width, p.page.height]);
     const ligne = await mesurer(page, coque, t, { fichier: f, pdf, dims, avant: o.avant, captures: o.captures && corpus.includes(f) });
     ligne.conversionMs = o.avant ? ms : (conv.get(basename(f)) ?? ms);
+    // Avant, le dépôt est celui du PDF déjà converti : « dépôt → onglet prêt » ne contient pas la conversion ; après, si.
+    ligne.bout = o.avant ? ligne.conversionMs + ligne.totalMs : ligne.totalMs;
     ligne.corpus = corpus.includes(f);
     if (o.avant && ligne.corpus) ligne.cli = etatWord(f);
     report.fichiers.push(ligne);
-    console.log(`ok — S2 : ${ligne.fichier} : SSIM ${ligne.ssim.map((s) => s.toFixed(3)).join(", ")} (moyenne ${ligne.moyenne.toFixed(3)}), éléments ${ligne.elements.join(", ")}, conversion ${ligne.conversionMs} ms, dépôt → onglet prêt ${ligne.totalMs} ms (dépôt → boîte ${ligne.boiteMs}, Importer → prêt ${ligne.importMs})`);
+    console.log(`ok — S2 : ${ligne.fichier} : SSIM ${ligne.ssim.map((s) => s.toFixed(3)).join(", ")} (moyenne ${ligne.moyenne.toFixed(3)}), éléments ${ligne.elements.join(", ")} (textes ${ligne.textes}, images ${ligne.images}), conversion ${ligne.conversionMs} ms, dépôt → onglet prêt ${ligne.totalMs} ms (dépôt → boîte ${ligne.boiteMs}, Importer → prêt ${ligne.importMs}), conversion + dépôt → prêt ${ligne.bout} ms`);
   }
   if (!o.avant) for (const l of report.fichiers.filter((l) => l.corpus)) t.check(l.moyenne >= SEUIL, `S2 : ${l.fichier} : moyenne ${l.moyenne.toFixed(3)} ≥ ${SEUIL}`);
 }
@@ -457,14 +519,18 @@ function sizeOf(dist, pattern) {
 
 function section(r, o) {
   const fr = (x) => x.toFixed(3).replace(".", ",");
-  const tete = "| fichier | pages | SSIM par page | moyenne | plus basse | éléments par page | conversion (ms) | dépôt → onglet prêt (ms) | dépôt → boîte (ms) | Importer → prêt (ms) |\n|---|---|---|---|---|---|---|---|---|---|";
-  const ligne = (l) => `| ${l.fichier} | ${l.pages} | ${l.ssim.map(fr).join(" ; ")} | ${fr(l.moyenne)} | ${fr(l.plusBasse)} | ${l.elements.join(" ; ")} | ${l.conversionMs} | ${l.totalMs} | ${l.boiteMs} | ${l.importMs} |`;
+  const tete = "| fichier | pages | SSIM par page | moyenne | plus basse | éléments par page | conversion (ms) | dépôt → onglet prêt (ms) | dépôt → boîte (ms) | Importer → prêt (ms) | conversion + dépôt → prêt (ms) |\n|---|---|---|---|---|---|---|---|---|---|---|";
+  const ligne = (l) => `| ${l.fichier} | ${l.pages} | ${l.ssim.map(fr).join(" ; ")} | ${fr(l.moyenne)} | ${fr(l.plusBasse)} | ${l.elements.join(" ; ")} | ${l.conversionMs} | ${l.totalMs} | ${l.boiteMs} | ${l.importMs} | ${l.bout} |`;
   const corpus = r.fichiers.filter((l) => l.corpus);
   const autres = r.fichiers.filter((l) => !l.corpus);
   return [
     `## ${o.avant ? "Mesure avant" : "Mesure après"} (sha ${r.sha}, ${r.date}, charge sur 5 min ${r.charge}, dist \`${o.dist}\`)`,
     "",
     `Joué par coque simulée. ${o.avant ? "Avant : le PDF converti par roomboard-office est déposé (voie du PDF modifiable d'OG99, boîte « Comment importer ce PDF ? »)." : "Après : le document Word est déposé (boîte « Comment importer ce document ? »)."}`,
+    "",
+    o.avant
+      ? "Avant, « dépôt → onglet prêt » ne contient pas la conversion (le PDF déposé est déjà converti) ; « conversion + dépôt → prêt » l'y ajoute, comparable à l'après."
+      : "Après, « dépôt → onglet prêt » contient la conversion (faite au dépôt) ; « conversion + dépôt → prêt » lui est égal, comparable à l'avant.",
     "",
     `Corpus : ${corpus.map((l) => `${l.fichier} ${fr(l.moyenne)} ${l.moyenne >= SEUIL ? "≥" : "<"} 0,76 (page la plus basse ${fr(l.plusBasse)})`).join(" ; ")}.`,
     "",
@@ -582,7 +648,7 @@ async function main() {
     // scénarios (Échap : aucun message) ne les voient pas arriver en retard.
     await attendre(async () => coque.messages.filter((m) => m.startsWith(K8_NOTICE)).length >= 2, 10000, "avis K8 du démarrage");
     t.check(coque.messages.every((m) => m.startsWith(K8_NOTICE)), `démarrage : seuls les avis K8 (${coque.messages.length})`);
-    if (o.libreoffice) await avecLibreOffice(page, coque, t, o, { tmp, conv, report });
+    if (o.libreoffice) await avecLibreOffice(page, coque, t, o, { tmp, conv, report, originals });
     else await parDefaut(page, coque, t, { tmp, originals, octets });
     t.check(coque.inconnues.length === 0, `aucune commande inconnue de la coque simulée${coque.inconnues.length > 0 ? ` : ${coque.inconnues.join(", ")}` : ""}`);
     t.check(t.errors.length === 0, `aucune erreur dans la page${t.errors.length > 0 ? ` : ${t.errors.join(" | ")}` : ""}`);
