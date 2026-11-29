@@ -44,7 +44,8 @@ export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | n
   const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   if (f5Key) return "enter";
   if (!on) return null;
-  if (onInstrument(e.target)) return null;
+  // Pg suiv / Pg préc : l'instrument ne les prend pas, la page tourne.
+  if (onInstrument(e.target) && e.key !== "PageDown" && e.key !== "PageUp") return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
   if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;

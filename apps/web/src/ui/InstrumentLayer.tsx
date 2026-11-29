@@ -473,7 +473,20 @@ export function InstrumentLayer(props: InstrumentLayerProps): JSX.Element {
       </div>
     </div>
   ) as HTMLDivElement;
-  onMount(() => props.mount.appendChild(root));
-  onCleanup(() => root.remove());
+  // Un appui sur la page hors de tout instrument retire le choix (barre cachée, instrument posé) ; l'appui suit son chemin.
+  const onPage = (e: PointerEvent): void => {
+    const s = props.store();
+    if (s.chosen() === null) return;
+    if ((e.target as Element | null)?.closest?.("[data-instrument], [data-instrument-bar]") != null) return;
+    s.choose(null);
+  };
+  onMount(() => {
+    props.mount.appendChild(root);
+    props.mount.addEventListener("pointerdown", onPage, true);
+  });
+  onCleanup(() => {
+    props.mount.removeEventListener("pointerdown", onPage, true);
+    root.remove();
+  });
   return null;
 }
