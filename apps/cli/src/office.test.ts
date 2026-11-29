@@ -79,6 +79,31 @@ describeWasm("S1 — Office converti, puis chemin PDF (convert, state)", () => {
     expect(st.json()[0].assets.map((a: Json) => a.name).sort()).toEqual(["Cours d'été 2.docx", "Cours d'été 2.pdf"]);
     cleanAfter(cache);
   });
+  itReal("OH69 (D23, D24 (4)) — convert cours.docx --pdf editable : un texte « RoomBoard cours », aucun fond pdf-page, aucun original", SLOW, async () => {
+    const { dir, cache, env } = scratch();
+    const out = join(dir, "cours.roomboard");
+    const cv = memoryIO([], env);
+    expect(await main(["convert", join(FIX, "cours.docx"), out, "--pdf", "editable"], cv)).toBe(0);
+    expect(cv.json()[0]).toMatchObject({ file: out, from: join(FIX, "cours.docx") });
+    const st = memoryIO();
+    expect(await main(["state", out], st)).toBe(0);
+    const s = st.json()[0];
+    expect(s.pages.every((p: Json) => p.page.backdrop === null)).toBe(true);
+    expect(s.pages.flatMap((p: Json) => p.elements).some((e: Json) => e.kind === "text" && String(e.text.content).includes("RoomBoard cours"))).toBe(true);
+    expect(s.assets.some((a: Json) => a.name === "cours.docx")).toBe(false);
+    cleanAfter(cache);
+  });
+  itReal("OH69 (D2) — convert diapos.pptx --pdf editable : fonds pdf-page, original gardé (aucun mode modifiable hors Word)", SLOW, async () => {
+    const { dir, cache, env } = scratch();
+    const out = join(dir, "diapos.roomboard");
+    expect(await main(["convert", join(FIX, "diapos.pptx"), out, "--pdf", "editable"], memoryIO([], env))).toBe(0);
+    const st = memoryIO();
+    expect(await main(["state", out], st)).toBe(0);
+    const s = st.json()[0];
+    expect(s.pages.map((p: Json) => p.page.backdrop?.kind)).toEqual(["pdf-page", "pdf-page"]);
+    expect(s.assets.some((a: Json) => a.name === "diapos.pptx" && a.mime === PPTX_MIME)).toBe(true);
+    cleanAfter(cache);
+  });
 });
 
 describe("D79 — Ctrl-C pendant une vraie conversion (cli-lot4)", () => {
