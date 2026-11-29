@@ -888,6 +888,22 @@ try {
     );
     console.log("ok — OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché");
   }
+  // OG73 (L4, D28) : niveau de grille « axes » (inconnu du cœur, gardé) : SetGrid, relu à l'identique, export .pdf.
+  {
+    const f = join(dir, "axes.roomboard");
+    const lv = { spacingX: 40, spacingY: 40, originX: 120, originY: 80, color: "#1d4ed8", line: "solid", snap: false, visible: true };
+    const grid = { visible: true, snap: false, above: false, levels: [{ ...lv, kind: "squares", lineWidth: 1 }, { ...lv, kind: "axes", lineWidth: 2 }] };
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "SetGrid", page: "$page:0", grid }));
+    const relu = etat(f).pages[0].page.grid;
+    const pdf = join(dir, "axes.pdf");
+    const ex = cli(["export", f, pdf, "--all"]);
+    verifie(
+      "OG73 (L4) : SetGrid avec axes, relu, export .pdf",
+      neuf.code === 0 && JSON.stringify(relu) === JSON.stringify(grid) && ex.code === 0 && ex.lignes[0]?.kind === "pdf",
+      `${neuf.brut} ${JSON.stringify(relu)} ${ex.brut}`,
+    );
+    console.log("ok — OG73 (L4) : SetGrid avec axes, relu, export .pdf");
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);

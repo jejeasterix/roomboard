@@ -17,6 +17,9 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(notes(".notebook")).toContain("jamais portrait");
     expect(notes(".notebook")).toContain("lecture seule");
   });
+  it("OG73 (D28) : la note de .roomboard dit le niveau de grille axes", () => {
+    expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("kind: \"axes\"");
+  });
   it("chaque extension d'IMPORT_EXTENSIONS et d'OFFICE_EXTENSIONS est une clé de FORMAT_LOTS", () => {
     const wanted = new Set([...IMPORT_EXTENSIONS.map((e) => `.${e}`), ...OFFICE_EXTENSIONS]);
     expect(new Set(Object.keys(FORMAT_LOTS))).toEqual(wanted);
@@ -33,7 +36,7 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(rows.filter((r) => r.write).map((r) => r.ext).sort()).toEqual([".iwb", ".pdf", ".rbitem", ".rbpack", ".roomboard", ".ubz"]);
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("pdf-page");
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("aucun décodeur");
-    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open` et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)"] });
+    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open` et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)"] });
     expect(rows.find((r) => r.ext === ".rbitem")?.notes.join(" ")).toContain("--grid");
     expect(rows).toContainEqual(expect.objectContaining({ ext: ".rbitem", read: true, write: true, readLot: 2, writeLot: 1 }));
     expect(rows.find((r) => r.ext === ".svg")?.notes.join(" ")).toContain("300 × 150");
