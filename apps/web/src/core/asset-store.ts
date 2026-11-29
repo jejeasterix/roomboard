@@ -38,16 +38,16 @@ export function createAssetStore(hash: AssetHasher = webCryptoHasher): AssetStor
       // un fichier disque (dépôt, sélecteur) échouerait ou changerait si le fichier source bougeait avant Ctrl+S.
       const copy = new Blob([await blob.arrayBuffer()], { type: blob.type });
       const id = await hash(copy);
-      if (!isAssetId(id)) throw new Error(`empreinte d'asset invalide : ${id}`);
+      if (!isAssetId(id)) throw new Error(`empreinte de fichier invalide : ${id}`);
       keep(id, copy);
       return id;
     },
     adopt(id, blob) {
-      if (!isAssetId(id)) throw new Error(`empreinte d'asset invalide : ${id}`);
+      if (!isAssetId(id)) throw new Error(`empreinte de fichier invalide : ${id}`);
       keep(id, blob);
     },
     link(id, path) {
-      if (!isAssetId(id)) throw new Error(`empreinte d'asset invalide : ${id}`);
+      if (!isAssetId(id)) throw new Error(`empreinte de fichier invalide : ${id}`);
       links.set(id, path);
     },
     linked: (id) => links.get(id),

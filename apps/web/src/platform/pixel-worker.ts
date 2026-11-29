@@ -24,7 +24,7 @@ const ports: DecodePorts = {
 let loading: Promise<PixelFormatsBinding> | null = null;
 const pixels = async (): Promise<PixelFormatsBinding> => {
   const m = await loadFormatsModule();
-  if (!hasPixels(m)) throw new Error("module des pixels indisponible");
+  if (!hasPixels(m)) throw new Error("module de calcul de l'image indisponible");
   return m;
 };
 

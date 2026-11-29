@@ -8,7 +8,7 @@ import { degrees, type ModelCamera, type ModelFrames } from "../engine/render/mo
 import type { LoadedModel, ModelSource, ModelView, ModelViewLoader, PixelSize } from "./model-view";
 
 export type ModelState = "instantane" | "chargement" | "orbite" | "sans-webgl" | "echec";
-export const MODEL3D_FAILED_MESSAGE = "objet 3D illisible sur ce poste : il garde son image";
+export const MODEL3D_FAILED_MESSAGE = "modèle 3D illisible sur ce poste : il garde son image";
 
 export interface ModelSessionDeps {
   readonly views: ModelViewLoader;
@@ -102,7 +102,7 @@ export function createModelSessions(deps: ModelSessionDeps): ModelSessions {
         }
         contextLost = false;
         const src = deps.source(id);
-        if (src === null) throw new Error("source de l'objet 3D absente");
+        if (src === null) throw new Error("source du modèle 3D absente");
         const m = await v.load(src);
         if (cur !== s) {
           v.release(m);

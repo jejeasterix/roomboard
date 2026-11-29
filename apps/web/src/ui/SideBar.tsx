@@ -434,7 +434,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
         </div>
         <Show when={layers !== undefined}>
           <div class="rb-side-pane" data-pane="calques" hidden={!showLayers()}>
-            <div ref={layerList} class="rb-layers-list" role="group" aria-label="Objets de la page, du premier plan à l'arrière-plan">
+            <div ref={layerList} class="rb-layers-list" role="group" aria-label="Éléments de la page, du premier plan à l'arrière-plan">
               <For each={layerRows()}>
                 {(row) => (
                   <Show

@@ -310,7 +310,7 @@ describe("board-io : copie au format (C13, D18)", () => {
     draft.apply({ type: "AddShape", page: pid, shape: "arrow", x0: 100, y0: 100, x1: 200, y1: 100, style: { color: "#000000", width: 2 }, fill: null });
     draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: -10, y0: 10, x1: 20, y1: 40, style: { color: "#000000", width: 2 }, fill: null });
     const assets = createAssetStore(fakeHasher);
-    const outside = "1 objet hors du cadre (coordonnées négatives ou au-delà de 1 920)";
+    const outside = "1 élément hors du cadre de la page (à gauche, en haut ou à droite)";
     expect((await boardListOf(draft, assets, "ubz")).warnings).toEqual(["1 tableau non exporté", "1 flèche écrite en ligne (.ubz)", outside]);
     expect((await boardListOf(draft, assets, "iwb")).warnings).toEqual(["1 tableau non exporté", outside]);
   });

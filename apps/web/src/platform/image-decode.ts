@@ -13,7 +13,7 @@ export type ImageKind = "png" | "jpeg" | HeaderKind;
 
 export const MAX_PIXELS = 100_000_000;
 export const DISPLAY_MAX = 4096;
-export const TOO_MANY_PIXELS = "image trop grande (plus de 100 millions de pixels)";
+export const TOO_MANY_PIXELS = "image trop grande (plus de 100 millions de points)";
 
 export interface DecodedImage {
   readonly bitmap: ImageBitmap;
