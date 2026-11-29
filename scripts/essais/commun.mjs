@@ -231,6 +231,11 @@ export async function choosePdf(page, mode) {
   await page.click(`${dialog} [data-pdf-action="import"]`);
   await page.waitForSelector(dialog, { state: "detached", timeout: 30000 });
 }
+/** OG99 (D26), OH69 (D29) : mesures « pdf-extraction p<n> » et « pdf-pose p<n> » de la chronologie de performance, en
+ *  millisecondes arrondies, dans l'ordre de la chronologie. */
+export function pdfMeasures(page) {
+  return page.evaluate(() => performance.getEntriesByType("measure").filter((m) => /^pdf-(extraction|pose) p\d+$/.test(m.name)).map((m) => ({ name: m.name, ms: Math.round(m.duration) })));
+}
 /** Dépôt simulé de plusieurs fichiers ensemble (C15, X13) : un seul DataTransfer, un seul `drop`. */
 export async function dropFiles(page, selector, files, at = [50, 50]) {
   await page.evaluate(({ selector, files, at }) => {

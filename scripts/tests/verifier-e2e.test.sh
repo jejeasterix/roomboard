@@ -19,8 +19,11 @@ grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.s
 grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c16-office-navigateur absent de verifier.sh"
 # OG99 (PDF modifiable) : ligne à part, comme C16.
 grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
-# OH67 (tableaux d'un PDF importé) : ligne à part, comme OG99.
+# OH67 (tableaux d.un PDF importé) : ligne à part, comme OG99.
 grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh67-tableaux-pdf-navigateur absent de verifier.sh"
+# OH69 (documents Word dans la coque simulée) : ligne à part, comme OG99 ; mode par défaut seulement (DA5).
+grep -q "scripts/essais/oh69-imports-word-navigateur.mjs" scripts/verifier.sh || ko "oh69-imports-word-navigateur absent de verifier.sh"
+if grep -E 'oh69-imports-word-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oh69-imports-word-navigateur ne prend aucune option dans verifier.sh (DA5)"; fi
 # OG91 (texte fidèle) : ligne à part, comme C16.
 grep -q "scripts/essais/og91-texte-fidele-navigateur.mjs" scripts/verifier.sh || ko "og91-texte-fidele-navigateur absent de verifier.sh"
 # OH29 (import à images, glisser d'une page dense) : ligne à part, comme C16.
@@ -32,6 +35,10 @@ grep -q "scripts/essais/c11b-capture-navigateur.mjs" scripts/verifier.sh || ko "
 # design L1 : ligne à part, comme C11b ; le test des mesures de netteté hors du bloc --e2e.
 grep -q "scripts/essais/design-l1-navigateur.mjs" scripts/verifier.sh || ko "design-l1-navigateur absent de verifier.sh"
 grep -q "node --test scripts/tests/nettete.test.mjs" scripts/verifier.sh || ko "nettete.test.mjs absent de verifier.sh"
+# OH69 (D26, DA4) : test du module SSIM partagé, hors du bloc --e2e comme celui de la netteté.
+grep -q "node --test scripts/tests/ssim.test.mjs" scripts/verifier.sh || ko "ssim.test.mjs absent de verifier.sh"
+# Tout `node --test` (avis, nettete, ssim, vitest-cli-externe…) reste hors du bloc --e2e (aucun navigateur).
+awk '/node --test/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' "${VERIFIER:-scripts/verifier.sh}" >&2 || ko "un node --test est lancé dans le bloc --e2e"
 # design L4 : ligne à part, comme design L1.
 grep -q "scripts/essais/design-l4-navigateur.mjs" scripts/verifier.sh || ko "design-l4-navigateur absent de verifier.sh"
 # design L3 : ligne à part, comme design L4.
@@ -85,8 +92,6 @@ awk '/essais\/cli-essai\.mjs/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} 
 grep -qF 'VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test' scripts/verifier.sh || ko "VITEST_MAX_WORKERS=3 par défaut absent de verifier.sh"
 # OG72 (G6 à G10) : ligne à part, à la suite de l'essai du lot 1 de la grille.
 grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "grille-ecole-navigateur absent de verifier.sh"
-# OH67 : SSIM partagé (ssim.mjs) testé hors du bloc --e2e, comme nettete.test.mjs.
-grep -q "node --test scripts/tests/ssim.test.mjs" scripts/verifier.sh || ko "ssim.test.mjs absent de verifier.sh"
 # OH62 : grille à l'échelle de chaque page, à la suite de l'essai d'OG72.
 grep -q "scripts/essais/grille-par-page-navigateur.mjs" scripts/verifier.sh || ko "grille-par-page-navigateur absent de verifier.sh"
 # OH45 (instruments) : ligne à part, comme OH12.

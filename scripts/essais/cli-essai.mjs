@@ -495,6 +495,13 @@ try {
     verifie("S1 : convert cours.docx cours.pdf : %PDF-", cdo.code === 0 && readFileSync(cp).subarray(0, 5).toString("latin1") === "%PDF-", cdo.brut);
     const idx = cli(["import", b4, join(FIXO, "cours.docx")], undefined, envOffice);
     verifie("S1 : import cours.docx : ouvert", idx.code === 0 && JSON.stringify(idx.lignes[0]?.opened) === JSON.stringify(["cours.docx"]), idx.brut);
+    // OH69 (D23) : --pdf editable sur un document Word converti : éléments modifiables, aucun fond, aucun original.
+    const ce = join(dir, "cours-modifiable.roomboard");
+    const cde = cli(["convert", join(FIXO, "cours.docx"), ce, "--pdf", "editable"], undefined, envOffice);
+    verifie("OH69 : convert cours.docx --pdf editable : code 0", cde.code === 0, cde.brut);
+    const ee = etat(ce);
+    verifie("OH69 : aucun fond pdf-page, un texte « RoomBoard cours »", ee.pages.every((p) => p.page.backdrop === null) && ee.pages.some((p) => p.elements.some((x) => x.kind === "text" && String(x.text.content).includes("RoomBoard cours"))), JSON.stringify(ee.pages.map((p) => p.elements.map((x) => x.kind))));
+    verifie("OH69 : aucun original cours.docx en asset (mode modifiable, D9)", !ee.assets.some((x) => x.name === "cours.docx"), JSON.stringify(ee.assets));
     const ixl = cli(["import", b4, XLSX], undefined, envOffice);
     verifie("S1 : import valeurs.xlsx : tableau en valeurs (D58)", ixl.code === 0 && ixl.lignes[0]?.inserted.includes("valeurs.xlsx"), ixl.brut);
     const conv = join(cache, "roomboard-office", "conversions");

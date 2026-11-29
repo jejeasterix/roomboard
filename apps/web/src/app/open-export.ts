@@ -5,18 +5,22 @@
  * CLI les lève ou les range, chacune à son moment (D4). Aucun accès au DOM ; n'importe que des modules déjà dans le
  * fichier construit de la CLI (D9). OG99 : `openPdfDocument` porte le mode d'import (page ou modifiable), seul point
  * d'entrée de la page et de la CLI (DA5).
+ * OH69 (DA1) : la règle du document Word converti (mode, repli, nom d'onglet, avis) vit dans `openPdfDocument`, avec les
+ * prédicats `isWordConverted` et `editableOffered` que la page appelle aussi (D7).
  */
 import type { CoreDocument, CoreFactory } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import type { FaceKey } from "../core/fonts";
 import { APP_VERSION, messageOf, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import { openFailedMessage } from "../platform/messages";
+import { ROOMBOARD_EXTENSION } from "../platform/files";
+import { isWordName, officeStemOf } from "../platform/office-import";
 import { readBoardFile, writeBoardFile, type BoardFile, type BoardReadDeps } from "./board-convert";
 import type { BoardFormat, BoardPorts } from "./board-io";
 import { boardTabName, boardWarningsMessage } from "./board-files";
 import { missingOf } from "./container-io";
-import { readPdfFile, type PdfReadDeps, type PdfSource } from "./pdf-convert";
-import { readEditablePdf, type EditablePdfDeps } from "./pdf-editable";
+import { readPdfFile, type PdfRead, type PdfReadDeps, type PdfSource } from "./pdf-convert";
+import { PDF_SCAN_MESSAGE, readEditablePdf, type EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
 
 /** Document ouvert, sans onglet. `notices` : avis d'ouverture dans l'ordre du produit, que l'appelant dit ou range. */
@@ -64,15 +68,44 @@ export async function openBoardDocument(file: BoardFile, deps: BoardReadDeps): P
   };
 }
 
+/** OH69 (D14) : avis du repli d'un document Word dont la lecture modifiable a échoué. */
+export const wordFallbackMessage = (name: string): string => `${name} : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.`;
+/** OH69 (D15) : document Word fait d'images, dit à la place de `PDF_SCAN_MESSAGE`. */
+export const WORD_SCAN_MESSAGE = "Ce document est fait d'images : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+
+/** OH69 (D7, D8) : PDF converti d'un document Word — original présent ET nom `.docx`, `.doc` ou `.odt`. Un PDF nommé
+ *  `x.docx`, sans original, n'en est pas un. */
+export function isWordConverted(file: Pick<PdfSource, "name" | "original">): boolean {
+  return file.original !== undefined && isWordName(file.name);
+}
+
+/** OH69 (D7) : prédicat unique du mode modifiable, pour la page (question) et pour `openPdfDocument` : PDF déposé (sans
+ *  original) ou document Word converti ; jamais un autre fichier Office converti (D2). */
+export function editableOffered(file: Pick<PdfSource, "name" | "original">): boolean {
+  return file.original === undefined || isWordConverted(file);
+}
+
+const openedOf = (read: PdfRead, tabName: string = read.tabName, notices: readonly string[] = read.warnings): OpenedDocument => ({ doc: read.doc, assets: read.assets, tabName, notices });
+
 /**
  * `readPdfFile` (mode page, défaut) ou, OG99 (D24, DA5), `readEditablePdf` en mode « editable » quand `deps.editable` est
- * donné ; un PDF converti d'Office (`original`) reste en mode page (H1-8). Rejette avec le message complet du produit,
- * tel quel (un seul préfixe, déjà mis).
+ * donné et que `editableOffered(file)`. OH69 (D14 à D17) : pour un document Word converti, onglet `<racine>.roomboard`,
+ * avis du document fait d'images, et repli en fond figé, original gardé, avec son avis, si la lecture modifiable rejette ;
+ * un échec du repli garde son propre message. Rejette avec le message complet du produit, tel quel (un seul préfixe).
  */
 export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode = "page"): Promise<OpenedDocument> {
   const editable = deps.editable;
-  const read = mode === "editable" && editable !== undefined && file.original === undefined ? await readEditablePdf(file, { ...deps, ...editable }) : await readPdfFile(file, deps);
-  return { doc: read.doc, assets: read.assets, tabName: read.tabName, notices: read.warnings };
+  if (mode !== "editable" || editable === undefined || !editableOffered(file)) return openedOf(await readPdfFile(file, deps));
+  if (!isWordConverted(file)) return openedOf(await readEditablePdf(file, { ...deps, ...editable }));
+  let read: PdfRead;
+  try {
+    read = await readEditablePdf(file, { ...deps, ...editable });
+  } catch (e) {
+    console.warn(`${file.name} : lecture modifiable impossible, repli en fond figé : ${messageOf(e)}`);
+    const page = await (editable.busy === undefined ? readPdfFile(file, deps) : editable.busy(() => readPdfFile(file, deps))); // D14 : rejette avec son propre message, sans avis de repli
+    return openedOf(page, page.tabName, [wordFallbackMessage(file.name), ...page.warnings]);
+  }
+  return openedOf(read, `${officeStemOf(file.name)}${ROOMBOARD_EXTENSION}`, read.warnings.map((w) => (w === PDF_SCAN_MESSAGE ? WORD_SCAN_MESSAGE : w)));
 }
 
 /** `UNREAD_ASSETS_MESSAGE` si une image citée du document manque au magasin (`missingOf`), sinon null. */

@@ -155,6 +155,8 @@ if [ "$E2E" = 1 ]; then
   echo "OG91 texte fidèle : OK"
   node scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
+  node scripts/essais/oh69-imports-word-navigateur.mjs
+  echo "OH69 imports Word : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs

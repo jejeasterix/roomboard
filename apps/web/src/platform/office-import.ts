@@ -23,7 +23,9 @@ export const OFFICE_TOO_BIG_MESSAGE = "fichier Office trop gros pour être conve
 export const OFFICE_TIMEOUT_MESSAGE = "conversion trop longue (plus de 120 s)";
 export const OFFICE_FAILED_MESSAGE = "la conversion en PDF a échoué";
 export const OFFICE_VALUES_MESSAGE = "importé en valeurs ; installez LibreOffice ou Microsoft Office pour ses pages";
-export const NOT_OFFICE_PAGE_MESSAGE = "cette page ne vient pas d'un fichier Word, Excel ou PowerPoint";
+/** OH69 (D10) : vrai pour toute page sans original, page modifiable d'un document Word comprise (l'original n'est gardé
+ *  qu'en « Garder la page telle quelle », D9). */
+export const NOT_OFFICE_PAGE_MESSAGE = "cette page n'est pas liée à un fichier Word, Excel ou PowerPoint";
 export const originalChangedMessage = (name: string): string => `${name} a été modifié. Le réimporter dans un nouvel onglet ?`;
 
 /** Rejet de la coque : `code` = `ConvertError::code` (Rust) : `no-program`, `timeout`, `failed`, `no-output`, … */
@@ -45,6 +47,13 @@ export const hasCfbMagic = (head: Uint8Array): boolean => head.length >= CFB_MAG
 const extensionOf = (name: string): string | undefined => OFFICE_EXTENSIONS.find((e) => hasExtension(name, e));
 
 export const isOfficeName = (name: string): boolean => extensionOf(name) !== undefined;
+
+/** OH69 (D8) : documents Word, les seuls lus en éléments modifiables après conversion. */
+export const WORD_EXTENSIONS: readonly string[] = Object.freeze([".docx", ".doc", ".odt"]);
+
+/** OH69 (D8) : extension Word, casse ignorée. Le nom seul ne fait pas un Word : `isWordConverted` (open-export.ts) exige
+ *  aussi l'original (un PDF nommé `x.docx` reste un PDF). */
+export const isWordName = (name: string): boolean => WORD_EXTENSIONS.some((e) => hasExtension(name, e));
 
 /** O2 : extension Office ET en-tête attendu ; sinon le registre refuse comme avant (« prochaine version »). */
 export function isOfficeFile(head: Uint8Array, name: string): boolean {
