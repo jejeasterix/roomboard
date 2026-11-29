@@ -10,9 +10,14 @@ const OLD: &[u8] = include_bytes!("fixtures/grille-og72.roomboard");
 const SOCLE: &[u8] = include_bytes!("fixtures/socle-v1.roomboard");
 
 fn meta() -> SaveMeta {
+    meta_at("2026-11-29T00:00:00Z")
+}
+
+/// Date d'écriture de chaque ancien fichier (`compat_grille_og72.rs`, `compat_socle.rs`) : réenregistré avec la sienne.
+fn meta_at(now: &str) -> SaveMeta {
     SaveMeta {
         app_version: "0.1.0".into(),
-        now: "2026-11-29T00:00:00Z".into(),
+        now: now.into(),
         created: None,
     }
 }
@@ -31,11 +36,14 @@ fn set(d: &mut Document, lists: Vec<NameListInput>) -> Result<u64, CommandError>
 
 #[test]
 fn old_fixture_without_lists_resaves_identically() {
-    for bytes in [OLD, SOCLE] {
+    for (bytes, now) in [
+        (OLD, "2026-11-29T00:00:00Z"),
+        (SOCLE, "2026-11-20T00:00:00Z"),
+    ] {
         let d = load(bytes).expect("load");
         assert!(d.name_lists().is_empty());
         assert!(
-            save(&d, &meta()).expect("resave") == bytes,
+            save(&d, &meta_at(now)).expect("resave") == bytes,
             "ancien fichier réenregistré à l'identique"
         );
     }
