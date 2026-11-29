@@ -611,6 +611,30 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
     d.free();
   });
 
+  // OH51 (H18) : premier élément non creux sous le point ; une forme sans fond ne compte que sur son trait.
+  it("hitTestSolid : l'élément plein sous un cadre sans fond, le cadre sur son trait seulement", () => {
+    const d = f.blank();
+    const p = first(d);
+    const under = shape(d, p, "rect", [150, 150, 250, 250], "#facc15");
+    const frame = shape(d, p, "rect", [100, 100, 300, 300]);
+    expect(d.hitTest(p, 200, 200, 0)).toBe(frame);
+    expect(d.hitTestSolid(p, 200, 200, 0, 12)).toBe(under);
+    expect(d.hitTestSolid(p, 108, 200, 0, 12)).toBe(frame);
+    expect(d.hitTestSolid(p, 130, 200, 0, 6)).toBeNull();
+    const line = shape(d, p, "line", [0, 400, 400, 400]);
+    expect(d.hitTestSolid(p, 200, 401, 0, 6)).toBe(line);
+    d.free();
+    // Trait sous un cadre sans fond ; au rayon (second sondage de la gomme) : le cadre, hors de lui, près de son bord.
+    const e = f.blank();
+    const q = first(e);
+    const s = commit(e, q, 200);
+    const box = shape(e, q, "rect", [150, 150, 250, 250]);
+    expect(e.hitTestSolid(q, 200, 200, 0, 6)).toBe(s);
+    expect(e.hitTestSolid(q, 142, 160, 12, 12)).toBe(box);
+    expect(e.hitTestSolid(q, 200, 170, 12, 12)).toBeNull();
+    e.free();
+  });
+
   it("save puis load garde formes, textes et matrices", () => {
     const d = f.blank();
     const p = first(d);

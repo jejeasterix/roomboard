@@ -2,21 +2,19 @@
  * Gomme (OG41, D2-D8 ; D12, D38, D39 du socle) : une seule gomme, dont l'effet dépend de ce qu'elle touche. Trait à main
  * levée : coupé là où elle passe (`Erase` partiel du cœur, qui coupe tous les traits du chemin). Objet au premier plan
  * sous le centre de la gomme (forme, image, texte, ligne, flèche, média, objet 3D, genre inconnu) : effacé entier
- * (`Delete`) ; à tolérance 0 d'abord (un trait ne compte que sous son contour), au rayon si rien n'est sous le centre
- * ou si le centre n'est que dans l'intérieur d'une forme à fond (rectangle, ellipse, losange, ligne fermée) sans fond.
- * Jamais effacés : tableau, remplissage du pot (D4, D30). Forme à fond sans fond : seulement sur son trait
- * (`edgeHit`, D31). Limite (H18) : `hitTest` rend le cadre vide à toute tolérance, une image posée dessous n'est jamais
- * le premier plan : elle reste. Un plan par geste : le document ne change qu'au relâché (D32).
+ * (`Delete`) ; à tolérance 0 d'abord (un trait ne compte que sous son contour), au rayon si rien de plein n'est sous le
+ * centre. Jamais effacés : tableau, remplissage du pot (D4, D30). Forme à fond (rectangle, ellipse, losange, ligne
+ * fermée) sans fond : seulement sur son trait (D31) ; dans son intérieur, la gomme atteint l'élément plein posé dessous
+ * (`hitTestSolid` du cœur, H18). Un plan par geste : le document ne change qu'au relâché (D32).
  * Coût borné (D8) : candidats fixés au début du geste, leurs boîtes mesurées par paquets (`ERASER_BOUNDS_PER_FRAME` par
  * image : `bounds` cherche l'élément dans tout le document), un candidat pas encore mesuré comptant comme proche ;
  * échantillons au pas du cœur (`sample_path`) gardés près d'un candidat non touché, au plus `ERASER_PROBES_PER_FRAME`
- * appels `hitTest` par image, tout le reste au relâché.
+ * appels `hitTestSolid` par image, tout le reste au relâché.
  * Aperçu sans écriture : traînée partielle, objets touchés masqués (D6) ; au relâché, une seule écriture
  * `runAll([Erase, Delete])`, une étape (D5) ; "cancel" et "abort" n'écrivent rien. Rayon constant à l'écran (HL3-1) ;
  * `resize` (OG25, paume) l'agrandit et relance la sonde des objets depuis le début (D7).
  */
 import type { Bounds, Change, Command } from "../../core/api";
-import { isFillable } from "../../core/shapes";
 import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
@@ -24,7 +22,7 @@ import type { EraserPreview } from "../render/renderer";
 import type { GestureTool, LivePart, ToolContext } from "./tool";
 
 export const ERASER_RADIUS_PX = 12;
-/** D8 : appels `hitTest` au plus par image (toutes passes comprises) ; le reste à l'image suivante, tout au relâché. */
+/** D8 : appels `hitTestSolid` au plus par image (toutes passes comprises) ; le reste à l'image suivante, tout au relâché. */
 export const ERASER_PROBES_PER_FRAME = 8;
 /** D8 : appels `bounds` au plus par image (un id chacun, toutes passes comprises). */
 export const ERASER_BOUNDS_PER_FRAME = 4;
@@ -48,8 +46,6 @@ interface Pass {
   /** Paires du chemin déjà échantillonnées. */
   sampled: number;
   readonly hits: Set<string>;
-  /** Rectangle ou ellipse sans fond (D31), lu une fois par id. */
-  readonly outline: Map<string, boolean>;
 }
 
 export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RADIUS_PX): GestureTool {
@@ -120,21 +116,8 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
     p.sampled = pairs;
   };
 
-  const outlineOnly = (p: Pass, id: string): boolean => {
-    let v = p.outline.get(id);
-    if (v === undefined) {
-      const el = ctx.doc.element(id);
-      v = el?.kind === "shape" && isFillable(el.shape) && el.shape.fill === null;
-      p.outline.set(id, v);
-    }
-    return v;
-  };
-
-  /** (x, y) n'est que dans l'intérieur d'un candidat à fond (rectangle, ellipse, losange, ligne fermée) sans fond, loin de son trait (D31). */
-  const hollow = (p: Pass, id: string, x: number, y: number): boolean =>
-    p.boxes.has(id) && outlineOnly(p, id) && !ctx.doc.edgeHit(id, x, y, p.radius);
-
-  /** Sonde au premier plan, au plus `budget` appels `hitTest` (deux au plus par échantillon) ; rend les appels faits. */
+  /** Sonde au premier plan non creux (`hitTestSolid`, D31, H18 : un cadre sans fond ne compte que sur son trait), au
+   *  plus `budget` appels (deux au plus par échantillon) ; rend les appels faits. */
   const probe = (p: Pass, budget: number): number => {
     let used = 0;
     while (p.next < p.queue.length && used + 2 <= budget) {
@@ -143,18 +126,13 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
       p.next += 2;
       if (!near(p, x, y)) continue;
       used++;
-      let top = ctx.doc.hitTest(p.page, x, y, 0);
-      let inside = top !== null && hollow(p, top, x, y);
-      if (top === null || inside) {
-        // Rien sous le centre, ou un cadre vide seulement : au rayon, comme hors du cadre (D3, D31).
+      let top = ctx.doc.hitTestSolid(p.page, x, y, 0, p.radius);
+      if (top === null) {
+        // Rien de plein sous le centre : au rayon (D3).
         used++;
-        const wide = ctx.doc.hitTest(p.page, x, y, p.radius);
-        if (wide !== top) {
-          top = wide;
-          inside = top !== null && hollow(p, top, x, y);
-        }
+        top = ctx.doc.hitTestSolid(p.page, x, y, p.radius, p.radius);
       }
-      if (top === null || inside || !p.boxes.has(top) || p.hits.has(top)) continue;
+      if (top === null || !p.boxes.has(top) || p.hits.has(top)) continue;
       p.hits.add(top);
     }
     return used;
@@ -184,7 +162,6 @@ export function createEraserTool(ctx: ToolContext, radiusPx: number = ERASER_RAD
         next: 0,
         sampled: 0,
         hits: new Set<string>(),
-        outline: new Map<string, boolean>(),
       };
       passes.set(pointerId, p);
       add(p, samples);
