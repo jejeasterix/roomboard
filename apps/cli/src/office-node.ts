@@ -40,7 +40,10 @@ export function officeBinary(env: Env = process.env): string | null {
   return null;
 }
 
-const childEnv = (env: Env): NodeJS.ProcessEnv => ({ ...process.env, ...env });
+/** OH1 (D22) : polices livrées lues sur place par roomboard-office (profil LibreOffice jetable), jamais copiées ici. */
+export const FONTS_DIR = fileURLToPath(new URL("apps/web/public/fonts", REPO));
+/** Environnement du binaire : `ROOMBOARD_FONTS` par défaut, puis celui du processus, puis `env` (l'appelant l'emporte). */
+export const childEnv = (env: Env): NodeJS.ProcessEnv => ({ ROOMBOARD_FONTS: FONTS_DIR, ...process.env, ...env });
 const checked = new Map<string, Promise<OfficeReady>>();
 /** Clé du cache de `--check` : binaire ET variables qui fixent sa racine (`XDG_CACHE_HOME`, `HOME`), telles que le binaire
  *  les reçoit ; une autre racine (autre test, autre environnement) relance `--check`, et `killLeftovers` ne reçoit jamais

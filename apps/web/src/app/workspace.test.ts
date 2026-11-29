@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../platform/html-table", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../platform/html-table")>();
@@ -37,7 +37,10 @@ import { INK_LOST_MESSAGE, type AnnotationControl, type CapturedImage } from "..
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import { createWasmCore, type WasmModule } from "../core/wasm-core";
 import { createPageCodec, type FormatsBinding } from "../platform/container";
-import { CODEC_FALLBACK_MESSAGE, createWorkspace, type TabSession, type Workspace, type WorkspaceDeps } from "./workspace";
+import { isShipped, type FaceKey } from "../core/fonts";
+import type { FontLoader } from "../platform/font-loader";
+import { clearToast, currentToast } from "../ui/toast";
+import { CODEC_FALLBACK_MESSAGE, createWorkspace, FONT_WAIT_MS, type TabSession, type Workspace, type WorkspaceDeps } from "./workspace";
 import { linkedMissingMessage, missingOf } from "./container-io";
 
 // Passe-plat : l'importeur reste le vrai ; seul l'appel est observé (C14 : `linkMedia` transmis).
@@ -119,6 +122,7 @@ function fakeSession(doc: CoreDocument): FakeBoard {
       },
       insertFragment: (src: CoreDocument, dx: number, dy: number) => doc.insertFragment(src, doc.pageIds()[0] ?? "", dx, dy),
       insertPages: (src: CoreDocument) => doc.insertPages(src, doc.pageIds()[0] ?? ""),
+      redraw: vi.fn(),
       deleteElements: vi.fn((ids: string[]) => {
         const c = doc.apply({ type: "Delete", ids });
         for (const cb of cbs) cb({ version: doc.version() });
@@ -265,6 +269,7 @@ interface SetupOptions {
   readonly importPack?: WorkspaceDeps["importPack"];
   readonly thumbnail?: WorkspaceDeps["thumbnail"];
   readonly board?: WorkspaceDeps["board"];
+  readonly fonts?: WorkspaceDeps["fonts"];
   readonly iwbFiles?: WorkspaceDeps["iwbFiles"];
   readonly ubzFiles?: WorkspaceDeps["ubzFiles"];
   readonly convertOffice?: WorkspaceDeps["convertOffice"];
@@ -328,6 +333,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.importPack ? { importPack: o.importPack } : {}),
     ...(o.thumbnail ? { thumbnail: o.thumbnail } : {}),
     ...(o.board ? { board: o.board } : {}),
+    ...(o.fonts ? { fonts: o.fonts } : {}),
     ...(o.iwbFiles ? { iwbFiles: o.iwbFiles } : {}),
     ...(o.ubzFiles ? { ubzFiles: o.ubzFiles } : {}),
     ...(o.convertOffice ? { convertOffice: o.convertOffice } : {}),
@@ -2785,5 +2791,77 @@ describe("C11b : envoi au tableau et fond figé (P3, P6 à P14, P17, P31)", () =
   it("personnalisation-1b (Q22) : pickFiles rend les fichiers de la boîte d'ouverture", async () => {
     const ws = await setupWorkspace();
     expect(await ws.pickFiles()).toEqual([]);
+  });
+});
+
+describe("espace de travail : polices livrées (OH1, D13 à D16)", () => {
+  afterEach(() => clearToast());
+  const fontPage = (): BoardListPage => ({ background: null, objects: [{ kind: "text", m: [1, 0, 0, 1, 0, 0], x: 0, y: 0, boxWidth: 200, boxHeight: 30, size: 24, color: "#000000", spans: [{ text: "Bonjour", attrs: { font: "Calibri" } }, { text: " classe", attrs: { font: "Comic Sans MS", bold: true } }] }] });
+  const boardPorts = (pages: BoardListPage[]): BoardPorts => ({
+    unzip: async () => [],
+    unbamboo: async () => [],
+    zip: async () => new Uint8Array(),
+    read: async (files) => files.map(() => ({ ...encodeBoardList(pages), warnings: [] })),
+    readFlipchart: async () => ({ ...encodeBoardList(pages), warnings: [] }),
+    readOlf: async () => ({ ...encodeBoardList(pages), warnings: [], total: 1 }),
+    write: async () => [],
+  });
+  function fakeFonts() {
+    const loads: { faces: readonly FaceKey[]; ms: number }[] = [];
+    const ready = new Set<() => void>();
+    let release = (): void => undefined;
+    const loader: FontLoader = {
+      want: vi.fn(),
+      load: vi.fn((faces: readonly FaceKey[], ms: number) => {
+        loads.push({ faces, ms });
+        return new Promise<void>((ok) => {
+          release = ok;
+        });
+      }),
+      epoch: () => 0,
+      available: (f: string) => isShipped(f),
+      onReady: (cb: () => void) => {
+        ready.add(cb);
+        return () => {
+          ready.delete(cb);
+        };
+      },
+    };
+    return { loader, loads, release: () => release(), fire: () => { for (const cb of [...ready]) cb(); }, listeners: () => ready.size };
+  }
+  const iwb = { name: "Cours.iwb", blob: new Blob(['<?xml version="1.0"?><iwb/>']), format: "iwb" as const };
+
+  it("OH1 (D14, D16) : .iwb aux polices absentes : faces attendues (2000 ms au plus) avant l'onglet, puis bandeau info, aucune boîte", async () => {
+    const f = fakeFonts();
+    const ws = await setupWorkspace({ board: boardPorts([fontPage()]), fonts: f.loader });
+    const opening = ws.openBoard(iwb);
+    await vi.waitFor(() => expect(f.loads).toHaveLength(1));
+    expect(FONT_WAIT_MS).toBe(2000);
+    expect(f.loads[0]).toEqual({ faces: [{ family: "Calibri", bold: false, italic: false }, { family: "Comic Sans MS", bold: true, italic: false }], ms: FONT_WAIT_MS });
+    expect(ws.tabs.list()).toHaveLength(1);
+    f.release();
+    expect(await opening).toBe(true);
+    expect(ws.tabs.list()).toHaveLength(2);
+    expect(currentToast()).toEqual({ tone: "info", text: "Police Calibri absente : remplacée par Carlito, de même largeur.", lines: ["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur."] });
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OH1 (D15) : sans chargeur : onglet ouvert sans attente ni bandeau (comportement d'avant)", async () => {
+    const ws = await setupWorkspace({ board: boardPorts([fontPage()]) });
+    expect(await ws.openBoard(iwb)).toBe(true);
+    expect(currentToast()).toBeNull();
+  });
+  it("OH1 (D13) : face prête : chaque onglet redessiné avant les abonnés de onFontsReady ; désabonné et dispose : plus d'écoute", async () => {
+    const f = fakeFonts();
+    const ws = await setupWorkspace({ fonts: f.loader });
+    await ws.newBlank();
+    const order: boolean[] = [];
+    const stop = ws.onFontsReady(() => order.push(boards.every((b) => vi.mocked(b.board.engine.redraw).mock.calls.length === 1)));
+    f.fire();
+    expect([boards.length, order]).toEqual([2, [true]]);
+    stop();
+    f.fire();
+    expect(order).toHaveLength(1);
+    ws.dispose();
+    expect(f.listeners()).toBe(0);
   });
 });

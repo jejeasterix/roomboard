@@ -1,9 +1,11 @@
-import { Show, onMount, type JSX } from "solid-js";
+import { For, Show, onMount, type JSX } from "solid-js";
 import { Icon } from "./IconButton";
 import { currentToast, type ToastMessage } from "./toast";
 
 /** Icône de la pastille (Lucide check, maquette 02 `i-check`). */
 const TOAST_ICON = "check";
+/** OH1 (D16, D32) : icône de la variante info (Lucide text). */
+const INFO_ICON = "text";
 
 function Toast(props: { message: ToastMessage }): JSX.Element {
   let el: HTMLDivElement | undefined;
@@ -15,18 +17,14 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
     const w = el?.getBoundingClientRect().width ?? 0;
     if (el !== undefined && w > 0) el.style.inlineSize = `${Math.ceil(w)}px`;
   });
+  const info = (): boolean => props.message.tone === "info";
   return (
-    <div class="rb-toast" ref={el}>
-      <Show when={props.message.notice !== true}>
-        <span class="rb-toast-ok" aria-hidden="true">
-          <Icon name={TOAST_ICON} />
-        </span>
-      </Show>
+    <div class="rb-toast" ref={el} data-tone={info() ? "info" : undefined}>
+      <span class="rb-toast-ok" aria-hidden="true">
+        <Icon name={info() ? INFO_ICON : TOAST_ICON} />
+      </span>
       <span class="rb-toast-text">
-        {/* OH73 : avis (fin d'import) : une ligne par avis, repliée seulement si l'écran est trop étroit. */}
-        <span data-toast-text classList={{ "rb-toast-notice": props.message.notice === true }}>
-          {props.message.text}
-        </span>
+        <span data-toast-text>{props.message.text}</span>
         <Show when={props.message.strong}>
           {(s) => (
             <>
@@ -35,6 +33,7 @@ function Toast(props: { message: ToastMessage }): JSX.Element {
             </>
           )}
         </Show>
+        <For each={props.message.lines ?? []}>{(line) => <span data-toast-line>{line}</span>}</For>
       </span>
     </div>
   );

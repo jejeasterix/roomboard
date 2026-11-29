@@ -406,7 +406,7 @@ export async function watchToasts(page) {
   await page.addInitScript(() => {
     window.__bulles = [];
     new MutationObserver(() => {
-      const t = document.querySelector(".rb-toasts[role=status] [data-toast-text]")?.textContent;
+      const t = document.querySelector(".rb-toasts[role=status] .rb-toast-text")?.innerText;
       if (t && window.__bulles.at(-1) !== t) window.__bulles.push(t);
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });

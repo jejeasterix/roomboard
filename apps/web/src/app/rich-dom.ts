@@ -6,6 +6,7 @@
  * finit seul un bloc (marque de ligne vide) ne sont jamais lus (PC8). Sélection en unités UTF-16 du texte lu. Sans état.
  */
 import type { TextAttrs, TextSpan } from "../core/api";
+import { fontStack } from "../core/fonts";
 import { spansText, TEXT_ATTR_KEYS } from "../core/rich-text";
 import { faceOf, styleOf, TEXT_FONT_FAMILY } from "../engine/text-layout";
 
@@ -40,7 +41,7 @@ export function renderSpans(root: HTMLElement, spans: readonly TextSpan[], base:
     el.style.fontSize = `${st.size}px`;
     if (face?.bold) el.style.fontWeight = "bold";
     if (face?.italic) el.style.fontStyle = "italic";
-    if (face?.font !== undefined) el.style.fontFamily = `"${face.font}", ${TEXT_FONT_FAMILY}`;
+    if (face?.font !== undefined) el.style.fontFamily = fontStack(face.font, TEXT_FONT_FAMILY);
     if (st.underline) el.style.textDecoration = "underline";
     if (st.color !== null) el.style.color = st.color;
     el.setAttribute(ATTRS, attrsKey(s.attrs));

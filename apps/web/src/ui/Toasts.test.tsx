@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearToast, showNotice, showToast, TOAST_MS } from "./toast";
+import { clearToast, showNotice, showToast, TOAST_LINE_MS, TOAST_MS } from "./toast";
 import { Toasts } from "./Toasts";
 
 afterEach(() => {
@@ -29,22 +29,21 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
     expect(t.querySelector("b")?.textContent).toBe("page 2");
     expect(t.textContent).toBe("Envoyé au tableau : page 2");
   });
-  it("OH73 : avis de plusieurs lignes (showNotice) : une ligne par avis, dans le conteneur role=status, montré 4 s par ligne", () => {
+  it("OH73 : avis de plusieurs lignes (showNotice) : variante info d'OH1, une ligne en bloc par avis, role=status, durée d'OH1", () => {
     vi.useFakeTimers();
     try {
       const { container } = render(() => <Toasts />);
       showNotice("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
-      const text = container.querySelector<HTMLElement>(".rb-toasts[role=status] [data-toast-text]")!;
-      expect(text.textContent).toBe("a.pdf : ouvert avec 1 avertissement :\n- Police Calibri absente : remplacée par Arial.");
-      expect(text.classList.contains("rb-toast-notice")).toBe(true);
-      // Un avis n'est pas un succès : aucune coche verte.
-      expect(container.querySelector(".rb-toast-ok")).toBeNull();
-      vi.advanceTimersByTime(2 * TOAST_MS - 1);
+      const t = container.querySelector<HTMLElement>(".rb-toasts[role=status] .rb-toast")!;
+      expect(t.getAttribute("data-tone")).toBe("info");
+      // Un avis n'est pas un succès : pastille info (icône text), pas de coche.
+      expect(t.querySelector(".rb-toast-ok svg.rb-icon")?.getAttribute("data-icon")).toBe("text");
+      expect(t.querySelector("[data-toast-text]")?.textContent).toBe("a.pdf : ouvert avec 1 avertissement :");
+      expect([...t.querySelectorAll("[data-toast-line]")].map((l) => l.textContent)).toEqual(["- Police Calibri absente : remplacée par Arial."]);
+      vi.advanceTimersByTime(TOAST_MS + TOAST_LINE_MS - 1);
       expect(container.querySelector(".rb-toast")).not.toBeNull();
       vi.advanceTimersByTime(1);
       expect(container.querySelector(".rb-toast")).toBeNull();
-      showToast({ text: "Une ligne" });
-      expect(container.querySelector<HTMLElement>("[data-toast-text]")!.classList.contains("rb-toast-notice")).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -53,19 +52,20 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
     vi.useFakeTimers();
     try {
       const { container } = render(() => <Toasts />);
+      const lines = (): string[] => [container.querySelector("[data-toast-text]"), ...container.querySelectorAll("[data-toast-line]")].map((l) => l?.textContent ?? "");
       showNotice("scan.pdf : premier");
       vi.advanceTimersByTime(TOAST_MS - 1);
       showNotice("gros.pdf : second");
-      expect(container.querySelector("[data-toast-text]")?.textContent).toBe("scan.pdf : premier\ngros.pdf : second");
-      vi.advanceTimersByTime(2 * TOAST_MS - 1);
+      expect(lines()).toEqual(["scan.pdf : premier", "gros.pdf : second"]);
+      vi.advanceTimersByTime(TOAST_MS + TOAST_LINE_MS - 1);
       expect(container.querySelector(".rb-toast")).not.toBeNull();
       vi.advanceTimersByTime(1);
       expect(container.querySelector(".rb-toast")).toBeNull();
       showNotice("a.pdf : seul");
-      expect(container.querySelector("[data-toast-text]")?.textContent).toBe("a.pdf : seul");
+      expect(lines()).toEqual(["a.pdf : seul"]);
       showToast({ text: "Envoyé" });
       showNotice("b.pdf : après un succès");
-      expect(container.querySelector("[data-toast-text]")?.textContent).toBe("b.pdf : après un succès");
+      expect(lines()).toEqual(["b.pdf : après un succès"]);
     } finally {
       vi.useRealTimers();
     }
@@ -100,5 +100,21 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
     const { container } = render(() => <Toasts />);
     showToast({ text: "Envoyé au tableau :", strong: "page 2" });
     expect(container.querySelector<HTMLElement>(".rb-toast")!.style.inlineSize).toBe("");
+  });
+  it("OH1 (D16, D32) : variante info : data-tone, icône text, une ligne par police, aucun <b>", () => {
+    const { container } = render(() => <Toasts />);
+    showToast({ tone: "info", text: "Police Calibri absente : remplacée par Carlito, de même largeur.", lines: ["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur."] });
+    const t = container.querySelector(".rb-toast")!;
+    expect(t.getAttribute("data-tone")).toBe("info");
+    expect(t.querySelector(".rb-toast-ok svg.rb-icon")?.getAttribute("data-icon")).toBe("text");
+    expect(t.querySelector("[data-toast-text]")?.textContent).toBe("Police Calibri absente : remplacée par Carlito, de même largeur.");
+    expect([...t.querySelectorAll("[data-toast-line]")].map((l) => l.textContent)).toEqual(["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur."]);
+    expect(t.querySelector("b")).toBeNull();
+  });
+  it("OH1 : variante par défaut inchangée : ni data-tone ni ligne, icône check", () => {
+    const { container } = render(() => <Toasts />);
+    showToast({ text: "Envoyé au tableau :", strong: "page 2" });
+    const t = container.querySelector(".rb-toast")!;
+    expect([t.getAttribute("data-tone"), t.querySelectorAll("[data-toast-line]").length, t.querySelector(".rb-toast-ok svg.rb-icon")?.getAttribute("data-icon")]).toEqual([null, 0, "check"]);
   });
 });
