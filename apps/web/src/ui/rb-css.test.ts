@@ -423,3 +423,28 @@ describe("rb.css — panneau de la grille (OG69, G2)", () => {
   });
 });
 
+
+describe("rb.css — fenêtre du temps (OH14)", () => {
+  it("OH14 (#10) : en présentation, seuls les onglets de la fenêtre du temps restent montrés", () => {
+    expect(CSS).toContain('.rb-layout[data-mode="present"] [role="tablist"]:not([data-time-tabs])');
+    expect(CSS).not.toMatch(/\.rb-layout\[data-mode="present"\] \[role="tablist"\],/);
+  });
+  it("OH14 (#10) : fenêtre du temps sous les îlots au tableau (1), au-dessus de la petite barre en présentation (33)", () => {
+    expect(rule(".rb-time-host")).toContain("z-index: 1;");
+    expect(rule('.rb-layout[data-mode="present"] .rb-time-host')).toContain("z-index: 33;");
+  });
+  it("OH14 (#33, G5) : cibles de la fenêtre par --rb-btn-m, jamais 48px en dur ; surfaces glissées sans geste du navigateur", () => {
+    for (const sel of [".rb-tool-window-grip, .rb-tool-window-corner", ".rb-time-tab", ".rb-time-btn", ".rb-time-end", ".rb-time-icon", ".rb-tool-window-head [data-window-close]"]) {
+      expect(rule(sel), sel).toContain("var(--rb-btn-m)");
+      expect(rule(sel), sel).not.toContain("48px");
+    }
+    expect(rule(".rb-tool-window-head")).toContain("touch-action: none;");
+    expect(rule(".rb-time-dial")).toContain("touch-action: none;");
+    expect(rule(".rb-tool-window")).toContain("user-select: none;");
+    expect(rule(".rb-tool-window")).toContain("-webkit-touch-callout: none;");
+  });
+  it("OH14 (#25) : clignotement d'une fois par seconde ; fixe si le mouvement réduit est demandé", () => {
+    expect(rule('.rb-tool-window[data-blink="1"]')).toContain("animation: rb-time-blink 1s steps(1, end) infinite;");
+    expect(CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.rb-tool-window\[data-blink="1"\] \{ animation: none;/);
+  });
+});
