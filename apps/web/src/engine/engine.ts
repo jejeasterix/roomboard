@@ -93,6 +93,13 @@ export interface EngineState {
   readonly magnet?: boolean;
 }
 
+/** OH45 (DA-2) : étape hors document (pose, déplacement, réglage d'un instrument) ; `page` : la page où elle a lieu. */
+export interface SideStep {
+  readonly page: string;
+  undo(): void;
+  redo(): void;
+}
+
 /** Molette en px CSS relatifs à la zone de dessin (deltas déjà ramenés en px par la page). */
 export interface WheelInput {
   readonly x: number;
@@ -249,6 +256,9 @@ export interface Engine {
   insertPages(src: CoreDocument): Change | null;
   undo(): void;
   redo(): void;
+  /** OH45 (DA-2) : empile une étape hors document (instrument) à la version courante ; Ctrl+Z la défait dans l'ordre
+   *  réel, mêlée aux lots du cœur ; elle masque Rétablir du cœur jusqu'à la prochaine écriture. */
+  pushSideStep(step: SideStep): void;
   /** Vrai si la touche est prise par le moteur (annuler, rétablir, espace tenu) : la page appelle preventDefault. */
   key(e: KeyLike): boolean;
   /** Relâché d'une touche : vrai si c'était l'espace tenu par le moteur. */
@@ -653,8 +663,9 @@ export function createEngine(deps: EngineDeps): Engine {
     return {
       tool,
       // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
-      canUndo: doc.canUndo() || (tool === "trace" && traceTool.drafting()),
-      canRedo: doc.canRedo(),
+      // OH45 (DA-2) : une étape d'instrument au sommet compte ; Rétablir du cœur masqué ne compte pas.
+      canUndo: doc.canUndo() || sideOnTop("undo") !== null || (tool === "trace" && traceTool.drafting()),
+      canRedo: sideOnTop("redo") !== null || (redoLots.length > 0 || !coreRedoMasked ? doc.canRedo() : false),
       page: pageId,
       pageIndex: ids.indexOf(pageId),
       pageCount: ids.length,
@@ -872,21 +883,44 @@ export function createEngine(deps: EngineDeps): Engine {
    *  Pile des écritures passées par `commit` : `end` = version du document qu'elles laissent (tout état a sa version,
    *  annuler et rétablir en changent aussi). Une écriture hors `commit` rompt la correspondance : les piles sont jetées
    *  et l'annulation retombe sur une étape simple. */
-  interface Lot { at: number; width: number }
+  interface Lot { at: number; width: number; side?: SideStep }
   const undoLots: Lot[] = [];
   const redoLots: Lot[] = [];
   let lotWidth = 1;
+  /** OH45 (DA-2) : une étape d'instrument a été empilée depuis la dernière écriture du cœur ; le cœur garde alors une
+   *  pile de rétablir que le moteur ne doit plus rejouer (history.rs n'a que `clear()`). */
+  let coreRedoMasked = false;
 
   function trackSteps(v0: number): void {
     const width = lotWidth;
     lotWidth = 1;
     const v = doc.version();
     if (v === v0) return;
+    coreRedoMasked = false;
     // Continuité : le sommet doit finir à `v0`, sinon une écriture hors `commit` s'est glissée entre les deux.
     const top = undoLots[undoLots.length - 1];
     if (top !== undefined && top.at !== v0) undoLots.length = 0;
     undoLots.push({ at: v, width });
     redoLots.length = 0;
+  }
+
+  /** OH45 (DA-2) : l'étape hors document est un lot de largeur 0 laissé à la version courante (même continuité que
+   *  `trackSteps`) ; elle jette les lots à refaire et masque Rétablir du cœur. */
+  function pushSideStep(step: SideStep): void {
+    const v = doc.version();
+    const top = undoLots[undoLots.length - 1];
+    if (top !== undefined && top.at !== v) undoLots.length = 0;
+    undoLots.push({ at: v, width: 0, side: step });
+    redoLots.length = 0;
+    coreRedoMasked = true;
+    emit();
+  }
+
+  /** OH45 : étape hors document au sommet de la pile `which`, encore en continuité avec le document. */
+  function sideOnTop(which: "undo" | "redo"): Lot | null {
+    const mine = which === "undo" ? undoLots : redoLots;
+    const top = mine[mine.length - 1];
+    return top?.side !== undefined && top.at === doc.version() ? top : null;
   }
 
   function mergeChange(a: Change, b: Change): Change {
@@ -950,6 +984,23 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
       return;
     }
+    // OH45 (DA-2) : étape d'instrument au sommet : elle seule est défaite ou refaite ; sa page est montrée d'abord (#9).
+    const sideLot = sideOnTop(which);
+    if (sideLot !== null) {
+      const step = sideLot.side!;
+      lastDeleted = null;
+      if (step.page !== pageId && doc.pageIds().includes(step.page)) switchTo(step.page);
+      (which === "undo" ? undoLots : redoLots).pop();
+      (which === "undo" ? redoLots : undoLots).push(sideLot);
+      if (which === "undo") step.undo();
+      else step.redo();
+      requestScene();
+      emit();
+      return;
+    }
+    // OH45 : Rétablir du cœur masqué (aucun lot à refaire, une étape d'instrument depuis la dernière écriture) : jamais
+    // `doc.redo()`, sinon le trait annulé avant le déplacement de la règle reviendrait.
+    if (which === "redo" && coreRedoMasked && redoLots.length === 0) return;
     const before = doc.pageIds();
     const restore = which === "undo" ? lastDeleted : null;
     lastDeleted = null;
@@ -1467,6 +1518,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     undo: () => history("undo"),
     redo: () => history("redo"),
+    pushSideStep,
     key(e) {
       if (pickDone !== null && e.key === "Escape") {
         settlePick(null);
