@@ -1761,8 +1761,15 @@ fn fill_opacity_written_and_removed() {
     assert_eq!(v.fill.as_ref().unwrap().color, "#ef4444", "couleur gardée");
     assert_eq!(raw_field(&d, &f, "opacity").as_deref(), Some("0"));
     assert!(d.undo(), "une étape");
-    assert_eq!(d.element(&f).unwrap().look, None, "l'annulation rend le fill visible");
-    assert!(d.element(&f).unwrap().fill.is_some(), "le fill reste : une seule étape");
+    assert_eq!(
+        d.element(&f).unwrap().look,
+        None,
+        "l'annulation rend le fill visible"
+    );
+    assert!(
+        d.element(&f).unwrap().fill.is_some(),
+        "le fill reste : une seule étape"
+    );
     set_style(&mut d, &[&f], op(0.0)).expect("0 encore");
     let c = set_style(&mut d, &[&f], op(100.0)).expect("100");
     assert_eq!(c.ids, vec![f.clone()]);
