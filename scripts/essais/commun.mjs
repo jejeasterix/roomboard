@@ -97,6 +97,15 @@ export function inkIn(page, box, opts = {}) {
   );
 }
 
+/** OH39 : sous macOS, l'app montre ⌘⇧⌥ et annonce `Meta` (apps/web/src/ui/shortcuts.ts) ; les essais pressent `ControlOrMeta`. */
+const MAC = process.platform === "darwin";
+/** Copie de la table MAC de shortcuts.ts (TypeScript, non importable ici). */
+const MAC_KEYS = [["Ctrl+", "⌘"], ["Maj+", "⇧"], ["Alt+", "⌥"]];
+/** Texte d'un raccourci tel que l'app le montre ici : « Ctrl+Maj+E », ou « ⌘⇧E » sous macOS. */
+export const keysText = (keys) => (MAC ? MAC_KEYS.reduce((t, [a, b]) => t.replaceAll(a, b), keys) : keys);
+/** Valeur `aria-keyshortcuts` telle que l'app l'annonce ici : `Control`, ou `Meta` sous macOS. */
+export const keysAria = (aria) => (MAC ? aria.replaceAll("Control", "Meta") : aria);
+
 /** Fenêtre de tous les essais du lot 5b : la scène doit garder au moins 640 px de haut sous les barres. */
 export const VIEWPORT = { width: 1280, height: 900 };
 /** Bouton d'un élément de barre (CL5b-11). */
