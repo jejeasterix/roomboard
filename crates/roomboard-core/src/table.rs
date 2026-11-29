@@ -65,6 +65,9 @@ pub struct TableCellView {
     /// DS3 : cache ouvert (seulement sur une case ombrée).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
+    /// OH67 (T13) : marge gauche et haute du texte ; absente = `INSET_DEFAULT` des deux côtés.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inset: Option<crate::table_look::CellInset>,
     pub spans: Vec<TextSpanView>,
 }
 
@@ -130,6 +133,7 @@ pub(crate) struct RawCell {
     pub va: Option<String>,
     pub border: Option<crate::table_look::CellBorder>,
     pub open: bool,
+    pub inset: Option<crate::table_look::CellInset>,
 }
 
 pub(crate) fn cell_key(row: &str, col: &str) -> String {
@@ -241,6 +245,7 @@ pub(crate) fn read_cell<T: ReadTxn>(
     let va = out_string(map.get(txn, "va")).filter(|v| crate::table_look::VA.contains(&v.as_str()));
     let border = crate::table_look::read_border(map.get(txn, "border"));
     let open = matches!(map.get(txn, "open"), Some(Out::Any(Any::Bool(true))));
+    let inset = crate::table_look::read_inset(map.get(txn, "inset"));
     Some(RawCell {
         map,
         text,
@@ -252,6 +257,7 @@ pub(crate) fn read_cell<T: ReadTxn>(
         va,
         border,
         open,
+        inset,
     })
 }
 
@@ -364,6 +370,7 @@ impl RawTable {
                     && cell.ha.is_none()
                     && cell.va.is_none()
                     && cell.border.is_none()
+                    && cell.inset.is_none()
                 {
                     continue;
                 }
@@ -378,6 +385,7 @@ impl RawTable {
                     ha: cell.ha,
                     va: cell.va,
                     border: cell.border,
+                    inset: cell.inset,
                     spans: rich_text::cell_spans(txn, cell.text.as_ref()),
                 });
             }
@@ -1357,7 +1365,8 @@ pub(crate) mod tests {
                     ha: None,
                     va: None,
                     border: None,
-                    open: false
+                    open: false,
+                    inset: None
                 },
                 TableCellView {
                     row: "r2".into(),
@@ -1370,7 +1379,8 @@ pub(crate) mod tests {
                     ha: None,
                     va: None,
                     border: None,
-                    open: false
+                    open: false,
+                    inset: None
                 },
             ]
         );
@@ -2444,7 +2454,8 @@ pub(crate) mod tests {
                 ha: None,
                 va: None,
                 border: None,
-                open: false
+                open: false,
+                inset: None
             }]
         );
         let w = writes(&d);
