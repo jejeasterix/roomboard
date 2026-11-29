@@ -374,6 +374,9 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   // bande grise sous 1 080). Geste : aucun, le dépôt seul ; clavier : celui du dépôt, inchangé.
   await fr();
   check((await attr("data-page-mode")) === "four-three", "OH72 : page SMART 800 × 600 importée en Écran 4:3 (data-page-mode=four-three)");
+  const [, pageBottom] = await toStage(0, 1440);
+  const stageH = await page.$eval("#scene", (c) => c.clientHeight);
+  check(pageBottom <= stageH, `OH72 : bas de la page 4:3 dans la vue (${Math.round(pageBottom)} ≤ ${stageH} px)`);
   const low = [...(await toStage(900, 1340)), ...(await toStage(1020, 1420))];
   const lowArea = await inkIn(page, low, { rgb: [128, 128, 128], tol: 255 }); // tous les pixels de la zone, à l'échelle du canevas
   const lowWhite = await inkIn(page, low, { rgb: [255, 255, 255], tol: 3 });

@@ -565,7 +565,8 @@ export function createEngine(deps: EngineDeps): Engine {
     const f = fits.get(id);
     const view = doc.page(id);
     if (f === undefined || view === null || pageLayoutOf(view) === "infinite" || f.top === top || !sameCamera(c, f.camera)) return null;
-    const next = { ...c, ty: c.ty + top - f.top };
+    // OH72 : le zoom d'une page 4:3 dépend du haut (page entière) : elle est réajustée, sinon son bas sortirait de la vue.
+    const next = pageLayoutOf(view) === "four-three" ? fitFor("four-three", viewW, viewH, pageFrame(view), null, top) : { ...c, ty: c.ty + top - f.top };
     fits.set(id, { camera: next, top });
     return next;
   };
