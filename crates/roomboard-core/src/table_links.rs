@@ -500,6 +500,7 @@ impl Document {
             let linked = read_cell_link(&txn, &f.element)
                 .is_some_and(|l| l[0] == id && l[1] == row && l[2] == col);
             let asset =
+                // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
                 out_string(f.element.get(&txn, "asset")).filter(|a| crate::asset::is_asset_id(a));
             let is_image = out_string(f.element.get(&txn, "kind")).as_deref() == Some("image");
             match asset {
