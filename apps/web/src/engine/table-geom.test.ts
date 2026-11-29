@@ -324,6 +324,40 @@ describe("cellTextFrame (D15, DS6)", () => {
   });
 });
 
+/** OH67 (T13) : marge gauche et haute d'une case (`inset`, tableau importé d'un PDF). Seules la gauche et le haut
+ *  changent ; droite et bas gardent TABLE_PADDING, et la hauteur exigée ne prend la marge haute qu'une fois : une marge
+ *  symétrique ferait grandir les lignes au-delà des hauteurs du PDF. */
+describe("inset : marge gauche et haute d'une case (OH67, T13)", () => {
+  const inset = { left: 20, top: 30 } as const;
+  const base = (cell: Partial<TableData["cells"][number]>, text = "x"): TableData => ({
+    color: "#000", size: 36, merges: [],
+    cols: [{ id: "a", width: 240 }], rows: [{ id: "r", height: 164 }],
+    cells: [{ row: "r", col: "a", text, fill: null, shade: null, spans: plainSpans(text), ...cell }],
+  });
+  const a0 = { row: 0, col: 0 };
+  it("cellInnerBox, cellTextFrame : la boîte part de la marge ; droite et bas restent TABLE_PADDING", () => {
+    expect(cellInnerBox(base({ inset }), a0)).toEqual({ x: 20, y: 30, w: 240 - 20 - TABLE_PADDING, h: 164 - 30 - TABLE_PADDING });
+    expect(cellTextFrame(base({ inset }), a0, 45)).toEqual({ x: 20, y: 30, w: 212, h: 126, ha: "left" });
+    expect(cellTextFrame(base({ inset, va: "bottom" }), a0, 45)).toMatchObject({ y: 30 + (126 - 45) });
+    expect(cellTextFrame(base({ inset, va: "middle" }), a0, 45)).toMatchObject({ y: 30 + (126 - 45) / 2 });
+  });
+  it("sans marge (absente) : la sortie d'aujourd'hui", () => {
+    expect(cellInnerBox(base({}), a0)).toEqual({ x: TABLE_PADDING, y: TABLE_PADDING, w: 240 - 2 * TABLE_PADDING, h: 164 - 2 * TABLE_PADDING });
+  });
+  it("rowHeightsFor : marge haute + texte + TABLE_PADDING, jamais deux fois la marge haute", () => {
+    const plain = rowHeightsFor(base({}), [240], narrow)[0]!;
+    expect(rowHeightsFor(base({ inset }), [240], narrow)[0]).toBe(plain + (30 - TABLE_PADDING));
+    // Largeur du texte : colonne − marge gauche − TABLE_PADDING (22 caractères de 10 tiennent dans 212, pas dans 200).
+    const long = "aaaaaaaaaa bbbbbbbbbb";
+    const one = rowHeightsFor(base({ inset }, long), [240], narrow)[0]!;
+    expect(one).toBe(rowHeightsFor(base({ inset }), [240], narrow)[0]);
+    expect(rowHeightsFor(base({ inset: { left: 20 + 13, top: 30 } }, long), [240], narrow)[0]).toBeGreaterThan(one);
+  });
+  it("naturalWidth : ligne la plus longue + marge gauche + TABLE_PADDING", () => {
+    expect(naturalWidth(base({ inset }, "abcdefghij"), 0, narrow)).toBe(100 + 20 + TABLE_PADDING);
+  });
+});
+
 describe("movedOrder, keepsMerges (D18, DS8)", () => {
   it("movedOrder : ligne 2 sur la ligne 0 : 2, 0, 1 ; bloc 0..1 sur la ligne 2 : 2, 0, 1", () => {
     expect(movedOrder(["a", "b", "c"], 2, 2, destOf(2, 2, 0))).toEqual(["c", "a", "b"]);
