@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier (provisoire)
 Objectif : un tableau d'un PDF importé en éléments modifiables s'ouvre comme un tableau de RoomBoard, avec ses cases et leur texte, sans perte pour un tableau douteux.
-Avancement : 11/11 tâches du plan + T12, T13 et corrections de la relecture (M1, m1, m2, m3) terminées ; fusion de main, relecture finale, simplify, e2e à venir
-Étage : 4 — depuis 2026-11-29 20:55
+Avancement : 11/11 tâches + T12, T13, deux relectures, simplify faits ; e2e de la tête finale et fusion à faire
+Étage : 4 — depuis 2026-11-29 20:55 (arrêt de tour 22:40)
 Lot : —
 Tâche : —
 Questions à Jérôme : —
@@ -43,3 +43,8 @@ ouvertes : — · passées : porte humaine levée par le brief (go de Jérôme 2
 Scénarios : S1 grille 4×5 retapée, ligne ajoutée, rouverte, CLI · S2 fusions · S3 deux pages · S4 douteux sans perte · S5 SSIM après ≥ avant, une seule passe.
 Prémisses démenties : aucun script SSIM de l'import PDF n'existait ; lignes seules sans colonnes déductibles ; ImportTable à largeur unique (SetTableLineSizes ensuite).
 Chantiers voisins : PR 120 (OG91) board-list.ts, pdf-editable.ts, pdf-board.ts, fabriques/pdf.mjs ; PR 112 (OH1) fabriques/pdf.mjs, verifier.sh ; PR 119, 121, 115, 113 verifier.sh.
+
+## Où j'en suis (29/11, 22:40, fin du tour Mac)
+- Tête 687b566c poussée : intègre origin/main b8c6d6ae (OH69). Conflits : ssim.test.mjs (deux séries gardées), verifier-e2e.test.sh (deux lignes, notre contrôle ssim en double retiré), pdfMeasures en double dans commun.mjs (le nôtre retiré, identique).
+- e2e lancé à 21:44 sur a144e95e (avant la fusion d'OH69) : voir ~/.cache/tmp/oh67-e2e.log sur la VM ; résultat dans la PR 124.
+- Reste, sur la VM (clone ~/.cache/tmp/oh67-clone) : caler le clone sur 687b566c, `bash scripts/verifier.sh` (sans e2e) puis contrôle charge < 6 et e2e ≤ 1, `verifier.sh --e2e` détaché, PR prête (## Preuve : ligne e2e), `git fetch` (main a-t-il touché nos fichiers ?), fusion locale `git merge --no-ff`, push, ménage des clones et de ~/.cache/tmp/oh67-* (Mac et VM).
