@@ -429,6 +429,8 @@ async function m4(browser, base, tmp) {
   check(cible !== null && cible.width >= 43.5 && cible.height >= 43.5, "M4 : la cible « Losange creux » fait 44 px au moins en largeur et en hauteur (charte)");
   // Netteté de l'icône (§ 10), même mesure que M1.
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  // OH12 : le panneau défile ; la pointe peut être sous sa ligne de flottaison, derrière l'îlot du bas : on la montre avant de lire ses pixels.
+  await page.locator(HEAD).scrollIntoViewIfNeeded();
   await frames(page);
   const icoBox = await page.locator(`${HEAD} svg.rb-icon`).first().boundingBox();
   const icoPx = await pixelsOf(page, icoBox);

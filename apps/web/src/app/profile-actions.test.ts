@@ -104,8 +104,8 @@ describe("gestes de profil (C1)", () => {
     const { active, actions, saved, warn } = setup([{ name: "1.2-outil-inconnu.rbprofile", text: raw }]);
     expect(await actions.importFile()).toBe("imported");
     expect(active.profile().id).toBe("futur");
-    expect(warn).toHaveBeenCalledWith("profil importé 1.2-outil-inconnu.rbprofile : outil inconnu masqué : laser");
-    expect(visible(active.profile())).not.toContain("laser");
+    expect(warn).toHaveBeenCalledWith("profil importé 1.2-outil-inconnu.rbprofile : outil inconnu masqué : tampon");
+    expect(visible(active.profile())).not.toContain("tampon");
     await actions.exportActive();
     expect(JSON.parse(saved[0]!.text)).toEqual(withReprise(raw));
   });
@@ -337,7 +337,7 @@ describe("gestes de profil : échecs (T11)", () => {
     const deep = `{"format":"roomboard-profile","schema":1,"id":"deep","label":"D","x":${"[".repeat(50000)}${"]".repeat(50000)},"toolbars":[]}`;
     const { actions, shell, store } = setup([{ name: "d.rbprofile", text: deep }]);
     expect(await actions.importFile()).toBe("refused");
-    expect(String(shell.notify.mock.calls[0]![0])).toMatch(/^Profil non importé \(d\.rbprofile\) : /);
+    expect(String(shell.notify.mock.calls[0]![0])).toMatch(/^Profil non importé \(d\.rbprofile\) : fichier trop imbriqué \(plus de 64 niveaux\)/);
     expect(store.get("deep")).toBeNull();
     expect(actions.saveAsNew(DEFAUT, "Après")!.id).toBe("apres");
   });

@@ -724,6 +724,44 @@ describe("OG12 : poignées d'extrémité, « + » et double toucher (T8)", () =>
   });
 });
 
+describe("OG90 : double-clic ou double toucher sur un texte", () => {
+  for (const pointer of ["touch", "mouse"] as const) {
+    it(`${pointer} : double appui sur un texte : editText, aucun déplacement ; un seul appui : rien`, () => {
+      const { doc, tool, runs, texts, edits } = setupLines(pointer);
+      const page = doc.pageIds()[0] ?? "";
+      const id = doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Bonjour", color: "#000000", size: 48, boxWidth: 600, boxHeight: 60 }).ids[0] ?? "";
+      tool.begin(1, [atT(150, 220, 0)]);
+      tool.close(1, "end");
+      expect(texts).toEqual([]);
+      tool.begin(2, [atT(155, 222, 200)]);
+      tool.close(2, "end");
+      expect(texts).toEqual([id]);
+      expect(edits).toEqual([]);
+      expect(runs.filter((r) => r.type === "Transform")).toEqual([]);
+    });
+  }
+  it("deux appuis trop espacés (plus de 300 ms) : aucun editText", () => {
+    const { doc, tool, texts } = setupLines();
+    const page = doc.pageIds()[0] ?? "";
+    doc.apply({ type: "SetText", page, id: null, x: 100, y: 200, content: "Bonjour", color: "#000000", size: 48, boxWidth: 600, boxHeight: 60 });
+    tool.begin(1, [atT(150, 220, 0)]);
+    tool.close(1, "end");
+    tool.begin(2, [atT(150, 220, 600)]);
+    tool.close(2, "end");
+    expect(texts).toEqual([]);
+  });
+  it("double toucher sur une ligne : editPoints garde son effet, aucun editText", () => {
+    const { tool, edits, texts, add } = setupLines();
+    const id = add("line", 0, 0, 200, 0);
+    tool.setSelection([id]);
+    tool.begin(1, [atT(60, 0, 0)]);
+    tool.close(1, "end");
+    tool.begin(2, [atT(70, 0, 200)]);
+    tool.close(2, "end");
+    expect([edits, texts]).toEqual([[id], []]);
+  });
+});
+
 describe("OG12 lot 2a : double toucher sur une forme", () => {
   it("double toucher sur un rectangle, un losange, une ellipse : aucune conversion (C4b)", () => {
     for (const shape of ["rect", "diamond", "ellipse"] as const) {

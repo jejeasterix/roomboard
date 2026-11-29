@@ -67,6 +67,7 @@ pnpm exec wasm-opt -Oz "$WASM_OUT/roomboard_wasm_bg.wasm" -o "$WASM_OUT/roomboar
 bash scripts/tests/controle-licences.test.sh
 node scripts/controle-licences.mjs
 # Contrat du vrai module (D33) : exigé ici, il échoue au lieu de se sauter si le .wasm manque. cli-partage (D10) : 3 workers vitest par processus, sauf valeur donnée.
+node --test scripts/tests/vitest-cli-externe.test.mjs # après pnpm install : lit vite et vitest de apps/cli
 ROOMBOARD_WASM_REQUIRED=1 VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test
 pnpm --filter @roomboard/web build
 
@@ -135,7 +136,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/personnalisation-3-suite-navigateur.mjs
   node scripts/essais/c9-grille-navigateur.mjs
   node scripts/essais/grille-createur-navigateur.mjs
-  echo "grille Créateur OG69 : OK"
+  node scripts/essais/grille-ecole-navigateur.mjs
+  echo "grille Créateur OG69, OG72 : OK"
   node scripts/essais/grille-trace-navigateur.mjs
   echo "grille Tracé OG71 : OK"
   node scripts/essais/c7b-texte-riche-navigateur.mjs
@@ -156,6 +158,7 @@ if [ "$E2E" = 1 ]; then
   echo "C4 bibliothèque : OK"
   node scripts/essais/c13-tableaux-navigateur.mjs
   echo "C13 tableaux : OK"
+  node scripts/essais/og70-flipchart-grille-navigateur.mjs
   node scripts/essais/c11a-annotation-navigateur.mjs
   echo "C11a annotation : OK"
   node scripts/essais/c11b-capture-navigateur.mjs
@@ -192,11 +195,15 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/restes-og27-navigateur.mjs
   echo "restes OG27 : OK"
   node scripts/essais/restes-og23-navigateur.mjs
+  node scripts/essais/oh12-outils-classe-navigateur.mjs
+  echo "OH12 outils de classe : OK"
   echo "restes OG23 : OK"
   node scripts/essais/clic-fantome-navigateur.mjs
   echo "clic fantôme : OK"
   node scripts/essais/reglages-design-navigateur.mjs
   echo "reglages design : OK"
+  node scripts/essais/imports-lot5-navigateur.mjs
+  echo "imports lot 5 OG90 : OK"
   echo "verifier.sh : e2e OK"
 fi
 echo "verifier.sh : OK"

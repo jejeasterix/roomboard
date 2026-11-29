@@ -13,6 +13,8 @@ grep -q -- '--e2e' scripts/verifier.sh || ko "verifier.sh ne déclare pas --e2e"
 for s in s2-navigateur s34-navigateur fichiers-navigateur s5b-navigateur c2-image-navigateur c1-profils-navigateur c10a-tableau-navigateur c10b-tableau-navigateur c3-groupes-navigateur c12-pdf-navigateur c9-grille-navigateur c7b-texte-riche-navigateur c6a-pot-navigateur c5-image-navigateur c14-media-navigateur c6b-pot-image-navigateur c15-3d-navigateur c8-pot-zones-navigateur c4-bibliotheque-navigateur c13-tableaux-navigateur; do
   grep -q "scripts/essais/$s.mjs" scripts/verifier.sh || ko "$s absent de verifier.sh"
 done
+# OG70 (grille des .flipchart) : ligne à part, comme C16.
+grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.sh || ko "og70-flipchart-grille-navigateur absent de verifier.sh"
 # C16 : ligne à part (la liste ci-dessus est partagée avec d'autres chantiers, O33).
 grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c16-office-navigateur absent de verifier.sh"
 # C11a : ligne à part, comme C16.
@@ -41,6 +43,8 @@ grep -q "scripts/essais/restes-personnalisation-1-navigateur.mjs" scripts/verifi
 grep -q "scripts/essais/gomme-trait-epais-navigateur.mjs" scripts/verifier.sh || ko "gomme-trait-epais-navigateur absent de verifier.sh"
 # OG39 panneau Réglages au design des îlots : ligne à part, comme OG20.
 grep -q "scripts/essais/reglages-design-navigateur.mjs" scripts/verifier.sh || ko "reglages-design-navigateur absent de verifier.sh"
+# OG90 (imports, lot 5) : ligne à part, comme les réglages de design.
+grep -q "scripts/essais/imports-lot5-navigateur.mjs" scripts/verifier.sh || ko "imports-lot5-navigateur absent de verifier.sh"
 # OG23 personnalisation-2-retours : ligne à part, comme OG20.
 grep -q "scripts/essais/personnalisation-2-retours-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-2-retours-navigateur absent de verifier.sh"
 # OG25 gomme automatique à la paume : ligne à part, comme OG20.
@@ -67,5 +71,7 @@ grep -q "scripts/essais/outils-excalidraw-2b-navigateur.mjs" scripts/verifier.sh
 awk '/essais\/cli-essai\.mjs/ && in_e2e {print "dans le bloc e2e : " $0; bad=1} /if \[ "\$E2E" = 1 \]/ {in_e2e=1} /^fi/ {in_e2e=0} END {exit bad}' "${VERIFIER:-scripts/verifier.sh}" >&2 || ko "cli-essai est lancé dans le bloc --e2e"
 # cli-partage (D10) : 3 workers vitest par processus sauf valeur donnée ; « :- » traite aussi la chaîne vide.
 grep -qF 'VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-3}" pnpm -r test' scripts/verifier.sh || ko "VITEST_MAX_WORKERS=3 par défaut absent de verifier.sh"
+# OG72 (G6 à G10) : ligne à part, à la suite de l'essai du lot 1 de la grille.
+grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "grille-ecole-navigateur absent de verifier.sh"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"
