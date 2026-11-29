@@ -717,6 +717,12 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-class-tool-icon svg { stroke-width: 1; }
 .rb-class-tool-label { color: var(--rf-gray-800); font-size: 16px; line-height: 20px; }
 .rb-class-tool-hint { font-size: 14px; line-height: 18px; color: var(--rf-text-muted-aa); text-align: center; }
+/* OH45 (DA-5, #25) : onglets « Classe » et « Maths » sur toute la largeur de la planche ; 48 px au doigt (56 px de plus avec l'écart). */
+.rb-class-tabs { grid-column: 1 / -1; display: flex; gap: 8px; }
+.rb-class-tab { min-block-size: var(--rb-btn-m); padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.rb-class-tab:not([aria-selected="true"]):hover { background: var(--rf-gray-50); }
+.rb-class-tab[aria-selected="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
+.rb-class-tab:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 /* Présentation : scène, couche de présentation et avis restent ; barres, onglets, panneaux, options, barre latérale et barre de l'objet sont cachés. */
 .rb-layout[data-mode="present"] .rb-slot,
 .rb-layout[data-mode="present"] [data-island],
@@ -731,3 +737,21 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-present-bar[data-shown="0"] { opacity: 0; pointer-events: none; }
 .rb-present-bar { align-items: center; gap: 4px; }
 .rb-present-bar button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+/* OH45 : barre de l'instrument (posée par placeObjectBar, comme la barre d'objet) */
+.rb-instrument-bar { position: absolute; z-index: 3; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-instrument-bar[data-shown="0"] { display: none; }
+.rb-instruments { z-index: 1; }
+.rb-instruments svg { display: block; overflow: visible; }
+.rb-instruments [data-instrument] { outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.rb-instruments [data-instrument]:focus-visible .rb-instrument-outline { stroke-width: 3px; }
+.rb-instrument-body { fill: color-mix(in srgb, var(--rf-violet-600) 9%, transparent); stroke: color-mix(in srgb, var(--rf-navy-500) 40%, transparent); stroke-width: 1px; }
+.rb-instrument-tick, .rb-instrument-mark { fill: none; stroke: var(--rf-navy-500); }
+.rb-instrument-mark { stroke-width: 1px; }
+.rb-instrument-label { fill: var(--rf-navy-500); font-family: Inter, sans-serif; font-size: 12px; font-variant-numeric: tabular-nums; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgb(255 255 255 / 0.8); stroke-width: 3px; stroke-linejoin: round; }
+.rb-instrument-handle { fill: var(--rf-white); stroke: var(--rf-violet-600); stroke-width: 1.5px; }
+.rb-instrument-outline { fill: none; stroke: var(--rf-violet-600); stroke-width: 1.5px; }
+.rb-instrument-edge-guided { fill: none; stroke: var(--rf-violet-600); stroke-width: 2px; }
+.rb-instrument-bubble { fill: var(--rf-navy-500); font-family: Inter, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rf-white); stroke-width: 4px; stroke-linejoin: round; }
+.rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
+.rb-help-touch { color: var(--rf-text-muted-aa); }
+.rb-instrument-measure { padding: 0 var(--rb-gap); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -1,10 +1,17 @@
 // OH12 (DA-1) : registre de la boîte « Outils de classe ». Chaque entrée renvoie à TOOL_TABLE ou ACTION_TABLE ; un outil
 // des lots B à F = une entrée de table, un gestionnaire ACTIONS, une icône et une ligne ici, sans toucher la planche.
+// OH45 (DA-5, #25) : un onglet par ligne (`tab`, absent : « Classe ») ; les lots A à E du chapitre 6 ajoutent une ligne
+// `tab: "maths"`.
 import type { FadeDelay } from "./engine/fading-ink";
 import type { InkFade } from "./engine/item-style";
 import { ACTION_TABLE, TOOL_TABLE, type ToolItem } from "./toolbar";
 
-export interface ClassTool { readonly item: ToolItem; readonly hint?: string }
+export type ClassTab = "classe" | "maths";
+export const CLASS_TABS: readonly { readonly id: ClassTab; readonly label: string }[] = Object.freeze([
+  { id: "classe", label: "Classe" },
+  { id: "maths", label: "Maths" },
+]);
+export interface ClassTool { readonly item: ToolItem; readonly hint?: string; readonly tab?: ClassTab }
 
 const tool = (id: string): ToolItem => Object.freeze({ id, kind: "tool", tool: id, label: TOOL_TABLE[id]!.label, requires: [], rest: {} });
 const action = (id: string): ToolItem => Object.freeze({ id, kind: "action", action: id, label: ACTION_TABLE[id]!.label, requires: [], rest: {} });
@@ -13,10 +20,15 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("laser") },
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
+  // OH45 : instruments (chapitre 6, lot 0).
+  { item: action("ruler"), tab: "maths" },
+  { item: action("set-square"), tab: "maths" },
+  { item: action("protractor"), tab: "maths" },
+  { item: action("compass"), tab: "maths" },
 ]);
 
-export function classToolItems(): readonly ToolItem[] {
-  return CLASS_TOOLS.map((c) => c.item);
+export function classToolsOf(tab: ClassTab): readonly ClassTool[] {
+  return CLASS_TOOLS.filter((c) => (c.tab ?? "classe") === tab);
 }
 
 /** Délai que pose « Stylo éphémère » : le réglage en cours s'il s'efface, sinon le dernier choisi, sinon « 10 ». */

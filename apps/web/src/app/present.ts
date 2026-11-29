@@ -32,12 +32,20 @@ function onControl(t: unknown): boolean {
   return typeof closest === "function" && closest.call(t, "button, [role='button'], input, select, summary") !== null;
 }
 
+/** OH45 (#33) : focus sur un instrument posé : ses touches lui restent (flèches, Espace, Entrée, Échap, Suppr). */
+function onInstrument(t: unknown): boolean {
+  const closest = (t as { closest?: unknown } | null)?.closest;
+  return typeof closest === "function" && closest.call(t, "[data-instrument]") !== null;
+}
+
 export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | null {
   if (e.isComposing || inEditable(e.target)) return null;
   // T9 (M3) : dans l'application, F5 est pris aussi pendant la présentation (sans effet) : jamais de rechargement.
   const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   if (f5Key) return "enter";
   if (!on) return null;
+  // Pg suiv / Pg préc : l'instrument ne les prend pas, la page tourne.
+  if (onInstrument(e.target) && e.key !== "PageDown" && e.key !== "PageUp") return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
   if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;

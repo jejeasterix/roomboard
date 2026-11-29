@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -586,5 +586,23 @@ describe("OH12 : touches des outils de classe", () => {
   });
   it("jamais dans un champ", () => {
     expect(appShortcut({ ...kl("o", { ctrl: true, shift: true }), target: { tagName: "INPUT", type: "text" } } as never)).toBeNull();
+  });
+});
+
+describe("instrumentKey (OH45, #29)", () => {
+  it("OH45 : J Q U C posent règle, équerre, rapporteur, compas ; majuscule (verrouillage) lue en minuscule", () => {
+    expect(["j", "q", "u", "c", "J"].map((l) => instrumentKey(k(l)))).toEqual(["ruler", "set-square", "protractor", "compass", "ruler"]);
+  });
+  it("OH45 : instrumentKey ignore les champs, la composition et les modificateurs", () => {
+    expect(instrumentKey(k("j", { target: { tagName: "INPUT", type: "text" } }))).toBeNull();
+    expect(instrumentKey(k("j", { target: { tagName: "TEXTAREA" } }))).toBeNull();
+    expect(instrumentKey(k("j", { target: { tagName: "DIV", isContentEditable: true } }))).toBeNull();
+    expect(instrumentKey(k("j", { isComposing: true }))).toBeNull();
+    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"] as const) expect(instrumentKey(k("c", { [m]: true }))).toBeNull();
+    expect(instrumentKey(k("m"))).toBeNull();
+    expect(instrumentKey(k("b"))).toBeNull();
+  });
+  it("OH45 : aucune lettre d'instrument n'est une lettre d'outil", () => {
+    for (const l of ["j", "q", "u", "c"]) expect(toolKey(k(l))).toBeNull();
   });
 });

@@ -110,4 +110,15 @@ describe("PresentLayer (OH12, O4)", () => {
       vi.useRealTimers();
     }
   });
+  it("OH45 (#33) : Tab avec le focus sur un instrument : la petite barre ne s'ouvre pas", () => {
+    setup();
+    const g = document.createElement("div");
+    g.setAttribute("data-instrument", "r1");
+    g.tabIndex = 0;
+    document.body.appendChild(g);
+    g.focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(document.querySelector<HTMLElement>("[data-present-bar]")!.dataset["shown"]).toBe("0");
+    g.remove();
+  });
 });

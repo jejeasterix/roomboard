@@ -235,10 +235,11 @@ export function perimeterOf(pts: readonly Pt[], l: Lattice | null): number | nul
   return total;
 }
 
-/** D25 : arrondi au centième, sans zéro final, virgule française ; pluriel à partir de 2 (« 1,5 case », « 2 cases »). */
-export function caseLabel(n: number, unit: "case" | "triangle"): string {
+/** D25 : arrondi au centième, sans zéro final, virgule française ; pluriel à partir de 2 (« 1,5 case », « 2 cases ») ;
+ *  OH45 (#4) : « cm » ne prend jamais de « s » (« 3,5 cm », « 20 cm »). */
+export function caseLabel(n: number, unit: "case" | "triangle" | "cm"): string {
   const r = Math.round(n * 100) / 100;
-  return `${String(r).replace(".", ",")} ${unit}${Math.abs(r) >= 2 ? "s" : ""}`;
+  return `${String(r).replace(".", ",")} ${unit}${unit !== "cm" && Math.abs(r) >= 2 ? "s" : ""}`;
 }
 
 /** D26 : « Aire : N cases · Périmètre : M cases » (triangles en isométrique) ; périmètre seul si la forme se croise ;
