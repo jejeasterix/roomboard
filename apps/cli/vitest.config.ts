@@ -5,4 +5,5 @@
 // tel quel. Le build garde vite.config.ts ; scripts/tests/vitest-cli-externe.test.mjs tient la séparation.
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({ test: { environment: "node" } });
+// unstubEnvs : les essais de la CLI posent TMPDIR par vi.stubEnv (OH39) ; vitest le rend après chaque essai.
+export default defineConfig({ test: { environment: "node", unstubEnvs: true } });
