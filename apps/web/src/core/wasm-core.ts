@@ -727,6 +727,11 @@ class WasmCoreDocument implements CoreDocument {
           ),
         );
       }
+      case "ApplyGrid": {
+        const g = cmd.grid;
+        const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(g ?? NO_GRID);
+        return toChange(this.d.apply_grid([...cmd.pages], cmd.newPages, g !== null, visible, snap, above, kinds, colors, lines, nums));
+      }
       case "AddTable":
         return toChange(
           this.d.add_table(cmd.page, cmd.x, cmd.y, toU32(cmd.cols), toU32(cmd.rows), cmd.colWidth, cmd.rowHeight, cmd.color, cmd.size),

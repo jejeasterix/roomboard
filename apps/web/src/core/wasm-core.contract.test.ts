@@ -5838,6 +5838,64 @@ describe.each(factories)("composition OG12 × personnalisation-3 : $name", ({ f:
   });
 });
 
+// OG72 (G10) : ApplyGrid à parité, fausse liaison et vrai module (D36) ; grille des pages neuves reprise par AddPage.
+describe("contrôle de forme OG72 (ApplyGrid)", () => {
+  it("ApplyGrid : arguments dans l'ordre de la liaison ; sans grille, tableaux vides et drapeau faux", () => {
+    const drift = { pages: ["p1"], ids: [], full: false, version: 1 };
+    const calls: unknown[][] = [];
+    const doc = { apply_grid: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
+    const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
+    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    expect(() => d.apply({ type: "ApplyGrid", pages: ["p1", "p2"], grid: P1B_GRID, newPages: true })).toThrow("Change invalide");
+    expect(() => d.apply({ type: "ApplyGrid", pages: ["p1"], grid: null, newPages: false })).toThrow("Change invalide");
+    expect(calls).toEqual([
+      [["p1", "p2"], true, true, true, false, false, ["seyes"], ["#8f9ad6"], ["solid"], new Float64Array([30.24, 30.24, 0, 0, 1, 1, 1])],
+      [["p1"], false, false, false, false, false, [], [], [], new Float64Array([])],
+    ]);
+  });
+});
+
+describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
+  it("trois pages, une étape ; couleur et fond de chacune gardés ; même grille : aucune étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "AddPage", after: p });
+    d.apply({ type: "AddPage", after: p });
+    const pages = d.pageIds();
+    d.apply({ type: "ApplyBackground", pages: [p], color: "#2f3e46", backdrop: { asset: P1B_PNG, w: 3840, h: 2160, fit: "width" }, grid: null });
+    const v = d.version();
+    const c = d.apply({ type: "ApplyGrid", pages, grid: P1B_GRID, newPages: false });
+    expect(c.pages).toEqual(pages);
+    expect(c.version).toBe(v + 1);
+    expect(p1bLook(d, p)).toEqual({ background: "#2f3e46", grid: P1B_GRID, kind: "image", asset: P1B_ABC });
+    for (const q of pages) expect(d.page(q)?.grid).toEqual(P1B_GRID);
+    unchanged(d, () => d.apply({ type: "ApplyGrid", pages, grid: P1B_GRID, newPages: false }));
+    d.undo();
+    for (const q of pages) expect(d.page(q)?.grid ?? null).toBeNull();
+    expect(p1bLook(d, p).background).toBe("#2f3e46");
+  });
+
+  it("newPages : la page ajoutée reçoit la grille ; annuler l'ApplyGrid la retire des pages neuves aussi ; refus dans l'ordre", () => {
+    const d = f.blank();
+    const p = first(d);
+    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true });
+    const n = d.apply({ type: "AddPage", after: p }).pages[0]!;
+    expect(d.page(n)?.grid).toEqual(P1B_GRID);
+    d.undo();
+    d.undo();
+    const m = d.apply({ type: "AddPage", after: p }).pages[0]!;
+    expect(d.page(m)?.grid ?? null).toBeNull();
+    expect(() => d.apply({ type: "ApplyGrid", pages: [p], grid: { ...P1B_GRID, levels: [{ ...P1B_GRID.levels[0]!, spacingX: 0 }] }, newPages: true })).toThrow(P1B_BAD_GRID);
+    expect(() => d.apply({ type: "ApplyGrid", pages: [], grid: null, newPages: false })).toThrow("page inconnue");
+    // La grille des pages neuves va dans le fichier : rechargé, il la rend à la page ajoutée.
+    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true });
+    const back = f.load(d.save("2026-11-28T08:00:00.000Z", "0.0.0"));
+    const k = back.apply({ type: "AddPage", after: first(back) }).pages[0]!;
+    expect(back.page(k)?.grid).toEqual(P1B_GRID);
+    expect(() => d.apply({ type: "ApplyGrid", pages: ["absente"], grid: null, newPages: false })).toThrow("page inconnue : absente");
+  });
+});
+
 // OG33 (lot 2b, choix 8) : texte de forme, clé `label` de la forme même (jamais un élément `text` lié par `containerId`) ;
 // le vide retire la clé (jamais `""` ni `null`, GC8) ; même ordre de refus sur les deux cœurs.
 describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {

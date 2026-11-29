@@ -125,17 +125,18 @@ function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   return [];
 }
 
-async function placeImage(ctx: Ctx, o: Extract<BoardObject, { kind: "image" }>): Promise<string[]> {
-  const blob = mediaOf(ctx.media, o.path);
+/** Image de l'archive lue (type, dimensions) et son asset ; absente : `missing`, illisible : `skipped`, et null. */
+async function loadImage(ctx: Ctx, path: string, valid: boolean): Promise<{ asset: AssetRef; w: number; h: number } | null> {
+  const blob = mediaOf(ctx.media, path);
   // Nom sans extension d'image (`.ird`, `.ek1056` d'un paperboard) : format lu sur la signature, comme le Worker.
-  const kind = IMAGE_KIND_OF_EXT[extOf(o.path)] ?? (blob === undefined ? null : sniffImage(new Uint8Array(await blob.slice(0, 4096).arrayBuffer()), o.path));
+  const kind = IMAGE_KIND_OF_EXT[extOf(path)] ?? (blob === undefined ? null : sniffImage(new Uint8Array(await blob.slice(0, 4096).arrayBuffer()), path));
   if (kind === undefined || kind === null || blob === undefined) {
     ctx.notes.missing++;
-    return [];
+    return null;
   }
-  if (!validMatrix(o.m) || !finite(o.x, o.y) || !positive(o.w) || !positive(o.h)) {
+  if (!valid) {
     ctx.notes.skipped++;
-    return [];
+    return null;
   }
   const mime = IMAGE_MIME[kind];
   const file = typed(blob, mime);
@@ -148,17 +149,31 @@ async function placeImage(ctx: Ctx, o: Extract<BoardObject, { kind: "image" }>):
     d.bitmap.close();
   } catch {
     ctx.notes.skipped++;
-    return [];
+    return null;
   }
   if (!positive(w) || !positive(h)) {
     ctx.notes.skipped++;
-    return [];
+    return null;
   }
-  const id = await ctx.scratch.put(file); // empreinte seule : l'asset n'entre dans le magasin que si AddImage est accepté
-  const asset: AssetRef = { id, name: o.path.slice(o.path.lastIndexOf("/") + 1), mime, size: file.size };
+  const id = await ctx.scratch.put(file); // empreinte seule : l'asset n'entre dans le magasin que si la commande est acceptée
+  return { asset: { id, name: path.slice(path.lastIndexOf("/") + 1), mime, size: file.size }, w, h };
+}
+
+async function placeImage(ctx: Ctx, o: Extract<BoardObject, { kind: "image" }>): Promise<string[]> {
+  const img = await loadImage(ctx, o.path, validMatrix(o.m) && finite(o.x, o.y) && positive(o.w) && positive(o.h));
+  if (img === null) return [];
+  const { asset, w, h } = img;
   const ids = placed(ctx, { type: "AddImage", page: ctx.page, asset, w, h, matrix: composeMatrix(o.m, [o.w / w, 0, 0, o.h / h, o.x, o.y]) }, null);
-  if (ids.length > 0) ctx.assets.adopt(id, ctx.scratch.get(id)!);
+  if (ids.length > 0) ctx.assets.adopt(asset.id, ctx.scratch.get(asset.id)!);
   return ids;
+}
+
+/** OG93 : fond image d'une page, calé sur la largeur de la page (`fit: "width"`, seul accepté par le cœur). */
+async function placeBackdrop(ctx: Ctx, path: string): Promise<void> {
+  const img = await loadImage(ctx, path, true);
+  if (img === null) return;
+  const { asset, w, h } = img;
+  if (run(ctx, { type: "SetBackdrop", page: ctx.page, backdrop: { asset, w, h, fit: "width" } }) !== null) ctx.assets.adopt(asset.id, ctx.scratch.get(asset.id)!);
 }
 
 /** D7 : sommets acceptés par `SetLinePoints` pour une ligne fermée (512 intérieurs + 2 bouts, `linear.rs:25`). */
@@ -410,6 +425,7 @@ export async function buildBoardDocument(
       const notes: PageNotes = { skipped: 0, missing: 0 };
       const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, notes };
       if (p.background !== null) run(ctx, { type: "Fill", page, target: { kind: "background" }, color: p.background });
+      if (p.backdrop !== undefined) await placeBackdrop(ctx, p.backdrop);
       // OG70 (G11) : grille d'un `.flipchart` ; refusée par le cœur : comptée comme objet illisible (D8b).
       if (p.grid !== undefined) run(ctx, { type: "SetGrid", page, grid: p.grid });
       for (const o of p.objects) await place(ctx, o);
@@ -431,6 +447,7 @@ const EXPORT_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["fill", "zone remplie au pot non exportée", "zones remplies au pot non exportées"],
   ["unknown", "élément inconnu non exporté", "éléments inconnus non exportés"],
   ["backdrop", "fond PDF non exporté", "fonds PDF non exportés"],
+  ["backdropImage", "fond image non exporté", "fonds image non exportés"],
   ["params", "réglage d'image non exporté (image d'origine écrite)", "réglages d'image non exportés (images d'origine écrites)"],
   ["arrow", "flèche écrite en ligne (.ubz)", "flèches écrites en lignes (.ubz)"],
   ["bent", "flèche à plusieurs points écrite sans pointe", "flèches à plusieurs points écrites sans pointe"],
@@ -552,7 +569,7 @@ export async function boardListOf(doc: CoreDocument, assets: Pick<AssetStore, "g
   const pages: BoardListPage[] = [];
   for (const pid of doc.pageIds()) {
     const view = doc.page(pid);
-    if (view?.backdrop) add("backdrop");
+    if (view?.backdrop) add(view.backdrop.kind === "image" ? "backdropImage" : "backdrop");
     const root: BoardObject[] = [];
     const levels: BoardObject[][] = [root];
     const open: string[] = [];
