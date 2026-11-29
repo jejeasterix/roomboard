@@ -13,10 +13,13 @@ const session: TextEditSession = {
 const key = (k: string, o: KeyboardEventInit = {}): KeyboardEvent => new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o });
 
 let restore: (() => void) | null = null;
+/** Largeur naturelle de la rangée (px), lue par `offsetWidth` ; 812 : seize touches de 48 px sur un iPad. */
+let rowW = 400;
 beforeEach(() => {
+  rowW = 400;
   const w = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
   const h = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
-  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("rb-math-symbols") ? 400 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("rb-math-symbols") ? rowW : 0; } });
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("rb-math-symbols") ? 56 : 0; } });
   restore = () => {
     if (w) Object.defineProperty(HTMLElement.prototype, "offsetWidth", w);
@@ -30,7 +33,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function setup() {
+function setup(obstacles: readonly { x: number; y: number; w: number; h: number }[] = []) {
   const calls: string[] = [];
   const events: TextEditorEvents = {
     compositionStart: () => calls.push("start"),
@@ -45,7 +48,7 @@ function setup() {
   const zone = editor.element;
   const cbs = new Set<(c: Camera) => void>();
   const engine = { onCamera: (cb: (c: Camera) => void) => (cbs.add(cb), () => void cbs.delete(cb)) };
-  render(() => <MathSymbolsRow editor={() => editor} engine={() => engine} mount={mount} obstacles={() => []} />);
+  render(() => <MathSymbolsRow editor={() => editor} engine={() => engine} mount={mount} obstacles={() => obstacles} />);
   const row = (): HTMLElement => mount.querySelector<HTMLElement>("[data-math-symbols]")!;
   const button = (c: string): HTMLButtonElement => row().querySelector<HTMLButtonElement>(`[data-math-symbol="${c}"]`)!;
   return { calls, mount, editor, zone, row, button };
@@ -123,6 +126,32 @@ describe("OH46 (M2) : rangée de symboles de maths", () => {
     expect(row().style.top).toBe("388px");
     expect(row().style.left).toBe("50px");
     expect(row().style.maxInlineSize).toBe("804px");
+  });
+
+  // Rangée de l'essai (iPad 820 px, panneau d'options déplié, texte à droite du panneau) : la zone de saisie est un obstacle.
+  const zoneAt = (zone: HTMLElement): void => {
+    zone.getBoundingClientRect = () => ({ left: 400, top: 420, width: 200, height: 20, right: 600, bottom: 440, x: 400, y: 420, toJSON: () => ({}) }) as DOMRect;
+  };
+  const top = (row: HTMLElement): number => Number.parseFloat(row.style.top);
+  it("iPad, panneau d'options déplié : la rangée ne couvre ni la zone ni le panneau, raccourcie à droite du panneau", () => {
+    rowW = 812;
+    const { editor, zone, row } = setup([{ x: 68, y: 176, w: 296, h: 480 }]);
+    zoneAt(zone);
+    editor.open(session, IDENTITY);
+    // Au-dessus (356..412) : seule la bande libre à droite du panneau (372..812) la reçoit, défilable.
+    expect(row().style.top).toBe("356px");
+    expect(row().style.left).toBe("372px");
+    expect(row().style.maxInlineSize).toBe("440px");
+    expect(top(row()) + 56 <= 420 || top(row()) >= 440).toBe(true);
+  });
+
+  it("aucune place libre autour de la zone : la rangée passe dessous, jamais sur le texte", () => {
+    rowW = 812;
+    const { editor, zone, row } = setup([{ x: 0, y: 0, w: 820, h: 1130 }]);
+    zoneAt(zone);
+    editor.open(session, IDENTITY);
+    expect(row().style.top).toBe("448px");
+    expect(top(row()) + 56 <= 420 || top(row()) >= 440).toBe(true);
   });
 });
 

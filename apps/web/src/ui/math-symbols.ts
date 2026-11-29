@@ -5,7 +5,7 @@
  * active est désignée par `aria-activedescendant`, posée par le composant. `visibleArea` ramène le conteneur à la partie
  * visible de la fenêtre (`visualViewport`, clavier du système exclu).
  */
-import type { Box } from "./island-place";
+import { OBJECT_BAR_GAP, placeObjectBar, type Box, type Rect } from "./island-place";
 
 export interface MathSymbol { readonly char: string; readonly label: string }
 
@@ -76,4 +76,49 @@ export function visibleArea(
   if (vv === null) return { oy: 0, area: { w: m.width, h: m.height } };
   const oy = Math.max(0, vv.offsetTop - m.top);
   return { oy, area: { w: m.width, h: Math.max(0, Math.min(m.height, vv.offsetTop + vv.height - m.top) - oy) } };
+}
+
+/** Largeur la plus courte d'une rangée raccourcie : trois touches de 48 px, écarts et marges de 4 px. */
+export const SYMBOLS_MIN_W = 3 * 48 + 2 * 4 + 2 * 4;
+const hits = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Bande libre la plus large (px de la partie visible) entre les obstacles qui croisent la bande `y..y+h`, à
+ *  `OBJECT_BAR_GAP` des bords et des obstacles. */
+function widestGap(y: number, h: number, area: Box, obstacles: readonly Rect[]): { readonly x: number; readonly w: number } {
+  const m = OBJECT_BAR_GAP;
+  const cut = obstacles.filter((o) => o.y < y + h && y < o.y + o.h).sort((a, b) => a.x - b.x);
+  let best = { x: m, w: 0 };
+  let from = m;
+  for (const o of [...cut, { x: area.w + m, y, w: 0, h }]) {
+    const w = Math.min(o.x - m, area.w - m) - from;
+    if (w > best.w) best = { x: from, w };
+    from = Math.max(from, o.x + o.w + m);
+  }
+  return best;
+}
+
+/** OH46 (M2) : place de la rangée de symboles, px de la partie visible. La zone de saisie `frame` est un obstacle :
+ *  la rangée ne couvre jamais le texte. Ordre : `placeObjectBar` (au-dessus, puis dessous) quand une place est libre ;
+ *  sinon raccourcie (défilable, `SYMBOLS_MIN_W` au moins) dans la bande libre la plus large au-dessus, puis dessous ;
+ *  sinon entière dessous, ou au-dessus si le dessous sort de la partie visible (clavier du système), jamais dedans.
+ *  `w` : largeur posée (`max-inline-size`). */
+export function placeSymbolsRow(frame: Rect, natural: Box, area: Box, obstacles: readonly Rect[]): { readonly left: number; readonly top: number; readonly w: number } {
+  const m = OBJECT_BAR_GAP;
+  const max = Math.max(0, area.w - 2 * m);
+  const bar = { w: Math.min(natural.w, max), h: natural.h };
+  const all = [...obstacles, frame];
+  const p = placeObjectBar(frame, bar, area, [], all);
+  if (p.side !== "inside" && !all.some((o) => hits({ x: p.left, y: p.top, w: bar.w, h: bar.h }, o))) return { left: p.left, top: p.top, w: max };
+  const above = Math.round(frame.y - m - bar.h);
+  const below = Math.round(frame.y + frame.h + m);
+  const sides = [above, below].filter((y) => y >= m && y + bar.h <= area.h - m);
+  for (const y of sides) {
+    const g = widestGap(y, bar.h, area, all);
+    if (g.w < SYMBOLS_MIN_W) continue;
+    const w = Math.floor(Math.min(bar.w, g.w));
+    const left = Math.round(Math.max(g.x, Math.min(frame.x + frame.w / 2 - w / 2, g.x + g.w - w)));
+    return { left, top: y, w };
+  }
+  const x = Math.round(Math.max(m, Math.min(frame.x + frame.w / 2 - bar.w / 2, area.w - m - bar.w)));
+  return { left: x, top: below + bar.h <= area.h - m || above < m ? below : above, w: max };
 }

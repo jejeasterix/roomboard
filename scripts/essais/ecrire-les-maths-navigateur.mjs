@@ -57,6 +57,24 @@ async function scenario(name, size, run, opts = {}) {
 }
 
 // --- Lectures et gestes ----------------------------------------------------------------------------------------------
+/** Glisse la rangée au doigt (pas de 120 px) jusqu'à voir la touche `char` entière. */
+async function showSymbol(page, cdp, char) {
+  const off = () => page.evaluate((c) => { const r = document.querySelector("[data-math-symbols]").getBoundingClientRect(); const e = document.querySelector(`[data-math-symbol="${c}"]`).getBoundingClientRect(); return e.left < r.left - 0.5 ? -1 : e.right > r.right + 0.5 ? 1 : 0; }, char);
+  for (let k = 0; k < 12 && (await off()) !== 0; k++) {
+    const dir = await off();
+    const r = await rect(page, "[data-math-symbols]");
+    const y = r.y + r.height / 2; const cx = r.x + r.width / 2;
+    await touchDrag(page, cdp, await toStage(page, [cx + dir * 60, y]), await toStage(page, [cx - dir * 60, y]));
+  }
+  check((await off()) === 0, `S3 ipad : glissée au doigt, la rangée amène « ${char} » dans sa vue`);
+}
+/** La rangée de symboles ne recouvre pas le panneau d'options déplié (iPad : panneau à gauche, texte à droite). */
+async function noPanelCover(page, label) {
+  const r = await rect(page, "[data-math-symbols]");
+  const o = (await page.locator("[data-options]").count()) > 0 ? await rect(page, "[data-options]") : null;
+  const clear = o === null || o.width === 0 || r.x >= o.x + o.width - 0.5 || r.x + r.width <= o.x + 0.5 || r.y >= o.y + o.height - 0.5 || r.y + r.height <= o.y + 0.5;
+  check(clear, `${label} : la rangée ne couvre pas le panneau d'options${o ? ` (rangée ${r2(r.x)}..${r2(r.x + r.width)}, panneau ${r2(o.x)}..${r2(o.x + o.width)})` : ""}`);
+}
 const rect = (page, sel) => page.locator(sel).first().boundingBox();
 const centerOf = async (page, sel) => { const b = await rect(page, sel); return [b.x + b.width / 2, b.y + b.height / 2]; };
 const tapSel = async (page, sel) => { await page.locator(sel).first().waitFor({ state: "visible", timeout: 15000 }); await tapAt(page, ...(await centerOf(page, sel))); };
@@ -211,7 +229,8 @@ try {
         await readWords(page, `${row},[data-format]`);
         const rr = await rect(page, row); const zr = await rect(page, "#texte-edition");
         lire(`S3 ${label} rangée`, `${r2(rr.x)},${r2(rr.y)} ${r2(rr.width)}x${r2(rr.height)} ; zone ${r2(zr.x)},${r2(zr.y)} ${r2(zr.width)}x${r2(zr.height)}`);
-        check(rr.y + rr.height <= zr.y + 0.5, `S3 ${label} : la rangée est au-dessus de la zone, sans la couvrir (bas ${r2(rr.y + rr.height)} ≤ haut ${r2(zr.y)})`);
+        check(rr.y + rr.height <= zr.y + 0.5 || rr.y >= zr.y + zr.height - 0.5, `S3 ${label} : la rangée ne couvre pas la zone de saisie (rangée ${r2(rr.y)}..${r2(rr.y + rr.height)}, zone ${r2(zr.y)}..${r2(zr.y + zr.height)})`);
+        await noPanelCover(page, `S3 ${label}`);
         const sizes = await page.$$eval("[data-math-symbol]", (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
         check(sizes.length === 16, `S3 ${label} : 16 symboles (${sizes.length})`);
         check(sizes.every(([w, h]) => w >= 48 && h >= 48), `S3 ${label} : chaque touche fait au moins 48 × 48 px (min ${r2(Math.min(...sizes.flat()))})`);
@@ -228,7 +247,10 @@ try {
           }
           check(await inside(), "S3 ipad : glissée au doigt, la rangée amène « € » dans sa vue");
         }
+        // Rangée raccourcie (iPad, panneau déplié) : chaque touche est amenée dans sa vue au doigt avant d'être touchée.
+        if (label === "ipad") await showSymbol(page, cdp, "π");
         await tapSel(page, '[data-math-symbol="π"]');
+        if (label === "ipad") await showSymbol(page, cdp, "≤");
         await tapSel(page, '[data-math-symbol="≤"]');
         check((await zoneText(page)).endsWith("π≤"), `S3 ${label} : toucher π puis ≤ : la zone finit par « π≤ » (${JSON.stringify(await zoneText(page))})`);
         check(await zoneOpen(page), `S3 ${label} : le focus reste dans la zone`);
@@ -249,15 +271,16 @@ try {
         await page.keyboard.press("Escape");
         await frames(page);
         check(!(await page.$eval("#texte-edition", (a) => !a.hidden)) || (await page.$eval("[data-math-symbols]", (r) => r.hidden)), `S3 ${label} : un second Échap ferme la zone et la rangée`);
-      }, { fold: label === "ipad" });
+      });
     }
-    // Capture de l'iPad dans l'état d'ouverture (panneau d'options déplié), comme « avant » : sans vérification de place.
+    // Capture de l'iPad dans l'état d'ouverture (panneau d'options déplié), comme « avant ».
     await scenario("S3-ipad-defaut", IPAD, async ({ page }) => {
       await openZone(page, TEXT_AT_IPAD);
       await page.locator("[data-math-symbols]").waitFor({ state: "visible", timeout: 15000 });
       await wait(page, 300);
       const rr = await rect(page, "[data-math-symbols]"); const zr = await rect(page, "#texte-edition");
       lire("S3 ipad panneau déplié : rangée / zone", `${r2(rr.y)}..${r2(rr.y + rr.height)} / ${r2(zr.y)}..${r2(zr.y + zr.height)}`);
+      check(rr.y + rr.height <= zr.y + 0.5 || rr.y >= zr.y + zr.height - 0.5, "S3 ipad panneau déplié : la rangée ne couvre pas la zone de saisie");
       await shot(page, "texte-ipad");
     });
     // Clavier du système simulé : faux visualViewport, la rangée reste dans la partie visible (iPad)
@@ -281,8 +304,9 @@ try {
       lire("S3 clavier simulé", `rangée ${r2(rr.y)}..${r2(rr.y + rr.height)} ; limite ${H - 360} ; zone ${r2(zr.y)}..${r2(zr.y + zr.height)}`);
       check(rr.y >= 0 && rr.y + rr.height <= H - 360 + 0.5, `S3 clavier : la rangée reste entière au-dessus de ${H - 360} px (bas ${r2(rr.y + rr.height)})`);
       check(rr.y + rr.height <= zr.y + 0.5 || rr.y >= zr.y + zr.height - 0.5, "S3 clavier : la rangée ne coupe pas la zone de saisie");
+      await noPanelCover(page, "S3 clavier");
       await shot(page, "symboles-ipad-clavier");
-    }, { fold: true });
+    });
 
     // --- S4 : calculatrice au doigt, bureau puis iPad ---
     for (const [label, size] of [["bureau", DESK], ["ipad", IPAD]]) {
