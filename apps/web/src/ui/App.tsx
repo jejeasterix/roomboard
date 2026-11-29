@@ -41,6 +41,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
+import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
 import { LibraryPanel, type SharedFolder } from "./LibraryPanel";
@@ -480,7 +481,10 @@ export function App(props: AppProps): JSX.Element {
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
   const host: ToolbarHost = {
-    setTool: (tool, preset) => pick().setTool(tool, preset),
+    setTool: (tool, preset) => {
+      pick().setTool(tool, preset);
+      if (FOCUS_TOOLS.has(tool)) focusStage(props.stages);
+    },
     runAction: (id) => pick().runAction(id),
     dropFiles: (files, at) => pick().dropFiles(files, at),
     setMode: (m) => pick().setMode(m),
@@ -512,6 +516,7 @@ export function App(props: AppProps): JSX.Element {
   // personnalisation-1b (Q28) : Ctrl+Maj+F (Cmd+Maj+F sous macOS) ouvre ou ferme la fenêtre des fonds, hors champ de
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
+  onMount(() => onCleanup(watchStageFocus(props.stages)));
   onMount(() => {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };

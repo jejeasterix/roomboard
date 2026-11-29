@@ -658,6 +658,16 @@ describe("OG71 (D20) : famille « Lignes » de la rangée Formes", () => {
   });
 });
 
+describe("Toolbar — Aimant du Pot (OG73 T7)", () => {
+  it("OG73 T7 (D6) : Pot actif sur une page à grille : bouton Aimant dans la rangée ; sans grille : absent", () => {
+    const { container, setV } = setup();
+    setV({ ...VIEW, tool: "fill", magnet: true });
+    expect(container.querySelector("button[data-magnet]")).not.toBeNull();
+    setV({ ...VIEW, tool: "fill" });
+    expect(container.querySelector("button[data-magnet]")).toBeNull();
+  });
+});
+
 describe("Toolbar — rangée Formes (OG33 lot 2b)", () => {
   const shapes = (c: HTMLElement) => [...c.querySelectorAll("[data-shape-choice]")].map((b) => b.getAttribute("data-shape-choice"));
   it("rangée Formes : Rectangle actif dans le profil par défaut : trois formes, hors de la barre, dans l'îlot contextuel", () => {
