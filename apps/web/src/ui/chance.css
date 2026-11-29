@@ -1,0 +1,12 @@
+/* OH15 (#19, GC10) : fenêtres du hasard au style d'OH12 : îlot blanc, rayon 12, filet #E0E0E8, ombre modale ; cibles
+   var(--rb-btn-m). Rien dans rb.css (constat rb.css:203). */
+.rb-cw { position: absolute; z-index: 30; min-inline-size: 320px; max-inline-size: min(560px, calc(100% - 32px)); background: #ffffff; border: 1px solid #e0e0e8; border-radius: 12px; box-shadow: var(--rf-shadow-modal, 0 12px 32px rgb(20 24 60 / 18%)); color: var(--rf-navy-900); outline: none; }
+.rb-cw:focus-visible { box-shadow: 0 0 0 3px var(--rf-violet-400), var(--rf-shadow-modal, 0 12px 32px rgb(20 24 60 / 18%)); }
+.rb-cw-bar { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: var(--rb-btn-m); padding-inline-start: var(--rf-space-md, 16px); border-block-end: 1px solid #e0e0e8; cursor: grab; touch-action: none; user-select: none; }
+.rb-cw-bar:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: -3px; }
+.rb-cw-title { flex: 1; font-size: 15px; font-weight: 600; }
+.rb-cw-close { display: inline-grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); border: none; border-radius: 12px; background: transparent; color: var(--rf-navy-500); }
+.rb-cw-body { display: grid; gap: var(--rf-space-md, 16px); padding: var(--rf-space-md, 16px); }
+.rb-cw button:not(.rb-cw-close) { min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 var(--rf-space-md, 16px); border: 1px solid #e0e0e8; border-radius: 12px; background: #ffffff; color: var(--rf-navy-700); font: inherit; font-size: 15px; }
+.rb-cw button:disabled { color: var(--rf-gray-500); }
+@media (prefers-reduced-motion: reduce) { .rb-cw * { animation: none !important; transition: none !important; } }

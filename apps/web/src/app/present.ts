@@ -35,7 +35,7 @@ function onControl(t: unknown): boolean {
 /** OH45 (#33) : focus sur un instrument posé : ses touches lui restent (flèches, Espace, Entrée, Échap, Suppr). */
 function onInstrument(t: unknown): boolean {
   const closest = (t as { closest?: unknown } | null)?.closest;
-  return typeof closest === "function" && closest.call(t, "[data-instrument]") !== null;
+  return typeof closest === "function" && closest.call(t, "[data-instrument], [data-class-window]") !== null;
 }
 
 export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | null {
