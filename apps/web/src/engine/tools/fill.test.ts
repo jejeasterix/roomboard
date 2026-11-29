@@ -258,6 +258,18 @@ describe("OG73 Pot en mode cases", () => {
     expect(s.runs).toEqual([]);
   });
 
+  it("OG73 T21 : Espace tenu : la répétition est prise sans effet (une seule case coloriée, une seule étape)", () => {
+    const s = cellSetup();
+    expect(s.tool.key(kk("ArrowRight"))).toBe(true);
+    expect(s.tool.key(kk(" "))).toBe(true);
+    expect(s.lots).toEqual([[yellow(s.page, null, cell(8, 6))]]);
+    for (let k = 0; k < 4; k++) expect(s.tool.key(kk(" ", { repeat: true }))).toBe(true);
+    expect(s.lots).toHaveLength(1);
+    // Relâchée puis frappée de nouveau : la case est revidée.
+    expect(s.tool.key(kk(" "))).toBe(true);
+    expect(s.lots).toHaveLength(2);
+  });
+
   it("OG73 : une case hors de la page n'est pas coloriée", () => {
     const s = cellSetup();
     s.tool.begin(1, [at(-10, 90)]);

@@ -36,14 +36,39 @@ describe("cases de la grille (OG73, D7)", () => {
     const l = cellLatticeOf(grid(level("squares", 40)))!;
     expect(cellsAlong(l, [10, 10], [150, 10]).map((c) => c.key)).toEqual(["r:0:0", "r:1:0", "r:2:0", "r:3:0"]);
   });
-  it("clavier : une case à droite, cinq en bas ; isométrique : centre décalé d'une colonne", () => {
+  it("clavier : une case à droite, cinq en bas ; isométrique : deux pas à droite, une colonne", () => {
     const l = cellLatticeOf(grid(level("squares", 40)))!;
     const c = cellAt(l, 10, 10);
     expect(cellStep(l, c, "right", 1).key).toBe("r:1:0");
     expect(cellStep(l, c, "down", 5).key).toBe("r:0:5");
     const t = cellLatticeOf(grid(level("isometric", 40)))!;
     const c0 = cellAt(t, 5, 10);
-    expect(cellCenter(cellStep(t, c0, "right", 1))[0]).toBeCloseTo(cellCenter(c0)[0] + 40 * H, 6);
+    expect(cellCenter(cellStep(t, c0, "right", 2))[0]).toBeCloseTo(cellCenter(c0)[0] + 40 * H, 6);
+  });
+  it("OG73 T21 : isométrique : → atteint les deux sens de triangle, ← revient ; chaque pas vers une case voisine", () => {
+    const t = cellLatticeOf(grid(level("isometric", 40)))!;
+    const c0 = cellAt(t, 5, 10);
+    expect(c0.key).toBe("t:0:0:0");
+    const right: string[] = [];
+    let c = c0;
+    for (let k = 0; k < 4; k++) {
+      const next = cellStep(t, c, "right", 1);
+      // Voisine : un côté commun (deux sommets partagés).
+      const shared = next.ring.filter((_, i) => i % 2 === 0).filter((x, i) => c.ring.some((_, j) => j % 2 === 0 && Math.abs(c.ring[j]! - x) < 1e-9 && Math.abs(c.ring[j + 1]! - next.ring[2 * i + 1]!) < 1e-9));
+      expect(shared).toHaveLength(2);
+      right.push(next.key);
+      c = next;
+    }
+    expect(right).toEqual(["t:0:0:1", "t:1:0:0", "t:1:0:1", "t:2:0:0"]);
+    for (let k = 0; k < 4; k++) c = cellStep(t, c, "left", 1);
+    expect(c).toEqual(c0);
+    expect(cellStep(t, c0, "right", 3).key).toBe("t:1:0:1");
+    expect(cellStep(t, c0, "left", 1).key).toBe("t:-1:0:1");
+    // Les anneaux sont ceux de `cellAt` au centre de la case atteinte.
+    const far = cellStep(t, c0, "right", 3);
+    const gx = (far.ring[0]! + far.ring[2]! + far.ring[4]!) / 3;
+    const gy = (far.ring[1]! + far.ring[3]! + far.ring[5]!) / 3;
+    expect(cellAt(t, gx, gy)).toEqual(far);
   });
   it("anneau relu (f32, ordre inversé) : reconnu ; autre case : non", () => {
     const l = cellLatticeOf(grid(level("squares", 40)))!;

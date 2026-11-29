@@ -2462,6 +2462,29 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       expect(doc.element(copy)).toBeNull();
     });
 
+    it("OG73 T21 symétrique : deux rectangles reliés par une flèche liée : la copie reste liée aux copies, reflétée une fois", () => {
+      const { doc, page, toolCtx } = styleSetup();
+      const ink = { color: "#000000", width: 2 };
+      const rect = (x0: number, x1: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0, y0: 0, x1, y1: 40, style: ink, fill: null }).ids[0] ?? "";
+      const a = rect(0, 40);
+      const b = rect(100, 140);
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: ink, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [40, 20, 100, 20], start: { id: a, fx: 1, fy: 0.5 }, end: { id: b, fx: 0, fy: 0.5 } });
+      const before = new Set(doc.elementIds(page));
+      expect(toolCtx().reflect?.([a, b, arrow], { dir: "v", x: 200 })).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => !before.has(id));
+      expect(fresh).toHaveLength(3);
+      const [a2, b2, arrow2] = fresh as [string, string, string];
+      const v = doc.element(arrow2);
+      if (v?.kind !== "shape") throw new Error("flèche attendue");
+      // Liée aux copies, pas aux originaux, ni déliée (une Transform de la flèche seule la délie).
+      expect(v.shape.start?.id).toBe(a2);
+      expect(v.shape.end?.id).toBe(b2);
+      // Reflétée une fois : du côté miroir de l'axe x = 200 (deux fois, elle reviendrait du côté des originaux).
+      const box = doc.bounds([arrow2]);
+      expect(box !== null && box.x0 >= 200).toBe(true);
+      expect(doc.bounds([a2])).toMatchObject({ x0: 359, x1: 401 }); // 360 à 400, plus la demi-épaisseur du trait
+    });
     it("OG73 symétrique : tableau et rectangle choisis à rebours de la pile : le tableau n'est pas inversé, seule sa place suit", () => {
       const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
       const rect = addRect();

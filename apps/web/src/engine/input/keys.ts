@@ -10,6 +10,8 @@ export interface KeyLike {
   readonly isComposing: boolean;
   /** Touche déjà prise par un contrôle de l'interface (`preventDefault`) : le moteur ne la rejoue pas (T17). */
   readonly defaultPrevented?: boolean;
+  /** OG73 (T21) : touche tenue (`KeyboardEvent.repeat`) ; Espace tenu sous le Pot ne rebascule pas la case. */
+  readonly repeat?: boolean;
   readonly target: {
     readonly tagName?: string;
     readonly type?: string;

@@ -1019,17 +1019,25 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** OG73 (D22) : copie miroir, une étape, sans Rust. Les copies de l'extrait sont neuves et dans l'ordre de pile :
    *  appariées par rang aux originaux rangés par `elementIds`, chacune avec sa matrice de `mirrorPlan` (D21 : un texte,
-   *  un tableau, un média ne prennent que la place). */
+   *  un tableau, un média ne prennent que la place).
+   *  T21 : les membres « matrix » partagent la même matrice et passent par une seule `Transform`, comme `Arrange` du cœur
+   *  (arrange.rs, un seul `linear::follow`) : une `Transform` par copie suivrait les liaisons à chaque commande, et une
+   *  flèche liée bougée seule y perd ses liaisons ou se reflète deux fois. Les membres « place » gardent la leur. */
   function reflect(ids: readonly string[], axis: MirrorAxis): boolean {
     const order = doc.elementIds(pageId).filter((id) => ids.includes(id));
     if (order.length === 0) return false;
-    const plan = mirrorPlan([{ members: mirrorMembers(doc, order) }], axis);
+    const members = mirrorMembers(doc, order);
+    const plan = mirrorPlan([{ members }], axis);
+    const whole = new Set(members.filter((m) => m.reach === "matrix").map((m) => m.id));
     const fragment = doc.extract(pageId, order);
     try {
       const copies = fragment.elementIds(fragment.pageIds()[0] ?? "");
       if (copies.length !== order.length) return false;
       const copyOf = new Map(order.map((id, k) => [id, copies[k] ?? ""]));
-      for (const [id, matrix] of plan) fragment.apply({ type: "Transform", ids: [copyOf.get(id) ?? ""], matrix });
+      const full = plan.find(([id]) => whole.has(id))?.[1];
+      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => copyOf.get(id) ?? "");
+      if (full !== undefined) fragment.apply({ type: "Transform", ids: together, matrix: full });
+      for (const [id, matrix] of plan) if (!whole.has(id)) fragment.apply({ type: "Transform", ids: [copyOf.get(id) ?? ""], matrix });
       const change = engine.insertFragment(fragment, 0, 0);
       return change !== null && change.ids.length > 0;
     } finally {

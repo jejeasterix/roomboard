@@ -60,4 +60,26 @@ describe("ensembles de cases (OG73, D8 à D12)", () => {
     expect(sets.map((s) => [s.id, s.color, s.rings.length])).toEqual([[id, "#dc2626", 1]]);
     expect(sets[0]!.rings[0]).toEqual([...c(2, 1).ring]);
   });
+  it("OG73 T21 : Pot sur une copie cachée : l'ensemble caché n'est ni vidé ni réécrit, la case va dans un ensemble visible", () => {
+    const d = fakeCore.blank();
+    const p = d.pageIds()[0] ?? "";
+    const hidden = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [c(0, 0).ring, c(1, 0).ring] }, color: "#dc2626" }).ids[0] ?? "";
+    const shown = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [c(5, 5).ring] }, color: "#dc2626" }).ids[0] ?? "";
+    // « Cacher » : opacité 0 sur l'ensemble du dessous (la réponse cachée d'une symétrique).
+    const doc = { ...d, elementIdsOfKind: d.elementIdsOfKind.bind(d), fillRings: d.fillRings.bind(d), element: (id: string) => {
+      const e = d.element(id);
+      return e && id === hidden ? { ...e, look: { opacity: 0 } } : e;
+    } };
+    const sets = readCellSets(doc, p);
+    // Toucher (0, 0), même couleur : sous l'ancien patron, la case est retirée de l'ensemble caché ; ici, elle va dans
+    // l'ensemble visible de la couleur.
+    const tap = planCells(sets, p, [c(0, 0)], "#dc2626", "tap").commands;
+    expect(tap).toEqual([{ type: "Fill", page: p, target: { kind: "cells", id: shown, rings: [c(5, 5).ring, c(0, 0).ring] }, color: "#dc2626" }]);
+    // Glisser en bleu sur (1, 0) : l'ensemble caché n'est pas touché, ensemble bleu neuf.
+    const paint = planCells(sets, p, [c(1, 0)], "#1d4ed8", "paint").commands;
+    expect(paint).toEqual([{ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [c(1, 0).ring] }, color: "#1d4ed8" }]);
+    // « Aucune » sur la case cachée : rien à vider.
+    expect(planCells(sets, p, [c(0, 0)], null, "tap").commands).toEqual([]);
+    expect(tap.concat(paint).some((k) => k.type === "Delete" || (k.type === "Fill" && k.target.kind === "cells" && k.target.id === hidden))).toBe(false);
+  });
 });

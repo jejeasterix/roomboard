@@ -40,8 +40,6 @@ fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
     serde_wasm_bindgen::to_value(v).map_err(ser_err)
 }
 
-/// Change d'une commande vers JS, erreur comprise (OG35 : une seule copie de ce code, pas une par export).
-#[inline(never)]
 /// OG73 (D4) : anneaux à plat `[n, x0, y0, …]` (miroir de `fill_rings`) ; `n` entier ≥ 3 suivi de ses `2n` valeurs,
 /// sinon `None`.
 fn rings_of_flat(flat: &[f64]) -> Option<Vec<Vec<f64>>> {
@@ -58,6 +56,8 @@ fn rings_of_flat(flat: &[f64]) -> Option<Vec<Vec<f64>>> {
     Some(rings)
 }
 
+/// Change d'une commande vers JS, erreur comprise (OG35 : une seule copie de ce code, pas une par export).
+#[inline(never)]
 fn change_js(r: Result<Change, CommandError>) -> Result<JsValue, JsError> {
     to_js(&r.map_err(cmd_err)?)
 }

@@ -182,6 +182,8 @@ export function createFillTool(ctx: ToolContext, color: () => string | null, mea
       if (isPanKey(e)) {
         // D14 : Espace n'est pris que curseur montré ; sinon espace + glisser déplace la vue comme avant.
         if (cursor === null || inControl(e.target)) return false;
+        // T21 : Espace tenu, touche prise sans effet ; sinon la case basculerait à chaque répétition, une étape chacune.
+        if (e.repeat === true) return true;
         submitCells(ctx.page(), inPage(ctx.page(), cursor) ? [cursor] : [], "tap");
         return true;
       }
