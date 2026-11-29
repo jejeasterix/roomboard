@@ -5,7 +5,7 @@ Gabarit : lots (lot 1 : M1 à M3 ; lot 2 : M4)
 Objectif : Écrire les maths dans RoomBoard au doigt puis au clavier : exposants et indices, symboles, calculatrice posée sur la page, puis éditeur de formule à boutons (MathLive) après ses essais sur iPad et Windows.
 Avancement : 0/2 lots clos
 Étage : 3 — depuis 2026-11-29 17:20
-Lot : 1 « M1 à M3 » — 0/9 tâches terminées — depuis 2026-11-29 17:20
+Lot : 1 « M1 à M3 » — 5/9 tâches terminées — depuis 2026-11-29 17:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh46-maths   Branche : feat/oh46-maths   Base : origin/main @ dfff1df3
 Cadrage : docs/plans/oh46-maths-cadrage.md   Plan(s) : docs/plans/oh46-maths-lot1-PLAN.md
@@ -34,12 +34,13 @@ ouvertes : — · passées : départ (PR 102 dd1d7125 et OH45 4aee3080 dans orig
 ## Tâches (lot 1, toutes dans le worktree partagé, l'une après l'autre)
 | id | dépend | titre | subagent | état | essais | commit |
 |----|--------|-------|----------|------|--------|--------|
-| T1 | — | clé script cœur → liaison TS | concepteur-critique | à faire | 0/3 | — |
-| T2 | T1 | dessin exposant/indice | concepteur-critique | à faire | 0/3 | — |
-| T3 | T2 | boutons x² x₂, Ctrl+= / Ctrl+Maj+= | implementeur-tdd | à faire | 0/3 | — |
-| T4 | T3 | rangée de symboles | concepteur-critique | à faire | 0/3 | — |
-| T5 | T1 | lecteur d'expressions + Wasm | implementeur-tdd | à faire | 0/3 | — |
-| T6 | T5 | calculatrice logique pure | implementeur-tdd | à faire | 0/3 | — |
+| T1 | — | clé script cœur → liaison TS | concepteur-critique | terminée | 1/3 | 715adbf3 |
+| T2 | T1 | dessin exposant/indice | concepteur-critique | terminée | 1/3 | 715adbf3 |
+| T3 | T2 | boutons x² x₂, Ctrl+= / Ctrl+Maj+= | implementeur-tdd | terminée | 1/3 | 08283c59 |
+| T4 | T3 | rangée de symboles | concepteur-critique | terminée | 1/3 | 194c3624 |
+| T5 | T1 | lecteur d'expressions + Wasm | implementeur-tdd | terminée | 1/3 | 715adbf3 |
+| T6 | T5 | calculatrice logique pure | implementeur-tdd | terminée | 1/3 | bb149415 |
 | T7 | T4,T6 | calque calculatrice, rangement, pose | implementeur-tdd | à faire | 0/3 | — |
 | T8 | T7 | Aide et CLI | implementeur-tdd | à faire | 0/3 | — |
 | T9 | T8 | essai navigateur, captures | implementeur-tdd | à faire | 0/3 | — |
+- Wasm principal après T5 : 1 507 954 o (+26 652 depuis dfff1df3, dont T1 +1 165) ; marge 64 910 o.
