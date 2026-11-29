@@ -10,3 +10,16 @@
 .rb-cw button:not(.rb-cw-close) { min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 var(--rf-space-md, 16px); border: 1px solid #e0e0e8; border-radius: 12px; background: #ffffff; color: var(--rf-navy-700); font: inherit; font-size: 15px; }
 .rb-cw button:disabled { color: var(--rf-gray-500); }
 @media (prefers-reduced-motion: reduce) { .rb-cw * { animation: none !important; transition: none !important; } }
+
+/* OH15 T5 : les Dés. */
+.rb-dice-count { display: flex; align-items: center; justify-content: center; gap: var(--rf-space-md, 16px); }
+.rb-dice-n { min-inline-size: 5ch; text-align: center; font-size: 15px; }
+.rb-cw .rb-dice-roll { display: grid; place-items: center; min-block-size: 120px; border: none; background: var(--rf-gray-50); }
+.rb-dice-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.rb-die { inline-size: 64px; block-size: 64px; }
+.rb-die rect { fill: #ffffff; stroke: var(--rf-navy-700); stroke-width: 2; }
+.rb-die circle { fill: var(--rf-navy-900); }
+.rb-dice-faces[data-rolling="1"] .rb-die { animation: rb-dice-shake 600ms ease-out; }
+@keyframes rb-dice-shake { 0% { transform: rotate(0); } 25% { transform: rotate(-18deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-8deg); } 100% { transform: rotate(0); } }
+.rb-dice-total { display: block; min-block-size: 72px; text-align: center; font-size: 64px; font-weight: 700; line-height: 72px; color: var(--rf-navy-900); }
+@media (prefers-reduced-motion: reduce) { .rb-dice-faces[data-rolling="1"] .rb-die { animation: none; } }

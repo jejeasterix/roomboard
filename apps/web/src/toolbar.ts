@@ -173,6 +173,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "set-square": { label: "Équerre" },
   protractor: { label: "Rapporteur" },
   compass: { label: "Compas" },
+  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe » de la boîte.
+  dice: { label: "Dés" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */
