@@ -761,12 +761,23 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instrument-bubble { fill: var(--rf-navy-500); font-family: Inter, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rf-white); stroke-width: 4px; stroke-linejoin: round; }
 .rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .rb-help-touch { color: var(--rf-text-muted-aa); }
+/* OH46 : groupe Maths, gestes longs : grille à deux colonnes (libellé | geste au doigt, touches dessous), les touches
+   passent à la ligne au lieu de déborder. Les autres groupes gardent leur rangée. */
+.rb-help-group[data-group="Maths"] li { display: grid; grid-template-columns: 9em minmax(0, 1fr); grid-template-areas: "label touch" "label keys"; column-gap: 16px; row-gap: 2px; align-items: baseline; padding-block: 6px; }
+.rb-help-group[data-group="Maths"] li > :first-child { grid-area: label; align-self: center; }
+.rb-help-group[data-group="Maths"] li > .rb-help-touch { grid-area: touch; }
+.rb-help-group[data-group="Maths"] li > kbd { grid-area: keys; white-space: normal; overflow-wrap: anywhere; }
 .rb-instrument-measure { padding: 0 var(--rb-gap); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* OH46 (M2, DA-4) : rangée de symboles de maths pendant la saisie, défilable au doigt, touches de 48 px. */
-.rb-math-symbols { position: absolute; z-index: 4; display: flex; gap: 4px; padding: 4px; overflow-x: auto; touch-action: pan-x; overscroll-behavior: contain; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
+.rb-math-symbols { position: absolute; z-index: 4; box-sizing: border-box; display: flex; gap: 4px; padding: 4px; overflow-x: auto; touch-action: pan-x; overscroll-behavior: contain; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-math-symbols[hidden] { display: none; }
-.rb-math-symbols > button { flex: none; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); }
-.rb-math-symbols > button[data-active] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
+/* Touches de la famille de la calculatrice : sans bord, coins LG, fond gris clair, glyphe de 22 px ; appuyée, désignée
+   au clavier (data-active) et focus visibles. */
+.rb-math-symbols > button { flex: none; display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: none; border-radius: var(--rf-radius-lg); background: var(--rf-gray-100); color: var(--rf-navy-500); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rb-math-symbols > button:hover { background: color-mix(in srgb, var(--rf-navy-500) 6%, var(--rf-gray-100)); }
+.rb-math-symbols > button:active { background: var(--rf-gray-300); }
+.rb-math-symbols > button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-math-symbols > button[data-active] { background: var(--rf-violet-100); color: var(--rf-violet-700); box-shadow: inset 0 0 0 2px var(--rf-violet-600); }
 /* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; touches de 64 px, autres cibles de 48 px. */
 .rb-calculator { position: absolute; z-index: 5; inline-size: max-content; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); color: var(--rf-navy-500); outline: none; }
 .rb-calculator button { border: none; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); }
@@ -779,5 +790,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator-keys { display: grid; grid-template-columns: repeat(4, var(--rb-key-l)); gap: 4px; }
 .rb-calculator [data-calc-key] { inline-size: var(--rb-key-l); block-size: var(--rb-key-l); font-size: 20px; background: var(--rf-gray-100); }
 .rb-calculator [data-calc-key="="] { grid-column: span 2; inline-size: auto; background: var(--rf-violet-100); color: var(--rf-violet-700); }
-.rb-calculator-place { min-block-size: var(--rb-btn-m); background: var(--rf-violet-100); color: var(--rf-violet-700); }
-.rb-calculator-place:disabled { opacity: 0.5; }
+/* « Poser sur la page » : bouton principal de la charte (violet 600, texte blanc), 48 px ; l'emporte sur `.rb-calculator button`. */
+.rb-calculator .rb-calculator-place { min-block-size: var(--rb-btn-m); margin-block-start: 4px; padding: 0 var(--rb-pad); background: var(--rf-violet-600); color: var(--rf-white); font: inherit; font-weight: 600; cursor: pointer; }
+.rb-calculator .rb-calculator-place:not(:disabled):hover { background: var(--rf-violet-700); }
+.rb-calculator .rb-calculator-place:focus-visible { outline: 2px solid var(--rf-navy-500); outline-offset: 2px; }
+.rb-calculator .rb-calculator-place:disabled { background: var(--rf-gray-50); color: var(--rf-gray-500); cursor: default; }
