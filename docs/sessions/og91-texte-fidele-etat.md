@@ -1,6 +1,6 @@
 # État — og91-texte-fidele
 
-Statut : en cours
+Statut : en cours — PR #120 (brouillon)
 Gabarit : chantier (provisoire)
 Objectif : Le texte de RoomBoard porte un interligne et un espacement de paragraphe par texte, et l'alignement justifié, pour qu'un PDF importé garde ses paragraphes sans chevauchement.
 Avancement : 10/10 tâches terminées
@@ -44,8 +44,10 @@ toutes les tâches terminées · relecture adversariale sans bloquant · verifie
 | rendu panneau | terminé | c02edeab | titres sur une ligne, « Double » non coupé (captures refaites) |
 | fusion main | faite | ce69a2fc (origin/main 5d664c32) | verifier.sh (sans e2e) OK : web 6 096, CLI 303, Wasm 1 477 316 o, formats 2 810 274 o |
 | relecture | faite, 0 bloquant | ede8b7ce (2 mineurs corrigés) | board-list 17, voisins 1 515 passed |
-| simplify | à faire (tour 2) | — | — |
-| e2e | à faire | — | — |
+| simplify | faite | df4f4cba, 6293bc7b, b01ef2eb, 977a9da2, 319110c7 ; relecture 0 bloquant, 94f34423 | 1 026 passed, tsc muet |
+| e2e n° 1 | vert | tête 1a68657e, charge 3,94, 1 e2e | verifier.sh : e2e OK |
+| fusion main | faite | d12aaf30 (origin/main 51037fbf) | 108 passed sur les fichiers en conflit |
+| e2e n° 2 | rouge sur délai hors zone (c3-groupes, charge 7,1) | tête d12aaf30, charge 5,39 au départ | nouvel essai unique, charge sous 6 |
 
 ## Écarts
 - T5+T6 et T7 lancés en fond pour le parallélisme, contre la règle « sous-agents au premier plan » du brief ; tout le reste au premier plan.
