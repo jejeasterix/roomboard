@@ -20,9 +20,15 @@ const backdropsOf = async (file: string): Promise<Json[]> => {
 describeWasm("S1 — lire un PDF (cli-lot3)", () => {
   // Premier chargement du fichier (pdf.js et son worker, pdf-lib, Wasm du cœur et des formats) fait une fois ici, hors
   // du délai du premier test : sous charge, S1 dépassait 5000 ms en le payant seul (T8).
+  // OH44, OH38 : un hook par chargement, chacun son délai de 10 s (patron de pdf-node.test.ts). Réunis dans un seul hook,
+  // pdf.js, pdf-lib et le Wasm des formats dépassaient 10 s sous 10 % de CPU.
   beforeAll(async () => {
     await loadNodePdfjs();
+  });
+  beforeAll(async () => {
     await loadPdfLib();
+  });
+  beforeAll(async () => {
     await (await nodeSession(memoryIO())).deps.formats();
   });
   it("S1 — convert three.pdf p.roomboard : 3 pages de 1920, fonds pdf-page 0..2, un asset application/pdf ; state three.pdf identique", async () => {
