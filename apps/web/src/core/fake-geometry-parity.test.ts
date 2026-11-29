@@ -38,7 +38,8 @@ const shear: Matrix = [1, 0, 0.4, 1, 0, 0];
 const square = (x: number, y: number, n: number): number[] => [x, y, x + n, y, x + n, y + n, x, y + n];
 
 /** Une scène qui touche chaque branche des copies : formes tournées et cisaillées (contour boîte, ellipse, losange,
- *  ligne, flèche, ligne fermée), texte, groupe, tableau, image, média, cases coloriées (OG73) et forme remplie. */
+ *  ligne, flèche, ligne fermée), texte, groupe, tableau, image, média, 3D, cases coloriées (OG73) et forme remplie.
+ *  Seule la branche `unknown` manque : elle ne s'atteint que par `load` d'un fichier. */
 interface Scene { readonly doc: CoreDocument; readonly page: string; readonly ids: readonly string[]; readonly group: readonly string[] }
 function scene(f: CoreFactory): Scene {
   const doc = f.blank("infinite");
@@ -76,7 +77,9 @@ function scene(f: CoreFactory): Scene {
   doc.apply({ type: "Transform", ids: [table], matrix: turn(10, 475, 910) });
   add({ type: "AddImage", page, asset: png, w: 120, h: 80, matrix: [0.9063, -0.4226, 0.4226, 0.9063, 650, 900] });
   add({ type: "AddMedia", page, asset: png, linked: null, mediaType: "video", w: 160, h: 90, duration: 3, poster: null, matrix: [0.9, 0.2, -0.2, 0.9, 900, 120] });
-  add({ type: "Fill", page, target: { kind: "cells", id: null, rings: [square(900, 400, 40), square(940, 400, 40), square(900, 440, 40)] }, color: "#dc2626" });
+  add({ type: "AddModel3d", page, asset: { id: "ef".repeat(32), name: "a.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [], w: 150, h: 70, yaw: 0, pitch: 0, snapshot: null, matrix: [0.8, -0.3, 0.3, 0.8, 880, 640] });
+  // Cases sur 80 × 120 : une largeur et une hauteur inversées se voient.
+  add({ type: "Fill", page, target: { kind: "cells", id: null, rings: [square(900, 400, 40), square(940, 400, 40), square(900, 440, 40), square(900, 480, 40)] }, color: "#dc2626" });
   return { doc, page, ids, group: [gA, gB] };
 }
 
@@ -99,12 +102,15 @@ const near = (a: Bounds | null, b: Bounds | null): void => {
   if (a === null || b === null) return void expect(a).toEqual(b);
   for (const k of ["x0", "y0", "x1", "y1"] as const) expect(a[k]).toBeCloseTo(b[k], 3);
 };
-/** Points d'essai : une grille décalée (aucun point sur un bord droit exact) qui couvre toute la scène. */
-const probes = (): [number, number][] => {
+/** Points d'essai : une grille décalée (aucun point sur un bord droit exact), sur toute la scène ou autour d'une boîte
+ *  (élargie de 12) ; le pas reste petit près des éléments et la grille entière garde le test loin du délai de vitest. */
+const grid = (x0: number, y0: number, x1: number, y1: number, step: number): [number, number][] => {
   const out: [number, number][] = [];
-  for (let x = 83.7; x < 1100; x += 9.1) for (let y = 77.3; y < 1050; y += 9.3) out.push([x, y]);
+  for (let x = x0 + 0.37; x < x1; x += step) for (let y = y0 + 0.73; y < y1; y += step * 1.03) out.push([x, y]);
   return out;
 };
+const scenePoints = grid(80, 70, 1100, 1050, 12.1);
+const around = (b: Bounds | null): [number, number][] => (b === null ? [] : grid(b.x0 - 12, b.y0 - 12, b.x1 + 12, b.y1 + 12, 5.3));
 
 describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai module", () => {
   const fake = scene(fakeCore);
@@ -132,7 +138,7 @@ describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai modu
     const diff: string[] = [];
     for (const tol of [0, 4]) {
       fake.ids.forEach((id, i) => {
-        for (const [x, y] of probes()) {
+        for (const [x, y] of around(wasm.doc.bounds([wasm.ids[i]!]))) {
           const a = fake.doc.edgeHit(id, x, y, tol);
           if (a !== wasm.doc.edgeHit(wasm.ids[i]!, x, y, tol)) diff.push(`${i} (${x.toFixed(1)}, ${y.toFixed(1)}) tol ${tol} faux=${a}`);
         }
@@ -143,7 +149,7 @@ describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai modu
 
   it("hitTest et hitTestSolid sur la grille (worldPolygon, cases coloriées en dernier)", () => {
     const diff: string[] = [];
-    for (const [x, y] of probes()) {
+    for (const [x, y] of scenePoints) {
       const a = index(fake, fake.doc.hitTest(fake.page, x, y, 3));
       const b = index(wasm, wasm.doc.hitTest(wasm.page, x, y, 3));
       if (a !== b) diff.push(`hit (${x.toFixed(1)}, ${y.toFixed(1)}) faux=${a} vrai=${b}`);
@@ -154,16 +160,19 @@ describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai modu
     expect(diff.slice(0, 10)).toEqual([]);
   });
 
-  it("bindTarget sur la grille (bindBoxOf) : cible, point fixé, sur le contour", () => {
+  it("bindTarget sur la grille (bindBoxOf) : cible, point fixé, sur le contour, ancres", () => {
     const diff: string[] = [];
-    for (const [x, y] of probes()) {
+    const far = (p: readonly number[], q: readonly number[]): boolean => Math.abs(p[0]! - q[0]!) > 1e-3 || Math.abs(p[1]! - q[1]!) > 1e-3;
+    const points = wasm.ids.flatMap((id) => around(wasm.doc.bounds([id])));
+    for (const [x, y] of points) {
       const a = fake.doc.bindTarget(fake.page, x, y, 8);
       const b = wasm.doc.bindTarget(wasm.page, x, y, 8);
       const ia = a === null ? null : index(fake, a.id);
       const ib = b === null ? null : index(wasm, b.id);
       const at = `(${x.toFixed(1)}, ${y.toFixed(1)})`;
       if (ia !== ib || a?.onOutline !== b?.onOutline) diff.push(`${at} faux=${ia}/${a?.onOutline} vrai=${ib}/${b?.onOutline}`);
-      else if (a && b && (Math.abs(a.fixed[0] - b.fixed[0]) > 1e-3 || Math.abs(a.fixed[1] - b.fixed[1]) > 1e-3)) diff.push(`${at} fixé ${a.fixed} ≠ ${b.fixed}`);
+      else if (a && b && far(a.fixed, b.fixed)) diff.push(`${at} fixé ${a.fixed} ≠ ${b.fixed}`);
+      else if (a && b && (a.anchors.length !== b.anchors.length || a.anchors.some((p, k) => far(p, b.anchors[k]!)))) diff.push(`${at} ancres ${a.anchors} ≠ ${b.anchors}`);
     }
     expect(diff.slice(0, 10)).toEqual([]);
   });
@@ -185,13 +194,14 @@ describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai modu
     const rects: Bounds[] = [
       { x0: 0, y0: 0, x1: 1200, y1: 1200 },
       { x0: 0, y0: 0, x1: 600, y1: 600 },
-      { x0: 50, y0: 850, x1: 320, y1: 1010 },
+      { x0: 50, y0: 850, x1: 320, y1: 1020 },
       { x0: 600, y0: 0, x1: 1200, y1: 560 },
       { x0: 380, y0: 620, x1: 1200, y1: 1100 },
     ];
     for (const r of rects) {
       const a = fake.doc.idsInRect(fake.page, r).map((id) => index(fake, id));
       const b = wasm.doc.idsInRect(wasm.page, r).map((id) => index(wasm, id));
+      expect(b.length).toBeGreaterThan(0);
       expect(a).toEqual(b);
     }
   });
