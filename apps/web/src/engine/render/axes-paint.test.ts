@@ -18,7 +18,8 @@ describe("paintAxes (OG73 T17)", () => {
   it("deux axes, flèches et graduations dans le rectangle", () => {
     const f = run(lvl());
     expect(f.log.filter((l) => l === "stroke #aa0000 2").length).toBeGreaterThanOrEqual(1);
-    expect(f.log.filter((l) => l === "fill #aa0000")).toHaveLength(2); // deux flèches pleines
+    expect(f.log.filter((l) => l === "fill #aa0000")).toHaveLength(1);
+    expect(f.log.filter((l) => l === "closePath")).toHaveLength(2); // deux flèches pleines
     for (const [k, x, y] of f.path) {
       expect(k === "M" || k === "L").toBe(true);
       expect(x).toBeGreaterThanOrEqual(-1);
@@ -44,7 +45,7 @@ describe("paintAxes (OG73 T17)", () => {
     const f = run(lvl(), { zoom: 0.5, tx: 0, ty: 0 }, { x0: 0, y0: 0, x1: 1200, y1: 600 });
     const nums = f.texts.filter((t) => /^[−0-9]/.test(t.text) && t.text !== "0");
     expect(nums.length).toBeGreaterThan(1);
-    const onX = nums.filter((t) => t.baseline === "top" && t.y > 50 + 4 && t.y < 50 + 20).map((t) => t.text);
+    const onX = nums.filter((t) => !t.text.startsWith("\u2212") && t.y > 50 + 4 && t.y < 50 + 20).map((t) => t.text);
     expect(onX.slice(0, 3)).toEqual(["2", "4", "6"]);
     for (let i = 1; i < nums.length; i++) {
       const a = nums[i - 1];
