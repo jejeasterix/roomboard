@@ -106,6 +106,8 @@ export function Wheel(props: WheelProps): JSX.Element {
     spin();
   };
   const seg = (): number => 360 / Math.max(1, parts().length);
+  // Moitié gauche (à l'arrêt, après la rotation visée) : le nom est retourné de 180° pour se lire à l'endroit.
+  const leftHalf = (k: number): boolean => Math.sin((((k + 0.5) * seg() + angle()) * Math.PI) / 180) < -1e-9;
   return (
     <svg class="rb-wheel" viewBox="-110 -110 220 220" role="button" tabindex="0" aria-label="Lancer la roue" data-wheel
       data-turning={turning() ? "1" : "0"} on:pointerdown={onDown} on:keydown={onKey}>
@@ -116,7 +118,7 @@ export function Wheel(props: WheelProps): JSX.Element {
               {parts().length === 1
                 ? <circle r={R} fill={COLORS[0]} />
                 : <path d={`M0 0 L${pt(k() * seg(), R)} A${R} ${R} 0 ${seg() > 180 ? 1 : 0} 1 ${pt((k() + 1) * seg(), R)} Z`} fill={COLORS[k() % COLORS.length]} />}
-              <text transform={`rotate(${(k() + 0.5) * seg() - 90}) translate(58 0)`} text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size={parts().length > 20 ? "7" : "11"}>
+              <text transform={`rotate(${(k() + 0.5) * seg() - 90}) translate(58 0)${leftHalf(k()) ? " rotate(180)" : ""}`} text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size={parts().length > 20 ? "7" : "11"}>
                 {partLabel(props.names[i] ?? "")}
               </text>
             </g>

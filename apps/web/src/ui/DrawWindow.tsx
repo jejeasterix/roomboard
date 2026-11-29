@@ -176,7 +176,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
       <div class="rb-draw-actions">
         <button type="button" class="rb-draw-go" data-draw-go disabled={current().names.length === 0 || done()} onClick={draw}>Tirer</button>
         <button type="button" data-draw-new disabled={props.lists().length >= MAX_NAME_LISTS} onClick={addList}>Nouvelle liste</button>
-        <button type="button" data-draw-remove disabled={!stored()} onClick={removeList}>Supprimer la liste</button>
+        <button type="button" class="rb-draw-remove" data-draw-remove disabled={!stored()} onClick={removeList}>Supprimer la liste</button>
       </div>
     </ClassWindow>
   );
