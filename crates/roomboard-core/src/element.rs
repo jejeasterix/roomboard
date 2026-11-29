@@ -16,6 +16,8 @@ pub const PAGE_WIDTH: f64 = 1920.0;
 pub const PAGE_HEIGHT: f64 = 1080.0;
 /// Hauteur d'une page Portrait (décision 3) : largeur gardée, rapport 9:16.
 pub const PORTRAIT_HEIGHT: f64 = 1920.0 * 16.0 / 9.0;
+/// Hauteur d'une page 4:3 (OH72, page SMART) : largeur gardée, rapport 4:3.
+pub const FOUR_THREE_HEIGHT: f64 = 1920.0 * 3.0 / 4.0;
 /// Seule valeur de `mode` écrite par cette version (page infinie).
 pub const INFINITE_MODE: &str = "infinite";
 pub const DEFAULT_BACKGROUND: &str = "#ffffff";
@@ -42,12 +44,13 @@ pub const FIT_WIDTH: &str = "width";
 /// Genre du fond d'une page venue d'un PDF (C12, PF5) : `page` y désigne la page d'origine, à partir de 0.
 pub const PDF_PAGE_KIND: &str = "pdf-page";
 
-/// Disposition d'une page (décisions 3, 4, 6) : Paysage et Portrait sont des pages (`mode` absent, hauteur 1080 ou
-/// `PORTRAIT_HEIGHT`) ; Infini écrit `mode = "infinite"` et garde la hauteur.
+/// Disposition d'une page (décisions 3, 4, 6) : Paysage, Portrait et 4:3 (OH72) sont des pages (`mode` absent, hauteur
+/// 1080, `PORTRAIT_HEIGHT` ou `FOUR_THREE_HEIGHT`) ; Infini écrit `mode = "infinite"` et garde la hauteur.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageLayout {
     Landscape,
     Portrait,
+    FourThree,
     Infinite,
 }
 
@@ -56,6 +59,7 @@ impl PageLayout {
         match s {
             "landscape" => Some(PageLayout::Landscape),
             "portrait" => Some(PageLayout::Portrait),
+            "four-three" => Some(PageLayout::FourThree),
             "infinite" => Some(PageLayout::Infinite),
             _ => None,
         }
@@ -65,7 +69,17 @@ impl PageLayout {
         match self {
             PageLayout::Landscape => "landscape",
             PageLayout::Portrait => "portrait",
+            PageLayout::FourThree => "four-three",
             PageLayout::Infinite => "infinite",
+        }
+    }
+
+    /// Hauteur écrite d'une page neuve ou changée de disposition ; Infini part de 1 080 (décision 6).
+    pub fn height(self) -> f64 {
+        match self {
+            PageLayout::Portrait => PORTRAIT_HEIGHT,
+            PageLayout::FourThree => FOUR_THREE_HEIGHT,
+            PageLayout::Landscape | PageLayout::Infinite => PAGE_HEIGHT,
         }
     }
 }
