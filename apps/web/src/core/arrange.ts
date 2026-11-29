@@ -156,3 +156,13 @@ export function reachOfKind(kind: string): Reach | null {
   return kind === "stroke" || kind === "shape" || kind === "image" ? "matrix"
     : kind === "text" || kind === "table" || kind === "media" || kind === "model3d" ? "place" : null;
 }
+
+/** OG73 (D21, H1) : axe de symétrie, vertical (`x`) ou horizontal (`y`) ; pas de diagonale. */
+export type MirrorAxis = { readonly dir: "v"; readonly x: number } | { readonly dir: "h"; readonly y: number };
+
+/** OG73 : le retournement d'OG23 par rapport à un axe ; même règle que `flip-h` / `flip-v`, l'axe au lieu du centre. */
+export function mirrorPlan(units: readonly ArrangeUnit[], axis: MirrorAxis): Array<readonly [string, Matrix]> {
+  const out: Array<readonly [string, Matrix]> = [];
+  applyFull(units, axis.dir === "v" ? [-1, 0, 0, 1, 2 * axis.x, 0] : [1, 0, 0, -1, 0, 2 * axis.y], out);
+  return out;
+}

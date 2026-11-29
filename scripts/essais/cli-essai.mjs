@@ -852,6 +852,42 @@ try {
     verifie("OG33 : SetShapeLabel sur une ligne : code 1", mauvais.code === 1 && mauvais.brut.includes("forme invalide"), mauvais.brut);
     console.log("OG33 : SetShapeLabel");
   }
+  // OG73 (L1) : ensemble de cases (`Fill` cible `cells`) : posé, réécrit sur place (id gardé), annulé, relu, exporté en PDF.
+  {
+    const f = join(dir, "cases.roomboard");
+    const carre = (x) => [x, 0, x + 40, 0, x + 40, 40, x, 40];
+    const cases = (id, rings) => ({ type: "Fill", page: "$page:0", target: { kind: "cells", id, rings }, color: "#dc2626" });
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(cases(null, [carre(0), carre(40)]), { op: "state" }));
+    const fills = (r, k) => (r.lignes[k]?.state?.pages?.[0]?.elements ?? []).filter((e) => e.kind === "fill");
+    const un = fills(neuf, 1);
+    verifie("OG73 : Fill cells : un fill cells rouge de 2 cases (w 80)", neuf.code === 0 && un.length === 1 && un[0].fill?.cells === true && un[0].fill?.color === "#dc2626" && un[0].fill?.w === 80, neuf.brut);
+    const id = un[0].id;
+    const re = cli(["run", f, "--save", "--ops", "-"], lignesOps(cases(id, [carre(0), carre(40), carre(80)]), { op: "state" }, { op: "undo" }, { op: "state" }));
+    verifie("OG73 : réécriture à 3 cases : même id, w 120", re.code === 0 && fills(re, 1).length === 1 && fills(re, 1)[0].id === id && fills(re, 1)[0].fill.w === 120, re.brut);
+    verifie("OG73 : undo en une étape : retour à 2 cases (w 80)", fills(re, 3).length === 1 && fills(re, 3)[0].fill.w === 80, re.brut);
+    const relu = etat(f).pages[0].elements.filter((e) => e.kind === "fill");
+    verifie("OG73 : relecture : cells true gardé", relu.length === 1 && relu[0].fill.cells === true && relu[0].id === id, JSON.stringify(relu));
+    const pdf = join(dir, "cases.pdf");
+    const ex = cli(["export", f, pdf]);
+    verifie("OG73 : export cases.pdf : code 0, kind pdf, stderr vide", ex.code === 0 && ex.lignes[0]?.kind === "pdf" && ex.stderr === "", ex.brut);
+    const sans = cli(["run", f, "--ops", "-"], lignesOps({ type: "Fill", page: "$page:0", target: { kind: "cells", id: null, rings: [carre(0)] } }));
+    verifie("OG73 : Fill cells sans couleur : code 1", sans.code === 1, sans.brut);
+    console.log("OG73 : cases coloriées");
+  }
+  // OG73 (L3, D26) : « Cacher » sur un ensemble de cases : SetStyle opacity 0 écrit et relu caché ; la couleur reste refusée.
+  {
+    const f = join(dir, "cases-cachees.roomboard");
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "Fill", page: "$page:0", target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40]] }, color: "#dc2626" }));
+    const id = neuf.lignes[0]?.change?.ids?.[0];
+    const s = cli(["run", f, "--save", "--ops", "-"], lignesOps({ type: "SetStyle", ids: [id], patch: { opacity: 0 } }, { type: "SetStyle", ids: [id], patch: { color: "#1d4ed8", link: "https://example.com" } }));
+    const relu = etat(f).pages[0].elements.filter((e) => e.kind === "fill");
+    verifie(
+      "OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché",
+      neuf.code === 0 && s.code === 0 && s.lignes[0]?.change?.ids?.[0] === id && (s.lignes[1]?.change?.ids ?? []).length === 0 && relu.length === 1 && relu[0].look?.opacity === 0 && relu[0].look?.link === undefined && relu[0].fill.color === "#dc2626",
+      `${s.brut} ${JSON.stringify(relu)}`,
+    );
+    console.log("ok — OG73 (L3) : SetStyle opacity 0 sur un fill, relu caché");
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);
