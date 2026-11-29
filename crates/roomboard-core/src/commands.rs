@@ -501,7 +501,7 @@ impl std::fmt::Display for CommandError {
             ),
             CommandError::BadFormat => write!(
                 f,
-                "mise en forme invalide (attributs bold, italic, underline, color, size, font aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)"
+                "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)"
             ),
             CommandError::BadGrid => write!(
                 f,
@@ -4175,7 +4175,7 @@ pub(crate) mod tests {
 
     // --- C7 : texte riche (FormatText, SetText par différence) ---
 
-    const BAD_FORMAT_MESSAGE: &str = "mise en forme invalide (attributs bold, italic, underline, color, size, font aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+    const BAD_FORMAT_MESSAGE: &str = "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
 
     fn format_cmd(id: &str, start: u32, len: u32, attrs: Vec<TextAttr>) -> Command {
         Command::FormatText {

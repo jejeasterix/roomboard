@@ -20,6 +20,36 @@ pub enum TextAttr {
     Color(Option<String>),
     Size(Option<f32>),
     Font(Option<String>),
+    /// OH46 (DA-1) : exposant ou indice, exclusifs (une seule clé) ; `None` rend la ligne normale.
+    Script(Option<Script>),
+}
+
+/// Position d'un segment par rapport à la ligne (OH46, DA-1) : clé Yrs `script`, valeur `"super"` ou `"sub"` ; absente,
+/// ligne normale. Toute autre valeur brute est ignorée de la vue et jamais réécrite (cadrage #4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Script {
+    Super,
+    Sub,
+}
+
+impl Script {
+    /// Valeur Yrs de la clé `script`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Script::Super => "super",
+            Script::Sub => "sub",
+        }
+    }
+
+    /// Valeur permise de la clé `script` ; `None` pour toute autre chaîne.
+    pub fn parse(s: &str) -> Option<Script> {
+        match s {
+            "super" => Some(Script::Super),
+            "sub" => Some(Script::Sub),
+            _ => None,
+        }
+    }
 }
 
 /// Attributs connus d'un segment, normalisés à la lecture (T8) ; un champ au défaut n'est pas sérialisé.
@@ -37,6 +67,8 @@ pub struct SpanAttrs {
     pub size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script: Option<Script>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -87,6 +119,7 @@ fn entry(a: &TextAttr) -> (&'static str, Any) {
         TextAttr::Color(c) => ("color", c.as_deref().map_or(Any::Null, Any::from)),
         TextAttr::Size(s) => ("size", s.map_or(Any::Null, |v| Any::from(f64::from(v)))),
         TextAttr::Font(f) => ("font", f.as_deref().map_or(Any::Null, Any::from)),
+        TextAttr::Script(s) => ("script", s.map_or(Any::Null, |v| Any::from(v.as_str()))),
     }
 }
 
@@ -171,7 +204,8 @@ pub(crate) fn utf16_range<T: ReadTxn>(
 }
 
 /// Attributs connus normalisés (T8) : booléen seulement `true`, `size` fini > 0 après conversion en `f32`, comme `valid_attrs` (entier ou flottant), `color` et
-/// `font` de la forme de T15 ; tout le reste est ignoré de la vue, jamais réécrit.
+/// `font` de la forme de T15, `script` seulement `"super"` ou `"sub"` (OH46) ; tout le reste est ignoré de la vue,
+/// jamais réécrit.
 fn normalize(raw: Option<&Attrs>) -> SpanAttrs {
     let Some(a) = raw else {
         return SpanAttrs::default();
@@ -191,6 +225,10 @@ fn normalize(raw: Option<&Attrs>) -> SpanAttrs {
             .and_then(any_f64)
             .filter(|v| finite_positive(*v) && finite_positive(f64::from(*v as f32))),
         font: string("font", valid_font),
+        script: match a.get("script") {
+            Some(Any::String(s)) => Script::parse(s),
+            _ => None,
+        },
     }
 }
 
@@ -355,7 +393,7 @@ pub struct SpanInput {
 }
 
 /// Entrées de `attrs` dans l'ordre de `TextAttr` : chaque clé connue, au défaut comprise (`false`, `None` = retrait).
-fn entries(attrs: &SpanAttrs) -> [TextAttr; 6] {
+fn entries(attrs: &SpanAttrs) -> [TextAttr; 7] {
     let SpanAttrs {
         bold,
         italic,
@@ -363,6 +401,7 @@ fn entries(attrs: &SpanAttrs) -> [TextAttr; 6] {
         color,
         size,
         font,
+        script,
     } = attrs;
     [
         TextAttr::Bold(*bold),
@@ -371,6 +410,7 @@ fn entries(attrs: &SpanAttrs) -> [TextAttr; 6] {
         TextAttr::Color(color.clone()),
         TextAttr::Size(size.map(|v| v as f32)),
         TextAttr::Font(font.clone()),
+        TextAttr::Script(*script),
     ]
 }
 
@@ -386,6 +426,7 @@ impl SpanAttrs {
                 TextAttr::Color(c) => a.color = c,
                 TextAttr::Size(s) => a.size = s.map(f64::from),
                 TextAttr::Font(f) => a.font = f,
+                TextAttr::Script(s) => a.script = s,
             }
         }
         a
@@ -1437,18 +1478,20 @@ mod tests {
     #[test]
     fn script_none_removes_the_key() {
         let (mut d, id, text) = core_text("x2");
-        d.apply(format_cmd(&id, 1, 1, vec![TextAttr::Script(Some(Script::Sub))]))
-            .expect("indice");
+        d.apply(format_cmd(
+            &id,
+            1,
+            1,
+            vec![TextAttr::Script(Some(Script::Sub))],
+        ))
+        .expect("indice");
         d.apply(format_cmd(&id, 1, 1, vec![TextAttr::Script(None)]))
             .expect("retrait");
         assert_eq!(view_spans(&d, &id), vec![plain("x2")]);
-        assert!(text
-            .diff(&d.read(), YChange::identity)
-            .iter()
-            .all(|c| c
-                .attributes
-                .as_ref()
-                .is_none_or(|a| a.get("script").is_none_or(|v| *v == Any::Null))));
+        assert!(text.diff(&d.read(), YChange::identity).iter().all(|c| c
+            .attributes
+            .as_ref()
+            .is_none_or(|a| a.get("script").is_none_or(|v| *v == Any::Null))));
         let v = d.version();
         d.apply(format_cmd(&id, 0, 2, vec![TextAttr::Script(None)]))
             .expect("sans effet");

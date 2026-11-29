@@ -723,7 +723,11 @@ fn unknown_script_value_is_ignored_and_kept() {
         .encode_state_as_update_v1(&StateVector::default());
     let mut d = Document::from_update_v1(&bytes).expect("rechargement");
     let haut = ("a".to_string(), Some(Any::from("haut")));
-    assert_eq!(raw_values(&d, "script").first(), Some(&haut), "précondition");
+    assert_eq!(
+        raw_values(&d, "script").first(),
+        Some(&haut),
+        "précondition"
+    );
     let spans = text_spans(&d, &id);
     assert_eq!(spans, vec![view("abc", none())]);
     let mut back: Vec<SpanInput> = spans.iter().map(|v| sp(&v.text, v.attrs.clone())).collect();
@@ -733,7 +737,11 @@ fn unknown_script_value_is_ignored_and_kept() {
     assert_eq!(content(&d, &id), "abcd");
     assert_eq!(text_spans(&d, &id), vec![view("abcd", none())]);
     let reloaded = Document::from_update_v1(&d.encode_v1()).expect("rechargement");
-    assert_eq!(raw_values(&reloaded, "script").first(), Some(&haut), "clé perdue");
+    assert_eq!(
+        raw_values(&reloaded, "script").first(),
+        Some(&haut),
+        "clé perdue"
+    );
 }
 
 /// OH46 (#2, R7) : `SetText` avec un segment en exposant l'écrit en une seule étape ; `undo` rend l'avant.
