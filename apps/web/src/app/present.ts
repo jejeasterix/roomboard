@@ -38,6 +38,13 @@ function onInstrument(t: unknown): boolean {
   return typeof closest === "function" && closest.call(t, "[data-instrument]") !== null;
 }
 
+/** OH13 (#19, DA-5) : focus sur une commande du rideau, du projecteur ou de la loupe : flèches et Échap lui restent
+ *  (premier Échap : ranger l'outil ; second : quitter). */
+function onCover(t: unknown): boolean {
+  const closest = (t as { closest?: unknown } | null)?.closest;
+  return typeof closest === "function" && closest.call(t, "[data-cover-ctl]") !== null;
+}
+
 export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | null {
   if (e.isComposing || inEditable(e.target)) return null;
   // T9 (M3) : dans l'application, F5 est pris aussi pendant la présentation (sans effet) : jamais de rechargement.
@@ -45,7 +52,7 @@ export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | n
   if (f5Key) return "enter";
   if (!on) return null;
   // Pg suiv / Pg préc : l'instrument ne les prend pas, la page tourne.
-  if (onInstrument(e.target) && e.key !== "PageDown" && e.key !== "PageUp") return null;
+  if ((onInstrument(e.target) || onCover(e.target)) && e.key !== "PageDown" && e.key !== "PageUp") return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
   if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;

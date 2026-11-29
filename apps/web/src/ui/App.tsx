@@ -9,7 +9,7 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, gridKey, instrumentKey } from "../engine/input/keys";
+import { appShortcut, coverKey, gridKey, instrumentKey } from "../engine/input/keys";
 import { createInstrumentHost } from "../app/instrument-host";
 import { createCoverHost } from "../app/cover-host";
 import { CoverLayer } from "./CoverLayer";
@@ -561,6 +561,9 @@ export function App(props: AppProps): JSX.Element {
       instrument: (kind) => {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
+      cover: (kind) => {
+        if (!annotating()) leaveEditor(() => covers.toggle(board(), kind));
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -650,6 +653,13 @@ export function App(props: AppProps): JSX.Element {
         if (!e.repeat) host.runAction(inst);
         return;
       }
+      // OH13 (#20, #21) : Alt+R, Alt+P, Alt+L ; Ctrl+Maj+R dans l'application seulement (`present.f5` = application).
+      const cov = annotating() ? null : coverKey(key, props.present?.f5 ?? false);
+      if (cov !== null) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction(cov);
+        return;
+      }
       const action = annotating() ? null : appShortcut(key);
       if (action === "palm-eraser") {
         e.preventDefault();
@@ -720,7 +730,7 @@ export function App(props: AppProps): JSX.Element {
     const a = annState();
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
-      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting() };
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board()) };
     return ann === undefined
       ? base
       : {

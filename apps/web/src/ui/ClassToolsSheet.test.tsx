@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[2]);
+    expect(document.activeElement).toBe(tiles[5]); // OH13 : six vignettes dans l'onglet Classe
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();

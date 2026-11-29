@@ -112,6 +112,10 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("set-square", "Outils", "Équerre", "Q"),
   s("protractor", "Outils", "Rapporteur", "U"),
   s("compass", "Outils", "Compas", "C"),
+  // OH13 (#20, #21) : rideau, projecteur, loupe ; lettres par `code` (`coverKey`) ; Ctrl+Maj+R dans l'application seulement.
+  s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
+  s("spotlight", "Outils", "Projecteur", "Alt+P"),
+  s("magnifier", "Outils", "Loupe", "Alt+L"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),

@@ -173,6 +173,10 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "set-square": { label: "Équerre" },
   protractor: { label: "Rapporteur" },
   compass: { label: "Compas" },
+  // OH13 (#31) : rideau, projecteur, loupe (boîte « Outils de classe », onglet Classe).
+  curtain: { label: "Rideau" },
+  spotlight: { label: "Projecteur" },
+  magnifier: { label: "Loupe" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */
