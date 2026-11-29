@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { choosePdf, clickItem, DIST, dropFile, Echec, frames, gitSha, inkIn, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
-import { BIN, choose, newPage, pressed, saved, tapStage, useTool, waitAttr, doubleTouch } from "./gestes.mjs";
+import { BIN, choose, newPage, pressed, saved, tapStage, touchDrag, useTool, waitAttr } from "./gestes.mjs";
 import { PARAGRAPHES, pdfParagraphes, readLibs } from "./fabriques/pdf.mjs";
 
 const LABEL = "OG91 texte fidèle";
@@ -304,6 +304,17 @@ async function s4(browser, base, tmp) {
   const repli = !content.includes("\n") ? false : content.split("\n").length === PARAGRAPHES.lines.length && t.look?.textAlign !== "justify";
   check(reflux || repli, `paragraphe : ${reflux ? "reflux constaté (justifié, sans retour à la ligne)" : "repli (4 lignes coupées, neutre)"}`);
   console.log(`relevé S4 : ${reflux ? "reflux" : "repli"} ; lineHeight ${t.look?.lineHeight} ; textAlign ${t.look?.textAlign}`);
+  // Le texte importé est sous le panneau : la main décale la page au doigt, puis la Sélection montre son cadre.
+  await useTool(page, "doigt", "hand");
+  await touchDrag(page, h.cdp, [800, 700], [1150, 700]);
+  await useTool(page, "doigt", "select");
+  {
+    const [cx, cy] = await toStage(page, t.transform[4] + 400, t.transform[5] + t.text.size * 0.6);
+    const sb = await stageBox(page);
+    await page.mouse.click(sb.x + cx, sb.y + cy);
+    await frames(page);
+    await waitSel(page, 1);
+  }
   await shot(page, "og91-s4-paragraphe.png");
   await useTool(page, "doigt", "text");
   const [x, y] = await toStage(page, t.transform[4] + 500, t.transform[5] + t.text.size * 0.6);
