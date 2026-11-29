@@ -347,3 +347,13 @@ export async function gridFine(page) {
   if ((await page.getAttribute(sel, "aria-expanded")) !== "true") await page.click(sel);
   await page.waitForSelector('#grille [data-grille="kind"]', { state: "visible", timeout: 15000 });
 }
+
+/** OH67 (D27) : mesures `pdf-extraction p<n>` et `pdf-pose p<n>` de l'onglet (D26 d'OG99), en millisecondes arrondies. */
+export function pdfMeasures(page) {
+  return page.evaluate(() =>
+    performance
+      .getEntriesByType("measure")
+      .filter((m) => /^pdf-(extraction|pose) p\d+$/.test(m.name))
+      .map((m) => ({ name: m.name, ms: Math.round(m.duration) })),
+  );
+}
