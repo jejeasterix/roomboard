@@ -21,9 +21,15 @@ import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
 import { GridLinesCache } from "./grid-cache";
+import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
+import { axesOf } from "../repere";
 import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
 import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
+/** OG73 (D34) : rayon de l'anneau de la poignée d'origine (px d'écran) ; fond blanc voilé, violet voilé au glisser. */
+const ORIGIN_RING_PX = 12;
+const ORIGIN_FILL = "rgba(255, 255, 255, 0.6)";
+const ORIGIN_ACTIVE_FILL = "rgba(96, 68, 235, 0.25)";
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
@@ -582,6 +588,8 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const [, el] of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    const axesRect = visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame);
+    this.paintAxesOf(ctx, page, false, camera, this.sx, axesRect);
     const linked: string[] = [];
     const copyable: string[] = [];
     for (const [id, el] of views) {
@@ -591,6 +599,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     this.paintOverlayContent(ctx, overlay);
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
     this.paintLinkBadges(ctx, linked, camera);
     this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
@@ -655,6 +664,19 @@ export class Canvas2DRenderer implements Renderer {
     return this.gridCache.get(page, rect, camera.zoom, this.frame);
   }
 
+  /** Axes du repère (OG73, D30) : niveau `axes` de la grille de la page (celle de l'aperçu de la galerie d'abord), peint
+   *  juste après les lignes, au même rang (dessous ou `above`) ; rien si la grille ou le niveau est invisible. */
+  private paintAxesOf(ctx: CanvasRenderingContext2D, page: PageView, above: boolean, camera: Camera, scale: number, rect: Bounds | null): void {
+    if (rect === null) return;
+    const p = this.gridPreview;
+    // OH71 (PF29) : la grille vient de la page de la scène quand le moteur la donne ; sinon (export) le peintre la lit.
+    const grid = p !== null && p.page === page.id ? p.grid : page.grid !== undefined ? page.grid : (this.source.page?.(page.id)?.grid ?? null);
+    if (grid === null || !grid.visible || grid.above !== above) return;
+    const level = axesOf(grid);
+    if (level === null || !level.visible) return;
+    paintAxes(ctx, level, camera, rect, scale);
+  }
+
   /** Placeholder sur `rect`, puis le bitmap d'un fond `image` ou le peintre d'un fond `pdf-page` (PF14) ; un autre genre
    *  (version plus récente) garde le placeholder seul. */
   private paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, camera: Camera): BackdropState {
@@ -703,8 +725,10 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    this.paintAxesOf(ctx, page, false, camera, 1, rect);
     for (const el of views) if (!isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    this.paintAxesOf(ctx, page, true, camera, 1, rect);
     ctx.restore();
   }
 
@@ -954,6 +978,20 @@ export class Canvas2DRenderer implements Renderer {
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (o.origin) {
+      // OG73 (D34) : poignée d'origine du Repère, anneau de 24 px écran (cible de 48 px) ; pleine pendant le glisser.
+      const { x, y, active } = o.origin;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x, y, ORIGIN_RING_PX * px, 0, Math.PI * 2);
+      ctx.fillStyle = active ? ORIGIN_ACTIVE_FILL : ORIGIN_FILL;
+      ctx.fill();
+      ctx.strokeStyle = TRACE_RING_COLOR;
+      ctx.lineWidth = 2 * px;
       ctx.stroke();
       ctx.restore();
     }

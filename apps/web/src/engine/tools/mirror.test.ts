@@ -85,3 +85,17 @@ describe("mirror : lignes candidates (OG73 L3)", () => {
     ]);
   });
 });
+
+describe("mirror : axes du Repère (OG73 L4, D24, D29)", () => {
+  it("OG73 repère : les axes du Repère sont des lignes candidates", () => {
+    const axes = level("axes", 40, 40, { originX: 100, originY: 60, snap: false, lineWidth: 2 });
+    // Carreaux 40 et repère hors des lignes : x = 100 et y = 60 s'ajoutent, triés, sans doublon.
+    expect(axisLinesOf(grid([level("squares", 40), axes]), rect(120, 80))).toEqual({ v: [0, 40, 80, 100, 120], h: [0, 40, 60, 80] });
+    // Repère sur une ligne : aucun doublon ; hors du rectangle : ignoré.
+    const onLine = level("axes", 40, 40, { originX: 40, originY: 200 });
+    expect(axisLinesOf(grid([level("squares", 40), onLine]), rect(120, 80))).toEqual({ v: [0, 40, 80, 120], h: [0, 40, 80] });
+    // Niveau du repère caché : rien de plus ; isométrique : l'axe des ordonnées s'ajoute aussi aux horizontales.
+    expect(axisLinesOf(grid([level("squares", 40), { ...axes, visible: false }]), rect(120, 80))).toEqual({ v: [0, 40, 80, 120], h: [0, 40, 80] });
+    expect(axisLinesOf(grid([level("isometric", 40), axes]), rect(120, 80)).h).toEqual([60]);
+  });
+});

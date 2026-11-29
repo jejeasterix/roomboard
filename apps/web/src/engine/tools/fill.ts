@@ -22,7 +22,7 @@ import { cellAt, cellCenter, cellLatticeOf, cellsAlong, cellStep, type Cell, typ
 import { magnetOn } from "./magnet";
 import { MIN_SHAPE_PX } from "./shape";
 import { HOLD_SLOP } from "./table";
-import { CURSOR_HOME_PX } from "./trace";
+import { CURSOR_HOME_PX } from "./node-cursor";
 import { NO_LIVE, type FillTool, type LivePart, type ToolContext } from "./tool";
 
 /** Geste en mode cases : réseau lu au contact et gardé, seuil, cases visées dans l'ordre. */
