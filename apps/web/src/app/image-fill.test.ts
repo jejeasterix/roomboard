@@ -293,7 +293,7 @@ describe("file du pot (C6b, DAB2, B13, B14)", () => {
     await flush();
     expect(runAll).toHaveBeenCalledTimes(2);
     expect(set).toEqual(["S", "A", "B"]);
-    const rings = w.writes.filter((c) => c.type === "Fill" && c.target.kind === "cells").map((c) => (c as { target: { rings: number[][] } }).target.rings[0]!.length);
+    const rings = w.writes.filter((c) => c.type === "Fill" && c.target.kind === "cells").map((c) => (c as unknown as { target: { rings: number[][] } }).target.rings[0]!.length);
     expect(rings).toEqual([2, 3]);
   });
 });

@@ -1767,7 +1767,7 @@ describe("moteur — pot (C6a)", () => {
         eraser: () => inert,
         fill: (_ctx, c) => {
           got.color = c;
-          return inert;
+          return { ...inert, key: () => false };
         },
       },
     });
@@ -1788,7 +1788,7 @@ describe("moteur — pot (C6a)", () => {
         eraser: () => inert,
         fill: (_ctx, _c, t) => {
           got.tolerance = t;
-          return inert;
+          return { ...inert, key: () => false };
         },
       },
     });
@@ -3813,7 +3813,7 @@ describe("OG73 Pot : clavier", () => {
     expect(engine.key(key(" "))).toBe(true);
     expect(engine.panHeld()).toBe(false);
     expect(doc.elementIdsOfKind(page, "fill")).toHaveLength(1);
-    expect(engine.undo()).toBeDefined();
+    engine.undo();
     expect(doc.elementIdsOfKind(page, "fill")).toHaveLength(0);
   });
   it("OG73 Pot : Pot inerte : Espace reste l'espace tenu", () => {

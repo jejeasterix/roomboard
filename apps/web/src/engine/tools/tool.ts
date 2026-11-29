@@ -43,6 +43,8 @@ export interface ToolContext {
   editText?(id: string): void;
   /** OG33 : séance de texte de forme fermée. */
   labelDone?(id: string): void;
+  /** OG73 : message court pour l'utilisateur (`#etat`), sans écrire ; absent = sans effet. */
+  notice?(message: string): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -68,6 +70,11 @@ export interface GestureTool {
   leave?(reason: LeaveReason): void;
   /** OG12 : survol souris ou stylet sans bouton, px de la scène ; absent : sans effet. */
   hover?(x: number, y: number): void;
+}
+
+/** Outil Pot (OG73, D14) : touches du curseur de case (flèches, Espace, Échap) ; vrai si la touche est prise. */
+export interface FillTool extends GestureTool {
+  key(e: KeyLike): boolean;
 }
 
 /** Outil Sélection (D15) : la sélection survit aux gestes ; le moteur la lit (Suppr, état) et la vide. */
