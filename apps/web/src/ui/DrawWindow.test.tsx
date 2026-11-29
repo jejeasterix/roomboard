@@ -6,12 +6,13 @@ import type { NameList } from "../core/api";
 import type { RandomSource } from "../chance/random";
 import { createChanceSession } from "../chance/session";
 import { ALL_DRAWN, DrawWindow } from "./DrawWindow";
+import { SPIN_MS } from "./Wheel";
 
 afterEach(cleanup);
 const cycle = (...xs: number[]): RandomSource => { let i = 0; return () => xs[i++ % xs.length]!; };
 const ALICE = ["Alice", "Bruno", "Chloé", "David"];
 
-function open(initial: readonly NameList[] = [], confirm = true) {
+function open(initial: readonly NameList[] = [], confirm = true, reduced = true) {
   const mount = document.createElement("div");
   document.body.appendChild(mount);
   const [lists, setLists] = createSignal<readonly NameList[]>(initial);
@@ -20,7 +21,7 @@ function open(initial: readonly NameList[] = [], confirm = true) {
   const undo = () => setLists(history.pop() ?? []);
   const session = createChanceSession();
   render(() => (
-    <DrawWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => true} lists={lists} write={write}
+    <DrawWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => reduced} lists={lists} write={write}
       confirm={() => Promise.resolve(confirm)} close={() => undefined} />
   ));
   const q = <T extends Element>(s: string) => mount.querySelector<T>(s)!;
@@ -138,6 +139,88 @@ describe("DrawWindow (O14, #7, #9, #10, #16)", () => {
     expect(ALICE).toContain(q("[data-draw-result]").textContent);
     q<HTMLButtonElement>("[data-draw-view]").click();
     expect(q("[data-draw-view]").textContent).toBe("Roue");
+  });
+});
+
+
+describe("DrawWindow (relecture OH15 : clavier, saisie gardée, roue)", () => {
+  const input = (area: HTMLTextAreaElement, text: string) => {
+    area.value = text;
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  it("Espace et Entrée sur un contrôle (case, bouton) restent au contrôle : rien ne remonte à la table, rien n'est empêché", () => {
+    const { q, press } = open([{ id: "a", title: "Classe", names: ALICE }]);
+    const seen: string[] = [];
+    const table = (e: KeyboardEvent) => { seen.push(e.key); e.preventDefault(); }; // la table prend Espace (espace + glisser)
+    window.addEventListener("keydown", table);
+    try {
+      const box = q<HTMLInputElement>("[data-draw-unique]");
+      const kept = [press(" ", box), press("Enter", box), press(" ", q("[data-draw-new]"))];
+      expect(seen).toEqual([]);
+      expect(kept).toEqual([true, true, true]); // défaut non empêché : l'action native du contrôle suit
+      expect(q("[data-draw-result]").textContent).toBe(""); // aucun tirage
+      press(" ", document.body);
+      expect(seen).toEqual([" "]); // fenêtre sans le focus : la table garde Espace
+    } finally {
+      window.removeEventListener("keydown", table);
+    }
+  });
+  it("Ctrl+S ou Cmd+S depuis la zone : la liste tapée est écrite avant que la touche remonte ; Ctrl+C la laisse en saisie", () => {
+    const { area, write, press, lists } = open();
+    const seen: string[] = [];
+    const table = (e: KeyboardEvent) => { if (e.ctrlKey || e.metaKey) seen.push(e.key); };
+    window.addEventListener("keydown", table);
+    try {
+      input(area(), "Alice");
+      press("c", area(), { ctrlKey: true });
+      expect(write).not.toHaveBeenCalled();
+      press("s", area(), { ctrlKey: true });
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(lists()[0]?.names).toEqual(["Alice"]);
+      input(area(), "Alice\nBruno");
+      press("s", area(), { metaKey: true });
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(lists()[0]?.names).toEqual(["Alice", "Bruno"]);
+      expect(seen).toEqual(["c", "s", "s"]); // les raccourcis remontent toujours
+    } finally {
+      window.removeEventListener("keydown", table);
+    }
+  });
+  it("démontage (changement d'onglet) : la liste tapée et pas encore écrite l'est", () => {
+    const { area, write, lists } = open();
+    input(area(), "Alice");
+    expect(write).not.toHaveBeenCalled();
+    cleanup();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(lists()[0]?.names).toEqual(["Alice"]);
+  });
+  it("taper puis effacer, puis quitter la zone sans « change » : la zone suit encore le document", () => {
+    const { area, write, undo } = open([{ id: "a", title: "Classe", names: ALICE }]);
+    const before = area().value;
+    area().focus();
+    input(area(), `${before}x`);
+    input(area(), before); // valeur d'avant : le navigateur n'émet pas « change » à la sortie
+    area().dispatchEvent(new FocusEvent("blur"));
+    expect(write).not.toHaveBeenCalled();
+    undo(); // la table annule la liste
+    expect(area().value).toBe("");
+  });
+  it("roue en cours puis la liste change (annulation) : l'animation s'arrête, aucun nom de l'autre liste n'est montré", () => {
+    vi.useFakeTimers();
+    try {
+      const { q, type, press, root, undo } = open([], true, false);
+      type("Alice\nBruno");
+      type("Chloé\nDavid");
+      q<HTMLButtonElement>("[data-draw-view]").click();
+      press("Enter", root());
+      expect(q("[data-wheel]").getAttribute("data-turning")).toBe("1");
+      undo(); // Ctrl+Z de la table pendant que la roue tourne : la liste redevient « Alice, Bruno »
+      vi.advanceTimersByTime(SPIN_MS + 10);
+      expect(q("[data-draw-result]").textContent).toBe("");
+      expect(q("[data-wheel]").getAttribute("data-turning")).toBe("0");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

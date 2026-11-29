@@ -11,6 +11,17 @@ const seq = (...xs: number[]): RandomSource => {
 };
 
 describe("chance/random (DA-3)", () => {
+  it("source constante au-dessus de la limite : erreur claire après 64 rejets, jamais de boucle sans fin", () => {
+    let calls = 0;
+    const stuck: RandomSource = () => {
+      if (++calls > 1000) throw new Error("boucle sans fin");
+      return 0xffffffff;
+    };
+    expect(() => randomInt(3, stuck)).toThrow(/64 essais/);
+    expect(calls).toBe(64);
+    // 63 rejets puis une valeur sous la limite : rendue telle quelle (x % n), aucun biais ajouté
+    expect(randomInt(3, seq(...Array<number>(63).fill(0xffffffff), 5))).toBe(2);
+  });
   it("rejette 0xFFFFFFFF pour n = 3 (au-delà de la limite floor(2^32 / 3) × 3), puis rend x % 3", () => {
     expect(randomInt(3, seq(0xffffffff, 5))).toBe(2);
   });
