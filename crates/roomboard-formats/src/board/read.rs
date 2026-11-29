@@ -1280,6 +1280,7 @@ impl State<'_> {
         Ok(Page {
             background,
             backdrop: self.backdrop.take(),
+            grid: None,
             portrait: self.frame.portrait(self.dialect),
             items: out.into_iter().map(|(_, i)| i).collect(),
         })

@@ -12,6 +12,7 @@ fn w1_pages() -> Vec<Page> {
         Page {
             background: Some(black),
             backdrop: None,
+            grid: None,
             portrait: false,
             items: vec![
                 Item::Shape {
@@ -113,6 +114,7 @@ fn w2_pages() -> Vec<Page> {
         Page {
             background: None,
             backdrop: None,
+            grid: None,
             portrait: true,
             items: vec![
                 Item::Polygon {
@@ -249,6 +251,7 @@ fn canon_pages(pages: &[Page], ubz: bool) -> Vec<Page> {
         .map(|p| Page {
             background: p.background,
             backdrop: p.backdrop.clone(),
+            grid: p.grid.clone(),
             portrait: if ubz { p.portrait } else { file },
             items: p.items.iter().map(|i| canon(i, ubz)).collect(),
         })
@@ -281,6 +284,7 @@ fn escaped_text_survives_both_formats() {
     let pages = vec![Page {
         background: None,
         backdrop: None,
+        grid: None,
         portrait: false,
         items: vec![Item::Text {
             m: IDENTITY,
@@ -364,6 +368,7 @@ fn ubz_copy_of_a_group_of_quads_is_not_a_pressure_stroke() {
     let pages = vec![Page {
         background: None,
         backdrop: None,
+        grid: None,
         portrait: false,
         items: vec![Item::Group(vec![quad(0.0), quad(20.0)])],
     }];
