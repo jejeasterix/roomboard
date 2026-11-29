@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+// OH15 : le hasard (cadrage docs/plans/oh15-le-hasard-cadrage.md, § 6, S1 à S5). Application construite servie en local,
+// Chromium sans tête, 1 280 × 900, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au clavier ensuite. Le hasard
+// n'est pas fixé : l'essai lit des bornes et des comptes. Fichiers lus par la CLI construite (`gestes.mjs`, `BIN`).
+// `--captures <dossier>` : captures 2x. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
+// Usage : node scripts/essais/oh15-le-hasard-navigateur.mjs [--dist <build>] [--captures <dossier>]
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DIST, Echec, frames, item, loadPlaywright, serve, TAB } from "./commun.mjs";
+import { BIN, newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
+import { edgeRow, pixelsOf } from "./nettete.mjs";
+
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
+const dist = flag("--dist");
+const captures = flag("--captures");
+const pw = await loadPlaywright();
+if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
+if (captures) mkdirSync(captures, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), "oh15-"));
+const server = await serve(dist ? { dist } : {});
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await pw.chromium.launch({ args: ["--no-sandbox", "--disable-lcd-text", "--force-color-profile=srgb"] });
+const NAMES = ["Alice", "Bruno", "Chloé", "David"];
+let failed = false;
+const check = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); console.log(`ok — ${msg}`); };
+const lire = (label, v) => console.log(`lu — ${label}=${v}`);
+const center = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+const tap = async (page, sel) => { await tapAt(page, ...(await center(page, sel))); await frames(page); };
+const shot = async (page, sel, name) => {
+  if (!captures) return;
+  await page.locator(sel).first().screenshot({ path: join(captures, `${name}.png`), animations: "disabled", caret: "hide" });
+  console.log(`capture : ${join(captures, `${name}.png`)}`);
+};
+const text = (page, sel) => page.locator(sel).first().textContent();
+const faces = (page) => page.$$eval("[data-die]", (ds) => ds.map((d) => Number(d.getAttribute("data-die"))));
+const activeIn = (page, kind) => page.evaluate((k) => document.activeElement?.closest(`[data-class-window="${k}"]`) != null, kind);
+const elementCount = (page) => page.evaluate(() => document.querySelectorAll("#stage [data-element]").length);
+const state = (file, names = false) => {
+  const r = spawnSync("node", [BIN, "state", file, ...(names ? ["--names"] : [])], { encoding: "utf8" });
+  if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status}`);
+  return JSON.parse(r.stdout.trim().split("\n")[0]);
+};
+async function sharp(page, sel, label) {
+  const loc = page.locator(`${sel} svg.rb-icon`).first();
+  const b = await loc.boundingBox();
+  const x = Math.floor(b.x), y = Math.floor(b.y);
+  const px = await pixelsOf(page, { x, y, width: Math.ceil(b.x + b.width) - x, height: Math.ceil(b.y + b.height) - y });
+  const ink = await loc.evaluate((e) => getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number));
+  const r = edgeRow(px, Math.floor(px.height * 0.5), 0, px.width, [px.data[0], px.data[1], px.data[2]], ink, 2);
+  lire(`netteté ${label}`, JSON.stringify(r));
+  check(r.intermediate === 0, `S1 : icône ${label} nette (§ 10, 0 pixel intermédiaire)`);
+}
+async function openTile(page, id) {
+  await tap(page, item("class-tools"));
+  await page.waitForSelector("[data-class-tools]");
+  await tap(page, `[data-class-tool="${id}"]`);
+}
+async function openTileByKeys(page, id) {
+  await page.keyboard.press("Control+Shift+O");
+  await page.waitForSelector("[data-class-tools]");
+  for (let i = 0; i < 10; i++) {
+    if ((await page.evaluate(() => document.activeElement?.getAttribute("data-class-tool"))) === id) break;
+    await page.keyboard.press("ArrowRight");
+  }
+  await page.keyboard.press("Enter");
+  await frames(page);
+}
+async function scenario(name, run, opts = {}) {
+  const s = await newPage(browser, base, { scale: 2, ...opts });
+  const logs = [];
+  s.page.on("console", (m) => logs.push(m.text()));
+  try {
+    await run(s);
+    check(s.errors.length === 0, `${name} : aucune erreur dans la page${s.errors.length ? ` (${s.errors.join(" | ")})` : ""}`);
+    check(!logs.some((l) => NAMES.some((n) => l.includes(n))), `${name} : aucun nom d'élève dans la console`);
+  } finally {
+    await s.ctx.close();
+  }
+}
+
+try {
+  // S1 — les dés au doigt.
+  await scenario("S1", async ({ page, cdp }) => {
+    await tap(page, item("class-tools"));
+    await page.waitForSelector("[data-class-tools]");
+    const tiles = await page.locator("[data-class-tool]").count();
+    lire("vignettes", tiles);
+    check(tiles === 5, "S1 : cinq vignettes dans « Classe »");
+    await shot(page, "[data-class-tools]", "planche");
+    await sharp(page, '[data-class-tool="dice"]', "dices");
+    await sharp(page, '[data-class-tool="name-draw"]', "shuffle");
+    await tap(page, '[data-class-tool="dice"]');
+    await page.waitForSelector('[data-class-window="dice"]');
+    lire("des", (await faces(page)).length);
+    check((await faces(page)).length === 2, "S1 : fenêtre « Dés », 2 dés");
+    for (let i = 0; i < 3; i++) await tap(page, "[data-dice-more]");
+    check((await faces(page)).length === 5, "S1 : « + » trois fois : 5 dés");
+    for (let i = 0; i < 2; i++) await tap(page, "[data-dice-more]");
+    check((await faces(page)).length === 6 && (await page.locator("[data-dice-more]").isDisabled()), "S1 : 6 dés, « + » grisé");
+    await tap(page, "[data-dice-roll]");
+    await page.waitForFunction(() => document.querySelector("[data-dice-faces]")?.getAttribute("data-rolling") === "0", null, { timeout: 5000 });
+    const f = await faces(page);
+    const total = Number(await text(page, "[data-dice-total]"));
+    lire("total", total);
+    check(total >= 6 && total <= 36 && total === f.reduce((a, b) => a + b, 0), "S1 : total de 6 à 36, somme des faces lues");
+    await shot(page, '[data-class-window="dice"]', "des");
+    const n0 = await elementCount(page);
+    await tap(page, "[data-dice-place]");
+    check((await elementCount(page)) === n0 + 1, "S1 : « Poser sur la page » : un texte de plus");
+    const { elements } = await saved(page, tmp, "s1.roomboard");
+    check(elements.some((e) => e.kind === "text" && e.text?.content === String(total)), "S1 : le texte posé porte le total");
+    await page.keyboard.press("ControlOrMeta+z");
+    await frames(page);
+    check((await elementCount(page)) === n0, "S1 : Annuler retire le texte posé");
+    await page.keyboard.press("Control+m");
+    await frames(page);
+    check((await page.locator('[data-class-window="dice"]').count()) === 1, "S1 : changer de page : la fenêtre reste");
+    const bar = await center(page, '[data-class-window="dice"] [data-class-window-bar]');
+    const before = await page.locator('[data-class-window="dice"]').boundingBox();
+    await touchDrag(page, cdp, bar, [bar[0] - 300, bar[1] + 200]);
+    const after = await page.locator('[data-class-window="dice"]').boundingBox();
+    const stages = await page.locator(".rb-stages").boundingBox();
+    check(after.x < before.x && after.y > before.y, "S1 : glisser la barre : la fenêtre suit");
+    check(after.x >= stages.x && after.x + after.width <= stages.x + stages.width + 1, "S1 : la fenêtre reste dans le conteneur");
+  });
+
+  // S2 — les dés au clavier, mouvement réduit.
+  await scenario("S2", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTileByKeys(page, "dice");
+    check(await activeIn(page, "dice"), "S2 : Entrée sur la vignette : focus dans la fenêtre");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("-");
+    check((await faces(page)).length === 1, "S2 : − cinq fois : 1 dé");
+    await page.keyboard.press(" ");
+    const t1 = Number(await text(page, "[data-dice-total]"));
+    await page.keyboard.press("Enter");
+    const t2 = Number(await text(page, "[data-dice-total]"));
+    check([t1, t2].every((t) => t >= 1 && t <= 6), "S2 : Espace puis Entrée : deux jets de 1 à 6, total aussitôt (mouvement réduit)");
+    check((await page.locator("[data-dice-faces]").getAttribute("data-rolling")) === "0", "S2 : aucun roulement sous mouvement réduit");
+    await page.keyboard.press("p");
+    await frames(page);
+    check((await page.getAttribute("#stage", "data-tool")) === "pen", "S2 : P avec la fenêtre focalisée : Stylo choisi (touche non volée)");
+    await page.keyboard.press("Escape");
+    await frames(page);
+    check((await page.locator('[data-class-window="dice"]').count()) === 0, "S2 : Échap ferme la fenêtre");
+  });
+
+  // S3 — tirage au doigt, liste retrouvée après enregistrement et réouverture.
+  let file = "";
+  await scenario("S3", async ({ page, cdp }) => {
+    await openTile(page, "name-draw");
+    await page.waitForSelector('[data-class-window="draw"]');
+    await tap(page, "[data-draw-names]");
+    await page.keyboard.type(NAMES.join("\n"));
+    await tap(page, "[data-draw-unique]");
+    await tap(page, "[data-draw-unique]"); // décochée puis recochée au doigt : cochée
+    const seen = new Set();
+    for (let i = 0; i < 4; i++) { await tap(page, "[data-draw-go]"); seen.add(await text(page, "[data-draw-result]")); }
+    check(seen.size === 4 && [...seen].every((n) => NAMES.includes(n)), "S3 : quatre tirages, quatre noms différents");
+    check((await text(page, "[data-draw-done]")) === "Tous les noms sont sortis", "S3 : « Tous les noms sont sortis »");
+    await tap(page, "[data-draw-again]");
+    check(!(await page.locator("[data-draw-go]").isDisabled()), "S3 : « Recommencer » rend « Tirer »");
+    await shot(page, '[data-class-window="draw"]', "tirage");
+    await tap(page, "[data-draw-view]");
+    const w = await center(page, "[data-wheel]");
+    await touchDrag(page, cdp, [w[0] - 60, w[1]], [w[0] + 80, w[1] + 40], { steps: 4 });
+    await page.waitForFunction(() => document.querySelector("[data-wheel]")?.getAttribute("data-turning") === "0", null, { timeout: 6000 });
+    check(NAMES.includes(await text(page, "[data-draw-result]")), "S3 : balayer la roue : un des quatre noms");
+    await shot(page, '[data-class-window="draw"]', "roue");
+    ({ file } = await saved(page, tmp, "s3.roomboard"));
+    const st = state(file);
+    check(JSON.stringify(st.nameLists) === JSON.stringify([{ id: st.nameLists[0]?.id, title: "Classe", count: 4 }]), "S3 : roomboard state : nameLists[0].count = 4");
+    check(!JSON.stringify(st).includes("Alice"), "S3 : state sans --names : aucun nom");
+    check(JSON.stringify(state(file, true).nameLists[0].names) === JSON.stringify(NAMES), "S3 : state --names : les quatre noms");
+    const before = await page.locator(TAB).count();
+    const chooser = page.waitForEvent("filechooser");
+    await page.keyboard.press("Control+o");
+    await (await chooser).setFiles(file);
+    await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, before + 1, { timeout: 15000 });
+    await frames(page);
+    if ((await page.locator('[data-class-window="draw"]').count()) === 0) await openTile(page, "name-draw");
+    await page.waitForSelector('[data-class-window="draw"]');
+    if ((await text(page, "[data-draw-view]")) === "Liste") await tap(page, "[data-draw-view]");
+    const back = await page.locator("[data-draw-names]").inputValue();
+    check(back === NAMES.join("\n"), "S3 : rouvert dans un nouvel onglet : les quatre noms");
+    check((await text(page, "[data-draw-count]")) === "4", "S3 : aucun nom marqué tiré après réouverture");
+  });
+
+  // S4 — tirage au clavier.
+  await scenario("S4", async ({ page }) => {
+    await openTileByKeys(page, "name-draw");
+    await page.keyboard.type("Alice");
+    await page.keyboard.press("Escape");
+    check(await activeIn(page, "draw") && (await page.evaluate(() => document.activeElement?.matches("[data-class-window]"))), "S4 : Échap dans la zone : focus sur la fenêtre, liste gardée");
+    const n0 = await elementCount(page);
+    await page.evaluate(async (t) => { try { await navigator.clipboard.writeText(t); } catch { /* repli ci-dessous */ } }, "Bruno\nChloé\nDavid");
+    await page.evaluate((t) => {
+      const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+      e.clipboardData.setData("text/plain", t);
+      document.activeElement.dispatchEvent(e);
+    }, "Bruno\nChloé\nDavid");
+    await frames(page);
+    check((await page.locator("[data-draw-names]").inputValue()) === NAMES.join("\n"), "S4 : collage hors zone : 3 noms de plus à la fin");
+    check((await elementCount(page)) === n0, "S4 : rien n'est collé sur la page");
+    await page.keyboard.press("Enter");
+    check(NAMES.includes(await text(page, "[data-draw-result]")), "S4 : Entrée : un nom en grand");
+    for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-draw-view"))); i++) await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.locator("[data-wheel]").focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector("[data-wheel]")?.getAttribute("data-turning") === "0", null, { timeout: 6000 });
+    check(NAMES.includes(await text(page, "[data-draw-result]")), "S4 : la roue tourne et s'arrête sur un nom de la liste");
+  });
+
+  // S5 — présentation, Aide, tailles.
+  await scenario("S5", async ({ page }) => {
+    await openTile(page, "dice");
+    await page.locator('[data-class-window="dice"]').focus();
+    await page.keyboard.press("Control+Shift+Enter");
+    await frames(page);
+    const p0 = await page.getAttribute("#stage", "data-page");
+    await page.keyboard.press(" ");
+    await frames(page);
+    check((await page.getAttribute("#stage", "data-page")) === p0 && (await text(page, "[data-dice-total]")) !== "", "S5 : en présentation, Espace jette les dés, la page ne tourne pas");
+    await page.keyboard.press("Escape"); // ferme la fenêtre (gardée par la fenêtre)
+    await page.keyboard.press("Escape"); // quitte la présentation
+    await page.keyboard.press("?");
+    await page.waitForSelector("[data-group='Le hasard']");
+    const help = (await text(page, "[data-group='Le hasard']")) ?? "";
+    for (const t of ["Jeter les dés", "Tirer un nom", "Lancer la roue", "Déplacer la fenêtre", "Ctrl+Entrée"]) check(help.includes(t), `S5 : l'Aide dit « ${t} »`);
+    await shot(page, "[data-group='Le hasard']", "aide");
+    const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
+    for (const f of wasm) lire(`wasm ${f}`, statSync(join(dist ?? DIST, "assets", String(f))).size);
+  });
+} catch (e) {
+  failed = true;
+  console.error(e instanceof Echec ? e.message : e);
+} finally {
+  await browser.close();
+  server.close();
+  rmSync(tmp, { recursive: true, force: true });
+}
+console.log(failed ? "oh15-le-hasard : ÉCHEC" : "oh15-le-hasard : OK");
+process.exit(failed ? 1 : 0);
