@@ -4,6 +4,7 @@
  * lignes gardées par `\n`, coupé en morceaux là où un blanc dépasse 1,5 × la taille ; images en PNG, un fichier par image
  * du PDF. Pur : aucun DOM ; joué dans le Worker d'extraction et en processus par la CLI. Port de `pdf2rb.mjs` (prototype
  * OG58), sans le détour par le `.iwb`. Polygones de plus de 514 sommets : réduits à la pose (`placePolygon`).
+ * OH67 : tableaux reconnus (`findPdfTables`) posés en objets `table` ; leurs sous-chemins et tronçons quittent la page.
  */
 import { PAGE_WIDTH, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
@@ -11,6 +12,7 @@ import { validFont } from "../core/rich-text";
 import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
+import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
 import { encodePng } from "./png-encode";
 
 export interface PdfFontSeen {
@@ -42,6 +44,8 @@ export const TEXT_TOP = 0.76;
 export const TEXT_WIDTH = 1.06;
 /** D9 : un blanc de plus de 1,5 × la taille coupe la ligne. */
 export const PIECE_GAP = 1.5;
+/** OH67 (D15) : taille d'un tableau sans texte, 12 pt mis à l'échelle. */
+const EMPTY_TABLE_SIZE = 12;
 /** `TEXT_LINE_HEIGHT` du cœur (`engine/text-layout.ts:13`), recopié : le Worker n'embarque pas le moteur de rendu. */
 const LINE_HEIGHT = 1.25;
 const BLANK = /^\s*$/;
@@ -169,7 +173,7 @@ function piecesOf(p: PdfPageObjects, line: PdfTextLine): Piece[] {
   return out;
 }
 
-function spansOf(p: PdfPageObjects, piece: Piece, s: number, seen: Map<string, PdfFontSeen>): Array<{ text: string; look: Look }> {
+function spansOf(p: PdfPageObjects, piece: { readonly items: readonly number[] }, s: number, seen: Map<string, PdfFontSeen>): Array<{ text: string; look: Look }> {
   const spans: Array<{ text: string; look: Look }> = [];
   let color = "#000000";
   for (const k of piece.items) {
@@ -217,8 +221,9 @@ function turnedOf(p: PdfPageObjects, piece: Piece, s: number, seen: Map<string, 
   return { kind: "text", m, x: 0, y: 0, boxWidth: r2(t.length * s * TEXT_WIDTH + size), boxHeight: r2(size * LINE_HEIGHT), size, color: spans[0]!.look.color, spans: spans.map((sp) => ({ text: sp.text, attrs: attrsOf(sp.look) })) };
 }
 
-function textObjects(p: PdfPageObjects, s: number): { objects: BoardObject[]; fonts: PdfFontSeen[]; visible: number } {
-  const pieces = p.lines.map((l) => piecesOf(p, l));
+function textObjects(p: PdfPageObjects, s: number, skip: ReadonlySet<number> = new Set(), seen: Map<string, PdfFontSeen> = new Map()): { objects: BoardObject[]; fonts: PdfFontSeen[]; visible: number } {
+  // OH67 (D21) : tronçons repris par un tableau retirés des lignes avant le groupement ; un bloc vidé disparaît.
+  const pieces = p.lines.map((l) => piecesOf(p, skip.size === 0 ? l : { ...l, items: l.items.filter((k) => !skip.has(k)) }));
   const minX = p.lines.length === 0 ? 0 : Math.min(...p.lines.map((l) => l.x));
   const groups: Array<{ pieces: Piece[]; align: PdfTextBlock["align"] }> = [];
   for (const b of p.blocks) {
@@ -232,7 +237,6 @@ function textObjects(p: PdfPageObjects, s: number): { objects: BoardObject[]; fo
     const centered = one !== undefined && Math.abs(one.x + one.w / 2 - p.w / 2) < 0.02 * p.w && one.x > minX + 0.05 * p.w;
     groups.push({ pieces: g, align: centered ? "center" : b.align });
   }
-  const seen = new Map<string, PdfFontSeen>();
   const objects: BoardObject[] = [];
   for (const g of groups) {
     const first = g.pieces[0];
@@ -244,17 +248,50 @@ function textObjects(p: PdfPageObjects, s: number): { objects: BoardObject[]; fo
   return { objects, fonts: [...seen.values()], visible };
 }
 
-export function pdfPageToBoard(p: PdfPageObjects, index: number): PdfBoardPage {
+/** OH67 (D10, D11, D15, D16) : tableau reconnu → objet `table` du flux : frontières × `s`, coin par `m`, segments de
+ *  chaque case par `spansOf` (lignes jointes par `\n` comme `textOf`), taille la plus fréquente des segments. */
+function tableObject(p: PdfPageObjects, t: PdfTable, s: number, seen: Map<string, PdfFontSeen>): BoardObject {
+  const sizes: number[] = [];
+  const cells = t.cells.flatMap((c) => {
+    const ls = c.lines.map((items) => spansOf(p, { items }, s, seen)).filter((l) => l.some((sp) => !BLANK.test(sp.text)));
+    const spans: TextSpan[] = [];
+    ls.forEach((l, k) =>
+      l.forEach((sp, j) => {
+        sizes.push(sp.look.size);
+        spans.push({ text: k < ls.length - 1 && j === l.length - 1 ? `${sp.text}\n` : sp.text, attrs: attrsOf(sp.look) });
+      }),
+    );
+    if (spans.length === 0 && c.fill === null) return [];
+    return [{ row: c.row, col: c.col, spans, fill: c.fill, ...(c.ha !== undefined ? { ha: c.ha } : {}), ...(c.va !== undefined ? { va: c.va } : {}) }];
+  });
+  const steps = (v: readonly number[]): number[] => v.slice(1).map((x, k) => r2((x - v[k]!) * s));
+  return {
+    kind: "table", m: [1, 0, 0, 1, r2(t.xs[0]! * s), r2(t.ys[0]! * s)], cols: steps(t.xs), rows: steps(t.ys), color: t.stroke,
+    width: r2(Math.max(t.width, 0.5) * s), size: sizes.length === 0 ? r2(EMPTY_TABLE_SIZE * s) : mostFrequent(sizes), merges: t.merges, cells,
+  };
+}
+
+export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPageObjects) => PdfTables = findPdfTables): PdfBoardPage {
   const s = PAGE_WIDTH / p.w;
+  const found = find(p);
+  // OH67 (D3, DA4) : sous-chemins repris par un tableau retirés ; un chemin vidé garde son indice (aucune paire neuve, D34).
+  const paths =
+    found.subpaths.size === 0
+      ? p.paths
+      : p.paths.map((q, i) => {
+          const gone = found.subpaths.get(i);
+          return gone === undefined ? q : { ...q, subpaths: q.subpaths.filter((_, k) => !gone.has(k)) };
+        });
   const drawn: Array<{ readonly order: number; readonly o: BoardObject }> = [];
   let background: string | null = null;
-  const arrows = arrowTips(p.paths);
-  for (let i = 0; i < p.paths.length; i++) {
+  const arrows = arrowTips(paths);
+  for (let i = 0; i < paths.length; i++) {
     if (arrows.absorbed.has(i)) continue;
-    const q = p.paths[i]!;
+    const q = paths[i]!;
+    if (q.subpaths.length === 0) continue;
     let stroke = q.stroke;
     let width = q.width;
-    const next = p.paths[i + 1];
+    const next = paths[i + 1];
     // D12 : remplissage puis contour du même tracé (LibreOffice) : un seul objet.
     if (q.fill !== null && q.stroke === null && next !== undefined && !arrows.absorbed.has(i + 1) && next.fill === null && next.stroke !== null && sameGeometry(q, next)) {
       stroke = next.stroke;
@@ -270,6 +307,9 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number): PdfBoardPage {
     if (objs.length === 1) drawn.push({ order: q.order, o: objs[0]! });
     else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
   }
+  const seen = new Map<string, PdfFontSeen>();
+  // OH67 (D20) : un tableau prend l'ordre du premier sous-chemin qu'il consomme.
+  for (const tb of found.tables) drawn.push({ order: tb.order, o: tableObject(p, tb, s, seen) });
   const files = new Map<string, string>();
   const pixels: PdfBoardPixels[] = [];
   for (const im of p.images) {
@@ -282,7 +322,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number): PdfBoardPage {
     drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path } });
   }
   drawn.sort((a, b) => a.order - b.order);
-  const t = textObjects(p, s);
+  const t = textObjects(p, s, found.items, seen);
   const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects] };
   return { page, pixels, fonts: t.fonts, visibleChars: t.visible };
 }
