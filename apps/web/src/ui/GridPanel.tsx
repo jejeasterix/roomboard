@@ -107,12 +107,7 @@ export interface GridPanelProps {
   /** OG72 (G10) : « Toutes les pages » et « Les nouvelles » ; rend le refus du cœur ou null. Absent : pas de choix,
    *  « Appliquer » vise la page (`apply`). */
   applyTo?(grid: GridView | null, target: Exclude<GridTarget, "page">): string | null;
-  /** Relecture OG72 : une autre page du document (ou une page neuve) n'a pas l'échelle de la page montrée (fond PDF A4
-   *  et page blanche) : le même pas en unités y fait une autre taille en mm ; dit sous « Appliquer à ». */
-  readonly otherScales?: boolean;
 }
-
-export const OTHER_SCALES_NOTE = "Les pages d'un autre format reçoivent le même pas, à leur échelle : sa taille en mm y change.";
 
 /** OG72 (G6) : vignettes des modèles, 88 × 88, traits d'un pixel CSS calés sur le demi-pixel (nets en 1x et en 2x) ;
  *  dessins statiques, table au niveau du module (jamais de `switch` sur l'identifiant dans src/ui). */
@@ -393,11 +388,6 @@ export function GridPanel(props: GridPanelProps): JSX.Element {
           <Show when={TARGET_HINTS[target()] !== ""}>
             <p class="rb-grid-note" data-grille="target-hint">
               {TARGET_HINTS[target()]}
-            </p>
-          </Show>
-          <Show when={target() !== "page" && props.otherScales === true}>
-            <p class="rb-grid-note" data-grille="other-scales">
-              {OTHER_SCALES_NOTE}
             </p>
           </Show>
         </fieldset>

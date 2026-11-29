@@ -1110,11 +1110,13 @@ impl Document {
     }
 
     /// OG72 (G10) : grille de N pages en une étape, couleur et fond gardés ; `new_pages` : grille des pages neuves aussi.
-    /// `grid` faux = retirer (tableaux ignorés), `nums` comme `set_grid` (`grid_input`).
+    /// `grid` faux = retirer (tableaux ignorés), `nums` comme `set_grid` (`grid_input`) ; OH62 : `grid` à l'échelle de
+    /// la page `from`, convertie pour chaque page.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_grid(
         &mut self,
         pages: Vec<String>,
+        from: String,
         new_pages: bool,
         grid: bool,
         visible: bool,
@@ -1134,6 +1136,7 @@ impl Document {
             pages,
             grid,
             new_pages,
+            from,
         }))
     }
 

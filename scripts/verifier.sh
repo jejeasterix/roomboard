@@ -137,7 +137,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c9-grille-navigateur.mjs
   node scripts/essais/grille-createur-navigateur.mjs
   node scripts/essais/grille-ecole-navigateur.mjs
-  echo "grille Créateur OG69, OG72 : OK"
+  node scripts/essais/grille-par-page-navigateur.mjs
+  echo "grille Créateur OG69, OG72, OH62 : OK"
   node scripts/essais/grille-trace-navigateur.mjs
   echo "grille Tracé OG71 : OK"
   node scripts/essais/grille-classe-navigateur.mjs
