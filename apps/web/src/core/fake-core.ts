@@ -412,8 +412,8 @@ const FOUR_THREE_HEIGHT = (1920 * 3) / 4;
 const INFINITE_MODE = "infinite";
 const PAGE_LAYOUTS: readonly string[] = ["landscape", "portrait", "four-three", "infinite"];
 /** `PageLayout::height` du cœur : hauteur écrite d'une page neuve ou changée de disposition. */
-const layoutHeight = (layout: PageLayout | undefined): number =>
-  layout === "portrait" ? PORTRAIT_HEIGHT : layout === "four-three" ? FOUR_THREE_HEIGHT : PAGE_HEIGHT;
+const LAYOUT_HEIGHTS: Readonly<Record<PageLayout, number>> = { landscape: PAGE_HEIGHT, portrait: PORTRAIT_HEIGHT, "four-three": FOUR_THREE_HEIGHT, infinite: PAGE_HEIGHT };
+const layoutHeight = (layout: PageLayout | undefined): number => (layout === undefined ? PAGE_HEIGHT : LAYOUT_HEIGHTS[layout]);
 /** Disposition lue d'une valeur venue de JS (`PageLayout::parse` du pont) ; illisible : Error au message du pont. */
 function readLayout(v: unknown): PageLayout {
   if (typeof v === "string" && PAGE_LAYOUTS.includes(v)) return v as PageLayout;
