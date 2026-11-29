@@ -1,0 +1,45 @@
+# État — oh46-maths
+
+Statut : en cours
+Gabarit : lots (lot 1 : M1 à M3 ; lot 2 : M4)
+Objectif : Écrire les maths dans RoomBoard au doigt puis au clavier : exposants et indices, symboles, calculatrice posée sur la page, puis éditeur de formule à boutons (MathLive) après ses essais sur iPad et Windows.
+Avancement : 0/2 lots clos
+Étage : 3 — depuis 2026-11-29 17:20
+Lot : 1 « M1 à M3 » — 0/9 tâches terminées — depuis 2026-11-29 17:20
+Questions à Jérôme : —
+Worktree : /home/adminjd/projets/roomboard-wt/oh46-maths   Branche : feat/oh46-maths   Base : origin/main @ dfff1df3
+Cadrage : docs/plans/oh46-maths-cadrage.md   Plan(s) : docs/plans/oh46-maths-lot1-PLAN.md
+
+## Référence
+Complète (origin/main dfff1df3, verifier.sh sans --e2e) : OK · cargo 1920 passés (cumul des passes) · web 6343 · cli 304 · Wasm principal 1 481 302 o (plafond 1 572 864, marge 91 562) · formats 2 810 364 o
+
+## Compteurs
+contre-relecture cadrage 1/2 (4 bloquants corrigés) · relecture plan 0/3 (sautée : délai ; la double relecture de fin de lot la remplace) · vagues sans progrès 0/2 · correctifs de fin 0/2
+
+## Terminé quand
+M1 à M3 jouables au doigt puis au clavier (essai navigateur, captures 2x), PR fusionnée dans main avec verifier.sh --e2e : OK ; M4 fusionné, ou branche poussée + PR ouverte non fusionnée avec « Essais à faire au Mac et au PC ».
+
+## Portes
+ouvertes : — · passées : départ (PR 102 dd1d7125 et OH45 4aee3080 dans origin/main)
+
+## Pièges trouvés
+- verifier.sh lit target/ en dur : pas de CARGO_TARGET_DIR externe.
+- Prémisse démentie : M, C, Q, U ne sont plus libres (OH45) ; calculatrice sur N (à revoir).
+- Prémisse démentie : MathLive ne rend ni image ni SVG ; formule = PNG ×4 portant sa source, via SVG foreignObject (non essayé sur iPad).
+- Chantiers sur les mêmes fichiers : PR 112 (oh1-polices : text-layout.ts, canvas2d.ts, rich-dom.ts), 126, 124, 122, 121, 113 (api.ts, fake-core.ts, roomboard-wasm lib.rs, verifier.sh, cli-essai.mjs).
+
+## Cadrage
+38 décisions · 17 hypothèses (8 de niveau 1) · 6 DA · scénarios S1 exposant doigt/PDF · S2 clavier H₂O, Ctrl+= seulement en écriture · S3 rangée de symboles · S4 calculatrice doigt · S5 calculatrice clavier · S6 fichier d'avant + CLI · S7 formule doigt hors réseau (lot 2) · S8 formule clavier + PDF (lot 2) · modules à réutiliser : 21 lignes.
+
+## Tâches (lot 1, toutes dans le worktree partagé, l'une après l'autre)
+| id | dépend | titre | subagent | état | essais | commit |
+|----|--------|-------|----------|------|--------|--------|
+| T1 | — | clé script cœur → liaison TS | concepteur-critique | à faire | 0/3 | — |
+| T2 | T1 | dessin exposant/indice | concepteur-critique | à faire | 0/3 | — |
+| T3 | T2 | boutons x² x₂, Ctrl+= / Ctrl+Maj+= | implementeur-tdd | à faire | 0/3 | — |
+| T4 | T3 | rangée de symboles | concepteur-critique | à faire | 0/3 | — |
+| T5 | T1 | lecteur d'expressions + Wasm | implementeur-tdd | à faire | 0/3 | — |
+| T6 | T5 | calculatrice logique pure | implementeur-tdd | à faire | 0/3 | — |
+| T7 | T4,T6 | calque calculatrice, rangement, pose | implementeur-tdd | à faire | 0/3 | — |
+| T8 | T7 | Aide et CLI | implementeur-tdd | à faire | 0/3 | — |
+| T9 | T8 | essai navigateur, captures | implementeur-tdd | à faire | 0/3 | — |
