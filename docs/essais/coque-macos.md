@@ -107,5 +107,6 @@ Rapporter chaque geste : conforme / écart (une ligne). Capture : `coque-macos-c
 | C16-1 | `LibreOffice.app` dans `/Applications`, RoomBoard lancé du Finder (PATH minimal) ; déposer `diapos.pptx` | onglet `diapos.roomboard` de 2 pages (chemin connu `/Applications/LibreOffice.app/Contents/MacOS/soffice`) |
 | C16-2 | « Modifier dans l'application d'origine », enregistrer dans Impress | la question de réimport arrive ; Oui : nouvel onglet |
 | C16-3 | `LibreOffice.app` déplacé hors d'`/Applications` et de `~/Applications`, relancer | « <nom> : installez LibreOffice ou Microsoft Office » |
+| OH69-1 | `LibreOffice.app` dans `/Applications` : déposer `word.docx` (joint à la fiche) | boîte « Comment importer ce document ? » ; « Importer » : onglet `word.roomboard` aux textes et images modifiables ; le titre se réécrit |
 
 Rapporter chaque geste : conforme / écart (une ligne).
