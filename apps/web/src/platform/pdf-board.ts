@@ -283,7 +283,12 @@ function tableObject(p: PdfPageObjects, t: PdfTable, s: number, seen: Map<string
     if (spans.length === 0 && c.fill === null) return [];
     return [{ row: c.row, col: c.col, spans, fill: c.fill, ...(c.ha !== undefined ? { ha: c.ha } : {}), ...(c.va !== undefined ? { va: c.va } : {}) }];
   });
-  const steps = (v: readonly number[]): number[] => v.slice(1).map((x, k) => r2((x - v[k]!) * s));
+  // T13 : positions du PDF arrondies d'abord, pas tirés d'elles : la ligne i reste au centième de sa place (arrondir
+  // chaque pas à part cumule l'erreur : −0,039 unité à la 9e ligne de pdfTableaux p. 6).
+  const steps = (v: readonly number[]): number[] => {
+    const at = v.map((x) => r2(x * s));
+    return at.slice(1).map((x, k) => r2(x - at[k]!));
+  };
   return {
     kind: "table", m: [1, 0, 0, 1, r2(t.xs[0]! * s), r2(t.ys[0]! * s)], cols: steps(t.xs), rows: steps(t.ys), color: t.stroke,
     width: r2(Math.max(t.width, 0.5) * s), size: sizes.length === 0 ? r2(EMPTY_TABLE_SIZE * s) : mostFrequent(sizes), merges: t.merges, cells,
