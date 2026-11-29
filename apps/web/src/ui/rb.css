@@ -225,6 +225,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-group { display: flex; flex-direction: column; gap: 4px; }
 .rb-side-label { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rf-text-muted-aa); }
 .rb-side .rb-radios[data-look="segment"] .rb-radio { min-block-size: var(--rb-btn-s); padding: 0 var(--rf-space-sm); gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
+/* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; hauteur des autres segments. */
+.rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: 1fr 1fr; }
 .rb-pages-list { --rb-thumb: 220px; min-inline-size: calc(var(--rb-thumb) + 40px); display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
 .rb-side .rb-page-thumb { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 4px; flex: none; min-block-size: var(--rb-btn-s); padding: 4px; border-radius: var(--rf-radius-lg); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-side .rb-page-thumb[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--rf-violet-600); }
@@ -482,6 +484,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* design-l2 (L2-21, H9) : plus de trois barres (six pour defaut), segments de 168 px (504 / 3) sur des rangées de trois. */
 .rb-radios[data-look="segment"]:has(> .rb-radio:nth-child(4)) { flex-wrap: wrap; }
 .rb-radios[data-look="segment"]:has(> .rb-radio:nth-child(4)) > .rb-radio { flex: 0 0 168px; }
+/* OH72 : « Page neuve » a quatre modes : deux rangées de deux (504 / 2), plutôt qu'« Infini » seul sur sa rangée. */
+.rb-radios[data-edit="page-mode"][data-look="segment"]:has(> .rb-radio:nth-child(4)) > .rb-radio { flex: 0 0 252px; }
 /* design-l3 (L3-11, L3-13, L3-15, L3-16) : liste des éléments d'une barre, poignée tactile, liste « Ajouter ». */
 .rb-sheet-bar { display: flex; flex-direction: column; margin-block-start: var(--rf-space-md); }
 .rb-sheet-h2row { display: flex; align-items: center; justify-content: space-between; margin-block-end: var(--rf-space-xs); }

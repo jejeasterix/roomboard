@@ -58,6 +58,8 @@ const OG69_ICONS = ["magnet"];
 const OG72_ICONS = ["minus"];
 /** OG73 : « Cacher » / « Montrer » de la barre d'objet (Lucide eye-off, eye). */
 const OG73_ICONS = ["eye", "eye-off"];
+/** OH72 : choix « Écran 4:3 » du mode de la page (Lucide monitor). */
+const OH72_ICONS = ["monitor"];
 /** OG71 (D21) : outil Tracé sur grille (Lucide waypoints). */
 const OG71_ICONS = ["waypoints"];
 const OG34_ICONS = ["play", "pause", "repeat", "volume-2", "arrow-right-to-line", "arrow-left-to-line", "move-horizontal", "rotate-3d", "scan", "sun", "contrast", "rotate-ccw"];
@@ -96,10 +98,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 169 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet ; circle-dot de l'outil Point), OG91 (justifié), OH45 (4 instruments), OH46 (calculatrice)", () => {
-    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS]);
+  it("ICONS : 170 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice)", () => {
+    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(169);
+    expect(Object.keys(ICONS)).toHaveLength(170);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -111,6 +113,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(ICONS["calculator"]).toHaveLength(10);
     expect(ICONS["calculator"]![0]).toEqual(["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }]);
     expect(NOTICE).toContain("`calculator`");
+  });
+  it("OH72 : monitor recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
+    expect(ICONS["monitor"]).toEqual([["rect", { width: "20", height: "14", x: "2", y: "3", rx: "2" }], ["line", { x1: "8", x2: "16", y1: "21", y2: "21" }], ["line", { x1: "12", x2: "12", y1: "17", y2: "21" }]]);
+    expect(NOTICE).toContain("`monitor`");
   });
   it("DS10 : move-horizontal et ban recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
     expect(ICONS["move-horizontal"]).toEqual([["path", { d: "m18 8 4 4-4 4" }], ["path", { d: "M2 12h20" }], ["path", { d: "m6 8-4 4 4 4" }]]);

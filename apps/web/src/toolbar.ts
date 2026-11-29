@@ -34,8 +34,8 @@ export const BAR_ANCHORS: readonly BarAnchor[] = Object.freeze([
   "side-end",
 ]);
 /** personnalisation-1a (décision 7) : mode d'une page neuve ; réexporté tel quel par `core/api.ts`. */
-export type PageLayout = "landscape" | "portrait" | "infinite";
-const PAGE_LAYOUTS: readonly PageLayout[] = Object.freeze(["landscape", "portrait", "infinite"]);
+export type PageLayout = "landscape" | "portrait" | "four-three" | "infinite";
+const PAGE_LAYOUTS: readonly PageLayout[] = Object.freeze(["landscape", "portrait", "four-three", "infinite"]);
 export type ActionId = string;
 export type CapabilityKey = "desktopAnnotation" | "multiWindow" | "dropPaths" | "officeConverter";
 export const CAPABILITY_KEYS: readonly CapabilityKey[] = Object.freeze([

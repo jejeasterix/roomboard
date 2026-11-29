@@ -3,6 +3,7 @@ import type { CoreDocument, CoreFactory, ElementView, GridView, Matrix, TextSpan
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
 import { applyMatrix } from "../core/shapes";
+import { pageFrame } from "../engine/page";
 import { BOARD_OBJECTS_MESSAGE } from "../platform/board-reader";
 import { boardListOf, buildBoardDocument, decodeBoardList, encodeBoardList, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, mediaOf, type BoardListPage, type BoardObject } from "./board-io";
 
@@ -606,6 +607,22 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     expect(h[0]).toBeCloseTo(PORTRAIT, 3);
     expect(h[1]).toBe(1080);
     expect(h[2]).toBeCloseTo(PORTRAIT, 3);
+    expect(r.doc.canUndo()).toBe(false);
+  });
+});
+
+describe("board-io : page 4:3 (OH72)", () => {
+  it("page SMART 1 920 × 1 440 : garde son format, et son fond couvre toute la page", async () => {
+    const r = await buildBoardDocument(fakeCore, [
+      { background: "#ffeecc", fourThree: true, objects: [] },
+      { background: null, objects: [] },
+      { background: null, fourThree: true, objects: [] },
+    ], new Map(), deps());
+    const views = r.doc.pageIds().map((id) => r.doc.page(id)!);
+    expect(views.map((v) => [v.width, v.height, v.mode])).toEqual([[1920, 1440, "page"], [1920, 1080, "page"], [1920, 1440, "page"]]);
+    // Le fond de page couvre le cadre entier : 1 920 × 1 440, plus de bande grise sous 1 080.
+    expect(pageFrame(views[0]!)).toEqual({ x0: 0, y0: 0, x1: 1920, y1: 1440 });
+    expect(views[0]!.background).toBe("#ffeecc");
     expect(r.doc.canUndo()).toBe(false);
   });
 });

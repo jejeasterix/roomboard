@@ -5053,6 +5053,7 @@ mod tests {
             Err("mode de page inconnu : a4".to_string())
         );
         assert_eq!(page_layout("portrait"), Ok(PageLayout::Portrait));
+        assert_eq!(page_layout("four-three"), Ok(PageLayout::FourThree));
         let mut d = Document::blank();
         assert_eq!(
             d.set_page_mode_inner("nulle-part", PageLayout::Portrait),
