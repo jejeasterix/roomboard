@@ -47,6 +47,7 @@ bash scripts/tests/controle-icones.test.sh
 bash scripts/tests/coque-csp.test.sh
 node --test scripts/tests/avis.test.mjs
 node --test scripts/tests/nettete.test.mjs
+node --test scripts/tests/ssim.test.mjs
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
 wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
@@ -154,6 +155,8 @@ if [ "$E2E" = 1 ]; then
   echo "OG91 texte fidèle : OK"
   node scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
+  node scripts/essais/oh69-imports-word-navigateur.mjs
+  echo "OH69 imports Word : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs

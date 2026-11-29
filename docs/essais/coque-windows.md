@@ -97,16 +97,24 @@ Rapporter chaque geste : conforme / écart (une ligne). Capture : `coque-windows
 Coque construite comme au § 2. Fichiers d'essai : `crates/roomboard-shell/tests/fixtures/cours.docx`, `notes.xlsx`,
 `diapos.pptx` (2 diapositives). Premier essai de compilation de `main.rs` et `office/com.rs` (HO2-11).
 
+Gestes OH69 : `word.docx`, `word.doc`, `word.odt` fabriqués sur la VM par `python3 -I scripts/essais/fabriques/og58-corpus.py <dossier> <image.png>`
+puis `soffice --headless --convert-to docx|doc|odt word.fodt`, joints à la fiche.
+
 | geste | action | attendu |
 |---|---|---|
-| C16-1 | LibreOffice installé : déposer `cours.docx`, `notes.xlsx`, `diapos.pptx` | trois onglets `cours.roomboard`, `notes.roomboard`, `diapos.roomboard` (2 pages) ; curseur d'attente pendant chaque conversion |
+| C16-1 | LibreOffice installé : déposer `cours.docx`, `notes.xlsx`, `diapos.pptx` | curseur d'attente pendant chaque conversion ; pour `cours.docx`, la boîte « Comment importer ce document ? » : répondre « Garder la page telle quelle », puis « Importer » ; trois onglets `cours.roomboard`, `notes.roomboard`, `diapos.roomboard` (2 pages) |
 | C16-2 | page 1 de `diapos.roomboard` → « Modifier dans l'application d'origine » | Impress ouvre la copie ; avec Office : PowerPoint en mode protégé (« Activer la modification », HO1-7) |
 | C16-3 | modifier, enregistrer, revenir à RoomBoard | « diapos.pptx a été modifié. Le réimporter dans un nouvel onglet ? » ; Oui : un onglet de plus, l'ancien intact ; second enregistrement : la question revient |
-| C16-4 | désinstaller LibreOffice (ou le retirer du PATH et de `%ProgramFiles%`), Office seul, relancer | mêmes conversions par Word, Excel, PowerPoint (COM), aucune fenêtre Office visible ; une instance de PowerPoint ouverte avant reste ouverte |
+| C16-4 | désinstaller LibreOffice (ou le retirer du PATH et de `%ProgramFiles%`), Office seul, relancer | mêmes conversions par Word, Excel, PowerPoint (COM), aucune fenêtre Office visible ; `cours.docx` : même boîte, répondre « Garder la page telle quelle » ; une instance de PowerPoint ouverte avant reste ouverte |
 | C16-5 | délai : `.pptx` protégé par mot de passe | après 120 s : « <nom> : conversion trop longue (plus de 120 s) » ; Gestionnaire des tâches : aucun `soffice.bin` ni `POWERPNT.EXE` lancé par RoomBoard restant |
-| C16-6 | ni LibreOffice ni Office, relancer | `cours.docx` : « cours.docx : installez LibreOffice ou Microsoft Office » ; `notes.xlsx` : un tableau et « notes.xlsx : importé en valeurs ; installez LibreOffice ou Microsoft Office pour ses pages » ; bouton « Modifier… » absent |
-| C16-7 | chemins `\\?\` (issus de `canonicalize`) : convertir un fichier déposé avec LibreOffice, puis avec Office seul | `--outdir`, l'entrée de `soffice` et `Documents.Open` / `Workbooks.Open` / `Presentations.Open` acceptent le préfixe `\\?\` ; sinon noter l'application et le message |
+| C16-6 | ni LibreOffice ni Office, relancer | `cours.docx` : « cours.docx : installez LibreOffice ou Microsoft Office », aucune boîte de choix ; `notes.xlsx` : un tableau et « notes.xlsx : importé en valeurs ; installez LibreOffice ou Microsoft Office pour ses pages » ; bouton « Modifier… » absent |
+| C16-7 | chemins `\\?\` (issus de `canonicalize`) : convertir un fichier déposé avec LibreOffice, puis avec Office seul (pour `cours.docx`, répondre « Garder la page telle quelle » à la boîte) | `--outdir`, l'entrée de `soffice` et `Documents.Open` / `Workbooks.Open` / `Presentations.Open` acceptent le préfixe `\\?\` ; sinon noter l'application et le message |
 | C16-8 | Office seul, Word seul installé : déposer `notes.xlsx` | « installez LibreOffice ou Microsoft Office » (repli en valeurs), pas une erreur de conversion |
-| C16-9 | Office seul : laisser un Word et un Excel ouverts, convertir `cours.docx` et `notes.xlsx` | l'instance de l'utilisateur reste ouverte ; aucun `WINWORD.EXE` / `EXCEL.EXE` caché restant après la conversion |
+| C16-9 | Office seul : laisser un Word et un Excel ouverts, convertir `cours.docx` (boîte : « Garder la page telle quelle ») et `notes.xlsx` | l'instance de l'utilisateur reste ouverte ; aucun `WINWORD.EXE` / `EXCEL.EXE` caché restant après la conversion |
+| OH69-1 | LibreOffice installé : déposer `word.docx`, puis `word.doc`, puis `word.odt` | boîte « Comment importer ce document ? », « Pouvoir modifier le texte et les images » choisi ; « Importer » : onglet `word.roomboard` ; outil Texte puis toucher le titre : il se réécrit ; une image se déplace seule |
+| OH69-2 | Office seul (Word, COM) : même geste avec `word.docx` | même boîte, même résultat ; aucune fenêtre Word visible |
+| OH69-3 | sur une page de `word.roomboard` importé en modifiable : « Modifier dans l'application d'origine » | avis « cette page n'est pas liée à un fichier Word, Excel ou PowerPoint » ; rien ne s'ouvre |
+| OH69-4 | déposer `word.docx`, choisir « Garder la page telle quelle », puis « Modifier dans l'application d'origine » | Word (ou Writer) ouvre la copie de `word.docx` |
+| OH69-5 | Importer `cours.docx` puis `diapos.pptx` par la boîte (☰ → Importer, fichiers choisis dans la boîte, non déposés) | `cours.docx` : boîte « Comment importer ce document ? » ; `diapos.pptx` : onglet en page figée, sans question |
 
 Rapporter chaque geste : conforme / écart (une ligne). Capture : `coque-windows-c16-modifier.png` (geste C16-2).

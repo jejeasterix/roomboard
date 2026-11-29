@@ -2,10 +2,14 @@
 """Corpus d'OG58 porté (cadrage og99-pdf-modifiable, D27, DA6) : diapos.fodp et polices.fodt au contenu de fabriquer.py
 d'OG58 (sections « Polices non standard » et « Présentation »). Converti en PDF par LibreOffice dans l'essai
 og99-pdf-modifiable-navigateur.mjs --corpus-og58, jamais par verifier.sh. Aucun PDF n'est écrit ici.
+OH69 (cadrage oh69-imports-word, D25) : word.fodt, document de deux pages A4, converti en .docx, .doc et .odt par
+oh69-imports-word-navigateur.mjs --libreoffice.
 Usage : python3 -I og58-corpus.py <dossier_sortie> <png_a_integrer>"""
 import base64
 import os
+import struct
 import sys
+import zlib
 
 out, png = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
@@ -86,4 +90,72 @@ s4 = tb(1.5, 0.6, 25, 2, [('PT', 'Tableau des échanges')]) + ('<draw:frame svg:
 body = '<office:presentation>' + ''.join(f'<draw:page draw:name="D{i+1}" draw:style-name="dp" draw:master-page-name="M">{s}</draw:page>' for i, s in enumerate([s1, s2, s3, s4])) + '</office:presentation>'
 pres = doc('application/vnd.oasis.opendocument.presentation', ff('Liberation Sans', 'Lato'), styles, pl + ps, body).replace('</office:automatic-styles>', '</office:automatic-styles>' + master)
 open(f'{out}/diapos.fodp', 'w').write(pres)
+# OH69 (D25) : document Word de deux pages A4. Page 1 : titre de niveau 1, paragraphe, image 1 ancrée à la page
+# (11 cm × 5 cm, 8 × 6 cm, texte au-dessus et au-dessous), titre de niveau 2, paragraphes, section à deux colonnes.
+# Page 2 (saut de page) : titre de niveau 2, tableau bordé de 3 colonnes × 4 lignes, paragraphe, image 2 ancrée à la page
+# (2 cm × 14 cm). Liberation Serif pour le texte, Liberation Sans pour les titres. Repères lus par l'essai OH69.
+
+
+def solid_png(w, h, rgb):
+    raw = b''.join(b'\x00' + bytes(rgb) * w for _ in range(h))
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff)
+
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+img2 = base64.b64encode(solid_png(300, 200, (200, 80, 40))).decode()
+LOREM = ('La cellule est la plus petite unité capable de vivre seule. Elle se nourrit, grandit, se divise et réagit à '
+         'son milieu. Chaque être vivant est fait d\'une ou de plusieurs cellules.')
+
+
+def wp(t, s='WP'):
+    return f'<text:p text:style-name="{s}">{t}</text:p>'
+
+
+def frame_page(name, data, page, x, y, w, h):
+    return (f'<draw:frame draw:style-name="fr" draw:name="{name}" text:anchor-type="page" text:anchor-page-number="{page}" '
+            f'svg:x="{x}cm" svg:y="{y}cm" svg:width="{w}cm" svg:height="{h}cm">'
+            f'<draw:image><office:binary-data>{data}</office:binary-data></draw:image></draw:frame>')
+
+
+wauto = (par_style('WP', 'Liberation Serif', 12)
+         + par_style('WT', 'Liberation Sans', 26, 'start', True, '#1f3864')
+         + par_style('WS', 'Liberation Sans', 18, 'start', True, '#2e7d32')
+         + '<style:style style:name="WB" style:family="paragraph"><style:paragraph-properties fo:break-before="page" '
+           'fo:margin-bottom="0.2cm"/><style:text-properties style:font-name="Liberation Sans" fo:font-size="18pt" '
+           'fo:color="#2e7d32" fo:font-weight="bold"/></style:style>'
+         + '<style:style style:name="Cols" style:family="section"><style:section-properties>'
+           '<style:columns fo:column-count="2" fo:column-gap="0.8cm"/></style:section-properties></style:style>'
+         + '<style:style style:name="Tab" style:family="table"><style:table-properties style:width="17cm" table:align="left"/></style:style>'
+         + '<style:style style:name="TC" style:family="table-cell"><style:table-cell-properties fo:border="0.06cm solid #000000" '
+           'fo:padding="0.15cm"/></style:style>'
+         + '<style:style style:name="fr" style:family="graphic"><style:graphic-properties style:wrap="none" '
+           'style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>'
+         + '<style:page-layout style:name="WL"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" '
+           'fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout>')
+wmaster = '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="WL"/></office:master-styles>'
+cells = [['Organite', 'Rôle', 'Présent chez'], ['Noyau', 'garde l\'information', 'animaux, végétaux'],
+         ['Mitochondrie', 'produit l\'énergie', 'animaux, végétaux'], ['Chloroplaste', 'capte la lumière', 'végétaux']]
+table = ('<table:table table:name="Organites" table:style-name="Tab"><table:table-column table:number-columns-repeated="3"/>'
+         + ''.join('<table:table-row>' + ''.join(f'<table:table-cell table:style-name="TC" office:value-type="string">{wp(c)}</table:table-cell>' for c in r)
+                   + '</table:table-row>' for r in cells)
+         + '</table:table>')
+section = '<text:section text:style-name="Cols" text:name="Deux colonnes">' + ''.join(wp(f'{n}. {LOREM}') for n in range(1, 5)) + '</text:section>'
+wbody = ('<office:text>'
+         + frame_page('Image 1', img, 1, 11, 5, 8, 6) + frame_page('Image 2', img2, 2, 2, 14, 8, 6)
+         + '<text:h text:style-name="WT" text:outline-level="1">La cellule, unité du vivant</text:h>'
+         + wp(LOREM)
+         + '<text:h text:style-name="WS" text:outline-level="2">Ce que fait une cellule</text:h>'
+         + wp(LOREM) + wp(LOREM)
+         + section
+         + '<text:h text:style-name="WB" text:outline-level="2">Les organites</text:h>'
+         + wp('Le tableau range trois organites selon leur rôle.')
+         + table
+         + wp(LOREM)
+         + '</office:text>')
+word = doc('application/vnd.oasis.opendocument.text', ff('Liberation Serif', 'Liberation Sans'), '', wauto, wbody)
+open(f'{out}/word.fodt', 'w', encoding='utf-8').write(word.replace('</office:automatic-styles>', '</office:automatic-styles>' + wmaster))
 print('ok')
