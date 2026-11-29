@@ -10,6 +10,12 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import { appShortcut, gridKey } from "../engine/input/keys";
+import { createPresenter } from "../app/present";
+import { ephemeralFade } from "../class-tools";
+import type { FadeDelay } from "../engine/fading-ink";
+import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
+import { ClassToolsSheet } from "./ClassToolsSheet";
+import { PresentLayer } from "./PresentLayer";
 import { draftOf, GRID_KIND_LABELS, toGrid, withKind } from "../grid-edit";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
 import { createDeviceSettings, type DeviceSettings } from "../device-settings";
@@ -87,9 +93,11 @@ export interface AppProps {
   readonly device?: DeviceSettings;
   /** personnalisation-1a (décision 25) : l'application y pose `toggle` ; l'amorce le branche sur Ctrl+Maj+P (`pageShortcut`). */
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
+  /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
+  readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help";
+type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools";
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -456,6 +464,31 @@ export function App(props: AppProps): JSX.Element {
   };
   if (props.sidebar !== undefined) props.sidebar.toggle = toggleSidebar;
 
+  // OH12 (DA-6) : contrôleur de présentation ; App seule décide ce qui est montré.
+  const presenter = createPresenter({
+    screen: props.present?.fullscreen ?? webFullscreen(props.stages.ownerDocument),
+    engine: () => ws.active().board.engine,
+    f5: props.present?.f5 ?? false,
+    // T9 (I3, #34) : F5 entre comme Ctrl+Maj+Entrée, par l'action (brouillon de profil quitté par `leaveEditor`).
+    request: () => host.runAction("present"),
+  });
+  const [presenting, setPresenting] = createSignal(false);
+  const classToolsButton = () => props.stages.ownerDocument.querySelector<HTMLElement>('button[data-item="class-tools"]');
+  presenter.onChange((on) => {
+    setPresenting(on);
+    if (on) setPanel(null);
+  });
+  // T9 (M5) : pendant la présentation, aucun panneau ne reste ouvert (`?` et raccourcis de panneau compris).
+  createEffect(() => {
+    if (presenting() && panel() !== null) setPanel(null);
+  });
+  let lastFade: FadeDelay | null = null;
+  // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
+  createEffect(() => {
+    const f = state().itemStyle?.inkFade ?? "off";
+    if (f !== "off") lastFade = f;
+  });
+
   const local = createLocalToolbarHost(
     {
       engine: () => ws.active().board.engine,
@@ -472,6 +505,16 @@ export function App(props: AppProps): JSX.Element {
       toggle: (p) => leaveEditor(() => setPanel((cur) => (cur === p ? null : p))),
       toggleGrid,
       toggleSidebar,
+      present: () => {
+        if (!annotating()) leaveEditor(() => presenter.enter());
+      },
+      ephemeralPen: () => {
+        const e = ws.active().board.engine;
+        const fade = ephemeralFade(e.itemStyle().inkFade, lastFade);
+        lastFade = fade;
+        e.setTool("pen");
+        e.setItemStyle({ inkFade: fade });
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -533,12 +576,28 @@ export function App(props: AppProps): JSX.Element {
         showToast({ text: on ? PALM_ERASER_LABELS.on : PALM_ERASER_LABELS.off });
         return;
       }
+      if (action === "class-tools") {
+        e.preventDefault();
+        if (!e.repeat && !presenting()) leaveEditor(() => setPanel((cur) => (cur === "class-tools" ? null : "class-tools")));
+        return;
+      }
+      if (action === "present") {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("present");
+        return;
+      }
       if (props.backgrounds === undefined || action !== "backgrounds") return;
       e.preventDefault();
       leaveEditor(() => setPanel((cur) => (cur === "backgrounds" ? null : "backgrounds")));
     };
     window.addEventListener("keydown", onShortcut);
     onCleanup(() => window.removeEventListener("keydown", onShortcut));
+    // OH12 (#28) : touches de présentation en capture, avant le moteur et `pageShortcut` (main.ts:438-447).
+    const onPresentKey = (e: KeyboardEvent): void => {
+      if (!annotating() && presenter.key(e)) e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onPresentKey, { capture: true });
+    onCleanup(() => window.removeEventListener("keydown", onPresentKey, { capture: true }));
   });
 
   // Mode de démarrage (U14, C1 P10) : une seule fois, au montage ; changer de profil ensuite ne le rejoue pas (P11).
@@ -564,18 +623,21 @@ export function App(props: AppProps): JSX.Element {
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
   const shownDocked = createMemo((): readonly Bar[] => {
+    if (presenting()) return [];
     if (!annotating()) return docked();
     const b = annotationBar();
     return b === null ? [] : [b];
   });
-  const shownFloating = createMemo((): readonly Bar[] => (annotating() ? [] : floating()));
+  const shownFloating = createMemo((): readonly Bar[] => (annotating() || presenting() ? [] : floating()));
   const grid = createMemo(() => layoutFor(shownDocked()));
 
   /** Vue de la barre (C3) ; C11a : en annotation, celle de `annotate`, avec l'état de l'annotation. */
   const view = (): ToolbarView => {
     tick();
     const a = annState();
-    const base: ToolbarView = a.active ? (remoteView() ?? { ...state(), canPaste: false }) : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen() };
+    const base: ToolbarView = a.active
+      ? (remoteView() ?? { ...state(), canPaste: false })
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting() };
     return ann === undefined
       ? base
       : {
@@ -678,7 +740,7 @@ export function App(props: AppProps): JSX.Element {
   return (
     <div
       class="rb-layout"
-      data-mode={annotating() ? "annotation" : "board"}
+      data-mode={annotating() ? "annotation" : presenting() ? "present" : "board"}
       data-panneau={panel() === "editor" ? "profils" : undefined}
       style={{ "grid-template-areas": grid().areas, "grid-template-columns": grid().columns, "grid-template-rows": grid().rows, "--rb-pop-top": `${popTop()}px` }}
     >
@@ -731,6 +793,21 @@ export function App(props: AppProps): JSX.Element {
         onTopFree={setPopTop}
       />
       <Toasts />
+      <Show when={panel() === "class-tools"}>
+        <ClassToolsSheet
+          view={view}
+          host={host}
+          anchor={classToolsButton}
+          close={(refocus) => {
+            const a = classToolsButton();
+            setPanel(null);
+            if (refocus) a?.focus();
+          }}
+        />
+      </Show>
+      <Show when={presenting()}>
+        <PresentLayer presenter={presenter} view={view} host={host} />
+      </Show>
       <Show when={panel() === "settings"}>
         <div class="rb-popover">
           <SettingsPanel
