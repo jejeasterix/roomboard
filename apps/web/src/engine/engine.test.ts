@@ -3,7 +3,7 @@ import type { Bounds, Change, Command, ElementView, StrokeStyle } from "../core/
 import { fakeCore } from "../core/fake-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, fitWidth, worldToScreen, type Camera } from "./camera";
+import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
 import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
@@ -4247,5 +4247,125 @@ describe("moteur — OH45 (DA-2) : étapes hors document", () => {
     engine.pushSideStep(side([], "pose", engine.state().page));
     expect(engine.state().canUndo).toBe(true);
     expect(seen.at(-1)).toBe(true);
+  });
+});
+
+describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => {
+  const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
+  type Stroke = Extract<Command, { type: "CommitStroke" }>;
+  function realPen(inkFade: InkFade = "off", ephemeralInk?: boolean) {
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const doc = fakeCore.blank();
+    const engine = createEngine({
+      doc,
+      renderer,
+      frames,
+      itemStyle: { ...DEFAULT_ITEM_STYLE, inkFade },
+      ...(ephemeralInk === undefined ? {} : { ephemeralInk }),
+      tools: { pen: createPenTool, eraser: (ctx) => createEraserTool(ctx) },
+    });
+    engine.resize(1280, 720, 1);
+    frames.tick();
+    const apply = vi.spyOn(doc, "apply");
+    const strokes = (): Stroke[] => apply.mock.calls.map(([c]) => c).filter((c): c is Stroke => c.type === "CommitStroke");
+    const wavy = (id = 1, tool: "pen" | "eraser" = "pen"): void => {
+      engine.sink.begin(id, tool, [at(100, 110)], "touch");
+      engine.sink.extend(id, [at(140, 96), at(180, 112), at(220, 94), at(260, 108)], [at(280, 90)]);
+      engine.sink.close(id, "end");
+    };
+    return { doc, engine, strokes, wavy };
+  }
+  it("OH45 (DA-3) : sans source, ou source qui rend null : mêmes points, à l'octet", () => {
+    const a = realPen();
+    a.wavy();
+    const b = realPen();
+    b.engine.setStrokeGuide(() => null);
+    b.wavy();
+    expect(a.strokes()).toHaveLength(1);
+    expect([...b.strokes()[0]!.points]).toEqual([...a.strokes()[0]!.points]);
+  });
+  it("OH45 (DA-3) : source posée : chaque point projeté, guide demandé une fois, done une fois", () => {
+    const { engine, strokes } = realPen();
+    const done = vi.fn();
+    const seen: string[] = [];
+    engine.setStrokeGuide((id, s, type) => {
+      seen.push(`${id}:${type}:${s.x},${s.y}`);
+      return { project: (p) => ({ ...p, y: 100 }), done };
+    });
+    engine.sink.begin(1, "pen", [at(100, 110)], "touch");
+    expect(engine.guided(1)).toBe(true);
+    engine.sink.extend(1, [at(140, 96), at(180, 112)], [at(200, 90)]);
+    engine.sink.close(1, "end");
+    expect(engine.guided(1)).toBe(false);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["1:touch:100,110"]);
+    const pts = strokes()[0]!.points;
+    const y = screenToWorld(engine.camera(), 0, 100)[1];
+    for (let k = 1; k < pts.length; k += 3) expect(pts[k]).toBeCloseTo(y, 3);
+  });
+  it("OH45 (DA-3) : trait guidé abandonné (second doigt) : done appelé, rien d'écrit", () => {
+    const { engine, strokes } = realPen();
+    const done = vi.fn();
+    engine.setStrokeGuide(() => ({ project: (p) => p, done }));
+    engine.sink.begin(1, "pen", [at(100, 110)], "touch");
+    engine.sink.close(1, "abort");
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(engine.guided(1)).toBe(false);
+    expect(strokes()).toHaveLength(0);
+  });
+  it("OH45 (DA-3) : la gomme près d'un bord n'est pas guidée", () => {
+    const { engine, wavy } = realPen();
+    const source = vi.fn(() => ({ project: (p: InputSample) => p }));
+    engine.setStrokeGuide(source);
+    wavy(1, "eraser");
+    expect(source).not.toHaveBeenCalled();
+    expect(engine.guided(1)).toBe(false);
+  });
+  it("OH45 (DA-3, #8) : trait guidé en encre éphémère : il reste éphémère, aucune CommitStroke, aucune étape", () => {
+    const { engine, strokes, wavy } = realPen("3", true);
+    const done = vi.fn();
+    engine.setStrokeGuide(() => ({ project: (p) => ({ ...p, y: 100 }), done }));
+    wavy();
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(strokes()).toHaveLength(0);
+    expect(engine.state().canUndo).toBe(false);
+  });
+  it("OH45 (DA-3) : outil quitté pendant un trait guidé : le bord s'éteint une seule fois", () => {
+    const { engine } = realPen();
+    const done = vi.fn();
+    engine.setStrokeGuide(() => ({ project: (p) => p, done }));
+    engine.sink.begin(1, "pen", [at(100, 110)], "touch");
+    engine.setTool("eraser");
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(engine.guided(1)).toBe(false);
+    engine.sink.close(1, "end");
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+  it("OH45 (DA-4) : commitTrace : une CommitStroke au style du Stylo, une étape, encre ordinaire même en éphémère", () => {
+    const { engine, strokes, doc } = realPen("3", true);
+    engine.setItemStyle({ color: "#1d4ed8", width: 6 });
+    const v = doc.version();
+    expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5, 20, 0, 0.5])).not.toBeNull();
+    expect(doc.version()).not.toBe(v);
+    expect(strokes()).toHaveLength(1);
+    expect(strokes()[0]).toMatchObject({ page: engine.state().page, style: { color: "#1d4ed8", width: 6 } });
+    expect(strokes()[0]).not.toHaveProperty("cell");
+    expect([...strokes()[0]!.points]).toEqual([0, 0, 0.5, 10, 0, 0.5, 20, 0, 0.5]);
+    expect(engine.traceStyle()).toEqual({ color: "#1d4ed8", width: 6 });
+    expect(engine.state().canUndo).toBe(true);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+  });
+  it("OH45 (DA-4, #12) : pipette armée : traceBlocked vrai, commitTrace refusé ; un seul point : refusé", () => {
+    const { engine, strokes } = realPen();
+    void engine.pickColor();
+    expect(engine.traceBlocked()).toBe(true);
+    expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5])).toBeNull();
+    engine.cancelPick();
+    expect(engine.traceBlocked()).toBe(false);
+    expect(engine.commitTrace([0, 0, 0.5])).toBeNull();
+    expect(strokes()).toHaveLength(0);
+    expect(engine.commitTrace([0, 0, 0.5, 10, 0, 0.5])).not.toBeNull();
   });
 });

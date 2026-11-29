@@ -16,7 +16,7 @@ import type { ArrangeHow } from "../core/arrange";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
-import { elbowedOf, type LookPatch } from "../core/look";
+import { elbowedOf, lookFrom, type LookPatch } from "../core/look";
 import { isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
@@ -99,6 +99,16 @@ export interface SideStep {
   undo(): void;
   redo(): void;
 }
+
+/** OH45 (DA-3) : guide d'un trait du Stylo ; `project` reçoit et rend des points en px de la scène. */
+export interface StrokeGuide {
+  project(s: InputSample): InputSample;
+  /** Fin du trait guidé (relâché, abandon, outil quitté, page changée) : le bord s'éteint. */
+  done?(): void;
+}
+
+/** OH45 (DA-3) : lue au début de chaque geste du Stylo ; null : trait libre. */
+export type StrokeGuideSource = (pointerId: number, at: InputSample, pointerType: string) => StrokeGuide | null;
 
 /** Molette en px CSS relatifs à la zone de dessin (deltas déjà ramenés en px par la page). */
 export interface WheelInput {
@@ -259,6 +269,18 @@ export interface Engine {
   /** OH45 (DA-2) : empile une étape hors document (instrument) à la version courante ; Ctrl+Z la défait dans l'ordre
    *  réel, mêlée aux lots du cœur ; elle masque Rétablir du cœur jusqu'à la prochaine écriture. */
   pushSideStep(step: SideStep): void;
+  /** OH45 (DA-3) : source du trait guidé, posée par la couche des instruments ; null la retire (trait inchangé). */
+  setStrokeGuide(fn: StrokeGuideSource | null): void;
+  /** OH45 (#11) : vrai pendant un trait guidé du pointeur `pointerId` (la traînée déléguée ne dessine rien). */
+  guided(pointerId: number): boolean;
+  /** OH45 (DA-4) : trait d'encre ordinaire (une CommitStroke, une étape) sur la page montrée, au style du Stylo, ni case
+   *  ni fondu, même en encre éphémère ; points monde x, y, p ; null si moins de 2 points ou si la pipette, le rognage ou
+   *  l'orbite sont ouverts (l'avis est affiché par la barre de l'instrument, #12). */
+  commitTrace(points: readonly number[]): Change | null;
+  /** OH45 (#12) : couleur et épaisseur du Stylo, pour l'aperçu d'un arc dans la couche. */
+  traceStyle(): { readonly color: string; readonly width: number };
+  /** OH45 (#12) : vrai tant que la pipette, le rognage ou l'orbite prennent les gestes. */
+  traceBlocked(): boolean;
   /** Vrai si la touche est prise par le moteur (annuler, rétablir, espace tenu) : la page appelle preventDefault. */
   key(e: KeyLike): boolean;
   /** Relâché d'une touche : vrai si c'était l'espace tenu par le moteur. */
@@ -1093,8 +1115,23 @@ export function createEngine(deps: EngineDeps): Engine {
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
+  /** OH45 (DA-3) : source du trait guidé (null : trait libre, chemin inchangé) et guides des traits en cours. */
+  let strokeGuide: StrokeGuideSource | null = null;
+  const guides = new Map<number, StrokeGuide>();
+
+  /** OH45 (DA-3) : fin d'un trait guidé (relâché, abandon, outil quitté, page changée) : le bord s'éteint une fois. */
+  function endGuide(pointerId: number): void {
+    const guide = guides.get(pointerId);
+    if (guide === undefined) return;
+    guides.delete(pointerId);
+    guide.done?.();
+  }
+
   function leaveAll(reason: LeaveReason): void {
     for (const t of toolList) t.leave?.(reason);
+    // OH45 (DA-3) : l'enveloppe d'un trait guidé n'est pas dans `toolList` (et `switchTo` vide `owner`) : l'outil quitté ou
+    // la page changée éteignent ici le bord ; le relâché qui suit n'éteint plus rien.
+    if (guides.size > 0) for (const id of [...guides.keys()]) endGuide(id);
   }
 
   /** OG12 T11 : outils peints ; en « Modifier les points », l'éditeur remplace le calque de l'outil Sélection. */
@@ -1281,6 +1318,42 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   };
 
+  /** OH45 (DA-3) : enveloppe d'outil (patron `missedOrbit`) : chaque point, prédits compris, passe par `guide.project`. */
+  const guidedTool = (g: GestureTool, pointerId: number, guide: StrokeGuide): GestureTool => {
+    endGuide(pointerId);
+    guides.set(pointerId, guide);
+    return {
+      begin(id, samples) {
+        g.begin(id, samples.map((s) => guide.project(s)));
+      },
+      extend(id, samples, predicted) {
+        g.extend(id, samples.map((s) => guide.project(s)), predicted.map((s) => guide.project(s)));
+      },
+      frame: () => g.frame(),
+      close(id, how) {
+        g.close(id, how);
+        endGuide(pointerId);
+      },
+      live: () => g.live(),
+      active: () => g.active(),
+      ...(g.resize !== undefined ? { resize: (id: number, r: number) => g.resize!(id, r) } : {}),
+    };
+  };
+
+  /** OH45 (#12) : la pipette, le rognage ou l'orbite prennent les gestes (même test que `gesturesToTools`). */
+  function traceBlocked(): boolean {
+    return pickDone !== null || orbit !== null || (imageEdit !== null && imageEdit.mode() !== "idle");
+  }
+
+  /** OH45 (DA-4) : tracé d'un instrument, jamais par `sink` (pipette, orbite, rognage, case, encre éphémère le
+   *  détourneraient) : la CommitStroke du Stylo (`pen.ts`, `base`), sans case, par `run` (une étape). */
+  function commitTrace(points: readonly number[]): Change | null {
+    if (points.length < 6 || traceBlocked()) return null;
+    const style: StrokeStyle = { color: item.color, width: item.width };
+    const look = lookFrom({ strokeStyle: "solid", roughness: 0, roundness: "sharp", opacity: item.opacity ?? 100, variability: item.variability }, null);
+    return run({ type: "CommitStroke", page: pageId, points: new Float32Array(points), style, ...(look ? { look } : {}) });
+  }
+
   const sink: GestureSink = {
     begin(pointerId, t, samples, pointerType) {
       // OH12 (#20) : tout début de geste, quel que soit l'outil, lance le fondu des encres « au trait suivant ».
@@ -1320,8 +1393,16 @@ export function createEngine(deps: EngineDeps): Engine {
             : lineEditor !== null && t === "select"
               ? lineEditor
               : tools[t];
-      owner.set(pointerId, g);
-      emitIfSelectionChanged(() => g.begin(pointerId, samples), g);
+      // OH45 (DA-3) : un geste du Stylo (pas le rognage, l'orbite ni « Modifier les points ») demande un guide à la
+      // couche ; sans source posée, une comparaison à null et le chemin du trait reste le même.
+      let h = g;
+      if (strokeGuide !== null && t === "pen" && g === tools.pen) {
+        const head = samples[0];
+        const guide = head === undefined ? null : strokeGuide(pointerId, head, pointerType ?? "mouse");
+        if (guide !== null) h = guidedTool(g, pointerId, guide);
+      }
+      owner.set(pointerId, h);
+      emitIfSelectionChanged(() => h.begin(pointerId, samples), h);
       loop.start();
     },
     extend(pointerId, samples, predicted) {
@@ -1519,6 +1600,13 @@ export function createEngine(deps: EngineDeps): Engine {
     undo: () => history("undo"),
     redo: () => history("redo"),
     pushSideStep,
+    setStrokeGuide(fn) {
+      strokeGuide = fn;
+    },
+    guided: (pointerId) => guides.has(pointerId),
+    commitTrace,
+    traceStyle: () => ({ color: item.color, width: item.width }),
+    traceBlocked,
     key(e) {
       if (pickDone !== null && e.key === "Escape") {
         settlePick(null);
