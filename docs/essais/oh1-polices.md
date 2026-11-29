@@ -85,5 +85,5 @@ Ce que la mesure ne prouve pas : pour Arial, Times New Roman et Courier New, ava
 choix de Caladea, dit par le message, distingue l'après.
 
 Captures (2x, 2560 × 1800) : `pdf-avant.png` (la ligne Calibri passe sur deux lignes, « sages » seul en dessous) ;
-`pdf-apres.png` (la ligne Calibri tient sur une seule ligne ; le panneau Pages, resté ouvert par le scénario des tableaux
-blancs, cache le début des lignes Calibri et Cambria).
+`pdf-apres.png` (la ligne Calibri tient sur une seule ligne, en Carlito) ; sur les deux, les six lignes sont visibles en
+entier (contexte neuf par scénario PDF, page remontée avant la capture).
