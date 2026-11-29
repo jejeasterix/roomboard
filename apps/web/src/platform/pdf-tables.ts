@@ -14,7 +14,7 @@ import { applyMatrix } from "../core/shapes";
 import { TABLE_PADDING } from "../engine/table-geom";
 import { TEXT_LINE_HEIGHT } from "../engine/text-layout";
 import type { GridMerge } from "./html-table";
-import type { PdfPageObjects, PdfPath, PdfSubpath } from "./pdf-objects";
+import type { PdfPageObjects, PdfPath, PdfSubpath, PdfTextItem } from "./pdf-objects";
 
 /** D4 : positions fondues en une frontière à 2 pt près ; trous de 2 pt au plus dans un bord couvert. */
 export const TABLE_TOL = 2;
@@ -26,7 +26,7 @@ export const MIN_CELL = 4;
 /** D6 : au-delà, aucun tableau sur la page (borne de temps du Worker). */
 export const MAX_TABLE_SEGMENTS = 5000;
 /** D28 : écart admis entre le texte du PDF et sa place dans la case = TABLE_FIDELITY × taille du texte, FIDELITY_MIN au
- *  moins (unités de page). Valeur retenue par la mesure S5 (docs/essais/oh67-tableaux-pdf.md). */
+ *  moins (unités de page). Valeurs du cadrage ; la mesure avant / après de S5 peut les revoir. */
 export const TABLE_FIDELITY = 0.35;
 export const FIDELITY_MIN = 6;
 /** `TEXT_TOP` de `pdf-board.ts:41`, recopié : `pdf-board` importe ce module (cycle évité) ; l'égalité est testée. */
@@ -88,12 +88,19 @@ const lonely = (q: PdfPath | undefined): PdfSubpath | undefined => (q !== undefi
 const sameGeometry = (a: PdfSubpath, b: PdfSubpath): boolean => a.kind === b.kind && a.points.length === b.points.length && a.box.every((v, k) => Math.abs(v - b.box[k]!) < 0.01);
 const segBox = (s: Seg): Box => (s.h ? [s.a, s.pos, s.b, s.pos] : [s.pos, s.a, s.pos, s.b]);
 const at = (lines: readonly number[], v: number): number => lines.findIndex((x) => Math.abs(x - v) <= TABLE_TOL);
-/** Rang i de la bande [lines[i], lines[i + 1]) qui contient v. */
+/** Rang i de la bande [lines[i], lines[i + 1]) qui contient v, bandes extrêmes au-delà (recherche dichotomique). */
 const slot = (lines: readonly number[], v: number): number => {
-  let i = 0;
-  while (i < lines.length - 2 && v >= lines[i + 1]!) i++;
-  return i;
+  let lo = 0;
+  let hi = lines.length - 2;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (v >= lines[m]!) lo = m;
+    else hi = m - 1;
+  }
+  return lo;
 };
+/** D28 : tolérance de la garde pour un texte de taille `size` (unités de page). */
+const tolOf = (size: number): number => Math.max(FIDELITY_MIN, TABLE_FIDELITY * size);
 const median = (v: readonly number[]): number => {
   const s = [...v].sort((a, b) => a - b);
   return s.length === 0 ? 0 : s[(s.length - 1) >> 1]!;
@@ -183,19 +190,60 @@ function unionFind(n: number): { root(i: number): number; join(a: number, b: num
   };
 }
 
-/** Segments qui se touchent (2 pt près) : même axe et chevauchement, ou croisement d'un horizontal et d'un vertical. */
+/** Segments qui se touchent (2 pt près) : même axe et chevauchement, ou croisement d'un horizontal et d'un vertical.
+ *  Tri puis balayage, jamais toutes les paires : sur un même axe, bandes de positions enchaînées à 2 pt près, rangées par
+ *  début, chaque segment comparé aux seuls segments encore ouverts ; pour les croisements, balayage en x, horizontaux
+ *  actifs (de a − 2 à b + 2) rangés par position, chaque vertical joint à ceux dont la position tombe dans sa portée. */
 function components(segs: readonly Seg[], probe: PdfTablesProbe): number[][] {
   const uf = unionFind(segs.length);
-  const touch = (s: Seg, t: Seg): boolean => {
-    if (s.h === t.h) return Math.abs(s.pos - t.pos) <= TABLE_TOL && s.a <= t.b + TABLE_TOL && t.a <= s.b + TABLE_TOL;
-    const [h, v] = s.h ? [s, t] : [t, s];
-    return v.pos >= h.a - TABLE_TOL && v.pos <= h.b + TABLE_TOL && h.pos >= v.a - TABLE_TOL && h.pos <= v.b + TABLE_TOL;
-  };
-  for (let i = 0; i < segs.length; i++)
-    for (let j = i + 1; j < segs.length; j++) {
-      probe.pairs++;
-      if (touch(segs[i]!, segs[j]!)) uf.join(i, j);
+  for (const h of [true, false]) {
+    const byPos = segs.map((_, i) => i).filter((i) => segs[i]!.h === h).sort((i, j) => segs[i]!.pos - segs[j]!.pos);
+    for (let b0 = 0; b0 < byPos.length; ) {
+      let b1 = b0 + 1;
+      while (b1 < byPos.length && segs[byPos[b1]!]!.pos - segs[byPos[b1 - 1]!]!.pos <= TABLE_TOL) b1++;
+      let open: number[] = [];
+      for (const i of byPos.slice(b0, b1).sort((x, y) => segs[x]!.a - segs[y]!.a)) {
+        const si = segs[i]!;
+        open = open.filter((j) => segs[j]!.b + TABLE_TOL >= si.a);
+        for (const j of open) {
+          probe.pairs++;
+          if (Math.abs(segs[j]!.pos - si.pos) <= TABLE_TOL) uf.join(i, j);
+        }
+        open.push(i);
+      }
+      b0 = b1;
     }
+  }
+  /** Événements du balayage : 0 entrée d'un horizontal, 1 vertical, 2 sortie (ordre à x égal : bornes incluses). */
+  const events: (readonly [x: number, kind: 0 | 1 | 2, i: number])[] = [];
+  segs.forEach((sg, i) => {
+    if (sg.h) events.push([sg.a - TABLE_TOL, 0, i], [sg.b + TABLE_TOL, 2, i]);
+    else events.push([sg.pos, 1, i]);
+  });
+  events.sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+  const active: number[] = [];
+  const lower = (y: number): number => {
+    let lo = 0;
+    let hi = active.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (segs[active[m]!]!.pos < y) lo = m + 1;
+      else hi = m;
+    }
+    return lo;
+  };
+  for (const [, kind, i] of events) {
+    const sg = segs[i]!;
+    if (kind === 0) active.splice(lower(sg.pos), 0, i);
+    else if (kind === 2) {
+      const k = active.indexOf(i, lower(sg.pos));
+      if (k >= 0) active.splice(k, 1);
+    } else
+      for (let k = lower(sg.a - TABLE_TOL); k < active.length && segs[active[k]!]!.pos <= sg.b + TABLE_TOL; k++) {
+        probe.pairs++;
+        uf.join(i, active[k]!);
+      }
+  }
   const groups = new Map<number, number[]>();
   for (let i = 0; i < segs.length; i++) {
     const r = uf.root(i);
@@ -282,27 +330,30 @@ function zonesOf(nr: number, nc: number, hEdge: readonly (readonly Edge[])[], vE
   return { anchor, zones, merges };
 }
 
-/** D28 : la première ligne de la case, posée par RoomBoard (marge TABLE_PADDING, ligne de base à haut de cadre +
- *  CELL_TEXT_TOP × taille, `ha` et `va` appliqués comme `cellTextFrame`), reste à TABLE_FIDELITY × taille près
- *  (FIDELITY_MIN au moins) de sa place dans le PDF, en unités de page (échelle `s`). */
-function faithful(p: PdfPageObjects, lines: readonly (readonly number[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number): boolean {
-  const first = lines[0]!.filter((k) => !BLANK.test(p.items[k]!.str)).map((k) => p.items[k]!);
-  const size = Math.max(...first.map((t) => t.size)) * s;
-  const x = Math.min(...first.map((t) => t.x)) * s;
-  const w = Math.max(...first.map((t) => t.x + t.w)) * s - x;
+/** D28 : chaque ligne de la case, posée par RoomBoard (marge TABLE_PADDING, première ligne de base à haut de cadre +
+ *  CELL_TEXT_TOP × taille, lignes suivantes à TEXT_LINE_HEIGHT × taille, `ha` et `va` appliqués comme `cellTextFrame`),
+ *  reste à TABLE_FIDELITY × taille près (FIDELITY_MIN au moins) de sa place dans le PDF, en unités de page (échelle `s`).
+ *  `lines` : tronçons visibles par ligne, taille lue sur la première. */
+function faithful(lines: readonly (readonly PdfTextItem[])[], rect: Box, ha: "center" | "right" | undefined, va: "middle" | "bottom" | undefined, s: number): boolean {
+  const size = Math.max(...lines[0]!.map((t) => t.size)) * s;
   const [left, top, right, bottom] = rect.map((v) => v * s) as [number, number, number, number];
   const pad = TABLE_PADDING;
-  const wantX = ha === "right" ? right - pad - w : ha === "center" ? left + pad + (right - left - 2 * pad - w) / 2 : left + pad;
-  const free = Math.max(0, bottom - top - 2 * pad - lines.length * size * TEXT_LINE_HEIGHT);
-  const wantBase = top + pad + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
-  const tol = Math.max(FIDELITY_MIN, TABLE_FIDELITY * size);
-  return Math.abs(x - wantX) <= tol && Math.abs(first[0]!.baseline * s - wantBase) <= tol;
+  const step = size * TEXT_LINE_HEIGHT;
+  const free = Math.max(0, bottom - top - 2 * pad - lines.length * step);
+  const base = top + pad + (va === "middle" ? free / 2 : va === "bottom" ? free : 0) + CELL_TEXT_TOP * size;
+  const tol = tolOf(size);
+  return lines.every((ts, i) => {
+    const x = Math.min(...ts.map((t) => t.x)) * s;
+    const w = Math.max(...ts.map((t) => t.x + t.w)) * s - x;
+    const wantX = ha === "right" ? right - pad - w : ha === "center" ? left + pad + (right - left - 2 * pad - w) / 2 : left + pad;
+    return Math.abs(x - wantX) <= tol && Math.abs(ts[0]!.baseline * s - (base + i * step)) <= tol;
+  });
 }
 
 interface Found { readonly table: PdfTable; readonly units: readonly number[]; readonly items: readonly number[] }
 
 /** Une composante → tableau net, ou null (douteux : rien consommé). */
-function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], probe: PdfTablesProbe): Found | null {
+function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], itemLine: Int32Array, probe: PdfTablesProbe): Found | null {
   const segs = comp.map((i) => cand.segs[i]!);
   const xs = cluster(segs.filter((s) => !s.h).map((s) => s.pos));
   const ys = cluster(segs.filter((s) => s.h).map((s) => s.pos));
@@ -377,7 +428,8 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], p
     }
     if (t.angle !== 0) return null;
     const zr = zoneAt(slot(ys, cy), slot(xs, cx));
-    if (!blank && (t.x < xs[zr.c0]! - TABLE_TOL || t.x + t.w > xs[zr.c1 + 1]! + TABLE_TOL || t.baseline < ys[zr.r0]! || t.baseline > ys[zr.r1 + 1]! + TABLE_TOL)) return null;
+    // D6 : débordement ; en hauteur, ligne de base sous le bas et haut des lettres (base − CELL_TEXT_TOP × taille) sur le haut.
+    if (!blank && (t.x < xs[zr.c0]! - TABLE_TOL || t.x + t.w > xs[zr.c1 + 1]! + TABLE_TOL || t.baseline < ys[zr.r0]! || t.baseline > ys[zr.r1 + 1]! + TABLE_TOL || t.baseline - CELL_TEXT_TOP * t.size < ys[zr.r0]! - TABLE_TOL)) return null;
     const key = zr.r0 * nc + zr.c0;
     const list = byCell.get(key);
     if (list === undefined) byCell.set(key, [k]);
@@ -399,13 +451,27 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], p
     return [xs[zr.c0]!, ys[zr.r0]!, xs[zr.c1 + 1]!, ys[zr.r1 + 1]!];
   };
   const keys = [...new Set([...byCell.keys(), ...fill.keys()])].sort((a, b) => a - b);
-  const linesOf = new Map(
-    keys.map((key) => {
-      const its = new Set(byCell.get(key) ?? []);
-      probe.lineVisits += p.lines.length;
-      return [key, p.lines.map((l) => trim(l.items.filter((k) => its.has(k)))).filter((l) => l.length > 0)] as const;
-    }),
-  );
+  // D10 : chaque ligne de `p.lines` qui porte un tronçon du tableau est parcourue une fois et coupée par case ; les lignes
+  // d'une case gardent l'ordre de `p.lines`, les tronçons celui de leur ligne.
+  const cellOfItem = new Map<number, number>();
+  for (const [key, ks] of byCell) for (const k of ks) cellOfItem.set(k, key);
+  const linesOf = new Map<number, number[][]>(keys.map((key) => [key, []]));
+  const lineIds = [...new Set(taken.map((k) => itemLine[k]!))].filter((li) => li >= 0).sort((a, b) => a - b);
+  for (const li of lineIds) {
+    probe.lineVisits++;
+    const parts = new Map<number, number[]>();
+    for (const k of p.lines[li]!.items) {
+      const key = cellOfItem.get(k);
+      if (key === undefined) continue;
+      const part = parts.get(key);
+      if (part === undefined) parts.set(key, [k]);
+      else part.push(k);
+    }
+    for (const [key, part] of parts) {
+      const l = trim(part);
+      if (l.length > 0) linesOf.get(key)!.push(l);
+    }
+  }
   const boxes = new Map<number, Box>();
   for (const [key, ls] of linesOf) {
     const ts = ls.flat().filter(visible).map((k) => p.items[k]!);
@@ -423,11 +489,23 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], p
     let va: "middle" | "bottom" | undefined;
     if (tb !== undefined) {
       const rect = rectOf(key);
-      const h = alignOn(tb[0] - rect[0], rect[2] - tb[2], rect[2] - rect[0], medLeft);
-      const v = alignOn(tb[1] - rect[1], rect[3] - tb[3], rect[3] - rect[1], medTop);
+      const vis = ls.map((l) => l.filter(visible).map((k) => p.items[k]!)).filter((l) => l.length > 0);
+      const size = Math.max(...vis[0]!.map((t) => t.size)) * s;
+      const tol = tolOf(size);
+      // D12 : centre ou fin ne se lisent que là où la place que RoomBoard laisserait dépasse la tolérance de la garde ; en
+      // deçà, début, centre et fin tombent au même endroit et le début est gardé. En largeur, chaque ligne vote (une ligne
+      // presque pleine s'abstient, une ligne courte départage) ; votes partagés : début, et la garde tranche.
+      const votes = vis.flatMap((ts) => {
+        const x0 = Math.min(...ts.map((t) => t.x));
+        const x1 = Math.max(...ts.map((t) => t.x + t.w));
+        return (rect[2] - rect[0] - (x1 - x0)) * s - 2 * TABLE_PADDING > tol ? [alignOn(x0 - rect[0], rect[2] - x1, rect[2] - rect[0], medLeft)] : [];
+      });
+      const h = votes.length > 0 && votes.every((x) => x === votes[0]) ? (votes[0] ?? null) : null;
+      const freeV = (rect[3] - rect[1]) * s - 2 * TABLE_PADDING - vis.length * size * TEXT_LINE_HEIGHT;
+      const v = freeV > tol ? alignOn(tb[1] - rect[1], rect[3] - tb[3], rect[3] - rect[1], medTop) : null;
       ha = h === "center" ? "center" : h === "end" ? "right" : undefined;
       va = v === "center" ? "middle" : v === "end" ? "bottom" : undefined;
-      if (!faithful(p, ls.filter((l) => l.some(visible)), rect, ha, va, s)) return null;
+      if (!faithful(vis, rect, ha, va, s)) return null;
     }
     cells.push({ row: Math.floor(key / nc), col: key % nc, lines: ls, fill: fill.get(key) ?? null, ...(ha !== undefined ? { ha } : {}), ...(va !== undefined ? { va } : {}) });
   }
@@ -439,11 +517,13 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], p
 export function findPdfTables(p: PdfPageObjects, probe: PdfTablesProbe = { pairs: 0, lineVisits: 0 }): PdfTables {
   const cand = collect(p);
   if (cand.segs.length === 0 || cand.segs.length > MAX_TABLE_SEGMENTS) return NO_PDF_TABLES;
+  const itemLine = new Int32Array(p.items.length).fill(-1);
+  p.lines.forEach((l, li) => l.items.forEach((k) => (itemLine[k] = li)));
   const tables: PdfTable[] = [];
   const subpaths = new Map<number, Set<number>>();
   const items = new Set<number>();
   for (const comp of components(cand.segs, probe)) {
-    const f = tableOf(p, cand, comp, probe);
+    const f = tableOf(p, cand, comp, itemLine, probe);
     if (f === null) continue;
     tables.push(f.table);
     for (const k of f.units)
