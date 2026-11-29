@@ -4020,6 +4020,47 @@ mod tests {
         }
     }
 
+    /// OH46 (DA-1) : `script` lu en chaîne `"super"`/`"sub"`, `null` retire ; toute autre valeur (chaîne inconnue,
+    /// booléen) : `BadFormat`. Rangée entre `italic` et `size`, l'ordre d'une `BTreeMap` (celui de `wire_attrs`).
+    #[test]
+    fn read_patch_reads_script() {
+        assert_eq!(
+            read(vec![("script", Js::Str("super"))]),
+            Ok(vec![TextAttr::Script(Some(Script::Super))])
+        );
+        assert_eq!(
+            read(vec![("script", Js::Null)]),
+            Ok(vec![TextAttr::Script(None)])
+        );
+        assert_eq!(
+            read(vec![
+                ("size", Js::Num(72.0)),
+                ("script", Js::Str("sub")),
+                ("italic", Js::Bool(true)),
+            ]),
+            Ok(vec![
+                TextAttr::Italic(true),
+                TextAttr::Script(Some(Script::Sub)),
+                TextAttr::Size(Some(72.0))
+            ])
+        );
+        assert_eq!(
+            wire_attrs(patch(vec![
+                ("size", Some(WireValue::Number(72.0))),
+                ("script", Some(WireValue::Text("sub".into()))),
+                ("italic", Some(WireValue::Bool(true))),
+            ])),
+            read(vec![
+                ("size", Js::Num(72.0)),
+                ("script", Js::Str("sub")),
+                ("italic", Js::Bool(true)),
+            ])
+        );
+        for bad in [("script", Js::Str("haut")), ("script", Js::Bool(true))] {
+            assert_eq!(read(vec![bad]), Err(CommandError::BadFormat));
+        }
+    }
+
     fn patch(pairs: Vec<(&str, Option<WireValue>)>) -> BTreeMap<String, Option<WireValue>> {
         pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
     }

@@ -1011,7 +1011,7 @@ describe.skipIf(loaded === null)("contrat du vrai module wasm", () => {
 });
 
 const BAD_FORMAT =
-  "mise en forme invalide (attributs bold, italic, underline, color, size, font aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+  "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
 const plainSpan = (text: string): TextSpan => ({ text, attrs: {} });
 
 // Discrimine le patron écarté (T9) : un `as ElementView` ou un `text` recopié sans contrôle de `spans` laisserait passer
@@ -1031,6 +1031,15 @@ describe("contrat C7 : contrôle de forme des valeurs venues de Wasm", () => {
     const drifts: unknown[] = [[], "Le chat", [{ text: 1, attrs: {} }], [{ text: "a" }], [{ text: "a", attrs: { bold: false } }], [{ text: "a", attrs: { size: 0 } }], [{ text: "a", attrs: { color: 5 } }], [{ text: "a", attrs: { href: "x" } }]];
     for (const spans of drifts) expect(() => toElementView(withSpans(spans))).toThrow("ElementView invalide");
     expect(toElementView(withSpans([{ text: "a", attrs: { bold: undefined } }]))).toStrictEqual({ ...view, text: { ...view.text, content: "a", spans: [plainSpan("a")] } });
+  });
+
+  it("OH46 : toElementView accepte script super et sub, refuse \"haut\" et true", () => {
+    const view = (attrs: unknown) => ({
+      id: "t1", kind: "text", transform: [1, 0, 0, 1, 0, 0], style: { color: "#000000", width: 0 },
+      text: { content: "x2", size: 36, boxWidth: 600, boxHeight: 45, spans: [plainSpan("x"), { text: "2", attrs }] },
+    });
+    for (const script of ["super", "sub"]) expect(toElementView(view({ script }))).toEqual(view({ script }));
+    for (const script of ["haut", true]) expect(() => toElementView(view({ script }))).toThrow("ElementView invalide");
   });
 
   it("FormatText : clés undefined retirées, bornes hors u32 portées à u32::MAX, retour contrôlé par toChange", () => {
@@ -1119,6 +1128,25 @@ describe.each(factories)("contrat C7 : $name", ({ f }) => {
       expect(messageOf(() => fmt(d, id, 0, 1, { font: hex64 }))).toBe(BAD_FORMAT);
       expect(messageOf(() => fmt(d, id, 0, 1, { bold: "oui" } as unknown as TextAttrsPatch))).toBe(BAD_FORMAT);
     });
+    d.free();
+  });
+
+  it("OH46 : script super puis sub, exclusifs ; null retire ; \"haut\" et true : message BadFormat, aucune étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = text(d, p, "Le chat noir").ids[0] ?? "";
+    expect(fmt(d, id, 3, 4, { script: "super" }).ids).toEqual([id]);
+    expect(spans(d, id)).toEqual(chat({ script: "super" }));
+    fmt(d, id, 3, 4, { script: "sub" });
+    expect(spans(d, id)).toEqual(chat({ script: "sub" }));
+    unchanged(d, () => {
+      expect(messageOf(() => fmt(d, id, 3, 4, { script: "haut" } as unknown as TextAttrsPatch))).toBe(BAD_FORMAT);
+      expect(messageOf(() => fmt(d, id, 3, 4, { script: true } as unknown as TextAttrsPatch))).toBe(BAD_FORMAT);
+      fmt(d, id, 3, 4, { script: "sub" });
+    });
+    expect(spans(d, id)).toEqual(chat({ script: "sub" }));
+    fmt(d, id, 3, 4, { script: null });
+    expect(spans(d, id)).toEqual([plainSpan("Le chat noir")]);
     d.free();
   });
 
