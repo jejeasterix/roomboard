@@ -67,6 +67,12 @@ export interface PdfTables {
   readonly items: ReadonlySet<number>;
 }
 export const NO_PDF_TABLES: PdfTables = { tables: [], subpaths: new Map(), items: new Set() };
+/** Compteurs de travail, lus par les tests de coût (aucun seuil de temps) : paires de segments examinées, lignes de texte
+ *  parcourues pour ranger les tronçons. */
+export interface PdfTablesProbe {
+  pairs: number;
+  lineVisits: number;
+}
 
 type Box = readonly [x0: number, y0: number, x1: number, y1: number];
 type Edge = "covered" | "absent" | "ambiguous";
@@ -178,14 +184,18 @@ function unionFind(n: number): { root(i: number): number; join(a: number, b: num
 }
 
 /** Segments qui se touchent (2 pt près) : même axe et chevauchement, ou croisement d'un horizontal et d'un vertical. */
-function components(segs: readonly Seg[]): number[][] {
+function components(segs: readonly Seg[], probe: PdfTablesProbe): number[][] {
   const uf = unionFind(segs.length);
   const touch = (s: Seg, t: Seg): boolean => {
     if (s.h === t.h) return Math.abs(s.pos - t.pos) <= TABLE_TOL && s.a <= t.b + TABLE_TOL && t.a <= s.b + TABLE_TOL;
     const [h, v] = s.h ? [s, t] : [t, s];
     return v.pos >= h.a - TABLE_TOL && v.pos <= h.b + TABLE_TOL && h.pos >= v.a - TABLE_TOL && h.pos <= v.b + TABLE_TOL;
   };
-  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (touch(segs[i]!, segs[j]!)) uf.join(i, j);
+  for (let i = 0; i < segs.length; i++)
+    for (let j = i + 1; j < segs.length; j++) {
+      probe.pairs++;
+      if (touch(segs[i]!, segs[j]!)) uf.join(i, j);
+    }
   const groups = new Map<number, number[]>();
   for (let i = 0; i < segs.length; i++) {
     const r = uf.root(i);
@@ -292,7 +302,7 @@ function faithful(p: PdfPageObjects, lines: readonly (readonly number[])[], rect
 interface Found { readonly table: PdfTable; readonly units: readonly number[]; readonly items: readonly number[] }
 
 /** Une composante → tableau net, ou null (douteux : rien consommé). */
-function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[]): Found | null {
+function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], probe: PdfTablesProbe): Found | null {
   const segs = comp.map((i) => cand.segs[i]!);
   const xs = cluster(segs.filter((s) => !s.h).map((s) => s.pos));
   const ys = cluster(segs.filter((s) => s.h).map((s) => s.pos));
@@ -392,6 +402,7 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[]): 
   const linesOf = new Map(
     keys.map((key) => {
       const its = new Set(byCell.get(key) ?? []);
+      probe.lineVisits += p.lines.length;
       return [key, p.lines.map((l) => trim(l.items.filter((k) => its.has(k)))).filter((l) => l.length > 0)] as const;
     }),
   );
@@ -425,14 +436,14 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[]): 
 }
 
 /** Tableaux nets de la page et ce qu'ils consomment (DA1) ; aucun : `NO_PDF_TABLES`. */
-export function findPdfTables(p: PdfPageObjects): PdfTables {
+export function findPdfTables(p: PdfPageObjects, probe: PdfTablesProbe = { pairs: 0, lineVisits: 0 }): PdfTables {
   const cand = collect(p);
   if (cand.segs.length === 0 || cand.segs.length > MAX_TABLE_SEGMENTS) return NO_PDF_TABLES;
   const tables: PdfTable[] = [];
   const subpaths = new Map<number, Set<number>>();
   const items = new Set<number>();
-  for (const comp of components(cand.segs)) {
-    const f = tableOf(p, cand, comp);
+  for (const comp of components(cand.segs, probe)) {
+    const f = tableOf(p, cand, comp, probe);
     if (f === null) continue;
     tables.push(f.table);
     for (const k of f.units)

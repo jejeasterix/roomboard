@@ -205,6 +205,83 @@ describe("OH67 : reconnaissance des tableaux (D2 à D8, D10, D12, D13, D28)", ()
   it("CELL_TEXT_TOP reprend TEXT_TOP de pdf-board ; marge de case TABLE_PADDING = 8", () => {
     expect([CELL_TEXT_TOP, TABLE_PADDING]).toEqual([TEXT_TOP, 8]);
   });
+  it("relecture 1 : paragraphe aligné à gauche, première ligne presque pleine, seconde courte : début (ha absent), pas centré", () => {
+    const g = grid(72, 100, [120, 120, 120], [40, 24]);
+    const items = [word("x".repeat(19), g.xs[0]! + 3, g.ys[0]! + 12.12), word("court", g.xs[0]! + 3, g.ys[0]! + 27.12)];
+    const t = findPdfTables(page(items, g.paths)).tables[0]!;
+    expect(cellOf(t, 0, 0)?.ha).toBeUndefined();
+  });
+  it("relecture 1 : la garde contrôle chaque ligne : seconde ligne décalée de 30 pt dans une case alignée à gauche : douteux", () => {
+    const g = grid(72, 100, [120, 120, 120], [40, 24]);
+    none(page([word("Gauche", g.xs[0]! + 3, g.ys[0]! + 12.12), word("décalé", g.xs[0]! + 33, g.ys[0]! + 27.12)], g.paths));
+  });
+  it("relecture 1 : lignes de 20 pt où le texte remplit la hauteur (marges égales) : haut gardé, pas « milieu »", () => {
+    const g = grid(72, 100, [100, 100, 100], [20, 20]);
+    const t0 = inCell("Gaz", g.xs, g.ys, 0, 0);
+    const p = page([{ ...t0, y: g.ys[0]! + 3, h: 14 }], g.paths);
+    expect(cellOf(findPdfTables(p).tables[0]!, 0, 0)?.va).toBeUndefined();
+  });
+  it("relecture 2 : 4 990 segments isolés : au plus 2 paires examinées par segment, pas toutes les paires", () => {
+    const paths = Array.from({ length: 4990 }, (_, k) => {
+      const c = k % 50;
+      const r = Math.floor(k / 50);
+      const x = 10 + 11 * c;
+      const y = 10 + 7.5 * r;
+      return path([(c + r) % 2 === 0 ? seg(x, y, x + 5, y) : seg(x, y, x, y + 5)], { order: k });
+    });
+    const probe = { pairs: 0, lineVisits: 0 };
+    expect(findPdfTables(page([], paths), probe)).toEqual(NO_PDF_TABLES);
+    expect(probe.pairs).toBeLessThanOrEqual(2 * paths.length);
+  });
+  it("relecture 2 : 60 × 60 cases et 3 600 textes : chaque ligne de texte parcourue une fois, croisements comptés sans toutes les paires", () => {
+    const n = 60;
+    const xs = Array.from({ length: n + 1 }, (_, k) => 50 + 20 * k);
+    const paths = [...xs.map((y, k) => path([seg(50, y, 50 + 20 * n, y)], { order: k })), ...xs.map((x, k) => path([seg(x, 50, x, 50 + 20 * n)], { order: n + 1 + k }))];
+    const items: PdfTextItem[] = [];
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) items.push(inCell("a", xs, xs, r, c));
+    const p = page(items, paths, { w: 1500, h: 1500 });
+    const probe = { pairs: 0, lineVisits: 0 };
+    const f = findPdfTables(p, probe);
+    expect(f.tables).toHaveLength(1);
+    expect(f.tables[0]!.cells).toHaveLength(n * n);
+    expect(probe.lineVisits).toBeGreaterThan(0);
+    expect(probe.lineVisits).toBeLessThanOrEqual(2 * p.lines.length);
+    expect(probe.pairs).toBeGreaterThan(0);
+    expect(probe.pairs).toBeLessThanOrEqual(2 * (n + 1) * (n + 1));
+  });
+  it("relecture 3 (contre-épreuve) : le même jeu de traits, fermé, donne un tableau ; privé de son bord droit, aucun", () => {
+    const closed = grid(72, 100, [100, 100, 100], [24, 24, 24, 24]);
+    const open = grid(72, 100, [100, 100, 100], [24, 24, 24, 24], (axis, line) => axis === "v" && line === 3);
+    expect(findPdfTables(page([inCell("A", closed.xs, closed.ys, 0, 0)], closed.paths)).tables).toHaveLength(1);
+    none(page([inCell("A", open.xs, open.ys, 0, 0)], open.paths));
+  });
+  it("relecture 3 : blancs de pdf.js entre deux cases : retirés du texte de la case, consommés ; une case de blancs seuls n'est pas listée", () => {
+    const g = G();
+    const a = inCell("Gaz", g.xs, g.ys, 0, 0);
+    const gap = word(" ", a.x + a.w, a.baseline, { w: g.xs[1]! + 3 - (a.x + a.w) });
+    const b = inCell("Débit", g.xs, g.ys, 0, 1);
+    const lone = word(" ", g.xs[2]! + 30, g.ys[2]! + 12.12, { w: 20 });
+    const p = page([a, gap, b, lone], g.paths, { lines: [[0, 1, 2], [3]] });
+    const f = findPdfTables(p);
+    const t = f.tables[0]!;
+    expect([textOf(p, t, 0, 0), textOf(p, t, 0, 1)]).toEqual(["Gaz", "Débit"]);
+    expect(cellOf(t, 2, 2)).toBeUndefined();
+    expect([...f.items].sort((x, y) => x - y)).toEqual([0, 1, 2, 3]);
+  });
+  it("relecture 3 : texte invisible dans une case : ni rangé ni consommé, le tableau reste repris", () => {
+    const g = G();
+    const p = page([inCell("Gaz", g.xs, g.ys, 0, 0), inCell("caché", g.xs, g.ys, 1, 1, { invisible: true })], g.paths);
+    const f = findPdfTables(p);
+    expect(f.tables).toHaveLength(1);
+    expect(textOf(p, f.tables[0]!, 1, 1)).toBe("");
+    expect([...f.items]).toEqual([0]);
+  });
+  it("relecture 3 (D6) : haut des lettres (ligne de base − 0,76 × taille) au-dessus du bord de la case, garde de fidélité tenue : douteux ; 5 pt plus bas : tableau", () => {
+    const g = grid(72, 100, [100, 100, 100], [40, 40]);
+    const base = g.ys[1]! + TABLE_PADDING / (1920 / 612) + CELL_TEXT_TOP * 20 - 6;
+    none(page([word("Gaz", g.xs[0]! + 3, base, { size: 20 })], g.paths));
+    expect(findPdfTables(page([word("Gaz", g.xs[0]! + 3, base + 5, { size: 20 })], g.paths)).tables).toHaveLength(1);
+  });
 });
 
 /** Pages `nums` d'un PDF extraites par pdf.js réel (`extractPdfPage`). */
@@ -250,5 +327,10 @@ describe("OH67 : pdf.js réel sur pdfTableaux et pdfDiapos (D26)", () => {
   });
   it("lot A (D7) : tableaux p. 3 (fusions) reste en traits tant que les fusions ne sont pas lues", () => {
     none(tab[2]!);
+  });
+  it("relecture 1 : tableaux p. 5 (lignes de 20 pt, texte qui remplit la hauteur) : tableau repris, aucune case lue au milieu ni en bas", () => {
+    const f = findPdfTables(tab[4]!);
+    expect(f.tables).toHaveLength(1);
+    expect(f.tables[0]!.cells.filter((c) => c.va !== undefined).length).toBe(0);
   });
 });
