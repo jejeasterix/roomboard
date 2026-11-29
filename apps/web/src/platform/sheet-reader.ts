@@ -8,7 +8,7 @@
  * le `.roomboard` (HR6). Le Worker est créé par
  * l'amorce (`main.ts`, PC20) : aucun test ne résout `sheet-worker.ts` ni `src/wasm-formats/`.
  */
-import type { ImportedCellLook } from "../core/api";
+import { LOOK_COLOR_SET, LOOK_FLAGS, type ImportedCellLook } from "../core/api";
 import { validColor } from "../core/rich-text";
 import type { GridMerge, TableGrid } from "./html-table";
 import { runOnce, type WorkerLike } from "./one-shot-worker";
@@ -54,8 +54,7 @@ export interface SheetBinding {
   cut_sheets?(): boolean;
 }
 
-/** OG92 : bit de présence d'une couleur dans `looks` (`LOOK_COLOR_SET` de `roomboard-formats-wasm`). */
-export const LOOK_COLOR_SET = 0x0100_0000;
+export { LOOK_COLOR_SET };
 const hex = (v: number): string => `#${(v & 0xffffff).toString(16).padStart(6, "0")}`;
 
 /** Styles en quadruplets `[rang, drapeaux, fond, couleur]` (drapeaux de `LOOK_FLAGS`, `wasm-core.ts`). */
@@ -65,10 +64,10 @@ function looksOf(flat: Uint32Array): ImportedCellLook[] {
     const [at = 0, f = 0, fill = 0, color = 0] = [flat[i], flat[i + 1], flat[i + 2], flat[i + 3]];
     out.push({
       at,
-      ...(f & 1 ? { bold: true } : {}),
-      ...(f & 2 ? { italic: true } : {}),
-      ...(f & 4 ? { underline: true } : {}),
-      ...(f & 8 ? { ha: "center" as const } : f & 16 ? { ha: "right" as const } : {}),
+      ...(f & LOOK_FLAGS.bold ? { bold: true } : {}),
+      ...(f & LOOK_FLAGS.italic ? { italic: true } : {}),
+      ...(f & LOOK_FLAGS.underline ? { underline: true } : {}),
+      ...(f & LOOK_FLAGS.center ? { ha: "center" as const } : f & LOOK_FLAGS.right ? { ha: "right" as const } : {}),
       ...(fill & LOOK_COLOR_SET ? { fill: hex(fill) } : {}),
       ...(color & LOOK_COLOR_SET ? { color: hex(color) } : {}),
     });

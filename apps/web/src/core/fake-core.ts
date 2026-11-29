@@ -123,7 +123,7 @@ import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type L
 import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
 import { ARROWHEADS, END_ARROWHEAD_DEFAULT, FILL_STYLES, START_ARROWHEAD_DEFAULT, TEXT_ALIGNS, validLink as validLookLink } from "./look";
 import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, lineHeightKept, SPACE_MAX, spaceKept } from "./look";
-import { cleanPatch, editSpans, formatSpans, normalSpans, plainSpans, sameSpans, utf16Bounds, validColor, validPatch, validSpans } from "./rich-text";
+import { cleanPatch, editSpans, formatSpans, lookTextAttrs, normalSpans, plainSpans, sameSpans, utf16Bounds, validColor, validPatch, validSpans } from "./rich-text";
 import { applyMatrix, boxPolygon, composeMatrix, isClosedShape, isIdentity, isSegment, normalizeShape, shapePolygon, translateMatrix as translate } from "./shapes";
 import { ANCHOR_RATIOS, anchorPoint, BIND_RATIO_MAX, bindGap, invertMatrix, lineGeomOf, linePath, MAX_INNER_POINTS, type BindBox, type Outline } from "./shapes";
 import { displaySize, geometryOf, normalizeParams, paramsOf, readParams, sameParams } from "./image-params";
@@ -483,15 +483,6 @@ function validImportLooks(looks: readonly ImportedCellLook[], cells: number): bo
     seen.add(l.at);
     return ok;
   });
-}
-/** OG92 : attributs du texte entier d'une case importée (seuls ceux posés). */
-function lookAttrs(l: ImportedCellLook): TextAttrs {
-  return {
-    ...(l.bold === true ? { bold: true as const } : {}),
-    ...(l.italic === true ? { italic: true as const } : {}),
-    ...(l.underline === true ? { underline: true as const } : {}),
-    ...(l.color !== undefined ? { color: l.color } : {}),
-  };
 }
 
 const EMPTY_CELL: FakeCell = { text: "", spans: plainSpans(""), fill: null, shade: null, bg: null, span: null };
@@ -2619,7 +2610,7 @@ class FakeDocument implements CoreDocument {
             const look = looks.get(i);
             const painted = look !== undefined && (look.fill !== undefined || look.ha !== undefined);
             if (covered.has(i) || (text === "" && span === null && !painted)) return;
-            const attrs: TextAttrs = look === undefined ? {} : lookAttrs(look);
+            const attrs: TextAttrs = look === undefined ? {} : lookTextAttrs(look);
             const cell: FakeCell = {
               text,
               spans: text === "" || Object.keys(attrs).length === 0 ? plainSpans(text) : [{ text, attrs }],

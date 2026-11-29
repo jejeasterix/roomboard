@@ -2944,21 +2944,12 @@ impl StrokeBuilder {
     }
 }
 
-/// OG92 : drapeaux d'un style de case importé (`look_flags`, second nombre de chaque paire).
-pub mod look_flag_bits {
-    pub const BOLD: u32 = 1;
-    pub const ITALIC: u32 = 2;
-    pub const UNDERLINE: u32 = 4;
-    pub const CENTER: u32 = 8;
-    pub const RIGHT: u32 = 16;
-}
-
 /// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur]`) ; drapeau inconnu ou centré et à droite : `BadTable`.
 fn imported_looks(
     flags: &[u32],
     colors: &[String],
 ) -> Result<Vec<roomboard_core::table::ImportedCellLook>, CommandError> {
-    use look_flag_bits::*;
+    use roomboard_core::table::look_flag_bits::*;
     let some = |c: &String| (!c.is_empty()).then(|| c.clone());
     flags
         .as_chunks::<2>()
@@ -4668,7 +4659,7 @@ mod tests {
     /// OG92 : largeurs et styles de case à plat ; paires incomplètes ou drapeaux inconnus : `BadTable`.
     #[test]
     fn import_table_inner_reads_flat_widths_and_looks() {
-        use look_flag_bits::*;
+        use roomboard_core::table::look_flag_bits::*;
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
         let cells: Vec<String> = ["Titre", "", "a", "b"].map(String::from).to_vec();

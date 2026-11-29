@@ -77,6 +77,11 @@ export interface ImportedCellLook {
   readonly ha?: "center" | "right";
 }
 
+/** OG92 : drapeaux d'un style de case à plat (`look_flag_bits` de `roomboard-core`), et bit de présence d'une couleur
+ *  (`0x1RRGGBB`) des styles lus d'un classeur. */
+export const LOOK_FLAGS = Object.freeze({ bold: 1, italic: 2, underline: 4, center: 8, right: 16 });
+export const LOOK_COLOR_SET = 0x0100_0000;
+
 export type Command =
   | { readonly type: "AddPage"; readonly after: string | null; readonly mode?: PageLayout }
   | { readonly type: "RemovePage"; readonly page: string }

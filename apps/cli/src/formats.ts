@@ -89,7 +89,7 @@ const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
   ...each([".glb", ".gltf", ".obj", ".stl", ".ply"], lot4("model3d", "validé par three, sans instantané (cadre gris dans l'application, H40)")),
   ...each([".mtl", ".bin"], lot4("model3d-companion", "avec son modèle seulement")),
   [".zip", lot4("zip3d", "modèles 3D d'un ZIP, validés par three, sans instantané")],
-  ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs, fonds, gras, couleurs, fusions et largeurs de colonnes de chaque feuille, une page par feuille (20 au plus, OG92) ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
+  ...each(CLI_SHEET_EXTENSIONS, entry(1, null, "sheet", "valeurs, fonds, gras, couleurs, fusions et largeurs de colonnes de chaque feuille, une page par feuille (20 au plus, OG92) ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
   ...each(WORD_EXTENSIONS, lot4("office", OFFICE_CONVERTED, "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original (l'original n'est gardé qu'en mode page) ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut ; la CLI choisit un fichier Office par son extension : un PDF renommé .docx part à la conversion", "lecture seule")),
   ...each(OTHER_OFFICE, lot4("office", OFFICE_CONVERTED, "lecture seule")),
 ];

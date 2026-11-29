@@ -31,7 +31,7 @@ import type {
   TextSpan,
 } from "./api";
 import type { BindHit, BorderStyle, ImportedCellLook, LineBinding } from "./api";
-import { isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
+import { isCellLookShape, LOOK_FLAGS, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
 import { toLook, type Look } from "./look";
 import { isAssetId } from "./asset-store";
 import { cleanPatch } from "./rich-text";
@@ -122,8 +122,6 @@ function toSpans(v: unknown, content: string): TextSpan[] {
 
 /** Bornes de FormatText et rangs ou dimensions du tableau (C10a) : hors des u32, u32::MAX, que le cœur refuse. */
 const toU32 = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= 0xffffffff ? v : 0xffffffff);
-/** OG92 : drapeaux d'un style de case importé (miroir de `look_flag_bits`, `roomboard-wasm`). */
-export const LOOK_FLAGS = Object.freeze({ bold: 1, italic: 2, underline: 4, center: 8, right: 16 });
 const lookFlags = (l: ImportedCellLook): number =>
   (l.bold === true ? LOOK_FLAGS.bold : 0) | (l.italic === true ? LOOK_FLAGS.italic : 0) | (l.underline === true ? LOOK_FLAGS.underline : 0) |
   (l.ha === "center" ? LOOK_FLAGS.center : l.ha === "right" ? LOOK_FLAGS.right : 0);

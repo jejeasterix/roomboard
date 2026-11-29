@@ -106,12 +106,13 @@ export function isSheetName(name: string): boolean {
   return SHEET_EXTENSIONS.some((e) => hasExtension(name, e));
 }
 
-/** En-tête d'un fichier composé (CFB) : `.xls` (comme `.doc`, `.ppt`). */
-const CFB_HEAD: readonly number[] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+/** En-tête d'un fichier composé (CFB) : `.doc`, `.xls`, `.ppt` (U23) ; repris par le gestionnaire Office. */
+export const CFB_MAGIC: readonly number[] = Object.freeze([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+export const hasCfbMagic = (head: Uint8Array): boolean => head.length >= CFB_MAGIC.length && CFB_MAGIC.every((b, i) => head[i] === b);
 
 /** OG92 : nom de classeur ET en-tête attendu : CFB pour `.xls`, ZIP pour les autres. */
 export function isSheetFile(head: Uint8Array, name: string): boolean {
   if (!isSheetName(name)) return false;
-  if (hasExtension(name, ".xls")) return head.length >= CFB_HEAD.length && CFB_HEAD.every((b, i) => head[i] === b);
+  if (hasExtension(name, ".xls")) return hasCfbMagic(head);
   return hasZipMagic(head);
 }

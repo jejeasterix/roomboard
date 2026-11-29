@@ -18,7 +18,7 @@ import { BAMBOO_NOT_FLIPCHART, hasBambooMagic } from "./bamboo";
 import type { BoardSourceFormat } from "./board-reader";
 import { FLIPCHART_EXTENSION, IMPORT_EXTENSIONS, IWB_EXTENSION, NOTEBOOK_EXTENSION, OLF_EXTENSION, UBZ_EXTENSION, RBITEM_EXTENSION, RBPACK_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type Notify, type Point, type SaveTarget } from "./files";
 import type { TableGrid } from "./html-table";
-import { hasExtension, hasZipMagic, isSheetFile, isSheetName, SHEET_MAX_BYTES, type ImageTarget, type ImportHandler, type ImportOutcome } from "./import-handler";
+import { hasExtension, hasZipMagic, isSheetFile, SHEET_MAX_BYTES, type ImageTarget, type ImportHandler, type ImportOutcome } from "./import-handler";
 import { HEAD_BYTES, imageHandler, type ImageDecoder } from "./image-import";
 import { mediaHandler, probeMedia, unsupportedMediaHandler, type LinkedMedia, type MediaHandlerDeps, type MediaProbe } from "./media-import";
 import { companionHandler, model3dHandler, zip3dHandler, type Model3dDeps, type Model3dShared } from "./model3d-handlers";
@@ -28,7 +28,7 @@ import { insertWorkbook } from "./table-insert";
 import { officeHandler, officeNoConverterHandler, officeSheetNoConverterHandler, officeWebHandler, type OfficeOpenFile } from "./office-import";
 
 /** Contrat d'un gestionnaire et aides sans registre : `import-handler.ts` (OF13, D5), réexportés ici pour leurs importeurs. */
-export { hasExtension, hasZipMagic, isSheetFile, isSheetName, SHEET_EXTENSIONS, SHEET_MAX_BYTES, ZIP_MAGIC, type ImageTarget, type ImportContext, type ImportHandler, type ImportOutcome, type StageRect } from "./import-handler";
+export { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, ZIP_MAGIC, type ImageTarget, type ImportContext, type ImportHandler, type ImportOutcome, type StageRect } from "./import-handler";
 
 export const LATER_FORMAT_MESSAGE = "format pris en charge dans une prochaine version";
 /** Limite des hôtes web (R15) ; la coque n'en a pas. */

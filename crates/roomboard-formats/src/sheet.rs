@@ -274,7 +274,7 @@ fn with_general(look: Option<Look>, general: bool, v: &DataRef<'_>) -> Option<Lo
     })
 }
 
-/// Case reçue : rang depuis la première ligne gardée, colonne absolue, texte (vide : case seulement stylée), style.
+/// Texte reçu : rang depuis la première ligne gardée, colonne absolue, texte, style.
 struct Kept {
     off: u32,
     col: u32,
@@ -377,9 +377,9 @@ impl Acc {
         let (Some(r0), Some(c0)) = (self.first_row, self.win_min) else {
             return Err(SheetError::Empty);
         };
-        let values = || self.kept.iter().filter(|k| !k.text.is_empty());
-        let rows = values().map(|k| k.off).max().unwrap_or(0) + 1;
-        let cols = values().map(|k| k.col - c0).max().unwrap_or(0) + 1;
+        // `kept` ne porte que des textes, tous dans la fenêtre : le rectangle est leur boîte.
+        let rows = self.kept.iter().map(|k| k.off).max().unwrap_or(0) + 1;
+        let cols = self.kept.iter().map(|k| k.col - c0).max().unwrap_or(0) + 1;
         let mut cells = vec![String::new(); (rows * cols) as usize];
         let mut looks: std::collections::BTreeMap<u32, Look> = std::collections::BTreeMap::new();
         for &(r, c, look) in &self.styled {
@@ -388,13 +388,8 @@ impl Acc {
             }
         }
         for k in self.kept {
-            if k.off >= rows || k.col - c0 >= cols {
-                continue;
-            }
             let at = k.off * cols + (k.col - c0);
-            if !k.text.is_empty() {
-                cells[at as usize] = k.text;
-            }
+            cells[at as usize] = k.text;
             // La case du texte décide de son style (une case vide stylée au même rang ne vient que d'un fichier faux).
             match k.look {
                 Some(l) => looks.insert(at, l),
@@ -594,12 +589,11 @@ fn read_xls(bytes: &[u8]) -> Result<Book, SheetError> {
 /// répétition en mémoire (jusqu'à 100 M de cases), un fichier de quelques octets pourrait y réserver des Go.
 pub const MAX_ODS_CELLS: u64 = 4_000_000;
 
-/// Garde d'un `.ods` (OG92) : garde ZIP, puis `content.xml` lu en flux, sans rien garder : somme, pour chaque case
+/// Garde d'un `.ods` (OG92), après la garde ZIP de `read_book` : `content.xml` lu en flux, sans rien garder : somme, pour chaque case
 /// valuée (`office:value-type`), de ses répétitions de colonne × celles de sa ligne ; au-delà de `MAX_ODS_CELLS`,
 /// `TooBig`. Les répétitions de cases vides (fin de feuille d'un tableur) ne comptent pas.
 fn ods_guard(bytes: &[u8]) -> Result<(), SheetError> {
     use quick_xml::events::Event;
-    guard(bytes)?;
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(unreadable)?;
     let part = zip.by_name("content.xml").map_err(unreadable)?;
     let mut reader = quick_xml::Reader::from_reader(std::io::BufReader::new(part));
@@ -681,8 +675,9 @@ pub fn read_book(bytes: &[u8]) -> Result<Book, SheetError> {
     read_xlsx(bytes)
 }
 
-/// Première feuille visible (à défaut la première) en valeurs (F23) : la première de `read_book`.
-pub fn read_first_sheet(bytes: &[u8]) -> Result<Sheet, SheetError> {
+/// Première feuille gardée de `read_book` (essais).
+#[cfg(test)]
+fn read_first_sheet(bytes: &[u8]) -> Result<Sheet, SheetError> {
     read_book(bytes).map(|b| b.sheets.into_iter().next().expect("au moins une feuille"))
 }
 

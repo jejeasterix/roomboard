@@ -8,13 +8,13 @@
  */
 import type { Matrix, TableData, TextAttrs } from "../core/api";
 import { TABLE_MAX_LINES } from "../core/api";
-import { plainSpans } from "../core/rich-text";
-import { PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
+import { lookTextAttrs, plainSpans } from "../core/rich-text";
+import { PAGE_WIDTH } from "../engine/page";
 import { rowHeightsFor, TABLE_COL_WIDTH, TABLE_ROW_HEIGHT } from "../engine/table-geom";
 import type { Measure } from "../engine/text-layout";
 import type { Point } from "./files";
 import type { TableGrid } from "./html-table";
-import { anchorOf, placement, visibleOf, type ImageTarget } from "./image-import";
+import { anchorOf, DEFAULT_FRAME, placement, visibleOf, type ImageTarget } from "./image-import";
 
 export const TABLE_TAB_CLOSED = "onglet fermé pendant l'import, tableau non inséré";
 export const CUT_CELLS_MESSAGE = "texte coupé à 2 000 caractères dans certaines cellules";
@@ -36,14 +36,9 @@ export function colWidthsOf(grid: TableGrid): number[] | undefined {
   return grid.widths.map((px) => Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, px * PX_TO_WIDTH)));
 }
 
-/** Attributs du texte d'une case stylée (gras, italique, souligné, couleur), pour la mesure. */
+/** Attributs du texte des cases stylées, pour la mesure. */
 function attrsAt(grid: TableGrid): Map<number, TextAttrs> {
-  const out = new Map<number, TextAttrs>();
-  for (const l of grid.looks ?? []) {
-    const a: TextAttrs = { ...(l.bold === true ? { bold: true } : {}), ...(l.italic === true ? { italic: true } : {}), ...(l.underline === true ? { underline: true } : {}) };
-    if (Object.keys(a).length > 0) out.set(l.at, a);
-  }
-  return out;
+  return new Map((grid.looks ?? []).map((l) => [l.at, lookTextAttrs(l)] as const).filter(([, a]) => Object.keys(a).length > 0));
 }
 
 /** Vue provisoire de la grille pour la mesure (ids `r<i>`, `c<j>`) ; textes vides et couverts écartés. */
@@ -142,8 +137,7 @@ export async function insertWorkbook(
     await notify(`${name} : ${FIRST_SHEET_ONLY_MESSAGE}`);
     return first;
   }
-  const f = target.frame?.() ?? null;
-  const frame = f ?? { x0: 0, y0: 0, x1: PAGE_WIDTH, y1: PAGE_HEIGHT };
+  const frame = target.frame?.() ?? DEFAULT_FRAME;
   const center: readonly [number, number] = [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2];
   const room = { w: frame.x1 - frame.x0, h: frame.y1 - frame.y0 };
   let page = target.page();

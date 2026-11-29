@@ -514,18 +514,20 @@ impl SheetReader {
     /// OG92 : styles en quadruplets `[rang, drapeaux, fond, couleur]` ; drapeaux : 1 gras, 2 italique, 4 souligné,
     /// 8 centré, 16 à droite (ceux d'`ImportTable`) ; couleurs `LOOK_COLOR_SET | 0xRRGGBB`, 0 : aucune.
     pub fn looks(&self) -> Vec<u32> {
+        use roomboard_core::table::look_flag_bits::*;
         use roomboard_formats::sheet::{ALIGN_CENTER, ALIGN_RIGHT};
         let color = |c: Option<u32>| c.map_or(0, |v| LOOK_COLOR_SET | v);
+        let bit = |on: bool, b: u32| if on { b } else { 0 };
         self.sheet()
             .looks
             .iter()
             .flat_map(|l| {
                 let k = l.look;
-                let flags = u32::from(k.bold)
-                    | (u32::from(k.italic) << 1)
-                    | (u32::from(k.underline) << 2)
-                    | if k.align == ALIGN_CENTER { 8 } else { 0 }
-                    | if k.align == ALIGN_RIGHT { 16 } else { 0 };
+                let flags = bit(k.bold, BOLD)
+                    | bit(k.italic, ITALIC)
+                    | bit(k.underline, UNDERLINE)
+                    | bit(k.align == ALIGN_CENTER, CENTER)
+                    | bit(k.align == ALIGN_RIGHT, RIGHT);
                 [l.at, flags, color(k.fill), color(k.color)]
             })
             .collect()
@@ -735,9 +737,13 @@ mod tests {
         ))
         .expect("xls");
         assert_eq!(
-            (x.count(), x.looks().len(), x.cells()[0].clone()),
-            (2, 0, "Relevé de notes".to_string())
+            (x.count(), x.cells()[0].clone()),
+            (2, "Relevé de notes".to_string())
         );
+        // En valeurs : seuls les alignements « Standard » des nombres (à droite), ni fond ni gras.
+        assert!(x.looks().as_chunks::<4>().0.iter().all(|[_, f, fill, _]| *f
+            == roomboard_core::table::look_flag_bits::RIGHT
+            && *fill == 0));
     }
 
     /// OG23 (T10) : 3 × 1 blanc, rouge, blanc ; départ (2, 0) : seul le pixel de droite s'efface.

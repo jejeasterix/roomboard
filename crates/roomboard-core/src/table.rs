@@ -506,6 +506,15 @@ impl ImportedCellLook {
     }
 }
 
+/// OG92 : drapeaux d'un style de case à plat, entre le lecteur de classeur, la page et le cœur (liaisons Wasm).
+pub mod look_flag_bits {
+    pub const BOLD: u32 = 1;
+    pub const ITALIC: u32 = 2;
+    pub const UNDERLINE: u32 = 4;
+    pub const CENTER: u32 = 8;
+    pub const RIGHT: u32 = 16;
+}
+
 /// Styles d'un import (OG92) : chacun valide, un seul par case.
 fn looks_ok(looks: &[ImportedCellLook], cells: usize) -> bool {
     let mut seen = HashSet::new();
