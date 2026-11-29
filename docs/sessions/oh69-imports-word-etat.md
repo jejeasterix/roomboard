@@ -3,11 +3,11 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Dans la coque, un document Word (DOCX, DOC, ODT) importé arrive en textes et images modifiables, avec le fond figé en repli, sans rien changer sur le web.
-Avancement : 10/15 tâches terminées
-Étage : 3 (tour 2) — depuis 2026-11-29 12:35
+Avancement : 16/17 tâches terminées
+Étage : 4 — depuis 2026-11-29 14:20
 Lot : —
 Tâche : —
-Questions à Jérôme : —
+Questions à Jérôme : Q2 (arrêter le Writer resté de l'essai coque, PID 3920332 ; id vm-oh69-roomboard-word-8e55e4d2a3)
 Worktree : /home/adminjd/.cache/tmp/oh69-clone (clone, demandé par le brief)   Branche : feat/oh69-imports-word   Base : origin/main @ 5d664c32
 Branche principale locale au lancement : 6224b009 (dossier principal ; origin/main 5d664c32)
 Cadrage : docs/plans/oh69-imports-word-cadrage.md   Plan(s) : docs/plans/oh69-imports-word-PLAN.md
@@ -33,10 +33,12 @@ Exécution séquentielle dans le clone (partagé). Table complète : tête du pl
 | T8 | boîte et pont | implementeur-tdd | terminée | 1/3 | 490400b5 |
 | T9 | espace de travail, fiches | implementeur-tdd | terminée (essai OH69 par défaut : OK) | 1/3 | 6d872af1 |
 | T10 | CLI | implementeur-tdd | terminée | 1/3 | 32bea6f3 |
-| T11 | mesure après, captures | implementeur-tdd | à faire | 0/3 | — |
-| T12 | coque sous Broadway | général | essai 1 : écart (Importer → not-granted ; SIGSEGV capture.rs sous Broadway) | 1/3 | — |
-| T15 | convert_office accorde un chemin choisi (patron link_media) ; capture.rs XCloseDisplay(NULL) | implementeur-tdd | à faire | 0/3 | — |
-| T13 | tailles Wasm | orchestrateur | à faire | 0/3 | — |
+| T11 | mesure après, captures | implementeur-tdd | terminée (SSIM après 0,992 ×3 ; avant rejoué sur base intégrée) | 2/3 | 2b5a402c |
+| T12 | coque sous Broadway | général | terminée : essai 2 réussi (docx, doc, odt modifiables ; garder la page ; Writer lancé) | 2/3 | e30dd617 |
+| T15 | convert_office accorde un chemin choisi (patron link_media) ; capture.rs XCloseDisplay(NULL) | implementeur-tdd | terminée | 1/3 | fb63efbc |
+| T13 | tailles Wasm | orchestrateur (écrit par T16) | terminée : 1 481 302 / 2 810 364 o, crates Wasm intactes | 1/3 | 3f61b71c |
+| T16 | correctifs double relecture (1 major + mineurs) | implementeur-tdd | terminée | 1/3 | 3f61b71c |
+| T17 | simplification du lot (7 retouches) | implementeur-tdd | terminée, tests inchangés | 1/1 | 15f0e882 |
 | T14 | verifier.sh --e2e final | orchestrateur | à faire | 0/3 | — |
 
 ## Terminé quand
@@ -50,6 +52,8 @@ ouvertes : — · passées : Q1 tranchée par Jérôme (« Je suis ta recommanda
 S1 .docx modifiable (boîte, titre réécrit, image déplacée, enregistrer, rouvrir) · S2 trois formats mesurés (SSIM ≥ 0,76, éléments, temps, Wasm) · S3 garder la page ou annuler · S4 repli fond figé, .pptx inchangé, PDF nommé .docx garde le titre PDF · S5 web et CLI inchangés par défaut, e2e OK
 
 ## Pièges trouvés
+- Intégration de main (ab76db46) : main a sorti ssimOf dans commun.mjs en parallèle ; ssim.mjs retiré. OH29 a retiré `decode` d'EditablePdfDeps (test T7 adapté, e36e0897).
+- Writer lancé par « Modifier dans l'application d'origine » sous Broadway (PID 3920310, 3920332) : détaché par la coque, garde-arret refuse de l'arrêter.
 - Coque réelle : « Importer » d'un fichier Office rend not-granted (convert_office n'accorde pas le chemin choisi dans la boîte ; link_media le fait, main.rs:87). Antérieur au chantier ; C16 n'était essayé que par dépôt.
 - Coque sous Broadway : SIGSEGV au démarrage, capture.rs:364 `then_some(Conn{x,d})` construit Conn même si XOpenDisplay rend NULL, puis XCloseDisplay(NULL).
 - poi-bug65649.docx n'est pas figé : 178 pages, l'essai dépasse 10 min ; CLI --pdf editable : 28,8 s, 452 Mo.
