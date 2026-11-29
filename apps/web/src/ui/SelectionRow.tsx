@@ -26,6 +26,8 @@ const DISABLED: Readonly<Record<SelectionAction, (v: ToolbarView) => boolean>> =
   copy: (v) => (v.selection?.length ?? 0) === 0,
   export: (v) => (v.selection?.length ?? 0) === 0,
   paste: (v) => v.canPaste !== true,
+  mirror: (v) => v.mirrorable !== true,
+  hide: (v) => v.hideable !== true,
 };
 
 export function selectionDisabled(a: SelectionAction, v: ToolbarView): boolean {
@@ -51,6 +53,29 @@ export function SelectionRow(props: { view: Accessor<ToolbarView>; host: Toolbar
           </button>
         )}
       </For>
+      <button
+        type="button"
+        class="rb-target"
+        data-selection-action="mirror"
+        aria-pressed={props.view().mirroring === true}
+        disabled={selectionDisabled("mirror", props.view())}
+        title={selectionDisabled("mirror", props.view()) ? "Choisissez un dessin et affichez une grille." : undefined}
+        onClick={() => props.host.selection("mirror")}
+      >
+        <Icon name="flip-horizontal" />
+        Symétrique
+      </button>
+      <button
+        type="button"
+        class="rb-target"
+        data-selection-action="hide"
+        disabled={selectionDisabled("hide", props.view())}
+        title={selectionDisabled("hide", props.view()) ? "Cacher ne marche pas sur un tableau, un son, une vidéo ou un modèle 3D." : undefined}
+        onClick={() => props.host.selection("hide")}
+      >
+        <Icon name={props.view().selectionHidden === true ? "eye" : "eye-off"} />
+        {props.view().selectionHidden === true ? "Montrer" : "Cacher"}
+      </button>
       <button type="button" data-selection-action="image" disabled={!props.view().selectionImage} onClick={() => props.host.imagePanel()}>
         Image
       </button>

@@ -44,6 +44,11 @@ export interface ToolbarView {
   readonly canPaste?: boolean;
   /** C5 (I25) : id de l'image sélectionnée seule ; absent ou null : aucune (bouton « Image » grisé). */
   readonly selectionImage?: string | null;
+  /** OG73 (D24, D26, D23) : « Symétrique » permis ; « Cacher » permis ; tout est caché (« Montrer ») ; mode Axe ouvert. */
+  readonly mirrorable?: boolean;
+  readonly hideable?: boolean;
+  readonly selectionHidden?: boolean;
+  readonly mirroring?: boolean;
   /** C6b (B10) : tolérance du pot sur une image, 0 à 100 ; absente : 5 (défaut du moteur). */
   readonly fillTolerance?: number;
   /** C11a (P6, P8, P15) : absent (tests, coque sans annotation) : tableau. */
