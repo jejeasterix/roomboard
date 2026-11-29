@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { INSTRUMENT_GESTURES, SHORTCUTS } from "./shortcuts";
+import { INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -21,8 +21,8 @@ describe("HelpPanel", () => {
     const rows = [...container.querySelectorAll("[data-shortcut-id]")].map((r) => r.getAttribute("data-shortcut-id"));
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
-    // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table.
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments"]);
+    // OH45 (#31), OH14 (#30) : les sections de gestes suivent les groupes de la table.
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Le temps"]);
   });
   it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -37,6 +37,16 @@ describe("HelpPanel", () => {
       expect(li.textContent).toContain(label);
       expect(li.querySelector("kbd")!.textContent).toBe(letter);
     }
+  });
+  it("OH14 (#30) : section « Minuteur, chronomètre et horloge » : une ligne par geste, doigt puis clavier", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const group = document.querySelector("[data-group='Le temps']")!;
+    expect(group.querySelector("h3")!.textContent).toBe("Minuteur, chronomètre et horloge");
+    expect(group.querySelectorAll("[data-gesture-id]")).toHaveLength(TIME_GESTURES.length);
+    const lap = group.querySelector("[data-gesture-id='time-lap']")!;
+    expect(lap.textContent).toContain("Tour");
+    expect(lap.querySelector("kbd")!.textContent).toBe("T");
+    expect(group.querySelector("[data-gesture-id='time-leave'] kbd")!.textContent).toBe("Échap");
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
     const close = vi.fn();

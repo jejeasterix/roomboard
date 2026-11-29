@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -151,6 +151,17 @@ describe("shortcuts", () => {
     expect(macKeys("Ctrl+← →", true)).toBe("⌘← →");
     expect(macKeys("Ctrl+← →", false)).toBe("Ctrl+← →");
     expect(shortcutText("compass", false)).toBe("C");
+  });
+  it("OH14 (#30) : table des gestes du temps : chaque geste a son doigt et sa touche, aucune touche globale", () => {
+    expect(TIME_GESTURES.map((g) => g.label)).toEqual(["Ouvrir", "Choisir la fenêtre", "Durée", "Démarrer", "Pause ou reprise", "Remettre à zéro", "Tour", "Avancer ou reculer l'horloge", "Heure au hasard", "Fin du minuteur", "Déplacer la fenêtre", "Agrandir la fenêtre", "Rendre la main à la page", "Fermer"]);
+    expect(new Set(TIME_GESTURES.map((g) => g.id)).size).toBe(TIME_GESTURES.length);
+    for (const g of TIME_GESTURES) {
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    const instrumentIds = new Set(INSTRUMENT_GESTURES.map((g) => g.id));
+    expect(TIME_GESTURES.some((g) => instrumentIds.has(g.id))).toBe(false);
+    expect(SHORTCUTS.some((s) => /minuteur|chronom|horloge/i.test(s.label))).toBe(false);
   });
   it("ids uniques", () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
