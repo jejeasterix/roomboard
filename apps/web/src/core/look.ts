@@ -80,6 +80,13 @@ export const lineHeightKept = (v: unknown): number | undefined =>
 /** Espace gardé (`Look::sanitized`) : nombre fini de ]0 ; 10] ; sinon undefined. */
 export const spaceKept = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) && v > 0 && v <= SPACE_MAX ? v : undefined;
+/** Interligne et espaces gardés d'une source (`lineHeightKept`, `spaceKept`) : seuls les champs gardés sont présents. */
+function spacingKept(src: { readonly lineHeight?: unknown; readonly spaceBefore?: unknown; readonly spaceAfter?: unknown }): Pick<Look, "lineHeight" | "spaceBefore" | "spaceAfter"> {
+  const lineHeight = lineHeightKept(src.lineHeight);
+  const spaceBefore = spaceKept(src.spaceBefore);
+  const spaceAfter = spaceKept(src.spaceAfter);
+  return { ...(lineHeight !== undefined ? { lineHeight } : {}), ...(spaceBefore !== undefined ? { spaceBefore } : {}), ...(spaceAfter !== undefined ? { spaceAfter } : {}) };
+}
 /** OG23 : pression d'un trait ; seule `constant` est écrite (`VARIABILITY_CONSTANT` du cœur). */
 export type Variability = "variable" | "constant";
 export const VARIABILITY_CONSTANT = "constant";
@@ -126,12 +133,7 @@ export function toLook(v: unknown): Look | undefined {
   if (end !== undefined && end !== END_ARROWHEAD_DEFAULT) out.endArrowhead = end as Arrowhead;
   const align = str("textAlign", TEXT_ALIGNS);
   if (align !== undefined) out.textAlign = align as "center" | "right" | "justify";
-  const lh = lineHeightKept(v["lineHeight"]);
-  if (lh !== undefined) out.lineHeight = lh;
-  const before = spaceKept(v["spaceBefore"]);
-  if (before !== undefined) out.spaceBefore = before;
-  const after = spaceKept(v["spaceAfter"]);
-  if (after !== undefined) out.spaceAfter = after;
+  Object.assign(out, spacingKept(v));
   const link = v["link"];
   if (typeof link === "string" && validLink(link)) out.link = link;
   if (v["variability"] === VARIABILITY_CONSTANT) out.variability = VARIABILITY_CONSTANT;
@@ -175,12 +177,7 @@ export function lookFrom(
   if (s.variability === VARIABILITY_CONSTANT) out.variability = VARIABILITY_CONSTANT;
   if (s.elbowed === true) out.elbowed = true;
   // OG91 : neutres (1,25 ; 0) et hors domaine = rien écrit.
-  const lh = lineHeightKept(s.lineHeight);
-  if (lh !== undefined) out.lineHeight = lh;
-  const before = spaceKept(s.spaceBefore);
-  if (before !== undefined) out.spaceBefore = before;
-  const after = spaceKept(s.spaceAfter);
-  if (after !== undefined) out.spaceAfter = after;
+  Object.assign(out, spacingKept(s));
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
