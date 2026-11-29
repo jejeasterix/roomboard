@@ -24,7 +24,7 @@ export interface TextStyle {
   /** OG11 : transparence du style courant (0..100) pour une boîte neuve ; absente : opaque. */
   readonly opacity?: number;
   /** T28 : alignement du style courant ; absent ou `left` : rien écrit. */
-  readonly textAlign?: "left" | "center" | "right";
+  readonly textAlign?: TextAlign;
   /** T31 : police du style courant (absente : la normale) ; portée par les segments d'une boîte neuve. */
   readonly font?: string;
 }

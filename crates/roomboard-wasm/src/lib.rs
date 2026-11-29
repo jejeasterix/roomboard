@@ -10,7 +10,9 @@ use roomboard_core::asset::AssetRef;
 use roomboard_core::capabilities::{capabilities as core_capabilities, Platform};
 use roomboard_core::commands::{BackdropInput, Change, Command, CommandError, EraseMode};
 use roomboard_core::document::Document as CoreDocument;
-use roomboard_core::element::{Look, PageLayout, StrokeStyle, Transform};
+use roomboard_core::element::{
+    Look, PageLayout, StrokeStyle, Transform, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, SPACE_MAX,
+};
 use roomboard_core::fill::FillTarget;
 use roomboard_core::format::{self, FormatError, Parts, SaveMeta};
 use roomboard_core::grid::{GridInput, GridLevelView, GridLines};
@@ -102,6 +104,16 @@ fn small_int(v: Option<f64>, max: f64) -> Result<Option<f64>, CommandError> {
     }
 }
 
+/// OG91 (D10) : nombre facultatif fini de `[lo, hi]` ; absent : `None` ; sinon `BadStyle`. Contrôle explicite de la
+/// création (`set_text`) : le cœur assainit en silence ce que `look_of` ne connaît pas.
+fn ranged(v: Option<f64>, lo: f64, hi: f64) -> Result<Option<f64>, CommandError> {
+    match v {
+        None => Ok(None),
+        Some(x) if x.is_finite() && (lo..=hi).contains(&x) => Ok(Some(x)),
+        Some(_) => Err(CommandError::BadStyle),
+    }
+}
+
 /// Tracé : entier de 0..=2.
 fn roughness_arg(v: Option<f64>) -> Result<Option<u8>, CommandError> {
     Ok(small_int(v, 2.0)?.map(|x| x as u8))
@@ -140,6 +152,9 @@ fn look_of(
         variability,
         drag_copy: None,
         elbowed: None,
+        line_height: None,
+        space_before: None,
+        space_after: None,
     })
 }
 
@@ -1614,6 +1629,12 @@ impl Document {
         drag_copy: Option<bool>,
         elbowed_set: bool,
         elbowed: Option<bool>,
+        line_height_set: bool,
+        line_height: Option<f64>,
+        space_before_set: bool,
+        space_before: Option<f64>,
+        space_after_set: bool,
+        space_after: Option<f64>,
     ) -> Result<JsValue, JsError> {
         let patch = StylePatch {
             color,
@@ -1631,6 +1652,10 @@ impl Document {
             variability: variability_set.then_some(variability),
             drag_copy,
             elbowed: elbowed_set.then_some(elbowed),
+            // OG91 : domaines contrôlés par `StylePatch::validate`, comme l'opacité.
+            line_height: line_height_set.then_some(line_height),
+            space_before: space_before_set.then_some(space_before),
+            space_after: space_after_set.then_some(space_after),
         };
         change_js(self.set_style_inner(ids, patch))
     }
@@ -1661,6 +1686,9 @@ impl Document {
         text_align: Option<String>,
         link: Option<String>,
         variability: Option<String>,
+        line_height: Option<f64>,
+        space_before: Option<f64>,
+        space_after: Option<f64>,
     ) -> Result<JsValue, JsError> {
         let named = [
             fill_style,
@@ -1670,8 +1698,13 @@ impl Document {
             link,
             variability,
         ];
-        let look =
+        let mut look =
             look_of(stroke_style, roughness, seed, roundness, opacity, named).map_err(cmd_err)?;
+        // OG91 (D10) : patron d'`elbowed` ; hors domaine, « style invalide » avant toute écriture.
+        look.line_height =
+            ranged(line_height, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX).map_err(cmd_err)?;
+        look.space_before = ranged(space_before, 0.0, SPACE_MAX).map_err(cmd_err)?;
+        look.space_after = ranged(space_after, 0.0, SPACE_MAX).map_err(cmd_err)?;
         let spans = spans_arg(spans).map_err(cmd_err)?;
         change_js(self.set_text_inner(
             page,

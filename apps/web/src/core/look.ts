@@ -5,7 +5,8 @@ export type Roundness = "sharp" | "round";
 /** Lot 2 (T12) : remplissage ; le plein est le neutre. */
 export type FillKind = "solid" | "hachure" | "cross-hatch";
 export type Arrowhead = "none" | "arrow" | "triangle" | "triangle_outline" | "bar" | "circle" | "circle_outline" | "diamond" | "diamond_outline";
-export type TextAlign = "left" | "center" | "right";
+/** OG91 (D6) : `justify` admis ; la gauche est le neutre. */
+export type TextAlign = "left" | "center" | "right" | "justify";
 /** Vue du cœur (champs absents = neutres), noms d'Excalidraw. */
 export interface Look {
   readonly strokeStyle?: "dashed" | "dotted";
@@ -18,7 +19,13 @@ export interface Look {
   readonly startArrowhead?: Arrowhead;
   /** Absent = `arrow` (le défaut n'est jamais écrit). */
   readonly endArrowhead?: Arrowhead;
-  readonly textAlign?: "center" | "right";
+  readonly textAlign?: "center" | "right" | "justify";
+  /** OG91 (D3) : interligne, multiple de la plus grande taille de la ligne ; absent = 1,25, le neutre (jamais écrit). */
+  readonly lineHeight?: number;
+  /** OG91 (D3) : espace avant le paragraphe, multiple de la taille du texte ; absent = 0, le neutre. */
+  readonly spaceBefore?: number;
+  /** OG91 (D3) : espace après le paragraphe, multiple de la taille du texte ; absent = 0, le neutre. */
+  readonly spaceAfter?: number;
   /** `http://`, `https://` ou `mailto:` (`validLink`). */
   readonly link?: string;
   /** OG23 : pression constante d'un trait ; absent = variable, le neutre (jamais écrit). */
@@ -41,7 +48,12 @@ export interface LookPatch {
   readonly startArrowhead?: Arrowhead | null;
   /** Le défaut (`arrow`) retire le champ. */
   readonly endArrowhead?: Arrowhead | null;
-  readonly textAlign?: "center" | "right" | null;
+  readonly textAlign?: "center" | "right" | "justify" | null;
+  /** OG91 : texte seul ; le neutre (1,25) ou null retire la clé ; hors [0,5 ; 4] : « style invalide ». */
+  readonly lineHeight?: number | null;
+  /** OG91 : texte seul ; 0 ou null retire la clé ; hors [0 ; 10] : « style invalide ». */
+  readonly spaceBefore?: number | null;
+  readonly spaceAfter?: number | null;
   readonly link?: string | null;
   /** OG23 : écrit sur les traits seuls ; null retire (pression variable). */
   readonly variability?: "constant" | null;
@@ -56,7 +68,18 @@ export const FILL_STYLES: readonly string[] = ["hachure", "cross-hatch"];
 export const ARROWHEADS: readonly string[] = ["none", "arrow", "triangle", "triangle_outline", "bar", "circle", "circle_outline", "diamond", "diamond_outline"];
 export const START_ARROWHEAD_DEFAULT: Arrowhead = "none";
 export const END_ARROWHEAD_DEFAULT: Arrowhead = "arrow";
-export const TEXT_ALIGNS: readonly string[] = ["center", "right"];
+export const TEXT_ALIGNS: readonly string[] = ["center", "right", "justify"];
+/** OG91 (D5) : seule définition TS des domaines (copie d'`element.rs`) ; le Worker les importe d'ici. */
+export const LINE_HEIGHT_MIN = 0.5;
+export const LINE_HEIGHT_MAX = 4;
+export const LINE_HEIGHT_NEUTRAL = 1.25;
+export const SPACE_MAX = 10;
+/** Interligne gardé (`Look::sanitized`) : nombre fini de [0,5 ; 4], différent du neutre ; sinon undefined. */
+export const lineHeightKept = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= LINE_HEIGHT_MIN && v <= LINE_HEIGHT_MAX && v !== LINE_HEIGHT_NEUTRAL ? v : undefined;
+/** Espace gardé (`Look::sanitized`) : nombre fini de ]0 ; 10] ; sinon undefined. */
+export const spaceKept = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 && v <= SPACE_MAX ? v : undefined;
 /** OG23 : pression d'un trait ; seule `constant` est écrite (`VARIABILITY_CONSTANT` du cœur). */
 export type Variability = "variable" | "constant";
 export const VARIABILITY_CONSTANT = "constant";
@@ -102,7 +125,13 @@ export function toLook(v: unknown): Look | undefined {
   const end = str("endArrowhead", ARROWHEADS);
   if (end !== undefined && end !== END_ARROWHEAD_DEFAULT) out.endArrowhead = end as Arrowhead;
   const align = str("textAlign", TEXT_ALIGNS);
-  if (align !== undefined) out.textAlign = align as "center" | "right";
+  if (align !== undefined) out.textAlign = align as "center" | "right" | "justify";
+  const lh = lineHeightKept(v["lineHeight"]);
+  if (lh !== undefined) out.lineHeight = lh;
+  const before = spaceKept(v["spaceBefore"]);
+  if (before !== undefined) out.spaceBefore = before;
+  const after = spaceKept(v["spaceAfter"]);
+  if (after !== undefined) out.spaceAfter = after;
   const link = v["link"];
   if (typeof link === "string" && validLink(link)) out.link = link;
   if (v["variability"] === VARIABILITY_CONSTANT) out.variability = VARIABILITY_CONSTANT;
@@ -127,7 +156,7 @@ export const dragCopyOf = (l: Look | undefined): boolean => l?.dragCopy === true
 
 /** undefined si neutre. */
 export function lookFrom(
-  s: { strokeStyle: StrokeKind; roughness: Roughness; roundness: Roundness; opacity: number; fillStyle?: FillKind; startArrowhead?: Arrowhead; endArrowhead?: Arrowhead; textAlign?: TextAlign; variability?: Variability; elbowed?: boolean },
+  s: { strokeStyle: StrokeKind; roughness: Roughness; roundness: Roundness; opacity: number; fillStyle?: FillKind; startArrowhead?: Arrowhead; endArrowhead?: Arrowhead; textAlign?: TextAlign; variability?: Variability; elbowed?: boolean; lineHeight?: number; spaceBefore?: number; spaceAfter?: number },
   seed: number | null,
 ): Look | undefined {
   const out: { -readonly [K in keyof Look]: Look[K] } = {};
@@ -145,6 +174,13 @@ export function lookFrom(
   if (s.textAlign !== undefined && s.textAlign !== "left") out.textAlign = s.textAlign;
   if (s.variability === VARIABILITY_CONSTANT) out.variability = VARIABILITY_CONSTANT;
   if (s.elbowed === true) out.elbowed = true;
+  // OG91 : neutres (1,25 ; 0) et hors domaine = rien écrit.
+  const lh = lineHeightKept(s.lineHeight);
+  if (lh !== undefined) out.lineHeight = lh;
+  const before = spaceKept(s.spaceBefore);
+  if (before !== undefined) out.spaceBefore = before;
+  const after = spaceKept(s.spaceAfter);
+  if (after !== undefined) out.spaceAfter = after;
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
