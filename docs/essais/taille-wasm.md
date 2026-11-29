@@ -380,3 +380,14 @@ Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.
 | Formats | 2 802 323 | 2 802 323 | 0 | 3 145 728 | 343 405 |
 
 Aucun plafond ne bouge ; la marge du module principal (107 690 o) dépasse les 40 960 o exigés. Empreinte S6 : inchangée, `zone-s6-banc.test.ts` vert.
+
+## OG73 L3 (opacité du fill, 2026-11-29)
+
+Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.wasm`) et sur le module formats, sorties `-Oz`, après T12 à T15.
+
+| Module | Avant (après L1, octets) | Après L3 (octets) | Écart | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 465 174 | 1 465 201 | +27 | 1 572 864 | 107 663 |
+| Formats | 2 802 323 | 2 807 294 | +4 971 | 3 145 728 | 338 434 |
+
+Aucun plafond ne bouge ; la marge du module principal (107 663 o) dépasse les 40 960 o exigés. Le module formats a pris 4 971 o depuis la mesure de L1 : ils viennent de `origin/main` intégré dans la branche (non attribués ici), sa marge reste de 338 434 o.
