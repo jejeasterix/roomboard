@@ -24,7 +24,7 @@ use roomboard_core::linear::{BindInput, LineInit, LinkDir};
 use roomboard_core::media::{LinkedAsset, MediaType};
 use roomboard_core::model3d::Model3dFormat;
 use roomboard_core::query::Bounds;
-use roomboard_core::rich_text::{SpanAttrs, SpanInput, TextAttr};
+use roomboard_core::rich_text::{Script, SpanAttrs, SpanInput, TextAttr};
 use roomboard_core::shape::ShapeKind;
 use roomboard_core::style::StylePatch;
 use roomboard_core::table::TableAxis;
@@ -405,7 +405,7 @@ impl<'de> serde::de::Visitor<'de> for WireVisitor {
 }
 
 /// Emplacements d'un patch lu par `PatchVisitor`, dans l'ordre de `PATCH_KEYS`.
-type PatchSlots = [Option<Option<WireValue>>; 6];
+type PatchSlots = [Option<Option<WireValue>>; 7];
 
 /// Emplacements → entrées du cœur (contrôle 1 de T7) : clé connue au mauvais type : `BadFormat`.
 fn entries_of(slots: PatchSlots) -> Result<Vec<TextAttr>, CommandError> {
@@ -433,6 +433,10 @@ fn wire_attr(k: &str, v: Option<WireValue>) -> Result<TextAttr, CommandError> {
         ("size", Some(WireValue::Number(n))) => TextAttr::Size(Some(n as f32)),
         ("font", None) => TextAttr::Font(None),
         ("font", Some(WireValue::Text(s))) => TextAttr::Font(Some(s)),
+        ("script", None) => TextAttr::Script(None),
+        ("script", Some(WireValue::Text(s))) => {
+            TextAttr::Script(Some(Script::parse(&s).ok_or(CommandError::BadFormat)?))
+        }
         _ => return Err(CommandError::BadFormat),
     })
 }
@@ -448,7 +452,15 @@ pub fn wire_attrs(
 }
 
 /// Clés connues d'un patch, dans l'ordre où une `BTreeMap<String, _>` les range : celui des entrées rendues.
-const PATCH_KEYS: [&str; 6] = ["bold", "color", "font", "italic", "size", "underline"];
+const PATCH_KEYS: [&str; 7] = [
+    "bold",
+    "color",
+    "font",
+    "italic",
+    "script",
+    "size",
+    "underline",
+];
 
 /// Lit la table du patch clé par clé (T10 : sans instancier `BTreeMap<String, Option<WireValue>>` dans le module) ;
 /// une clé répétée garde sa dernière valeur, comme l'insertion dans une `BTreeMap`.
