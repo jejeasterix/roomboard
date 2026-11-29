@@ -76,8 +76,8 @@ describe("Toolbar", () => {
     expect(container.querySelectorAll("button[data-item]").length).toBeGreaterThan(10);
   });
   it("outil inconnu : bouton absent", () => {
-    const { container } = setup(mkBar([tool("pen"), tool("laser")]));
-    expect(container.querySelector('[data-item="laser"]')).toBeNull();
+    const { container } = setup(mkBar([tool("pen"), tool("tampon")]));
+    expect(container.querySelector('[data-item="tampon"]')).toBeNull();
     expect(container.querySelector('[data-item="pen"]')).not.toBeNull();
   });
   it("requires dropPaths sans capacité : absent ; capacité ajoutée (signal) : présent", () => {

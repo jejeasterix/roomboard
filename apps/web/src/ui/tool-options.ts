@@ -8,11 +8,11 @@ import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
-  | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "strokeStyle" | "roughness" | "roundness"
+  | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
   | "font" | "fontSize" | "textAlign" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
-  "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "strokeStyle", "roughness", "roundness",
+  "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
   // OG12 : la place réservée `editPoints` est devenue sa vraie section, « Type de flèche » (`arrowType`), à l'ordre
   // décidé par OG12 (avant les pointes, comme Excalidraw) ; « Modifier les points » est un bouton d'`actions`.
   "font", "fontSize", "textAlign", "arrowType", "arrowheads", "opacity", "image",
@@ -22,7 +22,7 @@ export const OPTION_ORDER: readonly OptionKey[] = [
   "tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept",
 ];
 /** OG23 : sections ouvertes au premier affichage (`image`, `media`, `model3d` : la section propre d'un objet seul). */
-export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["strokeColor", "background", "strokeWidth", "image", "media", "model3d", "tableAlign", "tableBorder"]);
+export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
 /** DS10 : sections de l'outil Tableau, montrées avec une case active. */
 export const TABLE_SECTIONS: readonly OptionKey[] = ["tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept"];
 /** Section ouverte : l'état gardé sur l'appareil s'il est booléen, sinon le défaut. */
@@ -42,8 +42,10 @@ export const FONTS = [
 ] as const;
 
 const FORM: readonly OptionKey[] = ["strokeColor", "strokeWidth", "strokeStyle", "roughness", "opacity"];
+/** OH12 (#24) : l'encre qui s'efface, réglage de l'outil Stylo seul ; un trait posé n'a pas de section « Encre ». */
+const PEN_ELEMENT: readonly OptionKey[] = ["strokeColor", "strokeWidth", "pressure", "opacity"];
 const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
-  pen: ["strokeColor", "strokeWidth", "pressure", "opacity"],
+  pen: ["strokeColor", "strokeWidth", "pressure", "ink", "opacity"],
   rect: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "roundness", "opacity"],
   ellipse: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   diamond: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
@@ -56,7 +58,7 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
 /** OG12 lot 2a : ligne fermée (`polygon: true`), options d'une forme sans Angles. */
 const POLYGON: readonly OptionKey[] = BY_TOOL["diamond"]!;
 const BY_KIND: Readonly<Record<string, (e: ElementView) => readonly OptionKey[]>> = {
-  stroke: () => BY_TOOL["pen"]!,
+  stroke: () => PEN_ELEMENT,
   shape: (e) => (e.kind === "shape" ? (isClosedShape(e.shape) ? POLYGON : BY_TOOL[e.shape.shape] ?? []) : []),
   text: () => BY_TOOL["text"]!,
   image: () => ["opacity"],

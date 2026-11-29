@@ -649,3 +649,30 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-mbar-trim .rb-opt-wide[data-keys]::after { content: none; }
 /* Pointes (9 choix) : cinq colonnes sur deux rangées, chaque cible garde 44 px au moins (charte). */
 .rb-options .rb-radios[data-edit="startArrowhead"][data-look="segment"], .rb-options .rb-radios[data-edit="endArrowhead"][data-look="segment"] { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
+.rb-class-tools { position: fixed; top: var(--rb-pop-top, 88px); z-index: 40; display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; box-sizing: content-box; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); }
+.rb-class-tool { color: var(--rf-navy-500); inline-size: 120px; block-size: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
+.rb-class-tool:not(:disabled, [aria-pressed="true"]):hover { background: var(--rf-gray-50); }
+.rb-class-tool[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
+.rb-class-tool:disabled { opacity: 0.4; cursor: default; }
+.rb-class-tool:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-class-tool-icon, .rb-class-tool-icon svg { display: block; inline-size: calc(24px * 2); block-size: calc(24px * 2); }
+/* Trait fin et constant de 2 px CSS (1 dans la grille 24 mise à l'échelle x2) : plus fin que les 3 px d'avant, et 4 pixels pleins à 2x (1,5 px donnait un bord à demi-teinte, refusé par § 10). */
+.rb-class-tool-icon svg { stroke-width: 1; }
+.rb-class-tool-label { color: var(--rf-gray-800); font-size: 16px; line-height: 20px; }
+.rb-class-tool-hint { font-size: 14px; line-height: 18px; color: var(--rf-text-muted-aa); text-align: center; }
+/* Présentation : scène, couche de présentation et avis restent ; barres, onglets, panneaux, options, barre latérale et barre de l'objet sont cachés. */
+.rb-layout[data-mode="present"] .rb-slot,
+.rb-layout[data-mode="present"] [data-island],
+.rb-layout[data-mode="present"] [data-options],
+.rb-layout[data-mode="present"] [role="tablist"],
+.rb-layout[data-mode="present"] .rb-context,
+.rb-layout[data-mode="present"] .rb-popover { display: none; }
+.rb-present-swipe { position: fixed; inset: 0; z-index: 30; touch-action: none; }
+.rb-present-swipe[data-on="0"] { pointer-events: none; }
+.rb-present-band { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; z-index: 31; }
+.rb-present-bar { --rb-btn: var(--rb-btn-m); position: fixed; left: 50%; bottom: 16px; z-index: 32; display: flex; gap: 8px; padding: 8px; transform: translateX(-50%); background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); transition: opacity 150ms; }
+.rb-present-bar[data-shown="0"] { opacity: 0; pointer-events: none; }
+.rb-present-bar { align-items: center; gap: 4px; }
+.rb-present-bar button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }

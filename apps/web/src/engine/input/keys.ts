@@ -216,16 +216,21 @@ export function pageKey(e: KeyLike): PageKey | null {
   return null;
 }
 
-export type AppShortcut = "backgrounds" | "palm-eraser";
+export type AppShortcut = "backgrounds" | "palm-eraser" | "class-tools" | "present";
 
 /** personnalisation-1b (Q28) : raccourcis de l'application, écoutés par `App.tsx` (jamais par le moteur) : Ctrl+Maj+F
  *  (Cmd+Maj+F sous macOS) ouvre ou ferme la fenêtre des fonds ; OG25 : Ctrl+Maj+H (Cmd+Maj+H) coupe ou rallume la gomme
- *  automatique à la paume ; hors champ de saisie, hors composition, jamais avec Alt. */
+ *  automatique à la paume ; OH12 : Ctrl+Maj+O (Cmd+Maj+O) ouvre « Outils de classe », Ctrl+Maj+Entrée (Cmd+Maj+Entrée) présente ; hors champ de saisie, hors composition, jamais avec Alt. */
 export function appShortcut(e: KeyLike): AppShortcut | null {
   if (e.isComposing || e.altKey || !e.shiftKey || !(e.ctrlKey || e.metaKey)) return null;
   if (inEditable(e.target)) return null;
   const key = e.key.toLowerCase();
-  return key === "f" ? "backgrounds" : key === "h" ? "palm-eraser" : null;
+  if (key === "f") return "backgrounds";
+  if (key === "h") return "palm-eraser";
+  // OH12 (#10, #27) : Ctrl/⌘+Maj+O ouvre la boîte « Outils de classe » ; Ctrl/⌘+Maj+Entrée lance la présentation.
+  if (key === "o") return "class-tools";
+  if (key === "enter") return "present";
+  return null;
 }
 
 export type GridShortcut = "grid-toggle" | "grid" | "magnet";
@@ -287,11 +292,11 @@ export function nudgeKey(e: KeyLike): { dx: number; dy: number } | null {
   return null;
 }
 
-export type ToolKeyChoice = "select" | "rect" | "diamond" | "ellipse" | "arrow" | "line" | "pen" | "text" | "eraser" | "hand" | "trace";
-/** Lot 2a (n° 35) : lettres et chiffres d'outil d'Excalidraw (Tools.tsx, MIT) non déjà pris : S et G (sélecteurs de
+export type ToolKeyChoice = "select" | "rect" | "diamond" | "ellipse" | "arrow" | "line" | "pen" | "text" | "eraser" | "hand" | "trace" | "laser";
+/** Lot 2a (n° 35) : lettres et chiffres d'outil d'Excalidraw (Tools.tsx, MIT) non déjà pris (OH12 : K, le pointeur laser — Excalidraw : K —, sans chiffre) : S et G (sélecteurs de
  *  couleur) restent à OptionsPanel. Touche seule : ni Ctrl, Cmd, Alt ni Maj ; hors IME et hors champ. */
 export const TOOL_KEYS: Readonly<Record<string, ToolKeyChoice>> = {
-  v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand",
+  v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", k: "laser",
   "1": "select", "2": "rect", "3": "diamond", "4": "ellipse", "5": "arrow", "6": "line", "7": "pen", "8": "text", "9": "trace", "0": "eraser", // OG71 (D18) : 9 choisit le Tracé sur grille
 };
 export function toolKey(e: KeyLike): ToolKeyChoice | null {
