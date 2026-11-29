@@ -68,6 +68,13 @@ impl GrantedPaths {
         kept
     }
 
+    fn is_granted(&self, canonical: &Path) -> bool {
+        self.paths
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(canonical)
+    }
+
     /// Chemin canonique de `path` s'il est accordé (égalité stricte, aucune recherche par préfixe).
     pub fn granted_path(&self, path: &Path) -> Option<PathBuf> {
         let c = path.canonicalize().ok()?;
@@ -79,16 +86,18 @@ impl GrantedPaths {
     }
 
     /// Accorde `path` s'il ne l'est pas encore et que `in_scope` (portée fs du sélecteur de fichiers) le permet ;
-    /// n'élargit jamais l'accord au-delà. Rend le chemin canonique s'il est accordé à l'issue.
+    /// n'élargit jamais l'accord au-delà. Le chemin est résolu une seule fois : `in_scope` et l'accord voient le même
+    /// chemin canonique, qui est rendu s'il est accordé à l'issue.
     pub fn grant_if_in_scope(
         &self,
         path: &Path,
         in_scope: impl FnOnce(&Path) -> bool,
     ) -> Option<PathBuf> {
-        if self.granted_path(path).is_none() && in_scope(path) {
-            self.grant([path.to_path_buf()]);
+        let c = path.canonicalize().ok()?;
+        if !self.is_granted(&c) && in_scope(&c) {
+            self.grant([c.clone()]);
         }
-        self.granted_path(path)
+        self.is_granted(&c).then_some(c)
     }
 
     /// Retire l'accord de `path` (O35) : chemin canonique s'il se résout encore, et chemin reçu ; vrai si l'un des deux
@@ -213,6 +222,25 @@ mod tests {
         assert!(g.granted_path(&f).is_none());
         assert!(g.grant_if_in_scope(&f, |_| true).is_some());
         assert!(g.granted_path(&f).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grant_if_in_scope_tests_the_canonical_path_and_grants_that_same_path() {
+        let d = dir("scope-link");
+        let real = d.join("real.docx");
+        fs::write(&real, b"x").unwrap();
+        let link = d.join("link.docx");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let canonical = real.canonicalize().unwrap();
+        let g = GrantedPaths::default();
+        let mut seen = None;
+        let got = g.grant_if_in_scope(&link, |p| {
+            seen = Some(p.to_path_buf());
+            true
+        });
+        assert_eq!(seen, Some(canonical.clone()));
+        assert_eq!(got, Some(canonical));
     }
 
     #[test]

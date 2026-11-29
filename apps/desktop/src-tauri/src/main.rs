@@ -84,13 +84,12 @@ async fn link_media(
     path: String,
 ) -> Result<String, String> {
     let p = PathBuf::from(path);
-    granted.grant_if_in_scope(&p, |p| app.fs_scope().is_allowed(p));
-    let hash = sha256_granted(&granted, &p).map_err(|e| e.to_string())?;
-    let canonical = granted
-        .granted_path(&p)
+    let c = granted
+        .grant_if_in_scope(&p, |p| app.fs_scope().is_allowed(p))
         .ok_or_else(|| ReadError::NotGranted.to_string())?;
+    let hash = sha256_granted(&granted, &c).map_err(|e| e.to_string())?;
     app.asset_protocol_scope()
-        .allow_file(&canonical)
+        .allow_file(&c)
         .map_err(|e| e.to_string())?;
     Ok(hash)
 }
