@@ -303,13 +303,15 @@ const isA4 = (w: number, h: number): boolean => {
 export function gridScaleOf(page: PageView | null): GridScale {
   if (page === null) return DEFAULT_SCALE;
   const b = page.backdrop;
-  // Cadre de la page (DA4, `pageFrame`) ; Infini, sans cadre : la page par défaut.
+  // Cadre de la page (DA4, `pageFrame`) ; Infini, sans cadre, ou largeur illisible : la page par défaut.
   const frame = pageFrame(page);
-  const width = frame === null ? DEFAULT_SCALE.width : frame.x1 - frame.x0;
+  const fw = frame === null ? 0 : frame.x1 - frame.x0;
+  const width = fw > 0 ? fw : DEFAULT_SCALE.width;
   const height = frame === null ? DEFAULT_SCALE.height : frame.y1 - frame.y0;
-  if (b !== null && b.kind === PDF_PAGE_KIND && b.w !== null && b.h !== null && b.rect !== null && isA4(b.w, b.h)) {
+  // OH62 : une page à fond PDF suit sa page PDF, gardée à l'export ; le pas n'y est en mm que sur A4.
+  if (b !== null && b.kind === PDF_PAGE_KIND && b.w !== null && b.h !== null && b.rect !== null) {
     const rw = b.rect.x1 - b.rect.x0;
-    if (rw > 0) return { unit: "mm", perMm: rw / (b.w / PT_PER_MM), width, height };
+    if (rw > 0) return { unit: isA4(b.w, b.h) ? "mm" : "cases", perMm: rw / (b.w / PT_PER_MM), width, height };
   }
   return { unit: "cases", perMm: width / EXPORT_PAGE_MM, width, height };
 }

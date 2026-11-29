@@ -5925,6 +5925,10 @@ describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
     d.apply({ type: "ApplyGrid", pages, grid: at(blankMm), newPages: false, from: pages[2]! });
     step(a4).forEach((x, i) => expect(x).toBeCloseTo([8, 8, 4][i]! * a4Mm, 9));
     expect(d.page(pages[1]!)?.grid).toEqual(at(blankMm));
+    // Relecture : 5 mm depuis la fiche, puis réappliqués depuis une page blanche (aller-retour inexact en flottant) :
+    // aucune page réécrite, aucune étape.
+    d.apply({ type: "ApplyGrid", pages, grid: { ...at(a4Mm), levels: [{ ...at(a4Mm).levels[0]!, spacingX: 5 * a4Mm, spacingY: 5 * a4Mm }] }, newPages: true, from: a4 });
+    unchanged(d, () => d.apply({ type: "ApplyGrid", pages, grid: d.page(pages[1]!)!.grid, newPages: true, from: pages[1]! }));
   });
 });
 

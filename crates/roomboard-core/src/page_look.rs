@@ -8,10 +8,10 @@ use yrs::{In, Map, MapRef, ReadTxn};
 use crate::commands::{check_backdrop, BackdropInput, BackdropWrite, Change, CommandError};
 use crate::document::Document;
 use crate::element::{
-    backdrop_view, out_f64, out_string, read_backdrop, DEFAULT_BACKGROUND, INFINITE_MODE,
-    PAGE_WIDTH, PDF_PAGE_KIND,
+    backdrop_view, finite_positive, out_f64, out_string, read_backdrop, DEFAULT_BACKGROUND,
+    INFINITE_MODE, PAGE_WIDTH, PDF_PAGE_KIND,
 };
-use crate::grid::{self, GridInput};
+use crate::grid::{self, GridInput, GridLevelView};
 use crate::rich_text::valid_color;
 
 /// Ce qu'une page reçoit ; une page sans rien à écrire n'a pas de plan.
@@ -107,33 +107,49 @@ impl Document {
     }
 }
 
-/// A4 en points (595,28 × 841,89), une tolérance de 2 pt ; même règle que `gridScaleOf` (`grid-edit.ts`).
-const A4_PT: (f64, f64) = (595.28, 841.89);
 const PT_PER_MM: f64 = 72.0 / 25.4;
 /// Largeur d'une page exportée sans page PDF d'origine : 842 pt, 297 mm (`EXPORT_PAGE_MM`, `grid-edit.ts`).
 const EXPORT_PAGE_MM: f64 = 297.0;
 
-fn is_a4(w: f64, h: f64) -> bool {
-    let (a, b) = if w < h { (w, h) } else { (h, w) };
-    (a - A4_PT.0).abs() <= 2.0 && (b - A4_PT.1).abs() <= 2.0
-}
-
-/// OH62 : unités de page par millimètre, comme `gridScaleOf` (`grid-edit.ts`) : une page à fond PDF A4 suit sa page
-/// PDF (largeur de la page pour la largeur A4) ; toute autre page, l'export (largeur du cadre pour 297 mm ; Infini :
-/// 1920). Une page neuve est blanche, de 1920 de large : `new_page_per_mm`.
+/// OH62 : unités de page par millimètre, comme `gridScaleOf` (`grid-edit.ts`) : une page à fond PDF suit sa page PDF
+/// (largeur de la page pour la largeur de la page PDF, gardée à l'export) ; toute autre page, l'export (largeur du
+/// cadre pour 297 mm ; Infini, ou largeur illisible : 1920). Une page neuve est blanche, de 1920 de large.
 fn per_mm<T: ReadTxn>(txn: &T, page: &MapRef) -> f64 {
-    let width = out_f64(page.get(txn, "width")).unwrap_or(PAGE_WIDTH);
-    let pdf = read_backdrop(txn, page)
-        .and_then(|r| backdrop_view(r, width))
+    let width = out_f64(page.get(txn, "width")).filter(|w| finite_positive(*w));
+    let pdf = width
+        .and_then(|width| read_backdrop(txn, page).and_then(|r| backdrop_view(r, width)))
         .filter(|b| b.kind == PDF_PAGE_KIND);
-    if let Some((w, rect)) = pdf.and_then(|b| {
-        b.w.filter(|w| b.h.is_some_and(|h| is_a4(*w, h)))
-            .zip(b.rect)
-    }) {
+    if let Some((w, rect)) = pdf.and_then(|b| b.w.zip(b.rect)) {
         return (rect.x1 - rect.x0) / (w / PT_PER_MM);
     }
     let infinite = out_string(page.get(txn, "mode")).as_deref() == Some(INFINITE_MODE);
-    (if infinite { PAGE_WIDTH } else { width }) / EXPORT_PAGE_MM
+    width.filter(|_| !infinite).unwrap_or(PAGE_WIDTH) / EXPORT_PAGE_MM
+}
+
+/// Même grille, aux arrondis près des pas et origines convertis (1e-9 relatif) : un aller-retour d'une échelle à
+/// l'autre n'est pas exact en flottant, et ne doit pas réécrire une page (D38).
+fn same_grid(a: Option<&GridInput>, b: Option<&GridInput>) -> bool {
+    let close = |x: f64, y: f64| x == y || (x - y).abs() <= 1e-9 * x.abs().max(y.abs());
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            (a.visible, a.snap, a.above, a.levels.len())
+                == (b.visible, b.snap, b.above, b.levels.len())
+                && a.levels.iter().zip(&b.levels).all(|(l, m)| {
+                    close(l.spacing_x, m.spacing_x)
+                        && close(l.spacing_y, m.spacing_y)
+                        && close(l.origin_x, m.origin_x)
+                        && close(l.origin_y, m.origin_y)
+                        && GridLevelView {
+                            spacing_x: m.spacing_x,
+                            spacing_y: m.spacing_y,
+                            origin_x: m.origin_x,
+                            origin_y: m.origin_y,
+                            ..l.clone()
+                        } == *m
+                })
+        }
+        (a, b) => a.is_none() && b.is_none(),
+    }
 }
 
 const NEW_PAGE_PER_MM: f64 = PAGE_WIDTH / EXPORT_PAGE_MM;
@@ -194,7 +210,8 @@ impl Document {
                 .into_iter()
                 .filter_map(|(id, map)| {
                     let g = scaled(grid, base, per_mm(&txn, &map));
-                    (grid::read(&txn, &map) != g).then_some((id, map, g))
+                    (!same_grid(grid::read(&txn, &map).as_ref(), g.as_ref()))
+                        .then_some((id, map, g))
                 })
                 .collect();
             let meta_grid = scaled(grid, base, NEW_PAGE_PER_MM);
@@ -693,6 +710,39 @@ mod tests {
             d.page(&pages[2]).expect("blanche").grid,
             Some(squares(8.0 * blank_mm))
         );
+        // Relecture : réappliquer depuis une page blanche la grille qu'elle a reçue (5 mm, aller-retour inexact en
+        // flottant) ne réécrit pas la fiche A4 : aucune étape.
+        d.apply(Command::ApplyGrid {
+            pages: pages.clone(),
+            grid: Some(squares(5.0 * a4_mm)),
+            new_pages: true,
+            from: a4.clone(),
+        })
+        .expect("5 mm");
+        let back = d.page(&pages[1]).expect("blanche").grid;
+        let w = writes(&d);
+        let c = d
+            .apply(Command::ApplyGrid {
+                pages: pages.clone(),
+                grid: back,
+                new_pages: true,
+                from: pages[1].clone(),
+            })
+            .expect("même grille");
+        assert!(c.pages.is_empty(), "aucune page réécrite : {:?}", c.pages);
+        assert_eq!(w.since(), 0);
+        // Fiche PDF Letter (612 pt, 215,9 mm) : convertie à sa largeur PDF, gardée à l'export.
+        let mut l = Document::from_pdf_pages(&pdf(), &[(595.28, 841.89), (612.0, 792.0)], None)
+            .expect("pdf");
+        let lp = l.page_ids();
+        l.apply(Command::ApplyGrid {
+            pages: lp.clone(),
+            grid: Some(squares(8.0 * a4_mm)),
+            new_pages: false,
+            from: lp[0].clone(),
+        })
+        .expect("grille");
+        assert_step(&l, &lp[1], 8.0 * 1920.0 / (612.0 * 25.4 / 72.0));
         let bad = d.apply(Command::ApplyGrid {
             pages: pages.clone(),
             grid: None,

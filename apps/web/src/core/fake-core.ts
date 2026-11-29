@@ -2257,9 +2257,9 @@ class FakeDocument implements CoreDocument {
         const base = gridScaleOf(this.page(cmd.from)).perMm;
         const grids = cmd.pages
           .map((id) => ({ id, grid: scaledGrid(g, base, gridScaleOf(this.page(id)).perMm) }))
-          .filter((t) => !sameGrid(gridView(this.pageOf(t.id).grid), t.grid));
+          .filter((t) => !sameGrid(gridView(this.pageOf(t.id).grid), t.grid, true));
         const newGrid = scaledGrid(g, base, DEFAULT_SCALE.perMm);
-        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, newGrid);
+        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, newGrid, true);
         if (grids.length === 0 && !meta) return this.unchanged();
         // Une étape même quand seule la grille des pages neuves change (aucune page rendue).
         return this.step((s) => {
@@ -3388,7 +3388,13 @@ type MissingLevelKey = Exclude<keyof GridLevel, (typeof LEVEL_KEYS)[number]>;
 const LEVEL_KEYS_COMPLETE: [MissingLevelKey] extends [never] ? true : never = true;
 void LEVEL_KEYS_COMPLETE;
 /** Même grille, champ par champ sur la vue (G5), comme le cœur. */
-function sameGrid(a: GridView | null, b: GridInput | null): boolean {
+/** Pas et origines, les seuls champs qu'`ApplyGrid` convertit d'une échelle à l'autre (OH62). */
+const SCALED_KEYS: ReadonlySet<string> = new Set(["spacingX", "spacingY", "originX", "originY"]);
+const close = (x: unknown, y: unknown): boolean =>
+  typeof x === "number" && typeof y === "number" && Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
+/** `scaled` : pas et origines égaux aux arrondis près (1e-9 relatif), comme `same_grid` du cœur (page_look.rs) : un
+ *  aller-retour d'une échelle à l'autre n'est pas exact en flottant, et ne doit pas réécrire une page (D38). */
+function sameGrid(a: GridView | null, b: GridInput | null, scaled = false): boolean {
   if (a === null || b === null) return a === b;
   return (
     a.visible === b.visible &&
@@ -3397,7 +3403,7 @@ function sameGrid(a: GridView | null, b: GridInput | null): boolean {
     a.levels.length === b.levels.length &&
     a.levels.every((l, i) => {
       const m = b.levels[i];
-      return m !== undefined && LEVEL_KEYS.every((k) => l[k] === m[k]);
+      return m !== undefined && LEVEL_KEYS.every((k) => l[k] === m[k] || (scaled && SCALED_KEYS.has(k) && close(l[k], m[k])));
     })
   );
 }

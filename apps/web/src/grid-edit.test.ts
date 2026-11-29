@@ -167,6 +167,8 @@ describe("OG72 (G7) : pas en millimètres ou en cases, + et −, verrou carré",
     expect(A4.perMm).toBeCloseTo(1920 / 210, 2);
     expect(gridScaleOf(pdfPage(841.89, 595.28)).perMm).toBeCloseTo(1920 / 297, 2);
     expect(gridScaleOf(pdfPage(612, 792)).unit).toBe("cases");
+    // OH62 : page PDF non A4 : cases, mais mm de sa page PDF (gardée à l'export), 1920 unités pour 215,9 mm.
+    expect(gridScaleOf(pdfPage(612, 792)).perMm).toBeCloseTo(1920 / 215.9, 9);
     expect(gridScaleOf(null)).toEqual(DEFAULT_SCALE);
     const plain = gridScaleOf({ ...pdfPage(1, 1), backdrop: null });
     expect(plain).toEqual({ unit: "cases", perMm: 1920 / 297, width: 1920, height: 1080 });
