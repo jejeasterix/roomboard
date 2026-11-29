@@ -198,9 +198,33 @@ describe("OH67 : reconnaissance des tableaux (D2 à D8, D10, D12, D13, D28)", ()
     const found = findPdfTables(page([word("Gaz", 85 + 7.09, baseline, { size: 18 })], d.paths, { w: 793, h: 446 })).tables.length === 1;
     expect(found).toBe(Math.abs(7.09 * s - TABLE_PADDING) <= Math.max(FIDELITY_MIN, TABLE_FIDELITY * 18 * s));
   });
-  it("lot A (D7) : une zone de plus d'une case (fusion) rend le tableau douteux", () => {
+  it("lot B (D7) : fusion de 2 colonnes et de 2 lignes → merges en rangs, texte de chaque zone à son ancre", () => {
+    const g = grid(72, 100, [100, 100, 100, 100], [24, 24, 24, 24], (axis, line, k) => (axis === "v" && line === 2 && k === 0) || (axis === "h" && line === 2 && k === 0));
+    const items = [inCell("Large", g.xs, g.ys, 0, 1), inCell("Haute", g.xs, g.ys, 1, 0), inCell("a", g.xs, g.ys, 1, 1)];
+    const p = page(items, g.paths);
+    const t = findPdfTables(p).tables[0]!;
+    expect(t.merges).toEqual([{ row: 0, col: 1, rows: 1, cols: 2 }, { row: 1, col: 0, rows: 2, cols: 1 }]);
+    expect([textOf(p, t, 0, 1), textOf(p, t, 1, 0), textOf(p, t, 1, 1)]).toEqual(["Large", "Haute", "a"]);
+  });
+  it("lot B (D7) : texte d'une zone fusionnée qui passe sur le bord absent : gardé à son ancre", () => {
     const g = grid(72, 100, [100, 100, 100], [24, 24], (axis, line, k) => axis === "v" && line === 1 && k === 0);
-    none(page([inCell("Large", g.xs, g.ys, 0, 0)], g.paths));
+    const p = page([word("Un titre assez long", g.xs[0]! + 3, g.ys[0]! + 12.12)], g.paths);
+    const t = findPdfTables(p).tables[0]!;
+    expect(t.merges).toEqual([{ row: 0, col: 0, rows: 1, cols: 2 }]);
+    expect(textOf(p, t, 0, 0)).toBe("Un titre assez long");
+  });
+  it("lot B (D7) : zone en L (non rectangulaire) → douteux", () => {
+    const g = grid(72, 100, [100, 100, 100], [24, 24], (axis, line, k) => (axis === "v" && line === 2 && k === 0) || (axis === "h" && line === 1 && k === 1));
+    none(page([inCell("A", g.xs, g.ys, 0, 0)], g.paths));
+  });
+  it("lot B (D7) : zone rectangulaire coupée par un bord présent à l'intérieur → douteux", () => {
+    const g = grid(72, 100, [100, 100, 100], [24, 24], (axis, line, k) => (axis === "v" && line === 1 && k === 0) || (axis === "h" && line === 1 && (k === 0 || k === 1)));
+    none(page([inCell("A", g.xs, g.ys, 0, 0)], g.paths));
+  });
+  it("lot B (D13) : fond qui ne couvre qu'une partie d'une zone fusionnée → douteux", () => {
+    const g = grid(72, 100, [100, 100, 100], [24, 24], (axis, line, k) => axis === "v" && line === 1 && k === 0);
+    const fond = path([rectSub(72, 100, 100, 24)], { order: 0, fill: "#d9e2f3", stroke: null });
+    none(page([inCell("A", g.xs, g.ys, 0, 0)], [fond, ...g.paths]));
   });
   it("CELL_TEXT_TOP reprend TEXT_TOP de pdf-board ; marge de case TABLE_PADDING = 8", () => {
     expect([CELL_TEXT_TOP, TABLE_PADDING]).toEqual([TEXT_TOP, 8]);
@@ -325,8 +349,22 @@ describe("OH67 : pdf.js réel sur pdfTableaux et pdfDiapos (D26)", () => {
     none(tab[3]!);
     none(diapos[0]!);
   });
-  it("lot A (D7) : tableaux p. 3 (fusions) reste en traits tant que les fusions ne sont pas lues", () => {
-    none(tab[2]!);
+  it("S2 (pdf.js) : tableaux p. 3 → 4 × 4, deux fusions, « Fusion large » et « Fusion haute » à leurs ancres", () => {
+    const p = tab[2]!;
+    const t = findPdfTables(p).tables[0]!;
+    expect([t.xs.length - 1, t.ys.length - 1]).toEqual([4, 4]);
+    expect(t.merges).toEqual([{ row: 0, col: 1, rows: 1, cols: 2 }, { row: 1, col: 0, rows: 2, cols: 1 }]);
+    expect([textOf(p, t, 0, 1), textOf(p, t, 1, 0)]).toEqual([TABLEAUX.fusions.rows[0]![1], TABLEAUX.fusions.rows[1]![0]]);
+  });
+  it("S3 (pdf.js, D9) : tableaux p. 5 et 6 → un tableau de 3 colonnes par page, 13 puis 9 lignes ; en-tête dans les deux, chaque élève une seule fois", () => {
+    const [a] = findPdfTables(tab[4]!).tables;
+    const [b] = findPdfTables(tab[5]!).tables;
+    const k = TABLEAUX.coupe;
+    expect([a!.xs.length - 1, a!.ys.length - 1, b!.xs.length - 1, b!.ys.length - 1]).toEqual([3, k.first + 1, 3, k.second + 1]);
+    const col0 = (p: PdfPageObjects, t: PdfTable): string[] => Array.from({ length: t.ys.length - 1 }, (_, r) => textOf(p, t, r, 0));
+    const all = [...col0(tab[4]!, a!), ...col0(tab[5]!, b!)];
+    expect(all.filter((s) => s === k.header[0])).toHaveLength(2);
+    expect(all.filter((s) => s !== k.header[0])).toEqual(Array.from({ length: k.first + k.second }, (_, i) => `Élève ${i + 1}`));
   });
   it("relecture 1 : tableaux p. 5 (lignes de 20 pt, texte qui remplit la hauteur) : tableau repris, aucune case lue au milieu ni en bas", () => {
     const f = findPdfTables(tab[4]!);
