@@ -651,7 +651,7 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
 // C2 (cœur) : image, fond, métadonnées. T8 remplace `c2Factories` par `factories` (vrai module compris).
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 const EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-const BAD_ASSET = "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
+const BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
 const png = { id: ABC, name: "photo.png", mime: "image/png", size: 3 } as const;
 const jpg = { id: EMPTY_HASH, name: "fond.jpg", mime: "image/jpeg", size: 0 } as const;
@@ -3332,7 +3332,7 @@ describe("contrôle de forme C3", () => {
 // liaison calquée sur SetBackdrop (une étape par page, puis historique vidé) y échouerait sur la version et le genre.
 const C12_PDF = { id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 1234 };
 const C12_SIZES = [{ w: 612, h: 792 }, { w: 792, h: 612 }, { w: 595, h: 842 }];
-const C12_BAD_ASSET = "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
+const C12_BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const C12_BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
 describe.each(factories)("contrat C12 : $name", ({ f }) => {
   it("fromPdfPages : une page par taille, fond pdf-page d'indice i calé sur 1920, hauteur 1080, rien à annuler (S1)", () => {
@@ -4872,7 +4872,7 @@ describe.each(factories)("contrat Restack : $name", ({ f }) => {
       [{ type: "Restack", ids: [a], to: 2 ** 32 + 1 }, range],
       [{ type: "Restack", ids: [a, "inconnu"], to: 0 }, "élément inconnu : inconnu"],
       [{ type: "Restack", ids: [], to: 0 }, range],
-      [{ type: "Restack", ids: [a, z], to: 0 }, "objets de pages différentes"],
+      [{ type: "Restack", ids: [a, z], to: 0 }, "éléments de pages différentes"],
     ] as const satisfies readonly (readonly [Command, string])[]) {
       unchanged(d, () => expect(messageOf(() => d.apply(cmd))).toBe(message));
     }
@@ -4891,7 +4891,7 @@ const P1B_GRID: GridInput = {
   levels: [{ kind: "seyes", spacingX: 30.24, spacingY: 30.24, originX: 0, originY: 0, color: "#8f9ad6", line: "solid", lineWidth: 1, snap: true, visible: true }],
 };
 const P1B_BAD_FILL = "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle, d'un losange, d'une ellipse ou d'une ligne fermée attendus)";
-const P1B_BAD_ASSET = "asset invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
+const P1B_BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const P1B_BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
 const P1B_BAD_GRID = "grille invalide (pas finis > 0, origine finie, type, couleur et trait non vides, au plus 16 niveaux)";
 const p1bLook = (d: CoreDocument, p: string) => {
@@ -5069,7 +5069,7 @@ describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Re
       messageOf(() => d.apply({ type: "Restack", ids: ["nulle"], to: 0 })),
       messageOf(() => d.apply({ type: "Restack", ids: [a, c], to: 0 })),
       messageOf(() => d.apply({ type: "SetPageMode", page: p1, mode: "a4" as never })),
-    ]).toEqual(["rang de page hors bornes", "rang de page hors bornes", "élément inconnu : nulle", "objets de pages différentes", "mode de page inconnu : a4"]);
+    ]).toEqual(["rang de page hors bornes", "rang de page hors bornes", "élément inconnu : nulle", "éléments de pages différentes", "mode de page inconnu : a4"]);
   });
 });
 
@@ -5160,7 +5160,7 @@ describe.each(factories)("contrat Arrange : $name", ({ f }) => {
     d.apply({ type: "AddPage", after: null });
     const z = rect(d, d.pageIds()[1]!, 0);
     unchanged(d, () => expect(messageOf(() => d.apply({ type: "Arrange", ids: [b, "absent", a], how: "align-left" }))).toBe("élément inconnu : absent"));
-    unchanged(d, () => expect(messageOf(() => d.apply({ type: "Arrange", ids: [a, z], how: "align-left" }))).toBe("objets de pages différentes"));
+    unchanged(d, () => expect(messageOf(() => d.apply({ type: "Arrange", ids: [a, z], how: "align-left" }))).toBe("éléments de pages différentes"));
     unchanged(d, () => expect(d.apply({ type: "Arrange", ids: [], how: "align-left" }).ids).toEqual([]));
     d.free();
   });

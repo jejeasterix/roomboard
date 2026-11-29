@@ -499,8 +499,9 @@ impl Document {
                 .ok_or_else(|| CommandError::UnknownElement(image.to_string()))?;
             let linked = read_cell_link(&txn, &f.element)
                 .is_some_and(|l| l[0] == id && l[1] == row && l[2] == col);
-            let asset =
-                out_string(f.element.get(&txn, "asset")).filter(|a| crate::asset::is_asset_id(a));
+            // vocabulaire : clé du document, jamais montrée (la renommer casserait les fichiers)
+            let asset = out_string(f.element.get(&txn, "asset"));
+            let asset = asset.filter(|a| crate::asset::is_asset_id(a));
             let is_image = out_string(f.element.get(&txn, "kind")).as_deref() == Some("image");
             match asset {
                 Some(a) if linked && is_image && f.page_id == page => (a, f.elements, f.index),

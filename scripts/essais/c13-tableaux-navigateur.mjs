@@ -558,8 +558,8 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   for (const [name, bytes, part] of bad) await refuse(name, bytes, part, "S5 (lot 3)");
   const k5 = dialogs.length;
   await drop("profond.flipchart", deepFlipchart(), 1, "1/1");
-  await waitDialog("objets trop imbriqués ignorés", k5);
-  check(true, 'S5 (lot 3) : flux à 40 niveaux : onglet ouvert, data-elements="1", avis « 8 objets trop imbriqués ignorés »');
+  await waitDialog("éléments trop imbriqués ignorés", k5);
+  check(true, 'S5 (lot 3) : flux à 40 niveaux : onglet ouvert, data-elements="1", avis « 8 éléments trop imbriqués ignorés »');
   await refuse("renomme.flipchart", enc("bonjour, ce n'est pas un tableau"), "ce n'est pas un paperboard", "S5 (lot 3) : .txt renommé");
   await drop("encore.flipchart", flip([{ rects: [{ x: 5, y: 5, w: 40, h: 30, fill: 0x00ff00 }] }]), 1, "1/1");
   check(true, "S5 (lot 3) : après les refus, l'onglet suivant s'ouvre encore (Worker non gelé)");

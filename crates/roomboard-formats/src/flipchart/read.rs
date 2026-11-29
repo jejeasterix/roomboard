@@ -151,11 +151,11 @@ fn label(sort: Sort, n: u32) -> &'static str {
         Sort::Origin => ("repère XY non lu", "repères XY non lus"),
         Sort::GroupCycle => ("groupe en cycle ignoré", "groupes en cycle ignorés"),
         Sort::TooDeep => (
-            "objet trop imbriqué ignoré",
-            "objets trop imbriqués ignorés",
+            "élément trop imbriqué ignoré",
+            "éléments trop imbriqués ignorés",
         ),
-        Sort::UnknownKind => ("objet d'un type non lu", "objets d'un type non lu"),
-        Sort::Unreadable => ("objet illisible ignoré", "objets illisibles ignorés"),
+        Sort::UnknownKind => ("élément d'un type non lu", "éléments d'un type non lu"),
+        Sort::Unreadable => ("élément illisible ignoré", "éléments illisibles ignorés"),
         Sort::Property => (
             "propriété illisible ignorée",
             "propriétés illisibles ignorées",
@@ -230,7 +230,12 @@ fn read_with(
     let doc_data = files
         .get(tree.storage_name().as_str())
         .copied()
-        .ok_or_else(|| broken(format!("objet paperboard {} absent", tree.storage_name())))?;
+        .ok_or_else(|| {
+            broken(format!(
+                "élément du paperboard {} absent",
+                tree.storage_name()
+            ))
+        })?;
     let mut reader = Reader::new(files, limits);
     let mut head = Vec::new();
     let mut side_out_of_bounds = false;
@@ -252,7 +257,7 @@ fn read_with(
             }
         }
         Err(e) => head.push(format!(
-            "objet paperboard illisible ({e}) : ressources et taille de page ignorées"
+            "élément du paperboard illisible ({e}) : ressources et taille de page ignorées"
         )),
     }
 
@@ -1922,7 +1927,7 @@ mod tests {
         let (pages, warnings) = pages_of(&entries);
         assert_eq!(
             warnings,
-            vec!["page 1 : 3 objets illisibles ignorés".to_string()]
+            vec!["page 1 : 3 éléments illisibles ignorés".to_string()]
         );
         assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
     }
@@ -2123,7 +2128,7 @@ mod tests {
         let (pages, warnings) = pages_of(&without("10.fpg/50011.io"));
         assert_eq!(
             warnings,
-            vec!["page 1 : 1 objet illisible ignoré".to_string()]
+            vec!["page 1 : 1 élément illisible ignoré".to_string()]
         );
         assert_eq!(pages.len(), 1);
         assert!(pages[0].items.is_empty());
@@ -2153,7 +2158,7 @@ mod tests {
             warnings[0].starts_with("paperboard : 1 propriété(s) illisible(s) ignorée(s)"),
             "{warnings:?}"
         );
-        assert_eq!(warnings[1], "page 1 : 1 objet illisible ignoré");
+        assert_eq!(warnings[1], "page 1 : 1 élément illisible ignoré");
         assert_eq!(warnings[2], "page 1 : 2 propriétés illisibles ignorées");
         let Some(Item::Stroke { color, points, .. }) = pages[0].items.first() else {
             panic!("trait attendu : {:?}", pages[0].items);
@@ -2369,7 +2374,7 @@ mod tests {
         // 8 nœuds au-delà du 32e niveau de l'index ; 4 objets embarqués au-delà du 32e niveau du flux.
         assert_eq!(
             warnings,
-            vec!["page 1 : 12 objets trop imbriqués ignorés".to_string()]
+            vec!["page 1 : 12 éléments trop imbriqués ignorés".to_string()]
         );
         let c = colors(&pages[0].items);
         assert_eq!(c.iter().filter(|&&c| c == [1, 1, 1]).count(), 32);
