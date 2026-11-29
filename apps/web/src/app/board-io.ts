@@ -330,8 +330,10 @@ function placePolygon(ctx: Ctx, o: Extract<BoardObject, { kind: "polygon" }>): s
 }
 
 type BoardTable = Extract<BoardObject, { kind: "table" }>;
-/** D14 : écart d'épaisseur au-delà duquel le trait du PDF devient une bordure de case. */
-const BORDER_DIFF = 0.25;
+/** D14 : écart d'épaisseur au-delà duquel le trait du PDF devient une bordure de case. T13 : 0,005 (le centième de
+ *  `r2`) au lieu de 0,25 : le trait de 0,9 pt d'Impress (2,18) était peint à 2, plus mince que le PDF (diapo-tableau p. 1 :
+ *  SSIM 0,99699 sous l'avant 0,99703, porté par les seuls traits). */
+const BORDER_DIFF = 0.005;
 
 /** OH67 (D19, H13) : repli d'un tableau refusé par le cœur, par les chemins de `place`, dans le repère du tableau (`m`) :
  *  fonds de case en rectangles pleins, un trait par bord hors zone fusionnée, un texte par case à sa boîte intérieure,
