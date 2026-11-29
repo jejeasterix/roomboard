@@ -136,7 +136,6 @@ describe("cible du pot (C6a)", () => {
   });
 
   it("OG91 (D15) texte centré : le pot vise le mot dessiné ; interligne 2 : mot de la 2e ligne", () => {
-    const s = setup();
     const doc = fakeCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const a = idOf(doc.apply({ type: "SetText", page, id: null, x: 0, y: 0, content: "aa bb", color: "#000000", size: 20, boxWidth: 200, boxHeight: 25, look: { textAlign: "center" } }));
@@ -144,7 +143,6 @@ describe("cible du pot (C6a)", () => {
     expect(fillCommand(doc, page, 80, 10, 1, RED, ten)).toEqual({ type: "FormatText", id: a, start: 0, len: 2, attrs: { color: RED } });
     const b = idOf(doc.apply({ type: "SetText", page, id: null, x: 0, y: 300, content: "aaa bbb", color: "#000000", size: 20, boxWidth: 30, boxHeight: 80, look: { lineHeight: 2 } }));
     expect(fillCommand(doc, page, 5, 355, 1, RED, ten)).toEqual({ type: "FormatText", id: b, start: 4, len: 3, attrs: { color: RED } });
-    expect(s.text).toBeTruthy();
   });
 
   it("bande à gauche d'un texte : ramené dans la boîte, premier mot (D7, HC6-12)", () => {

@@ -7,11 +7,12 @@
  * vise l'élément touché, jamais son groupe (D4).
  */
 import type { Command, CoreDocument, TableElement, TextElement } from "../core/api";
+import { textAlignOf } from "../core/look";
 import { sourcePixelAt } from "../core/image-params";
 import { formatSpans } from "../core/rich-text";
 import { applyMatrix, invertMatrix, isClosedShape, isSegment } from "../core/shapes";
 import { cellAt, cellContent, cellInnerBox, cellLook, cellTextFrame, shownSpans } from "./table-geom";
-import { layoutRich, offsetAt, richBoxHeight, wordAt, type Measure } from "./text-layout";
+import { layoutRich, offsetAt, richBoxHeight, spacingOf, wordAt, type Measure } from "./text-layout";
 
 /** Tolérance de toucher, en px d'écran (celle de l'outil Texte, D3). */
 export const FILL_HIT_TOL_PX = 6;
@@ -48,7 +49,7 @@ function textCommand(el: TextElement, x: number, y: number, color: string | null
   const inv = invertMatrix(el.transform);
   if (inv === null) return whole;
   const [lx, ly] = applyMatrix(inv, x, y);
-  const at = offsetAt(t.spans, { size: t.size }, t.boxWidth, measure, within(lx, t.boxWidth), within(ly, t.boxHeight));
+  const at = offsetAt(t.spans, { size: t.size }, t.boxWidth, measure, within(lx, t.boxWidth), within(ly, t.boxHeight), textAlignOf(el.look), spacingOf(el.look));
   const word = at === null ? null : wordAt(t.content, at);
   return word === null ? whole : { type: "FormatText", id: el.id, start: word[0], len: word[1] - word[0], attrs: { color } };
 }
