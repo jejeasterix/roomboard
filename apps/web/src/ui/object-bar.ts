@@ -23,6 +23,8 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("group", "Grouper", "group", "group"),
   a("ungroup", "Dégrouper", "ungroup", "ungroup"),
   a("image", "Image", "image", null),
+  a("mirror", "Symétrique", "flip-horizontal", null),
+  a("hide", "Cacher", "eye-off", null),
   a("delete", "Supprimer", "trash-2", "delete"),
   a("layer-front", "Premier plan", "bring-to-front", "front", true),
   a("layer-back", "Arrière-plan", "send-to-back", "back", true),
@@ -37,6 +39,10 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   group: (v) => some(v) && (v.selectionUnits ?? 0) >= 2,
   ungroup: (v) => some(v) && v.selectionGrouped === true,
   image: (v) => some(v) && !!v.selectionImage,
+  // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
+  // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
+  mirror: (v) => some(v) && v.mirrorable === true,
+  hide: (v) => some(v) && v.hideable === true,
   delete: some,
   "layer-front": some,
   "layer-back": some,
@@ -44,6 +50,21 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
 };
 export function objectActionShown(id: ObjectActionId, v: ToolbarView): boolean {
   return SHOWN[id](v);
+}
+
+/** Apparence d'un bouton qui suit la vue (OG73) : « Cacher » devient « Montrer » (œil) quand tout est caché ; « Symétrique »
+ *  est pressé pendant le choix de l'axe (`mirroring`). Les autres actions gardent leur table et n'ont pas d'état pressé. */
+export interface ObjectActionLook {
+  readonly label: string;
+  readonly icon: string;
+  readonly pressed: boolean | null;
+}
+const LOOK: Readonly<Partial<Record<ObjectActionId, (a: ObjectAction, v: ToolbarView) => ObjectActionLook>>> = {
+  mirror: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.mirroring === true }),
+  hide: (a, v) => (v.selectionHidden === true ? { label: "Montrer", icon: "eye", pressed: null } : { label: a.label, icon: a.icon, pressed: null }),
+};
+export function objectActionLook(a: ObjectAction, v: ToolbarView): ObjectActionLook {
+  return LOOK[a.id]?.(a, v) ?? { label: a.label, icon: a.icon, pressed: null };
 }
 
 type Host = Pick<ToolbarHost, "selection" | "runAction" | "imagePanel">;
@@ -55,6 +76,8 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   ungroup: (h) => h.selection("ungroup"),
   delete: (h) => h.selection("delete"),
   export: (h) => h.selection("export"),
+  mirror: (h) => h.selection("mirror"),
+  hide: (h) => h.selection("hide"),
   image: (h) => h.imagePanel(),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),

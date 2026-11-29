@@ -23,6 +23,15 @@ function doc(kinds: Record<string, string>, views: Record<string, string> = kind
   return d;
 }
 
+describe("zone-marks (OG73 T7)", () => {
+  it("OG73 T7 : data-zones ne compte pas les ensembles de cases", () => {
+    const d = doc({ z: "fill", c: "fill" });
+    d.element = (id: string) => ({ kind: "fill", fill: id === "c" ? { cells: true as const } : {} });
+    const m = createZoneMarks(d, () => 0, () => undefined);
+    expect(m.tags("p", 1).zones).toBe("1");
+  });
+});
+
 describe("zone-marks (C8, Q18)", () => {
   it("C8 Fill zone : durée mesurée et marquée au dixième, cellules relues au même tol", () => {
     const d = doc({ a: "stroke", f: "fill" });

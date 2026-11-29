@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "../../core/api";
 import { fakeCore } from "../../core/fake-core";
 import type { CloseReason } from "../input/gesture";
@@ -9,7 +9,7 @@ import type { SelectionTool, ToolContext } from "./tool";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 
-function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
+function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string) {
   const base = fakeCore.blank();
   // `flagged` : ids dont la vue porte `dragCopy` (injecté ici sans passer par SetStyle).
   const doc = new Proxy(base, {
@@ -23,6 +23,7 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
   let shift = false;
   let alt = false;
   const runs: Command[] = [];
+  const dups: unknown[][] = [];
   const ctx: ToolContext = {
     doc,
     page: () => page,
@@ -37,7 +38,10 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
     },
     shift: () => shift,
     alt: () => alt,
+    ...(pointer !== undefined ? { pointerType: () => pointer } : {}),
+    requestFrame: () => {},
     duplicate: (ids, dx, dy, strip) => {
+      dups.push([[...ids], dx, dy, strip]);
       const fragment = doc.extract(page, ids);
       try {
         if (strip) fragment.apply({ type: "SetStyle", ids: fragment.elementIds(fragment.pageIds()[0] ?? ""), patch: { dragCopy: false } });
@@ -52,7 +56,7 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>()) {
   const tool = createSelectTool(ctx);
   const rect = (x0: number, y0: number, x1: number, y1: number): string =>
     doc.apply({ type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
-  return { doc, tool, runs, rect, setShift: (v: boolean) => { shift = v; }, setAlt: (v: boolean) => { alt = v; } };
+  return { doc, tool, runs, dups, rect, setShift: (v: boolean) => { shift = v; }, setAlt: (v: boolean) => { alt = v; } };
 }
 
 function gesture(tool: SelectionTool, pts: [number, number][], how: CloseReason = "end", id = 1): void {
@@ -982,5 +986,245 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     bounds.mockRestore();
     tool.close(1, "end");
     expect(tool.live().overlay?.frame).toEqual({ ...before!, x0: before!.x0 + 40, x1: before!.x1 + 40 });
+  });
+});
+
+describe("OG73 copier en glissant", () => {
+  const press = (pointer = "touch") => {
+    const t = setup(1, new Set<string>(), pointer);
+    const a = t.rect(100, 100, 200, 200);
+    return { ...t, a };
+  };
+  const squares50 = {
+    visible: true,
+    snap: true,
+    above: false,
+    levels: [{ kind: "squares", spacingX: 50, spacingY: 50, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }],
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("OG73 doigt : appui tenu 500 ms puis glisser : la copie est posée (duplicate), l'original reste", () => {
+    const { doc, tool, dups, runs, a } = press();
+    const before = doc.bounds([a]);
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(500);
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([[[a], 100, 0, true]]);
+    expect(runs.some((c) => c.type === "Transform")).toBe(false);
+    expect(doc.bounds([a])).toEqual(before);
+  });
+
+  it("OG73 appui de 499 ms puis glisser : déplacement (Transform), comme avant", () => {
+    const { tool, dups, runs, a } = press();
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(499);
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+    expect(runs).toEqual([{ type: "Transform", ids: [a], matrix: [1, 0, 0, 1, 100, 0] }]);
+  });
+
+  it("OG73 bouger de 8 px avant 500 ms : pas d'armement", () => {
+    const { tool, dups } = press();
+    tool.begin(1, [at(150, 150)]);
+    tool.extend(1, [at(158, 150)], []);
+    vi.advanceTimersByTime(600);
+    expect(tool.live().overlay?.copyBadges).toBeUndefined();
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+  });
+
+  it("OG73 souris : jamais d'armement, même après 2 s", () => {
+    const { tool, dups, runs } = press("mouse");
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(2000);
+    expect(tool.live().overlay?.copyBadges).toBeUndefined();
+    tool.extend(1, [at(250, 150)], []);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+    expect(runs).toHaveLength(1);
+  });
+
+  it("OG73 armé puis relâché sans bouger : rien d'écrit", () => {
+    const { tool, dups, runs } = press("pen");
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(500);
+    tool.close(1, "end");
+    expect(dups).toEqual([]);
+    expect(runs).toEqual([]);
+  });
+
+  it("OG73 à l'armement : fantôme sur l'original, original peint, badge copie (overlay.copyBadges)", () => {
+    const { tool, a } = press();
+    tool.begin(1, [at(150, 150)]);
+    expect(tool.live().overlay?.copyBadges).toBeUndefined();
+    vi.advanceTimersByTime(500);
+    const live = tool.live();
+    expect(live.overlay?.ghosts).toEqual([{ id: a, matrix: [1, 0, 0, 1, 0, 0] }]);
+    expect(live.hidden.size).toBe(0);
+    expect(live.overlay?.copyBadges).toEqual([a]);
+  });
+
+  it("OG73 aimant : le delta de la copie est celui de snapDelta", () => {
+    const { doc, tool, dups, a } = press();
+    doc.apply({ type: "SetGrid", page: doc.pageIds()[0] ?? "", grid: squares50 });
+    tool.begin(1, [at(150, 150)]);
+    vi.advanceTimersByTime(500);
+    tool.extend(1, [at(270, 150)], []);
+    expect(tool.live().overlay?.ghosts).toEqual([{ id: a, matrix: [1, 0, 0, 1, 100, 0] }]);
+    tool.close(1, "end");
+    expect(dups).toEqual([[[a], 100, 0, true]]);
+  });
+});
+
+describe("OG73 axe (D23, D24, D25)", () => {
+  type Reflected = readonly [readonly string[], unknown];
+  const key = (k: string, shiftKey = false) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey, altKey: false, isComposing: false, target: null });
+  /** Grille de carreaux 40 (visible ou non), un rectangle (100, 100)-(150, 150), `reflect` simulé qui note ses appels. */
+  function axisSetup(opts: { zoom?: number; pointer?: string; visible?: boolean } = {}) {
+    const zoom = opts.zoom ?? 1;
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    doc.apply({
+      type: "SetGrid", page,
+      grid: { visible: opts.visible ?? true, snap: false, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }] },
+    });
+    const reflected: Reflected[] = [];
+    const runs: Command[] = [];
+    const hud: { shown: unknown[]; hidden: number } = { shown: [], hidden: 0 };
+    let pointer = opts.pointer ?? "touch";
+    const ctx: ToolContext = {
+      doc,
+      page: () => page,
+      camera: () => ({ zoom, tx: 0, ty: 0 }),
+      run: (cmd) => {
+        runs.push(cmd);
+        return doc.apply(cmd);
+      },
+      pointerType: () => pointer,
+      requestFrame: () => {},
+      reflect: (ids, axis) => {
+        reflected.push([[...ids], axis]);
+        return true;
+      },
+    };
+    const tool = createSelectTool(ctx, undefined, { show: (s) => void hud.shown.push(s), hide: () => void hud.hidden++ });
+    const a = doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 150, y1: 150, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+    return { doc, tool, a, reflected, runs, hud, setPointer: (p: string) => { pointer = p; } };
+  }
+
+  it("OG73 axe : mirrorMode : vrai avec une sélection et une grille ; faux sans sélection ; faux grille invisible", () => {
+    const s = axisSetup();
+    expect(s.tool.mirrorMode?.(true)).toBe(false);
+    expect(s.tool.mirroring?.()).toBe(false);
+    s.tool.setSelection([s.a]);
+    expect(s.tool.mirrorMode?.(true)).toBe(true);
+    expect(s.tool.mirroring?.()).toBe(true);
+    expect(s.hud.shown).toHaveLength(1);
+    expect((s.hud.shown[0] as { label: { text: string } }).label.text).toBe("Touchez une ligne de la grille");
+    expect((s.hud.shown[0] as { at: unknown }).at).toBeNull();
+    const hidden = axisSetup({ visible: false });
+    hidden.tool.setSelection([hidden.a]);
+    expect(hidden.tool.mirrorMode?.(true)).toBe(false);
+    expect(hidden.tool.mirroring?.()).toBe(false);
+  });
+
+  it("OG73 axe : doigt à 18 px d'une verticale sur une rangée médiane : axe x, fantôme miroir, rien d'écrit avant le relâché", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // Rangée médiane (y = 140, à 20 px des horizontales 120 et 160) ; x = 298 : 18 px de la verticale 280.
+    s.tool.begin(1, [at(298, 140)]);
+    s.tool.extend(1, [at(298, 140)], []);
+    const o = s.tool.live().overlay;
+    expect(o?.ghosts).toEqual([{ id: s.a, matrix: [-1, 0, 0, 1, 560, 0] }]);
+    const axis = o?.axis ?? [];
+    expect(axis[0]).toBe(280);
+    expect(axis[2]).toBe(280);
+    expect(axis[1] ?? 0).toBeLessThan(100);
+    expect(axis[3] ?? 0).toBeGreaterThan(150);
+    expect(o?.frame).not.toBeNull();
+    // L'original reste peint ; la sélection est gardée ; rien n'est écrit.
+    expect(s.tool.live().hidden.size).toBe(0);
+    expect(s.tool.selection()).toEqual([s.a]);
+    expect(s.reflected).toEqual([]);
+    expect(s.runs).toEqual([]);
+  });
+
+  it("OG73 axe : relâché sur la ligne : reflect(sel, { dir: \"v\", x }) une fois, mode fermé", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // Un toucher sur la sélection vise aussi la ligne la plus proche (D23) : (118, 140) est à 2 px de la verticale 120.
+    s.tool.begin(1, [at(118, 140)]);
+    s.tool.close(1, "end");
+    expect(s.reflected).toEqual([[[s.a], { dir: "v", x: 120 }]]);
+    expect(s.tool.mirroring?.()).toBe(false);
+    expect(s.hud.hidden).toBeGreaterThan(0);
+    expect(s.tool.live().overlay?.axis).toBeUndefined();
+    expect(s.runs).toEqual([]);
+  });
+
+  it("OG73 axe : toucher loin de toute ligne (souris, 13 px) : rien d'écrit, le mode reste", () => {
+    const s = axisSetup({ pointer: "mouse" });
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // (293, 133) : 13 px de la verticale 280 et de l'horizontale 120 ; portée de la souris : 12 px.
+    s.tool.begin(1, [at(293, 133)]);
+    expect(s.tool.live().overlay?.axis).toBeUndefined();
+    s.tool.close(1, "end");
+    expect(s.reflected).toEqual([]);
+    expect(s.tool.mirroring?.()).toBe(true);
+    expect(s.tool.selection()).toEqual([s.a]);
+    // Au doigt, la même distance est dans la portée (24 px).
+    s.setPointer("touch");
+    s.tool.begin(2, [at(293, 133)]);
+    s.tool.close(2, "end");
+    expect(s.reflected).toEqual([[[s.a], { dir: "v", x: 280 }]]);
+  });
+
+  it("OG73 axe : clavier : ← ← puis Entrée : axe deux lignes à gauche du bord droit ; Échap : sort sans écrire", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    // Bord droit : la verticale 160 ; ← : 120, ← : 80.
+    expect(s.tool.mirrorKey?.(key("ArrowLeft"))).toBe(true);
+    expect(s.tool.live().overlay?.axis?.[0]).toBe(120);
+    expect(s.tool.mirrorKey?.(key("ArrowLeft"))).toBe(true);
+    expect(s.tool.mirrorKey?.(key("a"))).toBe(false);
+    expect(s.reflected).toEqual([]);
+    expect(s.tool.mirrorKey?.(key("Enter"))).toBe(true);
+    expect(s.reflected).toEqual([[[s.a], { dir: "v", x: 80 }]]);
+    expect(s.tool.mirroring?.()).toBe(false);
+    // Maj : cinq lignes ; ↓ part du bord bas.
+    s.tool.mirrorMode?.(true);
+    expect(s.tool.mirrorKey?.(key("ArrowDown", true))).toBe(true);
+    expect(s.tool.live().overlay?.axis?.[1]).toBe(360);
+    expect(s.tool.mirrorKey?.(key("Escape"))).toBe(true);
+    expect(s.tool.mirroring?.()).toBe(false);
+    expect(s.reflected).toHaveLength(1);
+    expect(s.tool.selection()).toEqual([s.a]);
+  });
+
+  it("OG73 axe : changement d'outil (leave) : sort", () => {
+    const s = axisSetup();
+    s.tool.setSelection([s.a]);
+    s.tool.mirrorMode?.(true);
+    s.tool.begin(1, [at(298, 140)]);
+    s.tool.leave?.("tool");
+    expect(s.tool.mirroring?.()).toBe(false);
+    expect(s.hud.hidden).toBeGreaterThan(0);
+    expect(s.tool.live().overlay?.axis).toBeUndefined();
+    s.tool.close(1, "end");
+    expect(s.reflected).toEqual([]);
+    // mirrorMode(false) sort aussi.
+    s.tool.setSelection([s.a]);
+    expect(s.tool.mirrorMode?.(true)).toBe(true);
+    expect(s.tool.mirrorMode?.(false)).toBe(true);
+    expect(s.tool.mirroring?.()).toBe(false);
   });
 });

@@ -369,3 +369,25 @@ sélection : quelques dizaines d'éléments, hors banc.
   gagner environ 60 Ko, mais demande de changer l'interface de `format` pour `roomboard-formats` et la coque.
 - Les exports : 168 Ko après OG35, surtout la colle de wasm-bindgen (conversion des `Option<String>`, libération).
   Des exports à moins d'arguments (un objet au lieu de 28 paramètres) la réduiraient ; changement d'API côté TS.
+
+## OG73 L1 (cases coloriées, 2026-11-29)
+
+Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.wasm`, comme `scripts/verifier.sh`), sortie `-Oz`.
+
+| Module | Avant L1 (octets) | Après L1 (octets) | Écart | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 459 713 | 1 465 174 | +5 461 | 1 572 864 | 107 690 |
+| Formats | 2 802 323 | 2 802 323 | 0 | 3 145 728 | 343 405 |
+
+Aucun plafond ne bouge ; la marge du module principal (107 690 o) dépasse les 40 960 o exigés. Empreinte S6 : inchangée, `zone-s6-banc.test.ts` vert.
+
+## OG73 L3 (opacité du fill, 2026-11-29)
+
+Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.wasm`) et sur le module formats, sorties `-Oz`, après T12 à T15.
+
+| Module | Avant (après L1, octets) | Après L3 (octets) | Écart | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 465 174 | 1 465 201 | +27 | 1 572 864 | 107 663 |
+| Formats | 2 802 323 | 2 807 294 | +4 971 | 3 145 728 | 338 434 |
+
+Aucun plafond ne bouge ; la marge du module principal (107 663 o) dépasse les 40 960 o exigés. Le module formats a pris 4 971 o depuis la mesure de L1 : ils viennent de `origin/main` intégré dans la branche (non attribués ici), sa marge reste de 338 434 o.

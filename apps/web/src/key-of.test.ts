@@ -17,4 +17,8 @@ describe("keyOf", () => {
     e.preventDefault();
     expect(keyOf(e).defaultPrevented).toBe(true);
   });
+  it("OG73 T21 : transmet repeat : Espace tenu n'est pas rejoué comme une suite de touches neuves", () => {
+    expect(keyOf(new KeyboardEvent("keydown", { key: " ", repeat: true })).repeat).toBe(true);
+    expect(keyOf(new KeyboardEvent("keydown", { key: " " })).repeat).toBe(false);
+  });
 });
