@@ -131,4 +131,16 @@ describe("présentation (OH12, DA-6)", () => {
     p.swipe("next"); p.swipe("next"); p.swipe("next");
     expect(page()).toBe(2);
   });
+  it("OH45 (#33) : focus sur un instrument : flèches, Espace, Entrée, Échap lui restent, la page ne tourne pas", () => {
+    const { eng } = fakeEngine();
+    const p = createPresenter({ screen: fakeScreen().screen, engine: () => eng, f5: false });
+    p.enter();
+    const target = { closest: (sel: string) => (sel === "[data-instrument]" ? {} : null) };
+    for (const k of ["ArrowRight", "ArrowLeft", " ", "Enter", "Escape", "Delete"]) {
+      const e = key(k, { target } as unknown as Partial<KeyboardEvent>);
+      expect(p.key(e), k).toBe(false);
+      expect(e.preventDefault, k).not.toHaveBeenCalled();
+    }
+    expect(p.active()).toBe(true);
+  });
 });

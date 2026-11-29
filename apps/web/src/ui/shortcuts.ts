@@ -98,6 +98,11 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   // OH12 (#35) : outils de classe, pointeur laser, stylo éphémère ; groupe « Présenter » (touches de present.ts).
   s("class-tools", "Outils", "Outils de classe", "Ctrl+Maj+O"),
   s("tool-laser", "Outils", "Pointeur laser", "K"),
+  // OH45 (#29) : instruments, lettres seules hors champ (`instrumentKey`) ; id = action de la barre (`buttonShortcut`).
+  s("ruler", "Outils", "Règle", "J"),
+  s("set-square", "Outils", "Équerre", "Q"),
+  s("protractor", "Outils", "Rapporteur", "U"),
+  s("compass", "Outils", "Compas", "C"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
@@ -107,10 +112,13 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("present-exit", "Présenter", "Quitter la présentation", "Échap"),
 ]);
 const MAC: ReadonlyArray<readonly [string, string]> = [["Ctrl+", "⌘"], ["Maj+", "⇧"], ["Alt+", "⌥"]];
+/** OH45 : touches d'une ligne écrites pour macOS (Ctrl → ⌘, Maj → ⇧, Alt → ⌥). */
+export function macKeys(keys: string, mac: boolean): string {
+  return mac ? MAC.reduce((t, [a, b]) => t.split(a).join(b), keys) : keys;
+}
 export function shortcutText(id: string, mac: boolean): string | null {
   const hit = SHORTCUTS.find((x) => x.id === id);
-  if (hit === undefined) return null;
-  return mac ? MAC.reduce((t, [a, b]) => t.split(a).join(b), hit.keys) : hit.keys;
+  return hit === undefined ? null : macKeys(hit.keys, mac);
 }
 /** Noms `aria-keyshortcuts` (WAI-ARIA) des parties d'un raccourci de la table. */
 const ARIA: Readonly<Record<string, string>> = { Maj: "Shift", Alt: "Alt", Suppr: "Delete", "Échap": "Escape", "Pg préc": "PageUp", "Pg suiv": "PageDown", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight", "Entrée": "Enter" };
@@ -125,6 +133,23 @@ export function ariaShortcut(id: string, mac: boolean): string | null {
     .join("+");
 }
 export const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** OH45 (#31) : gestes des instruments, doigt puis clavier ; même forme que `GRID_GESTURES` (PR 111), à réunir à la
+ *  fusion. Hors de `SHORTCUTS` : ces touches n'agissent que sur un instrument qui a le focus (doublons voulus). */
+export interface Gesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
+export const INSTRUMENT_GESTURES: readonly Gesture[] = Object.freeze([
+  { id: "pose", label: "Poser", touch: "Outils de classe, onglet Maths", keys: "J, Q, U, C" },
+  { id: "move", label: "Déplacer", touch: "Glisser le corps (compas : la pointe)", keys: "↑ ↓ ← →, Maj : 1 cm" },
+  { id: "turn", label: "Tourner", touch: "Glisser la poignée, ou deux doigts posés dessus", keys: "Ctrl+← →" },
+  { id: "stretch", label: "Rallonger", touch: "Glisser un bout de la règle", keys: "+ −" },
+  { id: "radius", label: "Rayon", touch: "Glisser la charnière du compas", keys: "+ −" },
+  { id: "mark", label: "Marque", touch: "Glisser la pastille du rapporteur", keys: "+ −" },
+  { id: "trace", label: "Tracer", touch: "Stylo le long d'un bord, « Tracer », ou tourner le crayon du compas", keys: "Entrée ; compas : Ctrl+Maj+← →" },
+  { id: "next-edge", label: "Bord suivant", touch: "« Bord suivant » dans sa barre", keys: "Maj+Entrée" },
+  { id: "put-away", label: "Ranger", touch: "« Ranger » dans sa barre", keys: "Échap, Suppr" },
+  { id: "next", label: "Passer au suivant", touch: "Toucher l'instrument", keys: "Tab, Maj+Tab" },
+  { id: "bar", label: "Barre de l'instrument", touch: "Toucher l'instrument", keys: "Maj+F10, Menu" },
+]);
 
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */
 export function isHelpKey(e: Omit<KeyLike, "target"> & { readonly target: unknown }): boolean {

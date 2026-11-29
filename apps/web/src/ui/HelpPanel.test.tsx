@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { SHORTCUTS } from "./shortcuts";
+import { INSTRUMENT_GESTURES, SHORTCUTS } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -21,7 +21,22 @@ describe("HelpPanel", () => {
     const rows = [...container.querySelectorAll("[data-shortcut-id]")].map((r) => r.getAttribute("data-shortcut-id"));
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group))]);
+    // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table.
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments"]);
+  });
+  it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const rows = document.querySelectorAll("[data-group='Instruments'] [data-gesture-id]");
+    expect(rows).toHaveLength(INSTRUMENT_GESTURES.length);
+    const stretch = document.querySelector("[data-gesture-id='stretch']")!;
+    expect(stretch.textContent).toContain("Rallonger");
+    expect(stretch.textContent).toContain("Glisser un bout de la règle");
+    expect(document.querySelector("[data-gesture-id='next-edge']")!.textContent).toContain("Maj+Entrée");
+    for (const [id, label, letter] of [["ruler", "Règle", "J"], ["set-square", "Équerre", "Q"], ["protractor", "Rapporteur", "U"], ["compass", "Compas", "C"]]) {
+      const li = document.querySelector(`[data-shortcut-id='${id}']`)!;
+      expect(li.textContent).toContain(label);
+      expect(li.querySelector("kbd")!.textContent).toBe(letter);
+    }
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
     const close = vi.fn();
