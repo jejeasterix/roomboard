@@ -35,6 +35,8 @@ import { SELECT_TOL_PX } from "./tools/select";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
 import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
+import { magnetOn, magnetPoint } from "./tools/magnet";
 
 export interface EngineState {
   readonly tool: ToolChoice;
@@ -625,6 +627,56 @@ export function createEngine(deps: EngineDeps): Engine {
     const version = doc.version();
     run({ type: "Transform", ids: selectedBlock(), matrix: [1, 0, 0, 1, dx, dy] });
     return doc.version() !== version;
+  }
+  /** OG73 (D20) : rangée du zigzag isométrique, gardée tant que la sélection ne change pas et que l'ancre reste dans la
+   *  bande `row`, `row + s/2` du zigzag (hors bande, après un glissé ou l'annulation d'un ↓, elle repart de l'ancre : une
+   *  rangée périmée viserait un point hors du réseau, que `snapDelta` arrondirait au hasard). */
+  let nudgeRow: { readonly key: string; row: number } | null = null;
+  const inRowBand = (y: number, row: number, l: Lattice): boolean => l.kind !== "nodes-iso" || near(y, row) || near(y, row + l.s / 2);
+  const magnetCtx = { doc, page: () => pageId, alt: () => altHeld };
+  /** OG73 (D19, D20) : réseau aimanté et ancre (coin haut gauche de la boîte d'accroche, posé par `magnetPoint`) ; null
+   *  aimant coupé, sans sélection ou sans réseau. */
+  function magnetAnchor(ids: readonly string[]): { readonly l: Lattice; readonly anchor: Pt } | null {
+    if (ids.length === 0 || !magnetOn(magnetCtx)) return null;
+    const l = latticeOf(doc.page(pageId)?.grid);
+    const box = doc.snapBox(ids);
+    if (l === null || box === null) return null;
+    return { l, anchor: magnetPoint(magnetCtx, pageId, box.x0, box.y0) };
+  }
+  /** OG73 (D20) : `n` cases de `p` vers `dir` : `step` de `grid-walk` (zigzag isométrique avec `row`) ; rangées (lignes,
+   *  portée) : 1 px en x, et non l'interligne de `step`, la ligne voisine en y. */
+  function cellStep(p: Pt, dir: Dir, l: Lattice, n: number, row: number): Pt {
+    if (l.kind === "rows" && (dir === "left" || dir === "right")) return [p[0] + (dir === "left" ? -n : n), p[1]];
+    return gridStep(p, dir, l, n, row);
+  }
+  /** OG73 (D20) : pas brut d'une flèche aimantée, `cellStep(ancre) − ancre`, jamais un pas fixe arrondi par le cœur. */
+  function cellDelta(ids: readonly string[], dir: Dir, n: number): readonly [number, number] | null {
+    const m = magnetAnchor(ids);
+    if (m === null) return null;
+    const { l, anchor } = m;
+    const key = ids.join(",");
+    if (nudgeRow === null || nudgeRow.key !== key || !inRowBand(anchor[1], nudgeRow.row, l)) nudgeRow = { key, row: anchor[1] };
+    const to = cellStep(anchor, dir, l, n, nudgeRow.row);
+    if (dir === "up" || dir === "down" || l.kind !== "nodes-iso") nudgeRow.row = to[1];
+    return [to[0] - anchor[0], to[1] - anchor[1]];
+  }
+  /** OG73 (D20) : flèche du clavier ; aimant allumé : une case (Maj : 5) aimantée par `snapDelta` ; sinon 1 px / 5 px. */
+  function nudgeKeyStep(k: { dx: number; dy: number }): boolean {
+    const ids = selectedBlock();
+    const dir: Dir = k.dx < 0 ? "left" : k.dx > 0 ? "right" : k.dy < 0 ? "up" : "down";
+    const raw = cellDelta(ids, dir, Math.abs(k.dx) + Math.abs(k.dy));
+    if (raw === null) return nudge(k.dx, k.dy);
+    const [dx, dy] = doc.snapDelta(pageId, ids, raw[0], raw[1]);
+    return nudge(dx, dy);
+  }
+  /** OG73 (D19) : décalage de `Ctrl+D` ; aimant allumé : une case à droite puis une en bas, aimantée par `snapDelta`, sans
+   *  toucher la rangée des flèches ; sinon (10, 10). */
+  function duplicateDelta(ids: readonly string[]): readonly [number, number] {
+    const m = magnetAnchor(ids);
+    if (m === null) return [10, 10];
+    const { l, anchor } = m;
+    const to = cellStep(cellStep(anchor, "right", l, 1, anchor[1]), "down", l, 1, anchor[1]);
+    return doc.snapDelta(pageId, ids, to[0] - anchor[0], to[1] - anchor[1]);
   }
   function bringToFront(): boolean {
     const ids = selectedBlock();
@@ -1309,7 +1361,10 @@ export function createEngine(deps: EngineDeps): Engine {
       return true;
     },
     duplicateSelection() {
-      return engine.duplicate(selectTool.selection(), 10, 10, false);
+      const ids = selectTool.selection();
+      if (ids.length === 0) return false;
+      const [dx, dy] = duplicateDelta(ids);
+      return engine.duplicate(ids, dx, dy, false);
     },
     duplicate(ids, dx, dy, strip) {
       if (ids.length === 0) return false;
@@ -1463,7 +1518,7 @@ export function createEngine(deps: EngineDeps): Engine {
         // Lot 2a (L8) : pendant « Modifier les points », les flèches ne déplacent pas la sélection entière.
         const step = lineEditor === null ? nudgeKey(e) : null;
         if (step !== null) {
-          nudge(step.dx, step.dy);
+          nudgeKeyStep(step);
           return true;
         }
       }

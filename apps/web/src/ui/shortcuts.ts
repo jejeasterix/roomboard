@@ -10,6 +10,7 @@ const TOOL_ROWS: ReadonlyArray<readonly [string, string, string, string]> = [
 export interface GridGesture { readonly id: string; readonly label: string; readonly touch: string; readonly keys: string }
 export const GRID_GESTURES: readonly GridGesture[] = Object.freeze([
   Object.freeze({ id: "fill-cells", label: "Colorier des cases", touch: "Pot sur la grille, aimant allumé : toucher ou glisser sur les cases", keys: "Flèches pour choisir la case, puis Espace" }),
+  Object.freeze({ id: "drag-copy", label: "Copier en glissant", touch: "Sélection : appui long sur un dessin, puis glisser", keys: "Ctrl+D, puis les flèches (une case par appui)" }),
 ]);
 export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-new", "Fichier", "Nouveau", "Ctrl+N"),
