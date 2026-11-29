@@ -783,12 +783,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const files = launched;
       launched = [];
       if (files.length === 0) return;
-      await importer.importFiles(files, null).then(
-        () => undefined,
-        (e: unknown) => {
-          console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
-        },
-      );
+      await importer.importFiles(files, null).catch((e: unknown) => {
+        console.warn(`RoomBoard : ouverture au lancement abandonnée (${messageOf(e)})`);
+      });
     },
     setDropDiverter(h) {
       diverter = h;
