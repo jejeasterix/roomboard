@@ -20,7 +20,7 @@ La marge reste au-dessus du seuil d'arrêt de 40 960 o (GC2) et la taille sous 1
 ## Essai navigateur (T10)
 
 `node scripts/essais/og91-texte-fidele-navigateur.mjs` (Chromium, 1280 × 900, repli) : S1 au doigt (événements tactiles),
-S2 au clavier, S3 (socle v1), S4 (paragraphe PDF importé « modifiable »). 38 vérifications `ok`, dernière ligne
+S2 au clavier, S3 (socle v1), S4 (paragraphe PDF importé « modifiable »). 29 vérifications `ok`, dernière ligne
 `OG91 texte fidèle : OK`. Relevés : « Justifié » garde la hauteur ; 6 lignes sur 8 touchent la bande du bord droit (les 2 dernières
 lignes de paragraphe restent libres) ; « Aéré » 504 = 360 × 1,4 ; « Moyen » 540 = 504 + 36 ; trois Ctrl+Z défont chacun un
 geste ; S2 : `line-height` 90px, zone à -14,2 px du haut du texte (attendu -22,5 × 0,633), export PDF : écart 47,36 pt (attendu 47,36).
