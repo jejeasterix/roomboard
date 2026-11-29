@@ -131,9 +131,8 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
       const t0 = performance.now();
       const page = await pageOf(doc, n);
       const board = pdfPageToBoard(await extractPdfPage(page, pdfjs.OPS), n - 1);
-      // `ms` : extraction puis encodage de cette page, sans l'attente de la page précédente.
-      const t1 = performance.now();
-      const encoded = encodeBoardImages(board.pixels).then((images) => ({ images, ms: t1 - t0 + performance.now() - t1 }), (e: unknown) => ({ failure: failureOf(e) }));
+      // `ms` : extraction puis encodage de cette page, relevé à la fin de l'encodage (sans l'attente de la page précédente).
+      const encoded = encodeBoardImages(board.pixels).then((images) => ({ images, ms: performance.now() - t0 }), (e: unknown) => ({ failure: failureOf(e) }));
       await settled();
       sent = encoded
         .then((r) => {

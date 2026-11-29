@@ -15,7 +15,7 @@ import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-lay
 import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
-import { MAX_PIXELS, type ImageKind } from "../platform/image-decode";
+import type { ImageKind } from "../platform/image-decode";
 import { IMAGE_MIME, sniffImage, type ImageDecoder } from "../platform/image-import";
 import type { OlfPart, ZipFile } from "../platform/zip-read";
 import { MISSING_LABEL, SKIPPED_LABEL } from "./board-files";
@@ -44,9 +44,6 @@ export interface BoardPorts {
 export interface BoardBuildDeps {
   makeAssets(): AssetStore;
   readonly decode: ImageDecoder;
-  /** OH29 : taille d'une image sûre sans la décoder (PNG de l'extraction PDF, lu dans son en-tête) ; null : illisible.
-   *  Absent : `decode` complet (image venue d'un fichier : la décoder la valide et applique son orientation). */
-  readonly size?: (blob: Blob, kind: ImageKind) => Promise<{ readonly w: number; readonly h: number } | null>;
   /** Manifeste de la copie sans historique (`saveParts`). */
   readonly now: string;
   readonly appVersion: string;
@@ -97,7 +94,6 @@ interface Ctx {
   /** Magasin jetable : calcule l'empreinte et garde le Blob jusqu'à l'acceptation de la commande. */
   readonly scratch: AssetStore;
   readonly decode: ImageDecoder;
-  readonly size: BoardBuildDeps["size"];
   readonly notes: PageNotes;
 }
 
@@ -149,16 +145,10 @@ async function loadImage(ctx: Ctx, path: string, valid: boolean): Promise<{ asse
   let w: number;
   let h: number;
   try {
-    if (ctx.size === undefined) {
-      const d = await ctx.decode(file, kind);
-      d.bitmap.close();
-      ({ w, h } = d);
-    } else {
-      const d = await ctx.size(file, kind);
-      // Mêmes refus que le décodage : illisible, ou plus de 100 Mpx (U26).
-      if (d === null || d.w * d.h > MAX_PIXELS) throw new Error("taille illisible ou trop grande");
-      ({ w, h } = d);
-    }
+    const d = await ctx.decode(file, kind);
+    w = d.w;
+    h = d.h;
+    d.bitmap.close();
   } catch {
     ctx.notes.skipped++;
     return null;
@@ -435,7 +425,7 @@ export async function buildBoardDocument(
         draft.apply({ type: "SetPageMode", page, mode: "portrait" });
       }
       const notes: PageNotes = { skipped: 0, missing: 0 };
-      const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, size: deps.size, notes };
+      const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, notes };
       if (p.background !== null) run(ctx, { type: "Fill", page, target: { kind: "background" }, color: p.background });
       if (p.backdrop !== undefined) await placeBackdrop(ctx, p.backdrop);
       // OG70 (G11) : grille d'un `.flipchart` ; refusée par le cœur : comptée comme objet illisible (D8b).

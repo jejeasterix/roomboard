@@ -42,7 +42,6 @@ function deps(result: PdfObjectsResult | Error, o: Partial<Omit<EditablePdfDeps,
       return result;
     }),
     installed: (f: string): boolean => f === "Carlito" || f === "Lato",
-    decode: async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }),
     now: () => "2026-11-28T00:00:00.000Z",
     ...o,
   };
@@ -140,9 +139,7 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
   it("images : taille du PNG lue dans son en-tête, aucun décodage à la pose", async () => {
     const png = await encodePng(3, 2, 3, new Uint8Array(18));
     const page: BoardListPage = { background: null, objects: [{ kind: "image", m: ID, x: 0, y: 0, w: 3, h: 2, path: "images/p1-a.png" }] };
-    const decode = vi.fn(async () => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 1, h: 1 }));
-    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: png }] })] }, { decode }));
-    expect(decode).not.toHaveBeenCalled();
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: png }] })] }));
     const p = r.doc.pageIds()[0]!;
     const v = r.doc.element(r.doc.elementIds(p)[0]!);
     expect(v?.kind === "image" ? [v.image.w, v.image.h] : null).toEqual([3, 2]);

@@ -14,7 +14,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { loadavg } from "node:os";
 import { join } from "node:path";
-import { coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, rgbPng, serve, stageBox, stageMouse, VIEWPORT } from "./commun.mjs";
+import { choosePdf, coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, rgbPng, serve, stageBox, stageMouse, VIEWPORT } from "./commun.mjs";
 import { pdfDense } from "./fabriques/pdf.mjs";
 import { nbSvg, NB_MANIFEST } from "./fabriques/tableaux.mjs";
 
@@ -237,10 +237,7 @@ async function scenario(page, url, report) {
 
   // ---- Glisser : page dense d'OG99, sélection entière, 20 pas ----
   await drop(page, "dense.pdf", await pdfDense(lib));
-  await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-  await page.click(`${DIALOG} [data-choice="editable"]`);
-  await page.click(`${DIALOG} [data-pdf-action="import"]`);
-  await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
+  await choosePdf(page, "editable");
   await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) >= 150, null, { timeout: 60000 });
   await page.click(item("select"));
   const camera = async () => {
