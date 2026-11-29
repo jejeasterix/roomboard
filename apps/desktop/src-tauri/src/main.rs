@@ -84,15 +84,12 @@ async fn link_media(
     path: String,
 ) -> Result<String, String> {
     let p = PathBuf::from(path);
-    if granted.granted_path(&p).is_none() && app.fs_scope().is_allowed(&p) {
-        granted.grant([p.clone()]);
-    }
-    let hash = sha256_granted(&granted, &p).map_err(|e| e.to_string())?;
-    let canonical = granted
-        .granted_path(&p)
+    let c = granted
+        .grant_if_in_scope(&p, |p| app.fs_scope().is_allowed(p))
         .ok_or_else(|| ReadError::NotGranted.to_string())?;
+    let hash = sha256_granted(&granted, &c).map_err(|e| e.to_string())?;
     app.asset_protocol_scope()
-        .allow_file(&canonical)
+        .allow_file(&c)
         .map_err(|e| e.to_string())?;
     Ok(hash)
 }
@@ -186,9 +183,14 @@ async fn convert_office(app: AppHandle, path: String) -> Result<ConvertedPayload
     let done = tauri::async_runtime::spawn_blocking(move || {
         let office = handle.state::<Office>();
         let granted = handle.state::<GrantedPaths>();
+        // Un chemin choisi par le sélecteur de fichiers est dans la portée fs : il devient accordé ici.
+        let path = PathBuf::from(path);
+        let path = granted
+            .grant_if_in_scope(&path, |p| handle.fs_scope().is_allowed(p))
+            .unwrap_or(path);
         office::convert_granted(
             &granted,
-            &PathBuf::from(path),
+            &path,
             office.converter.as_ref(),
             &office.root,
             office.fonts.as_deref(),
