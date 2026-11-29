@@ -193,6 +193,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
 }
 
 function fakeWorkspace(first: FakeTab): Workspace {
+  const fontsStop = vi.fn();
   let n = 0;
   const tabs = createTabs<TabSession>(() => `t${++n}`);
   tabs.add("board", first.session, true);
@@ -221,6 +222,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     pickFiles: vi.fn(async () => []),
     canPaste: () => false,
     onClipboard: () => () => undefined,
+    onFontsReady: vi.fn((_cb: () => void) => fontsStop),
     anyDirty: () => false,
     key: vi.fn(() => false),
     quitRequested: vi.fn(async () => undefined),
@@ -352,6 +354,15 @@ afterEach(() => {
 });
 
 describe("App (T95)", () => {
+  it("OH1 (D13) : App s'abonne une fois à onFontsReady ; l'appel refait les vignettes sans erreur ; démontage : désabonné", () => {
+    const { workspace } = renderApp();
+    const sub = vi.mocked(workspace.onFontsReady);
+    expect(sub).toHaveBeenCalledTimes(1);
+    expect(() => sub.mock.calls[0]![0]()).not.toThrow();
+    const stop = sub.mock.results[0]!.value as ReturnType<typeof vi.fn>;
+    for (const d of disposers.splice(0)) d();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
   it("personnalisation-1b (Q28) : le bouton Fonds et Ctrl+Maj+F ouvrent la fenêtre des fonds, Ctrl+Maj+F la referme", async () => {
     const mine = createMyBackgrounds(createMemoryLibraryFiles("backgrounds"), { now: () => "n", probe: probeImage, thumbnail: async () => null });
     const backgrounds = {
