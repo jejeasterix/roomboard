@@ -54,6 +54,20 @@ const pageNo = (page) => attr(page, "data-page");
 const waitPage = (page, prefix) => page.waitForFunction((v) => document.querySelector("#stage")?.getAttribute("data-page")?.startsWith(v), prefix, { timeout: 15000 });
 const mode = (page) => page.getAttribute(".rb-layout", "data-mode");
 const blink = (page) => page.getAttribute(WIN, "data-blink");
+/** T8bis : cibles de la fenêtre d'au moins 48 px, et aucun texte de bouton qui déborde (libellé rogné), onglet montré. */
+const targets = async (page, label) => {
+  const r = await page.$$eval(`${WIN} button, ${WIN} label`, (els) =>
+    els
+      .map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? (e.textContent ?? "").trim(), w: b.width, h: b.height, sw: e.scrollWidth, cw: e.clientWidth }; })
+      .filter((b) => b.w > 0),
+  );
+  const small = r.filter((b) => b.w < 47.5 || b.h < 47.5);
+  const clipped = r.filter((b) => b.sw > b.cw);
+  lire(`${label} : cibles de moins de 48`, JSON.stringify(small));
+  lire(`${label} : textes qui débordent`, JSON.stringify(clipped));
+  check(small.length === 0, `${label} : toutes les cibles de la fenêtre font au moins 48 px`);
+  check(clipped.length === 0, `${label} : aucun texte de bouton ne déborde`);
+};
 /** T8 : la poignée est le premier élément sous le doigt, en son centre et à 4 px de ses coins : aucun îlot dessus. */
 const gripFree = async (page, label) => {
   const cover = await page.$eval(`${WIN} [data-window-grip]`, (g) => {
@@ -164,13 +178,7 @@ try {
     await tap(page, '[data-class-tool="timer"]');
     await page.waitForSelector(WIN);
     check((await page.getAttribute(`${WIN} [data-time-tab="timer"]`, "aria-selected")) === "true", "S1 : la fenêtre s'ouvre au doigt, sur l'onglet Minuteur");
-    const small = await page.$$eval(`${WIN} button, ${WIN} label`, (els) =>
-      els
-        .map((e) => { const r = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? (e.textContent ?? "").trim(), w: r.width, h: r.height }; })
-        .filter((b) => b.w > 0 && (b.w < 47.5 || b.h < 47.5)),
-    );
-    lire("cibles de moins de 48", JSON.stringify(small));
-    check(small.length === 0, "S1 : toutes les cibles de la fenêtre font au moins 48 px");
+    await targets(page, "S1 : Minuteur");
     await gripFree(page, "S1 : à l'ouverture");
     await cornerClear(page, "S1 : Minuteur");
     await tap(page, `${WIN} [data-time-preset="3"]`);
@@ -298,10 +306,12 @@ try {
     const lapSec = (r) => { const m = /· (\d\d):(\d\d),(\d) ·/.exec(r); return m ? Number(m[1]) * 60 + Number(m[2]) + Number(m[3]) / 10 : NaN; };
     check(lapSec(rows[1]) >= 1.2 && lapSec(rows[1]) < 2.2 && lapSec(rows[0]) >= 0.5 && lapSec(rows[0]) < 1.5, "S3 : tour 1 de 1,2 s, tour 2 de 0,5 s (plus le temps propre du navigateur)");
     await cornerClear(page, "S3 : Chronomètre, deux tours");
+    await targets(page, "S3 : Chronomètre en marche");
     await tap(page, `${WIN} [data-watch-go]`);
     const frozen = await digits(page);
     await forward(page, 1000);
     check((await digits(page)) === frozen, "S3 : « Pause » : figé");
+    await targets(page, "S3 : Chronomètre en pause (« Reprendre »)");
     await shot(page, WIN, "chronometre");
     await tap(page, `${WIN} [data-watch-reset]`);
     check((await digits(page)) === "00:00,0", "S3 : « Remettre à zéro » : 00:00,0");
@@ -335,6 +345,7 @@ try {
     check((await page.getAttribute(`${WIN} [data-time-dial]`, "aria-label")) === "Il est 15 h 25", "S4 : l'heure actuelle du navigateur : « Il est 15 h 25 »");
     check((await page.locator(`${WIN} [data-hand="second"]`).count()) === 1, "S4 : aiguilles et secondes");
     await cornerClear(page, "S4 : Horloge, aiguilles");
+    await targets(page, "S4 : Horloge, aiguilles");
     await shot(page, WIN, "horloge-aiguilles");
     await tap(page, `${WIN} [data-edit="time-look"] [data-choice="digits"]`);
     check((await text(page, CLOCK)) === "15:25", "S4 : « Chiffres » : 15:25");
@@ -342,6 +353,7 @@ try {
     await tap(page, `${WIN} [data-edit="time-mode"] [data-choice="exercise"]`);
     check((await text(page, CLOCK)) === "3:25", "S4 : « Exercice » : 3:25, l'heure actuelle arrondie aux 5 min");
     await cornerClear(page, "S4 : Horloge, les deux, exercice");
+    await targets(page, "S4 : Horloge, les deux, exercice");
     const dial = await page.locator(`${WIN} [data-time-dial]`).boundingBox();
     const cx = dial.x + dial.width / 2;
     const cy = dial.y + dial.height / 2;
@@ -416,9 +428,14 @@ try {
     await forward(page, 61_000);
     await waitPage(page, "3/");
     check((await pageNo(page)).startsWith("3/3"), "S5 : fin en présentation : la page suivante (3/3)");
+    const osc5 = await page.evaluate(() => window.__oscillators);
     await tap(page, `${WIN} [data-time-go]`);
     await forward(page, 61_000);
     await frames(page);
+    // T8bis : la fin a bien eu lieu (00:00, « Temps écoulé », trois notes de plus) avant de lire qu'aucune page n'est ajoutée.
+    const osc6 = await page.evaluate(() => window.__oscillators);
+    lire("S5 : fin sur la dernière page", `${await digits(page)} · ${await text(page, `${WIN} [data-time-status]`)} · notes ${osc5} → ${osc6}`);
+    check((await digits(page)) === "00:00" && (await text(page, `${WIN} [data-time-status]`)) === "Temps écoulé" && osc6 === osc5 + 3, "S5 : fin sur la dernière page : 00:00, « Temps écoulé », trois notes");
     check((await pageNo(page)).startsWith("3/3"), "S5 : fin sur la dernière page : aucune page ajoutée");
     await tap(page, DIGITS);
     await page.keyboard.press("Escape");
@@ -450,7 +467,7 @@ try {
     check(((await section.locator("h3").textContent()) ?? "").trim() === "Minuteur, chronomètre et horloge", "S5 : « ? » ouvre l'Aide avec la section « Minuteur, chronomètre et horloge »");
     const helpRows = await section.locator("[data-gesture-id]").count();
     lire("lignes de la section", helpRows);
-    check(helpRows === 14, "S5 : quatorze gestes, doigt puis clavier");
+    check(helpRows === 16, "S5 : seize gestes, doigt puis clavier");
     await shotPage(page, "aide");
     await page.click("[data-help-close]");
     await frames(page);
