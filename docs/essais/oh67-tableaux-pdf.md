@@ -93,3 +93,78 @@ Dans `docs/design/captures/imports-pdf-tableaux/` (prises à la seconde passe, T
 - Les 7 constats du plan sur LibreOffice (H7), OH69 (un tableau d'un `.docx` devient tableau ; `ssim.mjs` et
   `pdfMeasures` écrits aussi sur la branche OH69) restent à reporter par l'orchestrateur ; non mesurés ici.
 - Essai navigateur `--captures --corpus` : `OH67 tableaux PDF : OK` (S1 « O2 », data-table="4x5@1,0" ; S2 « Fusion haute »).
+
+## T13 — marge du texte par tableau (mesure du 2026-11-29, tête 887511b3)
+
+Une passe sur la VM (`~/.cache/tmp/oh67-t13/passe.sh`) : `pnpm --filter @roomboard/web build`, `pnpm --filter
+@roomboard/cli build`, `pdfTableaux` écrit en `~/.cache/tmp/oh67-corpus/tableaux.pdf`, puis la commande de mesure
+ci-dessus sur les 7 fichiers, avant = `~/.cache/tmp/oh67-dist-avant` (base 4aee3080). Module Wasm de `apps/web/src/wasm`
+reconstruit à 16:07 après le dernier changement Rust (a936e549, 15:53) : `set_table_look(…, labels, top)` y est.
+Charge (1 / 5 / 15 min) : début 5.94 3.98 4.13 ; avant la mesure 6.15 4.61 4.35 ; fin 8.05 5.59 4.72. Mêmes SSIM au 5e
+chiffre que la passe de 16:18 (b250f4ca) : la règle de hauteur ne change pas l'import (hauteurs posées du PDF).
+
+| fichier | page | tableaux | éléments | SSIM avant | SSIM après | extraction ms | pose ms |
+|---|---|---|---|---|---|---|---|
+| deux-pages.pdf | 1 | 3×37 (111 cases) | 157 → 2 | 0.63678 | 0.63662 | 51 → 55 | 42 → 83 |
+| deux-pages.pdf | 2 | 3×24 (72 cases) | 104 → 1 | 0.7048 | 0.7049 | 18 → 19 | 13 → 36 |
+| diapo-tableau.pdf | 1 | 3×3 (9 cases) | 22 → 3 | 0.99703 | 0.99699 | 23 → 39 | 23 → 34 |
+| douteux.pdf | 1 | — | 18 → 18 | 0.9530 | 0.9530 | 31 → 33 | 53 → 83 |
+| fusions.pdf | 1 | 4×4 (14 cases, 2 fusions) | 25 → 2 | 0.94009 | 0.94009 (plus bas au 6e chiffre) | 23 → 58 | 36 → 43 |
+| grille-pleine.pdf | 1 | 4×5 (20 cases) | 37 → 2 | 0.9226 | 0.9226 | 43 → 66 | 35 → 43 |
+| lignes-seules.pdf | 1 | — | 22 → 22 | 0.9204 | 0.9204 | 46 → 49 | 29 → 35 |
+| tableaux.pdf | 1 | 4×5 (20 cases) | 71 → 2 | 0.91028 | 0.91028 (plus bas au 6e chiffre) | 33 → 29 | 41 → 41 |
+| tableaux.pdf | 2 | — | 22 → 22 | 0.9054 | 0.9054 | 16 → 8 | 3 → 5 |
+| tableaux.pdf | 3 | 4×4 (14 cases, 2 fusions) | 53 → 2 | 0.9276 | 0.9277 | 7 → 7 | 4 → 7 |
+| tableaux.pdf | 4 | — | 32 → 32 | 0.9311 | 0.9311 | 6 → 6 | 4 → 5 |
+| tableaux.pdf | 5 | 3×13 (39 cases) | 133 → 1 | 0.8257 | 0.8257 | 14 → 14 | 12 → 14 |
+| tableaux.pdf | 6 | 3×9 (27 cases) | 93 → 1 | 0.87374 | 0.87370 | 9 → 10 | 8 → 9 |
+
+Sortie : `OH67 SSIM : ÉCHEC` (code 1). Cinq pages sous l'avant (critère strict `après < avant`, l. 254 du script) :
+deux-pages p. 1 (−0,00016), diapo-tableau p. 1 (−0,00004), tableaux p. 6 (−0,00004), fusions p. 1 et tableaux p. 1
+(au 6e chiffre) ; les moyennes de deux-pages, diapo-tableau et fusions aussi. Pages sans tableau identiques. Tableaux
+reconnus partout où le corpus en a (T12 : aucun de LibreOffice, tous en traits et boîtes). **Critère S5 non tenu** :
+diagnostic de ces cinq pages à faire (étape 3 de T13, non faite).
+
+### Marge retenue
+
+`pdf-tables.ts` (`insetOf`) : une marge par tableau, gauche et haute, médiane des cases au début (gauche) puis en haut
+(haut moins `CELL_TEXT_TOP` × taille), bornée à 0 et `INSET_MAX` (24 unités, 3 × TABLE_PADDING), au centième ; égale à
+TABLE_PADDING des deux côtés : rien à poser. Au-delà d'`INSET_MAX` (mise en page à la main) : TABLE_PADDING, et la garde
+tranche comme avant. Garde de fidélité remontée au pas (0,25 ; 4), mesurée à la marge commune. Posée par une
+`SetTableLook` `inset` sur tout le tableau (`placeTable`), clé `[gauche, haut]` du cœur ; droite et bas restent
+TABLE_PADDING. Valeur vue sur une rangée de deux-pages.pdf (Writer) : 9,35 et 16,09.
+
+### Règle de hauteur
+
+`cellHeight` = lignes du texte + max(2 × TABLE_PADDING, marge haute) (887511b3). Le cœur n'écrit la hauteur exigée que
+plus grande (`SetTableCell`, `commands.rs:186`) : une ligne garde sa hauteur du PDF à la première saisie tant que
+`cellHeight` ≤ sa hauteur. À l'import, `placeTable` pose les hauteurs du PDF sans les recalculer. Preuve :
+`pdf-tables.test.ts`, « rangée de Writer » (reconnaissance puis hauteur exigée : 60,44 ≤ 60,63), rouge sous l'ancienne
+règle « marge haute + texte + TABLE_PADDING » (68,44 > 60,63, commit 1863575c), vert sous la nouvelle.
+
+### Diagnostic T12
+
+Intérieur des cases de l'après remplacé par celui de l'avant (`~/.cache/tmp/oh67-diag` sur la VM) : SSIM de l'avant
+retrouvé ; traits, fonds et hors tableau : ±0,00004. Tout l'écart venait du texte des cases, posé à la marge fixe
+TABLE_PADDING : Writer ≈ 1,4 unité plus à droite et ≈ 8 plus bas, Impress ≈ 9 plus à droite. D'où la marge par tableau
+de T13.
+
+### Tailles (T13)
+
+| fichier de l'application | avant (o) | après (o) |
+|---|---|---|
+| module Wasm principal | 1481302 | 1482954 |
+| module formats | 2810364 | 2810364 |
+| Worker d'extraction PDF | 37200 | 49300 |
+
+Module principal : +1 652 o (clé `inset`), marge 89 910 o sous le plafond de 1 572 864 o (≥ 40 Ko exigés). Captures
+de cette passe identiques octet pour octet à celles de `docs/design/captures/imports-pdf-tableaux/` (7192116a).
+
+### Vérifications (VM, tête 887511b3, charge 7.23 → 5.45)
+
+`c10a-tableau-navigateur.mjs`, `c10b-tableau-navigateur.mjs`, `personnalisation-3-tableau-navigateur.mjs` : OK ; tests
+web ciblés (pdf-tables, pdf-board, board-io, board-list, table-geom, table-paint, fake-core, wasm-core.contract,
+pdf-editable) : 997 verts ; `npx tsc --noEmit` : 0 ; CLI `src/pdf.test.ts` (ROOMBOARD_WASM_REQUIRED=1) : 26 verts ;
+`cli-essai.mjs` : `CLI : OK` ; `cargo test -p roomboard-core` : 511 verts ; clippy et fmt : 0. Essai
+`oh67-tableaux-pdf-navigateur.mjs --corpus` : `TypeError: doc.destroy is not a function` (contrôle de la marge, pdf.js
+de cette version), corrigé en détruisant la tâche de chargement.
