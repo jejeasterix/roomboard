@@ -1,0 +1,102 @@
+/**
+ * OH13 (DA-1, DA-5 ; cadrage #15 à #19, #37) : couche unique du rideau, du projecteur et de la loupe, dans `.rb-stages`,
+ * au-dessus de `#stage`, sous les instruments (montés après) et la barre de l'élément (z 3). Racine sans `z-index` :
+ * ses commandes (`data-cover-ctl`) passent au-dessus du balayage de Présenter (z 30). Zone couverte et ombre ne prennent
+ * aucun appui (`pointer-events: none`, pas d'écouteur) : l'écriture y est refusée par la garde du moteur
+ * (`setCoverGuard`) ; molette, pincement, Main et laser restent au routeur. Patron de montage d'`InstrumentLayer` :
+ * racine ajoutée à la main dans `mount`, écouteurs natifs sur les commandes, `onCleanup`.
+ * Ordre interne : loupe, ombre du projecteur, rideau, commandes.
+ */
+import { createEffect, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import type { Bounds, CoreDocument, PageView } from "../core/api";
+import { coveredRect } from "../covers/curtain";
+import { shadedAt } from "../covers/spotlight";
+import type { Engine } from "../engine/engine";
+import type { CoverStore } from "../app/cover-host";
+import { CurtainPart } from "./CurtainPart";
+import type { Rect } from "./island-place";
+
+export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard">;
+export interface CoverLayerProps {
+  readonly engine: Accessor<CoverEngine>;
+  readonly doc: Accessor<Pick<CoreDocument, "page">>;
+  readonly stage: Accessor<HTMLElement>;
+  /** Conteneur des scènes (`.rb-stages`, position relative) : racine de la couche, ajoutée à la main. */
+  readonly mount: HTMLElement;
+  readonly store: Accessor<CoverStore>;
+  readonly presenting: Accessor<boolean>;
+  /** Rectangles (px de la fenêtre) à éviter : îlots, panneaux passagers, et en Présenter la bande basse et sa barre. */
+  readonly obstacles: Accessor<readonly Rect[]>;
+}
+export interface CoverPartProps extends CoverLayerProps {
+  /** Relu à chaque caméra et chaque état. */
+  readonly tick: Accessor<void>;
+  /** `{ x0: 0, y0: 0, x1: largeur, y1: hauteur }` de la scène. */
+  readonly view: Accessor<Bounds>;
+  readonly pageId: Accessor<string>;
+  readonly page: Accessor<PageView | null>;
+  /** Point de la fenêtre → px de la scène. */
+  readonly toStage: (e: { readonly clientX: number; readonly clientY: number }) => readonly [number, number];
+  /** Scène → conteneur (barres). */
+  readonly mountOffset: () => { readonly x: number; readonly y: number };
+}
+
+export function CoverLayer(props: CoverLayerProps): JSX.Element {
+  const [tick, bump] = createSignal<void>(undefined, { equals: false });
+  createEffect(() => {
+    const e = props.engine();
+    const offCam = e.onCamera(() => bump());
+    const offState = e.onState(() => bump());
+    onCleanup(() => {
+      offCam();
+      offState();
+    });
+  });
+  const view = (): Bounds => {
+    tick();
+    const s = props.stage();
+    return { x0: 0, y0: 0, x1: s.clientWidth, y1: s.clientHeight };
+  };
+  const pageId = (): string => {
+    tick();
+    return props.engine().state().page;
+  };
+  const page = (): PageView | null => {
+    tick();
+    return props.doc().page(pageId());
+  };
+  const toStage = (e: { readonly clientX: number; readonly clientY: number }): readonly [number, number] => {
+    const r = props.stage().getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  const mountOffset = (): { readonly x: number; readonly y: number } => {
+    const s = props.stage().getBoundingClientRect();
+    const m = props.mount.getBoundingClientRect();
+    return { x: s.left - m.left, y: s.top - m.top };
+  };
+  // #17 : garde lue à chaque appui (valeurs courantes, pas une copie) ; vraie = l'écriture est refusée.
+  createEffect(() => {
+    const e = props.engine();
+    e.setCoverGuard((x, y) => {
+      const p = props.doc().page(e.state().page);
+      if (p === null) return false;
+      const cam = e.camera();
+      const r = p.curtain ? coveredRect(p.curtain, cam, view()) : null;
+      if (r !== null && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) return true;
+      return p.spotlight ? shadedAt(p.spotlight, cam, x, y) : false;
+    });
+    onCleanup(() => e.setCoverGuard(null));
+  });
+  const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, mountOffset };
+  const root = (
+    <div class="rb-covers" data-covers data-presenting={props.presenting() ? "1" : "0"}>
+      {/* T10 : loupe (sous l'ombre et le rideau : ce qui est caché le reste, #16). */}
+      {/* T9 : ombre du projecteur. */}
+      <CurtainPart {...part} />
+      {/* T9 : commandes du projecteur. */}
+    </div>
+  ) as HTMLDivElement;
+  onMount(() => props.mount.appendChild(root));
+  onCleanup(() => root.remove());
+  return null;
+}

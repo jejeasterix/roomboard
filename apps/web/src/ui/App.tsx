@@ -11,6 +11,8 @@ import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from ".
 import { stampOf } from "../app/my-backgrounds";
 import { appShortcut, gridKey, instrumentKey } from "../engine/input/keys";
 import { createInstrumentHost } from "../app/instrument-host";
+import { createCoverHost } from "../app/cover-host";
+import { CoverLayer } from "./CoverLayer";
 import { InstrumentBar } from "./InstrumentBar";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
@@ -283,6 +285,8 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
+  // OH13 (#27, #31) : rideau et projecteur dans le document, loupe de la séance, par onglet.
+  const covers = createCoverHost();
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -729,6 +733,8 @@ export function App(props: AppProps): JSX.Element {
   const objectView = () => ({ ...view(), selectionBounds: state().lineEditing != null ? null : state().selectionBounds });
   /** OG41 (D20) : rectangles fenêtre des barres flottantes hors des îlots (média, objet 3D), lus à l'appel. */
   const popoverRects = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, POPOVER_OBSTACLES);
+  /** OH13 (#25, #37) : en Présenter, la bande basse et la petite barre, à éviter par les commandes de la couche des caches. */
+  const presentObstacles = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, "[data-present-band], [data-present-bar]");
 
   /** C1 (P18), design-l4 (L4-4) : préréglages dans la barre montrée en annotation, dans la première barre `tools` au tableau. */
   const presetsBarId = createMemo(() => (annotating() ? annotationBar()?.id : firstToolsBar()?.id));
@@ -885,6 +891,16 @@ export function App(props: AppProps): JSX.Element {
           />
           {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
           <Show when={!annotating()}>
+            {/* OH13 (#15, DA-5) : rideau, projecteur et loupe, sous les instruments (montés après) et la barre de l'élément. */}
+            <CoverLayer
+              engine={() => board().engine}
+              doc={() => board().doc}
+              stage={() => board().stage}
+              mount={props.stages}
+              store={() => covers.of(board())}
+              presenting={presenting}
+              obstacles={() => [...islands(), ...popoverRects(), ...(presenting() ? presentObstacles() : [])]}
+            />
             <InstrumentLayer
               engine={() => board().engine}
               doc={() => board().doc}
