@@ -10,7 +10,7 @@
 import { mkdirSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve } from "./commun.mjs";
+import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, pageTo, ROOT, serve, TAB, VIEWPORT } from "./commun.mjs";
 
 const LABEL = "grille par page (OH62)";
 const FIXED = new Date("2026-11-29T08:00:00.000Z");
@@ -85,7 +85,7 @@ async function a4Pdf() {
 }
 
 async function run(browser, base) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: captures ? 2 : 1, hasTouch: true });
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: captures ? 2 : 1, hasTouch: true });
   const external = [];
   await context.route("**/*", (route) => {
     const u = new URL(route.request().url());
@@ -106,10 +106,10 @@ async function run(browser, base) {
   const cdp = await context.newCDPSession(page);
 
   // Fiche PDF A4, puis deux pages blanches.
-  const tabs = await page.locator('[role="tab"][data-tab]').count();
+  const tabs = await page.locator(TAB).count();
   await dropFile(page, "#stage", "fiche-a4.pdf", await a4Pdf(), "application/pdf");
   await choosePdf(page, "page");
-  await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, tabs + 1, { timeout: 30000 });
+  await page.waitForFunction((o) => document.querySelectorAll(o.sel).length === o.n, { sel: TAB, n: tabs + 1 }, { timeout: 30000 });
   await page.waitForSelector('#stage[data-fond="pret"]', { timeout: 30000 });
   await clickItem(page, "page-add");
   await clickItem(page, "page-add");

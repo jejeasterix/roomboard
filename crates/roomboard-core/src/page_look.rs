@@ -110,6 +110,8 @@ impl Document {
 const PT_PER_MM: f64 = 72.0 / 25.4;
 /// Largeur d'une page exportée sans page PDF d'origine : 842 pt, 297 mm (`EXPORT_PAGE_MM`, `grid-edit.ts`).
 const EXPORT_PAGE_MM: f64 = 297.0;
+/// Une page neuve est blanche, de 1920 de large (`insert_page`).
+const NEW_PAGE_PER_MM: f64 = PAGE_WIDTH / EXPORT_PAGE_MM;
 
 /// OH62 : unités de page par millimètre, comme `gridScaleOf` (`grid-edit.ts`) : une page à fond PDF suit sa page PDF
 /// (largeur de la page pour la largeur de la page PDF, gardée à l'export) ; toute autre page, l'export (largeur du
@@ -123,36 +125,35 @@ fn per_mm<T: ReadTxn>(txn: &T, page: &MapRef) -> f64 {
         return (rect.x1 - rect.x0) / (w / PT_PER_MM);
     }
     let infinite = out_string(page.get(txn, "mode")).as_deref() == Some(INFINITE_MODE);
-    width.filter(|_| !infinite).unwrap_or(PAGE_WIDTH) / EXPORT_PAGE_MM
+    width
+        .filter(|_| !infinite)
+        .map_or(NEW_PAGE_PER_MM, |w| w / EXPORT_PAGE_MM)
 }
 
 /// Même grille, aux arrondis près des pas et origines convertis (1e-9 relatif) : un aller-retour d'une échelle à
 /// l'autre n'est pas exact en flottant, et ne doit pas réécrire une page (D38).
 fn same_grid(a: Option<&GridInput>, b: Option<&GridInput>) -> bool {
     let close = |x: f64, y: f64| x == y || (x - y).abs() <= 1e-9 * x.abs().max(y.abs());
+    let same_level = |l: &GridLevelView, m: &GridLevelView| {
+        close(l.spacing_x, m.spacing_x)
+            && close(l.spacing_y, m.spacing_y)
+            && close(l.origin_x, m.origin_x)
+            && close(l.origin_y, m.origin_y)
+            && (&l.kind, &l.color, &l.line, l.line_width, l.snap, l.visible)
+                == (&m.kind, &m.color, &m.line, m.line_width, m.snap, m.visible)
+    };
     match (a, b) {
         (Some(a), Some(b)) => {
             (a.visible, a.snap, a.above, a.levels.len())
                 == (b.visible, b.snap, b.above, b.levels.len())
-                && a.levels.iter().zip(&b.levels).all(|(l, m)| {
-                    close(l.spacing_x, m.spacing_x)
-                        && close(l.spacing_y, m.spacing_y)
-                        && close(l.origin_x, m.origin_x)
-                        && close(l.origin_y, m.origin_y)
-                        && GridLevelView {
-                            spacing_x: m.spacing_x,
-                            spacing_y: m.spacing_y,
-                            origin_x: m.origin_x,
-                            origin_y: m.origin_y,
-                            ..l.clone()
-                        } == *m
-                })
+                && a.levels
+                    .iter()
+                    .zip(&b.levels)
+                    .all(|(l, m)| same_level(l, m))
         }
         (a, b) => a.is_none() && b.is_none(),
     }
 }
-
-const NEW_PAGE_PER_MM: f64 = PAGE_WIDTH / EXPORT_PAGE_MM;
 
 /// Grille `g` (échelle `from`) à l'échelle `to` : pas et origines multipliés ; même échelle : telle quelle.
 fn scaled(g: Option<&GridInput>, from: f64, to: f64) -> Option<GridInput> {
@@ -215,8 +216,9 @@ impl Document {
                 })
                 .collect();
             let meta_grid = scaled(grid, base, NEW_PAGE_PER_MM);
-            let meta_grid =
-                (new_pages && grid::read(&txn, &meta) != meta_grid).then_some(meta_grid);
+            let meta_grid = (new_pages
+                && !same_grid(grid::read(&txn, &meta).as_ref(), meta_grid.as_ref()))
+            .then_some(meta_grid);
             (writes, meta_grid)
         };
         if writes.is_empty() && meta_grid.is_none() {
