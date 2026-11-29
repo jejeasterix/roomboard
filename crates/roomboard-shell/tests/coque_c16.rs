@@ -257,3 +257,49 @@ fn open_link_is_a_thin_command_checked_in_rust() {
         "open_link non appelée par host-tauri.ts"
     );
 }
+
+/// OH1 (D22) : la coque donne ses polices livrées à la conversion ; src-tauri n'est pas compilée sur la VM, donc
+/// main.rs est relu : champ `fonts` de l'état Office, ressource `fonts`, passage à `convert_granted`, trace si absente.
+#[test]
+fn office_state_carries_the_shipped_fonts() {
+    for needle in [
+        "fonts: Option<PathBuf>,",
+        ".resolve(\"fonts\", tauri::path::BaseDirectory::Resource)",
+        "office.fonts.as_deref(),",
+        "polices livrées introuvables",
+    ] {
+        assert!(MAIN_RS.contains(needle), "{needle} absent de main.rs");
+    }
+    let call = MAIN_RS
+        .split("office::convert_granted(")
+        .nth(1)
+        .and_then(|s| s.split("CONVERT_TIMEOUT").next())
+        .expect("appel de convert_granted");
+    assert!(
+        call.trim_end().ends_with("office.fonts.as_deref(),"),
+        "les polices ne précèdent pas le délai dans convert_granted"
+    );
+}
+
+/// OH1 (D22) : `bundle.resources` emporte les polices du dépôt sous `fonts/`, et le dossier source existe.
+#[test]
+fn bundle_ships_the_fonts_folder() {
+    const CONF: &str = include_str!("../../../apps/desktop/src-tauri/tauri.conf.json");
+    let conf: serde_json::Value = serde_json::from_str(CONF).expect("tauri.conf.json lisible");
+    let resources = conf["bundle"]["resources"]
+        .as_object()
+        .expect("bundle.resources");
+    let (from, to) = resources
+        .iter()
+        .find(|(_, v)| v.as_str() == Some("fonts/"))
+        .expect("entrée vers fonts/");
+    assert!(
+        from.ends_with("web/public/fonts/"),
+        "source inattendue : {from}"
+    );
+    let tauri_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri");
+    let src = tauri_dir.join(from);
+    assert!(src.is_dir(), "{} introuvable ({to})", src.display());
+    assert!(src.join("carlito").join("Carlito-Regular.ttf").is_file());
+}

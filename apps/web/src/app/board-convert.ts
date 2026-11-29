@@ -7,7 +7,8 @@ import type { ImageDecoder } from "../platform/image-import";
 import { hasZipMagic } from "../platform/import";
 import type { WorkerLike } from "../platform/one-shot-worker";
 import { createOlfReader, createZipReader, createZipWriter } from "../platform/zip-read";
-import { boardListOf, buildBoardDocument, decodeBoardList, type BoardFormat, type BoardListPage, type BoardPorts, type BoardSourceFormat } from "./board-io";
+import { faceKey, fontNotices, type FaceKey } from "../core/fonts";
+import { boardListOf, buildBoardDocument, decodeBoardList, type BoardFormat, type BoardObject, type BoardListPage, type BoardPorts, type BoardSourceFormat } from "./board-io";
 import { BOARD_MAX_OBJECTS, BOARD_NO_PAGE_MESSAGE, boardFirstPagesMessage, boardNoContentMessage, boardObjectCount, boardSources, flipchartSources, mergeBoardWarnings, resolveBoardFormat, UBZ_NOT_ZIP_MESSAGE, type BoardSources } from "./board-files";
 
 export interface BoardFile {
@@ -22,10 +23,34 @@ export interface BoardReadDeps {
   readonly decode: ImageDecoder;
   now(): string;
   readonly appVersion: string;
+  /** OH1 (D12, D15) : famille disponible (installée ou livrée) ; absent (CLI) : aucune ligne de police. */
+  readonly available?: (family: string) => boolean;
+}
+
+/** OH1 (D14) : faces `{ family, bold, italic }` distinctes des segments nommés des pages (groupes compris), dans l'ordre
+ *  de lecture ; la clé ignore la casse et les blancs du bord ; nom vide ignoré. */
+export function boardFaces(pages: readonly BoardListPage[]): FaceKey[] {
+  const seen = new Map<string, FaceKey>();
+  const walk = (objects: readonly BoardObject[]): void => {
+    for (const o of objects) {
+      if (o.kind === "group") walk(o.children);
+      else if (o.kind === "text") {
+        for (const s of o.spans) {
+          const family = s.attrs.font?.trim() ?? "";
+          if (family === "") continue;
+          const face: FaceKey = { family, bold: s.attrs.bold === true, italic: s.attrs.italic === true };
+          const key = faceKey(face);
+          if (!seen.has(key)) seen.set(key, face);
+        }
+      }
+    }
+  };
+  for (const p of pages) walk(p.objects);
+  return [...seen.values()];
 }
 
 /** Lève une Error au message du produit (endommagé, trop gros, sans page…). */
-export async function readBoardFile(file: BoardFile, deps: BoardReadDeps): Promise<{ doc: CoreDocument; assets: AssetStore; warnings: string[] }> {
+export async function readBoardFile(file: BoardFile, deps: BoardReadDeps): Promise<{ doc: CoreDocument; assets: AssetStore; warnings: string[]; faces: FaceKey[]; fontNotices: string[] }> {
   const board = deps.ports;
   const head = new Uint8Array(await file.blob.slice(0, 8).arrayBuffer()); // signature ZIP (4 octets) ou Bamboo (8)
   let src: BoardSources;
@@ -76,7 +101,9 @@ export async function readBoardFile(file: BoardFile, deps: BoardReadDeps): Promi
     appVersion: deps.appVersion,
   });
   const warnings = [...(total > PDF_MAX_PAGES ? [boardFirstPagesMessage(total)] : []), ...mergeBoardWarnings([parts.flatMap((p) => p.warnings), built.warnings])];
-  return { doc: built.doc, assets: built.assets, warnings };
+  const faces = boardFaces(pages);
+  const fontLines = deps.available === undefined ? [] : fontNotices(faces.map((f) => f.family), deps.available);
+  return { doc: built.doc, assets: built.assets, warnings, faces, fontNotices: fontLines };
 }
 
 export async function writeBoardFile(doc: CoreDocument, assets: Pick<AssetStore, "get">, format: BoardFormat, ports: Pick<BoardPorts, "write" | "zip">): Promise<{ bytes: Uint8Array; warnings: string[] }> {

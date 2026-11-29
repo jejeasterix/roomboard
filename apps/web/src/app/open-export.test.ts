@@ -7,8 +7,9 @@ import { fakeCore } from "../core/fake-core";
 import { createWasmCore, type WasmModule } from "../core/wasm-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { APP_VERSION, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
+import { isShipped } from "../core/fonts";
 import { readBoardFile } from "./board-convert";
-import { BOARD_OP, encodeBoardList, type BoardPorts } from "./board-io";
+import { BOARD_OP, encodeBoardList, type BoardListPage, type BoardPorts } from "./board-io";
 import { boardWarningsMessage, UBZ_NOT_ZIP_MESSAGE } from "./board-files";
 import { pdfFirstPagesMessage } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
@@ -369,5 +370,21 @@ describe.skipIf(real === null)("exportBoardDocument sur le vrai cœur : created 
     await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports() });
     expect(createdOf(doc, T2)).toBe(T2);
     doc.free();
+  });
+});
+
+describe("OH1 (T7) : polices à l'ouverture d'un tableau", () => {
+  it("OH1 (D15, DA3) : faces et lignes de police remplies ; sans police : champs absents (comportement d'avant)", async () => {
+    const page: BoardListPage = { background: null, objects: [{ kind: "text", m: [1, 0, 0, 1, 0, 0], x: 0, y: 0, boxWidth: 100, boxHeight: 20, size: 20, color: "#000000", spans: [{ text: "a", attrs: { font: "Calibri" } }] }] };
+    const withFont = ports({ read: async () => [{ ...encodeBoardList([page]), warnings: [] }] });
+    const file = { name: "Cours.iwb", blob: new Blob([enc("<iwb/>")]), format: "iwb" as const };
+    const r = await openBoardDocument(file, { ...readDeps(withFont), available: (f: string) => isShipped(f) });
+    expect(r.faces).toEqual([{ family: "Calibri", bold: false, italic: false }]);
+    expect(r.fontNotices).toEqual(["Police Calibri absente : remplacée par Carlito, de même largeur."]);
+    expect(r.notices).toEqual([]);
+    const plain = await openBoardDocument(file, readDeps(onePage([])));
+    expect(["faces" in plain, "fontNotices" in plain]).toEqual([false, false]);
+    r.doc.free();
+    plain.doc.free();
   });
 });

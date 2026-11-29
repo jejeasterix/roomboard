@@ -8,7 +8,8 @@ import type { InputSample } from "../engine/input/sampler";
 import { createTextTool, type TextEditSession, type TextTool } from "../engine/tools/text";
 import type { ToolContext } from "../engine/tools/tool";
 import { isEditable } from "../platform/paste";
-import { readSelection, readText, setSelection } from "./rich-dom";
+import { textFont } from "../engine/text-layout";
+import { readSelection, readText, renderSpans, setSelection } from "./rich-dom";
 import { createTextEditor, cssMatrix, editorMatrix, editorMove, formatKey, historyKey, plainPaste, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
 
 const parents: HTMLElement[] = [];
@@ -551,12 +552,29 @@ describe("zone de saisie : police du style courant (T32)", () => {
     const { zone, editor } = mount(() => null);
     editor.open({ ...session, font: "Georgia" }, IDENTITY);
     expect(zone.style.fontSize).toBe("48px");
-    expect(zone.style.fontFamily).toBe("Georgia, serif");
+    expect(zone.style.fontFamily.replace(/"/g, "")).toBe("Georgia, Gelasio, serif");
   });
   it("sans police : la police du socle", () => {
     const { zone, editor } = mount(() => null);
     editor.open(session, IDENTITY);
     expect(zone.style.fontFamily).toBe('"Atkinson Hyperlegible", system-ui, sans-serif');
+  });
+  it("segment à police nommée : la pile du segment est celle de la zone et de la toile (OH1, D19 : une seule pile)", () => {
+    const strip = (s: string): string => s.replace(/"/g, "");
+    for (const [font, want] of [
+      ["Calibri", "Calibri, Carlito, Atkinson Hyperlegible, system-ui, sans-serif"],
+      ["Georgia", "Georgia, Gelasio, serif"],
+      ["Courier New", "Courier New, Liberation Mono, Cousine, monospace"],
+    ] as const) {
+      const root = document.createElement("div");
+      renderSpans(root, [{ text: "ab", attrs: { font } }], { size: 36 });
+      const span = root.querySelector("span")!;
+      expect(strip(span.style.fontFamily), font).toBe(want);
+      expect(strip(span.style.fontFamily), font).toBe(strip(textFont(36, { font }).replace(/^36px /, "")));
+      const { zone, editor } = mount(() => null);
+      editor.open({ ...session, font }, IDENTITY);
+      expect(strip(zone.style.fontFamily), font).toBe(want);
+    }
   });
 });
 

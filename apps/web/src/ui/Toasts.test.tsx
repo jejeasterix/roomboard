@@ -60,4 +60,20 @@ describe("bandeau (Toasts, design-l4, L4-16)", () => {
     showToast({ text: "Envoyé au tableau :", strong: "page 2" });
     expect(container.querySelector<HTMLElement>(".rb-toast")!.style.inlineSize).toBe("");
   });
+  it("OH1 (D16, D32) : variante info : data-tone, icône text, une ligne par police, aucun <b>", () => {
+    const { container } = render(() => <Toasts />);
+    showToast({ tone: "info", text: "Police Calibri absente : remplacée par Carlito, de même largeur.", lines: ["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur."] });
+    const t = container.querySelector(".rb-toast")!;
+    expect(t.getAttribute("data-tone")).toBe("info");
+    expect(t.querySelector(".rb-toast-ok svg.rb-icon")?.getAttribute("data-icon")).toBe("text");
+    expect(t.querySelector("[data-toast-text]")?.textContent).toBe("Police Calibri absente : remplacée par Carlito, de même largeur.");
+    expect([...t.querySelectorAll("[data-toast-line]")].map((l) => l.textContent)).toEqual(["Police Comic Sans MS absente : remplacée par Comic Relief, de même largeur."]);
+    expect(t.querySelector("b")).toBeNull();
+  });
+  it("OH1 : variante par défaut inchangée : ni data-tone ni ligne, icône check", () => {
+    const { container } = render(() => <Toasts />);
+    showToast({ text: "Envoyé au tableau :", strong: "page 2" });
+    const t = container.querySelector(".rb-toast")!;
+    expect([t.getAttribute("data-tone"), t.querySelectorAll("[data-toast-line]").length, t.querySelector(".rb-toast-ok svg.rb-icon")?.getAttribute("data-icon")]).toEqual([null, 0, "check"]);
+  });
 });
