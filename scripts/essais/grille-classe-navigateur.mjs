@@ -369,13 +369,13 @@ async function touchDown(page, cdp, at) {
     await frames(page);
   };
 }
-/** Clavier, comme un utilisateur : Tab jusqu'au bouton de la rangée de sélection `data-selection-action` voulu. */
+/** Clavier, comme un utilisateur : Tab jusqu'au bouton de la rangée de sélection `data-selection-action` voulu (le panneau d'options passe d'abord : 200 essais au plus). */
 async function tabToAction(page, id) {
-  for (let n = 1; n <= 60; n++) {
+  for (let n = 1; n <= 200; n++) {
     await page.keyboard.press("Tab");
     if ((await page.evaluate(() => document.activeElement?.dataset?.selectionAction ?? "")) === id) return n;
   }
-  throw new Error(`Tab : le bouton « ${id} » de la sélection n'a pas pris le focus en 60 essais`);
+  throw new Error(`Tab : le bouton « ${id} » de la sélection n'a pas pris le focus en 200 essais`);
 }
 const onButton = (page, id) => page.evaluate((v) => document.activeElement?.dataset?.selectionAction === v, id);
 
@@ -385,9 +385,7 @@ async function s4(ctx0) {
   const { browser, base, tag, size, tmp } = ctx0;
   const c = await open(browser, base, tag, size, tmp, "squares");
   const { page, cdp, node, pitch, key, shot, read } = c;
-  // Cases coloriées au Pot, loin de la figure, puis forme fermée 2 × 2 cases au Tracé (comme S3).
-  await tapStage(page, node([c.left + 0.5, 7.5]));
-  await tapStage(page, node([c.left + 1.5, 7.5]));
+  // Forme fermée 2 × 2 cases au Tracé (comme S3), puis deux cases coloriées au Pot, sous elle.
   await useTool(page, "doigt", "line");
   await waitAttr(page, "data-tool", "line");
   await page.waitForSelector('[data-shape-choice="trace"]', { state: "visible", timeout: 15000 });
@@ -398,6 +396,10 @@ async function s4(ctx0) {
   const left = Math.max(1, Math.ceil(((panel === null ? 0 : panel.x + panel.width) + 30 - node([0, 0])[0]) / pitch));
   const at = (i, j) => node([left + i, j]);
   await glide(page, cdp, [at(0, 2), at(2, 2), at(2, 4), at(0, 4), at(0, 2)]);
+  await useTool(page, "doigt", "fill");
+  await waitAttr(page, "data-tool", "fill");
+  await tapStage(page, at(0.5, 7.5));
+  await tapStage(page, at(1.5, 7.5));
   await useTool(page, "doigt", "select");
   await waitAttr(page, "data-tool", "select");
   const center = at(1, 3);
@@ -436,7 +438,7 @@ async function s4(ctx0) {
   let s = await read("miroir");
   lire(key("S4.miroir"), polygons(s.elements).map((e) => spanX(e).map((v) => v.toFixed(0)).join("..")).join(" | "));
   check(polygons(s.elements).length === 2 && copyAt(s.elements, x0, x1).length === 1, `S4 ${tag} : l'original reste à sa place`);
-  check(copyAt(s.elements, 2 * x0 - x1, x0).length === 1, `S4 ${tag} : la copie est de l'autre côté de la ligne (colonnes ${left + 4} à ${left + 6})`);
+  check(copyAt(s.elements, cote(AXE) - x1, cote(AXE) - x0).length === 1, `S4 ${tag} : la copie est de l'autre côté de la ligne (colonnes ${left + 4} à ${left + 6})`);
   check((await attr(page, "data-selection")) === "1" && !(await mirror.getAttribute("aria-pressed") === "true"), `S4 ${tag} : la copie est choisie, le mode Axe est fermé`);
 
   // Cacher / Montrer : opacité de la copie.
@@ -466,10 +468,10 @@ async function s4(ctx0) {
   check(polygons(s.elements).length === 1 && copyAt(s.elements, x0, x1).length === 1, `S4 ${tag} : Ctrl+Z défait la symétrique en une étape`);
 
   // Ensemble de cases : toucher une case, Symétrique, toucher la même verticale : un second ensemble.
-  await tapStage(page, node([left + 0.5, 7.5]));
+  await tapStage(page, at(0.5, 7.5));
   await waitAttr(page, "data-selection", "1");
   await tapButton(page, '[data-selection-action="mirror"]');
-  await tapStage(page, node([c.left + 3, 7.5]));
+  await tapStage(page, at(3, 7.5));
   s = await read("cases");
   lire(key("S4.cases"), s.sets.map(box).join(" | "));
   check(s.sets.length === 2 && s.sets[0].fill.w === s.sets[1].fill.w && s.sets[0].fill.color === s.sets[1].fill.color, `S4 ${tag} : un ensemble de cases se retourne aussi : deux ensembles de même taille et de même couleur`);
