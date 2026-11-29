@@ -1198,6 +1198,7 @@ export function createEngine(deps: EngineDeps): Engine {
           elementIds: doc.elementIds(pageId),
           background: view?.background ?? PAGE_BACKGROUND,
           backdrop: view?.backdrop ?? null,
+          grid: view?.grid ?? null,
           ...(view === null ? {} : { width: view.width, height: view.height, mode: view.mode }),
         },
         camera,

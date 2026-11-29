@@ -331,6 +331,12 @@ describe("OG73 : modèle « Repère » de la galerie", () => {
     expect(axesOf(toGrid(withSpacing(d, 50)))?.spacingX).toBe(50);
   });
 
+  it("OH71 : changer de type vers isométrique, lignes, portée ou Seyès retire le Repère ; carreaux et pointé le gardent", () => {
+    const r = withTemplate(draftOf(null), repere, S);
+    for (const k of ["isometric", "lines", "music", "seyes", "none"] as const) expect(withKind(r, k).axes ?? null, k).toBeNull();
+    for (const k of ["squares", "dots"] as const) expect(withKind(r, k).axes, k).toEqual([500, 400]);
+  });
+
   it("OG73 : subdivisionOf ignore le niveau axes", () => {
     const mm = toGrid(withTemplate(draftOf(null), GRID_TEMPLATES[5]!, S))!;
     const withAxes: GridView = { ...mm, levels: [...mm.levels, axesLevel([0, 0], 100, AXES_COLOR)] };

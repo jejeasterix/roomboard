@@ -2135,6 +2135,19 @@ describe("Canvas2DRenderer — axes du repère (OG73 T17)", () => {
     expect(e).toBeGreaterThan(a);
   });
 
+  it("OH71 axes : la grille donnée par la page de la scène est lue telle quelle, sans `page()` de plus (PF29)", () => {
+    const { doc, p, scene } = axesScene();
+    let reads = 0;
+    const src = { ...doc, element: (id: string) => doc.element(id), outline: (id: string) => doc.outline(id), page: (id: string) => (reads++, doc.page(id)) } as unknown as typeof doc;
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.resize(800, 600, 1);
+    const grid = doc.page(p)?.grid ?? null;
+    reads = 0;
+    r.drawScene({ id: p, elementIds: doc.elementIds(p), grid }, IDENTITY, new Set());
+    expect(order(scene)).toContain(`stroke ${AXES} 2`);
+    expect(reads).toBe(0);
+  });
+
   it("OG73 T17 axes : grille au-dessus : axes après les éléments", () => {
     const { doc, p, scene, r } = axesScene({ above: true });
     r.drawScene({ id: p, elementIds: doc.elementIds(p) }, IDENTITY, new Set());

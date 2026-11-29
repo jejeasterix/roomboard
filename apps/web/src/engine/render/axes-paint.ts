@@ -47,7 +47,8 @@ export function paintAxes(ctx: CanvasRenderingContext2D, level: GridLevel, camer
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.strokeStyle = level.color;
   ctx.fillStyle = level.color;
-  ctx.lineWidth = level.lineWidth;
+  // OH71 : la largeur calée en pixels d'appareil (`w`), rendue en px CSS : nette à toute échelle (125 % compris).
+  ctx.lineWidth = w / scale;
   ctx.font = textFont(FONT_SIZE);
   ctx.textBaseline = "top";
   const num = (n: number): string => (n < 0 ? `−${-n}` : String(n));

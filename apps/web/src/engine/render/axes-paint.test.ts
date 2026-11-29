@@ -65,6 +65,12 @@ describe("paintAxes (OG73 T17)", () => {
     expect(x.x - (last.x + last.text.length * 10)).toBeGreaterThanOrEqual(4);
   });
 
+  it("OH71 : échelle 1,25 : trait de 3 px d'appareil, soit 2,4 px CSS, calé (net comme la grille)", () => {
+    const f = run(lvl(), cam, rect, 1.25);
+    expect(f.log).toContain("stroke #aa0000 2.4");
+    expect(f.log).not.toContain("stroke #aa0000 2");
+  });
+
   it("origine hors du rectangle : aucun axe", () => {
     const f = run(lvl({ originX: -500, originY: -500 }));
     expect(f.path).toEqual([]);

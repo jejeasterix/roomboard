@@ -142,10 +142,12 @@ export function subdivisionOf(g: GridView | null): Subdivision {
  *  ouverte sans grille où il suit le type tant qu'il n'est pas touché (G5, OG69). */
 export function withKind(d: GridDraft, k: GridKind | "none"): GridDraft {
   if (k === d.kind) return d;
-  if (k === "none") return { ...d, kind: "none", kindSet: true };
+  // OH71 : le Repère (une graduation par case) ne vaut que sur carreaux et pointé ; un autre type le retire.
+  const axes = k === "squares" || k === "dots" ? d.axes : null;
+  if (k === "none") return { ...d, kind: "none", kindSet: true, axes };
   const snap = d.snapAuto === true ? SNAP_BY_DEFAULT(k) : d.snap;
   const sub = subdivides(k) ? (d.sub ?? 1) : 1;
-  return { ...d, kind: k, spacing: GRID_DEFAULT_SPACING[k], spacingY: GRID_DEFAULT_SPACING[k], kindSet: true, snap, sub };
+  return { ...d, kind: k, spacing: GRID_DEFAULT_SPACING[k], spacingY: GRID_DEFAULT_SPACING[k], kindSet: true, snap, sub, axes };
 }
 
 /** Pas borné à [4, 400] ; non fini : inchangé (HE9). */

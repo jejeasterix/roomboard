@@ -10,6 +10,8 @@ export interface PageView {
   readonly background?: string;
   /** C12 (PF14) : fond de la page, lu par le moteur dans `doc.page(id)` ; absent ou null : aucun fond. */
   readonly backdrop?: BackdropView | null;
+  /** OH71 (PF29) : grille de la page, lue par le moteur dans le même `doc.page(id)` ; absente : le peintre la lit. */
+  readonly grid?: GridView | null;
   /** DA4 : champs du cadre (`pageFrame`), ceux de `PageView` du cœur ; absents : 1920 × 1080, mode Page. */
   readonly width?: number;
   readonly height?: number;

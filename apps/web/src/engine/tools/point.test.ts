@@ -202,6 +202,27 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(s.tool.active()).toBe(false);
   });
 
+  it2("OH71 aimant coupé : glisser la poignée ou Maj+Entrée posent l'origine sur un nœud de la grille", () => {
+    const s = setup(c, { grid: squares(true, false) });
+    drag(s.tool, [402, 398], [455, 371]);
+    expect(axesOf(s.doc.page(s.page)!.grid)).toMatchObject({ originX: 440, originY: 360 });
+    s.tool.key(key("ArrowRight"));
+    s.tool.key(key("ArrowRight"));
+    s.tool.key(key("Enter", { shiftKey: true }));
+    // Curseur brut (320, 240) puis un pas libre : l'origine va au nœud le plus proche.
+    const a = axesOf(s.doc.page(s.page)!.grid)!;
+    expect([a.originX % 40, a.originY % 40]).toEqual([0, 0]);
+  });
+
+  it2("OH71 Entrée tenue : un seul point (la répétition ne pose rien)", () => {
+    const s = setup(c);
+    s.tool.key(key("ArrowRight"));
+    expect(s.tool.key(key("Enter"))).toBe(true);
+    expect(s.tool.key(key("Enter", { repeat: true }))).toBe(true);
+    expect(s.tool.key(key("Enter", { repeat: true }))).toBe(true);
+    expect(s.texts()).toHaveLength(1);
+  });
+
   it2("aimant coupé : point au point brut, coordonnées au centième", () => {
     const s = setup(c, { grid: squares(true, false) });
     tap(s.tool, 482, 278);

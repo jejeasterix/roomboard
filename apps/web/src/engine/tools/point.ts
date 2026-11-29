@@ -6,7 +6,8 @@
  * (`node-cursor.ts`), Entrée pose le point, Maj+Entrée pose l'origine, Échap cache. Les points posés gardent place et
  * texte quand l'origine bouge (H1-5). Sans repère, le texte est le nom seul.
  */
-import type { Change, Command, GridLevel } from "../../core/api";
+import { AXES_KIND, type Change, type Command, type GridLevel } from "../../core/api";
+import { pageFrame } from "../page";
 import { screenToWorld } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import { editAction, enterAction, nudgeKey, type KeyLike } from "../input/keys";
@@ -97,6 +98,24 @@ export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measur
       frag.free();
     }
   };
+  /** D34 (relecture OH71) : nœud du niveau de tête le plus proche de `p`, aimant allumé ou non (l'origine reste toujours
+   *  sur la grille), borné au cadre de la page ; sans niveau de tête : `p`. */
+  const originNode = (p: Pt): Pt => {
+    const view = ctx.doc.page(ctx.page());
+    const head = view?.grid?.levels.find((l) => l.kind !== AXES_KIND);
+    if (view === null || view === undefined || head === undefined || !(head.spacingX > 0) || !(head.spacingY > 0)) return p;
+    const f = pageFrame(view);
+    const node = (v: number, o: number, sp: number, lo: number, hi: number): number => {
+      const k = Math.round((v - o) / sp);
+      const kmin = Math.ceil((lo - o) / sp);
+      const kmax = Math.floor((hi - o) / sp);
+      return o + (kmin <= kmax ? Math.min(kmax, Math.max(kmin, k)) : k) * sp;
+    };
+    return [
+      node(p[0], head.originX, head.spacingX, f?.x0 ?? -Infinity, f?.x1 ?? Infinity),
+      node(p[1], head.originY, head.spacingY, f?.y0 ?? -Infinity, f?.y1 ?? Infinity),
+    ];
+  };
   /** D34 : un `SetGrid` où seul le niveau « axes » change ; rien si l'origine ne bouge pas. */
   const moveOrigin = (p: Pt): boolean => {
     const grid = ctx.doc.page(ctx.page())?.grid ?? null;
@@ -115,13 +134,15 @@ export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measur
     const at = nc.at();
     if (enterAction(e)) {
       if (at === null) return false;
+      // Relecture OH71 : Entrée tenue ne pose pas un point par répétition.
+      if (e.repeat === true) return true;
       place(at);
       changed();
       return true;
     }
     if (shiftEnter(e)) {
       if (at === null || shownAxes() === null) return false;
-      moveOrigin(at);
+      moveOrigin(originNode(at));
       changed();
       return true;
     }
@@ -155,7 +176,8 @@ export function createPointTool(ctx: ToolContext, style: () => ItemStyle, measur
       const s = samples[samples.length - 1]!;
       c.at = screenToWorld(ctx.camera(), s.x, s.y);
       // H2-10 : l'origine ne suit le doigt qu'au-delà du seuil d'un toucher.
-      if (!c.origin || c.moved >= (c.touch ? HOLD_SLOP : MIN_SHAPE_PX)) c.aim = aimOf(c.at);
+      if (!c.origin) c.aim = aimOf(c.at);
+      else if (c.moved >= (c.touch ? HOLD_SLOP : MIN_SHAPE_PX)) c.aim = originNode(c.at);
       changed();
     },
     frame() {},
