@@ -144,6 +144,21 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
     expect(l.drawn[0]).toBeGreaterThanOrEqual(3); // ellipse remplie puis tracée, rectangle tracé (et le trait si la fausse liaison rend son contour)
   });
 
+  it("OG73 T17 axes : paintContent d'une page avec axes et cases : enregistré sans méthode manquante", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" });
+    const lv = { spacingX: 40, spacingY: 40, originX: 200, originY: 200, color: "#7b68ee", line: "solid", lineWidth: 1, snap: false, visible: true };
+    doc.apply({ type: "SetGrid", page: p, grid: { visible: true, snap: false, above: false, levels: [{ ...lv, kind: "squares" }, { ...lv, kind: "axes", lineWidth: 2 }] } });
+    const r = rec();
+    r.page(842, 473.625);
+    new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc, { makePath: () => new RecordingPath() as unknown as Path2D })
+      .paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 842 / 1920);
+    const l = r.encode();
+    expect(l.texts).toEqual(expect.arrayContaining(["0", "x", "y"]));
+    expect(l.drawn[0]).toBeGreaterThan(0);
+  });
+
   it("image rognée (C5) : rognage par clip puis drawImage à 5 arguments, jamais 9 (export vectoriel, C12)", () => {
     const doc = fakeCore.blank();
     const p = doc.pageIds()[0] ?? "";
