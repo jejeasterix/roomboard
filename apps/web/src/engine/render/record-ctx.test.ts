@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeCore } from "../../core/fake-core";
 import { Canvas2DRenderer } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
@@ -190,5 +190,18 @@ describe("peinture transparente (OG23)", () => {
     const ops = r.encode().ops;
     expect(ops.length).toBeGreaterThan(empty);
     expect(ops[empty]).toBe(OP.stroke);
+  });
+});
+
+describe("OG91 (D14) export du texte justifié", () => {
+  it("OG91 (D14) export d'un texte justifié à interligne 2 : mêmes positions qu'à l'écran", () => {
+    const doc = fakeCore.blank();
+    const p = doc.pageIds()[0] ?? "";
+    doc.apply({ type: "SetText", page: p, id: null, x: 0, y: 0, content: "aa bb cc dd ee", color: "#000000", size: 20, boxWidth: 85, boxHeight: 80, look: { textAlign: "justify", lineHeight: 2 } });
+    const r = rec();
+    r.page(842, 473.625);
+    const spy = vi.spyOn(r, "fillText");
+    new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc).paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 1);
+    expect(spy.mock.calls.map(([t, x, y]) => [t, x, y])).toEqual([["aa", 0, 0], [" ", 20, 0], ["bb", 32.5, 0], [" ", 52.5, 0], ["cc", 65, 0], ["dd ee", 0, 40]]);
   });
 });

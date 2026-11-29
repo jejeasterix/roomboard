@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NEUTRAL_SPACING, spacingOf, faceOf, graphemes, layoutRich, lineShift, measureOrFallback, offsetAt, wordAt, layoutText, richBoxHeight, styleOf, textBoxHeight, textFont, type Face, type Measure, type RichLine } from "./text-layout";
 import type { TextSpan } from "../core/api";
+import type { TextAlign } from "../core/look";
 
 /** Chaque caractère vaut 100 unités, quelle que soit la taille. */
 const wide: Measure = (s) => s.length * 100;
@@ -260,5 +261,35 @@ describe("OG91 interligne et espace entre paragraphes", () => {
     const spans = plain("aaa bbb");
     expect(offsetAt(spans, { size: 20 }, 30, narrow, 5, 55, "left", { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 })).toBe(4);
     expect(offsetAt(spans, { size: 20 }, 30, narrow, 5, 55)).toBeNull();
+  });
+});
+
+describe("OG91 justifié", () => {
+  const measure: Measure = (s, size) => (graphemes(s).length * size) / 2;
+  const spans = (t: string): TextSpan[] => [{ text: t, attrs: {} }];
+  const ends = (lines: readonly RichLine[]): number[] => lines.map((l) => {
+    const last = l.segments[l.segments.length - 1];
+    return last === undefined ? 0 : last.x + last.width;
+  });
+  const words = (lines: readonly RichLine[]): string[] => lines.map((l) => l.segments.map((s) => s.text).join(""));
+
+  it("OG91 justifié : bord droit sauf la dernière ligne, mêmes coupures", () => {
+    const j = layoutRich(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
+    const l = layoutRich(spans("aa bb cc dd ee"), { size: 20 }, 85, measure);
+    expect(words(j)).toEqual(["aa bb cc", "dd ee"]);
+    expect(words(j)).toEqual(words(l));
+    expect(ends(j)).toEqual([85, 50]);
+    expect(j[0]!.segments.map((s) => [s.text, s.x])).toEqual([["aa", 0], [" ", 20], ["bb", 32.5], [" ", 52.5], ["cc", 65]]);
+  });
+  it("OG91 lignes jamais étirées : dernière ligne d'un paragraphe, ligne d'un seul mot", () => {
+    const j = layoutRich(spans("aa bb\ncc dd ee ff\nabcdefghijkl"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
+    expect(ends(j)).toEqual([50, 85, 20, 80, 40]);
+  });
+  it("OG91 lineShift et offsetAt du justifié : le blanc étiré se touche", () => {
+    const j = layoutRich(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, NEUTRAL_SPACING, "justify");
+    expect(lineShift(j[0]!, 85, "justify")).toBe(0);
+    const at = (x: number, align: TextAlign): number | null => offsetAt(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, x, 5, align);
+    expect([at(63, "justify"), at(31, "justify")]).toEqual([5, 2]);
+    expect([at(63, "left"), at(31, "left")]).toEqual([6, 3]);
   });
 });

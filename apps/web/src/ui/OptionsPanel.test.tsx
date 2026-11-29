@@ -970,3 +970,14 @@ describe("OptionsPanel OG91 : espace entre les lignes et entre les paragraphes (
     expect(calls).toContainEqual({ lineHeight: 1.75 });
   });
 });
+
+describe("OptionsPanel OG91 : Justifié (T6)", () => {
+  it("OG91 Justifié en 4e segment", () => {
+    const { container, calls } = mount({ tool: "text", selection: [] });
+    const bs = [...container.querySelectorAll<HTMLButtonElement>('[data-option="textAlign"] [data-choice]')];
+    expect(bs.map((b) => b.getAttribute("data-choice"))).toEqual(["left", "center", "right", "justify"]);
+    expect(bs[3]!.textContent).toContain("Justifié");
+    fireEvent.click(bs[3]!);
+    expect(calls).toContainEqual({ textAlign: "justify" });
+  });
+});

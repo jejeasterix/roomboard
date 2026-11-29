@@ -2013,3 +2013,13 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect(paint({ rotate: true, handles: false })).toBe(paint({ handles: false }));
   });
 });
+
+describe("OG91 texte justifié au dessin", () => {
+  it("OG91 (D13) souligné continu d'une ligne justifiée : blancs étirés compris", () => {
+    const measure = (s: string, size: number): number => (s.length * size) / 2;
+    const lines = layoutRich([{ text: "aa bb cc dd ee", attrs: { underline: true } }], { size: 20 }, 85, measure, undefined, "justify");
+    const c = new FakeCtx();
+    paintText(asCtx(c), lines, "#000000", 85, "justify");
+    expect(c.rects.slice(0, 5).map(([x, , w]) => [x, w])).toEqual([[0, 20], [20, 12.5], [32.5, 20], [52.5, 12.5], [65, 20]]);
+  });
+});

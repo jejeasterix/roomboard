@@ -243,3 +243,9 @@ describe("OG41 : icônes de la barre d'objet", () => {
     for (const n of ["group", "ungroup", "clipboard-paste", "ellipsis", "image"]) expect(NOTICE, n).toContain(`\`${n}\``);
   });
 });
+
+describe("OG91 icônes", () => {
+  it("OG91 align-justify : Lucide, trois traits pleine largeur", () => {
+    expect(ICONS["align-justify"]).toEqual([["path", { d: "M3 5h18" }], ["path", { d: "M3 12h18" }], ["path", { d: "M3 19h18" }]]);
+  });
+});

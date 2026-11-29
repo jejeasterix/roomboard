@@ -89,3 +89,10 @@ describe("OG91 interligne et espace après", () => {
     expect(parseItemStyle('{"spaceAfter":10.5}')).toBeNull();
   });
 });
+
+describe("OG91 justify", () => {
+  it("OG91 justify admis au style courant et à la relecture", () => {
+    expect(mergeItemStyle(DEFAULT_ITEM_STYLE, { textAlign: "justify" }).textAlign).toBe("justify");
+    expect(parseItemStyle(JSON.stringify({ ...DEFAULT_ITEM_STYLE, textAlign: "justify" }))?.textAlign).toBe("justify");
+  });
+});
