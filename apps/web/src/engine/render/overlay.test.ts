@@ -66,4 +66,9 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect(mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY, cells }]).cells).toEqual(cells);
     expect(isEmptyOverlay({ ...EMPTY_OVERLAY, cells })).toBe(false);
   });
+  it("OG73 T9 : copyBadges fusionnés, sans doublon ; isEmptyOverlay inchangé", () => {
+    const m = mergeOverlays([{ ...EMPTY_OVERLAY, copyBadges: ["a", "b"] }, { ...EMPTY_OVERLAY, copyBadges: ["b", "c"] }]);
+    expect(m.copyBadges).toEqual(["a", "b", "c"]);
+    expect("copyBadges" in mergeOverlays([EMPTY_OVERLAY, { ...EMPTY_OVERLAY }])).toBe(false);
+  });
 });

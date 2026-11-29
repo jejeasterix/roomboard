@@ -69,6 +69,8 @@ export interface EditOverlay {
   readonly links?: readonly LinkHandle[];
   /** OG71 : anneau, pastille témoin, halo et segment élastique du Tracé sur grille. */
   readonly trace?: TraceOverlay;
+  /** OG73 (L2) : ids dont le badge « copie » se peint, même sans `dragCopy` (appui long armé) ; jamais à l'export. */
+  readonly copyBadges?: readonly string[];
   /** OG73 (D9, D14) : cases visées pendant le geste (anneaux monde ; `color` null = « Aucune ») et anneau du curseur de case. */
   readonly cells?: { readonly color: string | null; readonly rings: readonly (readonly number[])[]; readonly cursor: readonly number[] | null };
 }
@@ -84,6 +86,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
   const links = present.flatMap((p) => p.links ?? []);
   const trace = present.find((p) => p.trace)?.trace;
   const cells = present.find((p) => p.cells)?.cells;
+  const copyBadges = [...new Set(present.flatMap((p) => p.copyBadges ?? []))];
   return {
     ghosts: present.flatMap((p) => p.ghosts),
     shapes: present.flatMap((p) => p.shapes),
@@ -98,6 +101,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
     ...(links.length > 0 ? { links } : {}),
     ...(trace ? { trace } : {}),
     ...(cells ? { cells } : {}),
+    ...(copyBadges.length > 0 ? { copyBadges } : {}),
     ...(present.some((p) => p.rotate === true) ? { rotate: true } : {}),
     ...(present.some((p) => p.noResize === true) ? { noResize: true } : {}),
   };
@@ -108,4 +112,4 @@ export const overlayKey = (o: EditOverlay): string => JSON.stringify(o);
 
 export const isEmptyOverlay = (o: EditOverlay): boolean =>
   o.ghosts.length === 0 && o.shapes.length === 0 && o.frame === null && o.band === null && (o.target ?? null) === null && (o.grips ?? []).length === 0 &&
-  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.cells;
+  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.cells && (o.copyBadges?.length ?? 0) === 0;
