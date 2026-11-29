@@ -5,8 +5,9 @@
  * (frontières fondues à 2 pt, bords couverts à 95 % ou absents sous 5 %, cadre fermé, une seule apparence de trait, 2 à
  * 64 lignes et colonnes, cases de 4 pt au moins) ou elle est douteuse. Fonds alignés sur une plage de cases, texte rangé
  * par case dans l'ordre de `p.lines`, alignement lu sur les marges, garde de fidélité (D28). Tout ou rien par tableau :
- * un tableau douteux ne consomme ni sous-chemin ni tronçon (DA4). Lot A : une zone de plus d'une case (fusion, D7) rend
- * le tableau douteux. Points PDF, repère haut-gauche ; la garde compare en unités de page. Pur : aucun DOM ; joué dans
+ * un tableau douteux ne consomme ni sous-chemin ni tronçon (DA4). D7 : une zone rectangulaire de plusieurs cases devient
+ * une fusion, son texte à l'ancre ; une zone non rectangulaire, coupée par un bord, ou un fond qui n'en couvre qu'une
+ * partie, rend le tableau douteux. Points PDF, repère haut-gauche ; la garde compare en unités de page. Pur : aucun DOM ; joué dans
  * le Worker d'extraction et en processus par la CLI.
  */
 import { PAGE_WIDTH, TABLE_MAX_LINES } from "../core/api";
@@ -379,7 +380,6 @@ function tableOf(p: PdfPageObjects, cand: Candidates, comp: readonly number[], i
   if ([...hEdge[0]!, ...hEdge[nr]!, ...vEdge[0]!, ...vEdge[nc]!].some((e) => e !== "covered")) return null;
   const z = zonesOf(nr, nc, hEdge, vEdge);
   if (z === null) return null;
-  if (z.merges.length > 0) return null; // lot A (D7) : une zone de plus d'une case rend le tableau douteux
   const zoneAt = (r: number, c: number): Zone => z.zones.get(z.anchor[r * nc + c]!)!;
   const inside = (b: Box): boolean => b[2] > X0 + TABLE_TOL && b[0] < X1 - TABLE_TOL && b[3] > Y0 + TABLE_TOL && b[1] < Y1 - TABLE_TOL;
   // D6 : image, courbe, polygone, trait oblique ou segment d'une autre composante dans la boîte du tableau.
