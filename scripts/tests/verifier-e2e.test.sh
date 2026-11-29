@@ -26,6 +26,8 @@ grep -q "scripts/essais/c11b-capture-navigateur.mjs" scripts/verifier.sh || ko "
 # design L1 : ligne à part, comme C11b ; le test des mesures de netteté hors du bloc --e2e.
 grep -q "scripts/essais/design-l1-navigateur.mjs" scripts/verifier.sh || ko "design-l1-navigateur absent de verifier.sh"
 grep -q "node --test scripts/tests/nettete.test.mjs" scripts/verifier.sh || ko "nettete.test.mjs absent de verifier.sh"
+# OH69 (D26, DA4) : test du module SSIM partagé, hors du bloc --e2e comme celui de la netteté.
+grep -q "node --test scripts/tests/ssim.test.mjs" scripts/verifier.sh || ko "ssim.test.mjs absent de verifier.sh"
 # design L4 : ligne à part, comme design L1.
 grep -q "scripts/essais/design-l4-navigateur.mjs" scripts/verifier.sh || ko "design-l4-navigateur absent de verifier.sh"
 # design L3 : ligne à part, comme design L4.

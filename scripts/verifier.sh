@@ -47,6 +47,7 @@ bash scripts/tests/controle-icones.test.sh
 bash scripts/tests/coque-csp.test.sh
 node --test scripts/tests/avis.test.mjs
 node --test scripts/tests/nettete.test.mjs
+node --test scripts/tests/ssim.test.mjs
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
 wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
