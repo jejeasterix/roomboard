@@ -3,7 +3,8 @@
  * `board-convert.ts` et `pdf-convert.ts` que la page (`workspace.ts`) et la CLI (`apps/cli`) recopiaient. Rien n'est dit
  * ici : un échec est une `Error` au message complet du produit, les avis sont rendus (`notices`) ; la page les dit, la
  * CLI les lève ou les range, chacune à son moment (D4). Aucun accès au DOM ; n'importe que des modules déjà dans le
- * fichier construit de la CLI (D9).
+ * fichier construit de la CLI (D9). OG99 : `openPdfDocument` porte le mode d'import (page ou modifiable), seul point
+ * d'entrée de la page et de la CLI (DA5).
  */
 import type { CoreDocument, CoreFactory } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
@@ -15,6 +16,8 @@ import type { BoardFormat, BoardPorts } from "./board-io";
 import { boardTabName, boardWarningsMessage } from "./board-files";
 import { missingOf } from "./container-io";
 import { readPdfFile, type PdfReadDeps, type PdfSource } from "./pdf-convert";
+import { readEditablePdf, type EditablePdfDeps } from "./pdf-editable";
+import type { PdfImportMode } from "./pdf-mode";
 
 /** Document ouvert, sans onglet. `notices` : avis d'ouverture dans l'ordre du produit, que l'appelant dit ou range. */
 export interface OpenedDocument {
@@ -61,9 +64,14 @@ export async function openBoardDocument(file: BoardFile, deps: BoardReadDeps): P
   };
 }
 
-/** `readPdfFile` ; rejette avec son message complet, tel quel (un seul préfixe, déjà mis). */
-export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps): Promise<OpenedDocument> {
-  const read = await readPdfFile(file, deps);
+/**
+ * `readPdfFile` (mode page, défaut) ou, OG99 (D24, DA5), `readEditablePdf` en mode « editable » quand `deps.editable` est
+ * donné ; un PDF converti d'Office (`original`) reste en mode page (H1-8). Rejette avec le message complet du produit,
+ * tel quel (un seul préfixe, déjà mis).
+ */
+export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode = "page"): Promise<OpenedDocument> {
+  const editable = deps.editable;
+  const read = mode === "editable" && editable !== undefined && file.original === undefined ? await readEditablePdf(file, { ...deps, ...editable }) : await readPdfFile(file, deps);
   return { doc: read.doc, assets: read.assets, tabName: read.tabName, notices: read.warnings };
 }
 

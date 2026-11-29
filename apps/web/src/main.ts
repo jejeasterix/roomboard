@@ -44,13 +44,15 @@ import { convertOffice, launchFiles, linkMedia, loadTauriPorts, officeConverter,
 import { prepareHost, startDocument } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
+import { createPdfChoice } from "./app/pdf-choice";
+import { createFontProbe } from "./platform/font-probe";
+import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-objects-reader";
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
 import { createIdbPendingStore, createUnavailablePendingStore } from "./platform/pending";
 import { createTauriProfileFiles, createWebProfileFiles } from "./platform/profile-files";
 import { createTauriTypedFiles, createWebTypedFiles, IWB_TYPE, PDF_TYPE, RBITEM_TYPE, RBPACK_TYPE, UBZ_TYPE } from "./platform/typed-files";
 import { createBoardCodec } from "./platform/board-reader";
 import { createFontLoader } from "./platform/font-loader";
-import { createFontProbe } from "./platform/font-probe";
 import { browserKeyValue, createProfileStore } from "./profile-store";
 import { detectPlatform, runtimeCapabilities } from "./runtime-capabilities";
 import { BUILTIN_PROFILES } from "./toolbar-profiles";
@@ -379,6 +381,16 @@ async function start(): Promise<void> {
   const packFiles =
     ports === null ? createWebTypedFiles(browserFallbackDeps(document, URL), RBPACK_TYPE) : createTauriTypedFiles(ports.dialog, ports.fs, RBPACK_TYPE);
   const markConversion = withConversionMark(document.documentElement);
+  // OG99 (D6, D16, D22, D25, D26) : Worker d'extraction jetable par import, ressources de pdf.js en URL absolues (le
+  // Worker n'a pas `document.baseURI`, pdf-load.ts:50-58), sonde des polices sur une toile hors document, pont de la
+  // boîte « Comment importer ce PDF ? », mesures par page (lues par l'essai, jamais montrées).
+  const spawnPdfObjectsWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pdf-objects-worker.ts", import.meta.url), { type: "module" }));
+  const pdfObjects = createPdfObjectsReader(spawnPdfObjectsWorker);
+  const pdfjsDir = (name: string): string => new URL(`${PDFJS_BASE}${name}/`, document.baseURI).href;
+  const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
+  const probeCtx = document.createElement("canvas").getContext("2d");
+  const installedFont = probeCtx === null ? () => true : createFontProbe(probeCtx);
+  const pdfChoice = createPdfChoice();
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
     // C11a (P17, P18, P25) : contrôleur relu à chaque appel (créé juste après) ; sortie relancée après l'annotation.
@@ -396,6 +408,16 @@ async function start(): Promise<void> {
     itemFiles,
     pdf,
     fonts: fontLoader,
+    askPdfMode: (name: string) => pdfChoice.ask(name),
+    editable: {
+      extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
+      installed: installedFont,
+      decode: decodeImage,
+      yieldPage: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+      busy: (run) => markConversion(run),
+      measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),
+      now: () => new Date().toISOString(),
+    },
     pdfFiles,
     board: createBoardPorts({ zip: spawnZipWorker }, boards),
     iwbFiles,
@@ -536,6 +558,7 @@ async function start(): Promise<void> {
   const note = workspace.active().board.choice.note;
   mountApp(root, {
     workspace,
+    pdfChoice,
     active,
     store,
     settings,
@@ -555,6 +578,9 @@ async function start(): Promise<void> {
       window.location.search = search;
     },
   });
+
+  // OG99 (D21) : fichiers du lancement importés une fois la boîte « Comment importer ce PDF ? » montée, avant « ready ».
+  await workspace.openLaunched();
 
   if (new URLSearchParams(window.location.search).has("banc")) {
     const { createAppBench, mountBenchPanel } = await import("./app/banc");

@@ -8,7 +8,7 @@
 import { mkdirSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, pageTo, ROOT, serve, stageBox } from "./commun.mjs";
+import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, inkIn, item, loadPlaywright, pageTo, ROOT, serve, stageBox } from "./commun.mjs";
 
 const LABEL = "grille école (OG72)";
 const FIXED = new Date("2026-11-28T08:00:00.000Z");
@@ -301,6 +301,7 @@ async function millimetres(browser, base, size, tag) {
   const { context, page, cdp, errors } = await open(browser, base, size, captures ? 2 : 1);
   const tabs = await page.locator('[role="tab"][data-tab]').count();
   await dropFile(page, "#stage", "fiche-a4.pdf", await a4Pdf(), "application/pdf");
+  await choosePdf(page, "page"); // OG99 : le dépôt d'un PDF demande le mode ; ici, la page telle quelle
   await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n, tabs + 1, { timeout: 30000 });
   await page.waitForSelector('#stage[data-fond="pret"]', { timeout: 30000 });
   await settle(page);

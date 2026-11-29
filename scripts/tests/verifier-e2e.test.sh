@@ -17,6 +17,8 @@ done
 grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.sh || ko "og70-flipchart-grille-navigateur absent de verifier.sh"
 # C16 : ligne à part (la liste ci-dessus est partagée avec d'autres chantiers, O33).
 grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c16-office-navigateur absent de verifier.sh"
+# OG99 (PDF modifiable) : ligne à part, comme C16.
+grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
 # C11a : ligne à part, comme C16.
 grep -q "scripts/essais/c11a-annotation-navigateur.mjs" scripts/verifier.sh || ko "c11a-annotation-navigateur absent de verifier.sh"
 # C11b : ligne à part, comme C11a.
