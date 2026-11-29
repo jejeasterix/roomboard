@@ -247,10 +247,10 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     return { ...r, preview, apply, q };
   }
 
-  it("G6 : galerie de huit modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
+  it("G6 : galerie de neuf modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
     const { q, preview, apply } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp"]);
+    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp", "repere"]);
     expect(tiles.every((t) => t.querySelector("svg.rb-grid-art")?.getAttribute("width") === "88")).toBe(true);
     expect(q("fine").getAttribute("aria-expanded")).toBe("false");
     expect(q("kind")).toBeNull();
@@ -267,6 +267,31 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     fireEvent.keyDown(tiles[7]!, { key: "Enter" });
     expect(apply).toHaveBeenCalledTimes(1);
     expect(last(apply)?.levels[1]?.color).toBe("#8f9ad659");
+  });
+
+  it("OG73 : 9 tuiles, la dernière « Repère » avec son sous-texte", () => {
+    const { q } = mount(null, A4);
+    const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(tiles).toHaveLength(9);
+    const r = tiles.at(-1)!;
+    expect(r.getAttribute("data-choice")).toBe("repere");
+    expect(r.querySelector(".rb-grid-tile-label")?.textContent).toBe("Repère");
+    expect(r.querySelector(".rb-grid-tile-hint")?.textContent).toBe("Deux axes gradués pour placer des points");
+    expect(r.querySelector("svg.rb-grid-art")?.childElementCount).toBeGreaterThan(0);
+    expect(tiles.slice(0, -1).every((t) => t.querySelector(".rb-grid-tile-hint") === null)).toBe(true);
+  });
+
+  it("OG73 : choisir Repère au clavier (flèches) puis Appliquer : un SetGrid avec le niveau axes", () => {
+    const { q, apply } = mount(null, A4);
+    const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
+    // Première vignette, flèche gauche : la dernière (Repère).
+    fireEvent.keyDown(tiles[0]!, { key: "ArrowLeft" });
+    expect(tiles[8]!.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(tiles[8]!, { key: "Enter" });
+    expect(apply).toHaveBeenCalledTimes(1);
+    const g = last(apply)!;
+    expect(g.levels.map((l) => l.kind)).toEqual(["squares", "axes"]);
+    expect(g.levels[1]).toMatchObject({ snap: false, lineWidth: 2, visible: true });
   });
 
   it("relecture OG72 : à l'ouverture, Entrée sur la première vignette (focus, pas encore choisie) l'applique", () => {
@@ -356,14 +381,9 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     fireEvent.click(q("apply"));
     expect(applyTo.mock.calls.at(-1)![1]).toBe("all");
     expect(applyTo.mock.calls.at(-1)![0]?.levels[0]?.kind).toBe("seyes");
-    expect(q("other-scales")).toBeNull();
+    // OH62 : plus de note d'échelle, le cœur convertit la grille pour chaque page.
+    expect(container.querySelector('[data-grille="other-scales"]')).toBeNull();
     unmount();
     expect(mount(null, A4).q("target")).toBeNull();
-    cleanup();
-    const mixed = render(() => <GridPanel initial={null} preview={vi.fn()} endPreview={vi.fn()} apply={vi.fn(() => null)} cancel={vi.fn()} scale={A4} applyTo={applyTo} otherScales />);
-    const sel = (k: string): Element => mixed.container.querySelector(`[data-grille="${k}"]`)!;
-    expect(mixed.container.querySelector('[data-grille="other-scales"]')).toBeNull();
-    choose(sel("target"), "all");
-    expect(sel("other-scales").textContent).toContain("sa taille en mm y change");
   });
 });

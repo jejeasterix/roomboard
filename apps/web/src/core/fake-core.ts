@@ -117,6 +117,7 @@ import {
   unknownKindMessage,
 } from "./api";
 import { pageFrame, type PageRect } from "../engine/page";
+import { DEFAULT_SCALE, gridScaleOf } from "../grid-edit";
 import { isAssetId } from "./asset-store";
 import { elbowedOf, newSeed, STROKE_STYLES, toLook, VARIABILITY_CONSTANT, type Look, type LookPatch } from "./look";
 import { arrangeUnknown, isArrangeHow, planArrange, planRotate, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
@@ -230,6 +231,13 @@ interface FakePage {
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
 /** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
 interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
+/** OH62 : grille `g` (échelle `from`, unités par mm) à l'échelle `to` : pas et origines multipliés ; même échelle : telle
+ *  quelle. Même règle que `scaled` du cœur (page_look.rs). */
+function scaledGrid(g: GridView | null, from: number, to: number): GridView | null {
+  if (g === null || from === to) return g;
+  const r = to / from;
+  return { ...g, levels: g.levels.map((l) => ({ ...l, spacingX: l.spacingX * r, spacingY: l.spacingY * r, originX: l.originX * r, originY: l.originY * r })) };
+}
 
 /** OG33 : plafond du texte d'une forme, en caractères (`MAX_LABEL_CHARS`, label.rs). */
 const MAX_SHAPE_LABEL_CHARS = 10_000;
@@ -408,16 +416,20 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
   return { ...rest, style, ...(shape ? { shape } : {}), ...(Object.keys(look).length > 0 ? { look } : {}) };
 }
 
-/** Miroir de `element.rs` : hauteur Portrait (largeur gardée, 9:16) et seule valeur de `mode` écrite. */
+/** Miroir de `element.rs` : hauteurs Portrait (largeur gardée, 9:16) et 4:3 (OH72), seule valeur de `mode` écrite. */
 const PORTRAIT_HEIGHT = (1920 * 16) / 9;
+const FOUR_THREE_HEIGHT = (1920 * 3) / 4;
 const INFINITE_MODE = "infinite";
-const PAGE_LAYOUTS: readonly string[] = ["landscape", "portrait", "infinite"];
+const PAGE_LAYOUTS: readonly string[] = ["landscape", "portrait", "four-three", "infinite"];
+/** `PageLayout::height` du cœur : hauteur écrite d'une page neuve ou changée de disposition. */
+const LAYOUT_HEIGHTS: Readonly<Record<PageLayout, number>> = { landscape: PAGE_HEIGHT, portrait: PORTRAIT_HEIGHT, "four-three": FOUR_THREE_HEIGHT, infinite: PAGE_HEIGHT };
+const layoutHeight = (layout: PageLayout | undefined): number => (layout === undefined ? PAGE_HEIGHT : LAYOUT_HEIGHTS[layout]);
 /** Disposition lue d'une valeur venue de JS (`PageLayout::parse` du pont) ; illisible : Error au message du pont. */
 function readLayout(v: unknown): PageLayout {
   if (typeof v === "string" && PAGE_LAYOUTS.includes(v)) return v as PageLayout;
   throw new Error(`mode de page inconnu : ${String(v)}`);
 }
-/** Page vierge, comme `insert_page` du cœur : Portrait écrit sa hauteur, Infini écrit `mode`. */
+/** Page vierge, comme `insert_page` du cœur : Portrait et 4:3 écrivent leur hauteur, Infini écrit `mode`. */
 const newPage = (layout: PageLayout | undefined): FakePage => ({
   id: newId(),
   elements: [],
@@ -425,7 +437,7 @@ const newPage = (layout: PageLayout | undefined): FakePage => ({
   grid: null,
   background: DEFAULT_BACKGROUND,
   mode: layout === "infinite" ? INFINITE_MODE : null,
-  height: layout === "portrait" ? PORTRAIT_HEIGHT : PAGE_HEIGHT,
+  height: layoutHeight(layout),
 });
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 const NO_STYLE: StrokeStyle = { color: "", width: 0 };
@@ -1132,6 +1144,23 @@ function polygonHit(poly: number[], x: number, y: number, tol: number): boolean 
   return inside || edge <= tol;
 }
 
+/** Miroir de `shape_edge_hit` (`geometry.rs`) : tracé `shapePolygon(kind, w, h, 0, géométrie)` porté par la matrice, arêtes
+ *  seules (jamais l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon
+ *  racine du déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`). */
+function shapeEdgeHit(e: FakeElement, s: ShapeData, x: number, y: number, tol: number): boolean {
+  const local = shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s));
+  const world: number[] = [];
+  for (let i = 0; i + 1 < local.length; i += 2) world.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
+  const n = world.length / 2;
+  let edge = Number.POSITIVE_INFINITY;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    edge = Math.min(edge, distToSegment(x, y, world[2 * i] ?? 0, world[2 * i + 1] ?? 0, world[2 * j] ?? 0, world[2 * j + 1] ?? 0));
+  }
+  const m = e.transform;
+  const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+  return edge <= tol + (e.style.width / 2) * scale;
+}
+
 /** C8 (Q13) : `fill` touché dedans (pair-impair sur ses anneaux) et à plus de `tol` de chacun de ses bords (miroir de
  *  `fill_hit`, `query.rs`). */
 function fillHit(e: FakeElement, x: number, y: number, tol: number): boolean {
@@ -1687,12 +1716,12 @@ class FakeDocument implements CoreDocument {
         });
       }
       case "SetPageMode": {
-        // `cmd_set_page_mode` : Paysage et Portrait retirent `mode` s'il vaut "infinite" (inconnu gardé) et écrivent la
+        // `cmd_set_page_mode` : Paysage, Portrait et 4:3 retirent `mode` s'il vaut "infinite" (inconnu gardé) et écrivent la
         // hauteur ; Infini écrit `mode` et garde la hauteur. Même disposition : aucune étape (D38).
         const layout = readLayout(cmd.mode);
         const cur = this.pageOf(cmd.page);
         const infinite = cur.mode === INFINITE_MODE;
-        const targetH = layout === "portrait" ? PORTRAIT_HEIGHT : PAGE_HEIGHT;
+        const targetH = layoutHeight(layout);
         if (layout === "infinite" ? infinite : !infinite && cur.height === targetH) return this.unchanged();
         return this.step((s) => {
           const p = s.pages.find((q) => q.id === cmd.page);
@@ -2338,7 +2367,9 @@ class FakeDocument implements CoreDocument {
         });
       }
       case "ApplyGrid": {
-        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages ; couleur et fond jamais écrits.
+        // Ordre du cœur (page_look.rs, `cmd_apply_grid`) : grille, pages, `from` ; couleur et fond jamais écrits. OH62 :
+        // chaque page reçoit la grille convertie de l'échelle de `from` à la sienne ; les pages neuves, à l'échelle
+        // d'une page blanche.
         const g = cmd.grid;
         if (g !== null && !validGrid(g)) throw new Error(MESSAGES.badGrid);
         if (cmd.pages.length === 0) throw new Error("page inconnue : ");
@@ -2348,17 +2379,24 @@ class FakeDocument implements CoreDocument {
           seen.add(id);
           this.pageOf(id);
         }
-        const changed = cmd.pages.filter((id) => !sameGrid(gridView(this.pageOf(id).grid), g));
-        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, g);
-        if (changed.length === 0 && !meta) return this.unchanged();
+        this.pageOf(cmd.from); // garde : « page inconnue » d'abord, comme le cœur
+        const base = gridScaleOf(this.page(cmd.from)).perMm;
+        const grids: { id: string; grid: GridView | null }[] = [];
+        for (const id of cmd.pages) {
+          const grid = scaledGrid(g, base, gridScaleOf(this.page(id)).perMm);
+          if (!sameGrid(gridView(this.pageOf(id).grid), grid, true)) grids.push({ id, grid });
+        }
+        const newGrid = scaledGrid(g, base, DEFAULT_SCALE.perMm);
+        const meta = cmd.newPages && !sameGrid(this.state.pageGrid ?? null, newGrid, true);
+        if (grids.length === 0 && !meta) return this.unchanged();
         // Une étape même quand seule la grille des pages neuves change (aucune page rendue).
         return this.step((s) => {
-          for (const id of changed) {
-            const p = s.pages.find((q) => q.id === id);
-            if (p) p.grid = g === null ? null : gridRecord(g);
+          for (const t of grids) {
+            const p = s.pages.find((q) => q.id === t.id);
+            if (p) p.grid = t.grid === null ? null : gridRecord(t.grid);
           }
-          if (meta) s.pageGrid = g;
-          return { pages: changed, ids: [], removed: [] };
+          if (meta) s.pageGrid = newGrid;
+          return { pages: grids.map((t) => t.id), ids: [], removed: [] };
         }, true);
       }
       case "AddTable": {
@@ -2865,11 +2903,20 @@ class FakeDocument implements CoreDocument {
   /** OG73 (D13) : deux tours comme `hit_test` : tout sauf les ensembles de cases, du haut vers le bas, puis eux, peints
    *  sous tout, quel que soit leur rang ; sans cases, l'ordre d'avant. */
   hitTest(page: string, x: number, y: number, tol: number): string | null {
+    return this.topHit(page, x, y, tol, null);
+  }
+  hitTestSolid(page: string, x: number, y: number, tol: number, edge: number): string | null {
+    return this.topHit(page, x, y, tol, edge);
+  }
+  /** Miroir d'`hit_test` et d'`hit_test_solid` (`query.rs`) ; `edge` null : `hitTest`, aucune forme n'est creuse. */
+  private topHit(page: string, x: number, y: number, tol: number, edge: number | null): string | null {
     const els = this.pageOf(page).elements;
     const touched = (e: FakeElement): boolean => {
       if (e.fill) return fillHit(e, x, y, tol);
       const poly = worldPolygon(e);
-      return poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol);
+      if (!(poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol))) return false;
+      const s = e.shape;
+      return !(edge !== null && s && isFillableShape(s) && s.fill === null && !shapeEdgeHit(e, s, x, y, edge));
     };
     for (const cellsPass of [false, true]) {
       for (let i = els.length - 1; i >= 0; i--) {
@@ -2880,23 +2927,9 @@ class FakeDocument implements CoreDocument {
     return null;
   }
   edgeHit(id: string, x: number, y: number, tol: number): boolean {
-    // Miroir d'`edge_hit` (`fill.rs`) : tracé `shapePolygon(kind, w, h, 0, géométrie)` porté par la matrice, arêtes seules (jamais
-    // l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon racine du
-    // déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`).
     const e = this.find(id)?.element;
     const s = e?.shape;
-    if (!e || !s || !isFillableShape(s)) return false;
-    const local = shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s));
-    const world: number[] = [];
-    for (let i = 0; i + 1 < local.length; i += 2) world.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
-    const n = world.length / 2;
-    let edge = Number.POSITIVE_INFINITY;
-    for (let i = 0, j = n - 1; i < n; j = i++) {
-      edge = Math.min(edge, distToSegment(x, y, world[2 * i] ?? 0, world[2 * i + 1] ?? 0, world[2 * j] ?? 0, world[2 * j + 1] ?? 0));
-    }
-    const m = e.transform;
-    const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
-    return edge <= tol + (e.style.width / 2) * scale;
+    return !!e && !!s && isFillableShape(s) && shapeEdgeHit(e, s, x, y, tol);
   }
   hitTestPath(page: string, path: Float32Array, radius: number): string[] {
     return this.pageOf(page).elements.filter((e) => e.local !== undefined && strokeTouches(e, path, radius)).map((e) => e.id);
@@ -3528,8 +3561,13 @@ const LEVEL_KEYS = ["kind", "spacingX", "spacingY", "originX", "originY", "color
 type MissingLevelKey = Exclude<keyof GridLevel, (typeof LEVEL_KEYS)[number]>;
 const LEVEL_KEYS_COMPLETE: [MissingLevelKey] extends [never] ? true : never = true;
 void LEVEL_KEYS_COMPLETE;
-/** Même grille, champ par champ sur la vue (G5), comme le cœur. */
-function sameGrid(a: GridView | null, b: GridInput | null): boolean {
+/** Pas et origines, les seuls champs qu'`ApplyGrid` convertit d'une échelle à l'autre (OH62). */
+const SCALED_KEYS: ReadonlySet<string> = new Set(["spacingX", "spacingY", "originX", "originY"]);
+const close = (x: unknown, y: unknown): boolean =>
+  typeof x === "number" && typeof y === "number" && Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
+/** Même grille, champ par champ sur la vue (G5), comme le cœur. `scaled` : pas et origines égaux aux arrondis près (1e-9 relatif), comme `same_grid` du cœur (page_look.rs) : un
+ *  aller-retour d'une échelle à l'autre n'est pas exact en flottant, et ne doit pas réécrire une page (D38). */
+function sameGrid(a: GridView | null, b: GridInput | null, scaled = false): boolean {
   if (a === null || b === null) return a === b;
   return (
     a.visible === b.visible &&
@@ -3538,7 +3576,7 @@ function sameGrid(a: GridView | null, b: GridInput | null): boolean {
     a.levels.length === b.levels.length &&
     a.levels.every((l, i) => {
       const m = b.levels[i];
-      return m !== undefined && LEVEL_KEYS.every((k) => l[k] === m[k]);
+      return m !== undefined && LEVEL_KEYS.every((k) => l[k] === m[k] || (scaled && SCALED_KEYS.has(k) && close(l[k], m[k])));
     })
   );
 }

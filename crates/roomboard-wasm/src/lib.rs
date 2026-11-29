@@ -1092,11 +1092,13 @@ impl Document {
     }
 
     /// OG72 (G10) : grille de N pages en une étape, couleur et fond gardés ; `new_pages` : grille des pages neuves aussi.
-    /// `grid` faux = retirer (tableaux ignorés), `nums` comme `set_grid` (`grid_input`).
+    /// `grid` faux = retirer (tableaux ignorés), `nums` comme `set_grid` (`grid_input`) ; OH62 : `grid` à l'échelle de
+    /// la page `from`, convertie pour chaque page.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_grid(
         &mut self,
         pages: Vec<String>,
+        from: String,
         new_pages: bool,
         grid: bool,
         visible: bool,
@@ -1116,6 +1118,7 @@ impl Document {
             pages,
             grid,
             new_pages,
+            from,
         }))
     }
 
@@ -1854,6 +1857,18 @@ impl Document {
     /// Bord d'un rectangle ou d'une ellipse (C6a, DA2), lecture seule ; `tol` en unités monde.
     pub fn edge_hit(&self, id: &str, x: f64, y: f64, tol: f32) -> bool {
         self.core.edge_hit(id, x, y, tol)
+    }
+
+    /// Premier élément non creux sous le point (gomme, OH51, H18), lecture seule ; `tol` et `edge` en unités monde.
+    pub fn hit_test_solid(
+        &self,
+        page: &str,
+        x: f64,
+        y: f64,
+        tol: f32,
+        edge: f32,
+    ) -> Option<String> {
+        self.core.hit_test_solid(page, x, y, tol, edge)
     }
 
     pub fn hit_test_path(&self, page: &str, path: &[f32], radius: f32) -> Vec<String> {
@@ -5007,6 +5022,7 @@ mod tests {
             Err("mode de page inconnu : a4".to_string())
         );
         assert_eq!(page_layout("portrait"), Ok(PageLayout::Portrait));
+        assert_eq!(page_layout("four-three"), Ok(PageLayout::FourThree));
         let mut d = Document::blank();
         assert_eq!(
             d.set_page_mode_inner("nulle-part", PageLayout::Portrait),

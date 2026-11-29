@@ -4,7 +4,7 @@
  * `buildBoardDocument` applique les commandes existantes sur un document jetable et rend une copie sans historique
  * (`saveParts` → `loadParts`, comme l'export PDF). Écriture : `boardListOf` lit l'onglet (vues du cœur, points locaux
  * placés par `transform`) et code le flux que `write_board_xml` écrit. Aucune commande de cœur neuve ; aucun DOM.
- * OG89 : polygone (D6, DA2), coins (D11), alignement (D10), portrait (D12), par commandes existantes.
+ * OG89 : polygone (D6, DA2), coins (D11), alignement (D10), portrait (D12), par commandes existantes ; OH72 : page 4:3.
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
 import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
@@ -516,14 +516,15 @@ export async function buildBoardDocument(
     let page = draft.pageIds()[0];
     if (page === undefined) throw new Error("document vierge sans page");
     for (const [i, p] of pages.entries()) {
+      const mode = p.portrait === true ? "portrait" : p.fourThree === true ? "four-three" : null;
       if (i > 0) {
         const prev: string = page;
-        draft.apply({ type: "AddPage", after: prev, ...(p.portrait === true ? { mode: "portrait" as const } : {}) });
+        draft.apply({ type: "AddPage", after: prev, ...(mode !== null ? { mode } : {}) });
         const ids = draft.pageIds();
         page = ids[ids.indexOf(prev) + 1] ?? prev;
-      } else if (p.portrait === true) {
-        // D12 : la première page existe déjà (`blank`) ; les suivantes naissent portrait par `AddPage.mode`.
-        draft.apply({ type: "SetPageMode", page, mode: "portrait" });
+      } else if (mode !== null) {
+        // D12, OH72 : la première page existe déjà (`blank`) ; les suivantes naissent à leur format par `AddPage.mode`.
+        draft.apply({ type: "SetPageMode", page, mode });
       }
       const notes: PageNotes = { skipped: 0, missing: 0 };
       const ctx: Ctx = { draft, page, media, assets, scratch, decode: deps.decode, notes };

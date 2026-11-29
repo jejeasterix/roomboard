@@ -11,7 +11,8 @@ import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from 
 import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, spacingOf, textFont, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, spacingOf, textFont, type Measure, type RichLine } from "../text-layout";
+import type { FaceKey } from "../../core/fonts";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
@@ -20,9 +21,15 @@ import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
 import { GridLinesCache } from "./grid-cache";
+import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
+import { axesOf } from "../repere";
 import { EMPTY_OVERLAY, type EditOverlay } from "./overlay";
 import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
+/** OG73 (D34) : rayon de l'anneau de la poignée d'origine (px d'écran) ; fond blanc voilé, violet voilé au glisser. */
+const ORIGIN_RING_PX = 12;
+const ORIGIN_FILL = "rgba(255, 255, 255, 0.6)";
+const ORIGIN_ACTIVE_FILL = "rgba(96, 68, 235, 0.25)";
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
@@ -34,6 +41,14 @@ export interface PathSink {
   moveTo(x: number, y: number): void;
   lineTo(x: number, y: number): void;
   closePath(): void;
+}
+
+/** OH1 (D13, DA2) : porte des polices livrées : `want` à chaque segment nommé mis en lignes ; `epoch` avance quand une
+ *  face arrive et entre dans la clé des caches de lignes. Donnée par la page (`platform/font-loader.ts`). `want` ne rappelle jamais en synchrone ; l'époque n'avance
+ *  qu'hors de la mesure. */
+export interface FontGate {
+  want(face: FaceKey): void;
+  epoch(): number;
 }
 
 export interface Canvas2DOptions {
@@ -55,6 +70,8 @@ export interface Canvas2DOptions {
   readonly forExport?: boolean;
   /** C11a (P14) : fenêtre d'annotation : pourtour et fond de page effacés au lieu d'être peints ; défaut faux. */
   readonly transparent?: boolean;
+  /** OH1 (D13) : porte des polices livrées ; absente (exports, vignettes, annotation) : faces déjà chargées seules. */
+  readonly fonts?: FontGate;
 }
 
 /** Options du peintre d'un export (PDF, superposition PNG ou vectorielle) : rendu d'export (sans badge « lecture », R7),
@@ -487,6 +504,7 @@ export class Canvas2DRenderer implements Renderer {
   private cssWidth = 0;
   private dpr = 1;
   private readonly transparent: boolean;
+  private readonly fonts: FontGate | null;
 
   constructor(
     private readonly scene: CanvasRenderingContext2D,
@@ -504,6 +522,7 @@ export class Canvas2DRenderer implements Renderer {
     this.backdrop = opts.backdrop ?? null;
     this.onBackdrop = opts.onBackdrop ?? null;
     this.transparent = opts.transparent === true;
+    this.fonts = opts.fonts ?? null;
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -569,6 +588,8 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const [, el] of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    const axesRect = visibleGridRect(camera, this.cssWidth, this.cssHeight, this.frame);
+    this.paintAxesOf(ctx, page, false, camera, this.sx, axesRect);
     const linked: string[] = [];
     const copyable: string[] = [];
     for (const [id, el] of views) {
@@ -578,6 +599,7 @@ export class Canvas2DRenderer implements Renderer {
     }
     this.paintOverlayContent(ctx, overlay);
     if (grid && grid.above) paintGrid(ctx, grid, camera, this.sx, this.sy, this.dpr);
+    this.paintAxesOf(ctx, page, true, camera, this.sx, axesRect);
     this.paintOverlayChrome(ctx, overlay, camera.zoom);
     this.paintLinkBadges(ctx, linked, camera);
     this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
@@ -642,6 +664,19 @@ export class Canvas2DRenderer implements Renderer {
     return this.gridCache.get(page, rect, camera.zoom, this.frame);
   }
 
+  /** Axes du repère (OG73, D30) : niveau `axes` de la grille de la page (celle de l'aperçu de la galerie d'abord), peint
+   *  juste après les lignes, au même rang (dessous ou `above`) ; rien si la grille ou le niveau est invisible. */
+  private paintAxesOf(ctx: CanvasRenderingContext2D, page: PageView, above: boolean, camera: Camera, scale: number, rect: Bounds | null): void {
+    if (rect === null) return;
+    const p = this.gridPreview;
+    // OH71 (PF29) : la grille vient de la page de la scène quand le moteur la donne ; sinon (export) le peintre la lit.
+    const grid = p !== null && p.page === page.id ? p.grid : page.grid !== undefined ? page.grid : (this.source.page?.(page.id)?.grid ?? null);
+    if (grid === null || !grid.visible || grid.above !== above) return;
+    const level = axesOf(grid);
+    if (level === null || !level.visible) return;
+    paintAxes(ctx, level, camera, rect, scale);
+  }
+
   /** Placeholder sur `rect`, puis le bitmap d'un fond `image` ou le peintre d'un fond `pdf-page` (PF14) ; un autre genre
    *  (version plus récente) garde le placeholder seul. */
   private paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, camera: Camera): BackdropState {
@@ -690,8 +725,10 @@ export class Canvas2DRenderer implements Renderer {
     }
     for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    this.paintAxesOf(ctx, page, false, camera, 1, rect);
     for (const el of views) if (!isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
+    this.paintAxesOf(ctx, page, true, camera, 1, rect);
     ctx.restore();
   }
 
@@ -944,6 +981,20 @@ export class Canvas2DRenderer implements Renderer {
       ctx.stroke();
       ctx.restore();
     }
+    if (o.origin) {
+      // OG73 (D34) : poignée d'origine du Repère, anneau de 24 px écran (cible de 48 px) ; pleine pendant le glisser.
+      const { x, y, active } = o.origin;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x, y, ORIGIN_RING_PX * px, 0, Math.PI * 2);
+      ctx.fillStyle = active ? ORIGIN_ACTIVE_FILL : ORIGIN_FILL;
+      ctx.fill();
+      ctx.strokeStyle = TRACE_RING_COLOR;
+      ctx.lineWidth = 2 * px;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points
@@ -1076,23 +1127,39 @@ export class Canvas2DRenderer implements Renderer {
     return this.source.gridLines?.(page, rect, minStep, minDotStep) ?? null;
   }
 
+  /** Mesure du moteur ; avec la porte (OH1, D13), chaque segment nommé demande sa face. */
+  private measureOf(ctx: CanvasRenderingContext2D): Measure {
+    const m = measureWith(ctx);
+    const gate = this.fonts;
+    if (gate === null) return m;
+    return (text, size, face) => {
+      if (face?.font) gate.want({ family: face.font, bold: face.bold === true, italic: face.italic === true });
+      return m(text, size, face);
+    };
+  }
+
+  /** OH1 (D13) : époque des polices, en tête de la clé des trois caches de lignes. */
+  private fontEpoch(): number {
+    return this.fonts?.epoch() ?? 0;
+  }
+
   private linesOf(ctx: CanvasRenderingContext2D, id: string, t: TextData, look: Look | undefined): readonly RichLine[] {
     const sp = spacingOf(look);
     const align = textAlignOf(look);
-    const key = `${t.size}|${t.boxWidth}|${sp.lineHeight},${sp.spaceBefore},${sp.spaceAfter}|${align}|${JSON.stringify(t.spans)}`;
+    const key = `${this.fontEpoch()}|${t.size}|${t.boxWidth}|${sp.lineHeight},${sp.spaceBefore},${sp.spaceAfter}|${align}|${JSON.stringify(t.spans)}`;
     const cached = this.textLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measureWith(ctx), sp, align);
+    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, this.measureOf(ctx), sp, align);
     this.textLines.set(id, { key, lines });
     return lines;
   }
 
   /** OG33 : lignes du texte d'une forme, mises en cache par forme (clé : largeur et texte). */
   private labelLinesOf(ctx: CanvasRenderingContext2D, id: string, label: string, w: number): readonly RichLine[] {
-    const key = `${w}|${label}`;
+    const key = `${this.fontEpoch()}|${w}|${label}`;
     const cached = this.labelLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(plainSpans(label), { size: LABEL_SIZE }, w, measureWith(ctx));
+    const lines = layoutRich(plainSpans(label), { size: LABEL_SIZE }, w, this.measureOf(ctx));
     this.labelLines.set(id, { key, lines });
     return lines;
   }
@@ -1100,10 +1167,10 @@ export class Canvas2DRenderer implements Renderer {
   /** Lignes de chaque cellule au texte non vide (B1) : `layoutRich` des segments de la cellule (C7b, R17) ; la clé suit
    *  la largeur de chaque boîte, donc la largeur réunie d'une zone fusionnée (C10b). */
   private cellLinesOf(ctx: CanvasRenderingContext2D, id: string, t: TableData, boxes: readonly CellTextBox[]): readonly (readonly RichLine[])[] {
-    const key = `${t.size}|${JSON.stringify(boxes.map((b) => [b.w, b.spans]))}`;
+    const key = `${this.fontEpoch()}|${t.size}|${JSON.stringify(boxes.map((b) => [b.w, b.spans]))}`;
     const cached = this.cellLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const measure = measureWith(ctx);
+    const measure = this.measureOf(ctx);
     const lines = boxes.map((b) => layoutRich(b.spans, { size: t.size }, b.w, measure));
     this.cellLines.set(id, { key, lines });
     return lines;

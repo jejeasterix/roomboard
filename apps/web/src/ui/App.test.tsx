@@ -207,6 +207,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
 }
 
 function fakeWorkspace(first: FakeTab): Workspace {
+  const fontsStop = vi.fn();
   let n = 0;
   const tabs = createTabs<TabSession>(() => `t${++n}`);
   tabs.add("board", first.session, true);
@@ -235,6 +236,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     pickFiles: vi.fn(async () => []),
     canPaste: () => false,
     onClipboard: () => () => undefined,
+    onFontsReady: vi.fn((_cb: () => void) => fontsStop),
     anyDirty: () => false,
     key: vi.fn(() => false),
     quitRequested: vi.fn(async () => undefined),
@@ -352,6 +354,20 @@ function oldCopy(): Profile {
   return r.profile;
 }
 
+const thumbsMade = vi.hoisted(() => [] as { invalidate: ReturnType<typeof vi.fn> }[]);
+vi.mock("./page-thumbs", async (orig) => {
+  const m = await orig<typeof import("./page-thumbs")>();
+  return {
+    ...m,
+    createPageThumbs: (...a: Parameters<typeof m.createPageThumbs>) => {
+      const t = m.createPageThumbs(...a);
+      const spy = { invalidate: vi.fn() };
+      thumbsMade.push(spy);
+      return { ...t, invalidate: (p: readonly string[]) => { spy.invalidate(p); t.invalidate(p); } };
+    },
+  };
+});
+
 const click = (el: Element | null): void => {
   expect(el).not.toBeNull();
   (el as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -367,6 +383,24 @@ afterEach(() => {
 });
 
 describe("App (T95)", () => {
+  it("OH1 (D13) : App s'abonne une fois à onFontsReady ; l'appel refait les vignettes de chaque onglet avec ses pageIds ; démontage : désabonné", async () => {
+    thumbsMade.length = 0;
+    const second = fakeTab("B.roomboard");
+    (second.session.board.doc as unknown as { pageIds: () => string[] }).pageIds = () => ["q1", "q2"];
+    const { container, workspace } = renderApp();
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    workspace.tabs.add("board", second.session, true);
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(2));
+    const sub = vi.mocked(workspace.onFontsReady);
+    expect(sub).toHaveBeenCalledTimes(1);
+    for (const t of thumbsMade) t.invalidate.mockClear();
+    sub.mock.calls[0]![0]();
+    expect(thumbsMade.map((t) => t.invalidate.mock.calls)).toEqual([[[["p1", "p2", "p3"]]], [[["q1", "q2"]]]]);
+    const stop = sub.mock.results[0]!.value as ReturnType<typeof vi.fn>;
+    for (const d of disposers.splice(0)) d();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
   it("personnalisation-1b (Q28) : le bouton Fonds et Ctrl+Maj+F ouvrent la fenêtre des fonds, Ctrl+Maj+F la referme", async () => {
     const mine = createMyBackgrounds(createMemoryLibraryFiles("backgrounds"), { now: () => "n", probe: probeImage, thumbnail: async () => null });
     const backgrounds = {
@@ -1343,13 +1377,13 @@ describe("App — grille (C9 éditeur, E7, E8)", () => {
     click(container.querySelector('#grille [data-grille="target"] [data-choice="all"]'));
     click(container.querySelector('#grille [data-grille="apply"]'));
     expect(tab.engine.run).toHaveBeenCalledTimes(1);
-    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: true, grid: { levels: [{ kind: "squares" }] } });
+    expect(tab.engine.run!.mock.calls[0]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p1", "p2", "p3"], newPages: true, from: "p", grid: { levels: [{ kind: "squares" }] } });
     expect(panelOf(container)).toBeNull();
     click(container.querySelector(GRID));
     chooseKind(container, "dots");
     click(container.querySelector('#grille [data-grille="target"] [data-choice="new"]'));
     click(container.querySelector('#grille [data-grille="apply"]'));
-    expect(tab.engine.run!.mock.calls[1]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p"], newPages: true, grid: { levels: [{ kind: "dots" }] } });
+    expect(tab.engine.run!.mock.calls[1]![0]).toMatchObject({ type: "ApplyGrid", pages: ["p"], newPages: true, from: "p", grid: { levels: [{ kind: "dots" }] } });
   });
 
   it("E8, CR6 : Appliquer refusé par le cœur : panneau ouvert, message affiché, aperçu gardé", () => {

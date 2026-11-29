@@ -738,7 +738,7 @@ class WasmCoreDocument implements CoreDocument {
       case "ApplyGrid": {
         const g = cmd.grid;
         const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(g ?? NO_GRID);
-        return toChange(this.d.apply_grid([...cmd.pages], cmd.newPages, g !== null, visible, snap, above, kinds, colors, lines, nums));
+        return toChange(this.d.apply_grid([...cmd.pages], cmd.from, cmd.newPages, g !== null, visible, snap, above, kinds, colors, lines, nums));
       }
       case "AddTable":
         return toChange(
@@ -865,6 +865,7 @@ class WasmCoreDocument implements CoreDocument {
   zoneCells(page: string, tol: number): number { return this.d.zone_cells(page, tol); }
   hitTest(page: string, x: number, y: number, tol: number): string | null { return this.d.hit_test(page, x, y, tol) ?? null; }
   edgeHit(id: string, x: number, y: number, tol: number): boolean { return this.d.edge_hit(id, x, y, tol); }
+  hitTestSolid(page: string, x: number, y: number, tol: number, edge: number): string | null { return this.d.hit_test_solid(page, x, y, tol, edge) ?? null; }
   hitTestPath(page: string, path: Float32Array, radius: number): string[] { return this.d.hit_test_path(page, path, radius); }
   idsInRect(page: string, r: Bounds): string[] { return this.d.ids_in_rect(page, r.x0, r.y0, r.x1, r.y1); }
   bounds(ids: readonly string[]): Bounds | null { return toBounds(this.d.bounds([...ids])); }

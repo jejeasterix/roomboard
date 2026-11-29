@@ -129,11 +129,31 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// OH1 (D22) : dossier `fonts/` des ressources ; introuvable ou illisible : une trace au journal, aucune police.
+fn resolve_fonts(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app
+        .path()
+        .resolve("fonts", tauri::path::BaseDirectory::Resource)
+        .map_err(|e| eprintln!("RoomBoard : polices livrées introuvables ({e})"))
+        .ok()?;
+    if dir.is_dir() {
+        Some(dir)
+    } else {
+        eprintln!(
+            "RoomBoard : polices livrées introuvables ({} n'est pas un dossier)",
+            dir.display()
+        );
+        None
+    }
+}
+
 /// État Office de la coque (C16) : racine de travail privée (cache de l'application, jamais `/tmp` partagé, O9),
 /// convertisseur trouvé au lancement (O24), copies d'originaux surveillées (O21).
 struct Office {
     root: PathBuf,
     converter: Option<Converter>,
+    /// OH1 (D22) : polices livrées des ressources (`fonts/`), copiées dans chaque profil LibreOffice ; absent : aucune.
+    fonts: Option<PathBuf>,
     originals: Originals,
     watching: AtomicBool,
 }
@@ -171,6 +191,7 @@ async fn convert_office(app: AppHandle, path: String) -> Result<ConvertedPayload
             &PathBuf::from(path),
             office.converter.as_ref(),
             &office.root,
+            office.fonts.as_deref(),
             CONVERT_TIMEOUT,
         )
     })
@@ -601,6 +622,7 @@ fn main() {
             capture::purge(&root);
             app.manage(Office {
                 converter: office::find_converter(&Search::from_env()),
+                fonts: resolve_fonts(app.handle()),
                 originals: Originals::new(root.join("originaux")),
                 root,
                 watching: AtomicBool::new(false),

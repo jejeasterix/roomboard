@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearToast, currentToast, showToast, TOAST_MS } from "./toast";
+import { clearToast, currentToast, fontNoticeToast, showToast, TOAST_LINE_MS, TOAST_MAX_LINES, TOAST_MS } from "./toast";
 
 afterEach(() => {
   clearToast();
@@ -39,5 +39,13 @@ describe("bandeau (toast.ts, design-l4, L4-16)", () => {
     showToast({ text: "b" }, 10000);
     vi.advanceTimersByTime(TOAST_MS);
     expect(currentToast()).toEqual({ text: "b" });
+  });
+  it("OH1 (D16, H1-4) : fontNoticeToast : 3 lignes au plus, puis le reste ; durée TOAST_MS + 2 s par ligne au-delà de la première", () => {
+    expect([TOAST_MAX_LINES, TOAST_LINE_MS]).toEqual([3, 2000]);
+    expect(fontNoticeToast([])).toBeNull();
+    expect(fontNoticeToast(["a"])).toEqual({ message: { tone: "info", text: "a", lines: [] }, ms: 4000 });
+    expect(fontNoticeToast(["a", "b", "c"])).toEqual({ message: { tone: "info", text: "a", lines: ["b", "c"] }, ms: 8000 });
+    expect(fontNoticeToast(["a", "b", "c", "d"])).toEqual({ message: { tone: "info", text: "a", lines: ["b", "c", "Et 1 autre police remplacée."] }, ms: 10000 });
+    expect(fontNoticeToast(["a", "b", "c", "d", "e", "f"])?.message.lines).toEqual(["b", "c", "Et 3 autres polices remplacées."]);
   });
 });

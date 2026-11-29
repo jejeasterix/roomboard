@@ -111,6 +111,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    en px entiers par Island.tsx (left, top, max-inline-size) ; aucune translation, aucune colonne fractionnaire, aucun
    flou. L'habillage d'îlot (fond blanc, rayon 12, filet gris 300 en anneau d'ombre, ombre de survol) n'est qu'ici. */
 .rb-islands { grid-area: stage; position: relative; z-index: 2; min-inline-size: 0; min-block-size: 0; pointer-events: none; }
+/* OH71 : un menu ouvert (liste `[data-menu-list]`, z-index 30 mais pris dans le contexte des îlots) passe devant les panneaux
+   passagers (`.rb-popover`, z-index 3) : le panneau Grille, plus haut d'une rangée, couvrait l'entrée « Grille » du menu. */
+.rb-islands:has([data-menu-list]:not([hidden])) { z-index: 4; }
 .rb-corner { position: absolute; display: flex; align-items: flex-start; gap: 8px; max-inline-size: calc(100% - 32px); pointer-events: none; }
 .rb-corner[data-corner="top-start"] { left: 16px; top: 16px; }
 .rb-corner[data-corner="top-end"] { right: 16px; top: 16px; }
@@ -155,6 +158,14 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-toast { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--rf-white); border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); font-size: 16px; color: var(--rf-gray-800); white-space: nowrap; box-sizing: border-box; }
 .rb-toast-ok { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--rf-success); color: var(--rf-white); }
 .rb-toast b { font-weight: 600; color: var(--rf-violet-700); }
+/* OH1 (D16, D32) : variante info du bandeau (polices remplacées) : pastille --rf-gray-100, icône text en --rf-gray-800,
+   une ligne par police en bloc, 560 px au plus avec retour. */
+.rb-toast[data-tone="info"] { align-items: flex-start; white-space: normal; max-inline-size: 560px; }
+/* Lignes équilibrées, `balance` (pas de « de / même largeur. » orphelin), --rf-space-xs entre deux avis (le premier est `data-toast-text`, chaque `data-toast-line` en suit un autre). */
+.rb-toast[data-tone="info"] [data-toast-text],
+.rb-toast[data-tone="info"] [data-toast-line] { display: block; text-wrap: balance; }
+.rb-toast[data-tone="info"] [data-toast-line] { margin-block-start: var(--rf-space-xs); }
+.rb-toast[data-tone="info"] .rb-toast-ok { background: var(--rf-gray-100); color: var(--rf-gray-800); }
 /* design-l2 (L2-15, D-DS2) : panneaux passagers en îlot (rayon 12, filet, ombre) ; Réglages et Grille sous la rangée
    du haut (88 px), à gauche ; Image à droite (C5, I26, inchangé). T16 : 16 px sous l'îlot d'outils quand il descend sur
    la voie suivante (--rb-pop-top, posé par App depuis IslandLayer ; 88 px sinon). */
@@ -212,6 +223,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-group { display: flex; flex-direction: column; gap: 4px; }
 .rb-side-label { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rf-text-muted-aa); }
 .rb-side .rb-radios[data-look="segment"] .rb-radio { min-block-size: var(--rb-btn-s); padding: 0 var(--rf-space-sm); gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
+/* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; hauteur des autres segments. */
+.rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: 1fr 1fr; }
 .rb-pages-list { --rb-thumb: 220px; min-inline-size: calc(var(--rb-thumb) + 40px); display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
 .rb-side .rb-page-thumb { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 4px; flex: none; min-block-size: var(--rb-btn-s); padding: 4px; border-radius: var(--rf-radius-lg); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-side .rb-page-thumb[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--rf-violet-600); }
@@ -347,6 +360,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-art { box-shadow: 0 0 0 2px var(--rf-violet-600); }
 .rb-grid-tile-label { max-inline-size: 88px; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
 .rb-grid-tile[aria-checked="true"] .rb-grid-tile-label { color: var(--rf-violet-700); }
+.rb-grid-tile-hint { max-inline-size: 88px; margin-block-start: -4px; font-size: 12px; line-height: 16px; text-align: center; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
 .rb-grid .rb-grid-tile:focus-visible { outline: none; }
 .rb-grid-tile:focus-visible .rb-grid-art { outline: 2px solid var(--rf-violet-600); outline-offset: 3px; }
 /* « Réglages fins » : bouton de 48 px qui déplie le reste du panneau. */
@@ -468,6 +482,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* design-l2 (L2-21, H9) : plus de trois barres (six pour defaut), segments de 168 px (504 / 3) sur des rangées de trois. */
 .rb-radios[data-look="segment"]:has(> .rb-radio:nth-child(4)) { flex-wrap: wrap; }
 .rb-radios[data-look="segment"]:has(> .rb-radio:nth-child(4)) > .rb-radio { flex: 0 0 168px; }
+/* OH72 : « Page neuve » a quatre modes : deux rangées de deux (504 / 2), plutôt qu'« Infini » seul sur sa rangée. */
+.rb-radios[data-edit="page-mode"][data-look="segment"]:has(> .rb-radio:nth-child(4)) > .rb-radio { flex: 0 0 252px; }
 /* design-l3 (L3-11, L3-13, L3-15, L3-16) : liste des éléments d'une barre, poignée tactile, liste « Ajouter ». */
 .rb-sheet-bar { display: flex; flex-direction: column; margin-block-start: var(--rf-space-md); }
 .rb-sheet-h2row { display: flex; align-items: center; justify-content: space-between; margin-block-end: var(--rf-space-xs); }

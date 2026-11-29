@@ -155,6 +155,13 @@ export function App(props: AppProps): JSX.Element {
     for (const c of thumbsOf.values()) c.dispose();
     thumbsOf.clear();
   });
+  // OH1 (D13, H2-7) : une face livrée arrivée refait toutes les miniatures ; l'état relu relance leur demande.
+  const stopFonts = ws.onFontsReady(() => {
+    for (const [t, c] of thumbsOf) c.invalidate(t.board.doc.pageIds());
+    const shownTab = ws.tabs.active()?.session;
+    if (shownTab !== undefined) setState(shownTab.board.engine.state());
+  });
+  onCleanup(stopFonts);
   /** Barre latérale ouverte (décision 25) : lue par `page-number` ; posée par le rendu de la barre `pages`. */
   const [sidebarOpen, setSidebarOpen] = createSignal(false);
 
@@ -365,10 +372,9 @@ export function App(props: AppProps): JSX.Element {
   /** Séance de la grille (E8, CR3) : moteur `b` figé à l'ouverture (jamais `ws.active()` au rappel : chaque onglet a son
    *  moteur) ; le démontage de `GridPanel` coupe l'aperçu sur ce moteur-là. */
   const gridPanelFor = (b: BoardSession): JSX.Element => {
-    // OG72 : échelle de la page montrée, et d'une autre échelle ailleurs (page à fond PDF, page neuve blanche), lues une
-    // fois à l'ouverture (le panneau se ferme si la page ou la version changent).
+    // OG72 : échelle de la page montrée, lue une fois à l'ouverture (le panneau se ferme si la page ou la version
+    // changent). OH62 : les autres pages reçoivent la grille convertie à la leur par le cœur (`from`).
     const scale = gridScaleOf(b.doc.page(b.engine.state().page));
-    const otherScales = [null, ...b.doc.pageIds().map((id) => b.doc.page(id))].some((v) => Math.abs(gridScaleOf(v).perMm - scale.perMm) > 1e-6 * scale.perMm);
     return (
     <GridPanel
       initial={b.doc.page(b.engine.state().page)?.grid ?? null}
@@ -391,7 +397,7 @@ export function App(props: AppProps): JSX.Element {
         const before = b.doc.page(page)?.grid ?? null;
         const pages = target === "all" ? b.doc.pageIds() : [page];
         // « Toutes les pages » vaut aussi pour celles ajoutées ensuite (un cahier entier) : `newPages` dans les deux cas.
-        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: true }) === null) {
+        if (b.engine.run({ type: "ApplyGrid", pages, grid, newPages: true, from: page }) === null) {
           return b.engine.state().error ?? "grille refusée";
         }
         lastGrid = grid ?? before ?? lastGrid;
@@ -399,7 +405,6 @@ export function App(props: AppProps): JSX.Element {
         return null;
       }}
       scale={scale}
-      otherScales={otherScales}
       tooFine={(g) => b.engine.gridTooFine(g)}
       onView={(cb) => b.engine.onCamera((c) => cb(c.zoom))}
       cancel={() => setPanel(null)}

@@ -80,8 +80,11 @@ export const FIXED_BY_BACKDROP = "Cadre fixé par le fond PDF";
 const MODES = [
   { value: "landscape", label: "Paysage", icon: "rectangle-horizontal" },
   { value: "portrait", label: "Portrait", icon: "rectangle-vertical" },
+  { value: "four-three", label: "Écran 4:3", icon: "monitor" },
   { value: "infinite", label: "Infini", icon: "infinity" },
 ] as const satisfies readonly { value: PageLayout; label: string; icon: string }[];
+/** Rapport hauteur / largeur affiché de chaque mode (Infini : miniature 16:9). */
+const PAGE_RATIOS: Readonly<Record<PageLayout, number>> = { landscape: 9 / 16, portrait: 16 / 9, "four-three": 3 / 4, infinite: 9 / 16 };
 const SIZES = [
   { value: "s", label: "Petites", icon: "rows-2" },
   { value: "m", label: "Moyennes", icon: "rows-3" },
@@ -146,8 +149,8 @@ export function SideBar(props: SideBarProps): JSX.Element {
   /** Largeur du tampon : la largeur réelle de la miniature (la place utile de la ligne, mesurée, au moins THUMB_CSS) × devicePixelRatio. */
   const bufferWidth = (): number => {
     const box = Math.max(lineWidth(), THUMB_CSS[thumbSize()]);
-    // Boîte 16:9 ; une page portrait (9:16) y est contenue : sa largeur est la hauteur de la boîte × 9/16.
-    const shown = pages.layout() === "portrait" ? (box * 9 * 9) / (16 * 16) : box;
+    // Boîte 16:9 ; la page y est contenue : sa largeur est la hauteur de la boîte divisée par son rapport hauteur / largeur.
+    const shown = (box * 9) / 16 / PAGE_RATIOS[pages.layout()];
     return Math.round(shown * pixelRatio());
   };
   const index = (id: string): number => pages.ids().indexOf(id);

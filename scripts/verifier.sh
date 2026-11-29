@@ -138,7 +138,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c9-grille-navigateur.mjs
   node scripts/essais/grille-createur-navigateur.mjs
   node scripts/essais/grille-ecole-navigateur.mjs
-  echo "grille Créateur OG69, OG72 : OK"
+  node scripts/essais/grille-par-page-navigateur.mjs
+  echo "grille Créateur OG69, OG72, OH62 : OK"
   node scripts/essais/grille-trace-navigateur.mjs
   echo "grille Tracé OG71 : OK"
   node scripts/essais/grille-classe-navigateur.mjs
@@ -167,6 +168,8 @@ if [ "$E2E" = 1 ]; then
   echo "C4 bibliothèque : OK"
   node scripts/essais/c13-tableaux-navigateur.mjs
   echo "C13 tableaux : OK"
+  node scripts/essais/oh1-polices-navigateur.mjs
+  echo "OH1 polices : OK"
   node scripts/essais/og70-flipchart-grille-navigateur.mjs
   node scripts/essais/c11a-annotation-navigateur.mjs
   echo "C11a annotation : OK"
@@ -199,6 +202,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/gomme-trait-epais-navigateur.mjs
   node scripts/essais/gomme-paume-navigateur.mjs
   node scripts/essais/gomme-objets-navigateur.mjs
+  node scripts/essais/gomme-h18-navigateur.mjs
   node scripts/essais/barre-objet-navigateur.mjs
   node scripts/essais/restes-og19-og14-og24-navigateur.mjs
   echo "restes OG19 OG14 OG24 : OK"

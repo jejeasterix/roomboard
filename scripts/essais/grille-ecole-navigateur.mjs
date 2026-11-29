@@ -98,13 +98,13 @@ async function desktop(browser, base) {
   const painted = () => inkIn(page, zone, { max: 750 });
   const v0 = await version(page);
 
-  // G6 — galerie : huit vignettes de 88 px, deux rangées ; « Réglages fins » replié.
+  // G6 — galerie : neuf vignettes de 88 px (OG73 : Repère en dernier), trois rangées ; « Réglages fins » replié.
   await openByTouch(page, cdp);
   const ids = await page.$$eval(`${field("gallery")} [role="radio"]`, (els) => els.map((e) => e.getAttribute("data-choice")));
-  check(ids.join(",") === "petits-carreaux,grands-carreaux,seyes,pointe,isometrique,millimetre,portee,lignes-cp", `G6 : huit modèles (${ids.join(", ")})`);
+  check(ids.join(",") === "petits-carreaux,grands-carreaux,seyes,pointe,isometrique,millimetre,portee,lignes-cp,repere", `G6 : neuf modèles (${ids.join(", ")})`);
   const arts = await page.$$eval(`${field("gallery")} svg.rb-grid-art`, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   check(arts.every(([, , w, h]) => w === 88 && h === 88), "G6 : vignettes de 88 × 88 px");
-  check(arts[0][1] === arts[3][1] && arts[4][1] > arts[0][1] + 88 && arts[4][1] === arts[7][1], "G6 : deux rangées de quatre");
+  check(arts[0][1] === arts[3][1] && arts[4][1] > arts[0][1] + 88 && arts[4][1] === arts[7][1] && arts[8][1] > arts[4][1] + 88 && arts[8][0] === arts[0][0], "G6 : trois rangées (quatre, quatre, une)");
   check((await page.getAttribute(field("fine"), "aria-expanded")) === "false" && (await page.locator(field("kind")).count()) === 0, "G6 : « Réglages fins » replié");
   const fb = await box(page, field("fine"));
   check(fb.height >= 48, `G6 : « Réglages fins » haut de ${fb.height} px (≥ 48)`);
@@ -315,7 +315,8 @@ async function millimetres(browser, base, size, tag) {
   check(Number(await page.inputValue(field("spacing"))) === 6, `G7 (${tag}) : + : 6 mm`);
   await touch(page, cdp, field("spacing-minus"));
   await touch(page, cdp, `${field("target")} [data-choice="new"]`);
-  check(((await page.textContent(field("other-scales"))) ?? "").includes("taille en mm"), `G10 (${tag}) : fiche A4, pages neuves blanches : l'écart d'échelle est dit`);
+  // OH62 : la grille va convertie à l'échelle de chaque page ; plus de note d'échelle (grille-par-page-navigateur.mjs).
+  check((await page.locator(field("other-scales")).count()) === 0, `G10 (${tag}) : fiche A4, pages neuves blanches : aucune note d'échelle`);
   await touch(page, cdp, `${field("target")} [data-choice="page"]`);
   if (captures) {
     await page.locator(field("spacing-row")).evaluate((e) => e.scrollIntoView({ block: "nearest" }));

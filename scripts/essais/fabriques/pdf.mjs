@@ -1,5 +1,6 @@
 // Fabriques des PDF d'essai (cadrage cli-lot3, D43), déplacées de c12-pdf-navigateur.mjs : pdf-lib et pdf.js injectés,
 // aucun PDF suivi ni téléchargé. Lues par c12-pdf-navigateur.mjs, les tests de apps/cli et cli-essai.mjs.
+import { ttfFace } from "./ttf.mjs";
 
 /** PDF de `n` pages 612 × 792, « <label> i » en Helvetica 36 sur la page i. */
 export async function pdfPages(lib, n = 3, label = "RoomBoard page") {
@@ -150,6 +151,48 @@ export async function pdfPolices(lib) {
       lib.setFontAndSize(key, f.size),
       lib.moveText(56, 720 - 60 * i),
       lib.showText(lib.PDFString.of(`Police ${f.family} : le vif renard brun 0123`)),
+      lib.endText(),
+      lib.popGraphicsState(),
+    );
+  });
+  return d.save();
+}
+
+/** OH1 (D38) : caractères WinAnsi 32 à 255, en points de code. */
+const WIN_ANSI = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 224 }, (_, i) => 32 + i));
+
+/** OH1 (D38) : polices de `pdfPolicesLargeurs` : nom écrit (BaseFont), famille lue, face livrée dont viennent les
+ *  largeurs (clé de `faces`), taille, texte. La ligne Calibri est assez longue pour D27 (a). */
+export const POLICES_LARGEURS = Object.freeze([
+  Object.freeze({ base: "Calibri", family: "Calibri", fichier: "carlito/Carlito-Regular.ttf", size: 16, text: "Police Calibri : ses cages sages, ces gazes casses, ces cases sages" }),
+  Object.freeze({ base: "Cambria", family: "Cambria", fichier: "caladea/Caladea-Regular.ttf", size: 16, text: "Police Cambria : le vif renard brun saute" }),
+  Object.freeze({ base: "ArialMT", family: "Arial", fichier: "liberation/LiberationSans-Regular.ttf", size: 16, text: "Police Arial : le vif renard brun saute" }),
+  Object.freeze({ base: "TimesNewRomanPSMT", family: "Times New Roman", fichier: "liberation/LiberationSerif-Regular.ttf", size: 16, text: "Police Times New Roman : le vif renard brun" }),
+  Object.freeze({ base: "CourierNewPSMT", family: "Courier New", fichier: "liberation/LiberationMono-Regular.ttf", size: 14, text: "Police Courier New : le vif renard" }),
+  Object.freeze({ base: "ComicSansMS", family: "Comic Sans MS", fichier: "comic-relief/ComicRelief-Regular.ttf", size: 16, text: "Police Comic Sans MS : le vif renard brun saute" }),
+]);
+
+/** OH1 (D38) : une page 612 × 792, une ligne par police de `POLICES_LARGEURS` ; dictionnaire TrueType WinAnsi avec
+ *  `FirstChar 32`, `LastChar 255`, `Widths` lues dans la face livrée (millièmes d'em) et `FontDescriptor` sans
+ *  `FontFile2` (police citée, non incluse). `faces` : octets des fichiers, par `fichier`. */
+export async function pdfPolicesLargeurs(lib, faces) {
+  const d = await lib.PDFDocument.create();
+  const page = d.addPage([612, 792]);
+  POLICES_LARGEURS.forEach((f, i) => {
+    const bytes = faces[f.fichier];
+    if (bytes === undefined) throw new Error(`pdfPolicesLargeurs : ${f.fichier} absent`);
+    const t = ttfFace(bytes);
+    const widths = Array.from(WIN_ANSI, (c) => Math.round((t.advance(c.codePointAt(0)) * 1000) / t.unitsPerEm));
+    const descriptor = d.context.register(d.context.obj({ Type: "FontDescriptor", FontName: f.base, Flags: 32, FontBBox: [-600, -300, 1600, 1000], ItalicAngle: 0, Ascent: 750, Descent: -250, CapHeight: 650, StemV: 80 }));
+    const ref = d.context.register(d.context.obj({ Type: "Font", Subtype: "TrueType", BaseFont: f.base, Encoding: "WinAnsiEncoding", FirstChar: 32, LastChar: 255, Widths: widths, FontDescriptor: descriptor }));
+    const key = page.node.newFontDictionary(`F${i + 1}`, ref);
+    page.pushOperators(
+      lib.pushGraphicsState(),
+      lib.beginText(),
+      lib.setFillingRgbColor(0, 0, 0),
+      lib.setFontAndSize(key, f.size),
+      lib.moveText(56, 720 - 60 * i),
+      lib.showText(lib.PDFString.of(f.text)),
       lib.endText(),
       lib.popGraphicsState(),
     );

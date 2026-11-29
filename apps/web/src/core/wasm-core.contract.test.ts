@@ -611,6 +611,30 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
     d.free();
   });
 
+  // OH51 (H18) : premier élément non creux sous le point ; une forme sans fond ne compte que sur son trait.
+  it("hitTestSolid : l'élément plein sous un cadre sans fond, le cadre sur son trait seulement", () => {
+    const d = f.blank();
+    const p = first(d);
+    const under = shape(d, p, "rect", [150, 150, 250, 250], "#facc15");
+    const frame = shape(d, p, "rect", [100, 100, 300, 300]);
+    expect(d.hitTest(p, 200, 200, 0)).toBe(frame);
+    expect(d.hitTestSolid(p, 200, 200, 0, 12)).toBe(under);
+    expect(d.hitTestSolid(p, 108, 200, 0, 12)).toBe(frame);
+    expect(d.hitTestSolid(p, 130, 200, 0, 6)).toBeNull();
+    const line = shape(d, p, "line", [0, 400, 400, 400]);
+    expect(d.hitTestSolid(p, 200, 401, 0, 6)).toBe(line);
+    d.free();
+    // Trait sous un cadre sans fond ; au rayon (second sondage de la gomme) : le cadre, hors de lui, près de son bord.
+    const e = f.blank();
+    const q = first(e);
+    const s = commit(e, q, 200);
+    const box = shape(e, q, "rect", [150, 150, 250, 250]);
+    expect(e.hitTestSolid(q, 200, 200, 0, 6)).toBe(s);
+    expect(e.hitTestSolid(q, 142, 160, 12, 12)).toBe(box);
+    expect(e.hitTestSolid(q, 200, 170, 12, 12)).toBeNull();
+    e.free();
+  });
+
   it("save puis load garde formes, textes et matrices", () => {
     const d = f.blank();
     const p = first(d);
@@ -1271,6 +1295,23 @@ describe.each(c9Factories)("contrat C9 : $name", ({ f }) => {
     expect(d.page(p)?.grid).toEqual(g);
     expect(d.snapPoint(p, 13, 17)).toBeNull();
     expect(d.gridLines(p, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 4, 8)).toEqual({ above: false, levels: [] });
+    d.free();
+  });
+
+  it("OG73 axes : SetGrid avec un niveau axes, enregistrer, rouvrir : niveau identique ; gridLines ne le dessine pas", () => {
+    const d = f.blank();
+    const p = first(d);
+    const axes = { ...gridLevel("axes", 40, "#112233"), lineWidth: 2, originX: 120, originY: 80 };
+    const g = gridOf([gridLevel("squares", 40), axes]);
+    setGrid(d, p, g);
+    expect(d.page(p)?.grid).toEqual(g);
+    const lines = d.gridLines(p, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 4, 8);
+    expect(lines?.levels.map((l) => l.color)).not.toContain("#112233");
+    const bytes = d.save(now, "0.1.0");
+    const back = f.load(bytes);
+    expect(back.page(first(back))?.grid).toEqual(g);
+    expect(f.load(back.save(now, "0.1.0")).page(first(back))?.grid).toEqual(g);
+    back.free();
     d.free();
   });
 
@@ -5276,6 +5317,14 @@ describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Re
     expect(d.page(p1)?.height).toBe(before);
     unchanged(d, () => d.apply({ type: "SetPageMode", page: p1, mode: "landscape" }));
   });
+  it("SetPageMode four-three (OH72) : hauteur 1 440, mode Page ; même mode : aucune étape ; AddPage à 1 440", () => {
+    const { d, p1 } = twoPages();
+    d.apply({ type: "SetPageMode", page: p1, mode: "four-three" });
+    expect(d.page(p1)).toMatchObject({ mode: "page", width: 1920, height: 1440 });
+    unchanged(d, () => d.apply({ type: "SetPageMode", page: p1, mode: "four-three" }));
+    const added = d.apply({ type: "AddPage", after: p1, mode: "four-three" }).pages[0] ?? "";
+    expect(d.page(added)?.height).toBe(1440);
+  });
   it("SetPageMode : page inconnue refusée, rien n'est écrit", () => {
     const { d } = twoPages();
     unchanged(d, () => expect(() => d.apply({ type: "SetPageMode", page: "nulle", mode: "portrait" })).toThrow(/page inconnue : nulle/));
@@ -6106,11 +6155,11 @@ describe("contrôle de forme OG72 (ApplyGrid)", () => {
     const doc = { apply_grid: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
     const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
     const d = createWasmCore(stub as unknown as WasmModule).blank();
-    expect(() => d.apply({ type: "ApplyGrid", pages: ["p1", "p2"], grid: P1B_GRID, newPages: true })).toThrow("Change invalide");
-    expect(() => d.apply({ type: "ApplyGrid", pages: ["p1"], grid: null, newPages: false })).toThrow("Change invalide");
+    expect(() => d.apply({ type: "ApplyGrid", pages: ["p1", "p2"], grid: P1B_GRID, newPages: true, from: "p2" })).toThrow("Change invalide");
+    expect(() => d.apply({ type: "ApplyGrid", pages: ["p1"], grid: null, newPages: false, from: "p1" })).toThrow("Change invalide");
     expect(calls).toEqual([
-      [["p1", "p2"], true, true, true, false, false, ["seyes"], ["#8f9ad6"], ["solid"], new Float64Array([30.24, 30.24, 0, 0, 1, 1, 1])],
-      [["p1"], false, false, false, false, false, [], [], [], new Float64Array([])],
+      [["p1", "p2"], "p2", true, true, true, false, false, ["seyes"], ["#8f9ad6"], ["solid"], new Float64Array([30.24, 30.24, 0, 0, 1, 1, 1])],
+      [["p1"], "p1", false, false, false, false, false, [], [], [], new Float64Array([])],
     ]);
   });
 });
@@ -6124,12 +6173,12 @@ describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
     const pages = d.pageIds();
     d.apply({ type: "ApplyBackground", pages: [p], color: "#2f3e46", backdrop: { asset: P1B_PNG, w: 3840, h: 2160, fit: "width" }, grid: null });
     const v = d.version();
-    const c = d.apply({ type: "ApplyGrid", pages, grid: P1B_GRID, newPages: false });
+    const c = d.apply({ type: "ApplyGrid", pages, grid: P1B_GRID, newPages: false, from: p });
     expect(c.pages).toEqual(pages);
     expect(c.version).toBe(v + 1);
     expect(p1bLook(d, p)).toEqual({ background: "#2f3e46", grid: P1B_GRID, kind: "image", asset: P1B_ABC });
     for (const q of pages) expect(d.page(q)?.grid).toEqual(P1B_GRID);
-    unchanged(d, () => d.apply({ type: "ApplyGrid", pages, grid: P1B_GRID, newPages: false }));
+    unchanged(d, () => d.apply({ type: "ApplyGrid", pages, grid: P1B_GRID, newPages: false, from: p }));
     d.undo();
     for (const q of pages) expect(d.page(q)?.grid ?? null).toBeNull();
     expect(p1bLook(d, p).background).toBe("#2f3e46");
@@ -6138,21 +6187,57 @@ describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
   it("newPages : la page ajoutée reçoit la grille ; annuler l'ApplyGrid la retire des pages neuves aussi ; refus dans l'ordre", () => {
     const d = f.blank();
     const p = first(d);
-    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true });
+    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true, from: p });
     const n = d.apply({ type: "AddPage", after: p }).pages[0]!;
     expect(d.page(n)?.grid).toEqual(P1B_GRID);
     d.undo();
     d.undo();
     const m = d.apply({ type: "AddPage", after: p }).pages[0]!;
     expect(d.page(m)?.grid ?? null).toBeNull();
-    expect(() => d.apply({ type: "ApplyGrid", pages: [p], grid: { ...P1B_GRID, levels: [{ ...P1B_GRID.levels[0]!, spacingX: 0 }] }, newPages: true })).toThrow(P1B_BAD_GRID);
-    expect(() => d.apply({ type: "ApplyGrid", pages: [], grid: null, newPages: false })).toThrow("page inconnue");
+    expect(() => d.apply({ type: "ApplyGrid", pages: [p], grid: { ...P1B_GRID, levels: [{ ...P1B_GRID.levels[0]!, spacingX: 0 }] }, newPages: true, from: p })).toThrow(P1B_BAD_GRID);
+    expect(() => d.apply({ type: "ApplyGrid", pages: [], grid: null, newPages: false, from: p })).toThrow("page inconnue");
     // La grille des pages neuves va dans le fichier : rechargé, il la rend à la page ajoutée.
-    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true });
+    d.apply({ type: "ApplyGrid", pages: [p], grid: P1B_GRID, newPages: true, from: p });
     const back = f.load(d.save("2026-11-28T08:00:00.000Z", "0.0.0"));
     const k = back.apply({ type: "AddPage", after: first(back) }).pages[0]!;
     expect(back.page(k)?.grid).toEqual(P1B_GRID);
-    expect(() => d.apply({ type: "ApplyGrid", pages: ["absente"], grid: null, newPages: false })).toThrow("page inconnue : absente");
+    expect(() => d.apply({ type: "ApplyGrid", pages: ["absente"], grid: null, newPages: false, from: p })).toThrow("page inconnue : absente");
+    expect(() => d.apply({ type: "ApplyGrid", pages: [p], grid: null, newPages: false, from: "ailleurs" })).toThrow("page inconnue : ailleurs");
+  });
+
+  // OH62 : la grille est à l'échelle de `from`, convertie pour chaque page ; 8 mm restent 8 mm sur la fiche A4
+  // (1920 unités pour 210 mm) et sur les pages blanches (1920 pour 297 mm), pages neuves comprises ; une étape.
+  it("OH62 : fiche PDF A4 et deux pages blanches : même taille réelle partout, une seule annulation", () => {
+    const d = f.fromPdfPages(C12_PDF, [{ w: 595.28, h: 841.89 }]);
+    const a4 = first(d);
+    d.apply({ type: "AddPage", after: a4 });
+    d.apply({ type: "AddPage", after: a4 });
+    const pages = d.pageIds();
+    const a4Mm = 1920 / ((595.28 * 25.4) / 72);
+    const blankMm = 1920 / 297;
+    const lvl = P1B_GRID.levels[0]!;
+    const at = (mm: number): typeof P1B_GRID => ({ ...P1B_GRID, levels: [{ ...lvl, kind: "squares", spacingX: 8 * mm, spacingY: 8 * mm, originX: 4 * mm }] });
+    const step = (id: string): number[] => {
+      const l = d.page(id)!.grid!.levels[0]!;
+      return [l.spacingX, l.spacingY, l.originX];
+    };
+    const v = d.version();
+    d.apply({ type: "ApplyGrid", pages, grid: at(a4Mm), newPages: true, from: a4 });
+    expect(d.version()).toBe(v + 1);
+    expect(d.page(a4)?.grid).toEqual(at(a4Mm));
+    for (const q of pages.slice(1)) step(q).forEach((x, i) => expect(x).toBeCloseTo([8, 8, 4][i]! * blankMm, 9));
+    const n = d.apply({ type: "AddPage", after: a4 }).pages[0]!;
+    step(n).forEach((x, i) => expect(x).toBeCloseTo([8, 8, 4][i]! * blankMm, 9));
+    d.undo();
+    d.undo();
+    for (const q of pages) expect(d.page(q)?.grid ?? null).toBeNull();
+    d.apply({ type: "ApplyGrid", pages, grid: at(blankMm), newPages: false, from: pages[2]! });
+    step(a4).forEach((x, i) => expect(x).toBeCloseTo([8, 8, 4][i]! * a4Mm, 9));
+    expect(d.page(pages[1]!)?.grid).toEqual(at(blankMm));
+    // Relecture : 5 mm depuis la fiche, puis réappliqués depuis une page blanche (aller-retour inexact en flottant) :
+    // aucune page réécrite, aucune étape.
+    d.apply({ type: "ApplyGrid", pages, grid: { ...at(a4Mm), levels: [{ ...at(a4Mm).levels[0]!, spacingX: 5 * a4Mm, spacingY: 5 * a4Mm }] }, newPages: true, from: a4 });
+    unchanged(d, () => d.apply({ type: "ApplyGrid", pages, grid: d.page(pages[1]!)!.grid, newPages: true, from: pages[1]! }));
   });
 });
 

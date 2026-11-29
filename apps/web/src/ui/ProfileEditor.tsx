@@ -156,6 +156,7 @@ const SIDE_ANCHOR_OPTIONS: readonly RadioOption<AnchorChoice>[] = [
 const PAGE_MODE_OPTIONS: readonly RadioOption<PageLayout>[] = [
   { value: "landscape", label: "Paysage" },
   { value: "portrait", label: "Portrait" },
+  { value: "four-three", label: "Écran 4:3" },
   { value: "infinite", label: "Infini" },
 ];
 const UNKNOWN = "inconnu (version plus récente)";

@@ -32,7 +32,10 @@ import {
   GRID_TEMPLATES,
   DEFAULT_SCALE,
   type GridScale,
+  AXES_COLOR,
 } from "./grid-edit";
+import { AXES_KIND } from "./core/api";
+import { axesLevel, axesOf } from "./engine/repere";
 import type { PageView } from "./core/api";
 
 const level = (kind: string, s: number, over: Partial<GridLevel> = {}): GridLevel => ({
@@ -167,6 +170,8 @@ describe("OG72 (G7) : pas en millimètres ou en cases, + et −, verrou carré",
     expect(A4.perMm).toBeCloseTo(1920 / 210, 2);
     expect(gridScaleOf(pdfPage(841.89, 595.28)).perMm).toBeCloseTo(1920 / 297, 2);
     expect(gridScaleOf(pdfPage(612, 792)).unit).toBe("cases");
+    // OH62 : page PDF non A4 : cases, mais mm de sa page PDF (gardée à l'export), 1920 unités pour 215,9 mm.
+    expect(gridScaleOf(pdfPage(612, 792)).perMm).toBeCloseTo(1920 / 215.9, 9);
     expect(gridScaleOf(null)).toEqual(DEFAULT_SCALE);
     const plain = gridScaleOf({ ...pdfPage(1, 1), backdrop: null });
     expect(plain).toEqual({ unit: "cases", perMm: 1920 / 297, width: 1920, height: 1080 });
@@ -259,9 +264,9 @@ describe("OG72 (G9) : au-dessus des objets, cachée mais aimantée", () => {
 });
 
 describe("OG72 (G6) : galerie de modèles scolaires", () => {
-  it("huit modèles dans l'ordre de l'annexe ; pas en mm convertis par l'échelle de la page", () => {
+  it("neuf modèles dans l'ordre de l'annexe ; pas en mm convertis par l'échelle de la page", () => {
     expect(GRID_TEMPLATES.map((t) => t.label)).toEqual([
-      "Petits carreaux 5 mm", "Grands carreaux 1 cm", "Seyès", "Pointé", "Isométrique", "Millimétré", "Portée", "Lignes d'écriture CP",
+      "Petits carreaux 5 mm", "Grands carreaux 1 cm", "Seyès", "Pointé", "Isométrique", "Millimétré", "Portée", "Lignes d'écriture CP", "Repère",
     ]);
     const seyes = GRID_TEMPLATES[2]!;
     const g = toGrid(withTemplate(draftOf(null), seyes, A4))!;
@@ -281,5 +286,65 @@ describe("OG72 (G6) : galerie de modèles scolaires", () => {
     expect(templateOf(withSpacing(d, 99), A4)).toBeNull();
     expect(templateOf(draftOf(toGrid(d)), A4)?.id).toBe("petits-carreaux");
     expect(withTemplate(draftOf(grid([level("squares", 40)], { snap: false })), t, A4).snap).toBe(false);
+  });
+});
+
+describe("OG73 : modèle « Repère » de la galerie", () => {
+  const repere = GRID_TEMPLATES.find((t) => t.id === "repere")!;
+  const grands = GRID_TEMPLATES.find((t) => t.id === "grands-carreaux")!;
+  // Cadre de 1000 × 700 unités, 10 unités par mm : un pas de 100 ; centre (500, 350) posé sur le nœud (500, 400).
+  const S: GridScale = { unit: "mm", perMm: 10, width: 1000, height: 700 };
+
+  it("OG73 : withTemplate(repere) puis toGrid : carreaux 1 cm + niveau axes en dernier, origine au centre posée sur un nœud", () => {
+    expect(repere).toMatchObject({ label: "Repère", hint: "Deux axes gradués pour placer des points", kind: "squares", mm: 10, sub: 1, axes: true });
+    expect(GRID_TEMPLATES.at(-1)?.id).toBe("repere");
+    const g = toGrid(withTemplate(draftOf(null), repere, S))!;
+    expect(g.levels.map((l) => l.kind)).toEqual(["squares", AXES_KIND]);
+    expect(g.levels[0]!.spacingX).toBeCloseTo(100, 6);
+    expect(g.levels[1]).toEqual(axesLevel([500, 400], 100, AXES_COLOR));
+  });
+
+  it("OG73 : autre modèle après Repère : niveau axes retiré", () => {
+    const d = withTemplate(withTemplate(draftOf(null), repere, S), grands, S);
+    expect(d.axes ?? null).toBeNull();
+    expect(toGrid(d)!.levels.map((l) => l.kind)).toEqual(["squares"]);
+    const fromDoc = withTemplate(draftOf(toGrid(withTemplate(draftOf(null), repere, S))), grands, S);
+    expect(toGrid(fromDoc)!.levels.map((l) => l.kind)).toEqual(["squares"]);
+  });
+
+  it("OG73 : templateOf : Repère reconnu ; mêmes valeurs sans axes : Grands carreaux", () => {
+    const r = withTemplate(draftOf(null), repere, S);
+    expect(templateOf(r, S)?.id).toBe("repere");
+    expect(templateOf(draftOf(toGrid(r)), S)?.id).toBe("repere");
+    expect(templateOf(withTemplate(draftOf(null), grands, S), S)?.id).toBe("grands-carreaux");
+    expect(templateOf({ ...r, axes: null }, S)?.id).toBe("grands-carreaux");
+  });
+
+  it("OG73 : draftOf d'une grille avec axes : origine relue ; toGrid la garde", () => {
+    const axes = axesLevel([300, 200], 100, "#123456");
+    const doc = grid([level("squares", 100), axes]);
+    const d = draftOf(doc);
+    expect(d.axes).toEqual([300, 200]);
+    const g = toGrid(withColor(d, "#ff0000"))!;
+    expect(axesOf(g)).toEqual(axes);
+    expect(g.levels.filter((l) => l.kind === AXES_KIND)).toHaveLength(1);
+    expect(g.levels.at(-1)?.kind).toBe(AXES_KIND);
+    // Le pas change : la graduation suit le pas de tête.
+    expect(axesOf(toGrid(withSpacing(d, 50)))?.spacingX).toBe(50);
+  });
+
+  it("OH71 : changer de type vers isométrique, lignes, portée ou Seyès retire le Repère ; carreaux et pointé le gardent", () => {
+    const r = withTemplate(draftOf(null), repere, S);
+    for (const k of ["isometric", "lines", "music", "seyes", "none"] as const) expect(withKind(r, k).axes ?? null, k).toBeNull();
+    for (const k of ["squares", "dots"] as const) expect(withKind(r, k).axes, k).toEqual([500, 400]);
+  });
+
+  it("OG73 : subdivisionOf ignore le niveau axes", () => {
+    const mm = toGrid(withTemplate(draftOf(null), GRID_TEMPLATES[5]!, S))!;
+    const withAxes: GridView = { ...mm, levels: [...mm.levels, axesLevel([0, 0], 100, AXES_COLOR)] };
+    expect(subdivisionOf(withAxes)).toBe(10);
+    const r = toGrid(withTemplate(draftOf(null), repere, S))!;
+    expect(subdivisionOf(r)).toBe(1);
+    expect(draftOf(withAxes).sub).toBe(10);
   });
 });

@@ -53,6 +53,7 @@ import { createSelectTool } from "../engine/tools/select";
 import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
+import { createPointTool } from "../engine/tools/point";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
 import type { TableTool, TraceTool } from "../engine/tools/tool";
@@ -65,6 +66,7 @@ import { createEraserRing } from "./eraser-ring";
 import { watchDpr } from "./mesure-outils";
 import { createCellMenu } from "../ui/cell-menu";
 import { showToast } from "../ui/toast";
+import type { FontGate } from "../engine/render/canvas2d";
 import { createTablePicker } from "./table-picker";
 import { createTextEditor, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
 
@@ -105,6 +107,8 @@ export interface SessionShared {
   readonly palmEraser?: () => boolean;
   /** T18 (déc. 38) : ouverture d'un lien (`ShellPort.openLink`) ; absent : aucun lien ouvert. */
   readonly openLink?: (url: string) => void;
+  /** OH1 (D13, DA2) : porte des polices livrées passée au moteur ; absente : faces déjà chargées seules. */
+  readonly fonts?: FontGate;
 }
 
 /** OG11 : un seul style courant pour tous les onglets (source : l'appareil). `read` n'est appelé que tant que rien n'est connu. */
@@ -342,6 +346,7 @@ async function buildBoardSession(
     assetName: (id) => doc.asset(id)?.name ?? null,
     ...(pdf === undefined ? {} : { backdrop }),
     ...(shared.transparent === true ? { transparent: true } : {}),
+    ...(shared.fonts === undefined ? {} : { fonts: shared.fonts }),
     onBackdrop: (s) => {
       stage.dataset["fond"] = s;
     },
@@ -404,6 +409,7 @@ async function buildBoardSession(
       // OH12 (O2) : pointeur laser ; l'annotation du bureau ne le reçoit pas (outil inerte).
       laser: createLaserTool,
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
+      point: (ctx, style) => createPointTool(ctx, style, measure),
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,
