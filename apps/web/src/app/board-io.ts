@@ -433,6 +433,10 @@ export async function buildBoardDocument(
       if (p.backdrop !== undefined) await placeBackdrop(ctx, p.backdrop);
       // OG70 (G11) : grille d'un `.flipchart` ; refusée par le cœur : comptée comme objet illisible (D8b).
       if (p.grid !== undefined) run(ctx, { type: "SetGrid", page, grid: p.grid });
+      // OH13 (DA-4) : rideau et projecteur lus, posés sur le brouillon (la copie finale n'a pas d'historique) ; refusés
+      // par le cœur : comptés comme objet illisible (D8b).
+      if (p.curtain !== undefined) run(ctx, { type: "SetCurtain", page, curtain: p.curtain });
+      if (p.spotlight !== undefined) run(ctx, { type: "SetSpotlight", page, spotlight: p.spotlight });
       for (const o of p.objects) await place(ctx, o);
       if (notes.skipped > 0) warnings.push(skippedMessage(i + 1, notes.skipped));
       if (notes.missing > 0) warnings.push(missingImagesMessage(i + 1, notes.missing));
