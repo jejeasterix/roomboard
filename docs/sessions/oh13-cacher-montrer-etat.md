@@ -3,9 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Avancement : 10/15 tâches terminées
+Avancement : 13/15 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : T10 ∥ T11+T12 (vague 6) — depuis 2026-11-30 01:35
+Tâche : T14 — essai navigateur doigt puis clavier — depuis 2026-11-30 01:00
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -50,8 +50,11 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 | T8 | T6, T7 | --T8 (retiré) | terminée | 1/3 | f12c0405 | CoverLayer+host+App+S6+Instrument 166 ; S6 inchangée ; tsc 0 |
 | T9 | T8 | --T9 (retiré) | terminée | 1/3 | 84289f40 | Spotlight+Cover+host+S6+core 993 ; tsc 0 |
 | T13 | T4, T5 | --T13 (retiré) | terminée | 1/3 | c19e6d57 | CLI 314 ; CLI : OK ; contrat 696 ; covers 13 |
-| T10 ∥ T11+T12 | T9 | --T10, --T11 | en cours | 1/3 | — | — |
-| T14, T15 | voir plan | | à faire | | | |
+| T10 | T9 | --T10 (retiré) | terminée | 1/3 | 0f053a94 | LoupePart 10 ; web entier 6561+ |
+| T11+T12 | T10 | --T11 (retiré) | terminée | 1/3 | eefdf86c | OH13 7+3 ; 361 ; icônes 172/53 (commit orchestrateur) |
+| intégration main | — | chantier | terminée | 1/3 | b84aeccf | formats 232, core 758, web 6646, CLI 317 |
+| T14 | T12, T13 | chantier | en cours | 1/3 | — | — |
+| T15 | T14 | chantier | à faire | | | |
 Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
 
 ## Revue immédiate T1+T2 (carnet ~/.cache/tmp/oh13-revue-T1T2.md)
@@ -64,3 +67,5 @@ Wasm principal après T2, -Oz : 1 497 424 o (+9 764 o).
 - T8 : `App.test.tsx` (faux moteur) reçoit `writeCover` et `setCoverGuard`, comme OH45 ; aucune assertion changée.
 - T13 : un rideau `{}` (sans bord) reste accepté, comme le « rideau sans bord » déjà testé.
 - Vague 6 : T10 en parallèle de T11+T12 (aucun fichier commun ; T11 branche la loupe par `cover-host`), pour tenir le délai.
+- Intégration de main (OH67) : OH67 a pris le code de flux 15 (tableau, TS seulement) ; rideau renuméroté 16, projecteur 17, des deux côtés.
+- Icônes : compte du registre 169→172 et 50→53, `blinds`/`flashlight`/`zoom-in` nommées dans `THIRD_PARTY_NOTICES.md`.
