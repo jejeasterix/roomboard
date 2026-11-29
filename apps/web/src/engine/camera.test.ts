@@ -96,6 +96,14 @@ describe("fitFor (décision 10)", () => {
     expect(fitFor("portrait", 1000, 800, frame, null, 100)).toEqual(fitWidth(1000, 800, 1920, 0.95, 100));
     expect(fitFor("portrait", 1000, 800, frame, null, 100)).not.toEqual(fitFrame(1000, 800, frame, 100));
   });
+  it("fitFor four-three (OH72) : page entière visible, comme fitFrame, décalage arrondi au pixel", () => {
+    const f = { x0: 0, y0: 0, x1: 1920, y1: 1440 };
+    const whole = fitFrame(1600, 900, f, 16);
+    expect(fitFor("four-three", 1600, 900, f, null, 16)).toEqual({ zoom: whole.zoom, tx: Math.round(whole.tx), ty: Math.round(whole.ty) });
+    const c = fitFor("four-three", 1400, 1500, f, null, 16);
+    expect([Number.isInteger(c.tx), Number.isInteger(c.ty), c.zoom]).toEqual([true, true, fitFrame(1400, 1500, f, 16).zoom]);
+    expect(1440 * c.zoom).toBeLessThanOrEqual(1500 - 16);
+  });
   it("fitFor landscape = fitWidth", () => {
     const f = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
     expect(fitFor("landscape", 1000, 800, f, null, 100)).toEqual(fitWidth(1000, 800, 1920, 0.95, 100));

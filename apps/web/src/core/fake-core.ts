@@ -414,16 +414,20 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
   return { ...rest, style, ...(shape ? { shape } : {}), ...(Object.keys(look).length > 0 ? { look } : {}) };
 }
 
-/** Miroir de `element.rs` : hauteur Portrait (largeur gardée, 9:16) et seule valeur de `mode` écrite. */
+/** Miroir de `element.rs` : hauteurs Portrait (largeur gardée, 9:16) et 4:3 (OH72), seule valeur de `mode` écrite. */
 const PORTRAIT_HEIGHT = (1920 * 16) / 9;
+const FOUR_THREE_HEIGHT = (1920 * 3) / 4;
 const INFINITE_MODE = "infinite";
-const PAGE_LAYOUTS: readonly string[] = ["landscape", "portrait", "infinite"];
+const PAGE_LAYOUTS: readonly string[] = ["landscape", "portrait", "four-three", "infinite"];
+/** `PageLayout::height` du cœur : hauteur écrite d'une page neuve ou changée de disposition. */
+const LAYOUT_HEIGHTS: Readonly<Record<PageLayout, number>> = { landscape: PAGE_HEIGHT, portrait: PORTRAIT_HEIGHT, "four-three": FOUR_THREE_HEIGHT, infinite: PAGE_HEIGHT };
+const layoutHeight = (layout: PageLayout | undefined): number => (layout === undefined ? PAGE_HEIGHT : LAYOUT_HEIGHTS[layout]);
 /** Disposition lue d'une valeur venue de JS (`PageLayout::parse` du pont) ; illisible : Error au message du pont. */
 function readLayout(v: unknown): PageLayout {
   if (typeof v === "string" && PAGE_LAYOUTS.includes(v)) return v as PageLayout;
   throw new Error(`mode de page inconnu : ${String(v)}`);
 }
-/** Page vierge, comme `insert_page` du cœur : Portrait écrit sa hauteur, Infini écrit `mode`. */
+/** Page vierge, comme `insert_page` du cœur : Portrait et 4:3 écrivent leur hauteur, Infini écrit `mode`. */
 const newPage = (layout: PageLayout | undefined): FakePage => ({
   id: newId(),
   elements: [],
@@ -431,7 +435,7 @@ const newPage = (layout: PageLayout | undefined): FakePage => ({
   grid: null,
   background: DEFAULT_BACKGROUND,
   mode: layout === "infinite" ? INFINITE_MODE : null,
-  height: layout === "portrait" ? PORTRAIT_HEIGHT : PAGE_HEIGHT,
+  height: layoutHeight(layout),
 });
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 const NO_STYLE: StrokeStyle = { color: "", width: 0 };
@@ -1686,12 +1690,12 @@ class FakeDocument implements CoreDocument {
         });
       }
       case "SetPageMode": {
-        // `cmd_set_page_mode` : Paysage et Portrait retirent `mode` s'il vaut "infinite" (inconnu gardé) et écrivent la
+        // `cmd_set_page_mode` : Paysage, Portrait et 4:3 retirent `mode` s'il vaut "infinite" (inconnu gardé) et écrivent la
         // hauteur ; Infini écrit `mode` et garde la hauteur. Même disposition : aucune étape (D38).
         const layout = readLayout(cmd.mode);
         const cur = this.pageOf(cmd.page);
         const infinite = cur.mode === INFINITE_MODE;
-        const targetH = layout === "portrait" ? PORTRAIT_HEIGHT : PAGE_HEIGHT;
+        const targetH = layoutHeight(layout);
         if (layout === "infinite" ? infinite : !infinite && cur.height === targetH) return this.unchanged();
         return this.step((s) => {
           const p = s.pages.find((q) => q.id === cmd.page);

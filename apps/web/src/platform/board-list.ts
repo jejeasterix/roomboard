@@ -57,6 +57,8 @@ export interface BoardListPage {
   readonly grid?: GridView;
   /** OG89 (D12) : page portrait ; absent = paysage (jamais `false`). */
   readonly portrait?: true;
+  /** OH72 : page 4:3 (1 920 × 1 440, page SMART) ; jamais avec `portrait`, jamais `false`. */
+  readonly fourThree?: true;
   /** OG93 : fond image, chemin dans l'archive (posé par `SetBackdrop`) ; absent = aucun. */
   readonly backdrop?: string;
   readonly objects: readonly BoardObject[];
@@ -262,7 +264,7 @@ class Cursor {
 }
 
 /** Page en cours de décodage (champs mutables de `BoardListPage`). */
-type DraftPage = { background: string | null; portrait?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
+type DraftPage = { background: string | null; portrait?: true; fourThree?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
 
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`). Plus de `budget`
  *  objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
@@ -291,8 +293,10 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
         const page: DraftPage = { background: null, objects: [] };
         if (c.take(BOARD_OP.pageFormat)) {
-          if (c.int(1) !== 1) throw bad(`format de page 0 refusé à ${c.i - 1}`);
-          page.portrait = true;
+          const format = c.int(2);
+          if (format === 1) page.portrait = true;
+          else if (format === 2) page.fourThree = true;
+          else throw bad(`format de page 0 refusé à ${c.i - 1}`);
         }
         pages.push(page);
         break;
@@ -455,6 +459,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
   for (const p of pages) {
     ops.push(BOARD_OP.page);
     if (p.portrait === true) ops.push(BOARD_OP.pageFormat, 1);
+    else if (p.fourThree === true) ops.push(BOARD_OP.pageFormat, 2);
     if (p.background !== null) {
       ops.push(BOARD_OP.background);
       rgb(p.background);

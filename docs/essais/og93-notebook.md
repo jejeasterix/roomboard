@@ -26,7 +26,7 @@ Ce qui change sur ces pages :
 
 ## Écarts restants (non corrigés ici)
 
-- Hauteur de page : le fond s'arrête à 1 080, la page SMART descend à 1 440 (bande grise sur le bas de la prise, soit 25 % de l'image). Le cœur n'a que trois hauteurs (1 080, portrait, infinie) ; OG89 (D12) garde les `.notebook` en paysage avec débordement visible. Un format 4:3 dans le cœur est un autre lot.
+- Hauteur de page : le fond s'arrête à 1 080, la page SMART descend à 1 440 (bande grise sur le bas de la prise, soit 25 % de l'image). Le cœur n'a que trois hauteurs (1 080, portrait, infinie) ; OG89 (D12) garde les `.notebook` en paysage avec débordement visible. Un format 4:3 dans le cœur est un autre lot : fait par OH72 (`docs/essais/oh72-notebook-4-3.md`).
 - Polices : Comic Sans MS et SassoonPrimaryInfant absentes, police de repli plus large ou plus étroite.
 - Vignettes : SMART y dessine le texte en barres grises ; celle de `History_Romans_Mosaics` est périmée (images placées ailleurs que sur la page).
 - Fond image : aucun des 6 fichiers du corpus n'en porte. La lecture (image à 100 %, ou image du calque `background` qui couvre la page) n'est prouvée que sur des fichiers fabriqués (tests `read.rs`, scénario OG93 de `c13-tableaux-navigateur.mjs`).
