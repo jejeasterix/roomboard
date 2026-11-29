@@ -13,7 +13,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, solidPng, TAB, zipEntries } from "./commun.mjs";
+import { choosePdf, clickItem, coqueCsp, DIST, dropFile, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, solidPng, TAB, zipEntries, gridFine } from "./commun.mjs";
 import { pdfPages } from "./fabriques/pdf.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
@@ -205,6 +205,7 @@ async function s3(page, captures) {
   await closed(page);
   await clickItem(page, "grid");
   await page.waitForSelector("#grille", { state: "visible" });
+  await gridFine(page); // OG72 (G6)
   await page.click('#grille [data-grille="kind"] [data-choice="dots"]');
   await page.tap('#grille [data-grille="save-background"]');
   await toast(page, "Grille enregistrée dans Mes fonds");

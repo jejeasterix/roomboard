@@ -299,20 +299,20 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
 
   it("élément inconnu : ligne grisée « inconnu (version plus récente) », œil désactivé, déplaçable, réécrit tel quel (P16, S2)", () => {
     const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, any>;
-    json.toolbars[0].groups[0].items.splice(1, 0, { id: "laser", kind: "tool", tool: "laser", label: "Laser", raccourci: "L" });
+    json.toolbars[0].groups[0].items.splice(1, 0, { id: "tampon", kind: "tool", tool: "tampon", label: "Laser", raccourci: "L" });
     const r = parseProfile(json);
     if ("errors" in r) throw new Error(r.errors.join(" ; "));
     const { q, save } = setup(r.profile);
-    const row = q('[data-edit-item="laser"]');
+    const row = q('[data-edit-item="tampon"]');
     expect(row.hasAttribute("data-unknown")).toBe(true);
     expect(row.textContent).toContain("inconnu (version plus récente)");
-    expect(q<HTMLButtonElement>(shown("laser")).disabled).toBe(true);
-    fireEvent.click(q(grip("laser")));
-    fireEvent.click(q('[data-edit-item="laser"] button[data-edit="down"]'));
+    expect(q<HTMLButtonElement>(shown("tampon")).disabled).toBe(true);
+    fireEvent.click(q(grip("tampon")));
+    fireEvent.click(q('[data-edit-item="tampon"] button[data-edit="down"]'));
     fireEvent.click(q('button[data-edit="save"]'));
     const p = last(save);
-    expect(outils(p).groups[0]!.items.map((i) => i.id)).toEqual(["select", "hand", "laser"]);
-    expect(itemOf(p, "laser")).toEqual(itemOf(r.profile, "laser"));
+    expect(outils(p).groups[0]!.items.map((i) => i.id)).toEqual(["select", "hand", "tampon"]);
+    expect(itemOf(p, "tampon")).toEqual(itemOf(r.profile, "tampon"));
   });
 
   it("U13 : une action retirée (eraser-mode) n'est pas montrée, mais gardée et réécrite telle quelle", () => {
@@ -369,17 +369,17 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
 
   it("P16 : élément inconnu déplacé à la flèche de sa poignée, réécrit tel quel", async () => {
     const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, any>;
-    json.toolbars[0].groups[0].items.splice(1, 0, { id: "laser", kind: "tool", tool: "laser", label: "Laser", raccourci: "L" });
+    json.toolbars[0].groups[0].items.splice(1, 0, { id: "tampon", kind: "tool", tool: "tampon", label: "Laser", raccourci: "L" });
     const r = parseProfile(json);
     if ("errors" in r) throw new Error(r.errors.join(" ; "));
     const { q, save } = setup(r.profile);
-    q<HTMLButtonElement>(grip("laser")).focus();
-    fireEvent.keyDown(q(grip("laser")), { key: "ArrowDown" });
+    q<HTMLButtonElement>(grip("tampon")).focus();
+    fireEvent.keyDown(q(grip("tampon")), { key: "ArrowDown" });
     await tick();
-    expect(document.activeElement).toBe(q(grip("laser")));
+    expect(document.activeElement).toBe(q(grip("tampon")));
     fireEvent.click(q('button[data-edit="save"]'));
-    expect(outils(last(save)).groups[0]!.items.map((i) => i.id)).toEqual(["select", "hand", "laser"]);
-    expect(itemOf(last(save), "laser")).toEqual(itemOf(r.profile, "laser"));
+    expect(outils(last(save)).groups[0]!.items.map((i) => i.id)).toEqual(["select", "hand", "tampon"]);
+    expect(itemOf(last(save), "tampon")).toEqual(itemOf(r.profile, "tampon"));
   });
 
   it("Fermer un brouillon modifié : la question est posée (prop confirm), Oui : close ; rien n'est enregistré (P20, L3-32)", async () => {

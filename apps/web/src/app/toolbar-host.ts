@@ -43,7 +43,11 @@ export interface HostTargets {
   confirm(message: string): Promise<boolean>;
   runFile(cmd: FileCommand): void;
   importFiles(files: readonly DroppedFile[], at?: Point | null): void;
-  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help"): void;
+  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools"): void;
+  /** OH12 (O4) : lance la présentation ; absent (hôte partiel) : sans effet. */
+  present?(): void;
+  /** OH12 (O3) : choisit le Stylo et pose l'encre qui s'efface ; absent : sans effet. */
+  ephemeralPen?(): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
   toggleGrid?(): void;
   /** T8 : barre latérale (onglet Pages ou Calques) ; branché par T10, absent : sans effet. */
@@ -98,6 +102,10 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "export-iwb": (t) => t.exportBoard?.("iwb"),
   "export-ubz": (t) => t.exportBoard?.("ubz"),
   "fit-page": (t) => t.engine().fitPage(),
+  // OH12 : boîte « Outils de classe » (panneau de l'App), Présenter, Stylo éphémère.
+  "class-tools": (t) => t.toggle("class-tools"),
+  present: (t) => t.present?.(),
+  "ephemeral-pen": (t) => t.ephemeralPen?.(),
   "file-new": file("new"),
   "file-open": file("open"),
   "file-import": file("import"),

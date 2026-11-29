@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { coqueCsp, DIST, Echec, frames, gitSha, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
+import { coqueCsp, DIST, Echec, frames, gitSha, gridFine, item, loadPlaywright, ROOT, serve, stageBox } from "./commun.mjs";
 import { attr, choose, doubleTouch, newPage, saved, tapAt, useTool, waitAttr } from "./gestes.mjs";
 
 const LABEL = "grille Tracé (OG71)";
@@ -107,8 +107,10 @@ async function shot(page, tag, name, around) {
 async function setGrid(page) {
   await page.keyboard.press("Control+Shift+Quote");
   await page.waitForSelector("#grille", { state: "visible", timeout: 15000 });
+  await gridFine(page); // OG72 (G6) : Type et pas sous « Réglages fins »
   await page.click('#grille [data-grille="kind"] [data-choice="squares"]');
-  await page.fill('#grille [data-grille="spacing"]', String(SPACING));
+  // OG72 (G7) : page sans fond A4, pas en cases sur la largeur de 1 920 unités (pas de SPACING unités).
+  await page.fill('#grille [data-grille="spacing"]', String(1920 / SPACING));
   await frames(page);
   await page.focus('#grille [data-grille="kind"] [aria-checked="true"]');
   await page.keyboard.press("Enter");
