@@ -541,12 +541,18 @@ export function App(props: AppProps): JSX.Element {
     },
     shownProfile,
   );
-  /** OG73 (D40) : le mode Axe se ferme par Échap (la page ne change pas) : le focus revient à « Symétrique ». */
+  /** OG73 (D40) : le mode Axe se ferme par Échap (la page ne change pas) : le focus revient à « Symétrique ». T21 : après
+   *  une copie écrite (version du document changée), le focus reste sur la scène, où les flèches bougent la copie. */
+  let mirrorFrom: number | undefined;
   createEffect(
     on(
       () => state().mirroring === true,
       (now, was) => {
+        if (now) mirrorFrom = state().version;
         if (was !== true || now) return;
+        const written = mirrorFrom !== undefined && state().version !== mirrorFrom;
+        mirrorFrom = undefined;
+        if (written) return;
         const a = props.stages.ownerDocument.activeElement;
         if (a !== props.stages && a !== null && a !== props.stages.ownerDocument.body) return;
         props.stages.ownerDocument.querySelector<HTMLElement>('[data-selection-action="mirror"]')?.focus();
