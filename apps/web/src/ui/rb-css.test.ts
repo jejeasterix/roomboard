@@ -436,6 +436,7 @@ describe("rb.css — fenêtre du temps (OH14)", () => {
     expect(t).toBeGreaterThan(z(".rb-islands"));
     // Derrière ce que l'on ouvre ensuite : menu des îlots (OH71 les relève), toasts, boîte des outils de classe.
     expect(t).toBeLessThan(z(".rb-islands:has([data-menu-list]:not([hidden]))"));
+    expect(t).toBeLessThan(z(".rb-islands:has(.rb-color-pop, .rb-link-pop)"));
     expect(t).toBeLessThan(z(".rb-toasts"));
     expect(t).toBeLessThan(z(".rb-class-tools"));
     // Panneaux passagers (Aide, Grille…) : même niveau au plus, et après la fenêtre dans le DOM, donc devant elle.
