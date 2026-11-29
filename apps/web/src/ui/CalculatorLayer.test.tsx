@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CalcResult, Calculator } from "../core/calculator";
 import { CALC_KEYS } from "../calculator/calc-state";
 import { CALC_GRIP_LABEL, CalculatorLayer, PLACE_LABEL } from "./CalculatorLayer";
+import { watchStageFocus } from "./stage-focus";
 
 const NNBSP = " ";
 const calc: Calculator = {
@@ -86,6 +87,33 @@ describe("OH46 : calculatrice", () => {
     const t = setup();
     fireEvent.keyDown(t.root, { key: "Escape" });
     expect(t.close).toHaveBeenCalledWith(true);
+  });
+  it("OH46 revue : appui sur une touche : le focus revient à la calculatrice, et watchStageFocus ne le reprend pas", () => {
+    const stages = document.createElement("div");
+    stages.tabIndex = -1;
+    const tool = document.createElement("button");
+    document.body.append(tool, stages);
+    const off = watchStageFocus(stages);
+    const mount = document.createElement("div");
+    mount.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    stages.append(mount);
+    render(() => <CalculatorLayer calculator={calc} mount={mount} start={{ x: 0, y: 0 }} moved={vi.fn()} place={vi.fn(() => true)} close={vi.fn()} />);
+    const root = mount.querySelector<HTMLElement>("[data-calculator]")!;
+    tool.focus();
+    const k = mount.querySelector<HTMLButtonElement>('[data-calc-key="7"]')!;
+    k.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(root);
+    off();
+  });
+  it("OH46 revue : Échap pendant un glisser de la barre : la place n'est pas écrite (moved jamais appelé)", () => {
+    const t = setup();
+    const g = t.grip();
+    fireEvent.pointerDown(g, { clientX: 10, clientY: 10, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(g, { clientX: 60, clientY: 40, pointerId: 1 });
+    fireEvent.keyDown(t.root, { key: "Escape" });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    fireEvent.pointerUp(g, { clientX: 90, clientY: 90, pointerId: 1 });
+    expect(t.moved).not.toHaveBeenCalled();
   });
   it("OH46 : chaque touche porte data-calc-key et la classe à 64 px", () => {
     const t = setup();

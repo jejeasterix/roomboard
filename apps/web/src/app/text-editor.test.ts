@@ -530,7 +530,9 @@ describe("zone de saisie riche (C7b)", () => {
   it("OH46 : formatKey : Ctrl+= indice, Ctrl+Maj+= et Ctrl++ exposant, code Equal en repli, jamais avec Alt ni sans Ctrl", () => {
     expect(formatKey({ key: "=", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
     expect(formatKey({ key: "=", metaKey: true })).toEqual({ type: "script", script: "sub" });
-    expect(formatKey({ key: "=", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
+    // Revue finale : « = » reste l'indice même avec Maj (clavier allemand ou suisse : « = » se tape Maj+0).
+    expect(formatKey({ key: "=", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
     expect(formatKey({ key: "+", ctrlKey: true })).toEqual({ type: "script", script: "super" });
     expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
     expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });

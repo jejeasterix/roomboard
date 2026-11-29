@@ -32,7 +32,10 @@ describe("OH46 (M2) : rangée de symboles, logique pure", () => {
     const r = press(symbolsKey(IDLE_KEYS, ctrl(".")).state, "ArrowRight", "ArrowRight", "Enter");
     expect(r.insert).toBe("÷");
     expect(r.taken).toBe(true);
-    expect(r.state).toEqual({ armed: true, active: 1 });
+    // Revue finale : Entrée insère puis désarme la rangée ; le curseur retrouve flèches et Entrée, Ctrl+. réarme.
+    expect(r.state).toEqual({ armed: false, active: -1 });
+    expect(symbolsKey(r.state, { key: "Enter" })).toEqual({ state: IDLE_KEYS, insert: null, taken: false });
+    expect(symbolsKey(r.state, { key: "ArrowRight" }).taken).toBe(false);
     // Revue : Entrée sans touche active n'est pas prise, la zone passe à la ligne.
     expect(symbolsKey(ARMED, { key: "Enter" })).toEqual({ state: ARMED, insert: null, taken: false });
     // Une autre touche n'est pas prise : la frappe continue.
