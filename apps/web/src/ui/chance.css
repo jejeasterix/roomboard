@@ -23,3 +23,11 @@
 @keyframes rb-dice-shake { 0% { transform: rotate(0); } 25% { transform: rotate(-18deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-8deg); } 100% { transform: rotate(0); } }
 .rb-dice-total { display: block; min-block-size: 72px; text-align: center; font-size: 64px; font-weight: 700; line-height: 72px; color: var(--rf-navy-900); }
 @media (prefers-reduced-motion: reduce) { .rb-dice-faces[data-rolling="1"] .rb-die { animation: none; } }
+.rb-draw-names { inline-size: 100%; min-block-size: 144px; padding: 12px; border: 1px solid #e0e0e8; border-radius: 12px; font: inherit; font-size: 16px; resize: vertical; }
+.rb-draw-list { min-block-size: var(--rb-btn-m); border: 1px solid #e0e0e8; border-radius: 12px; font: inherit; font-size: 15px; }
+.rb-draw-unique { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: var(--rb-btn-m); font-size: 15px; }
+.rb-draw-unique input { inline-size: 24px; block-size: 24px; }
+.rb-draw-left, .rb-draw-note { margin: 0; font-size: 15px; color: var(--rf-gray-800); }
+.rb-draw-result { display: block; min-block-size: 80px; text-align: center; font-size: 64px; font-weight: 700; line-height: 80px; overflow-wrap: anywhere; color: var(--rf-navy-900); }
+.rb-draw-actions { display: flex; flex-wrap: wrap; gap: var(--rf-space-sm, 8px); }
+.rb-cw .rb-draw-go { background: var(--rf-navy-500); border-color: var(--rf-navy-500); color: #ffffff; font-weight: 600; }

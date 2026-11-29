@@ -68,6 +68,7 @@ import { cryptoSource } from "../chance/random";
 import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
 import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
+import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { clearToast, showToast } from "./toast";
 import "./rb.css";
@@ -949,6 +950,21 @@ export function App(props: AppProps): JSX.Element {
                     reducedMotion={reducedMotion}
                     place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
                     close={(r) => closeChance("dice", r)}
+                  />
+                </Show>
+                <Show when={chanceOpen().has("draw")}>
+                  <DrawWindow
+                    mount={props.stages}
+                    session={chanceOf(b)}
+                    random={random}
+                    reducedMotion={reducedMotion}
+                    lists={() => {
+                      state(); // relu à chaque changement du moteur (écriture, annulation)
+                      return b.doc.nameLists();
+                    }}
+                    write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
+                    confirm={(m) => props.shell.confirm(m)}
+                    close={(r) => closeChance("draw", r)}
                   />
                 </Show>
               </>

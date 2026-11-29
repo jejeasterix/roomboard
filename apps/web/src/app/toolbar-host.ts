@@ -119,6 +119,7 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   compass: (t) => t.instrument?.("compass"),
   // OH15 : le hasard.
   dice: (t) => t.chance?.("dice"),
+  "name-draw": (t) => t.chance?.("draw"),
   "file-new": file("new"),
   "file-open": file("open"),
   "file-import": file("import"),

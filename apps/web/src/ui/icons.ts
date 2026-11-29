@@ -315,6 +315,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "table-unshade": "droplet-off",
   "table-header": "rows-2",
   dice: "dices",
+  "name-draw": "shuffle",
 });
 
 const own = (table: Readonly<Record<string, string>>, key: string | undefined): string | undefined =>

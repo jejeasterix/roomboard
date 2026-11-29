@@ -1,0 +1,172 @@
+/**
+ * Fenêtre du Tirage au sort (OH15, O14) : listes de noms du tableau (`meta.nameLists`), écrites par `SetNameLists` à la
+ * sortie du champ, à Échap, à « Tirer » et à la fermeture (une étape par séance d'édition, #7), jamais à chaque frappe.
+ * Sans liste, « Classe » est un brouillon : rien n'est écrit avant un nom (RF2). Tirés en mémoire de l'onglet
+ * (`ChanceSession`), remis à zéro dès que les noms changent, annulation comprise (#9). La valeur de la zone de texte
+ * n'est pas liée à un signal (le curseur sauterait) : elle est posée par un effet, seulement hors saisie. Aucun nom hors
+ * du texte de l'`output` et de la zone (GC6).
+ */
+import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import { MAX_NAME_LISTS, type NameList } from "../core/api";
+import { appendNames, namesText, parseNames } from "../chance/names";
+import { drawIndex, randomInt, type RandomSource } from "../chance/random";
+import type { ChanceSession } from "../chance/session";
+import { ClassWindow, isControl } from "./ClassWindow";
+
+export const DEFAULT_LIST_TITLE = "Classe";
+export const ALL_DRAWN = "Tous les noms sont sortis";
+export const CUT_NOTICE = "Liste coupée : 200 noms au plus, 80 caractères par nom.";
+export const removeQuestion = (title: string): string => `Supprimer la liste « ${title} » ? Ctrl+Z la rétablit.`;
+
+export interface DrawWindowProps {
+  readonly mount: HTMLElement;
+  readonly session: ChanceSession;
+  readonly random: RandomSource;
+  reducedMotion(): boolean;
+  lists(): readonly NameList[];
+  /** `SetNameLists` par `engine.run` ; vrai si la commande est passée. */
+  write(lists: readonly NameList[]): boolean;
+  confirm(message: string): Promise<boolean>;
+  close(refocus: boolean): void;
+}
+
+export function DrawWindow(props: DrawWindowProps): JSX.Element {
+  const s = props.session;
+  const newId = (taken: readonly NameList[]): string => {
+    const base = `l${randomInt(2 ** 32, props.random).toString(36)}`;
+    let id = base;
+    for (let k = 2; taken.some((l) => l.id === id); k++) id = `${base}-${k}`;
+    return id;
+  };
+  const draft: NameList = { id: newId(props.lists()), title: DEFAULT_LIST_TITLE, names: [] };
+  const current = createMemo((): NameList => {
+    const ls = props.lists();
+    return ls.find((l) => l.id === s.listId()) ?? ls[0] ?? draft;
+  });
+  const stored = (): boolean => props.lists().some((l) => l.id === current().id);
+  const [editing, setEditing] = createSignal<string | null>(null);
+  const [unique, setUnique] = createSignal(true);
+  const [result, setResult] = createSignal<string | null>(null);
+  const [cut, setCut] = createSignal(false);
+  let area!: HTMLTextAreaElement;
+  createEffect(() => s.follow(current().id, current().names));
+  createEffect(() => {
+    const t = namesText(current().names);
+    if (editing() === null && area.value !== t) area.value = t;
+  });
+  const pool = (): number[] => {
+    const c = current();
+    const d = s.drawn(c.id);
+    return c.names.map((_, i) => i).filter((i) => !unique() || !d.has(i));
+  };
+  const done = (): boolean => unique() && current().names.length > 0 && pool().length === 0;
+  const save = (names: readonly string[]): void => {
+    const c = current();
+    if (names.length === c.names.length && names.every((n, i) => n === c.names[i])) return;
+    const ls = props.lists();
+    const next = stored() ? ls.map((l) => (l.id === c.id ? { ...l, names: [...names] } : l)) : [...ls, { ...c, names: [...names] }];
+    if (props.write(next)) {
+      s.setListId(c.id);
+      setResult(null);
+    }
+  };
+  const commit = (): void => {
+    const t = editing();
+    if (t === null) return;
+    const r = parseNames(t);
+    setCut(r.cut);
+    save(r.names); // écrit avant de quitter la saisie : la zone n'est réécrite qu'une fois, avec les noms gardés
+    setEditing(null);
+  };
+  const picked = (i: number): void => {
+    const c = current();
+    if (unique()) s.markDrawn(c.id, i);
+    setResult(c.names[i] ?? null);
+  };
+  const draw = (): void => {
+    commit();
+    if (pool().length === 0) return;
+    picked(drawIndex(pool(), props.random));
+  };
+  const again = (): void => {
+    s.reset(current().id);
+    setResult(null);
+  };
+  const paste = (text: string): void => {
+    commit();
+    const r = appendNames(current().names, text);
+    setCut(r.cut);
+    save(r.names);
+  };
+  const addList = (): void => {
+    commit();
+    const base = stored() ? props.lists() : [...props.lists(), current()];
+    if (base.length >= MAX_NAME_LISTS) return;
+    const l: NameList = { id: newId(base), title: `Liste ${base.length + 1}`, names: [] };
+    if (props.write([...base, l])) {
+      s.setListId(l.id);
+      setResult(null);
+      area.focus();
+    }
+  };
+  const removeList = (): void => {
+    commit();
+    const c = current();
+    if (!stored()) return;
+    void props.confirm(removeQuestion(c.title)).then((ok) => {
+      if (!ok) return;
+      const rest = props.lists().filter((l) => l.id !== c.id);
+      if (props.write(rest)) {
+        s.setListId(rest[0]?.id ?? null);
+        setResult(null);
+      }
+    });
+  };
+  const key = (e: KeyboardEvent): boolean => {
+    if (e.target === area) {
+      if (e.key === "Escape") {
+        commit();
+        area.closest<HTMLElement>("[data-class-window]")?.focus();
+        return true;
+      }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) return draw(), true;
+      return false;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if ((e.key === "Enter" || e.key === " ") && !isControl(e.target)) return draw(), true;
+    return false;
+  };
+  const close = (r: boolean): void => {
+    commit();
+    props.close(r);
+  };
+  return (
+    <ClassWindow kind="draw" title="Tirage au sort" mount={props.mount} start={s.place("draw")} moved={(p) => s.setPlace("draw", p)}
+      close={close} key={key} paste={paste} initialFocus={() => (current().names.length === 0 ? area : null)}>
+      <Show when={props.lists().length >= 2}>
+        <select class="rb-draw-list" data-draw-list aria-label="Liste" value={current().id}
+          onChange={(e) => { commit(); s.setListId(e.currentTarget.value); setResult(null); }}>
+          <For each={props.lists()}>{(l) => <option value={l.id} selected={l.id === current().id}>{l.title}</option>}</For>
+        </select>
+      </Show>
+      <textarea ref={area} class="rb-draw-names" data-draw-names aria-label="Noms, un par ligne" rows={6} spellcheck={false}
+        onInput={(e) => setEditing(e.currentTarget.value)} onChange={commit} />
+      <Show when={cut()}><p class="rb-draw-note" data-draw-cut>{CUT_NOTICE}</p></Show>
+      <label class="rb-draw-unique">
+        <input type="checkbox" data-draw-unique checked={unique()} onChange={(e) => setUnique(e.currentTarget.checked)} />
+        Ne pas tirer deux fois le même
+      </label>
+      <p class="rb-draw-left">Restants : <span data-draw-count>{pool().length}</span></p>
+      <output class="rb-draw-result" data-draw-result aria-live="polite">{result() ?? ""}</output>
+      <Show when={done()}>
+        <p class="rb-draw-note" data-draw-done>{ALL_DRAWN}</p>
+        <button type="button" data-draw-again onClick={again}>Recommencer</button>
+      </Show>
+      <div class="rb-draw-actions">
+        <button type="button" class="rb-draw-go" data-draw-go disabled={current().names.length === 0 || done()} onClick={draw}>Tirer</button>
+        <button type="button" data-draw-new disabled={props.lists().length >= MAX_NAME_LISTS} onClick={addList}>Nouvelle liste</button>
+        <button type="button" data-draw-remove disabled={!stored()} onClick={removeList}>Supprimer la liste</button>
+      </div>
+    </ClassWindow>
+  );
+}
