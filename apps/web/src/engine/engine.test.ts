@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, Change, Command, ElementView, StrokeStyle } from "../core/api";
+import { BAD_COVER_MESSAGE } from "../core/api";
 import type { Look, TextAlign } from "../core/look";
 import { fakeCore } from "../core/fake-core";
 import { paramsOf, turnShown } from "../core/image-params";
@@ -4652,6 +4653,128 @@ describe("moteur — OH45 (DA-2) : étapes hors document", () => {
     expect(store.get(posed.id)).toEqual(grown);
     engine.redo();
     expect(engine.state()).toMatchObject({ elementCount: 1, canRedo: false });
+  });
+});
+
+describe("moteur — OH13 (DA-2, #17) : rideau hors annulation, garde d'écriture", () => {
+  const TOP = { top: 400, bottom: null, left: null, right: null };
+  type Setup = ReturnType<typeof setup>;
+  const stroke = (engine: Setup["engine"], id = 1): void => {
+    engine.sink.begin(id, "pen", [sample]);
+    engine.sink.extend(id, [sample], []);
+    engine.sink.close(id, "end");
+  };
+  const curtainOf = (engine: Setup["engine"], doc: Setup["doc"]) => doc.page(engine.state().page)?.curtain ?? null;
+  const strokeCmd = (page: string, x: number): Command => ({
+    type: "CommitStroke",
+    page,
+    points: new Float32Array([x, 10, 0.5, x + 10, 20, 0.5]),
+    style: PEN,
+  });
+  it("OH13 trait, rideau, Ctrl+Z : le trait part, le rideau reste ; Ctrl+Y rend le trait", () => {
+    const { engine, doc } = setup();
+    stroke(engine);
+    expect(engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: TOP })).toBe(true);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(curtainOf(engine, doc)).toEqual(TOP);
+    expect(engine.state().canUndo).toBe(false);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(1);
+    expect(curtainOf(engine, doc)).toEqual(TOP);
+  });
+  it("OH13 deux traits, rideau entre eux : deux Ctrl+Z défont les deux traits, pas un de plus", () => {
+    const { engine } = setup();
+    stroke(engine);
+    engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: TOP });
+    stroke(engine, 2);
+    engine.undo();
+    engine.undo();
+    expect(engine.state()).toMatchObject({ elementCount: 0, canUndo: false });
+  });
+  // Discrimine : sous `run`, le rideau pousse un lot de largeur 1 au-dessus du lot de 3 ; sans ré-ancrage,
+  // `lotWidthFor` jette les piles. Dans les deux cas, Ctrl+Z ne défait qu'un trait sur trois.
+  it("OH13 lot de trois traits, rideau, Ctrl+Z : les trois partent d'un geste ; Ctrl+Y les rend d'un geste", () => {
+    const { engine } = setup();
+    const page = engine.state().page;
+    engine.runAll([0, 100, 200].map((x) => strokeCmd(page, x)));
+    expect(engine.state().elementCount).toBe(3);
+    expect(engine.writeCover({ type: "SetCurtain", page, curtain: TOP })).toBe(true);
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(3);
+  });
+  // Discrimine : la pile à refaire aussi est ré-ancrée (sous `run`, `trackSteps` la vide ; ré-ancrer la seule pile
+  // d'annulation la laisse à la version d'avant).
+  it("OH13 lot de trois traits, Ctrl+Z, rideau, Ctrl+Y : les trois reviennent d'un geste", () => {
+    const { engine } = setup();
+    const page = engine.state().page;
+    engine.runAll([0, 100, 200].map((x) => strokeCmd(page, x)));
+    engine.undo();
+    expect(engine.state().elementCount).toBe(0);
+    expect(engine.writeCover({ type: "SetSpotlight", page, spotlight: null })).toBe(true);
+    expect(engine.writeCover({ type: "SetCurtain", page, curtain: TOP })).toBe(true);
+    engine.redo();
+    expect(engine.state().elementCount).toBe(3);
+  });
+  // Discrimine : sous `run`, le lot du rideau couvre l'étape d'instrument ; sans ré-ancrage, `sideOnTop` ne la voit plus.
+  it("OH13 étape d'instrument, rideau, Ctrl+Z : l'étape d'instrument est défaite", () => {
+    const { engine } = setup();
+    const log: string[] = [];
+    const page = engine.state().page;
+    engine.pushSideStep({ page, undo: () => void log.push("move.undo"), redo: () => void log.push("move.redo") });
+    engine.writeCover({ type: "SetCurtain", page, curtain: TOP });
+    expect(engine.state().canUndo).toBe(true);
+    engine.undo();
+    expect(log).toEqual(["move.undo"]);
+    engine.redo();
+    expect(log).toEqual(["move.undo", "move.redo"]);
+  });
+  it("OH13 écrire le rideau monte la version (onglet modifié), canUndo inchangé (#7)", () => {
+    const { engine } = setup();
+    const v = engine.state().version;
+    engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: TOP });
+    expect(engine.state().version).toBeGreaterThan(v);
+    expect(engine.state().canUndo).toBe(false);
+  });
+  it("OH13 refus du cœur : faux, message dans l'état, rien d'écrit", () => {
+    const { engine, doc } = setup();
+    const v = engine.state().version;
+    expect(engine.writeCover({ type: "SetCurtain", page: engine.state().page, curtain: { ...TOP, top: Number.NaN } })).toBe(false);
+    expect(engine.state().error).toBe(BAD_COVER_MESSAGE);
+    expect(engine.state().version).toBe(v);
+    expect(curtainOf(engine, doc)).toBeNull();
+  });
+  it("OH13 garde : stylo refusé sur la zone couverte (appui, prolongement, relâché), laser passe sans la consulter (#17, #18)", () => {
+    const { engine, log } = setup();
+    const guard = vi.fn((_x: number, _y: number) => true);
+    engine.setCoverGuard(guard);
+    stroke(engine);
+    expect(guard).toHaveBeenCalledWith(sample.x, sample.y);
+    expect(engine.state().elementCount).toBe(0);
+    expect(log.filter((l) => l.startsWith("pen."))).toEqual([]);
+    guard.mockClear();
+    engine.sink.begin(2, "laser", [sample]);
+    engine.sink.extend(2, [sample], []);
+    engine.sink.close(2, "end");
+    expect(guard).not.toHaveBeenCalled();
+    engine.setCoverGuard(null);
+    stroke(engine, 3);
+    expect(engine.state().elementCount).toBe(1);
+  });
+  it("OH13 garde : zone découverte (garde fausse), le trait s'écrit", () => {
+    const { engine } = setup();
+    engine.setCoverGuard(() => false);
+    stroke(engine);
+    expect(engine.state().elementCount).toBe(1);
+  });
+  // Verrou : la garde ne capte aucun appui ; la molette agit sur la zone couverte (#17).
+  it("OH13 garde : la molette défile et zoome sur la zone couverte", () => {
+    const { engine } = setup();
+    engine.setCoverGuard(() => true);
+    engine.wheel({ x: 0, y: 0, deltaX: 10, deltaY: 100, ctrlKey: false });
+    expect(engine.camera()).toEqual({ zoom: 1, tx: -10, ty: -100 });
   });
 });
 
