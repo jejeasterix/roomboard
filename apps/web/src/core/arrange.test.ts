@@ -2,7 +2,7 @@
 // `crates/roomboard-core/tests/arrange.rs`, joués sur des unités nues.
 import { describe, expect, it } from "vitest";
 import type { Bounds } from "./api";
-import { ARRANGE_HOWS, arrangeUnknown, isArrangeHow, planArrange, planRotate, reachOfKind, rotationMatrix, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
+import { ARRANGE_HOWS, arrangeUnknown, isArrangeHow, planArrange, mirrorPlan, planRotate, reachOfKind, rotationMatrix, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
 
 const box = (x0: number, y0: number, x1: number, y1: number): Bounds => ({ x0, y0, x1, y1 });
 const one = (id: string, b: Bounds, reach: Reach = "matrix"): ArrangeUnit => ({ members: [{ id, reach, bounds: b }] });
@@ -89,5 +89,17 @@ describe("OG33 rotation", () => {
     expect(reachOfKind("shape")).toBe("matrix");
     expect(reachOfKind("text")).toBe("place");
     expect(reachOfKind("fill")).toBeNull();
+  });
+});
+
+describe("mirrorPlan (OG73)", () => {
+  it("OG73 : mirrorPlan vertical x = 100 : rectangle → [-1,0,0,1,200,0] ; texte : translation de son centre", () => {
+    const units = [one("r", box(0, 0, 40, 20)), one("t", box(10, 0, 30, 10), "place")];
+    expect(mirrorPlan(units, { dir: "v", x: 100 })).toEqual([["r", [-1, 0, 0, 1, 200, 0]], ["t", [1, 0, 0, 1, 160, 0]]]);
+  });
+
+  it("OG73 : mirrorPlan horizontal ; axe par le centre d'un texte : rien pour lui", () => {
+    expect(mirrorPlan([one("r", box(0, 0, 40, 20))], { dir: "h", y: 50 })).toEqual([["r", [1, 0, 0, -1, 0, 100]]]);
+    expect(mirrorPlan([one("t", box(10, 0, 30, 10), "place")], { dir: "v", x: 20 })).toEqual([]);
   });
 });
