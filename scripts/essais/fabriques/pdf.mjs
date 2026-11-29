@@ -186,3 +186,44 @@ export async function pdfDense(lib) {
   for (let k = 0; k < 20; k++) page.drawEllipse({ x: 40 + 27 * k, y: 24, xScale: 8, yScale: 6, color: orange });
   return d.save();
 }
+
+/** OG91 (D28) : paragraphe justifié, quatre lignes de 300 points, interligne 14,4 (1,2 × 12), repère haut-gauche. */
+export const PARAGRAPHES = Object.freeze({
+  x: 72,
+  top: 100,
+  size: 12,
+  leading: 14.4,
+  width: 300,
+  lines: Object.freeze([
+    "Le texte fidele garde la largeur exacte de chaque",
+    "ligne du paragraphe justifie, afin que le recoupage",
+    "reste possible quand on modifie le bloc importe de",
+    "la page.",
+  ]),
+});
+
+/** Une page 612 × 792 : Helvetica 12, une ligne par `showText`, `Tw` = (largeur − largeur naturelle) / blancs pour les
+ *  trois premières lignes, 0 pour la dernière. */
+export async function pdfParagraphes(lib) {
+  const d = await lib.PDFDocument.create();
+  const font = await d.embedFont(lib.StandardFonts.Helvetica);
+  const page = d.addPage([612, 792]);
+  const key = page.node.newFontDictionary("F1", font.ref);
+  const { x, top, size, leading, width, lines } = PARAGRAPHES;
+  lines.forEach((text, i) => {
+    const blanks = text.split(" ").length - 1;
+    const tw = i < lines.length - 1 ? (width - font.widthOfTextAtSize(text, size)) / blanks : 0;
+    page.pushOperators(
+      lib.pushGraphicsState(),
+      lib.beginText(),
+      lib.setFillingRgbColor(0, 0, 0),
+      lib.setFontAndSize(key, size),
+      lib.setWordSpacing(tw),
+      lib.moveText(x, 792 - top - size - leading * i),
+      lib.showText(font.encodeText(text)),
+      lib.endText(),
+      lib.popGraphicsState(),
+    );
+  });
+  return d.save();
+}
