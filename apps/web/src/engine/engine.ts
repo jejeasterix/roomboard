@@ -880,11 +880,15 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   /** OH47 (#19) : bouton « Angles » permis et pressé. */
   function angleState(sel: readonly string[]): { angleable: boolean; anglesShown: boolean } {
-    const cornered = sel.filter((id) => {
+    const ids = cornered(sel);
+    return { angleable: ids.length > 0, anglesShown: ids.length > 0 && ids.every((id) => angleIds.has(id)) };
+  }
+  /** OH47 (#19) : éléments de `ids` qui ont des sommets (`cornersOf`). */
+  function cornered(ids: readonly string[]): string[] {
+    return ids.filter((id) => {
       const v = doc.element(id);
       return v !== null && cornersOf(v) !== null;
     });
-    return { angleable: cornered.length > 0, anglesShown: cornered.length > 0 && cornered.every((id) => angleIds.has(id)) };
   }
   /** OH47 (#20, #22) : centre posé sur la page montrée et mode centre. */
   function centerState(): { centerPosed: boolean; center: { x: number; y: number } | null; centering: boolean } {
@@ -1298,19 +1302,24 @@ export function createEngine(deps: EngineDeps): Engine {
     const plan = planOf(members);
     if (plan.length === 0) return false;
     if (keep) return copyTransformed(order, planOf);
+    const version = doc.version();
+    runAll(planCommands(doc, members, plan, new Set(order), (id) => id));
+    return doc.version() !== version;
+  }
+
+  /** OH47 : commandes d'un plan, lues sur `src` (`idOf` : id visé pour chaque membre). Membres « matrix » : une seule
+   *  `Transform` à la matrice pleine, puis les liaisons rétablies (C1, `relinkLines`, lues avant la `Transform`) ; membres
+   *  « place » : une `Transform` chacun, après. Partagé par `rotateAbout` (sur le document) et `copyTransformed` (sur l'extrait). */
+  function planCommands(src: Pick<CoreDocument, "element">, members: readonly ArrangeMember[], plan: ReadonlyArray<readonly [string, Matrix]>, moved: ReadonlySet<string>, idOf: (id: string) => string): Command[] {
     const whole = new Set(members.filter((m) => m.reach === "matrix").map((m) => m.id));
     const full = plan.find(([id]) => whole.has(id))?.[1];
     const cmds: Command[] = [];
     if (full !== undefined) {
-      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => id);
-      // C1 : liaisons vers les membres « place » rétablies avant leurs `Transform` (`relinkLines`).
-      const relinks = relinkLines(doc, together, full, new Set(order));
-      cmds.push({ type: "Transform", ids: together, matrix: full }, ...relinks);
+      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => idOf(id));
+      cmds.push({ type: "Transform", ids: together, matrix: full }, ...relinkLines(src, together, full, moved));
     }
-    for (const [id, matrix] of plan) if (!whole.has(id)) cmds.push({ type: "Transform", ids: [id], matrix });
-    const version = doc.version();
-    runAll(cmds);
-    return doc.version() !== version;
+    for (const [id, matrix] of plan) if (!whole.has(id)) cmds.push({ type: "Transform", ids: [idOf(id)], matrix });
+    return cmds;
   }
 
   /** OG73 (D22), OH47 (#27) : copie transformée, une étape, sans Rust. Les copies de l'extrait sont neuves et dans l'ordre
@@ -1324,21 +1333,13 @@ export function createEngine(deps: EngineDeps): Engine {
     if (order.length === 0) return false;
     const members = mirrorMembers(doc, order);
     const plan = planOf(members);
-    const whole = new Set(members.filter((m) => m.reach === "matrix").map((m) => m.id));
     const fragment = doc.extract(pageId, order);
     try {
       const copies = fragment.elementIds(fragment.pageIds()[0] ?? "");
       if (copies.length !== order.length) return false;
       const copyOf = new Map(order.map((id, k) => [id, copies[k] ?? ""]));
-      const full = plan.find(([id]) => whole.has(id))?.[1];
-      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => copyOf.get(id) ?? "");
-      if (full !== undefined) {
-        // C1 : la copie d'une flèche liée à la copie d'un texte garde sa liaison (`relinkLines`, lue avant la `Transform`).
-        const relinks = relinkLines(fragment, together, full, new Set(copies));
-        fragment.apply({ type: "Transform", ids: together, matrix: full });
-        for (const cmd of relinks) fragment.apply(cmd);
-      }
-      for (const [id, matrix] of plan) if (!whole.has(id)) fragment.apply({ type: "Transform", ids: [copyOf.get(id) ?? ""], matrix });
+      // C1 : la copie d'une flèche liée à la copie d'un texte garde sa liaison.
+      for (const cmd of planCommands(fragment, members, plan, new Set(copies), (id) => copyOf.get(id) ?? "")) fragment.apply(cmd);
       const change = engine.insertFragment(fragment, 0, 0);
       return change !== null && change.ids.length > 0;
     } finally {
@@ -1911,10 +1912,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return changed;
     },
     toggleAngles() {
-      const ids = selectTool.selection().filter((id) => {
-        const v = doc.element(id);
-        return v !== null && cornersOf(v) !== null;
-      });
+      const ids = cornered(selectTool.selection());
       if (ids.length === 0) return false;
       const all = ids.every((id) => angleIds.has(id));
       for (const id of ids) {

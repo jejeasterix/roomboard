@@ -32,7 +32,7 @@ export function AngleLayer(props: AngleLayerProps): JSX.Element {
     tick();
     const s = props.stage().getBoundingClientRect();
     const m = props.mount.getBoundingClientRect();
-    return { x: s.left - m.left, y: s.top - m.top, w: s.width, h: s.height };
+    return { left: `${s.left - m.left}px`, top: `${s.top - m.top}px`, width: `${s.width}px`, height: `${s.height}px` };
   };
   const marks = () => {
     tick();
@@ -44,7 +44,7 @@ export function AngleLayer(props: AngleLayerProps): JSX.Element {
     });
   };
   return (
-    <div class="rb-angles" data-angle-layer style={{ position: "absolute", left: `${box().x}px`, top: `${box().y}px`, width: `${box().w}px`, height: `${box().h}px`, "pointer-events": "none" }}>
+    <div class="rb-angles" data-angle-layer style={{ position: "absolute", ...box(), "pointer-events": "none" }}>
       <svg width="100%" height="100%" pointer-events="none">
         <For each={marks()}>
           {(m) => (

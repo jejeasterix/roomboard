@@ -168,4 +168,4 @@ export const TRIANGLE_CHOICES: readonly { readonly value: TriangleKind; readonly
 ];
 export const SQUARE_LABEL = "Carré";
 /** OH47 (#33, #34) : « Sans » (couleur du trait) puis les six couleurs de l'élastique. */
-export const ELASTIC_PICKS: readonly Pick[] = [{ color: null, label: "Sans" }, ...ELASTIC_COLORS.map((c): Pick => ({ color: c.color, label: c.label }))];
+export const ELASTIC_PICKS: readonly Pick[] = [{ color: null, label: "Sans" }, ...ELASTIC_COLORS];
