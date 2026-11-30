@@ -1409,7 +1409,7 @@ struct State<'a> {
     /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`), le premier d'un `id` gagne ; un motif lu est
     /// retiré : lu une fois par page au plus (coût linéaire, même cité par mille `rect`).
     patterns: HashMap<&'a str, &'a Node>,
-    /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis).
+    /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis ; une hachure, OI79, si).
     in_pattern: bool,
     /// OI63 : dégradés de la page en cours (`.notebook`), par `id`, le premier gagne.
     gradients: HashMap<&'a str, &'a Node>,
@@ -1578,7 +1578,8 @@ impl<'a> State<'a> {
                     && pattern_ref(&ctx.style).is_some()
                     && self.gradient_ref(&ctx).is_none() =>
             {
-                // OI79 : hachure : un `rect` plein de sa couleur moyenne, avec un avis (aucun s'il n'est pas rempli).
+                // OI79 : hachure : un `rect` plein de sa couleur moyenne, avec un avis seulement si elle a rempli une
+                // forme ou le fond (ni `fill-opacity` nul, ni `rect` illisible, ni fond déjà posé).
                 let hatch = pattern_ref(&ctx.style)
                     .and_then(|id| self.patterns.get(id))
                     .and_then(|p| hatch_color(p));
@@ -1587,11 +1588,13 @@ impl<'a> State<'a> {
                 };
                 let mut ctx = ctx;
                 ctx.style.fill = Some(format!("#{r:02x}{g:02x}{b:02x}"));
-                if fill_of(&ctx.style).is_some() {
+                let (first_child, had_bg) = (out.is_empty(), bg.is_some());
+                let got = self.rect(n, &ctx, id.as_deref(), first_child, bg);
+                let painted = matches!(got, Ok(Some(_))) || (!had_bg && bg.is_some());
+                if painted && fill_of(&ctx.style).is_some() {
                     self.notes.add(ctx.no, Sort::Hatch);
                 }
-                let first_child = out.is_empty();
-                self.rect(n, &ctx, id.as_deref(), first_child, bg)
+                got
             }
             "rect" => {
                 let first_child = out.is_empty();
@@ -1703,6 +1706,7 @@ impl<'a> State<'a> {
     /// OI9 : fond réel d'une page SMART : `rect` rempli par `url(#motif)`. Le contenu du motif se lit comme le calque
     /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
     /// fond image, le reste des objets à leur place. Motif absent, vide, déjà lu ou cité depuis un motif : avis, fond vide.
+    /// La hachure (OI79) ne passe pas ici : l'aiguillage du `rect` la rend par sa couleur moyenne.
     fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
         // Cité depuis un motif : avis, sans retirer le motif cité (le fond qui le cite ensuite le garde).
         let found = pattern_ref(&c.style)
@@ -3974,7 +3978,8 @@ mod tests {
 
     /// OI79 : hachure SMART (`pattern` vide, `st_hbstyle`, fichier `ia-113`, style 17 = 90 % d'encre) : le cœur n'a pas
     /// de motif à pois ; elle devient sa couleur moyenne (fond de page, ou `rect` plein à sa place), avec un avis.
-    /// `fill-opacity` nul : rien, sans avis.
+    /// `fill-opacity` nul : aucun remplissage (contour seul, D9), sans avis ; `rect` illisible ou fond déjà posé : aucun
+    /// avis « hachure ».
     #[test]
     fn notebook_hatch_is_its_average_color() {
         let defs = r##"<defs><pattern class="st_pattern" id="4000003" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="17"/></defs>"##;
@@ -4022,6 +4027,18 @@ mod tests {
             "{:?}",
             pages[0].items
         );
+        for body in [
+            format!(r##"{defs}<rect x="0" y="0" width="-100" height="50" fill="url(#4000003)"/>"##),
+            format!(
+                r##"<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##
+            ),
+        ] {
+            let (_, warnings) = nb(&body);
+            assert!(
+                !warnings.iter().any(|w| w.contains("hachure")),
+                "{body} {warnings:?}"
+            );
+        }
     }
 
     /// OI74 : `ellipse` SMART remplie par `url(#dégradé)` : forme à dégradé dans sa boîte, jamais noire.
