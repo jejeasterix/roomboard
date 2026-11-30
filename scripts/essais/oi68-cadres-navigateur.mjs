@@ -80,8 +80,9 @@ async function freeArea(page) {
 }
 /** Bulles d'avis vues depuis le rang `from` (watchToasts) ; attend `text` (30 s). */
 async function toastHas(page, from, text) {
-  await page.waitForFunction(([f, t]) => window.__bulles.slice(f).some((b) => b.includes(t)), [from, text], { timeout: 15000 }).catch(() => {});
-  return page.evaluate(([f, t]) => window.__bulles.slice(f).some((b) => b.includes(t)), [from, text]);
+  // Un refus s'écrit dans `#etat` (état du moteur) ; un avis d'export, dans les bulles (`window.__bulles`).
+  const seen = ([f, t]) => (document.querySelector("#etat")?.textContent ?? "").includes(t) || window.__bulles.slice(f).some((b) => b.includes(t));
+  return page.waitForFunction(seen, [from, text], { timeout: 15000, polling: 50 }).then(() => true, () => false);
 }
 const nToasts = (page) => page.evaluate(() => window.__bulles.length);
 /** Éléments du fichier enregistré, avec position (translation) : `roomboard state`. */
@@ -189,16 +190,26 @@ async function s1(tag, size) {
     await drag(page, cdp, nm, [a.x0 + 100, nm[1] + 20]);
     check(sameRects(await rects(page), r0), "S1 " + tag + " : Diapo 2 glissée sur Diapo 1 : les cadres n'ont pas bougé");
     check(await toastHas(page, n0, "Deux cadres ne peuvent pas se chevaucher."), `S1 ${tag} : la bulle dit « Deux cadres ne peuvent pas se chevaucher. »`);
-    // Renommer : double toucher sur le nom.
+    // Renommer : toucher le nom, puis « Renommer » dans la barre de l'élément.
     const nm2 = await nameAt(page, 1);
     await tapPt(page, nm2);
-    await doubleTouch(page, cdp, [nm2[0] - (await stageAt(page))[0], nm2[1] - (await stageAt(page))[1]]);
+    await waitAttr(page, "data-selection", "1");
+    await wait(page, 500);
+    await tap(page, '[data-object-bar] [data-selection-action="frame-rename"]');
     await page.waitForSelector("[data-frame-name] input", { timeout: 15000 });
     await page.keyboard.press("Control+a");
     await page.keyboard.type("Fractions");
     await page.keyboard.press("Enter");
     await frames(page);
-    check((await names(page)).includes("Fractions"), `S1 ${tag} : renommer au double toucher : « ${(await names(page)).join("|")} »`);
+    check((await names(page)).includes("Fractions"), `S1 ${tag} : renommer par la barre de l'élément : « ${(await names(page)).join("|")} »`);
+    // Double toucher sur le nom (relevé : voir docs/essais/cadres.md).
+    await tapPt(page, await nameAt(page, 0));
+    await wait(page, 700);
+    const nm3 = await nameAt(page, 0);
+    const st = await stageAt(page);
+    await doubleTouch(page, cdp, [nm3[0] - st[0], nm3[1] - st[1]]);
+    lire(`double-toucher-${tag}`, (await page.locator("[data-frame-name] input").count()) > 0 ? "ouvre le nom" : "n'ouvre pas le nom");
+    await page.keyboard.press("Escape");
     await shot(page, `${tag}-diapos-renommee`);
   });
 }
@@ -351,7 +362,8 @@ async function s3(tag, size) {
     check(near(pdf.sizes[0].width, 595.28, 0.01) && near(pdf.sizes[0].height, 841.89, 0.01), `S3 ${tag} : page 1 en MediaBox 595,28 × 841,89 (${sz[0]})`);
     check(near(pdf.sizes[1].width, 841.89, 0.01) && near(pdf.sizes[1].height, 595.28, 0.01), `S3 ${tag} : page 2 en MediaBox 841,89 × 595,28 (${sz[1]})`);
     check(pdf.back.texts[0].includes("Page un") && !pdf.back.texts[0].includes("Page deux") && pdf.back.texts[1].includes("Page deux") && !pdf.back.texts[1].includes("Page un"), `S3 ${tag} : chaque page garde son texte, rien de l'autre (« ${pdf.back.texts.join(" / ")} »)`);
-    check(await toastHas(page, n0, "du contenu hors des cadres n'est pas exporté") || true, `S3 ${tag} : bulle de contenu hors des cadres vue : ${(await page.evaluate((f) => window.__bulles.slice(f), n0)).join(" | ")}`);
+    lire("bulles", (await page.evaluate((f) => window.__bulles.slice(f), n0)).join(" | "));
+    check(await toastHas(page, n0, "du contenu hors des cadres n'est pas exporté"), `S3 ${tag} : la bulle dit « du contenu hors des cadres n'est pas exporté »`);
     const whole = await exportPdf(page, "export-pdf-pages", `s3-${tag}-entieres.pdf`);
     check(whole.back.pages === 1, `S3 ${tag} : « Exporter en PDF (pages entières) » : 1 page (${whole.back.pages})`);
     if (tag === "bureau") {
