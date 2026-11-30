@@ -410,6 +410,11 @@ pub enum Command {
         pitch: f64,
         snapshot: Option<AssetRef>,
     },
+    /// OH15 (DA-2) : listes de noms du tableau (`meta.nameLists`), remplacées en bloc ; une étape ; mêmes listes :
+    /// aucune (D38) ; refus sans écriture : `BadNames`.
+    SetNameLists {
+        lists: Vec<crate::name_lists::NameListInput>,
+    },
 }
 
 impl Command {
@@ -462,6 +467,7 @@ pub enum CommandError {
     BadStyle,
     BadIndex,
     MixedPages,
+    BadNames,
 }
 
 impl std::fmt::Display for CommandError {
@@ -535,6 +541,10 @@ impl std::fmt::Display for CommandError {
             CommandError::BadStyle => write!(f, "style invalide"),
             CommandError::BadIndex => write!(f, "rang de page hors bornes"),
             CommandError::MixedPages => write!(f, "éléments de pages différentes"),
+            CommandError::BadNames => write!(
+                f,
+                "listes de noms invalides (au plus 20 listes de 200 noms, noms non vides d'au plus 80 caractères sans saut de ligne, titres d'au plus 60 caractères, ids non vides et distincts)"
+            ),
         }
     }
 }
@@ -1201,6 +1211,7 @@ impl Document {
                 pitch,
                 snapshot,
             } => self.cmd_set_model3d_view(&id, yaw, pitch, snapshot.as_ref()),
+            Command::SetNameLists { lists } => self.cmd_set_name_lists(&lists),
         }?;
         self.forget_outlines(&change.removed);
         Ok(change)

@@ -359,9 +359,14 @@ mod platform {
     }
 
     fn open(x: &Xlib) -> Option<Conn<'_>> {
-        // SAFETY : pointeur nul = `$DISPLAY` ; le résultat est vérifié.
-        let d = unsafe { (x.XOpenDisplay)(std::ptr::null()) };
-        (!d.is_null()).then_some(Conn { x, d })
+        open_named(x, std::ptr::null())
+    }
+
+    /// Ouvre l'affichage `name` (nul = `$DISPLAY`) ; `None` sans écran, sans jamais fermer un pointeur nul.
+    fn open_named(x: &Xlib, name: *const std::os::raw::c_char) -> Option<Conn<'_>> {
+        // SAFETY : `name` est nul ou une chaîne C valide ; le résultat est vérifié.
+        let d = unsafe { (x.XOpenDisplay)(name) };
+        (!d.is_null()).then(|| Conn { x, d })
     }
 
     pub fn capture(monitor: Rect) -> Result<Frame, CaptureError> {
@@ -449,6 +454,19 @@ mod platform {
                 return None;
             }
             Some((x.XGetSelectionOwner)(c.d, atom) != 0)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Sans écran, `XOpenDisplay` rend NULL : aucune `Conn` ne doit exister, donc aucun `XCloseDisplay(NULL)`.
+        #[test]
+        fn open_without_display_returns_none_without_closing_null() {
+            let Ok(x) = Xlib::open() else { return };
+            let name = CString::new(":987654").unwrap();
+            assert!(open_named(&x, name.as_ptr()).is_none());
         }
     }
 }

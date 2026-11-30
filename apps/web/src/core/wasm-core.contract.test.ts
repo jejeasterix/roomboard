@@ -2,6 +2,7 @@
 // Sous `verifier.sh` (ROOMBOARD_WASM_REQUIRED=1), un `.wasm` absent fait échouer le contrat au lieu de le sauter.
 import { describe, expect, it } from "vitest";
 import type { AssetRef, LineBinding, CellIds, CellLink, CellLook, Change, Command, CoreDocument, CoreFactory, GridInput, GridLevel, ImageElement, ImageParams, Look, LookPatch, Matrix, ShapeElement, ShapeKind, TableBorder, TableData, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
+import { BAD_NAMES_MESSAGE, type NameList } from "./api";
 import { BAD_GROUP_MESSAGE, BAD_IMAGE_PARAMS_MESSAGE, BAD_MEDIA_MESSAGE, MIXED_SOURCE_MESSAGE, NOT_A_DOCUMENT_MESSAGE, NOT_A_FRAGMENT_MESSAGE, PACK_MESSAGE, unknownKindMessage } from "./api";
 import { BAD_MODEL3D_MESSAGE, DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MAX_MODEL3D_FILES, MAX_MODEL3D_PATH, MODEL3D_PITCH_LIMIT } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
@@ -2531,6 +2532,35 @@ describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
     unchanged(d, () => expect(() => p3Look(d, s, [0, 0], [0, 0], { key: "accept", value: Array.from({ length: 65 }, (_, i) => `e${i}`) })).toThrow(TABLE_MESSAGE));
     p3Look(d, s, [0, 1], [0, 2], { key: "accept", value: [] });
     expect(tableOf(d, s.t).cols.every((c) => c.accept === undefined)).toBe(true);
+    d.free();
+  });
+
+  // OH67 (T13) : marge gauche et haute ; cases absentes créées ; la marge par défaut [8, 8] et null retirent (rien
+  // d'écrit sur un tableau sans marge) ; une étape ; relue après saveParts / loadParts par les deux liaisons.
+  it("SetTableLook inset (OH67, T13) : tout le tableau, une étape ; neutre : rien d'écrit ; refus ; relue au chargement", () => {
+    const d = f.blank();
+    const s = p3Placed(d);
+    unchanged(d, () => p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: { left: 8, top: 8 } }));
+    unchanged(d, () => p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: null }));
+    for (const bad of [{ left: -0.5, top: 8 }, { left: 8, top: 64.5 }, { left: Number.NaN, top: 8 }, { left: 8, top: Number.POSITIVE_INFINITY }]) {
+      unchanged(d, () => expect(messageOf(() => p3Look(d, s, [0, 0], [0, 0], { key: "inset", value: bad }))).toBe(TABLE_MESSAGE));
+    }
+    for (const bad of [{ key: "inset" }, { key: "inset", value: { left: "8", top: 8 } }, { key: "inset", value: { left: 8 } }, { key: "inset", value: [9, 16] }]) {
+      unchanged(d, () => expect(messageOf(() => p3Look(d, s, [0, 0], [0, 0], bad as unknown as CellLook))).toBe(TABLE_MESSAGE));
+    }
+    const ins = { left: 9.5, top: 16.25 };
+    expect(p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: ins }).ids).toEqual([s.t]);
+    expect(tableOf(d, s.t).cells.map((c) => c.inset)).toEqual(Array(9).fill(ins));
+    unchanged(d, () => p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: { ...ins } }));
+    const [manifest, ybin] = d.saveParts("2026-11-29T00:00:00Z", "0.1.0");
+    const back = f.loadParts(manifest, ybin);
+    expect(tableOf(back, s.t).cells.map((c) => c.inset)).toEqual(Array(9).fill(ins));
+    back.free();
+    d.undo();
+    expect(tableOf(d, s.t).cells).toEqual([]);
+    d.redo();
+    p3Look(d, s, [0, 0], [2, 2], { key: "inset", value: { left: 8, top: 8 } });
+    expect(tableOf(d, s.t).cells).toEqual([]);
     d.free();
   });
 
@@ -6291,6 +6321,145 @@ describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {
     expect(Object.hasOwn(shapeOf(d, r), "label")).toBe(false);
     d.undo();
     expect(shapeOf(d, r).label).toBe("Bonjour");
+    d.free();
+  });
+});
+
+// OH15 (DA-1, DA-2) : listes de noms du tableau, à parité, fausse liaison et vrai module.
+describe("contrôle de forme OH15 (SetNameLists)", () => {
+  it("OH15 : SetNameLists : listes à plat dans l'ordre de la liaison (ids, titres, comptes, noms)", () => {
+    const drift = { pages: ["p1"], ids: [], full: false, version: 1 };
+    const calls: unknown[][] = [];
+    const doc = { set_name_lists: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
+    const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
+    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    expect(() => d.apply({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice", "Bruno"] }, { id: "b", title: "", names: [] }] })).toThrow("Change invalide");
+    expect(calls).toEqual([[["a", "b"], ["Classe", ""], new Uint32Array([2, 0]), ["Alice", "Bruno"]]]);
+  });
+});
+
+const OH15_LISTS: readonly NameList[] = [
+  { id: "a", title: "Classe", names: ["Alice", "Bruno", "Chloé", "Lucas", "Lucas"] },
+  { id: "b", title: "CM2 B", names: ["Zoé", "Élodie 🙂"] },
+];
+
+describe.each(factories)("contrat OH15 (listes de noms) : $name", ({ f }) => {
+  it("OH15 : SetNameLists : une étape ; mêmes listes : aucune ; annuler les retire ; vide les retire", () => {
+    const d = f.blank();
+    expect(d.nameLists()).toEqual([]);
+    const v = d.version();
+    const c = d.apply({ type: "SetNameLists", lists: OH15_LISTS });
+    expect(c.version).toBe(v + 1);
+    expect(d.canUndo()).toBe(true);
+    expect(d.nameLists()).toEqual(OH15_LISTS);
+    unchanged(d, () => d.apply({ type: "SetNameLists", lists: OH15_LISTS }));
+    d.undo();
+    expect(d.nameLists()).toEqual([]);
+    d.redo();
+    expect(d.nameLists()).toEqual(OH15_LISTS);
+    d.apply({ type: "SetNameLists", lists: [] });
+    expect(d.nameLists()).toEqual([]);
+  });
+
+  it("OH15 : aller-retour save/load, doublons et accents gardés ; extract et saveFragment n'emportent rien", () => {
+    const d = f.blank();
+    d.apply({ type: "SetNameLists", lists: OH15_LISTS });
+    const back = f.load(d.save("2026-11-29T08:00:00.000Z", "0.0.0"));
+    expect(back.nameLists()).toEqual(OH15_LISTS);
+    const p = first(d);
+    const frag = d.extract(p, []);
+    expect(frag.nameLists()).toEqual([]);
+    expect(f.loadFragment(frag.saveFragment("2026-11-29T08:00:00.000Z", "0.0.0", "x")).nameLists()).toEqual([]);
+  });
+
+  it("OH15 : refus BadNames sans écriture, message sans nom ; 80 « é » acceptés, 81 refusés", () => {
+    const d = f.blank();
+    const bad: (readonly NameList[])[] = [
+      [{ id: "a", title: "", names: ["Zoé-secret", ""] }],
+      [{ id: "a", title: "", names: ["é".repeat(81)] }],
+      [{ id: "a", title: "", names: ["Zoé-secret\nX"] }],
+      [{ id: "a", title: "", names: Array.from({ length: 201 }, (_, i) => `N${i}`) }],
+      [{ id: "a", title: "t".repeat(61), names: ["Zoé-secret"] }],
+      [{ id: "a", title: "", names: ["Zoé-secret"] }, { id: "a", title: "", names: [] }],
+      [{ id: "", title: "", names: ["Zoé-secret"] }],
+      Array.from({ length: 21 }, (_, i) => ({ id: `l${i}`, title: "", names: [] })),
+    ];
+    unchanged(d, () => {
+      for (const lists of bad) {
+        const m = messageOf(() => d.apply({ type: "SetNameLists", lists }));
+        expect(m).toBe(BAD_NAMES_MESSAGE);
+        expect(m).not.toContain("Zoé");
+      }
+    });
+    d.apply({ type: "SetNameLists", lists: [{ id: "a", title: "t".repeat(60), names: ["é".repeat(80), " "] }] });
+    expect(d.nameLists()[0]!.names).toEqual(["é".repeat(80), " "]);
+  });
+});
+
+// OH15 : `json()` du faux cœur est commun au document, au fragment et à la grille ; les listes vont dans `save()` seul.
+// Le contrat ci-dessus passe aussi sous le mauvais patron (un fragment naît d'`extract`, sans liste) : ce test le
+// distingue, sur les octets mêmes.
+describe("faux cœur OH15 : listes dans save() seul", () => {
+  it("OH15 : saveFragment et saveGrid d'un document à listes n'écrivent ni la clé ni un nom", () => {
+    const d = fakeCore.blank();
+    d.apply({ type: "SetNameLists", lists: OH15_LISTS });
+    const text = (b: Uint8Array): string => new TextDecoder().decode(b);
+    expect(text(d.save("2026-11-29T08:00:00.000Z", "0.0.0"))).toContain("nameLists");
+    for (const b of [d.saveFragment("2026-11-29T08:00:00.000Z", "0.0.0", "x"), d.saveGrid("2026-11-29T08:00:00.000Z", "0.0.0", "x")]) {
+      expect(text(b)).not.toContain("nameLists");
+      expect(text(b)).not.toContain("Alice");
+    }
+  });
+});
+
+// OH67 (M1) : la marge `inset` suit l'insertion d'une ligne et la défusion, dans la même étape ; seulement `inset`.
+// Patron écarté : la page posant la marge après coup (`SetTableLook`, deux étapes) ou toutes les clés de la voisine.
+describe.each(c10bFactories)("contrat OH67 marge : $name", ({ f }) => {
+  const WRITER = { left: 9.35, top: 16.09 };
+  const looks = (t: TableData): string[] =>
+    t.cells
+      .map((x) => `${t.rows.findIndex((l) => l.id === x.row)}:${t.cols.findIndex((l) => l.id === x.col)}=${x.inset === undefined ? "-" : `${x.inset.left},${x.inset.top}`}/${x.ha ?? "-"}`)
+      .sort();
+  const inset = (d: CoreDocument, id: string, a: CellIds, b: CellIds, value: { left: number; top: number }): void => {
+    d.apply({ type: "SetTableLook", id, from: a, to: b, look: { key: "inset", value } });
+  };
+
+  it("InsertTableLine : la ligne neuve reprend, case par case, la marge de la voisine ; une étape ; ha non recopié", () => {
+    const d = f.blank();
+    const id = addTable(d, first(d), { cols: 2, rows: 2 });
+    const g = c10bIds(tableOf(d, id));
+    inset(d, id, c10bAt(g, 1, 0), c10bAt(g, 1, 1), WRITER);
+    d.apply({ type: "SetTableLook", id, from: c10bAt(g, 1, 0), to: c10bAt(g, 1, 0), look: { key: "ha", value: "center" } });
+    const before = tableOf(d, id).cells;
+    d.apply({ type: "InsertTableLine", id, axis: "row", at: 2 });
+    expect(looks(tableOf(d, id))).toEqual(["1:0=9.35,16.09/center", "1:1=9.35,16.09/-", "2:0=9.35,16.09/-", "2:1=9.35,16.09/-"]);
+    d.undo();
+    expect(tableOf(d, id).rows.length).toBe(2);
+    expect(tableOf(d, id).cells).toEqual(before);
+    d.apply({ type: "InsertTableLine", id, axis: "col", at: 0 });
+    expect(looks(tableOf(d, id))).toEqual(["1:0=9.35,16.09/-", "1:1=9.35,16.09/center", "1:2=9.35,16.09/-"]);
+    d.free();
+  });
+
+  it("SplitTableCell : les cases révélées reprennent la marge de l'ancre ; une étape ; sans marge, aucune case écrite", () => {
+    const d = f.blank();
+    const id = addTable(d, first(d), { cols: 2, rows: 2 });
+    const g = c10bIds(tableOf(d, id));
+    const a = c10bAt(g, 0, 0);
+    inset(d, id, a, a, WRITER);
+    d.apply({ type: "MergeTableCells", id, from: a, to: c10bAt(g, 1, 1) });
+    const merged = tableOf(d, id).cells;
+    d.apply({ type: "SplitTableCell", id, ...a });
+    expect(looks(tableOf(d, id))).toEqual(["0:0=9.35,16.09/-", "0:1=9.35,16.09/-", "1:0=9.35,16.09/-", "1:1=9.35,16.09/-"]);
+    d.undo();
+    expect(tableOf(d, id).cells).toEqual(merged);
+    const plain = addTable(d, first(d), { x: 4000, cols: 2, rows: 2 });
+    const h = c10bIds(tableOf(d, plain));
+    d.apply({ type: "MergeTableCells", id: plain, from: c10bAt(h, 0, 0), to: c10bAt(h, 1, 1) });
+    d.apply({ type: "SplitTableCell", id: plain, ...c10bAt(h, 0, 0) });
+    d.apply({ type: "InsertTableLine", id: plain, axis: "row", at: 2 });
+    d.apply({ type: "InsertTableLine", id: plain, axis: "col", at: 0 });
+    expect(tableOf(d, plain).cells).toEqual([]);
     d.free();
   });
 });

@@ -9,7 +9,7 @@
  * insertions et suppressions agissent sur la plage, sinon sur la zone de la cellule active. Cellule active et plage
  * tenues par ids, retirées par `prune` quand elles disparaissent (I1).
  */
-import type { CellIds, CellLook, Command, Matrix, TableAxis, TableData, TextSpan } from "../../core/api";
+import type { CellIds, CellInset, CellLook, Command, Matrix, TableAxis, TableData, TextSpan } from "../../core/api";
 import { TABLE_MAX_LINES } from "../../core/api";
 import { sameSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
@@ -23,6 +23,7 @@ import {
   cellGrips,
   cellHeight,
   cellInnerBox,
+  cellInset,
   cellLook,
   cellOf,
   cellRect,
@@ -107,6 +108,8 @@ interface Opened {
   /** Tableau et ligne à l'ouverture : la hauteur exigée se mesure sur les segments affichés (gras d'en-tête, `headerSpans`). */
   readonly table: TableData;
   readonly row: number;
+  /** OH67 (T13) : marge gauche et haute de la case à l'ouverture (`cellInset`), lue par la hauteur exigée. */
+  readonly inset: CellInset;
 }
 /** Appui sur une cellule (F14) : le relâché décide (ouvrir, ou rien après une plage). */
 interface Press {
@@ -375,7 +378,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
         row: o.ref.row,
         col: o.ref.col,
         content,
-        rowHeight: cellHeight(headerSpans(o.table, o.row, spans), o.size, o.colWidth, measure),
+        rowHeight: cellHeight(headerSpans(o.table, o.row, spans), o.size, o.colWidth, measure, o.inset),
         spans,
       });
     }
@@ -397,7 +400,7 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     const inner = cellInnerBox(at.table, at.cell);
     const { text, spans, fill } = cellContent(at.table, at.ref.row, at.ref.col);
     const frame = cellTextFrame(at.table, at.cell, richBoxHeight(layoutRich(shownSpans(at.table, at.cell), { size: at.table.size }, inner.w, measure)));
-    opened = { ref: at.ref, initial: text, initialSpans: spans, colWidth, size: at.table.size, table: at.table, row: at.cell.row };
+    opened = { ref: at.ref, initial: text, initialSpans: spans, colWidth, size: at.table.size, table: at.table, row: at.cell.row, inset: cellInset(at.table, at.cell) };
     gate.reset();
     editor.open(
       {

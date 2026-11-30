@@ -12,7 +12,9 @@ import { readBoardFile } from "./board-convert";
 import { BOARD_OP, encodeBoardList, type BoardListPage, type BoardPorts } from "./board-io";
 import { boardWarningsMessage, UBZ_NOT_ZIP_MESSAGE } from "./board-files";
 import { pdfFirstPagesMessage } from "./pdf-convert";
-import { exportBlocked, exportBoardDocument, exportFailedMessage, openBoardDocument, openFailedMessage, openPdfDocument } from "./open-export";
+import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
+import type { BoardObject } from "../platform/board-list";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, WORD_SCAN_MESSAGE, wordFallbackMessage } from "./open-export";
 
 const ID = "ab".repeat(32);
 const T1 = "2026-11-24T08:00:00.000Z";
@@ -135,6 +137,149 @@ describe("openPdfDocument (cli-partage, R2)", () => {
     const office = await openPdfDocument({ ...src, original: new Blob([new Uint8Array([80, 75, 3, 4])]) }, { ...pdfDeps(fakePdf({ pages: 1 })), editable }, "editable");
     expect([office.doc.page(office.doc.pageIds()[0]!)?.backdrop?.kind, extract.mock.calls.length]).toEqual(["pdf-page", 1]);
     for (const o of [page, mod, office]) o.doc.free();
+  });
+});
+
+describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17)", () => {
+  const DOCX = new Blob([new Uint8Array([80, 75, 3, 4])]);
+  const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  const TEXT: BoardObject = { kind: "text", m: [1, 0, 0, 1, 0, 0], x: 10, y: 10, boxWidth: 200, boxHeight: 50, size: 40, color: "#000000", spans: [{ text: "Titre", attrs: {} }] };
+  const IMAGE: BoardObject = { kind: "image", m: [1, 0, 0, 1, 0, 0], x: 10, y: 100, w: 1, h: 1, path: "images/p1-a.png" };
+  const part = (ops?: Float32Array) => {
+    const d = encodeBoardList([{ background: null, objects: [TEXT, IMAGE] }]);
+    return { index: 0, ops: ops ?? d.ops, texts: d.texts, images: [{ path: "images/p1-a.png", bytes: PNG_1PX }], fonts: [], visibleChars: 5, ms: 1 };
+  };
+  const editable = (extract: EditablePdfDeps["extract"]): EditablePdfDeps => ({ extract, installed: () => true, now: () => T1 });
+  const pages = (total = 1, ops?: Float32Array) => vi.fn(async (_b: Uint8Array) => ({ kind: "pages" as const, total, pages: [part(ops)] }));
+  const deps = (extract: EditablePdfDeps["extract"], pdf: PdfEngine = fakePdf({ pages: 1 })) => ({ ...pdfDeps(pdf), editable: editable(extract) });
+  const word = (name = "cours.docx") => ({ name, blob: new Blob([PDF_HEAD]), original: DOCX });
+  const backdrop = (r: { doc: CoreDocument }) => r.doc.page(r.doc.pageIds()[0]!)?.backdrop ?? null;
+
+  it("OH69 (D7) : isWordConverted et editableOffered : original et nom Word ; PDF déposé ; autre Office", () => {
+    expect([isWordConverted({ name: "cours.docx", original: DOCX }), isWordConverted({ name: "COURS.ODT", original: DOCX }), isWordConverted({ name: "cours.docx" }), isWordConverted({ name: "diapos.pptx", original: DOCX })]).toEqual([true, true, false, false]);
+    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, false, false]);
+  });
+  // Test qui distingue (D7) : la page (T9) pose la question par `editableOffered` ; `openPdfDocument` doit suivre ce même
+  // prédicat. Une condition recopiée (celle d'avant, `original === undefined`, ou une liste d'extensions à part) diverge
+  // sur au moins une ligne de la table.
+  it("OH69 (D7) : en « editable », openPdfDocument extrait si et seulement si editableOffered (un seul prédicat)", async () => {
+    const files = [{ name: "a.pdf", blob: new Blob([PDF_HEAD]) }, { name: "x.docx", blob: new Blob([PDF_HEAD]) }, { name: "a.pdf", blob: new Blob([PDF_HEAD]), original: DOCX }, word("cours.docx"), word("COURS.DOC"), word("Cours.Odt"), word("diapos.pptx"), word("notes.xlsx"), word("tableur.ods"), word("diapos.odp")];
+    const extracted: boolean[] = [];
+    for (const f of files) {
+      const extract = pages();
+      const r = await openPdfDocument(f, deps(extract), "editable");
+      extracted.push(extract.mock.calls.length > 0);
+      r.doc.free();
+    }
+    expect(extracted).toEqual(files.map((f) => editableOffered(f)));
+    expect(extracted).toEqual([true, true, false, true, true, true, false, false, false, false]);
+  });
+  it("OH69 (D7, D9, D17) : Word converti en « editable » : texte et image, aucun fond, onglet <racine>.roomboard, aucun original", async () => {
+    const extract = pages();
+    const r = await openPdfDocument(word("Cours d'été 2.docx"), deps(extract), "editable");
+    const p = r.doc.pageIds()[0]!;
+    expect([backdrop(r), r.doc.elementIdsOfKind(p, "text").length, r.doc.elementIdsOfKind(p, "image").length, r.tabName, r.notices, extract.mock.calls.length]).toEqual([null, 1, 1, "Cours d'été 2.roomboard", [], 1]);
+    expect(r.doc.citedAssets().some((a) => a.name === "Cours d'été 2.docx")).toBe(false);
+    r.doc.free();
+  });
+  it("OH69 (D2) : diapos.pptx converti en « editable » : mode page, original gardé, rien d'extrait", async () => {
+    const extract = pages();
+    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "editable");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, extract.mock.calls.length]).toEqual(["pdf-page", true, "diapos.roomboard", 0]);
+    r.doc.free();
+  });
+  it("OH69 (D8) : PDF nommé x.docx sans original, « editable » : lu comme un PDF déposé, onglet x.docx.roomboard", async () => {
+    const r = await openPdfDocument({ name: "x.docx", blob: new Blob([PDF_HEAD]) }, deps(pages()), "editable");
+    expect([backdrop(r), r.tabName, r.notices]).toEqual([null, "x.docx.roomboard", []]);
+    r.doc.free();
+  });
+  it("OH69 (D14) : extraction qui rejette : fond figé, original gardé, onglet cours.roomboard, avis du repli seul", async () => {
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument(word(), deps(extract), "editable");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [wordFallbackMessage("cours.docx")]]);
+    expect(wordFallbackMessage("cours.docx")).toBe("cours.docx : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.");
+    r.doc.free();
+  });
+  it("OH69 (D14) : contrôle refusé (liste invalide) : même repli", async () => {
+    const r = await openPdfDocument(word(), deps(pages(1, Float32Array.of(99))), "editable");
+    expect([backdrop(r)?.kind, r.notices]).toEqual(["pdf-page", [wordFallbackMessage("cours.docx")]]);
+    r.doc.free();
+  });
+  it("OH69 (D14) : le repli de la lecture passe sous busy, comme la lecture modifiable", async () => {
+    let depth = 0;
+    const seen: number[] = [];
+    const pdf: PdfEngine = {
+      open: async (): Promise<PdfFile> => {
+        seen.push(depth);
+        return { pageCount: 1, pageSize: async () => ({ w: 612, h: 792 }), renderTile: async () => ({}) as TileBitmap, destroy: () => {} };
+      },
+    };
+    const busy = async <T,>(run: () => Promise<T>): Promise<T> => {
+      depth++;
+      try {
+        return await run();
+      } finally {
+        depth--;
+      }
+    };
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument(word(), { ...pdfDeps(pdf), editable: { ...editable(extract), busy } }, "editable");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((d) => d > 0)).toBe(true);
+    r.doc.free();
+  });
+  it("OH69 (D14) : la cause de l'échec de la lecture modifiable reste en console, avec le nom du fichier", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument(word(), deps(extract), "editable");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain("cours.docx");
+    expect(String(warn.mock.calls[0]![0])).toContain("extraction cassée");
+    warn.mockRestore();
+    r.doc.free();
+  });
+  it("OH69 (D14) : repli dont readPdfFile échoue : son message tel quel, aucun avis de repli", async () => {
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    await expect(openPdfDocument(word(), deps(extract, fakePdf({ fail: "cassé" })), "editable")).rejects.toMatchObject({ message: "Ouverture impossible (cours.docx) : cassé" });
+  });
+  it("OH69 (D14) : PDF déposé dont l'extraction rejette : rejet de la lecture modifiable tel quel, aucun repli (OG99)", async () => {
+    const extract = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    await expect(openPdfDocument({ name: "a.pdf", blob: new Blob([PDF_HEAD]) }, deps(extract), "editable")).rejects.toMatchObject({ message: "Ouverture impossible (a.pdf) : extraction cassée" });
+  });
+  it("OH69 (D15) : document fait d'images : WORD_SCAN_MESSAGE à la place de PDF_SCAN_MESSAGE, fond figé, original gardé", async () => {
+    const extract = vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 }));
+    const r = await openPdfDocument(word(), deps(extract), "editable");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [WORD_SCAN_MESSAGE]]);
+    expect(WORD_SCAN_MESSAGE).toBe("Ce document est fait d'images : son texte ne peut pas devenir modifiable. Il est importé tel quel.");
+    r.doc.free();
+  });
+  it("OH69 (D15) : PDF déposé fait d'images : PDF_SCAN_MESSAGE inchangé (OG99)", async () => {
+    const extract = vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 }));
+    const r = await openPdfDocument({ name: "a.pdf", blob: new Blob([PDF_HEAD]) }, deps(extract), "editable");
+    expect(r.notices).toEqual([PDF_SCAN_MESSAGE]);
+    r.doc.free();
+  });
+  it("OH69 (D16) : 501 pages en Word modifiable : avis des 500 premières pages au nom du document", async () => {
+    const r = await openPdfDocument(word(), deps(pages(501)), "editable");
+    expect(r.notices).toEqual([pdfFirstPagesMessage("cours.docx", 501)]);
+    r.doc.free();
+  });
+  it("OH69 : Word converti sans mode, ou sans deps.editable : mode page, original gardé (C16)", async () => {
+    const a = await openPdfDocument(word(), deps(pages()));
+    const b = await openPdfDocument(word(), pdfDeps(fakePdf({ pages: 1 })), "editable");
+    expect([backdrop(a)?.kind, backdrop(b)?.kind, a.tabName]).toEqual(["pdf-page", "pdf-page", "cours.roomboard"]);
+    a.doc.free();
+    b.doc.free();
   });
 });
 

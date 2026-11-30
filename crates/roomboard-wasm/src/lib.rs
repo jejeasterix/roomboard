@@ -23,13 +23,14 @@ use roomboard_core::ink::points::to_flat;
 use roomboard_core::linear::{BindInput, LineInit, LinkDir};
 use roomboard_core::media::{LinkedAsset, MediaType};
 use roomboard_core::model3d::Model3dFormat;
+use roomboard_core::name_lists::NameListInput;
 use roomboard_core::query::Bounds;
 use roomboard_core::rich_text::{Script, SpanAttrs, SpanInput, TextAttr};
 use roomboard_core::shape::ShapeKind;
 use roomboard_core::style::StylePatch;
 use roomboard_core::table::TableAxis;
 use roomboard_core::table_links::LineSize;
-use roomboard_core::table_look::CellLook;
+use roomboard_core::table_look::{CellInset, CellLook};
 use wasm_bindgen::prelude::*;
 
 /// Version du cœur, pour vérifier que le module Wasm est chargé.
@@ -114,6 +115,33 @@ fn cell_of(
         (None, None, None) => Ok(None),
         _ => Err(CommandError::BadTable),
     }
+}
+
+/// OH15 (DA-2) : listes à plat (patron `set_grid`) : la liste `i` a `ids[i]`, `titles[i]` et les `counts[i]` noms pris à
+/// la suite dans `names` ; longueurs incohérentes ou somme qui déborde : `BadNames`.
+fn name_lists_input(
+    ids: Vec<String>,
+    titles: Vec<String>,
+    counts: &[u32],
+    names: Vec<String>,
+) -> Result<Vec<NameListInput>, CommandError> {
+    let total = counts
+        .iter()
+        .try_fold(0usize, |a, &c| a.checked_add(c as usize));
+    if ids.len() != titles.len() || ids.len() != counts.len() || total != Some(names.len()) {
+        return Err(CommandError::BadNames);
+    }
+    let mut rest = names.into_iter();
+    Ok(ids
+        .into_iter()
+        .zip(titles)
+        .zip(counts)
+        .map(|((id, title), &n)| NameListInput {
+            id,
+            title,
+            names: rest.by_ref().take(n as usize).collect(),
+        })
+        .collect())
 }
 
 /// OG11 : nombre venu de JS reçu en `f64` et vérifié avant conversion. Un paramètre `u8` ou `u32` serait tronqué par
@@ -1319,6 +1347,7 @@ impl Document {
         text: Option<String>,
         width: f64,
         labels: Vec<String>,
+        top: f64,
     ) -> Result<JsValue, JsError> {
         change_js(self.set_table_look_inner(
             id,
@@ -1328,6 +1357,7 @@ impl Document {
             text,
             width,
             labels,
+            top,
         ))
     }
 
@@ -1921,6 +1951,23 @@ impl Document {
     pub fn version(&self) -> f64 {
         self.core.version() as f64
     }
+
+    /// OH15 (DA-2) : remplace les listes de noms du tableau ; forme : `name_lists_input`.
+    pub fn set_name_lists(
+        &mut self,
+        ids: Vec<String>,
+        titles: Vec<String>,
+        counts: Vec<u32>,
+        names: Vec<String>,
+    ) -> Result<JsValue, JsError> {
+        let lists = name_lists_input(ids, titles, &counts, names).map_err(cmd_err)?;
+        change_js(self.set_name_lists_inner(lists))
+    }
+
+    /// OH15 : `[{ id, title, names }]`, dans l'ordre du document.
+    pub fn name_lists(&self) -> Result<JsValue, JsError> {
+        to_js(&self.core.name_lists())
+    }
 }
 
 impl Document {
@@ -2508,7 +2555,8 @@ impl Document {
         })
     }
 
-    /// Clé inconnue : `BadTable` (comme le faux cœur).
+    /// Clé inconnue : `BadTable` (comme le faux cœur). OH67 (T13) : `inset` posé quand `text` est présent (`width` =
+    /// gauche, `top` = haut), retiré sinon.
     #[allow(clippy::too_many_arguments)]
     pub fn set_table_look_inner(
         &mut self,
@@ -2519,6 +2567,7 @@ impl Document {
         text: Option<String>,
         width: f64,
         labels: Vec<String>,
+        top: f64,
     ) -> Result<Change, CommandError> {
         let look = match key {
             "ha" => CellLook::Ha(text),
@@ -2528,6 +2577,7 @@ impl Document {
             ),
             "open" => CellLook::Open(width != 0.0),
             "accept" => CellLook::Accept(labels),
+            "inset" => CellLook::Inset(text.map(|_| CellInset { left: width, top })),
             _ => return Err(CommandError::BadTable),
         };
         self.run(Command::SetTableLook {
@@ -2906,6 +2956,13 @@ impl Document {
             ..Default::default()
         }
     }
+
+    pub fn set_name_lists_inner(
+        &mut self,
+        lists: Vec<NameListInput>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetNameLists { lists })
+    }
 }
 
 impl Default for Document {
@@ -2949,6 +3006,45 @@ impl StrokeBuilder {
 mod tests {
     use super::*;
     use roomboard_core::rich_text::{SpanAttrs, SpanInput};
+
+    #[test]
+    fn name_lists_input_reads_counts_and_rejects_inconsistent_lengths() {
+        let v = name_lists_input(
+            vec!["a".into(), "b".into()],
+            vec!["Classe".into(), String::new()],
+            &[2, 0],
+            vec!["Alice".into(), "Bruno".into()],
+        )
+        .expect("listes");
+        assert_eq!(v[0].names, vec!["Alice", "Bruno"]);
+        assert!(v[1].names.is_empty());
+        assert_eq!(
+            name_lists_input(
+                vec!["a".into()],
+                vec![String::new()],
+                &[3],
+                vec!["A".into()]
+            ),
+            Err(CommandError::BadNames)
+        );
+        assert_eq!(
+            name_lists_input(vec!["a".into()], vec![], &[0], vec![]),
+            Err(CommandError::BadNames)
+        );
+    }
+
+    #[test]
+    fn set_name_lists_inner_round_trip() {
+        let mut d = Document::blank();
+        let lists = vec![NameListInput {
+            id: "a".into(),
+            title: "Classe".into(),
+            names: vec!["Alice".into()],
+        }];
+        let c = d.set_name_lists_inner(lists).expect("listes");
+        assert!(c.version > 0);
+        assert_eq!(d.core.name_lists()[0].names, vec!["Alice"]);
+    }
 
     // Constat C2-2 : un lien de case incomplet est refusé, jamais lu comme « aucun lien ».
     #[test]
@@ -4483,6 +4579,7 @@ mod tests {
             Some("center".into()),
             0.0,
             vec![],
+            0.0,
         )
         .expect("ha");
         assert_eq!(table_of(&d, &id).cells[0].ha.as_deref(), Some("center"));
@@ -4494,6 +4591,7 @@ mod tests {
             Some("#dc2626".into()),
             8.0,
             vec!["dashed".into()],
+            0.0,
         )
         .expect("border");
         assert_eq!(
@@ -4501,9 +4599,30 @@ mod tests {
             Some(("#dc2626".to_string(), 8.0, "dashed".to_string()))
         );
         assert_eq!(
-            d.set_table_look_inner(&id, [&r, &c], [&r, &c], "zz", None, 0.0, vec![]),
+            d.set_table_look_inner(&id, [&r, &c], [&r, &c], "zz", None, 0.0, vec![], 0.0),
             Err(CommandError::BadTable)
         );
+        d.set_table_look_inner(
+            &id,
+            [&r, &c],
+            [&r, &c],
+            "inset",
+            Some(String::new()),
+            9.5,
+            vec![],
+            16.0,
+        )
+        .expect("inset");
+        assert_eq!(
+            table_of(&d, &id).cells[0].inset,
+            Some(CellInset {
+                left: 9.5,
+                top: 16.0
+            })
+        );
+        d.set_table_look_inner(&id, [&r, &c], [&r, &c], "inset", None, 0.0, vec![], 0.0)
+            .expect("retire");
+        assert_eq!(table_of(&d, &id).cells[0].inset, None);
     }
 
     // personnalisation-3 (D18) : `ReorderTableLines` par `reorder_table_lines_inner` (`row` vrai = lignes).

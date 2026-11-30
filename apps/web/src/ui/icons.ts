@@ -240,6 +240,9 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // OH46 (#32) : calculatrice (Lucide 7981a0798a), les `line` en `path`.
   "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
+  // OH15 : le hasard. Lucide (7981a0798a) : dices, shuffle, recopiées telles quelles.
+  "dices": [["rect", { width: "12", height: "12", x: "2", y: "10", rx: "2", ry: "2" }], ["path", { d: "m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 14h.01" }], ["path", { d: "M15 6h.01" }], ["path", { d: "M18 9h.01" }]],
+  "shuffle": [["path", { d: "m18 14 4 4-4 4" }], ["path", { d: "m18 2 4 4-4 4" }], ["path", { d: "M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" }], ["path", { d: "M2 6h1.972a4 4 0 0 1 3.6 2.2" }], ["path", { d: "M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" }]],
 });
 
 /** Outil → icône (§ 2 bis). */
@@ -314,6 +317,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "table-shade": "droplet",
   "table-unshade": "droplet-off",
   "table-header": "rows-2",
+  dice: "dices",
+  "name-draw": "shuffle",
 });
 
 const own = (table: Readonly<Record<string, string>>, key: string | undefined): string | undefined =>

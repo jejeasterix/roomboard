@@ -175,6 +175,9 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   compass: { label: "Compas" },
   // OH46 (#21) : calculatrice, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
   calculator: { label: "Calculatrice" },
+  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe » de la boîte.
+  dice: { label: "Dés" },
+  "name-draw": { label: "Tirage au sort" },
 });
 
 /** Boutons de structure du tableau (C10a, DAC4 ; C10b, F15), dans l'ordre de la rangée contextuelle. */

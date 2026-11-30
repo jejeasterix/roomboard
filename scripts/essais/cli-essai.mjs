@@ -358,6 +358,22 @@ try {
     verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));
   }
 
+  // ---- OH67 (D24) : --pdf editable : tableaux à grille nette en tableaux ; page douteuse gardée en traits et boîtes ----
+  {
+    const { pdfTableaux } = await import("./fabriques/pdf.mjs");
+    const tabPdf = join(dir, "tableaux.pdf");
+    writeFileSync(tabPdf, await pdfTableaux(pdfLib));
+    const st = cli(["state", tabPdf, "--pdf", "editable"]);
+    const tables = (i) => (st.lignes[0]?.pages?.[i]?.elements ?? []).filter((e) => e.kind === "table");
+    const t = tables(0)[0]?.table;
+    verifie("OH67 : state tableaux.pdf --pdf editable : page 1 = un tableau 4 × 5 qui contient « Gaz », pages 2 et 4 sans tableau", st.code === 0 && tables(0).length === 1 && t.cols.length === 4 && t.rows.length === 5 && t.cells.some((c) => c.text === "Gaz") && tables(1).length === 0 && tables(3).length === 0, st.brut.slice(0, 400));
+    const dpdf = join(dir, "diapos-oh67.pdf");
+    writeFileSync(dpdf, await pdfDiapos(pdfLib, solidPng(200, 150, [40, 120, 200])));
+    const sd = cli(["state", dpdf, "--pdf", "editable"]);
+    const p4 = sd.lignes[0]?.pages?.[3]?.elements ?? [];
+    verifie("OH67 : diapos p. 4 (texte à 12 pt du bord) : 8 traits gardés, aucun tableau", sd.code === 0 && p4.every((e) => e.kind !== "table") && p4.filter((e) => e.kind === "shape" && e.shape.shape === "line").length === 8, sd.brut.slice(0, 400));
+  }
+
   // ---- OG91 (D30, S5) : interligne, espace après et justifié par SetStyle ; paragraphe justifié importé (repli de la CLI) ----
   {
     const ts = join(dir, "texte-og91.roomboard");
@@ -503,6 +519,13 @@ try {
     verifie("S1 : convert cours.docx cours.pdf : %PDF-", cdo.code === 0 && readFileSync(cp).subarray(0, 5).toString("latin1") === "%PDF-", cdo.brut);
     const idx = cli(["import", b4, join(FIXO, "cours.docx")], undefined, envOffice);
     verifie("S1 : import cours.docx : ouvert", idx.code === 0 && JSON.stringify(idx.lignes[0]?.opened) === JSON.stringify(["cours.docx"]), idx.brut);
+    // OH69 (D23) : --pdf editable sur un document Word converti : éléments modifiables, aucun fond, aucun original.
+    const ce = join(dir, "cours-modifiable.roomboard");
+    const cde = cli(["convert", join(FIXO, "cours.docx"), ce, "--pdf", "editable"], undefined, envOffice);
+    verifie("OH69 : convert cours.docx --pdf editable : code 0", cde.code === 0, cde.brut);
+    const ee = etat(ce);
+    verifie("OH69 : aucun fond pdf-page, un texte « RoomBoard cours »", ee.pages.every((p) => p.page.backdrop === null) && ee.pages.some((p) => p.elements.some((x) => x.kind === "text" && String(x.text.content).includes("RoomBoard cours"))), JSON.stringify(ee.pages.map((p) => p.elements.map((x) => x.kind))));
+    verifie("OH69 : aucun original cours.docx en asset (mode modifiable, D9)", !ee.assets.some((x) => x.name === "cours.docx"), JSON.stringify(ee.assets));
     const ixl = cli(["import", b4, XLSX], undefined, envOffice);
     verifie("S1 : import valeurs.xlsx : tableau en valeurs (D58)", ixl.code === 0 && ixl.lignes[0]?.inserted.includes("valeurs.xlsx"), ixl.brut);
     const conv = join(cache, "roomboard-office", "conversions");
@@ -956,6 +979,23 @@ try {
       `${neuf.brut} ${JSON.stringify(relu)} ${ex.brut}`,
     );
     console.log("ok — OG73 (L4) : SetGrid avec axes, relu, export .pdf");
+  }
+  // OH15 (#24) : SetNameLists, state compte sans nommer, --names nomme, refus BadNames (code 1), ligne sans lists (code 2).
+  {
+    const f = join(dir, "hasard.roomboard");
+    const lists = [{ id: "a", title: "Classe", names: ["Alice", "Bruno", "Chloé", "David"] }];
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "SetNameLists", lists }));
+    const st = etat(f);
+    const nommes = cli(["state", f, "--names"]);
+    const refus = cli(["run", f, "--ops", "-"], lignesOps({ type: "SetNameLists", lists: [{ id: "a", title: "", names: [""] }] }));
+    const usage = cli(["run", f, "--ops", "-"], lignesOps({ type: "SetNameLists" }));
+    verifie(
+      "OH15 : SetNameLists, state, --names, refus",
+      neuf.code === 0 && st.schema === "roomboard-cli/1" && JSON.stringify(st.nameLists) === JSON.stringify([{ id: "a", title: "Classe", count: 4 }])
+        && !JSON.stringify(st).includes("Alice") && nommes.code === 0 && JSON.stringify(nommes.lignes[0]?.nameLists?.[0]?.names) === JSON.stringify(lists[0].names)
+        && refus.code === 1 && !refus.brut.includes("Alice") && usage.code === 2 && etat(f).nameLists[0].count === 4,
+      `${neuf.brut} ${refus.code} ${usage.code}`,
+    );
   }
   console.log("CLI : OK");
 } catch (e) {

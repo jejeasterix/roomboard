@@ -417,7 +417,8 @@ pub fn save_resource_parts(
         serde_json::to_vec_pretty(&manifest).map_err(|e| FormatError::Corrupt(e.to_string()))?;
     Ok(Parts {
         manifest: json,
-        ybin: doc.encode_v1(),
+        // OH15 (DA-1) : jamais les listes de noms ; le document entier les garde (`save_parts`).
+        ybin: doc.encode_v1_without_name_lists(),
     })
 }
 
@@ -1093,5 +1094,113 @@ mod tests {
     fn limits_are_one_and_256_mib() {
         assert_eq!(MAX_MANIFEST_BYTES, 1_048_576);
         assert_eq!(MAX_DOCUMENT_BYTES, 268_435_456);
+    }
+
+    fn has(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+
+    /// `doc` avec une liste de noms « Alice » (OH15).
+    fn with_names(mut d: Document) -> Document {
+        d.cmd_set_name_lists(&[crate::name_lists::NameListInput {
+            id: "l1".into(),
+            title: "Classe".into(),
+            names: vec!["Alice".into()],
+        }])
+        .expect("listes");
+        d
+    }
+
+    /// OH15 (DA-1) : distingue « `meta.nameLists` effacée d'une copie » (la clé reste en pierre tombale) et « octets du
+    /// ZIP fouillés » (entrée deflate, rien n'y est lisible) : on fouille le `document.ybin` en clair, témoin `save_parts`.
+    #[test]
+    fn resources_never_carry_name_lists() {
+        let key = crate::name_lists::NAME_LISTS_KEY.as_bytes();
+        let frag = with_names(one_rect());
+        let grid = with_names(Document::blank());
+        let doc = save_parts(&frag, &meta()).expect("document");
+        assert!(
+            has(&doc.ybin, key) && has(&doc.ybin, b"Alice"),
+            "témoin : le document garde ses listes"
+        );
+        let frag_file = save_fragment(&frag, &meta(), "Sélection").expect("fragment");
+        let grid_file = save_resource(&grid, &meta(), KIND_GRID, "Grille").expect("grille");
+        let all = [
+            save_fragment_parts(&frag, &meta(), "Sélection").expect("fragment"),
+            open(&frag_file).expect("open").parts,
+            save_resource_parts(&grid, &meta(), KIND_GRID, "Grille").expect("grille"),
+            open(&grid_file).expect("open").parts,
+        ];
+        for (i, p) in all.iter().enumerate() {
+            for needle in [key, b"Alice".as_slice()] {
+                assert!(
+                    !has(&p.ybin, needle) && !has(&p.manifest, needle),
+                    "ressource {i} : listes écrites"
+                );
+            }
+        }
+        assert_eq!(frag.name_lists().len(), 1, "source intacte");
+        let bytes = save_fragment(&frag, &meta(), "x").expect("fragment");
+        assert!(
+            bytes == save_fragment(&frag, &meta(), "x").expect("fragment"),
+            "octets stables"
+        );
+        let (back, _) = load_fragment(&bytes).expect("relu");
+        let page = |d: &Document| d.element_ids(&d.page_ids()[0]);
+        assert_eq!(page(&back), page(&frag), "éléments gardés");
+        assert!(back.name_lists().is_empty());
+        let bytes = save_resource(&grid, &meta(), KIND_GRID, "g").expect("grille");
+        let (g, _) = load_resource(&bytes, KIND_GRID).expect("relue");
+        assert_eq!(g.page_ids().len(), 1);
+        // Annuler et vider : la clé n'est plus vivante, mais l'état encodé garde l'élément supprimé et ses noms.
+        let set = |d: &mut Document, names: Vec<String>| {
+            let lists = if names.is_empty() {
+                vec![]
+            } else {
+                vec![crate::name_lists::NameListInput {
+                    id: "l1".into(),
+                    title: "Classe".into(),
+                    names,
+                }]
+            };
+            d.apply(crate::commands::Command::SetNameLists { lists })
+                .expect("listes");
+        };
+        let mut undone = Document::blank();
+        set(&mut undone, vec!["Alice".into()]);
+        assert!(undone.undo(), "annuler");
+        let mut emptied = Document::blank();
+        set(&mut emptied, vec!["Alice".into()]);
+        set(&mut emptied, vec![]);
+        for (label, d) in [("annuler", &undone), ("vider", &emptied)] {
+            assert!(d.name_lists().is_empty(), "{label} : aucune liste vue");
+            assert!(
+                has(&d.encode_v1(), b"Alice"),
+                "{label} : témoin, l'état complet garde les noms supprimés"
+            );
+            let parts = [
+                save_fragment_parts(d, &meta(), "Sélection").expect("fragment"),
+                save_resource_parts(d, &meta(), KIND_GRID, "Grille").expect("grille"),
+            ];
+            for (i, p) in parts.iter().enumerate() {
+                for needle in [key, b"Alice".as_slice()] {
+                    assert!(
+                        !has(&p.ybin, needle) && !has(&p.manifest, needle),
+                        "{label}, ressource {i} : listes écrites"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Sans liste, une ressource garde ses octets (D25) : `document.ybin` = état complet.
+    #[test]
+    fn resource_without_name_lists_keeps_its_bytes() {
+        let d = one_rect();
+        let p = save_fragment_parts(&d, &meta(), "x").expect("fragment");
+        assert!(p.ybin == d.encode_v1());
+        let b = Document::blank();
+        let g = save_resource_parts(&b, &meta(), KIND_GRID, "g").expect("grille");
+        assert!(g.ybin == b.encode_v1());
     }
 }

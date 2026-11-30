@@ -263,7 +263,10 @@ export type Command =
    *  son groupe extérieur ; ids = éléments écrits, triés. */
   | { readonly type: "Group"; readonly ids: readonly string[] }
   /** C3 (Z1) : retire le niveau extérieur des ids groupés ; aucun : aucune étape. */
-  | { readonly type: "Ungroup"; readonly ids: readonly string[] };
+  | { readonly type: "Ungroup"; readonly ids: readonly string[] }
+  /** OH15 (DA-2) : listes de noms du tableau (`meta.nameLists`), remplacées en bloc ; une étape ; mêmes listes : aucune
+   *  (D38) ; refus sans écriture : `BAD_NAMES_MESSAGE`. */
+  | { readonly type: "SetNameLists"; readonly lists: readonly NameList[] };
 
 export interface LineBinding { readonly id: string; readonly fx: number; readonly fy: number }
 /** OG12 (DA-1, DA-2) : `points` = points intérieurs locaux à plat (absent : segment du socle) ; `start`, `end` : liaisons
@@ -374,7 +377,11 @@ export interface TableCell {
   readonly border?: TableBorder;
   /** personnalisation-3 (DS3) : case ombrée ouverte ; absent : fermée (Ombrer et Désombrer referment). */
   readonly open?: true;
+  /** OH67 (T13) : marge gauche et haute du texte (unités de page) ; absente : TABLE_PADDING des deux côtés. */
+  readonly inset?: CellInset;
 }
+/** OH67 (T13) : marge gauche et haute du texte d'une case, 0 à 64 ; droite et bas restent TABLE_PADDING. */
+export interface CellInset { readonly left: number; readonly top: number }
 export type HAlign = "left" | "center" | "right";
 export type VAlign = "top" | "middle" | "bottom";
 export type BorderStyle = "solid" | "dashed" | "dotted" | "none";
@@ -386,7 +393,8 @@ export type CellLook =
   | { readonly key: "va"; readonly value: VAlign }
   | { readonly key: "border"; readonly value: TableBorder | null }
   | { readonly key: "open"; readonly value: boolean }
-  | { readonly key: "accept"; readonly value: readonly string[] };
+  | { readonly key: "accept"; readonly value: readonly string[] }
+  | { readonly key: "inset"; readonly value: CellInset | null };
 /** C1 (DS1) : forme d'un `CellLook`, types seulement (clé connue, valeur du type de sa clé ; domaines non vérifiés).
  *  Seul contrôle de forme : l'adaptateur Wasm le fait avant l'appel (le cœur lit des types primitifs, les domaines restent
  *  à `check` de `table_look.rs`) ; la fausse liaison y ajoute ces domaines (`checkedLook`). */
@@ -403,6 +411,8 @@ export function isCellLookShape(l: unknown): l is CellLook {
       return typeof v === "boolean";
     case "accept":
       return Array.isArray(v) && v.every((x) => typeof x === "string");
+    case "inset":
+      return v === null || (typeof v === "object" && typeof (v as { left?: unknown }).left === "number" && typeof (v as { top?: unknown }).top === "number");
     default:
       return false;
   }
@@ -561,6 +571,8 @@ export interface CoreDocument {
   /** C4 (D2) : `.rbitem` de grille (une page, sans élément) sans asset. */
   saveGrid(now: string, appVersion: string, name: string): Uint8Array;
   saveGridParts(now: string, appVersion: string, name: string): readonly [Uint8Array, Uint8Array];
+  /** OH15 (DA-2) : listes de noms du tableau, dans l'ordre du document ; aucune : []. */
+  nameLists(): readonly NameList[];
 }
 
 export interface CoreFactory {
@@ -731,3 +743,14 @@ export interface GridLines {
    *  absent : rien de sauté. */
   readonly skipped?: readonly number[];
 }
+
+/** OH15 (DA-1) : liste de noms du tableau (`meta.nameLists`) ; noms dans l'ordre, doublons gardés. Données d'élèves :
+ *  jamais dans un message, un attribut `data-*` ou un journal. */
+export interface NameList { readonly id: string; readonly title: string; readonly names: readonly string[] }
+export const MAX_NAME_LISTS = 20;
+export const MAX_NAMES = 200;
+/** En points de code (`[...s].length`, comme `chars().count()` du cœur). */
+export const MAX_NAME_CHARS = 80;
+export const MAX_LIST_TITLE_CHARS = 60;
+export const BAD_NAMES_MESSAGE =
+  "listes de noms invalides (au plus 20 listes de 200 noms, noms non vides d'au plus 80 caractères sans saut de ligne, titres d'au plus 60 caractères, ids non vides et distincts)";

@@ -31,6 +31,7 @@ import type {
   TextSpan,
 } from "./api";
 import type { BindHit, BorderStyle, LineBinding } from "./api";
+import type { NameList } from "./api";
 import { isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
 import { toLook, type Look } from "./look";
 import { isAssetId } from "./asset-store";
@@ -167,7 +168,7 @@ export function toTable(v: unknown): TableData {
     }),
     cells: cells.map((c: unknown) => {
       if (!isRecord(c)) throw new Error(ELEMENT);
-      const { row, col, text, fill, shade, spans, bg, ha, va, border, open } = c;
+      const { row, col, text, fill, shade, spans, bg, ha, va, border, open, inset } = c;
       if (typeof row !== "string" || typeof col !== "string" || typeof text !== "string") throw new Error(ELEMENT);
       const asset = optString(bg);
       // personnalisation-3 (suite OG32, DS1) : valeurs écrites seulement ; défaut, null ou `open: false` : clé absente.
@@ -178,6 +179,8 @@ export function toTable(v: unknown): TableData {
           ? { border: [border[0], border[1], border[2] as BorderStyle] as const }
           : {}),
         ...(open === true ? { open: true as const } : {}),
+        // OH67 (T13) : `{ left, top }` finis (`read_inset` du cœur) ; toute autre forme : absente.
+        ...(isRecord(inset) && Number.isFinite(inset["left"]) && Number.isFinite(inset["top"]) ? { inset: { left: inset["left"] as number, top: inset["top"] as number } } : {}),
       };
       return { row, col, text, fill: optString(fill), shade: optString(shade), spans: toSpans(spans, text), ...(asset === null ? {} : { bg: asset }), ...look };
     }),
@@ -630,6 +633,10 @@ class WasmCoreDocument implements CoreDocument {
       case "Delete": return toChange(this.d.delete([...cmd.ids]));
       case "Group": return toChange(this.d.group([...cmd.ids]));
       case "Ungroup": return toChange(this.d.ungroup([...cmd.ids]));
+      case "SetNameLists": {
+        const ls = cmd.lists;
+        return toChange(this.d.set_name_lists(ls.map((l) => l.id), ls.map((l) => l.title), new Uint32Array(ls.map((l) => l.names.length)), ls.flatMap((l) => [...l.names])));
+      }
       case "AddShape": {
         const l = cmd.look;
         return toChange(
@@ -798,10 +805,12 @@ class WasmCoreDocument implements CoreDocument {
         // (retrait, case ouverte) ou Wasm levait une erreur brute ; les domaines restent au cœur (`check`, BadTable).
         const l: unknown = cmd.look;
         if (!isCellLookShape(l)) throw new Error(TABLE_MESSAGE);
-        const text = l.key === "ha" || l.key === "va" ? l.value : l.key === "border" ? l.value?.[0] : undefined;
-        const width = l.key === "border" ? (l.value?.[1] ?? 0) : l.key === "open" ? (l.value ? 1 : 0) : 0;
+        // OH67 (T13) : `inset` posé quand `text` est présent (`width` = gauche, dernier argument = haut), retiré sinon.
+        const text = l.key === "ha" || l.key === "va" ? l.value : l.key === "border" ? l.value?.[0] : l.key === "inset" ? (l.value === null ? undefined : "") : undefined;
+        const width = l.key === "border" ? (l.value?.[1] ?? 0) : l.key === "open" ? (l.value ? 1 : 0) : l.key === "inset" ? (l.value?.left ?? 0) : 0;
         const labels = l.key === "border" ? (l.value === null ? [] : [l.value[2]]) : l.key === "accept" ? [...l.value] : [];
-        return toChange(this.d.set_table_look(cmd.id, cmd.from.row, cmd.from.col, cmd.to.row, cmd.to.col, l.key, text, width, labels));
+        const top = l.key === "inset" ? (l.value?.top ?? 0) : 0;
+        return toChange(this.d.set_table_look(cmd.id, cmd.from.row, cmd.from.col, cmd.to.row, cmd.to.col, l.key, text, width, labels, top));
       }
       case "ReorderTableLines":
         return toChange(this.d.reorder_table_lines(cmd.id, cmd.axis === "row", [...cmd.order]));
@@ -893,6 +902,17 @@ class WasmCoreDocument implements CoreDocument {
   saveGrid(now: string, appVersion: string, name: string): Uint8Array { return this.d.save_grid(now, appVersion, name); }
   saveGridParts(now: string, appVersion: string, name: string): readonly [Uint8Array, Uint8Array] {
     return takeParts(this.d.save_grid_parts(now, appVersion, name));
+  }
+  nameLists(): readonly NameList[] {
+    const v: unknown = this.d.name_lists();
+    if (!Array.isArray(v)) throw new Error("NameList invalide");
+    return v.map((x: unknown) => {
+      const names = isRecord(x) ? x["names"] : undefined;
+      if (!isRecord(x) || typeof x["id"] !== "string" || typeof x["title"] !== "string" || !Array.isArray(names) || !names.every((n: unknown) => typeof n === "string")) {
+        throw new Error("NameList invalide");
+      }
+      return { id: x["id"], title: x["title"], names: names as string[] };
+    });
   }
 
   newStrokeBuilder(style: StrokeStyle, constant = false): StrokeBuilderApi {

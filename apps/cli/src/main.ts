@@ -10,13 +10,13 @@
  * cli-lot2 (D23) : toute écriture de document vise un `.roomboard`, contrôlé avant tout chargement par `documentTarget`.
  * cli-lot3 : `.pdf` lu (`state`, `run`, `import`, source de `convert`) et écrit (`export`, `convert`, D41).
  * cli-lot4 (D59, D72) : un fichier Office (`state`, `run`, source de `convert`) est converti par `roomboard-office`.
- * OG99 (D30) : `--pdf editable | page` sur `state`, `import` et `convert` (défaut `page`).
+ * OG99 (D30) : `--pdf editable | page` sur `state`, `import` et `convert` (défaut `page`) ; OH69 (D23) : aussi pour un document Word converti.
  * personnalisation-1b (Q32) : `backgrounds` liste et cherche les fonds du pack ; opération `background` dans `run` et `apply`.
  */
 import { isPdfImportMode, type PdfImportMode } from "../../web/src/app/pdf-mode";
 import { APP_VERSION } from "../../web/src/platform/controller";
 import { isSheetName } from "../../web/src/platform/import";
-import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
+import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
 import { flagStr, parseArgs, type ParsedArgs } from "./args";
 import { listBackgrounds } from "./backgrounds";
 import { asCliError, CLI_VERSION, CliError, SCHEMA, usage, type CliIO } from "./contract";
@@ -35,16 +35,19 @@ type Handler = (args: readonly string[], io: CliIO) => Promise<number>;
 /** Extensions converties par roomboard-office (`.xlsx`, `.xlsm` : lecteur `sheet`, D58), pour l'usage de `state`. */
 const CONVERTED_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`)).join(" ");
 
+/** OG99 (D30), OH69 (D23) : `--pdf editable | page` vaut pour un PDF et pour un document Word converti (défaut `page`). */
+const PDF_FLAG = `[--pdf editable | page (PDF, ${WORD_EXTENSIONS.join(" ")})]`;
+
 const USAGE = {
   version: "version",
   formats: "formats",
   new: "new <sortie.roomboard> [--replace]",
-  state: `state <fichier.roomboard | fichier.rbitem | fichier.pdf | fichier Office ${CONVERTED_OFFICE} | tableau .iwb .ubz .notebook .olf .flipchart> [--page <id>] [--points] [--pdf editable | page]`,
+  state: `state <fichier.roomboard | fichier.rbitem | fichier.pdf | fichier Office ${CONVERTED_OFFICE} | tableau .iwb .ubz .notebook .olf .flipchart> [--page <id>] [--points] [--names] ${PDF_FLAG}`,
   run: "run <fichier.roomboard | --new> [--ops <fichier.jsonl> | -] [--save] [--out <fichier>]",
   apply: "apply <fichier.roomboard> '<opération JSON>' [--out <fichier>]",
-  import: "import <fichier.roomboard> <source>… [--page <id>] [--at x,y] [--out <fichier>] [--pdf editable | page]",
+  import: `import <fichier.roomboard> <source>… [--page <id>] [--at x,y] [--out <fichier>] ${PDF_FLAG}`,
   export: "export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>]",
-  convert: "convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> [--pdf editable | page]",
+  convert: `convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> ${PDF_FLAG}`,
   library: "library list <dossier> [--folder <f>] | library import <dossier> <paquet.rbpack> | library export <dossier> <sortie.rbpack> [--folder <f>]",
   backgrounds: "backgrounds [--search <texte>] [--section colors | lines | lessons | images]",
 } as const;
@@ -143,14 +146,14 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     return 0;
   },
   state: async (args, io) => {
-    const p = parseArgs(args, { "--page": "value", "--points": "bool", "--pdf": "value" });
+    const p = parseArgs(args, { "--page": "value", "--points": "bool", "--names": "bool", "--pdf": "value" });
     const file = p.positional[0];
     if (file === undefined || p.positional.length !== 1) throw usage(USAGE.state);
     const pdfMode = pdfModeOf(p);
     const session = await nodeSession(io, { pdfMode });
     const read = await session.readDoc(file, extOf(file) === ".rbitem" ? "fragment" : "document");
     const notices = session.deps.notices; // avis de lecture d'un tableau (vidéo, TIFF…)
-    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points") }), ...(notices.length > 0 ? { notices } : {}) }));
+    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points"), names: p.flags.has("--names") }), ...(notices.length > 0 ? { notices } : {}) }));
     return 0;
   },
   run: async (args, io) => {

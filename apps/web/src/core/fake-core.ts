@@ -79,7 +79,8 @@ import type {
   TextSpan,
   FillData,
 } from "./api";
-import type { BindHit, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
+import type { BindHit, CellInset, CellLook, LineBinding, LinkDir, ShapeKind } from "./api";
+import { BAD_NAMES_MESSAGE, MAX_LIST_TITLE_CHARS, MAX_NAME_CHARS, MAX_NAME_LISTS, MAX_NAMES, type NameList } from "./api";
 import {
   BAD_GROUP_MESSAGE,
   BAD_MEDIA_MESSAGE,
@@ -202,6 +203,8 @@ interface FakeCell {
   readonly va?: "middle" | "bottom";
   readonly border?: TableBorder;
   readonly open?: true;
+  /** OH67 (T13) : marge gauche et haute ; absente : la marge par défaut (jamais écrite). */
+  readonly inset?: CellInset;
 }
 /** Tableau (C10a) : objets repris tels quels d'une étape à l'autre, sauf ceux qu'une commande change. */
 interface FakeTable {
@@ -228,7 +231,7 @@ interface FakePage {
 }
 /** `assets` : valeurs brutes (K3) ; lues avec défauts champ par champ (K4). */
 /** `pageGrid` : grille des pages neuves (`meta.grid` du cœur, OG72, G10), reprise par `AddPage`. */
-interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null }
+interface State { readonly pages: FakePage[]; readonly assets: Map<string, unknown>; pageGrid?: GridView | null; nameLists?: readonly NameList[] }
 /** OH62 : grille `g` (échelle `from`, unités par mm) à l'échelle `to` : pas et origines multipliés ; même échelle : telle
  *  quelle. Même règle que `scaled` du cœur (page_look.rs). */
 function scaledGrid(g: GridView | null, from: number, to: number): GridView | null {
@@ -449,6 +452,7 @@ const clone = (s: State): State => ({
   pages: s.pages.map((p) => ({ ...p, elements: [...p.elements] })),
   assets: new Map(s.assets),
   ...(s.pageGrid === undefined ? {} : { pageGrid: s.pageGrid }),
+  ...(s.nameLists === undefined ? {} : { nameLists: s.nameLists }),
 });
 /** Chemin lisible : tableau non vide de chaînes ; sinon retiré (PC6). */
 const readGroup = (v: unknown): readonly string[] | undefined =>
@@ -537,6 +541,33 @@ const LOOK_STYLES: readonly string[] = ["solid", "dashed", "dotted", "none"];
 const MAX_BORDER_WIDTH = 32;
 const MAX_ACCEPT = 64;
 const MAX_LABEL_CHARS = 200;
+/** OH67 (T13), comme `INSET_DEFAULT` et `MAX_INSET` du cœur (`table_look.rs`). */
+const INSET_DEFAULT = 8;
+const MAX_INSET = 64;
+const insetOk = (v: unknown): v is CellInset =>
+  typeof v === "object" && v !== null && [(v as CellInset).left, (v as CellInset).top].every((x) => typeof x === "number" && x >= 0 && x <= MAX_INSET);
+/** Valeur écrite de `inset` (`norm_inset` du cœur) : la marge par défaut ne s'écrit pas. */
+const normInset = (v: CellInset | null): CellInset | undefined => (v === null || (v.left === INSET_DEFAULT && v.top === INSET_DEFAULT) ? undefined : v);
+/** OH67 (M1), comme `line_insets` du cœur (`table.rs`) : cases de la ligne (colonne) `line` insérée au rang `at`, case
+ *  par case la marge de la voisine `at - 1` (0 en tête), celle dont la taille est copiée ; voisine couverte : la marge de
+ *  son ancre ; case neuve couverte par une zone qui grandit (F5) : rien ; aucune marge : `t.cells` tel quel. */
+function lineInsets(t: FakeTable, axis: TableAxis, at: number, line: string): FakeTable["cells"] {
+  const merges = mergesOf(t);
+  const near = Math.max(0, at - 1);
+  const across: readonly { readonly id: string }[] = axis === "row" ? t.cols : t.rows;
+  let cells: Map<string, FakeCell> | null = null;
+  for (const [k, other] of across.entries()) {
+    const [r, c] = axis === "row" ? [near, k] : [k, near];
+    const covered = merges.some((m) => (axis === "row" ? m.r0 < at && at <= m.r1 && m.c0 <= k && k <= m.c1 : m.c0 < at && at <= m.c1 && m.r0 <= k && k <= m.r1));
+    if (covered) continue;
+    const z = merges.find((m) => contains(m, r, c));
+    const inset = normInset(t.cells.get(keyAt(t, z?.r0 ?? r, z?.c0 ?? c))?.inset ?? null);
+    if (inset === undefined) continue;
+    cells ??= new Map(t.cells);
+    cells.set(axis === "row" ? cellKey(line, other.id) : cellKey(other.id, line), { ...EMPTY_CELL, inset });
+  }
+  return cells ?? t.cells;
+}
 /** DS1, comme `check` du cœur (`table_look.rs`) : la valeur admise, sinon null (refus avant la recherche du tableau). La
  *  forme (types) est celle de l'adaptateur Wasm (`isCellLookShape`, C1) ; s'y ajoutent les domaines du cœur. */
 function checkedLook(l: unknown): CellLook | null {
@@ -546,6 +577,7 @@ function checkedLook(l: unknown): CellLook | null {
     : l.key === "va" ? LOOK_VA.includes(l.value)
     : l.key === "border" ? l.value === null || (validColor(l.value[0]) && finitePositive(l.value[1]) && l.value[1] <= MAX_BORDER_WIDTH && LOOK_STYLES.includes(l.value[2]))
     : l.key === "open" ? true
+    : l.key === "inset" ? l.value === null || insetOk(l.value)
     : l.value.length <= MAX_ACCEPT && l.value.every((x) => x.trim() !== "" && [...x].length <= MAX_LABEL_CHARS);
   return ok ? l : null;
 }
@@ -568,6 +600,12 @@ function lookCell(cell: FakeCell | undefined, look: Exclude<CellLook, { key: "ac
     const { va: _v, ...rest } = base;
     return v === undefined ? rest : { ...rest, va: v };
   }
+  if (look.key === "inset") {
+    const v = normInset(look.value);
+    if (base.inset?.left === v?.left && base.inset?.top === v?.top) return cell;
+    const { inset: _i, ...rest } = base;
+    return v === undefined ? rest : { ...rest, inset: { left: v.left, top: v.top } };
+  }
   if (look.key === "border") {
     const v = look.value ?? undefined;
     if (sameBorder(base.border, v)) return cell;
@@ -586,13 +624,14 @@ function tableView(t: FakeTable): TableData {
   for (const r of t.rows) {
     for (const c of t.cols) {
       const cell = t.cells.get(cellKey(r.id, c.id));
-      if (cell && (cell.text !== "" || cell.fill !== null || cell.shade !== null || cell.bg !== null || cell.ha !== undefined || cell.va !== undefined || cell.border !== undefined)) {
+      if (cell && (cell.text !== "" || cell.fill !== null || cell.shade !== null || cell.bg !== null || cell.ha !== undefined || cell.va !== undefined || cell.border !== undefined || cell.inset !== undefined)) {
         cells.push({
           row: r.id, col: c.id, text: cell.text, fill: cell.fill, shade: cell.shade, spans: cell.spans,
           ...(cell.bg === null ? {} : { bg: cell.bg }),
           ...(cell.ha === undefined ? {} : { ha: cell.ha }),
           ...(cell.va === undefined ? {} : { va: cell.va }),
           ...(cell.border === undefined ? {} : { border: cell.border }),
+          ...(cell.inset === undefined ? {} : { inset: cell.inset }),
           // Comme la vue du cœur (`cell.open && cell.shade.is_some()`).
           ...(cell.open === true && cell.shade !== null ? { open: true as const } : {}),
         });
@@ -890,12 +929,38 @@ function bindBoxOf(e: FakeElement): BindBox | null {
   // OG12 lot 2a : la ligne fermée reste un segment, non accrochable.
   const outlineOf = (k: ShapeKind): Outline => (k === "ellipse" ? "ellipse" : k === "diamond" ? "diamond" : "box");
   if (e.shape) return isSegment(e.shape.shape) ? null : box(e.shape.w, e.shape.h, outlineOf(e.shape.shape), e.style.width);
-  if (e.text) return box(e.text.boxWidth, e.text.boxHeight, "box", 0);
-  if (e.image) return box(...displaySize(e.image), "box", 0);
-  if (e.table) return box(tableWidth(e.table), tableHeight(e.table), "box", 0);
-  if (e.media) return box(e.media.w, e.media.h, "box", 0);
-  if (e.model3d) return box(e.model3d.w, e.model3d.h, "box", 0);
+  const size = boxedSize(e);
+  return size ? box(...size, "box", 0) : null;
+}
+/** Taille locale d'un élément à boîte connu (bras `Boxed` de `read_known_box`, `geometry.rs`) : texte, image, tableau,
+ *  média, 3D ; null sinon (l'inconnu garde sa branche). Partagée par `bindBoxOf` et `worldPolygon`. */
+function boxedSize(e: FakeElement): [number, number] | null {
+  if (e.text) return [e.text.boxWidth, e.text.boxHeight];
+  if (e.image) return displaySize(e.image);
+  if (e.table) return [tableWidth(e.table), tableHeight(e.table)];
+  if (e.media) return [e.media.w, e.media.h];
+  if (e.model3d) return [e.model3d.w, e.model3d.h];
   return null;
+}
+/** Contour local (x, y alternés) porté en monde par `m` (`world_outline` de `geometry.rs`). */
+function worldOutline(m: Matrix, local: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < local.length; i += 2) out.push(...applyMatrix(m, local[i] ?? 0, local[i + 1] ?? 0));
+  return out;
+}
+/** Boîte alignée d'un contour monde (`Bounds::of_points`) ; null s'il est vide. */
+function outlineBounds(poly: readonly number[]): Bounds | null {
+  if (poly.length < 2) return null;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 1 < poly.length; i += 2) {
+    const x = poly[i] ?? 0;
+    const y = poly[i + 1] ?? 0;
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
 }
 /** Points monde d'une ligne (`world_of`). */
 const worldOf = (e: FakeElement): Pt2[] =>
@@ -1067,29 +1132,16 @@ function strokeTouches(e: FakeElement, path: Float32Array, radius: number): bool
 
 /** Polygone monde (x, y alternés) d'une forme, d'un texte, d'une image, d'un tableau ou d'un inconnu ; null pour un trait. */
 function worldPolygon(e: FakeElement): number[] | null {
-  const local = e.shape
-    ? shapePolygon(e.shape.shape, e.shape.w, e.shape.h, e.style.width, lineGeomOf(e.shape, e.look))
-    : e.text
-      ? boxPolygon(e.text.boxWidth, e.text.boxHeight)
-      : e.image
-        ? boxPolygon(...displaySize(e.image))
-        : e.media
-          ? boxPolygon(e.media.w, e.media.h)
-        : e.model3d
-          ? boxPolygon(e.model3d.w, e.model3d.h)
-        : e.fill
-          ? e.fill.cells
-            ? boxPolygon(e.fill.w, e.fill.h)
-            : [...(e.fill.contours[0] ?? [])]
-        : e.table
-          ? boxPolygon(tableWidth(e.table), tableHeight(e.table))
-          : e.unknown
-            ? boxPolygon(e.unknown.box.w, e.unknown.box.h)
-            : null;
-  if (!local) return null;
-  const out: number[] = [];
-  for (let i = 0; i + 1 < local.length; i += 2) out.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
-  return out;
+  const local = localPolygon(e);
+  return local ? worldOutline(e.transform, local) : null;
+}
+/** Contour local de `worldPolygon` (bras de `form_geom`). */
+function localPolygon(e: FakeElement): readonly number[] | null {
+  if (e.shape) return shapePolygon(e.shape.shape, e.shape.w, e.shape.h, e.style.width, lineGeomOf(e.shape, e.look));
+  const size = boxedSize(e);
+  if (size) return boxPolygon(...size);
+  if (e.fill) return e.fill.cells ? boxPolygon(e.fill.w, e.fill.h) : (e.fill.contours[0] ?? []);
+  return e.unknown ? boxPolygon(e.unknown.box.w, e.unknown.box.h) : null;
 }
 
 function polygonHit(poly: number[], x: number, y: number, tol: number): boolean {
@@ -1111,9 +1163,7 @@ function polygonHit(poly: number[], x: number, y: number, tol: number): boolean 
  *  seules (jamais l'intérieur, à l'inverse de `polygonHit`), bande = tol + demi-épaisseur × (facteur de similitude, sinon
  *  racine du déterminant ; pas la plus petite valeur singulière de `strokeHalfWidth`). */
 function shapeEdgeHit(e: FakeElement, s: ShapeData, x: number, y: number, tol: number): boolean {
-  const local = shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s));
-  const world: number[] = [];
-  for (let i = 0; i + 1 < local.length; i += 2) world.push(...applyMatrix(e.transform, local[i] ?? 0, local[i + 1] ?? 0));
+  const world = worldOutline(e.transform, shapePolygon(s.shape, s.w, s.h, 0, lineGeomOf(s)));
   const n = world.length / 2;
   let edge = Number.POSITIVE_INFINITY;
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -2416,12 +2466,14 @@ class FakeDocument implements CoreDocument {
         const near = Math.max(0, at - 1);
         const sizes = cmd.axis === "row" ? t.rows.map((l) => l.height) : t.cols.map((l) => l.width);
         if (!fitsF32([sum(sizes) + (sizes[near] ?? 0)])) throw new Error(MESSAGES.badTable);
+        const line = newId();
+        const cells = lineInsets(t, cmd.axis, at, line); // OH67 (M1) : marge de la voisine, même étape
         if (cmd.axis === "row") {
           const height = t.rows[near]?.height ?? 0;
-          return this.writeTable(found, cmd.id, { ...t, rows: [...t.rows.slice(0, at), { id: newId(), height }, ...t.rows.slice(at)] });
+          return this.writeTable(found, cmd.id, { ...t, rows: [...t.rows.slice(0, at), { id: line, height }, ...t.rows.slice(at)], cells });
         }
         const width = t.cols[near]?.width ?? 0;
-        return this.writeTable(found, cmd.id, { ...t, cols: [...t.cols.slice(0, at), { id: newId(), width }, ...t.cols.slice(at)] });
+        return this.writeTable(found, cmd.id, { ...t, cols: [...t.cols.slice(0, at), { id: line, width }, ...t.cols.slice(at)], cells });
       }
       case "RemoveTableLine": {
         const { found, t } = this.tableOf(cmd.id);
@@ -2558,14 +2610,40 @@ class FakeDocument implements CoreDocument {
           return { pages, ids, removed: [] };
         });
       }
+      case "SetNameLists": {
+        // Ordre du cœur : BadNames sans écriture, puis mêmes listes : aucune étape (D38) ; une étape sans page rendue.
+        if (!validNameLists(cmd.lists)) throw new Error(BAD_NAMES_MESSAGE);
+        if (sameNameLists(this.state.nameLists ?? [], cmd.lists)) return this.unchanged();
+        const lists = cmd.lists.map((l) => ({ id: l.id, title: l.title, names: [...l.names] }));
+        return this.step((s) => {
+          if (lists.length === 0) delete s.nameLists;
+          else s.nameLists = lists;
+          return { pages: [], ids: [], removed: [] };
+        }, true);
+      }
       case "SplitTableCell": {
         const { found, t } = this.tableOf(cmd.id);
         const r = t.rows.findIndex((l) => l.id === cmd.row);
         const c = t.cols.findIndex((l) => l.id === cmd.col);
-        if (r < 0 || c < 0 || !mergesOf(t).some((m) => m.r0 === r && m.c0 === c)) throw new Error(MESSAGES.badTable);
+        const zone = r < 0 || c < 0 ? undefined : mergesOf(t).find((m) => m.r0 === r && m.c0 === c);
+        if (zone === undefined) throw new Error(MESSAGES.badTable);
         const key = cellKey(cmd.row, cmd.col);
         const cells = new Map(t.cells);
-        cells.set(key, { ...(t.cells.get(key) ?? EMPTY_CELL), span: null });
+        const anchor = t.cells.get(key) ?? EMPTY_CELL;
+        cells.set(key, { ...anchor, span: null });
+        // OH67 (M1), comme `cmd_split_table_cell` du cœur : une case révélée reprend la marge de l'ancre (seulement
+        // `inset`, seulement si elle diffère), même étape.
+        const want = normInset(anchor.inset ?? null);
+        for (let rr = zone.r0; rr <= zone.r1; rr++) {
+          for (let cc = zone.c0; cc <= zone.c1; cc++) {
+            if (rr === r && cc === c) continue;
+            const k = keyAt(t, rr, cc);
+            const x = t.cells.get(k);
+            if (x?.inset?.left === want?.left && x?.inset?.top === want?.top) continue;
+            const { inset: _i, ...rest } = x ?? EMPTY_CELL;
+            cells.set(k, want === undefined ? rest : { ...rest, inset: want });
+          }
+        }
         return this.writeTable(found, cmd.id, { ...t, cells });
       }
       case "ImportTable": {
@@ -2888,21 +2966,16 @@ class FakeDocument implements CoreDocument {
   }
   bounds(ids: readonly string[]): Bounds | null {
     let b: Bounds | null = null;
-    const add = (x0: number, y0: number, x1: number, y1: number): void => {
-      b = b === null
-        ? { x0, y0, x1, y1 }
-        : { x0: Math.min(b.x0, x0), y0: Math.min(b.y0, y0), x1: Math.max(b.x1, x1), y1: Math.max(b.y1, y1) };
-    };
     for (const id of ids) {
       const e = this.find(id)?.element;
       if (!e) continue;
       const poly = worldPolygon(e);
       if (poly) {
-        for (let i = 0; i + 1 < poly.length; i += 2) add(poly[i] ?? 0, poly[i + 1] ?? 0, poly[i] ?? 0, poly[i + 1] ?? 0);
+        b = union(b, outlineBounds(poly));
         continue;
       }
       const h = strokeHalfWidth(e);
-      for (const [x, y] of worldPoints(e)) add(x - h, y - h, x + h, y + h);
+      for (const [x, y] of worldPoints(e)) b = union(b, { x0: x - h, y0: y - h, x1: x + h, y1: y + h });
     }
     return b;
   }
@@ -2943,7 +3016,9 @@ class FakeDocument implements CoreDocument {
     };
   }
   save(now: string, appVersion: string): Uint8Array {
-    return new TextEncoder().encode(JSON.stringify(this.json(now, appVersion)));
+    // OH15 (DA-1) : les listes vont dans le document seul, jamais dans `json()` (commun au fragment et à la grille).
+    const lists = this.state.nameLists;
+    return new TextEncoder().encode(JSON.stringify({ ...this.json(now, appVersion), ...(lists === undefined ? {} : { nameLists: lists }) }));
   }
   saveFragment(now: string, appVersion: string, name: string): Uint8Array {
     const n = this.state.pages.length;
@@ -2963,6 +3038,7 @@ class FakeDocument implements CoreDocument {
     const manifest = new TextEncoder().encode(JSON.stringify({ format: "roomboard-fake", kind: "grid", name, appVersion, modified: now }));
     return [manifest, this.saveGrid(now, appVersion, name)] as const;
   }
+  nameLists(): readonly NameList[] { return (this.state.nameLists ?? []).map((l) => ({ ...l, names: [...l.names] })); }
   extract(page: string, ids: readonly string[]): CoreDocument {
     // Ordre du cœur : page inconnue, puis premier id absent de la page.
     const p = this.pageOf(page);
@@ -3074,17 +3150,8 @@ class FakeDocument implements CoreDocument {
     for (const id of ids) {
       const e = this.find(id)?.element;
       if (!e) continue;
-      let box: Bounds | null = null;
-      if (e.shape) {
-        const poly = boxPolygon(e.shape.w, e.shape.h);
-        for (let i = 0; i + 1 < poly.length; i += 2) {
-          const [x, y] = applyMatrix(e.transform, poly[i] ?? 0, poly[i + 1] ?? 0);
-          box = union(box, { x0: x, y0: y, x1: x, y1: y });
-        }
-      } else {
-        box = this.bounds([id]);
-      }
-      if (box !== null) acc = union(acc, box);
+      const box = e.shape ? outlineBounds(worldOutline(e.transform, boxPolygon(e.shape.w, e.shape.h))) : this.bounds([id]);
+      acc = union(acc, box);
     }
     return acc;
   }
@@ -3200,6 +3267,8 @@ function loadTable(v: unknown): FakeTable | null {
       const bg = c["bg"];
       const span = c["span"];
       const s = c["spans"];
+      // OH67 (T13) : la marge est relue (`read_inset` du cœur) ; `ha`, `va`, `border`, `open` ne le sont pas (constat).
+      const inset = c["inset"];
       // C7b : segments lisibles normalisés ; JSON d'avant C7b ou segments illisibles : un segment (R16).
       const spans = Array.isArray(s) && validSpans(text, s as TextSpan[]) ? normalSpans(s as TextSpan[]) : plainSpans(text);
       cells.set(k, {
@@ -3209,6 +3278,7 @@ function loadTable(v: unknown): FakeTable | null {
         shade: typeof shade === "string" && validColor(shade) ? shade : null,
         bg: typeof bg === "string" && isAssetId(bg) ? bg : null,
         span: Array.isArray(span) && span.length === 2 && typeof span[0] === "string" && typeof span[1] === "string" ? [span[0], span[1]] : null,
+        ...(insetOk(inset) ? { inset: { left: inset.left, top: inset.top } } : {}),
       });
     }
   }
@@ -3394,7 +3464,8 @@ function loadFake(bytes: Uint8Array, expected: ContainerKind = "document"): Core
   }));
   const assets = new Map(isRecord(raw["assets"]) ? Object.entries(raw["assets"]) : []);
   const pageGrid = gridView(raw["pageGrid"] ?? null);
-  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }) });
+  const nameLists = expected === "document" ? readNameLists(raw["nameLists"]) : [];
+  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }), ...(nameLists.length === 0 ? {} : { nameLists }) });
 }
 
 export const fakeCore: CoreFactory = {
@@ -3447,9 +3518,10 @@ const GRID_EPS = 1e-9;
 const SNAP_DELTA_EPS = 1e-9;
 const settleDelta = (v: number): number => (Math.abs(v) < SNAP_DELTA_EPS ? 0 : v);
 /** Plus petite boîte qui contient `acc` (s'il y en a une) et `b`. */
-const union = (acc: Bounds | null, b: Bounds): Bounds =>
-  acc === null
-    ? b
+/** Union de deux boîtes ; une boîte absente (null) ne compte pas. */
+const union = (acc: Bounds | null, b: Bounds | null): Bounds | null =>
+  acc === null || b === null
+    ? (acc ?? b)
     : { x0: Math.min(acc.x0, b.x0), y0: Math.min(acc.y0, b.y0), x1: Math.max(acc.x1, b.x1), y1: Math.max(acc.y1, b.y1) };
 const boolOr = (v: unknown, d: boolean): boolean => (typeof v === "boolean" ? v : d);
 const finiteOr = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -3525,6 +3597,30 @@ function sameGrid(a: GridView | null, b: GridInput | null, scaled = false): bool
 }
 
 /** `BadGrid` (G2) : pas finis > 0, origine finie, kind, color, line non vides, au plus 16 niveaux. */
+/** OH15 : même règle que `name_lists::validate` du cœur : `n === ""` (jamais `trim`), longueur en points de code. */
+const codePoints = (s: string): number => [...s].length;
+export function validNameLists(lists: readonly NameList[]): boolean {
+  if (!Array.isArray(lists) || lists.length > MAX_NAME_LISTS) return false;
+  const ids = new Set<string>();
+  for (const l of lists) {
+    if (typeof l?.id !== "string" || typeof l.title !== "string" || !Array.isArray(l.names)) return false;
+    if (l.id === "" || ids.has(l.id) || codePoints(l.title) > MAX_LIST_TITLE_CHARS || l.names.length > MAX_NAMES) return false;
+    ids.add(l.id);
+    for (const n of l.names) if (typeof n !== "string" || n === "" || codePoints(n) > MAX_NAME_CHARS || /[\r\n]/.test(n)) return false;
+  }
+  return true;
+}
+const sameNameLists = (a: readonly NameList[], b: readonly NameList[]): boolean =>
+  a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.title === b[i]!.title && x.names.length === b[i]!.names.length && x.names.every((n, k) => n === b[i]!.names[k]));
+/** Lecture tolérante (comme `name_lists::read`) : entrée sans id non vide absente ; titre absent vide ; nom non chaîne absent. */
+function readNameLists(raw: unknown): NameList[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x): NameList[] =>
+    isRecord(x) && typeof x["id"] === "string" && x["id"] !== ""
+      ? [{ id: x["id"], title: typeof x["title"] === "string" ? x["title"] : "", names: Array.isArray(x["names"]) ? x["names"].filter((n): n is string => typeof n === "string") : [] }]
+      : [],
+  );
+}
 const validGrid = (g: GridInput): boolean =>
   g.levels.length <= MAX_GRID_LEVELS &&
   g.levels.every(

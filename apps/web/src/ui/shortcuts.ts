@@ -178,6 +178,25 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
 ]);
 
+/** OH15 (#22) : gestes du hasard (Dés, Tirage au sort, Roue), doigt puis clavier ; même forme que `GRID_GESTURES`. Hors
+ *  de `SHORTCUTS` : ces touches n'agissent que dans la fenêtre qui a le focus (doublons voulus). */
+export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "chance-open", label: "Ouvrir les Dés, le Tirage au sort", touch: "Outils de classe, onglet Classe, vignette", keys: "Ctrl+Maj+O, flèches, Entrée" },
+  { id: "chance-roll", label: "Jeter les dés", touch: "Taper sur les dés", keys: "Espace ou Entrée" },
+  { id: "chance-count", label: "Un dé de plus, de moins", touch: "« + », « − »", keys: "+ et − (aussi = et le pavé numérique)" },
+  { id: "chance-place", label: "Poser le total sur la page", touch: "« Poser sur la page »", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "chance-names", label: "Écrire ou coller la liste", touch: "Taper dans la zone, ou coller", keys: "Dans la zone : Entrée = ligne suivante ; hors zone : Ctrl+V colle à la fin de la liste" },
+  { id: "chance-leave", label: "Quitter la zone de texte", touch: "Taper hors de la zone", keys: "Échap (la liste est gardée)" },
+  { id: "chance-draw", label: "Tirer un nom", touch: "« Tirer »", keys: "Entrée ou Espace (hors zone) ; Ctrl+Entrée dans la zone" },
+  { id: "chance-unique", label: "Ne pas tirer deux fois le même", touch: "La case", keys: "Tab, Espace" },
+  { id: "chance-again", label: "Recommencer", touch: "« Recommencer »", keys: "Tab, Entrée" },
+  { id: "chance-view", label: "Montrer la roue, la liste", touch: "« Roue » / « Liste »", keys: "Tab, Entrée" },
+  { id: "chance-spin", label: "Lancer la roue", touch: "Taper la roue ou la balayer", keys: "Entrée ou Espace" },
+  { id: "chance-list", label: "Changer de liste", touch: "Le choix de liste (dès deux listes)", keys: "Tab, flèches" },
+  { id: "chance-move", label: "Déplacer la fenêtre", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : grand pas ; Début : place de départ" },
+  { id: "chance-close", label: "Fermer", touch: "La croix", keys: "Échap" },
+]);
+
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */
 export function isHelpKey(e: Omit<KeyLike, "target"> & { readonly target: unknown }): boolean {
   return e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target as KeyLike["target"]);

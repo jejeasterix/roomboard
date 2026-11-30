@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS } from "./shortcuts";
+import { CHANCE_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -22,7 +22,15 @@ describe("HelpPanel", () => {
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
     // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table.
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths"]);
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le hasard"]);
+  });
+  it("OH15 (#22) : section « Le hasard » : une ligne par geste, doigt puis clavier", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const rows = document.querySelectorAll("[data-group='Le hasard'] [data-gesture-id]");
+    expect(rows).toHaveLength(CHANCE_GESTURES.length);
+    const roll = document.querySelector("[data-gesture-id='chance-roll']")!;
+    expect(roll.textContent).toContain("Taper sur les dés");
+    expect(roll.textContent).toContain("Espace ou Entrée");
   });
   it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {
     render(() => <HelpPanel close={() => undefined} />);

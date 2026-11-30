@@ -3,7 +3,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { calculatorKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -238,5 +238,14 @@ describe("OG33 lot 2b : rotation au clavier", () => {
       ["rotate-handle", "Tourner (poignée ; Maj : pas de 15°)", "Maj + glisser"],
     ]);
     expect(ariaShortcut("rotate-15-cw", false)).toBe("Alt+T");
+  });
+});
+
+describe("OH15 : gestes du hasard", () => {
+  it("OH15 (#22) : CHANCE_GESTURES : 14 gestes, ids distincts préfixés, hors de SHORTCUTS", () => {
+    expect(CHANCE_GESTURES).toHaveLength(14);
+    expect(new Set(CHANCE_GESTURES.map((g) => g.id)).size).toBe(14);
+    expect(CHANCE_GESTURES.every((g) => g.id.startsWith("chance-") && g.touch !== "" && g.keys !== "")).toBe(true);
+    expect(SHORTCUTS.some((s) => s.id.startsWith("chance-"))).toBe(false);
   });
 });
