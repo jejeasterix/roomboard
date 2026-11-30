@@ -96,6 +96,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     camera: vi.fn(() => ({ zoom: 1, tx: 0, ty: 0 })),
     onCamera: vi.fn(() => () => undefined),
     selectionKeepOut: vi.fn(() => []),
+    // OH47 : calque des angles (AngleLayer) monté à côté des instruments.
+    angleMarks: vi.fn(() => []),
     undo: vi.fn(),
     redo: vi.fn(),
     addPage: vi.fn(),
