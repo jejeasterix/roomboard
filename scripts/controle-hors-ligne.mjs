@@ -99,6 +99,11 @@ export function checkCsp(conf) {
     for (const t of list) {
       if (FORBIDDEN_TOKENS.has(t) && !allowed(t)) continue;
       if (/^'[a-z-]+'$/.test(t)) continue; // mot-clé entre quotes
+      // Tout jeton du schéma de la page hôte du bloc (`rbbloc:`, `rbbloc://localhost`, casse comprise) : frame-src seulement.
+      if (/^rbbloc:/i.test(t) && d !== "frame-src") {
+        errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);
+        continue;
+      }
       if (SCHEME_TOKENS.has(t)) {
         if (!SCHEME_TOKENS.get(t).has(d)) errors.push(`${d} : schéma ${t} non admis ici`);
         continue;

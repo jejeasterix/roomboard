@@ -13,6 +13,12 @@
   "use strict";
   // Défense 3 de DA-2 : hors d'un cadre opaque (en-tête absent, page ouverte seule), l'amorce ne fait rien.
   if (self.origin !== "null" || window.parent === window) return;
+  // WebRTC (revue de T3) : aucune directive CSP ne le couvre (sortie réseau par STUN). Défense au mieux, avant tout code
+  // du bloc : constructeurs rendus indisponibles, non réassignables, non supprimables. Limite : un cadre about:blank créé
+  // par le bloc peut redonner l'objet ; les données qu'il expose restent celles du bloc, jamais celles de l'application.
+  for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCSessionDescription", "RTCIceCandidate"]) {
+    try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false, enumerable: false }); } catch (err) { /* déjà verrouillé */ }
+  }
   const parentWin = window.parent;
   let received = false;
   let values = Object.freeze({});
@@ -34,6 +40,9 @@
   Object.defineProperty(window, "roomboard", { value: api, writable: false, configurable: false, enumerable: true });
   const ON = /^on/i;
   const URL_ATTRS = ["href", "src", "action", "formaction", "xlink:href", "data"];
+  // L'analyseur d'adresses ôte tabulations et sauts de ligne partout, contrôles et espaces en tête : « java&#x09;script: »
+  // vaut « javascript: ». Tout caractère de U+0000 à U+0020 est ôté avant la comparaison.
+  const CTRL = /[\u0000- ]/g;
   // Pause (écarts 5 et 7 du plan) : ni <script>, ni attribut on…, ni adresse javascript:, ni meta (refresh), link
   // (prefetch, preconnect, dns-prefetch) ou base ; la <meta> CSP de la page hôte reste dans <head>, avant tout contenu.
   const defuse = (root) => {
@@ -41,7 +50,7 @@
     for (const el of root.querySelectorAll("*")) {
       for (const a of [...el.attributes]) {
         if (ON.test(a.name)) el.removeAttribute(a.name);
-        else if (URL_ATTRS.includes(a.name.toLowerCase()) && /^\s*javascript:/i.test(a.value)) el.removeAttribute(a.name);
+        else if (URL_ATTRS.includes(a.name.toLowerCase()) && /^javascript:/i.test(a.value.replace(CTRL, ""))) el.removeAttribute(a.name);
       }
     }
   };
