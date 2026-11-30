@@ -491,7 +491,7 @@ async function s3() {
 const menuItem = (id) => `.rb-cell-menu[data-size="48"] [data-menu-item="${id}"]`;
 async function s4(tag) {
   const suffix = tag === "bureau" ? "" : `-${tag}`;
-  const L = (id, v) => lire(`${id}${suffix}`, v);
+  const L = (id, v) => lire(id === "barre-ipad-lignes" ? id : `${id}${suffix}`, v);
   await scenario(`S4 ${tag}`, SIZES[tag], async (s) => {
     const { page, cdp } = s;
     const free = await freeArea(page);
@@ -567,6 +567,7 @@ async function s4(tag) {
     check(near(cen(verts(rings[0]))[0], c0[0], 0.01), "S4 : l'original n'a pas bougé");
     await undo(page);
     check((await elements(page)) === n0, "S4 : Ctrl+Z retire la copie d'un coup");
+    await pickAt(page, tri);
     await shot(page, `centre-garder-${tag}`);
     // La barre tient sur une ligne.
     const bar = await boxOf(page, "[data-object-bar]");
@@ -601,10 +602,13 @@ async function s4(tag) {
     await page.keyboard.press("Enter");
     await frames(page);
     check((await page.getAttribute(barBtn("rotation-center"), "aria-pressed")) === "true", "S4 clavier : Entrée : le mode centre est ouvert (bouton enfoncé)");
-    await page.keyboard.press("ArrowRight");
+    await wait(page, 300);
+    // Au bord droit de la page (1 920), la flèche gauche : le centre reste dans la page.
+    const dir = c1[0] + g.spacing > 1900 ? -1 : 1;
+    await page.keyboard.press(dir > 0 ? "ArrowRight" : "ArrowLeft");
     await frames(page);
     const c2 = (await attr(page, "data-center")).split(",").map(Number);
-    check(near(c2[0] - c1[0], g.spacing, 1.1) && near(c2[1], c1[1], 1.1), `S4 clavier : flèche droite : le centre bouge d'une case (${c2[0] - c1[0]})`);
+    check(near(c2[0] - c1[0], dir * g.spacing, 1.1) && near(c2[1], c1[1], 1.1), `S4 clavier : flèche ${dir > 0 ? "droite" : "gauche"} : le centre bouge d'une case (${c2[0] - c1[0]})`);
     await page.keyboard.press("Enter");
     await frames(page);
     check((await page.getAttribute(barBtn("rotation-center"), "aria-pressed")) === "false", "S4 clavier : Entrée : le mode centre est fermé");
