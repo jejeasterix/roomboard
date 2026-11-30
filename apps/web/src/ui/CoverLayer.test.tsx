@@ -152,6 +152,18 @@ describe("CoverLayer — rideau (OH13, #15, #17, #22, #25, #37)", () => {
     expect(t.doc.page(t.page)?.curtain?.top).toBe(300);
     t.dispose();
   });
+  it("OH13 #25 : bande d'obstacle sur toute la largeur en haut : la poignée du haut se pose sous elle, cible >= 48 px", () => {
+    const t = setup({ top: null, bottom: null, left: null, right: null }, { obstacles: [{ x: 0, y: 0, w: W, h: 120 }] });
+    const top = handles(t.mount)[0]!;
+    expect(Number.parseFloat(top.style.top)).toBeGreaterThanOrEqual(120 + 24);
+    expect(Number.parseFloat(top.style.top)).toBeLessThan(H);
+    t.dispose();
+  });
+  it("OH13 #25 : îlots du haut qui se touchent sans trou : la poignée descend sous eux", () => {
+    const t = setup({ top: null, bottom: null, left: null, right: null }, { obstacles: [{ x: 0, y: 0, w: 500, h: 100 }, { x: 500, y: 0, w: 500, h: 100 }] });
+    expect(Number.parseFloat(handles(t.mount)[0]!.style.top)).toBeGreaterThanOrEqual(124);
+    t.dispose();
+  });
   it("OH13 clavier : ↓ cinq fois = cinq écritures de 20 px ; ← sans effet sur le bord du haut ; Échap retire", () => {
     const t = setup({ top: 100, bottom: null, left: null, right: null });
     const top = handles(t.mount)[0]!;

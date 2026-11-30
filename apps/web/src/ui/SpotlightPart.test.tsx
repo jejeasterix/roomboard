@@ -119,6 +119,26 @@ describe("SpotlightPart — projecteur (OH13, #3, #23, #26)", () => {
     expect(t.q("[data-cover-shade] path").getAttribute("fill-opacity")).toBe("1");
     t.dispose();
   });
+  it("OH13 curseur Ombre : input puis change (clavier, doigt) garde la valeur, l'ombre s'applique pendant le glisser et s'enregistre au lâcher", () => {
+    const t = setup();
+    const r = t.q<HTMLInputElement>("input[data-cover-shade-range]");
+    const op = () => t.q("[data-cover-shade] path").getAttribute("fill-opacity");
+    r.value = "80";
+    r.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(op()).toBe("0.8");
+    expect(t.engine.writeCover).not.toHaveBeenCalled();
+    r.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(t.engine.writeCover).toHaveBeenCalledTimes(1);
+    expect(t.spot()?.shade).toBe(0.8);
+    expect(op()).toBe("0.8");
+    expect(r.value).toBe("80");
+    r.value = "100";
+    r.dispatchEvent(new Event("input", { bubbles: true }));
+    r.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(t.spot()?.shade).toBe(1);
+    expect(op()).toBe("1");
+    t.dispose();
+  });
   it("OH13 clavier : → déplace de 20 px, Maj+→ de 100, + agrandit de 10 %, F change la forme, Échap retire", () => {
     const t = setup();
     const z = t.q("[data-cover-spot]");
