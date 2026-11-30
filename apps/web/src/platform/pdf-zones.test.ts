@@ -134,6 +134,22 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     expect(findZones(page({ images: [im] }), 0, S).zones).toHaveLength(1);
   });
 
+  it("ligne horizontale seule sous masque doux : boîte élargie de la demi-largeur du trait, élément gardé (zone et repli)", () => {
+    const seg = { kind: "line" as const, points: [100, 200, 400, 200], closed: false, box: [100, 200, 300, 0] as const };
+    const q = path({ op: 9, subpaths: [seg], fill: null, stroke: "#000000", width: 4, smask: true });
+    const r = pdfPageToBoard(page({ paths: [q] }), 0);
+    expect(r.zones).toHaveLength(1);
+    const [x, y, w, h] = r.zones[0]!.box;
+    expect([x, y, w, h]).toEqual([98, 198, 304, 4]);
+    expect(r.zones[0]!.fallback).toHaveLength(1);
+  });
+  it("trait épais sous masque doux : la zone n'est pas rognée au bord du tracé", () => {
+    const q = path({ op: 9, subpaths: [rect(100, 100, 50, 50)], fill: null, stroke: "#000000", width: 10, smask: true });
+    const z = findZones(page({ paths: [q] }), 0, S).zones;
+    expect(z).toHaveLength(1);
+    expect(z[0]!.box).toEqual([95, 95, 60, 60]);
+  });
+
   it("D19 : avis groupé par page", () => {
     expect(zoneFallbackMessage(1, 1)).toBe("page 1 : 1 motif affiché en couleur unie");
     expect(zoneFallbackMessage(3, 2)).toBe("page 3 : 2 motifs affichés en couleur unie");
