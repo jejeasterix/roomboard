@@ -18,6 +18,9 @@ describe("FORMAT_LOTS (D9)", () => {
   it("OH15 : la note de .roomboard dit le champ meta.nameLists", () => {
     expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("meta.nameLists");
   });
+  it("OI69 : la note de .roomboard dit les pages web et blocs de code en images", () => {
+    expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("pages web et blocs de code en images (OI69)");
+  });
   it("OG89 (D16) : notes des tableaux : polygone rempli, coins, alignement, portrait", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
     expect(notes(".iwb")).toContain("polygone rempli");
