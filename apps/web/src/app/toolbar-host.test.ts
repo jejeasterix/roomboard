@@ -430,3 +430,27 @@ describe("OH15 : les Dés", () => {
     expect(chance.mock.calls).toEqual([["draw"]]);
   });
 });
+
+describe("OI68 Présenter les cadres (T10)", () => {
+  const targets = (selection: string[]) => {
+    const present = vi.fn();
+    const t = { engine: () => ({ state: () => ({ selection, frames: [{ id: "f1" }, { id: "f2" }] }) }), present } as unknown as HostTargets;
+    return { t, present };
+  };
+  it("OI68 frame-present : démarre sur le cadre choisi seul", () => {
+    const { t, present } = targets(["f2"]);
+    ACTIONS["frame-present"]!(t);
+    expect(present.mock.calls).toEqual([["f2"]]);
+  });
+  it("OI68 present (F5, Ctrl+Maj+Entrée) : cadre choisi, sinon le premier (aucun id)", () => {
+    const a = targets(["f1"]);
+    ACTIONS["present"]!(a.t);
+    expect(a.present.mock.calls).toEqual([["f1"]]);
+    const b = targets(["x"]);
+    ACTIONS["present"]!(b.t);
+    expect(b.present.mock.calls).toEqual([[undefined]]);
+    const c = targets(["f1", "f2"]);
+    ACTIONS["frame-present"]!(c.t);
+    expect(c.present.mock.calls).toEqual([[undefined]]);
+  });
+});

@@ -290,5 +290,5 @@ export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser, ou toucher puis Monter / Descendre", keys: "Ctrl+↑, Ctrl+↓" },
   { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « Mettre dans un cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
   { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
-  { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres »", keys: "Ctrl+Maj+Entrée, F5" },
+  { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres » ; ensuite glisser vers la gauche ou la droite pour changer de diapo", keys: "Ctrl+Maj+Entrée, F5" },
 ]);

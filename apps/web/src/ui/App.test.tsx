@@ -106,6 +106,9 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     nextPage: vi.fn(),
     prevPage: vi.fn(),
     fitPage: vi.fn(),
+    slideFrames: vi.fn(() => []),
+    fitBounds: vi.fn(),
+    presentFrame: vi.fn(),
     setPenStyle: vi.fn(),
     // OH12 : mode Présenter (outil et délai d'effacement rendus à la sortie).
     tool: vi.fn(() => "pen"),

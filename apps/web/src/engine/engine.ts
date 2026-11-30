@@ -8,7 +8,7 @@ import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/
 import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
+import { fitFor, fitFrame, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
@@ -457,6 +457,12 @@ export interface Engine {
   openFrameName(id?: string): boolean;
   /** OI68 (T7) : nomme le cadre (`SetShapeLabel`, une étape) ; retours à la ligne en espaces, vide = nom automatique. */
   renameFrame(id: string, label: string): boolean;
+  /** OI68 (T10, D24) : cadres de la page montrée, dans l'ordre des diapos. */
+  slideFrames(): readonly SlideFrame[];
+  /** OI68 (T10, D24) : ajuste la caméra pour montrer `rect` en entier, centré sous le haut libre. */
+  fitBounds(rect: Bounds): void;
+  /** OI68 (T10, D25, D36) : présentation d'un cadre : sans bord ni nom, page voilée hors de ce cadre ; `(false, null)` rend tout. */
+  presentFrame(on: boolean, id: string | null): void;
   /** OI68 (T7) : ferme l'îlot du nom sans écrire. */
   closeFrameName(): void;
   /** OG12 T11 (n° 21) : « Modifier les points » sur la ligne ou flèche non coudée seule sélectionnée ; l'outil reste
@@ -647,6 +653,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const cameras = new Map<string, Camera>();
   let viewW = 0;
   let viewH = 0;
+  /** OI68 (T10) : cadre montré par la présentation, ou null. */
+  let presenting: string | null = null;
   /** OG27 : dernier ajustement de chaque page (caméra et haut sous les îlots) ; une vue qui y est encore suit le haut. */
   /** Pages déjà ajustées à la vue : l'ajustement ne se fait qu'une fois par page (HL3-6, HL3b-7). */
   const fits = new Map<string, { readonly camera: Camera; readonly top: number }>();
@@ -1634,7 +1642,12 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Calque peint à partir des parts des outils (`liveTools`) ; OG41 : aussi lu par `selectionKeepOut`. */
   function paintedOverlay(parts: readonly LivePart[]): EditOverlay {
     const sel = tool === "select" ? selectTool.selection() : [];
-    const merged = mergeOverlays([...parts.map((p) => p.overlay), ...(sel.length > 0 ? [{ ...EMPTY_OVERLAY, picked: [...sel] }] : [])]);
+    const shown = presenting === null ? undefined : slideFrames(doc, pageId).find((f) => f.id === presenting);
+    const merged = mergeOverlays([
+      ...parts.map((p) => p.overlay),
+      ...(sel.length > 0 ? [{ ...EMPTY_OVERLAY, picked: [...sel] }] : []),
+      ...(shown === undefined ? [] : [{ ...EMPTY_OVERLAY, framesHidden: true, frameMask: shown.rect }]),
+    ]);
     // C5 (I28) : pendant le rognage, le cadre de la sélection cède la place au cadre de rognage.
     return imageEdit?.mode() === "crop" ? { ...merged, frame: null, handles: false } : merged;
   }
@@ -2492,6 +2505,15 @@ export function createEngine(deps: EngineDeps): Engine {
       setCamera(next);
       requestScene();
       return true;
+    },
+    slideFrames: () => slideFrames(doc, pageId),
+    fitBounds(rect) {
+      if (viewW > 0 && viewH > 0) setCamera(fitFrame(viewW, viewH, rect, fitTop()));
+      requestScene();
+    },
+    presentFrame(on, id) {
+      presenting = on ? id : null;
+      requestScene();
     },
     fitPage() {
       if (viewW > 0 && viewH > 0) {

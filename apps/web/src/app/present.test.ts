@@ -207,23 +207,25 @@ describe("OI68 présentation des cadres", () => {
     expect(eng.presentFrame).toHaveBeenLastCalledWith(false, null);
   });
   it("OI68 ← depuis la première : prevPage puis son dernier cadre", () => {
-    const { p, page } = start("c");
-    p.key(key("ArrowRight"));
-    p.key(key("ArrowLeft"));
+    const { p, page } = start();
+    p.swipe("next");
+    p.swipe("next");
     expect(p.shown()).toBe("c");
     p.swipe("prev");
     expect(page()).toBe(0);
     expect(p.shown()).toBe("b");
   });
-  it("OI68 dernière page, dernier cadre : → ne bouge pas", () => {
-    const { p, page } = start("c", [[], ["c"], []]);
-    expect(page()).toBe(0);
-    const f = fakeEngine("pen", "off", [["a"]]);
-    const q = createPresenter({ screen: fakeScreen().screen, engine: () => f.eng, f5: false });
-    q.enter();
-    q.key(key("ArrowRight"));
-    expect(q.shown()).toBe("a");
-    expect(p.active()).toBe(true);
+  it("OI68 dernier cadre de la dernière page : → ne bouge pas ; première page, premier cadre : ← non plus", () => {
+    const { p, page } = start("a", [["a"], [], ["z"]]);
+    p.swipe("prev");
+    expect(p.shown()).toBe("a");
+    p.swipe("next");
+    p.swipe("next");
+    expect(page()).toBe(2);
+    expect(p.shown()).toBe("z");
+    p.swipe("next");
+    expect(page()).toBe(2);
+    expect(p.shown()).toBe("z");
   });
   it("OI68 exit : outil et encre rendus, fitPage, presentFrame(false, null)", () => {
     const { eng, p } = start();

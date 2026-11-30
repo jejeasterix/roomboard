@@ -8,7 +8,7 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "frame-wrap", "frame-unwrap", "frame-rename", "image", "mirror", "hide", "angles", "rotation-center", "keep-original", "delete"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "frame-wrap", "frame-unwrap", "frame-rename", "frame-present", "image", "mirror", "hide", "angles", "rotation-center", "keep-original", "delete"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Retirer le centre"]);
   });
   it("seuls les boutons utiles : Coller avec presse-papiers, Grouper dès deux unités, Dégrouper avec un groupe, Image seule", () => {
@@ -36,7 +36,7 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
     for (const a of OBJECT_ACTIONS) playObjectAction(a.id, host);
     expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "mirror", "hide", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
-    expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["frame-wrap", "frame-unwrap", "frame-rename", "layer-front", "layer-back"]);
+    expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["frame-wrap", "frame-unwrap", "frame-rename", "frame-present", "layer-front", "layer-back"]);
     expect(host.imagePanel).toHaveBeenCalledTimes(1);
   });
 });
@@ -44,7 +44,7 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(9)).toEqual(["Symétrique", "Cacher", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(10)).toEqual(["Symétrique", "Cacher", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });
@@ -74,6 +74,9 @@ describe("OH47 barre de l'élément : angles, centre de rotation", () => {
     expect(shown(base)).not.toContain("frame-wrap");
     expect(shown(base)).not.toContain("frame-unwrap");
     expect(shown({ ...base, frameSelected: true })).toContain("frame-rename");
+    expect(shown(base)).not.toContain("frame-present");
+    expect(shown({ ...base, frameSelected: true })).toContain("frame-present");
+    expect(OBJECT_ACTIONS.find((x) => x.id === "frame-present")?.label).toBe("Présenter les cadres");
     expect(shown({ ...base, canWrap: true })).toContain("frame-wrap");
     expect(shown({ ...base, inFrame: true })).toContain("frame-unwrap");
     expect(shown({ ...base, selection: [], frameSelected: true, canWrap: true, inFrame: true })).toEqual([]);

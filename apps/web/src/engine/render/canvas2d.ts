@@ -180,6 +180,7 @@ export const PLACEHOLDER_STROKE = "#9ca3af";
 /** OI68 (D14, D15, G13) : habillage d'un cadre, jetons de `docs/design/charte.md` ; peint en px d'écran, jamais à l'export. */
 export const FRAME_EDGE = "#888888"; // --rf-gray-500
 export const FRAME_PICKED = "#6044EB"; // --rf-violet-600
+export const FRAME_MASK = "#F5F5F8"; // --rf-gray-50 : page voilée hors du cadre présenté (D25)
 export const FRAME_NAME_COLOR = "#6B7280"; // --rf-text-muted-aa
 export const FRAME_CLASH = "#E74C3C"; // --rf-danger
 export const FRAME_NAME_FONT = "500 14px Inter";
@@ -697,6 +698,7 @@ export class Canvas2DRenderer implements Renderer {
     this.paintMoveHandle(ctx, overlay, camera);
     this.paintRotateHandle(ctx, overlay, camera);
     this.paintFrameChrome(ctx, frames, overlay, camera);
+    this.paintFrameMask(ctx, overlay, camera);
     this.images?.endScene?.();
   }
 
@@ -922,6 +924,29 @@ export class Canvas2DRenderer implements Renderer {
     }
     const clash = o.clash ?? null;
     if (clash !== null) edge(clash, FRAME_CLASH, 2);
+    ctx.restore();
+  }
+
+  /** OI68 (T10, D25) : en présentation, voile `FRAME_MASK` sur tout ce qui est hors du cadre montré, en dernière passe
+   *  (quatre bandes autour du cadre, au pixel d'écran) ; jamais à l'export. */
+  private paintFrameMask(ctx: CanvasRenderingContext2D, o: EditOverlay, camera: Camera): void {
+    const m = o.frameMask ?? null;
+    if (this.forExport || o.framesHidden !== true || m === null) return;
+    const [x0, y0] = worldToScreen(camera, m.x0, m.y0);
+    const [x1, y1] = worldToScreen(camera, m.x1, m.y1);
+    const a = Math.round(x0 * this.dpr) / this.dpr;
+    const b = Math.round(y0 * this.dpr) / this.dpr;
+    const c = Math.round(x1 * this.dpr) / this.dpr;
+    const d = Math.round(y1 * this.dpr) / this.dpr;
+    const W = this.cssWidth;
+    const H = this.cssHeight;
+    ctx.save();
+    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
+    ctx.fillStyle = FRAME_MASK;
+    ctx.fillRect(0, 0, W, Math.max(0, b));
+    ctx.fillRect(0, d, W, Math.max(0, H - d));
+    ctx.fillRect(0, b, Math.max(0, a), Math.max(0, d - b));
+    ctx.fillRect(c, b, Math.max(0, W - c), Math.max(0, d - b));
     ctx.restore();
   }
 

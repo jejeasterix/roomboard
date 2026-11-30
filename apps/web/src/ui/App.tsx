@@ -643,8 +643,8 @@ export function App(props: AppProps): JSX.Element {
       toggle: (p) => leaveEditor(() => setPanel((cur) => (cur === p ? null : p))),
       toggleGrid,
       toggleSidebar,
-      present: () => {
-        if (!annotating()) leaveEditor(() => presenter.enter());
+      present: (from) => {
+        if (!annotating()) leaveEditor(() => presenter.enter(from));
       },
       ephemeralPen: () => {
         const e = ws.active().board.engine;

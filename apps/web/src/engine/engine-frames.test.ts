@@ -357,14 +357,16 @@ describe("OI68 moteur : présentation des cadres (T10)", () => {
     return { engine, drawn, tick: () => frames.flush() };
   }
   it("OI68 presentFrame(true, id) : overlay framesHidden et frameMask = rect ; false : retiré", () => {
-    const { engine, drawn } = capture();
+    const { engine, drawn, tick } = capture();
     const id = engine.placeA4("portrait")!;
     const rect = engine.slideFrames().find((f) => f.id === id)!.rect;
     engine.presentFrame(true, id);
+    tick();
     const last = drawn[drawn.length - 1];
     expect(last?.framesHidden).toBe(true);
     expect(last?.frameMask).toEqual(rect);
     engine.presentFrame(false, null);
+    tick();
     const after = drawn[drawn.length - 1];
     expect(after?.framesHidden).toBeUndefined();
     expect(after?.frameMask ?? null).toBeNull();
@@ -376,7 +378,7 @@ describe("OI68 moteur : présentation des cadres (T10)", () => {
     expect(engine.slideFrames().map((f) => f.label)).toEqual(["Diapo 1", "Diapo 2"]);
     const r = engine.slideFrames()[1]!.rect;
     engine.fitBounds(r);
-    const c = engine.state().camera;
+    const c = engine.camera();
     const w = (r.x1 - r.x0) * c.zoom;
     const h = (r.y1 - r.y0) * c.zoom;
     expect(Math.max(w / 1280, h / 720)).toBeGreaterThan(0.5);
