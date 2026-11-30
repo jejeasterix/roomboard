@@ -366,6 +366,7 @@ try {
     await touchDrag(page, cdp, [st.width - 200, st.height / 2], [200, st.height / 2], { steps: 4 });
     check((await page.getAttribute("#stage", "data-page")) !== p0, "S6 : balayer sur la zone couverte : page suivante");
     // Loupe en Présenter : le disque reste sous le rideau, sa poignée de déplacement se glisse au doigt.
+    await page.evaluate(() => document.querySelector("#stage")?.focus()); // le focus sur une commande ferme les raccourcis Alt
     await page.keyboard.press("Alt+l");
     await frames(page);
     const m0 = await page.locator("[data-cover-loupe-move]").boundingBox();
