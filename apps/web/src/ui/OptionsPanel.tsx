@@ -5,7 +5,7 @@
  * Comportement copié d'Excalidraw (packages/excalidraw/components/Actions.tsx), Copyright (c) 2020 Excalidraw, licence MIT.
  * OG41 (D33) : Dupliquer et Supprimer sont dans la barre d'objet.
  */
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createRoot, on, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
 import {
   dragCopyOf, endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf,
@@ -17,7 +17,8 @@ import type { Engine, EngineState } from "../engine/engine";
 import type { FadeDelay } from "../engine/fading-ink";
 import { DEFAULT_ITEM_STYLE, type ArrowType, type ItemStyle } from "../engine/item-style";
 import type { ButtonSize, Profile } from "../toolbar";
-import { observeBox } from "./Island";
+import { ChromeButton, gripLabel, observeBox } from "./Island";
+import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
 import { LinkPopover } from "./LinkPopover";
@@ -25,7 +26,7 @@ import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
 import { Icon, IconButton, TipBubble, tipPointerHandlers } from "./IconButton";
 import { createTip } from "./tooltip";
-import { BUTTON_PX, optionsWidth, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
+import { BUTTON_PX, EDGE, optionsWidth, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
@@ -216,15 +217,37 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
       ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null)
       : []);
-  const saved = (): boolean => props.settings.island(props.profileId(), "options").collapsed === true;
-  // Signal local (les réglages d'appareil ne notifient pas), relu du réglage à chaque profil.
-  const [collapsed, setCollapsed] = createSignal(saved());
-  createEffect(on(props.profileId, () => setCollapsed(saved()), { defer: true }));
-  const toggle = (): void => {
-    const next = !collapsed();
-    props.settings.setIsland(props.profileId(), "options", { at: null, collapsed: next });
-    setCollapsed(next);
-  };
+  // OI61 DA-2 : le geste, le repli et l'écriture sont ceux des autres îlots. L'appareil est relu quand le profil ou
+  // `epoch` (remise des barres) change : le mouvement est refait, il ne lit l'appareil qu'à sa création.
+  const motion: Accessor<IslandMotion> = createMemo((): IslandMotion => {
+    props.profileId();
+    props.epoch?.();
+    const r = createRoot((dispose) => ({
+      dispose,
+      m: createIslandMotion({
+        store: props.settings,
+        profileId: props.profileId(),
+        id: "options",
+        start: { collapsed: false, orient: "v" },
+        shown: () => motion().drag() ?? motion().at() ?? start(),
+        place: (p) => {
+          const a = area();
+          const w = root?.offsetWidth ?? 0;
+          const h = root?.offsetHeight ?? 0;
+          if (a.h <= 0) return p;
+          return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - h - EDGE)) };
+        },
+        area: () => (area().h > 0 ? area() : { w: Number.MAX_SAFE_INTEGER, h: Number.MAX_SAFE_INTEGER }),
+        size: () => ({ w: root?.offsetWidth ?? 0, h: root?.offsetHeight ?? 0 }),
+        reorients: false,
+        onDone: () => root?.querySelector<HTMLElement>("[data-island-grip]")?.blur(),
+      }),
+    }));
+    onCleanup(r.dispose);
+    return r.m;
+  });
+  const collapsed = (): boolean => motion().collapsed();
+  const toggle = (): void => motion().toggle();
   // OG23 : accordéon. Signal local (les réglages d'appareil ne notifient pas), état gardé par section.
   const [openSections, setOpenSections] = createSignal<Readonly<Partial<Record<string, boolean>>>>(props.settings.optionSections());
   const isOpen = (k: OptionKey): boolean => sectionOpen(k, openSections());
@@ -349,8 +372,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       document.removeEventListener("click", ghost, true);
     });
   });
-  const pos = (): { x: number; y: number } =>
+  /** Place de départ : sous la rangée du haut, à droite de la barre latérale ; ne sert qu'à défaut de position gardée. */
+  const start = (): { x: number; y: number } =>
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
+  const pos = (): { x: number; y: number } => motion().drag() ?? motion().at() ?? start();
 
   const swatch = (k: "strokeColor" | "background" | "elastic", pick: Pick, apply: () => void): JSX.Element => {
     const id = pick.color ?? "transparent";
@@ -770,6 +795,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         aria-label="Options de l'outil"
         style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - 88)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
       >
+        <ChromeButton
+          icon="grip-horizontal"
+          label={gripLabel("options")}
+          mark="data-island-grip"
+          onDown={(e) => motion().onGripDown(e)}
+          onKey={(e) => motion().onGripKey(e)}
+          onDouble={() => motion().home()}
+        />
         <IconButton
           icon={collapsed() ? "sliders-horizontal" : "chevron-left"}
           label={collapsed() ? "Options de l'outil" : "Replier les options"}
