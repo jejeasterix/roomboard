@@ -75,6 +75,8 @@ export interface EditOverlay {
   readonly trace?: TraceOverlay;
   /** OG73 (D34) : poignée d'origine du Repère (monde) avec l'outil Point ; `active` : glissée. */
   readonly origin?: { readonly x: number; readonly y: number; readonly active: boolean };
+  /** OH47 (#23) : marque du centre de rotation (monde), outil Sélection ; `active` : mode centre ou glissée ; jamais à l'export. */
+  readonly center?: { readonly x: number; readonly y: number; readonly active: boolean };
   /** OG73 (L2) : ids dont le badge « copie » se peint, même sans `dragCopy` (appui long armé) ; jamais à l'export. */
   readonly copyBadges?: readonly string[];
   /** OG73 (D9, D14) : cases visées pendant le geste (anneaux monde ; `color` null = « Aucune ») et anneau du curseur de case. */
@@ -96,6 +98,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
   const cells = present.find((p) => p.cells)?.cells;
   const axis = present.find((p) => p.axis)?.axis;
   const origin = present.find((p) => p.origin)?.origin;
+  const center = present.find((p) => p.center)?.center;
   const copyBadges = [...new Set(present.flatMap((p) => p.copyBadges ?? []))];
   return {
     ghosts: present.flatMap((p) => p.ghosts),
@@ -113,6 +116,7 @@ export function mergeOverlays(parts: readonly (EditOverlay | undefined)[]): Edit
     ...(cells ? { cells } : {}),
     ...(axis ? { axis } : {}),
     ...(origin ? { origin } : {}),
+    ...(center ? { center } : {}),
     ...(copyBadges.length > 0 ? { copyBadges } : {}),
     ...(present.some((p) => p.rotate === true) ? { rotate: true } : {}),
     ...(present.some((p) => p.noResize === true) ? { noResize: true } : {}),
@@ -124,7 +128,7 @@ export const overlayKey = (o: EditOverlay): string => JSON.stringify(o);
 
 export const isEmptyOverlay = (o: EditOverlay): boolean =>
   o.ghosts.length === 0 && o.shapes.length === 0 && o.frame === null && o.band === null && (o.target ?? null) === null && (o.grips ?? []).length === 0 &&
-  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.origin && !o.cells && !o.axis && (o.copyBadges?.length ?? 0) === 0;
+  (o.points?.length ?? 0) === 0 && !o.bind && (o.links?.length ?? 0) === 0 && !o.trace && !o.origin && !o.center && !o.cells && !o.axis && (o.copyBadges?.length ?? 0) === 0;
 
 /** OG41 (DA2) : rectangle écran, px CSS de la scène. Même forme que `Rect` (ui/island-place.ts). */
 export interface ScreenRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
