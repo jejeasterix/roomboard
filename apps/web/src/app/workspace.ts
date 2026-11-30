@@ -4,8 +4,8 @@
  * (CL5b-3). Une seule garde de fermeture pour la fenêtre, vraie si un onglet au moins est modifié (CL5b-6) ; le titre
  * de la fenêtre est celui de l'onglet actif. Le marquage `#stage[data-fichiers|data-modifie|data-fichier|data-tab]` est
  * tenu sur le stage de chaque onglet : l'id `stage` suivant l'onglet actif (CL5b-2), `#stage` décrit l'onglet montré.
- * OG99 (D21), OH69 (D6, D7) : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un document
- * Word converti (`editableOffered`), avec le drapeau `word` ; un autre fichier Office converti, ou sans la dépendance : mode page.
+ * OG99 (D21), OH69 (D6, D7), OI75 : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un
+ * fichier Office converti (`editableOffered`), avec le drapeau `word` (boîte « document ») pour un Office ; sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
 import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
@@ -22,7 +22,7 @@ import {
   type FileKey,
 } from "../platform/controller";
 import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
-import type { PdfEngine } from "../engine/render/pdf-port";
+import type { PdfEngine, PdfFile } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
@@ -42,7 +42,7 @@ import { createFragmentOps, SELECTION_NAME, tabSessionView, type InsertOutcome }
 import { IDENTITY_MATRIX } from "../core/shapes";
 import { capturePage, type PageBackdrop } from "./desktop-page";
 import type { CapturedResource } from "./library";
-import { renderPageThumb, renderThumbnail, type ThumbDeps } from "./thumbnail";
+import { renderPageThumb, renderThumbnail, type ThumbDeps, type ThumbPdfPages } from "./thumbnail";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
 
@@ -56,7 +56,7 @@ import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
 import { prudentFontAvailable } from "./word-fonts";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
 export { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage } from "./pdf-convert";
@@ -368,8 +368,38 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   });
 
   const released = new WeakSet<TabSession>();
+  /** OI75 : PDF ouverts pour les miniatures de page, par onglet puis par asset ; détruits à la fermeture de l'onglet. */
+  const thumbPdfs = new Map<TabSession, Map<string, Promise<PdfFile | null>>>();
+  const thumbPdfPages = (tab: TabSession): ThumbPdfPages | undefined => {
+    const pdf = deps.pdf;
+    if (pdf === undefined) return undefined;
+    return {
+      async page(asset, index, scale, w, h) {
+        // Onglet fermé pendant l'attente d'avant (décodage des images) : rien n'est rouvert, rien ne fuit.
+        if (released.has(tab)) return null;
+        let files = thumbPdfs.get(tab);
+        if (files === undefined) thumbPdfs.set(tab, (files = new Map()));
+        let file = files.get(asset);
+        if (file === undefined) {
+          const blob = tab.assets.get(asset);
+          if (blob === undefined) return null;
+          file = pdf.open(blob).catch(() => null);
+          files.set(asset, file);
+        }
+        const f = await file;
+        if (f === null || released.has(tab)) return null;
+        try {
+          return await f.renderTile(index, scale, { x: 0, y: 0, w, h }, new AbortController().signal);
+        } finally {
+          f.releasePage?.(index); // mémoire bornée : pdf.js garderait chaque page rendue jusqu'à la fermeture de l'onglet
+        }
+      },
+    };
+  };
   const release = (tab: TabSession): void => {
     released.add(tab);
+    for (const f of thumbPdfs.get(tab)?.values() ?? []) void f.then((x) => x?.destroy());
+    thumbPdfs.delete(tab);
     slots.delete(tab);
     tab.files.dispose();
     tab.board.dispose();
@@ -588,13 +618,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
-      // OG99 (D21), OH69 (D6, D7) : question pour un PDF déposé ou importé et pour un document Word converti
-      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; jamais pour un autre fichier Office (D2).
+      // OG99 (D21), OH69 (D6, D7), OI75 : question pour un PDF déposé ou importé et pour tout fichier Office converti
+      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; boîte « document » pour un Office.
       const editable = deps.editable;
       const source = { name, original: file.original };
       let mode: PdfImportMode = "page";
       if (editable !== undefined && deps.askPdfMode !== undefined && editableOffered(source)) {
-        const asked = await deps.askPdfMode(name, isWordConverted(source));
+        const asked = await deps.askPdfMode(name, isOfficeConverted(source));
         if (asked === null) return false; // Annuler : compté en échec, sans message (H2-8, OH69 D13)
         mode = asked;
       }
@@ -840,7 +870,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     async pageThumb(tab, pageId, width) {
       const thumb = deps.thumbnail;
       if (thumb === undefined || released.has(tab)) return null;
-      return renderPageThumb(tab.board.doc, tab.assets, pageId, width, thumb);
+      const pdfPages = thumbPdfPages(tab);
+      return renderPageThumb(tab.board.doc, tab.assets, pageId, width, pdfPages === undefined ? thumb : { ...thumb, pdfPages });
     },
     pasteTable: (html) => pasteGrid(html, (h) => tableFromHtml(h, parseHtml)),
     pasteText: (text) => pasteGrid(text, tsvGrid),

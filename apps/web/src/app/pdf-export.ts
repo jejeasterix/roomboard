@@ -5,7 +5,7 @@
  * CropBox en tenant compte de /Rotate ; sans contenu, recopiée telle quelle. Autre page (ou indice au-delà du PDF
  * d'origine, PC7) : page neuve de 842 pt de large, à la proportion de `pageExportRect` (Page : cadre étendu jusqu'au
  * contenu, soit max(1080, bas du contenu) × 842 / 1920 pour la page par défaut ; Infini : boîte du contenu ∪ fond, sinon
- * 1920 × 1080, DA4). La superposition
+ * 1920 × 1080, DA4), peinte de la couleur de la page quand elle n'est pas blanche (OI75). La superposition
  * vient d'un producteur interchangeable : PNG (b, `pdf-overlay.ts`) ou page vectorielle `krilla` (c).
  *
  * Le document n'est lu qu'au départ, avant le premier `await` : l'onglet peut se fermer pendant l'export (`dispose`
@@ -20,13 +20,14 @@ import type { PDFDocument, PDFPage } from "pdf-lib";
 import { PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND, type Bounds } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { pageFrame, type PageRect } from "../engine/page";
+import { tryParseColor } from "../engine/render/webgl2";
 
 export const NEW_PAGE_WIDTH = 842;
 export const PDF_CUT_MESSAGE = "du contenu hors des pages PDF n'est pas exporté";
 export const PDF_RASTER_MISSING_MESSAGE = "page d'origine du PDF illisible : page vierge à la place";
 export const PDF_RASTER_MESSAGE = "PDF d'origine non recopié : pages en image";
 
-export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFPage" | "degrees">;
+export type PdfLib = Pick<typeof import("pdf-lib"), "PDFDocument" | "PDFObjectCopier" | "PDFPage" | "degrees" | "rgb">;
 
 /** Ce que l'export lit d'un fond et d'un document : un `CoreDocument` s'y branche tel quel. */
 export interface ExportBackdrop {
@@ -46,6 +47,8 @@ export interface ExportSource {
     readonly width?: number;
     readonly height?: number;
     readonly mode?: string;
+    /** OI75 : couleur de la page (`#rrggbb`) ; absente ou blanche : rien n'est peint sous le contenu. */
+    readonly background?: string;
   } | null;
 }
 /** Superposition demandée : rectangle monde exporté, boîte vue (points, après /Rotate) où la poser. */
@@ -132,6 +135,24 @@ interface Snapshot {
   readonly frame: PageRect | null;
   /** Rectangle du fond, quel qu'en soit le genre ; null sans fond. */
   readonly backdrop: Bounds | null;
+  /** OI75 : couleur de la page peinte sous une page neuve ; null : blanche, transparente ou illisible. */
+  readonly color: PageColor | null;
+}
+
+/** OI75 : couleur de page en composantes 0..1 et son opacité (0..1). */
+export interface PageColor {
+  readonly rgb: readonly [number, number, number];
+  readonly opacity: number;
+}
+
+/** OI75 : couleur lue comme à l'écran (`tryParseColor`) ; blanc opaque, transparent, absent ou illisible (nom CSS) :
+ *  null (la page neuve reste celle d'avant). */
+export function pageColorOf(background: string | undefined): PageColor | null {
+  const c = background === undefined ? null : tryParseColor(background);
+  if (c === null) return null;
+  const [r, g, b, a] = c;
+  if (a === 0 || (r === 1 && g === 1 && b === 1 && a === 1)) return null;
+  return { rgb: [r, g, b], opacity: a };
 }
 
 const union = (a: Bounds | null, b: Bounds | null): Bounds | null =>
@@ -159,7 +180,7 @@ function snapshot(doc: ExportSource): Snapshot[] {
     const pdf = b !== null && b.kind === PDF_PAGE_KIND && b.page !== null && b.rect !== null ? { asset: b.asset, index: b.page, rect: { ...b.rect } } : null;
     const frame = pageFrame({ width: view?.width ?? PAGE_WIDTH, height: view?.height ?? PAGE_HEIGHT, backdrop: b, mode: view?.mode ?? "page" });
     const backdrop = b?.rect ? { ...b.rect } : null;
-    return { id, pdf, bounds: bounds === null ? null : { ...bounds }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop };
+    return { id, pdf, bounds: bounds === null ? null : { ...bounds }, content: ids.length > 0 || view?.grid?.visible === true, frame, backdrop, color: pageColorOf(view?.background) };
   });
 }
 
@@ -264,7 +285,12 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
     }
     const kept = page !== null && p.pdf !== null;
     const rect = kept && p.pdf !== null ? p.pdf.rect : pageExportRect(p.frame, p.bounds, p.backdrop);
-    if (page === null) page = out.addPage([NEW_PAGE_WIDTH, ((rect.y1 - rect.y0) * NEW_PAGE_WIDTH) / (rect.x1 - rect.x0)]);
+    if (page === null) {
+      const h = ((rect.y1 - rect.y0) * NEW_PAGE_WIDTH) / (rect.x1 - rect.x0);
+      page = out.addPage([NEW_PAGE_WIDTH, h]);
+      // OI75 : couleur de la page sous la superposition, comme à l'écran : une image transparente la laisse voir.
+      if (p.color !== null) page.drawRectangle({ x: 0, y: 0, width: NEW_PAGE_WIDTH, height: h, color: lib.rgb(...p.color.rgb), ...(p.color.opacity < 1 ? { opacity: p.color.opacity } : {}) });
+    }
     annotated ||= kept;
     cut ||= kept && p.bounds !== null && outside(p.bounds, rect);
     pages.push(page);

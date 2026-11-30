@@ -29,6 +29,8 @@ export interface PdfjsPage {
   getViewport(p: { scale: number; offsetX?: number; offsetY?: number }): PdfjsViewport;
   /** `canvasContext`, `operationsFilter`, `background` (OH68, D18) : seulement pour le rendu d'une zone. */
   render(p: ({ canvas: HTMLCanvasElement } | { canvasContext: CanvasRenderingContext2D }) & { viewport: PdfjsViewport; operationsFilter?: PdfOpsFilter; background?: string }): PdfjsRenderTask;
+  /** OI75 : libère la liste d'opérations et les images décodées de la page (pdf.js les garde après un rendu d'écran). */
+  cleanup?(): boolean;
 }
 export interface PdfjsDocument {
   readonly numPages: number;
@@ -117,6 +119,12 @@ function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
       } finally {
         c.release();
       }
+    },
+    releasePage(i) {
+      const p = pages.get(i);
+      if (p === undefined) return;
+      pages.delete(i);
+      void p.then((x) => x.cleanup?.(), () => undefined);
     },
     destroy() {
       if (destroyed) return;
