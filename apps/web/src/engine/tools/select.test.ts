@@ -6,6 +6,10 @@ import type { InputSample } from "../input/sampler";
 import { createSelectTool } from "./select";
 import { moveHandlePoint, rotateHandlePoint } from "./handles";
 import type { SelectionTool, ToolContext } from "./tool";
+import type { KeyLike } from "../input/keys";
+import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
+import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
+import { HOLD_MS } from "./table";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 
@@ -1226,5 +1230,191 @@ describe("OG73 axe (D23, D24, D25)", () => {
     expect(s.tool.mirrorMode?.(true)).toBe(true);
     expect(s.tool.mirrorMode?.(false)).toBe(true);
     expect(s.tool.mirroring?.()).toBe(false);
+  });
+});
+
+/** OH47 : Sélection avec centre, menu, HUD et rotation autour du centre espionnés. */
+function setupCenter(pointer: "touch" | "mouse" | "pen" = "touch", grid = false) {
+  const doc = fakeCore.blank();
+  const page = doc.pageIds()[0]!;
+  if (grid) doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: true, visible: true }] } as never });
+  let shift = false;
+  let keep = false;
+  const runs: Command[] = [];
+  const turns: Array<[string[], number, [number, number], boolean]> = [];
+  const menus: Array<{ x: number; y: number; ids: string[]; size: number | undefined; items: readonly CellMenuItem[] }> = [];
+  const huds: TraceHudState[] = [];
+  let hides = 0;
+  const ctx: ToolContext = {
+    doc,
+    page: () => page,
+    camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
+    run: (cmd) => { runs.push(cmd); try { return doc.apply(cmd); } catch { return null; } },
+    shift: () => shift,
+    pointerType: () => pointer,
+    requestFrame: () => {},
+    stateChanged: () => {},
+    keepOriginal: () => keep,
+    rotateAbout: (ids, deg, c, k) => { turns.push([[...ids], deg, [c[0], c[1]], k]); return true; },
+  };
+  const menu: CellMenu = { open: (x, y, items, o) => { menus.push({ x, y, ids: items.map((i) => i.id), size: o?.size, items }); }, close: () => {} };
+  const hud: TraceHud = { show: (s) => { huds.push(s); }, hide: () => { hides++; } };
+  const tool = createSelectTool(ctx, undefined, hud, menu);
+  const rect = (x0: number, y0: number, x1: number, y1: number): string =>
+    doc.apply({ type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+  return { doc, page, tool, runs, turns, menus, huds, rect, hides: () => hides, setShift: (v: boolean) => { shift = v; }, setKeep: (v: boolean) => { keep = v; } };
+}
+const k = (key: string, mods: Partial<KeyLike> = {}): KeyLike => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...mods });
+
+describe("OH47 centre de rotation (#20 à #23)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it("OH47 centre : appui long au doigt sur la page vide : menu de 48 px au point, sélection d'avant rendue ; l'entrée pose le centre aimanté", () => {
+    vi.useFakeTimers();
+    const s = setupCenter("touch", true);
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.begin(1, [at(415, 305)]);
+    expect(s.tool.selection()).toEqual([]);
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(s.menus).toHaveLength(1);
+    expect(s.menus[0]).toMatchObject({ x: 415, y: 305, ids: ["rotation-center"], size: 48 });
+    expect(s.menus[0]!.items[0]!.label).toBe("Centre de rotation");
+    expect(s.tool.selection()).toEqual([a]);
+    s.tool.close(1, "end");
+    expect(s.tool.selection()).toEqual([a]);
+    s.menus[0]!.items[0]!.run();
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 400, y: 320 });
+    expect(s.runs).toEqual([]);
+  });
+  // Patron écarté (select.ts:441) : le vidage n'est pas différé ; la sélection d'avant n'est rendue qu'à l'ouverture du menu.
+  it("OH47 centre : vidage immédiat gardé : sélection vide et bande montrée pendant tout l'appui, rendue au menu seulement ; Maj : aucun menu", () => {
+    vi.useFakeTimers();
+    const s = setupCenter("touch");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.begin(1, [at(415, 305)]);
+    s.tool.extend(1, [at(418, 307)], []);
+    vi.advanceTimersByTime(HOLD_MS - 1);
+    expect(s.menus).toHaveLength(0);
+    expect(s.tool.selection()).toEqual([]);
+    expect(s.tool.live().overlay?.band).toEqual({ x0: 415, y0: 305, x1: 418, y1: 307 });
+    expect(s.tool.live().overlay?.frame ?? null).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(s.menus).toHaveLength(1);
+    expect(s.tool.selection()).toEqual([a]);
+    expect(s.tool.live().overlay?.band ?? null).toBeNull();
+    s.tool.close(1, "end");
+    expect(s.tool.selection()).toEqual([a]);
+    s.setShift(true);
+    s.tool.begin(2, [at(415, 305)]);
+    vi.advanceTimersByTime(HOLD_MS);
+    s.tool.close(2, "end");
+    expect(s.menus).toHaveLength(1);
+    expect(s.tool.selection()).toEqual([a]);
+  });
+  it("OH47 centre : stylet : même menu ; souris : aucun menu, bande d'aujourd'hui", () => {
+    vi.useFakeTimers();
+    const pen = setupCenter("pen");
+    pen.tool.begin(1, [at(415, 305)]);
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(pen.menus).toHaveLength(1);
+    const mouse = setupCenter("mouse");
+    mouse.tool.begin(1, [at(415, 305)]);
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(mouse.menus).toHaveLength(0);
+  });
+  it("OH47 centre : glisser au-delà de HOLD_SLOP : bande d'aujourd'hui, aucun menu ; toucher bref : sélection vidée, aucun menu", () => {
+    vi.useFakeTimers();
+    const s = setupCenter("touch");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.begin(1, [at(80, 80)]);
+    s.tool.extend(1, [at(250, 250)], []);
+    vi.advanceTimersByTime(HOLD_MS);
+    s.tool.close(1, "end");
+    expect(s.menus).toHaveLength(0);
+    expect(s.tool.selection()).toEqual([a]);
+    s.tool.begin(2, [at(415, 305)]);
+    s.tool.close(2, "end");
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(s.menus).toHaveLength(0);
+    expect(s.tool.selection()).toEqual([]);
+  });
+  it("OH47 centre : centerMode : faux sans sélection ; ouvert au centre de la sélection (nœud voisin) ; flèche : une case ; Entrée pose et ferme", () => {
+    const s = setupCenter("touch", true);
+    expect(s.tool.centerMode?.(true)).toBe(false);
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    expect(s.tool.centerMode?.(true)).toBe(true);
+    expect(s.tool.centering?.()).toBe(true);
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 160, y: 160 });
+    expect(s.tool.centerKey?.(k("ArrowRight"))).toBe(true);
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 200, y: 160 });
+    expect(s.tool.centerKey?.(k("Enter"))).toBe(true);
+    expect(s.tool.centering?.()).toBe(false);
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 200, y: 160 });
+    expect(s.tool.centerKey?.(k("ArrowRight"))).toBe(false);
+  });
+  it("OH47 centre : rouvert, il repart du centre posé ; Échap retire le centre et ferme ; centerMode(false) ferme et garde", () => {
+    const s = setupCenter("touch", true);
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 320 });
+    s.tool.centerMode?.(true);
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 400, y: 320 });
+    expect(s.tool.centerMode?.(false)).toBe(true);
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 400, y: 320 });
+    expect(s.tool.centerMode?.(false)).toBe(false);
+    s.tool.centerMode?.(true);
+    expect(s.tool.centerKey?.(k("Escape"))).toBe(true);
+    expect(s.tool.center?.()).toBeNull();
+    expect(s.tool.centering?.()).toBe(false);
+  });
+  it("OH47 centre : sans grille, une flèche avance de FREE_STEP (10)", () => {
+    const s = setupCenter("touch");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.centerMode?.(true);
+    const c0 = s.tool.center?.()!;
+    s.tool.centerKey?.(k("ArrowDown"));
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: c0.x, y: c0.y + 10 });
+  });
+  it("OH47 centre : la marque se glisse au doigt (aimantée), sans rien écrire ; appui long sur elle : « Retirer le centre »", () => {
+    vi.useFakeTimers();
+    const s = setupCenter("touch", true);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 320 });
+    s.tool.begin(1, [at(405, 318)]);
+    s.tool.extend(1, [at(482, 318)], []);
+    s.tool.close(1, "end");
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 480, y: 320 });
+    expect(s.runs).toEqual([]);
+    s.tool.begin(2, [at(482, 322)]);
+    vi.advanceTimersByTime(HOLD_MS);
+    expect(s.menus.at(-1)).toMatchObject({ ids: ["remove-center"], size: 48 });
+    expect(s.menus.at(-1)!.items[0]!.label).toBe("Retirer le centre");
+    s.tool.close(2, "end");
+    s.menus.at(-1)!.items[0]!.run();
+    expect(s.tool.center?.()).toBeNull();
+  });
+  it("OH47 centre : calque : center sur la page montrée, active en mode centre", () => {
+    const s = setupCenter("touch", true);
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 320 });
+    expect(s.tool.live().overlay?.center).toEqual({ x: 400, y: 320, active: false });
+    s.tool.centerMode?.(true);
+    expect(s.tool.live().overlay?.center).toEqual({ x: 400, y: 320, active: true });
+  });
+  // Review Focus 1 (cadrage #20, S4 « changer de page : la marque disparaît »).
+  it("OH47 centre : autre page ignorée, leave(\"page\") retire, leave(\"tool\") garde", () => {
+    const s = setupCenter("touch");
+    s.tool.setCenter?.({ page: "autre-page", x: 10, y: 10 });
+    expect(s.tool.center?.()).toBeNull();
+    expect(s.tool.live().overlay?.center).toBeUndefined();
+    s.tool.setCenter?.({ page: s.page, x: 10, y: 10 });
+    s.tool.leave?.("tool");
+    expect(s.tool.center?.()).toEqual({ page: s.page, x: 10, y: 10 });
+    s.tool.leave?.("page");
+    expect(s.tool.center?.()).toBeNull();
   });
 });
