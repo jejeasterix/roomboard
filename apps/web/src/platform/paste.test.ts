@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { toEnvelope } from "./clipboard";
 import { tsvGrid } from "./html-table";
 import type { DroppedFile } from "./files";
-import { handlePaste, isEditable, pastedFiles, pastedItems, pastedTableHtml, pastedTabText } from "./paste";
+import { handlePaste, isEditable, pastedFiles, pastedItems, pastedTableHtml, pastedTabText, pastedWeb } from "./paste";
 
 vi.mock("./html-table", async (importOriginal) => {
   const mod = await importOriginal<typeof import("./html-table")>();
@@ -42,6 +42,7 @@ const sinkOf = () => ({
   pasteItems: vi.fn(async (_i: Uint8Array | "newer" | "too-big") => true),
   pasteTable: vi.fn(async (_html: string) => true),
   pasteText: vi.fn(async (_t: string) => true),
+  pasteWeb: vi.fn(async (_t: string) => true),
   importFiles: vi.fn(async () => undefined),
 });
 
@@ -144,6 +145,7 @@ describe("écouteur de collage : tableau avant images (F19, PC9, constat T13)", 
         return tableDone;
       },
       pasteText: async (_text: string) => false,
+      pasteWeb: async (_text: string) => false,
       importFiles: async (files: readonly DroppedFile[]) => {
         calls.push(`images:${files.map((x) => x.name).join(",")}`);
       },
@@ -217,5 +219,65 @@ describe("collage d'un texte tabulé (point 15)", () => {
   it("cible éditable : null", () => {
     const area = document.createElement("textarea");
     expect(handlePaste({ ...mk(tsv), target: area }, sink())).toBeNull();
+  });
+});
+
+describe("collage d'une page web (OI69)", () => {
+  const ADDR = "https://exemple.fr/page";
+  const CODE = '<iframe src="https://exemple.fr/p" width="400"></iframe>';
+  const mk = (plain: string, html = "", f: File[] = [], target: EventTarget | null = document.body) => ({
+    target,
+    clipboardData: { files: f, getData: (t: string) => (t === "text/plain" ? plain : t === "text/html" ? html : "") },
+  });
+  it("adresse seule → pasteWeb", async () => {
+    const s = sinkOf();
+    await handlePaste(mk(ADDR), s);
+    expect(s.pasteWeb).toHaveBeenCalledWith(ADDR);
+    expect(s.importFiles).not.toHaveBeenCalled();
+  });
+  it("adresse et image jointe → image", async () => {
+    const s = sinkOf();
+    await handlePaste(mk(ADDR, "", [png]), s);
+    expect(s.pasteWeb).not.toHaveBeenCalled();
+    expect(s.importFiles).toHaveBeenCalledTimes(1);
+  });
+  it("code d'intégration et image jointe → pasteWeb puis repli si false", async () => {
+    const s = sinkOf();
+    await handlePaste(mk(CODE, "", [png]), s);
+    expect(s.pasteWeb).toHaveBeenCalledWith(CODE);
+    expect(s.importFiles).not.toHaveBeenCalled();
+    const t = sinkOf();
+    t.pasteWeb.mockResolvedValueOnce(false);
+    await handlePaste(mk(CODE, "", [png]), t);
+    expect(t.importFiles).toHaveBeenCalledTimes(1);
+  });
+  it("code d'intégration lu aussi dans text/html quand text/plain est vide", async () => {
+    const s = sinkOf();
+    await handlePaste(mk("", CODE), s);
+    expect(s.pasteWeb).toHaveBeenCalledWith(CODE);
+  });
+  it("texte ordinaire ignoré", () => {
+    const s = sinkOf();
+    expect(handlePaste(mk("bonjour tout le monde"), s)).toBeNull();
+    expect(handlePaste(mk("http://exemple.fr plus des mots"), s)).toBeNull();
+    expect(pastedWeb(mk("bonjour"))).toBeNull();
+    expect(s.pasteWeb).not.toHaveBeenCalled();
+  });
+  it("<table> passe avant le code d'intégration", async () => {
+    const s = sinkOf();
+    await handlePaste(mk("", `<table><tr><td>a</td></tr></table>${CODE}`), s);
+    expect(s.pasteTable).toHaveBeenCalledTimes(1);
+    expect(s.pasteWeb).not.toHaveBeenCalled();
+  });
+  it("les objets RoomBoard passent avant tout", async () => {
+    const s = sinkOf();
+    await handlePaste(mk(toEnvelope(new Uint8Array([1]))), s);
+    expect(s.pasteItems).toHaveBeenCalledTimes(1);
+    expect(s.pasteWeb).not.toHaveBeenCalled();
+  });
+  it("cible éditable : null", () => {
+    const area = document.createElement("textarea");
+    expect(pastedWeb(mk(ADDR, "", [], area))).toBeNull();
+    expect(handlePaste(mk(CODE, "", [], area), sinkOf())).toBeNull();
   });
 });
