@@ -59,3 +59,14 @@ test("ssimOf : image unie contre elle-même → 1 (constantes C1, C2)", () => {
   const a = gray(() => 255);
   assert.equal(Math.round(ssimOf({ a, b: a, w: WF, h: HF }) * 1e9) / 1e9, 1);
 });
+
+// OH68 (D30) : part des pixels encrés de la référence restés blancs dans l'import.
+test("lossOf : blanc partout 0 ; référence noire et import blanc 1 ; moitié perdue 0,5", async () => {
+  const { lossOf } = await import("../essais/ssim.mjs");
+  const white = gray(() => 255);
+  const black = gray(() => 0);
+  assert.equal(lossOf({ a: white, b: white, w: WF, h: HF }), 0);
+  assert.equal(lossOf({ a: black, b: white, w: WF, h: HF }), 1);
+  assert.equal(lossOf({ a: black, b: gray((x) => (x < WF / 2 ? 0 : 255)), w: WF, h: HF }), 0.5);
+  assert.equal(lossOf({ a: black, b: black, w: WF, h: HF }), 0);
+});
