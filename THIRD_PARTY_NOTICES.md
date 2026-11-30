@@ -447,6 +447,51 @@ BSD-3-Clause (https://opensource.org/licenses/BSD-3-Clause), Zlib (https://opens
 Unicode-3.0 (https://www.unicode.org/license.txt), BSL-1.0 (https://www.boost.org/LICENSE_1_0.txt), GPL-2.0 avec
 exception de police (`tests/fixtures/LICENSE_LIBERATION`).
 
+Document Word de test `apps/web/src/fixtures/IllustrativeCases.docx` (OI9) : copie inchangée de
+`test-data/document/IllustrativeCases.docx` du dépôt Apache POI
+(https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/IllustrativeCases.docx, SHA-256
+`4c2407d338f02a6ae107eac0b3e925ffb3d37921942ebe88db8660dea0891a00`), licence Apache-2.0
+(https://www.apache.org/licenses/LICENSE-2.0). Avis du projet (`legal/NOTICE` d'Apache POI) :
+
+```text
+Apache POI
+Copyright 2003-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+
+This product contains parts that were originally based on software from BEA.
+Copyright (c) 2000-2003, BEA Systems, <http://www.bea.com/> (dead link),
+which was acquired by Oracle Corporation in 2008.
+<http://www.oracle.com/us/corporate/Acquisitions/bea/index.html>
+<https://en.wikipedia.org/wiki/BEA_Systems>
+Note: The ASF Secretary has on hand a Software Grant Agreement (SGA) from
+BEA Systems, Inc. dated 9 Sep 2003 for XMLBeans signed by their EVP/CFO.
+
+This product contains W3C XML Schema documents. Copyright 2001-2003 (c)
+World Wide Web Consortium (Massachusetts Institute of Technology, European
+Research Consortium for Informatics and Mathematics, Keio University)
+
+This product contains the chunks_parse_cmds.tbl file from the vsdump program.
+Copyright (C) 2006-2007 Valek Filippov (frob@df.ru)
+
+This product contains parts of the eID Applet project
+<http://eid-applet.googlecode.com> and <https://github.com/e-Contract/eid-applet>.
+Copyright (c) 2009-2018
+FedICT (federal ICT department of Belgium), e-Contract.be BVBA (https://www.e-contract.be),
+Bart Hanssens from FedICT
+
+ExceptionUtils is derived from `scala.util.control.NonFatal` in scala-library
+which was released under the Apache 2.0 license.
+
+Copyright (c) 2002-2023 EPFL
+Copyright (c) 2011-2023 Lightbend, Inc.
+
+Scala includes software developed at
+LAMP/EPFL (https://lamp.epfl.ch/) and
+Lightbend, Inc. (https://www.lightbend.com/).
+```
+
 ## Coque Tauri (C14, protocole d'assets)
 
 Feature `protocol-asset` de `tauri` (`apps/desktop/src-tauri/Cargo.toml`) : elle ajoute au verrou de `src-tauri` une seule crate, `http-range`. La coque (`roomboard-shell`) ajoute aussi `sha2` pour l'empreinte des vidéos liées (déjà relevé plus haut).

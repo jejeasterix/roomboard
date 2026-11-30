@@ -41,6 +41,7 @@ import { checkNotSource, exportFragment, exportWhole, isBoardOut, isPdfOut } fro
 import { cliFragments, type CliPage } from "./fragment-view";
 import { extOf, formatOf } from "./formats";
 import { atOf, importInto, nodeDecode, partialMessage } from "./importer";
+import { machineFontAvailable } from "./fonts-node";
 import { checkOffice, convertOfficeFile, isOfficeDoc, NO_SOFFICE, unavailableMessage } from "./office-node";
 import { needString, optString, parseOp, type CliOpName, type RefContext } from "./ops";
 import { loadNodePdfjs, nodePdfEngine, nodePdfWriter } from "./pdf-node";
@@ -71,8 +72,12 @@ export interface SessionDeps {
   readonly pdfWriter: PdfWriter;
   /** OG99 (D30) : mode des PDF lus par la session (`--pdf`) ; absent : « page » (sorties inchangées, H1-9). */
   readonly pdfMode?: PdfImportMode;
-  /** OG99 (D30, H2-9) : extraction en processus, toute police dite installée, tailles d'image lues dans l'en-tête. */
+  /** OG99 (D30, H2-9) : extraction en processus, toute police dite installée pour les segments d'un PDF (la CLI ne dessine
+   *  rien : la police du PDF reste écrite dans le document), tailles d'image lues dans l'en-tête. */
   readonly editable?: EditablePdfDeps;
+  /** OI9 : polices de la machine (`fc-list`, `fonts-node.ts`) pour l'avis des polices d'un document Word converti ;
+   *  absent : aucun avis. */
+  readonly fontAvailable?: (family: string) => boolean;
   /** cli-lot4 (D55, D56) : variables du processus (`ROOMBOARD_OFFICE`, `XDG_CACHE_HOME`) ; absent : `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** personnalisation-1b (Q32) : fichiers du pack de fonds, lus sur disque (`diskPackFiles`) ; absent : opération refusée. */
@@ -179,7 +184,8 @@ export function createSession(deps: SessionDeps): Session {
     } catch (e) {
       throw new CliError("format", messageOf(e));
     }
-    deps.notices.push(...read.notices);
+    // OI9 : polices remplacées (bandeau de la page) en tête, comme avis de la CLI.
+    deps.notices.push(...(read.fontNotices ?? []), ...read.notices);
     return read;
   }
 
@@ -194,7 +200,7 @@ export function createSession(deps: SessionDeps): Session {
     noticed(() =>
       openPdfDocument(
         { name, blob, ...(original === undefined ? {} : { original }) },
-        { core: deps.core, pdf: deps.pdf, makeAssets: () => createAssetStore(), ...(deps.editable === undefined ? {} : { editable: deps.editable }) },
+        { core: deps.core, pdf: deps.pdf, makeAssets: () => createAssetStore(), ...(deps.editable === undefined ? {} : { editable: deps.editable }), ...(deps.fontAvailable === undefined ? {} : { fontAvailable: deps.fontAvailable }) },
         deps.pdfMode ?? "page",
       ),
     );
@@ -474,6 +480,7 @@ export async function nodeSession(io: TestableIO, opts: { readonly pdfMode?: Pdf
     pdfWriter: nodePdfWriter(io.formats ?? formats, onPanic),
     pdfMode: opts.pdfMode ?? "page",
     editable: nodeEditablePdf(now),
+    fontAvailable: machineFontAvailable(),
     interrupted: () => interrupted,
     env: io.env,
     backgrounds: diskPackFiles(packDir(io.env, io.wasmDir)),
