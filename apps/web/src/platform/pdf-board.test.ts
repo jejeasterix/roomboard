@@ -419,3 +419,39 @@ describe("OH68 : dégradés en bandes (D17)", () => {
     expect(r.page.objects).toEqual([]);
   });
 });
+
+describe("OH68 T15 : détourage à l'import (D10, D15, coupe 2 de D34)", () => {
+  const square = { subpaths: [], rings: [[0, 0, 50, 0, 50, 50, 0, 50]], evenOdd: false, box: [0, 0, 50, 50] as const };
+  it("OH68 D15 : rect coupé par un convexe → polygone coupé ; trait → morceaux ; texte jamais coupé", () => {
+    const trait = { kind: "poly" as const, points: [-10, 10, 40, 10, 40, 80, 10, 80, 10, 20], closed: false, box: [-10, 10, 50, 70] as const };
+    const r = pdfPageToBoard(
+      page([item({ str: "Titre", x: 100, baseline: 140 })], [[0]], [{ lines: [0] }], {
+        paths: [path({ order: 0, subpaths: [rect(25, 25, 50, 50)], fill: "#ff0000", clip: [0] }), path({ order: 1, subpaths: [trait], stroke: "#0000ff", clip: [0] })],
+        clipPaths: [square],
+        clips: 1,
+      }),
+      0,
+    );
+    const [shape, line] = r.page.objects;
+    expect(shape).toMatchObject({ kind: "polygon", fill: "#ff0000" });
+    const P = (shape as Extract<BoardObject, { kind: "polygon" }>).points;
+    expect(Math.min(...P)).toBeCloseTo(50, 6);
+    expect(Math.max(...P)).toBeCloseTo(100, 6);
+    expect(line).toMatchObject({ kind: "group" });
+    const pieces = (line as Extract<BoardObject, { kind: "group" }>).children;
+    expect(pieces.map((o) => o.kind)).toEqual(["stroke", "stroke"]);
+    expect(texts(r.page.objects).map((t) => t.spans.map((s) => s.text).join(""))).toEqual(["Titre"]);
+  });
+  it("OH68 D10 : image sous un cercle → objet image, pixels hors du contour à alpha 0, centre intact", () => {
+    const n = 64;
+    const ring = Array.from({ length: n }, (_, i) => [10 + 9 * Math.cos((2 * Math.PI * i) / n), 10 + 9 * Math.sin((2 * Math.PI * i) / n)]).flat();
+    const disc = { subpaths: [], rings: [ring], evenOdd: false, box: [1, 1, 18, 18] as const };
+    const im: PdfImage = { op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] };
+    const r = pdfPageToBoard(page([], [], [], { images: [im], clipPaths: [disc], clips: 1 }), 0);
+    expect(r.page.objects).toMatchObject([{ kind: "image", w: 20, h: 20 }]);
+    const px = r.pixels[0]!;
+    expect(px.channels).toBe(4);
+    expect(px.data[3]).toBe(0);
+    expect(Array.from(px.data.subarray(4 * (10 * 20 + 10), 4 * (10 * 20 + 10) + 4))).toEqual([120, 120, 120, 255]);
+  });
+});
