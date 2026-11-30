@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Matrix } from "../core/api";
 import fixture from "./fixtures/lignes-page-fr.json";
 import { lignesVersCommandes, type LigneLue } from "./poser";
-import { AUCUN_TEXTE, ECHEC_LECTURE, LANGUES, LANGUE_PAR_DEFAUT } from "./messages";
+import { LANGUES, LANGUE_PAR_DEFAUT } from "./langues";
+import { AUCUN_TEXTE, ECHEC_LECTURE } from "./messages";
 
 const lignes: LigneLue[] = fixture.lignes;
 const base = { page: "p1", matrix: [1, 0, 0, 1, 0, 0] as Matrix, largeurLue: fixture.largeurLue, hauteurLue: fixture.hauteurLue, displayW: fixture.largeurLue, displayH: fixture.hauteurLue, couleur: "#112233" };
