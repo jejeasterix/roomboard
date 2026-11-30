@@ -475,3 +475,10 @@ Mesure `~/.cache/tmp/oh68-mesure/wasm.sh` (module principal après `wasm-opt -Oz
 - T1 (tête après fusion de `main` 6259d512, mêmes commandes que `scripts/verifier.sh` : `wasm-bindgen --remove-name-section` puis `wasm-opt -Oz`) : un cadre (`kind: "frame"`) est un élément inconnu sans forme, nommable par `SetShapeLabel`, `UnknownView.label`.
   - Principal : 1 537 725 o avant, 1 538 148 o après (+423 o), marge 34 716 o (plafond 1 572 864 o ; arrêt du lot à 33 091 o).
   - Formats : 2 969 805 o avant et après (inchangé, plafond 3 Mio).
+
+## OI68 (cadres, après fusion de `origin/main`, build comme `verifier.sh`)
+
+| module | taille |
+|---|---|
+| principal | 1 538 148 o (marge 34 716 o sous 1 572 864, au-dessus de 32 768 o) |
+| formats | 2 969 805 o |
