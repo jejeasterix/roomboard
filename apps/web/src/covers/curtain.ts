@@ -91,9 +91,28 @@ export function handleSpot(edge: Edge, r: Bounds, view: Bounds, obstacles: reado
     const p = at(t);
     return !obstacles.some((o) => crosses({ x: p.x - half, y: p.y - half, w: HANDLE_PX, h: HANDLE_PX }, o));
   };
-  for (let d = 0; mid - d >= lo || mid + d <= hi; d += GRAB_PX) {
-    if (mid + d <= hi && free(mid + d)) return at(mid + d);
-    if (d > 0 && mid - d >= lo && free(mid - d)) return at(mid - d);
+  const along = (): { readonly x: number; readonly y: number } | null => {
+    for (let d = 0; mid - d >= lo || mid + d <= hi; d += GRAB_PX) {
+      if (mid + d <= hi && free(mid + d)) return at(mid + d);
+      if (d > 0 && mid - d >= lo && free(mid - d)) return at(mid - d);
+    }
+    return null;
+  };
+  const found = along();
+  if (found !== null) return found;
+  // #25 : plus aucune place le long du bord du haut (îlots bout à bout) : la poignée descend sous eux.
+  if (edge === "top") {
+    let y = line;
+    for (let again = true; again; ) {
+      again = false;
+      for (const o of obstacles) {
+        if (crosses({ x: lo - half, y: y - half, w: hi - lo + HANDLE_PX, h: HANDLE_PX }, o) && o.y + o.h + inset > y) {
+          y = o.y + o.h + inset;
+          again = true;
+        }
+      }
+    }
+    if (y <= r.y1 - half) return { x: mid, y };
   }
   return at(mid);
 }

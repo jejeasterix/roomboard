@@ -202,8 +202,10 @@ export function SpotlightControls(p: CoverPartProps): JSX.Element {
                   if (s) setLive(withShade(s, Number(e.currentTarget.value) / 100));
                 }}
                 onChange={(e) => {
+                  // Lire la valeur AVANT de vider `live` : sinon la liaison `value` réécrit l'ancienne ombre dans l'<input>.
+                  const v = Number(e.currentTarget.value);
                   setLive(null);
-                  shade(Number(e.currentTarget.value));
+                  shade(v);
                 }}
               />
             </label>
