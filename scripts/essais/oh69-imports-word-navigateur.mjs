@@ -5,7 +5,7 @@
 // Par défaut (verifier.sh --e2e, aucune option) : `convert_office` rend un PDF fabriqué (fabriques/pdf.mjs), aucun
 // LibreOffice — S1 boîte « Comment importer ce document ? », titre réécrit, photo glissée, enregistré, rouvert ; S3 page
 // modifiable sans original, « Garder la page telle quelle » puis « Modifier dans l'application d'origine », Échap ; S4
-// document fait d'images, .pptx sans question, PDF nommé x.docx.
+// document fait d'images, .pptx avec la boîte « document » et lu en éléments modifiables (OI75), PDF nommé x.docx.
 // --libreoffice : word.fodt (og58-corpus.py) converti en .docx, .doc, .odt dans ~/.cache/tmp/oh69-corpus/, puis par le vrai
 // roomboard-office ; S1 sur word.docx ; S2 : SSIM de chaque page en modifiable contre la même page en « Garder la page
 // telle quelle » (même caméra « Ajuster la page », îlots masqués, prise 2x réduite à 960 de large, D26), éléments par
@@ -374,12 +374,16 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   await clickItem(page, "edit-original");
   await attendre(async () => originals.length === 2, 10000, "open_original de images.docx");
   t.check(originals[1] === "images.docx", "S4 : original gardé : « Modifier dans l'application d'origine » envoie images.docx");
-  // S4 : un .pptx s'ouvre comme avant, sans question.
+  // S4, OI75 (D2 levée) : un .pptx converti a la même boîte « document » ; « Pouvoir modifier » : des éléments, aucun fond.
   n = await t.tabs();
   await coque.deposer([join(FIX, "diapos.pptx")]);
+  await t.dialogue(WORD_TITLE);
+  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+  await page.waitForSelector(DIALOG, { state: "detached", timeout: 30000 });
   await t.waitTabs(n + 1);
-  t.check((await page.locator(DIALOG).count()) === 0, "S4 : diapos.pptx : aucune question, onglet ouvert");
-  await t.waitAttr("data-fond", "pret");
+  await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) > 0, null, { timeout: 30000 }).catch(() => undefined);
+  const diapoElements = Number(await t.attr("data-elements"));
+  t.check(diapoElements > 0 && (await t.attr("data-fond")) === "", `OI75 : diapos.pptx : boîte « Comment importer ce document ? », « Importer » : ${diapoElements} éléments modifiables, aucun fond figé`);
   // S4 : un PDF nommé x.docx garde le titre du PDF.
   const x = join(tmp, "x.docx");
   writeFileSync(x, await pdfDiapos(lib, solidPng(200, 150, [40, 120, 200])));

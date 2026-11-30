@@ -19,6 +19,7 @@ function fakePage(w: number, h: number, log: string[], delay = 0): PdfjsPage {
       });
       return { promise, cancel: () => (log.push("cancel"), fail(new Error("annulé"))) };
     },
+    cleanup: () => (log.push("cleanup"), true),
   };
 }
 function fakeDoc(log: string[], o: { pages?: number; info?: unknown; delay?: number } = {}): PdfjsDocument {
@@ -77,6 +78,18 @@ describe("moteur PDF (PF8, PF12)", () => {
     const bmp = await f.renderTile(1, 2.5, { x: 1024, y: 2048, w: 1024, h: 500 }, live());
     expect(bmp).toEqual({ w: 1024, h: 500 });
     expect(log).toEqual(["getPage 2", "viewport 2.5 -1024 -2048", "render 1024x500", "release 1024x500"]);
+  });
+
+  it("OI75 : releasePage : page nettoyée (cleanup de pdf.js) et oubliée ; le rendu suivant la redemande", async () => {
+    const log: string[] = [];
+    const f = await createPdfEngine(async () => binding(async () => fakeDoc(log)), dom(log)).open(PDF);
+    await f.renderTile(0, 1, { x: 0, y: 0, w: 10, h: 10 }, live());
+    f.releasePage?.(0);
+    await vi.waitFor(() => expect(log).toContain("cleanup"));
+    await f.renderTile(0, 1, { x: 0, y: 0, w: 10, h: 10 }, live());
+    expect(log.filter((l) => l.startsWith("getPage"))).toEqual(["getPage 1", "getPage 1"]);
+    f.releasePage?.(1); // page jamais demandée : rien
+    expect(log.filter((l) => l === "cleanup")).toHaveLength(1);
   });
 
   it("renderTile annulé en cours : task.cancel, rejet, toile libérée ; signal déjà annulé : aucun rendu", async () => {
