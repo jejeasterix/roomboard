@@ -15,6 +15,9 @@ describe("FORMAT_LOTS (D9)", () => {
     }
     for (const ext of [".pptx", ".ppt", ".odp", ".ods", ".xls", ".xlsx", ".xlsm"]) expect(notes(ext), ext).not.toContain("--pdf editable");
   });
+  it("OH15 : la note de .roomboard dit le champ meta.nameLists", () => {
+    expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("meta.nameLists");
+  });
   it("OG89 (D16) : notes des tableaux : polygone rempli, coins, alignement, portrait", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
     expect(notes(".iwb")).toContain("polygone rempli");
@@ -49,7 +52,7 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(rows.filter((r) => r.write).map((r) => r.ext).sort()).toEqual([".iwb", ".pdf", ".rbitem", ".rbpack", ".roomboard", ".ubz"]);
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("pdf-page");
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("aucun décodeur");
-    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)"] });
+    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`"] });
     expect(rows.find((r) => r.ext === ".rbitem")?.notes.join(" ")).toContain("--grid");
     expect(rows).toContainEqual(expect.objectContaining({ ext: ".rbitem", read: true, write: true, readLot: 2, writeLot: 1 }));
     expect(rows.find((r) => r.ext === ".svg")?.notes.join(" ")).toContain("300 × 150");
