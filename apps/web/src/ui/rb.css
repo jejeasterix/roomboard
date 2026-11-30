@@ -117,7 +117,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    passagers (`.rb-popover`, z-index 3) : le panneau Grille, plus haut d'une rangée, couvrait l'entrée « Grille » du menu. */
 .rb-islands:has([data-menu-list]:not([hidden])) { z-index: 4; }
 /* OH14 T8 : le sélecteur de couleur et l'éditeur de lien, ouverts depuis un îlot, passent aussi devant la fenêtre du temps (3). */
-.rb-islands:has(.rb-color-pop, .rb-link-pop, .rb-frame-name-pop) { z-index: 4; }
+.rb-islands:has(.rb-color-pop, .rb-link-pop) { z-index: 4; }
+.rb-islands:has(.rb-frame-name-pop) { z-index: 4; }
 .rb-corner { position: absolute; display: flex; align-items: flex-start; gap: 8px; max-inline-size: calc(100% - 32px); pointer-events: none; }
 .rb-corner[data-corner="top-start"] { left: 16px; top: 16px; }
 .rb-corner[data-corner="top-end"] { right: 16px; top: 16px; }

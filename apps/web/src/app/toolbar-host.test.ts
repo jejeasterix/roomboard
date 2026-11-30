@@ -97,7 +97,7 @@ describe("ToolbarHost local", () => {
     expect(engine.sendToBack).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTION_TABLE, "layer-front")).toBe(false);
   });
-  it("OI68 frame-wrap, frame-unwrap, frame-rename → moteur ; libellés dans ACTION_TABLE", () => {
+  it("OI68 frame-wrap, frame-unwrap, frame-rename → moteur ; hors catalogue", () => {
     const { host, engine } = setup();
     host.runAction("frame-wrap");
     host.runAction("frame-unwrap");
@@ -105,9 +105,8 @@ describe("ToolbarHost local", () => {
     expect(engine.wrapInFrame).toHaveBeenCalledTimes(1);
     expect(engine.unwrapFromFrame).toHaveBeenCalledTimes(1);
     expect(engine.openFrameName).toHaveBeenCalledTimes(1);
-    expect(ACTION_TABLE["frame-wrap"]).toEqual({ label: "Mettre dans un cadre" });
-    expect(ACTION_TABLE["frame-unwrap"]).toEqual({ label: "Retirer du cadre" });
-    expect(ACTION_TABLE["frame-rename"]).toEqual({ label: "Renommer" });
+    // Hors catalogue des barres (comme layer-front) : les libellés vivent dans la barre de l'élément.
+    for (const id of ["frame-wrap", "frame-unwrap", "frame-rename"]) expect(Object.hasOwn(ACTION_TABLE, id), id).toBe(false);
   });
   it("file-save → runFile(save)", () => {
     const { host, t } = setup();
