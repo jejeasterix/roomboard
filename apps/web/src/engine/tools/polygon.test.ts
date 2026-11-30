@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { CoreDocument, GridView, ShapeElement } from "../../core/api";
+import { fakeCore } from "../../core/fake-core";
 import type { Pt } from "../../core/shapes";
+import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
-import { DEFAULT_POLYGON, MAX_SIDES, MIN_SIDES, framed, isoscelesRing, polygonSidesKey, regularRing, rightRing, ringOf, stepSides, type PolygonOpts } from "./polygon";
+import { DEFAULT_ITEM_STYLE } from "../item-style";
+import { worldPoints } from "./line-points";
+import type { ToolContext } from "./tool";
+import { DEFAULT_SIDE, createPolygonTool, DEFAULT_POLYGON, MAX_SIDES, MIN_SIDES, framed, isoscelesRing, polygonSidesKey, regularRing, rightRing, ringOf, stepSides, type PolygonOpts } from "./polygon";
 
 const close = (got: readonly Pt[], want: readonly Pt[]): void => {
   expect(got).toHaveLength(want.length);
@@ -72,5 +78,123 @@ describe("OH47 polygone : anneaux et réglage (M5, #5, #6, #8, #11)", () => {
     expect(polygonSidesKey(key("+", { defaultPrevented: true }))).toBeNull();
     expect(polygonSidesKey(key("+", { target: { tagName: "INPUT" } }))).toBeNull();
     expect(polygonSidesKey(key("f"))).toBeNull();
+  });
+});
+
+const level = (s: number) => ({ kind: "squares", spacingX: s, spacingY: s, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true });
+const squares = (s = 40): GridView => ({ visible: true, snap: true, above: false, levels: [level(s)] }) as GridView;
+let clock = 0;
+const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: (clock += 16) });
+
+function setupTool(o: { grid?: GridView | null; view?: readonly [number, number] | null } = {}) {
+  const doc: CoreDocument = fakeCore.blank();
+  const page = doc.pageIds()[0]!;
+  if (o.grid) doc.apply({ type: "SetGrid", page, grid: o.grid });
+  const mods = { shift: false, alt: false };
+  let opts: PolygonOpts = DEFAULT_POLYGON;
+  const chosen: string[] = [];
+  const ctx: ToolContext = {
+    doc,
+    page: () => page,
+    camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
+    run: (cmd) => { try { return doc.apply(cmd); } catch { return null; } },
+    insert: (src) => doc.insertFragment(src, page, 0, 0),
+    shift: () => mods.shift,
+    alt: () => mods.alt,
+    labelDone: (id) => { chosen.push(id); },
+    ...(o.view === null ? {} : { viewCenter: () => o.view ?? ([500, 400] as const) }),
+  };
+  const tool = createPolygonTool(ctx, () => DEFAULT_ITEM_STYLE, () => opts);
+  const lines = (): ShapeElement[] => doc.elementIds(page).map((id) => doc.element(id)).filter((e): e is ShapeElement => e?.kind === "shape" && e.shape.polygon === true);
+  const drag = (from: readonly [number, number], to: readonly [number, number], how: "end" | "cancel" = "end"): void => {
+    tool.begin(1, [at(from[0], from[1])]);
+    for (let i = 1; i <= 10; i++) tool.extend(1, [at(from[0] + ((to[0] - from[0]) * i) / 10, from[1] + ((to[1] - from[1]) * i) / 10)], []);
+    tool.close(1, how);
+  };
+  const enter = (repeat = false): boolean => tool.key({ key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, repeat });
+  return { doc, page, tool, mods, lines, drag, enter, chosen, setOpts: (v: PolygonOpts) => { opts = v; } };
+}
+
+describe("OH47 outil Polygone (DA-2, #5 à #13)", () => {
+  it("OH47 outil : glisser (100, 300)→(200, 300), 4 côtés : un carré au-dessus, une étape ; l'outil ne choisit rien", () => {
+    const s = setupTool();
+    s.setOpts({ sides: 4, triangle: "equilateral" });
+    s.drag([100, 300], [200, 300]);
+    expect(s.lines()).toHaveLength(1);
+    close(worldPoints(s.lines()[0]!), [[100, 300], [200, 300], [200, 200], [100, 200]]);
+    expect(s.chosen).toEqual([]);
+    s.doc.undo();
+    expect(s.lines()).toHaveLength(0);
+  });
+  it("OH47 outil : aperçu à six côtés égaux pendant le glisser, ligne fermée (polygon), rien d'écrit avant le relâché", () => {
+    const s = setupTool();
+    s.setOpts({ sides: 6, triangle: "equilateral" });
+    s.tool.begin(1, [at(100, 300)]);
+    s.tool.extend(1, [at(160, 380)], []);
+    const sh = s.tool.live().overlay!.shapes[0]!;
+    expect(sh.polygon).toBe(true);
+    expect(sh.shape).toBe("line");
+    const ring: Pt[] = [[sh.x0, sh.y0]];
+    for (let k = 0; k < (sh.points ?? []).length; k += 2) ring.push([sh.points![k]!, sh.points![k + 1]!]);
+    ring.push([sh.x1, sh.y1]);
+    expect(ring).toHaveLength(6);
+    for (let k = 0; k < 6; k++) expect(side(ring, k)).toBeCloseTo(100, 6);
+    expect(s.lines()).toHaveLength(0);
+    s.tool.close(1, "end");
+    expect(s.lines()).toHaveLength(1);
+  });
+  it("OH47 outil : triangle rectangle : angle droit au coin de l'appui, côtés le long du cadre", () => {
+    const s = setupTool();
+    s.setOpts({ sides: 3, triangle: "right" });
+    s.drag([100, 300], [200, 200]);
+    close(worldPoints(s.lines()[0]!), [[100, 300], [200, 300], [100, 200]]);
+  });
+  it("OH47 outil : Maj : premier côté calé sur 15° (longueur gardée) ; triangle isocèle : cadre carré", () => {
+    const s = setupTool();
+    s.mods.shift = true;
+    s.setOpts({ sides: 4, triangle: "equilateral" });
+    s.drag([0, 0], [100, 8]);
+    const p = worldPoints(s.lines()[0]!);
+    expect(p[1]![1]).toBeCloseTo(0, 6);
+    expect(p[1]![0]).toBeCloseTo(Math.hypot(100, 8), 6);
+    s.setOpts({ sides: 3, triangle: "isosceles" });
+    s.drag([300, 300], [400, 260]);
+    close(worldPoints(s.lines()[1]!), [[300, 300], [400, 300], [350, 200]]);
+  });
+  it("OH47 outil : aimant allumé : A et B sur des nœuds (grille de 40)", () => {
+    const s = setupTool({ grid: squares(40) });
+    s.setOpts({ sides: 4, triangle: "equilateral" });
+    s.drag([103, 297], [198, 305]);
+    const p = worldPoints(s.lines()[0]!);
+    close(p.slice(0, 2), [[120, 280], [200, 320]]);
+  });
+  it("OH47 outil : geste sous MIN_SHAPE_PX, ou annulé : rien d'écrit", () => {
+    const s = setupTool();
+    s.drag([100, 100], [102, 101]);
+    s.drag([100, 100], [200, 100], "cancel");
+    expect(s.lines()).toHaveLength(0);
+  });
+  it("OH47 outil : Entrée : triangle équilatéral de côté 200 au centre de la vue, choisi (labelDone), une étape ; Entrée tenue ne pose rien", () => {
+    const s = setupTool();
+    expect(s.enter()).toBe(true);
+    expect(s.lines()).toHaveLength(1);
+    close(worldPoints(s.lines()[0]!), regularRing([400, 500], [400 + DEFAULT_SIDE, 500], 3));
+    expect(s.chosen).toEqual([s.lines()[0]!.id]);
+    expect(s.enter(true)).toBe(true);
+    expect(s.lines()).toHaveLength(1);
+    s.doc.undo();
+    expect(s.lines()).toHaveLength(0);
+  });
+  it("OH47 outil : Entrée, grille aimantée de 40, 4 côtés : carré de 4 pas, sommets sur 4 nœuds", () => {
+    const s = setupTool({ grid: squares(40), view: [510, 390] });
+    s.setOpts({ sides: 4, triangle: "equilateral" });
+    s.enter();
+    close(worldPoints(s.lines()[0]!), [[440, 480], [600, 480], [600, 320], [440, 320]]);
+  });
+  it("OH47 outil : Entrée sans viewCenter : repli sur CURSOR_HOME_PX ; autre touche : non prise", () => {
+    const s = setupTool({ view: null });
+    s.enter();
+    close(worldPoints(s.lines()[0]!).slice(0, 2), [[220, 340], [420, 340]]);
+    expect(s.tool.key({ key: "a", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null })).toBe(false);
   });
 });
