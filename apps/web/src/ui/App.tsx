@@ -27,7 +27,8 @@ import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
 import { ClassToolsSheet } from "./ClassToolsSheet";
 import { PresentLayer } from "./PresentLayer";
-import { draftOf, GRID_KIND_LABELS, gridScaleOf, toGrid, withKind } from "../grid-edit";
+import { draftOf, GRID_KIND_LABELS, geoplanGrid, gridScaleOf, toGrid, withKind } from "../grid-edit";
+import { DEFAULT_ELASTIC } from "../engine/elastic";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
 import { createDeviceSettings, type DeviceSettings } from "../device-settings";
 import type { PdfChoice } from "../app/pdf-choice";
@@ -652,6 +653,19 @@ export function App(props: AppProps): JSX.Element {
       },
       calculator: () => {
         if (!annotating()) leaveEditor(() => setCalcOpen((o) => !o));
+      },
+      // OH47 (#30) : planche du Géoplan (un SetGrid, une étape ; même grille : aucune), puis Tracé en Élastique.
+      geoboard: () => {
+        if (annotating()) return;
+        leaveEditor(() => {
+          const b = ws.active().board;
+          const page = b.engine.state().page;
+          const view = b.doc.page(page);
+          const grid = geoplanGrid(view?.grid ?? null, gridScaleOf(view));
+          if (grid !== null) b.engine.run({ type: "SetGrid", page, grid });
+          b.engine.setTool("trace");
+          b.engine.setElastic(b.engine.state().elastic ?? DEFAULT_ELASTIC);
+        });
       },
       timeWindow: openTime,
       chance: (kind) => {

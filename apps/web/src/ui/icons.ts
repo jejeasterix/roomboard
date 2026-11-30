@@ -239,6 +239,9 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "protractor": [["path", { d: "M3 17a9 9 0 0 1 18 0Z" }], ["path", { d: "M12 8v3" }], ["path", { d: "m5.6 10.6 2.1 2.1" }], ["path", { d: "m18.4 10.6-2.1 2.1" }]],
   // OH46 (#32) : calculatrice (Lucide 7981a0798a), les `line` en `path`.
   "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
+  // OH47 (#1) : Lucide 7981a0798a, recopiées telles quelles (`grip` y est nommée `grip-dots` : `grip` est déjà la poignée à six points).
+  "pentagon": [["path", { d: "M10.83 2.38a2 2 0 0 1 2.34 0l8 5.74a2 2 0 0 1 .73 2.25l-3.04 9.26a2 2 0 0 1-1.9 1.37H7.04a2 2 0 0 1-1.9-1.37L2.1 10.37a2 2 0 0 1 .73-2.25z" }]],
+  "grip-dots": [["circle", { cx: "12", cy: "5", r: "1" }], ["circle", { cx: "19", cy: "5", r: "1" }], ["circle", { cx: "5", cy: "5", r: "1" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["circle", { cx: "19", cy: "12", r: "1" }], ["circle", { cx: "5", cy: "12", r: "1" }], ["circle", { cx: "12", cy: "19", r: "1" }], ["circle", { cx: "19", cy: "19", r: "1" }], ["circle", { cx: "5", cy: "19", r: "1" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
   // OH14 (Lucide @7981a0798a, lus par gh api) : le temps. hourglass (Minuteur), timer (Chronomètre), clock (Horloge),
   // flag (Tour), shuffle (Heure au hasard), move-diagonal-2 (coin d'agrandissement de la fenêtre).
@@ -270,6 +273,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   fill: "fill",
   laser: "wand-sparkles",
   point: "circle-dot", // OG73 (D32)
+  polygon: "pentagon", // OH47 (#1)
 });
 
 /** Action → icône (§ 2 bis) ; l'icône d'état (`ItemState.icon`) passe avant (L1-3). */
@@ -307,6 +311,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   protractor: "protractor",
   compass: "drafting-compass",
   calculator: "calculator",
+  geoboard: "grip-dots", // OH47 (#1) : `grip` de Lucide ; le nom `grip` du fichier est pris par la poignée du panneau (design-l3)
   timer: "hourglass",
   stopwatch: "timer",
   clock: "clock",

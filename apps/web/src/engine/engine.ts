@@ -35,9 +35,12 @@ import type { TextStyle, TextTool } from "./tools/text";
 import type { TableAction, TableCellState } from "./table-geom";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
+import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
+import { traceStyleOf } from "./elastic";
+import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -77,6 +80,10 @@ export interface EngineState {
   readonly fillColor?: string | null;
   /** Tolérance du pot sur une image (C6b, B10), entier de 0 à 100 ; facultative comme fillColor (le moteur la publie). */
   readonly fillTolerance?: number;
+  /** OH47 (#9) : côtés et sorte de triangle du Polygone ; facultatif comme fillColor (le moteur le publie). */
+  readonly polygon?: PolygonOpts;
+  /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
+  readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
    *  le publie toujours. */
   readonly itemStyle?: ItemStyle;
@@ -150,6 +157,8 @@ export interface ToolFactories {
   laser?(ctx: ToolContext): GestureTool;
   /** OG71 : outil Tracé sur grille (style courant des formes, D7) ; absent : outil inerte. */
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
+  /** OH47 (DA-2) : outil Polygone ; absent : outil inerte. */
+  polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -412,6 +421,10 @@ export interface Engine {
   setFillColor(color: string | null): void;
   /** Tolérance du pot (C6b, B10) : arrondie, bornée à 0-100 ; non finie : ignorée. */
   setFillTolerance(t: number): void;
+  /** OH47 (#9) : options du Polygone ; côtés bornés de 3 à 12 (`clampSides`). */
+  setPolygon(o: PolygonOpts): void;
+  /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
+  setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
   tableAction(a: TableAction): void;
   /** DS1 : réglage de la case active de l'outil Tableau (plage, sinon zone). */
@@ -465,6 +478,10 @@ function inertFill(): FillTool {
 
 function inertTrace(): TraceTool {
   return { ...inertTool(), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} };
+}
+
+function inertPolygon(): PolygonTool {
+  return { ...inertTool(), key: () => false };
 }
 
 function inertPoint(): PointTool {
@@ -523,6 +540,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const itemListeners = new Set<(s: ItemStyle) => void>();
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
+  let polygon: PolygonOpts = DEFAULT_POLYGON;
+  let elastic: string | null = null;
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
   const fading = createFadingInk();
@@ -785,6 +804,8 @@ export function createEngine(deps: EngineDeps): Engine {
       textFormat: tool === "text" ? textTool.formatState() : tool === "table" ? tableTool.formatState() : null,
       fillColor,
       fillTolerance,
+      polygon,
+      elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
       picking: pickDone !== null,
@@ -1184,6 +1205,8 @@ export function createEngine(deps: EngineDeps): Engine {
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
     now: () => deps.frames.now(),
+    // OH47 : centre de la vue en unités de page (repli : curseur de départ des outils au clavier).
+    viewCenter: () => (viewW > 0 && viewH > 0 ? screenToWorld(camera, viewW / 2, viewH / 2) : screenToWorld(camera, CURSOR_HOME_PX[0], CURSOR_HOME_PX[1])),
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.
@@ -1203,9 +1226,10 @@ export function createEngine(deps: EngineDeps): Engine {
   const fadingCtx: ToolContext = { ...ctx, fading };
   const penCtx: ToolContext = deps.ephemeralInk === true ? fadingCtx : ctx;
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
-  const traceTool: TraceTool = deps.tools.trace?.(ctx, () => item) ?? inertTrace();
+  const traceTool: TraceTool = deps.tools.trace?.(ctx, () => traceStyleOf(item, elastic)) ?? inertTrace();
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
+  const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -1238,6 +1262,7 @@ export function createEngine(deps: EngineDeps): Engine {
     laser: deps.tools.laser?.(fadingCtx) ?? inertTool(),
     trace: traceTool,
     point: pointTool,
+    polygon: polygonTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
@@ -1785,6 +1810,15 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tool === "fill" && fillTool.key(e)) return true;
       // OG73 (D35) : flèches, Entrée, Maj+Entrée et Échap du Point, avant l'espace de déplacement.
       if (tool === "point" && pointTool.key(e)) return true;
+      // OH47 (#11) : − et + du Polygone, puis Entrée (outil), avant l'espace de déplacement.
+      if (tool === "polygon") {
+        const d = polygonSidesKey(e);
+        if (d !== null) {
+          engine.setPolygon(stepSides(polygon, d));
+          return true;
+        }
+        if (polygonTool.key(e)) return true;
+      }
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
       if (isPanKey(e)) {
@@ -2127,6 +2161,14 @@ export function createEngine(deps: EngineDeps): Engine {
     setFillColor(c) {
       if (c !== null && (typeof c !== "string" || !validColor(c))) return;
       fillColor = c;
+      emit();
+    },
+    setPolygon(o) {
+      polygon = { sides: clampSides(o.sides), triangle: o.triangle };
+      emit();
+    },
+    setElastic(c) {
+      elastic = c;
       emit();
     },
     setFillTolerance(t) {

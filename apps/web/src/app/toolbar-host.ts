@@ -55,6 +55,8 @@ export interface HostTargets {
   instrument?(kind: InstrumentKind): void;
   /** OH46 (#21) : ouvre ou ferme la calculatrice ; absent (hôte partiel) : sans effet. */
   calculator?(): void;
+  /** OH47 (#30) : pose la planche du Géoplan sur la page montrée et choisit le Tracé en Élastique ; absent : sans effet. */
+  geoboard?(): void;
   /** OH14 (#3, #5) : ouvre la fenêtre du temps sur l'onglet, ou la montre et lui donne le focus ; absent : sans effet. */
   timeWindow?(tab: TimeTab): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
@@ -124,6 +126,8 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   compass: (t) => t.instrument?.("compass"),
   // OH46 (#21) : calculatrice.
   calculator: (t) => t.calculator?.(),
+  // OH47 (#30) : Géoplan.
+  geoboard: (t) => t.geoboard?.(),
   // OH14 (#3) : le temps.
   timer: (t) => t.timeWindow?.("timer"),
   stopwatch: (t) => t.timeWindow?.("stopwatch"),
