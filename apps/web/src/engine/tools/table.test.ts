@@ -1528,7 +1528,6 @@ describe("OH48 M11 clavier de l'outil Tableau (#15, DA-4)", () => {
     expect(s.tool.cell()?.row).toBe(t.rows[2]!.id);
     expect(s.tool.key!(k(" "))).toBe(true);
     expect(s.last()).toMatchObject({ type: "SetTableLook", id, look: { key: "open", value: true } });
-    s.tool.key!(k("ArrowLeft"));
     expect(s.tool.key!(k("ArrowLeft"))).toBe(true);
     expect(s.tool.cell()?.col).toBe(t.cols[0]!.id);
     expect(s.tool.key!(k(" "))).toBe(false);

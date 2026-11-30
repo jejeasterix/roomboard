@@ -142,6 +142,12 @@ export interface TableTool extends GestureTool {
   prune(): void;
   /** Tab, Maj+Tab, flèches au bord (DAC3) ; vrai si la touche est prise. */
   navigate(move: NavMove): boolean;
+  /** OH48 (#15, DA-4) : saisie fermée et case active : flèches de case en case, Espace ouvre ou referme la case ombrée
+   *  active ; vrai si la touche est prise (Espace sur une case non ombrée : faux, la vue se déplace). */
+  key?(e: KeyLike): boolean;
+  /** OH48 (#15) : la première case ombrée du tableau `id` (sinon la première) devient active, saisie fermée ; faux si
+   *  `id` n'est pas un tableau. */
+  activate?(id: string): boolean;
   compositionStart(): void;
   compositionEnd(): void;
   requestCommit(): void;
