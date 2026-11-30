@@ -256,6 +256,8 @@ pub enum Item {
         width: f32,
         fill: Option<Rgb>,
         points: Vec<[f32; 2]>,
+        /// OI74 : dégradé du remplissage (`path` SMART), suffixe `OP_GRADIENT` après les sommets ; `fill` : repli.
+        gradient: Option<Gradient>,
     },
     Text {
         m: Mat,
@@ -504,6 +506,7 @@ impl Encoder {
                 width,
                 fill,
                 points,
+                gradient,
             } => {
                 self.ops.push(OP_POLYGON);
                 self.ops.extend_from_slice(m);
@@ -513,6 +516,9 @@ impl Encoder {
                 self.ops.push(points.len() as f32);
                 for p in points {
                     self.ops.extend_from_slice(p);
+                }
+                if let Some(g) = gradient {
+                    self.gradient(g);
                 }
             }
             Item::Text {
@@ -846,12 +852,18 @@ fn polygon(c: &mut Cursor<'_>) -> Result<Item, BoardError> {
     for _ in 0..n {
         points.push([c.num()?, c.num()?]);
     }
+    let gradient = if c.take(OP_GRADIENT) {
+        Some(gradient(c)?)
+    } else {
+        None
+    };
     Ok(Item::Polygon {
         m,
         color,
         width,
         fill,
         points,
+        gradient,
     })
 }
 
@@ -1322,6 +1334,7 @@ pub(crate) mod fixtures {
                         width: 1.0,
                         fill: Some([255, 0, 0]),
                         points: vec![[0.0, 0.0], [100.0, 0.0], [50.0, 80.0]],
+                        gradient: None,
                     },
                     Item::Shape {
                         kind: ShapeKind::RoundRect,
@@ -2000,6 +2013,37 @@ mod tests {
         }];
         assert_eq!(encode(&pages).ops, vec![1.0, 10.0, 2.0]);
         assert_eq!(parse(&ops(&[1.0, 10.0, 2.0])).expect("4:3"), pages);
+    }
+
+    /// OI74 : un polygone à dégradé porte le suffixe `OP_GRADIENT` après ses sommets (`polygon()` de `board-list.ts`)
+    /// et se relit à l'identique.
+    #[test]
+    fn gradient_polygon_round_trips() {
+        let g = Gradient {
+            radial: true,
+            m: [2.0, 0.0, 0.0, 3.0, 4.0, 5.0],
+            geo: [0.5, 0.5, 0.0, 0.5, 0.5, 0.5],
+            stops: vec![(0.0, [0, 255, 0]), (1.0, [255, 255, 255])],
+        };
+        let pages = vec![Page {
+            items: vec![Item::Polygon {
+                m: IDENTITY,
+                color: [0, 0, 0],
+                width: 2.0,
+                fill: Some([0, 255, 0]),
+                points: vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]],
+                gradient: Some(g),
+            }],
+            ..Page::default()
+        }];
+        let list = encode(&pages);
+        let at = list
+            .ops
+            .iter()
+            .rposition(|v| *v == OP_GRADIENT)
+            .expect("suffixe");
+        assert_eq!(list.ops[at - 1], 5.0, "après le dernier sommet");
+        assert_eq!(parse(&list).expect("polygone à dégradé"), pages);
     }
 
     /// OG70 × OG89 : le format de page (10) précède la grille (9) ; `encode` et `parse` restent réciproques.
