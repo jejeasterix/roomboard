@@ -64,6 +64,8 @@ const OH72_ICONS = ["monitor"];
 const OH14_ICONS = ["flag", "shuffle", "move-diagonal-2"];
 /** OH15 : Tirage au sort (Lucide shuffle) ; « dices » vient d'ACTION_ICONS.dice. */
 const OH15_ICONS = ["shuffle"];
+/** OI69 : élément web (Lucide : globe, code-xml, square, grip-horizontal, id-card ; external-link, play, pen-line, pointer existaient). */
+const OI69_ICONS = ["globe", "code-xml", "square", "grip-horizontal", "id-card", "external-link", "play", "pen-line", "pointer"];
 const OH47_ICONS = ["pentagon", "grip-dots", "locate-fixed", "copy-check"];
 const OH48_ICONS = ["grid-3x3", "ruler-dimension-line", "chart-pie", "boxes", "euro", "scissors", "merge"];
 /** OG71 (D21) : outil Tracé sur grille (Lucide waypoints). */
@@ -125,9 +127,9 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(NOTICE).not.toContain("`eraser-part`");
   });
   it("ICONS : 184 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe)", () => {
-    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS]);
+    const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI69_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(191);
+    expect(Object.keys(ICONS)).toHaveLength(196);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -147,6 +149,13 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
       expect(Object.hasOwn(ICONS, n), n).toBe(true);
       expect(NOTICE).toContain(`\`${n}\``);
     }
+  });
+  it("OI69 : globe, code-xml, square, grip-horizontal, id-card recopiées de Lucide, trait 1,5, nommées dans la notice ; les quatre autres existaient", () => {
+    for (const n of OI69_ICONS) expect(Object.hasOwn(ICONS, n), n).toBe(true);
+    for (const n of ["globe", "code-xml", "square", "grip-horizontal", "id-card"]) expect(NOTICE).toContain(`\`${n}\``);
+    expect(ICONS["grip-horizontal"]).toHaveLength(6);
+    expect(ICONS["code-xml"]).toHaveLength(3);
+    expect(ICONS["id-card"]).toHaveLength(5);
   });
   it("OH13 (#32) : blinds, flashlight, zoom-in recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
     expect([ACTION_ICONS["curtain"], ACTION_ICONS["spotlight"], ACTION_ICONS["magnifier"]]).toEqual(["blinds", "flashlight", "zoom-in"]);
