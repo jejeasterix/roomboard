@@ -182,18 +182,78 @@ regle_charge_basse() { # $1 : système ; pose CHARGE ; vrai si la charge sur 5 m
 }
 
 regle_charge_attendre() { # $1 : système ; attend une charge sur 5 min sous ROOMBOARD_CHARGE_MAX, par tranches de ROOMBOARD_ATTENTE_S
+  # Options (garde des e2e, ligne 356), posées par l'appelant devant l'appel : REGLE_PLUS = fonction qui doit aussi être vraie (elle pose PLUS_DIT,
+  # redit à chaque tour) ; REGLE_LIMITE_S = délai en secondes, passé lequel l'attente rend 1 (vide : sans limite, comme avant).
+  local debut=$SECONDS basse plus
   while :; do
-    if regle_charge_basse "$1"; then
+    basse=1 plus=1
+    regle_charge_basse "$1" || basse=0
+    [ -z "${REGLE_PLUS:-}" ] || "$REGLE_PLUS" || plus=0 # toujours évaluée : PLUS_DIT sert aussi au message d'attente
+    if [ "$basse$plus" = 11 ]; then
       if [ -z "$CHARGE" ]; then
         echo "règle de charge : charge illisible, aucune attente"
       else
-        echo "règle de charge : charge sur 5 min $CHARGE < $ROOMBOARD_CHARGE_MAX, CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"
+        echo "règle de charge : charge sur 5 min $CHARGE < $ROOMBOARD_CHARGE_MAX, CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-}"
       fi
       return 0
     fi
-    echo "règle de charge : charge sur 5 min $CHARGE ≥ $ROOMBOARD_CHARGE_MAX, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
+    if [ -n "${REGLE_LIMITE_S:-}" ] && [ $((SECONDS - debut)) -ge "$REGLE_LIMITE_S" ]; then return 1; fi
+    if [ -z "${REGLE_PLUS:-}" ]; then
+      echo "règle de charge : charge sur 5 min $CHARGE ≥ $ROOMBOARD_CHARGE_MAX, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
+    else
+      echo "règle de charge : e2e en attente, charge sur 5 min $CHARGE (seuil $ROOMBOARD_CHARGE_MAX), $PLUS_DIT, nouvel essai dans ${ROOMBOARD_ATTENTE_S} s"
+    fi
     sleep "$ROOMBOARD_ATTENTE_S"
   done
+}
+
+# Garde de départ des e2e (ligne 356) : `verifier.sh --e2e` ne lance son bloc e2e que si la charge sur 5 min est sous
+# ROOMBOARD_E2E_CHARGE_MAX (6) et si au plus ROOMBOARD_E2E_AUTRES_MAX (1) autre e2e tourne. Les e2e se comptent par ligne de commande
+# exacte (`pgrep -fx ROOMBOARD_E2E_COMMANDE`), sans la passe elle-même ni ses sous-shells (même ligne de commande). Un e2e plus récent que
+# la passe ne compte pas : trois e2e lancés ensemble ne s'attendraient sinon tous les trois pendant 40 min. Relue toutes les
+# ROOMBOARD_E2E_PAS_S (30) s, ROOMBOARD_E2E_ATTENTE_MAX_S (2400 = 40 min) au plus ; passé ce délai : refus, code 1, avec la charge et le nombre
+# d'e2e vus. Les seuils 16, 10 et 12 des verrous ne bougent pas : cette condition s'y ajoute.
+regle_charge_descend() { # $1 : pid, $2 : ancêtre ; vrai si $1 est $2 ou l'un de ses descendants
+  local pid=$1 cle val _
+  while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
+    [ "$pid" = "$2" ] && return 0
+    val=
+    while read -r cle val _; do [ "$cle" = "PPid:" ] && break; val=; done < /proc/"$pid"/status 2>/dev/null
+    pid=$val
+  done
+  return 1
+}
+
+regle_charge_e2e_libre() { # pose AUTRES (autres e2e plus anciens que cette passe) et PLUS_DIT ; vrai si AUTRES ≤ ROOMBOARD_E2E_AUTRES_MAX
+  local p moi
+  AUTRES=0
+  regle_charge_demarrage $$; moi=$DEMARRAGE
+  for p in $(pgrep -fx -- "$ROOMBOARD_E2E_COMMANDE" 2>/dev/null); do
+    regle_charge_descend "$p" $$ && continue
+    regle_charge_demarrage "$p" || continue
+    if [ "$DEMARRAGE" -gt "$moi" ] || { [ "$DEMARRAGE" -eq "$moi" ] && [ "$p" -gt $$ ]; }; then continue; fi
+    AUTRES=$((AUTRES + 1))
+  done
+  local s=''
+  [ "$AUTRES" -le 1 ] || s=s # pas dans l'affectation : un `[ … ] && echo` faux ferait sortir un appelant sous `set -e`
+  PLUS_DIT="$AUTRES autre$s e2e plus ancien$s en cours (au plus $ROOMBOARD_E2E_AUTRES_MAX)"
+  [ "$AUTRES" -le "$ROOMBOARD_E2E_AUTRES_MAX" ]
+}
+
+regle_charge_e2e_attendre() { # attend le départ d'un e2e ; rend l'heure et la charge au départ ; rend 1 après la limite
+  : "${ROOMBOARD_E2E_COMMANDE:=bash scripts/verifier.sh --e2e}"
+  : "${ROOMBOARD_E2E_CHARGE_MAX:=6}"
+  : "${ROOMBOARD_E2E_AUTRES_MAX:=1}"
+  : "${ROOMBOARD_E2E_PAS_S:=30}"
+  : "${ROOMBOARD_E2E_ATTENTE_MAX_S:=2400}"
+  : "${ROOMBOARD_CHARGE_FICHIER:=/proc/loadavg}"
+  PLUS_DIT=''
+  if ! REGLE_PLUS=regle_charge_e2e_libre REGLE_LIMITE_S=$ROOMBOARD_E2E_ATTENTE_MAX_S ROOMBOARD_CHARGE_MAX=$ROOMBOARD_E2E_CHARGE_MAX \
+      ROOMBOARD_ATTENTE_S=$ROOMBOARD_E2E_PAS_S regle_charge_attendre "$(uname -s)"; then
+    echo "règle de charge : refus de l'e2e après ${ROOMBOARD_E2E_ATTENTE_MAX_S} s d'attente : charge sur 5 min ${CHARGE:-illisible} (il faut moins de $ROOMBOARD_E2E_CHARGE_MAX), $PLUS_DIT" >&2
+    return 1
+  fi
+  echo "règle de charge : e2e, départ à $(date +%H:%M:%S), charge sur 5 min ${CHARGE:-illisible}, $PLUS_DIT"
 }
 
 regle_de_charge() {
