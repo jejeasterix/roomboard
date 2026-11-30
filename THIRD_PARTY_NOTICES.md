@@ -846,9 +846,15 @@ l'exécution. Le `postinstall` de `tesseract.js` (`opencollective-postinstall`, 
 `worker.min.js.LICENSE.txt` n'est pas copié, ces mentions le remplacent.
 
 Le cœur `tesseract.js-core` (Wasm, Apache-2.0) est compilé avec Tesseract (Apache-2.0) et des bibliothèques d'image que
-son paquet npm ne déclare pas ; les chaînes du module montrent Leptonica (BSD-2-Clause), libwebp (BSD-3-Clause), giflib
-(MIT), libjpeg (IJG/BSD) et libtiff (licence de type BSD). Licences relevées d'après les dépôts amont de ces
-bibliothèques, aucune GPL, LGPL ni AGPL (non revérifié hors ligne : à confirmer sur le dépôt `tesseract.js-core`).
+son paquet npm ne déclare pas. Relevé par `strings` sur `tesseract-core-simd-lstm.wasm` et `tesseract-core-lstm.wasm`
+(version 7.0.0) : Leptonica (messages « written by leptonica »), libjpeg (messages « Corrupt JPEG data », « Wrong JPEG
+library version »), libtiff (« TIFFReadDirectory », « LIBTIFF_STRILE_ARRAY_MAX_RESIZE_COUNT »), libwebp (« Invalid WebP
+file »), libpng 1.6.38 (chaîne de version « 1.6.38.git », messages « png_ ») et zlib 1.2.12 (chaîne de version « 1.2.12 »,
+messages « incorrect header check », « invalid stored block lengths »). giflib n'y est pas : seuls les messages
+de Leptonica pour les GIF figurent dans le module, aucun message propre à giflib (« Data is not in GIF format » et
+semblables). Licences de ces bibliothèques, connues de leurs dépôts amont : Leptonica (BSD-2-Clause), libjpeg (licence
+IJG), libtiff (licence libtiff, de type BSD), libwebp (BSD-3-Clause), libpng (libpng/PNG Reference Library License v2) et
+zlib (licence zlib). Aucune GPL, LGPL ni AGPL.
 
 Données de langue (`apps/web/reconnaissance-langues/`, jeu `tessdata_fast`, `fra` et `eng`) : Apache-2.0, texte dans
 `apps/web/reconnaissance-langues/LICENSE`, origine et empreintes dans `SOURCE.md`.
