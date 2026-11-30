@@ -139,6 +139,36 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     expect(r.doc.citedAssets()).toEqual([]);
     expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif rendu en couleur unie"])]);
   });
+  it("D18 : zones rendues : média PNG posé à la place de la forme de remplacement, aucun avis", async () => {
+    const zoneImage: BoardObject = { kind: "image", m: [0.5, 0, 0, 0.5, 200, 200], x: 0, y: 0, w: 800, h: 400, path: "zones/p1-z1.png" };
+    const rect: BoardObject = { kind: "shape", shape: "rect", m: ID, x0: 200, y0: 200, x1: 600, y1: 400, color: "#ff8800", width: 1, fill: "#ff8800" };
+    const zone = { page: 1, path: "zones/p1-z1.png", keep: [5], total: 10, edges: [1, 2] as const, box: [100, 100, 200, 100] as const, scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [rect] };
+    const page: BoardListPage = { background: null, objects: [zoneImage, ...textPage().objects] };
+    const f = file();
+    const close = vi.fn();
+    const rendered: string[] = [];
+    const zones = vi.fn(async (_pdf: Blob) => ({ render: async (z: { path: string }) => (rendered.push(z.path), new Blob([PNG_1PX as BlobPart], { type: "image/png" })), close }));
+    const r = await readEditablePdf(f, deps({ kind: "pages", total: 1, pages: [part(page, { zones: [zone] })] }, { zones }));
+    const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
+    expect(kinds).toEqual(["image", "text"]);
+    expect(r.doc.citedAssets()).toHaveLength(1);
+    expect(r.warnings).toEqual([]);
+    expect([zones.mock.calls.map((c) => c[0]), rendered, close.mock.calls.length]).toEqual([[f.blob], ["zones/p1-z1.png"], 1]);
+  });
+  it("D18 : un rendu null : remplacement et avis", async () => {
+    const img = (k: number): BoardObject => ({ kind: "image", m: [0.5, 0, 0, 0.5, 200 * k, 200], x: 0, y: 0, w: 800, h: 400, path: `zones/p1-z${k}.png` });
+    const rect: BoardObject = { kind: "shape", shape: "rect", m: ID, x0: 200, y0: 200, x1: 600, y1: 400, color: "#ff8800", width: 1, fill: "#ff8800" };
+    const zone = (k: number) => ({ page: 1, path: `zones/p1-z${k}.png`, keep: [5], total: 10, edges: [1, 2] as const, box: [100, 100, 200, 100] as const, scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [rect] });
+    const page: BoardListPage = { background: null, objects: [img(1), img(2), ...textPage().objects] };
+    const close = vi.fn();
+    const zones = async () => ({ render: async (z: { path: string }) => (z.path.endsWith("z2.png") ? null : new Blob([PNG_1PX as BlobPart], { type: "image/png" })), close });
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { zones: [zone(1), zone(2)] })] }, { zones }));
+    const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
+    expect(kinds).toEqual(["image", "shape", "text"]);
+    expect(r.doc.citedAssets()).toHaveLength(1);
+    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif rendu en couleur unie"])]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
   it("D19 : part sans zones : inchangé", async () => {
     const page: BoardListPage = { background: null, objects: [{ kind: "image", m: ID, x: 0, y: 0, w: 1, h: 1, path: "images/p1-a.png" }] };
     const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-a.png", bytes: PNG_1PX }] })] }));
