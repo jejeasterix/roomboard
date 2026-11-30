@@ -9,7 +9,7 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -52,9 +52,10 @@ import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
 import { LectureTexte } from "./LectureTexte";
-import { createReconnaissance } from "../app/reconnaitre-texte";
+import { createReconnaissance, type SourceLue } from "../app/reconnaitre-texte";
+import { lancerLecture, type DepsPageLue } from "../app/page-lue";
 import { chargerImageLue } from "../app/image-lue";
-import { decodeImage } from "../platform/image-import";
+import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
 import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
@@ -639,6 +640,7 @@ export function App(props: AppProps): JSX.Element {
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
       exportPdf: () => void ws.exportPdf(),
+      recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
       confirm: (m) => props.shell.confirm(m),
       exportBoard: (format) => void ws.exportBoard(format),
@@ -713,18 +715,36 @@ export function App(props: AppProps): JSX.Element {
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
+  const chargerElement = async (tab: TabSession, id: string): Promise<SourceLue | null> => {
+    const el = tab.board.doc.element(id);
+    if (el?.kind !== "image") return null;
+    return chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
+  };
+  /** OI77 (D8) : ce qu'il faut pour lire la page montrée de l'onglet actif (son fond, puis ses images). */
+  const pageALire = (): DepsPageLue => {
+    const tab = ws.active();
+    const page = tab.board.engine.state().page;
+    return {
+      page,
+      backdrop: tab.board.doc.page(page)?.backdrop ?? null,
+      imageIds: tab.board.doc.elementIdsOfKind(page, "image").filter((id) => tab.board.doc.element(id)?.kind === "image"),
+      rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
+      decoderFond: async (asset) => {
+        const blob = tab.assets.get(asset);
+        return blob === undefined ? null : (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
+      },
+      chargerImage: (id) => chargerElement(tab, id),
+    };
+  };
+  /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
+  const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, pageALire);
   // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
   const reco = createReconnaissance({
     lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),
     langue: () => optionSettings.textLanguage(),
     couleur: () => ws.active().board.engine.textStyle().color,
     engine: { runAll: (c) => ws.active().board.engine.runAll(c), select: (ids) => ws.active().board.engine.select(ids) },
-    charger: async (id) => {
-      const tab = ws.active();
-      const el = tab.board.doc.element(id);
-      if (el?.kind !== "image") return null;
-      return chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
-    },
+    charger: (id) => chargerElement(ws.active(), id),
     say: (text) => showNotice(text),
   });
   const [lecture, setLecture] = createSignal(reco.etat());
@@ -746,10 +766,7 @@ export function App(props: AppProps): JSX.Element {
       if ((a === "mirror" && state().mirroring === true) || (a === "rotation-center" && state().centering === true)) focusStage(props.stages);
     },
     imagePanel: () => pick().imagePanel(),
-    recognizeText: () => {
-      const id = state().selectionImage ?? null;
-      if (id !== null) void reco.reconnaitreImage(id);
-    },
+    recognizeText: () => recognizeText(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {
       const p = pick().pointer;
@@ -814,6 +831,12 @@ export function App(props: AppProps): JSX.Element {
       if (cov !== null) {
         e.preventDefault();
         if (!e.repeat) host.runAction(cov);
+        return;
+      }
+      // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
+      if (!annotating() && textKey(key) !== null) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("recognize-text");
         return;
       }
       const action = annotating() ? null : appShortcut(key);

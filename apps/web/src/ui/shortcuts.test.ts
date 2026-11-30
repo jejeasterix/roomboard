@@ -3,7 +3,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -328,6 +328,9 @@ describe("OI77 : Alt+Maj+L, Reconnaître le texte (textKey)", () => {
     expect(SHORTCUTS.filter((s) => s.id === "recognize-text")).toHaveLength(1);
     expect(SHORTCUTS.filter((s) => s.keys.split(", ").includes("Alt+Maj+L")).map((s) => s.id)).toEqual(["recognize-text"]);
     expect(shortcutText("recognize-text", false)).toBe("Alt+Maj+L");
+    // Infobulle des deux boutons (barre d'outils par l'id de l'action, barre d'objet par `shortcut`).
+    expect(buttonShortcut("recognize-text")?.text).toBe("Alt+Maj+L");
+    expect(ariaShortcut("recognize-text", false)).toBe("Alt+Shift+L");
   });
 });
 

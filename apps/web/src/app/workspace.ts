@@ -22,7 +22,7 @@ import {
   type FileKey,
 } from "../platform/controller";
 import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
-import type { PdfEngine, PdfFile } from "../engine/render/pdf-port";
+import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
@@ -221,6 +221,8 @@ export interface Workspace {
   openPdf(file: { readonly name: string; readonly blob: Blob; readonly original?: Blob }): Promise<boolean>;
   /** C12 (PF19 à PF21) : « Exporter en PDF… » de l'onglet actif ; faux sans port, refusé, onglet fermé ou boîte annulée. */
   exportPdf(): Promise<boolean>;
+  /** OI77 (D8) : page `index` d'un PDF de l'onglet rendue en entier (`scale` pixels par point, `w` × `h` pixels) ; null : PDF absent ou illisible. */
+  pdfPageBitmap(tab: TabSession, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
   /** C13 (D5, Q1) : tableau `.iwb` (ZIP ou XML) ou `.ubz` dans un nouvel onglet ; faux si refusé (avis déjà dit). */
   openBoard(file: BoardFile): Promise<boolean>;
   /** C13 (D17, D18) : copie de l'onglet actif au format ; faux sans port, refusé ou boîte annulée. */
@@ -647,6 +649,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
       return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
     },
+    pdfPageBitmap: async (tab, asset, index, scale, w, h) => (await thumbPdfPages(tab)?.page(asset, index, scale, w, h)) ?? null,
     async exportPdf() {
       const { pdfFiles, loadPdfLib, overlay } = deps;
       if (pdfFiles === undefined || loadPdfLib === undefined || overlay === undefined) return false;

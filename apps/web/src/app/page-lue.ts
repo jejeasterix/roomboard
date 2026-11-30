@@ -2,7 +2,7 @@
 // côté, ou fond image) puis chacune de ses images. Pur : rendu, décodage et chargement des images sont injectés.
 import type { BackdropView } from "../core/api";
 import { PDF_PAGE_KIND } from "../core/api";
-import type { SourceLue } from "./reconnaitre-texte";
+import type { Reconnaissance, SourceLue } from "./reconnaitre-texte";
 
 const ECHELLE_PDF = 2;
 const COTE_MAX = 4000;
@@ -67,4 +67,10 @@ export async function sourcesDePage(d: DepsPageLue): Promise<SourceLue[]> {
     if (s !== null) out.push(s);
   }
   return out;
+}
+
+/** « Reconnaître le texte » du bouton et du raccourci : l'image sélectionnée seule, sinon la page montrée (D8, D11). */
+export function lancerLecture(reco: Pick<Reconnaissance, "reconnaitreImage" | "reconnaitreSources">, imageSelectionnee: string | null, page: () => DepsPageLue): Promise<void> {
+  if (imageSelectionnee !== null) return reco.reconnaitreImage(imageSelectionnee);
+  return reco.reconnaitreSources(() => sourcesDePage(page()));
 }

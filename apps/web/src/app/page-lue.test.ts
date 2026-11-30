@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BackdropView } from "../core/api";
 import { lignesVersCommandes } from "../reconnaissance/poser";
 import type { SourceLue } from "./reconnaitre-texte";
-import { echelleRendu, sourcesDePage, type DepsPageLue } from "./page-lue";
+import { echelleRendu, lancerLecture, sourcesDePage, type DepsPageLue } from "./page-lue";
 
 const pdf = (p: Partial<BackdropView> = {}): BackdropView => ({ asset: "pdf1", kind: "pdf-page", page: 2, w: 612, h: 792, fit: "width", rect: { x0: 100, y0: 50, x1: 1100, y1: 1346 }, original: null, ...p });
 const bmp = (w: number, h: number): SourceLue["image"] => ({ width: w, height: h }) as unknown as SourceLue["image"];
@@ -62,5 +62,24 @@ describe("sourcesDePage (OI77, D8)", () => {
     const d = base({ backdrop: pdf(), imageIds: ["a", "bb", "ccc"], chargerImage: async (id) => (id === "bb" ? null : ({ image: bmp(1, 1), page: "p1", matrix: [1, 0, 0, 1, 0, 0], largeurLue: 1, hauteurLue: 1, displayW: id.length, displayH: 1 }) as SourceLue) });
     const s = await sourcesDePage(d);
     expect(s.map((x) => x.displayW)).toEqual([1000, 1, 3]);
+  });
+});
+
+describe("lancerLecture (OI77, D11 : image seule, sinon la page)", () => {
+  const reco = () => ({ reconnaitreImage: vi.fn(async () => undefined), reconnaitreSources: vi.fn(async () => undefined) });
+  it("une image sélectionnée seule : lue seule, la page n'est pas préparée", async () => {
+    const r = reco();
+    const page = vi.fn(() => base());
+    await lancerLecture(r, "i1", page);
+    expect(r.reconnaitreImage).toHaveBeenCalledWith("i1");
+    expect(r.reconnaitreSources).not.toHaveBeenCalled();
+    expect(page).not.toHaveBeenCalled();
+  });
+  it("rien (ou autre chose qu'une image seule) : la page entière, préparée sous l'avancement", async () => {
+    const r = reco();
+    await lancerLecture(r, null, () => base({ backdrop: pdf() }));
+    expect(r.reconnaitreImage).not.toHaveBeenCalled();
+    const prepare = (r.reconnaitreSources.mock.calls[0] as unknown as [() => Promise<SourceLue[]>])[0];
+    expect(await prepare()).toHaveLength(1);
   });
 });

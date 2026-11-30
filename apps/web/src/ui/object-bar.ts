@@ -34,7 +34,7 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("layer-front", "Premier plan", "bring-to-front", "front", true),
   a("layer-back", "Arrière-plan", "send-to-back", "back", true),
   a("export", "Exporter la sélection", "export", null, true),
-  a("recognize-text", "Reconnaître le texte", "scan-text", null, true),
+  a("recognize-text", "Reconnaître le texte", "scan-text", "recognize-text", true),
   a("remove-center", "Retirer le centre", "close", null, true),
 ]);
 

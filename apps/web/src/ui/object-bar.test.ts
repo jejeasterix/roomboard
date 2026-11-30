@@ -75,7 +75,7 @@ describe("OI77 (D11) : Reconnaître le texte", () => {
   const by = OBJECT_ACTIONS.find((a) => a.id === "recognize-text");
   const base: ToolbarView = { tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["i"], selectionUnits: 1 };
   it("dans le menu « … », icône scan-text, seulement pour une image seule", () => {
-    expect(by).toMatchObject({ label: "Reconnaître le texte", icon: "scan-text", more: true });
+    expect(by).toMatchObject({ label: "Reconnaître le texte", icon: "scan-text", more: true, shortcut: "recognize-text" });
     expect(objectActionShown("recognize-text", { ...base, selectionImage: "i" })).toBe(true);
     expect(objectActionShown("recognize-text", base)).toBe(false);
     expect(objectActionShown("recognize-text", { ...base, selection: [], selectionImage: null })).toBe(false);
