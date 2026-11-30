@@ -29,3 +29,26 @@ describe("carte d'une page web (T4)", () => {
     expect([l.fill, l.stroke, l.heading, l.text]).toEqual(["#FAFAFE", "#E0E0E8", "#182946", "#333333"]);
   });
 });
+
+describe("QR de l'adresse sur la carte (T13)", () => {
+  it("QR présent pour une page, absent pour un bloc de code", async () => {
+    const { qrLayout } = await import("./web-card");
+    expect(qrLayout(page("https://exemple.fr/a"), 960, 540)).not.toBeNull();
+    expect(qrLayout(block("<h1>Dés</h1>"), 960, 540)).toBeNull();
+  });
+  it("modules de pixels entiers, silence de 4 modules, à droite, ≈ 30 % de la hauteur", async () => {
+    const { qrLayout, QR_QUIET } = await import("./web-card");
+    const q = qrLayout(page("https://exemple.fr/a"), 960, 540)!;
+    expect(Number.isInteger(q.cell) && q.cell >= 2).toBe(true);
+    expect(q.side).toBe(q.cell * (q.modules.length + 2 * QR_QUIET));
+    expect(q.side).toBeLessThanOrEqual(Math.round(540 * 0.3));
+    expect(q.side).toBeGreaterThan(540 * 0.3 - q.cell * (q.modules.length + 8));
+    expect(q.x).toBeGreaterThan(960 / 2);
+    expect(q.x + q.side).toBeLessThanOrEqual(960);
+  });
+  it("adresse trop longue ou carte minuscule : pas de QR (jamais illisible)", async () => {
+    const { qrLayout } = await import("./web-card");
+    expect(qrLayout(page(`https://exemple.fr/${"a".repeat(300)}`), 960, 540)).toBeNull();
+    expect(qrLayout(page("https://exemple.fr/a"), 120, 60)).toBeNull();
+  });
+});
