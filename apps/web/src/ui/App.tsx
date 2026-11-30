@@ -15,6 +15,7 @@ import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
 import { InstrumentBar } from "./InstrumentBar";
+import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
 import { createTimeSession } from "../app/time-session";
@@ -715,7 +716,7 @@ export function App(props: AppProps): JSX.Element {
     textFormat: (a) => pick().textFormat(a),
     selection: (a) => {
       pick().selection(a);
-      if (a === "mirror" && state().mirroring === true) focusStage(props.stages);
+      if ((a === "mirror" && state().mirroring === true) || (a === "rotation-center" && state().centering === true)) focusStage(props.stages);
     },
     imagePanel: () => pick().imagePanel(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
@@ -1027,6 +1028,7 @@ export function App(props: AppProps): JSX.Element {
               penInContact={() => board().sampler.penInContact()}
               notify={(text) => showToast({ text })}
             />
+            <AngleLayer engine={() => board().engine} stage={() => board().stage} mount={props.stages} />
             <InstrumentBar
               engine={() => board().engine}
               doc={() => board().doc}
