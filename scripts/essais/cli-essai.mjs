@@ -1010,6 +1010,23 @@ try {
       `${neuf.brut} ${refus.code} ${usage.code}`,
     );
   }
+  // OH68 (D25, D32) : SetStyle gradient posé et relu par state, `fill` seul le retire, export .iwb : avis du dégradé.
+  {
+    const lignesOps = (...o) => `${o.map((x) => JSON.stringify(x)).join("\n")}\n`;
+    const f = join(dir, "degrade.roomboard");
+    const grad = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+    const add = { type: "AddShape", page: "$page:0", shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: { color: "#000000", width: 2 }, fill: null };
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: grad } }));
+    const forme = (st) => st.pages[0].elements.find((e) => e.shape !== undefined)?.shape;
+    verifie("OH68 : run SetStyle gradient", neuf.code === 0, neuf.brut);
+    egal("OH68 : state : shape.gradient", forme(etat(f))?.gradient, grad);
+    const x = join(dir, "degrade.iwb");
+    const ex = cli(["export", f, x]);
+    verifie("OH68 : export .iwb : avis du dégradé", ex.code === 0 && ex.brut.includes("dégradé exporté en couleur unie"), ex.brut);
+    const g = join(dir, "sans-degrade.roomboard");
+    const sans = cli(["run", "--new", "--out", g, "--ops", "-"], lignesOps(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: grad } }, { type: "SetStyle", ids: ["$1"], patch: { fill: "#00ff00" } }));
+    verifie("OH68 : fill seul retire le dégradé", sans.code === 0 && forme(etat(g))?.gradient === undefined && forme(etat(g))?.fill === "#00ff00", sans.brut);
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);

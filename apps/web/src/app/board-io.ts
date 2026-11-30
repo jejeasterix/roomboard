@@ -577,6 +577,7 @@ const EXPORT_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["backdrop", "fond PDF non exporté", "fonds PDF non exportés"],
   ["backdropImage", "fond image non exporté", "fonds image non exportés"],
   ["params", "réglage d'image non exporté (image d'origine écrite)", "réglages d'image non exportés (images d'origine écrites)"],
+  ["gradient", "dégradé exporté en couleur unie", "dégradés exportés en couleur unie"],
   ["arrow", "flèche écrite en ligne (.ubz)", "flèches écrites en lignes (.ubz)"],
   ["bent", "flèche à plusieurs points écrite sans pointe", "flèches à plusieurs points écrites sans pointe"],
   ["closedFill", "losange ou forme libre rempli exporté sans fond", "losanges ou formes libres remplis exportés sans fond"],
@@ -604,6 +605,8 @@ function objectOf(
       return { kind: "stroke", m, color: el.style.color, width: el.style.width, points: Array.from(pts) };
     }
     case "shape": {
+      // D25 : le flux écrit la couleur `fill` ; le dégradé n'est pas exporté.
+      if (el.shape.gradient !== undefined) add("gradient");
       const g = lineGeomOf(el.shape, el.look);
       const flatStroke = (pts: ReadonlyArray<readonly [number, number]>): BoardObject => {
         // C4a : la polyligne n'a pas de fond ; un intérieur rempli est perdu, et l'avis le dit.
