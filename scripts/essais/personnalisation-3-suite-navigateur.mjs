@@ -11,7 +11,9 @@ import { DIST, Echec, ROOT, VIEWPORT, coqueCsp, frames, gitSha, item, loadPlaywr
 const LABEL = "personnalisation-3 suite";
 const FIXED = new Date("2026-11-28T08:00:00.000Z");
 // À droite de l'îlot d'options (x ≥ 440 px), sous la rangée contextuelle de l'îlot d'outils.
-const CLICK = [440, 230];
+// OI61 D14 bis : au doigt, l’îlot d’outils et sa rangée des préréglages descendent de 64 px (voie suivante) ; avant [440, 230],
+// ce point tombait sur la rangée. Les tableaux se posent 64 px plus bas, sur la scène libre.
+const CLICK = [440, 294];
 const COL = 240;
 const ROW = 64;
 const CAPTURES = join(ROOT, "docs", "design", "captures", "personnalisation-3-tableau");
