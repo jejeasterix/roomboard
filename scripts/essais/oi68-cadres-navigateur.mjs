@@ -345,7 +345,7 @@ async function s3(tag, size) {
     await typeText(page, cdp, [midL[0] - 40, midL[1] - 40], "Page deux");
     await tap(page, item("pen"));
     const edge = await toPage(page, [q[2], (q[1] + q[3]) / 2 + 40]);
-    await drag(page, cdp, [edge[0] - 50 * z, edge[1]], [edge[0] + 70 * z, edge[1]]);
+    await drag(page, cdp, [edge[0] - 140 * z, edge[1]], [edge[0] + 30 * z, edge[1]]);
     await useSelect(page);
     await page.keyboard.press("Escape");
     await shot(page, `${tag}-export-diapos-a4`);
