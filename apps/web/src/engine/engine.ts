@@ -1432,6 +1432,7 @@ export function createEngine(deps: EngineDeps): Engine {
     camera: () => camera,
     run,
     runAll,
+    isWebAsset: (asset) => (deps.web?.peek(asset) ?? null) !== null,
     shift: () => shiftHeld || touchShift,
     alt: () => altHeld,
     requestFrame: requestScene,
