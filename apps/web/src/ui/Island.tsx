@@ -83,6 +83,9 @@ export interface ChromeProps {
   onDouble?(): void;
 }
 
+/** Espace seule (ni Ctrl, ni Cmd, ni Alt). */
+const spaceKey = (e: KeyboardEvent): boolean => e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey;
+
 /** Bouton de chrome d'îlot, hors profil (L2-8) : icône, libellé en `.rb-sr`, infobulle de L1. Frère du contenu de
  *  l'îlot, jamais dedans : il reste visible quand le contenu défile (L2-30 a). */
 export function ChromeButton(props: ChromeProps): JSX.Element {
@@ -108,7 +111,22 @@ export function ChromeButton(props: ChromeProps): JSX.Element {
         }}
         onPointerUp={h.onPointerUp}
         onPointerCancel={h.onPointerCancel}
-        onKeyDown={(e) => props.onKey?.(e)}
+        onKeyDown={(e) => {
+          // OI61 D9 : comme les en-têtes de section d'`OptionsPanel` : le keydown d'Espace est arrêté ici, sinon la fenêtre le
+          // prend pour le panoramique (`isPanKey`) et l'annule (`preventDefault`), et le bouton ne s'active pas.
+          if (props.onPress !== undefined && spaceKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          props.onKey?.(e);
+        }}
+        onKeyUp={(e) => {
+          // Espace agit au relâcher, comme un bouton natif ; pas de `click` natif en plus.
+          if (props.onPress === undefined || !spaceKey(e)) return;
+          e.preventDefault();
+          props.onPress();
+        }}
         onDblClick={() => props.onDouble?.()}
         onFocus={() => tip.focus()}
         onBlur={() => tip.blur(document.hasFocus())}
@@ -157,6 +175,9 @@ export function Island(props: IslandProps): JSX.Element {
   const [natural, setNatural] = createSignal<Box>(ZERO, { equals: sameBox });
   /** OG19 (H0) : largeur de l'îlot compacté (`data-compact`), mesurée avec la naturelle ; îlot mobile centré seulement. */
   const [compactSize, setCompactSize] = createSignal<Box>(ZERO, { equals: sameBox });
+  /** OI61 D11, D12 bis, D16 : hauteur montrée, `max-inline-size` appliquée : une barre bridée sous sa largeur naturelle
+   *  passe sur plusieurs rangées, plus haute que sa hauteur naturelle (lue sur une rangée). */
+  const [shownH, setShownH] = createSignal(0);
   const compactable = props.movable && isCentered(props.anchor);
   /** OI61 DA-1 : îlot de coin (ni centré ni latéral) : posé par son groupe tant qu'il n'est ni déplacé ni glissé. */
   const cornerAnchor = !isCentered(props.anchor) && !isSide(props.anchor);
@@ -199,8 +220,12 @@ export function Island(props: IslandProps): JSX.Element {
     const area = props.area();
     return area.w > 0 && compactOf(props.anchor, natural(), compactSize(), area, props.corners());
   });
-  /** Taille de l'îlot tel qu'il est montré. */
-  const size = (): Box => (compact() ? compactSize() : natural());
+  /** Taille de l'îlot tel qu'il est montré : largeur naturelle (la voie en dépend, jamais de ce qu'on lui laisse),
+   *  hauteur réelle si l'îlot bridé passe sur plusieurs rangées (bornes, aimantation, îlots posés dessous). */
+  const size = (): Box => {
+    const s = compact() ? compactSize() : natural();
+    return shownH() > s.h ? { w: s.w, h: shownH() } : s;
+  };
 
   /** Position et largeur maximale, px entiers ; null : îlot de coin, posé par la règle CSS de son groupe. */
   const pos = createMemo((): (Lane & { readonly wrap: boolean }) | null => {
@@ -229,6 +254,7 @@ export function Island(props: IslandProps): JSX.Element {
    *  jamais de ce qu'on lui laisse (sinon la voie et la largeur se répondent). */
   const measure = (): void => {
     if (el === undefined) return;
+    const seen = Math.ceil(el.getBoundingClientRect().height);
     const prev = el.style.getPropertyValue("max-inline-size");
     const was = el.getAttribute("data-compact");
     el.style.setProperty("max-inline-size", "none");
@@ -247,6 +273,7 @@ export function Island(props: IslandProps): JSX.Element {
     else el.style.setProperty("max-inline-size", prev);
     setNatural(n);
     setCompactSize(c);
+    setShownH(seen);
   };
   /** L2-13 : îlot contextuel centré sous la barre, borné à la case, px entiers (`placeTip`) ; coordonnées relatives à
    *  l'îlot, son bloc conteneur. */
@@ -314,9 +341,11 @@ export function Island(props: IslandProps): JSX.Element {
     });
   });
   let remeasure = 0;
+  /** OI61 D11, D16 : largeur laissée à l'îlot ; changée, il peut passer sur plus ou moins de rangées. */
+  const room = createMemo(() => pos()?.maxWidth ?? null);
   createEffect(
     on(
-      () => [props.watch?.(), collapsed()],
+      () => [props.watch?.(), collapsed(), room()],
       () => {
         cancelAnimationFrame(remeasure);
         remeasure = requestAnimationFrame(measure);

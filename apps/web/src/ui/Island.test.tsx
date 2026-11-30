@@ -768,7 +768,10 @@ describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
     return max < w ? rect(max, 108) : rect(w, 56);
   };
 
-  it("D11 × D12 bis (discrimine) : 800 × 600, îlot déplacé passé sur deux rangées : borné avec sa hauteur réelle, bas dans la case", () => {
+  /** Image suivante : la remesure (hauteur montrée) se fait à l'image, comme dans le navigateur. */
+  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+
+  it("D11 × D12 bis (discrimine) : 800 × 600, îlot déplacé passé sur deux rangées : borné avec sa hauteur réelle, bas dans la case", async () => {
     const real = Element.prototype.getBoundingClientRect;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (this instanceof HTMLElement && this.classList.contains("rb-island")) return wrapping(this, 1000);
@@ -776,6 +779,8 @@ describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
     });
     const { island, setArea, s } = setup({ saved: { at: { x: 264, y: 728 }, collapsed: null } });
     setArea({ w: 800, h: 600 });
+    await frame();
+    await frame();
     // Largeur bornée à 800 − 32 = 768 : deux rangées, 108 px ; le bas reste dans la case (600), pas à 544 + 108 = 652.
     expect(island().style.getPropertyValue("max-inline-size")).toBe("768px");
     expect(pos(island())).toEqual(["32px", `${600 - 108}px`]);
@@ -799,6 +804,8 @@ describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
       <IslandLayer bars={() => bars} render={(b) => <div data-toolbar={b.id} />} head={<div data-tabs />} status={<p id="etat" role="status" />} profileId={() => "defaut"} size={() => "m"} sheetOpen={() => false} onTopFree={onTopFree} />
     ));
     await Promise.resolve();
+    await frame();
+    await frame();
     const tools = container.querySelector<HTMLElement>('[data-island="outils"]')!;
     const pages = container.querySelector<HTMLElement>('[data-island="pages"]')!;
     // Outils : voie suivante (y 80), 788 de large, deux rangées : bas à 188 ; Pages 8 px dessous, pas à 80 + 56 + 8 = 144.
