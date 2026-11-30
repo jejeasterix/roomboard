@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bmp, gif, heif, ico, svg, webp } from "../../../../scripts/essais/fabriques/images.mjs";
 import { probeSize, sniffImage } from "./image-import";
 import { headerSize, isoBoxes } from "./image-size";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 
 const text = (s: string): Uint8Array => new TextEncoder().encode(s);
 const svgOf = (attrs: string) => headerSize(svg(attrs), "svg");
@@ -62,15 +63,14 @@ describe("headerSize (cli-lot4, D63, DA19)", () => {
     ];
     for (const [bytes, kind] of all) for (let n = 0; n <= bytes.length; n++) expect(() => headerSize(bytes.subarray(0, n), kind)).not.toThrow();
   });
-  it("SVG hostile tenant sous ROOT_MAX (chiffres, attribut sans fin) : résultat en moins de 200 ms", () => {
+  it("SVG hostile tenant sous ROOT_MAX (chiffres, attribut sans fin) : résultat en moins de 200 ms", async () => {
     const digits = text(`<svg width="${"1".repeat(8000)}!" height="10">`);
     const letters = text(`<svg ${"a".repeat(8000)}>`);
     for (const bytes of [digits, letters]) {
-      const t0 = performance.now();
-      expect(() => headerSize(bytes, "svg")).not.toThrow();
-      expect(performance.now() - t0).toBeLessThan(200);
+      // Ligne 376 : seuil de temps sous la garde de charge.
+      await dureeSousLimite(200, () => chronometrer(() => expect(() => headerSize(bytes, "svg")).not.toThrow()));
     }
-  });
+  }, DELAI_TEST_MS);
   it("HEIF : ipma en version 1 à drapeau large lu ; boîtes de taille 0 ou 1 : taille ou null, sans exception", () => {
     expect(headerSize(heif("avif", 120, 80, { wide: true }), "avif")).toEqual({ w: 120, h: 80 });
     const real = heif("avif", 7, 5);

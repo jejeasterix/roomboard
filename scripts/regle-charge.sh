@@ -256,11 +256,27 @@ regle_charge_e2e_attendre() { # attend le départ d'un e2e ; rend l'heure et la 
   echo "règle de charge : e2e, départ à $(date +%H:%M:%S), charge sur 5 min ${CHARGE:-illisible}, $PLUS_DIT"
 }
 
-regle_de_charge() {
+regle_charge_verrous_defaut() { # pose les verrous par défaut (1 et 2, réserves 3 et 4 ; une réserve vidée à la main le reste)
   : "${ROOMBOARD_VERROUS:=$HOME/.cache/tmp/roomboard-build-1.lock $HOME/.cache/tmp/roomboard-build-2.lock}"
   : "${ROOMBOARD_VERROU_3=$HOME/.cache/tmp/roomboard-build-3.lock}"
-  : "${ROOMBOARD_CHARGE_MAX:=16}"
   : "${ROOMBOARD_VERROU_4=$HOME/.cache/tmp/roomboard-build-4.lock}"
+}
+
+# Ligne 376 : un `verifier.sh --e2e` lancé sous un verrou de build hérité (`flock …-N.lock bash scripts/verifier.sh --e2e`) garderait ce verrou pendant l'attente
+# du départ (regle_charge_e2e_attendre, 40 min au plus) et pendant les essais : regle_charge_rendre ne rend pas un verrou ouvert par l'appelant (son descripteur
+# est celui du parent), et rien ne peut le lui faire rendre. Il est donc refusé dès le départ, avant toute étape. Sans verrou hérité, ou hors Linux : rien.
+regle_charge_e2e_refuser_verrou_herite() {
+  [ "$(uname -s)" = Linux ] || return 0
+  regle_charge_verrous_defaut
+  local v
+  v=$(regle_charge_herite) || return 0
+  echo "verifier.sh : refus de --e2e sous un verrou hérité ($v) : l'attente du départ (40 min au plus) et les essais tiendraient ce verrou et bloqueraient les autres passes. Relancer sans verrou : bash scripts/verifier.sh --e2e (il prend son verrou lui-même, le rend après les étapes Rust et attend la charge sans verrou)." >&2
+  return 1
+}
+
+regle_de_charge() {
+  regle_charge_verrous_defaut
+  : "${ROOMBOARD_CHARGE_MAX:=16}"
   : "${ROOMBOARD_CHARGE_MAX_3:=10}"
   : "${ROOMBOARD_CHARGE_MAX_4:=12}"
   : "${ROOMBOARD_CHARGE_FICHIER:=/proc/loadavg}"

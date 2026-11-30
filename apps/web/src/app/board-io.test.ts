@@ -6,6 +6,7 @@ import { applyMatrix } from "../core/shapes";
 import { pageFrame } from "../engine/page";
 import { BOARD_OBJECTS_MESSAGE } from "../platform/board-reader";
 import { TABLE_PADDING } from "../engine/table-geom";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 import { boardListOf, buildBoardDocument, decodeBoardList, encodeBoardList, MAX_GROUP_DEPTH, MAX_POINTS, MAX_SPANS, mediaOf, type BoardListPage, type BoardObject } from "./board-io";
 
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
@@ -547,16 +548,15 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     const points: number[] = [];
     for (let i = 0; i < n - 2; i++) points.push((2000 * i) / (n - 2), i % 2 === 0 ? 0 : 40);
     points.push(2000, 100, 0, 100);
-    const t0 = performance.now();
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
-    // Le calcul est synchrone : le délai de vitest ne le coupe pas, la durée se mesure.
-    expect(performance.now() - t0).toBeLessThan(5000);
+    let r!: Awaited<ReturnType<typeof buildBoardDocument>>;
+    // Le calcul est synchrone : le délai de vitest ne le coupe pas, la durée se mesure. Ligne 376 : seuil de temps sous la garde de charge.
+    await dureeSousLimite(5000, () => chronometrer(async () => { r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps()); }));
     expect(r.warnings).toEqual([]);
     const v = worldVertices(shapeOf(r.doc));
     expect(v.length / 2).toBeGreaterThanOrEqual(3);
     expect(v.length / 2).toBeLessThanOrEqual(514);
     expect(v.slice(0, 2)).toEqual([0, 0]);
-  }, 5_000);
+  }, DELAI_TEST_MS);
 
   it("OG89 D11, D10 : rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
     const text = (y: number, t: string, align?: "center" | "right"): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...(align ? { align } : {}) });
