@@ -450,7 +450,9 @@ describe("calque des cadres : bloc de code", () => {
 
   it("fin d'un autre bloc ou d'une autre source : jamais attribuée à ce bloc", () => {
     const r = rig([{ id: "c1", content: code() }, { id: "c2", content: code({ html: "<h1>Autre</h1>" }) }]);
-    const [f1, f2] = iframes(r);
+    // Chaque cadre est inséré en tête du calque : on les désigne par leur titre, pas par leur rang.
+    const f1 = iframes(r).find((f) => f.getAttribute("title") === "Jeu");
+    const f2 = iframes(r).find((f) => f.getAttribute("title") === "Autre");
     const w1 = handshake(f1!);
     const w2 = handshake(f2!);
     void w1;

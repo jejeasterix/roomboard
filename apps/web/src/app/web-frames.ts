@@ -5,13 +5,14 @@
 import type { Matrix } from "../core/api";
 import type { Camera } from "../engine/camera";
 import { iconElement } from "../ui/icons";
+import { createBlocBridge, type BlocBridge, type FinResult } from "../web/bloc-bridge";
 import { httpsUrl } from "../web/web-address";
-import type { WebContent, WebPage } from "../web/web-file";
+import { blockTitle, settingValues, type CodeBlock, type WebContent, type WebPage } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
 import { rewriteUrl, siteVerdict } from "../web/web-sites";
 import { cssMatrix } from "./text-editor";
 
-export type FrameState = "cadre" | "carte" | "hors-ligne" | "ne-repond-pas" | "masque" | "attente";
+export type FrameState = "cadre" | "carte" | "hors-ligne" | "ne-repond-pas" | "masque" | "attente" | "pause" | "actif" | "arrete" | "navigation";
 export interface WebFramesDeps {
   readonly stage: HTMLElement;
   readonly index: WebIndex;
@@ -31,7 +32,16 @@ export interface WebFramesDeps {
   timers?: { set(fn: () => void, ms: number): number; clear(h: number): void };
   blocHostUrl: string;
 }
-export interface WebFrames { sync(): void; hide(): void; show(): void; dispose(): void; activate(id: string): void; rest(): void }
+export interface WebFrames {
+  sync(): void;
+  hide(): void;
+  show(): void;
+  dispose(): void;
+  activate(id: string): void;
+  rest(): void;
+  /** Dernière fin de partie d'un bloc, en séance seulement (DA-6) : jamais écrite dans le document. */
+  lastResult(id: string): FinResult | null;
+}
 
 export const MAX_LIVE = 6; // H2-2
 export const LOAD_TIMEOUT_MS = 10_000; // H2-4
@@ -43,6 +53,8 @@ const BTN = "var(--rb-btn-m)";
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-presentation";
 // vocabulaire : attribut du cadre, jamais montré
 const ALLOW = "fullscreen; picture-in-picture; encrypted-media; autoplay";
+// vocabulaire : attribut du cadre d'un bloc de code (G6 : ce seul jeton, jamais allow-same-origin), jamais montré
+const BLOC_SANDBOX = "allow-scripts";
 
 /** Adresse de la page hôte du bloc de code : jeton `rbbloc` dans la coque, sinon à côté de la page de l'application. */
 export function blocHostUrlFor(g: typeof globalThis): string {
@@ -51,10 +63,12 @@ export function blocHostUrlFor(g: typeof globalThis): string {
   return new URL("bloc-hote.html", g.location.href).href;
 }
 
+/** Mode d'un bloc de code, en séance (décisions 26, 27) : jamais enregistré. */
+type BlocMode = "auto" | "arrete" | "navigation";
 interface Rec {
   id: string;
   assetId: string;
-  content: WebPage;
+  content: WebContent;
   trusted: boolean;
   box: { matrix: Matrix; w: number; h: number };
   band: HTMLElement;
@@ -69,15 +83,39 @@ interface Rec {
   active: boolean;
   forced: number;
   drag: { x: number; y: number; dx: number; dy: number } | null;
+  score: HTMLElement;
+  bridge: BlocBridge | null;
+  mode: BlocMode;
+  confirming: boolean;
+  /** Code monté (html, css, js, scripts permis) : un changement recrée le cadre ; réglages seuls : message `reglages`. */
+  codeKey: string;
+  settingsKey: string;
 }
 
 type Plan = "carte" | "hors-ligne" | "vivant";
-const NOTE: Record<string, string> = { "hors-ligne": "Pas de connexion", "ne-repond-pas": "La page ne répond pas" };
+const NOTE: Record<string, string> = {
+  "hors-ligne": "Pas de connexion",
+  "ne-repond-pas": "La page ne répond pas",
+  pause: "Scripts en pause",
+  arrete: "Scripts arrêtés",
+  navigation: "Ce bloc a voulu changer de page : arrêté",
+};
+const WARN_ACTIVATE = "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez ses scripts seulement si vous savez d'où il vient.";
+const isCode = (r: Rec): r is Rec & { content: CodeBlock } => r.content.type === "code";
+const pageOf = (r: Rec): WebPage => r.content as WebPage;
+const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const scoreText = (x: FinResult | null): string =>
+  x === null ? "" : x.score === undefined ? "Partie terminée" : `Score : ${number.format(x.score)}` + (x.total === undefined ? "" : ` / ${number.format(x.total)}`);
+const codeKeyOf = (c: CodeBlock, active: boolean): string => JSON.stringify([c.html, c.css, c.js, active]);
+const settingsKeyOf = (c: CodeBlock): string => JSON.stringify(c.settings);
 
 export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const doc = deps.stage.ownerDocument;
   const win = doc.defaultView;
   const timers = deps.timers ?? { set: (fn, ms) => globalThis.setTimeout(fn, ms) as unknown as number, clear: (h) => globalThis.clearTimeout(h) };
+  /** Page hôte servie par la coque (`rbbloc`) : le bloc se monte sans réseau ; dans le navigateur, il en faut un. */
+  const blocLocal = /^(?:rbbloc:|http:\/\/rbbloc\.localhost\/)/i.test(deps.blocHostUrl);
+  const results = new Map<string, FinResult>();
   const host = doc.createElement("div");
   host.className = "rb-web-host";
   host.style.pointerEvents = "none";
@@ -96,6 +134,12 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   };
   const stateOf = (r: Rec, plan: Plan): FrameState => {
     if (hidden) return "masque";
+    if (isCode(r)) {
+      if (r.mode === "navigation") return "navigation";
+      if (r.frame === null) return plan === "hors-ligne" ? "hors-ligne" : "carte";
+      if (deps.selection().includes(r.id)) return "masque";
+      return r.mode === "arrete" ? "arrete" : r.trusted ? "actif" : "pause";
+    }
     if (r.frame !== null) return deps.selection().includes(r.id) ? "masque" : r.timedOut ? "ne-repond-pas" : r.loaded ? "cadre" : "attente";
     return plan === "hors-ligne" ? "hors-ligne" : "carte";
   };
@@ -108,6 +152,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   }
   function unmount(r: Rec): void {
     stop(r);
+    r.bridge?.dispose();
+    r.bridge = null;
     r.frame?.remove();
     r.frame = null;
     r.loaded = false;
@@ -124,7 +170,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     f.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     // vocabulaire : attribut du cadre, jamais montré
     f.setAttribute("loading", "eager");
-    f.setAttribute("title", r.content.title);
+    f.setAttribute("title", pageOf(r).title);
     f.style.position = "absolute";
     f.style.left = "0";
     f.style.top = "0";
@@ -149,11 +195,107 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     host.insertBefore(f, host.firstChild);
   }
 
+  /** Cadre d'un bloc (DA-5) : `sandbox="allow-scripts"` seul, aucun `allow`, la page hôte en `src` ; le pont écoute
+   *  avant que le cadre entre dans le calque, pour voir le premier `load`. Jamais `srcdoc` (P1). */
+  function mountBloc(r: Rec & { content: CodeBlock }): void {
+    if (win === null) return;
+    const c = r.content;
+    const active = r.trusted && r.mode === "auto";
+    // vocabulaire : nom de balise, jamais montré
+    const f = doc.createElement("iframe");
+    // vocabulaire : attribut du cadre, jamais montré
+    f.setAttribute("sandbox", BLOC_SANDBOX);
+    f.setAttribute("title", blockTitle(c));
+    f.style.position = "absolute";
+    f.style.left = "0";
+    f.style.top = "0";
+    f.style.border = "0";
+    f.style.transformOrigin = "0 0";
+    f.style.pointerEvents = "none";
+    r.frame = f;
+    r.loaded = true;
+    r.codeKey = codeKeyOf(c, active);
+    r.settingsKey = settingsKeyOf(c);
+    r.bridge = createBlocBridge(f, {
+      block: c,
+      active,
+      win,
+      onResult: (x) => {
+        results.set(r.id, x);
+        render();
+      },
+      onStopped: () => navigated(r),
+    });
+    f.setAttribute("src", deps.blocHostUrl);
+    host.insertBefore(f, host.firstChild);
+  }
+  /** Décision 27 : le bloc a changé de page. Le pont est déjà muet ; le cadre est vidé puis retiré du calque. */
+  function navigated(r: Rec): void {
+    const f = r.frame;
+    r.mode = "navigation";
+    r.confirming = false;
+    r.bridge?.dispose();
+    r.bridge = null;
+    if (f !== null) {
+      f.setAttribute("src", "about:blank");
+      f.remove();
+    }
+    r.frame = null;
+    r.active = false;
+    r.signature = "";
+    render();
+  }
+  /** Contenu du bloc changé sous le même élément : réglages seuls → message `reglages` ; sinon, cadre recréé. */
+  function refreshBloc(r: Rec & { content: CodeBlock }): void {
+    if (r.frame === null) return;
+    const c = r.content;
+    const sk = settingsKeyOf(c);
+    const sameCode = codeKeyOf(c, r.trusted && r.mode === "auto") === r.codeKey;
+    if (sameCode && sk === r.settingsKey) return;
+    if (sameCode && r.bridge?.state === "envoye") {
+      r.bridge.sendSettings(settingValues(c));
+      r.settingsKey = sk;
+      return;
+    }
+    unmount(r);
+  }
+  function setMode(r: Rec, mode: BlocMode): void {
+    r.mode = mode;
+    r.confirming = false;
+    unmount(r);
+    r.signature = "";
+    render();
+  }
+
   const srcOf = (c: WebPage): string | null => httpsUrl(rewriteUrl(c.url));
-  const wantsCard = (r: Rec): boolean => !r.trusted || r.content.card === true || siteVerdict(r.content.url) === "refuse" || srcOf(r.content) === null;
+  const wantsCard = (r: Rec): boolean => {
+    const c = pageOf(r);
+    return !r.trusted || c.card === true || siteVerdict(c.url) === "refuse" || srcOf(c) === null;
+  };
+
+  function blocActions(r: Rec & { content: CodeBlock }): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
+    const c = r.content;
+    const items: { label: string; icon?: string; run(): void; text?: boolean }[] = [];
+    if (r.mode === "navigation") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
+    else if (!r.trusted) {
+      const ask = (v: boolean): void => {
+        r.confirming = v;
+        r.signature = "";
+        render();
+      };
+      if (r.confirming) {
+        items.push({ label: "Oui, activer les scripts", text: true, run: () => { ask(false); void deps.replace(r.id, c, "marquer"); } });
+        items.push({ label: "Annuler", text: true, run: () => ask(false) });
+      } else items.push({ label: "Activer les scripts de ce bloc", text: true, run: () => ask(true) });
+    } else if (r.mode === "arrete") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
+    else if (r.frame !== null) items.push({ label: "Arrêter", icon: "square", run: () => setMode(r, "arrete") });
+    if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser le bloc", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });
+    return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : ""), items };
+  }
 
   function actionsOf(r: Rec, plan: Plan, overflow: boolean): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
-    const c = r.content;
+    if (isCode(r)) return blocActions(r);
+    const c = pageOf(r);
     const items: { label: string; icon?: string; run(): void; text?: boolean }[] = [];
     const strip = (): WebContent => {
       const { card: _card, ...rest } = c;
@@ -174,7 +316,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const band = r.band;
     band.className = "rb-web-band";
     band.setAttribute("role", "toolbar");
-    band.setAttribute("aria-label", "Page web");
+    band.setAttribute("aria-label", isCode(r) ? "Bloc de code" : "Page web");
     band.dataset["id"] = r.id;
     band.style.pointerEvents = "auto";
     band.style.minHeight = BTN;
@@ -184,8 +326,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const grip = doc.createElement("button");
     grip.type = "button";
     grip.className = "rb-web-grip";
-    grip.setAttribute("aria-label", "Déplacer la page");
-    grip.title = "Déplacer la page";
+    grip.title = isCode(r) ? "Déplacer le bloc" : "Déplacer la page";
+    grip.setAttribute("aria-label", grip.title);
     sized(grip);
     const gi = iconElement(doc, "grip-horizontal");
     if (gi !== null) grip.append(gi);
@@ -259,6 +401,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     });
     r.note.className = "rb-web-note";
     r.note.setAttribute("role", "status");
+    r.score.className = "rb-web-score";
+    r.score.setAttribute("role", "status");
     r.actions.className = "rb-web-actions";
     band.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
@@ -267,7 +411,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     });
     // La bande est hors de la page et hors du tableau : ses touchers ne tracent rien et ne déplacent pas la vue.
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "contextmenu"]) band.addEventListener(type, (e) => e.stopPropagation());
-    band.append(grip, t, r.note, r.actions);
+    band.append(grip, t, r.note, r.score, r.actions);
     host.append(band);
   }
 
@@ -316,7 +460,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   function publish(): void {
     const rows = [...recs.values()]
       .sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
-      .map((r) => ({ id: r.id, type: r.content.type, state: stateById(r), active: r.active }));
+      .map((r) => {
+        const result = isCode(r) ? results.get(r.id) : undefined;
+        return { id: r.id, type: r.content.type, state: stateById(r), active: r.active, ...(result === undefined ? {} : { result }) };
+      });
     deps.stage.dataset["web"] = JSON.stringify(rows);
   }
 
@@ -340,20 +487,28 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         void deps.index.load(it.assetId, it.assetName).catch(() => {});
         continue;
       }
-      if (entry === null || entry.content.type !== "page") continue;
+      if (entry === null) continue;
       seen.add(it.id);
       let r = recs.get(it.id);
+      if (r !== undefined && r.content.type !== entry.content.type) {
+        unmount(r);
+        r.band.remove();
+        recs.delete(it.id);
+        r = undefined;
+      }
       if (r === undefined) {
         r = {
           id: it.id, assetId: it.assetId, content: entry.content, trusted: entry.trusted, box: it,
           band: doc.createElement("div"), actions: doc.createElement("div"), note: doc.createElement("span"), title: doc.createElement("button"),
           signature: "", frame: null, loaded: false, timedOut: false, timer: null, active: false, forced: 0, drag: null,
+          score: doc.createElement("span"), bridge: null, mode: "auto", confirming: false, codeKey: "", settingsKey: "",
         };
         recs.set(it.id, r);
         buildBand(r);
       } else {
         r.assetId = it.assetId;
         r.content = entry.content;
+        if (entry.trusted && !r.trusted) r.confirming = false;
         r.trusted = entry.trusted;
         r.box = it;
       }
@@ -369,7 +524,13 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const candidates: Rec[] = [];
     for (const r of recs.values()) {
       if (hidden) plans.set(r.id, "carte");
-      else if (wantsCard(r)) plans.set(r.id, "carte");
+      else if (isCode(r)) {
+        // Bloc : jamais en carte pour sa marque (il monte en pause) ; arrêté par navigation : carte ; dans le
+        // navigateur hors ligne, monté seulement s'il l'était déjà (H1-11).
+        if (r.mode === "navigation") plans.set(r.id, "carte");
+        else if (!online && !blocLocal && r.frame === null) plans.set(r.id, "hors-ligne");
+        else candidates.push(r);
+      } else if (wantsCard(r)) plans.set(r.id, "carte");
       else if (!online) plans.set(r.id, "hors-ligne");
       else candidates.push(r);
     }
@@ -386,8 +547,12 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     host.style.display = hidden ? "none" : "";
     for (const r of recs.values()) {
       const plan = plans.get(r.id)!;
+      if (isCode(r)) refreshBloc(r);
       if (plan === "vivant") {
-        if (r.frame === null) mount(r, srcOf(r.content)!);
+        if (r.frame === null) {
+          if (isCode(r)) mountBloc(r);
+          else mount(r, srcOf(pageOf(r))!);
+        }
       } else if (r.frame !== null) unmount(r);
       if (fresh.has(r.id) && r.frame !== null && !r.active) {
         for (const o of recs.values()) o.active = false;
@@ -405,9 +570,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         fillActions(r, a.items);
       }
       const st = stateById(r);
-      r.title.textContent = r.content.title === "" ? "Page web" : r.content.title;
+      r.title.textContent = isCode(r) ? blockTitle(r.content) : pageOf(r).title === "" ? "Page web" : pageOf(r).title;
       r.title.setAttribute("aria-label", r.title.textContent);
-      r.note.textContent = NOTE[st] ?? "";
+      r.note.textContent = isCode(r) && r.confirming ? WARN_ACTIVATE : NOTE[st] ?? "";
+      r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";
     }
     publish();
   }
@@ -465,5 +631,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     },
     activate,
     rest,
+    lastResult(id) {
+      return results.get(id) ?? null;
+    },
   };
 }
