@@ -1009,6 +1009,9 @@ fn patterns_of<'a>(
     }
 }
 
+/// OI63 : épaisseur du contour d'une forme à dégradé sans trait (`GRADIENT_HAIRLINE` de `pdf-board-shapes.ts`).
+const GRADIENT_HAIRLINE: f32 = 0.05;
+
 /// OI63 : `stop-color` d'un arrêt, déclaration `style` d'abord, puis attribut ; absente : noir (SVG).
 fn stop_color(k: &Node) -> Option<Rgb> {
     let css = k.attr("style").and_then(|css| {
@@ -1026,9 +1029,10 @@ fn stop_color(k: &Node) -> Option<Rgb> {
 /// offsets ramenés dans [0, 1] et croissants. Autre forme : `None` (avis).
 fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<Gradient> {
     let user = n.attr("gradientUnits").map(str::trim) == Some("userSpaceOnUse");
+    // En `userSpaceOnUse`, un défaut non nul est un pourcentage de la vue : refusé comme un `%` écrit.
     let num = |k: &str, default: f32| -> Option<f32> {
         let Some(v) = n.attr(k) else {
-            return Some(default);
+            return (!user || default == 0.0).then_some(default);
         };
         match v.trim().strip_suffix('%') {
             Some(_) if user => None,
@@ -1040,7 +1044,14 @@ fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<
     let radial = n.name == "radialGradient";
     let geo = if radial {
         let (cx, cy, r) = (num("cx", 0.5)?, num("cy", 0.5)?, num("r", 0.5)?);
-        [num("fx", cx)?, num("fy", cy)?, 0.0, cx, cy, r]
+        let focal = |k: &str, c: f32| {
+            if n.attr(k).is_some() {
+                num(k, 0.0)
+            } else {
+                Some(c)
+            }
+        };
+        [focal("fx", cx)?, focal("fy", cy)?, 0.0, cx, cy, r]
     } else {
         [
             num("x1", 0.0)?,
@@ -1738,7 +1749,14 @@ impl<'a> State<'a> {
         } else {
             ShapeKind::Rect
         };
-        let (color, width) = outline(&c.style, fill);
+        let (color, mut width) = outline(&c.style, fill);
+        // OI63 : dégradé sans contour : trait très fin de la première couleur (`GRADIENT_HAIRLINE` de l'import PDF).
+        if gradient.is_some()
+            && fill == Some(color)
+            && c.style.stroke.as_deref().is_none_or(|v| v == "none")
+        {
+            width = GRADIENT_HAIRLINE;
+        }
         Ok(Some(Item::Shape {
             kind,
             m: c.m,
@@ -3728,7 +3746,7 @@ mod tests {
                 x1: 800.0,
                 y1: 600.0,
                 color: [125, 158, 192],
-                width: 1.0,
+                width: GRADIENT_HAIRLINE,
                 fill: Some([125, 158, 192]),
                 gradient: Some(Gradient {
                     radial: false,
@@ -3766,6 +3784,34 @@ mod tests {
         assert_eq!(g.m, [100.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k]);
         assert_eq!(g.geo, [0.5, 0.5, 0.0, 0.5, 0.5, 0.5]);
         assert_eq!(g.stops, vec![(0.25, [255, 0, 0]), (1.0, [0, 0, 255])]);
+    }
+
+    /// OI63 : `userSpaceOnUse` : coordonnées écrites lues dans l'espace de la forme ; `x2` absent (100 % de la vue) :
+    /// avis, jamais un dégradé faux.
+    #[test]
+    fn notebook_user_space_gradient() {
+        let stops =
+            r##"<stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/>"##;
+        let body = format!(
+            r##"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="110" y2="0" gradientTransform="translate(5,0)">{stops}</linearGradient></defs><rect x="10" y="20" width="100" height="50" fill="url(#g)"/>"##
+        );
+        let (pages, warnings) = nb(&body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        let [Item::Shape {
+            gradient: Some(g), ..
+        }] = &pages[0].items[..]
+        else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert_eq!(g.m, [k, 0.0, 0.0, k, 5.0 * k, 0.0]);
+        assert_eq!(g.geo, [10.0, 0.0, 0.0, 110.0, 0.0, 0.0]);
+        let body = format!(
+            r##"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse">{stops}</linearGradient></defs><rect x="10" y="20" width="100" height="50" fill="url(#g)"/>"##
+        );
+        let (pages, warnings) = nb(&body);
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 
     /// OI63 : dégradé illisible (un seul arrêt) : avis, jamais un rectangle noir ; la hachure SMART (`pattern` vide,
