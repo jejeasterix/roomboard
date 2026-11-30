@@ -447,7 +447,7 @@ describe("OH68 T15 : détourage à l'import (D10, D15, coupe 2 de D34)", () => {
     const ring = Array.from({ length: n }, (_, i) => [10 + 9 * Math.cos((2 * Math.PI * i) / n), 10 + 9 * Math.sin((2 * Math.PI * i) / n)]).flat();
     const disc = { subpaths: [], rings: [ring], evenOdd: false, box: [1, 1, 18, 18] as const };
     const im: PdfImage = { op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] };
-    const r = pdfPageToBoard(page([], [], [], { images: [im], clipPaths: [disc], clips: 1 }), 0);
+    const r = pdfPageToBoard(page([], [], [], { images: [im], clipPaths: [disc], clips: 1 }, 1920, 1080), 0); // échelle 1 : pas d'agrandissement
     expect(r.page.objects).toMatchObject([{ kind: "image", w: 20, h: 20 }]);
     const px = r.pixels[0]!;
     expect(px.channels).toBe(4);

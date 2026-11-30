@@ -14,7 +14,7 @@ import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import { clipPolygon, clipPolyline } from "./clip-convex";
-import { clipVerdict, cropPixels, cutPixels, imageCut, type ClipVerdict } from "./pdf-clip";
+import { clipVerdict, cropPixels, cutPixels, imageCut, upsamplePixels, type ClipVerdict } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { findSteppedGradients, ringOf } from "./pdf-steps";
@@ -377,6 +377,10 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const arrows = arrowTips(paths);
   const svgs: PdfBoardImage[] = [];
   let backdrop: string | undefined;
+  // OH68 T15 : un détourage qui contient toute la page ne coupe rien de visible (la page rogne déjà) : écarté.
+  const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
+  const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
+  const stackOf = (ks: readonly number[]) => ks.filter((k) => !pageWide[k]).map((k) => p.clipPaths[k]!);
   for (let i = 0; i < paths.length; i++) {
     if (arrows.absorbed.has(i)) continue;
     const q = paths[i]!;
@@ -413,7 +417,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
     // OH68 T15 (D15, coupe 2 de D34) : convexe → coupé ; non convexe, zone → inchangé (T17). Dégradé `sh` déjà au détourage.
     const top = q.clip?.at(-1);
     const own = top !== undefined && p.clipPaths[top]?.subpaths === q.subpaths;
-    const v: ClipVerdict = q.clip === undefined || q.clip.length === 0 || own ? { kind: "none" } : clipVerdict(q.clip.map((k) => p.clipPaths[k]!), q.subpaths.flatMap(subVertices));
+    const v: ClipVerdict = q.clip === undefined || q.clip.length === 0 || own ? { kind: "none" } : clipVerdict(stackOf(q.clip), q.subpaths.flatMap(subVertices));
     const objs = v.kind === "convex" ? cutObjects(q, v.ring, q.fill, stroke, width, s, gb) : q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null, gb));
     if (objs.length === 1) drawn.push({ order: q.order, o: objs[0]! });
     else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
@@ -426,7 +430,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   for (const im of p.images) {
     // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
     // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
-    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(im.clip.map((k) => p.clipPaths[k]!), imageCorners(im));
+    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip), imageCorners(im));
     if (v?.kind === "convex" && v.ring.length < 6) continue;
     const cut = v === null ? null : imageCut(v, im);
     if (cut !== null) {
@@ -436,8 +440,14 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
         pixels.push({ path, ...cropPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, cut.crop) });
         drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1, 0, 0, 1, cx, cy])), x: 0, y: 0, w: cw, h: ch, path } });
       } else {
-        pixels.push({ path, ...cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, cut.clip ?? [], v?.kind === "rings" ? v.evenOdd : false) });
-        drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path } });
+        // Masque posé à la taille vue (au plus 1 024 px de côté) : une petite image agrandie garde un contour net.
+        const seen = Math.min(Math.hypot(im.matrix[0], im.matrix[1]), Math.hypot(im.matrix[2], im.matrix[3])) * s;
+        const k = Math.max(1, Math.min(Math.floor(seen), Math.floor(1024 / Math.max(im.pxw, im.pxh))));
+        const src = { w: im.pxw, h: im.pxh, channels: im.channels, data: im.data };
+        const big = k > 1 ? upsamplePixels(src, k) : src;
+        const rings = (cut.clip ?? []).map((r) => r.map((c) => c * k));
+        pixels.push({ path, ...cutPixels(big, rings, v?.kind === "rings" ? v.evenOdd : false) });
+        drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1 / k, 0, 0, 1 / k, 0, 0])), x: 0, y: 0, w: big.w, h: big.h, path } });
       }
       continue;
     }
