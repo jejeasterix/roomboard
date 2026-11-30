@@ -187,6 +187,17 @@ cas=$((cas + 1))
 mkdir -p "$tmp/inconnu" && cp -r "$tmp/propre/." "$tmp/inconnu/"
 printf 'const a="https://www.youtube-nocookie.com/embed/x"; const z="https://inconnu.example.org/x";\n' > "$tmp/inconnu/assets/inconnu.js"
 refuse 38 "$tmp/inconnu" "$tmp/bonne.json" "inconnu.example.org"
+# 39-42. schéma de la page hôte du bloc (oi69, T3) : `rbbloc:` et `http://rbbloc.localhost` admis dans frame-src
+# seulement ; jamais ailleurs.
+conf frame-rbbloc "\"script-src\": \"$S $W\", \"frame-src\": \"$S https: rbbloc: http://rbbloc.localhost\""
+node "$script" "$tmp/propre" "$tmp/frame-rbbloc.json" > "$tmp/out" 2>&1 || echec "cas 39 : frame-src rbbloc: refusé ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+conf img-rbbloc "\"script-src\": \"$S $W\", \"img-src\": \"$S rbbloc:\""
+refuse 40 "$tmp/propre" "$tmp/img-rbbloc.json" "img-src"
+conf connect-rbbloc-hote "\"script-src\": \"$S $W\", \"connect-src\": \"$S http://rbbloc.localhost\""
+refuse 41 "$tmp/propre" "$tmp/connect-rbbloc-hote.json" "rbbloc.localhost"
+conf script-rbbloc "\"script-src\": \"$S $W rbbloc:\""
+refuse 42 "$tmp/propre" "$tmp/script-rbbloc.json" "script-src"
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 

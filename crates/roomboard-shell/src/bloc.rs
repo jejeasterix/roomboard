@@ -1,4 +1,41 @@
 //! Page hôte du bloc de code (OI69, DA-3, DA-5) : un seul chemin servi, CSP du bloc en en-tête.
+pub const BLOC_PATH: &str = "/bloc-hote.html";
+pub const BLOC_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+/// Origines de l'application (macOS et Linux ; Windows et Android).
+pub const BLOC_FRAME_ANCESTORS: &str = "tauri://localhost http://tauri.localhost";
+/// Marque écrite dans `bloc-hote.html` : `asset_resolver().get` retombe sur `index.html` pour un chemin absent ;
+/// des octets sans cette marque ne sont jamais servis.
+pub const BLOC_MARKER: &str = "<meta name=\"roomboard-page\" content=\"bloc-hote-v1\">";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct BlocResponse {
+    pub status: u16,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Vec<u8>,
+}
+
+/// `path` : chemin de la requête (sans requête ni fragment) ; `body` : octets de `bloc-hote.html` du `frontendDist`.
+pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
+    let not_found = || BlocResponse { status: 404, headers: vec![("content-type", "text/plain".into())], body: Vec::new() };
+    if path != BLOC_PATH {
+        return not_found();
+    }
+    let Some(body) = body else { return not_found() };
+    if !body.windows(BLOC_MARKER.len()).any(|w| w == BLOC_MARKER.as_bytes()) {
+        return not_found();
+    }
+    BlocResponse {
+        status: 200,
+        headers: vec![
+            ("content-type", "text/html; charset=utf-8".into()),
+            ("content-security-policy", format!("sandbox allow-scripts; frame-ancestors {BLOC_FRAME_ANCESTORS}; {BLOC_CSP}")),
+            ("x-content-type-options", "nosniff".into()),
+            ("referrer-policy", "no-referrer".into()),
+            ("cache-control", "no-store".into()),
+        ],
+        body,
+    }
+}
 
 #[cfg(test)]
 mod tests {
