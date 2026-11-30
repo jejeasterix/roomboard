@@ -771,6 +771,7 @@ class WasmCoreDocument implements CoreDocument {
         // le faux cœur ; forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
         const s = cmd.spotlight;
         if (s === null) return toChange(this.d.clear_spotlight(cmd.page));
+        if (typeof s !== "object" || s === null || Array.isArray(s)) throw new Error(BAD_COVER_MESSAGE);
         const nums: unknown[] = [s.x, s.y, s.w, s.h, s.shade];
         if (typeof s.shape !== "string" || nums.some((n) => typeof n !== "number")) throw new Error(BAD_COVER_MESSAGE);
         return toChange(this.d.set_spotlight(cmd.page, s.shape, new Float64Array(nums as number[])));
