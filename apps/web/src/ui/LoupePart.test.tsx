@@ -102,7 +102,7 @@ describe("LoupePart — loupe (OH13, #16, #24, #27, #28)", () => {
     expect(g.classList.contains("rb-cover-handle")).toBe(true);
     expect(g.classList.contains("rb-cover-ctl")).toBe(true);
     expect(g.hasAttribute("data-cover-ctl")).toBe(true);
-    const at = (el: HTMLElement) => [parseFloat(el.style.left), parseFloat(el.style.top)];
+    const at = (el: HTMLElement): [number, number] => [parseFloat(el.style.left), parseFloat(el.style.top)];
     const [gx, gy] = at(g);
     for (const sel of ["[data-cover-loupe-handle]", ".rb-cover-loupe-close"]) {
       const [ox, oy] = at(t.q(sel));

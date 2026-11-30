@@ -185,10 +185,10 @@ try {
   // S3 : projecteur au doigt puis au clavier, enregistré.
   await once("S3", async ({ page, cdp }) => {
     const st = await stageBox(page);
-    await page.keyboard.press("7"); // Crayon, avant le projecteur : dans la zone éclairée, l'outil actif agit (F1)
     await openTool(page, "spotlight");
     check((await page.locator("[data-cover-shade] path").count()) === 1, "S3 : Projecteur : tout s'assombrit sauf un rond");
-    await shotPage(page, "projecteur-rond");
+    await shotPage(page, "projecteur-rond"); // avant le crayon : le panneau « Trait » n'y paraît pas
+    await page.keyboard.press("7"); // Crayon, avant le projecteur : dans la zone éclairée, l'outil actif agit (F1)
     const b0 = await page.locator("[data-cover-spot]").boundingBox();
     // F1 : on glisse la zone par sa poignée de déplacement (au bord, 48 px).
     const g0 = await page.locator("[data-cover-spot-move]").boundingBox();
@@ -365,6 +365,18 @@ try {
     const p0 = await page.getAttribute("#stage", "data-page");
     await touchDrag(page, cdp, [st.width - 200, st.height / 2], [200, st.height / 2], { steps: 4 });
     check((await page.getAttribute("#stage", "data-page")) !== p0, "S6 : balayer sur la zone couverte : page suivante");
+    // Loupe en Présenter : le disque reste sous le rideau, sa poignée de déplacement se glisse au doigt.
+    await page.keyboard.press("Alt+l");
+    await frames(page);
+    const m0 = await page.locator("[data-cover-loupe-move]").boundingBox();
+    check(m0.width >= 48 && m0.height >= 48, "S6 : poignée de déplacement de la loupe ≥ 48 px");
+    const lx0 = (await page.locator("[data-cover-loupe]").boundingBox()).x;
+    const mc = [m0.x + m0.width / 2 - st.x, m0.y + m0.height / 2 - st.y];
+    await touchDrag(page, cdp, mc, [mc[0] + 90, mc[1] + 40], { steps: 4 });
+    const lx1 = (await page.locator("[data-cover-loupe]").boundingBox()).x;
+    check(Math.abs(lx1 - lx0 - 90) < 4, "S6 : Présenter : glisser la loupe par sa poignée au doigt : elle suit");
+    await page.keyboard.press("Alt+l");
+    await frames(page);
     await page.keyboard.press("Alt+p");
     await frames(page);
     await page.keyboard.press("Escape");

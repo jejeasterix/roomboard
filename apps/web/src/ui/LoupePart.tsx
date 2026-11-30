@@ -36,7 +36,7 @@ export interface LoupeParts {
    *  pas au-dessus du balayage en Présenter (il y montrerait ce que le rideau cache, #16) ; ses appuis restent
    *  (`data-cover-ctl`, molette relayée), sauf en Présenter où le balayage les prend : là, flèches et poignée. */
   readonly Lens: () => JSX.Element;
-  /** Poignée de taille, « ×n » et « Fermer », montés au-dessus du rideau. */
+  /** Poignées de déplacement (haut gauche, pour le doigt en Présenter) et de taille, « ×n » et « Fermer », montés au-dessus du rideau. */
   readonly Controls: () => JSX.Element;
 }
 
@@ -166,6 +166,14 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
               aria-hidden="true"
               style={{ left: px(loupeHandle(l())[0]), top: px(loupeHandle(l())[1]) }}
               ref={(el) => el.addEventListener("pointerdown", (ev) => onDown(ev, "size"))}
+            />
+            <div
+              class="rb-cover-handle rb-cover-ctl"
+              data-cover-loupe-move
+              data-cover-ctl
+              aria-hidden="true"
+              style={{ left: px(l().x - l().r * Math.SQRT1_2), top: px(l().y - l().r * Math.SQRT1_2) }}
+              ref={(el) => el.addEventListener("pointerdown", (ev) => onDown(ev, "move"))}
             />
             <div
               class="rb-cover-loupe-zoom"

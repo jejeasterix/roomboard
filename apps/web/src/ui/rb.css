@@ -798,8 +798,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-cover-handle[data-cover-spot-handle] { cursor: nwse-resize; }
 .rb-cover-handle[data-cover-spot-handle]::before { inline-size: 24px; block-size: 24px; border-radius: 50%; background-image: none; }
 /* F1 : poignée de déplacement du projecteur, Lucide « move » (trait 1,5), cible 48 px de `.rb-cover-handle`. */
-.rb-cover-handle[data-cover-spot-move] { cursor: move; }
-.rb-cover-handle[data-cover-spot-move]::before { inline-size: 40px; block-size: 40px; border-radius: 50%; background-size: 22px 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v20'/%3E%3Cpath d='m15 19-3 3-3-3'/%3E%3Cpath d='m19 9 3 3-3 3'/%3E%3Cpath d='M2 12h20'/%3E%3Cpath d='m5 9-3 3 3 3'/%3E%3Cpath d='m9 5 3-3 3 3'/%3E%3C/svg%3E"); }
+.rb-cover-handle[data-cover-spot-move], .rb-cover-handle[data-cover-loupe-move] { cursor: move; }
+.rb-cover-handle[data-cover-spot-move]::before, .rb-cover-handle[data-cover-loupe-move]::before { inline-size: 40px; block-size: 40px; border-radius: 50%; background-size: 22px 22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v20'/%3E%3Cpath d='m15 19-3 3-3-3'/%3E%3Cpath d='m19 9 3 3-3 3'/%3E%3Cpath d='M2 12h20'/%3E%3Cpath d='m5 9-3 3 3 3'/%3E%3Cpath d='m9 5 3-3 3 3'/%3E%3C/svg%3E"); }
 .rb-cover-shade-label { display: flex; align-items: center; gap: 8px; block-size: 48px; color: var(--rf-navy-500); }
 .rb-cover-shade-range { inline-size: 140px; block-size: 48px; accent-color: var(--rf-violet-600); }
 

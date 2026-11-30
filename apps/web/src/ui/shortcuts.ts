@@ -175,7 +175,7 @@ export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "spot-shape", label: "Rond ou rectangle", touch: "Pastille de forme dans sa barre", keys: "F" },
   { id: "spot-shade", label: "Ombre", touch: "Curseur « Ombre » dans sa barre", keys: "Maj+F10, puis les flèches" },
   { id: "loupe-open", label: "Lancer ou fermer la loupe", touch: "Outils de classe, « Loupe »", keys: "Alt+L" },
-  { id: "loupe-move", label: "Déplacer la loupe", touch: "Glisser dedans", keys: "↑ ↓ ← →, Maj : grand pas" },
+  { id: "loupe-move", label: "Déplacer la loupe", touch: "Glisser dedans, ou par sa poignée de déplacement", keys: "↑ ↓ ← →, Maj : grand pas" },
   { id: "loupe-zoom", label: "Grossir (×2, ×3, ×4)", touch: "Pincer dedans à deux doigts", keys: "+ −" },
   { id: "loupe-size", label: "Taille de la loupe", touch: "Glisser son bord", keys: "Ctrl+↑ ↓" },
   { id: "cover-away", label: "Ranger le projecteur ou la loupe", touch: "« Ranger » ou « Fermer »", keys: "Échap" },
