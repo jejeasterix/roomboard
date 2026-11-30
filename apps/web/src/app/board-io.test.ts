@@ -836,6 +836,40 @@ describe("OH68 pose du dégradé (D27)", () => {
   });
 });
 
+describe("OH68 export du dégradé (D25)", () => {
+  const GRAD = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as never;
+  const withGradients = (n: number): CoreDocument => {
+    const draft = fakeCore.blank();
+    const page = draft.pageIds()[0]!;
+    for (let i = 0; i < n; i++) {
+      const id = draft.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
+      draft.apply({ type: "SetStyle", ids: [id], patch: { fill: "#800080", gradient: GRAD } });
+    }
+    return draft;
+  };
+
+  it("D25 : forme à dégradé → shape à fill, avis « 1 dégradé exporté en couleur unie »", async () => {
+    const r = await boardListOf(withGradients(1), createAssetStore(fakeHasher), "iwb");
+    const objs = decodeBoardList(r.list.ops, r.list.texts)[0]!.objects;
+    expect(objs.map((o) => o.kind)).toEqual(["shape"]);
+    const s = objs[0] as Shape;
+    expect([s.fill, s.gradient]).toEqual(["#800080", undefined]);
+    expect(r.warnings.join(" ")).toContain("1 dégradé exporté en couleur unie");
+  });
+
+  it("D25 : deux dégradés : avis au pluriel, une seule fois (.ubz)", async () => {
+    const r = await boardListOf(withGradients(2), createAssetStore(fakeHasher), "ubz");
+    expect(r.warnings.join(" ")).toContain("2 dégradés exportés en couleur unie");
+  });
+
+  it("D25 : image détourée (pixels transparents du PNG) : écrite telle quelle, aucun avis de détourage", async () => {
+    const built = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: ID, x: 5, y: 5, w: 64, h: 32, path: "images/a.png" }]), new Map([["images/a.png", PNG]]), deps());
+    const r = await boardListOf(built.doc, built.assets, "iwb");
+    expect(r.files).toHaveLength(1);
+    expect(r.warnings).toEqual([]);
+  });
+});
+
 /** Flux témoin C1 (OH13), recopié de `board.rs` (tests) : parité du décodage des codes 16 et 17 (DA-4). */
 const C1_OPS = [1, 16, 3, 270, 810, 0, 0, 17, 1, 100, 50, 400, 300, 600, 1];
 const C1_PAGES: BoardListPage[] = [

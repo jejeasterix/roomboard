@@ -42,6 +42,13 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(notes(".iwb")).toContain("ub:curtain");
     expect(notes(".ubz")).toContain("ub:curtain");
   });
+  it("OH68 : notes .roomboard, .pdf, .iwb, .ubz", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    expect(notes(".roomboard")).toContain("OH68 : dégradé de forme `gradient` (tableau positionnel, `SetStyle`, `fill` seul le retire) ; `state` : `shape.gradient`");
+    expect(notes(".pdf")).toContain("« motif rendu en couleur unie »");
+    expect(notes(".iwb")).toContain("copie : dégradé en couleur unie");
+    expect(notes(".ubz")).toContain("copie : dégradé en couleur unie");
+  });
   it("OG73 (D28) : la note de .roomboard dit le niveau de grille axes", () => {
     expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("kind: \"axes\"");
   });

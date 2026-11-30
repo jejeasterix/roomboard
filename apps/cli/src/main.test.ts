@@ -409,3 +409,33 @@ describeWasm("OH15 — listes de noms : run, state, --names", () => {
     expect(await main(["run", a, "--ops", ops], bad)).toBe(1);
   });
 });
+
+describeWasm("OH68 — dégradé de forme : run, state", () => {
+  beforeAll(warmModules);
+  const GRAD = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+  const add = { type: "AddShape", page: "$page:0", shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: { color: "#000000", width: 2 }, fill: null };
+  const jsonl = (...ops: unknown[]): string => ops.map((o) => JSON.stringify(o)).join("\n") + "\n";
+  const stateOf = async (file: string): Promise<string> => {
+    const st = memoryIO();
+    expect(await main(["state", file], st)).toBe(0);
+    return JSON.stringify(st.json()[0]);
+  };
+  it("OH68 : run SetStyle gradient puis state : shape.gradient ; fill seul le retire", async () => {
+    const dir = tmpDir();
+    const [a, b] = [join(dir, "a.roomboard"), join(dir, "b.roomboard")];
+    const ops = join(dir, "ops.jsonl");
+    writeFileSync(ops, jsonl(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: GRAD } }));
+    expect(await main(["run", "--new", "--ops", ops, "--out", a], memoryIO())).toBe(0);
+    expect(await stateOf(a)).toContain(`"gradient":${JSON.stringify(GRAD)}`);
+    writeFileSync(ops, jsonl(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: GRAD } }, { type: "SetStyle", ids: ["$1"], patch: { fill: "#00ff00" } }));
+    expect(await main(["run", "--new", "--ops", ops, "--out", b], memoryIO())).toBe(0);
+    expect(await stateOf(b)).not.toContain('"gradient"');
+  });
+  it("OH68 : gradient invalide : code 1", async () => {
+    const dir = tmpDir();
+    const a = join(dir, "c.roomboard");
+    const ops = join(dir, "ops.jsonl");
+    writeFileSync(ops, jsonl(add, { type: "SetStyle", ids: ["$1"], patch: { gradient: ["linear", 1] } }));
+    expect(await main(["run", "--new", "--ops", ops, "--out", a], memoryIO())).toBe(1);
+  });
+});
