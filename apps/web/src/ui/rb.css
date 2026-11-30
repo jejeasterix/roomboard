@@ -155,6 +155,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    touché le dernier passe devant les autres. */
 .rb-corner .rb-island[data-moved="1"] { position: absolute; }
 .rb-island[data-front="1"] { z-index: 1; }
+/* OI61 D9 : l'îlot dont le menu ☰ est ouvert passe devant l'îlot touché en dernier, sinon une barre déplacée recouvre la liste. */
+.rb-island:has([data-menu-list]:not([hidden])) { z-index: 2; }
 /* D12 bis : une barre de boutons ne défile jamais, elle se range. Horizontale : en rangées (retour à la ligne) dans la voie
    que lui laisse max-inline-size. Verticale : en colonnes dans la hauteur de la case moins 2 × 16 px (max-block-size en
    ligne l'affine). Poignée et chevron restent hors du contenu rangé (flex: none). Pages garde ses miniatures défilantes. */
