@@ -200,6 +200,24 @@ describe("OH68 : pile de détourage et peintures (T8, D1a, D21)", () => {
     expect(p.edges).toHaveLength(2);
     expect(p.codes?.pathPaints.length).toBeGreaterThan(0);
   });
+  it("OH68 : détourage par texte (D15d) : mode 7, pile mise à jour à ET, anneau = boîte du tronçon", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const pg = d.addPage([612, 792]);
+    const font = await d.embedFont(pdfLib.StandardFonts.Helvetica);
+    const F1 = pg.node.newFontDictionary("F1", font.ref);
+    pg.pushOperators(
+      op("q"), op("BT"), op("Tf", F1, 24), op("Tr", 7), op("Td", 100, 700), pdfLib.PDFOperator.of("Tj" as pdfLib.PDFOperatorNames, [font.encodeText("Hello")]), op("ET"),
+      op("rg", 1, 0, 0), op("re", 50, 600, 300, 150), op("f"), op("Q"),
+    );
+    const p = await extract(await d.save(), 1);
+    const k = p.clipPaths.findIndex((c) => c.text !== undefined);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const c = p.clipPaths[k]!;
+    expect(c.text!.map((i) => p.items[i]!.str).join("")).toContain("Hello");
+    expect(c.rings).toHaveLength(1);
+    expect(c.rings[0]).toHaveLength(8);
+    expect(p.paths.at(-1)!.clip).toContain(k);
+  });
   it("OH68 p1 : rectangle à motif de dégradé : gradient linéaire, m en repère page, couleurs #ff0000 → #0000ff, fill = couleur du milieu", async () => {
     const p = await extract(await degrades(), 1);
     const [x, , w] = DEGRADES.rect;

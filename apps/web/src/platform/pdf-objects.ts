@@ -421,7 +421,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     formBegin: op("paintFormXObjectBegin"), formEnd: op("paintFormXObjectEnd"),
     fillRGB: op("setFillRGBColor"), strokeRGB: op("setStrokeRGBColor"), fillN: op("setFillColorN"), strokeN: op("setStrokeColorN"), shading: op("shadingFill"),
     lineWidth: op("setLineWidth"), gstate: op("setGState"), clip: op("clip"), eoClip: op("eoClip"), path: op("constructPath"),
-    beginText: op("beginText"), font: op("setFont"), charSpacing: op("setCharSpacing"), wordSpacing: op("setWordSpacing"),
+    beginText: op("beginText"), endText: op("endText"), font: op("setFont"), charSpacing: op("setCharSpacing"), wordSpacing: op("setWordSpacing"),
     hScale: op("setHScale"), leading: op("setLeading"), renderMode: op("setTextRenderingMode"), moveText: op("moveText"),
     leadingMoveText: op("setLeadingMoveText"), textMatrix: op("setTextMatrix"), nextLine: op("nextLine"),
     showText: op("showText"), showSpaced: op("showSpacedText"), nextLineShow: op("nextLineShowText"), nextLineSpacingShow: op("nextLineSetSpacingShowText"),
@@ -447,6 +447,8 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   let hs = 1;
   let rmode = 0;
   const runs: Run[] = [];
+  /** OH68 (D15d) : passages de texte en mode 4 à 7 du bloc `BT … ET` courant (indices dans `runs`) : détourage posé à `ET`. */
+  let textClipRuns: number[] = [];
   const paths: PdfPath[] = [];
   const images: PdfImage[] = [];
   const clipPaths: PdfClip[] = [];
@@ -471,6 +473,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
       adv += ((num(o?.width, 0) / 1000) * fsz + cs + (o?.isSpace === true ? ws : 0)) * hs;
     }
     runs.push({ fontId, ox: start[4], oy: start[5], adv, scale: Math.hypot(start[0], start[1]), ang: Math.atan2(start[1], start[0]), color: g.fill, invisible: rmode === 3 });
+    if (rmode >= 4 && rmode <= 7) textClipRuns.push(runs.length - 1);
     Tm = then([1, 0, 0, 1, adv, 0], Tm);
   };
   const clipOf = (): { smask?: true; clip?: readonly number[] } => ({ ...(g.smask ? { smask: true as const } : {}), ...(g.clip.length > 0 ? { clip: g.clip } : {}) });
@@ -618,6 +621,16 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
       case O.beginText:
         Tm = IDENTITY;
         Tlm = IDENTITY;
+        textClipRuns = [];
+        break;
+      case O.endText:
+        // D15d : le texte des modes 4 à 7 s'ajoute au détourage à `ET` ; anneaux posés après `textOf` (boîtes des tronçons).
+        if (textClipRuns.length > 0) {
+          clips++;
+          clipPaths.push({ subpaths: [], rings: [], evenOdd: false, box: [0, 0, 0, 0], text: textClipRuns });
+          g.clip = [...g.clip, clipPaths.length - 1];
+        }
+        textClipRuns = [];
         break;
       case O.font:
         fontId = typeof a[0] === "string" ? a[0] : null;
@@ -702,13 +715,25 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         break;
     }
   }
-  const { items, lines, blocks } = textOf(page, tc, runs, VT);
+  const { items, lines, blocks, owner } = textOf(page, tc, runs, VT);
+  // D15d : passages → tronçons ; anneaux = boîtes des tronçons. Aucun tronçon retrouvé : détourage vide (ignoré).
+  for (const [k, c] of clipPaths.entries()) {
+    if (c.text === undefined) continue;
+    const ids = [...new Set(c.text.map((r) => owner.get(runs[r]!)).filter((v): v is number => v !== undefined))];
+    const rings = ids.map((i) => {
+      const t = items[i]!;
+      return [t.x, t.y, t.x + t.w, t.y, t.x + t.w, t.y + t.h, t.x, t.y + t.h];
+    });
+    clipPaths[k] = ids.length === 0 ? { subpaths: [], rings: [], evenOdd: false, box: [0, 0, 0, 0] } : { subpaths: [], rings, evenOdd: false, box: boxOf(rings.flat()), text: ids };
+  }
   const total = list.fnArray.length;
   const edges: [number, number] = [list.fnArray[0] ?? -1, list.fnArray[total - 1] ?? -1];
   return { w: r2(vp.width), h: r2(vp.height), items, lines, blocks, paths, images, clipPaths, clips, unsupported, total, edges, codes: paintCodes(ops) };
 }
 
-function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run[], VT: Matrix): { items: PdfTextItem[]; lines: PdfTextLine[]; blocks: PdfTextBlock[] } {
+function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run[], VT: Matrix): { items: PdfTextItem[]; lines: PdfTextLine[]; blocks: PdfTextBlock[]; owner: Map<Run, number> } {
+  /** Passage dessiné → indice du tronçon qui le reprend (D15d). */
+  const owner = new Map<Run, number>();
   const fonts = new Map<string, FontInfo>();
   const items: PdfTextItem[] = [];
   /** Dernier tronçon posé, non arrondi : pdf.js 6.5 coupe une ligne à chaque espace de 0,6 em pile (Courier : comparaison
@@ -787,6 +812,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       const len = (base[0] - prev.ox) * prev.ux + (base[1] - prev.oy) * prev.uy + length;
       tail = { ...prev, box: merged, length: len };
       items[items.length - 1] = { ...last, x: r2(merged.x), y: r2(merged.y), w: r2(merged.w), h: r2(merged.h), str: last.str + it.str, length: r2(len) };
+      if (best !== null) owner.set(best, items.length - 1);
       continue;
     }
     tail = { fontId: it.fontName, box, ox: base[0], oy: base[1], ux, uy, length, gap };
@@ -794,6 +820,7 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
       x: r2(box.x), y: r2(box.y), w: r2(box.w), h: r2(box.h), str: it.str, font: fi.name, generic: fi.generic, size: r2(size),
       color, bold: fi.bold, italic, angle, ox: r2(base[0]), oy: r2(base[1]), length: r2(length), baseline: r2(base[1]), invisible,
     });
+    if (best !== null) owner.set(best, items.length - 1);
   }
 
   const lineOf = (seg: readonly number[]): PdfTextLine => {
@@ -882,5 +909,5 @@ function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run
     }
     blocks.push({ x: r2(x), y: r2(y), w: r2(r - x), h: r2(bt - y), size: L[0]!.size, lines: grp, align });
   }
-  return { items, lines, blocks };
+  return { items, lines, blocks, owner };
 }
