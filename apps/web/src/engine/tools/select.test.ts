@@ -3,8 +3,9 @@ import type { Command } from "../../core/api";
 import { fakeCore } from "../../core/fake-core";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
-import { createSelectTool } from "./select";
-import { moveHandlePoint, rotateHandlePoint } from "./handles";
+import { BUBBLE_KEY_MS, createSelectTool } from "./select";
+import { rotationMatrix } from "../../core/arrange";
+import { moveHandlePoint, rotateHandlePoint, transformBounds } from "./handles";
 import type { SelectionTool, ToolContext } from "./tool";
 import type { KeyLike } from "../input/keys";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
@@ -1416,5 +1417,138 @@ describe("OH47 centre de rotation (#20 à #23)", () => {
     expect(s.tool.center?.()).toEqual({ page: s.page, x: 10, y: 10 });
     s.tool.leave?.("page");
     expect(s.tool.center?.()).toBeNull();
+  });
+});
+
+// Patron interdit (T7, concepteur-critique) : l'aperçu `planRotate` / `rotationOf` tourne autour du centre des boîtes,
+// quel que soit le pivot, et masque les fantômes ; avec un centre posé, l'aperçu suit `planRotateAbout` (il est l'écrit),
+// l'écriture passe par `rotateAbout` seule (une étape), et « garder » ne masque rien (comme le glisser d'une copie).
+describe("OH47 rotation autour du centre (#14 à #16, #24 à #27)", () => {
+  // Aides du bloc OG33 (portée locale là-bas) : point tourné autour de (cx, cy), centre d'un cadre.
+  const turned = (cx: number, cy: number, [x, y]: [number, number], deg: number): [number, number] => {
+    const r = (deg * Math.PI) / 180;
+    return [cx + (x - cx) * Math.cos(r) - (y - cy) * Math.sin(r), cy + (x - cx) * Math.sin(r) + (y - cy) * Math.cos(r)];
+  };
+  const centre = (f: { x0: number; y0: number; x1: number; y1: number }): [number, number] => [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2];
+  afterEach(() => { vi.useRealTimers(); });
+  it("OH47 rotation : poignée avec centre (Maj, 90°) : aperçu = planRotateAbout, rotateAbout au relâché, aucune Rotate", () => {
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 150 });
+    const h = rotateHandlePoint(s.doc.bounds([a])!, 1);
+    s.setShift(true);
+    s.tool.begin(1, [at(h[0], h[1])]);
+    const p = turned(400, 150, h, 88);
+    s.tool.extend(1, [at(p[0], p[1])], []);
+    const live = s.tool.live();
+    expect(live.overlay?.ghosts).toEqual([{ id: a, matrix: rotationMatrix(400, 150, 90) }]);
+    expect([...live.hidden]).toEqual([a]);
+    s.tool.close(1, "end");
+    expect(s.turns).toEqual([[[a], 90, [400, 150], false]]);
+    expect(s.runs).toEqual([]);
+  });
+  it("OH47 rotation : cadre de l'aperçu tourné autour du centre posé, pas autour de celui des boîtes", () => {
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 150 });
+    const b = s.doc.bounds([a])!;
+    const h = rotateHandlePoint(b, 1);
+    s.setShift(true);
+    s.tool.begin(1, [at(h[0], h[1])]);
+    const p = turned(400, 150, h, 88);
+    s.tool.extend(1, [at(p[0], p[1])], []);
+    expect(s.tool.live().overlay?.frame).toEqual(transformBounds(rotationMatrix(400, 150, 90), b));
+    s.tool.close(1, "cancel");
+    expect(s.turns).toEqual([]);
+    expect(s.runs).toEqual([]);
+  });
+  it("OH47 rotation : garder la figure : l'original reste peint pendant le geste, rotateAbout(…, true)", () => {
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 150 });
+    s.setKeep(true);
+    const h = rotateHandlePoint(s.doc.bounds([a])!, 1);
+    s.setShift(true);
+    s.tool.begin(1, [at(h[0], h[1])]);
+    const p = turned(400, 150, h, 88);
+    s.tool.extend(1, [at(p[0], p[1])], []);
+    expect(s.tool.live().hidden.size).toBe(0);
+    expect(s.tool.live().overlay?.ghosts).toHaveLength(1);
+    s.tool.close(1, "end");
+    expect(s.turns).toEqual([[[a], 90, [400, 150], true]]);
+    expect(s.runs).toEqual([]);
+  });
+  it("OH47 rotation : centre d'une autre page : rotation d'aujourd'hui (Rotate), garder ignoré", () => {
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    s.tool.setCenter?.({ page: "autre-page", x: 400, y: 150 });
+    s.setKeep(true);
+    const f = s.doc.bounds([a])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    s.setShift(true);
+    gesture(s.tool, [h, turned(c[0], c[1], h, 37)]);
+    expect(s.turns).toEqual([]);
+    expect((s.runs[0] as { type: string; angle: number }).type).toBe("Rotate");
+    expect((s.runs[0] as { angle: number }).angle).toBeCloseTo(30, 6);
+  });
+  it("OH47 rotation : bulle de l'angle total au-dessus du doigt (48 px), suit le glisser, cachée au relâché", () => {
+    const s = setupCenter("touch");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    const f = s.doc.bounds([a])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    s.setShift(true);
+    s.tool.begin(1, [at(h[0], h[1])]);
+    const p1 = turned(c[0], c[1], h, 37);
+    s.tool.extend(1, [at(p1[0], p1[1])], []);
+    expect(s.huds.at(-1)?.bubble).toEqual({ text: "30°", at: [p1[0], p1[1]], gap: 48 });
+    const p2 = turned(c[0], c[1], h, 50);
+    s.tool.extend(1, [at(p2[0], p2[1])], []);
+    expect(s.huds.at(-1)?.bubble?.text).toBe("45°");
+    const before = s.hides();
+    s.tool.close(1, "end");
+    expect(s.hides()).toBeGreaterThan(before);
+  });
+  // Review Focus 3 (cadrage #14, S2) : jamais « −30° » ni « 360° ».
+  it("OH47 rotation : bulle ramenée à 0-359°", () => {
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    s.tool.setSelection([a]);
+    const f = s.doc.bounds([a])!;
+    const h = rotateHandlePoint(f, 1);
+    const c = centre(f);
+    s.setShift(true);
+    s.tool.begin(1, [at(h[0], h[1])]);
+    const p = turned(c[0], c[1], h, -37);
+    s.tool.extend(1, [at(p[0], p[1])], []);
+    expect(s.huds.at(-1)?.bubble?.text).toBe("330°");
+    expect(s.huds.at(-1)?.bubble?.gap).toBe(16);
+    s.tool.close(1, "cancel");
+    s.doc.apply({ type: "Rotate", ids: [a], angle: 359.6 });
+    s.tool.showAngle?.();
+    expect(s.huds.at(-1)?.bubble?.text).toBe("0°");
+  });
+  it("OH47 rotation : showAngle : angle de l'élément au-dessus du cadre (16 px), caché 1 500 ms après le dernier appel", () => {
+    vi.useFakeTimers();
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    s.doc.apply({ type: "Rotate", ids: [a], angle: 75 });
+    s.tool.setSelection([a]);
+    s.tool.showAngle?.();
+    const b = s.doc.bounds([a])!;
+    expect(s.huds.at(-1)?.bubble).toEqual({ text: "75°", at: [(b.x0 + b.x1) / 2, b.y0], gap: 16 });
+    const h0 = s.hides();
+    vi.advanceTimersByTime(BUBBLE_KEY_MS - 1);
+    s.tool.showAngle?.();
+    vi.advanceTimersByTime(BUBBLE_KEY_MS - 1);
+    expect(s.hides()).toBe(h0);
+    vi.advanceTimersByTime(1);
+    expect(s.hides()).toBe(h0 + 1);
   });
 });
