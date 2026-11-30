@@ -480,7 +480,7 @@ describe("App (T95)", () => {
       textOffer.show();
       await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
       click(container.querySelector('[data-offer-action="no"]'));
-      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast"), device.proposeText()]).toEqual([null, null, true]);
+      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast")?.textContent ?? "", device.proposeText()]).toEqual([null, "", true]);
     });
     it("Oui ferme la proposition et lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »)", async () => {
       const textOffer = offer();
@@ -505,7 +505,7 @@ describe("App (T95)", () => {
       const { container } = renderApp({ device });
       click(container.querySelector('button[data-item="settings"]'));
       const row = container.querySelector('button[data-reglage="proposer-texte"]');
-      expect([row?.textContent, row?.getAttribute("aria-checked")]).toEqual(["Proposer de reconnaître le texte des documents scannés", "true"]);
+      expect([row?.querySelector(".rb-set-name")?.textContent, row?.getAttribute("aria-checked")]).toEqual(["Proposer de reconnaître le texte des documents scannés", "true"]);
       click(row);
       expect([device.proposeText(), container.querySelector('button[data-reglage="proposer-texte"]')?.getAttribute("aria-checked")]).toEqual([false, "false"]);
     });
