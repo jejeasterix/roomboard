@@ -105,6 +105,16 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
     await list.first().waitFor({ state: "visible", timeout: 15000 });
     await tapSel(item(id));
   };
+  const langSel = 'select[data-reglage="langue-texte"]';
+  const openSettings = async () => {
+    if (!(await page.locator(langSel).isVisible())) await tapMenuItem("settings");
+    await page.waitForSelector(langSel, { state: "visible", timeout: 15000 });
+  };
+  const closeSettings = async () => {
+    if (await page.locator(langSel).isVisible()) await tapMenuItem("settings");
+    await page.waitForSelector(langSel, { state: "hidden", timeout: 15000 });
+    await settle();
+  };
   const camera = async () => {
     const [zoom, tx, ty] = ((await attr("data-camera")) ?? "").split(",").map(Number);
     return { zoom, tx, ty };
@@ -251,23 +261,19 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   check((await elements()) === nPdf0, "S3 : un Ctrl+Z retire les blocs de la page");
 
   // --- S4 : Réglages, Langue du texte.
-  await tapMenuItem("settings");
-  await page.waitForSelector('select[data-reglage="langue-texte"]', { state: "visible", timeout: 15000 });
+  await openSettings();
   const opts = await page.locator('select[data-reglage="langue-texte"] option').allInnerTexts();
   check(opts.join("|") === "Français|Anglais", `S4 : « Langue du texte » propose ${opts.join(", ")}`);
   await page.selectOption('select[data-reglage="langue-texte"]', "eng");
   await settle(6);
   await shot("reglages-langue.png");
-  await page.keyboard.press("Escape");
-  await settle();
+  await closeSettings();
   await page.reload();
   await page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });
   await settle();
-  await tapMenuItem("settings");
-  await page.waitForSelector('select[data-reglage="langue-texte"]', { state: "visible", timeout: 15000 });
+  await openSettings();
   check((await page.inputValue('select[data-reglage="langue-texte"]')) === "eng", "S4 : après rechargement, la langue Anglais tient");
-  await page.keyboard.press("Escape");
-  await settle();
+  await closeSettings();
   // L'onglet d'avant n'est plus là (rechargement) : une image anglaise neuve.
   await dropFile(page, "#stage", "scan-en.png", pngEn, "image/png", [640, 450]);
   await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) >= 1, null, { timeout: 30000 });
@@ -290,6 +296,7 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await dropFile(page, "#stage", "unie.png", solidPng(600, 400, [250, 250, 250]), "image/png", [300, 300]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n, nUni + 1, { timeout: 30000 });
   await settle(8);
+  if (process.env.OI77_DEBUG) await page.screenshot({ path: "/tmp/oi77-s8.png" });
   await selectAt(350, 340);
   if (process.env.OI77_DEBUG) console.log("S8 avant", await attr("data-selection"), await attr("data-bounds"), nUni);
   await page.keyboard.press("Alt+Shift+KeyL");
@@ -309,11 +316,9 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await settle(6);
 
   // --- Clavier : image (français) sélectionnée, Alt+Maj+L ; Échap annule ; Tab jusqu'à « Annuler » et Entrée.
-  await tapMenuItem("settings");
-  await page.waitForSelector('select[data-reglage="langue-texte"]', { state: "visible", timeout: 15000 });
+  await openSettings();
   await page.selectOption('select[data-reglage="langue-texte"]', "fra");
-  await page.keyboard.press("Escape");
-  await settle();
+  await closeSettings();
   const nK0 = await elements();
   await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, 450]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n + 1, nK0, { timeout: 30000 });
