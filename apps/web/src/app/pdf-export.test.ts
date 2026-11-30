@@ -1,6 +1,9 @@
 import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFRawStream, PDFStream, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, CurtainView, ElementView, SpotlightView } from "../core/api";
+import { fakeCore } from "../core/fake-core";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame } from "../engine/frames";
 import {
   exportPdf,
   pageColorOf,
@@ -557,6 +560,19 @@ describe("export PDF par cadre (OI68, D20-D22, DA5)", () => {
     const r = await done(exportPdf(framedSource([{ frames: [A4_RIGHT, A4_LEFT], items: [{ x0: 100, y0: 100, x1: 200, y1: 1500 }] }]), store({}), deps()));
     expect(r.pages).toBe(2);
     expectPages(await mediaBoxes(r.bytes), [LANDSCAPE, PORTRAIT]);
+  });
+
+  it("OI68 cadres posés par addFrame sur le faux cœur : le document s'exporte tel quel, A4 exact, ordre des diapos", async () => {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0] ?? "";
+    const tally = { steps: 0 };
+    addFrame(doc, frameTemplateFor(fakeCore), page, "landscape", A4_RIGHT.rect, tally);
+    addFrame(doc, frameTemplateFor(fakeCore), page, "portrait", A4_LEFT.rect, tally);
+    const seen: OverlayRequest[] = [];
+    const r = await done(exportPdf(doc, store({}), deps({ overlay: pngProducer(seen) })));
+    expectPages(await mediaBoxes(r.bytes), [LANDSCAPE, PORTRAIT]);
+    expect(seen.map((q) => q.rect)).toEqual([A4_RIGHT.rect, A4_LEFT.rect]);
+    doc.free();
   });
 
   it("OI68 cadre libre 400 × 300 : page 842 × 631,5", async () => {
