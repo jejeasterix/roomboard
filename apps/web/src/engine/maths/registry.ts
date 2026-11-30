@@ -1,8 +1,9 @@
 /** OH48 (DA-1) : sortes branchées sur l'outil Maths ; une sorte de plus = une ligne (T2 à T8). */
+import { NUMBER_LINE } from "./number-line";
 import { TIMES_TABLE } from "./times-table";
 import type { MathsKind, MathsOpts, MathsToolId } from "./kind";
 
-export const MATHS_KINDS: Readonly<Partial<Record<MathsToolId, MathsKind>>> = Object.freeze({ "times-table": TIMES_TABLE });
+export const MATHS_KINDS: Readonly<Partial<Record<MathsToolId, MathsKind>>> = Object.freeze({ "times-table": TIMES_TABLE, "number-line": NUMBER_LINE });
 
 /** Réglages bornés par chaque sorte branchée (`normalize`) ; sans sorte, les mêmes réglages (même objet). */
 export function normalizeMaths(o: MathsOpts): MathsOpts {

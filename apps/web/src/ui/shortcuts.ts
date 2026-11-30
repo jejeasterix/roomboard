@@ -197,6 +197,7 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   // OH48 (#38) : nombres (chapitre 6, lot C), doigt puis clavier.
   { id: "times-table", label: "Table de multiplication", touch: "Outils de classe, onglet Maths, « Table de multiplication », puis toucher la page : la table est posée et choisie ; « 10 × 10 » ou « Table de » dans le panneau de l'outil", keys: "X ; − et + : 10 × 10, puis la table de 1 à 10 ; Entrée pose au centre de la vue, puis les flèches la déplacent" },
   { id: "times-table-cell", label: "Cacher ou montrer une case", touch: "Sélection : toucher une case ombrée ; « Tout cacher » ou « Tout montrer » dans la barre de l'élément", keys: "Entrée sur le tableau choisi, flèches de case en case, Espace ; Maj+F10 pour « Tout cacher »" },
+  { id: "number-line", label: "Droite graduée", touch: "Onglet Maths, « Droite graduée », puis toucher une partie vide de la page ; Début, Fin, Pas, Petites graduations (120 au plus) et Nombres dans le panneau de l'outil", keys: "Entrée pose au centre de la vue ; − et + changent le pas" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

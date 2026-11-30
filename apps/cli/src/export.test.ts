@@ -5,6 +5,7 @@ import { main } from "./main";
 import { describeWasm, memoryIO, normalizeIds, pngBytes, readPdfBack, tmpDir, warmModules, WEB_SRC, type Json } from "./testing";
 import type { CoreDocument } from "../../web/src/core/api";
 import { type MathsKind, type MathsOpts, DEFAULT_MATHS } from "../../web/src/engine/maths/kind";
+import { NUMBER_LINE, readNumberLines, valueAt } from "../../web/src/engine/maths/number-line";
 import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
 import { composeInsert } from "../../web/src/engine/tools/compose";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
@@ -115,6 +116,20 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(r.code).toBe(0);
     expect(r.pdf?.pages).toBe(1);
     expect(flat(r.pdf?.texts[0])).toContain("54");
+    r.doc.undo();
+    expect(r.doc.elementIds(r.page)).toHaveLength(0);
+  });
+  it("OH48 M8 — droite 0 à 20 au pas 2, petites graduations : une étape ; relue à l'identique ; reconnue (10 au rang 5) ; PDF lisible (« 20 »)", async () => {
+    const opts = { ...DEFAULT_MATHS, numberLine: { start: 0, end: 20, step: 2, minor: true, numbers: true } };
+    const r = await mathsFile([{ kind: NUMBER_LINE, at: [960, 540] }], opts);
+    expect(r.changes[0]?.ids).toHaveLength(13);
+    expect(r.same).toBe(true);
+    const lines = readNumberLines(r.env);
+    expect(lines).toHaveLength(1);
+    expect(valueAt(lines[0]!, lines[0]!.majors[5]!)).toBe(10);
+    expect(r.code).toBe(0);
+    expect(r.pdf?.pages).toBe(1);
+    expect(flat(r.pdf?.texts[0])).toContain("20");
     r.doc.undo();
     expect(r.doc.elementIds(r.page)).toHaveLength(0);
   });

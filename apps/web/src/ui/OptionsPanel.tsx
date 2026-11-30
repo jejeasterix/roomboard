@@ -30,9 +30,10 @@ import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
-import { DEFAULT_MATHS, type MathsOpts } from "../engine/maths/kind";
+import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
+import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
+  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
 } from "./tool-options";
 
 export interface OptionsPanelProps {
@@ -63,6 +64,7 @@ export interface OptionsPanelProps {
 
 const LABEL: Readonly<Record<OptionKey, string>> = {
   timesTable: "Table",
+  numberLine: "Droite graduée",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",
@@ -575,6 +577,25 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </Show>
       </div>
     ),
+    numberLine: () => {
+      const l = (): NumberLineOpts => maths().numberLine;
+      const put = (p: Partial<NumberLineOpts>): void => setMaths({ ...maths(), numberLine: { ...l(), ...p } });
+      const at = (): number => STEPS.indexOf(l().step);
+      return (
+        <div class="rb-polygon">
+          <span class="rb-polygon-shape">Début</span>
+          {stepper("numberLine.start", "Début", () => valueText(l().start, null), () => l().start - l().step >= LINE_MIN, () => l().start + l().step < LINE_MAX, (d) => put({ start: l().start + d * l().step }))}
+          <span class="rb-polygon-shape">Fin</span>
+          {stepper("numberLine.end", "Fin", () => valueText(l().end, null), () => intervals(l()) > 1, () => intervals(l()) < MAX_INTERVALS && l().end + l().step <= LINE_MAX, (d) => put({ end: l().end + d * l().step }))}
+          <span class="rb-polygon-shape">Pas</span>
+          {stepper("numberLine.step", "Pas", () => stepLabel(l().step), () => at() > 0, () => at() < STEPS.length - 1, (d) => put({ step: STEPS[at() + d]! }))}
+          <button type="button" class="rb-polygon-choice" data-option-value="minor" aria-pressed={l().minor && minorAllowed(l())} disabled={!minorAllowed(l())}
+            onPointerDown={keep} onMouseDown={keep} onClick={() => put({ minor: !l().minor })}>Petites graduations</button>
+          <RadioChoices keepFocus name="numberLineNumbers" label="Nombres" look="segment" options={NUMBER_CHOICES} valueAttr="data-option-value"
+            value={l().numbers ? "shown" : "hidden"} choose={(v) => put({ numbers: v === "shown" })} />
+        </div>
+      );
+    },
     polygonSides: () => (
       <div class="rb-polygon">
         <div class="rb-polygon-row">

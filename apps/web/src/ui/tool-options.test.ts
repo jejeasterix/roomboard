@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -273,5 +273,10 @@ describe("OH47 tool-options : polygone et élastique", () => {
     expect(showsPanel("times-table", 0, false)).toBe(true);
     expect(OPTION_ORDER[0]).toBe("timesTable");
     expect(OPEN_BY_DEFAULT.has("timesTable")).toBe(true);
+  });
+  it("OH48 M8 (#7) : l'outil Droite graduée montre sa seule section, ouverte, juste après la Table", () => {
+    expect(sectionsFor("number-line", [], false)).toEqual(["numberLine"]);
+    expect(OPTION_ORDER.indexOf("numberLine")).toBe(OPTION_ORDER.indexOf("timesTable") + 1);
+    expect(OPEN_BY_DEFAULT.has("numberLine")).toBe(true);
   });
 });
