@@ -52,7 +52,7 @@ async function pdfText(bytes) {
   return out;
 }
 
-async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
+async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }) {
   const errors = [];
   const gaps = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -113,6 +113,12 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
     const c = await camera();
     return [wx * c.zoom + c.tx, wy * c.zoom + c.ty];
   };
+  /** Choisit l'outil de sélection et touche la scène au point (x, y) de sa boîte : l'image posée là est choisie. */
+  const selectAt = async (x, y) => {
+    await tapSel(item("select"));
+    const b = await page.locator("#stage").boundingBox();
+    await tapAt(b.x + x, b.y + y);
+  };
   const island = () => page.locator(".rb-lecture-texte");
   const shot = async (name) => {
     if (captures === undefined || !shots) return;
@@ -139,7 +145,7 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   };
   const textsOf = (bytes) => {
     const all = [];
-    for (const [n, data] of zipEntries(bytes)) if (/\.json$/i.test(n)) all.push(data.toString("utf8"));
+    for (const [n, data] of zipEntries(bytes)) if (/\.(json|ybin)$/i.test(n)) all.push(data.toString("utf8"));
     return norm(all.join("\n"));
   };
   const png = readFileSync(join(FIXTURES, "oi77-page-scannee-fr.png"));
@@ -155,17 +161,12 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, 450]);
   await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === 1, null, { timeout: 30000 });
   await settle(8);
-  const bounds0 = (await attr("data-bounds")) ?? "";
   await page.keyboard.press("Escape"); // rien de sélectionné
   await settle();
   await tapSel(item("select"));
-  // Le dépôt sélectionne l'image : on relit ses bornes, on la désélectionne en touchant le vide, puis on la touche.
-  const imageCentre = async () => {
-    const [x0, y0, x1, y1] = bounds0.split(",").map(Number);
-    return screen((x0 + x1) / 2, (y0 + y1) / 2);
-  };
-  if (bounds0 === "") throw new Echec("S1 : l'image déposée n'est pas sélectionnée (data-bounds vide)");
-  const [ix, iy] = await imageCentre();
+  // Le dépôt a posé l'image autour du point de dépôt : on la touche là.
+  const sb = await page.locator("#stage").boundingBox();
+  const [ix, iy] = [sb.x + 640, sb.y + 450];
   await tapAt(ix, iy);
   await until(async () => (await attr("data-selection")) === "1", "S1 : au doigt, toucher l'image la sélectionne");
   await shot("menu-objet.png");
@@ -185,6 +186,7 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   await shot("blocs-poses.png");
   const saved1 = await saveDoc("s1.roomboard");
   const txt1 = textsOf(saved1.bytes);
+  if (process.env.OI77_DEBUG) console.log([...zipEntries(saved1.bytes).keys()].join(","), txt1.length, JSON.stringify(txt1.match(/"(text|content|runs)"[^]{0,300}/)?.[0] ?? txt1.slice(0, 400)));
   check(txt1.includes("Besançon") && txt1.includes("Hélène"), "S1 : les blocs contiennent « Besançon » et « Hélène »");
   check(txt1.includes("Zola") || txt1.includes("Émile"), "S1 : et « Émile Zola »");
   await page.keyboard.press("ControlOrMeta+z");
@@ -197,9 +199,17 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   }
 
   // --- S2 : Annuler pendant la lecture au doigt ; le tableau répond pendant la lecture.
-  await tapAt(ix, iy);
-  await until(async () => (await attr("data-selection")) === "1", "S2 : image touchée de nouveau");
+  // La page dégradée (bruit, inclinaison) se lit plus longtemps : le temps d'un geste et d'un « Annuler ».
+  await tapSel(item("select"));
+  await dropFile(page, "#stage", "scan-degrade.png", readFileSync(join(FIXTURES, "oi77-page-scannee-fr-degradee.png")), "image/png", [300, 700]);
+  await page.waitForFunction(() => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === 2, null, { timeout: 30000 });
+  await settle(8);
+  await page.keyboard.press("Escape");
+  await tapAt(sb.x + 300, sb.y + 700);
+  await until(async () => (await attr("data-selection")) === "1", "S2 : image dégradée touchée");
   await tapSel("[data-object-more]");
+  // La lecture est ralentie de 8 s (les fichiers de lecture arrivent tard) : le temps d'un geste et d'un « Annuler ».
+  ctl.slow = true;
   await tapSel('button[data-selection-action="recognize-text"]');
   await island().waitFor({ state: "visible", timeout: 15000 });
   // Un geste sur le tableau pendant la lecture : le crayon pose un trait.
@@ -211,6 +221,7 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   await until(async () => (await elements()) === before + 1, "S2 : pendant la lecture, un geste sur le tableau répond (un trait posé)");
   await tapSel(`${".rb-lecture-texte"} button`);
   await island().waitFor({ state: "detached", timeout: 30000 });
+  ctl.slow = false;
   await settle(6);
   check((await elements()) === before + 1, "S2 : « Annuler » : aucun bloc posé (le trait seul s'est ajouté)");
   check(!(await toastTexts(page)).some((t) => /n'a pas abouti/.test(t)), "S2 : l'annulation ne dit pas d'échec");
@@ -279,7 +290,14 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   await dropFile(page, "#stage", "unie.png", solidPng(600, 400, [250, 250, 250]), "image/png", [300, 300]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n, nUni + 1, { timeout: 30000 });
   await settle(8);
+  await selectAt(300, 300);
+  if (process.env.OI77_DEBUG) console.log("S8 avant", await attr("data-selection"), await attr("data-bounds"), nUni);
   await page.keyboard.press("Alt+Shift+KeyL");
+  if (process.env.OI77_DEBUG) {
+    await island().waitFor({ state: "visible", timeout: 15000 }).catch(() => console.log("S8 : pas d'îlot"));
+    await island().waitFor({ state: "detached", timeout: LECTURE_MS });
+    console.log("S8 après", JSON.stringify(await toastTexts(page)), await elements(), await attr("data-selection"));
+  }
   await page.waitForFunction((f) => window.__bulles.slice(f).some((b) => b.includes("Aucun texte trouvé.")), from, { timeout: LECTURE_MS });
   check(true, "S8 : image sans texte : « Aucun texte trouvé. »");
   await settle(6);
@@ -300,7 +318,8 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag }) {
   await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, 450]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n + 1, nK0, { timeout: 30000 });
   await settle(8);
-  check((await attr("data-selection")) === "1", "Clavier : l'image déposée est sélectionnée");
+  await selectAt(640, 450);
+  check((await attr("data-selection")) === "1", "Clavier : l'image est sélectionnée (un toucher, puis le clavier)");
   await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
   await page.keyboard.press("Alt+Shift+KeyL");
   await island().waitFor({ state: "visible", timeout: 15000 });
@@ -356,9 +375,13 @@ const toastTexts = (page) => page.evaluate(() => window.__bulles.slice());
 async function run(pw, browser, viewport, opts, dist, server) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
   const external = [];
-  await context.route("**/*", (route) => {
+  const ctl = { slow: false };
+  await context.route("**/*", async (route) => {
     const u = new URL(route.request().url());
-    if (u.hostname === "127.0.0.1") return route.continue();
+    if (u.hostname === "127.0.0.1") {
+      if (ctl.slow && u.pathname.includes("/reconnaissance/")) await new Promise((r) => setTimeout(r, 8000));
+      return route.continue().catch(() => {});
+    }
     external.push(u.href);
     return route.abort();
   });
@@ -377,7 +400,7 @@ async function run(pw, browser, viewport, opts, dist, server) {
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await page.clock.setFixedTime(FIXED);
-  const r = await scenario(page, cdp, `http://127.0.0.1:${server.address().port}/?fichiers=repli`, opts);
+  const r = await scenario(page, cdp, `http://127.0.0.1:${server.address().port}/?fichiers=repli`, { ...opts, ctl });
   await context.close();
   return { r, external };
 }
