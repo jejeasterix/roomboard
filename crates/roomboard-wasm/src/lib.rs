@@ -99,6 +99,47 @@ fn binding_arg(
     }
 }
 
+/// OH13 : rideau reçu en liste, comme `binding_arg` : vide = retirer ; haut, bas, gauche, droite (NaN = bord absent) ;
+/// toute autre longueur : `BadCover`.
+fn curtain_arg(edges: &[f64]) -> Result<Option<Curtain>, CommandError> {
+    let e = |v: f64| (!v.is_nan()).then_some(v);
+    match *edges {
+        [] => Ok(None),
+        [top, bottom, left, right] => Ok(Some(Curtain {
+            top: e(top),
+            bottom: e(bottom),
+            left: e(left),
+            right: e(right),
+        })),
+        _ => Err(CommandError::BadCover),
+    }
+}
+
+/// OH13 : projecteur reçu en forme et liste : liste vide = retirer ; "round" ou "rect" et x, y, w, h, ombre = poser ;
+/// tout autre cas : `BadCover`.
+fn spotlight_arg(shape: &str, nums: &[f64]) -> Result<Option<Spotlight>, CommandError> {
+    let [x, y, w, h, shade] = *nums else {
+        return if nums.is_empty() {
+            Ok(None)
+        } else {
+            Err(CommandError::BadCover)
+        };
+    };
+    let shape = match shape {
+        "round" => SpotShape::Round,
+        "rect" => SpotShape::Rect,
+        _ => return Err(CommandError::BadCover),
+    };
+    Ok(Some(Spotlight {
+        shape,
+        x,
+        y,
+        w,
+        h,
+        shade,
+    }))
+}
+
 #[inline(never)]
 fn cmd_err(e: CommandError) -> JsError {
     JsError::new(&js_message(&e))
@@ -1103,56 +1144,20 @@ impl Document {
 
     /// OH13 : rideau de la page ; `edges` = haut, bas, gauche, droite ; NaN = bord absent (bord de l'écran). Un bord non
     /// fini venu de la page est refusé côté TS avant l'appel (`wasm-core.ts`), le cœur contrôle le reste (`BadCover`).
+    /// Liste vide : retire le rideau (un seul export, `curtain_arg`).
     pub fn set_curtain(&mut self, page: &str, edges: &[f64]) -> Result<JsValue, JsError> {
-        let [top, bottom, left, right] = edges else {
-            return Err(cmd_err(CommandError::BadCover));
-        };
-        let e = |v: &f64| if v.is_nan() { None } else { Some(*v) };
-        change_js(self.set_curtain_inner(
-            page,
-            Some(Curtain {
-                top: e(top),
-                bottom: e(bottom),
-                left: e(left),
-                right: e(right),
-            }),
-        ))
+        change_js(curtain_arg(edges).and_then(|c| self.set_curtain_inner(page, c)))
     }
 
-    pub fn clear_curtain(&mut self, page: &str) -> Result<JsValue, JsError> {
-        change_js(self.set_curtain_inner(page, None))
-    }
-
-    /// OH13 : projecteur de la page ; `nums` = x, y, w, h, ombre ; `shape` "round" ou "rect", sinon `BadCover`.
+    /// OH13 : projecteur de la page ; `nums` = x, y, w, h, ombre ; `shape` "round" ou "rect", sinon `BadCover` ; liste
+    /// vide : retire le projecteur, forme ignorée (un seul export, `spotlight_arg`).
     pub fn set_spotlight(
         &mut self,
         page: &str,
         shape: &str,
         nums: &[f64],
     ) -> Result<JsValue, JsError> {
-        let shape = match shape {
-            "round" => SpotShape::Round,
-            "rect" => SpotShape::Rect,
-            _ => return Err(cmd_err(CommandError::BadCover)),
-        };
-        let [x, y, w, h, shade] = nums else {
-            return Err(cmd_err(CommandError::BadCover));
-        };
-        change_js(self.set_spotlight_inner(
-            page,
-            Some(Spotlight {
-                shape,
-                x: *x,
-                y: *y,
-                w: *w,
-                h: *h,
-                shade: *shade,
-            }),
-        ))
-    }
-
-    pub fn clear_spotlight(&mut self, page: &str) -> Result<JsValue, JsError> {
-        change_js(self.set_spotlight_inner(page, None))
+        change_js(spotlight_arg(shape, nums).and_then(|s| self.set_spotlight_inner(page, s)))
     }
 
     /// Aspect complet de N pages (personnalisation-1b, DA1) : `asset` absent = aucun fond image ; `grid` faux = aucune
