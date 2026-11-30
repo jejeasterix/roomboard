@@ -54,12 +54,20 @@ export function frameRectOf(v: UnknownElement): Bounds {
   return transformBounds(v.transform, { x0: 0, y0: 0, x1: v.unknown.w, y1: v.unknown.h });
 }
 
+/** Écart relatif admis entre les échelles x et y d'un cadre A4 (arrondis d'un redimensionnement proportionnel). */
+const A4_RATIO_TOLERANCE = 1e-3;
+
+/** A4 : vue 210 × 297 (ou 297 × 210) du gabarit ET transformation qui garde ce rapport. Étiré sans garder ses proportions
+ *  (échelles x et y différentes), le cadre n'est plus un A4 : l'export prend sa taille propre, le redimensionnement est libre. */
 export function a4Of(v: UnknownElement): A4Orientation | null {
   const [a, b] = A4_MM;
   const { w, h } = v.unknown;
-  if (w === a && h === b) return "portrait";
-  if (w === b && h === a) return "landscape";
-  return null;
+  const shape: A4Orientation | null = w === a && h === b ? "portrait" : w === b && h === a ? "landscape" : null;
+  if (shape === null) return null;
+  const [m0 = 1, m1 = 0, m2 = 0, m3 = 1] = v.transform;
+  const sx = Math.hypot(m0, m1);
+  const sy = Math.hypot(m2, m3);
+  return Math.abs(sx - sy) <= A4_RATIO_TOLERANCE * Math.max(sx, sy) ? shape : null;
 }
 
 function slideOf(v: UnknownElement, rank: number): SlideFrame {
