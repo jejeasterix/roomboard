@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
+import type { Gradient, Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
+import { colorAt, decodeGradient } from "../core/gradient";
 import { applyMatrix } from "../core/shapes";
 import { pageFrame } from "../engine/page";
 import { BOARD_OBJECTS_MESSAGE } from "../platform/board-reader";
@@ -794,5 +795,40 @@ describe("board-io : OG91 (texte du flux)", () => {
     expect(views[0]!.look).toEqual({ textAlign: "justify", lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 1 });
     expect(views[1]!.look).toBeUndefined();
     expect(r.warnings).toEqual([]);
+  });
+});
+
+describe("OH68 pose du dégradé (D27)", () => {
+  const grad = (n = 2): Gradient => ({
+    kind: "linear", m: [100, 0, 0, 50, 10, 20], x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0,
+    stops: Array.from({ length: n }, (_, i) => ({ offset: i / (n - 1), color: i % 2 === 0 ? "#ff0000" : "#0000ff" })),
+  });
+  const rect = (gradient: Gradient): BoardObject => ({ kind: "shape", shape: "rect", m: ID, x0: 10, y0: 20, x1: 110, y1: 70, color: "#000000", width: 1, fill: "#00ff00", gradient });
+
+  it("OH68 pose : rect à dégradé : SetStyle posé, vue gradient au carré unité, fill = couleur à 0,5", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([rect(grad())]), new Map(), deps());
+    const v = viewsOf(r.doc)[0] as ShapeElement;
+    expect(r.warnings).toEqual([]);
+    const g = decodeGradient(v.shape.gradient);
+    expect(g).not.toBeNull();
+    expect(g!.m.map((x) => Math.round(x * 1e6) / 1e6)).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(v.shape.fill).toBe(colorAt(grad(), 0.5));
+  });
+
+  it("OH68 pose : polygone à dégradé : repère = boîte des sommets", async () => {
+    const pg: BoardObject = { kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points: [100, 100, 200, 100, 150, 180], gradient: { ...grad(), m: [100, 0, 0, 80, 100, 100] } };
+    const r = await buildBoardDocument(fakeCore, onePage([pg]), new Map(), deps());
+    const v = viewsOf(r.doc)[0] as ShapeElement;
+    const g = decodeGradient(v.shape.gradient);
+    expect(g).not.toBeNull();
+    expect(g!.m.map((x) => Math.round(x * 1e4) / 1e4)).toEqual([1, 0, 0, 1, 0, 0]);
+  });
+
+  it("OH68 pose : forme refusée au SetStyle (dégradé de 33 arrêts, que `toUnit` ne réduit pas) : forme gardée en couleur unie, 1 illisible", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([rect(grad(33))]), new Map(), deps());
+    const v = viewsOf(r.doc)[0] as ShapeElement;
+    expect(v.shape.gradient).toBeUndefined();
+    expect(v.shape.fill).toBe("#00ff00");
+    expect(r.warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
   });
 });
