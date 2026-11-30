@@ -1,6 +1,6 @@
 # État — oh13-cacher-montrer
 
-Statut : en cours
+Statut : arrêté (marge Wasm du module principal 40 037 o < 40 960 o, règle de la demande) — PR #137 en brouillon
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
 Avancement : 15/15 tâches terminées
@@ -85,3 +85,9 @@ Importantes : rideau tiré hors vue (poignée démontée, stylo bloqué) ; loupe
 - e2e n° 2 (5762d053, après OH15) : rouge `oh15-le-hasard` (compte de vignettes 5 → 8, registre qui grandit) → corrigé.
 - Intégrations de main : OH67 (codes 16/17), OH73, OH15 (5762d053), OH14 + OH74 (9e415f57).
 - Taille après OH15 : principal 1 519 746 o (marge 53 118 o), formats 2 813 738 o.
+
+## Arrêt (2026-11-30 08:20)
+- Intégration OH46/OG92/OH87/PR 136 : 8e4bda11 ; suite web 7 030, CLI 322, cœur et formats verts.
+- Taille propre (-Oz, sources touchées) : main 9416d170 1 525 739 o (marge 47 125) ; branche 4b73a2e5 1 532 827 o (marge 40 037) ; OH13 = 7 088 o après allègement de 2 884 o.
+- Reste : décision sur la marge (accepter 40 037 o, fondre SetCurtain/SetSpotlight en une commande, ou alléger ailleurs) ; puis jouer les essais non joués après C3 (ou un e2e entier) sur la tête finale, et fusionner.
+- C3 groupes (e2e n° 3) : rouge instable, vert seul sur la branche (04:50) et deux fois sur main 4f597187 (05:00).
