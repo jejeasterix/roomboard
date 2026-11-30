@@ -135,7 +135,7 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
   });
 
   it("D19 : avis groupé par page", () => {
-    expect(zoneFallbackMessage(1, 1)).toBe("page 1 : 1 motif rendu en couleur unie");
-    expect(zoneFallbackMessage(3, 2)).toBe("page 3 : 2 motifs rendus en couleur unie");
+    expect(zoneFallbackMessage(1, 1)).toBe("page 1 : 1 motif affiché en couleur unie");
+    expect(zoneFallbackMessage(3, 2)).toBe("page 3 : 2 motifs affichés en couleur unie");
   });
 });

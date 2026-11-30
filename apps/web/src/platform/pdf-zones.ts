@@ -44,7 +44,7 @@ export interface PdfZones {
 }
 export const NO_ZONES: PdfZones = { zones: [], paths: new Set(), images: new Set(), texts: new Map() };
 
-export const ZONE_FALLBACK_LABEL = ["motif rendu en couleur unie", "motifs rendus en couleur unie"] as const;
+export const ZONE_FALLBACK_LABEL = ["motif affiché en couleur unie", "motifs affichés en couleur unie"] as const;
 export const zoneFallbackMessage = (page: number, n: number): string => `page ${page} : ${n} ${ZONE_FALLBACK_LABEL[n > 1 ? 1 : 0]}`;
 
 /** Image du flux d'une zone (D18) : pixels de la zone ramenés aux unités du tableau, coin à `box` × `s`. */

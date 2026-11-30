@@ -45,7 +45,7 @@ describe("FORMAT_LOTS (D9)", () => {
   it("OH68 : notes .roomboard, .pdf, .iwb, .ubz", () => {
     const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
     expect(notes(".roomboard")).toContain("OH68 : dégradé de forme `gradient` (tableau positionnel, `SetStyle`, `fill` seul le retire) ; `state` : `shape.gradient`");
-    expect(notes(".pdf")).toContain("« motif rendu en couleur unie »");
+    expect(notes(".pdf")).toContain("« motif affiché en couleur unie »");
     expect(notes(".iwb")).toContain("copie : dégradé en couleur unie");
     expect(notes(".ubz")).toContain("copie : dégradé en couleur unie");
   });

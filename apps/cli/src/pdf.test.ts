@@ -416,7 +416,7 @@ describeWasm("OH67 — tableaux d'un PDF dans la CLI (D24)", () => {
     expect(t.cells.some((c: Json) => c.text === "Gaz")).toBe(true);
     expect([tablesOf(s, 1), tablesOf(s, 3)]).toEqual([[], []]);
   });
-  it("OH68 D19 : state --pdf editable sur pdfDegrades : p2 un shape rect fill #ff8800, aucune image zones/, avis « motif rendu en couleur unie » ; code 0", async () => {
+  it("OH68 D19 : state --pdf editable sur pdfDegrades : p2 un shape rect fill #ff8800, aucune image zones/, avis « motif affiché en couleur unie » ; code 0", async () => {
     const src = join(tmpDir(), "degrades.pdf");
     writeFileSync(src, await pdfDegrades(await loadPdfLib(), pngBytes(20, 20)));
     const st = memoryIO();
@@ -426,7 +426,7 @@ describeWasm("OH67 — tableaux d'un PDF dans la CLI (D24)", () => {
     expect(els.filter((e: Json) => e.kind === "shape" && e.shape.shape === "rect" && e.shape.fill === "#ff8800")).toHaveLength(1);
     expect(els.filter((e: Json) => e.kind === "image")).toEqual([]);
     expect(JSON.stringify(s).includes("zones/")).toBe(false);
-    expect(`${st.stderr.join(" ")} ${JSON.stringify(s)}`).toContain("page 2 : 1 motif rendu en couleur unie");
+    expect(`${st.stderr.join(" ")} ${JSON.stringify(s)}`).toContain("page 2 : 1 motif affiché en couleur unie");
   });
   it("OH67 S4 — state diapos.pdf --pdf editable : page 4 garde ses 8 traits et ses textes (garde de fidélité, D28), aucun tableau", async () => {
     const src = join(tmpDir(), "diapos.pdf");

@@ -128,7 +128,7 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const broken = { ...part(textPage()), ops: Float32Array.of(99) };
     await expect(readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [broken] }))).rejects.toThrow(/^Ouverture impossible \(cours\.pdf\) : liste de tableau invalide : /);
   });
-  it("D19 : sans rendu de zone : forme de remplacement posée, avis « page 1 : 1 motif rendu en couleur unie »", async () => {
+  it("D19 : sans rendu de zone : forme de remplacement posée, avis « page 1 : 1 motif affiché en couleur unie »", async () => {
     const zoneImage: BoardObject = { kind: "image", m: [0.5, 0, 0, 0.5, 200, 200], x: 0, y: 0, w: 800, h: 400, path: "zones/p1-z1.png" };
     const rect: BoardObject = { kind: "shape", shape: "rect", m: ID, x0: 200, y0: 200, x1: 600, y1: 400, color: "#ff8800", width: 1, fill: "#ff8800" };
     const zone = { page: 1, path: "zones/p1-z1.png", keep: [5], total: 10, edges: [1, 2] as const, box: [100, 100, 200, 100] as const, scale: 4, codes: { path: 91, paints: [85], pathPaints: [22] }, fallback: [rect] };
@@ -137,7 +137,7 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
     expect(kinds).toEqual(["shape", "text"]);
     expect(r.doc.citedAssets()).toEqual([]);
-    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif rendu en couleur unie"])]);
+    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif affiché en couleur unie"])]);
   });
   it("D18 : zones rendues : média PNG posé à la place de la forme de remplacement, aucun avis", async () => {
     const zoneImage: BoardObject = { kind: "image", m: [0.5, 0, 0, 0.5, 200, 200], x: 0, y: 0, w: 800, h: 400, path: "zones/p1-z1.png" };
@@ -166,7 +166,7 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     const kinds = r.doc.pageIds().flatMap((p) => r.doc.elementIds(p).map((id) => r.doc.element(id)?.kind));
     expect(kinds).toEqual(["image", "shape", "text"]);
     expect(r.doc.citedAssets()).toHaveLength(1);
-    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif rendu en couleur unie"])]);
+    expect(r.warnings).toEqual([boardWarningsMessage("cours.pdf", ["page 1 : 1 motif affiché en couleur unie"])]);
     expect(close).toHaveBeenCalledTimes(1);
   });
   it("D19 : part sans zones : inchangé", async () => {
