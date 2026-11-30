@@ -61,10 +61,11 @@ enum Sort {
     HtmlObject,
     UnknownObject,
     BackgroundObject,
+    Pattern,
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 27] = [
+const LABELS: [(Sort, &str, &str); 28] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -148,6 +149,11 @@ const LABELS: [(Sort, &str, &str); 27] = [
         "éléments de fond gardés comme éléments",
     ),
     (
+        Sort::Pattern,
+        "fond à motif non lu (fond laissé vide)",
+        "fonds à motif non lus (fonds laissés vides)",
+    ),
+    (
         Sort::Unreadable,
         "élément illisible ignoré",
         "éléments illisibles ignorés",
@@ -190,7 +196,7 @@ impl Notes {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct Node {
     /// Nom local (sans préfixe) : `svg:rect` et `rect` se lisent pareil (Becta, 1EdTech, OpenBoard).
     pub(super) name: String,
@@ -201,7 +207,7 @@ pub(super) struct Node {
     children: Vec<Child>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Child {
     Node(Node),
     Text(String),
@@ -970,6 +976,30 @@ fn collect(
     }
 }
 
+/// OI9 : `fill="url(#id)"` → `id`.
+fn pattern_ref(s: &Style) -> Option<&str> {
+    let v = s
+        .fill
+        .as_deref()?
+        .trim()
+        .strip_prefix("url(")?
+        .strip_suffix(')')?;
+    v.trim().trim_matches(['"', '\'']).strip_prefix('#')
+}
+
+/// OI9 : motifs d'une page SMART, par `id`.
+fn patterns_of(n: &Node, out: &mut HashMap<String, Node>) {
+    for k in n.nodes() {
+        if k.name == "pattern" {
+            if let Some(id) = k.attr("id") {
+                out.entry(id.to_string()).or_insert_with(|| k.clone());
+            }
+        } else {
+            patterns_of(k, out);
+        }
+    }
+}
+
 /// SMART : `width` et `height` à `100%` (fond de page, couleur ou image).
 fn full_page(n: &Node) -> bool {
     let full = |k: &str| n.attr(k).map(str::trim) == Some("100%");
@@ -1237,6 +1267,8 @@ struct State<'a> {
     backdrop: Option<String>,
     /// OH13 (#13) : rideau de la page en cours.
     curtain: Option<[Option<f32>; 4]>,
+    /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`) ; vidé pendant la lecture d'un motif.
+    patterns: HashMap<String, Node>,
 }
 
 impl State<'_> {
@@ -1318,6 +1350,10 @@ impl State<'_> {
         let mut background = None;
         self.backdrop = None;
         self.curtain = None;
+        self.patterns.clear();
+        if self.dialect == Dialect::Notebook {
+            patterns_of(node, &mut self.patterns);
+        }
         self.children(node, &ctx, &mut out, &mut background)?;
         for ids in &self.refs.groups {
             group_top(&mut out, ids);
@@ -1392,6 +1428,9 @@ impl State<'_> {
                 return self.children(n, &ctx, out, bg);
             }
             "switch" => return self.children(n, &ctx, out, bg),
+            "rect" if self.dialect == Dialect::Notebook && pattern_ref(&ctx.style).is_some() => {
+                return self.pattern(&ctx, out, bg);
+            }
             "rect" => {
                 let first_child = out.is_empty();
                 self.rect(n, &ctx, id.as_deref(), first_child, bg)
@@ -1495,6 +1534,41 @@ impl State<'_> {
                 }
             }
             _ => out.push((id, Item::Group(inner.into_iter().map(|(_, i)| i).collect()))),
+        }
+        Ok(())
+    }
+
+    /// OI9 : fond réel d'une page SMART : `rect` rempli par `url(#motif)`. Le contenu du motif se lit comme le calque
+    /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
+    /// fond image, le reste des objets à leur place. Motif absent, vide ou cité depuis un motif : avis, fond vide.
+    fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
+        let mut patterns = std::mem::take(&mut self.patterns);
+        let found = pattern_ref(&c.style).and_then(|id| patterns.remove(id).map(|p| (id, p)));
+        let Some((id, p)) = found else {
+            self.patterns = patterns;
+            self.notes.add(c.no, Sort::Pattern);
+            return Ok(());
+        };
+        let mut style = c.style.clone();
+        style.fill = None;
+        let ctx = Ctx {
+            style,
+            top: true,
+            under: true,
+            ..c.clone()
+        };
+        let seen = |st: &Self, out: &Out, bg: &Option<Rgb>| {
+            let warned = st.notes.counts.get(&(c.no, Sort::Pattern)).copied();
+            (out.len(), st.backdrop.is_some(), bg.is_some(), warned)
+        };
+        let before = seen(self, out, bg);
+        let read = self.children(&p, &ctx, out, bg);
+        patterns.insert(id.to_string(), p);
+        self.patterns = patterns;
+        read?;
+        // Rien lu et aucun avis donné en dedans (motif qui se cite) : un seul avis.
+        if before == seen(self, out, bg) {
+            self.notes.add(c.no, Sort::Pattern);
         }
         Ok(())
     }
@@ -2148,6 +2222,7 @@ pub fn read_svg(xml: &[u8], dialect: Dialect, first_page: u32) -> Result<BoardLi
             objects: 0,
             backdrop: None,
             curtain: None,
+            patterns: HashMap::new(),
         };
         let mut pages = Vec::with_capacity(total.min(MAX_PAGES));
         for (i, node) in nodes.iter().take(MAX_PAGES).enumerate() {
@@ -3484,6 +3559,54 @@ mod tests {
         );
         assert_eq!(pages[0].backdrop, None);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+
+    /// OI9 : forme réelle du fond SMART (140 vrais `.notebook`) : `rect` rempli par `url(#motif)`, motif qui contient
+    /// l'image. L'image devient le fond de la page, jamais un rectangle noir plein.
+    #[test]
+    fn notebook_pattern_fill_is_the_page_backdrop() {
+        let body = r##"<g class="protected"><defs><pattern id="TopLeftPattern" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0"><g class="group"><image transform="rotate(0.00,400.00,300.00)" x="0.00" y="0.00" width="800.00" height="600.00" xlink:href="images/image1.jpeg"/></g></pattern></defs><rect fill="url(#TopLeftPattern)" stroke="none" x="0" y="0" width="800" height="600"/></g><g class="foreground"><text><tspan><tspan x="1" y="28" font-size="28" fill="#000000">Satire</tspan></tspan></text></g>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].backdrop.as_deref(), Some("images/image1.jpeg"));
+        assert_eq!(pages[0].background, None);
+        assert!(
+            matches!(&pages[0].items[..], [Item::Text { .. }]),
+            "{:?}",
+            pages[0].items
+        );
+    }
+
+    /// OI9 : image du motif plus petite que la page : objet à sa taille et à sa place ; formes du motif : objets.
+    #[test]
+    fn notebook_pattern_content_keeps_its_size_and_place() {
+        let body = r##"<g class="protected"><defs><pattern id="P"><image x="0" y="-1" width="400" height="300" xlink:href="images/a.png"/><path d="M10 10 L50 10 L50 50 z" fill="#ffffff" stroke="#000000"/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="795" height="631"/></g>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(pages[0].backdrop, None);
+        let flat = format!("{:?}", pages[0].items);
+        assert!(flat.contains("images/a.png"), "{flat}");
+        assert!(!flat.contains("Shape { kind: Rect"), "{flat}");
+    }
+
+    /// OI9 : motif absent, vide ou qui se cite lui-même : avis, fond laissé vide, jamais un rectangle noir.
+    #[test]
+    fn notebook_unreadable_pattern_is_warned_never_black() {
+        for body in [
+            r##"<rect fill="url(#absent)" x="0" y="0" width="800" height="600"/>"##,
+            r##"<defs><pattern id="P"></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
+            r##"<defs><pattern id="P"><rect fill="url(#P)" x="0" y="0" width="10" height="10"/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
+        ] {
+            let (pages, warnings) = nb(body);
+            assert!(pages[0].items.is_empty(), "{body} {:?}", pages[0].items);
+            assert_eq!(pages[0].background, None, "{body}");
+            assert_eq!(pages[0].backdrop, None, "{body}");
+            assert_eq!(
+                warnings,
+                vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()],
+                "{body}"
+            );
+        }
     }
 
     /// OG93 : une ligne SMART plus longue que `editwidth` (police de repli plus large) élargit la boîte au lieu d'être
