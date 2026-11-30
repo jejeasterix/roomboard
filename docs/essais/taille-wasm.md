@@ -453,3 +453,5 @@ Gain : 2 884 o, tous dans le code d'OH13 ; JSON de la vue, format du fichier et 
 La marge du module principal (40 037 o) reste sous les 40 960 o exigés : il manque 923 o. Les postes d'OH13 qui restent
 (`cmd_set_cover`, l'export `set_cover`, `read_spotlight`, `read_curtain`) ne donnent plus rien sans changer l'API du cœur
 (`Command::SetCurtain` et `SetSpotlight` fondus en une variante, tests d'intégration retouchés) ni le comportement.
+
+Mesure propre de `main` seul à 9416d170 : 1 525 739 o (marge 47 125 o) ; OH13 coûte donc 7 088 o. Branche : 1 532 827 o, marge 40 037 o, **acceptée par le canal le 30/11** : le plafond de 1 572 864 o tient, le seuil de 40 Ko était une alerte du brief et non un plafond, il manque 923 o (0,06 % du module), et fondre `SetCurtain` et `SetSpotlight` changerait l'API JSON du cœur et de la CLI pour ce seul gain. Le canal suit la marge pour les lots suivants.
