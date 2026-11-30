@@ -60,27 +60,41 @@ fn finite(v: f64) -> Result<f64, ExprError> {
 
 /// Nombre commençant en `chars[start]` : chiffres et au plus un séparateur (`,` ou `.`) ; valeur et indice suivant.
 fn number(chars: &[char], start: usize) -> Result<(f64, usize), ExprError> {
-    let mut text = String::new();
+    // OH46 (taille Wasm) : lecture à la main, sans `str::parse::<f64>` (environ 20 Ko de module en moins). Les chiffres
+    // forment un entier exact jusqu'à 2^53, divisé une seule fois par 10^k (exact jusqu'à k = 22) : arrondi correct pour
+    // les nombres de 15 chiffres significatifs au plus, ceux d'une calculatrice de classe.
+    let mut mantissa = 0.0_f64;
+    let mut decimals = 0_i32;
+    let mut digits = false;
     let mut sep = None;
     let mut i = start;
     while let Some(&c) = chars.get(i) {
-        if c.is_ascii_digit() {
-            text.push(c);
+        if let Some(d) = c.to_digit(10) {
+            mantissa = mantissa * 10.0 + f64::from(d);
+            digits = true;
+            if sep.is_some() {
+                decimals += 1;
+            }
         } else if c == '.' || c == ',' {
             if sep.is_some() {
                 return Err(ExprError::UnknownSign(c));
             }
             sep = Some(c);
-            text.push('.');
         } else {
             break;
         }
         i += 1;
     }
-    if !text.bytes().any(|b| b.is_ascii_digit()) {
+    if !digits {
         return Err(ExprError::UnknownSign(sep.unwrap_or(',')));
     }
-    let v: f64 = text.parse().map_err(|_| ExprError::Incomplete)?;
+    let mut v = mantissa;
+    let mut k = decimals;
+    while k > 22 {
+        v /= 1e22;
+        k -= 22;
+    }
+    v /= 10_f64.powi(k);
     Ok((finite(v)?, i))
 }
 
@@ -361,5 +375,29 @@ mod tests {
         let v = ok("−0");
         assert_eq!(v, 0.0);
         assert!(!v.is_sign_negative());
+    }
+
+    #[test]
+    fn hand_read_numbers_match_the_standard_reader() {
+        // OH46 (taille Wasm) : la lecture à la main rend le même f64 que `str::parse` pour les nombres d'une calculatrice.
+        for text in [
+            "0",
+            "7",
+            "12",
+            "0,1",
+            "0,2",
+            "0,3",
+            "3,14159",
+            "123,456",
+            "2,5",
+            "1000000",
+            "0,000001",
+            "9999999999,5",
+            "1234567890123,45",
+            "0,1234567890123",
+        ] {
+            let std: f64 = text.replace(',', ".").parse().unwrap();
+            assert_eq!(ok(text), std, "{text}");
+        }
     }
 }
