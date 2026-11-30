@@ -1750,7 +1750,8 @@ impl<'a> State<'a> {
         first_child: bool,
         bg: &mut Option<Rgb>,
     ) -> Got {
-        let shader = self.gradient_ref(c);
+        // OI79 : `fill-opacity` nul : rien à remplir, dégradé ou non (comme `paint`).
+        let shader = self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some());
         let full = full_page(n);
         if self.dialect == Dialect::Notebook && full && shader.is_none() {
             if bg.is_none() {
@@ -3871,6 +3872,37 @@ mod tests {
                 }),
             }]
         );
+    }
+
+    /// OI79 : `rect` à dégradé avec `fill-opacity` nul : vide (contour seul), comme un `rect` uni ; pleine page : aucun
+    /// fond, aucune forme.
+    #[test]
+    fn notebook_gradient_rect_with_zero_fill_opacity_is_empty() {
+        let defs = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>"##;
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="10" y="20" width="100" height="50" fill="url(#g)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    gradient: None,
+                    color: [0, 0, 0],
+                    width: 1.0,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#g);fill-opacity:0"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, None);
     }
 
     /// OI63 : `rect` partiel à dégradé radial (attributs par défaut, `stop-color` en attribut), à sa place.
