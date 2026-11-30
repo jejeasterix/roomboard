@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createTextOffer } from "../app/text-offer";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "solid-js/web";
@@ -265,7 +266,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; textOffer?: AppProps["textOffer"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -300,6 +301,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
         {...(opts.calculator ? { calculator: opts.calculator } : {})}
+        {...(opts.textOffer ? { textOffer: opts.textOffer } : {})}
       />
     ),
     container,
@@ -467,6 +469,46 @@ describe("App (T95)", () => {
     const bouton = container.querySelector('button[data-item="recognize-text"]');
     expect(bouton).not.toBeNull();
     expect(bouton?.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+L");
+  });
+
+  describe("OI77 (D12) : proposition de reconnaître le texte", () => {
+    const offer = (): { open: () => boolean; close: () => void; show: () => void } => createTextOffer();
+    it("proposition ouverte : trois boutons ; Non la ferme sans rien lire ni écrire", async () => {
+      const textOffer = offer();
+      const device = createDeviceSettings(null);
+      const { container } = renderApp({ textOffer, device });
+      textOffer.show();
+      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      click(container.querySelector('[data-offer-action="no"]'));
+      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast"), device.proposeText()]).toEqual([null, null, true]);
+    });
+    it("Oui ferme la proposition et lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »)", async () => {
+      const textOffer = offer();
+      const { container } = renderApp({ textOffer });
+      textOffer.show();
+      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      click(container.querySelector('[data-offer-action="yes"]'));
+      expect(container.querySelector('[data-panel="text-offer"]')).toBeNull();
+      await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
+    });
+    it("Ne plus demander ferme la proposition et écrit le réglage", async () => {
+      const textOffer = offer();
+      const device = createDeviceSettings(null);
+      const { container } = renderApp({ textOffer, device });
+      textOffer.show();
+      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      click(container.querySelector('[data-offer-action="never"]'));
+      expect([container.querySelector('[data-panel="text-offer"]'), device.proposeText()]).toEqual([null, false]);
+    });
+    it("Réglages, section « Lecture du texte » : interrupteur « Proposer de reconnaître le texte des documents scannés »", () => {
+      const device = createDeviceSettings(null);
+      const { container } = renderApp({ device });
+      click(container.querySelector('button[data-item="settings"]'));
+      const row = container.querySelector('button[data-reglage="proposer-texte"]');
+      expect([row?.textContent, row?.getAttribute("aria-checked")]).toEqual(["Proposer de reconnaître le texte des documents scannés", "true"]);
+      click(row);
+      expect([device.proposeText(), container.querySelector('button[data-reglage="proposer-texte"]')?.getAttribute("aria-checked")]).toEqual([false, "false"]);
+    });
   });
 
   it("C4 : le bouton Bibliothèque ouvre le panneau, calé en popover", async () => {

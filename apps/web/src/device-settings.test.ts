@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY, TEXT_LANGUAGE_KEY } from "./device-settings";
+import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, PROPOSE_TEXT_KEY, SIDEBAR_KEY, TEXT_LANGUAGE_KEY } from "./device-settings";
 import { DEFAULT_ITEM_STYLE } from "./engine/item-style";
 import { DEFAULT_PREFS } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
@@ -219,6 +219,27 @@ describe("sections du panneau d'options (OG23, T2)", () => {
     expect(s.setOptionSection("layers", true)).toBe(false);
     expect(s.optionSections()).toEqual({ layers: true });
     expect(createDeviceSettings(null).setOptionSection("layers", true)).toBe(false);
+  });
+});
+
+describe("proposition de reconnaître le texte (OI77, D12)", () => {
+  it("clé roomboard.texte.proposer ; absente : vrai par défaut", () => {
+    expect(PROPOSE_TEXT_KEY).toBe("roomboard.texte.proposer");
+    expect(createDeviceSettings(memoryKv()).proposeText()).toBe(true);
+  });
+  it("couper écrit « non », rallumer retire la clé ; relu par une nouvelle instance ; onChange prévenu ; sans stockage : mémoire seule", () => {
+    const kv = memoryKv();
+    const s = createDeviceSettings(kv);
+    const cb = vi.fn();
+    s.onChange(cb);
+    expect(s.setProposeText(false)).toBe(true);
+    expect(kv.map.get(PROPOSE_TEXT_KEY)).toBe("non");
+    expect(createDeviceSettings(kv).proposeText()).toBe(false);
+    expect(s.setProposeText(true)).toBe(true);
+    expect(kv.map.has(PROPOSE_TEXT_KEY)).toBe(false);
+    expect(cb).toHaveBeenCalledTimes(2);
+    const mem = createDeviceSettings(null);
+    expect([mem.setProposeText(false), mem.proposeText()]).toEqual([false, false]);
   });
 });
 
