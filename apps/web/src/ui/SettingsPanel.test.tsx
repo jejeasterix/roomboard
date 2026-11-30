@@ -265,3 +265,23 @@ describe("settings.css (OG39)", () => {
     expect(colors).toEqual([]);
   });
 });
+
+describe("SettingsPanel : langue du texte (OI77, D10)", () => {
+  it("sans réglage d'appareil : aucune liste", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('select[data-reglage="langue-texte"]')).toBeNull();
+  });
+  it("liste « Langue du texte » (Français, Anglais), 48 px ; le choix est gardé", () => {
+    const palmEraser = createDeviceSettings(null);
+    const { r } = setup({ palmEraser });
+    const sel = r.container.querySelector<HTMLSelectElement>('select[data-reglage="langue-texte"]')!;
+    expect(r.container.textContent).toContain("Langue du texte");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Français", "Anglais"]);
+    expect(sel.value).toBe("fra");
+    sel.value = "eng";
+    fireEvent.change(sel);
+    expect(palmEraser.textLanguage()).toBe("eng");
+    const css = readFileSync(join(__dirname, "settings.css"), "utf8");
+    expect(css).toMatch(/\.rb-set-select select\s*\{[^}]*block-size:\s*48px/);
+  });
+});

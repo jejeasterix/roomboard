@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY } from "./device-settings";
+import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY, TEXT_LANGUAGE_KEY } from "./device-settings";
 import { DEFAULT_ITEM_STYLE } from "./engine/item-style";
 import { DEFAULT_PREFS } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
@@ -292,5 +292,23 @@ describe("réglages des instruments (OH45, DA-6)", () => {
     const kv = memory();
     createDeviceSettings(kv).setInstruments({ ...DEFAULT_PREFS, shape: "closed-arc" });
     expect(createDeviceSettings(kv).instruments().shape).toBe("closed-arc");
+  });
+});
+
+describe("OI77 (D10) : langue du texte", () => {
+  it("français par défaut ; valeur inconnue : défaut ; anglais gardé sous roomboard.texte.langue", () => {
+    expect(TEXT_LANGUAGE_KEY).toBe("roomboard.texte.langue");
+    expect(createDeviceSettings(memoryKv()).textLanguage()).toBe("fra");
+    expect(createDeviceSettings(memoryKv({ [TEXT_LANGUAGE_KEY]: "klingon" })).textLanguage()).toBe("fra");
+    expect(createDeviceSettings(memoryKv({ [TEXT_LANGUAGE_KEY]: "eng" })).textLanguage()).toBe("eng");
+    const kv = memoryKv();
+    const s = createDeviceSettings(kv);
+    let n = 0;
+    s.onChange(() => n++);
+    expect(s.setTextLanguage("eng")).toBe(true);
+    expect(s.textLanguage()).toBe("eng");
+    expect(n).toBe(1);
+    expect(createDeviceSettings(kv).textLanguage()).toBe("eng");
+    expect(createDeviceSettings(null).setTextLanguage("eng")).toBe(false);
   });
 });

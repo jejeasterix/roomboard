@@ -14,7 +14,7 @@ describe("lignesVersCommandes (D6)", () => {
     const cmds = lignesVersCommandes(lignes, base);
     expect(cmds).toHaveLength(lignes.length);
     const [c, l] = [cmds[0]!, lignes[0]!];
-    expect(c).toMatchObject({ type: "SetText", page: "p1", id: null, x: l.x, y: l.y, content: l.texte, color: "#112233", boxWidth: l.w });
+    expect(c).toMatchObject({ type: "SetText", page: "p1", id: null, x: l.x, y: l.y, content: l.texte, color: "#112233", boxWidth: l.w * 1.1 });
     expect(c.size).toBeCloseTo(0.8 * l.h, 6);
     expect(c.boxHeight).toBeGreaterThanOrEqual(c.size);
   });
@@ -26,7 +26,7 @@ describe("lignesVersCommandes (D6)", () => {
     const l = lignes[1]!;
     expect(cmds[1]!.x).toBeCloseTo(l.x + 100, 6);
     expect(cmds[1]!.y).toBeCloseTo(l.y + 50, 6);
-    expect(cmds[1]!.boxWidth).toBeCloseTo(l.w, 6);
+    expect(cmds[1]!.boxWidth).toBeCloseTo(l.w * 1.1, 6);
     expect(cmds[1]!.size).toBeCloseTo(0.8 * l.h, 6);
   });
 
@@ -35,7 +35,7 @@ describe("lignesVersCommandes (D6)", () => {
     const [c] = lignesVersCommandes([{ texte: "Bonjour", x: 10, y: 20, w: 100, h: 30, confiance: 90 }], { ...base, matrix: m, largeurLue: 200, hauteurLue: 100, displayW: 200, displayH: 100 });
     expect(c!.x).toBeCloseTo(480, 6);
     expect(c!.y).toBeCloseTo(10, 6);
-    expect(c!.boxWidth).toBeCloseTo(100, 6);
+    expect(c!.boxWidth).toBeCloseTo(110, 6);
     expect(c!.size).toBeCloseTo(24, 6);
   });
 
