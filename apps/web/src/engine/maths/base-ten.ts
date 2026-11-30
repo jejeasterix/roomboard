@@ -5,9 +5,9 @@
  * « Casser » et « Faire une dizaine / centaine » : un plan de commandes pur, joué par le moteur en un `runAll` (une étape).
  * Aucune réserve posée : « Glisser une copie » en tient lieu (#34).
  */
-import type { Command, CoreDocument, ElementView, Matrix } from "../../core/api";
-import type { Pt } from "../../core/shapes";
-import { INK, unitsOf, viewsIn, type Add, type BlockKind, type MathsKind } from "./kind";
+import type { Command, CoreDocument, ElementView } from "../../core/api";
+import { translateMatrix, type Pt } from "../../core/shapes";
+import { INK, isPlainMatrix, unitsOf, viewsIn, type Add, type BlockKind, type MathsKind } from "./kind";
 
 export const UNIT = 48;
 /** #32 : écart des membres d'un bloc cassé (U/4). */
@@ -52,9 +52,8 @@ const build: MathsKind["build"] = (add, fp, at, env) => {
   return all;
 };
 
-const plain = (m: Matrix): boolean => Math.abs(m[0] - 1) < EPS && Math.abs(m[1]) < EPS && Math.abs(m[2]) < EPS && Math.abs(m[3] - 1) < EPS;
 const isUnitShape = (v: ElementView): boolean =>
-  v.kind === "shape" && v.shape.shape === "rect" && Math.abs(v.shape.w - UNIT) <= 0.5 && Math.abs(v.shape.h - UNIT) <= 0.5 && plain(v.transform);
+  v.kind === "shape" && v.shape.shape === "rect" && Math.abs(v.shape.w - UNIT) <= 0.5 && Math.abs(v.shape.h - UNIT) <= 0.5 && isPlainMatrix(v.transform);
 
 /** #33 : sorte des éléments `ids` pris ensemble (une unité de sélection), ou null. */
 export function blockKind(doc: Pick<CoreDocument, "element">, ids: readonly string[]): BlockKind | null {
@@ -108,7 +107,7 @@ const topLeft = (doc: Pick<CoreDocument, "element">, ids: readonly string[]): Pt
   const vs = viewsIn(doc, ids);
   return [Math.min(...vs.map((v) => v.transform[4])), Math.min(...vs.map((v) => v.transform[5]))];
 };
-const move = (ids: readonly string[], dx: number, dy: number): Command => ({ type: "Transform", ids: [...ids], matrix: [1, 0, 0, 1, dx, dy] });
+const move = (ids: readonly string[], dx: number, dy: number): Command => ({ type: "Transform", ids: [...ids], matrix: translateMatrix(dx, dy) });
 
 /** #32 : « Casser » : `Ungroup` du niveau extérieur, membres écartés d'U/4 (colonne pour une dizaine, rangée pour une
  *  centaine), recoloriés au rang du dessous ; null si la sélection n'est pas une dizaine ou une centaine seule. */

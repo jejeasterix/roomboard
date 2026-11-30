@@ -4,7 +4,7 @@
  * (`build`, inséré en une étape par `composeInsert`) et le relit par sa forme (`find`, `stops`), jamais par une marque
  * enregistrée. Réglages de séance (#6), jamais enregistrés.
  */
-import type { Command, CoreDocument, ElementView } from "../../core/api";
+import type { Command, CoreDocument, ElementView, Matrix } from "../../core/api";
 import type { Pt } from "../../core/shapes";
 import { outerGroup, viewsOf } from "../groups";
 import type { ShapePreview } from "../render/overlay";
@@ -76,6 +76,8 @@ export interface MathsKind {
 }
 
 /** Couleur du contenu (`OPEN_COLOR` de `ui/open-color.ts`, recopiée : le moteur n'importe pas l'interface). */
+/** Matrice sans rotation ni échelle (translation seule, à 1e-6 près). */
+export const isPlainMatrix = (m: Matrix): boolean => Math.abs(m[0] - 1) < 1e-6 && Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6 && Math.abs(m[3] - 1) < 1e-6;
 export const INK = "#1e1e1e";
 
 /** Vues lisibles de `ids`, dans l'ordre donné. */

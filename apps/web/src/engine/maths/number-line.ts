@@ -10,7 +10,7 @@ import { applyMatrix, linePath, type Pt } from "../../core/shapes";
 import { coordText, nextPointName } from "../repere";
 import type { ShapePreview } from "../render/overlay";
 import { frenchNumber } from "../table-geom";
-import { addCenteredText, INK, lineHeight, unitsOf, viewsIn, type MathsEnv, type MathsKind, type MathsWrite, type NumberLineOpts } from "./kind";
+import { addCenteredText, INK, isPlainMatrix, lineHeight, unitsOf, viewsIn, type MathsEnv, type MathsKind, type MathsWrite, type NumberLineOpts } from "./kind";
 
 /** #18 : pas proposés. */
 export const STEPS: readonly number[] = Object.freeze([0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100]);
@@ -145,10 +145,9 @@ export interface NumberLineRead {
   readonly denom: number | null;
   readonly numbers: readonly { readonly id: string; readonly i: number }[];
 }
-const plainMatrix = (m: Matrix): boolean => Math.abs(m[0] - 1) < EPS && Math.abs(m[1]) < EPS && Math.abs(m[2]) < EPS && Math.abs(m[3] - 1) < EPS;
 /** Sommets hauts des dents de `tooth` d'une ligne ou flèche sans rotation ni échelle (x de page), et l'y de l'axe. */
 function teethOf(e: ShapeElement, tooth: number): { readonly y: number; readonly xs: number[] } | null {
-  if (!plainMatrix(e.transform)) return null;
+  if (!isPlainMatrix(e.transform)) return null;
   const p = linePath(e.shape.w, e.shape.h, e.shape.points ?? []).map(([x, y]) => applyMatrix(e.transform, x, y));
   const y = p[0]?.[1];
   if (y === undefined) return null;
@@ -177,7 +176,7 @@ export function readNumberLine(doc: Pick<CoreDocument, "element">, ids: readonly
   const read: { readonly id: string; readonly i: number; readonly v: number }[] = [];
   let denom: number | null = null;
   for (const v of views) {
-    if (v.kind !== "text" || !plainMatrix(v.transform)) continue;
+    if (v.kind !== "text" || !isPlainMatrix(v.transform)) continue;
     const cx = v.transform[4] + v.text.boxWidth / 2;
     const i = Math.round((cx - xs[0]!) / gap);
     if (i < 0 || i >= xs.length || Math.abs(xs[i]! - cx) > gap / 2) continue;
