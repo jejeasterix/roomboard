@@ -24,7 +24,8 @@ function deepFreeze<T>(value: T): T {
  * livré : ajouter une case ici, sans toucher aux précédentes. Case 0 : boutons livrés avant la marque, rendus aux
  * profils écrits sans elle (0.1.0 et 0.1.1).
  */
-export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"])]);
+// OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue).
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"]), Object.freeze(["bars-reset"])]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
 
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });
