@@ -818,6 +818,8 @@ async function buildBoardSession(
     stage.dataset["pot"] = tags.pot;
     stage.dataset["zones"] = tags.zones;
     stage.dataset["zoneMs"] = tags.zoneMs;
+    stage.dataset["frames"] = tags.frames;
+    stage.dataset["frameRects"] = tags.frameRects;
     stage.dataset["zoneCells"] = tags.zoneCells;
     // OG12 T11 : `data-line-edit`, `data-bind`, `data-line-points` (essais S1, S2, S4).
     stage.dataset["lineEdit"] = tags.lineEdit;

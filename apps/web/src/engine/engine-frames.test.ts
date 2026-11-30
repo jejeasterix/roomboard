@@ -206,7 +206,8 @@ describe("OI68 moteur : mettre dans un cadre, retirer, renommer (T7)", () => {
     expect(id).not.toBeNull();
     const f = engine.state().frames!;
     expect(f).toHaveLength(1);
-    expect(f[0]!.rect).toEqual({ x0: -32, y0: -32, x1: 172, y1: 272 });
+    const bb = doc.bounds(ids)!;
+    expect(f[0]!.rect).toEqual({ x0: bb.x0 - 32, y0: bb.y0 - 32, x1: bb.x1 + 32, y1: bb.y1 + 32 });
     expect(engine.state().selection).toEqual([id]);
     expect(doc.version()).toBeGreaterThan(v);
     engine.undo();
@@ -263,6 +264,8 @@ describe("OI68 moteur : mettre dans un cadre, retirer, renommer (T7)", () => {
   it("OI68 Entrée sur un cadre seul ouvre frameNaming ; renameFrame(« Fractions ») : une étape", () => {
     const { doc, engine, select } = setupSel();
     const a = engine.placeA4("portrait")!;
+    select([a]);
+    engine.setTool("select");
     select([a]);
     expect(engine.state().frameSelected).toBe(true);
     expect(engine.key(key("Enter"))).toBe(true);

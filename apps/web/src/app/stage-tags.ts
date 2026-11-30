@@ -34,7 +34,7 @@ export interface StageExtras {
 export function stageTags(
   s: EngineState,
   extra: StageExtras = {},
-): Record<"page" | "pageMode" | "selection" | "bounds" | "tool" | "table" | "tableLinked" | "tableHeader" | "tableAlign" | "tableBorder" | "tableColumn" | "tableMerges" | "tableShades" | "tableOpens" | "units" | "grouped" | "pixels" | "image" | "pot" | "zones" | "zoneMs" | "zoneCells" | "lineEdit" | "bind" | "linePoints", string> {
+): Record<"page" | "pageMode" | "selection" | "bounds" | "tool" | "table" | "tableLinked" | "tableHeader" | "tableAlign" | "tableBorder" | "tableColumn" | "tableMerges" | "tableShades" | "tableOpens" | "units" | "grouped" | "pixels" | "image" | "pot" | "zones" | "zoneMs" | "zoneCells" | "lineEdit" | "bind" | "linePoints" | "frames" | "frameRects", string> {
   return {
     page: `${s.pageIndex + 1}/${s.pageCount}`,
     pageMode: s.pageLayout,
@@ -64,5 +64,8 @@ export function stageTags(
     lineEdit: s.lineEditing ?? "",
     bind: s.bindHint ?? "",
     linePoints: String(s.linePointsSelected ?? 0),
+    // OI68 (T7) : `#stage[data-frames]` = noms des cadres joints par « | », `data-frame-rects` = leurs boîtes joints par « ; ».
+    frames: (s.frames ?? []).map((f) => f.label).join("|"),
+    frameRects: (s.frames ?? []).map((f) => boundsTag(f.rect)).join(";"),
   };
 }

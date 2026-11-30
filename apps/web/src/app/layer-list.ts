@@ -5,6 +5,7 @@
  * document : aucun état, aucune écriture. `dropTarget` et `stepTarget` rendent le rang `to` de `Restack`.
  */
 import type { CoreDocument, ElementView } from "../core/api";
+import { isFrameView, slideFramesOfViews } from "../engine/frames";
 import { outerGroup } from "../engine/groups";
 import { TOOL_ICONS } from "../ui/icons";
 
@@ -38,7 +39,8 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
 };
 
 /** Nom d'un objet libre : sa sorte, et pour un texte le début de son contenu. */
-function labelOf(el: ElementView): string {
+function labelOf(el: ElementView, slides: ReadonlyMap<string, string>): string {
+  if (isFrameView(el)) return slides.get(el.id) ?? "Diapo";
   if (el.kind === "shape") return SHAPE_LABELS[el.shape.shape] ?? "Forme";
   if (el.kind === "text") {
     const first = el.text.content.trim().split("\n")[0] ?? "";
@@ -50,6 +52,7 @@ function labelOf(el: ElementView): string {
 
 /** Icône d'une sorte : celle de son outil (forme : rect, ellipse, ligne ou flèche), sinon `rect`. */
 function iconOf(el: ElementView): string {
+  if (isFrameView(el)) return "frame";
   if (el.kind === "shape") return TOOL_ICONS[el.shape.shape] ?? "rect";
   if (el.kind === "stroke") return TOOL_ICONS["pen"]!;
   if (el.kind === "text" || el.kind === "table" || el.kind === "fill") return TOOL_ICONS[el.kind]!;
@@ -70,14 +73,17 @@ interface Unit {
 function units(doc: Reader, page: string): { readonly list: Unit[]; readonly stack: readonly string[] } {
   const stack = doc.elementIds(page);
   const byKey = new Map<string, Unit>();
+  const views = stack.map((id) => doc.element(id));
+  // OI68 (T7, D7) : « Diapo N » ou son nom, calculé une fois pour toute la page.
+  const slides = new Map(slideFramesOfViews(views.filter((v): v is ElementView => v !== null)).map((f) => [f.id, f.label] as const));
   stack.forEach((id, rank) => {
-    const el = doc.element(id);
+    const el = views[rank] ?? null;
     if (el === null) return;
     const g = outerGroup(el);
     const key = g === null ? id : `group:${g}`;
     let u = byKey.get(key);
     if (u === undefined) {
-      u = { key, ids: [], at: [], kind: g === null ? el.kind : "group", icon: g === null ? iconOf(el) : "layers", label: g === null ? labelOf(el) : "" };
+      u = { key, ids: [], at: [], kind: g === null ? (isFrameView(el) ? "frame" : el.kind) : "group", icon: g === null ? iconOf(el) : "layers", label: g === null ? labelOf(el, slides) : "" };
       byKey.set(key, u);
     }
     u.ids.push(id);

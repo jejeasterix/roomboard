@@ -298,6 +298,9 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "page-duplicate": "copy",
   "page-number": "dock-left",
   "edit-original": "square-arrow-up-right-exit",
+  "frame-wrap": "frame", // OI68 (T7)
+  "frame-unwrap": "square-arrow-up-right-exit",
+  "frame-rename": "pen-line",
   "export-pdf": "pdf",
   "export-iwb": "export",
   "export-ubz": "export",

@@ -44,7 +44,7 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(6)).toEqual(["Symétrique", "Cacher", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(9)).toEqual(["Symétrique", "Cacher", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });

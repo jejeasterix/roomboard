@@ -8,7 +8,7 @@ import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/
 import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
+import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
@@ -41,7 +41,7 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { a4Size, addFrame, carriedIds, frameAwareDoc, frameMembers, frameStepTo, isFrameView, mergeChanges, placeRect, settleInserted, slideFrames, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_OVERLAP_MESSAGE, frameMembers, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -86,6 +86,13 @@ export interface EngineState {
   readonly polygon?: PolygonOpts;
   /** OI68 (T4) : cadres de la page montrée, dans l'ordre des diapos ; facultatif (le moteur le publie). */
   readonly frames?: readonly SlideFrame[];
+  /** OI68 (T7, D13, D12, D7) : un cadre seul est choisi ; la sélection a des objets à mettre dans un cadre ; l'un d'eux est
+   *  dans un cadre (retirer). Facultatifs (le moteur les publie). */
+  readonly frameSelected?: boolean;
+  readonly canWrap?: boolean;
+  readonly inFrame?: boolean;
+  /** OI68 (T7, D7) : cadre dont le nom s'écrit (îlot du nom) ; `at` = coin haut gauche en pixels d'écran ; null sinon. */
+  readonly frameNaming?: { readonly id: string; readonly label: string; readonly at: { readonly x: number; readonly y: number } } | null;
   /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
   readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
@@ -441,6 +448,17 @@ export interface Engine {
   setLink(url: string | null): boolean;
   /** T18 : ferme l'éditeur de lien sans écrire. */
   closeLink(): void;
+  /** OI68 (T7, D13) : entoure les objets choisis (hors cadres) d'un cadre libre à marge `FRAME_GAP`, un lot, cadre choisi ;
+   *  null si rien à entourer ou si le cadre en chevaucherait un autre (avis dans `error`). */
+  wrapInFrame(): string | null;
+  /** OI68 (T7, D12) : pose les objets choisis qui sont dans un cadre à droite de ce cadre, une étape ; faux sinon. */
+  unwrapFromFrame(): boolean;
+  /** OI68 (T7, D7) : ouvre l'îlot du nom du cadre `id` (le cadre seul choisi par défaut) ; faux sans cadre. */
+  openFrameName(id?: string): boolean;
+  /** OI68 (T7) : nomme le cadre (`SetShapeLabel`, une étape) ; retours à la ligne en espaces, vide = nom automatique. */
+  renameFrame(id: string, label: string): boolean;
+  /** OI68 (T7) : ferme l'îlot du nom sans écrire. */
+  closeFrameName(): void;
   /** OG12 T11 (n° 21) : « Modifier les points » sur la ligne ou flèche non coudée seule sélectionnée ; l'outil reste
    *  Sélection et la sélection est gardée. Faux sinon. */
   editLinePoints(): boolean;
@@ -679,6 +697,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let error: string | null = null;
   /** T18 : élément dont l'éditeur de lien est ouvert ; retombe à null dès qu'il n'est plus l'unique sélection. */
   let linkEditing: string | null = null;
+  /** OI68 (T7) : cadre dont le nom s'écrit. */
+  let frameNaming: string | null = null;
   /** OG23 (T8) : résolveur de la pipette armée ; null sinon. */
   let pickDone: ((c: string | null) => void) | null = null;
   let sceneDirty = true;
@@ -851,11 +871,26 @@ export function createEngine(deps: EngineDeps): Engine {
     const to = cellStep(cellStep(anchor, "right", l, 1, anchor[1]), "down", l, 1, anchor[1]);
     return doc.snapDelta(pageId, ids, to[0] - anchor[0], to[1] - anchor[1]);
   }
+  /** OI68 (T7, D6) : cadres seuls choisis : « premier plan » et « arrière-plan » ne changent que l'ordre des diapos, jamais
+   *  au-dessus du contenu. null : la sélection n'est pas faite que de cadres. */
+  function frameEnd(dir: "front" | "back"): boolean | null {
+    const sel = selectTool.selection();
+    const frames = slideFrames(doc, pageId);
+    const chosen = new Set(frames.filter((f) => sel.includes(f.id)).map((f) => f.id));
+    if (chosen.size === 0 || chosen.size !== sel.length) return null;
+    const stack = doc.elementIds(pageId);
+    const to = dir === "back" ? 0 : rankAfterFrames(stack.filter((id) => !chosen.has(id)), "", frames.filter((f) => !chosen.has(f.id)));
+    return restack(stack.filter((id) => chosen.has(id)), to);
+  }
   function bringToFront(): boolean {
+    const framed = frameEnd("front");
+    if (framed !== null) return framed;
     const ids = selectedBlock();
     return ids.length > 0 && restack(ids, doc.elementIds(pageId).length - ids.length);
   }
   function sendToBack(): boolean {
+    const framed = frameEnd("back");
+    if (framed !== null) return framed;
     const ids = selectedBlock();
     return ids.length > 0 && restack(ids, 0);
   }
@@ -890,6 +925,8 @@ export function createEngine(deps: EngineDeps): Engine {
       fillTolerance,
       polygon,
       frames: slideFrames(doc, pageId),
+      ...frameFlags(sel),
+      frameNaming: frameNameState(),
       elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
@@ -909,6 +946,81 @@ export function createEngine(deps: EngineDeps): Engine {
       ...centerState(),
       keepOriginal,
     };
+  }
+  /** OI68 (T7) : boutons « Renommer », « Mettre dans un cadre », « Retirer du cadre » (D12, D13). */
+  function frameFlags(sel: readonly string[]): { frameSelected: boolean; canWrap: boolean; inFrame: boolean } {
+    if (sel.length === 0) return { frameSelected: false, canWrap: false, inFrame: false };
+    const frames = slideFrames(doc, pageId);
+    const ids = new Set(frames.map((f) => f.id));
+    const rest = sel.filter((id) => !ids.has(id));
+    const inside = (id: string): boolean => {
+      const b = frames.length === 0 ? null : doc.bounds([id]);
+      return b !== null && frameAt(frames, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) !== null;
+    };
+    return { frameSelected: sel.length === 1 && ids.has(sel[0] ?? ""), canWrap: rest.length > 0, inFrame: rest.some(inside) };
+  }
+  /** OI68 (T7) : îlot du nom, tant que le cadre existe ; point d'écran de son coin haut gauche. */
+  function frameNameState(): EngineState["frameNaming"] {
+    if (frameNaming === null) return null;
+    const f = slideFrames(doc, pageId).find((x) => x.id === frameNaming);
+    if (f === undefined) return null;
+    const [x, y] = worldToScreen(camera, f.rect.x0, f.rect.y0);
+    return { id: f.id, label: f.label, at: { x, y } };
+  }
+  /** OI68 (T7, D13) : cadre libre autour des objets choisis hors cadres. */
+  function wrapInFrame(): string | null {
+    const template = deps.frameTemplate?.();
+    if (template === undefined) return null;
+    const frames = slideFrames(doc, pageId);
+    const isFrame = new Set(frames.map((f) => f.id));
+    const rest = selectTool.selection().filter((id) => !isFrame.has(id));
+    if (rest.length === 0) return null;
+    const box = doc.bounds(wholeUnits(doc, pageId, rest));
+    if (box === null) return null;
+    const rect = wrapRect(box);
+    if (overlaps(frames, rect)) {
+      error = FRAME_OVERLAP_MESSAGE;
+      emit();
+      return null;
+    }
+    const made = writeLot((t) => addFrame(doc, template, pageId, "free", rect, t));
+    if (made === null) return null;
+    selectTool.setSelection([made.id]);
+    requestScene();
+    emit();
+    return made.id;
+  }
+  /** OI68 (T7, D12) : les objets choisis qui sont dans un cadre passent à droite de ce cadre ; une `Transform` par cadre. */
+  function unwrapFromFrame(): boolean {
+    const frames = slideFrames(doc, pageId);
+    if (frames.length === 0) return false;
+    const ids = wholeUnits(doc, pageId, selectTool.selection()).filter((id) => !frames.some((f) => f.id === id));
+    const byFrame = new Map<string, string[]>();
+    for (const id of ids) {
+      const b = doc.bounds([id]);
+      const f = b === null ? null : frameAt(frames, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+      if (f !== null) byFrame.set(f.id, [...(byFrame.get(f.id) ?? []), id]);
+    }
+    const cmds: Command[] = [];
+    for (const [fid, members] of byFrame) {
+      const frame = frames.find((f) => f.id === fid);
+      const box = doc.bounds(members);
+      if (frame === undefined || box === null) continue;
+      const [dx, dy] = unwrapDelta(box, frame.rect, frames);
+      cmds.push({ type: "Transform", ids: members, matrix: [1, 0, 0, 1, dx, dy] });
+    }
+    return runAll(cmds) !== null;
+  }
+  /** OI68 (T7, D7) : ouvre l'îlot du nom. */
+  function openFrameName(id?: string): boolean {
+    const sel = selectTool.selection();
+    const target = id ?? (sel.length === 1 ? sel[0] : undefined);
+    if (target === undefined || !slideFrames(doc, pageId).some((f) => f.id === target)) return false;
+    if (sel.length !== 1 || sel[0] !== target) selectTool.setSelection([target]);
+    frameNaming = target;
+    requestScene();
+    emit();
+    return true;
   }
   /** OH47 (#19) : bouton « Angles » permis et pressé. */
   function angleState(sel: readonly string[]): { angleable: boolean; anglesShown: boolean } {
@@ -1009,6 +1121,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function emit(): void {
     linkEditing = linkTarget();
+    if (frameNaming !== null && frameNameState() === null) frameNaming = null;
     dropLineEditor();
     const s = state();
     for (const cb of stateListeners) cb(s);
@@ -1432,7 +1545,7 @@ export function createEngine(deps: EngineDeps): Engine {
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.
-    editText: (id) => void (enterTextEdit(id) || editShapeText(id)),
+    editText: (id) => void (enterTextEdit(id) || editShapeText(id) || openFrameName(id)),
     notice: (m) => {
       error = m;
       emit();
@@ -2232,7 +2345,7 @@ export function createEngine(deps: EngineDeps): Engine {
       // clavier du double-clic).
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
-        if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!))) return true;
+        if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!) || openFrameName(sel[0]!))) return true;
       }
       const dir = linkedKey(e);
       if (dir !== null) return engine.addLinked(dir);
@@ -2526,6 +2639,23 @@ export function createEngine(deps: EngineDeps): Engine {
     closeLink() {
       if (linkEditing === null) return;
       linkEditing = null;
+      emit();
+    },
+    wrapInFrame,
+    unwrapFromFrame,
+    openFrameName,
+    renameFrame(id, label) {
+      const f = slideFrames(doc, pageId).find((x) => x.id === id);
+      if (f === undefined) return false;
+      const clean = label.replace(/\r\n|\r|\n/g, " ");
+      if (clean !== (f.name ?? "") && run({ type: "SetShapeLabel", id, label: clean }) === null) return false;
+      frameNaming = null;
+      emit();
+      return true;
+    },
+    closeFrameName() {
+      if (frameNaming === null) return;
+      frameNaming = null;
       emit();
     },
     editLinePoints() {

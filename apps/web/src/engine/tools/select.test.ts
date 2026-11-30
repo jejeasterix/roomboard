@@ -1618,11 +1618,11 @@ describe("OI68 Sélection et cadres (D8, D9, D5)", () => {
   it("OI68 double toucher sur le nom d'un cadre : editText, aucun déplacement ; un seul appui : rien", () => {
     const { tool, runs, texts, frame } = frameSetup("touch");
     const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
-    tool.begin(1, [atT(300, 90, 0)]);
+    tool.begin(1, [atT(150, 90, 0)]);
     tool.close(1, "end");
     expect(tool.selection()).toEqual([f]);
     expect(texts).toEqual([]);
-    tool.begin(2, [atT(302, 91, 200)]);
+    tool.begin(2, [atT(152, 91, 200)]);
     tool.close(2, "end");
     expect(texts).toEqual([f]);
     expect(runs.filter((r) => r.type === "Transform")).toEqual([]);

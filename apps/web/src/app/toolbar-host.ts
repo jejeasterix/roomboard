@@ -40,7 +40,7 @@ export interface HostTargets {
     send?(to: SendTarget): Promise<void>;
     pointer?(mode: PointerMode): Promise<void>;
   };
-  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden">;
+  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden" | "wrapInFrame" | "unwrapFromFrame" | "openFrameName">;
   /** « Effacer la page » : identifiants des objets de la page montrée. */
   pageElementIds(): readonly string[];
   /** Question oui / non (shell) ; absent : refus. */
@@ -111,6 +111,10 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   // Lot 2 : boutons de la rangée Sélection, hors catalogue des profils (décision 27).
   "layer-front": (t) => void t.engine().bringToFront(),
   "layer-back": (t) => void t.engine().sendToBack(),
+  // OI68 (T7) : actions de cadre de la barre de l'élément, hors catalogue des barres.
+  "frame-wrap": (t) => void t.engine().wrapInFrame(),
+  "frame-unwrap": (t) => void t.engine().unwrapFromFrame(),
+  "frame-rename": (t) => void t.engine().openFrameName(),
   "page-number": (t) => t.toggleSidebar?.("pages"),
   "page-duplicate": (t) => void t.engine().duplicatePage(),
   "edit-original": (t) => t.editOriginal?.(),

@@ -4,7 +4,7 @@
 import type { SelectionAction, ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
 
-export type ObjectActionId = SelectionAction | "image" | "layer-front" | "layer-back";
+export type ObjectActionId = SelectionAction | "image" | "layer-front" | "layer-back" | "frame-wrap" | "frame-unwrap" | "frame-rename";
 export interface ObjectAction {
   readonly id: ObjectActionId;
   readonly label: string;
@@ -22,6 +22,10 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("paste", "Coller", "clipboard-paste", "paste"),
   a("group", "Grouper", "group", "group"),
   a("ungroup", "Dégrouper", "ungroup", "ungroup"),
+  // OI68 (T7, D12, D13, D7) : mettre dans un cadre, retirer du cadre, renommer (seulement quand ils servent).
+  a("frame-wrap", "Mettre dans un cadre", "frame", null),
+  a("frame-unwrap", "Retirer du cadre", "square-arrow-up-right-exit", null),
+  a("frame-rename", "Renommer", "pen-line", null),
   a("image", "Image", "image", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
@@ -44,6 +48,9 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   paste: (v) => some(v) && v.canPaste === true,
   group: (v) => some(v) && (v.selectionUnits ?? 0) >= 2,
   ungroup: (v) => some(v) && v.selectionGrouped === true,
+  "frame-wrap": (v) => some(v) && v.canWrap === true,
+  "frame-unwrap": (v) => some(v) && v.inFrame === true,
+  "frame-rename": (v) => some(v) && v.frameSelected === true,
   image: (v) => some(v) && !!v.selectionImage,
   // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
@@ -95,6 +102,9 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   "rotation-center": (h) => h.selection("rotation-center"),
   "keep-original": (h) => h.selection("keep-original"),
   "remove-center": (h) => h.selection("remove-center"),
+  "frame-wrap": (h) => h.runAction("frame-wrap"),
+  "frame-unwrap": (h) => h.runAction("frame-unwrap"),
+  "frame-rename": (h) => h.runAction("frame-rename"),
   image: (h) => h.imagePanel(),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),

@@ -280,3 +280,15 @@ export const SIDE_BAR_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "side-width-drag", label: "Régler la largeur de la barre des pages", touch: "Glisser la poignée, sur le bord de la barre", keys: "Tab jusqu'à la poignée, puis ← → (Maj : grand pas)" },
   { id: "side-width-reset", label: "Remettre la largeur d'origine", touch: "Double appui, ou double clic, sur la poignée", keys: "Début" },
 ]);
+
+/** OI68 (D34) : gestes des cadres, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` : la touche W
+ *  est déjà lue par `toolKey`, les autres n'agissent que sur un cadre choisi. */
+export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "frame", label: "Cadre", touch: "Outils de classe, onglet Classe, « Cadre », puis glisser un rectangle", keys: "W" },
+  { id: "frame-a4", label: "Cadre A4", touch: "Dans les options de l'outil Cadre : « Cadre A4 portrait » ou « Cadre A4 paysage »", keys: "Entrée (portrait), Maj+Entrée (paysage)" },
+  { id: "frame-rename", label: "Renommer un cadre", touch: "Choisir le cadre, « Renommer » dans la barre de l'élément, ou toucher deux fois le nom", keys: "Entrée sur le cadre choisi" },
+  { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser, ou toucher puis Monter / Descendre", keys: "Ctrl+↑, Ctrl+↓" },
+  { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « Mettre dans un cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
+  { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
+  { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres »", keys: "Ctrl+Maj+Entrée, F5" },
+]);
