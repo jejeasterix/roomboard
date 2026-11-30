@@ -247,10 +247,10 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     return { ...r, preview, apply, q };
   }
 
-  it("G6 : galerie de neuf modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
+  it("G6 : galerie de dix modèles en tête, réglages fins repliés ; toucher = aperçu ; flèches (rangée par haut et bas), Entrée applique", () => {
     const { q, preview, apply } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp", "repere"]);
+    expect(tiles.map((t) => t.getAttribute("data-choice"))).toEqual(["petits-carreaux", "grands-carreaux", "seyes", "pointe", "isometrique", "millimetre", "portee", "lignes-cp", "repere", "geoplan"]);
     expect(tiles.every((t) => t.querySelector("svg.rb-grid-art")?.getAttribute("width") === "88")).toBe(true);
     expect(q("fine").getAttribute("aria-expanded")).toBe("false");
     expect(q("kind")).toBeNull();
@@ -269,11 +269,11 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(last(apply)?.levels[1]?.color).toBe("#8f9ad659");
   });
 
-  it("OG73 : 9 tuiles, la dernière « Repère » avec son sous-texte", () => {
+  it("OG73 : 10 tuiles, l'avant-dernière « Repère » avec son sous-texte", () => {
     const { q } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles).toHaveLength(9);
-    const r = tiles.at(-1)!;
+    expect(tiles).toHaveLength(10);
+    const r = tiles.at(-2)!;
     expect(r.getAttribute("data-choice")).toBe("repere");
     expect(r.querySelector(".rb-grid-tile-label")?.textContent).toBe("Repère");
     expect(r.querySelector(".rb-grid-tile-hint")?.textContent).toBe("Deux axes gradués pour placer des points");
