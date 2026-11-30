@@ -96,32 +96,31 @@ try {
     lire("rideau lancé", `${Math.round(full.width)}x${Math.round(full.height)}`);
     check(Math.round(full.width) === Math.round(st.width) && Math.round(full.height) === Math.round(st.height), "S1 : Rideau : la page est couverte");
     await shotPage(page, "rideau-ferme");
-    // Au doigt, la poignée du haut est sous la barre d'outils et les onglets quand la page est couverte : on tire celle du
-    // bas, qui découvre le bas de la page (là où le texte attend).
-    const hb = await page.locator('[data-cover-handle="bottom"]').boundingBox();
-    lire("poignée du bas", `${Math.round(hb.width)}x${Math.round(hb.height)}`);
-    check(hb.width >= 48 && hb.height >= 48, "S1 : poignée du bas ≥ 48 px");
+    // Scénario d'origine : on tire le bord du haut ; la poignée du haut descend sous les onglets et la barre d'outils (#25).
+    const hb = await page.locator('[data-cover-handle="top"]').boundingBox();
+    lire("poignée du haut", `${Math.round(hb.width)}x${Math.round(hb.height)}`);
+    check(hb.width >= 48 && hb.height >= 48, "S1 : poignée du haut ≥ 48 px");
     const libre = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-cover-handle]")?.getAttribute("data-cover-handle") ?? null, [hb.x + hb.width / 2, hb.y + hb.height / 2]);
-    check(libre === "bottom", "S1 : la poignée du bas est libre au doigt (rien ne la recouvre)");
+    check(libre === "top", "S1 : la poignée du haut est libre au doigt (rien ne la recouvre)");
     const full0 = pagesOf(await save(page, "s1-plein.roomboard"))[0].curtain;
     lire("rideau plein enregistré", JSON.stringify(full0));
     const [hx, hy] = [hb.x + hb.width / 2 - st.x, hb.y + hb.height / 2 - st.y];
     await touchDrag(page, cdp, [hx, hy], [hx, st.height / 2]);
     const half = await curtainBox(page);
-    lire("bord du bas après le glisser (px)", Math.round(half.y + half.height - st.y));
-    check(Math.abs(half.y + half.height - st.y - st.height / 2) < 6, "S1 : le bas se découvre, le rideau reste là où on le lâche");
+    lire("bord du haut après le glisser (px)", Math.round(half.y - st.y));
+    check(Math.abs(half.y - st.y - st.height / 2) < 6, "S1 : le haut se découvre, le rideau reste là où on le lâche");
     await shotPage(page, "rideau-tire-a-mi-page-doigt");
     check(await page.locator('[data-cover-bar="curtain"] button').count() >= 1, "S1 : la barre du rideau est là");
     await shotPage(page, "rideau-avec-sa-barre");
     // Un trait au crayon : dans la zone découverte il est posé, dans la zone couverte il ne l'est pas.
     await page.keyboard.press("7"); // Crayon
-    await touchDrag(page, cdp, [300, st.height - 100], [500, st.height - 80]);
+    await touchDrag(page, cdp, [700, 250], [900, 270]);
     const f1 = await save(page, "s1-a.roomboard");
-    lire("éléments après le trait du bas", pagesOf(f1)[0].elements.map((e) => e.kind).join(","));
-    check(pagesOf(f1)[0].elements.length === 2, "S1 : un trait écrit dans la zone découverte (en bas) est posé");
-    await touchDrag(page, cdp, [300, 100], [500, 120]);
+    lire("éléments après le trait du haut", pagesOf(f1)[0].elements.map((e) => e.kind).join(","));
+    check(pagesOf(f1)[0].elements.length === 2, "S1 : un trait écrit dans la zone découverte (en haut) est posé");
+    await touchDrag(page, cdp, [700, st.height - 100], [900, st.height - 80]);
     const f2 = await save(page, "s1-b.roomboard");
-    check(pagesOf(f2)[0].elements.length === 2, "S1 : un trait sur la zone couverte (en haut) n'est pas posé");
+    check(pagesOf(f2)[0].elements.length === 2, "S1 : un trait sur la zone couverte (en bas) n'est pas posé");
     await page.keyboard.press("ControlOrMeta+z");
     await frames(page);
     check(Math.abs((await curtainBox(page)).height - half.height) < 1, "S1 : Ctrl+Z : le rideau ne bouge pas");
@@ -129,7 +128,7 @@ try {
     check(pagesOf(f3)[0].elements.length === 1, "S1 : Ctrl+Z : le trait part");
     const cur = pagesOf(f3)[0].curtain;
     lire("rideau enregistré", JSON.stringify(cur));
-    check(cur != null && typeof cur.bottom === "number" && cur.bottom !== full0?.bottom, "S1 : enregistré avec la page, bord du bas tiré");
+    check(cur != null && typeof cur.top === "number" && cur.top !== full0?.top, "S1 : enregistré avec la page, bord du haut tiré");
     await reopen(page, f3);
     check(Math.abs((await curtainBox(page)).height - half.height) < 3, "S1 : rouvert, le rideau est au même endroit");
   });
