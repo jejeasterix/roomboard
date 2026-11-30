@@ -122,6 +122,10 @@ const keySizes = (page) => page.evaluate(() => [...document.querySelectorAll(".M
 const formulaOf = (els) => els.filter((e) => e.kind === "image" && typeof e.formula === "string");
 /** Encre dans la boîte (px de la scène) de l'élément choisi, lue sur la toile. */
 const inkAround = async (page, at, half = [90, 50]) => inkIn(page, [at[0] - half[0], at[1] - half[1], at[0] + half[0], at[1] + half[1]], { max: 450 });
+/** Encre noire (couleur de la formule) sur toute la scène : la page est vide hors de la formule ; les poignées du choix
+ *  (bleu marine) n'en sont pas. Le trait de fraction seul en donne peu : les chiffres manquants se voient (polices de
+ *  l'image chargées après `decode()`, relevé à la fusion d'OH46 lot 2). */
+const glyphInk = async (page) => { const b = await stageBox(page, 0); return inkIn(page, [0, 0, b.width, b.height], { rgb: [0, 0, 0], tol: 40 }); };
 
 try {
   // --- S7 · Formule au doigt, iPad 820, réseau coupé ---------------------------------------------------------------
@@ -184,6 +188,8 @@ try {
     check(true, "S7 : « Terminé » : la formule est posée sur la page et choisie");
     const ink = await inkAround(page, at);
     check(ink > 50, `S7 : la formule se voit sur la page (${ink} pixels d'encre)`);
+    const g7 = await glyphInk(page);
+    check(g7 > 80, `S7 : les chiffres de la formule sont dessinés, pas seulement le trait de fraction (${g7} pixels noirs ; trait seul : 24)`);
     await shot(page, "formule-ipad-posee");
     lire("focus_avant_enregistrer", await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}#${document.activeElement?.id}`));
     // Hors ligne, Chromium coupe aussi l'origine locale (essai M4-T0) : l'enregistrement charge à la demande un morceau
@@ -258,6 +264,8 @@ try {
     await waitAttr(page, "data-elements", String(n0 + 1));
     await waitAttr(page, "data-selection", "1");
     check(true, "S8 : Échap : formule posée et choisie");
+    const g8 = await glyphInk(page);
+    check(g8 > 80, `S8 : les chiffres de la formule sont dessinés, pas seulement le trait de fraction (${g8} pixels noirs ; trait seul : 22)`);
     await shot(page, "formule-bureau-posee");
     await page.keyboard.press("Enter");
     await editorReady(page);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formulaSvg, inlineFonts, svgDataUrl } from "./svg";
+import { SENTINEL_CELL, fontFaces, formulaSvg, inlineFonts, sentinelCells, sentinelsInked, svgDataUrl } from "./svg";
 
 describe("image intermédiaire d'une formule (OH46 M4, DA-3)", () => {
   it("polices de la feuille de MathLive écrites en data: (aucune requête depuis l'image)", () => {
@@ -27,5 +27,56 @@ describe("image intermédiaire d'une formule (OH46 M4, DA-3)", () => {
 
   it("refuse une couleur qui sortirait de l'attribut de style", () => {
     expect(() => formulaSvg({ xhtml: "", css: "", w: 1, h: 1, size: 10, color: 'red"><script>', pad: 0 })).toThrow();
+  });
+
+  // Fusion d'OH46 lot 2 : sous Chromium, `decode()` de l'image rend la main avant que ses polices `data:` soient prêtes ;
+  // dessinée aussitôt, la formule n'avait que son trait de fraction. Un témoin par police, sous la formule, dit quand
+  // toutes sont prêtes ; seule la formule est copiée sur la toile ×4.
+  it("polices de la feuille relevées une fois chacune (famille, graisse, style)", () => {
+    const css = '@font-face{font-display:"swap";font-family:KaTeX_Main;font-style:normal;font-weight:400;src:url(x)}@font-face{font-family:KaTeX_Main;font-style:italic;font-weight:700;src:url(y)}@font-face{font-family:"KaTeX_AMS";src:url(z)}@font-face{font-family:KaTeX_Main;font-weight:400;font-style:normal;src:url(w)}.ML__cmr{font-family:KaTeX_Main}';
+    expect(fontFaces(css)).toEqual([
+      { family: "KaTeX_Main", weight: "400", style: "normal" },
+      { family: "KaTeX_Main", weight: "700", style: "italic" },
+      { family: "KaTeX_AMS", weight: "400", style: "normal" },
+    ]);
+    // Une famille qui sortirait de l'attribut de style est écartée.
+    expect(fontFaces('@font-face{font-family:"a;color:red";src:url(x)}')).toEqual([]);
+  });
+
+  it("témoins rangés en cases sous la formule, autant de colonnes que la largeur en tient", () => {
+    expect(sentinelCells(5, 2 * SENTINEL_CELL + 3)).toEqual([
+      { x: 0, y: 0 }, { x: SENTINEL_CELL, y: 0 },
+      { x: 0, y: SENTINEL_CELL }, { x: SENTINEL_CELL, y: SENTINEL_CELL },
+      { x: 0, y: 2 * SENTINEL_CELL },
+    ]);
+    expect(sentinelCells(2, 5)).toEqual([{ x: 0, y: 0 }, { x: 0, y: SENTINEL_CELL }]);
+    expect(sentinelCells(0, 100)).toEqual([]);
+  });
+
+  it("SVG avec témoins : bande sous la formule, un « A » par police dans sa famille, sa graisse et son style", () => {
+    const faces = [{ family: "KaTeX_Main", weight: "400", style: "normal" }, { family: "KaTeX_Math", weight: "700", style: "italic" }];
+    const svg = formulaSvg({ xhtml: "", css: "", w: 120, h: 60, size: 48, color: "#182946", pad: 8, faces });
+    expect(svg.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="${60 + SENTINEL_CELL}"`)).toBe(true);
+    expect(svg).toContain(`left:0px;top:60px;`);
+    expect(svg).toContain(`left:${SENTINEL_CELL}px;top:60px;`);
+    expect(svg).toContain("font:normal 400");
+    expect(svg).toContain("font:italic 700");
+    expect(svg).toContain("KaTeX_Math");
+    expect(svg.match(/>A</g)).toHaveLength(2);
+  });
+
+  it("témoins encrés : chaque case de la bande a au moins un pixel non transparent", () => {
+    const w = 2 * SENTINEL_CELL;
+    const top = 10;
+    const cells = sentinelCells(2, w);
+    const rgba = new Uint8ClampedArray(w * (top + SENTINEL_CELL) * 4);
+    const ink = (x: number, y: number): void => void (rgba[(y * w + x) * 4 + 3] = 255);
+    ink(3, 2); // dans la formule : ne compte pas
+    expect(sentinelsInked(rgba, w, top, cells)).toBe(false);
+    ink(4, top + 5);
+    expect(sentinelsInked(rgba, w, top, cells)).toBe(false);
+    ink(SENTINEL_CELL + 7, top + SENTINEL_CELL - 1);
+    expect(sentinelsInked(rgba, w, top, cells)).toBe(true);
+    expect(sentinelsInked(rgba, w, top, [])).toBe(true);
   });
 });

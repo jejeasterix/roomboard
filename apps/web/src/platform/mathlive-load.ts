@@ -7,10 +7,12 @@
 import { formulaSourceOf, withFormulaSource } from "../formula/formula-file";
 import type { FormulaField, FormulaKit, RenderedFormula } from "../formula/kit";
 import { FORMULA_SCALE } from "../formula/place";
-import { formulaSvg, inlineFonts, svgDataUrl } from "../formula/svg";
+import { type FontFaceKey, fontFaces, formulaSvg, inlineFonts, sentinelCells, sentinelsInked, svgDataUrl } from "../formula/svg";
 
 export const MATHLIVE_BASE = "./mathlive/";
 const PAD = 8;
+/** Attente des polices de l'image (témoins encrés) ; au-delà, la pose échoue plutôt que poser une formule sans chiffres. */
+const FONTS_WAIT_MS = 5000;
 
 /** Trois dispositions maison (H16), touches de 64 px par les variables CSS de `rb.css`. */
 const LAYOUTS = [
@@ -59,11 +61,31 @@ async function base64Of(url: string): Promise<string> {
   return btoa(bin);
 }
 
-async function renderCss(base: string): Promise<string> {
+async function renderCss(base: string): Promise<{ readonly css: string; readonly faces: readonly FontFaceKey[] }> {
   const [fontCss, staticCss] = await Promise.all(["mathlive-fonts.css", "mathlive-static.css"].map(async (f) => (await fetch(`${base}${f}`)).text()));
   const rels = [...new Set([...(fontCss ?? "").matchAll(/url\((fonts\/[^)]+)\)/g)].map((m) => m[1]!))];
   const fonts = new Map(await Promise.all(rels.map(async (rel) => [rel, await base64Of(`${base}${rel}`)] as const)));
-  return inlineFonts(fontCss ?? "", fonts) + (staticCss ?? "");
+  return { css: inlineFonts(fontCss ?? "", fonts) + (staticCss ?? ""), faces: fontFaces(fontCss ?? "") };
+}
+
+/** Attend que chaque police de l'image ait encré son témoin : `decode()` rend la main avant (Chromium, texte invisible
+ *  le temps du chargement des polices `data:`) ; dessinée aussitôt, la formule n'avait que son trait de fraction. */
+async function fontsDrawn(img: HTMLImageElement, w: number, h: number, count: number): Promise<void> {
+  const cells = sentinelCells(count, w);
+  const total = img.naturalHeight;
+  const probe = document.createElement("canvas");
+  probe.width = w;
+  probe.height = total;
+  const g = probe.getContext("2d", { willReadFrequently: true });
+  if (g === null) throw new Error("toile indisponible");
+  const until = performance.now() + FONTS_WAIT_MS;
+  for (;;) {
+    g.clearRect(0, 0, w, total);
+    g.drawImage(img, 0, 0, w, total);
+    if (sentinelsInked(g.getImageData(0, 0, w, total).data, w, h, cells)) return;
+    if (performance.now() > until) throw new Error("polices de la formule non chargées");
+    await new Promise((ok) => requestAnimationFrame(() => ok(undefined)));
+  }
 }
 
 let pending: Promise<FormulaKit> | null = null;
@@ -83,7 +105,7 @@ async function open(): Promise<FormulaKit> {
   ml.MathfieldElement.soundsDirectory = null;
   ml.MathfieldElement.keypressSound = null;
   ml.MathfieldElement.plonkSound = null;
-  const css = await renderCss(base);
+  const { css, faces } = await renderCss(base);
   const keyboard = window.mathVirtualKeyboard;
   keyboard.layouts = LAYOUTS;
   keyboard.editToolbar = "none";
@@ -144,17 +166,18 @@ async function open(): Promise<FormulaKit> {
       const r = probe.getBoundingClientRect();
       const w = Math.ceil(r.width);
       const h = Math.ceil(r.height);
-      const svg = formulaSvg({ xhtml: new XMLSerializer().serializeToString(inner), css, w, h, size, color, pad: PAD });
+      const svg = formulaSvg({ xhtml: new XMLSerializer().serializeToString(inner), css, w, h, size, color, pad: PAD, faces });
       const img = new Image();
       img.src = svgDataUrl(svg);
       await img.decode();
+      await fontsDrawn(img, w, h, faces.length);
       const canvas = document.createElement("canvas");
       canvas.width = w * FORMULA_SCALE;
       canvas.height = h * FORMULA_SCALE;
       const g = canvas.getContext("2d");
       if (g === null) throw new Error("toile indisponible");
       g.scale(FORMULA_SCALE, FORMULA_SCALE);
-      g.drawImage(img, 0, 0, w, h);
+      g.drawImage(img, 0, 0, w, h, 0, 0, w, h); // la formule seule, sans la bande des témoins
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
       if (blob === null) throw new Error("image de la formule impossible");
       const png = withFormulaSource(new Uint8Array(await blob.arrayBuffer()), source);
