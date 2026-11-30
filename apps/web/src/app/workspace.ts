@@ -44,7 +44,7 @@ import { capturePage, type PageBackdrop } from "./desktop-page";
 import type { CapturedResource } from "./library";
 import { renderPageThumb, renderThumbnail, type ThumbDeps, type ThumbPdfPages } from "./thumbnail";
 import { createThumbPdfPages, type ThumbPdfCache } from "./thumb-pdf-pages";
-import { sharePdfFiles } from "../engine/render/pdf-shared";
+import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
 
@@ -379,23 +379,33 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   /** OI75, OI86 : fonds PDF des miniatures de page, un cache par onglet (document partagé avec l'écran par
    *  `board.openPdf`) ; rendu à la fermeture de l'onglet. */
   const thumbPdfs = new Map<TabSession, ThumbPdfCache>();
-  const thumbPdfPages = (tab: TabSession): ThumbPdfPages | undefined => {
+  /** Ouvreur de l'onglet : le bail partagé avec l'écran, sinon un ouvreur partagé propre à l'onglet (miniatures et lecture). */
+  const pdfOpeners = new Map<TabSession, PdfOpener>();
+  const pdfOpenerOf = (tab: TabSession): PdfOpener | undefined => {
     const pdf = deps.pdf;
     if (pdf === undefined) return undefined;
-    let cache = thumbPdfs.get(tab);
-    if (cache === undefined) {
-      const open = tab.board.openPdf ?? sharePdfFiles((asset) => {
+    let open = pdfOpeners.get(tab);
+    if (open === undefined) {
+      open = tab.board.openPdf ?? sharePdfFiles((asset) => {
         const blob = tab.assets.get(asset);
         return blob === undefined ? null : pdf.open(blob);
       });
-      thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
+      pdfOpeners.set(tab, open);
     }
+    return open;
+  };
+  const thumbPdfPages = (tab: TabSession): ThumbPdfPages | undefined => {
+    const open = pdfOpenerOf(tab);
+    if (open === undefined) return undefined;
+    let cache = thumbPdfs.get(tab);
+    if (cache === undefined) thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
     return cache;
   };
   const release = (tab: TabSession): void => {
     released.add(tab);
     thumbPdfs.get(tab)?.dispose();
     thumbPdfs.delete(tab);
+    pdfOpeners.delete(tab);
     slots.delete(tab);
     tab.files.dispose();
     tab.board.dispose();
@@ -650,7 +660,22 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (added && offer) deps.textOffer?.show();
       return added;
     },
-    pdfPageBitmap: async (tab, asset, index, scale, w, h) => (await thumbPdfPages(tab)?.page(asset, index, scale, w, h)) ?? null,
+    // OI77 : rendu propre à la lecture, hors du cache des miniatures (ni annulé par une miniature d'une autre taille, ni gardé) ;
+    // le bitmap appartient à l'appelant, qui le ferme.
+    async pdfPageBitmap(tab, asset, index, scale, w, h) {
+      const opening = pdfOpenerOf(tab)?.(asset) ?? null;
+      if (opening === null) return null;
+      let file: PdfFile | null = null;
+      try {
+        file = await opening;
+        return await file.renderTile(index, scale, { x: 0, y: 0, w, h }, new AbortController().signal);
+      } catch {
+        return null;
+      } finally {
+        file?.releasePage?.(index);
+        file?.destroy();
+      }
+    },
     async exportPdf() {
       const { pdfFiles, loadPdfLib, overlay } = deps;
       if (pdfFiles === undefined || loadPdfLib === undefined || overlay === undefined) return false;
