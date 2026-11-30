@@ -30,11 +30,12 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
   const page = doc.pageIds()[0]!;
   if (curtain !== null) doc.apply({ type: "SetCurtain", page, curtain });
   const states = new Set<(s: unknown) => void>();
+  let shown = page;
   let guard: ((x: number, y: number) => boolean) | null = null;
   const engine = {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     onCamera: () => () => undefined,
-    state: () => ({ page, tool: "pen" }),
+    state: () => ({ page: shown, tool: "pen" }),
     onState: (cb: (s: unknown) => void) => {
       states.add(cb);
       return () => void states.delete(cb);
@@ -62,7 +63,12 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
   const { unmount } = render(() => (
     <CoverLayer engine={() => engine} doc={() => doc} stage={() => stage} mount={mount} store={() => store} presenting={() => o.presenting === true} obstacles={() => obstacles} />
   ));
-  return { doc, page, engine, mount, store, guard: () => guard, dispose: unmount };
+  /** Page montrée changée (page tournée), puis l'état notifié comme le moteur. */
+  const show = (id: string): void => {
+    shown = id;
+    for (const cb of states) cb(engine.state());
+  };
+  return { doc, page, engine, mount, store, show, guard: () => guard, dispose: unmount };
 }
 const handles = (m: HTMLElement) => [...m.querySelectorAll<HTMLElement>("[data-cover-handle]")];
 const pointer = (type: string, x: number, y: number, id = 1) =>
@@ -293,6 +299,34 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
     t.dispose();
   });
 
+  it("F1 page tournée pendant le glisser vers une page sans rideau : rien d'écrit ; au retour, le rideau du document", () => {
+    const t = setup({ top: 100, bottom: null, left: null, right: null });
+    const top = topHandle(t.mount)!;
+    top.dispatchEvent(pointer("pointerdown", 500, 100));
+    top.dispatchEvent(pointer("pointermove", 500, 300));
+    t.show("ailleurs");
+    top.dispatchEvent(pointer("pointermove", 500, 350));
+    top.dispatchEvent(pointer("pointerup", 500, 350));
+    t.show(t.page);
+    expect(t.engine.writeCover).not.toHaveBeenCalled();
+    expect(covered(t.mount).style.top).toBe("100px");
+    t.dispose();
+  });
+  it("F1 page tournée pendant le glisser vers une page à rideau : l'écriture au relâché va à la page du début", () => {
+    const t = setup({ top: 100, bottom: null, left: null, right: null });
+    t.doc.apply({ type: "AddPage", after: t.page });
+    const other = t.doc.pageIds().find((id) => id !== t.page)!;
+    t.doc.apply({ type: "SetCurtain", page: other, curtain: { top: 50, bottom: null, left: null, right: null } });
+    const top = topHandle(t.mount)!;
+    top.dispatchEvent(pointer("pointerdown", 500, 100));
+    top.dispatchEvent(pointer("pointermove", 500, 300));
+    t.show(other);
+    top.dispatchEvent(pointer("pointermove", 500, 320));
+    top.dispatchEvent(pointer("pointerup", 500, 320));
+    expect(t.engine.writeCover.mock.calls.map(([c]) => c)).toMatchObject([{ type: "SetCurtain", page: t.page, curtain: { top: 320 } }]);
+    t.dispose();
+  });
+
   const SPOT = { shape: "round", x: 300, y: 100, w: 400, h: 400, shade: 0.75 } as const;
   const withSpot = (spot: Extract<CoverCommand, { type: "SetSpotlight" }>["spotlight"] = SPOT) => {
     const t = setup(null);
@@ -329,8 +363,8 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
     const t = withSpot();
     expect(grip(t.mount)).not.toBeNull();
     expect(grip(t.mount)!.hasAttribute("data-cover-ctl")).toBe(true);
-    expect(rule(".rb-cover-spot-move")).toMatch(/width:\s*48px/);
-    expect(rule(".rb-cover-spot-move")).toMatch(/height:\s*48px/);
+    expect(grip(t.mount)!.classList.contains("rb-cover-handle")).toBe(true);
+    expect(rule(".rb-cover-handle")).toMatch(/inline-size:\s*48px;\s*block-size:\s*48px;\s*margin:\s*-24px 0 0 -24px/);
     const [gx, gy] = gripAt(t.mount);
     expect(Math.abs(Math.hypot(gx - 500, gy - 300) - 200)).toBeLessThan(2);
     const g = grip(t.mount)!;
@@ -357,6 +391,19 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
     expect(hx).toBeLessThanOrEqual(W - 24);
     expect(hy).toBeGreaterThanOrEqual(24);
     expect(hy).toBeLessThanOrEqual(H - 24);
+    t.dispose();
+  });
+  it("F1 projecteur : page tournée pendant le glisser de taille, l'écriture au relâché va à la page du début", () => {
+    const t = withSpot();
+    t.doc.apply({ type: "AddPage", after: t.page });
+    const other = t.doc.pageIds().find((id) => id !== t.page)!;
+    t.doc.apply({ type: "SetSpotlight", page: other, spotlight: { shape: "round", x: 300, y: 100, w: 400, h: 400, shade: 0.5 } });
+    const size = t.mount.querySelector<HTMLElement>("[data-cover-spot-handle]")!;
+    size.dispatchEvent(pointer("pointerdown", 500 + 200 * Math.SQRT1_2, 300 + 200 * Math.SQRT1_2));
+    size.dispatchEvent(pointer("pointermove", 800, 300));
+    t.show(other);
+    size.dispatchEvent(pointer("pointerup", 800, 300));
+    expect(t.engine.writeCover.mock.calls.map(([c]) => c)).toMatchObject([{ type: "SetSpotlight", page: t.page, spotlight: { w: 600, shade: 0.75 } }]);
     t.dispose();
   });
   it("F1 valeur vivante du projecteur propre à chaque couche : un glisser dans l'une ne bouge pas l'autre", () => {
