@@ -9,7 +9,7 @@
  * Les chemins déjà consommés par les bandes (T11, `skip`) ne comptent jamais, ni candidats ni dans le seuil de D16 (2).
  */
 import type { BoardObject } from "./board-list";
-import { hasHole, imageCorners, subpathObjects, subVertices } from "./pdf-board";
+import { cutObjects, hasHole, imageCorners, subpathObjects, subVertices } from "./pdf-board";
 import { clipVerdict, smoothClip, type ClipVerdict } from "./pdf-clip";
 import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath } from "./pdf-objects";
 
@@ -79,10 +79,12 @@ function meanColor(im: PdfImage): string {
   return `#${hex(sum[0]! / count)}${hex(sum[1]! / count)}${hex(sum[2]! / count)}`;
 }
 
-/** Forme de remplacement d'une peinture (D19) : chemin → conversion d'aujourd'hui sans dégradé ; image → ses coins en couleur moyenne. */
-function fallbackOf(pt: Paint, s: number): BoardObject[] {
+/** Forme de remplacement d'une peinture (D19) : chemin → conversion d'aujourd'hui sans dégradé (coupé au détourage convexe,
+ *  comme T15) ; image → ses coins en couleur moyenne. */
+function fallbackOf(pt: Paint, s: number, v: ClipVerdict): BoardObject[] {
   if (pt.kind === "path") {
     const q = pt.q;
+    if (v.kind === "convex") return cutObjects(q, v.ring, q.fill, q.stroke, q.width, s, null);
     return q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, q.stroke, q.width, s, null));
   }
   const pts = imageCorners(pt.im).map((v) => v * s);
@@ -174,7 +176,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
       keep: g.map((pt) => (pt.kind === "path" ? pt.q.op : pt.im.op)).sort((a, b) => a - b),
       total: p.total ?? 0, edges: p.edges ?? [-1, -1], box: [box[0], box[1], w, h], scale,
       codes: p.codes ?? { path: -1, paints: [], pathPaints: [] },
-      fallback: g.flatMap((pt) => fallbackOf(pt, s)),
+      fallback: g.flatMap((pt) => fallbackOf(pt, s, verdict(pt, live(clipOf(pt)).map((k) => p.clipPaths[k]!)))),
     });
   }
   return { zones, paths, images };
