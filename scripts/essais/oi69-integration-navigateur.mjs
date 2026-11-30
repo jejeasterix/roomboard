@@ -492,15 +492,10 @@ async function pressCounter(page, mode, frame) {
   }
 }
 const counter = async (frame) => (await frame.locator("#b").textContent()).trim();
-/** Rend le bloc utilisable (« Utiliser le bloc ») s'il ne l'est pas déjà. Un bloc sélectionné a sa bande recouverte par la
- *  barre de l'élément : geste ordinaire, on le désélectionne d'abord ; le constat est gardé en défaut si `placed`. */
+/** Rend le bloc utilisable (« Utiliser le bloc ») s'il ne l'est pas déjà. Un bloc `placed` (juste posé) doit l'être sans
+ *  aucun geste : posé ici et non sélectionné, il s'ouvre actif ; sinon l'attente ci-dessous échoue. */
 async function useBlock(page, mode, who, placed = false) {
-  if (!(await webRows(page)).some((r) => r.active)) {
-    if (placed && mode === "doigt") {
-      const msg = `${who} : bloc posé, mais ni actif (data-web active:false) ni utilisable : la barre de l'élément (sélection ${await attrOf(page, "data-selection")}) recouvre « Utiliser le bloc » de la bande`;
-      console.log(`${LABEL} · DEFAUT — ${msg}`);
-      bugs.push(msg);
-    }
+  if (!placed && !(await webRows(page)).some((r) => r.active)) {
     if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, who);
     await bandPress(page, mode, "Utiliser le bloc");
   }

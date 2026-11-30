@@ -304,7 +304,7 @@ export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "web-select", label: "Choisir la page ou le bloc", touch: "Toucher le titre de la bande", keys: "Tab jusqu'au titre de la bande, puis Entrée" },
   { id: "web-move", label: "Déplacer", touch: "Glisser la poignée de la bande", keys: "Flèches, une fois la page ou le bloc choisi" },
   { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },
-  { id: "web-edit", label: "Modifier le bloc", touch: "Double toucher sur la bande, ou « Modifier » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier », Entrée" },
+  { id: "web-edit", label: "Modifier le bloc", touch: "Toucher le titre, puis « Modifier » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier », Entrée" },
   { id: "web-editor", label: "Écrire dans l'éditeur", touch: "Toucher une zone du bloc", keys: "Tab passe d'une zone à l'autre, Ctrl+Entrée enregistre, Échap ferme" },
   { id: "web-open", label: "Ouvrir dans le navigateur", touch: "« Ouvrir dans le navigateur » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
   { id: "web-use", label: "Utiliser la page ou le bloc", touch: "« Utiliser la page » ou « Utiliser le bloc » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
