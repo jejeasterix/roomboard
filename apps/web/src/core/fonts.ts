@@ -20,6 +20,8 @@ const KNOWN: ReadonlyArray<readonly [string, FontGenre]> = [
 ];
 const compact = (s: string): string => s.toLowerCase().replace(/[\s_-]+/g, "");
 const KNOWN_BY_KEY: ReadonlyMap<string, readonly [string, FontGenre]> = new Map(KNOWN.map((k) => [compact(k[0]), k]));
+/** OI9 : famille de la liste des polices courantes (`KNOWN`), casse et blancs ignorés. */
+export const isKnownFamily = (family: string): boolean => KNOWN_BY_KEY.has(compact(cleanFamily(family)));
 
 /** D15 : équivalents de même largeur, dans l'ordre de préférence. */
 export const FONT_EQUIVALENTS: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>([

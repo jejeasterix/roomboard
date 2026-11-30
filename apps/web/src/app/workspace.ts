@@ -55,6 +55,7 @@ import type { BoardFormat, BoardPorts } from "./board-io";
 import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
+import { prudentFontAvailable } from "./word-fonts";
 import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
@@ -599,7 +600,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
       let opened: OpenedDocument;
       try {
-        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }) }, mode);
+        // OI9 : polices d'un Word converti, règle prudente (`prudentFontAvailable`) : la page ne lit pas la liste des
+        // polices de la machine, seulement une sonde par nom.
+        const fonts = deps.fonts;
+        const fontAvailable = fonts === undefined ? undefined : prudentFontAvailable((f) => fonts.available(f));
+        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }), ...(fontAvailable === undefined ? {} : { fontAvailable }) }, mode);
       } catch (e) {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;

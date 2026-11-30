@@ -22,6 +22,7 @@ import { missingOf } from "./container-io";
 import { readPdfFile, type PdfRead, type PdfReadDeps, type PdfSource } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, readEditablePdf, type EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
+import { wordFontNotices } from "./word-fonts";
 
 /** Document ouvert, sans onglet. `notices` : avis d'ouverture dans l'ordre du produit, que l'appelant dit ou range. */
 export interface OpenedDocument {
@@ -93,7 +94,17 @@ const openedOf = (read: PdfRead, tabName: string = read.tabName, notices: readon
  * avis du document fait d'images, et repli en fond figé, original gardé, avec son avis, si la lecture modifiable rejette ;
  * un échec du repli garde son propre message. Rejette avec le message complet du produit, tel quel (un seul préfixe).
  */
-export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode = "page"): Promise<OpenedDocument> {
+export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps; readonly fontAvailable?: (family: string) => boolean }, mode: PdfImportMode = "page"): Promise<OpenedDocument> {
+  const opened = await openPdfRead(file, deps, mode);
+  const available = deps.fontAvailable;
+  if (available === undefined || file.original === undefined || !isWordConverted(file)) return opened;
+  // OI9 : polices du Word absentes, lues dans le .docx (LibreOffice les a déjà remplacées dans le PDF) ; en tête des avis,
+  // une ligne par police, le même texte dans la page (bandeau) et dans la CLI (`notices`).
+  const lines = await wordFontNotices(file.original, file.blob, available);
+  return lines.length === 0 ? opened : { ...opened, notices: [...lines, ...opened.notices] };
+}
+
+async function openPdfRead(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode): Promise<OpenedDocument> {
   const editable = deps.editable;
   if (mode !== "editable" || editable === undefined || !editableOffered(file)) return openedOf(await readPdfFile(file, deps));
   if (!isWordConverted(file)) return openedOf(await readEditablePdf(file, { ...deps, ...editable }));

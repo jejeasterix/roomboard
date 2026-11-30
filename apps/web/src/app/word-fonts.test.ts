@@ -1,0 +1,59 @@
+import { readFileSync } from "node:fs";
+import { strToU8, zipSync } from "fflate";
+import { describe, expect, it } from "vitest";
+import { docxFonts, pdfFontFamilies, prudentFontAvailable, wordFontLines, wordFontNotices } from "./word-fonts";
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const docx = (parts: Record<string, string>): Uint8Array => zipSync(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, strToU8(v)])));
+const run = (font: string, text = "x"): string => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${text}</w:t></w:r>`;
+
+describe("OI9 : polices d'un document Word", () => {
+  it("lit les polices des passages, des styles employés (basedOn compris) et du thème ; pas un style inutilisé", () => {
+    const bytes = docx({
+      "word/document.xml": `<w:document ${W}><w:body><w:p><w:pPr><w:pStyle w:val="Titre"/></w:pPr>${run("Perpetua")}${run("Albertus &amp; Co")}</w:p></w:body></w:document>`,
+      "word/styles.xml": `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/></w:rPr></w:rPrDefault></w:docDefaults>
+        <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:rFonts w:ascii="Garamond"/></w:rPr></w:style>
+        <w:style w:type="paragraph" w:styleId="Titre"><w:basedOn w:val="Base"/><w:rPr><w:rFonts w:asciiTheme="majorHAnsi"/></w:rPr></w:style>
+        <w:style w:type="paragraph" w:styleId="Inutile"><w:rPr><w:rFonts w:ascii="Tahoma"/></w:rPr></w:style></w:styles>`,
+      "word/theme/theme1.xml": `<a:theme><a:majorFont><a:latin typeface="Cambria"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:theme>`,
+      "word/media/image1.png": "pas lu",
+    });
+    expect(docxFonts(bytes)).toEqual(["Perpetua", "Albertus & Co", "Calibri", "Cambria", "Garamond"]);
+  });
+
+  it("lit les familles des /BaseFont d'un PDF, préfixe de sous-ensemble et #xx décodés", () => {
+    const pdf = strToU8("<< /BaseFont /BAAAAA+LiberationSerif-Bold >> << /BaseFont/CAAAAA+LiberationSerif >> << /BaseFont /Comic#20Neue >>");
+    expect(pdfFontFamilies(pdf)).toEqual(["Liberation Serif", "Comic Neue"]);
+  });
+
+  it("une ligne par police absente : équivalent de même largeur, seule police étrangère du PDF, sinon une police proche", () => {
+    const none = (): boolean => false;
+    expect(wordFontLines(["Times New Roman", "Perpetua"], ["Liberation Serif"], none)).toEqual([
+      "Police Times New Roman absente : remplacée par Liberation Serif, de même largeur.",
+      "Police Perpetua absente : remplacée par Liberation Serif.",
+    ]);
+    expect(wordFontLines(["Perpetua"], ["Liberation Serif", "Noto Sans"], none)).toEqual(["Police Perpetua absente : remplacée par une police proche."]);
+    // Disponible, ou embarquée dans le PDF : aucun avis.
+    expect(wordFontLines(["Perpetua", "Arial"], ["Perpetua"], (f) => f === "Arial")).toEqual([]);
+  });
+
+  it("règle prudente : avis pour toute police hors des polices courantes, même dite présente", () => {
+    const available = prudentFontAvailable(() => true);
+    expect(available("Times New Roman")).toBe(true);
+    expect(available("Perpetua")).toBe(false);
+    expect(prudentFontAvailable((f) => f !== "Arial")("Arial")).toBe(false);
+  });
+
+  it("vrai fichier (Apache POI, IllustrativeCases.docx) : Albertus Medium et Perpetua absentes, dites remplacées", async () => {
+    const bytes = readFileSync(new URL("../fixtures/IllustrativeCases.docx", import.meta.url));
+    const fonts = docxFonts(new Uint8Array(bytes));
+    expect(fonts).toEqual(expect.arrayContaining(["Times New Roman", "Albertus Medium", "Perpetua"]));
+    const pdf = new Blob([strToU8("/BaseFont/BAAAAA+LiberationSerif-Bold /BaseFont/EAAAAA+NotoSans-Regular")]);
+    const lines = await wordFontNotices(new Blob([bytes]), pdf, (f) => f === "Liberation Serif" || f === "Noto Sans");
+    expect(lines).toEqual(expect.arrayContaining(["Police Albertus Medium absente : remplacée par une police proche.", "Police Perpetua absente : remplacée par une police proche."]));
+  });
+
+  it("document illisible (.doc, ZIP abîmé) : aucun avis, rien ne lève", async () => {
+    expect(await wordFontNotices(new Blob([strToU8("pas un zip")]), new Blob([]), () => false)).toEqual([]);
+  });
+});
