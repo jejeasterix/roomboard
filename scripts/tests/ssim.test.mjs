@@ -70,3 +70,12 @@ test("lossOf : blanc partout 0 ; référence noire et import blanc 1 ; moitié p
   assert.equal(lossOf({ a: black, b: gray((x) => (x < WF / 2 ? 0 : 255)), w: WF, h: HF }), 0.5);
   assert.equal(lossOf({ a: black, b: black, w: WF, h: HF }), 0);
 });
+
+// OH68 (T15b) : jamais d'étirement silencieux entre deux images de rapports différents.
+test("checkRatio : même rapport accepté (à 1 % près), rapports différents refusés avec un message clair", async () => {
+  const { checkRatio } = await import("../essais/ssim.mjs");
+  assert.doesNotThrow(() => checkRatio("capture", { w: 2660, h: 3762 }, { w: 2660, h: 3763 }));
+  assert.doesNotThrow(() => checkRatio("capture", { w: 100, h: 100 }, { w: 100, h: 100 }));
+  assert.throws(() => checkRatio("capture", { w: 2660, h: 2704 }, { w: 2660, h: 3762 }), /capture.*rapport.*2660×2704.*2660×3762/);
+  assert.throws(() => checkRatio("capture", { w: 100, h: 100 }, { w: 100, h: 102 }), /rapport/);
+});
