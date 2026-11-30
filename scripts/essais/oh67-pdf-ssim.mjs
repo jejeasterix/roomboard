@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
+import { waitImported } from "./attente-pdf.mjs";
 import { lossOf } from "./ssim.mjs";
 import { choosePdf, clickItem, coqueCsp, DIST, dropFile, frames, gitSha, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, TAB } from "./commun.mjs";
 
@@ -175,7 +176,9 @@ async function opened(context, url, name, bytes, pages) {
   await dropFile(page, "#stage", name, bytes, "application/pdf");
   await choosePdf(page, "editable");
   await page.waitForFunction((n) => document.querySelectorAll('[role="tab"][data-tab]').length === n + 1, n0, { timeout: 120000 });
-  await page.waitForFunction((n) => performance.getEntriesByType("measure").filter((m) => /^pdf-pose p\d+$/.test(m.name)).length >= n, pages, { timeout: 600000 });
+  // OH68 : un PDF sans texte visible et avec une image s'ouvre tel quel (avis « image scannée »), sans mesure `pdf-pose`.
+  await waitImported(page, pages);
+  await frames(page);
   return page;
 }
 
