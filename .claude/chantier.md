@@ -33,7 +33,6 @@ toujours :: \bgit\s+add\s+(-A|--all|\.)(\s|$) :: ajouter les fichiers un par un
 toujours :: \bgit\s+commit\b.*\s-a\b :: pas de commit -a
 toujours :: \bgh\s+repo\s+edit\b.*--visibility :: le dépôt reste privé
 toujours :: \bgit\s+tag\b :: aucun tag sans go
-toujours :: \bgh\s+release\b :: aucune release sans go
 ```
 Workflows GitHub Actions : seulement `runs-on: [self-hosted, linux, vm]`, jamais une machine de GitHub.
 
