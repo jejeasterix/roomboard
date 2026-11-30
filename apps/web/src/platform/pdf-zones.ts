@@ -196,7 +196,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
     for (const pt of g) {
       let b = pt.kind === "path" ? boxOfPoints(pt.q.subpaths.flatMap(subVertices)) : boxOfPoints(imageCorners(pt.im));
       // Trait : la boîte s'étend de la demi-largeur, sinon une ligne seule (hauteur 0) serait perdue et un trait épais rogné.
-      const half = pt.kind === "path" && pt.q.stroke !== null ? pt.q.width / 2 : 0;
+      const half = pt.kind === "path" && pt.q.stroke !== null ? Math.max(pt.q.width, 0.5) / 2 : 0;
       if (half > 0) b = [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
       box = box === null ? b : join(box, b);
     }

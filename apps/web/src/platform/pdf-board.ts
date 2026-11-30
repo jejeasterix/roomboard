@@ -306,6 +306,10 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
         const k = Math.max(1, Math.min(Math.floor(seen), Math.floor(1024 / Math.max(im.pxw, im.pxh))));
         const rings = (cut.clip ?? []).map((r) => r.map((c) => c * k));
         const big = cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, rings, v?.kind === "rings" ? v.evenOdd : false, k);
+        // Rien de visible dans le masque (image entièrement hors d'un détourage non rectangulaire) : aucune image fantôme.
+        let visible = false;
+        for (let a = 3; a < big.data.length && !visible; a += 4) visible = big.data[a]! !== 0;
+        if (!visible) return null;
         pixels.push({ path, ...big });
         return { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1 / k, 0, 0, 1 / k, 0, 0])), x: 0, y: 0, w: big.w, h: big.h, path };
       }
