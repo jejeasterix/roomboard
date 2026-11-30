@@ -1,10 +1,10 @@
 # État — oh46-maths
 
-Statut : en cours
+Statut : en cours (lot 2 en attente des essais Mac et PC)
 Gabarit : lots (lot 1 : M1 à M3 ; lot 2 : M4)
 Objectif : Écrire les maths dans RoomBoard au doigt puis au clavier : exposants et indices, symboles, calculatrice posée sur la page, puis éditeur de formule à boutons (MathLive) après ses essais sur iPad et Windows.
 Avancement : 1/2 lots clos
-Étage : 4 — lot 1 fusionné (PR 128) ; lot 2 (M4) sur feat/oh46-formule (11d5a4a8), PR à ouvrir non fusionnée — depuis 2026-11-30 05:15
+Étage : 4 — lot 1 fusionné (PR #128, main 537dee06) ; lot 2 M4 : PR #133 brouillon, non fusionnable avant les essais iPad et Windows — depuis 2026-11-30 05:35
 Lot : 1 « M1 à M3 » — 9/9 tâches terminées — depuis 2026-11-29 17:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh46-maths   Branche : feat/oh46-maths   Base : origin/main @ dfff1df3
@@ -51,3 +51,7 @@ ouvertes : — · passées : départ (PR 102 dd1d7125 et OH45 4aee3080 dans orig
 - e2e 3 (20:07, charge 2,67, 1 e2e, 88a3ed2a) : rouge réel personnalisation-1a S5 (Échap de la barre latérale) ; vert sur main ; cause : touches de la rangée en tabindex=-1 trouvées par `main.rb-stages [tabindex]` ; corrigé 44f3c2f0-ish (fix: symbols row keys carry no tabindex) ; essais seuls verts.
 - Tour 3 : main 1a066003 puis 4f597187 (OH14) intégrés (14 puis 12 conflits, tout gardé, aucune touche en double, relu : aucun bloquant). Marge Wasm tombée à 36 491 o : lecteur de nombres écrit à la main (33293ca9), marge 54 660 o.
 - e2e 6 (03:53, charge 2,28, 4e224b9e) vert ; e2e 7 (04:37, charge 3,58, 89d004d8, OH14 intégré) vert ; fusion du lot 1.
+
+## Lot 2 (M4) au 30/11 05:35
+- main 4f597187 (avec le lot 1) intégré (2ca81476) ; correctif polices de l'image figée (cfb56fdd) ; formule-navigateur : OK seul (38 ok) ; captures formule-*.png.
+- Restes : essais iPad et application Windows (docs/essais/formule-mac-pc.md), puis verifier.sh --e2e et fusion ; taille de la formule posée à revoir ; vitest complet par suite-vm.
