@@ -75,7 +75,11 @@ fn patch(g: Vec<Any>, fill: &str) -> StylePatch {
     }
 }
 
-fn set_style(d: &mut Document, id: &str, p: StylePatch) -> Result<roomboard_core::commands::Change, CommandError> {
+fn set_style(
+    d: &mut Document,
+    id: &str,
+    p: StylePatch,
+) -> Result<roomboard_core::commands::Change, CommandError> {
     d.apply(Command::SetStyle {
         ids: vec![id.to_string()],
         patch: p,
@@ -83,7 +87,9 @@ fn set_style(d: &mut Document, id: &str, p: StylePatch) -> Result<roomboard_core
 }
 
 fn view_gradient(d: &Document, id: &str) -> Option<Vec<Any>> {
-    d.element(id).and_then(|e| e.shape).and_then(|sh| sh.gradient)
+    d.element(id)
+        .and_then(|e| e.shape)
+        .and_then(|sh| sh.gradient)
 }
 
 fn meta() -> SaveMeta {
@@ -146,7 +152,10 @@ fn set_style_gradient_writes_one_step_and_view_shows_it() {
     let c = set_style(&mut d, &id, patch(grad(), "#800080")).expect("style");
     assert_eq!(c.ids, vec![id.clone()]);
     assert_eq!(view_gradient(&d, &id), Some(grad()));
-    assert_eq!(d.element(&id).unwrap().shape.unwrap().fill.as_deref(), Some("#800080"));
+    assert_eq!(
+        d.element(&id).unwrap().shape.unwrap().fill.as_deref(),
+        Some("#800080")
+    );
     assert!(d.undo());
     assert_eq!(view_gradient(&d, &id), None);
 }
@@ -161,7 +170,10 @@ fn same_gradient_twice_is_no_step() {
     // Après enregistrement et réouverture (Float(1.0) peut revenir en Int(1)).
     let mut r = load(&save(&d, &meta()).expect("save")).expect("load");
     let c = set_style(&mut r, &id, patch(grad(), "#800080")).expect("même rouvert");
-    assert!(c.ids.is_empty(), "même patch après réouverture : aucune étape");
+    assert!(
+        c.ids.is_empty(),
+        "même patch après réouverture : aucune étape"
+    );
 }
 
 #[test]
@@ -183,7 +195,10 @@ fn fill_without_gradient_removes_it_in_the_same_step_and_undo_restores() {
     assert!(!raw_has(&d, &id, "gradient"));
     assert!(d.undo());
     assert_eq!(view_gradient(&d, &id), Some(grad()));
-    assert_eq!(d.element(&id).unwrap().shape.unwrap().fill.as_deref(), Some("#800080"));
+    assert_eq!(
+        d.element(&id).unwrap().shape.unwrap().fill.as_deref(),
+        Some("#800080")
+    );
 }
 
 #[test]
@@ -287,7 +302,10 @@ fn gradient_reload_keeps_bytes() {
     for i in 0..30 {
         let r = load(&file).expect("load");
         assert!(r.encode_v1() == ybin, "ybin différent au rechargement {i}");
-        assert!(save(&r, &meta()).expect("resave") == file, "fichier différent au rechargement {i}");
+        assert!(
+            save(&r, &meta()).expect("resave") == file,
+            "fichier différent au rechargement {i}"
+        );
         assert_eq!(view_gradient(&r, &id), Some(grad()));
     }
 }
@@ -297,7 +315,8 @@ fn polygon_keeps_gradient_after_shape_to_polygon() {
     let mut d = blank();
     let id = add_rect(&mut d);
     set_style(&mut d, &id, patch(grad(), "#800080")).expect("style");
-    d.apply(Command::ShapeToPolygon { id: id.clone() }).expect("polygone");
+    d.apply(Command::ShapeToPolygon { id: id.clone() })
+        .expect("polygone");
     assert_eq!(view_gradient(&d, &id), Some(grad()));
 }
 
