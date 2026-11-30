@@ -389,6 +389,7 @@ async function start(): Promise<void> {
   const spawnPdfObjectsWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/pdf-objects-worker.ts", import.meta.url), { type: "module" }));
   const pdfObjects = createPdfObjectsReader(spawnPdfObjectsWorker);
   const pdfjsDir = (name: string): string => new URL(`${PDFJS_BASE}${name}/`, document.baseURI).href;
+  // vocabulaire : nom du dossier des ressources de pdf.js, jamais montré
   const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
   const pdfChoice = createPdfChoice();
   let annotation: AnnotationControl | null = null;
