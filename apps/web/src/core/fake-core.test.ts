@@ -1202,4 +1202,20 @@ describe("OH13 faux cœur : projecteur d'un fichier", () => {
     const again = JSON.parse(new TextDecoder().decode(back.save("2026-11-16T14:00:00Z", "0.1.0")));
     expect(again.covers[p].spotlight.shape).toBe("star");
   });
+  it("OH13 projecteur illisible d'un fichier : gardé brut, relu comme absent, réécrit tel quel (comme Yrs)", () => {
+    const d = fakeCore.blank();
+    const p = firstPage(d);
+    d.apply({ type: "SetSpotlight", page: p, spotlight: { shape: "rect", x: 1, y: 2, w: 30, h: 40, shade: 0.5 } });
+    const raw = JSON.parse(new TextDecoder().decode(d.save("2026-11-16T14:00:00Z", "0.1.0")));
+    const broken = { shape: "rect", x: 1, y: 2, w: 0, h: "x", shade: 0.5 };
+    raw.covers[p].spotlight = broken;
+    const back = fakeCore.load(new TextEncoder().encode(JSON.stringify(raw)));
+    expect(back.page(p)?.spotlight).toBeUndefined();
+    const again = JSON.parse(new TextDecoder().decode(back.save("2026-11-16T14:00:00Z", "0.1.0")));
+    expect(again.covers[p].spotlight).toEqual(broken);
+    // Retirer le projecteur lu absent retire aussi la valeur brute ; en poser un autre la remplace.
+    back.apply({ type: "SetSpotlight", page: p, spotlight: null });
+    const gone = JSON.parse(new TextDecoder().decode(back.save("2026-11-16T14:00:00Z", "0.1.0")));
+    expect(gone.covers?.[p]).toBeUndefined();
+  });
 });

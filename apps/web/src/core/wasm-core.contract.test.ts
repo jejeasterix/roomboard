@@ -6446,6 +6446,21 @@ describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) 
     expect(d.version()).toBe(v);
     d.free();
   });
+  // Ligne brute sans clé `spotlight` (ou pas un objet) : BadCover comme `SetCurtain` sans clé, jamais une erreur de lecture.
+  it("OH13 ligne brute : SetSpotlight sans clé spotlight ou non objet : BadCover, sans écriture", () => {
+    const d = f.blank();
+    const p = first(d);
+    const v = d.version();
+    const bad = [
+      (): unknown => d.apply({ type: "SetSpotlight", page: p } as unknown as Command),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: "x" } as unknown as Command),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: 5 } as unknown as Command),
+      (): unknown => d.apply({ type: "SetSpotlight", page: p, spotlight: [] } as unknown as Command),
+    ];
+    expect(bad.map(messageOf)).toEqual(bad.map(() => BAD_COVER_MESSAGE));
+    expect(d.version()).toBe(v);
+    d.free();
+  });
 });
 
 describe.each(factories)("contrat OH13 : rideau mal formé : $name", ({ f }) => {

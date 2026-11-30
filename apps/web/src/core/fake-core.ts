@@ -1272,6 +1272,9 @@ interface FakeCover {
   spotlight?: SpotlightView;
   /** Forme inconnue d'un fichier (U3) : lue « round », réécrite telle quelle tant que le projecteur n'est pas remplacé. */
   rawShape?: string;
+  /** Projecteur illisible d'un fichier (cadre faux) : gardé brut, relu comme « aucun projecteur », réécrit tel quel tant
+   *  qu'un projecteur n'est pas posé ou retiré (le vrai cœur garde la valeur Yrs). */
+  rawSpotlight?: unknown;
 }
 /** `validate_curtain` : chaque bord présent fini ; clé absente (ligne brute) lue null, comme la liaison. */
 const validCurtain = (c: CurtainView): boolean =>
@@ -1288,8 +1291,10 @@ const spotlightOf = (s: SpotlightView): SpotlightView => ({ shape: s.shape, x: s
 const sameCover = (a: CurtainView | SpotlightView | undefined, b: CurtainView | SpotlightView | null): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b);
 /** Entrée de fichier : la forme brute inconnue reprend sa place dans le projecteur (U3). */
-const coverJson = ({ rawShape, ...c }: FakeCover): FakeCover =>
-  rawShape === undefined || c.spotlight === undefined ? c : { ...c, spotlight: { ...c.spotlight, shape: rawShape as SpotlightView["shape"] } };
+const coverJson = ({ rawShape, rawSpotlight, ...c }: FakeCover): FakeCover => {
+  if (rawSpotlight !== undefined) return { ...c, spotlight: rawSpotlight as SpotlightView };
+  return rawShape === undefined || c.spotlight === undefined ? c : { ...c, spotlight: { ...c.spotlight, shape: rawShape as SpotlightView["shape"] } };
+};
 /** Lecture tolérante d'un fichier, comme `read_curtain` / `read_spotlight` : bord illisible → null ; cadre illisible :
  *  pas de projecteur ; ombre hors bornes → défaut ; forme inconnue → rond. */
 function readCover(raw: unknown): FakeCover | null {
@@ -1309,9 +1314,9 @@ function readCover(raw: unknown): FakeCover | null {
       out.spotlight = { shape: s["shape"] === "rect" ? "rect" : "round", x, y, w, h, shade: sh };
       const shape = s["shape"];
       if (typeof shape === "string" && shape !== "rect" && shape !== "round") out.rawShape = shape;
-    }
+    } else out.rawSpotlight = structuredClone(s);
   }
-  return out.curtain === undefined && out.spotlight === undefined ? null : out;
+  return out.curtain === undefined && out.spotlight === undefined && out.rawSpotlight === undefined ? null : out;
 }
 
 class FakeDocument implements CoreDocument {
@@ -1332,13 +1337,16 @@ class FakeDocument implements CoreDocument {
   private writeCover(page: string, key: "curtain" | "spotlight", value: CurtainView | SpotlightView | null): Change {
     this.pageOf(page);
     const cur = this.covers.get(page) ?? {};
-    if (sameCover(cur[key], value)) return this.unchanged();
+    if (sameCover(cur[key], value) && !(key === "spotlight" && cur.rawSpotlight !== undefined)) return this.unchanged();
     const next: FakeCover = { ...cur };
-    if (key === "spotlight") delete next.rawShape;
+    if (key === "spotlight") {
+      delete next.rawShape;
+      delete next.rawSpotlight;
+    }
     if (value === null) delete next[key];
     else if (key === "curtain") next.curtain = value as CurtainView;
     else next.spotlight = value as SpotlightView;
-    if (next.curtain === undefined && next.spotlight === undefined) this.covers.delete(page);
+    if (next.curtain === undefined && next.spotlight === undefined && next.rawSpotlight === undefined) this.covers.delete(page);
     else this.covers.set(page, next);
     return { pages: [page], ids: [], removed: [], full: false, version: ++this.ver };
   }
@@ -2408,7 +2416,7 @@ class FakeDocument implements CoreDocument {
         if (cmd.curtain !== null && !validCurtain(cmd.curtain)) throw new Error(BAD_COVER_MESSAGE);
         return this.writeCover(cmd.page, "curtain", cmd.curtain === null ? null : curtainOf(cmd.curtain));
       case "SetSpotlight":
-        if (cmd.spotlight !== null && !validSpotlight(cmd.spotlight)) throw new Error(BAD_COVER_MESSAGE);
+        if (cmd.spotlight !== null && !(isRecord(cmd.spotlight) && validSpotlight(cmd.spotlight))) throw new Error(BAD_COVER_MESSAGE);
         return this.writeCover(cmd.page, "spotlight", cmd.spotlight === null ? null : spotlightOf(cmd.spotlight));
       case "ApplyBackground": {
         // Ordre du cœur (page_look.rs) : couleur, fond, grille, pages ; seules les pages qui changent ; page PDF : fond gardé.
