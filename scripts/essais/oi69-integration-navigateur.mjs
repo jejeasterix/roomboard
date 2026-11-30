@@ -598,6 +598,7 @@ async function s3Mode(ctx, base, mode, dir) {
   await page.keyboard.press("ControlOrMeta+s");
   const file = join(dir, `s3-${mode}.roomboard`);
   await (await dl).saveAs(file);
+  if (process.env.OI69_KEEP) (await import("node:fs")).copyFileSync(file, process.env.OI69_KEEP);
   const tabs0 = await tabCount(page);
   await focusApp(page);
   const chooser = page.waitForEvent("filechooser");
