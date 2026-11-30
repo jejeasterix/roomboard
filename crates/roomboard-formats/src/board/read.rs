@@ -436,6 +436,8 @@ struct Style {
     font_style: Option<String>,
     text_decoration: Option<String>,
     text_align: Option<String>,
+    /// OI63 : couleur d'un arrêt de dégradé.
+    stop_color: Option<String>,
 }
 
 impl Style {
@@ -453,6 +455,7 @@ impl Style {
             "font-style" => self.font_style = v,
             "text-decoration" => self.text_decoration = v,
             "text-align" => self.text_align = v,
+            "stop-color" => self.stop_color = v,
             _ => {}
         }
     }
@@ -1012,18 +1015,6 @@ fn patterns_of<'a>(
 /// OI63 : épaisseur du contour d'une forme à dégradé sans trait (`GRADIENT_HAIRLINE` de `pdf-board-shapes.ts`).
 const GRADIENT_HAIRLINE: f32 = 0.05;
 
-/// OI63 : `stop-color` d'un arrêt, déclaration `style` d'abord, puis attribut ; absente : noir (SVG).
-fn stop_color(k: &Node) -> Option<Rgb> {
-    let css = k.attr("style").and_then(|css| {
-        css.rsplit(';')
-            .filter_map(|d| d.split_once(':'))
-            .find(|(p, _)| p.trim() == "stop-color")
-            .map(|(_, v)| v)
-    });
-    css.or_else(|| k.attr("stop-color"))
-        .map_or(Some(BLACK), color_of)
-}
-
 /// OI63 : dégradé SVG d'une forme `(x, y, w, h)` placée par `m` → `Gradient` du flux (repère du tableau). Unités de la
 /// boîte (défaut) ou de l'espace de la forme (`userSpaceOnUse`, sans `%`), `gradientTransform` lu ; 2 à 32 arrêts,
 /// offsets ramenés dans [0, 1] et croissants. Autre forme : `None` (avis).
@@ -1044,14 +1035,9 @@ fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<
     let radial = n.name == "radialGradient";
     let geo = if radial {
         let (cx, cy, r) = (num("cx", 0.5)?, num("cy", 0.5)?, num("r", 0.5)?);
-        let focal = |k: &str, c: f32| {
-            if n.attr(k).is_some() {
-                num(k, 0.0)
-            } else {
-                Some(c)
-            }
-        };
-        [focal("fx", cx)?, focal("fy", cy)?, 0.0, cx, cy, r]
+        let fx = n.attr("fx").map_or(Some(cx), |_| num("fx", 0.0))?;
+        let fy = n.attr("fy").map_or(Some(cy), |_| num("fy", 0.0))?;
+        [fx, fy, 0.0, cx, cy, r]
     } else {
         [
             num("x1", 0.0)?,
@@ -1088,7 +1074,8 @@ fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<
             return None;
         }
         last = offset.clamp(last, 1.0);
-        stops.push((last, stop_color(k)?));
+        let color = Style::default().inherit(k).stop_color;
+        stops.push((last, color.as_deref().map_or(Some(BLACK), color_of)?));
     }
     (2..=32).contains(&stops.len()).then(|| Gradient {
         radial,
@@ -1693,14 +1680,15 @@ impl<'a> State<'a> {
         bg: &mut Option<Rgb>,
     ) -> Got {
         let shader = self.gradient_ref(c);
-        if self.dialect == Dialect::Notebook && full_page(n) && shader.is_none() {
+        let full = full_page(n);
+        if self.dialect == Dialect::Notebook && full && shader.is_none() {
             if bg.is_none() {
                 *bg = fill_of(&c.style);
             }
             return Ok(None);
         }
         // OI63 : `rect` pleine page à dégradé : la page SMART (`frame`) en forme.
-        let (x, y, w, h) = if shader.is_some() && full_page(n) {
+        let (x, y, w, h) = if shader.is_some() && full {
             (self.frame.x, self.frame.y, self.frame.w, self.frame.h)
         } else {
             (
