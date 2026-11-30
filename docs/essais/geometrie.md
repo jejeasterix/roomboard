@@ -14,7 +14,7 @@ Essai : `node scripts/essais/geometrie-navigateur.mjs` (193 lignes `ok —`, S1 
 | Centre de rotation | Appui long sur la page, « Centre de rotation » ; appui long sur la marque : « Retirer le centre » | Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre |
 | Garder la figure de départ | Centre posé : toucher le bouton de la barre, puis tourner : copie tournée | Maj+F10, flèches jusqu'au bouton, Entrée |
 | Géoplan | Outils de classe, onglet Maths, « Géoplan » | Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée |
-| Élastique | Toucher les clous un à un, puis le premier pour fermer | Flèches, Espace à chaque clou, Entrée ferme (voir écart ci-dessous) |
+| Élastique | Toucher les clous un à un, puis le premier pour fermer | Flèches, Espace à chaque clou, Entrée ferme |
 | Polygone · F | (voir Polygone) | F |
 
 ## Captures (docs/design/captures/geometrie/)
@@ -40,7 +40,7 @@ F pour l'outil, 20 mm de pas du Géoplan, six couleurs d'élastique, premier cô
 
 - Appui long au doigt après le stylet : passer par le stylet ou le bouton (#21).
 - Maj tactile : l'essai tient Maj au clavier (le Maj tactile est un doigt tardif ; les événements du protocole ne portent pas les modificateurs).
-- Entrée pose le polygone avec son premier côté sous le centre de la vue : la boîte est centrée en x, plus haute que le centre (54 unités pour un pentagone), le centre de la vue est dans la boîte.
+- Entrée pose le polygone avec son premier côté sous le centre de la vue : corrigé après l'essai (0b5c5a7f), le centre de la figure tombe sur le centre de la vue (test « pentagone sans grille »).
 - Aide, ligne « Élastique » (`apps/web/src/ui/shortcuts.ts:190`) : corrigé après l'essai — « Espace pose chaque clou ; Entrée ferme l'élastique », comme au clavier réel.
 - Le centre de rotation ne dépasse pas la page : au bord droit, la flèche gauche est jouée.
 
