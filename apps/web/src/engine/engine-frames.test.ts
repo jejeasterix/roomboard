@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Change } from "../core/api";
 import { fakeCore } from "../core/fake-core";
 import type { FrameLoopDeps } from "../proto/frame-loop";
+import { screenToWorld } from "./camera";
 import { createEngine } from "./engine";
 import { frameTemplateFor } from "./frame-template";
 import { createFrameTool } from "./tools/frame";
@@ -97,6 +98,65 @@ describe("OI68 moteur : outil Cadre", () => {
     expect(f).toHaveLength(2);
     expect(f[1]!.rect.x0).toBeGreaterThanOrEqual(f[0]!.rect.x1);
     expect(f[1]!.label).toBe("Diapo 2");
+  });
+});
+
+/** Boîte monde de la vue (`w` × `h` px d'écran) sous la caméra du moteur. */
+function viewBox(engine: ReturnType<typeof setup>["engine"], w: number, h: number) {
+  const [x0, y0] = screenToWorld(engine.camera(), 0, 0);
+  const [x1, y1] = screenToWorld(engine.camera(), w, h);
+  return { x0, y0, x1, y1 };
+}
+
+// Essai navigateur (défaut 1) : un A4 à taille réelle sortait de la vue, son nom avec. Décision : le A4 tient dans la vue
+// (80 % de sa plus petite dimension), proportions A4 exactes, toujours reconnu A4 (sa taille propre reste 210 × 297).
+describe("OI68 Cadre A4 à l'échelle de la vue", () => {
+  for (const [W, H] of [[1280, 720], [820, 1180]] as const) {
+    for (const o of ["portrait", "landscape"] as const) {
+      it(`OI68 Cadre A4 ${o} dans une vue ${W} × ${H} : tient dans 80 % de la vue, centré, rapport A4 exact, reconnu A4`, () => {
+        const { engine } = setup();
+        engine.resize(W, H, 1);
+        expect(engine.placeA4(o)).not.toBeNull();
+        const f = engine.state().frames![0]!;
+        const v = viewBox(engine, W, H);
+        const vw = v.x1 - v.x0;
+        const vh = v.y1 - v.y0;
+        const fw = f.rect.x1 - f.rect.x0;
+        const fh = f.rect.y1 - f.rect.y0;
+        expect(fw / fh).toBeCloseTo(o === "portrait" ? 210 / 297 : 297 / 210, 9);
+        expect(fw).toBeLessThanOrEqual(0.8 * vw + 1e-6);
+        expect(fh).toBeLessThanOrEqual(0.8 * vh + 1e-6);
+        expect(Math.max(fw / (0.8 * vw), fh / (0.8 * vh))).toBeCloseTo(1, 6);
+        expect((f.rect.x0 + f.rect.x1) / 2).toBeCloseTo((v.x0 + v.x1) / 2, 6);
+        expect((f.rect.y0 + f.rect.y1) / 2).toBeCloseTo((v.y0 + v.y1) / 2, 6);
+        expect(f.a4).toBe(o);
+      });
+    }
+  }
+});
+
+// Essai navigateur (défaut 2) : après un A4, l'outil repassait en Sélection. Décision : l'outil Cadre reste, le cadre posé
+// est choisi (comme après un cadre dessiné).
+describe("OI68 Cadre A4 : l'outil Cadre reste choisi", () => {
+  it("OI68 Entrée puis Maj+Entrée : l'outil Cadre reste, chaque cadre posé est choisi", () => {
+    const { engine } = setup();
+    engine.key(key("w"));
+    expect(engine.key(key("Enter"))).toBe(true);
+    let s = engine.state();
+    expect(s.tool).toBe("frame");
+    expect(s.selection).toEqual([s.frames![0]!.id]);
+    expect(engine.key(key("Enter", { shiftKey: true }))).toBe(true);
+    s = engine.state();
+    expect(s.tool).toBe("frame");
+    expect(s.frames).toHaveLength(2);
+    expect(s.selection).toEqual([s.frames![1]!.id]);
+  });
+  it("OI68 bouton « Cadre A4 portrait » : l'outil Cadre reste, le cadre posé est choisi", () => {
+    const { engine } = setup();
+    engine.key(key("w"));
+    const id = engine.placeA4("portrait");
+    expect(engine.state().tool).toBe("frame");
+    expect(engine.state().selection).toEqual([id]);
   });
 });
 
