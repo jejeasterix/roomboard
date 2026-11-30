@@ -2042,3 +2042,60 @@ describe("App — le temps (OH14)", () => {
     expect(win.querySelector("[data-time-status]")!.textContent).toBe("Temps écoulé");
   });
 });
+
+describe("App — OI61 : barres flottantes (T3)", () => {
+  const memoryKv = (): KeyValue & { keys(): string[] } => {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k), keys: () => [...m.keys()] };
+  };
+  it("bande gauche devient un îlot", () => {
+    const { container } = renderApp({ profile: "simple" });
+    expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
+    const outils = container.querySelector('[data-island="outils"]')!;
+    expect(outils.getAttribute("data-anchor")).toBe("side-start");
+    expect(outils.getAttribute("data-orient")).toBe("v");
+    expect(container.querySelector('[data-island="pages"]')).not.toBeNull();
+    expect(container.querySelector(".rb-layout")?.getAttribute("style")).toContain('"stage"');
+  });
+  it("annotation reste en bande", async () => {
+    const a = fakeAnnotationUi();
+    const { container } = renderApp({ profile: "simple", caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
+    await a.control.enter();
+    expect(container.querySelector('.rb-slot [data-toolbar="annotation"]')).not.toBeNull();
+    expect(container.querySelector('.rb-island[data-island="outils"]')).toBeNull();
+  });
+  it("resetBars efface le profil montré seulement", () => {
+    const kv = memoryKv();
+    const device = createDeviceSettings(kv);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    device.setIsland("defaut", "options", { at: { x: 60, y: 70 }, collapsed: null });
+    device.setIsland("simple", "outils", { at: { x: 10, y: 20 }, collapsed: null });
+    const { container } = renderApp({ device });
+    const before = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    expect(before.getAttribute("data-moved")).not.toBeNull();
+    click(container.querySelector('button[data-item="bars-reset"]'));
+    expect(kv.keys().filter((k) => k.startsWith("roomboard.ilot.defaut."))).toEqual([]);
+    expect(kv.keys()).toContain("roomboard.ilot.simple.outils");
+    expect(device.island("defaut", "options")).toEqual({ at: null, collapsed: null });
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).toBeNull();
+  });
+  it("profil changé puis revenu : positions revenues", () => {
+    const device = createDeviceSettings(memoryKv());
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    const { container, active } = renderApp({ device });
+    active.choose("simple");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).toBeNull();
+    active.choose("defaut");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).not.toBeNull();
+    expect(device.island("defaut", "outils").at).toEqual({ x: 40, y: 50 });
+  });
+  it("Réglages : la section Barres remet les barres à leur place", () => {
+    const kv = memoryKv();
+    const device = createDeviceSettings(kv);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    const { container } = renderApp({ device });
+    click(container.querySelector('button[data-item="settings"]'));
+    click(container.querySelector('button[data-reglage="barres-reset"]'));
+    expect(kv.keys()).toEqual([]);
+  });
+});

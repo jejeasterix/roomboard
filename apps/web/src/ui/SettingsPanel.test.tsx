@@ -20,6 +20,7 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
   const store = createSettingsStore(DEFAULT_SETTINGS);
   const navigate = vi.fn();
   const confirm = vi.fn(async (_m: string) => over.answer ?? true);
+  const onResetBars = vi.fn();
   const [diag, setDiag] = createSignal(over.diag ?? DIAG);
   const r = render(() => (
     <SettingsPanel
@@ -31,15 +32,25 @@ function setup(over: { dirty?: boolean; answer?: boolean; diag?: RendererDiagnos
       navigate={navigate}
       anyDirty={() => over.dirty ?? false}
       confirm={confirm}
+      onResetBars={onResetBars}
       {...(over.device ? { device: over.device } : {})}
       {...(over.palmEraser ? { palmEraser: over.palmEraser } : {})}
     />
   ));
   const btn = (k: string) => r.container.querySelector<HTMLButtonElement>(`button[data-reglage=${k}]`)!;
-  return { store, navigate, confirm, setDiag, r, btn };
+  return { store, navigate, confirm, setDiag, r, btn, onResetBars };
 }
 
 describe("SettingsPanel (T92)", () => {
+  it("section Barres et rangée Remettre les barres à leur place", () => {
+    const { r, onResetBars } = setup();
+    const sec = r.container.querySelector('[data-section="barres"]')!;
+    expect(sec.querySelector("h3")?.textContent).toBe("Barres");
+    const row = sec.querySelector<HTMLButtonElement>('button[data-reglage="barres-reset"]')!;
+    expect(row.textContent).toBe("Remettre les barres à leur place");
+    row.click();
+    expect(onResetBars).toHaveBeenCalledTimes(1);
+  });
   it("groupe étiqueté avec un bouton par réglage", () => {
     const { r, btn } = setup();
     const g = r.container.querySelector("#reglages");

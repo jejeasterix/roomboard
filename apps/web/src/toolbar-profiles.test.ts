@@ -43,7 +43,7 @@ describe("profils livrés (T83, CL5b-9)", () => {
   it("design-l2 L2-4 : Grille et Réglages dans le groupe vue du menu de defaut et d'annotation ; absente de simple", () => {
     for (const id of ["defaut", "annotation"]) {
       const vue = builtinProfile(id)!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
-      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "menu-profiles"]);
+      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     }
     expect(ids("simple")).not.toContain("grid");
   });
@@ -299,5 +299,12 @@ describe("personnalisation-1a T2 : navigation en barre d'outils, barre des pages
       const navCount = r.profile.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items)).filter((i) => i.action === "page-number").length;
       expect(navCount, String(json.id)).toBe(1);
     }
+  });
+});
+
+describe("OI61 : menu vue", () => {
+  it("menu vue du profil par défaut contient bars-reset", () => {
+    const vue = builtinProfile("defaut")!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
+    expect(vue.items.some((i) => i.kind === "action" && i.action === "bars-reset")).toBe(true);
   });
 });
