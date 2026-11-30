@@ -39,6 +39,9 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("compass"), tab: "maths" },
   // OH46 : calculatrice.
   { item: action("calculator"), tab: "maths" },
+  // OH47 : Polygone et Géoplan (chapitre 6, lot B).
+  { item: tool("polygon"), tab: "maths" },
+  { item: action("geoboard"), tab: "maths" },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

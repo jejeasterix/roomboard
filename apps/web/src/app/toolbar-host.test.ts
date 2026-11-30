@@ -150,6 +150,14 @@ describe("ToolbarHost local", () => {
     host.runAction("settings"); host.runAction("profiles");
     expect(vi.mocked(t.toggle).mock.calls.map((c) => c[0])).toEqual(["settings", "profiles"]);
   });
+  it("OH47 : runAction(\"geoboard\") appelle targets.geoboard ; hôte partiel : sans effet", () => {
+    const { host, t } = setup();
+    const geoboard = vi.fn();
+    const full = { ...t, geoboard } as HostTargets;
+    createLocalToolbarHost(full, () => BUILTIN_PROFILES[0]!).runAction("geoboard");
+    expect(geoboard).toHaveBeenCalledTimes(1);
+    expect(() => host.runAction("geoboard")).not.toThrow();
+  });
   it("action inconnue → rien", () => {
     const { host, t } = setup();
     expect(() => host.runAction("toString")).not.toThrow();

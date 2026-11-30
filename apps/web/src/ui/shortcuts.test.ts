@@ -3,7 +3,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -25,7 +25,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "ephemeral-pen": ["doc", "P"], "present-next": ["doc", "→"], "present-prev": ["doc", "←"], "present-bar": ["doc", "Tab"], "present-exit": ["doc", "Échap"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
-  "tool-trace-num": ["tool", "trace"],
+  "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"],
   superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"],
@@ -280,5 +280,27 @@ describe("OH15 : gestes du hasard", () => {
     expect(new Set(CHANCE_GESTURES.map((g) => g.id)).size).toBe(14);
     expect(CHANCE_GESTURES.every((g) => g.id.startsWith("chance-") && g.touch !== "" && g.keys !== "")).toBe(true);
     expect(SHORTCUTS.some((s) => s.id.startsWith("chance-"))).toBe(false);
+  });
+});
+
+describe("OH47 : aide de la géométrie", () => {
+  it("OH47 SHORTCUTS : Polygone · F, groupe Outils, lu par toolKey", () => {
+    expect(SHORTCUTS.find((x) => x.id === "tool-polygon")).toEqual({ id: "tool-polygon", group: "Outils", label: "Polygone", keys: "F" });
+    expect(toolKey(press("F"))).toBe("polygon");
+  });
+  it("OH47 MATHS_GESTURES : neuf lignes de la géométrie après la calculatrice, ids uniques, chacune avec geste et touche non vides", () => {
+    const ids = ["polygon", "polygon-sides", "polygon-edit", "turn-angle", "angles", "rotation-center", "keep-original", "geoboard", "elastic"];
+    const from = MATHS_GESTURES.findIndex((g) => g.id === "calculator-keys") + 1;
+    const rows = MATHS_GESTURES.slice(from);
+    expect(rows.map((g) => g.id)).toEqual(ids);
+    expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
+    expect(rows.every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
+  });
+  it("OH47 MATHS_GESTURES : l'élastique se touche clou par clou, segment oblique compris, et le glisser suit les lignes de points", () => {
+    const g = MATHS_GESTURES.find((x) => x.id === "elastic")!;
+    expect(g.touch).toContain("clou par clou");
+    expect(g.touch).toContain("oblique");
+    expect(g.touch).toContain("glisser");
+    expect(g.touch).toContain("lignes de points");
   });
 });

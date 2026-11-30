@@ -6,24 +6,25 @@
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
-import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
-import { mirrorPlan, type ArrangeHow, type MirrorAxis } from "../core/arrange";
+import { mirrorPlan, planRotateAbout, splitCellGuests, type ArrangeHow, type ArrangeMember, type MirrorAxis } from "../core/arrange";
+import { cornersOf, vertexAngles, type AngleMark } from "./tools/angles";
 import { hasAxisLines, mirrorMembers } from "./tools/mirror";
 import { stepTarget, wholeUnits } from "../app/layer-list";
 import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, objectKey, orderKey, pageKey, scrollKey, tableKey, type KeyLike, type LinkDir } from "./input/keys";
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
-import { isBoxShape, isSegment } from "../core/shapes";
+import { applyMatrix, isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
-import { linkedCopy } from "./tools/line-points";
+import { linkedCopy, worldPoints } from "./tools/line-points";
 import { mergeOverlays, overlayKey, overlayKeepOut, EMPTY_OVERLAY, type EditOverlay, type ElementBadges, type ScreenRect } from "./render/overlay";
 import { MIN_DOT_PX, MIN_GRID_PX } from "./render/grid-paint";
 import type { FormatAction, FormatState } from "./rich-edit";
@@ -35,9 +36,12 @@ import type { TextStyle, TextTool } from "./tools/text";
 import type { TableAction, TableCellState } from "./table-geom";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
+import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
+import { traceStyleOf } from "./elastic";
+import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -77,6 +81,10 @@ export interface EngineState {
   readonly fillColor?: string | null;
   /** Tolérance du pot sur une image (C6b, B10), entier de 0 à 100 ; facultative comme fillColor (le moteur la publie). */
   readonly fillTolerance?: number;
+  /** OH47 (#9) : côtés et sorte de triangle du Polygone ; facultatif comme fillColor (le moteur le publie). */
+  readonly polygon?: PolygonOpts;
+  /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
+  readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
    *  le publie toujours. */
   readonly itemStyle?: ItemStyle;
@@ -106,6 +114,18 @@ export interface EngineState {
   readonly selectionHidden?: boolean;
   /** OG73 (D23) : mode Axe ouvert. */
   readonly mirroring?: boolean;
+  /** OH47 (#19) : un élément choisi a des sommets (bouton « Angles » permis). */
+  readonly angleable?: boolean;
+  /** OH47 (#19) : tous les éléments choisis qui ont des sommets ont leurs angles montrés (au moins un) : bouton pressé. */
+  readonly anglesShown?: boolean;
+  /** OH47 (#20) : un centre de rotation est posé sur la page montrée. */
+  readonly centerPosed?: boolean;
+  /** OH47 (#20) : centre posé sur la page montrée (unités de page), ou null. */
+  readonly center?: { readonly x: number; readonly y: number } | null;
+  /** OH47 (#22) : mode centre ouvert. */
+  readonly centering?: boolean;
+  /** OH47 (#27) : « Garder la figure de départ » allumé. */
+  readonly keepOriginal?: boolean;
 }
 
 /** OH45 (DA-2) : étape hors document (pose, déplacement, réglage d'un instrument) ; `page` : la page où elle a lieu. */
@@ -150,6 +170,8 @@ export interface ToolFactories {
   laser?(ctx: ToolContext): GestureTool;
   /** OG71 : outil Tracé sur grille (style courant des formes, D7) ; absent : outil inerte. */
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
+  /** OH47 (DA-2) : outil Polygone ; absent : outil inerte. */
+  polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -379,6 +401,17 @@ export interface Engine {
   setDragCopy(on: boolean): boolean;
   /** OG73 (D23) : ouvre le mode Axe (fermé) ou le ferme (ouvert) ; faux si rien n'a changé. */
   mirrorSelection(): boolean;
+  /** OH47 (#19) : montre les angles des éléments choisis qui ont des sommets, ou les masque s'ils sont tous montrés ;
+   *  état de session (ni enregistré, ni annulable) ; faux si aucun élément choisi n'a de sommets. */
+  toggleAngles(): boolean;
+  /** OH47 (#18, #19) : angles aux sommets montrés sur la page montrée, dans l'ordre de la pile. */
+  angleMarks(): readonly AngleMark[];
+  /** OH47 (#22) : ouvre le mode centre (fermé) ou le ferme (ouvert) ; faux si rien n'a changé. */
+  centerMode(): boolean;
+  /** OH47 : « Retirer le centre » ; faux sans centre posé. */
+  removeCenter(): boolean;
+  /** OH47 (#27) : interrupteur « Garder la figure de départ » (état de session, éteint au départ). */
+  setKeepOriginal(on: boolean): void;
   /** OG73 (D26) : « Cacher » (opacité 0) ou « Montrer » (100, champ retiré) sur la sélection, une étape ; faux sans sélection. */
   setSelectionHidden(hidden: boolean): boolean;
   /** OG23 : Aligner, Répartir, Retourner, Tourner la sélection (groupes entiers) ; vrai si le document a changé. */
@@ -416,6 +449,10 @@ export interface Engine {
   setFillColor(color: string | null): void;
   /** Tolérance du pot (C6b, B10) : arrondie, bornée à 0-100 ; non finie : ignorée. */
   setFillTolerance(t: number): void;
+  /** OH47 (#9) : options du Polygone ; côtés bornés de 3 à 12 (`clampSides`). */
+  setPolygon(o: PolygonOpts): void;
+  /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
+  setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
   tableAction(a: TableAction): void;
   /** DS1 : réglage de la case active de l'outil Tableau (plage, sinon zone). */
@@ -476,6 +513,10 @@ function inertTrace(): TraceTool {
   return { ...inertTool(), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} };
 }
 
+function inertPolygon(): PolygonTool {
+  return { ...inertTool(), key: () => false };
+}
+
 function inertPoint(): PointTool {
   return { ...inertTool(), key: () => false, showCursor() {} };
 }
@@ -532,6 +573,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const itemListeners = new Set<(s: ItemStyle) => void>();
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
+  let polygon: PolygonOpts = DEFAULT_POLYGON;
+  let elastic: string | null = null;
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
   const fading = createFadingInk();
@@ -684,21 +727,41 @@ export function createEngine(deps: EngineDeps): Engine {
     const to = sel.length === 0 ? null : stepTarget(doc, pageId, sel, dir);
     return to !== null && restack(selectedBlock(), to);
   }
-  /** OG23 : aligne, répartit, retourne ou tourne la sélection (groupes entiers), une étape. */
+  /** OH47 (#27) : « Garder la figure de départ », état de session, éteint au départ. */
+  let keepOriginal = false;
+  /** OH47 (#19) : éléments aux angles montrés, état de session (ni enregistré, ni annulable) ; un élément supprimé en sort. */
+  const angleIds = new Set<string>();
+  /** OH47 (#19) : retire les éléments disparus (au `prune` de la sélection) : une annulation ne rend pas leurs angles. */
+  const pruneAngles = (): void => {
+    for (const id of [...angleIds]) if (doc.element(id) === null) angleIds.delete(id);
+  };
+  /** OG23 : aligne, répartit, retourne ou tourne la sélection (groupes entiers), une étape.
+   *  OH47 (#26) : avec un centre posé, `rotate-cw` / `rotate-ccw` tournent autour de lui (`rotateAbout`, ±90°), pas d'`Arrange` ;
+   *  bulle de l'angle après une rotation. Les autres dispositions ne changent pas. */
   function arrange(how: ArrangeHow): boolean {
     const ids = selectedBlock();
     if (ids.length === 0) return false;
+    const turn = how === "rotate-cw" ? 90 : how === "rotate-ccw" ? -90 : null;
+    const c = turn === null ? null : centerOf();
     const version = doc.version();
-    run({ type: "Arrange", ids, how });
-    return doc.version() !== version;
+    if (turn !== null && c !== null) rotateAbout(ids, turn, c, keepOriginal);
+    else run({ type: "Arrange", ids, how });
+    const changed = doc.version() !== version;
+    if (turn !== null && changed) selectTool.showAngle?.();
+    return changed;
   }
-  /** OG33 (lot 2b, choix 6) : tourne la sélection de `deg` degrés (sens horaire à l'écran) ; une `Rotate`, une étape. */
+  /** OG33 (lot 2b, choix 6) : tourne la sélection de `deg` degrés (sens horaire à l'écran) ; une `Rotate`, une étape.
+   *  OH47 (#26) : avec un centre posé, autour de lui (`rotateAbout`), jamais de `Rotate` ; bulle de l'angle ensuite (#16). */
   function rotateSelection(deg: number): boolean {
     const ids = selectedBlock();
     if (ids.length === 0) return false;
+    const c = centerOf();
     const version = doc.version();
-    run({ type: "Rotate", ids, angle: deg });
-    return doc.version() !== version;
+    if (c !== null) rotateAbout(ids, deg, c, keepOriginal);
+    else run({ type: "Rotate", ids, angle: deg });
+    const changed = doc.version() !== version;
+    if (changed) selectTool.showAngle?.();
+    return changed;
   }
   /** OG23 : déplace la sélection de (dx, dy) unités de scène, quel que soit le zoom ; une `Transform`, une étape. */
   function nudge(dx: number, dy: number): boolean {
@@ -794,6 +857,8 @@ export function createEngine(deps: EngineDeps): Engine {
       textFormat: tool === "text" ? textTool.formatState() : tool === "table" ? tableTool.formatState() : null,
       fillColor,
       fillTolerance,
+      polygon,
+      elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
       picking: pickDone !== null,
@@ -808,7 +873,27 @@ export function createEngine(deps: EngineDeps): Engine {
       hideable: sel.length > 0 && sel.every((id) => !UNHIDEABLE.has(doc.element(id)?.kind ?? "")),
       selectionHidden: sel.length > 0 && sel.every((id) => opacityOf((doc.element(id) as { look?: Parameters<typeof opacityOf>[0] } | null)?.look) === 0),
       mirroring: selectTool.mirroring?.() === true,
+      ...angleState(sel),
+      ...centerState(),
+      keepOriginal,
     };
+  }
+  /** OH47 (#19) : bouton « Angles » permis et pressé. */
+  function angleState(sel: readonly string[]): { angleable: boolean; anglesShown: boolean } {
+    const ids = cornered(sel);
+    return { angleable: ids.length > 0, anglesShown: ids.length > 0 && ids.every((id) => angleIds.has(id)) };
+  }
+  /** OH47 (#19) : éléments de `ids` qui ont des sommets (`cornersOf`). */
+  function cornered(ids: readonly string[]): string[] {
+    return ids.filter((id) => {
+      const v = doc.element(id);
+      return v !== null && cornersOf(v) !== null;
+    });
+  }
+  /** OH47 (#20, #22) : centre posé sur la page montrée et mode centre. */
+  function centerState(): { centerPosed: boolean; center: { x: number; y: number } | null; centering: boolean } {
+    const c = centerOf();
+    return { centerPosed: c !== null, center: c === null ? null : { x: c[0], y: c[1] }, centering: selectTool.centering?.() === true };
   }
 
   /** T18 : élément de l'éditeur de lien, s'il est encore l'unique sélection. */
@@ -973,6 +1058,7 @@ export function createEngine(deps: EngineDeps): Engine {
         followPages(before, showAppeared);
         selectTool.prune();
         tableTool.prune();
+        pruneAngles();
         requestScene();
       }
       error = e instanceof Error ? e.message : String(e);
@@ -986,6 +1072,7 @@ export function createEngine(deps: EngineDeps): Engine {
     followPages(before, showAppeared);
     selectTool.prune();
     tableTool.prune();
+    pruneAngles();
     requestScene();
     emit();
     return change;
@@ -1165,6 +1252,7 @@ export function createEngine(deps: EngineDeps): Engine {
     followPages(before, true);
     selectTool.prune();
     tableTool.prune();
+    pruneAngles();
     if (restore) {
       const present = new Set(doc.elementIds(pageId));
       if (restore.every((id) => present.has(id))) selectTool.setSelection(restore);
@@ -1173,32 +1261,95 @@ export function createEngine(deps: EngineDeps): Engine {
     emit();
   }
 
-  /** OG73 (D22) : copie miroir, une étape, sans Rust. Les copies de l'extrait sont neuves et dans l'ordre de pile :
-   *  appariées par rang aux originaux rangés par `elementIds`, chacune avec sa matrice de `mirrorPlan` (D21 : un texte,
-   *  un tableau, un média ne prennent que la place).
+  /** OH47 (#20) : centre posé sur la page montrée (outil Sélection), ou null. */
+  const centerOf = (): readonly [number, number] | null => {
+    const c = selectTool.center?.() ?? null;
+    return c !== null && c.page === pageId ? [c.x, c.y] : null;
+  };
+  /** OH47 (#25, T21) : membres tournés ; un élément logé dans la case d'un tableau choisi avec lui sort des membres : il
+   *  suit son tableau (emport du cœur), il ne bouge pas deux fois et reste dans sa case. */
+  const turnMembers = (members: readonly ArrangeMember[]): ArrangeMember[] =>
+    splitCellGuests(members, (id) => doc.element(id)?.cell?.[0] ?? null).members;
+
+  /** C1 : la `Transform` matrice bouge les lignes `lines` sans les membres « place » (texte, tableau, média, 3D), qui ont la
+   *  leur : le cœur retire alors toute liaison d'une ligne vers eux (rupture, linear.rs `follow` ; fake-core idem). Pour
+   *  chaque ligne liée à un élément de `moved` hors de `lines`, une `SetLinePoints` (lue sur `src` avant toute écriture)
+   *  rend ses points transformés par `full` et ses liaisons vers `moved` ; posée entre la `Transform` matrice et celles des
+   *  membres « place », la ligne, alors immobile, garde ses deux liaisons et suit sa cible (même règle) : le résultat
+   *  d'`Arrange`, où tout bouge d'une commande. Une liaison vers un élément hors de `moved` reste retirée, comme là. */
+  const relinkLines = (src: Pick<CoreDocument, "element">, lines: readonly string[], full: Matrix, moved: ReadonlySet<string>): Command[] => {
+    const inLines = new Set(lines);
+    const kept = (b: LineBinding | undefined): LineBinding | null => (b !== undefined && moved.has(b.id) ? { id: b.id, fx: b.fx, fy: b.fy } : null);
+    const cut = (b: LineBinding | undefined): boolean => b !== undefined && moved.has(b.id) && !inLines.has(b.id);
+    return lines.flatMap((id): Command[] => {
+      const v = src.element(id);
+      if (v?.kind !== "shape" || !isSegment(v.shape.shape) || (!cut(v.shape.start) && !cut(v.shape.end))) return [];
+      const points = worldPoints(v).flatMap(([x, y]) => applyMatrix(full, x, y));
+      return [{ type: "SetLinePoints", id, points, start: kept(v.shape.start), end: kept(v.shape.end) }];
+    });
+  };
+
+  /** OH47 (DA-3, #25) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape, sans commande
+   *  nouvelle du cœur ni `Rotate` (qui tourne autour des boîtes). Membres « matrix » (trait, forme, image) : une seule
+   *  `Transform` à la matrice pleine (un seul suivi des liaisons, comme `Arrange`, T21) ; membres « place » (texte, tableau,
+   *  média, objet 3D) : une `Transform` de translation chacun, après (patron de `reflect`, OH71) ; le tout par `runAll`, un
+   *  lot. `keep` : copie tournée par `copyTransformed`, l'original reste. */
+  function rotateAbout(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean {
+    const order = doc.elementIds(pageId).filter((id) => ids.includes(id));
+    if (order.length === 0) return false;
+    const planOf = (m: readonly ArrangeMember[]): Array<readonly [string, Matrix]> => planRotateAbout([{ members: turnMembers(m) }], deg, c[0], c[1]);
+    const members = mirrorMembers(doc, order);
+    const plan = planOf(members);
+    if (plan.length === 0) return false;
+    if (keep) return copyTransformed(order, planOf);
+    const version = doc.version();
+    runAll(planCommands(doc, members, plan, new Set(order), (id) => id));
+    return doc.version() !== version;
+  }
+
+  /** OH47 : commandes d'un plan, lues sur `src` (`idOf` : id visé pour chaque membre). Membres « matrix » : une seule
+   *  `Transform` à la matrice pleine, puis les liaisons rétablies (C1, `relinkLines`, lues avant la `Transform`) ; membres
+   *  « place » : une `Transform` chacun, après. Partagé par `rotateAbout` (sur le document) et `copyTransformed` (sur l'extrait). */
+  function planCommands(src: Pick<CoreDocument, "element">, members: readonly ArrangeMember[], plan: ReadonlyArray<readonly [string, Matrix]>, moved: ReadonlySet<string>, idOf: (id: string) => string): Command[] {
+    const whole = new Set(members.filter((m) => m.reach === "matrix").map((m) => m.id));
+    const full = plan.find(([id]) => whole.has(id))?.[1];
+    const cmds: Command[] = [];
+    if (full !== undefined) {
+      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => idOf(id));
+      cmds.push({ type: "Transform", ids: together, matrix: full }, ...relinkLines(src, together, full, moved));
+    }
+    for (const [id, matrix] of plan) if (!whole.has(id)) cmds.push({ type: "Transform", ids: [idOf(id)], matrix });
+    return cmds;
+  }
+
+  /** OG73 (D22), OH47 (#27) : copie transformée, une étape, sans Rust. Les copies de l'extrait sont neuves et dans l'ordre
+   *  de pile : appariées par rang aux originaux rangés par `elementIds`, chacune avec sa matrice de `planOf` (D21 : un
+   *  texte, un tableau, un média ne prennent que la place).
    *  T21 : les membres « matrix » partagent la même matrice et passent par une seule `Transform`, comme `Arrange` du cœur
    *  (arrange.rs, un seul `linear::follow`) : une `Transform` par copie suivrait les liaisons à chaque commande, et une
-   *  flèche liée bougée seule y perd ses liaisons ou se reflète deux fois. Les membres « place » gardent la leur. */
-  function reflect(ids: readonly string[], axis: MirrorAxis): boolean {
+   *  flèche liée bougée seule y perd ses liaisons ou se transforme deux fois. Les membres « place » gardent la leur. */
+  function copyTransformed(ids: readonly string[], planOf: (members: readonly ArrangeMember[]) => Array<readonly [string, Matrix]>): boolean {
     const order = doc.elementIds(pageId).filter((id) => ids.includes(id));
     if (order.length === 0) return false;
     const members = mirrorMembers(doc, order);
-    const plan = mirrorPlan([{ members }], axis);
-    const whole = new Set(members.filter((m) => m.reach === "matrix").map((m) => m.id));
+    const plan = planOf(members);
     const fragment = doc.extract(pageId, order);
     try {
       const copies = fragment.elementIds(fragment.pageIds()[0] ?? "");
       if (copies.length !== order.length) return false;
       const copyOf = new Map(order.map((id, k) => [id, copies[k] ?? ""]));
-      const full = plan.find(([id]) => whole.has(id))?.[1];
-      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => copyOf.get(id) ?? "");
-      if (full !== undefined) fragment.apply({ type: "Transform", ids: together, matrix: full });
-      for (const [id, matrix] of plan) if (!whole.has(id)) fragment.apply({ type: "Transform", ids: [copyOf.get(id) ?? ""], matrix });
+      // C1 : la copie d'une flèche liée à la copie d'un texte garde sa liaison.
+      for (const cmd of planCommands(fragment, members, plan, new Set(copies), (id) => copyOf.get(id) ?? "")) fragment.apply(cmd);
       const change = engine.insertFragment(fragment, 0, 0);
       return change !== null && change.ids.length > 0;
     } finally {
       fragment.free();
     }
+  }
+
+  /** OG73 (D22) : copie miroir, une étape (`copyTransformed` au plan `mirrorPlan`). */
+  function reflect(ids: readonly string[], axis: MirrorAxis): boolean {
+    return copyTransformed(ids, (members) => mirrorPlan([{ members }], axis));
   }
 
   const ctx: ToolContext = {
@@ -1216,11 +1367,15 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     duplicate: (ids, dx, dy, strip) => engine.duplicate(ids, dx, dy, strip),
     reflect,
+    rotateAbout,
+    keepOriginal: () => keepOriginal,
     ctrl: () => ctrlHeld,
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
     editPoints: (id) => void enterLineEdit(id),
     now: () => deps.frames.now(),
+    // OH47 : centre de la vue en unités de page (repli : curseur de départ des outils au clavier).
+    viewCenter: () => (viewW > 0 && viewH > 0 ? screenToWorld(camera, viewW / 2, viewH / 2) : screenToWorld(camera, CURSOR_HOME_PX[0], CURSOR_HOME_PX[1])),
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.
@@ -1240,9 +1395,10 @@ export function createEngine(deps: EngineDeps): Engine {
   const fadingCtx: ToolContext = { ...ctx, fading };
   const penCtx: ToolContext = deps.ephemeralInk === true ? fadingCtx : ctx;
   const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
-  const traceTool: TraceTool = deps.tools.trace?.(ctx, () => item) ?? inertTrace();
+  const traceTool: TraceTool = deps.tools.trace?.(ctx, () => traceStyleOf(item, elastic)) ?? inertTrace();
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
+  const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -1275,6 +1431,7 @@ export function createEngine(deps: EngineDeps): Engine {
     laser: deps.tools.laser?.(fadingCtx) ?? inertTool(),
     trace: traceTool,
     point: pointTool,
+    polygon: polygonTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
@@ -1754,6 +1911,46 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
       return changed;
     },
+    toggleAngles() {
+      const ids = cornered(selectTool.selection());
+      if (ids.length === 0) return false;
+      const all = ids.every((id) => angleIds.has(id));
+      for (const id of ids) {
+        if (all) angleIds.delete(id);
+        else angleIds.add(id);
+      }
+      emit();
+      return true;
+    },
+    angleMarks() {
+      const out: AngleMark[] = [];
+      for (const id of doc.elementIds(pageId)) {
+        if (!angleIds.has(id)) continue;
+        const v = doc.element(id);
+        const pts = v === null ? null : cornersOf(v);
+        if (pts !== null) for (const a of vertexAngles(pts)) out.push({ ...a, id });
+      }
+      return out;
+    },
+    centerMode() {
+      const open = selectTool.centering?.() === true;
+      const changed = selectTool.centerMode?.(!open) === true;
+      requestScene();
+      emit();
+      return changed;
+    },
+    removeCenter() {
+      if (centerOf() === null) return false;
+      selectTool.setCenter?.(null);
+      selectTool.centerMode?.(false);
+      requestScene();
+      emit();
+      return true;
+    },
+    setKeepOriginal(on) {
+      keepOriginal = on;
+      emit();
+    },
     setSelectionHidden(hidden) {
       const ids = selectedBlock();
       if (ids.length === 0) return false;
@@ -1831,8 +2028,23 @@ export function createEngine(deps: EngineDeps): Engine {
       if (tool === "fill" && fillTool.key(e)) return true;
       // OG73 (D35) : flèches, Entrée, Maj+Entrée et Échap du Point, avant l'espace de déplacement.
       if (tool === "point" && pointTool.key(e)) return true;
+      // OH47 (#11) : − et + du Polygone, puis Entrée (outil), avant l'espace de déplacement.
+      if (tool === "polygon") {
+        const d = polygonSidesKey(e);
+        if (d !== null) {
+          engine.setPolygon(stepSides(polygon, d));
+          return true;
+        }
+        if (polygonTool.key(e)) return true;
+      }
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
+      // OH47 (#22) : flèches, Entrée et Échap du mode centre, au même rang.
+      if (tool === "select" && selectTool.centering?.() === true && selectTool.centerKey?.(e) === true) {
+        requestScene();
+        emit();
+        return true;
+      }
       if (isPanKey(e)) {
         spaceHeld = true;
         return true;
@@ -2180,6 +2392,14 @@ export function createEngine(deps: EngineDeps): Engine {
     setFillColor(c) {
       if (c !== null && (typeof c !== "string" || !validColor(c))) return;
       fillColor = c;
+      emit();
+    },
+    setPolygon(o) {
+      polygon = { sides: clampSides(o.sides), triangle: o.triangle };
+      emit();
+    },
+    setElastic(c) {
+      elastic = c;
       emit();
     },
     setFillTolerance(t) {

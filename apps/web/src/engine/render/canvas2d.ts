@@ -31,6 +31,29 @@ import { TRACE_RING_COLOR, paintTrace } from "./trace-paint";
 const ORIGIN_RING_PX = 12;
 const ORIGIN_FILL = "rgba(255, 255, 255, 0.6)";
 const ORIGIN_ACTIVE_FILL = "rgba(96, 68, 235, 0.25)";
+/** OG73 (D34) ; OH47 (#23) : anneau de `ORIGIN_RING_PX` px écran (cible de 48 px), plein pendant le glisser ; `cross` :
+ *  croix du centre de rotation, demi-longueur la moitié du rayon. `px` : un pixel d'écran en unités de scène. */
+function paintRingHandle(ctx: CanvasRenderingContext2D, x: number, y: number, active: boolean, cross: boolean, px: number): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(x, y, ORIGIN_RING_PX * px, 0, Math.PI * 2);
+  ctx.fillStyle = active ? ORIGIN_ACTIVE_FILL : ORIGIN_FILL;
+  ctx.fill();
+  ctx.strokeStyle = TRACE_RING_COLOR;
+  ctx.lineWidth = 2 * px;
+  ctx.stroke();
+  if (cross) {
+    const r = (ORIGIN_RING_PX / 2) * px;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y);
+    ctx.lineTo(x + r, y);
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x, y + r);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 import { copyBadgeBox, linkBadgeBox, paintCopyBadge, paintLinkBadge, paintMoveHandle, paintRotateHandle } from "./link-badge";
 import { moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import type { BackdropPainter, BackdropState, EraserPreview, GridPreview, ImagePreview, LiveLayer, LiveStrokeView, PageView, Renderer, SceneSource } from "./renderer";
@@ -1010,20 +1033,8 @@ export class Canvas2DRenderer implements Renderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (o.origin) {
-      // OG73 (D34) : poignée d'origine du Repère, anneau de 24 px écran (cible de 48 px) ; pleine pendant le glisser.
-      const { x, y, active } = o.origin;
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(x, y, ORIGIN_RING_PX * px, 0, Math.PI * 2);
-      ctx.fillStyle = active ? ORIGIN_ACTIVE_FILL : ORIGIN_FILL;
-      ctx.fill();
-      ctx.strokeStyle = TRACE_RING_COLOR;
-      ctx.lineWidth = 2 * px;
-      ctx.stroke();
-      ctx.restore();
-    }
+    if (o.origin) paintRingHandle(ctx, o.origin.x, o.origin.y, o.origin.active, false, px);
+    if (o.center) paintRingHandle(ctx, o.center.x, o.center.y, o.center.active, true, px);
   }
 
   /** OG12 : surlignage de la cible d'accroche (contour à 2 px écran, quatre ancres de 8 px), poignées de points

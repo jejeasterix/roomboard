@@ -618,6 +618,17 @@ describe("calculatorKey (OH46)", () => {
   });
 });
 
+describe("OH47 touche F", () => {
+  it("OH47 toolKey : F (et f) → polygon, seule ; J Q U C N inchangées", () => {
+    expect(toolKey(k("F"))).toBe("polygon");
+    expect(toolKey(k("f"))).toBe("polygon");
+    expect(toolKey(k("F", { shiftKey: true }))).toBeNull();
+    expect(toolKey(k("f", { altKey: true }))).toBeNull();
+    expect(instrumentKey(k("J"))).toBe("ruler");
+    expect(calculatorKey(k("N"))).toBe(true);
+  });
+});
+
 describe("coverKey (OH13, #20, #21)", () => {
   const kk = (o: Partial<KeyLike>): KeyLike => ({ key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
   it("OH13 Alt+R, Alt+P, Alt+L lus par code (⌥ donne un signe sous macOS)", () => {

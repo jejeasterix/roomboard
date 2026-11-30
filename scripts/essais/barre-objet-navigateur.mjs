@@ -165,9 +165,11 @@ try {
     // Sous la rangée du haut (îlots à y 16-72) ; « + » et poignées ne laissent pas 52 px au-dessus : barre dessous.
     await clickItem(page, "rect");
     // Hors du panneau d'options (x 80-364, y 80-812), qui couvre la scène à l'outil Rectangle : un tracé dessous ne crée rien.
-    await h.drag([[420, 100], [560, 190]]);
+    // OH47 : la barre d'un rectangle porte aussi « Angles » et « Centre de rotation » (308 px) ; centrée sur un rectangle à
+    // x 420-560, elle butait sur le panneau d'options et ne suivait plus un pas : rectangle posé 60 px plus à droite.
+    await h.drag([[480, 100], [620, 190]]);
     await clickItem(page, "select");
-    await marquee(page, [590, 220], [390, 84]); // rectangle vide : on le prend par un cadre, pas par son intérieur
+    await marquee(page, [650, 220], [450, 84]); // rectangle vide : on le prend par un cadre, pas par son intérieur
     await waitAttr(page, "data-selection", "1");
     const bar = await h.barBox();
     const f = await h.frameBox();

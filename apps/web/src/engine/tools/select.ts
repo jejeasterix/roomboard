@@ -11,12 +11,13 @@
  * personnalisation-3 (DA3) : glisser vers une case par `cell-drop.ts`, 4 points d'appel.
  */
 import type { Bounds, LinkDir, Matrix, ShapeElement, ElementView } from "../../core/api";
-import { mirrorPlan, planRotate, reachOfKind, rotationOf, type ArrangeMember } from "../../core/arrange";
+import { mirrorPlan, planRotate, planRotateAbout, reachOfKind, rotationMatrix, rotationOf, splitCellGuests, type ArrangeMember } from "../../core/arrange";
 import { elbowedOf } from "../../core/look";
 import { IDENTITY_MATRIX, isBoxShape, isClosedShape, isSegment } from "../../core/shapes";
+import { normDeg } from "../../instruments/model";
 import { screenToWorld, worldToScreen } from "../camera";
 import { editAction, enterAction, nudgeKey } from "../input/keys";
-import type { TraceHud } from "../../ui/trace-hud";
+import { BUBBLE_GAP_PX, BUBBLE_GAP_TOUCH_PX, type TraceHud } from "../../ui/trace-hud";
 import { AXIS_MESSAGE, AXIS_REACH_PX, AXIS_REACH_TOUCH_PX, axisLinesOf, hasAxisLines, mirrorMembers, nearestAxis, stepAxis, type Axis, type AxisLines } from "./mirror";
 import type { Dir } from "./grid-walk";
 import type { CloseReason } from "../input/gesture";
@@ -43,16 +44,28 @@ import {
 import { REFUSED, type CellDrop } from "./cell-drop";
 import { expandToGroups, keepWholeGroups, viewsOf, type GroupedView } from "../groups";
 import { cellContent, cellLook, tableAt } from "../table-geom";
-import type { LivePart, SelectionTool, ToolContext } from "./tool";
-import { magnetOn, magnetResize } from "./magnet";
+import type { LivePart, RotationCenter, SelectionTool, ToolContext } from "./tool";
+import { magnetOn, magnetPoint, magnetResize } from "./magnet";
 import { HOLD_MS, HOLD_SLOP } from "./table";
+import { createNodeCursor, type NodeCursor } from "./node-cursor";
+import { CENTER_MENU_PX, type CellMenu } from "../../ui/cell-menu";
 
 export const SELECT_TOL_PX = 6;
 export const DRAG_THRESHOLD_PX = 2;
 /** Toucher qui révèle un ombrage (F10, HB-24) : seuil propre, le glisser de 2 px est trop petit au doigt. */
 export const REVEAL_TAP_PX = 8;
+/** OH47 (#21) : entrée du menu de l'appui long sur une partie vide de la page. */
+export const CENTER_LABEL = "Centre de rotation";
+/** OH47 (#21, #23) : entrée du menu de l'appui long sur la marque du centre. */
+export const REMOVE_CENTER_LABEL = "Retirer le centre";
+/** OH47 (#23) : portée de la marque, px d'écran (cible de 48 px). */
+export const CENTER_GRAB_PX = 24;
+/** OH47 (#16, H2-3) : bulle d'une rotation au clavier, cachée 1,5 s après la dernière touche. */
+export const BUBBLE_KEY_MS = 1500;
+/** OH47 (#14) : angle total arrondi au degré, ramené à 0-359° (jamais « −30° » ni « 360° »). */
+const turnText = (deg: number): string => `${normDeg(Math.round(deg))}°`;
 
-type Mode = "move" | "copy" | "resize" | "band" | "none" | "tap-shade" | "line-end" | "line-mid" | "link" | "rotate";
+type Mode = "move" | "copy" | "resize" | "band" | "none" | "tap-shade" | "line-end" | "line-mid" | "link" | "rotate" | "center";
 
 /** Cellule ombrée retenue au `begin` (F10), révélée au `close` si le pointeur n'a pas glissé. */
 interface Reveal {
@@ -88,9 +101,15 @@ interface Drag {
   readonly pivot?: readonly [number, number];
   readonly angle0?: number;
   readonly members?: readonly ArrangeMember[];
+  /** OH47 (#24, #26) : rotation autour du centre posé (`pivot`) : aperçu `planRotateAbout`, écrit `rotateAbout` ; `members`
+   *  sans les éléments logés dans la case d'un tableau choisi, `guests` : [élément, tableau] (lus au `begin`, D28). */
+  readonly about?: boolean;
+  readonly guests?: ReadonlyArray<readonly [string, string]>;
   /** OG73 (L2) : minuteur de l'appui long qui arme la copie (doigt, stylet) ; `armed` : copie armée. */
   hold?: ReturnType<typeof setTimeout> | null;
   armed?: boolean;
+  /** OH47 (#23) : glisser de la marque du centre : écart (monde) entre la marque et le point d'appui. */
+  grab?: readonly [number, number];
   readonly t: number;
   readonly sx: number;
   readonly sy: number;
@@ -154,9 +173,25 @@ interface Mirror {
 /** OG73 (D23) : lignes candidates lues autour de la sélection, à cette distance (px d'écran). */
 const AXIS_SPAN_PX = 2000;
 
-export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud): SelectionTool {
+export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud, menu?: CellMenu): SelectionTool {
   let selection: string[] = [];
   let mirror: Mirror | null = null;
+  // OH47 (#20, DA-4) : le centre de rotation vit dans l'outil, comme l'axe du Symétrique : jamais au document ni annulable.
+  let center: RotationCenter | null = null;
+  /** OH47 (#22) : curseur-nœud du mode centre (partagé avec le Tracé et le Point) ; null : mode fermé. */
+  let cursor: NodeCursor | null = null;
+  const shownCenter = (): RotationCenter | null => (center !== null && center.page === ctx.page() ? center : null);
+  const exitCenter = (): void => {
+    if (cursor === null) return;
+    cursor.hide();
+    cursor = null;
+    ctx.requestFrame?.();
+  };
+  /** Centre posé au point visé par le curseur-nœud. */
+  const centerAtCursor = (nc: NodeCursor): void => {
+    const p = nc.at();
+    if (p !== null) center = { page: ctx.page(), x: p[0], y: p[1] };
+  };
   const exitMirror = (): void => {
     if (mirror === null) return;
     mirror = null;
@@ -174,6 +209,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     const rect = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
     const lines = axisLinesOf(grid, rect);
     if (lines.v.length === 0 && lines.h.length === 0) return false;
+    exitCenter();
     mirror = { lines, box, rect, axis: null, plan: null, pointerId: null };
     hud?.show({ at: null, canFinish: false, canRemove: false, label: { text: AXIS_MESSAGE, at: worldToScreen(cam, (box.x0 + box.x1) / 2, box.y0) } });
     ctx.requestFrame?.();
@@ -272,6 +308,30 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   /** Angle du glisser de rotation ; Maj (ou second doigt tardif, porté par `shift`) : pas de 15° absolu (choix 5). */
   const turnOf = (d: Drag): number =>
     d.pivot === undefined ? 0 : rotateAngle(d.pivot[0], d.pivot[1], d.x0, d.y0, d.x, d.y, ctx.shift?.() === true, d.angle0 ?? 0);
+  /** OH47 (#24) : angle du glisser autour du centre posé, ramené à [−180, 180] : `rotateAngle` rend la différence brute de
+   *  deux `atan2` (]−360, 360[), qui franchit la coupure ±180° quand le centre est loin de la poignée (90° rendu −270°).
+   *  Aperçu et écrit lisent cette même valeur ; sans centre, `turnOf` tel quel (rotation d'aujourd'hui). */
+  const angleOf = (d: Drag): number => {
+    const a = moved(d) ? turnOf(d) : 0;
+    return d.about === true ? a - 360 * Math.round(a / 360) : a;
+  };
+  /** OH47 (#16) : minuteur de la bulle du clavier (`showAngle`), un seul, remis à chaque appel. */
+  let bubbleTimer: ReturnType<typeof setTimeout> | null = null;
+  const stopBubbleTimer = (): boolean => {
+    if (bubbleTimer === null) return false;
+    clearTimeout(bubbleTimer);
+    bubbleTimer = null;
+    return true;
+  };
+  /** OH47 (#14, #15) : bulle de l'angle total (élément seul : son angle + celui du glisser) au-dessus du doigt ; aucune
+   *  lecture du document (D28). */
+  const showTurn = (d: Drag): void => {
+    if (hud === undefined) return;
+    stopBubbleTimer();
+    const text = turnText((d.angle0 ?? 0) + angleOf(d));
+    const gap = d.touch === true ? BUBBLE_GAP_TOUCH_PX : BUBBLE_GAP_PX;
+    hud.show({ at: null, canFinish: false, canRemove: false, label: null, bubble: { text, at: worldToScreen(ctx.camera(), d.x, d.y), gap } });
+  };
 
   /** Vues de la page montrée (C3, Z2), lues au geste, jamais gardées. */
   const pageViews = (): GroupedView[] => viewsOf(ctx.doc, ctx.doc.elementIds(ctx.page()));
@@ -302,7 +362,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     return IDENTITY_MATRIX;
   };
 
-  const startDrag = (pointerId: number, mode: Mode, x: number, y: number, extra: { handle?: HandleId; base?: Bounds; reveal?: Reveal; hit?: PointHit; link?: LinkDir; bound?: boolean; target?: string | null; touch?: boolean; pivot?: readonly [number, number]; angle0?: number; members?: readonly ArrangeMember[] } = {}): void => {
+  const startDrag = (pointerId: number, mode: Mode, x: number, y: number, extra: { handle?: HandleId; base?: Bounds; reveal?: Reveal; hit?: PointHit; link?: LinkDir; bound?: boolean; target?: string | null; touch?: boolean; pivot?: readonly [number, number]; angle0?: number; members?: readonly ArrangeMember[]; about?: boolean; guests?: ReadonlyArray<readonly [string, string]> } = {}): void => {
     drag = {
       pointerId,
       mode,
@@ -324,6 +384,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       ...(extra.pivot ? { pivot: extra.pivot } : {}),
       ...(extra.angle0 !== undefined ? { angle0: extra.angle0 } : {}),
       ...(extra.members ? { members: extra.members } : {}),
+      ...(extra.about === true ? { about: true } : {}),
+      ...(extra.guests ? { guests: extra.guests } : {}),
       t: first?.t ?? 0,
       sx: first?.x ?? 0,
       sy: first?.y ?? 0,
@@ -346,6 +408,104 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     const k = h.table.cols[h.cell.col];
     if (r === undefined || k === undefined) return null;
     return cellContent(h.table, r.id, k.id).shade === null ? null : { id, row: r.id, col: k.id, open: cellLook(h.table, r.id, k.id).open };
+  };
+
+  /** Aperçu de l'outil sans la marque du centre. */
+  const liveBase = (): LivePart => {
+    const mm = mirror;
+    if (mm !== null) {
+      // OG73 : cadre de la sélection, fantômes miroir, original peint, ligne de l'axe sur le rectangle des lignes.
+      const a = mm.axis;
+      const axis: readonly [number, number, number, number] | null =
+        a === null ? null : a.dir === "v" ? [a.x, mm.rect.y0, a.x, mm.rect.y1] : [mm.rect.x0, a.y, mm.rect.x1, a.y];
+      const overlay: EditOverlay = { ...EMPTY_OVERLAY, ghosts: mirrorGhosts(mm), frame: mm.box, ...(axis !== null ? { axis } : {}) };
+      return { strokes: [], erasers: [], hidden: NONE, overlay };
+    }
+    const d = drag;
+    if (d && d.mode === "band") {
+      return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
+    }
+    if (selection.length === 0) return { strokes: [], erasers: [], hidden: NONE };
+    const bounds = selectionState().bounds;
+    const zoom = ctx.camera().zoom;
+    const v = oneOf(d);
+    if (isLine(v)) {
+      // n° 39 : ligne seule : un point à chaque bout, un milieu ; aucun cadre à 8 poignées.
+      if (d && (d.mode === "line-end" || d.mode === "line-mid") && moved(d) && d.hit) {
+        const next = draggedLine(v, d);
+        const p = next.pts;
+        const a = p[0]!;
+        const z = p[p.length - 1]!;
+        const inner = p.slice(1, -1).flat();
+        const preview: ShapePreview = {
+          shape: v.shape.shape, x0: a[0], y0: a[1], x1: z[0], y1: z[1], style: v.style, fill: null,
+          ...(v.look ? { look: v.look } : {}),
+          ...(inner.length > 0 ? { points: inner } : {}),
+        };
+        const overlay: EditOverlay = { ...EMPTY_OVERLAY, shapes: [preview], points: pointHandles(p, [], zoom, false), bind: next.hint };
+        return { strokes: [], erasers: [], hidden: new Set([v.id]), overlay };
+      }
+      // OG23 (T11) : une ligne `dragCopy` glissée laisse l'original peint, seul le fantôme suit (comme les autres genres).
+      const m = d && (d.mode === "move" || d.mode === "copy") ? matrixOf(d) : IDENTITY_MATRIX;
+      const dragging = !isIdentity(m);
+      const armed = d?.armed === true;
+      const { pts, mids } = endHandles(v);
+      const overlay: EditOverlay = {
+        ...EMPTY_OVERLAY,
+        ghosts: dragging || armed ? [{ id: v.id, matrix: m }] : [],
+        ...(dragging || armed ? {} : { points: pointHandles(pts, [], zoom, mids) }),
+        ...(armed ? { copyBadges: [...selection] } : {}),
+        target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
+      };
+      return { strokes: [], erasers: [], hidden: dragging && d?.mode !== "copy" ? new Set(selection) : NONE, overlay };
+    }
+    // OG33 : un fantôme par membre, selon le plan du cœur (`planRotate`) : un texte glisse sans tourner, comme écrit.
+    // OH47 (#24, #27) : centre posé : le plan est `planRotateAbout` (celui que `rotateAbout` écrit), jamais `planRotate`,
+    // qui tourne autour du centre des boîtes ; un invité d'une case suit la matrice de son tableau ; « garder » : rien de
+    // masqué, l'original reste peint et le fantôme montre la copie (comme le glisser d'une copie).
+    if (d && d.mode === "rotate" && d.pivot && d.members) {
+      const angle = angleOf(d);
+      const units = [{ members: d.members }];
+      const about = d.about === true;
+      const plan = about ? planRotateAbout(units, angle, d.pivot[0], d.pivot[1]) : planRotate(units, angle);
+      const of = new Map(plan);
+      const guests: GhostView[] = about
+        ? (d.guests ?? []).flatMap(([id, table]) => {
+            const matrix = of.get(table);
+            return matrix === undefined ? [] : [{ id, matrix }];
+          })
+        : [];
+      const ghosts: GhostView[] = [...plan.map(([id, matrix]) => ({ id, matrix })), ...guests];
+      const full = about ? (plan.length > 0 ? rotationMatrix(d.pivot[0], d.pivot[1], angle) : null) : rotationOf(units, angle);
+      const turning = ghosts.length > 0;
+      const keep = about && ctx.keepOriginal?.() === true;
+      const overlay: EditOverlay = {
+        ...EMPTY_OVERLAY,
+        ghosts,
+        frame: bounds === null ? null : turning && full !== null ? transformBounds(full, bounds) : bounds,
+        handles: !turning,
+        ...(turning ? {} : { rotate: true }),
+      };
+      return { strokes: [], erasers: [], hidden: turning && !keep ? new Set(ghosts.map((g) => g.id)) : NONE, overlay };
+    }
+    const m = d && (d.mode === "move" || d.mode === "copy" || d.mode === "resize") ? matrixOf(d) : IDENTITY_MATRIX;
+    const dragging = !isIdentity(m);
+    const copying = dragging && d?.mode === "copy";
+    const armed = d?.armed === true;
+    const overlay: EditOverlay = {
+      ...EMPTY_OVERLAY,
+      ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
+      frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
+      handles: !dragging && !armed,
+      move: !dragging && !armed && selectionState().dragCopy,
+      ...(armed ? { copyBadges: [...selection] } : {}),
+      target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
+      ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
+      ...(d === null && selectionState().rotate ? { rotate: true } : {}),
+      ...(selectionState().turned ? { noResize: true } : {}),
+    };
+    // Copie : l'original reste peint (rien de masqué), seul le fantôme suit le doigt.
+    return { strokes: [], erasers: [], hidden: dragging && !copying ? new Set(selection) : NONE, overlay };
   };
 
   return {
@@ -393,16 +553,47 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       }
       // OG33 (lot 2b) : poignée de rotation (choix 4) ; Maj ou doigt tardif : pas de 15° (choix 5).
       if (frame && !isLine(v) && selectionState().rotate && hitRotateHandle(frame, x, y, zoom, pointerTypeOf(s))) {
-        const members = rotateMembers();
+        // OH47 (#26) : centre posé sur la page montrée : pivot = le centre ; l'invité d'une case sort des membres (#25).
+        const c = shownCenter();
+        // C1 : centre posé : les membres de `rotateAbout` (`mirrorMembers`, un remplissage y tourne) ; sinon ceux du `Rotate`
+        // du cœur (`rotateMembers`, boîtes d'accroche). L'aperçu fait le calcul de l'écrit.
+        const members = c !== null ? mirrorMembers(ctx.doc, selection) : rotateMembers();
+        const split = c === null ? null : splitCellGuests(members, (id) => ctx.doc.element(id)?.cell?.[0] ?? null);
         startDrag(pointerId, "rotate", x, y, {
-          pivot: pivotOf(members) ?? [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2],
+          pivot: c !== null ? [c.x, c.y] : (pivotOf(members) ?? [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2]),
           angle0: v === null ? 0 : matrixAngle(v.transform),
-          members,
+          members: split?.members ?? members,
+          ...(split !== null ? { about: true, guests: split.guests } : {}),
+          touch: (ctx.pointerType?.() ?? pointerTypeOf(s)) === "touch",
         });
         return;
       }
       if (frame && selectionState().dragCopy && hitMoveHandle(frame, x, y, zoom, pointerTypeOf(s))) {
         startDrag(pointerId, "move", x, y);
+        return;
+      }
+      // OH47 (#23) : la marque du centre se glisse au doigt, mode centre ou non ; appui long sur elle : « Retirer le centre ».
+      const c = shownCenter();
+      if (c !== null && Math.hypot(c.x - x, c.y - y) * zoom < CENTER_GRAB_PX) {
+        startDrag(pointerId, "center", x, y);
+        const d = drag as Drag | null;
+        if (d === null) return;
+        d.grab = [c.x - x, c.y - y];
+        if (menu !== undefined && (ctx.pointerType?.() ?? pointerTypeOf(s)) !== "mouse") {
+          d.hold = setTimeout(() => {
+            d.hold = null;
+            if (drag !== d || d.mode !== "center" || Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= HOLD_SLOP) return;
+            d.mode = "none";
+            const remove = (): void => {
+              center = null;
+              exitCenter();
+              ctx.stateChanged?.();
+              ctx.requestFrame?.();
+            };
+            menu.open(d.sx, d.sy, [{ id: "remove-center", label: REMOVE_CENTER_LABEL, run: remove }], { size: CENTER_MENU_PX });
+            ctx.requestFrame?.();
+          }, HOLD_MS);
+        }
         return;
       }
       const hit = ctx.doc.hitTest(ctx.page(), x, y, SELECT_TOL_PX / zoom);
@@ -438,8 +629,29 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         }
         return;
       }
+      // OH47 (#21) : le vidage reste immédiat (bande et toucher bref d'aujourd'hui) ; l'appui long rend la sélection d'avant.
+      const before = [...selection];
       if (!shift) selection = [];
       startDrag(pointerId, "band", x, y);
+      const d = drag as Drag | null;
+      if (!shift && d !== null && menu !== undefined && (ctx.pointerType?.() ?? pointerTypeOf(s)) !== "mouse") {
+        d.hold = setTimeout(() => {
+          d.hold = null;
+          if (drag !== d || d.mode !== "band" || Math.hypot(d.x - d.x0, d.y - d.y0) * d.zoom >= HOLD_SLOP) return;
+          d.mode = "none";
+          selection = before;
+          const page = ctx.page();
+          const p = magnetPoint(ctx, page, d.x0, d.y0);
+          const place = (): void => {
+            center = { page, x: p[0], y: p[1] };
+            ctx.stateChanged?.();
+            ctx.requestFrame?.();
+          };
+          menu.open(d.sx, d.sy, [{ id: "rotation-center", label: CENTER_LABEL, run: place }], { size: CENTER_MENU_PX });
+          ctx.stateChanged?.();
+          ctx.requestFrame?.();
+        }, HOLD_MS);
+      }
     },
     extend(pointerId, samples) {
       const s = samples[samples.length - 1];
@@ -452,6 +664,19 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       drag.x = x;
       drag.y = y;
       if (drag.hold && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= HOLD_SLOP) stopHold(drag);
+      // OH47 (#14 à #16) : la bulle de l'angle suit le doigt ; rien en mode Axe.
+      if (drag.mode === "rotate") {
+        if (mirror === null) showTurn(drag);
+        return;
+      }
+      if (drag.mode === "center") {
+        const [gx, gy] = drag.grab ?? [0, 0];
+        const page = ctx.page();
+        const [cx, cy] = magnetPoint(ctx, page, x + gx, y + gy);
+        center = { page, x: cx, y: cy };
+        ctx.requestFrame?.();
+        return;
+      }
       // F10 : au-delà de 8 px écran, le toucher devient un déplacement depuis le point d'appui.
       if (drag.mode === "tap-shade" && Math.hypot(x - drag.x0, y - drag.y0) * drag.zoom >= REVEAL_TAP_PX) {
         const id = drag.reveal?.id;
@@ -476,6 +701,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (!d || d.pointerId !== pointerId) return;
       stopHold(d);
       drag = null;
+      // OH47 (#16) : la bulle de la poignée disparaît au lâcher, quelle que soit la raison.
+      if (d.mode === "rotate") hud?.hide();
       if (how !== "end") return;
       if (!moved(d)) {
         // Un relâché sans mouvement sur une poignée de la ligne sélectionnée compte comme un toucher sur la ligne.
@@ -521,11 +748,21 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (d.mode === "band") {
         const ids = keepWholeGroups(ctx.doc.idsInRect(ctx.page(), norm(d.x0, d.y0, d.x, d.y)), pageViews());
         selection = d.shift ? union(selection, ids) : ids;
+        // OH47 (#22) : le mode centre suppose une sélection.
+        if (selection.length === 0) exitCenter();
+        return;
+      }
+      if (d.mode === "center") {
+        // OH47 (#23) : la marque n'est jamais écrite (DA-4) ; l'état se republie.
+        ctx.stateChanged?.();
         return;
       }
       if (d.mode === "rotate") {
-        const angle = moved(d) ? turnOf(d) : 0;
-        if (Math.abs(angle) > 1e-9) ctx.run({ type: "Rotate", ids: [...selection], angle });
+        const angle = angleOf(d);
+        if (Math.abs(angle) <= 1e-9) return;
+        // OH47 (#24, #26, #27) : centre posé : une seule écriture, par le moteur (une étape) ; jamais de `Rotate` en plus.
+        if (d.about === true && d.pivot !== undefined) ctx.rotateAbout?.([...selection], angle, d.pivot, ctx.keepOriginal?.() === true);
+        else ctx.run({ type: "Rotate", ids: [...selection], angle });
         return;
       }
       if (d.mode === "none" || selection.length === 0) return;
@@ -543,93 +780,18 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       ctx.run(placed ?? { type: "Transform", ids: [...selection], matrix: m });
     },
     live(): LivePart {
-      const mm = mirror;
-      if (mm !== null) {
-        // OG73 : cadre de la sélection, fantômes miroir, original peint, ligne de l'axe sur le rectangle des lignes.
-        const a = mm.axis;
-        const axis: readonly [number, number, number, number] | null =
-          a === null ? null : a.dir === "v" ? [a.x, mm.rect.y0, a.x, mm.rect.y1] : [mm.rect.x0, a.y, mm.rect.x1, a.y];
-        const overlay: EditOverlay = { ...EMPTY_OVERLAY, ghosts: mirrorGhosts(mm), frame: mm.box, ...(axis !== null ? { axis } : {}) };
-        return { strokes: [], erasers: [], hidden: NONE, overlay };
-      }
-      const d = drag;
-      if (d && d.mode === "band") {
-        return { strokes: [], erasers: [], hidden: NONE, overlay: { ...EMPTY_OVERLAY, band: norm(d.x0, d.y0, d.x, d.y) } };
-      }
-      if (selection.length === 0) return { strokes: [], erasers: [], hidden: NONE };
-      const bounds = selectionState().bounds;
-      const zoom = ctx.camera().zoom;
-      const v = oneOf(d);
-      if (isLine(v)) {
-        // n° 39 : ligne seule : un point à chaque bout, un milieu ; aucun cadre à 8 poignées.
-        if (d && (d.mode === "line-end" || d.mode === "line-mid") && moved(d) && d.hit) {
-          const next = draggedLine(v, d);
-          const p = next.pts;
-          const a = p[0]!;
-          const z = p[p.length - 1]!;
-          const inner = p.slice(1, -1).flat();
-          const preview: ShapePreview = {
-            shape: v.shape.shape, x0: a[0], y0: a[1], x1: z[0], y1: z[1], style: v.style, fill: null,
-            ...(v.look ? { look: v.look } : {}),
-            ...(inner.length > 0 ? { points: inner } : {}),
-          };
-          const overlay: EditOverlay = { ...EMPTY_OVERLAY, shapes: [preview], points: pointHandles(p, [], zoom, false), bind: next.hint };
-          return { strokes: [], erasers: [], hidden: new Set([v.id]), overlay };
-        }
-        // OG23 (T11) : une ligne `dragCopy` glissée laisse l'original peint, seul le fantôme suit (comme les autres genres).
-        const m = d && (d.mode === "move" || d.mode === "copy") ? matrixOf(d) : IDENTITY_MATRIX;
-        const dragging = !isIdentity(m);
-        const armed = d?.armed === true;
-        const { pts, mids } = endHandles(v);
-        const overlay: EditOverlay = {
-          ...EMPTY_OVERLAY,
-          ghosts: dragging || armed ? [{ id: v.id, matrix: m }] : [],
-          ...(dragging || armed ? {} : { points: pointHandles(pts, [], zoom, mids) }),
-          ...(armed ? { copyBadges: [...selection] } : {}),
-          target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
-        };
-        return { strokes: [], erasers: [], hidden: dragging && d?.mode !== "copy" ? new Set(selection) : NONE, overlay };
-      }
-      // OG33 : un fantôme par membre, selon le plan du cœur (`planRotate`) : un texte glisse sans tourner, comme écrit.
-      if (d && d.mode === "rotate" && d.pivot && d.members) {
-        const angle = moved(d) ? turnOf(d) : 0;
-        const units = [{ members: d.members }];
-        const ghosts = planRotate(units, angle).map(([id, matrix]) => ({ id, matrix }));
-        const full = rotationOf(units, angle);
-        const turning = ghosts.length > 0;
-        const overlay: EditOverlay = {
-          ...EMPTY_OVERLAY,
-          ghosts,
-          frame: bounds === null ? null : turning && full !== null ? transformBounds(full, bounds) : bounds,
-          handles: !turning,
-          ...(turning ? {} : { rotate: true }),
-        };
-        return { strokes: [], erasers: [], hidden: turning ? new Set(ghosts.map((g) => g.id)) : NONE, overlay };
-      }
-      const m = d && (d.mode === "move" || d.mode === "copy" || d.mode === "resize") ? matrixOf(d) : IDENTITY_MATRIX;
-      const dragging = !isIdentity(m);
-      const copying = dragging && d?.mode === "copy";
-      const armed = d?.armed === true;
-      const overlay: EditOverlay = {
-        ...EMPTY_OVERLAY,
-        ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
-        frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
-        handles: !dragging && !armed,
-        move: !dragging && !armed && selectionState().dragCopy,
-        ...(armed ? { copyBadges: [...selection] } : {}),
-        target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
-        ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
-        ...(d === null && selectionState().rotate ? { rotate: true } : {}),
-        ...(selectionState().turned ? { noResize: true } : {}),
-      };
-      // Copie : l'original reste peint (rien de masqué), seul le fantôme suit le doigt.
-      return { strokes: [], erasers: [], hidden: dragging && !copying ? new Set(selection) : NONE, overlay };
+      const part = liveBase();
+      const c = shownCenter();
+      if (c === null) return part;
+      // OH47 (#23) : marque du centre au calque d'édition, sur la page montrée ; active en mode centre ou glissée.
+      return { ...part, overlay: { ...(part.overlay ?? EMPTY_OVERLAY), center: { x: c.x, y: c.y, active: cursor !== null || drag?.mode === "center" } } };
     },
     active: () => drag !== null || (mirror?.pointerId ?? null) !== null,
     selection: () => selection,
     setSelection(ids) {
       if (mirror !== null && (ids.length !== selection.length || ids.some((id, k) => id !== selection[k]))) exitMirror();
       selection = [...ids];
+      if (selection.length === 0) exitCenter();
     },
     mirrorMode(on) {
       if (!on) {
@@ -640,6 +802,77 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       return mirror !== null || openMirror();
     },
     mirroring: () => mirror !== null,
+    center: shownCenter,
+    setCenter(c) {
+      center = c;
+      ctx.requestFrame?.();
+    },
+    centerMode(on) {
+      if (!on) {
+        if (cursor === null) return false;
+        exitCenter();
+        return true;
+      }
+      if (cursor !== null) return true;
+      if (selection.length === 0) return false;
+      // OH47 (#22) : la marque repart de sa dernière place, sinon du centre de la sélection.
+      const shown = shownCenter();
+      const box = shown === null ? ctx.doc.bounds(selection) : null;
+      const from: readonly [number, number] | null = shown !== null ? [shown.x, shown.y] : box !== null ? [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2] : null;
+      if (from === null) return false;
+      exitMirror();
+      const nc = createNodeCursor(ctx, () => ctx.requestFrame?.());
+      cursor = nc;
+      nc.show([from[0], from[1]]);
+      centerAtCursor(nc);
+      return true;
+    },
+    centering: () => cursor !== null,
+    showAngle() {
+      // OH47 (#16) : rotation au clavier : angle de l'élément (le premier de portée « matrice », à défaut le premier)
+      // au-dessus du cadre ; cachée BUBBLE_KEY_MS après le dernier appel. Rien en mode Axe ni sans sélection.
+      if (mirror !== null || hud === undefined || selection.length === 0) return;
+      const b = ctx.doc.bounds(selection);
+      if (b === null) return;
+      const views = selection.map((id) => ctx.doc.element(id)).filter((e): e is ElementView => e !== null);
+      const v = views.find((e) => reachOfKind(e.kind) === "matrix") ?? views[0];
+      if (v === undefined) return;
+      const at = worldToScreen(ctx.camera(), (b.x0 + b.x1) / 2, b.y0);
+      hud.show({ at: null, canFinish: false, canRemove: false, label: null, bubble: { text: turnText(matrixAngle(v.transform)), at, gap: BUBBLE_GAP_PX } });
+      stopBubbleTimer();
+      bubbleTimer = setTimeout(() => {
+        bubbleTimer = null;
+        // Le mode Axe, ouvert entre-temps, a remplacé la bulle par son message : il le garde.
+        if (mirror === null) hud.hide();
+      }, BUBBLE_KEY_MS);
+    },
+    centerKey(e) {
+      const nc = cursor;
+      if (nc === null) return false;
+      const nudge = nudgeKey(e);
+      if (nudge !== null) {
+        // Même table que le Point (point.ts:121-123) : une case de la grille aimantée, FREE_STEP sans.
+        const dir: Dir = nudge.dx < 0 ? "left" : nudge.dx > 0 ? "right" : nudge.dy < 0 ? "up" : "down";
+        nc.move(dir, Math.abs(nudge.dx) + Math.abs(nudge.dy));
+        centerAtCursor(nc);
+        ctx.requestFrame?.();
+        return true;
+      }
+      if (enterAction(e)) {
+        // Entrée tenue ne relance rien par répétition (relecture OH71).
+        if (e.repeat === true) return true;
+        exitCenter();
+        ctx.stateChanged?.();
+        return true;
+      }
+      if (editAction(e) === "escape") {
+        center = null;
+        exitCenter();
+        ctx.stateChanged?.();
+        return true;
+      }
+      return false;
+    },
     mirrorKey(e) {
       const m = mirror;
       if (m === null) return false;
@@ -670,9 +903,15 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       const kept = selection.filter((id) => present.has(id));
       if (kept.length !== selection.length) exitMirror();
       selection = kept;
+      if (selection.length === 0) exitCenter();
     },
-    leave() {
+    leave(reason) {
+      // OH47 (#16) : l'outil quitté emporte sa bulle (le HUD peut servir à un autre outil).
+      if (stopBubbleTimer() || drag?.mode === "rotate") hud?.hide();
       exitMirror();
+      // OH47 (#20, S4) : le centre suit l'outil quitté, pas la page quittée.
+      exitCenter();
+      if (reason === "page") center = null;
       if (drag) stopHold(drag);
       selection = [];
       drag = null;

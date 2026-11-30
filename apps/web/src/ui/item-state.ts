@@ -52,6 +52,12 @@ export interface ToolbarView {
   readonly hideable?: boolean;
   readonly selectionHidden?: boolean;
   readonly mirroring?: boolean;
+  /** OH47 (#2, #19, #22, #27) : un élément choisi a des sommets ; ses angles sont montrés ; un centre est posé ; mode centre ouvert ; « Garder la figure de départ » allumé. */
+  readonly angleable?: boolean;
+  readonly anglesShown?: boolean;
+  readonly centerPosed?: boolean;
+  readonly centering?: boolean;
+  readonly keepOriginal?: boolean;
   /** C6b (B10) : tolérance du pot sur une image, 0 à 100 ; absente : 5 (défaut du moteur). */
   readonly fillTolerance?: number;
   /** C11a (P6, P8, P15) : absent (tests, coque sans annotation) : tableau. */

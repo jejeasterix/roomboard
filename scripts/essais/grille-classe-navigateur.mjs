@@ -451,7 +451,7 @@ async function s4(ctx0) {
   check((await page.locator(".rb-bar [data-selection-action]").count()) === 0, `S4 ${tag} : avec une sélection, la rangée Sélection de la barre d'outils n'a aucun bouton (la barre d'objet les porte)`);
   const avantAxe = await barButtons(page);
   lire(key("S4.barre"), avantAxe.map((r) => r.id).join(" "));
-  check(avantAxe.map((r) => r.id).join(" ") === "duplicate copy mirror hide delete more", `S4 ${tag} : barre d'objet d'un dessin sur la grille : Dupliquer, Copier, Symétrique, Cacher, Supprimer, « … » (${avantAxe.map((r) => r.id).join(" ")})`);
+  check(avantAxe.map((r) => r.id).join(" ") === "duplicate copy mirror hide angles rotation-center delete more", `S4 ${tag} : barre d'objet d'un dessin sur la grille : Dupliquer, Copier, Symétrique, Cacher, Angles et Centre de rotation (OH47), Supprimer, « … » (${avantAxe.map((r) => r.id).join(" ")})`);
   const mb = avantAxe.find((r) => r.id === "mirror");
   check(mb !== undefined && mb.cible >= 43.5, `S4 ${tag} : la cible du bouton Symétrique fait au moins 44 px, celle de la barre (${Math.round(mb?.w ?? 0)} px, cible ${Math.round(mb?.cible ?? 0)} px)`);
   await tapButton(page, MIRROR);
@@ -461,7 +461,7 @@ async function s4(ctx0) {
   const barre = await barButtons(page);
   const dehors = barre.filter((r) => r.x < -0.5 || r.y < -0.5 || r.x + r.w > vue.width + 0.5 || r.y + r.h > vue.height + 0.5).map((r) => `${r.id} ${Math.round(r.x)}+${Math.round(r.w)}/${vue.width}`);
   const petits = barre.filter((r) => r.cible < 43.5).map((r) => r.id);
-  check(barre.length === 6 && dehors.length === 0, `S4 ${tag} : les 6 boutons de la barre d'objet sont entiers dans la fenêtre en mode Axe${dehors.length > 0 ? ` (dehors : ${dehors.join(", ")})` : ` (${barre.length})`}`);
+  check(barre.length === 8 && dehors.length === 0, `S4 ${tag} : les 8 boutons de la barre d'objet (Angles et Centre de rotation d'OH47 compris) sont entiers dans la fenêtre en mode Axe${dehors.length > 0 ? ` (dehors : ${dehors.join(", ")})` : ` (${barre.length})`}`);
   check(petits.length === 0, `S4 ${tag} : chaque bouton de la barre d'objet a une cible d'au moins 44 px${petits.length > 0 ? ` (trop petits : ${petits.join(", ")})` : ""}`);
   const boxes = await islandBoxes(page);
   check(clashes(boxes).length === 0, `S4 ${tag} : aucun recouvrement des îlots en mode Axe${clashes(boxes).length > 0 ? ` (${clashes(boxes).join(", ")})` : ""}`);

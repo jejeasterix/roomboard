@@ -2,7 +2,7 @@
 // `crates/roomboard-core/tests/arrange.rs`, joués sur des unités nues.
 import { describe, expect, it } from "vitest";
 import type { Bounds } from "./api";
-import { ARRANGE_HOWS, arrangeUnknown, isArrangeHow, planArrange, mirrorPlan, planRotate, reachOfKind, rotationMatrix, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
+import { ARRANGE_HOWS, arrangeUnknown, isArrangeHow, planArrange, mirrorPlan, planRotate, planRotateAbout, splitCellGuests, reachOfKind, rotationMatrix, rotationOf, type ArrangeUnit, type Reach } from "./arrange";
 
 const box = (x0: number, y0: number, x1: number, y1: number): Bounds => ({ x0, y0, x1, y1 });
 const one = (id: string, b: Bounds, reach: Reach = "matrix"): ArrangeUnit => ({ members: [{ id, reach, bounds: b }] });
@@ -101,5 +101,27 @@ describe("mirrorPlan (OG73)", () => {
   it("OG73 : mirrorPlan horizontal ; axe par le centre d'un texte : rien pour lui", () => {
     expect(mirrorPlan([one("r", box(0, 0, 40, 20))], { dir: "h", y: 50 })).toEqual([["r", [1, 0, 0, -1, 0, 100]]]);
     expect(mirrorPlan([one("t", box(10, 0, 30, 10), "place")], { dir: "v", x: 20 })).toEqual([]);
+  });
+});
+
+describe("OH47 rotation autour d'un point (DA-3, #24, #25)", () => {
+  it("OH47 planRotateAbout : 90° autour de (200, 0) : matrice pleine aux membres matrix, translation du centre aux membres place", () => {
+    const units: ArrangeUnit[] = [one("a", box(0, 0, 100, 50)), one("t", box(0, 0, 20, 20), "place")];
+    const plan = planRotateAbout(units, 90, 200, 0);
+    expect(plan).toEqual([["a", [0, 1, -1, 0, 200, -200]], ["t", [1, 0, 0, 1, 180, -200]]]);
+    expect(plan[0]![1]).toEqual(rotationMatrix(200, 0, 90));
+  });
+  it("OH47 planRotateAbout : angle nul modulo 360 : rien ; un membre place centré sur le point ne bouge pas", () => {
+    expect(planRotateAbout([one("a", box(0, 0, 10, 10))], 0, 5, 5)).toEqual([]);
+    expect(planRotateAbout([one("a", box(0, 0, 10, 10))], -360, 5, 5)).toEqual([]);
+    expect(planRotateAbout([one("t", box(0, 0, 10, 10), "place")], 90, 5, 5)).toEqual([]);
+  });
+  it("OH47 splitCellGuests : l'élément logé dans un tableau choisi avec lui en sort ; logé ailleurs ou seul, il reste", () => {
+    const t = { id: "t", reach: "place" as const, bounds: box(0, 0, 100, 100) };
+    const r = { id: "r", reach: "matrix" as const, bounds: box(10, 10, 20, 20) };
+    const s = { id: "s", reach: "matrix" as const, bounds: box(30, 30, 40, 40) };
+    const tableOf = (id: string): string | null => (id === "r" ? "t" : id === "s" ? "autre" : null);
+    expect(splitCellGuests([t, r, s], tableOf)).toEqual({ members: [t, s], guests: [["r", "t"]] });
+    expect(splitCellGuests([r], tableOf)).toEqual({ members: [r], guests: [] });
   });
 });

@@ -60,6 +60,13 @@ describe("HelpPanel", () => {
     ] as const) for (const part of [label, touch, keys]) expect(text(id), id).toContain(part);
     expect(document.querySelector("[data-shortcut-id='calculator'] kbd")!.textContent).toBe("N");
   });
+  it("OH47 Aide : le groupe Maths montre Polygone, Angles, Centre de rotation, Géoplan, Élastique", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const text = (id: string) => document.querySelector(`[data-group='Maths'] [data-gesture-id='${id}']`)!.textContent!;
+    for (const [id, label] of [["polygon", "Polygone"], ["angles", "Angles"], ["rotation-center", "Centre de rotation"], ["geoboard", "Géoplan"], ["elastic", "Élastique"]] as const) expect(text(id), id).toContain(label);
+    expect(text("polygon")).toContain("F");
+    expect(document.querySelector("[data-shortcut-id='tool-polygon'] kbd")!.textContent).toBe("F");
+  });
   it("OH14 (#30) : section « Minuteur, chronomètre et horloge » : une ligne par geste, doigt puis clavier", () => {
     render(() => <HelpPanel close={() => undefined} />);
     const group = document.querySelector("[data-group='Le temps']")!;
