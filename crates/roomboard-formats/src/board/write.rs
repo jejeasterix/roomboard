@@ -339,6 +339,7 @@ impl Out {
                 width,
                 fill,
                 points,
+                gradient: _,
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);

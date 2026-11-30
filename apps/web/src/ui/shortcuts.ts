@@ -284,3 +284,9 @@ export function toolShortcut(tool: string | undefined): { readonly text: string;
   const digit = shortcutText(`tool-${tool}-num`, false);
   return digit === null ? { text: letter, aria: letter } : { text: `${letter} ou ${digit}`, aria: `${letter} ${digit}` };
 }
+
+/** OI60 : la poignée de largeur de la barre des pages (bord intérieur de l'îlot). */
+export const SIDE_BAR_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "side-width-drag", label: "Régler la largeur de la barre des pages", touch: "Glisser la poignée, sur le bord de la barre", keys: "Tab jusqu'à la poignée, puis ← → (Maj : grand pas)" },
+  { id: "side-width-reset", label: "Remettre la largeur d'origine", touch: "Double appui, ou double clic, sur la poignée", keys: "Début" },
+]);
