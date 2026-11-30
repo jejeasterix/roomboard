@@ -467,3 +467,5 @@ Mesure `~/.cache/tmp/oh68-mesure/wasm.sh` (module principal après `wasm-opt -Oz
   un tableau vide que `StylePatch::validate` refuse, aucun chemin d'erreur neuf).
 - Cumul T4 + T5 contre `main` 7e8fd6c8 : 4 938 o (plan : 4 000 o ; T4 seul 3 688 o, la vue appelle `read_gradient`, `valid_gradient`, `ser_flat`). Le seuil d'arrêt du brief (marge ≥ 40 960 o) tient. Conséquence tranchée par l'orchestrateur : coupe 2 de D34, le détourage ne passe pas par le cœur (T12 retirée), il est appliqué aux pixels côté TS.
 - Écart avec T2 (1 518 204 o) : mesuré sur `main` 537dee06, avant la fusion d'OG92 (PR 131) ; 7e8fd6c8 l'inclut.
+
+- T20 (tête `93cdd299`, après fusion de `main`, `wasm.sh` : `wasm-bindgen --remove-name-section` puis `wasm-opt -Oz`) : principal 1 537 725 o (+19 521 o contre T2, 1 518 204 o ; marge 35 139 o), formats 2 953 188 o (module de l'application construite, plafond 3 Mio). Marge du principal 35 139 o ≥ `MARGE_MIN_PRINCIPAL` (32 768 o) : 2 371 o au-dessus de l'alerte, sous les 40 960 o de l'ancien seuil d'arrêt du plan (remplacé par la décision du canal du 30/11).

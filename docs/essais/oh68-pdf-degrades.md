@@ -40,6 +40,44 @@ Neuf PDF sur neuf mesurés (`OH68 SSIM : OK` pour chacun, un `timeout 300` par f
 
 Date : 2026-11-30. **La méthode change à partir d'ici** : la fenêtre de capture passe de 1400×1500 à 1400×2400, la page portrait est prise en entier, et `compare()` (via `checkRatio`, `scripts/essais/ssim.mjs`) refuse de comparer deux images dont le rapport hauteur/largeur diffère de plus de 1 % au lieu de les étirer en silence. Ici `avant` = application de la base `4f597187` (`~/.cache/tmp/oh68-dist-avant`), `après` = tête (`apps/web/dist` reconstruit par `vite build`). Un `timeout 300` par fichier, charge (`/proc/loadavg`, 1 min) 4,1 à 5,8 selon le fichier.
 
+### Mesure finale (T20, tête `93cdd299`, `vite build` frais)
+
+Neuf PDF, un `timeout 300` par fichier, charge (`/proc/loadavg`, 1 min) 4,0 à 4,5. Verdict du script : `OK` pour six fichiers, `ÉCHEC` sur la seule perte pour trois (explications sous le tableau). **Aucun SSIM après n'est sous le SSIM avant**, ni par page ni en moyenne par fichier. Écarts de temps : bruit de charge (le temps de pose `après` pose plus d'éléments dessinés).
+
+| fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |
+|---|---|---|---|---|---|---|---|---|---|
+| oh68-corpus/degrades.pdf | 1 | 0.8864 | 0.9944 | 0.3541 | 0.0019 | 2 → 3 | — | 17 → 21 | 21 → 28 |
+| oh68-corpus/degrades.pdf | 2 | 0.9018 | 0.9999 | 0.0000 | 0.0109 | 1 → 1 | — | 4 → 5 | 1 → 28 |
+| oh68-corpus/degrades.pdf | 3 | 0.9854 | 0.9999 | 0.0000 | 0.0000 | 1 → 1 | — | 12 → 59 | 15 → 2 |
+| oh68-corpus/degrades.pdf | 4 | 0.9724 | 0.9724 | 1.0000 | 1.0000 | 0 → 0 | — | 1503 → 1503 | 0 → 0 |
+| oh68-corpus/degrades.pdf | moyenne | 0.9365 | 0.9917 | 0.3385 | 0.2532 | | | | |
+| lo/diapo-fond-degrade.pdf | 1 | 0.9644 | 0.9924 | 0.0043 | 0.0000 | 268 → 4 | — | 55 → 120 | 98 → 161 |
+| lo/diapo-fond-degrade.pdf | moyenne | 0.9644 | 0.9924 | 0.0043 | 0.0000 | | | | |
+| lo/forme-motif.pdf | 1 | 0.9790 | 0.9988 | 0.0000 | 0.0000 | 239 → 239 | — | 33 → 79 | 1206 → 864 |
+| lo/forme-motif.pdf | moyenne | 0.9790 | 0.9988 | 0.0000 | 0.0000 | | | | |
+| lo/image-cercle.pdf | 1 | 0.9848 | 0.9988 | 0.0000 | 0.0000 | 3 → 3 | — | 24 → 83 | 61 → 135 |
+| lo/image-cercle.pdf | moyenne | 0.9848 | 0.9988 | 0.0000 | 0.0000 | | | | |
+| lo/logo-detourage.pdf | 1 | 0.9929 | 0.9988 | 0.0000 | 0.0000 | 3 → 3 | — | 22 → 72 | 110 → 121 |
+| lo/logo-detourage.pdf | moyenne | 0.9929 | 0.9988 | 0.0000 | 0.0000 | | | | |
+| chrome/diapo-fond-degrade.pdf | 1 | 0.0384 | 0.9931 | 0.0936 | 0.0003 | 3 → 3 | — | 23 → 31 | 26 → 132 |
+| chrome/diapo-fond-degrade.pdf | moyenne | 0.0384 | 0.9931 | 0.0936 | 0.0003 | | | | |
+| chrome/forme-motif.pdf | 1 | 0.9034 | 0.9981 | 0.0035 | 0.0035 | 2 → 2 | — | 20 → 26 | 22 → 61 |
+| chrome/forme-motif.pdf | moyenne | 0.9034 | 0.9981 | 0.0035 | 0.0035 | | | | |
+| chrome/image-cercle.pdf | 1 | 0.9832 | 0.9980 | 0.0059 | 0.0064 | 2 → 2 | — | 22 → 77 | 61 → 71 |
+| chrome/image-cercle.pdf | moyenne | 0.9832 | 0.9980 | 0.0059 | 0.0064 | | | | |
+| chrome/logo-detourage.pdf | 1 | 0.9917 | 0.9980 | 0.0052 | 0.0052 | 2 → 2 | — | 21 → 83 | 144 → 84 |
+| chrome/logo-detourage.pdf | moyenne | 0.9917 | 0.9980 | 0.0052 | 0.0052 | | | | |
+
+Pertes qui montent (explications) :
+- `degrades.pdf` p. 2 : 0,0000 → 0,0109. L'avant posait un aplat plein sur la zone du motif (aucune zone vide, donc aucun pixel « perdu ») ; l'après pose les carrés du motif et laisse l'espace entre eux, que le critère de perte compte comme vide. SSIM 0,9018 → 0,9999.
+- `lo/image-cercle.pdf` : 0,0000 → 0,0000 affiché, une dizaine de pixels de bord du masque circulaire perdus (l'avant dessinait le carré entier).
+- `chrome/image-cercle.pdf` : 0,0059 → 0,0064 : la capture de l'application est plus haute d'un pixel que la référence (3444 contre 3443), décalage d'un pixel de la mesure, +4 pixels perdus.
+- `degrades.pdf` p. 4 : SSIM identique, perte 1,0000 des deux côtés (image non rendue par l'avant comme par l'après).
+
+Captures 2x avant/après : `docs/design/captures/imports-pdf-degrades/`.
+
+Mesure intermédiaire (avant les corrections de fin de T15) :
+
 | fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |
 |---|---|---|---|---|---|---|---|---|---|
 | oh68-corpus/degrades.pdf | 1 | 0.8864 | 0.9944 | 0.3541 | 0.0019 | 2 → 3 | — | 24 → 26 | 23 → 34 |
