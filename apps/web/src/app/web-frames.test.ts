@@ -618,3 +618,57 @@ describe("calque des cadres : bloc de code (correctifs T7)", () => {
     expect(iframes(r).some((f) => f.getAttribute("title") === `B${MAX_LIVE}`)).toBe(true);
   });
 });
+
+describe("écrire dessus : cadre au repos sous les canvas (OI69, T12, DA-8)", () => {
+  it("repos : calque sous les canvas ; actif : au-dessus", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
+    const f = iframes(r)[0]!;
+    expect(f.style.zIndex).toBe("-1");
+    expect(f.style.pointerEvents).toBe("none");
+    r.frames.activate("p1");
+    expect(f.style.zIndex).toBe("");
+    expect(f.style.pointerEvents).toBe("auto");
+    r.frames.rest();
+    expect(f.style.zIndex).toBe("-1");
+    // la bande n'est jamais sous les canvas : ses boutons et la poignée restent atteignables
+    expect(band(r, "p1").style.zIndex).not.toBe("-1");
+  });
+
+  it("live(id) : vrai pour un cadre monté au repos seulement", () => {
+    const r = rig([
+      { id: "p1", content: page("https://example.org/x") },
+      { id: "c1", content: page("https://example.org/y", { card: true }) },
+      { id: "i1", content: null },
+    ]);
+    expect(r.frames.live("p1")).toBe(true);
+    expect(r.frames.live("c1")).toBe(false);
+    expect(r.frames.live("i1")).toBe(false);
+    expect(r.frames.live("inconnu")).toBe(false);
+    r.frames.activate("p1");
+    expect(r.frames.live("p1")).toBe(false);
+    r.frames.rest();
+    expect(r.frames.live("p1")).toBe(true);
+    r.frames.hide();
+    expect(r.frames.live("p1")).toBe(false);
+  });
+
+  it("onHoles : appelé quand l'ensemble des trous change, pas à chaque rendu", () => {
+    const stage = document.createElement("div");
+    document.body.append(stage);
+    const index: WebIndex = { peek: () => ({ content: page("https://example.org/x"), trusted: true }), load: async () => null, onChange: () => () => {} };
+    const onHoles = vi.fn();
+    const frames = createWebFrames({
+      stage, index, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), visible: () => [{ id: "p1", assetId: "a", assetName: "page-web.png", matrix: ID, w: 960, h: 540 }],
+      selection: () => [], replace: async () => undefined, open: () => undefined, select: () => undefined, menu: () => undefined, edit: () => undefined,
+      online: () => true, blocHostUrl: "http://localhost/bloc-hote.html", onHoles,
+    });
+    frames.sync();
+    expect(onHoles).toHaveBeenCalledTimes(1);
+    frames.sync();
+    expect(onHoles).toHaveBeenCalledTimes(1);
+    frames.activate("p1");
+    expect(onHoles).toHaveBeenCalledTimes(2);
+    frames.dispose();
+    stage.remove();
+  });
+});
