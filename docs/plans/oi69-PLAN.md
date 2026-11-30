@@ -15,16 +15,16 @@ Worktree (clone) unique : `/home/adminjd/.cache/tmp/oi69-clone`, branche `feat/o
 
 | id | titre | attend | fichiers touchés | worktree | subagent | preuve | scénario | section |
 |----|-------|--------|------------------|----------|----------|--------|----------|---------|
-| T1 | Modules purs : PNG `iTXt`, schéma v1, marque, adresse, sites, index, icônes | — | apps/web/src/platform/png-encode.ts, apps/web/src/platform/png-text.ts, apps/web/src/platform/png-text.test.ts, apps/web/src/web/web-file.ts, apps/web/src/web/web-file.test.ts, apps/web/src/web/web-mark.ts, apps/web/src/web/web-mark.test.ts, apps/web/src/web/web-address.ts, apps/web/src/web/web-address.test.ts, apps/web/src/web/web-sites.ts, apps/web/src/web/web-sites.test.ts, apps/web/src/web/web-index.ts, apps/web/src/web/web-index.test.ts, apps/web/src/device-settings.ts, apps/web/src/ui/icons.ts | (partagé) | implementeur-tdd | vitest : 6 fichiers `src/platform/png-text.test.ts`, `src/web/*.test.ts`, ≥ 40 tests, `readWebInput` présent ; `controle-icones.test.sh` code 0 | S1, S2 | #tache-t1 |
+| T1 | Modules purs : PNG `iTXt`, schéma v1, marque, adresse, sites, index, icônes | — | apps/web/src/platform/png-encode.ts, apps/web/src/platform/png-text.ts, apps/web/src/platform/png-text.test.ts, apps/web/src/web/web-file.ts, apps/web/src/web/web-file.test.ts, apps/web/src/web/web-mark.ts, apps/web/src/web/web-mark.test.ts, apps/web/src/web/web-address.ts, apps/web/src/web/web-address.test.ts, apps/web/src/web/web-sites.ts, apps/web/src/web/web-sites.test.ts, apps/web/src/web/web-index.ts, apps/web/src/web/web-index.test.ts, apps/web/src/device-settings.ts, apps/web/src/ui/icons.ts, apps/web/src/ui/icons.test.ts, THIRD_PARTY_NOTICES.md | (partagé) | implementeur-tdd | vitest : 6 fichiers `src/platform/png-text.test.ts`, `src/web/*.test.ts`, ≥ 40 tests, `readWebInput` présent ; `controle-icones.test.sh` code 0 | S1, S2 | #tache-t1 |
 | T2 | CSP de la coque `frame-src`, contrôle hors ligne | — | apps/desktop/src-tauri/tauri.conf.json, scripts/controle-hors-ligne.mjs, scripts/tests/controle-hors-ligne.test.sh, scripts/tests/coque-csp.test.sh | (partagé) | implementeur-tdd | `coque-csp.test.sh` et `controle-hors-ligne.test.sh` code 0, ligne `frame-src` vérifiée | S1 | #tache-t2 |
-| T3 | Page hôte du bloc, `BLOC_CSP`, schéma `rbbloc`, banc `headersFor` | T2 | apps/web/public/bloc-hote.html, apps/web/src/web/bloc-csp.ts, apps/web/src/web/bloc-csp.test.ts, crates/roomboard-shell/src/bloc.rs, crates/roomboard-shell/src/lib.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/src-tauri/tauri.conf.json, scripts/controle-hors-ligne.mjs, scripts/tests/controle-hors-ligne.test.sh, scripts/tests/coque-csp.test.sh, scripts/essais/commun.mjs, scripts/essais/oi69-bloc-hote-navigateur.mjs, scripts/verifier.sh | (partagé) | concepteur-critique | `cargo test -p roomboard-shell bloc` ≥ 4 tests dont `bloc_csp_meme_texte_que_ts` ; essai `oi69-bloc-hote-navigateur.mjs` affiche `OI69 bloc-hote : OK` | S4 | #tache-t3 |
+| T3 | Page hôte du bloc, `BLOC_CSP`, schéma `rbbloc`, banc `headersFor` | T2 | apps/web/public/bloc-hote.html, apps/web/src/web/bloc-csp.ts, apps/web/src/web/bloc-csp.test.ts, crates/roomboard-shell/src/bloc.rs, crates/roomboard-shell/src/lib.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/src-tauri/tauri.conf.json, scripts/controle-hors-ligne.mjs, scripts/tests/controle-hors-ligne.test.sh, scripts/tests/coque-csp.test.sh, scripts/essais/commun.mjs, scripts/essais/oi69-bloc-hote-navigateur.mjs, scripts/verifier.sh | (partagé) | concepteur-critique | `cargo test -p roomboard-shell bloc` ≥ 5 tests dont `bloc_csp_meme_texte_que_ts` ; essai `oi69-bloc-hote-navigateur.mjs` affiche `OI69 bloc-hote : OK` | S4 | #tache-t3 |
 | T4 | Pose, collage, feuille « Page web », sélection, barre d'objet, pot exclu, carte | T1 | apps/web/src/web/web-card.ts, apps/web/src/web/web-card.test.ts, apps/web/src/web/web-place.ts, apps/web/src/web/web-place.test.ts, apps/web/src/platform/paste.ts, apps/web/src/platform/paste.test.ts, apps/web/src/app/workspace.ts, apps/web/src/app/board-session.ts, apps/web/src/toolbar.ts, apps/web/src/toolbar-profiles.ts, apps/web/src/app/toolbar-host.ts, apps/web/src/engine/engine.ts, apps/web/src/engine/engine.test.ts, apps/web/src/ui/item-state.ts, apps/web/src/ui/object-bar.ts, apps/web/src/ui/object-bar.test.ts, apps/web/src/ui/App.tsx, apps/web/src/ui/WebPageSheet.tsx, apps/web/src/ui/WebPageSheet.test.tsx, apps/web/src/ui/web.css, apps/web/src/engine/fill-target.ts, apps/web/src/engine/fill-target.test.ts | (partagé) | implementeur-tdd | vitest `paste.test.ts` (« adresse seule → pasteWeb »), `object-bar.test.ts`, `fill-target.test.ts`, `web-place.test.ts`, `WebPageSheet.test.tsx`, `vocabulaire.test.ts` verts | S1, S2 | #tache-t4 |
 | T5 | Calque des cadres de page web : montage, bande, repos, sélection, onglet, hors ligne, délai, oracle | T4 | apps/web/src/app/web-frames.ts, apps/web/src/app/web-frames.test.ts, apps/web/src/app/board-session.ts, apps/web/src/ui/rb.css | (partagé) | implementeur-tdd | vitest `web-frames.test.ts` ≥ 14 tests ; `s2-navigateur.mjs` vert | S1, S2 | #tache-t5 |
-| T6 | Essai navigateur S1, S2 | T2, T5 | scripts/essais/oi69-integration-navigateur.mjs, scripts/verifier.sh | (partagé) | implementeur-tdd | `node scripts/essais/oi69-integration-navigateur.mjs` affiche `S1 : OK` et `S2 : OK` | S1, S2 | #tache-t6 |
+| T6 | Essai navigateur S1, S2 | T2, T3, T5 | scripts/essais/oi69-integration-navigateur.mjs, scripts/verifier.sh | (partagé) | implementeur-tdd | `node scripts/essais/oi69-integration-navigateur.mjs` affiche `S1 : OK` et `S2 : OK` | S1, S2 | #tache-t6 |
 | T7 | Pont du bloc : poignée de main, pause, Arrêter, Activer, `load` inattendu, réglages, fin de partie | T3, T5 | apps/web/src/web/bloc-bridge.ts, apps/web/src/web/bloc-bridge.test.ts, apps/web/src/app/web-frames.ts, apps/web/src/app/web-frames.test.ts | (partagé) | concepteur-critique | vitest `bloc-bridge.test.ts` ≥ 16 tests dont `readFin refuse 1e309` ; `web-frames.test.ts` vert | S3, S4 | #tache-t7 |
 | T8 | Éditeur du bloc, « Modifier » | T4, T7 | apps/web/src/ui/CodeBlockEditor.tsx, apps/web/src/ui/CodeBlockEditor.test.tsx, apps/web/src/ui/web.css, apps/web/src/ui/App.tsx, apps/web/src/app/workspace.ts | (partagé) | implementeur-tdd | vitest `CodeBlockEditor.test.tsx` ≥ 8 tests dont « bloc en pause : Enregistrer garde la marque » | S3, S4 | #tache-t8 |
 | T9 | Essai S3, S4, fabrique du fichier piégé | T6, T8 | scripts/essais/oi69-integration-navigateur.mjs, scripts/essais/fabriques/web.mjs, scripts/essais/fabriques/web.d.mts | (partagé) | implementeur-tdd | essai affiche `S3 : OK`, `S4 : OK` (ou `H1-3 mesurée`) | S3, S4 | #tache-t9 |
-| T10 | CLI : `state.web`, `FORMAT_LOTS`, tests, `cli-essai.mjs` | T1 | apps/cli/src/state.ts, apps/cli/src/state.test.ts, apps/cli/src/formats.ts, apps/cli/src/formats.test.ts, scripts/essais/cli-essai.mjs | (partagé) | implementeur-tdd | vitest CLI `state.test.ts`, `formats.test.ts` verts ; `cli-essai.mjs` affiche `CLI : OK` | S5 | #tache-t10 |
+| T10 | CLI : `state.web`, `FORMAT_LOTS`, tests, `cli-essai.mjs` | T1 | apps/cli/src/state.ts, apps/cli/src/state.test.ts (neuf), apps/cli/src/formats.ts, apps/cli/src/formats.test.ts, scripts/essais/cli-essai.mjs | (partagé) | implementeur-tdd | vitest CLI `state.test.ts`, `formats.test.ts` verts ; `cli-essai.mjs` affiche `CLI : OK` | S5 | #tache-t10 |
 | T11 | Aide et touches, S5, captures, essai coque manuel | T9, T10 | apps/web/src/ui/HelpPanel.tsx, apps/web/src/ui/HelpPanel.test.tsx, apps/web/src/ui/shortcuts.ts, apps/web/src/ui/shortcuts.test.ts, scripts/essais/oi69-integration-navigateur.mjs, docs/essais/oi69-coque.md, docs/design/captures/oi69/ | (partagé) | implementeur-tdd | vitest `HelpPanel.test.tsx`, `shortcuts.test.ts` ; essai affiche `S5 : OK` ; `verifier.sh --e2e` code 0 | S5 | #tache-t11 |
 | T12 | « Écrire dessus » : trou de scène, cadre au repos sous les canvas | T11 | apps/web/src/engine/render/canvas2d.ts, apps/web/src/engine/render/canvas2d.test.ts, apps/web/src/engine/engine.ts, apps/web/src/app/web-frames.ts, apps/web/src/app/web-frames.test.ts, apps/web/src/app/board-session.ts, scripts/essais/oi69-integration-navigateur.mjs | (partagé) | implementeur-tdd | vitest `canvas2d.test.ts` (« élément web en trou »), `zone-s6-banc.test.ts` vert ; essai `P4a : OK` | S1 | #tache-t12 |
 | T13 | Image de secours choisie, QR code sur la carte | T12 | apps/web/src/web/web-card.ts, apps/web/src/web/web-card.test.ts, apps/web/src/engine/qr.ts, apps/web/src/engine/qr.test.ts, apps/web/src/ui/object-bar.ts, apps/web/src/ui/object-bar.test.ts, apps/web/src/app/workspace.ts, scripts/essais/oi69-integration-navigateur.mjs | (partagé) | implementeur-tdd | vitest `qr.test.ts` ≥ 6 vecteurs connus ; essai `P4b : OK` | S5 | #tache-t13 |
@@ -50,6 +50,19 @@ Vagues (même clone, une tâche ou une paire sans fichier commun) : {T1, T2} →
    l'amorce les retire (T3).
 6. **T3 a son essai** (`oi69-bloc-hote-navigateur.mjs`, ajouté à `verifier.sh --e2e`) et touche `controle-hors-ligne.mjs`
    (schéma `rbbloc:`) et `crates/roomboard-shell/src/lib.rs` (`pub mod bloc;`), absents de la liste DA-11.
+7. **Relecture, tour 1** : en pause, l'amorce retire aussi `meta`, `link` et `base` (un `<meta http-equiv="refresh">` ou
+   un `<link rel="prefetch">` d'un bloc reçu naviguerait ou fuirait sans geste) ; T6 attend T3 ; `bloc_response` refuse
+   des octets sans la marque de la page hôte (`asset_resolver().get` retombe sur `index.html`) ; le pont n'envoie le
+   code qu'après `pret` **et** le premier `load`, et retire le cadre à une navigation inattendue.
+
+### Limites écrites (hors lot)
+
+- **`RTCPeerConnection` échappe à la CSP** du bloc (`connect-src` ne couvre pas WebRTC dans Chromium ni WebKit) : un bloc
+  **actif** peut ouvrir une connexion de pair à pair et faire sortir ce qu'il contient, comme H1-8 (il n'emporte que son
+  propre contenu et ce que l'utilisateur y a tapé). Un bloc venu d'ailleurs démarre en pause. S4 relève la tentative sans
+  exiger son refus ; T11 l'écrit dans `docs/essais/oi69-coque.md`.
+- **`frame-ancestors` de l'application** : hors lot ; décision 22 inchangée (seule la directive `frame-src` est ajoutée).
+  Un site tiers peut toujours cadrer l'application servie par un hébergeur web (aucun hébergement aujourd'hui, H2-6).
 
 ## Carte des fichiers
 
@@ -112,7 +125,7 @@ Recopiées dans chaque section concernée ; un sous-agent ne lit que sa section.
 - G7 · Marge Wasm principal ≥ 34 115 o ; rien dans `crates/roomboard-core`.
 - G8 · Aucun seuil ni délai relevé, aucun test désactivé (`.skip`, `.only`, `#[ignore]`, ligne retirée de `verifier.sh`).
 - G9 · Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; auteur déjà
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; auteur déjà
   configuré ; aucun push, aucun tag.
 - G10 · Tests isolés : `cd /home/adminjd/.cache/tmp/oi69-clone/apps/web && npx vitest run <fichier> 2>&1 | tail -20` ;
   suites complètes seulement par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
@@ -130,7 +143,8 @@ Recopiées dans chaque section concernée ; un sous-agent ne lit que sa section.
 - T1 : `decodeWeb` reconstruit chaque objet dans un ordre de clés fixe, sinon la marque (`JSON.stringify`) change entre deux
   lectures (DA-7) ; `readWebInput` ne renvoie jamais le code collé, seulement l'adresse (décision 8, défense 9 de DA-2).
 - T3 : en-tête `sandbox allow-scripts` + `frame-ancestors` ; amorce inerte si `self.origin !== "null"` ; aucun `load` de
-  plus (DA-5) ; `srcdoc` rouge (P1) ; pause sans aucun script (écart 5).
+  plus (DA-5) ; `srcdoc` rouge (P1) ; pause sans script, `meta`, `link` ni `base` (écarts 5 et 7) ;
+  `bloc_response` refuse des octets sans `BLOC_MARKER`.
 - T7 : filtre `event.source === frame.contentWindow`, objet simple, clés fermées, nombres bornés, un message par seconde ;
   silence après un `load` inattendu (décision 27, DA-6).
 - T8 : l'éditeur d'un bloc en pause n'exécute rien et n'écrit pas de marque (DA-7, contre-relecture I1, I5).
@@ -145,7 +159,8 @@ Recopiées dans chaque section concernée ; un sous-agent ne lit que sa section.
 
 **Fichiers :** `apps/web/src/platform/png-encode.ts` (exporter `chunk` et `crc32`, rien d'autre), neufs
 `apps/web/src/platform/png-text.ts`, `apps/web/src/web/{web-file,web-mark,web-address,web-sites,web-index}.ts` et leurs
-`.test.ts`, `apps/web/src/device-settings.ts` (clé), `apps/web/src/ui/icons.ts`.
+`.test.ts`, `apps/web/src/device-settings.ts` (clé), `apps/web/src/ui/icons.ts`, `apps/web/src/ui/icons.test.ts`,
+`THIRD_PARTY_NOTICES.md` (licence des tracés Lucide).
 
 **Interfaces**
 
@@ -153,6 +168,7 @@ Recopiées dans chaque section concernée ; un sous-agent ne lit que sa section.
 - Réutilise : `apps/web/src/core/look.ts:101` — `validLink(s: string): boolean`.
 - Réutilise : `apps/web/src/core/asset-store.ts:13` — patron Web Crypto (`crypto.subtle`), `hex`.
 - Réutilise : `apps/web/src/profile-store.ts:6` — `interface KeyValue { getItem; setItem; removeItem }`.
+- Réutilise : `apps/web/src/device-settings.ts:10-88` — `export const BLOC_SECRET_KEY = "roomboard.bloc.secret"` (étendre ; réglages locaux, déjà fait par T1 au tour 1).
 - Produit (`png-text.ts`) :
   - `withPngText(png: Uint8Array, key: string, text: string): Uint8Array` — bloc `iTXt` inséré juste après `IHDR` ;
     données = clé (latin-1, 1..79 octets) `\0`, drapeau de compression `0`, méthode `0`, langue vide `\0`, traduction vide
@@ -336,7 +352,7 @@ Motif : `Test Files  8 passed`, `Tests  N passed` avec N ≥ 40, aucun `FAIL ` ;
 - Marge Wasm principal ≥ 34 115 o ; rien dans `crates/roomboard-core`.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Tests isolés par `npx vitest run <fichier>` dans `apps/web` ; suites complètes par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
@@ -396,7 +412,7 @@ Motif : deux `code=0`, aucune ligne `ECHEC`.
   inchangé.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Suites complètes par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
@@ -458,6 +474,9 @@ pub const BLOC_PATH: &str = "/bloc-hote.html";
 pub const BLOC_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 /// Origines de l'application (macOS et Linux ; Windows et Android).
 pub const BLOC_FRAME_ANCESTORS: &str = "tauri://localhost http://tauri.localhost";
+/// Marque écrite dans `bloc-hote.html` : `asset_resolver().get` retombe sur `index.html` pour un chemin absent ;
+/// des octets sans cette marque ne sont jamais servis.
+pub const BLOC_MARKER: &str = "<meta name=\"roomboard-page\" content=\"bloc-hote-v1\">";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct BlocResponse {
@@ -473,6 +492,9 @@ pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
         return not_found();
     }
     let Some(body) = body else { return not_found() };
+    if !body.windows(BLOC_MARKER.len()).any(|w| w == BLOC_MARKER.as_bytes()) {
+        return not_found();
+    }
     BlocResponse {
         status: 200,
         headers: vec![
@@ -514,6 +536,7 @@ pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="roomboard-page" content="bloc-hote-v1">
 <title>RoomBoard</title>
 </head>
 <body>
@@ -543,9 +566,10 @@ pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
   Object.defineProperty(window, "roomboard", { value: api, writable: false, configurable: false, enumerable: true });
   const ON = /^on/i;
   const URL_ATTRS = ["href", "src", "action", "formaction", "xlink:href", "data"];
-  // Pause (écart 5 du plan) : ni <script>, ni attribut on…, ni adresse javascript:.
+  // Pause (écarts 5 et 7 du plan) : ni <script>, ni attribut on…, ni adresse javascript:, ni meta (refresh), link
+  // (prefetch, preconnect, dns-prefetch) ou base ; la <meta> CSP de la page hôte reste dans <head>, avant tout contenu.
   const defuse = (root) => {
-    for (const s of root.querySelectorAll("script")) s.remove();
+    for (const s of root.querySelectorAll("script, meta, link, base")) s.remove();
     for (const el of root.querySelectorAll("*")) {
       for (const a of [...el.attributes]) {
         if (ON.test(a.name)) el.removeAttribute(a.name);
@@ -605,8 +629,8 @@ pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
 **Tests rouges**
 
 - `bloc.rs` (`#[cfg(test)]`) : `seul_chemin_servi` (`/autre.html`, `/`, `/bloc-hote.html/..` → 404) ;
-  `entetes_du_bloc` (200, `content-security-policy` commence par `sandbox allow-scripts; frame-ancestors tauri://localhost http://tauri.localhost; default-src 'none'`) ;
-  `fichier_absent_404` ; `bloc_csp_meme_texte_que_ts` (lit `concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/src/web/bloc-csp.ts")`,
+  `entetes_du_bloc` (corps qui porte `BLOC_MARKER` → 200, `content-security-policy` commence par `sandbox allow-scripts; frame-ancestors tauri://localhost http://tauri.localhost; default-src 'none'`) ;
+  `fichier_absent_404` (`None` → 404 **et** octets d'un `index.html` sans `BLOC_MARKER` → 404) ; `bloc_csp_meme_texte_que_ts` (lit `concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/src/web/bloc-csp.ts")`,
   extrait `BLOC_CSP`, égal à `bloc::BLOC_CSP`) ; `meta_de_la_page_hote_egale` (lit `apps/web/public/bloc-hote.html`, la
   `<meta http-equiv="Content-Security-Policy" content="…">` vaut `BLOC_CSP`).
 - `bloc-csp.test.ts` : `blocHeaderCsp("'self'")` commence par `sandbox allow-scripts; frame-ancestors 'self'; ` ;
@@ -617,7 +641,10 @@ pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
   page d'essai injectée par `page.setContent` sur l'origine du banc puis navigation vers `index.html` :
   1. **`srcdoc` rouge (P1)** : un cadre `srcdoc` `sandbox="allow-scripts"` dont le script fait `parent.postMessage("vu","*")` : aucun message en 2 s, et un `securitypolicyviolation` ou un message de console CSP relevé.
   2. **poignée de main** : cadre `sandbox="allow-scripts"` vers `/bloc-hote.html` ; `pret` reçu avec `event.source === frame.contentWindow` ; envoi `{rb:1,type:"code",html:"<button id=b>0</button><script>document.title='h'</script>",css:"button{color:red}",js:"b.onclick=()=>b.textContent=+b.textContent+1",settings:{},actif:true}` ; clic dans le cadre → `1` ; **compteur de `load` = 1** après montage (DA-5).
-  3. **pause** : même envoi avec `actif:false` et `html` qui porte `onclick` et `<a href="javascript:…">` : clic sans effet, aucun `<script>` ni attribut `on…` relevé par `frame.evaluate`.
+  3. **pause** : même envoi avec `actif:false` et `html` qui porte `onclick`, `<a href="javascript:…">`,
+     `<meta http-equiv="refresh" content="0;url=/espion">`, `<link rel="prefetch" href="/espion2">` et `<base href="/x/">` :
+     clic sans effet, aucun `<script>`, `meta`, `link`, `base` ni attribut `on…` relevé dans `body` par `frame.evaluate`,
+     **aucune requête** vers `/espion` ni `/espion2` (relevé `page.on("request")` pendant 3 s), compteur de `load` = 1.
   4. **origine opaque** : cadre **sans** attribut `sandbox` : `frame.evaluate(() => self.origin)` vaut `"null"`, `localStorage` lève.
   5. **cadrage hostile** : second `serve` (autre port) qui sert une page cadrant `http://127.0.0.1:<port1>/bloc-hote.html` : le cadre est bloqué (`frame-ancestors`, contenu absent, message de console relevé).
   6. **page ouverte seule** : `page.goto("/bloc-hote.html")` : aucun `pret` envoyé, `window.roomboard` absent.
@@ -650,12 +677,15 @@ besoin) ; `cargo check` sans `error[` (nom exact du paquet de la coque à lire d
   `vocabulaire-dette.json`.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** aucune commande ajoutée à `generate_handler!` ; aucune permission neuve dans `capabilities/` (texte de
 description seulement : « schéma rbbloc : page hôte du bloc de code, un seul chemin, aucune commande ») ; aucun autre
 chemin servi par `rbbloc` ; pas de `allow-same-origin` ; pas de `srcdoc` dans le code livré.
+
+**Build web :** T3 tourne en paire avec T4 ou T10 dans le même clone ; lancer `pnpm --filter @roomboard/web build` (et
+l'essai) seulement après le dernier commit de l'autre tâche de la paire (le build lit tout `apps/web/src`).
 
 **Terminé :** six points de l'essai verts, tests Rust et TS verts, `coqueCsp()` inchangé pour tout autre chemin.
 
@@ -772,7 +802,7 @@ essais finissent en code 0.
 - Marge Wasm principal ≥ 34 115 o ; rien dans `crates/roomboard-core`.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Tests isolés `npx vitest run <fichier>` dans `apps/web` ; suites par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
@@ -879,7 +909,7 @@ rejoue le tracé avec le calque présent et vide).
 - Aucune CSP de l'application ouverte au-delà de `frame-src 'self' https: rbbloc: http://rbbloc.localhost`.
 - Aucun seuil ni délai relevé (10 s et 6 cadres sont les valeurs du cadrage), aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Tests isolés `npx vitest run <fichier>` dans `apps/web` ; suites par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
@@ -936,10 +966,12 @@ Motif : `S1 : OK` et `S2 : OK`, code 0.
   sites simulés par `page.route`.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** pas de capture d'écran réécrite ; pas de seconde copie de `coqueCsp`.
+
+**Build web :** T6 tourne en paire avec T7 ; lancer le build web et l'essai seulement après le dernier commit de T7.
 
 **Terminé :** `S1 : OK`, `S2 : OK` ; ligne `node scripts/essais/oi69-integration-navigateur.mjs` dans le bloc `--e2e`.
 
@@ -1010,12 +1042,13 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
 
   Règles de `createBlocBridge` : écoute `message` sur `opts.win` ; ignore tout `e.source !== frame.contentWindow` ; `pret`
   accepté une fois → `frame.contentWindow.postMessage({ rb: 1, type: "code", html, css, js: active ? js : "", actif: active, settings: settingValues(block) }, "*")` ;
-  compte les `load` du cadre : **tout `load` après le premier** → état `arrete`, `onStopped("navigation")`, plus aucun
-  `postMessage` ; `fin` via `readFin`, au plus un par seconde (`now`), le reste ignoré ; tout autre message ignoré.
+  le code n'est envoyé qu'une fois **`pret` reçu et premier `load` vu** (l'un ou l'autre peut arriver d'abord) ;
+  **tout `load` après le premier** → état `arrete`, `onStopped("navigation")`, plus aucun `postMessage` ; `fin` via `readFin`, au plus un par seconde (`now`), le reste ignoré ; tout autre message ignoré.
 - Produit (`web-frames.ts`) : cadre de bloc `sandbox="allow-scripts"` (seul jeton), `src = blocHostUrl`, aucun `allow` ;
   états de bloc ajoutés : `pause` (marque fausse : « Scripts en pause », bouton « Activer les scripts de ce bloc » →
   avertissement puis `replace(id, c, "marquer")`), `actif`, `arrete` (« Arrêter » : cadre recréé, code renvoyé sans JS,
-  « Scripts arrêtés », « Relancer »), `navigation` (« Ce bloc a voulu changer de page : arrêté ») ; `lastResult(id)` en
+  « Scripts arrêtés », « Relancer »), `navigation` (« Ce bloc a voulu changer de page : arrêté ») : le cadre est vidé (`src = "about:blank"`) puis
+  retiré du calque, la carte s'affiche avec « Relancer » ; `lastResult(id)` en
   séance, affiché « Score : 7 / 10 » dans la bande, lu par l'oracle (`result`) ; rien d'écrit dans le document ; état de
   séance gardé au masquage d'onglet (décision 39). Bloc hors ligne dans le navigateur : monté seulement si `online()` ;
   sinon carte et « Pas de connexion » (H1-11) ; déjà monté : il continue.
@@ -1023,7 +1056,8 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
 **Tests rouges**
 
 - `bloc-bridge.test.ts` (faux cadre : `contentWindow` espion, évènements `load` déclenchés à la main) : « rien envoyé
-  avant pret » ; « pret d'une autre source ignoré » ; « pret → un seul message code, cible `*`, vers ce contentWindow » ;
+  avant pret » ; « pret d'une autre source ignoré » ; « pret avant le premier load : rien envoyé ; au load, un seul message code, cible `*`, vers ce contentWindow » ;
+  « load puis pret : un seul envoi au pret » ;
   « second pret ignoré » ; « inactif : js vide et actif false » ; « second load → arrete, onStopped, plus aucun envoi
   (sendSettings muet) » ; « readFin accepte {rb:1,type:"fin",score:3,total:5} » ; « readFin refuse 1e309 » ; « refuse
   score 1e6+1 » ; « refuse total 2.5 » ; « refuse clé en plus » ; « refuse un tableau » ; « refuse un objet à prototype
@@ -1031,7 +1065,7 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
   « dispose retire l'écouteur ».
 - `web-frames.test.ts` : « bloc : sandbox vaut exactement allow-scripts » ; « marque fausse → pause, bouton Activer » ;
   « Activer → replace marquer » ; « Arrêter → cadre recréé, actif false » ; « Relancer → actif true » ; « navigation →
-  état navigation et message » ; « Score : 3 / 5 dans la bande et l'oracle » ; « résultat gardé après hide/show ».
+  état navigation et message » ; « navigation → plus de cadre dans le calque, carte et Relancer » ; « Score : 3 / 5 dans la bande et l'oracle » ; « résultat gardé après hide/show ».
 
 **Commande de preuve bornée**
 
@@ -1051,14 +1085,14 @@ Motif : `Test Files  3 passed`, `bloc-bridge.test.ts` ≥ 16 tests dont `readFin
   jamais « iframe », « embed », « sandbox », ni « HTML » seul dans un texte montré.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Tests isolés `npx vitest run <fichier>` dans `apps/web`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** aucun filtre par `event.origin` seul ; aucun message du bloc rejoué comme commande ; aucun résultat écrit
 dans le document ; `allow-same-origin`, `allow-popups`, `allow-forms`, `allow-modals` jamais posés.
 
-**Terminé :** preuve verte ; un bloc posé à la main dans le banc compte au toucher.
+**Terminé :** preuve verte (le comptage au toucher est prouvé par S3, en T9).
 
 **Étapes :** (1) `readFin`, `isPret` (tests rouges puis code) ; (2) `createBlocBridge` ; (3) états de bloc dans
 `web-frames` ; (4) preuve, commits.
@@ -1127,11 +1161,12 @@ Motif : `Test Files  2 passed`, `CodeBlockEditor.test.tsx` ≥ 8 tests dont « b
 - Bloc de code : `sandbox="allow-scripts"` seul (aperçu compris).
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Tests isolés `npx vitest run <fichier>` dans `apps/web`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
-**Interdits :** aucun `srcdoc` pour l'aperçu ; aucune marque écrite pour un bloc en pause sans « Activer » ; pas de
+**Interdits :** aucun `srcdoc` pour l'aperçu ; aperçu d'un bloc en pause par la même amorce (`actif:false` : ni
+script, ni `meta`, `link`, `base`) et test « aperçu en pause : `<meta http-equiv=refresh>` retiré, aucune navigation » ; aucune marque écrite pour un bloc en pause sans « Activer » ; pas de
 formulaire de réglages par type (chapitre 16).
 
 **Terminé :** preuve verte ; un bloc se pose et se modifie dans le banc.
@@ -1168,7 +1203,9 @@ formulaire de réglages par type (chapitre 16).
   borné ; second bloc `location = "https://exemple.test/?x"` → « arrêté » ; troisième en boucle sans fin → « Arrêter »
   répond en moins de 2 s, sinon impression `H1-3 mesurée : <ms>` (limite consignée, pas un vert maquillé) ; ce bloc dans
   l'éditeur : aperçu sans JS, « Enregistrer » garde la marque fausse ; page web à marque fausse : carte, aucune requête
-  vers son adresse avant « Afficher la page ».
+  vers son adresse avant « Afficher la page » ; avant « Activer », le bloc piégé porte
+  `<meta http-equiv="refresh" content="0;url=/espion">` : aucune requête vers `/espion`, aucun `load` de plus ;
+  tentative `new RTCPeerConnection()` relevée et imprimée (limite écrite, refus non exigé).
 
 **Commande de preuve bornée**
 
@@ -1184,7 +1221,7 @@ Motif : `S3 : OK`, `S4 : OK` (ou `S4 : OK` précédé de `H1-3 mesurée : …`),
 - Tactile d'abord puis clavier : S3 au doigt.
 - Aucun seuil ni délai relevé (2 s est la valeur de S4), aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** aucun fichier de Jérôme ouvert ou écrit ; aucune tentative de S4 retirée parce qu'elle échoue mal.
@@ -1235,7 +1272,7 @@ Motif : `Test Files  2 passed`, « image page-web.png avec iTXt → web.type pag
 - Écritures de la CLI seulement sur des fichiers temporaires.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Suites par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
@@ -1264,7 +1301,8 @@ Motif : `Test Files  2 passed`, « image page-web.png avec iTXt → web.type pag
 - `docs/essais/oi69-coque.md` : essai Mac et PC ; critère H1-5 mot pour mot (appel `open_link` sans clé par `fetch` vers
   `ipc://` et `http://ipc.localhost`, `window.ipc.postMessage`, `webkit.messageHandlers.ipc.postMessage`,
   `chrome.webview.postMessage` : refusé, aucun navigateur ouvert, refus au journal ; sinon JS des blocs coupé dans la
-  coque) ; H1-6 YouTube ; `rbbloc` hors ligne ; `rbbloc://localhost/autre` → 404.
+  coque) ; H1-6 YouTube ; limite `RTCPeerConnection` (hors CSP, comme H1-8) ; limite `frame-ancestors` de
+  l'application (hors lot) ; `rbbloc` hors ligne ; `rbbloc://localhost/autre` → 404.
 - Captures 2x : `docs/design/captures/oi69/{feuille,page,bloc,editeur,pause}.png` (option de capture propre à l'essai,
   jamais dans `verifier.sh`).
 
@@ -1296,7 +1334,7 @@ aucun `FAIL ` ni `error[` ; marge Wasm principal ≥ 34 115 o dans la sortie de 
 - Essais navigateur : jamais `verifier.sh --e2e` sous un `flock` hérité ; l'e2e attend seul sa place ; aucun réseau réel.
 - Aucun seuil ni délai relevé, aucun test désactivé ; aucun `tauri build` (l'essai coque est manuel, écrit seulement).
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** pas de capture réécrite par `verifier.sh` ; pas de mise en page de l'Aide changée.
@@ -1344,7 +1382,7 @@ Motif : `Test Files  3 passed` dont « élément web en trou » ; `S1 : OK`, `P4
 - Marge Wasm principal ≥ 34 115 o ; rien dans `crates/roomboard-core`.
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Tests isolés `npx vitest run <fichier>` dans `apps/web` ; suites par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>`.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
@@ -1393,7 +1431,7 @@ Motif : `Test Files  4 passed`, `qr.test.ts` ≥ 6 tests ; `S5 : OK`, `P4b : OK`
 - Icônes Lucide trait 1,5 ; jetons de `docs/design/charte.md`.
 - Aucune dépendance ajoutée (QR écrit à la main) ; aucun seuil ni délai relevé, aucun test désactivé.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** QR illisible à l'essai → carte sans QR (H2-9), pas de bibliothèque.
@@ -1439,7 +1477,7 @@ Motif : `Test Files  3 passed` dont « sites autorisés » ; e2e complet en code
 - Aucun seuil ni délai relevé, aucun test désactivé.
 - Essais navigateur : jamais `verifier.sh --e2e` sous un `flock` hérité ; l'e2e attend seul sa place.
 - Commits un fichier à la fois (`git -C /home/adminjd/.cache/tmp/oi69-clone add <fichier>`, jamais `-A`, `.`, ni
-  `commit -a`), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
+  `commit -a`), puis `git -C /home/adminjd/.cache/tmp/oi69-clone commit -m "…" -- <fichiers>` (chemins explicites : l'index est partagé entre tâches parallèles), messages anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; aucun push.
 - Rapport : `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`.
 
 **Interdits :** la liste n'ouvre rien (elle restreint seulement) ; aucune CSP changée.
