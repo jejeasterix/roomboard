@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Gradient } from "../core/api";
 import { pdfPageToBoard } from "./pdf-board";
-import type { PdfClip, PdfImage, PdfPageObjects, PdfPath } from "./pdf-objects";
+import type { PdfClip, PdfImage, PdfPageObjects, PdfPath, PdfTextItem } from "./pdf-objects";
+import { colorAt } from "../core/gradient";
 import { findSteppedGradients } from "./pdf-steps";
 import { findZones, ZONE_GROUP_MIN, ZONE_MAX_PX, ZONE_SCALE, zoneFallbackMessage } from "./pdf-zones";
 
@@ -109,6 +110,22 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     expect(fb.every((o) => o.kind === "image" && o.path.startsWith("images/p1-"))).toBe(true);
     const cited = new Set(fb.map((o) => (o.kind === "image" ? o.path : "")));
     expect([...cited].every((path) => r.pixels.some((px) => px.path === path))).toBe(true);
+  });
+  it("D15d : texte en mode 7 qui détoure un dégradé : peinture consommée, tronçon visible à colorAt(0,5)", () => {
+    const it0: PdfTextItem = { x: 100, y: 80, w: 120, h: 24, str: "Hello", font: "Helvetica", generic: "sans-serif", size: 24, color: "#000000", bold: false, italic: false, angle: 0, ox: 100, oy: 100, length: 120, baseline: 100, invisible: false };
+    const textClip: PdfClip = { subpaths: [], rings: [[100, 80, 220, 80, 220, 104, 100, 104]], evenOdd: false, box: [100, 80, 120, 24], text: [0] };
+    const q = path({ op: 9, order: 0, subpaths: [rect(0, 0, 400, 300)], fill: colorAt(GRAD, 0.5), gradient: GRAD, clip: [0] });
+    const p = page({
+      items: [it0], lines: [{ x: 100, y: 80, w: 120, h: 24, baseline: 100, size: 24, angle: 0, items: [0] }], blocks: [{ x: 100, y: 80, w: 120, h: 24, size: 24, lines: [0], align: "left" }],
+      paths: [q], clipPaths: [textClip], clips: 1,
+    });
+    const z = findZones(p, 0, S);
+    expect(z.zones).toEqual([]);
+    expect([...z.paths]).toEqual([0]);
+    const r = pdfPageToBoard(p, 0);
+    expect(r.zones).toEqual([]);
+    expect(r.page.objects.map((o) => o.kind)).toEqual(["text"]); // aucune forme, aucune image : jamais rastérisé
+    expect(r.page.objects[0]).toMatchObject({ kind: "text", color: colorAt(GRAD, 0.5) });
   });
   it("masque doux → zone", () => {
     const q = path({ op: 9, subpaths: [rect(100, 100, 50, 50)], fill: "#123456", smask: true });

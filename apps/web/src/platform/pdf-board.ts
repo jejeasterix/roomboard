@@ -474,7 +474,12 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
     if (o !== null) drawn.push({ order: im.order, o });
   }
   drawn.sort((a, b) => a.order - b.order);
-  const t = textObjects(p, s, found.items, seen);
+  // OH68 (D15d) : tronçons d'un détourage par texte recolorés et visibles ; jamais rastérisés.
+  const items = zoned.texts.size === 0 ? p.items : p.items.map((it, i) => {
+    const c = zoned.texts.get(i);
+    return c === undefined ? it : { ...it, color: c, invisible: false };
+  });
+  const t = textObjects(items === p.items ? p : { ...p, items }, s, found.items, seen);
   const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects], ...(backdrop !== undefined ? { backdrop } : {}) };
   return { page, pixels, svgs, fonts: t.fonts, visibleChars: t.visible, zones: zoned.zones };
 }

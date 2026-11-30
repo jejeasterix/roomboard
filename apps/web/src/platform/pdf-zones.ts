@@ -9,6 +9,7 @@
  * Les chemins déjà consommés par les bandes (T11, `skip`) ne comptent jamais, ni candidats ni dans le seuil de D16 (2).
  */
 import type { BoardObject } from "./board-list";
+import { colorAt } from "../core/gradient";
 import { cutObjects, hasHole, imageCorners, sameGeometry, subpathObjects, subVertices } from "./pdf-board";
 import { clipVerdict, smoothClip, type ClipVerdict } from "./pdf-clip";
 import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath } from "./pdf-objects";
@@ -38,8 +39,10 @@ export interface PdfZones {
   readonly zones: readonly PdfZone[];
   readonly paths: ReadonlySet<number>;
   readonly images: ReadonlySet<number>;
+  /** D15d : tronçons (indices dans `items`) d'un détourage par texte, recolorés de la peinture qu'il détoure. */
+  readonly texts: ReadonlyMap<number, string>;
 }
-export const NO_ZONES: PdfZones = { zones: [], paths: new Set(), images: new Set() };
+export const NO_ZONES: PdfZones = { zones: [], paths: new Set(), images: new Set(), texts: new Map() };
 
 export const ZONE_FALLBACK_LABEL = ["motif rendu en couleur unie", "motifs rendus en couleur unie"] as const;
 export const zoneFallbackMessage = (page: number, n: number): string => `page ${page} : ${n} ${ZONE_FALLBACK_LABEL[n > 1 ? 1 : 0]}`;
@@ -107,11 +110,23 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
   ].sort((a, b) => (a.kind === "path" ? a.q.order : a.im.order) - (b.kind === "path" ? b.q.order : b.im.order));
   const clipOf = (pt: Paint): readonly number[] | undefined => (pt.kind === "path" ? pt.q.clip : pt.im.clip);
   const skipped = (pt: Paint): boolean => pt.kind === "path" && (skip.has(pt.i) || pt.q.subpaths.length === 0);
+  // D15d : peinture sous un détourage par texte : consommée, ses tronçons prennent sa couleur (dégradé : colorAt(0,5) ;
+  // image : moyenne de ses pixels ; sinon son remplissage, à défaut noir). Le texte reste du texte, jamais rastérisé.
+  const texts = new Map<number, string>();
+  const byText = new Set<Paint>();
+  for (const pt of paints) {
+    if (pt.kind === "path" && skip.has(pt.i)) continue;
+    const tc = (clipOf(pt) ?? []).map((k) => p.clipPaths[k]).filter((c) => c?.text !== undefined).at(-1);
+    if (tc === undefined) continue;
+    byText.add(pt);
+    const color = pt.kind === "image" ? meanColor(pt.im) : pt.q.gradient !== undefined ? colorAt(pt.q.gradient, 0.5) : (pt.q.fill ?? pt.q.stroke ?? "#000000");
+    for (const i of tc.text!) texts.set(i, color);
+  }
 
   // D16 (2) : peintures par détourage le plus intérieur, chemins consommés exclus.
   const under = new Map<number, number>();
   for (const pt of paints) {
-    if (skipped(pt)) continue;
+    if (skipped(pt) || byText.has(pt)) continue;
     const top = live(clipOf(pt)).at(-1);
     if (top !== undefined) under.set(top, (under.get(top) ?? 0) + 1);
   }
@@ -123,7 +138,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
     return clipVerdict(stack, pt.q.subpaths.flatMap(subVertices));
   };
   const candidate = (pt: Paint): boolean => {
-    if (skipped(pt)) return false;
+    if (skipped(pt) || byText.has(pt)) return false;
     const ks = live(clipOf(pt));
     if (pt.kind === "path" && (pt.q.pattern === true || (pt.q.gradient !== undefined && hasHole(pt.q.subpaths)))) return true;
     if ((pt.kind === "path" ? pt.q.smask : pt.im.smask) === true) return true;
@@ -153,7 +168,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
     run.push(pt);
   }
   if (run.length > 0) groups.push(run);
-  if (groups.length === 0) return NO_ZONES;
+  if (groups.length === 0 && byText.size === 0) return NO_ZONES;
 
   // D12 comme `pdfPageToBoard` : remplissage puis contour du même tracé → un seul objet.
   const fallbacks = (g: readonly Paint[]): BoardObject[] => {
@@ -173,6 +188,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
   const zones: PdfZone[] = [];
   const paths = new Set<number>();
   const images = new Set<number>();
+  for (const pt of byText) (pt.kind === "path" ? paths : images).add(pt.i);
   const pageBox: Box4 = [0, 0, p.w, p.h];
   for (const g of groups) {
     for (const pt of g) (pt.kind === "path" ? paths : images).add(pt.i);
@@ -197,7 +213,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
       fallback: fallbacks(g),
     });
   }
-  return { zones, paths, images };
+  return { zones, paths, images, texts };
 }
 
 /** Ordre d'une zone dans la page : celui de sa première peinture. */
