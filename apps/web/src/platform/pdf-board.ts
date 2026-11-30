@@ -7,7 +7,7 @@
  * OH67 : tableaux reconnus (`findPdfTables`) posés en objets `table` ; leurs sous-chemins et tronçons quittent la page.
  */
 import { PAGE_WIDTH, type Gradient, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
-import { gradientSvg, toUnit } from "../core/gradient";
+import { colorAt, gradientSvg, toUnit } from "../core/gradient";
 import { insidePoly } from "../instruments/model";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
 import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
@@ -15,6 +15,7 @@ import { validFont } from "../core/rich-text";
 import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
+import { findSteppedGradients, ringOf } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
 import { encodePng } from "./png-encode";
 
@@ -104,18 +105,6 @@ function fullPageColor(q: PdfPath, p: PdfPageObjects): string | null {
   return sub.box[2] >= 0.98 * p.w && sub.box[3] >= 0.98 * p.h ? q.fill : null;
 }
 
-/** Sommets d'un sous-chemin pour le test de trou : rectangle → 4 coins, ellipse → 24 points de son bord. */
-function ringOf(sub: PdfSubpath): Array<[number, number]> {
-  const P = sub.points;
-  if (sub.kind === "rect") return [[P[0]!, P[1]!], [P[2]!, P[1]!], [P[2]!, P[3]!], [P[0]!, P[3]!]];
-  if (sub.kind === "ellipse") {
-    const cx = (P[0]! + P[2]!) / 2, cy = (P[1]! + P[3]!) / 2, rx = (P[2]! - P[0]!) / 2, ry = (P[3]! - P[1]!) / 2;
-    return Array.from({ length: 24 }, (_, k) => [cx + rx * Math.cos((k * Math.PI) / 12), cy + ry * Math.sin((k * Math.PI) / 12)] as [number, number]);
-  }
-  const ring: Array<[number, number]> = [];
-  for (let k = 0; k + 1 < P.length; k += 2) ring.push([P[k]!, P[k + 1]!]);
-  return ring;
-}
 /** OH68 (D15c) : un contour dont tous les sommets sont dans un autre (un trou). */
 export function hasHole(subs: readonly PdfSubpath[]): boolean {
   const rings = subs.map(ringOf);
@@ -323,15 +312,23 @@ function tableObject(p: PdfPageObjects, t: PdfTable, s: number, seen: Map<string
 
 export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPageObjects) => PdfTables = findPdfTables): PdfBoardPage {
   const s = PAGE_WIDTH / p.w;
-  const found = find(p);
+  // OH68 (D17, DA3) : dégradés en bandes reconnus avant les tableaux ; détourage à trou écarté (sa forme perdrait le
+  // dégradé, D15c). Bandes vidées, indices gardés ; la forme du détourage prend la place de la première, à son rang.
+  const steps = findSteppedGradients(p).gradients.filter((g) => !hasHole(p.clipPaths[g.clip]!.subpaths));
+  const banded = new Map<number, PdfPath | null>();
+  for (const g of steps)
+    g.paths.forEach((i, k) => banded.set(i, k > 0 ? null : { op: g.op, order: g.order, subpaths: p.clipPaths[g.clip]!.subpaths, fill: colorAt(g.gradient, 0.5), stroke: null, width: 0, fillAlpha: 1, strokeAlpha: 1, gradient: g.gradient }));
+  const unbanded = banded.size === 0 ? p : { ...p, paths: p.paths.map((q, i) => (banded.has(i) ? { ...q, subpaths: [] } : q)) };
+  const found = find(unbanded);
   // OH67 (D3, DA4) : sous-chemins repris par un tableau retirés ; un chemin vidé garde son indice (aucune paire neuve, D34).
-  const paths =
+  const cut =
     found.subpaths.size === 0
-      ? p.paths
-      : p.paths.map((q, i) => {
+      ? unbanded.paths
+      : unbanded.paths.map((q, i) => {
           const gone = found.subpaths.get(i);
           return gone === undefined ? q : { ...q, subpaths: q.subpaths.filter((_, k) => !gone.has(k)) };
         });
+  const paths = banded.size === 0 ? cut : cut.map((q, i) => banded.get(i) ?? q);
   const drawn: Array<{ readonly order: number; readonly o: BoardObject }> = [];
   let background: string | null = null;
   const arrows = arrowTips(paths);
