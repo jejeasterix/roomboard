@@ -58,8 +58,8 @@ describe("OH48 contrat des sortes (DA-1, #6)", () => {
     expect(tb!.look?.opacity).toBe(0);
     expect(centerOf(doc, [ta!.id])![0]).toBeCloseTo(500, 0);
   });
-  it("OH48 registre : vide au socle ; normalizeMaths rend les mêmes réglages", () => {
-    expect(Object.keys(MATHS_KINDS)).toEqual([]);
+  it("OH48 registre : une ligne par sorte branchée ; normalizeMaths rend les mêmes réglages", () => {
+    expect(Object.keys(MATHS_KINDS)).toEqual(["times-table"]);
     expect(normalizeMaths(DEFAULT_MATHS)).toBe(DEFAULT_MATHS);
   });
 });

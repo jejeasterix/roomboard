@@ -25,7 +25,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "ephemeral-pen": ["doc", "P"], "present-next": ["doc", "→"], "present-prev": ["doc", "←"], "present-bar": ["doc", "Tab"], "present-exit": ["doc", "Échap"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
-  "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"],
+  "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"], "tool-times-table": ["tool", "times-table"],
   superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"],
@@ -291,7 +291,7 @@ describe("OH47 : aide de la géométrie", () => {
   it("OH47 MATHS_GESTURES : neuf lignes de la géométrie après la calculatrice, ids uniques, chacune avec geste et touche non vides", () => {
     const ids = ["polygon", "polygon-sides", "polygon-edit", "turn-angle", "angles", "rotation-center", "keep-original", "geoboard", "elastic"];
     const from = MATHS_GESTURES.findIndex((g) => g.id === "calculator-keys") + 1;
-    const rows = MATHS_GESTURES.slice(from);
+    const rows = MATHS_GESTURES.slice(from, from + ids.length);
     expect(rows.map((g) => g.id)).toEqual(ids);
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
     expect(rows.every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
@@ -302,5 +302,18 @@ describe("OH47 : aide de la géométrie", () => {
     expect(g.touch).toContain("oblique");
     expect(g.touch).toContain("glisser");
     expect(g.touch).toContain("lignes de points");
+  });
+});
+
+describe("OH48 : aide des nombres", () => {
+  it("OH48 M11 SHORTCUTS : Table de multiplication · X, groupe Outils, lu par toolKey ; X une seule fois", () => {
+    expect(SHORTCUTS.find((x) => x.id === "tool-times-table")).toEqual({ id: "tool-times-table", group: "Outils", label: "Table de multiplication", keys: "X" });
+    expect(toolKey(press("X"))).toBe("times-table");
+    expect(SHORTCUTS.filter((x) => x.keys === "X")).toHaveLength(1);
+  });
+  it("OH48 M11 MATHS_GESTURES : la Table de multiplication, au doigt puis au clavier", () => {
+    const g = MATHS_GESTURES.find((x) => x.id === "times-table")!;
+    expect(g.touch).toContain("Table de multiplication");
+    expect(g.keys).toContain("X");
   });
 });

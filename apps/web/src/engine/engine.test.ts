@@ -5541,6 +5541,16 @@ describe("OH48 outil Maths (moteur, DA-1)", () => {
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
     return { engine, seen, doc, page: doc.pageIds()[0]! };
   }
+  it("OH48 M11 moteur : X choisit la Table de multiplication ; + sept fois : table de 7 ; − ramène à 10 × 10 (#10, #11, #16)", () => {
+    const { engine } = mathsEngine();
+    expect(engine.key(key("x"))).toBe(true);
+    expect(engine.state().tool).toBe("times-table");
+    for (let i = 0; i < 7; i++) engine.key(key("+"));
+    expect(engine.state().maths?.timesTable.n).toBe(7);
+    for (let i = 0; i < 9; i++) engine.key(key("-"));
+    expect(engine.state().maths?.timesTable.n).toBe(0);
+    expect(engine.key(key("=", { ctrlKey: true }))).toBe(false);
+  });
   it("OH48 moteur : les cinq ids pointent la même instance, quittée une seule fois par changement d'outil (R4)", () => {
     const { engine, seen } = mathsEngine();
     engine.setTool("number-line");

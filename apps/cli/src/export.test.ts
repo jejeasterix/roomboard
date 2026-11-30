@@ -1,8 +1,15 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { main } from "./main";
-import { describeWasm, memoryIO, normalizeIds, pngBytes, tmpDir, warmModules, type Json } from "./testing";
+import { describeWasm, memoryIO, normalizeIds, pngBytes, readPdfBack, tmpDir, warmModules, WEB_SRC, type Json } from "./testing";
+import type { CoreDocument } from "../../web/src/core/api";
+import { type MathsKind, type MathsOpts, DEFAULT_MATHS } from "../../web/src/engine/maths/kind";
+import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
+import { composeInsert } from "../../web/src/engine/tools/compose";
+import { loadPdfLib } from "../../web/src/platform/pdf-load";
+import { loadNodePdfjs } from "./pdf-node";
+import { loadCore } from "./wasm-node";
 
 describeWasm("S4 — export .rbitem relu", () => {
   beforeAll(warmModules); // D11 (cli-partage) : cœur et formats chargés hors du délai du premier test
@@ -62,5 +69,53 @@ describeWasm("S4 — export .rbitem relu", () => {
     const empty = memoryIO();
     expect(await main(["export", a, join(dir, "vide.rbitem")], empty)).toBe(1);
     expect(empty.errors()[0].error.code).toBe("command");
+  });
+});
+
+// ---- OH48 : nombres (lot C du chapitre 6) ------------------------------------------------------------------------------
+// Objets de maths posés par leur constructeur pur, comme l'outil (une étape chacun), dans le vrai cœur ; enregistrés,
+// relus (identiques, ids mis à part), reconnus par leur forme après réouverture (DA-2), exportés par `roomboard export`.
+async function mathsFile(kinds: readonly { readonly kind: MathsKind; readonly at: readonly [number, number] }[], opts: MathsOpts) {
+  const core = await loadCore(WEB_SRC);
+  const doc = core.blank();
+  const page = doc.pageIds()[0]!;
+  const env = { doc, page, opts, measure: (s: string, size: number) => s.length * size * 0.6 };
+  const changes = kinds.map(({ kind, at }) =>
+    composeInsert({ doc, insert: (src) => doc.insertFragment(src, page, 0, 0) }, page, (add, fp, frag) => kind.build(add, fp, [at[0], at[1]], env, frag)),
+  );
+  const dir = tmpDir();
+  const file = join(dir, "nombres.roomboard");
+  writeFileSync(file, doc.save("2026-11-30T00:00:00Z", "0.1.1"));
+  const back = core.load(readFileSync(file));
+  const backPage = back.pageIds()[0]!;
+  const views = (d: CoreDocument, p: string): unknown => normalizeIds(d.elementIds(p).map((id) => d.element(id)));
+  const out = join(dir, "nombres.pdf");
+  const code = await main(["export", file, out], memoryIO());
+  const pdf = code === 0 ? await readPdfBack(out) : null;
+  const same = JSON.stringify(views(back, backPage)) === JSON.stringify(views(doc, page));
+  return { doc, page, back, backPage, changes, code, pdf, same, file, env: { ...env, doc: back, page: backPage } };
+}
+const flat = (s: string | undefined): string => (s ?? "").replace(/\s/g, "");
+
+describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PDF", () => {
+  beforeAll(warmModules);
+  beforeAll(async () => {
+    await loadNodePdfjs();
+  });
+  beforeAll(async () => {
+    await loadPdfLib();
+  });
+  it("OH48 M11 — table 10 × 10 : une étape ; enregistrée puis relue à l'identique ; reconnue ; PDF lisible (« 54 »)", async () => {
+    const r = await mathsFile([{ kind: TIMES_TABLE, at: [960, 540] }], DEFAULT_MATHS);
+    expect(r.changes[0]?.ids).toHaveLength(1);
+    expect(r.same).toBe(true);
+    expect(TIMES_TABLE.find!(r.env)).toHaveLength(1);
+    const t = r.back.element(r.back.elementIdsOfKind(r.backPage, "table")[0]!);
+    expect(t?.kind === "table" ? shadeCounts(t.table) : null).toEqual({ open: 100, closed: 0 });
+    expect(r.code).toBe(0);
+    expect(r.pdf?.pages).toBe(1);
+    expect(flat(r.pdf?.texts[0])).toContain("54");
+    r.doc.undo();
+    expect(r.doc.elementIds(r.page)).toHaveLength(0);
   });
 });

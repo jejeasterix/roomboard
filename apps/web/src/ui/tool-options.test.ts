@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -267,5 +267,11 @@ describe("OH47 tool-options : polygone et élastique", () => {
       ["equilateral", "Triangle équilatéral"], ["isosceles", "Triangle isocèle"], ["right", "Triangle rectangle"],
     ]);
     expect(SQUARE_LABEL).toBe("Carré");
+  });
+  it("OH48 M11 (#7) : l'outil Table de multiplication montre sa seule section « Table », ouverte par défaut, en tête", () => {
+    expect(sectionsFor("times-table", [], false)).toEqual(["timesTable"]);
+    expect(showsPanel("times-table", 0, false)).toBe(true);
+    expect(OPTION_ORDER[0]).toBe("timesTable");
+    expect(OPEN_BY_DEFAULT.has("timesTable")).toBe(true);
   });
 });
