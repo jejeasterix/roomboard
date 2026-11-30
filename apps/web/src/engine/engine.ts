@@ -1421,6 +1421,8 @@ export function createEngine(deps: EngineDeps): Engine {
     now: () => deps.frames.now(),
     // OH47 : centre de la vue en unités de page (repli : curseur de départ des outils au clavier).
     viewCenter: () => (viewW > 0 && viewH > 0 ? screenToWorld(camera, viewW / 2, viewH / 2) : screenToWorld(camera, CURSOR_HOME_PX[0], CURSOR_HOME_PX[1])),
+    // OH48 (#17) : largeur visible en unités de page ; 0 avant la première mesure.
+    viewWidth: () => (viewW > 0 ? viewW / camera.zoom : 0),
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.

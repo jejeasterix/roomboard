@@ -89,12 +89,21 @@ export function parseValue(s: string): number | null {
 /** #17 : taille des nombres : min(32, 0,6 × écart), au moins 16. */
 const numberSize = (gap: number): number => Math.max(16, Math.min(32, 0.6 * gap));
 
+/** Écart le plus petit encore lisible au doigt (unités de page). */
+export const MIN_GAP = 32;
+/** Part de la largeur visible que la droite peut prendre : centrée, elle laisse place au panneau d'options à gauche. */
+export const VIEW_SHARE = 0.5;
+/** Longueur de l'axe pour une vue de `viewWidth` unités (pointe comprise) ; absente : longueur pleine. */
+export const lineLength = (viewWidth: number | undefined, k: number): number =>
+  viewWidth === undefined || !(viewWidth > 0) ? LINE_LENGTH : Math.max(k * MIN_GAP, Math.min(LINE_LENGTH, VIEW_SHARE * viewWidth - ARROW_TAIL));
+
 export const build: MathsKind["build"] = (add, fp, at, env) => {
   const o = normalizeLine(env.opts.numberLine);
   const k = intervals(o);
-  const gap = LINE_LENGTH / k;
+  const length = lineLength(env.viewWidth, k);
+  const gap = length / k;
   const y = at[1];
-  const xs = Array.from({ length: k + 1 }, (_, i) => at[0] - LINE_LENGTH / 2 + i * gap);
+  const xs = Array.from({ length: k + 1 }, (_, i) => at[0] - length / 2 + i * gap);
   const teeth: number[] = [];
   xs.forEach((x, i) => {
     if (i > 0) teeth.push(x, y);

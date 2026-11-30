@@ -998,7 +998,7 @@ describe("OH47 OptionsPanel : polygone et élastique", () => {
   }
   const sec = (c: HTMLElement, k: string) => c.querySelector(`[data-option="${k}"]`) as HTMLElement;
   it("OH48 réglages − valeur + du panneau : icônes Lucide minus et plus à la place des signes de texte, cibles inchangées", () => {
-    const { container } = mountGeo("numberLine");
+    const { container } = mountGeo("number-line");
     const minus = container.querySelector('[data-maths-step="numberLine.step:-1"]')!;
     const plus = container.querySelector('[data-maths-step="numberLine.step:1"]')!;
     expect(minus.querySelector('svg[data-icon="minus"]')).not.toBeNull();

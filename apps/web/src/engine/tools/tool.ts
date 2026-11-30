@@ -60,6 +60,8 @@ export interface ToolContext {
   reflect?(ids: readonly string[], axis: MirrorAxis): boolean;
   /** OH47 (#11) : centre de la vue montrée, unités de page ; absent (faux des tests) : l'outil se replie sur `CURSOR_HOME_PX`. */
   viewCenter?(): readonly [number, number];
+  /** OH48 (#17) : largeur de la vue montrée, unités de page ; absent : sans borne. */
+  viewWidth?(): number;
   /** OH47 (#24, #25, #27, DA-3) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape ; `keep` :
    *  pose une copie tournée et laisse l'original. Faux si rien n'est écrit ; absent : sans effet. */
   rotateAbout?(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean;

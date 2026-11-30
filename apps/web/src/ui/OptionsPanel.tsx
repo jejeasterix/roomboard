@@ -561,9 +561,9 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   /** OH48 (#7, #37) : − valeur + de 48 px (classes du Polygone) ; `name` : sélecteur d'essai. */
   const stepper = (name: string, label: string, text: () => string, canDown: () => boolean, canUp: () => boolean, step: (d: -1 | 1) => void): JSX.Element => (
     <div class="rb-polygon-row" role="group" aria-label={label}>
-      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${label} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}>−</button>
+      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${label} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}><Icon name="minus" /></button>
       <span class="rb-polygon-count" data-maths-value={name} aria-live="polite">{text()}</span>
-      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${label} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}>+</button>
+      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${label} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}><Icon name="plus" /></button>
     </div>
   );
   const polygon = () => props.state().polygon ?? { sides: MIN_SIDES, triangle: "equilateral" as const };

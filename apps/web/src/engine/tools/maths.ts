@@ -63,7 +63,7 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
   /** #28, #30 : dernier objet posé par chaque sorte pendant la séance. */
   const posed = new Map<MathsToolId, readonly string[]>();
   const kind = (): MathsKind | undefined => kinds[kindOf()];
-  const env = (): MathsEnv => ({ doc: ctx.doc, page: ctx.page(), opts: opts(), measure: m });
+  const env = (): MathsEnv => ({ doc: ctx.doc, page: ctx.page(), opts: opts(), measure: m, ...(ctx.viewWidth === undefined ? {} : { viewWidth: ctx.viewWidth() }) });
   const changed = (): void => ctx.requestFrame?.();
   const slop = (c: Contact): number => (c.touch ? HOLD_SLOP : MIN_SHAPE_PX);
   const present = (ids: readonly string[]): boolean => {
