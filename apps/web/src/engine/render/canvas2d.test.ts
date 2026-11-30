@@ -1582,6 +1582,12 @@ describe("C11a : rendu transparent (P14)", () => {
     expect(asked[0]).toEqual({ alpha: true });
     expect(asked[2]).toEqual({ alpha: false });
   });
+  it("createCanvas2DRenderer : scène alpha aussi quand des trous de scène sont demandés (OI69, T12)", () => {
+    const asked: unknown[] = [];
+    const canvas = (ctx: FakeCtx) => ({ getContext: (_k: string, o?: unknown) => { asked.push(o); return asCtx(ctx); } }) as unknown as HTMLCanvasElement;
+    createCanvas2DRenderer(canvas(new FakeCtx()), canvas(new FakeCtx()), src, { webHoles: { live: () => false } });
+    expect(asked[0]).toEqual({ alpha: true });
+  });
 });
 
 // OG11 (T8) : trace complète d'un contexte — chaque appel avec ses arguments, chaque propriété affectée avec sa valeur.

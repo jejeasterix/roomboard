@@ -1360,7 +1360,7 @@ export function createCanvas2DRenderer(
   source: SceneSource,
   opts: Canvas2DOptions = {},
 ): Canvas2DRenderer {
-  const sceneCtx = scene.getContext("2d", { alpha: opts.transparent === true });
+  const sceneCtx = scene.getContext("2d", { alpha: opts.transparent === true || opts.webHoles !== undefined });
   const liveCtx = live.getContext("2d", { desynchronized: true });
   if (!sceneCtx || !liveCtx) throw new Error("canvas 2D indisponible");
   return new Canvas2DRenderer(sceneCtx, liveCtx, source, opts);
