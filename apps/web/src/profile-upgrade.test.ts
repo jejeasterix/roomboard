@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PROFILES_KEY, createProfileStore, type KeyValue } from "./profile-store";
 import { upgradeProfile } from "./profile-upgrade";
 import { parseProfile, serializeProfile, type Profile } from "./toolbar";
-import { BUILTIN_PROFILES, CATALOG_ADDITIONS, DEFAULT_PROFILE_JSON, PROFILE_CATALOG, SIMPLE_PROFILE_JSON } from "./toolbar-profiles";
+import { ANNOTATION_PROFILE_JSON, BUILTIN_PROFILES, CATALOG_ADDITIONS, DEFAULT_PROFILE_JSON, PROFILE_CATALOG, SIMPLE_PROFILE_JSON } from "./toolbar-profiles";
 
 function fakeKv(): KeyValue & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -46,6 +46,17 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     const vue = ids(store.get("classe-cm2")!, "outils", "vue");
     expect(vue.at(-1)).toBe("class-tools");
     expect(vue.at(-2)).toBe("desktop-annotation");
+  });
+
+  it("séparateur encore présent : le bouton se pose après lui, sans second séparateur", () => {
+    const json = withoutClassTools(DEFAULT_PROFILE_JSON) as { toolbars: { id: string; groups: { items: unknown[] }[] }[] };
+    json.toolbars.find((b) => b.id === "historique")!.groups[0]!.items.push({ id: "sep-classe", kind: "separator", label: "" });
+    expect(ids(stored([json]).store.get("defaut")!, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
+  });
+
+  it("copie du profil annotation : reçoit le bouton comme defaut", () => {
+    const p = stored([withoutClassTools(ANNOTATION_PROFILE_JSON)]).store.get("annotation")!;
+    expect(ids(p, "historique", "historique").slice(-2)).toEqual(["sep-classe", "class-tools"]);
   });
 
   it("bouton retiré par l'utilisateur après la marque : il ne revient pas", () => {

@@ -35,7 +35,7 @@ export function upgradeProfile(p: Profile, builtins: readonly Profile[]): Profil
     const it = group.items[index]!;
     const added = [...group.items.slice(start, index).filter((s) => !taken.has(s.id)), { ...it, id: uniqueId(it.id, taken) }];
     for (const a of added) taken.add(a.id);
-    return bars.map((b) => (b === target ? insert(b, group.id, group.items.slice(0, start), added) : b));
+    return bars.map((b) => (b === target ? insert(b, group.id, group.items.slice(0, index), added) : b));
   }, p.toolbars);
   return { ...p, catalog: PROFILE_CATALOG, toolbars };
 }
