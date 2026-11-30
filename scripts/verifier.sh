@@ -19,6 +19,8 @@ done
 # cargo build) : regle_charge_rendre le rend avant wasm-bindgen, pnpm, vitest, vite build et les essais ; nice et
 # CARGO_BUILD_JOBS restent. Réglages et cas macOS : scripts/regle-charge.sh.
 source scripts/regle-charge.sh
+# Ligne 376 : --e2e sous un verrou de build hérité est refusé tout de suite (code 4), avec la commande à relancer sans verrou.
+[ "$E2E" != 1 ] || regle_charge_e2e_refuser_verrou_herite || exit 4
 regle_de_charge
 
 WASM_OUT=apps/web/src/wasm

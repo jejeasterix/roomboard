@@ -115,5 +115,31 @@ grep -q "scripts/essais/ecrire-les-maths-navigateur.mjs" scripts/verifier.sh || 
 grep -q "scripts/essais/oh15-le-hasard-navigateur.mjs" scripts/verifier.sh || ko "oh15-le-hasard-navigateur absent de verifier.sh"
 # OH14 (le temps) : ligne à part, comme OH12 et OH45.
 grep -q "scripts/essais/oh14-le-temps-navigateur.mjs" scripts/verifier.sh || ko "oh14-le-temps-navigateur absent de verifier.sh"
+# Ligne 376 : `verifier.sh --e2e` lancé sous un verrou de build hérité (`flock …-N.lock bash scripts/verifier.sh --e2e`) tiendrait ce verrou pendant l'attente du départ
+# (40 min au plus) puis pendant les essais : il est refusé tout de suite (code 4), avec la commande à relancer sans verrou. Sans verrou hérité, ou sans --e2e, rien ne change.
+if [ "$(uname -s)" = Linux ] && command -v flock >/dev/null; then
+  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  verrous() { ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3= ROOMBOARD_VERROU_4= "$@"; }
+  out=$(verrous timeout 20 flock -n "$T/a.lock" bash scripts/verifier.sh --e2e 2>&1); rc=$?
+  [ "$rc" -eq 4 ] || ko "--e2e sous un verrou hérité : code 4 attendu (rendu $rc : $out)"
+  echo "$out" | grep -q "verrou hérité" || ko "--e2e sous un verrou hérité : refus sans « verrou hérité » ($out)"
+  echo "$out" | grep -qF "bash scripts/verifier.sh --e2e" || ko "--e2e sous un verrou hérité : la commande à relancer sans verrou n'est pas dite ($out)"
+  echo "$out" | grep -q "règle de charge" && ko "--e2e sous un verrou hérité : la passe a continué après le refus ($out)"
+  # Verrou pris par `flock -o` (seul le processus flock garde le descripteur) : reconnu aussi.
+  out=$(verrous timeout 20 flock -o -n "$T/b.lock" bash scripts/verifier.sh --e2e 2>&1); rc=$?
+  [ "$rc" -eq 4 ] || ko "--e2e sous flock -o : code 4 attendu (rendu $rc : $out)"
+  # Sans verrou hérité : la garde laisse passer (la fonction seule : le reste de verifier.sh est la suite lourde).
+  out=$(verrous bash -c 'source scripts/regle-charge.sh; regle_charge_e2e_refuser_verrou_herite' 2>&1); rc=$?
+  [ "$rc" -eq 0 ] || ko "--e2e sans verrou hérité : refusé à tort ($rc : $out)"
+  # Verrou d'un autre processus (non ancêtre) : pas hérité.
+  ( exec 8>>"$T/a.lock"; flock 8; sleep 3 ) 9>&- & porteur=$!; sleep 0.3
+  out=$(verrous bash -c 'source scripts/regle-charge.sh; regle_charge_e2e_refuser_verrou_herite' 2>&1); rc=$?
+  [ "$rc" -eq 0 ] || ko "--e2e : un verrou tenu par un autre processus n'est pas hérité ($rc : $out)"
+  kill "$porteur" 2>/dev/null; wait "$porteur" 2>/dev/null
+fi
+# La garde ne joue que sous --e2e et avant la règle de charge : la passe ordinaire sous verrou hérité (`flock … bash scripts/verifier.sh`) est inchangée.
+grep -q 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh || ko "verifier.sh n'appelle pas regle_charge_e2e_refuser_verrou_herite"
+[ "$(grep -n 'regle_charge_e2e_refuser_verrou_herite' scripts/verifier.sh | head -1 | cut -d: -f1)" -lt "$(grep -n '^regle_de_charge$' scripts/verifier.sh | cut -d: -f1)" ] || ko "le refus du verrou hérité doit précéder regle_de_charge"
+grep -qF '[ "$E2E" != 1 ] || regle_charge_e2e_refuser_verrou_herite || exit 4' scripts/verifier.sh || ko "le refus du verrou hérité doit être conditionné à --e2e"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"

@@ -9,6 +9,7 @@ import {
   readBamboo,
 } from "./bamboo";
 import { bambooEntries, keepBambooPath } from "./zip-worker";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 
 describe("bamboo (C13 lot 2)", () => {
   it("C13 N4 : hasBambooMagic", () => {
@@ -62,23 +63,25 @@ const paths = (data: Uint8Array, keep: (n: string) => boolean = keepBambooPath):
 describe("bamboo : conteneur borné (C13 lot 3, N11, N13, N15, N16)", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("C13 N13 : bombe qCompress arrêtée", () => {
+  it("C13 N13 : bombe qCompress arrêtée", async () => {
     // Témoin : la bombe est un vrai flux zlib.
     expect(unzlibSync(zeroBomb(5000))).toEqual(new Uint8Array(5000));
     const shown = new Uint8Array(1024); // 1 024 o annoncés (u64 et en-tête qCompress)
     const stream = zeroBomb(300 * 1024 * 1024);
     const data = bambooContainer([{ name: "100.io", data: shown, compressed: true }], (b) => (b === shown ? stream : zlibSync(b)));
     const push = vi.spyOn(Unzlib.prototype, "push");
-    const t0 = performance.now();
-    expect(() => readBamboo(data, keepBambooPath, BAMBOO_LIMITS)).toThrow(bambooLieMessage("100.io"));
-    expect(performance.now() - t0).toBeLessThan(2000);
+    // Ligne 376 : seuil de temps sous la garde de charge ; chaque mesure repart d'un espion vidé, les `push` relus plus bas sont ceux de la dernière.
+    await dureeSousLimite(2000, () => {
+      push.mockClear();
+      return chronometrer(() => expect(() => readBamboo(data, keepBambooPath, BAMBOO_LIMITS)).toThrow(bambooLieMessage("100.io")));
+    });
     // Décompression en flux, arrêtée au premier pas qui dépasse l'annonce : seul le début du flux est poussé
     // (unzlibSync du tout : 0 poussé et 300 Mio alloués ; un seul push du tout : ~2 Mo poussés).
     const pushed = pushedBytes(push);
     expect(pushed).toBeGreaterThan(0);
     expect(pushed).toBeLessThanOrEqual(128 * 1024);
     expect(pushed * 8).toBeLessThan(stream.length);
-  });
+  }, DELAI_TEST_MS);
 
   it("C13 N13 : taille annoncée plus grande que la réalité", () => {
     const data = makeFlipchart([{}], zlibSync, { lie: { entry: "100.io", announced: 1_000_000 } });
