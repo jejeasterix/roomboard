@@ -5,7 +5,7 @@
  * Comportement copié d'Excalidraw (packages/excalidraw/components/Actions.tsx), Copyright (c) 2020 Excalidraw, licence MIT.
  * OG41 (D33) : Dupliquer et Supprimer sont dans la barre d'objet.
  */
-import { For, Show, createEffect, createMemo, createRoot, on, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createRoot, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
 import {
   dragCopyOf, endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf,

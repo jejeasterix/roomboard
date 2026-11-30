@@ -225,6 +225,8 @@ export function Island(props: IslandProps): JSX.Element {
   });
   /** Taille de l'îlot tel qu'il est montré : largeur naturelle (la voie en dépend, jamais de ce qu'on lui laisse),
    *  hauteur réelle si l'îlot bridé passe sur plusieurs rangées (bornes, aimantation, îlots posés dessous). */
+  /** Voie latérale, ou barre de boutons rangée à la verticale. */
+  const vertical = (): boolean => isSide(props.anchor) || (reorients && motion.orient() === "v");
   const size = (): Box => {
     const s = compact() ? compactSize() : natural();
     return shownH() > s.h ? { w: s.w, h: shownH() } : s;
@@ -242,12 +244,11 @@ export function Island(props: IslandProps): JSX.Element {
     if (lane !== null) {
       // OI61 D12 bis, D16 : une barre verticale dans la voie du panneau reste bornée par la rangée du bas (sinon elle
       // la recouvre) ; les colonnes qui ne tiennent pas se rangent.
-      const vertical = isSide(props.anchor) || (reorients && motion.orient() === "v");
-      return { ...lane, wrap: true, ...(vertical ? { maxHeight: Math.max(0, Math.floor(area.h - EDGE - ((c.foot ?? 0) > 0 ? (c.foot ?? 0) + GAP : 0) - lane.y)) } : {}) };
+      return { ...lane, wrap: true, ...(vertical() ? { maxHeight: Math.max(0, Math.floor(area.h - EDGE - ((c.foot ?? 0) > 0 ? (c.foot ?? 0) + GAP : 0) - lane.y)) } : {}) };
     }
     const full = Math.max(0, area.w - 2 * EDGE);
     /** Voie latérale, ou barre rangée à la verticale : l'îlot déplacé garde une hauteur bornée à la case sous lui. */
-    const tall = (p: Point): { readonly maxHeight?: number } => (isSide(props.anchor) || (reorients && motion.orient() === "v") ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
+    const tall = (p: Point): { readonly maxHeight?: number } => (vertical() ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
     const d = drag();
     if (d !== null) return { ...d, ...tall(d), maxWidth: full, wrap: false };
     const a = at();
@@ -375,13 +376,11 @@ export function Island(props: IslandProps): JSX.Element {
     ro.observe(bar);
     const mo = typeof MutationObserver === "function" ? new MutationObserver(later) : null;
     mo?.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-size", "class"] });
-    const orient = typeof MutationObserver === "function" ? new MutationObserver(later) : null;
-    orient?.observe(el, { attributes: true, attributeFilter: ["data-orient"] });
+    mo?.observe(el, { attributes: true, attributeFilter: ["data-orient"] });
     onCleanup(() => {
       cancelAnimationFrame(frame);
       ro.disconnect();
       mo?.disconnect();
-      orient?.disconnect();
     });
   });
   let remeasure = 0;

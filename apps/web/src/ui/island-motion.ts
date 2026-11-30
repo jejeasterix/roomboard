@@ -156,7 +156,7 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
       return;
     }
     const p = o.shown();
-    const n = p === null ? null : nudge({ x: p.x, y: p.y }, e.key, e.shiftKey);
+    const n = p === null ? null : nudge(p, e.key, e.shiftKey);
     if (n === null) return;
     taken();
     setFrontToken(token);
