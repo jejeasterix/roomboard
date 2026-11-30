@@ -167,4 +167,26 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     expect(order).toEqual(["fond", "contenu"]);
     expect(calls).toEqual([[{ x0: 0, y0: 0, x1: 1920, y1: bottom }, { zoom: 0.1, tx: -0, ty: -0 }, { w: 192, h: Math.round(bottom * 0.1), dpr: 1 }]]);
   });
+  it("OI75 : fond pdf-page avec `pdfPages` : la page PDF est rendue en entier (attendue), puis peinte à son rectangle sous le contenu", async () => {
+    const asset = "ab".repeat(32);
+    const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const p = d.pageIds()[0]!;
+    const order: string[] = [];
+    const drawn: unknown[][] = [];
+    const bitmap = { width: 192, height: 248, close: vi.fn() };
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: (...a: unknown[]) => (order.push("fond"), drawn.push(a)) } as unknown as CanvasRenderingContext2D;
+    const page = vi.fn(async (_a: string, _i: number, _s: number, _w: number, _h: number) => bitmap as never);
+    await renderPageThumb(d, assets(), p, 192, {
+      ...depsOf().deps,
+      canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }),
+      painter: () => ({ paintContent: () => void order.push("contenu") }),
+      pdfPages: { page },
+    });
+    const bottom = (792 * 1920) / 612;
+    // 0,1 px par unité monde ; la page fait 1920 unités pour 612 points : 192 / 612 px par point.
+    expect(page.mock.calls).toEqual([[asset, 0, 192 / 612, 192, Math.ceil(bottom * 0.1)]]);
+    expect(order).toEqual(["fond", "contenu"]);
+    expect(drawn).toEqual([[bitmap, 0, 0, 1920, bottom]]);
+    expect(bitmap.close).toHaveBeenCalledTimes(1);
+  });
 });

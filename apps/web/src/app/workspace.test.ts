@@ -1143,6 +1143,26 @@ describe("espace de travail : PDF (C12)", () => {
   });
   const loadPdfLib = () => import("pdf-lib");
 
+  it("OI75 : miniature d'une page à fond pdf-page : la page PDF est rendue par le moteur et peinte ; PDF détruit à la fermeture de l'onglet", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const drawn: unknown[] = [];
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: (b: unknown) => void drawn.push(b) } as unknown as CanvasRenderingContext2D;
+    const thumbnail = { canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }), painter: () => ({ paintContent() {} }), decode: async () => ({ width: 1, height: 1, close() {} }) as never };
+    const ws = await setupWorkspace({ pdf: pdf.engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const opened = pdf.open.mock.calls.length;
+    const thumb = await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
+    expect(thumb).not.toBeNull();
+    expect(drawn).toHaveLength(1);
+    expect(pdf.open.mock.calls.length).toBe(opened + 1);
+    await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
+    expect(pdf.open.mock.calls.length).toBe(opened + 1); // PDF gardé ouvert pour les miniatures suivantes de l'onglet
+    const destroyed = pdf.destroy.mock.calls.length;
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    await Promise.resolve();
+    expect(pdf.destroy.mock.calls.length).toBe(destroyed + 1);
+  });
   it("S1 : PDF déposé : nouvel onglet « Cours.roomboard », une page par page, fonds pdf-page, asset dans le magasin, non modifié, rien à annuler ; PdfFile détruit", async () => {
     const pdf = fakePdf({ size: (i) => (i === 1 ? { w: 792, h: 612 } : { w: 612, h: 792 }) });
     const ws = await setupWorkspace({ pdf: pdf.engine });
