@@ -23,7 +23,7 @@ function crcTables(): Uint32Array {
   tables = t;
   return t;
 }
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   const t = crcTables();
   let c = 0xffffffff;
   let i = 0;
@@ -34,7 +34,7 @@ function crc32(bytes: Uint8Array): number {
   for (; i < bytes.length; i++) c = t[(c ^ bytes[i]!) & 255]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-function chunk(type: string, data: Uint8Array): Uint8Array {
+export function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   const v = new DataView(out.buffer);
   v.setUint32(0, data.length);
