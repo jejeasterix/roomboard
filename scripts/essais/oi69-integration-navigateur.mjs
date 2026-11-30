@@ -7,7 +7,11 @@
 // S1 : page web posée, bande et poignée hors de la page, glissée à la poignée, enregistrée, rouverte, onglet changé, pincement.
 // S2 : code d'intégration réécrit (YouTube sans cookie, GeoGebra) sans exécuter son script ; texte sans adresse refusé ;
 //      site qui refuse remplacé par sa carte ; site muet : « La page ne répond pas » après le délai réel de 10 s.
-// Usage : node scripts/essais/oi69-integration-navigateur.mjs [--s1] [--s2] [--dist <build>]
+// S3 : bloc de code posé par l'éditeur à trois zones (aperçu en direct), compteur, fin de partie lue, « Arrêter » puis
+//      « Relancer », enregistré et rouvert à l'identique, marche sans réseau après la pose (doigt, puis clavier).
+// S4 : fichier d'un tiers (marque fausse, fabrique fabriques/web.mjs) : scripts en pause, « Activer les scripts de ce bloc »,
+//      tentatives de sortie du cadre, une par une, chacune avec son témoin ; aucune requête hors des sites simulés.
+// Usage : node scripts/essais/oi69-integration-navigateur.mjs [--s1] [--s2] [--s3] [--s4] [--dist <build>]
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,8 +25,8 @@ const LOAD_TIMEOUT_MS = 10_000; // délai de web-frames.ts (H2-4), recopié : ja
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
 const dist = argv.includes("--dist") ? argv[argv.indexOf("--dist") + 1] : DIST;
-const wanted = ["s1", "s2"].filter((s) => argv.includes(`--${s}`));
-const run = wanted.length === 0 ? ["s1", "s2"] : wanted;
+const wanted = ["s1", "s2", "s3", "s4"].filter((s) => argv.includes(`--${s}`));
+const run = wanted.length === 0 ? ["s1", "s2", "s3", "s4"] : wanted;
 const check = (cond, msg) => {
   if (!cond) throw new Echec(msg);
   console.log(`${LABEL} · ok — ${msg}`);
@@ -32,7 +36,13 @@ const check = (cond, msg) => {
 async function until(fn, ms, what) {
   const end = Date.now() + ms;
   for (;;) {
-    const v = await fn();
+    let v = null;
+    try {
+      v = await fn();
+    } catch (e) {
+      // Un cadre recréé pendant la lecture (aperçu, bloc relancé) : on relit au tour suivant.
+      if (!/detached|destroyed|Target closed|Execution context/.test(String(e))) throw e;
+    }
     if (v) return v;
     if (Date.now() > end) throw new Echec(`délai dépassé (${ms} ms) : ${what}`);
     await wait(50);
@@ -440,6 +450,233 @@ async function s2(browser, base) {
   console.log("S2 : OK");
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// S3 : bloc de code.
+const CODE_HTML = '<h1>Compteur</h1><button id="b" type="button">0</button>';
+const CODE_CSS = "button{color:rgb(200,0,0);font-size:32px;min-width:96px;min-height:64px}";
+const CODE_CSS_2 = "button{color:rgb(0,0,200);font-size:32px;min-width:96px;min-height:64px}";
+const CODE_JS = 'let n=0;const b=document.getElementById("b");b.addEventListener("click",()=>{n+=1;b.textContent=String(n)})';
+const BAND = "#stage .rb-web-band";
+
+/** Cadre du bloc de code monté sur le tableau (page hôte) : Playwright `Frame`, ou null. */
+const blocFrame = async (page) => {
+  const h = await page.$("#stage .rb-web-host iframe");
+  return h === null ? null : h.contentFrame();
+};
+const previewFrame = async (page) => {
+  const h = await page.$("[data-code-sheet] .rb-code-frame");
+  return h === null ? null : h.contentFrame();
+};
+/** Touche ou active un bouton de la bande du bloc par son nom accessible. */
+const bandPress = (page, mode, label) => press(page, mode, `${BAND} [aria-label="${label}"]`);
+/** Écrit dans une zone de l'éditeur : au doigt un toucher d'abord, au clavier le focus. */
+async function writeZone(page, mode, id, text) {
+  if (mode === "doigt") {
+    const b = await page.locator(id).boundingBox();
+    await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
+  } else await page.focus(id);
+  await page.fill(id, text);
+}
+/** Compte un appui sur le bouton du bloc : au doigt un toucher, au clavier focus du bouton dans le cadre puis Entrée. */
+async function pressCounter(page, mode, frame) {
+  if (mode === "doigt") {
+    const b = await frame.locator("#b").boundingBox();
+    await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
+  } else {
+    await frame.locator("#b").focus();
+    await page.keyboard.press("Enter");
+    await frames(page);
+  }
+}
+const counter = async (frame) => (await frame.locator("#b").textContent()).trim();
+/** Rend le bloc utilisable (« Utiliser le bloc ») s'il ne l'est pas déjà. Un bloc sélectionné a sa bande recouverte par la
+ *  barre de l'élément : geste ordinaire, on le désélectionne d'abord ; le constat est gardé en défaut si `placed`. */
+async function useBlock(page, mode, who, placed = false) {
+  if (!(await webRows(page)).some((r) => r.active)) {
+    if (placed && mode === "doigt") {
+      const msg = `${who} : bloc posé, mais ni actif (data-web active:false) ni utilisable : la barre de l'élément (sélection ${await attrOf(page, "data-selection")}) recouvre « Utiliser le bloc » de la bande`;
+      console.log(`${LABEL} · DEFAUT — ${msg}`);
+      bugs.push(msg);
+    }
+    if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, who);
+    await bandPress(page, mode, "Utiliser le bloc");
+  }
+  try {
+    await until(async () => (await webRows(page)).some((r) => r.active), 5000, `${who} : bloc utilisable`);
+  } catch (e) {
+    const labels = await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band button")].map((b) => b.getAttribute("aria-label") || b.textContent));
+    throw new Echec(`${e.message} (lu ${await page.getAttribute("#stage", "data-web")}, boutons de la bande ${JSON.stringify(labels)}, sélection ${await attrOf(page, "data-selection")})`);
+  }
+}
+
+/** Rend le clavier à l'application (le dernier toucher ou la dernière touche étaient dans le cadre du bloc). */
+const focusApp = (page) =>
+  page.evaluate(() => {
+    const st = document.querySelector("#stage");
+    if (!st.hasAttribute("tabindex")) st.setAttribute("tabindex", "-1");
+    st.focus();
+  });
+
+async function s3Mode(ctx, base, mode, dir) {
+  const { page, errors, dialogs } = await openPage(ctx, base);
+  const who = `S3 ${mode}`;
+  // Éditeur à trois zones.
+  await press(page, mode, item("class-tools"));
+  await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
+  await press(page, mode, '[data-class-tools] [data-class-tool="code-block"]');
+  await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
+  for (const id of ["#rb-code-html", "#rb-code-css", "#rb-code-js"]) check((await page.locator(id).count()) === 1, `${who} : zone ${id} de l'éditeur`);
+  await writeZone(page, mode, "#rb-code-html", CODE_HTML);
+  await writeZone(page, mode, "#rb-code-css", CODE_CSS);
+  await writeZone(page, mode, "#rb-code-js", CODE_JS);
+
+  // Aperçu en direct : le bloc s'y monte, suit une retouche de la couleur, compte.
+  let pf = await until(async () => {
+    const f = await previewFrame(page);
+    return f !== null && (await f.locator("#b").count()) === 1 ? f : null;
+  }, 8000, `${who} : aperçu monté`);
+  const color = (f) => f.evaluate(() => getComputedStyle(document.getElementById("b")).color);
+  check((await color(pf)) === "rgb(200, 0, 0)", `${who} : aperçu, couleur rouge`);
+  await writeZone(page, mode, "#rb-code-css", CODE_CSS_2);
+  pf = await until(async () => {
+    const f = await previewFrame(page);
+    return f !== null && (await f.locator("#b").count()) === 1 && (await color(f)) === "rgb(0, 0, 200)" ? f : null;
+  }, 8000, `${who} : aperçu suit la couleur`);
+  check(true, `${who} : l'aperçu suit la retouche (bleu)`);
+  await pressCounter(page, mode, pf);
+  check((await counter(pf)) === "1", `${who} : le bouton compte dans l'aperçu`);
+
+  // Poser.
+  await press(page, mode, "[data-code-submit]");
+  await page.waitForSelector("[data-code-sheet]", { state: "detached", timeout: 10000 });
+  await frames(page);
+  await waitState(page, "actif", `${who} : bloc posé`);
+  if ((await webRows(page)).some((r) => r.state === "masque") || (await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-host iframe")].some((f) => f.style.visibility === "hidden")))) {
+    const msg = `${who} : bloc posé mais masqué par sa propre sélection (visibility:hidden)`;
+    console.log(`${LABEL} · DEFAUT — ${msg}`);
+    bugs.push(msg);
+    await deselect(page, who);
+  }
+  await useBlock(page, mode, who, true);
+  let fr = await until(() => blocFrame(page), 8000, `${who} : cadre du bloc`);
+  await fr.locator("#b").waitFor({ timeout: 8000 });
+  check((await counter(fr)) === "0", `${who} : bloc posé, compteur à 0`);
+  await pressCounter(page, mode, fr);
+  check((await counter(fr)) === "1", `${who} : toucher/Entrée, compteur à 1`);
+
+  // Fin de partie lue.
+  await fr.evaluate(() => window.roomboard.finDePartie({ score: 3, total: 5 }));
+  await until(async () => (await page.locator(`${BAND} >> text=Score : 3 / 5`).count()) > 0, 5000, `${who} : bande « Score : 3 / 5 »`);
+  const row = (await webRows(page))[0];
+  check(row.result && row.result.score === 3 && row.result.total === 5, `${who} : data-web porte result ${JSON.stringify(row.result)}`);
+
+  // « Arrêter » puis « Relancer ».
+  await bandPress(page, mode, "Arrêter");
+  await until(async () => (await webRows(page)).some((r) => r.state === "arrete"), 5000, `${who} : état « arrete »`);
+  check((await page.locator("#stage .rb-web-note", { hasText: "Scripts arrêtés" }).count()) > 0, `${who} : note « Scripts arrêtés »`);
+  // Arrêté : le contenu reste affiché, sans programme. Un clic envoyé au bouton ne le fait plus compter.
+  fr = await until(async () => {
+    const f = await blocFrame(page);
+    return f !== null && (await f.locator("#b").count()) === 1 ? f : null;
+  }, 8000, `${who} : contenu du bloc arrêté`);
+  await fr.evaluate(() => document.getElementById("b").click());
+  await frames(page);
+  check((await counter(fr)) === "0", `${who} : « Arrêter », le compteur ne répond plus (reste à ${await counter(fr)}, il comptait avant)`);
+  await bandPress(page, mode, "Relancer");
+  fr = await until(async () => {
+    const f = await blocFrame(page);
+    return f !== null && (await f.locator("#b").count()) === 1 ? f : null;
+  }, 8000, `${who} : cadre relancé`);
+  check((await counter(fr)) === "0", `${who} : « Relancer », le compteur repart de 0`);
+  await useBlock(page, mode, `${who} relancé`);
+  await pressCounter(page, mode, fr);
+  check((await counter(fr)) === "1", `${who} : relancé, il compte de nouveau`);
+
+  // Enregistrer, rouvrir : même code, actif.
+  await focusApp(page);
+  const dl = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+s");
+  const file = join(dir, `s3-${mode}.roomboard`);
+  await (await dl).saveAs(file);
+  const tabs0 = await tabCount(page);
+  await focusApp(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("ControlOrMeta+o");
+  await (await chooser).setFiles(file);
+  await until(async () => (await tabCount(page)) === tabs0 + 1, 15000, `${who} : fichier rouvert dans un onglet`);
+  await frames(page);
+  await waitState(page, "actif", `${who} : fichier rouvert`);
+  const rowR = (await webRows(page))[0];
+  check(rowR.type === "code", `${who} : rouvert, un bloc de code (${JSON.stringify(rowR)})`);
+  fr = await until(async () => {
+    const f = await blocFrame(page);
+    return f !== null && (await f.locator("#b").count()) === 1 ? f : null;
+  }, 8000, `${who} : bloc rouvert monté`);
+  check((await color(fr)) === "rgb(0, 0, 200)", `${who} : rouvert, même apparence (bleu)`);
+  if ((await webRows(page)).some((r) => r.state === "masque")) {
+    const msg = `${who} : bloc rouvert masqué par sa propre sélection`;
+    console.log(`${LABEL} · DEFAUT — ${msg}`);
+    bugs.push(msg);
+    await deselect(page, `${who} rouvert`);
+  }
+  await useBlock(page, mode, `${who} rouvert`);
+  await pressCounter(page, mode, fr);
+  check((await counter(fr)) === "1", `${who} : rouvert, actif (scripts exécutés), il compte`);
+  // Même code : l'éditeur rouvert (double toucher de la bande) montre les trois zones saisies.
+  const tb = await page.locator(`${BAND} .rb-web-title`).boundingBox();
+  const mid = [tb.x + tb.width / 2, tb.y + tb.height / 2];
+  const hitAt = () => page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e === null ? "" : `${e.tagName.toLowerCase()}.${e.className}[${e.getAttribute("aria-label") ?? ""}]`; }, mid);
+  await page.touchscreen.tap(mid[0], mid[1]);
+  await frames(page);
+  const over = await hitAt();
+  if (mode === "doigt" && !over.includes("rb-web-title")) {
+    const msg = `${who} : « Double toucher sur la bande » inatteignable : après le premier toucher du titre, la barre de l'élément (${over}, sélection ${await attrOf(page, "data-selection")}) recouvre le titre ; le second toucher n'atteint plus le titre`;
+    console.log(`${LABEL} · DEFAUT — ${msg}`);
+    bugs.push(msg);
+  }
+  // Chemin ouvert : la barre de l'élément offre « Modifier » (touche ou Entrée).
+  await press(page, mode, '[data-object-bar] [data-selection-action="edit-block"]');
+  await page.waitForSelector("[data-code-sheet]", { timeout: 10000 });
+  const zones = await page.evaluate(() => ["#rb-code-html", "#rb-code-css", "#rb-code-js"].map((i) => document.querySelector(i).value));
+  check(zones[0] === CODE_HTML && zones[1] === CODE_CSS_2 && zones[2] === CODE_JS, `${who} : rouvert, le code est identique`);
+  await press(page, mode, "[data-code-cancel]");
+  await page.waitForSelector("[data-code-sheet]", { state: "detached", timeout: 5000 });
+
+  // Sans réseau : le bloc monté compte toujours.
+  await useBlock(page, mode, `${who} hors réseau`);
+  fr = await until(async () => {
+    const f = await blocFrame(page);
+    return f !== null && (await f.locator("#b").count()) === 1 ? f : null;
+  }, 8000, `${who} : cadre avant la coupure`);
+  const n0 = Number(await counter(fr));
+  await ctx.setOffline(true);
+  try {
+    await pressCounter(page, mode, fr);
+    check(Number(await counter(fr)) === n0 + 1, `${who} : hors réseau, le bloc monté compte toujours (${n0} → ${await counter(fr)})`);
+  } finally {
+    await ctx.setOffline(false);
+  }
+  check(errors.length === 0, `${who} : aucune erreur de page ${errors.join(" | ")}`);
+  check(dialogs.length === 0, `${who} : aucune boîte de dialogue`);
+  await page.close();
+}
+
+async function s3(browser, base) {
+  const { ctx, external } = await newCtx(browser, base);
+  const dir = mkdtempSync(join(tmpdir(), "oi69-t9-"));
+  try {
+    for (const mode of ["doigt", "clavier"]) await s3Mode(ctx, base, mode, dir);
+    check(external.length === 0, `S3 : aucune requête hors des sites simulés (${external.join(", ")})`);
+  } finally {
+    await ctx.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+  noBugs();
+  console.log("S3 : OK");
+}
+
+async function s4() { throw new Echec("S4 à écrire"); }
+
 async function main() {
   if (!existsSync(join(dist, "index.html")) || !existsSync(join(dist, "bloc-hote.html"))) {
     console.error(`${LABEL} : ECHEC — ${dist} sans index.html ou bloc-hote.html (pnpm --filter @roomboard/web build)`);
@@ -466,6 +703,8 @@ async function main() {
     }
     if (run.includes("s1")) await s1(browser, base);
     if (run.includes("s2")) await s2(browser, base);
+    if (run.includes("s3")) await s3(browser, base);
+    if (run.includes("s4")) await s4(browser, base);
     return 0;
   } catch (e) {
     console.error(`${LABEL} : ECHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
