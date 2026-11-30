@@ -3,7 +3,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -326,5 +326,18 @@ describe("OH48 : aide des nombres", () => {
   it("OH48 MATHS_GESTURES : réserve par « Glisser une copie » du panneau d'options (R6) ; petites graduations bornées à 120 (R1)", () => {
     expect(MATHS_GESTURES.find((g) => g.id === "maths-stock")!.touch).toContain("Glisser une copie");
     expect(MATHS_GESTURES.find((g) => g.id === "number-line")!.touch).toContain("120");
+  });
+});
+
+describe("OI69 : gestes des pages web et des blocs de code", () => {
+  it("chaque geste a un équivalent clavier ; Ctrl+Entrée et Maj+F10 sont déclarés", () => {
+    expect(WEB_GESTURES.length).toBeGreaterThan(10);
+    for (const g of WEB_GESTURES) {
+      expect(g.touch).not.toBe("");
+      expect(g.keys).not.toBe("");
+    }
+    expect(WEB_GESTURES.some((g) => g.keys.includes("Ctrl+Entrée"))).toBe(true);
+    expect(SHORTCUTS.find((x) => x.id === "object-bar")!.keys).toContain("Maj+F10");
+    expect(SHORTCUTS.find((x) => x.id === "line-edit")!.keys).toContain("Ctrl+Entrée");
   });
 });
