@@ -27,8 +27,8 @@ export interface PdfjsRenderTask {
 }
 export interface PdfjsPage {
   getViewport(p: { scale: number; offsetX?: number; offsetY?: number }): PdfjsViewport;
-  /** `operationsFilter`, `background` (OH68, D18) : seulement pour le rendu d'une zone. */
-  render(p: { canvas: HTMLCanvasElement; viewport: PdfjsViewport; operationsFilter?: PdfOpsFilter; background?: string }): PdfjsRenderTask;
+  /** `canvasContext`, `operationsFilter`, `background` (OH68, D18) : seulement pour le rendu d'une zone. */
+  render(p: ({ canvas: HTMLCanvasElement } | { canvasContext: CanvasRenderingContext2D }) & { viewport: PdfjsViewport; operationsFilter?: PdfOpsFilter; background?: string }): PdfjsRenderTask;
 }
 export interface PdfjsDocument {
   readonly numPages: number;
@@ -101,7 +101,10 @@ function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
       const viewport = p.getViewport({ scale, offsetX: -tile.x, offsetY: -tile.y });
       const c = dom.tile(tile.w, tile.h);
       try {
-        const task = p.render({ canvas: c.canvas, viewport, ...(filter ? { operationsFilter: filter, background: "rgba(0,0,0,0)" } : {}) });
+        // OH68 (D18) : zone sur fond transparent. Avec `canvas`, pdf.js prend un contexte `alpha: false` (pdf.mjs l. 24260,
+        // 24325) où le fond transparent devient noir : la zone passe son propre contexte 2d, à alpha.
+        const ctx = filter ? c.canvas.getContext("2d") : null;
+        const task = filter && ctx !== null ? p.render({ canvasContext: ctx, viewport, operationsFilter: filter, background: "rgba(0,0,0,0)" }) : p.render({ canvas: c.canvas, viewport });
         const abort = (): void => task.cancel();
         signal.addEventListener("abort", abort, { once: true });
         try {
