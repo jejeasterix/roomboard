@@ -1190,6 +1190,28 @@ describe("espace de travail : PDF (C12)", () => {
     expect(await ws.pageThumb(tab, p, 120, stop.signal)).toBeNull();
     expect(painted.mock.calls.length).toBe(before);
   });
+  it("OI77 : le rendu de lecture est propre à la lecture : ni annulé par une autre taille, ni gardé dans le cache, bitmap rendu à l'appelant", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const rendus: { signal: AbortSignal; close: ReturnType<typeof vi.fn> }[] = [];
+    const renderTile = vi.fn(async (_i: number, _s: number, _t: unknown, signal: AbortSignal) => {
+      await new Promise((r) => setTimeout(r, 5));
+      const close = vi.fn();
+      rendus.push({ signal, close });
+      return { width: 1, height: 1, close } as unknown as TileBitmap;
+    });
+    const engine: PdfEngine = { open: async (b) => ({ ...(await pdf.engine.open(b)), renderTile }) };
+    const ws = await setupWorkspace({ pdf: engine });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const asset = tab.board.doc.page(tab.board.doc.pageIds()[0]!)!.backdrop!.asset;
+    const [a, b] = await Promise.all([ws.pdfPageBitmap(tab, asset, 0, 2, 100, 200), ws.pdfPageBitmap(tab, asset, 0, 1, 50, 100)]);
+    expect(a).not.toBeNull(); // une lecture à une autre taille ne l'annule pas
+    expect(b).not.toBeNull();
+    expect(rendus.every((r) => !r.signal.aborted && r.close.mock.calls.length === 0)).toBe(true);
+    await ws.pdfPageBitmap(tab, asset, 0, 2, 100, 200);
+    expect(renderTile).toHaveBeenCalledTimes(3); // aucun cache : la même taille est rendue de nouveau
+    expect(pdf.releasePage).toHaveBeenCalled(); // pas de page gardée par pdf.js
+  });
   it("OI75 : onglet fermé pendant le décodage d'une miniature : aucun PDF ouvert pour elle", async () => {
     const pdf = fakePdf({ pages: 1 });
     let decoded: () => void = () => undefined;
