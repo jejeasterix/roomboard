@@ -8,12 +8,13 @@
 import { iconElement } from "./icons";
 
 export interface CellMenuItem {
-  readonly id: "fit" | "cell-image" | "unplace" | "header" | "sort-asc" | "delete-table";
+  readonly id: "fit" | "cell-image" | "unplace" | "header" | "sort-asc" | "delete-table" | "rotation-center" | "remove-center";
   readonly label: string;
   run(): void;
 }
 export interface CellMenu {
-  open(x: number, y: number, items: readonly CellMenuItem[]): void;
+  /** OH47 (#35b) : `size` porte les boutons à 48 px (menu du centre) ; absent : 44 px. */
+  open(x: number, y: number, items: readonly CellMenuItem[], opts?: { readonly size?: number }): void;
   close(): void;
 }
 
@@ -46,7 +47,9 @@ export function placeCellMenu(
 
 /** Cible tactile minimale (G8). */
 export const MENU_BUTTON_PX = 44;
-const ICON_OF: Readonly<Record<CellMenuItem["id"], string>> = { fit: "fit", "cell-image": "wallpaper", unplace: "close", header: "rows-2", "sort-asc": "arrow-down-a-z", "delete-table": "trash-2" };
+/** OH47 (#35b) : cible du menu du centre de rotation. */
+export const CENTER_MENU_PX = 48;
+const ICON_OF: Readonly<Record<CellMenuItem["id"], string>> = { fit: "fit", "cell-image": "wallpaper", unplace: "close", header: "rows-2", "sort-asc": "arrow-down-a-z", "delete-table": "trash-2", "rotation-center": "locate-fixed", "remove-center": "close" };
 
 export function createCellMenu(host: HTMLElement): CellMenuHost {
   const doc = host.ownerDocument;
@@ -94,7 +97,10 @@ export function createCellMenu(host: HTMLElement): CellMenuHost {
   });
 
   return {
-    open(x, y, items) {
+    open(x, y, items, opts) {
+      const size = Math.max(MENU_BUTTON_PX, opts?.size ?? MENU_BUTTON_PX);
+      if (size !== MENU_BUTTON_PX) root.dataset["size"] = String(size);
+      else delete root.dataset["size"];
       if (root.hidden) {
         before = doc.activeElement;
         doc.addEventListener("pointerdown", outside);
@@ -105,8 +111,8 @@ export function createCellMenu(host: HTMLElement): CellMenuHost {
         b.type = "button";
         b.setAttribute("role", "menuitem");
         b.dataset["menuItem"] = it.id;
-        b.style.minHeight = `${MENU_BUTTON_PX}px`;
-        b.style.minWidth = `${MENU_BUTTON_PX}px`;
+        b.style.minHeight = `${size}px`;
+        b.style.minWidth = `${size}px`;
         const g = iconElement(doc, ICON_OF[it.id]);
         if (g !== null) b.append(g);
         const t = doc.createElement("span");
