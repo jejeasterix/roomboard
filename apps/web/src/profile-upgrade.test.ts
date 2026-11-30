@@ -133,11 +133,11 @@ describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", (
   it("le catalogue le compte, les profils livrés l'ont dans le menu, après les copies .iwb et .ubz", () => {
     expect(CATALOG_ADDITIONS.flat()).toContain("recognize-text");
     for (const id of ["defaut", "annotation"]) expect(menu(BUILTIN_PROFILES.find((b) => b.id === id)!)).toContain("recognize-text");
-    expect(menu(BUILTIN_PROFILES[0]!).slice(-3)).toEqual(["export-ubz", "recognize-text", "edit-original"]);
+    expect(menu(BUILTIN_PROFILES[0]!).slice(-3)).toEqual(["export-ubz", "edit-original", "recognize-text"]);
   });
   it("copie de defaut enregistrée au catalogue 1 : relue avec le bouton, à sa place", () => {
     const p = stored([sansReconnaitre(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]).store.get("defaut")!;
-    expect(menu(p)).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "recognize-text", "edit-original"]);
+    expect(menu(p)).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "recognize-text"]);
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
   it("copie du profil annotation : le reçoit aussi", () => {

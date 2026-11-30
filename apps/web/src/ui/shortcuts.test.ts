@@ -322,8 +322,7 @@ describe("OI77 : Alt+Maj+L, Reconnaître le texte (textKey)", () => {
     expect(coverKey(k({ shiftKey: false }), false)).toBe("magnifier");
   });
   it("inactif dans un champ de saisie", () => {
-    const input = document.createElement("input");
-    expect(textKey(k({ target: input }))).toBeNull();
+    expect(textKey(k({ target: { tagName: "INPUT", type: "text" } as unknown as KeyLike["target"] }))).toBeNull();
   });
   it("une seule ligne de l'Aide, et aucune autre touche ne porte la même combinaison", () => {
     expect(SHORTCUTS.filter((s) => s.id === "recognize-text")).toHaveLength(1);

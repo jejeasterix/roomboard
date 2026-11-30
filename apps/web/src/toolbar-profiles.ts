@@ -24,7 +24,7 @@ function deepFreeze<T>(value: T): T {
  * livré : ajouter une case ici, sans toucher aux précédentes. Case 0 : boutons livrés avant la marque, rendus aux
  * profils écrits sans elle (0.1.0 et 0.1.1).
  */
-export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"])]);
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"]), Object.freeze(["recognize-text"])]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
 
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });
@@ -74,6 +74,8 @@ const menuBar = () => ({
         action("export-iwb", "Enregistrer une copie au format .iwb…"),
         action("export-ubz", "Enregistrer une copie au format .ubz…"),
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },
+        // OI77 (D11) : lit l'image sélectionnée, sinon la page ; après les copies pour ne pas décaler les lignes du menu.
+        action("recognize-text", "Reconnaître le texte"),
       ],
     },
     { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },
