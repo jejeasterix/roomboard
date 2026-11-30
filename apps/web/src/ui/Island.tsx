@@ -239,7 +239,12 @@ export function Island(props: IslandProps): JSX.Element {
     const s = size();
     const c = props.corners();
     const lane = props.movable ? sheetLane_() : null;
-    if (lane !== null) return { ...lane, wrap: true };
+    if (lane !== null) {
+      // OI61 D12 bis, D16 : une barre verticale dans la voie du panneau reste bornée par la rangée du bas (sinon elle
+      // la recouvre) ; les colonnes qui ne tiennent pas se rangent.
+      const vertical = isSide(props.anchor) || (reorients && motion.orient() === "v");
+      return { ...lane, wrap: true, ...(vertical ? { maxHeight: Math.max(0, Math.floor(area.h - EDGE - ((c.foot ?? 0) > 0 ? (c.foot ?? 0) + GAP : 0) - lane.y)) } : {}) };
+    }
     const full = Math.max(0, area.w - 2 * EDGE);
     /** Voie latérale, ou barre rangée à la verticale : l'îlot déplacé garde une hauteur bornée à la case sous lui. */
     const tall = (p: Point): { readonly maxHeight?: number } => (isSide(props.anchor) || (reorients && motion.orient() === "v") ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
@@ -344,6 +349,39 @@ export function Island(props: IslandProps): JSX.Element {
       cancelAnimationFrame(frame);
       ro?.disconnect();
       props.onPlaced?.(null);
+    });
+  });
+  /** OI61 D12 bis : une barre verticale rangée en colonnes (flex en colonne qui retourne à la ligne) garde la largeur
+   *  d'UNE colonne pour son îlot : les colonnes suivantes débordent et recouvrent l'îlot voisin. L'îlot prend donc la
+   *  largeur de toutes ses colonnes (min-inline-size lu sur le débordement), relue quand le contenu ou la taille change. */
+  onMount(() => {
+    const bar = el?.querySelector<HTMLElement>(":scope > .rb-bar");
+    if (el === undefined || bar === null || bar === undefined) return;
+    const fit = (): void => {
+      el!.style.removeProperty("min-inline-size");
+      if (el!.getAttribute("data-orient") !== "v") return;
+      const extra = bar.scrollWidth - bar.clientWidth;
+      if (extra > 0) el!.style.setProperty("min-inline-size", `${Math.ceil(el!.getBoundingClientRect().width + extra)}px`);
+    };
+    fit();
+    if (typeof ResizeObserver !== "function") return;
+    let frame = 0;
+    const later = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(el);
+    ro.observe(bar);
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(later) : null;
+    mo?.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-size", "class"] });
+    const orient = typeof MutationObserver === "function" ? new MutationObserver(later) : null;
+    orient?.observe(el, { attributes: true, attributeFilter: ["data-orient"] });
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      mo?.disconnect();
+      orient?.disconnect();
     });
   });
   let remeasure = 0;
@@ -548,7 +586,9 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
       for (const b of sides()) {
         if (b.id === bar.id) break;
         const p = boxes[b.id];
-        if (startOf(b).anchor !== anchor || p === undefined || p.moved || p.w <= 0) continue;
+        // OI61 D16 : l'îlot d'outils posé dans la voie du panneau des profils occupe le côté début, quelle que soit sa bande.
+        const at = b.role === "tools" && sheet() !== null ? "side-start" : startOf(b).anchor;
+        if (at !== anchor || p === undefined || p.moved || p.w <= 0) continue;
         sum += p.w + GAP;
       }
       return sum;
