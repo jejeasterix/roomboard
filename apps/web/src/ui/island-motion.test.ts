@@ -267,3 +267,23 @@ describe("OI61 D10 × D12 : bascule au lâcher, re-aimantée avec la nouvelle ta
   });
 });
 const EDGE_PX = 16;
+
+describe("OI61 D4 : Début rend la place de départ, orientation comprise", () => {
+  it("(discrimine) barre couchée à la verticale, puis Début (double appui) : orientation de départ, rien d'écrit pour elle", () => {
+    const v = setup({ saved: { at: { x: 400, y: 300 }, collapsed: null, orient: "v" }, reorients: true });
+    expect(v.m.orient()).toBe("v");
+    v.m.home();
+    expect(v.m.at()).toBeNull();
+    expect(v.m.orient()).toBe("h");
+    expect(v.writes.at(-1)).toEqual({ at: null, collapsed: null });
+  });
+
+  it("(discrimine) touche Début sur la poignée : place et orientation de départ ; le repli gardé reste", () => {
+    const v = setup({ saved: { at: { x: 400, y: 300 }, collapsed: true, orient: "v" }, reorients: true });
+    v.m.onGripKey(new KeyboardEvent("keydown", { key: "Home", cancelable: true }));
+    expect(v.m.at()).toBeNull();
+    expect(v.m.orient()).toBe("h");
+    expect(v.m.collapsed()).toBe(true);
+    expect(v.writes.at(-1)).toEqual({ at: null, collapsed: true });
+  });
+});

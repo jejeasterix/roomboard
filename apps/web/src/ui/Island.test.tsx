@@ -648,6 +648,35 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(collapse().querySelector("svg")?.getAttribute("data-icon")).toBe("pen-line");
   });
 
+  it("D16 (discrimine, au niveau du calque) : deux îlots centrés non déplacés en haut : le second passe sous le premier", () => {
+    sized({ outils: 300, historique: 200 });
+    // « Annuler et vue » passée « En haut » : bande convertie en îlot `top-center`, sur la voie de l'îlot d'outils.
+    const top = { ...DEFAULT[4]!, dock: "top" } as Bar;
+    const { at } = layer({ bars: [DEFAULT[1]!, top] });
+    expect(at("historique").getAttribute("data-anchor")).toBe("top-center");
+    expect(at("outils").style.top).toBe("16px");
+    // Outils : 200 px de haut (mesure factice) ; l'historique passe dessous, avec l'écart de 8.
+    expect(at("historique").style.top).toBe(`${16 + 200 + 8}px`);
+  });
+
+  it("D16 (discrimine, au niveau du calque) : deux îlots centrés non déplacés en bas : le second passe au-dessus du premier", () => {
+    sized({ outils: 300, historique: 200 });
+    const tools = { ...DEFAULT[1]!, anchor: "bottom-center" } as Bar;
+    const bottom = { ...DEFAULT[4]!, dock: "bottom" } as Bar;
+    const { at } = layer({ bars: [tools, bottom] });
+    expect(at("historique").getAttribute("data-anchor")).toBe("bottom-center");
+    expect(at("outils").style.top).toBe(`${900 - 16 - 200}px`);
+    expect(at("historique").style.top).toBe(`${900 - 16 - 200 - 8 - 200}px`);
+  });
+
+  it("D16 : un îlot centré déplacé ne pousse plus le suivant dans la voie suivante", () => {
+    sized({ outils: 300, historique: 200 });
+    const top = { ...DEFAULT[4]!, dock: "top" } as Bar;
+    const { at } = layer({ bars: [DEFAULT[1]!, top], saved: { outils: { at: { x: 490, y: 400 }, collapsed: null } } });
+    expect(at("outils").style.top).toBe("400px");
+    expect(at("historique").style.top).toBe("16px");
+  });
+
   it("bande left rangée en side-start", () => {
     sized({ outils: 60, pages: 240 });
     // Ordre du profil : Pages d'abord ; la bande convertie passe pourtant au bord (D16).
