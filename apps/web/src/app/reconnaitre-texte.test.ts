@@ -7,17 +7,15 @@ import { createReconnaissance, type SourceLue } from "./reconnaitre-texte";
 const L = (texte: string, y: number): LigneLue => ({ texte, x: 10, y, w: 100, h: 20, confiance: 90 });
 const source = (page = "p1"): SourceLue => ({ image: {} as ImageBitmap, page, matrix: [1, 0, 0, 1, 0, 0] as Matrix, largeurLue: 200, hauteurLue: 100, displayW: 200, displayH: 100 });
 
-function setup(over: { lire?: (...a: unknown[]) => Promise<LigneLue[]>; langue?: "fra" | "eng"; charger?: (id: string) => Promise<SourceLue | null> } = {}) {
-  const runAll = vi.fn((_c: readonly unknown[]) => ({ pages: ["p1"], ids: ["a", "b", "c"], removed: [], full: false, version: 1 }));
+function setup(over: { lire?: (...a: unknown[]) => Promise<LigneLue[]>; langue?: "fra" | "eng"; charger?: (id: string) => Promise<SourceLue | null>; runAll?: (c: readonly unknown[]) => unknown; vivant?: () => boolean } = {}) {
+  const runAll = vi.fn(over.runAll ?? ((_c: readonly unknown[]) => ({ pages: ["p1"], ids: ["a", "b", "c"], removed: [], full: false, version: 1 })));
   const select = vi.fn();
   const say = vi.fn();
   const lire = vi.fn(over.lire ?? (async () => [L("un", 0), L("deux", 30), L("trois", 60)]));
   const r = createReconnaissance({
     lire: lire as never,
     langue: () => over.langue ?? "fra",
-    couleur: () => "#123456",
-    engine: { runAll, select } as never,
-    charger: over.charger ?? (async () => source()),
+    cible: () => ({ couleur: () => "#123456", engine: { runAll, select } as never, charger: over.charger ?? (async () => source()), vivant: over.vivant ?? (() => true) }),
     say,
   });
   return { r, runAll, select, say, lire };
@@ -135,3 +133,68 @@ describe("reconnaitreSources (OI77, D8 : page entière en un seul runAll)", () =
   });
 });
 
+
+describe("cible capturée au lancement (OI77, relecture 1)", () => {
+  it("l'onglet actif change pendant la lecture : la pose va au moteur de l'onglet de départ", async () => {
+    const a = { runAll: vi.fn(() => ({ ids: ["a"] })), select: vi.fn() };
+    const b = { runAll: vi.fn(() => ({ ids: ["b"] })), select: vi.fn() };
+    let actif = a;
+    let fin!: (l: LigneLue[]) => void;
+    const r = createReconnaissance({
+      lire: (() => new Promise((ok) => { fin = ok; })) as never,
+      langue: () => "fra",
+      cible: () => { const e = actif; return { engine: e as never, couleur: () => "#000000", charger: async () => source(), vivant: () => true }; },
+      say: vi.fn(),
+    });
+    const p = r.reconnaitreImage("i1");
+    await Promise.resolve();
+    await Promise.resolve();
+    actif = b;
+    fin([L("un", 0)]);
+    await p;
+    expect(a.runAll).toHaveBeenCalledTimes(1);
+    expect(a.select).toHaveBeenCalledWith(["a"]);
+    expect(b.runAll).not.toHaveBeenCalled();
+  });
+  it("onglet fermé pendant la lecture : rien posé, aucun message", async () => {
+    let ouvert = true;
+    const { r, runAll, say } = setup({ vivant: () => ouvert, lire: async () => { ouvert = false; return [L("un", 0)]; } });
+    await r.reconnaitreImage("i1");
+    expect(runAll).not.toHaveBeenCalled();
+    expect(say).not.toHaveBeenCalled();
+    expect(r.etat().enCours).toBe(false);
+  });
+  it("runAll refusé (null) : message fixe d'échec, pas de sélection", async () => {
+    const { r, select, say } = setup({ runAll: () => null });
+    await r.reconnaitreImage("i1");
+    expect(say).toHaveBeenCalledWith(ECHEC_LECTURE);
+    expect(select).not.toHaveBeenCalled();
+  });
+});
+
+describe("sources possédées par la lecture (OI77, relecture 5)", () => {
+  const avecClose = (): SourceLue & { fermer: ReturnType<typeof vi.fn> } => {
+    const fermer = vi.fn();
+    return { ...source(), image: { close: fermer } as unknown as ImageBitmap, fermer };
+  };
+  it("fermées après une lecture réussie", async () => {
+    const { r } = setup();
+    const s = avecClose();
+    await r.reconnaitreSources([s]);
+    expect(s.fermer).toHaveBeenCalledTimes(1);
+  });
+  it("fermées aussi après un échec de lecture et après une annulation", async () => {
+    const e = setup({ lire: async () => { throw new Error("x"); } });
+    const s1 = avecClose();
+    await e.r.reconnaitreSources([s1]);
+    expect(s1.fermer).toHaveBeenCalledTimes(1);
+    const c = setup({ lire: (_i, _l, o) => new Promise((_ok, ko) => (o as { signal: AbortSignal }).signal.addEventListener("abort", () => ko(new DOMException("x", "AbortError")))) });
+    const s2 = avecClose();
+    const p = c.r.reconnaitreSources([s2]);
+    await Promise.resolve();
+    await Promise.resolve();
+    c.r.annuler();
+    await p;
+    expect(s2.fermer).toHaveBeenCalledTimes(1);
+  });
+});
