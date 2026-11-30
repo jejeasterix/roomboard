@@ -45,7 +45,7 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_OVERLAP_MESSAGE, frameMembers, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_NAME_PX, FRAME_OVERLAP_MESSAGE, frameMembers, frameRectOf, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -2109,8 +2109,19 @@ export function createEngine(deps: EngineDeps): Engine {
         const b = link || copy ? doc.bounds([id]) : null;
         if (b !== null) badges.push({ bounds: b, link, copy });
       }
+      // Essai navigateur : la bande du nom d'un cadre choisi est une cible (double toucher, glisser, D16) ; la barre de
+      // l'élément, posée au-dessus des zones gardées, ne la couvre plus.
+      const names: ScreenRect[] = [];
+      for (const id of sel) {
+        const v = doc.element(id);
+        if (hidden.has(id) || !isFrameView(v)) continue;
+        const r = frameRectOf(v);
+        const [x0, y0] = worldToScreen(camera, r.x0, r.y0);
+        const [x1] = worldToScreen(camera, r.x1, r.y0);
+        names.push({ x: Math.min(x0, x1), y: y0 - FRAME_NAME_PX, w: Math.abs(x1 - x0), h: FRAME_NAME_PX });
+      }
       // Le calque que l'écran peint (éditeur de points à la place de l'outil Sélection, cadre masqué au rognage).
-      return overlayKeepOut(paintedOverlay(parts), camera, lastPointer !== "mouse", badges);
+      return [...overlayKeepOut(paintedOverlay(parts), camera, lastPointer !== "mouse", badges), ...names];
     },
     group,
     ungroup,
