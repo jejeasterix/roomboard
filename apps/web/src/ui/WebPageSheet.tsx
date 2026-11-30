@@ -54,7 +54,8 @@ export function WebPageSheet(props: WebPageSheetProps): JSX.Element {
     if (e.key === "Escape") {
       e.preventDefault();
       leave();
-    } else if (e.key === "Enter" && !e.shiftKey) {
+    } else if (e.key === "Enter" && !e.shiftKey && e.target === input) {
+      // Entrée simple pose depuis le champ (Maj+Entrée = retour à la ligne) ; sur un bouton, Entrée l'active (Annuler, Coller, Poser).
       e.preventDefault();
       void submit();
     }

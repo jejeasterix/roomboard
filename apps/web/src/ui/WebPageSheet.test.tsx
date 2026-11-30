@@ -39,6 +39,16 @@ describe("feuille « Page web » (OI69)", () => {
     expect(m.placed).toEqual(["https://exemple.fr/a"]);
     expect(m.close).toHaveBeenCalledTimes(1);
   });
+  it("Entrée sur « Annuler » (clavier) active le bouton : ferme sans poser", () => {
+    const m = mount();
+    m.type("<div>bonjour</div>");
+    const cancel = m.container.querySelector<HTMLElement>("[data-web-cancel]")!;
+    const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    cancel.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false); // le navigateur peut activer le bouton
+    expect(m.placed).toEqual([]);
+    expect(m.alert()).toBeUndefined();
+  });
   it("Échap ferme sans poser", () => {
     const m = mount();
     m.type("https://exemple.fr/a");
