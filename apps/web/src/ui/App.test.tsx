@@ -87,6 +87,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   let state = baseState(over);
   const listeners = new Set<(s: EngineState) => void>();
   const engine = {
+    textStyle: vi.fn(() => ({ color: "#000000" })),
     state: vi.fn(() => state),
     onState: vi.fn((cb: (s: EngineState) => void) => {
       listeners.add(cb);
@@ -165,6 +166,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     stage,
     doc: {
       pageIds: () => ["p1", "p2", "p3"],
+      elementIdsOfKind: () => [] as string[],
       page: (id: string) => ({ id, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null }),
       // OG34 : le panneau d'options lit l'élément choisi (sections Média et Objet 3D).
       element: (id: string) => [mediaView.current, modelView.current].find((e) => (e as { id?: string } | null)?.id === id) ?? null,
@@ -456,6 +458,15 @@ describe("App (T95)", () => {
     press(false);
     press(true);
     expect(device.palmEraser()).toBe(false);
+  });
+
+  it("OI77 (D8, D11) : Alt+Maj+L sur une page sans fond lisible ni image dit « Aucun texte trouvé. » ; le bouton du menu fait de même", async () => {
+    const { container } = renderApp({});
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "L", code: "KeyL", altKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
+    const bouton = container.querySelector('button[data-item="recognize-text"]');
+    expect(bouton).not.toBeNull();
+    expect(bouton?.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+L");
   });
 
   it("C4 : le bouton Bibliothèque ouvre le panneau, calé en popover", async () => {
