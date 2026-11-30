@@ -1612,7 +1612,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(corner(container, "top-end").querySelector('[data-island="panneaux"] button[data-item="profiles"]')).not.toBeNull();
     expect(corner(container, "bottom-start").querySelector('[data-island="historique"] button[data-item="undo"]')).not.toBeNull();
     for (const id of ["outils", "pages"]) expect(container.querySelector(`.rb-islands > .rb-island[data-island="${id}"]`), id).not.toBeNull();
-    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(2); // outils et pages (barre latérale)
+    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(5); // outils, pages, menu, panneaux, historique (OI61 D1)
   });
   it("barre latérale : à side-start, data-toolbar pages ; #pages et page-prev/next dans la barre d'outils, aucun îlot bas-centre", () => {
     const { container } = renderApp();

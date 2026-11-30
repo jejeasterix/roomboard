@@ -321,3 +321,13 @@ describe("OH47 icônes", () => {
     expect(NOTICE).toContain("`copy-check`");
   });
 });
+
+describe("OI61 (T2) : poignée verticale et chevron de droite", () => {
+  it("grip-horizontal et chevron-right recopiées de Lucide (7981a0798a), connues de la table", () => {
+    expect(ICONS["grip-horizontal"]).toEqual([
+      ["circle", { cx: "12", cy: "9", r: "1" }], ["circle", { cx: "19", cy: "9", r: "1" }], ["circle", { cx: "5", cy: "9", r: "1" }],
+      ["circle", { cx: "12", cy: "15", r: "1" }], ["circle", { cx: "19", cy: "15", r: "1" }], ["circle", { cx: "5", cy: "15", r: "1" }],
+    ]);
+    expect(ICONS["chevron-right"]).toEqual([["path", { d: "m9 18 6-6-6-6" }]]);
+  });
+});
