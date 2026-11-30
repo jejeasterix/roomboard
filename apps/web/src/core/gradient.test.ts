@@ -67,7 +67,7 @@ describe("OH68 gradient", () => {
     const far: Gradient = { ...decodeGradient(lin)!, x0: 50_000, y0: 0, x1: -50_000, y1: 20_000 };
     const v = toUnit(far, frame)!;
     for (const c of [v.x0, v.y0, v.r0, v.x1, v.y1, v.r1]) expect(Math.abs(c)).toBeLessThanOrEqual(10_000);
-    const before = applyMatrix(composeMatrix(frame, far.m), far.x1, far.y1);
+    const before = applyMatrix(far.m, far.x1, far.y1);
     const after = applyMatrix(composeMatrix(frame, v.m), v.x1, v.y1);
     expect(after[0]).toBeCloseTo(before[0], 4);
     expect(after[1]).toBeCloseTo(before[1], 4);
