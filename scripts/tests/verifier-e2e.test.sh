@@ -120,6 +120,7 @@ grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "i
 grep -q "scripts/essais/ecrire-les-maths-navigateur.mjs" scripts/verifier.sh || ko "ecrire-les-maths-navigateur absent de verifier.sh"
 # OH47 (géométrie) : ligne à part, à la suite de l'essai d'OH46.
 grep -q "scripts/essais/geometrie-navigateur.mjs" scripts/verifier.sh || ko "geometrie-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oi68-cadres-navigateur.mjs" scripts/verifier.sh || ko "oi68-cadres-navigateur absent de verifier.sh"
 # OH48 (nombres) : ligne à part, à la suite de l'essai d'OH47.
 grep -q "scripts/essais/nombres-navigateur.mjs" scripts/verifier.sh || ko "nombres-navigateur absent de verifier.sh"
 # OH15 (le hasard) : ligne à part en fin du bloc --e2e, comme OH12 et OH45.
