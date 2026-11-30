@@ -4,7 +4,9 @@
 
 Base : `4f597187` (application construite par `dist-avant.sh` dans `~/.cache/tmp/oh68-dist-avant`, réutilisée en T20) ; tête mesurée : `5b5875f6` (identique à la base pour le code de l'application). Date : 2026-11-30. Charge (`/proc/loadavg`, 1 min) au moment des mesures de temps : 2.38 à 5,2 selon les passes ; `avant` = `après` partout (même code), les écarts de temps sont du bruit.
 
-### SSIM, perte, éléments, temps
+### SSIM, perte, éléments, temps (méthode étirée, abandonnée)
+
+**Chiffres d'avant le changement de méthode (T15b) : méthode étirée, abandonnée.** Sur une page portrait, la capture ne couvrait que le haut de la page (2660×2704 contre 2660×3762 pour pdf.js) et `compare()` l'étirait à la hauteur de la référence : l'image était décalée, le SSIM sous-estimé. Ces tableaux restent pour la trace ; ils ne se comparent pas à ceux du § Après. (Ici `avant` = `après` : même code.)
 
 | fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |
 |---|---|---|---|---|---|---|---|---|---|
@@ -33,6 +35,36 @@ Base : `4f597187` (application construite par `dist-avant.sh` dans `~/.cache/tmp
 Neuf PDF sur neuf mesurés (`OH68 SSIM : OK` pour chacun, un `timeout 300` par fichier ; charge 3,1 à 3,7 selon le fichier ; `avant` = `après` partout, même code : les écarts de temps sont du bruit). Application « après » reconstruite (`vite build`) après la fusion de `main`.
 
 **Cause du blocage (T2b), prouvée** : `lo/forme-motif`, `lo/image-cercle`, `lo/logo-detourage`, `chrome/image-cercle`, `chrome/logo-detourage` n'ont aucun texte visible et au moins une image ; `readEditablePdf` les classe « scan » (D18, `apps/web/src/app/pdf-editable.ts:127`, `scanned()` l. 108) et les ouvre en mode page par `readPdfFile` avec l'avis « Ce PDF est une image scannée… ». Ce chemin n'écrit ni `pdf-extraction` ni `pdf-pose` (journal : onglet ouvert, `performance` sans aucune mesure après 60 s, `data-elements` 0, avis affiché). Ce n'est donc pas une page sans élément (`degrades.pdf` p. 4 pose bien, à 0 ms) ni une panne de l'application : le script attendait des mesures qui n'existent pas. Correction dans le script seulement (`scripts/essais/attente-pdf.mjs`, `waitImported` : fin sur toutes les pages posées ou sur l'avis de scan). Décision de l'orchestrateur : la règle « scan » reste telle quelle (hors périmètre) ; c'est le corpus qui doit ressembler à un vrai document. Les cinq fabriques (`oh68-corpus.py`, `oh68-chrome.mjs`) portent donc un **titre en texte visible** (« Forme à motif », « Image en cercle », « Logo détouré ») : sans lui, la page n'a qu'une image, l'import modifiable la classe « scan » et la mesure n'a ni `pdf-extraction` ni `pdf-pose`. Corpus régénéré ; mesure « avant » refaite sur les neuf : les neuf prennent la voie modifiable (temps `pdf-pose` présents, aucun avis de scan, éléments ≥ 1). `pdfDegrades` n'est pas touché : sa page 1 porte déjà du texte, le fichier n'est pas un scan. Les lignes SSIM des cinq fichiers ont changé avec le contenu (titre ajouté).
+
+## Après
+
+Date : 2026-11-30. **La méthode change à partir d'ici** : la fenêtre de capture passe de 1400×1500 à 1400×2400, la page portrait est prise en entier, et `compare()` (via `checkRatio`, `scripts/essais/ssim.mjs`) refuse de comparer deux images dont le rapport hauteur/largeur diffère de plus de 1 % au lieu de les étirer en silence. Ici `avant` = application de la base `4f597187` (`~/.cache/tmp/oh68-dist-avant`), `après` = tête (`apps/web/dist` reconstruit par `vite build`). Un `timeout 300` par fichier, charge (`/proc/loadavg`, 1 min) 4,1 à 5,8 selon le fichier.
+
+| fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |
+|---|---|---|---|---|---|---|---|---|---|
+| oh68-corpus/degrades.pdf | 1 | 0.8864 | 0.9944 | 0.3541 | 0.0019 | 2 → 3 | — | 18 → 20 | 22 → 28 |
+| oh68-corpus/degrades.pdf | 2 | 0.9018 | 0.9515 | 0.0000 | 0.0000 | 1 → 1 | — | 5 → 4 | 1 → 1 |
+| oh68-corpus/degrades.pdf | 3 | 0.9854 | 0.9999 | 0.0000 | 0.0006 | 1 → 1 | — | 17 → 55 | 39 → 27 |
+| oh68-corpus/degrades.pdf | 4 | 0.9724 | 0.9724 | 1.0000 | 1.0000 | 0 → 0 | — | 1504 → 1504 | 0 → 0 |
+| oh68-corpus/degrades.pdf | moyenne | 0.9365 | 0.9796 | 0.3385 | 0.2506 | | | | |
+| lo/diapo-fond-degrade.pdf | 1 | 0.9644 | 0.9924 | 0.0043 | 0.0000 | 268 → 4 | — | 56 → 120 | 122 → 97 |
+| lo/diapo-fond-degrade.pdf | moyenne | 0.9644 | 0.9924 | 0.0043 | 0.0000 | | | | |
+| lo/forme-motif.pdf | 1 | 0.9790 | 0.9988 | 0.0000 | 0.0000 | 239 → 239 | — | 38 → 93 | 1272 → 1382 |
+| lo/forme-motif.pdf | moyenne | 0.9790 | 0.9988 | 0.0000 | 0.0000 | | | | |
+| lo/image-cercle.pdf | 1 | 0.9848 | 0.9988 | 0.0000 | 0.0003 | 3 → 3 | — | 24 → 83 | 61 → 49 |
+| lo/image-cercle.pdf | moyenne | 0.9848 | 0.9988 | 0.0000 | 0.0003 | | | | |
+| lo/logo-detourage.pdf | 1 | 0.9929 | 0.9988 | 0.0000 | 0.0000 | 3 → 3 | — | 23 → 93 | 137 → 64 |
+| lo/logo-detourage.pdf | moyenne | 0.9929 | 0.9988 | 0.0000 | 0.0000 | | | | |
+| chrome/diapo-fond-degrade.pdf | 1 | 0.0384 | 0.9931 | 0.0936 | 0.0003 | 3 → 3 | — | 24 → 35 | 24 → 91 |
+| chrome/diapo-fond-degrade.pdf | moyenne | 0.0384 | 0.9931 | 0.0936 | 0.0003 | | | | |
+| chrome/forme-motif.pdf | 1 | 0.9034 | 0.9034 | 0.0035 | 0.0035 | 2 → 2 | — | 21 → 24 | 31 → 22 |
+| chrome/forme-motif.pdf | moyenne | 0.9034 | 0.9034 | 0.0035 | 0.0035 | | | | |
+| chrome/image-cercle.pdf | 1 | 0.9832 | 0.9980 | 0.0059 | 0.0071 | 2 → 2 | — | 23 → 80 | 60 → 50 |
+| chrome/image-cercle.pdf | moyenne | 0.9832 | 0.9980 | 0.0059 | 0.0071 | | | | |
+| chrome/logo-detourage.pdf | 1 | 0.9917 | 0.9980 | 0.0052 | 0.0052 | 2 → 2 | — | 29 → 95 | 67 → 65 |
+| chrome/logo-detourage.pdf | moyenne | 0.9917 | 0.9980 | 0.0052 | 0.0052 | | | | |
+
+Verdict du script par fichier : `OK` pour `lo/diapo-fond-degrade`, `lo/forme-motif`, `lo/logo-detourage`, `chrome/diapo-fond-degrade`, `chrome/forme-motif`, `chrome/logo-detourage` ; `ÉCHEC` sur le seul critère « perte après > perte avant » pour `degrades.pdf` p. 3 (0,0000 → 0,0006), `lo/image-cercle` (0,0000 → 0,0003), `chrome/image-cercle` (0,0059 → 0,0071). Aucun SSIM après n'est sous le SSIM avant. `degrades.pdf` p. 4 : SSIM identique et perte 1,0000 des deux côtés (image non rendue par l'application de la base comme de la tête).
 
 ### Modules Wasm (application construite, après `wasm-opt -Oz`)
 
