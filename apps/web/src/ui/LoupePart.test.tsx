@@ -95,6 +95,25 @@ describe("LoupePart — loupe (OH13, #16, #24, #27, #28)", () => {
     expect(t.store.loupe()).toMatchObject({ x: 560, y: 340 });
     t.dispose();
   });
+  it("OH13 poignée de déplacement : cible de 48 px (rb-cover-handle), rb-cover-ctl, libre de la taille et de Fermer ; la glisser déplace la loupe", () => {
+    const t = setup();
+    t.store.setLoupe(LOUPE);
+    const g = t.q("[data-cover-loupe-move]");
+    expect(g.classList.contains("rb-cover-handle")).toBe(true);
+    expect(g.classList.contains("rb-cover-ctl")).toBe(true);
+    expect(g.hasAttribute("data-cover-ctl")).toBe(true);
+    const at = (el: HTMLElement) => [parseFloat(el.style.left), parseFloat(el.style.top)];
+    const [gx, gy] = at(g);
+    for (const sel of ["[data-cover-loupe-handle]", ".rb-cover-loupe-close"]) {
+      const [ox, oy] = at(t.q(sel));
+      expect(Math.hypot(gx - ox, gy - oy)).toBeGreaterThanOrEqual(48);
+    }
+    g.dispatchEvent(pointer("pointerdown", gx, gy));
+    g.dispatchEvent(pointer("pointermove", gx + 60, gy + 40));
+    g.dispatchEvent(pointer("pointerup", gx + 60, gy + 40));
+    expect(t.store.loupe()).toMatchObject({ x: 560, y: 340, r: 120 });
+    t.dispose();
+  });
   it("OH13 deux doigts dedans écartés ×1,6 : ×3", () => {
     const t = setup();
     t.store.setLoupe(LOUPE);
