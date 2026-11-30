@@ -161,7 +161,7 @@ export function Island(props: IslandProps): JSX.Element {
   /** OI61 DA-1 : îlot de coin (ni centré ni latéral) : posé par son groupe tant qu'il n'est ni déplacé ni glissé. */
   const cornerAnchor = !isCentered(props.anchor) && !isSide(props.anchor);
   /** OI61 D14 : moins de 3 boutons visibles : ni chevron ni repli ; les barres d'outils et Pages gardent le leur (L2-8). */
-  const chevron = props.movable && (MOVABLE_ROLES.has(props.bar.role) || shownItems(props.bar).length >= 3);
+  const chevron = props.movable && (MOVABLE_ROLES.has(props.bar.role) || (props.bar.role !== "menu" && shownItems(props.bar).length >= 3));
   const reorients = props.movable && reorientable(props.bar);
   /** Le panneau des profils ne repousse que l'îlot d'outils (L2-16) ; les autres îlots mobiles restent où ils sont. */
   const sheetLane_ = (): Lane | null => (props.bar.role === "tools" ? props.sheet() : null);
