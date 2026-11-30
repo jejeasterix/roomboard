@@ -16,7 +16,7 @@ function faux(recognize: (...a: unknown[]) => Promise<unknown>) {
   return terminate;
 }
 
-beforeEach(() => creer.mockReset());
+beforeEach(() => { creer.mockReset(); }); // sans valeur rendue : vitest la prendrait pour une fonction de nettoyage
 
 describe("lireTexte", () => {
   it("crée le Worker avec des chemins locaux, lit avec blocks:true, rend les lignes et termine le Worker", async () => {

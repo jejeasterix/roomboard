@@ -31,49 +31,43 @@ export async function lireTexte(image: Source, langue: CodeLangue, { onProgress,
   if (signal.aborted) throw erreurAnnulation();
   const entree = await enBlob(image);
   if (signal.aborted) throw erreurAnnulation();
-  const worker = await createWorker(langue, 1, {
-    workerPath: ressource("worker.min.js"),
-    corePath: ressource(""),
-    langPath: ressource(""),
-    workerBlobURL: false,
-    cacheMethod: "none",
-    gzip: true,
-    logger: (m: { status: string; progress: number }) => {
-      if (m.status === "recognizing text") onProgress(m.progress);
-    },
-  });
-  let fini = false;
-  const arreter = () => {
-    if (!fini) {
-      fini = true;
-      void worker.terminate();
-    }
+  // Dans tesseract.js 7, seul l'échec de `load` rejette `createWorker` ; les autres sont avalés et seul `errorHandler` les
+  // signale. La création, la lecture et l'annulation courent donc ensemble contre une même promesse d'échec.
+  let echouer!: (e: unknown) => void;
+  const echec = new Promise<never>((_ok, ko) => { echouer = ko; });
+  echec.catch(() => undefined);
+  let termine = false;
+  let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
+  const arreter = (): void => {
+    termine = true;
+    if (worker !== null) void worker.terminate();
+    worker = null;
   };
+  const surAnnulation = (): void => echouer(erreurAnnulation());
+  signal.addEventListener("abort", surAnnulation, { once: true });
   try {
-    return await new Promise<LigneLue[]>((ok, ko) => {
-      const surAnnulation = () => {
-        arreter();
-        ko(erreurAnnulation());
-      };
-      if (signal.aborted) return surAnnulation();
-      signal.addEventListener("abort", surAnnulation, { once: true });
-      worker.recognize(entree, {}, { blocks: true }).then(
-        ({ data }) => {
-          signal.removeEventListener("abort", surAnnulation);
-          ok(
-            (data.blocks ?? [])
-              .flatMap((b) => b.paragraphs)
-              .flatMap((p) => p.lines)
-              .map((l) => ({ texte: l.text.replace(/\s+$/, ""), x: l.bbox.x0, y: l.bbox.y0, w: l.bbox.x1 - l.bbox.x0, h: l.bbox.y1 - l.bbox.y0, confiance: l.confidence })),
-          );
-        },
-        (e: unknown) => {
-          signal.removeEventListener("abort", surAnnulation);
-          ko(e);
-        },
-      );
+    const creation = createWorker(langue, 1, {
+      workerPath: ressource("worker.min.js"),
+      corePath: ressource(""),
+      langPath: ressource(""),
+      workerBlobURL: false,
+      cacheMethod: "none",
+      gzip: true,
+      errorHandler: (e: unknown) => echouer(e instanceof Error ? e : new Error(String(e))),
+      logger: (m: { status: string; progress: number }) => {
+        if (m.status === "recognizing text") onProgress(m.progress);
+      },
     });
+    // Créé après l'abandon (annulation, échec) : terminé dès qu'il existe.
+    creation.then((w) => { if (termine) void w.terminate(); }, () => undefined);
+    worker = await Promise.race([creation, echec]);
+    const { data } = await Promise.race([worker.recognize(entree, {}, { blocks: true }), echec]);
+    return (data.blocks ?? [])
+      .flatMap((b) => b.paragraphs)
+      .flatMap((p) => p.lines)
+      .map((l) => ({ texte: l.text.replace(/\s+$/, ""), x: l.bbox.x0, y: l.bbox.y0, w: l.bbox.x1 - l.bbox.x0, h: l.bbox.y1 - l.bbox.y0, confiance: l.confidence }));
   } finally {
+    signal.removeEventListener("abort", surAnnulation);
     arreter();
   }
 }
