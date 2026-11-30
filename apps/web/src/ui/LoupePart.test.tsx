@@ -67,6 +67,16 @@ describe("LoupePart — loupe (OH13, #16, #24, #27, #28)", () => {
     expect(t.q("button[data-cover-loupe-close]").getAttribute("aria-label")).toBe("Fermer");
     t.dispose();
   });
+  it("OH13 loupe : une étiquette « ×2 » sur son bord, qui suit le grossissement", () => {
+    const t = setup();
+    t.store.setLoupe(LOUPE);
+    const tag = t.q("[data-cover-loupe-zoom]");
+    expect(tag.textContent).toBe("×2");
+    expect(tag.getAttribute("aria-hidden")).toBe("true");
+    t.store.setLoupe({ ...LOUPE, zoom: 3 });
+    expect(t.q("[data-cover-loupe-zoom]").textContent).toBe("×3");
+    t.dispose();
+  });
   it("OH13 loupe sous le rideau : le rond précède le rideau dans la couche (#16)", () => {
     const t = setup(true);
     t.store.setLoupe(LOUPE);
