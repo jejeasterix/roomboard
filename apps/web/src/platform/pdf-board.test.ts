@@ -395,3 +395,18 @@ describe("OH68 : dégradés natifs vers la page (D9, D15c, D28)", () => {
     expect(pat.page.objects).toHaveLength(1);
   });
 });
+
+describe("OH68 : dégradés en bandes (D17)", () => {
+  it("OH68 D17 : page à bandes → une forme à dégradé à la place des bandes, à leur rang", () => {
+    const clip = { subpaths: [rect(100, 100, 320, 200)], rings: [[100, 100, 420, 100, 420, 300, 100, 300]], evenOdd: false, box: [100, 100, 320, 200] as const };
+    const h2 = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+    const bands = Array.from({ length: 16 }, (_, k) => path({ op: 10 + k, order: 2 + k, subpaths: [rect(100 + 20 * k, 100, 20, 200)], fill: `#${h2(255 - 17 * k)}00${h2(17 * k)}`, width: 0, clip: [0] }));
+    const before = path({ order: 1, subpaths: [rect(10, 10, 20, 20)], fill: "#00ff00" });
+    const after = path({ order: 18, subpaths: [rect(500, 10, 20, 20)], fill: "#ffff00" });
+    const r = pdfPageToBoard(page([], [], [], { paths: [before, ...bands, after], clipPaths: [clip], clips: 1 }), 0);
+    expect(r.page.objects).toHaveLength(3);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", fill: "#00ff00" });
+    expect(r.page.objects[1]).toMatchObject({ kind: "shape", shape: "rect", x0: 200, y0: 200, x1: 840, y1: 600, gradient: { kind: "linear" } });
+    expect(r.page.objects[2]).toMatchObject({ kind: "shape", fill: "#ffff00" });
+  });
+});
