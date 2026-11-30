@@ -116,6 +116,17 @@ describe("OH68 T15 : découpe d'image en pixels source (D10, D14)", () => {
     expect(out.h).toBe(2);
     expect(Array.from(out.data.subarray(0, 4))).toEqual([0, 0, 100, 100]);
   });
+  it("alpha de bord par couverture : pixel coupé à moitié ≈ 50 % de l'alpha source, quart ≈ 25 %, intérieur et extérieur inchangés", () => {
+    const src = { w: 20, h: 20, channels: 4 as const, data: new Uint8Array(20 * 20 * 4).fill(200) };
+    const out = cutPixels(src, [rectRing(0, 0, 10.5, 12.5)], false);
+    const a = (x: number, y: number) => out.data[4 * (y * 20 + x) + 3]!;
+    expect(a(5, 5)).toBe(200);
+    expect([a(15, 5), a(5, 15), a(11, 5), a(5, 13)]).toEqual([0, 0, 0, 0]);
+    expect(Math.abs(a(10, 5) - 100)).toBeLessThanOrEqual(2);
+    expect(Math.abs(a(5, 12) - 100)).toBeLessThanOrEqual(2);
+    expect(Math.abs(a(10, 12) - 50)).toBeLessThanOrEqual(2);
+    expect(Array.from(out.data.subarray(4 * (5 * 20 + 10), 4 * (5 * 20 + 10) + 3))).toEqual([200, 200, 200]);
+  });
   it("cropPixels : rectangle de pixels gardé tel quel", () => {
     const data = Uint8Array.from({ length: 4 * 3 }, (_, i) => i);
     const out = cropPixels({ w: 4, h: 3, channels: 1, data }, [1, 1, 2, 2]);
