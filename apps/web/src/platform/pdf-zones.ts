@@ -10,7 +10,7 @@
  */
 import type { BoardObject } from "./board-list";
 import { colorAt } from "../core/gradient";
-import { cutObjects, hasHole, imageCorners, sameGeometry, subpathObjects, subVertices } from "./pdf-board";
+import { cutObjects, hasHole, imageCorners, sameGeometry, subpathObjects, subVertices } from "./pdf-board-shapes";
 import { clipVerdict, smoothClip, type ClipVerdict } from "./pdf-clip";
 import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath } from "./pdf-objects";
 
