@@ -425,3 +425,31 @@ parité avec `str::parse` testée) ; `powf` reste (2 Ko).
 | Principal | 1 504 637 | 1 536 373 | 1 518 204 | 1 572 864 | 54 660 |
 
 Aucun plafond ne bouge ; la marge du module principal (54 660 o) dépasse les 40 960 o exigés.
+
+## OH13 (cacher-montrer : rideau et projecteur, 2026-11-30)
+
+Taille lue comme ci-dessus (`touch` des sources, build `--release`, `wasm-bindgen --remove-name-section`, `wasm-opt -Oz`),
+sur la branche à jour de `origin/main` (9416d170). Postes trouvés par un profil par fonction (build avec noms,
+`wasm-opt -Oz -g`, `twiggy` absent de la VM).
+
+| Module | main seul (relevé OH46) | OH13 avant allègement | OH13 après | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 518 204 | 1 535 711 | 1 532 827 | 1 572 864 | 40 037 |
+
+Gain : 2 884 o, tous dans le code d'OH13 ; JSON de la vue, format du fichier et attentes du contrat inchangés.
+
+| Essai | Effet | Suite |
+|---|---|---|
+| `clear_*` fondus dans `set_*` : liste vide = retirer (`curtain_arg`, `spotlight_arg`, comme `binding_arg`) | −1 082 | gardé |
+| Une seule commande `cmd_set_cover` pour les deux champs (`cover::Cover`) | −457 | gardé |
+| Un seul export `set_cover(page, spotlight, shape, nums)` | −690 | gardé |
+| Un seul appel à `run` dans `set_cover` | −53 | gardé |
+| Champs écrits valeur par valeur dans une carte neuve (plus de `MapPrelim` à table de hachage, plus de `From<[_; 6]>`) | −602 | gardé |
+| `Serialize` à la main en boucle et forme du projecteur chaînée | +866 | écarté |
+| Entrée recopiée sous la transaction de lecture (`as_prelim::<TransactionMut>` sert ailleurs) | +203 | écarté |
+| Lecture de nombre partagée (`num`) et construction de carte partagée | +278 | écarté |
+| Chaînes d'erreur en double | 0 | rien à gagner : le message `BadCover` n'existe qu'une fois dans le cœur |
+
+La marge du module principal (40 037 o) reste sous les 40 960 o exigés : il manque 923 o. Les postes d'OH13 qui restent
+(`cmd_set_cover`, l'export `set_cover`, `read_spotlight`, `read_curtain`) ne donnent plus rien sans changer l'API du cœur
+(`Command::SetCurtain` et `SetSpotlight` fondus en une variante, tests d'intégration retouchés) ni le comportement.
