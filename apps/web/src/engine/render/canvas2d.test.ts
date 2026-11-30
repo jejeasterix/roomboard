@@ -2319,12 +2319,10 @@ describe("Canvas2DRenderer — dégradé (OH68, D22)", () => {
   });
 
   it("OH68 dégradé : rugosité 1 : aucun createLinearGradient, remplissage à la couleur fill", () => {
-    const f = new FakeCtx();
-    const spy = vi.spyOn(f, "createLinearGradient");
-    paintShape(asCtx(f), shape(GL), PEN_R, { roughness: 1, seed: 3 });
-    expect(spy).not.toHaveBeenCalled();
-    expect(f.log.some((l) => l.startsWith("gradient"))).toBe(false);
-    expect(f.log.some((l) => l.includes("#336699"))).toBe(true);
+    const t = tracing();
+    paintShape(t.ctx, shape(GL), PEN_R, { roughness: 1, seed: 3 });
+    expect(t.calls.some((c) => c[0] === "createLinearGradient" || c[0] === "createRadialGradient")).toBe(false);
+    expect(t.calls).toContainEqual(["fillStyle=", "#336699"]);
   });
 
   it("OH68 dégradé : repli couleur unie : linéaire p0 = p1 ou m de dét. 0 → fill #… seul", () => {

@@ -6,9 +6,10 @@
  */
 import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
-import type { BackdropView, Bounds, Change, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
+import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
-import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
 import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
@@ -399,10 +400,36 @@ export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: S
   }
   traceShape(ctx, s, style.width, roundnessOf(look) === "round", look);
   if (s.fill !== null && isFillable(s)) {
-    ctx.fillStyle = s.fill;
-    ctx.fill();
+    const g = s.gradient === undefined ? null : decodeGradient(s.gradient);
+    if (g === null || !paintGradient(ctx, g, gradientFrame(s))) {
+      ctx.fillStyle = s.fill;
+      ctx.fill();
+    }
   }
   strokeWith(ctx, style, dash);
+}
+
+/** OH68 (D22) : remplit le chemin courant d'un dégradé (découpe, repère boîte × m, rectangle couvrant). Faux : rien
+ *  peint (matrice ou boîte non inversible, linéaire de longueur nulle), l'appelant remplit en `fill`. */
+export function paintGradient(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matrix): boolean {
+  const im = invertMatrix(g.m);
+  if (im === null || invertMatrix(frame) === null) return false;
+  if (g.kind === "linear" && g.x0 === g.x1 && g.y0 === g.y1) return false;
+  const cs = ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([u, v]) => applyMatrix(im, u, v));
+  const xs = cs.map((c) => c[0]);
+  const ys = cs.map((c) => c[1]);
+  const t = composeMatrix(frame, g.m);
+  ctx.save();
+  ctx.clip();
+  ctx.transform(t[0], t[1], t[2], t[3], t[4], t[5]);
+  const grad = g.kind === "linear" ? ctx.createLinearGradient(g.x0, g.y0, g.x1, g.y1) : ctx.createRadialGradient(g.x0, g.y0, g.r0, g.x1, g.y1, g.r1);
+  for (const st of g.stops) grad.addColorStop(st.offset, st.color);
+  ctx.fillStyle = grad;
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  ctx.fillRect(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
+  ctx.restore();
+  return true;
 }
 
 /** Opacité d'un aspect (0..100) appliquée au contexte ; 100 (neutre) : aucun appel. */
@@ -878,7 +905,7 @@ export class Canvas2DRenderer implements Renderer {
       ctx.transform(1, 0, 0, 1, n.tx, n.ty);
       applyOpacity(ctx, s.look);
       const pts = s.points !== undefined && s.points.length > 0 ? s.points.map((v, i) => v - (i % 2 === 0 ? s.x0 : s.y0)) : undefined;
-      paintShape(ctx, { shape: s.shape, w: n.w, h: n.h, fill: s.fill, ...(pts ? { points: pts } : {}), ...(s.polygon ? { polygon: true as const } : {}) }, s.style, s.look, s.seed);
+      paintShape(ctx, { shape: s.shape, w: n.w, h: n.h, fill: s.fill, ...(pts ? { points: pts } : {}), ...(s.polygon ? { polygon: true as const } : {}), ...(s.gradient ? { gradient: s.gradient } : {}) }, s.style, s.look, s.seed);
       ctx.restore();
     }
   }
