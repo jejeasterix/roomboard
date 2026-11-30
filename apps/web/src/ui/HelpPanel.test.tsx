@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { CHANCE_GESTURES, COVER_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
+import { BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -109,5 +109,14 @@ describe("HelpPanel", () => {
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(COVER_GESTURES.length);
     expect(sec.textContent).toContain("Glisser une poignée violette");
     expect(sec.textContent).toContain("Pincer dedans à deux doigts");
+  });
+  it("OI61 : section Barres : une ligne par geste, « Remettre les barres à leur place », clavier écrit", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const sec = document.querySelector("[data-bar-gestures]")!;
+    expect(sec.querySelector("h3")!.textContent).toBe("Barres");
+    expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(BAR_GESTURES.length);
+    expect(sec.textContent).toContain("Remettre les barres à leur place");
+    expect(sec.textContent).toContain("Début");
+    expect(sec.textContent).not.toContain("îlot");
   });
 });

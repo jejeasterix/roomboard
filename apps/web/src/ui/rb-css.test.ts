@@ -475,3 +475,50 @@ describe("rb.css — fenêtre du temps (OH14)", () => {
     expect(CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.rb-tool-window\[data-blink="1"\] \{ animation: none;/);
   });
 });
+
+describe("rb.css (OI61, barres flottantes)", () => {
+  const bare = CSS.replace(/\/\*.*?\*\//g, "");
+  const rulesOf = (re: RegExp): string[] => (bare.match(/[^{}]+\{[^}]*\}/g) ?? []).filter((r) => re.test(r.split("{")[0]!));
+  const px = (r: string, prop: string): number => Number(new RegExp(`(?:^|[ ;{])${prop}: (\\d+)px`).exec(r)?.[1] ?? 0);
+  it("poignée 48 px sous coarse : poignée et chevron, largeur et hauteur minimales", () => {
+    const i = bare.indexOf("@media (any-pointer: coarse) {");
+    expect(i).toBeGreaterThanOrEqual(0);
+    const body = bare.slice(i, bare.indexOf("} }", i) + 3);
+    const r = (body.match(/[^{}]+\{[^}]*\}/g) ?? []).find((x) => x.includes("[data-island-grip]") && x.includes("[data-island-collapse]"))!;
+    expect(r).toBeDefined();
+    expect(px(r, "min-inline-size")).toBeGreaterThanOrEqual(48);
+    expect(px(r, "min-block-size")).toBeGreaterThanOrEqual(48);
+    expect(rule(".rb-island-chrome[data-island-grip]")).toContain("inline-size: 24px;");
+  });
+  it("data-orient v range en colonnes : wrap, hauteur bornée par la case, jamais de défilement", () => {
+    const isl = rule('.rb-island[data-orient="v"]');
+    expect(isl).toMatch(/max-block-size: calc\(100% - 32px\);/);
+    const bar = rule('.rb-island[data-orient="v"] > .rb-bar');
+    expect(bar).toContain("flex-wrap: wrap;");
+    expect(bar).toContain("flex-direction: column;");
+    expect(bar).toContain("overflow: visible;");
+    expect(rule('.rb-island[data-orient="h"] > .rb-bar')).toMatch(/flex-wrap: wrap;.*overflow: visible;/);
+    for (const r of rulesOf(/data-orient/)) expect(r, r).not.toMatch(/overflow(-[xy])?: (auto|scroll)/);
+  });
+  it("data-moved sort du flux : position absolute, même dans un coin", () => {
+    const r = rulesOf(/\.rb-corner \.rb-island\[data-moved="1"\]$/);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toContain("position: absolute;");
+  });
+  it("data-front passe devant : z-index 1", () => {
+    expect(rule('.rb-island[data-front="1"]')).toContain("z-index: 1;");
+  });
+  it("aucun flou : ni backdrop-filter ni blur dans tout rb.css", () => {
+    expect(bare).not.toMatch(/backdrop-filter|blur\(/);
+  });
+  it("poignée en gris 500, violet au survol ; séparateur de 1 px sans bordure épaisse", () => {
+    expect(rule(".rb-island-chrome[data-island-grip]")).toContain("color: var(--rf-gray-500);");
+    expect(rule(".rb-island-chrome[data-island-grip]:hover")).toContain("color: var(--rf-violet-600);");
+    expect(rule(".rb-island-chrome[data-island-collapse]")).toContain("inset 1px 0 0 var(--rf-gray-300)");
+    for (const r of rulesOf(/rb-island/)) expect(r, r).not.toMatch(/border[a-z-]*: [2-9]px/);
+  });
+  it("la rangée « Remettre les barres » (rb-set-row) fait 48 px au moins sous coarse", () => {
+    const i = bare.indexOf("@media (any-pointer: coarse) {");
+    expect(bare.slice(i, bare.indexOf("} }", i) + 3)).toMatch(/button\.rb-set-row[^{}]*\{[^}]*min-block-size: 48px;/);
+  });
+});
