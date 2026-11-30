@@ -1013,9 +1013,11 @@ impl Document {
                 box_height,
             } => self.cmd_format_text(&id, (start, len), &attrs, box_height),
             Command::SetGrid { page, grid } => self.cmd_set_grid(&page, grid.as_ref()),
-            Command::SetCurtain { page, curtain } => self.cmd_set_curtain(&page, curtain.as_ref()),
+            Command::SetCurtain { page, curtain } => {
+                self.cmd_set_cover(&page, crate::cover::Cover::Curtain(curtain.as_ref()))
+            }
             Command::SetSpotlight { page, spotlight } => {
-                self.cmd_set_spotlight(&page, spotlight.as_ref())
+                self.cmd_set_cover(&page, crate::cover::Cover::Spotlight(spotlight.as_ref()))
             }
             Command::ApplyBackground {
                 pages,
@@ -2388,59 +2390,25 @@ impl Document {
         }))
     }
 
-    /// OH13 (#5, DA-2) : validé (`BadCover`), page connue, même valeur : aucune écriture (D38) ; sinon une transaction
-    /// sans origine sur `covers` (jamais d'étape, jamais `pages`), version incrémentée (l'onglet devient modifié, #7).
-    fn cmd_set_curtain(
-        &mut self,
-        page: &str,
-        c: Option<&crate::cover::Curtain>,
-    ) -> Result<Change, CommandError> {
-        if let Some(c) = c {
-            crate::cover::validate_curtain(c)?;
-        }
-        let current = {
-            let txn = self.read();
-            self.find_page(&txn, page)
-                .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-            crate::cover::read_curtain(&txn, self.covers_ref(), page)
-        };
-        if current.as_ref() == c {
-            return Ok(self.unchanged());
-        }
-        {
-            let covers = self.covers_ref().clone();
-            let mut txn = self.transact_untracked();
-            crate::cover::write_curtain(&mut txn, &covers, page, c);
-        }
-        Ok(self.done(Change {
-            pages: vec![page.to_string()],
-            ..Default::default()
-        }))
-    }
-
-    /// OH13 (#5, DA-2) : même contrat que `cmd_set_curtain`, pour le projecteur. Une valeur de `shape` inconnue, lue
+    /// OH13 (#5, DA-2) : rideau ou projecteur, un seul chemin pour les deux (taille du module). Validé (`BadCover`),
+    /// page connue, même valeur : aucune écriture (D38) ; sinon une transaction sans origine sur `covers` (jamais
+    /// d'étape, jamais `pages`), version incrémentée (l'onglet devient modifié, #7). Une valeur de `shape` inconnue, lue
     /// rond, renvoyée telle quelle : même valeur, aucune écriture, la valeur brute reste (U3).
-    fn cmd_set_spotlight(
-        &mut self,
-        page: &str,
-        s: Option<&crate::cover::Spotlight>,
-    ) -> Result<Change, CommandError> {
-        if let Some(s) = s {
-            crate::cover::validate_spotlight(s)?;
-        }
-        let current = {
+    fn cmd_set_cover(&mut self, page: &str, v: crate::cover::Cover) -> Result<Change, CommandError> {
+        v.validate()?;
+        let same = {
             let txn = self.read();
             self.find_page(&txn, page)
                 .ok_or_else(|| CommandError::UnknownPage(page.to_string()))?;
-            crate::cover::read_spotlight(&txn, self.covers_ref(), page)
+            v.is_current(&txn, self.covers_ref(), page)
         };
-        if current.as_ref() == s {
+        if same {
             return Ok(self.unchanged());
         }
         {
             let covers = self.covers_ref().clone();
             let mut txn = self.transact_untracked();
-            crate::cover::write_spotlight(&mut txn, &covers, page, s);
+            v.write(&mut txn, &covers, page);
         }
         Ok(self.done(Change {
             pages: vec![page.to_string()],

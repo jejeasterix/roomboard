@@ -162,22 +162,37 @@ fn write_field(
     }
 }
 
-pub(crate) fn write_curtain(
-    txn: &mut TransactionMut,
-    covers: &MapRef,
-    page: &str,
-    c: Option<&Curtain>,
-) {
-    write_field(txn, covers, page, CURTAIN, c.map(curtain_prelim));
+/// Valeur demandée par `SetCurtain` ou `SetSpotlight` (`None` retire) : une seule commande pour les deux champs.
+pub(crate) enum Cover<'a> {
+    Curtain(Option<&'a Curtain>),
+    Spotlight(Option<&'a Spotlight>),
 }
 
-pub(crate) fn write_spotlight(
-    txn: &mut TransactionMut,
-    covers: &MapRef,
-    page: &str,
-    s: Option<&Spotlight>,
-) {
-    write_field(txn, covers, page, SPOTLIGHT, s.map(spotlight_prelim));
+impl Cover<'_> {
+    /// `BadCover` si la valeur posée est invalide ; retirer est toujours valide.
+    pub(crate) fn validate(&self) -> Result<(), CommandError> {
+        match self {
+            Cover::Curtain(Some(c)) => validate_curtain(c),
+            Cover::Spotlight(Some(s)) => validate_spotlight(s),
+            _ => Ok(()),
+        }
+    }
+
+    /// Vrai si la lecture tolérante rend déjà la valeur demandée (D38, U3).
+    pub(crate) fn is_current<T: ReadTxn>(&self, txn: &T, covers: &MapRef, page: &str) -> bool {
+        match self {
+            Cover::Curtain(c) => read_curtain(txn, covers, page).as_ref() == *c,
+            Cover::Spotlight(s) => read_spotlight(txn, covers, page).as_ref() == *s,
+        }
+    }
+
+    pub(crate) fn write(&self, txn: &mut TransactionMut, covers: &MapRef, page: &str) {
+        let (key, value) = match self {
+            Cover::Curtain(c) => (CURTAIN, c.map(curtain_prelim)),
+            Cover::Spotlight(s) => (SPOTLIGHT, s.map(spotlight_prelim)),
+        };
+        write_field(txn, covers, page, key, value);
+    }
 }
 
 /// Vrai si la page a une entrée `covers` : lu avant d'ouvrir une transaction, sans entrée aucune transaction de plus
