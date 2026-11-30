@@ -23,9 +23,9 @@ function page(items: PdfTextItem[], lines: number[][], blocks: Array<{ lines: nu
     const x = Math.min(...ts.map((t) => t.x));
     return { x, y: Math.min(...ts.map((t) => t.y)), w: Math.max(...ts.map((t) => t.x + t.w)) - x, h: ts[0]!.h, baseline: ts[0]!.baseline, size: ts[0]!.size, angle: ts[0]!.angle, items: ids };
   });
-  return { w, h, items, lines: L, blocks: blocks.map((b) => ({ x: 0, y: 0, w: 0, h: 0, size: 20, lines: b.lines, align: b.align ?? "left" })), paths: [], images: [], clips: 0, unsupported: {}, ...extra };
+  return { w, h, items, lines: L, blocks: blocks.map((b) => ({ x: 0, y: 0, w: 0, h: 0, size: 20, lines: b.lines, align: b.align ?? "left" })), paths: [], images: [], clipPaths: [], clips: 0, unsupported: {}, ...extra };
 }
-const path = (o: Partial<PdfPath> & Pick<PdfPath, "subpaths">): PdfPath => ({ order: 0, fill: null, stroke: null, width: 1, fillAlpha: 1, strokeAlpha: 1, ...o });
+const path = (o: Partial<PdfPath> & Pick<PdfPath, "subpaths">): PdfPath => ({ op: 0, order: 0, fill: null, stroke: null, width: 1, fillAlpha: 1, strokeAlpha: 1, ...o });
 const rect = (x: number, y: number, w: number, h: number) => ({ kind: "rect" as const, points: [x, y, x + w, y + h], closed: true, box: [x, y, w, h] as const });
 const texts = (objs: readonly BoardObject[]): Text[] => objs.filter((o): o is Text => o.kind === "text");
 
@@ -107,7 +107,7 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     expect([blue.background, blue.objects.length]).toEqual(["#1f3864", 0]);
   });
   it("D11 : image : matrice × échelle, x = y = 0, w × h en pixels, PNG lisible au chemin images/p<n>-<clé>.png", async () => {
-    const im: PdfImage = { order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
+    const im: PdfImage = { op: 0, order: 1, key: "img_p1_1", matrix: [20, 0, 0, 15, 42, 99], pxw: 2, pxh: 1, channels: 3, data: Uint8Array.from([1, 2, 3, 4, 5, 6]) };
     const r = pdfPageToBoard(page([], [], [], { images: [im] }), 2);
     expect(r.page.objects[0]).toEqual({ kind: "image", m: [40, 0, 0, 30, 84, 198], x: 0, y: 0, w: 2, h: 1, path: "images/p3-img_p1_1.png" });
     const images = await encodeBoardImages(r.pixels);
@@ -116,13 +116,13 @@ describe("page extraite → flux BoardList (OG99, D9 à D13)", () => {
     expect(unzlibSync(images[0]!.bytes.subarray(41, images[0]!.bytes.length - 16)).length).toBe(7);
   });
   it("Review Focus 2 (D11) : la même image dessinée deux fois → un seul PNG, deux images au même chemin", () => {
-    const base: PdfImage = { order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
+    const base: PdfImage = { op: 0, order: 1, key: "img/1", matrix: [10, 0, 0, 10, 0, 0], pxw: 1, pxh: 1, channels: 4, data: Uint8Array.from([0, 0, 0, 255]) };
     const r = pdfPageToBoard(page([], [], [], { images: [base, { ...base, order: 2, matrix: [10, 0, 0, 10, 50, 0] }] }), 0);
     expect(r.pixels).toHaveLength(1);
     expect(r.page.objects.map((o) => (o.kind === "image" ? o.path : ""))).toEqual(["images/p1-img_1.png", "images/p1-img_1.png"]);
   });
   it("D13 : formes et images dans l'ordre du PDF, textes au-dessus", () => {
-    const im: PdfImage = { order: 1, key: "a", matrix: [1, 0, 0, 1, 0, 0], pxw: 1, pxh: 1, channels: 1, data: Uint8Array.from([0]) };
+    const im: PdfImage = { op: 0, order: 1, key: "a", matrix: [1, 0, 0, 1, 0, 0], pxw: 1, pxh: 1, channels: 1, data: Uint8Array.from([0]) };
     const r = pdfPageToBoard(page([item({ str: "T", x: 0, baseline: 50 })], [[0]], [{ lines: [0] }], { images: [im], paths: [path({ order: 0, subpaths: [rect(0, 0, 5, 5)], fill: "#000000" }), path({ order: 2, subpaths: [rect(9, 9, 5, 5)], fill: "#000000" })] }), 0);
     expect(r.page.objects.map((o) => o.kind)).toEqual(["shape", "image", "shape", "text"]);
   });

@@ -186,7 +186,7 @@ describe("OH68 : pile de détourage et peintures (T8, D1a, D21)", () => {
   const onPage = (m: readonly number[], u: number, v: number): [number, number] => [m[0]! * u + m[2]! * v + m[4]!, m[1]! * u + m[3]! * v + m[5]!];
   const round = (v: readonly number[]): number[] => v.map((x) => Math.round(x * 100) / 100);
   const rgb = (c: string): number[] => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
-  const op = (name: string, ...args: Array<number | pdfLib.PDFObject>): pdfLib.PDFOperator =>
+  const op = (name: string, ...args: Array<number | pdfLib.PDFName>): pdfLib.PDFOperator =>
     pdfLib.PDFOperator.of(name as pdfLib.PDFOperatorNames, args.map((a) => (typeof a === "number" ? pdfLib.PDFNumber.of(a) : a)));
 
   it("OH68 p1 : rectangle à motif de dégradé : gradient linéaire, m en repère page, couleurs #ff0000 → #0000ff, fill = couleur du milieu", async () => {

@@ -5,9 +5,12 @@
  * CLI). Port de `pdfjs-extraire.mjs` (prototype OG58) avec ses trois corrections : `setTextMatrix` reçu en
  * `[Float32Array(6)]` (pdf.js 6), couleur d'un tronçon de texte par le tronçon dessiné le plus proche sur la même ligne,
  * italique synthétique (biais |c| > 0,1·|d|). Fragments contigus de même style que pdf.js 6.5 sépare (espace de 0,6 em
- * pile) recollés en un tronçon. Dégradés, motifs, détourages, transparences : comptés, jamais rendus (D14).
+ * pile) recollés en un tronçon. Dégradés, motifs, détourages, transparences : comptés (D14). OH68 (T8) : la pile de
+ * détourage (`clipPaths`, aplatie à 0,25 unité de page), la peinture courante (dégradé lu dans l'IR de pdf.js, motif pavé)
+ * et l'indice d'opération de chaque peinture sont gardés ; leur conversion se fait plus loin.
  */
-import type { Matrix } from "../core/api";
+import { PAGE_WIDTH, type Gradient, type GradientStop, type Matrix } from "../core/api";
+import { colorAt, GRADIENT_STOPS_MAX, reduceStops } from "../core/gradient";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX as IDENTITY } from "../core/shapes";
 
 export interface PdfjsTextItem { readonly str: string; readonly transform: readonly number[]; readonly width: number; readonly height: number; readonly fontName: string }
@@ -27,9 +30,14 @@ export interface PdfTextLine { readonly x: number; readonly y: number; readonly 
 export interface PdfTextBlock { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly size: number; readonly lines: readonly number[]; readonly align: "left" | "justify" | "center" | "right" }
 export type PdfSubpathKind = "rect" | "line" | "poly" | "ellipse" | "curve";
 export interface PdfSubpath { readonly kind: PdfSubpathKind; readonly points: readonly number[]; readonly closed: boolean; readonly box: readonly [number, number, number, number] }
-export interface PdfPath { readonly order: number; readonly subpaths: readonly PdfSubpath[]; readonly fill: string | null; readonly stroke: string | null; readonly width: number; readonly fillAlpha: number; readonly strokeAlpha: number }
-export interface PdfImage { readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array }
-export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>> }
+/** Détourage (`W`, `W*`) : sous-chemins classés, anneaux aplatis à 0,25 unité de page, boîte des anneaux, en points page. */
+export interface PdfClip { readonly subpaths: readonly PdfSubpath[]; readonly rings: readonly (readonly number[])[]; readonly evenOdd: boolean; readonly box: readonly [number, number, number, number] }
+/** `op` : indice dans `fnArray` ; `gradient.m` : espace du dégradé → page ; `clip` : indices dans `clipPaths`, extérieur d'abord. */
+export interface PdfPath { readonly op: number; readonly order: number; readonly subpaths: readonly PdfSubpath[]; readonly fill: string | null; readonly stroke: string | null; readonly width: number; readonly fillAlpha: number; readonly strokeAlpha: number; readonly gradient?: Gradient; readonly pattern?: true; readonly clip?: readonly number[] }
+export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly clip?: readonly number[] }
+export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clipPaths: readonly PdfClip[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>> }
+/** Codes pdf.js : `path` (`constructPath`), `pathPaints` (peintures d'un chemin), `paints` (images, masques, `sh`, texte). */
+export interface PdfPaintCodes { readonly path: number; readonly paints: readonly number[]; readonly pathPaints: readonly number[] }
 
 /** `first` puis `second` (convention PDF [a b c d e f] : x' = a·x + c·y + e). */
 const then = (first: Matrix, second: Matrix): Matrix => composeMatrix(second, first);
@@ -186,8 +194,10 @@ function isEllipse(pts: readonly number[], box: readonly [number, number, number
   return mids.every(([mx, my]) => anchors.some(([ax, ay]) => Math.hypot(ax - mx, ay - my) < tol));
 }
 
-/** Courbes aplaties en `CURVE_STEPS` segments (D12). */
-function flatten(sub: RawSub): number[] {
+/** Pas d'une courbe pour l'écart `tol` (M : plus grande seconde différence, déjà pondérée). */
+const stepsFor = (x: number): number => Math.min(256, Math.max(1, Math.ceil(Math.sqrt(x))));
+/** Courbes aplaties en `CURVE_STEPS` segments (D12) ; avec `tol`, en assez de segments pour s'écarter d'au plus `tol`. */
+function flatten(sub: RawSub, tol?: number): number[] {
   const p = sub.pts;
   const out = [p[0]!, p[1]!];
   let k = 2;
@@ -199,16 +209,19 @@ function flatten(sub: RawSub): number[] {
       k += 2;
     } else if (s === "C") {
       const [c1x, c1y, c2x, c2y, ex, ey] = [p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, p[k + 4]!, p[k + 5]!];
-      for (let n = 1; n <= CURVE_STEPS; n++) {
-        const t = n / CURVE_STEPS;
+      const M = Math.max(Math.hypot(ax - 2 * c1x + c2x, ay - 2 * c1y + c2y), Math.hypot(c1x - 2 * c2x + ex, c1y - 2 * c2y + ey));
+      const steps = tol === undefined ? CURVE_STEPS : stepsFor((0.75 * M) / tol);
+      for (let n = 1; n <= steps; n++) {
+        const t = n / steps;
         const u = 1 - t;
         out.push(u ** 3 * ax + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t ** 3 * ex, u ** 3 * ay + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t ** 3 * ey);
       }
       k += 6;
     } else {
       const [cx, cy, ex, ey] = [p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!];
-      for (let n = 1; n <= CURVE_STEPS; n++) {
-        const t = n / CURVE_STEPS;
+      const steps = tol === undefined ? CURVE_STEPS : stepsFor(Math.hypot(ax - 2 * cx + ex, ay - 2 * cy + ey) / (4 * tol));
+      for (let n = 1; n <= steps; n++) {
+        const t = n / steps;
         const u = 1 - t;
         out.push(u * u * ax + 2 * u * t * cx + t * t * ex, u * u * ay + 2 * u * t * cy + t * t * ey);
       }
@@ -330,6 +343,8 @@ interface TextTail {
   readonly length: number;
   readonly gap: boolean;
 }
+/** Peinture de remplissage courante posée par `scn` (motif de dégradé ou motif pavé) ; null : couleur unie. */
+type Paint = { readonly kind: "gradient"; readonly g: Gradient } | { readonly kind: "pattern"; readonly color: string } | null;
 interface Graphic {
   ctm: Matrix;
   fill: string;
@@ -337,6 +352,56 @@ interface Graphic {
   lw: number;
   fa: number;
   sa: number;
+  /** Indices dans `clipPaths`, extérieur d'abord (remplacé, jamais modifié en place : `save` copie `g` à plat). */
+  clip: readonly number[];
+  paint: Paint;
+  /** Repère de base du flux courant (ISO 32000-1 § 8.7.3, D21) : identité sur la page, CTM d'entrée d'une forme XObject. */
+  base: Matrix;
+}
+
+const FILL_OPS = ["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke", "rawFillPath"] as const;
+const STROKE_OPS = ["stroke", "closeStroke", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"] as const;
+const PAINT_OPS = [
+  "paintImageXObject", "paintImageXObjectRepeat", "paintInlineImageXObject", "paintImageMaskXObject", "paintImageMaskXObjectRepeat",
+  "paintSolidColorImageMask", "shadingFill", "showText", "showSpacedText", "nextLineShowText", "nextLineSetSpacingShowText",
+] as const;
+const codesOf = (ops: PdfjsOps, names: readonly string[]): number[] => [...new Set(names.map((n) => ops[n] ?? -1).filter((v) => v >= 0))];
+
+/** Codes des opérations qui peignent (T17, T18) : un chemin, et le reste (images, masques, `sh`, texte). */
+export function paintCodes(ops: PdfjsOps): PdfPaintCodes {
+  return { path: ops.constructPath ?? -1, paints: codesOf(ops, PAINT_OPS), pathPaints: codesOf(ops, [...FILL_OPS, ...STROKE_OPS]) };
+}
+
+const pointOf = (v: unknown): [number, number] | null => {
+  if (!(Array.isArray(v) || ArrayBuffer.isView(v))) return null;
+  const p = v as ArrayLike<unknown>;
+  return typeof p[0] === "number" && Number.isFinite(p[0]) && typeof p[1] === "number" && Number.isFinite(p[1]) ? [p[0], p[1]] : null;
+};
+/** IR `["RadialAxial", "axial" | "radial", bbox, colorStops, p0, p1, r0, r1]` de pdf.js → dégradé de matrice `m`
+ *  (espace du dégradé → page) ; arrêts `#rrggbb` seuls, offsets bornés à [0, 1] et croissants, un seul arrêt doublé,
+ *  réduits sous `GRADIENT_STOPS_MAX`. Aucun arrêt, `"Mesh"` ou autre forme : null. */
+export function gradientOfIr(ir: unknown, m: Matrix): Gradient | null {
+  if (!Array.isArray(ir) || ir[0] !== "RadialAxial" || (ir[1] !== "axial" && ir[1] !== "radial")) return null;
+  const p0 = pointOf(ir[4]);
+  const p1 = pointOf(ir[5]);
+  if (p0 === null || p1 === null) return null;
+  const stops: GradientStop[] = [];
+  let last = 0;
+  for (const s of Array.isArray(ir[3]) ? (ir[3] as unknown[]) : []) {
+    if (!Array.isArray(s) || typeof s[0] !== "number" || !Number.isFinite(s[0])) continue;
+    const color = hexColor(s[1], "");
+    if (color === "") continue;
+    last = Math.max(last, Math.min(1, Math.max(0, s[0])));
+    stops.push({ offset: last, color });
+  }
+  if (stops.length === 0) return null;
+  if (stops.length === 1) stops.push(stops[0]!);
+  const radial = ir[1] === "radial";
+  return {
+    kind: radial ? "radial" : "linear", m,
+    x0: p0[0], y0: p0[1], r0: radial ? num(ir[6], 0) : 0, x1: p1[0], y1: p1[1], r1: radial ? num(ir[7], 0) : 0,
+    stops: reduceStops(stops, GRADIENT_STOPS_MAX),
+  };
 }
 
 export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Promise<PdfPageObjects> {
@@ -348,7 +413,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   const O = {
     save: op("save"), restore: op("restore"), transform: op("transform"),
     formBegin: op("paintFormXObjectBegin"), formEnd: op("paintFormXObjectEnd"),
-    fillRGB: op("setFillRGBColor"), strokeRGB: op("setStrokeRGBColor"), fillN: op("setFillColorN"), shading: op("shadingFill"),
+    fillRGB: op("setFillRGBColor"), strokeRGB: op("setStrokeRGBColor"), fillN: op("setFillColorN"), strokeN: op("setStrokeColorN"), shading: op("shadingFill"),
     lineWidth: op("setLineWidth"), gstate: op("setGState"), clip: op("clip"), eoClip: op("eoClip"), path: op("constructPath"),
     beginText: op("beginText"), font: op("setFont"), charSpacing: op("setCharSpacing"), wordSpacing: op("setWordSpacing"),
     hScale: op("setHScale"), leading: op("setLeading"), renderMode: op("setTextRenderingMode"), moveText: op("moveText"),
@@ -357,12 +422,14 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     image: op("paintImageXObject"), imageRepeat: op("paintImageXObjectRepeat"), inline: op("paintInlineImageXObject"),
     mask: op("paintImageMaskXObject"), maskRepeat: op("paintImageMaskXObjectRepeat"), solidMask: op("paintSolidColorImageMask"),
   };
-  const paint = (names: readonly string[]): ReadonlySet<number> => new Set(names.map(op).filter((v) => v >= 0));
-  const FILL = paint(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke", "rawFillPath"]);
-  const STROKE = paint(["stroke", "closeStroke", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
+  const paint = (names: readonly string[]): ReadonlySet<number> => new Set(codesOf(ops, names));
+  const FILL = paint(FILL_OPS);
+  const STROKE = paint(STROKE_OPS);
   const CLOSE = paint(["closeStroke", "closeFillStroke", "closeEOFillStroke"]);
+  /** Tolérance d'aplatissement d'un détourage : 0,25 unité de page (largeur de la page = `PAGE_WIDTH`). */
+  const clipTol = (0.25 * vp.width) / PAGE_WIDTH;
 
-  let g: Graphic = { ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1 };
+  let g: Graphic = { ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY };
   const stack: Graphic[] = [];
   let Tm: Matrix = IDENTITY;
   let Tlm: Matrix = IDENTITY;
@@ -376,8 +443,11 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   const runs: Run[] = [];
   const paths: PdfPath[] = [];
   const images: PdfImage[] = [];
+  const clipPaths: PdfClip[] = [];
   const unsupported: Record<string, number> = {};
   let clips = 0;
+  /** `clip` (false) ou `eoClip` (true) reçu : pdf.js 6 le fait suivre de `constructPath`, dont le chemin est le détourage. */
+  let pendingClip: boolean | null = null;
   let order = 0;
   let anonymous = 0;
   const count = (k: string): void => void (unsupported[k] = (unsupported[k] ?? 0) + 1);
@@ -397,10 +467,43 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     runs.push({ fontId, ox: start[4], oy: start[5], adv, scale: Math.hypot(start[0], start[1]), ang: Math.atan2(start[1], start[0]), color: g.fill, invisible: rmode === 3 });
     Tm = then([1, 0, 0, 1, adv, 0], Tm);
   };
-  const addImage = (key: string, px: Pixels): void => {
-    images.push({ order: order++, key, matrix: then([1 / px.w, 0, 0, -1 / px.h, 0, 1], toPage()), pxw: px.w, pxh: px.h, channels: px.channels, data: px.data });
+  const clipOf = (): { clip?: readonly number[] } => (g.clip.length > 0 ? { clip: g.clip } : {});
+  const addImage = (k: number, key: string, px: Pixels): void => {
+    images.push({ op: k, order: order++, key, matrix: then([1 / px.w, 0, 0, -1 / px.h, 0, 1], toPage()), pxw: px.w, pxh: px.h, channels: px.channels, data: px.data, ...clipOf() });
   };
-  const paintPath = (a: readonly unknown[]): void => {
+  const addClip = (a: readonly unknown[], evenOdd: boolean): void => {
+    const raw = a[1];
+    const flat = (Array.isArray(raw) ? raw[0] : raw) as ArrayLike<number> | null | undefined;
+    if (flat === null || flat === undefined || typeof flat.length !== "number") return;
+    const subs = subpathsOf(flat, toPage(), true);
+    if (subs.length === 0) return;
+    const rings = subs.map((s) => {
+      const r = flatten(s, clipTol);
+      const n = r.length;
+      return n >= 4 && Math.hypot(r[0]! - r[n - 2]!, r[1]! - r[n - 1]!) < 0.01 ? r.slice(0, -2) : r;
+    });
+    clipPaths.push({ subpaths: subs.map(classify), rings, evenOdd, box: boxOf(rings.flat()) });
+    g.clip = [...g.clip, clipPaths.length - 1];
+  };
+  /** Peinture d'un `scn` / `SCN` : IR `["Shading", id, matrice]` (motif de dégradé, matrice composée avec la base du flux,
+   *  jamais avec le CTM : D21) ou `["TilingPattern", couleur, liste, …]` ; `keep` : couleur gardée si le dégradé est illisible. */
+  const paintOf = async (a: readonly unknown[], keep: string): Promise<{ paint: Paint; color: string } | null> => {
+    if (a[0] === "Shading") {
+      const ir = typeof a[1] === "string" ? await objectOf(page, a[1]) : null;
+      const grad = gradientOfIr(ir, then(then(matrixOf(a[2]) ?? IDENTITY, g.base), VT));
+      return grad !== null ? { paint: { kind: "gradient", g: grad }, color: colorAt(grad, 0.5) } : { paint: { kind: "pattern", color: keep }, color: keep };
+    }
+    if (a[0] !== "TilingPattern") return null;
+    let color = hexColor(a[1], "");
+    const list = a[2] as { readonly fnArray?: unknown; readonly argsArray?: unknown } | null | undefined;
+    const fns = Array.isArray(list?.fnArray) ? (list.fnArray as unknown[]) : [];
+    const args = Array.isArray(list?.argsArray) ? (list.argsArray as unknown[]) : [];
+    for (let i = 0; color === "" && i < fns.length; i++) if (fns[i] === O.fillRGB) color = hexColor((args[i] as readonly unknown[] | null | undefined)?.[0], "");
+    if (color === "") color = "#808080";
+    return { paint: { kind: "pattern", color }, color };
+  };
+  const pageRect: PdfSubpath = { kind: "rect", points: [0, 0, vp.width, vp.height], closed: true, box: [0, 0, vp.width, vp.height] };
+  const paintPath = (a: readonly unknown[], k: number): void => {
     const code = a[0];
     const raw = a[1];
     const flat = (Array.isArray(raw) ? raw[0] : raw) as ArrayLike<number> | undefined;
@@ -416,7 +519,8 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     const subs = subpathsOf(flat, m, CLOSE.has(code));
     if (subs.length === 0) return;
     const sc = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-    paths.push({ order: order++, subpaths: subs.map(classify), fill: doFill ? g.fill : null, stroke: doStroke ? g.stroke : null, width: r2(g.lw * sc), fillAlpha: g.fa, strokeAlpha: g.sa });
+    const look = doFill && g.paint?.kind === "gradient" ? { gradient: g.paint.g } : doFill && g.paint?.kind === "pattern" ? { pattern: true as const } : {};
+    paths.push({ op: k, order: order++, subpaths: subs.map(classify), fill: doFill ? g.fill : null, stroke: doStroke ? g.stroke : null, width: r2(g.lw * sc), fillAlpha: g.fa, strokeAlpha: g.sa, ...look, ...clipOf() });
   };
 
   /** Passage à la ligne de texte : `Tlm` décalé de (dx, dy), `Tm` repart de là. */
@@ -444,20 +548,41 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         stack.push({ ...g });
         const m = matrixOf(a[0]);
         if (m !== null) g.ctm = then(m, g.ctm);
+        g.base = g.ctm;
         break;
       }
       case O.fillRGB:
         g.fill = hexColor(a[0], g.fill);
+        g.paint = null;
         break;
       case O.strokeRGB:
         g.stroke = hexColor(a[0], g.stroke);
         break;
-      case O.fillN:
+      case O.fillN: {
         count("pattern");
+        const p = await paintOf(a, g.fill);
+        if (p !== null) {
+          g.paint = p.paint;
+          g.fill = p.color;
+        }
         break;
-      case O.shading:
+      }
+      case O.strokeN: {
+        const p = await paintOf(a, g.stroke);
+        if (p !== null) g.stroke = p.color; // D20 : couleur du milieu du dégradé, ou celle du motif
+        break;
+      }
+      case O.shading: {
         count("shading");
+        const ir = typeof a[0] === "string" ? await objectOf(page, a[0]) : null;
+        const grad = gradientOfIr(ir, toPage());
+        const top = g.clip.at(-1);
+        const subpaths = top !== undefined ? clipPaths[top]!.subpaths : [pageRect];
+        // `sh` peint la zone détourée : le détourage le plus intérieur, ou toute la page ; maillage (IR "Mesh") : gris de motif.
+        const look = grad !== null ? { fill: colorAt(grad, 0.5), gradient: grad } : Array.isArray(ir) && ir[0] === "Mesh" ? { fill: "#808080", pattern: true as const } : null;
+        if (look !== null) paths.push({ op: k, order: order++, subpaths, stroke: null, width: 0, fillAlpha: g.fa, strokeAlpha: g.sa, ...look, ...clipOf() });
         break;
+      }
       case O.lineWidth:
         g.lw = num(a[0], g.lw);
         break;
@@ -474,9 +599,12 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
       case O.clip:
       case O.eoClip:
         clips++;
+        pendingClip = fn === O.eoClip;
         break;
       case O.path:
-        paintPath(a);
+        paintPath(a, k);
+        if (pendingClip !== null) addClip(a, pendingClip);
+        pendingClip = null;
         break;
       case O.beginText:
         Tm = IDENTITY;
@@ -538,19 +666,19 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
       case O.imageRepeat: {
         const id = typeof a[0] === "string" ? a[0] : null;
         const px = id === null ? null : pixelsOf(await objectOf(page, id));
-        if (id !== null && px !== null) addImage(id, px);
+        if (id !== null && px !== null) addImage(k, id, px);
         else count("imageWithoutData");
         break;
       }
       case O.inline: {
         const px = pixelsOf(a[0]);
-        if (px !== null) addImage(`inline-${++anonymous}`, px);
+        if (px !== null) addImage(k, `inline-${++anonymous}`, px);
         break;
       }
       case O.mask:
       case O.maskRepeat: {
         const px = maskPixels(a[0], g.fill);
-        if (px !== null) addImage(`mask-${++anonymous}`, px);
+        if (px !== null) addImage(k, `mask-${++anonymous}`, px);
         break;
       }
       case O.solidMask: {
@@ -558,7 +686,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
         const [x0, y0] = at(m, 0, 0);
         const [x1, y1] = at(m, 1, 1);
         const box: [number, number, number, number] = [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)];
-        paths.push({ order: order++, subpaths: [{ kind: "rect", points: [box[0], box[1], box[0] + box[2], box[1] + box[3]], closed: true, box }], fill: g.fill, stroke: null, width: 0, fillAlpha: g.fa, strokeAlpha: g.sa });
+        paths.push({ op: k, order: order++, subpaths: [{ kind: "rect", points: [box[0], box[1], box[0] + box[2], box[1] + box[3]], closed: true, box }], fill: g.fill, stroke: null, width: 0, fillAlpha: g.fa, strokeAlpha: g.sa, ...clipOf() });
         break;
       }
       default:
@@ -566,7 +694,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     }
   }
   const { items, lines, blocks } = textOf(page, tc, runs, VT);
-  return { w: r2(vp.width), h: r2(vp.height), items, lines, blocks, paths, images, clips, unsupported };
+  return { w: r2(vp.width), h: r2(vp.height), items, lines, blocks, paths, images, clipPaths, clips, unsupported };
 }
 
 function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run[], VT: Matrix): { items: PdfTextItem[]; lines: PdfTextLine[]; blocks: PdfTextBlock[] } {
