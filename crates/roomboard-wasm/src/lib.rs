@@ -1153,11 +1153,14 @@ impl Document {
         shape: &str,
         nums: &[f64],
     ) -> Result<JsValue, JsError> {
-        change_js(if spotlight {
-            spotlight_arg(shape, nums).and_then(|s| self.set_spotlight_inner(page, s))
+        let page = page.to_string();
+        let cmd = if spotlight {
+            spotlight_arg(shape, nums).map(|spotlight| Command::SetSpotlight { page, spotlight })
         } else {
-            curtain_arg(nums).and_then(|c| self.set_curtain_inner(page, c))
-        })
+            curtain_arg(nums).map(|curtain| Command::SetCurtain { page, curtain })
+        };
+        // Un seul appel à `run` pour les deux champs (taille du module) ; `set_*_inner` restent pour les tests natifs.
+        change_js(cmd.and_then(|c| self.run(c)))
     }
 
     /// Aspect complet de N pages (personnalisation-1b, DA1) : `asset` absent = aucun fond image ; `grid` faux = aucune
@@ -4608,7 +4611,10 @@ mod tests {
             Ok(Some(SpotShape::Rect))
         );
         assert_eq!(spotlight_arg("oval", &nums), Err(CommandError::BadCover));
-        assert_eq!(spotlight_arg("round", &nums[..2]), Err(CommandError::BadCover));
+        assert_eq!(
+            spotlight_arg("round", &nums[..2]),
+            Err(CommandError::BadCover)
+        );
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
         let s = spotlight_arg("rect", &nums).expect("forme");

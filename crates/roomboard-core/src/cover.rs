@@ -2,7 +2,7 @@
 //! id de page → `Y.Map { curtain?, spotlight? }`), hors de la portée de l'historique ; toute écriture passe par une
 //! transaction sans origine. Lecture tolérante (U3, G4) : un champ illisible donne `None`, jamais une page illisible.
 use yrs::types::AsPrelim;
-use yrs::{Any, In, Map, MapPrelim, MapRef, Out, ReadTxn, TransactionMut};
+use yrs::{Map, MapPrelim, MapRef, Out, ReadTxn, TransactionMut};
 
 use crate::commands::CommandError;
 use crate::element::{finite_positive, out_f64, out_string};
@@ -114,51 +114,23 @@ pub(crate) fn validate_spotlight(s: &Spotlight) -> Result<(), CommandError> {
     }
 }
 
-fn curtain_prelim(c: &Curtain) -> MapPrelim {
-    EDGES
-        .iter()
-        .zip(c.edges())
-        .filter_map(|(k, v)| v.map(|v| (*k, In::Any(Any::from(v)))))
-        .collect()
-}
-
-fn spotlight_prelim(s: &Spotlight) -> MapPrelim {
-    let shape = match s.shape {
-        SpotShape::Round => "round",
-        SpotShape::Rect => "rect",
+/// Carte neuve sous `key` de l'entrée de la page (entrée créée au besoin), remplie ensuite valeur par valeur : même
+/// contenu qu'une `MapPrelim` posée d'un coup, sans table de hachage à construire (taille du module Wasm).
+fn new_field(txn: &mut TransactionMut, covers: &MapRef, page: &str, key: &str) -> MapRef {
+    let e = match entry(txn, covers, page) {
+        Some(e) => e,
+        None => covers.insert(txn, page, MapPrelim::default()),
     };
-    MapPrelim::from([
-        ("shape", In::from(shape)),
-        ("x", In::Any(Any::from(s.x))),
-        ("y", In::Any(Any::from(s.y))),
-        ("w", In::Any(Any::from(s.w))),
-        ("h", In::Any(Any::from(s.h))),
-        ("shade", In::Any(Any::from(s.shade))),
-    ])
+    e.insert(txn, key, MapPrelim::default())
 }
 
-/// Pose ou retire un champ de l'entrée ; une entrée vidée est retirée.
-fn write_field(
-    txn: &mut TransactionMut,
-    covers: &MapRef,
-    page: &str,
-    key: &str,
-    value: Option<MapPrelim>,
-) {
-    match (entry(txn, covers, page), value) {
-        (Some(m), Some(v)) => {
-            m.insert(txn, key, v);
+/// Retire un champ de l'entrée ; une entrée vidée est retirée.
+fn remove_field(txn: &mut TransactionMut, covers: &MapRef, page: &str, key: &str) {
+    if let Some(m) = entry(txn, covers, page) {
+        m.remove(txn, key);
+        if m.len(txn) == 0 {
+            covers.remove(txn, page);
         }
-        (None, Some(v)) => {
-            covers.insert(txn, page, MapPrelim::from([(key, In::Map(v))]));
-        }
-        (Some(m), None) => {
-            m.remove(txn, key);
-            if m.len(txn) == 0 {
-                covers.remove(txn, page);
-            }
-        }
-        (None, None) => {}
     }
 }
 
@@ -187,11 +159,31 @@ impl Cover<'_> {
     }
 
     pub(crate) fn write(&self, txn: &mut TransactionMut, covers: &MapRef, page: &str) {
-        let (key, value) = match self {
-            Cover::Curtain(c) => (CURTAIN, c.map(curtain_prelim)),
-            Cover::Spotlight(s) => (SPOTLIGHT, s.map(spotlight_prelim)),
-        };
-        write_field(txn, covers, page, key, value);
+        match *self {
+            Cover::Curtain(None) => remove_field(txn, covers, page, CURTAIN),
+            Cover::Spotlight(None) => remove_field(txn, covers, page, SPOTLIGHT),
+            // Bord absent : clé absente (bord de l'écran).
+            Cover::Curtain(Some(c)) => {
+                let m = new_field(txn, covers, page, CURTAIN);
+                for (k, v) in EDGES.into_iter().zip(c.edges()) {
+                    if let Some(v) = v {
+                        m.insert(txn, k, v);
+                    }
+                }
+            }
+            Cover::Spotlight(Some(s)) => {
+                let m = new_field(txn, covers, page, SPOTLIGHT);
+                let shape = match s.shape {
+                    SpotShape::Round => "round",
+                    SpotShape::Rect => "rect",
+                };
+                m.insert(txn, "shape", shape);
+                let frame = [s.x, s.y, s.w, s.h, s.shade];
+                for (k, v) in ["x", "y", "w", "h", "shade"].into_iter().zip(frame) {
+                    m.insert(txn, k, v);
+                }
+            }
+        }
     }
 }
 
