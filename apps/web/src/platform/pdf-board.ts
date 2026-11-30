@@ -362,7 +362,48 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   // dégradé, D15c). Bandes vidées, indices gardés ; la forme du détourage prend la place de la première, à son rang.
   const steps = findSteppedGradients(p).gradients.filter((g) => !hasHole(p.clipPaths[g.clip]!.subpaths));
   // OH68 (T17) : ordre fixe bandes → zones → tableaux ; les bandes consommées ne comptent jamais pour les zones (D16).
-  const zoned = findZones(p, index, s, new Set(steps.flatMap((g) => g.paths)));
+  // OH68 T15 : un détourage qui contient toute la page ne coupe rien de visible (la page rogne déjà) : écarté.
+  const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
+  const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
+  const stackOf = (ks: readonly number[]) => ks.filter((k) => !pageWide[k]).map((k) => p.clipPaths[k]!);
+  const files = new Map<string, string>();
+  const pixels: PdfBoardPixels[] = [];
+  /** Image de la page → objet du flux (D10, D14, T15), pixels ajoutés à `pixels` ; null : rien de visible. Sert aussi au
+   *  repli des zones (D19 : la conversion d'aujourd'hui). */
+  const imageObject = (im: PdfImage): BoardObject | null => {
+    // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
+    // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
+    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip).map(smoothClip), imageCorners(im));
+    if (v?.kind === "convex" && v.ring.length < 6) return null;
+    const cut = v === null ? null : imageCut(v, im);
+    if (cut !== null) {
+      const path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}-d${im.order}.png`;
+      if (cut.crop !== undefined) {
+        const [cx, cy, cw, ch] = cut.crop;
+        pixels.push({ path, ...cropPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, cut.crop) });
+        return { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1, 0, 0, 1, cx, cy])), x: 0, y: 0, w: cw, h: ch, path };
+      } else {
+        // Masque posé à la taille vue (au plus 1 024 px de côté) : une petite image agrandie garde un contour net.
+        const seen = Math.min(Math.hypot(im.matrix[0], im.matrix[1]), Math.hypot(im.matrix[2], im.matrix[3])) * s;
+        const k = Math.max(1, Math.min(Math.floor(seen), Math.floor(1024 / Math.max(im.pxw, im.pxh))));
+        const rings = (cut.clip ?? []).map((r) => r.map((c) => c * k));
+        const big = cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, rings, v?.kind === "rings" ? v.evenOdd : false, k);
+        pixels.push({ path, ...big });
+        return { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1 / k, 0, 0, 1 / k, 0, 0])), x: 0, y: 0, w: big.w, h: big.h, path };
+      }
+    }
+    let path = files.get(im.key);
+    if (path === undefined) {
+      path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
+      files.set(im.key, path);
+      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data });
+    }
+    return { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path };
+  };
+  const zoned = findZones(p, index, s, new Set(steps.flatMap((g) => g.paths)), (i) => {
+    const o = imageObject(p.images[i]!);
+    return o === null ? [] : [o];
+  });
   const banded = new Map<number, PdfPath | null>();
   for (const g of steps)
     g.paths.forEach((i, k) => banded.set(i, k > 0 ? null : { op: g.op, order: g.order, subpaths: p.clipPaths[g.clip]!.subpaths, fill: colorAt(g.gradient, 0.5), stroke: null, width: 0, fillAlpha: 1, strokeAlpha: 1, gradient: g.gradient }));
@@ -382,10 +423,6 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const arrows = arrowTips(paths);
   const svgs: PdfBoardImage[] = [];
   let backdrop: string | undefined;
-  // OH68 T15 : un détourage qui contient toute la page ne coupe rien de visible (la page rogne déjà) : écarté.
-  const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
-  const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
-  const stackOf = (ks: readonly number[]) => ks.filter((k) => !pageWide[k]).map((k) => p.clipPaths[k]!);
   for (let i = 0; i < paths.length; i++) {
     if (arrows.absorbed.has(i)) continue;
     const q = paths[i]!;
@@ -430,40 +467,11 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const seen = new Map<string, PdfFontSeen>();
   // OH67 (D20) : un tableau prend l'ordre du premier sous-chemin qu'il consomme.
   for (const tb of found.tables) drawn.push({ order: tb.order, o: tableObject(p, tb, s, seen) });
-  const files = new Map<string, string>();
-  const pixels: PdfBoardPixels[] = [];
   for (const z of zoned.zones) drawn.push({ order: zoneOrder(p, z), o: zoneImage(z, s) });
   for (const [ii, im] of p.images.entries()) {
     if (zoned.images.has(ii)) continue;
-    // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
-    // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
-    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip).map(smoothClip), imageCorners(im));
-    if (v?.kind === "convex" && v.ring.length < 6) continue;
-    const cut = v === null ? null : imageCut(v, im);
-    if (cut !== null) {
-      const path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}-d${im.order}.png`;
-      if (cut.crop !== undefined) {
-        const [cx, cy, cw, ch] = cut.crop;
-        pixels.push({ path, ...cropPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, cut.crop) });
-        drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1, 0, 0, 1, cx, cy])), x: 0, y: 0, w: cw, h: ch, path } });
-      } else {
-        // Masque posé à la taille vue (au plus 1 024 px de côté) : une petite image agrandie garde un contour net.
-        const seen = Math.min(Math.hypot(im.matrix[0], im.matrix[1]), Math.hypot(im.matrix[2], im.matrix[3])) * s;
-        const k = Math.max(1, Math.min(Math.floor(seen), Math.floor(1024 / Math.max(im.pxw, im.pxh))));
-        const rings = (cut.clip ?? []).map((r) => r.map((c) => c * k));
-        const big = cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, rings, v?.kind === "rings" ? v.evenOdd : false, k);
-        pixels.push({ path, ...big });
-        drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1 / k, 0, 0, 1 / k, 0, 0])), x: 0, y: 0, w: big.w, h: big.h, path } });
-      }
-      continue;
-    }
-    let path = files.get(im.key);
-    if (path === undefined) {
-      path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
-      files.set(im.key, path);
-      pixels.push({ path, w: im.pxw, h: im.pxh, channels: im.channels, data: im.data });
-    }
-    drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path } });
+    const o = imageObject(im);
+    if (o !== null) drawn.push({ order: im.order, o });
   }
   drawn.sort((a, b) => a.order - b.order);
   const t = textObjects(p, s, found.items, seen);

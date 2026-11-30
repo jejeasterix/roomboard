@@ -81,19 +81,22 @@ function meanColor(im: PdfImage): string {
 
 /** Forme de remplacement d'une peinture (D19) : chemin → conversion d'aujourd'hui sans dégradé (coupé au détourage convexe,
  *  comme T15) ; image → ses coins en couleur moyenne. */
-function fallbackOf(pt: Paint, s: number, v: ClipVerdict, stroke: string | null, width: number): BoardObject[] {
+function fallbackOf(pt: Paint, s: number, v: ClipVerdict, stroke: string | null, width: number, imageFallback?: (i: number) => BoardObject[]): BoardObject[] {
   if (pt.kind === "path") {
     const q = pt.q;
     if (v.kind === "convex") return cutObjects(q, v.ring, q.fill, stroke, width, s, null);
     return q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, null));
   }
+  if (imageFallback !== undefined) return imageFallback(pt.i);
   const pts = imageCorners(pt.im).map((v) => v * s);
   const color = meanColor(pt.im);
   return [{ kind: "polygon", m: [1, 0, 0, 1, 0, 0], color, width: s * 0.5, fill: color, points: pts }];
 }
 
-/** Zones de la page `index` (base 0), échelle de la page `s` ; `skip` : chemins déjà consommés (bandes de T11). */
-export function findZones(p: PdfPageObjects, index: number, s: number, skip: ReadonlySet<number> = new Set()): PdfZones {
+/** Zones de la page `index` (base 0), échelle de la page `s` ; `skip` : chemins déjà consommés (bandes de T11) ;
+ *  `imageFallback` : conversion d'aujourd'hui d'une image (indice dans `p.images`) pour le repli (D19), donnée par
+ *  `pdfPageToBoard` ; absente, une image se replie en ses coins de couleur moyenne. */
+export function findZones(p: PdfPageObjects, index: number, s: number, skip: ReadonlySet<number> = new Set(), imageFallback?: (i: number) => BoardObject[]): PdfZones {
   // Même tri que `pdfPageToBoard` (T15) : un détourage qui contient toute la page ne coupe rien.
   const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
   const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
@@ -163,7 +166,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
         width = next.q.width;
         k++;
       }
-      out.push(...fallbackOf(pt, s, verdict(pt, live(clipOf(pt)).map((c) => p.clipPaths[c]!)), stroke, width));
+      out.push(...fallbackOf(pt, s, verdict(pt, live(clipOf(pt)).map((c) => p.clipPaths[c]!)), stroke, width, imageFallback));
     }
     return out;
   };
