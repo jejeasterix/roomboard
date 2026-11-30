@@ -1,6 +1,6 @@
 # État — oh13-cacher-montrer
 
-Statut : arrêté (marge Wasm du module principal 40 037 o < 40 960 o, règle de la demande) — PR #137 en brouillon
+Statut : arrêté (deux essais imposent 40 960 o de marge Wasm : instruments GC9 l.752, ecrire-les-maths) — PR #137 en brouillon
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
 Avancement : 15/15 tâches terminées
@@ -91,3 +91,9 @@ Importantes : rideau tiré hors vue (poignée démontée, stylo bloqué) ; loupe
 - Taille propre (-Oz, sources touchées) : main 9416d170 1 525 739 o (marge 47 125) ; branche 4b73a2e5 1 532 827 o (marge 40 037) ; OH13 = 7 088 o après allègement de 2 884 o.
 - Reste : décision sur la marge (accepter 40 037 o, fondre SetCurtain/SetSpotlight en une commande, ou alléger ailleurs) ; puis jouer les essais non joués après C3 (ou un e2e entier) sur la tête finale, et fusionner.
 - C3 groupes (e2e n° 3) : rouge instable, vert seul sur la branche (04:50) et deux fois sur main 4f597187 (05:00).
+
+## Tour 3 (2026-11-30 09:10)
+- Marge de 40 037 o acceptée par le canal (08:00), écrite dans `docs/essais/taille-wasm.md` (138ee9a9).
+- e2e n° 4 sur 138ee9a9 (départ 07:55, charge 2,71, 0 autre e2e) : Rust, web 7 030, CLI 322, essais verts dont C3 groupes et oh13-cacher-montrer ; rouge `instruments-navigateur` : « GC9 : module principal à 40 Ko au moins sous 1,5 Mo (1532827 octets) » (l.752, `main <= 1572864 - 40960`).
+- Essais suivants joués seuls (charge 3,37) : oh14-le-temps, clic-fantome, reglages-design, imports-lot5, oh15-le-hasard verts ; `ecrire-les-maths` rouge sur le même contrôle de marge (40 Ko).
+- Blocage : le seuil de 40 960 o est un seuil testé ; le baisser est interdit par la demande sans décision explicite. Options : décision du canal de changer ces deux seuils, ou gagner 923 o (fondre SetCurtain/SetSpotlight, écarté par le canal).
