@@ -198,8 +198,9 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
       const s = samples[samples.length - 1]!;
       c.at = screenToWorld(ctx.camera(), s.x, s.y);
       const k = kind();
+      const was = preview;
       preview = k?.preview !== undefined && c.moved >= slop(c) ? k.preview(env(), c.from, c.at, c.held) : null;
-      changed();
+      if (was !== null || preview !== null) changed(); // rien à repeindre tant qu'aucun aperçu n'est montré
     },
     frame() {},
     close(pointerId, how: CloseReason) {
