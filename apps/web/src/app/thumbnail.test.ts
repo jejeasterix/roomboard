@@ -184,6 +184,18 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     expect(page.mock.calls).toEqual([[asset, 0, 192 / 612, 192, Math.ceil(bottom * 0.1)]]);
     expect(order).toEqual(["fond", "contenu"]);
     expect(drawn).toEqual([[bitmap, 0, 0, 1920, bottom]]);
-    expect(bitmap.close).toHaveBeenCalledTimes(1);
+    expect(bitmap.close).not.toHaveBeenCalled(); // OI86 : le bitmap appartient au cache des fonds
+  });
+  it("OI86 : miniature annulée pendant le rendu du fond : null tout de suite, rien n'est peint", async () => {
+    const asset = "ab".repeat(32);
+    const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const canvas = vi.fn();
+    const stop = new AbortController();
+    const page = vi.fn((): Promise<never> => new Promise(() => undefined)); // fond jamais rendu
+    const thumb = renderPageThumb(d, assets(), d.pageIds()[0]!, 192, { ...depsOf().deps, canvas, pdfPages: { page } }, stop.signal);
+    await vi.waitFor(() => expect(page).toHaveBeenCalledTimes(1));
+    stop.abort();
+    expect(await thumb).toBeNull();
+    expect(canvas).not.toHaveBeenCalled();
   });
 });
