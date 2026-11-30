@@ -63,11 +63,12 @@ enum Sort {
     UnknownObject,
     BackgroundObject,
     Pattern,
+    Hatch,
     Gradient,
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 29] = [
+const LABELS: [(Sort, &str, &str); 30] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -154,6 +155,11 @@ const LABELS: [(Sort, &str, &str); 29] = [
         Sort::Pattern,
         "fond à motif non lu (fond laissé vide)",
         "fonds à motif non lus (fonds laissés vides)",
+    ),
+    (
+        Sort::Hatch,
+        "hachure rendue par sa couleur moyenne",
+        "hachures rendues par leur couleur moyenne",
     ),
     (
         Sort::Gradient,
@@ -997,6 +1003,33 @@ fn pattern_ref(s: &Style) -> Option<&str> {
     v.trim().trim_matches(['"', '\'']).strip_prefix('#')
 }
 
+/// OI79 : couleur moyenne d'une hachure SMART (`pattern` vide : `st_hbstyle`, `st_hbfgcolor` pour l'encre,
+/// `st_hbbkcolor` pour le fond). Les styles suivent `HatchStyle` de GDI+ : 6 à 17 sont des trames de 5 à 90 % d'encre
+/// (17, fond noir à pois d'`ia-113`, confirmé par sa vignette) ; les autres sont des traits ou des grilles, comptés à 25 %.
+fn hatch_color(p: &Node) -> Option<Rgb> {
+    let style: u32 = p.attr("st_hbstyle")?.trim().parse().ok()?;
+    let ink = color_of(p.attr("st_hbfgcolor")?)?;
+    let paper = color_of(p.attr("st_hbbkcolor")?)?;
+    let cover = match style {
+        6 => 0.05,
+        7 => 0.10,
+        8 => 0.20,
+        9 => 0.25,
+        10 => 0.30,
+        11 => 0.40,
+        12 => 0.50,
+        13 => 0.60,
+        14 => 0.70,
+        15 => 0.75,
+        16 => 0.80,
+        17 => 0.90,
+        _ => 0.25,
+    };
+    let mix =
+        |i: usize| (f32::from(ink[i]) * cover + f32::from(paper[i]) * (1.0 - cover)).round() as u8;
+    Some([mix(0), mix(1), mix(2)])
+}
+
 /// OI9 : motifs d'une page SMART, par `id` ; OI63 : dégradés (`linearGradient`, `radialGradient`) aussi, à part.
 fn patterns_of<'a>(
     n: &'a Node,
@@ -1551,7 +1584,20 @@ impl<'a> State<'a> {
                     && pattern_ref(&ctx.style).is_some()
                     && self.gradient_ref(&ctx).is_none() =>
             {
-                return self.pattern(&ctx, out, bg);
+                // OI79 : hachure : un `rect` plein de sa couleur moyenne, avec un avis (aucun s'il n'est pas rempli).
+                let hatch = pattern_ref(&ctx.style)
+                    .and_then(|id| self.patterns.get(id))
+                    .and_then(|p| hatch_color(p));
+                let Some([r, g, b]) = hatch else {
+                    return self.pattern(&ctx, out, bg);
+                };
+                let mut ctx = ctx;
+                ctx.style.fill = Some(format!("#{r:02x}{g:02x}{b:02x}"));
+                if fill_of(&ctx.style).is_some() {
+                    self.notes.add(ctx.no, Sort::Hatch);
+                }
+                let first_child = out.is_empty();
+                self.rect(n, &ctx, id.as_deref(), first_child, bg)
             }
             "rect" => {
                 let first_child = out.is_empty();
@@ -3883,23 +3929,69 @@ mod tests {
         assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 
-    /// OI63 : dégradé illisible (un seul arrêt) : avis, jamais un rectangle noir ; la hachure SMART (`pattern` vide,
-    /// `st_hbstyle`, fichier `ia-113`) reste un avis.
+    /// OI63 : dégradé illisible (un seul arrêt) : avis, jamais un rectangle noir.
     #[test]
-    fn notebook_unreadable_gradient_and_hatch_are_warned() {
-        for body in [
-            r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/></linearGradient></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#g)"/>"##,
-            r##"<defs><pattern class="st_pattern" id="4000003" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="17"/></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##,
-        ] {
-            let (pages, warnings) = nb(body);
-            assert!(pages[0].items.is_empty(), "{body} {:?}", pages[0].items);
-            assert_eq!(pages[0].background, None, "{body}");
-            assert_eq!(
-                warnings,
-                vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()],
-                "{body}"
-            );
-        }
+    fn notebook_unreadable_gradient_is_warned() {
+        let body = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/></linearGradient></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#g)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, None);
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()]
+        );
+    }
+
+    /// OI79 : hachure SMART (`pattern` vide, `st_hbstyle`, fichier `ia-113`, style 17 = 90 % d'encre) : le cœur n'a pas
+    /// de motif à pois ; elle devient sa couleur moyenne (fond de page, ou `rect` plein à sa place), avec un avis.
+    /// `fill-opacity` nul : rien, sans avis.
+    #[test]
+    fn notebook_hatch_is_its_average_color() {
+        let defs = r##"<defs><pattern class="st_pattern" id="4000003" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="17"/></defs>"##;
+        let hatched = vec!["page 1 : 1 hachure rendue par sa couleur moyenne".to_string()];
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##
+        ));
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, Some([26, 26, 26]));
+        assert_eq!(warnings, hatched);
+        let (pages, warnings) = nb(&format!(
+            r##"<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>{defs}<rect x="10" y="20" width="100" height="50" fill="url(#4000003)"/>"##
+        ));
+        assert_eq!(warnings, hatched);
+        assert_eq!(pages[0].background, Some([255, 255, 255]));
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    x0: 10.0,
+                    y0: 20.0,
+                    x1: 110.0,
+                    y1: 70.0,
+                    fill: Some([26, 26, 26]),
+                    gradient: None,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="10" y="20" width="100" height="50" fill="url(#4000003)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    color: [0, 0, 0],
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
     }
 
     /// OI74 : `ellipse` SMART remplie par `url(#dégradé)` : forme à dégradé dans sa boîte, jamais noire.
