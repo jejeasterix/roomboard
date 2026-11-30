@@ -839,6 +839,15 @@ mod tests {
         assert_eq!(t("/w/1-0/source.docx"), "/w/1-0/source.docx");
     }
 
+    /// OI34 : `com.rs`, compilé sous Windows seulement, ne passe un chemin à Office que par `office_path_text`.
+    #[test]
+    fn com_paths_go_through_office_path_text() {
+        let com = include_str!("office/com.rs");
+        assert!(com.contains("text(&office_path_text(p))"));
+        assert!(!com.contains("to_string_lossy"));
+        assert!(!com.contains(".display()"));
+    }
+
     /// O8 : liste fixe, le profil en URL, l'entrée en dernier ; aucun nom d'origine (l'entrée est `source.<ext>`).
     #[cfg(unix)]
     #[test]
