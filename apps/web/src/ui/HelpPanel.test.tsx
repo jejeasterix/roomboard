@@ -67,6 +67,12 @@ describe("HelpPanel", () => {
     expect(text("polygon")).toContain("F");
     expect(document.querySelector("[data-shortcut-id='tool-polygon'] kbd")!.textContent).toBe("F");
   });
+  it("OH48 Aide : le groupe Maths montre les cinq outils des nombres et la réserve ; X dans Outils", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const text = (id: string) => document.querySelector(`[data-group='Maths'] [data-gesture-id='${id}']`)!.textContent!;
+    for (const [id, label] of [["times-table", "Table de multiplication"], ["number-line", "Droite graduée"], ["fractions", "Fractions"], ["base-ten", "Blocs de base dix"], ["money", "Monnaie"], ["maths-stock", "Glisser une copie"]] as const) expect(text(id), id).toContain(label);
+    expect(document.querySelector("[data-shortcut-id='tool-times-table'] kbd")!.textContent).toBe("X");
+  });
   it("OH14 (#30) : section « Minuteur, chronomètre et horloge » : une ligne par geste, doigt puis clavier", () => {
     render(() => <HelpPanel close={() => undefined} />);
     const group = document.querySelector("[data-group='Le temps']")!;
