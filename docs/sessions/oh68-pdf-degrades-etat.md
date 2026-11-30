@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 14/18 (T12, T13 retirées) tâches terminées
+Avancement : 15/18 (T12, T13 retirées) tâches terminées
 Étage : 3 — depuis 2026-11-30 09:53
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -51,7 +51,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T14 | terminée | 6364131d | clip-convex 9 tests rejoués |
 | T15 | terminée (relecture au diff final) | ee2abeb4 | 233 tests ; script de mesure corrigé (capture page entière, bd59ed9e) ; aucun SSIM sous l'avant ; perte résiduelle lo/image-cercle 0,00007, chrome/image-cercle +0,0005 (bord, décalage d'un pixel de la mesure) |
 | T16 | terminée | 50fe9a52 | CLI : OK rejoué ; formats+main 48 tests |
-| T17 | à faire | — | — |
+| T17 | terminée | 09021a5a | 196 tests web + CLI pdf 27 ; lo/forme-motif 0,9790 → 0,9988 ; D15d fait ; masque doux prouvé sur pages fabriquées seulement |
 | T18 | à faire | — | — |
 | T19 | à faire | — | — |
 | T20 | à faire | — | — |
