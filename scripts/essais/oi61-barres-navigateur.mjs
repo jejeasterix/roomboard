@@ -217,10 +217,8 @@ async function s2(browser, base) {
   await mouseDrag(page, "panneaux", 600 - p1.x, VP.height - EDGE + 6 - (p1.y + p1.height));
   const p2 = await box(page, ISLAND("panneaux"));
   const o2 = await page.getAttribute(ISLAND("panneaux"), "data-orient");
-  // ÉCART CONNU (rapporté, code non corrigé dans T6) : la place est bornée avec la taille d'avant la rotation (barre verticale
-  // de 136 px), puis la barre devient horizontale (56 px) sans être re-aimantée : le bas reste à 704 au lieu de 784 (D10).
-  console.log(`ÉCART D10 : bas lu ${p2.y + p2.height}, attendu ${VP.height - EDGE} (${fmt(p2)})`);
-  check(o2 === "h" && p2.y + p2.height <= VP.height - EDGE && inside(p2) && whole(p2), `S2 barre de droite au bord bas : data-orient ${o2} (h), bas à ${p2.y + p2.height} (≤ ${VP.height - EDGE}), ${fmt(p2)}`);
+  // D10 × D12 : couchée par le lâcher, la barre est re-aimantée au bord bas avec sa nouvelle taille.
+  check(o2 === "h" && p2.y + p2.height === VP.height - EDGE && inside(p2) && whole(p2), `S2 barre de droite au bord bas : data-orient ${o2} (h), bas à ${p2.y + p2.height} (${VP.height - EDGE}), ${fmt(p2)}`);
   // Échap en cours de glisser.
   const k0 = await stored(page, "panneaux");
   const q0 = await box(page, ISLAND("panneaux"));
@@ -283,30 +281,28 @@ async function s3(browser, base) {
   await focusGrip(page, "panneaux");
   await page.keyboard.press("Enter");
   await frames(page);
-  const focus = await page.evaluate(() => `${document.activeElement?.tagName}${document.activeElement?.hasAttribute("data-island-grip") ? "[poignée]" : ""}`);
+  const away = await page.evaluate(() => document.activeElement?.hasAttribute("data-island-grip") !== true);
+  const focus = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
   await page.keyboard.press("p");
   await frames(page);
   const tool = await page.getAttribute("#stage", "data-tool");
-  console.log(`S3 Entrée : élément actif ensuite ${focus}`);
-  check(tool0 !== "pen" && tool === "pen", `S3 Entrée puis touche P : outil ${tool0} → ${tool} (pen)`);
+  check(away && tool0 !== "pen" && tool === "pen", `S3 Entrée : focus hors poignée (${away}, ${focus}), touche P : outil ${tool0} → ${tool} (pen)`);
+  // Échap sur la poignée : même fin, focus rendu à la scène.
+  await focusGrip(page, "panneaux");
+  await page.keyboard.press("Escape");
+  await frames(page);
+  const awayEsc = await page.evaluate(() => document.activeElement?.hasAttribute("data-island-grip") !== true);
+  check(awayEsc, `S3 Échap sur la poignée : focus hors poignée (${awayEsc})`);
   // Chevron de l'historique : Espace replie, Entrée sur la réouverture déplie.
   await page.focus(COLLAPSE("historique"));
   await page.keyboard.press("Space");
   await frames(page);
-  const bySpace = (await page.getAttribute(ISLAND("historique"), "data-collapsed")) === "1";
-  // ÉCART connu (rapporté, code non corrigé dans T6) : Espace sur le chevron ne replie pas (le cadrage l'attend) ; Entrée oui.
-  console.log(`ÉCART S3 : Espace sur le chevron de l'historique : replié ${bySpace} (attendu true)`);
-  if (!bySpace) {
-    await page.focus(COLLAPSE("historique"));
-    await page.keyboard.press("Enter");
-    await frames(page);
-  }
   const folded = (await page.getAttribute(ISLAND("historique"), "data-collapsed")) === "1";
   await page.focus(COLLAPSE("historique"));
   await page.keyboard.press("Enter");
   await frames(page);
   const unfolded = (await page.getAttribute(ISLAND("historique"), "data-collapsed")) === null;
-  check(folded && unfolded, `S3 historique : replié (${folded}), déplié par Entrée sur la réouverture (${unfolded})`);
+  check(folded && unfolded, `S3 historique : replié par Espace (${folded}), déplié par Entrée sur la réouverture (${unfolded})`);
   // Début.
   await focusGrip(page, "panneaux");
   await page.keyboard.press("Home");
@@ -337,10 +333,8 @@ async function s4(browser, base) {
   await page.waitForTimeout(500);
   await frames(page);
   const t2 = await box(page, ISLAND("outils"));
-  // ÉCART connu (rapporté, code non corrigé dans T6) : la barre passe sur deux rangées (108 px) mais sa place est bornée avec
-  // une seule (56 px) : le bas sort de la fenêtre (652 > 600).
-  console.log(`ÉCART S4 : outils à 800 × 600 : ${fmt(t2)}, bas à ${t2.y + t2.height} (fenêtre 600)`);
-  check(t2.x >= 0 && t2.x + t2.width <= 800 && t2.y >= 0 && t2.y < 600 - 56 + 1, `S4 800 × 600 : outils dans la fenêtre à l'horizontale et son haut visible (${fmt(t2)})`);
+  // D11, D12 bis : passée sur deux rangées, la barre est bornée avec sa hauteur réelle.
+  check(inside(t2, { width: 800, height: 600 }), `S4 800 × 600 : outils entier (${fmt(t2)})`);
   await page.setViewportSize(VP);
   await frames(page);
   const t3 = await box(page, ISLAND("outils"));
@@ -392,7 +386,62 @@ async function s4(browser, base) {
   await ctx.close();
 }
 
-/** S5 : rien dans le fichier, rien dans le profil, Pages intacte, annotation en bande. */
+/** D16 : îlots non déplacés, à leur place de départ, deux à deux sans recouvrement (Pages repliée selon le profil, puis
+ *  dépliée) ; poignée de l'îlot d'outils dégagée (le point en son centre est elle), d'au moins 48 × 48 et utilisable au
+ *  doigt ; poignée de largeur de Pages (OI60, `.rb-side-grip`) et poignées de déplacement sans recouvrement. */
+async function startPlaces(browser, base, vp, touch) {
+  const label = `${vp.width} × ${vp.height}${touch ? " au doigt" : ""}`;
+  const { ctx, page, w } = await open(browser, base, { viewport: vp, ...(touch ? { hasTouch: true } : {}) });
+  const clashes = (sel) =>
+    page.$$eval(sel, (es) => {
+      const rs = es
+        .filter((e) => e.getClientRects().length > 0)
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          const id = e.getAttribute("data-island") ?? e.closest("[data-island]")?.getAttribute("data-island") ?? e.className;
+          return { id: `${id}${e.hasAttribute("data-island-grip") ? " (poignée)" : e.classList.contains("rb-side-grip") ? " (largeur)" : ""}`, x: r.x, y: r.y, w: r.width, h: r.height };
+        })
+        .filter((r) => r.w > 0 && r.h > 0);
+      const f = (r) => `${r.id} ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.w)}×${Math.round(r.h)}`;
+      const out = [];
+      for (let i = 0; i < rs.length; i++)
+        for (let k = i + 1; k < rs.length; k++) {
+          const [a, b] = [rs[i], rs[k]];
+          if (!(a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5)) out.push(`${f(a)} / ${f(b)}`);
+        }
+      return { n: rs.length, out, ids: rs.map((r) => r.id) };
+    });
+  const gripFree = () =>
+    page.$eval(GRIP("outils"), (g) => {
+      const r = g.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return hit !== null && g.contains(hit);
+    });
+  for (const state of ["profil", "Pages dépliée"]) {
+    if (state === "Pages dépliée" && (await page.getAttribute(ISLAND("pages"), "data-collapsed")) === "1") {
+      await page.click(COLLAPSE("pages"));
+      await frames(page);
+    }
+    const c = await clashes(".rb-island");
+    check(c.out.length === 0, `S5 départ ${label}, ${state} : ${c.n} îlots (${c.ids.join(", ")}), ${c.out.length} recouvrement(s)${c.out.length ? ` : ${c.out.join(" ; ")}` : ""}`);
+    const g = await box(page, GRIP("outils"));
+    check((await gripFree()) && (!touch || (g.width >= 48 && g.height >= 48)), `S5 départ ${label}, ${state} : poignée de l'îlot d'outils dégagée, ${g.width} × ${g.height} px${touch ? " (≥ 48 × 48 au doigt)" : ""}`);
+    const k = await clashes(".rb-side-grip, [data-island-grip]");
+    const side = k.ids.filter((id) => id.endsWith("(largeur)")).length;
+    check(k.out.length === 0 && (state === "profil" || side === 1), `S5 départ ${label}, ${state} : ${k.n} poignées (dont ${side} de largeur de Pages), ${k.out.length} recouvrement(s)${k.out.length ? ` : ${k.out.join(" ; ")}` : ""}`);
+  }
+  if (touch) {
+    const cdp = await ctx.newCDPSession(page);
+    const t0 = await box(page, ISLAND("outils"));
+    await touchDrag(page, cdp, "outils", 40, 160);
+    const t1 = await box(page, ISLAND("outils"));
+    check(t1.x !== t0.x || t1.y !== t0.y, `S5 ${label} : l'îlot d'outils se déplace au doigt par sa poignée (${fmt(t0)} → ${fmt(t1)})`);
+  }
+  noErrors(w, `S5 départ ${label}`);
+  await ctx.close();
+}
+
+/** S5 : rien dans le fichier, rien dans le profil, Pages intacte, annotation en bande, places de départ (D16). */
 async function s5(browser, base, tmp) {
   const { ctx, page, w } = await open(browser, base, { hasTouch: true });
   const cdp = await ctx.newCDPSession(page);
@@ -461,6 +510,8 @@ async function s5(browser, base, tmp) {
   check(slot >= 1 && grip === 0 && visibleIslands === 0, `S5 annotation : ${slot} .rb-slot portant la barre d'annotation, ${grip} poignée d'îlot, ${visibleIslands} îlot visible`);
   noErrors(aw, "S5 annotation");
   await ann.close();
+  await startPlaces(browser, base, VP, false);
+  await startPlaces(browser, base, { width: 820, height: 1180 }, true);
 }
 
 async function main() {
