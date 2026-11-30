@@ -44,6 +44,8 @@ export interface RadioChoicesProps<T extends string> {
   readonly disabled?: boolean;
   /** Un appui ne prend pas le focus (pointerdown et mousedown annulés) : la zone de saisie du texte le garde (T31). */
   readonly keepFocus?: boolean;
+  /** OI60 : icône seule. Le libellé reste lu (masqué à l'œil, `.rb-sr`) et devient l'infobulle (survol, appui long, focus clavier) ; une `tip` propre au segment reste prioritaire. */
+  readonly iconOnly?: boolean;
   /** Raccourci du groupe entier (un geste qui fait défiler les valeurs) : `aria-keyshortcuts` du groupe, texte dans la bulle de chaque segment. */
   readonly shortcut?: { readonly text: string; readonly aria: string | null } | null;
   choose(v: T): void;
@@ -76,7 +78,7 @@ export function RadioChoices<T extends string>(props: RadioChoicesProps<T>): JSX
           const tip = createTip();
           let button: HTMLButtonElement | undefined;
           const keys = (): { readonly text: string; readonly aria: string | null } | null => o.shortcut ?? props.shortcut ?? null;
-          const hasTip = (): boolean => o.tip !== undefined || keys() !== null;
+          const hasTip = (): boolean => o.tip !== undefined || keys() !== null || props.iconOnly === true;
           return (
             <>
             <button
@@ -104,7 +106,7 @@ export function RadioChoices<T extends string>(props: RadioChoicesProps<T>): JSX
                 </span>
               </Show>
               <Show when={o.icon}>{(name) => <Icon name={name()} />}</Show>
-              <span class="rb-radio-label">{o.label}</span>
+              <span class="rb-radio-label" classList={{ "rb-sr": props.iconOnly === true }}>{o.label}</span>
               <Show when={o.detail}>{(d) => <span class="rb-radio-detail">{d()}</span>}</Show>
             </button>
             <Show when={hasTip()}><TipBubble tip={tip} label={o.tip ?? o.label} anchor={() => button!} keys={keys()?.text} /></Show>

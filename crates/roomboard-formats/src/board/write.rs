@@ -272,6 +272,7 @@ impl Out {
                 color,
                 width,
                 fill,
+                gradient: _,
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
@@ -338,6 +339,7 @@ impl Out {
                 width,
                 fill,
                 points,
+                gradient: _,
             } => {
                 let id = self.id();
                 let (t, dx, dy) = place(m);
@@ -632,6 +634,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: Some([255, 0, 0]),
+            gradient: None,
         }]);
         assert!(write_ubz_pages(&list).expect("ubz")[0].contains(r#"<g id="o1"><rect id="o2""#));
     }
@@ -674,6 +677,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: None,
+            gradient: None,
         };
         let page = Page {
             curtain: None,
@@ -700,6 +704,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: None,
+            gradient: None,
         }]);
         assert!(write_iwb(&list)
             .expect("iwb")
@@ -853,6 +858,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: None,
+            gradient: None,
         };
         let n = crate::board::MAX_OBJECTS;
         let list = one_page((0..=n).map(|_| dot()).collect());
@@ -875,6 +881,7 @@ mod tests {
             color: [0, 0, 0],
             width: 1.0,
             fill: Some([255, 0, 0]),
+            gradient: None,
         };
         let list = one_page(vec![full.clone(), full]);
         let pages = write_ubz_pages(&list).expect("écriture");
