@@ -3,6 +3,7 @@
  * Session d'un onglet (T93, CL5b-1, CL5b-2) : une scène, deux canvas, un moteur, une zone de texte par onglet ; un
  * seul jeu d'ids dans la page (celui de la session active) ; `dispose` rend le contexte WebGL2 et vide le DOM.
  */
+import { frameTemplateFor } from "../engine/frame-template";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Camera } from "../engine/camera";
 import { createAssetStore } from "../core/asset-store";
@@ -343,6 +344,8 @@ describe("createBoardSession (T93)", () => {
       expect(s.stage.dataset["selection"]).toBe(tags.selection);
       expect(s.stage.dataset["bounds"]).toBe(tags.bounds);
       expect(s.stage.dataset["tool"]).toBe(tags.tool);
+      expect(s.stage.dataset["frames"]).toBe(tags.frames);
+      expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
     };
     check();
     expect(s.stage.dataset["echelons"]).toBe(echelonsTag(s.effective()));
@@ -351,6 +354,18 @@ describe("createBoardSession (T93)", () => {
     expect(s.stage.style.cursor).toBe("grab");
     expect(s.engine.addPage()).toBe(true);
     check();
+  });
+
+  it("OI68 data-frames et data-frame-rects : un cadre posé publie son nom et sa boîte au dixième", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, frameTemplate: () => frameTemplateFor(fakeCore) });
+    expect(s.stage.dataset["frames"]).toBe("");
+    expect(s.stage.dataset["frameRects"]).toBe("");
+    expect(s.engine.placeA4("portrait")).not.toBeNull();
+    const tags = stageTags(s.engine.state());
+    expect(tags.frames).toBe("Diapo 1");
+    expect(s.stage.dataset["frames"]).toBe("Diapo 1");
+    expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
+    expect(s.stage.dataset["frameRects"]).toMatch(/^-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?$/);
   });
 
   it("data-camera suit le zoom (zoomAt ×2 → zoom doublé à 3 décimales)", async () => {

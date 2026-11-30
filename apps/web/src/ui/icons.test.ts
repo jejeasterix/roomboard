@@ -320,4 +320,7 @@ describe("OH47 icônes", () => {
     expect(NOTICE).toContain("`locate-fixed`");
     expect(NOTICE).toContain("`copy-check`");
   });
+  it("OI68 : actions de cadre : frame, square-arrow-up-right-exit, pen-line (icônes déjà présentes)", () => {
+    expect([ACTION_ICONS["frame-wrap"], ACTION_ICONS["frame-unwrap"], ACTION_ICONS["frame-rename"]]).toEqual(["frame", "square-arrow-up-right-exit", "pen-line"]);
+  });
 });

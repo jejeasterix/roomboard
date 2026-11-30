@@ -7,7 +7,7 @@ function setup(_over: Record<string, never> = {}, profile: Profile = BUILTIN_PRO
   const engine = {
     setTool: vi.fn(), setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), undo: vi.fn(), redo: vi.fn(),
     addPage: vi.fn(() => true), nextOrAdd: vi.fn(() => true), duplicatePage: vi.fn(() => true), removePage: vi.fn(() => true), nextPage: vi.fn(() => true), prevPage: vi.fn(() => true),
-    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn(() => ({})),
+    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn(() => ({})), wrapInFrame: vi.fn(() => "f"), unwrapFromFrame: vi.fn(() => true), openFrameName: vi.fn(() => true),
   };
   const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]), confirm: vi.fn(async () => true) } as unknown as HostTargets;
   const host = createLocalToolbarHost(t, () => profile);
@@ -96,6 +96,18 @@ describe("ToolbarHost local", () => {
     expect(engine.bringToFront).toHaveBeenCalledTimes(1);
     expect(engine.sendToBack).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTION_TABLE, "layer-front")).toBe(false);
+  });
+  it("OI68 frame-wrap, frame-unwrap, frame-rename → moteur ; libellés dans ACTION_TABLE", () => {
+    const { host, engine } = setup();
+    host.runAction("frame-wrap");
+    host.runAction("frame-unwrap");
+    host.runAction("frame-rename");
+    expect(engine.wrapInFrame).toHaveBeenCalledTimes(1);
+    expect(engine.unwrapFromFrame).toHaveBeenCalledTimes(1);
+    expect(engine.openFrameName).toHaveBeenCalledTimes(1);
+    expect(ACTION_TABLE["frame-wrap"]).toEqual({ label: "Mettre dans un cadre" });
+    expect(ACTION_TABLE["frame-unwrap"]).toEqual({ label: "Retirer du cadre" });
+    expect(ACTION_TABLE["frame-rename"]).toEqual({ label: "Renommer" });
   });
   it("file-save → runFile(save)", () => {
     const { host, t } = setup();

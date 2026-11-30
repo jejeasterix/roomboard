@@ -7,7 +7,7 @@ import { createEngine } from "./engine";
 import { frameTemplateFor } from "./frame-template";
 import { createFrameTool } from "./tools/frame";
 import type { KeyLike } from "./input/keys";
-import type { GestureTool, SelectionTool } from "./tools/tool";
+import type { GestureTool, SelectionTool, ToolContext } from "./tools/tool";
 import type { Renderer } from "./render/renderer";
 
 class Frames implements FrameLoopDeps {
@@ -99,11 +99,12 @@ describe("OI68 moteur : outil Cadre", () => {
 function setupSel() {
   const doc = fakeCore.blank();
   let sel: SelectionTool = fakeSelect();
+  let toolCtx: ToolContext | null = null;
   const engine = createEngine({
     doc,
     renderer,
     frames: new Frames(),
-    tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: () => (sel = fakeSelect()) },
+    tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: (c) => ((toolCtx = c), (sel = fakeSelect())) },
     frameTemplate: () => frameTemplateFor(fakeCore),
   });
   engine.resize(1280, 720, 1);
@@ -113,7 +114,7 @@ function setupSel() {
     const cy = (r.y0 + r.y1) / 2;
     return engine.run({ type: "AddShape", page, shape: "rect", x0: cx - 20, y0: cy - 20, x1: cx + 20, y1: cy + 20, style: { color: "#000000", width: 4 }, fill: null })?.ids[0] ?? "";
   };
-  return { doc, engine, page, rectIn, select: (ids: readonly string[]) => sel.setSelection(ids) };
+  return { doc, engine, page, rectIn, select: (ids: readonly string[]) => sel.setSelection(ids), ctx: () => toolCtx! };
 }
 
 describe("OI68 moteur : sélection, ordre et copie des cadres (T5)", () => {
@@ -188,5 +189,151 @@ describe("OI68 moteur : sélection, ordre et copie des cadres (T5)", () => {
     select([a]);
     expect(engine.selectionWithMembers()).toEqual([a, r]);
     expect(engine.state().selection).toEqual([a]);
+  });
+});
+
+describe("OI68 moteur : mettre dans un cadre, retirer, renommer (T7)", () => {
+  const shape = (engine: ReturnType<typeof setupSel>["engine"], page: string, x: number, y = 0): string =>
+    engine.run({ type: "AddShape", page, shape: "rect", x0: x, y0: y, x1: x + 40, y1: y + 40, style: { color: "#000000", width: 4 }, fill: null })?.ids[0] ?? "";
+
+  it("OI68 wrapInFrame : un cadre entoure 3 formes (+32), une étape, Ctrl+Z l'efface", () => {
+    const { doc, engine, page, select } = setupSel();
+    const ids = [shape(engine, page, 0), shape(engine, page, 100, 10), shape(engine, page, 50, 200)];
+    select(ids);
+    expect(engine.state().canWrap).toBe(true);
+    const v = doc.version();
+    const id = engine.wrapInFrame();
+    expect(id).not.toBeNull();
+    const f = engine.state().frames!;
+    expect(f).toHaveLength(1);
+    expect(f[0]!.rect).toEqual({ x0: -32, y0: -32, x1: 172, y1: 272 });
+    expect(engine.state().selection).toEqual([id]);
+    expect(doc.version()).toBeGreaterThan(v);
+    engine.undo();
+    expect(engine.state().frames ?? []).toHaveLength(0);
+    expect(doc.elementIds(page)).toEqual(ids);
+  });
+
+  it("OI68 wrapInFrame sur cadres seuls : null", () => {
+    const { engine, select } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    select([a]);
+    expect(engine.state().canWrap).toBe(false);
+    expect(engine.wrapInFrame()).toBeNull();
+    expect(engine.state().frames).toHaveLength(1);
+  });
+
+  it("OI68 wrapInFrame refusé s'il ferait chevaucher un cadre : avis, rien d'écrit", () => {
+    const { doc, engine, page, select } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    const r = shape(engine, page, engine.state().frames![0]!.rect.x1 + 5);
+    select([r]);
+    const v = doc.version();
+    expect(engine.wrapInFrame()).toBeNull();
+    expect(doc.version()).toBe(v);
+    expect(engine.state().error).toBe("Deux cadres ne peuvent pas se chevaucher.");
+    expect(engine.state().frames!.map((f) => f.id)).toEqual([a]);
+  });
+
+  it("OI68 unwrapFromFrame : la forme passe à droite du cadre, n'est plus membre", () => {
+    const { doc, engine, page, rectIn, select } = setupSel();
+    engine.placeA4("portrait");
+    const f = engine.state().frames![0]!;
+    const r = rectIn(f.rect);
+    select([r]);
+    expect(engine.state().inFrame).toBe(true);
+    expect(engine.unwrapFromFrame()).toBe(true);
+    const b = doc.bounds([r])!;
+    expect(b.x0).toBeGreaterThanOrEqual(f.rect.x1);
+    expect(engine.state().inFrame).toBe(false);
+    expect(doc.elementIds(page)).toContain(r);
+    engine.undo();
+    expect(doc.bounds([r])!.x0).toBeLessThan(f.rect.x1);
+  });
+
+  it("OI68 unwrapFromFrame sans membre choisi : faux, rien d'écrit", () => {
+    const { doc, engine, page, select } = setupSel();
+    const r = shape(engine, page, 9000);
+    select([r]);
+    const v = doc.version();
+    expect(engine.unwrapFromFrame()).toBe(false);
+    expect(doc.version()).toBe(v);
+  });
+
+  it("OI68 Entrée sur un cadre seul ouvre frameNaming ; renameFrame(« Fractions ») : une étape", () => {
+    const { doc, engine, select } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    select([a]);
+    expect(engine.state().frameSelected).toBe(true);
+    expect(engine.key(key("Enter"))).toBe(true);
+    const n = engine.state().frameNaming;
+    expect(n?.id).toBe(a);
+    expect(n?.label).toBe("Diapo 1");
+    const v = doc.version();
+    expect(engine.renameFrame(a, "Fractions\ndu jour")).toBe(true);
+    expect(engine.state().frames![0]!.label).toBe("Fractions du jour");
+    expect(engine.state().frameNaming ?? null).toBeNull();
+    expect(doc.version()).toBe(v + 1);
+    engine.undo();
+    expect(engine.state().frames![0]!.label).toBe("Diapo 1");
+  });
+
+  it("OI68 renameFrame vide : retour au nom automatique ; inchangé : aucune étape", () => {
+    const { doc, engine } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    engine.renameFrame(a, "Fractions");
+    expect(engine.renameFrame(a, "")).toBe(true);
+    expect(engine.state().frames![0]!.label).toBe("Diapo 1");
+    const v = doc.version();
+    expect(engine.renameFrame(a, "")).toBe(true);
+    expect(doc.version()).toBe(v);
+  });
+
+  it("OI68 double toucher sur le nom (editText) ouvre frameNaming ; closeFrameName le ferme sans écrire", () => {
+    const { doc, engine, ctx } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    ctx().editText?.(a);
+    expect(engine.state().frameNaming?.id).toBe(a);
+    const v = doc.version();
+    engine.closeFrameName();
+    expect(engine.state().frameNaming ?? null).toBeNull();
+    expect(doc.version()).toBe(v);
+  });
+
+  it("OI68 frameNaming : le point d'écran suit le coin haut gauche du cadre", () => {
+    const { engine, select } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    select([a]);
+    expect(engine.openFrameName()).toBe(true);
+    const at = engine.state().frameNaming!.at;
+    expect(Number.isFinite(at.x) && Number.isFinite(at.y)).toBe(true);
+  });
+});
+
+describe("OI68 moteur : copie d'un cadre vide et ordre au clavier (T7)", () => {
+  it("OI68 dupliquer un cadre SANS membre : accepté, copie à droite, Ctrl+Z la retire", () => {
+    const { engine, select } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    select([a]);
+    expect(engine.duplicateSelection()).toBe(true);
+    const f = engine.state().frames!;
+    expect(f).toHaveLength(2);
+    expect(f[1]!.rect.x0).toBeGreaterThanOrEqual(f[0]!.rect.x1);
+    engine.undo();
+    expect(engine.state().frames).toHaveLength(1);
+  });
+
+  it("OI68 Ctrl+Maj+↑ sur un cadre : dernier des diapos, toujours sous le contenu ; Ctrl+Maj+↓ : première", () => {
+    const { doc, engine, page, rectIn, select } = setupSel();
+    const a = engine.placeA4("portrait")!;
+    const b = engine.placeA4("portrait")!;
+    const r = rectIn(engine.state().frames![0]!.rect);
+    expect(doc.elementIds(page)).toEqual([a, b, r]);
+    select([a]);
+    expect(engine.key(key("ArrowUp", { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(doc.elementIds(page)).toEqual([b, a, r]);
+    select([a]);
+    expect(engine.key(key("ArrowDown", { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(doc.elementIds(page)).toEqual([a, b, r]);
   });
 });

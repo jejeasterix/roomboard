@@ -3,7 +3,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -302,5 +302,39 @@ describe("OH47 : aide de la géométrie", () => {
     expect(g.touch).toContain("oblique");
     expect(g.touch).toContain("glisser");
     expect(g.touch).toContain("lignes de points");
+  });
+});
+
+describe("OI68 : gestes des cadres (T7)", () => {
+  const by = (id: string) => FRAME_GESTURES.find((g) => g.id === id)!;
+  it("OI68 FRAME_GESTURES : frame, frame-a4, frame-rename, frame-order, frame-wrap, frame-unwrap, frame-present, chacun avec doigt et touche", () => {
+    expect(FRAME_GESTURES.map((g) => g.id)).toEqual(["frame", "frame-a4", "frame-rename", "frame-order", "frame-wrap", "frame-unwrap", "frame-present"]);
+    for (const g of FRAME_GESTURES) {
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    expect(new Set(FRAME_GESTURES.map((g) => g.id)).size).toBe(FRAME_GESTURES.length);
+    expect(SHORTCUTS.some((x) => x.id.startsWith("frame"))).toBe(false);
+  });
+  it("OI68 FRAME_GESTURES : textes du doigt et de la touche", () => {
+    expect(by("frame").touch).toContain("Outils de classe, onglet Classe, « Cadre », puis glisser un rectangle");
+    expect(by("frame").keys).toBe("W");
+    expect(by("frame-a4").touch).toContain("options de l'outil Cadre");
+    expect(by("frame-a4").keys).toBe("Entrée (portrait), Maj+Entrée (paysage)");
+    expect(by("frame-rename").touch).toContain("toucher deux fois le nom");
+    expect(by("frame-rename").keys).toBe("Entrée sur le cadre choisi");
+    expect(by("frame-order").touch).toContain("Calques : glisser, ou toucher puis Monter / Descendre");
+    expect(by("frame-order").keys).toBe("Ctrl+↑, Ctrl+↓");
+    expect(by("frame-wrap").touch).toContain("barre de l'élément");
+    expect(by("frame-wrap").keys).toContain("barre de l'élément au clavier (Tab)");
+    expect(by("frame-unwrap").touch).toContain("barre de l'élément");
+    expect(by("frame-unwrap").keys).toContain("barre de l'élément au clavier (Tab)");
+    expect(by("frame-present").touch).toContain("barre du cadre, « Présenter les cadres »");
+    expect(by("frame-present").keys).toBe("Ctrl+Maj+Entrée, F5");
+  });
+  it("OI68 la touche W et Ctrl+↑ / Ctrl+↓ sont bien lues par les reconnaisseurs cités", () => {
+    expect(toolKey(press("W"))).toBe("frame");
+    expect(orderKey({ ...press("Ctrl+↑"), key: "ArrowUp" })).toBe("up");
+    expect(orderKey({ ...press("Ctrl+↓"), key: "ArrowDown" })).toBe("down");
   });
 });

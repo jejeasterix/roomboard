@@ -1587,6 +1587,7 @@ function frameSetup(pointer?: string, cellDrop?: CellDrop) {
   const runs: Command[] = [];
   const dups: unknown[][] = [];
   const notices: string[] = [];
+  const texts: string[] = [];
   const ctx: ToolContext = {
     doc,
     page: () => page,
@@ -1595,6 +1596,7 @@ function frameSetup(pointer?: string, cellDrop?: CellDrop) {
       runs.push(cmd);
       return doc.apply(cmd);
     },
+    editText: (id) => void texts.push(id),
     shift: () => false,
     alt: () => false,
     ...(pointer !== undefined ? { pointerType: () => pointer } : {}),
@@ -1609,10 +1611,23 @@ function frameSetup(pointer?: string, cellDrop?: CellDrop) {
   const frame = (shape: FrameShape, r: Bounds): string => addFrame(base, template, page, shape, r, { steps: 0 }).id;
   const rect = (x0: number, y0: number, x1: number, y1: number): string =>
     doc.apply({ type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
-  return { doc, page, tool, runs, dups, notices, frame, rect };
+  return { doc, page, tool, runs, dups, notices, texts, frame, rect };
 }
 
 describe("OI68 Sélection et cadres (D8, D9, D5)", () => {
+  it("OI68 double toucher sur le nom d'un cadre : editText, aucun déplacement ; un seul appui : rien", () => {
+    const { tool, runs, texts, frame } = frameSetup("touch");
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    tool.begin(1, [atT(300, 90, 0)]);
+    tool.close(1, "end");
+    expect(tool.selection()).toEqual([f]);
+    expect(texts).toEqual([]);
+    tool.begin(2, [atT(302, 91, 200)]);
+    tool.close(2, "end");
+    expect(texts).toEqual([f]);
+    expect(runs.filter((r) => r.type === "Transform")).toEqual([]);
+  });
+
   it("OI68 glisser un cadre par son nom : une Transform sur cadre + membres, sélection = le cadre seul", () => {
     const { tool, runs, frame, rect } = frameSetup();
     const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });

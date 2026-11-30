@@ -521,4 +521,19 @@ describe("OI68 copier un cadre (T5, D8)", () => {
     expect(ids).toHaveLength(2);
     expect(ids.filter((id) => isFrameView(dst.doc.element(id)))).toHaveLength(1);
   });
+
+  it("OI68 copier puis coller un cadre SANS membre : inséré, jamais « rien à coller »", async () => {
+    const { ops, said } = opsOf();
+    const src = tabOf();
+    const page = src.doc.pageIds()[0]!;
+    const f = addFrame(src.doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    src.select([f]);
+    const bytes = (await ops.encodeSelection(src.tab))!;
+    const dst = tabOf();
+    expect(await ops.insert(dst.tab, bytes, "presse-papiers", null)).toBe(true);
+    const ids = dst.doc.elementIds(dst.doc.pageIds()[0]!);
+    expect(ids).toHaveLength(1);
+    expect(isFrameView(dst.doc.element(ids[0]!))).toBe(true);
+    expect(said.some((m) => m.includes(EMPTY_ITEMS_MESSAGE))).toBe(false);
+  });
 });
