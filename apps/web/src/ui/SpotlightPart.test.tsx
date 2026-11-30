@@ -21,7 +21,7 @@ function setup(spot: SpotlightView | null = SPOT, withCurtain = false) {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     onCamera: () => () => undefined,
     onRedraw: () => () => undefined,
-    state: () => ({ page, tool: "pen" }),
+    state: () => ({ page, tool: "pen", version: doc.version() }),
     onState: (cb: (s: unknown) => void) => {
       states.add(cb);
       return () => void states.delete(cb);

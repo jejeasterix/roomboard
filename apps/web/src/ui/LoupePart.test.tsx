@@ -18,7 +18,7 @@ function setup(withCurtain = false) {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     onCamera: () => () => undefined,
     onRedraw: () => () => undefined,
-    state: () => ({ page, tool: "pen" }),
+    state: () => ({ page, tool: "pen", version: doc.version() }),
     onState: () => () => undefined,
     wheel: vi.fn(),
     paintMagnified: vi.fn(() => true),

@@ -4,6 +4,7 @@ import { createSignal, type Accessor } from "solid-js";
 import type { CoreDocument } from "../core/api";
 import { FULL_CURTAIN } from "../covers/curtain";
 import { newLoupe, type Loupe } from "../covers/loupe";
+import { pageViewCache, type Shown } from "../covers/page-view-cache";
 import { newSpotlight } from "../covers/spotlight";
 import type { Engine } from "../engine/engine";
 
@@ -28,7 +29,9 @@ export interface CoverStore {
 export interface CoverHost {
   of(b: CoverBoard): CoverStore;
   toggle(b: CoverBoard, kind: CoverKind): void;
-  flags(b: CoverBoard): CoverFlags;
+  /** Vignettes appuyées de la page montrée, page et version prises dans l'état déjà émis : la boîte relit `flags` une fois par
+   *  vignette à chaque écriture, et `engine.state()` recalcule tout l'état (ids des éléments relus du Wasm, C8 S6). */
+  flags(b: CoverBoard, shown: Shown): CoverFlags;
 }
 
 function createCoverStore(): CoverStore {
@@ -48,10 +51,16 @@ export function createCoverHost(): CoverHost {
     return s;
   };
   const viewOf = (b: CoverBoard) => b.doc.page(b.engine.state().page);
+  const readers = new WeakMap<CoverBoard, ReturnType<typeof pageViewCache>>();
   return {
     of,
-    flags(b) {
-      const v = viewOf(b);
+    flags(b, shown) {
+      let read = readers.get(b);
+      if (read === undefined) {
+        read = pageViewCache();
+        readers.set(b, read);
+      }
+      const v = read(b.doc, shown);
       return { curtain: (v?.curtain ?? null) !== null, spotlight: (v?.spotlight ?? null) !== null, magnifier: of(b).loupe() !== null };
     },
     toggle(b, kind) {

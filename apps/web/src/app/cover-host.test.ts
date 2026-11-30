@@ -13,7 +13,7 @@ function board(): CoverBoard & { writes: CoverCommand[] } {
     stage: { clientWidth: 1000, clientHeight: 600 },
     engine: {
       camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
-      state: () => ({ page }) as ReturnType<CoverBoard["engine"]["state"]>,
+      state: () => ({ page, version: doc.version() }) as ReturnType<CoverBoard["engine"]["state"]>,
       writeCover: vi.fn((cmd: CoverCommand) => {
         writes.push(cmd);
         doc.apply(cmd);
@@ -30,10 +30,10 @@ describe("hôte des caches (OH13, #31, 0368)", () => {
     h.toggle(b, "curtain");
     expect(b.writes.at(-1)).toMatchObject({ type: "SetCurtain", curtain: { top: null, bottom: null, left: null, right: null } });
     expect(h.of(b).focus()).toBe("curtain");
-    expect(h.flags(b)).toEqual({ curtain: true, spotlight: false, magnifier: false });
+    expect(h.flags(b, b.engine.state())).toEqual({ curtain: true, spotlight: false, magnifier: false });
     h.toggle(b, "curtain");
     expect(b.writes.at(-1)).toMatchObject({ type: "SetCurtain", curtain: null });
-    expect(h.flags(b).curtain).toBe(false);
+    expect(h.flags(b, b.engine.state()).curtain).toBe(false);
   });
   it("OH13 Projecteur : rond de 400 au centre de la vue ; second toucher : retiré", () => {
     const h = createCoverHost();
@@ -51,7 +51,7 @@ describe("hôte des caches (OH13, #31, 0368)", () => {
     h.toggle(a, "magnifier");
     expect(h.of(a).loupe()).toEqual({ x: 500, y: 300, r: 120, zoom: 2 });
     expect(h.of(c).loupe()).toBeNull();
-    expect(h.flags(a).magnifier).toBe(true);
+    expect(h.flags(a, a.engine.state()).magnifier).toBe(true);
     expect(a.writes).toEqual([]);
     h.toggle(a, "magnifier");
     expect(h.of(a).loupe()).toBeNull();

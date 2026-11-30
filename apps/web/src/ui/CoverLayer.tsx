@@ -11,6 +11,7 @@
 import { createEffect, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Bounds, CoreDocument, PageView } from "../core/api";
 import { coveredRect } from "../covers/curtain";
+import { pageViewCache, type Shown } from "../covers/page-view-cache";
 import { shadedAt } from "../covers/spotlight";
 import type { Engine } from "../engine/engine";
 import type { CoverStore } from "../app/cover-host";
@@ -46,10 +47,16 @@ export interface CoverPartProps extends CoverLayerProps {
 
 export function CoverLayer(props: CoverLayerProps): JSX.Element {
   const [tick, bump] = createSignal<void>(undefined, { equals: false });
+  // C8 S6 : page montrée et version prises dans l'état émis, jamais relue par `engine.state()` (tout l'état recalculé, ids des
+  // éléments relus du Wasm) à chaque lecture des parties ; un seul appel par moteur, au premier besoin.
+  const shownOf = new WeakMap<CoverEngine, Shown>();
   createEffect(() => {
     const e = props.engine();
     const offCam = e.onCamera(() => bump());
-    const offState = e.onState(() => bump());
+    const offState = e.onState((s) => {
+      shownOf.set(e, { page: s.page, version: s.version });
+      bump();
+    });
     onCleanup(() => {
       offCam();
       offState();
@@ -60,14 +67,21 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
     const s = props.stage();
     return { x0: 0, y0: 0, x1: s.clientWidth, y1: s.clientHeight };
   };
-  const pageId = (): string => {
+  const shown = (): Shown => {
     tick();
-    return props.engine().state().page;
+    const e = props.engine();
+    let s = shownOf.get(e);
+    if (s === undefined) {
+      const now = e.state();
+      s = { page: now.page, version: now.version };
+      shownOf.set(e, s);
+    }
+    return s;
   };
-  const page = (): PageView | null => {
-    tick();
-    return props.doc().page(pageId());
-  };
+  const pageId = (): string => shown().page;
+  // Vue relue seulement si le document, la page ou la version change (`pageViewCache`).
+  const readView = pageViewCache();
+  const page = (): PageView | null => readView(props.doc(), shown());
   const toStage = (e: { readonly clientX: number; readonly clientY: number }): readonly [number, number] => {
     const r = props.stage().getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
@@ -81,7 +95,7 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
   createEffect(() => {
     const e = props.engine();
     e.setCoverGuard((x, y) => {
-      const p = props.doc().page(e.state().page);
+      const p = page();
       if (p === null) return false;
       const cam = e.camera();
       const r = p.curtain ? coveredRect(p.curtain, cam, view()) : null;

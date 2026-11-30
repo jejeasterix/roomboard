@@ -730,7 +730,7 @@ export function App(props: AppProps): JSX.Element {
     const a = annState();
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
-      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board()) };
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()) };
     return ann === undefined
       ? base
       : {

@@ -36,7 +36,7 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
   const engine = {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     onCamera: () => () => undefined,
-    state: () => ({ page: shown, tool: "pen" }),
+    state: () => ({ page: shown, tool: "pen", version: doc.version() }),
     onState: (cb: (s: unknown) => void) => {
       states.add(cb);
       return () => void states.delete(cb);
@@ -481,3 +481,18 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
   });
 });
 
+
+describe("couche des caches : lectures par état émis (C8 S6)", () => {
+  it("40 états émis sans page ni version nouvelles : la couche ne recalcule jamais l'état du moteur ni ne relit la vue", () => {
+    const t = setup({ top: 0.5, bottom: null, left: null, right: null });
+    const state = vi.spyOn(t.engine, "state");
+    const page = vi.spyOn(t.doc, "page");
+    for (let k = 0; k < 40; k++) t.show(t.page);
+    // Les 40 appels sont ceux du banc (`show` notifie `engine.state()`, comme le moteur) : la couche n'en ajoute aucun.
+    expect(state).toHaveBeenCalledTimes(40);
+    expect(page).not.toHaveBeenCalled();
+    expect(t.guard()?.(500, 100)).toBe(true);
+    expect(page).not.toHaveBeenCalled();
+    t.dispose();
+  });
+});
