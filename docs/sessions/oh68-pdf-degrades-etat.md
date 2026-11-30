@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 7/18 (T12, T13 retirées) tâches terminées
+Avancement : 8/18 (T12, T13 retirées) tâches terminées
 Étage : 3 (vague 2) — depuis 2026-11-30 06:31
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -27,6 +27,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 37 décisions, 23 hypothèses (8 de niveau 1). Scénarios S1 fond dégradé LibreOffice · S2 dégradés Chromium natifs · S3 couleur remplace dégradé + annuler · S4 image détourée cercle et logo à trou · S5 motif en image, CLI en couleur unie, ancien fichier identique.
 
 ## Pièges trouvés
+- `apps/web/src/wasm-formats/` du clone date de 04:22 (avant la fusion d'OG92) : `container.contract.test.ts` « constat T13 » rouge en local seulement ; `verifier.sh` régénère le module.
 - LibreOffice n'écrit aucun dégradé natif (128 bandes sous détourage) : reconnaissance des bandes (D17). Chromium (Playwright) fournit les formes natives.
 - L'export PDF n'écrit aucun fond de page.
 - Budget Wasm réel ≈ 7,5 Ko si OH46 (PR 128) et OH13 arrivent avant ; OG92 (PR 131) aussi sur cœur/pont/faux cœur. Ordre des coupes : linéaire, puis détourage passe en TS, puis radial en repli.
@@ -41,7 +42,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T5 | terminée (relue) | 714e60c4 | contrat OH68 13 tests rejoués ; wasm.sh rejoué MARGE 42 187 o |
 | T6 | terminée | 3ad7b752 | canvas2d + line-edit 189 tests rejoués |
 | T7 | terminée (relue) | 6b3805d3 | formats gradient 4 tests + record-ctx 18 rejoués ; formats +2 052 o |
-| T8 | à faire | — | — |
+| T8 | terminée | 4ed9c0ab | pdf-objects/board/tables 95 tests rejoués |
 | T9 | à faire | — | — |
 | T10 | à faire | — | — |
 | T11 | à faire | — | — |
