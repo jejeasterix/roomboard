@@ -409,4 +409,13 @@ describe("OH68 : dégradés en bandes (D17)", () => {
     expect(r.page.objects[1]).toMatchObject({ kind: "shape", shape: "rect", x0: 200, y0: 200, x1: 840, y1: 600, gradient: { kind: "linear" } });
     expect(r.page.objects[2]).toMatchObject({ kind: "shape", fill: "#ffff00" });
   });
+  it("OH68 D17 : fond pleine page en rectangles emboîtés (LibreOffice) → backdrop, aucune bande posée", () => {
+    const full = { subpaths: [rect(0, 0, 960, 540)], rings: [[0, 0, 960, 0, 960, 540, 0, 540]], evenOdd: false, box: [0, 0, 960, 540] as const };
+    const h2 = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+    const n = 70;
+    const bands = Array.from({ length: n }, (_, k) => path({ op: k, order: k, subpaths: [rect(0, 0, 960, (540 * (n - k)) / n)], fill: `#${h2(0x1f + ((0x9d - 0x1f) * k) / (n - 1))}${h2(0x38 + ((0xc3 - 0x38) * k) / (n - 1))}${h2(0x64 + ((0xe6 - 0x64) * k) / (n - 1))}`, width: 0, clip: [0] }));
+    const r = pdfPageToBoard(page([], [], [], { paths: bands, clipPaths: [full], clips: 1 }), 0);
+    expect(r.page.backdrop).toBe("images/p1-fond.svg");
+    expect(r.page.objects).toEqual([]);
+  });
 });

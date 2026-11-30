@@ -106,6 +106,29 @@ describe("OH68 : dégradés en bandes (D17, DA3)", () => {
     expect(r.consumed.size).toBe(0);
   });
 
+  it("D17 : 70 rectangles emboîtés ancrés au même bord (LibreOffice) : linéaire reconnu, axe du bas vers le haut", () => {
+    // LibreOffice : bande k de y = 100 à 100 + 280·(70 − k)/70, peinte par-dessus la précédente ; seule sa part propre se voit.
+    const n = 70, x = 50, y = 100, w = 400, h = 280, A = [0x1f, 0x38, 0x64], B = [0x9d, 0xc3, 0xe6];
+    const paths = Array.from({ length: n }, (_, k) => band(k, [rect(x, y, w, (h * (n - k)) / n)], mix(A, B, k, n)));
+    const r = findSteppedGradients(page(paths, [clipRect(x, y, w, h)]));
+    expect(r.gradients).toHaveLength(1);
+    const g = r.gradients[0]!.gradient;
+    expect(g.kind).toBe("linear");
+    expect(r.consumed.size).toBe(n);
+    expect([Math.round(g.y0), Math.round(g.y1)]).toEqual([380, 100]);
+    expect(near(colorAt(g, 0), "#1f3864", 4)).toBe(true);
+    expect(near(colorAt(g, 1), "#9dc3e6", 4)).toBe(true);
+  });
+
+  it("D17 : liste zébrée (#ffffff et #f2f2f2 alternés) sous un détourage égal à sa boîte : rien", () => {
+    for (const rows of [8, 12]) {
+      const paths = Array.from({ length: rows }, (_, k) => band(k, [rect(72, 100 + 24 * k, 100, 24)], k % 2 === 0 ? "#ffffff" : "#f2f2f2"));
+      const r = findSteppedGradients(page(paths, [clipRect(72, 100, 100, 24 * rows)]));
+      expect(r.gradients).toEqual([]);
+      expect(r.consumed.size).toBe(0);
+    }
+  });
+
   it("D17 : deux groupes sous deux détourages : deux dégradés", () => {
     const paths = [...vertical(10, 100, 100, 200, 100, [0], 0), ...vertical(12, 500, 300, 240, 100, [1], 10)];
     const r = findSteppedGradients(page(paths, [clipRect(100, 100, 200, 100), clipRect(500, 300, 240, 100)]));
