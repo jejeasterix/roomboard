@@ -517,6 +517,9 @@ describe("rb.css (OI61, barres flottantes)", () => {
     expect(rule(".rb-island-chrome[data-island-collapse]")).toContain("inset 1px 0 0 var(--rf-gray-300)");
     for (const r of rulesOf(/rb-island/)) expect(r, r).not.toMatch(/border[a-z-]*: [2-9]px/);
   });
+  it("OI61 : le panneau Grille garde une rangée amenée à l'écran hors de son pied collé (Appliquer, Annuler : 128 px + écart 12)", () => {
+    expect(rule(".rb-grid")).toContain("scroll-padding-block-end: 144px;");
+  });
   it("OI61 : le panneau Grille borne sa hauteur sous le haut des panneaux (--rb-pop-top), même îlot d'outils descendu", () => {
     expect(rule(".rb-grid")).toContain("max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 8px);");
   });

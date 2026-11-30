@@ -402,7 +402,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OG69 (G2) : panneau de la grille aux jetons de la charte. Cibles de 48 px au doigt (le lot vise 48, la charte 44),
    rayon 8, filet gris 300, Appliquer en violet 600 ; Type en puces, Épaisseur en segments, Magnétisme en interrupteur
    dont le libellé fait partie de la cible. Tailles entières : aucun bord sur une fraction de pixel (§ 10). */
-.rb-grid { inline-size: min(408px, calc(100vw - 64px)); max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 8px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: 96px; box-sizing: border-box; gap: 12px; padding: var(--rf-space-md); color: var(--rf-gray-800); font-size: 14px; line-height: 20px; }
+.rb-grid { inline-size: min(408px, calc(100vw - 64px)); max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 8px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: 144px; box-sizing: border-box; gap: 12px; padding: var(--rf-space-md); color: var(--rf-gray-800); font-size: 14px; line-height: 20px; }
 /* OG72 (G6) : galerie de modèles, vignettes de 88 px en deux rangées de quatre ; anneau violet sans décalage du tracé. */
 .rb-grid-gallery { display: grid; grid-template-columns: repeat(4, 88px); gap: 12px var(--rf-space-sm); justify-content: space-between; }
 .rb-grid-tile { display: grid; gap: 6px; justify-items: center; align-content: start; inline-size: 88px; padding: 0; border: 0; background: transparent; color: var(--rf-navy-500); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
