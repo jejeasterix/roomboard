@@ -172,6 +172,9 @@ pub struct UnknownView {
     pub source_kind: String,
     pub w: f64,
     pub h: f64,
+    /// Nom d'un cadre (OI68) : chaîne non vide de la clé `label`, absent sinon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Élément `fill` (C8, Q12) : couleur et boîte ; les anneaux passent par `Document::fill_rings`, jamais par la vue.
@@ -797,7 +800,12 @@ pub(crate) fn unknown_view<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform
     };
     Some((
         out_transform(e.get(txn, "transform")).unwrap_or(IDENTITY),
-        UnknownView { source_kind, w, h },
+        UnknownView {
+            source_kind,
+            w,
+            h,
+            label: None,
+        },
     ))
 }
 

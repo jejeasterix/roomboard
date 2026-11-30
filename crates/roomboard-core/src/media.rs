@@ -825,6 +825,7 @@ mod tests {
                 source_kind: "media".into(),
                 w: 320.0,
                 h: 180.0,
+                label: None,
             })
         );
         assert_eq!(v.transform, M);
