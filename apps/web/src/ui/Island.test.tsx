@@ -832,4 +832,24 @@ describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
       window.removeEventListener("keydown", seen);
     }
   });
+  it("OI60 × OI61 S5 (discrimine) : Pages dépliée, sa poignée de largeur déborde de 24 px : le rectangle posé la compte (panneau d'options et îlot voisin se posent après elle)", () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(240, 600), x: 16, left: 16, right: 256 } as DOMRect;
+      if (this.classList.contains("rb-side-grip")) return { ...rect(28, 600), x: 252, left: 252, right: 280 } as DOMRect;
+      return real.call(this);
+    });
+    const onPlaced = vi.fn();
+    const b = bar("pages", "pages");
+    render(() => (
+      <Island bar={b} anchor="side-start" movable profileId="defaut" store={store()} area={() => MID} corners={() => TOP} sheet={() => null} onPlaced={onPlaced}>
+        {() => (
+          <div data-toolbar="pages">
+            <div class="rb-side-grip" />
+          </div>
+        )}
+      </Island>
+    ));
+    expect(onPlaced).toHaveBeenLastCalledWith(expect.objectContaining({ w: 240 + 24 }));
+  });
 });
