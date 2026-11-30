@@ -13,6 +13,15 @@ grep -q -- '--e2e' scripts/verifier.sh || ko "verifier.sh ne déclare pas --e2e"
 for s in s2-navigateur s34-navigateur fichiers-navigateur s5b-navigateur c2-image-navigateur c1-profils-navigateur c10a-tableau-navigateur c10b-tableau-navigateur c3-groupes-navigateur c12-pdf-navigateur c9-grille-navigateur c7b-texte-riche-navigateur c6a-pot-navigateur c5-image-navigateur c14-media-navigateur c6b-pot-image-navigateur c15-3d-navigateur c8-pot-zones-navigateur c4-bibliotheque-navigateur c13-tableaux-navigateur; do
   grep -q "scripts/essais/$s.mjs" scripts/verifier.sh || ko "$s absent de verifier.sh"
 done
+# Ligne 356 : la garde de départ des e2e précède le bloc e2e ; les deux essais qui comparent une durée passent par essai_mesure (code 3 = non concluant, dit en clair).
+garde=$(grep -n 'regle_charge_e2e_attendre || exit 4' scripts/verifier.sh | cut -d: -f1)
+bloc=$(grep -n '^if \[ "\$E2E" = 1 \]; then' scripts/verifier.sh | cut -d: -f1)
+{ [ -n "$garde" ] && [ -n "$bloc" ] && [ "$garde" -gt "$bloc" ] && [ "$garde" -lt "$(grep -n 'scripts/essais/s2-navigateur.mjs' scripts/verifier.sh | head -1 | cut -d: -f1)" ]; } || ko "la garde de départ des e2e n'ouvre pas le bloc --e2e de verifier.sh"
+for e in c8-pot-zones-navigateur oh29-fluidite-navigateur og99-pdf-modifiable-navigateur; do
+  grep -q "essai_mesure scripts/essais/$e.mjs" scripts/verifier.sh || ko "$e : pas lancé par essai_mesure (mesure de temps sous charge)"
+done
+grep -q 'NON CONCLUANT (code 3)' scripts/verifier.sh || ko "verifier.sh ne dit pas « NON CONCLUANT (code 3) » en clair"
+grep -q 'scripts/tests/mesure-charge.test.mjs' scripts/verifier.sh || ko "mesure-charge.test.mjs absent de verifier.sh"
 # OG70 (grille des .flipchart) : ligne à part, comme C16.
 grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.sh || ko "og70-flipchart-grille-navigateur absent de verifier.sh"
 # C16 : ligne à part (la liste ci-dessus est partagée avec d'autres chantiers, O33).
