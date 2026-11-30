@@ -23,8 +23,8 @@ import { choosePdf, clickItem, coqueCsp, DIST, dropFile, frames, gitSha, loadPla
 
 /** Étiquette de la ligne finale (`--label`, OH68 : « OH68 SSIM »). */
 let LABEL = "OH67 SSIM";
-/** Fenêtre haute : un A4 portrait (1920 × 3413) tient en entier une fois « Ajuster la page » fait. */
-const VIEWPORT = { width: 1400, height: 1500 };
+/** Fenêtre haute (OH68 T15b : 1500 ne couvrait que le haut d'une page portrait) : un A4 portrait tient en entier une fois « Ajuster la page » fait ; la prise ne couvre plus jamais une partie seulement (`checkRatio` le refuse). */
+const VIEWPORT = { width: 1400, height: 2400 };
 const PAGE_W = 1920;
 /** Largeur (px) à laquelle référence, avant et après sont réduites avant le SSIM. */
 const MESURE_W = 960;
