@@ -69,10 +69,10 @@ describe("office-import (C16)", () => {
     expect([officeStemOf("Cours 3.docx"), officeStemOf("notes.XLSM"), officeStemOf("sans extension")]).toEqual(["Cours 3", "notes", "sans extension"]);
   });
 
-  it("office-web : message, « failed » ; .xlsx et .xlsm laissés au classeur (O3, S3)", async () => {
+  it("office-web : message, « failed » ; .xlsx, .xlsm, .xls et .ods laissés au classeur (O3, S3, OG92)", async () => {
     const h = officeWebHandler();
     expect([h.id, h.nature]).toEqual(["office-web", "document"]);
-    expect([h.detect(PK, "notes.xlsx"), h.detect(PK, "m.xlsm"), h.detect(CFB, "vieux.xls"), h.detect(PK, "cours.docx")]).toEqual([false, false, true, true]);
+    expect([h.detect(PK, "notes.xlsx"), h.detect(PK, "m.xlsm"), h.detect(CFB, "vieux.xls"), h.detect(PK, "t.ods"), h.detect(PK, "cours.docx")]).toEqual([false, false, false, false, true]);
     const { c, notify } = ctx();
     expect(await h.run(file("cours.docx"), c)).toBe("failed");
     expect(notify.mock.calls).toEqual([[`cours.docx : ${OFFICE_EXPORT_MESSAGE}`]]);

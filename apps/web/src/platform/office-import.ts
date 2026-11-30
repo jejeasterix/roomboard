@@ -2,18 +2,18 @@
  * Documents Office (C16, O1 à O4, O14, O25) : `office` (coque : conversion en PDF par LibreOffice ou Microsoft Office,
  * puis ouverture comme un PDF, l'original gardé) et `office-web` (web, iPad : « exportez en PDF depuis Office »). Reconnus
  * par l'extension ET l'en-tête : ZIP pour OOXML et ODF, CFB pour `.doc`, `.xls`, `.ppt` (U23). Placés avant `sheet` dans
- * le registre : sur le web, `.xlsx` et `.xlsm` restent au classeur (C10b) ; dans la coque, ils sont convertis, avec repli
- * sur le classeur sans convertisseur ou sans chemin.
+ * le registre : sur le web, les classeurs (`.xlsx`, `.xlsm`, `.ods`, `.xls`, `isSheetName`, OG92) restent au classeur
+ * (C10b) ; dans la coque, ils sont convertis, avec repli sur le classeur sans convertisseur ou sans chemin.
  */
 import { OFFICE_IMPORT_EXTENSIONS, type DroppedFile } from "./files";
-import { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, type ImportContext, type ImportHandler, type ImportOutcome } from "./import-handler";
+import { CFB_MAGIC, hasCfbMagic, hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, type ImportContext, type ImportHandler, type ImportOutcome } from "./import-handler";
+
+export { CFB_MAGIC, hasCfbMagic };
 
 /** Extensions du filtre « Importer » (`files.ts`, OG90), point compris : une seule liste. */
 export const OFFICE_EXTENSIONS: readonly string[] = Object.freeze(OFFICE_IMPORT_EXTENSIONS.map((e) => `.${e}`));
 export const OFFICE_CFB_EXTENSIONS: readonly string[] = Object.freeze([".doc", ".xls", ".ppt"]);
 export const OFFICE_ZIP_EXTENSIONS: readonly string[] = Object.freeze(OFFICE_EXTENSIONS.filter((e) => !OFFICE_CFB_EXTENSIONS.includes(e)));
-/** En-tête d'un fichier composé (CFB) : `.doc`, `.xls`, `.ppt`. */
-export const CFB_MAGIC: readonly number[] = Object.freeze([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 /** Plafond de tout fichier Office (O14) : 100 Mio, la valeur de `SHEET_MAX_BYTES`. */
 export const OFFICE_MAX_BYTES = SHEET_MAX_BYTES;
 
@@ -42,7 +42,6 @@ export function officeErrorCode(e: unknown): string {
   return e instanceof OfficeConvertError ? e.code : "failed";
 }
 
-export const hasCfbMagic = (head: Uint8Array): boolean => head.length >= CFB_MAGIC.length && CFB_MAGIC.every((b, i) => head[i] === b);
 
 const extensionOf = (name: string): string | undefined => OFFICE_EXTENSIONS.find((e) => hasExtension(name, e));
 

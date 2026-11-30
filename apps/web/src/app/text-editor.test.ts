@@ -487,7 +487,7 @@ describe("zone de saisie riche (C7b)", () => {
     editor.format({ type: "bold" });
     editor.format({ type: "color", color: "#dc2626" });
     expect(editor.spans()).toEqual([plain("Le "), { text: "chat", attrs: { bold: true, color: "#dc2626" } }]);
-    expect(editor.formatState()).toEqual({ bold: true, italic: false, underline: false, size: 48, color: "#dc2626" });
+    expect(editor.formatState()).toEqual({ bold: true, italic: false, underline: false, size: 48, color: "#dc2626", script: null });
     expect(readSelection(zone)).toEqual({ start: 3, end: 7 });
     expect(c.count()).toBeGreaterThanOrEqual(afterOpen + 3);
     editor.close();
@@ -541,6 +541,31 @@ describe("zone de saisie riche (C7b)", () => {
     expect(historyKey({ key: "y", metaKey: true })).toBe("redo");
     expect(historyKey({ key: "z", ctrlKey: true, altKey: true })).toBeNull();
     expect(plainPaste("a\r\nb\rc")).toBe("a\nb\nc");
+  });
+
+  it("OH46 : formatKey : Ctrl+= indice, Ctrl+Maj+= et Ctrl++ exposant, code Equal en repli, jamais avec Alt ni sans Ctrl", () => {
+    expect(formatKey({ key: "=", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "=", metaKey: true })).toEqual({ type: "script", script: "sub" });
+    // Revue finale : « = » reste l'indice même avec Maj (clavier allemand ou suisse : « = » se tape Maj+0).
+    expect(formatKey({ key: "=", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
+    expect(formatKey({ key: "+", ctrlKey: true })).toEqual({ type: "script", script: "super" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
+    expect(formatKey({ key: "=", ctrlKey: true, altKey: true })).toBeNull();
+    expect(formatKey({ key: "=" })).toBeNull();
+    expect(formatKey({ key: "+", shiftKey: true })).toBeNull();
+  });
+
+  it("OH46 : Ctrl+= dans la zone : defaultPrevented et H₂O", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open(withText([plain("H")]), IDENTITY);
+    caret(zone, 1);
+    expect(fire(zone, key("=", { ctrlKey: true })).defaultPrevented).toBe(true);
+    expect(editor.formatState()?.script).toBe("sub");
+    typeIn(zone, "2");
+    selectionChange();
+    expect(editor.spans()).toEqual([plain("H"), { text: "2", attrs: { script: "sub" } }]);
   });
 
   it("raccourcis globaux et collage global : la zone est une cible éditable (keys.ts, paste.ts inchangés)", () => {
@@ -631,5 +656,74 @@ describe("OG91 zone de saisie : interligne et alignement", () => {
 
   it("OG91 editorMatrix tournée", () => {
     expect(editorMatrix({ ...session, matrix: [0, 1, -1, 0, 100, 50], spacing: { lineHeight: 2, spaceBefore: 0, spaceAfter: 0 } })).toEqual([0, 1, -1, 0, 118, 50]);
+  });
+});
+
+describe("OH46 (M2) : zone de saisie et rangée de symboles", () => {
+  it("OH46 (M2) : Échap désarme d'abord, un second Échap valide", () => {
+    const { calls, events } = recorder();
+    const { zone, editor } = mount(() => events);
+    editor.open(session, IDENTITY);
+    // Crochet de la rangée armée : prend le premier Échap (désarme), laisse passer le second.
+    let armed = true;
+    const seen: string[] = [];
+    editor.setKeyHook((e) => {
+      seen.push(e.key);
+      if (e.key === "Escape" && armed) {
+        armed = false;
+        return true;
+      }
+      return false;
+    });
+    const first = fire(zone, key("Escape"));
+    expect(first.defaultPrevented).toBe(true);
+    expect(calls).not.toContain("commit");
+    expect(editor.isOpen()).toBe(true);
+    fire(zone, key("Escape"));
+    expect(calls).toEqual(["commit"]);
+    expect(seen).toEqual(["Escape", "Escape"]);
+    // Pendant une composition, le crochet n'est pas lu (la touche appartient à l'IME).
+    fire(zone, compose("compositionstart"));
+    fire(zone, key("ArrowRight"));
+    expect(seen).toEqual(["Escape", "Escape"]);
+    editor.setKeyHook(null);
+  });
+
+  it("OH46 (M2) : insertText insère à la sélection en une étape, format en attente compris", () => {
+    const { events } = recorder();
+    const { zone, editor } = mount(() => events);
+    editor.insertText("π"); // fermée : rien
+    expect(editor.value()).toBe("");
+    editor.open(withText([plain("ab")]), IDENTITY);
+    caret(zone, 1);
+    editor.format({ type: "bold" });
+    editor.insertText("π");
+    expect(editor.value()).toBe("aπb");
+    expect(readText(zone)).toBe("aπb");
+    expect(editor.spans().find((s) => s.text === "π")?.attrs).toMatchObject({ bold: true });
+    expect(readSelection(zone)).toEqual({ start: 2, end: 2 });
+    fire(zone, key("z", { ctrlKey: true }));
+    expect(editor.value()).toBe("ab");
+    // Pendant une composition : rien.
+    fire(zone, compose("compositionstart"));
+    editor.insertText("∞");
+    expect(editor.value()).toBe("ab");
+  });
+
+  it("OH46 (M2) : onSession appelé à l'ouverture et à la fermeture", () => {
+    const { events } = recorder();
+    const { zone, editor } = mount(() => events);
+    const got: [boolean, boolean][] = [];
+    const off = editor.onSession((open) => got.push([open, open && document.activeElement === zone]));
+    expect(editor.isOpen()).toBe(false);
+    editor.open(session, IDENTITY);
+    expect(editor.isOpen()).toBe(true);
+    editor.close();
+    expect(editor.isOpen()).toBe(false);
+    // Ouverture : après le focus de la zone.
+    expect(got).toEqual([[true, true], [false, false]]);
+    off();
+    editor.open(session, IDENTITY);
+    expect(got).toHaveLength(2);
   });
 });

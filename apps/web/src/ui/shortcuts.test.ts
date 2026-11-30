@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { formatKey } from "../app/text-editor";
+import { isSymbolsKey } from "./math-symbols";
+import { calculatorKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
 import { CHANCE_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
@@ -24,6 +26,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
   "tool-trace-num": ["tool", "trace"],
+  superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
@@ -75,6 +78,9 @@ describe("shortcuts", () => {
       else if (by === "nav") expect(navKey({ ...press("→"), key: "ArrowRight", altKey: true }), s.id).toBe(value);
       else if (by === "ctrlHeld") expect(isCtrlKey({ key: "Control" }), s.id).toBe(true);
       else if (by === "tool") expect(toolKey(e), s.id).toBe(value);
+      else if (by === "script") expect(formatKey({ ...e, key: s.keys.includes("Maj") ? "+" : "=" }), s.id).toEqual({ type: "script", script: value });
+      else if (by === "symbols") expect(isSymbolsKey(e), s.id).toBe(true);
+      else if (by === "calculator") expect(calculatorKey(e), s.id).toBe(true);
       else if (by === "instrument") expect(instrumentKey(e), s.id).toBe(value);
       else if (by === "objectMenu") expect([objectMenuKey(e), e.key, e.shiftKey], s.id).toEqual([true, value, true]);
       // OH12 : touches lues par present.ts ou par le panneau de la classe (autre tâche) ; ici, la première touche de la ligne.
@@ -92,6 +98,12 @@ describe("shortcuts", () => {
         expect(keyAction(e) ?? objectKey(e) ?? fileCommandOf(e) ?? editAction(e), s.id).toBeNull();
       }
     }
+  });
+  it("OH46 : shortcutText(\"calculator\") = \"N\" ; ariaShortcut(\"subscript\") = \"Control+=\"", () => {
+    expect(shortcutText("calculator", false)).toBe("N");
+    expect(ariaShortcut("subscript", false)).toBe("Control+=");
+    expect(shortcutText("superscript", true)).toBe("⌘⇧=");
+    expect(shortcutText("math-symbols", false)).toBe("Ctrl+.");
   });
   it("shortcutText : Ctrl sous Linux, ⌘ sous macOS", () => {
     expect(shortcutText("file-open", false)).toBe("Ctrl+O");

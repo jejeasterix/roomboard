@@ -173,6 +173,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "set-square": { label: "Équerre" },
   protractor: { label: "Rapporteur" },
   compass: { label: "Compas" },
+  // OH46 (#21) : calculatrice, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
+  calculator: { label: "Calculatrice" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
   timer: { label: "Minuteur" },
   stopwatch: { label: "Chronomètre" },

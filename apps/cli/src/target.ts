@@ -24,6 +24,8 @@ export function headlessTarget(tab: CliTab, page: string, notices: string[], fra
     measure: () => measureOrFallback(null),
     textStyle: () => ({ color: DEFAULT_PEN_STYLE.color, size: DEFAULT_TEXT_SIZE }),
     run: (cmd) => view.run(cmd),
+    // OG92 : page neuve d'une feuille de classeur après `after` (format par défaut du document).
+    addPage: (after) => view.run({ type: "AddPage", after })?.pages[0] ?? null,
     insertFragment: async (bytes, at, index, name) => (await fragments.insertResource({ tab, page }, bytes, name, at, index)) === "inserted",
   };
 }

@@ -702,7 +702,7 @@ describe("outil Tableau — C7b (segments, barre)", () => {
 
   it("format et formatState : relayés pendant la saisie, null sinon ; composition : rien ; formatChanged republie (R5, R15)", () => {
     const s = setup();
-    const st: FormatState = { bold: true, italic: false, underline: false, size: 36, color: "default" };
+    const st: FormatState = { bold: true, italic: false, underline: false, size: 36, color: "default", script: null };
     s.host.state = st;
     expect(s.tool.formatState()).toBeNull();
     s.tool.format({ type: "bold" });
