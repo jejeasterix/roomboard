@@ -47,7 +47,7 @@ export interface HostTargets {
   confirm(message: string): Promise<boolean>;
   runFile(cmd: FileCommand): void;
   importFiles(files: readonly DroppedFile[], at?: Point | null): void;
-  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools"): void;
+  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web"): void;
   /** OH12 (O4) : lance la présentation ; absent (hôte partiel) : sans effet. */
   present?(): void;
   /** OH12 (O3) : choisit le Stylo et pose l'encre qui s'efface ; absent : sans effet. */
@@ -131,6 +131,9 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   calculator: (t) => t.calculator?.(),
   // OH47 (#30) : Géoplan.
   geoboard: (t) => t.geoboard?.(),
+  // OI69 : feuille « Page web » ; « Bloc de code » ouvre l'éditeur (T8, d'ici là sans effet).
+  "web-page": (t) => t.toggle("web"),
+  "code-block": () => undefined,
   // OH14 (#3) : le temps.
   timer: (t) => t.timeWindow?.("timer"),
   stopwatch: (t) => t.timeWindow?.("stopwatch"),

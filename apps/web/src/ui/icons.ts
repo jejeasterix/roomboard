@@ -339,6 +339,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   protractor: "protractor",
   compass: "drafting-compass",
   calculator: "calculator",
+  "web-page": "globe",
+  "code-block": "code-xml",
   geoboard: "grip-dots", // OH47 (#1) : `grip` de Lucide ; le nom `grip` du fichier est pris par la poignée du panneau (design-l3)
   timer: "hourglass",
   stopwatch: "timer",

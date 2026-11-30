@@ -68,6 +68,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
+import { WebPageSheet } from "./WebPageSheet";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
@@ -128,7 +129,7 @@ export interface AppProps {
   readonly calculator?: Calculator;
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools";
+type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web";
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -1254,6 +1255,9 @@ export function App(props: AppProps): JSX.Element {
             {imagePanelFor(ws.active().board, id())}
           </div>
         )}
+      </Show>
+      <Show when={panel() === "web"}>
+        <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
       </Show>
       <Show when={panel() === "backgrounds" ? props.backgrounds : undefined}>
         {(ui) => <BackgroundsWindow ui={ui()} host={ws} close={() => setPanel(null)} />}
