@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 2/20 tâches terminées
+Avancement : 3/20 tâches terminées
 Étage : 3 (vague 2) — depuis 2026-11-30 06:31
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -36,7 +36,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 |---|---|---|---|
 | T1 | terminée | 5cee87b4 | fabrique-pdf.test.ts 8 tests verts, 8 PDF |
 | T2 | terminée (T2b) | 5534f6dc | attente-pdf + ssim 14 tests verts rejoués ; SSIM avant sur les 9 PDF |
-| T3 | à faire | — | — |
+| T3 | terminée | 5bd0f95d | gradient.test.ts 8 tests verts rejoués |
 | T4 | à faire | — | — |
 | T5 | à faire | — | — |
 | T6 | à faire | — | — |
@@ -58,3 +58,6 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 ## Point de reprise
 - Tour 2 commencé 07:28 ; main fusionné (7e8fd6c8). Cause du blocage : 5 PDF image sans texte partaient en « scan » (D18 d'OG99, `pdf-editable.ts:127`) ; script corrigé (`attente-pdf.mjs`) et titre ajouté aux PDF du corpus (décision orchestrateur). Suite : T3.
 - Consignes communes des tâches : `~/.cache/tmp/oh68-consignes.md`. Base avant : `~/.cache/tmp/oh68-dist-avant`.
+
+## Constats d'architecture
+couplage · core · apps/web/src/core/gradient.ts:7 · `core/gradient.ts` importe `rgbOf`/`hexOf` de `platform/board-list.ts` (seul import core → platform ; sans cycle à l'exécution, board-list n'importe que des types de core)
