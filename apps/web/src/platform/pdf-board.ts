@@ -12,9 +12,11 @@ import { insidePoly } from "../instruments/model";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
 import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
-import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
+import { applyMatrix, composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
+import { clipPolygon, clipPolyline } from "./clip-convex";
+import { clipVerdict, cropPixels, cutPixels, imageCut, type ClipVerdict } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
-import { simplifyRing, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
+import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { findSteppedGradients, ringOf } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
 import { encodePng } from "./png-encode";
@@ -139,6 +141,47 @@ function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | n
     }
   }
 }
+
+/** Sommets d'un sous-chemin (x, y à plat, page) : rectangle en 4 coins, ellipse en 48 sommets. */
+function subVertices(sub: PdfSubpath): number[] {
+  const [x0, y0, x1, y1] = sub.points as [number, number, number, number];
+  if (sub.kind === "rect") return [x0, y0, x1, y0, x1, y1, x0, y1];
+  if (sub.kind === "ellipse") {
+    const cx = (x0 + x1) / 2,
+      cy = (y0 + y1) / 2,
+      rx = Math.abs(x1 - x0) / 2,
+      ry = Math.abs(y1 - y0) / 2;
+    return Array.from({ length: 48 }, (_, i) => [cx + rx * Math.cos((Math.PI * i) / 24), cy + ry * Math.sin((Math.PI * i) / 24)]).flat();
+  }
+  return [...sub.points];
+}
+const polySub = (points: number[], closed: boolean, line = false): PdfSubpath => {
+  const xs = points.filter((_, i) => i % 2 === 0),
+    ys = points.filter((_, i) => i % 2 === 1);
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  return { kind: line && points.length === 4 ? "line" : "poly", points, closed, box: [x, y, Math.max(...xs) - x, Math.max(...ys) - y] };
+};
+/** OH68 T15 (D15) : chemin sous un détourage convexe, coupé et resté modifiable — surfaces par `clipPolygon` (rectangle,
+ *  ellipse : leurs sommets, polygone ensuite, dégradé gardé), contours par `clipPolyline` ; anneau vide : rien. */
+function cutObjects(q: PdfPath, ring: readonly number[], fill: string | null, stroke: string | null, width: number, s: number, gradient: Gradient | null): BoardObject[] {
+  const out: BoardObject[] = [];
+  if (ring.length < 6) return out;
+  for (const sub of q.subpaths) {
+    const pts = subVertices(sub);
+    if (fill !== null && pts.length >= 6) {
+      const cut = clipPolygon(pts, ring);
+      if (cut.length >= 6) out.push(...subpathObjects(polySub(cut, true), fill, null, width, s, null, gradient));
+    }
+    if (stroke !== null && pts.length >= 4) {
+      const line = sub.closed && sub.kind !== "line" ? [...pts, pts[0]!, pts[1]!] : pts;
+      for (const piece of clipPolyline(line, ring)) out.push(...subpathObjects(polySub(piece, false, sub.kind === "line"), null, stroke, width, s, null));
+    }
+  }
+  return out;
+}
+/** Coins de l'image dans la page (pixels → page, `im.matrix`). */
+const imageCorners = (im: PdfImage): number[] => [applyMatrix(im.matrix, 0, 0), applyMatrix(im.matrix, im.pxw, 0), applyMatrix(im.matrix, im.pxw, im.pxh), applyMatrix(im.matrix, 0, im.pxh)].flat();
 
 interface Look {
   readonly font: string | null;
@@ -367,7 +410,11 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
       if (full !== "#ffffff") background = full;
       continue;
     }
-    const objs = q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null, gb));
+    // OH68 T15 (D15, coupe 2 de D34) : convexe → coupé ; non convexe, zone → inchangé (T17). Dégradé `sh` déjà au détourage.
+    const top = q.clip?.at(-1);
+    const own = top !== undefined && p.clipPaths[top]?.subpaths === q.subpaths;
+    const v: ClipVerdict = q.clip === undefined || q.clip.length === 0 || own ? { kind: "none" } : clipVerdict(q.clip.map((k) => p.clipPaths[k]!), q.subpaths.flatMap(subVertices));
+    const objs = v.kind === "convex" ? cutObjects(q, v.ring, q.fill, stroke, width, s, gb) : q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null, gb));
     if (objs.length === 1) drawn.push({ order: q.order, o: objs[0]! });
     else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
   }
@@ -377,6 +424,23 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const files = new Map<string, string>();
   const pixels: PdfBoardPixels[] = [];
   for (const im of p.images) {
+    // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
+    // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
+    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(im.clip.map((k) => p.clipPaths[k]!), imageCorners(im));
+    if (v?.kind === "convex" && v.ring.length < 6) continue;
+    const cut = v === null ? null : imageCut(v, im);
+    if (cut !== null) {
+      const path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}-d${im.order}.png`;
+      if (cut.crop !== undefined) {
+        const [cx, cy, cw, ch] = cut.crop;
+        pixels.push({ path, ...cropPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, cut.crop) });
+        drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1, 0, 0, 1, cx, cy])), x: 0, y: 0, w: cw, h: ch, path } });
+      } else {
+        pixels.push({ path, ...cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, cut.clip ?? [], v?.kind === "rings" ? v.evenOdd : false) });
+        drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], im.matrix), x: 0, y: 0, w: im.pxw, h: im.pxh, path } });
+      }
+      continue;
+    }
     let path = files.get(im.key);
     if (path === undefined) {
       path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}.png`;
