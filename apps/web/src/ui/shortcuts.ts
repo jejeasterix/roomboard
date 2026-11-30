@@ -206,6 +206,7 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "base-ten", label: "Blocs de base dix", touch: "Onglet Maths, « Blocs de base dix » : « Unité », « Dizaine » ou « Centaine », puis toucher la page à chaque bloc", keys: "− et + changent le bloc ; Entrée pose au centre de la vue" },
   { id: "base-ten-break", label: "Casser, Faire une dizaine", touch: "Sélection : une dizaine ou une centaine, « Casser » ; dix unités ou dix dizaines, « Faire une dizaine » ou « Faire une centaine »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "money", label: "Monnaie", touch: "Onglet Maths, « Monnaie » : − et + jusqu'à la pièce ou au billet, puis toucher la page ; billets marqués « pour jouer »", keys: "− et + changent la valeur ; Entrée pose au centre de la vue" },
+  { id: "maths-stock", label: "Réserve à copier", touch: "Choisir un bloc ou une pièce, puis « Glisser une copie » dans le panneau d'options : chaque glisser en pose une copie", keys: "Tab jusqu'au panneau, « Glisser une copie », Espace" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de
