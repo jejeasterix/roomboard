@@ -4,7 +4,7 @@
  * mot de passe d'ouverture (`isPasswordError`) ou dictionnaire d'infos portant `EncryptFilterName` → `PdfEncryptedError`.
  * Une tuile est rendue dans une toile de sa taille, viewport décalé de (-x, -y), puis rendue en bitmap.
  */
-import type { PdfEngine, PdfFile, TileBitmap, TileRect } from "../engine/render/pdf-port";
+import type { PdfEngine, PdfFile, PdfOpsFilter, TileBitmap, TileRect } from "../engine/render/pdf-port";
 
 export const PDF_ENCRYPTED_MESSAGE = "PDF chiffré, non pris en charge";
 export const PDF_CLOSED_MESSAGE = "PDF fermé";
@@ -27,7 +27,8 @@ export interface PdfjsRenderTask {
 }
 export interface PdfjsPage {
   getViewport(p: { scale: number; offsetX?: number; offsetY?: number }): PdfjsViewport;
-  render(p: { canvas: HTMLCanvasElement; viewport: PdfjsViewport }): PdfjsRenderTask;
+  /** `operationsFilter`, `background` (OH68, D18) : seulement pour le rendu d'une zone. */
+  render(p: { canvas: HTMLCanvasElement; viewport: PdfjsViewport; operationsFilter?: PdfOpsFilter; background?: string }): PdfjsRenderTask;
 }
 export interface PdfjsDocument {
   readonly numPages: number;
@@ -92,7 +93,7 @@ function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
       const v = (await page(i)).getViewport({ scale: 1 });
       return { w: v.width, h: v.height };
     },
-    async renderTile(i, scale, tile: TileRect, signal) {
+    async renderTile(i, scale, tile: TileRect, signal, filter?: PdfOpsFilter) {
       if (destroyed) throw new Error(PDF_CLOSED_MESSAGE);
       signal.throwIfAborted();
       const p = await page(i);
@@ -100,7 +101,7 @@ function fileOf(doc: PdfjsDocument, dom: PdfDom): PdfFile {
       const viewport = p.getViewport({ scale, offsetX: -tile.x, offsetY: -tile.y });
       const c = dom.tile(tile.w, tile.h);
       try {
-        const task = p.render({ canvas: c.canvas, viewport });
+        const task = p.render({ canvas: c.canvas, viewport, ...(filter ? { operationsFilter: filter, background: "rgba(0,0,0,0)" } : {}) });
         const abort = (): void => task.cancel();
         signal.addEventListener("abort", abort, { once: true });
         try {
