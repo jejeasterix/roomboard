@@ -216,9 +216,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pages-count { margin-inline: 0; padding: 0 var(--rb-pad); color: var(--rf-navy-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Barre latérale (personnalisation-1a, T10) : la barre `pages` en îlot, colonne d'actions, mode, miniatures, taille ;
    cibles de 44 px au moins (--rb-btn-s), valeurs entières, aucun 48 px littéral. Repliée : seul l'en-tête reste visible ;
-   le reste est `hidden`, dans le DOM. Miniature : numéro à gauche, image sur toute la largeur utile de la ligne, l'image ne compte pas dans la largeur du panneau (contain: inline-size : sinon le tampon grandit avec la mesure, le panneau avec le tampon…), la liste ayant --rb-thumb (posé en ligne par la barre) pour largeur minimale,
+   le reste est `hidden`, dans le DOM. Miniature : numéro à gauche, image sur toute la largeur utile de la ligne, l'image ne compte pas dans la largeur du panneau (contain: inline-size : sinon le tampon grandit avec la mesure, le panneau avec le tampon…), --rb-thumb (posé en ligne par la barre) plafonnant la miniature ; la largeur de la barre ne dépend plus d'elle (OI60),
    anneau violet 600 sur la page montrée ; touch-action: none pour que le doigt déplace la miniature au lieu de défiler. */
-.rb-side { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--rb-gap); min-block-size: 0; }
+.rb-side { --rb-side-w: 216px; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--rb-gap); min-block-size: 0; }
 .rb-island > .rb-side { overflow-x: hidden; overflow-y: auto; }
 .rb-side [hidden] { display: none; }
 .rb-side-tabs { display: flex; gap: 4px; }
@@ -228,8 +228,21 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-label { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rf-text-muted-aa); }
 .rb-side .rb-radios[data-look="segment"] .rb-radio { min-block-size: var(--rb-btn-s); padding: 0 var(--rf-space-sm); gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
 /* OH72 : quatre modes de page (« Écran 4:3 ») : deux rangées de deux, la barre garde sa largeur ; hauteur des autres segments. */
-.rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: 1fr 1fr; }
-.rb-pages-list { --rb-thumb: 220px; min-inline-size: calc(var(--rb-thumb) + 40px); display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
+.rb-side [data-side-mode] .rb-radios[data-look="segment"] { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.rb-side .rb-radios[data-edit="page-thumb"][data-look="segment"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.rb-side .rb-radios[data-look="segment"] .rb-radio { min-inline-size: var(--rb-btn-s); }
+/* OI60 : largeur de la barre (contenu) réglée par la poignée, posée en ligne (--rb-side-w) ; repliée, la bande garde sa taille. */
+.rb-island > .rb-side { inline-size: var(--rb-side-w); box-sizing: border-box; }
+.rb-island > .rb-side[data-folded="1"] { inline-size: auto; }
+/* Poignée de largeur : zone de prise de 28 px : les 4 px de marge de l'îlot plus 24 px vers l'extérieur, aucun contenu de la barre recouvert, trait fin au centre (gris 500 des poignées, violet au survol et pendant la saisie). */
+.rb-side-grip { position: absolute; z-index: 1; inset-block: 0; inline-size: 28px; display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rb-island[data-anchor="side-start"] .rb-side-grip { inset-inline-end: -24px; }
+.rb-island[data-anchor="side-end"] .rb-side-grip { inset-inline-start: -24px; }
+.rb-side-grip::before { content: ""; inline-size: 2px; block-size: var(--rb-btn-s); border-radius: 999px; background: var(--rf-gray-500); opacity: 0.6; transition: background-color 120ms ease, opacity 120ms ease; }
+.rb-side-grip:hover::before, .rb-side-grip:active::before { background: var(--rf-violet-600); opacity: 1; }
+.rb-side-grip:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .rb-side-grip::before { transition: none; } }
+.rb-pages-list { --rb-thumb: 220px; min-inline-size: 0; display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--rb-gap); min-block-size: 0; padding: 2px; overflow-x: hidden; overflow-y: auto; }
 .rb-side .rb-page-thumb { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 4px; flex: none; min-block-size: var(--rb-btn-s); padding: 4px; border-radius: var(--rf-radius-lg); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-side .rb-page-thumb[aria-current="page"] { box-shadow: inset 0 0 0 2px var(--rf-violet-600); }
 .rb-side .rb-page-thumb:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }

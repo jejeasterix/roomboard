@@ -60,6 +60,7 @@ grep -q "scripts/essais/design-l4-navigateur.mjs" scripts/verifier.sh || ko "des
 # design L3 : ligne à part, comme design L4.
 grep -q "scripts/essais/design-l3-navigateur.mjs" scripts/verifier.sh || ko "design-l3-navigateur absent de verifier.sh"
 grep -q "scripts/essais/personnalisation-1a-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-1a-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oi60-barre-pages-navigateur.mjs" scripts/verifier.sh || ko "oi60-barre-pages-navigateur absent de verifier.sh"
 grep -q "scripts/essais/personnalisation-3-tableau-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-3-tableau-navigateur absent de verifier.sh"
 grep -q "scripts/essais/personnalisation-3-suite-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-3-suite-navigateur absent de verifier.sh"
 # OG24 (page portrait en pleine largeur, ascenseur) : ligne à part, comme personnalisation 1a.
