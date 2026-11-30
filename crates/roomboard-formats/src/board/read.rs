@@ -1010,21 +1010,15 @@ fn hatch_color(p: &Node) -> Option<Rgb> {
     let style: u32 = p.attr("st_hbstyle")?.trim().parse().ok()?;
     let ink = color_of(p.attr("st_hbfgcolor")?)?;
     let paper = color_of(p.attr("st_hbbkcolor")?)?;
-    let cover = match style {
-        6 => 0.05,
-        7 => 0.10,
-        8 => 0.20,
-        9 => 0.25,
-        10 => 0.30,
-        11 => 0.40,
-        12 => 0.50,
-        13 => 0.60,
-        14 => 0.70,
-        15 => 0.75,
-        16 => 0.80,
-        17 => 0.90,
-        _ => 0.25,
-    };
+    // Styles 6 à 17 : 5 à 90 % d'encre ; autres : 25 %.
+    const COVER: [f32; 12] = [
+        0.05, 0.10, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.90,
+    ];
+    let cover = style
+        .checked_sub(6)
+        .and_then(|i| COVER.get(i as usize))
+        .copied()
+        .unwrap_or(0.25);
     let mix =
         |i: usize| (f32::from(ink[i]) * cover + f32::from(paper[i]) * (1.0 - cover)).round() as u8;
     Some([mix(0), mix(1), mix(2)])
@@ -1750,8 +1744,7 @@ impl<'a> State<'a> {
         first_child: bool,
         bg: &mut Option<Rgb>,
     ) -> Got {
-        // OI79 : `fill-opacity` nul : rien à remplir, dégradé ou non (comme `paint`).
-        let shader = self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some());
+        let shader = self.painted_gradient(c);
         let full = full_page(n);
         if self.dialect == Dialect::Notebook && full && shader.is_none() {
             if bg.is_none() {
@@ -1830,6 +1823,12 @@ impl<'a> State<'a> {
         self.gradients.get(id).copied()
     }
 
+    /// OI79 : dégradé cité qui remplit vraiment (`fill-opacity` nul : rien à remplir, dégradé ou non). Pas dans
+    /// `gradient_ref` : l'aiguillage du `rect` s'en sert pour séparer dégradé et motif.
+    fn painted_gradient(&self, c: &Ctx) -> Option<&'a Node> {
+        self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some())
+    }
+
     /// OI74 : remplissage d'une forme SMART de boîte `bbox` (calculée seulement s'il y a un dégradé) : dégradé cité et
     /// lu, sa première couleur en repli ; dégradé illisible : avis et couleur du premier arrêt (aucune s'il est illisible),
     /// jamais le noir de `fill_of` ; sinon `fill_of`. Le `rect` garde le repli d'OI63 (avis « fond à motif », rien posé) :
@@ -1839,8 +1838,7 @@ impl<'a> State<'a> {
         c: &Ctx,
         bbox: impl FnOnce() -> Option<(f32, f32, f32, f32)>,
     ) -> (Option<Rgb>, Option<Gradient>) {
-        // `fill-opacity` nul : rien à remplir, dégradé ou non.
-        let Some(shader) = self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some()) else {
+        let Some(shader) = self.painted_gradient(c) else {
             return (fill_of(&c.style), None);
         };
         match bbox().and_then(|b| gradient_of(shader, &c.m, b)) {
