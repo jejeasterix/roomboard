@@ -65,6 +65,22 @@ describe("sourcesDePage (OI77, D8)", () => {
   });
 });
 
+describe("sourcesDePage : échec en cours de route (OI77)", () => {
+  it("une construction qui lève ferme les sources déjà construites, puis relance l'erreur", async () => {
+    const fermer = vi.fn();
+    const ok = (): SourceLue => ({ image: { width: 1, height: 1, close: fermer } as unknown as SourceLue["image"], page: "p1", matrix: [1, 0, 0, 1, 0, 0], largeurLue: 1, hauteurLue: 1, displayW: 1, displayH: 1 });
+    const d = base({
+      imageIds: ["a", "b", "c"],
+      chargerImage: async (id) => {
+        if (id === "c") throw new Error("boum");
+        return ok();
+      },
+    });
+    await expect(sourcesDePage(d)).rejects.toThrow("boum");
+    expect(fermer).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("lancerLecture (OI77, D11 : image seule, sinon la page)", () => {
   const reco = () => ({ reconnaitreImage: vi.fn(async () => undefined), reconnaitreSources: vi.fn(async () => undefined) });
   it("une image sélectionnée seule : lue seule, la page n'est pas préparée", async () => {

@@ -91,4 +91,17 @@ describe("lireTexte", () => {
     opts.errorHandler!("langue introuvable");
     await expect(p).rejects.toThrow("langue introuvable");
   });
+
+  it("errorHandler puis createWorker qui se règle dans la foulée : le Worker est quand même terminé", async () => {
+    let creeEnfin!: (w: unknown) => void;
+    creer.mockImplementation(() => new Promise((ok) => { creeEnfin = ok; }));
+    const p = lireTexte(new Blob(["x"]), "fra", { onProgress: () => undefined, signal: new AbortController().signal });
+    p.catch(() => undefined);
+    await vi.waitFor(() => expect(creer).toHaveBeenCalled());
+    const terminate = vi.fn(async () => undefined);
+    (creer.mock.calls[0]![2] as { errorHandler: (e: unknown) => void }).errorHandler("boum");
+    creeEnfin({ recognize: vi.fn(), terminate }); // dans le même tour : avant que le `finally` ne passe
+    await expect(p).rejects.toThrow("boum");
+    await vi.waitFor(() => expect(terminate).toHaveBeenCalledTimes(1));
+  });
 });

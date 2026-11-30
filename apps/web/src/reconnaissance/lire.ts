@@ -58,10 +58,11 @@ export async function lireTexte(image: Source, langue: CodeLangue, { onProgress,
         if (m.status === "recognizing text") onProgress(m.progress);
       },
     });
-    // Créé après l'abandon (annulation, échec) : terminé dès qu'il existe.
-    creation.then((w) => { if (termine) void w.terminate(); }, () => undefined);
-    worker = await Promise.race([creation, echec]);
-    const { data } = await Promise.race([worker.recognize(entree, {}, { blocks: true }), echec]);
+    // Retenu dès qu'il existe, même si l'abandon (annulation, échec) a déjà gagné la course : `arreter` le termine, ou
+    // lui-même s'il est créé après.
+    creation.then((w) => { if (termine) void w.terminate(); else worker = w; }, () => undefined);
+    const w = await Promise.race([creation, echec]);
+    const { data } = await Promise.race([w.recognize(entree, {}, { blocks: true }), echec]);
     return (data.blocks ?? [])
       .flatMap((b) => b.paragraphs)
       .flatMap((p) => p.lines)

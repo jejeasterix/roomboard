@@ -196,7 +196,6 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await shot("blocs-poses.png");
   const saved1 = await saveDoc("s1.roomboard");
   const txt1 = textsOf(saved1.bytes);
-  if (process.env.OI77_DEBUG) console.log([...zipEntries(saved1.bytes).keys()].join(","), txt1.length, JSON.stringify(txt1.match(/"(text|content|runs)"[^]{0,300}/)?.[0] ?? txt1.slice(0, 400)));
   check(txt1.includes("Besançon") && txt1.includes("Hélène"), "S1 : les blocs contiennent « Besançon » et « Hélène »");
   check(txt1.includes("Zola") || txt1.includes("Émile"), "S1 : et « Émile Zola »");
   await page.keyboard.press("ControlOrMeta+z");
@@ -296,15 +295,8 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await dropFile(page, "#stage", "unie.png", solidPng(600, 400, [250, 250, 250]), "image/png", [300, 300]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n, nUni + 1, { timeout: 30000 });
   await settle(8);
-  if (process.env.OI77_DEBUG) await page.screenshot({ path: "/tmp/oi77-s8.png" });
   await selectAt(350, 340);
-  if (process.env.OI77_DEBUG) console.log("S8 avant", await attr("data-selection"), await attr("data-bounds"), nUni);
   await page.keyboard.press("Alt+Shift+KeyL");
-  if (process.env.OI77_DEBUG) {
-    await island().waitFor({ state: "visible", timeout: 15000 }).catch(() => console.log("S8 : pas d'îlot"));
-    await island().waitFor({ state: "detached", timeout: LECTURE_MS });
-    console.log("S8 après", JSON.stringify(await toastTexts(page)), await elements(), await attr("data-selection"));
-  }
   await page.waitForFunction((f) => window.__bulles.slice(f).some((b) => b.includes("Aucun texte trouvé.")), from, { timeout: LECTURE_MS });
   check(true, "S8 : image sans texte : « Aucun texte trouvé. »");
   await settle(6);

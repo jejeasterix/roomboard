@@ -2,7 +2,7 @@
 // côté, ou fond image) puis chacune de ses images. Pur : rendu, décodage et chargement des images sont injectés.
 import type { BackdropView } from "../core/api";
 import { PDF_PAGE_KIND } from "../core/api";
-import type { Reconnaissance, SourceLue } from "./reconnaitre-texte";
+import { fermerSources, type Reconnaissance, type SourceLue } from "./reconnaitre-texte";
 
 const ECHELLE_PDF = 2;
 const COTE_MAX = 4000;
@@ -60,11 +60,16 @@ async function sourceFond(d: DepsPageLue): Promise<SourceLue | null> {
 /** Fond puis images de la page ; tableau vide : rien à lire. */
 export async function sourcesDePage(d: DepsPageLue): Promise<SourceLue[]> {
   const out: SourceLue[] = [];
-  const fond = await sourceFond(d);
-  if (fond !== null) out.push(fond);
-  for (const id of d.imageIds) {
-    const s = await d.chargerImage(id);
-    if (s !== null) out.push(s);
+  try {
+    const fond = await sourceFond(d);
+    if (fond !== null) out.push(fond);
+    for (const id of d.imageIds) {
+      const s = await d.chargerImage(id);
+      if (s !== null) out.push(s);
+    }
+  } catch (e) {
+    fermerSources(out);
+    throw e;
   }
   return out;
 }

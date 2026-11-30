@@ -8,6 +8,11 @@ import { lignesVersCommandes, type CommandeTexte, type LigneLue, type Pose } fro
 /** Image prête à lire et sa pose : `Pose` sans la couleur, que le contrôleur lit dans le style de texte courant. */
 export type SourceLue = Omit<Pose, "couleur"> & { readonly image: ImageBitmap | HTMLCanvasElement | Blob };
 
+/** Ferme les bitmaps des sources (les canevas et blobs n'ont rien à fermer). */
+export function fermerSources(sources: readonly SourceLue[]): void {
+  for (const s of sources) (s.image as { close?: () => void }).close?.();
+}
+
 export interface EtatLecture {
   readonly enCours: boolean;
   /** 0 à 100. */
@@ -88,7 +93,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       if (!ctl.signal.aborted && !estAnnulation(e)) deps.say(ECHEC_LECTURE);
     } finally {
       // Les sources appartiennent à la lecture : bitmaps fermées, quelle que soit l'issue.
-      for (const s of sources ?? []) (s.image as { close?: () => void }).close?.();
+      fermerSources(sources ?? []);
       courant = null;
       set({ enCours: false, pourcent: 0 });
     }
