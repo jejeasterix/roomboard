@@ -20,14 +20,19 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("laser") },
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
+  // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil ; deuxième rangée de la planche (3 colonnes),
+  // juste après Présenter. OH15 (le hasard) reste en fin, troisième rangée (fusion OH14 × OH15).
+  { item: action("timer") },
+  { item: action("stopwatch") },
+  { item: action("clock") },
+  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
+  { item: action("dice") },
+  { item: action("name-draw") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },
   { item: action("protractor"), tab: "maths" },
   { item: action("compass"), tab: "maths" },
-  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
-  { item: action("dice") },
-  { item: action("name-draw") },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

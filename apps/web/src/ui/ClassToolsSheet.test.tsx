@@ -13,9 +13,9 @@ function setup() {
 }
 afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
-  it("cinq vignettes (OH15 : Dés, Tirage au sort), libellés et sous-texte, focus sur la première", () => {
+  it("huit vignettes (OH14 : le temps ; OH15 : Dés, Tirage au sort), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "dice", "name-draw"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "dice", "name-draw"]);
     expect(tiles[1]!.textContent).toContain("Stylo éphémère");
     expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[4]);
+    expect(document.activeElement).toBe(tiles[7]);
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
@@ -72,11 +72,11 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
     return { host, close, onTab, tabs, tiles };
   }
-  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, cinq vignettes (OH15)", () => {
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, huit vignettes (OH14, OH15)", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(5);
+    expect(tiles()).toHaveLength(8);
   });
   it("OH45 : toucher « Maths » : quatre vignettes Règle, Équerre, Rapporteur, Compas ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
