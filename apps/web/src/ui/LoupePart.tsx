@@ -148,7 +148,15 @@ export function LoupePart(p: CoverPartProps): JSX.Element {
             style={{ left: px(loupeHandle(l())[0]), top: px(loupeHandle(l())[1]) }}
             ref={(el) => el.addEventListener("pointerdown", (ev) => onDown(ev, "size"))}
           />
-          <div class="rb-cover-loupe-close rb-cover-ctl" data-cover-ctl style={{ left: px(l().x + l().r * Math.SQRT1_2 - 24), top: px(l().y - l().r * Math.SQRT1_2 - 24) }}>
+          <div
+            class="rb-cover-loupe-zoom"
+            data-cover-loupe-zoom
+            aria-hidden="true"
+            style={{ left: px(l().x - l().r * Math.SQRT1_2), top: px(l().y + l().r * Math.SQRT1_2) }}
+          >
+            {`×${l().zoom}`}
+          </div>
+          <div class="rb-cover-loupe-close rb-bar rb-cover-ctl" data-cover-ctl style={{ left: px(l().x + l().r * Math.SQRT1_2 - 28), top: px(l().y - l().r * Math.SQRT1_2 - 28) }}>
             <IconButton
               icon="close"
               label="Fermer"
