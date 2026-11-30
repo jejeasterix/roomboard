@@ -12,6 +12,9 @@ import { deflateSync, inflateRawSync } from "node:zlib";
 
 export const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 export const DIST = join(ROOT, "apps", "web", "dist");
+/** Alerte de marge du module Wasm principal sous le plafond de 1,5 Mio de `scripts/verifier.sh` (32 Ko, décision du canal
+ *  RoomBoard du 30/11, OH13 ; voir `docs/essais/taille-wasm.md`). Les plafonds de `verifier.sh` ne dépendent pas d'elle. */
+export const MARGE_MIN_PRINCIPAL = 32768;
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
