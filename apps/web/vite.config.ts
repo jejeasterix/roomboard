@@ -68,6 +68,7 @@ function reconnaissanceAssets(): Plugin {
           next();
           return;
         }
+        res.setHeader("Content-Type", rel.endsWith(".js") ? "application/javascript" : "application/gzip");
         res.end(readFileSync(src));
       });
     },
