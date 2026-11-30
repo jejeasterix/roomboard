@@ -1,7 +1,8 @@
 /**
  * Miniatures de page à la demande (DA7) : une URL d'objet par page, gardée pour sa version (montée par `invalidate`) et
  * sa largeur ; un seul rendu à la fois (file), la même demande en cours partagée. `invalidate` reçoit les pages d'un
- * `Change` (`Change.pages` et les pages de `Change.ids`) ; `dispose` révoque tout.
+ * `Change` (`Change.pages` et les pages de `Change.ids`) ; `dispose` révoque tout. OI86 : `invalidate` et `dispose`
+ * annulent le rendu en cours de la page (`signal` passé à `render`), qui recommence à la version courante.
  */
 export interface PageThumbs {
   /** `form` : ce qui change le cadre de la page (son mode) ; une valeur autre que la précédente refait la miniature. */
@@ -30,13 +31,15 @@ async function blobOf(img: ImageBitmap | Blob): Promise<Blob | null> {
   return c.convertToBlob({ type: "image/png" });
 }
 
-export function createPageThumbs(render: (pageId: string, width: number) => Promise<ImageBitmap | Blob | null>): PageThumbs {
+export function createPageThumbs(render: (pageId: string, width: number, signal: AbortSignal) => Promise<ImageBitmap | Blob | null>): PageThumbs {
   const versions = new Map<string, number>();
   const kept = new Map<string, Kept>();
   const forms = new Map<string, string>();
   const pending = new Map<string, Promise<string | null>>();
   let queue: Promise<unknown> = Promise.resolve();
   let disposed = false;
+  /** OI86 : rendu en cours, au plus un (la file), et sa page. */
+  let current: { readonly page: string; readonly ctrl: AbortController } | null = null;
   const versionOf = (page: string): number => versions.get(page) ?? 0;
   /** URL remplacées, révoquées après `REVOKE_GRACE_MS` : une image encore en chargement ne doit pas perdre sa source (ERR_FILE_NOT_FOUND). */
   const dying = new Map<string, ReturnType<typeof setTimeout>>();
@@ -58,11 +61,15 @@ export function createPageThumbs(render: (pageId: string, width: number) => Prom
       const k = kept.get(page);
       if (k && k.version === version && k.width === width) return k.url;
       let blob: Blob | null = null;
+      const ctrl = new AbortController();
+      current = { page, ctrl };
       try {
-        const img = await render(page, width);
+        const img = await render(page, width, ctrl.signal);
         blob = img === null ? null : await blobOf(img);
       } catch {
         return null;
+      } finally {
+        current = null;
       }
       if (disposed) return null;
       if (versionOf(page) !== version) continue;
@@ -97,6 +104,7 @@ export function createPageThumbs(render: (pageId: string, width: number) => Prom
     for (const page of pages) {
       versions.set(page, versionOf(page) + 1);
       forget(page);
+      if (current?.page === page) current.ctrl.abort();
     }
   }
 
@@ -105,6 +113,7 @@ export function createPageThumbs(render: (pageId: string, width: number) => Prom
     invalidate,
     dispose() {
       disposed = true;
+      current?.ctrl.abort();
       for (const page of [...kept.keys()]) forget(page);
       for (const [url, t] of dying) {
         clearTimeout(t);

@@ -629,6 +629,17 @@ describe("OH47 touche F", () => {
   });
 });
 
+describe("OH48 touche X", () => {
+  it("OH48 toolKey : X (et x) → times-table, seule ; M et B restent libres", () => {
+    expect(toolKey(k("X"))).toBe("times-table");
+    expect(toolKey(k("x"))).toBe("times-table");
+    expect(toolKey(k("x", { ctrlKey: true }))).toBeNull();
+    expect(toolKey(k("x", { shiftKey: true }))).toBeNull();
+    expect(toolKey(k("m"))).toBeNull();
+    expect(toolKey(k("b"))).toBeNull();
+  });
+});
+
 describe("coverKey (OH13, #20, #21)", () => {
   const kk = (o: Partial<KeyLike>): KeyLike => ({ key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
   it("OH13 Alt+R, Alt+P, Alt+L lus par code (⌥ donne un signe sous macOS)", () => {

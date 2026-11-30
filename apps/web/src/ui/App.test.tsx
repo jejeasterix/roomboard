@@ -1650,7 +1650,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(container.querySelector('.rb-pages-list [data-page="2"]')!.getAttribute("aria-current")).toBe("page");
     click(container.querySelector('[data-edit="page-mode"] [data-choice="portrait"]'));
     expect(tab.engine["setPageMode"]).toHaveBeenCalledWith("portrait");
-    await vi.waitFor(() => expect(workspace.pageThumb).toHaveBeenCalledWith(tab.session, "p2", expect.any(Number)));
+    await vi.waitFor(() => expect(workspace.pageThumb).toHaveBeenCalledWith(tab.session, "p2", expect.any(Number), expect.any(AbortSignal)));
     container.querySelector<HTMLElement>('.rb-pages-list [data-page="3"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     expect(tab.engine["showPage"]).toHaveBeenCalledWith("p3");
     expect(tab.engine["removePage"]).toHaveBeenCalled();

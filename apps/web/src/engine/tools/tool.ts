@@ -60,11 +60,15 @@ export interface ToolContext {
   reflect?(ids: readonly string[], axis: MirrorAxis): boolean;
   /** OH47 (#11) : centre de la vue montrée, unités de page ; absent (faux des tests) : l'outil se replie sur `CURSOR_HOME_PX`. */
   viewCenter?(): readonly [number, number];
+  /** OH48 (#17) : largeur de la vue montrée, unités de page ; absent : sans borne. */
+  viewWidth?(): number;
   /** OH47 (#24, #25, #27, DA-3) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape ; `keep` :
    *  pose une copie tournée et laisse l'original. Faux si rien n'est écrit ; absent : sans effet. */
   rotateAbout?(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean;
   /** OH47 (#27) : interrupteur « Garder la figure de départ » ; absent : éteint. */
   keepOriginal?(): boolean;
+  /** OH48 (#9) : la Sélection choisit `ids` (tout le groupe posé) ; absent : sans effet. */
+  selectPosed?(ids: readonly string[]): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -140,6 +144,12 @@ export interface TableTool extends GestureTool {
   prune(): void;
   /** Tab, Maj+Tab, flèches au bord (DAC3) ; vrai si la touche est prise. */
   navigate(move: NavMove): boolean;
+  /** OH48 (#15, DA-4) : saisie fermée et case active : flèches de case en case, Espace ouvre ou referme la case ombrée
+   *  active ; vrai si la touche est prise (Espace sur une case non ombrée : faux, la vue se déplace). */
+  key?(e: KeyLike): boolean;
+  /** OH48 (#15) : la première case ombrée du tableau `id` (sinon la première) devient active, saisie fermée ; faux si
+   *  `id` n'est pas un tableau. */
+  activate?(id: string): boolean;
   compositionStart(): void;
   compositionEnd(): void;
   requestCommit(): void;
@@ -177,6 +187,14 @@ export interface PointTool extends GestureTool {
 export interface PolygonTool extends GestureTool {
   /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
   key(e: KeyLike): boolean;
+}
+
+/** OH48 (DA-1) : outil Maths, un pour les cinq sortes du lot C. Le moteur lui donne ses touches avant l'espace de
+ *  déplacement ; `aim` reçoit la sélection lue au choix de l'outil (#30). */
+export interface MathsTool extends GestureTool {
+  /** Entrée (pose ou arrêt), flèches (curseur), Espace (si la sorte le veut), B (bond), Échap ; vrai si prise. */
+  key(e: KeyLike): boolean;
+  aim(ids: readonly string[]): void;
 }
 
 export const NO_LIVE: LivePart = { strokes: [], erasers: [], hidden: new Set<string>() };
