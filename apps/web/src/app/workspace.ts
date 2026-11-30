@@ -9,6 +9,7 @@
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
 import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
+import { carriedIds } from "../engine/frames";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { NOTHING_TO_SEND_MESSAGE, type AnnotationControl, type CapturedImage, type SendRequest, type SendResult, type SendTarget } from "../platform/annotation-port";
 import type { ContainerCodec } from "../platform/container";
@@ -878,7 +879,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     hasSelection: () => ws.active().board.engine.state().selection.length > 0,
     copySelection(cut) {
       const tab = ws.active();
-      const ids = [...tab.board.engine.state().selection];
+      // OI68 (D8) : couper un cadre retire aussi ses membres (ce que `encodeSelection` emporte).
+      const { page, selection } = tab.board.engine.state();
+      const ids = carriedIds(tab.board.doc, page, selection);
       const bytes = fragments.encodeSelection(tab).then((b) => {
         if (b === null) throw new Error("sélection vide");
         return b;

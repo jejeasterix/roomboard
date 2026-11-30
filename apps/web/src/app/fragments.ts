@@ -14,6 +14,7 @@ import type { Change, Command, CoreDocument, CoreFactory } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { LINKED_COPY_MESSAGE, MissingAssetError, type ContainerIO, type ReadResult } from "./container-io";
 import type { TabSession } from "./workspace";
+import { carriedIds } from "../engine/frames";
 
 export const SELECTION_NAME = "Sélection";
 export const UNREAD_ITEMS_MESSAGE = "images non lues, rien n'est inséré";
@@ -194,8 +195,10 @@ export function createFragmentOps<T>(deps: FragmentDeps<T>): FragmentOps<T> {
 
   return {
     async encodeSelection(tab, action = "copy") {
-      const { page, selection } = deps.view(tab).state();
-      return (await encodeIds(tab, page, selection, SELECTION_NAME, action))?.bytes ?? null;
+      const v = deps.view(tab);
+      const { page, selection } = v.state();
+      // OI68 (D8) : un cadre copié, coupé ou exporté emporte ses membres ; la sélection montrée reste le cadre seul.
+      return (await encodeIds(tab, page, carriedIds(v.doc, page, selection), SELECTION_NAME, action))?.bytes ?? null;
     },
     encodeIds,
     insertOutcome,

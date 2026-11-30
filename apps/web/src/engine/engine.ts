@@ -41,7 +41,7 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { a4Size, addFrame, placeRect, slideFrames, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { a4Size, addFrame, carriedIds, frameAwareDoc, frameMembers, frameStepTo, isFrameView, mergeChanges, placeRect, settleInserted, slideFrames, type A4Orientation, type SlideFrame, type Tally } from "./frames";
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -306,8 +306,12 @@ export interface Engine {
   ungroup(): boolean;
   /** Supprime `ids` comme Suppr : une étape, sélection vidée, Annuler resélectionne (Couper). */
   deleteElements(ids: readonly string[]): void;
-  /** C3 (Z7) : objets de `src` en haut de la page montrée, translatés ; outil Sélection, sélection = objets insérés. */
+  /** C3 (Z7) : objets de `src` en haut de la page montrée, translatés ; outil Sélection, sélection = objets insérés.
+   *  OI68 (D31) : un lot ; un cadre arrivé qui chevauche décale tout l'arrivage à droite du dernier cadre, rangé en
+   *  dernière diapo ; sélection = les objets insérés sans les membres des cadres arrivés (D8). */
   insertFragment(src: CoreDocument, dx: number, dy: number): Change | null;
+  /** OI68 (D8) : la sélection et les membres de ses cadres, ordre de la page (copier, couper, glisser). */
+  selectionWithMembers(): readonly string[];
   /** C3 (Z12) : pages de `src` après la page montrée ; la première insérée est montrée. */
   insertPages(src: CoreDocument): Change | null;
   undo(): void;
@@ -736,8 +740,21 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   /** Sélection étendue aux groupes entiers, dans l'ordre de la pile. */
   const selectedBlock = (): string[] => wholeUnits(doc, pageId, selectTool.selection());
+  /** OI68 (D8) : objets insérés sans les membres des cadres arrivés (la sélection montrée reste le cadre seul). */
+  function withoutArrivedMembers(ids: readonly string[]): string[] {
+    const arrived = new Set(slideFrames(doc, pageId).filter((f) => ids.includes(f.id)).map((f) => f.id));
+    if (arrived.size === 0) return [...ids];
+    const members = frameMembers(doc, pageId, slideFrames(doc, pageId));
+    return ids.filter((id) => !arrived.has(members.get(id) ?? ""));
+  }
   function reorder(dir: "up" | "down"): boolean {
     const sel = selectTool.selection();
+    // OI68 (D6) : un cadre seul monte ou descend d'un cran parmi les cadres (l'ordre des diapos) ; au bout, rien.
+    const lone = sel.length === 1 ? doc.element(sel[0] ?? "") : null;
+    if (isFrameView(lone)) {
+      const step = frameStepTo(doc.elementIds(pageId), slideFrames(doc, pageId), lone.id, dir);
+      return step !== null && restack([lone.id], step);
+    }
     const to = sel.length === 0 ? null : stepTarget(doc, pageId, sel, dir);
     return to !== null && restack(selectedBlock(), to);
   }
@@ -1430,7 +1447,9 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
   const fadingCtx: ToolContext = { ...ctx, fading };
   const penCtx: ToolContext = deps.ephemeralInk === true ? fadingCtx : ctx;
-  const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
+  // OI68 (D16, D39) : la Sélection voit les cadres (boîte, choix par le nom ou le bord, rectangle) ; le cœur, non.
+  const selectCtx: ToolContext = { ...ctx, doc: frameAwareDoc(doc, () => ({ zoom: camera.zoom, touch: lastPointer === "touch" })) };
+  const selectTool: SelectionTool = deps.tools.select?.(selectCtx) ?? inertSelection();
   const traceTool: TraceTool = deps.tools.trace?.(ctx, () => traceStyleOf(item, elastic)) ?? inertTrace();
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
@@ -1926,7 +1945,8 @@ export function createEngine(deps: EngineDeps): Engine {
     duplicate(ids, dx, dy, strip) {
       if (ids.length === 0) return false;
       // Ni commande du cœur ni presse-papiers : l'extrait réinséré au décalage (une étape, copies sélectionnées).
-      const fragment = doc.extract(pageId, ids);
+      // OI68 (D8, D31) : un cadre copié emporte ses membres.
+      const fragment = doc.extract(pageId, carriedIds(doc, pageId, ids));
       try {
         if (strip) {
           const copies = fragment.elementIds(fragment.pageIds()[0] ?? "");
@@ -1995,6 +2015,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return run({ type: "SetStyle", ids, patch: { opacity: hidden ? 0 : 100 } }) !== null;
     },
     restack,
+    selectionWithMembers: () => carriedIds(doc, pageId, selectTool.selection()),
     arrange,
     nudge,
     bringToFront,
@@ -2018,10 +2039,18 @@ export function createEngine(deps: EngineDeps): Engine {
     insertFragment(src, dx, dy) {
       // Un texte ouvert est validé avant l'insertion : son étape précède celle de l'insertion (Annuler retire l'insertion).
       if (tool !== "select") leaveAll("tool");
-      const change = commit(() => doc.insertFragment(src, pageId, dx, dy), false);
-      if (change === null || change.ids.length === 0) return change;
+      // OI68 (D31) : insertion et réglage des cadres arrivés (décalage, rang) en un lot, une étape d'annulation.
+      const lot = writeLot((t) => {
+        const before = doc.version();
+        const inserted = doc.insertFragment(src, pageId, dx, dy);
+        if (doc.version() !== before) t.steps += 1;
+        const settled = settleInserted(doc, pageId, inserted.ids, t);
+        return { change: settled === null ? inserted : mergeChanges(inserted, settled), ids: inserted.ids };
+      });
+      const change = lot?.change ?? null;
+      if (lot === null || change === null || lot.ids.length === 0) return change;
       engine.setTool("select");
-      selectTool.setSelection(change.ids);
+      selectTool.setSelection(withoutArrivedMembers(lot.ids));
       requestScene();
       emit();
       return change;

@@ -50,6 +50,7 @@ import { createPenTool } from "../engine/tools/pen";
 import { createLaserTool } from "../engine/tools/laser";
 import { createCellDrop } from "../engine/tools/cell-drop";
 import { createSelectTool } from "../engine/tools/select";
+import { createFrameDrop } from "../engine/tools/frame-drop";
 import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
@@ -402,7 +403,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud, cellMenu),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud, cellMenu, createFrameDrop(ctx)),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);
