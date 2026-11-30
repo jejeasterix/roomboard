@@ -19,7 +19,7 @@ const presets = builtinProfile("defaut")!.presets;
 function rectEl(id: string, color: string): ElementView {
   return { id, kind: "shape", style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null } } as unknown as ElementView;
 }
-interface Opts { media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
+interface Opts { media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
 function mount(o: Opts) {
   const calls: Partial<ItemStyle>[] = [];
   const picks: ((c: string | null) => void)[] = [];
@@ -54,7 +54,8 @@ function mount(o: Opts) {
       settings={settings}
       annotating={() => o.annotating ?? false}
       hidden={() => o.hidden ?? false}
-      sideStart={() => null}
+      sideStart={o.side ?? (() => null)}
+      {...(o.epoch ? { epoch: o.epoch } : {})}
       {...(o.openImage ? { openImage: o.openImage } : {})}
       {...(o.media ? { media: o.media } : {})}
       {...(o.model3d ? { model3d: o.model3d } : {})}
@@ -1050,5 +1051,73 @@ describe("OH47 OptionsPanel : polygone et élastique", () => {
     expect(sec(container, "strokeColor")).toBeNull();
     expect(sec(container, "strokeWidth")).toBeNull();
     expect(sec(container, "background")).toBeNull();
+  });
+});
+
+describe("OptionsPanel mobile (OI61 T4)", () => {
+  const ptr = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true, button: 0 });
+  const grip = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-island-grip]")!;
+  const at = (c: HTMLElement): [string, string] => { const r = c.querySelector<HTMLElement>("[data-options]")!; return [r.style.left, r.style.top]; };
+
+  it("poignée des options : libellé et cible", () => {
+    const { container } = mount({ tool: "rect", selection: [] });
+    expect(grip(container).getAttribute("aria-label")).toBe("Déplacer les options (flèches ; Maj : grand pas ; Début : remettre à sa place)");
+    expect(grip(container).closest("[data-options]")).not.toBeNull();
+  });
+  it("poignée des options : glisser écrit x, y sous options", () => {
+    const { container, settings } = mount({ tool: "rect", selection: [] });
+    fireEvent.click(container.querySelector("[data-options-toggle]")!); // replié : `collapsed` doit rester tel quel
+    const [x0, y0] = at(container).map((v) => Number.parseInt(v, 10)) as [number, number];
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 250, 300));
+    g.dispatchEvent(ptr("pointerup", 250, 300));
+    const s = settings.island("p", "options");
+    expect(s.at).toEqual({ x: x0 + 150, y: y0 + 200 });
+    expect(s.collapsed).toBe(true);
+    expect(at(container)).toEqual([`${x0 + 150}px`, `${y0 + 200}px`]);
+  });
+  it("options déplacé ne suit plus la barre latérale", () => {
+    const [w, setW] = createSignal(100);
+    const { container } = mount({ tool: "rect", selection: [], side: () => ({ x: 0, y: 0, w: w(), h: 300 }) });
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 250, 300));
+    g.dispatchEvent(ptr("pointerup", 250, 300));
+    const moved = at(container);
+    setW(300);
+    expect(at(container)).toEqual(moved);
+  });
+  it("epoch relit l'appareil", () => {
+    const [epoch, setEpoch] = createSignal(0);
+    const { container, settings } = mount({ tool: "rect", selection: [], epoch });
+    const start = at(container);
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointermove", 250, 300));
+    g.dispatchEvent(ptr("pointerup", 250, 300));
+    expect(at(container)).not.toEqual(start);
+    settings.setIsland("p", "options", { at: null, collapsed: null });
+    setEpoch(1);
+    expect(at(container)).toEqual(start);
+  });
+  it("replié garde sliders-horizontal et la poignée", () => {
+    const { container } = mount({ tool: "rect", selection: [] });
+    fireEvent.click(container.querySelector("[data-options-toggle]")!);
+    expect(container.querySelector("[data-option]")).toBeNull();
+    expect(container.querySelector("[data-options-toggle] [data-icon='sliders-horizontal'], [data-options-toggle] use")).not.toBeNull();
+    expect(grip(container)).not.toBeNull();
+  });
+  it("poignée des options : flèches 16 px, Maj 64, Début remet à sa place", () => {
+    const { container, settings } = mount({ tool: "rect", selection: [] });
+    const [x0, y0] = at(container).map((v) => Number.parseInt(v, 10)) as [number, number];
+    const g = grip(container);
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toEqual({ x: x0 + 16, y: y0 });
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", shiftKey: true, bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toEqual({ x: x0 + 16, y: y0 + 64 });
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toBeNull();
+    expect(at(container)).toEqual([`${x0}px`, `${y0}px`]);
   });
 });
