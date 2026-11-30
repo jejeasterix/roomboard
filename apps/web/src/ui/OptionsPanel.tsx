@@ -28,9 +28,10 @@ import { createTip } from "./tooltip";
 import { BUTTON_PX, optionsWidth, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
+import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, type OptionKey, type Pick,
+  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, SQUARE_LABEL, TRIANGLE_CHOICES, type OptionKey, type Pick,
 } from "./tool-options";
 
 export interface OptionsPanelProps {
@@ -60,6 +61,8 @@ export interface OptionsPanelProps {
 }
 
 const LABEL: Readonly<Record<OptionKey, string>> = {
+  polygonSides: "Nombre de côtés",
+  elastic: "Élastique",
   strokeColor: "Trait",
   background: "Arrière-plan",
   fillStyle: "Remplissage",
@@ -206,10 +209,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const showEditPoints = createMemo(() => lineTarget() && !props.state().lineEditing);
   /** Bouton « Retirer le point » : en édition, au moins un point choisi. */
   const showRemovePoint = createMemo(() => props.state().lineEditing != null && (props.state().linePointsSelected ?? 0) > 0);
-  const off = (k: OptionKey): boolean => disabledIn(k, editing());
+  const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
   const keys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
-      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null)
+      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null)
       : []);
   const saved = (): boolean => props.settings.island(props.profileId(), "options").collapsed === true;
   // Signal local (les réglages d'appareil ne notifient pas), relu du réglage à chaque profil.
@@ -294,6 +297,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   function value(k: OptionKey): unknown;
   function value(k: "startArrowhead" | "endArrowhead", section: OptionKey): unknown;
   function value(k: ReadKey, section?: OptionKey): unknown {
+    if (k === "elastic") return props.state().elastic ?? "transparent"; // OH47 : état de session du moteur, jamais un réglage de poste
     const sec: OptionKey = section ?? (k as OptionKey); // sans section, `k` en est une (surcharge 1)
     const read = readers[k];
     if (read === undefined) return undefined;
@@ -346,7 +350,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const pos = (): { x: number; y: number } =>
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
 
-  const swatch = (k: "strokeColor" | "background", pick: Pick, apply: () => void): JSX.Element => {
+  const swatch = (k: "strokeColor" | "background" | "elastic", pick: Pick, apply: () => void): JSX.Element => {
     const id = pick.color ?? "transparent";
     const tip = createTip();
     let button: HTMLButtonElement | undefined;
@@ -542,7 +546,34 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const tableHost: TableOptionsHost = { act: (a) => props.engine().tableAction(a), look: (l) => props.engine().tableLook(l) };
   const tableCell = (): TableCellState | null => props.state().tableCell ?? null;
   const tableBody = (k: TableSectionKey) => () => <TableSection section={k} cell={tableCell} host={tableHost} picks={strokeChoices} />;
+  const polygon = () => props.state().polygon ?? { sides: MIN_SIDES, triangle: "equilateral" as const };
+  const stepBtn = (d: -1 | 1): JSX.Element => (
+    <button type="button" class="rb-polygon-step" data-polygon-step={String(d)} aria-label={d < 0 ? "Moins de côtés" : "Plus de côtés"}
+      disabled={polygon().sides + d < MIN_SIDES || polygon().sides + d > MAX_SIDES} onPointerDown={keep} onMouseDown={keep}
+      onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
+  );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    polygonSides: () => (
+      <div class="rb-polygon">
+        <div class="rb-polygon-row">
+          {stepBtn(-1)}
+          <span class="rb-polygon-count" data-polygon-sides aria-live="polite">{polygon().sides}</span>
+          {stepBtn(1)}
+        </div>
+        <Show when={polygon().sides === 3}>
+          <div class="rb-polygon-choices">
+            <For each={TRIANGLE_CHOICES}>
+              {(c) => (
+                <button type="button" class="rb-polygon-choice" data-option-value={c.value} aria-pressed={polygon().triangle === c.value}
+                  onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setPolygon({ ...polygon(), triangle: c.value })}>{c.label}</button>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={polygon().sides === 4}><span class="rb-polygon-shape" data-polygon-shape="square">{SQUARE_LABEL}</span></Show>
+      </div>
+    ),
+    elastic: () => <div class="rb-pick-row"><For each={ELASTIC_PICKS}>{(p) => swatch("elastic", p, () => props.engine().setElastic(p.color))}</For></div>,
     tableObjects: tableBody("tableObjects"), tableAlign: tableBody("tableAlign"), tableBorder: tableBody("tableBorder"), tableRows: tableBody("tableRows"), tableAccept: tableBody("tableAccept"),
     strokeColor: () => colors("strokeColor", strokeChoices, (c) => ({ color: c ?? "#000000" })),
     background: () => colors("background", backgroundPicks, (c) => ({ background: c })),

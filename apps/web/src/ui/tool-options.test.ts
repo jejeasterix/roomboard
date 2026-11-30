@@ -133,7 +133,7 @@ describe("tool-options lot 2 (T15)", () => {
 
 describe("tool-options OG71 : Tracé sur grille", () => {
   it("OG71 : sectionsFor trace : les sections d'une ligne fermée, sans Angles ; le panneau s'ouvre avec le Tracé", () => {
-    expect(sectionsFor("trace" as never, [], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+    expect(sectionsFor("trace" as never, [], false)).toEqual(["elastic", "strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
     expect(sectionsFor("trace" as never, [], false, "#ff0000")).toContain("fillStyle");
     expect(showsPanel("trace" as never, 0, false)).toBe(true);
   });
@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "image", "ink", "media", "model3d", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
