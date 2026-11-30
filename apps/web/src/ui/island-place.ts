@@ -71,18 +71,20 @@ export function anchorOf(bar: Toolbar): Anchor {
   return a === "bottom-start" ? "bottom-center" : a;
 }
 
+/** OI61 D3 : les bandes du profil deviennent des îlots posés à leur bord (table, pas d'aiguillage sur l'identifiant). */
+const BAND_START: Readonly<Partial<Record<Toolbar["dock"], { readonly anchor: Anchor; readonly orient: Orient }>>> = {
+  top: { anchor: "top-center", orient: "h" },
+  bottom: { anchor: "bottom-center", orient: "h" },
+  left: { anchor: "side-start", orient: "v" },
+  right: { anchor: "side-end", orient: "v" },
+};
+
 /** OI61 D3 : place de départ d'une barre, bandes comprises (`dock`) : ancre et orientation. */
 export function startOf(bar: Toolbar): { readonly anchor: Anchor; readonly orient: Orient } {
-  switch (bar.dock) {
-    case "top": return { anchor: "top-center", orient: "h" };
-    case "bottom": return { anchor: "bottom-center", orient: "h" };
-    case "left": return { anchor: "side-start", orient: "v" };
-    case "right": return { anchor: "side-end", orient: "v" };
-    default: {
-      const anchor = anchorOf(bar);
-      return { anchor, orient: anchor.startsWith("side-") ? "v" : "h" };
-    }
-  }
+  const band = BAND_START[bar.dock];
+  if (band) return band;
+  const anchor = anchorOf(bar);
+  return { anchor, orient: anchor.startsWith("side-") ? "v" : "h" };
 }
 
 const snapAxis = (p: number, len: number, total: number, reach: number): { readonly v: number; readonly edge: "start" | "end" | null } => {
