@@ -12,7 +12,7 @@ export const ISLANDS_RESIZED = "rb-islands-resized";
 export const BAR_ISLAND = ".rb-island[data-island]";
 const ISLAND = `${BAR_ISLAND}, .rb-corner`;
 /** Attributs par lesquels un îlot bouge ou change de taille (`Island.tsx`) ; la scène et ses `data-*` ne réveillent rien. */
-const MOVES = ["style", "class", "hidden", "data-anchor", "data-wrap", "data-compact", "data-collapsed"];
+const MOVES = ["style", "class", "hidden", "data-anchor", "data-wrap", "data-compact", "data-collapsed", "data-orient", "data-moved"];
 
 const isIsland = (n: Node): boolean => n instanceof Element && (n.matches(ISLAND) || n.querySelector(ISLAND) !== null);
 

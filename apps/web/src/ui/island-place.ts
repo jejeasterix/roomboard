@@ -14,7 +14,7 @@ export interface Box { readonly w: number; readonly h: number }
  *  rangée des coins (`band`, 0 sans coin). En haut, `start` compte l'îlot des onglets à sa largeur minimale, puis
  *  `#etat` non vide et son écart (T11). `foot` : hauteur de la rangée du bas (0 ou absent sans coin), que la voie
  *  latérale laisse libre (personnalisation-1a). */
-export interface Corners { readonly start: number; readonly end: number; readonly band: number; readonly foot?: number; readonly above?: readonly Rect[] }
+export interface Corners { readonly start: number; readonly end: number; readonly band: number; readonly foot?: number; readonly above?: readonly Rect[]; readonly beside?: number }
 /** Rectangle d'un îlot, px de la case. `Corners.above` (voie latérale seulement, T16) : îlots de la rangée du haut posés
  *  hors des coins (l'îlot d'outils, sur la rangée ou descendu sur la voie suivante), que la voie passe dessous quand ils
  *  la surplombent. */
@@ -41,8 +41,13 @@ export const ISLAND_ANCHORS: Readonly<Record<string, Anchor>> = Object.freeze({
   history: "bottom-start",
   pages: "side-start",
 });
-/** personnalisation-1a : seuls ces rôles se déplacent et se replient (poignée, Replier, clavier, appareil). */
+/** personnalisation-1a : seuls ces rôles se déplacent et se replient (poignée, Replier, clavier, appareil) et ne se
+ *  posent pas dans un coin. */
 export const MOVABLE_ROLES: ReadonlySet<string> = new Set(["tools", "pages"]);
+/** OI61 D12 : orientation d'une barre de boutons ; D10 : portée d'aimantation (px) et bords aimantés. */
+export type Orient = "h" | "v";
+export interface SnapEdges { readonly x: "start" | "end" | null; readonly y: "start" | "end" | null }
+export const SNAP_REACH = 24;
 const CENTERED: ReadonlySet<Anchor> = new Set<Anchor>(["top-center", "bottom-center"]);
 const KEY_STEP: Readonly<Record<string, readonly [number, number]>> = Object.freeze({
   ArrowLeft: [-1, 0],
@@ -64,6 +69,42 @@ export function anchorOf(bar: Toolbar): Anchor {
   if (!MOVABLE_ROLES.has(bar.role)) return a;
   if (a === "top-start" || a === "top-end") return "top-center";
   return a === "bottom-start" ? "bottom-center" : a;
+}
+
+/** OI61 D3 : place de départ d'une barre, bandes comprises (`dock`) : ancre et orientation. */
+export function startOf(bar: Toolbar): { readonly anchor: Anchor; readonly orient: Orient } {
+  switch (bar.dock) {
+    case "top": return { anchor: "top-center", orient: "h" };
+    case "bottom": return { anchor: "bottom-center", orient: "h" };
+    case "left": return { anchor: "side-start", orient: "v" };
+    case "right": return { anchor: "side-end", orient: "v" };
+    default: {
+      const anchor = anchorOf(bar);
+      return { anchor, orient: anchor.startsWith("side-") ? "v" : "h" };
+    }
+  }
+}
+
+const snapAxis = (p: number, len: number, total: number, reach: number): { readonly v: number; readonly edge: "start" | "end" | null } => {
+  const lo = p - EDGE;
+  if (lo >= -reach && lo <= reach) return { v: EDGE, edge: "start" };
+  const hi = total - EDGE - (p + len);
+  if (hi >= -reach && hi <= reach) return { v: total - EDGE - len, edge: "end" };
+  return { v: p, edge: null };
+};
+
+/** OI61 D10 : aimante chaque axe seul sur la marge de 16 px à moins de `reach` ; sinon inchangé. */
+export function snapIsland(p: Point, size: Box, area: Box, reach: number = SNAP_REACH): { readonly at: Point; readonly edges: SnapEdges } {
+  const x = snapAxis(p.x, size.w, area.w, reach);
+  const y = snapAxis(p.y, size.h, area.h, reach);
+  return { at: { x: x.v, y: y.v }, edges: { x: x.edge, y: y.edge } };
+}
+
+/** OI61 D12 : bord gauche ou droit seul → vertical ; haut ou bas seul → horizontal ; coin ou libre → inchangé. */
+export function orientAfterDrop(cur: Orient, edges: SnapEdges): Orient {
+  if (edges.x !== null && edges.y === null) return "v";
+  if (edges.y !== null && edges.x === null) return "h";
+  return cur;
 }
 
 /** Corners de la voie latérale pour l'îlot de rôle `role` : `above` reçoit l'îlot d'outils posé (`tools`), sauf pour
@@ -90,24 +131,44 @@ export function laneOf(anchor: Anchor, size: Box, area: Box, corners: Corners): 
   if (isCentered(anchor)) {
     const y0 = Math.max(0, top ? EDGE : area.h - EDGE - size.h);
     const sym = area.w - 2 * (EDGE + Math.max(corners.start, corners.end) + GAP);
-    if (size.w <= sym) return { x: Math.round((area.w - size.w) / 2), y: y0, maxWidth: sym };
+    if (size.w <= sym) {
+      const x = Math.round((area.w - size.w) / 2);
+      return { x, y: nextLane(top, x, size, y0, corners.above ?? []), maxWidth: sym };
+    }
     // OG19 (H0) : trop large pour la place symétrique, il reste sur la rangée s'il tient entre les groupes de coins,
     // centré dans cette place (décalé du centre de la fenêtre vers le groupe le plus étroit).
     const free = between(area, corners);
-    if (size.w <= free.w) return { x: free.x + Math.round((free.w - size.w) / 2), y: y0, maxWidth: free.w };
+    if (size.w <= free.w) {
+      const x = free.x + Math.round((free.w - size.w) / 2);
+      return { x, y: nextLane(top, x, size, y0, corners.above ?? []), maxWidth: free.w };
+    }
     const w = Math.min(size.w, full);
     const y = top ? EDGE + corners.band + GAP : area.h - EDGE - corners.band - GAP - size.h;
-    return { x: Math.round((area.w - w) / 2), y: Math.max(0, Math.round(y)), maxWidth: full };
+    const x = Math.round((area.w - w) / 2);
+    return { x, y: nextLane(top, x, { w, h: size.h }, Math.max(0, Math.round(y)), corners.above ?? []), maxWidth: full };
   }
   const w = Math.min(size.w, full);
   if (anchor === "side-start" || anchor === "side-end") {
     const foot = corners.foot ?? 0;
-    const x = Math.round(anchor === "side-end" ? area.w - EDGE - w : EDGE);
+    const beside = corners.beside ?? 0;
+    const x = Math.round(anchor === "side-end" ? area.w - EDGE - w - beside : EDGE + beside);
     const y = belowAbove(x, w, EDGE + (corners.band > 0 ? corners.band + GAP : 0), corners.above ?? []);
     return { x, y, maxWidth: full, maxHeight: Math.max(0, Math.floor(area.h - EDGE - (foot > 0 ? foot + GAP : 0) - y)) };
   }
   const x = anchor === "top-end" ? area.w - EDGE - w : EDGE;
   return { x: Math.round(x), y: Math.max(0, Math.round(top ? EDGE : area.h - EDGE - size.h)), maxWidth: full };
+}
+
+/** OI61 D16 : voie suivante d'un îlot centré quand un îlot de `above` occupe déjà la voie (même abscisse) : sous lui en
+ *  haut, au-dessus de lui en bas. */
+function nextLane(top: boolean, x: number, size: Box, y0: number, above: readonly Rect[]): number {
+  let y = y0;
+  const hit = (r: Rect): boolean => r.w > 0 && r.h > 0 && r.x < x + size.w && r.x + r.w > x && r.y < y + size.h && r.y + r.h > y;
+  for (const r of [...above].sort((a, b) => (top ? a.y - b.y : b.y - a.y))) {
+    if (!hit(r)) continue;
+    y = top ? Math.ceil(r.y + r.h + GAP) : Math.max(0, Math.floor(r.y - GAP - size.h));
+  }
+  return y;
 }
 
 /** OG19 (H0) : place de la rangée entre les groupes de coins, écart compris de chaque côté. */
