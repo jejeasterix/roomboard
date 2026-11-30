@@ -51,6 +51,10 @@ import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
+import { LectureTexte } from "./LectureTexte";
+import { createReconnaissance } from "../app/reconnaitre-texte";
+import { chargerImageLue } from "../app/image-lue";
+import { decodeImage } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
 import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
@@ -84,7 +88,7 @@ import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
-import { clearToast, showToast } from "./toast";
+import { clearToast, showNotice, showToast } from "./toast";
 import "./rb.css";
 
 /** C11a (P21) : annotation de bureau ; absente (web, tests anciens) : tableau seul. */
@@ -709,6 +713,22 @@ export function App(props: AppProps): JSX.Element {
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
+  // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
+  const reco = createReconnaissance({
+    lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),
+    langue: () => optionSettings.textLanguage(),
+    couleur: () => ws.active().board.engine.textStyle().color,
+    engine: { runAll: (c) => ws.active().board.engine.runAll(c), select: (ids) => ws.active().board.engine.select(ids) },
+    charger: async (id) => {
+      const tab = ws.active();
+      const el = tab.board.doc.element(id);
+      if (el?.kind !== "image") return null;
+      return chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
+    },
+    say: (text) => showNotice(text),
+  });
+  const [lecture, setLecture] = createSignal(reco.etat());
+  onCleanup(reco.onChange(() => setLecture(reco.etat())));
   const host: ToolbarHost = {
     setTool: (tool, preset) => {
       pick().setTool(tool, preset);
@@ -726,6 +746,10 @@ export function App(props: AppProps): JSX.Element {
       if ((a === "mirror" && state().mirroring === true) || (a === "rotation-center" && state().centering === true)) focusStage(props.stages);
     },
     imagePanel: () => pick().imagePanel(),
+    recognizeText: () => {
+      const id = state().selectionImage ?? null;
+      if (id !== null) void reco.reconnaitreImage(id);
+    },
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {
       const p = pick().pointer;
@@ -1022,6 +1046,7 @@ export function App(props: AppProps): JSX.Element {
               </Show>
             )}
           />
+          <LectureTexte etat={lecture} annuler={() => reco.annuler()} />
           {/* OG41 (DA3) : barre d'objet par portail dans .rb-stages, collée à la sélection ; obstacles : les îlots et les barres de média. */}
           <ObjectBar
             view={objectView}
