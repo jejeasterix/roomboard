@@ -501,7 +501,7 @@ describe("rb.css (OI61, barres flottantes)", () => {
     for (const r of rulesOf(/data-orient/)) expect(r, r).not.toMatch(/overflow(-[xy])?: (auto|scroll)/);
   });
   it("data-moved sort du flux : position absolute, même dans un coin", () => {
-    const r = rulesOf(/\.rb-corner \.rb-island\[data-moved="1"\]$/);
+    const r = rulesOf(/\.rb-corner \.rb-island\[data-moved="1"\]\s*$/);
     expect(r).toHaveLength(1);
     expect(r[0]).toContain("position: absolute;");
   });

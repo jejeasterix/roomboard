@@ -321,7 +321,7 @@ describe("OI61 : gestes des barres", () => {
     expect(by("bars-fold").keys).toContain("Entrée ou Espace");
     expect(by("bars-home").keys).toContain("Début");
     expect(by("bars-reset").label).toBe("Remettre les barres à leur place");
-    expect(by("bars-reset").touch).toContain("menu ☰");
+    expect(by("bars-reset").touch).toContain("Menu ☰");
     expect(by("bars-reset").touch).toContain("Réglages");
     expect(by("bars-end").keys).toContain("Échap");
   });

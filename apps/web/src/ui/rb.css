@@ -145,6 +145,37 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-island[data-compact="1"] > .rb-bar > button.rb-ib { inline-size: var(--rb-btn-w); min-width: var(--rb-btn-w); }
 .rb-island[data-compact="1"] > .rb-bar > .rb-sep { margin: 0 2px; }
 .rb-island[data-compact="1"] > .rb-island-chrome:not([data-island-grip]) { inline-size: var(--rb-btn-s); }
+/* OI61 (D8, D12 bis, D21) : barres flottantes. Poignée en gris 500, violet au survol ; filet de 1 px entre la barre et
+   le chevron (ombre interne : aucune bordure, aucune taille changée) ; fond blanc opaque, aucun flou. */
+.rb-island-chrome[data-island-grip]:hover { background: var(--rf-gray-50); color: var(--rf-violet-600); }
+.rb-island-chrome[data-island-grip]:active { cursor: grabbing; color: var(--rf-violet-600); }
+.rb-island-chrome[data-island-collapse] { box-shadow: inset 1px 0 0 var(--rf-gray-300); border-radius: 0 var(--rf-radius-lg) var(--rf-radius-lg) 0; }
+.rb-island-chrome[data-island-collapse]:hover { color: var(--rf-violet-600); }
+/* Îlot déplacé d'un coin : sorti du flux, posé par left/top moins l'origine de son groupe (Island.tsx) ; l'îlot saisi ou
+   touché le dernier passe devant les autres. */
+.rb-corner .rb-island[data-moved="1"] { position: absolute; }
+.rb-island[data-front="1"] { z-index: 1; }
+/* D12 bis : une barre de boutons ne défile jamais, elle se range. Horizontale : en rangées (retour à la ligne) dans la voie
+   que lui laisse max-inline-size. Verticale : en colonnes dans la hauteur de la case moins 2 × 16 px (max-block-size en
+   ligne l'affine). Poignée et chevron restent hors du contenu rangé (flex: none). Pages garde ses miniatures défilantes. */
+.rb-island[data-orient="h"] > .rb-bar { flex-wrap: wrap; overflow: visible; }
+.rb-island[data-orient="v"] { flex-direction: column; align-items: stretch; max-block-size: calc(100% - 32px); }
+.rb-island[data-orient="v"] > .rb-bar { flex-direction: column; flex-wrap: wrap; align-content: flex-start; align-items: stretch; overflow: visible; min-block-size: 0; }
+.rb-island[data-orient="v"] > .rb-island-chrome { inline-size: auto; block-size: var(--rb-btn-s); }
+.rb-island[data-orient="v"] > .rb-island-chrome[data-island-grip] { block-size: 24px; }
+.rb-island[data-orient="v"] > .rb-island-chrome[data-island-collapse] { box-shadow: inset 0 1px 0 var(--rf-gray-300); border-radius: 0 0 var(--rf-radius-lg) var(--rf-radius-lg); }
+.rb-island[data-orient="v"] .rb-sep { align-self: auto; block-size: auto; border-inline-start: 0; border-block-start: 1px solid var(--rf-gray-300); margin: 4px 0; }
+.rb-island[data-orient="v"] .rb-seg { flex-direction: column; }
+.rb-island[data-orient="v"] .rb-drop { inline-size: var(--rb-btn); block-size: 96px; }
+.rb-island[data-orient="h"] { flex-direction: row; align-items: center; }
+.rb-island[data-orient="h"] > .rb-island-chrome { block-size: auto; }
+.rb-island[data-orient="h"] > .rb-island-chrome[data-island-grip] { inline-size: 24px; }
+/* D8 : au doigt, poignée et chevron prennent 48 × 48 px au moins ; à la souris la poignée reste compacte (24 px). La
+   rangée « Remettre les barres à leur place » de Réglages monte à 48 px. */
+@media (any-pointer: coarse) {
+  .rb-island-chrome[data-island-grip], .rb-island-chrome[data-island-collapse] { min-inline-size: 48px; min-block-size: 48px; }
+  button.rb-set-row { min-block-size: 48px; }
+}
 /* L2-13 : rangée contextuelle en îlot séparé sous la barre (posé par Island.tsx), dans [data-toolbar] ; vide : cachée ;
    séparateur de tête masqué. */
 /* OG73 : la rangée passe à la ligne quand la fenêtre est étroite (iPad portrait 820 px : Cacher et Image sortaient de l'écran) ; à 1 280 px elle tient sur une ligne, aspect inchangé. */

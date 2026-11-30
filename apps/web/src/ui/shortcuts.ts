@@ -252,6 +252,16 @@ export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "cover-away", label: "Ranger le projecteur ou la loupe", touch: "« Ranger » ou « Fermer »", keys: "Échap" },
 ]);
 
+/** OI61 (D23) : gestes des barres, doigt ou souris puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` :
+ *  ces touches n'agissent que sur la poignée ou le chevron qui a le focus (doublons voulus). */
+export const BAR_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "bars-move", label: "Déplacer une barre", touch: "Glisser sa poignée, au doigt ou à la souris ; elle se colle aux bords", keys: "Tab jusqu'à la poignée, flèches 16 px, Maj + flèches 64 px" },
+  { id: "bars-fold", label: "Replier ou déplier une barre", touch: "Toucher le chevron à son bout", keys: "Tab jusqu'au chevron, Entrée ou Espace" },
+  { id: "bars-home", label: "Remettre une barre à sa place", touch: "Toucher deux fois sa poignée", keys: "Début, sur la poignée" },
+  { id: "bars-reset", label: "Remettre les barres à leur place", touch: "Menu ☰, puis « Remettre les barres à leur place » ; ou Réglages, section Barres", keys: "Tab jusqu'à la ligne, Entrée" },
+  { id: "bars-end", label: "Finir le déplacement", touch: "Lâcher la poignée", keys: "Entrée ou Échap" },
+]);
+
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */
 export function isHelpKey(e: Omit<KeyLike, "target"> & { readonly target: unknown }): boolean {
   return e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target as KeyLike["target"]);
