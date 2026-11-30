@@ -98,18 +98,24 @@ describe("OI86 : document pdf.js partagé (écran et miniatures)", () => {
     const screen = await share("pdf1")!;
     const thumbs = await share("pdf1")!;
     expect(open).toHaveBeenCalledTimes(1);
-    const tile = screen.renderTile(0, 1, { x: 0, y: 0, w: 10, h: 10 }, new AbortController().signal);
+    const sig = new AbortController().signal;
+    const at = { x: 0, y: 0, w: 10, h: 10 };
+    const tile = screen.renderTile(0, 1, at, sig);
+    const thumb0 = thumbs.renderTile(0, 1, at, sig);
+    const thumb1 = thumbs.renderTile(1, 1, at, sig);
+    for (const r of f.renders) r.done(bitmap());
+    await Promise.all([tile, thumb0, thumb1]);
     thumbs.releasePage?.(0);
-    expect(f.releasePage).not.toHaveBeenCalled(); // l'écran rend cette page
+    expect(f.releasePage).not.toHaveBeenCalled(); // l'écran retient cette page
     thumbs.releasePage?.(1);
-    expect(f.releasePage).toHaveBeenCalledWith(1);
-    f.renders[0]!.done(bitmap());
-    await tile;
-    thumbs.releasePage?.(0);
-    expect(f.releasePage).toHaveBeenCalledWith(0);
-    screen.destroy();
+    expect(f.releasePage.mock.calls).toEqual([[1]]);
+    const thumb2 = thumbs.renderTile(2, 1, at, sig);
+    screen.destroy(); // onglet désactivé : la page vue à l'écran est libérée, pas celle que la miniature rend
     screen.destroy(); // un bail rendu deux fois ne compte qu'une fois
+    expect(f.releasePage.mock.calls).toEqual([[1], [0]]);
     expect(f.destroy).not.toHaveBeenCalled();
+    f.renders[3]!.done(bitmap());
+    await thumb2;
     thumbs.destroy();
     expect(f.destroy).toHaveBeenCalledTimes(1);
     await share("pdf1");
