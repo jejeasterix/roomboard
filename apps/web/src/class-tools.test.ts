@@ -8,8 +8,8 @@ const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
   it("onze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort"]);
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "frame", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Cadre", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
@@ -46,6 +46,15 @@ describe("registre des outils de classe (OH12, DA-1)", () => {
     expect(ephemeralFade("3", null)).toBe("3");
     expect(ephemeralFade("off", "30")).toBe("30");
     expect(ephemeralFade("off", null)).toBe("10");
+  });
+});
+
+describe("OI68 : le Cadre dans les outils de classe", () => {
+  it("OI68 la ligne Cadre suit Présenter dans l'onglet Classe, outil « frame » sans onglet Maths", () => {
+    const ids = items("classe").map((i) => i.id);
+    expect(ids.indexOf("frame")).toBe(ids.indexOf("present") + 1);
+    expect(items("classe")[ids.indexOf("frame")]).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
+    expect(items("maths").some((i) => i.id === "frame")).toBe(false);
   });
 });
 

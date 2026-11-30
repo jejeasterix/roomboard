@@ -181,8 +181,12 @@ describe("profil de barre (T83, usage § 8)", () => {
     expect(resetPresets(p, "pen", from).toolbars).toEqual(p.toolbars);
   });
 
+  it("OI68 TOOL_TABLE.frame.label === « Cadre »", () => {
+    expect(TOOL_TABLE["frame"]).toEqual({ label: "Cadre", choice: "frame" });
+  });
+
   it("tables : chaque outil du moteur a son entrée ; actions de l'ancienne barre présentes", () => {
-    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "hand", "laser", "line", "pen", "point", "polygon", "rect", "select", "table", "text", "trace"]);
+    expect(Object.keys(TOOL_TABLE).sort()).toEqual(["arrow", "diamond", "ellipse", "eraser", "fill", "frame", "hand", "laser", "line", "pen", "point", "polygon", "rect", "select", "table", "text", "trace"]);
     for (const a of ["undo", "redo", "page-prev", "page-next", "page-add", "page-remove", "page-insert-file", "fit-page", "file-new", "file-open", "file-save", "file-save-as", "settings", "profiles", "grid"]) {
       expect(ACTION_TABLE[a], a).toBeDefined();
     }

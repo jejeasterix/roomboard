@@ -500,6 +500,13 @@ describe("lettres des outils", () => {
     expect(toolKey(k("9", { ctrlKey: true }))).toBeNull();
   });
 
+  it("OI68 W → frame ; F reste polygon", () => {
+    expect(toolKey(k("w"))).toBe("frame");
+    expect(toolKey(k("W"))).toBe("frame");
+    expect(toolKey(k("w", { ctrlKey: true }))).toBeNull();
+    expect(toolKey(k("f"))).toBe("polygon");
+  });
+
   it("toolKey : lettres et chiffres d'Excalidraw libres", () => {
     const m: Record<string, string> = { v: "select", r: "rect", d: "diamond", o: "ellipse", a: "arrow", l: "line", p: "pen", t: "text", e: "eraser", h: "hand", "1": "select", "2": "rect", "3": "diamond", "4": "ellipse", "5": "arrow", "6": "line", "7": "pen", "8": "text", "0": "eraser" };
     for (const [key, tool] of Object.entries(m)) expect(toolKey(k(key))).toBe(tool);

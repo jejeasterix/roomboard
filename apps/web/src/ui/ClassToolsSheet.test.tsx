@@ -72,11 +72,11 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
     return { host, close, onTab, tabs, tiles };
   }
-  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, onze vignettes (OH14, OH13, OH15)", () => {
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, douze vignettes (OH14, OH13, OH15, OI68)", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(11);
+    expect(tiles()).toHaveLength(12);
   });
   it("OH45 : toucher « Maths » : cinq vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
