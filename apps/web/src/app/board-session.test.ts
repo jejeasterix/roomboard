@@ -43,7 +43,8 @@ vi.mock("./text-editor", async (importOriginal) => {
 
 /** Faux contexte 2D : toute méthode est un no-op (happy-dom ne fournit pas de contexte). */
 function fake2d(canvas: HTMLCanvasElement): unknown {
-  const target: Record<string | symbol, unknown> = { canvas };
+  // measureText rend des mesures, comme un vrai contexte (le nom d'un cadre se mesure, OI68).
+  const target: Record<string | symbol, unknown> = { canvas, measureText: (s: string) => ({ width: s.length * 7 }) };
   return new Proxy(target, {
     get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
     set: (t, k, v) => {
