@@ -6,7 +6,7 @@
  * compte que dans le détourage (les bandes de LibreOffice le débordent). Échec : rien consommé.
  */
 import type { Gradient, GradientStop, Matrix } from "../core/api";
-import { colorAt, encodeGradient, reduceStops, validGradient } from "../core/gradient";
+import { colorAt, colorGap, encodeGradient, reduceStops, validGradient } from "../core/gradient";
 import { invertMatrix } from "../core/shapes";
 import { twiceArea } from "../engine/tools/grid-walk";
 import { insidePoly } from "../instruments/model";
@@ -36,10 +36,6 @@ export function ringOf(sub: PdfSubpath): Pt[] {
   return ring;
 }
 
-const gap = (c: string, d: string): number => {
-  const x = rgbOf(c), y = rgbOf(d);
-  return Math.max(Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1]), Math.abs(x[2] - y[2]));
-};
 const eligible = (q: PdfPath): boolean =>
   q.fill !== null && q.stroke === null && q.gradient === undefined && q.pattern !== true && q.fillAlpha === 1 && q.subpaths.length > 0 && (q.clip?.length ?? 0) > 0;
 
@@ -69,7 +65,7 @@ function runs(paths: readonly PdfPath[]): number[][] {
     if (!eligible(q)) return flush();
     const k = q.clip!.join(",");
     const prev = run.length > 0 ? paths[run[run.length - 1]!]! : null;
-    if (prev === null || k !== key || gap(prev.fill!, q.fill!) > STEP_JUMP) {
+    if (prev === null || k !== key || colorGap(prev.fill!, q.fill!) > STEP_JUMP) {
       flush();
       key = k;
     }
@@ -247,7 +243,7 @@ function confirmed(bands: readonly Band[], nest: readonly boolean[], clip: PdfCl
       const x = bx + ((i + 0.5) * bw) / STEP_GRID, y = by + ((j + 0.5) * bh) / STEP_GRID;
       if (!inClip(x, y)) continue;
       const want = truth(x, y);
-      const e = want === null ? 255 : gap(want, colorAt(model.gradient, model.t(x, y)));
+      const e = want === null ? 255 : colorGap(want, colorAt(model.gradient, model.t(x, y)));
       if (e > STEP_MAX) return false;
       sum += e;
       count++;

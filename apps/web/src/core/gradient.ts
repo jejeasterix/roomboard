@@ -80,13 +80,14 @@ export function colorAt(g: Pick<Gradient, "stops">, t: number): string {
   return s[s.length - 1]!.color;
 }
 
-const gap = (c: string, d: string): number => { const x = rgbOf(c), y = rgbOf(d); return Math.max(Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1]), Math.abs(x[2] - y[2])); };
+/** Plus grand écart d'une composante RVB entre deux couleurs. */
+export const colorGap = (c: string, d: string): number => { const x = rgbOf(c), y = rgbOf(d); return Math.max(Math.abs(x[0] - y[0]), Math.abs(x[1] - y[1]), Math.abs(x[2] - y[2])); };
 function simplify(s: readonly GradientStop[], tol: number): GradientStop[] {
   const out = [s[0]!];
   for (let k = 1; k < s.length - 1; k++) {
     const prev = out[out.length - 1]!, next = s[k + 1]!;
     const guess = colorAt({ stops: [prev, next] }, s[k]!.offset);
-    if (gap(guess, s[k]!.color) > tol) out.push(s[k]!);
+    if (colorGap(guess, s[k]!.color) > tol) out.push(s[k]!);
   }
   out.push(s[s.length - 1]!);
   return out;
