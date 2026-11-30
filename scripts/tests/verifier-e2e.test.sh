@@ -31,6 +31,9 @@ grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh 
 grep -q "scripts/essais/oh73-texte-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh73-texte-pdf-navigateur absent de verifier.sh"
 # OH67 (tableaux d'un PDF importé) : ligne à part, comme OG99.
 grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh67-tableaux-pdf-navigateur absent de verifier.sh"
+# OH68 (PDF à dégradés, détourages et fond dégradé) : ligne à part, comme OH67 ; jamais d'option de capture dans verifier.sh.
+grep -q "scripts/essais/oh68-pdf-degrades-navigateur.mjs" scripts/verifier.sh || ko "oh68-pdf-degrades-navigateur absent de verifier.sh"
+if grep -E 'oh68-pdf-degrades-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oh68-pdf-degrades-navigateur ne prend aucune option dans verifier.sh"; fi
 # OH69 (documents Word dans la coque simulée) : ligne à part, comme OG99 ; mode par défaut seulement (DA5).
 grep -q "scripts/essais/oh69-imports-word-navigateur.mjs" scripts/verifier.sh || ko "oh69-imports-word-navigateur absent de verifier.sh"
 grep -q "scripts/essais/og92-classeurs-navigateur.mjs" scripts/verifier.sh || ko "og92-classeurs-navigateur absent de verifier.sh"
