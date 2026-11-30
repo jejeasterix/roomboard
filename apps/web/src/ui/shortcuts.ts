@@ -170,7 +170,7 @@ export const COVER_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "curtain-edge", label: "Tirer un bord du rideau", touch: "Glisser une poignée violette, ou le bord lui-même", keys: "Tab pour choisir le bord, puis les flèches (Maj : grand pas)" },
   { id: "curtain-away", label: "Ranger le rideau", touch: "« Ranger le rideau » dans sa barre", keys: "Échap" },
   { id: "spot-open", label: "Lancer ou retirer le projecteur", touch: "Outils de classe, « Projecteur »", keys: "Alt+P" },
-  { id: "spot-move", label: "Déplacer la zone éclairée", touch: "Glisser dedans", keys: "↑ ↓ ← →, Maj : grand pas" },
+  { id: "spot-move", label: "Déplacer la zone éclairée", touch: "Glisser la zone par sa poignée de déplacement", keys: "↑ ↓ ← →, Maj : grand pas" },
   { id: "spot-size", label: "Agrandir ou réduire", touch: "Glisser sa poignée", keys: "+ −, Ctrl+flèches pour la largeur et la hauteur" },
   { id: "spot-shape", label: "Rond ou rectangle", touch: "Pastille de forme dans sa barre", keys: "F" },
   { id: "spot-shade", label: "Ombre", touch: "Curseur « Ombre » dans sa barre", keys: "Maj+F10, puis les flèches" },
