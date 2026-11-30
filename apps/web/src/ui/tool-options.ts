@@ -5,17 +5,19 @@ import type { StrokeKind } from "../core/look";
 import { isClosedShape } from "../core/shapes";
 import type { ToolChoice } from "../engine/input/gesture"; // gesture.ts:27
 import { ELASTIC_COLORS } from "../engine/elastic";
+import { MATHS_TOOL_IDS } from "../engine/maths/kind";
 import type { TriangleKind } from "../engine/tools/polygon";
 import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
-  | "frameA4" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
+  | "timesTable" | "numberLine" | "fractions" | "baseTen" | "money" | "frameA4" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
   | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
   // OH47 (#8, #34) : Nombre de côtés (Polygone) et Élastique (Tracé), en tête.
-  "polygonSides", "elastic",
+  // OH48 (#7) : sections des outils de maths, en tête.
+  "timesTable", "numberLine", "fractions", "baseTen", "money", "polygonSides", "elastic",
   // OI68 (D19) : Cadre A4, section de l'outil Cadre.
   "frameA4",
   "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
@@ -29,7 +31,7 @@ export const OPTION_ORDER: readonly OptionKey[] = [
   "tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept",
 ];
 /** OG23 : sections ouvertes au premier affichage (`image`, `media`, `model3d` : la section propre d'un objet seul). */
-export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["frameA4", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
+export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "baseTen", "money", "frameA4", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
 /** DS10 : sections de l'outil Tableau, montrées avec une case active. */
 export const TABLE_SECTIONS: readonly OptionKey[] = ["tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept"];
 /** Section ouverte : l'état gardé sur l'appareil s'il est booléen, sinon le défaut. */
@@ -60,6 +62,11 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
   // OG71 (D7) : le Tracé pose une ligne ouverte ou fermée, au style courant, fond compris ; aspect forcé « sharp » : pas d'Angles.
   trace: ["elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   frame: ["frameA4"],
+  "times-table": ["timesTable"],
+  "number-line": ["numberLine"],
+  fractions: ["fractions"],
+  "base-ten": ["baseTen"],
+  money: ["money"],
   polygon: ["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   arrow: [...FORM.slice(0, 4), "arrowType", "arrowheads", "opacity"],
   text: ["strokeColor", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "opacity"],
@@ -154,7 +161,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["frame", "pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "point", "arrow", "text", "table"]);
+const DRAW = new Set(["frame", "pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", ...MATHS_TOOL_IDS, "point", "arrow", "text", "table"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;
@@ -173,3 +180,28 @@ export const TRIANGLE_CHOICES: readonly { readonly value: TriangleKind; readonly
 export const SQUARE_LABEL = "Carré";
 /** OH47 (#33, #34) : « Sans » (couleur du trait) puis les six couleurs de l'élastique. */
 export const ELASTIC_PICKS: readonly Pick[] = [{ color: null, label: "Sans" }, ...ELASTIC_COLORS];
+
+/** OH48 (#16) : « 10 × 10 » ou « Table de » (n de 1 à 10, − et + du panneau). */
+export const TIMES_MODES: readonly RadioOption<"all" | "one">[] = [
+  { value: "all", label: "10 × 10" },
+  { value: "one", label: "Table de" },
+];
+
+/** OH48 (#18) : nombres de la droite affichés ou masqués (opacité 0, DA-6). */
+export const NUMBER_CHOICES: readonly RadioOption<"shown" | "hidden">[] = [
+  { value: "shown", label: "Affichés" },
+  { value: "hidden", label: "Masqués" },
+];
+
+/** OH48 (#26) : barre ou disque. */
+export const FRACTION_SHAPES: readonly RadioOption<"bar" | "disc">[] = [
+  { value: "bar", label: "Barre" },
+  { value: "disc", label: "Disque" },
+];
+
+/** OH48 (#31) : bloc posé à chaque toucher. */
+export const BLOCK_CHOICES: readonly RadioOption<"unit" | "ten" | "hundred">[] = [
+  { value: "unit", label: "Unité" },
+  { value: "ten", label: "Dizaine" },
+  { value: "hundred", label: "Centaine" },
+];

@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "frameA4", "image", "ink", "media", "model3d", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -267,6 +267,31 @@ describe("OH47 tool-options : polygone et élastique", () => {
       ["equilateral", "Triangle équilatéral"], ["isosceles", "Triangle isocèle"], ["right", "Triangle rectangle"],
     ]);
     expect(SQUARE_LABEL).toBe("Carré");
+  });
+  it("OH48 M11 (#7) : l'outil Table de multiplication montre sa seule section « Table », ouverte par défaut, en tête", () => {
+    expect(sectionsFor("times-table", [], false)).toEqual(["timesTable"]);
+    expect(showsPanel("times-table", 0, false)).toBe(true);
+    expect(OPTION_ORDER[0]).toBe("timesTable");
+    expect(OPEN_BY_DEFAULT.has("timesTable")).toBe(true);
+  });
+  it("OH48 M8 (#7) : l'outil Droite graduée montre sa seule section, ouverte, juste après la Table", () => {
+    expect(sectionsFor("number-line", [], false)).toEqual(["numberLine"]);
+    expect(OPTION_ORDER.indexOf("numberLine")).toBe(OPTION_ORDER.indexOf("timesTable") + 1);
+    expect(OPEN_BY_DEFAULT.has("numberLine")).toBe(true);
+  });
+      it("OH48 M10 (#7) : l'outil Blocs de base dix montre sa seule section, ouverte, après les Fractions", () => {
+        expect(sectionsFor("base-ten", [], false)).toEqual(["baseTen"]);
+        expect(OPTION_ORDER.indexOf("baseTen")).toBe(OPTION_ORDER.indexOf("fractions") + 1);
+        expect(OPEN_BY_DEFAULT.has("baseTen")).toBe(true);
+      });
+      it("OH48 M12 (#7) : l'outil Monnaie montre sa seule section, après les Blocs de base dix", () => {
+        expect(sectionsFor("money", [], false)).toEqual(["money"]);
+        expect(OPTION_ORDER.indexOf("money")).toBe(OPTION_ORDER.indexOf("baseTen") + 1);
+      });
+      it("OH48 M9 (#7) : l'outil Fractions montre sa seule section, ouverte, après la Droite graduée", () => {
+    expect(sectionsFor("fractions", [], false)).toEqual(["fractions"]);
+    expect(OPTION_ORDER.indexOf("fractions")).toBe(OPTION_ORDER.indexOf("numberLine") + 1);
+    expect(OPEN_BY_DEFAULT.has("fractions")).toBe(true);
   });
 });
 

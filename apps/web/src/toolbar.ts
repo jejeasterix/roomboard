@@ -123,6 +123,12 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   polygon: { label: "Polygone", choice: "polygon" },
   // OI68 (D18) : le Cadre (diapositive), dans les outils de classe ; touche W.
   frame: { label: "Cadre", choice: "frame" },
+  // OH48 (#1) : outils de maths du lot C (chapitre 6), onglet « Maths » de la boîte ; X choisit la Table de multiplication.
+  "times-table": { label: "Table de multiplication", choice: "times-table" },
+  "number-line": { label: "Droite graduée", choice: "number-line" },
+  fractions: { label: "Fractions", choice: "fractions" },
+  "base-ten": { label: "Blocs de base dix", choice: "base-ten" },
+  money: { label: "Monnaie", choice: "money" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */

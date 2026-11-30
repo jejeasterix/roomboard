@@ -37,12 +37,16 @@ import type { TableAction, TableCellState } from "./table-geom";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
+import { DEFAULT_MATHS, isMathsTool, MATHS_TOOL_IDS, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
+import { shadeCounts } from "./maths/times-table";
+import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
 import { a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_OVERLAP_MESSAGE, frameMembers, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
-import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -93,6 +97,14 @@ export interface EngineState {
   readonly inFrame?: boolean;
   /** OI68 (T7, D7) : cadre dont le nom s'écrit (îlot du nom) ; `at` = coin haut gauche en pixels d'écran ; null sinon. */
   readonly frameNaming?: { readonly id: string; readonly label: string; readonly at: { readonly x: number; readonly y: number } } | null;
+  /** OH48 (#6) : réglages de séance des cinq outils de maths ; facultatif comme fillColor (le moteur les publie). */
+  readonly maths?: MathsOpts;
+  /** OH48 (#14) : un tableau seul choisi a au moins une case ombrée ouverte (« Tout cacher ») ou fermée (« Tout montrer »). */
+  readonly cellsToHide?: boolean;
+  readonly cellsToShow?: boolean;
+  /** OH48 (#32) : « Casser » permis (une dizaine ou une centaine seule choisie) ; « Faire une dizaine » ou « … centaine ». */
+  readonly blocksBreak?: boolean;
+  readonly blocksGroup?: "ten" | "hundred" | null;
   /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
   readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
@@ -184,6 +196,8 @@ export interface ToolFactories {
   polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
   /** OI68 (T4) : outil Cadre ; absent : outil inerte. */
   frame?(ctx: ToolContext): FrameTool;
+  /** OH48 (DA-1) : outil Maths, une instance pour les cinq ids ; `kind` : la sorte de l'outil courant ; absent : inerte. */
+  maths?(ctx: ToolContext, kind: () => MathsToolId, opts: () => MathsOpts): MathsTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -489,6 +503,14 @@ export interface Engine {
   /** OI68 (T4, D19) : pose un cadre A4 au centre de la vue (à droite des cadres si le centre est pris), un lot
    *  d'annulation, cadre choisi ; l'identifiant, ou null (pas de gabarit, cœur qui refuse). */
   placeA4(o: A4Orientation): string | null;
+  /** OH48 (#6, #11) : réglages des outils de maths, bornés par chaque sorte (`normalizeMaths`). */
+  setMaths(o: MathsOpts): void;
+  /** OH48 (#14) : ouvre (vrai) ou ferme toutes les cases ombrées du tableau seul choisi, une étape ; faux sans tableau choisi. */
+  tableShadeAll(open: boolean): boolean;
+  /** OH48 (#32) : casse la dizaine ou la centaine choisie (une étape) ; faux sinon. */
+  breakBlocks(): boolean;
+  /** OH48 (#32) : fait une dizaine de 10 unités ou une centaine de 10 dizaines choisies (une étape) ; faux sinon. */
+  groupBlocks(): boolean;
   /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
   setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
@@ -559,6 +581,10 @@ function inertFrame(): FrameTool {
   return { ...inertTool(), key: () => false };
 }
 
+function inertMaths(): MathsTool {
+  return { ...inertTool(), key: () => false, aim() {} };
+}
+
 function inertPoint(): PointTool {
   return { ...inertTool(), key: () => false, showCursor() {} };
 }
@@ -616,6 +642,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
   let polygon: PolygonOpts = DEFAULT_POLYGON;
+  let maths: MathsOpts = DEFAULT_MATHS;
   let elastic: string | null = null;
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
@@ -935,6 +962,7 @@ export function createEngine(deps: EngineDeps): Engine {
       frames: slideFrames(doc, pageId),
       ...frameFlags(sel),
       frameNaming: frameNameState(),
+      maths,
       elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
@@ -952,6 +980,8 @@ export function createEngine(deps: EngineDeps): Engine {
       mirroring: selectTool.mirroring?.() === true,
       ...angleState(sel),
       ...centerState(),
+      ...cellsState(sel),
+      ...blocksState(sel),
       keepOriginal,
     };
   }
@@ -1046,6 +1076,21 @@ export function createEngine(deps: EngineDeps): Engine {
   function centerState(): { centerPosed: boolean; center: { x: number; y: number } | null; centering: boolean } {
     const c = centerOf();
     return { centerPosed: c !== null, center: c === null ? null : { x: c[0], y: c[1] }, centering: selectTool.centering?.() === true };
+  }
+
+  /** OH48 (#32) : boutons des blocs ; au-delà d'une centaine choisie, rien n'est lu. */
+  function blocksState(sel: readonly string[]): { blocksBreak: boolean; blocksGroup: "ten" | "hundred" | null } {
+    if (sel.length === 0 || sel.length > 100) return { blocksBreak: false, blocksGroup: null };
+    const v = blocksView(doc, sel);
+    return { blocksBreak: v.breakable, blocksGroup: v.make };
+  }
+
+  /** OH48 (#14) : « Tout cacher » et « Tout montrer » d'un tableau seul choisi. */
+  function cellsState(sel: readonly string[]): { cellsToHide: boolean; cellsToShow: boolean } {
+    const e = sel.length === 1 ? doc.element(sel[0]!) : null;
+    if (e?.kind !== "table") return { cellsToHide: false, cellsToShow: false };
+    const c = shadeCounts(e.table);
+    return { cellsToHide: c.open > 0, cellsToShow: c.closed > 0 };
   }
 
   /** T18 : élément de l'éditeur de lien, s'il est encore l'unique sélection. */
@@ -1550,6 +1595,8 @@ export function createEngine(deps: EngineDeps): Engine {
     now: () => deps.frames.now(),
     // OH47 : centre de la vue en unités de page (repli : curseur de départ des outils au clavier).
     viewCenter: () => (viewW > 0 && viewH > 0 ? screenToWorld(camera, viewW / 2, viewH / 2) : screenToWorld(camera, CURSOR_HOME_PX[0], CURSOR_HOME_PX[1])),
+    // OH48 (#17) : largeur visible en unités de page ; 0 avant la première mesure.
+    viewWidth: () => (viewW > 0 ? viewW / camera.zoom : 0),
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.
@@ -1564,6 +1611,8 @@ export function createEngine(deps: EngineDeps): Engine {
       requestScene();
       emit();
     },
+    // OH48 (#9) : tout le groupe posé est choisi ; `labelDone` ne prend qu'un id.
+    selectPosed: (ids) => engine.select(ids),
   };
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
   const fadingCtx: ToolContext = { ...ctx, fading };
@@ -1576,6 +1625,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
   const frameTool: FrameTool = deps.tools.frame?.(ctx) ?? inertFrame();
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
+  /** OH48 (DA-1) : une instance pour les cinq outils de maths ; la sorte suit l'outil courant. */
+  const mathsTool: MathsTool = deps.tools.maths?.(ctx, () => (isMathsTool(tool) ? tool : "times-table"), () => maths) ?? inertMaths();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -1610,8 +1661,10 @@ export function createEngine(deps: EngineDeps): Engine {
     point: pointTool,
     polygon: polygonTool,
     frame: frameTool,
+    ...(Object.fromEntries(MATHS_TOOL_IDS.map((id) => [id, mathsTool])) as Record<MathsToolId, MathsTool>),
   };
-  const toolList: readonly GestureTool[] = Object.values(tools);
+  // OH48 (R4) : l'instance commune aux cinq ids n'est comptée qu'une fois (quittée une fois, peinte une fois).
+  const toolList: readonly GestureTool[] = [...new Set(Object.values(tools))];
 
   /** OH45 (DA-3) : source du trait guidé (null : trait libre, chemin inchangé) et guides des traits en cours. */
   let strokeGuide: StrokeGuideSource | null = null;
@@ -1635,7 +1688,8 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OG12 T11 : outils peints ; en « Modifier les points », l'éditeur remplace le calque de l'outil Sélection. */
   function liveTools(): readonly GestureTool[] {
     // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
-    const shown = tool === "point" ? toolList : toolList.filter((t) => t !== pointTool);
+    // OH48 (R4) : le curseur et l'aperçu de l'outil Maths ne se peignent qu'avec une de ses sortes.
+    const shown = toolList.filter((t) => (t !== pointTool || tool === "point") && (t !== mathsTool || isMathsTool(tool)));
     return lineEditor === null ? shown : [...shown.filter((t) => t !== selectTool), lineEditor];
   }
 
@@ -2028,8 +2082,11 @@ export function createEngine(deps: EngineDeps): Engine {
       textFromSelect = null;
       if (t !== "select") exitLineEdit();
       if (t !== tool) {
+        // OH48 (#30) : la sélection, lue avant que la Sélection ne la vide, désigne l'objet du curseur de l'outil Maths.
+        const aim = isMathsTool(t) ? [...selectTool.selection()] : [];
         leaveAll("tool");
         tool = t;
+        if (isMathsTool(t)) mathsTool.aim(aim);
         requestScene();
       }
       emit();
@@ -2233,6 +2290,17 @@ export function createEngine(deps: EngineDeps): Engine {
       }
       // OI68 (T4) : Entrée et Maj+Entrée du Cadre (A4 portrait, paysage), avant l'espace de déplacement.
       if (tool === "frame" && frameTool.key(e)) return true;
+      // OH48 (#11, DA-1) : − et + de la sorte, puis les touches de l'outil Maths, avant l'espace de déplacement.
+      if (isMathsTool(tool)) {
+        const d = polygonSidesKey(e);
+        if (d !== null) {
+          engine.setMaths(MATHS_KINDS[tool].step(maths, d));
+          return true;
+        }
+        if (mathsTool.key(e)) return true;
+      }
+      // OH48 (#15, DA-4) : flèches et Espace de l'outil Tableau, saisie fermée, avant l'espace de déplacement.
+      if (tool === "table" && tableTool.key?.(e) === true) return true;
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
       // OH47 (#22) : flèches, Entrée et Échap du mode centre, au même rang.
@@ -2359,6 +2427,13 @@ export function createEngine(deps: EngineDeps): Engine {
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
         if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!) || openFrameName(sel[0]!))) return true;
+        // OH48 (#15, DA-4) : Entrée sur un tableau seul choisi : outil Tableau, première case ombrée active, saisie fermée.
+        if (sel.length === 1 && doc.element(sel[0]!)?.kind === "table") {
+          const id = sel[0]!;
+          engine.setTool("table");
+          tableTool.activate?.(id);
+          return true;
+        }
       }
       const dir = linkedKey(e);
       if (dir !== null) return engine.addLinked(dir);
@@ -2613,6 +2688,36 @@ export function createEngine(deps: EngineDeps): Engine {
     setPolygon(o) {
       polygon = { sides: clampSides(o.sides), triangle: o.triangle };
       emit();
+    },
+    setMaths(o) {
+      maths = normalizeMaths(o);
+      emit();
+    },
+    tableShadeAll(open) {
+      const sel = selectTool.selection();
+      const e = sel.length === 1 ? doc.element(sel[0]!) : null;
+      if (e?.kind !== "table" || e.table.rows.length === 0 || e.table.cols.length === 0) return false;
+      const t = e.table;
+      const from = { row: t.rows[0]!.id, col: t.cols[0]!.id };
+      const to = { row: t.rows[t.rows.length - 1]!.id, col: t.cols[t.cols.length - 1]!.id };
+      return run({ type: "SetTableLook", id: e.id, from, to, look: { key: "open", value: open } }) !== null;
+    },
+    breakBlocks() {
+      const sel = [...selectTool.selection()];
+      const cmds = breakPlan(doc, sel);
+      if (cmds === null || runAll(cmds) === null) return false;
+      selectTool.setSelection(sel.filter((id) => doc.element(id) !== null));
+      requestScene();
+      emit();
+      return true;
+    },
+    groupBlocks() {
+      const plan = groupPlan(doc, [...selectTool.selection()]);
+      if (plan === null || runAll(plan.cmds) === null) return false;
+      selectTool.setSelection([...plan.ids]);
+      requestScene();
+      emit();
+      return true;
     },
     setElastic(c) {
       elastic = c;

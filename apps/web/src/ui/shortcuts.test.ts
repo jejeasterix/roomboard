@@ -25,7 +25,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "ephemeral-pen": ["doc", "P"], "present-next": ["doc", "→"], "present-prev": ["doc", "←"], "present-bar": ["doc", "Tab"], "present-exit": ["doc", "Échap"],
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
-  "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"],
+  "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"], "tool-times-table": ["tool", "times-table"],
   superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"],
@@ -291,7 +291,7 @@ describe("OH47 : aide de la géométrie", () => {
   it("OH47 MATHS_GESTURES : neuf lignes de la géométrie après la calculatrice, ids uniques, chacune avec geste et touche non vides", () => {
     const ids = ["polygon", "polygon-sides", "polygon-edit", "turn-angle", "angles", "rotation-center", "keep-original", "geoboard", "elastic"];
     const from = MATHS_GESTURES.findIndex((g) => g.id === "calculator-keys") + 1;
-    const rows = MATHS_GESTURES.slice(from);
+    const rows = MATHS_GESTURES.slice(from, from + ids.length);
     expect(rows.map((g) => g.id)).toEqual(ids);
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
     expect(rows.every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
@@ -336,5 +336,29 @@ describe("OI68 : gestes des cadres (T7)", () => {
     expect(toolKey(press("W"))).toBe("frame");
     expect(orderKey({ ...press("Ctrl+↑"), key: "ArrowUp" })).toBe("up");
     expect(orderKey({ ...press("Ctrl+↓"), key: "ArrowDown" })).toBe("down");
+  });
+});
+
+describe("OH48 : aide des nombres", () => {
+  it("OH48 M11 SHORTCUTS : Table de multiplication · X, groupe Outils, lu par toolKey ; X une seule fois", () => {
+    expect(SHORTCUTS.find((x) => x.id === "tool-times-table")).toEqual({ id: "tool-times-table", group: "Outils", label: "Table de multiplication", keys: "X" });
+    expect(toolKey(press("X"))).toBe("times-table");
+    expect(SHORTCUTS.filter((x) => x.keys === "X")).toHaveLength(1);
+  });
+  it("OH48 M11 MATHS_GESTURES : la Table de multiplication, au doigt puis au clavier", () => {
+    const g = MATHS_GESTURES.find((x) => x.id === "times-table")!;
+    expect(g.touch).toContain("Table de multiplication");
+    expect(g.keys).toContain("X");
+  });
+  it("OH48 MATHS_GESTURES : les lignes des nombres après la géométrie, ids uniques, geste et touche non vides", () => {
+    const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "maths-stock"];
+    const from = MATHS_GESTURES.findIndex((g) => g.id === "elastic") + 1;
+    expect(MATHS_GESTURES.slice(from).map((g) => g.id)).toEqual(ids);
+    expect(MATHS_GESTURES.slice(from).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
+    expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
+  });
+  it("OH48 MATHS_GESTURES : réserve par « Glisser une copie » du panneau d'options (R6) ; petites graduations bornées à 120 (R1)", () => {
+    expect(MATHS_GESTURES.find((g) => g.id === "maths-stock")!.touch).toContain("Glisser une copie");
+    expect(MATHS_GESTURES.find((g) => g.id === "number-line")!.touch).toContain("120");
   });
 });

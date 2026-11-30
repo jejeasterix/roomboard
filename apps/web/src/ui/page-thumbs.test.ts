@@ -16,6 +16,29 @@ afterEach(() => {
 const png = (): Blob => new Blob([new Uint8Array([1])], { type: "image/png" });
 
 describe("createPageThumbs (DA7)", () => {
+  it("OI86 : page invalidée pendant son rendu : rendu annulé (signal), puis refait à la version courante ; une autre page n'annule rien", async () => {
+    const signals: AbortSignal[] = [];
+    const done: Array<() => void> = [];
+    const render = vi.fn((_p: string, _w: number, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<Blob | null>((ok) => done.push(() => ok(signal.aborted ? null : png())));
+    });
+    const thumbs = createPageThumbs(render);
+    const a = thumbs.get("a", 120);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    thumbs.invalidate(["b"]);
+    expect(signals[0]!.aborted).toBe(false);
+    thumbs.invalidate(["a"]);
+    expect(signals[0]!.aborted).toBe(true);
+    done[0]!();
+    await vi.waitFor(() => expect(signals).toHaveLength(2));
+    done[1]!();
+    expect(await a).not.toBeNull();
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(signals[1]!.aborted).toBe(false);
+    thumbs.dispose();
+  });
+
   it("cache par version, invalidate : même page et largeur → un rendu ; invalidate → nouveau rendu, ancienne URL révoquée", async () => {
     const render = vi.fn(async (_p: string, _w: number) => png());
     const thumbs = createPageThumbs(render);
@@ -33,7 +56,7 @@ describe("createPageThumbs (DA7)", () => {
     expect(a2).not.toBe(a1);
     expect(render).toHaveBeenCalledTimes(2);
     await thumbs.get("a", 240);
-    expect(render).toHaveBeenLastCalledWith("a", 240);
+    expect(render).toHaveBeenLastCalledWith("a", 240, expect.any(AbortSignal));
     thumbs.dispose();
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3);
     expect(await thumbs.get("a", 240)).toBeNull();

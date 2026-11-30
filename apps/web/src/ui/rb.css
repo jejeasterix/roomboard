@@ -617,7 +617,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-polygon-shape { color: var(--rf-text-muted-aa); }
 .rb-polygon-step, .rb-polygon-choice { min-width: var(--rb-btn-m); min-height: var(--rb-btn-m); padding: 0 var(--rf-space-md); border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 .rb-polygon-step:hover, .rb-polygon-choice:hover { background: var(--rf-gray-50); }
-.rb-polygon-step:disabled { cursor: not-allowed; opacity: .4; }
+.rb-polygon-step:disabled, .rb-polygon-choice:disabled { cursor: not-allowed; opacity: .4; }
 .rb-polygon-choice[aria-pressed="true"] { background: var(--rf-violet-100); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
 [data-option="elastic"] .rb-pick { min-width: var(--rb-btn-m); min-height: var(--rb-btn-m); }
 .rb-pick-dot { display: block; inline-size: 24px; block-size: 24px; box-sizing: border-box; border-radius: var(--rf-radius-md); border: 1px solid var(--rf-gray-300); }

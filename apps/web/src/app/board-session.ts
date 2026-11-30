@@ -24,6 +24,7 @@ import { createImageCache, type BitmapDecoder } from "../engine/render/image-cac
 import { attachInkTrail, type InkLike } from "../engine/render/ink-trail";
 import type { PdfEngine, PdfFile } from "../engine/render/pdf-port";
 import { createPdfTiles, type PdfTiles } from "../engine/render/pdf-tiles";
+import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import type { BackdropPainter } from "../engine/render/renderer";
 import { chooseRenderer, type RendererChoice } from "../engine/render/select";
 import { DEFAULT_CAMERA, type ModelCamera } from "../engine/render/model-frames";
@@ -55,6 +56,7 @@ import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
 import { createPointTool } from "../engine/tools/point";
+import { createMathsTool } from "../engine/tools/maths";
 import { createPolygonTool } from "../engine/tools/polygon";
 import { createFrameTool } from "../engine/tools/frame";
 import { createTraceHud } from "../ui/trace-hud";
@@ -171,6 +173,9 @@ export interface BoardSession {
   /** Le seul élément sélectionné, s'il est un objet 3D hors groupe ; sinon null. */
   selectedModel3d(): Model3dElement | null;
   modelState(id: string): ModelState;
+  /** OI86 : document pdf.js d'un asset, partagé avec les tuiles de l'écran (un bail, à rendre par `destroy`) ; null sans
+   *  moteur PDF ou sans l'asset. */
+  readonly openPdf?: PdfOpener;
   /** « Tourner » : ouvre l'orbite de l'objet sélectionné (chargement du rendu au premier clic), ou la ferme. */
   toggleOrbit(): Promise<void>;
   /** « Vue initiale » : vue par défaut et son instantané, une étape ; aucune étape si l'objet y est déjà avec son image. */
@@ -264,10 +269,11 @@ async function buildBoardSession(
   // Fond `pdf-page` (C12, DAPF2) : tuiles par palier, `redraw` à chaque arrivée (patron R16). Libérées à la
   // désactivation (PF32 : 12 onglets) et recréées au premier dessin suivant.
   const pdf = shared.pdf;
-  const openPdf = (asset: string): Promise<PdfFile> | null => {
+  // OI86 : un document pdf.js par asset, partagé avec les miniatures de page (`openPdf` de la session).
+  const openPdf = sharePdfFiles((asset: string): Promise<PdfFile> | null => {
     const blob = assets.get(asset);
     return blob === undefined || pdf === undefined ? null : pdf.open(blob);
-  };
+  });
   let tiles: PdfTiles | null = null;
   /** Onglet montré : un dessin déjà demandé peut passer après `deactivate` (rAF avant ResizeObserver), sans rouvrir le PDF. */
   let active = false;
@@ -420,6 +426,8 @@ async function buildBoardSession(
       point: (ctx, style) => createPointTool(ctx, style, measure),
       polygon: (ctx, style, opts) => createPolygonTool(ctx, style, opts),
       frame: (ctx) => createFrameTool(ctx),
+      // OH48 (DA-1) : une instance pour les cinq outils de maths, mesure des textes de la page.
+      maths: (ctx, kind, opts) => createMathsTool(ctx, kind, opts, measure),
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,
@@ -876,6 +884,7 @@ async function buildBoardSession(
     textEditor: editor,
     selectedModel3d,
     modelState: (id) => models.state(id),
+    ...(pdf === undefined ? {} : { openPdf }),
     toggleOrbit,
     resetModelView,
     effective,

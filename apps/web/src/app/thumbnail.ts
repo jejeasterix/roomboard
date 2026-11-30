@@ -92,18 +92,32 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
  * OI75 : page d'un PDF rendue en entier pour une miniature (pdf.js de la page). Le peintre de tuiles de l'écran
  * (`BackdropPainter`) ne fait que demander ses tuiles : appelé une fois, il rendait « attente » et la miniature restait
  * sans la page. `scale` : pixels par point ; `w` × `h` : taille du rendu en pixels. Null : PDF absent ou illisible.
+ * OI86 : le bitmap appartient au fournisseur (cache `createThumbPdfPages`) : la miniature le peint sans le fermer.
  */
 export interface ThumbPdfPages {
   page(asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
 }
 
-/** OI75 : rendu attendu d'un fond `pdf-page` à l'échelle de la miniature (`scale` : pixels par unité monde). */
-async function pdfBackdropBitmap(b: BackdropView, scale: number, pages: ThumbPdfPages | undefined): Promise<TileBitmap | null> {
+/** OI75 : rendu attendu d'un fond `pdf-page` pour une miniature de `width` pixels (`scale` : pixels par unité monde).
+ *  OI86 : fond rendu au moins à la largeur de la miniature : sur une page infinie, le contenu posé hors du fond élargit le
+ *  cadre sans changer la clé du cache des fonds ; un fond plus large que le cadre garde sa netteté. `paintBackdrop` le
+ *  met à l'échelle. */
+async function pdfBackdropBitmap(b: BackdropView, width: number, scale: number, pages: ThumbPdfPages | undefined): Promise<TileBitmap | null> {
   const r = b.rect;
-  if (pages === undefined || b.kind !== PDF_PAGE_KIND || r === null || b.page === null || b.w === null || !(b.w > 0)) return null;
-  const w = Math.max(1, Math.ceil((r.x1 - r.x0) * scale));
-  const h = Math.max(1, Math.ceil((r.y1 - r.y0) * scale));
-  return pages.page(b.asset, b.page, (scale * (r.x1 - r.x0)) / b.w, w, h).catch(() => null);
+  if (pages === undefined || b.kind !== PDF_PAGE_KIND || r === null || b.page === null || b.w === null || !(b.w > 0) || !(r.x1 > r.x0)) return null;
+  const w = Math.max(width, Math.ceil((r.x1 - r.x0) * scale));
+  const h = Math.max(1, Math.ceil(((r.y1 - r.y0) * w) / (r.x1 - r.x0)));
+  return pages.page(b.asset, b.page, w / b.w, w, h).catch(() => null);
+}
+
+/** OI86 : attend `p`, ou rend null dès que `signal` est annulé (le rendu partagé continue pour la demande suivante). */
+function untilAborted<T>(p: Promise<T | null>, signal: AbortSignal | undefined): Promise<T | null> {
+  if (signal === undefined) return p;
+  return new Promise((ok) => {
+    const stop = (): void => ok(null);
+    signal.addEventListener("abort", stop, { once: true });
+    void p.then(ok, () => ok(null)).finally(() => signal.removeEventListener("abort", stop));
+  });
 }
 
 /** Fond de page (PF14) peint une fois, à son rectangle (H16) : bitmap d'un fond `image`, page rendue d'un fond `pdf-page`
@@ -123,6 +137,7 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, images: I
  * nets). Rectangle : Page → son cadre (`pageFrame`) ; Infini → boîte du contenu ∪ fond (`pageExportRect`, règle de
  * l'export PDF) ; page infinie vide → 1920 × 1080 (16:9), fond de page. Même peintre que l'écran (`paintContent`).
  * OI75 : un fond `pdf-page` est rendu par `pdfPages` quand il est donné (la page de l'espace de travail le donne).
+ * OI86 : `signal` annulé (page modifiée de nouveau) : null, sans attendre le fond ni peindre.
  */
 export async function renderPageThumb(
   doc: CoreDocument,
@@ -130,9 +145,11 @@ export async function renderPageThumb(
   pageId: string,
   width: number,
   deps: ThumbDeps & { pdfPages?: ThumbPdfPages },
+  signal?: AbortSignal,
 ): Promise<ImageBitmap | Blob | null> {
+  const aborted = (): boolean => signal?.aborted === true;
   const page = doc.page(pageId);
-  if (page === null || !(width > 0)) return null;
+  if (page === null || !(width > 0) || aborted()) return null;
   const ids = doc.elementIds(pageId);
   const frame = pageFrame(page);
   const rect = frame ?? pageExportRect(null, ids.length > 0 ? doc.bounds(ids) : null, page.backdrop?.rect ?? null);
@@ -141,7 +158,11 @@ export async function renderPageThumb(
   const h = Math.max(1, Math.round((rect.y1 - rect.y0) * scale));
   const view: PageView = { id: pageId, elementIds: ids, background: page.background, backdrop: page.backdrop, width: page.width, height: page.height, mode: page.mode };
   const images = await loadImageSource(doc, assets, deps.decode);
-  const pdfBitmap = page.backdrop ? await pdfBackdropBitmap(page.backdrop, scale, deps.pdfPages) : null;
+  const pdfBitmap = page.backdrop && !aborted() ? await untilAborted(pdfBackdropBitmap(page.backdrop, w, scale, deps.pdfPages), signal) : null;
+  if (aborted()) {
+    images.dispose();
+    return null;
+  }
   const canvas = deps.canvas(w, h);
   try {
     canvas.ctx.fillStyle = PAGE_BACKGROUND;
@@ -153,6 +174,5 @@ export async function renderPageThumb(
   } finally {
     canvas.release();
     images.dispose();
-    pdfBitmap?.close?.();
   }
 }
