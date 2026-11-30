@@ -12,7 +12,7 @@ import type { BoardObject } from "./board-list";
 import { colorAt } from "../core/gradient";
 import { cutObjects, hasHole, imageCorners, sameGeometry, subpathObjects, subVertices } from "./pdf-board-shapes";
 import { clipVerdict, smoothClip, type ClipVerdict } from "./pdf-clip";
-import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath } from "./pdf-objects";
+import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath, PdfSubpath } from "./pdf-objects";
 
 /** D16 (2) : plus de 64 peintures sous un même détourage (le plus intérieur) font une zone. */
 export const ZONE_GROUP_MIN = 65;
@@ -96,14 +96,61 @@ function fallbackOf(pt: Paint, s: number, v: ClipVerdict, stroke: string | null,
   return [{ kind: "polygon", m: [1, 0, 0, 1, 0, 0], color, width: s * 0.5, fill: color, points: pts }];
 }
 
-/** Zones de la page `index` (base 0), échelle de la page `s` ; `skip` : chemins déjà consommés (bandes de T11) ;
- *  `imageFallback` : conversion d'aujourd'hui d'une image (indice dans `p.images`) pour le repli (D19), donnée par
- *  `pdfPageToBoard` ; absente, une image se replie en ses coins de couleur moyenne. */
-export function findZones(p: PdfPageObjects, index: number, s: number, skip: ReadonlySet<number> = new Set(), imageFallback?: (i: number) => BoardObject[]): PdfZones {
-  // Même tri que `pdfPageToBoard` (T15) : un détourage qui contient toute la page ne coupe rien.
+/** OI74 (reste d'OH68) : verdicts de détourage d'une page, chacun calculé une fois ; `findZones` puis `pdfPageToBoard`
+ *  lisent les mêmes. Un détourage qui contient toute la page ne coupe rien (T15) : écarté des piles. Chemin dont le
+ *  dernier détourage est sa propre forme (`sh` déjà au détourage) : `none`. Clé : les sous-chemins d'un chemin (recoupés
+ *  par un tableau : recalculé), l'image. */
+export interface PageClips {
+  /** Indices de `ks` qui coupent : détourage connu, pas pleine page. */
+  live(ks: readonly number[] | undefined): number[];
+  path(q: PdfPath): ClipVerdict;
+  image(im: PdfImage): ClipVerdict;
+}
+
+export function pageClips(p: PdfPageObjects): PageClips {
   const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
   const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
   const live = (ks: readonly number[] | undefined): number[] => (ks ?? []).filter((k) => p.clipPaths[k] !== undefined && !pageWide[k]);
+  const stack = (ks: readonly number[] | undefined): PdfClip[] => live(ks).map((k) => p.clipPaths[k]!);
+  const paths = new WeakMap<readonly PdfSubpath[], { readonly clip: PdfPath["clip"]; readonly v: ClipVerdict }>();
+  const images = new WeakMap<PdfImage, ClipVerdict>();
+  return {
+    live,
+    path(q) {
+      const hit = paths.get(q.subpaths);
+      if (hit !== undefined && hit.clip === q.clip) return hit.v;
+      const top = q.clip?.at(-1);
+      const own = top !== undefined && p.clipPaths[top]?.subpaths === q.subpaths;
+      const ks = stack(q.clip);
+      const v: ClipVerdict = own || ks.length === 0 ? { kind: "none" } : clipVerdict(ks, q.subpaths.flatMap(subVertices));
+      paths.set(q.subpaths, { clip: q.clip, v });
+      return v;
+    },
+    image(im) {
+      let v = images.get(im);
+      if (v === undefined) {
+        const ks = stack(im.clip);
+        v = ks.length === 0 ? { kind: "none" } : clipVerdict(ks.map(smoothClip), imageCorners(im));
+        images.set(im, v);
+      }
+      return v;
+    },
+  };
+}
+
+/** Zones de la page `index` (base 0), échelle de la page `s` ; `skip` : chemins déjà consommés (bandes de T11) ;
+ *  `imageFallback` : conversion d'aujourd'hui d'une image (indice dans `p.images`) pour le repli (D19), donnée par
+ *  `pdfPageToBoard` ; absente, une image se replie en ses coins de couleur moyenne. `clips` : verdicts de la page, partagés
+ *  avec `pdfPageToBoard` (OI74). */
+export function findZones(
+  p: PdfPageObjects,
+  index: number,
+  s: number,
+  skip: ReadonlySet<number> = new Set(),
+  imageFallback?: (i: number) => BoardObject[],
+  clips: PageClips = pageClips(p),
+): PdfZones {
+  const live = clips.live;
   const paints: Paint[] = [
     ...p.paths.map((q, i): Paint => ({ kind: "path", i, q })),
     ...p.images.map((im, i): Paint => ({ kind: "image", i, im })),
@@ -130,13 +177,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
     const top = live(clipOf(pt)).at(-1);
     if (top !== undefined) under.set(top, (under.get(top) ?? 0) + 1);
   }
-  const verdict = (pt: Paint, stack: readonly PdfClip[]): ClipVerdict => {
-    if (stack.length === 0) return { kind: "none" };
-    if (pt.kind === "image") return clipVerdict(stack.map(smoothClip), imageCorners(pt.im));
-    const top = pt.q.clip?.at(-1);
-    if (top !== undefined && p.clipPaths[top]?.subpaths === pt.q.subpaths) return { kind: "none" }; // `sh` déjà au détourage
-    return clipVerdict(stack, pt.q.subpaths.flatMap(subVertices));
-  };
+  const verdict = (pt: Paint): ClipVerdict => (pt.kind === "image" ? clips.image(pt.im) : clips.path(pt.q));
   const candidate = (pt: Paint): boolean => {
     if (skipped(pt) || byText.has(pt)) return false;
     const ks = live(clipOf(pt));
@@ -144,7 +185,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
     if ((pt.kind === "path" ? pt.q.smask : pt.im.smask) === true) return true;
     const top = ks.at(-1);
     if (top !== undefined && (under.get(top) ?? 0) >= ZONE_GROUP_MIN) return true;
-    const v = verdict(pt, ks.map((k) => p.clipPaths[k]!));
+    const v = verdict(pt);
     return v.kind === "zone" || (pt.kind === "path" && v.kind === "rings");
   };
 
@@ -181,7 +222,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
         width = next.q.width;
         k++;
       }
-      out.push(...fallbackOf(pt, s, verdict(pt, live(clipOf(pt)).map((c) => p.clipPaths[c]!)), stroke, width, imageFallback));
+      out.push(...fallbackOf(pt, s, verdict(pt), stroke, width, imageFallback));
     }
     return out;
   };

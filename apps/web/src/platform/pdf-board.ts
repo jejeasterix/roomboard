@@ -12,13 +12,13 @@ import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
 import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
 import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
-import { clipVerdict, cropPixels, cutPixels, imageCut, smoothClip, type ClipVerdict } from "./pdf-clip";
+import { cropPixels, cutPixels, imageCut } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { cutObjects, hasHole, imageCorners, onlySub, sameGeometry, subpathObjects, subVertices } from "./pdf-board-shapes";
 import { findSteppedGradients } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
-import { findZones, zoneImage, zoneOrder, type PdfZone } from "./pdf-zones";
+import { findZones, pageClips, zoneImage, zoneOrder, type PdfZone } from "./pdf-zones";
 import { encodePng } from "./png-encode";
 
 export interface PdfFontSeen {
@@ -279,10 +279,9 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   // dégradé, D15c). Bandes vidées, indices gardés ; la forme du détourage prend la place de la première, à son rang.
   const steps = findSteppedGradients(p).gradients.filter((g) => !hasHole(p.clipPaths[g.clip]!.subpaths));
   // OH68 (T17) : ordre fixe bandes → zones → tableaux ; les bandes consommées ne comptent jamais pour les zones (D16).
-  // OH68 T15 : un détourage qui contient toute la page ne coupe rien de visible (la page rogne déjà) : écarté.
-  const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
-  const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
-  const stackOf = (ks: readonly number[]) => ks.filter((k) => !pageWide[k]).map((k) => p.clipPaths[k]!);
+  // OH68 T15 : un détourage qui contient toute la page ne coupe rien de visible (la page rogne déjà) : écarté. OI74 : verdicts
+  // calculés une fois pour la page, partagés avec les zones.
+  const clips = pageClips(p);
   const files = new Map<string, string>();
   const pixels: PdfBoardPixels[] = [];
   /** Image de la page → objet du flux (D10, D14, T15), pixels ajoutés à `pixels` ; null : rien de visible. Sert aussi au
@@ -290,7 +289,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const imageObject = (im: PdfImage): BoardObject | null => {
     // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
     // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
-    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip).map(smoothClip), imageCorners(im));
+    const v = im.clip === undefined || im.clip.length === 0 ? null : clips.image(im);
     if (v?.kind === "convex" && v.ring.length < 6) return null;
     const cut = v === null ? null : imageCut(v, im);
     if (cut?.clip?.length === 0) return null; // entièrement hors de son détourage : aucun élément, pas d'image fantôme
@@ -325,7 +324,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const zoned = findZones(p, index, s, new Set(steps.flatMap((g) => g.paths)), (i) => {
     const o = imageObject(p.images[i]!);
     return o === null ? [] : [o];
-  });
+  }, clips);
   const banded = new Map<number, PdfPath | null>();
   for (const g of steps)
     g.paths.forEach((i, k) => banded.set(i, k > 0 ? null : { op: g.op, order: g.order, subpaths: p.clipPaths[g.clip]!.subpaths, fill: colorAt(g.gradient, 0.5), stroke: null, width: 0, fillAlpha: 1, strokeAlpha: 1, gradient: g.gradient }));
@@ -379,9 +378,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
       continue;
     }
     // OH68 T15 (D15, coupe 2 de D34) : convexe → coupé ; non convexe, zone → inchangé (T17). Dégradé `sh` déjà au détourage.
-    const top = q.clip?.at(-1);
-    const own = top !== undefined && p.clipPaths[top]?.subpaths === q.subpaths;
-    const v: ClipVerdict = q.clip === undefined || q.clip.length === 0 || own ? { kind: "none" } : clipVerdict(stackOf(q.clip), q.subpaths.flatMap(subVertices));
+    const v = clips.path(q);
     const objs = v.kind === "convex" ? cutObjects(q, v.ring, q.fill, stroke, width, s, gb) : q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null, gb));
     if (objs.length === 1) drawn.push({ order: q.order, o: objs[0]! });
     else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
