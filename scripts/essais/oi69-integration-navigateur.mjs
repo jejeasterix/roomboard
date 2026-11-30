@@ -392,7 +392,8 @@ async function s2(browser, base) {
 
       // Code sans adresse : message clair, rien de posé.
       const elements = await attrOf(page, "data-elements");
-      const rows = JSON.stringify(await webRows(page));
+      const sansUsage = async () => JSON.stringify((await webRows(page)).map(({ active, ...r }) => r)); // l'usage d'un cadre (actif ou non) change au toucher : « rien de posé » ne le compare pas
+      const rows = await sansUsage();
       await openSheet(page, mode);
       await typeInSheet(page, mode, "<div>bonjour</div>");
       if (mode === "doigt") await press(page, mode, "[data-web-place]");
@@ -401,7 +402,7 @@ async function s2(browser, base) {
       await msg.waitFor({ state: "visible", timeout: 5000 });
       const text = await msg.textContent();
       check(text === "Collez une adresse de page (https://…) ou le code « Intégrer » d'un site.", `S2 ${mode} : message « ${text} »`);
-      check((await attrOf(page, "data-elements")) === elements && JSON.stringify(await webRows(page)) === rows, `S2 ${mode} : rien de posé`);
+      check((await attrOf(page, "data-elements")) === elements && (await sansUsage()) === rows, `S2 ${mode} : rien de posé`);
       await press(page, mode, "[data-web-cancel]");
       await page.waitForSelector("[data-web-sheet]", { state: "detached", timeout: 5000 });
 
