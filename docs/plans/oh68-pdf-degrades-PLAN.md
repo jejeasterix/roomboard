@@ -5,9 +5,9 @@
 | id | titre | dépend de | fichiers touchés | worktree | subagent | preuve | scénario | section |
 |----|-------|-----------|------------------|----------|----------|--------|----------|---------|
 | T1 | Fabriques du corpus (pdf-lib, LibreOffice, Chromium) | — | scripts/essais/fabriques/pdf.mjs, scripts/essais/fabriques/pdf.d.mts, scripts/essais/fabriques/oh68-corpus.py, scripts/essais/fabriques/oh68-chrome.mjs, apps/web/src/platform/fabrique-pdf.test.ts | (partagé) | implementeur-tdd | fabrique-pdf.test.ts ≥ 1 test `OH68 pdfDegrades` ; 8 PDF sous ~/.cache/tmp/oh68-corpus | S1 | #tache-t1 |
-| T2 | Mesure « avant » (SSIM, perte, éléments, temps, Wasm) | T1 | scripts/essais/oh67-pdf-ssim.mjs, scripts/essais/ssim.mjs, scripts/tests/ssim.test.mjs, scripts/essais/oh68-ops.mjs, docs/essais/oh68-pdf-degrades.md | (partagé) | implementeur-tdd | ssim.test.mjs ≥ 1 test `lossOf` ; ligne `OH68 SSIM : OK` ; `PRINCIPAL … MARGE …` noté | S1 | #tache-t2 |
+| T2 | Mesure « avant » (SSIM, perte, éléments, temps, Wasm) | T1 | scripts/essais/oh67-pdf-ssim.mjs, scripts/essais/ssim.mjs, scripts/tests/ssim.test.mjs, scripts/essais/oh68-ops.mjs, docs/essais/oh68-pdf-degrades.md | (partagé) | implementeur-tdd | ssim.test.mjs ≥ 1 test `lossOf` ; ligne `OH68 SSIM : OK` ; `PRINCIPAL … MARGE …` noté ; H19 tranchée | S1 | #tache-t2 |
 | T3 | Mathématique du dégradé côté TS (`core/gradient.ts`) | T2 | apps/web/src/core/api.ts, apps/web/src/core/gradient.ts, apps/web/src/core/gradient.test.ts | (partagé) | implementeur-tdd | gradient.test.ts ≥ 8 tests `OH68` | S2 | #tache-t3 |
-| T4 | Cœur Rust : clé `gradient` des formes | T2 | crates/roomboard-core/src/gradient.rs, crates/roomboard-core/src/lib.rs, crates/roomboard-core/src/style.rs, crates/roomboard-core/src/fill.rs, crates/roomboard-core/src/element.rs, crates/roomboard-core/src/document.rs, crates/roomboard-core/src/commands.rs, crates/roomboard-core/tests/degrades.rs | (partagé) | implementeur-tdd | cargo test -p roomboard-core --test degrades ≥ 8 tests, `test result: ok` | S3 | #tache-t4 |
+| T4 | Cœur Rust : clé `gradient` des formes | T2 | crates/roomboard-core/src/gradient.rs, crates/roomboard-core/src/lib.rs, crates/roomboard-core/src/style.rs, crates/roomboard-core/src/fill.rs, crates/roomboard-core/src/element.rs, crates/roomboard-core/src/document.rs, crates/roomboard-core/src/commands.rs, crates/roomboard-core/tests/degrades.rs, crates/roomboard-wasm/src/lib.rs | (partagé) | implementeur-tdd | cargo test -p roomboard-core --test degrades ≥ 10 tests, `test result: ok` ; clippy `-D warnings` propre | S3 | #tache-t4 |
 | T5 | Pont Wasm, api, faux cœur et contrat du dégradé | T3, T4 | crates/roomboard-wasm/src/lib.rs, apps/web/src/core/look.ts, apps/web/src/core/wasm-core.ts, apps/web/src/core/fake-core.ts, apps/web/src/core/wasm-core.contract.test.ts, docs/essais/taille-wasm.md | (partagé) | concepteur-critique | contrat ≥ 6 tests `OH68 dégradé` sur les deux cœurs ; wasm.sh : hausse ≤ 4 000 o, marge ≥ 40 960 o | S3 | #tache-t5 |
 | T6 | Rendu Canvas du dégradé | T5 | apps/web/src/engine/render/canvas2d.ts, apps/web/src/engine/render/fake-ctx.ts, apps/web/src/engine/render/overlay.ts, apps/web/src/engine/tools/line-edit.ts, apps/web/src/engine/render/canvas2d.test.ts, apps/web/src/engine/tools/line-edit.test.ts | (partagé) | implementeur-tdd | canvas2d.test.ts ≥ 4 tests `OH68 dégradé` | S2 | #tache-t6 |
 | T7 | Export PDF du dégradé (enregistreur + krilla) | T6 | apps/web/src/engine/render/record-ctx.ts, apps/web/src/engine/render/record-ctx.test.ts, crates/roomboard-formats/src/pdf.rs | (partagé) | concepteur-critique | record-ctx.test.ts ≥ 2 tests `G2` ; cargo test -p roomboard-formats `gradient` ≥ 2 tests ; taille formats notée | S2 | #tache-t7 |
@@ -15,14 +15,14 @@
 | T9 | Flux code 16 et pose du dégradé | T5 | apps/web/src/platform/board-list.ts, apps/web/src/platform/board-list.test.ts, apps/web/src/app/board-io.ts, apps/web/src/app/board-io.test.ts | (partagé) | implementeur-tdd | board-list.test.ts ≥ 3 tests `code 16` ; board-io.test.ts ≥ 3 tests `OH68 pose` | S2 | #tache-t9 |
 | T10 | Dégradés natifs vers la page (formes, groupes, fond SVG) | T8, T9 | apps/web/src/platform/pdf-board.ts, apps/web/src/platform/pdf-board.test.ts, apps/web/src/platform/pdf-tables.ts, apps/web/src/platform/pdf-tables.test.ts, apps/web/src/platform/pdf-objects-reader.ts, apps/web/src/app/pdf-editable.ts, apps/web/src/app/pdf-editable.test.ts | (partagé) | implementeur-tdd | pdf-board.test.ts ≥ 6 tests `OH68` ; pdf-tables.test.ts vert | S1 | #tache-t10 |
 | T11 | Dégradés en bandes (`pdf-steps.ts`) | T10 | apps/web/src/platform/pdf-steps.ts, apps/web/src/platform/pdf-steps.test.ts, apps/web/src/platform/pdf-board.ts, apps/web/src/platform/pdf-board.test.ts | (partagé) | concepteur-critique | pdf-steps.test.ts ≥ 6 tests `D17` | S1 | #tache-t11 |
-| T12 | Cœur, pont et faux cœur du détourage d'image (`clip`) | T5 | crates/roomboard-core/src/fill_element.rs, crates/roomboard-core/src/commands.rs, crates/roomboard-core/src/element.rs, crates/roomboard-core/src/query.rs, crates/roomboard-core/src/image.rs, crates/roomboard-core/src/document.rs, crates/roomboard-core/src/copy.rs, crates/roomboard-core/src/table_links.rs, crates/roomboard-core/src/zone.rs, crates/roomboard-core/src/media.rs, crates/roomboard-core/src/geometry.rs, crates/roomboard-core/src/model3d.rs, crates/roomboard-core/tests/compat_c6b.rs, crates/roomboard-core/tests/compat_c5.rs, crates/roomboard-core/tests/pot_image.rs, crates/roomboard-core/tests/baguette.rs, crates/roomboard-formats/tests/scenarios.rs, crates/roomboard-core/tests/detourage.rs, crates/roomboard-wasm/src/lib.rs, apps/web/src/core/api.ts, apps/web/src/core/wasm-core.ts, apps/web/src/core/fake-core.ts, apps/web/src/core/wasm-core.contract.test.ts, docs/essais/taille-wasm.md | (partagé) | concepteur-critique | cargo test --test detourage ≥ 6 tests ; contrat ≥ 4 tests `OH68 détourage` ; zone-s6-banc.test.ts vert ; wasm.sh : hausse ≤ 3 000 o, marge ≥ 40 960 o | S4 | #tache-t12 |
-| T13 | Rendu du détourage d'image | T12, T6 | apps/web/src/engine/render/canvas2d.ts, apps/web/src/engine/render/fake-ctx.ts, apps/web/src/engine/render/canvas2d.test.ts | (partagé) | implementeur-tdd | canvas2d.test.ts ≥ 3 tests `OH68 détourage` | S4 | #tache-t13 |
+| T12 | Cœur, pont et faux cœur du détourage d'image (`clip`) | T5 | crates/roomboard-core/src/fill_element.rs, crates/roomboard-core/src/commands.rs, crates/roomboard-core/src/element.rs, crates/roomboard-core/src/query.rs, crates/roomboard-core/src/image.rs, crates/roomboard-core/src/document.rs, crates/roomboard-core/src/copy.rs, crates/roomboard-core/src/table_links.rs, crates/roomboard-core/src/zone.rs, crates/roomboard-core/src/media.rs, crates/roomboard-core/src/geometry.rs, crates/roomboard-core/src/model3d.rs, crates/roomboard-core/tests/compat_c6b.rs, crates/roomboard-core/tests/compat_c5.rs, crates/roomboard-core/tests/pot_image.rs, crates/roomboard-core/tests/baguette.rs, crates/roomboard-formats/tests/scenarios.rs, crates/roomboard-core/tests/detourage.rs, crates/roomboard-wasm/src/lib.rs, apps/web/src/core/api.ts, apps/web/src/core/wasm-core.ts, apps/web/src/core/fake-core.ts, apps/web/src/core/wasm-core.contract.test.ts, docs/essais/taille-wasm.md | (partagé) | concepteur-critique | cargo test --test detourage ≥ 7 tests ; clippy `-D warnings` propre ; contrat ≥ 4 tests `OH68 détourage` ; zone-s6-banc.test.ts vert ; wasm.sh : hausse ≤ 3 000 o, marge ≥ 40 960 o | S4 | #tache-t12 |
+| T13 | Rendu du détourage d'image | T12, T7 | apps/web/src/engine/render/canvas2d.ts, apps/web/src/engine/render/fake-ctx.ts, apps/web/src/engine/render/canvas2d.test.ts, apps/web/src/engine/render/record-ctx.test.ts | (partagé) | implementeur-tdd | canvas2d.test.ts ≥ 3 tests `OH68 détourage` ; record-ctx.test.ts ≥ 1 test `OH68 détourage` | S4 | #tache-t13 |
 | T14 | Coupe convexe (`clip-convex.ts`) | T2 | apps/web/src/platform/clip-convex.ts, apps/web/src/platform/clip-convex.test.ts | (partagé) | implementeur-tdd | clip-convex.test.ts ≥ 7 tests | S4 | #tache-t14 |
 | T15 | Images détourées et vecteurs coupés à l'import | T10, T12, T14 | apps/web/src/platform/pdf-clip.ts, apps/web/src/platform/pdf-clip.test.ts, apps/web/src/platform/pdf-board.ts, apps/web/src/platform/pdf-board.test.ts, apps/web/src/platform/board-list.ts, apps/web/src/platform/board-list.test.ts, apps/web/src/app/board-io.ts, apps/web/src/app/board-io.test.ts | (partagé) | concepteur-critique | pdf-clip.test.ts ≥ 6 tests ; board-list.test.ts `code 17` ≥ 2 ; board-io.test.ts `OH68 détourage` ≥ 2 | S4 | #tache-t15 |
 | T16 | CLI et export BoardList (dégradé, détourage) | T5, T12, T15 | apps/web/src/app/board-io.ts, apps/web/src/app/board-io.test.ts, apps/cli/src/formats.ts, apps/cli/src/formats.test.ts, apps/cli/src/main.test.ts, scripts/essais/cli-essai.mjs | (partagé) | implementeur-tdd | board-io.test.ts `D25` ≥ 2 ; formats.test.ts `OH68` ≥ 1 ; main.test.ts `OH68` ≥ 2 ; `CLI : OK` | S5 | #tache-t16 |
-| T17 | Zones de repli à l'extraction (motifs, trous, masques, texte détourant) | T15 | apps/web/src/platform/pdf-objects.ts, apps/web/src/platform/pdf-objects.test.ts, apps/web/src/platform/pdf-zones.ts, apps/web/src/platform/pdf-zones.test.ts, apps/web/src/platform/pdf-board.ts, apps/web/src/platform/pdf-board.test.ts, apps/web/src/platform/pdf-objects-reader.ts, apps/web/src/platform/pdf-objects-reader.test.ts, apps/web/src/app/pdf-editable.ts, apps/web/src/app/pdf-editable.test.ts | (partagé) | concepteur-critique | pdf-zones.test.ts ≥ 7 tests `D16`/`D19` ; pdf-editable.test.ts `D19` ≥ 2 | S5 | #tache-t17 |
+| T17 | Zones de repli à l'extraction (motifs, trous, masques, texte détourant) | T11, T15 | apps/web/src/platform/pdf-objects.ts, apps/web/src/platform/pdf-objects.test.ts, apps/web/src/platform/pdf-zones.ts, apps/web/src/platform/pdf-zones.test.ts, apps/web/src/platform/pdf-board.ts, apps/web/src/platform/pdf-board.test.ts, apps/web/src/platform/pdf-objects-reader.ts, apps/web/src/platform/pdf-objects-reader.test.ts, apps/web/src/app/pdf-editable.ts, apps/web/src/app/pdf-editable.test.ts, apps/cli/src/pdf.test.ts | (partagé) | concepteur-critique | pdf-zones.test.ts ≥ 8 tests `D16`/`D19`/`D17` ; pdf-editable.test.ts `D19` ≥ 2 ; apps/cli pdf.test.ts `OH68 D19` ≥ 1 | S5 | #tache-t17 |
 | T18 | Rendu des zones par le moteur de page | T17 | apps/web/src/engine/render/pdf-port.ts, apps/web/src/platform/pdf-render.ts, apps/web/src/platform/pdf-render.test.ts, apps/web/src/app/pdf-zone-render.ts, apps/web/src/app/pdf-zone-render.test.ts, apps/web/src/app/pdf-editable.ts, apps/web/src/app/pdf-editable.test.ts, apps/web/src/main.ts | (partagé) | concepteur-critique | pdf-zone-render.test.ts ≥ 5 tests `D18` dont `H19` | S5 | #tache-t18 |
-| T19 | Essai navigateur et `verifier.sh --e2e` | T11, T13, T16, T18 | scripts/essais/oh68-pdf-degrades-navigateur.mjs, scripts/verifier.sh, scripts/tests/verifier-e2e.test.sh | (partagé) | implementeur-tdd | `OH68 PDF dégradés : OK` ; `verifier.sh : e2e OK` | S2 | #tache-t19 |
+| T19 | Essai navigateur et `verifier.sh --e2e` | T11, T13, T16, T18 | scripts/essais/oh68-pdf-degrades-navigateur.mjs, scripts/essais/fabriques/pdf.mjs, apps/web/src/platform/fabrique-pdf.test.ts, scripts/verifier.sh, scripts/tests/verifier-e2e.test.sh | (partagé) | implementeur-tdd | `OH68 PDF dégradés : OK` ; `verifier.sh : e2e OK` | S2 | #tache-t19 |
 | T20 | Mesure « après », captures 2x, documentation | T19 | docs/essais/oh68-pdf-degrades.md, docs/essais/taille-wasm.md, docs/design/captures/imports-pdf-degrades/ | (partagé) | implementeur-tdd | `OH68 SSIM : OK` sur les 8 PDF + pdfDegrades ; ≥ 6 captures PNG 2x | S1 | #tache-t20 |
 
 **Goal :** un PDF importé en éléments modifiables garde ses dégradés (forme en dégradé linéaire ou radial, fond de diapo), ses
@@ -42,7 +42,7 @@ rendues par le moteur de page (`renderTile` filtré).
 - GC1 — Travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone` même (worktree « (partagé) ») : un seul `target/`, aucun worktree par tâche.
 - GC2 — Toute commande : `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, puis `nice -n 19 …`. Ne pas fixer `CARGO_TARGET_DIR` (verifier.sh lit `target/`). Suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` ; un test isolé s'en passe. Aucun `tauri build`.
 - GC3 — Tests rouges d'abord. Aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm baissé ni relevé, pas d'`opt-level = "z"`.
-- GC4 — Mesure Wasm après chaque tâche Rust : `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` (ligne `PRINCIPAL <o> MARGE <o>`). Marge du module principal sous 40 960 o : la tâche s'arrête et le dit (« Arrêt D34 : marge <o> »). Budget D34 : T5 ≤ 4 000 o de hausse, T12 ≤ 3 000 o, cumul ≤ 7 000 o contre la mesure de T2.
+- GC4 — Mesure Wasm après chaque tâche Rust (T4, T5, T7, T12), `main` du jour intégré d'abord : `git -C /home/adminjd/.cache/tmp/oh68-clone fetch origin main && git -C /home/adminjd/.cache/tmp/oh68-clone merge --no-edit origin/main` (conflit : arrêt et rapport, jamais `--force`), puis `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` (ligne `PRINCIPAL <o> MARGE <o>`). Marge du module principal sous 40 960 o : la tâche s'arrête et le dit (« Arrêt D34 : marge <o> »). Budget D34 : T5 ≤ 4 000 o de hausse, T12 ≤ 3 000 o, cumul ≤ 7 000 o contre la mesure de T2.
 - GC5 — `git add` fichier par fichier, jamais `-A`, `.`, ni `commit -a` ; messages en anglais terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après chaque tâche, sans `--force`.
 - GC6 — Parité Rust / TS / `fake-core.ts` ; lecture tolérante des anciens fichiers (clé illisible : lue absente, gardée telle quelle) ; empreinte S6 (`apps/web/src/engine/zone-s6-banc.test.ts`) inchangée ou documentée.
 - GC7 — CLI mise à jour (D15 du profil) : `FORMAT_LOTS`, tests, `scripts/essais/cli-essai.mjs`.
@@ -196,7 +196,7 @@ blancs dans l'import). Relevé d'opérateurs par page (H19, H22). Application de
 **Interfaces.**
 - Produit : `export function lossOf({ a, b, w, h }): number` dans `ssim.mjs` — `a`, `b` RVBA de même taille ; pixel encré = luma < 250 (luma = 0,299 r + 0,587 g + 0,114 b) ; rend (encrés de `a` dont `b` a luma ≥ 250) / (encrés de `a`), 0 si aucun encré.
 - Produit : `oh67-pdf-ssim.mjs --avant <dist> [--label <t>] [--sans-identite] [--captures <d>] <pdf>…` ; tableau Markdown à colonnes `| fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |` ; échec si perte après > perte avant.
-- Produit : `node scripts/essais/oh68-ops.mjs <pdf>…` : par page, comptes `constructPath` (remplissage, trait, `endPath`), `clip`, `eoClip`, `shadingFill`, `setFillColorN` par genre (`Shading`, `TilingPattern`), `paintImageXObject`.
+- Produit : `node scripts/essais/oh68-ops.mjs [--h19] <pdf>…` : `--h19` ouvre chaque PDF deux fois en Node, avec `PDF_OBJECTS_OPTIONS` (`apps/web/src/platform/pdf-objects-reader.ts:22-31`, valeurs recopiées) et avec les options de `loadPdfjs` (`apps/web/src/platform/pdf-load.ts:57-62` : `cMapPacked`, `standardFontDataUrl`), compare `fnArray` page par page et écrit `H19 : mêmes opérations` ou `H19 : écart p<n> (longueur a / b, premier indice différent k)` ; sans option : par page, comptes `constructPath` (remplissage, trait, `endPath`), `clip`, `eoClip`, `shadingFill`, `setFillColorN` par genre (`Shading`, `TilingPattern`), `paintImageXObject`.
 - Réutilise : `scripts/essais/oh67-pdf-ssim.mjs` — options existantes `--avant`, `--captures`, `compare()`, `sizeIn()` (étendre).
 - Réutilise : `scripts/essais/dist-avant.sh <dossier>` — appel tel quel.
 - Réutilise : `scripts/essais/ssim.mjs` — `ssimOf` (étendre d'un export).
@@ -209,7 +209,7 @@ blancs dans l'import). Relevé d'opérateurs par page (H19, H22). Application de
 **Interdits.** Jamais par `verifier.sh` ; ne pas modifier `dist-avant.sh` ; ne pas reconstruire `~/.cache/tmp/oh68-dist-avant` après T5.
 
 **Terminé quand.** `docs/essais/oh68-pdf-degrades.md` contient la section `## Avant` : tableau SSIM / perte / éléments / temps des
-8 PDF du corpus + `pdfDegrades` (écrit dans `~/.cache/tmp/oh68-corpus/degrades.pdf`), tailles des deux modules Wasm, ligne `PRINCIPAL … MARGE …` de wasm.sh, relevé d'opérateurs (H22 : le fond de diapo LibreOffice est-il en bandes sous un détourage ?).
+8 PDF du corpus + `pdfDegrades` (écrit dans `~/.cache/tmp/oh68-corpus/degrades.pdf`), tailles des deux modules Wasm, ligne `PRINCIPAL … MARGE …` de wasm.sh, relevé d'opérateurs (H22 : le fond de diapo LibreOffice est-il en bandes sous un détourage ?), ligne H19.
 
 **Étapes.**
 - [ ] 1. Test rouge `lossOf` dans `ssim.test.mjs` (patron des tests existants du fichier).
@@ -221,7 +221,7 @@ blancs dans l'import). Relevé d'opérateurs par page (H19, H22). Application de
 - [ ] 5. Construire la tête (= base) : `node ~/.claude/scripts/vm/suite-vm.cjs -- nice -n 19 pnpm -r build` ; base : `nice -n 19 bash scripts/essais/dist-avant.sh ~/.cache/tmp/oh68-dist-avant`.
 - [ ] 6. `node -e` (ou script jetable hors dépôt) : `pdfDegrades` écrit dans `~/.cache/tmp/oh68-corpus/degrades.pdf`.
 - [ ] 7. Mesure : `nice -n 19 node scripts/essais/oh67-pdf-ssim.mjs --avant ~/.cache/tmp/oh68-dist-avant --label "OH68 SSIM" --sans-identite ~/.cache/tmp/oh68-corpus/degrades.pdf ~/.cache/tmp/oh68-corpus/lo/*.pdf ~/.cache/tmp/oh68-corpus/chrome/*.pdf 2>&1 | tee ~/.cache/tmp/oh68-mesure/avant.md | tail -40` → `OH68 SSIM : OK`.
-- [ ] 8. `nice -n 19 node scripts/essais/oh68-ops.mjs ~/.cache/tmp/oh68-corpus/*/*.pdf | tee ~/.cache/tmp/oh68-mesure/ops.md` ; `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` (si le chemin `wasm-opt` du script manque, le remplacer dans le script hors dépôt par `/home/adminjd/.cache/tmp/oh68-clone/node_modules/.bin/wasm-opt` et le dire).
+- [ ] 8. `nice -n 19 node scripts/essais/oh68-ops.mjs ~/.cache/tmp/oh68-corpus/*/*.pdf | tee ~/.cache/tmp/oh68-mesure/ops.md` ; `nice -n 19 node scripts/essais/oh68-ops.mjs --h19 ~/.cache/tmp/oh68-corpus/degrades.pdf ~/.cache/tmp/oh68-corpus/*/*.pdf | tee ~/.cache/tmp/oh68-mesure/h19.md`. **Si H19 tombe** (un écart) : le noter au rapport par la ligne `H19 : écart — zones rendues par la page impossibles telles quelles` ; T18 garde son contrôle `total`/`edges` (chaque zone prend alors sa forme de remplacement, D19) et l'orchestrateur décide avant T18 d'un repli (indices relus dans la liste du moteur par les codes de peinture) ; `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` (si le chemin `wasm-opt` du script manque, le remplacer dans le script hors dépôt par `/home/adminjd/.cache/tmp/oh68-clone/node_modules/.bin/wasm-opt` et le dire).
 - [ ] 9. Écrire `docs/essais/oh68-pdf-degrades.md` (`# OH68 — mesures`, `## Avant` : sha, date, charge, tableaux recopiés, tailles, relevé, réponses H22 et premier relevé H19 « mêmes opérateurs ? » non vérifié ici).
 - [ ] 10. Commit `test(oh68): before measurement with loss column and operator survey`, push.
 
@@ -418,11 +418,12 @@ lue tolérante, rendue brute par la vue ; `SetStyle` la pose ou la retire ; `fil
 - Réutilise : `crates/roomboard-core/src/image.rs:63` — `parse_rgb_hex(c: &str) -> Option<[u8; 3]>`.
 - Réutilise : `crates/roomboard-core/src/commands.rs:778` — `valid_matrix(m: &Transform) -> bool`.
 - Réutilise : `crates/roomboard-core/src/element.rs:322` — `any_f64(a: &Any) -> Option<f64>`.
+- Réutilise : `crates/roomboard-core/src/style.rs:22` — `StylePatch` (étendre d'un champ) ; `:116` — `writes_for(kind, shape, polygon, p, opacity, seed)` (étendre d'un bloc).
 - Réutilise : `crates/roomboard-core/src/fill.rs:17-50` — `set_or_remove`, `differs` (`same_value` compare deux `Any::Array` : « même valeur : aucune étape » sans code neuf).
 
 **Test et commande bornée.** `crates/roomboard-core/tests/degrades.rs` (aides recopiées de `tests/look.rs:56-190` : `blank`, `first_page`, `add_rect`, `raw_doc`, `find_raw`, `with_raw_field`) :
 1. `set_style_gradient_writes_one_step_and_view_shows_it` — `SetStyle { gradient: Some(Some(g)), fill: Some(Some("#800080")) }` sur un rect : une étape, `element(id).shape.gradient == Some(g)`, `fill == "#800080"`.
-2. `same_gradient_twice_is_no_step` (D38).
+2. `same_gradient_twice_is_no_step` (D38) ; aussi après `save` puis `load` (un `Number::Float(1.0)` relu peut revenir en `Number::Int(1)` : `same_value` doit les dire égaux, `fill.rs:47-50`) : même patch → aucune étape. Si ce cas échoue, normaliser dans `same_value` (comparaison par `any_f64` élément par élément pour un `Any::Array`) et le dire au rapport.
 3. `fill_without_gradient_removes_it_in_the_same_step_and_undo_restores` (D6 règle 2, S3) : puis `undo()` → gradient revenu.
 4. `pot_inside_removes_gradient` (D6 règle 3) : `Fill { target: Inside { id }, color: Some("#ff0000") }` sur une forme à dégradé **de même `fill`** : une étape, gradient absent.
 5. `bad_gradient_is_bad_style` : 1 arrêt, `#ABC`, kind `"conic"`, |x0| = 10 001, radial r0 = r1 = 0 → `CommandError::BadStyle`, rien d'écrit.
@@ -430,13 +431,14 @@ lue tolérante, rendue brute par la vue ; `SetStyle` la pose ou la retire ; `fil
 7. `unreadable_gradient_reads_absent_and_is_kept` : `with_raw_field(…, "gradient", In::Any(Any::from("x")))` → vue sans gradient ; `raw_field` toujours présent après `save`/`load`.
 8. `gradient_reload_keeps_bytes` : patron `commands.rs:4158-4189` (30 rechargements, `encode_v1` et `save` identiques).
 9. `polygon_keeps_gradient_after_shape_to_polygon` : rect à dégradé → `ShapeToPolygon` → gradient gardé.
-`nice -n 19 cargo test -p roomboard-core --test degrades 2>&1 | tail -20` → `test result: ok. N passed`, N ≥ 9. Puis `nice -n 19 cargo test -p roomboard-core 2>&1 | tail -20` (tests à garder verts : `tests/look.rs`, `tests/pot.rs`, `tests/formes.rs`).
+10. `resize_keeps_gradient` (S2, « l'agrandir étire le dégradé ») : `Transform` d'échelle 2 → même tableau `gradient` (repère unité : le rendu suit la boîte).
+`nice -n 19 cargo test -p roomboard-core --test degrades 2>&1 | tail -20` → `test result: ok. N passed`, N ≥ 10 ; `nice -n 19 cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tail -5` sans `error`. Puis `nice -n 19 cargo test -p roomboard-core 2>&1 | tail -20` (tests à garder verts : `tests/look.rs`, `tests/pot.rs`, `tests/formes.rs`).
 
-**Contraintes (recopiées).** GC1 clone partagé, séquentiel. GC2 PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `suite-vm.cjs`, aucun `tauri build`. GC3 tests rouges d'abord, aucun seuil, délai, plafond touché, pas d'`opt-level = "z"`. GC4 mesure `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` en fin de tâche ; marge < 40 960 o : arrêt et rapport. GC5 `git add` un par un, message anglais + `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, push sans `--force`. GC6 lecture tolérante, parité (le faux cœur suit en T5). GC10, GC12.
+**Contraintes (recopiées).** GC1 clone partagé, séquentiel. GC2 PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `suite-vm.cjs`, aucun `tauri build`. GC3 tests rouges d'abord, aucun seuil, délai, plafond touché, pas d'`opt-level = "z"`. GC4 en fin de tâche : `main` du jour intégré d'abord (`git -C /home/adminjd/.cache/tmp/oh68-clone fetch origin main && git -C /home/adminjd/.cache/tmp/oh68-clone merge --no-edit origin/main`, conflit : arrêt et rapport), puis `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` ; marge < 40 960 o : arrêt et rapport. GC5 `git add` un par un, message anglais + `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, push sans `--force`. GC6 lecture tolérante, parité (le faux cœur suit en T5). GC10, GC12.
 
 **Interdits.** Aucune commande neuve ; aucun calcul de repère ni de couleur dans Rust ; jamais `Any::Map` ni `Y.Map` pour `gradient` ; ne pas toucher `copy.rs` (recopie déjà toutes les clés).
 
-**Terminé quand.** 9 tests verts, `cargo clippy -p roomboard-core --all-targets -- -D warnings` propre, ligne wasm.sh notée au rapport (le pont n'appelle pas encore le code : hausse attendue ≈ 0).
+**Terminé quand.** 10 tests verts, `cargo clippy --workspace --all-targets -- -D warnings` propre, ligne wasm.sh notée au rapport (le pont n'appelle pas encore le code : hausse attendue ≈ 0).
 
 **Étapes.**
 - [ ] 1. Tests rouges dans `tests/degrades.rs`.
@@ -550,7 +552,8 @@ lue tolérante, rendue brute par la vue ; `SetStyle` la pose ou la retire ; `fil
   ```
 - [ ] 4. `fill.rs` `cmd_fill` (lignes 155-167) : lire `had = key == "fill" && map.get(&txn, "gradient").is_some()` dans la même lecture que `current` ;
   `if current == value && !had { return Ok(self.unchanged()); }` ; dans la transaction, après `set_or_remove(… key …)` : `if key == "fill" { set_or_remove(&map, &mut txn, "gradient", None); }`.
-- [ ] 5. `element.rs` : champ `gradient` de `ShapeView` (attributs ci-dessus) ; `document.rs:427` : `gradient: if s.fillable() { crate::gradient::read_gradient(&txn, e) } else { None },` ; `commands.rs:3398`, `:3532` : `gradient: None,`.
+- [ ] 5. `element.rs` : champ `gradient` de `ShapeView` (attributs ci-dessus) ; `document.rs:424` (après `let (start, end) = …`, **avant** `Some(ElementView {`, car `style: Some(s.style)` et `fill: s.fill` déplacent des champs de `s`) : `let gradient = if s.fillable() { crate::gradient::read_gradient(&txn, e) } else { None };`, puis `gradient,` dans le littéral ; `commands.rs:3398`, `:3532` : `gradient: None,`.
+  `crates/roomboard-wasm/src/lib.rs:1688` (littéral `StylePatch` exhaustif de `set_style`) : `gradient: None,` dès cette tâche (T5 le remplace) ; les autres littéraux (`lib.rs:3794`, `:5091`, `tests/look.rs`, `tests/formes.rs`) finissent par `..Default::default()` : `nice -n 19 cargo build --workspace --all-targets 2>&1 | grep -E '^error' -A5 | head -40` le confirme.
 - [ ] 6. Tests verts ; `nice -n 19 cargo clippy -p roomboard-core --all-targets -- -D warnings 2>&1 | tail -5`.
 - [ ] 7. Mesure wasm.sh, ligne au rapport.
 - [ ] 8. Commit `feat(oh68): core gradient key on fillable shapes`, push.
@@ -589,7 +592,7 @@ Dans le bloc des stubs (`:117-145`), le test d'ordre des arguments de `set_style
 GC11, puis `cd apps/web && nice -n 19 npx vitest run src/core/wasm-core.contract.test.ts -t "OH68" 2>&1 | tail -20` → 12 tests (6 × 2 cœurs) passés.
 Garder verts : `src/core/fake-core.test.ts`, `src/core/fake-geometry-parity.test.ts`.
 
-**Contraintes (recopiées).** GC1, GC2 (PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, `suite-vm.cjs`, aucun `tauri build`), GC3 tests rouges d'abord, aucun plafond touché, pas d'`opt-level = "z"`. GC4 : `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` ; hausse > 4 000 o contre T2 ou marge < 40 960 o : arrêt, rapport « Arrêt D34 ». GC5, GC6 parité Rust/TS/faux cœur, lecture tolérante, GC10, GC11, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC6 parité Rust / TS / `fake-core.ts`, lecture tolérante des anciens fichiers, empreinte S6 (`zone-s6-banc.test.ts`) inchangée. Précisions de la tâche : GC1, GC2 (PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, `suite-vm.cjs`, aucun `tauri build`), GC3 tests rouges d'abord, aucun plafond touché, pas d'`opt-level = "z"`. GC4 : `main` du jour intégré d'abord (`git -C /home/adminjd/.cache/tmp/oh68-clone fetch origin main && git -C /home/adminjd/.cache/tmp/oh68-clone merge --no-edit origin/main`, conflit : arrêt et rapport), puis `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` ; hausse > 4 000 o contre T2 ou marge < 40 960 o : arrêt, rapport « Arrêt D34 ». GC5, GC6 parité Rust/TS/faux cœur, lecture tolérante, GC10, GC11, GC12.
 
 **Interdits.** Aucune structure sérialisée côté Rust autre que `ser_flat` ; ne pas changer l'ordre des 32 paramètres existants.
 
@@ -597,7 +600,7 @@ Garder verts : `src/core/fake-core.test.ts`, `src/core/fake-geometry-parity.test
 
 **Étapes.**
 - [ ] 1. Tests rouges du contrat.
-- [ ] 2. Pont `lib.rs` (paramètres de fin, `use roomboard_core::gradient::gradient_from_parts;`).
+- [ ] 2. Pont `lib.rs` (paramètres de fin, `use roomboard_core::gradient::gradient_from_parts;`) ; le `gradient: None,` posé par T4 dans le littéral `StylePatch` (`lib.rs:1688`) devient l'expression ci-dessus.
 - [ ] 3. `look.ts`, `wasm-core.ts` (appel et vue : `...(Array.isArray(s["gradient"]) ? { gradient: s["gradient"] as GradientRaw } : {})` après contrôle de type des éléments).
 - [ ] 4. Faux cœur : `validStyle` : `if ("gradient" in p && !absent(p.gradient) && !validGradient(p.gradient)) badStyle();` ;
   `restyled`, dans le bloc `fill` :
@@ -617,7 +620,7 @@ Garder verts : `src/core/fake-core.test.ts`, `src/core/fake-geometry-parity.test
   (variable `let dropRaw = false` déclarée en tête, appliquée au retour) ; pot intérieur (`:2801`) : même retrait, une étape même si `fill` ne change pas ;
   sauvegarde `:3228` : `shape: { ...e.shape, ...(e.gradientRaw !== undefined ? { gradient: e.gradientRaw } : {}) }` ;
   `loadElement` (fin) : `const sg = e.shape?.gradient; const okG = sg === undefined || validGradient(sg);` → `shape` sans `gradient` et `gradientRaw: sg` si illisible.
-- [ ] 5. GC11 ; contrat vert sur les deux cœurs ; `fake-core.test.ts` vert.
+- [ ] 5. `nice -n 19 cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tail -5` sans `error` ; GC11 ; contrat vert sur les deux cœurs ; `fake-core.test.ts` vert.
 - [ ] 6. wasm.sh ; ligne dans `taille-wasm.md`.
 - [ ] 7. Commit `feat(oh68): gradient through the bridge and the fake core`, push.
 
@@ -691,7 +694,7 @@ dégradé » ; `pdf.rs` l'écrit en dégradé PDF natif (krilla 0.8.2). Module `
 **Interfaces.**
 - Contrat du flux (les deux côtés, identique) : `9, m×6, kind (0 linéaire, 1 radial), x0, y0, r0, x1, y1, r1, n (2..32), (offset, r, g, b, a)×n, pair-impair (0|1), chemin`
   (alpha de chaque arrêt déjà multiplié par `globalAlpha` ; chemin = forme de `RecordingPath.encode()`).
-- Produit (TS) : `export class RecordingGradient { constructor(kind: 0 | 1, geo: readonly number[], color: (c: string) => string); addColorStop(offset: number, color: string): void; readonly stops: number[][] }` ; méthodes `createLinearGradient`, `createRadialGradient` de `RecordingContext2D`.
+- Produit (TS) : `export type RecordedStop = [number, number, number, number, number];` (offset, r, g, b, a) et `export class RecordingGradient { constructor(kind: 0 | 1, geo: readonly [number, number, number, number, number, number], color: (c: string) => string); addColorStop(offset: number, color: string): void; readonly stops: RecordedStop[] }` (tuples : `noUncheckedIndexedAccess`, `apps/web/tsconfig.json:8`) ; méthodes `createLinearGradient`, `createRadialGradient` de `RecordingContext2D`.
 - Produit (Rust) : `Op::Gradient { m: [f32; 6], radial: bool, geo: [f32; 6], stops: Vec<(f32, Rgba)>, even_odd: bool, path: Vec<Seg> }`.
 - Flux témoin G2 (joué des deux côtés) : `[1, 100, 100, 9, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 100, 0, 0, 2, 0, 255, 0, 0, 1, 1, 0, 0, 255, 1, 0, 5, 0, 0, 0, 1, 100, 0, 1, 100, 100, 1, 0, 100, 3]`.
 - Réutilise : `apps/web/src/engine/render/record-ctx.ts:7` — table `OP`, `RecordingPath`, `rgbaOf` (étendre).
@@ -707,7 +710,7 @@ Rust : `golden_stream_g2_parses_to_one_gradient_fill`, `gradient_fill_writes_axi
 `nice -n 19 cargo test -p roomboard-formats gradient 2>&1 | tail -20` → `test result: ok. N passed`, N ≥ 3.
 Taille du module formats après `nice -n 19 cargo build -p roomboard-formats-wasm --target wasm32-unknown-unknown --release` + `wasm-bindgen` + `wasm-opt -Oz` (patron GC11 pour `roomboard_formats_wasm`) : notée, plafond 3 145 728 o.
 
-**Contraintes (recopiées).** GC1, GC2 (PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, `suite-vm.cjs`, aucun `tauri build`), GC3 (rouge d'abord, aucun plafond touché, pas d'`opt-level = "z"`), GC4 (wasm.sh en fin : le module principal ne doit pas bouger), GC5, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. Précisions de la tâche : GC1, GC2 (PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, `suite-vm.cjs`, aucun `tauri build`), GC3 (rouge d'abord, aucun plafond touché, pas d'`opt-level = "z"`), GC4 (en fin : `main` du jour intégré d'abord — `git -C /home/adminjd/.cache/tmp/oh68-clone fetch origin main && git -C /home/adminjd/.cache/tmp/oh68-clone merge --no-edit origin/main` — puis `bash ~/.cache/tmp/oh68-mesure/wasm.sh 2>&1 | tail -1` : le module principal ne doit pas bouger ; marge < 40 960 o : arrêt), GC5, GC10, GC12.
 
 **Interdits.** Ne pas toucher `pdf-overlay-vector.ts` ni `apps/cli/src/pdf-node.ts` (ils passent par l'enregistreur) ; tests à garder verts : `pdf-overlay-vector.test.ts`, `apps/cli/src/pdf-node.test.ts`.
 
@@ -740,7 +743,7 @@ Taille du module formats après `nice -n 19 cargo build -p roomboard-formats-was
   }
   ```
   (`use krilla::paint::{LinearGradient, RadialGradient, SpreadMethod, Stop};`).
-- [ ] 4. Tests verts ; clippy `-p roomboard-formats` propre ; tailles.
+- [ ] 4. Tests verts ; `nice -n 19 cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tail -5` sans `error` ; tailles.
 - [ ] 5. Commit `feat(oh68): vector PDF export of gradients`, push.
 
 ### Tâche T8 — Extraction : pile de détourage et peintures
@@ -784,7 +787,7 @@ Autre piège : pdf.js 6 émet `clip` **puis** `constructPath(endPath, chemin)` :
 Le test existant `opérateurs : clip compté …` (`:173`) reste vert tel quel.
 `cd apps/web && nice -n 19 npx vitest run src/platform/pdf-objects.test.ts 2>&1 | tail -20` → tous passés ; puis `src/platform/pdf-board.test.ts src/platform/pdf-tables.test.ts` verts.
 
-**Contraintes (recopiées).** GC1, GC2 (`nice -n 19`, `suite-vm.cjs`), GC3 rouge d'abord, aucun seuil ni délai (`IMAGE_WAIT_MS` inchangé), GC5, GC8 (PDF de test fabriqués par code seulement), GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC8 aucun fichier téléchargé dans le dépôt ; corpus et mesures hors dépôt (`~/.cache/tmp/oh68-*`), sauf petits PDF de test fabriqués par code. Précisions de la tâche : GC1, GC2 (`nice -n 19`, `suite-vm.cjs`), GC3 rouge d'abord, aucun seuil ni délai (`IMAGE_WAIT_MS` inchangé), GC5, GC8 (PDF de test fabriqués par code seulement), GC10, GC12.
 
 **Interdits.** `PDF_OBJECTS_OPTIONS` inchangé (D6 d'OG99) ; aucun rendu dans le Worker.
 
@@ -838,10 +841,10 @@ unité de la forme posée ; refus du cœur : forme en couleur unie, comptée ill
 **Test et commande bornée.** `board-list.test.ts` : `code 16 : forme et polygone à dégradé : aller-retour exact (f32)` ;
 `code 16 : n = 1 ou 33 : « liste de tableau invalide »` ; `code 16 : flux sans suffixe inchangé (octets identiques à avant)`.
 `board-io.test.ts` : `OH68 pose : rect à dégradé : SetStyle posé, vue gradient au carré unité, fill = couleur à 0,5` ;
-`OH68 pose : polygone à dégradé : repère = boîte des sommets` ; `OH68 pose : dégradé refusé (11 000 de coordonnée non bornable) : forme gardée en couleur unie, 1 illisible`.
+`OH68 pose : polygone à dégradé : repère = boîte des sommets` ; `OH68 pose : forme refusée au SetStyle (dégradé de 33 arrêts, que `toUnit` ne réduit pas) : forme gardée en couleur unie, 1 illisible`.
 `cd apps/web && nice -n 19 npx vitest run src/platform/board-list.test.ts src/app/board-io.test.ts 2>&1 | tail -20`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3 (rouge d'abord ; aucun seuil touché), GC5, GC6 parité (la pose passe par `fakeCore` dans les tests et par le vrai cœur dans l'essai T19), GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC6 parité Rust / TS / `fake-core.ts`, lecture tolérante des anciens fichiers, empreinte S6 (`zone-s6-banc.test.ts`) inchangée. Précisions de la tâche : GC1, GC2, GC3 (rouge d'abord ; aucun seuil touché), GC5, GC6 parité (la pose passe par `fakeCore` dans les tests et par le vrai cœur dans l'essai T19), GC10, GC12.
 
 **Interdits.** Le module `formats` (Rust) ne lit ni n'écrit 16 ; l'export (`objectOf`) n'émet jamais 16 (D25, T16).
 
@@ -894,7 +897,7 @@ D28 : un chemin à dégradé ou à motif n'entre ni dans un tableau, ni dans une
 `pdf-editable.test.ts` : `OH68 D9 : part avec images/p1-fond.svg : fond image de la page posé (asset image/svg+xml)`.
 `cd apps/web && nice -n 19 npx vitest run src/platform/pdf-board.test.ts src/platform/pdf-tables.test.ts src/app/pdf-editable.test.ts 2>&1 | tail -20`. Garder verts : `src/platform/pdf-objects-reader.test.ts`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3, GC5, GC8, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC8 aucun fichier téléchargé dans le dépôt ; corpus et mesures hors dépôt (`~/.cache/tmp/oh68-*`), sauf petits PDF de test fabriqués par code. Précisions de la tâche : GC1, GC2, GC3, GC5, GC8, GC10, GC12.
 
 **Interdits.** Aucun rendu dans le Worker ; `PDF_OBJECTS_OPTIONS` inchangé ; le motif (`pattern`) reste converti comme aujourd'hui (couleur unie : déjà la forme de remplacement de D19).
 
@@ -946,7 +949,7 @@ que dans le détourage. Chemin de référence : `findPdfTables` (`pdf-tables.ts:
 `pdf-board.test.ts` : `OH68 D17 : page à bandes → une forme à dégradé à la place des bandes, à leur rang`.
 `cd apps/web && nice -n 19 npx vitest run src/platform/pdf-steps.test.ts src/platform/pdf-board.test.ts 2>&1 | tail -20`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3 (seuils D17 tels que le cadrage les donne, jamais relevés), GC5, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. Précisions de la tâche : GC1, GC2, GC3 (seuils D17 tels que le cadrage les donne, jamais relevés), GC5, GC10, GC12.
 
 **Interdits.** Aucun seuil autre que ceux de D17 ; ne pas toucher `pdf-tables.ts`.
 
@@ -1000,13 +1003,13 @@ l'état complet (`api.ts:261`) et l'effacerait. `clip` est une clé à part, que
 3. `bad_clip_is_bad_image` (anneau de 2 sommets, 257 anneaux, 4 097 sommets, NaN, `clip_from_flat([3.0, 0.0])`).
 4. `set_image_params_and_restore_keep_clip`.
 5. `unreadable_clip_reads_unclipped_and_is_kept` ; 6. `clip_reload_keeps_bytes` (patron `commands.rs:4158-4189`) ; 7. `copy_and_fragment_keep_clip`.
-`nice -n 19 cargo test -p roomboard-core --test detourage 2>&1 | tail -20` → N ≥ 7 ; puis `nice -n 19 cargo test --workspace 2>&1 | tail -20`.
+`nice -n 19 cargo test -p roomboard-core --test detourage 2>&1 | tail -20` → N ≥ 7 ; puis `nice -n 19 cargo test --workspace 2>&1 | tail -20` et `nice -n 19 cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tail -5` sans `error`.
 Contrat : `describe.each(factories)("contrat OH68 détourage : $name")` : `AddImage clip → image.clipped, fillRings = anneaux` ; `clip invalide → message BadImage, rien d'écrit` ;
 `SetImageParams garde le détourage` ; `enregistrer, rouvrir : clipped gardé`. Le test d'ordre des arguments (`wasm-core.contract.test.ts:179-202`) attend `new Float64Array(0)` en fin d'`add_image`.
 GC11 puis `cd apps/web && nice -n 19 npx vitest run src/core/wasm-core.contract.test.ts -t "détourage|AddImage" 2>&1 | tail -20`.
 Garder verts : `apps/web/src/engine/zone-s6-banc.test.ts` (empreinte S6 identique), `src/engine/cell-sets.test.ts`, `src/engine/render/canvas2d.test.ts` (« C8 fill »).
 
-**Contraintes (recopiées).** GC1, GC2 (PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, `suite-vm.cjs`, aucun `tauri build`), GC3 (rouge d'abord, aucun plafond touché, pas d'`opt-level = "z"`), GC4 (`wasm.sh` ; hausse > 3 000 o contre T5 ou marge < 40 960 o : arrêt, « Arrêt D34 »), GC5, GC6 (parité, lecture tolérante, empreinte S6 inchangée), GC10, GC11, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC6 parité Rust / TS / `fake-core.ts`, lecture tolérante des anciens fichiers, empreinte S6 (`zone-s6-banc.test.ts`) inchangée. Précisions de la tâche : GC1, GC2 (PATH, `CARGO_BUILD_JOBS=2`, `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, `suite-vm.cjs`, aucun `tauri build`), GC3 (rouge d'abord, aucun plafond touché, pas d'`opt-level = "z"`), GC4 (`main` du jour intégré d'abord : `git -C /home/adminjd/.cache/tmp/oh68-clone fetch origin main && git -C /home/adminjd/.cache/tmp/oh68-clone merge --no-edit origin/main`, conflit : arrêt ; puis `wasm.sh` ; hausse > 3 000 o contre T5 ou marge < 40 960 o : arrêt, « Arrêt D34 »), GC5, GC6 (parité, lecture tolérante, empreinte S6 inchangée), GC10, GC11, GC12.
 
 **Interdits.** Aucun outil pour retirer le détourage (hors périmètre) ; `clip` jamais dans la vue (seul `clipped`, constat `document.rs:423`).
 
@@ -1040,7 +1043,7 @@ Garder verts : `apps/web/src/engine/zone-s6-banc.test.ts` (empreinte S6 identiqu
       let mut k = 0;
       while k < flat.len() {
           let n = flat[k];
-          if !(n.is_finite() && n.fract() == 0.0 && n >= 3.0 && n <= MAX_CLIP_VERTICES as f64) || k + 1 + 2 * n as usize > flat.len() {
+          if !(n.fract() == 0.0 && (3.0..=MAX_CLIP_VERTICES as f64).contains(&n)) || k + 1 + 2 * n as usize > flat.len() {
               out.push(Vec::new());
               break;
           }
@@ -1078,10 +1081,11 @@ Garder verts : `apps/web/src/engine/zone-s6-banc.test.ts` (empreinte S6 identiqu
 **Test et commande bornée.** `canvas2d.test.ts` bloc `Canvas2DRenderer — détourage (OH68, D23)` :
 `OH68 détourage : image plate : beginPath, moveTo/lineTo des anneaux, clip evenodd, drawImage` ;
 `OH68 détourage : image rognée [10, 20, …] : anneaux décalés de (−10, −20) sous la matrice d'orientation` ;
-`OH68 détourage : anneaux lus une fois (deux dessins), relus après invalidate` ; le test « C8 fill » existant reste vert (aucun fill pour une image).
-`cd apps/web && nice -n 19 npx vitest run src/engine/render/canvas2d.test.ts 2>&1 | tail -20`.
+`OH68 détourage : anneaux lus une fois (deux dessins), relus après invalidate` ; `OH68 détourage : un rognage (Rogner) garde le détourage, contour décalé` (S4) ;
+`record-ctx.test.ts` : `OH68 détourage : image rognée [10, 20, 50, 50] peinte dans RecordingContext2D : OP.clip pair-impair aux sommets décalés de (−10, −20), sous la matrice d'orientation` (S4, export identique à l'écran) ; le test « C8 fill » existant reste vert (aucun fill pour une image).
+`cd apps/web && nice -n 19 npx vitest run src/engine/render/canvas2d.test.ts src/engine/render/record-ctx.test.ts 2>&1 | tail -20`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3, GC5, GC9, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC9 aucun réglage neuf à l'écran.
 
 **Interdits.** Pas de `Path2D` pour la découpe (l'enregistreur ne lit que le chemin courant, `record-ctx.ts:229`) ; aucun `ctx.filter`.
 
@@ -1090,7 +1094,8 @@ Garder verts : `apps/web/src/engine/zone-s6-banc.test.ts` (empreinte S6 identiqu
 **Étapes.**
 - [ ] 1. Tests rouges.
 - [ ] 2. `paintImage` : `const rings = i.clipped === true ? this.clipOf(el.id) : null;` ; cas plat : `if (rings) { ctx.save(); ctx.beginPath(); traceRings(ctx, rings); ctx.clip("evenodd"); }` avant `drawImage`, `ctx.restore()` après ;
-  cas rogné : après `ctx.clip()` du rognage, `if (rings) { ctx.beginPath(); ctx.save(); ctx.transform(1, 0, 0, 1, -cx, -cy); traceRings(ctx, rings); ctx.restore(); ctx.clip("evenodd"); }` (le chemin est construit sous le décalage, la découpe s'applique au repère du rognage).
+  cas rogné : après `ctx.clip()` du rognage, `if (rings) { ctx.beginPath(); traceRings(ctx, shiftRings(rings, -cx, -cy)); ctx.clip("evenodd"); }` : les anneaux sont **décalés en TS** avant le tracé. Jamais par `ctx.transform` autour du tracé : l'enregistreur garde les segments bruts et ne lit `st.m` qu'au `clip` (`record-ctx.ts:229-230`), la découpe serait décalée à l'export.
+  `function shiftRings(flat: Float32Array, dx: number, dy: number): Float32Array` (copie ; compte `n` gardé, x + dx, y + dy), mis en cache avec la clé du rognage (`${id}|${cx},${cy}`).
   `clipOf` : `this.clipRings.get(id)` sinon `this.source.fillRings?.(id) ?? null`, mis en cache ; `invalidate` : `clipRings.clear()` (complet) / `delete(id)`.
 - [ ] 3. Tests verts ; commit `feat(oh68): canvas image clip`, push.
 
@@ -1117,7 +1122,7 @@ sujet non convexe (L) par un carré ; aucun recouvrement → [] ; `clipPolyline`
 `insideRings` carré à trou pair-impair : point du trou dehors.
 `cd apps/web && nice -n 19 npx vitest run src/platform/clip-convex.test.ts 2>&1 | tail -20` → N ≥ 7.
 
-**Contraintes (recopiées).** GC1, GC2, GC3, GC5, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. Précisions de la tâche : GC1, GC2, GC3, GC5, GC10, GC12.
 
 **Interdits.** Aucun appel au cœur (`i_overlay`) ; aucun DOM.
 
@@ -1229,7 +1234,7 @@ dans la page garde un `crop` ; le test se fait **en pixels source**. Chemin de r
 `cd apps/web && nice -n 19 npx vitest run src/platform/pdf-clip.test.ts src/platform/pdf-board.test.ts src/platform/board-list.test.ts src/app/board-io.test.ts 2>&1 | tail -20`.
 Garder verts : `src/platform/pdf-tables.test.ts`, `src/platform/pdf-objects-reader.test.ts`, `src/app/pdf-editable.test.ts`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3, GC5, GC6 (la pose passe par le cœur ; parité déjà tenue par T12), GC8, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC6 parité Rust / TS / `fake-core.ts`, lecture tolérante des anciens fichiers, empreinte S6 (`zone-s6-banc.test.ts`) inchangée. GC8 aucun fichier téléchargé dans le dépôt ; corpus et mesures hors dépôt (`~/.cache/tmp/oh68-*`), sauf petits PDF de test fabriqués par code. Précisions de la tâche : GC1, GC2, GC3, GC5, GC6 (la pose passe par le cœur ; parité déjà tenue par T12), GC8, GC10, GC12.
 
 **Interdits.** Aucune coupe d'un texte ; aucune rastérisation ici (T17, T18) ; le module `formats` ne voit jamais le code 17.
 
@@ -1268,7 +1273,7 @@ du cœur, rien à coder) ; `run` accepte `SetStyle { gradient }` et `AddImage { 
 `cd apps/web && nice -n 19 npx vitest run src/app/board-io.test.ts 2>&1 | tail -20` ; `cd apps/cli && nice -n 19 npx vitest run src/formats.test.ts src/main.test.ts 2>&1 | tail -20` ;
 `nice -n 19 pnpm --filter @roomboard/cli build 2>&1 | tail -3 && nice -n 19 node scripts/essais/cli-essai.mjs 2>&1 | tail -5` → `CLI : OK`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3, GC5, GC7 (CLI : `FORMAT_LOTS`, tests et `cli-essai.mjs` dans la même tâche), GC10, GC12. Écritures de la CLI sur fichiers temporaires seulement (profil).
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC7 CLI mise à jour : `FORMAT_LOTS`, tests, `scripts/essais/cli-essai.mjs`. Précisions de la tâche : GC1, GC2, GC3, GC5, GC7 (CLI : `FORMAT_LOTS`, tests et `cli-essai.mjs` dans la même tâche), GC10, GC12. Écritures de la CLI sur fichiers temporaires seulement (profil).
 
 **Interdits.** L'export n'émet jamais les codes 16 et 17 ; ne pas toucher `board.rs`.
 
@@ -1299,7 +1304,7 @@ du motif, sinon `#808080`) et une ligne d'avis « motif rendu en couleur unie »
   export const ZONE_GROUP_MIN = 65;           // D16 (2) : plus de 64 peintures sous un même détourage
   export const ZONE_SCALE = 2, ZONE_MAX_PX = 2048;
   export interface PdfZone { readonly page: number; readonly path: string; readonly keep: readonly number[]; readonly total: number; readonly edges: readonly [number, number]; readonly box: readonly [number, number, number, number]; readonly scale: number; readonly codes: PdfPaintCodes; readonly fallback: readonly BoardObject[] }
-  export function findZones(p: PdfPageObjects, index: number, s: number): { readonly zones: readonly PdfZone[]; readonly paths: ReadonlySet<number>; readonly images: ReadonlySet<number> };
+  export function findZones(p: PdfPageObjects, index: number, s: number, skip?: ReadonlySet<number>): { readonly zones: readonly PdfZone[]; readonly paths: ReadonlySet<number>; readonly images: ReadonlySet<number> };
   export const ZONE_FALLBACK_LABEL = ["motif rendu en couleur unie", "motifs rendus en couleur unie"] as const;
   export const zoneFallbackMessage = (page: number, n: number): string => `page ${page} : ${n} ${ZONE_FALLBACK_LABEL[n > 1 ? 1 : 0]}`;
   ```
@@ -1312,16 +1317,18 @@ du motif, sinon `#808080`) et une ligne d'avis « motif rendu en couleur unie »
 Et une zone par peinture : les peintures **consécutives** de même pile de détourage et de même verdict se regroupent en une zone (une mosaïque de 484 images = une image).
 
 **Test et commande bornée.** `pdf-zones.test.ts` : `D16 : 70 images sous un détourage → une zone, keep = leurs op, images consommées` ; `D19 : motif pavé (p2 de pdfDegrades) → zone, fallback = rect #ff8800` ;
-`D15c : dégradé à trou → zone` ; `D15b : deux non convexes → zone` ; `D18 : boîte ∩ détourage, échelle min(2 s, 2048 / côté)` ; `masque doux → zone` ; `D15d : texte en mode 7 qui détoure un dégradé : peinture consommée, tronçon visible à colorAt(0,5)`.
+`D15c : dégradé à trou → zone` ; `D15b : deux non convexes → zone` ; `D18 : boîte ∩ détourage, échelle min(2 s, 2048 / côté)` ; `masque doux → zone` ; `D15d : texte en mode 7 qui détoure un dégradé : peinture consommée, tronçon visible à colorAt(0,5)` ; `D17 avant D16 : 128 bandes LibreOffice sous un détourage → une forme à dégradé (pdfPageToBoard), aucune zone image`.
 `pdf-objects.test.ts` : `OH68 : total, edges, smask, détourage par texte`. `pdf-objects-reader.test.ts` : `OH68 : part avec zones transmise et contrôlée`.
 `pdf-editable.test.ts` : `D19 : sans rendu de zone : forme de remplacement posée, avis « page 1 : 1 motif rendu en couleur unie »` ; `D19 : part sans zones : inchangé`.
+`apps/cli/src/pdf.test.ts` (S5, patron des tests `--pdf editable` du fichier) : `OH68 D19 : state --pdf editable sur pdfDegrades : p2 un shape rect fill #ff8800, aucune image zones/, avis « motif rendu en couleur unie » sur stderr ou dans la ligne d'avis ; code 0`.
+`cd apps/cli && nice -n 19 npx vitest run src/pdf.test.ts -t "OH68" 2>&1 | tail -20`.
 `cd apps/web && nice -n 19 npx vitest run src/platform/pdf-zones.test.ts src/platform/pdf-objects.test.ts src/platform/pdf-objects-reader.test.ts src/app/pdf-editable.test.ts 2>&1 | tail -20`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3 (seuils D16 et D18 tels que le cadrage les donne), GC5, GC8, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC8 aucun fichier téléchargé dans le dépôt ; corpus et mesures hors dépôt (`~/.cache/tmp/oh68-*`), sauf petits PDF de test fabriqués par code. Précisions de la tâche : GC1, GC2, GC3 (seuils D16 et D18 tels que le cadrage les donne), GC5, GC8, GC10, GC12.
 
 **Interdits.** `PDF_OBJECTS_OPTIONS` et `pdf-objects-worker.ts` inchangés ; texte jamais rastérisé ni coupé (D15).
 
-**Terminé quand.** Tests verts ; `roomboard state --pdf editable ~/.cache/tmp/oh68-corpus/degrades.pdf` (CLI construite) : p2 un rect `#ff8800`, avis présent.
+**Terminé quand.** Tests verts, dont le test CLI `OH68 D19`.
 
 **Étapes.**
 - [ ] 1. Tests rouges.
@@ -1330,7 +1337,7 @@ Et une zone par peinture : les peintures **consécutives** de même pile de dét
 - [ ] 3. `findZones` : candidats = `pattern`, `smask`, `hasHole` d'un dégradé, verdict `zone` (T15), verdict `rings` d'un vecteur ; groupe D16 (2) : plus de 64 peintures sous un même détourage le plus intérieur ; regroupement des candidats consécutifs de même pile ;
   peinture sous un détourage par texte : consommée, tronçons recolorés (dégradé : `colorAt(.5)`, image : moyenne des pixels, sinon noir) ;
   boîte = union des boîtes ∩ boîte du détourage ; `scale = Math.min(ZONE_SCALE * s, ZONE_MAX_PX / Math.max(w, h))` ; image du flux `{ kind: "image", m: [s / scale, 0, 0, s / scale, x * s, y * s], x: 0, y: 0, w: ceil(w·scale), h: ceil(h·scale), path }` au rang de la première peinture, avec `clip` des anneaux du détourage en pixels de la zone (si ≤ 256 anneaux, ≤ 4 096 sommets).
-- [ ] 4. `pdfPageToBoard` : appel avant la boucle, chemins et images consommés retirés, images de zone ajoutées à `drawn`, `zones` rendues ; reader : `part.zones` (transfert inchangé : objets clonés) ; `partOf` accepte `zones` absent ou tableau d'objets à `path` chaîne.
+- [ ] 4. `pdfPageToBoard` : ordre fixe `findSteppedGradients` (T11) → `findZones(p, index, s, consumedBySteps)` → `find(p)` (tableaux) ; `findZones` reçoit l'ensemble des chemins déjà consommés par les bandes et ne les compte jamais (ni candidats, ni dans le seuil de D16 (2)) ; chemins et images consommés retirés, images de zone ajoutées à `drawn`, `zones` rendues ; reader : `part.zones` (transfert inchangé : objets clonés) ; `partOf` accepte `zones` absent ou tableau d'objets à `path` chaîne.
 - [ ] 5. `readEditablePdf` : après le décodage, pour chaque zone, si `deps.zones` absent (T18 l'ajoute) : l'objet image de même `path` est remplacé par `fallback` (groupe si plusieurs) dans sa page ; compte par page → `zoneFallbackMessage` ajouté aux lignes de l'avis.
 - [ ] 6. Tests verts ; commit `feat(oh68): fallback zones for patterns, holes, soft masks and text clips`, push.
 
@@ -1357,21 +1364,22 @@ créer `apps/web/src/app/pdf-zone-render.ts`, `pdf-zone-render.test.ts` ; `apps/
   ```
 - Réutilise : `apps/web/src/platform/pdf-render.ts:94-118` — `renderTile`, `PdfDom.tile` (étendre d'un filtre facultatif).
 - Réutilise : `apps/web/src/platform/pdf-render.ts:126` — `createPdfEngine` (le moteur déjà créé dans `main.ts:151`).
+- Réutilise : `apps/web/src/platform/pdf-board.ts:28` — `PdfBoardPixels` ; `:358` — `encodeBoardImages(pixels)` ; `apps/web/src/platform/png-encode.ts` — `encodePng(w, h, channels, data)` : le bitmap de la zone est lu par `getImageData` du canevas de `dom.tile` puis encodé par `encodePng` (même PNG que l'extraction) ; `toBlob` seulement si `getImageData` manque (écart à écrire au rapport).
 
 **Patron à ne pas reprendre.** Contrôler la liste au premier appel du filtre : pdf.js l'appelle pendant que la liste arrive par morceaux
 (`pdf.mjs:9979-10010`), sa longueur n'est pas finale. Le contrôle (`total`, `edges`) se fait sur la **dernière** liste vue, après la fin du rendu ; écart : le rendu est jeté.
 
 **Test et commande bornée.** `pdf-zone-render.test.ts` : `D18 : zoneFilter garde les opérations d'état et les seules peintures de keep` ; `D18 : liste de longueur différente → ok() faux, render rend null` ;
-`D18 : code de borne différent → null` ; `D18 : tuile = boîte × scale, PNG du canevas rendu` (faux `PdfDom` à `toBlob`) ; `H19 : pdfDegrades ouvert avec PDF_OBJECTS_OPTIONS et avec les options de loadPdfjs (en Node) : mêmes fnArray par page`.
+`D18 : code de borne différent → null` ; `D18 : tuile = boîte × scale, PNG encodé par encodePng des pixels du canevas` (faux `PdfDom` à `getImageData`) ; `H19 : pdfDegrades ouvert avec PDF_OBJECTS_OPTIONS et avec les options de loadPdfjs (en Node) : mêmes fnArray par page` (garde de non-régression de la vérification faite en T2).
 `pdf-render.test.ts` : `renderTile avec filtre : operationsFilter et background transparent passés à render ; sans filtre : appel d'avant identique`.
 `pdf-editable.test.ts` : `D18 : zones rendues : média PNG posé à la place de la forme de remplacement, aucun avis` ; `D18 : un rendu null : remplacement et avis`.
 `cd apps/web && nice -n 19 npx vitest run src/app/pdf-zone-render.test.ts src/platform/pdf-render.test.ts src/app/pdf-editable.test.ts 2>&1 | tail -20`.
 
-**Contraintes (recopiées).** GC1, GC2, GC3 (échelle × 2 et 2 048 px de D18, aucun délai relevé), GC5, GC9, GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC9 aucun réglage neuf à l'écran. Précisions de la tâche : GC1, GC2, GC3 (échelle × 2 et 2 048 px de D18, aucun délai relevé), GC5, GC9, GC10, GC12.
 
 **Interdits.** Aucune toile dans le Worker d'extraction ni dans la CLI (`apps/cli` ne fournit pas `zones`) ; `PDF_OBJECTS_OPTIONS` inchangé.
 
-**Terminé quand.** Tests verts, H19 vérifiée (résultat au rapport : « H19 : mêmes indices » ou l'écart constaté).
+**Terminé quand.** Tests verts ; rappel au rapport du résultat H19 de T2.
 
 **Étapes.**
 - [ ] 1. Tests rouges.
@@ -1393,7 +1401,7 @@ créer `apps/web/src/app/pdf-zone-render.ts`, `pdf-zone-render.test.ts` ; `apps/
     };
   }
   ```
-- [ ] 4. `pdfZoneRenderer` : `open(pdf)` une fois ; `render(z)` : tuile `{ x: floor(box.x·scale), y: floor(box.y·scale), w, h }`, `renderTile(z.page, z.scale, tuile, signal, f.filter)`, `f.ok()` faux → null ; bitmap dessiné dans `dom.tile(w, h).canvas` (contexte 2d) puis `toBlob("image/png")` ; toute erreur → null ; `close()` → `destroy()`.
+- [ ] 4. `pdfZoneRenderer` : `open(pdf)` une fois ; `render(z)` : tuile `{ x: floor(box.x·scale), y: floor(box.y·scale), w, h }`, `renderTile(z.page, z.scale, tuile, signal, f.filter)`, `f.ok()` faux → null ; bitmap dessiné dans `dom.tile(w, h).canvas` (contexte 2d), pixels lus par `getImageData`, PNG par `encodePng(w, h, 4, data)` ; toute erreur → null ; `close()` → `destroy()`.
 - [ ] 5. `readEditablePdf` : `deps.zones` présent → un rendu par zone (blob → `media.set(z.path, blob)`, null → remplacement et avis de T17), `close()` en `finally` ; `main.ts` : `zones: pdfZoneRenderer(pdf, browserPdfDom)` dans `editable`.
 - [ ] 6. Tests verts ; commit `feat(oh68): render fallback zones with the page PDF engine`, push.
 
@@ -1403,21 +1411,24 @@ créer `apps/web/src/app/pdf-zone-render.ts`, `pdf-zone-render.test.ts` ; `apps/
 (« Pouvoir modifier le texte et les images »), forme en dégradé déplacée, image détourée redimensionnée, enregistrement relu par la
 CLI ; `--corpus` joue les 8 PDF de T1 hors `verifier.sh` ; `--captures` écrit les captures 2x (T20).
 
-**Fichiers.** Créer `scripts/essais/oh68-pdf-degrades-navigateur.mjs` ; modifier `scripts/verifier.sh:150-157` (ligne après `oh67-tableaux-pdf-navigateur.mjs`, puis `echo "OH68 PDF dégradés : OK"`), `scripts/tests/verifier-e2e.test.sh` (ligne `grep -q … oh68-pdf-degrades-navigateur.mjs`).
+**Fichiers.** Créer `scripts/essais/oh68-pdf-degrades-navigateur.mjs` ; modifier `scripts/essais/fabriques/pdf.mjs` (page 5 de `pdfDegrades`, fond pleine page ; test `OH68 pdfDegrades` de T1 adapté à 5 pages), `apps/web/src/platform/fabrique-pdf.test.ts`, `scripts/verifier.sh:150-157` (ligne après `oh67-tableaux-pdf-navigateur.mjs`, puis `echo "OH68 PDF dégradés : OK"`), `scripts/tests/verifier-e2e.test.sh` (ligne `grep -q … oh68-pdf-degrades-navigateur.mjs`).
 
 **Interfaces.**
 - Consomme : T1 `pdfDegrades`, `DEGRADES` ; application et CLI construites.
 - Réutilise : `scripts/essais/commun.mjs` — `serve`, `coqueCsp`, `loadPlaywright`, `dropFile`, `choosePdf`, `frames`, `clickItem`, `pageTo`, `stageMouse`, `item`, `TAB`, `VIEWPORT`, `Echec`, `solidPng`.
-- Réutilise : `scripts/essais/og99-pdf-modifiable-navigateur.mjs:66-128` — patrons `camera`, `toStage`, `download`, `state`, `drag` (recopiés).
+- Réutilise : `scripts/essais/og99-pdf-modifiable-navigateur.mjs:66-128` — patrons `camera`, `toStage`, `download`, `state`, `drag`, `rewrite` (recopiés).
+- Réutilise : `scripts/essais/commun.mjs:236` — `pdfMeasures(page)` (temps d'extraction et de pose, notés dans la sortie).
+- Réutilise : `scripts/essais/fabriques/pdf.mjs:17` — `readPdf`, `readLibs` (relecture de l'export).
 
 **Test et commande bornée.** Scénarios (`check(cond, nom)`, code 0 / 1 / 2) :
-S2 : p1 : `state` du fichier enregistré : un `shape` rect avec `shape.gradient[0] === "linear"`, une ellipse `"radial"` ; glisser le rect de 200 px : déplacé de 200 / zoom à 2 px près, `gradient` inchangé ;
+S1 : PDF Chromium `diapo-fond-degrade` fabriqué par `oh68-chrome.mjs` dans le dossier temporaire (sauté avec la ligne « S1 Chromium sauté » si Playwright ne peut pas imprimer) **et** une page `pdfDegrades` à fond pleine page (ajouter à `pdfDegrades` une page 5 : `re 0 0 612 792` remplie par le motif axial) : `state` : `page.backdrop` présent (fond image SVG), aucun élément pleine page ; un clic au centre de la page vide (outil Sélection) → `#stage[data-selection]` vide ; titre réécrit (patron `rewrite` d'og99) ;
+S2 : p1 : `state` du fichier enregistré : un `shape` rect avec `shape.gradient[0] === "linear"`, une ellipse `"radial"` ; glisser le rect de 200 px : déplacé de 200 / zoom à 2 px près, `gradient` inchangé ; poignée d'angle tirée (agrandir) : `w` doublé, `gradient` identique (le rendu s'étire, D4) ; export PDF (menu d'export de la page, patron `c12-pdf-navigateur.mjs`) relu par pdf.js dans Node (`readLibs` de `fabriques/pdf.mjs`, `getOperatorList`) : au moins un `setFillColorN` de genre `"Shading"` ou un `shadingFill` ;
 S3 : couleur du panneau de style sur le rect → `gradient` absent ; Ctrl+Z → revenu ;
-S4 : p3 : `image.clipped === true` ; poignée de redimensionnement tirée : `clipped` gardé ; p4 : `clipped`, pixel du trou (centre de `DEGRADES.logo`) blanc dans une capture (`inkIn` de `commun.mjs` à 0) ;
+S4 : p3 : `image.clipped === true` ; poignée de redimensionnement tirée : `clipped` gardé ; outil Rogner (patron `c5-image-navigateur.mjs`) : `crop` posé, `clipped` gardé ; export PDF relu par pdf.js : un `clip` ou `eoClip` avant le `paintImageXObject` de la page ; p4 : `clipped`, pixel du trou (centre de `DEGRADES.logo`) blanc dans une capture (`inkIn` de `commun.mjs` à 0) ;
 S5 : p2 : une image `zones/…` posée (élément `image`), aucune erreur de console ; rouvrir le `.roomboard` enregistré : mêmes éléments.
 `nice -n 19 node scripts/essais/oh68-pdf-degrades-navigateur.mjs 2>&1 | tail -15` → `OH68 PDF dégradés : OK` ; puis `node ~/.claude/scripts/vm/suite-vm.cjs -- bash scripts/verifier.sh --e2e 2>&1 | tail -30` → `verifier.sh : e2e OK` et `verifier.sh : OK`.
 
-**Contraintes (recopiées).** GC1, GC2 (suite complète par `suite-vm.cjs`, aucun `tauri build`), GC3 (aucun délai relevé, aucun essai retiré de `verifier.sh`), GC5, GC8 (PDF fabriqués par code, dossier temporaire retiré en fin), GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC8 aucun fichier téléchargé dans le dépôt ; corpus et mesures hors dépôt (`~/.cache/tmp/oh68-*`), sauf petits PDF de test fabriqués par code. Précisions de la tâche : GC1, GC2 (suite complète par `suite-vm.cjs`, aucun `tauri build`), GC3 (aucun délai relevé, aucun essai retiré de `verifier.sh`), GC5, GC8 (PDF fabriqués par code, dossier temporaire retiré en fin), GC10, GC12.
 
 **Interdits.** `verifier.sh --e2e` n'appelle aucune option de capture ; `--corpus` jamais par `verifier.sh`.
 
@@ -1449,7 +1460,7 @@ tailles des deux modules. Captures 2x dans `docs/design/captures/imports-pdf-deg
 **Preuve visuelle.** Lectures d'abord : `state` du fichier enregistré (`shape.gradient[0]="linear"`, `image.clipped=true`, nombre d'images `zones/`) ; puis captures à décrire :
 `diapo-fond-degrade-lo.png` (fond dégradé, titre modifiable), `formes-degrades-chrome.png` (rect linéaire, rond radial), `forme-deplacee.png`, `image-cercle.png`, `logo-trou.png` (trou vide), `motif-repli.png` (image de repli à sa place, sans débord).
 
-**Contraintes (recopiées).** GC1, GC2 (`suite-vm.cjs` pour le build et les suites), GC3 (aucun seuil relevé : un SSIM sous l'avant est un échec à rapporter, pas un seuil à changer), GC4 (ligne wasm.sh ; marge < 40 960 o : arrêt), GC5, GC8 (corpus et mesures hors dépôt ; seules les captures et les docs entrent), GC10, GC12.
+**Contraintes (recopiées).** GC1 travail séquentiel dans le clone `/home/adminjd/.cache/tmp/oh68-clone`, aucun worktree par tâche. GC2 `export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH; export CARGO_BUILD_JOBS=2`, tout en `nice -n 19`, `CARGO_TARGET_DIR` jamais fixé, suite complète par `node ~/.claude/scripts/vm/suite-vm.cjs -- <commande>` (un test isolé s'en passe), aucun `tauri build`. GC3 tests rouges d'abord ; aucun seuil ni délai relevé, aucun test désactivé, aucun plafond Wasm touché, pas d'`opt-level = "z"`. GC5 `git add` fichier par fichier, jamais `-A`, `.` ni `commit -a` ; message en anglais terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` ; `git push origin feat/oh68-pdf-degrades` après la tâche, sans `--force`. GC10 commandes bornées (`… 2>&1 | tail -20`), motif d'échec `FAIL `, `error[`, `test result: FAILED`, code non nul. GC12 une ligne `Réutilisation : appelé <module>` ou `Réutilisation : écart — <pourquoi>` par ligne `Réutilise :`. GC8 aucun fichier téléchargé dans le dépôt ; corpus et mesures hors dépôt (`~/.cache/tmp/oh68-*`), sauf petits PDF de test fabriqués par code. Précisions de la tâche : GC1, GC2 (`suite-vm.cjs` pour le build et les suites), GC3 (aucun seuil relevé : un SSIM sous l'avant est un échec à rapporter, pas un seuil à changer), GC4 (ligne wasm.sh ; marge < 40 960 o : arrêt), GC5, GC8 (corpus et mesures hors dépôt ; seules les captures et les docs entrent), GC10, GC12.
 
 **Interdits.** Ne pas reconstruire `oh68-dist-avant` ; ne pas commiter le corpus ni les PNG de `~/.cache/tmp`.
 

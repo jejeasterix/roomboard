@@ -1,10 +1,10 @@
 # État — oh68-pdf-degrades
 
 Statut : en cours
-Gabarit : chantier (provisoire)
+Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : —
-Étage : 2 — depuis 2026-11-30 04:31
+Avancement : 0/20 tâches terminées
+Étage : 3 (vague 1) — depuis 2026-11-30 05:13
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
 Branche principale locale au lancement : 4f597187
@@ -15,7 +15,7 @@ Complète (origin/main 4f597187, verifier.sh sans --e2e) : verifier.sh : OK — 
 Marge Wasm principal : 63 147 o (1 509 717 / 1 572 864), arrêt sous 40 960 o
 
 ## Compteurs
-contre-relecture cadrage 1/2 · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 · relecture plan 1/3 (3 bloquants corrigés) · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Terminé quand
 corpus de 4 PDF au moins fidèle (SSIM ≥ avant) · dégradé linéaire et radial + détourage dans le cœur (Rust, TS, faux cœur), anciens fichiers identiques · motif non porté = image de repli · essai navigateur · captures · verifier.sh --e2e OK · PR mergée dans main
@@ -30,3 +30,27 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 - LibreOffice n'écrit aucun dégradé natif (128 bandes sous détourage) : reconnaissance des bandes (D17). Chromium (Playwright) fournit les formes natives.
 - L'export PDF n'écrit aucun fond de page.
 - Budget Wasm réel ≈ 7,5 Ko si OH46 (PR 128) et OH13 arrivent avant ; OG92 (PR 131) aussi sur cœur/pont/faux cœur. Ordre des coupes : linéaire, puis détourage passe en TS, puis radial en repli.
+
+## Tâches
+| id | état | commit vert | preuve rejouée |
+|---|---|---|---|
+| T1 | à faire | — | — |
+| T2 | à faire | — | — |
+| T3 | à faire | — | — |
+| T4 | à faire | — | — |
+| T5 | à faire | — | — |
+| T6 | à faire | — | — |
+| T7 | à faire | — | — |
+| T8 | à faire | — | — |
+| T9 | à faire | — | — |
+| T10 | à faire | — | — |
+| T11 | à faire | — | — |
+| T12 | à faire | — | — |
+| T13 | à faire | — | — |
+| T14 | à faire | — | — |
+| T15 | à faire | — | — |
+| T16 | à faire | — | — |
+| T17 | à faire | — | — |
+| T18 | à faire | — | — |
+| T19 | à faire | — | — |
+| T20 | à faire | — | — |
