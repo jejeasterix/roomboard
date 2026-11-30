@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame } from "../engine/frames";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../platform/html-table", async (importOriginal) => {
@@ -971,6 +973,21 @@ describe("espace de travail — C3", () => {
     await ws.copySelection(true);
     expect(strokes(tab)).toBe(0);
     expect(tab.board.doc.version()).toBe(v + 1);
+    expect(ws.canPaste()).toBe(true);
+  });
+
+  it("OI68 couper un cadre emporte son contenu : cadre et membres retirés, une étape", async () => {
+    const ws = await setupWorkspace();
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    const f = addFrame(doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    rect(tab, 100);
+    (tab.board.engine as unknown as { select(ids: string[]): void }).select([f]);
+    const v = doc.version();
+    await ws.copySelection(true);
+    expect(doc.elementIds(page)).toHaveLength(0);
+    expect(doc.version()).toBe(v + 1);
     expect(ws.canPaste()).toBe(true);
   });
 
