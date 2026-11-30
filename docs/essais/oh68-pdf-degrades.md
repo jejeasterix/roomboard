@@ -42,29 +42,31 @@ Date : 2026-11-30. **La méthode change à partir d'ici** : la fenêtre de captu
 
 | fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |
 |---|---|---|---|---|---|---|---|---|---|
-| oh68-corpus/degrades.pdf | 1 | 0.8864 | 0.9944 | 0.3541 | 0.0019 | 2 → 3 | — | 18 → 20 | 22 → 28 |
-| oh68-corpus/degrades.pdf | 2 | 0.9018 | 0.9515 | 0.0000 | 0.0000 | 1 → 1 | — | 5 → 4 | 1 → 1 |
-| oh68-corpus/degrades.pdf | 3 | 0.9854 | 0.9999 | 0.0000 | 0.0006 | 1 → 1 | — | 17 → 55 | 39 → 27 |
-| oh68-corpus/degrades.pdf | 4 | 0.9724 | 0.9724 | 1.0000 | 1.0000 | 0 → 0 | — | 1504 → 1504 | 0 → 0 |
-| oh68-corpus/degrades.pdf | moyenne | 0.9365 | 0.9796 | 0.3385 | 0.2506 | | | | |
+| oh68-corpus/degrades.pdf | 1 | 0.8864 | 0.9944 | 0.3541 | 0.0019 | 2 → 3 | — | 24 → 26 | 23 → 34 |
+| oh68-corpus/degrades.pdf | 2 | 0.9018 | 0.9515 | 0.0000 | 0.0000 | 1 → 1 | — | 6 → 6 | 1 → 1 |
+| oh68-corpus/degrades.pdf | 3 | 0.9854 | 0.9999 | 0.0000 | 0.0000 | 1 → 1 | — | 24 → 82 | 53 → 46 |
+| oh68-corpus/degrades.pdf | 4 | 0.9724 | 0.9724 | 1.0000 | 1.0000 | 0 → 0 | — | 1507 → 1504 | 0 → 0 |
+| oh68-corpus/degrades.pdf | moyenne | 0.9365 | 0.9796 | 0.3385 | 0.2505 | | | | |
 | lo/diapo-fond-degrade.pdf | 1 | 0.9644 | 0.9924 | 0.0043 | 0.0000 | 268 → 4 | — | 56 → 120 | 122 → 97 |
 | lo/diapo-fond-degrade.pdf | moyenne | 0.9644 | 0.9924 | 0.0043 | 0.0000 | | | | |
 | lo/forme-motif.pdf | 1 | 0.9790 | 0.9988 | 0.0000 | 0.0000 | 239 → 239 | — | 38 → 93 | 1272 → 1382 |
 | lo/forme-motif.pdf | moyenne | 0.9790 | 0.9988 | 0.0000 | 0.0000 | | | | |
-| lo/image-cercle.pdf | 1 | 0.9848 | 0.9988 | 0.0000 | 0.0003 | 3 → 3 | — | 24 → 83 | 61 → 49 |
-| lo/image-cercle.pdf | moyenne | 0.9848 | 0.9988 | 0.0000 | 0.0003 | | | | |
-| lo/logo-detourage.pdf | 1 | 0.9929 | 0.9988 | 0.0000 | 0.0000 | 3 → 3 | — | 23 → 93 | 137 → 64 |
+| lo/image-cercle.pdf | 1 | 0.9848 | 0.9988 | 0.0000 | 0.0000 | 3 → 3 | — | 25 → 89 | 75 → 50 |
+| lo/image-cercle.pdf | moyenne | 0.9848 | 0.9988 | 0.0000 | 0.0000 | | | | |
+| lo/logo-detourage.pdf | 1 | 0.9929 | 0.9988 | 0.0000 | 0.0000 | 3 → 3 | — | 26 → 84 | 61 → 151 |
 | lo/logo-detourage.pdf | moyenne | 0.9929 | 0.9988 | 0.0000 | 0.0000 | | | | |
 | chrome/diapo-fond-degrade.pdf | 1 | 0.0384 | 0.9931 | 0.0936 | 0.0003 | 3 → 3 | — | 24 → 35 | 24 → 91 |
 | chrome/diapo-fond-degrade.pdf | moyenne | 0.0384 | 0.9931 | 0.0936 | 0.0003 | | | | |
 | chrome/forme-motif.pdf | 1 | 0.9034 | 0.9034 | 0.0035 | 0.0035 | 2 → 2 | — | 21 → 24 | 31 → 22 |
 | chrome/forme-motif.pdf | moyenne | 0.9034 | 0.9034 | 0.0035 | 0.0035 | | | | |
-| chrome/image-cercle.pdf | 1 | 0.9832 | 0.9980 | 0.0059 | 0.0071 | 2 → 2 | — | 23 → 80 | 60 → 50 |
-| chrome/image-cercle.pdf | moyenne | 0.9832 | 0.9980 | 0.0059 | 0.0071 | | | | |
-| chrome/logo-detourage.pdf | 1 | 0.9917 | 0.9980 | 0.0052 | 0.0052 | 2 → 2 | — | 29 → 95 | 67 → 65 |
+| chrome/image-cercle.pdf | 1 | 0.9832 | 0.9980 | 0.0059 | 0.0064 | 2 → 2 | — | 25 → 82 | 76 → 84 |
+| chrome/image-cercle.pdf | moyenne | 0.9832 | 0.9980 | 0.0059 | 0.0064 | | | | |
+| chrome/logo-detourage.pdf | 1 | 0.9917 | 0.9980 | 0.0052 | 0.0052 | 2 → 2 | — | 26 → 84 | 74 → 135 |
 | chrome/logo-detourage.pdf | moyenne | 0.9917 | 0.9980 | 0.0052 | 0.0052 | | | | |
 
-Verdict du script par fichier : `OK` pour `lo/diapo-fond-degrade`, `lo/forme-motif`, `lo/logo-detourage`, `chrome/diapo-fond-degrade`, `chrome/forme-motif`, `chrome/logo-detourage` ; `ÉCHEC` sur le seul critère « perte après > perte avant » pour `degrades.pdf` p. 3 (0,0000 → 0,0006), `lo/image-cercle` (0,0000 → 0,0003), `chrome/image-cercle` (0,0059 → 0,0071). Aucun SSIM après n'est sous le SSIM avant. `degrades.pdf` p. 4 : SSIM identique et perte 1,0000 des deux côtés (image non rendue par l'application de la base comme de la tête).
+Lignes de `degrades.pdf`, `lo/image-cercle`, `lo/logo-detourage`, `chrome/image-cercle`, `chrome/logo-detourage` remesurées en fin de T15 (tête `04fb8356` : alpha de bord par couverture, cercles aplatis retracés fins), charge 5,5 à 7,8. Verdict de cette remesure : `OK` pour `degrades.pdf`, `lo/logo-detourage`, `chrome/logo-detourage` ; `ÉCHEC` sur la seule perte pour `lo/image-cercle` (11 pixels de bord perdus, 0,00007, affichée 0,0000 ; l'avant dessinait le carré entier) et `chrome/image-cercle` (0,0059 → 0,0064 : capture de l'application plus haute d'un pixel que la référence, 2660×3444 contre 2660×3443, contenu remonté jusqu'à 0,36 px à la réduction ; capture rognée à la hauteur de la référence : 369 → 373 pixels perdus, +4). Aucun SSIM après sous l'avant.
+
+Verdict du script par fichier (mesure précédente) : `OK` pour `lo/diapo-fond-degrade`, `lo/forme-motif`, `lo/logo-detourage`, `chrome/diapo-fond-degrade`, `chrome/forme-motif`, `chrome/logo-detourage` ; `ÉCHEC` sur le seul critère « perte après > perte avant » pour `degrades.pdf` p. 3 (0,0000 → 0,0006), `lo/image-cercle` (0,0000 → 0,0003), `chrome/image-cercle` (0,0059 → 0,0071). Aucun SSIM après n'est sous le SSIM avant. `degrades.pdf` p. 4 : SSIM identique et perte 1,0000 des deux côtés (image non rendue par l'application de la base comme de la tête).
 
 ### Modules Wasm (application construite, après `wasm-opt -Oz`)
 
