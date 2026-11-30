@@ -194,8 +194,11 @@ export function createPolygonTool(ctx: ToolContext, style: () => ItemStyle, opts
       const c = ctx.viewCenter?.() ?? screenToWorld(ctx.camera(), CURSOR_HOME_PX[0], CURSOR_HOME_PX[1]);
       const l = snapOn(ctx);
       const side = l?.kind === "nodes-ortho" ? SIDE_STEPS * l.sx : l?.kind === "nodes-iso" ? SIDE_STEPS * l.s : DEFAULT_SIDE;
-      const a = magnetPoint(ctx, page, c[0] - side / 2, c[1] + side / 2);
       const o = opts();
+      // Le premier côté est posé sous le centre, à la distance de l'apothème : le centre de la figure tombe sur
+      // le centre de la vue (un cadre de triangle reste centré par sa moitié de hauteur).
+      const below = framed(o) ? side / 2 : side / (2 * Math.tan(Math.PI / o.sides));
+      const a = magnetPoint(ctx, page, c[0] - side / 2, c[1] + below);
       const b: Pt = framed(o) ? [a[0] + side, a[1] - side] : [a[0] + side, a[1]];
       const st = lookOf({ ...DEFAULT_ITEM_STYLE, ...style() });
       const id = writeClosedRing(ctx, page, ringOf(o, a, b), st.style, st.fill, st.look)?.ids[0];

@@ -187,7 +187,7 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "rotation-center", label: "Centre de rotation", touch: "Appui long sur la page, « Centre de rotation », ou le bouton de la barre de l'élément ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
   { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher le bouton de la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "geoboard", label: "Géoplan", touch: "Outils de classe, onglet Maths, « Géoplan » : une planche de clous", keys: "Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée" },
-  { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Entrée à chaque clou ; Entrée sur le premier clou ferme" },
+  { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Espace pose chaque clou ; Entrée ferme l'élastique" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

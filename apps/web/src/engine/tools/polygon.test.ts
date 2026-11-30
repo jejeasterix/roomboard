@@ -178,7 +178,8 @@ describe("OH47 outil Polygone (DA-2, #5 à #13)", () => {
     const s = setupTool();
     expect(s.enter()).toBe(true);
     expect(s.lines()).toHaveLength(1);
-    close(worldPoints(s.lines()[0]!), regularRing([400, 500], [400 + DEFAULT_SIDE, 500], 3));
+    const r3 = DEFAULT_SIDE / (2 * Math.tan(Math.PI / 3));
+    close(worldPoints(s.lines()[0]!), regularRing([400, 400 + r3], [400 + DEFAULT_SIDE, 400 + r3], 3));
     expect(s.chosen).toEqual([s.lines()[0]!.id]);
     expect(s.enter(true)).toBe(true);
     expect(s.lines()).toHaveLength(1);
@@ -191,10 +192,21 @@ describe("OH47 outil Polygone (DA-2, #5 à #13)", () => {
     s.enter();
     close(worldPoints(s.lines()[0]!), [[440, 480], [600, 480], [600, 320], [440, 320]]);
   });
+  it("OH47 outil : Entrée, pentagone sans grille : le centre de la figure tombe sur le centre de la vue", () => {
+    const s = setupTool({ view: [500, 400] });
+    s.setOpts({ sides: 5, triangle: "equilateral" });
+    s.enter();
+    const pts = worldPoints(s.lines()[0]!).slice(0, 5);
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    expect(cx).toBeCloseTo(500, 3);
+    expect(cy).toBeCloseTo(400, 3);
+  });
   it("OH47 outil : Entrée sans viewCenter : repli sur CURSOR_HOME_PX ; autre touche : non prise", () => {
     const s = setupTool({ view: null });
     s.enter();
-    close(worldPoints(s.lines()[0]!).slice(0, 2), [[220, 340], [420, 340]]);
+    const r3 = DEFAULT_SIDE / (2 * Math.tan(Math.PI / 3));
+    close(worldPoints(s.lines()[0]!).slice(0, 2), [[220, 240 + r3], [420, 240 + r3]]);
     expect(s.tool.key({ key: "a", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null })).toBe(false);
   });
 });
