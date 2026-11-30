@@ -183,6 +183,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oi69-bloc-hote-navigateur.mjs
   node scripts/essais/oi69-integration-navigateur.mjs
   node scripts/essais/oi69-ecrire-dessus-navigateur.mjs
+  node scripts/essais/oi69-secours-navigateur.mjs
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs

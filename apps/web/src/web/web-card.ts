@@ -1,5 +1,6 @@
 // Carte d'une page web ou d'un bloc de code : l'image qui porte le contenu (PNG `iTXt`) et que le tableau montre tant que
 // le cadre vivant n'est pas là (aspect de `paintPlaceholder`, canvas2d.ts). Jetons de docs/design/charte.md.
+import { qrMatrix } from "../engine/qr";
 import { encodePng } from "../platform/png-encode";
 import { blockTitle, type WebContent } from "./web-file";
 
@@ -36,6 +37,36 @@ export function cardLayout(c: WebContent, _w: number, _h: number): CardLayout {
   return { label: CODE_LABEL, title: blockTitle(c), address: "", ...colors };
 }
 
+export const QR_QUIET = 4; // modules de silence autour du QR (norme)
+export const QR_SHARE = 0.3; // part de la hauteur de la carte
+export const QR_MIN_CELL = 2; // en dessous, le QR serait illisible : carte sans QR
+
+export interface QrLayout {
+  readonly modules: readonly (readonly boolean[])[];
+  /** Côté d'un module en pixels entiers. */
+  readonly cell: number;
+  /** Coin haut-gauche du carré blanc (silence compris) et son côté, en pixels entiers. */
+  readonly x: number;
+  readonly y: number;
+  readonly side: number;
+}
+
+/** Place du QR de l'adresse : à droite, ≈ 30 % de la hauteur, modules de pixels entiers, silence de 4 modules ; null pour un
+ *  bloc de code, une adresse trop longue ou une carte trop petite. */
+export function qrLayout(c: WebContent, pw: number, ph: number): QrLayout | null {
+  if (c.type !== "page") return null;
+  const modules = qrMatrix(c.url);
+  if (modules === null) return null;
+  const span = modules.length + 2 * QR_QUIET;
+  const cell = Math.floor((ph * QR_SHARE) / span);
+  if (cell < QR_MIN_CELL) return null;
+  const side = cell * span;
+  const pad = Math.max(8, Math.round(Math.min(pw, ph) * 0.05));
+  const x = pw - pad - side;
+  if (x < pad) return null;
+  return { modules, cell, x, y: Math.max(pad, Math.round((ph - side) / 2)), side };
+}
+
 function makeCanvas(w: number, h: number): { ctx: CanvasRenderingContext2D; read(): ImageData } {
   const canvas = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | null;
@@ -44,30 +75,58 @@ function makeCanvas(w: number, h: number): { ctx: CanvasRenderingContext2D; read
 }
 
 /** PNG de la carte (sans le contenu : `withPngText` l'ajoute) ; plus grand côté ≤ `CARD_MAX_SIDE`. */
-export async function drawWebCard(c: WebContent, w: number, h: number): Promise<Uint8Array> {
+export interface CardOptions {
+  /** Image choisie par l'utilisateur : elle remplace la carte (l'adresse reste dans le bloc `iTXt`). */
+  readonly image?: ImageBitmap;
+  /** QR de l'adresse ; vrai par défaut pour une page sans image choisie. */
+  readonly qr?: boolean;
+}
+
+export async function drawWebCard(c: WebContent, w: number, h: number, opts: CardOptions = {}): Promise<Uint8Array> {
   const k = Math.min(1, CARD_MAX_SIDE / Math.max(w, h));
   const pw = Math.max(1, Math.round(w * k));
   const ph = Math.max(1, Math.round(h * k));
   const lay = cardLayout(c, w, h);
   const { ctx, read } = makeCanvas(pw, ph);
+  if (opts.image !== undefined) {
+    ctx.fillStyle = lay.fill;
+    ctx.fillRect(0, 0, pw, ph);
+    const k2 = Math.min(pw / opts.image.width, ph / opts.image.height);
+    const dw = Math.max(1, Math.round(opts.image.width * k2));
+    const dh = Math.max(1, Math.round(opts.image.height * k2));
+    ctx.drawImage(opts.image, Math.round((pw - dw) / 2), Math.round((ph - dh) / 2), dw, dh);
+    const shot = read();
+    return encodePng(pw, ph, 4, new Uint8Array(shot.data.buffer, shot.data.byteOffset, shot.data.byteLength));
+  }
   ctx.fillStyle = lay.fill;
   ctx.fillRect(0, 0, pw, ph);
   ctx.strokeStyle = lay.stroke;
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, pw - 2, ph - 2);
   const pad = Math.max(8, Math.round(Math.min(pw, ph) * 0.05));
+  const qrBox = opts.qr === false ? null : qrLayout(c, pw, ph);
+  const textW = (qrBox === null ? pw : qrBox.x) - 2 * pad;
   const size = Math.max(10, Math.round(Math.min(pw, ph) * 0.07));
   ctx.textBaseline = "top";
   ctx.fillStyle = lay.text;
   ctx.font = `${size}px system-ui, sans-serif`;
-  ctx.fillText(lay.label, pad, pad, pw - 2 * pad);
+  ctx.fillText(lay.label, pad, pad, textW);
   ctx.fillStyle = lay.heading;
   ctx.font = `600 ${Math.round(size * 1.4)}px system-ui, sans-serif`;
-  ctx.fillText(lay.title, pad, pad + size * 2, pw - 2 * pad);
+  ctx.fillText(lay.title, pad, pad + size * 2, textW);
   if (lay.address !== "") {
     ctx.fillStyle = lay.text;
     ctx.font = `${size}px system-ui, sans-serif`;
-    ctx.fillText(lay.address, pad, pad + size * 4, pw - 2 * pad);
+    ctx.fillText(lay.address, pad, pad + size * 4, textW);
+  }
+  const qr = opts.qr === false ? null : qrLayout(c, pw, ph);
+  if (qr !== null) {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(qr.x, qr.y, qr.side, qr.side);
+    ctx.fillStyle = "#000000";
+    qr.modules.forEach((row, r) => row.forEach((dark, col) => {
+      if (dark) ctx.fillRect(qr.x + (QR_QUIET + col) * qr.cell, qr.y + (QR_QUIET + r) * qr.cell, qr.cell, qr.cell);
+    }));
   }
   const img = read();
   return encodePng(pw, ph, 4, new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength));
