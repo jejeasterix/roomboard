@@ -1,7 +1,7 @@
 // Texte riche par plages côté page (C7, cadrage T4 à T7) : seule copie TS des règles du cœur
 // (`crates/roomboard-core/src/rich_text.rs`), pour la fausse liaison et l'outil Texte ; D33 : le contrat compare les
 // deux. Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
-import type { TextAttrs, TextAttrsPatch, TextSpan } from "./api";
+import type { ImportedCellLook, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 
 /** Clés des attributs d'un segment (`TextAttrs`), partagées avec le style résolu de `text-layout.ts`. */
 export const TEXT_ATTR_KEYS = ["bold", "italic", "underline", "color", "size", "font", "script"] as const;
@@ -92,6 +92,16 @@ export function cleanPatch(patch: TextAttrsPatch): TextAttrsPatch {
 const COLOR = /^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[A-Za-z]{3,20})$/;
 /** T15 : `#rgb`, `#rrggbb`, `#rrggbbaa`, ou un nom CSS de 3 à 20 lettres ASCII (`valid_color` du cœur). */
 export const validColor = (c: string): boolean => COLOR.test(c);
+
+/** OG92 : attributs du texte entier d'une case importée (seuls ceux posés), pour le faux cœur et la mesure. */
+export function lookTextAttrs(l: ImportedCellLook): TextAttrs {
+  return {
+    ...(l.bold === true ? { bold: true as const } : {}),
+    ...(l.italic === true ? { italic: true as const } : {}),
+    ...(l.underline === true ? { underline: true as const } : {}),
+    ...(l.color !== undefined ? { color: l.color } : {}),
+  };
+}
 /** T15 : 1 à 48 points de code, sans `"`, `\`, `;`, `{`, `}` ni caractère de contrôle Unicode (Cc, dont `\n`, `\r`,
  *  `\f`) : `valid_font` du cœur (T11, T12). */
 export function validFont(f: string): boolean {

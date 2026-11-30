@@ -268,6 +268,10 @@ pub enum Command {
         merges: Vec<[u32; 4]>,
         color: String,
         size: f64,
+        /// OG92 : une largeur par colonne (vide : `col_width` partout).
+        col_widths: Vec<f64>,
+        /// OG92 : style de case d'un classeur (fond, texte, alignement), au plus un par case.
+        looks: Vec<crate::table::ImportedCellLook>,
     },
     /// personnalisation-3 (D3) : tailles, suivi des autres objets liés, `matrix` composée sur `ids`, `cell` posé (`Some`)
     /// ou retiré (`None`) ; refus `BadTable` si `ids` contient un tableau ou si la case visée est ombrée (D35, D36) ; une
@@ -1121,6 +1125,8 @@ impl Document {
                 merges,
                 color,
                 size,
+                col_widths,
+                looks,
             } => self.cmd_import_table(&crate::table::ImportedTable {
                 page: &page,
                 matrix,
@@ -1131,6 +1137,8 @@ impl Document {
                 merges: &merges,
                 color: &color,
                 size,
+                col_widths: &col_widths,
+                looks: &looks,
             }),
             Command::Fill {
                 page,

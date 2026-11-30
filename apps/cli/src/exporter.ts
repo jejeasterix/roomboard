@@ -12,11 +12,10 @@ import { MISSING_EXPORT_MESSAGE, NO_GRID_MESSAGE } from "../../web/src/app/fragm
 import { exportBlocked, exportBoardDocument, exportFailedMessage } from "../../web/src/app/open-export";
 import { writePdfFile, type PdfWritten } from "../../web/src/app/pdf-convert";
 import { PDF_RASTER_MISSING_MESSAGE } from "../../web/src/app/pdf-export";
-import { isSheetName } from "../../web/src/platform/import";
 import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
 import { asCliError, CliError } from "./contract";
 import { sameFile } from "./disk";
-import { extOf, packMessage } from "./formats";
+import { extOf, isCliSheetName, packMessage } from "./formats";
 import { nodeOverlay, NO_RASTER_SUFFIX } from "./pdf-node";
 import type { Session } from "./session";
 import { pageOf } from "./state";
@@ -108,7 +107,7 @@ const CONVERT_SOURCES: ReadonlySet<string> = new Set([
   ".notebook",
   ".olf",
   ".flipchart",
-  ...OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`)),
+  ...OFFICE_EXTENSIONS.filter((e) => !isCliSheetName(`x${e}`)),
 ]);
 const CONVERT_TARGETS: ReadonlySet<string> = new Set([".roomboard", ".iwb", ".ubz", ".pdf"]);
 function convertSide(path: string, allowed: ReadonlySet<string>, what: string): void {

@@ -2070,6 +2070,37 @@ describe.each(c10bFactories)("contrat C10b : $name", ({ f }) => {
     expect(messageOf(() => d.apply({ ...ok, page: "zz" }))).toBe("page inconnue : zz");
     d.free();
   });
+
+  it("ImportTable (OG92) : largeurs par colonne et styles de case dans la même étape ; refus des largeurs et styles faux", () => {
+    const d = f.blank();
+    const p = first(d);
+    type Imp = Extract<Command, { type: "ImportTable" }>;
+    const ok: Imp = { type: "ImportTable", page: p, matrix: [1, 0, 0, 1, 0, 0], colWidth: 240, rowHeights: [64, 64], cols: 2, cells: ["Titre", "", "a", "b"], merges: [], color: "#000000", size: 36 };
+    const c = d.apply({
+      ...ok,
+      colWidths: [300, 120],
+      looks: [{ at: 0, fill: "#ffeeaa", bold: true, color: "#c00000", ha: "center" }, { at: 1, fill: "#ddebf7" }, { at: 3, italic: true, underline: true }],
+    });
+    const id = c.ids[0] ?? "";
+    const t = tableOf(d, id);
+    expect(t.cols.map((x) => x.width)).toEqual([300, 120]);
+    const at = (r: number, k: number) => t.cells.find((x) => x.row === t.rows[r]?.id && x.col === t.cols[k]?.id);
+    expect([at(0, 0)?.fill, at(0, 0)?.ha, at(0, 0)?.spans]).toEqual(["#ffeeaa", "center", [{ text: "Titre", attrs: { bold: true, color: "#c00000" } }]]);
+    expect([at(0, 1)?.text, at(0, 1)?.fill]).toEqual(["", "#ddebf7"]);
+    expect(at(1, 1)?.spans).toEqual([{ text: "b", attrs: { italic: true, underline: true } }]);
+    expect(at(1, 0)?.spans).toEqual([plainSpan("a")]);
+    expect(d.bounds([id])).toEqual({ x0: 0, y0: 0, x1: 420, y1: 128 });
+    d.undo();
+    expect(d.element(id)).toBeNull();
+    for (const over of [
+      { colWidths: [240] }, { colWidths: [240, 0] }, { colWidths: [240, Number.NaN] }, { colWidths: [240, 4e38] },
+      { looks: [{ at: 4 }] }, { looks: [{ at: 0, fill: "pas une couleur" }] }, { looks: [{ at: 0, color: "#12" }] },
+      { looks: [{ at: 1 }, { at: 1 }] }, { looks: [{ at: 0, fill: "" }] }, { looks: [{ at: 0, color: "" }] }, { looks: [{ at: 0, ha: "left" }] },
+    ] as Partial<Imp>[]) {
+      unchanged(d, () => expect(messageOf(() => d.apply({ ...ok, ...over }))).toBe(TABLE_MESSAGE));
+    }
+    d.free();
+  });
 });
 
 describe("contrôle de forme C10b (tableau)", () => {

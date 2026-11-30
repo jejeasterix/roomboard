@@ -24,6 +24,7 @@ grep -q "scripts/essais/oh73-texte-pdf-navigateur.mjs" scripts/verifier.sh || ko
 grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh67-tableaux-pdf-navigateur absent de verifier.sh"
 # OH69 (documents Word dans la coque simulée) : ligne à part, comme OG99 ; mode par défaut seulement (DA5).
 grep -q "scripts/essais/oh69-imports-word-navigateur.mjs" scripts/verifier.sh || ko "oh69-imports-word-navigateur absent de verifier.sh"
+grep -q "scripts/essais/og92-classeurs-navigateur.mjs" scripts/verifier.sh || ko "og92-classeurs-navigateur absent de verifier.sh"
 if grep -E 'oh69-imports-word-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oh69-imports-word-navigateur ne prend aucune option dans verifier.sh (DA5)"; fi
 # OG91 (texte fidèle) : ligne à part, comme C16.
 grep -q "scripts/essais/og91-texte-fidele-navigateur.mjs" scripts/verifier.sh || ko "og91-texte-fidele-navigateur absent de verifier.sh"

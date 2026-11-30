@@ -40,6 +40,24 @@ describeWasm("S3 — images et classeur", () => {
     expect([table.table.cols.length, table.table.rows.length]).toEqual([6, 64]);
     expect(table.table.cells.slice(0, 2).map((c: Json) => c.text)).toEqual(["texte", "42"]);
   });
+  it("OG92 — import tableur.xlsx : une page par feuille, fonds, gras et largeurs de colonnes du classeur", async () => {
+    const { dir, a } = await board();
+    const xlsx = join(dir, "tableur.xlsx");
+    copyFileSync(join(XLSX_FIXTURE, "..", "tableur.xlsx"), xlsx);
+    const io = memoryIO();
+    expect(await main(["import", a, xlsx], io)).toBe(0);
+    expect(io.json()[0]).toMatchObject({ inserted: ["tableur.xlsx"], failed: [] });
+    const st = memoryIO();
+    expect(await main(["state", a], st)).toBe(0);
+    const [state] = st.json();
+    expect(state.pages).toHaveLength(2);
+    const [notes] = state.pages[0].elements;
+    const [absences] = state.pages[1].elements;
+    expect(notes.table.cols.map((c: Json) => c.width)).toEqual([596.25, 281.25, 386.25]);
+    expect(new Set(notes.table.cells.flatMap((c: Json) => (c.fill ? [c.fill] : [])))).toEqual(new Set(["#ddebf7", "#fff2cc", "#fce4d6"]));
+    expect(notes.table.cells[0]).toMatchObject({ text: "Relevé de notes", ha: "center", spans: [{ attrs: { bold: true } }] });
+    expect(absences.table.cells.slice(0, 2).map((c: Json) => c.text)).toEqual(["Élève", "Absences"]);
+  });
   it("deux PNG d'un même appel : cascade de la page (CASCADE_STEP), placement calculé par l'importeur seul", async () => {
     // Discrimine le patron écarté : un `AddImage` posé par la CLI (centre sur --at) mettrait les deux images au même endroit.
     const { dir, a } = await board();
