@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 16/18 (T12, T13 retirées) tâches terminées
+Avancement : 17/18 (e2e à lancer) (T12, T13 retirées) tâches terminées
 Étage : 3 — depuis 2026-11-30 09:53
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -53,7 +53,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T16 | terminée | 50fe9a52 | CLI : OK rejoué ; formats+main 48 tests |
 | T17 | terminée | 09021a5a | 196 tests web + CLI pdf 27 ; lo/forme-motif 0,9790 → 0,9988 ; D15d fait ; masque doux prouvé sur pages fabriquées seulement |
 | T18 | terminée | 6b797907 | 42 tests (D18, H19) ; chrome/forme-motif 0,9034 → 0,9981 ; degrades p2 SSIM 0,9018 → 0,9999, perte 0 → 0,0109 (l'avant posait un aplat) |
-| T19 | à faire | — | — |
+| T19 | essai fait, e2e à lancer | b2468f7c | `OH68 PDF dégradés : OK` rejoué seul ; verifier-e2e.test.sh OK ; S3 et S5 couverts par les tests unitaires (contrat T5, T17, T18) |
 | T20 | à faire | — | — |
 
 ## Point de reprise (fin du tour 2, 2026-11-30 09:53)
