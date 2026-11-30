@@ -16,6 +16,8 @@ export interface WebFramesDeps {
   readonly stage: HTMLElement;
   readonly index: WebIndex;
   camera(): Camera;
+  /** Page montrée : un changement de page n'est pas une pose. */
+  page?(): string;
   visible(): readonly { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[];
   selection(): readonly string[];
   replace(id: string, c: WebContent, trust: "marquer" | "garder"): Promise<unknown>;
@@ -82,6 +84,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   deps.stage.append(host);
   const recs = new Map<string, Rec>();
   let hidden = false;
+  /** Éléments montrés au rendu d'avant ; null avant le premier rendu montré et après un masquage (rien n'est « posé »). */
+  let prevIds: Set<string> | null = null;
+  let prevPage = "";
   let tick = 0;
   let disposed = false;
 
@@ -320,7 +325,16 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const sel = new Set(deps.selection());
     const online = deps.online();
     const seen = new Set<string>();
-    for (const it of deps.visible()) {
+    const shown = deps.visible();
+    // Un cadre posé ici (pose, collage) : un id neuf alors que tout ce qui était montré l'est encore ; il s'ouvre actif.
+    const ids = new Set(shown.map((x) => x.id));
+    const fresh = new Set<string>();
+    const pageNow = deps.page?.() ?? "";
+    if (pageNow !== prevPage) prevIds = null;
+    prevPage = pageNow;
+    if (prevIds !== null && !hidden && [...prevIds].every((id) => ids.has(id))) for (const id of ids) if (!prevIds.has(id)) fresh.add(id);
+    prevIds = hidden ? null : ids;
+    for (const it of shown) {
       const entry: WebEntry | null | undefined = deps.index.peek(it.assetId);
       if (entry === undefined) {
         void deps.index.load(it.assetId, it.assetName).catch(() => {});
@@ -375,7 +389,11 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       if (plan === "vivant") {
         if (r.frame === null) mount(r, srcOf(r.content)!);
       } else if (r.frame !== null) unmount(r);
-      if (sel.has(r.id) || r.frame === null) r.active = false;
+      if (fresh.has(r.id) && r.frame !== null && !r.active) {
+        for (const o of recs.values()) o.active = false;
+        r.active = true;
+        for (const o of recs.values()) o.signature = "";
+      } else if (r.frame === null) r.active = false;
       if (r.frame !== null) {
         r.frame.style.visibility = sel.has(r.id) ? "hidden" : "";
         r.frame.style.pointerEvents = r.active ? "auto" : "none";

@@ -882,6 +882,7 @@ async function buildBoardSession(
     stage,
     index: webIndex,
     camera: () => engine.camera(),
+    page: () => engine.state().page,
     visible: () => {
       const out: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[] = [];
       for (const id of doc.elementIds(engine.state().page)) {

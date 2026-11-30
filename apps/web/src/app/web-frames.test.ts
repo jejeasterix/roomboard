@@ -15,7 +15,7 @@ interface Rig {
   readonly frames: WebFrames;
   readonly entries: Map<string, WebEntry | null>;
   readonly items: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[];
-  readonly state: { selection: string[]; online: boolean; camera: { zoom: number; tx: number; ty: number } };
+  readonly state: { page: string; selection: string[]; online: boolean; camera: { zoom: number; tx: number; ty: number } };
   readonly calls: { replace: unknown[][]; open: string[]; select: string[]; menu: unknown[][]; edit: string[]; move: unknown[][] };
   fire(ms: number): void;
   pending(): number;
@@ -38,7 +38,7 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
     entries.set(`a-${p.id}`, p.content === null ? null : { content: p.content, trusted: p.trusted ?? true });
     items.push({ id: p.id, assetId: `a-${p.id}`, assetName: p.content === null ? "photo.png" : "page-web.png", matrix: ID, w: 960, h: 540 });
   }
-  const state = { selection: [] as string[], online: true, camera: { zoom: 1, tx: 0, ty: 0 } };
+  const state = { page: "pg1", selection: [] as string[], online: true, camera: { zoom: 1, tx: 0, ty: 0 } };
   const calls: Rig["calls"] = { replace: [], open: [], select: [], menu: [], edit: [], move: [] };
   const index: WebIndex = { peek: (a) => entries.get(a), load: async (a) => entries.get(a) ?? null, onChange: () => () => {} };
   const timers: { h: number; fn: () => void; ms: number }[] = [];
@@ -48,6 +48,7 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
     index,
     camera: () => state.camera,
     visible: () => items,
+    page: () => state.page,
     selection: () => state.selection,
     replace: async (...a) => void calls.replace.push(a),
     open: (u) => void calls.open.push(u),
@@ -211,9 +212,24 @@ describe("calque des cadres de page web", () => {
     expect(document.activeElement).toBe(r.stage);
   });
 
+  it("cadre posé sur cette machine : actif ; ouverture, onglet remontré : repos", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
+    expect(oracle(r)[0]!.active).toBe(false);
+    r.entries.set("a-p2", { content: page("https://example.org/y"), trusted: true });
+    r.items.push({ id: "p2", assetId: "a-p2", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
+    r.frames.sync();
+    expect(oracle(r).map((o) => o.active)).toEqual([false, true]);
+    expect(iframes(r).find((f) => f.getAttribute("src") === "https://example.org/y")!.style.pointerEvents).toBe("auto");
+    r.frames.rest();
+    r.frames.hide();
+    r.frames.show();
+    expect(oracle(r).map((o) => o.active)).toEqual([false, false]);
+  });
+
   it("changement de page : repos", () => {
     const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
     r.frames.activate("p1");
+    r.state.page = "pg2";
     r.items.length = 0;
     r.frames.sync();
     r.items.push({ id: "p1", assetId: "a-p1", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
