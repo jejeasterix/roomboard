@@ -5,10 +5,8 @@
  * prudente de la page (`prudentFontAvailable` : avis pour toute police hors des polices courantes). Lue une fois.
  */
 import { execFileSync } from "node:child_process";
-import { cleanFamily, isShipped } from "../../web/src/core/fonts";
+import { fontKey as key, isShipped } from "../../web/src/core/fonts";
 import { prudentFontAvailable } from "../../web/src/app/word-fonts";
-
-const key = (s: string): string => cleanFamily(s).toLowerCase().replace(/[\s_-]+/g, "");
 
 /** Familles de la sortie de `fc-list : family` (une ligne par police, noms séparés par des virgules, `\,` échappé). */
 export function parseFcList(out: string): Set<string> {

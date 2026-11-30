@@ -33,7 +33,7 @@ export interface OpenedDocument {
   readonly notices: readonly string[];
   /** OH1 (D14) : faces à charger avant l'onglet (tableaux blancs) ; absent : aucune. */
   readonly faces?: readonly FaceKey[];
-  /** OH1 (D15, DA3) : lignes du bandeau des polices remplacées ; absent : aucune. La CLI les ignore. */
+  /** OH1 (D15, DA3) : lignes du bandeau des polices remplacées ; absent : aucune. OI9 : la CLI les range dans ses avis. */
   readonly fontNotices?: readonly string[];
 }
 export interface BoardExportDeps {
@@ -98,10 +98,10 @@ export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { rea
   const opened = await openPdfRead(file, deps, mode);
   const available = deps.fontAvailable;
   if (available === undefined || file.original === undefined || !isWordConverted(file)) return opened;
-  // OI9 : polices du Word absentes, lues dans le .docx (LibreOffice les a déjà remplacées dans le PDF) ; en tête des avis,
-  // une ligne par police, le même texte dans la page (bandeau) et dans la CLI (`notices`).
+  // OI9 : polices du Word absentes, lues dans le .docx (LibreOffice les a déjà remplacées dans le PDF) : `fontNotices`,
+  // le bandeau des polices remplacées dans la page, les mêmes lignes dans les `notices` de la CLI.
   const lines = await wordFontNotices(file.original, file.blob, available);
-  return lines.length === 0 ? opened : { ...opened, notices: [...lines, ...opened.notices] };
+  return lines.length === 0 ? opened : { ...opened, fontNotices: lines };
 }
 
 async function openPdfRead(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode): Promise<OpenedDocument> {

@@ -609,6 +609,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
       }
+      // OI9 : polices du Word remplacées dans le bandeau d'OH1 (3 lignes au plus), puis les avis, ajoutés dessous (OH73).
+      const fontToast = fontNoticeToast(opened.fontNotices ?? []);
+      if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
       const toast = deps.toast;
       for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);

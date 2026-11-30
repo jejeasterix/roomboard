@@ -184,7 +184,8 @@ export function createSession(deps: SessionDeps): Session {
     } catch (e) {
       throw new CliError("format", messageOf(e));
     }
-    deps.notices.push(...read.notices);
+    // OI9 : polices remplacées (bandeau de la page) en tête, comme avis de la CLI.
+    deps.notices.push(...(read.fontNotices ?? []), ...read.notices);
     return read;
   }
 

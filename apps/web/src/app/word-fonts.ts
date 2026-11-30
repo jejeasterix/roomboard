@@ -7,13 +7,13 @@
  * seule police du PDF que le document ne demande pas ; sinon « une police proche ». Pur, aucun DOM (page et CLI).
  */
 import { strFromU8, unzipSync } from "fflate";
-import { cleanFamily, FONT_EQUIVALENTS, fontReplacedMessage, isKnownFamily, pdfFontFamily } from "../core/fonts";
+import { cleanFamily, FONT_EQUIVALENTS, fontKey as key, fontReplacedMessage, isKnownFamily, pdfFontFamily } from "../core/fonts";
 
-/** Parties lues ; une partie plus grosse que `MAX_PART` est laissée (aucun avis plutôt qu'un document bloqué). */
+/** Parties lues, 64 Mio décompressés au plus (au-delà : les parties suivantes sont laissées, aucun avis plutôt qu'un
+ *  document bloqué) ; entrée stockée dont les deux tailles diffèrent : laissée (ZIP malformé, comme `unzipEntries`). */
 const PARTS = /^word\/(?:document|styles|header\d*|footer\d*|theme\/theme1)\.xml$/;
-const MAX_PART = 16 * 1024 * 1024;
+const MAX_BYTES = 64 * 1024 * 1024;
 
-const key = (s: string): string => s.toLowerCase().replace(/[\s_-]+/g, "");
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const unescape = (s: string): string => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ENTITIES[e] ?? "");
 const attr = (tag: string, name: string): string | null => {
@@ -33,7 +33,14 @@ function runFont(tag: string, theme: { major: string | null; minor: string | nul
 
 /** Polices latines employées par un `.docx`, dans l'ordre de lecture, sans doublon (casse et blancs ignorés). */
 export function docxFonts(docx: Uint8Array): string[] {
-  const files = unzipSync(docx, { filter: (f) => PARTS.test(f.name) && f.originalSize <= MAX_PART });
+  let total = 0;
+  const files = unzipSync(docx, {
+    filter: (f) => {
+      if (!PARTS.test(f.name) || (f.compression === 0 && f.size !== f.originalSize)) return false;
+      total += Math.max(f.size, f.originalSize);
+      return total <= MAX_BYTES;
+    },
+  });
   const text = (name: string): string => {
     const b = files[name];
     return b === undefined ? "" : strFromU8(b);
@@ -90,11 +97,17 @@ export function docxFonts(docx: Uint8Array): string[] {
   return out;
 }
 
-/** Familles des polices d'un PDF (`/BaseFont`, préfixe de sous-ensemble retiré), sans doublon. */
+const BASE_FONT = new TextEncoder().encode("/BaseFont");
+const LATIN1 = new TextDecoder("latin1");
+
+/** Familles des polices d'un PDF (`/BaseFont`, préfixe de sous-ensemble retiré), sans doublon. Les octets sont cherchés
+ *  tels quels : seuls les 160 octets après chaque `/BaseFont` sont décodés (PDF de 100 Mio au plus, O14). */
 export function pdfFontFamilies(pdf: Uint8Array): string[] {
-  const raw = new TextDecoder("latin1").decode(pdf);
   const out = new Map<string, string>();
-  for (const m of raw.matchAll(/\/BaseFont\s*\/([^\s/[\]<>()%]+)/g)) {
+  for (let i = pdf.indexOf(BASE_FONT[0]!); i !== -1; i = pdf.indexOf(BASE_FONT[0]!, i + 1)) {
+    if (!BASE_FONT.every((b, k) => pdf[i + k] === b)) continue;
+    const m = /^\/BaseFont\s*\/([^\s/[\]<>()%]+)/.exec(LATIN1.decode(pdf.subarray(i, i + 160)));
+    if (m === null) continue;
     const name = (m[1] ?? "").replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
     const family = pdfFontFamily(name).family;
     if (family !== "" && !out.has(key(family))) out.set(key(family), family);
@@ -103,7 +116,7 @@ export function pdfFontFamilies(pdf: Uint8Array): string[] {
 }
 
 /** OI9 : « … remplacée par une police proche. » quand la police prise par LibreOffice ne se lit pas. */
-export function wordFontMessage(from: string, to: string | null, same: boolean): string {
+function wordFontMessage(from: string, to: string | null, same: boolean): string {
   return to === null ? `Police ${from} absente : remplacée par une police proche.` : fontReplacedMessage(from, to, same);
 }
 
@@ -132,7 +145,8 @@ export async function wordFontNotices(original: Blob, pdf: Blob, available: (f: 
     console.warn(`polices du document Word non lues : ${e instanceof Error ? e.message : String(e)}`);
     return [];
   }
-  if (requested.length === 0) return [];
+  // Le PDF n'est lu que si une police manque.
+  if (requested.every(available)) return [];
   return wordFontLines(requested, pdfFontFamilies(new Uint8Array(await pdf.arrayBuffer())), available);
 }
 

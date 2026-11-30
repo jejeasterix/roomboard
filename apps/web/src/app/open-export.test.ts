@@ -188,18 +188,18 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     const albertus = "Police Albertus Medium absente : remplacée par une police proche.";
     for (const mode of ["page", "editable"] as const) {
       const r = await openPdfDocument({ name: "cas.docx", blob: new Blob([PDF_HEAD]), original }, { ...deps(pages()), fontAvailable }, mode);
-      expect(r.notices).toEqual([albertus]);
+      expect([r.fontNotices, r.notices]).toEqual([[albertus], []]);
       r.doc.free();
     }
     const failed = vi.fn(async (_b: Uint8Array): Promise<never> => {
       throw new Error("extraction cassée");
     });
     const fallback = await openPdfDocument({ name: "cas.docx", blob: new Blob([PDF_HEAD]), original }, { ...deps(failed), fontAvailable }, "editable");
-    expect(fallback.notices).toEqual([albertus, wordFallbackMessage("cas.docx")]);
+    expect([fallback.fontNotices, fallback.notices]).toEqual([[albertus], [wordFallbackMessage("cas.docx")]]);
     fallback.doc.free();
     for (const f of [{ name: "cas.pptx", blob: new Blob([PDF_HEAD]), original }, { name: "cas.docx", blob: new Blob([PDF_HEAD]) }]) {
       const r = await openPdfDocument(f, { ...deps(pages()), fontAvailable }, "editable");
-      expect(r.notices).toEqual([]);
+      expect([r.fontNotices, r.notices]).toEqual([undefined, []]);
       r.doc.free();
     }
   });

@@ -196,7 +196,7 @@ impl Notes {
     }
 }
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(super) struct Node {
     /// Nom local (sans préfixe) : `svg:rect` et `rect` se lisent pareil (Becta, 1EdTech, OpenBoard).
     pub(super) name: String,
@@ -207,7 +207,7 @@ pub(super) struct Node {
     children: Vec<Child>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 enum Child {
     Node(Node),
     Text(String),
@@ -988,11 +988,11 @@ fn pattern_ref(s: &Style) -> Option<&str> {
 }
 
 /// OI9 : motifs d'une page SMART, par `id`.
-fn patterns_of(n: &Node, out: &mut HashMap<String, Node>) {
+fn patterns_of<'a>(n: &'a Node, out: &mut Vec<(&'a str, &'a Node)>) {
     for k in n.nodes() {
         if k.name == "pattern" {
             if let Some(id) = k.attr("id") {
-                out.entry(id.to_string()).or_insert_with(|| k.clone());
+                out.push((id, k));
             }
         } else {
             patterns_of(k, out);
@@ -1267,11 +1267,13 @@ struct State<'a> {
     backdrop: Option<String>,
     /// OH13 (#13) : rideau de la page en cours.
     curtain: Option<[Option<f32>; 4]>,
-    /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`) ; vidé pendant la lecture d'un motif.
-    patterns: HashMap<String, Node>,
+    /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`), le premier d'un `id` gagne.
+    patterns: Vec<(&'a str, &'a Node)>,
+    /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis).
+    in_pattern: bool,
 }
 
-impl State<'_> {
+impl<'a> State<'a> {
     fn count(&mut self) -> Result<(), BoardError> {
         self.objects += 1;
         if self.objects > MAX_OBJECTS {
@@ -1338,7 +1340,7 @@ impl State<'_> {
         self.curtain = Some([low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)]);
     }
 
-    fn page(&mut self, node: &Node, base: &Style, no: u32) -> Result<Page, BoardError> {
+    fn page(&mut self, node: &'a Node, base: &Style, no: u32) -> Result<Page, BoardError> {
         let ctx = Ctx {
             m: self.frame.base(),
             style: base.inherit(node),
@@ -1542,10 +1544,13 @@ impl State<'_> {
     /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
     /// fond image, le reste des objets à leur place. Motif absent, vide ou cité depuis un motif : avis, fond vide.
     fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
-        let mut patterns = std::mem::take(&mut self.patterns);
-        let found = pattern_ref(&c.style).and_then(|id| patterns.remove(id).map(|p| (id, p)));
-        let Some((id, p)) = found else {
-            self.patterns = patterns;
+        let id = pattern_ref(&c.style);
+        let found = self
+            .patterns
+            .iter()
+            .find(|(k, _)| Some(*k) == id)
+            .map(|&(_, p)| p);
+        let Some(p) = found.filter(|_| !self.in_pattern) else {
             self.notes.add(c.no, Sort::Pattern);
             return Ok(());
         };
@@ -1562,9 +1567,9 @@ impl State<'_> {
             (out.len(), st.backdrop.is_some(), bg.is_some(), warned)
         };
         let before = seen(self, out, bg);
-        let read = self.children(&p, &ctx, out, bg);
-        patterns.insert(id.to_string(), p);
-        self.patterns = patterns;
+        self.in_pattern = true;
+        let read = self.children(p, &ctx, out, bg);
+        self.in_pattern = false;
         read?;
         // Rien lu et aucun avis donné en dedans (motif qui se cite) : un seul avis.
         if before == seen(self, out, bg) {
@@ -2222,7 +2227,8 @@ pub fn read_svg(xml: &[u8], dialect: Dialect, first_page: u32) -> Result<BoardLi
             objects: 0,
             backdrop: None,
             curtain: None,
-            patterns: HashMap::new(),
+            patterns: Vec::new(),
+            in_pattern: false,
         };
         let mut pages = Vec::with_capacity(total.min(MAX_PAGES));
         for (i, node) in nodes.iter().take(MAX_PAGES).enumerate() {
