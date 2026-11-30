@@ -263,6 +263,12 @@ pub struct ShapeView {
     /// OG33 (lot 2b, choix 8) : texte d'un rectangle, d'un losange ou d'une ellipse ; absent : aucun ; jamais vide.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// OH68 (D3) : dégradé lisible, à plat ; absent : aucun (ou illisible, gardé dans le fichier).
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::gradient::ser_flat"
+    )]
+    pub gradient: Option<Vec<Any>>,
 }
 
 /// OG12 lot 2a (n° 34, U3) : clé `polygon` de premier niveau d'une ligne ; seul `true` la ferme, toute autre valeur se

@@ -11,6 +11,7 @@ pub mod fill;
 pub mod fill_element;
 pub mod format;
 pub(crate) mod geometry;
+pub mod gradient;
 pub mod grid;
 pub mod history;
 pub mod image;

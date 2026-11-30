@@ -1731,6 +1731,7 @@ impl Document {
             line_height: line_height_set.then_some(line_height),
             space_before: space_before_set.then_some(space_before),
             space_after: space_after_set.then_some(space_after),
+            gradient: None,
         };
         change_js(self.set_style_inner(ids, patch))
     }
