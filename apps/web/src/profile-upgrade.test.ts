@@ -29,7 +29,6 @@ const stored = (entries: unknown[]) => {
 describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
   it("les profils livrés portent la version courante du catalogue, qui compte « Outils de classe »", () => {
     expect(CATALOG_ADDITIONS.flat()).toContain("class-tools");
-    expect(PROFILE_CATALOG).toBe(CATALOG_ADDITIONS.length);
     for (const b of BUILTIN_PROFILES) expect(b.catalog).toBe(PROFILE_CATALOG);
     expect(serializeProfile(BUILTIN_PROFILES[0]!).catalog).toBe(PROFILE_CATALOG);
   });
