@@ -42,7 +42,7 @@ const USAGE = {
   version: "version",
   formats: "formats",
   new: "new <sortie.roomboard> [--replace]",
-  state: `state <fichier.roomboard | fichier.rbitem | fichier.pdf | fichier Office ${CONVERTED_OFFICE} | tableau .iwb .ubz .notebook .olf .flipchart> [--page <id>] [--points] ${PDF_FLAG}`,
+  state: `state <fichier.roomboard | fichier.rbitem | fichier.pdf | fichier Office ${CONVERTED_OFFICE} | tableau .iwb .ubz .notebook .olf .flipchart> [--page <id>] [--points] [--names] ${PDF_FLAG}`,
   run: "run <fichier.roomboard | --new> [--ops <fichier.jsonl> | -] [--save] [--out <fichier>]",
   apply: "apply <fichier.roomboard> '<opération JSON>' [--out <fichier>]",
   import: `import <fichier.roomboard> <source>… [--page <id>] [--at x,y] [--out <fichier>] ${PDF_FLAG}`,
@@ -146,14 +146,14 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     return 0;
   },
   state: async (args, io) => {
-    const p = parseArgs(args, { "--page": "value", "--points": "bool", "--pdf": "value" });
+    const p = parseArgs(args, { "--page": "value", "--points": "bool", "--names": "bool", "--pdf": "value" });
     const file = p.positional[0];
     if (file === undefined || p.positional.length !== 1) throw usage(USAGE.state);
     const pdfMode = pdfModeOf(p);
     const session = await nodeSession(io, { pdfMode });
     const read = await session.readDoc(file, extOf(file) === ".rbitem" ? "fragment" : "document");
     const notices = session.deps.notices; // avis de lecture d'un tableau (vidéo, TIFF…)
-    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points") }), ...(notices.length > 0 ? { notices } : {}) }));
+    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points"), names: p.flags.has("--names") }), ...(notices.length > 0 ? { notices } : {}) }));
     return 0;
   },
   run: async (args, io) => {

@@ -15,7 +15,7 @@ export const COMMAND_TYPES = [
   "SetMedia", "AddModel3d", "SetModel3dView", "SetBackdrop", "FormatText", "SetGrid", "ApplyBackground", "ApplyGrid", "AddTable", "SetTableCell",
   "InsertTableLine", "RemoveTableLine", "SetTableSizes", "SetTableFill", "MergeTableCells", "SplitTableCell",
   "SetTableShade", "ImportTable", "PlaceInCell", "SetTableLineSizes", "SetTableOptions", "SetCellImage", "SetTableLook", "ReorderTableLines", "Fill", "SetImageParams", "Group", "Ungroup", "SetStyle",
-  "SetLinePoints", "AddLinked", "ShapeToPolygon", "Rotate", "SetShapeLabel",
+  "SetLinePoints", "AddLinked", "ShapeToPolygon", "Rotate", "SetShapeLabel", "SetNameLists",
 ] as const satisfies readonly Command["type"][];
 // Une commande ajoutée à `Command` sans l'être ici casse `tsc` : la CLI suit le cœur (§ 7 du cadrage).
 type Missing = Exclude<Command["type"], (typeof COMMAND_TYPES)[number]>;
@@ -89,6 +89,16 @@ export function parseOp(line: unknown, ctx: RefContext): Op {
     if (type === "Arrange" && !isArrangeHow(cmd["how"])) throw new CliError("usage", `how : une de ${ARRANGE_HOWS.join(", ")}`);
     // OG33 (lot 2b) : `angle` refusé avant le cœur (code 2), comme `how` d'`Arrange`.
     if (type === "Rotate" && (typeof cmd["angle"] !== "number" || !Number.isFinite(cmd["angle"]))) throw new CliError("usage", "angle : nombre fini attendu (degrés)");
+    // OH15 : `lists` refusé avant le cœur (code 2) s'il n'a pas la forme [{ id, title, names: [chaînes] }] ; les bornes
+    // restent au cœur (BadNames, code 1).
+    if (type === "SetNameLists") {
+      const ls = cmd["lists"];
+      const ok = Array.isArray(ls) && ls.every((l: unknown) => {
+        const r = l as Record<string, unknown> | null;
+        return typeof r === "object" && r !== null && typeof r["id"] === "string" && typeof r["title"] === "string" && Array.isArray(r["names"]) && (r["names"] as unknown[]).every((n) => typeof n === "string");
+      });
+      if (!ok) throw new CliError("usage", "lists : tableau de { id, title, names : [chaînes] } attendu");
+    }
     return { kind: "command", cmd: cmd as unknown as Command };
   }
   const op = v["op"];

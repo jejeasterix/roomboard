@@ -73,7 +73,7 @@ export function PresentLayer(props: PresentLayerProps): JSX.Element {
       revealTap = false;
       if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return;
       // OH45 (#33) : Tab passe d'un instrument posé à l'autre ; la petite barre ne s'ouvre pas.
-      if ((doc.activeElement as Element | null)?.closest?.("[data-instrument]") != null) return;
+      if ((doc.activeElement as Element | null)?.closest?.("[data-instrument], [data-class-window]") != null) return;
       if (bar!.contains(doc.activeElement)) return arm();
       e.preventDefault();
       show();

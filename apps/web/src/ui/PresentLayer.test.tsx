@@ -121,4 +121,15 @@ describe("PresentLayer (OH12, O4)", () => {
     expect(document.querySelector<HTMLElement>("[data-present-bar]")!.dataset["shown"]).toBe("0");
     g.remove();
   });
+  it("OH15 (#21) : Tab avec le focus dans une fenêtre du hasard : la petite barre ne s'ouvre pas", () => {
+    setup();
+    const g = document.createElement("div");
+    g.setAttribute("data-class-window", "dice");
+    g.tabIndex = -1;
+    document.body.appendChild(g);
+    g.focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(document.querySelector<HTMLElement>("[data-present-bar]")!.dataset["shown"]).toBe("0");
+    g.remove();
+  });
 });

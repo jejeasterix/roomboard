@@ -97,5 +97,7 @@ grep -q "scripts/essais/grille-ecole-navigateur.mjs" scripts/verifier.sh || ko "
 grep -q "scripts/essais/grille-par-page-navigateur.mjs" scripts/verifier.sh || ko "grille-par-page-navigateur absent de verifier.sh"
 # OH45 (instruments) : ligne à part, comme OH12.
 grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "instruments-navigateur absent de verifier.sh"
+# OH15 (le hasard) : ligne à part en fin du bloc --e2e, comme OH12 et OH45.
+grep -q "scripts/essais/oh15-le-hasard-navigateur.mjs" scripts/verifier.sh || ko "oh15-le-hasard-navigateur absent de verifier.sh"
 [ "$fail" -eq 0 ] && echo "verifier-e2e.test.sh : OK"
 exit "$fail"
