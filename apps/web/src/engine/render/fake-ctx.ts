@@ -50,7 +50,7 @@ export class FakeCtx {
     this.log.push(`gradient radial ${[x0, y0, r0, x1, y1, r1].join(",")}`);
     return new FakeGradient("radial", [x0, y0, r0, x1, y1, r1]);
   }
-  strokeStyle = "";
+  strokeStyle: string | FakeGradient = "";
   lineWidth = 1;
   lineCap = "butt";
   lineJoin = "miter";
@@ -76,7 +76,7 @@ export class FakeCtx {
   rect(): void { this.log.push("rect"); }
   clip(rule?: string): void { this.log.push(rule === undefined ? "clip" : `clip ${rule}`); }
   fill(): void { this.log.push(`fill ${this.fillLabel()}`); }
-  stroke(): void { this.log.push(`stroke ${this.strokeStyle} ${this.lineWidth}`); }
+  stroke(): void { this.log.push(`stroke ${typeof this.strokeStyle === "string" ? this.strokeStyle : `gradient-${this.strokeStyle.kind}`} ${this.lineWidth}`); }
   font = "";
   textBaseline = "alphabetic";
   ellipse(): void { this.log.push("ellipse"); }

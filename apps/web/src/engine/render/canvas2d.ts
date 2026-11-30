@@ -430,7 +430,31 @@ export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: S
       ctx.fill();
     }
   }
-  strokeWith(ctx, style, dash);
+  const g = s.gradient === undefined || s.fill === null || !isFillable(s) ? null : decodeGradient(s.gradient);
+  strokeWith(ctx, style, dash, g !== null && isImportedHairline(g, style) ? gradientStroke(ctx, g, gradientFrame(s)) ?? undefined : undefined);
+}
+
+/** OH68 : une forme à dégradé importée sans contour source porte un contour de la couleur de son premier arrêt (le cœur
+ *  refuse une largeur 0). Ce contour se fond dans le dégradé en étant tracé avec lui ; un contour réel, d'une autre
+ *  couleur, garde la sienne. Limite : un contour source de la couleur exacte du premier arrêt se fond aussi. */
+function isImportedHairline(g: Gradient, style: StrokeStyle): boolean {
+  const first = g.stops[0]?.color;
+  return first !== undefined && first.trim().toLowerCase() === style.color.trim().toLowerCase();
+}
+
+/** Le dégradé en repère local de la forme, pour le trait (le trait se pose hors du `transform` du remplissage, qui
+ *  déformerait la plume) : points et centres passés par boîte × m, rayons × √|det|. Exact au linéaire ; au radial sous
+ *  une boîte non uniforme, approché, sans conséquence sur un contour de largeur minimale. Nul si non peignable. */
+function gradientStroke(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matrix): CanvasGradient | null {
+  if (invertMatrix(g.m) === null || invertMatrix(frame) === null) return null;
+  if (g.kind === "linear" && g.x0 === g.x1 && g.y0 === g.y1) return null;
+  const t = composeMatrix(frame, g.m);
+  const [x0, y0] = applyMatrix(t, g.x0, g.y0);
+  const [x1, y1] = applyMatrix(t, g.x1, g.y1);
+  const k = Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]));
+  const grad = g.kind === "linear" ? ctx.createLinearGradient(x0, y0, x1, y1) : ctx.createRadialGradient(x0, y0, g.r0 * k, x1, y1, g.r1 * k);
+  for (const st of g.stops) grad.addColorStop(st.offset, st.color);
+  return grad;
 }
 
 /** OH68 (D22) : remplit le chemin courant d'un dégradé (découpe, repère boîte × m, rectangle couvrant). Faux : rien

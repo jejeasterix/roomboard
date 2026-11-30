@@ -2324,6 +2324,30 @@ describe("Canvas2DRenderer — dégradé (OH68, D22)", () => {
     expect(f.log).not.toContain("fill #336699");
   });
 
+  it("OH68 dégradé : contour importé sans contour source (couleur du 1er arrêt) : tracé avec le dégradé, repère local", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GL), { color: "#FF0000", width: 0.5 });
+    expect(f.log.slice(-2)).toEqual(["gradient linear 0,0,200,0", "stroke gradient-linear 0.5"]);
+  });
+
+  it("OH68 dégradé : contour réel (couleur hors arrêt) : garde sa couleur, aucun dégradé au trait", () => {
+    const f = run(shape(GL));
+    expect(f.log.at(-1)).toBe("stroke #1e40af 4");
+    expect(f.log.filter((l) => l.startsWith("gradient"))).toHaveLength(1);
+  });
+
+  it("OH68 dégradé : radial sans contour source : trait au dégradé radial", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GR), { color: "#ff0000", width: 0.5 });
+    expect(f.log.at(-1)).toBe("stroke gradient-radial 0.5");
+  });
+
+  it("OH68 dégradé : forme sans dégradé de la couleur d'un arrêt : trait uni inchangé", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), { shape: "rect", w: 200, h: 100, fill: "#336699" } as never, { color: "#ff0000", width: 0.5 });
+    expect(f.log.at(-1)).toBe("stroke #ff0000 0.5");
+  });
+
   it("OH68 dégradé : radial : createRadialGradient(x0, y0, r0, x1, y1, r1), arrêts dans l'ordre", () => {
     const f = new FakeCtx();
     let made: unknown;

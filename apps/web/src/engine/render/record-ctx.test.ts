@@ -293,3 +293,15 @@ describe("OH68 (D24) dégradé à l'export PDF", () => {
     ]);
   });
 });
+
+describe("OH68 : dégradé au trait (limite : couleur du premier arrêt)", () => {
+  it("strokeStyle = dégradé : le trait prend la couleur du premier arrêt, sans lever", () => {
+    const r = rec();
+    r.page(10, 10);
+    const g = ctx(r).createLinearGradient(0, 0, 10, 0);
+    g.addColorStop(0, "#ff0000");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).strokeStyle = g as never;
+    expect(r.strokeStyle).toBe("rgba(255, 0, 0, 1)");
+  });
+});

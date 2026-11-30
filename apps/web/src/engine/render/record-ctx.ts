@@ -196,7 +196,16 @@ export class RecordingContext2D {
     this.st.fill = this.color(v, this.st.fill);
   }
   get strokeStyle(): string { return this.st.stroke; }
-  set strokeStyle(v: string) { this.st.stroke = this.color(v, this.st.stroke); }
+  /** Un dégradé au trait : l'export ne sait pas le tracer (limite OH68, pas de Rust), le trait prend la couleur du
+   *  premier arrêt ; sans arrêt, la couleur précédente reste. */
+  set strokeStyle(v: string | RecordingGradient) {
+    if (v instanceof RecordingGradient) {
+      const first = v.stops[0];
+      if (first !== undefined) this.st.stroke = `rgba(${first[1]}, ${first[2]}, ${first[3]}, ${first[4]})`;
+      return;
+    }
+    this.st.stroke = this.color(v, this.st.stroke);
+  }
   get lineWidth(): number { return this.st.lineWidth; }
   set lineWidth(v: number) { if (Number.isFinite(v) && v > 0) this.st.lineWidth = v; }
   get lineCap(): CanvasLineCap { return this.st.lineCap; }
