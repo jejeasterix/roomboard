@@ -223,6 +223,8 @@ if [ "$E2E" = 1 ]; then
   echo "personnalisation 1b fonds : OK"
   node scripts/essais/restes-personnalisation-1-navigateur.mjs
   echo "restes personnalisation 1 : OK"
+  node scripts/essais/oi61-barres-navigateur.mjs
+  echo "OI61 barres flottantes : OK"
   node scripts/essais/gomme-trait-epais-navigateur.mjs
   node scripts/essais/gomme-paume-navigateur.mjs
   node scripts/essais/gomme-objets-navigateur.mjs
