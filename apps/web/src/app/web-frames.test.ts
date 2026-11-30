@@ -226,15 +226,14 @@ describe("calque des cadres de page web", () => {
     expect(oracle(r).map((o) => o.active)).toEqual([false, false]);
   });
 
-  it("changement de page : repos", () => {
+  it("changement de page : repos, rien d'actif sur la page montrée", () => {
     const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
     r.frames.activate("p1");
     r.state.page = "pg2";
-    r.items.length = 0;
+    r.entries.set("a-p2", { content: page("https://example.org/y"), trusted: true });
+    r.items.splice(0, r.items.length, { id: "p2", assetId: "a-p2", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
     r.frames.sync();
-    r.items.push({ id: "p1", assetId: "a-p1", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
-    r.frames.sync();
-    expect(oracle(r)[0]!.active).toBe(false);
+    expect(oracle(r).map((o) => [o.id, o.active])).toEqual([["p2", false]]);
   });
 
   it("appui long sur le titre → menu ; toucher → sélectionner", () => {
