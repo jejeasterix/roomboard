@@ -143,6 +143,16 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     expect([x, y, w, h]).toEqual([98, 198, 304, 4]);
     expect(r.zones[0]!.fallback).toHaveLength(1);
   });
+  it("ligne de largeur 0 sous masque doux : élément gardé, zone d'au moins 1 px", () => {
+    const seg = { kind: "line" as const, points: [100, 200, 400, 200], closed: false, box: [100, 200, 300, 0] as const };
+    const q = path({ op: 9, subpaths: [seg], fill: null, stroke: "#000000", width: 0, smask: true });
+    const r = pdfPageToBoard(page({ paths: [q] }), 0);
+    expect(r.zones).toHaveLength(1);
+    const z = r.zones[0]!;
+    expect(z.box[3]).toBeGreaterThan(0);
+    expect(Math.ceil(z.box[3] * z.scale)).toBeGreaterThanOrEqual(1);
+    expect(z.fallback).toHaveLength(1);
+  });
   it("trait épais sous masque doux : la zone n'est pas rognée au bord du tracé", () => {
     const q = path({ op: 9, subpaths: [rect(100, 100, 50, 50)], fill: null, stroke: "#000000", width: 10, smask: true });
     const z = findZones(page({ paths: [q] }), 0, S).zones;

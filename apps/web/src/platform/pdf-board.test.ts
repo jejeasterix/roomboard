@@ -456,4 +456,22 @@ describe("OH68 T15 : détourage à l'import (D10, D15, coupe 2 de D34)", () => {
     expect(px.data[3]).toBe(0);
     expect(Array.from(px.data.subarray(4 * (10 * 20 + 10), 4 * (10 * 20 + 10) + 4))).toEqual([120, 120, 120, 255]);
   });
+  const imGrid = (): PdfImage => ({ op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] });
+  const ringOf = (cx: number, cy: number, r: number) => Array.from({ length: 64 }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / 64), cy + r * Math.sin((2 * Math.PI * i) / 64)]).flat();
+  const run = (ring: number[], box: readonly [number, number, number, number]) =>
+    pdfPageToBoard(page([], [], [], { images: [imGrid()], clipPaths: [{ subpaths: [], rings: [ring], evenOdd: false, box }], clips: 1 }, 1920, 1080), 0);
+  it("OH68 : triangle disjoint de l'image → aucune image posée", () => {
+    const r = run([100, 100, 140, 100, 120, 140], [100, 100, 40, 40]);
+    expect(r.page.objects).toEqual([]);
+    expect(r.pixels).toEqual([]);
+  });
+  it("OH68 : ellipse disjointe de l'image → aucune image posée", () => {
+    const ring = Array.from({ length: 64 }, (_, i) => [200 + 30 * Math.cos((2 * Math.PI * i) / 64), 100 + 10 * Math.sin((2 * Math.PI * i) / 64)]).flat();
+    const r = run(ring, [170, 90, 60, 20]);
+    expect(r.page.objects).toEqual([]);
+  });
+  it("OH68 : cercle qui recoupe l'image → image gardée", () => {
+    const r = run(ringOf(22, 10, 9), [13, 1, 18, 18]);
+    expect(r.page.objects).toMatchObject([{ kind: "image" }]);
+  });
 });
