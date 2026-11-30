@@ -123,11 +123,12 @@ describe("OH48 M8 droite graduée : réglages, dessin, lecture (#17 à #21, #25,
     expect(NUMBER_LINE.normalize!(DEFAULT_MATHS)).toBe(DEFAULT_MATHS);
     expect(MATHS_KINDS["number-line"]).toBe(NUMBER_LINE);
   });
-  it("OH48 M8 #25 : toucher le vide pose ; sur un élément ou dans la bande d'une droite : rien", () => {
+  it("OH48 M8 #25 : toucher le vide pose ; sur un élément ou sous l'axe d'une droite : rien (au-dessus : un point, T5)", () => {
     const s = pose();
     expect(NUMBER_LINE.tap!(s.env, [960, 900], 6)).toBeNull();
-    expect(NUMBER_LINE.tap!(s.env, [500, 530], 6)).toBe("ignore");
-    expect(NUMBER_LINE.tap!(s.env, [360, 580], 6)).toBe("ignore");
+    expect(NUMBER_LINE.tap!(s.env, [500, 530], 6)).toMatchObject({ compose: expect.any(Function) }); // T5, R3 (2) : au-dessus de l'axe : un point
+    expect(NUMBER_LINE.tap!(s.env, [500, 544], 6)).toBe("ignore"); // sous l'axe : rien
+    expect(NUMBER_LINE.tap!(s.env, [360, 580], 6)).toMatchObject({ run: [{ type: "SetStyle" }] }); // T5, R3 (1) : un nombre se montre ou se cache
   });
 });
 

@@ -7,9 +7,10 @@
  */
 import type { CoreDocument, Matrix, ShapeElement } from "../../core/api";
 import { applyMatrix, linePath, type Pt } from "../../core/shapes";
-import { coordText } from "../repere";
+import { coordText, nextPointName } from "../repere";
+import type { ShapePreview } from "../render/overlay";
 import { frenchNumber } from "../table-geom";
-import { addCenteredText, INK, unitsOf, viewsIn, type MathsEnv, type MathsKind, type NumberLineOpts } from "./kind";
+import { addCenteredText, INK, lineHeight, unitsOf, viewsIn, type MathsEnv, type MathsKind, type MathsWrite, type NumberLineOpts } from "./kind";
 
 /** #18 : pas proposés. */
 export const STEPS: readonly number[] = Object.freeze([0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100]);
@@ -209,13 +210,118 @@ export const normalizeKind: NonNullable<MathsKind["normalize"]> = (o) => {
   return sameLine(l, o.numberLine) ? o : { ...o, numberLine: l };
 };
 
+/** #22 : point d'une droite : disque de 20, rouge, nom de 28 au-dessus. */
+export const POINT_DISC = 20;
+export const POINT_COLOR = "#e03131";
+export const POINT_NAME_SIZE = 28;
+/** #23 : bond : bouts 16 au-dessus de l'axe, sommet min(0,4 × écart, 160) plus haut, étiquette de 28 au-dessus. */
+export const BOND_LIFT = 16;
+export const BOND_MAX = 160;
+export const BOND_SIZE = 28;
+const BOND_STYLE = { color: INK, width: LINE_WIDTH };
+
+const ticksOf = (l: NumberLineRead): number[] => [...l.majors, ...l.minors].sort((a, b) => a - b);
+const nearest = (xs: readonly number[], x: number): number => xs.reduce((b, v) => (Math.abs(v - x) < Math.abs(b - x) ? v : b), xs[0]!);
+/** R3 (1) : le nombre d'une droite sous `at` (boîte du texte, opacité 0 comprise). */
+function numberAt(env: MathsEnv, lines: readonly NumberLineRead[], at: Pt): { readonly id: string; readonly hidden: boolean } | null {
+  for (const l of lines) {
+    for (const n of l.numbers) {
+      const b = env.doc.bounds([n.id]);
+      if (b === null || at[0] < b.x0 || at[0] > b.x1 || at[1] < b.y0 || at[1] > b.y1) continue;
+      return { id: n.id, hidden: (env.doc.element(n.id)?.look?.opacity ?? 100) === 0 };
+    }
+  }
+  return null;
+}
+/** R3 (2) : droite dont la bande au-dessus de l'axe contient `at`, entre ses bouts. */
+const lineAbove = (lines: readonly NumberLineRead[], at: Pt): NumberLineRead | null =>
+  lines.find((l) => at[0] >= l.majors[0]! - 0.5 && at[0] <= l.majors[l.majors.length - 1]! + 0.5 && at[1] <= l.y + 0.5 && at[1] >= l.y - POINT_BAND) ?? null;
+
+/** #22 : point nommé (« A », « B »… d'après les textes de la page) en (x, y) : disque et nom groupés, à part de la droite. */
+function pointWrite(env: MathsEnv, x: number, y: number): MathsWrite {
+  const names = env.doc.elementIdsOfKind(env.page, "text").flatMap((id) => {
+    const e = env.doc.element(id);
+    return e?.kind === "text" ? [e.text.content] : [];
+  });
+  const name = nextPointName(names);
+  return {
+    compose: (add, fp) => {
+      const r = POINT_DISC / 2;
+      const disc = add({ type: "AddShape", page: fp, shape: "ellipse", x0: x - r, y0: y - r, x1: x + r, y1: y + r, style: { color: POINT_COLOR, width: 1 }, fill: POINT_COLOR }).ids[0];
+      const text = addCenteredText(add, fp, x, y - r - 6 - lineHeight(POINT_NAME_SIZE), name, POINT_NAME_SIZE, POINT_COLOR, env.measure);
+      if (disc === undefined || text === null) return null;
+      add({ type: "Group", ids: [disc, text] });
+      return [disc, text];
+    },
+  };
+}
+
+interface Bond { readonly line: NumberLineRead; readonly xa: number; readonly xb: number }
+/** #23 : départ dans la bande d'une droite (graduation la plus proche, grande ou petite), arrivée ramenée à la graduation
+ *  la plus proche de la même droite ; null : départ hors d'une droite, ou même graduation. */
+function bondOf(env: MathsEnv, from: Pt, to: Pt): Bond | null {
+  const line = readNumberLines(env).find((l) => nearLine(l, from)) ?? null;
+  if (line === null) return null;
+  const ticks = ticksOf(line);
+  const xa = nearest(ticks, from[0]);
+  const xb = nearest(ticks, to[0]);
+  return Math.abs(xb - xa) < 0.5 ? null : { line, xa, xb };
+}
+const bondShape = (b: Bond): { readonly y: number; readonly mid: Pt } => {
+  const y = b.line.y - BOND_LIFT;
+  return { y, mid: [(b.xa + b.xb) / 2, y - Math.min(0.4 * Math.abs(b.xb - b.xa), BOND_MAX)] };
+};
+/** #23 : « +6 » ou « −2 », écriture du #19. */
+export const bondLabel = (d: number, denom: number | null): string => (d > 0 ? `+${valueText(d, denom)}` : valueText(d, denom));
+function bondWrite(env: MathsEnv, b: Bond): MathsWrite {
+  const g = bondShape(b);
+  const label = bondLabel(round6(valueAt(b.line, b.xb) - valueAt(b.line, b.xa)), b.line.denom);
+  return {
+    compose: (add, fp) => {
+      const arrow = add({ type: "AddShape", page: fp, shape: "arrow", x0: b.xa, y0: g.y, x1: b.xb, y1: g.y, style: BOND_STYLE, fill: null, points: [g.mid[0], g.mid[1]], look: { roundness: "round" } }).ids[0];
+      const text = addCenteredText(add, fp, g.mid[0], g.mid[1] - 8 - lineHeight(BOND_SIZE), label, BOND_SIZE, INK, env.measure);
+      if (arrow === undefined || text === null) return null;
+      add({ type: "Group", ids: [arrow, text] });
+      return [arrow, text];
+    },
+  };
+}
+
 export const NUMBER_LINE: MathsKind = {
   id: "number-line",
   selectAfterTap: false,
   step: stepKind,
   normalize: normalizeKind,
   build,
-  // #25 : le vide pose ; un élément ou la bande d'une droite : rien (T5 y joue le nombre et le point).
-  tap: (env, at, tol) => (env.doc.hitTest(env.page, at[0], at[1], tol) !== null || readNumberLines(env).some((l) => nearLine(l, at)) ? "ignore" : null),
+  // R3 : 1) un nombre → montré ou caché ; 2) bande au-dessus de l'axe → point ; 3) glisser → bond (`bond`) ; 4) vide → pose.
+  // Un autre élément, ou la bande sous l'axe : rien.
+  tap: (env, at, tol) => {
+    const lines = readNumberLines(env);
+    const n = numberAt(env, lines, at);
+    if (n !== null) return { run: [{ type: "SetStyle", ids: [n.id], patch: { opacity: n.hidden ? 100 : 0 } }] };
+    const l = lineAbove(lines, at);
+    if (l !== null) return pointWrite(env, nearest(ticksOf(l), at[0]), l.y);
+    return env.doc.hitTest(env.page, at[0], at[1], tol) !== null || lines.some((x) => nearLine(x, at)) ? "ignore" : null;
+  },
   find: (env) => readNumberLines(env).map((l) => l.ids),
+  // R7 : le curseur ne parcourt que les grandes graduations.
+  stops: (env, target) => {
+    const l = readNumberLine(env.doc, target);
+    return l === null ? [] : l.majors.map((x) => ({ at: [x, l.y] as Pt, value: valueAt(l, x) }));
+  },
+  act: (env, target, i) => {
+    const l = readNumberLine(env.doc, target);
+    const x = l?.majors[i];
+    return l === null || x === undefined ? null : pointWrite(env, x, l.y);
+  },
+  bond: (env, from, to) => {
+    const b = bondOf(env, from, to);
+    return b === null ? null : bondWrite(env, b);
+  },
+  preview: (env, from, to): ShapePreview | null => {
+    const b = bondOf(env, from, to);
+    if (b === null) return null;
+    const g = bondShape(b);
+    return { shape: "arrow", x0: b.xa, y0: g.y, x1: b.xb, y1: g.y, style: BOND_STYLE, fill: null, points: [g.mid[0], g.mid[1]], look: { roundness: "round" } };
+  },
 };
