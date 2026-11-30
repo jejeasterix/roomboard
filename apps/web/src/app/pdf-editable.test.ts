@@ -217,4 +217,13 @@ describe("OG91 : reflux vérifié d'un paragraphe justifié à l'import (D28, DA
     const without = await readEditablePdf(file(), deps(result));
     expect(textOf(without.doc)).toEqual({ text: "aa bb cc\ndd ee ff\ngg", look: { lineHeight: 1.2 }, boxWidth: 104.8 });
   });
+  it("OH68 D9 : part avec images/p1-fond.svg : fond image de la page posé (asset image/svg+xml)", async () => {
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#336699"/></svg>');
+    const page: BoardListPage = { ...textPage(), backdrop: "images/p1-fond.svg" };
+    const r = await readEditablePdf(file(), deps({ kind: "pages", total: 1, pages: [part(page, { images: [{ path: "images/p1-fond.svg", bytes: svg }] })] }));
+    const backdrop = r.doc.page(r.doc.pageIds()[0]!)?.backdrop;
+    expect(backdrop?.kind).toBe("image");
+    const asset = r.doc.citedAssets()[0];
+    expect([asset?.mime, r.assets.get(asset?.id ?? "")?.type]).toEqual(["image/svg+xml", "image/svg+xml"]);
+  });
 });

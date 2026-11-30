@@ -461,3 +461,18 @@ describe("OH67 T13 : garde de fidélité avec la marge du tableau", () => {
     }
   });
 });
+
+describe("OH68 D28 : dégradés et motifs hors des tableaux", () => {
+  it("OH68 D28 : rectangles à dégradé alignés en grille : aucun tableau", () => {
+    const cells = (o: Partial<PdfPath>): PdfPath[] => {
+      const out: PdfPath[] = [];
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) out.push(path([rectSub(72 + 100 * c, 100 + 24 * r, 100, 24)], { order: out.length + 1, ...o }));
+      return out;
+    };
+    const items = [word("A", 75, 112)];
+    expect(findPdfTables(page(items, cells({}))).tables).toHaveLength(1);
+    const grad = { kind: "linear" as const, m: [1, 0, 0, 1, 0, 0] as const, x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0, stops: [{ offset: 0, color: "#ff0000" }, { offset: 1, color: "#0000ff" }] };
+    none(page(items, cells({ gradient: grad })));
+    none(page(items, cells({ pattern: true })));
+  });
+});

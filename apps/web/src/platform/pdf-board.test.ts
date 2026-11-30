@@ -2,6 +2,7 @@ import * as pdfLib from "pdf-lib";
 import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { DIAPOS, PARAGRAPHES, pdfDiapos, pdfParagraphes } from "../../../../scripts/essais/fabriques/pdf.mjs";
+import type { Gradient } from "../core/api";
 import { decodeBoardList, encodeBoardList, type BoardObject } from "./board-list";
 import { encodeBoardImages, measuredLineHeight, pdfPageToBoard } from "./pdf-board";
 import { validFont } from "../core/rich-text";
@@ -334,5 +335,63 @@ describe("OG91 : interligne mesuré et paragraphe justifié (D26, D28)", () => {
     } finally {
       await task.destroy();
     }
+  });
+});
+
+const GRAD: Gradient = { kind: "linear", m: [1, 0, 0, 1, 10, 20], x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0, stops: [{ offset: 0, color: "#ff0000" }, { offset: 1, color: "#0000ff" }] };
+const RADIAL: Gradient = { kind: "radial", m: [100, 0, 0, 100, 0, 0], x0: 0.5, y0: 0.5, r0: 0, x1: 0.5, y1: 0.5, r1: 0.5, stops: [{ offset: 0, color: "#ffffff" }, { offset: 1, color: "#000000" }] };
+const ellipse = (x: number, y: number, w: number, h: number) => ({ kind: "ellipse" as const, points: [x, y, x + w, y + h], closed: true, box: [x, y, w, h] as const });
+
+describe("OH68 : dégradés natifs vers la page (D9, D15c, D28)", () => {
+  it("OH68 : rect à dégradé → shape rect avec gradient en repère tableau (m = échelle ∘ m PDF)", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 20, 30, 40)], fill: "#800080", gradient: GRAD })] }), 0);
+    expect(r.page.objects).toHaveLength(1);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", shape: "rect", x0: 20, y0: 40, x1: 80, y1: 120, fill: "#800080", gradient: { ...GRAD, m: [2, 0, 0, 2, 20, 40] } });
+  });
+  it("OH68 : ellipse à dégradé radial → shape ellipse, fill = couleur à 0,5", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [ellipse(100, 100, 50, 50)], fill: "#808080", gradient: RADIAL })] }), 0);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", shape: "ellipse", fill: "#808080", gradient: { kind: "radial" } });
+  });
+  it("OH68 D15c : deux contours disjoints → groupe de deux formes, même gradient", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 10, 30, 30), rect(100, 10, 30, 30)], fill: "#800080", gradient: GRAD })] }), 0);
+    const g = r.page.objects[0] as Extract<BoardObject, { kind: "group" }>;
+    expect(g.kind).toBe("group");
+    expect(g.children).toHaveLength(2);
+    const grads = g.children.map((c) => (c as { gradient?: Gradient }).gradient);
+    expect(grads[0]).toEqual({ ...GRAD, m: [2, 0, 0, 2, 20, 40] });
+    expect(grads[1]).toEqual(grads[0]);
+  });
+  it("OH68 D15c : contour à trou → objets d'avant, sans gradient (T17)", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 10, 200, 200), rect(50, 50, 40, 40)], fill: "#800080", gradient: GRAD })] }), 0);
+    const g = r.page.objects[0] as Extract<BoardObject, { kind: "group" }>;
+    expect(g.children).toHaveLength(2);
+    expect(g.children.every((c) => !("gradient" in c))).toBe(true);
+  });
+  it("OH68 D9 : rectangle pleine page à dégradé → backdrop images/p1-fond.svg, background = dernière couleur, aucune forme, svgs[0] commence par <svg", () => {
+    const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#800080", gradient: { ...GRAD, m: [960, 0, 0, 540, 0, 0] } })] }), 0);
+    expect(r.page.backdrop).toBe("images/p1-fond.svg");
+    expect(r.page.background).toBe("#0000ff");
+    expect(r.page.objects).toEqual([]);
+    expect(r.svgs).toHaveLength(1);
+    expect(r.svgs[0]!.path).toBe("images/p1-fond.svg");
+    expect(new TextDecoder().decode(r.svgs[0]!.bytes).startsWith("<svg")).toBe(true);
+  });
+  it("OH68 Review Focus 5 : deux dégradés pleine page → un seul backdrop, le second en forme", () => {
+    const full = (order: number) => path({ order, subpaths: [rect(0, 0, 960, 540)], fill: "#800080", gradient: GRAD });
+    const r = pdfPageToBoard(page([], [], [], { paths: [full(1), full(2)] }), 0);
+    expect(r.page.backdrop).toBe("images/p1-fond.svg");
+    expect(r.svgs).toHaveLength(1);
+    expect(r.page.objects).toHaveLength(1);
+    expect(r.page.objects[0]).toMatchObject({ kind: "shape", shape: "rect", gradient: { kind: "linear" } });
+  });
+  it("OH68 D28 : triangle à dégradé près du bout d'un trait : pas absorbé en flèche ; rect à motif pleine page : pas de fond plein", () => {
+    const line = path({ order: 1, subpaths: [{ kind: "line", points: [100, 100, 200, 100], closed: false, box: [100, 100, 100, 0] }], stroke: "#000000", width: 1 });
+    const tri = path({ order: 2, subpaths: [{ kind: "poly", points: [200, 95, 210, 100, 200, 105], closed: true, box: [200, 95, 10, 10] }], fill: "#000000", gradient: GRAD });
+    const r = pdfPageToBoard(page([], [], [], { paths: [line, tri] }), 0);
+    expect(r.page.objects.map((o) => (o.kind === "shape" ? o.shape : o.kind))).toEqual(["line", "polygon"]);
+    expect(r.page.objects[1]).toHaveProperty("gradient");
+    const pat = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#ff8800", pattern: true })] }), 0);
+    expect(pat.page.background).toBeNull();
+    expect(pat.page.objects).toHaveLength(1);
   });
 });
