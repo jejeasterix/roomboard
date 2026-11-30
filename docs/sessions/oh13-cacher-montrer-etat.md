@@ -3,9 +3,9 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
-Avancement : 13/15 tâches terminées
+Avancement : 15/15 tâches terminées
 Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : T14 — essai navigateur doigt puis clavier — depuis 2026-11-30 01:00
+Tâche : correctifs de la relecture finale (F1 interface, F2 Rust/format) — depuis 2026-11-30 02:10
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -53,8 +53,8 @@ E1 : barre identique + `class-tools` (OH12). E2 : l'Aide contient « laser » (O
 | T10 | T9 | --T10 (retiré) | terminée | 1/3 | 0f053a94 | LoupePart 10 ; web entier 6561+ |
 | T11+T12 | T10 | --T11 (retiré) | terminée | 1/3 | eefdf86c | OH13 7+3 ; 361 ; icônes 172/53 (commit orchestrateur) |
 | intégration main | — | chantier | terminée | 1/3 | b84aeccf | formats 232, core 758, web 6646, CLI 317 |
-| T14 | T12, T13 | chantier | en cours | 1/3 | — | — |
-| T15 | T14 | chantier | à faire | | | |
+| T14 | T12, T13 | chantier | terminée | 2/3 | 768bad66 | essai 6/6, 50 ok, 29 s (2 défauts produit corrigés : 7910bc20) |
+| T15 | T14 | chantier | terminée | 1/3 | e4ea084d | captures 12 après + 4 avant ; LoupePart/Cover/Spot 69 |
 Vagues : T1 · T2 · (T3, T6, T7) · (T4, T5, T8) · (T9, T13) · T10 · T11 · T12 · T14 · T15
 
 ## Revue immédiate T1+T2 (carnet ~/.cache/tmp/oh13-revue-T1T2.md)
@@ -69,3 +69,10 @@ Wasm principal après T2, -Oz : 1 497 424 o (+9 764 o).
 - Vague 6 : T10 en parallèle de T11+T12 (aucun fichier commun ; T11 branche la loupe par `cover-host`), pour tenir le délai.
 - Intégration de main (OH67) : OH67 a pris le code de flux 15 (tableau, TS seulement) ; rideau renuméroté 16, projecteur 17, des deux côtés.
 - Icônes : compte du registre 169→172 et 50→53, `blinds`/`flashlight`/`zoom-in` nommées dans `THIRD_PARTY_NOTICES.md`.
+
+## Taille Wasm (mesures propres, -Oz)
+main 98146c43 : 1 492 772 o · branche (e4ea084d) : 1 502 457 o (+9 685 o) · plafond 1 572 864 o · marge 70 407 o. Le 1 565 578 o relevé en T15 venait d'un fichier intermédiaire non optimisé. Formats : 2 813 740 o (plafond 3 145 728).
+Piège : `target` partagé entre worktrees → cargo garde l'artefact d'une autre source (dates) ; toucher les sources avant de mesurer.
+
+## Relecture finale (carnet ~/.cache/tmp/oh13-revue-finale.md)
+Importantes : rideau tiré hors vue (poignée démontée, stylo bloqué) ; loupe sur PDF (dpr compté deux fois, tuiles de toute la scène, rendus de l'écran annulés, pas de repeinte) ; zone éclairée qui capte laser et stylo. Corrigées en F1.
