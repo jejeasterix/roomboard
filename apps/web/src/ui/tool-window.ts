@@ -1,0 +1,39 @@
+// OH14 (DA-1, cadrage #9) : géométrie d'une fenêtre d'outil, sans DOM, en points entiers de la case de la scène.
+// Réutilisée par la fenêtre du temps (OH14), puis par le lot D (le hasard).
+import { placeWithin } from "../app/table-picker";
+import { EDGE, type Box, type Point } from "./island-place";
+
+export interface WindowRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+/** `area` : taille de la case (0 × 0 : pas encore mesurée, rien à borner). */
+export interface WindowLimits { readonly min: Box; readonly area: Box }
+/** La plus grande fenêtre laisse 32 points de la case libres. */
+export const WINDOW_SLACK = 32;
+
+const unmeasured = (lim: WindowLimits): boolean => lim.area.w === 0 && lim.area.h === 0;
+
+function sizeWithin(w: number, h: number, lim: WindowLimits): Box {
+  const maxW = unmeasured(lim) ? Infinity : Math.max(lim.min.w, lim.area.w - WINDOW_SLACK);
+  const maxH = unmeasured(lim) ? Infinity : Math.max(lim.min.h, lim.area.h - WINDOW_SLACK);
+  return { w: Math.round(Math.min(maxW, Math.max(lim.min.w, w))), h: Math.round(Math.min(maxH, Math.max(lim.min.h, h))) };
+}
+
+export function moveWindow(r: WindowRect, at: Point, lim: WindowLimits): WindowRect {
+  const p = placeWithin({ x: Math.round(at.x), y: Math.round(at.y) }, { w: r.w, h: r.h }, lim.area);
+  return { x: Math.round(p.x), y: Math.round(p.y), w: r.w, h: r.h };
+}
+
+export function resizeWindow(r: WindowRect, dw: number, dh: number, lim: WindowLimits): WindowRect {
+  const s = sizeWithin(r.w + dw, r.h + dh, lim);
+  return moveWindow({ ...r, w: s.w, h: s.h }, r, lim);
+}
+
+/** Case changée (fenêtre de l'application redimensionnée, présentation) : taille puis place rebornées. */
+export function fitWindow(r: WindowRect, lim: WindowLimits): WindowRect {
+  const s = sizeWithin(r.w, r.h, lim);
+  return moveWindow({ ...r, w: s.w, h: s.h }, r, lim);
+}
+
+/** Place de départ : coin haut droit de la case, à `EDGE` du bord droit, haut donné (sous les îlots). */
+export function startRect(area: Box, top: number, size: Box): WindowRect {
+  return { x: Math.max(0, Math.round(area.w - EDGE - size.w)), y: Math.max(0, Math.round(top)), w: Math.round(size.w), h: Math.round(size.h) };
+}
