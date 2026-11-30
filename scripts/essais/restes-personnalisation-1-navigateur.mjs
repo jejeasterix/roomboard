@@ -86,7 +86,10 @@ async function s1(browser, base) {
     const { ctx, page, errors } = await start(browser, base, { viewport, touch: true });
     try {
       const tools = await box(page, TOOLS);
-      check(tools.y === 16, `îlot d'outils sur la rangée du haut (y ${tools.y})`);
+      // OI61 D14 bis : à 1280 × 800 les poignées de 48 px au doigt n'y laissent plus la place : l'îlot est dans la voie suivante,
+      // y = 16 + bande (56) + 8 = 80 (mesuré : y 80 compacté 978 px) ; à 1920 il reste à y = 16.
+      const wantY = viewport === MID ? 16 + 56 + 8 : 16;
+      check(tools.y === wantY, `îlot d'outils sur la rangée du haut (y ${tools.y}, attendu ${wantY})`);
       check(tools.x >= 16 && tools.x + tools.width <= viewport.width - 16, `îlot d'outils entier dans la fenêtre (${tools.x} à ${tools.x + tools.width})`);
       check(Number.isInteger(tools.x) && Number.isInteger(tools.width), `îlot posé en px entiers (${tools.x}, ${tools.width})`);
       const top = (await islandBoxes(page)).filter((b) => ["menu", "onglets", "panneaux", "outils"].includes(b.id));
@@ -95,7 +98,8 @@ async function s1(browser, base) {
       check(c.length === 0, `aucun recouvrement sur la rangée du haut${c.length ? ` : ${c.join(", ")}` : ""}`);
       const tabs = top.find((b) => b.id === "onglets");
       check(tabs.width >= 144, `onglets à 144 px au moins (${tabs.width})`);
-      check((await page.getAttribute(TOOLS, "data-compact")) === (compact ? "1" : null), compact ? "îlot compacté (data-compact)" : "îlot à sa taille naturelle, sans compaction");
+      // OI61 D14 bis : à 1280 × 800 l'îlot, dans la voie suivante (y 80), tient à sa taille naturelle : plus de compaction.
+      check((await page.getAttribute(TOOLS, "data-compact")) === null, "îlot à sa taille naturelle, sans compaction");
       const buttons = await page.$$eval(`${TOOLS} > button, ${TOOLS} > .rb-bar > button`, (bs) =>
         bs.map((b) => {
           const r = b.getBoundingClientRect();
