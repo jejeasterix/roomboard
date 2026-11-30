@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Matrix } from "../core/api";
 import { applyMatrix } from "../core/shapes";
-import { clipVerdict, cropPixels, cutPixels, imageCut } from "./pdf-clip";
+import { clipVerdict, cropPixels, cutPixels, imageCut, upsamplePixels } from "./pdf-clip";
 import type { PdfClip, PdfImage } from "./pdf-objects";
 
 const boxOf = (pts: readonly number[]): [number, number, number, number] => {
@@ -34,6 +34,10 @@ describe("OH68 T15 : verdict de détourage (D15, D15b)", () => {
     const c = circle(50, 50, 40);
     const v = clipVerdict([clip([c])], rectRing(15, 15, 10, 10));
     expect(v.kind).toBe("convex");
+  });
+  it("D15b : logo à trou dont les quatre coins du sujet sont dans l'anneau extérieur → anneaux (le trou coupe)", () => {
+    const v = clipVerdict([clip([rectRing(0, 0, 100, 100), rectRing(40, 40, 20, 20)], true)], rectRing(0, 0, 100, 100));
+    expect(v.kind).toBe("rings");
   });
   it("deux convexes → leur intersection convexe", () => {
     const v = clipVerdict([clip([rectRing(0, 0, 60, 60)]), clip([rectRing(30, 30, 60, 60)])], rectRing(-10, -10, 120, 120));
@@ -105,6 +109,12 @@ describe("OH68 T15 : découpe d'image en pixels source (D10, D14)", () => {
       expect(alpha(5, 5)).toBe(0);
     }
     expect(cutPixels(gray, [outer, inner], false).data[4 * (50 * 100 + 50) + 3]).toBe(255); // non-zéro, même sens : plein
+  });
+  it("upsamplePixels : plus proche voisin (blocs de pixels gardés)", () => {
+    const out = upsamplePixels({ w: 2, h: 1, channels: 1, data: Uint8Array.from([0, 100]) }, 2);
+    expect(out.w).toBe(4);
+    expect(out.h).toBe(2);
+    expect(Array.from(out.data.subarray(0, 4))).toEqual([0, 0, 100, 100]);
   });
   it("cropPixels : rectangle de pixels gardé tel quel", () => {
     const data = Uint8Array.from({ length: 4 * 3 }, (_, i) => i);

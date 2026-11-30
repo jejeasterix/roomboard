@@ -46,6 +46,8 @@ function nearRings(rings: readonly (readonly number[])[], x: number, y: number):
   return false;
 }
 
+const convexClip = (c: PdfClip): boolean => c.rings.length === 1 && isConvex(c.rings[0]!);
+
 /** Tous les sommets `pts` (x, y à plat) dans le détourage `c` : boîtes d'abord, puis chaque sommet (D15b). */
 function contains(c: PdfClip, pts: readonly number[]): boolean {
   const [bx, by, bw, bh] = c.box;
@@ -59,10 +61,15 @@ function contains(c: PdfClip, pts: readonly number[]): boolean {
       y = pts[i + 1]!;
     if (!insideRings(c.rings, c.evenOdd, x, y) && !nearRings(c.rings, x, y)) return false;
   }
-  return true;
+  if (convexClip(c)) return true;
+  // Non convexe ou à trou : un sommet du détourage au cœur du sujet (trou, encoche) le coupe aussi.
+  const ring = [pts];
+  return !c.rings.some((r) => {
+    for (let i = 0; i + 1 < r.length; i += 2) if (insideRings(ring, true, r[i]!, r[i + 1]!) && !nearRings(ring, r[i]!, r[i + 1]!)) return true;
+    return false;
+  });
 }
 
-const convexClip = (c: PdfClip): boolean => c.rings.length === 1 && isConvex(c.rings[0]!);
 
 /** Verdict d'une pile de détourages (extérieur d'abord) pour un sujet (sommets x, y à plat, repère de la page). */
 export function clipVerdict(stack: readonly PdfClip[], subject: readonly number[]): ClipVerdict {
@@ -162,6 +169,23 @@ export function cutPixels(px: ClipPixels, rings: readonly (readonly number[])[],
     }
   }
   return { w, h, channels: 4, data: out };
+}
+
+/** Pixels agrandis `k` fois au plus proche voisin (comme pdf.js pour une image agrandie sans `Interpolate`) : le masque
+ *  se pose à la taille vue, les blocs de pixels restent ceux de la page. */
+export function upsamplePixels(px: ClipPixels, k: number): ClipPixels {
+  const { w, h, channels: c, data } = px;
+  const W = w * k,
+    H = h * k;
+  const out = new Uint8Array(W * H * c);
+  for (let Y = 0; Y < H; Y++) {
+    const y = Math.floor(Y / k);
+    for (let X = 0; X < W; X++) {
+      const o = c * (y * w + Math.floor(X / k));
+      for (let ch = 0; ch < c; ch++) out[c * (Y * W + X) + ch] = data[o + ch]!;
+    }
+  }
+  return { w: W, h: H, channels: c, data: out };
 }
 
 /** Rectangle [x, y, w, h] des pixels, mêmes canaux. */
