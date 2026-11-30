@@ -143,7 +143,7 @@ export async function readEditablePdf(file: PdfSource, deps: PdfReadDeps & Edita
       throw failed(name, reason(e));
     }
     const media = new Map<string, Blob>();
-    for (const part of parts) for (const im of part.images) media.set(im.path, new Blob([im.bytes as BlobPart], { type: "image/png" }));
+    for (const part of parts) for (const im of part.images) media.set(im.path, new Blob([im.bytes as BlobPart], { type: im.path.endsWith(".svg") ? "image/svg+xml" : "image/png" }));
     let since = performance.now();
     let posed = 0;
     const yieldPage = async (): Promise<void> => {

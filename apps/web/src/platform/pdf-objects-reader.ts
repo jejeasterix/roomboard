@@ -138,9 +138,9 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
         .then((r) => {
           if ("failure" in r) return r.failure;
           const data = encodeBoardList([board.page]);
-          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: r.images, fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(r.ms) };
+          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: [...r.images, ...board.svgs], fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(r.ms) };
           // Un tampon cité deux fois dans `transfer` fait échouer `postMessage` (DataCloneError) : chacun une fois.
-          const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...r.images.map((im) => im.bytes.buffer as ArrayBuffer)]);
+          const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...r.images.map((im) => im.bytes.buffer as ArrayBuffer), ...board.svgs.map((im) => im.bytes.buffer as ArrayBuffer)]);
           emit({ kind: "page", part }, [...transfer]);
           page.cleanup?.();
           return null;

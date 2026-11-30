@@ -6,7 +6,9 @@
  * OG58), sans le détour par le `.iwb`. Polygones de plus de 514 sommets : réduits à la pose (`placePolygon`).
  * OH67 : tableaux reconnus (`findPdfTables`) posés en objets `table` ; leurs sous-chemins et tronçons quittent la page.
  */
-import { PAGE_WIDTH, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
+import { PAGE_WIDTH, type Gradient, type Matrix, type TextAttrs, type TextSpan } from "../core/api";
+import { gradientSvg, toUnit } from "../core/gradient";
+import { insidePoly } from "../instruments/model";
 import { genreOfGeneric, pdfFontFamily, type FontGenre } from "../core/fonts";
 import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
@@ -35,6 +37,8 @@ export interface PdfBoardPixels {
 export interface PdfBoardPage {
   readonly page: BoardListPage;
   readonly pixels: readonly PdfBoardPixels[];
+  /** OH68 (D9) : fonds en dégradé de la page, SVG déjà écrits (`images/p<n>-fond.svg`), au plus un. */
+  readonly svgs: readonly PdfBoardImage[];
   readonly fonts: readonly PdfFontSeen[];
   readonly visibleChars: number;
 }
@@ -67,11 +71,11 @@ function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>;
   const tip = new Map<number, readonly [number, number]>();
   paths.forEach((q, i) => {
     const sub = onlySub(q);
-    if (sub?.kind !== "line" || q.stroke === null) return;
+    if (sub?.kind !== "line" || q.stroke === null || q.gradient !== undefined) return;
     const [sx, sy, ex, ey] = sub.points as [number, number, number, number];
     for (let j = 0; j < paths.length; j++) {
       const t = paths[j]!;
-      if (j === i || absorbed.has(j) || t.fill !== q.stroke || t.subpaths.length !== 1) continue;
+      if (j === i || absorbed.has(j) || t.fill !== q.stroke || t.subpaths.length !== 1 || t.gradient !== undefined || t.pattern === true) continue;
       const tri = simplifyRing(t.subpaths[0]!.points);
       if (tri.length !== 6) continue;
       const vs = [0, 1, 2].map((k) => [tri[2 * k]!, tri[2 * k + 1]!] as const);
@@ -95,18 +99,38 @@ const sameGeometry = (a: PdfPath, b: PdfPath): boolean => {
 /** D12 : rectangle d'axes blanc pleine page : ignoré (rendu « blanc ») ; d'une autre couleur : fond de la page. */
 function fullPageColor(q: PdfPath, p: PdfPageObjects): string | null {
   const sub = onlySub(q);
+  if (q.gradient !== undefined || q.pattern === true) return null; // OH68 (D28)
   if (sub?.kind !== "rect" || q.fill === null || q.stroke !== null) return null;
   return sub.box[2] >= 0.98 * p.w && sub.box[3] >= 0.98 * p.h ? q.fill : null;
 }
 
-function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null): BoardObject[] {
+/** Sommets d'un sous-chemin pour le test de trou : rectangle → 4 coins, ellipse → 24 points de son bord. */
+function ringOf(sub: PdfSubpath): Array<[number, number]> {
+  const P = sub.points;
+  if (sub.kind === "rect") return [[P[0]!, P[1]!], [P[2]!, P[1]!], [P[2]!, P[3]!], [P[0]!, P[3]!]];
+  if (sub.kind === "ellipse") {
+    const cx = (P[0]! + P[2]!) / 2, cy = (P[1]! + P[3]!) / 2, rx = (P[2]! - P[0]!) / 2, ry = (P[3]! - P[1]!) / 2;
+    return Array.from({ length: 24 }, (_, k) => [cx + rx * Math.cos((k * Math.PI) / 12), cy + ry * Math.sin((k * Math.PI) / 12)] as [number, number]);
+  }
+  const ring: Array<[number, number]> = [];
+  for (let k = 0; k + 1 < P.length; k += 2) ring.push([P[k]!, P[k + 1]!]);
+  return ring;
+}
+/** OH68 (D15c) : un contour dont tous les sommets sont dans un autre (un trou). */
+export function hasHole(subs: readonly PdfSubpath[]): boolean {
+  const rings = subs.map(ringOf);
+  return rings.some((outer, i) => outer.length >= 3 && rings.some((inner, j) => j !== i && inner.length > 0 && inner.every(([x, y]) => insidePoly(outer, x, y))));
+}
+
+function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null, gradient: Gradient | null = null): BoardObject[] {
+  const grad = gradient !== null && fill !== null ? { gradient } : {};
   const color = stroke ?? fill ?? "#000000";
   const w = Math.max(width, 0.5) * s;
   const P = sub.points.map((v) => v * s);
   switch (sub.kind) {
     case "rect":
     case "ellipse":
-      return [{ kind: "shape", shape: sub.kind, m: ID, x0: P[0]!, y0: P[1]!, x1: P[2]!, y1: P[3]!, color, width: w, fill }];
+      return [{ kind: "shape", shape: sub.kind, m: ID, x0: P[0]!, y0: P[1]!, x1: P[2]!, y1: P[3]!, color, width: w, fill, ...grad }];
     case "line": {
       if (stroke === null) return [];
       const end = tip ?? [sub.points[2]!, sub.points[3]!];
@@ -116,7 +140,7 @@ function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | n
       if (fill !== null && P.length >= 6) {
         const n = P.length;
         const pts = Math.hypot(P[0]! - P[n - 2]!, P[1]! - P[n - 1]!) < 0.01 ? P.slice(0, -2) : P; // premier sommet non répété
-        return pts.length >= 6 ? [{ kind: "polygon", m: ID, color, width: w, fill, points: pts }] : [];
+        return pts.length >= 6 ? [{ kind: "polygon", m: ID, color, width: w, fill, points: pts, ...grad }] : [];
       }
       if (stroke === null || P.length < 4) return [];
       const ring = sub.closed ? [...P, P[0]!, P[1]!] : P;
@@ -311,6 +335,8 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const drawn: Array<{ readonly order: number; readonly o: BoardObject }> = [];
   let background: string | null = null;
   const arrows = arrowTips(paths);
+  const svgs: PdfBoardImage[] = [];
+  let backdrop: string | undefined;
   for (let i = 0; i < paths.length; i++) {
     if (arrows.absorbed.has(i)) continue;
     const q = paths[i]!;
@@ -324,12 +350,27 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
       width = next.width;
       i++;
     }
+    // OH68 (D15c) : dégradé gardé en repère du tableau ; un contour dans un autre : objets d'avant (T17).
+    let gb: Gradient | null = q.gradient === undefined ? null : { ...q.gradient, m: composeMatrix([s, 0, 0, s, 0, 0], q.gradient.m) };
+    if (gb !== null && hasHole(q.subpaths)) gb = null;
+    const only = onlySub(q);
+    // OH68 (D9) : dégradé pleine page → fond image SVG, un seul par page (Review Focus 5).
+    if (gb !== null && backdrop === undefined && stroke === null && only?.kind === "rect" && only.box[2] >= 0.98 * p.w && only.box[3] >= 0.98 * p.h) {
+      const H = p.h * s;
+      const unit = toUnit(gb, [PAGE_WIDTH, 0, 0, H, 0, 0]);
+      if (unit !== null) {
+        backdrop = `images/p${index + 1}-fond.svg`;
+        svgs.push({ path: backdrop, bytes: new TextEncoder().encode(gradientSvg(unit, PAGE_WIDTH, H)) });
+        background = gb.stops.at(-1)!.color;
+        continue;
+      }
+    }
     const full = fullPageColor(q, p);
     if (full !== null) {
       if (full !== "#ffffff") background = full;
       continue;
     }
-    const objs = q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null));
+    const objs = q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, arrows.tip.get(i) ?? null, gb));
     if (objs.length === 1) drawn.push({ order: q.order, o: objs[0]! });
     else if (objs.length > 1) drawn.push({ order: q.order, o: { kind: "group", children: objs } });
   }
@@ -349,8 +390,8 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   }
   drawn.sort((a, b) => a.order - b.order);
   const t = textObjects(p, s, found.items, seen);
-  const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects] };
-  return { page, pixels, fonts: t.fonts, visibleChars: t.visible };
+  const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects], ...(backdrop !== undefined ? { backdrop } : {}) };
+  return { page, pixels, svgs, fonts: t.fonts, visibleChars: t.visible };
 }
 
 /** PNG des images d'une page, une à une (une seule image en cours de compression : mémoire bornée), dans l'ordre reçu.
