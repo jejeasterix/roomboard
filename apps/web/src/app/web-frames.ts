@@ -133,6 +133,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   /** Éléments montrés au rendu d'avant ; null avant le premier rendu montré et après un masquage (rien n'est « posé »). */
   let prevIds: Set<string> | null = null;
   let prevPage = "";
+  /** Ids posés ici et pas encore ouverts actifs (leur contenu peut se charger après le rendu qui les voit apparaître). */
+  const pendingFresh = new Set<string>();
   let tick = 0;
   let disposed = false;
   /** Cadres montés au repos au dernier rendu (clé triée) : leurs boîtes sont percées dans le canvas de scène. */
@@ -502,6 +504,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     prevPage = pageNow;
     if (prevIds !== null && !hidden && [...prevIds].every((id) => ids.has(id))) for (const id of ids) if (!prevIds.has(id)) fresh.add(id);
     prevIds = hidden ? null : ids;
+    for (const id of pendingFresh) if (!ids.has(id) || hidden) pendingFresh.delete(id);
+    for (const id of fresh) pendingFresh.add(id);
     for (const it of shown) {
       const entry: WebEntry | null | undefined = deps.index.peek(it.assetId);
       if (entry === undefined) {
@@ -578,8 +582,11 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       // Règle (correctif T7, bug 1 de l'essai T6) : un cadre sélectionné reste visible mais inerte, au repos, pour que
       // gestes et poignées de sélection aillent au tableau. Un cadre posé ici s'ouvre actif s'il n'est pas sélectionné ;
       // posé et sélectionné (« Poser », Ctrl+V), il s'ouvre au repos ; « Utiliser la page » le désélectionne et l'active.
-      if (sel.has(r.id)) r.active = false;
-      else if (fresh.has(r.id) && r.frame !== null && !r.active) {
+      if (sel.has(r.id)) {
+        r.active = false;
+        pendingFresh.delete(r.id);
+      } else if (pendingFresh.has(r.id) && r.frame !== null && !r.active) {
+        pendingFresh.delete(r.id);
         for (const o of recs.values()) o.active = false;
         r.active = true;
         for (const o of recs.values()) o.signature = "";

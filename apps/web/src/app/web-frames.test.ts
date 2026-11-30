@@ -196,6 +196,15 @@ describe("calque des cadres de page web", () => {
     expect(oracle(r).find((o) => o.id === "p2")!.active).toBe(true);
   });
 
+  it("OI69 : un cadre posé dont le contenu se charge après le premier rendu s'ouvre quand même actif", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
+    r.items.push({ id: "p2", assetId: "a-p2", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
+    r.frames.sync(); // p2 : contenu pas encore lu, rien n'est monté
+    r.entries.set("a-p2", { content: page("https://example.org/y"), trusted: true });
+    r.frames.sync();
+    expect(oracle(r).find((o) => o.id === "p2")!.active).toBe(true);
+  });
+
   it("bloc sélectionné : visible et inerte, état du bloc gardé", () => {
     const r = rig([{ id: "c1", content: code() }]);
     const f = iframes(r)[0]!;
