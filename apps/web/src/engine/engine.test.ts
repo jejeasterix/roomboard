@@ -19,6 +19,9 @@ import { stageTags } from "../app/stage-tags";
 import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
 import { createPointTool } from "./tools/point";
+import type { PolygonOpts } from "./tools/polygon";
+import type { PolygonTool, ToolContext } from "./tools/tool";
+import { DEFAULT_ELASTIC } from "./elastic";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
@@ -4928,5 +4931,71 @@ describe("OG73 Point : clavier", () => {
   it("OG73 Point : Point inerte : la flèche n'est pas prise", () => {
     const { engine } = pointEngine(false);
     expect(engine.key(key("ArrowRight"))).toBe(false);
+  });
+});
+
+describe("OH47 polygone et élastique (moteur)", () => {
+  function polygonEngine() {
+    const seen: { ctx?: ToolContext; style?: () => ItemStyle; opts?: () => PolygonOpts; traceStyle?: () => ItemStyle } = {};
+    const keys: KeyLike[] = [];
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => createEraserTool(ctx),
+      polygon: (ctx, style, opts) => {
+        seen.ctx = ctx;
+        seen.style = style;
+        seen.opts = opts;
+        const t: PolygonTool = { begin() {}, extend() {}, frame() {}, close() {}, live: () => ({ strokes: [], erasers: [], hidden: new Set<string>() }), active: () => false, key: (e) => (keys.push(e), e.key === "Enter") };
+        return t;
+      },
+      trace: (ctx, style) => {
+        seen.traceStyle = style;
+        return { ...fakeTool("trace", [], ctx), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} } as never;
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools });
+    return { engine, seen, keys };
+  }
+  it("OH47 moteur : F choisit le Polygone ; + et − changent le nombre de côtés (3 à 12) ; Ctrl+= non pris", () => {
+    const { engine, seen } = polygonEngine();
+    expect(engine.key(key("f"))).toBe(true);
+    expect(engine.state().tool).toBe("polygon");
+    engine.key(key("+"));
+    engine.key(key("+"));
+    expect(seen.opts?.().sides).toBe(5);
+    expect(engine.state().polygon?.sides).toBe(5);
+    for (let i = 0; i < 10; i++) engine.key(key("-"));
+    expect(seen.opts?.().sides).toBe(3);
+    expect(engine.key(key("=", { ctrlKey: true }))).toBe(false);
+    expect(engine.state().polygon?.sides).toBe(3);
+  });
+  it("OH47 moteur : setPolygon borne les côtés et publie l'état", () => {
+    const { engine } = polygonEngine();
+    engine.setPolygon({ sides: 40, triangle: "right" });
+    expect(engine.state().polygon).toEqual({ sides: 12, triangle: "right" });
+  });
+  it("OH47 moteur : Entrée avec le Polygone va à l'outil (key), avant le déplacement de la vue", () => {
+    const { engine, keys } = polygonEngine();
+    engine.setTool("polygon");
+    expect(engine.key(key("Enter"))).toBe(true);
+    expect(keys.map((k) => k.key)).toContain("Enter");
+  });
+  it("OH47 moteur : viewCenter = centre de la vue en unités de page", () => {
+    const { engine, seen } = polygonEngine();
+    engine.resize(800, 600, 1);
+    engine.zoomAt(100, 100, 2);
+    engine.panBy(37, -21);
+    expect(seen.ctx?.viewCenter?.()).toEqual(screenToWorld(engine.camera(), 400, 300));
+  });
+  it("OH47 moteur : élastique : le Tracé reçoit traceStyleOf ; setElastic(null) rend le style courant", () => {
+    const { engine, seen } = polygonEngine();
+    engine.setElastic("#2f9e44");
+    expect(seen.traceStyle?.()).toMatchObject({ color: "#2f9e44", width: 8, background: null });
+    expect(engine.state().elastic).toBe("#2f9e44");
+    engine.setElastic(null);
+    expect(seen.traceStyle?.()).toEqual(engine.state().itemStyle);
+    expect(DEFAULT_ELASTIC).toBe("#e03131");
   });
 });

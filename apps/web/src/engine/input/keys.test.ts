@@ -617,3 +617,14 @@ describe("calculatorKey (OH46)", () => {
     expect(toolKey(k("n"))).toBeNull();
   });
 });
+
+describe("OH47 touche F", () => {
+  it("OH47 toolKey : F (et f) → polygon, seule ; J Q U C N inchangées", () => {
+    expect(toolKey(k("F"))).toBe("polygon");
+    expect(toolKey(k("f"))).toBe("polygon");
+    expect(toolKey(k("F", { shiftKey: true }))).toBeNull();
+    expect(toolKey(k("f", { altKey: true }))).toBeNull();
+    expect(instrumentKey(k("J"))).toBe("ruler");
+    expect(calculatorKey(k("N"))).toBe(true);
+  });
+});

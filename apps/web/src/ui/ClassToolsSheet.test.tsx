@@ -82,8 +82,8 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
     fireEvent.click(tabs()[1]!);
     expect(onTab).toHaveBeenCalledWith("maths");
-    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator"]);
-    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice"]);
+    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard"]);
+    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan"]);
     fireEvent.click(tiles()[0]!);
     expect(close).toHaveBeenCalledWith(false);
     expect(host.runAction).toHaveBeenCalledWith("ruler");
