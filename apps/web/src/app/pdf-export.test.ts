@@ -575,6 +575,13 @@ describe("export PDF par cadre (OI68, D20-D22, DA5)", () => {
     doc.free();
   });
 
+  it("OI68 cadre A4 étiré sans garder ses proportions : page aux proportions du cadre (842 × 500,15), plus A4", async () => {
+    // Vue 210 × 297 du gabarit portrait, échelles x 2000/210 et y 1188/297 : ce n'est plus un A4.
+    const stretched: FakeFrame = { rect: { x0: 0, y0: 0, x1: 2000, y1: 1188 }, a4: "portrait" };
+    const r = await done(exportPdf(framedSource([{ frames: [stretched], items: [{ x0: 100, y0: 100, x1: 200, y1: 200 }] }]), store({}), deps()));
+    expectPages(await mediaBoxes(r.bytes), [[842, (842 * 1188) / 2000]]);
+  });
+
   it("OI68 cadre libre 400 × 300 : page 842 × 631,5", async () => {
     const r = await done(exportPdf(framedSource([{ frames: [{ rect: { x0: 100, y0: 100, x1: 500, y1: 400 } }], items: [{ x0: 150, y0: 150, x1: 250, y1: 250 }] }]), store({}), deps()));
     expectPages(await mediaBoxes(r.bytes), [[842, 631.5]]);
