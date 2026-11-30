@@ -1,0 +1,10 @@
+/* Feuille « Page web » (OI69) : cibles de --rb-btn-m, jetons de docs/design/charte.md. */
+.rb-web-sheet { position: fixed; z-index: 40; inset-inline: 0; inset-block-end: 16px; margin-inline: auto; inline-size: min(520px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); color: var(--rf-gray-800); }
+.rb-web-title { margin: 0; font-size: 18px; color: var(--rf-navy-500); }
+.rb-web-label { font-size: 15px; }
+.rb-web-field { box-sizing: border-box; min-block-size: var(--rb-btn-m); padding: 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-navy-500); resize: vertical; }
+.rb-web-message { margin: 0; font-size: 15px; color: var(--rf-navy-500); }
+.rb-web-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.rb-web-button { display: inline-flex; align-items: center; gap: 8px; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.rb-web-button svg { stroke-width: 1.5; }
+.rb-web-primary { background: var(--rf-navy-500); color: var(--rf-white); }
