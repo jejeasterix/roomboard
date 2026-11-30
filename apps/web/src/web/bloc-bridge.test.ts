@@ -220,7 +220,7 @@ describe("bloc-bridge : fin de partie", () => {
       r.tick(0.9);
     }
     expect(r.results).toEqual([{ score: 0, total: 1000 }]);
-    r.tick(100);
+    r.tick(101); // 1 000 pas de 0,9 donnent 899,99… (arrondi flottant) : on passe franchement la seconde
     r.msg({ rb: 1, type: "fin", score: 7, total: 10 });
     expect(r.results).toEqual([{ score: 0, total: 1000 }, { score: 7, total: 10 }]);
   });
