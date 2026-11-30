@@ -1458,7 +1458,8 @@ mod tests {
     #[test]
     fn covers_stream_refuses_bad_values() {
         for ops in [
-            vec![15.0, 0.0, 0.0, 0.0, 0.0, 0.0], // avant la première page
+            vec![16.0, 0.0, 0.0, 0.0, 0.0, 0.0], // rideau avant la première page
+            vec![17.0, 0.0, 0.0, 0.0, 10.0, 10.0, 750.0], // projecteur avant la première page
             vec![1.0, 16.0, 16.0, 0.0, 0.0, 0.0, 0.0], // masque > 15
             vec![
                 1.0, 16.0, 0.0, 0.0, 0.0, 0.0, 0.0, 16.0, 0.0, 0.0, 0.0, 0.0, 0.0,
