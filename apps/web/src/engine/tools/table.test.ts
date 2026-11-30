@@ -1532,6 +1532,31 @@ describe("OH48 M11 clavier de l'outil Tableau (#15, DA-4)", () => {
     expect(s.tool.cell()?.col).toBe(t.cols[0]!.id);
     expect(s.tool.key!(k(" "))).toBe(false);
   });
+  it("OH48 M11 Espace tenu : la répétition est prise sans rien changer (une seule bascule, comme le Pot, T21)", () => {
+    const { s, id } = shaded();
+    s.tool.activate!(id);
+    s.tool.key!(k("ArrowDown"));
+    expect(s.tool.key!(k(" "))).toBe(true);
+    const n = s.runs.length;
+    expect(s.tool.key!(k(" ", { repeat: true }))).toBe(true);
+    expect(s.tool.key!(k(" ", { repeat: true }))).toBe(true);
+    expect(s.runs.length).toBe(n);
+  });
+  it("OH48 M11 Espace tenu sur une case non ombrée : la touche passe (espace + glisser déplace la vue)", () => {
+    const { s, id } = shaded();
+    s.tool.activate!(id);
+    s.tool.key!(k("ArrowLeft"));
+    expect(s.tool.key!(k(" ", { repeat: true }))).toBe(false);
+  });
+  it("OH48 M11 focus dans un contrôle du panneau : Espace et flèches ne sont pas pris", () => {
+    const { s, id } = shaded();
+    s.tool.activate!(id);
+    const button = { tagName: "BUTTON" };
+    const n = s.runs.length;
+    expect(s.tool.key!(k(" ", { target: button }))).toBe(false);
+    expect(s.tool.key!(k("ArrowDown", { target: button }))).toBe(false);
+    expect(s.runs.length).toBe(n);
+  });
   it("OH48 M11 clavier : saisie ouverte, flèches et Espace non pris ; avec Alt ou Maj non plus (Review Focus 4)", () => {
     const s = setup();
     s.create(100, 200, 2, 2);

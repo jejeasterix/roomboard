@@ -11,6 +11,11 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
     expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Retirer le centre"]);
   });
+  it("OH48 : « Casser » et « Faire une dizaine » ont chacun leur icône, distincte de Grouper et Dégrouper", () => {
+    const icon = (id: string): string => OBJECT_ACTIONS.find((a) => a.id === id)!.icon;
+    const four = ["group", "ungroup", "break-blocks", "group-blocks"].map(icon);
+    expect(new Set(four).size).toBe(4);
+  });
   it("seuls les boutons utiles : Coller avec presse-papiers, Grouper dès deux unités, Dégrouper avec un groupe, Image seule", () => {
     expect(shown(base)).toEqual(["duplicate", "copy", "rotation-center", "delete", "layer-front", "layer-back", "export"]);
     expect(shown({ ...base, canPaste: true })).toContain("paste");

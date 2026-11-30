@@ -69,6 +69,14 @@ describe("OH48 M8 droite graduée : réglages, dessin, lecture (#17 à #21, #25,
     expect(pose({ end: 40, minor: true }).minor).toBeUndefined();
     expect(MAX_MINOR).toBe(120);
   });
+  it("OH48 M8 petites graduations : à la borne exacte, 120 (pas de 5, 30 intervalles) : permises et dessinées ; 125 : refusées", () => {
+    const edge = line({ end: 150, step: 5 });
+    expect(minorCount(edge)).toBe(MAX_MINOR);
+    expect(minorAllowed(edge)).toBe(true);
+    const ok = pose({ end: 150, step: 5, minor: true });
+    expect((ok.minor!.shape.points ?? []).length / 2).toBe(4 * MAX_MINOR);
+    expect(minorAllowed(line({ end: 155, step: 5 }))).toBe(false);
+  });
   it("OH48 M8 valueText et parseValue (#19) : virgule, vrai moins, jamais −0 ; ¼ et ½ en fractions non simplifiées", () => {
     expect([valueText(0.25, 4), valueText(0.5, 4), valueText(1, 4), valueText(-0.25, 4)]).toEqual(["1/4", "2/4", "1", "−1/4"]);
     expect([valueText(1.5, null), valueText(-2, null), valueText(-0, null), valueText(0.3, null)]).toEqual(["1,5", "−2", "0", "0,3"]);

@@ -136,6 +136,16 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     r.doc.undo();
     expect(r.doc.elementIds(r.page)).toHaveLength(0);
   });
+  it("OH48 M8 — droite à la borne de 120 petites graduations (pas de 5, 30 intervalles) : dessinée, relue à l'identique, PDF lisible", async () => {
+    const opts = { ...DEFAULT_MATHS, numberLine: { start: 0, end: 150, step: 5, minor: true, numbers: true } };
+    const r = await mathsFile([{ kind: NUMBER_LINE, at: [960, 540] }], opts);
+    expect(r.same).toBe(true);
+    const lines = readNumberLines(r.env);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.minors).toHaveLength(120);
+    expect(r.code).toBe(0);
+    expect(r.pdf?.pages).toBe(1);
+  });
   it("OH48 M9 — barre de 4 et disque de 8, fraction écrite : une étape chacun ; relus à l'identique ; reconnus ; PDF lisible (« 0/4 »)", async () => {
     const opts = { ...DEFAULT_MATHS, fractions: { parts: 4, shape: "bar" as const, write: true } };
     const disc = { ...FRACTIONS, build: (...a: Parameters<typeof FRACTIONS.build>) => FRACTIONS.build(a[0], a[1], a[2], { ...a[3], opts: { ...opts, fractions: { parts: 8, shape: "disc", write: false } } }, a[4]) };

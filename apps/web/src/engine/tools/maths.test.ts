@@ -203,6 +203,19 @@ describe("OH48 outil Maths (DA-1)", () => {
     t.drag([100, 100], [200, 100]);
     expect(t.shapes()).toHaveLength(0);
   });
+  it("OH48 outil : un glisser lit la page une seule fois au départ (`hold`), puis réutilise la lecture pour l'aperçu et le bond", () => {
+    let holds = 0;
+    const seen: unknown[] = [];
+    const s = setup(pair({
+      hold: () => { holds++; return "lu"; },
+      preview: (_e, from, to, held) => { seen.push(held); return { shape: "line", x0: from[0], y0: from[1], x1: to[0], y1: to[1], style: STYLE, fill: null }; },
+      bond: (_e, _from, _to, held) => { seen.push(held); return null; },
+    }));
+    s.drag([100, 100], [200, 100]);
+    expect(holds).toBe(1);
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen.every((h) => h === "lu")).toBe(true);
+  });
   it("OH48 outil : sorte absente du registre : outil inerte (touche passée, toucher sans effet)", () => {
     const s = setup(null);
     expect(s.tool.key(key("Enter"))).toBe(false);
