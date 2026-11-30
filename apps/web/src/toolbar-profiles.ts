@@ -17,6 +17,16 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * OI76 : boutons ajoutés aux profils livrés, par version du catalogue (la case `k` passe de la version `k` à `k + 1`).
+ * Un profil enregistré porte la version de son écriture (`Profile.catalog`) ; à la lecture, `upgradeProfile` lui ajoute
+ * les boutons des versions suivantes que son profil de départ porte et qu'il n'a pas. Ajouter un bouton à un profil
+ * livré : ajouter une case ici, sans toucher aux précédentes. Case 0 : boutons livrés avant la marque, rendus aux
+ * profils écrits sans elle (0.1.0 et 0.1.1).
+ */
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"])]);
+export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
+
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });
 const action = (id: string, label: string) => ({ id, kind: "action", action: id, label });
 const sep = (id: string) => ({ id, kind: "separator", label: "" });
@@ -172,6 +182,7 @@ const defaultToolbars = () => [
 export const DEFAULT_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze({
   format: "roomboard-profile",
   schema: 1,
+  catalog: PROFILE_CATALOG,
   id: DEFAULT_PROFILE_ID,
   label: "Par défaut",
   interface: { buttonSize: "m" },
@@ -183,6 +194,7 @@ export const DEFAULT_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreez
 export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze({
   format: "roomboard-profile",
   schema: 1,
+  catalog: PROFILE_CATALOG,
   id: SIMPLE_PROFILE_ID,
   label: "Simple (grands boutons)",
   interface: { buttonSize: "l" },
@@ -209,6 +221,7 @@ export const SIMPLE_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze
 export const ANNOTATION_PROFILE_JSON: Readonly<Record<string, unknown>> = deepFreeze({
   format: "roomboard-profile",
   schema: 1,
+  catalog: PROFILE_CATALOG,
   id: ANNOTATION_PROFILE_ID,
   label: "Annotation au démarrage",
   interface: { buttonSize: "m" },
