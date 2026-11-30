@@ -61,6 +61,8 @@ export interface OptionsPanelProps {
   /** OG34 : corps des sections Média et Objet 3D (barres de C14 et C15), rendus par l'appelant qui tient leurs commandes. */
   readonly media?: () => JSX.Element;
   readonly model3d?: () => JSX.Element;
+  /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
+  onDone?(): void;
 }
 
 const LABEL: Readonly<Record<OptionKey, string>> = {
@@ -229,18 +231,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         profileId: props.profileId(),
         id: "options",
         start: { collapsed: false, orient: "v" },
-        shown: () => motion().drag() ?? motion().at() ?? start(),
-        place: (p) => {
-          const a = area();
-          const w = root?.offsetWidth ?? 0;
-          const h = root?.offsetHeight ?? 0;
-          if (a.h <= 0) return p;
-          return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - h - EDGE)) };
-        },
+        shown: () => pos(),
+        place: bound,
         area: () => (area().h > 0 ? area() : { w: Number.MAX_SAFE_INTEGER, h: Number.MAX_SAFE_INTEGER }),
-        size: () => ({ w: root?.offsetWidth ?? 0, h: root?.offsetHeight ?? 0 }),
+        // D10 : aimanté au plus bas permis (`bound`), jamais à la hauteur montrée, qui rapetisse avec y.
+        size: () => ({ w: root?.offsetWidth ?? 0, h: keepH() + FOOT - EDGE }),
         reorients: false,
-        onDone: () => root?.querySelector<HTMLElement>("[data-island-grip]")?.blur(),
+        onDone: () => {
+          if (props.onDone !== undefined) props.onDone();
+          else root?.querySelector<HTMLElement>("[data-island-grip]")?.blur();
+        },
       }),
     }));
     onCleanup(r.dispose);
@@ -375,7 +375,37 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   /** Place de départ : sous la rangée du haut, à droite de la barre latérale ; ne sert qu'à défaut de position gardée. */
   const start = (): { x: number; y: number } =>
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
-  const pos = (): { x: number; y: number } => motion().drag() ?? motion().at() ?? start();
+  /** Réserve sous le panneau, au bas de la case (`max-block-size`). */
+  const FOOT = 88;
+  /** OI61 D11 : hauteur que le panneau garde toujours visible : sa hauteur naturelle (`scrollHeight`, bords compris), au
+   *  plus jusqu'au bas de sa première section (la poignée et une section entière) ; jamais `offsetHeight`, qui rapetisse
+   *  avec y (`max-block-size`). */
+  const keepH = (): number => {
+    if (root === undefined) return 0;
+    const border = Math.max(0, root.offsetHeight - root.clientHeight);
+    const natural = root.scrollHeight + border;
+    const sec = root.querySelector<HTMLElement>(".rb-options-sec");
+    if (sec === null) return natural;
+    const pad = Number.parseFloat(getComputedStyle(root).paddingBottom) || 0;
+    return Math.min(natural, sec.offsetTop + sec.offsetHeight + pad + border);
+  };
+  /** OI61 D11 : le panneau entier dans la case en largeur, et au moins `keepH` au-dessus de la réserve du bas ; case non
+   *  mesurée : telle quelle. Sert au geste et à l'affichage d'une position gardée (L2-11 : jamais réécrite ici). */
+  function bound(p: { x: number; y: number }): { x: number; y: number } {
+    const a = area();
+    if (a.h <= 0) return p;
+    const w = root?.offsetWidth ?? 0;
+    return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - FOOT - keepH())) };
+  }
+  /** Position montrée : celle du glisser, sinon la position gardée rebornée à la case (D11, comme `placeIsland` pour les
+   *  barres), sinon la place de départ. */
+  const pos = (): { x: number; y: number } => {
+    const m = motion();
+    const d = m.drag();
+    if (d !== null) return d;
+    const a = m.at();
+    return a === null ? start() : bound(a);
+  };
 
   const swatch = (k: "strokeColor" | "background" | "elastic", pick: Pick, apply: () => void): JSX.Element => {
     const id = pick.color ?? "transparent";
@@ -791,9 +821,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         class="rb-island rb-options"
         data-options
         data-collapsed={collapsed() ? "" : undefined}
+        data-front={motion().front() ? "1" : undefined}
         data-picker={picker() !== null ? "" : undefined}
         aria-label="Options de l'outil"
-        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - 88)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
+        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - FOOT)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
       >
         <ChromeButton
           icon="grip-horizontal"
