@@ -37,11 +37,13 @@ import type { TableAction, TableCellState } from "./table-geom";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
+import { DEFAULT_MATHS, isMathsTool, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -83,6 +85,8 @@ export interface EngineState {
   readonly fillTolerance?: number;
   /** OH47 (#9) : côtés et sorte de triangle du Polygone ; facultatif comme fillColor (le moteur le publie). */
   readonly polygon?: PolygonOpts;
+  /** OH48 (#6) : réglages de séance des cinq outils de maths ; facultatif comme fillColor (le moteur les publie). */
+  readonly maths?: MathsOpts;
   /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
   readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
@@ -172,6 +176,8 @@ export interface ToolFactories {
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
   /** OH47 (DA-2) : outil Polygone ; absent : outil inerte. */
   polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
+  /** OH48 (DA-1) : outil Maths, une instance pour les cinq ids ; `kind` : la sorte de l'outil courant ; absent : inerte. */
+  maths?(ctx: ToolContext, kind: () => MathsToolId, opts: () => MathsOpts): MathsTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -451,6 +457,8 @@ export interface Engine {
   setFillTolerance(t: number): void;
   /** OH47 (#9) : options du Polygone ; côtés bornés de 3 à 12 (`clampSides`). */
   setPolygon(o: PolygonOpts): void;
+  /** OH48 (#6, #11) : réglages des outils de maths, bornés par chaque sorte (`normalizeMaths`). */
+  setMaths(o: MathsOpts): void;
   /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
   setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
@@ -517,6 +525,10 @@ function inertPolygon(): PolygonTool {
   return { ...inertTool(), key: () => false };
 }
 
+function inertMaths(): MathsTool {
+  return { ...inertTool(), key: () => false, aim() {} };
+}
+
 function inertPoint(): PointTool {
   return { ...inertTool(), key: () => false, showCursor() {} };
 }
@@ -574,6 +586,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let fillColor: string | null = DEFAULT_FILL_COLOR;
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
   let polygon: PolygonOpts = DEFAULT_POLYGON;
+  let maths: MathsOpts = DEFAULT_MATHS;
   let elastic: string | null = null;
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
@@ -858,6 +871,7 @@ export function createEngine(deps: EngineDeps): Engine {
       fillColor,
       fillTolerance,
       polygon,
+      maths,
       elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
@@ -1390,6 +1404,8 @@ export function createEngine(deps: EngineDeps): Engine {
       requestScene();
       emit();
     },
+    // OH48 (#9) : tout le groupe posé est choisi ; `labelDone` ne prend qu'un id.
+    selectPosed: (ids) => engine.select(ids),
   };
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
   const fadingCtx: ToolContext = { ...ctx, fading };
@@ -1399,6 +1415,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
+  /** OH48 (DA-1) : une instance pour les cinq outils de maths ; la sorte suit l'outil courant. */
+  const mathsTool: MathsTool = deps.tools.maths?.(ctx, () => (isMathsTool(tool) ? tool : "times-table"), () => maths) ?? inertMaths();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
   /** T32 : style de l'outil Texte seul : taille et police choisies dans le panneau ; l'outil Tableau et l'import gardent `textStyle`. */
@@ -1432,8 +1450,14 @@ export function createEngine(deps: EngineDeps): Engine {
     trace: traceTool,
     point: pointTool,
     polygon: polygonTool,
+    "times-table": mathsTool,
+    "number-line": mathsTool,
+    fractions: mathsTool,
+    "base-ten": mathsTool,
+    money: mathsTool,
   };
-  const toolList: readonly GestureTool[] = Object.values(tools);
+  // OH48 (R4) : l'instance commune aux cinq ids n'est comptée qu'une fois (quittée une fois, peinte une fois).
+  const toolList: readonly GestureTool[] = [...new Set(Object.values(tools))];
 
   /** OH45 (DA-3) : source du trait guidé (null : trait libre, chemin inchangé) et guides des traits en cours. */
   let strokeGuide: StrokeGuideSource | null = null;
@@ -1457,7 +1481,8 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OG12 T11 : outils peints ; en « Modifier les points », l'éditeur remplace le calque de l'outil Sélection. */
   function liveTools(): readonly GestureTool[] {
     // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
-    const shown = tool === "point" ? toolList : toolList.filter((t) => t !== pointTool);
+    // OH48 (R4) : le curseur et l'aperçu de l'outil Maths ne se peignent qu'avec une de ses sortes.
+    const shown = toolList.filter((t) => (t !== pointTool || tool === "point") && (t !== mathsTool || isMathsTool(tool)));
     return lineEditor === null ? shown : [...shown.filter((t) => t !== selectTool), lineEditor];
   }
 
@@ -1844,8 +1869,11 @@ export function createEngine(deps: EngineDeps): Engine {
       textFromSelect = null;
       if (t !== "select") exitLineEdit();
       if (t !== tool) {
+        // OH48 (#30) : la sélection, lue avant que la Sélection ne la vide, désigne l'objet du curseur de l'outil Maths.
+        const aim = isMathsTool(t) ? [...selectTool.selection()] : [];
         leaveAll("tool");
         tool = t;
+        if (isMathsTool(t)) mathsTool.aim(aim);
         requestScene();
       }
       emit();
@@ -2036,6 +2064,16 @@ export function createEngine(deps: EngineDeps): Engine {
           return true;
         }
         if (polygonTool.key(e)) return true;
+      }
+      // OH48 (#11, DA-1) : − et + de la sorte, puis les touches de l'outil Maths, avant l'espace de déplacement.
+      if (isMathsTool(tool)) {
+        const d = polygonSidesKey(e);
+        const k = MATHS_KINDS[tool];
+        if (d !== null && k !== undefined) {
+          engine.setMaths(k.step(maths, d));
+          return true;
+        }
+        if (mathsTool.key(e)) return true;
       }
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
@@ -2396,6 +2434,10 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     setPolygon(o) {
       polygon = { sides: clampSides(o.sides), triangle: o.triangle };
+      emit();
+    },
+    setMaths(o) {
+      maths = normalizeMaths(o);
       emit();
     },
     setElastic(c) {

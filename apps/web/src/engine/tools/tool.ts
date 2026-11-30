@@ -65,6 +65,8 @@ export interface ToolContext {
   rotateAbout?(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean;
   /** OH47 (#27) : interrupteur « Garder la figure de départ » ; absent : éteint. */
   keepOriginal?(): boolean;
+  /** OH48 (#9) : la Sélection choisit `ids` (tout le groupe posé) ; absent : sans effet. */
+  selectPosed?(ids: readonly string[]): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -177,6 +179,14 @@ export interface PointTool extends GestureTool {
 export interface PolygonTool extends GestureTool {
   /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
   key(e: KeyLike): boolean;
+}
+
+/** OH48 (DA-1) : outil Maths, un pour les cinq sortes du lot C. Le moteur lui donne ses touches avant l'espace de
+ *  déplacement ; `aim` reçoit la sélection lue au choix de l'outil (#30). */
+export interface MathsTool extends GestureTool {
+  /** Entrée (pose ou arrêt), flèches (curseur), Espace (si la sorte le veut), B (bond), Échap ; vrai si prise. */
+  key(e: KeyLike): boolean;
+  aim(ids: readonly string[]): void;
 }
 
 export const NO_LIVE: LivePart = { strokes: [], erasers: [], hidden: new Set<string>() };

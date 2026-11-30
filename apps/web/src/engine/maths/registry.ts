@@ -1,0 +1,11 @@
+/** OH48 (DA-1) : sortes branchées sur l'outil Maths ; une sorte de plus = une ligne (T2 à T8). */
+import type { MathsKind, MathsOpts, MathsToolId } from "./kind";
+
+export const MATHS_KINDS: Readonly<Partial<Record<MathsToolId, MathsKind>>> = Object.freeze({});
+
+/** Réglages bornés par chaque sorte branchée (`normalize`) ; sans sorte, les mêmes réglages (même objet). */
+export function normalizeMaths(o: MathsOpts): MathsOpts {
+  let out = o;
+  for (const k of Object.values(MATHS_KINDS)) if (k?.normalize !== undefined) out = k.normalize(out);
+  return out;
+}

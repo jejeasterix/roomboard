@@ -54,6 +54,7 @@ import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
 import { createPointTool } from "../engine/tools/point";
+import { createMathsTool } from "../engine/tools/maths";
 import { createPolygonTool } from "../engine/tools/polygon";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
@@ -414,6 +415,8 @@ async function buildBoardSession(
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
       point: (ctx, style) => createPointTool(ctx, style, measure),
       polygon: (ctx, style, opts) => createPolygonTool(ctx, style, opts),
+      // OH48 (DA-1) : une instance pour les cinq outils de maths, mesure des textes de la page.
+      maths: (ctx, kind, opts) => createMathsTool(ctx, kind, opts, measure),
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,

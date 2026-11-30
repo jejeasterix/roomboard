@@ -1,7 +1,7 @@
 /** OG73 (D40) : le focus clavier revient à la scène quand on choisit le Pot, ou qu'un contact y retombe depuis un bouton. */
 
 /** Outils dont le choix donne le focus à la scène (flèches puis Espace pour choisir une case). */
-export const FOCUS_TOOLS: ReadonlySet<string> = new Set(["fill", "point", "polygon"]);
+export const FOCUS_TOOLS: ReadonlySet<string> = new Set(["fill", "point", "polygon", "times-table", "number-line", "fractions", "base-ten", "money"]);
 
 /** Donne le focus à la scène, sans la faire défiler. */
 export function focusStage(stages: HTMLElement): void {
