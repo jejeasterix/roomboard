@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardSession } from "../app/board-session";
+import { createTextEditor } from "../app/text-editor";
 import { createTabs } from "../app/tabs";
 import type { TabSession, Workspace } from "../app/workspace";
 import { createResourceLibrary, type ResourceLibrary } from "../app/library";
@@ -175,6 +176,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     activate: vi.fn(),
     deactivate: vi.fn(),
     dispose: vi.fn(),
+    // OH46 (M2) : zone de saisie de la session, lue par la rangée de symboles de maths.
+    textEditor: createTextEditor(document.createElement("div"), () => null),
   } as unknown as BoardSession;
   return {
     session: { board, files, assets: createAssetStore() },
@@ -254,7 +257,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -288,6 +291,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.backgrounds ? { backgrounds: opts.backgrounds } : {})}
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
+        {...(opts.calculator ? { calculator: opts.calculator } : {})}
       />
     ),
     container,
@@ -1893,8 +1897,22 @@ describe("OG41 : barre d'objet montée", () => {
     tab.emit({ tool: "select", selection: [], selectionBounds: null });
     expect(bar.hidden).toBe(true);
   });
-});
 
+  it("OH46 (H14) : la place de la calculatrice est oubliée à toute fermeture (N comme Échap)", () => {
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    const left = (): string => stages.querySelector<HTMLElement>("[data-calculator]")!.style.left;
+    press({ key: "n" });
+    const first = left();
+    stages.querySelector<HTMLElement>("[data-calc-grip]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(left()).not.toBe(first);
+    press({ key: "n" });
+    expect(stages.querySelector("[data-calculator]")).toBeNull();
+    press({ key: "n" });
+    expect(left()).toBe(first);
+  });
+});
 
 describe("App — le temps (OH14)", () => {
   const presentOn: NonNullable<AppProps["present"]> = { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false };

@@ -126,4 +126,16 @@ describe("C4 : glisser une ressource", () => {
     expect(onDrop).not.toHaveBeenCalled();
     expect(document.querySelector(".rb-drag-ghost")).toBeNull();
   });
+
+  it("OH46 : accept fourni remplace le refus vertical au doigt", () => {
+    const c = card();
+    const onDrop = vi.fn();
+    const e = evAs("pointerdown", 10, 10, "touch");
+    Object.defineProperty(e, "currentTarget", { value: c });
+    startResourceDrag(e, onDrop, { label: "12 × 7 = 84", hits: () => [stages], accept: () => true });
+    c.dispatchEvent(ev("pointermove", 10, 60));
+    expect(document.querySelector(".rb-drag-ghost")).not.toBeNull();
+    c.dispatchEvent(ev("pointerup", 10, 80));
+    expect(onDrop).toHaveBeenCalledWith({ x: 10, y: 80 });
+  });
 });

@@ -217,6 +217,8 @@ if [ "$E2E" = 1 ]; then
   echo "OH12 outils de classe : OK"
   echo "restes OG23 : OK"
   node scripts/essais/instruments-navigateur.mjs
+  node scripts/essais/ecrire-les-maths-navigateur.mjs
+  echo "OH46 écrire les maths : OK"
   node scripts/essais/oh14-le-temps-navigateur.mjs
   echo "OH14 le temps : OK"
   node scripts/essais/clic-fantome-navigateur.mjs

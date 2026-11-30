@@ -318,3 +318,10 @@ export function instrumentKey(e: KeyLike): InstrumentKind | null {
   const k = e.key.toLowerCase();
   return Object.hasOwn(INSTRUMENT_OPEN_KEYS, k) ? INSTRUMENT_OPEN_KEYS[k]! : null;
 }
+
+/** OH46 (#21) : la lettre N ouvre ou ferme la calculatrice ; seule, hors IME et hors champ (libre dans TOOL_KEYS). */
+export const CALCULATOR_KEY = "n";
+export function calculatorKey(e: KeyLike): boolean {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || inEditable(e.target)) return false;
+  return e.key.toLowerCase() === CALCULATOR_KEY;
+}

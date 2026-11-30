@@ -79,7 +79,7 @@ describe("mise en lignes par segments (C7, T9)", () => {
     expect(texts(lines)).toEqual([["Le ", "chat"], ["noir"]]);
     expect(lines.map((l) => [l.top, l.height, l.size])).toEqual([[0, 60, 48], [60, 45, 36]]);
     expect(lines[0]?.segments.map((s) => [s.x, s.width])).toEqual([[0, 30], [30, 40]]);
-    expect(lines[0]?.segments[1]?.style).toEqual({ size: 48, bold: true, italic: false, underline: true, font: null, color: "#ff0000" });
+    expect(lines[0]?.segments[1]?.style).toEqual({ size: 48, bold: true, italic: false, underline: true, font: null, color: "#ff0000", script: null });
     expect(richBoxHeight(lines)).toBe(105);
   });
 
@@ -300,5 +300,58 @@ describe("OG91 justifié", () => {
     const at = (x: number, align: TextAlign): number | null => offsetAt(spans("aa bb cc dd ee"), { size: 20 }, 85, measure, x, 5, align);
     expect([at(63, "justify"), at(31, "justify")]).toEqual([5, 2]);
     expect([at(63, "left"), at(31, "left")]).toEqual([6, 3]);
+  });
+});
+
+describe("OH46 : exposant et indice mesurés (M1, #7)", () => {
+  /** Largeur = nombre de caractères × taille mesurée : la taille réduite se lit dans la largeur. */
+  const bySize: Measure = (s, size) => s.length * size;
+  const plain = (text: string): TextSpan => ({ text, attrs: {} });
+  const sup = (text: string): TextSpan => ({ text, attrs: { script: "super" } });
+  const sub = (text: string): TextSpan => ({ text, attrs: { script: "sub" } });
+  const plainStyle = { size: 36, bold: false, italic: false, underline: false, font: null, color: null, script: null } as const;
+
+  it("OH46 : texte sans script, lignes égales à l'avant", () => {
+    const spans: TextSpan[] = [plain("ab "), { text: "cd", attrs: { bold: true } }];
+    const want: RichLine[] = [
+      {
+        top: 0,
+        height: 45,
+        size: 36,
+        segments: [
+          { text: "ab ", x: 0, width: 108, style: plainStyle },
+          { text: "cd", x: 108, width: 72, style: { ...plainStyle, bold: true } },
+        ],
+      },
+    ];
+    expect(layoutRich(spans, { size: 36 }, 1000, bySize)).toEqual(want);
+    expect(layoutRich(spans.map((s) => ({ text: s.text, attrs: { ...s.attrs } })), { size: 36 }, 1000, bySize)).toEqual(want);
+  });
+
+  it("OH46 : hauteur de ligne nominale avec un exposant, et d'une ligne d'exposants seuls", () => {
+    const [mixed] = layoutRich([plain("x"), sup("2")], { size: 36 }, 1000, bySize);
+    expect([mixed?.height, mixed?.size, mixed?.segments.length]).toEqual([45, 36, 2]);
+    const [alone] = layoutRich([sup("2")], { size: 36 }, 1000, bySize);
+    expect([alone?.height, alone?.size, alone?.segments[0]?.style.size]).toEqual([45, 36, 36]);
+    const [low] = layoutRich([sub("2")], { size: 36 }, 1000, bySize);
+    expect([low?.height, low?.size]).toEqual([45, 36]);
+  });
+
+  it("OH46 : largeur mesurée à 0,62", () => {
+    const [line] = layoutRich([sup("2"), plain("x"), sub("i")], { size: 36 }, 1000, bySize);
+    expect(line?.segments.map((s) => s.text)).toEqual(["2", "x", "i"]);
+    expect(line?.segments[0]?.width).toBeCloseTo(22.32, 9);
+    expect(line?.segments[1]?.x).toBeCloseTo(22.32, 9);
+    expect(line?.segments[2]?.width).toBeCloseTo(22.32, 9);
+    // Coupure (`widthOf`) : 4 × 22,32 = 89,28 tient dans 90 ; à la taille nominale (144), le mot serait coupé.
+    expect(layoutRich([sup("2222")], { size: 36 }, 90, bySize)).toHaveLength(1);
+  });
+
+  it("OH46 : offsetAt touche l'exposant à sa largeur réduite", () => {
+    // « x » [0, 36) ; « 22 » en exposant : [36, 58,32) puis [58,32, 80,64).
+    const spans = [plain("x"), sup("22")];
+    expect(offsetAt(spans, { size: 36 }, 1000, bySize, 40, 10)).toBe(1);
+    expect(offsetAt(spans, { size: 36 }, 1000, bySize, 60, 10)).toBe(2);
+    expect(offsetAt(spans, { size: 36 }, 1000, bySize, 90, 10)).toBeNull();
   });
 });

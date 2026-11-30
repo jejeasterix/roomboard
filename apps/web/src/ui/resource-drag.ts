@@ -16,6 +16,8 @@ export interface DragOptions {
   readonly thumbnail?: string | null;
   /** Éléments sous le point, du dessus au dessous (tests) ; défaut : `document.elementsFromPoint`. */
   readonly hits?: (x: number, y: number) => readonly Element[];
+  /** OH46 : remplace le refus du mouvement vertical au doigt (défaut) ; la calculatrice se glisse dans tous les sens. */
+  readonly accept?: (dx: number, dy: number, pointerType: string) => boolean;
 }
 
 export function startResourceDrag(e: PointerEvent, onDrop: (at: Point) => void, opts: DragOptions): void {
@@ -46,7 +48,7 @@ export function startResourceDrag(e: PointerEvent, onDrop: (at: Point) => void, 
   };
   startPointerGesture(e, {
     // Au doigt, un mouvement vertical dominant fait défiler la liste : ce n'est pas un glisser.
-    accept: (dx, dy, pointerType) => !(pointerType === "touch" && dy >= dx),
+    accept: opts.accept ?? ((dx, dy, pointerType) => !(pointerType === "touch" && dy >= dx)),
     move: (m) => place(m.clientX, m.clientY),
     finish: (u, dragged) => {
       ghost?.remove();

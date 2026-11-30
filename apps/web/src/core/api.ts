@@ -676,6 +676,8 @@ export interface TextAttrs {
   readonly color?: string;
   readonly size?: number;
   readonly font?: string;
+  /** OH46 (DA-1) : exposant ou indice, exclusifs ; absent = ligne normale. */
+  readonly script?: "super" | "sub";
 }
 /** Patch de FormatText (T7) : clé absente = inchangée ; false ou null = retiré. */
 export interface TextAttrsPatch {
@@ -685,6 +687,7 @@ export interface TextAttrsPatch {
   readonly color?: string | null;
   readonly size?: number | null;
   readonly font?: string | null;
+  readonly script?: "super" | "sub" | null;
 }
 export interface TextSpan { readonly text: string; readonly attrs: TextAttrs }
 
