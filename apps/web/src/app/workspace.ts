@@ -943,6 +943,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "remove-center": () => void engine.removeCenter(),
         "hide-cells": () => void engine.tableShadeAll(false),
         "show-cells": () => void engine.tableShadeAll(true),
+        "break-blocks": () => void engine.breakBlocks(),
+        "group-blocks": () => void engine.groupBlocks(),
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };

@@ -8,7 +8,7 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "mirror", "hide", "hide-cells", "show-cells", "angles", "rotation-center", "keep-original", "delete"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Retirer le centre"]);
   });
   it("seuls les boutons utiles : Coller avec presse-papiers, Grouper dès deux unités, Dégrouper avec un groupe, Image seule", () => {
@@ -35,7 +35,7 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
   it("routes : sélection, runAction des calques, panneau d'image", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
     for (const a of OBJECT_ACTIONS) playObjectAction(a.id, host);
-    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "mirror", "hide", "hide-cells", "show-cells", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
+    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
     expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["layer-front", "layer-back"]);
     expect(host.imagePanel).toHaveBeenCalledTimes(1);
   });
@@ -60,7 +60,7 @@ describe("OH48 barre de l'élément : cases ombrées", () => {
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(6)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(6)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });
@@ -85,4 +85,21 @@ describe("OH47 barre de l'élément : angles, centre de rotation", () => {
     for (const id of ["angles", "rotation-center", "keep-original", "remove-center"] as const) playObjectAction(id, host);
     expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["angles", "rotation-center", "keep-original", "remove-center"]);
   });
+      it("OH48 M10 (#32) : « Casser » et « Faire une dizaine / centaine » suivent les blocs choisis ; libellé selon la vue", () => {
+        const v = { tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["u"] } as ToolbarView;
+        expect(objectActionShown("break-blocks", { ...v, blocksBreak: true })).toBe(true);
+        expect(objectActionShown("break-blocks", v)).toBe(false);
+        expect(objectActionShown("group-blocks", { ...v, blocksGroup: "ten" })).toBe(true);
+        expect(objectActionShown("group-blocks", { ...v, blocksGroup: null })).toBe(false);
+        const g = OBJECT_ACTIONS.find((a) => a.id === "group-blocks")!;
+        expect(objectActionLook(g, { ...v, blocksGroup: "ten" }).label).toBe("Faire une dizaine");
+        expect(objectActionLook(g, { ...v, blocksGroup: "hundred" }).label).toBe("Faire une centaine");
+        expect(OBJECT_ACTIONS.find((a) => a.id === "break-blocks")!.label).toBe("Casser");
+        const selection = vi.fn();
+        const host = { selection, runAction: vi.fn(), imagePanel: vi.fn() } as unknown as Pick<ToolbarHost, "selection" | "runAction" | "imagePanel">;
+        playObjectAction("break-blocks", host);
+        playObjectAction("group-blocks", host);
+        expect(selection.mock.calls).toEqual([["break-blocks"], ["group-blocks"]]);
+      });
+    
 });

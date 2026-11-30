@@ -61,6 +61,9 @@ export interface ToolbarView {
   /** OH48 (#14) : un tableau seul choisi a une case ombrée ouverte (« Tout cacher ») ; fermée (« Tout montrer »). */
   readonly cellsToHide?: boolean;
   readonly cellsToShow?: boolean;
+  /** OH48 (#32) : « Casser » permis ; « Faire une dizaine » (ten) ou « Faire une centaine » (hundred), null sinon. */
+  readonly blocksBreak?: boolean;
+  readonly blocksGroup?: "ten" | "hundred" | null;
   /** C6b (B10) : tolérance du pot sur une image, 0 à 100 ; absente : 5 (défaut du moteur). */
   readonly fillTolerance?: number;
   /** C11a (P6, P8, P15) : absent (tests, coque sans annotation) : tableau. */
