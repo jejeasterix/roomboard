@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { homedir, loadavg, tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { installerCoqueSimulee, K8_NOTICE } from "./coque-simulee.mjs";
-import { clickItem, coqueCsp, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, sha256, solidPng, ssimOf, stageMouse, TAB } from "./commun.mjs";
+import { clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, sha256, solidPng, ssimOf, stageMouse, TAB } from "./commun.mjs";
 import { DIAPOS, pdfDiapos, pdfScan } from "./fabriques/pdf.mjs";
 
 const LABEL = "OH69 imports Word";
@@ -363,12 +363,14 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   copyFileSync(cours, images);
   n = await t.tabs();
   const m2 = coque.messages.length;
+  const b2 = (await toastsSince(page)).length;
   await coque.deposer([images]);
   await t.dialogue(WORD_TITLE);
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await t.waitTabs(n + 1);
   await t.waitAttr("data-fond", "pret");
-  t.check(coque.messages.slice(m2).includes(WORD_SCAN), `S4 : document fait d'images : « ${WORD_SCAN} » (${coque.messages.slice(m2).join(" | ")})`);
+  const bulles = await waitToast(page, b2, WORD_SCAN);
+  t.check(coque.messages.length === m2, `S4 : document fait d'images : « ${WORD_SCAN} » en bulle, aucun message de la coque (${bulles.join(" | ")})`);
   await clickItem(page, "edit-original");
   await attendre(async () => originals.length === 2, 10000, "open_original de images.docx");
   t.check(originals[1] === "images.docx", "S4 : original gardé : « Modifier dans l'application d'origine » envoie images.docx");
@@ -639,6 +641,7 @@ async function main() {
     const t = outils(page, coque, o.libreoffice ? 180000 : 30000);
     // Comme OG99 (og99-pdf-modifiable-navigateur.mjs:141) : panneau d'options replié avant le chargement.
     await foldOptions(page);
+    await watchToasts(page); // OH73 : l'avis de fin d'import (document fait d'images) s'affiche dans la bulle
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForSelector("#stage");
     await frames(page);

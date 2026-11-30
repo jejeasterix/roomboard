@@ -34,7 +34,7 @@ Photo de la page 3 glissée de 200 px en 20 pas : 2235 ms (déplacement 315.8, a
 - Polices posées : Arial, Lato, Times New Roman, Courier New
 - Scan (scan.pdf) : Ce PDF est une image scannée : son texte ne peut pas devenir modifiable. Il est importé tel quel.
 
-Les avis sont des boîtes du navigateur (`alert`, H1-2) : aucune capture ne les montre, leur texte est recopié ici.
+Les avis étaient des boîtes du navigateur (`alert`, H1-2) à cette mesure ; depuis OH73, ils s'affichent dans la bulle de l'app (`docs/design/captures/imports-pdf-texte/avis-apres.png`).
 
 ## Tailles
 
