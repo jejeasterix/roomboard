@@ -8,31 +8,31 @@ Base : `4f597187` (application construite par `dist-avant.sh` dans `~/.cache/tmp
 
 | fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |
 |---|---|---|---|---|---|---|---|---|---|
-| oh68-corpus/degrades.pdf | 1 | 0.8286 | 0.8286 | 0.5283 | 0.5283 | 2 → 2 | — | 17 → 17 | 21 → 22 |
+| oh68-corpus/degrades.pdf | 1 | 0.8286 | 0.8286 | 0.5283 | 0.5283 | 2 → 2 | — | 17 → 17 | 21 → 21 |
 | oh68-corpus/degrades.pdf | 2 | 0.8645 | 0.8645 | 0.2483 | 0.2483 | 1 → 1 | — | 4 → 4 | 1 → 1 |
-| oh68-corpus/degrades.pdf | 3 | 0.9623 | 0.9623 | 0.3687 | 0.3687 | 1 → 1 | — | 12 → 11 | 21 → 11 |
-| oh68-corpus/degrades.pdf | 4 | 0.9724 | 0.9724 | 1.0000 | 1.0000 | 0 → 0 | — | 1504 → 1503 | 0 → 0 |
+| oh68-corpus/degrades.pdf | 3 | 0.9623 | 0.9623 | 0.3687 | 0.3687 | 1 → 1 | — | 11 → 11 | 18 → 10 |
+| oh68-corpus/degrades.pdf | 4 | 0.9724 | 0.9724 | 1.0000 | 1.0000 | 0 → 0 | — | 1503 → 1503 | 0 → 0 |
 | oh68-corpus/degrades.pdf | moyenne | 0.9069 | 0.9069 | 0.5363 | 0.5363 | | | | |
-| lo/diapo-fond-degrade.pdf | 1 | 0.9644 | 0.9644 | 0.0043 | 0.0043 | 268 → 268 | — | 53 → 51 | 100 → 104 |
+| lo/diapo-fond-degrade.pdf | 1 | 0.9644 | 0.9644 | 0.0043 | 0.0043 | 268 → 268 | — | 51 → 50 | 99 → 98 |
 | lo/diapo-fond-degrade.pdf | moyenne | 0.9644 | 0.9644 | 0.0043 | 0.0043 | | | | |
-| chrome/diapo-fond-degrade.pdf | 1 | 0.0607 | 0.0607 | 0.1211 | 0.1211 | 3 → 3 | — | 24 → 23 | 24 → 24 |
+| chrome/diapo-fond-degrade.pdf | 1 | 0.0607 | 0.0607 | 0.1211 | 0.1211 | 3 → 3 | — | 22 → 22 | 23 → 23 |
 | chrome/diapo-fond-degrade.pdf | moyenne | 0.0607 | 0.0607 | 0.1211 | 0.1211 | | | | |
-| chrome/forme-motif.pdf | 1 | 0.8663 | 0.8663 | 0.2658 | 0.2658 | 1 → 1 | — | 5 → 5 | 18 → 18 |
-| chrome/forme-motif.pdf | moyenne | 0.8663 | 0.8663 | 0.2658 | 0.2658 | | | | |
-| lo/forme-motif.pdf | 1 | 0.9572 | 0.9572 | 0.3130 | 0.3130 | 0 → 0 | — | — → — | — → — |
-| lo/forme-motif.pdf | moyenne | 0.9572 | 0.9572 | 0.3130 | 0.3130 | | | | |
-| lo/image-cercle.pdf | 1 | 0.9622 | 0.9622 | 0.3256 | 0.3256 | 0 → 0 | — | — → — | — → — |
-| lo/image-cercle.pdf | moyenne | 0.9622 | 0.9622 | 0.3256 | 0.3256 | | | | |
-| lo/logo-detourage.pdf | 1 | 0.9549 | 0.9549 | 0.4076 | 0.4076 | 0 → 0 | — | — → — | — → — |
-| lo/logo-detourage.pdf | moyenne | 0.9549 | 0.9549 | 0.4076 | 0.4076 | | | | |
-| chrome/image-cercle.pdf | 1 | 0.9559 | 0.9559 | 0.5169 | 0.5169 | 0 → 0 | — | — → — | — → — |
-| chrome/image-cercle.pdf | moyenne | 0.9559 | 0.9559 | 0.5169 | 0.5169 | | | | |
-| chrome/logo-detourage.pdf | 1 | 0.9491 | 0.9491 | 0.5268 | 0.5268 | 0 → 0 | — | — → — | — → — |
-| chrome/logo-detourage.pdf | moyenne | 0.9491 | 0.9491 | 0.5268 | 0.5268 | | | | |
+| chrome/forme-motif.pdf | 1 | 0.8509 | 0.8509 | 0.2857 | 0.2857 | 2 → 2 | — | 22 → 21 | 21 → 21 |
+| chrome/forme-motif.pdf | moyenne | 0.8509 | 0.8509 | 0.2857 | 0.2857 | | | | |
+| lo/forme-motif.pdf | 1 | 0.9291 | 0.9291 | 0.1883 | 0.1883 | 239 → 239 | — | 34 → 33 | 739 → 561 |
+| lo/forme-motif.pdf | moyenne | 0.9291 | 0.9291 | 0.1883 | 0.1883 | | | | |
+| lo/image-cercle.pdf | 1 | 0.9390 | 0.9390 | 0.1421 | 0.1421 | 3 → 3 | — | 23 → 23 | 80 → 86 |
+| lo/image-cercle.pdf | moyenne | 0.9390 | 0.9390 | 0.1421 | 0.1421 | | | | |
+| lo/logo-detourage.pdf | 1 | 0.9374 | 0.9374 | 0.1934 | 0.1934 | 3 → 3 | — | 23 → 26 | 48 → 80 |
+| lo/logo-detourage.pdf | moyenne | 0.9374 | 0.9374 | 0.1934 | 0.1934 | | | | |
+| chrome/image-cercle.pdf | 1 | 0.9457 | 0.9457 | 0.3981 | 0.3981 | 2 → 2 | — | 32 → 23 | 36 → 79 |
+| chrome/image-cercle.pdf | moyenne | 0.9457 | 0.9457 | 0.3981 | 0.3981 | | | | |
+| chrome/logo-detourage.pdf | 1 | 0.9454 | 0.9454 | 0.4439 | 0.4439 | 2 → 2 | — | 22 → 21 | 86 → 82 |
+| chrome/logo-detourage.pdf | moyenne | 0.9454 | 0.9454 | 0.4439 | 0.4439 | | | | |
 
 Neuf PDF sur neuf mesurés (`OH68 SSIM : OK` pour chacun, un `timeout 300` par fichier ; charge 3,1 à 3,7 selon le fichier ; `avant` = `après` partout, même code : les écarts de temps sont du bruit). Application « après » reconstruite (`vite build`) après la fusion de `main`.
 
-**Cause du blocage (T2b), prouvée** : `lo/forme-motif`, `lo/image-cercle`, `lo/logo-detourage`, `chrome/image-cercle`, `chrome/logo-detourage` n'ont aucun texte visible et au moins une image ; `readEditablePdf` les classe « scan » (D18, `apps/web/src/app/pdf-editable.ts:127`, `scanned()` l. 108) et les ouvre en mode page par `readPdfFile` avec l'avis « Ce PDF est une image scannée… ». Ce chemin n'écrit ni `pdf-extraction` ni `pdf-pose` (journal : onglet ouvert, `performance` sans aucune mesure après 60 s, `data-elements` 0, avis affiché). Ce n'est donc pas une page sans élément (`degrades.pdf` p. 4 pose bien, à 0 ms) ni une panne de l'application : le script attendait des mesures qui n'existent pas. Correction dans le script seulement (`scripts/essais/attente-pdf.mjs`, `waitImported` : fin sur toutes les pages posées ou sur l'avis de scan). Pour ces cinq fichiers, éléments 0 → 0 et temps « — » : mode page, pas d'objets modifiables ; le SSIM mesure la page importée en image.
+**Cause du blocage (T2b), prouvée** : `lo/forme-motif`, `lo/image-cercle`, `lo/logo-detourage`, `chrome/image-cercle`, `chrome/logo-detourage` n'ont aucun texte visible et au moins une image ; `readEditablePdf` les classe « scan » (D18, `apps/web/src/app/pdf-editable.ts:127`, `scanned()` l. 108) et les ouvre en mode page par `readPdfFile` avec l'avis « Ce PDF est une image scannée… ». Ce chemin n'écrit ni `pdf-extraction` ni `pdf-pose` (journal : onglet ouvert, `performance` sans aucune mesure après 60 s, `data-elements` 0, avis affiché). Ce n'est donc pas une page sans élément (`degrades.pdf` p. 4 pose bien, à 0 ms) ni une panne de l'application : le script attendait des mesures qui n'existent pas. Correction dans le script seulement (`scripts/essais/attente-pdf.mjs`, `waitImported` : fin sur toutes les pages posées ou sur l'avis de scan). Décision de l'orchestrateur : la règle « scan » reste telle quelle (hors périmètre) ; c'est le corpus qui doit ressembler à un vrai document. Les cinq fabriques (`oh68-corpus.py`, `oh68-chrome.mjs`) portent donc un **titre en texte visible** (« Forme à motif », « Image en cercle », « Logo détouré ») : sans lui, la page n'a qu'une image, l'import modifiable la classe « scan » et la mesure n'a ni `pdf-extraction` ni `pdf-pose`. Corpus régénéré ; mesure « avant » refaite sur les neuf : les neuf prennent la voie modifiable (temps `pdf-pose` présents, aucun avis de scan, éléments ≥ 1). `pdfDegrades` n'est pas touché : sa page 1 porte déjà du texte, le fichier n'est pas un scan. Les lignes SSIM des cinq fichiers ont changé avec le contenu (titre ajouté).
 
 ### Modules Wasm (application construite, après `wasm-opt -Oz`)
 

@@ -79,13 +79,16 @@ write('diapo-fond-degrade', 'fodp', 'application/vnd.oasis.opendocument.presenta
       '<draw:rect draw:style-name="g1" svg:x="2cm" svg:y="4cm" svg:width="10cm" svg:height="5cm"/>'
       '<draw:ellipse draw:style-name="g2" svg:x="14cm" svg:y="4cm" svg:width="6cm" svg:height="6cm"/>'
       '</draw:page></office:presentation>', MASTER)
-DRAW = ('<office:drawing><draw:page draw:name="d1" draw:master-page-name="Default">{}</draw:page></office:drawing>')
+# Un titre en texte visible par page : sans lui, le PDF n'a ni texte ni autre chose qu'une image, et l'import modifiable
+# le classe « scan » (D18 d'OG99) : il s'ouvre en mode page, sans `pdf-extraction` ni `pdf-pose`.
+TITRE = '<draw:frame svg:x="1.5cm" svg:y="0.6cm" svg:width="25cm" svg:height="2cm"><draw:text-box><text:p>{}</text:p></draw:text-box></draw:frame>'
+DRAW = ('<office:drawing><draw:page draw:name="d1" draw:master-page-name="Default">' + TITRE + '{}</draw:page></office:drawing>')
 write('forme-motif', 'fodg', 'application/vnd.oasis.opendocument.graphics',
-      DRAW.format('<draw:rect draw:style-name="bm" svg:x="2.5cm" svg:y="4cm" svg:width="10cm" svg:height="5cm"/>'), MASTER)
+      DRAW.format('Forme à motif', '<draw:rect draw:style-name="bm" svg:x="2.5cm" svg:y="4cm" svg:width="10cm" svg:height="5cm"/>'), MASTER)
 write('image-cercle', 'fodg', 'application/vnd.oasis.opendocument.graphics',
-      DRAW.format('<draw:ellipse draw:style-name="st" svg:x="3.5cm" svg:y="4cm" svg:width="7cm" svg:height="7cm"/>'), MASTER)
+      DRAW.format('Image en cercle', '<draw:ellipse draw:style-name="st" svg:x="3.5cm" svg:y="4cm" svg:width="7cm" svg:height="7cm"/>'), MASTER)
 write('logo-detourage', 'fodg', 'application/vnd.oasis.opendocument.graphics',
-      DRAW.format('<draw:path draw:style-name="st" svg:x="11cm" svg:y="4cm" svg:width="7cm" svg:height="7cm" svg:viewBox="0 0 2000 2000" '
+      DRAW.format('Logo détouré', '<draw:path draw:style-name="st" svg:x="11cm" svg:y="4cm" svg:width="7cm" svg:height="7cm" svg:viewBox="0 0 2000 2000" '
                   'svg:d="M0 0 H2000 V2000 H0 Z M600 600 V1400 H1400 V600 Z"/>'), MASTER)
 
 subprocess.run(['nice', '-n', '19', 'soffice', '--headless', f'-env:UserInstallation=file://{PROFIL}', '--convert-to', 'pdf',
