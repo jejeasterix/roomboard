@@ -8,7 +8,7 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "mirror", "hide", "angles", "rotation-center", "keep-original", "delete"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "mirror", "hide", "hide-cells", "show-cells", "angles", "rotation-center", "keep-original", "delete"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Retirer le centre"]);
   });
   it("seuls les boutons utiles : Coller avec presse-papiers, Grouper dès deux unités, Dégrouper avec un groupe, Image seule", () => {
@@ -35,16 +35,32 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
   it("routes : sélection, runAction des calques, panneau d'image", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
     for (const a of OBJECT_ACTIONS) playObjectAction(a.id, host);
-    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "mirror", "hide", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
+    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "mirror", "hide", "hide-cells", "show-cells", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
     expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["layer-front", "layer-back"]);
     expect(host.imagePanel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OH48 barre de l'élément : cases ombrées", () => {
+  it("OH48 M11 (#14) : « Tout cacher » et « Tout montrer » suivent les cases ombrées du tableau choisi ; joués par selection", () => {
+    const v = { tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["t"] } as ToolbarView;
+    expect(objectActionShown("hide-cells", { ...v, cellsToHide: true })).toBe(true);
+    expect(objectActionShown("hide-cells", { ...v, cellsToHide: false })).toBe(false);
+    expect(objectActionShown("show-cells", { ...v, cellsToShow: true })).toBe(true);
+    expect(objectActionShown("show-cells", { ...v, selection: [], cellsToShow: true })).toBe(false);
+    const selection = vi.fn();
+    const host = { selection, runAction: vi.fn(), imagePanel: vi.fn() } as unknown as Pick<ToolbarHost, "selection" | "runAction" | "imagePanel">;
+    playObjectAction("hide-cells", host);
+    playObjectAction("show-cells", host);
+    expect(selection.mock.calls).toEqual([["hide-cells"], ["show-cells"]]);
+    expect(OBJECT_ACTIONS.filter((a) => a.id === "hide-cells" || a.id === "show-cells").map((a) => [a.label, a.icon, a.more])).toEqual([["Tout cacher", "eye-off", false], ["Tout montrer", "eye", false]]);
   });
 });
 
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(6)).toEqual(["Symétrique", "Cacher", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(6)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });
