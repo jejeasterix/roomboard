@@ -956,6 +956,23 @@ try {
     );
     console.log("ok — OG73 (L4) : SetGrid avec axes, relu, export .pdf");
   }
+  // OH15 (#24) : SetNameLists, state compte sans nommer, --names nomme, refus BadNames (code 1), ligne sans lists (code 2).
+  {
+    const f = join(dir, "hasard.roomboard");
+    const lists = [{ id: "a", title: "Classe", names: ["Alice", "Bruno", "Chloé", "David"] }];
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps({ type: "SetNameLists", lists }));
+    const st = etat(f);
+    const nommes = cli(["state", f, "--names"]);
+    const refus = cli(["run", f, "--ops", "-"], lignesOps({ type: "SetNameLists", lists: [{ id: "a", title: "", names: [""] }] }));
+    const usage = cli(["run", f, "--ops", "-"], lignesOps({ type: "SetNameLists" }));
+    verifie(
+      "OH15 : SetNameLists, state, --names, refus",
+      neuf.code === 0 && st.schema === "roomboard-cli/1" && JSON.stringify(st.nameLists) === JSON.stringify([{ id: "a", title: "Classe", count: 4 }])
+        && !JSON.stringify(st).includes("Alice") && nommes.code === 0 && JSON.stringify(nommes.lignes[0]?.nameLists?.[0]?.names) === JSON.stringify(lists[0].names)
+        && refus.code === 1 && !refus.brut.includes("Alice") && usage.code === 2 && etat(f).nameLists[0].count === 4,
+      `${neuf.brut} ${refus.code} ${usage.code}`,
+    );
+  }
   console.log("CLI : OK");
 } catch (e) {
   console.log(`CLI : ÉCHEC — ${e instanceof Error ? e.message : String(e)}`);

@@ -20,7 +20,7 @@ describe("main : commandes sans module (D9)", () => {
     expect(await main(["formats"], io)).toBe(0);
     const [out] = io.json();
     expect(out.formats).toHaveLength(Object.keys(FORMAT_LOTS).length);
-    expect(out.formats).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)"] });
+    expect(out.formats).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`"] });
     expect(out.formats).toContainEqual(expect.objectContaining({ ext: ".pdf", read: true, write: true, readLot: 3, writeLot: 3 }));
     expect(io.stderr).toEqual([]);
   });
@@ -384,5 +384,28 @@ describeWasm("S4 — library par la commande", () => {
     await main(["state", join(lib2, "Formes", "carre.rbitem")], s2);
     expect(normalizeIds(s2.json()[0].pages)).toEqual(normalizeIds(s1.json()[0].pages));
     expect(await main(["import", a, pack], memoryIO())).toBe(2);
+  });
+});
+
+describeWasm("OH15 — listes de noms : run, state, --names", () => {
+  beforeAll(warmModules);
+  it("OH15 : state compte sans nommer ; --names nomme ; refus du cœur : code 1", async () => {
+    const dir = tmpDir();
+    const a = join(dir, "a.roomboard");
+    const ops = join(dir, "ops.jsonl");
+    writeFileSync(ops, `${JSON.stringify({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice", "Bruno", "Chloé", "David"] }] })}\n`);
+    expect(await main(["run", "--new", "--ops", ops, "--out", a], memoryIO())).toBe(0);
+    const st = memoryIO();
+    expect(await main(["state", a], st)).toBe(0);
+    const [state] = st.json();
+    expect(state.schema).toBe("roomboard-cli/1");
+    expect(state.nameLists).toEqual([{ id: "a", title: "Classe", count: 4 }]);
+    expect(JSON.stringify(state)).not.toContain("Alice");
+    const sn = memoryIO();
+    expect(await main(["state", a, "--names"], sn)).toBe(0);
+    expect(sn.json()[0].nameLists[0].names).toEqual(["Alice", "Bruno", "Chloé", "David"]);
+    writeFileSync(ops, `${JSON.stringify({ type: "SetNameLists", lists: [{ id: "a", title: "", names: [""] }] })}\n`);
+    const bad = memoryIO();
+    expect(await main(["run", a, "--ops", ops], bad)).toBe(1);
   });
 });
