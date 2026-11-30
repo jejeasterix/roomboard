@@ -23,6 +23,9 @@ import { createFillTool } from "./tools/fill";
 import { createPointTool } from "./tools/point";
 import type { PolygonOpts } from "./tools/polygon";
 import type { MathsTool, PolygonTool } from "./tools/tool";
+import { shadeCounts, TIMES_TABLE } from "./maths/times-table";
+import { composeInsert } from "./tools/compose";
+import { cellLook } from "./table-geom";
 import { DEFAULT_MATHS, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { DEFAULT_ELASTIC } from "./elastic";
 import { createLaserTool } from "./tools/laser";
@@ -5593,5 +5596,80 @@ describe("OH48 outil Maths (moteur, DA-1)", () => {
     seen.ctx?.selectPosed?.([id]);
     expect(engine.state().tool).toBe("select");
     expect(engine.state().selection).toEqual([id]);
+  });
+});
+
+describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", () => {
+  function tableEngine() {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const host: TextEditorHost & { text: string } = {
+      text: "", open(s: TextEditSession) { host.text = s.initial; }, close() {}, value: () => host.text, spans: () => plainSpans(host.text), format: () => undefined, formatState: () => null,
+    };
+    const picker: TablePicker = { open() {}, close() {}, isOpen: () => false };
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      table: (ctx, style) => createTableTool(ctx, host, picker, style, (s) => s.length * 10),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const env = { doc, page, opts: { ...DEFAULT_MATHS, timesTable: { n: 7 } }, measure: (s: string, z: number) => s.length * z * 0.6 };
+    // insertFragment du moteur : une étape, la table posée devient la sélection (outil Sélection).
+    const id = composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => TIMES_TABLE.build(add, fp, [600, 500], env, frag))!.ids[0]!;
+    const table = () => {
+      const e = doc.element(id);
+      if (e?.kind !== "table") throw new Error("tableau");
+      return e.table;
+    };
+    const open = (r: number, c: number): boolean => cellLook(table(), table().rows[r]!.id, table().cols[c]!.id).open;
+    return { engine, doc, id, table, open };
+  }
+  it("OH48 M11 moteur : un tableau ombré choisi : « Tout cacher » ferme toutes les cases ombrées en une étape ; « Tout montrer » les rouvre", () => {
+    const s = tableEngine();
+    expect(s.engine.state().selection).toEqual([s.id]);
+    expect(s.engine.state()).toMatchObject({ cellsToHide: true, cellsToShow: false });
+    expect(s.engine.tableShadeAll(false)).toBe(true);
+    expect(shadeCounts(s.table())).toEqual({ open: 0, closed: 10 });
+    expect(s.engine.state()).toMatchObject({ cellsToHide: false, cellsToShow: true });
+    s.engine.undo();
+    expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+    s.engine.tableShadeAll(false);
+    expect(s.engine.tableShadeAll(true)).toBe(true);
+    expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+  });
+  it("OH48 M11 moteur : rien de choisi : ni « Tout cacher » ni « Tout montrer »", () => {
+    const s = tableEngine();
+    s.engine.select([]);
+    expect(s.engine.state()).toMatchObject({ cellsToHide: false, cellsToShow: false });
+    expect(s.engine.tableShadeAll(false)).toBe(false);
+  });
+  it("OH48 M11 clavier : Entrée sur le tableau choisi : outil Tableau, première case ombrée, saisie fermée ; ↓ ↓ Espace : « 21 » caché, une étape", () => {
+    const s = tableEngine();
+    expect(s.engine.key(key("Enter"))).toBe(true);
+    expect(s.engine.state().tool).toBe("table");
+    expect(s.engine.state().tableCell).toMatchObject({ row: 0, col: 1 });
+    expect(s.engine.state().textFormat).toBeNull();
+    s.engine.key(key("ArrowDown"));
+    s.engine.key(key("ArrowDown"));
+    expect(s.engine.state().tableCell).toMatchObject({ row: 2, col: 1 });
+    expect(s.engine.key(key(" "))).toBe(true);
+    expect(s.open(2, 1)).toBe(false);
+    expect(s.open(1, 1)).toBe(true);
+    s.engine.undo();
+    expect(s.open(2, 1)).toBe(true);
+  });
+  it("OH48 M11 clavier : Espace sur une case non ombrée garde le déplacement de la vue (Review Focus 4) ; Alt+→ élargit toujours", () => {
+    const s = tableEngine();
+    s.engine.key(key("Enter"));
+    s.engine.key(key("ArrowLeft"));
+    expect(s.engine.state().tableCell).toMatchObject({ row: 0, col: 0 });
+    const v = s.doc.version();
+    expect(s.engine.key(key(" "))).toBe(true);
+    expect(s.doc.version()).toBe(v);
+    s.engine.key(key("ArrowRight"));
+    const w = s.table().cols[1]!.width;
+    s.engine.key(key("ArrowRight", { altKey: true }));
+    expect(s.table().cols[1]!.width).toBeGreaterThan(w);
   });
 });
