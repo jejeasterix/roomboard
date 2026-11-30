@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { Change } from "../core/api";
 import { fakeCore } from "../core/fake-core";
 import type { FrameLoopDeps } from "../proto/frame-loop";
-import { screenToWorld } from "./camera";
+import { screenToWorld, worldToScreen } from "./camera";
 import { createEngine } from "./engine";
 import { frameTemplateFor } from "./frame-template";
+import { FRAME_NAME_PX } from "./frames";
 import { createFrameTool } from "./tools/frame";
 import type { KeyLike } from "./input/keys";
 import type { GestureTool, SelectionTool, ToolContext } from "./tools/tool";
@@ -157,6 +158,22 @@ describe("OI68 Cadre A4 : l'outil Cadre reste choisi", () => {
     const id = engine.placeA4("portrait");
     expect(engine.state().tool).toBe("frame");
     expect(engine.state().selection).toEqual([id]);
+  });
+});
+
+// Essai navigateur (défaut 4) : le double toucher sur le nom n'ouvrait pas le champ. La barre de l'élément se pose 8 px
+// au-dessus de la sélection et de ses zones gardées (`placeObjectBar`) ; la bande du nom n'en était pas : la barre la
+// couvrait, le second toucher tombait sur la barre.
+describe("OI68 barre de l'élément et bande du nom", () => {
+  it("OI68 cadre choisi : la bande du nom est une zone gardée (selectionKeepOut)", () => {
+    const { engine } = setup();
+    engine.placeA4("portrait");
+    const f = engine.state().frames![0]!.rect;
+    const [x0, y0] = worldToScreen(engine.camera(), f.x0, f.y0);
+    const [x1] = worldToScreen(engine.camera(), f.x1, f.y0);
+    const keep = engine.selectionKeepOut();
+    const band = keep.some((r) => r.x <= x0 + 1e-6 && r.x + r.w >= x1 - 1e-6 && r.y <= y0 - FRAME_NAME_PX + 1e-6 && r.y + r.h >= y0 - 1e-6);
+    expect(band).toBe(true);
   });
 });
 
