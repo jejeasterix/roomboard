@@ -621,18 +621,13 @@ async function s3Mode(ctx, base, mode, dir) {
   await useBlock(page, mode, `${who} rouvert`);
   await pressCounter(page, mode, fr);
   check((await counter(fr)) === "1", `${who} : rouvert, actif (scripts exécutés), il compte`);
-  // Même code : l'éditeur rouvert (double toucher de la bande) montre les trois zones saisies.
+  // Même code : l'éditeur rouvert (toucher du titre, puis « Modifier ») montre les trois zones saisies.
   const tb = await page.locator(`${BAND} .rb-web-title`).boundingBox();
   const mid = [tb.x + tb.width / 2, tb.y + tb.height / 2];
-  const hitAt = () => page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e === null ? "" : `${e.tagName.toLowerCase()}.${e.className}[${e.getAttribute("aria-label") ?? ""}]`; }, mid);
+  // L'Aide : « Toucher le titre, puis « Modifier » dans la barre de l'élément ».
   await page.touchscreen.tap(mid[0], mid[1]);
   await frames(page);
-  const over = await hitAt();
-  if (mode === "doigt" && !over.includes("rb-web-title")) {
-    const msg = `${who} : « Double toucher sur la bande » inatteignable : après le premier toucher du titre, la barre de l'élément (${over}, sélection ${await attrOf(page, "data-selection")}) recouvre le titre ; le second toucher n'atteint plus le titre`;
-    console.log(`${LABEL} · DEFAUT — ${msg}`);
-    bugs.push(msg);
-  }
+  check((await page.locator('[data-object-bar] [data-selection-action="edit-block"]').count()) === 1, `${who} : après le toucher du titre, la barre de l'élément offre « Modifier »`);
   // Chemin ouvert : la barre de l'élément offre « Modifier » (touche ou Entrée).
   await press(page, mode, '[data-object-bar] [data-selection-action="edit-block"]');
   await page.waitForSelector("[data-code-sheet]", { timeout: 10000 });
