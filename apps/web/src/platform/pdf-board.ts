@@ -293,6 +293,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
     const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip).map(smoothClip), imageCorners(im));
     if (v?.kind === "convex" && v.ring.length < 6) return null;
     const cut = v === null ? null : imageCut(v, im);
+    if (cut?.clip?.length === 0) return null; // entièrement hors de son détourage : aucun élément, pas d'image fantôme
     if (cut !== null) {
       const path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}-d${im.order}.png`;
       if (cut.crop !== undefined) {

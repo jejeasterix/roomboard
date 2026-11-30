@@ -150,6 +150,14 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     expect(z[0]!.box).toEqual([95, 95, 60, 60]);
   });
 
+  it("image entièrement hors de son détourage (rognage vide) : aucun élément posé, aucun pixel", () => {
+    for (const clip of [rectClip(300.2, 300, 0.2, 10), rectClip(0, 0, 50, 50)]) {
+      const r = pdfPageToBoard(page({ images: [image(0, 300, 300, [0])], clipPaths: [clip], clips: 1 }), 0);
+      expect(r.page.objects.filter((o) => o.kind === "image")).toEqual([]);
+      expect(r.pixels).toEqual([]);
+    }
+  });
+
   it("D19 : avis groupé par page", () => {
     expect(zoneFallbackMessage(1, 1)).toBe("page 1 : 1 motif affiché en couleur unie");
     expect(zoneFallbackMessage(3, 2)).toBe("page 3 : 2 motifs affichés en couleur unie");
