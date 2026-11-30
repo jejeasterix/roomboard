@@ -189,6 +189,17 @@ describe("OH68 : pile de détourage et peintures (T8, D1a, D21)", () => {
   const op = (name: string, ...args: Array<number | pdfLib.PDFName>): pdfLib.PDFOperator =>
     pdfLib.PDFOperator.of(name as pdfLib.PDFOperatorNames, args.map((a) => (typeof a === "number" ? pdfLib.PDFNumber.of(a) : a)));
 
+  it("OH68 : total, edges, codes (T17)", async () => {
+    const d = await pdfLib.PDFDocument.create();
+    const pg = d.addPage([612, 792]);
+    const G = d.context.register(d.context.flateStream("0.5 g 0 0 612 792 re f", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 612, 792], Group: { S: "Transparency", CS: "DeviceRGB" } }));
+    pg.node.newExtGState("GS1", d.context.obj({ Type: "ExtGState", SMask: d.context.obj({ Type: "Mask", S: "Luminosity", G }) }));
+    pg.pushOperators(op("q"), op("gs", pdfLib.PDFName.of("GS1")), op("rg", 1, 0, 0), op("re", 10, 10, 100, 100), op("f"), op("Q"), op("rg", 0, 0, 1), op("re", 200, 200, 50, 50), op("f"));
+    const p = await extract(await d.save(), 1);
+    expect(p.total).toBeGreaterThan(0);
+    expect(p.edges).toHaveLength(2);
+    expect(p.codes?.pathPaints.length).toBeGreaterThan(0);
+  });
   it("OH68 p1 : rectangle à motif de dégradé : gradient linéaire, m en repère page, couleurs #ff0000 → #0000ff, fill = couleur du milieu", async () => {
     const p = await extract(await degrades(), 1);
     const [x, , w] = DEGRADES.rect;

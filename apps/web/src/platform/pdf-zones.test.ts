@@ -94,6 +94,12 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     expect(Math.min(...P)).toBeCloseTo(100 * S, 6);
     expect(Math.max(...P)).toBeCloseTo(150 * S, 6);
   });
+  it("D19 : remplissage puis contour du même tracé (D12) → un seul objet de remplacement", () => {
+    const fill = path({ op: 4, order: 0, subpaths: [rect(100, 100, 50, 50)], fill: "#ff8800", pattern: true });
+    const line = path({ op: 5, order: 1, subpaths: [rect(100, 100, 50, 50)], fill: null, stroke: "#000000", width: 3, smask: true });
+    const fb = findZones(page({ paths: [fill, line] }), 0, S).zones[0]!.fallback;
+    expect(fb).toEqual([expect.objectContaining({ kind: "shape", shape: "rect", fill: "#ff8800", color: "#000000", width: 3 * S })]);
+  });
   it("masque doux → zone", () => {
     const q = path({ op: 9, subpaths: [rect(100, 100, 50, 50)], fill: "#123456", smask: true });
     expect(findZones(page({ paths: [q] }), 0, S).zones).toHaveLength(1);

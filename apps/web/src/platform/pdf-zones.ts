@@ -9,7 +9,7 @@
  * Les chemins déjà consommés par les bandes (T11, `skip`) ne comptent jamais, ni candidats ni dans le seuil de D16 (2).
  */
 import type { BoardObject } from "./board-list";
-import { cutObjects, hasHole, imageCorners, subpathObjects, subVertices } from "./pdf-board";
+import { cutObjects, hasHole, imageCorners, sameGeometry, subpathObjects, subVertices } from "./pdf-board";
 import { clipVerdict, smoothClip, type ClipVerdict } from "./pdf-clip";
 import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath } from "./pdf-objects";
 
@@ -81,11 +81,11 @@ function meanColor(im: PdfImage): string {
 
 /** Forme de remplacement d'une peinture (D19) : chemin → conversion d'aujourd'hui sans dégradé (coupé au détourage convexe,
  *  comme T15) ; image → ses coins en couleur moyenne. */
-function fallbackOf(pt: Paint, s: number, v: ClipVerdict): BoardObject[] {
+function fallbackOf(pt: Paint, s: number, v: ClipVerdict, stroke: string | null, width: number): BoardObject[] {
   if (pt.kind === "path") {
     const q = pt.q;
-    if (v.kind === "convex") return cutObjects(q, v.ring, q.fill, q.stroke, q.width, s, null);
-    return q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, q.stroke, q.width, s, null));
+    if (v.kind === "convex") return cutObjects(q, v.ring, q.fill, stroke, width, s, null);
+    return q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, stroke, width, s, null));
   }
   const pts = imageCorners(pt.im).map((v) => v * s);
   const color = meanColor(pt.im);
@@ -152,6 +152,21 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
   if (run.length > 0) groups.push(run);
   if (groups.length === 0) return NO_ZONES;
 
+  // D12 comme `pdfPageToBoard` : remplissage puis contour du même tracé → un seul objet.
+  const fallbacks = (g: readonly Paint[]): BoardObject[] => {
+    const out: BoardObject[] = [];
+    for (let k = 0; k < g.length; k++) {
+      const pt = g[k]!, next = g[k + 1];
+      let stroke = pt.kind === "path" ? pt.q.stroke : null, width = pt.kind === "path" ? pt.q.width : 0;
+      if (pt.kind === "path" && next?.kind === "path" && pt.q.fill !== null && pt.q.stroke === null && next.q.fill === null && next.q.stroke !== null && sameGeometry(pt.q, next.q)) {
+        stroke = next.q.stroke;
+        width = next.q.width;
+        k++;
+      }
+      out.push(...fallbackOf(pt, s, verdict(pt, live(clipOf(pt)).map((c) => p.clipPaths[c]!)), stroke, width));
+    }
+    return out;
+  };
   const zones: PdfZone[] = [];
   const paths = new Set<number>();
   const images = new Set<number>();
@@ -176,7 +191,7 @@ export function findZones(p: PdfPageObjects, index: number, s: number, skip: Rea
       keep: g.map((pt) => (pt.kind === "path" ? pt.q.op : pt.im.op)).sort((a, b) => a - b),
       total: p.total ?? 0, edges: p.edges ?? [-1, -1], box: [box[0], box[1], w, h], scale,
       codes: p.codes ?? { path: -1, paints: [], pathPaints: [] },
-      fallback: g.flatMap((pt) => fallbackOf(pt, s, verdict(pt, live(clipOf(pt)).map((k) => p.clipPaths[k]!)))),
+      fallback: fallbacks(g),
     });
   }
   return { zones, paths, images };

@@ -96,7 +96,7 @@ function arrowTips(paths: readonly PdfPath[]): { readonly absorbed: Set<number>;
   return { absorbed, tip };
 }
 
-const sameGeometry = (a: PdfPath, b: PdfPath): boolean => {
+export const sameGeometry = (a: PdfPath, b: PdfPath): boolean => {
   const x = onlySub(a);
   const y = onlySub(b);
   return x !== undefined && y !== undefined && x.kind === y.kind && x.points.length === y.points.length && x.box.every((v, k) => Math.abs(v - y.box[k]!) < 0.01);
