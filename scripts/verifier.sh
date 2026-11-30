@@ -48,6 +48,7 @@ bash scripts/tests/coque-csp.test.sh
 node --test scripts/tests/avis.test.mjs
 node --test scripts/tests/nettete.test.mjs
 node --test scripts/tests/ssim.test.mjs
+node --test scripts/tests/mesure-charge.test.mjs
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
 wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
@@ -122,7 +123,21 @@ if grep -Eq '<script[^>]*\ssrc=|<link[^>]*stylesheet' "$proto"; then
   exit 1
 fi
 echo "verifier.sh : prototype en fichier unique OK"
+# Essai qui compare une durée à un seuil (scripts/essais/mesure-charge.mjs) : code 3 = « non concluant » (charge restée au-dessus de 6
+# pendant la mesure, même rejouée). Jamais un vert : verifier.sh sort en code 3 et le dit, pour qu'une PR ne fusionne pas dessus.
+essai_mesure() {
+  local code=0
+  node "$@" || code=$?
+  if [ "$code" -eq 3 ]; then
+    echo "verifier.sh : NON CONCLUANT (code 3) : $1 n'a pas pu mesurer sous une charge au-dessus de 6 ; ce n'est ni un vert ni un rouge, relancer charge revenue sous 6" >&2
+  fi
+  return "$code"
+}
+
 if [ "$E2E" = 1 ]; then
+  # Départ des e2e (ligne 356) : charge sur 5 min sous 6 et au plus un autre `verifier.sh --e2e`, relues toutes les 30 s, 40 min au plus ;
+  # refus en code 4 avec la charge et le nombre d'e2e vus. Heure et charge au départ rendues. Réglages : scripts/regle-charge.sh.
+  regle_charge_e2e_attendre || exit 4
   # Aucune option de capture : un verifier.sh --e2e ne réécrit jamais une capture commitée.
   node scripts/essais/s2-navigateur.mjs
   node scripts/essais/s2-navigateur.mjs --lot3b
@@ -133,6 +148,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c1-profils-navigateur.mjs
   node scripts/essais/c10a-tableau-navigateur.mjs
   node scripts/essais/c10b-tableau-navigateur.mjs
+  node scripts/essais/og92-classeurs-navigateur.mjs
   node scripts/essais/personnalisation-3-tableau-navigateur.mjs
   node scripts/essais/personnalisation-3-suite-navigateur.mjs
   node scripts/essais/c9-grille-navigateur.mjs
@@ -147,7 +163,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c7b-texte-riche-navigateur.mjs
   node scripts/essais/c3-groupes-navigateur.mjs
   node scripts/essais/c12-pdf-navigateur.mjs
-  node scripts/essais/og99-pdf-modifiable-navigateur.mjs
+  essai_mesure scripts/essais/og99-pdf-modifiable-navigateur.mjs
   echo "OG99 PDF modifiable : OK"
   node scripts/essais/oh73-texte-pdf-navigateur.mjs
   echo "OH73 texte PDF : OK"
@@ -166,7 +182,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c6b-pot-image-navigateur.mjs
   node scripts/essais/c15-3d-navigateur.mjs
   echo "C15 3D : OK"
-  node scripts/essais/c8-pot-zones-navigateur.mjs
+  essai_mesure scripts/essais/c8-pot-zones-navigateur.mjs
   echo "C8 pot zones : OK"
   node scripts/essais/c4-bibliotheque-navigateur.mjs
   echo "C4 bibliothèque : OK"
@@ -219,6 +235,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oh13-cacher-montrer-navigateur.mjs
   echo "OH13 rideau, projecteur, loupe : OK"
   node scripts/essais/instruments-navigateur.mjs
+  node scripts/essais/ecrire-les-maths-navigateur.mjs
+  echo "OH46 écrire les maths : OK"
   node scripts/essais/oh14-le-temps-navigateur.mjs
   echo "OH14 le temps : OK"
   node scripts/essais/clic-fantome-navigateur.mjs
@@ -228,8 +246,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/imports-lot5-navigateur.mjs
   echo "imports lot 5 OG90 : OK"
   # OH29 : import à images et glisser d'une page dense ; échoue si un pas dépasse 50 ms. Seuil tenu VM au repos : un rouge
-  # sous une charge au-dessus de 6 se rejoue seul, à la main, charge revenue sous 6 (aucun rejeu automatique).
-  node scripts/essais/oh29-fluidite-navigateur.mjs
+  # sous une charge au-dessus de 6 est rejoué une fois, charge revenue sous 6 (mesure-charge.mjs) ; charge qui ne redescend pas : code 3.
+  essai_mesure scripts/essais/oh29-fluidite-navigateur.mjs
   node scripts/essais/oh15-le-hasard-navigateur.mjs
   echo "OH15 le hasard : OK"
   echo "verifier.sh : e2e OK"

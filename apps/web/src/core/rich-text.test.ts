@@ -57,6 +57,15 @@ describe("rich-text : segments côté page (C7)", () => {
     for (const p of bad) expect(validPatch(p as TextAttrsPatch)).toBe(false);
   });
 
+  it("OH46 : validPatch accepte script super, sub, null ; refuse true, \"haut\"", () => {
+    for (const p of [{ script: "super" }, { script: "sub" }, { script: null }] as const) expect(validPatch(p)).toBe(true);
+    for (const p of [{ script: true }, { script: "haut" }, { script: false }, { script: 1 }]) expect(validPatch(p as unknown as TextAttrsPatch)).toBe(false);
+    const sub: TextSpan[] = [plain("x"), { text: "2", attrs: { script: "sub" } }];
+    expect(formatSpans([plain("x2")], 1, 1, { script: "sub" })).toEqual(sub);
+    expect(formatSpans(sub, 1, 1, { script: "super" })).toEqual([plain("x"), { text: "2", attrs: { script: "super" } }]);
+    expect(formatSpans(sub, 1, 1, { script: null })).toEqual([plain("x2")]);
+  });
+
   it("validFont refuse tout caractère de contrôle Unicode (Cc : U+0000–U+001F, U+007F–U+009F), comme le cœur", () => {
     const refused = ["a\fb", "a\tb", "a\u0000b", "a\u001fb", "a\u007fb", "a\u0085b", "a\u009fb"];
     expect(refused.map(validFont)).toEqual(refused.map(() => false));

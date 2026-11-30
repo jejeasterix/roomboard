@@ -18,13 +18,13 @@ import { BAMBOO_NOT_FLIPCHART, hasBambooMagic } from "./bamboo";
 import type { BoardSourceFormat } from "./board-reader";
 import { FLIPCHART_EXTENSION, IMPORT_EXTENSIONS, IWB_EXTENSION, NOTEBOOK_EXTENSION, OLF_EXTENSION, UBZ_EXTENSION, RBITEM_EXTENSION, RBPACK_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type Notify, type Point, type SaveTarget } from "./files";
 import type { TableGrid } from "./html-table";
-import { hasExtension, hasZipMagic, isSheetName, SHEET_MAX_BYTES, type ImageTarget, type ImportHandler, type ImportOutcome } from "./import-handler";
+import { hasExtension, hasZipMagic, isSheetFile, SHEET_MAX_BYTES, type ImageTarget, type ImportHandler, type ImportOutcome } from "./import-handler";
 import { HEAD_BYTES, imageHandler, type ImageDecoder } from "./image-import";
 import { mediaHandler, probeMedia, unsupportedMediaHandler, type LinkedMedia, type MediaHandlerDeps, type MediaProbe } from "./media-import";
 import { companionHandler, model3dHandler, zip3dHandler, type Model3dDeps, type Model3dShared } from "./model3d-handlers";
 import { extensionOf, ZIP_MAX_BYTES, ZIP_TOO_BIG_MESSAGE } from "./model3d-import";
 import { EMPTY_SHEET_MESSAGE, SHEET_TOO_BIG_MESSAGE } from "./sheet-reader";
-import { insertTableGrid } from "./table-insert";
+import { insertWorkbook } from "./table-insert";
 import { officeHandler, officeNoConverterHandler, officeSheetNoConverterHandler, officeWebHandler, type OfficeOpenFile } from "./office-import";
 
 /** Contrat d'un gestionnaire et aides sans registre : `import-handler.ts` (OF13, D5), réexportés ici pour leurs importeurs. */
@@ -170,13 +170,14 @@ export function rbpackHandler(deps: { importPack(name: string, bytes: Uint8Array
   };
 }
 
-/** Entrée `sheet` du registre (F28) : nom `.xlsx` / `.xlsm` et en-tête ZIP ; une `ImportTable` dans l'onglet actif. */
+/** Entrée `sheet` du registre (F28, OG92) : nom de classeur et son en-tête (`isSheetFile`) ; une `ImportTable` dans
+ *  l'onglet actif, puis une page neuve par feuille suivante (`insertWorkbook`). */
 export function sheetHandler(deps: { readSheet(file: Blob): Promise<TableGrid> }): ImportHandler {
   return {
     id: "sheet",
     // vocabulaire : discriminant interne du registre d'import, jamais montré
     nature: "objet",
-    detect: (head, name) => isSheetName(name) && hasZipMagic(head),
+    detect: (head, name) => isSheetFile(head, name),
     limit: { maxBytes: SHEET_MAX_BYTES, message: SHEET_TOO_BIG_MESSAGE },
     async run(f, ctx) {
       const target = ctx.target;
@@ -189,7 +190,7 @@ export function sheetHandler(deps: { readSheet(file: Blob): Promise<TableGrid> }
         await ctx.notify(m === EMPTY_SHEET_MESSAGE || m === SHEET_TOO_BIG_MESSAGE ? `${f.name} : ${m}` : `Import impossible (${f.name}) : ${m}`);
         return "failed";
       }
-      return insertTableGrid(target, grid, ctx.at, ctx.inserted, ctx.notify, f.name);
+      return insertWorkbook(target, grid, ctx.at, ctx.inserted, ctx.notify, f.name);
     },
   };
 }

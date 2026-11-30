@@ -478,5 +478,69 @@ echo "$out" | grep -q MON_TRAP || ko "trap EXIT de l'appelant écrasé ($out)"
 [ "$(grep -c -- '--stop-server' "$T/sccache.log")" -eq 1 ] || ko "trap EXIT de l'appelant : serveur non arrêté par le rendu"
 [ "$(demons)" -eq 0 ] || ko "trap EXIT de l'appelant : serveur resté"
 
+# 11. Garde de départ des e2e (ligne 356) : `regle_charge_e2e_attendre` attend une charge sur 5 min sous 6 ET au plus un autre e2e
+# (ligne de commande exacte, `pgrep -fx`), relit toutes les ROOMBOARD_E2E_PAS_S s, refuse après ROOMBOARD_E2E_ATTENTE_MAX_S s (code 1).
+# La commande comptée est propre à l'essai : les vrais e2e des autres ouvriers ne comptent pas. Un « e2e » de fond = un processus
+# dont la ligne de commande est exactement ROOMBOARD_E2E_COMMANDE (cat sur un tube nommé tenu ouvert par l'essai).
+export ROOMBOARD_E2E_COMMANDE="bash $T/e2e-cmd" ROOMBOARD_E2E_PAS_S=0.2 ROOMBOARD_E2E_ATTENTE_MAX_S=2
+mkfifo "$T/tube"; exec 7<>"$T/tube"
+e2e_fond() { bash -c 'exec -a "$0" cat' "$ROOMBOARD_E2E_COMMANDE" < "$T/tube" > /dev/null 2>&1 & pids+=($!); e2e_pid=$!; sleep 0.3; }
+e2e_garde() { timeout 20 bash -c "source scripts/regle-charge.sh; regle_charge_e2e_attendre" 2>&1; }
+e2e_depart() { echo "$1" | grep -q "départ" ; }
+
+# 11 a. Charge 8,76 (le cas d'OH65) : attente ; la charge retombe à 4 : départ, heure et charge rendues.
+echo "0.50 8.76 1.50 1/100 1" > "$T/loadavg"
+( sleep 1; echo "0.50 4.00 1.50 1/100 1" > "$T/loadavg" ) & pids+=($!)
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=10 e2e_garde); rc=$?
+[ "$rc" -eq 0 ] || ko "e2e charge 8,76 : refus alors que la charge est retombée ($rc : $out)"
+echo "$out" | grep -q "charge sur 5 min 8.76" || ko "e2e charge 8,76 : attente non annoncée avec la charge ($out)"
+echo "$out" | grep -qE "départ à [0-9]{2}:[0-9]{2}:[0-9]{2}, charge sur 5 min 4.00" || ko "e2e : heure et charge au départ absentes ($out)"
+wait $! 2>/dev/null
+
+# 11 b. Charge 0,5 mais deux autres e2e (plus anciens) : attente ; l'un finit : départ.
+echo "0.50 0.50 1.50 1/100 1" > "$T/loadavg"
+e2e_fond; premier=$e2e_pid; e2e_fond
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=1 e2e_garde); rc=$?
+[ "$rc" -ne 0 ] || ko "e2e : deux autres e2e en cours, la garde a laissé partir ($out)"
+echo "$out" | grep -q "2 autres e2e plus anciens" || ko "e2e : le nombre d'e2e vus n'est pas dit ($out)"
+( sleep 1; kill "$premier" ) & pids+=($!)
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=10 e2e_garde); rc=$?
+[ "$rc" -eq 0 ] || ko "e2e : un des deux a fini, la garde refuse encore ($rc : $out)"
+echo "$out" | grep -q "1 autre e2e plus ancien" || ko "e2e : départ avec un autre e2e : « 1 autre e2e » absent ($out)"
+wait $! 2>/dev/null
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
+
+# 11 c. 40 minutes (ici 2 s) passées : refus, code non nul, la charge et le nombre d'e2e vus sont dits.
+echo "0.50 8.76 1.50 1/100 1" > "$T/loadavg"
+out=$(ROOMBOARD_E2E_ATTENTE_MAX_S=1 e2e_garde); rc=$?
+[ "$rc" -ne 0 ] || ko "e2e : charge 8,76 jamais retombée, la garde n'a pas refusé"
+echo "$out" | grep -q "refus" || ko "e2e : message de refus absent ($out)"
+echo "$out" | grep -q "8.76" || ko "e2e : refus sans la charge ($out)"
+echo "$out" | grep -qE "[0-9]+ autres? e2e" || ko "e2e : refus sans le nombre d'e2e vus ($out)"
+
+# 11 d. Seul, la garde ne se compte pas : AUTRES_MAX=0, la ligne de commande du script est la commande comptée, ses sous-shells aussi.
+echo "0.50 0.50 1.50 1/100 1" > "$T/loadavg"
+cat > "$T/e2e-cmd" <<'FIN'
+source scripts/regle-charge.sh
+x=$(echo sous-shell); y=$(regle_charge_e2e_attendre)
+echo "$y"
+FIN
+out=$(ROOMBOARD_E2E_AUTRES_MAX=0 timeout 20 bash "$T/e2e-cmd" 2>&1); rc=$?
+[ "$rc" -eq 0 ] || ko "e2e seul : la garde s'est comptée elle-même ($rc : $out)"
+echo "$out" | grep -q "0 autre e2e plus ancien" || ko "e2e seul : « 0 autre e2e » attendu ($out)"
+
+# 11 e. Un e2e plus récent ne compte pas (sinon trois e2e lancés ensemble s'attendent tous) : le plus ancien part, même avec AUTRES_MAX=0.
+cat > "$T/e2e-cmd" <<'FIN'
+sleep 1
+source scripts/regle-charge.sh
+regle_charge_e2e_attendre
+FIN
+( ROOMBOARD_E2E_AUTRES_MAX=0 timeout 20 bash "$T/e2e-cmd" > "$T/ancien.out" 2>&1; echo $? > "$T/ancien.rc" ) & pids+=($!); ancien=$!
+sleep 0.4; e2e_fond
+wait "$ancien" 2>/dev/null
+[ "$(cat "$T/ancien.rc")" = 0 ] || ko "e2e : le plus ancien attend un e2e plus récent ($(cat "$T/ancien.out"))"
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
+exec 7>&-
+
 [ "$fail" -eq 0 ] && echo "regle-charge.test.sh : OK"
 exit "$fail"

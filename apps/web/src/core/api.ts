@@ -65,6 +65,23 @@ export type { PageLayout };
 /** Mode lu d'une page : `"page"` (Paysage, Portrait, `mode` absent ou inconnu) ou `"infinite"` (U3). */
 export type PageMode = "page" | "infinite";
 
+/** OG92 : style d'une case importée (classeur, et tout import qui porte des cases) : `at` = rang dans `cells` ; fond,
+ *  texte entier en gras, italique, souligné, de couleur `color` ; alignement (la gauche ne s'écrit pas). */
+export interface ImportedCellLook {
+  readonly at: number;
+  readonly fill?: string;
+  readonly color?: string;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly ha?: "center" | "right";
+}
+
+/** OG92 : drapeaux d'un style de case à plat (`look_flag_bits` de `roomboard-core`), et bit de présence d'une couleur
+ *  (`0x1RRGGBB`) des styles lus d'un classeur. */
+export const LOOK_FLAGS = Object.freeze({ bold: 1, italic: 2, underline: 4, center: 8, right: 16 });
+export const LOOK_COLOR_SET = 0x0100_0000;
+
 /** OH13 (#2, #5) : rideau de la page ; bord `null` = bord de l'écran ; zone couverte = le rectangle entre les bords. */
 export interface CurtainView {
   readonly top: number | null;
@@ -275,6 +292,10 @@ export type Command =
       readonly merges: readonly (readonly [number, number, number, number])[];
       readonly color: string;
       readonly size: number;
+      /** OG92 : une largeur par colonne ; absent ou vide : `colWidth` partout. */
+      readonly colWidths?: readonly number[];
+      /** OG92 : styles de case (au plus un par case), écrits dans la même étape. */
+      readonly looks?: readonly ImportedCellLook[];
     }
   /** C6a (D12) : color null = « Aucune » (intérieur retiré, fond #ffffff, contour inchangé) ; même valeur : aucune étape. */
   | { readonly type: "Fill"; readonly page: string; readonly target: FillTarget; readonly color: string | null }
@@ -708,6 +729,8 @@ export interface TextAttrs {
   readonly color?: string;
   readonly size?: number;
   readonly font?: string;
+  /** OH46 (DA-1) : exposant ou indice, exclusifs ; absent = ligne normale. */
+  readonly script?: "super" | "sub";
 }
 /** Patch de FormatText (T7) : clé absente = inchangée ; false ou null = retiré. */
 export interface TextAttrsPatch {
@@ -717,6 +740,7 @@ export interface TextAttrsPatch {
   readonly color?: string | null;
   readonly size?: number | null;
   readonly font?: string | null;
+  readonly script?: "super" | "sub" | null;
 }
 export interface TextSpan { readonly text: string; readonly attrs: TextAttrs }
 

@@ -237,6 +237,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "triangle-right": [["path", { d: "M22 18a2 2 0 0 1-2 2H3c-1.1 0-1.3-.6-.4-1.3L20.4 4.3c.9-.7 1.6-.4 1.6.7Z" }]],
   "drafting-compass": [["path", { d: "m12.99 6.74 1.93 3.44" }], ["path", { d: "M19.136 12a10 10 0 0 1-14.271 0" }], ["path", { d: "m21 21-2.16-3.84" }], ["path", { d: "m3 21 8.02-14.26" }], ["circle", { cx: "12", cy: "5", r: "2" }]],
   "protractor": [["path", { d: "M3 17a9 9 0 0 1 18 0Z" }], ["path", { d: "M12 8v3" }], ["path", { d: "m5.6 10.6 2.1 2.1" }], ["path", { d: "m18.4 10.6-2.1 2.1" }]],
+  // OH46 (#32) : calculatrice (Lucide 7981a0798a), les `line` en `path`.
+  "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
   "rotate-ccw": [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }]],
   // OH14 (Lucide @7981a0798a, lus par gh api) : le temps. hourglass (Minuteur), timer (Chronomètre), clock (Horloge),
   // flag (Tour), shuffle (Heure au hasard), move-diagonal-2 (coin d'agrandissement de la fenêtre).
@@ -308,6 +310,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "set-square": "triangle-right",
   protractor: "protractor",
   compass: "drafting-compass",
+  calculator: "calculator",
   timer: "hourglass",
   stopwatch: "timer",
   clock: "clock",

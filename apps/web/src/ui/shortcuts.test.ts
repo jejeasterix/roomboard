@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { formatKey } from "../app/text-editor";
+import { isSymbolsKey } from "./math-symbols";
+import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
 import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
@@ -24,6 +26,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "grid-toggle": ["grid", "grid-toggle"], grid: ["grid", "grid"], magnet: ["grid", "magnet"],
   ...Object.fromEntries(["select", "rect", "diamond", "ellipse", "arrow", "line", "pen", "text", "eraser", "hand"].flatMap((t) => [[`tool-${t}`, ["tool", t]], ...(t === "hand" ? [] : [[`tool-${t}-num`, ["tool", t]]])])),
   "tool-trace-num": ["tool", "trace"],
+  superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
   curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
@@ -76,6 +79,9 @@ describe("shortcuts", () => {
       else if (by === "nav") expect(navKey({ ...press("→"), key: "ArrowRight", altKey: true }), s.id).toBe(value);
       else if (by === "ctrlHeld") expect(isCtrlKey({ key: "Control" }), s.id).toBe(true);
       else if (by === "tool") expect(toolKey(e), s.id).toBe(value);
+      else if (by === "script") expect(formatKey({ ...e, key: s.keys.includes("Maj") ? "+" : "=" }), s.id).toEqual({ type: "script", script: value });
+      else if (by === "symbols") expect(isSymbolsKey(e), s.id).toBe(true);
+      else if (by === "calculator") expect(calculatorKey(e), s.id).toBe(true);
       else if (by === "cover") expect(coverKey(e, false), s.id).toBe(value);
       else if (by === "instrument") expect(instrumentKey(e), s.id).toBe(value);
       else if (by === "objectMenu") expect([objectMenuKey(e), e.key, e.shiftKey], s.id).toEqual([true, value, true]);
@@ -94,6 +100,12 @@ describe("shortcuts", () => {
         expect(keyAction(e) ?? objectKey(e) ?? fileCommandOf(e) ?? editAction(e), s.id).toBeNull();
       }
     }
+  });
+  it("OH46 : shortcutText(\"calculator\") = \"N\" ; ariaShortcut(\"subscript\") = \"Control+=\"", () => {
+    expect(shortcutText("calculator", false)).toBe("N");
+    expect(ariaShortcut("subscript", false)).toBe("Control+=");
+    expect(shortcutText("superscript", true)).toBe("⌘⇧=");
+    expect(shortcutText("math-symbols", false)).toBe("Ctrl+.");
   });
   it("shortcutText : Ctrl sous Linux, ⌘ sous macOS", () => {
     expect(shortcutText("file-open", false)).toBe("Ctrl+O");

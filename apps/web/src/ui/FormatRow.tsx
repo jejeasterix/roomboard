@@ -39,6 +39,16 @@ const TOGGLES: readonly Toggle[] = [
   { id: "underline", label: "S", name: "Souligné" },
 ];
 
+interface ScriptButton {
+  readonly id: "super" | "sub";
+  readonly label: string;
+  readonly name: string;
+}
+const SCRIPTS: readonly ScriptButton[] = [
+  { id: "super", label: "x²", name: "Exposant" },
+  { id: "sub", label: "x₂", name: "Indice" },
+];
+
 /** Le bouton ne prend jamais le focus (R13). */
 const keep = (e: Event): void => e.preventDefault();
 
@@ -61,6 +71,24 @@ export function FormatRow(props: { view: Accessor<ToolbarView>; act: (a: FormatA
             onPointerDown={keep}
             onMouseDown={keep}
             onClick={() => props.act({ type: t.id })}
+          >
+            {t.label}
+          </button>
+        )}
+      </For>
+      <For each={SCRIPTS}>
+        {(t) => (
+          <button
+            type="button"
+            class="rb-format"
+            data-format={t.id}
+            aria-label={t.name}
+            title={t.name}
+            aria-pressed={st()?.script === t.id}
+            disabled={off()}
+            onPointerDown={keep}
+            onMouseDown={keep}
+            onClick={() => props.act({ type: "script", script: t.id })}
           >
             {t.label}
           </button>

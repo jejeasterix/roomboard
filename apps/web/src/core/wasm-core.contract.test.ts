@@ -1038,7 +1038,7 @@ describe.skipIf(loaded === null)("contrat du vrai module wasm", () => {
 });
 
 const BAD_FORMAT =
-  "mise en forme invalide (attributs bold, italic, underline, color, size, font aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+  "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
 const plainSpan = (text: string): TextSpan => ({ text, attrs: {} });
 
 // Discrimine le patron écarté (T9) : un `as ElementView` ou un `text` recopié sans contrôle de `spans` laisserait passer
@@ -1058,6 +1058,15 @@ describe("contrat C7 : contrôle de forme des valeurs venues de Wasm", () => {
     const drifts: unknown[] = [[], "Le chat", [{ text: 1, attrs: {} }], [{ text: "a" }], [{ text: "a", attrs: { bold: false } }], [{ text: "a", attrs: { size: 0 } }], [{ text: "a", attrs: { color: 5 } }], [{ text: "a", attrs: { href: "x" } }]];
     for (const spans of drifts) expect(() => toElementView(withSpans(spans))).toThrow("ElementView invalide");
     expect(toElementView(withSpans([{ text: "a", attrs: { bold: undefined } }]))).toStrictEqual({ ...view, text: { ...view.text, content: "a", spans: [plainSpan("a")] } });
+  });
+
+  it("OH46 : toElementView accepte script super et sub, refuse \"haut\" et true", () => {
+    const view = (attrs: unknown) => ({
+      id: "t1", kind: "text", transform: [1, 0, 0, 1, 0, 0], style: { color: "#000000", width: 0 },
+      text: { content: "x2", size: 36, boxWidth: 600, boxHeight: 45, spans: [plainSpan("x"), { text: "2", attrs }] },
+    });
+    for (const script of ["super", "sub"]) expect(toElementView(view({ script }))).toEqual(view({ script }));
+    for (const script of ["haut", true]) expect(() => toElementView(view({ script }))).toThrow("ElementView invalide");
   });
 
   it("FormatText : clés undefined retirées, bornes hors u32 portées à u32::MAX, retour contrôlé par toChange", () => {
@@ -1146,6 +1155,25 @@ describe.each(factories)("contrat C7 : $name", ({ f }) => {
       expect(messageOf(() => fmt(d, id, 0, 1, { font: hex64 }))).toBe(BAD_FORMAT);
       expect(messageOf(() => fmt(d, id, 0, 1, { bold: "oui" } as unknown as TextAttrsPatch))).toBe(BAD_FORMAT);
     });
+    d.free();
+  });
+
+  it("OH46 : script super puis sub, exclusifs ; null retire ; \"haut\" et true : message BadFormat, aucune étape", () => {
+    const d = f.blank();
+    const p = first(d);
+    const id = text(d, p, "Le chat noir").ids[0] ?? "";
+    expect(fmt(d, id, 3, 4, { script: "super" }).ids).toEqual([id]);
+    expect(spans(d, id)).toEqual(chat({ script: "super" }));
+    fmt(d, id, 3, 4, { script: "sub" });
+    expect(spans(d, id)).toEqual(chat({ script: "sub" }));
+    unchanged(d, () => {
+      expect(messageOf(() => fmt(d, id, 3, 4, { script: "haut" } as unknown as TextAttrsPatch))).toBe(BAD_FORMAT);
+      expect(messageOf(() => fmt(d, id, 3, 4, { script: true } as unknown as TextAttrsPatch))).toBe(BAD_FORMAT);
+      fmt(d, id, 3, 4, { script: "sub" });
+    });
+    expect(spans(d, id)).toEqual(chat({ script: "sub" }));
+    fmt(d, id, 3, 4, { script: null });
+    expect(spans(d, id)).toEqual([plainSpan("Le chat noir")]);
     d.free();
   });
 
@@ -2042,6 +2070,37 @@ describe.each(c10bFactories)("contrat C10b : $name", ({ f }) => {
       unchanged(d, () => expect(messageOf(() => d.apply({ ...ok, ...over }))).toBe(TABLE_MESSAGE));
     }
     expect(messageOf(() => d.apply({ ...ok, page: "zz" }))).toBe("page inconnue : zz");
+    d.free();
+  });
+
+  it("ImportTable (OG92) : largeurs par colonne et styles de case dans la même étape ; refus des largeurs et styles faux", () => {
+    const d = f.blank();
+    const p = first(d);
+    type Imp = Extract<Command, { type: "ImportTable" }>;
+    const ok: Imp = { type: "ImportTable", page: p, matrix: [1, 0, 0, 1, 0, 0], colWidth: 240, rowHeights: [64, 64], cols: 2, cells: ["Titre", "", "a", "b"], merges: [], color: "#000000", size: 36 };
+    const c = d.apply({
+      ...ok,
+      colWidths: [300, 120],
+      looks: [{ at: 0, fill: "#ffeeaa", bold: true, color: "#c00000", ha: "center" }, { at: 1, fill: "#ddebf7" }, { at: 3, italic: true, underline: true }],
+    });
+    const id = c.ids[0] ?? "";
+    const t = tableOf(d, id);
+    expect(t.cols.map((x) => x.width)).toEqual([300, 120]);
+    const at = (r: number, k: number) => t.cells.find((x) => x.row === t.rows[r]?.id && x.col === t.cols[k]?.id);
+    expect([at(0, 0)?.fill, at(0, 0)?.ha, at(0, 0)?.spans]).toEqual(["#ffeeaa", "center", [{ text: "Titre", attrs: { bold: true, color: "#c00000" } }]]);
+    expect([at(0, 1)?.text, at(0, 1)?.fill]).toEqual(["", "#ddebf7"]);
+    expect(at(1, 1)?.spans).toEqual([{ text: "b", attrs: { italic: true, underline: true } }]);
+    expect(at(1, 0)?.spans).toEqual([plainSpan("a")]);
+    expect(d.bounds([id])).toEqual({ x0: 0, y0: 0, x1: 420, y1: 128 });
+    d.undo();
+    expect(d.element(id)).toBeNull();
+    for (const over of [
+      { colWidths: [240] }, { colWidths: [240, 0] }, { colWidths: [240, Number.NaN] }, { colWidths: [240, 4e38] },
+      { looks: [{ at: 4 }] }, { looks: [{ at: 0, fill: "pas une couleur" }] }, { looks: [{ at: 0, color: "#12" }] },
+      { looks: [{ at: 1 }, { at: 1 }] }, { looks: [{ at: 0, fill: "" }] }, { looks: [{ at: 0, color: "" }] }, { looks: [{ at: 0, ha: "left" }] },
+    ] as Partial<Imp>[]) {
+      unchanged(d, () => expect(messageOf(() => d.apply({ ...ok, ...over }))).toBe(TABLE_MESSAGE));
+    }
     d.free();
   });
 });

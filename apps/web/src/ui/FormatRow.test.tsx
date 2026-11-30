@@ -9,7 +9,7 @@ import type { ToolbarView } from "./item-state";
 afterEach(cleanup);
 
 const VIEW: ToolbarView = { tool: "text", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1 };
-const PLAIN: FormatState = { bold: false, italic: false, underline: false, size: 36, color: "default" };
+const PLAIN: FormatState = { bold: false, italic: false, underline: false, size: 36, color: "default", script: null };
 
 function setup(view: ToolbarView = VIEW) {
   const act = vi.fn<(a: FormatAction) => void>();
@@ -29,14 +29,27 @@ describe("rangée Format (C7b, R13-R15)", () => {
     const { container, setV, all } = setup();
     expect(container.querySelector("[data-format-sep]")).not.toBeNull();
     expect(all().map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Gras", "Italique", "Souligné", "Taille 24", "Taille 36", "Taille 48", "Taille 72", "Défaut", "Noir", "Rouge", "Bleu", "Vert",
+      "Gras", "Italique", "Souligné", "Exposant", "Indice", "Taille 24", "Taille 36", "Taille 48", "Taille 72", "Défaut", "Noir", "Rouge", "Bleu", "Vert",
     ]);
     expect(all().slice(0, 3).map((b) => b.textContent)).toEqual(["G", "I", "S"]);
     setV({ ...VIEW, tool: "table" });
-    expect(all()).toHaveLength(12);
+    expect(all()).toHaveLength(14);
     setV({ ...VIEW, tool: "pen" });
     expect(all()).toHaveLength(0);
     expect(container.querySelector("[data-format-sep]")).toBeNull();
+  });
+
+  it("OH46 : x² et x₂ après G I S, aria-pressed suit script, clic → act({ type: \"script\", script })", () => {
+    const { all, q, act, setV } = setup({ ...VIEW, textFormat: PLAIN });
+    expect(all().slice(3, 5).map((b) => b.textContent)).toEqual(["x²", "x₂"]);
+    expect(q('[data-format="super"]').getAttribute("aria-pressed")).toBe("false");
+    setV({ ...VIEW, textFormat: { ...PLAIN, script: "sub" } });
+    expect(q('[data-format="sub"]').getAttribute("aria-pressed")).toBe("true");
+    expect(q('[data-format="super"]').getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(q('[data-format="super"]'));
+    expect(act).toHaveBeenCalledWith({ type: "script", script: "super" });
+    fireEvent.click(q('[data-format="sub"]'));
+    expect(act).toHaveBeenLastCalledWith({ type: "script", script: "sub" });
   });
 
   it("hors séance (textFormat absent ou null) : tous grisés ; séance ouverte : tous actifs", () => {

@@ -12,7 +12,7 @@ import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from 
 import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, spacingOf, textFont, type Measure, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
 import type { FaceKey } from "../../core/fonts";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
@@ -450,14 +450,18 @@ export function paintText(ctx: CanvasRenderingContext2D, lines: readonly RichLin
     }
     for (const s of line.segments) {
       const st = s.style;
-      const y = st.size === line.size ? line.top : line.top + (line.size - st.size) * BASELINE_SHIFT;
-      ctx.font = textFont(st.size, faceOf(st));
+      const y0 = st.size === line.size ? line.top : line.top + (line.size - st.size) * BASELINE_SHIFT;
+      // OH46 (#7) : exposant ou indice dessiné à `shownSize`, posé sur la ligne de base nominale du segment, puis monté
+      // ou descendu d'un multiple de la taille nominale ; la ligne garde sa hauteur nominale (`toLine`).
+      const shown = shownSize(st);
+      const y = st.script === null ? y0 : y0 + (st.size - shown) * BASELINE_SHIFT + (st.script === "super" ? -SUPER_RISE : SUB_DROP) * st.size;
+      ctx.font = textFont(shown, faceOf(st));
       // Couleur de l'élément d'abord : le canvas ignore une couleur qu'il ne sait pas lire (T15 accepte tout nom de 3 à
       // 20 lettres), et `st.color ?? color` laisserait alors celle d'avant (fond de page, segment précédent).
       ctx.fillStyle = color;
       if (st.color !== null) ctx.fillStyle = st.color;
       ctx.fillText(s.text, s.x + dx, y);
-      if (st.underline) ctx.fillRect(s.x + dx, y + st.size * UNDERLINE_OFFSET, s.width, st.size / 16);
+      if (st.underline) ctx.fillRect(s.x + dx, y + shown * UNDERLINE_OFFSET, s.width, shown / 16);
     }
   }
 }

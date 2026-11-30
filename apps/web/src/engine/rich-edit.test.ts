@@ -144,11 +144,11 @@ describe("séance riche (C7b)", () => {
   it("formatState : valeurs effectives ; mixed ; taille de l'élément et « default » sans attribut (R15)", () => {
     const e = createRichEdit([plain("Le "), { text: "chat", attrs: { bold: true, size: 72, color: "#dc2626" } }], BASE);
     e.select(0, 2);
-    expect(e.formatState()).toEqual({ bold: false, italic: false, underline: false, size: 36, color: "default" });
+    expect(e.formatState()).toEqual({ bold: false, italic: false, underline: false, size: 36, color: "default", script: null });
     e.select(3, 7);
-    expect(e.formatState()).toEqual({ bold: true, italic: false, underline: false, size: 72, color: "#dc2626" });
+    expect(e.formatState()).toEqual({ bold: true, italic: false, underline: false, size: 72, color: "#dc2626", script: null });
     e.select(0, 7);
-    expect(e.formatState()).toEqual({ bold: false, italic: false, underline: false, size: "mixed", color: "mixed" });
+    expect(e.formatState()).toEqual({ bold: false, italic: false, underline: false, size: "mixed", color: "mixed", script: null });
     e.select(7, 7);
     expect(e.formatState().bold).toBe(true);
     e.format({ type: "bold" });
@@ -183,5 +183,35 @@ describe("séance riche (C7b)", () => {
     expect(attrsBefore(spans, 3)).toEqual({});
     expect(attrsBefore(spans, 0)).toEqual({});
     expect(attrsBefore([plain("")], 0)).toEqual({});
+  });
+
+  it("OH46 : script super sur la sélection, puis sub la remplace, puis sub l'ôte", () => {
+    const e = createRichEdit([plain("x2")], BASE);
+    e.select(1, 2);
+    e.format({ type: "script", script: "super" });
+    expect(e.state().spans).toEqual([plain("x"), { text: "2", attrs: { script: "super" } }]);
+    expect(e.formatState().script).toBe("super");
+    e.format({ type: "script", script: "sub" });
+    expect(e.state().spans).toEqual([plain("x"), { text: "2", attrs: { script: "sub" } }]);
+    expect(e.formatState().script).toBe("sub");
+    e.format({ type: "script", script: "sub" });
+    expect(e.state().spans).toEqual([plain("x2")]);
+    expect(e.formatState().script).toBeNull();
+    e.select(0, 2);
+    e.format({ type: "script", script: "super" });
+    e.select(0, 1);
+    e.format({ type: "script", script: "super" });
+    expect(e.formatState().script).toBeNull();
+  });
+
+  it("OH46 : curseur seul : format en attente, le caractère tapé est en exposant (S1 : x, x², 2, x², « + 1 »)", () => {
+    const e = createRichEdit([], BASE);
+    e.insert("x");
+    e.format({ type: "script", script: "super" });
+    expect(e.state().pending).toEqual({ script: "super" });
+    e.insert("2");
+    e.format({ type: "script", script: "super" });
+    e.insert(" + 1");
+    expect(e.state().spans).toEqual([plain("x"), { text: "2", attrs: { script: "super" } }, plain(" + 1")]);
   });
 });

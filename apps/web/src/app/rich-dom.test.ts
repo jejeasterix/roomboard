@@ -125,3 +125,23 @@ describe("segments ↔ DOM (C7b)", () => {
     expect(readSelection(r)).toEqual({ start: 2, end: 2 });
   });
 });
+
+describe("OH46 : exposant et indice dans la zone de saisie (M1, #7)", () => {
+  it("OH46 : span d'exposant : font-size réduite, vertical-align 12.96px", () => {
+    const r = document.createElement("div");
+    document.body.append(r);
+    roots.push(r);
+    renderSpans(r, [plain("x"), { text: "2", attrs: { script: "super" } }, { text: "i", attrs: { script: "sub" } }], BASE);
+    const spans = Array.from(r.querySelectorAll("span"));
+    expect(spans).toHaveLength(3);
+    expect([spans[0]!.style.fontSize, spans[0]!.style.verticalAlign]).toEqual(["36px", ""]);
+    expect(spans[1]!.style.fontSize.endsWith("px")).toBe(true);
+    expect(parseFloat(spans[1]!.style.fontSize)).toBeCloseTo(22.32, 9);
+    expect(spans[1]!.style.verticalAlign.endsWith("px")).toBe(true);
+    expect(parseFloat(spans[1]!.style.verticalAlign)).toBeCloseTo(12.96, 9);
+    expect(parseFloat(spans[2]!.style.fontSize)).toBeCloseTo(22.32, 9);
+    expect(parseFloat(spans[2]!.style.verticalAlign)).toBeCloseTo(-5.76, 9);
+    // Revue : la montée ou la descente ne change pas la hauteur de la ligne pendant l'écriture.
+    expect([spans[0]!.style.lineHeight, spans[1]!.style.lineHeight, spans[2]!.style.lineHeight]).toEqual(["", "0", "0"]);
+  });
+});

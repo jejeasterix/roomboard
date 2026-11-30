@@ -24,10 +24,10 @@ describe("import-handler (OF13, D5)", () => {
     expect(hasZipMagic(new Uint8Array([0x50, 0x4b]))).toBe(false);
   });
 
-  it("SHEET_MAX_BYTES vaut 100 Mio, OFFICE_MAX_BYTES vaut SHEET_MAX_BYTES ; isSheetName : .xlsx et .xlsm", () => {
+  it("SHEET_MAX_BYTES vaut 100 Mio, OFFICE_MAX_BYTES vaut SHEET_MAX_BYTES ; isSheetName : .xlsx, .xlsm, et .xls, .ods (OG92)", () => {
     expect(SHEET_MAX_BYTES).toBe(100 * 1024 * 1024);
     expect(OFFICE_MAX_BYTES).toBe(SHEET_MAX_BYTES);
-    expect([isSheetName("a.xlsx"), isSheetName("B.XLSM"), isSheetName("c.xls"), isSheetName(".xlsx")]).toEqual([true, true, false, false]);
+    expect([isSheetName("a.xlsx"), isSheetName("B.XLSM"), isSheetName("c.xls"), isSheetName("d.ODS"), isSheetName(".xlsx"), isSheetName("e.docx")]).toEqual([true, true, true, true, false, false]);
   });
 
   it("mêmes valeurs réexportées par import.ts (H3)", () => {

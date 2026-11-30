@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -604,6 +604,17 @@ describe("instrumentKey (OH45, #29)", () => {
   });
   it("OH45 : aucune lettre d'instrument n'est une lettre d'outil", () => {
     for (const l of ["j", "q", "u", "c"]) expect(toolKey(k(l))).toBeNull();
+  });
+});
+
+describe("calculatorKey (OH46)", () => {
+  it("OH46 : N seule ouvre la calculatrice ; Ctrl+N, Maj+N, dans un champ : non", () => {
+    expect(calculatorKey(k("n"))).toBe(true);
+    expect(calculatorKey(k("N"))).toBe(true);
+    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey", "isComposing"] as const) expect(calculatorKey(k("n", { [m]: true }))).toBe(false);
+    expect(calculatorKey(k("n", { target: { tagName: "INPUT", type: "text" } }))).toBe(false);
+    expect(calculatorKey(k("m"))).toBe(false);
+    expect(toolKey(k("n"))).toBeNull();
   });
 });
 

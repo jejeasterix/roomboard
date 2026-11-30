@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { choosePdf, clickItem, toastsSince, waitToast, watchToasts, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, solidPng, stageBox, stageMouse, TAB, VIEWPORT } from "./commun.mjs";
+import { CODE_NON_CONCLUANT, NonConcluant, mesurerSousCharge } from "./mesure-charge.mjs";
 import { DIAPOS, pdfDense, pdfDiapos, pdfPolices, pdfScan } from "./fabriques/pdf.mjs";
 
 const LABEL = "OG99 PDF modifiable";
@@ -263,22 +264,29 @@ async function scenario(page, url, { tmp, report }) {
   report.avisScan = scan;
 
   // ---- S5 : page dense : aucune tâche longue de plus de 200 ms pendant l'extraction ; sélection entière en 20 pas ----
-  await page.evaluate(() => {
-    window.__longues = [];
-    performance.clearMeasures();
-  });
-  const n7 = await tabs();
-  await dropFile(page, "#stage", "dense.pdf", await pdfDense(lib), "application/pdf");
-  await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-  const a0 = await page.evaluate(() => performance.now());
-  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
-  await waitTabs(n7 + 1);
-  await waitPoses(1);
-  report.dense = await pdfMeasures(page);
-  const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
-  const longues = await page.evaluate(() => window.__longues);
-  const pendant = longues.filter((l) => l.start >= a0 && (poseStart === null || l.start < poseStart) && l.ms > 200);
-  check(pendant.length === 0, `S5 : aucune tâche longue de plus de 200 ms pendant l'extraction (${longues.length} tâches longues relevées en tout)`);
+  // La mesure (import de la page dense, tâches longues pendant l'extraction) est rejouée une fois si la charge était haute (mesure-charge.mjs) :
+  // elle rouvre le fichier dans un nouvel onglet, comme la première.
+  const mesurerS5 = async () => {
+    await page.evaluate(() => {
+      window.__longues = [];
+      performance.clearMeasures();
+    });
+    const n7 = await tabs();
+    await dropFile(page, "#stage", "dense.pdf", await pdfDense(lib), "application/pdf");
+    await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
+    const a0 = await page.evaluate(() => performance.now());
+    await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+    await waitTabs(n7 + 1);
+    await waitPoses(1);
+    report.dense = await pdfMeasures(page);
+    const poseStart = await page.evaluate(() => performance.getEntriesByName("pdf-pose p1")[0]?.startTime ?? null);
+    const longues = await page.evaluate(() => window.__longues);
+    const pendant = longues.filter((l) => l.start >= a0 && (poseStart === null || l.start < poseStart) && l.ms > 200);
+    return { longues, pendant };
+  };
+  const s5 = await mesurerSousCharge({ mesurer: mesurerS5, juger: (m) => m.pendant.length === 0 });
+  const { longues, pendant } = s5.mesure;
+  check(s5.ok, `S5 : aucune tâche longue de plus de 200 ms pendant l'extraction (${longues.length} tâches longues relevées en tout${s5.rejouee ? `, mesure rejouée une fois, charge ${s5.charge}` : ""})`);
   report.longues = { pendantExtraction: pendant.length, total: longues.length, plusLongueMs: Math.round(Math.max(0, ...longues.map((l) => l.ms))) };
   await fit();
   await shot("dense-modifiable.png");
@@ -456,6 +464,10 @@ async function main() {
     console.log(`${LABEL} : OK`);
     return 0;
   } catch (e) {
+    if (e instanceof NonConcluant) {
+      console.error(`${LABEL} : ${e.message}`);
+      return CODE_NON_CONCLUANT;
+    }
     console.error(`${LABEL} : ÉCHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
     return 1;
   } finally {

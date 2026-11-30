@@ -7,6 +7,7 @@ pub mod copy;
 pub mod cover;
 pub mod document;
 pub mod element;
+pub mod expr;
 pub mod fill;
 pub mod fill_element;
 pub mod format;

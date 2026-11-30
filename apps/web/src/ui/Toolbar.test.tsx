@@ -289,13 +289,13 @@ describe("Toolbar — rangée du tableau (C10a, T10)", () => {
 });
 
 describe("Toolbar — rangée Format (C7b, R13)", () => {
-  const PLAIN = { bold: false, italic: false, underline: false, size: 36, color: "default" } as const;
+  const PLAIN = { bold: false, italic: false, underline: false, size: 36, color: "default", script: null } as const;
 
   it("outil Texte : rangée Format ; outil Tableau : après la rangée du tableau ; autre outil : rien", () => {
     const { container, setV } = setup();
     expect(container.querySelector("[data-format-sep]")).toBeNull();
     setV({ ...VIEW, tool: "text" });
-    expect(container.querySelectorAll("button[data-format], button[data-format-size], button[data-format-color]")).toHaveLength(12);
+    expect(container.querySelectorAll("button[data-format], button[data-format-size], button[data-format-color]")).toHaveLength(14);
     setV({ ...VIEW, tool: "table", tableCell: null });
     const buttons = [...container.querySelectorAll("button")];
     const lastFill = buttons.map((b) => b.hasAttribute("data-table-fill")).lastIndexOf(true);

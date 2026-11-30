@@ -1591,7 +1591,7 @@ function setupFormat() {
 }
 
 describe("moteur — barre de format (C7b, DAR4)", () => {
-  const BOLD: FormatState = { bold: true, italic: false, underline: false, size: 36, color: "default" };
+  const BOLD: FormatState = { bold: true, italic: false, underline: false, size: 36, color: "default", script: null };
 
   it("textFormat(a) : relayé à l'outil Texte ou Tableau actif ; autre outil : rien", () => {
     const { engine, log } = setupFormat();

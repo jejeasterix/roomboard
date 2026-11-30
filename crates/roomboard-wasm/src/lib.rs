@@ -26,7 +26,7 @@ use roomboard_core::media::{LinkedAsset, MediaType};
 use roomboard_core::model3d::Model3dFormat;
 use roomboard_core::name_lists::NameListInput;
 use roomboard_core::query::Bounds;
-use roomboard_core::rich_text::{SpanAttrs, SpanInput, TextAttr};
+use roomboard_core::rich_text::{Script, SpanAttrs, SpanInput, TextAttr};
 use roomboard_core::shape::ShapeKind;
 use roomboard_core::style::StylePatch;
 use roomboard_core::table::TableAxis;
@@ -38,6 +38,12 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// OH46 (DA-2) : valeur d'une expression de la calculatrice ; l'erreur est le code du cœur (`ExprError::code`).
+#[wasm_bindgen]
+pub fn evaluate_expression(src: &str) -> Result<f64, JsValue> {
+    roomboard_core::expr::evaluate(src).map_err(|e| JsValue::from_str(&e.code()))
 }
 
 fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
@@ -434,7 +440,7 @@ impl<'de> serde::de::Visitor<'de> for WireVisitor {
 }
 
 /// Emplacements d'un patch lu par `PatchVisitor`, dans l'ordre de `PATCH_KEYS`.
-type PatchSlots = [Option<Option<WireValue>>; 6];
+type PatchSlots = [Option<Option<WireValue>>; 7];
 
 /// Emplacements → entrées du cœur (contrôle 1 de T7) : clé connue au mauvais type : `BadFormat`.
 fn entries_of(slots: PatchSlots) -> Result<Vec<TextAttr>, CommandError> {
@@ -462,6 +468,10 @@ fn wire_attr(k: &str, v: Option<WireValue>) -> Result<TextAttr, CommandError> {
         ("size", Some(WireValue::Number(n))) => TextAttr::Size(Some(n as f32)),
         ("font", None) => TextAttr::Font(None),
         ("font", Some(WireValue::Text(s))) => TextAttr::Font(Some(s)),
+        ("script", None) => TextAttr::Script(None),
+        ("script", Some(WireValue::Text(s))) => {
+            TextAttr::Script(Some(Script::parse(&s).ok_or(CommandError::BadFormat)?))
+        }
         _ => return Err(CommandError::BadFormat),
     })
 }
@@ -477,7 +487,15 @@ pub fn wire_attrs(
 }
 
 /// Clés connues d'un patch, dans l'ordre où une `BTreeMap<String, _>` les range : celui des entrées rendues.
-const PATCH_KEYS: [&str; 6] = ["bold", "color", "font", "italic", "size", "underline"];
+const PATCH_KEYS: [&str; 7] = [
+    "bold",
+    "color",
+    "font",
+    "italic",
+    "script",
+    "size",
+    "underline",
+];
 
 /// Lit la table du patch clé par clé (T10 : sans instancier `BTreeMap<String, Option<WireValue>>` dans le module) ;
 /// une clé répétée garde sa dernière valeur, comme l'insertion dans une `BTreeMap`.
@@ -1408,7 +1426,9 @@ impl Document {
         change_js(self.reorder_table_lines_inner(id, row, &order))
     }
 
-    /// Tableau rempli (C10b, F18) : `matrix` six nombres, `merges` quadruplets bout à bout.
+    /// Tableau rempli (C10b, F18) : `matrix` six nombres, `merges` quadruplets bout à bout ; OG92 : `col_widths` une
+    /// par colonne ou vide ; styles de case en paires `look_flags` `[rang, drapeaux]` (`look_flag_bits`) et
+    /// `look_colors` `[fond, couleur du texte]` (`""` : aucun).
     #[allow(clippy::too_many_arguments)]
     pub fn import_table(
         &mut self,
@@ -1421,6 +1441,9 @@ impl Document {
         merges: &[u32],
         color: &str,
         size: f64,
+        col_widths: &[f64],
+        look_flags: &[u32],
+        look_colors: Vec<String>,
     ) -> Result<JsValue, JsError> {
         change_js(self.import_table_inner(
             page,
@@ -1432,6 +1455,9 @@ impl Document {
             merges,
             color,
             size,
+            col_widths,
+            look_flags,
+            look_colors,
         ))
     }
 
@@ -2675,14 +2701,21 @@ impl Document {
         merges: &[u32],
         color: &str,
         size: f64,
+        col_widths: &[f64],
+        look_flags: &[u32],
+        look_colors: Vec<String>,
     ) -> Result<Change, CommandError> {
         let Ok(matrix) = <[f64; 6]>::try_from(matrix) else {
             return Err(CommandError::BadTable);
         };
-        if !merges.len().is_multiple_of(4) {
+        if !merges.len().is_multiple_of(4)
+            || !look_flags.len().is_multiple_of(2)
+            || look_colors.len() != look_flags.len()
+        {
             return Err(CommandError::BadTable);
         }
         let merges: Vec<[u32; 4]> = merges.as_chunks::<4>().0.to_vec();
+        let looks = imported_looks(look_flags, &look_colors)?;
         self.run(Command::ImportTable {
             page: page.to_string(),
             matrix,
@@ -2693,6 +2726,8 @@ impl Document {
             merges,
             color: color.to_string(),
             size,
+            col_widths: col_widths.to_vec(),
+            looks,
         })
     }
 
@@ -3061,6 +3096,44 @@ impl StrokeBuilder {
     pub fn point_count(&self) -> u32 {
         self.0.points().len() as u32
     }
+}
+
+/// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur]`) ; drapeau inconnu ou centré et à droite : `BadTable`.
+fn imported_looks(
+    flags: &[u32],
+    colors: &[String],
+) -> Result<Vec<roomboard_core::table::ImportedCellLook>, CommandError> {
+    use roomboard_core::table::look_flag_bits::*;
+    let some = |c: &String| (!c.is_empty()).then(|| c.clone());
+    flags
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(colors.as_chunks::<2>().0)
+        .map(|([at, f], [fill, color])| {
+            if f & !(BOLD | ITALIC | UNDERLINE | CENTER | RIGHT) != 0
+                || f & (CENTER | RIGHT) == CENTER | RIGHT
+            {
+                return Err(CommandError::BadTable);
+            }
+            let ha = if f & CENTER != 0 {
+                Some("center".to_string())
+            } else if f & RIGHT != 0 {
+                Some("right".to_string())
+            } else {
+                None
+            };
+            Ok(roomboard_core::table::ImportedCellLook {
+                at: *at,
+                fill: some(fill),
+                color: some(color),
+                bold: f & BOLD != 0,
+                italic: f & ITALIC != 0,
+                underline: f & UNDERLINE != 0,
+                ha,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -4210,6 +4283,47 @@ mod tests {
         }
     }
 
+    /// OH46 (DA-1) : `script` lu en chaîne `"super"`/`"sub"`, `null` retire ; toute autre valeur (chaîne inconnue,
+    /// booléen) : `BadFormat`. Rangée entre `italic` et `size`, l'ordre d'une `BTreeMap` (celui de `wire_attrs`).
+    #[test]
+    fn read_patch_reads_script() {
+        assert_eq!(
+            read(vec![("script", Js::Str("super"))]),
+            Ok(vec![TextAttr::Script(Some(Script::Super))])
+        );
+        assert_eq!(
+            read(vec![("script", Js::Null)]),
+            Ok(vec![TextAttr::Script(None)])
+        );
+        assert_eq!(
+            read(vec![
+                ("size", Js::Num(72.0)),
+                ("script", Js::Str("sub")),
+                ("italic", Js::Bool(true)),
+            ]),
+            Ok(vec![
+                TextAttr::Italic(true),
+                TextAttr::Script(Some(Script::Sub)),
+                TextAttr::Size(Some(72.0))
+            ])
+        );
+        assert_eq!(
+            wire_attrs(patch(vec![
+                ("size", Some(WireValue::Number(72.0))),
+                ("script", Some(WireValue::Text("sub".into()))),
+                ("italic", Some(WireValue::Bool(true))),
+            ])),
+            read(vec![
+                ("size", Js::Num(72.0)),
+                ("script", Js::Str("sub")),
+                ("italic", Js::Bool(true)),
+            ])
+        );
+        for bad in [("script", Js::Str("haut")), ("script", Js::Bool(true))] {
+            assert_eq!(read(vec![bad]), Err(CommandError::BadFormat));
+        }
+    }
+
     fn patch(pairs: Vec<(&str, Option<WireValue>)>) -> BTreeMap<String, Option<WireValue>> {
         pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
     }
@@ -4788,6 +4902,9 @@ mod tests {
                 &[0, 0, 1, 2],
                 "#000000",
                 36.0,
+                &[],
+                &[],
+                vec![],
             )
             .expect("import");
         let t = table_of(&d, &c.ids[0]);
@@ -4802,7 +4919,10 @@ mod tests {
                 cells.clone(),
                 &[],
                 "#000000",
-                36.0
+                36.0,
+                &[],
+                &[],
+                vec![]
             ),
             Err(CommandError::BadTable),
             "matrice de quatre nombres"
@@ -4817,11 +4937,80 @@ mod tests {
                 cells,
                 &[0, 0, 1],
                 "#000000",
-                36.0
+                36.0,
+                &[],
+                &[],
+                vec![]
             ),
             Err(CommandError::BadTable),
             "fusions incomplètes"
         );
+    }
+
+    /// OG92 : largeurs et styles de case à plat ; paires incomplètes ou drapeaux inconnus : `BadTable`.
+    #[test]
+    fn import_table_inner_reads_flat_widths_and_looks() {
+        use roomboard_core::table::look_flag_bits::*;
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let cells: Vec<String> = ["Titre", "", "a", "b"].map(String::from).to_vec();
+        let run = |d: &mut Document, flags: &[u32], colors: Vec<String>| {
+            d.import_table_inner(
+                &p,
+                &IDENTITY_6,
+                240.0,
+                &[64.0, 64.0],
+                2,
+                cells.clone(),
+                &[],
+                "#000000",
+                36.0,
+                &[300.0, 120.0],
+                flags,
+                colors,
+            )
+        };
+        let c = run(
+            &mut d,
+            &[0, BOLD | CENTER, 1, 0],
+            ["#ffeeaa", "#c00000", "#ddebf7", ""]
+                .map(String::from)
+                .to_vec(),
+        )
+        .expect("import");
+        let t = table_of(&d, &c.ids[0]);
+        assert_eq!(
+            t.cols.iter().map(|c| c.width).collect::<Vec<_>>(),
+            vec![300.0, 120.0]
+        );
+        let title = &t.cells[0];
+        assert_eq!(
+            (title.fill.as_deref(), title.ha.as_deref()),
+            (Some("#ffeeaa"), Some("center"))
+        );
+        assert!(title.spans[0].attrs.bold);
+        assert_eq!(title.spans[0].attrs.color.as_deref(), Some("#c00000"));
+        assert_eq!(t.cells[1].fill.as_deref(), Some("#ddebf7"));
+        for (what, flags, colors) in [
+            ("paire incomplète", vec![0], vec![String::new()]),
+            ("couleurs manquantes", vec![0, 0], vec![]),
+            (
+                "drapeau inconnu",
+                vec![0, 32],
+                vec![String::new(), String::new()],
+            ),
+            (
+                "centré et à droite",
+                vec![0, CENTER | RIGHT],
+                vec![String::new(), String::new()],
+            ),
+        ] {
+            assert_eq!(
+                run(&mut d, &flags, colors).err(),
+                Some(CommandError::BadTable),
+                "{what}"
+            );
+        }
     }
 
     #[test]
