@@ -247,6 +247,12 @@ export function optionsWidth(btn: number): number {
   return inner + 2 * 4 + 2 * 12;
 }
 
+/** OI61 : bas libre (px fenêtre) du sélecteur de couleur posé en `x` sur `w` de large sous `top` : 8 px au-dessus du plus
+ *  haut des îlots qu'il croiserait en descendant (îlots du bas, voie suivante), sinon 8 px au-dessus du bas de la fenêtre. */
+export function pickerFloor(x: number, w: number, top: number, winH: number, islands: readonly Rect[]): number {
+  return islands.reduce((floor, r) => (r.y > top && r.x < x + w && r.x + r.w > x ? Math.min(floor, Math.round(r.y) - 8) : floor), winH - 8);
+}
+
 /** T33 : abscisse de l'éditeur de lien `box` (px de la zone) : décalée à 8 px à droite de chaque obstacle (panneau
  *  d'options, îlots) qu'il recouvrirait, bornée à `maxX` et à 8 px du bord gauche ; entière. */
 export function placeLinkAvoiding(box: Rect, obstacles: readonly Rect[], maxX: number): number {

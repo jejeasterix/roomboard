@@ -26,7 +26,7 @@ import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
 import { Icon, IconButton, TipBubble, tipPointerHandlers } from "./IconButton";
 import { createTip } from "./tooltip";
-import { BUTTON_PX, EDGE, optionsWidth, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
+import { BUTTON_PX, EDGE, optionsWidth, pickerFloor, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
@@ -52,6 +52,8 @@ export interface OptionsPanelProps {
   readonly sideStart: Accessor<Rect | null>;
   /** Îlots qui surplombent le panneau (îlot d'outils descendu) ; absent : aucun. */
   readonly above?: Accessor<readonly Rect[]>;
+  /** OI61 : rectangles fenêtre des îlots visibles (IslandLayer), lus à l'appel : le sélecteur de couleur s'arrête au-dessus. */
+  readonly islands?: () => readonly Rect[];
   /** T33, T34 : vrai quand un panneau passager (Aide, Grille, Réglages, Profils, Image, Bibliothèque, Fonds) est ouvert : le panneau d'options se retire plutôt que de dépasser. */
   readonly hidden?: Accessor<boolean>;
   /** T39 : ouverture sûre d'un lien (`ShellPort.openLink`), pour « Ouvrir le lien » de l'éditeur de lien. */
@@ -453,12 +455,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   // T31 : hauteur réelle du sélecteur posé (rb-color-pop), mesurée après chaque ouverture ; le haut est borné par elle.
   let pop: HTMLDivElement | undefined;
   const [popH, setPopH] = createSignal(0);
+  const [popW, setPopW] = createSignal(0);
   createEffect(() => {
     picker();
     setPopH(pop?.offsetHeight ?? 0);
+    setPopW(pop?.offsetWidth ?? 0);
   });
   const winH = (): number => (typeof window === "undefined" ? 0 : window.innerHeight);
-  const popTop = (y: number, minTop: number): number => (winH() > 0 && popH() > 0 ? Math.max(minTop, Math.min(Math.round(y), Math.round(winH() - popH() - 8))) : Math.round(y));
+  /** OI61 : bas libre du sélecteur : au-dessus des îlots qu'il croiserait (Historique en bas à gauche), sinon de la fenêtre. */
+  const popFloor = (x: number, minTop: number): number => pickerFloor(x, popW(), minTop, winH(), props.islands?.() ?? []);
+  const popTop = (y: number, minTop: number, x: number): number => (winH() > 0 && popH() > 0 ? Math.max(minTop, Math.min(Math.round(y), Math.round(popFloor(x, minTop) - popH()))) : Math.round(y));
   const onObjectKey = (e: KeyboardEvent): void => {
     const hit = objectKey(e as unknown as KeyLike);
     if (hit !== "stroke-picker" && hit !== "fill-picker") return;
@@ -870,7 +876,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </Show>
         <Show when={picker()} keyed>
           {(p) => (
-            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop)}px`, ...(winH() > 0 ? { "max-block-size": `${winH() - p.minTop - 8}px` } : {}) }}>
+            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop, p.x)}px`, ...(winH() > 0 ? { "max-block-size": `${popFloor(p.x, p.minTop) - p.minTop}px` } : {}) }}>
               <ColorPicker
                 transparent={p.key === "background" || strokeTransparentAllowed()}
                 value={typeof value(p.key) === "string" && value(p.key) !== "transparent" ? (value(p.key) as string) : null}

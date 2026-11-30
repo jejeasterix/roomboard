@@ -1022,6 +1022,7 @@ export function App(props: AppProps): JSX.Element {
             annotating={annotating}
             sideStart={sideStart}
             above={above}
+            islands={islands}
             onDone={() => focusStage(props.stages)}
             hidden={() => panel() !== null}
             openLink={(url) => props.shell.openLink?.(url)}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Toolbar as Bar } from "../toolbar";
 import {
+  pickerFloor,
   BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, placeIsland, placeOptions, beyondObstacles, sheetLane, sideCorners, tabsWidth, withContextRow,
   optionsWidth, placeLinkAvoiding, startOf, snapIsland, orientAfterDrop, placeObjectBar, topRowBottom, visibleRects, POPOVER_OBSTACLES, type Anchor, type Corners,
 } from "./island-place";
@@ -482,3 +483,16 @@ describe("island-place : OI61 place de départ, aimantation, orientation", () =>
     expect(bSecond.y).toBe(bFirst.y - GAP - 56);
   });
 });
+
+describe("OI61 : bas libre du sélecteur de couleur", () => {
+  const hist = { x: 16, y: 828, w: 381, h: 56 };
+  it("un îlot du bas qu'il croiserait arrête le sélecteur 8 px au-dessus", () => {
+    expect(pickerFloor(372, 280, 144, 900, [hist])).toBe(820);
+  });
+  it("îlot à côté, au-dessus du haut ou absent : le bas de la fenêtre moins 8", () => {
+    expect(pickerFloor(400, 280, 144, 900, [hist])).toBe(892);
+    expect(pickerFloor(372, 280, 144, 900, [{ x: 16, y: 16, w: 600, h: 56 }])).toBe(892);
+    expect(pickerFloor(372, 280, 144, 900, [])).toBe(892);
+  });
+});
+
