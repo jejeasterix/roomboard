@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "image", "ink", "media", "model3d", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "image", "ink", "media", "model3d", "money", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -283,6 +283,10 @@ describe("OH47 tool-options : polygone et élastique", () => {
         expect(sectionsFor("base-ten", [], false)).toEqual(["baseTen"]);
         expect(OPTION_ORDER.indexOf("baseTen")).toBe(OPTION_ORDER.indexOf("fractions") + 1);
         expect(OPEN_BY_DEFAULT.has("baseTen")).toBe(true);
+      });
+      it("OH48 M12 (#7) : l'outil Monnaie montre sa seule section, après les Blocs de base dix", () => {
+        expect(sectionsFor("money", [], false)).toEqual(["money"]);
+        expect(OPTION_ORDER.indexOf("money")).toBe(OPTION_ORDER.indexOf("baseTen") + 1);
       });
       it("OH48 M9 (#7) : l'outil Fractions montre sa seule section, ouverte, après la Droite graduée", () => {
     expect(sectionsFor("fractions", [], false)).toEqual(["fractions"]);

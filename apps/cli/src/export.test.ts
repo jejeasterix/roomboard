@@ -7,6 +7,7 @@ import type { CoreDocument } from "../../web/src/core/api";
 import { type MathsKind, type MathsOpts, DEFAULT_MATHS, unitsOf } from "../../web/src/engine/maths/kind";
 import { BASE_TEN, blockKind } from "../../web/src/engine/maths/base-ten";
 import { FRACTIONS, PART_BLUE, readFractions } from "../../web/src/engine/maths/fractions";
+import { MONEY, readMoney } from "../../web/src/engine/maths/money";
 import { NUMBER_LINE, readNumberLines, valueAt } from "../../web/src/engine/maths/number-line";
 import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
 import { composeInsert } from "../../web/src/engine/tools/compose";
@@ -155,5 +156,27 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(unitsOf(r.back, r.backPage).map((u) => blockKind(r.back, u)).sort()).toEqual(["hundred", "ten", "unit"]);
     expect(r.code).toBe(0);
     expect(r.pdf?.pages).toBe(1);
+  });
+  it("OH48 M12 — monnaie : 2 €, 50 c, 5 € : une étape chacun ; relus à l'identique ; reconnus ; PDF lisible (« pour jouer »)", async () => {
+    const at = (cents: number) => ({ ...MONEY, build: (...a: Parameters<typeof MONEY.build>) => MONEY.build(a[0], a[1], a[2], { ...a[3], opts: { ...a[3].opts, money: { cents } } }, a[4]) });
+    const r = await mathsFile([{ kind: at(200), at: [400, 400] }, { kind: at(50), at: [700, 400] }, { kind: at(500), at: [1100, 400] }], DEFAULT_MATHS);
+    expect(r.changes.map((c) => c?.ids.length)).toEqual([2, 1, 1]);
+    expect(r.same).toBe(true);
+    expect(MONEY.find!(r.env).map((u) => readMoney(r.back, u)?.cents).sort((a, b) => a! - b!)).toEqual([50, 200, 500]);
+    expect(r.code).toBe(0);
+    expect(flat(r.pdf?.texts[0])).toContain("pourjouer");
+  });
+  it("OH48 M12 — les cinq objets dans un fichier (S5) : relus à l'identique, chacun reconnu, PDF lisible", async () => {
+    const opts = { ...DEFAULT_MATHS, timesTable: { n: 7 }, fractions: { parts: 4, shape: "bar" as const, write: true }, baseTen: { block: "ten" as const }, money: { cents: 500 } };
+    const r = await mathsFile([
+      { kind: TIMES_TABLE, at: [200, 520] }, { kind: NUMBER_LINE, at: [1100, 150] }, { kind: FRACTIONS, at: [1100, 420] },
+      { kind: BASE_TEN, at: [700, 600] }, { kind: MONEY, at: [1300, 800] },
+    ], opts);
+    expect(r.same).toBe(true);
+    expect([TIMES_TABLE, NUMBER_LINE, FRACTIONS, BASE_TEN, MONEY].map((k) => k.find!(r.env).length)).toEqual([1, 1, 2, 1, 1]); // Fractions : 2, la barre et la dizaine (dix rectangles, aucun texte), que sa forme laisse lire aussi comme dix parts (DA-2)
+    expect(r.code).toBe(0);
+    expect(r.pdf?.pages).toBe(1);
+    const text = flat(r.pdf?.texts[0]);
+    for (const w of ["21", "0/4", "pourjouer"]) expect(text).toContain(w);
   });
 });

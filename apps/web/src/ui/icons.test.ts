@@ -65,7 +65,7 @@ const OH14_ICONS = ["flag", "shuffle", "move-diagonal-2"];
 /** OH15 : Tirage au sort (Lucide shuffle) ; « dices » vient d'ACTION_ICONS.dice. */
 const OH15_ICONS = ["shuffle"];
 const OH47_ICONS = ["pentagon", "grip-dots", "locate-fixed", "copy-check"];
-const OH48_ICONS = ["grid-3x3", "ruler-dimension-line", "chart-pie", "boxes"];
+const OH48_ICONS = ["grid-3x3", "ruler-dimension-line", "chart-pie", "boxes", "euro"];
 /** OG71 (D21) : outil Tracé sur grille (Lucide waypoints). */
 const OG71_ICONS = ["waypoints"];
 const OG34_ICONS = ["play", "pause", "repeat", "volume-2", "arrow-right-to-line", "arrow-left-to-line", "move-horizontal", "rotate-3d", "scan", "sun", "contrast", "rotate-ccw"];
@@ -108,6 +108,11 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
         expect(ICONS["boxes"]).toHaveLength(12);
         expect(NOTICE).toContain("`boxes`");
       });
+      it("OH48 : euro recopiée de Lucide (7981a0798a), nommée dans la notice ; Monnaie", () => {
+        expect(TOOL_ICONS["money" as keyof typeof TOOL_ICONS]).toBe("euro");
+        expect(ICONS["euro"]).toHaveLength(3);
+        expect(NOTICE).toContain("`euro`");
+      });
       it("OH48 : chart-pie recopiée de Lucide (7981a0798a), nommée dans la notice ; Fractions", () => {
     expect(TOOL_ICONS["fractions" as keyof typeof TOOL_ICONS]).toBe("chart-pie");
     expect(ICONS["chart-pie"]).toHaveLength(2);
@@ -122,7 +127,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   it("ICONS : 184 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe)", () => {
     const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(188);
+    expect(Object.keys(ICONS)).toHaveLength(189);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -198,7 +203,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual(Object.keys(TOOL_TABLE).sort());
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
-    expect(Object.keys(TOOL_ICONS)).toHaveLength(20);
+    expect(Object.keys(TOOL_ICONS)).toHaveLength(21);
     expect(Object.keys(ACTION_ICONS)).toHaveLength(60); // OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
   });
   it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {

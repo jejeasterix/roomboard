@@ -732,6 +732,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Droite graduée (OH48) : `ruler-dimension-line`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Fractions (OH48) : `chart-pie`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Blocs de base dix (OH48) : `boxes`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Monnaie (OH48) : `euro`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Mode de la page « Écran 4:3 » (OH72) : `monitor`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Le hasard (OH15) : `dices` (Dés), `shuffle` (Tirage au sort), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Rideau, projecteur et loupe (OH13) : `blinds` (Rideau), `flashlight` (Projecteur), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `zoom-in` (Loupe), du même commit, ses deux `line` écrites en `path` de même tracé.

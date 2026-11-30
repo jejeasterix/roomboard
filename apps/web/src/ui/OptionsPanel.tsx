@@ -32,6 +32,7 @@ import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
 import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
 import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
+import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
   DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
@@ -68,6 +69,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   numberLine: "Droite graduée",
   fractions: "Fractions",
   baseTen: "Bloc",
+  money: "Valeur",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",
@@ -615,6 +617,11 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       <RadioChoices keepFocus name="baseTenBlock" label={LABEL.baseTen} look="segment" options={BLOCK_CHOICES} valueAttr="data-option-value"
         value={maths().baseTen.block} choose={(v) => setMaths({ ...maths(), baseTen: { block: v } })} />
     ),
+    money: () => {
+      const i = (): number => moneyIndex(maths().money.cents);
+      return stepper("money.cents", "Valeur", () => MONEY_VALUES[i()]!.label, () => i() > 0, () => i() < MONEY_VALUES.length - 1,
+        (d) => setMaths({ ...maths(), money: { cents: MONEY_VALUES[i() + d]!.cents } }));
+    },
     polygonSides: () => (
       <div class="rb-polygon">
         <div class="rb-polygon-row">
