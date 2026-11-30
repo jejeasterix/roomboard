@@ -246,6 +246,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "grid-3x3": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M3 9h18" }], ["path", { d: "M3 15h18" }], ["path", { d: "M9 3v18" }], ["path", { d: "M15 3v18" }]],
   "ruler-dimension-line": [["path", { d: "M10 15v-3" }], ["path", { d: "M14 15v-3" }], ["path", { d: "M18 15v-3" }], ["path", { d: "M2 8V4" }], ["path", { d: "M22 6H2" }], ["path", { d: "M22 8V4" }], ["path", { d: "M6 15v-3" }], ["rect", { x: "2", y: "12", width: "20", height: "8", rx: "2" }]],
   "chart-pie": [["path", { d: "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" }], ["path", { d: "M21.21 15.89A10 10 0 1 1 8 2.83" }]],
+      "boxes": [["path", { d: "M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z" }], ["path", { d: "m7 16.5-4.74-2.85" }], ["path", { d: "m7 16.5 5-3" }], ["path", { d: "M7 16.5v5.17" }], ["path", { d: "M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z" }], ["path", { d: "m17 16.5-5-3" }], ["path", { d: "m17 16.5 4.74-2.85" }], ["path", { d: "M17 16.5v5.17" }], ["path", { d: "M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z" }], ["path", { d: "M12 8 7.26 5.15" }], ["path", { d: "m12 8 4.74-2.85" }], ["path", { d: "M12 13.5V8" }]],
+    
   // OH47 (#22, #27) : Lucide 7981a0798a, les `line` en `path`, le `rect` tel quel.
   "locate-fixed": [["path", { d: "M2 12h3" }], ["path", { d: "M19 12h3" }], ["path", { d: "M12 2v3" }], ["path", { d: "M12 19v3" }], ["circle", { cx: "12", cy: "12", r: "7" }], ["circle", { cx: "12", cy: "12", r: "3" }]],
   "copy-check": [["path", { d: "m12 15 2 2 4-4" }], ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" }], ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]],
@@ -288,6 +290,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   "times-table": "grid-3x3", // OH48 (#1)
   "number-line": "ruler-dimension-line", // OH48 (#1)
   fractions: "chart-pie", // OH48 (#1)
+  "base-ten": "boxes", // OH48 (#1)
 });
 
 /** Action → icône (§ 2 bis) ; l'icône d'état (`ItemState.icon`) passe avant (L1-3). */

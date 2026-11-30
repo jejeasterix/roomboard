@@ -203,6 +203,8 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "number-line-number", label: "Montrer un nombre", touch: "Outil Droite graduée : toucher un nombre masqué le montre, un nombre montré se cache", keys: "Sélection : Maj+F10, « Cacher » ou « Montrer »" },
   { id: "fractions", label: "Fractions", touch: "Onglet Maths, « Fractions » : nombre de parts, « Barre » ou « Disque », « Écrire la fraction », puis toucher la page", keys: "Entrée pose la fraction, sous la précédente ; − et + changent le nombre de parts" },
   { id: "fractions-color", label: "Colorier une part", touch: "Outil Fractions : toucher une part la colorie, encore : elle redevient blanche ; la fraction écrite suit", keys: "← → ↑ ↓ montrent puis déplacent le curseur de part ; Espace ou Entrée colorie ; Échap cache le curseur" },
+  { id: "base-ten", label: "Blocs de base dix", touch: "Onglet Maths, « Blocs de base dix » : « Unité », « Dizaine » ou « Centaine », puis toucher la page à chaque bloc", keys: "− et + changent le bloc ; Entrée pose au centre de la vue" },
+  { id: "base-ten-break", label: "Casser, Faire une dizaine", touch: "Sélection : une dizaine ou une centaine, « Casser » ; dix unités ou dix dizaines, « Faire une dizaine » ou « Faire une centaine »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

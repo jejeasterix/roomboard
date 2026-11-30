@@ -34,7 +34,7 @@ import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/ma
 import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
+  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
 } from "./tool-options";
 
 export interface OptionsPanelProps {
@@ -67,6 +67,7 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   timesTable: "Table",
   numberLine: "Droite graduée",
   fractions: "Fractions",
+  baseTen: "Bloc",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",
@@ -610,6 +611,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </div>
       );
     },
+    baseTen: () => (
+      <RadioChoices keepFocus name="baseTenBlock" label={LABEL.baseTen} look="segment" options={BLOCK_CHOICES} valueAttr="data-option-value"
+        value={maths().baseTen.block} choose={(v) => setMaths({ ...maths(), baseTen: { block: v } })} />
+    ),
     polygonSides: () => (
       <div class="rb-polygon">
         <div class="rb-polygon-row">

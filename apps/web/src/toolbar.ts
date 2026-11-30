@@ -122,6 +122,7 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   "times-table": { label: "Table de multiplication", choice: "times-table" },
   "number-line": { label: "Droite graduée", choice: "number-line" },
   fractions: { label: "Fractions", choice: "fractions" },
+  "base-ten": { label: "Blocs de base dix", choice: "base-ten" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */

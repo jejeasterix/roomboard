@@ -4,7 +4,8 @@ import { beforeAll, expect, it } from "vitest";
 import { main } from "./main";
 import { describeWasm, memoryIO, normalizeIds, pngBytes, readPdfBack, tmpDir, warmModules, WEB_SRC, type Json } from "./testing";
 import type { CoreDocument } from "../../web/src/core/api";
-import { type MathsKind, type MathsOpts, DEFAULT_MATHS } from "../../web/src/engine/maths/kind";
+import { type MathsKind, type MathsOpts, DEFAULT_MATHS, unitsOf } from "../../web/src/engine/maths/kind";
+import { BASE_TEN, blockKind } from "../../web/src/engine/maths/base-ten";
 import { FRACTIONS, PART_BLUE, readFractions } from "../../web/src/engine/maths/fractions";
 import { NUMBER_LINE, readNumberLines, valueAt } from "../../web/src/engine/maths/number-line";
 import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
@@ -145,5 +146,14 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(r.pdf?.pages).toBe(1);
     expect(flat(r.pdf?.texts[0])).toContain("0/4");
     expect(PART_BLUE).toBe("#4dabf7");
+  });
+  it("OH48 M10 — centaine, dizaine, unité : une étape chacune ; relues à l'identique ; reconnues (groupes imbriqués) ; PDF d'une page", async () => {
+    const at = (block: "unit" | "ten" | "hundred") => ({ ...BASE_TEN, build: (...a: Parameters<typeof BASE_TEN.build>) => BASE_TEN.build(a[0], a[1], a[2], { ...a[3], opts: { ...a[3].opts, baseTen: { block } } }, a[4]) });
+    const r = await mathsFile([{ kind: at("hundred"), at: [600, 540] }, { kind: at("ten"), at: [1200, 540] }, { kind: at("unit"), at: [1400, 300] }], DEFAULT_MATHS);
+    expect(r.changes.map((c) => c?.ids.length)).toEqual([100, 10, 1]);
+    expect(r.same).toBe(true);
+    expect(unitsOf(r.back, r.backPage).map((u) => blockKind(r.back, u)).sort()).toEqual(["hundred", "ten", "unit"]);
+    expect(r.code).toBe(0);
+    expect(r.pdf?.pages).toBe(1);
   });
 });
