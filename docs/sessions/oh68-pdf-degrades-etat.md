@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 6/18 (T12, T13 retirées) tâches terminées
+Avancement : 7/18 (T12, T13 retirées) tâches terminées
 Étage : 3 (vague 2) — depuis 2026-11-30 06:31
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -40,7 +40,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T4 | terminée | 3b5a8b0d | degrades.rs 10 tests ; core 788 ; clippy ; Wasm +3 688 o |
 | T5 | terminée (relue) | 714e60c4 | contrat OH68 13 tests rejoués ; wasm.sh rejoué MARGE 42 187 o |
 | T6 | terminée | 3ad7b752 | canvas2d + line-edit 189 tests rejoués |
-| T7 | à faire | — | — |
+| T7 | terminée (relue) | 6b3805d3 | formats gradient 4 tests + record-ctx 18 rejoués ; formats +2 052 o |
 | T8 | à faire | — | — |
 | T9 | à faire | — | — |
 | T10 | à faire | — | — |
@@ -61,6 +61,9 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 
 ## Constats d'architecture
 couplage · core · apps/web/src/core/gradient.ts:7 · `core/gradient.ts` importe `rgbOf`/`hexOf` de `platform/board-list.ts` (seul import core → platform ; sans cycle à l'exécution, board-list n'importe que des types de core)
+
+## Mineurs de relecture (non corrigés)
+- T7 : matrice de dégradé non bornée (`gradient.ts:20`) : un fichier forgé à 1e39 fait échouer l'export entier (trou partagé avec la matrice d'une forme, pas une régression) ; opacité des arrêts sans test Rust ; offsets du flux non validés (`pdf.rs:309-317`, inatteignable).
 
 ## Hypothèses à revoir
 - Coupe 2 de D34 appliquée par l'orchestrateur (marge 42 187 o après T5, T12 demandait 3 000 o, arrêt sous 40 960 o) : détourage appliqué aux pixels de l'image côté TS (T15, alpha 0 hors contour) ; « détourage enregistré dans le cœur » en reste. Réversible : un module Wasm plus léger ou un plafond relevé par Jérôme rouvrirait T12.
