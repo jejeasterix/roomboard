@@ -106,6 +106,6 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
   it("OH45 (#25) : l'App rend le dernier onglet de la séance : ouverture sur Maths", () => {
     const { tabs, tiles } = setupTabs("maths");
     expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(tiles()).toHaveLength(5);
+    expect(tiles()).toHaveLength(7);
   });
 });
