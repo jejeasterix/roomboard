@@ -33,7 +33,7 @@ describe("lignesVersCommandes (D6)", () => {
   it("une image tournée : le coin passe par la matrice, le texte reste horizontal (taille et largeur en longueurs monde)", () => {
     const m: Matrix = [0, 1, -1, 0, 500, 0]; // quart de tour : (lx, ly) -> (-ly + 500, lx)
     const [c] = lignesVersCommandes([{ texte: "Bonjour", x: 10, y: 20, w: 100, h: 30, confiance: 90 }], { ...base, matrix: m, largeurLue: 200, hauteurLue: 100, displayW: 200, displayH: 100 });
-    expect(c!.x).toBeCloseTo(480, 6);
+    expect(c!.x).toBeCloseTo(450, 6); // coin minimal de la boîte monde de la ligne (de 450 à 480), pas l'image du coin haut-gauche
     expect(c!.y).toBeCloseTo(10, 6);
     expect(c!.boxWidth).toBeCloseTo(110, 6);
     expect(c!.size).toBeCloseTo(24, 6);
@@ -58,5 +58,14 @@ describe("messages et langues (D10, D15)", () => {
   it("deux langues, français par défaut", () => {
     expect(LANGUES.map((l) => l.code)).toEqual(["fra", "eng"]);
     expect(LANGUE_PAR_DEFAUT).toBe("fra");
+  });
+});
+
+describe("lignesVersCommandes : coin minimal de la boîte monde (OI77, relecture 3)", () => {
+  it("image retournée : le bloc se pose à gauche de la boîte monde de la ligne", () => {
+    const m: Matrix = [-1, 0, 0, 1, 500, 0];
+    const [c] = lignesVersCommandes([{ texte: "Bonjour", x: 10, y: 20, w: 100, h: 30, confiance: 90 }], { ...base, matrix: m, largeurLue: 200, hauteurLue: 100, displayW: 200, displayH: 100 });
+    expect(c!.x).toBeCloseTo(390, 6);
+    expect(c!.y).toBeCloseTo(20, 6);
   });
 });
