@@ -6,7 +6,9 @@
 // prend un autre PDF de présentation (par exemple diapos.pptx converti par LibreOffice).
 // 1. Diapositive importée « telle quelle » : la miniature de la barre Pages montre la page (du bleu), pas une page vide.
 // 2. La même importée « modifiable » : des éléments ; au doigt, toucher le titre le sélectionne, le glisser le déplace ;
-//    au clavier, la flèche droite le déplace encore ; la miniature montre la page.
+//    au clavier, la flèche droite le déplace encore ; la miniature montre la page. Contrôle de non-régression : un PDF
+//    déposé était déjà modifiable ; le passage d'un .pptx converti par la coque est prouvé par open-export.test.ts,
+//    workspace.test.ts et office.test.ts (LibreOffice réel).
 // 3. PNG transparent déposé sur la page bleue : du bleu à l'écran dans sa moitié transparente.
 // 4. Export PDF : la page sort peinte de sa couleur (rectangle plein bleu sous la superposition).
 // `--captures <dossier>` : captures 2x (miniature, diapositive modifiable, PNG transparent) ; `--constat` : écarts notés

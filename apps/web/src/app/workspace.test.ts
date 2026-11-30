@@ -1117,13 +1117,14 @@ describe("espace de travail : PDF (C12)", () => {
   const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   function fakePdf(o: { pages?: number; encrypted?: boolean; fail?: string; size?: (i: number) => { w: number; h: number } } = {}) {
     const destroy = vi.fn();
+    const releasePage = vi.fn((_i: number) => undefined);
     const pageSize = vi.fn(async (i: number) => (o.size ?? (() => ({ w: 612, h: 792 })))(i));
     const open = vi.fn(async (_b: Blob): Promise<PdfFile> => {
       if (o.encrypted === true) throw new PdfEncryptedError();
       if (o.fail !== undefined) throw new Error(o.fail);
-      return { pageCount: o.pages ?? 3, pageSize, renderTile: async () => ({}) as TileBitmap, destroy };
+      return { pageCount: o.pages ?? 3, pageSize, renderTile: async () => ({}) as TileBitmap, destroy, releasePage };
     });
-    return { engine: { open } satisfies PdfEngine, open, destroy, pageSize };
+    return { engine: { open } satisfies PdfEngine, open, destroy, pageSize, releasePage };
   }
   const drop = (name: string, bytes: Uint8Array<ArrayBuffer> = PDF_HEAD, size = bytes.byteLength): DroppedFile => ({
     name, size, mime: "", head: async (n: number) => bytes.slice(0, n), blob: async () => new Blob([bytes]),
@@ -1158,10 +1159,34 @@ describe("espace de travail : PDF (C12)", () => {
     expect(pdf.open.mock.calls.length).toBe(opened + 1);
     await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
     expect(pdf.open.mock.calls.length).toBe(opened + 1); // PDF gardé ouvert pour les miniatures suivantes de l'onglet
+    expect(pdf.releasePage.mock.calls).toEqual([[0], [0]]); // page nettoyée après chaque miniature (mémoire bornée)
     const destroyed = pdf.destroy.mock.calls.length;
     expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
     await Promise.resolve();
     expect(pdf.destroy.mock.calls.length).toBe(destroyed + 1);
+  });
+  it("OI75 : onglet fermé pendant le décodage d'une miniature : aucun PDF ouvert pour elle", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    let decoded: () => void = () => undefined;
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const thumbnail = {
+      canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }),
+      painter: () => ({ paintContent() {} }),
+      decode: () => new Promise<never>((ok) => (decoded = () => ok({ width: 1, height: 1, close() {} } as never))),
+    };
+    const ws = await setupWorkspace({ pdf: pdf.engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const p = tab.board.doc.pageIds()[0]!;
+    const id = await tab.assets.put(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
+    tab.board.doc.apply({ type: "AddImage", page: p, asset: { id, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    const opened = pdf.open.mock.calls.length;
+    const thumb = ws.pageThumb(tab, p, 120);
+    await vi.waitFor(() => expect(typeof decoded).toBe("function"));
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    decoded();
+    await thumb;
+    expect(pdf.open.mock.calls.length).toBe(opened);
   });
   it("S1 : PDF déposé : nouvel onglet « Cours.roomboard », une page par page, fonds pdf-page, asset dans le magasin, non modifié, rien à annuler ; PdfFile détruit", async () => {
     const pdf = fakePdf({ size: (i) => (i === 1 ? { w: 792, h: 612 } : { w: 612, h: 792 }) });

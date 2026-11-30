@@ -134,16 +134,26 @@ interface Snapshot {
   readonly frame: PageRect | null;
   /** Rectangle du fond, quel qu'en soit le genre ; null sans fond. */
   readonly backdrop: Bounds | null;
-  /** OI75 : couleur de la page en composantes 0..1, peinte sous une page neuve ; null : blanche ou illisible. */
-  readonly color: readonly [number, number, number] | null;
+  /** OI75 : couleur de la page peinte sous une page neuve ; null : blanche, transparente ou illisible. */
+  readonly color: PageColor | null;
 }
 
-/** OI75 : `#rrggbb` → composantes 0..1 ; blanc, absent ou autre écriture : null (la page neuve reste celle d'avant). */
-export function pageColorOf(background: string | undefined): readonly [number, number, number] | null {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(background ?? "");
-  if (m === null) return null;
-  const c = [m[1], m[2], m[3]].map((h) => parseInt(h ?? "ff", 16)) as [number, number, number];
-  return c.every((v) => v === 255) ? null : [c[0] / 255, c[1] / 255, c[2] / 255];
+/** OI75 : couleur de page en composantes 0..1 et son opacité (0..1). */
+export interface PageColor {
+  readonly rgb: readonly [number, number, number];
+  readonly opacity: number;
+}
+
+/** OI75 : `#rgb`, `#rrggbb` ou `#rrggbbaa` → composantes 0..1 ; blanc opaque, transparent, absent ou autre écriture (nom
+ *  CSS) : null (la page neuve reste celle d'avant). */
+export function pageColorOf(background: string | undefined): PageColor | null {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(background ?? "")?.[1];
+  if (hex === undefined) return null;
+  const full = hex.length === 3 ? [...hex].map((d) => d + d).join("") : hex;
+  const v = [0, 2, 4, 6].map((i) => parseInt(full.slice(i, i + 2) || "ff", 16) / 255);
+  const [r = 1, g = 1, b = 1, a = 1] = v;
+  if (a === 0 || (r === 1 && g === 1 && b === 1)) return null;
+  return { rgb: [r, g, b], opacity: a };
 }
 
 const union = (a: Bounds | null, b: Bounds | null): Bounds | null =>
@@ -280,7 +290,7 @@ export async function exportPdf(doc: ExportSource, assets: Pick<AssetStore, "get
       const h = ((rect.y1 - rect.y0) * NEW_PAGE_WIDTH) / (rect.x1 - rect.x0);
       page = out.addPage([NEW_PAGE_WIDTH, h]);
       // OI75 : couleur de la page sous la superposition, comme à l'écran : une image transparente la laisse voir.
-      if (p.color !== null) page.drawRectangle({ x: 0, y: 0, width: NEW_PAGE_WIDTH, height: h, color: lib.rgb(...p.color) });
+      if (p.color !== null) page.drawRectangle({ x: 0, y: 0, width: NEW_PAGE_WIDTH, height: h, color: lib.rgb(...p.color.rgb), ...(p.color.opacity < 1 ? { opacity: p.color.opacity } : {}) });
     }
     annotated ||= kept;
     cut ||= kept && p.bounds !== null && outside(p.bounds, rect);

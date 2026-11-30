@@ -375,6 +375,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (pdf === undefined) return undefined;
     return {
       async page(asset, index, scale, w, h) {
+        // Onglet fermé pendant l'attente d'avant (décodage des images) : rien n'est rouvert, rien ne fuit.
+        if (released.has(tab)) return null;
         let files = thumbPdfs.get(tab);
         if (files === undefined) thumbPdfs.set(tab, (files = new Map()));
         let file = files.get(asset);
@@ -385,7 +387,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           files.set(asset, file);
         }
         const f = await file;
-        return f === null || released.has(tab) ? null : f.renderTile(index, scale, { x: 0, y: 0, w, h }, new AbortController().signal);
+        if (f === null || released.has(tab)) return null;
+        try {
+          return await f.renderTile(index, scale, { x: 0, y: 0, w, h }, new AbortController().signal);
+        } finally {
+          f.releasePage?.(index); // mémoire bornée : pdf.js garderait chaque page rendue jusqu'à la fermeture de l'onglet
+        }
       },
     };
   };

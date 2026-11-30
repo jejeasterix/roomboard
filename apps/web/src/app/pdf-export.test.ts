@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Bounds, CurtainView, SpotlightView } from "../core/api";
 import {
   exportPdf,
+  pageColorOf,
   PDF_RASTER_MESSAGE,
   placement,
   viewBox,
@@ -228,6 +229,13 @@ describe("export PDF annoté (PF20, PF21)", () => {
     // avant l'image de la superposition.
     expect(ops[0]).toMatch(/0\.11\d* 0\.30\d* 0\.84\d* rg[\s\S]*0 0 m\n0 473\.625 l\n842 473\.625 l\n842 0 l\nh\nf\n[\s\S]*Do/);
     for (const k of [1, 2, 3]) expect(ops[k], `page ${k}`).not.toMatch(/\nh\nf\n/); // aucun rectangle plein
+  });
+
+  it("OI75 : pageColorOf : #rgb, #rrggbb, #rrggbbaa ; blanc, transparent, nom CSS, absent : null", () => {
+    expect(pageColorOf("#1d4ed8")).toEqual({ rgb: [0x1d / 255, 0x4e / 255, 0xd8 / 255], opacity: 1 });
+    expect(pageColorOf("#00F")).toEqual({ rgb: [0, 0, 1], opacity: 1 });
+    expect(pageColorOf("#ff000080")).toEqual({ rgb: [1, 0, 0], opacity: 0x80 / 255 });
+    for (const c of ["#ffffff", "#FFF", "#ffffffff", "#12345600", "navy", "", undefined]) expect(pageColorOf(c), String(c)).toBeNull();
   });
 
   it("contenu sous la page PDF : cut ; contenu dans la page : pas cut (PF20, Review Focus 4)", async () => {
