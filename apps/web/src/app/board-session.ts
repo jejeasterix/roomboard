@@ -898,6 +898,7 @@ async function buildBoardSession(
     selection: () => engine.state().selection,
     replace: (id, c, trust) => replaceWeb(webPlace, id, c, trust),
     open: (url) => shared.openLink?.(url),
+    deselect: () => engine.select([]),
     select: (id) => engine.select([id]),
     menu: (id, at) => (shared.onWebMenu === undefined ? engine.select([id]) : shared.onWebMenu(id, at)),
     edit: (id) => shared.onWebEdit?.(id),

@@ -329,7 +329,7 @@ async function s1(browser, base) {
     check((await attrOf(k.page, "data-selection")) !== "0", "S1 clavier : Entrée sélectionne la page");
     const kb = (await frameInfo(k.page)).rect;
     for (let i = 0; i < 3; i++) await k.page.keyboard.press("ArrowRight");
-    await k.page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 3; i++) await k.page.keyboard.press("ArrowDown");
     await frames(k.page);
     ki = await frameInfo(k.page);
     check(ki.rect.x > kb.x + 1 && ki.rect.y > kb.y + 1, `S1 clavier : flèches, page déplacée de (${ki.rect.x - kb.x}, ${ki.rect.y - kb.y})`);
