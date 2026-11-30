@@ -69,6 +69,8 @@ import { dropTarget, layerRows } from "../app/layer-list";
 import { SideBar, type LayersPort, type PagesPort } from "./SideBar";
 import { createPageThumbs, type PageThumbs } from "./page-thumbs";
 import { PdfImportDialog } from "./PdfImportDialog";
+import { TextOfferDialog } from "./TextOfferDialog";
+import type { TextOffer } from "../app/text-offer";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
@@ -127,6 +129,8 @@ export interface AppProps {
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
   /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
   readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
+  /** OI77 (D12) : proposition « Reconnaître le texte ? » d'un document scanné ; la boîte est montée tant qu'elle est ouverte ; absent : jamais. */
+  readonly textOffer?: Pick<TextOffer, "open" | "close">;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -1327,6 +1331,13 @@ export function App(props: AppProps): JSX.Element {
             />
           </div>
         )}
+      </Show>
+      <Show when={props.textOffer?.open() === true}>
+        <TextOfferDialog
+          yes={() => { props.textOffer?.close(); recognizeText(); }}
+          no={() => props.textOffer?.close()}
+          never={() => { props.textOffer?.close(); optionSettings.setProposeText(false); }}
+        />
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
         {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}

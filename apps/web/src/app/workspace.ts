@@ -49,14 +49,14 @@ import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
 import type { SelectionAction } from "./toolbar-host";
 import type { BoardFile } from "./board-convert";
 import { writePdfFile } from "./pdf-convert";
-import type { EditablePdfDeps } from "./pdf-editable";
+import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
 import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
 import { prudentFontAvailable } from "./word-fonts";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, OFFICE_SCAN_MESSAGE, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
 export { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage } from "./pdf-convert";
@@ -134,6 +134,9 @@ export interface WorkspaceDeps {
   /** OG99 (D21) : mode d'import d'un PDF déposé, importé ou passé au lancement (boîte « Comment importer ce PDF ? ») ;
    *  OH69 (D6) : aussi d'un document Word converti, `word` vrai (boîte « Comment importer ce document ? »).
    *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
+  /** OI77 (D12) : proposition de reconnaître le texte d'un document scanné. `enabled` : réglage d'appareil ; vrai, la
+   *  proposition remplace l'avis du scan et `show` la montre une fois l'onglet ouvert. Absent (tests, CLI) : l'avis seul. */
+  readonly textOffer?: { enabled(): boolean; show(): void };
   askPdfMode?(name: string, word?: boolean): Promise<PdfImportMode | null>;
   /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
    *  mode modifiable ; absent : mode page, aucune question. */
@@ -646,8 +649,15 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
       const toast = deps.toast;
-      for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
-      return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
+      // OI77 (D12) : sur la voie scanné, la proposition remplace l'avis quand le réglage est vrai.
+      const offer = deps.textOffer !== undefined && deps.textOffer.enabled() && opened.notices.some((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      for (const n of opened.notices) {
+        if (offer && (n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE)) continue;
+        if (toast === undefined) await say(n); else toast(n);
+      }
+      const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
+      if (added && offer) deps.textOffer?.show();
+      return added;
     },
     pdfPageBitmap: async (tab, asset, index, scale, w, h) => (await thumbPdfPages(tab)?.page(asset, index, scale, w, h)) ?? null,
     async exportPdf() {

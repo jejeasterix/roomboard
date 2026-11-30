@@ -748,6 +748,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-pdf-cancel:hover { background: var(--rf-gray-50); }
 .rb-pdf-import { border: 0; background: var(--rf-violet-600); font-weight: 600; color: var(--rf-white); }
 .rb-pdf-import:hover { background: var(--rf-violet-700); }
+.rb-offer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--rf-space-sm); }
+.rb-offer-actions button { box-sizing: border-box; min-inline-size: 96px; min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-md); border-radius: var(--rf-radius-lg); font: inherit; font-size: 15px; cursor: pointer; }
 .rb-pdf-dialog button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 @media (max-width: 560px) { .rb-pdf-dialog .rb-radios[data-look="card"] { grid-template-columns: 1fr; } }
 /* OH12 : outils de classe et Présenter. Planche : îlot blanc rayon 12, filet de la charte, ombre modale, vignettes 120 × 120. */
