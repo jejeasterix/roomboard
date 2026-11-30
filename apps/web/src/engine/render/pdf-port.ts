@@ -20,6 +20,8 @@ export interface PdfFile {
   /** Tuile `tile` de la page `index` rendue à `scale` pixels par point ; rejet si `signal` est annulé. `filter` (OH68,
    *  D18) : seules les opérations qu'il garde sont exécutées, fond transparent. */
   renderTile(index: number, scale: number, tile: TileRect, signal: AbortSignal, filter?: PdfOpsFilter): Promise<TileBitmap>;
+  /** OI75 : page rendue une fois (miniature) : ses opérations et images décodées sont libérées, la page est oubliée. */
+  releasePage?(index: number): void;
   destroy(): void;
 }
 export interface PdfEngine {
