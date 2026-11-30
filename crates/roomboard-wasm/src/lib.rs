@@ -15,6 +15,7 @@ use roomboard_core::element::{
 };
 use roomboard_core::fill::FillTarget;
 use roomboard_core::format::{self, FormatError, Parts, SaveMeta};
+use roomboard_core::gradient::gradient_from_parts;
 use roomboard_core::grid::{GridInput, GridLevelView, GridLines};
 use roomboard_core::image::{ImageParamsInput, TransparentInput};
 use roomboard_core::ink::builder::StrokeBuilder as CoreBuilder;
@@ -1710,6 +1711,9 @@ impl Document {
         space_before: Option<f64>,
         space_after_set: bool,
         space_after: Option<f64>,
+        gradient_set: bool,
+        gradient_nums: Vec<f64>,
+        gradient_colors: Vec<String>,
     ) -> Result<JsValue, JsError> {
         let patch = StylePatch {
             color,
@@ -1731,7 +1735,12 @@ impl Document {
             line_height: line_height_set.then_some(line_height),
             space_before: space_before_set.then_some(space_before),
             space_after: space_after_set.then_some(space_after),
-            gradient: None,
+            // OH68 (D6) : vide retire ; forme fausse : tableau vide, refusé par `StylePatch::validate` (« style invalide »).
+            gradient: gradient_set.then(|| {
+                (!gradient_nums.is_empty()).then(|| {
+                    gradient_from_parts(&gradient_nums, &gradient_colors).unwrap_or_default()
+                })
+            }),
         };
         change_js(self.set_style_inner(ids, patch))
     }

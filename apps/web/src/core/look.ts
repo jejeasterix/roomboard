@@ -1,4 +1,5 @@
 // OG11 (déc. 24) : aspect facultatif d'un élément, noms d'Excalidraw (MIT) ; absent = neutre.
+import type { GradientRaw } from "./api";
 export type StrokeKind = "solid" | "dashed" | "dotted";
 export type Roughness = 0 | 1 | 2;
 export type Roundness = "sharp" | "round";
@@ -60,6 +61,8 @@ export interface LookPatch {
   /** OG23 (T10) : `true` pose « Glisser une copie », `false` le retire ; traits, formes, textes, images. */
   readonly dragCopy?: boolean;
   readonly elbowed?: boolean | null;
+  /** OH68 (D6) : formes remplissables ; `gradient` du patch l'emporte, `fill` sans `gradient` le retire, null le retire. */
+  readonly gradient?: GradientRaw | null;
 }
 /** Traits non pleins (le plein est le neutre : absent de `Look`). */
 export const STROKE_STYLES: readonly string[] = ["dashed", "dotted"];

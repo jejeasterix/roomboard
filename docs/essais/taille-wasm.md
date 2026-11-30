@@ -425,3 +425,11 @@ parité avec `str::parse` testée) ; `powf` reste (2 Ko).
 | Principal | 1 504 637 | 1 536 373 | 1 518 204 | 1 572 864 | 54 660 |
 
 Aucun plafond ne bouge ; la marge du module principal (54 660 o) dépasse les 40 960 o exigés.
+
+## OH68
+
+Mesure `~/.cache/tmp/oh68-mesure/wasm.sh` (module principal après `wasm-opt -Oz`, plafond 1 572 864 o). Référence : `main`
+7e8fd6c8 = 1 525 739 o (marge 47 125) ; après T4 (3b5a8b0d) = 1 529 427 o (marge 43 437).
+
+- T5 : 1 530 677 o (marge 42 187) ; hausse de T5 : 1 250 o (pont `set_style` : trois paramètres de fin, forme fausse rendue par
+  un tableau vide que `StylePatch::validate` refuse, aucun chemin d'erreur neuf).

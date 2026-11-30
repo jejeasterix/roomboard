@@ -6599,10 +6599,35 @@ describe.each(factories)("contrat OH68 dégradé : $name", ({ f }) => {
     expect(gradientOf(d, r)).toBeUndefined();
     expect(shapeOf(d, r).fill).toBe("#800080");
     unchanged(d, () => expect(restyle(d, r, { gradient: null }).ids).toEqual([]));
-    const t = d.apply({ type: "SetText", page: first(d), x: 500, y: 500, content: "Bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
+    const t = d.apply({ type: "SetText", page: first(d), id: null, x: 500, y: 500, content: "Bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
     const line = add(d, "line");
     for (const id of [t, line]) unchanged(d, () => expect(restyle(d, id, { gradient: OH68_G }).ids, id).toEqual([]));
     expect(gradientOf(d, line)).toBeUndefined();
     d.free();
+  });
+});
+
+// OH68 (T5, U3) : miroir de `unreadable_gradient_reads_absent_and_is_kept` (cœur, T4) ; le fichier de la fausse liaison
+// est du JSON, le vrai module le couvre dans `crates/roomboard-core/tests/degrades.rs`.
+describe("contrat OH68 dégradé illisible : fausse liaison", () => {
+  it("OH68 dégradé illisible : lu absent, gardé à l'enregistrement ; fill seul le retire, une étape", () => {
+    const d = fakeCore.blank();
+    const pen = { color: "#1e40af", width: 4 };
+    const r = d.apply({ type: "AddShape", page: first(d), shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: pen, fill: "#800080" }).ids[0] ?? "";
+    d.apply({ type: "SetStyle", ids: [r], patch: { gradient: OH68_G } });
+    const text = new TextDecoder().decode(d.save(now, "0.1.0"));
+    const bad = text.replace(/"gradient":\[[^\]]*\]/, '"gradient":"x"');
+    expect(bad).not.toBe(text);
+    const e = fakeCore.load(new TextEncoder().encode(bad));
+    const gradientOf = (x: CoreDocument): unknown => (x.element(r) as ShapeElement | null)?.shape.gradient;
+    expect(gradientOf(e)).toBeUndefined();
+    expect(new TextDecoder().decode(e.save(now, "0.1.0"))).toContain('"gradient":"x"');
+    unchanged(e, () => expect(e.apply({ type: "SetStyle", ids: [r], patch: { color: "#1e40af", width: 4, opacity: 100 } }).ids).toEqual([]));
+    expect(e.apply({ type: "SetStyle", ids: [r], patch: { fill: "#800080" } }).ids).toEqual([r]);
+    expect(new TextDecoder().decode(e.save(now, "0.1.0"))).not.toContain('"gradient"');
+    e.undo();
+    expect(new TextDecoder().decode(e.save(now, "0.1.0"))).toContain('"gradient":"x"');
+    d.free();
+    e.free();
   });
 });

@@ -31,13 +31,14 @@ import type {
   TextSpan,
 } from "./api";
 import type { BindHit, BorderStyle, ImportedCellLook, LineBinding } from "./api";
-import type { NameList } from "./api";
+import type { GradientRaw, NameList } from "./api";
 import { isCellLookShape, LOOK_FLAGS, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
 import { toLook, type Look } from "./look";
 import { isAssetId } from "./asset-store";
 import { cleanPatch } from "./rich-text";
 import type * as Wasm from "../wasm/roomboard_wasm";
 import { isShapeKind } from "./shapes";
+import { gradientParts } from "./gradient";
 
 export type WasmModule = Pick<typeof Wasm, "Document" | "StrokeBuilder" | "version">;
 
@@ -257,9 +258,12 @@ export function toElementView(v: unknown): ElementView | null {
       const start = bindingOf(s["start"]);
       const end = bindingOf(s["end"]);
       if (s["label"] !== undefined && typeof s["label"] !== "string") throw new Error(ELEMENT);
+      // OH68 (D3) : tableau à plat de nombres et de chaînes, déjà contrôlé par le cœur ; autre forme : dérive.
+      const gradient = s["gradient"];
+      if (gradient !== undefined && !(Array.isArray(gradient) && gradient.every((x) => typeof x === "number" || typeof x === "string"))) throw new Error(ELEMENT);
       return { ...base, kind, style, shape: { shape, w, h, fill: typeof fill === "string" ? fill : null,
         ...(Array.isArray(points) && points.length > 0 ? { points: points as number[] } : {}), ...(s["polygon"] === true ? { polygon: true as const } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}),
-        ...(typeof s["label"] === "string" && s["label"] !== "" ? { label: s["label"] } : {}) } };
+        ...(typeof s["label"] === "string" && s["label"] !== "" ? { label: s["label"] } : {}), ...(Array.isArray(gradient) ? { gradient: gradient as GradientRaw } : {}) } };
     }
     case "text": {
       const style = toStyle(v["style"]);
@@ -668,6 +672,8 @@ class WasmCoreDocument implements CoreDocument {
         // lecture, comme `validStyle` du faux cœur.
         const drag: unknown = p.dragCopy;
         const badDrag = drag !== undefined && typeof drag !== "boolean";
+        // OH68 (D6) : vide retire ; un tableau illisible part en `[NaN]`, que le pont refuse.
+        const g = p.gradient == null ? null : gradientParts(p.gradient);
         return toChange(this.d.set_style(
           [...cmd.ids], p.color ?? undefined, num(p.width), "fill" in p, p.fill ?? undefined, "strokeStyle" in p, p.strokeStyle ?? undefined,
           badDrag ? 3 : num(p.roughness), "roundness" in p, p.roundness ?? undefined, num(p.opacity),
@@ -681,6 +687,7 @@ class WasmCoreDocument implements CoreDocument {
           "elbowed" in p, p.elbowed ?? undefined,
           // OG91 (D10) : paires `*_set`, valeur ; non nombre : NaN, refusé par `StylePatch::validate`.
           "lineHeight" in p, num(p.lineHeight), "spaceBefore" in p, num(p.spaceBefore), "spaceAfter" in p, num(p.spaceAfter),
+          "gradient" in p, g?.nums ?? new Float64Array(0), g?.colors ?? [],
         ));
       }
       case "Transform":

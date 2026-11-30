@@ -66,6 +66,7 @@ import type {
   Matrix,
   PageView,
   PdfPageSize,
+  GradientRaw,
   ShapeData,
   StrokeBuilderApi,
   StrokeStyle,
@@ -128,6 +129,7 @@ import { cleanPatch, editSpans, formatSpans, lookTextAttrs, normalSpans, plainSp
 import { applyMatrix, boxPolygon, composeMatrix, isClosedShape, isIdentity, isSegment, normalizeShape, shapePolygon, translateMatrix as translate } from "./shapes";
 import { ANCHOR_RATIOS, anchorPoint, BIND_RATIO_MAX, bindGap, invertMatrix, lineGeomOf, linePath, MAX_INNER_POINTS, type BindBox, type Outline } from "./shapes";
 import { displaySize, geometryOf, normalizeParams, paramsOf, readParams, sameParams } from "./image-params";
+import { validGradient } from "./gradient";
 
 /** C4a : intérieur remplissable (pot, `SetStyle.fill`), miroir de `ShapeFields::fillable` : toute forme sauf un segment,
  *  et la ligne fermée. */
@@ -169,6 +171,8 @@ interface FakeElement {
   readonly image?: ImageData;
   /** OE43 : champs d'image présents dans le fichier mais lus absents (illisibles ou neutres), gardés bruts comme le cœur. */
   readonly imageRaw?: Readonly<Record<string, unknown>>;
+  /** OH68 (D5, U3) : clé `gradient` présente mais illisible (ou sur une forme non remplissable), gardée brute comme le cœur. */
+  readonly gradientRaw?: unknown;
   /** C14 : média lisible ; un média mal formé est un `unknown` (sourceKind "media"), comme un tableau. */
   readonly media?: MediaData;
   /** C15 : objet 3D lisible ; un objet 3D mal formé est un `unknown` (sourceKind "model3d"), comme un média. */
@@ -315,6 +319,8 @@ function validStyle(p: LookPatch): number | undefined {
   const drag: unknown = p.dragCopy;
   if (drag !== undefined && typeof drag !== "boolean") badStyle();
   if ("elbowed" in p && !absent(p.elbowed) && typeof p.elbowed !== "boolean") badStyle();
+  // OH68 (`valid_gradient`) : tableau positionnel contrôlé ; null retire.
+  if ("gradient" in p && !absent(p.gradient) && !validGradient(p.gradient)) badStyle();
   // OG91 (`out_of_range`) : interligne dans [0,5 ; 4], espaces dans [0 ; 10], finis.
   rangeArg(p.lineHeight, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX);
   rangeArg(p.spaceBefore, 0, SPACE_MAX);
@@ -358,6 +364,20 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
     const f = p.fill ?? null;
     if (shape.fill !== f) {
       shape = { ...shape, fill: f };
+      changed = true;
+    }
+  }
+  // OH68 (D6, `style.rs` : `match (&p.gradient, &p.fill)`) : `fill` touche deux clés dans la même étape ; `gradient` du
+  // patch l'emporte, `fill` sans `gradient` retire le dégradé (même illisible), même dégradé : aucune écriture.
+  let dropRaw = false;
+  if (shape && fillable && ("gradient" in p || "fill" in p)) {
+    const want = "gradient" in p ? (p.gradient ?? undefined) : undefined;
+    const had = shape.gradient !== undefined || e.gradientRaw !== undefined;
+    const same = want !== undefined && shape.gradient !== undefined && JSON.stringify(want) === JSON.stringify(shape.gradient);
+    if (!same && (want !== undefined || had)) {
+      const { gradient: _g, ...bare } = shape;
+      shape = want === undefined ? bare : { ...bare, gradient: [...want] };
+      dropRaw = true;
       changed = true;
     }
   }
@@ -413,8 +433,8 @@ function restyled(e: FakeElement, p: LookPatch, opacity: number | undefined): Fa
   // OG23 (T10, `writes_for`) : tout objet sauf le remplissage de zone (`fill`) ; seul `true` s'écrit.
   if (p.dragCopy !== undefined && kind !== "fill") put("dragCopy", p.dragCopy ? true : undefined);
   if (!changed) return null;
-  const { look: _old, ...rest } = e;
-  return { ...rest, style, ...(shape ? { shape } : {}), ...(Object.keys(look).length > 0 ? { look } : {}) };
+  const { look: _old, gradientRaw, ...rest } = e;
+  return { ...rest, style, ...(shape ? { shape } : {}), ...(Object.keys(look).length > 0 ? { look } : {}), ...(dropRaw || gradientRaw === undefined ? {} : { gradientRaw }) };
 }
 
 /** Miroir de `element.rs` : hauteurs Portrait (largeur gardée, 9:16) et 4:3 (OH72), seule valeur de `mode` écrite. */
@@ -1577,7 +1597,10 @@ class FakeDocument implements CoreDocument {
 
   /** OG12 (DA-2) : liaison vers un objet absent de la page de la ligne (C1) lue libre, sans écriture ; lot 2a (Review
    *  Focus 1, n° 9) : de même vers un objet présent devenu non accrochable (forme convertie en ligne fermée). */
-  private shapeView(s: ShapeData, page: FakePage): ShapeData {
+  private shapeView(shape: ShapeData, page: FakePage): ShapeData {
+    // OH68 (`document.rs` : `if s.fillable() { read_gradient }`) : forme non remplissable, dégradé lu absent.
+    const { gradient: _g, ...bare } = shape;
+    const s = shape.gradient === undefined || isFillableShape(shape) ? shape : bare;
     const gone = (b: LineBinding | undefined): boolean => {
       if (b === undefined) return false;
       const t = page.elements.find((x) => x.id === b.id);
@@ -2828,8 +2851,15 @@ class FakeDocument implements CoreDocument {
           if (color === null || e.style.color === color) return this.unchanged();
           return write((old) => ({ ...old, style: { ...old.style, color } }));
         }
-        if (shape === undefined || shape.fill === color) return this.unchanged();
-        return write((old) => (old.shape ? { ...old, shape: { ...old.shape, fill: color } } : old));
+        // OH68 (D6 règle 3, `fill.rs` : `had`) : le pot retire le dégradé avec l'intérieur, une étape même à couleur égale.
+        const had = shape?.gradient !== undefined || e.gradientRaw !== undefined;
+        if (shape === undefined || (shape.fill === color && !had)) return this.unchanged();
+        return write((old) => {
+          if (!old.shape) return old;
+          const { gradient: _g, ...bare } = old.shape;
+          const { gradientRaw: _r, ...rest } = old;
+          return { ...rest, shape: { ...bare, fill: color } };
+        });
       }
       case "SetImageParams": {
         // Ordre du cœur (`image.rs`) : élément, image lisible, réglages (I5), matrice ; même état et même matrice : aucune étape.
@@ -3255,7 +3285,8 @@ function savedElement(e: FakeElement): SavedElement {
     transform: [...e.transform],
     style: e.style,
     ...(e.local ? { local: Array.from(e.local) } : {}),
-    ...(e.shape ? { shape: e.shape } : {}),
+    // OH68 : un dégradé illisible repart tel quel.
+    ...(e.shape ? { shape: e.gradientRaw === undefined ? e.shape : { ...e.shape, gradient: e.gradientRaw as GradientRaw } } : {}),
     ...(e.text ? { text: e.text } : {}),
     ...(e.look ? { look: e.look } : {}),
     ...group,
@@ -3333,6 +3364,14 @@ const lookField = (e: SavedElement): { look?: Look } => {
   const look = toLook(e.look);
   return look ? { look } : {};
 };
+
+/** OH68 (`read_gradient`, U3) : dégradé lisible d'une forme remplissable seulement ; sinon lu absent, gardé brut. */
+function readShapeGradient(shape: ShapeData): { shape: ShapeData; gradientRaw?: unknown } {
+  const g: unknown = shape.gradient;
+  if (g === undefined || (validGradient(g) && isFillableShape(shape))) return { shape };
+  const { gradient: _g, ...bare } = shape;
+  return { shape: bare, gradientRaw: g };
+}
 
 function loadElement(e: SavedElement): FakeElement {
   const group = withGroup(readGroup(e.group));
@@ -3446,7 +3485,7 @@ function loadElement(e: SavedElement): FakeElement {
     transform: toMatrix6(e.transform) ?? IDENTITY,
     style: e.style ?? NO_STYLE,
     ...(e.local ? { local: new Float32Array(e.local) } : {}),
-    ...(e.shape ? { shape: e.shape } : {}),
+    ...(e.shape ? readShapeGradient(e.shape) : {}),
     ...(e.text ? { text: withSpans(e.text) } : {}),
     ...lookField(e),
     ...group,
