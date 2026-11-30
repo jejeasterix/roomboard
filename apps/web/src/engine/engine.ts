@@ -1520,7 +1520,8 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Calque peint à partir des parts des outils (`liveTools`) ; OG41 : aussi lu par `selectionKeepOut`. */
   function paintedOverlay(parts: readonly LivePart[]): EditOverlay {
-    const merged = mergeOverlays(parts.map((p) => p.overlay));
+    const sel = tool === "select" ? selectTool.selection() : [];
+    const merged = mergeOverlays([...parts.map((p) => p.overlay), ...(sel.length > 0 ? [{ ...EMPTY_OVERLAY, picked: [...sel] }] : [])]);
     // C5 (I28) : pendant le rognage, le cadre de la sélection cède la place au cadre de rognage.
     return imageEdit?.mode() === "crop" ? { ...merged, frame: null, handles: false } : merged;
   }

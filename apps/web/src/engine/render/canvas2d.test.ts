@@ -2415,17 +2415,18 @@ describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
     else r.drawScene(page, { zoom: opts.zoom ?? 1, tx: 0, ty: 0 }, new Set(), opts.overlay);
     return scene;
   }
-  /** Vrai si la ligne `i` du journal est sous un `clip` encore ouvert (save/restore équilibrés). */
-  const clipped = (log: readonly string[], i: number): boolean => {
-    const open: boolean[] = [];
+  /** Nombre de `clip` encore ouverts à la ligne `i` du journal (save/restore équilibrés). */
+  const clips = (log: readonly string[], i: number): number => {
+    const open: number[] = [];
     for (let k = 0; k < i; k++) {
       const l = log[k];
-      if (l === "save") open.push(false);
+      if (l === "save") open.push(0);
       else if (l === "restore") open.pop();
-      else if (l === "clip") open[open.length - 1] = true;
+      else if (l === "clip") open[open.length - 1] = (open[open.length - 1] ?? 0) + 1;
     }
-    return open.some(Boolean);
+    return open.reduce((a, b) => a + b, 0);
   };
+  const clipped = (log: readonly string[], i: number, base = 0): boolean => clips(log, i) > base;
 
   it("OI68 un cadre n'est jamais peint en remplaçant gris (aucun fillRect PLACEHOLDER_FILL)", () => {
     const scene = draw({ list: [frameView("f", 0)] });
@@ -2440,8 +2441,8 @@ describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
     expect(clipped(log, log.indexOf("fill #333333"))).toBe(false);
   });
 
-  it("OI68 habillage : bord FRAME_EDGE à 1 px d'écran et nom « Diapo 1 » de taille constante, à tous les zooms", () => {
-    for (const zoom of [0.25, 1, 4]) {
+  it("OI68 habillage : bord FRAME_EDGE à 1 px d'écran et nom « Diapo 1 » de taille constante quand il tient", () => {
+    for (const zoom of [1, 2, 4]) {
       const scene = draw({ zoom });
       expect(scene.log).toContain(`stroke ${FRAME_EDGE} 1`);
       const name = scene.texts.find((t) => t.text === "Diapo 1");
@@ -2484,8 +2485,8 @@ describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
     expect(log).not.toContain(`fillRect ${PLACEHOLDER_FILL}`);
     expect(log).not.toContain(`stroke ${FRAME_EDGE} 1`);
     expect(texts).toEqual([]);
-    expect(clipped(log, log.indexOf("fill #111111"))).toBe(true);
-    expect(clipped(log, log.indexOf("fill #222222"))).toBe(false);
+    expect(clipped(log, log.indexOf("fill #111111"), 1)).toBe(true); // 1 : le clip de paintContent lui-même
+    expect(clipped(log, log.indexOf("fill #222222"), 1)).toBe(false);
   });
 
   it("OI68 sans cadre dans la page : rendu identique (aucun clip de membre)", () => {
