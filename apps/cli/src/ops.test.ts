@@ -41,9 +41,9 @@ describe("lecture d'une opération (D6)", () => {
     expect(codeOf(() => parseOp({ type: "CommitStroke", page: "p", points: [1, "a"], style }, ctx()))).toBe("usage");
     expect(codeOf(() => parseOp({ type: "Erase", page: "p", path: "0,0", radius: 4, mode: "object" }, ctx()))).toBe("usage");
   });
-  it("OH13 COMMAND_TYPES couvre les 51 commandes de Command, sans doublon (SetCurtain et SetSpotlight d'OH13, Arrange d'OG23, les quatre du Tableau d'OG26, ShapeToPolygon du lot 2a, les deux du Tableau d'OG32, Rotate et SetShapeLabel d'OG33, ApplyGrid d'OG72 comprises)", () => {
+  it("OH15 et OH13 COMMAND_TYPES couvre les 52 commandes de Command, sans doublon (Arrange d'OG23, les quatre du Tableau d'OG26, ShapeToPolygon du lot 2a, les deux du Tableau d'OG32, Rotate et SetShapeLabel d'OG33, ApplyGrid d'OG72, SetNameLists d'OH15, SetCurtain et SetSpotlight d'OH13 comprises)", () => {
     expect(ALL_COMMANDS).toBe(true);
-    expect(new Set(COMMAND_TYPES).size).toBe(51);
+    expect(new Set(COMMAND_TYPES).size).toBe(52);
   });
   it("OH13 SetCurtain et SetSpotlight lus (D15) : références de page résolues, valeurs passées telles quelles", () => {
     const cmd = (o: object) => { const op = parseOp(o, ctx()); return op.kind === "command" ? op.cmd : null; };
@@ -180,5 +180,14 @@ describe("SetShapeLabel (OG33)", () => {
     expect(COMMAND_TYPES.filter((t) => t === "SetShapeLabel")).toEqual(["SetShapeLabel"]);
     const op = parseOp({ type: "SetShapeLabel", id: "$1", label: "Bonjour" }, ctx());
     expect(op.kind === "command" ? op.cmd : null).toEqual({ type: "SetShapeLabel", id: "e1", label: "Bonjour" });
+  });
+});
+
+describe("OH15 : SetNameLists", () => {
+  it("OH15 : SetNameLists sans liste ou mal formée : usage, avant le cœur", () => {
+    for (const bad of [{ type: "SetNameLists" }, { type: "SetNameLists", lists: "a" }, { type: "SetNameLists", lists: [{ id: "a", title: "", names: [1] }] }]) {
+      expect(codeOf(() => parseOp(bad, ctx()))).toBe("usage");
+    }
+    expect(parseOp({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice"] }] }, ctx()).kind).toBe("command");
   });
 });

@@ -390,3 +390,16 @@ describe("barre : Modifier dans l'application d'origine (C16, O19)", () => {
     expect(() => { for (const id of ["curtain", "spotlight", "magnifier"]) host.runAction(id); }).not.toThrow();
   });
 });
+
+describe("OH15 : les Dés", () => {
+  it("ACTIONS.dice ouvre la fenêtre des Dés par chance(\"dice\")", () => {
+    const chance = vi.fn();
+    ACTIONS["dice"]!({ chance } as unknown as HostTargets);
+    expect(chance.mock.calls).toEqual([["dice"]]);
+  });
+  it("ACTIONS[\"name-draw\"] ouvre la fenêtre du Tirage au sort par chance(\"draw\")", () => {
+    const chance = vi.fn();
+    ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
+    expect(chance.mock.calls).toEqual([["draw"]]);
+  });
+});

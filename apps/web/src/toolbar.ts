@@ -173,6 +173,9 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "set-square": { label: "Équerre" },
   protractor: { label: "Rapporteur" },
   compass: { label: "Compas" },
+  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe » de la boîte.
+  dice: { label: "Dés" },
+  "name-draw": { label: "Tirage au sort" },
   // OH13 (#31) : rideau, projecteur, loupe (boîte « Outils de classe », onglet Classe).
   curtain: { label: "Rideau" },
   spotlight: { label: "Projecteur" },

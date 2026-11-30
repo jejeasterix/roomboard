@@ -29,6 +29,9 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("set-square"), tab: "maths" },
   { item: action("protractor"), tab: "maths" },
   { item: action("compass"), tab: "maths" },
+  // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
+  { item: action("dice") },
+  { item: action("name-draw") },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

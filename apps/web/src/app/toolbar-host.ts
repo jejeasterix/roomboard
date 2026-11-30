@@ -4,6 +4,7 @@ import type { DroppedFile, Point } from "../platform/files";
 import type { FileCommand } from "../platform/controller";
 import type { AnnotationControl, PointerMode, SendTarget } from "../platform/annotation-port";
 import type { InstrumentKind } from "../instruments/model";
+import type { ChanceKind } from "../chance/session";
 import type { CoverKind } from "./cover-host";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
@@ -68,6 +69,8 @@ export interface HostTargets {
   editOriginal?(): void;
   /** C3 (Z13). */
   selection(a: SelectionAction): void;
+  /** OH15 : ouvre (ou ramène le focus sur) la fenêtre des Dés ou du Tirage au sort ; absent (hôte partiel) : sans effet. */
+  chance?(kind: ChanceKind): void;
 }
 
 /** Une transition d'annotation refusée ne doit jamais devenir un rejet non géré (le contrôleur dit l'échec par `say`). */
@@ -117,6 +120,9 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "set-square": (t) => t.instrument?.("set-square"),
   protractor: (t) => t.instrument?.("protractor"),
   compass: (t) => t.instrument?.("compass"),
+  // OH15 : le hasard.
+  dice: (t) => t.chance?.("dice"),
+  "name-draw": (t) => t.chance?.("draw"),
   // OH13 (#31) : rideau, projecteur, loupe.
   curtain: (t) => t.cover?.("curtain"),
   spotlight: (t) => t.cover?.("spotlight"),

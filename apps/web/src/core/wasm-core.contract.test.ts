@@ -2,6 +2,7 @@
 // Sous `verifier.sh` (ROOMBOARD_WASM_REQUIRED=1), un `.wasm` absent fait échouer le contrat au lieu de le sauter.
 import { describe, expect, it } from "vitest";
 import type { AssetRef, LineBinding, CellIds, CellLink, CellLook, Change, Command, CoreDocument, CoreFactory, GridInput, GridLevel, ImageElement, ImageParams, Look, LookPatch, Matrix, ShapeElement, ShapeKind, TableBorder, TableData, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
+import { BAD_NAMES_MESSAGE, type NameList } from "./api";
 import { BAD_GROUP_MESSAGE, BAD_IMAGE_PARAMS_MESSAGE, BAD_MEDIA_MESSAGE, MIXED_SOURCE_MESSAGE, NOT_A_DOCUMENT_MESSAGE, NOT_A_FRAGMENT_MESSAGE, PACK_MESSAGE, unknownKindMessage } from "./api";
 import { BAD_MODEL3D_MESSAGE, DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MAX_MODEL3D_FILES, MAX_MODEL3D_PATH, MODEL3D_PITCH_LIMIT } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
@@ -6295,6 +6296,93 @@ describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {
     d.undo();
     expect(shapeOf(d, r).label).toBe("Bonjour");
     d.free();
+  });
+});
+
+// OH15 (DA-1, DA-2) : listes de noms du tableau, à parité, fausse liaison et vrai module.
+describe("contrôle de forme OH15 (SetNameLists)", () => {
+  it("OH15 : SetNameLists : listes à plat dans l'ordre de la liaison (ids, titres, comptes, noms)", () => {
+    const drift = { pages: ["p1"], ids: [], full: false, version: 1 };
+    const calls: unknown[][] = [];
+    const doc = { set_name_lists: (...args: unknown[]): unknown => { calls.push(args); return drift; } };
+    const stub = { Document: { blank: () => doc, load: () => doc }, StrokeBuilder: class {}, version: () => "factice" };
+    const d = createWasmCore(stub as unknown as WasmModule).blank();
+    expect(() => d.apply({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice", "Bruno"] }, { id: "b", title: "", names: [] }] })).toThrow("Change invalide");
+    expect(calls).toEqual([[["a", "b"], ["Classe", ""], new Uint32Array([2, 0]), ["Alice", "Bruno"]]]);
+  });
+});
+
+const OH15_LISTS: readonly NameList[] = [
+  { id: "a", title: "Classe", names: ["Alice", "Bruno", "Chloé", "Lucas", "Lucas"] },
+  { id: "b", title: "CM2 B", names: ["Zoé", "Élodie 🙂"] },
+];
+
+describe.each(factories)("contrat OH15 (listes de noms) : $name", ({ f }) => {
+  it("OH15 : SetNameLists : une étape ; mêmes listes : aucune ; annuler les retire ; vide les retire", () => {
+    const d = f.blank();
+    expect(d.nameLists()).toEqual([]);
+    const v = d.version();
+    const c = d.apply({ type: "SetNameLists", lists: OH15_LISTS });
+    expect(c.version).toBe(v + 1);
+    expect(d.canUndo()).toBe(true);
+    expect(d.nameLists()).toEqual(OH15_LISTS);
+    unchanged(d, () => d.apply({ type: "SetNameLists", lists: OH15_LISTS }));
+    d.undo();
+    expect(d.nameLists()).toEqual([]);
+    d.redo();
+    expect(d.nameLists()).toEqual(OH15_LISTS);
+    d.apply({ type: "SetNameLists", lists: [] });
+    expect(d.nameLists()).toEqual([]);
+  });
+
+  it("OH15 : aller-retour save/load, doublons et accents gardés ; extract et saveFragment n'emportent rien", () => {
+    const d = f.blank();
+    d.apply({ type: "SetNameLists", lists: OH15_LISTS });
+    const back = f.load(d.save("2026-11-29T08:00:00.000Z", "0.0.0"));
+    expect(back.nameLists()).toEqual(OH15_LISTS);
+    const p = first(d);
+    const frag = d.extract(p, []);
+    expect(frag.nameLists()).toEqual([]);
+    expect(f.loadFragment(frag.saveFragment("2026-11-29T08:00:00.000Z", "0.0.0", "x")).nameLists()).toEqual([]);
+  });
+
+  it("OH15 : refus BadNames sans écriture, message sans nom ; 80 « é » acceptés, 81 refusés", () => {
+    const d = f.blank();
+    const bad: (readonly NameList[])[] = [
+      [{ id: "a", title: "", names: ["Zoé-secret", ""] }],
+      [{ id: "a", title: "", names: ["é".repeat(81)] }],
+      [{ id: "a", title: "", names: ["Zoé-secret\nX"] }],
+      [{ id: "a", title: "", names: Array.from({ length: 201 }, (_, i) => `N${i}`) }],
+      [{ id: "a", title: "t".repeat(61), names: ["Zoé-secret"] }],
+      [{ id: "a", title: "", names: ["Zoé-secret"] }, { id: "a", title: "", names: [] }],
+      [{ id: "", title: "", names: ["Zoé-secret"] }],
+      Array.from({ length: 21 }, (_, i) => ({ id: `l${i}`, title: "", names: [] })),
+    ];
+    unchanged(d, () => {
+      for (const lists of bad) {
+        const m = messageOf(() => d.apply({ type: "SetNameLists", lists }));
+        expect(m).toBe(BAD_NAMES_MESSAGE);
+        expect(m).not.toContain("Zoé");
+      }
+    });
+    d.apply({ type: "SetNameLists", lists: [{ id: "a", title: "t".repeat(60), names: ["é".repeat(80), " "] }] });
+    expect(d.nameLists()[0]!.names).toEqual(["é".repeat(80), " "]);
+  });
+});
+
+// OH15 : `json()` du faux cœur est commun au document, au fragment et à la grille ; les listes vont dans `save()` seul.
+// Le contrat ci-dessus passe aussi sous le mauvais patron (un fragment naît d'`extract`, sans liste) : ce test le
+// distingue, sur les octets mêmes.
+describe("faux cœur OH15 : listes dans save() seul", () => {
+  it("OH15 : saveFragment et saveGrid d'un document à listes n'écrivent ni la clé ni un nom", () => {
+    const d = fakeCore.blank();
+    d.apply({ type: "SetNameLists", lists: OH15_LISTS });
+    const text = (b: Uint8Array): string => new TextDecoder().decode(b);
+    expect(text(d.save("2026-11-29T08:00:00.000Z", "0.0.0"))).toContain("nameLists");
+    for (const b of [d.saveFragment("2026-11-29T08:00:00.000Z", "0.0.0", "x"), d.saveGrid("2026-11-29T08:00:00.000Z", "0.0.0", "x")]) {
+      expect(text(b)).not.toContain("nameLists");
+      expect(text(b)).not.toContain("Alice");
+    }
   });
 });
 

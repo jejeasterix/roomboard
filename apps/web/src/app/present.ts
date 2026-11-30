@@ -35,7 +35,7 @@ function onControl(t: unknown): boolean {
 /** OH45 (#33) : focus sur un instrument posé : ses touches lui restent (flèches, Espace, Entrée, Échap, Suppr). */
 function onInstrument(t: unknown): boolean {
   const closest = (t as { closest?: unknown } | null)?.closest;
-  return typeof closest === "function" && closest.call(t, "[data-instrument]") !== null;
+  return typeof closest === "function" && closest.call(t, "[data-instrument], [data-class-window]") !== null;
 }
 
 /** OH13 (#19, DA-5) : focus sur une commande du rideau, du projecteur ou de la loupe : flèches et Échap lui restent
