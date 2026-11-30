@@ -15,7 +15,7 @@ import type { Engine } from "../engine/engine";
 import type { CoverStore } from "../app/cover-host";
 import { CurtainPart } from "./CurtainPart";
 import { LoupePart } from "./LoupePart";
-import { SpotlightControls, SpotlightShade } from "./SpotlightPart";
+import { createSpotlightParts } from "./SpotlightPart";
 import type { Rect } from "./island-place";
 
 export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard" | "wheel" | "paintMagnified">;
@@ -99,13 +99,14 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
     props.engine().wheel({ x: e.clientX - r.left, y: e.clientY - r.top, deltaX: e.deltaX * unit, deltaY: e.deltaY * unit, ctrlKey: e.ctrlKey || e.metaKey });
   };
   const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, mountOffset };
+  const spot = createSpotlightParts(part);
   const root = (
     <div class="rb-covers" data-covers data-presenting={props.presenting() ? "1" : "0"}>
       {/* Loupe sous l'ombre et le rideau : ce qui est caché le reste (#16). */}
       <LoupePart {...part} />
-      <SpotlightShade {...part} />
+      <spot.Shade />
       <CurtainPart {...part} />
-      <SpotlightControls {...part} />
+      <spot.Controls />
     </div>
   ) as HTMLDivElement;
   root.addEventListener("wheel", onWheel, { passive: false });

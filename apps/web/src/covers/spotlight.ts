@@ -1,6 +1,7 @@
 // OH13 (DA-1 ; cadrage #3, #23, #26, H2-8) : géométrie du projecteur, sans DOM. Cadre en unités de page.
 import { SPOT_SHADE, type Bounds, type SpotlightView } from "../core/api";
 import { screenToWorld, worldToScreen, type Camera } from "../engine/camera";
+import type { Rect } from "../ui/island-place";
 
 export const SPOT_DEFAULT = 400;
 export const SPOT_MIN = 40;
@@ -8,6 +9,11 @@ export const SPOT_FACTOR = 1.1;
 export const SPOT_STEP_PX = 20;
 export const SPOT_BIG_STEP_PX = 100;
 const GRAB = 24;
+/** F1 : cible de la poignée de déplacement (px). */
+export const SPOT_MOVE_PX = 48;
+/** F1 : le centre de la zone éclairée reste à cette distance (px d'écran) en dedans de la vue. */
+export const SPOT_KEEP_PX = 32;
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 export function newSpotlight(cam: Camera, viewW: number, viewH: number): SpotlightView {
   const [cx, cy] = screenToWorld(cam, viewW / 2, viewH / 2);
@@ -46,8 +52,48 @@ export function shadedAt(s: SpotlightView, cam: Camera, x: number, y: number): b
   return !inside(s, cam, x, y);
 }
 
-export function moveBy(s: SpotlightView, dx: number, dy: number): SpotlightView {
-  return { ...s, x: s.x + dx, y: s.y + dy };
+/** Déplacé de (dx, dy) unités de page ; `within` (unités de page, `spotBounds`) borne son centre (F1). */
+export function moveBy(s: SpotlightView, dx: number, dy: number, within?: Bounds): SpotlightView {
+  if (within === undefined) return { ...s, x: s.x + dx, y: s.y + dy };
+  const cx = clamp(s.x + dx + s.w / 2, within.x0, within.x1);
+  const cy = clamp(s.y + dy + s.h / 2, within.y0, within.y1);
+  return { ...s, x: cx - s.w / 2, y: cy - s.h / 2 };
+}
+
+/** F1 : où peut aller le centre de la zone éclairée : la vue moins `SPOT_KEEP_PX`, en unités de page. */
+export function spotBounds(cam: Camera, view: Bounds): Bounds {
+  const [x0, y0] = screenToWorld(cam, view.x0 + SPOT_KEEP_PX, view.y0 + SPOT_KEEP_PX);
+  const [x1, y1] = screenToWorld(cam, view.x1 - SPOT_KEEP_PX, view.y1 - SPOT_KEEP_PX);
+  return { x0, y0, x1, y1 };
+}
+
+const crosses = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** F1 : centre de la poignée de déplacement, au bord de la zone éclairée : le premier point entier dans la vue et libre des
+ *  obstacles (px de la scène), diagonales d'abord (celle du bas à droite est à la poignée de taille), puis milieux des
+ *  côtés ; aucun : le premier, ramené dans la vue (projecteur plus grand que la vue, ou sorti par la caméra). */
+export function moveGripOf(s: SpotlightView, cam: Camera, view: Bounds, obstacles: readonly Rect[]): readonly [number, number] {
+  const b = spotScreen(s, cam);
+  const [cx, cy] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+  const [rx, ry] = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2];
+  const d = s.shape === "rect" ? 1 : Math.SQRT1_2;
+  const spots: readonly (readonly [number, number])[] = [
+    [cx - rx * d, cy - ry * d],
+    [cx + rx * d, cy - ry * d],
+    [cx - rx * d, cy + ry * d],
+    [cx, b.y0],
+    [cx, b.y1],
+    [b.x0, cy],
+    [b.x1, cy],
+  ];
+  const half = SPOT_MOVE_PX / 2;
+  const fits = ([x, y]: readonly [number, number]): boolean =>
+    x - half >= view.x0 && x + half <= view.x1 && y - half >= view.y0 && y + half <= view.y1 &&
+    !obstacles.some((o) => crosses({ x: x - half, y: y - half, w: SPOT_MOVE_PX, h: SPOT_MOVE_PX }, o));
+  const hit = spots.find(fits);
+  if (hit !== undefined) return hit;
+  const [x, y] = spots[0]!;
+  return [clamp(x, view.x0 + half, view.x1 - half), clamp(y, view.y0 + half, view.y1 - half)];
 }
 
 export function resizeTo(s: SpotlightView, wx: number, wy: number): SpotlightView {
