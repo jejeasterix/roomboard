@@ -175,9 +175,16 @@ export function frameHit(frames: readonly SlideFrame[], x: number, y: number, zo
 /** Document vu par la sélection : `bounds` (D39), `hitTest` (D16 puis le cœur), `idsInRect` (+ cadres contenus entiers). */
 export function frameAwareDoc(doc: CoreDocument, view: () => { readonly zoom: number; readonly touch: boolean }): CoreDocument {
   const bounds = frameAwareBounds(doc);
+  // Dans la bande du bord intérieure (24 px au doigt), un élément touché par le cœur l'emporte : un petit élément posé
+  // près du bord reste choisissable. La bande du nom (au-dessus du bord haut) et la bande extérieure restent au cadre.
   const hitTest: CoreDocument["hitTest"] = (page, x, y, tol) => {
     const { zoom, touch } = view();
-    return frameHit(slideFrames(doc, page), x, y, zoom, touch) ?? doc.hitTest(page, x, y, tol);
+    const frames = slideFrames(doc, page);
+    const id = frameHit(frames, x, y, zoom, touch);
+    if (id === null) return doc.hitTest(page, x, y, tol);
+    const r = frames.find((f) => f.id === id)?.rect;
+    const inner = r !== undefined && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+    return inner ? (doc.hitTest(page, x, y, tol) ?? id) : id;
   };
   const idsInRect: CoreDocument["idsInRect"] = (page, rect) => {
     const core = doc.idsInRect(page, rect);
