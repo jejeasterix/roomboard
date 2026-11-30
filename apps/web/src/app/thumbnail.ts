@@ -98,13 +98,14 @@ export interface ThumbPdfPages {
   page(asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
 }
 
-/** OI75 : rendu attendu d'un fond `pdf-page` à l'échelle de la miniature (`scale` : pixels par unité monde). */
-async function pdfBackdropBitmap(b: BackdropView, scale: number, pages: ThumbPdfPages | undefined): Promise<TileBitmap | null> {
+/** OI75 : rendu attendu d'un fond `pdf-page` pour une miniature de `width` pixels. OI86 : le fond est rendu à la largeur de
+ *  la miniature, quel que soit le cadre (page infinie : contenu hors du fond) ; la clé du cache des fonds ne bouge donc
+ *  pas quand le contenu bouge, et `paintBackdrop` le met à l'échelle. */
+async function pdfBackdropBitmap(b: BackdropView, width: number, pages: ThumbPdfPages | undefined): Promise<TileBitmap | null> {
   const r = b.rect;
-  if (pages === undefined || b.kind !== PDF_PAGE_KIND || r === null || b.page === null || b.w === null || !(b.w > 0)) return null;
-  const w = Math.max(1, Math.ceil((r.x1 - r.x0) * scale));
-  const h = Math.max(1, Math.ceil((r.y1 - r.y0) * scale));
-  return pages.page(b.asset, b.page, (scale * (r.x1 - r.x0)) / b.w, w, h).catch(() => null);
+  if (pages === undefined || b.kind !== PDF_PAGE_KIND || r === null || b.page === null || b.w === null || !(b.w > 0) || !(r.x1 > r.x0)) return null;
+  const h = Math.max(1, Math.ceil(((r.y1 - r.y0) * width) / (r.x1 - r.x0)));
+  return pages.page(b.asset, b.page, width / b.w, width, h).catch(() => null);
 }
 
 /** OI86 : attend `p`, ou rend null dès que `signal` est annulé (le rendu partagé continue pour la demande suivante). */
@@ -155,7 +156,7 @@ export async function renderPageThumb(
   const h = Math.max(1, Math.round((rect.y1 - rect.y0) * scale));
   const view: PageView = { id: pageId, elementIds: ids, background: page.background, backdrop: page.backdrop, width: page.width, height: page.height, mode: page.mode };
   const images = await loadImageSource(doc, assets, deps.decode);
-  const pdfBitmap = page.backdrop && !aborted() ? await untilAborted(pdfBackdropBitmap(page.backdrop, scale, deps.pdfPages), signal) : null;
+  const pdfBitmap = page.backdrop && !aborted() ? await untilAborted(pdfBackdropBitmap(page.backdrop, w, deps.pdfPages), signal) : null;
   if (aborted()) {
     images.dispose();
     return null;

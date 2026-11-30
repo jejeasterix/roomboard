@@ -22,7 +22,7 @@ import {
   type FileKey,
 } from "../platform/controller";
 import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
-import type { PdfEngine, PdfFile } from "../engine/render/pdf-port";
+import type { PdfEngine } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";

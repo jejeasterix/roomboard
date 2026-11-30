@@ -186,6 +186,22 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     expect(drawn).toEqual([[bitmap, 0, 0, 1920, bottom]]);
     expect(bitmap.close).not.toHaveBeenCalled(); // OI86 : le bitmap appartient au cache des fonds
   });
+  it("OI86 : contenu posé hors du fond (cadre élargi) : le fond est demandé à la même taille, sa clé de cache ne bouge pas", async () => {
+    const asset = "ab".repeat(32);
+    const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const p = d.pageIds()[0]!;
+    d.apply({ type: "SetPageMode", page: p, mode: "infinite" });
+    const page = vi.fn(async (_a: string, _i: number, _s: number, _w: number, _h: number) => ({ width: 1, height: 1 }) as never);
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const heights: number[] = [];
+    const deps = { ...depsOf().deps, canvas: (_w: number, h: number) => (heights.push(h), { ctx, png: async () => new Uint8Array([0x89]), release() {} }), pdfPages: { page } };
+    await renderPageThumb(d, assets(), p, 192, deps);
+    d.apply({ ...rectShape(5000, 100, 6000, 500), page: p });
+    await renderPageThumb(d, assets(), p, 192, deps);
+    expect(heights[1]).not.toBe(heights[0]); // le cadre a bien changé
+    expect(page.mock.calls).toHaveLength(2);
+    expect(page.mock.calls[1]).toEqual(page.mock.calls[0]);
+  });
   it("OI86 : miniature annulée pendant le rendu du fond : null tout de suite, rien n'est peint", async () => {
     const asset = "ab".repeat(32);
     const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);

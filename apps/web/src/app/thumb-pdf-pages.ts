@@ -8,8 +8,8 @@ import type { PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import type { PdfOpener } from "../engine/render/pdf-shared";
 import type { ThumbPdfPages } from "./thumbnail";
 
-/** Fonds gardés par onglet : un panneau de miniatures montre une vingtaine de pages à la fois. */
-export const MAX_THUMB_PAGES = 24;
+/** Fonds gardés par onglet : le cache ne sert qu'aux pages modifiées de nouveau (le panneau garde ses PNG). */
+export const MAX_THUMB_PAGES = 8;
 
 export interface ThumbPdfCache extends ThumbPdfPages {
   /** Rendus en cours annulés, bitmaps fermés, baux rendus ; ensuite `page` rend null. Idempotent. */
@@ -47,27 +47,6 @@ export function createThumbPdfPages(open: PdfOpener): ThumbPdfCache {
       bitmaps.delete(k);
     }
   };
-  const render = async (slot: string, key: string, ctrl: AbortController, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null> => {
-    try {
-      const file = await fileOf(asset);
-      if (file === null || ctrl.signal.aborted) return null;
-      try {
-        const b = await file.renderTile(index, scale, { x: 0, y: 0, w, h }, ctrl.signal);
-        if (ctrl.signal.aborted) {
-          b.close?.();
-          return null;
-        }
-        keep(key, b);
-        return b;
-      } catch {
-        return null;
-      } finally {
-        file.releasePage?.(index); // mémoire bornée : pdf.js garderait chaque page rendue jusqu'à la fermeture de l'onglet
-      }
-    } finally {
-      if (runs.get(slot)?.ctrl === ctrl) runs.delete(slot);
-    }
-  };
 
   return {
     page(asset, index, scale, w, h) {
@@ -81,13 +60,29 @@ export function createThumbPdfPages(open: PdfOpener): ThumbPdfCache {
         return Promise.resolve(hit);
       }
       const run = runs.get(slot);
-      if (run !== undefined) {
-        if (run.key === key) return run.result;
-        run.ctrl.abort(); // remplacé : la page est demandée à une autre taille
-        runs.delete(slot);
-      }
+      if (run?.key === key) return run.result;
+      run?.ctrl.abort(); // remplacé : la page est demandée à une autre taille
       const ctrl = new AbortController();
-      const result = render(slot, key, ctrl, asset, index, scale, w, h);
+      const render = async (): Promise<TileBitmap | null> => {
+        const file = await fileOf(asset);
+        if (file === null || ctrl.signal.aborted) return null;
+        try {
+          const b = await file.renderTile(index, scale, { x: 0, y: 0, w, h }, ctrl.signal);
+          if (ctrl.signal.aborted) {
+            b.close?.();
+            return null;
+          }
+          keep(key, b);
+          return b;
+        } catch {
+          return null;
+        } finally {
+          file.releasePage?.(index); // mémoire bornée : pdf.js garderait chaque page rendue jusqu'à la fermeture de l'onglet
+        }
+      };
+      const result = render().finally(() => {
+        if (runs.get(slot)?.ctrl === ctrl) runs.delete(slot);
+      });
       runs.set(slot, { key, ctrl, result });
       return result;
     },

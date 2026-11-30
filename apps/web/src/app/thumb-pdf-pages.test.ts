@@ -91,20 +91,25 @@ describe("OI86 : fonds PDF des miniatures", () => {
 });
 
 describe("OI86 : document pdf.js partagé (écran et miniatures)", () => {
-  it("deux baux, une seule ouverture ; détruit au dernier bail ; page libérée seulement par le seul détenteur", async () => {
+  it("deux baux, une seule ouverture ; détruit au dernier bail ; page libérée seulement sans rendu en cours de cette page", async () => {
     const f = fakeFile();
     const open = vi.fn((_a: string) => Promise.resolve(f.file));
     const share = sharePdfFiles(open);
     const screen = await share("pdf1")!;
     const thumbs = await share("pdf1")!;
     expect(open).toHaveBeenCalledTimes(1);
+    const tile = screen.renderTile(0, 1, { x: 0, y: 0, w: 10, h: 10 }, new AbortController().signal);
     thumbs.releasePage?.(0);
-    expect(f.releasePage).not.toHaveBeenCalled(); // l'écran rend peut-être cette page
+    expect(f.releasePage).not.toHaveBeenCalled(); // l'écran rend cette page
+    thumbs.releasePage?.(1);
+    expect(f.releasePage).toHaveBeenCalledWith(1);
+    f.renders[0]!.done(bitmap());
+    await tile;
+    thumbs.releasePage?.(0);
+    expect(f.releasePage).toHaveBeenCalledWith(0);
     screen.destroy();
     screen.destroy(); // un bail rendu deux fois ne compte qu'une fois
     expect(f.destroy).not.toHaveBeenCalled();
-    thumbs.releasePage?.(0);
-    expect(f.releasePage).toHaveBeenCalledWith(0);
     thumbs.destroy();
     expect(f.destroy).toHaveBeenCalledTimes(1);
     await share("pdf1");
