@@ -682,6 +682,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Instruments de maths (OH45) : `ruler` (Règle), `triangle-right` (Équerre), `drafting-compass` (Compas), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; le Rapporteur est dessiné pour RoomBoard dans la même grille.
 - Calculatrice (OH46) : `calculator`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Polygone et Géoplan (OH47) : `pentagon` (Polygone), `grip` (Géoplan, nommée `grip-dots` dans RoomBoard : `grip` y est déjà la poignée à six points), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
+- Barre de l'élément (OH47) : `locate-fixed` (Centre de rotation), `copy-check` (Garder la figure de départ), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Mode de la page « Écran 4:3 » (OH72) : `monitor`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Le hasard (OH15) : `dices` (Dés), `shuffle` (Tirage au sort), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 

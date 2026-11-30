@@ -929,6 +929,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         export: () => void ws.exportSelection(),
         mirror: () => void engine.mirrorSelection(),
         hide: () => void engine.setSelectionHidden(engine.state().selectionHidden !== true),
+        angles: () => void engine.toggleAngles(),
+        "rotation-center": () => void engine.centerMode(),
+        "keep-original": () => void engine.setKeepOriginal(engine.state().keepOriginal !== true),
+        "remove-center": () => void engine.removeCenter(),
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };
