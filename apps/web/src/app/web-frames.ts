@@ -31,6 +31,8 @@ export interface WebFramesDeps {
   /** Déplacement en unités monde, une étape d'annulation (poignée de la bande). */
   move?(id: string, dx: number, dy: number): void;
   online(): boolean;
+  /** OI69 (T12, DA-8) : l'ensemble des cadres au repos (`live`) a changé ; le tableau se redessine pour percer ou refermer les trous. */
+  onHoles?(): void;
   timers?: { set(fn: () => void, ms: number): number; clear(h: number): void };
   blocHostUrl: string;
 }
@@ -43,6 +45,8 @@ export interface WebFrames {
   rest(): void;
   /** Dernière fin de partie d'un bloc, en séance seulement (DA-6) : jamais écrite dans le document. */
   lastResult(id: string): FinResult | null;
+  /** Vrai si le cadre vivant de l'élément est monté au repos, sous les canvas : le canvas de scène en perce la boîte (DA-8). */
+  live(id: string): boolean;
 }
 
 export const MAX_LIVE = 6; // H2-2
@@ -131,7 +135,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   let prevPage = "";
   let tick = 0;
   let disposed = false;
+  /** Cadres montés au repos au dernier rendu (clé triée) : leurs boîtes sont percées dans le canvas de scène. */
+  let holeKey = "";
 
+  const isLive = (r: Rec | undefined): boolean => r !== undefined && !hidden && !disposed && r.frame !== null && !r.active && !r.timedOut;
   const sized = (el: HTMLElement): void => {
     el.style.minHeight = BTN;
     el.style.minWidth = BTN;
@@ -577,7 +584,11 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         r.active = true;
         for (const o of recs.values()) o.signature = "";
       } else if (r.frame === null) r.active = false;
-      if (r.frame !== null) r.frame.style.pointerEvents = r.active ? "auto" : "none";
+      if (r.frame !== null) {
+        r.frame.style.pointerEvents = r.active ? "auto" : "none";
+        // DA-8 : au repos, le cadre est sous les canvas (z-index négatif dans la scène) et l'encre le recouvre ; actif, il est au-dessus.
+        r.frame.style.zIndex = r.active ? "" : "-1";
+      }
       place(r);
       const a = actionsOf(r, plan, overflow.has(r.id));
       if (a.sig !== r.signature) {
@@ -591,6 +602,11 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";
     }
     publish();
+    const key = [...recs.values()].filter(isLive).map((r) => r.id).sort().join("|");
+    if (key !== holeKey) {
+      holeKey = key;
+      deps.onHoles?.();
+    }
   }
 
   function rest(): void {
@@ -651,5 +667,6 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     lastResult(id) {
       return results.get(id) ?? null;
     },
+    live: (id) => isLive(recs.get(id)),
   };
 }

@@ -355,10 +355,13 @@ async function buildBoardSession(
     redraw: () => redraw(),
   });
   undo.push(() => models.dispose());
+  // OI69 (T12, DA-8) : le rendu de la scène perce la boîte des cadres web au repos ; les cadres sont créés plus bas.
+  let webFramesRef: { live(id: string): boolean } | null = null;
   const choice = chooseRenderer(sceneCanvas, liveCanvas, doc, parsed.settings.webgl === "on", {
     images,
     media: players,
     models: models.frames,
+    webHoles: { live: (id) => webFramesRef?.live(id) ?? false },
     assetName: (id) => doc.asset(id)?.name ?? null,
     ...(pdf === undefined ? {} : { backdrop }),
     ...(shared.transparent === true ? { transparent: true } : {}),
@@ -904,8 +907,10 @@ async function buildBoardSession(
     edit: (id) => shared.onWebEdit?.(id),
     move: (id, dx, dy) => void engine.runAll([{ type: "Transform", ids: [id], matrix: [1, 0, 0, 1, dx, dy] }]),
     online: () => globalThis.navigator?.onLine !== false,
+    onHoles: () => redraw(),
     blocHostUrl: blocHostUrlFor(globalThis),
   });
+  webFramesRef = webFrames;
   webFrames.hide();
   const offWebState = engine.onState(() => webFrames.sync());
   const offWebCamera = engine.onCamera(() => webFrames.sync());
