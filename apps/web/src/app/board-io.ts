@@ -7,12 +7,13 @@
  * OG89 : polygone (D6, DA2), coins (D11), alignement (D10), portrait (D12), par commandes existantes ; OH72 : page 4:3.
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
+import { DEFAULT_BACKGROUND, PAGE_WIDTH, type AssetRef, type Change, type Command, type CoreDocument, type Gradient, type CoreFactory, type ElementView, type Matrix, type TextSpan } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { plainSpans } from "../core/rich-text";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../core/shape-label";
 import { layoutRich, measureOrFallback, richBoxHeight } from "../engine/text-layout";
 import { insetBottom, TABLE_LINE_WIDTH, TABLE_PADDING } from "../engine/table-geom";
+import { colorAt, encodeGradient, gradientFrame, toUnit } from "../core/gradient";
 import { applyMatrix, composeMatrix, flattenPath, isSegment, lineGeomOf, linePath, MAX_INNER_POINTS } from "../core/shapes";
 import { encodeBoardList, type BoardListData, type BoardListPage, type BoardObject } from "../platform/board-list";
 import { normalBoardPath, type BoardDialect, type BoardPart, type BoardReadOptions, type BoardSourceFormat } from "../platform/board-reader";
@@ -126,6 +127,19 @@ function placed(ctx: Ctx, cmd: Command, m: Matrix | null): string[] {
   if (run(ctx, { type: "Transform", ids, matrix: m }) !== null) return ids;
   dropQuietly(ctx, ids);
   return [];
+}
+
+/** OH68 (D27) : dégradé du flux (repère du tableau) ramené au carré unité de la forme posée, puis `SetStyle` (fill = couleur
+ *  à 0,5, repli si le dégradé disparaît). Refus du cœur : forme gardée en couleur unie, comptée illisible (`run`). */
+function applyGradient(ctx: Ctx, id: string, g: Gradient): void {
+  const el = ctx.draft.element(id);
+  if (el?.kind !== "shape") return;
+  const unit = toUnit(g, composeMatrix(el.transform, gradientFrame(el.shape)));
+  if (unit === null) {
+    ctx.notes.skipped++;
+    return;
+  }
+  run(ctx, { type: "SetStyle", ids: [id], patch: { fill: colorAt(g, 0.5), gradient: encodeGradient(unit) } });
 }
 
 /** Image de l'archive lue (type, dimensions) et son asset ; absente : `missing`, illisible : `skipped`, et null. */
@@ -460,7 +474,9 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const [x1, y1] = at(o.x1, o.y1);
       const style = { color: o.color, width: s === null ? o.width : o.width * s };
       const look = o.round === true && o.shape === "rect" ? { look: { roundness: "round" as const } } : {};
-      return placed(ctx, { type: "AddShape", page: ctx.page, shape: o.shape, x0, y0, x1, y1, style, fill: o.fill, ...look }, s === null ? o.m : null);
+      const ids = placed(ctx, { type: "AddShape", page: ctx.page, shape: o.shape, x0, y0, x1, y1, style, fill: o.fill, ...look }, s === null ? o.m : null);
+      if (o.gradient !== undefined && ids[0] !== undefined) applyGradient(ctx, ids[0], o.gradient);
+      return ids;
     }
     case "stroke": {
       const p = o.points;
@@ -494,8 +510,11 @@ async function place(ctx: Ctx, o: BoardObject): Promise<string[]> {
       const cmd: Command = { type: "SetText", page: ctx.page, id: null, x, y, content, color: o.color, size: o.size * k, boxWidth: o.boxWidth * k, boxHeight: o.boxHeight * k, spans, ...(Object.keys(look).length > 0 ? { look } : {}) };
       return placed(ctx, cmd, s === null ? o.m : null);
     }
-    case "polygon":
-      return placePolygon(ctx, o);
+    case "polygon": {
+      const ids = placePolygon(ctx, o);
+      if (o.gradient !== undefined && ids[0] !== undefined) applyGradient(ctx, ids[0], o.gradient);
+      return ids;
+    }
     case "image":
       return placeImage(ctx, o);
   }

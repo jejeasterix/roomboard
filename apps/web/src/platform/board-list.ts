@@ -4,7 +4,7 @@
  * (`app/board-io.ts`, qui réexporte tout), le Worker ZIP (`zip-worker.ts`) et le lecteur `.olf` (`olf-read.ts`).
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import type { CellInset, GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
+import type { CellInset, Gradient, GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
@@ -44,6 +44,9 @@ const MAX_INDEX = 16_777_216;
 /** OH67 (D17, D31, DA2) : code du tableau dans le flux, page seulement ; `board.rs` ne le lit ni ne l'écrit, et aucun
  *  flux qui le contient ne part vers Rust (l'export ne produit jamais de tableau). */
 export const BOARD_TABLE_OP = 15;
+/** OH68 (D26, DA2) : suffixe dégradé d'une forme (code 3) ou d'un polygone (code 11), page seulement : `board.rs` ne le voit
+ *  jamais (l'export n'émet jamais 16). `16, kind 0|1, m×6, x0, y0, r0, x1, y1, r1, n (2..32), (offset, r, g, b)×n`. */
+export const BOARD_GRADIENT_OP = 16;
 /** `TABLE_MAX_LINES` de `core/api`, recopié : cette feuille n'importe que des types. */
 const TABLE_FLOW_LINES = 64;
 /** OH67 : zone fusionnée en rangs ; même forme que `GridMerge` (`html-table.ts:17`), écrite ici (feuille). */
@@ -56,10 +59,10 @@ export interface BoardTableObject { readonly kind: "table"; readonly m: Matrix; 
 
 export type BoardObject =
   | BoardTableObject
-  | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null; /** OG89 (D11) : coins arrondis, `rect` seulement ; jamais `false`. */ readonly round?: true }
+  | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null; /** OG89 (D11) : coins arrondis, `rect` seulement ; jamais `false`. */ readonly round?: true; /** OH68 (D26) : dégradé, repère du flux (`m` vers le tableau). */ readonly gradient?: Gradient }
   | { readonly kind: "stroke"; readonly m: Matrix; readonly color: string; readonly width: number; readonly points: readonly number[] }
   /** OG89 (D5) : polygone, x, y à plat, 3 sommets au moins, premier non répété. */
-  | { readonly kind: "polygon"; readonly m: Matrix; readonly color: string; readonly width: number; readonly fill: string | null; readonly points: readonly number[] }
+  | { readonly kind: "polygon"; readonly m: Matrix; readonly color: string; readonly width: number; readonly fill: string | null; readonly points: readonly number[]; /** OH68 (D26) : dégradé, repère du flux. */ readonly gradient?: Gradient }
   | { readonly kind: "text"; readonly m: Matrix; readonly x: number; readonly y: number; readonly boxWidth: number; readonly boxHeight: number; readonly size: number; readonly color: string; readonly spans: readonly TextSpan[]; /** OG89 (D10), OG91 (D23) : absent = neutre. */ readonly align?: "center" | "right" | "justify"; /** OG91 (D23) : multiples de la taille ; absents = neutres (interligne 1,25, espaces 0). */ readonly lineHeight?: number; readonly spaceBefore?: number; readonly spaceAfter?: number }
   | { readonly kind: "image"; readonly m: Matrix; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly path: string }
   | { readonly kind: "group"; readonly children: readonly BoardObject[] };
@@ -158,6 +161,21 @@ class Cursor {
     this.num();
     return null;
   }
+  /** OH68 (D26) : corps du suffixe 16, après le code. */
+  gradient(): Gradient {
+    const kind = this.int(1) === 1 ? "radial" : "linear";
+    const m = this.mat();
+    const x0 = this.num(), y0 = this.num(), r0 = this.num(), x1 = this.num(), y1 = this.num(), r1 = this.num();
+    const at = this.i;
+    const n = this.int(32);
+    if (n < 2) throw bad(`dégradé de ${n} arrêt à ${at} (2 au moins)`);
+    const stops: { offset: number; color: string }[] = [];
+    for (let k = 0; k < n; k++) {
+      const offset = this.num();
+      stops.push({ offset, color: this.rgb() });
+    }
+    return { kind, m, x0, y0, r0, x1, y1, r1, stops };
+  }
   shape(): BoardObject {
     const k = this.int(4);
     const m = this.mat();
@@ -168,7 +186,8 @@ class Cursor {
     const color = this.rgb();
     const width = this.num();
     const fill = this.fill();
-    return { kind: "shape", shape: k === ROUND_RECT ? "rect" : SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill, ...(k === ROUND_RECT ? { round: true as const } : {}) };
+    const gradient = this.take(BOARD_GRADIENT_OP) ? this.gradient() : undefined;
+    return { kind: "shape", shape: k === ROUND_RECT ? "rect" : SHAPES[k]!, m, x0, y0, x1, y1, color, width, fill, ...(k === ROUND_RECT ? { round: true as const } : {}), ...(gradient ? { gradient } : {}) };
   }
   polygon(): BoardObject {
     const at = this.i;
@@ -180,7 +199,8 @@ class Cursor {
     if (n < 3) throw bad(`polygone de ${n} sommets à ${at} (3 au moins)`);
     const points: number[] = [];
     for (let k = 0; k < 2 * n; k++) points.push(this.num());
-    return { kind: "polygon", m, color, width, fill, points };
+    const gradient = this.take(BOARD_GRADIENT_OP) ? this.gradient() : undefined;
+    return { kind: "polygon", m, color, width, fill, points, ...(gradient ? { gradient } : {}) };
   }
   stroke(): BoardObject {
     const m = this.mat();
@@ -476,6 +496,14 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
       rgb(f);
     }
   };
+  /** OH68 (D26) : suffixe 16, écrit après le remplissage (forme) ou les sommets (polygone). */
+  const gradient = (g: Gradient): void => {
+    ops.push(BOARD_GRADIENT_OP, g.kind === "radial" ? 1 : 0, ...g.m, g.x0, g.y0, g.r0, g.x1, g.y1, g.r1, g.stops.length);
+    for (const s of g.stops) {
+      ops.push(s.offset);
+      rgb(s.color);
+    }
+  };
   /** OH67 (DA2) : tableau, code 15 ; segments à la forme du code 5 (recopiée, D32). */
   const table = (o: BoardTableObject): void => {
     ops.push(BOARD_TABLE_OP);
@@ -513,6 +541,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         rgb(o.color);
         ops.push(o.width);
         fill(o.fill);
+        if (o.gradient !== undefined) gradient(o.gradient);
         return;
       case "stroke":
         ops.push(BOARD_OP.stroke);
@@ -529,6 +558,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
         fill(o.fill);
         ops.push(o.points.length / 2);
         for (const v of o.points) ops.push(v);
+        if (o.gradient !== undefined) gradient(o.gradient);
         return;
       case "text":
         ops.push(BOARD_OP.text);

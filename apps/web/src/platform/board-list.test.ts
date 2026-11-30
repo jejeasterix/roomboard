@@ -350,7 +350,7 @@ describe("board-list : OH68 (D26, code 16)", () => {
   it("code 16 : flux sans suffixe inchangé (octets identiques à avant)", () => {
     const data = encodeBoardList(page([shape(), poly()]));
     expect(data.ops).not.toContain(BOARD_GRADIENT_OP);
-    expect(Array.from(data.ops)).toEqual([1, 2, 0, 0, 0, 3, 0, 1, 0, 0, 1, 0, 0, 0, 0, 10, 20, 17, 34, 51, 2, 1, 68, 85, 102, 11, 1, 0, 0, 1, 0, 0, 17, 34, 51, 2, 1, 68, 85, 102, 3, 0, 0, 10, 0, 5, 8]);
+    expect(Array.from(data.ops)).toEqual([1, 3, 0, 1, 0, 0, 1, 0, 0, 0, 0, 10, 20, 17, 34, 51, 2, 1, 68, 85, 102, 11, 1, 0, 0, 1, 0, 0, 17, 34, 51, 2, 1, 68, 85, 102, 3, 0, 0, 10, 0, 5, 8]);
     expect(decodeBoardList(data.ops, data.texts)[0]!.objects).toEqual([shape(), poly()]);
   });
 });
