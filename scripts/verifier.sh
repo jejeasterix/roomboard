@@ -230,6 +230,9 @@ if [ "$E2E" = 1 ]; then
   # OH29 : import à images et glisser d'une page dense ; échoue si un pas dépasse 50 ms. Seuil tenu VM au repos : un rouge
   # sous une charge au-dessus de 6 se rejoue seul, à la main, charge revenue sous 6 (aucun rejeu automatique).
   node scripts/essais/oh29-fluidite-navigateur.mjs
+  # OH46 M4 : outil Formule (S7 au doigt hors réseau, S8 au clavier, export PDF), sous la CSP de la coque.
+  node scripts/essais/formule-navigateur.mjs
+  echo "formule : OK"
   node scripts/essais/oh15-le-hasard-navigateur.mjs
   echo "OH15 le hasard : OK"
   echo "verifier.sh : e2e OK"

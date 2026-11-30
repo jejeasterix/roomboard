@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import solid from "vite-plugin-solid";
 
@@ -44,6 +45,35 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+// OH46 M4 (#31) : polices et feuilles de MathLive servies en local sous `./mathlive/` (copiées au build, lues dans
+// node_modules en développement) ; le code dans le morceau `mathlive-*.js`, chargé seulement par `platform/mathlive-load.ts`.
+// Les sons ne sont pas copiés (`soundsDirectory = null`). Chemin lu sous node_modules : `exports` du paquet ne donne pas
+// `package.json` (lien de pnpm sous apps/web/node_modules).
+const MATHLIVE_DIR = fileURLToPath(new URL("./node_modules/mathlive/", import.meta.url));
+const MATHLIVE_FILES: readonly string[] = ["mathlive-static.css", "mathlive-fonts.css"];
+const mathliveFonts = (): string[] => readdirSync(join(MATHLIVE_DIR, "fonts")).filter((f) => f.endsWith(".woff2"));
+
+function mathliveAssets(): Plugin {
+  return {
+    name: "roomboard-mathlive-assets",
+    configureServer(server) {
+      server.middlewares.use("/mathlive", (req, res, next) => {
+        const rel = decodeURIComponent((req.url ?? "").split("?")[0] ?? "").replace(/^\/+/, "");
+        const ok = MATHLIVE_FILES.includes(rel) || (rel.startsWith("fonts/") && mathliveFonts().includes(rel.slice(6)));
+        if (!ok) {
+          next();
+          return;
+        }
+        res.end(readFileSync(join(MATHLIVE_DIR, rel)));
+      });
+    },
+    generateBundle() {
+      for (const f of MATHLIVE_FILES) this.emitFile({ type: "asset", fileName: `mathlive/${f}`, source: readFileSync(join(MATHLIVE_DIR, f)) });
+      for (const f of mathliveFonts()) this.emitFile({ type: "asset", fileName: `mathlive/fonts/${f}`, source: readFileSync(join(MATHLIVE_DIR, "fonts", f)) });
+    },
+  };
+}
+
 const chunkOf = (id: string): string | undefined =>
   id.includes("/node_modules/pdfjs-dist/")
     ? "pdfjs"
@@ -51,11 +81,13 @@ const chunkOf = (id: string): string | undefined =>
       ? "pdf-lib"
       : id.includes("/node_modules/three/")
         ? "three"
-        : undefined;
+        : id.includes("/node_modules/mathlive/")
+          ? "mathlive"
+          : undefined;
 
 export default defineConfig({
   base: "./",
-  plugins: [solid(), pdfjsAssets()],
+  plugins: [solid(), pdfjsAssets(), mathliveAssets()],
   worker: { format: "es" },
   build: { rollupOptions: { output: { manualChunks: chunkOf } } },
   test: { environment: "node" },

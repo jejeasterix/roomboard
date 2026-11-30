@@ -19,6 +19,8 @@ export const NON_FETCHED_HOSTS = new Map([
   ["ns.adobe.com", "espaces de noms XFA et XMP comparés comme chaînes par pdf.js (C12), jamais chargés"],
   ["i.test", "fin de l'expression /^https?:\\/\\//i.test de three (LoaderUtils.js), lue comme un hôte ; .test est réservé (RFC 2606), jamais chargé (C15)"],
   ["www.xfa.org", "espaces de noms XFA comparés comme chaînes par pdf.js (C12), jamais chargés"],
+  ["esm.run", "texte d'un message d'erreur de mathlive (« import … from esm.run », moteur de calcul absent), jamais chargé : aucun import ni fetch vers lui (OH46 M4)"],
+  ["www.npmjs.com", "texte d'un message d'erreur de mathlive (lecture à voix haute par AWS, non branchée), jamais chargé (OH46 M4)"],
   ["scripts.sil.org", "adresse de la licence SIL OFL citée dans les OFL.txt des polices livrées (OH1, D9), jamais chargée"],
   ["openfontlicense.org", "adresse de la licence SIL OFL citée dans les OFL.txt des polices livrées (OH1, D9), jamais chargée"],
 ]);

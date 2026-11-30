@@ -2,8 +2,11 @@
  * État `roomboard-cli/1` (cadrage cli, DA4) : enveloppe fixe, vues du cœur sans transformation. `version`, `canUndo`,
  * `canRedo` décrivent la session en mémoire (repartent de zéro à chaque ouverture) ; seuls `pages` et `assets` décrivent
  * le contenu, toute comparaison d'états porte sur eux. `points` : traits seulement, sous `--points`.
+ * OH46 M4 : une image posée par l'outil Formule porte `formula` (sa source, lue dans le bloc `roomboard-formule` du PNG).
  */
 import type { AssetInfo, CoreDocument, ElementView, PageView } from "../../web/src/core/api";
+import type { AssetStore } from "../../web/src/core/asset-store";
+import { formulaSourceOf, isFormulaAsset } from "../../web/src/formula/formula-file";
 import { CliError, SCHEMA } from "./contract";
 
 /** Page visée d'un onglet : `page`, ou la première sans `page` ; command si elle n'existe pas. */
@@ -14,7 +17,19 @@ export function pageOf(tab: { readonly doc: CoreDocument }, page: string | undef
   return id;
 }
 
-export type ElementState = ElementView & { readonly points?: readonly number[] };
+export type ElementState = ElementView & { readonly points?: readonly number[]; readonly formula?: string };
+
+/** Sources des formules du document (asset → source) : images `formule.png` dont le PNG porte le bloc. */
+export async function formulaSources(doc: CoreDocument, assets: Pick<AssetStore, "get">): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const a of doc.citedAssets()) {
+    if (!isFormulaAsset(a)) continue;
+    const blob = assets.get(a.id);
+    const src = blob === undefined ? null : formulaSourceOf(new Uint8Array(await blob.arrayBuffer()));
+    if (src !== null) out.set(a.id, src);
+  }
+  return out;
+}
 export interface PageState {
   readonly index: number;
   readonly page: PageView;
@@ -38,7 +53,7 @@ export interface CliState {
   readonly nameLists: readonly NameListState[];
 }
 
-export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean } = {}): CliState {
+export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean; readonly formulas?: ReadonlyMap<string, string> } = {}): CliState {
   const ids = doc.pageIds();
   if (opts.page !== undefined && !ids.includes(opts.page)) throw new CliError("command", `page inconnue : ${opts.page}`);
   const pages = ids.flatMap((id, index): PageState[] => {
@@ -48,6 +63,10 @@ export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly
     const elements = doc.elementIds(id).flatMap((e): ElementState[] => {
       const view = doc.element(e);
       if (view === null) return [];
+      if (view.kind === "image") {
+        const formula = opts.formulas?.get(view.image.asset);
+        return [formula === undefined ? view : { ...view, formula }];
+      }
       return opts.points === true && view.kind === "stroke" ? [{ ...view, points: Array.from(doc.points(e) ?? []) }] : [view];
     });
     return [{ index, page, elements }];

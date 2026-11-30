@@ -117,6 +117,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("protractor", "Outils", "Rapporteur", "U"),
   s("compass", "Outils", "Compas", "C"),
   s("calculator", "Outils", "Calculatrice", "N"),
+  // OH46 M4 (#34) : la Formule n'a pas de lettre (H15) ; Entrée sur la formule choisie la rouvre (`enterAction`).
+  s("formula-edit", "Outils", "Modifier une formule", "Entrée"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
@@ -176,6 +178,14 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
   { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
   { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
+  // OH46 M4 : éditeur de formule (touches lues par MathLive, Échap et Entrée par l'éditeur et le moteur).
+  { id: "formula", label: "Formule", touch: "Outils de classe, onglet Maths, puis toucher la page", keys: "Ctrl+Maj+O, onglet Maths ; puis Entrée : au centre de la vue" },
+  { id: "formula-fraction", label: "Fraction", touch: "a/b, onglet « Fractions et racines »", keys: "/" },
+  { id: "formula-power", label: "Exposant d'une formule", touch: "x², onglet « Fractions et racines »", keys: "^" },
+  { id: "formula-root", label: "Racine", touch: "√, onglet « Fractions et racines »", keys: "Alt+R" },
+  { id: "formula-boxes", label: "Passer d'une case à l'autre", touch: "Toucher la case", keys: "← →" },
+  { id: "formula-done", label: "Terminer", touch: "Terminé", keys: "Échap" },
+  { id: "formula-edit", label: "Modifier une formule", touch: "Double toucher sur la formule", keys: "Entrée sur la formule choisie" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

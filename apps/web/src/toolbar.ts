@@ -116,6 +116,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   laser: { label: "Pointeur laser", choice: "laser" },
   // OG73 (D32) : Point du Repère, dans la rangée « Lignes », sans touche seule (H2-6).
   point: { label: "Point", choice: "point" },
+  // OH46 M4 (H15) : Formule, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul), sans lettre.
+  formula: { label: "Formule", choice: "formula" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */

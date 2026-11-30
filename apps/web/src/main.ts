@@ -34,6 +34,7 @@ import { createModelViewLoader } from "./platform/model-view";
 import { createZipReader, createZipWriter } from "./platform/zip-read";
 import { createWasmCore } from "./core/wasm-core";
 import { createWasmCalculator } from "./core/calculator";
+import { loadMathlive } from "./platform/mathlive-load";
 import { keyOf } from "./key-of";
 import { detectSupport } from "./engine/input/support";
 import { createSettingsStore, parseSettings } from "./engine/settings";
@@ -573,6 +574,8 @@ async function start(): Promise<void> {
     device,
     sidebar,
     calculator: createWasmCalculator(wasm),
+    // OH46 M4 : MathLive chargé à l'ouverture de l'éditeur de formule seulement (morceau `mathlive-*.js`).
+    formula: loadMathlive,
     present: { fullscreen: ports === null ? webFullscreen(document) : tauriFullscreen(ports.win), f5: ipc !== null },
     ...(ctl === null || windows === null
       ? {}
