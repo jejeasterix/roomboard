@@ -19,7 +19,7 @@ const presets = builtinProfile("defaut")!.presets;
 function rectEl(id: string, color: string): ElementView {
   return { id, kind: "shape", style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null } } as unknown as ElementView;
 }
-interface Opts { media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
+interface Opts { onDone?: () => void; media?: () => JSX.Element; model3d?: () => JSX.Element; openImage?: (s: "crop" | "background" | null) => void; units?: number; tool: string; selection: ElementView[]; size?: ButtonSize; annotating?: boolean; editing?: boolean; itemStyle?: ItemStyle; hidden?: boolean; epoch?: () => number; side?: () => { x: number; y: number; w: number; h: number } | null; lineEditing?: string | null; linePoints?: number; tableCell?: TableCellState }
 function mount(o: Opts) {
   const calls: Partial<ItemStyle>[] = [];
   const picks: ((c: string | null) => void)[] = [];
@@ -55,6 +55,7 @@ function mount(o: Opts) {
       annotating={() => o.annotating ?? false}
       hidden={() => o.hidden ?? false}
       sideStart={o.side ?? (() => null)}
+      {...(o.onDone ? { onDone: o.onDone } : {})}
       {...(o.epoch ? { epoch: o.epoch } : {})}
       {...(o.openImage ? { openImage: o.openImage } : {})}
       {...(o.media ? { media: o.media } : {})}
@@ -1119,5 +1120,96 @@ describe("OptionsPanel mobile (OI61 T4)", () => {
     g.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
     expect(settings.island("p", "options").at).toBeNull();
     expect(at(container)).toEqual([`${x0}px`, `${y0}px`]);
+  });
+});
+
+describe("OptionsPanel mobile : bornes, clavier et devant (OI61 D9, D11, D17)", () => {
+  const ptr = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true, button: 0 });
+  const grip = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-island-grip]")!;
+  const panel = (c: HTMLElement): HTMLElement => c.querySelector<HTMLElement>("[data-options]")!;
+  const px = (v: string): number => Number.parseInt(v, 10);
+  /** Panneau de 248 px de large, 400 de haut naturel, bridé par son `max-block-size` (comme le navigateur) ; première
+   *  section à 60 px du haut, haute de 100 : le plancher est 160. */
+  const W = 248;
+  const NAT = 400;
+  const FLOOR = 60 + 100;
+  const KEYS = ["offsetWidth", "offsetHeight", "clientHeight", "scrollHeight", "offsetTop"] as const;
+  let kept: (PropertyDescriptor | undefined)[] = [];
+  function sized(area: { w: number; h: number }): void {
+    kept = KEYS.map((k) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, k));
+    const shown = (el: HTMLElement): number => {
+      const m = px(el.style.getPropertyValue("max-block-size"));
+      return Number.isFinite(m) ? Math.min(NAT, Math.max(0, m)) : NAT;
+    };
+    const def = (k: (typeof KEYS)[number], get: (el: HTMLElement) => number): void => {
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get() { return get(this as HTMLElement); } });
+    };
+    def("offsetWidth", (el) => (el.matches("[data-options]") ? W : 0));
+    def("offsetHeight", (el) => (el.matches("[data-options]") ? shown(el) : el.matches(".rb-options-sec") ? 100 : 0));
+    def("clientHeight", (el) => (el.matches("[data-options]") ? shown(el) : 0));
+    def("scrollHeight", (el) => (el.matches("[data-options]") ? NAT : 0));
+    def("offsetTop", (el) => (el.matches(".rb-options-sec") ? 60 : 0));
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (!this.matches("[data-options]") && this.querySelector("[data-options]") !== null) {
+        return { x: 0, y: 0, left: 0, top: 0, width: area.w, height: area.h, right: area.w, bottom: area.h, toJSON: () => ({}) } as DOMRect;
+      }
+      return real.call(this);
+    });
+  }
+  afterEach(() => {
+    KEYS.forEach((k, i) => {
+      const d = kept[i];
+      if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    });
+    kept = [];
+    vi.restoreAllMocks();
+  });
+
+  it("D11 (discrimine) : position gardée hors de la case (fenêtre rapetissée) : rebornée à l'affichage, jamais réécrite ; la flèche part de la place montrée", () => {
+    sized({ w: 800, h: 600 });
+    const [epoch, setEpoch] = createSignal(0);
+    const { container, settings } = mount({ tool: "rect", selection: [], epoch });
+    settings.setIsland("p", "options", { at: { x: 1024, y: 100 }, collapsed: null });
+    setEpoch(1);
+    expect([panel(container).style.left, panel(container).style.top]).toEqual([`${800 - W - 16}px`, "100px"]);
+    expect(settings.island("p", "options").at).toEqual({ x: 1024, y: 100 });
+    grip(container).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    expect(settings.island("p", "options").at).toEqual({ x: 800 - W - 16 - 16, y: 100 });
+  });
+
+  it("D11 (discrimine) : glissé vers le bas, glisser après glisser, à 800 de haut : jamais sous la poignée et une section entière", () => {
+    sized({ w: 1280, h: 800 });
+    const { container, settings } = mount({ tool: "rect", selection: [] });
+    const g = grip(container);
+    for (let i = 0; i < 6; i++) {
+      g.dispatchEvent(ptr("pointerdown", 100, 100));
+      g.dispatchEvent(ptr("pointermove", 100, 500));
+      g.dispatchEvent(ptr("pointerup", 100, 500));
+    }
+    expect(px(panel(container).style.getPropertyValue("max-block-size"))).toBeGreaterThanOrEqual(FLOOR);
+    expect(px(panel(container).style.top)).toBeLessThanOrEqual(800 - 88 - FLOOR);
+    expect(settings.island("p", "options").at!.y).toBeLessThanOrEqual(800 - 88 - FLOOR);
+  });
+
+  it("D9 (discrimine) : Entrée ou Échap sur la poignée des options : fin, focus rendu à la scène comme pour les barres", () => {
+    const onDone = vi.fn();
+    const { container } = mount({ tool: "rect", selection: [], onDone });
+    const g = grip(container);
+    g.focus();
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("D17 (discrimine) : poignée des options appuyée ou prise au clavier : le panneau passe devant (data-front)", () => {
+    const { container } = mount({ tool: "rect", selection: [] });
+    expect(panel(container).hasAttribute("data-front")).toBe(false);
+    const g = grip(container);
+    g.dispatchEvent(ptr("pointerdown", 100, 100));
+    g.dispatchEvent(ptr("pointerup", 100, 100));
+    expect(panel(container).getAttribute("data-front")).toBe("1");
   });
 });
