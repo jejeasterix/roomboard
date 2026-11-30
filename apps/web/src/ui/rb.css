@@ -775,6 +775,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-cover-handle:focus-visible::before { box-shadow: 0 0 0 2px var(--rf-white), 0 0 0 4px var(--rf-violet-600); }
 .rb-cover-handle:hover::before { background-color: var(--rf-violet-700); }
 .rb-cover-bar { position: absolute; z-index: 3; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); pointer-events: auto; }
+/* Présenter : les commandes (poignées, barres, « ×n », « Fermer ») montent au-dessus du balayage (z 30) ; le disque de la
+   loupe n'est pas de la classe et reste sous le rideau et l'ombre (#16). */
 .rb-layout[data-mode="present"] .rb-cover-ctl { z-index: 33; }
 .rb-instrument-body { fill: color-mix(in srgb, var(--rf-violet-600) 9%, transparent); stroke: color-mix(in srgb, var(--rf-navy-500) 40%, transparent); stroke-width: 1px; }
 .rb-instrument-tick, .rb-instrument-mark { fill: none; stroke: var(--rf-navy-500); }

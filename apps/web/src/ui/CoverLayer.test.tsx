@@ -463,4 +463,19 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
     t.dispose();
     for (const s of [raf, caf, gc]) s.mockRestore();
   });
+  it("F1 Présenter : seules les commandes montent au-dessus du balayage ; le disque de la loupe reste sous le rideau (#16)", () => {
+    const t = setup(FULL, { presenting: true });
+    t.store.setLoupe({ x: 500, y: 300, r: 120, zoom: 2 });
+    const disc = t.mount.querySelector<HTMLElement>("[data-cover-loupe]")!;
+    expect(rule('.rb-layout[data-mode="present"] .rb-cover-ctl')).toMatch(/z-index:\s*33/);
+    // Le disque n'est pas de la classe qui monte ; il garde son z-index sous le rideau, mais prend toujours ses appuis.
+    expect(disc.classList.contains("rb-cover-ctl")).toBe(false);
+    expect(rule(".rb-cover-loupe")).toMatch(/z-index:\s*1;/);
+    expect(rule(".rb-cover-loupe")).toMatch(/pointer-events:\s*auto/);
+    expect(disc.hasAttribute("data-cover-ctl")).toBe(true);
+    for (const sel of ["[data-cover-loupe-handle]", ".rb-cover-loupe-close", "[data-cover-handle]", '[data-cover-bar="curtain"]'])
+      expect(t.mount.querySelector(sel)!.classList.contains("rb-cover-ctl")).toBe(true);
+    t.dispose();
+  });
 });
+

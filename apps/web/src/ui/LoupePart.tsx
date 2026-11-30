@@ -32,7 +32,9 @@ export function paintLoupe(dst: HTMLCanvasElement, paint: LoupePaint, l: Loupe, 
 }
 
 export interface LoupeParts {
-  /** Disque grossi (déplacement, touches), monté sous l'ombre et le rideau. */
+  /** Disque grossi (déplacement, touches), monté sous l'ombre et le rideau. Hors de la classe `rb-cover-ctl` : il ne monte
+   *  pas au-dessus du balayage en Présenter (il y montrerait ce que le rideau cache, #16) ; ses appuis restent
+   *  (`data-cover-ctl`, molette relayée), sauf en Présenter où le balayage les prend : là, flèches et poignée. */
   readonly Lens: () => JSX.Element;
   /** Poignée de taille, « ×n » et « Fermer », montés au-dessus du rideau. */
   readonly Controls: () => JSX.Element;
@@ -132,7 +134,7 @@ export function createLoupeParts(p: CoverPartProps): LoupeParts {
       <Show when={loupe()}>
         {(l) => (
           <div
-            class="rb-cover-loupe rb-cover-ctl"
+            class="rb-cover-loupe"
             data-cover-loupe
             data-cover-ctl
             role="group"
