@@ -774,4 +774,121 @@ mod tests {
             "police 2 illisible ou absente"
         );
     }
+
+    /// Flux témoin G2 (OH68 T7), joué aussi par `record-ctx.test.ts` : page 100 × 100, linéaire (0, 0) → (100, 0)
+    /// rouge → bleu sur le rectangle de la page.
+    const G2: [f32; 43] = [
+        1.0, 100.0, 100.0, 9.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.0,
+        2.0, 0.0, 255.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 255.0, 1.0, 0.0, 5.0, 0.0, 0.0, 0.0, 1.0,
+        100.0, 0.0, 1.0, 100.0, 100.0, 1.0, 0.0, 100.0, 3.0,
+    ];
+    fn plain() -> SerializeSettings {
+        SerializeSettings {
+            compress_content_streams: false,
+            ..SerializeSettings::default()
+        }
+    }
+
+    #[test]
+    fn golden_stream_g2_parses_to_one_gradient_fill() {
+        let pages = parse(&list(&G2, &[]), 0, 0).expect("G2");
+        let (red, blue) = (
+            Rgba {
+                r: 255,
+                g: 0,
+                b: 0,
+                a: 1.0,
+            },
+            Rgba {
+                r: 0,
+                g: 0,
+                b: 255,
+                a: 1.0,
+            },
+        );
+        let path = vec![
+            Seg::Move(0.0, 0.0),
+            Seg::Line(100.0, 0.0),
+            Seg::Line(100.0, 100.0),
+            Seg::Line(0.0, 100.0),
+            Seg::Close,
+        ];
+        assert_eq!(
+            pages,
+            vec![PageOps {
+                w: 100.0,
+                h: 100.0,
+                ops: vec![Op::Gradient {
+                    m: ID,
+                    radial: false,
+                    geo: [0.0, 0.0, 0.0, 100.0, 0.0, 0.0],
+                    stops: vec![(0.0, red), (1.0, blue)],
+                    even_odd: false,
+                    path
+                }]
+            }]
+        );
+    }
+
+    /// Patron écarté (T7) : un remplissage plein à la couleur du milieu perdrait le dégradé. Le PDF porte un dégradé
+    /// natif (axial pour le linéaire, radial pour le radial), aux couleurs d'arrêt du canvas, prolongé aux bouts (`Pad`).
+    #[test]
+    fn gradient_fill_writes_axial_and_radial_shadings() {
+        let pdf = write_pages_with(&list(&G2, &[]), &[], &[], plain()).expect("PDF linéaire");
+        assert!(is_pdf(&pdf));
+        assert!(has(&pdf, "/ShadingType 2"), "dégradé axial absent");
+        assert!(!has(&pdf, "/ShadingType 3"));
+        assert!(!has(&pdf, " rg"), "remplissage plein à la place du dégradé");
+        let mut radial = G2.to_vec();
+        radial[10] = 1.0;
+        radial[11..17].copy_from_slice(&[50.0, 50.0, 0.0, 50.0, 50.0, 50.0]);
+        let pdf = write_pages_with(&list(&radial, &[]), &[], &[], plain()).expect("PDF radial");
+        assert!(is_pdf(&pdf));
+        assert!(has(&pdf, "/ShadingType 3"), "dégradé radial absent");
+        assert!(!has(&pdf, "/ShadingType 2"));
+    }
+
+    /// Patron écarté (T7) : transformer le chemin à l'avance (`build(path, Some(m))`) le mettrait en points de page alors
+    /// que la géométrie du dégradé resterait locale. La matrice est poussée (`cm`), comme pour `Op::Fill` : chemin et
+    /// dégradé suivent la même matrice, que krilla compose aussi dans la matrice du motif.
+    #[test]
+    fn gradient_path_stays_local_under_its_matrix() {
+        let mut ops = G2.to_vec();
+        ops[4..10].copy_from_slice(&[2.0, 0.0, 0.0, 2.0, 0.0, 0.0]);
+        ops[29..].copy_from_slice(&[
+            5.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 1.0, 10.0, 10.0, 1.0, 0.0, 10.0, 3.0,
+        ]);
+        let pdf = write_pages_with(&list(&ops, &[]), &[], &[], plain()).expect("PDF");
+        assert!(is_pdf(&pdf));
+        assert!(has(&pdf, "2 0 0 -2 0 100 cm"), "matrice du dégradé non poussée");
+        assert!(
+            has(&pdf, "10 10 l") && !has(&pdf, "20 20 l") && !has(&pdf, "20 80 l"),
+            "chemin du dégradé transformé à l'avance"
+        );
+    }
+
+    #[test]
+    fn bad_gradient_streams_are_bad_list() {
+        let mut one = G2[..17].to_vec();
+        one.extend([1.0, 0.0, 255.0, 0.0, 0.0, 1.0, 0.0]);
+        one.extend(&G2[29..]);
+        let mut many = G2.to_vec();
+        many[17] = 33.0;
+        let mut none = G2[..17].to_vec();
+        none.extend([0.0, 0.0]);
+        none.extend(&G2[29..]);
+        let mut kind = G2.to_vec();
+        kind[10] = 2.0;
+        let mut offset = G2.to_vec();
+        offset[18] = f32::NAN;
+        for ops in [one, many, none, kind, offset, G2[..20].to_vec()] {
+            assert!(
+                matches!(
+                    write_pages(&list(&ops, &[]), &[], &[]),
+                    Err(PdfWriteError::BadList(_))
+                ),
+                "{ops:?}"
+            );
+        }
+    }
 }
