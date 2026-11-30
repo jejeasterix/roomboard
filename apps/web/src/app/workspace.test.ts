@@ -1159,11 +1159,33 @@ describe("espace de travail : PDF (C12)", () => {
     expect(pdf.open.mock.calls.length).toBe(opened + 1);
     await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
     expect(pdf.open.mock.calls.length).toBe(opened + 1); // PDF gardé ouvert pour les miniatures suivantes de l'onglet
-    expect(pdf.releasePage.mock.calls).toEqual([[0], [0]]); // page nettoyée après chaque miniature (mémoire bornée)
+    expect(pdf.releasePage.mock.calls).toEqual([[0]]); // page nettoyée après son rendu (mémoire bornée) ; OI86 : la seconde miniature reprend le fond gardé
     const destroyed = pdf.destroy.mock.calls.length;
     expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
     await Promise.resolve();
     expect(pdf.destroy.mock.calls.length).toBe(destroyed + 1);
+  });
+  it("OI86 : page à fond pdf-page modifiée cinq fois : le fond PDF n'est rendu qu'une fois ; miniature annulée : rien n'est peint", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const renderTile = vi.fn(async () => ({ width: 1, height: 1, close: vi.fn() }) as unknown as TileBitmap);
+    const engine: PdfEngine = { open: async (b) => ({ ...(await pdf.engine.open(b)), renderTile }) };
+    const painted = vi.fn();
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const thumbnail = { canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }), painter: () => ({ paintContent: painted }), decode: async () => ({ width: 1, height: 1, close() {} }) as never };
+    const ws = await setupWorkspace({ pdf: engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const p = tab.board.doc.pageIds()[0]!;
+    for (let i = 0; i < 5; i++) {
+      tab.board.doc.apply({ type: "AddShape", page: p, shape: "rect", x0: i, y0: 0, x1: i + 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null });
+      expect(await ws.pageThumb(tab, p, 120)).not.toBeNull();
+    }
+    expect(renderTile).toHaveBeenCalledTimes(1);
+    const before = painted.mock.calls.length;
+    const stop = new AbortController();
+    stop.abort();
+    expect(await ws.pageThumb(tab, p, 120, stop.signal)).toBeNull();
+    expect(painted.mock.calls.length).toBe(before);
   });
   it("OI75 : onglet fermé pendant le décodage d'une miniature : aucun PDF ouvert pour elle", async () => {
     const pdf = fakePdf({ pages: 1 });
