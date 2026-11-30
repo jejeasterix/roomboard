@@ -594,9 +594,8 @@ impl<'a> Reader<'a> {
             spot: object.find(key::PAGE_SPOT).and_then(Value::as_rect),
             spot_mode: object.find(key::PAGE_SPOT_MODE).and_then(Value::as_number),
         };
-        let mut sorts = Vec::new();
-        let (curtain, spotlight) = presentation(pres, s, &mut |sort| sorts.push(sort));
-        for sort in sorts {
+        let (curtain, spotlight, sort) = presentation(pres, s);
+        if let Some(sort) = sort {
             self.note(sort);
         }
         let sheet = Sheet {
@@ -1376,8 +1375,7 @@ struct PagePresentation {
 fn presentation(
     p: PagePresentation,
     s: f32,
-    note: &mut impl FnMut(Sort),
-) -> (Option<[Option<f32>; 4]>, Option<SpotOut>) {
+) -> (Option<[Option<f32>; 4]>, Option<SpotOut>, Option<Sort>) {
     let scaled = |v: f64| (v as f32) * s;
     match p.tools {
         Some(1.0) => (
@@ -1388,18 +1386,17 @@ fn presentation(
                 None,
             ]),
             None,
+            None,
         ),
         Some(2.0) => {
             let Some((x, y, w, h)) = p.spot.filter(|r| {
                 [r.0, r.1, r.2, r.3].iter().all(|v| v.is_finite()) && r.2 > 0.0 && r.3 > 0.0
             }) else {
-                note(Sort::Spotlight);
-                return (None, None);
+                return (None, None, Some(Sort::Spotlight));
             };
             let rect = p.spot_mode == Some(2.0);
-            if !rect && p.spot_mode != Some(1.0) {
-                note(Sort::Spotlight); // formes « pleines » (3, 4…) hors périmètre : lues rondes
-            }
+            // formes « pleines » (3, 4…) hors périmètre : lues rondes, avec un avis
+            let sort = (!rect && p.spot_mode != Some(1.0)).then_some(Sort::Spotlight);
             let (x, y, w, h) = (scaled(x), scaled(y), scaled(w), scaled(h));
             let out = if rect {
                 SpotOut {
@@ -1421,18 +1418,13 @@ fn presentation(
                     shade_milli: DEFAULT_SHADE_MILLI,
                 }
             };
-            (None, Some(out))
+            (None, Some(out), sort)
         }
         Some(0.0 | 3.0) | None => {
-            if p.curtain.is_some_and(|v| v != 0.0) {
-                note(Sort::Curtain);
-            }
-            (None, None)
+            let sort = p.curtain.is_some_and(|v| v != 0.0).then_some(Sort::Curtain);
+            (None, None, sort)
         }
-        Some(_) => {
-            note(Sort::Curtain);
-            (None, None)
-        }
+        Some(_) => (None, None, Some(Sort::Curtain)),
     }
 }
 
