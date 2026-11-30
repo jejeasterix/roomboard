@@ -28,6 +28,9 @@ describe("OI9 : polices d'un document Word", () => {
       "word/theme/theme1.xml": `<a:theme><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:theme>`,
     });
     expect(docxFonts(bytes)).toEqual(["Aptos", "Café Sans", "Garamond"]);
+    // Entité hors d'Unicode : ignorée, jamais une erreur qui ferait perdre tous les avis.
+    const bad = docx({ "word/document.xml": `<w:document ${W}><w:r><w:rPr><w:rFonts w:ascii="X&#x110000;Y"/></w:rPr></w:r></w:document>` });
+    expect(docxFonts(bad)).toEqual(["XY"]);
   });
 
   it("lit les noms des /BaseFont d'un PDF, préfixe de sous-ensemble et #xx décodés", () => {
@@ -35,19 +38,23 @@ describe("OI9 : polices d'un document Word", () => {
     expect(pdfFontNames(pdf)).toEqual(["LiberationSerif-Bold", "LiberationSerif", "Comic Neue"]);
   });
 
-  it("une ligne par police absente : équivalent de même largeur, seule police étrangère du PDF, sinon une police proche", () => {
+  it("une ligne par police absente : équivalent de même largeur présent dans le PDF, sinon une police proche", () => {
     const none = (): boolean => false;
     expect(wordFontLines(["Times New Roman", "Perpetua"], ["Liberation Serif"], none)).toEqual([
       "Police Times New Roman absente : remplacée par Liberation Serif, de même largeur.",
-      "Police Perpetua absente : remplacée par Liberation Serif.",
+      "Police Perpetua absente : remplacée par une police proche.",
     ]);
     expect(wordFontLines(["Perpetua"], ["Liberation Serif", "Noto Sans"], none)).toEqual(["Police Perpetua absente : remplacée par une police proche."]);
     // Disponible, ou embarquée dans le PDF (nom entier ou famille) : aucun avis.
     expect(wordFontLines(["Perpetua", "Arial"], ["Perpetua"], (f) => f === "Arial")).toEqual([]);
     expect(wordFontLines(["Calibri", "Calibri Light", "Gill Sans MT"], ["Calibri-Light", "Calibri-Bold", "GillSansMT"], none)).toEqual([]);
     // Relecture : jamais « de même largeur » par un suffixe de graisse ; une police de symboles n'est jamais la remplaçante.
-    expect(wordFontLines(["Arial Black"], ["LiberationSans"], none)).toEqual(["Police Arial Black absente : remplacée par Liberation Sans."]);
-    expect(wordFontLines(["Arial", "Aptos"], ["ArialMT", "OpenSymbol"], (f) => f === "Arial")).toEqual(["Police Aptos absente : remplacée par une police proche."]);
+    expect(wordFontLines(["Arial Black"], ["LiberationSans"], none)).toEqual(["Police Arial Black absente : remplacée par une police proche."]);
+    // Seconde relecture : une puce (numbering.xml) ou une face d'une police demandée n'est jamais dite la remplaçante.
+    const proche = ["Police Aptos absente : remplacée par une police proche."];
+    expect(wordFontLines(["Arial", "Aptos"], ["ArialMT", "OpenSymbol"], (f) => f === "Arial")).toEqual(proche);
+    expect(wordFontLines(["Arial", "Aptos"], ["ArialMT", "CourierNewPSMT"], (f) => f === "Arial")).toEqual(proche);
+    expect(wordFontLines(["Calibri Light", "Aptos"], ["Calibri-Light"], none)).toEqual(proche);
   });
 
   it("règle prudente : avis pour toute police hors des polices courantes, même dite présente", () => {

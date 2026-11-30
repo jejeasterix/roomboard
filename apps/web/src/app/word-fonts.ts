@@ -3,8 +3,8 @@
  * LibreOffice remplace une police absente avant le PDF, qui ne dit plus rien de la police demandée. On lit donc le
  * `.docx` lui-même (`word/document.xml`, en-têtes et pieds, `word/styles.xml` pour les styles employés, thème pour
  * `asciiTheme`), on compare à `available`, et chaque police absente donne « Police … absente : remplacée par … ». La
- * police prise par LibreOffice se lit dans le PDF (`/BaseFont`) quand elle est sûre : équivalent de même largeur, ou
- * seule police du PDF que le document ne demande pas ; sinon « une police proche ». Pur, aucun DOM (page et CLI).
+ * police prise par LibreOffice est nommée quand le PDF (`/BaseFont`) en contient un équivalent de même largeur ; sinon
+ * « une police proche ». Pur, aucun DOM (page et CLI).
  */
 import { strFromU8, unzipSync } from "fflate";
 import { cleanFamily, FONT_EQUIVALENTS, fontKey as key, fontReplacedMessage, isKnownFamily, pdfFontFamily } from "../core/fonts";
@@ -17,8 +17,12 @@ const MAX_BYTES = 64 * 1024 * 1024;
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const unescape = (s: string): string =>
   s.replace(/&(?:(amp|lt|gt|quot|apos)|#x([0-9a-fA-F]+)|#([0-9]+));/g, (_, e: string | undefined, hex: string | undefined, dec: string | undefined) =>
-    e !== undefined ? (ENTITIES[e] ?? "") : String.fromCodePoint(parseInt(hex ?? dec ?? "0", hex !== undefined ? 16 : 10)),
+    e !== undefined ? (ENTITIES[e] ?? "") : codePoint(parseInt(hex ?? dec ?? "0", hex !== undefined ? 16 : 10)),
   );
+/** Entité numérique hors d'Unicode (XML invalide) : rien, plutôt qu'une erreur qui ferait perdre tous les avis. */
+function codePoint(n: number): string {
+  return n <= 0x10ffff ? String.fromCodePoint(n) : "";
+}
 /** Valeur d'attribut, guillemets doubles ou simples. */
 const attr = (tag: string, name: string): string | null => {
   const m = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`).exec(tag);
@@ -125,15 +129,14 @@ function wordFontMessage(from: string, to: string | null, same: boolean): string
   return to === null ? `Police ${from} absente : remplacée par une police proche.` : fontReplacedMessage(from, to, same);
 }
 
-/** Polices de symboles (puces de `numbering.xml`, jamais lu) : jamais prises pour la remplaçante d'un texte. */
-const SYMBOLS = /symbol|dingbat|wingding|webding/i;
 const EQUIVALENTS_BY_KEY: ReadonlyMap<string, readonly string[]> = new Map([...FONT_EQUIVALENTS].map(([k, v]) => [key(k), v]));
 
 /**
  * Une ligne par police demandée ni disponible ni embarquée dans le PDF (`inPdf` : noms de `pdfFontNames`). Embarquée :
  * nom entier (`Calibri-Light` = Calibri Light) ou famille (`LiberationSerif-Bold` = Liberation Serif). Remplaçante dite
- * seulement quand elle est sûre : équivalent de même largeur du nom exact (jamais d'`Arial Black` vers Arial), sinon
- * seule famille du PDF que le document ne demande pas (symboles exclus) ; sinon « une police proche ».
+ * seulement quand elle est sûre : équivalent de même largeur du nom exact (jamais d'`Arial Black` vers Arial) ; sinon
+ * « une police proche » (relecture : la seule police du PDF non demandée peut être une puce de `numbering.xml`, jamais
+ * lu, ou une face d'une police demandée : la nommer mentait).
  */
 export function wordFontLines(requested: readonly string[], inPdf: readonly string[], available: (f: string) => boolean): string[] {
   const families = new Map<string, string>();
@@ -143,14 +146,12 @@ export function wordFontLines(requested: readonly string[], inPdf: readonly stri
     embedded.add(key(n)).add(key(family));
     if (!families.has(key(family))) families.set(key(family), family);
   }
-  const asked = new Set(requested.map(key));
-  const foreign = [...families.values()].filter((f) => !asked.has(key(f)) && !SYMBOLS.test(f));
   const lines: string[] = [];
   for (const from of requested) {
     if (available(from) || embedded.has(key(from))) continue;
     const same = (EQUIVALENTS_BY_KEY.get(key(from)) ?? []).map((e) => families.get(key(e))).find((e) => e !== undefined);
     if (same !== undefined) lines.push(wordFontMessage(from, same, true));
-    else lines.push(wordFontMessage(from, foreign.length === 1 ? (foreign[0] ?? null) : null, false));
+    else lines.push(wordFontMessage(from, null, false));
   }
   return lines;
 }

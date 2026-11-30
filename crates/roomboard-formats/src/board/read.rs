@@ -1545,8 +1545,11 @@ impl<'a> State<'a> {
     /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
     /// fond image, le reste des objets à leur place. Motif absent, vide, déjà lu ou cité depuis un motif : avis, fond vide.
     fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
-        let found = pattern_ref(&c.style).and_then(|id| self.patterns.remove(id));
-        let Some(p) = found.filter(|_| !self.in_pattern) else {
+        // Cité depuis un motif : avis, sans retirer le motif cité (le fond qui le cite ensuite le garde).
+        let found = pattern_ref(&c.style)
+            .filter(|_| !self.in_pattern)
+            .and_then(|id| self.patterns.remove(id));
+        let Some(p) = found else {
             self.notes.add(c.no, Sort::Pattern);
             return Ok(());
         };
@@ -3610,6 +3613,21 @@ mod tests {
                 "{body}"
             );
         }
+    }
+
+    /// OI9 (seconde relecture) : un motif Q cité depuis un motif P n'est pas lu là (avis), et reste au fond qui le cite.
+    #[test]
+    fn notebook_pattern_cited_from_a_pattern_stays_for_the_page() {
+        let defs = r##"<defs><pattern id="P"><rect fill="url(#Q)" x="0" y="0" width="10" height="10"/><image x="1" y="1" width="5" height="5" xlink:href="images/p.png"/></pattern><pattern id="Q"><image x="0" y="0" width="800" height="600" xlink:href="images/q.png"/></pattern></defs>"##;
+        let body = format!(
+            r##"{defs}<rect fill="url(#P)" x="0" y="0" width="20" height="20"/><rect fill="url(#Q)" x="0" y="0" width="800" height="600"/>"##
+        );
+        let (pages, warnings) = nb(&body);
+        assert_eq!(pages[0].backdrop.as_deref(), Some("images/q.png"));
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()]
+        );
     }
 
     /// OI9 (relecture) : un motif cité par mille `rect` n'est lu qu'une fois par page (coût linéaire) ; les autres
