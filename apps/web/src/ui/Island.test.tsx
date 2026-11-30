@@ -613,6 +613,14 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     for (const id of ["outils", "pages", "menu", "panneaux", "historique"]) expect(grip(id), id).not.toBeNull();
   });
 
+  it("menu à nombreuses lignes : pas de chevron (D14, essai navigateur OI61)", () => {
+    sized();
+    const rows = withItems(bar("menu", "menu"), item("file-new", "file-new"), item("file-open", "file-open"), item("file-save", "file-save"), item("help", "help"));
+    const { at } = layer({ bars: [rows] });
+    expect(at("menu").querySelector("[data-island-grip]")).not.toBeNull();
+    expect(at("menu").querySelector("[data-island-collapse]")).toBeNull();
+  });
+
   it("chevron : historique oui, menu et panneaux non", () => {
     sized();
     const { at, icon } = layer();
