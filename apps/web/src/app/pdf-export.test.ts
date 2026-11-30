@@ -231,11 +231,12 @@ describe("export PDF annoté (PF20, PF21)", () => {
     for (const k of [1, 2, 3]) expect(ops[k], `page ${k}`).not.toMatch(/\nh\nf\n/); // aucun rectangle plein
   });
 
-  it("OI75 : pageColorOf : #rgb, #rrggbb, #rrggbbaa ; blanc, transparent, nom CSS, absent : null", () => {
+  it("OI75 : pageColorOf : écritures de l'écran (tryParseColor) ; blanc, transparent, nom CSS, absent : null", () => {
     expect(pageColorOf("#1d4ed8")).toEqual({ rgb: [0x1d / 255, 0x4e / 255, 0xd8 / 255], opacity: 1 });
     expect(pageColorOf("#00F")).toEqual({ rgb: [0, 0, 1], opacity: 1 });
     expect(pageColorOf("#ff000080")).toEqual({ rgb: [1, 0, 0], opacity: 0x80 / 255 });
-    for (const c of ["#ffffff", "#FFF", "#ffffffff", "#12345600", "navy", "", undefined]) expect(pageColorOf(c), String(c)).toBeNull();
+    expect(pageColorOf("rgb(255, 0, 0)")).toEqual({ rgb: [1, 0, 0], opacity: 1 });
+    for (const c of ["#ffffff", "#FFF", "#ffffffff", "#12345600", "transparent", "navy", "", undefined]) expect(pageColorOf(c), String(c)).toBeNull();
   });
 
   it("contenu sous la page PDF : cut ; contenu dans la page : pas cut (PF20, Review Focus 4)", async () => {

@@ -19,8 +19,8 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { crc32, deflateSync, inflateSync } from "node:zlib";
-import { DIST, Echec, ROOT, TAB, VIEWPORT, choosePdf, clickItem, coqueCsp, dropFile, foldOptions, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { inflateSync } from "node:zlib";
+import { DIST, Echec, ROOT, TAB, VIEWPORT, choosePdf, clickItem, coqueCsp, dropFile, foldOptions, frames, item, loadPlaywright, rgbPng, serve } from "./commun.mjs";
 
 const LABEL = "OI75 retours 0.1.1";
 const FIXED = new Date("2026-11-30T18:00:00.000Z");
@@ -32,32 +32,8 @@ const arg = (name) => {
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 
-const chunk = (type, data) => {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body) >>> 0);
-  return Buffer.concat([len, body, crc]);
-};
-/** PNG RVBA 8 bits, `at(x, y)` → [r, g, b, a]. */
-function rgbaPng(w, h, at) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const raw = Buffer.concat(
-    Array.from({ length: h }, (_, y) => {
-      const row = Buffer.alloc(1 + 4 * w);
-      for (let x = 0; x < w; x++) row.set(at(x, y), 1 + 4 * x);
-      return row;
-    }),
-  );
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-}
 /** Moitié gauche transparente (alpha 0), moitié droite rouge opaque. */
-const halfPng = (w, h) => rgbaPng(w, h, (x) => (x < w / 2 ? [255, 0, 0, 0] : [255, 0, 0, 255]));
+const halfPng = (w, h) => rgbPng(w, h, (x) => (x < w / 2 ? [255, 0, 0, 0] : [255, 0, 0, 255]), 4);
 
 /** Diapositive 16:9 (720 × 405 pt) : fond bleu, titre blanc en haut à gauche, image à moitié transparente au centre. */
 async function slidePdf() {

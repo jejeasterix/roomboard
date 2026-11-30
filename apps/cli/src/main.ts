@@ -15,13 +15,12 @@
  */
 import { isPdfImportMode, type PdfImportMode } from "../../web/src/app/pdf-mode";
 import { APP_VERSION } from "../../web/src/platform/controller";
-import { OFFICE_EXTENSIONS } from "../../web/src/platform/office-import";
 import { flagStr, parseArgs, type ParsedArgs } from "./args";
 import { listBackgrounds } from "./backgrounds";
 import { asCliError, CLI_VERSION, CliError, SCHEMA, usage, type CliIO } from "./contract";
 import { exists, readBytes } from "./disk";
 import { checkConvert, checkExportTarget, checkNotSource, exportFragment, exportWhole, isBoardOut, isPdfOut } from "./exporter";
-import { extOf, formatRows, isCliSheetName } from "./formats";
+import { CONVERTED_OFFICE_EXTENSIONS, extOf, formatRows } from "./formats";
 import { libraryExport, libraryImport, libraryList, openLibrary } from "./library";
 import { checkOffice, checkSources, importInto, parseAt, partialMessage } from "./importer";
 import { documentTarget, nodeSession, type CliTab, type Session } from "./session";
@@ -32,7 +31,7 @@ import { loadCore } from "./wasm-node";
 type Handler = (args: readonly string[], io: CliIO) => Promise<number>;
 
 /** Extensions converties par roomboard-office (`.xlsx`, `.xlsm` : lecteur `sheet`, D58), pour l'usage de `state`. */
-const CONVERTED_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isCliSheetName(`x${e}`)).join(" ");
+const CONVERTED_OFFICE = CONVERTED_OFFICE_EXTENSIONS.join(" ");
 
 /** OG99 (D30), OH69 (D23), OI75 : `--pdf editable | page` vaut pour un PDF et pour tout fichier Office converti (défaut `page`). */
 const PDF_FLAG = `[--pdf editable | page (PDF, ${CONVERTED_OFFICE})]`;

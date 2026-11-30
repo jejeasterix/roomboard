@@ -9,7 +9,7 @@ import type { AssetStore } from "../core/asset-store";
 import { PAGE_BACKGROUND, pageFrame } from "../engine/page";
 import type { BitmapDecoder, ImageSource } from "../engine/render/image-cache";
 import type { TileBitmap } from "../engine/render/pdf-port";
-import type { BackdropPainter, PageView } from "../engine/render/renderer";
+import type { PageView } from "../engine/render/renderer";
 import { pageExportRect } from "./pdf-export";
 import { loadImageSource, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
 
@@ -107,21 +107,14 @@ async function pdfBackdropBitmap(b: BackdropView, scale: number, pages: ThumbPdf
 }
 
 /** Fond de page (PF14) peint une fois, à son rectangle (H16) : bitmap d'un fond `image`, page rendue d'un fond `pdf-page`
- *  (`pdfBitmap`, OI75) ou, sans elle, son peintre. */
-function paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, images: ImageSource, rect: Bounds, scale: number, size: { readonly w: number; readonly h: number }, painter: BackdropPainter | undefined, pdfBitmap: TileBitmap | null): void {
+ *  (`pdfBitmap`, OI75). */
+function paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, images: ImageSource, rect: Bounds, scale: number, pdfBitmap: TileBitmap | null): void {
   const r = b.rect;
-  if (r === null) return;
-  const camera = { zoom: scale, tx: -rect.x0 * scale, ty: -rect.y0 * scale };
+  const bmp = b.kind === "image" ? images.bitmap(b.asset) : pdfBitmap;
+  if (r === null || !bmp) return;
   ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, camera.tx, camera.ty);
-  if (b.kind === "image") {
-    const bmp = images.bitmap(b.asset);
-    if (bmp) ctx.drawImage(bmp, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-  } else if (pdfBitmap !== null) {
-    ctx.drawImage(pdfBitmap, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-  } else if (b.kind === PDF_PAGE_KIND) {
-    painter?.paint(ctx, b, camera, { w: size.w, h: size.h, dpr: 1 });
-  }
+  ctx.setTransform(scale, 0, 0, scale, -rect.x0 * scale, -rect.y0 * scale);
+  ctx.drawImage(bmp, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
   ctx.restore();
 }
 
@@ -136,7 +129,7 @@ export async function renderPageThumb(
   assets: AssetStore,
   pageId: string,
   width: number,
-  deps: ThumbDeps & { backdrop?: BackdropPainter; pdfPages?: ThumbPdfPages },
+  deps: ThumbDeps & { pdfPages?: ThumbPdfPages },
 ): Promise<ImageBitmap | Blob | null> {
   const page = doc.page(pageId);
   if (page === null || !(width > 0)) return null;
@@ -154,7 +147,7 @@ export async function renderPageThumb(
     canvas.ctx.fillStyle = PAGE_BACKGROUND;
     canvas.ctx.fillStyle = page.background || PAGE_BACKGROUND;
     canvas.ctx.fillRect(0, 0, w, h);
-    if (page.backdrop) paintBackdrop(canvas.ctx, page.backdrop, images, rect, scale, { w, h }, deps.backdrop, pdfBitmap);
+    if (page.backdrop) paintBackdrop(canvas.ctx, page.backdrop, images, rect, scale, pdfBitmap);
     deps.painter(canvas.ctx, doc, images).paintContent(canvas.ctx, view, rect, scale);
     return new Blob([(await canvas.png()) as BlobPart], { type: "image/png" });
   } finally {

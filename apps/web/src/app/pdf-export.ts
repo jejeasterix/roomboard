@@ -20,6 +20,7 @@ import type { PDFDocument, PDFPage } from "pdf-lib";
 import { PAGE_HEIGHT, PAGE_WIDTH, PDF_PAGE_KIND, type Bounds } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { pageFrame, type PageRect } from "../engine/page";
+import { tryParseColor } from "../engine/render/webgl2";
 
 export const NEW_PAGE_WIDTH = 842;
 export const PDF_CUT_MESSAGE = "du contenu hors des pages PDF n'est pas exporté";
@@ -144,15 +145,13 @@ export interface PageColor {
   readonly opacity: number;
 }
 
-/** OI75 : `#rgb`, `#rrggbb` ou `#rrggbbaa` → composantes 0..1 ; blanc opaque, transparent, absent ou autre écriture (nom
- *  CSS) : null (la page neuve reste celle d'avant). */
+/** OI75 : couleur lue comme à l'écran (`tryParseColor`) ; blanc opaque, transparent, absent ou illisible (nom CSS) :
+ *  null (la page neuve reste celle d'avant). */
 export function pageColorOf(background: string | undefined): PageColor | null {
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(background ?? "")?.[1];
-  if (hex === undefined) return null;
-  const full = hex.length === 3 ? [...hex].map((d) => d + d).join("") : hex;
-  const v = [0, 2, 4, 6].map((i) => parseInt(full.slice(i, i + 2) || "ff", 16) / 255);
-  const [r = 1, g = 1, b = 1, a = 1] = v;
-  if (a === 0 || (r === 1 && g === 1 && b === 1)) return null;
+  const c = background === undefined ? null : tryParseColor(background);
+  if (c === null) return null;
+  const [r, g, b, a] = c;
+  if (a === 0 || (r === 1 && g === 1 && b === 1 && a === 1)) return null;
   return { rgb: [r, g, b], opacity: a };
 }
 

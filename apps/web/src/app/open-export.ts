@@ -70,9 +70,9 @@ export async function openBoardDocument(file: BoardFile, deps: BoardReadDeps): P
 }
 
 /** OH69 (D14), OI75 : avis du repli d'un document Office converti dont la lecture modifiable a échoué. */
-export const wordFallbackMessage = (name: string): string => `${name} : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.`;
+export const officeFallbackMessage = (name: string): string => `${name} : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.`;
 /** OH69 (D15), OI75 : document Office converti fait d'images, dit à la place de `PDF_SCAN_MESSAGE`. */
-export const WORD_SCAN_MESSAGE = "Ce document est fait d'images : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
+export const OFFICE_SCAN_MESSAGE = "Ce document est fait d'images : son texte ne peut pas devenir modifiable. Il est importé tel quel.";
 
 /** OH69 (D7, D8) : PDF converti d'un document Word — original présent ET nom `.docx`, `.doc` ou `.odt`. Un PDF nommé
  *  `x.docx`, sans original, n'en est pas un. */
@@ -120,9 +120,9 @@ async function openPdfRead(file: PdfSource, deps: PdfReadDeps & { readonly edita
   } catch (e) {
     console.warn(`${file.name} : lecture modifiable impossible, repli en fond figé : ${messageOf(e)}`);
     const page = await (editable.busy === undefined ? readPdfFile(file, deps) : editable.busy(() => readPdfFile(file, deps))); // D14 : rejette avec son propre message, sans avis de repli
-    return openedOf(page, page.tabName, [wordFallbackMessage(file.name), ...page.warnings]);
+    return openedOf(page, page.tabName, [officeFallbackMessage(file.name), ...page.warnings]);
   }
-  return openedOf(read, `${officeStemOf(file.name)}${ROOMBOARD_EXTENSION}`, read.warnings.map((w) => (w === PDF_SCAN_MESSAGE ? WORD_SCAN_MESSAGE : w)));
+  return openedOf(read, `${officeStemOf(file.name)}${ROOMBOARD_EXTENSION}`, read.warnings.map((w) => (w === PDF_SCAN_MESSAGE ? OFFICE_SCAN_MESSAGE : w)));
 }
 
 /** `UNREAD_ASSETS_MESSAGE` si une image citée du document manque au magasin (`missingOf`), sinon null. */

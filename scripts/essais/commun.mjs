@@ -281,17 +281,18 @@ function chunk(type, data) {
   crc.writeUInt32BE(crc32(body));
   return Buffer.concat([len, body, crc]);
 }
-/** PNG RVB 8 bits `w × h` ; `at(x, y)` rend la couleur [r, g, b] du pixel. */
-export function rgbPng(w, h, at) {
+/** PNG RVB 8 bits `w × h` ; `at(x, y)` rend la couleur [r, g, b] du pixel. `channels` 4 (OI75) : PNG RVBA, `at` rend
+ *  [r, g, b, a]. */
+export function rgbPng(w, h, at, channels = 3) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
   ihdr[8] = 8;
-  ihdr[9] = 2;
+  ihdr[9] = channels === 4 ? 6 : 2;
   const raw = Buffer.concat(
     Array.from({ length: h }, (_, y) => {
-      const row = Buffer.alloc(1 + 3 * w);
-      for (let x = 0; x < w; x++) row.set(at(x, y), 1 + 3 * x);
+      const row = Buffer.alloc(1 + channels * w);
+      for (let x = 0; x < w; x++) row.set(at(x, y), 1 + channels * x);
       return row;
     }),
   );
