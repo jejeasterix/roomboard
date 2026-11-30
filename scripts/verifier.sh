@@ -180,6 +180,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oh69-imports-word-navigateur.mjs
   echo "OH69 imports Word : OK"
   node scripts/essais/oi75-retours-navigateur.mjs
+  node scripts/essais/oi69-bloc-hote-navigateur.mjs
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs

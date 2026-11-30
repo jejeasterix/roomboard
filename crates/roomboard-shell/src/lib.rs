@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 pub mod annotation;
+pub mod bloc;
 pub mod capture;
 pub mod links;
 pub mod office;

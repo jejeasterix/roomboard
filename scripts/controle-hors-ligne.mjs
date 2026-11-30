@@ -42,6 +42,7 @@ const SCHEME_TOKENS = new Map([
   ["blob:", new Set(["img-src", "media-src", "connect-src"])],
   ["asset:", new Set(["media-src"])],
   ["https:", new Set(["frame-src"])], // pages web cadrées par l'utilisateur (oi69) ; interdit partout ailleurs
+  ["rbbloc:", new Set(["frame-src"])], // page hôte du bloc de code (oi69, T3, bloc.rs) ; interdit partout ailleurs
 ]);
 const SCRIPT_TOKENS = new Set(["'self'", "'wasm-unsafe-eval'"]);
 const isLocalHost = (h) => h === "localhost" || h.endsWith(".localhost") || /^127(?:\.\d{1,3}){3}$/.test(h);
@@ -98,6 +99,11 @@ export function checkCsp(conf) {
     for (const t of list) {
       if (FORBIDDEN_TOKENS.has(t) && !allowed(t)) continue;
       if (/^'[a-z-]+'$/.test(t)) continue; // mot-clé entre quotes
+      // Tout jeton du schéma de la page hôte du bloc (`rbbloc:`, `rbbloc://localhost`, casse comprise) : frame-src seulement.
+      if (/^rbbloc:/i.test(t) && d !== "frame-src") {
+        errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);
+        continue;
+      }
       if (SCHEME_TOKENS.has(t)) {
         if (!SCHEME_TOKENS.get(t).has(d)) errors.push(`${d} : schéma ${t} non admis ici`);
         continue;
@@ -106,6 +112,11 @@ export function checkCsp(conf) {
       // Forme Windows et Android de `asset:` : admise dans media-src seulement, comme `asset:`.
       if (host === "asset.localhost" && d !== "media-src") {
         errors.push(`${d} : source ${t} non admise ici (media-src seulement)`);
+        continue;
+      }
+      // Forme Windows et Android de `rbbloc:` (page hôte du bloc, oi69) : admise dans frame-src seulement.
+      if (host === "rbbloc.localhost" && d !== "frame-src") {
+        errors.push(`${d} : source ${t} non admise ici (frame-src seulement)`);
         continue;
       }
       if (isLocalHost(host.replace(/^\*\./, "x."))) continue;
