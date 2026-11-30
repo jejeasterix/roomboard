@@ -772,23 +772,23 @@ class WasmCoreDocument implements CoreDocument {
         // OH13 : NaN = bord absent pour la liaison ; un bord présent non fini (ou pas un nombre, ligne brute de la CLI)
         // est donc refusé ici, avant la page, comme `validate_curtain` ; clé absente (ligne brute) lue null.
         const c = cmd.curtain;
-        // Liste vide : retrait (un seul export par champ, `curtain_arg`).
-        if (c === null) return toChange(this.d.set_curtain(cmd.page, new Float64Array(0)));
+        // Liste vide : retrait (`set_cover`, `curtain_arg`).
+        if (c === null) return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(0)));
         if (typeof c !== "object" || Array.isArray(c)) throw new Error(BAD_COVER_MESSAGE);
         const edges: unknown[] = [c.top, c.bottom, c.left, c.right];
         if (edges.some((v) => v !== null && v !== undefined && (typeof v !== "number" || !Number.isFinite(v)))) throw new Error(BAD_COVER_MESSAGE);
-        return toChange(this.d.set_curtain(cmd.page, new Float64Array(edges.map((v) => (typeof v === "number" ? v : Number.NaN)))));
+        return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(edges.map((v) => (typeof v === "number" ? v : Number.NaN)))));
       }
       case "SetSpotlight": {
         // OH13 : `Float64Array` convertirait un texte en nombre : pas un nombre (ligne brute) refusé avant la page, comme
         // le faux cœur ; forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
         const s = cmd.spotlight;
         // Liste vide : retrait, forme ignorée (`spotlight_arg`).
-        if (s === null) return toChange(this.d.set_spotlight(cmd.page, "", new Float64Array(0)));
+        if (s === null) return toChange(this.d.set_cover(cmd.page, true, "", new Float64Array(0)));
         if (typeof s !== "object" || s === null || Array.isArray(s)) throw new Error(BAD_COVER_MESSAGE);
         const nums: unknown[] = [s.x, s.y, s.w, s.h, s.shade];
         if (typeof s.shape !== "string" || nums.some((n) => typeof n !== "number")) throw new Error(BAD_COVER_MESSAGE);
-        return toChange(this.d.set_spotlight(cmd.page, s.shape, new Float64Array(nums as number[])));
+        return toChange(this.d.set_cover(cmd.page, true, s.shape, new Float64Array(nums as number[])));
       }
       case "ApplyBackground": {
         // Clé absente (ligne brute) lue comme null, comme dans le faux cœur : « pas de fond », « pas de grille ».

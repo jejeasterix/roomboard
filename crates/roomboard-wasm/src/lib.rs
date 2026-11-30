@@ -1142,22 +1142,22 @@ impl Document {
         change_js(self.set_grid_inner(page, None))
     }
 
-    /// OH13 : rideau de la page ; `edges` = haut, bas, gauche, droite ; NaN = bord absent (bord de l'écran). Un bord non
-    /// fini venu de la page est refusé côté TS avant l'appel (`wasm-core.ts`), le cœur contrôle le reste (`BadCover`).
-    /// Liste vide : retire le rideau (un seul export, `curtain_arg`).
-    pub fn set_curtain(&mut self, page: &str, edges: &[f64]) -> Result<JsValue, JsError> {
-        change_js(curtain_arg(edges).and_then(|c| self.set_curtain_inner(page, c)))
-    }
-
-    /// OH13 : projecteur de la page ; `nums` = x, y, w, h, ombre ; `shape` "round" ou "rect", sinon `BadCover` ; liste
-    /// vide : retire le projecteur, forme ignorée (un seul export, `spotlight_arg`).
-    pub fn set_spotlight(
+    /// OH13 : rideau (`spotlight` faux) ou projecteur de la page, un seul export (taille du module). Rideau : `nums` =
+    /// haut, bas, gauche, droite, NaN = bord absent (bord de l'écran), `shape` ignorée ; un bord non fini venu de la page
+    /// est refusé côté TS avant l'appel (`wasm-core.ts`). Projecteur : `nums` = x, y, w, h, ombre, `shape` "round" ou
+    /// "rect". Liste vide : retire le champ. Toute autre longueur ou forme : `BadCover` ; le cœur contrôle le reste.
+    pub fn set_cover(
         &mut self,
         page: &str,
+        spotlight: bool,
         shape: &str,
         nums: &[f64],
     ) -> Result<JsValue, JsError> {
-        change_js(spotlight_arg(shape, nums).and_then(|s| self.set_spotlight_inner(page, s)))
+        change_js(if spotlight {
+            spotlight_arg(shape, nums).and_then(|s| self.set_spotlight_inner(page, s))
+        } else {
+            curtain_arg(nums).and_then(|c| self.set_curtain_inner(page, c))
+        })
     }
 
     /// Aspect complet de N pages (personnalisation-1b, DA1) : `asset` absent = aucun fond image ; `grid` faux = aucune
