@@ -1,6 +1,6 @@
 # État — oi61-barres-flottantes
 
-Statut : en cours
+Statut : arrêté (borne du lanceur, 22:06) — e2e pas vert, PR #149 non fusionnée
 Gabarit : chantier (provisoire)
 Objectif : Toutes les barres d'outils de RoomBoard deviennent des îlots flottants, déplaçables et repliables au doigt, à la souris et au clavier, la place du profil servant de place de départ.
 Avancement : 6/6 tâches terminées
@@ -38,3 +38,8 @@ ouvertes : — · passées : porte humaine levée par le brief OI61
 | relecture | terminée | 197079e2…63323b08 ; simplify da50fe45 |
 
 PR : #149. Fusions de main : fc5cee19 (OI60), 0ca82a46 (OI76).
+
+## Reprise
+- e2e n° 3 (21:36, tête 8245605d) : vert jusqu'à `personnalisation-3 tableau : OK`, rouge `personnalisation-3 suite` (point de clic sous la rangée des préréglages, descendue de 64 px au doigt, D14 bis).
+- Point décalé ; l'essai rejoué seul échoue plus loin : `OG79 : étiquette d'un clic : boîte de NaN avant la pose (600 attendu)`. À diagnostiquer (sans doute un autre point fixe de l'essai sous un îlot), puis rejouer seuls les essais qui suivent dans `verifier.sh --e2e`, puis un e2e entier, puis fusion.
+- Essais pas encore joués dans un e2e depuis les changements : ceux après `personnalisation-3 suite` (n° 13 à 73 de la liste de `verifier.sh`). Rejoués seuls et verts : design-l1, design-l2, design-l3, c1-profils, restes-personnalisation-1, oi60-barre-pages, oi61-barres.
