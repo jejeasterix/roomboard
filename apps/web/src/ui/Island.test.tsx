@@ -757,3 +757,72 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(island().style.getPropertyValue("max-block-size")).toBe(`${MID.h - 16 - 200}px`);
   });
 });
+
+describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
+  const rect = (w: number, h: number): DOMRect => ({ x: 0, y: 0, left: 0, top: 0, width: w, height: h, right: w, bottom: h, toJSON: () => ({}) }) as DOMRect;
+  /** Barre de boutons de `w` × 56 : bridée par son `max-inline-size` sous `w`, elle passe sur deux rangées (108 px),
+   *  comme dans le navigateur ; mesurée `max-inline-size` levée, elle rend sa taille naturelle sur une rangée. */
+  const wrapping = (el: HTMLElement, w: number): DOMRect => {
+    const m = el.style.getPropertyValue("max-inline-size");
+    const max = m === "" || m === "none" ? Infinity : Number.parseInt(m, 10);
+    return max < w ? rect(max, 108) : rect(w, 56);
+  };
+
+  it("D11 × D12 bis (discrimine) : 800 × 600, îlot déplacé passé sur deux rangées : borné avec sa hauteur réelle, bas dans la case", () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this instanceof HTMLElement && this.classList.contains("rb-island")) return wrapping(this, 1000);
+      return real.call(this);
+    });
+    const { island, setArea, s } = setup({ saved: { at: { x: 264, y: 728 }, collapsed: null } });
+    setArea({ w: 800, h: 600 });
+    // Largeur bornée à 800 − 32 = 768 : deux rangées, 108 px ; le bas reste dans la case (600), pas à 544 + 108 = 652.
+    expect(island().style.getPropertyValue("max-inline-size")).toBe("768px");
+    expect(pos(island())).toEqual(["32px", `${600 - 108}px`]);
+    expect(s.setIsland).not.toHaveBeenCalled();
+  });
+
+  it("D16 (discrimine) : 820 × 1180, outils sur deux rangées dans la voie suivante : Pages se pose sous leur hauteur réelle, sans recouvrir leur poignée", async () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-islands")) return rect(820, 1180);
+      if (this.classList.contains("rb-corner-menu")) return rect(56, 56);
+      if (this.matches('.rb-corner[data-corner="top-start"]')) return rect(56 + 8 + 144, 56);
+      if (this.matches('.rb-corner[data-corner="top-end"]')) return rect(108, 56);
+      if (this.matches('.rb-island[data-island="outils"]')) return wrapping(this as HTMLElement, 940);
+      if (this.matches('.rb-island[data-island="pages"]')) return rect(260, 600);
+      return real.call(this);
+    });
+    const onTopFree = vi.fn();
+    const bars = [bar("menu", "menu"), bar("outils", "tools"), bar("panneaux", "panels"), bar("pages", "pages")];
+    const { container } = render(() => (
+      <IslandLayer bars={() => bars} render={(b) => <div data-toolbar={b.id} />} head={<div data-tabs />} status={<p id="etat" role="status" />} profileId={() => "defaut"} size={() => "m"} sheetOpen={() => false} onTopFree={onTopFree} />
+    ));
+    await Promise.resolve();
+    const tools = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    const pages = container.querySelector<HTMLElement>('[data-island="pages"]')!;
+    // Outils : voie suivante (y 80), 788 de large, deux rangées : bas à 188 ; Pages 8 px dessous, pas à 80 + 56 + 8 = 144.
+    expect(pos(tools)).toEqual(["16px", "80px"]);
+    expect(pos(pages)).toEqual(["16px", `${80 + 108 + 8}px`]);
+    expect(onTopFree).toHaveBeenLastCalledWith(80 + 108 + 16);
+  });
+
+  it("D9 (discrimine) : Espace sur le chevron replie (au relâcher, comme un bouton natif) ; la touche ne remonte pas à la fenêtre (panoramique)", () => {
+    const { collapse, island } = setup();
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    try {
+      const down = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+      collapse().dispatchEvent(down);
+      expect(seen).not.toHaveBeenCalled();
+      expect(down.defaultPrevented).toBe(true);
+      const up = new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true });
+      collapse().dispatchEvent(up);
+      expect(island().getAttribute("data-collapsed")).toBe("1");
+      // Pas de clic natif en plus : un seul basculement.
+      expect(up.defaultPrevented).toBe(true);
+    } finally {
+      window.removeEventListener("keydown", seen);
+    }
+  });
+});
