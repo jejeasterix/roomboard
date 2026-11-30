@@ -15,10 +15,8 @@ pub const GRADIENT_COORD_MAX: f64 = 10_000.0;
 /// et |v| ≤ 10 000, rayons ≥ 0 dont un > 0 pour un radial.
 pub fn valid_gradient(g: &[Any]) -> bool {
     let n = g.len();
-    if n < GRADIENT_HEAD + 2 * GRADIENT_STOPS_MIN
-        || n > GRADIENT_HEAD + 2 * GRADIENT_STOPS_MAX
-        || (n - GRADIENT_HEAD) % 2 != 0
-    {
+    let stops = GRADIENT_HEAD + 2 * GRADIENT_STOPS_MIN..=GRADIENT_HEAD + 2 * GRADIENT_STOPS_MAX;
+    if !stops.contains(&n) || !(n - GRADIENT_HEAD).is_multiple_of(2) {
         return false;
     }
     let radial = match &g[0] {
