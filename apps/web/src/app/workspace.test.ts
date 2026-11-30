@@ -257,6 +257,7 @@ interface SetupOptions {
   readonly pdf?: WorkspaceDeps["pdf"];
   readonly askPdfMode?: WorkspaceDeps["askPdfMode"];
   readonly editable?: WorkspaceDeps["editable"];
+  readonly toast?: WorkspaceDeps["toast"];
   readonly pdfFiles?: WorkspaceDeps["pdfFiles"];
   readonly loadPdfLib?: WorkspaceDeps["loadPdfLib"];
   readonly overlay?: WorkspaceDeps["overlay"];
@@ -320,6 +321,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.pdf ? { pdf: o.pdf } : {}),
     ...(o.askPdfMode ? { askPdfMode: o.askPdfMode } : {}),
     ...(o.editable ? { editable: o.editable } : {}),
+    ...(o.toast ? { toast: o.toast } : {}),
     ...(o.pdfFiles ? { pdfFiles: o.pdfFiles } : {}),
     ...(o.loadPdfLib ? { loadPdfLib: o.loadPdfLib } : {}),
     ...(o.overlay ? { overlay: o.overlay } : {}),
@@ -1184,6 +1186,22 @@ describe("espace de travail : PDF (C12)", () => {
     expect(ws.active().board.doc.pageIds()).toHaveLength(500);
     expect(pdf.pageSize).toHaveBeenCalledTimes(500);
     expect(shell.notify).toHaveBeenCalledWith("gros.pdf : 500 premières pages importées sur 501");
+  });
+
+  it("OH73 : avis de fin d'import d'un PDF dans la bulle (toast), même phrase, aucune fenêtre ; avis groupés en un seul", async () => {
+    const toast = vi.fn();
+    const ws = await setupWorkspace({ pdf: fakePdf({ pages: 501 }).engine, toast });
+    expect(await ws.openPdf({ name: "gros.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+    expect(toast.mock.calls).toEqual([["gros.pdf : 500 premières pages importées sur 501"]]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+
+  it("OH73 : un échec d'ouverture reste un avis de la fenêtre, jamais une bulle qui s'efface", async () => {
+    const toast = vi.fn();
+    const ws = await setupWorkspace({ pdf: fakePdf({ encrypted: true }).engine, toast });
+    expect(await ws.openPdf({ name: "secret.pdf", blob: new Blob([PDF_HEAD]) })).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
+    expect(shell.notify).toHaveBeenCalledWith("secret.pdf : PDF chiffré, non pris en charge");
   });
 
   it("PDF illisible : « Ouverture impossible (x.pdf) : … » ; 0 page : « … : PDF sans page », PdfFile détruit", async () => {

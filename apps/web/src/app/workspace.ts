@@ -103,6 +103,9 @@ export interface WorkspaceDeps {
   /** Pour `data-fichiers`. */
   readonly kind: HostKind;
   readonly shell: ShellPort;
+  /** OH73 : bulle d'avis de l'app (non modale, lue au lecteur d'écran) pour les avis de fin d'import d'un PDF ; absente :
+   *  ces avis passent par `shell.notify`. Un échec reste dans `shell.notify`. */
+  readonly toast?: (text: string) => void;
   /** Conteneur avec assets (R7, R10) : `createPageCodec(loadFormatsModule)` dans l'amorce, un faux dans les tests. */
   readonly codec: ContainerCodec;
   /** Magasin d'un onglet (R12) ; défaut `createAssetStore()`. */
@@ -596,7 +599,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
       }
-      for (const n of opened.notices) await say(n); // avant l'onglet, comme avant (D4)
+      // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
+      const toast = deps.toast;
+      for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
       return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
     },
     async exportPdf() {

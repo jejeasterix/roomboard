@@ -19,6 +19,7 @@ grep -q "scripts/essais/og70-flipchart-grille-navigateur.mjs" scripts/verifier.s
 grep -q "scripts/essais/c16-office-navigateur.mjs" scripts/verifier.sh || ko "c16-office-navigateur absent de verifier.sh"
 # OG99 (PDF modifiable) : ligne à part, comme C16.
 grep -q "scripts/essais/og99-pdf-modifiable-navigateur.mjs" scripts/verifier.sh || ko "og99-pdf-modifiable-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oh73-texte-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh73-texte-pdf-navigateur absent de verifier.sh"
 # OH67 (tableaux d'un PDF importé) : ligne à part, comme OG99.
 grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh || ko "oh67-tableaux-pdf-navigateur absent de verifier.sh"
 # OH69 (documents Word dans la coque simulée) : ligne à part, comme OG99 ; mode par défaut seulement (DA5).
