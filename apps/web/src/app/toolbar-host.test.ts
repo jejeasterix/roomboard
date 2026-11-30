@@ -366,6 +366,14 @@ describe("barre : Exporter en PDF (C12, PF19)", () => {
     expect(vi.mocked((t as unknown as { exportPdf: () => void }).exportPdf)).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTIONS, "export-pdf")).toBe(true);
   });
+  it("OI68 export-pdf-pages → exportPdf(true) ; export-pdf → exportPdf() sans argument (par cadre)", () => {
+    const { t, host } = setup();
+    const exportPdf = vi.mocked((t as unknown as { exportPdf: (whole?: boolean) => void }).exportPdf);
+    host.runAction("export-pdf-pages");
+    host.runAction("export-pdf");
+    expect(exportPdf.mock.calls).toEqual([[true], []]);
+    expect(Object.hasOwn(ACTIONS, "export-pdf-pages")).toBe(true);
+  });
   it("sans exportPdf (hôte partiel) : rien, aucune erreur (PC9)", () => {
     const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
     expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("export-pdf")).not.toThrow();

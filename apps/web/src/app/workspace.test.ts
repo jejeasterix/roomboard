@@ -1312,6 +1312,22 @@ describe("espace de travail : PDF (C12)", () => {
     expect(shell.notify).toHaveBeenCalledWith("PDF exporté (3 pages)", "info"); // OF6 : succès, icône d'information
   });
 
+  it("OI68 export d'une page à deux cadres : une page par cadre (A4 exact, ordre des diapos), avis hors cadres ; wholePages : la page entière", async () => {
+    const pdfFiles = files();
+    const ws = await setupWorkspace({ pdfFiles, loadPdfLib, overlay: () => producer() });
+    const doc = ws.active().board.doc;
+    const page = doc.pageIds()[0] ?? "";
+    addFrame(doc, frameTemplateFor(fakeCore), page, "landscape", { x0: 3000, y0: 0, x1: 4188, y1: 840 }, { steps: 0 });
+    addFrame(doc, frameTemplateFor(fakeCore), page, "portrait", { x0: 0, y0: 0, x1: 840, y1: 1188 }, { steps: 0 });
+    doc.apply({ type: "CommitStroke", page, points: new Float32Array([9000, 100, 0.5, 9100, 100, 0.5]), style: { color: "#000000", width: 4 } });
+    expect(await ws.exportPdf()).toBe(true);
+    expect(await ws.exportPdf({ wholePages: true })).toBe(true);
+    const boxes = async (k: number) => (await PDFDocument.load(pdfFiles.save.mock.calls[k]?.[1] ?? new Uint8Array())).getPages().map((p) => [p.getWidth(), p.getHeight()]);
+    expect(await boxes(0)).toEqual([[841.89, 595.28], [595.28, 841.89]]);
+    expect((await boxes(1)).map(([w]) => w)).toEqual([842]);
+    expect(shell.notify.mock.calls.filter((c) => c[0] === "du contenu hors des cadres n'est pas exporté")).toHaveLength(1);
+  });
+
   it("export d'un document sans PDF : « Sans titre.pdf », 1 page, avis au singulier (PF19, PC10)", async () => {
     const pdfFiles = files();
     const ws = await setupWorkspace({ pdfFiles, loadPdfLib, overlay: () => producer() });

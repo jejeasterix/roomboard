@@ -1658,9 +1658,19 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
     expect(list.hidden).toBe(true);
-    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "menu-profiles"]);
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
+  });
+  it("OI68 menu : « Exporter en PDF (pages entières) » appelle workspace.exportPdf({ wholePages: true }) ; « Exporter en PDF… » garde son libellé et exporte par cadre", () => {
+    const { container, workspace } = renderApp();
+    const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
+    const whole = list.querySelector<HTMLButtonElement>('button[data-item="export-pdf-pages"]');
+    expect(whole?.textContent).toContain("Exporter en PDF (pages entières)");
+    expect(list.querySelector('button[data-item="export-pdf"]')?.textContent).toContain("Exporter en PDF…");
+    click(whole);
+    click(list.querySelector('button[data-item="export-pdf"]'));
+    expect(vi.mocked(workspace.exportPdf).mock.calls).toEqual([[{ wholePages: true }], []]);
   });
   it("design-l2 L2-13 : préréglages dans l'îlot contextuel, à l'intérieur de [data-toolbar=\"outils\"]", () => {
     const { container } = renderApp();

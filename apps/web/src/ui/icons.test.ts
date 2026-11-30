@@ -4,6 +4,14 @@ import { describe, expect, it } from "vitest";
 import { ACTION_TABLE, TOOL_TABLE, type ToolItem } from "../toolbar";
 import { ACTION_ICONS, ICONS, ICON_VIEWBOX, TOOL_ICONS, iconFor, type IconNode } from "./icons";
 
+describe("OI68 export par pages entières", () => {
+  it("OI68 export-pdf-pages : libellé « Exporter en PDF (pages entières) », icône pdf ; export-pdf garde « Exporter en PDF… »", () => {
+    expect(ACTION_TABLE["export-pdf-pages"]?.label).toBe("Exporter en PDF (pages entières)");
+    expect(ACTION_TABLE["export-pdf"]?.label).toBe("Exporter en PDF…");
+    expect(ACTION_ICONS["export-pdf-pages"]).toBe("pdf");
+  });
+});
+
 const MAQUETTE = readFileSync(join(__dirname, "..", "..", "..", "..", "docs", "design", "maquettes", "01-tableau.html"), "utf8");
 /** Symbole `i-<nom>` de la maquette 01, lu comme `IconNode`. */
 function symbol(name: string): IconNode {
@@ -183,7 +191,7 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
     expect(Object.keys(TOOL_ICONS)).toHaveLength(17);
-    expect(Object.keys(ACTION_ICONS)).toHaveLength(60); // OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
+    expect(Object.keys(ACTION_ICONS)).toHaveLength(61); // OI68 : + Exporter en PDF (pages entières) ; OH47 : + Géoplan ; OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
   });
   it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {
     expect(TOOL_ICONS["trace" as keyof typeof TOOL_ICONS]).toBe("waypoints");
