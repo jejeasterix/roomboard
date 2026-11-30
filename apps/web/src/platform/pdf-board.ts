@@ -167,7 +167,7 @@ const polySub = (points: number[], closed: boolean, line = false): PdfSubpath =>
 };
 /** OH68 T15 (D15) : chemin sous un détourage convexe, coupé et resté modifiable — surfaces par `clipPolygon` (rectangle,
  *  ellipse : leurs sommets, polygone ensuite, dégradé gardé), contours par `clipPolyline` ; anneau vide : rien. */
-function cutObjects(q: PdfPath, ring: readonly number[], fill: string | null, stroke: string | null, width: number, s: number, gradient: Gradient | null): BoardObject[] {
+export function cutObjects(q: PdfPath, ring: readonly number[], fill: string | null, stroke: string | null, width: number, s: number, gradient: Gradient | null): BoardObject[] {
   const out: BoardObject[] = [];
   if (ring.length < 6) return out;
   for (const sub of q.subpaths) {

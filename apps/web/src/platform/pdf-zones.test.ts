@@ -86,6 +86,14 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     expect(big.scale).toBe(ZONE_MAX_PX / W);
   });
 
+  it("D19 : forme de remplacement = conversion d'aujourd'hui, coupée au détourage convexe (T15)", () => {
+    const q = path({ op: 4, subpaths: [rect(0, 0, 400, 400)], fill: "#ff8800", pattern: true, clip: [0] });
+    const fb = findZones(page({ paths: [q], clipPaths: [rectClip(100, 100, 50, 50)], clips: 1 }), 0, S).zones[0]!.fallback;
+    expect(fb).toMatchObject([{ kind: "polygon", fill: "#ff8800" }]);
+    const P = (fb[0] as Extract<(typeof fb)[number], { kind: "polygon" }>).points;
+    expect(Math.min(...P)).toBeCloseTo(100 * S, 6);
+    expect(Math.max(...P)).toBeCloseTo(150 * S, 6);
+  });
   it("masque doux → zone", () => {
     const q = path({ op: 9, subpaths: [rect(100, 100, 50, 50)], fill: "#123456", smask: true });
     expect(findZones(page({ paths: [q] }), 0, S).zones).toHaveLength(1);
