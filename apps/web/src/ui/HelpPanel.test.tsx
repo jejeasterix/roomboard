@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
+import { CHANCE_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -21,8 +21,16 @@ describe("HelpPanel", () => {
     const rows = [...container.querySelectorAll("[data-shortcut-id]")].map((r) => r.getAttribute("data-shortcut-id"));
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
-    // OH45 (#31), OH14 (#30) : les sections de gestes suivent les groupes de la table.
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Le temps"]);
+    // OH45 (#31), OH14 (#30), OH15 (#22) : les sections de gestes suivent les groupes de la table, dans l'ordre de la planche.
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Le temps", "Le hasard"]);
+  });
+  it("OH15 (#22) : section « Le hasard » : une ligne par geste, doigt puis clavier", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const rows = document.querySelectorAll("[data-group='Le hasard'] [data-gesture-id]");
+    expect(rows).toHaveLength(CHANCE_GESTURES.length);
+    const roll = document.querySelector("[data-gesture-id='chance-roll']")!;
+    expect(roll.textContent).toContain("Taper sur les dés");
+    expect(roll.textContent).toContain("Espace ou Entrée");
   });
   it("OH45 (#31) : section « Instruments » : une ligne par geste, doigt puis clavier ; « Règle — J » dans Outils", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -47,6 +55,12 @@ describe("HelpPanel", () => {
     expect(lap.textContent).toContain("Tour");
     expect(lap.querySelector("kbd")!.textContent).toBe("T");
     expect(group.querySelector("[data-gesture-id='time-leave'] kbd")!.textContent).toBe("Échap");
+  });
+  it("fusion OH14 × OH15 : les deux lots dans la même Aide, une ligne par geste, ids distincts dans toute l'Aide", () => {
+    const { container } = render(() => <HelpPanel close={() => undefined} />);
+    const ids = [...container.querySelectorAll("[data-gesture-id]")].map((r) => r.getAttribute("data-gesture-id"));
+    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length);
+    expect(new Set(ids).size).toBe(ids.length);
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
     const close = vi.fn();

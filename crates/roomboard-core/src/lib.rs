@@ -18,6 +18,7 @@ pub mod label;
 pub mod linear;
 pub mod media;
 pub mod model3d;
+pub mod name_lists;
 pub(crate) mod order;
 pub mod page_look;
 pub mod query;

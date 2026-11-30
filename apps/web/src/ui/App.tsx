@@ -69,6 +69,11 @@ import { PALM_ERASER_LABELS, SettingsPanel } from "./SettingsPanel";
 import { TabsBar, type TabView } from "./TabsBar";
 import type { ToolbarView } from "./item-state";
 import { Toolbar } from "./Toolbar";
+import { cryptoSource } from "../chance/random";
+import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
+import { placeText } from "../chance/place";
+import { DiceWindow } from "./DiceWindow";
+import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { clearToast, showToast } from "./toast";
 import "./rb.css";
@@ -288,6 +293,31 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
+  // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
+  const chanceSessions = new WeakMap<BoardSession, ChanceSession>();
+  const chanceOf = (b: BoardSession): ChanceSession => {
+    let s = chanceSessions.get(b);
+    if (s === undefined) {
+      s = createChanceSession();
+      chanceSessions.set(b, s);
+    }
+    return s;
+  };
+  const [chanceOpen, setChanceOpen] = createSignal<ReadonlySet<ChanceKind>>(new Set());
+  const random = cryptoSource();
+  const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  const openChance = (k: ChanceKind): void => {
+    setChanceOpen((s) => new Set(s).add(k));
+    queueMicrotask(() => document.querySelector<HTMLElement>(`[data-class-window="${k}"]`)?.focus());
+  };
+  const closeChance = (k: ChanceKind, refocus: boolean): void => {
+    setChanceOpen((s) => {
+      const n = new Set(s);
+      n.delete(k);
+      return n;
+    });
+    if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
+  };
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -610,6 +640,9 @@ export function App(props: AppProps): JSX.Element {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
       timeWindow: openTime,
+      chance: (kind) => {
+        if (!annotating()) leaveEditor(() => openChance(kind));
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -967,6 +1000,39 @@ export function App(props: AppProps): JSX.Element {
               obstacles={() => [...islands(), ...popoverRects()]}
               notify={(text) => showToast({ text })}
             />
+          </Show>
+          {/* OH15 (DA-5) : fenêtres du hasard dans .rb-stages ; aucune en annotation ; gardées au changement de page ;
+              une séance par onglet (place et tirés de l'onglet). */}
+          <Show when={annotating() ? undefined : board()} keyed>
+            {(b) => (
+              <>
+                <Show when={chanceOpen().has("dice")}>
+                  <DiceWindow
+                    mount={props.stages}
+                    session={chanceOf(b)}
+                    random={random}
+                    reducedMotion={reducedMotion}
+                    place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
+                    close={(r) => closeChance("dice", r)}
+                  />
+                </Show>
+                <Show when={chanceOpen().has("draw")}>
+                  <DrawWindow
+                    mount={props.stages}
+                    session={chanceOf(b)}
+                    random={random}
+                    reducedMotion={reducedMotion}
+                    lists={() => {
+                      state(); // relu à chaque changement du moteur (écriture, annulation)
+                      return b.doc.nameLists();
+                    }}
+                    write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
+                    confirm={(m) => props.shell.confirm(m)}
+                    close={(r) => closeChance("draw", r)}
+                  />
+                </Show>
+              </>
+            )}
           </Show>
           </>
         )}

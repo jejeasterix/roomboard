@@ -90,7 +90,7 @@ describe("présentation — corrections de la relecture (T9)", () => {
       expect(presentKey(key("PageDown", inner) as unknown as KeyLike, true, false)).toBe("next");
       expect(presentKey(key("PageUp", inner) as unknown as KeyLike, true, false)).toBe("prev");
       expect(presentKey(key("ArrowRight", document.body) as unknown as KeyLike, true, false)).toBe("next");
-      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-time-window]");
+      expect(KEEPS_OWN_KEYS).toBe("[data-instrument], [data-class-window], [data-time-window]");
     } finally {
       w.remove();
     }
