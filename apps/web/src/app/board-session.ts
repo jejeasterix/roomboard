@@ -14,6 +14,8 @@ import { GAP } from "../ui/island-place";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
+import { createWebIndex, type WebIndex } from "../web/web-index";
+import { sharedSecret } from "../web/web-mark";
 import type { ItemStyle } from "../engine/item-style";
 import { createMiddlePan } from "../engine/input/middle-pan";
 import { type PredictionSource, withPrediction } from "../engine/input/predict";
@@ -147,6 +149,8 @@ const decodeBitmap: BitmapDecoder = async (blob) => (await decodeImage(blob, kin
 export interface BoardSession {
   readonly doc: CoreDocument;
   readonly engine: Engine;
+  /** OI69 : index des éléments web du document (lu par le moteur ; le calque des cadres le reprend, T5). */
+  readonly webIndex: WebIndex;
   readonly stage: HTMLDivElement;
   readonly choice: RendererChoice;
   readonly sampler: Sampler;
@@ -374,8 +378,10 @@ async function buildBoardSession(
   editor.element.removeAttribute("id");
   undo.push(() => editor.element.remove());
   undo.push(() => choice.release());
+  const webIndex = createWebIndex({ blob: (id) => assets.get(id), secret: sharedSecret });
   const engine = createEngine({
     doc,
+    web: webIndex,
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
     ...(shared.openLink === undefined ? {} : { openLink: shared.openLink }),
@@ -858,6 +864,7 @@ async function buildBoardSession(
   return {
     doc,
     engine,
+    webIndex,
     stage,
     choice,
     sampler,

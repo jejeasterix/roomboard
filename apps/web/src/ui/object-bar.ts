@@ -23,6 +23,9 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("group", "Grouper", "group", "group"),
   a("ungroup", "Dégrouper", "ungroup", "ungroup"),
   a("image", "Image", "image", null),
+  // OI69 : page web (ouvrir dans le navigateur) et bloc de code (modifier) ; « Image » est masquée pour un élément web.
+  a("open-page", "Ouvrir dans le navigateur", "globe", null),
+  a("edit-block", "Modifier", "code-xml", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
   // OH48 (#14) : cases ombrées d'un tableau seul choisi (table de multiplication ou tout tableau ombré).
@@ -50,7 +53,9 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   paste: (v) => some(v) && v.canPaste === true,
   group: (v) => some(v) && (v.selectionUnits ?? 0) >= 2,
   ungroup: (v) => some(v) && v.selectionGrouped === true,
-  image: (v) => some(v) && !!v.selectionImage,
+  image: (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
+  "open-page": (v) => some(v) && v.selectionWeb?.type === "page",
+  "edit-block": (v) => some(v) && v.selectionWeb?.type === "code",
   // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
   mirror: (v) => some(v) && v.mirrorable === true,
@@ -111,6 +116,8 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   "keep-original": (h) => h.selection("keep-original"),
   "remove-center": (h) => h.selection("remove-center"),
   image: (h) => h.imagePanel(),
+  "open-page": (h) => h.selection("open-page"),
+  "edit-block": (h) => h.selection("edit-block"),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),
 };
