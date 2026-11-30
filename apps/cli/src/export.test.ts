@@ -1,7 +1,8 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { main } from "./main";
+import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { describeWasm, memoryIO, normalizeIds, pngBytes, tmpDir, warmModules, type Json } from "./testing";
 
 describeWasm("S4 — export .rbitem relu", () => {
@@ -62,5 +63,75 @@ describeWasm("S4 — export .rbitem relu", () => {
     const empty = memoryIO();
     expect(await main(["export", a, join(dir, "vide.rbitem")], empty)).toBe(1);
     expect(empty.errors()[0].error.code).toBe("command");
+  });
+});
+
+describeWasm("OI68 — cadres : opération frame, export PDF par cadre", () => {
+  beforeAll(warmModules);
+  const sizes = async (path: string): Promise<number[][]> => {
+    const lib = await loadPdfLib();
+    const doc = await lib.PDFDocument.load(new Uint8Array(readFileSync(path)));
+    return doc.getPages().map((p) => {
+      const { width, height } = p.getMediaBox();
+      return [Math.round(width * 100) / 100, Math.round(height * 100) / 100];
+    });
+  };
+  const frames = (st: Json): Json[] => st.pages[0].elements.filter((e: Json) => e.kind === "unknown" && e.unknown.sourceKind === "frame");
+  const outside = { type: "AddShape", page: "$page:0", shape: "rect", x0: 5000, y0: 5000, x1: 5100, y1: 5100, style: { color: "#000000", width: 2 }, fill: null };
+  const build = async (extra: object[] = []): Promise<string> => {
+    const a = join(tmpDir(), "c.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const ops = [
+      { op: "frame", a4: "landscape", at: [960, 540] },
+      { type: "SetShapeLabel", id: "$1", label: "Intro" },
+      { op: "frame", a4: "portrait", at: [960, 540] },
+      ...extra,
+    ].map((o) => JSON.stringify(o));
+    const io = memoryIO(ops);
+    expect(await main(["run", a, "--save"], io)).toBe(0);
+    return a;
+  };
+  it("OI68 frame a4 paysage puis portrait, SetShapeLabel, state : deux unknown sourceKind frame, label lu", async () => {
+    const a = await build();
+    const st = memoryIO();
+    expect(await main(["state", a], st)).toBe(0);
+    const fr = frames(st.json()[0]);
+    expect(fr).toHaveLength(2);
+    expect(fr[0].label).toBe("Intro");
+    const [w0, h0] = [fr[0].unknown.w, fr[0].unknown.h];
+    expect(w0).toBeGreaterThan(h0); // paysage
+  });
+  it("OI68 frame : ids = [id] (référence $n), page et rect explicites", async () => {
+    const a = join(tmpDir(), "r.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const io = memoryIO([{ op: "frame", page: "$page:0", rect: [0, 0, 400, 300] }, { type: "SetShapeLabel", id: "$1", label: "A" }].map((o) => JSON.stringify(o)));
+    expect(await main(["run", a, "--save"], io)).toBe(0);
+    expect(io.json()[0].change.ids).toHaveLength(1);
+    expect(io.json()[1].ok).toBe(true);
+  });
+  it("OI68 export .pdf : 2 pages 841,89 × 595,28 puis 595,28 × 841,89 ; trait hors cadre : notice « du contenu hors des cadres n'est pas exporté » ; --pages-entieres : 1 page ; --pages-entieres vers .rbitem : code 2", async () => {
+    const a = await build([outside]);
+    const out = join(tmpDir(), "o.pdf");
+    const io = memoryIO();
+    expect(await main(["export", a, out], io)).toBe(0);
+    expect(io.json()[0].pages).toBe(2);
+    expect(io.json()[0].notices).toContain("du contenu hors des cadres n'est pas exporté");
+    expect(await sizes(out)).toEqual([[841.89, 595.28], [595.28, 841.89]]);
+    const whole = join(tmpDir(), "w.pdf");
+    const iw = memoryIO();
+    expect(await main(["export", a, whole, "--pages-entieres"], iw)).toBe(0);
+    expect(iw.json()[0].pages).toBe(1);
+    expect(await sizes(whole)).toHaveLength(1);
+    const bad = memoryIO();
+    expect(await main(["export", a, join(tmpDir(), "x.rbitem"), "--pages-entieres"], bad)).toBe(2);
+    expect(bad.errors()[0].error.code).toBe("usage");
+  });
+  it("OI68 frame qui chevauche : code 1, message exact", async () => {
+    const a = join(tmpDir(), "k.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const ops = [{ op: "frame", rect: [0, 0, 400, 300] }, { op: "frame", rect: [200, 100, 600, 400] }].map((o) => JSON.stringify(o));
+    const io = memoryIO(ops);
+    expect(await main(["run", a, "--save"], io)).toBe(1);
+    expect(io.errors()[0].error.message).toContain("Deux cadres ne peuvent pas se chevaucher.");
   });
 });
