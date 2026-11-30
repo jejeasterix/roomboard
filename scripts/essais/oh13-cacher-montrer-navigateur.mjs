@@ -131,6 +131,15 @@ try {
     check(cur != null && typeof cur.top === "number" && cur.top !== full0?.top, "S1 : enregistré avec la page, bord du haut tiré");
     await reopen(page, f3);
     check(Math.abs((await curtainBox(page)).height - half.height) < 3, "S1 : rouvert, le rideau est au même endroit");
+    // F1 : bords bornés à la vue : ↓ répété (Maj : grand pas) s'arrête au bas ; la poignée reste montée, focalisée, dans la vue.
+    await page.locator('[data-cover-handle="top"]').focus();
+    for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowDown");
+    await frames(page);
+    const hz = await page.locator('[data-cover-handle="top"]').boundingBox();
+    const cz = await curtainBox(page);
+    lire("bord du haut au bout du ↓ : poignée (px), hauteur couverte", `${Math.round(hz.y - st.y)} ${cz === null ? 0 : Math.round(cz.height)}`);
+    check((await focusAttr(page, "data-cover-handle")) === "top" && hz.y >= st.y && hz.y + hz.height <= st.y + st.height, "S1 : ↓ répété : le bord s'arrête au bas de la vue, sa poignée reste focalisée et dans la vue");
+    check(cz === null || cz.height < 1, "S1 : bord du haut au bas de la vue : plus rien n'est couvert");
   });
 
   // S2 : rideau au clavier.
@@ -176,14 +185,36 @@ try {
   // S3 : projecteur au doigt puis au clavier, enregistré.
   await once("S3", async ({ page, cdp }) => {
     const st = await stageBox(page);
+    await page.keyboard.press("7"); // Crayon, avant le projecteur : dans la zone éclairée, l'outil actif agit (F1)
     await openTool(page, "spotlight");
     check((await page.locator("[data-cover-shade] path").count()) === 1, "S3 : Projecteur : tout s'assombrit sauf un rond");
     await shotPage(page, "projecteur-rond");
     const b0 = await page.locator("[data-cover-spot]").boundingBox();
-    const c0 = [b0.x + b0.width / 2 - st.x, b0.y + b0.height / 2 - st.y];
-    await touchDrag(page, cdp, c0, [c0[0] + 120, c0[1]]);
+    // F1 : on glisse la zone par sa poignée de déplacement (au bord, 48 px).
+    const g0 = await page.locator("[data-cover-spot-move]").boundingBox();
+    lire("poignée de déplacement", `${Math.round(g0.width)}x${Math.round(g0.height)}`);
+    check(g0.width >= 48 && g0.height >= 48, "S3 : poignée de déplacement ≥ 48 px");
+    const gc = [g0.x + g0.width / 2 - st.x, g0.y + g0.height / 2 - st.y];
+    await touchDrag(page, cdp, gc, [gc[0] + 120, gc[1]]);
     const b1 = await page.locator("[data-cover-spot]").boundingBox();
-    check(Math.abs(b1.x - b0.x - 120) < 3, "S3 : glisser dedans : il suit");
+    check(Math.abs(b1.x - b0.x - 120) < 3, "S3 : glisser par sa poignée : il suit");
+    // F1 : dans la zone éclairée, le crayon écrit et le laser montre sa traînée ; le projecteur ne bouge pas.
+    const c1 = [b1.x + b1.width / 2 - st.x, b1.y + b1.height / 2 - st.y];
+    await touchDrag(page, cdp, [c1[0] - 60, c1[1] + 20], [c1[0] + 40, c1[1] + 40]);
+    const fz = await save(page, "s3-trait.roomboard");
+    lire("éléments après le trait dans la zone éclairée", pagesOf(fz)[0].elements.length);
+    check(pagesOf(fz)[0].elements.length === 1, "S3 : crayon dans la zone éclairée : le trait est posé");
+    check(Math.abs((await page.locator("[data-cover-spot]").boundingBox()).x - b1.x) < 1, "S3 : crayon dans la zone éclairée : le projecteur ne bouge pas");
+    await page.locator("#stage").focus();
+    await page.keyboard.press("k"); // laser
+    const lp = [Math.round(c1[0] + 20), Math.round(c1[1] - 40)];
+    const avant = await pixelAt(page, ...lp);
+    const endL = await touchDrag(page, cdp, [lp[0] - 80, lp[1]], [lp[0] + 10, lp[1]], { hold: true });
+    const sous = await pixelAt(page, ...lp);
+    await endL();
+    lire("pixel de la zone éclairée avant, sous le laser", `${avant.join(",")} ${sous.join(",")}`);
+    check(sous.join(",") !== avant.join(","), "S3 : laser dans la zone éclairée : sa traînée se voit");
+    check(Math.abs((await page.locator("[data-cover-spot]").boundingBox()).x - b1.x) < 1, "S3 : laser dans la zone éclairée : le projecteur ne bouge pas");
     const h = await page.locator("[data-cover-spot-handle]").boundingBox();
     lire("poignée du projecteur", `${Math.round(h.width)}x${Math.round(h.height)}`);
     check(h.width >= 48 && h.height >= 48, "S3 : poignée du projecteur ≥ 48 px");
@@ -265,14 +296,28 @@ try {
     await page.keyboard.press("Escape"); // retire le rideau
     await frames(page);
     await page.locator("[data-cover-loupe]").focus();
-    const k0 = await page.locator("[data-cover-loupe]").boundingBox();
+    // F1 : chaque touche doit agir pour de vrai (le contrôle d'avant passait même sans aucun effet).
+    const loupeBox = () => page.locator("[data-cover-loupe]").boundingBox();
+    const loupeZoom = () => page.getAttribute("[data-cover-loupe]", "aria-label");
+    const k0 = await loupeBox();
+    const z0 = await loupeZoom();
     await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("+");
+    await frames(page);
+    const k1 = await loupeBox();
+    lire("clavier de la loupe : → (px)", Math.round(k1.x - k0.x));
+    check(Math.abs(k1.x - k0.x - 20) < 2 && Math.abs(k1.y - k0.y) < 1, "S4 : clavier : → la déplace de 20 px");
+    // Pincée plus haut, la loupe est déjà à ×4 (le plus fort) : − d'abord, puis + revient.
     await page.keyboard.press("-");
+    await frames(page);
+    const z1 = await loupeZoom();
+    await page.keyboard.press("+");
+    await frames(page);
+    lire("clavier de la loupe : grossissement avant, après −, après +", `${z0} | ${z1} | ${await loupeZoom()}`);
+    check(z1 !== z0 && (await loupeZoom()) === z0, "S4 : clavier : − réduit, + revient");
     await page.keyboard.press("Control+ArrowUp");
     await frames(page);
-    const k1 = await page.locator("[data-cover-loupe]").boundingBox();
-    check(k1.x > k0.x - 1 || k1.width !== k0.width, "S4 : clavier : flèche, +, −, Ctrl+↑ agissent");
+    const k2 = await loupeBox();
+    check(Math.abs(k2.width - k1.width - 40) < 2, "S4 : clavier : Ctrl+↑ l'agrandit");
     await page.keyboard.press("Escape");
     await frames(page);
     check((await page.locator("[data-cover-loupe]").count()) === 0, "S4 : clavier puis Échap : fermée");

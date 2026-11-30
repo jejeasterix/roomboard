@@ -363,7 +363,9 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
     // Patron de la loupe (zone qui glisse) écarté : la zone éclairée n'est pas une commande.
     expect(reached).toEqual(["pointerdown:libre"]);
     expect(t.engine.writeCover).not.toHaveBeenCalled();
-    expect(zone.hasAttribute("data-cover-ctl")).toBe(false);
+    expect(zone.classList.contains("rb-cover-ctl")).toBe(false);
+    // Elle reste une commande pour les touches : en Présenter, Échap lui revient (`app/present.ts`, `[data-cover-ctl]`).
+    expect(zone.closest("[data-cover-ctl]")).toBe(zone);
     expect(rule(".rb-cover-spot")).toMatch(/pointer-events:\s*none/);
     expect(t.guard()!(500, 300)).toBe(false);
     expect(t.guard()!(20, 20)).toBe(true);

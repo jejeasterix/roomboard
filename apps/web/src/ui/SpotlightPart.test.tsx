@@ -203,16 +203,14 @@ describe("SpotlightPart — projecteur (OH13, #3, #23, #26)", () => {
 
 describe("CoverLayer — molette sur les commandes (OH13)", () => {
   const wheel = () => new WheelEvent("wheel", { clientX: 500, clientY: 300, deltaY: -120, bubbles: true, cancelable: true });
-  it("OH13 molette sur les poignées et la barre : relayée au moteur ; sur la zone éclairée (sans appui, F1) : laissée au routeur", () => {
+  // F1 : la zone éclairée ne prend pas la molette (`pointer-events: none`, CoverLayer.test.tsx) : elle va droit à la scène.
+  it("OH13 molette sur les poignées et la barre : relayée au moteur", () => {
     const t = setup();
     for (const sel of ["[data-cover-spot-move]", "[data-cover-spot-handle]", '[data-cover-bar="spotlight"]']) {
       const e = wheel();
       t.q(sel).dispatchEvent(e);
       expect(e.defaultPrevented).toBe(true);
     }
-    const inside = wheel();
-    t.q("[data-cover-spot]").dispatchEvent(inside);
-    expect(inside.defaultPrevented).toBe(false);
     expect(t.engine.wheel).toHaveBeenCalledTimes(3);
     expect(t.engine.wheel).toHaveBeenLastCalledWith(expect.objectContaining({ deltaX: 0, deltaY: -120 }));
     t.dispose();

@@ -1,7 +1,8 @@
 // OH13 (#3, #16, #17, #23, #26, #29, #35, #37 ; F1) : ombre du projecteur (sous le rideau) et ses commandes (au-dessus).
 // L'ombre et la zone éclairée ne prennent aucun appui : dans la zone, l'outil actif agit (le stylo écrit, le laser montre sa
 // traînée, la Main déplace la vue) ; la garde du moteur refuse l'écriture dans l'ombre seulement. Seules la poignée de
-// déplacement, celle de taille et la barre (`data-cover-ctl`) prennent les appuis ; la zone garde le focus et les touches.
+// déplacement, celle de taille et la barre prennent les appuis ; la zone garde le focus et les touches (`data-cover-ctl` :
+// en Présenter, Échap lui revient, `app/present.ts`), sans la classe `rb-cover-ctl` (aucun appui, ne monte pas).
 import { Show, createEffect, onCleanup, type JSX } from "solid-js";
 import type { SpotlightView } from "../core/api";
 import {
@@ -142,6 +143,7 @@ export function createSpotlightParts(p: CoverPartProps): SpotlightParts {
               <div
                 class="rb-cover-spot"
                 data-cover-spot
+                data-cover-ctl
                 data-shape={spot()?.shape}
                 role="group"
                 aria-label="Projecteur"
