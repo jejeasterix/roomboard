@@ -4,8 +4,8 @@ Statut : en cours
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
 Avancement : 15/15 tâches terminées
-Étage : 3 (vague 1) — depuis 2026-11-29 23:50
-Tâche : correctifs de la relecture finale (F1 interface, F2 Rust/format) — depuis 2026-11-30 02:10
+Étage : 4 — depuis 2026-11-30 03:20
+Tâche : —
 Questions à Jérôme : —
 Worktree : /home/adminjd/projets/roomboard-wt/oh13-cacher-montrer   Branche : feat/oh13-cacher-montrer   Base : origin/main @ b8c6d6ae
 Branche principale locale au lancement : b8c6d6ae
@@ -76,3 +76,12 @@ Piège : `target` partagé entre worktrees → cargo garde l'artefact d'une autr
 
 ## Relecture finale (carnet ~/.cache/tmp/oh13-revue-finale.md)
 Importantes : rideau tiré hors vue (poignée démontée, stylo bloqué) ; loupe sur PDF (dpr compté deux fois, tuiles de toute la scène, rendus de l'écran annulés, pas de repeinte) ; zone éclairée qui capte laser et stylo. Corrigées en F1.
+
+## Clôture (étage 4)
+- F1 (interface) : rideau borné à la vue, abandon de geste traité, tuiles PDF de la loupe dans leur propre file et repeinte à l'arrivée, zone éclairée sans appui + poignée de déplacement, loupe au-dessus du rideau hors Présenter et disque sous le rideau en Présenter, page du début du geste, `live` par couche ; simplifications `ui/cover-part.ts`.
+- F2 (Rust/format) : test « avant la première page » en 16/17, `SetSpotlight` sans clé → BadCover, projecteur illisible gardé brut par le faux cœur, `presentation` → Option<Sort>, ordre de verifier.sh.
+- Poignée de déplacement de la loupe (Présenter au doigt) : a1a1cb1c.
+- e2e n° 1 (3263f68e) : rouge C8 S6 66 ms (régression OH13 : `engine.state()` 124 fois par écriture) → corrigé 27fa7222 (28-29 ms).
+- e2e n° 2 (5762d053, après OH15) : rouge `oh15-le-hasard` (compte de vignettes 5 → 8, registre qui grandit) → corrigé.
+- Intégrations de main : OH67 (codes 16/17), OH73, OH15 (5762d053), OH14 + OH74 (9e415f57).
+- Taille après OH15 : principal 1 519 746 o (marge 53 118 o), formats 2 813 738 o.
