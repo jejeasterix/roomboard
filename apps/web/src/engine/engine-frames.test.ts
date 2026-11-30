@@ -175,6 +175,13 @@ describe("OI68 barre de l'élément et bande du nom", () => {
     const band = keep.some((r) => r.x <= x0 + 1e-6 && r.x + r.w >= x1 - 1e-6 && r.y <= y0 - FRAME_NAME_PX + 1e-6 && r.y + r.h >= y0 - 1e-6);
     expect(band).toBe(true);
   });
+  it("OI68 cadre choisi seul : selectionBounds est le rectangle du cadre (D39), la barre de l'élément a une place", () => {
+    const { engine } = setup();
+    engine.placeA4("portrait");
+    const s = engine.state();
+    expect(s.selection).toHaveLength(1);
+    expect(s.selectionBounds).toEqual(s.frames![0]!.rect);
+  });
 });
 
 /** OI68 (T5) : même moteur, la fausse sélection gardée pour la poser à la main. */
