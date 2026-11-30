@@ -16,7 +16,7 @@ interface Rig {
   readonly entries: Map<string, WebEntry | null>;
   readonly items: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[];
   readonly state: { page: string; selection: string[]; online: boolean; camera: { zoom: number; tx: number; ty: number } };
-  readonly calls: { replace: unknown[][]; open: string[]; select: string[]; menu: unknown[][]; edit: string[]; move: unknown[][] };
+  readonly calls: { replace: unknown[][]; open: string[]; select: string[]; menu: unknown[][]; edit: string[]; move: unknown[][]; deselect: string[] };
   fire(ms: number): void;
   pending(): number;
 }
@@ -39,7 +39,7 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
     items.push({ id: p.id, assetId: `a-${p.id}`, assetName: p.content === null ? "photo.png" : "page-web.png", matrix: ID, w: 960, h: 540 });
   }
   const state = { page: "pg1", selection: [] as string[], online: true, camera: { zoom: 1, tx: 0, ty: 0 } };
-  const calls: Rig["calls"] = { replace: [], open: [], select: [], menu: [], edit: [], move: [] };
+  const calls: Rig["calls"] = { replace: [], open: [], select: [], menu: [], edit: [], move: [], deselect: [] };
   const index: WebIndex = { peek: (a) => entries.get(a), load: async (a) => entries.get(a) ?? null, onChange: () => () => {} };
   const timers: { h: number; fn: () => void; ms: number }[] = [];
   let next = 1;
@@ -56,6 +56,10 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
     menu: (...a) => void calls.menu.push(a),
     edit: (id) => void calls.edit.push(id),
     move: (...a) => void calls.move.push(a),
+    deselect: () => {
+      calls.deselect.push(state.selection.join(","));
+      state.selection = [];
+    },
     online: () => state.online,
     timers: { set: (fn, ms) => (timers.push({ h: next, fn, ms }), next++), clear: (h) => void timers.splice(0, timers.length, ...timers.filter((t) => t.h !== h)) },
     blocHostUrl: "http://localhost/bloc-hote.html",
@@ -156,18 +160,60 @@ describe("calque des cadres de page web", () => {
     expect(oracle(r)[0]!.state).not.toBe("hors-ligne");
   });
 
-  it("sélection → visibility hidden, même élément (pas de rechargement)", () => {
+  it("sélection : cadre visible et inerte (pointer-events none, au repos), même élément, état de la page gardé", () => {
     const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
     const f = iframes(r)[0]!;
+    loaded(f);
+    r.frames.activate("p1");
+    expect(f.style.pointerEvents).toBe("auto");
     r.state.selection = ["p1"];
     r.frames.sync();
     expect(iframes(r)[0]).toBe(f);
-    expect(f.style.visibility).toBe("hidden");
-    expect(oracle(r)[0]!.state).toBe("masque");
+    expect(f.style.visibility).not.toBe("hidden");
+    expect(f.style.pointerEvents).toBe("none");
+    expect(oracle(r)[0]).toMatchObject({ state: "cadre", active: false });
     r.state.selection = [];
     r.frames.sync();
     expect(iframes(r)[0]).toBe(f);
     expect(f.style.visibility).not.toBe("hidden");
+    expect(f.style.pointerEvents).toBe("none");
+  });
+
+  it("cadre posé et sélectionné (Poser, Ctrl+V) : visible, au repos ; « Utiliser la page » désélectionne puis rend actif", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
+    r.entries.set("a-p2", { content: page("https://example.org/y"), trusted: true });
+    r.items.push({ id: "p2", assetId: "a-p2", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
+    r.state.selection = ["p2"];
+    r.frames.sync();
+    const f2 = iframes(r).find((f) => f.getAttribute("src") === "https://example.org/y")!;
+    loaded(f2);
+    expect(f2.style.visibility).not.toBe("hidden");
+    expect(f2.style.pointerEvents).toBe("none");
+    expect(oracle(r).find((o) => o.id === "p2")).toMatchObject({ state: "cadre", active: false });
+    button(r, "p2", "Utiliser la page").click();
+    expect(r.calls.deselect).toEqual(["p2"]);
+    expect(f2.style.pointerEvents).toBe("auto");
+    expect(oracle(r).find((o) => o.id === "p2")!.active).toBe(true);
+  });
+
+  it("bloc sélectionné : visible et inerte, état du bloc gardé", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    r.state.selection = ["c1"];
+    r.frames.sync();
+    expect(f.style.visibility).not.toBe("hidden");
+    expect(f.style.pointerEvents).toBe("none");
+    expect(oracle(r)[0]).toMatchObject({ state: "actif", active: false });
+  });
+
+  it("titre activé (clic, Entrée) : sélection, puis focus rendu au tableau pour que les flèches déplacent la page", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
+    const t = band(r, "p1").querySelector<HTMLButtonElement>(".rb-web-title")!;
+    t.focus();
+    expect(document.activeElement).toBe(t);
+    t.click();
+    expect(r.calls.select).toEqual(["p1"]);
+    expect(document.activeElement).toBe(r.stage);
   });
 
   it("hide démonte, show remonte", () => {
@@ -511,5 +557,64 @@ describe("calque des cadres : bloc de code", () => {
     expect(b.style.minWidth).toBe("var(--rb-btn-m)");
     expect(band(r, "c1").querySelector("iframe")).toBeNull(); // vocabulaire : sélecteur de test, jamais montré
     expect(iframes(r)[0]!.contains(b)).toBe(false);
+  });
+});
+
+describe("calque des cadres : bloc de code (correctifs T7)", () => {
+  it("départ annoncé par l'amorce (pagehide) : arrêt sans second load, cadre vidé et retiré, Relancer", () => {
+    const r = rig([{ id: "c1", content: code(), trusted: false }]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    expect(oracle(r)[0]!.state).toBe("pause");
+    post({ rb: 1, type: "depart" }, w);
+    expect(oracle(r)[0]!.state).toBe("navigation");
+    expect(iframes(r)).toHaveLength(0);
+    expect(f.getAttribute("src")).toBe("about:blank");
+    expect(f.isConnected).toBe(false);
+    expect(band(r, "c1").textContent).toContain("Ce bloc a voulu changer de page : arrêté");
+    button(r, "c1", "Relancer").click();
+    expect(iframes(r)).toHaveLength(1);
+    expect(oracle(r)[0]!.state).toBe("pause");
+  });
+
+  it("bloc en pause : fin de partie ignorée", () => {
+    const r = rig([{ id: "c1", content: code(), trusted: false }]);
+    const w = handshake(iframes(r)[0]!);
+    post({ rb: 1, type: "fin", score: 3, total: 5 }, w);
+    expect(r.frames.lastResult("c1")).toBeNull();
+    expect(band(r, "c1").textContent).not.toContain("Score");
+  });
+
+  it("bloc sans poignée de main en 10 s : La page ne répond pas, cadre retiré, Relancer remonte", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    spyWin(f);
+    r.fire(LOAD_TIMEOUT_MS);
+    expect(oracle(r)[0]!.state).toBe("ne-repond-pas");
+    expect(iframes(r)).toHaveLength(0);
+    expect(f.isConnected).toBe(false);
+    expect(band(r, "c1").textContent).toContain("La page ne répond pas");
+    button(r, "c1", "Relancer").click();
+    expect(iframes(r)).toHaveLength(1);
+    expect(oracle(r)[0]!.state).toBe("actif");
+  });
+
+  it("bloc dont le code est parti : la minuterie ne l'arrête pas", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    handshake(f);
+    r.fire(LOAD_TIMEOUT_MS);
+    expect(oracle(r)[0]!.state).toBe("actif");
+    expect(iframes(r)[0]).toBe(f);
+  });
+
+  it("7 blocs → 6 cadres + Afficher", () => {
+    const r = rig(Array.from({ length: MAX_LIVE + 1 }, (_, i) => ({ id: `c${i}`, content: code({ html: `<h1>B${i}</h1>` }) })));
+    expect(iframes(r)).toHaveLength(MAX_LIVE);
+    const b = button(r, `c${MAX_LIVE}`, "Afficher");
+    expect(b).toBeTruthy();
+    b.click();
+    expect(iframes(r)).toHaveLength(MAX_LIVE);
+    expect(iframes(r).some((f) => f.getAttribute("title") === `B${MAX_LIVE}`)).toBe(true);
   });
 });

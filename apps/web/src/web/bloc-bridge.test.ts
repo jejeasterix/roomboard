@@ -271,3 +271,55 @@ describe("bloc-bridge : fin de partie", () => {
     expect(r.stopped).toEqual([]);
   });
 });
+
+describe("bloc-bridge : départ annoncé (pagehide) et pause", () => {
+  const DEPART = { rb: 1, type: "depart" };
+  it("depart du cadre → arrete et onStopped navigation sans attendre un second load ; plus aucun envoi", () => {
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.msg(DEPART);
+    expect(r.bridge.state).toBe("arrete");
+    expect(r.stopped).toEqual(["navigation"]);
+    r.bridge.sendSettings({ mot: "chien" });
+    r.load();
+    r.msg(DEPART);
+    expect(r.sent).toHaveLength(1);
+    expect(r.stopped).toEqual(["navigation"]);
+  });
+
+  it("depart d'un bloc en pause, ou avant l'envoi du code : arrêt aussi", () => {
+    const p = rig({ active: false });
+    p.msg(PRET);
+    p.load();
+    p.msg(DEPART);
+    expect(p.stopped).toEqual(["navigation"]);
+    const q = rig();
+    q.msg(DEPART);
+    q.msg(PRET);
+    q.load();
+    expect(q.sent).toEqual([]);
+    expect(q.stopped).toEqual(["navigation"]);
+  });
+
+  it("depart d'une autre source, sans source ou à clé en plus : ignoré", () => {
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.msg(DEPART, { postMessage: vi.fn() });
+    r.msg(DEPART, null);
+    r.msg({ rb: 1, type: "depart", x: 1 });
+    r.msg({ type: "depart" });
+    expect(r.stopped).toEqual([]);
+    expect(r.bridge.state).toBe("envoye");
+  });
+
+  it("bloc en pause (active false) : fin de partie ignorée", () => {
+    const r = rig({ active: false });
+    r.msg(PRET);
+    r.load();
+    r.msg({ rb: 1, type: "fin", score: 3, total: 5 });
+    expect(r.results).toEqual([]);
+    expect(r.bridge.state).toBe("envoye");
+  });
+});
