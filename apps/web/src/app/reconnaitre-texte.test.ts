@@ -117,4 +117,21 @@ describe("reconnaitreSources (OI77, D8 : page entière en un seul runAll)", () =
     expect(runAll).toHaveBeenCalledTimes(1);
     expect((runAll.mock.calls[0]![0] as unknown[]).length).toBe(6);
   });
+  it("sources données par une fonction : l'avancement est déjà actif pendant leur préparation", async () => {
+    const { r, runAll } = setup();
+    let pendant = false;
+    await r.reconnaitreSources(async () => {
+      pendant = r.etat().enCours;
+      return [source("p1")];
+    });
+    expect(pendant).toBe(true);
+    expect(runAll).toHaveBeenCalledTimes(1);
+  });
+  it("aucune source : « Aucun texte trouvé. », rien posé", async () => {
+    const { r, runAll, say } = setup();
+    await r.reconnaitreSources([]);
+    expect(say).toHaveBeenCalledWith(AUCUN_TEXTE);
+    expect(runAll).not.toHaveBeenCalled();
+  });
 });
+

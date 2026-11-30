@@ -109,7 +109,7 @@ describe("barre : Exporter en PDF (C12, PF19) et copies au format (C13, D17) —
     for (const id of ["defaut", "annotation"]) {
       const bars = builtinProfile(id)!.toolbars;
       const exp = bars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "export")!.items;
-      expect(exp.map((i) => i.id), id).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original"]);
+      expect(exp.map((i) => i.id), id).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "recognize-text", "edit-original"]);
       expect(exp.slice(2, 5), id).toEqual(tail);
       const others = bars.filter((b) => b.id !== "menu").flatMap((b) => b.groups.flatMap((g) => g.items));
       expect(others.some((i) => ["page-insert-file", "export-pdf", "export-iwb", "export-ubz"].includes(i.id)), id).toBe(false);
@@ -236,7 +236,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
     }
   });
   it("design-l2 L2-4 : menu, historique, panneaux et pages de defaut", () => {
-    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "recognize-text", "edit-original", "sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
     // OG69 (G4) : « Afficher la grille » à côté d'« Ajuster la page ».
     expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
     expect(flat("defaut", "panneaux")).toEqual(["library", "profiles"]);

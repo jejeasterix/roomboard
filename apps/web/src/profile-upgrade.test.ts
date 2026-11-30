@@ -122,3 +122,32 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(r.warnings.join()).toMatch(/catalog/);
   });
 });
+
+describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", () => {
+  const sansReconnaitre = (json: Readonly<Record<string, unknown>>, extra: Record<string, unknown> = {}): Record<string, unknown> => {
+    const copy = JSON.parse(JSON.stringify(json)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    for (const b of copy.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "recognize-text");
+    return { ...copy, catalog: 1, ...extra };
+  };
+  const menu = (p: Profile): string[] => ids(p, "menu", "export");
+  it("le catalogue le compte, les profils livrés l'ont dans le menu, après les copies .iwb et .ubz", () => {
+    expect(CATALOG_ADDITIONS.flat()).toContain("recognize-text");
+    for (const id of ["defaut", "annotation"]) expect(menu(BUILTIN_PROFILES.find((b) => b.id === id)!)).toContain("recognize-text");
+    expect(menu(BUILTIN_PROFILES[0]!).slice(-3)).toEqual(["export-ubz", "recognize-text", "edit-original"]);
+  });
+  it("copie de defaut enregistrée au catalogue 1 : relue avec le bouton, à sa place", () => {
+    const p = stored([sansReconnaitre(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]).store.get("defaut")!;
+    expect(menu(p)).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "recognize-text", "edit-original"]);
+    expect(p.catalog).toBe(PROFILE_CATALOG);
+  });
+  it("copie du profil annotation : le reçoit aussi", () => {
+    expect(hasAction(stored([sansReconnaitre(ANNOTATION_PROFILE_JSON)]).store.get("annotation")!, "recognize-text")).toBe(true);
+  });
+  it("retiré par l'utilisateur après la marque : ne revient pas", () => {
+    expect(hasAction(stored([sansReconnaitre(DEFAULT_PROFILE_JSON, { catalog: PROFILE_CATALOG })]).store.get("defaut")!, "recognize-text")).toBe(false);
+  });
+  it("profil tiré de simple : rien d'ajouté (simple n'a pas ce bouton)", () => {
+    expect(hasAction(stored([sansReconnaitre(SIMPLE_PROFILE_JSON, { id: "cm2", label: "CM2", basedOn: "simple" })]).store.get("cm2")!, "recognize-text")).toBe(false);
+  });
+});
+

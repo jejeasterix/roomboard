@@ -348,6 +348,20 @@ describe("hôte de la barre : C3", () => {
   });
 });
 
+describe("barre : Reconnaître le texte (OI77, D11)", () => {
+  it("recognize-text → recognizeText()", () => {
+    const recognizeText = vi.fn();
+    const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn(), recognizeText } as unknown as HostTargets;
+    createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("recognize-text");
+    expect(recognizeText).toHaveBeenCalledTimes(1);
+    expect(Object.hasOwn(ACTIONS, "recognize-text")).toBe(true);
+  });
+  it("sans recognizeText (hôte partiel) : rien, aucune erreur", () => {
+    const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
+    expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("recognize-text")).not.toThrow();
+  });
+});
+
 describe("barre : Exporter en PDF (C12, PF19)", () => {
   it("export-pdf → exportPdf()", () => {
     const { t, host } = setup();

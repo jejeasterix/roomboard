@@ -28,8 +28,9 @@ export interface DepsReconnaissance {
 
 export interface Reconnaissance {
   reconnaitreImage(id: string): Promise<void>;
-  /** Lit plusieurs sources puis pose tous les blocs en une seule annulation (page entière, T2b). */
-  reconnaitreSources(sources: readonly SourceLue[]): Promise<void>;
+  /** Lit plusieurs sources puis pose tous les blocs en une seule annulation (page entière, T2b) ; une fonction prépare
+   *  les sources (rendu de la page) pendant que l'avancement est déjà montré. */
+  reconnaitreSources(sources: readonly SourceLue[] | (() => Promise<readonly SourceLue[]>)): Promise<void>;
   annuler(): void;
   etat(): EtatLecture;
   onChange(cb: () => void): () => void;
@@ -84,7 +85,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       const s = await deps.charger(id);
       return s === null ? null : [s];
     }),
-    reconnaitreSources: (sources) => executer(async () => sources),
+    reconnaitreSources: (sources) => executer(async () => (typeof sources === "function" ? sources() : sources)),
     annuler: () => courant?.abort(),
     etat: () => etat,
     onChange(cb) {
