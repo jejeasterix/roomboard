@@ -25,8 +25,9 @@ import type { PolygonOpts } from "./tools/polygon";
 import type { MathsTool, PolygonTool } from "./tools/tool";
 import { shadeCounts, TIMES_TABLE } from "./maths/times-table";
 import { composeInsert } from "./tools/compose";
+import { BASE_TEN, BLOCK_COLORS, blockKind } from "./maths/base-ten";
 import { cellLook } from "./table-geom";
-import { DEFAULT_MATHS, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { DEFAULT_MATHS, unitsOf, type BlockKind, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { DEFAULT_ELASTIC } from "./elastic";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
@@ -5671,5 +5672,57 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
     const w = s.table().cols[1]!.width;
     s.engine.key(key("ArrowRight", { altKey: true }));
     expect(s.table().cols[1]!.width).toBeGreaterThan(w);
+  });
+});
+
+describe("OH48 M10 Casser, Faire une dizaine (moteur, #32, DA-5)", () => {
+  function blocksEngine() {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const pose = (block: BlockKind, at: readonly [number, number]): string[] => {
+      const env = { doc, page, opts: { ...DEFAULT_MATHS, baseTen: { block } }, measure: (s: string, z: number) => s.length * z * 0.6 };
+      return [...composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => BASE_TEN.build(add, fp, [at[0], at[1]], env, frag))!.ids];
+    };
+    return { engine, doc, page, pose };
+  }
+  it("OH48 M10 moteur : une dizaine choisie : Casser, dix unités jaunes, une étape ; la sélection les garde et propose Faire une dizaine", () => {
+    const s = blocksEngine();
+    const ten = s.pose("ten", [300, 400]);
+    expect(s.engine.state()).toMatchObject({ blocksBreak: true, blocksGroup: null });
+    expect(s.engine.breakBlocks()).toBe(true);
+    expect(blockKind(s.doc, [ten[0]!])).toBe("unit");
+    expect([...s.engine.state().selection].sort()).toEqual([...ten].sort());
+    expect(s.engine.state()).toMatchObject({ blocksBreak: false, blocksGroup: "ten" });
+    s.engine.undo();
+    expect(blockKind(s.doc, ten)).toBe("ten");
+    expect(s.doc.element(ten[0]!)).toMatchObject({ shape: { fill: BLOCK_COLORS.ten } });
+  });
+  it("OH48 M10 moteur : dix unités choisies : Faire une dizaine, une étape ; la sélection est la dizaine", () => {
+    const s = blocksEngine();
+    const units = Array.from({ length: 10 }, (_, i) => s.pose("unit", [100 + 70 * i, 300])[0]!);
+    s.engine.select(units);
+    expect(s.engine.state().blocksGroup).toBe("ten");
+    expect(s.engine.groupBlocks()).toBe(true);
+    expect(blockKind(s.doc, units)).toBe("ten");
+    expect(s.engine.state()).toMatchObject({ blocksBreak: true, blocksGroup: null });
+    s.engine.undo();
+    expect(units.every((id) => blockKind(s.doc, [id]) === "unit")).toBe(true);
+  });
+  it("OH48 M10 centaine : posée, cassée, refaite : une étape chacune (Review Focus 1, G9)", () => {
+    const s = blocksEngine();
+    const h = s.pose("hundred", [900, 500]);
+    expect(s.engine.state().blocksBreak).toBe(true);
+    expect(s.engine.breakBlocks()).toBe(true);
+    expect(s.engine.state().blocksGroup).toBe("hundred");
+    expect(s.engine.groupBlocks()).toBe(true);
+    expect(blockKind(s.doc, h)).toBe("hundred");
+    s.engine.undo();
+    expect(unitsOf(s.doc, s.page).filter((u) => blockKind(s.doc, u) === "ten")).toHaveLength(10);
+    s.engine.undo();
+    expect(blockKind(s.doc, h)).toBe("hundred");
+    s.engine.undo();
+    expect(s.doc.elementIds(s.page)).toHaveLength(0);
   });
 });

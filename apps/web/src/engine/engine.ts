@@ -38,6 +38,7 @@ import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./too
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
 import { DEFAULT_MATHS, isMathsTool, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
 import { shadeCounts } from "./maths/times-table";
 import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
@@ -91,6 +92,9 @@ export interface EngineState {
   /** OH48 (#14) : un tableau seul choisi a au moins une case ombrée ouverte (« Tout cacher ») ou fermée (« Tout montrer »). */
   readonly cellsToHide?: boolean;
   readonly cellsToShow?: boolean;
+  /** OH48 (#32) : « Casser » permis (une dizaine ou une centaine seule choisie) ; « Faire une dizaine » ou « … centaine ». */
+  readonly blocksBreak?: boolean;
+  readonly blocksGroup?: "ten" | "hundred" | null;
   /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
   readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
@@ -465,6 +469,10 @@ export interface Engine {
   setMaths(o: MathsOpts): void;
   /** OH48 (#14) : ouvre (vrai) ou ferme toutes les cases ombrées du tableau seul choisi, une étape ; faux sans tableau choisi. */
   tableShadeAll(open: boolean): boolean;
+  /** OH48 (#32) : casse la dizaine ou la centaine choisie (une étape) ; faux sinon. */
+  breakBlocks(): boolean;
+  /** OH48 (#32) : fait une dizaine de 10 unités ou une centaine de 10 dizaines choisies (une étape) ; faux sinon. */
+  groupBlocks(): boolean;
   /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
   setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
@@ -896,6 +904,7 @@ export function createEngine(deps: EngineDeps): Engine {
       ...angleState(sel),
       ...centerState(),
       ...cellsState(sel),
+      ...blocksState(sel),
       keepOriginal,
     };
   }
@@ -915,6 +924,13 @@ export function createEngine(deps: EngineDeps): Engine {
   function centerState(): { centerPosed: boolean; center: { x: number; y: number } | null; centering: boolean } {
     const c = centerOf();
     return { centerPosed: c !== null, center: c === null ? null : { x: c[0], y: c[1] }, centering: selectTool.centering?.() === true };
+  }
+
+  /** OH48 (#32) : boutons des blocs ; au-delà d'une centaine choisie, rien n'est lu. */
+  function blocksState(sel: readonly string[]): { blocksBreak: boolean; blocksGroup: "ten" | "hundred" | null } {
+    if (sel.length === 0 || sel.length > 100) return { blocksBreak: false, blocksGroup: null };
+    const v = blocksView(doc, sel);
+    return { blocksBreak: v.breakable, blocksGroup: v.make };
   }
 
   /** OH48 (#14) : « Tout cacher » et « Tout montrer » d'un tableau seul choisi. */
@@ -2472,6 +2488,23 @@ export function createEngine(deps: EngineDeps): Engine {
       const from = { row: t.rows[0]!.id, col: t.cols[0]!.id };
       const to = { row: t.rows[t.rows.length - 1]!.id, col: t.cols[t.cols.length - 1]!.id };
       return run({ type: "SetTableLook", id: e.id, from, to, look: { key: "open", value: open } }) !== null;
+    },
+    breakBlocks() {
+      const sel = [...selectTool.selection()];
+      const cmds = breakPlan(doc, sel);
+      if (cmds === null || runAll(cmds) === null) return false;
+      selectTool.setSelection(sel.filter((id) => doc.element(id) !== null));
+      requestScene();
+      emit();
+      return true;
+    },
+    groupBlocks() {
+      const plan = groupPlan(doc, [...selectTool.selection()]);
+      if (plan === null || runAll(plan.cmds) === null) return false;
+      selectTool.setSelection([...plan.ids]);
+      requestScene();
+      emit();
+      return true;
     },
     setElastic(c) {
       elastic = c;
