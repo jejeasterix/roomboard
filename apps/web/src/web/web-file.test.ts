@@ -53,6 +53,12 @@ describe("web-file", () => {
     expect(decodeWeb(JSON.stringify({ ...page, url: u }))).toBeNull();
     expect(() => encodeWeb({ ...page, url: u })).toThrow();
   });
+  it("url non https ou non canonique → null", () => {
+    for (const u of ["http://127.0.0.1:8080/a", "tauri://localhost/x", "javascript:alert(1)", "data:text/html,x", "https://user:pw@x.test/", "https://X.test"]) {
+      expect(decodeWeb(JSON.stringify({ ...page, url: u })), u).toBeNull();
+      expect(() => encodeWeb({ ...page, url: u }), u).toThrow();
+    }
+  });
   it("nom de réglage en double → null", () => {
     const s = [{ name: "a", kind: "texte", value: "" }, { name: "a", kind: "nombre", value: 1 }];
     expect(decodeWeb(JSON.stringify(code({ settings: s as never })))).toBeNull();

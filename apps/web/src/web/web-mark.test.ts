@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BLOC_SECRET_KEY } from "../device-settings";
 import type { KeyValue } from "../profile-store";
 import { installSecret, isTrusted, markOf, markPayload } from "./web-mark";
-import type { WebContent, WebPage } from "./web-file";
+import { decodeWeb, encodeWeb, type WebContent, type WebPage } from "./web-file";
 
 const mem = (): KeyValue & { m: Map<string, string> } => {
   const m = new Map<string, string>();
@@ -54,6 +54,14 @@ describe("web-mark", () => {
     const kv: KeyValue = { getItem: () => null, setItem: () => { throw new Error("plein"); }, removeItem: () => undefined };
     const s = await installSecret(kv);
     expect(await isTrusted(s, { ...page, mark: await markOf(s, page) })).toBe(true);
+  });
+  it("marque stable pour des clés mélangées", async () => {
+    const s = await installSecret(mem());
+    const ordered: WebContent = { v: 1, type: "code", html: "h", css: "", js: "", settings: [{ name: "a", kind: "texte", value: "x" }] };
+    const mixed = JSON.parse('{"settings":[{"value":"x","kind":"texte","name":"a"}],"js":"","css":"","html":"h","type":"code","v":1}') as WebContent;
+    expect(await markOf(s, mixed)).toBe(await markOf(s, ordered));
+    const decoded = decodeWeb(encodeWeb({ ...mixed, mark: await markOf(s, mixed) } as WebContent))!;
+    expect(await isTrusted(s, decoded)).toBe(true);
   });
   it("texte signé : seul le contenu", () => {
     expect(markPayload(page)).toBe('roomboard-web-v1\0["page","https://exemple.test/"]');

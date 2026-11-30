@@ -1,13 +1,14 @@
 import type { KeyValue } from "../profile-store";
 import { BLOC_SECRET_KEY } from "../device-settings";
-import type { WebContent } from "./web-file";
+import { normalize, type WebContent } from "./web-file";
 
 const enc = new TextEncoder();
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (s: string): Uint8Array => new Uint8Array((s.match(/../g) ?? []).map((h) => parseInt(h, 16)));
 
 /** Texte signé (DA-7) : seul le contenu, jamais la marque ni `card`. */
-export function markPayload(c: WebContent): string {
+export function markPayload(raw: WebContent): string {
+  const c = normalize(raw); // la forme enregistrée (clés dans l'ordre fixe), pas la saisie brute
   return "roomboard-web-v1\0" + JSON.stringify(c.type === "code" ? ["code", c.html, c.css, c.js, c.settings] : ["page", c.url]);
 }
 export async function installSecret(kv: KeyValue | null): Promise<CryptoKey> {

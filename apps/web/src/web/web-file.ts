@@ -96,12 +96,14 @@ function mark(raw: Record<string, unknown>): { mark?: string } {
   if (raw.mark === undefined) return {};
   return typeof raw.mark === "string" && MARK.test(raw.mark) ? { mark: raw.mark } : bad();
 }
-function normalize(raw: unknown): WebContent {
+export function normalize(raw: unknown): WebContent {
   if (!isRec(raw) || raw.v !== 1) return bad();
   if (raw.type === "page") {
     only(raw, ["v", "type", "url", "title", "card", "mark"]);
     const url = str(raw.url, URL_MAX);
-    if (url === "") bad();
+    let u: URL;
+    try { u = new URL(url); } catch { return bad(); }
+    if (u.protocol !== "https:" || u.href !== url || u.username !== "" || u.password !== "") bad();
     if (raw.card !== undefined && raw.card !== true) bad();
     return { v: 1, type: "page", url, title: str(raw.title, TITLE_MAX), ...(raw.card === true ? { card: true as const } : {}), ...mark(raw) };
   }
