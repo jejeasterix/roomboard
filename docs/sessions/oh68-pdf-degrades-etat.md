@@ -1,10 +1,10 @@
 # État — oh68-pdf-degrades
 
-Statut : en cours
+Statut : clos
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 18/18 tâches ; restent : liseré, e2e, relecture finale rejouée, fusion (T12, T13 retirées) tâches terminées
-Étage : 3 — depuis 2026-11-30 09:53
+Avancement : 18/18 tâches terminées
+Étage : 4 — depuis 2026-11-30 15:33
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
 Branche principale locale au lancement : 4f597187
@@ -56,12 +56,10 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T19 | essai fait, e2e à lancer | b2468f7c | `OH68 PDF dégradés : OK` rejoué seul ; verifier-e2e.test.sh OK ; S3 et S5 couverts par les tests unitaires (contrat T5, T17, T18) |
 | T20 | terminée | a719e7d3 | 9 PDF mesurés, aucun SSIM sous l'avant ; 21 captures ; jugement impeccable b1dc97cb |
 
-## Point de reprise (fin du tour 3, 2026-11-30 12:45)
-- Main fusionné au tour 3 (4b0ed5f2) : dégradé du flux BoardList passé au **code 18** (16 et 17 = rideau et projecteur d'OH13). Marge Wasm principal 35 139 o (alerte `MARGE_MIN_PRINCIPAL` 32 768 o) ; formats 2 953 188 o.
-- Simplify fait (2bab3cf6, dba409c4) ; cycle d'import corrigé (5e60a165) ; relecture finale : 1 bloquant et 3 à corriger, tous corrigés sauf le **liseré** (e61ae7fa, 3479b0c0, ab768fe7, 54da473a, e0db5e08). Carnet : `~/.cache/tmp/oh68-relecture-finale.md`.
-- **Tâche suivante (tour 4)** : liseré. Repli posé en 73f66e99 : le cœur refuse une largeur 0 (`style.rs:72`, `finite_positive`), donc un contour minimal de la couleur du premier arrêt ; il reste visible au bord opposé du dégradé. Piste TS seule à trancher au tour 4 : tracer le contour d'une forme à dégradé avec le dégradé lui-même (`strokeStyle` = dégradé, Canvas et export), pour un contour invisible ; test rouge d'abord, aplats inchangés.
-- Puis : suite web complète, cargo test + clippy, relecture adversariale rejouée sur les corrections, contrôle de charge, **un seul** `verifier.sh --e2e` détaché, `## Preuve` complète, fusion `--no-ff`, ménage (clone, `~/.cache/tmp/oh68-wt-base`, `~/.cache/tmp/oh68-*`, `/tmp/oh68-rel`, branche distante).
-- Reste mineur noté : cache du verdict de détourage par pile (non fait) ; masque doux prouvé sur pages fabriquées seulement ; rendu de zone non couvert par l'essai navigateur.
+## Clôture (2026-11-30 15:33)
+- Tour 4 : main fusionné (323339d7) ; liseré fait (a4e7ea05, 9b5d3235, simplifié en bca1efbd) ; relecture du tour : 2 à corriger corrigés (9f9bfa86) ; rustfmt (37df794d).
+- `verifier.sh --e2e` sur 37df794d : `verifier.sh : e2e OK`, `verifier.sh : OK` (départ 14:24, charge 3,27, 0 e2e en cours ; règle de charge interne : départ 14:37, charge 4,23).
+- Restes [faible] : cache du verdict de détourage ; masque doux prouvé sur pages fabriquées ; liseré exporté uni (couleur du 1er arrêt) ; contour épaissi par l'utilisateur tracé en dégradé à l'écran et uni à l'export.
 
 ## Constats d'architecture
 couplage · core · apps/web/src/core/gradient.ts:7 · `core/gradient.ts` importe `rgbOf`/`hexOf` de `platform/board-list.ts` (seul import core → platform ; sans cycle à l'exécution, board-list n'importe que des types de core)
