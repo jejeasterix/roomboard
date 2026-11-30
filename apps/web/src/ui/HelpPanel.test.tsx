@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { CHANCE_GESTURES, COVER_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, SIDE_BAR_GESTURES, TIME_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -23,7 +23,7 @@ describe("HelpPanel", () => {
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
     // OH45 (#31), OH46, OH14 (#30), OH15 (#22) : les sections de gestes suivent les groupes de la table, dans l'ordre de la planche ;
     // OH13 : « Rideau, projecteur et loupe » à la suite (l'Aide ajoute, ne réordonne pas).
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe"]);
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages"]);
   });
   it("OH15 (#22) : section « Le hasard » : une ligne par geste, doigt puis clavier", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -80,7 +80,7 @@ describe("HelpPanel", () => {
   it("fusions OH14 × OH15 × OH46 × OH13 : les quatre lots dans la même Aide, une ligne par geste, ids distincts dans toute l'Aide", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     const ids = [...container.querySelectorAll("[data-gesture-id]")].map((r) => r.getAttribute("data-gesture-id"));
-    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length);
+    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + SIDE_BAR_GESTURES.length);
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
@@ -109,5 +109,15 @@ describe("HelpPanel", () => {
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(COVER_GESTURES.length);
     expect(sec.textContent).toContain("Glisser une poignée violette");
     expect(sec.textContent).toContain("Pincer dedans à deux doigts");
+  });
+  it("OI60 : section « Barre des pages » après « Rideau, projecteur et loupe » : glisser, flèches, double appui, Début", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const groups = [...document.querySelectorAll<HTMLElement>(".rb-help-group")].map((g) => g.dataset["group"] ?? "");
+    expect(groups.indexOf("Barre des pages")).toBe(groups.indexOf("Rideau, projecteur et loupe") + 1);
+    const sec = document.querySelector('[data-group="Barre des pages"]')!;
+    expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(SIDE_BAR_GESTURES.length);
+    expect(sec.textContent).toContain("Glisser la poignée");
+    expect(sec.textContent).toContain("Double appui");
+    expect(sec.textContent).toContain("Début");
   });
 });

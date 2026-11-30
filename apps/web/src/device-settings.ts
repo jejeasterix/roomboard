@@ -92,7 +92,13 @@ export const SIDEBAR_KEY = "roomboard.laterale";
 export interface SidebarState {
   readonly tab: "pages" | "calques";
   readonly thumb: "s" | "m" | "l";
+  /** OI60 : largeur du contenu de la barre, en px CSS (`SIDEBAR_WIDTH_MIN` à `SIDEBAR_WIDTH_MAX`) ; absente : défaut. */
+  readonly width?: number;
 }
+/** OI60 : bornes et défaut de la largeur de la barre latérale (px CSS). */
+export const SIDEBAR_WIDTH_MIN = 188;
+export const SIDEBAR_WIDTH_DEFAULT = 216;
+export const SIDEBAR_WIDTH_MAX = 480;
 const SIDEBAR_DEFAULT: SidebarState = Object.freeze({ tab: "pages", thumb: "m" });
 const SIDEBAR_TABS: readonly string[] = ["pages", "calques"];
 const SIDEBAR_THUMBS: readonly string[] = ["s", "m", "l"];
@@ -110,7 +116,8 @@ function parseSidebar(raw: string | null): SidebarState {
   const o = v as Record<string, unknown>;
   const tab = typeof o["tab"] === "string" && SIDEBAR_TABS.includes(o["tab"]) ? (o["tab"] as SidebarState["tab"]) : SIDEBAR_DEFAULT.tab;
   const thumb = typeof o["thumb"] === "string" && SIDEBAR_THUMBS.includes(o["thumb"]) ? (o["thumb"] as SidebarState["thumb"]) : SIDEBAR_DEFAULT.thumb;
-  return { tab, thumb };
+  const w = o["width"];
+  return finite(w) && Math.round(w) >= SIDEBAR_WIDTH_MIN && Math.round(w) <= SIDEBAR_WIDTH_MAX ? { tab, thumb, width: Math.round(w) } : { tab, thumb };
 }
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -279,7 +286,7 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
       }
     },
     setSidebar(s) {
-      sidebar = parseSidebar(JSON.stringify({ tab: s.tab, thumb: s.thumb }));
+      sidebar = parseSidebar(JSON.stringify({ tab: s.tab, thumb: s.thumb, width: s.width }));
       try {
         kv?.setItem(SIDEBAR_KEY, JSON.stringify(sidebar));
       } catch {

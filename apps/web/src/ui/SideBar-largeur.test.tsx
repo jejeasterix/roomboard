@@ -183,7 +183,7 @@ describe("OI60 : largeur de la barre", () => {
     const css = readFileSync(join(__dirname, "rb.css"), "utf8");
     const rule = (sel: string): string => css.split("\n").find((l) => l.startsWith(`${sel} {`)) ?? "";
     expect(rule('.rb-side [data-side-mode] .rb-radios[data-look="segment"]')).toMatch(/repeat\(4, 1fr\)/);
-    expect(rule(".rb-side-grip")).toMatch(/inline-size: 48px/);
+    expect(rule(".rb-side-grip")).toMatch(/inline-size: calc\(var\(--rb-btn-s\) \+ 4px\)/) /* 44 + 4 = 48 */;
     expect(rule(".rb-side-grip")).toMatch(/touch-action: none/);
     expect(css).toMatch(/\.rb-side-grip:focus-visible[^}]*var\(--rf-violet-600\)/);
     expect(css).toMatch(/\.rb-island > \.rb-side \{[^}]*inline-size: var\(--rb-side-w\)/);

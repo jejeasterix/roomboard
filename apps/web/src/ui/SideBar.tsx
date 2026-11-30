@@ -13,7 +13,7 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount, type Accesso
 import type { LayerRow } from "../app/layer-list";
 import type { ToolbarHost } from "../app/toolbar-host";
 import type { PageLayout } from "../core/api";
-import type { DeviceSettings, SidebarState } from "../device-settings";
+import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, type DeviceSettings, type SidebarState } from "../device-settings";
 import { sideActions, visibleItems, type ButtonSize, type RuntimeCapabilities, type Toolbar } from "../toolbar";
 import { Icon, IconButton } from "./IconButton";
 import { iconFor } from "./icons";
@@ -75,6 +75,17 @@ export const THUMB_CSS: Readonly<Record<SidebarState["thumb"], number>> = { s: 1
 /** Ce que la ligne prend en plus de la miniature : marges de la liste (2 × 2), de la ligne (2 × 4), numéro (24) et écart (4). */
 const LINE_CHROME = 40;
 
+/** OI60 : largeur du contenu de la barre (px CSS) : minimale (4 icônes de 44 et 3 écarts de 4), par défaut, maximale. */
+export const SIDE_W_MIN = SIDEBAR_WIDTH_MIN;
+export const SIDE_W_DEFAULT = SIDEBAR_WIDTH_DEFAULT;
+export const SIDE_W_MAX = SIDEBAR_WIDTH_MAX;
+/** Pas des flèches de la poignée (Maj : grand pas) et délai du double appui. */
+const GRIP_STEP = 16;
+const GRIP_BIG_STEP = 64;
+const DOUBLE_TAP_MS = 300;
+const clampWidth = (w: number): number => Math.max(SIDE_W_MIN, Math.min(SIDE_W_MAX, Math.round(w)));
+const validWidth = (w: unknown): w is number => typeof w === "number" && Number.isFinite(w) && Math.round(w) >= SIDE_W_MIN && Math.round(w) <= SIDE_W_MAX;
+
 export const FIXED_BY_BACKDROP = "Cadre fixé par le fond PDF";
 
 const MODES = [
@@ -118,6 +129,8 @@ function Thumb(props: { id: string; width: Accessor<number>; live: Accessor<bool
 export function SideBar(props: SideBarProps): JSX.Element {
   const pages = props.pages;
   const [thumbSize, setThumbSize] = createSignal<SidebarState["thumb"]>(props.store?.sidebar().thumb ?? "m");
+  const stored = props.store?.sidebar().width;
+  const [width, setWidth] = createSignal(validWidth(stored) ? Math.round(stored) : SIDE_W_DEFAULT);
   const [menu, setMenu] = createSignal<MenuAt | null>(null);
   const layers = props.layers;
   const [tab, setTab] = createSignal<SidebarState["tab"]>(layers !== undefined && props.store?.sidebar().tab === "calques" ? "calques" : "pages");
@@ -146,9 +159,10 @@ export function SideBar(props: SideBarProps): JSX.Element {
   // Mesurée avant le premier rendu des miniatures (effets dans l'ordre de création) : une seule demande, pas deux (une
   // URL révoquée avant son chargement donnerait ERR_FILE_NOT_FOUND).
   onMount(measure);
-  /** Largeur du tampon : la largeur réelle de la miniature (la place utile de la ligne, mesurée, au moins THUMB_CSS) × devicePixelRatio. */
+  /** Largeur du tampon : la largeur réelle de la miniature (la place utile de la ligne, mesurée, au plus THUMB_CSS) × devicePixelRatio. */
   const bufferWidth = (): number => {
-    const box = Math.max(lineWidth(), THUMB_CSS[thumbSize()]);
+    // OI60 : la vignette prend la place utile de la ligne, au plus son gabarit ; rien de mesuré : le gabarit.
+    const box = lineWidth() > 0 ? Math.min(lineWidth(), THUMB_CSS[thumbSize()]) : THUMB_CSS[thumbSize()];
     // Boîte 16:9 ; la page y est contenue : sa largeur est la hauteur de la boîte divisée par son rapport hauteur / largeur.
     const shown = (box * 9) / 16 / PAGE_RATIOS[pages.layout()];
     return Math.round(shown * pixelRatio());
@@ -257,14 +271,72 @@ export function SideBar(props: SideBarProps): JSX.Element {
 
   const choose = (v: SidebarState["thumb"]): void => {
     setThumbSize(v);
-    props.store?.setSidebar({ tab: tab(), thumb: v });
+    keep({ thumb: v });
+  };
+  /** Écrit l'état de la barre sur l'appareil ; la largeur n'y est que si elle diffère du défaut. */
+  const keep = (over: { tab?: SidebarState["tab"]; thumb?: SidebarState["thumb"]; width?: number } = {}): void => {
+    const w = over.width ?? width();
+    props.store?.setSidebar({ tab: over.tab ?? tab(), thumb: over.thumb ?? thumbSize(), ...(w !== SIDE_W_DEFAULT ? { width: w } : {}) });
+  };
+  const sideEnd = (): boolean => root?.closest(".rb-island")?.getAttribute("data-anchor") === "side-end";
+  /** Largeur gagnée par un mouvement vers la droite : l'îlot à gauche s'élargit vers la droite, l'îlot à droite vers la gauche. */
+  const outward = (): 1 | -1 => (sideEnd() ? -1 : 1);
+  const setW = (w: number): void => {
+    setWidth(clampWidth(w));
+  };
+  const resetW = (): void => {
+    setWidth(SIDE_W_DEFAULT);
+    keep({ width: SIDE_W_DEFAULT });
+  };
+  let drag: { readonly x: number; readonly w: number; moved: boolean } | null = null;
+  let lastTap = -Infinity;
+  const onGripDown = (e: PointerEvent): void => {
+    if (e.button !== undefined && e.button > 0) return;
+    drag = { x: e.clientX, w: width(), moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  };
+  const onGripMove = (e: PointerEvent): void => {
+    if (drag === null) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 4) drag.moved = true;
+    setW(drag.w + outward() * dx);
+  };
+  const onGripUp = (e: PointerEvent): void => {
+    const d = drag;
+    drag = null;
+    if (d === null) return;
+    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    if (d.moved) {
+      keep();
+      lastTap = -Infinity;
+    } else if (e.pointerType !== "mouse") {
+      // Double appui (doigt ou stylet) : deux appuis immobiles en moins de 300 ms ; la souris a le double-clic.
+      const now = Date.now();
+      if (now - lastTap <= DOUBLE_TAP_MS) {
+        lastTap = -Infinity;
+        resetW();
+      } else lastTap = now;
+    }
+  };
+  const onGripKey = (e: KeyboardEvent): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Home") {
+      stop(e);
+      resetW();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      stop(e);
+      const toward = (e.key === "ArrowRight" ? 1 : -1) * outward();
+      setW(width() + toward * (e.shiftKey ? GRIP_BIG_STEP : GRIP_STEP));
+      keep();
+    }
   };
   const openTab = (t: SidebarState["tab"]): void => {
     if (t === "calques" && layers === undefined) return;
     if (props.collapsed()) props.expand?.();
     closeMenu();
     setTab(t);
-    props.store?.setSidebar({ tab: t, thumb: thumbSize() });
+    keep({ tab: t });
   };
   const onTabActivate = (e: KeyboardEvent, t: SidebarState["tab"]): void => {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -360,6 +432,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
       data-dock={props.bar.dock}
       data-size={props.size?.() ?? "m"}
       data-folded={props.collapsed() ? "1" : undefined}
+      style={{ "--rb-side-w": `${width()}px` }}
       aria-label="Pages"
       onKeyDown={onRootKey}
     >
@@ -391,7 +464,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
       <div class="rb-side-body" hidden={props.collapsed()}>
         <div class="rb-side-pane" data-pane="pages" hidden={tab() !== "pages"}>
         <div class="rb-side-group" data-side-mode title={pages.fixedByBackdrop() ? FIXED_BY_BACKDROP : undefined}>
-          <RadioChoices<PageLayout> name="page-mode" label="Mode de la page" look="segment" options={MODES} value={pages.layout()} choose={(m) => pages.setLayout(m)} />
+          <RadioChoices<PageLayout> name="page-mode" label="Mode de la page" look="segment" iconOnly options={MODES} value={pages.layout()} choose={(m) => pages.setLayout(m)} />
         </div>
         <div
           ref={(el) => {
@@ -432,7 +505,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
           </For>
         </div>
         <div class="rb-side-group">
-          <RadioChoices<SidebarState["thumb"]> name="page-thumb" label="Taille des miniatures" look="segment" options={SIZES} value={thumbSize()} choose={choose} />
+          <RadioChoices<SidebarState["thumb"]> name="page-thumb" label="Taille des miniatures" look="segment" iconOnly options={SIZES} value={thumbSize()} choose={choose} />
         </div>
         </div>
         <Show when={layers !== undefined}>
@@ -469,6 +542,23 @@ export function SideBar(props: SideBarProps): JSX.Element {
           </div>
         </Show>
       </div>
+      <div
+        class="rb-side-grip"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Largeur de la barre"
+        aria-valuemin={SIDE_W_MIN}
+        aria-valuemax={SIDE_W_MAX}
+        aria-valuenow={width()}
+        tabIndex={0}
+        hidden={props.collapsed()}
+        onPointerDown={onGripDown}
+        onPointerMove={onGripMove}
+        onPointerUp={onGripUp}
+        onPointerCancel={onGripUp}
+        onDblClick={resetW}
+        onKeyDown={onGripKey}
+      />
       <Show when={menu()}>
         {(m) => (
           <div class="rb-side-menu" role="menu" data-side-menu style={{ left: `${m().x}px`, top: `${m().y}px` }} onKeyDown={(e) => onMenuKey(e, m())}>
