@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { unzlibSync } from "fflate";
+import { encodeBoardImages, pdfPageToBoard } from "../platform/pdf-board";
+import type { PdfImage, PdfPageObjects } from "../platform/pdf-objects";
 import type { Gradient, Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
@@ -887,5 +890,42 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
       expect(Array.from(out.list.ops), format).not.toContain(16);
       expect(Array.from(out.list.ops), format).not.toContain(17);
     }
+  });
+});
+
+describe("OH68 T15 : image détourée enregistrée puis rouverte (coupe 2 de D34)", () => {
+  /** RVBA d'un PNG d'`encodePng` (un seul IDAT, filtre 0 par ligne). */
+  const rgbaOf = (png: Uint8Array, w: number, h: number): Uint8Array => {
+    const raw = unzlibSync(png.subarray(41, png.length - 16));
+    const out = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      expect(raw[y * (4 * w + 1)]).toBe(0);
+      out.set(raw.subarray(y * (4 * w + 1) + 1, (y + 1) * (4 * w + 1)), 4 * w * y);
+    }
+    return out;
+  };
+  it("pixels de l'asset gardés à l'octet, alpha 0 hors du contour, centre intact ; rouverte à la même taille", async () => {
+    const n = 64;
+    const ring = Array.from({ length: n }, (_, i) => [10 + 9 * Math.cos((2 * Math.PI * i) / n), 10 + 9 * Math.sin((2 * Math.PI * i) / n)]).flat();
+    const im: PdfImage = { op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] };
+    const p: PdfPageObjects = { w: 1920, h: 1080, items: [], lines: [], blocks: [], paths: [], images: [im], clipPaths: [{ subpaths: [], rings: [ring], evenOdd: false, box: [1, 1, 18, 18] }], clips: 1, unsupported: {} };
+    const r = pdfPageToBoard(p, 0);
+    const [png] = await encodeBoardImages(r.pixels);
+    const d = { ...deps(), decode: vi.fn(async (_b: Blob, _k: string) => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 20, h: 20 })) };
+    const built = await buildBoardDocument(fakeCore, [r.page], new Map([[png!.path, new Blob([png!.bytes as BlobPart])]]), d);
+    const saved = await boardListOf(built.doc, built.assets, "iwb");
+    expect(saved.files).toHaveLength(1);
+    expect(saved.files[0]!.bytes).toEqual(png!.bytes);
+    const px = rgbaOf(saved.files[0]!.bytes, 20, 20);
+    expect(px[3]).toBe(0);
+    expect(px[4 * (19 * 20 + 19) + 3]).toBe(0);
+    expect(Array.from(px.subarray(4 * (10 * 20 + 10), 4 * (10 * 20 + 10) + 4))).toEqual([120, 120, 120, 255]);
+    const back = decodeBoardList(saved.list.ops, saved.list.texts);
+    const reopened = await buildBoardDocument(fakeCore, back, new Map(saved.files.map((f) => [f.path, new Blob([f.bytes as BlobPart])])), d);
+    const v = viewsOf(reopened.doc)[0]!;
+    if (v.kind !== "image") throw new Error(v.kind);
+    expect([v.image.w, v.image.h]).toEqual([20, 20]);
+    const again = await boardListOf(reopened.doc, reopened.assets, "iwb");
+    expect(again.files[0]!.bytes).toEqual(png!.bytes);
   });
 });
