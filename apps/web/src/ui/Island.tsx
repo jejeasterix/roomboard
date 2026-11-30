@@ -212,8 +212,8 @@ export function Island(props: IslandProps): JSX.Element {
     const lane = props.movable ? sheetLane_() : null;
     if (lane !== null) return { ...lane, wrap: true };
     const full = Math.max(0, area.w - 2 * EDGE);
-    /** Voie latérale : l'îlot déplacé garde une hauteur bornée à la case sous lui. */
-    const tall = (p: Point): { readonly maxHeight?: number } => (isSide(props.anchor) ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
+    /** Voie latérale, ou barre rangée à la verticale : l'îlot déplacé garde une hauteur bornée à la case sous lui. */
+    const tall = (p: Point): { readonly maxHeight?: number } => (isSide(props.anchor) || (reorients && motion.orient() === "v") ? { maxHeight: Math.max(0, area.h - EDGE - p.y) } : {});
     const d = drag();
     if (d !== null) return { ...d, ...tall(d), maxWidth: full, wrap: false };
     const a = at();

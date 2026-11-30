@@ -742,4 +742,10 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "outils", { at: { x: 16, y: 200 }, collapsed: null, orient: "v" });
     expect(island().getAttribute("data-orient")).toBe("v");
   });
+  it("barre rangée à la verticale hors voie latérale : hauteur bornée à la case sous elle (essai navigateur OI61)", () => {
+    // Sans borne en px, `calc(100% - 32px)` du CSS tombe sur une case sans hauteur et la barre s'écrase à 8 px.
+    const { island } = setup({ saved: { at: { x: 16, y: 200 }, collapsed: null, orient: "v" } });
+    expect(island().getAttribute("data-orient")).toBe("v");
+    expect(island().style.getPropertyValue("max-block-size")).toBe(`${MID.h - 16 - 200}px`);
+  });
 });
