@@ -10,6 +10,8 @@
 // 3. Pause : ni script, ni attribut on…, ni javascript: (même masqué par tabulation, saut de ligne ou caractère de
 //    contrôle), ni meta, link, base ; aucune requête espion ; un seul `load` ; le verrou <meta> refuse seul un on… ou un
 //    javascript: posé après le montage.
+// 3b. Liens en pause (T7) : href, action, formaction, target, formtarget retirés ; un lien touché ne navigue pas.
+// 3c. Départ annoncé (T7) : un bloc actif qui change de page envoie `{rb:1,type:"depart"}` une fois.
 // 4. Origine opaque même sans attribut `sandbox` (en-tête) : `self.origin` vaut "null", `localStorage` et
 //    `parent.document` lèvent.
 // 5. Cadrage hostile : une autre origine (second banc) ne peut pas cadrer la page hôte (`frame-ancestors`).
@@ -243,6 +245,55 @@ async function scenario(context, base, hostileBase) {
   if (!verrous.includes("script-src 'none'") || refusVerrou === 0) throw new Echec("pause : verrou <meta> absent ou sans refus relevé");
   if (espions.length !== 0) throw new Echec(`pause : requête partie (${espions.join(", ")})`);
   if (n3 !== 1) throw new Echec(`pause : load compté ${n3} fois`);
+
+  // 3b. Liens neutralisés en pause (correctif T7) : ni href (<a>, <area>, <a> SVG), ni action, formaction, target,
+  //     formtarget ; un lien touché ne change pas de page : un seul `load`, aucun départ annoncé, aucune requête.
+  fr = await addFrame(page, "lien", { sandbox: "allow-scripts", src: HOST });
+  if (!(await waitPret(page, "lien"))) throw new Echec("liens en pause : aucun pret");
+  requests.length = 0;
+  await post(page, "lien", {
+    rb: 1,
+    type: "code",
+    html:
+      `<a id=a href="/espion-lien" target="_self" style="display:block;padding:8px">aller</a>` +
+      `<map name=m><area id=r shape=rect coords="0,0,10,10" href="/espion-area" target="_top"></map>` +
+      `<form id=f action="/espion-form" target="_self"><button id=s formaction="/espion-formaction" formtarget="_self">envoyer</button></form>` +
+      `<svg width=20 height=20><a id=v href="/espion-svg"><text y=10>v</text></a></svg>`,
+    css: "",
+    js: "",
+    settings: {},
+    actif: false,
+  });
+  await fr.waitForSelector("#a", { timeout: 5000 });
+  const restes = await fr.evaluate(() =>
+    [...document.body.querySelectorAll("*")].flatMap((el) =>
+      [...el.attributes]
+        .filter((a) => ["href", "xlink:href", "action", "formaction", "target", "formtarget"].includes(a.name.toLowerCase()))
+        .map((a) => `${el.localName}[${a.name}]`),
+    ),
+  );
+  await fr.click("#a");
+  await fr.click("#s").catch(() => {});
+  await wait(1500);
+  const n3b = await loads(page, "lien");
+  const departs3b = (await msgs(page)).filter((m) => m.from === "lien" && m.data?.type === "depart").length;
+  const espions3b = requests.filter((u) => new URL(u).pathname.startsWith("/espion"));
+  console.log(`${LABEL} · 3b liens en pause : restes ${JSON.stringify(restes)} ; load ${n3b} ; départs ${departs3b} ; requêtes ${espions3b.length}`);
+  if (restes.length !== 0) throw new Echec(`liens en pause : attributs de navigation restés (${restes.join(", ")})`);
+  if (n3b !== 1 || departs3b !== 0 || espions3b.length !== 0) throw new Echec("liens en pause : un lien touché a changé de page");
+
+  // 3c. Départ annoncé (correctif T7) : un bloc actif qui change de page envoie `{rb:1,type:"depart"}` à son parent,
+  //     une seule fois, sans attendre le `load` de la page suivante.
+  fr = await addFrame(page, "depart", { sandbox: "allow-scripts", src: HOST });
+  if (!(await waitPret(page, "depart"))) throw new Echec("départ : aucun pret");
+  await post(page, "depart", { rb: 1, type: "code", html: `<button id=g>aller</button>`, css: "", js: `g.onclick=()=>{location.href="/espion-depart"}`, settings: {}, actif: true });
+  await fr.waitForSelector("#g", { timeout: 5000 });
+  await fr.click("#g");
+  const vuDepart = await until(async () => (await msgs(page)).some((m) => m.from === "depart" && m.data?.type === "depart"), 5000);
+  await wait(500);
+  const departs3c = (await msgs(page)).filter((m) => m.from === "depart" && m.data?.type === "depart");
+  console.log(`${LABEL} · 3c départ annoncé : ${JSON.stringify(departs3c.map((m) => m.data))}`);
+  if (!vuDepart || departs3c.length !== 1 || Object.keys(departs3c[0].data).length !== 2) throw new Echec("départ : aucun message depart, ou plus d'un");
 
   // 4. Origine opaque par l'en-tête, même sans attribut `sandbox`.
   fr = await addFrame(page, "opaque", { src: HOST });
