@@ -260,6 +260,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       rest();
       focusBoard();
     });
+    // La bande est hors de la page et hors du tableau : ses touchers ne tracent rien et ne déplacent pas la vue.
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "contextmenu"]) band.addEventListener(type, (e) => e.stopPropagation());
     band.append(grip, t, r.note, r.actions);
     host.append(band);
   }
