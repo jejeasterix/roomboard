@@ -14,7 +14,7 @@ import { PAGE_BACKGROUND, SURROUND_COLOR, visibleGridRect } from "../page";
 import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL, FRAME_EDGE, FRAME_PICKED, FRAME_NAME_COLOR, FRAME_CLASH, FRAME_NAME_FONT, FRAME_MASK } from "./canvas2d";
 import { decodeGradient } from "../../core/gradient";
 import { cellTextFrame } from "../table-geom";
-import { layoutRich, offsetAt, type RichLine } from "../text-layout";
+import { layoutRich, offsetAt, TEXT_FONT_FAMILY, type RichLine } from "../text-layout";
 import { asCtx, FakeCtx } from "./fake-ctx";
 import { TRACE_RING_COLOR } from "./trace-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
@@ -2451,6 +2451,12 @@ describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
       expect(name?.fill).toBe(FRAME_NAME_COLOR);
       expect(name?.y).toBeLessThan(0 + 1e-9); // au-dessus du coin haut gauche (y écran 0)
     }
+  });
+
+  it("OI68 nom du cadre : la pile de polices des autres textes du canevas (Inter n'est pas chargée), repli sans empattements", () => {
+    const name = draw().texts.find((t) => t.text === "Diapo 1");
+    expect(name?.font).toBe(`500 14px ${TEXT_FONT_FAMILY}`);
+    expect(name?.font.trim().endsWith("sans-serif")).toBe(true);
   });
 
   it("OI68 présentation : ni bord ni nom, masque FRAME_MASK hors du cadre montré (jamais à l'export)", () => {
