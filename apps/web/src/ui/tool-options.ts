@@ -5,6 +5,7 @@ import type { StrokeKind } from "../core/look";
 import { isClosedShape } from "../core/shapes";
 import type { ToolChoice } from "../engine/input/gesture"; // gesture.ts:27
 import { ELASTIC_COLORS } from "../engine/elastic";
+import { MATHS_TOOL_IDS } from "../engine/maths/kind";
 import type { TriangleKind } from "../engine/tools/polygon";
 import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
@@ -156,7 +157,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "times-table", "number-line", "fractions", "base-ten", "money", "point", "arrow", "text", "table"]);
+const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", ...MATHS_TOOL_IDS, "point", "arrow", "text", "table"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;

@@ -37,7 +37,7 @@ import type { TableAction, TableCellState } from "./table-geom";
 import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
-import { DEFAULT_MATHS, isMathsTool, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { DEFAULT_MATHS, isMathsTool, MATHS_TOOL_IDS, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
 import { shadeCounts } from "./maths/times-table";
 import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
@@ -1483,11 +1483,7 @@ export function createEngine(deps: EngineDeps): Engine {
     trace: traceTool,
     point: pointTool,
     polygon: polygonTool,
-    "times-table": mathsTool,
-    "number-line": mathsTool,
-    fractions: mathsTool,
-    "base-ten": mathsTool,
-    money: mathsTool,
+    ...(Object.fromEntries(MATHS_TOOL_IDS.map((id) => [id, mathsTool])) as Record<MathsToolId, MathsTool>),
   };
   // OH48 (R4) : l'instance commune aux cinq ids n'est comptée qu'une fois (quittée une fois, peinte une fois).
   const toolList: readonly GestureTool[] = [...new Set(Object.values(tools))];
@@ -2101,9 +2097,8 @@ export function createEngine(deps: EngineDeps): Engine {
       // OH48 (#11, DA-1) : − et + de la sorte, puis les touches de l'outil Maths, avant l'espace de déplacement.
       if (isMathsTool(tool)) {
         const d = polygonSidesKey(e);
-        const k = MATHS_KINDS[tool];
-        if (d !== null && k !== undefined) {
-          engine.setMaths(k.step(maths, d));
+        if (d !== null) {
+          engine.setMaths(MATHS_KINDS[tool].step(maths, d));
           return true;
         }
         if (mathsTool.key(e)) return true;

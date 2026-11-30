@@ -6,11 +6,11 @@ import { NUMBER_LINE } from "./number-line";
 import { TIMES_TABLE } from "./times-table";
 import type { MathsKind, MathsOpts, MathsToolId } from "./kind";
 
-export const MATHS_KINDS: Readonly<Partial<Record<MathsToolId, MathsKind>>> = Object.freeze({ "times-table": TIMES_TABLE, "number-line": NUMBER_LINE, fractions: FRACTIONS, "base-ten": BASE_TEN, money: MONEY });
+export const MATHS_KINDS: Readonly<Record<MathsToolId, MathsKind>> = Object.freeze({ "times-table": TIMES_TABLE, "number-line": NUMBER_LINE, fractions: FRACTIONS, "base-ten": BASE_TEN, money: MONEY });
 
 /** Réglages bornés par chaque sorte branchée (`normalize`) ; sans sorte, les mêmes réglages (même objet). */
 export function normalizeMaths(o: MathsOpts): MathsOpts {
   let out = o;
-  for (const k of Object.values(MATHS_KINDS)) if (k?.normalize !== undefined) out = k.normalize(out);
+  for (const k of Object.values(MATHS_KINDS)) if (k.normalize !== undefined) out = k.normalize(out);
   return out;
 }
