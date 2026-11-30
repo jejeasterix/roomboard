@@ -12,6 +12,9 @@ import type { EditOverlay } from "../render/overlay";
 import type { LiveLayer } from "../render/renderer";
 
 /** Ce qu'un outil voit du moteur. `run` ne lève jamais : null si le cœur refuse (message dans l'état du moteur). */
+/** OH47 (#20, DA-4) : centre de rotation posé par l'enseignant (unités de page), avec sa page ; jamais enregistré. */
+export interface RotationCenter { readonly page: string; readonly x: number; readonly y: number }
+
 export interface ToolContext {
   readonly doc: CoreDocument;
   page(): string;
@@ -55,6 +58,13 @@ export interface ToolContext {
   /** OG73 (D22) : pose la copie miroir de `ids` par rapport à `axis` (une étape, copie choisie) ; faux sans copie posée ;
    *  absent : sans effet. */
   reflect?(ids: readonly string[], axis: MirrorAxis): boolean;
+  /** OH47 (#11) : centre de la vue montrée, unités de page ; absent (faux des tests) : l'outil se replie sur `CURSOR_HOME_PX`. */
+  viewCenter?(): readonly [number, number];
+  /** OH47 (#24, #25, #27, DA-3) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape ; `keep` :
+   *  pose une copie tournée et laisse l'original. Faux si rien n'est écrit ; absent : sans effet. */
+  rotateAbout?(ids: readonly string[], deg: number, c: readonly [number, number], keep: boolean): boolean;
+  /** OH47 (#27) : interrupteur « Garder la figure de départ » ; absent : éteint. */
+  keepOriginal?(): boolean;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -101,6 +111,18 @@ export interface SelectionTool extends GestureTool {
   mirroring?(): boolean;
   /** OG73 (D25) : touche du mode Axe (flèches, Maj, Entrée, Échap) ; vrai si prise. */
   mirrorKey?(e: KeyLike): boolean;
+  /** OH47 (#20) : centre posé sur la page montrée, ou null. */
+  center?(): RotationCenter | null;
+  /** OH47 : pose ou retire le centre (menu de l'appui long, « Retirer le centre », moteur). */
+  setCenter?(c: RotationCenter | null): void;
+  /** OH47 (#22) : ouvre (vrai) ou ferme le mode centre ; ouvrir est faux sans sélection ; fermer est faux s'il est fermé. */
+  centerMode?(on: boolean): boolean;
+  /** OH47 : le mode centre est ouvert. */
+  centering?(): boolean;
+  /** OH47 (#22) : touche du mode centre (flèches, Entrée, Échap) ; vrai si prise. */
+  centerKey?(e: KeyLike): boolean;
+  /** OH47 (#16) : bulle de l'angle total au-dessus du cadre, cachée 1,5 s après le dernier appel. */
+  showAngle?(): void;
 }
 
 /** Outil Tableau (C10a) : cellule active tenue par ids, retirée par prune quand elle disparaît (I1). */
@@ -149,6 +171,12 @@ export interface PointTool extends GestureTool {
   key(e: KeyLike): boolean;
   /** Montre le curseur-nœud. */
   showCursor(): void;
+}
+
+/** OH47 (DA-2) : outil Polygone. Entrée pose la figure au centre de la vue (− et + : moteur, `polygonSidesKey`). */
+export interface PolygonTool extends GestureTool {
+  /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
+  key(e: KeyLike): boolean;
 }
 
 export const NO_LIVE: LivePart = { strokes: [], erasers: [], hidden: new Set<string>() };
