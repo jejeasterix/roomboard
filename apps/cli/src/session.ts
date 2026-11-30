@@ -193,9 +193,8 @@ export function createSession(deps: SessionDeps): Session {
   const readBoardNoticed = (name: string, blob: Blob, format: BoardSourceFormat): Promise<OpenedDocument> =>
     noticed(() => openBoardDocument({ name, blob, format }, { core: deps.core, ports: deps.board, makeAssets: () => createAssetStore(), decode: nodeDecode, now: () => deps.now(), appVersion: APP_VERSION }));
 
-  /** Lit un PDF (D35, D40) ; avis d'ouverture (500 pages, scan, polices) dans les notices (D31). OG99, OH69 (D23) : mode de
-   *  la session pour un PDF lu et pour un document Word converti (`original`, `.docx`, `.doc`, `.odt`) ; un autre fichier
-   *  Office converti reste en mode page (`openPdfDocument`, `editableOffered`). */
+  /** Lit un PDF (D35, D40) ; avis d'ouverture (500 pages, scan, polices) dans les notices (D31). OG99, OH69 (D23), OI75 : mode
+   *  de la session pour un PDF lu et pour tout fichier Office converti (`original`, `openPdfDocument`, `editableOffered`). */
   const readPdfNoticed = (name: string, blob: Blob, original?: Blob): Promise<OpenedDocument> =>
     noticed(() =>
       openPdfDocument(

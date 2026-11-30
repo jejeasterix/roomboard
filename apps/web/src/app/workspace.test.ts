@@ -1438,13 +1438,11 @@ describe("espace de travail : PDF (C12)", () => {
     await ws.openLaunched(); // une seule fois
     expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
   });
-  it("OG99 askPdfMode (D21), OH69 (D6) : PDF converti d'un Word (original) : question avec word: true ; converti d'un .pptx : aucune question, mode page", async () => {
+  it("OG99 askPdfMode (D21), OH69 (D6), OI75 : PDF converti d'un Word, d'un .pptx ou d'un .xlsx (original) : question avec word: true ; « page » : fond pdf-page", async () => {
     const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "page" as const);
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
-    expect(await ws.openPdf({ name: "cours.docx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true]]);
-    expect(await ws.openPdf({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode.mock.calls).toHaveLength(1);
+    for (const name of ["cours.docx", "diapos.pptx", "notes.xlsx"]) expect(await ws.openPdf({ name, blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
+    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true], ["diapos.pptx", true], ["notes.xlsx", true]]);
     expect(ws.active().board.doc.page(ws.active().board.doc.pageIds()[0]!)?.backdrop?.kind).toBe("pdf-page");
   });
   it("OG99 askPdfMode (D21) : sans editable : aucune question, mode page", async () => {
@@ -2252,12 +2250,22 @@ describe("espace de travail : Office (C16)", () => {
     expect([r.opened, r.failed, ws.tabs.list().length]).toEqual([[], ["cours.docx"], 1]);
     expect(shell.notify).not.toHaveBeenCalled();
   });
-  it("OH69 D2, S4 : diapos.pptx converti : aucune question, rien d'extrait, original sur chaque fond", async () => {
-    const askPdfMode = vi.fn(async () => "editable" as const);
+  it("OI75 : diapos.pptx converti dans la coque : question (« diapos.pptx », word: true) ; « editable » : éléments modifiables, aucun fond, onglet diapos.roomboard", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "editable" as const);
     const editable = wordEditable();
-    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode, editable });
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode, editable });
+    const r = await ws.importFiles([office("diapos.pptx")], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["diapos.pptx"], [["diapos.pptx", true]]]);
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([tab.files.name(), doc.page(page)?.backdrop ?? null, doc.elementIdsOfKind(page, "text").length, doc.elementIdsOfKind(page, "image").length]).toEqual(["diapos.roomboard", null, 1, 1]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OI75 : diapos.pptx converti, « page » : rien d'extrait, original sur chaque fond (l'import d'avant)", async () => {
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => "page" as const, editable });
     await ws.importFiles([office("diapos.pptx")], null);
-    expect(askPdfMode).not.toHaveBeenCalled();
     expect(editable.extract).not.toHaveBeenCalled();
     expect(originals(ws.active().board.doc).every((id) => id !== null)).toBe(true);
   });

@@ -14,7 +14,7 @@ import { boardWarningsMessage, UBZ_NOT_ZIP_MESSAGE } from "./board-files";
 import { pdfFirstPagesMessage } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
 import type { BoardObject } from "../platform/board-list";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, WORD_SCAN_MESSAGE, wordFallbackMessage } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, WORD_SCAN_MESSAGE, wordFallbackMessage } from "./open-export";
 
 const ID = "ab".repeat(32);
 const T1 = "2026-11-24T08:00:00.000Z";
@@ -157,7 +157,9 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
 
   it("OH69 (D7) : isWordConverted et editableOffered : original et nom Word ; PDF déposé ; autre Office", () => {
     expect([isWordConverted({ name: "cours.docx", original: DOCX }), isWordConverted({ name: "COURS.ODT", original: DOCX }), isWordConverted({ name: "cours.docx" }), isWordConverted({ name: "diapos.pptx", original: DOCX })]).toEqual([true, true, false, false]);
-    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, false, false]);
+    expect([editableOffered({ name: "a.pdf" }), editableOffered({ name: "x.docx" }), editableOffered({ name: "cours.doc", original: DOCX }), editableOffered({ name: "diapos.pptx", original: DOCX }), editableOffered({ name: "notes.xlsx", original: DOCX })]).toEqual([true, true, true, true, true]);
+    // OI75 : tout fichier Office converti (original et nom Office) ; un PDF nommé .pptx sans original n'en est pas un.
+    expect([isOfficeConverted({ name: "diapos.pptx", original: DOCX }), isOfficeConverted({ name: "NOTES.XLSX", original: DOCX }), isOfficeConverted({ name: "cours.docx", original: DOCX }), isOfficeConverted({ name: "diapos.pptx" }), isOfficeConverted({ name: "a.pdf", original: DOCX })]).toEqual([true, true, true, false, false]);
   });
   // Test qui distingue (D7) : la page (T9) pose la question par `editableOffered` ; `openPdfDocument` doit suivre ce même
   // prédicat. Une condition recopiée (celle d'avant, `original === undefined`, ou une liste d'extensions à part) diverge
@@ -172,7 +174,7 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
       r.doc.free();
     }
     expect(extracted).toEqual(files.map((f) => editableOffered(f)));
-    expect(extracted).toEqual([true, true, false, true, true, true, false, false, false, false]);
+    expect(extracted).toEqual([true, true, false, true, true, true, true, true, true, true]); // OI75 : tout Office converti
   });
   it("OH69 (D7, D9, D17) : Word converti en « editable » : texte et image, aucun fond, onglet <racine>.roomboard, aucun original", async () => {
     const extract = pages();
@@ -203,10 +205,27 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
       r.doc.free();
     }
   });
-  it("OH69 (D2) : diapos.pptx converti en « editable » : mode page, original gardé, rien d'extrait", async () => {
+  it("OI75 : diapos.pptx et notes.xlsx convertis en « editable » : lus en éléments modifiables, aucun fond, onglet <racine>.roomboard", async () => {
+    for (const name of ["diapos.pptx", "notes.xlsx"]) {
+      const extract = pages();
+      const r = await openPdfDocument({ name, blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "editable");
+      const p = r.doc.pageIds()[0]!;
+      expect([backdrop(r), r.tabName, extract.mock.calls.length, r.doc.elementIdsOfKind(p, "text").length, r.doc.elementIdsOfKind(p, "image").length], name).toEqual([null, `${name.split(".")[0]}.roomboard`, 1, 1, 1]);
+      r.doc.free();
+    }
+  });
+  it("OI75 : diapos.pptx converti en « page » : fond pdf-page, original gardé, rien d'extrait (inchangé)", async () => {
     const extract = pages();
-    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "editable");
+    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "page");
     expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, extract.mock.calls.length]).toEqual(["pdf-page", true, "diapos.roomboard", 0]);
+    r.doc.free();
+  });
+  it("OI75 : diapos.pptx dont la lecture modifiable échoue : repli en fond figé, original gardé, avis de repli", async () => {
+    const failed = vi.fn(async () => {
+      throw new Error("extraction cassée");
+    });
+    const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(failed), "editable");
+    expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.notices]).toEqual(["pdf-page", true, [wordFallbackMessage("diapos.pptx")]]);
     r.doc.free();
   });
   it("OH69 (D8) : PDF nommé x.docx sans original, « editable » : lu comme un PDF déposé, onglet x.docx.roomboard", async () => {

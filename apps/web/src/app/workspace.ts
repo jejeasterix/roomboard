@@ -4,8 +4,8 @@
  * (CL5b-3). Une seule garde de fermeture pour la fenêtre, vraie si un onglet au moins est modifié (CL5b-6) ; le titre
  * de la fenêtre est celui de l'onglet actif. Le marquage `#stage[data-fichiers|data-modifie|data-fichier|data-tab]` est
  * tenu sur le stage de chaque onglet : l'id `stage` suivant l'onglet actif (CL5b-2), `#stage` décrit l'onglet montré.
- * OG99 (D21), OH69 (D6, D7) : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un document
- * Word converti (`editableOffered`), avec le drapeau `word` ; un autre fichier Office converti, ou sans la dépendance : mode page.
+ * OG99 (D21), OH69 (D6, D7), OI75 : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un
+ * fichier Office converti (`editableOffered`), avec le drapeau `word` (boîte « document ») pour un Office ; sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
 import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
@@ -56,7 +56,7 @@ import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
 import { prudentFontAvailable } from "./word-fonts";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
 export { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage } from "./pdf-convert";
@@ -588,13 +588,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
-      // OG99 (D21), OH69 (D6, D7) : question pour un PDF déposé ou importé et pour un document Word converti
-      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; jamais pour un autre fichier Office (D2).
+      // OG99 (D21), OH69 (D6, D7), OI75 : question pour un PDF déposé ou importé et pour tout fichier Office converti
+      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; boîte « document » pour un Office.
       const editable = deps.editable;
       const source = { name, original: file.original };
       let mode: PdfImportMode = "page";
       if (editable !== undefined && deps.askPdfMode !== undefined && editableOffered(source)) {
-        const asked = await deps.askPdfMode(name, isWordConverted(source));
+        const asked = await deps.askPdfMode(name, isOfficeConverted(source));
         if (asked === null) return false; // Annuler : compté en échec, sans message (H2-8, OH69 D13)
         mode = asked;
       }
