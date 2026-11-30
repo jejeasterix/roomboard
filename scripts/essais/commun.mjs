@@ -356,3 +356,24 @@ export async function gridFine(page) {
   await page.waitForSelector('#grille [data-grille="kind"]', { state: "visible", timeout: 15000 });
 }
 
+/** OH73 : relève chaque bulle d'avis (texte) dès son apparition, car elle s'efface seule ; à appeler avant `page.goto`. */
+export async function watchToasts(page) {
+  await page.addInitScript(() => {
+    window.__bulles = [];
+    new MutationObserver(() => {
+      const t = document.querySelector(".rb-toasts[role=status] .rb-toast-text")?.innerText;
+      if (t && window.__bulles.at(-1) !== t) window.__bulles.push(t);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+}
+
+/** Bulles relevées depuis le rang `from` (`watchToasts`). */
+export const toastsSince = (page, from = 0) => page.evaluate((f) => window.__bulles.slice(f), from);
+
+/** Attend (30 s) qu'une bulle relevée depuis `from` contienne `text` ; rend les bulles relevées depuis `from`. */
+export async function waitToast(page, from, text) {
+  await page.waitForFunction(([f, t]) => window.__bulles.slice(f).some((b) => b.includes(t)), [from, text], { timeout: 30000 }).catch(async () => {
+    throw new Echec(`bulle attendue « ${text} » ; vues : ${(await toastsSince(page, from)).join(" | ")}`);
+  });
+  return toastsSince(page, from);
+}
