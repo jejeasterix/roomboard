@@ -109,9 +109,23 @@ export function clipPolyline(points: readonly number[], convex: readonly number[
   return pieces.filter((p) => p.length >= 4);
 }
 
+/** Pair-impair d'`insidePoly` sur l'anneau à plat (x, y, x, y…), sans allocation. */
+function insideFlat(r: readonly number[], x: number, y: number): boolean {
+  let inside = false;
+  const n = r.length >> 1;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = r[2 * i]!, yi = r[2 * i + 1]!, xj = r[2 * j]!, yj = r[2 * j + 1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
 export function insideRings(rings: readonly (readonly number[])[], evenOdd: boolean, x: number, y: number): boolean {
-  const hits = rings.filter((r) =>
-    insidePoly(Array.from({ length: r.length / 2 }, (_, i): Pt => [r[2 * i]!, r[2 * i + 1]!]), x, y),
-  ).length;
-  return evenOdd ? hits % 2 === 1 : hits > 0;
+  let hits = 0;
+  for (const r of rings) {
+    if (!insideFlat(r, x, y)) continue;
+    if (!evenOdd) return true;
+    hits++;
+  }
+  return hits % 2 === 1;
 }

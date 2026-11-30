@@ -57,3 +57,17 @@ describe("insideRings", () => {
     expect(insideRings(rings, false, 5, 5)).toBe(true);
   });
 });
+
+describe("insideRings sur anneaux à plat", () => {
+  it("même verdict qu'insidePoly, pair-impair et non-zéro, sur une étoile et un carré", async () => {
+    const { insidePoly } = await import("../instruments/model");
+    const star = Array.from({ length: 40 }, (_, i) => { const a = (2 * Math.PI * i) / 40, r = 10 + 5 * Math.cos(5 * a); return [20 + r * Math.cos(a), 20 + r * Math.sin(a)]; }).flat();
+    const square = [12, 12, 28, 12, 28, 28, 12, 28];
+    const pts = (r: number[]): [number, number][] => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i]!, r[2 * i + 1]!]);
+    for (let x = 0; x <= 40; x += 0.7) for (let y = 0; y <= 40; y += 0.9) {
+      const a = insidePoly(pts(star), x, y), b = insidePoly(pts(square), x, y);
+      expect(insideRings([star, square], true, x, y)).toBe(a !== b);
+      expect(insideRings([star, square], false, x, y)).toBe(a || b);
+    }
+  });
+});
