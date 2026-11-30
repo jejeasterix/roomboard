@@ -203,3 +203,67 @@ describe("island-motion (OI61 DA-2)", () => {
     expect(writes).toHaveLength(2);
   });
 });
+
+describe("OI61 D10 × D12 : bascule au lâcher, re-aimantée avec la nouvelle taille", () => {
+  /** Barre de boutons de 56 × 136 debout, 136 × 56 couchée : sa taille suit son orientation, comme la mesure d'`Island`. */
+  const V: Box = { w: 56, h: 136 };
+  const H: Box = { w: 136, h: 56 };
+  function turning(saved: IslandState, startOrient: "h" | "v") {
+    const writes: IslandState[] = [];
+    const store = {
+      island: vi.fn(() => saved),
+      setIsland: vi.fn((_p: string, _id: string, v: IslandState) => {
+        writes.push(v);
+        return true;
+      }),
+    };
+    const [area] = createSignal<Box>(AREA);
+    const m = createRoot((dispose): IslandMotion => {
+      disposers.push(dispose);
+      const size = (): Box => (motion.orient() === "v" ? V : H);
+      const place = (p: Point): Point => placeIsland("side-end", size(), area(), p, { start: 0, end: 0, band: 0 });
+      const motion: IslandMotion = createIslandMotion({
+        store,
+        profileId: "defaut",
+        id: "panneaux",
+        start: { collapsed: false, orient: startOrient },
+        shown: () => {
+          const a = motion.drag() ?? motion.at();
+          return a === null ? { x: 600, y: 300 } : place(a);
+        },
+        place,
+        area,
+        size,
+        reorients: true,
+      });
+      return motion;
+    });
+    const grip = document.createElement("button");
+    document.body.append(grip);
+    grip.addEventListener("pointerdown", (e) => m.onGripDown(e));
+    const dragBy = (dx: number, dy: number): void => {
+      grip.dispatchEvent(ptr("pointerdown", 100, 100));
+      for (let i = 1; i <= 4; i++) grip.dispatchEvent(ptr("pointermove", 100 + (dx * i) / 4, 100 + (dy * i) / 4));
+      grip.dispatchEvent(ptr("pointerup", 100 + dx, 100 + dy));
+    };
+    return { m, writes, dragBy };
+  }
+
+  it("debout lâchée au bord bas : couchée, bas à 800 − 16 (pas à la hauteur debout)", () => {
+    const t = turning({ at: { x: 600, y: 300 }, collapsed: null, orient: "v" }, "v");
+    // Bas de la barre debout à 6 px sous la ligne de marge : aimantée au bord bas, donc couchée (D12).
+    t.dragBy(0, AREA.h - EDGE_PX + 6 - (300 + V.h));
+    expect(t.m.orient()).toBe("h");
+    expect(t.m.at()).toEqual({ x: 600, y: AREA.h - EDGE_PX - H.h });
+    expect(t.writes.at(-1)).toMatchObject({ at: { x: 600, y: AREA.h - EDGE_PX - H.h }, orient: "h" });
+  });
+
+  it("couchée lâchée au bord droit : debout, bord droit à 1280 − 16 (pas à la largeur couchée)", () => {
+    const t = turning({ at: { x: 600, y: 300 }, collapsed: null, orient: "h" }, "h");
+    t.dragBy(AREA.w - EDGE_PX + 6 - (600 + H.w), 0);
+    expect(t.m.orient()).toBe("v");
+    expect(t.m.at()).toEqual({ x: AREA.w - EDGE_PX - V.w, y: 300 });
+    expect(t.writes.at(-1)).toMatchObject({ at: { x: AREA.w - EDGE_PX - V.w, y: 300 }, orient: "v" });
+  });
+});
+const EDGE_PX = 16;
