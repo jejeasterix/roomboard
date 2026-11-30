@@ -14,7 +14,7 @@ describe("dureeSousLimite : garde de charge d'un test à seuil de temps", () => 
   });
   it("rouge sous charge basse (< 6) : reste rouge, sans rejeu", async () => {
     let appels = 0;
-    await expect(dureeSousLimite(100, () => (appels++, 500), { ...sansDormir, lireCharge: () => 2 })).rejects.toThrow(/rouge/);
+    await expect(dureeSousLimite(100, () => (appels++, 500), { ...sansDormir, lireCharge: () => 2 })).rejects.toThrow(/\(sous 6\) : rouge/);
     expect(appels).toBe(1);
   });
   it("rouge à 6 ou plus puis charge revenue sous 6 : rejoué une fois, vert si le rejeu passe", async () => {
@@ -35,6 +35,6 @@ describe("dureeSousLimite : garde de charge d'un test à seuil de temps", () => 
     await expect(dureeSousLimite(100, () => 500, { ...sansDormir, lireCharge: charges(9, 9, 1, 8, 8) })).rejects.toThrow(/NON CONCLUANT/);
   });
   it("charge illisible : rouge reste rouge (comme les essais navigateur)", async () => {
-    await expect(dureeSousLimite(100, () => 500, { ...sansDormir, lireCharge: () => null })).rejects.toThrow(/rouge/);
+    await expect(dureeSousLimite(100, () => 500, { ...sansDormir, lireCharge: () => null })).rejects.toThrow(/\(sous 6\) : rouge/);
   });
 });

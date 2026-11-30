@@ -1862,8 +1862,14 @@ mod tests {
     const ATTENTE_MAX: std::time::Duration = std::time::Duration::from_secs(30);
 
     fn charge_cinq_min() -> Option<f64> {
-        let chemin = std::env::var("ROOMBOARD_CHARGE_FICHIER").unwrap_or_else(|_| "/proc/loadavg".into());
-        std::fs::read_to_string(chemin).ok()?.split_whitespace().nth(1)?.parse().ok()
+        let chemin =
+            std::env::var("ROOMBOARD_CHARGE_FICHIER").unwrap_or_else(|_| "/proc/loadavg".into());
+        std::fs::read_to_string(chemin)
+            .ok()?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()
     }
 
     fn duree_sous_limite(
@@ -1873,11 +1879,18 @@ mod tests {
         mut dormir: impl FnMut(std::time::Duration),
     ) -> Result<(), String> {
         let haute = |c: Option<f64>| c.is_some_and(|c| c >= CHARGE_MAX);
-        let jouer = |mesurer: &mut dyn FnMut() -> std::time::Duration, lire: &mut dyn FnMut() -> Option<f64>| {
+        let jouer = |mesurer: &mut dyn FnMut() -> std::time::Duration,
+                     lire: &mut dyn FnMut() -> Option<f64>| {
             let avant = lire();
             let duree = mesurer();
             let apres = lire();
-            (duree, avant.into_iter().chain(apres).fold(None, |m: Option<f64>, c| Some(m.map_or(c, |m| m.max(c)))))
+            (
+                duree,
+                avant
+                    .into_iter()
+                    .chain(apres)
+                    .fold(None, |m: Option<f64>, c| Some(m.map_or(c, |m| m.max(c)))),
+            )
         };
         let (duree, charge) = jouer(&mut mesurer, &mut lire_charge);
         if duree < limite {
@@ -1921,23 +1934,54 @@ mod tests {
         // Rouge sous charge basse ou illisible : reste rouge, sans rejeu.
         for c in [Some(2.0), None] {
             let mut appels = 0;
-            let r = duree_sous_limite(lim, || { appels += 1; ms(500) }, move || c, |_| {});
-            assert!(r.unwrap_err().ends_with("rouge"));
+            let r = duree_sous_limite(
+                lim,
+                || {
+                    appels += 1;
+                    ms(500)
+                },
+                move || c,
+                |_| {},
+            );
+            assert!(r.unwrap_err().ends_with(": rouge"));
             assert_eq!(appels, 1);
         }
         // Rouge sous charge haute puis charge revenue : rejoué une fois, vert si le rejeu passe.
         let mut durees = vec![ms(50), ms(500)];
-        let r = duree_sous_limite(lim, || durees.pop().unwrap(), charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(1.0), Some(1.0)]), |_| {});
+        let r = duree_sous_limite(
+            lim,
+            || durees.pop().unwrap(),
+            charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(1.0), Some(1.0)]),
+            |_| {},
+        );
         assert!(r.is_ok());
         // Charge qui ne redescend pas : NON CONCLUANT, jamais un vert, et la mesure n'est pas rejouée.
         let (mut appels, mut dormi) = (0, 0);
-        let r = duree_sous_limite(lim, || { appels += 1; ms(500) }, || Some(12.0), |_| dormi += 1);
+        let r = duree_sous_limite(
+            lim,
+            || {
+                appels += 1;
+                ms(500)
+            },
+            || Some(12.0),
+            |_| dormi += 1,
+        );
         assert!(r.unwrap_err().starts_with("NON CONCLUANT"));
         assert_eq!((appels, dormi), (1, 10));
         // Rejeu encore rouge : charge basse = rouge, charge haute = NON CONCLUANT.
-        let r = duree_sous_limite(lim, || ms(500), charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(1.0), Some(1.0)]), |_| {});
+        let r = duree_sous_limite(
+            lim,
+            || ms(500),
+            charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(1.0), Some(1.0)]),
+            |_| {},
+        );
         assert!(r.unwrap_err().ends_with("rouge après un rejeu"));
-        let r = duree_sous_limite(lim, || ms(500), charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(8.0), Some(8.0)]), |_| {});
+        let r = duree_sous_limite(
+            lim,
+            || ms(500),
+            charges(vec![Some(9.0), Some(9.0), Some(1.0), Some(8.0), Some(8.0)]),
+            |_| {},
+        );
         assert!(r.unwrap_err().starts_with("NON CONCLUANT"));
     }
 
