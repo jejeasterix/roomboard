@@ -4,6 +4,7 @@
  * au relâché (D38) ; toute erreur du cœur (dernière page, points invalides…) est attrapée et rendue dans l'état.
  * Lot 3b (D17) : outil main, barre d'espace tenue (lue par le routeur), caméra par page ; historique des images borné.
  */
+import type { WebIndex } from "../web/web-index";
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
@@ -52,6 +53,11 @@ import { magnetOn, magnetPoint } from "./tools/magnet";
 /** OG73 (D26) : genres que « Cacher » ne prend pas (tableau, média, objet 3D). */
 const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
 
+export interface SelectionWeb {
+  readonly id: string;
+  readonly type: "page" | "code";
+  readonly trusted: boolean;
+}
 export interface EngineState {
   readonly tool: ToolChoice;
   readonly canUndo: boolean;
@@ -72,6 +78,8 @@ export interface EngineState {
   readonly selectionGrouped: boolean;
   /** C5 (I25, I33) : id de l'image sélectionnée seule ; null sinon. Facultatif (comme fillColor) : le moteur le publie toujours. */
   readonly selectionImage?: string | null;
+  /** OI69 : la sélection seule est un élément web (page ou bloc de code) ; `trusted` : marque vérifiée. Facultatif comme `selectionImage`. */
+  readonly selectionWeb?: SelectionWeb | null;
   /** Cellule active de l'outil Tableau (C10a) : rangs et taille du tableau ; null sans cellule active. */
   readonly tableCell: TableCellState | null;
   /** C10b (F29) : zones fusionnées et cellules ombrées de tous les tableaux de la page montrée, quel que soit l'outil. */
@@ -207,6 +215,8 @@ export interface EngineDeps {
   /** T18 (déc. 38) : ouverture d'un lien (`ShellPort.openLink`), appelée seulement au relâché d'un toucher du badge avec
    *  l'outil Sélection ; absent : rien ne s'ouvre. */
   readonly openLink?: (url: string) => void;
+  /** OI69 : index des éléments web du document ; absent : aucune image n'est reconnue comme élément web. */
+  readonly web?: Pick<WebIndex, "peek" | "load" | "onChange">;
   /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
   readonly ephemeralInk?: boolean;
 }
@@ -296,7 +306,7 @@ export interface Engine {
   run(cmd: Command): Change | null;
   /** T37 : plusieurs commandes d'un même changement, une seule étape d'annulation (un annuler les défait toutes, un
    *  rétablir les refait) ; une seule émission. Liste vide : null. Une commande refusée arrête la suite (erreur de l'état). */
-  runAll(cmds: readonly Command[]): Change | null;
+  runAll(cmds: readonly (Command | ((created: readonly string[]) => Command))[]): Change | null;
   /** Lot 2 (calques) : outil Sélection, sélection = `ids` de la page montrée (les inconnus sont ignorés) ; [] la vide. */
   select(ids: readonly string[]): void;
   /** Lot 2 : bloc `ids` au rang `to` de la pile (0 = arrière-plan) ; une étape ; faux si refusé ou sans effet. */
@@ -856,11 +866,24 @@ export function createEngine(deps: EngineDeps): Engine {
     return ids.length > 0 && restack(ids, 0);
   }
 
+  /** OI69 : image seule choisie qui est un élément web ; octets pas encore lus : lecture lancée, état renvoyé à son arrivée. */
+  function selectionWebOf(sel: readonly string[]): SelectionWeb | null {
+    const index = deps.web;
+    const id = sel.length === 1 ? (sel[0] ?? "") : "";
+    const el = index === undefined || id === "" ? null : doc.element(id);
+    if (index === undefined || el === null || el.kind !== "image") return null;
+    const asset = el.image.asset;
+    const entry = index.peek(asset);
+    if (entry === undefined) void index.load(asset, doc.asset(asset)?.name ?? "");
+    return entry === undefined || entry === null ? null : { id, type: entry.content.type, trusted: entry.trusted };
+  }
+
   function state(): EngineState {
     const ids = doc.pageIds();
     const sel = selectTool.selection();
     const pageView = doc.page(pageId);
     const units = sel.length === 0 ? { units: 0, grouped: false } : selectionUnits(sel, selectedViews());
+    const web = selectionWebOf(sel);
     return {
       tool,
       // OG71 (D17) : tracé ouvert, le bouton Annuler retire le dernier point : il reste actif sur un document vide.
@@ -876,7 +899,8 @@ export function createEngine(deps: EngineDeps): Engine {
       selectionBounds: selectTool.selection().length > 0 ? doc.bounds(selectTool.selection()) : null,
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
-      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" ? (sel[0] ?? null) : null,
+      selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null ? (sel[0] ?? null) : null,
+      selectionWeb: web,
       tableCell: tableTool.cellState(),
       tableMerges: tableCounts().merges,
       tableShades: tableCounts().shades,
@@ -1027,6 +1051,7 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const cb of stateListeners) cb(s);
   }
 
+  deps.web?.onChange(() => emit());
   const redrawListeners = new Set<() => void>();
   function requestScene(): void {
     sceneDirty = true;
@@ -1208,15 +1233,19 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   }
 
-  function runAll(cmds: readonly Command[]): Change | null {
+  /** Une commande peut être une fonction des ids que l'étape d'avant (qui en rend) vient de créer (OI69 : lien d'une image posée). */
+  function runAll(cmds: readonly (Command | ((created: readonly string[]) => Command))[]): Change | null {
     if (cmds.length === 0) return null;
     return commit(() => {
       let total: Change | null = null;
       let width = 0;
       try {
-        for (const cmd of cmds) {
+        let created: readonly string[] = [];
+        for (const item of cmds) {
+          const cmd = typeof item === "function" ? item(created) : item;
           const before = doc.version();
           const change = doc.apply(cmd);
+          if (change.ids.length > 0) created = change.ids;
           if (doc.version() !== before) width++;
           total = total === null ? change : mergeChange(total, change);
         }

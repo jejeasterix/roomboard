@@ -2066,6 +2066,65 @@ describe("moteur — C5 (retouche d'image)", () => {
     expect(engine.state().selection).toHaveLength(2);
     expect(engine.state().selectionImage).toBeNull();
   });
+  describe("OI69 élément web", () => {
+    const content = { v: 1, type: "page", url: "https://exemple.fr/", title: "" } as const;
+    function webEngine(entry: { content: typeof content | { v: 1; type: "code"; html: string; css: string; js: string; settings: [] }; trusted: boolean } | null | undefined) {
+      const doc = fakeCore.blank();
+      let known = entry;
+      const listeners = new Set<() => void>();
+      const web = {
+        peek: vi.fn(() => known),
+        load: vi.fn(async () => {
+          known = entry === undefined ? null : entry;
+          for (const fn of listeners) fn();
+          return known;
+        }),
+        onChange: (fn: () => void) => {
+          listeners.add(fn);
+          return () => void listeners.delete(fn);
+        },
+      };
+      const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, web });
+      const page = engine.state().page;
+      const id = doc.apply({ type: "AddImage", page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
+      engine.select([id]);
+      return { engine, doc, id, web, page, fire: () => { for (const fn of listeners) fn(); } };
+    }
+    it("selectionWeb rempli et selectionImage nul sur une image web", () => {
+      const { engine, id } = webEngine({ content, trusted: true });
+      expect(engine.state().selectionWeb).toEqual({ id, type: "page", trusted: true });
+      expect(engine.state().selectionImage).toBeNull();
+    });
+    it("image ordinaire inchangée : selectionImage rempli, selectionWeb nul", () => {
+      const { engine, id } = webEngine(null);
+      expect(engine.state().selectionWeb).toBeNull();
+      expect(engine.state().selectionImage).toBe(id);
+    });
+    it("octets pas encore lus : load demandé, puis un nouvel état quand l'index prévient", () => {
+      const { engine, web, fire } = webEngine(undefined);
+      expect(web.load).toHaveBeenCalledWith(ASSET.id, ASSET.name);
+      const seen: unknown[] = [];
+      engine.onState((st) => seen.push(st.selectionWeb));
+      fire();
+      expect(seen).toHaveLength(1);
+    });
+    it("sans index : aucune image n'est reconnue", () => {
+      const { engine, id } = c5();
+      expect(engine.state().selectionWeb ?? null).toBeNull();
+      expect(engine.state().selectionImage).toBe(id);
+    });
+    it("runAll : une commande peut dépendre de l'id créé juste avant, une seule étape d'annulation", () => {
+      const { engine, doc, page } = webEngine(null);
+      const before = doc.elementIds(page).length;
+      engine.runAll([{ type: "AddImage", page, asset: ASSET, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }, (created) => ({ type: "SetStyle", ids: created, patch: { link: "https://exemple.fr/" } })]);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(before + 1);
+      expect(doc.element(ids.at(-1) ?? "")?.look?.link).toBe("https://exemple.fr/");
+      engine.undo();
+      expect(doc.elementIds(page)).toHaveLength(before);
+    });
+  });
   it("C5 editImage : null pour un id qui n'est pas une image de la page", () => {
     const { engine, rect } = c5();
     expect(engine.editImage(rect())).toBeNull();
