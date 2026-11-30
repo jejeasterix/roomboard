@@ -175,7 +175,7 @@ describe("Island (design-l2 L2-7 à L2-16)", () => {
     const kids = [...island().children];
     expect(kids[0]!.hasAttribute("data-island-grip")).toBe(true);
     expect(kids.at(-1)!.hasAttribute("data-island-collapse")).toBe(true);
-    expect(grip().getAttribute("aria-label")).toBe(GRIP_LABEL);
+    expect(grip().getAttribute("aria-label")).toBe(gripLabel("side-start")); // OI61 D9 bis : côté, « remettre à sa place »
     expect(collapse().getAttribute("aria-label")).toBe(COLLAPSE_LABEL);
     expect([island().getAttribute("data-island"), island().getAttribute("data-anchor")]).toEqual(["pages", "side-start"]);
     expect(pos(island())).toEqual(["16px", "80px"]);
@@ -573,10 +573,10 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
   /** Profil par défaut : menu (1 bouton), outils, Pages, panneaux (2 boutons), historique (4 boutons). */
   const DEFAULT: readonly Bar[] = [
     withItems(bar("menu", "menu"), item("menu", "menu")),
-    withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "x")),
+    withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "link")),
     bar("pages", "pages"),
-    withItems(bar("panneaux", "panels"), item("profiles", "x"), item("settings", "copy")),
-    withItems(bar("historique", "history"), item("undo", "check"), item("redo", "copy"), item("a", "link"), item("b", "x")),
+    withItems(bar("panneaux", "panels"), item("profiles", "menu"), item("settings", "link")),
+    withItems(bar("historique", "history"), item("undo", "check"), item("redo", "link"), item("a", "menu"), item("b", "pen-line")),
   ];
   function layer(o: { bars?: readonly Bar[]; saved?: Record<string, IslandState>; sheetOpen?: boolean } = {}) {
     const saved: Record<string, IslandState> = { ...(o.saved ?? {}) };
@@ -624,7 +624,7 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
   });
 
   it("réouverture montre l'icône de l'outil actif", () => {
-    const tools = withItems(bar("outils", "tools"), item("select", "check", true), item("pen", "pen-line"), item("eraser", "x"));
+    const tools = withItems(bar("outils", "tools"), item("select", "check", true), item("pen", "pen-line"), item("eraser", "link"));
     const [active, setActive] = createSignal<string | null>("eraser");
     const r = render(() => (
       <Island bar={tools} anchor="top-center" movable profileId="defaut" store={store()} area={() => MID} corners={() => TOP} sheet={() => null} active={active}>
@@ -634,7 +634,7 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     const collapse = (): HTMLButtonElement => r.container.querySelector<HTMLButtonElement>("[data-island-collapse]")!;
     fireEvent.click(collapse());
     expect(collapse().getAttribute("aria-label")).toBe(EXPAND_LABEL);
-    expect(collapse().querySelector("svg")?.getAttribute("data-icon")).toBe("x");
+    expect(collapse().querySelector("svg")?.getAttribute("data-icon")).toBe("link");
     // Outil actif hors de la barre : premier élément visible (le premier est caché).
     setActive("ailleurs");
     expect(collapse().querySelector("svg")?.getAttribute("data-icon")).toBe("pen-line");
@@ -643,7 +643,7 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
   it("bande left rangée en side-start", () => {
     sized({ outils: 60, pages: 240 });
     // Ordre du profil : Pages d'abord ; la bande convertie passe pourtant au bord (D16).
-    const left = { ...withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "x")), dock: "left" } as Bar;
+    const left = { ...withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "link")), dock: "left" } as Bar;
     const { at, icon } = layer({ bars: [bar("pages", "pages"), left] });
     expect(at("outils").getAttribute("data-anchor")).toBe("side-start");
     expect(at("outils").getAttribute("data-orient")).toBe("v");
@@ -654,7 +654,7 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
 
   it("deux îlots side-start côte à côte", () => {
     sized({ outils: 60, pages: 240 });
-    const left = { ...withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "x")), dock: "left" } as Bar;
+    const left = { ...withItems(bar("outils", "tools"), item("select", "check"), item("pen", "pen-line"), item("eraser", "link")), dock: "left" } as Bar;
     const { at } = layer({ bars: [bar("pages", "pages"), left] });
     expect(at("outils").style.left).toBe("16px");
     expect(at("pages").style.left).toBe(`${16 + 60 + 8}px`);
@@ -738,6 +738,8 @@ describe("OI61 : toutes les barres mobiles (T2)", () => {
     expect(pos(island())).toEqual(["16px", "200px"]);
     expect(island().getAttribute("data-moved")).toBe("1");
     g.dispatchEvent(ptr("pointerup", 80, 100));
-    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "outils", { at: { x: 16, y: 200 }, collapsed: null });
+    // Aimanté au seul bord gauche : la barre de boutons devient verticale (D12), orientation écrite avec la position.
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "outils", { at: { x: 16, y: 200 }, collapsed: null, orient: "v" });
+    expect(island().getAttribute("data-orient")).toBe("v");
   });
 });

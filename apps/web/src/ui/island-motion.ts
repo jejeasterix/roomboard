@@ -1,0 +1,161 @@
+import { createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
+import { NO_ISLAND, type DeviceSettings, type IslandState } from "../device-settings";
+import { nudge, orientAfterDrop, snapIsland, type Box, type Orient, type Point, type SnapEdges } from "./island-place";
+import { startPointerGesture } from "./pointer-gesture";
+
+/**
+ * OI61 DA-2 : le seul geste des îlots, partagé par `Island` (toutes les barres) et `OptionsPanel` (T4). Glisser la
+ * poignée (Pointer Events, capture : `startPointerGesture`), aimanté à la ligne de marge (`snapIsland`, D10), écrit au
+ * lâcher seulement ; Échap et `pointercancel` rendent la place de départ sans écrire (D7). Clavier : flèches 16 px,
+ * Maj 64 px, bornés par `place` et jamais aimantés ; Début : place de départ ; Entrée ou Échap : fin, `onDone` (D9).
+ * Orientation au lâcher par `orientAfterDrop` pour les barres de boutons seulement (D12). Position, repli et orientation
+ * vont sur l'appareil (`setIsland`), jamais dans le profil ; « devant » (D17) n'est jamais écrit.
+ */
+export type IslandStore = Pick<DeviceSettings, "island" | "setIsland">;
+
+export interface IslandMotionOptions {
+  readonly store?: IslandStore;
+  readonly profileId: string;
+  readonly id: string;
+  /** Repli et orientation de départ (profil, place de départ) quand l'appareil n'a rien. */
+  readonly start: { readonly collapsed: boolean; readonly orient: Orient };
+  /** Position affichée (déplacée ou de départ), px de la case ; null : rien de placé, aucun geste. */
+  readonly shown: () => Point | null;
+  /** Borne une position à la case (`placeIsland`). */
+  readonly place: (p: Point) => Point;
+  readonly area: Accessor<Box>;
+  readonly size: Accessor<Box>;
+  /** D19 : panneau des profils ouvert (îlot d'outils) : aucun geste. */
+  readonly locked?: () => boolean;
+  /** D12 (3) : barres de boutons seulement. */
+  readonly reorients?: boolean;
+  /** Entrée ou Échap au clavier : fin du déplacement, focus rendu à la scène. */
+  readonly onDone?: () => void;
+}
+
+export interface IslandMotion {
+  /** Position gardée, px de la case ; null : place de départ. */
+  readonly at: Accessor<Point | null>;
+  /** Position pendant le glisser ; null hors glisser. */
+  readonly drag: Accessor<Point | null>;
+  readonly collapsed: Accessor<boolean>;
+  readonly orient: Accessor<Orient>;
+  /** D17 : dernier îlot touché (poignée appuyée ou prise au clavier). */
+  readonly front: Accessor<boolean>;
+  onGripDown(e: PointerEvent): void;
+  onGripKey(e: KeyboardEvent): void;
+  /** Place de départ (Début, double appui) : efface la position gardée. */
+  home(): void;
+  toggle(): void;
+  /** Déplie l'îlot replié ; sans effet s'il est déplié. */
+  expand(): void;
+  /** Abandonne un glisser en cours sans écrire (démontage). */
+  stop(): void;
+}
+
+/** D17 : jeton du dernier îlot touché, commun à tous les îlots ; en mémoire seulement. */
+const [frontToken, setFrontToken] = createSignal<object | null>(null);
+
+export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
+  const saved = o.store?.island(o.profileId, o.id) ?? NO_ISLAND;
+  const [at, setAt] = createSignal<Point | null>(saved.at);
+  const [own, setOwn] = createSignal<boolean | null>(saved.collapsed);
+  /** Orientation gardée ; null : celle de départ (rien d'écrit pour elle tant qu'elle n'a pas changé). */
+  const [ownOrient, setOwnOrient] = createSignal<Orient | null>(saved.orient ?? null);
+  const [drag, setDrag] = createSignal<Point | null>(null);
+  const token = {};
+  const front = (): boolean => frontToken() === token;
+  const collapsed = (): boolean => own() ?? o.start.collapsed;
+  const orient = (): Orient => ownOrient() ?? o.start.orient;
+  const locked = (): boolean => o.locked?.() === true;
+  let stopDrag: (() => void) | null = null;
+
+  const write = (): void => {
+    const r = ownOrient();
+    const v: IslandState = r === null ? { at: at(), collapsed: own() } : { at: at(), collapsed: own(), orient: r };
+    o.store?.setIsland(o.profileId, o.id, v);
+  };
+  const commit = (p: Point | null): void => {
+    setAt(p);
+    write();
+  };
+  const stop = (): void => {
+    stopDrag?.();
+    stopDrag = null;
+    setDrag(null);
+  };
+  if (getOwner() !== null) onCleanup(stop);
+
+  const onGripDown = (e: PointerEvent): void => {
+    if (locked()) return;
+    const p0 = o.shown();
+    if (p0 === null) return;
+    setFrontToken(token);
+    stop();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let edges: SnapEdges = { x: null, y: null };
+    stopDrag = startPointerGesture(e, {
+      move: (m) => {
+        const s = snapIsland(o.place({ x: p0.x + m.clientX - x0, y: p0.y + m.clientY - y0 }), o.size(), o.area());
+        edges = s.edges;
+        setDrag(s.at);
+      },
+      finish: (u, dragged) => {
+        const d = drag();
+        setDrag(null);
+        stopDrag = null;
+        if (u === null || !dragged || d === null) return;
+        if (o.reorients === true) {
+          const next = orientAfterDrop(orient(), edges);
+          if (next !== orient()) setOwnOrient(next);
+        }
+        commit(d);
+      },
+    });
+  };
+
+  const home = (): void => {
+    if (locked() || o.shown() === null) return;
+    commit(null);
+  };
+
+  /** La touche traitée ne va pas au moteur. */
+  const onGripKey = (e: KeyboardEvent): void => {
+    if (locked()) return;
+    const taken = (): void => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (e.key === "Enter" || e.key === "Escape") {
+      // Échap déjà pris par un glisser en cours (`startPointerGesture`) : il annule ce glisser, rien de plus.
+      if (e.defaultPrevented) return;
+      taken();
+      o.onDone?.();
+      return;
+    }
+    if (e.key === "Home") {
+      if (o.shown() === null) return;
+      taken();
+      setFrontToken(token);
+      commit(null);
+      return;
+    }
+    const p = o.shown();
+    const n = p === null ? null : nudge({ x: p.x, y: p.y }, e.key, e.shiftKey);
+    if (n === null) return;
+    taken();
+    setFrontToken(token);
+    commit(o.place(n));
+  };
+
+  const toggle = (): void => {
+    setOwn(!collapsed());
+    write();
+  };
+  const expand = (): void => {
+    if (collapsed()) toggle();
+  };
+
+  return { at, drag, collapsed, orient, front, onGripDown, onGripKey, home, toggle, expand, stop };
+}
