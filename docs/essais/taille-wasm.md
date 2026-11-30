@@ -433,3 +433,5 @@ Mesure `~/.cache/tmp/oh68-mesure/wasm.sh` (module principal après `wasm-opt -Oz
 
 - T5 : 1 530 677 o (marge 42 187) ; hausse de T5 : 1 250 o (pont `set_style` : trois paramètres de fin, forme fausse rendue par
   un tableau vide que `StylePatch::validate` refuse, aucun chemin d'erreur neuf).
+- Cumul T4 + T5 contre `main` 7e8fd6c8 : 4 938 o (plan : 4 000 o ; T4 seul 3 688 o, la vue appelle `read_gradient`, `valid_gradient`, `ser_flat`). Le seuil d'arrêt du brief (marge ≥ 40 960 o) tient. Conséquence tranchée par l'orchestrateur : coupe 2 de D34, le détourage ne passe pas par le cœur (T12 retirée), il est appliqué aux pixels côté TS.
+- Écart avec T2 (1 518 204 o) : mesuré sur `main` 537dee06, avant la fusion d'OG92 (PR 131) ; 7e8fd6c8 l'inclut.

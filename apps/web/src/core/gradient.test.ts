@@ -10,6 +10,10 @@ const lin: GradientRaw = [...head(), 0, "#ff0000", 1, "#0000ff"];
 const edit = (k: number, v: string | number): GradientRaw => { const c = [...lin]; c[k] = v; return c; };
 
 describe("OH68 gradient", () => {
+  it("OH68 validGradient refuse une matrice au déterminant non fini, comme le cœur", () => {
+    const big: GradientRaw = ["linear", 1e200, 1e200, 1e200, 1e200, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+    expect(validGradient(big)).toBe(false);
+  });
   it("OH68 validGradient accepte un linéaire de 2 arrêts et refuse les cas hors contrat", () => {
     expect(validGradient(lin)).toBe(true);
     expect(validGradient(edit(0, "conic"))).toBe(false);

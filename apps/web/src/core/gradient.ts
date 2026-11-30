@@ -18,7 +18,7 @@ export function validGradient(raw: unknown): raw is GradientRaw {
   const nums = raw.slice(1, GRADIENT_HEAD);
   if (!nums.every(fin)) return false;
   const [a, b, c, d] = nums as number[];
-  if (Math.abs(a! * d! - b! * c!) < 1e-12) return false;
+  if (!(Math.abs(a! * d! - b! * c!) >= 1e-12)) return false; // NaN refusé, comme `invert` du cœur
   const geo = nums.slice(6) as number[];
   if (geo.some((v) => Math.abs(v) > GRADIENT_COORD_MAX)) return false;
   if (raw[0] === "radial" && (geo[2]! < 0 || geo[5]! < 0 || (geo[2] === 0 && geo[5] === 0))) return false;
