@@ -3,7 +3,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { calculatorKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -163,6 +163,22 @@ describe("shortcuts", () => {
     expect(macKeys("Ctrl+← →", true)).toBe("⌘← →");
     expect(macKeys("Ctrl+← →", false)).toBe("Ctrl+← →");
     expect(shortcutText("compass", false)).toBe("C");
+  });
+  it("OH14 (#30) : table des gestes du temps : chaque geste a son doigt et sa touche, aucune touche globale", () => {
+    expect(TIME_GESTURES.map((g) => g.label)).toEqual(["Ouvrir", "Choisir la fenêtre", "Changer d'onglet", "Durée", "Démarrer", "Pause ou reprise", "Remettre à zéro", "Tour", "Aspect et mode de l'horloge", "Avancer ou reculer l'horloge", "Heure au hasard", "Fin du minuteur", "Déplacer la fenêtre", "Agrandir la fenêtre", "Rendre la main à la page", "Fermer"]);
+    // T8bis : Entrée ne démarre que le Minuteur ; le Chronomètre démarre par Espace.
+    const by = (id: string) => TIME_GESTURES.find((g) => g.id === id);
+    expect(by("time-start")?.keys).toBe("Minuteur : Entrée ; Chronomètre : Espace");
+    expect(by("time-tab")?.keys).toBe("Tab jusqu'à l'onglet, Entrée");
+    expect(by("time-clock-look")?.keys).toBe("Tab jusqu'au choix, flèches");
+    expect(new Set(TIME_GESTURES.map((g) => g.id)).size).toBe(TIME_GESTURES.length);
+    for (const g of TIME_GESTURES) {
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    const instrumentIds = new Set(INSTRUMENT_GESTURES.map((g) => g.id));
+    expect(TIME_GESTURES.some((g) => instrumentIds.has(g.id))).toBe(false);
+    expect(SHORTCUTS.some((s) => /minuteur|chronom|horloge/i.test(s.label))).toBe(false);
   });
   it("ids uniques", () => {
     expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);

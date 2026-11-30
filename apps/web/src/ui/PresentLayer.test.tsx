@@ -132,4 +132,17 @@ describe("PresentLayer (OH12, O4)", () => {
     expect(document.querySelector<HTMLElement>("[data-present-bar]")!.dataset["shown"]).toBe("0");
     g.remove();
   });
+  it("OH14 (#13, #31) : Tab avec le focus dans la fenêtre du temps : natif, la petite barre ne s'ouvre pas", () => {
+    setup();
+    const w = document.createElement("div");
+    w.setAttribute("data-time-window", "");
+    w.tabIndex = -1;
+    document.body.appendChild(w);
+    w.focus();
+    const ev = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.querySelector<HTMLElement>("[data-present-bar]")!.dataset["shown"]).toBe("0");
+    w.remove();
+  });
 });

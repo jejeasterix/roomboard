@@ -423,3 +423,55 @@ describe("rb.css — panneau de la grille (OG69, G2)", () => {
   });
 });
 
+
+describe("rb.css — fenêtre du temps (OH14)", () => {
+  it("OH14 (#10) : en présentation, seuls les onglets de la fenêtre du temps restent montrés", () => {
+    expect(CSS).toContain('.rb-layout[data-mode="present"] [role="tablist"]:not([data-time-tabs])');
+    expect(CSS).not.toMatch(/\.rb-layout\[data-mode="present"\] \[role="tablist"\],/);
+  });
+  it("OH14 T8 (#10 revu) : au tableau, la fenêtre du temps passe devant les îlots, derrière un menu ouvert, les panneaux passagers, les toasts et la boîte ; 33 en présentation", () => {
+    const z = (sel: string): number => Number(/z-index: (\d+)/.exec(rule(sel))?.[1] ?? NaN);
+    const t = z(".rb-time-host");
+    // Devant les îlots : un îlot ne cache jamais la poignée (capture minuteur.png, fenêtre glissée sous l'îlot des couleurs).
+    expect(t).toBeGreaterThan(z(".rb-islands"));
+    // Derrière ce que l'on ouvre ensuite : menu des îlots (OH71 les relève), toasts, boîte des outils de classe.
+    expect(t).toBeLessThan(z(".rb-islands:has([data-menu-list]:not([hidden]))"));
+    expect(t).toBeLessThan(z(".rb-islands:has(.rb-color-pop, .rb-link-pop)"));
+    expect(t).toBeLessThan(z(".rb-toasts"));
+    expect(t).toBeLessThan(z(".rb-class-tools"));
+    // Panneaux passagers (Aide, Grille…) : même niveau au plus, et après la fenêtre dans le DOM, donc devant elle.
+    expect(t).toBeLessThanOrEqual(z(".rb-popover"));
+    const app = readFileSync(join(__dirname, "App.tsx"), "utf8");
+    const host = app.indexOf('class="rb-time-host"');
+    const pops = [...app.matchAll(/class="rb-popover/g)].map((m) => m.index ?? -1);
+    expect(host).toBeGreaterThan(0);
+    expect(pops.length).toBeGreaterThan(0);
+    for (const p of pops) expect(p).toBeGreaterThan(host);
+    expect(rule('.rb-layout[data-mode="present"] .rb-time-host')).toContain("z-index: 33;");
+  });
+  it("OH14 T8bis : aucun libellé d'un bouton du temps n'est rogné : taille minimale du contenu, rangée qui passe à la ligne", () => {
+    expect(rule(".rb-time-btn")).not.toContain("min-inline-size: var(--rb-btn-m)");
+    expect(rule(".rb-time-presets, .rb-time-actions")).toContain("flex-wrap: wrap;");
+  });
+  it("OH14 T8 : le coin d'agrandissement a sa place réservée au bas du contenu, aucun bouton ne passe dessous (trois onglets)", () => {
+    expect(rule(".rb-tool-window-grip, .rb-tool-window-corner")).toContain("block-size: var(--rb-btn-m);");
+    expect(rule(".rb-tool-window-corner")).toMatch(/position: absolute; right: 0; bottom: 0;/);
+    expect(rule(".rb-tool-window-body")).toContain("padding-block-end: var(--rb-btn-m);");
+    // Rangées « Fin du minuteur » à la largeur de leur texte : le Minuteur à sa taille de départ déborde un peu dans la réserve.
+    expect(rule(".rb-time-ends")).toContain("justify-items: start;");
+  });
+  it("OH14 (#33, G5) : cibles de la fenêtre par --rb-btn-m, jamais 48px en dur ; surfaces glissées sans geste du navigateur", () => {
+    for (const sel of [".rb-tool-window-grip, .rb-tool-window-corner", ".rb-time-tab", ".rb-time-btn", ".rb-time-end", ".rb-time-icon", ".rb-tool-window-head [data-window-close]"]) {
+      expect(rule(sel), sel).toContain("var(--rb-btn-m)");
+      expect(rule(sel), sel).not.toContain("48px");
+    }
+    expect(rule(".rb-tool-window-head")).toContain("touch-action: none;");
+    expect(rule(".rb-time-dial")).toContain("touch-action: none;");
+    expect(rule(".rb-tool-window")).toContain("user-select: none;");
+    expect(rule(".rb-tool-window")).toContain("-webkit-touch-callout: none;");
+  });
+  it("OH14 (#25) : clignotement d'une fois par seconde ; fixe si le mouvement réduit est demandé", () => {
+    expect(rule('.rb-tool-window[data-blink="1"]')).toContain("animation: rb-time-blink 1s steps(1, end) infinite;");
+    expect(CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.rb-tool-window\[data-blink="1"\] \{ animation: none;/);
+  });
+});
