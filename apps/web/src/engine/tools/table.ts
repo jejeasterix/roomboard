@@ -15,6 +15,7 @@ import { sameSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { applyMatrix, composeMatrix, invertMatrix, translateMatrix } from "../../core/shapes";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
+import { inControl, inEditable, type KeyLike } from "../input/keys";
 import { screenToWorld, worldToScreen } from "../camera";
 import { EMPTY_OVERLAY, type OverlayGrip } from "../render/overlay";
 import {
@@ -54,6 +55,7 @@ import {
   shownSpans,
   SIZE_STEP,
   step,
+  type NavMove,
   scaleOf,
   tableAt,
   tableEdgeAt,
@@ -151,6 +153,9 @@ export const SHADE_REFUSED = "Retirez d'abord ce qui est dans la case.";
 
 /** Ligne ou colonne tirée par sa poignée (D18) : bloc a..b, ligne d'arrivée k. */
 interface Moving { readonly pointerId: number; readonly id: string; readonly axis: TableAxis; readonly a: number; readonly b: number; k: number }
+
+/** OH48 (#15) : flèche seule → pas de case (`step`). */
+const ARROW_MOVES: Readonly<Record<string, NavMove>> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 
 export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker: TablePicker, style: () => TextStyle, measure: Measure, menu?: CellMenu, cellDrop?: Pick<CellDrop, "place">, notify?: (text: string) => void): TableTool {
   let active: CellRef | null = null;
@@ -957,6 +962,45 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       }
       openActive();
       return true;
+    },
+    key(e: KeyLike) {
+      if (opened !== null || active === null) return false;
+      // Un contrôle du panneau garde ses touches (Espace presse le bouton, flèches règlent le curseur).
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented === true || inEditable(e.target) || inControl(e.target)) return false;
+      const at = locate(active);
+      if (at === null) return false;
+      const move = Object.hasOwn(ARROW_MOVES, e.key) ? ARROW_MOVES[e.key]! : null;
+      if (move !== null) {
+        const next = step(at.table, at.cell, move);
+        // Au bord : la touche est prise, la case reste (pas de défilement de la page).
+        if (next !== null && next !== "add-row") setActive(refAt(at.ref.id, at.table, next.row, next.col));
+        return true;
+      }
+      if (e.key !== " ") return false;
+      const r = at.table.rows[at.cell.row];
+      const c = at.table.cols[at.cell.col];
+      if (r === undefined || c === undefined || cellContent(at.table, r.id, c.id).shade === null) return false;
+      // T21 : Espace tenu, touche prise sans effet ; sinon la case basculerait à chaque répétition (comme le Pot).
+      if (e.repeat === true) return true;
+      api.act("shade-open-toggle");
+      return true;
+    },
+    activate(id: string) {
+      const el = ctx.doc.element(id);
+      if (el?.kind !== "table") return false;
+      if (opened !== null) commit();
+      const t = el.table;
+      let first = { row: 0, col: 0 };
+      search: for (let r = 0; r < t.rows.length; r++) {
+        for (let c = 0; c < t.cols.length; c++) {
+          if (cellContent(t, t.rows[r]!.id, t.cols[c]!.id).shade !== null) {
+            first = { row: r, col: c };
+            break search;
+          }
+        }
+      }
+      setActive(refAt(id, t, first.row, first.col));
+      return active !== null;
     },
     compositionStart() {
       gate.compositionStart();

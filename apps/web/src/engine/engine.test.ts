@@ -22,7 +22,12 @@ import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
 import { createPointTool } from "./tools/point";
 import type { PolygonOpts } from "./tools/polygon";
-import type { PolygonTool } from "./tools/tool";
+import type { MathsTool, PolygonTool } from "./tools/tool";
+import { shadeCounts, TIMES_TABLE } from "./maths/times-table";
+import { composeInsert } from "./tools/compose";
+import { BASE_TEN, BLOCK_COLORS, blockKind } from "./maths/base-ten";
+import { cellLook } from "./table-geom";
+import { DEFAULT_MATHS, unitsOf, type BlockKind, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { DEFAULT_ELASTIC } from "./elastic";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
@@ -5498,6 +5503,12 @@ describe("OH47 polygone et élastique (moteur)", () => {
     expect(engine.key(key("Enter"))).toBe(true);
     expect(keys.map((k) => k.key)).toContain("Enter");
   });
+  it("OH48 moteur : viewWidth = largeur visible en unités de page", () => {
+    const { engine, seen } = polygonEngine();
+    engine.resize(800, 600, 1);
+    engine.view.zoomAt(100, 100, 2);
+    expect(seen.ctx?.viewWidth?.()).toBeCloseTo(800 / engine.camera().zoom, 5);
+  });
   it("OH47 moteur : viewCenter = centre de la vue en unités de page", () => {
     const { engine, seen } = polygonEngine();
     engine.resize(800, 600, 1);
@@ -5513,5 +5524,211 @@ describe("OH47 polygone et élastique (moteur)", () => {
     engine.setElastic(null);
     expect(seen.traceStyle?.()).toEqual(engine.state().itemStyle);
     expect(DEFAULT_ELASTIC).toBe("#e03131");
+  });
+});
+
+describe("OH48 outil Maths (moteur, DA-1)", () => {
+  function mathsEngine() {
+    const seen: { ctx?: ToolContext; kind?: () => MathsToolId; opts?: () => MathsOpts; aims: string[][]; keys: string[]; leaves: number } = { aims: [], keys: [], leaves: 0 };
+    const doc = fakeCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      maths: (ctx, kind, opts) => {
+        seen.ctx = ctx;
+        seen.kind = kind;
+        seen.opts = opts;
+        const t: MathsTool = {
+          begin() {}, extend() {}, frame() {}, close() {}, live: () => NO_LIVE, active: () => false,
+          leave: () => void seen.leaves++,
+          key: (e) => (seen.keys.push(e.key), e.key === "Enter"),
+          aim: (ids) => void seen.aims.push([...ids]),
+        };
+        return t;
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    return { engine, seen, doc, page: doc.pageIds()[0]! };
+  }
+  it("OH48 M11 moteur : X choisit la Table de multiplication ; + sept fois : table de 7 ; − ramène à 10 × 10 (#10, #11, #16)", () => {
+    const { engine } = mathsEngine();
+    expect(engine.key(key("x"))).toBe(true);
+    expect(engine.state().tool).toBe("times-table");
+    for (let i = 0; i < 7; i++) engine.key(key("+"));
+    expect(engine.state().maths?.timesTable.n).toBe(7);
+    for (let i = 0; i < 9; i++) engine.key(key("-"));
+    expect(engine.state().maths?.timesTable.n).toBe(0);
+    expect(engine.key(key("=", { ctrlKey: true }))).toBe(false);
+  });
+  it("OH48 moteur : les cinq ids pointent la même instance, quittée une seule fois par changement d'outil (R4)", () => {
+    const { engine, seen } = mathsEngine();
+    engine.setTool("number-line");
+    expect(seen.leaves).toBe(1);
+    expect(seen.kind?.()).toBe("number-line");
+    engine.setTool("fractions");
+    expect(seen.leaves).toBe(2);
+    expect(seen.kind?.()).toBe("fractions");
+  });
+  it("OH48 moteur : #30 : la sélection est lue avant que la Sélection ne la vide, puis donnée à aim", () => {
+    const { engine, seen, page } = mathsEngine();
+    const id = engine.run({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null })!.ids[0]!;
+    engine.select([id]);
+    expect(engine.state().selection).toEqual([id]);
+    engine.setTool("money");
+    expect(seen.aims.at(-1)).toEqual([id]);
+    expect(engine.state().selection).toEqual([]);
+  });
+  it("OH48 moteur : setMaths publie les réglages (normalizeMaths) ; opts() les lit", () => {
+    const { engine, seen } = mathsEngine();
+    expect(engine.state().maths).toEqual(DEFAULT_MATHS);
+    engine.setMaths({ ...DEFAULT_MATHS, money: { cents: 200 } });
+    expect(engine.state().maths?.money.cents).toBe(200);
+    expect(seen.opts?.().money.cents).toBe(200);
+  });
+  it("OH48 moteur : Entrée et flèches vont à l'outil Maths avant l'espace de déplacement ; autre outil : non", () => {
+    const { engine, seen } = mathsEngine();
+    engine.setTool("money");
+    expect(engine.key(key("Enter"))).toBe(true);
+    engine.key(key("ArrowRight"));
+    expect(seen.keys).toEqual(["Enter", "ArrowRight"]);
+    engine.setTool("pen");
+    engine.key(key("Enter"));
+    expect(seen.keys).toHaveLength(2);
+  });
+  it("OH48 moteur : selectPosed choisit les ids et passe à la Sélection (#9)", () => {
+    const { engine, seen, page } = mathsEngine();
+    const id = engine.run({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null })!.ids[0]!;
+    engine.setTool("money");
+    seen.ctx?.selectPosed?.([id]);
+    expect(engine.state().tool).toBe("select");
+    expect(engine.state().selection).toEqual([id]);
+  });
+});
+
+describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", () => {
+  function tableEngine() {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const host: TextEditorHost & { text: string } = {
+      text: "", open(s: TextEditSession) { host.text = s.initial; }, close() {}, value: () => host.text, spans: () => plainSpans(host.text), format: () => undefined, formatState: () => null,
+    };
+    const picker: TablePicker = { open() {}, close() {}, isOpen: () => false };
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      table: (ctx, style) => createTableTool(ctx, host, picker, style, (s) => s.length * 10),
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const env = { doc, page, opts: { ...DEFAULT_MATHS, timesTable: { n: 7 } }, measure: (s: string, z: number) => s.length * z * 0.6 };
+    // insertFragment du moteur : une étape, la table posée devient la sélection (outil Sélection).
+    const id = composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => TIMES_TABLE.build(add, fp, [600, 500], env, frag))!.ids[0]!;
+    const table = () => {
+      const e = doc.element(id);
+      if (e?.kind !== "table") throw new Error("tableau");
+      return e.table;
+    };
+    const open = (r: number, c: number): boolean => cellLook(table(), table().rows[r]!.id, table().cols[c]!.id).open;
+    return { engine, doc, id, table, open };
+  }
+  it("OH48 M11 moteur : un tableau ombré choisi : « Tout cacher » ferme toutes les cases ombrées en une étape ; « Tout montrer » les rouvre", () => {
+    const s = tableEngine();
+    expect(s.engine.state().selection).toEqual([s.id]);
+    expect(s.engine.state()).toMatchObject({ cellsToHide: true, cellsToShow: false });
+    expect(s.engine.tableShadeAll(false)).toBe(true);
+    expect(shadeCounts(s.table())).toEqual({ open: 0, closed: 10 });
+    expect(s.engine.state()).toMatchObject({ cellsToHide: false, cellsToShow: true });
+    s.engine.undo();
+    expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+    s.engine.tableShadeAll(false);
+    expect(s.engine.tableShadeAll(true)).toBe(true);
+    expect(shadeCounts(s.table())).toEqual({ open: 10, closed: 0 });
+  });
+  it("OH48 M11 moteur : rien de choisi : ni « Tout cacher » ni « Tout montrer »", () => {
+    const s = tableEngine();
+    s.engine.select([]);
+    expect(s.engine.state()).toMatchObject({ cellsToHide: false, cellsToShow: false });
+    expect(s.engine.tableShadeAll(false)).toBe(false);
+  });
+  it("OH48 M11 clavier : Entrée sur le tableau choisi : outil Tableau, première case ombrée, saisie fermée ; ↓ ↓ Espace : « 21 » caché, une étape", () => {
+    const s = tableEngine();
+    expect(s.engine.key(key("Enter"))).toBe(true);
+    expect(s.engine.state().tool).toBe("table");
+    expect(s.engine.state().tableCell).toMatchObject({ row: 0, col: 1 });
+    expect(s.engine.state().textFormat).toBeNull();
+    s.engine.key(key("ArrowDown"));
+    s.engine.key(key("ArrowDown"));
+    expect(s.engine.state().tableCell).toMatchObject({ row: 2, col: 1 });
+    expect(s.engine.key(key(" "))).toBe(true);
+    expect(s.open(2, 1)).toBe(false);
+    expect(s.open(1, 1)).toBe(true);
+    s.engine.undo();
+    expect(s.open(2, 1)).toBe(true);
+  });
+  it("OH48 M11 clavier : Espace sur une case non ombrée garde le déplacement de la vue (Review Focus 4) ; Alt+→ élargit toujours", () => {
+    const s = tableEngine();
+    s.engine.key(key("Enter"));
+    s.engine.key(key("ArrowLeft"));
+    expect(s.engine.state().tableCell).toMatchObject({ row: 0, col: 0 });
+    const v = s.doc.version();
+    expect(s.engine.key(key(" "))).toBe(true);
+    expect(s.doc.version()).toBe(v);
+    s.engine.key(key("ArrowRight"));
+    const w = s.table().cols[1]!.width;
+    s.engine.key(key("ArrowRight", { altKey: true }));
+    expect(s.table().cols[1]!.width).toBeGreaterThan(w);
+  });
+});
+
+describe("OH48 M10 Casser, Faire une dizaine (moteur, #32, DA-5)", () => {
+  function blocksEngine() {
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const pose = (block: BlockKind, at: readonly [number, number]): string[] => {
+      const env = { doc, page, opts: { ...DEFAULT_MATHS, baseTen: { block } }, measure: (s: string, z: number) => s.length * z * 0.6 };
+      return [...composeInsert({ doc, insert: (src) => engine.insertFragment(src, 0, 0) }, page, (add, fp, frag) => BASE_TEN.build(add, fp, [at[0], at[1]], env, frag))!.ids];
+    };
+    return { engine, doc, page, pose };
+  }
+  it("OH48 M10 moteur : une dizaine choisie : Casser, dix unités jaunes, une étape ; la sélection les garde et propose Faire une dizaine", () => {
+    const s = blocksEngine();
+    const ten = s.pose("ten", [300, 400]);
+    expect(s.engine.state()).toMatchObject({ blocksBreak: true, blocksGroup: null });
+    expect(s.engine.breakBlocks()).toBe(true);
+    expect(blockKind(s.doc, [ten[0]!])).toBe("unit");
+    expect([...s.engine.state().selection].sort()).toEqual([...ten].sort());
+    expect(s.engine.state()).toMatchObject({ blocksBreak: false, blocksGroup: "ten" });
+    s.engine.undo();
+    expect(blockKind(s.doc, ten)).toBe("ten");
+    expect(s.doc.element(ten[0]!)).toMatchObject({ shape: { fill: BLOCK_COLORS.ten } });
+  });
+  it("OH48 M10 moteur : dix unités choisies : Faire une dizaine, une étape ; la sélection est la dizaine", () => {
+    const s = blocksEngine();
+    const units = Array.from({ length: 10 }, (_, i) => s.pose("unit", [100 + 70 * i, 300])[0]!);
+    s.engine.select(units);
+    expect(s.engine.state().blocksGroup).toBe("ten");
+    expect(s.engine.groupBlocks()).toBe(true);
+    expect(blockKind(s.doc, units)).toBe("ten");
+    expect(s.engine.state()).toMatchObject({ blocksBreak: true, blocksGroup: null });
+    s.engine.undo();
+    expect(units.every((id) => blockKind(s.doc, [id]) === "unit")).toBe(true);
+  });
+  it("OH48 M10 centaine : posée, cassée, refaite : une étape chacune (Review Focus 1, G9)", () => {
+    const s = blocksEngine();
+    const h = s.pose("hundred", [900, 500]);
+    expect(s.engine.state().blocksBreak).toBe(true);
+    expect(s.engine.breakBlocks()).toBe(true);
+    expect(s.engine.state().blocksGroup).toBe("hundred");
+    expect(s.engine.groupBlocks()).toBe(true);
+    expect(blockKind(s.doc, h)).toBe("hundred");
+    s.engine.undo();
+    expect(unitsOf(s.doc, s.page).filter((u) => blockKind(s.doc, u) === "ten")).toHaveLength(10);
+    s.engine.undo();
+    expect(blockKind(s.doc, h)).toBe("hundred");
+    s.engine.undo();
+    expect(s.doc.elementIds(s.page)).toHaveLength(0);
   });
 });

@@ -10,6 +10,7 @@
  */
 import { DETECT_MS, eraserCircle, isLargeContact, isTightCluster, joinsCluster, type ContactBox } from "./contact";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./gesture";
+import { MATHS_TOOL_IDS } from "../maths/kind";
 import { pressureOf, type GestureEvent, type InputSample } from "./sampler";
 
 export const SECOND_FINGER_MS = 150;
@@ -89,7 +90,7 @@ interface PalmGroup {
 }
 
 /** OG25 (déc. 33) : outils sans effet au `begin`, seuls à pouvoir basculer. */
-const SWITCHABLE: ReadonlySet<ToolChoice> = new Set<ToolChoice>(["pen", "eraser", "rect", "diamond", "ellipse", "line", "arrow", "fill", "trace", "point", "polygon"]); // OG71 (H-10) : le Tracé sur grille bascule aussi à la paume ; OG73 : le Point aussi
+const SWITCHABLE: ReadonlySet<ToolChoice> = new Set<ToolChoice>(["pen", "eraser", "rect", "diamond", "ellipse", "line", "arrow", "fill", "trace", "point", "polygon", ...MATHS_TOOL_IDS]); // OG71 (H-10) : le Tracé sur grille bascule aussi à la paume ; OG73 : le Point aussi ; OH48 : les outils de maths, comme le Polygone
 
 const lastOf = (samples: readonly InputSample[]): InputSample | undefined => samples[samples.length - 1];
 const boxOf = (t: Track): ContactBox => ({ x: t.x, y: t.y, width: t.w, height: t.h });

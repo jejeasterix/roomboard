@@ -176,7 +176,7 @@ export function App(props: AppProps): JSX.Element {
   const thumbsFor = (t: TabSession): PageThumbs => {
     let c = thumbsOf.get(t);
     if (c === undefined) {
-      c = createPageThumbs((id, w) => ws.pageThumb(t, id, w));
+      c = createPageThumbs((id, w, signal) => ws.pageThumb(t, id, w, signal));
       thumbsOf.set(t, c);
     }
     return c;
