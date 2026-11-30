@@ -63,11 +63,12 @@ enum Sort {
     UnknownObject,
     BackgroundObject,
     Pattern,
+    Hatch,
     Gradient,
     Unreadable,
 }
 
-const LABELS: [(Sort, &str, &str); 29] = [
+const LABELS: [(Sort, &str, &str); 30] = [
     (
         Sort::Doctype,
         "déclaration DOCTYPE ignorée",
@@ -154,6 +155,11 @@ const LABELS: [(Sort, &str, &str); 29] = [
         Sort::Pattern,
         "fond à motif non lu (fond laissé vide)",
         "fonds à motif non lus (fonds laissés vides)",
+    ),
+    (
+        Sort::Hatch,
+        "hachure rendue par sa couleur moyenne",
+        "hachures rendues par leur couleur moyenne",
     ),
     (
         Sort::Gradient,
@@ -997,6 +1003,27 @@ fn pattern_ref(s: &Style) -> Option<&str> {
     v.trim().trim_matches(['"', '\'']).strip_prefix('#')
 }
 
+/// OI79 : couleur moyenne d'une hachure SMART (`pattern` vide : `st_hbstyle`, `st_hbfgcolor` pour l'encre,
+/// `st_hbbkcolor` pour le fond). Les styles suivent `HatchStyle` de GDI+ : 6 à 17 sont des trames de 5 à 90 % d'encre
+/// (17, fond noir à pois d'`ia-113`, confirmé par sa vignette) ; les autres sont des traits ou des grilles, comptés à 25 %.
+fn hatch_color(p: &Node) -> Option<Rgb> {
+    let style: u32 = p.attr("st_hbstyle")?.trim().parse().ok()?;
+    let ink = color_of(p.attr("st_hbfgcolor")?)?;
+    let paper = color_of(p.attr("st_hbbkcolor")?)?;
+    // Styles 6 à 17 : 5 à 90 % d'encre ; autres : 25 %.
+    const COVER: [f32; 12] = [
+        0.05, 0.10, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.90,
+    ];
+    let cover = style
+        .checked_sub(6)
+        .and_then(|i| COVER.get(i as usize))
+        .copied()
+        .unwrap_or(0.25);
+    let mix =
+        |i: usize| (f32::from(ink[i]) * cover + f32::from(paper[i]) * (1.0 - cover)).round() as u8;
+    Some([mix(0), mix(1), mix(2)])
+}
+
 /// OI9 : motifs d'une page SMART, par `id` ; OI63 : dégradés (`linearGradient`, `radialGradient`) aussi, à part.
 fn patterns_of<'a>(
     n: &'a Node,
@@ -1382,7 +1409,7 @@ struct State<'a> {
     /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`), le premier d'un `id` gagne ; un motif lu est
     /// retiré : lu une fois par page au plus (coût linéaire, même cité par mille `rect`).
     patterns: HashMap<&'a str, &'a Node>,
-    /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis).
+    /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis ; une hachure, OI79, si).
     in_pattern: bool,
     /// OI63 : dégradés de la page en cours (`.notebook`), par `id`, le premier gagne.
     gradients: HashMap<&'a str, &'a Node>,
@@ -1551,7 +1578,23 @@ impl<'a> State<'a> {
                     && pattern_ref(&ctx.style).is_some()
                     && self.gradient_ref(&ctx).is_none() =>
             {
-                return self.pattern(&ctx, out, bg);
+                // OI79 : hachure : un `rect` plein de sa couleur moyenne, avec un avis seulement si elle a rempli une
+                // forme ou le fond (ni `fill-opacity` nul, ni `rect` illisible, ni fond déjà posé).
+                let hatch = pattern_ref(&ctx.style)
+                    .and_then(|id| self.patterns.get(id))
+                    .and_then(|p| hatch_color(p));
+                let Some([r, g, b]) = hatch else {
+                    return self.pattern(&ctx, out, bg);
+                };
+                let mut ctx = ctx;
+                ctx.style.fill = Some(format!("#{r:02x}{g:02x}{b:02x}"));
+                let (first_child, had_bg) = (out.is_empty(), bg.is_some());
+                let got = self.rect(n, &ctx, id.as_deref(), first_child, bg);
+                let painted = matches!(got, Ok(Some(_))) || (!had_bg && bg.is_some());
+                if painted && fill_of(&ctx.style).is_some() {
+                    self.notes.add(ctx.no, Sort::Hatch);
+                }
+                got
             }
             "rect" => {
                 let first_child = out.is_empty();
@@ -1663,6 +1706,7 @@ impl<'a> State<'a> {
     /// OI9 : fond réel d'une page SMART : `rect` rempli par `url(#motif)`. Le contenu du motif se lit comme le calque
     /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
     /// fond image, le reste des objets à leur place. Motif absent, vide, déjà lu ou cité depuis un motif : avis, fond vide.
+    /// La hachure (OI79) ne passe pas ici : l'aiguillage du `rect` la rend par sa couleur moyenne.
     fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
         // Cité depuis un motif : avis, sans retirer le motif cité (le fond qui le cite ensuite le garde).
         let found = pattern_ref(&c.style)
@@ -1704,7 +1748,7 @@ impl<'a> State<'a> {
         first_child: bool,
         bg: &mut Option<Rgb>,
     ) -> Got {
-        let shader = self.gradient_ref(c);
+        let shader = self.painted_gradient(c);
         let full = full_page(n);
         if self.dialect == Dialect::Notebook && full && shader.is_none() {
             if bg.is_none() {
@@ -1783,6 +1827,12 @@ impl<'a> State<'a> {
         self.gradients.get(id).copied()
     }
 
+    /// OI79 : dégradé cité qui remplit vraiment (`fill-opacity` nul : rien à remplir, dégradé ou non). Pas dans
+    /// `gradient_ref` : l'aiguillage du `rect` s'en sert pour séparer dégradé et motif.
+    fn painted_gradient(&self, c: &Ctx) -> Option<&'a Node> {
+        self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some())
+    }
+
     /// OI74 : remplissage d'une forme SMART de boîte `bbox` (calculée seulement s'il y a un dégradé) : dégradé cité et
     /// lu, sa première couleur en repli ; dégradé illisible : avis et couleur du premier arrêt (aucune s'il est illisible),
     /// jamais le noir de `fill_of` ; sinon `fill_of`. Le `rect` garde le repli d'OI63 (avis « fond à motif », rien posé) :
@@ -1792,8 +1842,7 @@ impl<'a> State<'a> {
         c: &Ctx,
         bbox: impl FnOnce() -> Option<(f32, f32, f32, f32)>,
     ) -> (Option<Rgb>, Option<Gradient>) {
-        // `fill-opacity` nul : rien à remplir, dégradé ou non.
-        let Some(shader) = self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some()) else {
+        let Some(shader) = self.painted_gradient(c) else {
             return (fill_of(&c.style), None);
         };
         match bbox().and_then(|b| gradient_of(shader, &c.m, b)) {
@@ -3827,6 +3876,37 @@ mod tests {
         );
     }
 
+    /// OI79 : `rect` à dégradé avec `fill-opacity` nul : vide (contour seul), comme un `rect` uni ; pleine page : aucun
+    /// fond, aucune forme.
+    #[test]
+    fn notebook_gradient_rect_with_zero_fill_opacity_is_empty() {
+        let defs = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>"##;
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="10" y="20" width="100" height="50" fill="url(#g)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    gradient: None,
+                    color: [0, 0, 0],
+                    width: 1.0,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#g);fill-opacity:0"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, None);
+    }
+
     /// OI63 : `rect` partiel à dégradé radial (attributs par défaut, `stop-color` en attribut), à sa place.
     #[test]
     fn notebook_radial_gradient_rect_keeps_its_box() {
@@ -3883,21 +3963,80 @@ mod tests {
         assert_eq!(warnings.len(), 1, "{warnings:?}");
     }
 
-    /// OI63 : dégradé illisible (un seul arrêt) : avis, jamais un rectangle noir ; la hachure SMART (`pattern` vide,
-    /// `st_hbstyle`, fichier `ia-113`) reste un avis.
+    /// OI63 : dégradé illisible (un seul arrêt) : avis, jamais un rectangle noir.
     #[test]
-    fn notebook_unreadable_gradient_and_hatch_are_warned() {
+    fn notebook_unreadable_gradient_is_warned() {
+        let body = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/></linearGradient></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#g)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, None);
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()]
+        );
+    }
+
+    /// OI79 : hachure SMART (`pattern` vide, `st_hbstyle`, fichier `ia-113`, style 17 = 90 % d'encre) : le cœur n'a pas
+    /// de motif à pois ; elle devient sa couleur moyenne (fond de page, ou `rect` plein à sa place), avec un avis.
+    /// `fill-opacity` nul : aucun remplissage (contour seul, D9), sans avis ; `rect` illisible ou fond déjà posé : aucun
+    /// avis « hachure ».
+    #[test]
+    fn notebook_hatch_is_its_average_color() {
+        let defs = r##"<defs><pattern class="st_pattern" id="4000003" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="17"/></defs>"##;
+        let hatched = vec!["page 1 : 1 hachure rendue par sa couleur moyenne".to_string()];
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##
+        ));
+        assert!(pages[0].items.is_empty(), "{:?}", pages[0].items);
+        assert_eq!(pages[0].background, Some([26, 26, 26]));
+        assert_eq!(warnings, hatched);
+        let (pages, warnings) = nb(&format!(
+            r##"<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>{defs}<rect x="10" y="20" width="100" height="50" fill="url(#4000003)"/>"##
+        ));
+        assert_eq!(warnings, hatched);
+        assert_eq!(pages[0].background, Some([255, 255, 255]));
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    x0: 10.0,
+                    y0: 20.0,
+                    x1: 110.0,
+                    y1: 70.0,
+                    fill: Some([26, 26, 26]),
+                    gradient: None,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<rect x="10" y="20" width="100" height="50" fill="url(#4000003)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    color: [0, 0, 0],
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
         for body in [
-            r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/></linearGradient></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#g)"/>"##,
-            r##"<defs><pattern class="st_pattern" id="4000003" patternUnits="userSpaceOnUse" x="0" y="0" width="0" height="0" st_hbfgcolor="#000000" st_hbbkcolor="#ffffff" st_hbstyle="17"/></defs><rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##,
+            format!(r##"{defs}<rect x="0" y="0" width="-100" height="50" fill="url(#4000003)"/>"##),
+            format!(
+                r##"<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>{defs}<rect x="0" y="0" width="100%" height="100%" style="fill:url(#4000003)"/>"##
+            ),
         ] {
-            let (pages, warnings) = nb(body);
-            assert!(pages[0].items.is_empty(), "{body} {:?}", pages[0].items);
-            assert_eq!(pages[0].background, None, "{body}");
-            assert_eq!(
-                warnings,
-                vec!["page 1 : 1 fond à motif non lu (fond laissé vide)".to_string()],
-                "{body}"
+            let (_, warnings) = nb(&body);
+            assert!(
+                !warnings.iter().any(|w| w.contains("hachure")),
+                "{body} {warnings:?}"
             );
         }
     }
