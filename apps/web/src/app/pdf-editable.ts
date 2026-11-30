@@ -69,7 +69,8 @@ export function withFonts(pages: readonly BoardListPage[], fonts: readonly PdfFo
     const { font: _gone, ...rest } = sp.attrs;
     return { text: sp.text, attrs: to === null ? rest : { ...rest, font: to } };
   };
-  const obj = (o: BoardObject): BoardObject => (o.kind === "text" ? { ...o, spans: o.spans.map(span) } : o.kind === "group" ? { kind: "group", children: o.children.map(obj) } : o);
+  const obj = (o: BoardObject): BoardObject =>
+    o.kind === "text" ? { ...o, spans: o.spans.map(span) } : o.kind === "table" ? { ...o, cells: o.cells.map((c) => ({ ...c, spans: c.spans.map(span) })) } : o.kind === "group" ? { kind: "group", children: o.children.map(obj) } : o;
   return { pages: pages.map((p) => ({ ...p, objects: p.objects.map(obj) })), lines };
 }
 

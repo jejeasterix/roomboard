@@ -97,58 +97,8 @@ export function inkIn(page, box, opts = {}) {
   );
 }
 
-/** SSIM moyen de deux images de même taille (données RVBA), sur la luminance (BT.601). */
-export function ssimOf({ a, b, w, h }) {
-  const luma = (d) => {
-    const y = new Float64Array(w * h);
-    for (let i = 0; i < w * h; i++) y[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
-    return y;
-  };
-  const x = luma(a);
-  const z = luma(b);
-  const R = 5;
-  const g = [];
-  let s = 0;
-  for (let k = -R; k <= R; k++) {
-    const v = Math.exp(-(k * k) / (2 * 1.5 * 1.5));
-    g.push(v);
-    s += v;
-  }
-  for (let k = 0; k < g.length; k++) g[k] /= s;
-  const blur = (src) => {
-    const t = new Float64Array(w * h);
-    const out = new Float64Array(w * h);
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        let acc = 0;
-        for (let k = -R; k <= R; k++) acc += g[k + R] * src[j * w + Math.min(w - 1, Math.max(0, i + k))];
-        t[j * w + i] = acc;
-      }
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        let acc = 0;
-        for (let k = -R; k <= R; k++) acc += g[k + R] * t[Math.min(h - 1, Math.max(0, j + k)) * w + i];
-        out[j * w + i] = acc;
-      }
-    return out;
-  };
-  const mul = (p, q) => p.map((v, i) => v * q[i]);
-  const mx = blur(x);
-  const mz = blur(z);
-  const sxx = blur(mul(x, x));
-  const szz = blur(mul(z, z));
-  const sxz = blur(mul(x, z));
-  const C1 = (0.01 * 255) ** 2;
-  const C2 = (0.03 * 255) ** 2;
-  let total = 0;
-  for (let i = 0; i < w * h; i++) {
-    const vx = sxx[i] - mx[i] * mx[i];
-    const vz = szz[i] - mz[i] * mz[i];
-    const cxz = sxz[i] - mx[i] * mz[i];
-    total += ((2 * mx[i] * mz[i] + C1) * (2 * cxz + C2)) / ((mx[i] ** 2 + mz[i] ** 2 + C1) * (vx + vz + C2));
-  }
-  return total / (w * h);
-}
+// SSIM moyen (OG93) : un seul exemplaire, dans ssim.mjs (sans import, servi aussi à l’onglet de référence d’OH67).
+export { ssimOf } from "./ssim.mjs";
 
 /** OH39 : sous macOS, l'app montre ⌘⇧⌥ et annonce `Meta` (apps/web/src/ui/shortcuts.ts) ; les essais pressent `ControlOrMeta`. */
 const MAC = process.platform === "darwin";
@@ -404,4 +354,26 @@ export async function gridFine(page) {
   await page.waitForSelector(sel, { state: "visible", timeout: 15000 });
   if ((await page.getAttribute(sel, "aria-expanded")) !== "true") await page.click(sel);
   await page.waitForSelector('#grille [data-grille="kind"]', { state: "visible", timeout: 15000 });
+}
+
+/** OH73 : relève chaque bulle d'avis (texte) dès son apparition, car elle s'efface seule ; à appeler avant `page.goto`. */
+export async function watchToasts(page) {
+  await page.addInitScript(() => {
+    window.__bulles = [];
+    new MutationObserver(() => {
+      const t = document.querySelector(".rb-toasts[role=status] .rb-toast-text")?.innerText;
+      if (t && window.__bulles.at(-1) !== t) window.__bulles.push(t);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+}
+
+/** Bulles relevées depuis le rang `from` (`watchToasts`). */
+export const toastsSince = (page, from = 0) => page.evaluate((f) => window.__bulles.slice(f), from);
+
+/** Attend (30 s) qu'une bulle relevée depuis `from` contienne `text` ; rend les bulles relevées depuis `from`. */
+export async function waitToast(page, from, text) {
+  await page.waitForFunction(([f, t]) => window.__bulles.slice(f).some((b) => b.includes(t)), [from, text], { timeout: 30000 }).catch(async () => {
+    throw new Echec(`bulle attendue « ${text} » ; vues : ${(await toastsSince(page, from)).join(" | ")}`);
+  });
+  return toastsSince(page, from);
 }

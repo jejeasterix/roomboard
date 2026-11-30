@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { choosePdf, coqueCsp, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, openSideOf, pageTo, ROOT, serve, stageBox, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
+import { choosePdf, coqueCsp, toastsSince, watchToasts, DIST, dropFile, Echec, foldOptions, frames, gitSha, item, loadPlaywright, openSideOf, pageTo, ROOT, serve, stageBox, TAB, VIEWPORT, zipEntries } from "./commun.mjs";
 import { PPTX_BOX_WIDTH_PT, PPTX_FONT_PT, pptxCalibri } from "./fabriques/office.mjs";
 import { POLICES_LARGEURS, pdfPolicesLargeurs } from "./fabriques/pdf.mjs";
 import { iwbPolices, POLICES_IWB } from "./fabriques/tableaux.mjs";
@@ -401,10 +401,12 @@ async function pdfScenario(context, base, o) {
     await page.screenshot({ path: join(OUT, name) });
   };
   await foldOptions(page);
+  await watchToasts(page); // OH73 : l'avis de fin d'import d'un PDF s'affiche dans la bulle, plus dans une boîte
   await page.goto(base);
   await page.waitForSelector("#stage");
   await frames(page);
   const k = dialogs.length;
+  const b = (await toastsSince(page)).length;
   await dropFile(page, "#stage", "polices.pdf", bytes, "application/pdf");
   await choosePdf(page, "editable");
   await page.waitForFunction((t) => window.__oh1.some((e) => e.scene && e.text.trim().length > 3 && t.includes(e.text.trim())), cal.text, { timeout: 30000 });
@@ -441,7 +443,8 @@ async function pdfScenario(context, base, o) {
     return last.width / Number(/(\d+(?:\.\d+)?)px/.exec(last.font)[1]) / em(f);
   };
   for (const f of POLICES_LARGEURS) console.log(`relevé — S1 ${o.avant ? "avant" : "après"} : ${f.family} : rapport ${ratio(f)?.toFixed(3) ?? "ligne coupée"}`);
-  console.log(`relevé — S1 ${o.avant ? "avant" : "après"} : avis ${JSON.stringify(dialogs.slice(k))}`);
+  const avis = [...dialogs.slice(k), ...(await toastsSince(page, b))];
+  console.log(`relevé — S1 ${o.avant ? "avant" : "après"} : avis ${JSON.stringify(avis)}`);
   const whole = entries.some((e) => e.text === cal.text);
   const pieces = [...new Set(entries.filter((e) => e.text !== cal.text && e.text.trim() !== "" && cal.text.includes(e.text.trim())).map((e) => e.text.trim()))];
   if (o.avant) {
@@ -450,7 +453,7 @@ async function pdfScenario(context, base, o) {
     await page.close();
     return;
   }
-  check(dialogs.slice(k).some((d) => d.includes(LINE.calibri)), `S1 : message d'OG99 « ${LINE.calibri} »`);
+  check(avis.some((d) => d.includes(LINE.calibri)) && dialogs.length === k, `S1 : message d'OG99 « ${LINE.calibri} », en bulle, aucune boîte`);
   check(whole && pieces.length === 0, "S1 : ligne Calibri dessinée entière");
   for (const fam of ["Calibri", "Cambria", "Comic Sans MS"]) {
     const r = ratio(POLICES_LARGEURS.find((f) => f.family === fam));
@@ -460,12 +463,13 @@ async function pdfScenario(context, base, o) {
   const saved = await download(page, () => page.keyboard.press("Control+s"), join(o.tmp, "polices-pdf.roomboard"));
   const n = await page.evaluate(() => window.__oh1.length);
   const k2 = dialogs.length;
+  const b2 = (await toastsSince(page)).length;
   await dropFile(page, "#stage", "polices-pdf.roomboard", await readFile(saved));
   await page.waitForFunction(([t, n]) => window.__oh1.slice(n).some((e) => e.scene && e.text === t), [cal.text, n], { timeout: 30000 });
   await frames(page);
   const again = await page.evaluate(([t, n]) => window.__oh1.slice(n).filter((e) => e.scene && e.text === t).at(-1), [cal.text, n]);
   const w = await shippedWidth(page, again.font, again.text, "Carlito");
-  check(dialogs.length === k2 && again.font.includes("Carlito") && Math.abs(again.width - w) < 0.5, "S1 : enregistré puis rouvert : Carlito, aucun avis");
+  check(dialogs.length === k2 && (await toastsSince(page, b2)).length === 0 && again.font.includes("Carlito") && Math.abs(again.width - w) < 0.5, "S1 : enregistré puis rouvert : Carlito, aucun avis");
   await page.close();
 }
 
