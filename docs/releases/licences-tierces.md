@@ -1,4 +1,4 @@
-# Licences des composants tiers livrés (RoomBoard 0.1.0, Windows)
+# Licences des composants tiers livrés (RoomBoard 0.1.1, Windows)
 
 Relevé du 2026-11-30, tête `537dee06`. Il couvre ce que contiennent les installeurs NSIS et MSI de Tauri 2 : binaire de la coque, deux modules Wasm, application web, polices. Les composants du projet (`roomboard-*`, licence PolyForm-Shield-1.0.0) ne sont pas listés.
 
