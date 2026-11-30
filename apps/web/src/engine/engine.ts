@@ -38,6 +38,7 @@ import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./too
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
 import { DEFAULT_MATHS, isMathsTool, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { shadeCounts } from "./maths/times-table";
 import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
@@ -87,6 +88,9 @@ export interface EngineState {
   readonly polygon?: PolygonOpts;
   /** OH48 (#6) : réglages de séance des cinq outils de maths ; facultatif comme fillColor (le moteur les publie). */
   readonly maths?: MathsOpts;
+  /** OH48 (#14) : un tableau seul choisi a au moins une case ombrée ouverte (« Tout cacher ») ou fermée (« Tout montrer »). */
+  readonly cellsToHide?: boolean;
+  readonly cellsToShow?: boolean;
   /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
   readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
@@ -459,6 +463,8 @@ export interface Engine {
   setPolygon(o: PolygonOpts): void;
   /** OH48 (#6, #11) : réglages des outils de maths, bornés par chaque sorte (`normalizeMaths`). */
   setMaths(o: MathsOpts): void;
+  /** OH48 (#14) : ouvre (vrai) ou ferme toutes les cases ombrées du tableau seul choisi, une étape ; faux sans tableau choisi. */
+  tableShadeAll(open: boolean): boolean;
   /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
   setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
@@ -889,6 +895,7 @@ export function createEngine(deps: EngineDeps): Engine {
       mirroring: selectTool.mirroring?.() === true,
       ...angleState(sel),
       ...centerState(),
+      ...cellsState(sel),
       keepOriginal,
     };
   }
@@ -908,6 +915,14 @@ export function createEngine(deps: EngineDeps): Engine {
   function centerState(): { centerPosed: boolean; center: { x: number; y: number } | null; centering: boolean } {
     const c = centerOf();
     return { centerPosed: c !== null, center: c === null ? null : { x: c[0], y: c[1] }, centering: selectTool.centering?.() === true };
+  }
+
+  /** OH48 (#14) : « Tout cacher » et « Tout montrer » d'un tableau seul choisi. */
+  function cellsState(sel: readonly string[]): { cellsToHide: boolean; cellsToShow: boolean } {
+    const e = sel.length === 1 ? doc.element(sel[0]!) : null;
+    if (e?.kind !== "table") return { cellsToHide: false, cellsToShow: false };
+    const c = shadeCounts(e.table);
+    return { cellsToHide: c.open > 0, cellsToShow: c.closed > 0 };
   }
 
   /** T18 : élément de l'éditeur de lien, s'il est encore l'unique sélection. */
@@ -2075,6 +2090,8 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         if (mathsTool.key(e)) return true;
       }
+      // OH48 (#15, DA-4) : flèches et Espace de l'outil Tableau, saisie fermée, avant l'espace de déplacement.
+      if (tool === "table" && tableTool.key?.(e) === true) return true;
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
       // OH47 (#22) : flèches, Entrée et Échap du mode centre, au même rang.
@@ -2201,6 +2218,13 @@ export function createEngine(deps: EngineDeps): Engine {
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
         if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!))) return true;
+        // OH48 (#15, DA-4) : Entrée sur un tableau seul choisi : outil Tableau, première case ombrée active, saisie fermée.
+        if (sel.length === 1 && doc.element(sel[0]!)?.kind === "table") {
+          const id = sel[0]!;
+          engine.setTool("table");
+          tableTool.activate?.(id);
+          return true;
+        }
       }
       const dir = linkedKey(e);
       if (dir !== null) return engine.addLinked(dir);
@@ -2439,6 +2463,15 @@ export function createEngine(deps: EngineDeps): Engine {
     setMaths(o) {
       maths = normalizeMaths(o);
       emit();
+    },
+    tableShadeAll(open) {
+      const sel = selectTool.selection();
+      const e = sel.length === 1 ? doc.element(sel[0]!) : null;
+      if (e?.kind !== "table" || e.table.rows.length === 0 || e.table.cols.length === 0) return false;
+      const t = e.table;
+      const from = { row: t.rows[0]!.id, col: t.cols[0]!.id };
+      const to = { row: t.rows[t.rows.length - 1]!.id, col: t.cols[t.cols.length - 1]!.id };
+      return run({ type: "SetTableLook", id: e.id, from, to, look: { key: "open", value: open } }) !== null;
     },
     setElastic(c) {
       elastic = c;
