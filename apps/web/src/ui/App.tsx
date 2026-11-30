@@ -1003,7 +1003,7 @@ export function App(props: AppProps): JSX.Element {
         profileId={() => profile().id}
         epoch={epoch}
         active={() => state().tool}
-        onDone={() => board().stage.focus()}
+        onDone={() => focusStage(props.stages)}
         {...(props.device !== undefined ? { store: props.device } : {})}
         size={size}
         sheetOpen={() => panel() === "editor"}
