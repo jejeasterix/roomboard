@@ -1,0 +1,189 @@
+/**
+ * OH68 (D16, D18, D19, D15b, D15c) : zones de repli de l'extraction. Ce que la page éditable ne sait pas poser (motif pavé ou
+ * maillage, masque doux, dégradé à trou, pile de détourages non convexes, verdict `rings` d'un vecteur, plus de 64 peintures
+ * sous un même détourage) devient une **demande** de rendu : page, peintures gardées, boîte, échelle. Rien n'est rastérisé
+ * ici (D6 d'OG99 : le Worker d'extraction ne rend pas) ; le moteur de page rend la zone (T18), sinon la zone prend sa forme
+ * de remplacement (D19 : conversion d'aujourd'hui, en couleur unie).
+ * Patron `findSteppedGradients` : rend ce qu'il reconnaît et les chemins (et images) qu'il consomme. Les peintures
+ * **consécutives** de même pile de détourage se regroupent en une zone : une mosaïque de 484 images = une image.
+ * Les chemins déjà consommés par les bandes (T11, `skip`) ne comptent jamais, ni candidats ni dans le seuil de D16 (2).
+ */
+import type { BoardObject } from "./board-list";
+import { hasHole, imageCorners, subpathObjects, subVertices } from "./pdf-board";
+import { clipVerdict, smoothClip, type ClipVerdict } from "./pdf-clip";
+import type { PdfClip, PdfImage, PdfPageObjects, PdfPaintCodes, PdfPath } from "./pdf-objects";
+
+/** D16 (2) : plus de 64 peintures sous un même détourage (le plus intérieur) font une zone. */
+export const ZONE_GROUP_MIN = 65;
+/** D18 : deux pixels par unité du tableau, 2 048 px de côté au plus. */
+export const ZONE_SCALE = 2, ZONE_MAX_PX = 2048;
+
+export interface PdfZone {
+  /** Numéro de la page, à partir de 1 (celui de `zones/p<n>-z<k>.png`). */
+  readonly page: number;
+  readonly path: string;
+  /** Indices dans `fnArray` des peintures que le rendu de la zone garde (les autres sautées). */
+  readonly keep: readonly number[];
+  readonly total: number;
+  readonly edges: readonly [number, number];
+  /** Boîte de la zone en unités de page (x, y, w, h). */
+  readonly box: readonly [number, number, number, number];
+  /** Pixels par unité de page. */
+  readonly scale: number;
+  readonly codes: PdfPaintCodes;
+  /** D19 : objets posés si la zone n'est pas rendue (CLI, refus) : contours en couleur unie, unités du tableau. */
+  readonly fallback: readonly BoardObject[];
+}
+export interface PdfZones {
+  readonly zones: readonly PdfZone[];
+  readonly paths: ReadonlySet<number>;
+  readonly images: ReadonlySet<number>;
+}
+export const NO_ZONES: PdfZones = { zones: [], paths: new Set(), images: new Set() };
+
+export const ZONE_FALLBACK_LABEL = ["motif rendu en couleur unie", "motifs rendus en couleur unie"] as const;
+export const zoneFallbackMessage = (page: number, n: number): string => `page ${page} : ${n} ${ZONE_FALLBACK_LABEL[n > 1 ? 1 : 0]}`;
+
+/** Image du flux d'une zone (D18) : pixels de la zone ramenés aux unités du tableau, coin à `box` × `s`. */
+export function zoneImage(z: PdfZone, s: number): BoardObject {
+  const [x, y, w, h] = z.box;
+  return { kind: "image", m: [s / z.scale, 0, 0, s / z.scale, x * s, y * s], x: 0, y: 0, w: Math.ceil(w * z.scale), h: Math.ceil(h * z.scale), path: z.path };
+}
+
+type Paint = { readonly kind: "path"; readonly i: number; readonly q: PdfPath } | { readonly kind: "image"; readonly i: number; readonly im: PdfImage };
+type Box4 = [number, number, number, number]; // x0, y0, x1, y1
+
+const boxOfPoints = (pts: readonly number[]): Box4 => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let k = 0; k + 1 < pts.length; k += 2) {
+    x0 = Math.min(x0, pts[k]!);
+    x1 = Math.max(x1, pts[k]!);
+    y0 = Math.min(y0, pts[k + 1]!);
+    y1 = Math.max(y1, pts[k + 1]!);
+  }
+  return [x0, y0, x1, y1];
+};
+const meet = (a: Box4, b: Box4): Box4 => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+const join = (a: Box4, b: Box4): Box4 => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+const hex = (v: number): string => Math.round(v).toString(16).padStart(2, "0");
+
+/** Couleur moyenne d'une image (au plus 4 096 pixels lus, pas régulier). */
+function meanColor(im: PdfImage): string {
+  const n = im.pxw * im.pxh;
+  if (n === 0) return "#808080";
+  const step = Math.max(1, Math.floor(n / 4096));
+  const c = im.channels;
+  const sum = [0, 0, 0];
+  let count = 0;
+  for (let k = 0; k < n; k += step, count++) for (let j = 0; j < 3; j++) sum[j]! += im.data[c * k + (c === 1 ? 0 : j)] ?? 0;
+  return `#${hex(sum[0]! / count)}${hex(sum[1]! / count)}${hex(sum[2]! / count)}`;
+}
+
+/** Forme de remplacement d'une peinture (D19) : chemin → conversion d'aujourd'hui sans dégradé ; image → ses coins en couleur moyenne. */
+function fallbackOf(pt: Paint, s: number): BoardObject[] {
+  if (pt.kind === "path") {
+    const q = pt.q;
+    return q.subpaths.flatMap((sub) => subpathObjects(sub, q.fill, q.stroke, q.width, s, null));
+  }
+  const pts = imageCorners(pt.im).map((v) => v * s);
+  const color = meanColor(pt.im);
+  return [{ kind: "polygon", m: [1, 0, 0, 1, 0, 0], color, width: s * 0.5, fill: color, points: pts }];
+}
+
+/** Zones de la page `index` (base 0), échelle de la page `s` ; `skip` : chemins déjà consommés (bandes de T11). */
+export function findZones(p: PdfPageObjects, index: number, s: number, skip: ReadonlySet<number> = new Set()): PdfZones {
+  // Même tri que `pdfPageToBoard` (T15) : un détourage qui contient toute la page ne coupe rien.
+  const pageRing = [0, 0, p.w, 0, p.w, p.h, 0, p.h];
+  const pageWide = p.clipPaths.map((c) => clipVerdict([c], pageRing).kind === "none");
+  const live = (ks: readonly number[] | undefined): number[] => (ks ?? []).filter((k) => p.clipPaths[k] !== undefined && !pageWide[k]);
+  const paints: Paint[] = [
+    ...p.paths.map((q, i): Paint => ({ kind: "path", i, q })),
+    ...p.images.map((im, i): Paint => ({ kind: "image", i, im })),
+  ].sort((a, b) => (a.kind === "path" ? a.q.order : a.im.order) - (b.kind === "path" ? b.q.order : b.im.order));
+  const clipOf = (pt: Paint): readonly number[] | undefined => (pt.kind === "path" ? pt.q.clip : pt.im.clip);
+  const skipped = (pt: Paint): boolean => pt.kind === "path" && (skip.has(pt.i) || pt.q.subpaths.length === 0);
+
+  // D16 (2) : peintures par détourage le plus intérieur, chemins consommés exclus.
+  const under = new Map<number, number>();
+  for (const pt of paints) {
+    if (skipped(pt)) continue;
+    const top = live(clipOf(pt)).at(-1);
+    if (top !== undefined) under.set(top, (under.get(top) ?? 0) + 1);
+  }
+  const verdict = (pt: Paint, stack: readonly PdfClip[]): ClipVerdict => {
+    if (stack.length === 0) return { kind: "none" };
+    if (pt.kind === "image") return clipVerdict(stack.map(smoothClip), imageCorners(pt.im));
+    const top = pt.q.clip?.at(-1);
+    if (top !== undefined && p.clipPaths[top]?.subpaths === pt.q.subpaths) return { kind: "none" }; // `sh` déjà au détourage
+    return clipVerdict(stack, pt.q.subpaths.flatMap(subVertices));
+  };
+  const candidate = (pt: Paint): boolean => {
+    if (skipped(pt)) return false;
+    const ks = live(clipOf(pt));
+    if (pt.kind === "path" && (pt.q.pattern === true || (pt.q.gradient !== undefined && hasHole(pt.q.subpaths)))) return true;
+    if ((pt.kind === "path" ? pt.q.smask : pt.im.smask) === true) return true;
+    const top = ks.at(-1);
+    if (top !== undefined && (under.get(top) ?? 0) >= ZONE_GROUP_MIN) return true;
+    const v = verdict(pt, ks.map((k) => p.clipPaths[k]!));
+    return v.kind === "zone" || (pt.kind === "path" && v.kind === "rings");
+  };
+
+  // Regroupement : candidats consécutifs (ordre du PDF) de même pile de détourage.
+  const groups: Paint[][] = [];
+  let run: Paint[] = [];
+  let key: string | null = null;
+  for (const pt of paints) {
+    if (!candidate(pt)) {
+      if (run.length > 0) groups.push(run);
+      run = [];
+      key = null;
+      continue;
+    }
+    const k = live(clipOf(pt)).join(",");
+    if (run.length > 0 && k !== key) {
+      groups.push(run);
+      run = [];
+    }
+    key = k;
+    run.push(pt);
+  }
+  if (run.length > 0) groups.push(run);
+  if (groups.length === 0) return NO_ZONES;
+
+  const zones: PdfZone[] = [];
+  const paths = new Set<number>();
+  const images = new Set<number>();
+  const pageBox: Box4 = [0, 0, p.w, p.h];
+  for (const g of groups) {
+    for (const pt of g) (pt.kind === "path" ? paths : images).add(pt.i);
+    let box: Box4 | null = null;
+    for (const pt of g) {
+      const b = pt.kind === "path" ? boxOfPoints(pt.q.subpaths.flatMap(subVertices)) : boxOfPoints(imageCorners(pt.im));
+      box = box === null ? b : join(box, b);
+    }
+    for (const k of live(clipOf(g[0]!))) {
+      const [x, y, w, h] = p.clipPaths[k]!.box;
+      box = meet(box!, [x, y, x + w, y + h]);
+    }
+    box = meet(box!, pageBox);
+    const w = box[2] - box[0], h = box[3] - box[1];
+    if (!(w > 0 && h > 0)) continue; // rien de visible : peintures consommées, aucune zone
+    const scale = Math.min(ZONE_SCALE * s, ZONE_MAX_PX / Math.max(w, h));
+    zones.push({
+      page: index + 1, path: `zones/p${index + 1}-z${zones.length + 1}.png`,
+      keep: g.map((pt) => (pt.kind === "path" ? pt.q.op : pt.im.op)).sort((a, b) => a - b),
+      total: p.total ?? 0, edges: p.edges ?? [-1, -1], box: [box[0], box[1], w, h], scale,
+      codes: p.codes ?? { path: -1, paints: [], pathPaints: [] },
+      fallback: g.flatMap((pt) => fallbackOf(pt, s)),
+    });
+  }
+  return { zones, paths, images };
+}
+
+/** Ordre d'une zone dans la page : celui de sa première peinture. */
+export const zoneOrder = (p: PdfPageObjects, z: PdfZone): number => {
+  const first = z.keep[0];
+  const q = p.paths.find((x) => x.op === first);
+  if (q !== undefined) return q.order;
+  return p.images.find((x) => x.op === first)?.order ?? 0;
+};

@@ -19,6 +19,7 @@ import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { findSteppedGradients, ringOf } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
+import { findZones, zoneImage, zoneOrder, type PdfZone } from "./pdf-zones";
 import { encodePng } from "./png-encode";
 
 export interface PdfFontSeen {
@@ -44,6 +45,8 @@ export interface PdfBoardPage {
   readonly svgs: readonly PdfBoardImage[];
   readonly fonts: readonly PdfFontSeen[];
   readonly visibleChars: number;
+  /** OH68 (T17) : demandes de rendu des zones de repli ; l'image `zones/p<n>-z<k>.png` est posée à leur rang. */
+  readonly zones: readonly PdfZone[];
 }
 /** D10 (règle d'OG89) : page portrait au-delà de ce rapport hauteur / largeur. */
 export const PORTRAIT_RATIO = 1.25;
@@ -113,7 +116,7 @@ export function hasHole(subs: readonly PdfSubpath[]): boolean {
   return rings.some((outer, i) => outer.length >= 3 && rings.some((inner, j) => j !== i && inner.length > 0 && inner.every(([x, y]) => insidePoly(outer, x, y))));
 }
 
-function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null, gradient: Gradient | null = null): BoardObject[] {
+export function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null, gradient: Gradient | null = null): BoardObject[] {
   const grad = gradient !== null && fill !== null ? { gradient } : {};
   const color = stroke ?? fill ?? "#000000";
   const w = Math.max(width, 0.5) * s;
@@ -143,7 +146,7 @@ function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | n
 }
 
 /** Sommets d'un sous-chemin (x, y à plat, page) : rectangle en 4 coins, ellipse en 48 sommets. */
-function subVertices(sub: PdfSubpath): number[] {
+export function subVertices(sub: PdfSubpath): number[] {
   const [x0, y0, x1, y1] = sub.points as [number, number, number, number];
   if (sub.kind === "rect") return [x0, y0, x1, y0, x1, y1, x0, y1];
   if (sub.kind === "ellipse") {
@@ -181,7 +184,7 @@ function cutObjects(q: PdfPath, ring: readonly number[], fill: string | null, st
   return out;
 }
 /** Coins de l'image dans la page (pixels → page, `im.matrix`). */
-const imageCorners = (im: PdfImage): number[] => [applyMatrix(im.matrix, 0, 0), applyMatrix(im.matrix, im.pxw, 0), applyMatrix(im.matrix, im.pxw, im.pxh), applyMatrix(im.matrix, 0, im.pxh)].flat();
+export const imageCorners = (im: PdfImage): number[] => [applyMatrix(im.matrix, 0, 0), applyMatrix(im.matrix, im.pxw, 0), applyMatrix(im.matrix, im.pxw, im.pxh), applyMatrix(im.matrix, 0, im.pxh)].flat();
 
 interface Look {
   readonly font: string | null;
@@ -358,10 +361,12 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   // OH68 (D17, DA3) : dégradés en bandes reconnus avant les tableaux ; détourage à trou écarté (sa forme perdrait le
   // dégradé, D15c). Bandes vidées, indices gardés ; la forme du détourage prend la place de la première, à son rang.
   const steps = findSteppedGradients(p).gradients.filter((g) => !hasHole(p.clipPaths[g.clip]!.subpaths));
+  // OH68 (T17) : ordre fixe bandes → zones → tableaux ; les bandes consommées ne comptent jamais pour les zones (D16).
+  const zoned = findZones(p, index, s, new Set(steps.flatMap((g) => g.paths)));
   const banded = new Map<number, PdfPath | null>();
   for (const g of steps)
     g.paths.forEach((i, k) => banded.set(i, k > 0 ? null : { op: g.op, order: g.order, subpaths: p.clipPaths[g.clip]!.subpaths, fill: colorAt(g.gradient, 0.5), stroke: null, width: 0, fillAlpha: 1, strokeAlpha: 1, gradient: g.gradient }));
-  const unbanded = banded.size === 0 ? p : { ...p, paths: p.paths.map((q, i) => (banded.has(i) ? { ...q, subpaths: [] } : q)) };
+  const unbanded = banded.size === 0 && zoned.paths.size === 0 ? p : { ...p, paths: p.paths.map((q, i) => (banded.has(i) || zoned.paths.has(i) ? { ...q, subpaths: [] } : q)) };
   const found = find(unbanded);
   // OH67 (D3, DA4) : sous-chemins repris par un tableau retirés ; un chemin vidé garde son indice (aucune paire neuve, D34).
   const cut =
@@ -427,7 +432,9 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   for (const tb of found.tables) drawn.push({ order: tb.order, o: tableObject(p, tb, s, seen) });
   const files = new Map<string, string>();
   const pixels: PdfBoardPixels[] = [];
-  for (const im of p.images) {
+  for (const z of zoned.zones) drawn.push({ order: zoneOrder(p, z), o: zoneImage(z, s) });
+  for (const [ii, im] of p.images.entries()) {
+    if (zoned.images.has(ii)) continue;
     // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
     // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
     const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip).map(smoothClip), imageCorners(im));
@@ -461,7 +468,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   drawn.sort((a, b) => a.order - b.order);
   const t = textObjects(p, s, found.items, seen);
   const page: BoardListPage = { background, ...(p.h / p.w >= PORTRAIT_RATIO ? { portrait: true as const } : {}), objects: [...drawn.map((d) => d.o), ...t.objects], ...(backdrop !== undefined ? { backdrop } : {}) };
-  return { page, pixels, svgs, fonts: t.fonts, visibleChars: t.visible };
+  return { page, pixels, svgs, fonts: t.fonts, visibleChars: t.visible, zones: zoned.zones };
 }
 
 /** PNG des images d'une page, une à une (une seule image en cours de compression : mémoire bornée), dans l'ordre reçu.

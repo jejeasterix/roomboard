@@ -31,11 +31,15 @@ export interface PdfTextBlock { readonly x: number; readonly y: number; readonly
 export type PdfSubpathKind = "rect" | "line" | "poly" | "ellipse" | "curve";
 export interface PdfSubpath { readonly kind: PdfSubpathKind; readonly points: readonly number[]; readonly closed: boolean; readonly box: readonly [number, number, number, number] }
 /** Détourage (`W`, `W*`) : sous-chemins classés, anneaux aplatis à 0,25 unité de page, boîte des anneaux, en points page. */
-export interface PdfClip { readonly subpaths: readonly PdfSubpath[]; readonly rings: readonly (readonly number[])[]; readonly evenOdd: boolean; readonly box: readonly [number, number, number, number] }
+/** `text` (OH68 D15d) : détourage posé par du texte en mode 4 à 7, indices des tronçons (`items`) qui le forment. */
+export interface PdfClip { readonly subpaths: readonly PdfSubpath[]; readonly rings: readonly (readonly number[])[]; readonly evenOdd: boolean; readonly box: readonly [number, number, number, number]; readonly text?: readonly number[] }
 /** `op` : indice dans `fnArray` ; `gradient.m` : espace du dégradé → page ; `clip` : indices dans `clipPaths`, extérieur d'abord. */
-export interface PdfPath { readonly op: number; readonly order: number; readonly subpaths: readonly PdfSubpath[]; readonly fill: string | null; readonly stroke: string | null; readonly width: number; readonly fillAlpha: number; readonly strokeAlpha: number; readonly gradient?: Gradient; readonly pattern?: true; readonly clip?: readonly number[] }
-export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly clip?: readonly number[] }
-export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clipPaths: readonly PdfClip[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>> }
+export interface PdfPath { readonly op: number; readonly order: number; readonly subpaths: readonly PdfSubpath[]; readonly fill: string | null; readonly stroke: string | null; readonly width: number; readonly fillAlpha: number; readonly strokeAlpha: number; readonly gradient?: Gradient; readonly pattern?: true; readonly smask?: true; readonly clip?: readonly number[] }
+export interface PdfImage { readonly op: number; readonly order: number; readonly key: string; readonly matrix: Matrix; readonly pxw: number; readonly pxh: number; readonly channels: 1 | 3 | 4; readonly data: Uint8Array; readonly smask?: true; readonly clip?: readonly number[] }
+export interface PdfPageObjects { readonly w: number; readonly h: number; readonly items: readonly PdfTextItem[]; readonly lines: readonly PdfTextLine[]; readonly blocks: readonly PdfTextBlock[]; readonly paths: readonly PdfPath[]; readonly images: readonly PdfImage[]; readonly clipPaths: readonly PdfClip[]; readonly clips: number; readonly unsupported: Readonly<Record<string, number>>;
+  /** OH68 (T17) : longueur de `fnArray`, codes de ses deux bouts, codes des peintures (contrôle de la liste rejouée par T18).
+   *  Facultatifs : les pages fabriquées par les tests gardent leur forme ; absents, une zone n'est jamais rendue. */
+  readonly total?: number; readonly edges?: readonly [number, number]; readonly codes?: PdfPaintCodes }
 /** Codes pdf.js : `path` (`constructPath`), `pathPaints` (peintures d'un chemin), `paints` (images, masques, `sh`, texte). */
 export interface PdfPaintCodes { readonly path: number; readonly paints: readonly number[]; readonly pathPaints: readonly number[] }
 
@@ -355,6 +359,8 @@ interface Graphic {
   /** Indices dans `clipPaths`, extérieur d'abord (remplacé, jamais modifié en place : `save` copie `g` à plat). */
   clip: readonly number[];
   paint: Paint;
+  /** OH68 (T17) : masque doux (`SMask` non nul) posé par `gs`, gardé jusqu'au `restore`. */
+  smask: boolean;
   /** Repère de base du flux courant (ISO 32000-1 § 8.7.3, D21) : identité sur la page, CTM d'entrée d'une forme XObject. */
   base: Matrix;
 }
@@ -429,7 +435,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
   /** Tolérance d'aplatissement d'un détourage : 0,25 unité de page (largeur de la page = `PAGE_WIDTH`). */
   const clipTol = (0.25 * vp.width) / PAGE_WIDTH;
 
-  let g: Graphic = { ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY };
+  let g: Graphic = { ctm: IDENTITY, fill: "#000000", stroke: "#000000", lw: 1, fa: 1, sa: 1, clip: [], paint: null, base: IDENTITY, smask: false };
   const stack: Graphic[] = [];
   let Tm: Matrix = IDENTITY;
   let Tlm: Matrix = IDENTITY;
@@ -467,7 +473,7 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     runs.push({ fontId, ox: start[4], oy: start[5], adv, scale: Math.hypot(start[0], start[1]), ang: Math.atan2(start[1], start[0]), color: g.fill, invisible: rmode === 3 });
     Tm = then([1, 0, 0, 1, adv, 0], Tm);
   };
-  const clipOf = (): { clip?: readonly number[] } => (g.clip.length > 0 ? { clip: g.clip } : {});
+  const clipOf = (): { smask?: true; clip?: readonly number[] } => ({ ...(g.smask ? { smask: true as const } : {}), ...(g.clip.length > 0 ? { clip: g.clip } : {}) });
   const addImage = (k: number, key: string, px: Pixels): void => {
     images.push({ op: k, order: order++, key, matrix: then([1 / px.w, 0, 0, -1 / px.h, 0, 1], toPage()), pxw: px.w, pxh: px.h, channels: px.channels, data: px.data, ...clipOf() });
   };
@@ -593,7 +599,10 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
           if (key === "LW") g.lw = num(v, g.lw);
           else if (key === "CA") g.sa = num(v, g.sa);
           else if (key === "ca") g.fa = num(v, g.fa);
-          else if (key === "SMask" && v) count("softMask");
+          else if (key === "SMask") {
+            g.smask = Boolean(v);
+            if (v) count("softMask");
+          }
         }
         break;
       case O.clip:
@@ -694,7 +703,9 @@ export async function extractPdfPage(page: PdfjsObjectsPage, ops: PdfjsOps): Pro
     }
   }
   const { items, lines, blocks } = textOf(page, tc, runs, VT);
-  return { w: r2(vp.width), h: r2(vp.height), items, lines, blocks, paths, images, clipPaths, clips, unsupported };
+  const total = list.fnArray.length;
+  const edges: [number, number] = [list.fnArray[0] ?? -1, list.fnArray[total - 1] ?? -1];
+  return { w: r2(vp.width), h: r2(vp.height), items, lines, blocks, paths, images, clipPaths, clips, unsupported, total, edges, codes: paintCodes(ops) };
 }
 
 function textOf(page: PdfjsObjectsPage, tc: PdfjsTextContent, runs: readonly Run[], VT: Matrix): { items: PdfTextItem[]; lines: PdfTextLine[]; blocks: PdfTextBlock[] } {
