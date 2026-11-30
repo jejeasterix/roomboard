@@ -1,4 +1,5 @@
 /** Rendu derrière une interface (DA2, D19) : Canvas 2D au socle ; WebGL2 pourra remplacer l'implémentation (DA9). */
+import type { TileLane } from "./pdf-tiles";
 import type { BackdropView, Bounds, Change, CoreDocument, EraseMode, GridView, ImageParams, Matrix } from "../../core/api";
 import type { Camera } from "../camera";
 import type { EditOverlay } from "./overlay";
@@ -28,6 +29,8 @@ export interface BackdropPainter {
     backdrop: BackdropView,
     camera: Camera,
     view: { readonly w: number; readonly h: number; readonly dpr: number },
+    /** OH13 F1 : couloir des rendus (défaut : l'écran ; la loupe a le sien). */
+    lane?: TileLane,
   ): Exclude<BackdropState, "">;
 }
 

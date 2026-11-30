@@ -5,7 +5,8 @@
  * aucun appui (`pointer-events: none`, pas d'écouteur) : l'écriture y est refusée par la garde du moteur
  * (`setCoverGuard`) ; molette, pincement, Main et laser restent au routeur. Patron de montage d'`InstrumentLayer` :
  * racine ajoutée à la main dans `mount`, écouteurs natifs sur les commandes, `onCleanup`.
- * Ordre interne : loupe, ombre du projecteur, rideau, commandes.
+ * Ordre interne : disque de la loupe, ombre du projecteur, rideau, puis les commandes de la loupe et du projecteur (F1 :
+ * au-dessus du rideau, #15).
  */
 import { createEffect, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Bounds, CoreDocument, PageView } from "../core/api";
@@ -14,11 +15,11 @@ import { shadedAt } from "../covers/spotlight";
 import type { Engine } from "../engine/engine";
 import type { CoverStore } from "../app/cover-host";
 import { CurtainPart } from "./CurtainPart";
-import { LoupePart } from "./LoupePart";
+import { createLoupeParts } from "./LoupePart";
 import { createSpotlightParts } from "./SpotlightPart";
 import type { Rect } from "./island-place";
 
-export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard" | "wheel" | "paintMagnified">;
+export type CoverEngine = Pick<Engine, "camera" | "onCamera" | "state" | "onState" | "writeCover" | "setCoverGuard" | "wheel" | "paintMagnified" | "onRedraw">;
 export interface CoverLayerProps {
   readonly engine: Accessor<CoverEngine>;
   readonly doc: Accessor<Pick<CoreDocument, "page">>;
@@ -100,12 +101,14 @@ export function CoverLayer(props: CoverLayerProps): JSX.Element {
   };
   const part: CoverPartProps = { ...props, tick, view, pageId, page, toStage, mountOffset };
   const spot = createSpotlightParts(part);
+  const loupe = createLoupeParts(part);
   const root = (
     <div class="rb-covers" data-covers data-presenting={props.presenting() ? "1" : "0"}>
-      {/* Loupe sous l'ombre et le rideau : ce qui est caché le reste (#16). */}
-      <LoupePart {...part} />
+      {/* Disque de la loupe sous l'ombre et le rideau : ce qui est caché le reste (#16) ; ses commandes au-dessus (#15). */}
+      <loupe.Lens />
       <spot.Shade />
       <CurtainPart {...part} />
+      <loupe.Controls />
       <spot.Controls />
     </div>
   ) as HTMLDivElement;

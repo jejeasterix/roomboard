@@ -20,6 +20,7 @@ function setup(spot: SpotlightView | null = SPOT, withCurtain = false) {
   const engine = {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     onCamera: () => () => undefined,
+    onRedraw: () => () => undefined,
     state: () => ({ page, tool: "pen" }),
     onState: (cb: (s: unknown) => void) => {
       states.add(cb);

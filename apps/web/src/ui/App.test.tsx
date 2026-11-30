@@ -94,6 +94,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     setTool: vi.fn(),
     camera: vi.fn(() => ({ zoom: 1, tx: 0, ty: 0 })),
     onCamera: vi.fn(() => () => undefined),
+    onRedraw: vi.fn(() => () => undefined),
     selectionKeepOut: vi.fn(() => []),
     undo: vi.fn(),
     redo: vi.fn(),

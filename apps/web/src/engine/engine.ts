@@ -428,6 +428,8 @@ export interface Engine {
   textFormat(a: FormatAction): void;
   /** Chaque changement de caméra (pan, zoom, page montrée, ajustement) ; rend le désabonnement. */
   onCamera(cb: (c: Camera) => void): () => void;
+  /** OH13 F1 : chaque `redraw()` (arrivée d'une tuile PDF ou d'une image) ; la loupe s'y repeint. Rend le désabonnement. */
+  onRedraw(cb: () => void): () => void;
   prevPage(): boolean;
   wheel(e: WheelInput): void;
   /** OH13 (T10) : la page montrée peinte dans `ctx` pour le rectangle de la scène `rect` (px CSS) à `scale` px par px CSS
@@ -895,6 +897,7 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const cb of stateListeners) cb(s);
   }
 
+  const redrawListeners = new Set<() => void>();
   function requestScene(): void {
     sceneDirty = true;
     loop.start();
@@ -2104,6 +2107,13 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     redraw() {
       requestScene();
+      for (const cb of redrawListeners) cb();
+    },
+    onRedraw(cb) {
+      redrawListeners.add(cb);
+      return () => {
+        redrawListeners.delete(cb);
+      };
     },
     previewGrid(grid) {
       previewing = true;

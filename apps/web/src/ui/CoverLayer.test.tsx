@@ -31,6 +31,7 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
   if (curtain !== null) doc.apply({ type: "SetCurtain", page, curtain });
   const states = new Set<(s: unknown) => void>();
   let shown = page;
+  const redraws = new Set<() => void>();
   let guard: ((x: number, y: number) => boolean) | null = null;
   const engine = {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
@@ -48,6 +49,11 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
     setCoverGuard: vi.fn((g: typeof guard) => {
       guard = g;
     }),
+    paintMagnified: vi.fn(() => true),
+    onRedraw: (cb: () => void) => {
+      redraws.add(cb);
+      return () => void redraws.delete(cb);
+    },
   } as unknown as CoverEngine & { writeCover: ReturnType<typeof vi.fn>; setCoverGuard: ReturnType<typeof vi.fn> };
   const mount = document.createElement("main");
   const stage = document.createElement("div");
@@ -68,7 +74,11 @@ function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; pr
     shown = id;
     for (const cb of states) cb(engine.state());
   };
-  return { doc, page, engine, mount, store, show, guard: () => guard, dispose: unmount };
+  /** Arrivée d'une tuile ou d'une image : `engine.redraw()`. */
+  const redraw = (): void => {
+    for (const cb of redraws) cb();
+  };
+  return { doc, page, engine, mount, store, show, redraw, guard: () => guard, dispose: unmount };
 }
 const handles = (m: HTMLElement) => [...m.querySelectorAll<HTMLElement>("[data-cover-handle]")];
 const pointer = (type: string, x: number, y: number, id = 1) =>
@@ -420,5 +430,37 @@ describe("CoverLayer — F1 : rideau tiré au bord de la vue, projecteur sans ca
     size.dispatchEvent(pointer("pointerup", 800, 300));
     a.dispose();
     b.dispose();
+  });
+  it("F1 loupe au-dessus du rideau : poignée, ×n et Fermer viennent après le rideau (#15), le disque avant lui (#16)", () => {
+    const t = setup(FULL);
+    t.store.setLoupe({ x: 500, y: 300, r: 120, zoom: 2 });
+    const curtain = t.mount.querySelector("[data-cover-curtain]")!;
+    const after = (sel: string): boolean => (curtain.compareDocumentPosition(t.mount.querySelector(sel)!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(["[data-cover-loupe-handle]", "[data-cover-loupe-zoom]", "[data-cover-loupe-close]"].map(after)).toEqual([true, true, true]);
+    expect(after("[data-cover-loupe]")).toBe(false);
+    t.dispose();
+  });
+  it("F1 loupe : une tuile arrivée (redessin du moteur) la repeint, un seul rAF pour plusieurs arrivées", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const ctx = { clearRect: vi.fn(), imageSmoothingQuality: "low" };
+    const gc = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const run = (): void => {
+      for (const f of frames.splice(0)) f(0);
+    };
+    const t = setup(null);
+    t.store.setLoupe({ x: 500, y: 300, r: 120, zoom: 2 });
+    run();
+    const paint = (t.engine as unknown as { paintMagnified: ReturnType<typeof vi.fn> }).paintMagnified;
+    const before = paint.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    t.redraw();
+    t.redraw();
+    expect(frames).toHaveLength(1);
+    run();
+    expect(paint).toHaveBeenCalledTimes(before + 1);
+    t.dispose();
+    for (const s of [raf, caf, gc]) s.mockRestore();
   });
 });

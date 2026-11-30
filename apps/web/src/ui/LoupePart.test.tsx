@@ -17,6 +17,7 @@ function setup(withCurtain = false) {
   const engine = {
     camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
     onCamera: () => () => undefined,
+    onRedraw: () => () => undefined,
     state: () => ({ page, tool: "pen" }),
     onState: () => () => undefined,
     wheel: vi.fn(),

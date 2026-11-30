@@ -316,10 +316,11 @@ export class WebGL2LiveRenderer implements Renderer {
     this.scene.setGridPreview(p);
   }
 
-  /** OG23 (pipette) : la lecture de pixel est celle de la scène Canvas 2D ; sans elle, null. */
+  /** OH13 (T10, loupe) : la page peinte par la scène Canvas 2D (fond PDF compris). */
   paintView(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void {
     this.scene.paintView?.(ctx, page, rect, scale);
   }
+  /** OG23 (pipette) : la lecture de pixel est celle de la scène Canvas 2D ; sans elle, null. */
   colorAt(x: number, y: number): string | null {
     return this.scene.colorAt?.(x, y) ?? null;
   }
