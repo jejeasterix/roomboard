@@ -10,7 +10,7 @@ import type { CoverKind } from "./cover-host";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
 
-export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide" | "angles" | "rotation-center" | "keep-original" | "remove-center";
+export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide" | "angles" | "rotation-center" | "keep-original" | "remove-center" | "hide-cells" | "show-cells";
 
 /** U15 : ce que la barre sait du reste ; implémentation locale par appels directs. */
 export interface ToolbarHost {

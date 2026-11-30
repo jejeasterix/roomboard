@@ -941,6 +941,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "rotation-center": () => void engine.centerMode(),
         "keep-original": () => void engine.setKeepOriginal(engine.state().keepOriginal !== true),
         "remove-center": () => void engine.removeCenter(),
+        "hide-cells": () => void engine.tableShadeAll(false),
+        "show-cells": () => void engine.tableShadeAll(true),
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };
