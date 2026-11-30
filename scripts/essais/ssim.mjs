@@ -67,3 +67,9 @@ export function lossOf({ a, b, w, h }) {
   }
   return inked === 0 ? 0 : lost / inked;
 }
+
+/** OH68 (T15b) : refuse de comparer deux images dont le rapport h/w diffère de plus de 1 % (jamais d'étirement silencieux). */
+export function checkRatio(what, a, b) {
+  const [ra, rb] = [a.h / a.w, b.h / b.w];
+  if (Math.abs(ra - rb) / rb > 0.01) throw new Error(`${what} : rapport hauteur/largeur différent (${a.w}×${a.h} contre ${b.w}×${b.h}), comparaison refusée`);
+}

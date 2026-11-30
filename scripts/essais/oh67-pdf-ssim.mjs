@@ -143,7 +143,7 @@ function reference(ref, bytes, n, w) {
 function compare(ref, shots) {
   return ref.evaluate(
     async ({ shots, W, REF }) => {
-      const { ssimOf, lossOf } = await import(`${REF}ssim.mjs`);
+      const { ssimOf, lossOf, checkRatio } = await import(`${REF}ssim.mjs`);
       const bitmap = (data) => createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
       const r = await bitmap(shots.ref);
       const H = Math.round((W * r.height) / r.width);
@@ -158,7 +158,11 @@ function compare(ref, shots) {
         return g.getImageData(0, 0, W, H).data;
       };
       const a = pixels(r);
-      const [pa, pb] = [pixels(await bitmap(shots.avant)), pixels(await bitmap(shots.apres))];
+      const [ba, bb] = [await bitmap(shots.avant), await bitmap(shots.apres)];
+      // OH68 (T15b) : une capture qui ne couvre pas la page entière est refusée, jamais étirée à la hauteur de la référence.
+      checkRatio("capture avant", { w: ba.width, h: ba.height }, { w: r.width, h: r.height });
+      checkRatio("capture après", { w: bb.width, h: bb.height }, { w: r.width, h: r.height });
+      const [pa, pb] = [pixels(ba), pixels(bb)];
       return { avant: ssimOf({ a, b: pa, w: W, h: H }), apres: ssimOf({ a, b: pb, w: W, h: H }), perteAvant: lossOf({ a, b: pa, w: W, h: H }), perteApres: lossOf({ a, b: pb, w: W, h: H }) };
     },
     { shots, W: MESURE_W, REF },
