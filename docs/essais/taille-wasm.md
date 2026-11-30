@@ -392,6 +392,16 @@ Taille lue sur l'asset émis par vite (`apps/web/dist/assets/roomboard_wasm_bg*.
 
 Aucun plafond ne bouge ; la marge du module principal (107 663 o) dépasse les 40 960 o exigés. Le module formats a pris 4 971 o depuis la mesure de L1 : ils viennent de `origin/main` intégré dans la branche (non attribués ici), sa marge reste de 338 434 o.
 
+## OH46 lot 1 (exposant, lecteur d'expressions, 2026-11-29)
+
+Taille lue sur `apps/web/src/wasm/roomboard_wasm_bg.wasm` après `wasm-opt -Oz` (bloc W du plan), après T1 (clé `script`) et T5 (`expr`, `evaluate_expression`). « Avant » : relevé de départ à `dfff1df3`.
+
+| Module | Avant (dfff1df3) | Après T5 | Écart | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 481 302 | 1 507 954 | +26 652 | 1 572 864 | 64 910 |
+
+Aucun plafond ne bouge ; la marge du module principal (64 910 o) dépasse les 40 960 o exigés. L'écart cumule T1 et T5 (le relevé isolé avant T5 n'a pas été fait). Module formats : non touché.
+
 ## OH15 (le hasard : listes de noms, 2026-11-29)
 
 Taille lue par `~/.cache/tmp/oh15-wasm.sh` (VM), sorties `-Oz`, plafonds de `scripts/verifier.sh`.
@@ -402,3 +412,16 @@ Taille lue par `~/.cache/tmp/oh15-wasm.sh` (VM), sorties `-Oz`, plafonds de `scr
 | Formats | 2 810 455 | 2 810 455 | 0 | 3 145 728 | 335 273 |
 
 La marge du module principal (68 227 o) dépasse les 40 960 o exigés ; l'ajout vient de `SetNameLists`, de la vue et de `BadNames`. Le module formats n'a pas bougé.
+
+## OH46 lot 1 intégré à main (après OH15, OH67, OH69, OH73, OH74 ; 2026-11-30)
+
+Taille lue comme ci-dessus, après la fusion de `origin/main` (1a066003). Avec `str::parse::<f64>`, le lecteur d'expressions
+pesait 25 206 o (mesure : `evaluate_expression` réduit à `Ok(0.0)`, 1 511 167 o) et la marge tombait à 36 491 o, sous les
+40 960 o exigés. Les nombres sont désormais lus à la main (`expr::number` : entier exact puis une division par 10^k,
+parité avec `str::parse` testée) ; `powf` reste (2 Ko).
+
+| Module | main seul (relevé OH15) | Lot 1 intégré, `parse` | Lot 1 intégré, lecture à la main | Plafond | Marge |
+|---|---|---|---|---|---|
+| Principal | 1 504 637 | 1 536 373 | 1 518 204 | 1 572 864 | 54 660 |
+
+Aucun plafond ne bouge ; la marge du module principal (54 660 o) dépasse les 40 960 o exigés.

@@ -33,6 +33,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("set-square"), tab: "maths" },
   { item: action("protractor"), tab: "maths" },
   { item: action("compass"), tab: "maths" },
+  // OH46 : calculatrice.
+  { item: action("calculator"), tab: "maths" },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

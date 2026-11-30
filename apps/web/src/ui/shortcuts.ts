@@ -72,6 +72,10 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("grid", "Vue", "Créateur de grille", "Ctrl+Maj+'"),
   s("magnet", "Vue", "Aimant de la grille", "Alt+G"),
   s("bold", "Texte", "Gras, italique, souligné", "Ctrl+B, I, U"),
+  // OH46 (#34) : exposant et indice (pendant l'écriture d'un texte), rangée de symboles ; touches lues par `formatKey` et `isSymbolsKey`.
+  s("superscript", "Texte", "Exposant", "Ctrl+Maj+="),
+  s("subscript", "Texte", "Indice", "Ctrl+="),
+  s("math-symbols", "Texte", "Symboles de maths", "Ctrl+."),
   s("stroke-picker", "Options", "Couleur du trait", "S"),
   s("fill-picker", "Options", "Couleur de l'arrière-plan", "G"),
   s("pipette", "Options", "Pipette (sélecteur ouvert)", "I"),
@@ -112,6 +116,7 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("set-square", "Outils", "Équerre", "Q"),
   s("protractor", "Outils", "Rapporteur", "U"),
   s("compass", "Outils", "Compas", "C"),
+  s("calculator", "Outils", "Calculatrice", "N"),
   s("ephemeral-pen", "Outils", "Stylo éphémère", "P, puis Tab vers le panneau"),
   s("palm-eraser", "Outils", "Gomme automatique à la paume", "Ctrl+Maj+H"),
   s("present", "Présenter", "Présenter", "Ctrl+Maj+Entrée, F5 dans l'application"),
@@ -157,6 +162,20 @@ export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "put-away", label: "Ranger", touch: "« Ranger » dans sa barre", keys: "Échap, Suppr" },
   { id: "next", label: "Passer au suivant", touch: "Toucher l'instrument", keys: "Tab, Maj+Tab" },
   { id: "bar", label: "Barre de l'instrument", touch: "Toucher l'instrument", keys: "Maj+F10, Menu" },
+]);
+
+/** OH46 (#34) : gestes d'écriture des maths et de la calculatrice, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. */
+export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "superscript", label: "Exposant", touch: "x² dans la rangée Format, avant d'écrire ou sur la sélection", keys: "Ctrl+Maj+=" },
+  { id: "subscript", label: "Indice", touch: "x₂ dans la rangée Format, avant d'écrire ou sur la sélection", keys: "Ctrl+=" },
+  { id: "symbol", label: "Symbole", touch: "Toucher un symbole de la rangée au-dessus du texte", keys: "Ctrl+., ← →, Entrée (insère et désarme) ; Échap range la rangée" },
+  { id: "calculator", label: "Calculatrice", touch: "Outils de classe, onglet Maths", keys: "N" },
+  { id: "calculate", label: "Calculer", touch: "Touche =", keys: "Entrée" },
+  { id: "place-calculation", label: "Poser sur la page", touch: "Bouton, ou glisser le calcul sur la page", keys: "Ctrl+Entrée" },
+  { id: "move-calculator", label: "Déplacer la calculatrice", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : grand pas" },
+  { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
+  { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
+  { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

@@ -13,7 +13,8 @@ export type FormatAction =
   | { readonly type: "italic" }
   | { readonly type: "underline" }
   | { readonly type: "size"; readonly size: number }
-  | { readonly type: "color"; readonly color: string | null };
+  | { readonly type: "color"; readonly color: string | null }
+  | { readonly type: "script"; readonly script: "super" | "sub" };
 
 /** État de la barre (R15) : bascules vraies si toute la sélection porte l'attribut ; taille effective (attribut,
  *  sinon celle de l'élément) ; couleur `"default"` sans attribut ; `"mixed"` si la sélection mêle plusieurs valeurs. */
@@ -23,6 +24,8 @@ export interface FormatState {
   readonly underline: boolean;
   readonly size: number | "mixed";
   readonly color: string | "default" | "mixed";
+  /** Exposant ou indice si toute la sélection le porte ; `null` : aucun, ou sélection mêlée. */
+  readonly script: "super" | "sub" | null;
 }
 
 /** Taille et couleur de l'élément (texte) ou du tableau (cellule) : les défauts des segments. */
@@ -96,6 +99,7 @@ function attrsIn(spans: readonly TextSpan[], start: number, end: number): TextAt
 function patchFor(a: FormatAction, list: readonly TextAttrs[], base: RichBase): TextAttrsPatch {
   if (a.type === "size") return { size: a.size === base.size ? null : a.size };
   if (a.type === "color") return { color: a.color };
+  if (a.type === "script") return { script: list.length > 0 && list.every((x) => x.script === a.script) ? null : a.script };
   const flag = list.length > 0 && list.every((x) => x[a.type] === true) ? null : true;
   if (a.type === "bold") return { bold: flag };
   if (a.type === "italic") return { italic: flag };
@@ -206,6 +210,7 @@ export function createRichEdit(initial: readonly TextSpan[], base: RichBase): Ri
         underline: all("underline"),
         size: one(list.map((x) => x.size ?? base.size)),
         color: one(list.map((x) => x.color ?? "default")),
+        script: list.every((x) => x.script === "super") ? "super" : list.every((x) => x.script === "sub") ? "sub" : null,
       };
     },
     undo() {

@@ -25,7 +25,7 @@ use roomboard_core::media::{LinkedAsset, MediaType};
 use roomboard_core::model3d::Model3dFormat;
 use roomboard_core::name_lists::NameListInput;
 use roomboard_core::query::Bounds;
-use roomboard_core::rich_text::{SpanAttrs, SpanInput, TextAttr};
+use roomboard_core::rich_text::{Script, SpanAttrs, SpanInput, TextAttr};
 use roomboard_core::shape::ShapeKind;
 use roomboard_core::style::StylePatch;
 use roomboard_core::table::TableAxis;
@@ -37,6 +37,12 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// OH46 (DA-2) : valeur d'une expression de la calculatrice ; l'erreur est le code du cœur (`ExprError::code`).
+#[wasm_bindgen]
+pub fn evaluate_expression(src: &str) -> Result<f64, JsValue> {
+    roomboard_core::expr::evaluate(src).map_err(|e| JsValue::from_str(&e.code()))
 }
 
 fn to_js<T: serde::Serialize>(v: &T) -> Result<JsValue, JsError> {
@@ -433,7 +439,7 @@ impl<'de> serde::de::Visitor<'de> for WireVisitor {
 }
 
 /// Emplacements d'un patch lu par `PatchVisitor`, dans l'ordre de `PATCH_KEYS`.
-type PatchSlots = [Option<Option<WireValue>>; 6];
+type PatchSlots = [Option<Option<WireValue>>; 7];
 
 /// Emplacements → entrées du cœur (contrôle 1 de T7) : clé connue au mauvais type : `BadFormat`.
 fn entries_of(slots: PatchSlots) -> Result<Vec<TextAttr>, CommandError> {
@@ -461,6 +467,10 @@ fn wire_attr(k: &str, v: Option<WireValue>) -> Result<TextAttr, CommandError> {
         ("size", Some(WireValue::Number(n))) => TextAttr::Size(Some(n as f32)),
         ("font", None) => TextAttr::Font(None),
         ("font", Some(WireValue::Text(s))) => TextAttr::Font(Some(s)),
+        ("script", None) => TextAttr::Script(None),
+        ("script", Some(WireValue::Text(s))) => {
+            TextAttr::Script(Some(Script::parse(&s).ok_or(CommandError::BadFormat)?))
+        }
         _ => return Err(CommandError::BadFormat),
     })
 }
@@ -476,7 +486,15 @@ pub fn wire_attrs(
 }
 
 /// Clés connues d'un patch, dans l'ordre où une `BTreeMap<String, _>` les range : celui des entrées rendues.
-const PATCH_KEYS: [&str; 6] = ["bold", "color", "font", "italic", "size", "underline"];
+const PATCH_KEYS: [&str; 7] = [
+    "bold",
+    "color",
+    "font",
+    "italic",
+    "script",
+    "size",
+    "underline",
+];
 
 /// Lit la table du patch clé par clé (T10 : sans instancier `BTreeMap<String, Option<WireValue>>` dans le module) ;
 /// une clé répétée garde sa dernière valeur, comme l'insertion dans une `BTreeMap`.
@@ -4183,6 +4201,47 @@ mod tests {
             ("href", Js::Null),
         ] {
             assert_eq!(read(vec![bad]), Err(CommandError::BadFormat), "{}", bad.0);
+        }
+    }
+
+    /// OH46 (DA-1) : `script` lu en chaîne `"super"`/`"sub"`, `null` retire ; toute autre valeur (chaîne inconnue,
+    /// booléen) : `BadFormat`. Rangée entre `italic` et `size`, l'ordre d'une `BTreeMap` (celui de `wire_attrs`).
+    #[test]
+    fn read_patch_reads_script() {
+        assert_eq!(
+            read(vec![("script", Js::Str("super"))]),
+            Ok(vec![TextAttr::Script(Some(Script::Super))])
+        );
+        assert_eq!(
+            read(vec![("script", Js::Null)]),
+            Ok(vec![TextAttr::Script(None)])
+        );
+        assert_eq!(
+            read(vec![
+                ("size", Js::Num(72.0)),
+                ("script", Js::Str("sub")),
+                ("italic", Js::Bool(true)),
+            ]),
+            Ok(vec![
+                TextAttr::Italic(true),
+                TextAttr::Script(Some(Script::Sub)),
+                TextAttr::Size(Some(72.0))
+            ])
+        );
+        assert_eq!(
+            wire_attrs(patch(vec![
+                ("size", Some(WireValue::Number(72.0))),
+                ("script", Some(WireValue::Text("sub".into()))),
+                ("italic", Some(WireValue::Bool(true))),
+            ])),
+            read(vec![
+                ("size", Js::Num(72.0)),
+                ("script", Js::Str("sub")),
+                ("italic", Js::Bool(true)),
+            ])
+        );
+        for bad in [("script", Js::Str("haut")), ("script", Js::Bool(true))] {
+            assert_eq!(read(vec![bad]), Err(CommandError::BadFormat));
         }
     }
 

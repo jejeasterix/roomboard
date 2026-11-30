@@ -680,6 +680,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
   noms RoomBoard identiques aux noms Lucide : `play`, `pause`, `repeat`, `volume-2`, `arrow-right-to-line`,
   `arrow-left-to-line`, `move-horizontal`, `rotate-3d`, `scan`, `sun`, `contrast`, `rotate-ccw`.
 - Instruments de maths (OH45) : `ruler` (Règle), `triangle-right` (Équerre), `drafting-compass` (Compas), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; le Rapporteur est dessiné pour RoomBoard dans la même grille.
+- Calculatrice (OH46) : `calculator`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Mode de la page « Écran 4:3 » (OH72) : `monitor`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Le hasard (OH15) : `dices` (Dés), `shuffle` (Tirage au sort), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 

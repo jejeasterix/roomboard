@@ -4,7 +4,7 @@
 import type { ImportedCellLook, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 
 /** Clés des attributs d'un segment (`TextAttrs`), partagées avec le style résolu de `text-layout.ts`. */
-export const TEXT_ATTR_KEYS = ["bold", "italic", "underline", "color", "size", "font"] as const;
+export const TEXT_ATTR_KEYS = ["bold", "italic", "underline", "color", "size", "font", "script"] as const;
 
 export const plainSpans = (content: string): TextSpan[] => [{ text: content, attrs: {} }];
 
@@ -129,6 +129,8 @@ export function validPatch(patch: TextAttrsPatch): boolean {
         return typeof v === "number" && validSize(v);
       case "font":
         return typeof v === "string" && validFont(v);
+      case "script":
+        return v === "super" || v === "sub";
       default:
         return false;
     }

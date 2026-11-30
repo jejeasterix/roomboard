@@ -95,6 +95,10 @@ function toAttrs(a: unknown): TextAttrs {
         if (!finitePositive(v)) throw new Error(ELEMENT);
         out.size = v;
         break;
+      case "script":
+        if (v !== "super" && v !== "sub") throw new Error(ELEMENT);
+        out.script = v;
+        break;
       default:
         throw new Error(ELEMENT);
     }
