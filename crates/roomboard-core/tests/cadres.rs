@@ -66,7 +66,8 @@ fn cadre_bytes() -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cadre-modele.rbitem");
     if regenerate() {
         let doc = Document::from_update_v1(&frame_ybin("frame")).expect("état");
-        std::fs::write(&path, save_fragment(&doc, &meta(), "Cadre").expect("save")).expect("écriture");
+        std::fs::write(&path, save_fragment(&doc, &meta(), "Cadre").expect("save"))
+            .expect("écriture");
     }
     std::fs::read(&path).expect(
         "fixture cadre-modele.rbitem absente : ROOMBOARD_REGENERER_FIXTURES=1 cargo test -p roomboard-core --test cadres -- --test-threads=1",
@@ -82,7 +83,10 @@ fn posed(kind: &str) -> (Document, String, String) {
         .expect("extract");
     let mut d = Document::blank();
     let page = d.page_ids()[0].clone();
-    let ids = d.insert_fragment(&one, &page, 0.0, 0.0).expect("insert").ids;
+    let ids = d
+        .insert_fragment(&one, &page, 0.0, 0.0)
+        .expect("insert")
+        .ids;
     let id = ids[0].clone();
     d.apply(Command::Transform {
         ids: vec![id.clone()],
@@ -100,7 +104,11 @@ fn pen() -> StrokeStyle {
 }
 
 fn label_of(d: &Document, id: &str) -> Option<String> {
-    d.element(id).expect("élément").unknown.expect("unknown").label
+    d.element(id)
+        .expect("élément")
+        .unknown
+        .expect("unknown")
+        .label
 }
 
 fn set_label(d: &mut Document, id: &str, label: &str) -> Result<(), CommandError> {
@@ -127,7 +135,10 @@ fn cadre_modele_lu_comme_fragment() {
         let v = d.element(id).expect("vue");
         assert_eq!(v.kind, "unknown");
         let u = v.unknown.expect("unknown");
-        assert_eq!((u.source_kind.as_str(), u.w, u.h, u.label), ("frame", w, h, None));
+        assert_eq!(
+            (u.source_kind.as_str(), u.w, u.h, u.label),
+            ("frame", w, h, None)
+        );
     }
 }
 
@@ -221,7 +232,12 @@ fn aller_retour_cadre() {
     let bytes = save(&d, &meta()).expect("save");
     let back = load(&bytes).expect("load");
     assert_eq!(back.element(&id), d.element(&id));
-    assert!(save(&back, &meta()).expect("resave") == bytes);
+    // Le premier fichier sort d'un document vivant (historique, ids de client) : c'est la lecture puis la réécriture
+    // qui doivent être stables, comme pour `element-inconnu.roomboard`.
+    let once = save(&back, &meta()).expect("resave");
+    let again = load(&once).expect("load");
+    assert_eq!(again.element(&id), d.element(&id));
+    assert!(save(&again, &meta()).expect("resave") == once);
     let fixture = cadre_bytes();
     let (f, _) = load_fragment(&fixture).expect("fragment");
     assert!(save_fragment(&f, &meta(), "Cadre").expect("resave") == fixture);

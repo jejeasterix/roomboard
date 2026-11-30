@@ -165,6 +165,9 @@ impl ImageView {
     }
 }
 
+/// `kind` d'un cadre (OI68) : gardé comme inconnu, sans forme pour le cœur (ni toucher, ni boîte, ni mur du pot).
+pub const FRAME_KIND: &str = "frame";
+
 /// Élément d'un `kind` inconnu (U3, K8) : dessiné comme un cadre ; `source_kind` = le `kind` lu.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -804,7 +807,7 @@ pub(crate) fn unknown_view<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform
             source_kind,
             w,
             h,
-            label: None,
+            label: crate::label::label_of(txn, e),
         },
     ))
 }
