@@ -4569,6 +4569,50 @@ mod tests {
         ));
     }
 
+    /// OH13 (taille du module) : un seul export par champ, comme `binding_arg` : liste vide = retirer ; quatre bords
+    /// (NaN = bord absent) ou forme connue et cinq nombres = poser ; toute autre longueur ou forme : `BadCover`.
+    #[test]
+    fn cover_args_empty_list_clears_other_shapes_refused() {
+        assert_eq!(curtain_arg(&[]), Ok(None));
+        assert_eq!(
+            curtain_arg(&[540.0, f64::NAN, 1.0, f64::NAN]),
+            Ok(Some(Curtain {
+                top: Some(540.0),
+                bottom: None,
+                left: Some(1.0),
+                right: None,
+            }))
+        );
+        assert_eq!(curtain_arg(&[1.0, 2.0, 3.0]), Err(CommandError::BadCover));
+        assert_eq!(spotlight_arg("", &[]), Ok(None));
+        assert_eq!(spotlight_arg("rect", &[]), Ok(None));
+        let nums = [1.0, 2.0, 3.0, 4.0, 0.5];
+        assert_eq!(
+            spotlight_arg("round", &nums),
+            Ok(Some(Spotlight {
+                shape: SpotShape::Round,
+                x: 1.0,
+                y: 2.0,
+                w: 3.0,
+                h: 4.0,
+                shade: 0.5,
+            }))
+        );
+        assert_eq!(
+            spotlight_arg("rect", &nums).map(|s| s.map(|s| s.shape)),
+            Ok(Some(SpotShape::Rect))
+        );
+        assert_eq!(spotlight_arg("oval", &nums), Err(CommandError::BadCover));
+        assert_eq!(spotlight_arg("round", &nums[..2]), Err(CommandError::BadCover));
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let s = spotlight_arg("rect", &nums).expect("forme");
+        d.set_spotlight_inner(&p, s).expect("projecteur");
+        let clear = spotlight_arg("", &[]).expect("retrait");
+        d.set_spotlight_inner(&p, clear).expect("retrait");
+        assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), None);
+    }
+
     /// G6, G7 : les méthodes de la liaison rendent `[x, y]` et `[dx, dy]` du cœur (S4, S3) ; élément aligné ramené à
     /// sa place → déplacement exactement nul ; sans élément, brut.
     #[test]
