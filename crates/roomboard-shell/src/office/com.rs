@@ -23,7 +23,7 @@ use windows::Win32::System::Ole::{GetActiveObject, DISPID_PROPERTYPUT};
 use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 use windows::Win32::System::Variant::VARIANT;
 
-use super::{office_extension, ConvertError};
+use super::{office_extension, office_path_text, ConvertError};
 
 /// `LOCALE_USER_DEFAULT`.
 const LCID: u32 = 0x0400;
@@ -83,8 +83,9 @@ fn text(s: &str) -> VARIANT {
     VARIANT::from(BSTR::from(s))
 }
 
+/// Entrée et sortie, pour les trois applications : sans préfixe `\\?\` (OI34).
 fn path_text(p: &Path) -> VARIANT {
-    text(&p.to_string_lossy())
+    text(&office_path_text(p))
 }
 
 /// Objet COM en liaison tardive.

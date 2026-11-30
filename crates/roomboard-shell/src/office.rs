@@ -240,6 +240,17 @@ pub fn file_url(path: &Path) -> String {
     out
 }
 
+/// Texte d'un chemin pour Word, Excel et PowerPoint (OI34) : préfixe `\\?\` de `canonicalize` retiré, que COM refuse
+/// (PowerPoint 0x800C000E, Excel 0x800A03EC) ; `\\?\UNC\serveur\partage` redevient `\\serveur\partage`.
+pub fn office_path_text(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+    }
+}
+
 /// Arguments de LibreOffice (O8), en liste ; l'entrée est toujours `<dossier>/source.<ext>` (le nom d'origine n'y
 /// arrive jamais).
 pub fn libreoffice_args(input: &Path, outdir: &Path, profile: &Path) -> Vec<OsString> {
@@ -813,6 +824,28 @@ mod tests {
             file_url(Path::new(r"\\?\C:\x\profil")),
             "file:///C:/x/profil"
         );
+    }
+
+    /// OI34 : Office refuse le préfixe `\\?\` ; lecteur et partage réseau rendus en chemin simple, le reste inchangé.
+    #[test]
+    fn office_path_text_drops_verbatim_prefix() {
+        let t = |s: &str| office_path_text(Path::new(s));
+        assert_eq!(t(r"\\?\C:\a\b.pptx"), r"C:\a\b.pptx");
+        assert_eq!(
+            t(r"\\?\UNC\serveur\partage\x.xlsx"),
+            r"\\serveur\partage\x.xlsx"
+        );
+        assert_eq!(t(r"C:\a\b.docx"), r"C:\a\b.docx");
+        assert_eq!(t("/w/1-0/source.docx"), "/w/1-0/source.docx");
+    }
+
+    /// OI34 : `com.rs`, compilé sous Windows seulement, ne passe un chemin à Office que par `office_path_text`.
+    #[test]
+    fn com_paths_go_through_office_path_text() {
+        let com = include_str!("office/com.rs");
+        assert!(com.contains("text(&office_path_text(p))"));
+        assert!(!com.contains("to_string_lossy"));
+        assert!(!com.contains(".display()"));
     }
 
     /// O8 : liste fixe, le profil en URL, l'entrée en dernier ; aucun nom d'origine (l'entrée est `source.<ext>`).
