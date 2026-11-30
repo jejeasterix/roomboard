@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { PROFILES_KEY, createProfileStore, type KeyValue } from "./profile-store";
+import { upgradeProfile } from "./profile-upgrade";
+import { parseProfile, serializeProfile, type Profile } from "./toolbar";
+import { BUILTIN_PROFILES, CATALOG_ADDITIONS, DEFAULT_PROFILE_JSON, PROFILE_CATALOG, SIMPLE_PROFILE_JSON } from "./toolbar-profiles";
+
+function fakeKv(): KeyValue & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+}
+
+/** Profil écrit comme en 0.1.0 : sans marque `catalog`, sans « Outils de classe » ni son séparateur. */
+function withoutClassTools(json: Readonly<Record<string, unknown>>, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  const copy = JSON.parse(JSON.stringify(json)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+  delete copy.catalog;
+  for (const b of copy.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "class-tools" && it.id !== "sep-classe");
+  return { ...copy, ...extra };
+}
+
+const ids = (p: Profile, bar: string, group: string): string[] =>
+  p.toolbars.find((b) => b.id === bar)!.groups.find((g) => g.id === group)!.items.map((it) => it.id);
+const hasAction = (p: Profile, action: string): boolean => p.toolbars.some((b) => b.groups.some((g) => g.items.some((it) => it.action === action)));
+const stored = (entries: unknown[]) => {
+  const kv = fakeKv();
+  kv.setItem(PROFILES_KEY, JSON.stringify(entries));
+  return { kv, store: createProfileStore(kv, BUILTIN_PROFILES) };
+};
+
+describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
+  it("les profils livrés portent la version courante du catalogue, qui compte « Outils de classe »", () => {
+    expect(CATALOG_ADDITIONS.flat()).toContain("class-tools");
+    expect(PROFILE_CATALOG).toBe(CATALOG_ADDITIONS.length);
+    for (const b of BUILTIN_PROFILES) expect(b.catalog).toBe(PROFILE_CATALOG);
+    expect(serializeProfile(BUILTIN_PROFILES[0]!).catalog).toBe(PROFILE_CATALOG);
+  });
+
+  it("copie de defaut enregistrée en 0.1.0 : relue avec « Outils de classe », à sa place", () => {
+    const { store } = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]);
+    const p = store.get("defaut")!;
+    expect(p.label).toBe("Ma copie");
+    expect(ids(p, "historique", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
+    expect(p.catalog).toBe(PROFILE_CATALOG);
+  });
+
+  it("profil de l'utilisateur tiré de simple : reçoit le bouton de simple, en fin du groupe vue", () => {
+    const { store } = stored([withoutClassTools(SIMPLE_PROFILE_JSON, { id: "classe-cm2", label: "CM2", basedOn: "simple" })]);
+    const vue = ids(store.get("classe-cm2")!, "outils", "vue");
+    expect(vue.at(-1)).toBe("class-tools");
+    expect(vue.at(-2)).toBe("desktop-annotation");
+  });
+
+  it("bouton retiré par l'utilisateur après la marque : il ne revient pas", () => {
+    const { store } = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { catalog: PROFILE_CATALOG })]);
+    expect(hasAction(store.get("defaut")!, "class-tools")).toBe(false);
+  });
+
+  it("retiré puis enregistré : la marque est écrite, le bouton ne revient pas à la relecture", () => {
+    const { kv, store } = stored([withoutClassTools(DEFAULT_PROFILE_JSON)]);
+    const p = store.get("defaut")!;
+    const sans: Profile = {
+      ...p,
+      toolbars: p.toolbars.map((b) => ({ ...b, groups: b.groups.map((g) => ({ ...g, items: g.items.filter((it) => it.action !== "class-tools") })) })),
+    };
+    store.save(sans);
+    expect((JSON.parse(kv.map.get(PROFILES_KEY)!) as { catalog?: number }[])[0]!.catalog).toBe(PROFILE_CATALOG);
+    expect(hasAction(createProfileStore(kv, BUILTIN_PROFILES).get("defaut")!, "class-tools")).toBe(false);
+  });
+
+  it("bouton déplacé ailleurs par l'utilisateur : pas de doublon", () => {
+    const json = withoutClassTools(DEFAULT_PROFILE_JSON) as { toolbars: { id: string; groups: { items: unknown[] }[] }[] };
+    json.toolbars.find((b) => b.id === "panneaux")!.groups[0]!.items.push({ id: "class-tools", kind: "action", action: "class-tools", label: "Outils de classe" });
+    const p = stored([json]).store.get("defaut")!;
+    expect(p.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items)).filter((it) => it.action === "class-tools")).toHaveLength(1);
+    expect(ids(p, "historique", "historique")).not.toContain("class-tools");
+  });
+
+  it("barre de départ supprimée par l'utilisateur : rien n'est ajouté ailleurs", () => {
+    const json = withoutClassTools(DEFAULT_PROFILE_JSON) as { toolbars: { id: string }[] };
+    json.toolbars = json.toolbars.filter((b) => b.id !== "historique");
+    expect(hasAction(stored([json]).store.get("defaut")!, "class-tools")).toBe(false);
+  });
+
+  it("enregistrer un profil importé sans marque lui ajoute le bouton", () => {
+    const r = parseProfile(withoutClassTools(DEFAULT_PROFILE_JSON, { id: "importe", label: "Importé", basedOn: "defaut" }));
+    if ("errors" in r) throw new Error(r.errors.join());
+    const store = createProfileStore(fakeKv(), BUILTIN_PROFILES);
+    store.save(r.profile);
+    expect(hasAction(store.get("importe")!, "class-tools")).toBe(true);
+  });
+
+  it("idempotente, et sans effet sur un profil déjà à jour ou plus récent", () => {
+    const r = parseProfile(withoutClassTools(DEFAULT_PROFILE_JSON));
+    if ("errors" in r) throw new Error(r.errors.join());
+    const once = upgradeProfile(r.profile, BUILTIN_PROFILES);
+    expect(upgradeProfile(once, BUILTIN_PROFILES)).toBe(once);
+    const newer = { ...r.profile, catalog: PROFILE_CATALOG + 1 };
+    expect(upgradeProfile(newer, BUILTIN_PROFILES)).toBe(newer);
+  });
+
+  it("id déjà pris par un autre élément : le bouton ajouté reçoit un id libre", () => {
+    const json = withoutClassTools(DEFAULT_PROFILE_JSON) as { toolbars: { id: string; groups: { items: unknown[] }[] }[] };
+    json.toolbars.find((b) => b.id === "panneaux")!.groups[0]!.items.push({ id: "class-tools", kind: "action", action: "grid", label: "Grille" });
+    const p = stored([json]).store.get("defaut")!;
+    const added = p.toolbars.find((b) => b.id === "historique")!.groups[0]!.items.find((it) => it.action === "class-tools");
+    expect(added?.id).toBe("class-tools-2");
+  });
+
+  it("marque illisible : avertissement, profil lu comme sans marque", () => {
+    const r = parseProfile(withoutClassTools(DEFAULT_PROFILE_JSON, { catalog: "x" }));
+    if ("errors" in r) throw new Error(r.errors.join());
+    expect(r.profile.catalog).toBeUndefined();
+    expect(r.warnings.join()).toMatch(/catalog/);
+  });
+});
