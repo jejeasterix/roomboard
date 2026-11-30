@@ -44,7 +44,9 @@ const VIOLET_700 = hex("#4F35C4");
 const MAQUETTE = join(ROOT, "docs", "design", "maquettes", "03-profils");
 /** Barre d'annotation de `defaut`, dans l'ordre (apps/web/src/toolbar-profiles.ts, `defaultAnnotationBar`). */
 const ANNOTATION_ORDER = ["annotation-pointer", "ann-sep-1", "ann-pen", "ann-eraser", "ann-arrow", "ann-rect", "ann-text", "ann-sep-2", "ann-undo", "annotation-freeze", "annotation-screen", "ann-sep-3", "depot-annotation", "annotation-send", "annotation-send-new", "ann-sep-4", "ann-desktop-annotation"];
-const KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "interface", "toolbars", "presets", "behavior"];
+/** Clés de l'export de profil. `catalog` (OI76) : version du catalogue à l'écriture ; sans elle, l'import rendrait les
+ *  boutons ajoutés depuis la version 0, même ceux que le profil avait retirés (apps/web/src/profile-upgrade.ts). */
+const KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "catalog", "interface", "toolbars", "presets", "behavior"];
 /** Zones comparées à la maquette 03 : sélecteurs de l'application, puis de la maquette (union des boîtes). */
 const ZONES = {
   entete: { app: [".rb-sheet-head", '[data-edit-section="profile"]'], maquette: [".sheet .head", ".sheet .body > section:nth-of-type(1)"] },
