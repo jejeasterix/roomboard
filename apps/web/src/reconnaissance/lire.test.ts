@@ -68,4 +68,27 @@ describe("lireTexte", () => {
     await expect(lireTexte(new Blob(["x"]), "fra", { onProgress: () => undefined, signal: new AbortController().signal })).rejects.toThrow("boum");
     expect(terminate).toHaveBeenCalledTimes(1);
   });
+
+  it("annuler pendant le chargement : rejette tout de suite AbortError ; le Worker, une fois créé, est terminé", async () => {
+    let creeEnfin!: (w: unknown) => void;
+    creer.mockImplementation(() => new Promise((ok) => { creeEnfin = ok; })); // createWorker ne se règle pas encore
+    const ctl = new AbortController();
+    const p = lireTexte(new Blob(["x"]), "fra", { onProgress: () => undefined, signal: ctl.signal });
+    await vi.waitFor(() => expect(creer).toHaveBeenCalled());
+    ctl.abort();
+    await expect(p).rejects.toMatchObject({ name: "AbortError" });
+    const terminate = vi.fn(async () => undefined);
+    creeEnfin({ recognize: vi.fn(), terminate });
+    await vi.waitFor(() => expect(terminate).toHaveBeenCalledTimes(1));
+  });
+
+  it("échec du Worker sans que createWorker se règle (errorHandler) : la lecture rejette au lieu de rester figée", async () => {
+    creer.mockImplementation(() => new Promise(() => undefined)); // tesseract.js avale ces échecs : seul errorHandler les signale
+    const p = lireTexte(new Blob(["x"]), "fra", { onProgress: () => undefined, signal: new AbortController().signal });
+    await vi.waitFor(() => expect(creer).toHaveBeenCalled());
+    const opts = creer.mock.calls[0]![2] as { errorHandler?: (e: unknown) => void };
+    expect(typeof opts.errorHandler).toBe("function");
+    opts.errorHandler!("langue introuvable");
+    await expect(p).rejects.toThrow("langue introuvable");
+  });
 });
