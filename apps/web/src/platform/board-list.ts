@@ -165,7 +165,7 @@ class Cursor {
     this.num();
     return null;
   }
-  /** OH68 (D26) : corps du suffixe 16, après le code. */
+  /** OH68 (D26) : corps du suffixe 18, après le code. */
   gradient(): Gradient {
     const kind = this.int(1) === 1 ? "radial" : "linear";
     const m = this.mat();
@@ -522,7 +522,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
       rgb(f);
     }
   };
-  /** OH68 (D26) : suffixe 16, écrit après le remplissage (forme) ou les sommets (polygone). */
+  /** OH68 (D26) : suffixe 18, écrit après le remplissage (forme) ou les sommets (polygone). */
   const gradient = (g: Gradient): void => {
     ops.push(BOARD_GRADIENT_OP, g.kind === "radial" ? 1 : 0, ...g.m, g.x0, g.y0, g.r0, g.x1, g.y1, g.r1, g.stops.length);
     for (const s of g.stops) {
