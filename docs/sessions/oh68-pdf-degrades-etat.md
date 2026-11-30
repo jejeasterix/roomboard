@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 1/20 (T2 partielle) tâches terminées
+Avancement : 2/20 tâches terminées
 Étage : 3 (vague 2) — depuis 2026-11-30 06:31
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -35,7 +35,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | id | état | commit vert | preuve rejouée |
 |---|---|---|---|
 | T1 | terminée | 5cee87b4 | fabrique-pdf.test.ts 8 tests verts, 8 PDF |
-| T2 | partielle | 1c3c380f | ssim.test.mjs 8/8 rejoué ; SSIM avant sur 4 PDF sur 9, 5 « import bloqué » |
+| T2 | terminée (T2b) | 5534f6dc | attente-pdf + ssim 14 tests verts rejoués ; SSIM avant sur les 9 PDF |
 | T3 | à faire | — | — |
 | T4 | à faire | — | — |
 | T5 | à faire | — | — |
@@ -55,9 +55,6 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T19 | à faire | — | — |
 | T20 | à faire | — | — |
 
-## Point de reprise (fin du tour 1, 2026-11-30 06:31)
-- Fait : cadrage, plan relu (20 tâches), T1 (corpus : `~/.cache/tmp/oh68-corpus/lo` et `/chrome`, plus `degrades.pdf`), T2 partielle (tableau avant dans `docs/essais/oh68-pdf-degrades.md`, Wasm principal 1 509 717 o, `wasm.sh` après fusion de main : MARGE 54 660 o ; H19 tenue sur les 9 PDF).
-- Bloquant de mesure : `scripts/essais/oh67-pdf-ssim.mjs` ne finit pas sur 5 PDF (lo/forme-motif, lo/image-cercle, lo/logo-detourage, chrome/image-cercle, chrome/logo-detourage). Cause probable non vérifiée : page sans élément extrait → pas de mesure `pdf-pose p<n>` → attente de 600 s. À faire en premier au tour 2 : tâche T2b (diagnostic systematic-debugging, correction du script de mesure seulement, mesure avant complète sur `~/.cache/tmp/oh68-dist-avant`), puis T3.
-- Fait notable : chrome/diapo-fond-degrade SSIM avant 0,0607 (fond dégradé perdu).
-- Agents : planificateur ab70a0a483836c357 ; consignes communes des tâches `~/.cache/tmp/oh68-consignes.md` (hors dépôt, à recréer si absent).
-- Base « avant » : `~/.cache/tmp/oh68-dist-avant` (build de 4f597187) à garder pour T20.
+## Point de reprise
+- Tour 2 commencé 07:28 ; main fusionné (7e8fd6c8). Cause du blocage : 5 PDF image sans texte partaient en « scan » (D18 d'OG99, `pdf-editable.ts:127`) ; script corrigé (`attente-pdf.mjs`) et titre ajouté aux PDF du corpus (décision orchestrateur). Suite : T3.
+- Consignes communes des tâches : `~/.cache/tmp/oh68-consignes.md`. Base avant : `~/.cache/tmp/oh68-dist-avant`.
