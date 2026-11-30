@@ -170,6 +170,23 @@ cas=$((cas + 1))
 mkdir -p "$tmp/polices-vraies" && cp -r "$tmp/propre/." "$tmp/polices-vraies/" && cp -r "$racine/apps/web/public/fonts" "$tmp/polices-vraies/fonts"
 node "$script" "$tmp/polices-vraies" "$tmp/bonne.json" > "$tmp/out" 2>&1 || echec "cas 32 : licences livrées refusées ($(cat "$tmp/out"))"
 cas=$((cas + 1))
+# 33-37. frame-src (oi69, T2) : `https:` admis dans frame-src seulement ; jamais ailleurs ; jamais un joker.
+conf frame-https "\"script-src\": \"$S $W\", \"frame-src\": \"$S https:\""
+node "$script" "$tmp/propre" "$tmp/frame-https.json" > "$tmp/out" 2>&1 || echec "cas 33 : frame-src https: refusé ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+conf img-https "\"script-src\": \"$S $W\", \"img-src\": \"$S https:\""
+refuse 34 "$tmp/propre" "$tmp/img-https.json" "img-src"
+conf script-https "\"script-src\": \"$S $W https:\""
+refuse 35 "$tmp/propre" "$tmp/script-https.json" "script-src"
+conf frame-joker "\"script-src\": \"$S $W\", \"frame-src\": \"$S *\""
+refuse 36 "$tmp/propre" "$tmp/frame-joker.json" "frame-src"
+mkdir -p "$tmp/cadres" && cp -r "$tmp/propre/." "$tmp/cadres/"
+printf 'const a="https://www.youtube-nocookie.com/embed/x"; const b="https://player.vimeo.com/video/1"; const c="https://wordwall.net/";\n' > "$tmp/cadres/assets/cadres.js"
+node "$script" "$tmp/cadres" "$tmp/bonne.json" > "$tmp/out" 2>&1 || echec "cas 37 : hôtes de FRAMED_HOSTS refusés ($(cat "$tmp/out"))"
+cas=$((cas + 1))
+mkdir -p "$tmp/inconnu" && cp -r "$tmp/propre/." "$tmp/inconnu/"
+printf 'const a="https://www.youtube-nocookie.com/embed/x"; const z="https://inconnu.example.org/x";\n' > "$tmp/inconnu/assets/inconnu.js"
+refuse 38 "$tmp/inconnu" "$tmp/bonne.json" "inconnu.example.org"
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 
