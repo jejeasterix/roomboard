@@ -27,7 +27,9 @@ export function hasHole(subs: readonly PdfSubpath[]): boolean {
 
 export function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null, gradient: Gradient | null = null): BoardObject[] {
   const grad = gradient !== null && fill !== null ? { gradient } : {};
-  const color = stroke ?? fill ?? "#000000";
+  // Dégradé sans contour source : le cœur refuse une largeur 0 (`SetStyle`), d'où un contour de largeur minimale à la
+  // couleur du premier arrêt plutôt qu'un liseré de la couleur médiane. Aplat : contour de la couleur du remplissage.
+  const color = stroke ?? (gradient !== null && fill !== null ? gradient.stops[0]?.color ?? fill : fill) ?? "#000000";
   const w = Math.max(width, 0.5) * s;
   const P = sub.points.map((v) => v * s);
   switch (sub.kind) {
