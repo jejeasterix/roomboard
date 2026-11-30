@@ -100,6 +100,16 @@ describe("OH68 T17 : zones de repli (D15b, D15c, D16, D17, D18, D19)", () => {
     const fb = findZones(page({ paths: [fill, line] }), 0, S).zones[0]!.fallback;
     expect(fb).toEqual([expect.objectContaining({ kind: "shape", shape: "rect", fill: "#ff8800", color: "#000000", width: 3 * S })]);
   });
+  it("D19 : images d'une zone (motif LibreOffice en tuiles) → repli = les images d'aujourd'hui, pixels gardés, pas une couleur moyenne", () => {
+    const ims = Array.from({ length: 70 }, (_, k) => image(k, 100 + 10 * (k % 10), 100 + 10 * Math.floor(k / 10), [0]));
+    const r = pdfPageToBoard(page({ images: ims, clipPaths: [rectClip(100, 100, 100, 70)], clips: 1 }), 0);
+    expect(r.zones).toHaveLength(1);
+    const fb = r.zones[0]!.fallback;
+    expect(fb).toHaveLength(70);
+    expect(fb.every((o) => o.kind === "image" && o.path.startsWith("images/p1-"))).toBe(true);
+    const cited = new Set(fb.map((o) => (o.kind === "image" ? o.path : "")));
+    expect([...cited].every((path) => r.pixels.some((px) => px.path === path))).toBe(true);
+  });
   it("masque doux → zone", () => {
     const q = path({ op: 9, subpaths: [rect(100, 100, 50, 50)], fill: "#123456", smask: true });
     expect(findZones(page({ paths: [q] }), 0, S).zones).toHaveLength(1);
