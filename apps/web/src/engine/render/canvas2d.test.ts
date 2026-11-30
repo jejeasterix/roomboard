@@ -1396,6 +1396,51 @@ describe("exportPainterOptions (C14, R7, M34)", () => {
   });
 });
 
+describe("Canvas2DRenderer — élément web en trou (OI69, T12)", () => {
+  const IMG = "ef".repeat(32);
+  const bmp = { tag: "bitmap" } as unknown as CanvasImageSource;
+  const web: ElementView = { id: "w", kind: "image", transform: [1, 0, 0, 1, 5, 6], image: { asset: IMG, w: 200, h: 100 } };
+  const other: ElementView = { id: "o", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: { asset: IMG, w: 50, h: 40 } };
+  class HoleCtx extends FakeCtx {
+    private op = "source-over";
+    get globalCompositeOperation(): string { return this.op; }
+    set globalCompositeOperation(v: string) { this.op = v; this.log.push(`composite ${v}`); }
+  }
+  function sceneOf(els: ElementView[], opts: { webHoles?: { live(id: string): boolean }; forExport?: boolean } = {}) {
+    const scene = new HoleCtx();
+    const src: SceneSource = { element: (id) => els.find((e) => e.id === id) ?? null, outline: () => null };
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { images: { bitmap: () => bmp }, ...opts });
+    r.resize(100, 100, 1);
+    r.drawScene({ id: "p", elementIds: els.map((e) => e.id) }, IDENTITY, new Set());
+    return scene;
+  }
+
+  it("élément web en trou (destination-out sur sa boîte)", () => {
+    const scene = sceneOf([web, other], { webHoles: { live: (id) => id === "w" } });
+    const i = scene.log.indexOf("composite destination-out");
+    expect(i).toBeGreaterThan(-1);
+    expect(scene.rects).toContainEqual([0, 0, 200, 100]);
+    // la boîte du trou est vidée, jamais redessinée ; l'élément au-dessus se dessine normalement
+    expect(scene.images).toEqual([{ img: bmp, x: 0, y: 0, w: 50, h: 40 }]);
+    expect(scene.log.indexOf("composite source-over", i)).toBeGreaterThan(i);
+    expect(scene.log.lastIndexOf("composite destination-out")).toBeLessThan(scene.log.lastIndexOf("drawImage 0,0,50,40"));
+  });
+
+  it("sans WebHoles : rendu inchangé", () => {
+    const sans = sceneOf([web, other]);
+    const mort = sceneOf([web, other], { webHoles: { live: () => false } });
+    expect(sans.log.some((l) => l.startsWith("composite"))).toBe(false);
+    expect(sans.images).toHaveLength(2);
+    expect(mort.log).toEqual(sans.log);
+  });
+
+  it("rendu d'export : la carte reste dessinée, aucun trou", () => {
+    const scene = sceneOf([web], { webHoles: { live: () => true }, forExport: true });
+    expect(scene.log.some((l) => l.startsWith("composite"))).toBe(false);
+    expect(scene.images).toHaveLength(1);
+  });
+});
+
 describe("Canvas2DRenderer — objet 3D (C15, X25)", () => {
   const GLB = "cc".repeat(32);
   const SNAP = "dd".repeat(32);
