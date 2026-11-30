@@ -398,7 +398,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud, cellMenu),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);
@@ -792,6 +792,8 @@ async function buildBoardSession(
     // personnalisation-1b : aspect de la page montrée (couleur|grille|fond), lu par l'essai des fonds.
     stage.dataset["look"] = lookTag(doc.page(s.page));
     stage.dataset["selection"] = tags.selection;
+    // OH47 (#20) : centre de rotation posé sur la page montrée, « x,y » arrondis à l'unité ; vide sans centre.
+    stage.dataset["center"] = s.center ? `${Math.round(s.center.x)},${Math.round(s.center.y)}` : "";
     stage.dataset["bounds"] = tags.bounds;
     stage.dataset["tool"] = tags.tool;
     stage.dataset["table"] = tags.table;
