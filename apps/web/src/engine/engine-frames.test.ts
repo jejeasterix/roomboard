@@ -24,6 +24,11 @@ class Frames implements FrameLoopDeps {
   now(): number {
     return 0;
   }
+  flush(): void {
+    const q = [...this.queue.entries()];
+    this.queue.clear();
+    for (const [, cb] of q) cb(0);
+  }
 }
 const renderer: Renderer = {
   drawScene() {},
@@ -338,5 +343,45 @@ describe("OI68 moteur : copie d'un cadre vide et ordre au clavier (T7)", () => {
     select([a]);
     expect(engine.key(key("ArrowDown", { ctrlKey: true, shiftKey: true }))).toBe(true);
     expect(doc.elementIds(page)).toEqual([a, b, r]);
+  });
+});
+
+describe("OI68 moteur : présentation des cadres (T10)", () => {
+  function capture() {
+    const drawn: Array<Parameters<Renderer["drawScene"]>[3]> = [];
+    const rec = { ...renderer, drawScene: (_p: unknown, _c: unknown, _h: unknown, o: Parameters<Renderer["drawScene"]>[3]) => void drawn.push(o) } as unknown as Renderer;
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const engine = createEngine({ doc, renderer: rec, frames, tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: () => fakeSelect() }, frameTemplate: () => frameTemplateFor(fakeCore) });
+    engine.resize(1280, 720, 1);
+    return { engine, drawn, tick: () => frames.flush() };
+  }
+  it("OI68 presentFrame(true, id) : overlay framesHidden et frameMask = rect ; false : retiré", () => {
+    const { engine, drawn } = capture();
+    const id = engine.placeA4("portrait")!;
+    const rect = engine.slideFrames().find((f) => f.id === id)!.rect;
+    engine.presentFrame(true, id);
+    const last = drawn[drawn.length - 1];
+    expect(last?.framesHidden).toBe(true);
+    expect(last?.frameMask).toEqual(rect);
+    engine.presentFrame(false, null);
+    const after = drawn[drawn.length - 1];
+    expect(after?.framesHidden).toBeUndefined();
+    expect(after?.frameMask ?? null).toBeNull();
+  });
+  it("OI68 slideFrames() : cadres de la page montrée dans l'ordre ; fitBounds(rect) ajuste la caméra", () => {
+    const { engine } = capture();
+    engine.placeA4("portrait");
+    engine.placeA4("landscape");
+    expect(engine.slideFrames().map((f) => f.label)).toEqual(["Diapo 1", "Diapo 2"]);
+    const r = engine.slideFrames()[1]!.rect;
+    engine.fitBounds(r);
+    const c = engine.state().camera;
+    const w = (r.x1 - r.x0) * c.zoom;
+    const h = (r.y1 - r.y0) * c.zoom;
+    expect(Math.max(w / 1280, h / 720)).toBeGreaterThan(0.5);
+    expect(w).toBeLessThanOrEqual(1280);
+    expect(h).toBeLessThanOrEqual(720);
+    expect(c.tx + r.x0 * c.zoom).toBeCloseTo(1280 - (c.tx + r.x1 * c.zoom), 3);
   });
 });

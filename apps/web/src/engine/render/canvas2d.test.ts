@@ -11,7 +11,7 @@ import { arrowWings } from "../../core/shapes";
 import { catmullRom } from "../../core/shapes";
 import { IDENTITY, type Camera } from "../camera";
 import { PAGE_BACKGROUND, SURROUND_COLOR, visibleGridRect } from "../page";
-import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL, FRAME_EDGE, FRAME_PICKED, FRAME_NAME_COLOR, FRAME_CLASH, FRAME_NAME_FONT } from "./canvas2d";
+import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL, FRAME_EDGE, FRAME_PICKED, FRAME_NAME_COLOR, FRAME_CLASH, FRAME_NAME_FONT, FRAME_MASK } from "./canvas2d";
 import { decodeGradient } from "../../core/gradient";
 import { cellTextFrame } from "../table-geom";
 import { layoutRich, offsetAt, type RichLine } from "../text-layout";
@@ -2453,6 +2453,14 @@ describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
     }
   });
 
+  it("OI68 présentation : ni bord ni nom, masque FRAME_MASK hors du cadre montré (jamais à l'export)", () => {
+    const scene = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true, frameMask: { x0: 0, y0: 0, x1: 100, y1: 100 } } });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.find((t) => t.text === "Diapo 1")).toBeUndefined();
+    expect(scene.log.some((l) => l.includes(FRAME_MASK))).toBe(true);
+    const plain = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true } });
+    expect(plain.log.some((l) => l.includes(FRAME_MASK))).toBe(false);
+  });
   it("OI68 nom propre du cadre et coupe par « … » à la largeur du cadre à l'écran", () => {
     const scene = draw({ zoom: 0.25, list: [frameView("f", 0, "Une très longue diapositive")] });
     const t = scene.texts.find((x) => x.text.endsWith("…"));
