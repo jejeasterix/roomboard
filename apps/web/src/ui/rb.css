@@ -326,6 +326,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-trace-actions button:not(:disabled):hover { background: var(--rf-gray-50); }
 .rb-trace-actions button:disabled { color: var(--rf-text-muted-aa); cursor: default; }
 .rb-trace-actions button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-trace-bubble { position: absolute; overflow: visible; pointer-events: none; }
 .rb-trace-label { position: absolute; padding: 4px 10px; background: var(--rf-navy-500); color: var(--rf-white); font-size: 14px; font-weight: 500; line-height: 20px; border-radius: var(--rf-radius-md); white-space: nowrap; box-shadow: var(--rf-shadow-card); pointer-events: none; }
 
 /* Menu des profils et éditeur (C1, P20, P22) : cibles d'au moins --rb-btn-m, libellés en clair, éléments inconnus grisés. */

@@ -140,3 +140,12 @@ describe("OG33 lot 2b : poignée de rotation", () => {
     expect(isEmptyOverlay({ ...EMPTY_OVERLAY, axis })).toBe(false);
   });
 });
+
+describe("OH47 calque : centre de rotation", () => {
+  it("OH47 calque : center fusionné, dans la clé, non vide", () => {
+    const c = { x: 1, y: 2, active: false };
+    expect(mergeOverlays([{ ...EMPTY_OVERLAY, center: c }, { ...EMPTY_OVERLAY, frame: { x0: 0, y0: 0, x1: 1, y1: 1 } }]).center).toEqual(c);
+    expect(isEmptyOverlay({ ...EMPTY_OVERLAY, center: c })).toBe(false);
+    expect(overlayKey({ ...EMPTY_OVERLAY, center: c })).not.toBe(overlayKey(EMPTY_OVERLAY));
+  });
+});
