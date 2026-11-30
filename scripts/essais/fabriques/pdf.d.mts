@@ -93,3 +93,14 @@ export const PARAGRAPHES: {
 };
 /** Une page 612 × 792 : le paragraphe de `PARAGRAPHES`, trois lignes étirées par `Tw`, la dernière naturelle. */
 export function pdfParagraphes(lib: PdfDrawLib & { setWordSpacing(w: number): unknown }, lines?: readonly string[]): Promise<Uint8Array>;
+/** OH68 (D29) : géométrie des quatre pages de `pdfDegrades` (points PDF, repère bas-gauche). */
+export const DEGRADES: {
+  readonly w: number;
+  readonly h: number;
+  readonly rect: readonly [number, number, number, number];
+  readonly disc: { readonly cx: number; readonly cy: number; readonly r: number };
+  readonly photo: readonly [number, number, number, number];
+  readonly logo: readonly [number, number, number, number];
+};
+/** Quatre pages : motif de dégradé axial et `sh` radial, motif pavé, image sous un cercle, image sous deux carrés pair-impair. */
+export function pdfDegrades(lib: unknown, png: Uint8Array): Promise<Uint8Array>;

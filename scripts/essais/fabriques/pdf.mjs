@@ -369,3 +369,45 @@ export async function pdfParagraphes(lib, lines = PARAGRAPHES.lines) {
   });
   return d.save();
 }
+
+/** OH68 (T1, D29) : géométrie des quatre pages de `pdfDegrades`, en points PDF (repère bas-gauche). */
+export const DEGRADES = Object.freeze({ w: 612, h: 792, rect: [72, 500, 300, 150], disc: { cx: 420, cy: 250, r: 90 }, photo: [100, 300, 200, 200], logo: [320, 300, 200, 200] });
+
+/** Quatre pages : p1 motif de dégradé axial + `sh` radial sous un cercle + texte ; p2 motif pavé ; p3 image sous un
+ *  détourage en cercle ; p4 image sous un détourage pair-impair à deux carrés. `lib` = pdf-lib, `png` = octets PNG. */
+export async function pdfDegrades(lib, png) {
+  const { PDFDocument, PDFName, PDFOperator, PDFNumber, StandardFonts } = lib;
+  const d = await PDFDocument.create();
+  const font = await d.embedFont(StandardFonts.Helvetica);
+  const img = await d.embedPng(png);
+  const op = (name, ...args) => PDFOperator.of(name, args.map((a) => (typeof a === "number" ? PDFNumber.of(a) : a)));
+  const fn = (c0, c1) => d.context.obj({ FunctionType: 2, Domain: [0, 1], C0: c0, C1: c1, N: 1 });
+  const res = (page, kind, entries) => page.node.Resources().set(PDFName.of(kind), d.context.obj(entries));
+  const K = 0.5523;
+  const circle = (cx, cy, r) => [op("m", cx + r, cy), op("c", cx + r, cy + K * r, cx + K * r, cy + r, cx, cy + r), op("c", cx - K * r, cy + r, cx - r, cy + K * r, cx - r, cy),
+    op("c", cx - r, cy - K * r, cx - K * r, cy - r, cx, cy - r), op("c", cx + K * r, cy - r, cx + r, cy - K * r, cx + r, cy), op("h")];
+  const [x, y, w, h] = DEGRADES.rect;
+  const p1 = d.addPage([DEGRADES.w, DEGRADES.h]);
+  const axial = d.context.register(d.context.obj({ ShadingType: 2, ColorSpace: "DeviceRGB", Coords: [x, 0, x + w, 0], Function: fn([1, 0, 0], [0, 0, 1]), Extend: [true, true] }));
+  res(p1, "Pattern", { P1: d.context.register(d.context.obj({ Type: "Pattern", PatternType: 2, Shading: axial })) });
+  const { cx, cy, r } = DEGRADES.disc;
+  res(p1, "Shading", { Sh2: d.context.register(d.context.obj({ ShadingType: 3, ColorSpace: "DeviceRGB", Coords: [cx, cy, 0, cx, cy, r], Function: fn([1, 1, 1], [0, 0.5, 0]), Extend: [true, true] })) });
+  p1.pushOperators(op("q"), op("cs", PDFName.of("Pattern")), op("scn", PDFName.of("P1")), op("re", x, y, w, h), op("f"), op("Q"),
+    op("q"), ...circle(cx, cy, r), op("W"), op("n"), op("sh", PDFName.of("Sh2")), op("Q"));
+  p1.drawText("Dégradés", { x: 72, y: 720, size: 36, font });
+  const p2 = d.addPage([DEGRADES.w, DEGRADES.h]);
+  const cell = d.context.flateStream("1 0.533 0 rg 0 0 10 10 re f", { Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 20, 20], XStep: 20, YStep: 20, Resources: {} });
+  res(p2, "Pattern", { T1: d.context.register(cell) });
+  p2.pushOperators(op("q"), op("cs", PDFName.of("Pattern")), op("scn", PDFName.of("T1")), op("re", x, y, w, h), op("f"), op("Q"));
+  const p3 = d.addPage([DEGRADES.w, DEGRADES.h]);
+  const [px, py, pw, ph] = DEGRADES.photo;
+  p3.pushOperators(op("q"), ...circle(px + pw / 2, py + ph / 2, pw / 2), op("W"), op("n"));
+  p3.drawImage(img, { x: px, y: py, width: pw, height: ph });
+  p3.pushOperators(op("Q"));
+  const p4 = d.addPage([DEGRADES.w, DEGRADES.h]);
+  const [lx, ly, lw, lh] = DEGRADES.logo;
+  p4.pushOperators(op("q"), op("re", lx, ly, lw, lh), op("re", lx + 60, ly + 60, 80, 80), op("W*"), op("n"));
+  p4.drawImage(img, { x: lx, y: ly, width: lw, height: lh });
+  p4.pushOperators(op("Q"));
+  return d.save();
+}
