@@ -94,7 +94,7 @@ describe("HelpPanel", () => {
   it("fusions OH14 × OH15 × OH46 × OH13 : les quatre lots dans la même Aide, une ligne par geste, ids distincts dans toute l'Aide", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     const ids = [...container.querySelectorAll("[data-gesture-id]")].map((r) => r.getAttribute("data-gesture-id"));
-    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + SIDE_BAR_GESTURES.length);
+    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + SIDE_BAR_GESTURES.length + WEB_GESTURES.length);
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {

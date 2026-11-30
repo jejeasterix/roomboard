@@ -295,3 +295,21 @@ export const SIDE_BAR_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "side-width-drag", label: "Régler la largeur de la barre des pages", touch: "Glisser la poignée, sur le bord de la barre", keys: "Tab jusqu'à la poignée, puis ← → (Maj : grand pas)" },
   { id: "side-width-reset", label: "Remettre la largeur d'origine", touch: "Double appui, ou double clic, sur la poignée", keys: "Début" },
 ]);
+
+/** OI69 (DA-10) : gestes des pages web et des blocs de code, doigt puis clavier ; même forme que `GRID_GESTURES`.
+ *  Hors de `SHORTCUTS` : ces touches n'agissent que dans la feuille, l'éditeur ou la bande du cadre. */
+export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "web-paste", label: "Poser une adresse ou un code d'intégration", touch: "Outils de classe : « Page web », coller ou taper l'adresse ou le code, puis « Poser »", keys: "Ctrl+V sur le tableau ; dans la feuille, Entrée pose, Échap annule" },
+  { id: "web-code-new", label: "Poser un bloc de code", touch: "Outils de classe : « Bloc de code », écrire, puis « Poser »", keys: "Ctrl+Entrée pose ou enregistre, Échap annule" },
+  { id: "web-select", label: "Choisir la page ou le bloc", touch: "Toucher le titre de la bande", keys: "Tab jusqu'au titre de la bande, puis Entrée" },
+  { id: "web-move", label: "Déplacer", touch: "Glisser la poignée de la bande", keys: "Flèches, une fois la page ou le bloc choisi" },
+  { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },
+  { id: "web-edit", label: "Modifier le bloc", touch: "Double toucher sur la bande, ou « Modifier » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier », Entrée" },
+  { id: "web-editor", label: "Écrire dans l'éditeur", touch: "Toucher une zone du bloc", keys: "Tab passe d'une zone à l'autre, Ctrl+Entrée enregistre, Échap ferme" },
+  { id: "web-open", label: "Ouvrir dans le navigateur", touch: "« Ouvrir dans le navigateur » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-use", label: "Utiliser la page ou le bloc", touch: "« Utiliser la page » ou « Utiliser le bloc » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-back", label: "Revenir au tableau", touch: "Toucher hors du cadre, ou « Revenir au tableau »", keys: "Maj+Tab jusqu'à la bande, puis Échap" },
+  { id: "web-stop", label: "Arrêter, relancer", touch: "« Arrêter » puis « Relancer » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-scripts", label: "Bloc reçu d'ailleurs", touch: "« Activer les scripts de ce bloc », puis « Oui, activer les scripts »", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-card", label: "Si la page reste vide", touch: "« Afficher la carte » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+]);
