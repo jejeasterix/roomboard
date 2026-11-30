@@ -241,6 +241,24 @@ describe("OI68 frames.ts", () => {
     expect(wrapped.elementIds(page)).toEqual(doc.elementIds(page));
   });
 
+  it("OI68 frameAwareDoc au doigt : un élément touché dans la bande du bord intérieure l'emporte ; bande du nom et bord vide : le cadre", () => {
+    const { doc, page } = fresh();
+    const f = frame(doc, page, box(0, 0, 800, 600));
+    const shape = (s: string, b: Bounds): string => {
+      const cmd = { type: "AddShape", page, shape: s, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, style: { color: "#000000", width: 2 } };
+      const id = doc.apply(cmd as unknown as Command).ids[0];
+      if (id === undefined) throw new Error("forme non créée");
+      return id;
+    };
+    const circle = shape("ellipse", box(5, 5, 35, 35));
+    const across = shape("rect", box(300, -30, 360, 30)); // à cheval sur le bord haut, sous la bande du nom
+    const wrapped = frameAwareDoc(doc, () => ({ zoom: 1, touch: true }));
+    expect(wrapped.hitTest(page, 20, 20, 1)).toBe(circle); // bande du bord (24 px), cœur touché : l'élément
+    expect(wrapped.hitTest(page, 10, 300, 1)).toBe(f); // bande du bord, rien dessous : le cadre
+    expect(wrapped.hitTest(page, 330, -10, 1)).toBe(f); // bande du nom, au-dessus du bord : toujours le cadre
+    expect(wrapped.hitTest(page, 330, 10, 1)).toBe(across); // bande du bord intérieure : l'élément
+  });
+
   it("OI68 a4Size : page par défaut = 210 × 1920/297 et 297 × 1920/297", () => {
     const [pw, ph] = a4Size(null, "portrait");
     expect(pw).toBeCloseTo((210 * 1920) / 297, 9);
