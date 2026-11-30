@@ -75,8 +75,8 @@ export function createFrameTool(ctx: ToolContext): FrameTool {
     key(e) {
       if (!enterAction({ ...e, shiftKey: false })) return false;
       if (e.repeat === true) return true;
-      const id = ctx.placeA4?.(e.shiftKey ? "landscape" : "portrait");
-      if (id !== null && id !== undefined) ctx.labelDone?.(id);
+      // L'outil reste choisi, comme après un cadre dessiné : le moteur choisit le cadre posé (essai navigateur).
+      ctx.placeA4?.(e.shiftKey ? "landscape" : "portrait");
       return true;
     },
   };

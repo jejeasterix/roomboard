@@ -45,7 +45,7 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_OVERLAP_MESSAGE, frameMembers, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_OVERLAP_MESSAGE, frameMembers, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -2675,7 +2675,8 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
     },
     placeA4(o) {
-      const [w, h] = a4Size(doc.page(pageId), o);
+      // Essai navigateur : le A4 tient dans la vue (`a4FitSize`) ; vue encore inconnue : taille réelle sur la page.
+      const [w, h] = viewW > 0 && viewH > 0 ? a4FitSize(o, viewW / camera.zoom, viewH / camera.zoom) : a4Size(doc.page(pageId), o);
       const c = ctx.viewCenter?.() ?? [0, 0];
       const rect = placeRect(w, h, c, slideFrames(doc, pageId));
       const id = ctx.addFrame?.(o, rect) ?? null;

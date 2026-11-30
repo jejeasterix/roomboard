@@ -207,6 +207,18 @@ export function a4Size(page: PageView | null, o: A4Orientation): readonly [numbe
   return o === "portrait" ? [w, h] : [h, w];
 }
 
+/** Part de la vue que prend un Cadre A4 posé, sur l'axe qui limite (essai navigateur : un A4 à taille réelle sortait de
+ *  la vue, son nom avec). */
+export const A4_VIEW_SHARE = 0.8;
+
+/** Taille monde d'un A4 qui tient dans une vue de `vw` × `vh` (monde) : `A4_VIEW_SHARE` de la vue sur l'axe qui limite,
+ *  proportions A4 exactes. Seule la transformation du cadre change : sa taille propre reste 210 × 297 (`a4Of`, export). */
+export function a4FitSize(o: A4Orientation, vw: number, vh: number): readonly [number, number] {
+  const [a, b] = o === "portrait" ? A4_MM : [A4_MM[1], A4_MM[0]];
+  const k = A4_VIEW_SHARE * Math.min(vw / a, vh / b);
+  return [a * k, b * k];
+}
+
 /** D19 : boîte centrée sur `center` ; si elle chevauche un cadre, à droite du plus à droite, à hauteur du dernier cadre. */
 export function placeRect(w: number, h: number, center: readonly [number, number], frames: readonly SlideFrame[]): Bounds {
   const [cx, cy] = center;

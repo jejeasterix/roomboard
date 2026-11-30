@@ -292,7 +292,8 @@ describe("OI68 moteur : mettre dans un cadre, retirer, renommer (T7)", () => {
   it("OI68 wrapInFrame refusé s'il ferait chevaucher un cadre : avis, rien d'écrit", () => {
     const { doc, engine, page, select } = setupSel();
     const a = engine.placeA4("portrait")!;
-    const r = shape(engine, page, engine.state().frames![0]!.rect.x1 + 5);
+    const fr = engine.state().frames![0]!.rect;
+    const r = shape(engine, page, fr.x1 + 5, (fr.y0 + fr.y1) / 2);
     select([r]);
     const v = doc.version();
     expect(engine.wrapInFrame()).toBeNull();

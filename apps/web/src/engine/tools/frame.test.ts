@@ -78,11 +78,11 @@ describe("OI68 outil Cadre", () => {
     expect(s.added).toHaveLength(0);
     expect(s.notices).toEqual([FRAME_OVERLAP_MESSAGE]);
   });
-  it("OI68 Entrée : placeA4(portrait) puis labelDone(id)", () => {
+  it("OI68 Entrée : placeA4(portrait), sans labelDone (l'outil Cadre reste choisi, décision de l'essai navigateur)", () => {
     const s = setup();
     expect(s.tool.key(key("Enter"))).toBe(true);
     expect(s.a4).toEqual(["portrait"]);
-    expect(s.done).toEqual(["f2"]);
+    expect(s.done).toEqual([]);
   });
   it("OI68 Maj+Entrée : paysage ; Ctrl+Entrée non prise ; répétition prise sans effet", () => {
     const s = setup();
