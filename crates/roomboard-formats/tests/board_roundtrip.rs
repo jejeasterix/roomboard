@@ -28,6 +28,7 @@ fn w1_pages() -> Vec<Page> {
                     color: [255, 0, 0],
                     width: 4.0,
                     fill: Some([0, 0, 255]),
+                    gradient: None,
                 },
                 Item::Stroke {
                     m: IDENTITY,
@@ -79,6 +80,7 @@ fn w1_pages() -> Vec<Page> {
                         color: black,
                         width: 2.0,
                         fill: None,
+                        gradient: None,
                     },
                     Item::Shape {
                         kind: ShapeKind::Arrow,
@@ -90,6 +92,7 @@ fn w1_pages() -> Vec<Page> {
                         color: black,
                         width: 2.0,
                         fill: None,
+                        gradient: None,
                     },
                 ]),
             ],
@@ -142,6 +145,7 @@ fn w2_pages() -> Vec<Page> {
                     color: [0, 0, 255],
                     width: 2.0,
                     fill: None,
+                    gradient: None,
                 },
                 text(100.0, "Titre", Align::Center),
                 text(200.0, "Droite", Align::Right),
@@ -165,6 +169,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
             color,
             width,
             fill,
+            gradient,
         } if tr(&m) => {
             let kind = if ubz && kind == ShapeKind::Arrow {
                 ShapeKind::Line
@@ -181,6 +186,7 @@ fn canon(it: &Item, ubz: bool) -> Item {
                 color,
                 width,
                 fill,
+                gradient,
             }
         }
         Item::Stroke {
