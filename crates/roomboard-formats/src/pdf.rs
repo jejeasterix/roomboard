@@ -10,8 +10,8 @@ use krilla::image::Image;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::{
-    Fill, FillRule, LineCap, LineJoin, LinearGradient, Paint, RadialGradient, SpreadMethod, Stop, Stroke,
-    StrokeDash,
+    Fill, FillRule, LineCap, LineJoin, LinearGradient, Paint, RadialGradient, SpreadMethod, Stop,
+    Stroke, StrokeDash,
 };
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
@@ -471,7 +471,8 @@ fn draw(
                 let stops: Vec<Stop> = stops
                     .iter()
                     .map(|(o, c)| Stop {
-                        offset: NormalizedF32::new(o.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ZERO),
+                        offset: NormalizedF32::new(o.clamp(0.0, 1.0))
+                            .unwrap_or(NormalizedF32::ZERO),
                         color: rgb::Color::new(c.r, c.g, c.b).into(),
                         opacity: opacity(c.a),
                     })
@@ -957,8 +958,14 @@ mod tests {
         assert!(is_pdf(&pdf));
         // Flux réel de krilla (vérifié) : `q 2 0 0 -2 0 100 cm /Pattern cs /p0 scn 0 0 m 10 0 l 10 10 l …` et motif
         // `/Matrix[2 0 0 -2 0 100]` : chemin et dégradé sous la même matrice composée au retournement de la page.
-        assert!(has(&pdf, "2 0 0 -2 0 100 cm"), "matrice du dégradé non poussée");
-        assert!(has(&pdf, "/Matrix[2 0 0 -2 0 100]"), "dégradé hors de la matrice du chemin");
+        assert!(
+            has(&pdf, "2 0 0 -2 0 100 cm"),
+            "matrice du dégradé non poussée"
+        );
+        assert!(
+            has(&pdf, "/Matrix[2 0 0 -2 0 100]"),
+            "dégradé hors de la matrice du chemin"
+        );
         assert!(
             has(&pdf, "10 10 l") && !has(&pdf, "20 20 l") && !has(&pdf, "20 80 l"),
             "chemin du dégradé transformé à l'avance"
