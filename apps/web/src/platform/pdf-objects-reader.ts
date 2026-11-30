@@ -11,6 +11,7 @@ import { PDF_MAX_PAGES } from "../core/api";
 import { encodeBoardList } from "./board-list";
 import { runStream, type WorkerLike } from "./one-shot-worker";
 import { encodeBoardImages, pdfPageToBoard, type PdfBoardImage, type PdfFontSeen } from "./pdf-board";
+import type { PdfZone } from "./pdf-zones";
 import { messageOf } from "./messages";
 import { pdfjsBinding, type PdfjsModule } from "./pdf-load";
 import { extractPdfPage, type PdfjsObjectsPage, type PdfjsOps } from "./pdf-objects";
@@ -50,6 +51,8 @@ export interface PdfPagePart {
   readonly fonts: readonly PdfFontSeen[];
   readonly visibleChars: number;
   readonly ms: number;
+  /** OH68 (T17) : demandes de rendu des zones de la page ; absent : aucune (les parts d'avant gardent leur forme). */
+  readonly zones?: readonly PdfZone[];
 }
 export type PdfObjectsResult = { readonly kind: "scan"; readonly total: number } | { readonly kind: "pages"; readonly total: number; readonly pages: readonly PdfPagePart[] };
 export type PdfObjectsMessage =
@@ -138,9 +141,9 @@ export async function pdfObjectsJob(pdfjs: PdfjsObjectsModule, job: PdfObjectsJo
         .then((r) => {
           if ("failure" in r) return r.failure;
           const data = encodeBoardList([board.page]);
-          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: r.images, fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(r.ms) };
+          const part: PdfPagePart = { index: n - 1, ops: data.ops, texts: data.texts, images: [...r.images, ...board.svgs], fonts: board.fonts, visibleChars: board.visibleChars, ms: Math.round(r.ms), ...(board.zones.length > 0 ? { zones: board.zones } : {}) };
           // Un tampon cité deux fois dans `transfer` fait échouer `postMessage` (DataCloneError) : chacun une fois.
-          const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...r.images.map((im) => im.bytes.buffer as ArrayBuffer)]);
+          const transfer = new Set<ArrayBuffer>([data.ops.buffer as ArrayBuffer, ...r.images.map((im) => im.bytes.buffer as ArrayBuffer), ...board.svgs.map((im) => im.bytes.buffer as ArrayBuffer)]);
           emit({ kind: "page", part }, [...transfer]);
           page.cleanup?.();
           return null;
@@ -171,7 +174,8 @@ function partOf(v: unknown): PdfPagePart | null {
     Array.isArray(images) &&
     images.every((im) => typeof (im as PdfBoardImage | null)?.path === "string" && (im as PdfBoardImage).bytes instanceof Uint8Array) &&
     Array.isArray(fonts) &&
-    fonts.every((f) => typeof (f as PdfFontSeen | null)?.family === "string");
+    fonts.every((f) => typeof (f as PdfFontSeen | null)?.family === "string") &&
+    (p.zones === undefined || (Array.isArray(p.zones) && p.zones.every((z) => z !== null && typeof z === "object" && typeof (z as PdfZone).path === "string")));
   return ok ? (p as unknown as PdfPagePart) : null;
 }
 

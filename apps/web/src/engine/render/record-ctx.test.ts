@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeCore } from "../../core/fake-core";
-import { Canvas2DRenderer } from "./canvas2d";
+import { Canvas2DRenderer, paintGradient } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
 import { OP, RecordingContext2D, RecordingPath } from "./record-ctx";
 
@@ -230,5 +230,78 @@ describe("OG91 (D14) export du texte justifié", () => {
     const spy = vi.spyOn(r, "fillText");
     new Canvas2DRenderer(asCtx(new FakeCtx()), null, doc).paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 1);
     expect(spy.mock.calls.map(([t, x, y]) => [t, x, y])).toEqual([["aa", 0, 0], [" ", 20, 0], ["bb", 32.5, 0], [" ", 52.5, 0], ["cc", 65, 0], ["dd ee", 0, 40]]);
+  });
+});
+
+/** Flux témoin G2 (OH68 T7), joué aussi par `pdf.rs` : page 100 × 100, linéaire (0, 0) → (100, 0) rouge → bleu. */
+const G2 = [1, 100, 100, 9, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 100, 0, 0, 2, 0, 255, 0, 0, 1, 1, 0, 0, 255, 1, 0, 5, 0, 0, 0, 1, 100, 0, 1, 100, 100, 1, 0, 100, 3];
+
+describe("OH68 (D24) dégradé à l'export PDF", () => {
+  // Patron écarté : `OP.fill` à la couleur du milieu (l'export perdrait le dégradé) ; ici le flux porte le code 9.
+  it("G2 : rect 100 × 100 rempli d'un linéaire rouge → bleu = flux témoin G2", () => {
+    const r = rec();
+    r.page(100, 100);
+    const g = ctx(r).createLinearGradient(0, 0, 100, 0);
+    g.addColorStop(0, "#ff0000");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).fillStyle = g;
+    r.fillRect(0, 0, 100, 100);
+    expect(Array.from(r.encode().ops)).toEqual(G2);
+    expect(r.encode().drawn).toEqual([1]);
+  });
+
+  it("G2 : globalAlpha 0,5 multiplie l'alpha des arrêts ; fillStyle couleur ensuite : retour à OP.fill", () => {
+    const r = rec();
+    r.page(10, 10);
+    r.globalAlpha = 0.5;
+    const g = ctx(r).createRadialGradient(5, 5, 0, 5, 5, 5);
+    g.addColorStop(0, "rgba(255, 0, 0, 0.5)");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).fillStyle = g;
+    r.fillRect(0, 0, 10, 10);
+    r.fillStyle = "#ff0000";
+    r.fillRect(0, 0, 1, 1);
+    const ops = Array.from(r.encode().ops).slice(3);
+    expect(ops.slice(0, 26)).toEqual([OP.gradient, ...ID, 1, 5, 5, 0, 5, 5, 5, 2, 0, 255, 0, 0, 0.25, 1, 0, 0, 255, 0.5, 0]);
+    expect(ops.slice(26, 40)).toEqual([5, 0, 0, 0, 1, 10, 0, 1, 10, 10, 1, 0, 10, 3]);
+    expect(ops.slice(40, 51)).toEqual([OP.fill, ...ID, 255, 0, 0, 0.5]);
+    expect(r.encode().drawn).toEqual([2]);
+  });
+
+  it("G2 : paintGradient enregistré (découpe, repère cadre × m) : mêmes arrêts et même géométrie que le canvas, état rendu au restore", () => {
+    const r = rec();
+    r.page(200, 100);
+    r.fillStyle = "#00ff00";
+    r.beginPath();
+    r.rect(10, 20, 100, 50);
+    const g: Parameters<typeof paintGradient>[1] = {
+      kind: "linear",
+      m: [1, 0, 0, 1, 0, 0],
+      x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0,
+      stops: [{ offset: 0, color: "#ff0000" }, { offset: 0.25, color: "rgba(0, 128, 0, 0.5)" }, { offset: 1, color: "#0000ff" }],
+    };
+    expect(paintGradient(ctx(r), g, [100, 0, 0, 50, 10, 20])).toBe(true);
+    r.fill();
+    const rect = [5, 0, 10, 20, 1, 110, 20, 1, 110, 70, 1, 10, 70, 3];
+    expect(Array.from(r.encode().ops).slice(3)).toEqual([
+      OP.save,
+      OP.clip, ...ID, 0, ...rect,
+      OP.gradient, 100, 0, 0, 50, 10, 20, 0, 0, 0, 0, 1, 0, 0, 3, 0, 255, 0, 0, 1, 0.25, 0, 128, 0, 0.5, 1, 0, 0, 255, 1, 0,
+      5, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 3,
+      OP.restore,
+      OP.fill, ...ID, 0, 255, 0, 1, 0, ...rect,
+    ]);
+  });
+});
+
+describe("OH68 : dégradé au trait (limite : couleur du premier arrêt)", () => {
+  it("strokeStyle = dégradé : le trait prend la couleur du premier arrêt, sans lever", () => {
+    const r = rec();
+    r.page(10, 10);
+    const g = ctx(r).createLinearGradient(0, 0, 10, 0);
+    g.addColorStop(0, "#ff0000");
+    g.addColorStop(1, "#0000ff");
+    ctx(r).strokeStyle = g as never;
+    expect(r.strokeStyle).toBe("rgba(255, 0, 0, 1)");
   });
 });

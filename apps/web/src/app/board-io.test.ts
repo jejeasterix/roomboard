@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
+import { unzlibSync } from "fflate";
+import { encodeBoardImages, pdfPageToBoard } from "../platform/pdf-board";
+import type { PdfImage, PdfPageObjects } from "../platform/pdf-objects";
+import type { Gradient, Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
+import { colorAt, decodeGradient } from "../core/gradient";
 import { applyMatrix } from "../core/shapes";
 import { pageFrame } from "../engine/page";
 import { BOARD_OBJECTS_MESSAGE } from "../platform/board-reader";
@@ -797,6 +801,75 @@ describe("board-io : OG91 (texte du flux)", () => {
   });
 });
 
+describe("OH68 pose du dégradé (D27)", () => {
+  const grad = (n = 2): Gradient => ({
+    kind: "linear", m: [100, 0, 0, 50, 10, 20], x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0,
+    stops: Array.from({ length: n }, (_, i) => ({ offset: i / (n - 1), color: i % 2 === 0 ? "#ff0000" : "#0000ff" })),
+  });
+  const rect = (gradient: Gradient): BoardObject => ({ kind: "shape", shape: "rect", m: ID, x0: 10, y0: 20, x1: 110, y1: 70, color: "#000000", width: 1, fill: "#00ff00", gradient });
+
+  it("OH68 pose : rect à dégradé : SetStyle posé, vue gradient au carré unité, fill = couleur à 0,5", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([rect(grad())]), new Map(), deps());
+    const v = viewsOf(r.doc)[0] as ShapeElement;
+    expect(r.warnings).toEqual([]);
+    const g = decodeGradient(v.shape.gradient);
+    expect(g).not.toBeNull();
+    expect(g!.m.map((x) => Math.round(x * 1e6) / 1e6)).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(v.shape.fill).toBe(colorAt(grad(), 0.5));
+  });
+
+  it("OH68 pose : polygone à dégradé : repère = boîte des sommets", async () => {
+    const pg: BoardObject = { kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points: [100, 100, 200, 100, 150, 180], gradient: { ...grad(), m: [100, 0, 0, 80, 100, 100] } };
+    const r = await buildBoardDocument(fakeCore, onePage([pg]), new Map(), deps());
+    const v = viewsOf(r.doc)[0] as ShapeElement;
+    const g = decodeGradient(v.shape.gradient);
+    expect(g).not.toBeNull();
+    expect(g!.m.map((x) => Math.round(x * 1e4) / 1e4)).toEqual([1, 0, 0, 1, 0, 0]);
+  });
+
+  it("OH68 pose : forme refusée au SetStyle (dégradé de 33 arrêts, que `toUnit` ne réduit pas) : forme gardée en couleur unie, 1 illisible", async () => {
+    const r = await buildBoardDocument(fakeCore, onePage([rect(grad(33))]), new Map(), deps());
+    const v = viewsOf(r.doc)[0] as ShapeElement;
+    expect(v.shape.gradient).toBeUndefined();
+    expect(v.shape.fill).toBe("#00ff00");
+    expect(r.warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
+  });
+});
+
+describe("OH68 export du dégradé (D25)", () => {
+  const GRAD = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as never;
+  const withGradients = (n: number): CoreDocument => {
+    const draft = fakeCore.blank();
+    const page = draft.pageIds()[0]!;
+    for (let i = 0; i < n; i++) {
+      const id = draft.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
+      draft.apply({ type: "SetStyle", ids: [id], patch: { fill: "#800080", gradient: GRAD } });
+    }
+    return draft;
+  };
+
+  it("D25 : forme à dégradé → shape à fill, avis « 1 dégradé exporté en couleur unie »", async () => {
+    const r = await boardListOf(withGradients(1), createAssetStore(fakeHasher), "iwb");
+    const objs = decodeBoardList(r.list.ops, r.list.texts)[0]!.objects;
+    expect(objs.map((o) => o.kind)).toEqual(["shape"]);
+    const s = objs[0] as Shape;
+    expect([s.fill, s.gradient]).toEqual(["#800080", undefined]);
+    expect(r.warnings.join(" ")).toContain("1 dégradé exporté en couleur unie");
+  });
+
+  it("D25 : deux dégradés : avis au pluriel, une seule fois (.ubz)", async () => {
+    const r = await boardListOf(withGradients(2), createAssetStore(fakeHasher), "ubz");
+    expect(r.warnings.join(" ")).toContain("2 dégradés exportés en couleur unie");
+  });
+
+  it("D25 : image détourée (pixels transparents du PNG) : écrite telle quelle, aucun avis de détourage", async () => {
+    const built = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: ID, x: 5, y: 5, w: 64, h: 32, path: "images/a.png" }]), new Map([["images/a.png", PNG]]), deps());
+    const r = await boardListOf(built.doc, built.assets, "iwb");
+    expect(r.files).toHaveLength(1);
+    expect(r.warnings).toEqual([]);
+  });
+});
+
 /** Flux témoin C1 (OH13), recopié de `board.rs` (tests) : parité du décodage des codes 16 et 17 (DA-4). */
 const C1_OPS = [1, 16, 3, 270, 810, 0, 0, 17, 1, 100, 50, 400, 300, 600, 1];
 const C1_PAGES: BoardListPage[] = [
@@ -851,5 +924,42 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
       expect(Array.from(out.list.ops), format).not.toContain(16);
       expect(Array.from(out.list.ops), format).not.toContain(17);
     }
+  });
+});
+
+describe("OH68 T15 : image détourée enregistrée puis rouverte (coupe 2 de D34)", () => {
+  /** RVBA d'un PNG d'`encodePng` (un seul IDAT, filtre 0 par ligne). */
+  const rgbaOf = (png: Uint8Array, w: number, h: number): Uint8Array => {
+    const raw = unzlibSync(png.subarray(41, png.length - 16));
+    const out = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      expect(raw[y * (4 * w + 1)]).toBe(0);
+      out.set(raw.subarray(y * (4 * w + 1) + 1, (y + 1) * (4 * w + 1)), 4 * w * y);
+    }
+    return out;
+  };
+  it("pixels de l'asset gardés à l'octet, alpha 0 hors du contour, centre intact ; rouverte à la même taille", async () => {
+    const n = 64;
+    const ring = Array.from({ length: n }, (_, i) => [10 + 9 * Math.cos((2 * Math.PI * i) / n), 10 + 9 * Math.sin((2 * Math.PI * i) / n)]).flat();
+    const im: PdfImage = { op: 0, order: 0, key: "img", matrix: [1, 0, 0, 1, 0, 0], pxw: 20, pxh: 20, channels: 3, data: new Uint8Array(20 * 20 * 3).fill(120), clip: [0] };
+    const p: PdfPageObjects = { w: 1920, h: 1080, items: [], lines: [], blocks: [], paths: [], images: [im], clipPaths: [{ subpaths: [], rings: [ring], evenOdd: false, box: [1, 1, 18, 18] }], clips: 1, unsupported: {} };
+    const r = pdfPageToBoard(p, 0);
+    const [png] = await encodeBoardImages(r.pixels);
+    const d = { ...deps(), decode: vi.fn(async (_b: Blob, _k: string) => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 20, h: 20 })) };
+    const built = await buildBoardDocument(fakeCore, [r.page], new Map([[png!.path, new Blob([png!.bytes as BlobPart])]]), d);
+    const saved = await boardListOf(built.doc, built.assets, "iwb");
+    expect(saved.files).toHaveLength(1);
+    expect(saved.files[0]!.bytes).toEqual(png!.bytes);
+    const px = rgbaOf(saved.files[0]!.bytes, 20, 20);
+    expect(px[3]).toBe(0);
+    expect(px[4 * (19 * 20 + 19) + 3]).toBe(0);
+    expect(Array.from(px.subarray(4 * (10 * 20 + 10), 4 * (10 * 20 + 10) + 4))).toEqual([120, 120, 120, 255]);
+    const back = decodeBoardList(saved.list.ops, saved.list.texts);
+    const reopened = await buildBoardDocument(fakeCore, back, new Map(saved.files.map((f) => [f.path, new Blob([f.bytes as BlobPart])])), d);
+    const v = viewsOf(reopened.doc)[0]!;
+    if (v.kind !== "image") throw new Error(v.kind);
+    expect([v.image.w, v.image.h]).toEqual([20, 20]);
+    const again = await boardListOf(reopened.doc, reopened.assets, "iwb");
+    expect(again.files[0]!.bytes).toEqual(png!.bytes);
   });
 });

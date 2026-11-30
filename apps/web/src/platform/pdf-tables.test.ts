@@ -17,7 +17,7 @@ function word(str: string, x: number, baseline: number, o: Partial<PdfTextItem> 
 }
 const seg = (x0: number, y0: number, x1: number, y1: number): PdfSubpath => ({ kind: "line", points: [x0, y0, x1, y1], closed: false, box: [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)] });
 const rectSub = (x: number, y: number, w: number, h: number): PdfSubpath => ({ kind: "rect", points: [x, y, x + w, y + h], closed: true, box: [x, y, w, h] });
-const path = (subpaths: PdfSubpath[], o: Partial<PdfPath> = {}): PdfPath => ({ order: 0, subpaths, fill: null, stroke: "#000000", width: 0.75, fillAlpha: 1, strokeAlpha: 1, ...o });
+const path = (subpaths: PdfSubpath[], o: Partial<PdfPath> = {}): PdfPath => ({ op: 0, order: 0, subpaths, fill: null, stroke: "#000000", width: 0.75, fillAlpha: 1, strokeAlpha: 1, ...o });
 /** Page `w` × `h` ; `lines` : tronçons par ligne (défaut : une ligne par tronçon), triées comme `pdf-objects` (y puis x). */
 function page(items: PdfTextItem[], paths: PdfPath[], o: { lines?: number[][]; images?: PdfImage[]; w?: number; h?: number } = {}): PdfPageObjects {
   const groups = o.lines ?? items.map((_, i) => [i]);
@@ -29,7 +29,7 @@ function page(items: PdfTextItem[], paths: PdfPath[], o: { lines?: number[][]; i
       return { x, y, w: Math.max(...ts.map((t) => t.x + t.w)) - x, h: Math.max(...ts.map((t) => t.y + t.h)) - y, baseline: ts[0]!.baseline, size: ts[0]!.size, angle: ts[0]!.angle, items: ids };
     })
     .sort((a, b) => a.y - b.y || a.x - b.x);
-  return { w: o.w ?? 612, h: o.h ?? 792, items, lines, blocks: [], paths, images: o.images ?? [], clips: 0, unsupported: {} };
+  return { w: o.w ?? 612, h: o.h ?? 792, items, lines, blocks: [], paths, images: o.images ?? [], clipPaths: [], clips: 0, unsupported: {} };
 }
 /** Grille de largeurs `cols` × hauteurs `rows` au coin (x0, y0) : un chemin par bord élémentaire (ordre 1, 2, …), sauf
  *  ceux que `skip("h", ligne, colonne)` ou `skip("v", colonne, ligne)` retire. */
@@ -126,7 +126,7 @@ describe("OH67 : reconnaissance des tableaux (D2 à D8, D10, D12, D13, D28)", ()
   });
   it("D6 : image, ellipse ou trait oblique dans la boîte : douteux", () => {
     const g = G();
-    const image: PdfImage = { order: 0, key: "im", matrix: [1, 0, 0, 1, 190, 128], pxw: 20, pxh: 10, channels: 3, data: new Uint8Array(600) };
+    const image: PdfImage = { op: 0, order: 0, key: "im", matrix: [1, 0, 0, 1, 190, 128], pxw: 20, pxh: 10, channels: 3, data: new Uint8Array(600) };
     none(page([inCell("A", g.xs, g.ys, 0, 0)], g.paths, { images: [image] }));
     none(page([inCell("A", g.xs, g.ys, 0, 0)], [...g.paths, path([{ kind: "ellipse", points: [190, 128, 210, 140], closed: true, box: [190, 128, 20, 12] }], { fill: "#ed7d31", stroke: null })]));
     none(page([inCell("A", g.xs, g.ys, 0, 0)], [...g.paths, path([seg(180, 126, 260, 146)])]));
@@ -459,5 +459,20 @@ describe("OH67 T13 : garde de fidélité avec la marge du tableau", () => {
       const need = cellHeight(plainSpans("Élève"), 11 * s, (t.xs[c.col + 1]! - t.xs[c.col]!) * s, measure, t.inset!);
       expect(need).toBeLessThanOrEqual(heights[c.row]!);
     }
+  });
+});
+
+describe("OH68 D28 : dégradés et motifs hors des tableaux", () => {
+  it("OH68 D28 : rectangles à dégradé alignés en grille : aucun tableau", () => {
+    const cells = (o: Partial<PdfPath>): PdfPath[] => {
+      const out: PdfPath[] = [];
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) out.push(path([rectSub(72 + 100 * c, 100 + 24 * r, 100, 24)], { order: out.length + 1, ...o }));
+      return out;
+    };
+    const items = [word("A", 75, 112)];
+    expect(findPdfTables(page(items, cells({}))).tables).toHaveLength(1);
+    const grad = { kind: "linear" as const, m: [1, 0, 0, 1, 0, 0] as const, x0: 0, y0: 0, r0: 0, x1: 1, y1: 0, r1: 0, stops: [{ offset: 0, color: "#ff0000" }, { offset: 1, color: "#0000ff" }] };
+    none(page(items, cells({ gradient: grad })));
+    none(page(items, cells({ pattern: true })));
   });
 });

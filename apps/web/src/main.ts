@@ -29,7 +29,7 @@ import type { CoreDocument, CoreFactory } from "./core/api";
 import { Canvas2DRenderer, exportPainterOptions } from "./engine/render/canvas2d";
 import { decodeImage, kindOfMime } from "./platform/image-import";
 import { loadPdfjs, loadPdfLib, PDFJS_BASE } from "./platform/pdf-load";
-import { createPdfEngine } from "./platform/pdf-render";
+import { browserPdfDom, createPdfEngine } from "./platform/pdf-render";
 import { createModelViewLoader } from "./platform/model-view";
 import { createZipReader, createZipWriter } from "./platform/zip-read";
 import { createWasmCore } from "./core/wasm-core";
@@ -46,6 +46,7 @@ import { prepareHost, startDocument } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
 import { createPdfChoice } from "./app/pdf-choice";
+import { pdfZoneRenderer } from "./app/pdf-zone-render";
 import { createFontProbe } from "./platform/font-probe";
 import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-objects-reader";
 import { createSheetReader, type WorkerLike } from "./platform/sheet-reader";
@@ -418,6 +419,8 @@ async function start(): Promise<void> {
       busy: (run) => markConversion(run),
       measure: (name: string, ms: number) => void performance.measure(name, { start: performance.now() - ms, duration: ms }),
       measureText: measure,
+      // OH68 (D18) : zones de repli rendues par le moteur de page (pdf.js de la page, déjà chargé pour l'aperçu).
+      zones: pdfZoneRenderer(pdf, browserPdfDom),
       now: () => new Date().toISOString(),
     },
     pdfFiles,

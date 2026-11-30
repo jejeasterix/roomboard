@@ -429,6 +429,11 @@ impl Document {
                 };
                 let points = (!s.points.is_empty()).then(|| s.points.clone());
                 let (start, end) = (bound(s.start.clone()), bound(s.end.clone()));
+                let gradient = if s.fillable() {
+                    crate::gradient::read_gradient(&txn, e)
+                } else {
+                    None
+                };
                 Some(ElementView {
                     style: Some(s.style),
                     shape: Some(ShapeView {
@@ -441,6 +446,7 @@ impl Document {
                         start,
                         end,
                         label: crate::label::read_label(&txn, e, s.kind),
+                        gradient,
                     }),
                     look: look_view(&txn, e),
                     ..ElementView::bare(id, "shape", transform)

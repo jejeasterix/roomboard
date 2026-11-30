@@ -11,7 +11,8 @@ import { arrowWings } from "../../core/shapes";
 import { catmullRom } from "../../core/shapes";
 import { IDENTITY, type Camera } from "../camera";
 import { PAGE_BACKGROUND, SURROUND_COLOR, visibleGridRect } from "../page";
-import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL } from "./canvas2d";
+import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL } from "./canvas2d";
+import { decodeGradient } from "../../core/gradient";
 import { cellTextFrame } from "../table-geom";
 import { layoutRich, offsetAt, type RichLine } from "../text-layout";
 import { asCtx, FakeCtx } from "./fake-ctx";
@@ -134,7 +135,7 @@ describe("Canvas2DRenderer (D19, DA2)", () => {
     r.resize(100, 100, 1);
     r.drawLive({ strokes: [], erasers: [{ path: new Float32Array([0, 0, 50, 50]), radius: 6, mode: "partial" }] }, IDENTITY);
     expect(live.log.filter((l) => l.startsWith("stroke"))).toEqual([`stroke ${PAGE_BACKGROUND} 16`, `stroke ${SURROUND_COLOR} 16`]);
-    expect(live.log.filter((l) => l === "clip")).toHaveLength(2);
+    expect(live.log.filter((l) => l.startsWith("clip"))).toHaveLength(2);
   });
 
   it("gomme d'objet : rien de peint (les traits touchés sont masqués de la scène)", () => {
@@ -2303,5 +2304,91 @@ describe("OH46 : exposant et indice dessinés (M1, #7)", () => {
     expect(y).toBeCloseTo(16.704 + 22.32 * 0.92, 9);
     expect(w).toBeCloseTo(22.32, 9);
     expect(h).toBeCloseTo(22.32 / 16, 9);
+  });
+});
+
+describe("Canvas2DRenderer — dégradé (OH68, D22)", () => {
+  const GL = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as const;
+  const GR = ["radial", 1, 0, 0, 1, 0, 0, 0.5, 0.5, 0, 0.5, 0.5, 0.5, 0, "#ff0000", 0.5, "#00ff00", 1, "#0000ff"] as const;
+  const shape = (gradient: unknown, extra: object = {}) => ({ shape: "rect" as const, w: 200, h: 100, fill: "#336699", gradient, ...extra }) as never;
+  const run = (s: never, look?: object) => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), s, PEN_R, look);
+    return f;
+  };
+  const fromSave = (f: FakeCtx): string[] => f.log.slice(f.log.indexOf("save"));
+
+  it("OH68 dégradé : rect linéaire : save, clip, transform boîte × m, gradient linear, fillRect, restore, puis stroke", () => {
+    const f = run(shape(GL));
+    expect(fromSave(f)).toEqual(["save", "clip", "transform 200,0,0,100,0,0", "gradient linear 0,0,1,0", "fillRect gradient-linear", "restore", "stroke #1e40af 4"]);
+    expect(f.log).not.toContain("fill #336699");
+  });
+
+  it("OH68 dégradé : contour importé sans contour source (couleur du 1er arrêt) : tracé avec le dégradé, repère local", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GL), { color: "#FF0000", width: 0.5 });
+    expect(f.log.slice(-2)).toEqual(["gradient linear 0,0,200,0", "stroke gradient-linear 0.5"]);
+  });
+
+  it("OH68 dégradé : contour réel (couleur hors arrêt) : garde sa couleur, aucun dégradé au trait", () => {
+    const f = run(shape(GL));
+    expect(f.log.at(-1)).toBe("stroke #1e40af 4");
+    expect(f.log.filter((l) => l.startsWith("gradient"))).toHaveLength(1);
+  });
+
+  it("OH68 dégradé : radial sans contour source : trait au dégradé radial", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GR), { color: "#ff0000", width: 0.5 });
+    expect(f.log.at(-1)).toBe("stroke gradient-radial 0.5");
+  });
+
+  it("OH68 dégradé : forme sans dégradé de la couleur d'un arrêt : trait uni inchangé", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), { shape: "rect", w: 200, h: 100, fill: "#336699" } as never, { color: "#ff0000", width: 0.5 });
+    expect(f.log.at(-1)).toBe("stroke #ff0000 0.5");
+  });
+
+  it("OH68 dégradé : radial : createRadialGradient(x0, y0, r0, x1, y1, r1), arrêts dans l'ordre", () => {
+    const f = new FakeCtx();
+    let made: unknown;
+    const orig = f.createRadialGradient.bind(f);
+    f.createRadialGradient = (...a: [number, number, number, number, number, number]) => (made = orig(...a));
+    paintShape(asCtx(f), shape(GR), PEN_R);
+    expect(f.log).toContain("gradient radial 0.5,0.5,0,0.5,0.5,0.5");
+    expect((made as { stops: unknown }).stops).toEqual([[0, "#ff0000"], [0.5, "#00ff00"], [1, "#0000ff"]]);
+  });
+
+  it("OH68 dégradé : rugosité 1 : aucun createLinearGradient, remplissage à la couleur fill", () => {
+    const t = tracing();
+    paintShape(t.ctx, shape(GL), PEN_R, { roughness: 1, seed: 3 });
+    expect(t.calls.some((c) => c[0] === "createLinearGradient" || c[0] === "createRadialGradient")).toBe(false);
+    expect(t.calls).toContainEqual(["fillStyle=", "#336699"]);
+  });
+
+  it("OH68 dégradé : repli couleur unie : linéaire p0 = p1 ou m de dét. 0 → fill #… seul", () => {
+    const same = ["linear", 1, 0, 0, 1, 0, 0, 0.3, 0.3, 0, 0.3, 0.3, 0, 0, "#ff0000", 1, "#0000ff"];
+    const f = run(shape(same));
+    expect(f.log.some((l) => l.startsWith("gradient"))).toBe(false);
+    expect(f.log).toContain("fill #336699");
+    const sing = ["linear", 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"];
+    const g = run(shape(sing));
+    expect(g.log.some((l) => l.startsWith("gradient"))).toBe(false);
+    expect(g.log).toContain("fill #336699");
+    const h = run(shape(undefined));
+    expect(h.log).toContain("fill #336699");
+  });
+
+  it("OH68 dégradé : ligne fermée : repère = boîte des sommets", () => {
+    const s = { shape: "line" as const, w: 100, h: 50, fill: "#336699", polygon: true as const, points: [100, 0, 100, 50, 0, 50], gradient: GL } as never;
+    const f = run(s);
+    expect(f.log).toContain("transform 100,0,0,50,0,0");
+    expect(f.log).toContain("fillRect gradient-linear");
+  });
+
+  it("OH68 dégradé : le calque d'édition garde le dégradé de la forme", () => {
+    const f = new FakeCtx();
+    paintShape(asCtx(f), shape(GL), PEN_R);
+    expect(paintGradient(asCtx(new FakeCtx()), decodeGradient(GL as never)!, [200, 0, 0, 100, 0, 0])).toBe(true);
+    expect(f.log).toContain("fillRect gradient-linear");
   });
 });

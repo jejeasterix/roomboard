@@ -10,7 +10,8 @@ function fakePage(w: number, h: number, log: string[], delay = 0): PdfjsPage {
       return { width: w * scale, height: h * scale };
     },
     render: (p) => {
-      log.push(`render ${p.canvas.width}x${p.canvas.height}`);
+      const cv = "canvas" in p ? p.canvas : p.canvasContext.canvas;
+      log.push(`render ${cv.width}x${cv.height}`);
       let fail: (e: Error) => void = () => undefined;
       const promise = new Promise<void>((ok, ko) => {
         fail = ko;
@@ -134,5 +135,27 @@ describe("moteur PDF (PF8, PF12)", () => {
     f.destroy();
     await expect(f.renderTile(0, 1, { x: 0, y: 0, w: 1, h: 1 }, live())).rejects.toThrow("PDF fermé");
     expect(log.filter((l) => l === "destroy")).toHaveLength(1);
+  });
+
+  it("renderTile avec filtre : operationsFilter et background transparent passés à render ; sans filtre : appel d'avant identique", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const page: PdfjsPage = {
+      getViewport: ({ scale }) => ({ width: 10 * scale, height: 10 * scale }),
+      render: (p) => (seen.push({ ...p }), { promise: Promise.resolve(), cancel: () => undefined }),
+    };
+    const doc: PdfjsDocument = { numPages: 1, getPage: async () => page, getMetadata: async () => ({ info: {} }), destroy: async () => undefined };
+    // pdf.js ignore `canvasContext` dès que `canvas` est donné et prend alors un contexte `alpha: false` (pdf.mjs l. 24260,
+    // 24325, 14186) : le fond transparent deviendrait noir. Avec filtre : contexte 2d à alpha de la toile, sans `canvas`.
+    const asked: unknown[] = [];
+    const ctx = { tag: "ctx" };
+    const alphaDom: PdfDom = { tile: (w, h) => ({ canvas: { width: w, height: h, getContext: (...a: unknown[]) => (asked.push(a), ctx) } as unknown as HTMLCanvasElement, bitmap: async () => ({}) as CanvasImageSource, release: () => undefined }) };
+    const f = await createPdfEngine(async () => binding(async () => doc), alphaDom).open(PDF);
+    const filter = (i: number): boolean => i !== 3;
+    await f.renderTile(0, 2, { x: 4, y: 6, w: 8, h: 9 }, live(), filter);
+    await f.renderTile(0, 2, { x: 4, y: 6, w: 8, h: 9 }, live());
+    expect(Object.keys(seen[0]!).sort()).toEqual(["background", "canvasContext", "operationsFilter", "viewport"]);
+    expect([seen[0]!["operationsFilter"], seen[0]!["background"], seen[0]!["canvasContext"]]).toEqual([filter, "rgba(0,0,0,0)", ctx]);
+    expect(asked).toEqual([["2d"]]);
+    expect(Object.keys(seen[1]!).sort()).toEqual(["canvas", "viewport"]);
   });
 });

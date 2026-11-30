@@ -7,9 +7,10 @@
 import type { TileLane, TileView } from "./pdf-tiles";
 import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
-import type { BackdropView, Bounds, Change, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
+import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
-import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
+import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
 import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
@@ -422,11 +423,61 @@ export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: S
     return;
   }
   traceShape(ctx, s, style.width, roundnessOf(look) === "round", look);
-  if (s.fill !== null && isFillable(s)) {
+  const g = s.gradient === undefined || s.fill === null || !isFillable(s) ? null : decodeGradient(s.gradient);
+  if (s.fill !== null && isFillable(s) && (g === null || !paintGradient(ctx, g, gradientFrame(s)))) {
     ctx.fillStyle = s.fill;
     ctx.fill();
   }
-  strokeWith(ctx, style, dash);
+  strokeWith(ctx, style, dash, g !== null && isImportedHairline(g, style) ? gradientStroke(ctx, g, gradientFrame(s)) ?? undefined : undefined);
+}
+
+/** OH68 : une forme à dégradé importée sans contour source porte un contour de la couleur de son premier arrêt (le cœur
+ *  refuse une largeur 0). Ce contour se fond dans le dégradé en étant tracé avec lui ; un contour réel, d'une autre
+ *  couleur, garde la sienne. Limite : un contour source de la couleur exacte du premier arrêt se fond aussi. */
+function isImportedHairline(g: Gradient, style: StrokeStyle): boolean {
+  const first = g.stops[0]?.color;
+  return first !== undefined && first.trim().toLowerCase() === style.color.trim().toLowerCase();
+}
+
+/** Le dégradé en repère local de la forme, pour le trait (le trait se pose hors du `transform` du remplissage, qui
+ *  déformerait la plume) : points et centres passés par boîte × m, rayons × √|det|. Exact au linéaire ; au radial sous
+ *  une boîte non uniforme, approché, sans conséquence sur un contour de largeur minimale. Nul si non peignable. */
+function gradientStroke(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matrix): CanvasGradient | null {
+  if (invertMatrix(g.m) === null || invertMatrix(frame) === null) return null;
+  if (g.kind === "linear" && g.x0 === g.x1 && g.y0 === g.y1) return null;
+  const t = composeMatrix(frame, g.m);
+  const [x0, y0] = applyMatrix(t, g.x0, g.y0);
+  const [x1, y1] = applyMatrix(t, g.x1, g.y1);
+  const k = Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]));
+  return makeGradient(ctx, g, x0, y0, x1, y1, k);
+}
+
+/** Dégradé canvas de `g` pour les points donnés, rayons × `k`, arrêts posés. */
+function makeGradient(ctx: CanvasRenderingContext2D, g: Gradient, x0: number, y0: number, x1: number, y1: number, k: number): CanvasGradient {
+  const grad = g.kind === "linear" ? ctx.createLinearGradient(x0, y0, x1, y1) : ctx.createRadialGradient(x0, y0, g.r0 * k, x1, y1, g.r1 * k);
+  for (const st of g.stops) grad.addColorStop(st.offset, st.color);
+  return grad;
+}
+
+/** OH68 (D22) : remplit le chemin courant d'un dégradé (découpe, repère boîte × m, rectangle couvrant). Faux : rien
+ *  peint (matrice ou boîte non inversible, linéaire de longueur nulle), l'appelant remplit en `fill`. */
+export function paintGradient(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matrix): boolean {
+  const im = invertMatrix(g.m);
+  if (im === null || invertMatrix(frame) === null) return false;
+  if (g.kind === "linear" && g.x0 === g.x1 && g.y0 === g.y1) return false;
+  const cs = ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([u, v]) => applyMatrix(im, u, v));
+  const xs = cs.map((c) => c[0]);
+  const ys = cs.map((c) => c[1]);
+  const t = composeMatrix(frame, g.m);
+  ctx.save();
+  ctx.clip();
+  ctx.transform(t[0], t[1], t[2], t[3], t[4], t[5]);
+  ctx.fillStyle = makeGradient(ctx, g, g.x0, g.y0, g.x1, g.y1, 1);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  ctx.fillRect(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
+  ctx.restore();
+  return true;
 }
 
 /** Opacité d'un aspect (0..100) appliquée au contexte ; 100 (neutre) : aucun appel. */
@@ -926,7 +977,7 @@ export class Canvas2DRenderer implements Renderer {
       ctx.transform(1, 0, 0, 1, n.tx, n.ty);
       applyOpacity(ctx, s.look);
       const pts = s.points !== undefined && s.points.length > 0 ? s.points.map((v, i) => v - (i % 2 === 0 ? s.x0 : s.y0)) : undefined;
-      paintShape(ctx, { shape: s.shape, w: n.w, h: n.h, fill: s.fill, ...(pts ? { points: pts } : {}), ...(s.polygon ? { polygon: true as const } : {}) }, s.style, s.look, s.seed);
+      paintShape(ctx, { shape: s.shape, w: n.w, h: n.h, fill: s.fill, ...(pts ? { points: pts } : {}), ...(s.polygon ? { polygon: true as const } : {}), ...(s.gradient ? { gradient: s.gradient } : {}) }, s.style, s.look, s.seed);
       ctx.restore();
     }
   }

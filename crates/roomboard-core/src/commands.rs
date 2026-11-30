@@ -3481,6 +3481,7 @@ pub(crate) mod tests {
                 start: None,
                 end: None,
                 label: None,
+                gradient: None,
             })
         );
         assert!(d.undo());
@@ -3615,6 +3616,7 @@ pub(crate) mod tests {
                 start: None,
                 end: None,
                 label: None,
+                gradient: None,
             })
         );
         let id = d

@@ -1,5 +1,5 @@
 /** Calque d'édition (lot 4, CL4-1) : aperçus des outils d'édition, peints sur la scène après les éléments. */
-import type { Bounds, LinkDir, Look, Matrix, ShapeKind, StrokeStyle } from "../../core/api";
+import type { Bounds, GradientRaw, LinkDir, Look, Matrix, ShapeKind, StrokeStyle } from "../../core/api";
 import { worldToScreen, type Camera } from "../camera";
 import { HANDLE_GRAB_PX, MOVE_REACH_MOUSE_PX, MOVE_REACH_TOUCH_PX, ROTATE_REACH_MOUSE_PX, ROTATE_REACH_TOUCH_PX, handlesOf, moveHandlePoint, rotateHandlePoint } from "../tools/handles";
 import { LINK_REACH_PX, POINT_REACH_PX, POINT_REACH_TOUCH_PX } from "../tools/line-points";
@@ -29,6 +29,8 @@ export interface ShapePreview {
   readonly points?: readonly number[];
   /** OG12 lot 2a : ligne fermée (fermeture implicite), tracée fermée pendant le glisser. */
   readonly polygon?: true;
+  /** OH68 : dégradé de la forme (tableau brut), gardé pendant le glisser d'un sommet. */
+  readonly gradient?: GradientRaw;
 }
 
 /** personnalisation-3 (D13, D18) : poignée de l'outil Tableau, point monde ; 44 px de cible, disque de 16 px dessiné. */

@@ -320,6 +320,15 @@ export type CoverCommand = Extract<Command, { readonly type: "SetCurtain" | "Set
 export interface LineBinding { readonly id: string; readonly fx: number; readonly fy: number }
 /** OG12 (DA-1, DA-2) : `points` = points intérieurs locaux à plat (absent : segment du socle) ; `start`, `end` : liaisons
  *  vers un objet présent (absentes sinon, lecture tolérante). */
+/** OH68 (D3) : tableau positionnel du cœur `[kind, a, b, c, d, e, f, x0, y0, r0, x1, y1, r1, o₁, "#c₁", …]`. */
+export type GradientRaw = readonly (string | number)[];
+export interface GradientStop { readonly offset: number; readonly color: string }
+/** `m` : espace du dégradé → repère cible (carré unité de la forme une fois posé ; page ou tableau pendant l'import). */
+export interface Gradient {
+  readonly kind: "linear" | "radial"; readonly m: Matrix;
+  readonly x0: number; readonly y0: number; readonly r0: number; readonly x1: number; readonly y1: number; readonly r1: number;
+  readonly stops: readonly GradientStop[];
+}
 export interface ShapeData {
   readonly shape: ShapeKind; readonly w: number; readonly h: number; readonly fill: string | null;
   readonly points?: readonly number[]; readonly start?: LineBinding; readonly end?: LineBinding;
@@ -328,6 +337,8 @@ export interface ShapeData {
   readonly polygon?: true;
   /** OG33 : texte d'un rectangle, d'un losange ou d'une ellipse ; absent : aucun ; jamais vide. */
   readonly label?: string;
+  /** OH68 (D2) : dégradé de l'intérieur ; absent : couleur `fill` seule. */
+  readonly gradient?: GradientRaw;
 }
 export type LinkDir = "up" | "down" | "left" | "right";
 /** OG12 (n° 17) : cible d'accroche ; `anchors` = 4 ancres monde, ordre `ANCHOR_RATIOS`. */
