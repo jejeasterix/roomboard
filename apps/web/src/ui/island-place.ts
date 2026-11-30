@@ -247,10 +247,18 @@ export function optionsWidth(btn: number): number {
   return inner + 2 * 4 + 2 * 12;
 }
 
+/** OI61 : hauteur sous laquelle le sélecteur de couleur deviendrait inutilisable : un îlot qui en laisserait moins est ignoré. */
+export const PICKER_MIN_H = 240;
+
 /** OI61 : bas libre (px fenêtre) du sélecteur de couleur posé en `x` sur `w` de large sous `top` : 8 px au-dessus du plus
- *  haut des îlots qu'il croiserait en descendant (îlots du bas, voie suivante), sinon 8 px au-dessus du bas de la fenêtre. */
+ *  haut des îlots qu'il croiserait en descendant (îlots du bas, voie suivante), sinon 8 px au-dessus du bas de la fenêtre.
+ *  Un îlot qui laisserait moins de `PICKER_MIN_H` (îlot déplacé près du haut) est ignoré : le sélecteur passe devant. */
 export function pickerFloor(x: number, w: number, top: number, winH: number, islands: readonly Rect[]): number {
-  return islands.reduce((floor, r) => (r.y > top && r.x < x + w && r.x + r.w > x ? Math.min(floor, Math.round(r.y) - 8) : floor), winH - 8);
+  return islands.reduce((floor, r) => {
+    const crosses = r.y > top && r.x < x + w && r.x + r.w > x;
+    const roomAbove = Math.round(r.y) - 8 - top;
+    return crosses && roomAbove >= PICKER_MIN_H ? Math.min(floor, Math.round(r.y) - 8) : floor;
+  }, winH - 8);
 }
 
 /** T33 : abscisse de l'éditeur de lien `box` (px de la zone) : décalée à 8 px à droite de chaque obstacle (panneau

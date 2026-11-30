@@ -521,7 +521,8 @@ describe("rb.css (OI61, barres flottantes)", () => {
     expect(rule(".rb-grid")).toContain("scroll-padding-block-end: 144px;");
   });
   it("OI61 : le panneau Grille borne sa hauteur sous le haut des panneaux (--rb-pop-top), même îlot d'outils descendu", () => {
-    expect(rule(".rb-grid")).toContain("max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 8px);");
+    // Même borne que son conteneur .rb-popover (100% - --rb-pop-top - 16px) : un seul défilement, pied jamais rogné.
+    expect(rule(".rb-grid")).toContain("max-block-size: calc(100dvh - var(--rb-pop-top, 88px) - 16px);");
   });
   it("la rangée « Remettre les barres » (rb-set-row) fait 48 px au moins sous coarse", () => {
     const i = bare.indexOf("@media (any-pointer: coarse) {");

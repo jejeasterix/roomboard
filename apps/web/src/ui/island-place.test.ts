@@ -489,6 +489,10 @@ describe("OI61 : bas libre du sélecteur de couleur", () => {
   it("un îlot du bas qu'il croiserait arrête le sélecteur 8 px au-dessus", () => {
     expect(pickerFloor(372, 280, 144, 900, [hist])).toBe(820);
   });
+  it("îlot si proche du haut qu'il laisserait moins de 240 px : ignoré, le sélecteur reste utilisable", () => {
+    expect(pickerFloor(304, 280, 80, 900, [{ x: 320, y: 100, w: 680, h: 56 }])).toBe(892);
+    expect(pickerFloor(304, 280, 80, 900, [{ x: 320, y: 328, w: 680, h: 56 }])).toBe(320);
+  });
   it("îlot à côté, au-dessus du haut ou absent : le bas de la fenêtre moins 8", () => {
     expect(pickerFloor(400, 280, 144, 900, [hist])).toBe(892);
     expect(pickerFloor(372, 280, 144, 900, [{ x: 16, y: 16, w: 600, h: 56 }])).toBe(892);
