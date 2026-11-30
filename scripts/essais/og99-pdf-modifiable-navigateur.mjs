@@ -274,18 +274,25 @@ async function scenario(page, url, { tmp, report }) {
   check((await page.locator("#stage").getAttribute("data-elements")) === elementsAvant && (await page.locator(OFFER).count()) === 0, "S4 : « Non » touché : proposition fermée, rien n'est lu");
   await waitAttr("data-fond", "pret");
   report.avisScan = { proposition: offerText, boutons: offerButtons };
-  // Réglage coupé : la bulle d'avis revient, sans proposition.
-  await page.evaluate(() => localStorage.setItem("roomboard.texte.proposer", "non"));
-  const n6b = await tabs();
-  const b1b = (await toastsSince(page)).length;
-  await dropFile(page, "#stage", "scan2.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
-  await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
-  await waitTabs(n6b + 1);
-  await waitAttr("data-fond", "pret");
+  // « Ne plus demander » coupe le réglage (le réglage est lu au démarrage : on le coupe par la boîte) ; la bulle d'avis revient.
+  const importerScan = async (nom) => {
+    const nT = await tabs();
+    const b = (await toastsSince(page)).length;
+    await dropFile(page, "#stage", nom, await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
+    await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
+    await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+    await waitTabs(nT + 1);
+    await waitAttr("data-fond", "pret");
+    return b;
+  };
+  await importerScan("scan2.pdf");
+  await page.waitForSelector(OFFER, { state: "visible", timeout: 30000 });
+  await page.tap(`${OFFER} [data-offer-action="never"]`);
+  await page.waitForSelector(OFFER, { state: "detached", timeout: 30000 });
+  const b1b = await importerScan("scan3.pdf");
   const bulle = await waitToast(page, b1b, SCAN_MESSAGE);
   check(bulle.some((b) => b.includes(SCAN_MESSAGE)) && (await page.locator(OFFER).count()) === 0, `S4 : réglage coupé : avis en bulle (${bulle.join(" | ")}), aucune proposition`);
-  await page.evaluate(() => localStorage.removeItem("roomboard.texte.proposer"));
+  check((await page.evaluate(() => localStorage.getItem("roomboard.texte.proposer"))) === "non", "S4 : « Ne plus demander » : réglage coupé gardé");
 
   // ---- S5 : page dense : aucune tâche longue de plus de 200 ms pendant l'extraction ; sélection entière en 20 pas ----
   // La mesure (import de la page dense, tâches longues pendant l'extraction) est rejouée une fois si la charge était haute (mesure-charge.mjs) :
