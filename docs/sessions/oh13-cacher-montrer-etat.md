@@ -1,6 +1,6 @@
 # État — oh13-cacher-montrer
 
-Statut : arrêté (deux essais imposent 40 960 o de marge Wasm : instruments GC9 l.752, ecrire-les-maths) — PR #137 en brouillon
+Statut : clos — fusion dans main (PR #137)
 Gabarit : chantier
 Objectif : Le professeur dispose d'un rideau, d'un projecteur et d'une loupe jouables au doigt puis au clavier, et retrouve le rideau et le projecteur en rouvrant le fichier, y compris un fichier ActivInspire.
 Avancement : 15/15 tâches terminées
@@ -97,3 +97,7 @@ Importantes : rideau tiré hors vue (poignée démontée, stylo bloqué) ; loupe
 - e2e n° 4 sur 138ee9a9 (départ 07:55, charge 2,71, 0 autre e2e) : Rust, web 7 030, CLI 322, essais verts dont C3 groupes et oh13-cacher-montrer ; rouge `instruments-navigateur` : « GC9 : module principal à 40 Ko au moins sous 1,5 Mo (1532827 octets) » (l.752, `main <= 1572864 - 40960`).
 - Essais suivants joués seuls (charge 3,37) : oh14-le-temps, clic-fantome, reglages-design, imports-lot5, oh15-le-hasard verts ; `ecrire-les-maths` rouge sur le même contrôle de marge (40 Ko).
 - Blocage : le seuil de 40 960 o est un seuil testé ; le baisser est interdit par la demande sans décision explicite. Options : décision du canal de changer ces deux seuils, ou gagner 923 o (fondre SetCurtain/SetSpotlight, écarté par le canal).
+
+## Tour 4 (2026-11-30)
+- Décision du canal (08:10) : alerte de marge du module principal à 32 768 o, constante unique `MARGE_MIN_PRINCIPAL` (scripts/essais/commun.mjs), lue par instruments (GC9) et ecrire-les-maths.
+- Rejeux seuls (charge 1,93) : instruments-navigateur OK, ecrire-les-maths-navigateur OK (1 532 827 o).
