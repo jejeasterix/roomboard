@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Matrix } from "../core/api";
-import type { WebContent } from "../web/web-file";
+import type { CodeBlock, WebContent } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
 import { cssMatrix } from "./text-editor";
 import { blocHostUrlFor, createWebFrames, LOAD_TIMEOUT_MS, MAX_LIVE, type WebFrames, type WebFramesDeps } from "./web-frames";
@@ -317,5 +317,197 @@ describe("calque des cadres de page web", () => {
   it("adresse de l'hôte de bloc : relative à la page hors coque", () => {
     expect(blocHostUrlFor({ location: { href: "http://localhost:5173/app/" } } as unknown as typeof globalThis)).toBe("http://localhost:5173/app/bloc-hote.html");
     void vi;
+  });
+});
+
+const code = (extra: Partial<CodeBlock> = {}): WebContent => ({ v: 1, type: "code", html: "<h1>Jeu</h1>", css: "", js: "roomboard.finDePartie({ score: 3, total: 5 })", settings: [], ...extra });
+/** `contentWindow` espion posé sur le cadre : happy-dom ne charge pas la page hôte. */
+const spyWin = (f: HTMLIFrameElement): { postMessage: ReturnType<typeof vi.fn> } => {
+  const w = { postMessage: vi.fn() };
+  Object.defineProperty(f, "contentWindow", { value: w, configurable: true });
+  return w;
+};
+const post = (data: unknown, source: unknown): void => void window.dispatchEvent(Object.assign(new Event("message"), { data, source }));
+const PRET = { rb: 1, type: "pret" };
+/** Poignée de main complète (pret puis premier load) ; rend la fenêtre espion. */
+const handshake = (f: HTMLIFrameElement): { postMessage: ReturnType<typeof vi.fn> } => {
+  const w = spyWin(f);
+  post(PRET, w);
+  loaded(f);
+  return w;
+};
+const sentCode = (w: { postMessage: ReturnType<typeof vi.fn> }): Record<string, unknown> => w.postMessage.mock.calls[0]![0] as Record<string, unknown>;
+
+describe("calque des cadres : bloc de code", () => {
+  it("bloc : sandbox vaut exactement allow-scripts, src = page hôte, aucun allow", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const [f] = iframes(r);
+    expect(iframes(r)).toHaveLength(1);
+    expect(f!.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(f!.hasAttribute("allow")).toBe(false);
+    expect(f!.hasAttribute("srcdoc")).toBe(false);
+    expect(f!.getAttribute("src")).toBe("http://localhost/bloc-hote.html");
+  });
+
+  it("bloc sûr : actif, code avec JS envoyé après pret et premier load seulement", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    const w = spyWin(f);
+    post(PRET, w);
+    expect(w.postMessage).not.toHaveBeenCalled();
+    loaded(f);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    expect(w.postMessage.mock.calls[0]).toEqual([{ rb: 1, type: "code", html: "<h1>Jeu</h1>", css: "", js: "roomboard.finDePartie({ score: 3, total: 5 })", actif: true, settings: {} }, "*"]);
+    expect(oracle(r)[0]).toMatchObject({ id: "c1", type: "code", state: "actif" });
+  });
+
+  it("marque fausse → pause, Scripts en pause, bouton Activer, code sans JS", () => {
+    const r = rig([{ id: "c1", content: code(), trusted: false }]);
+    expect(oracle(r)[0]!.state).toBe("pause");
+    expect(band(r, "c1").textContent).toContain("Scripts en pause");
+    expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
+    expect(button(r, "c1", "Arrêter")).toBeUndefined();
+    const w = handshake(iframes(r)[0]!);
+    expect(sentCode(w)).toMatchObject({ js: "", actif: false, html: "<h1>Jeu</h1>" });
+  });
+
+  it("Activer → avertissement, puis replace marquer", () => {
+    const c = code();
+    const r = rig([{ id: "c1", content: c, trusted: false }]);
+    button(r, "c1", "Activer les scripts de ce bloc").click();
+    expect(r.calls.replace).toEqual([]);
+    expect(band(r, "c1").textContent).toContain("Ce bloc vient d'un autre appareil");
+    button(r, "c1", "Annuler").click();
+    expect(r.calls.replace).toEqual([]);
+    expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
+    button(r, "c1", "Activer les scripts de ce bloc").click();
+    button(r, "c1", "Oui, activer les scripts").click();
+    expect(r.calls.replace).toEqual([["c1", c, "marquer"]]);
+  });
+
+  it("Arrêter → cadre recréé, actif false, Scripts arrêtés", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const old = iframes(r)[0]!;
+    handshake(old);
+    button(r, "c1", "Arrêter").click();
+    const now = iframes(r);
+    expect(now).toHaveLength(1);
+    expect(now[0]).not.toBe(old);
+    expect(old.isConnected).toBe(false);
+    expect(now[0]!.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(oracle(r)[0]!.state).toBe("arrete");
+    expect(band(r, "c1").textContent).toContain("Scripts arrêtés");
+    const w = handshake(now[0]!);
+    expect(sentCode(w)).toMatchObject({ js: "", actif: false });
+  });
+
+  it("Relancer → actif true", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    handshake(iframes(r)[0]!);
+    button(r, "c1", "Arrêter").click();
+    button(r, "c1", "Relancer").click();
+    expect(oracle(r)[0]!.state).toBe("actif");
+    const w = handshake(iframes(r)[0]!);
+    expect(sentCode(w)).toMatchObject({ actif: true, js: "roomboard.finDePartie({ score: 3, total: 5 })" });
+  });
+
+  it("navigation → état navigation et message", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    handshake(f);
+    loaded(f);
+    expect(oracle(r)[0]!.state).toBe("navigation");
+    expect(band(r, "c1").textContent).toContain("Ce bloc a voulu changer de page : arrêté");
+  });
+
+  it("navigation → plus de cadre dans le calque, carte et Relancer", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    loaded(f);
+    expect(iframes(r)).toHaveLength(0);
+    expect(f.getAttribute("src")).toBe("about:blank");
+    expect(f.isConnected).toBe(false);
+    r.frames.sync();
+    expect(iframes(r)).toHaveLength(0);
+    post(PRET, w);
+    post({ rb: 1, type: "fin", score: 9 }, w);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    expect(r.frames.lastResult("c1")).toBeNull();
+    button(r, "c1", "Relancer").click();
+    expect(iframes(r)).toHaveLength(1);
+    expect(oracle(r)[0]!.state).toBe("actif");
+  });
+
+  it("Score : 3 / 5 dans la bande et l'oracle", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const w = handshake(iframes(r)[0]!);
+    post({ rb: 1, type: "fin", score: 3, total: 5 }, w);
+    expect(band(r, "c1").textContent).toContain("Score : 3 / 5");
+    expect(r.frames.lastResult("c1")).toEqual({ score: 3, total: 5 });
+    expect((oracle(r)[0] as unknown as { result: unknown }).result).toEqual({ score: 3, total: 5 });
+  });
+
+  it("fin d'un autre bloc ou d'une autre source : jamais attribuée à ce bloc", () => {
+    const r = rig([{ id: "c1", content: code() }, { id: "c2", content: code({ html: "<h1>Autre</h1>" }) }]);
+    const [f1, f2] = iframes(r);
+    const w1 = handshake(f1!);
+    const w2 = handshake(f2!);
+    void w1;
+    post({ rb: 1, type: "fin", score: 8, total: 9 }, w2);
+    post({ rb: 1, type: "fin", score: 1, total: 1 }, { postMessage: vi.fn() });
+    post({ rb: 1, type: "fin", score: 1, total: 1 }, window);
+    const byId = Object.fromEntries(["c1", "c2"].map((id) => [id, r.frames.lastResult(id)]));
+    expect(byId).toEqual({ c1: null, c2: { score: 8, total: 9 } });
+  });
+
+  it("résultat gardé après hide/show", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const w = handshake(iframes(r)[0]!);
+    post({ rb: 1, type: "fin", score: 3, total: 5 }, w);
+    r.frames.hide();
+    r.frames.show();
+    expect(r.frames.lastResult("c1")).toEqual({ score: 3, total: 5 });
+    expect(band(r, "c1").textContent).toContain("Score : 3 / 5");
+  });
+
+  it("réglages changés : même cadre, message reglages ; code changé : cadre recréé", () => {
+    const c = code({ settings: [{ name: "mot", kind: "texte", value: "chat" }] }) as CodeBlock;
+    const r = rig([{ id: "c1", content: c }]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    r.entries.set("a-c1b", { content: { ...c, settings: [{ name: "mot", kind: "texte", value: "chien" }] }, trusted: true });
+    r.items[0]!.assetId = "a-c1b";
+    r.frames.sync();
+    expect(iframes(r)[0]).toBe(f);
+    expect(w.postMessage.mock.calls[1]).toEqual([{ rb: 1, type: "reglages", settings: { mot: "chien" } }, "*"]);
+    r.entries.set("a-c1c", { content: { ...c, html: "<h1>Neuf</h1>" }, trusted: true });
+    r.items[0]!.assetId = "a-c1c";
+    r.frames.sync();
+    expect(iframes(r)[0]).not.toBe(f);
+    expect(w.postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("bloc hors ligne dans le navigateur : non monté, Pas de connexion ; déjà monté : il continue", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    r.state.online = false;
+    window.dispatchEvent(new Event("offline"));
+    expect(iframes(r)[0]).toBe(f);
+    r.frames.hide();
+    r.frames.show();
+    expect(iframes(r)).toHaveLength(0);
+    expect(oracle(r)[0]!.state).toBe("hors-ligne");
+    expect(band(r, "c1").textContent).toContain("Pas de connexion");
+  });
+
+  it("Arrêter : bouton de la bande hors du cadre, ≥ 48 px, atteignable au clavier", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const b = button(r, "c1", "Arrêter");
+    expect(b.tagName).toBe("BUTTON");
+    expect(b.style.minHeight).toBe("var(--rb-btn-m)");
+    expect(b.style.minWidth).toBe("var(--rb-btn-m)");
+    expect(band(r, "c1").querySelector("iframe")).toBeNull(); // vocabulaire : sélecteur de test, jamais montré
+    expect(iframes(r)[0]!.contains(b)).toBe(false);
   });
 });
