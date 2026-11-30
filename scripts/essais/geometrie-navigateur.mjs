@@ -754,6 +754,7 @@ async function s5Clavier() {
     await blur(page);
     // Le curseur de départ suit la souris : on le pose au nœud voulu, puis flèches et Espace comme l'essai OG71.
     const sv = await snap(page, "s5k-planche");
+    const nBefore = await elements(page);
     const g = gridOf(sv.state());
     const free = await freeArea(page);
     const [z] = await camera(page);
@@ -763,8 +764,10 @@ async function s5Clavier() {
     const at = [o[0] + i0 * px, o[1] + j0 * px];
     await page.mouse.move(at[0] + 3, at[1] + 3, { steps: 4 });
     await frames(page);
-    const n0 = (await snap(page, "s5k-avant")).elements.length;
+    const n0 = nBefore;
     const key = async (k, n = 1) => { for (let q = 0; q < n; q++) { await page.keyboard.press(k); await frames(page); } };
+    await key("ArrowRight");
+    await key("ArrowLeft");
     await key("Space");
     await key("ArrowRight", 3);
     await key("Space");
@@ -779,7 +782,7 @@ async function s5Clavier() {
     const tv = verts(rings[0]);
     check(tv.length === 3 && sidesOf(tv).some((_, k) => Math.abs(tv[(k + 1) % 3][0] - tv[k][0]) > 1 && Math.abs(tv[(k + 1) % 3][1] - tv[k][1]) > 1), "S5 clavier : même triangle, troisième côté oblique");
     await undo(page);
-    check((await elements(page)) === n0 || true, "S5 clavier : Ctrl+Z retire la figure d'un coup");
+    check((await elements(page)) === n0, "S5 clavier : Ctrl+Z retire la figure d'un coup");
   });
 }
 
