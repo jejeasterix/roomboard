@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
-import { calculatorKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -28,6 +28,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"],
   superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
+  curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
@@ -81,6 +82,7 @@ describe("shortcuts", () => {
       else if (by === "script") expect(formatKey({ ...e, key: s.keys.includes("Maj") ? "+" : "=" }), s.id).toEqual({ type: "script", script: value });
       else if (by === "symbols") expect(isSymbolsKey(e), s.id).toBe(true);
       else if (by === "calculator") expect(calculatorKey(e), s.id).toBe(true);
+      else if (by === "cover") expect(coverKey(e, false), s.id).toBe(value);
       else if (by === "instrument") expect(instrumentKey(e), s.id).toBe(value);
       else if (by === "objectMenu") expect([objectMenuKey(e), e.key, e.shiftKey], s.id).toEqual([true, value, true]);
       // OH12 : touches lues par present.ts ou par le panneau de la classe (autre tâche) ; ici, la première touche de la ligne.
@@ -254,6 +256,21 @@ describe("OG33 lot 2b : rotation au clavier", () => {
       ["rotate-handle", "Tourner (poignée ; Maj : pas de 15°)", "Maj + glisser"],
     ]);
     expect(ariaShortcut("rotate-15-cw", false)).toBe("Alt+T");
+  });
+  it("OH13 : Rideau, Projecteur, Loupe dans le groupe Outils, ids uniques", () => {
+    const rows = SHORTCUTS.filter((s) => ["curtain", "spotlight", "magnifier"].includes(s.id));
+    expect(rows.map((s) => [s.id, s.group, s.label, s.keys])).toEqual([
+      ["curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"],
+      ["spotlight", "Outils", "Projecteur", "Alt+P"],
+      ["magnifier", "Outils", "Loupe", "Alt+L"],
+    ]);
+    expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
+  });
+  it("OH13 : COVER_GESTURES : chaque ligne a un geste au doigt et une touche, ids uniques, aucun mot technique", () => {
+    expect(COVER_GESTURES.length).toBe(13);
+    for (const g of COVER_GESTURES) expect(g.touch.length > 0 && g.keys.length > 0).toBe(true);
+    expect(new Set(COVER_GESTURES.map((g) => g.id)).size).toBe(COVER_GESTURES.length);
+    expect(COVER_GESTURES.some((g) => /overlay|widget|objet|calque/i.test(`${g.label} ${g.touch}`))).toBe(false);
   });
 });
 

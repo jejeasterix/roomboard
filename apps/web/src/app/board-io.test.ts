@@ -796,3 +796,60 @@ describe("board-io : OG91 (texte du flux)", () => {
     expect(r.warnings).toEqual([]);
   });
 });
+
+/** Flux témoin C1 (OH13), recopié de `board.rs` (tests) : parité du décodage des codes 16 et 17 (DA-4). */
+const C1_OPS = [1, 16, 3, 270, 810, 0, 0, 17, 1, 100, 50, 400, 300, 600, 1];
+const C1_PAGES: BoardListPage[] = [
+  { background: null, curtain: { top: 270, bottom: 810, left: null, right: null }, spotlight: { shape: "rect", x: 100, y: 50, w: 400, h: 300, shade: 0.6 }, objects: [] },
+  { background: null, objects: [] },
+];
+/** C1 sans rideau ni projecteur : le document que l'export doit rendre à l'identique (#14). */
+const C1_BARE: BoardListPage[] = C1_PAGES.map(({ curtain: _c, spotlight: _s, ...p }) => p);
+
+describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
+  it("OH13 flux témoin C1 : decodeBoardList rend les pages attendues (parité avec board.rs)", () => {
+    expect(decodeBoardList(C1_OPS, [])).toEqual(C1_PAGES);
+  });
+
+  it("OH13 flux invalides refusés (mêmes cas que board.rs)", () => {
+    for (const ops of [
+      [16, 0, 0, 0, 0, 0], // avant la première page
+      [1, 16, 16, 0, 0, 0, 0], // masque > 15
+      [1, 16, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0], // deux rideaux
+      [1, 17, 0, 0, 0, 0, 10, 750], // w = 0
+      [1, 17, 2, 0, 0, 10, 10, 750], // forme 2
+      [1, 17, 0, 0, 0, 10, 10, 200], // ombre < 300
+      [1, 17, 0, 0, 0, 10, 10, 750, 17, 0, 0, 0, 10, 10, 750], // deux projecteurs
+    ]) {
+      expect(() => decodeBoardList(ops, []), JSON.stringify(ops)).toThrow(/^liste de tableau invalide : /);
+    }
+  });
+
+  it("OH13 posés sur leur page à l'import, sans étape d'annulation ; page nue sans rideau", async () => {
+    const r = await buildBoardDocument(fakeCore, C1_PAGES, new Map(), deps());
+    const [p1, p2] = r.doc.pageIds();
+    expect(r.doc.page(p1!)?.curtain).toEqual(C1_PAGES[0]!.curtain);
+    expect(r.doc.page(p1!)?.spotlight).toEqual(C1_PAGES[0]!.spotlight);
+    expect(r.doc.page(p2!)?.curtain ?? null).toBeNull();
+    expect(r.doc.page(p2!)?.spotlight ?? null).toBeNull();
+    expect(r.warnings).toEqual([]);
+    expect(r.doc.canUndo()).toBe(false);
+  });
+
+  it("OH13 (#14) : rideau et projecteur bien posés, l'export .iwb et .ubz rend le même flux que sans eux, ni 16 ni 17", async () => {
+    const r = await buildBoardDocument(fakeCore, C1_PAGES, new Map(), deps());
+    const bare = await buildBoardDocument(fakeCore, C1_BARE, new Map(), deps());
+    // Sans cette garde, le test passerait aussi sur un import qui oublie le rideau.
+    expect(r.doc.page(r.doc.pageIds()[0]!)?.curtain).toEqual(C1_PAGES[0]!.curtain);
+    expect(r.doc.page(r.doc.pageIds()[0]!)?.spotlight).toEqual(C1_PAGES[0]!.spotlight);
+    for (const format of ["iwb", "ubz"] as const) {
+      const out = await boardListOf(r.doc, r.assets, format);
+      const ref = await boardListOf(bare.doc, bare.assets, format);
+      expect(Array.from(out.list.ops), format).toEqual(Array.from(ref.list.ops));
+      expect(out.list.texts, format).toEqual(ref.list.texts);
+      expect(out.warnings, format).toEqual(ref.warnings);
+      expect(Array.from(out.list.ops), format).not.toContain(16);
+      expect(Array.from(out.list.ops), format).not.toContain(17);
+    }
+  });
+});

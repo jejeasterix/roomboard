@@ -1,4 +1,5 @@
 import { TABLE_MAX_LINES } from "../core/api";
+import type { CoverFlags } from "../app/cover-host";
 import type { InkFade } from "../engine/item-style";
 import type { FormatState } from "../engine/rich-edit";
 import { rangeSize, type Range, type TableCellState } from "../engine/table-geom";
@@ -18,6 +19,8 @@ export interface AnnotationView {
 }
 
 export interface ToolbarView {
+  /** OH13 (#31) : outils de la couche posés ; absent : aucun. */
+  readonly covers?: CoverFlags;
   readonly tool: string;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -121,6 +124,10 @@ export const ACTION_STATE: Readonly<Record<string, (v: ToolbarView) => Partial<I
   "table-unshade": (v) => ({ disabled: v.tableCell?.shaded !== true }),
   // OH12 : Présenter enfoncé pendant la présentation (grisé en annotation par offInAnnotation, #34).
   present: (v) => ({ pressed: v.presenting === true }),
+  // OH13 (#31) : vignette appuyée quand l'outil est posé.
+  curtain: (v) => ({ pressed: v.covers?.curtain === true }),
+  spotlight: (v) => ({ pressed: v.covers?.spotlight === true }),
+  magnifier: (v) => ({ pressed: v.covers?.magnifier === true }),
   "ephemeral-pen": (v) => ({ pressed: v.tool === "pen" && inkFading(v) }),
 };
 

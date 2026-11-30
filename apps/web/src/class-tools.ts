@@ -21,10 +21,14 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
   // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil ; deuxième rangée de la planche (3 colonnes),
-  // juste après Présenter. OH15 (le hasard) reste en fin, troisième rangée (fusion OH14 × OH15).
+  // juste après Présenter. OH15 (le hasard) reste en fin (fusions OH14 × OH15, OH14 × OH13).
   { item: action("timer") },
   { item: action("stopwatch") },
   { item: action("clock") },
+  // OH13 (#31) : rideau, projecteur, loupe (lot B du chapitre 5), troisième rangée, à la suite du temps.
+  { item: action("curtain") },
+  { item: action("spotlight") },
+  { item: action("magnifier") },
   // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
   { item: action("dice") },
   { item: action("name-draw") },

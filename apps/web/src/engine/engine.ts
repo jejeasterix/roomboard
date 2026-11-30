@@ -6,7 +6,7 @@
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
-import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
@@ -308,6 +308,10 @@ export interface Engine {
   /** OH45 (DA-2) : empile une étape hors document (instrument) à la version courante ; Ctrl+Z la défait dans l'ordre
    *  réel, mêlée aux lots du cœur ; elle masque Rétablir du cœur jusqu'à la prochaine écriture. */
   pushSideStep(step: SideStep): void;
+  /** OH13 (DA-2) : rideau ou projecteur de la page, hors annulation ; faux et `error` posé si le cœur refuse. */
+  writeCover(cmd: CoverCommand): boolean;
+  /** OH13 (#17) : garde d'écriture, (x, y) en px de la scène ; vrai = zone couverte ; null retire. */
+  setCoverGuard(g: ((x: number, y: number) => boolean) | null): void;
   /** OH45 (DA-3) : source du trait guidé, posée par la couche des instruments ; null la retire (trait inchangé). */
   setStrokeGuide(fn: StrokeGuideSource | null): void;
   /** OH45 (#11) : vrai pendant un trait guidé du pointeur `pointerId` (la traînée déléguée ne dessine rien). */
@@ -461,8 +465,13 @@ export interface Engine {
   textFormat(a: FormatAction): void;
   /** Chaque changement de caméra (pan, zoom, page montrée, ajustement) ; rend le désabonnement. */
   onCamera(cb: (c: Camera) => void): () => void;
+  /** OH13 F1 : chaque `redraw()` (arrivée d'une tuile PDF ou d'une image) ; la loupe s'y repeint. Rend le désabonnement. */
+  onRedraw(cb: () => void): () => void;
   prevPage(): boolean;
   wheel(e: WheelInput): void;
+  /** OH13 (T10) : la page montrée peinte dans `ctx` pour le rectangle de la scène `rect` (px CSS) à `scale` px par px CSS
+   *  (grossissement compris), par le chemin vectoriel ; faux si le rendu ne le sait pas. */
+  paintMagnified(ctx: CanvasRenderingContext2D, rect: Bounds, scale: number): boolean;
   resize(width: number, height: number, dpr: number): void;
   /** OG41 (DA2) : rectangles écran (px de la scène) de ce qui entoure le cadre de la sélection, cibles comprises
    *  (`overlayKeepOut` sur le calque peint) ; vide sans sélection. */
@@ -969,6 +978,7 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const cb of stateListeners) cb(s);
   }
 
+  const redrawListeners = new Set<() => void>();
   function requestScene(): void {
     sceneDirty = true;
     loop.start();
@@ -1103,6 +1113,33 @@ export function createEngine(deps: EngineDeps): Engine {
     redoLots.length = 0;
     coreRedoMasked = true;
     emit();
+  }
+
+  /** OH13 (#17) : garde d'écriture posée par la couche des caches ; null : aucune. */
+  let coverGuard: ((x: number, y: number) => boolean) | null = null;
+
+  /** OH13 (DA-2) : écriture hors annulation, jamais par `run` (`trackSteps` pousserait un lot pour une étape que le cœur
+   *  n'a pas : Ctrl+Z défairait une étape de trop). Le cœur ne fait aucune étape mais la version monte : les lots du
+   *  sommet des deux piles, laissés à la version d'avant, passent à la nouvelle (ré-ancrage, comme `moveLot`), sinon
+   *  `lotWidthFor` jetterait les piles et `sideOnTop` perdrait l'étape d'instrument du sommet. */
+  function writeCover(cmd: CoverCommand): boolean {
+    const v0 = doc.version();
+    try {
+      doc.apply(cmd);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+      emit();
+      return false;
+    }
+    const v = doc.version();
+    if (v !== v0) {
+      for (const lots of [undoLots, redoLots]) {
+        for (let k = lots.length - 1; k >= 0 && lots[k]!.at === v0; k--) lots[k]!.at = v;
+      }
+    }
+    error = null;
+    emit();
+    return true;
   }
 
   /** OH45 : étape hors document au sommet de la pile `which`, encore en continuité avec le document. */
@@ -1641,6 +1678,11 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const sink: GestureSink = {
     begin(pointerId, t, samples, pointerType) {
+      // OH13 (#17, #18) : appui sur la zone couverte avec un outil qui dessine, efface ou pose : rien ; le laser passe.
+      // Aucun `owner.set` : `extend` et `close` de ce pointeur ne font rien. Le routeur garde le pointeur (molette,
+      // pincement, deux doigts, Main et Espace ne passent pas par le sink).
+      const first = samples[0];
+      if (coverGuard !== null && t !== "laser" && first !== undefined && coverGuard(first.x, first.y)) return;
       // OH12 (#20) : tout début de geste, quel que soit l'outil, lance le fondu des encres « au trait suivant ».
       const now = deps.frames.now();
       fading.nextStroke(now);
@@ -1954,6 +1996,10 @@ export function createEngine(deps: EngineDeps): Engine {
     undo: () => history("undo"),
     redo: () => history("redo"),
     pushSideStep,
+    writeCover,
+    setCoverGuard(g) {
+      coverGuard = g;
+    },
     setStrokeGuide(fn) {
       strokeGuide = fn;
     },
@@ -2275,6 +2321,13 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     redraw() {
       requestScene();
+      for (const cb of redrawListeners) cb();
+    },
+    onRedraw(cb) {
+      redrawListeners.add(cb);
+      return () => {
+        redrawListeners.delete(cb);
+      };
     },
     previewGrid(grid) {
       previewing = true;
@@ -2458,6 +2511,26 @@ export function createEngine(deps: EngineDeps): Engine {
       return () => {
         cameraListeners.delete(cb);
       };
+    },
+    paintMagnified(ctx, rect, scale) {
+      if (renderer.paintView === undefined) return false;
+      const view = doc.page(pageId);
+      const wx = (x: number): number => (x - camera.tx) / camera.zoom;
+      const wy = (y: number): number => (y - camera.ty) / camera.zoom;
+      renderer.paintView(
+        ctx,
+        {
+          id: pageId,
+          elementIds: doc.elementIds(pageId),
+          background: view?.background ?? PAGE_BACKGROUND,
+          backdrop: view?.backdrop ?? null,
+          grid: view?.grid ?? null,
+          ...(view === null ? {} : { width: view.width, height: view.height, mode: view.mode }),
+        },
+        { x0: wx(rect.x0), y0: wy(rect.y0), x1: wx(rect.x1), y1: wy(rect.y1) },
+        scale * camera.zoom,
+      );
+      return true;
     },
     wheel(e) {
       if (e.ctrlKey) {

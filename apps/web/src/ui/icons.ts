@@ -257,6 +257,10 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // OH15 : le hasard. Lucide (7981a0798a) : dices, shuffle, recopiées telles quelles ; shuffle (Tirage au sort) est la
   // même icône que l'« Heure au hasard » d'OH14, déclarée une fois dans le bloc OH14 ci-dessus (fusion OH14 × OH15).
   "dices": [["rect", { width: "12", height: "12", x: "2", y: "10", rx: "2", ry: "2" }], ["path", { d: "m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6" }], ["path", { d: "M6 18h.01" }], ["path", { d: "M10 14h.01" }], ["path", { d: "M15 6h.01" }], ["path", { d: "M18 9h.01" }]],
+  // OH13 (#32) : Lucide (7981a0798a, lus par gh api) : blinds (rideau), flashlight (projecteur), zoom-in (loupe).
+  "blinds": [["path", { d: "M3 3h18" }], ["path", { d: "M20 7H8" }], ["path", { d: "M20 11H8" }], ["path", { d: "M10 19h10" }], ["path", { d: "M8 15h12" }], ["path", { d: "M4 3v14" }], ["circle", { cx: "4", cy: "19", r: "2" }]],
+  "flashlight": [["path", { d: "M12 13v1" }], ["path", { d: "M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" }], ["path", { d: "M6 6h12" }]],
+  "zoom-in": [["circle", { cx: "11", cy: "11", r: "8" }], ["path", { d: "m21 21-4.35-4.35" }], ["path", { d: "M11 8v6" }], ["path", { d: "M8 11h6" }]],
 });
 
 /** Outil → icône (§ 2 bis). */
@@ -318,6 +322,10 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   timer: "hourglass",
   stopwatch: "timer",
   clock: "clock",
+  // OH13 (#32) : rideau, projecteur, loupe.
+  curtain: "blinds",
+  spotlight: "flashlight",
+  magnifier: "zoom-in",
   library: "library",
   backgrounds: "wallpaper",
   "desktop-annotation": "annotate",

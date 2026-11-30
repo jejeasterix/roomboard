@@ -346,6 +346,15 @@ function buildPage(page, i, root) {
   // OG70 : grille de page (genre 13) et ses niveaux (genre 14), nœuds base + 900 et suivants ; `shown` est une
   // propriété de la page (17). Niveau : tracé (1 points … 6 gros points), disposition (1 normale, 2 à 45°, 3 angle).
   const sheet = new Obj(2, node - 1).sizeF(6, 1024, 768);
+  // OH13 (DA-3) : propriétés de présentation de la page (12 mode du rideau, 13 distance, 16 forme, 18 cadre, 27 outils).
+  const pr = page.presentation;
+  if (pr !== undefined) {
+    if (pr.curtainMode !== undefined) sheet.integer(12, pr.curtainMode);
+    if (pr.curtain !== undefined) sheet.real(13, pr.curtain);
+    if (pr.spotMode !== undefined) sheet.integer(16, pr.spotMode);
+    if (pr.spot !== undefined) sheet.floatRect(18, ...pr.spot);
+    if (pr.tools !== undefined) sheet.integer(27, pr.tools);
+  }
   if (page.grid !== undefined) {
     const g = page.grid;
     sheet.boolean(17, g.shown ?? true);

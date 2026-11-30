@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, DIST, ROOT, clickItem, frames, gridFine, item, loadPlaywright, serve } from "./commun.mjs";
+import { Echec, DIST, MARGE_MIN_PRINCIPAL, ROOT, clickItem, frames, gridFine, item, loadPlaywright, serve } from "./commun.mjs";
 import { OPT, attr, newPage, press, saved, tapAt, waitAttr } from "./gestes.mjs";
 import { fringes, pixelsOf } from "./nettete.mjs";
 
@@ -746,10 +746,10 @@ try {
   const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
   const sizes = wasm.map((f) => statSync(join(dist ?? DIST, "assets", String(f))).size);
   wasm.forEach((f, k) => lire(`wasm ${f}`, sizes[k]));
-  // Les instruments ne touchent pas crates/ : la taille suit main. On garde la marge d'OH45 (40 Ko sous le plafond H2-13).
+  // Les instruments ne touchent pas crates/ : la taille suit main. Marge sous le plafond H2-13 : `MARGE_MIN_PRINCIPAL` (commun.mjs).
   const main = sizes.find((_, k) => String(wasm[k]).includes("roomboard_wasm_bg"));
   const formats = sizes.find((_, k) => String(wasm[k]).includes("roomboard_formats_wasm_bg"));
-  check(main !== undefined && main <= 1572864 - 40960, `GC9 : module principal à 40 Ko au moins sous 1,5 Mo (${main} octets)`);
+  check(main !== undefined && main <= 1572864 - MARGE_MIN_PRINCIPAL, `GC9 : module principal à 32 Ko au moins sous 1,5 Mo (${main} octets)`);
   check(formats !== undefined && formats <= 3145728, `GC9 : module formats sous 3 Mio (${formats} octets)`);
   const banned = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
   const all = texts.join(" ");

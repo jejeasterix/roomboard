@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARRANGE_HOWS } from "../../core/arrange";
-import { calculatorKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
+import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, enterAction, rotateKey, editAction, inEditable, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, TOOL_KEYS, objectMenuKey, type KeyLike } from "./keys";
 
 const k = (key: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
   key,
@@ -626,5 +626,25 @@ describe("OH47 touche F", () => {
     expect(toolKey(k("f", { altKey: true }))).toBeNull();
     expect(instrumentKey(k("J"))).toBe("ruler");
     expect(calculatorKey(k("N"))).toBe(true);
+  });
+});
+
+describe("coverKey (OH13, #20, #21)", () => {
+  const kk = (o: Partial<KeyLike>): KeyLike => ({ key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
+  it("OH13 Alt+R, Alt+P, Alt+L lus par code (⌥ donne un signe sous macOS)", () => {
+    expect(coverKey(kk({ altKey: true, code: "KeyR", key: "®" }), false)).toBe("curtain");
+    expect(coverKey(kk({ altKey: true, code: "KeyP", key: "π" }), false)).toBe("spotlight");
+    expect(coverKey(kk({ altKey: true, code: "KeyL", key: "¬" }), false)).toBe("magnifier");
+  });
+  it("OH13 Ctrl+Maj+R (⌘+Maj+R) dans l'application seulement", () => {
+    expect(coverKey(kk({ ctrlKey: true, shiftKey: true, code: "KeyR", key: "R" }), true)).toBe("curtain");
+    expect(coverKey(kk({ metaKey: true, shiftKey: true, code: "KeyR", key: "R" }), true)).toBe("curtain");
+    expect(coverKey(kk({ ctrlKey: true, shiftKey: true, code: "KeyR", key: "R" }), false)).toBeNull();
+  });
+  it("OH13 refus : champ, composition, Maj avec Alt, Ctrl avec Alt", () => {
+    expect(coverKey(kk({ altKey: true, code: "KeyR", target: { tagName: "INPUT" } }), false)).toBeNull();
+    expect(coverKey(kk({ altKey: true, code: "KeyR", isComposing: true }), false)).toBeNull();
+    expect(coverKey(kk({ altKey: true, shiftKey: true, code: "KeyR" }), false)).toBeNull();
+    expect(coverKey(kk({ altKey: true, ctrlKey: true, code: "KeyR" }), true)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 /** Rendu derrière une interface (DA2, D19) : Canvas 2D au socle ; WebGL2 pourra remplacer l'implémentation (DA9). */
+import type { TileLane } from "./pdf-tiles";
 import type { BackdropView, Bounds, Change, CoreDocument, EraseMode, GridView, ImageParams, Matrix } from "../../core/api";
 import type { Camera } from "../camera";
 import type { EditOverlay } from "./overlay";
@@ -28,6 +29,8 @@ export interface BackdropPainter {
     backdrop: BackdropView,
     camera: Camera,
     view: { readonly w: number; readonly h: number; readonly dpr: number },
+    /** OH13 F1 : couloir des rendus (défaut : l'écran ; la loupe a le sien). */
+    lane?: TileLane,
   ): Exclude<BackdropState, "">;
 }
 
@@ -97,6 +100,9 @@ export interface Renderer {
   /** OG23 (pipette de scène) : couleur `#rrggbb` (minuscules) affichée au point (x, y) en px CSS de la scène ; null si
    *  transparent ou hors du tampon. Facultative : `WebGL2LiveRenderer` relaie celle de la scène Canvas 2D ; un rendu sans lecture de pixel n'en a pas. */
   colorAt?(x: number, y: number): string | null;
+  /** OH13 (T10, loupe) : la page à l'écran peinte dans `ctx` (fond de page, fond PDF ou image, grille, éléments) pour le
+   *  rectangle monde `rect` à l'échelle `scale`, par le chemin vectoriel (net à tout grossissement). Facultative. */
+  paintView?(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void;
   /** Aperçu de grille (DAE1) : rien n'est écrit ; `null` rend la grille du document. */
   setGridPreview(p: GridPreview | null): void;
   /** Aperçu d'une image (C5, DAI4) : rien n'est écrit ; `null` rend l'image du document. */

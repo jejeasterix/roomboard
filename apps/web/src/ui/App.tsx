@@ -9,11 +9,13 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, calculatorKey, gridKey, instrumentKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
+import { createCoverHost } from "../app/cover-host";
+import { CoverLayer } from "./CoverLayer";
 import { InstrumentBar } from "./InstrumentBar";
 import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
@@ -331,6 +333,8 @@ export function App(props: AppProps): JSX.Element {
     });
     if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
   };
+  // OH13 (#27, #31) : rideau et projecteur dans le document, loupe de la séance, par onglet.
+  const covers = createCoverHost();
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -672,6 +676,9 @@ export function App(props: AppProps): JSX.Element {
       chance: (kind) => {
         if (!annotating()) leaveEditor(() => openChance(kind));
       },
+      cover: (kind) => {
+        if (!annotating()) leaveEditor(() => covers.toggle(board(), kind));
+      },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
     shownProfile,
@@ -778,6 +785,13 @@ export function App(props: AppProps): JSX.Element {
         if (!e.repeat) host.runAction("calculator");
         return;
       }
+      // OH13 (#20, #21) : Alt+R, Alt+P, Alt+L ; Ctrl+Maj+R dans l'application seulement (`present.f5` = application).
+      const cov = annotating() ? null : coverKey(key, props.present?.f5 ?? false);
+      if (cov !== null) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction(cov);
+        return;
+      }
       const action = annotating() ? null : appShortcut(key);
       if (action === "palm-eraser") {
         e.preventDefault();
@@ -848,7 +862,7 @@ export function App(props: AppProps): JSX.Element {
     const a = annState();
     const base: ToolbarView = a.active
       ? (remoteView() ?? { ...state(), canPaste: false })
-      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting() };
+      : { ...state(), canPaste: ws.canPaste(), sidebarOpen: sidebarOpen(), inkFade: state().itemStyle?.inkFade ?? "off", presenting: presenting(), covers: covers.flags(board(), state()) };
     return ann === undefined
       ? base
       : {
@@ -861,6 +875,8 @@ export function App(props: AppProps): JSX.Element {
   const objectView = () => ({ ...view(), selectionBounds: state().lineEditing != null ? null : state().selectionBounds });
   /** OG41 (D20) : rectangles fenêtre des barres flottantes hors des îlots (média, objet 3D), lus à l'appel. */
   const popoverRects = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, POPOVER_OBSTACLES);
+  /** OH13 (#25, #37) : en Présenter, la bande basse et la petite barre, à éviter par les commandes de la couche des caches. */
+  const presentObstacles = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, "[data-present-band], [data-present-bar]");
 
   /** C1 (P18), design-l4 (L4-4) : préréglages dans la barre montrée en annotation, dans la première barre `tools` au tableau. */
   const presetsBarId = createMemo(() => (annotating() ? annotationBar()?.id : firstToolsBar()?.id));
@@ -1019,6 +1035,16 @@ export function App(props: AppProps): JSX.Element {
           <MathSymbolsRow editor={() => board().textEditor} engine={() => board().engine} mount={props.stages} obstacles={() => [...islands(), ...popoverRects()]} />
           {/* OH45 (DA-1) : couche des instruments et barre de l'instrument choisi, dans .rb-stages, au-dessus de #stage ; aucune en annotation. */}
           <Show when={!annotating()}>
+            {/* OH13 (#15, DA-5) : rideau, projecteur et loupe, sous les instruments (montés après) et la barre de l'élément. */}
+            <CoverLayer
+              engine={() => board().engine}
+              doc={() => board().doc}
+              stage={() => board().stage}
+              mount={props.stages}
+              store={() => covers.of(board())}
+              presenting={presenting}
+              obstacles={() => [...islands(), ...popoverRects(), ...(presenting() ? presentObstacles() : [])]}
+            />
             <InstrumentLayer
               engine={() => board().engine}
               doc={() => board().doc}

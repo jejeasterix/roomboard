@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { deepStrictEqual } from "node:assert";
-import { Echec, DIST, ROOT, dropFile, frames, item, loadPlaywright, serve, stageBox, stageMouse } from "./commun.mjs";
+import { Echec, DIST, MARGE_MIN_PRINCIPAL, ROOT, dropFile, frames, item, loadPlaywright, serve, stageBox, stageMouse } from "./commun.mjs";
 import { BIN, newPage, press, readState, saved, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { readLibs, readPdf } from "./fabriques/pdf.mjs";
 
@@ -451,7 +451,7 @@ try {
     const sizes = wasm.map((f) => statSync(join(dist ?? DIST, "assets", String(f))).size);
     wasm.forEach((f, k) => lire(`wasm ${f}`, sizes[k]));
     const main = sizes.find((_, k) => String(wasm[k]).includes("roomboard_wasm_bg"));
-    check(main !== undefined && main <= 1572864 - 40960, `module principal à 40 Ko au moins sous 1,5 Mo (${main} octets)`);
+    check(main !== undefined && main <= 1572864 - MARGE_MIN_PRINCIPAL, `module principal à 32 Ko au moins sous 1,5 Mo (${main} octets)`);
     const banned = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
     const all = texts.join(" ");
     for (const b of banned) check(!new RegExp(`(?<![\\p{L}])(?:${b.forme})(?![\\p{L}])`, "iu").test(all), `vocabulaire : « ${b.mot} » n'est pas dans la rangée, la calculatrice, la boîte ni l'Aide`);

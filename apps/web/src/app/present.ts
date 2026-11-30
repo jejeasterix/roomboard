@@ -42,14 +42,22 @@ function keepsOwnKeys(t: unknown): boolean {
   return typeof closest === "function" && KEEPS_OWN_KEYS.split(", ").some((sel) => closest.call(t, sel) !== null);
 }
 
+/** OH13 (#19, DA-5) : focus sur une commande du rideau, du projecteur ou de la loupe : flèches et Échap lui restent
+ *  (premier Échap : ranger l'outil ; second : quitter). */
+function onCover(t: unknown): boolean {
+  const closest = (t as { closest?: unknown } | null)?.closest;
+  return typeof closest === "function" && closest.call(t, "[data-cover-ctl]") !== null;
+}
+
 export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | null {
   if (e.isComposing || inEditable(e.target)) return null;
   // T9 (M3) : dans l'application, F5 est pris aussi pendant la présentation (sans effet) : jamais de rechargement.
   const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   if (f5Key) return "enter";
   if (!on) return null;
-  // Pg suiv / Pg préc : l'instrument et la fenêtre du temps ne les prennent pas, la page tourne.
-  if (keepsOwnKeys(e.target) && e.key !== "PageDown" && e.key !== "PageUp") return null;
+  // Pg suiv / Pg préc : l'instrument, la fenêtre du temps et les commandes de la couche (OH13) ne les prennent pas,
+  // la page tourne.
+  if ((keepsOwnKeys(e.target) || onCover(e.target)) && e.key !== "PageDown" && e.key !== "PageUp") return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
   if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;
