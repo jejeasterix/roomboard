@@ -42,7 +42,9 @@ export function pdfZoneRenderer(engine: PdfEngine, dom: PdfDom): (pdf: Blob) => 
         try {
           const f = zoneFilter(z);
           const [bx, by, bw, bh] = z.box;
-          const tile = { x: Math.floor(bx * z.scale), y: Math.floor(by * z.scale), w: Math.ceil(bw * z.scale), h: Math.ceil(bh * z.scale) };
+          // Origine exacte (non arrondie) : `zoneImage` pose l'image à `box × s` sans arrondi ; un `floor` la décalerait
+          // jusqu'à un pixel de zone.
+          const tile = { x: bx * z.scale, y: by * z.scale, w: Math.ceil(bw * z.scale), h: Math.ceil(bh * z.scale) };
           const bitmap: TileBitmap = await file.renderTile(z.page - 1, z.scale, tile, new AbortController().signal, f.filter);
           try {
             if (!f.ok()) return null;

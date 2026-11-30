@@ -105,7 +105,7 @@ describe("rendu des zones par le moteur de page (OH68 T18, D18, H19)", () => {
     const blob = await r.render(zone());
     expect(blob?.type).toBe("image/png");
     expect(await bytesOf(blob)).toEqual([...(await encodePng(60, 30, 4, new Uint8Array(pixels(60, 30).buffer)))]);
-    expect(log).toEqual(["open", "tile 1 2 20 41 60 30 filtre", "draw 2d 60x30 0 0", "getImageData 0 0 60 30", "release 60x30", "bitmap close"]);
+    expect(log).toEqual(["open", "tile 1 2 20.4 41.2 60 30 filtre", "draw 2d 60x30 0 0", "getImageData 0 0 60 30", "release 60x30", "bitmap close"]);
     r.close();
     expect(log.at(-1)).toBe("destroy");
   });
