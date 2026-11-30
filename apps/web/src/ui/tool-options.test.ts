@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "fractions", "image", "ink", "media", "model3d", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -278,5 +278,10 @@ describe("OH47 tool-options : polygone et élastique", () => {
     expect(sectionsFor("number-line", [], false)).toEqual(["numberLine"]);
     expect(OPTION_ORDER.indexOf("numberLine")).toBe(OPTION_ORDER.indexOf("timesTable") + 1);
     expect(OPEN_BY_DEFAULT.has("numberLine")).toBe(true);
+  });
+  it("OH48 M9 (#7) : l'outil Fractions montre sa seule section, ouverte, après la Droite graduée", () => {
+    expect(sectionsFor("fractions", [], false)).toEqual(["fractions"]);
+    expect(OPTION_ORDER.indexOf("fractions")).toBe(OPTION_ORDER.indexOf("numberLine") + 1);
+    expect(OPEN_BY_DEFAULT.has("fractions")).toBe(true);
   });
 });

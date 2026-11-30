@@ -5,6 +5,7 @@ import { main } from "./main";
 import { describeWasm, memoryIO, normalizeIds, pngBytes, readPdfBack, tmpDir, warmModules, WEB_SRC, type Json } from "./testing";
 import type { CoreDocument } from "../../web/src/core/api";
 import { type MathsKind, type MathsOpts, DEFAULT_MATHS } from "../../web/src/engine/maths/kind";
+import { FRACTIONS, PART_BLUE, readFractions } from "../../web/src/engine/maths/fractions";
 import { NUMBER_LINE, readNumberLines, valueAt } from "../../web/src/engine/maths/number-line";
 import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
 import { composeInsert } from "../../web/src/engine/tools/compose";
@@ -132,5 +133,17 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(flat(r.pdf?.texts[0])).toContain("20");
     r.doc.undo();
     expect(r.doc.elementIds(r.page)).toHaveLength(0);
+  });
+  it("OH48 M9 — barre de 4 et disque de 8, fraction écrite : une étape chacun ; relus à l'identique ; reconnus ; PDF lisible (« 0/4 »)", async () => {
+    const opts = { ...DEFAULT_MATHS, fractions: { parts: 4, shape: "bar" as const, write: true } };
+    const disc = { ...FRACTIONS, build: (...a: Parameters<typeof FRACTIONS.build>) => FRACTIONS.build(a[0], a[1], a[2], { ...a[3], opts: { ...opts, fractions: { parts: 8, shape: "disc", write: false } } }, a[4]) };
+    const r = await mathsFile([{ kind: FRACTIONS, at: [600, 300] }, { kind: disc, at: [1300, 600] }], opts);
+    expect(r.changes.map((c) => c?.ids.length)).toEqual([5, 8]);
+    expect(r.same).toBe(true);
+    expect(readFractions(r.env).map((f) => f.parts.length).sort()).toEqual([4, 8]);
+    expect(r.code).toBe(0);
+    expect(r.pdf?.pages).toBe(1);
+    expect(flat(r.pdf?.texts[0])).toContain("0/4");
+    expect(PART_BLUE).toBe("#4dabf7");
   });
 });

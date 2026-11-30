@@ -31,9 +31,10 @@ import { TableSection, type TableOptionsHost, type TableSectionKey } from "./Tab
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
 import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
+import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
+  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
 } from "./tool-options";
 
 export interface OptionsPanelProps {
@@ -65,6 +66,7 @@ export interface OptionsPanelProps {
 const LABEL: Readonly<Record<OptionKey, string>> = {
   timesTable: "Table",
   numberLine: "Droite graduée",
+  fractions: "Fractions",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",
@@ -593,6 +595,18 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
             onPointerDown={keep} onMouseDown={keep} onClick={() => put({ minor: !l().minor })}>Petites graduations</button>
           <RadioChoices keepFocus name="numberLineNumbers" label="Nombres" look="segment" options={NUMBER_CHOICES} valueAttr="data-option-value"
             value={l().numbers ? "shown" : "hidden"} choose={(v) => put({ numbers: v === "shown" })} />
+        </div>
+      );
+    },
+    fractions: () => {
+      const f = () => maths().fractions;
+      return (
+        <div class="rb-polygon">
+          {stepper("fractions.parts", "Nombre de parts", () => String(f().parts), () => f().parts > MIN_PARTS, () => f().parts < MAX_PARTS, (d) => setMaths({ ...maths(), fractions: { ...f(), parts: f().parts + d } }))}
+          <RadioChoices keepFocus name="fractionShape" label="Forme" look="segment" options={FRACTION_SHAPES} valueAttr="data-option-value"
+            value={f().shape} choose={(v) => setMaths({ ...maths(), fractions: { ...f(), shape: v } })} />
+          <button type="button" class="rb-polygon-choice" data-option-value="write" aria-pressed={f().write}
+            onPointerDown={keep} onMouseDown={keep} onClick={() => setMaths({ ...maths(), fractions: { ...f(), write: !f().write } })}>Écrire la fraction</button>
         </div>
       );
     },

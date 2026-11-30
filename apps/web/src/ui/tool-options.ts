@@ -10,13 +10,13 @@ import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
-  | "timesTable" | "numberLine" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
+  | "timesTable" | "numberLine" | "fractions" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
   | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
   // OH47 (#8, #34) : Nombre de côtés (Polygone) et Élastique (Tracé), en tête.
   // OH48 (#7) : sections des outils de maths, en tête.
-  "timesTable", "numberLine", "polygonSides", "elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
+  "timesTable", "numberLine", "fractions", "polygonSides", "elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
   // OG12 : la place réservée `editPoints` est devenue sa vraie section, « Type de flèche » (`arrowType`), à l'ordre
   // décidé par OG12 (avant les pointes, comme Excalidraw) ; « Modifier les points » est un bouton d'`actions`.
   // OG91 (D20) : interligne et espace entre paragraphes, juste après l'alignement.
@@ -27,7 +27,7 @@ export const OPTION_ORDER: readonly OptionKey[] = [
   "tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept",
 ];
 /** OG23 : sections ouvertes au premier affichage (`image`, `media`, `model3d` : la section propre d'un objet seul). */
-export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
+export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
 /** DS10 : sections de l'outil Tableau, montrées avec une case active. */
 export const TABLE_SECTIONS: readonly OptionKey[] = ["tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept"];
 /** Section ouverte : l'état gardé sur l'appareil s'il est booléen, sinon le défaut. */
@@ -59,6 +59,7 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
   trace: ["elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   "times-table": ["timesTable"],
   "number-line": ["numberLine"],
+  fractions: ["fractions"],
   polygon: ["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   arrow: [...FORM.slice(0, 4), "arrowType", "arrowheads", "opacity"],
   text: ["strokeColor", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "opacity"],
@@ -153,7 +154,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "times-table", "number-line", "point", "arrow", "text", "table"]);
+const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "times-table", "number-line", "fractions", "point", "arrow", "text", "table"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;
@@ -183,4 +184,10 @@ export const TIMES_MODES: readonly RadioOption<"all" | "one">[] = [
 export const NUMBER_CHOICES: readonly RadioOption<"shown" | "hidden">[] = [
   { value: "shown", label: "Affichés" },
   { value: "hidden", label: "Masqués" },
+];
+
+/** OH48 (#26) : barre ou disque. */
+export const FRACTION_SHAPES: readonly RadioOption<"bar" | "disc">[] = [
+  { value: "bar", label: "Barre" },
+  { value: "disc", label: "Disque" },
 ];

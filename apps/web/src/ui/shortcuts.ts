@@ -201,6 +201,8 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "number-line-point", label: "Point sur la droite", touch: "Outil Droite graduée : toucher juste au-dessus de l'axe : un point nommé sur la graduation la plus proche", keys: "← → montrent le curseur puis vont de graduation en graduation ; Entrée pose le point ; Échap cache le curseur" },
   { id: "number-line-bond", label: "Bond", touch: "Glisser d'une graduation à une autre : une flèche courbe et « +6 » ou « −2 »", keys: "B au départ, flèches, B à l'arrivée ; Échap retire le départ" },
   { id: "number-line-number", label: "Montrer un nombre", touch: "Outil Droite graduée : toucher un nombre masqué le montre, un nombre montré se cache", keys: "Sélection : Maj+F10, « Cacher » ou « Montrer »" },
+  { id: "fractions", label: "Fractions", touch: "Onglet Maths, « Fractions » : nombre de parts, « Barre » ou « Disque », « Écrire la fraction », puis toucher la page", keys: "Entrée pose la fraction, sous la précédente ; − et + changent le nombre de parts" },
+  { id: "fractions-color", label: "Colorier une part", touch: "Outil Fractions : toucher une part la colorie, encore : elle redevient blanche ; la fraction écrite suit", keys: "← → ↑ ↓ montrent puis déplacent le curseur de part ; Espace ou Entrée colorie ; Échap cache le curseur" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

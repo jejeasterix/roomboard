@@ -91,16 +91,16 @@ describe("profile-edit (C1, DAC1-1)", () => {
       const tools = bar(p).groups.flatMap((g) => g.items).flatMap((i) => (i.kind === "tool" && i.tool !== undefined ? [i.tool] : []));
       expect(tools, id).not.toContain("diamond");
       const offered = catalog(p, "outils").filter((e) => e.kind === "tool");
-      expect(offered.map((e) => e.ref), id).toEqual(["diamond", "trace", "laser", "point", "polygon", "times-table", "number-line"]); // OG73 : le Point est proposé, comme le Tracé
+      expect(offered.map((e) => e.ref), id).toEqual(["diamond", "trace", "laser", "point", "polygon", "times-table", "number-line", "fractions"]); // OG73 : le Point est proposé, comme le Tracé
       const added = bar(addItem(p, "outils", offered[0]!)).groups.flatMap((g) => g.items).find((i) => i.tool === "diamond");
       expect(added, id).toMatchObject({ kind: "tool", tool: "diamond", label: "Losange" });
     }
   });
 
   it("catalogue : barre tools = outils et actions absents ; barre pages = actions seules (P15)", () => {
-    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "trace", "laser", "point", "polygon", "times-table", "number-line", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "profiles", "grid", "grid-toggle", "library", "class-tools", "ephemeral-pen", "present", "ruler", "set-square", "protractor", "compass", "calculator", "geoboard", "timer", "stopwatch", "clock", "dice", "name-draw", "curtain", "spotlight", "magnifier"]); // OH46 : calculatrice en fin ; OH45 : quatre instruments en fin ; OH14 : trois outils du temps à la suite ; OH15 : Dés, Tirage au sort en fin ; OH13 : trois outils de la couche à la suite ; OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
+    expect(catalog(DEFAUT, "outils").map((e) => e.ref)).toEqual(["diamond", "trace", "laser", "point", "polygon", "times-table", "number-line", "fractions", "undo", "redo", "page-add", "page-remove", "page-insert-file", "page-duplicate", "edit-original", "export-pdf", "export-iwb", "export-ubz", "fit-page", "file-new", "file-open", "file-import", "file-save", "file-save-as", "settings", "help", "page-clear", "profiles", "grid", "grid-toggle", "library", "class-tools", "ephemeral-pen", "present", "ruler", "set-square", "protractor", "compass", "calculator", "geoboard", "timer", "stopwatch", "clock", "dice", "name-draw", "curtain", "spotlight", "magnifier"]); // OH46 : calculatrice en fin ; OH45 : quatre instruments en fin ; OH14 : trois outils du temps à la suite ; OH15 : Dés, Tirage au sort en fin ; OH13 : trois outils de la couche à la suite ; OG69 : « Afficher la grille » proposé (îlot « Annuler et vue » par défaut)
     const simple = catalog(SIMPLE, "outils");
-    expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "trace", "arrow", "text", "table", "fill", "laser", "point", "polygon", "times-table", "number-line"]);
+    expect(simple.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["select", "rect", "diamond", "ellipse", "line", "trace", "arrow", "text", "table", "fill", "laser", "point", "polygon", "times-table", "number-line", "fractions"]);
     const pages = catalog(DEFAUT, "pages");
     expect(pages.every((e) => e.kind === "action")).toBe(true);
     expect(pages.map((e) => e.ref)).not.toContain("page-next");
@@ -287,7 +287,7 @@ describe("profile-edit : design-l3 (L3-14, L3-17, L3-20, L3-32)", () => {
 
   it("design-l3 L3-17 : barre d'annotation : outils absents et actions qui agissent en annotation, rien d'autre", () => {
     const entries = catalog(DEFAUT, "annotation");
-    expect(entries.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["hand", "select", "diamond", "ellipse", "line", "trace", "table", "fill", "point", "polygon", "times-table", "number-line"]);
+    expect(entries.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["hand", "select", "diamond", "ellipse", "line", "trace", "table", "fill", "point", "polygon", "times-table", "number-line", "fractions"]);
     expect(entries.filter((e) => e.kind === "action").map((e) => e.ref)).toEqual(["redo"]);
   });
 

@@ -45,6 +45,7 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OH48 : nombres (chapitre 6, lot C).
   { item: tool("times-table"), tab: "maths" },
   { item: tool("number-line"), tab: "maths" },
+  { item: tool("fractions"), tab: "maths" },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {
