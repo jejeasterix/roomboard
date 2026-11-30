@@ -219,6 +219,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oh13-cacher-montrer-navigateur.mjs
   echo "OH13 rideau, projecteur, loupe : OK"
   node scripts/essais/instruments-navigateur.mjs
+  node scripts/essais/oh14-le-temps-navigateur.mjs
+  echo "OH14 le temps : OK"
   node scripts/essais/clic-fantome-navigateur.mjs
   echo "clic fantôme : OK"
   node scripts/essais/reglages-design-navigateur.mjs

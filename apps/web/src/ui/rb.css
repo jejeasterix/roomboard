@@ -114,6 +114,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OH71 : un menu ouvert (liste `[data-menu-list]`, z-index 30 mais pris dans le contexte des îlots) passe devant les panneaux
    passagers (`.rb-popover`, z-index 3) : le panneau Grille, plus haut d'une rangée, couvrait l'entrée « Grille » du menu. */
 .rb-islands:has([data-menu-list]:not([hidden])) { z-index: 4; }
+/* OH14 T8 : le sélecteur de couleur et l'éditeur de lien, ouverts depuis un îlot, passent aussi devant la fenêtre du temps (3). */
+.rb-islands:has(.rb-color-pop, .rb-link-pop) { z-index: 4; }
 .rb-corner { position: absolute; display: flex; align-items: flex-start; gap: 8px; max-inline-size: calc(100% - 32px); pointer-events: none; }
 .rb-corner[data-corner="top-start"] { left: 16px; top: 16px; }
 .rb-corner[data-corner="top-end"] { right: 16px; top: 16px; }
@@ -743,7 +745,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-layout[data-mode="present"] .rb-slot,
 .rb-layout[data-mode="present"] [data-island],
 .rb-layout[data-mode="present"] [data-options],
-.rb-layout[data-mode="present"] [role="tablist"],
+.rb-layout[data-mode="present"] [role="tablist"]:not([data-time-tabs]),
 .rb-layout[data-mode="present"] .rb-context,
 .rb-layout[data-mode="present"] .rb-popover { display: none; }
 .rb-present-swipe { position: fixed; inset: 0; z-index: 30; touch-action: none; }
@@ -753,6 +755,62 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-present-bar[data-shown="0"] { opacity: 0; pointer-events: none; }
 .rb-present-bar { align-items: center; gap: 4px; }
 .rb-present-bar button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
+/* OH14 (DA-1, DA-6, #8 à #11, #25, #33) : fenêtre d'outil et fenêtre du temps. Hôte sur la case de la scène.
+   T8 (#10 revu) : au tableau z 3, devant les îlots (2) et les barres de la scène (3, avant elle dans le DOM) : un îlot ne
+   cache jamais la poignée, la fenêtre ouverte ou glissée reste prise au doigt. Derrière ce que l'on ouvre ensuite : menu
+   ou sélecteur d'un îlot (îlots relevés à 4), panneaux passagers dont l'Aide (3, après elle dans le DOM), toasts (4),
+   boîte des outils de classe (40). En présentation z 33, au-dessus de la couche de balayage (30), de la bande (31) et de
+   la petite barre (32). Îlot de la boîte : fond blanc, filet gris, rayon 12, ombre modale. */
+.rb-time-host { grid-area: stage; position: relative; z-index: 3; min-inline-size: 0; min-block-size: 0; pointer-events: none; }
+.rb-layout[data-mode="present"] .rb-time-host { z-index: 33; }
+.rb-tool-window { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; pointer-events: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; outline: none; }
+.rb-tool-window:focus-within { box-shadow: 0 0 0 2px var(--rf-violet-600), var(--rf-shadow-modal); }
+.rb-tool-window-head { display: flex; align-items: center; gap: 4px; padding: 4px; touch-action: none; cursor: grab; }
+.rb-tool-window-drag { flex: 1; align-self: stretch; }
+.rb-tool-window-grip, .rb-tool-window-corner { display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); cursor: grab; touch-action: none; }
+.rb-tool-window-head [data-window-close] { display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); cursor: pointer; }
+/* T8 : la hauteur du coin d'agrandissement est réservée au bas du contenu : aucun bouton ne passe dessous. */
+.rb-tool-window-body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; overflow: hidden; padding-block-end: var(--rb-btn-m); }
+.rb-tool-window-corner { position: absolute; right: 0; bottom: 0; cursor: nwse-resize; }
+.rb-tool-window :is(button, label):focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-tool-window[data-blink="1"] { animation: rb-time-blink 1s steps(1, end) infinite; }
+@keyframes rb-time-blink { 0% { background: var(--rf-violet-100); box-shadow: 0 0 0 3px var(--rf-violet-600), var(--rf-shadow-modal); } 50% { background: var(--rf-white); box-shadow: var(--rf-shadow-modal); } }
+@media (prefers-reduced-motion: reduce) { .rb-tool-window[data-blink="1"] { animation: none; background: var(--rf-violet-100); box-shadow: 0 0 0 3px var(--rf-violet-600), var(--rf-shadow-modal); } }
+.rb-time { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
+.rb-time-tabs { display: flex; gap: 8px; }
+.rb-time-tab { flex: 1; min-block-size: var(--rb-btn-m); padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; }
+.rb-time-tab:not([aria-selected="true"]):hover { background: var(--rf-gray-50); }
+.rb-time-tab[aria-selected="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); }
+.rb-time-pane { flex: 1; min-block-size: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.rb-time-row { display: flex; align-items: center; gap: 8px; }
+.rb-time-digits { flex: 1; margin: 0; text-align: center; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--rf-navy-500); white-space: nowrap; }
+.rb-time-digits[data-ended="1"] { color: var(--rf-violet-700); }
+/* T8bis : un bouton ne descend pas sous son contenu (aucun libellé rogné) ; trop étroite, la rangée passe à la ligne. */
+.rb-time-presets, .rb-time-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-time-btn { flex: 1; display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: 8px; background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+/* Netteté § 10 : l'icône d'un bouton à texte reste à 13 points de son bord (filet 1 + marge 12), jamais centrée avec un
+   texte de largeur fractionnaire (essai S5 sur `rotate-ccw`) ; un bouton sans icône centre son texte. */
+.rb-time-btn:not(:has(svg)) { justify-content: center; }
+.rb-time-btn:disabled { opacity: 0.4; cursor: default; }
+.rb-time-main { border-color: var(--rf-violet-600); background: var(--rf-violet-600); color: var(--rf-white); font-weight: 600; }
+.rb-time-icon { display: grid; place-items: center; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0; border: 1px solid var(--rf-gray-300); border-radius: 8px; background: var(--rf-white); color: var(--rf-navy-500); cursor: pointer; touch-action: manipulation; }
+.rb-time-icon:disabled { opacity: 0.4; cursor: default; }
+.rb-time-status { margin: 0; min-block-size: 24px; text-align: center; font-weight: 600; color: var(--rf-violet-700); }
+/* T8 : rangées à la largeur de leur texte : aucune ne passe sous le coin d'agrandissement (à 416 × 560, le Minuteur déborde de quelques points dans la place réservée). */
+.rb-time-ends { display: grid; justify-items: start; margin: 0; padding: 0; border: 0; }
+.rb-time-ends legend { padding: 0; font-size: 14px; color: var(--rf-text-muted-aa); }
+.rb-time-end { display: flex; align-items: center; gap: 12px; min-block-size: var(--rb-btn-m); font-size: 16px; color: var(--rf-gray-800); cursor: pointer; touch-action: manipulation; }
+.rb-time-end input { inline-size: calc(var(--rb-btn-m) / 2); block-size: calc(var(--rb-btn-m) / 2); margin: 0; accent-color: var(--rf-violet-600); }
+.rb-time-laps { flex: 1; min-block-size: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; color: var(--rf-gray-800); }
+.rb-time-laps li { min-block-size: 32px; display: flex; align-items: center; border-block-end: 1px solid var(--rf-gray-300); }
+.rb-time-dial { display: block; align-self: center; touch-action: none; }
+.rb-time-dial-face { fill: var(--rf-white); stroke: var(--rf-gray-300); stroke-width: 2; }
+.rb-time-dial-num { font-size: 20px; font-weight: 600; fill: var(--rf-navy-500); }
+.rb-time-hand { stroke: var(--rf-navy-500); stroke-linecap: round; }
+.rb-time-hand-hour { stroke-width: 6; }
+.rb-time-hand-minute { stroke-width: 4; }
+.rb-time-hand-second { stroke: var(--rf-violet-600); stroke-width: 2; }
+.rb-time-dial-pin { fill: var(--rf-navy-500); }
 /* OH45 : barre de l'instrument (posée par placeObjectBar, comme la barre d'objet) */
 .rb-instrument-bar { position: absolute; z-index: 3; border-radius: var(--rf-radius-xl); box-shadow: 0 0 0 1px var(--rf-gray-300), var(--rf-shadow-hover); }
 .rb-instrument-bar[data-shown="0"] { display: none; }

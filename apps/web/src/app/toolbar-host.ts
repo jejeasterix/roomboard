@@ -1,3 +1,4 @@
+import type { TimeTab } from "../time/time-tab";
 import type { FormatAction } from "../engine/rich-edit";
 import type { Engine } from "../engine/engine";
 import type { DroppedFile, Point } from "../platform/files";
@@ -53,6 +54,8 @@ export interface HostTargets {
   ephemeralPen?(): void;
   /** OH45 (#27) : pose un instrument au centre de la vue, choisi, avec le focus ; absent (hôte partiel) : sans effet. */
   instrument?(kind: InstrumentKind): void;
+  /** OH14 (#3, #5) : ouvre la fenêtre du temps sur l'onglet, ou la montre et lui donne le focus ; absent : sans effet. */
+  timeWindow?(tab: TimeTab): void;
   /** OH13 (#31) : pose ou retire le rideau, le projecteur ou la loupe de la page montrée ; absent : sans effet. */
   cover?(kind: CoverKind): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
@@ -120,6 +123,10 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "set-square": (t) => t.instrument?.("set-square"),
   protractor: (t) => t.instrument?.("protractor"),
   compass: (t) => t.instrument?.("compass"),
+  // OH14 (#3) : le temps.
+  timer: (t) => t.timeWindow?.("timer"),
+  stopwatch: (t) => t.timeWindow?.("stopwatch"),
+  clock: (t) => t.timeWindow?.("clock"),
   // OH15 : le hasard.
   dice: (t) => t.chance?.("dice"),
   "name-draw": (t) => t.chance?.("draw"),

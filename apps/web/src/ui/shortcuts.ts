@@ -163,6 +163,27 @@ export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "bar", label: "Barre de l'instrument", touch: "Toucher l'instrument", keys: "Maj+F10, Menu" },
 ]);
 
+/** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de
+ *  `SHORTCUTS` : ces touches n'agissent que fenêtre choisie (doublons voulus avec les touches de la page). */
+export const TIME_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "time-open", label: "Ouvrir", touch: "Outils de classe : Minuteur, Chronomètre ou Horloge", keys: "Ctrl+Maj+O, flèches, Entrée" },
+  { id: "time-choose", label: "Choisir la fenêtre", touch: "Toucher la fenêtre", keys: "Ctrl+Maj+O puis Entrée sur son outil ; en présentation : Tab" },
+  { id: "time-tab", label: "Changer d'onglet", touch: "Toucher « Minuteur », « Chronomètre » ou « Horloge »", keys: "Tab jusqu'à l'onglet, Entrée" },
+  { id: "time-duration", label: "Durée", touch: "« 1 min » à « 10 min », « + » et « − »", keys: "Chiffres (minutes), + −, Retour arrière" },
+  { id: "time-start", label: "Démarrer", touch: "« Démarrer »", keys: "Minuteur : Entrée ; Chronomètre : Espace" },
+  { id: "time-pause", label: "Pause ou reprise", touch: "« Pause », « Reprendre »", keys: "Espace" },
+  { id: "time-reset", label: "Remettre à zéro", touch: "« Remettre à zéro »", keys: "R" },
+  { id: "time-lap", label: "Tour", touch: "« Tour » du chronomètre", keys: "T" },
+  { id: "time-clock-look", label: "Aspect et mode de l'horloge", touch: "« Aiguilles », « Chiffres », « Les deux » ; « Heure actuelle », « Exercice »", keys: "Tab jusqu'au choix, flèches" },
+  { id: "time-clock-step", label: "Avancer ou reculer l'horloge", touch: "Tirer une aiguille", keys: "→ ↑ : 5 min de plus ; ← ↓ : 5 min de moins" },
+  { id: "time-clock-random", label: "Heure au hasard", touch: "« Heure au hasard »", keys: "H" },
+  { id: "time-ends", label: "Fin du minuteur", touch: "Cocher Son, Clignoter, Passer à la page suivante", keys: "Tab, Espace" },
+  { id: "time-move", label: "Déplacer la fenêtre", touch: "Glisser la rangée du haut", keys: "Flèches sur la poignée, Maj : plus loin ; Début : à sa place" },
+  { id: "time-resize", label: "Agrandir la fenêtre", touch: "Glisser le coin du bas", keys: "Flèches sur le coin" },
+  { id: "time-leave", label: "Rendre la main à la page", touch: "Toucher la page", keys: "Échap" },
+  { id: "time-close", label: "Fermer", touch: "« Fermer »", keys: "Tab jusqu'à « Fermer », Entrée" },
+]);
+
 /** OH15 (#22) : gestes du hasard (Dés, Tirage au sort, Roue), doigt puis clavier ; même forme que `GRID_GESTURES`. Hors
  *  de `SHORTCUTS` : ces touches n'agissent que dans la fenêtre qui a le focus (doublons voulus). */
 export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([

@@ -173,6 +173,10 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "set-square": { label: "Équerre" },
   protractor: { label: "Rapporteur" },
   compass: { label: "Compas" },
+  // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
+  timer: { label: "Minuteur" },
+  stopwatch: { label: "Chronomètre" },
+  clock: { label: "Horloge" },
   // OH15 : le hasard (chapitre 5, lot D), onglet « Classe » de la boîte.
   dice: { label: "Dés" },
   "name-draw": { label: "Tirage au sort" },

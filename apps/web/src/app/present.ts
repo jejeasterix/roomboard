@@ -32,10 +32,14 @@ function onControl(t: unknown): boolean {
   return typeof closest === "function" && closest.call(t, "button, [role='button'], input, select, summary") !== null;
 }
 
-/** OH45 (#33) : focus sur un instrument posé : ses touches lui restent (flèches, Espace, Entrée, Échap, Suppr). */
-function onInstrument(t: unknown): boolean {
+/** OH45 (#33), OH15, OH14 (#13) : focus sur un instrument posé, dans une fenêtre du hasard (Dés, Tirage au sort) ou
+ *  dans la fenêtre du temps : leurs touches leur restent (flèches, Espace, Entrée, Échap…). Lu aussi par le Tab de la
+ *  petite barre (PresentLayer). */
+export const KEEPS_OWN_KEYS = "[data-instrument], [data-class-window], [data-time-window]";
+function keepsOwnKeys(t: unknown): boolean {
   const closest = (t as { closest?: unknown } | null)?.closest;
-  return typeof closest === "function" && closest.call(t, "[data-instrument], [data-class-window]") !== null;
+  // Un sélecteur à la fois : le même texte que KEEPS_OWN_KEYS, sans dépendre de la liste séparée par une virgule.
+  return typeof closest === "function" && KEEPS_OWN_KEYS.split(", ").some((sel) => closest.call(t, sel) !== null);
 }
 
 /** OH13 (#19, DA-5) : focus sur une commande du rideau, du projecteur ou de la loupe : flèches et Échap lui restent
@@ -51,8 +55,9 @@ export function presentKey(e: KeyLike, on: boolean, f5: boolean): PresentKey | n
   const f5Key = f5 && e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   if (f5Key) return "enter";
   if (!on) return null;
-  // Pg suiv / Pg préc : l'instrument ne les prend pas, la page tourne.
-  if ((onInstrument(e.target) || onCover(e.target)) && e.key !== "PageDown" && e.key !== "PageUp") return null;
+  // Pg suiv / Pg préc : l'instrument, la fenêtre du temps et les commandes de la couche (OH13) ne les prennent pas,
+  // la page tourne.
+  if ((keepsOwnKeys(e.target) || onCover(e.target)) && e.key !== "PageDown" && e.key !== "PageUp") return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return "exit";
   if ((e.key === " " || e.key === "Spacebar") && onControl(e.target)) return null;

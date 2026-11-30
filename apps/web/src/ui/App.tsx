@@ -16,6 +16,11 @@ import { CoverLayer } from "./CoverLayer";
 import { InstrumentBar } from "./InstrumentBar";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
+import { createTimeSession } from "../app/time-session";
+import { webChime, type ChimePort } from "../platform/chime";
+import type { TimeTab } from "../time/time-tab";
+import { TimeWindow, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { fitWindow, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -41,7 +46,7 @@ import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
 import { OptionsPanel } from "./OptionsPanel";
-import { POPOVER_OBSTACLES, visibleRects, type Rect } from "./island-place";
+import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -555,6 +560,53 @@ export function App(props: AppProps): JSX.Element {
   createEffect(() => {
     if (presenting() && panel() !== null) setPanel(null);
   });
+  // OH14 (DA-3, DA-6) : séance du temps, une par fenêtre de l'application ; elle survit aux pages, aux onglets et à la
+  // présentation. La fenêtre n'est pas un panneau (`Panel`) : un panneau ouvert ou la présentation ne la ferment pas.
+  let chimePort: ChimePort | null | undefined;
+  const time = createTimeSession({
+    now: () => performance.now(),
+    wallClock: () => new Date(),
+    schedule: (ms, fn) => {
+      const id = setTimeout(fn, ms);
+      return () => clearTimeout(id);
+    },
+    chime: () => (chimePort === undefined ? (chimePort = webChime(props.stages.ownerDocument.defaultView ?? window)) : chimePort),
+    // #26 : jamais `nextOrAdd` (aucune page ajoutée) ; en présentation, la page suivante ajustée ; en annotation, rien.
+    nextPage: () => {
+      if (annotating()) return;
+      // La séance n'arrête pas une exception de la page : gardée ici, la fin reste montrée (onglet Minuteur, annonce).
+      try {
+        if (presenter.active()) presenter.swipe("next");
+        else void ws.active().board.engine.nextPage();
+      } catch {
+        // Page suivante impossible : le temps écoulé reste montré et annoncé.
+      }
+    },
+  });
+  const [timeTab, setTimeTab] = createSignal<TimeTab | null>(null);
+  onCleanup(time.onChange(() => setTimeTab(time.tab())));
+  // T8bis : App démontée, le minuteur planifié de la séance ne lui survit pas.
+  onCleanup(() => time.dispose());
+  const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
+  const [timeRect, setTimeRect] = createSignal<WindowRect | null>(null);
+  const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
+  /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
+  const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
+  const timeShown = (): WindowRect => timeRect() ?? timeHome();
+  /** #5 : ouvre sur l'onglet, ou montre l'onglet et donne le focus, sans rien remettre à zéro ; rien en annotation. */
+  const openTime = (tab: TimeTab): void => {
+    if (annotating()) return;
+    time.open(tab);
+    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>("[data-time-window]")?.focus({ preventScroll: true }));
+  };
+  let timeHost: HTMLDivElement | undefined;
+  /** #9 : la case mesurée au montage et à chaque changement de taille ; une fenêtre déplacée est rebornée. */
+  const measureTime = (): void => {
+    if (timeHost === undefined) return;
+    setTimeArea({ w: Math.round(timeHost.clientWidth), h: Math.round(timeHost.clientHeight) });
+    const r = timeRect();
+    if (r !== null) setTimeRect(fitWindow(r, timeLimits()));
+  };
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
   createEffect(() => {
@@ -591,6 +643,7 @@ export function App(props: AppProps): JSX.Element {
       instrument: (kind) => {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
+      timeWindow: openTime,
       chance: (kind) => {
         if (!annotating()) leaveEditor(() => openChance(kind));
       },
@@ -667,6 +720,17 @@ export function App(props: AppProps): JSX.Element {
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
   onMount(() => onCleanup(watchStageFocus(props.stages)));
+  onMount(() => {
+    measureTime();
+    const win = props.stages.ownerDocument.defaultView;
+    win?.addEventListener("resize", measureTime);
+    const ro = typeof ResizeObserver === "function" && timeHost !== undefined ? new ResizeObserver(measureTime) : null;
+    if (ro !== null && timeHost !== undefined) ro.observe(timeHost);
+    onCleanup(() => {
+      win?.removeEventListener("resize", measureTime);
+      ro?.disconnect();
+    });
+  });
   onMount(() => {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
@@ -1018,6 +1082,12 @@ export function App(props: AppProps): JSX.Element {
       <Show when={presenting()}>
         <PresentLayer presenter={presenter} view={view} host={host} />
       </Show>
+      {/* OH14 (DA-6) : fenêtre du temps, après la petite barre (Tab y entre en présentation) ; cachée en annotation, le temps continue. */}
+      <div ref={timeHost} class="rb-time-host" data-time-host>
+        <Show when={timeTab() !== null && !annotating()}>
+          <TimeWindow session={time} stages={props.stages} rect={timeShown} limits={timeLimits} home={timeHome} place={(r) => setTimeRect(r)} />
+        </Show>
+      </div>
       <Show when={panel() === "settings"}>
         <div class="rb-popover">
           <SettingsPanel

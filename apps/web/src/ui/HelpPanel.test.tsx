@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, SHORTCUTS, TIME_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -21,8 +21,9 @@ describe("HelpPanel", () => {
     const rows = [...container.querySelectorAll("[data-shortcut-id]")].map((r) => r.getAttribute("data-shortcut-id"));
     expect(rows).toEqual(SHORTCUTS.map((s) => s.id));
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
-    // OH45 (#31) : la section « Instruments » (table des gestes) suit les groupes de la table ; OH15 : puis « Le hasard » ; OH13 : puis « Rideau, projecteur et loupe ».
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Le hasard", "Rideau, projecteur et loupe"]);
+    // OH45 (#31), OH14 (#30), OH15 (#22) : les sections de gestes suivent les groupes de la table, dans l'ordre de la planche ;
+    // OH13 : « Rideau, projecteur et loupe » à la suite (l'Aide ajoute, ne réordonne pas).
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Le temps", "Le hasard", "Rideau, projecteur et loupe"]);
   });
   it("OH15 (#22) : section « Le hasard » : une ligne par geste, doigt puis clavier", () => {
     render(() => <HelpPanel close={() => undefined} />);
@@ -46,6 +47,22 @@ describe("HelpPanel", () => {
       expect(li.querySelector("kbd")!.textContent).toBe(letter);
     }
   });
+  it("OH14 (#30) : section « Minuteur, chronomètre et horloge » : une ligne par geste, doigt puis clavier", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const group = document.querySelector("[data-group='Le temps']")!;
+    expect(group.querySelector("h3")!.textContent).toBe("Minuteur, chronomètre et horloge");
+    expect(group.querySelectorAll("[data-gesture-id]")).toHaveLength(TIME_GESTURES.length);
+    const lap = group.querySelector("[data-gesture-id='time-lap']")!;
+    expect(lap.textContent).toContain("Tour");
+    expect(lap.querySelector("kbd")!.textContent).toBe("T");
+    expect(group.querySelector("[data-gesture-id='time-leave'] kbd")!.textContent).toBe("Échap");
+  });
+  it("fusions OH14 × OH15 × OH13 : les trois lots dans la même Aide, une ligne par geste, ids distincts dans toute l'Aide", () => {
+    const { container } = render(() => <HelpPanel close={() => undefined} />);
+    const ids = [...container.querySelectorAll("[data-gesture-id]")].map((r) => r.getAttribute("data-gesture-id"));
+    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
     const close = vi.fn();
     const { container } = render(() => <HelpPanel close={close} />);
@@ -61,10 +78,11 @@ describe("HelpPanel", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     expect(container.querySelector("button[data-help-close]")!.classList.contains("rb-help-close")).toBe(true);
   });
-  it("OH13 (#34) : section « Rideau, projecteur et loupe », doigt puis clavier, après « Instruments » et « Le hasard » (OH15)", () => {
+  it("OH13 (#34) : section « Rideau, projecteur et loupe », doigt puis clavier, après « Instruments », « Le temps » (OH14) et « Le hasard » (OH15)", () => {
     render(() => <HelpPanel close={() => undefined} />);
     const groups = [...document.querySelectorAll<HTMLElement>(".rb-help-group")].map((g) => g.dataset["group"] ?? "");
-    expect(groups.indexOf("Le hasard")).toBe(groups.indexOf("Instruments") + 1);
+    expect(groups.indexOf("Le temps")).toBe(groups.indexOf("Instruments") + 1);
+    expect(groups.indexOf("Le hasard")).toBe(groups.indexOf("Le temps") + 1);
     expect(groups.indexOf("Rideau, projecteur et loupe")).toBe(groups.indexOf("Le hasard") + 1);
     const sec = document.querySelector('[data-group="Rideau, projecteur et loupe"]')!;
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(COVER_GESTURES.length);
