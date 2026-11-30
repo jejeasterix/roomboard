@@ -43,14 +43,32 @@
   // L'analyseur d'adresses ôte tabulations et sauts de ligne partout, contrôles et espaces en tête : « java&#x09;script: »
   // vaut « javascript: ». Tout caractère de U+0000 à U+0020 est ôté avant la comparaison.
   const CTRL = /[\u0000- ]/g;
+  // Départ (décision 27, correctif T7) : pour tout bloc, l'amorce annonce qu'elle quitte le cadre dès `beforeunload` et
+  // `pagehide`, avant le `load` de la page suivante ; le parent arrête le bloc sans attendre ce `load`, qu'une page
+  // étrangère peut retarder. Écouteurs en capture, posés avant tout code du bloc : ils passent avant les siens.
+  // Limite : un bloc actif peut les effacer (`document.open` vide les écouteurs de la fenêtre) ; reste le second `load`.
+  let gone = false;
+  const leave = () => {
+    if (gone) return;
+    gone = true;
+    parentWin.postMessage({ rb: 1, type: "depart" }, "*");
+  };
+  window.addEventListener("beforeunload", leave, true);
+  window.addEventListener("pagehide", leave, true);
   // Pause (écarts 5 et 7 du plan) : ni <script>, ni attribut on…, ni adresse javascript:, ni meta (refresh), link
   // (prefetch, preconnect, dns-prefetch) ou base ; la <meta> CSP de la page hôte reste dans <head>, avant tout contenu.
+  // Liens neutralisés (correctif T7) : ni `href` sur <a> et <area>, ni `action` sur <form>, ni `formaction`, `target`,
+  // `formtarget` : un bloc en pause ne change pas de page, même touché.
+  const NAV_ATTRS = ["target", "formaction", "formtarget"];
   const defuse = (root) => {
     for (const s of root.querySelectorAll("script, meta, link, base")) s.remove();
     for (const el of root.querySelectorAll("*")) {
+      const tag = el.localName;
       for (const a of [...el.attributes]) {
+        const n = a.name.toLowerCase();
         if (ON.test(a.name)) el.removeAttribute(a.name);
-        else if (URL_ATTRS.includes(a.name.toLowerCase()) && /^javascript:/i.test(a.value.replace(CTRL, ""))) el.removeAttribute(a.name);
+        else if (NAV_ATTRS.includes(n) || ((tag === "a" || tag === "area") && (n === "href" || n === "xlink:href")) || (tag === "form" && n === "action")) el.removeAttribute(a.name);
+        else if (URL_ATTRS.includes(n) && /^javascript:/i.test(a.value.replace(CTRL, ""))) el.removeAttribute(a.name);
       }
     }
   };

@@ -3,6 +3,10 @@
 // (`event.source === frame.contentWindow`) : jamais `event.origin` (« null » pour tout cadre opaque), jamais `data.type`
 // seul. Le code ne part qu'une fois `pret` reçu ET le premier `load` vu ; tout `load` suivant est une navigation du
 // bloc : arrêt, silence. Chaque message envoyé est un objet neuf, copié ici champ par champ (DA-6).
+// Départ annoncé : l'amorce envoie `{rb:1,type:"depart"}` sur `pagehide` (et `beforeunload`), traité comme le second
+// `load` ; une page étrangère qui retarde son `load` n'est donc plus montrée « en pause » pendant qu'elle tourne.
+// Limite : un bloc actif peut effacer cet écouteur (`document.open` vide les écouteurs de la fenêtre) ; reste alors le
+// second `load`. Un bloc en pause ne le peut pas (aucun script du bloc) et ses liens sont neutralisés par l'amorce.
 import { settingValues, type CodeBlock, type Row, type SettingValue } from "./web-file";
 
 export type FinResult = { readonly score?: number; readonly total?: number; readonly elements?: number };
@@ -26,8 +30,11 @@ export function readFin(data: unknown): FinResult | null {
   }
   return out;
 }
-export const isPret = (data: unknown): boolean =>
-  data !== null && typeof data === "object" && !Array.isArray(data) && (data as Record<string, unknown>).rb === 1 && (data as Record<string, unknown>).type === "pret" && Object.keys(data).length === 2;
+const isSignal = (data: unknown, type: string): boolean =>
+  data !== null && typeof data === "object" && !Array.isArray(data) && (data as Record<string, unknown>).rb === 1 && (data as Record<string, unknown>).type === type && Object.keys(data).length === 2;
+export const isPret = (data: unknown): boolean => isSignal(data, "pret");
+/** Départ du document de l'amorce (`pagehide`, `beforeunload`) : deux clés exactement. */
+export const isDepart = (data: unknown): boolean => isSignal(data, "depart");
 
 export interface BlocBridgeOptions {
   readonly block: CodeBlock;
@@ -100,14 +107,14 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
     const active = opts.active === true;
     send({ rb: 1, type: "code", html: text(b.html), css: text(b.css), js: active ? text(b.js) : "", actif: active, settings: cloneValues(settingValues(b)) });
   };
+  const stopNow = (): void => {
+    state = "arrete";
+    opts.onStopped("navigation");
+  };
   const onLoad = (): void => {
     if (disposed || state === "arrete") return;
     loads += 1;
-    if (loads > 1) {
-      state = "arrete";
-      opts.onStopped("navigation");
-      return;
-    }
+    if (loads > 1) return stopNow();
     trySend();
   };
   const onMessage = (e: Event): void => {
@@ -116,13 +123,15 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
     const m = e as MessageEvent;
     if (w === null || m.source !== w) return;
     const data: unknown = m.data;
+    if (isDepart(data)) return stopNow();
     if (isPret(data)) {
       if (pret) return;
       pret = true;
       trySend();
       return;
     }
-    if (state !== "envoye") return;
+    // Fin de partie : seulement d'un bloc actif dont le code est parti (un bloc en pause n'a aucun script à croire).
+    if (state !== "envoye" || opts.active !== true) return;
     const r = readFin(data);
     if (r === null) return;
     const t = now();
