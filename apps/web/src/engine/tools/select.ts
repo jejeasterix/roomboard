@@ -553,9 +553,11 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       }
       // OG33 (lot 2b) : poignée de rotation (choix 4) ; Maj ou doigt tardif : pas de 15° (choix 5).
       if (frame && !isLine(v) && selectionState().rotate && hitRotateHandle(frame, x, y, zoom, pointerTypeOf(s))) {
-        const members = rotateMembers();
         // OH47 (#26) : centre posé sur la page montrée : pivot = le centre ; l'invité d'une case sort des membres (#25).
         const c = shownCenter();
+        // C1 : centre posé : les membres de `rotateAbout` (`mirrorMembers`, un remplissage y tourne) ; sinon ceux du `Rotate`
+        // du cœur (`rotateMembers`, boîtes d'accroche). L'aperçu fait le calcul de l'écrit.
+        const members = c !== null ? mirrorMembers(ctx.doc, selection) : rotateMembers();
         const split = c === null ? null : splitCellGuests(members, (id) => ctx.doc.element(id)?.cell?.[0] ?? null);
         startDrag(pointerId, "rotate", x, y, {
           pivot: c !== null ? [c.x, c.y] : (pivotOf(members) ?? [(frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2]),
