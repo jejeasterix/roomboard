@@ -54,3 +54,16 @@ export function ssimOf({ a, b, w, h }) {
   }
   return total / (w * h);
 }
+
+/** Perte (OH68, D30) : part des pixels encrés de `a` (luma < 250) dont `b` est blanc (luma ≥ 250) ; 0 si `a` n'a aucun pixel encré. */
+export function lossOf({ a, b, w, h }) {
+  const luma = (d, i) => 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+  let inked = 0;
+  let lost = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (luma(a, i) >= 250) continue;
+    inked++;
+    if (luma(b, i) >= 250) lost++;
+  }
+  return inked === 0 ? 0 : lost / inked;
+}
