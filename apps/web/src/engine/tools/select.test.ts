@@ -1448,6 +1448,26 @@ describe("OH47 rotation autour du centre (#14 à #16, #24 à #27)", () => {
     expect(s.turns).toEqual([[[a], 90, [400, 150], false]]);
     expect(s.runs).toEqual([]);
   });
+  // C1 : `rotateAbout` prend ses membres de `mirrorMembers` (un remplissage y est « matrix », il tourne) ; l'aperçu le
+  // lisait par `reachOfKind`, qui l'écarte : le remplissage tournait à l'écrit sans fantôme.
+  it("C1 rotation : poignée avec centre : un remplissage choisi a son fantôme tourné, comme à l'écrit", () => {
+    const s = setupCenter("mouse");
+    const a = s.rect(100, 100, 200, 200);
+    const f = s.doc.apply({ type: "Fill", page: s.page, target: { kind: "cells", id: null, rings: [[300, 100, 360, 100, 360, 160, 300, 160]] }, color: "#dc2626" }).ids[0] ?? "";
+    expect(s.doc.element(f)?.kind).toBe("fill");
+    s.tool.setSelection([a, f]);
+    s.tool.setCenter?.({ page: s.page, x: 400, y: 150 });
+    const h = rotateHandlePoint(s.doc.bounds([a, f])!, 1);
+    s.setShift(true);
+    s.tool.begin(1, [at(h[0], h[1])]);
+    const p = turned(400, 150, h, 88);
+    s.tool.extend(1, [at(p[0], p[1])], []);
+    const ghosts = s.tool.live().overlay?.ghosts ?? [];
+    expect(ghosts).toHaveLength(2);
+    expect(ghosts).toContainEqual({ id: f, matrix: rotationMatrix(400, 150, 90) });
+    s.tool.close(1, "end");
+    expect(s.turns).toEqual([[[a, f], 90, [400, 150], false]]);
+  });
   it("OH47 rotation : cadre de l'aperçu tourné autour du centre posé, pas autour de celui des boîtes", () => {
     const s = setupCenter("mouse");
     const a = s.rect(100, 100, 200, 200);

@@ -6,7 +6,7 @@
  */
 import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/image-edit";
 import { createFadingInk } from "./fading-ink";
-import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
+import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
@@ -20,11 +20,11 @@ import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAct
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
-import { isBoxShape, isSegment } from "../core/shapes";
+import { applyMatrix, isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
-import { linkedCopy } from "./tools/line-points";
+import { linkedCopy, worldPoints } from "./tools/line-points";
 import { mergeOverlays, overlayKey, overlayKeepOut, EMPTY_OVERLAY, type EditOverlay, type ElementBadges, type ScreenRect } from "./render/overlay";
 import { MIN_DOT_PX, MIN_GRID_PX } from "./render/grid-paint";
 import type { FormatAction, FormatState } from "./rich-edit";
@@ -1230,6 +1230,24 @@ export function createEngine(deps: EngineDeps): Engine {
   const turnMembers = (members: readonly ArrangeMember[]): ArrangeMember[] =>
     splitCellGuests(members, (id) => doc.element(id)?.cell?.[0] ?? null).members;
 
+  /** C1 : la `Transform` matrice bouge les lignes `lines` sans les membres « place » (texte, tableau, média, 3D), qui ont la
+   *  leur : le cœur retire alors toute liaison d'une ligne vers eux (rupture, linear.rs `follow` ; fake-core idem). Pour
+   *  chaque ligne liée à un élément de `moved` hors de `lines`, une `SetLinePoints` (lue sur `src` avant toute écriture)
+   *  rend ses points transformés par `full` et ses liaisons vers `moved` ; posée entre la `Transform` matrice et celles des
+   *  membres « place », la ligne, alors immobile, garde ses deux liaisons et suit sa cible (même règle) : le résultat
+   *  d'`Arrange`, où tout bouge d'une commande. Une liaison vers un élément hors de `moved` reste retirée, comme là. */
+  const relinkLines = (src: Pick<CoreDocument, "element">, lines: readonly string[], full: Matrix, moved: ReadonlySet<string>): Command[] => {
+    const inLines = new Set(lines);
+    const kept = (b: LineBinding | undefined): LineBinding | null => (b !== undefined && moved.has(b.id) ? { id: b.id, fx: b.fx, fy: b.fy } : null);
+    const cut = (b: LineBinding | undefined): boolean => b !== undefined && moved.has(b.id) && !inLines.has(b.id);
+    return lines.flatMap((id): Command[] => {
+      const v = src.element(id);
+      if (v?.kind !== "shape" || !isSegment(v.shape.shape) || (!cut(v.shape.start) && !cut(v.shape.end))) return [];
+      const points = worldPoints(v).flatMap(([x, y]) => applyMatrix(full, x, y));
+      return [{ type: "SetLinePoints", id, points, start: kept(v.shape.start), end: kept(v.shape.end) }];
+    });
+  };
+
   /** OH47 (DA-3, #25) : tourne `ids` de `deg` degrés (sens horaire à l'écran) autour de `c`, une étape, sans commande
    *  nouvelle du cœur ni `Rotate` (qui tourne autour des boîtes). Membres « matrix » (trait, forme, image) : une seule
    *  `Transform` à la matrice pleine (un seul suivi des liaisons, comme `Arrange`, T21) ; membres « place » (texte, tableau,
@@ -1246,7 +1264,12 @@ export function createEngine(deps: EngineDeps): Engine {
     const whole = new Set(members.filter((m) => m.reach === "matrix").map((m) => m.id));
     const full = plan.find(([id]) => whole.has(id))?.[1];
     const cmds: Command[] = [];
-    if (full !== undefined) cmds.push({ type: "Transform", ids: plan.filter(([id]) => whole.has(id)).map(([id]) => id), matrix: full });
+    if (full !== undefined) {
+      const together = plan.filter(([id]) => whole.has(id)).map(([id]) => id);
+      // C1 : liaisons vers les membres « place » rétablies avant leurs `Transform` (`relinkLines`).
+      const relinks = relinkLines(doc, together, full, new Set(order));
+      cmds.push({ type: "Transform", ids: together, matrix: full }, ...relinks);
+    }
     for (const [id, matrix] of plan) if (!whole.has(id)) cmds.push({ type: "Transform", ids: [id], matrix });
     const version = doc.version();
     runAll(cmds);
@@ -1272,7 +1295,12 @@ export function createEngine(deps: EngineDeps): Engine {
       const copyOf = new Map(order.map((id, k) => [id, copies[k] ?? ""]));
       const full = plan.find(([id]) => whole.has(id))?.[1];
       const together = plan.filter(([id]) => whole.has(id)).map(([id]) => copyOf.get(id) ?? "");
-      if (full !== undefined) fragment.apply({ type: "Transform", ids: together, matrix: full });
+      if (full !== undefined) {
+        // C1 : la copie d'une flèche liée à la copie d'un texte garde sa liaison (`relinkLines`, lue avant la `Transform`).
+        const relinks = relinkLines(fragment, together, full, new Set(copies));
+        fragment.apply({ type: "Transform", ids: together, matrix: full });
+        for (const cmd of relinks) fragment.apply(cmd);
+      }
       for (const [id, matrix] of plan) if (!whole.has(id)) fragment.apply({ type: "Transform", ids: [copyOf.get(id) ?? ""], matrix });
       const change = engine.insertFragment(fragment, 0, 0);
       return change !== null && change.ids.length > 0;

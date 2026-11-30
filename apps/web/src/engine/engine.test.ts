@@ -2940,6 +2940,88 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       expect(doc.bounds([arrow])).toEqual(ab);
     });
 
+    /** C1 : rectangle R, texte T (membre « place »), flèche liée aux deux. La `Transform` matrice [R, flèche] délie le bout
+     *  vers T (rupture : cible absente de la commande, linear.rs) ; mettre les `Transform` « place » avant n'y change rien. */
+    const boundToText = (s: ReturnType<typeof styleSetup>) => {
+      const { doc, page } = s;
+      const ink = { color: "#000000", width: 2 };
+      const r = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 40, y1: 40, style: ink, fill: null }).ids[0] ?? "";
+      const t = doc.apply({ type: "SetText", page, id: null, x: 100, y: 0, content: "T", color: "#000000", size: 36, boxWidth: 200, boxHeight: 50 }).ids[0] ?? "";
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: ink, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [40, 20, 100, 20], start: { id: r, fx: 1, fy: 0.5 }, end: { id: t, fx: 0, fy: 0.5 } });
+      const line = (id: string) => {
+        const v = doc.element(id);
+        if (v?.kind !== "shape") throw new Error("flèche attendue");
+        return v;
+      };
+      return { r, t, arrow, line };
+    };
+
+    it("C1 rotateAbout : flèche liée à un rectangle et à un texte, autour d'un centre : liaisons gardées, le bout suit le texte, une étape", () => {
+      const s = styleSetup();
+      const { doc, engine, toolCtx } = s;
+      const { r, t, arrow, line } = boundToText(s);
+      const endBefore = worldPoints(line(arrow)).at(-1)!;
+      const tb = doc.bounds([t])!;
+      const ab = doc.bounds([arrow])!;
+      expect(toolCtx().rotateAbout?.([r, t, arrow], 90, [200, 200], false)).toBe(true);
+      const v = line(arrow);
+      expect(v.shape.start?.id).toBe(r);
+      expect(v.shape.end?.id).toBe(t);
+      // Le texte glisse sans tourner : le bout lié suit son ancre, du même déplacement que sa boîte.
+      const ta = doc.bounds([t])!;
+      const endAfter = worldPoints(v).at(-1)!;
+      near(endAfter[0], endBefore[0] + mid(ta)[0] - mid(tb)[0]);
+      near(endAfter[1], endBefore[1] + mid(ta)[1] - mid(tb)[1]);
+      engine.undo();
+      expect(doc.bounds([arrow])).toEqual(ab);
+      expect(doc.bounds([t])).toEqual(tb);
+      expect(line(arrow).shape.end?.id).toBe(t);
+    });
+
+    it("C1 rotateAbout garder : la copie de la flèche reste liée aux copies du rectangle et du texte, l'original intact", () => {
+      const s = styleSetup();
+      const { doc, engine, page, toolCtx } = s;
+      const { r, t, arrow, line } = boundToText(s);
+      const endBefore = worldPoints(line(arrow)).at(-1)!;
+      const tb = doc.bounds([t])!;
+      expect(toolCtx().rotateAbout?.([r, t, arrow], 90, [200, 200], true)).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => ![r, t, arrow].includes(id));
+      expect(fresh).toHaveLength(3);
+      const kindOf = (id: string): string => {
+        const v = doc.element(id);
+        return v?.kind === "shape" ? v.shape.shape : (v?.kind ?? "");
+      };
+      const copyRect = fresh.find((id) => kindOf(id) === "rect") ?? "";
+      const copyText = fresh.find((id) => kindOf(id) === "text") ?? "";
+      const copyArrow = fresh.find((id) => kindOf(id) === "arrow") ?? "";
+      const cv = line(copyArrow);
+      expect(cv.shape.start?.id).toBe(copyRect);
+      expect(cv.shape.end?.id).toBe(copyText);
+      const ct = doc.bounds([copyText])!;
+      const endAfter = worldPoints(cv).at(-1)!;
+      near(endAfter[0], endBefore[0] + mid(ct)[0] - mid(tb)[0]);
+      near(endAfter[1], endBefore[1] + mid(ct)[1] - mid(tb)[1]);
+      expect(line(arrow).shape.end?.id).toBe(t);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([r, t, arrow]);
+    });
+
+    it("C1 reflect : copie miroir d'une flèche liée à un rectangle et à un texte : la copie reste liée aux deux copies", () => {
+      const s = styleSetup();
+      const { doc, page, toolCtx } = s;
+      const { r, t, arrow, line } = boundToText(s);
+      expect(toolCtx().reflect?.([r, t, arrow], { dir: "v", x: 400 })).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => ![r, t, arrow].includes(id));
+      const kindOf = (id: string): string => {
+        const v = doc.element(id);
+        return v?.kind === "shape" ? v.shape.shape : (v?.kind ?? "");
+      };
+      const cv = line(fresh.find((id) => kindOf(id) === "arrow") ?? "");
+      expect(cv.shape.start?.id).toBe(fresh.find((id) => kindOf(id) === "rect"));
+      expect(cv.shape.end?.id).toBe(fresh.find((id) => kindOf(id) === "text"));
+    });
+
     it("OH47 rotateAbout : tableau choisi avec un rectangle logé dans sa case : rien ne bouge deux fois, le rectangle reste dans sa case", () => {
       const { doc, engine, page, sel, toolCtx } = styleSetup();
       const { table, rect } = tableWithGuest(doc, page);
