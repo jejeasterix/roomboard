@@ -9,7 +9,10 @@ use krilla::geom::{Path, PathBuilder, Point, Size, Transform};
 use krilla::image::Image;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
+use krilla::paint::{
+    Fill, FillRule, LineCap, LineJoin, LinearGradient, Paint, RadialGradient, SpreadMethod, Stop, Stroke,
+    StrokeDash,
+};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use krilla::{Data, Document, SerializeSettings};
@@ -18,6 +21,8 @@ use krilla::{Data, Document, SerializeSettings};
 pub const ASCENT: f32 = 0.905;
 const MAX_SEGMENTS: usize = 1_000_000;
 const MAX_DASH: usize = 64;
+/// Arrêts d'un dégradé (code 9) : de 2 à 32 (core : `GRADIENT_STOPS_MAX`).
+const MAX_STOPS: usize = 32;
 
 pub struct DisplayList {
     pub ops: Vec<f32>,
@@ -89,6 +94,15 @@ pub(crate) enum Op {
     },
     Clip {
         m: [f32; 6],
+        even_odd: bool,
+        path: Vec<Seg>,
+    },
+    /// OH68 (D24) : remplissage dégradé ; `geo` = x0, y0, r0, x1, y1, r1 (canvas), sous la matrice `m`.
+    Gradient {
+        m: [f32; 6],
+        radial: bool,
+        geo: [f32; 6],
+        stops: Vec<(f32, Rgba)>,
         even_odd: bool,
         path: Vec<Seg>,
     },
@@ -199,7 +213,7 @@ pub(crate) fn parse(
     let mut pages: Vec<PageOps> = Vec::new();
     while r.i < list.ops.len() {
         let at = r.i;
-        let code = r.count(8)?;
+        let code = r.count(9)?;
         if code == 1 {
             let (w, h) = (r.num()?, r.num()?);
             // Nombres finis (`num`) : `<= 0` couvre tout refus.
@@ -288,6 +302,25 @@ pub(crate) fn parse(
                     w,
                     h,
                     alpha,
+                }
+            }
+            9 => {
+                let (m, radial, geo) = (r.m()?, r.count(1)? == 1, r.m()?);
+                let n = r.count(MAX_STOPS)?;
+                if n < 2 {
+                    return Err(bad(format!("dégradé de {n} arrêt à {at}, 2 au moins")));
+                }
+                let mut stops = Vec::with_capacity(n);
+                for _ in 0..n {
+                    stops.push((r.num()?, r.color()?));
+                }
+                Op::Gradient {
+                    m,
+                    radial,
+                    geo,
+                    stops,
+                    even_odd: r.count(1)? == 1,
+                    path: r.path()?,
                 }
             }
             _ => return Err(bad(format!("code {code} inconnu à {at}"))),
@@ -419,6 +452,63 @@ fn draw(
                         array: dash.clone(),
                         offset: *dash_offset,
                     }),
+                }));
+                s.draw_path(&path);
+                s.pop();
+            }
+        }
+        // Dégradé natif (krilla : axial ou radial, `Pad` comme le canvas) ; matrice poussée et chemin local comme
+        // `Op::Fill` : la géométrie du dégradé suit la même matrice que le chemin (jamais de points transformés à l'avance).
+        Op::Gradient {
+            m,
+            radial,
+            geo,
+            stops,
+            even_odd,
+            path,
+        } => {
+            if let Some(path) = build(path, None) {
+                let stops: Vec<Stop> = stops
+                    .iter()
+                    .map(|(o, c)| Stop {
+                        offset: NormalizedF32::new(o.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ZERO),
+                        color: rgb::Color::new(c.r, c.g, c.b).into(),
+                        opacity: opacity(c.a),
+                    })
+                    .collect();
+                let paint: Paint = if *radial {
+                    RadialGradient {
+                        fx: geo[0],
+                        fy: geo[1],
+                        fr: geo[2].max(0.0),
+                        cx: geo[3],
+                        cy: geo[4],
+                        cr: geo[5].max(0.0),
+                        transform: Transform::identity(),
+                        spread_method: SpreadMethod::Pad,
+                        stops,
+                        anti_alias: false,
+                    }
+                    .into()
+                } else {
+                    LinearGradient {
+                        x1: geo[0],
+                        y1: geo[1],
+                        x2: geo[3],
+                        y2: geo[4],
+                        transform: Transform::identity(),
+                        spread_method: SpreadMethod::Pad,
+                        stops,
+                        anti_alias: false,
+                    }
+                    .into()
+                };
+                s.push_transform(&tf(m));
+                s.set_stroke(None);
+                s.set_fill(Some(Fill {
+                    paint,
+                    opacity: NormalizedF32::ONE,
+                    rule: rule(*even_odd),
                 }));
                 s.draw_path(&path);
                 s.pop();
@@ -839,12 +929,17 @@ mod tests {
         assert!(has(&pdf, "/ShadingType 2"), "dégradé axial absent");
         assert!(!has(&pdf, "/ShadingType 3"));
         assert!(!has(&pdf, " rg"), "remplissage plein à la place du dégradé");
+        // Flux réel de krilla (vérifié) : arrêts rouge → bleu du canvas, points du canvas, prolongé aux deux bouts.
+        assert!(has(&pdf, "/C0[1 0 0]/C1[0 0 1]"), "couleurs d'arrêt");
+        assert!(has(&pdf, "/Coords[0 0 100 0]") && has(&pdf, "/Extend[true true]"));
         let mut radial = G2.to_vec();
         radial[10] = 1.0;
         radial[11..17].copy_from_slice(&[50.0, 50.0, 0.0, 50.0, 50.0, 50.0]);
         let pdf = write_pages_with(&list(&radial, &[]), &[], &[], plain()).expect("PDF radial");
         assert!(is_pdf(&pdf));
         assert!(has(&pdf, "/ShadingType 3"), "dégradé radial absent");
+        // Cercle de départ (offset 0) puis cercle d'arrivée, comme `createRadialGradient(x0, y0, r0, x1, y1, r1)`.
+        assert!(has(&pdf, "/Coords[50 50 0 50 50 50]") && has(&pdf, "/C0[1 0 0]/C1[0 0 1]"));
         assert!(!has(&pdf, "/ShadingType 2"));
     }
 
@@ -860,7 +955,10 @@ mod tests {
         ]);
         let pdf = write_pages_with(&list(&ops, &[]), &[], &[], plain()).expect("PDF");
         assert!(is_pdf(&pdf));
+        // Flux réel de krilla (vérifié) : `q 2 0 0 -2 0 100 cm /Pattern cs /p0 scn 0 0 m 10 0 l 10 10 l …` et motif
+        // `/Matrix[2 0 0 -2 0 100]` : chemin et dégradé sous la même matrice composée au retournement de la page.
         assert!(has(&pdf, "2 0 0 -2 0 100 cm"), "matrice du dégradé non poussée");
+        assert!(has(&pdf, "/Matrix[2 0 0 -2 0 100]"), "dégradé hors de la matrice du chemin");
         assert!(
             has(&pdf, "10 10 l") && !has(&pdf, "20 20 l") && !has(&pdf, "20 80 l"),
             "chemin du dégradé transformé à l'avance"
