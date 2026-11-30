@@ -41,7 +41,7 @@ let clock = 0;
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: (clock += 16) });
 const key = (k: string, mods: Partial<KeyLike> = {}): KeyLike => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...mods });
 
-function setup(kind: MathsKind | null = pair(), o: { view?: readonly [number, number] | null; tool?: MathsToolId } = {}) {
+function setup(kind: MathsKind | null = pair(), o: { view?: readonly [number, number] | null; tool?: MathsToolId; viewWidth?: number } = {}) {
   const doc: CoreDocument = fakeCore.blank();
   const page = doc.pageIds()[0]!;
   const chosen: (readonly string[])[] = [];
@@ -54,6 +54,7 @@ function setup(kind: MathsKind | null = pair(), o: { view?: readonly [number, nu
     insert: (src) => doc.insertFragment(src, page, 0, 0),
     pointerType: () => "touch",
     selectPosed: (ids) => void chosen.push([...ids]),
+    ...(o.viewWidth === undefined ? {} : { viewWidth: () => o.viewWidth ?? 0 }),
     ...(o.view === null ? {} : { viewCenter: () => o.view ?? ([500, 400] as const) }),
   };
   const id = o.tool ?? "money";
@@ -72,6 +73,13 @@ function setup(kind: MathsKind | null = pair(), o: { view?: readonly [number, nu
 }
 
 describe("OH48 outil Maths (DA-1)", () => {
+  it("OH48 outil : l'environnement porte la largeur visible de la vue (#17)", () => {
+    let seen: number | undefined = -1;
+    const kind = pair({ build: (_a, _f, _at, env) => { seen = env.viewWidth; return null; } });
+    const s = setup(kind, { viewWidth: 900 });
+    s.tap(100, 100);
+    expect(seen).toBe(900);
+  });
   it("OH48 outil : un toucher sur le vide pose l'objet au doigt, une étape ; l'outil reste, rien n'est choisi", () => {
     const s = setup();
     s.tap(300, 200);

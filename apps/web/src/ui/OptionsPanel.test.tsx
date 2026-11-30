@@ -997,6 +997,16 @@ describe("OH47 OptionsPanel : polygone et élastique", () => {
     return { ...r, setPolygon, setElastic };
   }
   const sec = (c: HTMLElement, k: string) => c.querySelector(`[data-option="${k}"]`) as HTMLElement;
+  it("OH48 réglages − valeur + du panneau : icônes Lucide minus et plus à la place des signes de texte, cibles inchangées", () => {
+    const { container } = mountGeo("numberLine");
+    const minus = container.querySelector('[data-maths-step="numberLine.step:-1"]')!;
+    const plus = container.querySelector('[data-maths-step="numberLine.step:1"]')!;
+    expect(minus.querySelector('svg[data-icon="minus"]')).not.toBeNull();
+    expect(plus.querySelector('svg[data-icon="plus"]')).not.toBeNull();
+    expect(minus.textContent).toBe("");
+    expect(minus.getAttribute("aria-label")).toBe("Pas : moins");
+    expect(minus.classList.contains("rb-polygon-step")).toBe(true);
+  });
   it("OH47 Nombre de côtés : − désactivé à 3, + appelle setPolygon(4), nombre lu « 3 »", () => {
     const { container, setPolygon } = mountGeo("polygon");
     const s = sec(container, "polygonSides");

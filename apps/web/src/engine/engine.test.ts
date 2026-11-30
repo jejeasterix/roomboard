@@ -5503,6 +5503,12 @@ describe("OH47 polygone et élastique (moteur)", () => {
     expect(engine.key(key("Enter"))).toBe(true);
     expect(keys.map((k) => k.key)).toContain("Enter");
   });
+  it("OH48 moteur : viewWidth = largeur visible en unités de page", () => {
+    const { engine, seen } = polygonEngine();
+    engine.resize(800, 600, 1);
+    engine.view.zoomAt(100, 100, 2);
+    expect(seen.ctx?.viewWidth?.()).toBeCloseTo(800 / engine.camera().zoom, 5);
+  });
   it("OH47 moteur : viewCenter = centre de la vue en unités de page", () => {
     const { engine, seen } = polygonEngine();
     engine.resize(800, 600, 1);

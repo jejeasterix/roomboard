@@ -47,7 +47,7 @@ export const DEFAULT_MATHS: MathsOpts = Object.freeze({
 
 /** Ce qu'une sorte lit du document. */
 export type MathsDoc = Pick<CoreDocument, "element" | "elementIds" | "elementIdsOfKind" | "bounds" | "hitTest">;
-export interface MathsEnv { readonly doc: MathsDoc; readonly page: string; readonly opts: MathsOpts; readonly measure: Measure }
+export interface MathsEnv { readonly doc: MathsDoc; readonly page: string; readonly opts: MathsOpts; readonly measure: Measure; /** Largeur visible de la vue, unités de page ; absente : longueur pleine. */ readonly viewWidth?: number }
 /** Une étape : un lot de commandes (`ctx.runAll`) ou des éléments neufs composés puis insérés (`composeInsert`). */
 export type MathsWrite = { readonly run: readonly Command[] } | { readonly compose: Compose };
 /** Arrêt du curseur clavier : point de page, valeur lue (graduation, rang d'une part). */

@@ -13,10 +13,10 @@ import { bondLabel, LINE_LENGTH, MAX_MINOR, minorAllowed, minorCount, minorDivis
 
 const measure = (s: string, size: number): number => s.length * size * 0.6;
 const line = (p: Partial<NumberLineOpts>): NumberLineOpts => normalizeLine({ ...DEFAULT_MATHS.numberLine, ...p });
-function pose(p: Partial<NumberLineOpts> = {}, at: readonly [number, number] = [960, 540]) {
+function pose(p: Partial<NumberLineOpts> = {}, at: readonly [number, number] = [960, 540], viewWidth?: number) {
   const doc: CoreDocument = fakeCore.blank();
   const page = doc.pageIds()[0]!;
-  const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, numberLine: line(p) }, measure };
+  const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, numberLine: line(p) }, measure, ...(viewWidth === undefined ? {} : { viewWidth }) };
   const ch = composeInsert({ doc, insert: (src) => doc.insertFragment(src, page, 0, 0) }, page, (add, fp, frag) => NUMBER_LINE.build(add, fp, [at[0], at[1]], env, frag));
   const views = (ch?.ids ?? []).map((id) => doc.element(id));
   const arrow = views.find((v): v is ShapeElement => v?.kind === "shape" && v.shape.shape === "arrow");
@@ -25,6 +25,26 @@ function pose(p: Partial<NumberLineOpts> = {}, at: readonly [number, number] = [
   return { doc, page, env, ch, arrow, minor, texts };
 }
 const pts = (e: ShapeElement): [number, number][] => linePath(e.shape.w, e.shape.h, e.shape.points ?? []).map(([x, y]) => applyMatrix(e.transform, x, y));
+
+describe("OH48 M8 droite graduée : tient dans la vue (#17)", () => {
+  const span = (a: ShapeElement): number => { const p = pts(a); return p[p.length - 1]![0] - p[0]![0]; };
+  it("OH48 M8 vue étroite : 0 à 20 au pas 2 dans 1 000 unités visibles, plus courte que 1 500 et à moitié de la vue au plus, relue", () => {
+    const wide = pose({ end: 20, step: 2 });
+    const narrow = pose({ end: 20, step: 2 }, [500, 540], 1000);
+    const read = readNumberLine(narrow.doc, narrow.ch!.ids)!;
+    const width = read.majors[read.majors.length - 1]! - read.majors[0]!;
+    expect(width).toBeLessThan(LINE_LENGTH);
+    expect(span(narrow.arrow!)).toBeLessThanOrEqual(500);
+    expect(read.majors[0]!).toBeGreaterThanOrEqual(0);
+    expect(read.majors).toHaveLength(11);
+    expect(readNumberLine(wide.doc, wide.ch!.ids)!.majors[10]! - 960 + 750).toBeCloseTo(1500, 5);
+  });
+  it("OH48 M8 vue très étroite : l'écart ne descend pas sous 32 unités", () => {
+    const t = pose({ end: 20, step: 2 }, [300, 540], 200);
+    const read = readNumberLine(t.doc, t.ch!.ids)!;
+    expect(read.majors[1]! - read.majors[0]!).toBeCloseTo(32, 5);
+  });
+});
 
 describe("OH48 M8 droite graduée : réglages, dessin, lecture (#17 à #21, #25, R1, R9)", () => {
   it("OH48 M8 normalizeLine (#18) : défaut gardé ; 0 à 20 au pas 2 ; au plus 40 intervalles ; Fin > Début ; bornes ±1 000 ; pas de la liste", () => {
