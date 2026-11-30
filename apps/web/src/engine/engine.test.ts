@@ -20,7 +20,7 @@ import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
 import { createPointTool } from "./tools/point";
 import type { PolygonOpts } from "./tools/polygon";
-import type { PolygonTool, ToolContext } from "./tools/tool";
+import type { PolygonTool } from "./tools/tool";
 import { DEFAULT_ELASTIC } from "./elastic";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
@@ -4936,7 +4936,7 @@ describe("OG73 Point : clavier", () => {
 
 describe("OH47 polygone et élastique (moteur)", () => {
   function polygonEngine() {
-    const seen: { ctx?: ToolContext; style?: () => ItemStyle; opts?: () => PolygonOpts; traceStyle?: () => ItemStyle } = {};
+    const seen: { ctx?: Parameters<NonNullable<ToolFactories["polygon"]>>[0]; style?: () => ItemStyle; opts?: () => PolygonOpts; traceStyle?: () => ItemStyle } = {};
     const keys: KeyLike[] = [];
     const doc = fakeCore.blank();
     const frames = new Frames();
@@ -4952,7 +4952,7 @@ describe("OH47 polygone et élastique (moteur)", () => {
       },
       trace: (ctx, style) => {
         seen.traceStyle = style;
-        return { ...fakeTool("trace", [], ctx), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} } as never;
+        return { ...(fakeTool("pen", [], ctx) as object), key: () => false, drafting: () => false, removeLast: () => false, finish() {}, showCursor() {} } as never;
       },
     };
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools });
@@ -4985,8 +4985,8 @@ describe("OH47 polygone et élastique (moteur)", () => {
   it("OH47 moteur : viewCenter = centre de la vue en unités de page", () => {
     const { engine, seen } = polygonEngine();
     engine.resize(800, 600, 1);
-    engine.zoomAt(100, 100, 2);
-    engine.panBy(37, -21);
+    engine.view.zoomAt(100, 100, 2);
+    engine.view.panBy(37, -21);
     expect(seen.ctx?.viewCenter?.()).toEqual(screenToWorld(engine.camera(), 400, 300));
   });
   it("OH47 moteur : élastique : le Tracé reçoit traceStyleOf ; setElastic(null) rend le style courant", () => {
