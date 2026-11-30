@@ -423,14 +423,11 @@ export function paintShape(ctx: CanvasRenderingContext2D, s: ShapeData, style: S
     return;
   }
   traceShape(ctx, s, style.width, roundnessOf(look) === "round", look);
-  if (s.fill !== null && isFillable(s)) {
-    const g = s.gradient === undefined ? null : decodeGradient(s.gradient);
-    if (g === null || !paintGradient(ctx, g, gradientFrame(s))) {
-      ctx.fillStyle = s.fill;
-      ctx.fill();
-    }
-  }
   const g = s.gradient === undefined || s.fill === null || !isFillable(s) ? null : decodeGradient(s.gradient);
+  if (s.fill !== null && isFillable(s) && (g === null || !paintGradient(ctx, g, gradientFrame(s)))) {
+    ctx.fillStyle = s.fill;
+    ctx.fill();
+  }
   strokeWith(ctx, style, dash, g !== null && isImportedHairline(g, style) ? gradientStroke(ctx, g, gradientFrame(s)) ?? undefined : undefined);
 }
 
@@ -452,6 +449,11 @@ function gradientStroke(ctx: CanvasRenderingContext2D, g: Gradient, frame: Matri
   const [x0, y0] = applyMatrix(t, g.x0, g.y0);
   const [x1, y1] = applyMatrix(t, g.x1, g.y1);
   const k = Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]));
+  return makeGradient(ctx, g, x0, y0, x1, y1, k);
+}
+
+/** Dégradé canvas de `g` pour les points donnés, rayons × `k`, arrêts posés. */
+function makeGradient(ctx: CanvasRenderingContext2D, g: Gradient, x0: number, y0: number, x1: number, y1: number, k: number): CanvasGradient {
   const grad = g.kind === "linear" ? ctx.createLinearGradient(x0, y0, x1, y1) : ctx.createRadialGradient(x0, y0, g.r0 * k, x1, y1, g.r1 * k);
   for (const st of g.stops) grad.addColorStop(st.offset, st.color);
   return grad;
@@ -470,9 +472,7 @@ export function paintGradient(ctx: CanvasRenderingContext2D, g: Gradient, frame:
   ctx.save();
   ctx.clip();
   ctx.transform(t[0], t[1], t[2], t[3], t[4], t[5]);
-  const grad = g.kind === "linear" ? ctx.createLinearGradient(g.x0, g.y0, g.x1, g.y1) : ctx.createRadialGradient(g.x0, g.y0, g.r0, g.x1, g.y1, g.r1);
-  for (const st of g.stops) grad.addColorStop(st.offset, st.color);
-  ctx.fillStyle = grad;
+  ctx.fillStyle = makeGradient(ctx, g, g.x0, g.y0, g.x1, g.y1, 1);
   const x0 = Math.min(...xs);
   const y0 = Math.min(...ys);
   ctx.fillRect(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
