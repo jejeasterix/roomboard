@@ -151,6 +151,36 @@ export function planRotate(units: readonly ArrangeUnit[], deg: number): Array<re
   return out;
 }
 
+/** OH47 (DA-3, #24) : rotation de `deg` degrés (sens horaire à l'écran) autour de (cx, cy), le point choisi par
+ *  l'enseignant ; même règle que `planRotate` (membres matrix : matrice pleine ; place : translation de leur centre,
+ *  résidu de moins de 1e-9 omis) ; angle nul modulo 360 : rien. L'aperçu (outil Sélection) et l'écrit (moteur) font ce
+ *  même calcul. */
+export function planRotateAbout(units: readonly ArrangeUnit[], deg: number, cx: number, cy: number): Array<readonly [string, Matrix]> {
+  const r = deg % 360;
+  const out: Array<readonly [string, Matrix]> = [];
+  if ((r < 0 ? r + 360 : r) === 0) return out;
+  applyFull(units, rotationMatrix(cx, cy, deg), out);
+  return out;
+}
+
+/** OH47 (#25, T21) : un élément logé dans la case d'un tableau choisi avec lui suit son tableau (emport D6 du cœur, dans la
+ *  `Transform` du tableau) : il sort des membres tournés (sinon il bougerait deux fois ou quitterait sa case) ; `guests` :
+ *  [élément, tableau], pour l'aperçu. `tableOf` : tableau de la case de l'élément (`cell[0]`), ou null. */
+export function splitCellGuests(
+  members: readonly ArrangeMember[],
+  tableOf: (id: string) => string | null,
+): { readonly members: ArrangeMember[]; readonly guests: Array<readonly [string, string]> } {
+  const ids = new Set(members.map((m) => m.id));
+  const kept: ArrangeMember[] = [];
+  const guests: Array<readonly [string, string]> = [];
+  for (const m of members) {
+    const t = tableOf(m.id);
+    if (t !== null && t !== m.id && ids.has(t)) guests.push([m.id, t]);
+    else kept.push(m);
+  }
+  return { members: kept, guests };
+}
+
 /** OG33 : portée d'un genre de la vue (`reach_of` du cœur) ; null : jamais bougé. */
 export function reachOfKind(kind: string): Reach | null {
   return kind === "stroke" || kind === "shape" || kind === "image" ? "matrix"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ElementView } from "../core/api";
-import { admitsDragCopy, OPTION_ORDER, ALIGN_MIN_UNITS, appliesTo, backgroundPicks, DISTRIBUTE_MIN_UNITS, OPEN_BY_DEFAULT, sectionOpen, disabledIn, formValue, sectionsFor, showsPanel, strokePicks, TEXT_SIZES } from "./tool-options";
+import { admitsDragCopy, OPTION_ORDER, ALIGN_MIN_UNITS, appliesTo, backgroundPicks, DISTRIBUTE_MIN_UNITS, OPEN_BY_DEFAULT, sectionOpen, disabledIn, formValue, sectionsFor, showsPanel, strokePicks, TEXT_SIZES, ELASTIC_PICKS, TRIANGLE_CHOICES, SQUARE_LABEL } from "./tool-options";
 
 const rect = (id: string, color: string, look?: ElementView["look"]): ElementView =>
   ({ id, kind: "shape", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 4 }, shape: { shape: "rect", w: 10, h: 10, fill: null }, ...(look ? { look } : {}) }) as ElementView;
@@ -133,7 +133,7 @@ describe("tool-options lot 2 (T15)", () => {
 
 describe("tool-options OG71 : Tracé sur grille", () => {
   it("OG71 : sectionsFor trace : les sections d'une ligne fermée, sans Angles ; le panneau s'ouvre avec le Tracé", () => {
-    expect(sectionsFor("trace" as never, [], false)).toEqual(["strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+    expect(sectionsFor("trace" as never, [], false)).toEqual(["elastic", "strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
     expect(sectionsFor("trace" as never, [], false, "#ff0000")).toContain("fillStyle");
     expect(showsPanel("trace" as never, 0, false)).toBe(true);
   });
@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "image", "ink", "media", "model3d", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "elastic", "image", "ink", "media", "model3d", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -240,5 +240,32 @@ describe("OG91 sections", () => {
     expect(rect).not.toContain("paragraphSpacing");
     expect(disabledIn("lineSpacing", true)).toBe(false);
     expect(disabledIn("paragraphSpacing", true)).toBe(false);
+  });
+});
+
+describe("OH47 tool-options : polygone et élastique", () => {
+  it("OH47 sectionsFor(\"polygon\") : Nombre de côtés en tête, puis les sections d'une ligne fermée", () => {
+    expect(sectionsFor("polygon", [], false)).toEqual(["polygonSides", "strokeColor", "background", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+    expect(sectionsFor("polygon", [], false, "#ffec99")).toEqual(["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"]);
+  });
+  it("OH47 sectionsFor(\"trace\") : Élastique en tête ; élastique allumé : ni Trait, ni Largeur, ni Arrière-plan, ni Remplissage", () => {
+    expect(sectionsFor("trace", [], false)[0]).toBe("elastic");
+    const on = sectionsFor("trace", [], false, "#ffec99", 0, false, "#2f9e44");
+    for (const k of ["strokeColor", "strokeWidth", "background", "fillStyle"] as const) expect(on).not.toContain(k);
+    expect(on).toContain("elastic");
+  });
+  it("OH47 showsPanel(\"polygon\") vrai", () => {
+    expect(showsPanel("polygon", 0, false)).toBe(true);
+  });
+  it("OH47 ELASTIC_PICKS : « Sans » puis Rouge … Violet", () => {
+    expect(ELASTIC_PICKS.map((p) => p.label)).toEqual(["Sans", "Rouge", "Orange", "Jaune", "Vert", "Bleu", "Violet"]);
+    expect(ELASTIC_PICKS[0]!.color).toBeNull();
+    expect(ELASTIC_PICKS.find((p) => p.label === "Vert")!.color).toBe("#2f9e44");
+  });
+  it("OH47 TRIANGLE_CHOICES : libellés du brief", () => {
+    expect(TRIANGLE_CHOICES.map((c) => [c.value, c.label])).toEqual([
+      ["equilateral", "Triangle équilatéral"], ["isosceles", "Triangle isocèle"], ["right", "Triangle rectangle"],
+    ]);
+    expect(SQUARE_LABEL).toBe("Carré");
   });
 });

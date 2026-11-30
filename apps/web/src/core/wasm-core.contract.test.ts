@@ -14,6 +14,7 @@ import { fakeCore } from "./fake-core";
 import { applyMatrix, linePath, normalizeShape } from "./shapes";
 import { arrangeUnknown, type ArrangeHow } from "./arrange";
 import type { Bounds } from "./api";
+import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 import { createWasmCore, gridArgs, imageParamsArgs, toAssetInfo, toBounds, toChange, toElementView, toGridLines, toPageView, toPair, type WasmModule } from "./wasm-core";
 
 // `apps/web` n'a pas `@types/node` : `node:fs` par import dynamique typé localement, `process` par `globalThis`.
@@ -2670,16 +2671,15 @@ describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
 
   // C1 (constat 2) : doublon cherché par tri d'une copie puis voisins comparés, plus en O(n²) : 20 000 ids au long préfixe
   // commun, le doublon en dernier (le pire cas de la recherche linéaire), refusé vite (borne large) et sans écriture.
-  it("ReorderTableLines : 20 000 ids dont un doublon, refusé vite ; message tableau, rien d'écrit", () => {
+  it("ReorderTableLines : 20 000 ids dont un doublon, refusé vite ; message tableau, rien d'écrit", async () => {
     const d = f.blank();
     const s = p3Placed(d);
     const order = Array.from({ length: 20_000 }, (_, i) => `${"ligne-".repeat(20)}${i}`);
     order[19_999] = order[0] ?? "";
-    const t0 = performance.now();
-    unchanged(d, () => expect(messageOf(() => d.apply({ type: "ReorderTableLines", id: s.t, axis: "row", order }))).toBe(TABLE_MESSAGE));
-    expect(performance.now() - t0).toBeLessThan(2000);
+    // Ligne 376 : seuil de temps sous la garde de charge ; le refus laisse le document intact, la mesure se rejoue sur le même.
+    await dureeSousLimite(2000, () => chronometrer(() => unchanged(d, () => expect(messageOf(() => d.apply({ type: "ReorderTableLines", id: s.t, axis: "row", order }))).toBe(TABLE_MESSAGE))));
     d.free();
-  });
+  }, DELAI_TEST_MS);
 
   it("ReorderTableLines suivi (D5) : l'objet logé en (1, 1) remonte de la hauteur de la ligne 0 ; colonnes : accept gardé", () => {
     const d = f.blank();

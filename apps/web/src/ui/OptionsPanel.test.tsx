@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createSignal, type JSX } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ElementView } from "../core/api";
@@ -979,5 +981,74 @@ describe("OptionsPanel OG91 : Justifié (T6)", () => {
     expect(bs[3]!.textContent).toContain("Justifié");
     fireEvent.click(bs[3]!);
     expect(calls).toContainEqual({ textAlign: "justify" });
+  });
+});
+
+describe("OH47 OptionsPanel : polygone et élastique", () => {
+  function mountGeo(tool: string, extra: { polygon?: { sides: number; triangle: string }; elastic?: string | null } = {}) {
+    const setPolygon = vi.fn();
+    const setElastic = vi.fn();
+    const engine = { setItemStyle: vi.fn(), setPolygon, setElastic, runAll: vi.fn(() => null), run: vi.fn(() => null), tableAction: vi.fn(), tableLook: vi.fn() };
+    const state = { tool, selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, polygon: extra.polygon ?? { sides: 3, triangle: "equilateral" }, elastic: extra.elastic ?? null } as unknown as EngineState;
+    const r = render(() => (
+      <OptionsPanel engine={() => engine as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
+        profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+    ));
+    return { ...r, setPolygon, setElastic };
+  }
+  const sec = (c: HTMLElement, k: string) => c.querySelector(`[data-option="${k}"]`) as HTMLElement;
+  it("OH47 Nombre de côtés : − désactivé à 3, + appelle setPolygon(4), nombre lu « 3 »", () => {
+    const { container, setPolygon } = mountGeo("polygon");
+    const s = sec(container, "polygonSides");
+    expect(s.querySelector("[data-polygon-sides]")!.textContent).toBe("3");
+    expect((s.querySelector('button[data-polygon-step="-1"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(s.querySelector('button[data-polygon-step="-1"]')!.getAttribute("aria-label")).toBe("Moins de côtés");
+    fireEvent.click(s.querySelector('button[data-polygon-step="1"]')!);
+    expect(setPolygon).toHaveBeenCalledWith({ sides: 4, triangle: "equilateral" });
+  });
+  it("OH47 à 3 côtés : trois triangles, l'équilatéral pressé ; toucher « Triangle rectangle » appelle setPolygon", () => {
+    const { container, setPolygon } = mountGeo("polygon");
+    const s = sec(container, "polygonSides");
+    expect([...s.querySelectorAll("[data-option-value]")].map((b) => b.textContent)).toEqual(["Triangle équilatéral", "Triangle isocèle", "Triangle rectangle"]);
+    expect(s.querySelector('[data-option-value="equilateral"]')!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(s.querySelector('[data-option-value="right"]')!);
+    expect(setPolygon).toHaveBeenCalledWith({ sides: 3, triangle: "right" });
+  });
+  it("OH47 à 4 côtés : « Carré », plus de triangles ; à 12 : + désactivé", () => {
+    const four = mountGeo("polygon", { polygon: { sides: 4, triangle: "equilateral" } });
+    const s4 = sec(four.container, "polygonSides");
+    expect(s4.querySelector('[data-polygon-shape="square"]')!.textContent).toBe("Carré");
+    expect(s4.querySelector("[data-option-value]")).toBeNull();
+    cleanup();
+    const twelve = mountGeo("polygon", { polygon: { sides: 12, triangle: "equilateral" } });
+    const s12 = sec(twelve.container, "polygonSides");
+    expect((s12.querySelector('button[data-polygon-step="1"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(s12.querySelector('[data-polygon-shape="square"]')).toBeNull();
+  });
+  it("OH47 boutons de la section de 48 px au moins", () => {
+    const { container } = mountGeo("polygon");
+    expect(container.querySelectorAll(".rb-polygon-step").length).toBe(2);
+    expect(container.querySelectorAll(".rb-polygon-choice").length).toBe(3);
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
+    const rule = /\.rb-polygon-step,\s*\.rb-polygon-choice\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/min-width:\s*var\(--rb-btn-m\)/);
+    expect(rule![1]).toMatch(/min-height:\s*var\(--rb-btn-m\)/);
+    expect(css).toMatch(/\[data-option="elastic"\]\s*\.rb-pick\s*\{[^}]*min-width:\s*var\(--rb-btn-m\)[^}]*min-height:\s*var\(--rb-btn-m\)/);
+  });
+  it("OH47 Élastique (outil Tracé) : « Sans » et six pastilles nommées ; Vert, Sans ; pastille de l'état pressée", () => {
+    const { container, setElastic } = mountGeo("trace", { elastic: "#2f9e44" });
+    const s = sec(container, "elastic");
+    const picks = [...s.querySelectorAll("[data-option-value]")];
+    expect(picks.map((b) => b.getAttribute("aria-label"))).toEqual(["Sans", "Rouge", "Orange", "Jaune", "Vert", "Bleu", "Violet"]);
+    expect(s.querySelector('[data-option-value="#2f9e44"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(s.querySelector('[data-option-value="transparent"]')!.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(s.querySelector('[data-option-value="#e03131"]')!);
+    expect(setElastic).toHaveBeenCalledWith("#e03131");
+    fireEvent.click(s.querySelector('[data-option-value="transparent"]')!);
+    expect(setElastic).toHaveBeenCalledWith(null);
+    expect(sec(container, "strokeColor")).toBeNull();
+    expect(sec(container, "strokeWidth")).toBeNull();
+    expect(sec(container, "background")).toBeNull();
   });
 });

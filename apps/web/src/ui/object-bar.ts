@@ -25,10 +25,16 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("image", "Image", "image", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
+  // OH47 (#2) : Angles (pressé quand montrés), Centre de rotation (pressé pendant le mode centre), Garder la figure de départ
+  // (interrupteur, montré avec un centre) ; « Retirer le centre » dans « … ».
+  a("angles", "Angles", "protractor", null),
+  a("rotation-center", "Centre de rotation", "locate-fixed", null),
+  a("keep-original", "Garder la figure de départ", "copy-check", null),
   a("delete", "Supprimer", "trash-2", "delete"),
   a("layer-front", "Premier plan", "bring-to-front", "front", true),
   a("layer-back", "Arrière-plan", "send-to-back", "back", true),
   a("export", "Exporter la sélection", "export", null, true),
+  a("remove-center", "Retirer le centre", "close", null, true),
 ]);
 
 const some = (v: ToolbarView): boolean => (v.selection?.length ?? 0) > 0;
@@ -43,6 +49,10 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
   mirror: (v) => some(v) && v.mirrorable === true,
   hide: (v) => some(v) && v.hideable === true,
+  angles: (v) => some(v) && v.angleable === true,
+  "rotation-center": some,
+  "keep-original": (v) => some(v) && v.centerPosed === true,
+  "remove-center": (v) => some(v) && v.centerPosed === true,
   delete: some,
   "layer-front": some,
   "layer-back": some,
@@ -61,6 +71,9 @@ export interface ObjectActionLook {
 }
 const LOOK: Readonly<Partial<Record<ObjectActionId, (a: ObjectAction, v: ToolbarView) => ObjectActionLook>>> = {
   mirror: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.mirroring === true }),
+  angles: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.anglesShown === true }),
+  "rotation-center": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.centering === true }),
+  "keep-original": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.keepOriginal === true }),
   hide: (a, v) => (v.selectionHidden === true ? { label: "Montrer", icon: "eye", pressed: null } : { label: a.label, icon: a.icon, pressed: null }),
 };
 export function objectActionLook(a: ObjectAction, v: ToolbarView): ObjectActionLook {
@@ -78,6 +91,10 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   export: (h) => h.selection("export"),
   mirror: (h) => h.selection("mirror"),
   hide: (h) => h.selection("hide"),
+  angles: (h) => h.selection("angles"),
+  "rotation-center": (h) => h.selection("rotation-center"),
+  "keep-original": (h) => h.selection("keep-original"),
+  "remove-center": (h) => h.selection("remove-center"),
   image: (h) => h.imagePanel(),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),

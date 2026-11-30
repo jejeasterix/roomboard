@@ -101,7 +101,7 @@ async function desktop(browser, base) {
   // G6 — galerie : neuf vignettes de 88 px (OG73 : Repère en dernier), trois rangées ; « Réglages fins » replié.
   await openByTouch(page, cdp);
   const ids = await page.$$eval(`${field("gallery")} [role="radio"]`, (els) => els.map((e) => e.getAttribute("data-choice")));
-  check(ids.join(",") === "petits-carreaux,grands-carreaux,seyes,pointe,isometrique,millimetre,portee,lignes-cp,repere", `G6 : neuf modèles (${ids.join(", ")})`);
+  check(ids.join(",") === "petits-carreaux,grands-carreaux,seyes,pointe,isometrique,millimetre,portee,lignes-cp,repere,geoplan", `G6 : dix modèles, Géoplan d'OH47 compris (${ids.join(", ")})`);
   const arts = await page.$$eval(`${field("gallery")} svg.rb-grid-art`, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   check(arts.every(([, , w, h]) => w === 88 && h === 88), "G6 : vignettes de 88 × 88 px");
   check(arts[0][1] === arts[3][1] && arts[4][1] > arts[0][1] + 88 && arts[4][1] === arts[7][1] && arts[8][1] > arts[4][1] + 88 && arts[8][0] === arts[0][0], "G6 : trois rangées (quatre, quatre, une)");

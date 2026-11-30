@@ -22,6 +22,7 @@ import { missingOf } from "./container-io";
 import { readPdfFile, type PdfRead, type PdfReadDeps, type PdfSource } from "./pdf-convert";
 import { PDF_SCAN_MESSAGE, readEditablePdf, type EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
+import { wordFontNotices } from "./word-fonts";
 
 /** Document ouvert, sans onglet. `notices` : avis d'ouverture dans l'ordre du produit, que l'appelant dit ou range. */
 export interface OpenedDocument {
@@ -32,7 +33,7 @@ export interface OpenedDocument {
   readonly notices: readonly string[];
   /** OH1 (D14) : faces à charger avant l'onglet (tableaux blancs) ; absent : aucune. */
   readonly faces?: readonly FaceKey[];
-  /** OH1 (D15, DA3) : lignes du bandeau des polices remplacées ; absent : aucune. La CLI les ignore. */
+  /** OH1 (D15, DA3) : lignes du bandeau des polices remplacées ; absent : aucune. OI9 : la CLI les range dans ses avis. */
   readonly fontNotices?: readonly string[];
 }
 export interface BoardExportDeps {
@@ -93,7 +94,17 @@ const openedOf = (read: PdfRead, tabName: string = read.tabName, notices: readon
  * avis du document fait d'images, et repli en fond figé, original gardé, avec son avis, si la lecture modifiable rejette ;
  * un échec du repli garde son propre message. Rejette avec le message complet du produit, tel quel (un seul préfixe).
  */
-export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode = "page"): Promise<OpenedDocument> {
+export async function openPdfDocument(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps; readonly fontAvailable?: (family: string) => boolean }, mode: PdfImportMode = "page"): Promise<OpenedDocument> {
+  const opened = await openPdfRead(file, deps, mode);
+  const available = deps.fontAvailable;
+  if (available === undefined || file.original === undefined || !isWordConverted(file)) return opened;
+  // OI9 : polices du Word absentes, lues dans le .docx (LibreOffice les a déjà remplacées dans le PDF) : `fontNotices`,
+  // le bandeau des polices remplacées dans la page, les mêmes lignes dans les `notices` de la CLI.
+  const lines = await wordFontNotices(file.original, file.blob, available);
+  return lines.length === 0 ? opened : { ...opened, fontNotices: lines };
+}
+
+async function openPdfRead(file: PdfSource, deps: PdfReadDeps & { readonly editable?: EditablePdfDeps }, mode: PdfImportMode): Promise<OpenedDocument> {
   const editable = deps.editable;
   if (mode !== "editable" || editable === undefined || !editableOffered(file)) return openedOf(await readPdfFile(file, deps));
   if (!isWordConverted(file)) return openedOf(await readEditablePdf(file, { ...deps, ...editable }));

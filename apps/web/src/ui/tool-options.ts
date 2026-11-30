@@ -4,15 +4,18 @@ import type { ElementView } from "../core/api";
 import type { StrokeKind } from "../core/look";
 import { isClosedShape } from "../core/shapes";
 import type { ToolChoice } from "../engine/input/gesture"; // gesture.ts:27
+import { ELASTIC_COLORS } from "../engine/elastic";
+import type { TriangleKind } from "../engine/tools/polygon";
 import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
-  | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
+  | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
   | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
-  "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
+  // OH47 (#8, #34) : Nombre de côtés (Polygone) et Élastique (Tracé), en tête.
+  "polygonSides", "elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
   // OG12 : la place réservée `editPoints` est devenue sa vraie section, « Type de flèche » (`arrowType`), à l'ordre
   // décidé par OG12 (avant les pointes, comme Excalidraw) ; « Modifier les points » est un bouton d'`actions`.
   // OG91 (D20) : interligne et espace entre paragraphes, juste après l'alignement.
@@ -23,7 +26,7 @@ export const OPTION_ORDER: readonly OptionKey[] = [
   "tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept",
 ];
 /** OG23 : sections ouvertes au premier affichage (`image`, `media`, `model3d` : la section propre d'un objet seul). */
-export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
+export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
 /** DS10 : sections de l'outil Tableau, montrées avec une case active. */
 export const TABLE_SECTIONS: readonly OptionKey[] = ["tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept"];
 /** Section ouverte : l'état gardé sur l'appareil s'il est booléen, sinon le défaut. */
@@ -52,7 +55,8 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
   diamond: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   line: [...FORM.slice(0, 4), "roundness", "opacity"],
   // OG71 (D7) : le Tracé pose une ligne ouverte ou fermée, au style courant, fond compris ; aspect forcé « sharp » : pas d'Angles.
-  trace: ["strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
+  trace: ["elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
+  polygon: ["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   arrow: [...FORM.slice(0, 4), "arrowType", "arrowheads", "opacity"],
   text: ["strokeColor", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "opacity"],
 };
@@ -73,7 +77,7 @@ export function appliesTo(key: OptionKey, e: ElementView): boolean {
   return byElement(e).includes(key);
 }
 /** `background` : fond du style courant, lu quand aucune cible n'est choisie (le remplissage n'a de sens qu'avec un fond). */
-export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _editing: boolean, background: string | null = null, units = 0, tableCell = false): readonly OptionKey[] {
+export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _editing: boolean, background: string | null = null, units = 0, tableCell = false, elastic: string | null = null): readonly OptionKey[] {
   const on = new Set<OptionKey>(BY_TOOL[tool] ?? []);
   for (const t of targets) for (const k of byElement(t)) on.add(k);
   if (tool === "table" && tableCell) for (const k of TABLE_SECTIONS) on.add(k);
@@ -83,6 +87,8 @@ export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _
   if (units >= ALIGN_MIN_UNITS) on.add("align");
   const filled = targets.length > 0 ? targets.some((t) => t.kind === "shape" && t.shape.fill != null) : background !== null;
   if (!filled) on.delete("fillStyle");
+  // OH47 (#34) : un élastique allumé donne sa couleur et sa largeur au tracé (`traceStyleOf`) : ni Trait, ni Largeur, ni fond.
+  if (tool === "trace" && targets.length === 0 && elastic !== null) for (const k of ["strokeColor", "strokeWidth", "background", "fillStyle"] as const) on.delete(k);
   return OPTION_ORDER.filter((k) => on.has(k));
 }
 /** En saisie de texte, la rangée Format gouverne la police, la taille et la couleur : le panneau les grise. */
@@ -144,7 +150,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "point", "arrow", "text", "table"]);
+const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "point", "arrow", "text", "table"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;
@@ -154,3 +160,12 @@ export function showsPanel(tool: ToolChoice, selection: number, annotating: bool
 export function admitsDragCopy(e: ElementView): boolean {
   return e.kind !== "unknown" && e.kind !== "fill";
 }
+/** OH47 (#8) : les trois triangles du Polygone à 3 côtés ; à 4 côtés le seul choix est un carré (texte, sans bouton). */
+export const TRIANGLE_CHOICES: readonly { readonly value: TriangleKind; readonly label: string }[] = [
+  { value: "equilateral", label: "Triangle équilatéral" },
+  { value: "isosceles", label: "Triangle isocèle" },
+  { value: "right", label: "Triangle rectangle" },
+];
+export const SQUARE_LABEL = "Carré";
+/** OH47 (#33, #34) : « Sans » (couleur du trait) puis les six couleurs de l'élastique. */
+export const ELASTIC_PICKS: readonly Pick[] = [{ color: null, label: "Sans" }, ...ELASTIC_COLORS];

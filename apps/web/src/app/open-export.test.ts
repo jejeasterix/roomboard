@@ -182,6 +182,27 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     expect(r.doc.citedAssets().some((a) => a.name === "Cours d'été 2.docx")).toBe(false);
     r.doc.free();
   });
+  it("OI9 : Word converti, police absente : avis en tête, dans les deux modes ; repli compris ; pptx et PDF déposé : aucun", async () => {
+    const original = new Blob([nodeFs.readFileSync(`${webRoot}/src/fixtures/IllustrativeCases.docx`) as BlobPart]);
+    const fontAvailable = (f: string): boolean => f !== "Albertus Medium";
+    const albertus = "Police Albertus Medium absente : remplacée par une police proche.";
+    for (const mode of ["page", "editable"] as const) {
+      const r = await openPdfDocument({ name: "cas.docx", blob: new Blob([PDF_HEAD]), original }, { ...deps(pages()), fontAvailable }, mode);
+      expect([r.fontNotices, r.notices]).toEqual([[albertus], []]);
+      r.doc.free();
+    }
+    const failed = vi.fn(async (_b: Uint8Array): Promise<never> => {
+      throw new Error("extraction cassée");
+    });
+    const fallback = await openPdfDocument({ name: "cas.docx", blob: new Blob([PDF_HEAD]), original }, { ...deps(failed), fontAvailable }, "editable");
+    expect([fallback.fontNotices, fallback.notices]).toEqual([[albertus], [wordFallbackMessage("cas.docx")]]);
+    fallback.doc.free();
+    for (const f of [{ name: "cas.pptx", blob: new Blob([PDF_HEAD]), original }, { name: "cas.docx", blob: new Blob([PDF_HEAD]) }]) {
+      const r = await openPdfDocument(f, { ...deps(pages()), fontAvailable }, "editable");
+      expect([r.fontNotices, r.notices]).toEqual([undefined, []]);
+      r.doc.free();
+    }
+  });
   it("OH69 (D2) : diapos.pptx converti en « editable » : mode page, original gardé, rien d'extrait", async () => {
     const extract = pages();
     const r = await openPdfDocument({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: DOCX }, deps(extract), "editable");

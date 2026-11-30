@@ -116,6 +116,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   laser: { label: "Pointeur laser", choice: "laser" },
   // OG73 (D32) : Point du Repère, dans la rangée « Lignes », sans touche seule (H2-6).
   point: { label: "Point", choice: "point" },
+  // OH47 (#10) : Polygone (chapitre 6, lot B), onglet « Maths » de la boîte ; touche F.
+  polygon: { label: "Polygone", choice: "polygon" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */
@@ -175,6 +177,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   compass: { label: "Compas" },
   // OH46 (#21) : calculatrice, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
   calculator: { label: "Calculatrice" },
+  // OH47 (#30) : Géoplan, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
+  geoboard: { label: "Géoplan" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
   timer: { label: "Minuteur" },
   stopwatch: { label: "Chronomètre" },

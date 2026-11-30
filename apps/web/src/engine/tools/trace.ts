@@ -8,6 +8,7 @@
  * grille : sommets libres, Maj (ou le doigt tardif) à 15° (D27). Aucune liaison des bouts (D8).
  */
 import type { StrokeStyle } from "../../core/api";
+import { ringBox, writeClosedRing } from "./closed-ring";
 import { lookFrom, type Look } from "../../core/look";
 import { MAX_INNER_POINTS } from "../../core/shapes";
 import { screenToWorld, worldToScreen, type Camera } from "../camera";
@@ -88,12 +89,6 @@ const NONE: ReadonlySet<string> = new Set<string>();
 /** D6 : trois sommets distincts au moins et une aire non nulle (lacet ≠ 0). */
 function closable(ring: readonly Pt[]): boolean {
   return new Set(ring.map(([x, y]) => `${x},${y}`)).size >= 3 && Math.abs(twiceArea(ring)) > 1e-6;
-}
-/** Boîte `[x0, y0, x1, y1]` des sommets. */
-function boxOf(ring: readonly Pt[]): readonly [number, number, number, number] {
-  const xs = ring.map((p) => p[0]);
-  const ys = ring.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 /** Sommets, sans le dernier quand il répète le premier. */
 const ringPart = (pts: readonly Pt[]): readonly Pt[] => (pts.length > 1 && samePt(pts[0]!, pts[pts.length - 1]!) ? pts.slice(0, -1) : pts);
@@ -193,29 +188,9 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
       ...(d.openLook ? { look: d.openLook } : {}),
     });
   };
-  /** D4, DA-1 : forme fermée composée dans un extrait vide (aucune étape du document), insérée en une transaction ;
-   *  faux si le cœur refuse. Patron de `engine.duplicate` ; l'extrait est libéré dans tous les cas. */
-  const writeClosed = (d: Draft, ring: readonly Pt[]): boolean => {
-    if (ctx.insert === undefined) return false;
-    const frag = ctx.doc.extract(d.page, []);
-    try {
-      const page = frag.pageIds()[0];
-      if (page === undefined) return false;
-      const [x0, y0, x1, y1] = boxOf(ring);
-      const id = frag.apply({
-        type: "AddShape", page, shape: "rect", x0, y0, x1, y1,
-        style: d.style, fill: d.fill, ...(d.closedLook ? { look: d.closedLook } : {}),
-      }).ids[0];
-      if (id === undefined) return false;
-      frag.apply({ type: "ShapeToPolygon", id });
-      frag.apply({ type: "SetLinePoints", id, points: ring.flat(), start: null, end: null });
-      return ctx.insert(frag) !== null;
-    } catch {
-      return false;
-    } finally {
-      frag.free();
-    }
-  };
+  /** D4, DA-1 ; OH47 (DA-1) : écrivain partagé avec le Polygone (`closed-ring.ts`). */
+  const writeClosed = (d: Draft, ring: readonly Pt[]): boolean =>
+    writeClosedRing(ctx, d.page, ring, d.style, d.fill, d.closedLook) !== null;
   /** Fin du tracé : forme fermée si `ring` ; sinon, ou si le cœur la refuse, ligne ouverte. OG71 (D26) : une forme
    *  fermée garde son étiquette (aire et périmètre de la maille `l`) au centre de sa boîte. */
   const settle = (ring: readonly Pt[] | null, l: Lattice | null = null): void => {
@@ -226,7 +201,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     closing = null;
     if (ring !== null && writeClosed(d, ring)) {
       const text = closedLabel(ring, l);
-      const [x0, y0, x1, y1] = boxOf(ring);
+      const [x0, y0, x1, y1] = ringBox(ring);
       if (text !== null) closing = { text, at: [(x0 + x1) / 2, (y0 + y1) / 2] };
       closingVersion = ctx.doc.version();
     } else writeOpen(d);

@@ -54,6 +54,7 @@ import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
 import { createPointTool } from "../engine/tools/point";
+import { createPolygonTool } from "../engine/tools/polygon";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
 import type { TableTool, TraceTool } from "../engine/tools/tool";
@@ -397,7 +398,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud, cellMenu),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);
@@ -412,6 +413,7 @@ async function buildBoardSession(
       laser: createLaserTool,
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
       point: (ctx, style) => createPointTool(ctx, style, measure),
+      polygon: (ctx, style, opts) => createPolygonTool(ctx, style, opts),
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,
@@ -790,6 +792,8 @@ async function buildBoardSession(
     // personnalisation-1b : aspect de la page montrée (couleur|grille|fond), lu par l'essai des fonds.
     stage.dataset["look"] = lookTag(doc.page(s.page));
     stage.dataset["selection"] = tags.selection;
+    // OH47 (#20) : centre de rotation posé sur la page montrée, « x,y » arrondis à l'unité ; vide sans centre.
+    stage.dataset["center"] = s.center ? `${Math.round(s.center.x)},${Math.round(s.center.y)}` : "";
     stage.dataset["bounds"] = tags.bounds;
     stage.dataset["tool"] = tags.tool;
     stage.dataset["table"] = tags.table;

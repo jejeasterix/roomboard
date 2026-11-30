@@ -55,6 +55,7 @@ import type { BoardFormat, BoardPorts } from "./board-io";
 import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
+import { prudentFontAvailable } from "./word-fonts";
 import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
@@ -599,11 +600,18 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       }
       let opened: OpenedDocument;
       try {
-        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }) }, mode);
+        // OI9 : polices d'un Word converti, règle prudente (`prudentFontAvailable`) : la page ne lit pas la liste des
+        // polices de la machine, seulement une sonde par nom.
+        const fonts = deps.fonts;
+        const fontAvailable = fonts === undefined ? undefined : prudentFontAvailable((f) => fonts.available(f));
+        opened = await openPdfDocument({ name, blob: file.blob, original: file.original }, { core, pdf, makeAssets, ...(editable === undefined ? {} : { editable }), ...(fontAvailable === undefined ? {} : { fontAvailable }) }, mode);
       } catch (e) {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
       }
+      // OI9 : polices du Word remplacées dans le bandeau d'OH1 (3 lignes au plus), puis les avis, ajoutés dessous (OH73).
+      const fontToast = fontNoticeToast(opened.fontNotices ?? []);
+      if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
       const toast = deps.toast;
       for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
@@ -929,6 +937,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         export: () => void ws.exportSelection(),
         mirror: () => void engine.mirrorSelection(),
         hide: () => void engine.setSelectionHidden(engine.state().selectionHidden !== true),
+        angles: () => void engine.toggleAngles(),
+        "rotation-center": () => void engine.centerMode(),
+        "keep-original": () => void engine.setKeepOriginal(engine.state().keepOriginal !== true),
+        "remove-center": () => void engine.removeCenter(),
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };

@@ -117,6 +117,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("protractor", "Outils", "Rapporteur", "U"),
   s("compass", "Outils", "Compas", "C"),
   s("calculator", "Outils", "Calculatrice", "N"),
+  // OH47 (#10) : F, lettre seule hors champ (`toolKey`).
+  s("tool-polygon", "Outils", "Polygone", "F"),
   // OH13 (#20, #21) : rideau, projecteur, loupe ; lettres par `code` (`coverKey`) ; Ctrl+Maj+R dans l'application seulement.
   s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
   s("spotlight", "Outils", "Projecteur", "Alt+P"),
@@ -180,6 +182,16 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
   { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
   { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
+  // OH47 (#36) : géométrie (chapitre 6, lot B), doigt puis clavier.
+  { id: "polygon", label: "Polygone", touch: "Outils de classe, onglet Maths, « Polygone », puis glisser le premier côté ; triangles isocèle et rectangle : glisser un cadre ; Maj : côté calé sur 15°", keys: "F ; Entrée pose la figure au centre de la vue, puis les flèches la déplacent" },
+  { id: "polygon-sides", label: "Nombre de côtés", touch: "− et + du panneau de l'outil, de 3 à 12 ; à 3 : triangle équilatéral, isocèle ou rectangle", keys: "− et +" },
+  { id: "polygon-edit", label: "Polygone posé", touch: "Il se modifie comme toute ligne fermée : une poignée de côté ne garde pas les côtés égaux", keys: "Maj+F10 ouvre sa barre" },
+  { id: "turn-angle", label: "Angle en tournant", touch: "Glisser la poignée de rotation : la bulle montre l'angle ; Maj : pas de 15°", keys: "Alt+T, Alt+Maj+T (15°) ; Maj+R, Alt+Maj+R (90°)" },
+  { id: "angles", label: "Angles", touch: "Toucher « Angles » dans la barre de l'élément ; encore : masqués", keys: "Maj+F10, flèches jusqu'à « Angles », Entrée" },
+  { id: "rotation-center", label: "Centre de rotation", touch: "Appui long sur la page, « Centre de rotation », ou le bouton de la barre de l'élément ; glisser la marque ; appui long sur elle : « Retirer le centre »", keys: "Maj+F10, « Centre de rotation », Entrée, flèches, Entrée ; Échap retire le centre" },
+  { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher le bouton de la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
+  { id: "geoboard", label: "Géoplan", touch: "Outils de classe, onglet Maths, « Géoplan » : une planche de clous", keys: "Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée" },
+  { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Espace pose chaque clou ; Entrée ferme l'élastique" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

@@ -2093,6 +2093,22 @@ describe("canvas2d : lignes à points, pointes neuves, calque d'édition (OG12 T
     expect(i).toBeGreaterThanOrEqual(0);
     expect(c.calls.slice(i, i + 3)).toEqual(["arc 400,300,6", "fill", "stroke"]);
   });
+  it("OH47 centre de rotation : anneau de la poignée d'origine (12 px écran), puis sa croix ; sans center, aucun anneau", () => {
+    const c = new PathCtx();
+    const src = { element: () => null, outline: () => null } as unknown as SceneSource;
+    const r = new Canvas2DRenderer(asCtx(c), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D });
+    r.drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), { ...EMPTY_OVERLAY, center: { x: 400, y: 300, active: true } });
+    const i = c.calls.indexOf("arc 400,300,6");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(c.calls.slice(i, i + 3)).toEqual(["arc 400,300,6", "fill", "stroke"]);
+    const after = c.calls.slice(i + 3);
+    expect(after.filter((k) => k.startsWith("move")).length).toBeGreaterThanOrEqual(2);
+    expect(after.filter((k) => k.startsWith("line")).length).toBeGreaterThanOrEqual(2);
+    const none = new PathCtx();
+    new Canvas2DRenderer(asCtx(none), asCtx(new FakeCtx()), src, { makePath: () => new FakePath() as unknown as Path2D })
+      .drawScene({ id: "p", elementIds: [] }, { ...IDENTITY, zoom: 2 }, new Set(), EMPTY_OVERLAY);
+    expect(none.calls).not.toContain("arc 400,300,6");
+  });
   it("calque : une image accrochable est surlignée par sa boîte d'accroche (OG12 C2)", () => {
     const c = new PathCtx();
     const el = { id: "i", kind: "image" as const, transform: [1, 0, 0, 1, 10, 20] as const };
