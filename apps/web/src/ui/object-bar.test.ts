@@ -8,7 +8,7 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "open-page", "edit-block", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "open-page", "web-card-image", "edit-block", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Retirer le centre"]);
   });
   it("OH48 : « Casser » et « Faire une dizaine » ont chacun leur icône, distincte de Grouper et Dégrouper", () => {
@@ -40,7 +40,7 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
   it("routes : sélection, runAction des calques, panneau d'image", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
     for (const a of OBJECT_ACTIONS) playObjectAction(a.id, host);
-    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "open-page", "edit-block", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
+    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "open-page", "web-card-image", "edit-block", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
     expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["layer-front", "layer-back"]);
     expect(host.imagePanel).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +65,7 @@ describe("OH48 barre de l'élément : cases ombrées", () => {
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(8)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(9)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });
@@ -129,5 +129,15 @@ describe("OI69 barre d'un élément web", () => {
     expect(l).toContain("image");
     expect(l).not.toContain("open-page");
     expect(l).not.toContain("edit-block");
+  });
+  it("Image de secours sur une page web seulement (ni bloc, ni image ordinaire)", () => {
+    expect(shown(v({ id: "w", type: "page", trusted: true }))).toContain("web-card-image");
+    expect(shown(v({ id: "w", type: "code", trusted: true }))).not.toContain("web-card-image");
+    expect(shown(v(null))).not.toContain("web-card-image");
+    const act = OBJECT_ACTIONS.find((a) => a.id === "web-card-image")!;
+    expect([act.label, act.icon, act.more]).toEqual(["Image de secours", "id-card", false]);
+    const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
+    playObjectAction("web-card-image", host);
+    expect(host.selection).toHaveBeenCalledWith("web-card-image");
   });
 });

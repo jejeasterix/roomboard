@@ -217,6 +217,9 @@ export interface Workspace {
   addWebPage(text: string): Promise<string | null>;
   /** OI69 : « Ouvrir dans le navigateur » : adresse de la page web sélectionnée, par `ShellPort.openLink` ; faux sinon. */
   openWebPage(): boolean;
+  /** OI69 (T13) : « Image de secours » : choisit une image (boîte d'ouverture du système) qui remplace la carte de la page web
+   *  sélectionnée, dans la même étape d'annulation ; l'adresse reste dans le bloc `iTXt`. Faux : annulé, pas une image, ou rien à faire. */
+  chooseCardImage(): Promise<boolean>;
   /** OI69 (T8) : pose un bloc de code au centre de la vue (640 × 400), marqué ; vrai si posé. */
   placeCodeBlock(b: CodeBlock): Promise<boolean>;
   /** OI69 (T8) : remplace le bloc `id` (une étape d'annulation) ; `garder` recopie la marque de `b` telle quelle. */
@@ -983,6 +986,24 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       shell.openLink?.(entry.content.url);
       return shell.openLink !== undefined;
     },
+    async chooseCardImage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      if (t === undefined || sel == null || sel.type !== "page") return false;
+      const el = t.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      const file = (await host.pick())[0];
+      if (file === undefined || !file.mime.startsWith("image/")) return false;
+      const image = await createImageBitmap(await file.blob());
+      try {
+        const next = await replaceWeb({ ...webDeps(t), card: (c, w, h) => drawWebCard(c, w, h, { image }) }, sel.id, entry.content, "garder");
+        if (next !== null) t.board.engine.select([next]);
+        return next !== null;
+      } finally {
+        image.close();
+      }
+    },
     hasSelection: () => ws.active().board.engine.state().selection.length > 0,
     copySelection(cut) {
       const tab = ws.active();
@@ -1085,6 +1106,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "break-blocks": () => void engine.breakBlocks(),
         "group-blocks": () => void engine.groupBlocks(),
         "open-page": () => void ws.openWebPage(),
+        "web-card-image": () => void ws.chooseCardImage(),
         // OI69 (T8) : « Modifier » ouvre l'éditeur du bloc sélectionné.
         "edit-block": () => {
           const sel = engine.state().selectionWeb;
