@@ -1594,6 +1594,18 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(container.querySelector(".rb-floating")).toBeNull();
     expect(container.querySelector(".rb-slot")).toBeNull();
   });
+  it("OI61 D9 (discrimine) : Entrée ou Échap sur la poignée : focus rendu à la scène (main.rb-stages), plus sur la poignée", () => {
+    const { container, stages } = renderApp();
+    document.body.append(stages);
+    for (const key of ["Enter", "Escape"]) {
+      const g = container.querySelector<HTMLButtonElement>('[data-island="panneaux"] [data-island-grip]')!;
+      g.focus();
+      expect(document.activeElement, key).toBe(g);
+      g.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      expect(document.activeElement, key).toBe(stages);
+    }
+    stages.remove();
+  });
   it("design-l2 L2-5 : menu puis onglets et #etat en haut à gauche ; panneaux en haut à droite ; historique en bas à gauche ; outils et pages centrés", () => {
     const { container } = renderApp();
     expect(corner(container, "top-start").querySelector('.rb-corner-menu > .rb-island[data-island="menu"]')).not.toBeNull();
