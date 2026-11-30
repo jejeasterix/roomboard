@@ -278,14 +278,15 @@ describe("GridPanel, OG72 (G6 à G10)", () => {
     expect(r.querySelector(".rb-grid-tile-label")?.textContent).toBe("Repère");
     expect(r.querySelector(".rb-grid-tile-hint")?.textContent).toBe("Deux axes gradués pour placer des points");
     expect(r.querySelector("svg.rb-grid-art")?.childElementCount).toBeGreaterThan(0);
-    expect(tiles.slice(0, -1).every((t) => t.querySelector(".rb-grid-tile-hint") === null)).toBe(true);
+    expect(tiles.slice(0, -2).every((t) => t.querySelector(".rb-grid-tile-hint") === null)).toBe(true);
   });
 
   it("OG73 : choisir Repère au clavier (flèches) puis Appliquer : un SetGrid avec le niveau axes", () => {
     const { q, apply } = mount(null, A4);
     const tiles = [...q("gallery").querySelectorAll<HTMLElement>('[role="radio"]')];
-    // Première vignette, flèche gauche : la dernière (Repère).
+    // Première vignette, flèche gauche : la dernière (Géoplan), puis encore une : l'avant-dernière (Repère).
     fireEvent.keyDown(tiles[0]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(tiles[9]!, { key: "ArrowLeft" });
     expect(tiles[8]!.getAttribute("aria-checked")).toBe("true");
     fireEvent.keyDown(tiles[8]!, { key: "Enter" });
     expect(apply).toHaveBeenCalledTimes(1);
