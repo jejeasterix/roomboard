@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 11/18 (T12, T13 retirées) tâches terminées
+Avancement : 12/18 (T12, T13 retirées) tâches terminées
 Étage : 3 (vague 2) — depuis 2026-11-30 06:31
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -48,7 +48,7 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T11 | terminée (relue, 2 corrections) | 71de9f2f | steps/board/tables rejoués ; lo/diapo SSIM 0,9644 → 0,9924, éléments 268 → 4 ; findSteppedGradients 203 → 42 ms |
 | T12 | retirée (coupe 2 de D34) | — | budget Wasm : 1 227 o restants |
 | T13 | sans objet (coupe 2 de D34) | — | — |
-| T14 | à faire | — | — |
+| T14 | terminée | 6364131d | clip-convex 9 tests rejoués |
 | T15 | à faire | — | — |
 | T16 | à faire | — | — |
 | T17 | à faire | — | — |
