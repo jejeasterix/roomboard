@@ -1,8 +1,9 @@
-import { degrees, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFStream, StandardFonts } from "pdf-lib";
+import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, PDFRawStream, PDFStream, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, CurtainView, SpotlightView } from "../core/api";
 import {
   exportPdf,
+  pageColorOf,
   PDF_RASTER_MESSAGE,
   placement,
   viewBox,
@@ -43,6 +44,8 @@ interface FakePage {
   /** DA4 : champs du cadre (`PageView` du cœur) ; absents : 1920 × 1080, Page. */
   readonly mode?: string;
   readonly height?: number;
+  /** OI75 : couleur de la page (`PageView.background`) ; absente : le blanc d'avant. */
+  readonly background?: string;
 }
 function source(pages: readonly FakePage[]): ExportSource {
   const at = (id: string): FakePage | undefined => pages[Number(id.slice(1).split("e")[0])];
@@ -54,7 +57,7 @@ function source(pages: readonly FakePage[]): ExportSource {
       const p = at(id);
       if (p === undefined) return null;
       const backdrop = p.backdrop === undefined || p.backdrop === null ? null : { asset: A, kind: "pdf-page", page: 0, rect: rectOf(612, 792), ...p.backdrop };
-      return { backdrop, grid: p.grid === true ? { visible: true } : null, width: 1920, height: p.height ?? 1080, mode: p.mode ?? "page" };
+      return { backdrop, grid: p.grid === true ? { visible: true } : null, width: 1920, height: p.height ?? 1080, mode: p.mode ?? "page", ...(p.background === undefined ? {} : { background: p.background }) };
     },
   };
 }
@@ -81,7 +84,7 @@ const lib = (o: { refuse?: boolean; damaged?: readonly number[] } = {}): PdfLib 
     return d;
   });
   const PDF = { create: (opts?: Parameters<typeof PDFDocument.create>[0]) => PDFDocument.create(opts), load } as unknown as PdfLib["PDFDocument"];
-  return { PDFDocument: PDF, PDFObjectCopier, PDFPage, degrees, loads: () => load.mock.calls.length };
+  return { PDFDocument: PDF, PDFObjectCopier, PDFPage, degrees, rgb, loads: () => load.mock.calls.length };
 };
 /** Dépendances d'un export : la page d'origine se recopie, jamais en image (patron écarté (2), U34). */
 const deps = (o: { lib?: PdfLib; overlay?: OverlayProducer } & Partial<ExportDeps> = {}): ExportDeps => ({
@@ -211,6 +214,29 @@ describe("export PDF annoté (PF20, PF21)", () => {
     ]);
     expect(seen).toEqual([{ pageId: "p1", rect: { x0: 0, y0: 0, x1: 1920, y1: 2000 }, box: { w: 842, h: (2000 * 842) / 1920 } }]);
     expect([r.annotated, r.cut]).toEqual([false, false]);
+  });
+
+  it("OI75 : page neuve de couleur : rectangle plein de la couleur de la page sous la superposition (une image transparente laisse voir la couleur) ; page blanche ou recopiée : rien de plus", async () => {
+    const pdf = await sourcePdf({ pages: 1 });
+    const r = await done(exportPdf(source([{ background: "#1d4ed8", elements: 1 }, { background: "#ffffff", elements: 1 }, {}, { background: "#1d4ed8", backdrop: {} }]), store({ [A]: pdf }), deps()));
+    const out = await PDFDocument.load(r.bytes);
+    const ops = out.getPages().map((pg) => {
+      const c = pg.node.Contents();
+      const streams = c === undefined ? [] : c instanceof PDFArray ? c.asArray().map((x) => out.context.lookup(x)) : [c];
+      return streams.map((x) => (x instanceof PDFRawStream ? new TextDecoder().decode(decodePDFRawStream(x).decode()) : "")).join("\n");
+    });
+    // 0x1d / 255 = 0,114 ; 0x4e / 255 = 0,306 ; 0xd8 / 255 = 0,847 ; rectangle 842 × 473,625 rempli (pdf-lib : m, l, h, f)
+    // avant l'image de la superposition.
+    expect(ops[0]).toMatch(/0\.11\d* 0\.30\d* 0\.84\d* rg[\s\S]*0 0 m\n0 473\.625 l\n842 473\.625 l\n842 0 l\nh\nf\n[\s\S]*Do/);
+    for (const k of [1, 2, 3]) expect(ops[k], `page ${k}`).not.toMatch(/\nh\nf\n/); // aucun rectangle plein
+  });
+
+  it("OI75 : pageColorOf : écritures de l'écran (tryParseColor) ; blanc, transparent, nom CSS, absent : null", () => {
+    expect(pageColorOf("#1d4ed8")).toEqual({ rgb: [0x1d / 255, 0x4e / 255, 0xd8 / 255], opacity: 1 });
+    expect(pageColorOf("#00F")).toEqual({ rgb: [0, 0, 1], opacity: 1 });
+    expect(pageColorOf("#ff000080")).toEqual({ rgb: [1, 0, 0], opacity: 0x80 / 255 });
+    expect(pageColorOf("rgb(255, 0, 0)")).toEqual({ rgb: [1, 0, 0], opacity: 1 });
+    for (const c of ["#ffffff", "#FFF", "#ffffffff", "#12345600", "transparent", "navy", "", undefined]) expect(pageColorOf(c), String(c)).toBeNull();
   });
 
   it("contenu sous la page PDF : cut ; contenu dans la page : pas cut (PF20, Review Focus 4)", async () => {

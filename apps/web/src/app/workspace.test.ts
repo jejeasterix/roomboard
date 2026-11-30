@@ -1117,13 +1117,14 @@ describe("espace de travail : PDF (C12)", () => {
   const PNG_1PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   function fakePdf(o: { pages?: number; encrypted?: boolean; fail?: string; size?: (i: number) => { w: number; h: number } } = {}) {
     const destroy = vi.fn();
+    const releasePage = vi.fn((_i: number) => undefined);
     const pageSize = vi.fn(async (i: number) => (o.size ?? (() => ({ w: 612, h: 792 })))(i));
     const open = vi.fn(async (_b: Blob): Promise<PdfFile> => {
       if (o.encrypted === true) throw new PdfEncryptedError();
       if (o.fail !== undefined) throw new Error(o.fail);
-      return { pageCount: o.pages ?? 3, pageSize, renderTile: async () => ({}) as TileBitmap, destroy };
+      return { pageCount: o.pages ?? 3, pageSize, renderTile: async () => ({}) as TileBitmap, destroy, releasePage };
     });
-    return { engine: { open } satisfies PdfEngine, open, destroy, pageSize };
+    return { engine: { open } satisfies PdfEngine, open, destroy, pageSize, releasePage };
   }
   const drop = (name: string, bytes: Uint8Array<ArrayBuffer> = PDF_HEAD, size = bytes.byteLength): DroppedFile => ({
     name, size, mime: "", head: async (n: number) => bytes.slice(0, n), blob: async () => new Blob([bytes]),
@@ -1143,6 +1144,50 @@ describe("espace de travail : PDF (C12)", () => {
   });
   const loadPdfLib = () => import("pdf-lib");
 
+  it("OI75 : miniature d'une page à fond pdf-page : la page PDF est rendue par le moteur et peinte ; PDF détruit à la fermeture de l'onglet", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const drawn: unknown[] = [];
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: (b: unknown) => void drawn.push(b) } as unknown as CanvasRenderingContext2D;
+    const thumbnail = { canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }), painter: () => ({ paintContent() {} }), decode: async () => ({ width: 1, height: 1, close() {} }) as never };
+    const ws = await setupWorkspace({ pdf: pdf.engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const opened = pdf.open.mock.calls.length;
+    const thumb = await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
+    expect(thumb).not.toBeNull();
+    expect(drawn).toHaveLength(1);
+    expect(pdf.open.mock.calls.length).toBe(opened + 1);
+    await ws.pageThumb(tab, tab.board.doc.pageIds()[0]!, 120);
+    expect(pdf.open.mock.calls.length).toBe(opened + 1); // PDF gardé ouvert pour les miniatures suivantes de l'onglet
+    expect(pdf.releasePage.mock.calls).toEqual([[0], [0]]); // page nettoyée après chaque miniature (mémoire bornée)
+    const destroyed = pdf.destroy.mock.calls.length;
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    await Promise.resolve();
+    expect(pdf.destroy.mock.calls.length).toBe(destroyed + 1);
+  });
+  it("OI75 : onglet fermé pendant le décodage d'une miniature : aucun PDF ouvert pour elle", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    let decoded: () => void = () => undefined;
+    const ctx = { fillStyle: "", fillRect: vi.fn(), save() {}, restore() {}, setTransform: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const thumbnail = {
+      canvas: () => ({ ctx, png: async () => new Uint8Array([0x89]), release() {} }),
+      painter: () => ({ paintContent() {} }),
+      decode: () => new Promise<never>((ok) => (decoded = () => ok({ width: 1, height: 1, close() {} } as never))),
+    };
+    const ws = await setupWorkspace({ pdf: pdf.engine, thumbnail });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const p = tab.board.doc.pageIds()[0]!;
+    const id = await tab.assets.put(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
+    tab.board.doc.apply({ type: "AddImage", page: p, asset: { id, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    const opened = pdf.open.mock.calls.length;
+    const thumb = ws.pageThumb(tab, p, 120);
+    await vi.waitFor(() => expect(typeof decoded).toBe("function"));
+    expect(await ws.close(ws.tabs.active()!.id)).toBe(true);
+    decoded();
+    await thumb;
+    expect(pdf.open.mock.calls.length).toBe(opened);
+  });
   it("S1 : PDF déposé : nouvel onglet « Cours.roomboard », une page par page, fonds pdf-page, asset dans le magasin, non modifié, rien à annuler ; PdfFile détruit", async () => {
     const pdf = fakePdf({ size: (i) => (i === 1 ? { w: 792, h: 612 } : { w: 612, h: 792 }) });
     const ws = await setupWorkspace({ pdf: pdf.engine });
@@ -1438,13 +1483,11 @@ describe("espace de travail : PDF (C12)", () => {
     await ws.openLaunched(); // une seule fois
     expect([ws.tabs.list().length, askPdfMode.mock.calls.length]).toEqual([2, 1]);
   });
-  it("OG99 askPdfMode (D21), OH69 (D6) : PDF converti d'un Word (original) : question avec word: true ; converti d'un .pptx : aucune question, mode page", async () => {
+  it("OG99 askPdfMode (D21), OH69 (D6), OI75 : PDF converti d'un Word, d'un .pptx ou d'un .xlsx (original) : question avec word: true ; « page » : fond pdf-page", async () => {
     const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "page" as const);
     const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode, editable: editableDeps() });
-    expect(await ws.openPdf({ name: "cours.docx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true]]);
-    expect(await ws.openPdf({ name: "diapos.pptx", blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
-    expect(askPdfMode.mock.calls).toHaveLength(1);
+    for (const name of ["cours.docx", "diapos.pptx", "notes.xlsx"]) expect(await ws.openPdf({ name, blob: new Blob([PDF_HEAD]), original: new Blob([new Uint8Array([80, 75, 3, 4])]) })).toBe(true);
+    expect(askPdfMode.mock.calls).toEqual([["cours.docx", true], ["diapos.pptx", true], ["notes.xlsx", true]]);
     expect(ws.active().board.doc.page(ws.active().board.doc.pageIds()[0]!)?.backdrop?.kind).toBe("pdf-page");
   });
   it("OG99 askPdfMode (D21) : sans editable : aucune question, mode page", async () => {
@@ -2252,12 +2295,22 @@ describe("espace de travail : Office (C16)", () => {
     expect([r.opened, r.failed, ws.tabs.list().length]).toEqual([[], ["cours.docx"], 1]);
     expect(shell.notify).not.toHaveBeenCalled();
   });
-  it("OH69 D2, S4 : diapos.pptx converti : aucune question, rien d'extrait, original sur chaque fond", async () => {
-    const askPdfMode = vi.fn(async () => "editable" as const);
+  it("OI75 : diapos.pptx converti dans la coque : question (« diapos.pptx », word: true) ; « editable » : éléments modifiables, aucun fond, onglet diapos.roomboard", async () => {
+    const askPdfMode = vi.fn(async (_n: string, _w?: boolean) => "editable" as const);
     const editable = wordEditable();
-    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode, editable });
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(1), convertOffice: converting(), askPdfMode, editable });
+    const r = await ws.importFiles([office("diapos.pptx")], null);
+    expect([r.opened, askPdfMode.mock.calls]).toEqual([["diapos.pptx"], [["diapos.pptx", true]]]);
+    const tab = ws.active();
+    const doc = tab.board.doc;
+    const page = doc.pageIds()[0]!;
+    expect([tab.files.name(), doc.page(page)?.backdrop ?? null, doc.elementIdsOfKind(page, "text").length, doc.elementIdsOfKind(page, "image").length]).toEqual(["diapos.roomboard", null, 1, 1]);
+    expect(shell.notify).not.toHaveBeenCalled();
+  });
+  it("OI75 : diapos.pptx converti, « page » : rien d'extrait, original sur chaque fond (l'import d'avant)", async () => {
+    const editable = wordEditable();
+    const ws = await setupWorkspace({ kind: "tauri", pdf: engine(), convertOffice: converting(), askPdfMode: async () => "page" as const, editable });
     await ws.importFiles([office("diapos.pptx")], null);
-    expect(askPdfMode).not.toHaveBeenCalled();
     expect(editable.extract).not.toHaveBeenCalled();
     expect(originals(ws.active().board.doc).every((id) => id !== null)).toBe(true);
   });

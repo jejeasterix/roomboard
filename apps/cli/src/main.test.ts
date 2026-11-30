@@ -9,11 +9,11 @@ import { main } from "./main";
 import { describeWasm, memoryIO, normalizeIds, stampOf, tmpDir, warmModules, type Json } from "./testing";
 
 describe("main : commandes sans module (D9)", () => {
-  it("OH69 (D23) : l'usage de state, import et convert dit que --pdf vaut pour un PDF et un document Word converti", async () => {
+  it("OH69 (D23), OI75 : l'usage de state, import et convert dit que --pdf vaut pour un PDF et un fichier Office converti", async () => {
     const io = memoryIO();
     expect(await main(["--help"], io)).toBe(0);
     const usage: string[] = io.json()[0].usage;
-    for (const c of ["state", "import", "convert"]) expect(usage.find((u) => u.startsWith(`roomboard ${c} `)), c).toContain("[--pdf editable | page (PDF, .docx .doc .odt)]");
+    for (const c of ["state", "import", "convert"]) expect(usage.find((u) => u.startsWith(`roomboard ${c} `)), c).toContain("[--pdf editable | page (PDF, .docx .odt .ods .pptx .odp .doc .xls .ppt)]");
   });
   it("formats rend la table entière, code 0", async () => {
     const io = memoryIO();
@@ -41,7 +41,7 @@ describe("main : commandes sans module (D9)", () => {
       const [out] = io.json();
       expect(out.usage).toContain("roomboard run <fichier.roomboard | --new> [--ops <fichier.jsonl> | -] [--save] [--out <fichier>]");
       expect(out.usage).toContain("roomboard new <sortie.roomboard> [--replace]");
-      expect(out.usage).toContain("roomboard convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> [--pdf editable | page (PDF, .docx .doc .odt)]");
+      expect(out.usage).toContain("roomboard convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> [--pdf editable | page (PDF, .docx .odt .ods .pptx .odp .doc .xls .ppt)]");
       expect(out.usage).toContain("roomboard export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>]");
       expect(out.usage.some((u: string) => u.startsWith("roomboard state <fichier.roomboard | fichier.rbitem | fichier.pdf |"))).toBe(true);
       expect(out.usage.some((u: string) => u.startsWith("roomboard library list <dossier>"))).toBe(true);

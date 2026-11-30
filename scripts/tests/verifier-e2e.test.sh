@@ -38,6 +38,9 @@ if grep -E 'oh68-pdf-degrades-navigateur\.mjs .*--' scripts/verifier.sh >/dev/nu
 grep -q "scripts/essais/oh69-imports-word-navigateur.mjs" scripts/verifier.sh || ko "oh69-imports-word-navigateur absent de verifier.sh"
 grep -q "scripts/essais/og92-classeurs-navigateur.mjs" scripts/verifier.sh || ko "og92-classeurs-navigateur absent de verifier.sh"
 if grep -E 'oh69-imports-word-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oh69-imports-word-navigateur ne prend aucune option dans verifier.sh (DA5)"; fi
+# OI75 (miniature d'une page PDF, diapositive modifiable, PNG transparent exporté) : sans option (ni capture ni constat).
+grep -q "scripts/essais/oi75-retours-navigateur.mjs" scripts/verifier.sh || ko "oi75-retours-navigateur absent de verifier.sh"
+if grep -E 'oi75-retours-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oi75-retours-navigateur ne prend aucune option dans verifier.sh"; fi
 # OH13 (rideau, projecteur, loupe) : ligne à part, comme OH12 ; jamais de capture dans verifier.sh.
 grep -q "scripts/essais/oh13-cacher-montrer-navigateur.mjs" scripts/verifier.sh || ko "oh13-cacher-montrer-navigateur absent de verifier.sh"
 # OG91 (texte fidèle) : ligne à part, comme C16.
