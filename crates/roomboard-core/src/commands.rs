@@ -2394,7 +2394,11 @@ impl Document {
     /// page connue, même valeur : aucune écriture (D38) ; sinon une transaction sans origine sur `covers` (jamais
     /// d'étape, jamais `pages`), version incrémentée (l'onglet devient modifié, #7). Une valeur de `shape` inconnue, lue
     /// rond, renvoyée telle quelle : même valeur, aucune écriture, la valeur brute reste (U3).
-    fn cmd_set_cover(&mut self, page: &str, v: crate::cover::Cover) -> Result<Change, CommandError> {
+    fn cmd_set_cover(
+        &mut self,
+        page: &str,
+        v: crate::cover::Cover,
+    ) -> Result<Change, CommandError> {
         v.validate()?;
         let same = {
             let txn = self.read();
