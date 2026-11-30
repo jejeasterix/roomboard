@@ -17,9 +17,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
+import { lossOf } from "./ssim.mjs";
 import { choosePdf, clickItem, coqueCsp, DIST, dropFile, frames, gitSha, loadPlaywright, pageTo, pdfMeasures, ROOT, serve, TAB } from "./commun.mjs";
 
-const LABEL = "OH67 SSIM";
+/** Étiquette de la ligne finale (`--label`, OH68 : « OH68 SSIM »). */
+let LABEL = "OH67 SSIM";
 /** Fenêtre haute : un A4 portrait (1920 × 3413) tient en entier une fois « Ajuster la page » fait. */
 const VIEWPORT = { width: 1400, height: 1500 };
 const PAGE_W = 1920;
@@ -33,11 +35,13 @@ const PDFJS = dirname(web.resolve("pdfjs-dist/package.json"));
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
 
 function args(argv) {
-  const o = { avant: null, captures: null, files: [] };
+  const o = { avant: null, captures: null, label: "OH67 SSIM", identity: true, files: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--avant") o.avant = resolve(argv[++i]);
     else if (a === "--captures") o.captures = resolve(argv[++i]);
+    else if (a === "--label") o.label = argv[++i];
+    else if (a === "--sans-identite") o.identity = false;
     else o.files.push(resolve(a));
   }
   return o;
@@ -138,7 +142,7 @@ function reference(ref, bytes, n, w) {
 function compare(ref, shots) {
   return ref.evaluate(
     async ({ shots, W, REF }) => {
-      const { ssimOf } = await import(`${REF}ssim.mjs`);
+      const { ssimOf, lossOf } = await import(`${REF}ssim.mjs`);
       const bitmap = (data) => createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
       const r = await bitmap(shots.ref);
       const H = Math.round((W * r.height) / r.width);
@@ -153,7 +157,8 @@ function compare(ref, shots) {
         return g.getImageData(0, 0, W, H).data;
       };
       const a = pixels(r);
-      return { avant: ssimOf({ a, b: pixels(await bitmap(shots.avant)), w: W, h: H }), apres: ssimOf({ a, b: pixels(await bitmap(shots.apres)), w: W, h: H }) };
+      const [pa, pb] = [pixels(await bitmap(shots.avant)), pixels(await bitmap(shots.apres))];
+      return { avant: ssimOf({ a, b: pa, w: W, h: H }), apres: ssimOf({ a, b: pb, w: W, h: H }), perteAvant: lossOf({ a, b: pa, w: W, h: H }), perteApres: lossOf({ a, b: pb, w: W, h: H }) };
     },
     { shots, W: MESURE_W, REF },
   );
@@ -194,8 +199,9 @@ async function shotOf(page, n, ratio) {
 
 async function main() {
   const o = args(process.argv.slice(2));
+  LABEL = o.label;
   if (o.avant === null || o.files.length === 0 || o.files.some((f) => !existsSync(f))) {
-    console.error(`${LABEL} : ÉCHEC — usage : node scripts/essais/oh67-pdf-ssim.mjs --avant <dist> [--captures <dossier>] <fichier.pdf>…`);
+    console.error(`${LABEL} : ÉCHEC — usage : node scripts/essais/oh67-pdf-ssim.mjs --avant <dist> [--label <t>] [--sans-identite] [--captures <dossier>] <fichier.pdf>…`);
     return 1;
   }
   for (const d of [o.avant, DIST]) {
@@ -228,15 +234,15 @@ async function main() {
     const ref = await context.newPage();
     await prepareRef(ref);
     console.log(`sha ${gitSha()} ; avant ${o.avant} ; après ${DIST} ; TABLE_FIDELITY ${fidelity("TABLE_FIDELITY")} ; FIDELITY_MIN ${fidelity("FIDELITY_MIN")}`);
-    console.log("| fichier | page | SSIM avant | SSIM après | éléments | tableaux | extraction ms | pose ms |");
-    console.log("|---|---|---|---|---|---|---|---|");
+    console.log("| fichier | page | SSIM avant | SSIM après | perte avant | perte après | éléments | tableaux | extraction ms | pose ms |");
+    console.log("|---|---|---|---|---|---|---|---|---|---|");
     for (const file of o.files) {
-      const name = basename(file);
+      const name = `${basename(dirname(file))}/${basename(file)}`;
       const bytes = await readFile(file);
       const sizes = await pageSizes(ref, bytes);
       const tables = tablesByPage(file);
-      const a = await opened(context, urlOf(before), name, bytes, sizes.length);
-      const b = await opened(context, urlOf(after), name, bytes, sizes.length);
+      const a = await opened(context, urlOf(before), basename(file), bytes, sizes.length);
+      const b = await opened(context, urlOf(after), basename(file), bytes, sizes.length);
       const [ma, mb] = [await pdfMeasures(a), await pdfMeasures(b)];
       const ms = (list, kind, n) => list.find((m) => m.name === `pdf-${kind} p${n}`)?.ms ?? "—";
       const scores = [];
@@ -251,17 +257,18 @@ async function main() {
         scores.push(s);
         const t = tables[n - 1] ?? [];
         if (s.apres < s.avant) failures.push(`${name} p. ${n} : SSIM après ${s.apres.toFixed(5)} sous l'avant ${s.avant.toFixed(5)}`);
-        if (t.length === 0 && Math.abs(s.apres - s.avant) > 0.001) failures.push(`${name} p. ${n} : page sans tableau changée (${s.avant.toFixed(4)} → ${s.apres.toFixed(4)})`);
+        if (o.identity && t.length === 0 && Math.abs(s.apres - s.avant) > 0.001) failures.push(`${name} p. ${n} : page sans tableau changée (${s.avant.toFixed(4)} → ${s.apres.toFixed(4)})`);
+        if (s.perteApres > s.perteAvant) failures.push(`${name} p. ${n} : perte après ${s.perteApres.toFixed(4)} au-dessus de l'avant ${s.perteAvant.toFixed(4)}`);
         if (o.captures !== null && t.length > 0) {
           mkdirSync(o.captures, { recursive: true });
-          const stem = name.replace(/\.pdf$/i, "");
+          const stem = name.replace(/\.pdf$/i, "").replace("/", "-");
           writeFileSync(join(o.captures, `${stem}-p${n}-avant.png`), sa.png);
           writeFileSync(join(o.captures, `${stem}-p${n}-apres.png`), sb.png);
         }
-        console.log(`| ${name} | ${n} | ${s.avant.toFixed(4)} | ${s.apres.toFixed(4)} | ${sa.elements} → ${sb.elements} | ${t.join(", ") || "—"} | ${ms(ma, "extraction", n)} → ${ms(mb, "extraction", n)} | ${ms(ma, "pose", n)} → ${ms(mb, "pose", n)} |`);
+        console.log(`| ${name} | ${n} | ${s.avant.toFixed(4)} | ${s.apres.toFixed(4)} | ${s.perteAvant.toFixed(4)} | ${s.perteApres.toFixed(4)} | ${sa.elements} → ${sb.elements} | ${t.join(", ") || "—"} | ${ms(ma, "extraction", n)} → ${ms(mb, "extraction", n)} | ${ms(ma, "pose", n)} → ${ms(mb, "pose", n)} |`);
       }
       const mean = (k) => scores.reduce((x, s) => x + s[k], 0) / scores.length;
-      console.log(`| ${name} | moyenne | ${mean("avant").toFixed(4)} | ${mean("apres").toFixed(4)} | | | | |`);
+      console.log(`| ${name} | moyenne | ${mean("avant").toFixed(4)} | ${mean("apres").toFixed(4)} | ${mean("perteAvant").toFixed(4)} | ${mean("perteApres").toFixed(4)} | | | | |`);
       if (mean("apres") < mean("avant")) failures.push(`${name} : SSIM moyen après ${mean("apres").toFixed(4)} sous l'avant ${mean("avant").toFixed(4)}`);
       await a.close();
       await b.close();
