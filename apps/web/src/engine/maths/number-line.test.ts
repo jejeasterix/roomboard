@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { CoreDocument, ShapeElement, TextElement } from "../../core/api";
+import type { Change, CoreDocument, ShapeElement, TextElement } from "../../core/api";
 import { fakeCore } from "../../core/fake-core";
-import { applyMatrix, linePath } from "../../core/shapes";
+import { applyMatrix, linePath, type Pt } from "../../core/shapes";
+import type { KeyLike } from "../input/keys";
+import type { InputSample } from "../input/sampler";
+import { createMathsTool } from "../tools/maths";
+import type { ToolContext } from "../tools/tool";
 import { composeInsert } from "../tools/compose";
-import { DEFAULT_MATHS, type MathsEnv, type NumberLineOpts } from "./kind";
+import { centerOf, DEFAULT_MATHS, type MathsEnv, type NumberLineOpts } from "./kind";
 import { MATHS_KINDS } from "./registry";
-import { LINE_LENGTH, MAX_MINOR, minorAllowed, minorCount, minorDivisions, normalizeLine, NUMBER_LINE, parseValue, readNumberLine, valueAt, valueText } from "./number-line";
+import { bondLabel, LINE_LENGTH, MAX_MINOR, minorAllowed, minorCount, minorDivisions, normalizeLine, NUMBER_LINE, parseValue, readNumberLine, readNumberLines, valueAt, valueText } from "./number-line";
 
 const measure = (s: string, size: number): number => s.length * size * 0.6;
 const line = (p: Partial<NumberLineOpts>): NumberLineOpts => normalizeLine({ ...DEFAULT_MATHS.numberLine, ...p });
@@ -124,5 +128,150 @@ describe("OH48 M8 droite graduée : réglages, dessin, lecture (#17 à #21, #25,
     expect(NUMBER_LINE.tap!(s.env, [960, 900], 6)).toBeNull();
     expect(NUMBER_LINE.tap!(s.env, [500, 530], 6)).toBe("ignore");
     expect(NUMBER_LINE.tap!(s.env, [360, 580], 6)).toBe("ignore");
+  });
+});
+
+function toolOn(p: Partial<NumberLineOpts>) {
+  const doc: CoreDocument = fakeCore.blank();
+  const page = doc.pageIds()[0]!;
+  const opts = { ...DEFAULT_MATHS, numberLine: line(p) };
+  const ctx: ToolContext = {
+    doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => doc.apply(c),
+    runAll: (cmds) => { let last: Change | null = null; for (const c of cmds) last = doc.apply(c); return last; },
+    insert: (src) => doc.insertFragment(src, page, 0, 0), pointerType: () => "touch", selectPosed: () => undefined, viewCenter: () => [960, 540],
+  };
+  const tool = createMathsTool(ctx, () => "number-line", () => opts, measure);
+  let t = 0;
+  const sample = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: (t += 16) });
+  const tap = (x: number, y: number): void => { tool.begin(1, [sample(x, y)]); tool.close(1, "end"); };
+  const drag = (a: Pt, b: Pt): void => {
+    tool.begin(1, [sample(a[0], a[1])]);
+    for (let i = 1; i <= 8; i++) tool.extend(1, [sample(a[0] + ((b[0] - a[0]) * i) / 8, a[1] + ((b[1] - a[1]) * i) / 8)], []);
+    tool.close(1, "end");
+  };
+  const all = () => doc.elementIds(page).map((id) => doc.element(id));
+  const named = (s: string): TextElement[] => all().filter((e): e is TextElement => e?.kind === "text" && e.text.content === s);
+  const k = (key: string): KeyLike => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null });
+  const env: MathsEnv = { doc, page, opts, measure };
+  return { doc, page, tool, tap, drag, all, named, k, env, sample };
+}
+const bonds = (all: () => (ReturnType<CoreDocument["element"]>)[]): ShapeElement[] =>
+  all().filter((e): e is ShapeElement => e?.kind === "shape" && e.shape.shape === "arrow" && (e.shape.points?.length ?? 0) === 2);
+
+describe("OH48 M8 gestes de la droite graduée (#20, #22 à #24, R3, R7)", () => {
+  it("OH48 M8 gestes : toucher un nombre masqué le montre, encore : le cache ; une étape chacun", () => {
+    const s = toolOn({ end: 20, step: 2, minor: true, numbers: false });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    expect(s.named("4")[0]!.look?.opacity).toBe(0);
+    s.tap(l.majors[2]!, l.y + 40);
+    expect(s.named("4")[0]!.look?.opacity).toBeUndefined();
+    s.tap(l.majors[2]!, l.y + 40);
+    expect(s.named("4")[0]!.look?.opacity).toBe(0);
+    s.doc.undo();
+    expect(s.named("4")[0]!.look?.opacity).toBeUndefined();
+  });
+  it("OH48 M8 gestes : juste au-dessus de l'axe : point « A » sur la graduation la plus proche, rouge, nom au-dessus, groupe à part ; « B » ensuite", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    s.tap(l.majors[2]! + 20, l.y - 16);
+    const a = s.named("A")[0]!;
+    const disc = s.all().find((e): e is ShapeElement => e?.kind === "shape" && e.shape.shape === "ellipse")!;
+    expect(disc.shape.fill).toBe("#e03131");
+    expect(centerOf(s.doc, [disc.id])![0]).toBeCloseTo(l.majors[2]!, 0);
+    expect(centerOf(s.doc, [disc.id])![1]).toBeCloseTo(l.y, 0);
+    expect(a.transform[5] + a.text.boxHeight).toBeLessThan(l.y);
+    expect(disc.group?.[0]).toBe(a.group?.[0]);
+    expect(disc.group?.[0]).not.toBe(s.doc.element(l.ids[0]!)?.group?.[0]);
+    s.tap(l.majors[2]!, l.y - 10);
+    expect(s.named("B")).toHaveLength(1);
+    s.doc.undo();
+    s.doc.undo();
+    expect(s.named("A")).toHaveLength(0);
+  });
+  it("OH48 M8 gestes : sous l'axe entre deux nombres : rien (bande, R3)", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    const n = s.all().length;
+    s.tap(l.majors[2]! + 75, l.y + 10);
+    expect(s.all()).toHaveLength(n);
+  });
+  it("OH48 M8 gestes : glisser de 4 à 10 : bond « +6 », flèche courbe au-dessus, une étape ; de 10 à 4 : « −6 »", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    s.drag([l.majors[2]!, l.y], [l.majors[5]! + 10, l.y + 5]);
+    expect(s.named("+6")).toHaveLength(1);
+    const bond = bonds(s.all)[0]!;
+    expect(bond.look?.roundness).toBe("round");
+    const bp = pts(bond);
+    expect(bp[0]![0]).toBeCloseTo(l.majors[2]!, 6);
+    expect(bp[2]![0]).toBeCloseTo(l.majors[5]!, 6);
+    expect(bp[1]![1]).toBeCloseTo(l.y - 16 - 160, 6);
+    expect(bond.group?.[0]).toBe(s.named("+6")[0]!.group?.[0]);
+    s.drag([l.majors[5]!, l.y], [l.majors[2]!, l.y]);
+    expect(s.named("−6")).toHaveLength(1);
+    s.doc.undo();
+    expect(s.named("−6")).toHaveLength(0);
+  });
+  it("OH48 M8 gestes : départ hors d'une droite, ou même graduation : rien", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    const n = s.all().length;
+    s.drag([100, 900], [400, 900]);
+    s.drag([l.majors[2]!, l.y], [l.majors[2]! + 20, l.y]);
+    expect(s.all()).toHaveLength(n);
+  });
+  it("OH48 M8 gestes : aperçu du bond pendant le glisser (flèche ronde) ; abandonné : rien d'écrit", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    s.tool.begin(1, [s.sample(l.majors[2]!, l.y)]);
+    s.tool.extend(1, [s.sample(l.majors[5]!, l.y)], []);
+    const p = s.tool.live().overlay?.shapes[0];
+    expect(p?.shape).toBe("arrow");
+    expect(p?.look?.roundness).toBe("round");
+    s.tool.close(1, "cancel");
+    expect(s.named("+6")).toHaveLength(0);
+  });
+  it("OH48 M8 gestes : clavier (#24, R7) : → montre le curseur sur la première graduation ; → → Entrée : point sur 4 ; B, → → →, B : « +6 » ; Échap", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tool.key(s.k("Enter"));
+    const l = readNumberLines(s.env)[0]!;
+    expect(s.tool.key(s.k("ArrowRight"))).toBe(true);
+    expect(s.tool.live().overlay?.trace?.ring).toMatchObject({ x: l.majors[0], y: l.y });
+    s.tool.key(s.k("ArrowRight"));
+    s.tool.key(s.k("ArrowRight"));
+    s.tool.key(s.k("Enter"));
+    const a = s.named("A")[0]!;
+    expect(a.transform[4] + a.text.boxWidth / 2).toBeCloseTo(l.majors[2]!, 6);
+    s.tool.key(s.k("b"));
+    for (let i = 0; i < 3; i++) s.tool.key(s.k("ArrowRight"));
+    expect(s.tool.live().overlay?.shapes).toHaveLength(1);
+    s.tool.key(s.k("b"));
+    expect(s.named("+6")).toHaveLength(1);
+    expect(s.tool.key(s.k("Escape"))).toBe(true);
+    expect(s.tool.key(s.k("Escape"))).toBe(false);
+  });
+  it("OH48 M8 gestes : bond après déplacement de la droite, relue par sa forme (Review Focus 2)", () => {
+    const s = toolOn({ end: 20, step: 2 });
+    s.tap(960, 200);
+    s.doc.apply({ type: "Transform", ids: [...readNumberLines(s.env)[0]!.ids], matrix: [1, 0, 0, 1, 37, 120] });
+    const l = readNumberLines(s.env)[0]!;
+    s.drag([l.majors[1]!, l.y], [l.majors[4]!, l.y]);
+    expect(s.named("+6")).toHaveLength(1);
+  });
+  it("OH48 M8 gestes : arrêts : grandes graduations seulement (R7), valeurs ; act hors bornes : null ; bondLabel", () => {
+    const s = toolOn({ end: 20, step: 2, minor: true });
+    s.tap(960, 200);
+    const l = readNumberLines(s.env)[0]!;
+    const st = NUMBER_LINE.stops!(s.env, l.ids);
+    expect(st).toHaveLength(11);
+    expect(st[5]!.value).toBe(10);
+    expect(NUMBER_LINE.act!(s.env, l.ids, 40)).toBeNull();
+    expect([bondLabel(6, null), bondLabel(-2, null), bondLabel(0.75, 4)]).toEqual(["+6", "−2", "+3/4"]);
   });
 });
