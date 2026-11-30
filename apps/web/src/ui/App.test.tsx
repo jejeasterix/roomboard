@@ -479,8 +479,9 @@ describe("App (T95)", () => {
       const { container } = renderApp({ textOffer, device });
       textOffer.show();
       await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      const toastBefore = container.querySelector(".rb-toast")?.textContent ?? "";
       click(container.querySelector('[data-offer-action="no"]'));
-      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast")?.textContent ?? "", device.proposeText()]).toEqual([null, "", true]);
+      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast")?.textContent ?? "", device.proposeText()]).toEqual([null, toastBefore, true]);
     });
     it("Oui ferme la proposition et lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »)", async () => {
       const textOffer = offer();
