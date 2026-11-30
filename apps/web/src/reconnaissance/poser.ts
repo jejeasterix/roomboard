@@ -51,7 +51,14 @@ export function lignesVersCommandes(lignes: readonly LigneLue[], p: Pose): Comma
   for (const l of lignes) {
     const texte = l.texte.trim();
     if (texte === "" || !(l.confiance > 0)) continue;
-    const [x, y] = applyMatrix(p.matrix, (l.x / p.largeurLue) * p.displayW, (l.y / p.hauteurLue) * p.displayH);
+    // Coin minimal de la boîte monde de la ligne : un quart de tour ou un miroir échange les coins.
+    const x0 = (l.x / p.largeurLue) * p.displayW;
+    const y0 = (l.y / p.hauteurLue) * p.displayH;
+    const x1 = ((l.x + l.w) / p.largeurLue) * p.displayW;
+    const y1 = ((l.y + l.h) / p.hauteurLue) * p.displayH;
+    const coins = [applyMatrix(p.matrix, x0, y0), applyMatrix(p.matrix, x1, y0), applyMatrix(p.matrix, x0, y1), applyMatrix(p.matrix, x1, y1)];
+    const x = Math.min(...coins.map((c) => c[0]));
+    const y = Math.min(...coins.map((c) => c[1]));
     const size = RAPPORT_TAILLE * l.h * echelleY;
     out.push({ type: "SetText", page: p.page, id: null, x, y, content: texte, color: p.couleur, size, boxWidth: l.w * echelleX * MARGE_LARGEUR, boxHeight: Math.max(l.h * echelleY, size) });
   }
