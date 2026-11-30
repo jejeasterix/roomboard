@@ -23,6 +23,11 @@ import { createInstrumentHost } from "../app/instrument-host";
 import { InstrumentBar } from "./InstrumentBar";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
+import { createTimeSession } from "../app/time-session";
+import { webChime, type ChimePort } from "../platform/chime";
+import type { TimeTab } from "../time/time-tab";
+import { TimeWindow, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { fitWindow, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -50,7 +55,7 @@ import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
-import { POPOVER_OBSTACLES, visibleRects, type Rect } from "./island-place";
+import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -75,6 +80,11 @@ import { PALM_ERASER_LABELS, SettingsPanel } from "./SettingsPanel";
 import { TabsBar, type TabView } from "./TabsBar";
 import type { ToolbarView } from "./item-state";
 import { Toolbar } from "./Toolbar";
+import { cryptoSource } from "../chance/random";
+import { createChanceSession, type ChanceKind, type ChanceSession } from "../chance/session";
+import { placeText } from "../chance/place";
+import { DiceWindow } from "./DiceWindow";
+import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
 import { clearToast, showToast } from "./toast";
 import "./rb.css";
@@ -170,6 +180,13 @@ export function App(props: AppProps): JSX.Element {
     for (const c of thumbsOf.values()) c.dispose();
     thumbsOf.clear();
   });
+  // OH1 (D13, H2-7) : une face livrée arrivée refait toutes les miniatures ; l'état relu relance leur demande.
+  const stopFonts = ws.onFontsReady(() => {
+    for (const [t, c] of thumbsOf) c.invalidate(t.board.doc.pageIds());
+    const shownTab = ws.tabs.active()?.session;
+    if (shownTab !== undefined) setState(shownTab.board.engine.state());
+  });
+  onCleanup(stopFonts);
   /** Barre latérale ouverte (décision 25) : lue par `page-number` ; posée par le rendu de la barre `pages`. */
   const [sidebarOpen, setSidebarOpen] = createSignal(false);
 
@@ -295,7 +312,33 @@ export function App(props: AppProps): JSX.Element {
   /** OH46 M4 : éditeur de formule ouvert (demande du moteur, onglet qui l'a faite, place du cadre et source). */
   const [formulaOpen, setFormulaOpen] = createSignal<{ readonly ask: FormulaAsk; readonly tab: object; readonly view: FormulaAskView } | null>(null);
   let calcPlaces = new WeakMap<object, Point>();
+  createEffect(on(calcOpen, (o) => { if (!o) calcPlaces = new WeakMap(); }, { defer: true }));
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
+  // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
+  const chanceSessions = new WeakMap<BoardSession, ChanceSession>();
+  const chanceOf = (b: BoardSession): ChanceSession => {
+    let s = chanceSessions.get(b);
+    if (s === undefined) {
+      s = createChanceSession();
+      chanceSessions.set(b, s);
+    }
+    return s;
+  };
+  const [chanceOpen, setChanceOpen] = createSignal<ReadonlySet<ChanceKind>>(new Set());
+  const random = cryptoSource();
+  const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  const openChance = (k: ChanceKind): void => {
+    setChanceOpen((s) => new Set(s).add(k));
+    queueMicrotask(() => document.querySelector<HTMLElement>(`[data-class-window="${k}"]`)?.focus());
+  };
+  const closeChance = (k: ChanceKind, refocus: boolean): void => {
+    setChanceOpen((s) => {
+      const n = new Set(s);
+      n.delete(k);
+      return n;
+    });
+    if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
+  };
   const [classTab, setClassTab] = createSignal<ClassTab>("classe");
   const board = () => {
     tick();
@@ -575,6 +618,53 @@ export function App(props: AppProps): JSX.Element {
   createEffect(() => {
     if (presenting() && panel() !== null) setPanel(null);
   });
+  // OH14 (DA-3, DA-6) : séance du temps, une par fenêtre de l'application ; elle survit aux pages, aux onglets et à la
+  // présentation. La fenêtre n'est pas un panneau (`Panel`) : un panneau ouvert ou la présentation ne la ferment pas.
+  let chimePort: ChimePort | null | undefined;
+  const time = createTimeSession({
+    now: () => performance.now(),
+    wallClock: () => new Date(),
+    schedule: (ms, fn) => {
+      const id = setTimeout(fn, ms);
+      return () => clearTimeout(id);
+    },
+    chime: () => (chimePort === undefined ? (chimePort = webChime(props.stages.ownerDocument.defaultView ?? window)) : chimePort),
+    // #26 : jamais `nextOrAdd` (aucune page ajoutée) ; en présentation, la page suivante ajustée ; en annotation, rien.
+    nextPage: () => {
+      if (annotating()) return;
+      // La séance n'arrête pas une exception de la page : gardée ici, la fin reste montrée (onglet Minuteur, annonce).
+      try {
+        if (presenter.active()) presenter.swipe("next");
+        else void ws.active().board.engine.nextPage();
+      } catch {
+        // Page suivante impossible : le temps écoulé reste montré et annoncé.
+      }
+    },
+  });
+  const [timeTab, setTimeTab] = createSignal<TimeTab | null>(null);
+  onCleanup(time.onChange(() => setTimeTab(time.tab())));
+  // T8bis : App démontée, le minuteur planifié de la séance ne lui survit pas.
+  onCleanup(() => time.dispose());
+  const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
+  const [timeRect, setTimeRect] = createSignal<WindowRect | null>(null);
+  const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
+  /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
+  const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
+  const timeShown = (): WindowRect => timeRect() ?? timeHome();
+  /** #5 : ouvre sur l'onglet, ou montre l'onglet et donne le focus, sans rien remettre à zéro ; rien en annotation. */
+  const openTime = (tab: TimeTab): void => {
+    if (annotating()) return;
+    time.open(tab);
+    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>("[data-time-window]")?.focus({ preventScroll: true }));
+  };
+  let timeHost: HTMLDivElement | undefined;
+  /** #9 : la case mesurée au montage et à chaque changement de taille ; une fenêtre déplacée est rebornée. */
+  const measureTime = (): void => {
+    if (timeHost === undefined) return;
+    setTimeArea({ w: Math.round(timeHost.clientWidth), h: Math.round(timeHost.clientHeight) });
+    const r = timeRect();
+    if (r !== null) setTimeRect(fitWindow(r, timeLimits()));
+  };
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
   createEffect(() => {
@@ -613,6 +703,10 @@ export function App(props: AppProps): JSX.Element {
       },
       calculator: () => {
         if (!annotating()) leaveEditor(() => setCalcOpen((o) => !o));
+      },
+      timeWindow: openTime,
+      chance: (kind) => {
+        if (!annotating()) leaveEditor(() => openChance(kind));
       },
       ...(ann === undefined ? {} : { annotation: ann.control }),
     },
@@ -684,6 +778,17 @@ export function App(props: AppProps): JSX.Element {
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
   onMount(() => onCleanup(watchStageFocus(props.stages)));
+  onMount(() => {
+    measureTime();
+    const win = props.stages.ownerDocument.defaultView;
+    win?.addEventListener("resize", measureTime);
+    const ro = typeof ResizeObserver === "function" && timeHost !== undefined ? new ResizeObserver(measureTime) : null;
+    if (ro !== null && timeHost !== undefined) ro.observe(timeHost);
+    onCleanup(() => {
+      win?.removeEventListener("resize", measureTime);
+      ro?.disconnect();
+    });
+  });
   onMount(() => {
     const onShortcut = (e: KeyboardEvent): void => {
       const key = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target instanceof HTMLElement ? e.target : null };
@@ -993,10 +1098,42 @@ export function App(props: AppProps): JSX.Element {
               place={(text, at) => placeCalculation(board(), text, at) !== null}
               close={(refocus) => {
                 setCalcOpen(false);
-                calcPlaces = new WeakMap();
                 if (refocus) focusStage(props.stages);
               }}
             />
+          </Show>
+          {/* OH15 (DA-5) : fenêtres du hasard dans .rb-stages ; aucune en annotation ; gardées au changement de page ;
+              une séance par onglet (place et tirés de l'onglet). */}
+          <Show when={annotating() ? undefined : board()} keyed>
+            {(b) => (
+              <>
+                <Show when={chanceOpen().has("dice")}>
+                  <DiceWindow
+                    mount={props.stages}
+                    session={chanceOf(b)}
+                    random={random}
+                    reducedMotion={reducedMotion}
+                    place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
+                    close={(r) => closeChance("dice", r)}
+                  />
+                </Show>
+                <Show when={chanceOpen().has("draw")}>
+                  <DrawWindow
+                    mount={props.stages}
+                    session={chanceOf(b)}
+                    random={random}
+                    reducedMotion={reducedMotion}
+                    lists={() => {
+                      state(); // relu à chaque changement du moteur (écriture, annulation)
+                      return b.doc.nameLists();
+                    }}
+                    write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
+                    confirm={(m) => props.shell.confirm(m)}
+                    close={(r) => closeChance("draw", r)}
+                  />
+                </Show>
+              </>
+            )}
           </Show>
           </>
         )}
@@ -1020,6 +1157,12 @@ export function App(props: AppProps): JSX.Element {
       <Show when={presenting()}>
         <PresentLayer presenter={presenter} view={view} host={host} />
       </Show>
+      {/* OH14 (DA-6) : fenêtre du temps, après la petite barre (Tab y entre en présentation) ; cachée en annotation, le temps continue. */}
+      <div ref={timeHost} class="rb-time-host" data-time-host>
+        <Show when={timeTab() !== null && !annotating()}>
+          <TimeWindow session={time} stages={props.stages} rect={timeShown} limits={timeLimits} home={timeHome} place={(r) => setTimeRect(r)} />
+        </Show>
+      </div>
       <Show when={panel() === "settings"}>
         <div class="rb-popover">
           <SettingsPanel
@@ -1161,7 +1304,7 @@ export function App(props: AppProps): JSX.Element {
         )}
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
-        {(name) => <PdfImportDialog name={name()} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
+        {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}
       </Show>
     </div>
   );

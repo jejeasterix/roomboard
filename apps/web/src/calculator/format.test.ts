@@ -29,6 +29,13 @@ describe("formatNumber (#24)", () => {
   });
 });
 
+describe("formatNumber : chiffres significatifs sous 10⁻³", () => {
+  it("garde 10 chiffres significatifs dans [10⁻⁶, 10¹⁰[, sans écriture exponentielle", () => {
+    expect(formatNumber(1 / 300000)).toBe("0,000003333333333");
+    expect(formatNumber(0.000123456789012)).toBe("0,000123456789");
+  });
+});
+
 describe("displayExpr", () => {
   it("12×7 → 12 × 7 ; (2+3)×4 → (2 + 3) × 4 ; 2^10 ; −2+3 → −2 + 3 ; 2×−3 → 2 × −3", () => {
     expect(displayExpr("12×7")).toBe("12 × 7");

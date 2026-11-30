@@ -135,7 +135,7 @@ describe("présentation (OH12, DA-6)", () => {
     const { eng } = fakeEngine();
     const p = createPresenter({ screen: fakeScreen().screen, engine: () => eng, f5: false });
     p.enter();
-    const target = { closest: (sel: string) => (sel === "[data-instrument]" ? {} : null) };
+    const target = { closest: (sel: string) => (sel.includes("[data-instrument]") ? {} : null) };
     for (const k of ["ArrowRight", "ArrowLeft", " ", "Enter", "Escape", "Delete"]) {
       const e = key(k, { target } as unknown as Partial<KeyboardEvent>);
       expect(p.key(e), k).toBe(false);
@@ -144,10 +144,16 @@ describe("présentation (OH12, DA-6)", () => {
     expect(p.active()).toBe(true);
   });
   it("OH45 : focus sur un instrument : Pg suiv et Pg préc tournent quand même la page (l'instrument ne les prend pas)", () => {
-    const target = { closest: (sel: string) => (sel === "[data-instrument]" ? {} : null) };
+    const target = { closest: (sel: string) => (sel.includes("[data-instrument]") ? {} : null) };
     const at = (k: string) => key(k, { target } as unknown as Partial<KeyboardEvent>) as unknown as Parameters<typeof presentKey>[0];
     expect(presentKey(at("PageDown"), true, false)).toBe("next");
     expect(presentKey(at("PageUp"), true, false)).toBe("prev");
     expect(presentKey(at("ArrowRight"), true, false)).toBeNull();
+  });
+  it("OH15 (#21) : focus dans une fenêtre du hasard : Espace, Entrée, Échap lui restent ; Pg suiv tourne la page", () => {
+    const target = { closest: (sel: string) => (sel.includes("[data-class-window]") ? {} : null) };
+    const at = (k: string) => key(k, { target } as unknown as Partial<KeyboardEvent>) as unknown as Parameters<typeof presentKey>[0];
+    for (const k of [" ", "Enter", "Escape", "ArrowRight"]) expect(presentKey(at(k), true, false), k).toBeNull();
+    expect(presentKey(at("PageDown"), true, false)).toBe("next");
   });
 });

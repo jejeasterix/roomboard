@@ -7,10 +7,21 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("trois outils, dans l'ordre de la planche", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter"]);
+  it("huit outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH15 : Dés, Tirage au sort en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "dice", "name-draw"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Dés", "Tirage au sort"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
+  });
+  it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
+    const timeWindow = vi.fn();
+    const t = { timeWindow } as unknown as HostTargets;
+    ACTIONS["timer"]!(t);
+    ACTIONS["stopwatch"]!(t);
+    ACTIONS["clock"]!(t);
+    expect(timeWindow.mock.calls).toEqual([["timer"], ["stopwatch"], ["clock"]]);
+    expect(() => ACTIONS["timer"]!({} as HostTargets)).not.toThrow();
+    expect([ACTION_ICONS["timer"], ACTION_ICONS["stopwatch"], ACTION_ICONS["clock"]]).toEqual(["hourglass", "timer", "clock"]);
+    expect(CLASS_TOOLS.some((c) => c.item.id === "minuteur")).toBe(false);
   });
   it("chaque outil de classe a sa table, son icône et son gestionnaire", () => {
     for (const { item } of CLASS_TOOLS) {
@@ -49,5 +60,13 @@ describe("OH45 : onglet « Maths » du registre", () => {
     for (const k of ["ruler", "set-square", "protractor", "compass"]) ACTIONS[k]!({ instrument } as unknown as HostTargets);
     expect(instrument.mock.calls.map((c) => c[0])).toEqual(["ruler", "set-square", "protractor", "compass"]);
     expect(() => ACTIONS["ruler"]!({} as unknown as HostTargets)).not.toThrow();
+  });
+  it("OH15 : Dés appelle chance(\"dice\") ; hôte partiel sans effet", () => {
+    const chance = vi.fn();
+    ACTIONS["dice"]!({ chance } as unknown as HostTargets);
+    expect(chance).toHaveBeenCalledWith("dice");
+    ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
+    expect(chance.mock.calls).toEqual([["dice"], ["draw"]]);
+    expect(() => ACTIONS["dice"]!({} as unknown as HostTargets)).not.toThrow();
   });
 });

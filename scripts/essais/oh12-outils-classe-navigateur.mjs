@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, clashes, DIST, frames, islandBoxes, item, loadPlaywright, serve, stageBox } from "./commun.mjs";
+import { Echec, clashes, DIST, frames, islandBoxes, item, keysText, loadPlaywright, serve, stageBox } from "./commun.mjs";
 import { attr, newPage, opt, pixelAt, press, pressed, saved, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { edgeRow, pixelsOf } from "./nettete.mjs";
 
@@ -83,7 +83,9 @@ try {
     await tap(page, item("class-tools"));
     check(await page.locator("[data-class-tools]").count() === 1, "S1 : la planche s'ouvre au doigt");
     const tiles = page.locator("[data-class-tool]");
-    check((await tiles.count()) === 3, "S1 : trois vignettes");
+    check((await tiles.count()) === 8, "S1 : huit vignettes (OH14 : Minuteur, Chronomètre, Horloge ; OH15 : Dés, Tirage au sort)");
+    const firstThree = await tiles.evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute("data-class-tool")));
+    check(firstThree.join(",") === "laser,ephemeral-pen,present", "S1 : trois premières vignettes, dans l'ordre : laser, stylo éphémère, Présenter");
     const box = await tiles.first().boundingBox();
     lire("vignette", `${box.width}x${box.height}`);
     check(Math.round(box.width) === 120 && Math.round(box.height) === 120, "S1 : vignettes de 120 px");
@@ -326,7 +328,7 @@ try {
     await frames(page);
     const help = page.locator('[aria-label="Aide — raccourcis"]');
     const text = (await help.textContent()) ?? "";
-    for (const t of ["Outils de classe", "Ctrl+Maj+O", "Pointeur laser", "Présenter", "Stylo éphémère", "F5 dans l'application"]) {
+    for (const t of ["Outils de classe", keysText("Ctrl+Maj+O"), "Pointeur laser", "Présenter", "Stylo éphémère", "F5 dans l'application"]) {
       check(text.includes(t), `S6 : l'Aide dit « ${t} »`);
     }
     check(/Pointeur laser\s*K\b/.test(text) || text.includes("K"), "S6 : « Pointeur laser — K »");

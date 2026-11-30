@@ -30,8 +30,8 @@ pub const OP_GRID: f32 = 9.0;
 pub const MAX_GRID_LEVELS: usize = 16;
 const MIN_LINE_WIDTH: f32 = 1.0;
 const MAX_LINE_WIDTH: f32 = 8.0;
-/// OG89 (DA1) : format de la page courante, seulement juste après `OP_PAGE`, une fois (`10, 1` = portrait ; absent =
-/// paysage). Le code 9 est laissé à `OP_GRID` (OG70).
+/// OG89 (DA1) : format de la page courante, seulement juste après `OP_PAGE`, une fois (`10, 1` = portrait, `10, 2` = 4:3
+/// d'OH72 ; absent = paysage). Le code 9 est laissé à `OP_GRID` (OG70).
 pub const OP_PAGE_FORMAT: f32 = 10.0;
 /// OG89 (DA1) : polygone (ligne fermée, rempli ou non), 3 sommets au moins, premier non répété.
 pub const OP_POLYGON: f32 = 11.0;
@@ -288,6 +288,8 @@ pub struct Page {
     pub grid: Option<Grid>,
     /// OG89 (D12) : page portrait (9:16) ; faux = paysage.
     pub portrait: bool,
+    /// OH72 : page 4:3 (1 920 × 1 440) ; jamais avec `portrait`.
+    pub four_three: bool,
     pub items: Vec<Item>,
 }
 
@@ -544,6 +546,8 @@ pub fn encode(pages: &[Page]) -> BoardList {
         // DA1 : avant le fond (2) et la grille (9 d'OG70).
         if p.portrait {
             e.ops.extend_from_slice(&[OP_PAGE_FORMAT, 1.0]);
+        } else if p.four_three {
+            e.ops.extend_from_slice(&[OP_PAGE_FORMAT, 2.0]);
         }
         if let Some(bg) = p.background {
             e.ops.push(OP_BACKGROUND);
@@ -897,10 +901,11 @@ pub fn parse(list: &BoardList) -> Result<Vec<Page>, BoardError> {
                 }
                 let mut page = Page::default();
                 if c.take(OP_PAGE_FORMAT) {
-                    if c.int(1)? != 1 {
-                        return Err(bad(format!("format de page 0 refusé à {}", c.i - 1)));
+                    match c.int(2)? {
+                        1 => page.portrait = true,
+                        2 => page.four_three = true,
+                        _ => return Err(bad(format!("format de page 0 refusé à {}", c.i - 1))),
                     }
-                    page.portrait = true;
                 }
                 pages.push(page);
             }
@@ -1024,6 +1029,7 @@ pub(crate) mod fixtures {
                 backdrop: None,
                 grid: None,
                 portrait: false,
+                four_three: false,
                 items: vec![
                     Item::Shape {
                         kind: ShapeKind::Rect,
@@ -1154,6 +1160,7 @@ pub(crate) mod fixtures {
                 backdrop: None,
                 grid: None,
                 portrait: true,
+                four_three: false,
                 items: vec![
                     Item::Polygon {
                         m: IDENTITY,
@@ -1216,7 +1223,7 @@ pub(crate) mod fixtures {
             [&[1.0][..], RECT, &[10.0, 1.0]].concat(),
             vec![1.0, 10.0, 1.0, 10.0, 1.0],
             vec![1.0, 10.0, 0.0],
-            vec![1.0, 10.0, 2.0],
+            vec![1.0, 10.0, 3.0],
             vec![1.0, 12.0, 1.0],
             vec![1.0, 7.0, 8.0, 12.0, 1.0],
             [&[1.0][..], RECT, &[12.0, 1.0]].concat(),
@@ -1379,6 +1386,9 @@ mod tests {
         }
         let p = parse(&list(vec![1.0, 10.0, 1.0, 2.0, 0.0, 0.0, 0.0])).expect("portrait et fond");
         assert!(p[0].portrait && p[0].background == Some([0, 0, 0]));
+        // OH72 : `10, 2` = page 4:3 ; 0 et 3 refusés (plus haut, avec les flux invalides).
+        let p = parse(&list(vec![1.0, 10.0, 2.0, 2.0, 0.0, 0.0, 0.0])).expect("4:3 et fond");
+        assert!(p[0].four_three && !p[0].portrait && p[0].background == Some([0, 0, 0]));
         let t =
             parse(&list([&[1.0][..], TEXT0, &[12.0, 1.0]].concat())).expect("texte vide centré");
         assert!(matches!(
@@ -1472,6 +1482,7 @@ mod tests {
             backdrop: Some("images/fond.png".into()),
             grid: None,
             portrait: true,
+            four_three: false,
             items: Vec::new(),
         };
         let l = encode(std::slice::from_ref(&page));
@@ -1503,6 +1514,7 @@ mod tests {
             backdrop: None,
             grid: None,
             portrait: false,
+            four_three: false,
             items: vec![Item::Text {
                 m: IDENTITY,
                 x: 0.0,
@@ -1752,6 +1764,17 @@ mod tests {
     fn golden_g1_grid_round_trips() {
         assert_eq!(parse(&ops(G1_OPS)).expect("G1"), g1_pages());
         assert_eq!(encode(&g1_pages()).ops, G1_OPS.to_vec());
+    }
+
+    /// OH72 : une page 4:3 s'écrit `10, 2` juste après la page, et se relit à l'identique.
+    #[test]
+    fn four_three_page_round_trips() {
+        let pages = vec![Page {
+            four_three: true,
+            ..Page::default()
+        }];
+        assert_eq!(encode(&pages).ops, vec![1.0, 10.0, 2.0]);
+        assert_eq!(parse(&ops(&[1.0, 10.0, 2.0])).expect("4:3"), pages);
     }
 
     /// OG70 × OG89 : le format de page (10) précède la grille (9) ; `encode` et `parse` restent réciproques.

@@ -4,7 +4,7 @@
  * (`app/board-io.ts`, qui réexporte tout), le Worker ZIP (`zip-worker.ts`) et le lecteur `.olf` (`olf-read.ts`).
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import type { GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
+import type { CellInset, GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
@@ -41,8 +41,21 @@ const ROUND_RECT = 4;
 export const MAX_POINTS = 1_000_000;
 export const MAX_SPANS = 10_000;
 const MAX_INDEX = 16_777_216;
+/** OH67 (D17, D31, DA2) : code du tableau dans le flux, page seulement ; `board.rs` ne le lit ni ne l'écrit, et aucun
+ *  flux qui le contient ne part vers Rust (l'export ne produit jamais de tableau). */
+export const BOARD_TABLE_OP = 15;
+/** `TABLE_MAX_LINES` de `core/api`, recopié : cette feuille n'importe que des types. */
+const TABLE_FLOW_LINES = 64;
+/** OH67 : zone fusionnée en rangs ; même forme que `GridMerge` (`html-table.ts:17`), écrite ici (feuille). */
+export interface BoardTableMerge { readonly row: number; readonly col: number; readonly rows: number; readonly cols: number }
+/** OH67 : case d'ancre non vide (texte ou fond) ; `ha`, `va` absents : gauche, haut. */
+export interface BoardTableCell { readonly row: number; readonly col: number; readonly spans: readonly TextSpan[]; readonly fill: string | null; readonly ha?: "center" | "right"; readonly va?: "middle" | "bottom" }
+/** OH67 (DA2) : tableau reconnu d'un PDF ; coin haut gauche par `m`, largeurs, hauteurs et épaisseur en unités de page.
+ *  T13 : `inset` = marge gauche et haute du texte de toutes les cases (unités de page) ; absente : TABLE_PADDING. */
+export interface BoardTableObject { readonly kind: "table"; readonly m: Matrix; readonly cols: readonly number[]; readonly rows: readonly number[]; readonly color: string; readonly width: number; readonly size: number; readonly merges: readonly BoardTableMerge[]; readonly cells: readonly BoardTableCell[]; readonly inset?: CellInset }
 
 export type BoardObject =
+  | BoardTableObject
   | { readonly kind: "shape"; readonly shape: BoardShape; readonly m: Matrix; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly color: string; readonly width: number; readonly fill: string | null; /** OG89 (D11) : coins arrondis, `rect` seulement ; jamais `false`. */ readonly round?: true }
   | { readonly kind: "stroke"; readonly m: Matrix; readonly color: string; readonly width: number; readonly points: readonly number[] }
   /** OG89 (D5) : polygone, x, y à plat, 3 sommets au moins, premier non répété. */
@@ -57,6 +70,8 @@ export interface BoardListPage {
   readonly grid?: GridView;
   /** OG89 (D12) : page portrait ; absent = paysage (jamais `false`). */
   readonly portrait?: true;
+  /** OH72 : page 4:3 (1 920 × 1 440, page SMART) ; jamais avec `portrait`, jamais `false`. */
+  readonly fourThree?: true;
   /** OG93 : fond image, chemin dans l'archive (posé par `SetBackdrop`) ; absent = aucun. */
   readonly backdrop?: string;
   readonly objects: readonly BoardObject[];
@@ -261,11 +276,82 @@ class Cursor {
   }
 }
 
-/** Page en cours de décodage (champs mutables de `BoardListPage`). */
-type DraftPage = { background: string | null; portrait?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
+const TABLE_HA = [undefined, "center", "right"] as const;
+/** T13 : `MAX_INSET` du cœur (`table_look.rs`), recopié (feuille). */
+const TABLE_INSET_MAX = 64;
+const TABLE_VA = [undefined, "middle", "bottom"] as const;
+/** OH67 (DA2) : `15, m×6, r, g, b, épaisseur, taille, nc, largeurs, nr, hauteurs, nf, fusions (ligne, colonne, lignes,
+ *  colonnes), nk, cases (ligne, colonne, ha 0-2, va 0-2, aFond, r, g, b, n, segments), aMarge 0-1[, gauche, haut]` (T13 :
+ *  marge ajoutée en fin, 0 à TABLE_INSET_MAX). Segments : forme du code 5,
+ *  recopiée de `textObject` (D32 : la PR 120 change ce bloc ; à réunir une fois OG91 fusionné). */
+function readTable(c: Cursor): BoardTableObject {
+  const at = c.i;
+  const m = c.mat();
+  const color = c.rgb();
+  const width = c.num();
+  const size = c.num();
+  const sizes = (): number[] => {
+    const v: number[] = [];
+    for (let k = 0, n = c.int(TABLE_FLOW_LINES); k < n; k++) v.push(c.num());
+    return v;
+  };
+  const cols = sizes();
+  const rows = sizes();
+  const nc = cols.length;
+  const nr = rows.length;
+  if (nc === 0 || nr === 0) throw bad(`tableau sans ligne ou sans colonne à ${at}`);
+  const merges: BoardTableMerge[] = [];
+  for (let k = 0, n = c.int(nr * nc); k < n; k++) {
+    const row = c.int(nr - 1);
+    const col = c.int(nc - 1);
+    const zr = c.int(nr - row);
+    const zc = c.int(nc - col);
+    if (zr === 0 || zc === 0) throw bad(`fusion vide à ${c.i - 1}`);
+    merges.push({ row, col, rows: zr, cols: zc });
+  }
+  const cells: BoardTableCell[] = [];
+  for (let k = 0, n = c.int(nr * nc); k < n; k++) {
+    const row = c.int(nr - 1);
+    const col = c.int(nc - 1);
+    const ha = TABLE_HA[c.int(2)];
+    const va = TABLE_VA[c.int(2)];
+    const fill = c.fill();
+    const spans: TextSpan[] = [];
+    for (let j = 0, ns = c.int(MAX_SPANS); j < ns; j++) {
+      const text = c.text();
+      const flags = c.int(7);
+      const z = c.num();
+      if (z < 0) throw bad(`taille de segment négative à ${c.i - 1}`);
+      const tint = c.optRgb();
+      const font = c.optText();
+      spans.push({
+        text,
+        attrs: {
+          ...(flags & 1 ? { bold: true as const } : {}),
+          ...(flags & 2 ? { italic: true as const } : {}),
+          ...(flags & 4 ? { underline: true as const } : {}),
+          ...(tint !== undefined ? { color: tint } : {}),
+          ...(z > 0 ? { size: z } : {}),
+          ...(font !== undefined ? { font } : {}),
+        },
+      });
+    }
+    cells.push({ row, col, spans, fill, ...(ha !== undefined ? { ha } : {}), ...(va !== undefined ? { va } : {}) });
+  }
+  if (c.int(1) === 0) return { kind: "table", m, cols, rows, color, width, size, merges, cells };
+  const left = c.num();
+  const top = c.num();
+  if (!(left >= 0 && left <= TABLE_INSET_MAX && top >= 0 && top <= TABLE_INSET_MAX)) throw bad(`marge de tableau hors de 0 à ${TABLE_INSET_MAX} à ${c.i - 2}`);
+  return { kind: "table", m, cols, rows, color, width, size, merges, cells, inset: { left, top } };
+}
 
-/** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`). Plus de `budget`
- *  objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
+/** Page en cours de décodage (champs mutables de `BoardListPage`). */
+type DraftPage = { background: string | null; portrait?: true; fourThree?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
+
+/** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`), sauf le code 15
+ *  (OH67, tableau), qui n'existe que côté page : Rust le refuse (`board.rs:839`, code lu de 0 à 13, puis `:918`). Le
+ *  code est lu ici de 0 à 15 : pour 14 ou 16 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
+ *  « entier de 0 à 15 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
@@ -285,14 +371,16 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
   };
   while (!c.done()) {
     const at = c.i;
-    const code = c.int(13);
+    const code = c.int(BOARD_TABLE_OP);
     switch (code) {
       case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
         const page: DraftPage = { background: null, objects: [] };
         if (c.take(BOARD_OP.pageFormat)) {
-          if (c.int(1) !== 1) throw bad(`format de page 0 refusé à ${c.i - 1}`);
-          page.portrait = true;
+          const format = c.int(2);
+          if (format === 1) page.portrait = true;
+          else if (format === 2) page.fourThree = true;
+          else throw bad(`format de page 0 refusé à ${c.i - 1}`);
         }
         pages.push(page);
         break;
@@ -348,6 +436,9 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
         push({ kind: "group", children });
         break;
       }
+      case BOARD_TABLE_OP:
+        push(readTable(c));
+        break;
       default:
         throw bad(`code inconnu ${code} à ${at}`);
     }
@@ -385,8 +476,35 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
       rgb(f);
     }
   };
+  /** OH67 (DA2) : tableau, code 15 ; segments à la forme du code 5 (recopiée, D32). */
+  const table = (o: BoardTableObject): void => {
+    ops.push(BOARD_TABLE_OP);
+    mat(o.m);
+    rgb(o.color);
+    ops.push(o.width, o.size, o.cols.length, ...o.cols, o.rows.length, ...o.rows, o.merges.length);
+    for (const g of o.merges) ops.push(g.row, g.col, g.rows, g.cols);
+    ops.push(o.cells.length);
+    for (const c of o.cells) {
+      ops.push(c.row, c.col, c.ha === "center" ? 1 : c.ha === "right" ? 2 : 0, c.va === "middle" ? 1 : c.va === "bottom" ? 2 : 0);
+      fill(c.fill);
+      ops.push(c.spans.length);
+      for (const s of c.spans) {
+        const t = text(s.text);
+        const a = s.attrs;
+        ops.push(t, (a.bold ? 1 : 0) + (a.italic ? 2 : 0) + (a.underline ? 4 : 0), a.size ?? 0);
+        if (a.color === undefined) ops.push(-1, -1, -1);
+        else rgb(a.color);
+        ops.push(a.font === undefined ? -1 : text(a.font));
+      }
+    }
+    if (o.inset === undefined) ops.push(0);
+    else ops.push(1, o.inset.left, o.inset.top);
+  };
   const obj = (o: BoardObject): void => {
     switch (o.kind) {
+      case "table":
+        table(o);
+        return;
       case "shape":
         // OG12 lot 2a : un losange arrive ici déjà converti en polyligne fermée (L3) ; le type l'exclut (C4a).
         ops.push(BOARD_OP.shape, o.round === true && o.shape === "rect" ? ROUND_RECT : SHAPE_CODE[o.shape]);
@@ -455,6 +573,7 @@ export function encodeBoardList(pages: readonly BoardListPage[]): BoardListData 
   for (const p of pages) {
     ops.push(BOARD_OP.page);
     if (p.portrait === true) ops.push(BOARD_OP.pageFormat, 1);
+    else if (p.fourThree === true) ops.push(BOARD_OP.pageFormat, 2);
     if (p.background !== null) {
       ops.push(BOARD_OP.background);
       rgb(p.background);

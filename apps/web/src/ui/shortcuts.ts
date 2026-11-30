@@ -170,14 +170,14 @@ export const INSTRUMENT_GESTURES: readonly GridGesture[] = Object.freeze([
 export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "superscript", label: "Exposant", touch: "x² dans la rangée Format, avant d'écrire ou sur la sélection", keys: "Ctrl+Maj+=" },
   { id: "subscript", label: "Indice", touch: "x₂ dans la rangée Format, avant d'écrire ou sur la sélection", keys: "Ctrl+=" },
-  { id: "symbol", label: "Symbole", touch: "Toucher un symbole de la rangée au-dessus du texte", keys: "Ctrl+., ← →, Entrée ; Échap range la rangée" },
+  { id: "symbol", label: "Symbole", touch: "Toucher un symbole de la rangée au-dessus du texte", keys: "Ctrl+., ← →, Entrée (insère et désarme) ; Échap range la rangée" },
   { id: "calculator", label: "Calculatrice", touch: "Outils de classe, onglet Maths", keys: "N" },
   { id: "calculate", label: "Calculer", touch: "Touche =", keys: "Entrée" },
   { id: "place-calculation", label: "Poser sur la page", touch: "Bouton, ou glisser le calcul sur la page", keys: "Ctrl+Entrée" },
-  { id: "move-calculator", label: "Déplacer la calculatrice", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : 64 px" },
+  { id: "move-calculator", label: "Déplacer la calculatrice", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : grand pas" },
   { id: "close-calculator", label: "Fermer", touch: "Fermer", keys: "Échap" },
   { id: "reset-calculator", label: "Remettre la calculatrice à sa place", touch: "Glisser sa barre", keys: "Début, sur la barre de la calculatrice" },
-  { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * / pour + − × ÷, parenthèses, %, ^" },
+  { id: "calculator-keys", label: "Touches de calcul", touch: "Les touches de la calculatrice", keys: "Chiffres, + - * /, ( ), %, ^" },
   // OH46 M4 : éditeur de formule (touches lues par MathLive, Échap et Entrée par l'éditeur et le moteur).
   { id: "formula", label: "Formule", touch: "Outils de classe, onglet Maths, puis toucher la page", keys: "Ctrl+Maj+O, onglet Maths ; puis Entrée : au centre de la vue" },
   { id: "formula-fraction", label: "Fraction", touch: "a/b, onglet « Fractions et racines »", keys: "/" },
@@ -186,6 +186,46 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "formula-boxes", label: "Passer d'une case à l'autre", touch: "Toucher la case", keys: "← →" },
   { id: "formula-done", label: "Terminer", touch: "Terminé", keys: "Échap" },
   { id: "formula-edit", label: "Modifier une formule", touch: "Double toucher sur la formule", keys: "Entrée sur la formule choisie" },
+]);
+
+/** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de
+ *  `SHORTCUTS` : ces touches n'agissent que fenêtre choisie (doublons voulus avec les touches de la page). */
+export const TIME_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "time-open", label: "Ouvrir", touch: "Outils de classe : Minuteur, Chronomètre ou Horloge", keys: "Ctrl+Maj+O, flèches, Entrée" },
+  { id: "time-choose", label: "Choisir la fenêtre", touch: "Toucher la fenêtre", keys: "Ctrl+Maj+O puis Entrée sur son outil ; en présentation : Tab" },
+  { id: "time-tab", label: "Changer d'onglet", touch: "Toucher « Minuteur », « Chronomètre » ou « Horloge »", keys: "Tab jusqu'à l'onglet, Entrée" },
+  { id: "time-duration", label: "Durée", touch: "« 1 min » à « 10 min », « + » et « − »", keys: "Chiffres (minutes), + −, Retour arrière" },
+  { id: "time-start", label: "Démarrer", touch: "« Démarrer »", keys: "Minuteur : Entrée ; Chronomètre : Espace" },
+  { id: "time-pause", label: "Pause ou reprise", touch: "« Pause », « Reprendre »", keys: "Espace" },
+  { id: "time-reset", label: "Remettre à zéro", touch: "« Remettre à zéro »", keys: "R" },
+  { id: "time-lap", label: "Tour", touch: "« Tour » du chronomètre", keys: "T" },
+  { id: "time-clock-look", label: "Aspect et mode de l'horloge", touch: "« Aiguilles », « Chiffres », « Les deux » ; « Heure actuelle », « Exercice »", keys: "Tab jusqu'au choix, flèches" },
+  { id: "time-clock-step", label: "Avancer ou reculer l'horloge", touch: "Tirer une aiguille", keys: "→ ↑ : 5 min de plus ; ← ↓ : 5 min de moins" },
+  { id: "time-clock-random", label: "Heure au hasard", touch: "« Heure au hasard »", keys: "H" },
+  { id: "time-ends", label: "Fin du minuteur", touch: "Cocher Son, Clignoter, Passer à la page suivante", keys: "Tab, Espace" },
+  { id: "time-move", label: "Déplacer la fenêtre", touch: "Glisser la rangée du haut", keys: "Flèches sur la poignée, Maj : plus loin ; Début : à sa place" },
+  { id: "time-resize", label: "Agrandir la fenêtre", touch: "Glisser le coin du bas", keys: "Flèches sur le coin" },
+  { id: "time-leave", label: "Rendre la main à la page", touch: "Toucher la page", keys: "Échap" },
+  { id: "time-close", label: "Fermer", touch: "« Fermer »", keys: "Tab jusqu'à « Fermer », Entrée" },
+]);
+
+/** OH15 (#22) : gestes du hasard (Dés, Tirage au sort, Roue), doigt puis clavier ; même forme que `GRID_GESTURES`. Hors
+ *  de `SHORTCUTS` : ces touches n'agissent que dans la fenêtre qui a le focus (doublons voulus). */
+export const CHANCE_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "chance-open", label: "Ouvrir les Dés, le Tirage au sort", touch: "Outils de classe, onglet Classe, vignette", keys: "Ctrl+Maj+O, flèches, Entrée" },
+  { id: "chance-roll", label: "Jeter les dés", touch: "Taper sur les dés", keys: "Espace ou Entrée" },
+  { id: "chance-count", label: "Un dé de plus, de moins", touch: "« + », « − »", keys: "+ et − (aussi = et le pavé numérique)" },
+  { id: "chance-place", label: "Poser le total sur la page", touch: "« Poser sur la page »", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "chance-names", label: "Écrire ou coller la liste", touch: "Taper dans la zone, ou coller", keys: "Dans la zone : Entrée = ligne suivante ; hors zone : Ctrl+V colle à la fin de la liste" },
+  { id: "chance-leave", label: "Quitter la zone de texte", touch: "Taper hors de la zone", keys: "Échap (la liste est gardée)" },
+  { id: "chance-draw", label: "Tirer un nom", touch: "« Tirer »", keys: "Entrée ou Espace (hors zone) ; Ctrl+Entrée dans la zone" },
+  { id: "chance-unique", label: "Ne pas tirer deux fois le même", touch: "La case", keys: "Tab, Espace" },
+  { id: "chance-again", label: "Recommencer", touch: "« Recommencer »", keys: "Tab, Entrée" },
+  { id: "chance-view", label: "Montrer la roue, la liste", touch: "« Roue » / « Liste »", keys: "Tab, Entrée" },
+  { id: "chance-spin", label: "Lancer la roue", touch: "Taper la roue ou la balayer", keys: "Entrée ou Espace" },
+  { id: "chance-list", label: "Changer de liste", touch: "Le choix de liste (dès deux listes)", keys: "Tab, flèches" },
+  { id: "chance-move", label: "Déplacer la fenêtre", touch: "Glisser sa barre", keys: "Tab jusqu'à la barre, flèches, Maj : grand pas ; Début : place de départ" },
+  { id: "chance-close", label: "Fermer", touch: "La croix", keys: "Échap" },
 ]);
 
 /** « ? » : ouvre l'Aide ; hors champ de saisie, sans Ctrl, Méta ni Alt (Maj admis : « ? » le demande), hors composition. */

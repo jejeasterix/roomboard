@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { RoughGenerator } from "roughjs/bin/generator";
 import type { Bounds, CoreDocument, ElementView, MediaData, Model3dData, GridInput, GridLevel, GridView, ImageElement, TableData, TableElement, TextElement } from "../../core/api";
 import { NO_CHANGE } from "../../core/api";
+import type { FaceKey } from "../../core/fonts";
 import { fakeCore } from "../../core/fake-core";
 import { orientMatrix } from "../../core/image-params";
 import { arrowWings } from "../../core/shapes";
@@ -371,6 +372,61 @@ describe("Canvas2DRenderer — C7 (texte par segments)", () => {
     view = { ...RICH, text: { ...RICH.text, spans: [{ text: "Le chat noir", attrs: {} }] } };
     r.drawScene(page, IDENTITY, new Set());
     expect(scene.measures).toBeGreaterThan(first);
+  });
+
+  it("OH1 (D13) : porte des polices : want pour chaque segment nommé, avec graisse et style ; segment sans police : aucun", () => {
+    const wants: FaceKey[] = [];
+    const fonts = { want: (f: FaceKey) => void wants.push(f), epoch: () => 0 };
+    const view: TextElement = { ...RICH, text: { ...RICH.text, spans: [{ text: "Le ", attrs: {} }, { text: "chat", attrs: { font: "Calibri", bold: true } }, { text: " noir", attrs: { font: "Comic Sans MS", italic: true } }] } };
+    const scene = new FakeCtx();
+    const r = new Canvas2DRenderer(asCtx(scene), null, { element: () => view, outline: () => null }, { fonts });
+    r.drawScene({ id: "p", elementIds: ["rt"] }, IDENTITY, new Set());
+    expect(wants).toContainEqual({ family: "Calibri", bold: true, italic: false });
+    expect(wants).toContainEqual({ family: "Comic Sans MS", bold: false, italic: true });
+    expect(new Set(wants.map((w) => w.family))).toEqual(new Set(["Calibri", "Comic Sans MS"]));
+    expect(scene.texts.find((t) => t.text === "chat")?.font).toBe('bold 36px "Calibri", "Carlito", "Atkinson Hyperlegible", system-ui, sans-serif');
+    // La porte suit la mise en lignes, pas la peinture : lignes en cache, aucune nouvelle demande.
+    const asked = wants.length;
+    r.drawScene({ id: "p", elementIds: ["rt"] }, IDENTITY, new Set());
+    expect(wants).toHaveLength(asked);
+    // Cellules de tableau : même mesure, même porte.
+    const cellWants: FaceKey[] = [];
+    const table: TableElement = {
+      id: "tb",
+      kind: "table",
+      transform: [1, 0, 0, 1, 10, 20],
+      table: { color: "#000000", size: 36, cols: [{ id: "c1", width: 240 }], rows: [{ id: "r1", height: 64 }], cells: [{ row: "r1", col: "c1", text: "Lundi", fill: null, shade: null, spans: [{ text: "Lundi", attrs: { font: "Cambria", bold: true, italic: true } }] }], merges: [] },
+    };
+    new Canvas2DRenderer(asCtx(new FakeCtx()), null, { element: () => table, outline: () => null }, { fonts: { want: (f: FaceKey) => void cellWants.push(f), epoch: () => 0 } }).drawScene({ id: "p", elementIds: ["tb"] }, IDENTITY, new Set());
+    expect(cellWants).toContainEqual({ family: "Cambria", bold: true, italic: true });
+  });
+
+  it("OH1 (D13) : l'époque des polices entre dans la clé des trois caches (texte, texte de forme, cellule) : même époque, aucune mesure ; époque changée, mise en lignes refaite", () => {
+    const text: TextElement = { ...RICH, text: { ...RICH.text, spans: [{ text: "Le chat noir", attrs: { font: "Calibri" } }] } };
+    const label = VIEWS["lab"];
+    if (!label) throw new Error("vue lab");
+    const table: TableElement = {
+      id: "tb",
+      kind: "table",
+      transform: [1, 0, 0, 1, 10, 20],
+      table: { color: "#000000", size: 36, cols: [{ id: "c1", width: 240 }], rows: [{ id: "r1", height: 64 }], cells: [{ row: "r1", col: "c1", text: "Lundi", fill: null, shade: null, spans: [{ text: "Lundi", attrs: { font: "Calibri" } }] }], merges: [] },
+    };
+    // Une seule clé portant l'époque (patron écarté) laisserait l'étiquette ou la cellule mesurée avec le repli.
+    for (const view of [text, label, table]) {
+      let epoch = 0;
+      const fonts = { want: () => undefined, epoch: () => epoch };
+      const scene = new FakeCtx();
+      const r = new Canvas2DRenderer(asCtx(scene), null, { element: () => view, outline: () => null }, { fonts, makePath: () => new FakePath() as unknown as Path2D });
+      const page = { id: "p", elementIds: [view.id] };
+      r.drawScene(page, IDENTITY, new Set());
+      const first = scene.measures;
+      expect(first, view.kind).toBeGreaterThan(0);
+      r.drawScene(page, IDENTITY, new Set());
+      expect(scene.measures, view.kind).toBe(first);
+      epoch = 1;
+      r.drawScene(page, IDENTITY, new Set());
+      expect(scene.measures, view.kind).toBeGreaterThan(first);
+    }
   });
 
   it("faux contexte en mode navigateur : une couleur illisible est ignorée, la valeur d'avant reste", () => {

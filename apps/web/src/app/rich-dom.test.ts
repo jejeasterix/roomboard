@@ -141,5 +141,7 @@ describe("OH46 : exposant et indice dans la zone de saisie (M1, #7)", () => {
     expect(parseFloat(spans[1]!.style.verticalAlign)).toBeCloseTo(12.96, 9);
     expect(parseFloat(spans[2]!.style.fontSize)).toBeCloseTo(22.32, 9);
     expect(parseFloat(spans[2]!.style.verticalAlign)).toBeCloseTo(-5.76, 9);
+    // Revue : la montée ou la descente ne change pas la hauteur de la ligne pendant l'écriture.
+    expect([spans[0]!.style.lineHeight, spans[1]!.style.lineHeight, spans[2]!.style.lineHeight]).toEqual(["", "0", "0"]);
   });
 });

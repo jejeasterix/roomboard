@@ -4,8 +4,8 @@
  * (CL5b-3). Une seule garde de fermeture pour la fenêtre, vraie si un onglet au moins est modifié (CL5b-6) ; le titre
  * de la fenêtre est celui de l'onglet actif. Le marquage `#stage[data-fichiers|data-modifie|data-fichier|data-tab]` est
  * tenu sur le stage de chaque onglet : l'id `stage` suivant l'onglet actif (CL5b-2), `#stage` décrit l'onglet montré.
- * OG99 (D21) : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF qui n'est pas converti d'Office ;
- * sans la dépendance, mode page.
+ * OG99 (D21), OH69 (D6, D7) : `openPdf` demande le mode d'import (`askPdfMode`) avant d'ouvrir un PDF déposé ou un document
+ * Word converti (`editableOffered`), avec le drapeau `word` ; un autre fichier Office converti, ou sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
 import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
@@ -52,8 +52,10 @@ import { writePdfFile } from "./pdf-convert";
 import type { EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
+import type { FontLoader } from "../platform/font-loader";
+import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
-import { exportBlocked, exportBoardDocument, exportFailedMessage, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isWordConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
 export { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage } from "./pdf-convert";
@@ -88,6 +90,9 @@ interface TabOptions {
   readonly replace?: string;
 }
 
+/** OH1 (D14, H2-2) : attente au plus, avant l'onglet d'un tableau blanc, des faces livrées qu'il cite. */
+export const FONT_WAIT_MS = 2000;
+
 export interface WorkspaceDeps {
   /** C15 (X39) : rendu 3D partagé et lecteur de ZIP pour l'import ; absent : fichiers 3D refusés comme avant. */
   readonly model3d?: Model3dDeps;
@@ -98,6 +103,9 @@ export interface WorkspaceDeps {
   /** Pour `data-fichiers`. */
   readonly kind: HostKind;
   readonly shell: ShellPort;
+  /** OH73 : bulle d'avis de l'app (non modale, lue au lecteur d'écran) pour les avis de fin d'import d'un PDF ; absente :
+   *  ces avis passent par `shell.notify`. Un échec reste dans `shell.notify`. */
+  readonly toast?: (text: string) => void;
   /** Conteneur avec assets (R7, R10) : `createPageCodec(loadFormatsModule)` dans l'amorce, un faux dans les tests. */
   readonly codec: ContainerCodec;
   /** Magasin d'un onglet (R12) ; défaut `createAssetStore()`. */
@@ -123,8 +131,9 @@ export interface WorkspaceDeps {
   /** C12 (PF11, PF12) : moteur PDF de la page (`createPdfEngine(loadPdfjs)` dans l'amorce) ; absent : `.pdf` refusé. */
   readonly pdf?: PdfEngine;
   /** OG99 (D21) : mode d'import d'un PDF déposé, importé ou passé au lancement (boîte « Comment importer ce PDF ? ») ;
+   *  OH69 (D6) : aussi d'un document Word converti, `word` vrai (boîte « Comment importer ce document ? »).
    *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
-  askPdfMode?(name: string): Promise<PdfImportMode | null>;
+  askPdfMode?(name: string, word?: boolean): Promise<PdfImportMode | null>;
   /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
    *  mode modifiable ; absent : mode page, aucune question. */
   readonly editable?: EditablePdfDeps;
@@ -166,6 +175,8 @@ export interface WorkspaceDeps {
   annotation?(): AnnotationGate | null;
   /** C11a (P25) : sortie de l'application, relancée après la sortie de l'annotation ; absent (web) : rien n'est relancé. */
   quit?(): Promise<void>;
+  /** OH1 (D11 à D16) : chargeur des polices livrées de la page ; absent (tests) : ni attente, ni bandeau des polices. */
+  readonly fonts?: FontLoader;
 }
 
 export interface Workspace {
@@ -224,6 +235,8 @@ export interface Workspace {
   selection(a: SelectionAction): void;
   canPaste(): boolean;
   onClipboard(cb: () => void): () => void;
+  /** OH1 (D13) : une face livrée est arrivée, tous les onglets déjà redessinés ; rend le désabonnement. */
+  onFontsReady(cb: () => void): () => void;
   anyDirty(): boolean;
   /** Raccourcis de fichier vers l'onglet actif ; vrai si pris. */
   key(e: FileKey): boolean;
@@ -280,6 +293,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const tabs = createTabs<TabSession>(deps.newId);
   const slots = new Map<TabSession, Slot>();
   let shown: TabSession | null = null;
+  // OH1 (D13, DA2) : une face livrée arrivée redessine chaque onglet, puis prévient les abonnés (vignettes de l'interface).
+  const fontWatchers = new Set<() => void>();
+  const stopFonts =
+    deps.fonts?.onReady(() => {
+      for (const t of tabs.list()) t.session.board.engine.redraw();
+      for (const cb of [...fontWatchers]) cb();
+    }) ?? ((): void => undefined);
 
   // Relais tel quel (OF6) : la nature de l'avis n'est transmise que si l'appelant l'a donnée.
   const say: Notify = async (...a) => {
@@ -562,12 +582,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
-      // OG99 (D21) : question seulement pour un PDF déposé ou importé (jamais converti d'Office, H1-8), avec ses deux ports.
+      // OG99 (D21), OH69 (D6, D7) : question pour un PDF déposé ou importé et pour un document Word converti
+      // (`editableOffered`, le prédicat d'`openPdfDocument`), avec ses deux ports ; jamais pour un autre fichier Office (D2).
       const editable = deps.editable;
+      const source = { name, original: file.original };
       let mode: PdfImportMode = "page";
-      if (file.original === undefined && editable !== undefined && deps.askPdfMode !== undefined) {
-        const asked = await deps.askPdfMode(name);
-        if (asked === null) return false; // Annuler : compté en échec, sans message (H2-8)
+      if (editable !== undefined && deps.askPdfMode !== undefined && editableOffered(source)) {
+        const asked = await deps.askPdfMode(name, isWordConverted(source));
+        if (asked === null) return false; // Annuler : compté en échec, sans message (H2-8, OH69 D13)
         mode = asked;
       }
       let opened: OpenedDocument;
@@ -577,7 +599,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(messageOf(e)); // message complet du produit (chiffré, illisible, sans page) : rien à préfixer
         return false;
       }
-      for (const n of opened.notices) await say(n); // avant l'onglet, comme avant (D4)
+      // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
+      const toast = deps.toast;
+      for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
       return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
     },
     async exportPdf() {
@@ -625,14 +649,23 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         await say(TOO_MANY_TABS);
         return false;
       }
+      const fonts = deps.fonts;
       let opened: OpenedDocument;
       try {
-        opened = await openBoardDocument({ ...file, name }, { core, ports: board, makeAssets, decode: deps.decode ?? ((b, k) => decodeImage(b, k)), now: deps.now, appVersion: APP_VERSION });
+        opened = await openBoardDocument(
+          { ...file, name },
+          { core, ports: board, makeAssets, decode: deps.decode ?? ((b, k) => decodeImage(b, k)), now: deps.now, appVersion: APP_VERSION, ...(fonts === undefined ? {} : { available: (f: string) => fonts.available(f) }) },
+        );
       } catch (e) {
         await say(messageOf(e)); // « Ouverture impossible (<nom>) : … », composé par openBoardDocument
         return false;
       }
+      // OH1 (D14) : premier dessin à la bonne largeur : faces livrées attendues au plus FONT_WAIT_MS.
+      if (fonts !== undefined && opened.faces !== undefined) await fonts.load(opened.faces, FONT_WAIT_MS);
       if ((await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) === null) return false;
+      // OH1 (D16, DA3) : polices remplacées dans le bandeau, sans rien arrêter.
+      const fontToast = fontNoticeToast(opened.fontNotices ?? []);
+      if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       for (const n of opened.notices) await say(n); // après l'onglet, comme avant (D4)
       return true;
     },
@@ -898,6 +931,12 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
     canPaste: () => clipboard.last() !== null,
     onClipboard: (cb) => clipboard.onChange(cb),
+    onFontsReady(cb) {
+      fontWatchers.add(cb);
+      return () => {
+        fontWatchers.delete(cb);
+      };
+    },
     anyDirty,
     key: (e) => ws.active().files.key(e),
     async quitRequested(quit) {
@@ -934,6 +973,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       stopDrop();
       stopOriginal();
       stopTabs();
+      stopFonts();
+      fontWatchers.clear();
       for (const t of tabs.list()) release(t.session);
     },
   };

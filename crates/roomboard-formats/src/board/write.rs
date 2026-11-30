@@ -567,6 +567,7 @@ mod tests {
             backdrop: None,
             grid: None,
             portrait: false,
+            four_three: false,
             items,
         }])
     }
@@ -677,6 +678,7 @@ mod tests {
             backdrop: None,
             grid: None,
             portrait: false,
+            four_three: false,
             items: vec![shape(f32::INFINITY), shape(f32::NAN), shape(2999.5)],
         };
         assert_eq!(frame_height(&[page]), 3000.0);

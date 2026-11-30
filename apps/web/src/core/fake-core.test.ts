@@ -955,6 +955,20 @@ describe("fakeCore — personnalisation-1a (mode de page, MovePage, DuplicatePag
     expect(d.canUndo()).toBe(false);
   });
 
+  it("SetPageMode four-three (OH72) : hauteur 1 440, mode absent, une étape ; AddPage et blank aussi", () => {
+    const d = fakeCore.blank();
+    const p = firstPage(d);
+    expect(setMode(d, p, "four-three").version).toBe(1);
+    expect(d.page(p)).toMatchObject({ mode: "page", width: 1920, height: 1440 });
+    expect(setMode(d, p, "four-three").version).toBe(1);
+    setMode(d, p, "landscape");
+    expect(d.page(p)?.height).toBe(1080);
+    const added = d.apply({ type: "AddPage", after: p, mode: "four-three" }).pages[0] ?? "";
+    expect(d.page(added)?.height).toBe(1440);
+    const b = fakeCore.blank("four-three");
+    expect(b.page(firstPage(b))?.height).toBe(1440);
+  });
+
   it("SetPageMode même valeur : aucune étape (D38)", () => {
     const d = fakeCore.blank();
     const p = firstPage(d);

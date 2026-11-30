@@ -21,6 +21,8 @@ const MAX_DEPTH: usize = 256;
 const BAD_FRAME: &str = "cadre de page invalide";
 /// D12 : rapport hauteur/largeur à partir duquel une page est portrait (Letter 1,29, A4 1,41, 9:16 1,78).
 const PORTRAIT_RATIO: f32 = 1.25;
+/// OH72 : rapport hauteur/largeur d'une page SMART 4:3 (800 × 600, 1 024 × 768), à 1 % près.
+const FOUR_THREE_RATIO: f32 = 0.75;
 /// Saut de ligne interne (`tbreak`) : jamais repris par la réduction des blancs.
 const LINE: char = '\u{2028}';
 const IMAGE_EXTS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
@@ -353,6 +355,12 @@ impl Frame {
     /// le bas : une page prolongée reste paysage, débordement visible).
     fn portrait(&self, dialect: Dialect) -> bool {
         dialect != Dialect::Notebook && self.h >= PORTRAIT_RATIO * self.w
+    }
+
+    /// OH72 : page SMART 4:3 (800 × 600) gardée à son format ; une page prolongée vers le bas reste paysage (D12).
+    fn four_three(&self, dialect: Dialect) -> bool {
+        dialect == Dialect::Notebook
+            && (self.h / self.w - FOUR_THREE_RATIO).abs() <= 0.01 * FOUR_THREE_RATIO
     }
 
     /// Échelle `1920 / largeur` et décalage `-x, -y` vers la page RoomBoard.
@@ -1286,6 +1294,7 @@ impl State<'_> {
             backdrop: self.backdrop.take(),
             grid: None,
             portrait: self.frame.portrait(self.dialect),
+            four_three: self.frame.four_three(self.dialect),
             items: out.into_iter().map(|(_, i)| i).collect(),
         })
     }
@@ -2977,6 +2986,22 @@ mod tests {
         assert!(!read(xml, Dialect::Notebook, 1).0[0].portrait);
         let xml = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1000"></svg>"#;
         assert!(!read(xml, Dialect::Notebook, 1).0[0].portrait);
+    }
+
+    /// OH72 : une page SMART 4:3 (800 × 600, soit 1 920 × 1 440) s'importe en page 4:3 ; une page prolongée
+    /// (800 × 1 105) et les autres dialectes n'y passent pas.
+    #[test]
+    fn notebook_four_three_page_keeps_its_format() {
+        let page = |vb: &str, d: Dialect| {
+            let xml = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}"></svg>"#);
+            let p = &read(&xml, d, 1).0[0];
+            (p.four_three, p.portrait)
+        };
+        assert_eq!(page("0 0 800 600", Dialect::Notebook), (true, false));
+        assert_eq!(page("0 0 1024 768", Dialect::Notebook), (true, false));
+        assert_eq!(page("0 0 800 1105", Dialect::Notebook), (false, false));
+        assert_eq!(page("0 0 800 450", Dialect::Notebook), (false, false));
+        assert_eq!(page("0 0 800 600", Dialect::Ubz), (false, false));
     }
 
     #[test]

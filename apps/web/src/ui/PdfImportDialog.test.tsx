@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isPdfImportMode } from "../app/pdf-mode";
-import { PdfImportDialog } from "./PdfImportDialog";
+import { PDF_DIALOG_WORD_TITLE, PdfImportDialog, WORD_PAGE_DETAIL } from "./PdfImportDialog";
 
 afterEach(cleanup);
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
-function setup(name?: string) {
+function setup(name?: string, word?: boolean) {
   const choose = vi.fn();
   const cancel = vi.fn();
-  const r = render(() => <PdfImportDialog {...(name === undefined ? {} : { name })} choose={choose} cancel={cancel} />);
+  const r = render(() => <PdfImportDialog {...(name === undefined ? {} : { name })} {...(word === undefined ? {} : { word })} choose={choose} cancel={cancel} />);
   const q = <T extends Element = HTMLElement>(s: string): T => r.container.querySelector<T>(s)!;
   return { ...r, choose, cancel, q };
 }
@@ -122,5 +122,39 @@ describe("boîte « Comment importer ce PDF ? » (OG99, D19, D20)", () => {
   });
   it("isPdfImportMode : editable et page seulement", () => {
     expect(["editable", "page", "objets", "", null].map(isPdfImportMode)).toEqual([true, true, false, false, false]);
+  });
+  it("OH69 (D11, D12) : word : titre « Comment importer ce document ? », nom dessous, libellés gardés, détail de « Garder la page telle quelle » allongé", async () => {
+    const { q, container } = setup("cours.docx", true);
+    expect(q("h2").textContent).toBe("Comment importer ce document ?");
+    expect(q(".rb-pdf-name").textContent).toBe("cours.docx");
+    expect([...container.querySelectorAll(".rb-radio-label")].map((e) => e.textContent)).toEqual(["Pouvoir modifier le texte et les images", "Garder la page telle quelle"]);
+    expect([...container.querySelectorAll(".rb-radio-detail")].map((e) => e.textContent)).toEqual([
+      "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer.",
+      "Chaque page arrive comme une image fidèle. Vous écrivez et dessinez par-dessus. « Modifier dans l'application d'origine » reste possible.",
+    ]);
+    await tick();
+    expect(q('[data-choice="editable"]').getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(q('[data-choice="editable"]'));
+  });
+  it("OH69 (D11) : word absent ou faux : titre et détails du PDF inchangés", () => {
+    for (const w of [undefined, false]) {
+      const { q, container } = setup("x.docx", w);
+      expect(q("h2").textContent).toBe("Comment importer ce PDF ?");
+      expect([...container.querySelectorAll(".rb-radio-detail")].map((e) => e.textContent)[1]).toBe("Chaque page arrive comme une image fidèle. Vous écrivez et dessinez par-dessus.");
+      cleanup();
+    }
+  });
+  it("OH69 (D20) : word : clavier et boutons comme le PDF — flèche bas puis Entrée : choose('page') ; Échap : cancel", async () => {
+    const { q, choose, cancel } = setup("cours.docx", true);
+    await tick();
+    fireEvent.keyDown(q('[data-choice="editable"]'), { key: "ArrowDown" });
+    await tick();
+    fireEvent.keyDown(q('[data-choice="page"]'), { key: "Enter" });
+    expect(choose.mock.calls).toEqual([["page"]]);
+    fireEvent.keyDown(q('[data-choice="page"]'), { key: "Escape" });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+  it("OH69 (D34) : textes du Word sans « PDF »", () => {
+    expect([PDF_DIALOG_WORD_TITLE, WORD_PAGE_DETAIL].some((t) => t.includes("PDF"))).toBe(false);
   });
 });

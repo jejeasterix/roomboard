@@ -161,3 +161,18 @@ export const flipPages = () => [
   },
   { rects: [{ x: 5, y: 5, w: 40, h: 30, fill: 0x00ff00 }] },
 ];
+
+/** OH1 (S2, S3, S5) : textes du .iwb des polices (unités du viewbox 960 × 540, échelle 2 à l'import). */
+export const POLICES_IWB = Object.freeze([
+  Object.freeze({ family: "Comic Sans MS", text: "Comic Sans MS : le vif renard brun saute", x: 200, y: 150 }),
+  Object.freeze({ family: "Calibri", text: "Calibri : maman mange un melon mûr", x: 200, y: 220 }),
+  Object.freeze({ family: "Times New Roman", text: "Times New Roman : le vif renard brun", x: 200, y: 290 }),
+  Object.freeze({ family: "Arial", text: "Arial : le vif renard brun saute", x: 200, y: 360 }),
+]);
+
+/** OH1 : .iwb ZIP de 2 pages : page 1, les quatre textes de `POLICES_IWB` (28 px) ; page 2, un texte en Calibri. */
+export function iwbPolices(zip) {
+  const area = (f) => `<svg:textarea x="${f.x}" y="${f.y}" width="700" height="50" font-size="28" fill="black" font-family="${f.family}">${f.text}</svg:textarea>`;
+  const xml = `${IWB_HEAD}<svg:svg viewbox="0 0 960 540"><svg:pageset><svg:page id="p1">${POLICES_IWB.map(area).join("")}</svg:page><svg:page id="p2">${area({ family: "Calibri", text: "Calibri, page 2 : retour sans requête", x: 200, y: 150 })}</svg:page></svg:pageset></svg:svg></iwb>`;
+  return Buffer.from(zip({ "content.xml": enc(xml) }));
+}

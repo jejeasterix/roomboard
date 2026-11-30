@@ -61,10 +61,11 @@ export function editorMove(e: MoveKey, value: string, start: number, end: number
 /** Raccourci de format (R11, PC16) : Ctrl ou Cmd + B, I, U ; jamais avec Alt (Alt Gr = Ctrl+Alt sous Windows). */
 export function formatKey(e: KeyMods & { readonly key: string; readonly code?: string; readonly shiftKey?: boolean }): FormatAction | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
-  // Exposant et indice (OH46) : Ctrl+= indice, Ctrl+Maj+= ou Ctrl++ exposant ; code Equal en repli (touche morte).
+  // Exposant et indice (OH46) : Ctrl+= indice, Ctrl++ (Ctrl+Maj+= sur clavier français ou américain) exposant. Le caractère
+  // fait foi : sur un clavier allemand ou suisse « = » se tape Maj+0. Maj ne départage que le repli `code` Equal (touche morte).
   if (e.key === "+") return { type: "script", script: "super" };
-  if (e.key === "=") return { type: "script", script: e.shiftKey ? "super" : "sub" };
-  if (e.code === "Equal" && e.key.length !== 1) return { type: "script", script: e.shiftKey ? "super" : "sub" };
+  if (e.key === "=") return { type: "script", script: "sub" };
+  if (e.code === "Equal") return { type: "script", script: e.shiftKey ? "super" : "sub" };
   const k = e.key.toLowerCase();
   if (k === "b") return { type: "bold" };
   if (k === "i") return { type: "italic" };
@@ -363,7 +364,16 @@ export function createTextEditor(parent: HTMLElement, events: () => TextEditorEv
       composing = false;
       model = createRichEdit(session.spans, { size: session.size, color: session.color });
       cam = camera;
-      s.width = `${session.boxWidth}px`;
+      // OH73 : texte d'une ligne : la zone s'élargit avec la frappe, de la boîte au bord droit de la page, puis replie.
+      const grow = session.grow;
+      if (grow === undefined) {
+        s.width = `${session.boxWidth}px`;
+        s.minWidth = s.maxWidth = "";
+      } else {
+        s.width = "max-content";
+        s.minWidth = `${session.boxWidth}px`;
+        s.maxWidth = Number.isFinite(grow) ? `${grow}px` : "none";
+      }
       s.font = textFont(session.size, session.font !== undefined ? { font: session.font } : undefined);
       // Après `font` : ce raccourci remet `line-height` à `normal`.
       place(session);

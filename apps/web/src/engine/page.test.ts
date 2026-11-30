@@ -44,6 +44,11 @@ describe("pageFrame (DA4)", () => {
     expect(pageLayoutOf({ width: 1920, height: 1080, backdrop: bd(2715) })).toBe("portrait");
     expect(pageLayoutOf({ width: 1920, height: 1080, backdrop: null, mode: "infinite" })).toBe("infinite");
   });
+  it("pageLayoutOf : 4:3 pour un cadre de 1 920 × 1 440 (OH72), fond PDF 4:3 compris ; 1 300 reste paysage", () => {
+    expect(pageLayoutOf({ width: 1920, height: 1440, backdrop: null })).toBe("four-three");
+    expect(pageLayoutOf({ width: 1920, height: 1080, backdrop: bd(1440) })).toBe("four-three");
+    expect(pageLayoutOf({ width: 1920, height: 1300, backdrop: null })).toBe("landscape");
+  });
 });
 
 describe("rectangles visibles selon le cadre", () => {

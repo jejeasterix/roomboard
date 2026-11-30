@@ -210,6 +210,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
 }
 
 function fakeWorkspace(first: FakeTab): Workspace {
+  const fontsStop = vi.fn();
   let n = 0;
   const tabs = createTabs<TabSession>(() => `t${++n}`);
   tabs.add("board", first.session, true);
@@ -238,6 +239,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     pickFiles: vi.fn(async () => []),
     canPaste: () => false,
     onClipboard: () => () => undefined,
+    onFontsReady: vi.fn((_cb: () => void) => fontsStop),
     anyDirty: () => false,
     key: vi.fn(() => false),
     quitRequested: vi.fn(async () => undefined),
@@ -255,7 +257,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -289,6 +291,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.backgrounds ? { backgrounds: opts.backgrounds } : {})}
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
+        {...(opts.calculator ? { calculator: opts.calculator } : {})}
       />
     ),
     container,
@@ -355,6 +358,20 @@ function oldCopy(): Profile {
   return r.profile;
 }
 
+const thumbsMade = vi.hoisted(() => [] as { invalidate: ReturnType<typeof vi.fn> }[]);
+vi.mock("./page-thumbs", async (orig) => {
+  const m = await orig<typeof import("./page-thumbs")>();
+  return {
+    ...m,
+    createPageThumbs: (...a: Parameters<typeof m.createPageThumbs>) => {
+      const t = m.createPageThumbs(...a);
+      const spy = { invalidate: vi.fn() };
+      thumbsMade.push(spy);
+      return { ...t, invalidate: (p: readonly string[]) => { spy.invalidate(p); t.invalidate(p); } };
+    },
+  };
+});
+
 const click = (el: Element | null): void => {
   expect(el).not.toBeNull();
   (el as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -370,6 +387,24 @@ afterEach(() => {
 });
 
 describe("App (T95)", () => {
+  it("OH1 (D13) : App s'abonne une fois à onFontsReady ; l'appel refait les vignettes de chaque onglet avec ses pageIds ; démontage : désabonné", async () => {
+    thumbsMade.length = 0;
+    const second = fakeTab("B.roomboard");
+    (second.session.board.doc as unknown as { pageIds: () => string[] }).pageIds = () => ["q1", "q2"];
+    const { container, workspace } = renderApp();
+    click(container.querySelector('button[data-item="page-number"]'));
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(1));
+    workspace.tabs.add("board", second.session, true);
+    await vi.waitFor(() => expect(thumbsMade).toHaveLength(2));
+    const sub = vi.mocked(workspace.onFontsReady);
+    expect(sub).toHaveBeenCalledTimes(1);
+    for (const t of thumbsMade) t.invalidate.mockClear();
+    sub.mock.calls[0]![0]();
+    expect(thumbsMade.map((t) => t.invalidate.mock.calls)).toEqual([[[["p1", "p2", "p3"]]], [[["q1", "q2"]]]]);
+    const stop = sub.mock.results[0]!.value as ReturnType<typeof vi.fn>;
+    for (const d of disposers.splice(0)) d();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
   it("personnalisation-1b (Q28) : le bouton Fonds et Ctrl+Maj+F ouvrent la fenêtre des fonds, Ctrl+Maj+F la referme", async () => {
     const mine = createMyBackgrounds(createMemoryLibraryFiles("backgrounds"), { now: () => "n", probe: probeImage, thumbnail: async () => null });
     const backgrounds = {
@@ -1862,5 +1897,142 @@ describe("OG41 : barre d'objet montée", () => {
     tab.emit({ tool: "select", selection: [], selectionBounds: null });
     expect(bar.hidden).toBe(true);
   });
+
+  it("OH46 (H14) : la place de la calculatrice est oubliée à toute fermeture (N comme Échap)", () => {
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    const left = (): string => stages.querySelector<HTMLElement>("[data-calculator]")!.style.left;
+    press({ key: "n" });
+    const first = left();
+    stages.querySelector<HTMLElement>("[data-calc-grip]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(left()).not.toBe(first);
+    press({ key: "n" });
+    expect(stages.querySelector("[data-calculator]")).toBeNull();
+    press({ key: "n" });
+    expect(left()).toBe(first);
+  });
 });
 
+describe("App — le temps (OH14)", () => {
+  const presentOn: NonNullable<AppProps["present"]> = { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false };
+  const press = (init: KeyboardEventInit, target: EventTarget = window): KeyboardEvent => {
+    const ev = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(ev);
+    return ev;
+  };
+  async function openTool(id: "timer" | "stopwatch" | "clock"): Promise<HTMLElement> {
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    click(document.querySelector(`[data-class-tool="${id}"]`));
+    await Promise.resolve();
+    return document.querySelector<HTMLElement>("[data-time-window]")!;
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus ; « Horloge » change d'onglet sans rien remettre à zéro", async () => {
+    renderApp();
+    const win = await openTool("timer");
+    expect(win).not.toBeNull();
+    expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(win);
+    click(win.querySelector('[data-time-preset="3"]'));
+    await openTool("clock");
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(1);
+    expect(win.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(win);
+    click(win.querySelector('[data-time-tab="timer"]'));
+    expect(win.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+  });
+  it("OH14 (#6) : la fenêtre n'est pas un panneau : la boîte ou l'Aide ouvertes ne la ferment pas", async () => {
+    renderApp();
+    await openTool("stopwatch");
+    press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+    expect(document.querySelector("[data-class-tools]")).not.toBeNull();
+    expect(document.querySelector("[data-time-window]")).not.toBeNull();
+    press({ key: "?", code: "Slash", shiftKey: true }, document.body);
+    expect(document.querySelector(".rb-help-panel")).not.toBeNull();
+    expect(document.querySelector("[data-time-window]")).not.toBeNull();
+  });
+  it("OH14 (#6, #10) : la présentation garde la fenêtre et ses onglets ; la fenêtre vient après la petite barre", async () => {
+    const { container } = renderApp({ profile: "simple", present: presentOn });
+    await openTool("timer");
+    press({ key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
+    const win = document.querySelector("[data-time-window]")!;
+    expect(win.querySelector("[data-time-tabs]")).not.toBeNull();
+    const bar = document.querySelector("[data-present-bar]")!;
+    expect(bar.compareDocumentPosition(win) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it("OH14 (#6, H1-10) : l'annotation du bureau cache la fenêtre, le temps continue ; elle revient à la sortie", async () => {
+    const a = fakeAnnotationUi();
+    renderApp({ caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
+    const win = await openTool("timer");
+    click(win.querySelector("[data-time-go]"));
+    a.set({ active: true });
+    expect(document.querySelector("[data-time-window]")).toBeNull();
+    a.set({ active: false });
+    expect(document.querySelector("[data-time-window] [data-time-go]")!.textContent).toContain("Pause");
+  });
+  it("OH14 (#12, #14) : fenêtre choisie, R et Espace ne remontent pas à la page ; Échap rend la main à la page", async () => {
+    const { stages } = renderApp();
+    const win = await openTool("timer");
+    const seen: string[] = [];
+    const spy = (e: KeyboardEvent): void => void seen.push(e.key);
+    window.addEventListener("keydown", spy);
+    try {
+      press({ key: "r", code: "KeyR" }, win);
+      press({ key: " ", code: "Space" }, win);
+      expect(seen).toEqual([]);
+      expect(win.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+      press({ key: "Escape", code: "Escape" }, win);
+      expect(document.activeElement).toBe(stages);
+      expect(document.querySelector("[data-time-window]")).not.toBeNull();
+      press({ key: "r", code: "KeyR" }, stages);
+      expect(seen).toEqual(["r"]);
+      // La touche de la page ne vaut rien pour la fenêtre : le minuteur marche toujours (DA-4, jamais un écouteur global).
+      expect(win.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+    } finally {
+      window.removeEventListener("keydown", spy);
+    }
+  });
+  it("OH14 (#26) : fin avec « Passer à la page suivante » : la page suivante, jamais une page ajoutée", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+    const { tab } = renderApp();
+    const win = await openTool("timer");
+    win.querySelector<HTMLInputElement>('[data-time-end="nextPage"]')!.click();
+    click(win.querySelector('[data-time-preset="1"]'));
+    click(win.querySelector("[data-time-go]"));
+    vi.advanceTimersByTime(60_000);
+    expect(tab.engine.nextPage).toHaveBeenCalledTimes(1);
+    expect(tab.engine.addPage).not.toHaveBeenCalled();
+    expect(win.querySelector("[data-time-status]")!.textContent).toBe("Temps écoulé");
+  });
+  it("OH14 : la fin pendant l'annotation ne tourne pas la page", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+    const a = fakeAnnotationUi();
+    const { tab } = renderApp({ caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
+    const win = await openTool("timer");
+    win.querySelector<HTMLInputElement>('[data-time-end="nextPage"]')!.click();
+    click(win.querySelector('[data-time-preset="1"]'));
+    click(win.querySelector("[data-time-go]"));
+    a.set({ active: true });
+    vi.advanceTimersByTime(60_000);
+    expect(tab.engine.nextPage).not.toHaveBeenCalled();
+  });
+  it("OH14 (T5) : une page suivante qui échoue ne casse pas la fenêtre : la fin reste montrée, sur l'onglet Minuteur", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+    const { tab } = renderApp();
+    tab.engine.nextPage!.mockImplementation(() => {
+      throw new Error("page suivante impossible");
+    });
+    const win = await openTool("timer");
+    win.querySelector<HTMLInputElement>('[data-time-end="nextPage"]')!.click();
+    click(win.querySelector('[data-time-preset="1"]'));
+    click(win.querySelector("[data-time-go]"));
+    click(win.querySelector('[data-time-tab="clock"]'));
+    expect(() => vi.advanceTimersByTime(60_000)).not.toThrow();
+    expect(tab.engine.nextPage).toHaveBeenCalledTimes(1);
+    expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(win.querySelector("[data-time-status]")!.textContent).toBe("Temps écoulé");
+  });
+});

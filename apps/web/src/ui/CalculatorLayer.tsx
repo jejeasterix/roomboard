@@ -33,6 +33,13 @@ export interface CalculatorLayerProps {
 export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   const [state, setState] = createSignal<CalcState>(EMPTY_CALC);
   let el: HTMLDivElement | undefined;
+  /** Même règle que `FormatRow` : l'appui sur une touche ne lui donne pas le focus (Entrée rejouerait le bouton) ; Tab reste possible.
+   *  Le focus revient à la calculatrice : resté sur un outil de la barre, il irait à la scène (`watchStageFocus`) et les chiffres
+   *  choisiraient un outil. Le calque est dans `.rb-stages` : `watchStageFocus` ne le reprend pas ensuite. */
+  const keep = (e: Event): void => {
+    e.preventDefault();
+    el?.focus({ preventScroll: true });
+  };
 
   const bounds = (): { w: number; h: number } => {
     const r = props.mount.getBoundingClientRect();
@@ -71,6 +78,8 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.target instanceof HTMLButtonElement) return;
     const c = calcKeyOf(e);
     if (c === null) return;
+    // Même avec Ctrl : la commande est à la calculatrice, le moteur ne la voit pas (Ctrl+Entrée ne change pas la sélection).
+    e.stopPropagation();
     e.preventDefault();
     run(c);
   };
@@ -127,7 +136,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
         <div data-calc-expr>{displayExpr(state().input)}</div>
         <div data-calc-result role="status" data-error={result().error ? "1" : undefined}>{result().text}</div>
       </div>
-      <div class="rb-calculator-keys">
+      <div class="rb-calculator-keys" onPointerDown={keep} onMouseDown={keep}>
         <For each={CALC_KEYS}>
           {(k) => (
             <button type="button" data-calc-key={k.label} aria-label={k.name} onClick={() => run(k.key)}>
@@ -136,7 +145,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
           )}
         </For>
       </div>
-      <button type="button" class="rb-calculator-place" data-calc-place disabled={text() === null} onClick={() => run({ kind: "place" })}>
+      <button type="button" class="rb-calculator-place" data-calc-place onPointerDown={keep} onMouseDown={keep} disabled={text() === null} onClick={() => run({ kind: "place" })}>
         {PLACE_LABEL}
       </button>
     </div>

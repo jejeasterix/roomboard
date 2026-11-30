@@ -8,7 +8,8 @@ import type { InputSample } from "../engine/input/sampler";
 import { createTextTool, type TextEditSession, type TextTool } from "../engine/tools/text";
 import type { ToolContext } from "../engine/tools/tool";
 import { isEditable } from "../platform/paste";
-import { readSelection, readText, setSelection } from "./rich-dom";
+import { textFont } from "../engine/text-layout";
+import { readSelection, readText, renderSpans, setSelection } from "./rich-dom";
 import { createTextEditor, cssMatrix, editorMatrix, editorMove, formatKey, historyKey, plainPaste, TEXT_EDITOR_ID, type TextEditorEvents } from "./text-editor";
 
 const parents: HTMLElement[] = [];
@@ -99,6 +100,22 @@ describe("zone de saisie du texte (CL4-2, CL4-3)", () => {
     expect(zone.style.color).toMatch(/^(#1e40af|rgb\(30, 64, 175\))$/);
     expect(focus).toHaveBeenCalledTimes(1);
     expect(readSelection(zone)).toEqual({ start: 7, end: 7 });
+  });
+
+  it("OH73 : séance qui s'élargit : la zone suit la frappe, entre la boîte et le bord de la page ; sinon, largeur fixe", () => {
+    const { zone, editor } = mount(() => null);
+    editor.open({ ...session, boxWidth: 60, grow: 1820 }, IDENTITY);
+    expect(zone.style.width).toBe("max-content");
+    expect(zone.style.minWidth).toBe("60px");
+    expect(zone.style.maxWidth).toBe("1820px");
+    editor.close();
+    editor.open({ ...session, boxWidth: 60, grow: Infinity }, IDENTITY);
+    expect(zone.style.maxWidth).toBe("none");
+    editor.close();
+    editor.open(session, IDENTITY);
+    expect(zone.style.width).toBe("600px");
+    expect(zone.style.minWidth).toBe("");
+    expect(zone.style.maxWidth).toBe("");
   });
 
   it("close : zone cachée et vidée ; value lit la saisie", () => {
@@ -529,7 +546,9 @@ describe("zone de saisie riche (C7b)", () => {
   it("OH46 : formatKey : Ctrl+= indice, Ctrl+Maj+= et Ctrl++ exposant, code Equal en repli, jamais avec Alt ni sans Ctrl", () => {
     expect(formatKey({ key: "=", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
     expect(formatKey({ key: "=", metaKey: true })).toEqual({ type: "script", script: "sub" });
-    expect(formatKey({ key: "=", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
+    // Revue finale : « = » reste l'indice même avec Maj (clavier allemand ou suisse : « = » se tape Maj+0).
+    expect(formatKey({ key: "=", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "sub" });
+    expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
     expect(formatKey({ key: "+", ctrlKey: true })).toEqual({ type: "script", script: "super" });
     expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true })).toEqual({ type: "script", script: "sub" });
     expect(formatKey({ key: "Dead", code: "Equal", ctrlKey: true, shiftKey: true })).toEqual({ type: "script", script: "super" });
@@ -574,12 +593,29 @@ describe("zone de saisie : police du style courant (T32)", () => {
     const { zone, editor } = mount(() => null);
     editor.open({ ...session, font: "Georgia" }, IDENTITY);
     expect(zone.style.fontSize).toBe("48px");
-    expect(zone.style.fontFamily).toBe("Georgia, serif");
+    expect(zone.style.fontFamily.replace(/"/g, "")).toBe("Georgia, Gelasio, serif");
   });
   it("sans police : la police du socle", () => {
     const { zone, editor } = mount(() => null);
     editor.open(session, IDENTITY);
     expect(zone.style.fontFamily).toBe('"Atkinson Hyperlegible", system-ui, sans-serif');
+  });
+  it("segment à police nommée : la pile du segment est celle de la zone et de la toile (OH1, D19 : une seule pile)", () => {
+    const strip = (s: string): string => s.replace(/"/g, "");
+    for (const [font, want] of [
+      ["Calibri", "Calibri, Carlito, Atkinson Hyperlegible, system-ui, sans-serif"],
+      ["Georgia", "Georgia, Gelasio, serif"],
+      ["Courier New", "Courier New, Liberation Mono, Cousine, monospace"],
+    ] as const) {
+      const root = document.createElement("div");
+      renderSpans(root, [{ text: "ab", attrs: { font } }], { size: 36 });
+      const span = root.querySelector("span")!;
+      expect(strip(span.style.fontFamily), font).toBe(want);
+      expect(strip(span.style.fontFamily), font).toBe(strip(textFont(36, { font }).replace(/^36px /, "")));
+      const { zone, editor } = mount(() => null);
+      editor.open({ ...session, font }, IDENTITY);
+      expect(strip(zone.style.fontFamily), font).toBe(want);
+    }
   });
 });
 

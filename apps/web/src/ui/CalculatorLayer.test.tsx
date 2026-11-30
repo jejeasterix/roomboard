@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CalcResult, Calculator } from "../core/calculator";
 import { CALC_KEYS } from "../calculator/calc-state";
 import { CALC_GRIP_LABEL, CalculatorLayer, PLACE_LABEL } from "./CalculatorLayer";
+import { watchStageFocus } from "./stage-focus";
 
 const NNBSP = " ";
 const calc: Calculator = {
@@ -87,6 +88,33 @@ describe("OH46 : calculatrice", () => {
     fireEvent.keyDown(t.root, { key: "Escape" });
     expect(t.close).toHaveBeenCalledWith(true);
   });
+  it("OH46 revue : appui sur une touche : le focus revient à la calculatrice, et watchStageFocus ne le reprend pas", () => {
+    const stages = document.createElement("div");
+    stages.tabIndex = -1;
+    const tool = document.createElement("button");
+    document.body.append(tool, stages);
+    const off = watchStageFocus(stages);
+    const mount = document.createElement("div");
+    mount.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    stages.append(mount);
+    render(() => <CalculatorLayer calculator={calc} mount={mount} start={{ x: 0, y: 0 }} moved={vi.fn()} place={vi.fn(() => true)} close={vi.fn()} />);
+    const root = mount.querySelector<HTMLElement>("[data-calculator]")!;
+    tool.focus();
+    const k = mount.querySelector<HTMLButtonElement>('[data-calc-key="7"]')!;
+    k.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(root);
+    off();
+  });
+  it("OH46 revue : Échap pendant un glisser de la barre : la place n'est pas écrite (moved jamais appelé)", () => {
+    const t = setup();
+    const g = t.grip();
+    fireEvent.pointerDown(g, { clientX: 10, clientY: 10, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(g, { clientX: 60, clientY: 40, pointerId: 1 });
+    fireEvent.keyDown(t.root, { key: "Escape" });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    fireEvent.pointerUp(g, { clientX: 90, clientY: 90, pointerId: 1 });
+    expect(t.moved).not.toHaveBeenCalled();
+  });
   it("OH46 : chaque touche porte data-calc-key et la classe à 64 px", () => {
     const t = setup();
     const keys = [...t.mount.querySelectorAll("[data-calc-key]")];
@@ -114,5 +142,41 @@ describe("OH46 : calculatrice", () => {
     display.dispatchEvent(ev("pointerup", 10, 120));
     expect(t.place).toHaveBeenCalledWith("12 × 7 = 84", { x: 10, y: 120 });
     void NNBSP;
+  });
+
+  it("OH46 revue : l'appui sur une touche ou sur « Poser » ne prend pas le focus (Entrée calcule ensuite)", () => {
+    const t = setup();
+    fireEvent.click(t.key("1"));
+    fireEvent.click(t.key("2"));
+    fireEvent.click(t.key("×"));
+    fireEvent.click(t.key("7"));
+    fireEvent.click(t.key("="));
+    t.root.focus();
+    for (const el of [t.key("7"), t.placeBtn()]) {
+      for (const type of ["pointerdown", "mousedown"]) {
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        el.dispatchEvent(ev);
+        expect(ev.defaultPrevented, `${type} ${el.textContent}`).toBe(true);
+      }
+    }
+    t.root.focus();
+    fireEvent.click(t.key("C"));
+    fireEvent.click(t.key("1"));
+    fireEvent.click(t.key("2"));
+    fireEvent.click(t.key("×"));
+    fireEvent.click(t.key("7"));
+    fireEvent.keyDown(t.root, { key: "Enter" });
+    expect(t.result().textContent).toBe("84");
+  });
+
+  it("OH46 revue : une touche avec Ctrl reconnue par la calculatrice ne remonte pas au moteur", () => {
+    const t = setup();
+    const seen = vi.fn();
+    t.mount.addEventListener("keydown", seen);
+    document.body.addEventListener("keydown", seen);
+    fireEvent.keyDown(t.root, { key: "Enter", ctrlKey: true });
+    expect(seen).not.toHaveBeenCalled();
+    fireEvent.keyDown(t.root, { key: "z", ctrlKey: true });
+    expect(seen).toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@ export function formatNumber(x: number): string {
   const sign = n < 0 ? MINUS : "";
   const a = Math.abs(n);
   if (a >= 1e-6 && a < 1e10) {
-    const [int = "0", frac] = a.toFixed(12).replace(/\.?0+$/, "").split(".");
+    const [int = "0", frac] = a.toPrecision(10).replace(/\.0*$|(\.\d*?)0+$/, "$1").split(".");
     return sign + int.replace(/\B(?=(\d{3})+(?!\d))/g, NNBSP) + (frac ? `,${frac}` : "");
   }
   const [m = "0", e = "0"] = a.toExponential(9).split("e");

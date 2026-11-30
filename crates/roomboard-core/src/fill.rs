@@ -10,10 +10,8 @@ use crate::commands::{read_shape, Change, CommandError};
 use crate::document::Document;
 use crate::element::{out_string, out_transform, DEFAULT_BACKGROUND};
 use crate::fill_element::{fill_fields, read_fill, FILL_KIND, MAX_CELLS};
-use crate::geometry::world_outline;
-use crate::ink::hit::dist_to_edges;
+use crate::geometry::shape_edge_hit;
 use crate::rich_text::valid_color;
-use crate::shape::shape_polygon;
 
 /// Pose `v` sous `key` (ou retire la clé si `None`) ; faux si la valeur lue dans `txn` est déjà celle-là (aucune
 /// écriture, D38). Partagée par `cmd_fill` et `cmd_set_style` (OG11, T2).
@@ -280,13 +278,7 @@ impl Document {
         else {
             return false;
         };
-        if !s.fillable() {
-            return false;
-        }
-        let scale = (t[0] * t[3] - t[1] * t[2]).abs().sqrt();
-        let band = f64::from(tol) + f64::from(s.style.width) / 2.0 * scale;
-        let outline = world_outline(&t, &shape_polygon(&s.geom(), 0.0));
-        f64::from(dist_to_edges(&outline, x as f32, y as f32)) <= band
+        s.fillable() && shape_edge_hit(&s, &t, x, y, tol)
     }
 }
 

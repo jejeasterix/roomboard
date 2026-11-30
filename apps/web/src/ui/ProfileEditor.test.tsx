@@ -140,7 +140,10 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
 
   it("personnalisation-1a : Page neuve : Infini → behavior.pageMode infinite", () => {
     const { q, save } = setup();
-    expect([...document.querySelectorAll('[data-edit="page-mode"] [data-choice]')].map((b) => b.textContent)).toEqual(["Paysage", "Portrait", "Infini"]);
+    expect([...document.querySelectorAll('[data-edit="page-mode"] [data-choice]')].map((b) => b.textContent)).toEqual(["Paysage", "Portrait", "Écran 4:3", "Infini"]);
+    // OH72 : quatre modes en deux rangées de deux (504 / 2), plutôt qu'une rangée de trois et « Infini » seul.
+    const css = readFileSync(join(__dirname, "rb.css"), "utf8");
+    expect(css).toContain('.rb-radios[data-edit="page-mode"][data-look="segment"]:has(> .rb-radio:nth-child(4)) > .rb-radio { flex: 0 0 252px; }');
     fireEvent.click(q('[data-edit="page-mode"] [data-choice="infinite"]'));
     fireEvent.click(q('button[data-edit="save"]'));
     expect(last(save).behavior.pageMode).toBe("infinite");

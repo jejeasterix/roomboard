@@ -1760,6 +1760,19 @@ describe("moteur — pot (C6a)", () => {
       expect(engine.topChanged()).toBe(false);
       expect(engine.camera()).toBe(before);
     });
+    it("4:3 (OH72) : vue ajustée, réajustée en entier sous le nouveau haut (zoom compris), le bas reste visible", () => {
+      const { engine, setTop } = moving();
+      engine.setPageMode("four-three");
+      engine.fitPage();
+      const frame = { x0: 0, y0: 0, x1: 1920, y1: 1440 };
+      for (const top of [40, 300]) {
+        setTop(top);
+        expect(engine.topChanged()).toBe(true);
+        const c = engine.camera();
+        expect(c).toEqual(fitFor("four-three", 1000, 800, frame, null, top));
+        expect(1440 * c.zoom + c.ty).toBeLessThanOrEqual(800);
+      }
+    });
     it("haut inchangé : rien", () => {
       const { engine } = moving();
       const before = engine.camera();

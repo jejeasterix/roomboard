@@ -1,7 +1,7 @@
 /**
  * OH46 (M2, #15 à #19, DA-4) : rangée de 16 symboles de maths pendant toute saisie riche (texte, case, texte de forme),
- * au-dessus de la zone de saisie, posée par `placeObjectBar` dans la partie visible de la fenêtre (`visualViewport` :
- * clavier du système exclu ; px du conteneur décalés de `oy`), défilable au doigt. La racine est ajoutée au conteneur
+ * au-dessus de la zone de saisie (ou dessous, ou raccourcie : `placeSymbolsRow`, jamais sur le texte) dans la partie
+ * visible de la fenêtre (`visualViewport` : clavier du système exclu ; px du conteneur décalés de `oy`), défilable au doigt. La racine est ajoutée au conteneur
  * des scènes à la main (patron `ObjectBar.tsx`). Le focus ne quitte jamais la zone : sa perte validerait le texte
  * (`text-editor.ts`, `blur`). Toucher : appui empêché (`keep`, comme `FormatRow`), le clic insère. Clavier, par le
  * crochet de touches de la zone (lu avant son Échap) : Ctrl+. arme ou désarme, ← → Début Fin, Entrée insère, Échap
@@ -10,14 +10,14 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type JSX } from "solid-js";
 import type { TextEditor } from "../app/text-editor";
 import type { Engine } from "../engine/engine";
-import { OBJECT_BAR_GAP, placeObjectBar, visibleRects, type Rect } from "./island-place";
-import { IDLE_KEYS, MATH_SYMBOLS, symbolsKey, visibleArea, type SymbolsKeys } from "./math-symbols";
+import { shift, visibleRects, type Rect } from "./island-place";
+import { IDLE_KEYS, MATH_SYMBOLS, placeSymbolsRow, symbolsKey, visibleArea, type SymbolsKeys } from "./math-symbols";
 
 export const MATH_SYMBOLS_LABEL = "Symboles de maths";
 
 /** Même règle que `FormatRow` : l'appui ne prend pas le focus de la zone. */
 const keep = (e: Event): void => e.preventDefault();
-const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
+const ROW_ID = "rb-math-symbols";
 const symbolId = (k: number): string => `rb-math-symbol-${k}`;
 
 export interface MathSymbolsRowProps {
@@ -46,9 +46,9 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
     const z = zone.getBoundingClientRect();
     const frame: Rect = { x: z.left - host.left, y: z.top - host.top - oy, w: z.width, h: z.height };
     const obstacles = [...props.obstacles(), ...visibleRects(docOf(), "[data-object-bar]:not([hidden])")].map((r) => shift(r, -host.left, -host.top - oy));
-    const max = Math.max(0, area.w - 2 * OBJECT_BAR_GAP);
-    const p = placeObjectBar(frame, { w: Math.min(root.offsetWidth, max), h: root.offsetHeight }, area, [], obstacles);
-    setAt({ left: p.left, top: p.top + oy, max });
+    // Largeur naturelle : le contenu entier (`scrollWidth`), même quand la rangée a été raccourcie.
+    const p = placeSymbolsRow(frame, { w: Math.max(root.scrollWidth, root.offsetWidth), h: root.offsetHeight }, area, obstacles);
+    setAt({ left: p.left, top: p.top + oy, max: p.w });
   };
   let frameId = 0;
   const placeSoon = (): void => {
@@ -64,6 +64,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
   createEffect(() => {
     const ed = editor();
     const zone = ed.element;
+    zone.setAttribute("aria-controls", ROW_ID);
     const sync = (isOpen: boolean): void => {
       setKeys(IDLE_KEYS);
       setOpen(isOpen);
@@ -91,6 +92,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
       ed.setKeyHook(null);
       ro?.disconnect();
       zone.removeAttribute("aria-activedescendant");
+      zone.removeAttribute("aria-controls");
     });
   });
   // Caméra : une place par image ; partie visible et fenêtre : à chaque changement.
@@ -123,6 +125,7 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
   const el = (
     <div
       ref={root}
+      id={ROW_ID}
       class="rb-math-symbols"
       role="toolbar"
       aria-label={MATH_SYMBOLS_LABEL}
@@ -141,7 +144,6 @@ export function MathSymbolsRow(props: MathSymbolsRowProps): JSX.Element {
             data-math-symbol={s.char}
             aria-label={s.label}
             data-active={keys().armed && keys().active === k() ? "" : undefined}
-            tabIndex={-1}
             onPointerDown={keep}
             onMouseDown={keep}
             onClick={() => editor().insertText(s.char)}

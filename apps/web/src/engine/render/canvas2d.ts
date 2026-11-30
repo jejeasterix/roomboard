@@ -11,7 +11,8 @@ import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from 
 import { arrowWings, catmullRom, composeMatrix, flattenPath, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
+import type { FaceKey } from "../../core/fonts";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
@@ -42,6 +43,14 @@ export interface PathSink {
   closePath(): void;
 }
 
+/** OH1 (D13, DA2) : porte des polices livrées : `want` à chaque segment nommé mis en lignes ; `epoch` avance quand une
+ *  face arrive et entre dans la clé des caches de lignes. Donnée par la page (`platform/font-loader.ts`). `want` ne rappelle jamais en synchrone ; l'époque n'avance
+ *  qu'hors de la mesure. */
+export interface FontGate {
+  want(face: FaceKey): void;
+  epoch(): number;
+}
+
 export interface Canvas2DOptions {
   /** Fabrique de chemins : Node n'a pas Path2D, les tests en passent une fausse. */
   readonly makePath?: () => Path2D;
@@ -61,6 +70,8 @@ export interface Canvas2DOptions {
   readonly forExport?: boolean;
   /** C11a (P14) : fenêtre d'annotation : pourtour et fond de page effacés au lieu d'être peints ; défaut faux. */
   readonly transparent?: boolean;
+  /** OH1 (D13) : porte des polices livrées ; absente (exports, vignettes, annotation) : faces déjà chargées seules. */
+  readonly fonts?: FontGate;
 }
 
 /** Options du peintre d'un export (PDF, superposition PNG ou vectorielle) : rendu d'export (sans badge « lecture », R7),
@@ -497,6 +508,7 @@ export class Canvas2DRenderer implements Renderer {
   private cssWidth = 0;
   private dpr = 1;
   private readonly transparent: boolean;
+  private readonly fonts: FontGate | null;
 
   constructor(
     private readonly scene: CanvasRenderingContext2D,
@@ -514,6 +526,7 @@ export class Canvas2DRenderer implements Renderer {
     this.backdrop = opts.backdrop ?? null;
     this.onBackdrop = opts.onBackdrop ?? null;
     this.transparent = opts.transparent === true;
+    this.fonts = opts.fonts ?? null;
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -1118,23 +1131,39 @@ export class Canvas2DRenderer implements Renderer {
     return this.source.gridLines?.(page, rect, minStep, minDotStep) ?? null;
   }
 
+  /** Mesure du moteur ; avec la porte (OH1, D13), chaque segment nommé demande sa face. */
+  private measureOf(ctx: CanvasRenderingContext2D): Measure {
+    const m = measureWith(ctx);
+    const gate = this.fonts;
+    if (gate === null) return m;
+    return (text, size, face) => {
+      if (face?.font) gate.want({ family: face.font, bold: face.bold === true, italic: face.italic === true });
+      return m(text, size, face);
+    };
+  }
+
+  /** OH1 (D13) : époque des polices, en tête de la clé des trois caches de lignes. */
+  private fontEpoch(): number {
+    return this.fonts?.epoch() ?? 0;
+  }
+
   private linesOf(ctx: CanvasRenderingContext2D, id: string, t: TextData, look: Look | undefined): readonly RichLine[] {
     const sp = spacingOf(look);
     const align = textAlignOf(look);
-    const key = `${t.size}|${t.boxWidth}|${sp.lineHeight},${sp.spaceBefore},${sp.spaceAfter}|${align}|${JSON.stringify(t.spans)}`;
+    const key = `${this.fontEpoch()}|${t.size}|${t.boxWidth}|${sp.lineHeight},${sp.spaceBefore},${sp.spaceAfter}|${align}|${JSON.stringify(t.spans)}`;
     const cached = this.textLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, measureWith(ctx), sp, align);
+    const lines = layoutRich(t.spans, { size: t.size }, t.boxWidth, this.measureOf(ctx), sp, align);
     this.textLines.set(id, { key, lines });
     return lines;
   }
 
   /** OG33 : lignes du texte d'une forme, mises en cache par forme (clé : largeur et texte). */
   private labelLinesOf(ctx: CanvasRenderingContext2D, id: string, label: string, w: number): readonly RichLine[] {
-    const key = `${w}|${label}`;
+    const key = `${this.fontEpoch()}|${w}|${label}`;
     const cached = this.labelLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const lines = layoutRich(plainSpans(label), { size: LABEL_SIZE }, w, measureWith(ctx));
+    const lines = layoutRich(plainSpans(label), { size: LABEL_SIZE }, w, this.measureOf(ctx));
     this.labelLines.set(id, { key, lines });
     return lines;
   }
@@ -1142,10 +1171,10 @@ export class Canvas2DRenderer implements Renderer {
   /** Lignes de chaque cellule au texte non vide (B1) : `layoutRich` des segments de la cellule (C7b, R17) ; la clé suit
    *  la largeur de chaque boîte, donc la largeur réunie d'une zone fusionnée (C10b). */
   private cellLinesOf(ctx: CanvasRenderingContext2D, id: string, t: TableData, boxes: readonly CellTextBox[]): readonly (readonly RichLine[])[] {
-    const key = `${t.size}|${JSON.stringify(boxes.map((b) => [b.w, b.spans]))}`;
+    const key = `${this.fontEpoch()}|${t.size}|${JSON.stringify(boxes.map((b) => [b.w, b.spans]))}`;
     const cached = this.cellLines.get(id);
     if (cached && cached.key === key) return cached.lines;
-    const measure = measureWith(ctx);
+    const measure = this.measureOf(ctx);
     const lines = boxes.map((b) => layoutRich(b.spans, { size: t.size }, b.w, measure));
     this.cellLines.set(id, { key, lines });
     return lines;

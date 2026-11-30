@@ -10,6 +10,9 @@
  * le code 3 ne sort plus que d'une variante non lue : en-tête illisible, convertisseur Office absent, format laissé de côté
  * (H48).
  */
+import { isSheetName } from "../../web/src/platform/import";
+import { OFFICE_EXTENSIONS, WORD_EXTENSIONS } from "../../web/src/platform/office-import";
+
 export type Lot = 1 | 2 | 3 | 4;
 export const LOT_LIVRE: Lot = 4;
 
@@ -53,16 +56,20 @@ const IMAGES_BY_HEADER = "images lues par leur en-tête";
 const HEADER_SIZE = "taille lue dans l'en-tête ; illisible : code 3";
 const PDF_EXPORT = "export .pdf : refusé, aucun décodeur d'image dans la CLI (code 1, D69)";
 
+const OFFICE_CONVERTED = "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset";
+/** Office hors Word et hors tableur (`.xlsx`, `.xlsm` : lecteur `sheet`). */
+const OTHER_OFFICE = OFFICE_EXTENSIONS.filter((e) => !isSheetName(`x${e}`) && !WORD_EXTENSIONS.includes(e));
+
 const each = (exts: readonly string[], e: FormatEntry): Array<readonly [string, FormatEntry]> => exts.map((x) => [x, e] as const);
 
 /** OG89 (D16) : objets que le flux BoardList porte à l'import (export inchangé, H2-4). */
 const BOARD_SHAPES = "polygone rempli, rectangle aux coins arrondis (rayon du cœur), `<path>` aux courbes aplaties";
 
 const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
-  [".roomboard", entry(1, 1, "roomboard", "mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open` et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "formule (OH46 M4) : image `formule.png` dont le PNG porte sa source (bloc `iTXt` `roomboard-formule`) ; `state` la rend en `formula` ; export PDF et `.iwb`/`.ubz` : une image")],
+  [".roomboard", entry(1, 1, "roomboard", "mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "formule (OH46 M4) : image `formule.png` dont le PNG porte sa source (bloc `iTXt` `roomboard-formule`) ; `state` la rend en `formula` ; export PDF et `.iwb`/`.ubz` : une image")],
   [".rbitem", branched(2, 1, "rbitem", { read: true, write: true }, "insertion par `import` ; `--grid`")],
   [".rbpack", branched(2, 2, "rbpack", { read: true, write: true }, "par `library import` / `library export`")],
-  [".pdf", branched(3, 3, "pdf", { read: true, write: true }, "fond `pdf-page`, PDF d'origine gardé en asset", "OG99 : `--pdf editable` (state, import, convert) : textes à segments, formes et images modifiables, interligne des paragraphes gardé, PDF scanné lu tel quel avec un avis ; `--pdf page` par défaut", "export : pages d'origine recopiées, annotation vectorielle ; sans repli en image (code 1)", "couleurs nommées et texte mesurés comme H25, H26", "image GIF, WebP, BMP, ICO, SVG, AVIF, HEIC : export refusé, krilla ne prend que PNG et JPEG et aucun décodeur d'image dans la CLI (code 1, D69)")],
+  [".pdf", branched(3, 3, "pdf", { read: true, write: true }, "fond `pdf-page`, PDF d'origine gardé en asset", "OG99 : `--pdf editable` (state, import, convert) : textes à segments, formes et images modifiables, interligne des paragraphes gardé, PDF scanné lu tel quel avec un avis ; `--pdf page` par défaut", "OH67 : avec `--pdf editable`, tableaux à grille nette en tableaux (cases, texte, fonds, alignement) ; tableau douteux gardé en traits et boîtes", "export : pages d'origine recopiées, annotation vectorielle ; sans repli en image (code 1)", "couleurs nommées et texte mesurés comme H25, H26", "image GIF, WebP, BMP, ICO, SVG, AVIF, HEIC : export refusé, krilla ne prend que PNG et JPEG et aucun décodeur d'image dans la CLI (code 1, D69)")],
   [".iwb", branched(2, 2, "iwb", { read: true, write: true }, IMAGES_BY_HEADER, `${BOARD_SHAPES}, texte centré ou à droite`, "page portrait si le cadre a une hauteur ≥ 1,25 × la largeur : toutes les pages (un seul cadre)", "copie : ni polygone rempli, ni coins, ni alignement, ni portrait écrits")],
   [".ubz", branched(2, 2, "ubz", { read: true, write: true }, IMAGES_BY_HEADER, BOARD_SHAPES, "page portrait si son cadre a une hauteur ≥ 1,25 × la largeur, page par page", "copie : ni polygone rempli, ni coins, ni portrait écrits")],
   [".notebook", branched(2, null, "notebook", { read: true, write: false }, "lecture seule", IMAGES_BY_HEADER, "chemin fermé rempli en polygone rempli, `justification` centre ou droite lue", "jamais portrait (page prolongée vers le bas)")],
@@ -78,7 +85,8 @@ const ROWS: ReadonlyArray<readonly [string, FormatEntry]> = [
   ...each([".mtl", ".bin"], lot4("model3d-companion", "avec son modèle seulement")),
   [".zip", lot4("zip3d", "modèles 3D d'un ZIP, validés par three, sans instantané")],
   ...each([".xlsx", ".xlsm"], entry(1, null, "sheet", "valeurs de la première feuille ; largeur du texte approchée (H1)", "dans la CLI : jamais converti en pages, même avec LibreOffice (D58, H37) ; la coque le convertit en pages quand LibreOffice ou Microsoft Office est là")),
-  ...each([".docx", ".odt", ".ods", ".pptx", ".odp", ".doc", ".xls", ".ppt"], lot4("office", "converti par roomboard-office et LibreOffice (code 3 sans eux) ; original gardé en asset", "lecture seule")),
+  ...each(WORD_EXTENSIONS, lot4("office", OFFICE_CONVERTED, "OH69 : `--pdf editable` (state, import, convert) : textes, formes et images modifiables, sans original (l'original n'est gardé qu'en mode page) ; repli en fond `pdf-page` si la lecture échoue ; `--pdf page` par défaut ; la CLI choisit un fichier Office par son extension : un PDF renommé .docx part à la conversion", "lecture seule")),
+  ...each(OTHER_OFFICE, lot4("office", OFFICE_CONVERTED, "lecture seule")),
 ];
 
 export const FORMAT_LOTS: Readonly<Record<string, FormatEntry>> = Object.freeze(Object.fromEntries(ROWS));

@@ -35,6 +35,13 @@ export interface PageState {
   readonly page: PageView;
   readonly elements: readonly ElementState[];
 }
+/** OH15 (#24) : liste de noms du tableau ; les noms (données d'élèves) seulement sous `--names`. */
+export interface NameListState {
+  readonly id: string;
+  readonly title: string;
+  readonly count: number;
+  readonly names?: readonly string[];
+}
 export interface CliState {
   readonly schema: typeof SCHEMA;
   readonly file: string | null;
@@ -43,9 +50,10 @@ export interface CliState {
   readonly canRedo: boolean;
   readonly pages: readonly PageState[];
   readonly assets: readonly AssetInfo[];
+  readonly nameLists: readonly NameListState[];
 }
 
-export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly formulas?: ReadonlyMap<string, string> } = {}): CliState {
+export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean; readonly formulas?: ReadonlyMap<string, string> } = {}): CliState {
   const ids = doc.pageIds();
   if (opts.page !== undefined && !ids.includes(opts.page)) throw new CliError("command", `page inconnue : ${opts.page}`);
   const pages = ids.flatMap((id, index): PageState[] => {
@@ -63,5 +71,6 @@ export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly
     });
     return [{ index, page, elements }];
   });
-  return { schema: SCHEMA, file, version: doc.version(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), pages, assets: doc.citedAssets() };
+  const nameLists = doc.nameLists().map((l): NameListState => ({ id: l.id, title: l.title, count: l.names.length, ...(opts.names === true ? { names: [...l.names] } : {}) }));
+  return { schema: SCHEMA, file, version: doc.version(), canUndo: doc.canUndo(), canRedo: doc.canRedo(), pages, assets: doc.citedAssets(), nameLists };
 }

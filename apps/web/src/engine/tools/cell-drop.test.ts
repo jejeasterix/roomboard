@@ -70,6 +70,19 @@ describe("glisser vers une case (cell-drop, DA3)", () => {
     expect(s.doc.bounds([s.image])).toEqual({ x0: 248, y0: 72, x1: 312, y1: 120 });
   });
 
+  it("m3 (relecture OH67) : case à marge (20, 30) : l'objet logé part de la marge, en rétrécir comme en agrandir", () => {
+    for (const fit of ["shrink", "grow"] as const) {
+      const s = setup();
+      const cell = { row: s.t().rows[1]?.id ?? "", col: s.t().cols[1]?.id ?? "" };
+      s.doc.apply({ type: "SetTableLook", id: s.table, from: cell, to: cell, look: { key: "inset", value: { left: 20, top: 30 } } });
+      if (fit === "shrink") s.doc.apply({ type: "SetTableOptions", id: s.table, fit: "shrink" });
+      s.move([1200, 1150], [360, 96]);
+      const b = s.doc.bounds([s.image]);
+      expect(b?.x0, fit).toBeCloseTo(240 + 20, 9);
+      expect(b?.y0, fit).toBeCloseTo(64 + 30, 9);
+    }
+  });
+
   it("Alt : Transform seul (effet de bord, G8 de C9)", () => {
     const s = setup();
     s.setAlt(true);

@@ -47,6 +47,7 @@ bash scripts/tests/controle-icones.test.sh
 bash scripts/tests/coque-csp.test.sh
 node --test scripts/tests/avis.test.mjs
 node --test scripts/tests/nettete.test.mjs
+node --test scripts/tests/ssim.test.mjs
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
 wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
@@ -148,10 +149,16 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c12-pdf-navigateur.mjs
   node scripts/essais/og99-pdf-modifiable-navigateur.mjs
   echo "OG99 PDF modifiable : OK"
+  node scripts/essais/oh73-texte-pdf-navigateur.mjs
+  echo "OH73 texte PDF : OK"
+  node scripts/essais/oh67-tableaux-pdf-navigateur.mjs
+  echo "OH67 tableaux PDF : OK"
   node scripts/essais/og91-texte-fidele-navigateur.mjs
   echo "OG91 texte fidèle : OK"
   node scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
+  node scripts/essais/oh69-imports-word-navigateur.mjs
+  echo "OH69 imports Word : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs
@@ -165,6 +172,8 @@ if [ "$E2E" = 1 ]; then
   echo "C4 bibliothèque : OK"
   node scripts/essais/c13-tableaux-navigateur.mjs
   echo "C13 tableaux : OK"
+  node scripts/essais/oh1-polices-navigateur.mjs
+  echo "OH1 polices : OK"
   node scripts/essais/og70-flipchart-grille-navigateur.mjs
   node scripts/essais/c11a-annotation-navigateur.mjs
   echo "C11a annotation : OK"
@@ -197,6 +206,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/gomme-trait-epais-navigateur.mjs
   node scripts/essais/gomme-paume-navigateur.mjs
   node scripts/essais/gomme-objets-navigateur.mjs
+  node scripts/essais/gomme-h18-navigateur.mjs
   node scripts/essais/barre-objet-navigateur.mjs
   node scripts/essais/restes-og19-og14-og24-navigateur.mjs
   echo "restes OG19 OG14 OG24 : OK"
@@ -207,6 +217,10 @@ if [ "$E2E" = 1 ]; then
   echo "OH12 outils de classe : OK"
   echo "restes OG23 : OK"
   node scripts/essais/instruments-navigateur.mjs
+  node scripts/essais/ecrire-les-maths-navigateur.mjs
+  echo "OH46 écrire les maths : OK"
+  node scripts/essais/oh14-le-temps-navigateur.mjs
+  echo "OH14 le temps : OK"
   node scripts/essais/clic-fantome-navigateur.mjs
   echo "clic fantôme : OK"
   node scripts/essais/reglages-design-navigateur.mjs
@@ -219,6 +233,8 @@ if [ "$E2E" = 1 ]; then
   # OH46 M4 : outil Formule (S7 au doigt hors réseau, S8 au clavier, export PDF), sous la CSP de la coque.
   node scripts/essais/formule-navigateur.mjs
   echo "formule : OK"
+  node scripts/essais/oh15-le-hasard-navigateur.mjs
+  echo "OH15 le hasard : OK"
   echo "verifier.sh : e2e OK"
 fi
 echo "verifier.sh : OK"
