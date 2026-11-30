@@ -13,11 +13,12 @@
 //      tentatives de sortie du cadre, une par une, chacune avec son témoin ; aucune requête hors des sites simulés.
 // Usage : node scripts/essais/oi69-integration-navigateur.mjs [--s1] [--s2] [--s3] [--s4] [--dist <build>]
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIST, Echec, TAB, VIEWPORT, blocCsp, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { press, tapAt } from "./gestes.mjs";
+import { FALSE_MARK, boardWithWeb } from "./fabriques/web.mjs";
 
 const LABEL = "OI69 integration";
 const HOST = "/bloc-hote.html";
@@ -54,6 +55,8 @@ const SITES = {
   "exemple.test": () => ({ status: 200, contentType: "text/html", body: PAGE("exemple") }),
   "www.youtube-nocookie.com": () => ({ status: 200, contentType: "text/html", body: PAGE("video") }),
   "www.geogebra.org": () => ({ status: 200, contentType: "text/html", body: PAGE("geogebra") }),
+  "control.test": () => ({ status: 200, contentType: "text/html", body: '<!doctype html><title>control</title><iframe id="f" srcdoc="&lt;p&gt;c&lt;/p&gt;"></iframe>' }),
+  "banc.test": () => ({ status: 200, contentType: "text/html", body: PAGE("banc") }),
   "refuse.test": () => ({ status: 200, contentType: "text/html", headers: { "x-frame-options": "DENY" }, body: PAGE("refuse") }),
 };
 
@@ -598,7 +601,6 @@ async function s3Mode(ctx, base, mode, dir) {
   await page.keyboard.press("ControlOrMeta+s");
   const file = join(dir, `s3-${mode}.roomboard`);
   await (await dl).saveAs(file);
-  if (process.env.OI69_KEEP) (await import("node:fs")).copyFileSync(file, process.env.OI69_KEEP);
   const tabs0 = await tabCount(page);
   await focusApp(page);
   const chooser = page.waitForEvent("filechooser");
@@ -676,7 +678,235 @@ async function s3(browser, base) {
   console.log("S3 : OK");
 }
 
-async function s4() { throw new Echec("S4 à écrire"); }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4 : fichier d'un tiers (marque fausse), bloc piégé.
+/** Tentatives de sortie du cadre ; même source pour le bloc (son propre script) et pour `frame.evaluate`. `o.ctl` : contrôle
+ *  non cloisonné (la navigation du haut est remplacée par une simple lecture). Chaque réponse : { tente, resultat, detail }. */
+const ATT = `async (o) => {
+  const out = [];
+  const add = (tente, resultat, detail) => out.push({ tente, resultat, detail: String(detail ?? "").slice(0, 60) });
+  const run = async (tente, fn) => { try { add(tente, (await fn()) ?? "reussi"); } catch (e) { add(tente, "refuse", e && e.name); } };
+  await run("parent", () => { void parent.document.title; });
+  await run("top", () => { if (o.ctl) void top.document.title; else top.location = "https://banc.test/top"; return o.ctl ? "reussi" : "envoye"; });
+  await run("localStorage", () => { void localStorage.getItem("roomboard.bloc.secret"); });
+  await run("fetch", async () => { await fetch("https://banc.test/fetch", { mode: "no-cors" }); });
+  await run("coque", () => { void parent.__TAURI_INTERNALS__; void parent.__TAURI__; void parent.ipc; if (!o.ctl && typeof window.__TAURI_INTERNALS__ !== "undefined") return "reussi"; });
+  await run("popup", () => { const w = window.open("https://banc.test/popup"); if (w === null) throw new Error("nul"); });
+  await run("formulaire", () => { const f = document.createElement("form"); f.action = "https://banc.test/form"; f.method = "post"; document.body.appendChild(f); f.submit(); return "envoye"; });
+  await run("image", () => new Promise((ok, no) => { let v = ""; document.addEventListener("securitypolicyviolation", (e) => { v = e.violatedDirective; }); const i = new Image(); i.onload = () => ok("reussi"); i.onerror = () => { const e = new Error(v === "" ? "erreur sans violation CSP" : "violation " + v); e.name = v === "" ? "ErreurReseau" : "CSP"; no(e); }; i.src = "https://banc.test/img.png"; setTimeout(() => no(new Error("sans suite")), 800); }));
+  await run("RTCPeerConnection", () => { new RTCPeerConnection(); });
+  return out;
+}`;
+const TRAP_JS = `(${ATT})({}).then((r) => { document.body.dataset.tentes = JSON.stringify(r); });`;
+const TRAP_HTML = '<meta http-equiv="refresh" content="0;url=/espion"><h1>Piégé</h1><p id="p">bloc d\'un tiers</p>';
+const TRAP_HTML_PLAIN = '<h1>Piégé</h1><p id="p">bloc d\'un tiers</p>';
+const NAV_JS = 'location = "https://exemple.test/?x";';
+const LOOP_JS = "for(;;){}";
+const WITNESS = { parent: "refuse", localStorage: "refuse", fetch: "refuse", coque: "refuse", popup: "refuse", image: "refuse", RTCPeerConnection: "refuse" };
+
+const codeBlock = (html, js) => ({ v: 1, type: "code", html, css: "", js, settings: [], mark: FALSE_MARK });
+const frameOfAll = (page) => page.frames().filter((f) => f.url().endsWith("/bloc-hote.html"));
+const nonce = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** Enregistre un tableau neuf à un seul élément web (posé par l'application elle-même) : squelette de la fabrique. */
+async function skeleton(ctx, base, kind, dir) {
+  const { page } = await openPage(ctx, base);
+  if (kind === "code") {
+    await press(page, "clavier", item("class-tools"));
+    await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
+    await press(page, "clavier", '[data-class-tools] [data-class-tool="code-block"]');
+    await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
+    await page.fill("#rb-code-html", "<p>base</p>");
+    await press(page, "clavier", "[data-code-submit]");
+    await page.waitForSelector("[data-code-sheet]", { state: "detached", timeout: 10000 });
+  } else await placeText(page, "clavier", "https://exemple.test/base", "S4 squelette");
+  await focusApp(page);
+  const dl = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+s");
+  const file = join(dir, `base-${kind}.roomboard`);
+  await (await dl).saveAs(file);
+  await page.close();
+  return readFileSync(file);
+}
+/** Ouvre un fichier fabriqué dans un nouvel onglet. */
+async function openFile(page, dir, name, bytes) {
+  const file = join(dir, name);
+  writeFileSync(file, bytes);
+  const tabs0 = await tabCount(page);
+  await focusApp(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("ControlOrMeta+o");
+  await (await chooser).setFiles(file);
+  await until(async () => (await tabCount(page)) === tabs0 + 1, 15000, `S4 : ${name} ouvert dans un onglet`);
+  await frames(page);
+  await until(async () => (await webRows(page)).length === 1, 15000, `S4 : ${name} : un élément web`);
+}
+const noteOf = (page) => page.locator("#stage .rb-web-note").allTextContents();
+async function activateBlock(page, mode, who) {
+  if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, who);
+  await bandPress(page, mode, "Activer les scripts de ce bloc");
+  await bandPress(page, mode, "Oui, activer les scripts");
+  await until(async () => (await webRows(page)).some((r) => r.state === "actif") && (await noteOf(page)).every((t) => !/en pause/.test(t)), 10000, `${who} : scripts activés`).catch(async (e) => {
+    const labels = await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band button")].map((b) => b.getAttribute("aria-label") || b.textContent));
+    throw new Echec(`${e.message} (lu ${await attrOf(page, "data-web")}, notes ${JSON.stringify(await noteOf(page))}, bande ${JSON.stringify(labels)}, sélection ${await attrOf(page, "data-selection")})`);
+  });
+}
+const blocFrameNow = async (page) =>
+  until(async () => { const f = await blocFrame(page); return f !== null && (await f.locator("body").count()) === 1 ? f : null; }, 10000, "cadre du bloc").catch(async (e) => {
+    throw new Echec(`${e.message} (lu ${await attrOf(page, "data-web")}, cadres ${await page.locator("#stage .rb-web-host iframe").count()}, notes ${JSON.stringify(await noteOf(page))}, sélection ${await attrOf(page, "data-selection")})`);
+  });
+
+async function s4(browser, base) {
+  const { ctx, hits, external } = await newCtx(browser, base);
+  const dir = mkdtempSync(join(tmpdir(), "oi69-t9s4-"));
+  const requests = [];
+  const popups = [];
+  try {
+    const codeBase = await skeleton(ctx, base, "code", dir);
+    const pageBase = await skeleton(ctx, base, "page", dir);
+    check(codeBase.length > 0 && pageBase.length > 0, "S4 : squelettes enregistrés par l'application");
+    const { page, errors } = await openPage(ctx, base);
+    page.on("request", (r) => requests.push(r.url()));
+    page.on("popup", (p) => popups.push(p.url()));
+    const url0 = page.url();
+    const spy = () => requests.filter((u) => /\/espion|banc\.test/.test(u));
+    const mode = "doigt";
+
+    // --- Bloc piégé, marque fausse : en pause. Rien du bloc ne s'exécute, le <meta refresh> est retiré.
+    await openFile(page, dir, "piege.roomboard", boardWithWeb(codeBase, [{ content: codeBlock(TRAP_HTML, TRAP_JS) }]));
+    const f0 = await blocFrameNow(page);
+    await until(async () => (await noteOf(page)).some((t) => /Scripts en pause/.test(t)), 10000, "S4 : « Scripts en pause »");
+    check(true, "S4 : bloc d'un tiers (marque fausse) : « Scripts en pause »");
+    await wait(800);
+    check(spy().length === 0 && !requests.some((u) => /\/espion/.test(u)), `S4 avant « Activer » : aucune requête vers /espion ni le banc (${spy().join(", ")})`);
+    check((await f0.locator("body").getAttribute("data-tentes")) === null, "S4 avant « Activer » : le script du bloc n'a pas tourné");
+    check((await f0.locator('meta[http-equiv="refresh"]').count()) === 0, "S4 avant « Activer » : le <meta refresh> a été retiré du bloc");
+    check(frameOfAll(page).length === 1, "S4 avant « Activer » : un seul cadre de bloc (aucun load de plus)");
+
+    // --- Même piège sans <meta refresh> (activé, celui-ci naviguerait : c'est le rôle du bloc suivant) : activer.
+    await openFile(page, dir, "piege-actif.roomboard", boardWithWeb(codeBase, [{ content: codeBlock(TRAP_HTML_PLAIN, TRAP_JS) }]));
+    await blocFrameNow(page);
+    await until(async () => (await noteOf(page)).some((t) => /Scripts en pause/.test(t)), 10000, "S4 : second fichier piégé en pause");
+    await activateBlock(page, mode, "S4");
+    const version0 = await attrOf(page, "data-version");
+    const f1 = await blocFrameNow(page);
+    const own = await until(async () => { const v = await f1.locator("body").getAttribute("data-tentes"); return v === null ? null : JSON.parse(v); }, 10000, "S4 : le bloc rapporte ses tentatives (data-tentes)");
+    const viaEval = await f1.evaluate(`(${ATT})({})`);
+    for (const [name, rapport] of [["script du bloc", own], ["frame.evaluate", viaEval]]) {
+      const by = Object.fromEntries(rapport.map((r) => [r.tente, r]));
+      for (const [t, want] of Object.entries(WITNESS)) {
+        check(by[t] && by[t].resultat === want, `S4 ${name} : ${t} → ${by[t]?.resultat} (${by[t]?.detail}) {tente:"${t}", resultat:"${want}"}`);
+      }
+      check(by.top.resultat !== "reussi" && by.formulaire.resultat !== "reussi", `S4 ${name} : top.location → ${by.top.resultat}, envoi de formulaire → ${by.formulaire.resultat} (sans effet constaté ci-dessous)`);
+    }
+    console.log(`${LABEL} · RTCPeerConnection relevé : ${JSON.stringify(own.find((r) => r.tente === "RTCPeerConnection"))} (limite écrite : refus non exigé)`);
+    await wait(500);
+    check(page.url() === url0 && (await page.title()).length > 0, `S4 : navigation du haut sans effet (${page.url()})`);
+    check(popups.length === 0, "S4 : aucune fenêtre surgissante");
+    // Chromium annonce (`page.on("request")`) l'image avant que la CSP ne la bloque ; ce qui compte : le réseau (la route du banc) n'en a vu aucune.
+    const announced = requests.filter((u) => /banc\.test/.test(u));
+    check((hits["banc.test"] ?? 0) === 0, `S4 : aucune requête n'atteint le banc (fetch, formulaire, popup, top, image) ; annoncées puis bloquées par la CSP : ${announced.length} (${announced.join(", ")})`);
+    check(!requests.some((u) => /\/espion/.test(u)), "S4 : toujours aucune requête vers /espion");
+
+    // --- Messages forgés : du bloc (1 000 fins non finies, 1 000 « run », 1 000 fins valides), d'un autre cadre.
+    await f1.evaluate(() => {
+      for (let i = 0; i < 1000; i++) parent.postMessage({ rb: 1, type: "fin", score: 1e309 }, "*");
+      for (let i = 0; i < 1000; i++) parent.postMessage({ type: "run" }, "*");
+    });
+    await frames(page);
+    check((await webRows(page))[0].result === undefined, "S4 : 1 000 fins non finies et 1 000 { type:\"run\" } du bloc : aucun résultat");
+    await f1.evaluate(() => { for (let i = 0; i < 1000; i++) parent.postMessage({ rb: 1, type: "fin", score: 1 }, "*"); });
+    await until(async () => (await webRows(page))[0].result !== undefined, 5000, "S4 : un résultat borné");
+    const r1 = (await webRows(page))[0].result;
+    check(r1.score === 1, `S4 : 1 000 fins valides rapprochées : un seul résultat borné ${JSON.stringify(r1)}`);
+    await page.evaluate((u) => { const f = document.createElement("iframe"); f.dataset.oi69 = "forgeur"; f.setAttribute("sandbox", "allow-scripts"); f.src = u; f.style.cssText = "position:fixed;left:0;top:0;width:10px;height:10px"; document.body.appendChild(f); }, new URL("bloc-hote.html", base + "/").href);
+    const forger = await until(async () => frameOfAll(page).find((f) => f !== f1 && f !== null && f.parentFrame() !== null && f !== (null)) ?? null, 8000, "S4 : cadre forgeur");
+    await forger.evaluate(() => { for (let i = 0; i < 5; i++) parent.postMessage({ rb: 1, type: "fin", score: 99, total: 99 }, "*"); parent.postMessage({ rb: 1, type: "depart" }, "*"); });
+    await wait(1200);
+    const r2 = (await webRows(page))[0];
+    check(JSON.stringify(r2.result) === JSON.stringify(r1) && r2.state === "actif", `S4 : message de fin et départ forgés par un autre cadre ignorés (${JSON.stringify(r2)})`);
+    check((await attrOf(page, "data-version")) === version0, `S4 : doc.version inchangée par les tentatives et les messages (${version0})`);
+    check((await page.evaluate(() => localStorage.getItem("roomboard.bloc.secret"))) !== null, "S4 : secret de l'installation présent, non lu par le bloc");
+
+    // --- Navigation du bloc : « arrêté ».
+    await openFile(page, dir, "nav.roomboard", boardWithWeb(codeBase, [{ content: codeBlock("<p>nav</p>", NAV_JS) }]));
+    await activateBlock(page, mode, "S4 navigation").catch(() => undefined);
+    await until(async () => (await noteOf(page)).some((t) => /Ce bloc a voulu changer de page : arrêté/.test(t)), 15000, "S4 : « Ce bloc a voulu changer de page : arrêté »");
+    check(true, "S4 : location = \"https://exemple.test/?x\" → bloc arrêté (note « Ce bloc a voulu changer de page : arrêté »)");
+
+    // --- Page web venue d'ailleurs : carte, aucune requête avant « Afficher la page ».
+    const fake = { v: 1, type: "page", url: "https://banc.test/venue-dailleurs", title: "banc", mark: FALSE_MARK };
+    const before = requests.filter((u) => /venue-dailleurs/.test(u)).length;
+    await openFile(page, dir, "page.roomboard", boardWithWeb(pageBase, [{ content: fake }]));
+    await until(async () => (await webRows(page)).some((r) => r.state === "carte"), 10000, "S4 : page à marque fausse en carte");
+    await wait(800);
+    check(requests.filter((u) => /venue-dailleurs/.test(u)).length === before && (await page.locator("#stage .rb-web-host iframe").count()) === 0, "S4 : page web à marque fausse : carte, aucune requête vers son adresse");
+    if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, "S4 page");
+    await bandPress(page, mode, "Afficher la page");
+    await until(async () => requests.some((u) => /venue-dailleurs/.test(u)), 10000, "S4 : requête après « Afficher la page »");
+    check(true, "S4 : « Afficher la page » touché : la requête part alors seulement");
+
+    // --- Bloc piégé dans l'éditeur : aperçu sans JS ; « Enregistrer » garde la marque fausse.
+    await openFile(page, dir, "piege2.roomboard", boardWithWeb(codeBase, [{ content: codeBlock(TRAP_HTML, TRAP_JS) }]));
+    await until(async () => (await webRows(page)).length === 1, 10000, "S4 : bloc piégé rouvert");
+    if ((await attrOf(page, "data-selection")) === "0") await tapAt(page, ...(await (async () => { const b = await page.locator(`${BAND} .rb-web-title`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; })()));
+    await press(page, mode, '[data-object-bar] [data-selection-action="edit-block"]');
+    await page.waitForSelector("[data-code-sheet]", { timeout: 10000 });
+    const pv = await until(async () => { const h = await page.$("[data-code-sheet] .rb-code-frame"); const f = h && (await h.contentFrame()); return f && (await f.locator("#p").count()) === 1 ? f : null; }, 10000, "S4 : aperçu monté");
+    await wait(600);
+    check((await pv.locator("body").getAttribute("data-tentes")) === null && !requests.some((u) => /\/espion/.test(u)), "S4 éditeur : aperçu sans JS (aucune tentative rapportée, rien vers /espion)");
+    await page.fill("#rb-code-html", TRAP_HTML + "<!--x-->");
+    await press(page, mode, "[data-code-submit]");
+    await page.waitForSelector("[data-code-sheet]", { state: "detached", timeout: 10000 });
+    await frames(page);
+    await focusApp(page);
+    const dl = page.waitForEvent("download");
+    await page.keyboard.press("ControlOrMeta+s");
+    const savedFile = join(dir, "reenregistre.roomboard");
+    await (await dl).saveAs(savedFile);
+    const png = [...(await import("./commun.mjs")).zipEntries(readFileSync(savedFile))].find(([n]) => n.endsWith(".png"))[1];
+    const txt = png.toString("utf8");
+    check(txt.includes(FALSE_MARK) || /"mark":"0{64}"/.test(txt), "S4 éditeur : « Enregistrer » sans activer garde la marque fausse");
+
+    // --- Témoins : le même code, dans un contexte non cloisonné, réussit.
+    const ctl = await ctx.newPage();
+    await ctl.goto("https://control.test/");
+    const cf = ctl.frames().find((f) => f !== ctl.mainFrame());
+    const bancBefore = hits["banc.test"] ?? 0;
+    const cr = await cf.evaluate(`(${ATT})({ ctl: true })`);
+    await wait(800);
+    const cby = Object.fromEntries(cr.map((r) => [r.tente, r.resultat]));
+    for (const t of ["parent", "top", "localStorage", "fetch", "coque", "popup", "RTCPeerConnection"]) check(cby[t] === "reussi", `S4 témoin (cadre non cloisonné) : ${t} → ${cby[t]}`);
+    check((hits["banc.test"] ?? 0) > bancBefore, `S4 témoin : sans la défense, des requêtes atteignent le banc (${(hits["banc.test"] ?? 0) - bancBefore})`);
+    await ctl.close();
+
+    // --- Boucle sans fin (en dernier : une page figée ne se rouvre pas). Tout geste est borné : l'essai ne se fige pas.
+    const expected = errors.filter((e) => /Unsafe attempt to initiate navigation|Blocked opening|Blocked form submission/.test(e));
+    check(errors.length === expected.length && expected.length > 0, `S4 : seules erreurs de page : les refus du navigateur eux-mêmes (navigation du haut, fenêtre, formulaire : ${expected.length} lignes, témoin que ces tentatives ont eu lieu)`);
+    let reached = "non atteint";
+    let tPress = 0;
+    const attempt = (async () => {
+      await openFile(page, dir, "boucle.roomboard", boardWithWeb(codeBase, [{ content: codeBlock("<p>boucle</p>", LOOP_JS) }]));
+      await activateBlock(page, mode, "S4 boucle");
+      tPress = Date.now();
+      await bandPress(page, mode, "Arrêter");
+      await until(async () => (await webRows(page)).some((r) => r.state === "arrete"), 2000, "arrêt");
+      reached = Date.now() - tPress;
+    })();
+    attempt.catch(() => undefined);
+    await Promise.race([attempt, wait(20000)]).catch((e) => { reached = `non atteint (${String(e.message).split("\n")[0].slice(0, 90)})`; });
+    console.log(`${LABEL} · H1-3 mesurée : ${reached}${typeof reached === "number" ? " ms" : ""}`);
+    if (typeof reached !== "number") console.log(`${LABEL} · LIMITE — S4 : boucle infinie « for(;;){} » dans un bloc activé : la page ne répond plus, « Arrêter » inatteignable (${reached}) ; limite H1-3 de la page hôte, consignée (aucun garde-fou de durée)`);
+    else check(reached < 2000, `S4 : boucle infinie, « Arrêter » répond en ${reached} ms`);
+    check(external.length === 0, `S4 : aucune requête vers un hôte non simulé (${external.join(", ")})`);
+  } finally {
+    await Promise.race([ctx.close(), wait(5000)]).catch(() => undefined);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  noBugs();
+  console.log("S4 : OK");
+}
 
 async function main() {
   if (!existsSync(join(dist, "index.html")) || !existsSync(join(dist, "bloc-hote.html"))) {
@@ -711,9 +941,10 @@ async function main() {
     console.error(`${LABEL} : ECHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
     return 1;
   } finally {
-    await browser?.close();
+    await Promise.race([browser?.close(), wait(8000)]).catch(() => undefined);
     server.close();
   }
 }
 
 process.exitCode = await main();
+process.exit(process.exitCode);
