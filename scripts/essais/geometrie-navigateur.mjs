@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } f
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, clickItem, dropFile, frames, item, loadPlaywright, serve, sha256 } from "./commun.mjs";
+import { DIST, Echec, MARGE_MIN_PRINCIPAL, ROOT, clickItem, dropFile, frames, item, loadPlaywright, serve, sha256 } from "./commun.mjs";
 import { BIN, attr, newPage, saved, tapAt, waitAttr } from "./gestes.mjs";
 import { pixelsOf } from "./nettete.mjs";
 import { readLibs, readPdf } from "./fabriques/pdf.mjs";
@@ -816,7 +816,7 @@ try {
       const sizes = wasm.map((f) => statSync(join(dist ?? DIST, "assets", String(f))).size);
       const main = sizes.find((_, k) => String(wasm[k]).includes("roomboard_wasm_bg"));
       lire("wasm-principal", main);
-      check(main !== undefined && main <= 1572864 - 46101, `module principal sous le plafond moins la marge (${main} octets)`);
+      check(main !== undefined && main <= 1572864 - MARGE_MIN_PRINCIPAL, `module principal à 32 Ko au moins sous 1,5 Mo, alerte partagée de commun.mjs (${main} octets)`);
       const banned = JSON.parse(readFileSync(join(ROOT, "apps", "web", "vocabulaire-interdit.json"), "utf8"));
       const all = words.join(" ");
       for (const b of banned) check(!new RegExp(`(?<![\\p{L}])(?:${b.forme})(?![\\p{L}])`, "iu").test(all), `GC4 : le mot « ${b.mot} » n'est pas à l'écran (boîte, panneau, barre, menu, Aide)`);
