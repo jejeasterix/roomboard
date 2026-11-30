@@ -16,13 +16,21 @@ export interface EtatLecture {
 
 export type Lire = (image: SourceLue["image"], langue: CodeLangue, o: { onProgress: (p: number) => void; signal: AbortSignal }) => Promise<LigneLue[]>;
 
+/** L'onglet visé, capturé au lancement de la lecture : changer d'onglet pendant la lecture ne change pas où elle pose. */
+export interface CibleLecture {
+  readonly engine: Pick<Engine, "runAll" | "select">;
+  readonly couleur: () => string;
+  /** Faux quand l'onglet a été fermé : la lecture est abandonnée sans rien poser. */
+  readonly vivant: () => boolean;
+  /** L'image `id` de cet onglet prête à lire ; null si introuvable. */
+  readonly charger: (id: string) => Promise<SourceLue | null>;
+}
+
 export interface DepsReconnaissance {
   readonly lire: Lire;
   readonly langue: () => CodeLangue;
-  readonly couleur: () => string;
-  readonly engine: Pick<Engine, "runAll" | "select">;
-  /** L'image `id` prête à lire ; null si introuvable. */
-  readonly charger: (id: string) => Promise<SourceLue | null>;
+  /** Appelée une fois, au lancement de chaque lecture. */
+  readonly cible: () => CibleLecture;
   readonly say: (texte: string) => void;
 }
 
@@ -47,42 +55,48 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
     for (const cb of [...ecouteurs]) cb();
   };
 
-  async function executer(obtenir: (signal: AbortSignal) => Promise<readonly SourceLue[] | null>): Promise<void> {
+  async function executer(obtenir: (signal: AbortSignal, cible: CibleLecture) => Promise<readonly SourceLue[] | null>): Promise<void> {
     if (courant !== null) return;
+    const cible = deps.cible();
     const ctl = new AbortController();
     courant = ctl;
     set({ enCours: true, pourcent: 0 });
+    let sources: readonly SourceLue[] | null = null;
     try {
-      const sources = await obtenir(ctl.signal);
+      sources = await obtenir(ctl.signal, cible);
       if (sources === null) throw new Error("image introuvable");
-      const couleur = deps.couleur();
+      const lues = sources;
+      const couleur = cible.couleur();
       const commandes: CommandeTexte[] = [];
-      for (const [i, s] of sources.entries()) {
+      for (const [i, s] of lues.entries()) {
         const lignes = await deps.lire(s.image, deps.langue(), {
           signal: ctl.signal,
-          onProgress: (p) => set({ enCours: true, pourcent: Math.round((100 * (i + Math.min(1, Math.max(0, p)))) / sources.length) }),
+          onProgress: (p) => set({ enCours: true, pourcent: Math.round((100 * (i + Math.min(1, Math.max(0, p)))) / lues.length) }),
         });
         if (ctl.signal.aborted) return;
         commandes.push(...lignesVersCommandes(lignes, { ...s, couleur }));
       }
-      if (ctl.signal.aborted) return;
+      if (ctl.signal.aborted || !cible.vivant()) return;
       if (commandes.length === 0) {
         deps.say(AUCUN_TEXTE);
         return;
       }
-      const change = deps.engine.runAll(commandes);
-      if (change !== null) deps.engine.select(change.ids);
+      const change = cible.engine.runAll(commandes);
+      if (change === null) deps.say(ECHEC_LECTURE);
+      else cible.engine.select(change.ids);
     } catch (e) {
       if (!ctl.signal.aborted && !estAnnulation(e)) deps.say(ECHEC_LECTURE);
     } finally {
+      // Les sources appartiennent à la lecture : bitmaps fermées, quelle que soit l'issue.
+      for (const s of sources ?? []) (s.image as { close?: () => void }).close?.();
       courant = null;
       set({ enCours: false, pourcent: 0 });
     }
   }
 
   return {
-    reconnaitreImage: (id) => executer(async () => {
-      const s = await deps.charger(id);
+    reconnaitreImage: (id) => executer(async (_signal, cible) => {
+      const s = await cible.charger(id);
       return s === null ? null : [s];
     }),
     reconnaitreSources: (sources) => executer(async () => (typeof sources === "function" ? sources() : sources)),

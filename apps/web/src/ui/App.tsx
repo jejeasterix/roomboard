@@ -746,9 +746,16 @@ export function App(props: AppProps): JSX.Element {
   const reco = createReconnaissance({
     lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),
     langue: () => optionSettings.textLanguage(),
-    couleur: () => ws.active().board.engine.textStyle().color,
-    engine: { runAll: (c) => ws.active().board.engine.runAll(c), select: (ids) => ws.active().board.engine.select(ids) },
-    charger: (id) => chargerElement(ws.active(), id),
+    // L'onglet est pris au lancement : changer ou fermer l'onglet pendant la lecture ne déplace pas la pose.
+    cible: () => {
+      const tab = ws.active();
+      return {
+        engine: tab.board.engine,
+        couleur: () => tab.board.engine.textStyle().color,
+        vivant: () => ws.tabs.list().some((t) => t.session === tab),
+        charger: (id) => chargerElement(tab, id),
+      };
+    },
     say: (text) => showNotice(text),
   });
   const [lecture, setLecture] = createSignal(reco.etat());
