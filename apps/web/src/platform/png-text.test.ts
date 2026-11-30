@@ -39,7 +39,7 @@ describe("png-text", () => {
     const b = withPngText(await png(), "k", "texte");
     const p = 8 + 25; // après IHDR (12 + 13)
     const len = new DataView(b.buffer, b.byteOffset).getUint32(p);
-    b[p + 8 + len - 1] ^= 1;
+    b[p + 8 + len - 1] = b[p + 8 + len - 1]! ^ 1;
     expect(readPngText(b, "k")).toBeNull();
   });
   it("longueur qui dépasse le fichier → null", async () => {
