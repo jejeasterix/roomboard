@@ -178,6 +178,9 @@ export function Island(props: IslandProps): JSX.Element {
   /** OI61 D11, D12 bis, D16 : hauteur montrée, `max-inline-size` appliquée : une barre bridée sous sa largeur naturelle
    *  passe sur plusieurs rangées, plus haute que sa hauteur naturelle (lue sur une rangée). */
   const [shownH, setShownH] = createSignal(0);
+  /** OI60 × OI61 (S5) : débord de la poignée de largeur (`.rb-side-grip`) hors de l'îlot latéral, px ; compté dans le
+   *  rectangle posé (`onPlaced`) : le panneau d'options et l'îlot latéral voisin se posent après elle, jamais dessus. */
+  const [spill, setSpill] = createSignal(0);
   const compactable = props.movable && isCentered(props.anchor);
   /** OI61 DA-1 : îlot de coin (ni centré ni latéral) : posé par son groupe tant qu'il n'est ni déplacé ni glissé. */
   const cornerAnchor = !isCentered(props.anchor) && !isSide(props.anchor);
@@ -254,7 +257,10 @@ export function Island(props: IslandProps): JSX.Element {
    *  jamais de ce qu'on lui laisse (sinon la voie et la largeur se répondent). */
   const measure = (): void => {
     if (el === undefined) return;
-    const seen = Math.ceil(el.getBoundingClientRect().height);
+    const me = el.getBoundingClientRect();
+    const seen = Math.ceil(me.height);
+    const handle = el.querySelector(".rb-side-grip")?.getBoundingClientRect();
+    setSpill(handle === undefined || handle.width <= 0 ? 0 : Math.ceil(Math.max(0, handle.right - me.right, me.left - handle.left)));
     const prev = el.style.getPropertyValue("max-inline-size");
     const was = el.getAttribute("data-compact");
     el.style.setProperty("max-inline-size", "none");
@@ -358,7 +364,7 @@ export function Island(props: IslandProps): JSX.Element {
     const p = pos();
     if (p === null) return;
     queueMicrotask(placeContext);
-    props.onPlaced?.({ x: p.x, y: p.y, w: Math.min(size().w, p.maxWidth), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}) });
+    props.onPlaced?.({ x: p.x, y: p.y, w: Math.min(size().w, p.maxWidth) + spill(), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}) });
   });
 
   /** Position affichée, px de la case ; îlot de coin dans son groupe : origine du groupe plus son décalage dans le
