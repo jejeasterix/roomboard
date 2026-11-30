@@ -1,6 +1,6 @@
 import { createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
 import { NO_ISLAND, type DeviceSettings, type IslandState } from "../device-settings";
-import { nudge, orientAfterDrop, snapIsland, type Box, type Orient, type Point, type SnapEdges } from "./island-place";
+import { nudge, orientAfterDrop, snapIsland, stickTo, type Box, type Orient, type Point, type SnapEdges } from "./island-place";
 import { startPointerGesture } from "./pointer-gesture";
 
 /**
@@ -31,6 +31,8 @@ export interface IslandMotionOptions {
   readonly reorients?: boolean;
   /** Entrée ou Échap au clavier : fin du déplacement, focus rendu à la scène. */
   readonly onDone?: () => void;
+  /** D10 × D12 : relit la taille de l'îlot tout de suite (orientation changée au lâcher) ; absent : `size` suit déjà. */
+  readonly remeasure?: () => void;
 }
 
 export interface IslandMotion {
@@ -106,11 +108,18 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
         setDrag(null);
         stopDrag = null;
         if (u === null || !dragged || d === null) return;
+        let p = d;
         if (o.reorients === true) {
           const next = orientAfterDrop(orient(), edges);
-          if (next !== orient()) setOwnOrient(next);
+          if (next !== orient()) {
+            setOwnOrient(next);
+            // D10 × D12 : la place aimantée l'a été avec la taille d'avant la bascule ; nouvelle taille relue, la place est
+            // re-aimantée au bord qui a causé la bascule, puis rebornée à la case.
+            o.remeasure?.();
+            p = o.place(stickTo(d, edges, o.size(), o.area()));
+          }
         }
-        commit(d);
+        commit(p);
       },
     });
   };

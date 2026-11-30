@@ -102,6 +102,13 @@ export function snapIsland(p: Point, size: Box, area: Box, reach: number = SNAP_
   return { at: { x: x.v, y: y.v }, edges: { x: x.edge, y: y.edge } };
 }
 
+/** OI61 D10 × D12 : une bascule change la taille ; chaque axe aimanté au lâcher (`edges`) est reposé sur la ligne de
+ *  marge avec la nouvelle taille (`size`), l'autre axe garde sa valeur. */
+export function stickTo(p: Point, edges: SnapEdges, size: Box, area: Box): Point {
+  const axis = (v: number, e: SnapEdges["x"], len: number, total: number): number => (e === "start" ? EDGE : e === "end" ? total - EDGE - len : v);
+  return { x: axis(p.x, edges.x, size.w, area.w), y: axis(p.y, edges.y, size.h, area.h) };
+}
+
 /** OI61 D12 : bord gauche ou droit seul → vertical ; haut ou bas seul → horizontal ; coin ou libre → inchangé. */
 export function orientAfterDrop(cur: Orient, edges: SnapEdges): Orient {
   if (edges.x !== null && edges.y === null) return "v";

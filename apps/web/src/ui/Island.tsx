@@ -178,6 +178,7 @@ export function Island(props: IslandProps): JSX.Element {
     size: () => size(),
     locked: () => !props.movable || sheetLane_() !== null,
     reorients,
+    remeasure: () => measure(),
     onDone: () => {
       if (props.onDone !== undefined) props.onDone();
       else el?.querySelector<HTMLElement>("[data-island-grip]")?.blur();
