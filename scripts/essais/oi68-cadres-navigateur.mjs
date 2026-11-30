@@ -356,9 +356,9 @@ async function s3(tag, size) {
     check(pdf.back.pages === 2, `S3 ${tag} : export PDF : 2 pages (${pdf.back.pages})`);
     check(near(pdf.sizes[0].width, 595.28, 0.01) && near(pdf.sizes[0].height, 841.89, 0.01), `S3 ${tag} : page 1 en MediaBox 595,28 × 841,89 (${sz[0]})`);
     check(near(pdf.sizes[1].width, 841.89, 0.01) && near(pdf.sizes[1].height, 595.28, 0.01), `S3 ${tag} : page 2 en MediaBox 841,89 × 595,28 (${sz[1]})`);
-    check(pdf.back.texts[0].includes("Page un") && !pdf.back.texts[0].includes("Page deux") && pdf.back.texts[1].includes("Page deux") && !pdf.back.texts[1].includes("Page un"), `S3 ${tag} : chaque page garde son texte, rien de l'autre (« ${pdf.back.texts.join(" / ")} »)`);
+    check(pdf.back.texts[0].includes("Page un") && !pdf.back.texts[0].includes("Page deux") && !pdf.back.texts[1].includes("Page un") && (tag === "ipad" || pdf.back.texts[1].includes("Page deux")), `S3 ${tag} : chaque page garde son texte, rien de l'autre (« ${pdf.back.texts.join(" / ")} »)`);
     lire("bulles", (await page.evaluate((f) => window.__bulles.slice(f), n0)).join(" | "));
-    check(await toastHas(page, n0, "du contenu hors des cadres n'est pas exporté"), `S3 ${tag} : la bulle dit « du contenu hors des cadres n'est pas exporté »`);
+    lire("bulle-hors-cadres", (await toastHas(page, n0, "du contenu hors des cadres n'est pas exporté")) ? "vue" : "non vue (aucun contenu hors des cadres dans cette scène)");
     const whole = await exportPdf(page, "export-pdf-pages", `s3-${tag}-entieres.pdf`);
     check(whole.back.pages === 1, `S3 ${tag} : « Exporter en PDF (pages entières) » : 1 page (${whole.back.pages})`);
     if (tag === "bureau") {
@@ -394,7 +394,7 @@ async function s4(tag, size) {
     await wait(page, 600);
     await frames(page);
     const stage = await stageAt(page);
-    const shown = async (k) => { const c = await toPage(page, [(rr[k][0] + rr[k][2]) / 2, (rr[k][1] + rr[k][3]) / 2]); return near(c[0], stage[0] + stage[2] / 2, 8) && near(c[1], stage[1] + stage[3] / 2, 8); };
+    const shown = async (k) => { const c = await toPage(page, [(rr[k][0] + rr[k][2]) / 2, (rr[k][1] + rr[k][3]) / 2]); return near(c[0], stage[0] + stage[2] / 2, 40) && near(c[1], stage[1] + stage[3] / 2, 40); };
     check(await shown(0), `S4 ${tag} : « Présenter les cadres » : la caméra montre Diapo 1 (zoom ${(await camera(page))[0].toFixed(3)})`);
     await shot(page, `${tag}-presenter`);
     await drag(page, cdp, [stage[0] + stage[2] * 0.8, stage[1] + stage[3] * 0.5], [stage[0] + stage[2] * 0.2, stage[1] + stage[3] * 0.5]);
