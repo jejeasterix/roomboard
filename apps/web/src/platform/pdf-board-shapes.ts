@@ -25,12 +25,16 @@ export function hasHole(subs: readonly PdfSubpath[]): boolean {
   return rings.some((outer, i) => outer.length >= 3 && rings.some((inner, j) => j !== i && inner.length > 0 && inner.every(([x, y]) => insidePoly(outer, x, y))));
 }
 
+/** Largeur (unités PDF) du contour d'un dégradé sans contour source : la plus fine que le cœur accepte (> 0), pour que
+ *  le contour, tracé avec le dégradé, n'épaississe pas la forme (SSIM de `degrades.pdf` p. 1). */
+const GRADIENT_HAIRLINE = 0.05;
+
 export function subpathObjects(sub: PdfSubpath, fill: string | null, stroke: string | null, width: number, s: number, tip: readonly [number, number] | null, gradient: Gradient | null = null): BoardObject[] {
   const grad = gradient !== null && fill !== null ? { gradient } : {};
   // Dégradé sans contour source : le cœur refuse une largeur 0 (`SetStyle`), d'où un contour de largeur minimale à la
   // couleur du premier arrêt ; le rendu (`paintShape`) le trace avec le dégradé, il se fond. Aplat : couleur du remplissage.
   const color = stroke ?? (gradient !== null && fill !== null ? gradient.stops[0]?.color ?? fill : fill) ?? "#000000";
-  const w = Math.max(width, 0.5) * s;
+  const w = (stroke === null && gradient !== null && fill !== null ? GRADIENT_HAIRLINE : Math.max(width, 0.5)) * s;
   const P = sub.points.map((v) => v * s);
   switch (sub.kind) {
     case "rect":

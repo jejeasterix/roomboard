@@ -11,10 +11,10 @@ const POLY: PdfSubpath = { kind: "poly", points: [100, 100, 300, 100, 200, 200],
 const MID = colorAt(GRAD, 0.5);
 
 describe("OH68 : liseré d'une forme à dégradé (repli : le cœur refuse une largeur 0 au SetStyle)", () => {
-  it("dégradé sans contour source : contour de largeur minimale à la couleur du premier arrêt, pas la couleur médiane", () => {
+  it("dégradé sans contour source : contour de largeur quasi nulle (0,05, ne grossit pas la forme) à la couleur du premier arrêt, pas la couleur médiane", () => {
     for (const sub of [RECT, POLY]) {
       const [o] = subpathObjects(sub, MID, null, 0, S, null, GRAD);
-      expect(o).toMatchObject({ color: "#ff0000", width: 0.5 * S, gradient: GRAD });
+      expect(o).toMatchObject({ color: "#ff0000", width: 0.05 * S, gradient: GRAD });
     }
   });
   it("dégradé avec contour source : le contour est gardé", () => {
