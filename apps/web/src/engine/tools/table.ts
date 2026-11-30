@@ -15,7 +15,7 @@ import { sameSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { applyMatrix, composeMatrix, invertMatrix, translateMatrix } from "../../core/shapes";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
-import { inEditable, type KeyLike } from "../input/keys";
+import { inControl, inEditable, type KeyLike } from "../input/keys";
 import { screenToWorld, worldToScreen } from "../camera";
 import { EMPTY_OVERLAY, type OverlayGrip } from "../render/overlay";
 import {
@@ -965,7 +965,8 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
     },
     key(e: KeyLike) {
       if (opened !== null || active === null) return false;
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented === true || inEditable(e.target)) return false;
+      // Un contrôle du panneau garde ses touches (Espace presse le bouton, flèches règlent le curseur).
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented === true || inEditable(e.target) || inControl(e.target)) return false;
       const at = locate(active);
       if (at === null) return false;
       const move = Object.hasOwn(ARROW_MOVES, e.key) ? ARROW_MOVES[e.key]! : null;
@@ -979,6 +980,8 @@ export function createTableTool(ctx: ToolContext, editor: TextEditorHost, picker
       const r = at.table.rows[at.cell.row];
       const c = at.table.cols[at.cell.col];
       if (r === undefined || c === undefined || cellContent(at.table, r.id, c.id).shade === null) return false;
+      // T21 : Espace tenu, touche prise sans effet ; sinon la case basculerait à chaque répétition (comme le Pot).
+      if (e.repeat === true) return true;
       api.act("shade-open-toggle");
       return true;
     },

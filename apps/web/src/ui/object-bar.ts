@@ -29,8 +29,8 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("hide-cells", "Tout cacher", "eye-off", null),
   a("show-cells", "Tout montrer", "eye", null),
   // OH48 (#32) : blocs de base dix ; le libellé de « Faire » suit la sélection (`LOOK`).
-  a("break-blocks", "Casser", "ungroup", null),
-  a("group-blocks", "Faire une dizaine", "group", null),
+  a("break-blocks", "Casser", "scissors", null),
+  a("group-blocks", "Faire une dizaine", "merge", null),
   // OH47 (#2) : Angles (pressé quand montrés), Centre de rotation (pressé pendant le mode centre), Garder la figure de départ
   // (interrupteur, montré avec un centre) ; « Retirer le centre » dans « … ».
   a("angles", "Angles", "protractor", null),

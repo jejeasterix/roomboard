@@ -268,8 +268,9 @@ function pointWrite(env: MathsEnv, x: number, y: number): MathsWrite {
 interface Bond { readonly line: NumberLineRead; readonly xa: number; readonly xb: number }
 /** #23 : départ dans la bande d'une droite (graduation la plus proche, grande ou petite), arrivée ramenée à la graduation
  *  la plus proche de la même droite ; null : départ hors d'une droite, ou même graduation. */
-function bondOf(env: MathsEnv, from: Pt, to: Pt): Bond | null {
-  const line = readNumberLines(env).find((l) => nearLine(l, from)) ?? null;
+function bondOf(env: MathsEnv, from: Pt, to: Pt, held?: unknown): Bond | null {
+  const lines = (held as readonly NumberLineRead[] | undefined) ?? readNumberLines(env);
+  const line = lines.find((l) => nearLine(l, from)) ?? null;
   if (line === null) return null;
   const ticks = ticksOf(line);
   const xa = nearest(ticks, from[0]);
@@ -323,12 +324,14 @@ export const NUMBER_LINE: MathsKind = {
     const x = l?.majors[i];
     return l === null || x === undefined ? null : pointWrite(env, x, l.y);
   },
-  bond: (env, from, to) => {
-    const b = bondOf(env, from, to);
+  // Les droites de la page sont lues une fois, au pointeur posé ; le glisser ne les relit pas à chaque mouvement.
+  hold: (env) => readNumberLines(env),
+  bond: (env, from, to, held) => {
+    const b = bondOf(env, from, to, held);
     return b === null ? null : bondWrite(env, b);
   },
-  preview: (env, from, to): ShapePreview | null => {
-    const b = bondOf(env, from, to);
+  preview: (env, from, to, held): ShapePreview | null => {
+    const b = bondOf(env, from, to, held);
     if (b === null) return null;
     const g = bondShape(b);
     return { shape: "arrow", x0: b.xa, y0: g.y, x1: b.xb, y1: g.y, style: BOND_STYLE, fill: null, points: [g.mid[0], g.mid[1]], look: { roundness: "round" } };

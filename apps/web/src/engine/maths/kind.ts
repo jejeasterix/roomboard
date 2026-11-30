@@ -69,8 +69,10 @@ export interface MathsKind {
   find?(env: MathsEnv): readonly (readonly string[])[];
   stops?(env: MathsEnv, target: readonly string[]): readonly Stop[];
   act?(env: MathsEnv, target: readonly string[], i: number): MathsWrite | null;
-  bond?(env: MathsEnv, from: Pt, to: Pt): MathsWrite | null;
-  preview?(env: MathsEnv, from: Pt, to: Pt): ShapePreview | null;
+  /** Lecture faite une fois au début d'un glisser (pointeur posé), rendue à `bond` et `preview` à chaque mouvement. */
+  hold?(env: MathsEnv): unknown;
+  bond?(env: MathsEnv, from: Pt, to: Pt, held?: unknown): MathsWrite | null;
+  preview?(env: MathsEnv, from: Pt, to: Pt, held?: unknown): ShapePreview | null;
 }
 
 /** Couleur du contenu (`OPEN_COLOR` de `ui/open-color.ts`, recopiée : le moteur n'importe pas l'interface). */

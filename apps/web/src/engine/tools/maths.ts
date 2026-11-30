@@ -40,6 +40,8 @@ interface Contact {
   readonly sy0: number;
   readonly page: string;
   readonly from: Pt;
+  /** Lecture de la page faite au pointeur posé (`hold`), réutilisée pendant tout le glisser. */
+  readonly held: unknown;
   at: Pt;
   moved: number;
 }
@@ -185,7 +187,7 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
       const s = samples[0];
       if (!s || contact !== null) return;
       const p = screenToWorld(ctx.camera(), s.x, s.y);
-      contact = { pointerId, touch: ctx.pointerType?.() === "touch", sx0: s.x, sy0: s.y, page: ctx.page(), from: p, at: p, moved: 0 };
+      contact = { pointerId, touch: ctx.pointerType?.() === "touch", sx0: s.x, sy0: s.y, page: ctx.page(), from: p, held: kind()?.hold?.(env()), at: p, moved: 0 };
       hide(); // patron D30 : le curseur disparaît au premier geste de pointeur
       changed();
     },
@@ -196,7 +198,7 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
       const s = samples[samples.length - 1]!;
       c.at = screenToWorld(ctx.camera(), s.x, s.y);
       const k = kind();
-      preview = k?.preview !== undefined && c.moved >= slop(c) ? k.preview(env(), c.from, c.at) : null;
+      preview = k?.preview !== undefined && c.moved >= slop(c) ? k.preview(env(), c.from, c.at, c.held) : null;
       changed();
     },
     frame() {},
@@ -214,7 +216,7 @@ export function createMathsTool(ctx: ToolContext, kindOf: () => MathsToolId, opt
             if (ids !== null && k.selectAfterTap) ctx.selectPosed?.(ids);
           } else if (hit !== "ignore") write(hit, c.page);
         } else if (k.bond !== undefined) {
-          const w = k.bond(env(), c.from, c.at);
+          const w = k.bond(env(), c.from, c.at, c.held);
           if (w !== null) write(w, c.page);
         }
       }
