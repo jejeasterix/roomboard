@@ -401,6 +401,7 @@ Taille lue sur `apps/web/src/wasm/roomboard_wasm_bg.wasm` après `wasm-opt -Oz` 
 | Principal | 1 481 302 | 1 507 954 | +26 652 | 1 572 864 | 64 910 |
 
 Aucun plafond ne bouge ; la marge du module principal (64 910 o) dépasse les 40 960 o exigés. L'écart cumule T1 et T5 (le relevé isolé avant T5 n'a pas été fait). Module formats : non touché.
+
 ## OH15 (le hasard : listes de noms, 2026-11-29)
 
 Taille lue par `~/.cache/tmp/oh15-wasm.sh` (VM), sorties `-Oz`, plafonds de `scripts/verifier.sh`.
