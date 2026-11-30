@@ -988,11 +988,11 @@ fn pattern_ref(s: &Style) -> Option<&str> {
 }
 
 /// OI9 : motifs d'une page SMART, par `id`.
-fn patterns_of<'a>(n: &'a Node, out: &mut Vec<(&'a str, &'a Node)>) {
+fn patterns_of<'a>(n: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
     for k in n.nodes() {
         if k.name == "pattern" {
             if let Some(id) = k.attr("id") {
-                out.push((id, k));
+                out.entry(id).or_insert(k);
             }
         } else {
             patterns_of(k, out);
@@ -1267,8 +1267,9 @@ struct State<'a> {
     backdrop: Option<String>,
     /// OH13 (#13) : rideau de la page en cours.
     curtain: Option<[Option<f32>; 4]>,
-    /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`), le premier d'un `id` gagne.
-    patterns: Vec<(&'a str, &'a Node)>,
+    /// OI9 : motifs (`pattern id`) de la page en cours (`.notebook`), le premier d'un `id` gagne ; un motif lu est
+    /// retiré : lu une fois par page au plus (coût linéaire, même cité par mille `rect`).
+    patterns: HashMap<&'a str, &'a Node>,
     /// OI9 : lecture d'un motif en cours (un motif cité depuis un motif n'est pas lu : avis).
     in_pattern: bool,
 }
@@ -1542,14 +1543,9 @@ impl<'a> State<'a> {
 
     /// OI9 : fond réel d'une page SMART : `rect` rempli par `url(#motif)`. Le contenu du motif se lit comme le calque
     /// de fond, dans le repère du `rect` (`patternUnits="userSpaceOnUse"`) : une image qui couvre la page devient le
-    /// fond image, le reste des objets à leur place. Motif absent, vide ou cité depuis un motif : avis, fond vide.
+    /// fond image, le reste des objets à leur place. Motif absent, vide, déjà lu ou cité depuis un motif : avis, fond vide.
     fn pattern(&mut self, c: &Ctx, out: &mut Out, bg: &mut Option<Rgb>) -> Result<(), BoardError> {
-        let id = pattern_ref(&c.style);
-        let found = self
-            .patterns
-            .iter()
-            .find(|(k, _)| Some(*k) == id)
-            .map(|&(_, p)| p);
+        let found = pattern_ref(&c.style).and_then(|id| self.patterns.remove(id));
         let Some(p) = found.filter(|_| !self.in_pattern) else {
             self.notes.add(c.no, Sort::Pattern);
             return Ok(());
@@ -2227,7 +2223,7 @@ pub fn read_svg(xml: &[u8], dialect: Dialect, first_page: u32) -> Result<BoardLi
             objects: 0,
             backdrop: None,
             curtain: None,
-            patterns: Vec::new(),
+            patterns: HashMap::new(),
             in_pattern: false,
         };
         let mut pages = Vec::with_capacity(total.min(MAX_PAGES));
@@ -3602,6 +3598,7 @@ mod tests {
             r##"<rect fill="url(#absent)" x="0" y="0" width="800" height="600"/>"##,
             r##"<defs><pattern id="P"></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
             r##"<defs><pattern id="P"><rect fill="url(#P)" x="0" y="0" width="10" height="10"/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
+            r##"<defs><pattern id="P"><desc/></pattern></defs><rect fill="url(#P)" x="0" y="0" width="800" height="600"/>"##,
         ] {
             let (pages, warnings) = nb(body);
             assert!(pages[0].items.is_empty(), "{body} {:?}", pages[0].items);
@@ -3613,6 +3610,22 @@ mod tests {
                 "{body}"
             );
         }
+    }
+
+    /// OI9 (relecture) : un motif cité par mille `rect` n'est lu qu'une fois par page (coût linéaire) ; les autres
+    /// citations donnent l'avis, jamais un rectangle noir.
+    #[test]
+    fn notebook_pattern_is_read_once_per_page() {
+        let image = r##"<image x="5" y="5" width="10" height="10" xlink:href="images/a.png"/>"##;
+        let rects = r##"<rect fill="url(#P)" x="0" y="0" width="20" height="20"/>"##.repeat(1000);
+        let (pages, warnings) = nb(&format!(
+            r#"<defs><pattern id="P">{image}</pattern></defs>{rects}"#
+        ));
+        assert_eq!(pages[0].items.len(), 1, "{:?}", pages[0].items);
+        assert_eq!(
+            warnings,
+            vec!["page 1 : 999 fonds à motif non lus (fonds laissés vides)".to_string()]
+        );
     }
 
     /// OG93 : une ligne SMART plus longue que `editwidth` (police de repli plus large) élargit la boîte au lieu d'être

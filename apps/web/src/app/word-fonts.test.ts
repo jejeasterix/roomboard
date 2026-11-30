@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { docxFonts, pdfFontFamilies, prudentFontAvailable, wordFontLines, wordFontNotices } from "./word-fonts";
+import { docxFonts, pdfFontNames, prudentFontAvailable, wordFontLines, wordFontNotices } from "./word-fonts";
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const docx = (parts: Record<string, string>): Uint8Array => zipSync(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, strToU8(v)])));
@@ -21,9 +21,18 @@ describe("OI9 : polices d'un document Word", () => {
     expect(docxFonts(bytes)).toEqual(["Perpetua", "Albertus & Co", "Calibri", "Cambria", "Garamond"]);
   });
 
-  it("lit les familles des /BaseFont d'un PDF, préfixe de sous-ensemble et #xx décodés", () => {
-    const pdf = strToU8("<< /BaseFont /BAAAAA+LiberationSerif-Bold >> << /BaseFont/CAAAAA+LiberationSerif >> << /BaseFont /Comic#20Neue >>");
-    expect(pdfFontFamilies(pdf)).toEqual(["Liberation Serif", "Comic Neue"]);
+  it("relecture : la police du thème passe avant w:ascii ; guillemets simples, entités numériques, w:default=\"true\"", () => {
+    const bytes = docx({
+      "word/document.xml": `<w:document ${W}><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:asciiTheme="minorHAnsi"/></w:rPr></w:r><w:r><w:rPr><w:rFonts w:ascii='Caf&#233; Sans'/></w:rPr></w:r></w:p></w:body></w:document>`,
+      "word/styles.xml": `<w:styles ${W}><w:style w:type="paragraph" w:default="true" w:styleId="N"><w:rPr><w:rFonts w:ascii="Garamond"/></w:rPr></w:style></w:styles>`,
+      "word/theme/theme1.xml": `<a:theme><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:theme>`,
+    });
+    expect(docxFonts(bytes)).toEqual(["Aptos", "Café Sans", "Garamond"]);
+  });
+
+  it("lit les noms des /BaseFont d'un PDF, préfixe de sous-ensemble et #xx décodés", () => {
+    const pdf = strToU8("<< /BaseFont /BAAAAA+LiberationSerif-Bold >> << /BaseFont/CAAAAA+LiberationSerif >> << /BaseFont /Comic#20Neue >> /BaseFont/CAAAAA+LiberationSerif");
+    expect(pdfFontNames(pdf)).toEqual(["LiberationSerif-Bold", "LiberationSerif", "Comic Neue"]);
   });
 
   it("une ligne par police absente : équivalent de même largeur, seule police étrangère du PDF, sinon une police proche", () => {
@@ -33,8 +42,12 @@ describe("OI9 : polices d'un document Word", () => {
       "Police Perpetua absente : remplacée par Liberation Serif.",
     ]);
     expect(wordFontLines(["Perpetua"], ["Liberation Serif", "Noto Sans"], none)).toEqual(["Police Perpetua absente : remplacée par une police proche."]);
-    // Disponible, ou embarquée dans le PDF : aucun avis.
+    // Disponible, ou embarquée dans le PDF (nom entier ou famille) : aucun avis.
     expect(wordFontLines(["Perpetua", "Arial"], ["Perpetua"], (f) => f === "Arial")).toEqual([]);
+    expect(wordFontLines(["Calibri", "Calibri Light", "Gill Sans MT"], ["Calibri-Light", "Calibri-Bold", "GillSansMT"], none)).toEqual([]);
+    // Relecture : jamais « de même largeur » par un suffixe de graisse ; une police de symboles n'est jamais la remplaçante.
+    expect(wordFontLines(["Arial Black"], ["LiberationSans"], none)).toEqual(["Police Arial Black absente : remplacée par Liberation Sans."]);
+    expect(wordFontLines(["Arial", "Aptos"], ["ArialMT", "OpenSymbol"], (f) => f === "Arial")).toEqual(["Police Aptos absente : remplacée par une police proche."]);
   });
 
   it("règle prudente : avis pour toute police hors des polices courantes, même dite présente", () => {

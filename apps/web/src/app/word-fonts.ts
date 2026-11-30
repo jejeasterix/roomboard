@@ -15,20 +15,25 @@ const PARTS = /^word\/(?:document|styles|header\d*|footer\d*|theme\/theme1)\.xml
 const MAX_BYTES = 64 * 1024 * 1024;
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const unescape = (s: string): string => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ENTITIES[e] ?? "");
+const unescape = (s: string): string =>
+  s.replace(/&(?:(amp|lt|gt|quot|apos)|#x([0-9a-fA-F]+)|#([0-9]+));/g, (_, e: string | undefined, hex: string | undefined, dec: string | undefined) =>
+    e !== undefined ? (ENTITIES[e] ?? "") : String.fromCodePoint(parseInt(hex ?? dec ?? "0", hex !== undefined ? 16 : 10)),
+  );
+/** Valeur d'attribut, guillemets doubles ou simples. */
 const attr = (tag: string, name: string): string | null => {
-  const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
-  return m === null ? null : unescape(m[1] ?? "");
+  const m = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`).exec(tag);
+  return m === null ? null : unescape(m[1] ?? m[2] ?? "");
 };
 const tags = (xml: string, name: string): string[] => xml.match(new RegExp(`<${name}\\b[^>]*>`, "g")) ?? [];
 
-/** Police latine d'un `w:rFonts` : `w:ascii`, sinon `w:hAnsi`, sinon la police du thème (`minorHAnsi`, `majorHAnsi`…). */
+/** Police latine d'un `w:rFonts` : la police du thème d'abord (`w:asciiTheme`, ECMA-376 : elle passe avant `w:ascii`),
+ *  puis `w:ascii`, puis `w:hAnsi`. */
 function runFont(tag: string, theme: { major: string | null; minor: string | null }): string | null {
-  const direct = attr(tag, "w:ascii") ?? attr(tag, "w:hAnsi");
-  if (direct !== null && cleanFamily(direct) !== "") return cleanFamily(direct);
   const t = attr(tag, "w:asciiTheme") ?? attr(tag, "w:hAnsiTheme");
-  if (t === null) return null;
-  return t.startsWith("major") ? theme.major : t.startsWith("minor") ? theme.minor : null;
+  const themed = t === null ? null : t.startsWith("major") ? theme.major : t.startsWith("minor") ? theme.minor : null;
+  if (themed !== null) return themed;
+  const direct = attr(tag, "w:ascii") ?? attr(tag, "w:hAnsi");
+  return direct !== null && cleanFamily(direct) !== "" ? cleanFamily(direct) : null;
 }
 
 /** Polices latines employées par un `.docx`, dans l'ordre de lecture, sans doublon (casse et blancs ignorés). */
@@ -78,7 +83,7 @@ export function docxFonts(docx: Uint8Array): string[] {
     const [open = "", body = ""] = [m[1], m[2]];
     const id = attr(open, "w:styleId");
     if (id === null) continue;
-    if (attr(open, "w:default") === "1") used.add(id);
+    if (["1", "true", "on"].includes(attr(open, "w:default") ?? "")) used.add(id);
     const font = tags(body, "w:rFonts")[0];
     const based = tags(body, "w:basedOn")[0];
     byId.set(id, { font: font === undefined ? null : runFont(font, theme), basedOn: based === undefined ? null : attr(based, "w:val") });
@@ -100,19 +105,19 @@ export function docxFonts(docx: Uint8Array): string[] {
 const BASE_FONT = new TextEncoder().encode("/BaseFont");
 const LATIN1 = new TextDecoder("latin1");
 
-/** Familles des polices d'un PDF (`/BaseFont`, préfixe de sous-ensemble retiré), sans doublon. Les octets sont cherchés
- *  tels quels : seuls les 160 octets après chaque `/BaseFont` sont décodés (PDF de 100 Mio au plus, O14). */
-export function pdfFontFamilies(pdf: Uint8Array): string[] {
-  const out = new Map<string, string>();
+/** Noms des polices d'un PDF (`/BaseFont`, préfixe de sous-ensemble `ABCDEF+` retiré, `#xx` décodés), sans doublon :
+ *  `Calibri-Light`, `LiberationSerif-Bold`. Les octets sont cherchés tels quels : seuls les 160 octets après chaque
+ *  `/BaseFont` sont décodés (PDF de 100 Mio au plus, O14). */
+export function pdfFontNames(pdf: Uint8Array): string[] {
+  const out = new Set<string>();
   for (let i = pdf.indexOf(BASE_FONT[0]!); i !== -1; i = pdf.indexOf(BASE_FONT[0]!, i + 1)) {
     if (!BASE_FONT.every((b, k) => pdf[i + k] === b)) continue;
     const m = /^\/BaseFont\s*\/([^\s/[\]<>()%]+)/.exec(LATIN1.decode(pdf.subarray(i, i + 160)));
     if (m === null) continue;
-    const name = (m[1] ?? "").replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-    const family = pdfFontFamily(name).family;
-    if (family !== "" && !out.has(key(family))) out.set(key(family), family);
+    const name = (m[1] ?? "").replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/^[A-Z]{6}\+/, "");
+    if (name !== "") out.add(name);
   }
-  return [...out.values()];
+  return [...out];
 }
 
 /** OI9 : « … remplacée par une police proche. » quand la police prise par LibreOffice ne se lit pas. */
@@ -120,16 +125,30 @@ function wordFontMessage(from: string, to: string | null, same: boolean): string
   return to === null ? `Police ${from} absente : remplacée par une police proche.` : fontReplacedMessage(from, to, same);
 }
 
-/** Une ligne par police demandée ni disponible ni embarquée dans le PDF. */
+/** Polices de symboles (puces de `numbering.xml`, jamais lu) : jamais prises pour la remplaçante d'un texte. */
+const SYMBOLS = /symbol|dingbat|wingding|webding/i;
+const EQUIVALENTS_BY_KEY: ReadonlyMap<string, readonly string[]> = new Map([...FONT_EQUIVALENTS].map(([k, v]) => [key(k), v]));
+
+/**
+ * Une ligne par police demandée ni disponible ni embarquée dans le PDF (`inPdf` : noms de `pdfFontNames`). Embarquée :
+ * nom entier (`Calibri-Light` = Calibri Light) ou famille (`LiberationSerif-Bold` = Liberation Serif). Remplaçante dite
+ * seulement quand elle est sûre : équivalent de même largeur du nom exact (jamais d'`Arial Black` vers Arial), sinon
+ * seule famille du PDF que le document ne demande pas (symboles exclus) ; sinon « une police proche ».
+ */
 export function wordFontLines(requested: readonly string[], inPdf: readonly string[], available: (f: string) => boolean): string[] {
-  const pdfKeys = new Map(inPdf.map((f) => [key(f), f]));
-  const asked = new Set(requested.map((f) => key(pdfFontFamily(f).family)).concat(requested.map(key)));
-  const foreign = inPdf.filter((f) => !asked.has(key(f)));
+  const families = new Map<string, string>();
+  const embedded = new Set<string>();
+  for (const n of inPdf) {
+    const family = pdfFontFamily(n).family;
+    embedded.add(key(n)).add(key(family));
+    if (!families.has(key(family))) families.set(key(family), family);
+  }
+  const asked = new Set(requested.map(key));
+  const foreign = [...families.values()].filter((f) => !asked.has(key(f)) && !SYMBOLS.test(f));
   const lines: string[] = [];
   for (const from of requested) {
-    if (available(from) || pdfKeys.has(key(from))) continue;
-    const known = pdfFontFamily(from).family;
-    const same = (FONT_EQUIVALENTS.get(known) ?? []).map((e) => pdfKeys.get(key(e))).find((e) => e !== undefined);
+    if (available(from) || embedded.has(key(from))) continue;
+    const same = (EQUIVALENTS_BY_KEY.get(key(from)) ?? []).map((e) => families.get(key(e))).find((e) => e !== undefined);
     if (same !== undefined) lines.push(wordFontMessage(from, same, true));
     else lines.push(wordFontMessage(from, foreign.length === 1 ? (foreign[0] ?? null) : null, false));
   }
@@ -147,7 +166,7 @@ export async function wordFontNotices(original: Blob, pdf: Blob, available: (f: 
   }
   // Le PDF n'est lu que si une police manque.
   if (requested.every(available)) return [];
-  return wordFontLines(requested, pdfFontFamilies(new Uint8Array(await pdf.arrayBuffer())), available);
+  return wordFontLines(requested, pdfFontNames(new Uint8Array(await pdf.arrayBuffer())), available);
 }
 
 /** OI9, règle prudente : la liste des polices de la machine ne se lit pas (page web : sonde par nom seulement, non
