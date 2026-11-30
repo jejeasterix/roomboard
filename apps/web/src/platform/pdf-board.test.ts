@@ -363,9 +363,11 @@ describe("OH68 : dégradés natifs vers la page (D9, D15c, D28)", () => {
   });
   it("OH68 D15c : contour à trou → objets d'avant, sans gradient (T17)", () => {
     const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(10, 10, 200, 200), rect(50, 50, 40, 40)], fill: "#800080", gradient: GRAD })] }), 0);
-    const g = r.page.objects[0] as Extract<BoardObject, { kind: "group" }>;
-    expect(g.children).toHaveLength(2);
-    expect(g.children.every((c) => !("gradient" in c))).toBe(true);
+    // T17 : le dégradé à trou devient une zone ; les objets d'avant, sans gradient, sont sa forme de remplacement (D19).
+    expect(r.page.objects).toMatchObject([{ kind: "image", path: "zones/p1-z1.png" }]);
+    const fb = r.zones[0]!.fallback;
+    expect(fb).toHaveLength(2);
+    expect(fb.every((c) => !("gradient" in c))).toBe(true);
   });
   it("OH68 D9 : rectangle pleine page à dégradé → backdrop images/p1-fond.svg, background = dernière couleur, aucune forme, svgs[0] commence par <svg", () => {
     const r = pdfPageToBoard(page([], [], [], { paths: [path({ subpaths: [rect(0, 0, 960, 540)], fill: "#800080", gradient: { ...GRAD, m: [960, 0, 0, 540, 0, 0] } })] }), 0);
