@@ -24,6 +24,8 @@ export interface WebFramesDeps {
   replace(id: string, c: WebContent, trust: "marquer" | "garder"): Promise<unknown>;
   open(url: string): void;
   select(id: string): void;
+  /** Vide la sélection du tableau : « Utiliser la page » d'un cadre sélectionné le désélectionne avant de l'activer. */
+  deselect?(): void;
   menu(id: string, at: { x: number; y: number }): void;
   edit(id: string): void;
   /** Déplacement en unités monde, une étape d'annulation (poignée de la bande). */
@@ -63,8 +65,10 @@ export function blocHostUrlFor(g: typeof globalThis): string {
   return new URL("bloc-hote.html", g.location.href).href;
 }
 
-/** Mode d'un bloc de code, en séance (décisions 26, 27) : jamais enregistré. */
-type BlocMode = "auto" | "arrete" | "navigation";
+/** Mode d'un bloc de code, en séance (décisions 26, 27) : jamais enregistré. « ne-repond-pas » : poignée de main
+ *  absente au bout de `LOAD_TIMEOUT_MS` ; comme « navigation », le cadre est retiré et la bande offre « Relancer ». */
+type BlocMode = "auto" | "arrete" | "navigation" | "ne-repond-pas";
+const parked = (m: BlocMode): m is "navigation" | "ne-repond-pas" => m === "navigation" || m === "ne-repond-pas";
 interface Rec {
   id: string;
   assetId: string;
@@ -134,13 +138,13 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   };
   const stateOf = (r: Rec, plan: Plan): FrameState => {
     if (hidden) return "masque";
+    // Sélectionné : le cadre garde son état et reste visible ; seul l'usage tombe (repos, voir `render`).
     if (isCode(r)) {
-      if (r.mode === "navigation") return "navigation";
+      if (parked(r.mode)) return r.mode;
       if (r.frame === null) return plan === "hors-ligne" ? "hors-ligne" : "carte";
-      if (deps.selection().includes(r.id)) return "masque";
       return r.mode === "arrete" ? "arrete" : r.trusted ? "actif" : "pause";
     }
-    if (r.frame !== null) return deps.selection().includes(r.id) ? "masque" : r.timedOut ? "ne-repond-pas" : r.loaded ? "cadre" : "attente";
+    if (r.frame !== null) return r.timedOut ? "ne-repond-pas" : r.loaded ? "cadre" : "attente";
     return plan === "hors-ligne" ? "hors-ligne" : "carte";
   };
   const plans = new Map<string, Plan>();
@@ -224,15 +228,22 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         results.set(r.id, x);
         render();
       },
-      onStopped: () => navigated(r),
+      onStopped: () => park(r, "navigation"),
     });
+    // Correctif T7 : comme une page, un bloc dont le code n'est pas parti en `LOAD_TIMEOUT_MS` « ne répond pas ».
+    r.timer = timers.set(() => {
+      r.timer = null;
+      if (r.frame === f && r.bridge?.state !== "envoye") park(r, "ne-repond-pas");
+    }, LOAD_TIMEOUT_MS);
     f.setAttribute("src", deps.blocHostUrl);
     host.insertBefore(f, host.firstChild);
   }
-  /** Décision 27 : le bloc a changé de page. Le pont est déjà muet ; le cadre est vidé puis retiré du calque. */
-  function navigated(r: Rec): void {
+  /** Décision 27 : le bloc a changé de page (second `load` ou départ annoncé par l'amorce), ou sa poignée de main n'est
+   *  pas venue. Le pont est rendu muet ; le cadre est vidé puis retiré du calque ; la bande offre « Relancer ». */
+  function park(r: Rec, mode: "navigation" | "ne-repond-pas"): void {
     const f = r.frame;
-    r.mode = "navigation";
+    stop(r);
+    r.mode = mode;
     r.confirming = false;
     r.bridge?.dispose();
     r.bridge = null;
@@ -273,10 +284,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     return !r.trusted || c.card === true || siteVerdict(c.url) === "refuse" || srcOf(c) === null;
   };
 
-  function blocActions(r: Rec & { content: CodeBlock }): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
+  function blocActions(r: Rec & { content: CodeBlock }, overflow: boolean): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
     const c = r.content;
     const items: { label: string; icon?: string; run(): void; text?: boolean }[] = [];
-    if (r.mode === "navigation") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
+    if (parked(r.mode)) items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
     else if (!r.trusted) {
       const ask = (v: boolean): void => {
         r.confirming = v;
@@ -289,12 +300,13 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       } else items.push({ label: "Activer les scripts de ce bloc", text: true, run: () => ask(true) });
     } else if (r.mode === "arrete") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
     else if (r.frame !== null) items.push({ label: "Arrêter", icon: "square", run: () => setMode(r, "arrete") });
+    if (overflow && r.frame === null && !parked(r.mode)) items.push({ label: "Afficher", text: true, run: () => { r.forced = ++tick; render(); } });
     if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser le bloc", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });
     return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : ""), items };
   }
 
   function actionsOf(r: Rec, plan: Plan, overflow: boolean): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
-    if (isCode(r)) return blocActions(r);
+    if (isCode(r)) return blocActions(r, overflow);
     const c = pageOf(r);
     const items: { label: string; icon?: string; run(): void; text?: boolean }[] = [];
     const strip = (): WebContent => {
@@ -388,6 +400,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         return;
       }
       deps.select(r.id);
+      // Focus rendu au tableau : au clavier (Entrée sur le titre), les flèches déplacent alors la sélection.
+      focusBoard();
     });
     t.addEventListener("dblclick", () => {
       if ((r.content as WebContent).type === "code") deps.edit(r.id);
@@ -527,7 +541,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       else if (isCode(r)) {
         // Bloc : jamais en carte pour sa marque (il monte en pause) ; arrêté par navigation : carte ; dans le
         // navigateur hors ligne, monté seulement s'il l'était déjà (H1-11).
-        if (r.mode === "navigation") plans.set(r.id, "carte");
+        if (parked(r.mode)) plans.set(r.id, "carte");
         else if (!online && !blocLocal && r.frame === null) plans.set(r.id, "hors-ligne");
         else candidates.push(r);
       } else if (wantsCard(r)) plans.set(r.id, "carte");
@@ -554,15 +568,16 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
           else mount(r, srcOf(pageOf(r))!);
         }
       } else if (r.frame !== null) unmount(r);
-      if (fresh.has(r.id) && r.frame !== null && !r.active) {
+      // Règle (correctif T7, bug 1 de l'essai T6) : un cadre sélectionné reste visible mais inerte, au repos, pour que
+      // gestes et poignées de sélection aillent au tableau. Un cadre posé ici s'ouvre actif s'il n'est pas sélectionné ;
+      // posé et sélectionné (« Poser », Ctrl+V), il s'ouvre au repos ; « Utiliser la page » le désélectionne et l'active.
+      if (sel.has(r.id)) r.active = false;
+      else if (fresh.has(r.id) && r.frame !== null && !r.active) {
         for (const o of recs.values()) o.active = false;
         r.active = true;
         for (const o of recs.values()) o.signature = "";
       } else if (r.frame === null) r.active = false;
-      if (r.frame !== null) {
-        r.frame.style.visibility = sel.has(r.id) ? "hidden" : "";
-        r.frame.style.pointerEvents = r.active ? "auto" : "none";
-      }
+      if (r.frame !== null) r.frame.style.pointerEvents = r.active ? "auto" : "none";
       place(r);
       const a = actionsOf(r, plan, overflow.has(r.id));
       if (a.sig !== r.signature) {
@@ -589,7 +604,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   }
   function activate(id: string): void {
     const t = recs.get(id);
-    if (t === undefined || t.frame === null || deps.selection().includes(id)) return;
+    if (t === undefined || t.frame === null) return;
+    if (deps.selection().includes(id)) deps.deselect?.();
+    if (deps.selection().includes(id)) return;
     for (const r of recs.values()) if (r !== t) r.active = false;
     t.active = true;
     for (const r of recs.values()) r.signature = "";
