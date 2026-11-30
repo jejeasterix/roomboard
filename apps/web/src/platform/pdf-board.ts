@@ -15,7 +15,7 @@ import { composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import { cropPixels, cutPixels, imageCut } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
-import { cutObjects, hasHole, imageCorners, onlySub, sameGeometry, subpathObjects, subVertices } from "./pdf-board-shapes";
+import { cutObjects, hasHole, onlySub, sameGeometry, subpathObjects } from "./pdf-board-shapes";
 import { findSteppedGradients } from "./pdf-steps";
 import { findPdfTables, type PdfTable, type PdfTables } from "./pdf-tables";
 import { findZones, pageClips, zoneImage, zoneOrder, type PdfZone } from "./pdf-zones";
@@ -289,9 +289,9 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   const imageObject = (im: PdfImage): BoardObject | null => {
     // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
     // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
-    const v = im.clip === undefined || im.clip.length === 0 ? null : clips.image(im);
-    if (v?.kind === "convex" && v.ring.length < 6) return null;
-    const cut = v === null ? null : imageCut(v, im);
+    const v = clips.image(im);
+    if (v.kind === "convex" && v.ring.length < 6) return null;
+    const cut = imageCut(v, im);
     if (cut?.clip?.length === 0) return null; // entièrement hors de son détourage : aucun élément, pas d'image fantôme
     if (cut !== null) {
       const path = `images/p${index + 1}-${im.key.replace(/[^A-Za-z0-9_-]/g, "_")}-d${im.order}.png`;
@@ -304,7 +304,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
         const seen = Math.min(Math.hypot(im.matrix[0], im.matrix[1]), Math.hypot(im.matrix[2], im.matrix[3])) * s;
         const k = Math.max(1, Math.min(Math.floor(seen), Math.floor(1024 / Math.max(im.pxw, im.pxh))));
         const rings = (cut.clip ?? []).map((r) => r.map((c) => c * k));
-        const big = cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, rings, v?.kind === "rings" ? v.evenOdd : false, k);
+        const big = cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, rings, v.kind === "rings" ? v.evenOdd : false, k);
         // Rien de visible dans le masque (image entièrement hors d'un détourage non rectangulaire) : aucune image fantôme.
         let visible = false;
         for (let a = 3; a < big.data.length && !visible; a += 4) visible = big.data[a]! !== 0;

@@ -121,8 +121,8 @@ export function pageClips(p: PdfPageObjects): PageClips {
       if (hit !== undefined && hit.clip === q.clip) return hit.v;
       const top = q.clip?.at(-1);
       const own = top !== undefined && p.clipPaths[top]?.subpaths === q.subpaths;
-      const ks = stack(q.clip);
-      const v: ClipVerdict = own || ks.length === 0 ? { kind: "none" } : clipVerdict(ks, q.subpaths.flatMap(subVertices));
+      const ks = own ? [] : stack(q.clip);
+      const v: ClipVerdict = ks.length === 0 ? { kind: "none" } : clipVerdict(ks, q.subpaths.flatMap(subVertices));
       paths.set(q.subpaths, { clip: q.clip, v });
       return v;
     },

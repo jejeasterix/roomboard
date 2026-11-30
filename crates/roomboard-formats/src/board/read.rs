@@ -1080,8 +1080,7 @@ fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<
             return None;
         }
         last = offset.clamp(last, 1.0);
-        let color = Style::default().inherit(k).stop_color;
-        stops.push((last, color.as_deref().map_or(Some(BLACK), color_of)?));
+        stops.push((last, stop_color(k)?));
     }
     (2..=32).contains(&stops.len()).then(|| Gradient {
         radial,
@@ -1091,10 +1090,8 @@ fn gradient_of(n: &Node, m: &Mat, (x, y, w, h): (f32, f32, f32, f32)) -> Option<
     })
 }
 
-/// OI74 : couleur du premier arrêt d'un dégradé (repli d'un dégradé illisible) ; `stop-color` absent : noir (défaut
-/// SVG), illisible : aucune.
-fn first_stop(n: &Node) -> Option<Rgb> {
-    let k = n.nodes().find(|k| k.name == "stop")?;
+/// Couleur d'un arrêt de dégradé : `stop-color` absent : noir (défaut SVG) ; illisible : `None`.
+fn stop_color(k: &Node) -> Option<Rgb> {
     Style::default()
         .inherit(k)
         .stop_color
@@ -1102,14 +1099,17 @@ fn first_stop(n: &Node) -> Option<Rgb> {
         .map_or(Some(BLACK), color_of)
 }
 
+/// OI74 : couleur du premier arrêt d'un dégradé (repli d'un dégradé illisible).
+fn first_stop(n: &Node) -> Option<Rgb> {
+    stop_color(n.nodes().find(|k| k.name == "stop")?)
+}
+
 /// OI74 : boîte `(x, y, w, h)` de points ; aucun point : `None`.
-fn bounds<'p>(pts: impl Iterator<Item = &'p [f32; 2]>) -> Option<(f32, f32, f32, f32)> {
-    let mut b: Option<[f32; 4]> = None;
-    for p in pts {
-        let [x0, y0, x1, y1] = b.get_or_insert([p[0], p[1], p[0], p[1]]);
-        (*x0, *y0, *x1, *y1) = (x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1]));
-    }
-    b.map(|[x0, y0, x1, y1]| (x0, y0, x1 - x0, y1 - y0))
+fn bounds<'p>(pts: impl Iterator<Item = &'p [f32; 2]> + Clone) -> Option<(f32, f32, f32, f32)> {
+    pts.clone().next()?;
+    let (x0, x1) = minmax(pts.clone().map(|p| p[0]));
+    let (y0, y1) = minmax(pts.map(|p| p[1]));
+    Some((x0, y0, x1 - x0, y1 - y0))
 }
 
 /// `outline` ; OI63 : dégradé sans contour écrit : trait très fin de la première couleur (`GRADIENT_HAIRLINE` de
@@ -1327,7 +1327,7 @@ fn axis_rect(
     m: Mat,
     (color, width): (Rgb, f32),
     fill: Option<Rgb>,
-    gradient: Option<Gradient>,
+    gradient: Option<&Gradient>,
 ) -> Option<Item> {
     rect_of(pts).map(|[x0, y0, x1, y1]| Item::Shape {
         kind: ShapeKind::Rect,
@@ -1339,7 +1339,7 @@ fn axis_rect(
         color,
         width,
         fill,
-        gradient,
+        gradient: gradient.cloned(),
     })
 }
 
@@ -1352,7 +1352,7 @@ fn filled(
     fill: Rgb,
     gradient: Option<&Gradient>,
 ) -> Option<Item> {
-    if let Some(rect) = axis_rect(pts, m, (color, width), Some(fill), gradient.cloned()) {
+    if let Some(rect) = axis_rect(pts, m, (color, width), Some(fill), gradient) {
         return Some(rect);
     }
     let ring = open_ring(pts);
@@ -1785,7 +1785,8 @@ impl<'a> State<'a> {
 
     /// OI74 : remplissage d'une forme SMART de boîte `bbox` (calculée seulement s'il y a un dégradé) : dégradé cité et
     /// lu, sa première couleur en repli ; dégradé illisible : avis et couleur du premier arrêt (aucune s'il est illisible),
-    /// jamais le noir de `fill_of` ; sinon `fill_of`.
+    /// jamais le noir de `fill_of` ; sinon `fill_of`. Le `rect` garde le repli d'OI63 (avis « fond à motif », rien posé) :
+    /// son dégradé illisible est surtout un fond de page, qu'une couleur inventée masquerait.
     fn paint(
         &mut self,
         c: &Ctx,
@@ -1865,11 +1866,16 @@ impl<'a> State<'a> {
             return Err(Bad);
         }
         let pts: &[[f32; 2]] = v.as_chunks::<2>().0;
-        let fill = fill_of(&c.style);
-        let (color, width) = outline(&c.style, fill);
         let closed = n.name == "polygon";
+        // OI74 : `polygon` rempli par `url(#dégradé)` comme un `path` ; `polyline` jamais rempli.
+        let (fill, gradient) = if closed {
+            self.paint(c, || bounds(pts.iter()))
+        } else {
+            (fill_of(&c.style), None)
+        };
+        let (color, width) = gradient_outline(&c.style, fill, gradient.as_ref());
         if let Some(f) = fill.filter(|_| closed) {
-            if let Some(item) = filled(pts, c.m, (color, width), f, None) {
+            if let Some(item) = filled(pts, c.m, (color, width), f, gradient.as_ref()) {
                 return Ok(Some(item));
             }
         }
@@ -3954,7 +3960,27 @@ mod tests {
         assert_eq!((g1, g2), (&g, &g));
     }
 
-    /// OI74 : dégradé illisible sur `ellipse` ou `path` (un seul arrêt, `userSpaceOnUse` sans coordonnées) : avis, couleur
+    /// OI74 : `polygon` SMART rempli par `url(#dégradé)` : polygone à dégradé dans sa boîte, comme un `path`.
+    #[test]
+    fn notebook_gradient_polygon_is_a_gradient_polygon() {
+        let body = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><polygon points="10,20 110,20 60,70" fill="url(#g)"/>"##;
+        let (pages, warnings) = nb(body);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let k = PAGE_WIDTH / 800.0;
+        let [Item::Polygon {
+            fill,
+            width,
+            gradient: Some(g),
+            ..
+        }] = &pages[0].items[..]
+        else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert_eq!((*fill, *width), (Some([255, 0, 0]), GRADIENT_HAIRLINE));
+        assert_eq!(g.m, [100.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k]);
+    }
+
+    /// OI74 : dégradé illisible sur `ellipse`, `path` ou `polygon` (un seul arrêt, `userSpaceOnUse` sans coordonnées) : avis, couleur
     /// du premier arrêt, jamais noir ; sans arrêt lisible : forme sans remplissage.
     #[test]
     fn notebook_unreadable_gradient_on_shapes_keeps_first_stop() {
@@ -3965,6 +3991,7 @@ mod tests {
             for shape in [
                 r##"<ellipse cx="60" cy="45" rx="50" ry="25" fill="url(#g)"/>"##,
                 r##"<path d="M10 20 L110 20 L60 70 z" fill="url(#g)"/>"##,
+                r##"<polygon points="10,20 110,20 60,70" fill="url(#g)"/>"##,
             ] {
                 let body = format!("<defs>{defs}</defs>{shape}");
                 let (pages, warnings) = nb(&body);
