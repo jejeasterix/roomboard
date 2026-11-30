@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Bounds, Change, Command, ElementView, StrokeStyle } from "../core/api";
+import { rotationMatrix } from "../core/arrange";
 import type { Look, TextAlign } from "../core/look";
 import { fakeCore } from "../core/fake-core";
 import { paramsOf, turnShown } from "../core/image-params";
@@ -2824,6 +2825,316 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     engine.undo();
     expect(doc.element(copy)).toBeNull();
     expect(engine.state().elementCount).toBe(1);
+  });
+
+  describe("OH47 rotation autour du centre et angles (DA-3, #19, #25 à #27)", () => {
+    type M6 = readonly number[];
+    const transformOf = (doc: ReturnType<typeof fakeCore.blank>, id: string): readonly number[] =>
+      (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
+    const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+    const at = (m: M6, x: number, y: number): [number, number] => [(m[0] ?? 1) * x + (m[2] ?? 0) * y + (m[4] ?? 0), (m[1] ?? 0) * x + (m[3] ?? 1) * y + (m[5] ?? 0)];
+    const corners = (b: Bounds): Array<[number, number]> => [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
+    const turnedBox = (b: Bounds, m: M6): Bounds => {
+      const p = corners(b).map(([x, y]) => at(m, x, y));
+      return { x0: Math.min(...p.map((q) => q[0])), y0: Math.min(...p.map((q) => q[1])), x1: Math.max(...p.map((q) => q[0])), y1: Math.max(...p.map((q) => q[1])) };
+    };
+    const nearBox = (got: Bounds | null, want: Bounds): void => {
+      expect(got).not.toBeNull();
+      near(got!.x0, want.x0); near(got!.y0, want.y0); near(got!.x1, want.x1); near(got!.y1, want.y1);
+    };
+    const shifted = (b: Bounds, dx: number, dy: number): Bounds => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy });
+    const mid = (b: Bounds): [number, number] => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    /** Commandes envoyées au cœur (l'écriture n'est pas changée). */
+    const spyCommands = (doc: ReturnType<typeof fakeCore.blank>): Command[] => {
+      const sent: Command[] = [];
+      const apply = doc.apply.bind(doc);
+      vi.spyOn(doc, "apply").mockImplementation((c) => { sent.push(c); return apply(c); });
+      return sent;
+    };
+    const IMAGE = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
+    const VIDEO = { id: "cd".repeat(32), name: "a.mp4", mime: "video/mp4", size: 3 };
+    /** Tableau 100..500 × 200..400 (centre (300, 300)) et un rectangle logé dans sa première case (140..190 × 260..310). */
+    const tableWithGuest = (doc: ReturnType<typeof fakeCore.blank>, page: string): { table: string; rect: string } => {
+      const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 200, rowHeight: 200, color: "#000000", size: 36 }).ids[0] ?? "";
+      const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null }).ids[0] ?? "";
+      const tv = doc.element(table);
+      if (tv?.kind !== "table") throw new Error("tableau absent");
+      doc.apply({ type: "PlaceInCell", ids: [rect], matrix: [1, 0, 0, 1, 140, 260], cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+      expect(doc.element(rect)?.cell?.[0]).toBe(table);
+      return { table, rect };
+    };
+
+    it("OH47 rotateAbout : rectangle de 90° autour de (400, 150), une étape (undo rend la place)", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      const before = doc.bounds([a])!;
+      expect(toolCtx().rotateAbout?.([a], 90, [400, 150], false)).toBe(true);
+      expect(doc.elementIds(page)).toEqual([a]);
+      // Autour du centre (400, 150), pas autour de la boîte (la `Rotate` du cœur laisserait le carré à sa place).
+      nearBox(doc.bounds([a]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+    });
+
+    it("OH47 rotateAbout : garder : une copie tournée, l'original en place, copie choisie, une étape", () => {
+      const { doc, engine, page, addRect, sel, toolCtx } = styleSetup();
+      const a = addRect();
+      sel().setSelection([a]);
+      const before = doc.bounds([a])!;
+      expect(toolCtx().rotateAbout?.([a], 90, [400, 150], true)).toBe(true);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      const copy = ids.find((id) => id !== a) ?? "";
+      expect(engine.state().selection).toEqual([copy]);
+      nearBox(doc.bounds([copy]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+    });
+
+    it("OH47 rotateAbout : image (matrice) et média (place) : le média glisse sans tourner, l'image tourne, un seul lot", () => {
+      const { doc, engine, page, sel, toolCtx } = styleSetup();
+      const img = doc.apply({ type: "AddImage", page, asset: IMAGE, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
+      const media = doc.apply({ type: "AddMedia", page, asset: VIDEO, linked: null, mediaType: "video", w: 160, h: 90, duration: 1, poster: null, matrix: [1, 0, 0, 1, 400, 300] }).ids[0] ?? "";
+      sel().setSelection([img, media]);
+      const ib = doc.bounds([img])!;
+      const mb = doc.bounds([media])!;
+      const m = rotationMatrix(400, 150, 90);
+      expect(toolCtx().rotateAbout?.([img, media], 90, [400, 150], false)).toBe(true);
+      // Image : la matrice pleine (elle tourne).
+      expect(transformOf(doc, img)[1]).toBeCloseTo(1, 9);
+      nearBox(doc.bounds([img]), turnedBox(ib, m));
+      // Média : sa place seule suit (il ne tourne pas), son centre va au centre tourné.
+      expect(transformOf(doc, media)[0]).toBe(1);
+      expect(transformOf(doc, media)[1]).toBe(0);
+      const [cx, cy] = at(m, ...mid(mb));
+      const ma = doc.bounds([media])!;
+      near(mid(ma)[0], cx); near(mid(ma)[1], cy);
+      engine.undo();
+      expect(doc.bounds([img])).toEqual(ib);
+      expect(doc.bounds([media])).toEqual(mb);
+    });
+
+    it("OH47 rotateAbout : deux rectangles reliés par une flèche liée : liaisons gardées, flèche tournée une seule fois (T21)", () => {
+      const { doc, engine, page, toolCtx } = styleSetup();
+      const ink = { color: "#000000", width: 2 };
+      const rect = (x0: number, x1: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0, y0: 0, x1, y1: 40, style: ink, fill: null }).ids[0] ?? "";
+      const a = rect(0, 40);
+      const b = rect(100, 140);
+      const arrow = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 0, y0: 0, x1: 10, y1: 0, style: ink, fill: null }).ids[0] ?? "";
+      doc.apply({ type: "SetLinePoints", id: arrow, points: [40, 20, 100, 20], start: { id: a, fx: 1, fy: 0.5 }, end: { id: b, fx: 0, fy: 0.5 } });
+      const ab = doc.bounds([arrow])!;
+      const bb = doc.bounds([b])!;
+      const m = rotationMatrix(200, 200, 90);
+      expect(toolCtx().rotateAbout?.([a, b, arrow], 90, [200, 200], false)).toBe(true);
+      const v = doc.element(arrow);
+      if (v?.kind !== "shape") throw new Error("flèche attendue");
+      // Une `Transform` par membre délierait la flèche (Transform de la flèche seule) ou la tournerait deux fois.
+      expect(v.shape.start?.id).toBe(a);
+      expect(v.shape.end?.id).toBe(b);
+      const [cx, cy] = at(m, ...mid(ab));
+      near(mid(doc.bounds([arrow])!)[0], cx); near(mid(doc.bounds([arrow])!)[1], cy);
+      nearBox(doc.bounds([b]), turnedBox(bb, m));
+      engine.undo();
+      expect(doc.bounds([arrow])).toEqual(ab);
+    });
+
+    it("OH47 rotateAbout : tableau choisi avec un rectangle logé dans sa case : rien ne bouge deux fois, le rectangle reste dans sa case", () => {
+      const { doc, engine, page, sel, toolCtx } = styleSetup();
+      const { table, rect } = tableWithGuest(doc, page);
+      sel().setSelection([table, rect]);
+      const tb = doc.bounds([table])!;
+      const rb = doc.bounds([rect])!;
+      // Centre (300, 600) : le centre du tableau (300, 300) va en (600, 600), le tableau glisse de (300, 300) sans tourner.
+      expect(toolCtx().rotateAbout?.([table, rect], 90, [300, 600], false)).toBe(true);
+      nearBox(doc.bounds([table]), shifted(tb, 300, 300));
+      expect(transformOf(doc, table)[0]).toBe(1);
+      // Le rectangle suit son tableau (emport), de la même translation, une seule fois, et reste dans sa case.
+      nearBox(doc.bounds([rect]), shifted(rb, 300, 300));
+      expect(doc.element(rect)?.cell?.[0]).toBe(table);
+      engine.undo();
+      expect(doc.bounds([table])).toEqual(tb);
+      expect(doc.bounds([rect])).toEqual(rb);
+      expect(doc.element(rect)?.cell?.[0]).toBe(table);
+      // Garder : la copie du rectangle est logée dans la copie du tableau, décalée une seule fois ; les originaux restent.
+      const old = new Set(doc.elementIds(page));
+      expect(toolCtx().rotateAbout?.([table, rect], 90, [300, 600], true)).toBe(true);
+      const fresh = doc.elementIds(page).filter((id) => !old.has(id));
+      expect(fresh).toHaveLength(2);
+      const tCopy = fresh.find((id) => doc.element(id)?.kind === "table") ?? "";
+      const rCopy = fresh.find((id) => doc.element(id)?.kind === "shape") ?? "";
+      nearBox(doc.bounds([tCopy]), shifted(tb, 300, 300));
+      nearBox(doc.bounds([rCopy]), shifted(rb, 300, 300));
+      expect(doc.element(rCopy)?.cell?.[0]).toBe(tCopy);
+      expect(doc.bounds([table])).toEqual(tb);
+      expect(doc.bounds([rect])).toEqual(rb);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([table, rect]);
+    });
+
+    it("OH47 touches : Alt+T avec centre : 15° autour du centre, une étape ; sans centre : Rotate comme avant", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      const before = doc.bounds([a])!;
+      const sent = spyCommands(doc);
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, 15) }]);
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+      sent.length = 0;
+      expect(engine.key(key("ˇ", { altKey: true, shiftKey: true, code: "KeyT" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, -15) }]);
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+      // Sans centre : la `Rotate` du cœur, comme avant (GC10).
+      sel().setCenter?.(null);
+      sent.length = 0;
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Rotate", ids: [a], angle: 15 }]);
+    });
+
+    it("OH47 touches : Maj+R avec centre : 90° autour du centre (pas d'Arrange) ; Alt+Maj+R : −90° ; sans centre : Arrange rotate-cw écrit comme avant", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      const before = doc.bounds([a])!;
+      const sent = spyCommands(doc);
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, 90) }]);
+      nearBox(doc.bounds([a]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      engine.undo();
+      expect(doc.bounds([a])).toEqual(before);
+      sent.length = 0;
+      expect(engine.key(key("‰", { altKey: true, shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Transform", ids: [a], matrix: rotationMatrix(400, 150, -90) }]);
+      engine.undo();
+      sel().setCenter?.(null);
+      sent.length = 0;
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(sent).toEqual([{ type: "Arrange", ids: [a], how: "rotate-cw" }]);
+    });
+
+    it("OH47 touches : garder allumé : Maj+R pose une copie tournée ; Alt+T aussi", () => {
+      const { doc, engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      expect(engine.state().keepOriginal).toBe(false);
+      engine.setKeepOriginal(true);
+      expect(engine.state().keepOriginal).toBe(true);
+      const before = doc.bounds([a])!;
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      const ids = doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      const copy = ids.find((id) => id !== a) ?? "";
+      expect(engine.state().selection).toEqual([copy]);
+      nearBox(doc.bounds([copy]), turnedBox(before, rotationMatrix(400, 150, 90)));
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+      engine.select([a]);
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      const turned = doc.elementIds(page).find((id) => id !== a) ?? "";
+      expect(doc.elementIds(page)).toHaveLength(2);
+      expect(transformOf(doc, turned)[1]).toBeCloseTo(Math.sin(Math.PI / 12), 9);
+      const [cx, cy] = at(rotationMatrix(400, 150, 15), ...mid(before));
+      near(mid(doc.bounds([turned])!)[0], cx); near(mid(doc.bounds([turned])!)[1], cy);
+      expect(doc.bounds([a])).toEqual(before);
+      engine.undo();
+      expect(doc.elementIds(page)).toEqual([a]);
+    });
+
+    it("OH47 touches : bulle demandée après chaque rotation au clavier (showAngle), jamais après Aligner", () => {
+      const { engine, page, addRect, sel } = styleSetup();
+      const a = addRect();
+      const b = addRect();
+      engine.select([a, b]);
+      const shown = vi.fn();
+      sel().showAngle = shown;
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(1);
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(2);
+      sel().setCenter?.({ page, x: 400, y: 150 });
+      expect(engine.key(key("†", { altKey: true, code: "KeyT" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(3);
+      expect(engine.key(key("R", { shiftKey: true, code: "KeyR" }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(4);
+      // Aligner à gauche : le document change, la bulle n'est pas demandée.
+      expect(engine.key(key("ArrowLeft", { altKey: true, shiftKey: true }))).toBe(true);
+      expect(shown).toHaveBeenCalledTimes(4);
+    });
+
+    it("OH47 angles : toggleAngles montre puis masque ; ellipse seule : faux ; angleMarks d'un rectangle : quatre 90°", () => {
+      const { doc, engine, page, addRect } = styleSetup();
+      const a = addRect();
+      const e = doc.apply({ type: "AddShape", page, shape: "ellipse", x0: 400, y0: 400, x1: 480, y1: 460, style: PEN, fill: null }).ids[0] ?? "";
+      const version = doc.version();
+      engine.select([a]);
+      expect(engine.state().angleable).toBe(true);
+      expect(engine.state().anglesShown).toBe(false);
+      expect(engine.toggleAngles()).toBe(true);
+      expect(engine.state().anglesShown).toBe(true);
+      const marks = engine.angleMarks();
+      expect(marks.map((m) => Math.round(m.deg))).toEqual([90, 90, 90, 90]);
+      expect(marks.every((m) => m.id === a)).toBe(true);
+      expect(engine.toggleAngles()).toBe(true);
+      expect(engine.state().anglesShown).toBe(false);
+      expect(engine.angleMarks()).toEqual([]);
+      engine.select([e]);
+      expect(engine.state().angleable).toBe(false);
+      expect(engine.toggleAngles()).toBe(false);
+      expect(engine.angleMarks()).toEqual([]);
+      // État de session : aucune écriture, aucune étape d'annulation.
+      expect(doc.version()).toBe(version);
+    });
+
+    it("OH47 angles : élément supprimé puis annulation", () => {
+      const { doc, engine, addRect } = styleSetup();
+      const a = addRect();
+      engine.select([a]);
+      expect(engine.toggleAngles()).toBe(true);
+      expect(engine.angleMarks()).toHaveLength(4);
+      expect(engine.deleteSelection()).toBe(true);
+      expect(engine.angleMarks()).toEqual([]);
+      expect(engine.state().anglesShown).toBe(false);
+      engine.undo();
+      // L'élément revient sans ses angles : l'identifiant est sorti de l'ensemble au `prune`.
+      expect(doc.element(a)).not.toBeNull();
+      expect(engine.angleMarks()).toEqual([]);
+      engine.select([a]);
+      expect(engine.state().anglesShown).toBe(false);
+    });
+
+    it("OH47 centre : centerMode bascule le mode ; removeCenter retire ; état publié (centerPosed, center, centering)", () => {
+      const { engine, addRect } = styleSetup();
+      const a = addRect();
+      expect(engine.state().centerPosed).toBe(false);
+      expect(engine.state().center ?? null).toBeNull();
+      expect(engine.state().centering).toBe(false);
+      engine.select([a]);
+      expect(engine.centerMode()).toBe(true);
+      expect(engine.state().centering).toBe(true);
+      expect(engine.state().centerPosed).toBe(true);
+      expect(engine.state().center).not.toBeNull();
+      // Entrée ferme le mode, le centre reste.
+      expect(engine.key(key("Enter", { code: "Enter" }))).toBe(true);
+      expect(engine.state().centering).toBe(false);
+      expect(engine.state().centerPosed).toBe(true);
+      // Bascule : rouvre puis referme.
+      expect(engine.centerMode()).toBe(true);
+      expect(engine.state().centering).toBe(true);
+      expect(engine.centerMode()).toBe(true);
+      expect(engine.state().centering).toBe(false);
+      expect(engine.removeCenter()).toBe(true);
+      expect(engine.state().centerPosed).toBe(false);
+      expect(engine.state().center ?? null).toBeNull();
+      expect(engine.removeCenter()).toBe(false);
+    });
   });
 
   describe("OG73 aimant (D19, D20)", () => {
