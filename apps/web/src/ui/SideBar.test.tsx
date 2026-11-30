@@ -204,7 +204,7 @@ describe("SideBar (T10)", () => {
     expect(pages.thumb).toHaveBeenCalledWith("a", 352); // moyennes : 176 px CSS (T22) (largeur minimale, rien de mesuré)
     pages.thumb.mockClear();
     fireEvent.click(container.querySelector('[data-edit="page-thumb"] [data-choice="l"]')!);
-    expect(store.setSidebar).toHaveBeenCalledWith({ tab: "pages", thumb: "l" });
+    expect(store.setSidebar).toHaveBeenCalledWith({ tab: "pages", thumb: "l", width: 280 }); // OI60 : Grandes élargit la barre (240 + 40)
     expect(container.querySelector<HTMLElement>(".rb-pages-list")!.getAttribute("data-thumb")).toBe("l");
     await vi.advanceTimersByTimeAsync(0);
     expect(pages.thumb).toHaveBeenCalledWith("a", 480);

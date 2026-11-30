@@ -234,8 +234,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OI60 : largeur de la barre (contenu) réglée par la poignée, posée en ligne (--rb-side-w) ; repliée, la bande garde sa taille. */
 .rb-island > .rb-side { inline-size: var(--rb-side-w); box-sizing: border-box; }
 .rb-island > .rb-side[data-folded="1"] { inline-size: auto; }
-/* Poignée de largeur : zone de prise de 48 px (--rb-btn-s + 4) centrée sur le bord intérieur de l'îlot, trait fin au centre (gris 500 des poignées, violet au survol et pendant la saisie). */
-.rb-side-grip { position: absolute; z-index: 1; inset-block: 0; inline-size: calc(var(--rb-btn-s) + 4px); display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Poignée de largeur : zone de prise de 28 px : les 4 px de marge de l'îlot plus 24 px vers l'extérieur, aucun contenu de la barre recouvert, trait fin au centre (gris 500 des poignées, violet au survol et pendant la saisie). */
+.rb-side-grip { position: absolute; z-index: 1; inset-block: 0; inline-size: 28px; display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-island[data-anchor="side-start"] .rb-side-grip { inset-inline-end: -24px; }
 .rb-island[data-anchor="side-end"] .rb-side-grip { inset-inline-start: -24px; }
 .rb-side-grip::before { content: ""; inline-size: 2px; block-size: var(--rb-btn-s); border-radius: 999px; background: var(--rf-gray-500); opacity: 0.6; transition: background-color 120ms ease, opacity 120ms ease; }

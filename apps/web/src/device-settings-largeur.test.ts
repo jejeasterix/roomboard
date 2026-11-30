@@ -7,7 +7,7 @@ const kvOf = (init: Record<string, string> = {}) => {
 };
 
 describe("OI60 : largeur de la barre latérale sur l'appareil", () => {
-  it("bornes", () => expect([SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX]).toEqual([188, 216, 480]));
+  it("bornes", () => expect([SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX]).toEqual([196, 216, 480]));
   it("un ancien réglage sans largeur la laisse absente", () => {
     expect(createDeviceSettings(kvOf({ [SIDEBAR_KEY]: '{"tab":"pages","thumb":"s"}' })).sidebar()).toEqual({ tab: "pages", thumb: "s" });
   });
@@ -17,7 +17,7 @@ describe("OI60 : largeur de la barre latérale sur l'appareil", () => {
     expect(createDeviceSettings(kv).sidebar()).toEqual({ tab: "pages", thumb: "m", width: 300 });
   });
   it("hors bornes ou illisible : absente", () => {
-    for (const w of ["187", "481", '"x"', "null", "1e999"]) {
+    for (const w of ["195", "481", '"x"', "null", "1e999"]) {
       expect(createDeviceSettings(kvOf({ [SIDEBAR_KEY]: `{"tab":"pages","thumb":"m","width":${w}}` })).sidebar(), w).toEqual({ tab: "pages", thumb: "m" });
     }
   });

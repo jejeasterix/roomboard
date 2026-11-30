@@ -96,7 +96,7 @@ export interface SidebarState {
   readonly width?: number;
 }
 /** OI60 : bornes et défaut de la largeur de la barre latérale (px CSS). */
-export const SIDEBAR_WIDTH_MIN = 188;
+export const SIDEBAR_WIDTH_MIN = 196;
 export const SIDEBAR_WIDTH_DEFAULT = 216;
 export const SIDEBAR_WIDTH_MAX = 480;
 const SIDEBAR_DEFAULT: SidebarState = Object.freeze({ tab: "pages", thumb: "m" });

@@ -68,11 +68,11 @@ describe("OI60 : icônes seules", () => {
 
 describe("OI60 : largeur de la barre", () => {
   it("bornes exportées et défaut", () => {
-    expect([SIDE_W_MIN, SIDE_W_DEFAULT, SIDE_W_MAX]).toEqual([188, 216, 480]);
+    expect([SIDE_W_MIN, SIDE_W_DEFAULT, SIDE_W_MAX]).toEqual([196, 216, 480]);
     const { nav, grip } = setup();
     expect(width(nav)).toBe("216px");
     expect(grip().getAttribute("aria-valuenow")).toBe("216");
-    expect(grip().getAttribute("aria-valuemin")).toBe("188");
+    expect(grip().getAttribute("aria-valuemin")).toBe("196");
     expect(grip().getAttribute("aria-valuemax")).toBe("480");
   });
 
@@ -102,7 +102,7 @@ describe("OI60 : largeur de la barre", () => {
     grip().dispatchEvent(ptr("pointermove", 9000));
     expect(width(nav)).toBe("480px");
     grip().dispatchEvent(ptr("pointermove", -9000));
-    expect(width(nav)).toBe("188px");
+    expect(width(nav)).toBe("196px");
     grip().dispatchEvent(ptr("pointermove", 120));
     grip().dispatchEvent(ptr("pointerup", 120));
     expect(last()).toEqual({ tab: "pages", thumb: "m", width: 236 });
@@ -123,9 +123,9 @@ describe("OI60 : largeur de la barre", () => {
     fireEvent.keyDown(l.grip(), { key: "ArrowRight" });
     expect(l.last().width).toBe(232);
     fireEvent.keyDown(l.grip(), { key: "ArrowLeft", shiftKey: true });
-    expect(l.last().width).toBe(188); // 232 − 64 = 168, borné
+    expect(l.last().width).toBe(196); // 232 − 64 = 168, borné
     fireEvent.keyDown(l.grip(), { key: "ArrowRight", shiftKey: true });
-    expect(width(l.nav)).toBe("252px");
+    expect(width(l.nav)).toBe("260px");
     fireEvent.keyDown(l.grip(), { key: "Home" });
     expect(width(l.nav)).toBe("216px");
     expect(l.last().width).toBeUndefined();
@@ -167,7 +167,7 @@ describe("OI60 : largeur de la barre", () => {
     expect(last()).toEqual({ tab: "pages", thumb: "l", width: 300 });
   });
 
-  it("la taille des vignettes ne change plus la largeur ; la vignette suit min(largeur utile, gabarit)", async () => {
+  it("à largeur égale, les tailles bornent la vignette ; la vignette suit min(largeur utile, gabarit)", async () => {
     const dpr = window.devicePixelRatio;
     Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
     const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(216); // utile : 176
@@ -183,10 +183,38 @@ describe("OI60 : largeur de la barre", () => {
     const css = readFileSync(join(__dirname, "rb.css"), "utf8");
     const rule = (sel: string): string => css.split("\n").find((l) => l.startsWith(`${sel} {`)) ?? "";
     expect(rule('.rb-side [data-side-mode] .rb-radios[data-look="segment"]')).toMatch(/repeat\(4, 1fr\)/);
-    expect(rule(".rb-side-grip")).toMatch(/inline-size: calc\(var\(--rb-btn-s\) \+ 4px\)/) /* 44 + 4 = 48 */;
+    expect(rule(".rb-side-grip")).toMatch(/inline-size: 28px/); // 4 px de marge de l'îlot + 24 px vers l'extérieur : aucun contenu recouvert
+    expect(rule('.rb-island[data-anchor="side-start"] .rb-side-grip')).toMatch(/inset-inline-end: -24px/);
+    expect(rule('.rb-island[data-anchor="side-end"] .rb-side-grip')).toMatch(/inset-inline-start: -24px/);
     expect(rule(".rb-side-grip")).toMatch(/touch-action: none/);
     expect(css).toMatch(/\.rb-side-grip:focus-visible[^}]*var\(--rf-violet-600\)/);
     expect(css).toMatch(/\.rb-island > \.rb-side \{[^}]*inline-size: var\(--rb-side-w\)/);
     expect(THUMB_CSS).toEqual({ s: 128, m: 176, l: 240 });
+  });
+
+  it("un second doigt pendant le glisser est ignoré", () => {
+    const { grip, nav } = setup();
+    const p = (type: string, x: number, id: number): PointerEvent => new PointerEvent(type, { clientX: x, clientY: 10, pointerId: id, bubbles: true });
+    grip().dispatchEvent(p("pointerdown", 100, 1));
+    grip().dispatchEvent(p("pointermove", 120, 2));
+    expect(width(nav)).toBe("216px");
+    grip().dispatchEvent(p("pointerdown", 300, 2));
+    grip().dispatchEvent(p("pointermove", 130, 1));
+    grip().dispatchEvent(p("pointerup", 500, 2));
+    expect(width(nav)).toBe("246px");
+    grip().dispatchEvent(p("pointerup", 130, 1));
+  });
+
+  it("choisir Grandes élargit une barre trop étroite (gabarit + marges de ligne), gardé ; Petites ne la rétrécit jamais", () => {
+    const { container, last, nav } = setup();
+    fireEvent.click(container.querySelector('[data-edit="page-thumb"] [data-choice="l"]')!);
+    expect(width(nav)).toBe(`${THUMB_CSS.l + 40}px`); // 240 + 24 + 4 + 8 + 4
+    expect(last()).toEqual({ tab: "pages", thumb: "l", width: 280 });
+    fireEvent.click(container.querySelector('[data-edit="page-thumb"] [data-choice="s"]')!);
+    expect(width(nav)).toBe("280px");
+    cleanup();
+    const w = setup({ stored: { tab: "pages", thumb: "m", width: 400 } });
+    fireEvent.click(w.container.querySelector('[data-edit="page-thumb"] [data-choice="l"]')!);
+    expect(width(w.nav)).toBe("400px");
   });
 });

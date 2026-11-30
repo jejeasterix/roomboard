@@ -75,7 +75,7 @@ export const THUMB_CSS: Readonly<Record<SidebarState["thumb"], number>> = { s: 1
 /** Ce que la ligne prend en plus de la miniature : marges de la liste (2 × 2), de la ligne (2 × 4), numéro (24) et écart (4). */
 const LINE_CHROME = 40;
 
-/** OI60 : largeur du contenu de la barre (px CSS) : minimale (4 icônes de 44 et 3 écarts de 4), par défaut, maximale. */
+/** OI60 : largeur du contenu de la barre (px CSS) : minimale (4 icônes de 44, 3 écarts de 4 et 4 + 4 de marge du segment), par défaut, maximale. */
 export const SIDE_W_MIN = SIDEBAR_WIDTH_MIN;
 export const SIDE_W_DEFAULT = SIDEBAR_WIDTH_DEFAULT;
 export const SIDE_W_MAX = SIDEBAR_WIDTH_MAX;
@@ -271,7 +271,10 @@ export function SideBar(props: SideBarProps): JSX.Element {
 
   const choose = (v: SidebarState["thumb"]): void => {
     setThumbSize(v);
-    keep({ thumb: v });
+    // OI60 : la barre s'élargit si elle est trop étroite pour la taille choisie (gabarit + marges de la ligne), jamais l'inverse.
+    const w = Math.max(width(), Math.min(SIDE_W_MAX, THUMB_CSS[v] + LINE_CHROME));
+    setWidth(w);
+    keep({ thumb: v, width: w });
   };
   /** Écrit l'état de la barre sur l'appareil ; la largeur n'y est que si elle diffère du défaut. */
   const keep = (over: { tab?: SidebarState["tab"]; thumb?: SidebarState["thumb"]; width?: number } = {}): void => {
@@ -288,24 +291,24 @@ export function SideBar(props: SideBarProps): JSX.Element {
     setWidth(SIDE_W_DEFAULT);
     keep({ width: SIDE_W_DEFAULT });
   };
-  let drag: { readonly x: number; readonly w: number; moved: boolean } | null = null;
+  let drag: { readonly id: number; readonly x: number; readonly w: number; moved: boolean } | null = null;
   let lastTap = -Infinity;
   const onGripDown = (e: PointerEvent): void => {
-    if (e.button !== undefined && e.button > 0) return;
-    drag = { x: e.clientX, w: width(), moved: false };
+    if ((e.button !== undefined && e.button > 0) || drag !== null) return;
+    drag = { id: e.pointerId, x: e.clientX, w: width(), moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     e.preventDefault();
   };
   const onGripMove = (e: PointerEvent): void => {
-    if (drag === null) return;
+    if (drag === null || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
     if (Math.abs(dx) > 4) drag.moved = true;
     setW(drag.w + outward() * dx);
   };
   const onGripUp = (e: PointerEvent): void => {
     const d = drag;
+    if (d === null || e.pointerId !== d.id) return;
     drag = null;
-    if (d === null) return;
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
     if (d.moved) {
       keep();
