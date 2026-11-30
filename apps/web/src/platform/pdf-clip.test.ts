@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Matrix } from "../core/api";
 import { applyMatrix } from "../core/shapes";
-import { clipVerdict, cropPixels, cutPixels, imageCut, upsamplePixels } from "./pdf-clip";
+import { clipVerdict, cropPixels, cutPixels, imageCut, smoothClip, upsamplePixels } from "./pdf-clip";
 import type { PdfClip, PdfImage } from "./pdf-objects";
 
 const boxOf = (pts: readonly number[]): [number, number, number, number] => {
@@ -131,6 +131,12 @@ describe("OH68 T15 : découpe d'image en pixels source (D10, D14)", () => {
     const src = { w: 8, h: 6, channels: 3 as const, data: Uint8Array.from({ length: 8 * 6 * 3 }, (_, i) => (i * 37) % 256) };
     const rings = [circle(40, 30, 25)];
     expect(cutPixels(src, rings, false, 10)).toEqual(cutPixels(upsamplePixels(src, 10), rings, false));
+  });
+  it("smoothClip : cercle aplati (sommets sur le cercle) → 256 sommets sur le même cercle ; carré et L inchangés", () => {
+    const out = smoothClip(clip([circle(50, 40, 30, 40)]));
+    expect(out.rings[0]).toHaveLength(512);
+    for (let i = 0; i < 512; i += 2) expect(Math.hypot(out.rings[0]![i]! - 50, out.rings[0]![i + 1]! - 40)).toBeCloseTo(30, 6);
+    for (const c of [clip([rectRing(0, 0, 10, 10)]), clip([ell(0, 0, 50)])]) expect(smoothClip(c)).toEqual(c);
   });
   it("cropPixels : rectangle de pixels gardé tel quel", () => {
     const data = Uint8Array.from({ length: 4 * 3 }, (_, i) => i);

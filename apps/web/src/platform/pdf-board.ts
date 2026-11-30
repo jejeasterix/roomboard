@@ -14,7 +14,7 @@ import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import { clipPolygon, clipPolyline } from "./clip-convex";
-import { clipVerdict, cropPixels, cutPixels, imageCut, type ClipVerdict } from "./pdf-clip";
+import { clipVerdict, cropPixels, cutPixels, imageCut, smoothClip, type ClipVerdict } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { findSteppedGradients, ringOf } from "./pdf-steps";
@@ -430,7 +430,7 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
   for (const im of p.images) {
     // OH68 T15 (D10, D14, coupe 2 de D34) : image détourée découpée dans ses pixels (alpha 0 hors du contour, en pixels
     // source), ou rognée si le détourage est un rectangle d'axes de ses pixels ; elle reste une image modifiable.
-    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip), imageCorners(im));
+    const v = im.clip === undefined || im.clip.length === 0 ? null : clipVerdict(stackOf(im.clip).map(smoothClip), imageCorners(im));
     if (v?.kind === "convex" && v.ring.length < 6) continue;
     const cut = v === null ? null : imageCut(v, im);
     if (cut !== null) {
