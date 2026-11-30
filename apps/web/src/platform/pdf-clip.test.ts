@@ -127,6 +127,11 @@ describe("OH68 T15 : découpe d'image en pixels source (D10, D14)", () => {
     expect(Math.abs(a(10, 12) - 50)).toBeLessThanOrEqual(2);
     expect(Array.from(out.data.subarray(4 * (5 * 20 + 10), 4 * (5 * 20 + 10) + 3))).toEqual([200, 200, 200]);
   });
+  it("cutPixels agrandi (k) : identique à upsamplePixels puis cutPixels", () => {
+    const src = { w: 8, h: 6, channels: 3 as const, data: Uint8Array.from({ length: 8 * 6 * 3 }, (_, i) => (i * 37) % 256) };
+    const rings = [circle(40, 30, 25)];
+    expect(cutPixels(src, rings, false, 10)).toEqual(cutPixels(upsamplePixels(src, 10), rings, false));
+  });
   it("cropPixels : rectangle de pixels gardé tel quel", () => {
     const data = Uint8Array.from({ length: 4 * 3 }, (_, i) => i);
     const out = cropPixels({ w: 4, h: 3, channels: 1, data }, [1, 1, 2, 2]);

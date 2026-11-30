@@ -14,7 +14,7 @@ import { LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "../core/look";
 import { validFont } from "../core/rich-text";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX as ID } from "../core/shapes";
 import { clipPolygon, clipPolyline } from "./clip-convex";
-import { clipVerdict, cropPixels, cutPixels, imageCut, upsamplePixels, type ClipVerdict } from "./pdf-clip";
+import { clipVerdict, cropPixels, cutPixels, imageCut, type ClipVerdict } from "./pdf-clip";
 import type { BoardListPage, BoardObject } from "./board-list";
 import { simplifyRing, type PdfImage, type PdfPageObjects, type PdfPath, type PdfSubpath, type PdfTextBlock, type PdfTextLine } from "./pdf-objects";
 import { findSteppedGradients, ringOf } from "./pdf-steps";
@@ -443,10 +443,9 @@ export function pdfPageToBoard(p: PdfPageObjects, index: number, find: (p: PdfPa
         // Masque posé à la taille vue (au plus 1 024 px de côté) : une petite image agrandie garde un contour net.
         const seen = Math.min(Math.hypot(im.matrix[0], im.matrix[1]), Math.hypot(im.matrix[2], im.matrix[3])) * s;
         const k = Math.max(1, Math.min(Math.floor(seen), Math.floor(1024 / Math.max(im.pxw, im.pxh))));
-        const src = { w: im.pxw, h: im.pxh, channels: im.channels, data: im.data };
-        const big = k > 1 ? upsamplePixels(src, k) : src;
         const rings = (cut.clip ?? []).map((r) => r.map((c) => c * k));
-        pixels.push({ path, ...cutPixels(big, rings, v?.kind === "rings" ? v.evenOdd : false) });
+        const big = cutPixels({ w: im.pxw, h: im.pxh, channels: im.channels, data: im.data }, rings, v?.kind === "rings" ? v.evenOdd : false, k);
+        pixels.push({ path, ...big });
         drawn.push({ order: im.order, o: { kind: "image", m: composeMatrix([s, 0, 0, s, 0, 0], composeMatrix(im.matrix, [1 / k, 0, 0, 1 / k, 0, 0])), x: 0, y: 0, w: big.w, h: big.h, path } });
       }
       continue;

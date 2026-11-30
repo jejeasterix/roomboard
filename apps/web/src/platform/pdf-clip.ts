@@ -131,41 +131,81 @@ export function imageCut(v: ClipVerdict, im: PdfImage): { readonly clip?: number
   return { crop: [x0, y0, x1 - x0, y1 - y0] };
 }
 
-/** Pixels hors des anneaux (pixels source) à alpha 0, par balayage des lignes ; règle pair-impair ou non-zéro. Sortie RVBA. */
-export function cutPixels(px: ClipPixels, rings: readonly (readonly number[])[], evenOdd: boolean): ClipPixels & { readonly channels: 4 } {
-  const { w, h, channels, data } = px;
+/** Pixels hors des anneaux (pixels source) à alpha 0, bord à alpha × part couverte (4 sous-lignes, part exacte en x) ;
+ *  règle pair-impair ou non-zéro. `k` : pixels agrandis `k` fois au plus proche voisin dans la même passe (anneaux à cette
+ *  échelle), comme `upsamplePixels` puis `cutPixels`. Sortie RVBA. */
+export function cutPixels(px: ClipPixels, rings: readonly (readonly number[])[], evenOdd: boolean, k = 1): ClipPixels & { readonly channels: 4 } {
+  const { channels, data } = px;
+  const w = px.w * k,
+    h = px.h * k;
   const out = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    const o = 4 * i;
-    if (channels === 1) out[o] = out[o + 1] = out[o + 2] = data[i]!;
-    else for (let c = 0; c < 3; c++) out[o + c] = data[channels * i + c]!;
-    out[o + 3] = channels === 4 ? data[4 * i + 3]! : 255;
+  for (let Y = 0, o = 0; Y < h; Y++) {
+    const row = Math.floor(Y / k) * px.w;
+    for (let X = 0; X < w; X++, o += 4) {
+      const i = row + Math.floor(X / k);
+      if (channels === 1) out[o] = out[o + 1] = out[o + 2] = data[i]!;
+      else for (let c = 0; c < 3; c++) out[o + c] = data[channels * i + c]!;
+      out[o + 3] = channels === 4 ? data[4 * i + 3]! : 255;
+    }
   }
   const edges: number[] = [];
   for (const r of rings) {
     const n = r.length / 2;
     for (let i = 0; i < n; i++) edges.push(r[2 * i]!, r[2 * i + 1]!, r[2 * ((i + 1) % n)]!, r[2 * ((i + 1) % n) + 1]!);
   }
+  // Couverture de chaque pixel : SUB sous-lignes par rangée, et sur chacune la part exacte de chaque pixel dans les
+  // intervalles intérieurs (pixels pleins par un tableau de différences, bords en fraction). Alpha = alpha source × part.
+  const SUB = 4;
+  const part = new Float64Array(w + 1);
+  const run = new Float64Array(w + 1);
+  const span = (a: number, b: number): void => {
+    const x0 = Math.max(0, a),
+      x1 = Math.min(w, b);
+    if (x1 <= x0) return;
+    const i0 = Math.floor(x0),
+      i1 = Math.floor(x1);
+    if (i0 === i1) {
+      part[i0]! += x1 - x0;
+      return;
+    }
+    part[i0]! += i0 + 1 - x0;
+    run[i0 + 1]! += 1;
+    run[i1]! -= 1;
+    part[i1]! += x1 - i1;
+  };
   const cross: Array<[number, number]> = [];
   for (let y = 0; y < h; y++) {
-    const cy = y + 0.5;
-    cross.length = 0;
-    for (let e = 0; e < edges.length; e += 4) {
-      const ay = edges[e + 1]!,
-        by = edges[e + 3]!;
-      if (ay <= cy === by <= cy) continue;
-      const ax = edges[e]!,
-        bx = edges[e + 2]!;
-      cross.push([ax + ((cy - ay) * (bx - ax)) / (by - ay), by > ay ? 1 : -1]);
+    part.fill(0);
+    run.fill(0);
+    for (let j = 0; j < SUB; j++) {
+      const cy = y + (j + 0.5) / SUB;
+      cross.length = 0;
+      for (let e = 0; e < edges.length; e += 4) {
+        const ay = edges[e + 1]!,
+          by = edges[e + 3]!;
+        if (ay <= cy === by <= cy) continue;
+        const ax = edges[e]!,
+          bx = edges[e + 2]!;
+        cross.push([ax + ((cy - ay) * (bx - ax)) / (by - ay), by > ay ? 1 : -1]);
+      }
+      cross.sort((a, b) => a[0] - b[0]);
+      let wind = 0;
+      let start = 0;
+      for (const [x, dir] of cross) {
+        const was = evenOdd ? (wind & 1) === 1 : wind !== 0;
+        wind += evenOdd ? 1 : dir;
+        const is = evenOdd ? (wind & 1) === 1 : wind !== 0;
+        if (!was && is) start = x;
+        else if (was && !is) span(start, x);
+      }
     }
-    cross.sort((a, b) => a[0] - b[0]);
-    let wind = 0;
-    let k = 0;
+    let full = 0;
     for (let x = 0; x < w; x++) {
-      const cx = x + 0.5;
-      for (; k < cross.length && cross[k]![0] <= cx; k++) wind += evenOdd ? 1 : cross[k]![1];
-      const inside = evenOdd ? (wind & 1) === 1 : wind !== 0;
-      if (!inside) out[4 * (y * w + x) + 3] = 0;
+      full += run[x]!;
+      const c = (full + part[x]!) / SUB;
+      if (c >= 1) continue;
+      const o = 4 * (y * w + x) + 3;
+      out[o] = Math.round(out[o]! * Math.max(0, c));
     }
   }
   return { w, h, channels: 4, data: out };
