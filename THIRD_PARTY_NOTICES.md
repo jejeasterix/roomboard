@@ -812,3 +812,37 @@ Les fichiers d'icône de `apps/desktop/src-tauri/icons/`, leurs sources `docs/de
 `gen.mjs`) et les planches `docs/essais/design-l5-icone-*.png` reprennent l'hexagone et la flèche de l'icône RoomFlow (`roomflow-app-icon.svg`), marque de l'auteur
 (jejeasterix). Ils sont la marque de l'auteur et restent hors de la licence PolyForm Shield 1.0.0 du code (`LICENSE`) : leur
 présence dans ce dépôt n'accorde aucun droit sur la marque. Aucune dépendance n'est ajoutée.
+
+## Lecture du texte des images (OI77)
+
+`tesseract.js` est chargé par import dynamique au premier clic sur « Reconnaître le texte »
+(`apps/web/src/reconnaissance/lire.ts`), jamais au démarrage. Son Worker, son cœur et les données de langue sont copiés
+sous `dist/reconnaissance/` (plugin `reconnaissanceAssets` de `apps/web/vite.config.ts`) ; rien n'est téléchargé à
+l'exécution. Le `postinstall` de `tesseract.js` (`opencollective-postinstall`, simple message) n'est pas exécuté
+(`allowBuilds` de `pnpm-workspace.yaml`).
+
+| paquet | version | licence | dépôt |
+|---|---|---|---|
+| tesseract.js | 7.0.0 | Apache-2.0 | https://github.com/naptha/tesseract.js |
+| tesseract.js-core | 7.0.0 | Apache-2.0 | https://github.com/naptha/tesseract.js-core |
+| bmp-js | 0.1.0 | MIT | https://github.com/shaozilee/bmp-js |
+| idb-keyval | 6.3.0 | Apache-2.0 | https://github.com/jakearchibald/idb-keyval |
+| is-url | 1.2.4 | MIT | https://github.com/segmentio/is-url |
+| node-fetch | 2.7.0 | MIT | https://github.com/node-fetch/node-fetch |
+| whatwg-url, tr46, webidl-conversions | 5.0.0, 0.0.3, 3.0.1 | MIT, MIT, BSD-2-Clause | https://github.com/jsdom/whatwg-url |
+| opencollective-postinstall | 2.0.3 | MIT | https://github.com/opencollective/opencollective-postinstall |
+| regenerator-runtime | 0.13.11 | MIT | https://github.com/facebook/regenerator |
+| wasm-feature-detect | 1.10.1 | Apache-2.0 | https://github.com/GoogleChromeLabs/wasm-feature-detect |
+| zlibjs | 0.3.1 | MIT | https://github.com/imaya/zlib.js |
+
+`dist/reconnaissance/worker.min.js` embarque, sous leurs licences : `buffer` (MIT, Feross Aboukhadijeh), `ieee754`
+(BSD-3-Clause, Feross Aboukhadijeh), `regenerator-runtime` (MIT, Facebook) et `zlib.js` (MIT, imaya) ; son fichier
+`worker.min.js.LICENSE.txt` n'est pas copié, ces mentions le remplacent.
+
+Le cœur `tesseract.js-core` (Wasm, Apache-2.0) est compilé avec Tesseract (Apache-2.0) et des bibliothèques d'image que
+son paquet npm ne déclare pas ; les chaînes du module montrent Leptonica (BSD-2-Clause), libwebp (BSD-3-Clause), giflib
+(MIT), libjpeg (IJG/BSD) et libtiff (licence de type BSD). Licences relevées d'après les dépôts amont de ces
+bibliothèques, aucune GPL, LGPL ni AGPL (non revérifié hors ligne : à confirmer sur le dépôt `tesseract.js-core`).
+
+Données de langue (`apps/web/reconnaissance-langues/`, jeu `tessdata_fast`, `fra` et `eng`) : Apache-2.0, texte dans
+`apps/web/reconnaissance-langues/LICENSE`, origine et empreintes dans `SOURCE.md`.
