@@ -42,6 +42,12 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OH47 : Polygone et Géoplan (chapitre 6, lot B).
   { item: tool("polygon"), tab: "maths" },
   { item: action("geoboard"), tab: "maths" },
+  // OH48 : nombres (chapitre 6, lot C).
+  { item: tool("times-table"), tab: "maths" },
+  { item: tool("number-line"), tab: "maths" },
+  { item: tool("fractions"), tab: "maths" },
+  { item: tool("base-ten"), tab: "maths" },
+  { item: tool("money"), tab: "maths" },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

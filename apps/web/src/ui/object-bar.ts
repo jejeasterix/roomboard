@@ -25,6 +25,12 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("image", "Image", "image", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
+  // OH48 (#14) : cases ombrées d'un tableau seul choisi (table de multiplication ou tout tableau ombré).
+  a("hide-cells", "Tout cacher", "eye-off", null),
+  a("show-cells", "Tout montrer", "eye", null),
+  // OH48 (#32) : blocs de base dix ; le libellé de « Faire » suit la sélection (`LOOK`).
+  a("break-blocks", "Casser", "scissors", null),
+  a("group-blocks", "Faire une dizaine", "merge", null),
   // OH47 (#2) : Angles (pressé quand montrés), Centre de rotation (pressé pendant le mode centre), Garder la figure de départ
   // (interrupteur, montré avec un centre) ; « Retirer le centre » dans « … ».
   a("angles", "Angles", "protractor", null),
@@ -49,6 +55,10 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
   mirror: (v) => some(v) && v.mirrorable === true,
   hide: (v) => some(v) && v.hideable === true,
+  "hide-cells": (v) => some(v) && v.cellsToHide === true,
+  "show-cells": (v) => some(v) && v.cellsToShow === true,
+  "break-blocks": (v) => some(v) && v.blocksBreak === true,
+  "group-blocks": (v) => some(v) && (v.blocksGroup ?? null) !== null,
   angles: (v) => some(v) && v.angleable === true,
   "rotation-center": some,
   "keep-original": (v) => some(v) && v.centerPosed === true,
@@ -71,6 +81,7 @@ export interface ObjectActionLook {
 }
 const LOOK: Readonly<Partial<Record<ObjectActionId, (a: ObjectAction, v: ToolbarView) => ObjectActionLook>>> = {
   mirror: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.mirroring === true }),
+  "group-blocks": (a, v) => ({ label: v.blocksGroup === "hundred" ? "Faire une centaine" : a.label, icon: a.icon, pressed: null }),
   angles: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.anglesShown === true }),
   "rotation-center": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.centering === true }),
   "keep-original": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.keepOriginal === true }),
@@ -91,6 +102,10 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   export: (h) => h.selection("export"),
   mirror: (h) => h.selection("mirror"),
   hide: (h) => h.selection("hide"),
+  "hide-cells": (h) => h.selection("hide-cells"),
+  "show-cells": (h) => h.selection("show-cells"),
+  "break-blocks": (h) => h.selection("break-blocks"),
+  "group-blocks": (h) => h.selection("group-blocks"),
   angles: (h) => h.selection("angles"),
   "rotation-center": (h) => h.selection("rotation-center"),
   "keep-original": (h) => h.selection("keep-original"),
