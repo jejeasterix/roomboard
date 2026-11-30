@@ -171,7 +171,7 @@ async function scenario(page, url, { captures, tmp }) {
     `la barre à gauche est entière dans la fenêtre, posée à son bord, sans recouvrir un autre îlot (x ${bb.x}, recouvre : ${hit.join(",") || "rien"})`,
   );
   const vis = await allVisible(OUTILS);
-  check(vis.n > 0 && vis.bad.length === 0, `barre à gauche en l : ${vis.n} boutons tous dans la fenêtre, hors scène${vis.bad.length ? ` (hors : ${vis.bad.join(", ")})` : ""}`);
+  check(vis.n > 0 && vis.bad.length === 0, `barre à gauche en l : ${vis.n} boutons tous entiers dans la fenêtre, sans recouvrir un autre îlot${vis.bad.length ? ` (fautifs : ${vis.bad.join(", ")})` : ""}`);
 
   // 3. S1 : rechargé.
   await page.reload();
@@ -183,7 +183,7 @@ async function scenario(page, url, { captures, tmp }) {
   check((await presets()) === 5, "rechargé : cinq boutons data-preset");
   check((await activeProfile()) === "cm1", "rechargé : cm1 actif");
   const vis2 = await allVisible(OUTILS);
-  check(vis2.n > 0 && vis2.bad.length === 0, `rechargé : ${vis2.n} boutons tous dans la fenêtre, hors scène`);
+  check(vis2.n > 0 && vis2.bad.length === 0, `rechargé : ${vis2.n} boutons tous entiers dans la fenêtre, sans recouvrir un autre îlot${vis2.bad.length ? ` (fautifs : ${vis2.bad.join(", ")})` : ""}`);
   await shot("barre-gauche-l");
 
   // 4. S1 : exporter.

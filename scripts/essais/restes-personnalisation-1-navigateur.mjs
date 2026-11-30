@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Essai OG19 au navigateur (restes des chapitres 1a et 1b de la personnalisation) : S1 barre d'outils sur la rangée du haut
-// à 1280 × 800 et à 1920 × 1080 (H0, îlot compacté à 1280, cibles de 44 px au moins, sans recouvrir menu, onglets ni
+// à 1280 × 800 et à 1920 × 1080 (îlot dans la voie suivante à 1280, à sa taille naturelle (D14 bis), cibles de 44 px au moins, sans recouvrir menu, onglets ni
 // panneaux) ; S2 raccourci dans l'infobulle (H1-11, Ctrl+Maj+F de « Fonds ») ; S3 fenêtre Fonds (icône propre à « Modèles
 // de cours », aucune section surlignée pendant une recherche). Netteté du § 10 du cadrage design à deviceScaleFactor 2.
 // Doigt : `page.tap` dans un contexte tactile. Chromium de Playwright, --disable-lcd-text, --force-color-profile=srgb.
@@ -81,15 +81,15 @@ async function crisp(page, sel, label, row = null) {
 
 /** S1 : îlot d'outils sur la rangée du haut, entier, sans chevauchement ; cibles ≥ 44 ; px entiers ; netteté. */
 async function s1(browser, base) {
-  for (const [viewport, compact] of [[MID, true], [BIG, false]]) {
+  for (const viewport of [MID, BIG]) {
     current = `S1 ${viewport.width} × ${viewport.height}`;
     const { ctx, page, errors } = await start(browser, base, { viewport, touch: true });
     try {
       const tools = await box(page, TOOLS);
       // OI61 D14 bis : à 1280 × 800 les poignées de 48 px au doigt n'y laissent plus la place : l'îlot est dans la voie suivante,
-      // y = 16 + bande (56) + 8 = 80 (mesuré : y 80 compacté 978 px) ; à 1920 il reste à y = 16.
+      // y = 16 + bande (56) + 8 = 80 ; à 1920 il reste sur la rangée du haut, à y = 16. Seule la hauteur est vérifiée ici.
       const wantY = viewport === MID ? 16 + 56 + 8 : 16;
-      check(tools.y === wantY, `îlot d'outils sur la rangée du haut (y ${tools.y}, attendu ${wantY})`);
+      check(tools.y === wantY, `îlot d'outils ${viewport === MID ? "dans la voie suivante" : "sur la rangée du haut"} (y ${tools.y}, attendu ${wantY})`);
       check(tools.x >= 16 && tools.x + tools.width <= viewport.width - 16, `îlot d'outils entier dans la fenêtre (${tools.x} à ${tools.x + tools.width})`);
       check(Number.isInteger(tools.x) && Number.isInteger(tools.width), `îlot posé en px entiers (${tools.x}, ${tools.width})`);
       const top = (await islandBoxes(page)).filter((b) => ["menu", "onglets", "panneaux", "outils"].includes(b.id));
