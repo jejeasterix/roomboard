@@ -1,0 +1,7 @@
+/* OI77 (D9) : îlot d'avancement de la lecture du texte (charte : îlot blanc, rayon lg, jetons --rf-*). Le conteneur laisse
+   passer les gestes vers le tableau ; seul le bouton les prend. */
+.rb-lecture-texte { position: fixed; inset-block-end: 16px; inset-inline-start: 50%; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: var(--rf-space-sm); padding: 6px 6px 6px 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); pointer-events: none; }
+.rb-lecture-texte-pct { font-variant-numeric: tabular-nums; min-inline-size: 4ch; text-align: end; }
+.rb-lecture-texte button { pointer-events: auto; min-block-size: 48px; min-inline-size: 48px; padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; cursor: pointer; touch-action: manipulation; }
+.rb-lecture-texte button:hover { background: var(--rf-gray-50); }
+.rb-lecture-texte button:focus-visible { outline: 2px solid var(--rf-navy-500); outline-offset: 2px; }

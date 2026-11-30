@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import type { DeviceSettings } from "../device-settings";
 import type { RendererDiagnostics } from "../engine/render/select";
 import {
@@ -10,6 +10,7 @@ import {
   type SettingKey,
   type SettingsStore,
 } from "../engine/settings";
+import { LANGUES, type CodeLangue } from "../reconnaissance/langues";
 import { Icon } from "./IconButton";
 import "./settings.css";
 
@@ -108,6 +109,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const [palmOn, setPalmOn] = createSignal(palmDevice?.palmEraser() ?? true);
   if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setPalmOn(palmDevice.palmEraser())));
 
+  const [langue, setLangue] = createSignal<CodeLangue>(palmDevice?.textLanguage() ?? "fra");
+  if (palmDevice !== undefined) onCleanup(palmDevice.onChange(() => setLangue(palmDevice.textLanguage())));
+
   const click = async (key: SettingKey): Promise<void> => {
     const next = cycleSetting(props.store.get(), key);
     if (!needsReload(key)) {
@@ -151,6 +155,25 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           {(dev) => <SwitchRow reglage="gomme-paume" on={palmOn()} labels={PALM_ERASER_LABELS} toggle={() => void dev().setPalmEraser(!dev().palmEraser())} />}
         </Show>
       </Section>
+      <Show when={palmDevice}>
+        {(dev) => (
+          <Section id="texte" icon="scan-text" title="Lecture du texte">
+            <label class="rb-set-select">
+              <span class="rb-set-name">Langue du texte</span>
+              <span class="rb-set-selectbox">
+                <select
+                  data-reglage="langue-texte"
+                  ref={(el) => createEffect(() => { el.value = langue(); })}
+                  onChange={(e) => void dev().setTextLanguage(e.currentTarget.value as CodeLangue)}
+                >
+                  <For each={LANGUES}>{(l) => <option value={l.code}>{l.nom}</option>}</For>
+                </select>
+                <Icon name="chevron-down" />
+              </span>
+            </label>
+          </Section>
+        )}
+      </Show>
       <Section
         // vocabulaire : identifiant de la section (ancre et essais), jamais montré
         id="rendu"

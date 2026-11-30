@@ -4,7 +4,7 @@
 import type { SelectionAction, ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
 
-export type ObjectActionId = SelectionAction | "image" | "layer-front" | "layer-back";
+export type ObjectActionId = SelectionAction | "image" | "recognize-text" | "layer-front" | "layer-back";
 export interface ObjectAction {
   readonly id: ObjectActionId;
   readonly label: string;
@@ -34,6 +34,7 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("layer-front", "Premier plan", "bring-to-front", "front", true),
   a("layer-back", "Arrière-plan", "send-to-back", "back", true),
   a("export", "Exporter la sélection", "export", null, true),
+  a("recognize-text", "Reconnaître le texte", "scan-text", null, true),
   a("remove-center", "Retirer le centre", "close", null, true),
 ]);
 
@@ -45,6 +46,7 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   group: (v) => some(v) && (v.selectionUnits ?? 0) >= 2,
   ungroup: (v) => some(v) && v.selectionGrouped === true,
   image: (v) => some(v) && !!v.selectionImage,
+  "recognize-text": (v) => some(v) && !!v.selectionImage,
   // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
   mirror: (v) => some(v) && v.mirrorable === true,
@@ -80,7 +82,7 @@ export function objectActionLook(a: ObjectAction, v: ToolbarView): ObjectActionL
   return LOOK[a.id]?.(a, v) ?? { label: a.label, icon: a.icon, pressed: null };
 }
 
-type Host = Pick<ToolbarHost, "selection" | "runAction" | "imagePanel">;
+type Host = Pick<ToolbarHost, "selection" | "runAction" | "imagePanel" | "recognizeText">;
 const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   duplicate: (h) => h.selection("duplicate"),
   copy: (h) => h.selection("copy"),
@@ -96,6 +98,7 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   "keep-original": (h) => h.selection("keep-original"),
   "remove-center": (h) => h.selection("remove-center"),
   image: (h) => h.imagePanel(),
+  "recognize-text": (h) => h.recognizeText?.(),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),
 };

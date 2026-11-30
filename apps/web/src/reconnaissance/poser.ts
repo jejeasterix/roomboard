@@ -40,6 +40,8 @@ export interface CommandeTexte {
 
 /** Taille de police = 0,8 × hauteur de la ligne dans le monde. */
 const RAPPORT_TAILLE = 0.8;
+/** Marge de largeur du bloc (+10 %) : la police de remplacement peut être plus large que celle du scan ; sans elle le texte passe à la ligne. */
+const MARGE_LARGEUR = 1.1;
 
 export function lignesVersCommandes(lignes: readonly LigneLue[], p: Pose): CommandeTexte[] {
   const [a, b, c, d] = p.matrix;
@@ -51,7 +53,7 @@ export function lignesVersCommandes(lignes: readonly LigneLue[], p: Pose): Comma
     if (texte === "" || !(l.confiance > 0)) continue;
     const [x, y] = applyMatrix(p.matrix, (l.x / p.largeurLue) * p.displayW, (l.y / p.hauteurLue) * p.displayH);
     const size = RAPPORT_TAILLE * l.h * echelleY;
-    out.push({ type: "SetText", page: p.page, id: null, x, y, content: texte, color: p.couleur, size, boxWidth: l.w * echelleX, boxHeight: Math.max(l.h * echelleY, size) });
+    out.push({ type: "SetText", page: p.page, id: null, x, y, content: texte, color: p.couleur, size, boxWidth: l.w * echelleX * MARGE_LARGEUR, boxHeight: Math.max(l.h * echelleY, size) });
   }
   return out;
 }

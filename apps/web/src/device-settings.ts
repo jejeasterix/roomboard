@@ -1,6 +1,7 @@
 import { parseItemStyle, type ItemStyle } from "./engine/item-style";
 import { DEFAULT_PREFS, type InstrumentPrefs } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
+import { LANGUE_PAR_DEFAUT, LANGUES, type CodeLangue } from "./reconnaissance/langues";
 
 // Réglages de l'appareil (cadrage design-l4, L4-14, Q4) : gardés sur le poste (stockage local), jamais dans le profil
 // ni dans l'adresse. Patron du dossier partagé de la bibliothèque (`app/library.ts:374`) : `kv` injecté, `null` :
@@ -13,6 +14,12 @@ const FRAME_HIDDEN = "non";
 /** OG25 (déc. 25) : gomme automatique à la paume ; « non » quand elle est coupée ; absente (ou toute autre valeur) : active. */
 export const PALM_ERASER_KEY = "roomboard.gomme.paume";
 const PALM_ERASER_OFF = "non";
+
+/** OI77 (D10) : langue de la lecture du texte (`fra` ou `eng`) ; absente ou inconnue : français. */
+export const TEXT_LANGUAGE_KEY = "roomboard.texte.langue";
+function parseTextLanguage(raw: string | null): CodeLangue {
+  return LANGUES.find((l) => l.code === raw)?.code ?? LANGUE_PAR_DEFAUT;
+}
 
 /** OG11 (déc. 23) : style courant commun aux outils (`ItemStyle`), JSON ; illisible : style par défaut (null). */
 export const ITEM_STYLE_KEY = "roomboard.style-courant";
@@ -159,6 +166,10 @@ export interface DeviceSettings {
   palmEraser(): boolean;
   /** Vrai si le choix est gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange` (comme `setFrame`). */
   setPalmEraser(on: boolean): boolean;
+  /** OI77 (D10) : langue de la lecture du texte. */
+  textLanguage(): CodeLangue;
+  /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
+  setTextLanguage(l: CodeLangue): boolean;
   /** design-l2 (L2-7) : position et repli de l'îlot `barId` du profil `profileId` ; illisible : NO_ISLAND. */
   island(profileId: string, barId: string): IslandState;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Ne déclenche pas `onChange`. */
@@ -206,6 +217,13 @@ function keepFlag(kv: KeyValue | null, key: string, off: string, on: boolean): b
 export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
+  let textLanguage = ((): CodeLangue => {
+    try {
+      return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
+    } catch {
+      return LANGUE_PAR_DEFAUT;
+    }
+  })();
   const listeners = new Set<() => void>();
   const islands = new Map<string, IslandState>();
   /** Style courant écrit dans cette séance (gardé même si le stockage refuse) ; undefined : lire le stockage. */
@@ -225,6 +243,21 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setPalmEraser(on) {
       palmEraser = on;
       const kept = keepFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF, on);
+      for (const cb of [...listeners]) cb();
+      return kept;
+    },
+    textLanguage: () => textLanguage,
+    setTextLanguage(l) {
+      textLanguage = parseTextLanguage(l);
+      let kept = false;
+      if (kv !== null) {
+        try {
+          kv.setItem(TEXT_LANGUAGE_KEY, textLanguage);
+          kept = true;
+        } catch {
+          kept = false;
+        }
+      }
       for (const cb of [...listeners]) cb();
       return kept;
     },

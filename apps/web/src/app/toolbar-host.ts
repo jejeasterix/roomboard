@@ -30,6 +30,8 @@ export interface ToolbarHost {
   selection(a: SelectionAction): void;
   /** C5 (I25) : bouton « Image » de la rangée Sélection : ouvre ou ferme le panneau de retouche. */
   imagePanel(): void;
+  /** OI77 (D11) : « Reconnaître le texte » de la barre d'objet, sur l'image sélectionnée ; absent (hôte partiel) : sans effet. */
+  recognizeText?(): void;
   /** design-l4 (L4-9) : segment de la commande Dessin / Souris ; absent (hôte partiel) : le segment rejoue l'action. */
   pointer?(mode: PointerMode): void;
 }
