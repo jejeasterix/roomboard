@@ -67,6 +67,14 @@ describe("OI60 : icônes seules", () => {
 });
 
 describe("OI60 : largeur de la barre", () => {
+  it("ancien réglage « Grandes » sans largeur : la barre s'ouvre assez large pour ses vignettes", () => {
+    const { nav } = setup({ stored: { tab: "pages", thumb: "l" } });
+    expect(width(nav)).toBe(`${THUMB_CSS.l + 40}px`);
+    cleanup();
+    document.body.innerHTML = "";
+    expect(width(setup({ stored: { tab: "pages", thumb: "l", width: 300 } }).nav)).toBe("300px");
+  });
+
   it("bornes exportées et défaut", () => {
     expect([SIDE_W_MIN, SIDE_W_DEFAULT, SIDE_W_MAX]).toEqual([196, 216, 480]);
     const { nav, grip } = setup();
@@ -171,7 +179,7 @@ describe("OI60 : largeur de la barre", () => {
     const dpr = window.devicePixelRatio;
     Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
     const spy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(216); // utile : 176
-    const { pages, nav } = setup({ stored: { tab: "pages", thumb: "l" } });
+    const { pages, nav } = setup({ stored: { tab: "pages", thumb: "l", width: 216 } });
     await vi.advanceTimersByTimeAsync(0);
     spy.mockRestore();
     expect(width(nav)).toBe("216px");

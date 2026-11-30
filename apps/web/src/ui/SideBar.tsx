@@ -74,6 +74,8 @@ export interface SideBarProps {
 export const THUMB_CSS: Readonly<Record<SidebarState["thumb"], number>> = { s: 128, m: 176, l: 240 };
 /** Ce que la ligne prend en plus de la miniature : marges de la liste (2 × 2), de la ligne (2 × 4), numéro (24) et écart (4). */
 const LINE_CHROME = 40;
+/** Largeur de barre que demande une taille de vignettes (gabarit + marges de ligne), bornée au maximum. */
+const widthFor = (size: SidebarState["thumb"]): number => Math.min(SIDE_W_MAX, THUMB_CSS[size] + LINE_CHROME);
 
 /** OI60 : largeur du contenu de la barre (px CSS) : minimale (4 icônes de 44, 3 écarts de 4 et 4 + 4 de marge du segment), par défaut, maximale. */
 export const SIDE_W_MIN = SIDEBAR_WIDTH_MIN;
@@ -130,7 +132,8 @@ export function SideBar(props: SideBarProps): JSX.Element {
   const pages = props.pages;
   const [thumbSize, setThumbSize] = createSignal<SidebarState["thumb"]>(props.store?.sidebar().thumb ?? "m");
   const stored = props.store?.sidebar().width;
-  const [width, setWidth] = createSignal(validWidth(stored) ? Math.round(stored) : SIDE_W_DEFAULT);
+  // Sans largeur gardée, la barre s'ouvre assez large pour la taille de vignettes gardée (un ancien réglage « Grandes »).
+  const [width, setWidth] = createSignal(validWidth(stored) ? Math.round(stored) : Math.max(SIDE_W_DEFAULT, widthFor(thumbSize())));
   const [menu, setMenu] = createSignal<MenuAt | null>(null);
   const layers = props.layers;
   const [tab, setTab] = createSignal<SidebarState["tab"]>(layers !== undefined && props.store?.sidebar().tab === "calques" ? "calques" : "pages");
@@ -272,7 +275,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
   const choose = (v: SidebarState["thumb"]): void => {
     setThumbSize(v);
     // OI60 : la barre s'élargit si elle est trop étroite pour la taille choisie (gabarit + marges de la ligne), jamais l'inverse.
-    const w = Math.max(width(), Math.min(SIDE_W_MAX, THUMB_CSS[v] + LINE_CHROME));
+    const w = Math.max(width(), widthFor(v));
     setWidth(w);
     keep({ thumb: v, width: w });
   };
