@@ -145,7 +145,7 @@ fn cadre_modele_lu_comme_fragment() {
 #[test]
 fn cadre_sans_forme_pour_le_coeur() {
     let (mut d, page, id) = posed("frame");
-    assert_eq!(d.bounds(&[id.clone()]), None);
+    assert_eq!(d.bounds(std::slice::from_ref(&id)), None);
     assert_eq!(d.hit_test(&page, 200.0, 200.0, 4.0), None);
     let all = Bounds {
         x0: 0.0,
