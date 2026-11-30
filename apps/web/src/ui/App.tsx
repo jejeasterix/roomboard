@@ -69,6 +69,9 @@ import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
 import { WebPageSheet } from "./WebPageSheet";
+import { CodeBlockEditor } from "./CodeBlockEditor";
+import { blocHostUrlFor } from "../app/web-frames";
+import type { CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
@@ -129,7 +132,7 @@ export interface AppProps {
   readonly calculator?: Calculator;
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web";
+type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code";
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -137,6 +140,8 @@ export function App(props: AppProps): JSX.Element {
   const [tick, bump] = createSignal(undefined, { equals: false });
   const [state, setState] = createSignal<EngineState>(ws.active().board.engine.state());
   const [panel, setPanel] = createSignal<Panel | null>(null);
+  /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
+  const [codeTarget, setCodeTarget] = createSignal<{ id: string; block: CodeBlock; trusted: boolean } | null>(null);
   /** design-l3 (L3-3, DA-L3-3) : brouillon de l'éditeur montré par la page ; null : le profil enregistré. Rien n'est écrit :
    *  `main.ts`, le magasin et l'annotation lisent toujours le profil actif. */
   const [previewProfile, setPreviewProfile] = createSignal<Profile | null>(null);
@@ -284,8 +289,18 @@ export function App(props: AppProps): JSX.Element {
     ),
   );
   const stopClipboard = ws.onClipboard(() => bump());
+  createEffect(() => {
+    if (panel() !== "code") setCodeTarget(null);
+  });
+  const stopBlockEdit = ws.onBlockEdit?.((id) => {
+    const found = ws.codeBlockOf(id);
+    if (found === null) return;
+    setCodeTarget({ id, ...found });
+    setPanel("code");
+  });
   onCleanup(() => {
     stopClipboard();
+    stopBlockEdit?.();
     stopTabs();
     stopState?.();
     stopMedia?.();
@@ -1255,6 +1270,27 @@ export function App(props: AppProps): JSX.Element {
             {imagePanelFor(ws.active().board, id())}
           </div>
         )}
+      </Show>
+      <Show when={panel() === "code"}>
+        <CodeBlockEditor
+          initial={codeTarget()?.block ?? null}
+          trusted={codeTarget()?.trusted ?? true}
+          blocHostUrl={blocHostUrlFor(globalThis)}
+          onPlace={(b) => {
+            setPanel(null);
+            void ws.placeCodeBlock(b);
+          }}
+          onSave={(b, trust) => {
+            const target = codeTarget();
+            setPanel(null);
+            setCodeTarget(null);
+            if (target !== null) void ws.saveCodeBlock(target.id, b, trust);
+          }}
+          onCancel={() => {
+            setPanel(null);
+            setCodeTarget(null);
+          }}
+        />
       </Show>
       <Show when={panel() === "web"}>
         <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />

@@ -17,7 +17,11 @@ const { CodeBlockEditor } = await import("./CodeBlockEditor");
 const HOST = "https://app.test/bloc-hote.html";
 const block = (over: Partial<CodeBlock> = {}): CodeBlock => ({ v: 1, type: "code", html: "<p>a</p>", css: "p{}", js: "1", settings: [], ...over });
 
-beforeEach(() => { made.length = 0; });
+beforeEach(() => {
+  made.length = 0;
+  const hd = (window as unknown as { happyDOM?: { settings: { disableIframePageLoading: boolean } } }).happyDOM;
+  if (hd !== undefined) hd.settings.disableIframePageLoading = true;
+});
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function mount(o: { initial?: CodeBlock | null; trusted?: boolean } = {}) {

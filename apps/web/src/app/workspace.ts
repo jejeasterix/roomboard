@@ -30,7 +30,8 @@ import { screenToWorld } from "../engine/camera";
 import { drawWebCard } from "../web/web-card";
 import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
 import { sharedSecret } from "../web/web-mark";
-import { placeWeb, type WebPlaceDeps } from "../web/web-place";
+import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
+import type { CodeBlock } from "../web/web-file";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tableFromHtml, tsvGrid, type TableGrid } from "../platform/html-table";
 import { decodeImage, type ImageDecoder, type ImageTarget } from "../platform/image-import";
 import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/import";
@@ -216,6 +217,16 @@ export interface Workspace {
   addWebPage(text: string): Promise<string | null>;
   /** OI69 : « Ouvrir dans le navigateur » : adresse de la page web sélectionnée, par `ShellPort.openLink` ; faux sinon. */
   openWebPage(): boolean;
+  /** OI69 (T8) : pose un bloc de code au centre de la vue (640 × 400), marqué ; vrai si posé. */
+  placeCodeBlock(b: CodeBlock): Promise<boolean>;
+  /** OI69 (T8) : remplace le bloc `id` (une étape d'annulation) ; `garder` recopie la marque de `b` telle quelle. */
+  saveCodeBlock(id: string, b: CodeBlock, trust: "marquer" | "garder"): Promise<boolean>;
+  /** OI69 (T8) : contenu et marque vérifiée du bloc `id` de l'onglet actif ; null si ce n'est pas un bloc lu. */
+  codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
+  /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
+  onBlockEdit(cb: (id: string) => void): () => void;
+  /** OI69 (T8) : prévient les écouteurs de `onBlockEdit` (branché sur `SessionShared.onWebEdit`). */
+  requestBlockEdit(id: string): void;
   /** C3 : une sélection existe dans l'onglet actif (écouteurs `copy` et `cut`). */
   hasSelection(): boolean;
   /** C3 (Z8) : copie la sélection ; `cut` : puis la supprime, en une étape. */
@@ -355,6 +366,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     secret: sharedSecret,
     card: drawWebCard,
   });
+  const CODE_W = 640;
+  const CODE_H = 400;
+  const blockEditors = new Set<(id: string) => void>();
   /** OI69 : texte → page posée au centre de la vue ; "vide" : ni adresse ni code ; sinon le refus à dire. */
   const placeWebText = async (text: string): Promise<"posé" | "vide" | string> => {
     const t = tabs.active()?.session;
@@ -930,6 +944,36 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const r = await placeWebText(text);
       return r === "posé" ? null : r === "vide" ? MSG_VIDE : r;
     },
+    async placeCodeBlock(b) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, b, [1, 0, 0, 1, cx - CODE_W / 2, cy - CODE_H / 2], CODE_W, CODE_H);
+      if (id !== null) t.board.engine.select([id]);
+      return id !== null;
+    },
+    async saveCodeBlock(id, b, trust) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const next = await replaceWeb(webDeps(t), id, b, trust);
+      if (next !== null) t.board.engine.select([next]);
+      return next !== null;
+    },
+    codeBlockOf(id) {
+      const t = tabs.active()?.session;
+      const el = t?.board.doc.element(id);
+      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
+      return entry?.content.type === "code" ? { block: entry.content, trusted: entry.trusted } : null;
+    },
+    onBlockEdit(cb) {
+      blockEditors.add(cb);
+      return () => {
+        blockEditors.delete(cb);
+      };
+    },
+    requestBlockEdit(id) {
+      for (const cb of [...blockEditors]) cb(id);
+    },
     openWebPage() {
       const t = tabs.active()?.session;
       const sel = t?.board.engine.state().selectionWeb;
@@ -1041,8 +1085,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "break-blocks": () => void engine.breakBlocks(),
         "group-blocks": () => void engine.groupBlocks(),
         "open-page": () => void ws.openWebPage(),
-        // OI69 (T8) : « Modifier » ouvre l'éditeur du bloc ; d'ici là, rien ne s'ouvre.
-        "edit-block": () => undefined,
+        // OI69 (T8) : « Modifier » ouvre l'éditeur du bloc sélectionné.
+        "edit-block": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "code") ws.requestBlockEdit(sel.id);
+        },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };

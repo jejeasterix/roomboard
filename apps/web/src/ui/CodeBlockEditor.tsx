@@ -1,0 +1,204 @@
+/** Éditeur du bloc de code (OI69, T8 ; décisions 25, 29, 30) : trois zones, réglages, aperçu en direct. Un bloc en pause
+ *  s'aperçoit sans programme tant que « Activer les scripts de ce bloc » n'a pas été touché ; « Enregistrer » ne réécrit
+ *  la marque que si le bloc était sûr ou activé ici. */
+import { Show, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { createBlocBridge, type BlocBridge } from "../web/bloc-bridge";
+import { CODE_MAX, normalize, SETTINGS_MAX, type CodeBlock } from "../web/web-file";
+import { Icon } from "./IconButton";
+import "./web.css";
+
+export interface CodeBlockEditorProps {
+  readonly initial: CodeBlock | null; // null : nouveau bloc
+  readonly trusted: boolean; // marque vérifiée
+  readonly blocHostUrl: string;
+  onPlace(b: CodeBlock): void;
+  onSave(b: CodeBlock, trust: "marquer" | "garder"): void;
+  onCancel(): void;
+}
+
+export const CODE_PREVIEW_DELAY_MS = 400;
+const MSG_SIZE = "Le code est trop long : 256 Kio au plus pour la structure, l'apparence et le comportement ensemble.";
+const MSG_SETTINGS_SIZE = "Les réglages sont trop volumineux : 1 Mio au plus.";
+const bytes = (s: string): number => new TextEncoder().encode(s).length;
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const KINDS = ["texte", "nombre", "image", "liste", "lignes"];
+
+type Built = { ok: true; block: CodeBlock } | { ok: false; message: string };
+
+function settingProblem(raw: unknown, n: number): string | null {
+  const head = `Réglage ${n} : `;
+  if (!isRec(raw)) return head + "chaque réglage a un nom, un type et une valeur entre accolades.";
+  if (typeof raw["name"] !== "string" || !/^[\p{L}\p{N}_]{1,40}$/u.test(raw["name"])) return head + "le nom doit faire 1 à 40 lettres ou chiffres.";
+  if (typeof raw["kind"] !== "string" || !KINDS.includes(raw["kind"])) return head + "le type doit être texte, nombre, image, liste ou lignes.";
+  try {
+    normalize({ v: 1, type: "code", html: "", css: "", js: "", settings: [raw] });
+    return null;
+  } catch {
+    return head + `la valeur ne convient pas au type « ${raw["kind"]} » ou dépasse les limites.`;
+  }
+}
+
+/** Texte des zones → bloc vérifié (mêmes bornes que l'enregistrement), ou le message à montrer. La marque d'origine est gardée. */
+export function buildBlock(html: string, css: string, js: string, settingsText: string, mark: string | undefined): Built {
+  if (bytes(html + css + js) > CODE_MAX) return { ok: false, message: MSG_SIZE };
+  let raw: unknown;
+  try {
+    raw = settingsText.trim() === "" ? [] : JSON.parse(settingsText);
+  } catch {
+    return { ok: false, message: "Réglages : le texte n'est pas une liste valide. Vérifiez les crochets, les accolades et les guillemets." };
+  }
+  if (!Array.isArray(raw)) return { ok: false, message: "Réglages : il faut une liste entre crochets, un réglage par élément." };
+  if (raw.length > 32) return { ok: false, message: "Réglages : 32 au plus." };
+  for (let i = 0; i < raw.length; i++) {
+    const p = settingProblem(raw[i], i + 1);
+    if (p !== null) return { ok: false, message: p };
+  }
+  const names = raw.map((r) => (r as Record<string, unknown>)["name"]);
+  if (new Set(names).size !== names.length) return { ok: false, message: "Réglages : deux réglages portent le même nom." };
+  if (bytes(JSON.stringify(raw)) > SETTINGS_MAX) return { ok: false, message: MSG_SETTINGS_SIZE };
+  try {
+    return { ok: true, block: normalize({ v: 1, type: "code", html, css, js, settings: raw, ...(mark === undefined ? {} : { mark }) }) as CodeBlock };
+  } catch {
+    return { ok: false, message: "Ce bloc dépasse les limites d'enregistrement." };
+  }
+}
+
+export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
+  const ini = props.initial;
+  const [html, setHtml] = createSignal(ini?.html ?? "");
+  const [css, setCss] = createSignal(ini?.css ?? "");
+  const [js, setJs] = createSignal(ini?.js ?? "");
+  const [settings, setSettings] = createSignal(ini === null || ini.settings.length === 0 ? "" : JSON.stringify(ini.settings, null, 2));
+  const [activated, setActivated] = createSignal(false);
+  const [confirming, setConfirming] = createSignal(false);
+  const [refusal, setRefusal] = createSignal<string | null>(null);
+  const first = { html: html(), css: css(), js: js(), settings: settings() };
+  const changed = createMemo(() => html() !== first.html || css() !== first.css || js() !== first.js || settings() !== first.settings);
+  const paused = (): boolean => ini !== null && !props.trusted && !activated();
+  const built = createMemo(() => buildBlock(html(), css(), js(), settings(), ini?.mark));
+  const message = (): string | null => refusal() ?? (built().ok ? null : (built() as { message: string }).message);
+
+  let host: HTMLDivElement | undefined;
+  let area: HTMLTextAreaElement | undefined;
+  let bridge: BlocBridge | null = null;
+  let frame: HTMLIFrameElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let back: HTMLElement | null = null;
+
+  const stopPreview = (): void => {
+    bridge?.dispose();
+    frame?.remove();
+    bridge = null;
+    frame = null;
+  };
+  /** Recrée l'aperçu : même page hôte que sur le tableau, jamais `srcdoc` ; seul `allow-scripts`. */
+  const preview = (): void => {
+    const b = built();
+    if (!b.ok || host === undefined) return;
+    stopPreview();
+    const f = document.createElement("iframe");
+    f.setAttribute("sandbox", "allow-scripts");
+    f.setAttribute("title", "Aperçu du bloc");
+    f.setAttribute("src", props.blocHostUrl);
+    f.className = "rb-code-frame";
+    bridge = createBlocBridge(f, { block: b.block, active: !paused(), win: window, onResult: () => undefined, onStopped: () => undefined });
+    frame = f;
+    host.append(f);
+  };
+  const later = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      preview();
+    }, CODE_PREVIEW_DELAY_MS);
+  };
+  onMount(() => {
+    back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    area?.focus();
+    preview();
+  });
+  onCleanup(() => {
+    if (timer !== null) clearTimeout(timer);
+    stopPreview();
+  });
+
+  const edit = (set: (v: string) => void) => (e: InputEvent & { currentTarget: HTMLTextAreaElement }): void => {
+    set(e.currentTarget.value);
+    setRefusal(null);
+    later();
+  };
+  const leave = (): void => {
+    props.onCancel();
+    back?.focus?.();
+  };
+  const cancel = (): void => {
+    if (changed()) setConfirming(true);
+    else leave();
+  };
+  const submit = (): void => {
+    const b = built();
+    if (!b.ok) {
+      setRefusal(b.message);
+      return;
+    }
+    if (ini === null) props.onPlace(b.block);
+    else props.onSave(b.block, props.trusted || activated() ? "marquer" : "garder");
+  };
+  const activate = (): void => {
+    setActivated(true);
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    preview();
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (confirming()) setConfirming(false);
+      else cancel();
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      submit();
+    }
+  };
+  const zone = (id: string, label: string, value: () => string, set: (v: string) => void, rows: number, ref?: (el: HTMLTextAreaElement) => void): JSX.Element => (
+    <div class="rb-code-zone">
+      <label class="rb-code-label" for={id}>{label}</label>
+      <textarea id={id} class="rb-code-field" ref={ref} rows={rows} value={value()} spellcheck={false} autocapitalize="off" autocomplete="off" wrap="off" onInput={edit(set)} />
+    </div>
+  );
+  return (
+    <div class="rb-code-sheet" data-code-sheet role="dialog" aria-label="Bloc de code" onKeyDown={onKey}>
+      <header class="rb-code-head">
+        <h2 class="rb-code-title"><Icon name="code-xml" />Bloc de code</h2>
+        <div class="rb-code-actions">
+          <button type="button" class="rb-code-button" data-code-cancel onClick={cancel}>Annuler</button>
+          <button type="button" class="rb-code-button rb-code-primary" data-code-submit onClick={submit}>{ini === null ? "Poser" : "Enregistrer"}</button>
+        </div>
+      </header>
+      <Show when={confirming()}>
+        <div class="rb-code-confirm" role="alert">
+          <span>Abandonner les changements de ce bloc ?</span>
+          <button type="button" class="rb-code-button" onClick={() => setConfirming(false)}>Continuer à modifier</button>
+          <button type="button" class="rb-code-button rb-code-primary" onClick={leave}>Abandonner</button>
+        </div>
+      </Show>
+      <Show when={paused()}>
+        <div class="rb-code-pause">
+          <span>Ce bloc est en pause : son programme ne s'exécute pas dans l'aperçu.</span>
+          <button type="button" class="rb-code-button" data-code-activate onClick={activate}>Activer les scripts de ce bloc</button>
+        </div>
+      </Show>
+      <Show when={message()}>{(m) => <p class="rb-code-message" role="alert">{m()}</p>}</Show>
+      <div class="rb-code-body">
+        <div class="rb-code-zones">
+          {zone("rb-code-html", "Structure — HTML", html, setHtml, 8, (el) => (area = el))}
+          {zone("rb-code-css", "Apparence — CSS", css, setCss, 6)}
+          {zone("rb-code-js", "Comportement — JavaScript", js, setJs, 8)}
+          {zone("rb-code-settings", "Réglages", settings, setSettings, 5)}
+        </div>
+        <div class="rb-code-preview" ref={host} aria-label="Aperçu" />
+      </div>
+    </div>
+  );
+}
