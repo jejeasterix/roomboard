@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 17/18 (e2e à lancer) (T12, T13 retirées) tâches terminées
+Avancement : 18/18 tâches ; restent : liseré, e2e, relecture finale rejouée, fusion (T12, T13 retirées) tâches terminées
 Étage : 3 — depuis 2026-11-30 09:53
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -54,13 +54,14 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T17 | terminée | 09021a5a | 196 tests web + CLI pdf 27 ; lo/forme-motif 0,9790 → 0,9988 ; D15d fait ; masque doux prouvé sur pages fabriquées seulement |
 | T18 | terminée | 6b797907 | 42 tests (D18, H19) ; chrome/forme-motif 0,9034 → 0,9981 ; degrades p2 SSIM 0,9018 → 0,9999, perte 0 → 0,0109 (l'avant posait un aplat) |
 | T19 | essai fait, e2e à lancer | b2468f7c | `OH68 PDF dégradés : OK` rejoué seul ; verifier-e2e.test.sh OK ; S3 et S5 couverts par les tests unitaires (contrat T5, T17, T18) |
-| T20 | à faire | — | — |
+| T20 | terminée | a719e7d3 | 9 PDF mesurés, aucun SSIM sous l'avant ; 21 captures ; jugement impeccable b1dc97cb |
 
-## Point de reprise (fin du tour 2, 2026-11-30 09:53)
-- Tâche en cours : **T15** (images détourées, adaptée à la coupe 2 de D34 : masque des pixels côté TS, pas de code 17). Tests verts, mais SSIM en baisse sur `lo/logo-detourage` et `chrome/logo-detourage`, perte en hausse sur les 4 PDF à image. Soupçon non vérifié : l'image agrandie (640×640, matrice × 1/k) n'est peut-être pas dessinée ; à vérifier par une capture de l'application et `placeImage` (`board-io.ts`, rapport w/h et taille décodée). Build sans T15 : `~/.cache/tmp/oh68-T15-dist-preT15`.
-- Suivante : T16 (CLI et export BoardList), puis T17, T18, T19 (essai navigateur + e2e), T20 (mesure après, captures).
-- Consignes communes des tâches : `~/.cache/tmp/oh68-consignes.md`. Base avant : `~/.cache/tmp/oh68-dist-avant`. Mesure Wasm : `~/.cache/tmp/oh68-mesure/wasm.sh` (MARGE 42 187 o après T5) ; worktree de mesure `~/.cache/tmp/oh68-wt-base` (main 7e8fd6c8) à retirer en fin de chantier.
-- Module `apps/web/src/wasm-formats/` du clone périmé (04:22) : `container.contract.test.ts` rouge en local seulement.
+## Point de reprise (fin du tour 3, 2026-11-30 12:45)
+- Main fusionné au tour 3 (4b0ed5f2) : dégradé du flux BoardList passé au **code 18** (16 et 17 = rideau et projecteur d'OH13). Marge Wasm principal 35 139 o (alerte `MARGE_MIN_PRINCIPAL` 32 768 o) ; formats 2 953 188 o.
+- Simplify fait (2bab3cf6, dba409c4) ; cycle d'import corrigé (5e60a165) ; relecture finale : 1 bloquant et 3 à corriger, tous corrigés sauf le **liseré** (e61ae7fa, 3479b0c0, ab768fe7, 54da473a, e0db5e08). Carnet : `~/.cache/tmp/oh68-relecture-finale.md`.
+- **Tâche suivante (tour 4)** : liseré des formes à dégradé (`pdf-board-shapes.ts:30-31,36` : contour `stroke ?? fill` = couleur du milieu). Choix tranché par l'orchestrateur : une forme à dégradé sans contour source reçoit le contour `stroke ?? colorAt(g, 0)`… non : on marque « sans contour » par `width: 0` si le cœur l'accepte (vérifier `valid_style`), et `paintShape`/`strokeWith`/l'export sautent le tracé quand `width === 0` ; sinon repli : contour de la couleur du bord du dégradé le plus proche, largeur minimale. Test rouge d'abord, aplats inchangés.
+- Puis : suite web complète, cargo test + clippy, relecture adversariale rejouée sur les corrections, contrôle de charge, **un seul** `verifier.sh --e2e` détaché, `## Preuve` complète, fusion `--no-ff`, ménage (clone, `~/.cache/tmp/oh68-wt-base`, `~/.cache/tmp/oh68-*`, `/tmp/oh68-rel`, branche distante).
+- Reste mineur noté : cache du verdict de détourage par pile (non fait) ; masque doux prouvé sur pages fabriquées seulement ; rendu de zone non couvert par l'essai navigateur.
 
 ## Constats d'architecture
 couplage · core · apps/web/src/core/gradient.ts:7 · `core/gradient.ts` importe `rgbOf`/`hexOf` de `platform/board-list.ts` (seul import core → platform ; sans cycle à l'exécution, board-list n'importe que des types de core)
