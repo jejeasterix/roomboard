@@ -299,6 +299,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "page-number": "dock-left",
   "edit-original": "square-arrow-up-right-exit",
   "export-pdf": "pdf",
+  "export-pdf-pages": "pdf",
   "export-iwb": "export",
   "export-ubz": "export",
   "fit-page": "fit",

@@ -634,7 +634,7 @@ export function App(props: AppProps): JSX.Element {
       // P17 : un dépôt HTML5 sur la zone en annotation va au contrôleur (sortie d'abord) ; sinon l'import ordinaire.
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
-      exportPdf: () => void ws.exportPdf(),
+      exportPdf: (whole) => void (whole === true ? ws.exportPdf({ wholePages: true }) : ws.exportPdf()),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
       confirm: (m) => props.shell.confirm(m),
       exportBoard: (format) => void ws.exportBoard(format),

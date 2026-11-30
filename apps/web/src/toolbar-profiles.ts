@@ -49,6 +49,7 @@ const pagesBar = (full: boolean) => ({
           ? [
               action("page-insert-file", "Insérer des pages…"),
               action("export-pdf", "Exporter en PDF…"),
+              action("export-pdf-pages", "Exporter en PDF (pages entières)"),
               action("export-iwb", "Enregistrer une copie au format .iwb…"),
               action("export-ubz", "Enregistrer une copie au format .ubz…"),
             ]
@@ -71,6 +72,7 @@ const menuBar = () => ({
         sep("sep-5"),
         action("page-insert-file", "Insérer des pages…"),
         action("export-pdf", "Exporter en PDF…"),
+        action("export-pdf-pages", "Exporter en PDF (pages entières)"),
         action("export-iwb", "Enregistrer une copie au format .iwb…"),
         action("export-ubz", "Enregistrer une copie au format .ubz…"),
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },
