@@ -198,6 +198,11 @@ conf connect-rbbloc-hote "\"script-src\": \"$S $W\", \"connect-src\": \"$S http:
 refuse 41 "$tmp/propre" "$tmp/connect-rbbloc-hote.json" "rbbloc.localhost"
 conf script-rbbloc "\"script-src\": \"$S $W rbbloc:\""
 refuse 42 "$tmp/propre" "$tmp/script-rbbloc.json" "script-src"
+# 43-44. tout jeton du schéma rbbloc (dont `rbbloc://localhost`, casse comprise) hors de frame-src : refusé.
+conf img-rbbloc-url "\"script-src\": \"$S $W\", \"img-src\": \"$S rbbloc://localhost\""
+refuse 43 "$tmp/propre" "$tmp/img-rbbloc-url.json" "rbbloc://localhost"
+conf connect-rbbloc-url "\"script-src\": \"$S $W\", \"connect-src\": \"$S RBBLOC://localhost/bloc-hote.html\""
+refuse 44 "$tmp/propre" "$tmp/connect-rbbloc-url.json" "connect-src"
 node "$script" "$tmp/propre" "$racine/apps/desktop/src-tauri/tauri.conf.json" > "$tmp/out" 2>&1 || echec "cas 23 : vraie configuration refusée ($(cat "$tmp/out"))"
 cas=$((cas + 1))
 

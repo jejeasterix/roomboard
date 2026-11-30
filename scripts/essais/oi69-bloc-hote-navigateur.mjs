@@ -5,12 +5,17 @@
 // fait échouer l'essai. Les cadres d'essai sont posés dans la page de l'application, donc sous la CSP de la coque.
 // 1. srcdoc (P1, patron écarté) : un cadre `srcdoc` hérite de la CSP de l'application ; son script est refusé.
 // 2. Poignée de main : `pret` venu du seul cadre, code monté par le DOM, clic compté, second envoi ignoré, un seul `load`.
-// 3. Pause : ni script, ni attribut on…, ni javascript:, ni meta, link, base ; aucune requête espion ; un seul `load`.
+// 2b. WebRTC (revue de T3) : aucune directive CSP ne le couvre ; l'amorce rend ses constructeurs indisponibles et non
+//     réassignables ; aucun paquet vers un faux STUN local.
+// 3. Pause : ni script, ni attribut on…, ni javascript: (même masqué par tabulation, saut de ligne ou caractère de
+//    contrôle), ni meta, link, base ; aucune requête espion ; un seul `load` ; le verrou <meta> refuse seul un on… ou un
+//    javascript: posé après le montage.
 // 4. Origine opaque même sans attribut `sandbox` (en-tête) : `self.origin` vaut "null", `localStorage` et
 //    `parent.document` lèvent.
 // 5. Cadrage hostile : une autre origine (second banc) ne peut pas cadrer la page hôte (`frame-ancestors`).
 // 6. Page ouverte seule : l'amorce ne fait rien (aucun `pret`, pas de `window.roomboard`).
 // Lancé par verifier.sh --e2e. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
+import { createSocket } from "node:dgram";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,6 +142,50 @@ async function scenario(context, base, hostileBase) {
   if (vu2.origin !== "null" || vu2.api !== "object") throw new Echec(`origine ${vu2.origin}, roomboard ${vu2.api}`);
   if (n2 !== 1) throw new Echec(`load compté ${n2} fois après montage (attendu 1, DA-5)`);
 
+  // 2b. WebRTC : constructeurs indisponibles et non réassignables dans un bloc actif ; aucun paquet vers un faux STUN.
+  const stun = createSocket("udp4");
+  let paquets = 0;
+  stun.on("message", () => {
+    paquets += 1;
+  });
+  await new Promise((ok) => stun.bind(0, "127.0.0.1", ok));
+  try {
+    fr = await addFrame(page, "rtc", { sandbox: "allow-scripts", src: HOST });
+    if (!(await waitPret(page, "rtc"))) throw new Echec("WebRTC : aucun pret");
+    await post(page, "rtc", {
+      rb: 1,
+      type: "code",
+      html: "",
+      css: "",
+      js: [
+        "const r = {};",
+        'for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCSessionDescription", "RTCIceCandidate"]) r[k] = typeof window[k];',
+        "try {",
+        `  const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:${stun.address().port}" }] });`,
+        '  pc.createDataChannel("x");',
+        "  pc.createOffer().then((o) => pc.setLocalDescription(o));",
+        '  r.pc = "cree";',
+        '} catch (e) { r.pc = "leve"; }',
+        "try { RTCPeerConnection = function () {}; } catch (e) {}",
+        "try { delete window.RTCPeerConnection; } catch (e) {}",
+        "r.apres = typeof window.RTCPeerConnection;",
+        'parent.postMessage({ rtc: r }, "*");',
+      ].join("\n"),
+      settings: {},
+      actif: true,
+    });
+    await until(async () => (await msgs(page)).some((m) => m.from === "rtc" && m.data?.rtc), 5000);
+    await wait(3000);
+    const rtc = (await msgs(page)).find((m) => m.from === "rtc" && m.data?.rtc)?.data.rtc;
+    console.log(`${LABEL} · 2b WebRTC : ${JSON.stringify(rtc)} ; paquets vers le faux STUN ${paquets}`);
+    if (!rtc) throw new Echec("WebRTC : le bloc n'a rien rendu");
+    const dispo = Object.entries(rtc).filter(([k, v]) => k !== "pc" && v !== "undefined");
+    if (dispo.length > 0 || rtc.pc !== "leve") throw new Echec(`WebRTC disponible dans le bloc : ${JSON.stringify(rtc)}`);
+    if (paquets !== 0) throw new Echec(`WebRTC : ${paquets} paquet(s) vers le faux STUN`);
+  } finally {
+    stun.close();
+  }
+
   // 3. Pause : rien ne tourne, rien ne part.
   fr = await addFrame(page, "pause", { sandbox: "allow-scripts", src: HOST });
   if (!(await waitPret(page, "pause"))) throw new Echec("pause : aucun pret");
@@ -146,6 +195,9 @@ async function scenario(context, base, hostileBase) {
     type: "code",
     html:
       `<button id=b onclick="this.textContent='x'">0</button><a id=l href="javascript:parent.postMessage('js','*')">l</a>` +
+      `<a id=t href="java&#x09;script:parent.postMessage('tab','*')">t</a>` +
+      `<a id=c href="&#x01;javascript:parent.postMessage('ctl','*')">c</a>` +
+      `<a id=n href="&#x0A; JavaScript:parent.postMessage('nl','*')">n</a>` +
       `<meta http-equiv="refresh" content="0;url=/espion"><link rel="prefetch" href="/espion2"><base href="/x/">` +
       `<script>parent.postMessage("script","*")</script>`,
     css: "",
@@ -154,21 +206,41 @@ async function scenario(context, base, hostileBase) {
     actif: false,
   });
   await fr.waitForSelector("#b", { timeout: 5000 });
-  await fr.click("#b");
-  await fr.click("#l");
+  for (const id of ["#b", "#l", "#t", "#c", "#n"]) await fr.click(id);
   await wait(3000);
   const vu3 = await fr.evaluate(() => ({
     text: document.querySelector("#b").textContent,
     tags: document.body.querySelectorAll("script, meta, link, base").length,
     on: [...document.body.querySelectorAll("*")].some((el) => [...el.attributes].some((a) => /^on/i.test(a.name))),
-    js: [...document.body.querySelectorAll("[href]")].some((a) => /^\s*javascript:/i.test(a.getAttribute("href"))),
+    // Valeur lue comme l'analyseur d'adresses : tabulations, sauts de ligne et caractères de contrôle ôtés.
+    js: [...document.body.querySelectorAll("*")].some((el) =>
+      [...el.attributes].some((a) => /^javascript:/i.test(a.value.replace(/[\u0000- ]/g, ""))),
+    ),
   }));
+  // Verrou <meta> seul : un attribut on… et une adresse javascript: posés après le montage (donc hors de portée de
+  // defuse) sont refusés par la CSP `script-src 'none'` de la pause.
+  const verrous = await fr.evaluate(() => {
+    const k = document.createElement("a");
+    k.id = "k";
+    k.textContent = "k";
+    k.setAttribute("href", "javascript:parent.postMessage('verrou-js','*')");
+    document.body.append(k);
+    document.querySelector("#b").setAttribute("onclick", "parent.postMessage('verrou-on','*')");
+    return [...document.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map((m) => m.content);
+  });
+  await fr.click("#k");
+  await fr.click("#b");
+  await wait(500);
+  const refusVerrou = consoleText.filter((t) => /script-src 'none'/.test(t)).length;
   const espions = requests.filter((u) => new URL(u).pathname.startsWith("/espion"));
   const autres3 = (await msgs(page)).filter((m) => m.from === "pause" && m.data?.type !== "pret");
   const n3 = await loads(page, "pause");
-  console.log(`${LABEL} · 3 pause : ${JSON.stringify(vu3)} ; requêtes espion ${espions.length} ; messages ${autres3.length} ; load ${n3}`);
-  if (vu3.text !== "0" || autres3.length !== 0) throw new Echec("pause : un script a tourné");
+  console.log(
+    `${LABEL} · 3 pause : ${JSON.stringify(vu3)} ; refus du verrou ${refusVerrou} ; requêtes espion ${espions.length} ; messages ${autres3.length} ; load ${n3}`,
+  );
+  if (vu3.text !== "0" || autres3.length !== 0) throw new Echec(`pause : un script a tourné (${JSON.stringify(autres3.map((m) => m.data))})`);
   if (vu3.tags !== 0 || vu3.on || vu3.js) throw new Echec("pause : script, meta, link, base, on… ou javascript: restés dans le corps");
+  if (!verrous.includes("script-src 'none'") || refusVerrou === 0) throw new Echec("pause : verrou <meta> absent ou sans refus relevé");
   if (espions.length !== 0) throw new Echec(`pause : requête partie (${espions.join(", ")})`);
   if (n3 !== 1) throw new Echec(`pause : load compté ${n3} fois`);
 
