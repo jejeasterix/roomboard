@@ -913,6 +913,7 @@ impl<'a> Reader<'a> {
                     color,
                     width,
                     fill,
+                    gradient: None,
                 });
             }
         }
@@ -1761,6 +1762,7 @@ mod tests {
                 color: [0, 0, 255],
                 width: 2.0,
                 fill: Some([0, 255, 0]),
+                gradient: None,
             }
         );
         let Item::Text {
