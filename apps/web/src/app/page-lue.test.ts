@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from "vitest";
+import type { BackdropView } from "../core/api";
+import { lignesVersCommandes } from "../reconnaissance/poser";
+import type { SourceLue } from "./reconnaitre-texte";
+import { echelleRendu, sourcesDePage, type DepsPageLue } from "./page-lue";
+
+const pdf = (p: Partial<BackdropView> = {}): BackdropView => ({ asset: "pdf1", kind: "pdf-page", page: 2, w: 612, h: 792, fit: "width", rect: { x0: 100, y0: 50, x1: 1100, y1: 1346 }, original: null, ...p });
+const bmp = (w: number, h: number): SourceLue["image"] => ({ width: w, height: h }) as unknown as SourceLue["image"];
+const base = (o: Partial<DepsPageLue> = {}): DepsPageLue => ({
+  page: "p1",
+  backdrop: null,
+  imageIds: [],
+  rendrePdf: vi.fn(async (_a, _i, _s, w, h) => bmp(w, h) as never),
+  decoderFond: vi.fn(async () => bmp(800, 400)),
+  chargerImage: vi.fn(async (id) => ({ image: bmp(10, 10), page: "p1", matrix: [1, 0, 0, 1, 0, 0], largeurLue: 10, hauteurLue: 10, displayW: 10, displayH: id.length }) as SourceLue),
+  ...o,
+});
+
+describe("échelle de rendu du fond PDF (OI77, D8)", () => {
+  it("échelle 2 quand la page reste sous 4000 px", () => {
+    expect(echelleRendu(612, 792)).toEqual({ scale: 2, w: 1224, h: 1584 });
+  });
+  it("plafonnée à 4000 px sur le plus grand côté", () => {
+    const r = echelleRendu(3000, 2000);
+    expect(r.w).toBe(4000);
+    expect(r.h).toBe(2667);
+    expect(r.scale).toBeCloseTo(4000 / 3000, 6);
+  });
+});
+
+describe("sourcesDePage (OI77, D8)", () => {
+  it("page sans fond ni image : aucune source", async () => {
+    expect(await sourcesDePage(base())).toEqual([]);
+  });
+  it("fond pdf-page : rendu à l'échelle 2, rectangle monde -> matrice et boîte", async () => {
+    const d = base({ backdrop: pdf() });
+    const s = await sourcesDePage(d);
+    expect(d.rendrePdf).toHaveBeenCalledWith("pdf1", 2, 2, 1224, 1584);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ page: "p1", matrix: [1, 0, 0, 1, 100, 50], displayW: 1000, displayH: 1296, largeurLue: 1224, hauteurLue: 1584 });
+  });
+  it("une ligne lue en haut à gauche du rendu tombe au coin du fond dans le monde", async () => {
+    const [src] = await sourcesDePage(base({ backdrop: pdf() }));
+    const [c] = lignesVersCommandes([{ texte: "Bonjour", x: 0, y: 0, w: 612, h: 40, confiance: 90 }], { ...src!, couleur: "#000000" });
+    expect(c!.x).toBeCloseTo(100, 6);
+    expect(c!.y).toBeCloseTo(50, 6);
+  });
+  it("fond image : décodé, rectangle du fond pour matrice", async () => {
+    const d = base({ backdrop: pdf({ kind: "image", page: null, asset: "img1", rect: { x0: 0, y0: 0, x1: 800, y1: 400 } }) });
+    const [s] = await sourcesDePage(d);
+    expect(d.decoderFond).toHaveBeenCalledWith("img1");
+    expect(d.rendrePdf).not.toHaveBeenCalled();
+    expect(s).toMatchObject({ matrix: [1, 0, 0, 1, 0, 0], displayW: 800, displayH: 400, largeurLue: 800, hauteurLue: 400 });
+  });
+  it("fond sans rectangle, ou page PDF illisible, ou rendu nul : fond ignoré", async () => {
+    expect(await sourcesDePage(base({ backdrop: pdf({ rect: null }) }))).toEqual([]);
+    expect(await sourcesDePage(base({ backdrop: pdf({ page: null }) }))).toEqual([]);
+    expect(await sourcesDePage(base({ backdrop: pdf(), rendrePdf: async () => null }))).toEqual([]);
+    expect(await sourcesDePage(base({ backdrop: pdf({ kind: "image", page: null }), decoderFond: async () => null }))).toEqual([]);
+  });
+  it("le fond d'abord, puis chaque image de la page ; une image introuvable est sautée", async () => {
+    const d = base({ backdrop: pdf(), imageIds: ["a", "bb", "ccc"], chargerImage: async (id) => (id === "bb" ? null : ({ image: bmp(1, 1), page: "p1", matrix: [1, 0, 0, 1, 0, 0], largeurLue: 1, hauteurLue: 1, displayW: id.length, displayH: 1 }) as SourceLue) });
+    const s = await sourcesDePage(d);
+    expect(s.map((x) => x.displayW)).toEqual([1000, 1, 3]);
+  });
+});
