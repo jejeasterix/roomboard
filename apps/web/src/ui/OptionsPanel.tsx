@@ -30,8 +30,9 @@ import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
 import type { TableCellState } from "../engine/table-geom";
+import { DEFAULT_MATHS, type MathsOpts } from "../engine/maths/kind";
 import {
-  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, SQUARE_LABEL, TRIANGLE_CHOICES, type OptionKey, type Pick,
+  DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, ELASTIC_PICKS, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
 } from "./tool-options";
 
 export interface OptionsPanelProps {
@@ -61,6 +62,7 @@ export interface OptionsPanelProps {
 }
 
 const LABEL: Readonly<Record<OptionKey, string>> = {
+  timesTable: "Table",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",
@@ -546,6 +548,17 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const tableHost: TableOptionsHost = { act: (a) => props.engine().tableAction(a), look: (l) => props.engine().tableLook(l) };
   const tableCell = (): TableCellState | null => props.state().tableCell ?? null;
   const tableBody = (k: TableSectionKey) => () => <TableSection section={k} cell={tableCell} host={tableHost} picks={strokeChoices} />;
+  /** OH48 (#6, #7) : réglages des outils de maths, écrits par le moteur (`setMaths` borne chaque sorte). */
+  const maths = (): MathsOpts => props.state().maths ?? DEFAULT_MATHS;
+  const setMaths = (o: MathsOpts): void => props.engine().setMaths(o);
+  /** OH48 (#7, #37) : − valeur + de 48 px (classes du Polygone) ; `name` : sélecteur d'essai. */
+  const stepper = (name: string, label: string, text: () => string, canDown: () => boolean, canUp: () => boolean, step: (d: -1 | 1) => void): JSX.Element => (
+    <div class="rb-polygon-row" role="group" aria-label={label}>
+      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:-1`} aria-label={`${label} : moins`} disabled={!canDown()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(-1)}>−</button>
+      <span class="rb-polygon-count" data-maths-value={name} aria-live="polite">{text()}</span>
+      <button type="button" class="rb-polygon-step" data-maths-step={`${name}:1`} aria-label={`${label} : plus`} disabled={!canUp()} onPointerDown={keep} onMouseDown={keep} onClick={() => step(1)}>+</button>
+    </div>
+  );
   const polygon = () => props.state().polygon ?? { sides: MIN_SIDES, triangle: "equilateral" as const };
   const stepBtn = (d: -1 | 1): JSX.Element => (
     <button type="button" class="rb-polygon-step" data-polygon-step={String(d)} aria-label={d < 0 ? "Moins de côtés" : "Plus de côtés"}
@@ -553,6 +566,15 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
   );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    timesTable: () => (
+      <div class="rb-polygon">
+        <RadioChoices keepFocus name="timesTableMode" label={LABEL.timesTable} look="segment" options={TIMES_MODES} valueAttr="data-option-value"
+          value={maths().timesTable.n === 0 ? "all" : "one"} choose={(v) => setMaths({ ...maths(), timesTable: { n: v === "all" ? 0 : Math.max(1, maths().timesTable.n) } })} />
+        <Show when={maths().timesTable.n > 0}>
+          {stepper("timesTable.n", "Table de", () => String(maths().timesTable.n), () => maths().timesTable.n > 1, () => maths().timesTable.n < 10, (d) => setMaths({ ...maths(), timesTable: { n: maths().timesTable.n + d } }))}
+        </Show>
+      </div>
+    ),
     polygonSides: () => (
       <div class="rb-polygon">
         <div class="rb-polygon-row">

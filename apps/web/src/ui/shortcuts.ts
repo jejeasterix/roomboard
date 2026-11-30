@@ -119,6 +119,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("calculator", "Outils", "Calculatrice", "N"),
   // OH47 (#10) : F, lettre seule hors champ (`toolKey`).
   s("tool-polygon", "Outils", "Polygone", "F"),
+  // OH48 (#10) : X, lettre seule hors champ (`toolKey`).
+  s("tool-times-table", "Outils", "Table de multiplication", "X"),
   // OH13 (#20, #21) : rideau, projecteur, loupe ; lettres par `code` (`coverKey`) ; Ctrl+Maj+R dans l'application seulement.
   s("curtain", "Outils", "Rideau", "Alt+R, Ctrl+Maj+R dans l'application"),
   s("spotlight", "Outils", "Projecteur", "Alt+P"),
@@ -192,6 +194,8 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "keep-original", label: "Garder la figure de départ", touch: "Centre posé : toucher le bouton de la barre de l'élément, puis tourner : une copie tournée, l'original reste", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "geoboard", label: "Géoplan", touch: "Outils de classe, onglet Maths, « Géoplan » : une planche de clous", keys: "Ctrl+Maj+O, onglet Maths, « Géoplan », Entrée" },
   { id: "elastic", label: "Élastique", touch: "Toucher les clous clou par clou : chaque segment est droit, oblique compris ; glisser le doigt suit les lignes de points ; toucher le premier clou ferme", keys: "Flèches jusqu'au clou, Espace pose chaque clou ; Entrée ferme l'élastique" },
+  // OH48 (#38) : nombres (chapitre 6, lot C), doigt puis clavier.
+  { id: "times-table", label: "Table de multiplication", touch: "Outils de classe, onglet Maths, « Table de multiplication », puis toucher la page : la table est posée et choisie ; « 10 × 10 » ou « Table de » dans le panneau de l'outil", keys: "X ; − et + : 10 × 10, puis la table de 1 à 10 ; Entrée pose au centre de la vue, puis les flèches la déplacent" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

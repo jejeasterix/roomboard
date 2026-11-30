@@ -287,7 +287,7 @@ describe("profile-edit : design-l3 (L3-14, L3-17, L3-20, L3-32)", () => {
 
   it("design-l3 L3-17 : barre d'annotation : outils absents et actions qui agissent en annotation, rien d'autre", () => {
     const entries = catalog(DEFAUT, "annotation");
-    expect(entries.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["hand", "select", "diamond", "ellipse", "line", "trace", "table", "fill", "point", "polygon"]);
+    expect(entries.filter((e) => e.kind === "tool").map((e) => e.ref)).toEqual(["hand", "select", "diamond", "ellipse", "line", "trace", "table", "fill", "point", "polygon", "times-table"]);
     expect(entries.filter((e) => e.kind === "action").map((e) => e.ref)).toEqual(["redo"]);
   });
 
