@@ -236,7 +236,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
     }
   });
   it("design-l2 L2-4 : menu, historique, panneaux et pages de defaut", () => {
-    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     // OG69 (G4) : « Afficher la grille » à côté d'« Ajuster la page ».
     expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
     expect(flat("defaut", "panneaux")).toEqual(["library", "profiles"]);
@@ -267,7 +267,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
   it("menu livré : Profil en dernier", () => {
     const menu = builtinProfile("defaut")!.toolbars.find((b) => b.role === MENU_ROLE)!;
     const vue = menu.groups.find((g) => g.id === "vue")!;
-    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     expect(vue.items.at(-1)!.action).toBe("profiles");
   });
 });

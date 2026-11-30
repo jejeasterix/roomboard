@@ -199,7 +199,7 @@ describe("SettingsPanel : design des îlots (OG39)", () => {
   it("OG39 sections : « Stylet et doigt », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Affichage de l'encre", "Annotation"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Affichage de l'encre", "Annotation", "Barres"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);

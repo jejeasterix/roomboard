@@ -499,27 +499,19 @@ describe("App (T95)", () => {
     active.choose("bandes");
     const layout = container.querySelector<HTMLElement>(".rb-layout");
     expect(layout, ".rb-layout").not.toBeNull();
-    const docked = bandes.toolbars.filter((b) => b.role !== "annotation" && b.dock !== "floating");
-    const expected = layoutFor(docked);
+    // OI61 (D3, DA-4) : au tableau, les bandes deviennent des îlots ; la grille ne garde que la scène (la bande d'annotation seule reste en case).
+    const expected = layoutFor([]);
     const names = areaNames(expected.areas);
     expect(names.has("stage")).toBe(true);
     const stages = container.querySelector<HTMLElement>("main.rb-stages")!;
     expect(stages, "main.rb-stages").not.toBeNull();
     expect(stages.parentElement).toBe(layout);
     expect(getComputedStyle(stages).position).toBe("relative");
-    const bars = [...container.querySelectorAll<HTMLElement>("[data-toolbar]")].filter((b) => b.dataset["dock"] !== "floating");
-    expect(bars.map((b) => b.dataset["toolbar"])).toEqual(docked.map((b) => b.id));
-    for (const bar of bars) {
-      // La barre n'est pas dans la scène, et elle occupe sa propre case de la grille.
-      expect(stages.contains(bar), bar.dataset["toolbar"]).toBe(false);
-      expect(["absolute", "fixed"]).not.toContain(getComputedStyle(bar).position);
-      let slot: HTMLElement = bar;
-      while (slot.parentElement && slot.parentElement !== layout) slot = slot.parentElement;
-      expect(slot.parentElement, "barre dans la grille").toBe(layout);
-      expect(["absolute", "fixed"]).not.toContain(getComputedStyle(slot).position);
-      const area = slot.style.gridArea || slot.style.getPropertyValue("grid-area");
-      expect(names.has(area), `case ${area}`).toBe(true);
-      expect(area).not.toBe("stage");
+    expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
+    for (const id of ["outils", "pages"]) {
+      const bar = container.querySelector<HTMLElement>(`[data-toolbar="${id}"]`)!;
+      expect(stages.contains(bar), id).toBe(false);
+      expect(bar.closest(".rb-island"), id).not.toBeNull();
     }
     expect(layout!.style.gridTemplateColumns).toBe(expected.columns);
     expect(layout!.style.gridTemplateRows).toBe(expected.rows);
@@ -562,7 +554,7 @@ describe("App (T95)", () => {
     expect(bar.dataset["size"]).toBe("l");
     expect(container.querySelector('button[data-item="rect"]')).toBeNull();
     expect(container.querySelector('button[data-item="pen"]')).not.toBeNull();
-    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("auto minmax(0, 1fr)");
+    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("onglets : la barre des onglets suit le workspace (ajout, actif, modifié)", () => {
@@ -818,14 +810,14 @@ describe("App — profils (C1)", () => {
   });
   it("OH12 : Présenter cache les barres et pose data-mode=present ; Échap rend les barres", () => {
     const { container } = renderApp({ profile: "simple", present: { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false } });
-    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
-    expect(container.querySelectorAll(".rb-slot").length).toBe(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBe(0);
     expect(document.querySelector("[data-present-bar]")).not.toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
-    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
   });
   const presentProps = (f5: boolean): NonNullable<AppProps["present"]> => ({ fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5 });
   const keyDown = (init: KeyboardEventInit): KeyboardEvent => {
@@ -1014,7 +1006,7 @@ describe("App — profils (C1)", () => {
     expect(bar().dataset["dock"]).toBe("left");
     expect(bar().dataset["size"]).toBe("l");
     expect(store.hasOverride("defaut")).toBe(true);
-    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("auto minmax(0, 1fr)");
+    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("design-l3 L3-3 : Fermer, Oui : la barre d'avant revient, rien n'est écrit", async () => {
@@ -1316,13 +1308,12 @@ describe("App — profils (C1)", () => {
     active.refresh();
     openEditor(container);
     const layout = container.querySelector<HTMLElement>(".rb-layout")!;
-    expect(layout.style.gridTemplateColumns).toBe("minmax(0, 1fr) auto");
+    expect(layout.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
     const bar = container.querySelector('[data-toolbar="outils"]')!;
     const popover = container.querySelector('.rb-popover[data-panel="profils"]')!;
     expect(popover.parentElement).toBe(layout);
     expect(popover.contains(bar)).toBe(false);
-    const slot = bar.closest<HTMLElement>(".rb-slot")!;
-    expect(slot.style.gridArea || slot.style.getPropertyValue("grid-area")).toBe("outils");
+    expect(bar.closest(".rb-island")?.getAttribute("data-anchor")).toBe("side-end");
   });
 
   it("design-l3 L3-22 : menu Profil en îlot : icône et texte par ligne, profil actif marqué check, textes inchangés", () => {
@@ -1658,7 +1649,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
     expect(list.hidden).toBe(true);
-    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
   });
@@ -1680,11 +1671,11 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     store.save(beforeL4Copy("ancienne"));
     active.choose("ancienne");
     const layout = container.querySelector<HTMLElement>(".rb-layout")!;
-    expect(layout.style.gridTemplateAreas).toBe('"outils" "stage" "pages"');
+    expect(layout.style.gridTemplateAreas).toBe('"stage"');
     expect(corner(container, "top-start").querySelector(".rb-corner-menu")?.children).toHaveLength(0);
     expect(corner(container, "top-start").querySelector('.rb-head[data-island="onglets"] [data-tabs]')).not.toBeNull();
     expect(container.querySelector("#etat")?.getAttribute("role")).toBe("status");
-    expect(container.querySelector('[data-toolbar="outils"]')?.closest(".rb-slot")).not.toBeNull();
+    expect(container.querySelector('[data-toolbar="outils"]')?.closest(".rb-island")?.getAttribute("data-anchor")).toBe("top-center");
   });
   it("design-l2 H11 : rôle inconnu flottant : en haut à droite, après panneaux", () => {
     const { container, store, active } = renderApp();

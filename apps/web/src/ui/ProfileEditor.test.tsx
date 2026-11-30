@@ -111,7 +111,7 @@ describe("ProfileEditor (C1, P20 ; design-l3)", () => {
   it("titre Place de départ", () => {
     const { container } = setup();
     const labels = [...container.querySelectorAll('[data-edit-bar="outils"] [aria-label]')].map((e) => e.getAttribute("aria-label"));
-    expect(labels).toContain("Place de départ : Outils");
+    expect(labels).toContain("Place de départ : Barre d'outils");
     expect(labels.some((l) => l?.startsWith("Emplacement :"))).toBe(false);
   });
 

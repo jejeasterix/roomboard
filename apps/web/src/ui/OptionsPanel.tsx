@@ -35,6 +35,8 @@ import {
 } from "./tool-options";
 
 export interface OptionsPanelProps {
+  /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
+  readonly epoch?: Accessor<number>;
   readonly engine: Accessor<Engine>;
   readonly state: Accessor<EngineState>;
   /** Élément du document par id (le moteur n'expose pas le document) ; absent ou illisible : null. */

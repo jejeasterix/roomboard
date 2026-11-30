@@ -144,6 +144,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   settings: { label: "Réglages" },
   help: { label: "Aide" },
   "page-clear": { label: "Effacer la page" },
+  // OI61 (D6) : remet toutes les barres du profil montré et le panneau d'options à leur place de départ ; n'écrit pas le profil.
+  "bars-reset": { label: "Remettre les barres à leur place" },
   profiles: { label: "Profil" },
   grid: { label: "Grille" },
   // OG69 (G4) : bouton Grille de l'îlot de page ; l'appui long ouvre « Grille » (le Créateur).

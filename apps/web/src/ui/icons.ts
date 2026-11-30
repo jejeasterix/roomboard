@@ -311,6 +311,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   settings: "settings",
   help: "circle-help",
   "page-clear": "eraser",
+  "bars-reset": "reset",
   profiles: "profile",
   grid: "grid",
   "grid-toggle": "grid",
