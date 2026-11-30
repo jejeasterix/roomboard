@@ -290,7 +290,7 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await dropFile(page, "#stage", "unie.png", solidPng(600, 400, [250, 250, 250]), "image/png", [300, 300]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n, nUni + 1, { timeout: 30000 });
   await settle(8);
-  await selectAt(300, 300);
+  await selectAt(350, 340);
   if (process.env.OI77_DEBUG) console.log("S8 avant", await attr("data-selection"), await attr("data-bounds"), nUni);
   await page.keyboard.press("Alt+Shift+KeyL");
   if (process.env.OI77_DEBUG) {
