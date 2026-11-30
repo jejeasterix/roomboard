@@ -87,6 +87,9 @@ export interface Profile {
   readonly label: string;
   /** Profil livré dont celui-ci dérive, écrit par « Enregistrer comme nouveau » (C1, P3). */
   readonly basedOn?: string;
+  /** OI76 : version du catalogue des profils livrés (`PROFILE_CATALOG`) quand le profil a été écrit ; absente : 0.1.0 ou
+   *  avant. Sert à `upgradeProfile` (`profile-upgrade.ts`) : seuls les boutons livrés depuis reviennent. */
+  readonly catalog?: number;
   readonly interface: { readonly buttonSize: ButtonSize; readonly rest: Rest };
   readonly toolbars: readonly Toolbar[];
   readonly presets: Readonly<Record<ToolId, readonly Preset[]>>;
@@ -288,7 +291,7 @@ interface Ctx {
   readonly seen: Set<string>;
 }
 
-const PROFILE_KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "interface", "toolbars", "presets", "behavior"];
+const PROFILE_KEYS = ["format", "schema", "minor", "id", "label", "basedOn", "catalog", "interface", "toolbars", "presets", "behavior"];
 const INTERFACE_KEYS = ["buttonSize"];
 const BEHAVIOR_KEYS = ["startMode", "pageMode"];
 /** Noms de cases fixes de la grille (`ui/layout.ts`, `layoutFor`) : un identifiant de barre ne peut pas les prendre. */
@@ -609,6 +612,8 @@ export function parseProfile(json: unknown): ParsedProfile {
   const label = nonEmptyField(json, "label", "profil", ctx);
   const basedOn = json.basedOn;
   if (basedOn !== undefined && !isNonEmpty(basedOn)) ctx.errors.push("profil.basedOn : chaîne non vide attendue");
+  const catalog = isVersion(json.catalog, 0) ? json.catalog : undefined;
+  if (json.catalog !== undefined && catalog === undefined) ctx.warnings.push(`profil.catalog : ${show(json.catalog)} ignoré, entier ≥ 0 attendu`);
   const iface = parseInterface(json.interface, ctx);
   const toolbars = ensureProfilesAccess(
     list(json, "toolbars", "profil", ctx)
@@ -627,6 +632,7 @@ export function parseProfile(json: unknown): ParsedProfile {
       id,
       label,
       ...(isNonEmpty(basedOn) ? { basedOn } : {}),
+      ...(catalog !== undefined ? { catalog } : {}),
       interface: iface,
       toolbars,
       presets,
@@ -712,6 +718,7 @@ export function serializeProfile(p: Profile): Record<string, unknown> {
     id: p.id,
     label: p.label,
     ...(p.basedOn !== undefined ? { basedOn: p.basedOn } : {}),
+    ...(p.catalog !== undefined ? { catalog: p.catalog } : {}),
     interface: { ...p.interface.rest, buttonSize: p.interface.buttonSize },
     toolbars: p.toolbars.map((b) => ({
       ...b.rest,
