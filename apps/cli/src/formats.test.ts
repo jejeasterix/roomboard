@@ -34,6 +34,14 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(note).toContain("(exposant)");
     expect(note).toContain("(indice)");
   });
+  it("OH13 : notes de FORMAT_LOTS : rideau et projecteur de .roomboard, .flipchart, .iwb, .ubz", () => {
+    const notes = (ext: string): string => formatRows().find((r) => r.ext === ext)?.notes.join(" ") ?? "";
+    expect(notes(".roomboard")).toContain("SetCurtain");
+    expect(notes(".roomboard")).toContain("SetSpotlight");
+    expect(notes(".flipchart")).toContain("rideau");
+    expect(notes(".iwb")).toContain("ub:curtain");
+    expect(notes(".ubz")).toContain("ub:curtain");
+  });
   it("OG73 (D28) : la note de .roomboard dit le niveau de grille axes", () => {
     expect(formatRows().find((r) => r.ext === ".roomboard")?.notes.join(" ")).toContain("kind: \"axes\"");
   });
@@ -58,7 +66,7 @@ describe("FORMAT_LOTS (D9)", () => {
     expect(rows.filter((r) => r.write).map((r) => r.ext).sort()).toEqual([".iwb", ".pdf", ".rbitem", ".rbpack", ".roomboard", ".ubz"]);
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("pdf-page");
     expect(rows.find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("aucun décodeur");
-    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)"] });
+    expect(rows).toContainEqual({ ext: ".roomboard", read: true, write: true, readLot: 1, writeLot: 1, notes: ["mode de page `mode` facultatif (`infinite`), hauteur portrait 3413,33 ; ordre des objets = ordre d'`elements` (`Restack`) ; disposition par `Arrange`", "options d'aspect (strokeStyle, roughness, roundness, opacity (aussi sur un `fill`), fillStyle, startArrowhead, endArrowhead, textAlign, link, variability, dragCopy, lineHeight, spaceBefore, spaceAfter) ; départ de la baguette `transparent.x/y` (pixels source) ; cases coloriées : `fill` `cells: true` (`Fill` cible `cells`)", "tableau (personnalisation-3) : clés de case `ha`, `va`, `border` [couleur, épaisseur, style], `open`, `inset` [gauche, haut] et de colonne `accept` (`SetTableLook`) ; ordre des lignes et des colonnes (`ReorderTableLines`)", "niveau de grille `kind: \"axes\"` (repère gradué) : gardé tel quel, relu à l'identique, ignoré du cœur (OG73)", "listes de noms du tableau `meta.nameLists` (`SetNameLists`, OH15) : facultatives, format 1 et schéma 1 inchangés ; `state` les compte, noms sous `--names`", "texte riche : `script` `\"super\"` (exposant) ou `\"sub\"` (indice) dans les attributs d'un segment (`FormatText`, `SetText`) ; une version d'avant l'écrit en ligne ; `.iwb` et `.ubz` : écrit en ligne (OH46)", "OH13 : rideau et projecteur par page (`SetCurtain`, `SetSpotlight`, racine `covers`), hors annulation ; `formatVersion` et `schema` inchangés"] });
     expect(rows.find((r) => r.ext === ".rbitem")?.notes.join(" ")).toContain("--grid");
     expect(rows).toContainEqual(expect.objectContaining({ ext: ".rbitem", read: true, write: true, readLot: 2, writeLot: 1 }));
     expect(rows.find((r) => r.ext === ".svg")?.notes.join(" ")).toContain("300 × 150");

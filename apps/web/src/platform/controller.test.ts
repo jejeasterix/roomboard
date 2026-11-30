@@ -196,6 +196,14 @@ describe("contrôleur des fichiers (D26)", () => {
     expect(t.s.log.titles.at(-1)).toBe("Sans titre.roomboard — RoomBoard");
   });
 
+  it("OH13 (#7) : écrire le rideau marque le document modifié, sans étape d'annulation", () => {
+    const t = setup();
+    t.doc.apply({ type: "SetCurtain", page: pageOf(t.doc), curtain: { top: 100, bottom: null, left: null, right: null } });
+    t.versions.bump();
+    expect(t.ctl.isDirty()).toBe(true);
+    expect(t.doc.canUndo()).toBe(false);
+  });
+
   it("trait tracé pendant l'enregistrement : le document reste modifié", async () => {
     const t = setup();
     stroke(t.doc, t.versions);

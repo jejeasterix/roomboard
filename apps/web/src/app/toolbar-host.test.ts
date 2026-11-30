@@ -381,6 +381,14 @@ describe("barre : Modifier dans l'application d'origine (C16, O19)", () => {
     const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
     expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("edit-original")).not.toThrow();
   });
+  it("OH13 : curtain, spotlight, magnifier vont à cover(kind) ; sans cible, sans effet", () => {
+    const cover = vi.fn();
+    const { t, host } = setup();
+    const withCover = createLocalToolbarHost({ ...t, cover } as HostTargets, () => BUILTIN_PROFILES[0]!);
+    for (const id of ["curtain", "spotlight", "magnifier"]) withCover.runAction(id);
+    expect(cover.mock.calls.map((c) => c[0])).toEqual(["curtain", "spotlight", "magnifier"]);
+    expect(() => { for (const id of ["curtain", "spotlight", "magnifier"]) host.runAction(id); }).not.toThrow();
+  });
 });
 
 describe("OH15 : les Dés", () => {

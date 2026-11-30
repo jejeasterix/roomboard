@@ -95,6 +95,12 @@ pub struct PageView {
     pub grid: Option<GridView>,
     /// `"page"` ou `"infinite"` ; champ `mode` absent ou inconnu : `"page"` (U3).
     pub mode: String,
+    /// OH13 (#9) : rideau de la page (racine `covers`) ; `None` sans champ lisible, clé absente de la vue (C2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curtain: Option<crate::cover::Curtain>,
+    /// OH13 (#9) : projecteur de la page (racine `covers`) ; `None` sans champ lisible, clé absente de la vue (C2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spotlight: Option<crate::cover::Spotlight>,
 }
 
 /// Fond de page (U6, K6, K9) : valeurs brutes, `rect` calculé par le cœur (DAK4).

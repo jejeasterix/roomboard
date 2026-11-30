@@ -218,6 +218,19 @@ try {
     }
     if (avis !== null) verifie(`convert ${nom} : avis « ${avis} »`, cv.lignes[0].notices.join(" ").includes(avis), JSON.stringify(cv.lignes[0].notices));
   }
+  // OH13 (S5, D15) : rideau posé par `run`, relu par `state` après `--out` ; `.flipchart` fabriqué à rideau converti.
+  const rideau = join(dir, "rideau.roomboard");
+  const curtain = { top: 300, bottom: null, left: null, right: null };
+  const rr = cli(["run", "--new", "--out", rideau, "--ops", "-"], `${JSON.stringify({ type: "SetCurtain", page: "$page:0", curtain })}\n`);
+  verifie("run SetCurtain --out : écrit", rr.code === 0, rr.brut);
+  egal("state relu : rideau de la page 1", etat(rideau).pages[0].page.curtain, curtain);
+  const fcRideau = join(dir, "rideau.flipchart");
+  writeFileSync(fcRideau, Buffer.from(makeFlipchart([{ presentation: { tools: 1, curtain: 300 } }, { presentation: { tools: 0 } }], deflateSync)));
+  const outRideau = join(dir, "rideau.flipchart.roomboard");
+  const cvR = cli(["convert", fcRideau, outRideau]);
+  verifie("convert rideau.flipchart : 2 pages, aucun avis « rideau non lu »", cvR.code === 0 && cvR.lignes[0].pages === 2 && !(cvR.lignes[0].notices ?? []).join(" ").includes("rideau"), cvR.brut);
+  const pR = etat(outRideau).pages;
+  verifie("rideau.flipchart : page 1 à rideau (haut 562,5), page 2 sans", Math.abs((pR[0].page.curtain?.top ?? 0) - 562.5) < 1e-3 && (pR[1].page.curtain ?? null) === null, JSON.stringify(pR.map((p) => p.page.curtain)));
   verifie(".olf : fond #ffeecc", etat(join(dir, "cours.olf.roomboard")).pages[0].page.background.toLowerCase() === "#ffeecc");
   // OG89 (S2, D16) : SVG à <path> en dialecte iwb → polygones remplis, trait, coins, alignement, page portrait.
   const cheminsIwb = join(dir, "chemins.iwb");

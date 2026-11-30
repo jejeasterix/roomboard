@@ -4,6 +4,7 @@
  * invalidé par `Change`. Échelle exacte tampon / CSS : l'arrondi du tampon ne décale pas l'encre (lot 1, T6c). Lignes de
  * grille gardées par `GridLinesCache` (C9 éditeur, E3).
  */
+import type { TileLane, TileView } from "./pdf-tiles";
 import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
 import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
@@ -710,7 +711,13 @@ export class Canvas2DRenderer implements Renderer {
 
   /** Placeholder sur `rect`, puis le bitmap d'un fond `image` ou le peintre d'un fond `pdf-page` (PF14) ; un autre genre
    *  (version plus récente) garde le placeholder seul. */
-  private paintBackdrop(ctx: CanvasRenderingContext2D, b: BackdropView, camera: Camera): BackdropState {
+  private paintBackdrop(
+    ctx: CanvasRenderingContext2D,
+    b: BackdropView,
+    camera: Camera,
+    view: TileView = { w: this.cssWidth, h: this.cssHeight, dpr: this.dpr },
+    lane: TileLane = "screen",
+  ): BackdropState {
     const r = b.rect;
     if (r === null) return "echec";
     const w = r.x1 - r.x0;
@@ -724,7 +731,7 @@ export class Canvas2DRenderer implements Renderer {
       return "pret";
     }
     if (b.kind !== PDF_PAGE_KIND) return "";
-    const s = this.backdrop?.paint(ctx, b, camera, { w: this.cssWidth, h: this.cssHeight, dpr: this.dpr }) ?? "echec";
+    const s = this.backdrop?.paint(ctx, b, camera, view, lane) ?? "echec";
     if (s === "echec") {
       ctx.save();
       ctx.font = textFont(32);
@@ -734,6 +741,24 @@ export class Canvas2DRenderer implements Renderer {
       ctx.restore();
     }
     return s;
+  }
+
+  /** OH13 (T10, loupe) : fond de page, fond (image ou PDF) et contenu pour `rect` à l'échelle `scale`, comme l'écran. */
+  paintView(ctx: CanvasRenderingContext2D, page: PageView, rect: Bounds, scale: number): void {
+    const camera: Camera = { zoom: scale, tx: -rect.x0 * scale, ty: -rect.y0 * scale };
+    ctx.save();
+    ctx.setTransform(scale, 0, 0, scale, camera.tx, camera.ty);
+    ctx.beginPath();
+    ctx.rect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    ctx.clip();
+    ctx.fillStyle = page.background ?? PAGE_BACKGROUND;
+    ctx.fillRect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
+    // F1 : `scale` compte déjà le dpr (px de la toile de la loupe par unité) : palier à dpr 1, vue = le seul disque, et le
+    // couloir de la loupe (sa repeinte n'annule pas les rendus de l'écran).
+    const view: TileView = { w: (rect.x1 - rect.x0) * scale, h: (rect.y1 - rect.y0) * scale, dpr: 1 };
+    if (page.backdrop) this.paintBackdrop(ctx, page.backdrop, camera, view, "loupe");
+    ctx.restore();
+    this.paintContent(ctx, page, rect, scale);
   }
 
   /**

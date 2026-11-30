@@ -9,6 +9,7 @@ use roomboard_core::arrange::ArrangeHow;
 use roomboard_core::asset::AssetRef;
 use roomboard_core::capabilities::{capabilities as core_capabilities, Platform};
 use roomboard_core::commands::{BackdropInput, Change, Command, CommandError, EraseMode};
+use roomboard_core::cover::{Curtain, SpotShape, Spotlight};
 use roomboard_core::document::Document as CoreDocument;
 use roomboard_core::element::{
     Look, PageLayout, StrokeStyle, Transform, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, SPACE_MAX,
@@ -97,6 +98,47 @@ fn binding_arg(
         })),
         _ => Err(CommandError::BadShape),
     }
+}
+
+/// OH13 : rideau reçu en liste, comme `binding_arg` : vide = retirer ; haut, bas, gauche, droite (NaN = bord absent) ;
+/// toute autre longueur : `BadCover`.
+fn curtain_arg(edges: &[f64]) -> Result<Option<Curtain>, CommandError> {
+    let e = |v: f64| (!v.is_nan()).then_some(v);
+    match *edges {
+        [] => Ok(None),
+        [top, bottom, left, right] => Ok(Some(Curtain {
+            top: e(top),
+            bottom: e(bottom),
+            left: e(left),
+            right: e(right),
+        })),
+        _ => Err(CommandError::BadCover),
+    }
+}
+
+/// OH13 : projecteur reçu en forme et liste : liste vide = retirer ; "round" ou "rect" et x, y, w, h, ombre = poser ;
+/// tout autre cas : `BadCover`.
+fn spotlight_arg(shape: &str, nums: &[f64]) -> Result<Option<Spotlight>, CommandError> {
+    let [x, y, w, h, shade] = *nums else {
+        return if nums.is_empty() {
+            Ok(None)
+        } else {
+            Err(CommandError::BadCover)
+        };
+    };
+    let shape = match shape {
+        "round" => SpotShape::Round,
+        "rect" => SpotShape::Rect,
+        _ => return Err(CommandError::BadCover),
+    };
+    Ok(Some(Spotlight {
+        shape,
+        x,
+        y,
+        w,
+        h,
+        shade,
+    }))
 }
 
 #[inline(never)]
@@ -1099,6 +1141,27 @@ impl Document {
 
     pub fn clear_grid(&mut self, page: &str) -> Result<JsValue, JsError> {
         change_js(self.set_grid_inner(page, None))
+    }
+
+    /// OH13 : rideau (`spotlight` faux) ou projecteur de la page, un seul export (taille du module). Rideau : `nums` =
+    /// haut, bas, gauche, droite, NaN = bord absent (bord de l'écran), `shape` ignorée ; un bord non fini venu de la page
+    /// est refusé côté TS avant l'appel (`wasm-core.ts`). Projecteur : `nums` = x, y, w, h, ombre, `shape` "round" ou
+    /// "rect". Liste vide : retire le champ. Toute autre longueur ou forme : `BadCover` ; le cœur contrôle le reste.
+    pub fn set_cover(
+        &mut self,
+        page: &str,
+        spotlight: bool,
+        shape: &str,
+        nums: &[f64],
+    ) -> Result<JsValue, JsError> {
+        let page = page.to_string();
+        let cmd = if spotlight {
+            spotlight_arg(shape, nums).map(|spotlight| Command::SetSpotlight { page, spotlight })
+        } else {
+            curtain_arg(nums).map(|curtain| Command::SetCurtain { page, curtain })
+        };
+        // Un seul appel à `run` pour les deux champs (taille du module) ; `set_*_inner` restent pour les tests natifs.
+        change_js(cmd.and_then(|c| self.run(c)))
     }
 
     /// Aspect complet de N pages (personnalisation-1b, DA1) : `asset` absent = aucun fond image ; `grid` faux = aucune
@@ -2292,6 +2355,30 @@ impl Document {
         self.run(Command::SetGrid {
             page: page.to_string(),
             grid,
+        })
+    }
+
+    /// OH13 : `None` retire le rideau ; jamais une étape d'annulation.
+    pub fn set_curtain_inner(
+        &mut self,
+        page: &str,
+        curtain: Option<Curtain>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetCurtain {
+            page: page.to_string(),
+            curtain,
+        })
+    }
+
+    /// OH13 : `None` retire le projecteur ; jamais une étape d'annulation.
+    pub fn set_spotlight_inner(
+        &mut self,
+        page: &str,
+        spotlight: Option<Spotlight>,
+    ) -> Result<Change, CommandError> {
+        self.run(Command::SetSpotlight {
+            page: page.to_string(),
+            spotlight,
         })
     }
 
@@ -4464,6 +4551,87 @@ mod tests {
         assert_eq!(lines.levels[0].segments.len(), (3 + 3) * 4);
         d.set_grid_inner(&p, None).expect("retrait");
         assert_eq!(d.core.page(&p).and_then(|v| v.grid), None);
+    }
+
+    /// OH13 (T2) : `set_curtain_inner` et `set_spotlight_inner` passent au cœur ; `page()` les relit ; retrait ; refus.
+    #[test]
+    fn set_curtain_and_spotlight_inner_then_page_and_clear() {
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let c = Curtain {
+            top: Some(540.0),
+            bottom: None,
+            left: None,
+            right: None,
+        };
+        let ch = d.set_curtain_inner(&p, Some(c.clone())).expect("rideau");
+        assert_eq!(ch.pages, vec![p.clone()]);
+        assert_eq!(d.core.page(&p).and_then(|v| v.curtain), Some(c));
+        let s = Spotlight {
+            shape: SpotShape::Rect,
+            x: 1.0,
+            y: 2.0,
+            w: 3.0,
+            h: 4.0,
+            shade: 1.0,
+        };
+        d.set_spotlight_inner(&p, Some(s.clone()))
+            .expect("projecteur");
+        assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), Some(s.clone()));
+        d.set_curtain_inner(&p, None).expect("retrait");
+        assert_eq!(d.core.page(&p).and_then(|v| v.curtain), None);
+        let bad = Spotlight { w: 0.0, ..s };
+        assert!(matches!(
+            d.set_spotlight_inner(&p, Some(bad)),
+            Err(CommandError::BadCover)
+        ));
+    }
+
+    /// OH13 (taille du module) : un seul export par champ, comme `binding_arg` : liste vide = retirer ; quatre bords
+    /// (NaN = bord absent) ou forme connue et cinq nombres = poser ; toute autre longueur ou forme : `BadCover`.
+    #[test]
+    fn cover_args_empty_list_clears_other_shapes_refused() {
+        assert_eq!(curtain_arg(&[]), Ok(None));
+        assert_eq!(
+            curtain_arg(&[540.0, f64::NAN, 1.0, f64::NAN]),
+            Ok(Some(Curtain {
+                top: Some(540.0),
+                bottom: None,
+                left: Some(1.0),
+                right: None,
+            }))
+        );
+        assert_eq!(curtain_arg(&[1.0, 2.0, 3.0]), Err(CommandError::BadCover));
+        assert_eq!(spotlight_arg("", &[]), Ok(None));
+        assert_eq!(spotlight_arg("rect", &[]), Ok(None));
+        let nums = [1.0, 2.0, 3.0, 4.0, 0.5];
+        assert_eq!(
+            spotlight_arg("round", &nums),
+            Ok(Some(Spotlight {
+                shape: SpotShape::Round,
+                x: 1.0,
+                y: 2.0,
+                w: 3.0,
+                h: 4.0,
+                shade: 0.5,
+            }))
+        );
+        assert_eq!(
+            spotlight_arg("rect", &nums).map(|s| s.map(|s| s.shape)),
+            Ok(Some(SpotShape::Rect))
+        );
+        assert_eq!(spotlight_arg("oval", &nums), Err(CommandError::BadCover));
+        assert_eq!(
+            spotlight_arg("round", &nums[..2]),
+            Err(CommandError::BadCover)
+        );
+        let mut d = Document::blank();
+        let p = d.page_ids()[0].clone();
+        let s = spotlight_arg("rect", &nums).expect("forme");
+        d.set_spotlight_inner(&p, s).expect("projecteur");
+        let clear = spotlight_arg("", &[]).expect("retrait");
+        d.set_spotlight_inner(&p, clear).expect("retrait");
+        assert_eq!(d.core.page(&p).and_then(|v| v.spotlight), None);
     }
 
     /// G6, G7 : les méthodes de la liaison rendent `[x, y]` et `[dx, dy]` du cœur (S4, S3) ; élément aligné ramené à

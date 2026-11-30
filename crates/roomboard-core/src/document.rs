@@ -55,6 +55,8 @@ pub struct Document {
     pages: ArrayRef,
     /// Racine `assets` (K3) : empreinte → `Y.Map{ name, mime, size }`.
     assets: MapRef,
+    /// Racine `covers` (OH13, DA-2) : id de page → `Y.Map { curtain?, spotlight? }`, hors de la portée de l'historique.
+    covers: MapRef,
     history: History,
     version: u64,
     outlines: RefCell<HashMap<String, CachedOutline>>,
@@ -150,12 +152,15 @@ impl Document {
 
     /// `History` est créée en dernier : rien de ce qui précède ne s'annule (D37).
     fn assemble(doc: Doc, meta: MapRef, pages: ArrayRef, assets: MapRef) -> Self {
+        // OH13 (DA-2) : prise ici, jamais passée à `History` ; vide, elle n'est pas encodée.
+        let covers = doc.get_or_insert_map("covers");
         let history = History::new(&doc, &pages, &meta, &assets);
         Self {
             doc,
             meta,
             pages,
             assets,
+            covers,
             history,
             version: 0,
             outlines: RefCell::new(HashMap::new()),
@@ -290,6 +295,8 @@ impl Document {
                 Some(INFINITE_MODE) => INFINITE_MODE.into(),
                 _ => "page".into(),
             },
+            curtain: crate::cover::read_curtain(&txn, &self.covers, id),
+            spotlight: crate::cover::read_spotlight(&txn, &self.covers, id),
         })
     }
 
@@ -708,6 +715,11 @@ impl Document {
     /// Racine `assets` (K3).
     pub(crate) fn assets_ref(&self) -> &MapRef {
         &self.assets
+    }
+
+    /// Racine `covers` (OH13) : jamais dans `History` (DA-2).
+    pub(crate) fn covers_ref(&self) -> &MapRef {
+        &self.covers
     }
 
     #[allow(dead_code)] // appelée par commands.rs / format (lot 2)
