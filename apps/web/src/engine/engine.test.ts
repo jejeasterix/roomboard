@@ -22,7 +22,8 @@ import { createEraserTool } from "./tools/eraser";
 import { createFillTool } from "./tools/fill";
 import { createPointTool } from "./tools/point";
 import type { PolygonOpts } from "./tools/polygon";
-import type { PolygonTool } from "./tools/tool";
+import type { MathsTool, PolygonTool } from "./tools/tool";
+import { DEFAULT_MATHS, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { DEFAULT_ELASTIC } from "./elastic";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
@@ -5513,5 +5514,74 @@ describe("OH47 polygone et élastique (moteur)", () => {
     engine.setElastic(null);
     expect(seen.traceStyle?.()).toEqual(engine.state().itemStyle);
     expect(DEFAULT_ELASTIC).toBe("#e03131");
+  });
+});
+
+describe("OH48 outil Maths (moteur, DA-1)", () => {
+  function mathsEngine() {
+    const seen: { ctx?: ToolContext; kind?: () => MathsToolId; opts?: () => MathsOpts; aims: string[][]; keys: string[]; leaves: number } = { aims: [], keys: [], leaves: 0 };
+    const doc = fakeCore.blank();
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", [], ctx),
+      eraser: (ctx) => fakeTool("eraser", [], ctx),
+      select: (ctx) => createSelectTool(ctx),
+      maths: (ctx, kind, opts) => {
+        seen.ctx = ctx;
+        seen.kind = kind;
+        seen.opts = opts;
+        const t: MathsTool = {
+          begin() {}, extend() {}, frame() {}, close() {}, live: () => NO_LIVE, active: () => false,
+          leave: () => void seen.leaves++,
+          key: (e) => (seen.keys.push(e.key), e.key === "Enter"),
+          aim: (ids) => void seen.aims.push([...ids]),
+        };
+        return t;
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
+    return { engine, seen, doc, page: doc.pageIds()[0]! };
+  }
+  it("OH48 moteur : les cinq ids pointent la même instance, quittée une seule fois par changement d'outil (R4)", () => {
+    const { engine, seen } = mathsEngine();
+    engine.setTool("number-line");
+    expect(seen.leaves).toBe(1);
+    expect(seen.kind?.()).toBe("number-line");
+    engine.setTool("fractions");
+    expect(seen.leaves).toBe(2);
+    expect(seen.kind?.()).toBe("fractions");
+  });
+  it("OH48 moteur : #30 : la sélection est lue avant que la Sélection ne la vide, puis donnée à aim", () => {
+    const { engine, seen, page } = mathsEngine();
+    const id = engine.run({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null })!.ids[0]!;
+    engine.select([id]);
+    expect(engine.state().selection).toEqual([id]);
+    engine.setTool("money");
+    expect(seen.aims.at(-1)).toEqual([id]);
+    expect(engine.state().selection).toEqual([]);
+  });
+  it("OH48 moteur : setMaths publie les réglages (normalizeMaths) ; opts() les lit", () => {
+    const { engine, seen } = mathsEngine();
+    expect(engine.state().maths).toEqual(DEFAULT_MATHS);
+    engine.setMaths({ ...DEFAULT_MATHS, money: { cents: 200 } });
+    expect(engine.state().maths?.money.cents).toBe(200);
+    expect(seen.opts?.().money.cents).toBe(200);
+  });
+  it("OH48 moteur : Entrée et flèches vont à l'outil Maths avant l'espace de déplacement ; autre outil : non", () => {
+    const { engine, seen } = mathsEngine();
+    engine.setTool("money");
+    expect(engine.key(key("Enter"))).toBe(true);
+    engine.key(key("ArrowRight"));
+    expect(seen.keys).toEqual(["Enter", "ArrowRight"]);
+    engine.setTool("pen");
+    engine.key(key("Enter"));
+    expect(seen.keys).toHaveLength(2);
+  });
+  it("OH48 moteur : selectPosed choisit les ids et passe à la Sélection (#9)", () => {
+    const { engine, seen, page } = mathsEngine();
+    const id = engine.run({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null })!.ids[0]!;
+    engine.setTool("money");
+    seen.ctx?.selectPosed?.([id]);
+    expect(engine.state().tool).toBe("select");
+    expect(engine.state().selection).toEqual([id]);
   });
 });
