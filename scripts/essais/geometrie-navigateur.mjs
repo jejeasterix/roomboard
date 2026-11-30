@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } f
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, dropFile, frames, gridFine, item, loadPlaywright, serve, sha256, TAB } from "./commun.mjs";
+import { DIST, Echec, ROOT, clickItem, dropFile, frames, item, loadPlaywright, serve, sha256 } from "./commun.mjs";
 import { BIN, attr, newPage, saved, tapAt, waitAttr } from "./gestes.mjs";
 import { pixelsOf } from "./nettete.mjs";
 import { readLibs, readPdf } from "./fabriques/pdf.mjs";
@@ -173,11 +173,11 @@ async function focusBar(page, id) {
 const bubble = (page) => page.evaluate(() => {
   const b = document.querySelector("[data-trace-bubble]");
   if (!b) return null;
-  const shown = getComputedStyle(b).display !== "none";
+  const shown = getComputedStyle(b).display !== "none" && b.closest("[hidden]") === null;
   const rs = [b, ...b.querySelectorAll("*")].map((e) => e.getBoundingClientRect());
   return { shown, text: (b.textContent ?? "").trim(), bottom: Math.max(...rs.map((r) => r.bottom)), top: Math.min(...rs.map((r) => r.top)) };
 });
-const waitBubbleGone = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-trace-bubble]"); return !b || getComputedStyle(b).display === "none"; }, null, { timeout: 15000 });
+const waitBubbleGone = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-trace-bubble]"); return !b || getComputedStyle(b).display === "none" || b.closest("[hidden]") !== null; }, null, { timeout: 15000 });
 /** Choisit un élément posé : toucher bref au milieu d'un de ses côtés (le polygone n'est pas rempli). */
 async function pickAt(page, v, k = 0) {
   await tap(page, item("select"));
@@ -399,7 +399,8 @@ async function s2() {
     }
     lire("bulle-clavier", seen.join(","));
     const k = await bubble(page);
-    const fr = await toPage(page, [x0, y0]);
+    const nb = await bounds(page);
+    const fr = await toPage(page, [nb[0], nb[1]]);
     check(k.bottom <= fr[1] + 4, `S2 clavier : la bulle est au-dessus du cadre (bas ${Math.round(k.bottom)} ≤ haut du cadre ${Math.round(fr[1])})`);
     await waitBubbleGone(page);
     check(true, "S2 clavier : la bulle se cache seule 1,5 s après la dernière touche");
@@ -411,7 +412,7 @@ const marks = (page) => page.evaluate(() => [...document.querySelectorAll("[data
 /** Recouvrement du PDF exporté : hachage des flux de superposition de chaque page. */
 async function exportPdf(page, name) {
   const dl = page.waitForEvent("download");
-  await tap(page, item("export-pdf"));
+  await clickItem(page, "export-pdf");
   const file = join(tmp, name);
   await (await dl).saveAs(file);
   const bytes = readFileSync(file);
@@ -625,7 +626,7 @@ async function s4(tag) {
     await page.waitForSelector(menuItem("rotation-center"), { state: "visible", timeout: 15000 });
     await tap(page, menuItem("rotation-center"));
     check((await attr(page, "data-center")) !== "", "S4 : centre reposé");
-    await tap(page, item("page-add"));
+    await clickItem(page, "page-add");
     await frames(page);
     check((await attr(page, "data-center")) === "", "S4 : une autre page : la marque disparaît (data-center vide)");
     await readWords(page, "[data-object-bar]");
