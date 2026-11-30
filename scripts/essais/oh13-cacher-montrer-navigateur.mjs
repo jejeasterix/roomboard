@@ -5,17 +5,18 @@
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 // Usage : node scripts/essais/oh13-cacher-montrer-navigateur.mjs [--dist <build>] [--captures <dossier>]
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { Echec, frames, item, loadPlaywright, serve, stageBox, TAB } from "./commun.mjs";
+import { dropFile, Echec, frames, item, loadPlaywright, serve, stageBox, TAB } from "./commun.mjs";
 import { BIN, newPage, pixelAt, tapAt, touchDrag, waitAttr } from "./gestes.mjs";
 import { makeFlipchart } from "./fabriques/flipchart.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
 const dist = flag("--dist");
+const only = flag("--seulement")?.split(",");
 const captures = flag("--captures") ?? process.env.OH13_CAPTURES;
 const pw = await loadPlaywright();
 if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
@@ -76,6 +77,7 @@ async function scenario(name, run) {
 }
 /** Rejoue un scénario une fois s'il échoue (délai du navigateur), sans rien relever. */
 async function once(name, run) {
+  if (only && !only.includes(name)) return;
   try { await scenario(name, run); } catch (e) {
     if (!(e instanceof Echec)) throw e;
     console.log(`rejeu — ${name} : ${e.message}`);
@@ -134,6 +136,14 @@ try {
 
   // S2 : rideau au clavier.
   await once("S2", async ({ page }) => {
+    await page.keyboard.press("?");
+    await frames(page);
+    const grp = page.locator('[data-group="Rideau, projecteur et loupe"]');
+    check((await grp.count()) >= 1, "S2 : l'Aide a sa section « Rideau, projecteur et loupe »");
+    await grp.first().scrollIntoViewIfNeeded();
+    await shotPage(page, "aide-rideau-projecteur-loupe");
+    await page.keyboard.press("Escape");
+    await frames(page);
     await page.keyboard.press("Alt+r");
     await frames(page);
     check((await focusAttr(page, "data-cover-handle")) === "top", "S2 : Alt+R : page couverte, focus sur la poignée du haut");
@@ -208,7 +218,8 @@ try {
     await page.keyboard.press("f");
     await frames(page);
     const k1 = await page.locator("[data-cover-spot]").boundingBox();
-    check(k1.width > k0.width && (await page.getAttribute("[data-cover-spot]", "data-shape")) !== "rect", "S3 : clavier : flèche, + deux fois, F (retour au rond)");
+    lire("clavier : largeur avant, après, forme, focus", `${Math.round(k0.width)} ${Math.round(k1.width)} ${await page.getAttribute("[data-cover-spot]", "data-shape")} ${await focusAttr(page, "data-cover-spot")}`);
+    check(k1.width > k0.width && (await page.getAttribute("[data-cover-spot]", "data-shape")) === "rect", "S3 : clavier : flèche, + deux fois, F (rond relancé devient rectangle)");
     await page.keyboard.press("Escape");
     await frames(page);
     check((await page.locator("[data-cover-spot]").count()) === 0, "S3 : Échap : retiré");
@@ -276,7 +287,12 @@ try {
   await once("S5", async ({ page }) => {
     const src = join(tmp, "rideau.flipchart");
     writeFileSync(src, Buffer.from(makeFlipchart([{ presentation: { tools: 1, curtain: 300 } }, { presentation: { tools: 0 } }], deflateSync)));
-    await reopen(page, src);
+    // Un .flipchart se dépose sur la scène (comme og70-flipchart-grille) : il s'ouvre dans un onglet de plus.
+    const n = await page.locator(TAB).count();
+    await dropFile(page, "#stage", "rideau.flipchart", readFileSync(src), "");
+    await page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k, [TAB, n + 1], { timeout: 30000 });
+    await page.waitForTimeout(600);
+    await frames(page);
     check((await page.locator("[data-cover-curtain]").count()) === 1, "S5 : page 1 s'ouvre avec son rideau");
     check(!(await page.content()).includes("rideau non lu"), "S5 : aucun avis « rideau non lu »");
     await shotPage(page, "fichier-activinspire-avec-son-rideau");

@@ -24,6 +24,8 @@ grep -q "scripts/essais/oh67-tableaux-pdf-navigateur.mjs" scripts/verifier.sh ||
 # OH69 (documents Word dans la coque simulée) : ligne à part, comme OG99 ; mode par défaut seulement (DA5).
 grep -q "scripts/essais/oh69-imports-word-navigateur.mjs" scripts/verifier.sh || ko "oh69-imports-word-navigateur absent de verifier.sh"
 if grep -E 'oh69-imports-word-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oh69-imports-word-navigateur ne prend aucune option dans verifier.sh (DA5)"; fi
+# OH13 (rideau, projecteur, loupe) : ligne à part, comme OH12 ; jamais de capture dans verifier.sh.
+grep -q "scripts/essais/oh13-cacher-montrer-navigateur.mjs" scripts/verifier.sh || ko "oh13-cacher-montrer-navigateur absent de verifier.sh"
 # OG91 (texte fidèle) : ligne à part, comme C16.
 grep -q "scripts/essais/og91-texte-fidele-navigateur.mjs" scripts/verifier.sh || ko "og91-texte-fidele-navigateur absent de verifier.sh"
 # OH29 (import à images, glisser d'une page dense) : ligne à part, comme C16.
