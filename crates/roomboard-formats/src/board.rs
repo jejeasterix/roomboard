@@ -52,7 +52,7 @@ pub const OP_CURTAIN: f32 = 16.0;
 pub const OP_SPOTLIGHT: f32 = 17.0;
 /// OH68 (D26) : suffixe dégradé d'une forme, juste après elle : `18, type (0 linéaire, 1 radial), m×6, x0, y0, r0, x1,
 /// y1, r1, n (2 à 32), (offset, r, g, b)×n` (`BOARD_GRADIENT_OP` de `board-list.ts`). Écrit par le lecteur SMART
-/// seulement (OI63) ; `parse` le lit après une forme, l'export (`write.rs`) l'ignore.
+/// seulement (OI63, OI74) ; `parse` le lit après une forme ou un polygone (`OP_POLYGON`), l'export (`write.rs`) l'ignore.
 pub const OP_GRADIENT: f32 = 18.0;
 /// OH13 : ombre par défaut du projecteur, en millièmes (`DEFAULT_SHADE` de `cover.rs` × 1000, recopiée : ce module ne
 /// parle que le flux plat).

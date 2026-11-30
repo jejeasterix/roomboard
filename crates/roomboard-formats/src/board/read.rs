@@ -1792,7 +1792,8 @@ impl<'a> State<'a> {
         c: &Ctx,
         bbox: impl FnOnce() -> Option<(f32, f32, f32, f32)>,
     ) -> (Option<Rgb>, Option<Gradient>) {
-        let Some(shader) = self.gradient_ref(c) else {
+        // `fill-opacity` nul : rien à remplir, dégradé ou non.
+        let Some(shader) = self.gradient_ref(c).filter(|_| fill_of(&c.style).is_some()) else {
             return (fill_of(&c.style), None);
         };
         match bbox().and_then(|b| gradient_of(shader, &c.m, b)) {
@@ -1873,12 +1874,14 @@ impl<'a> State<'a> {
         } else {
             (fill_of(&c.style), None)
         };
-        let (color, width) = gradient_outline(&c.style, fill, gradient.as_ref());
         if let Some(f) = fill.filter(|_| closed) {
-            if let Some(item) = filled(pts, c.m, (color, width), f, gradient.as_ref()) {
+            let edge = gradient_outline(&c.style, fill, gradient.as_ref());
+            if let Some(item) = filled(pts, c.m, edge, f, gradient.as_ref()) {
                 return Ok(Some(item));
             }
         }
+        // Trait (ouvert ou dégénéré) : épaisseur de `outline`, jamais le trait très fin d'une forme à dégradé.
+        let (color, width) = outline(&c.style, fill);
         let mut points: Vec<[f32; 3]> = pts.iter().map(|&[x, y]| [x, y, 1.0]).collect();
         if closed {
             if let Some(&p) = points.first() {
@@ -1901,13 +1904,18 @@ impl<'a> State<'a> {
             self.notes.add(c.no, Sort::Arc);
             return Ok(None);
         }
+        if read.subs.is_empty() {
+            return Ok(None);
+        }
         let (fill, gradient) = self.paint(c, || bounds(read.subs.iter().flat_map(|(p, _)| p)));
-        let (color, width) = gradient_outline(&c.style, fill, gradient.as_ref());
+        // Forme remplie : trait très fin si dégradé sans contour ; trait (sous-chemin ouvert ou dégénéré) : `outline`.
+        let edge = gradient_outline(&c.style, fill, gradient.as_ref());
+        let (color, width) = outline(&c.style, fill);
         let mut items: Vec<Item> = Vec::with_capacity(read.subs.len());
         for (pts, closed) in read.subs {
             if closed {
                 let shape = match fill {
-                    Some(f) => filled(&pts, c.m, (color, width), f, gradient.as_ref()),
+                    Some(f) => filled(&pts, c.m, edge, f, gradient.as_ref()),
                     None => axis_rect(&pts, c.m, (color, width), None, None),
                 };
                 if let Some(item) = shape {
@@ -3978,6 +3986,47 @@ mod tests {
         };
         assert_eq!((*fill, *width), (Some([255, 0, 0]), GRADIENT_HAIRLINE));
         assert_eq!(g.m, [100.0 * k, 0.0, 0.0, 50.0 * k, 10.0 * k, 20.0 * k]);
+    }
+
+    /// OI74 : sous-chemin ouvert d'un `path` à dégradé : trait de l'épaisseur d'`outline` (1), jamais le trait très fin ;
+    /// `fill-opacity` nul : aucun remplissage ; chemin vide : rien, sans avis.
+    #[test]
+    fn notebook_gradient_path_edges() {
+        let defs = r##"<defs><linearGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs>"##;
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<path d="M10 20 L110 20 L60 70 z M200 20 L300 20" fill="url(#g)"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let [Item::Group(items)] = &pages[0].items[..] else {
+            panic!("{:?}", pages[0].items);
+        };
+        assert!(
+            matches!(&items[..], [Item::Polygon { width, .. }, Item::Stroke { width: 1.0, color: [255, 0, 0], .. }] if *width == GRADIENT_HAIRLINE),
+            "{items:?}"
+        );
+        let (pages, warnings) = nb(&format!(
+            r##"{defs}<ellipse cx="60" cy="45" rx="50" ry="25" fill="url(#g)" fill-opacity="0" stroke="#000000"/>"##
+        ));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            matches!(
+                &pages[0].items[..],
+                [Item::Shape {
+                    fill: None,
+                    gradient: None,
+                    width: 1.0,
+                    ..
+                }]
+            ),
+            "{:?}",
+            pages[0].items
+        );
+        let (pages, warnings) = nb(&format!(r##"{defs}<path d="" fill="url(#g)"/>"##));
+        assert!(
+            pages[0].items.is_empty() && warnings.is_empty(),
+            "{:?} {warnings:?}",
+            pages[0].items
+        );
     }
 
     /// OI74 : dégradé illisible sur `ellipse`, `path` ou `polygon` (un seul arrêt, `userSpaceOnUse` sans coordonnées) : avis, couleur
