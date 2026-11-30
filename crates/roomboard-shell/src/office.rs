@@ -221,15 +221,16 @@ pub fn find_converter(s: &Search) -> Option<Converter> {
     None
 }
 
-/// URL `file://` d'un chemin (O8, `-env:UserInstallation=`) : séparateurs Windows en `/`, préfixe `\\?\` retiré, tout
-/// octet hors `A-Z a-z 0-9 - . _ ~ / :` encodé en pourcentage.
+/// URL `file://` d'un chemin (O8, `-env:UserInstallation=`) : préfixe `\\?\` retiré par `office_path_text`,
+/// séparateurs Windows en `/`, partage réseau en `file://serveur/partage`, tout octet hors `A-Z a-z 0-9 - . _ ~ / :`
+/// encodé en pourcentage.
 pub fn file_url(path: &Path) -> String {
-    let raw = path.to_string_lossy();
-    let s = raw.strip_prefix(r"\\?\").unwrap_or(&raw).replace('\\', "/");
-    let mut out = String::from("file://");
-    if !s.starts_with('/') {
-        out.push('/');
-    }
+    let plain = office_path_text(path);
+    let (mut out, s) = match plain.strip_prefix(r"\\") {
+        Some(unc) => (String::from("file://"), unc.replace('\\', "/")),
+        None if plain.starts_with('/') => (String::from("file://"), plain),
+        None => (String::from("file:///"), plain.replace('\\', "/")),
+    };
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/' | b':') {
             out.push(char::from(b));
@@ -251,7 +252,7 @@ pub fn office_path_text(path: &Path) -> String {
     }
 }
 
-/// Arguments de LibreOffice (O8), en liste ; l'entrée est toujours `<dossier>/source.<ext>` (le nom d'origine n'y
+/// Arguments de LibreOffice (O8), en liste, chemins sans préfixe `\\?\` (OI34) ; l'entrée est toujours `<dossier>/source.<ext>` (le nom d'origine n'y
 /// arrive jamais).
 pub fn libreoffice_args(input: &Path, outdir: &Path, profile: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = [
@@ -272,9 +273,18 @@ pub fn libreoffice_args(input: &Path, outdir: &Path, profile: &Path) -> Vec<OsSt
     a.push(OsString::from("--convert-to"));
     a.push(OsString::from("pdf"));
     a.push(OsString::from("--outdir"));
-    a.push(outdir.as_os_str().to_owned());
-    a.push(input.as_os_str().to_owned());
+    a.push(plain_path(outdir));
+    a.push(plain_path(input));
     a
+}
+
+/// Chemin pour LibreOffice (OI34) : `office_path_text` s'il porte le préfixe `\\?\`, sinon tel quel (un nom non UTF-8
+/// n'est jamais altéré).
+fn plain_path(path: &Path) -> OsString {
+    match path.to_str() {
+        Some(s) if s.starts_with(r"\\?\") => OsString::from(office_path_text(path)),
+        _ => path.as_os_str().to_owned(),
+    }
 }
 
 /// Dossier privé (O9) : créé en 0700 s'il manque (le parent doit exister) ; existant, il doit être un vrai dossier (pas
@@ -837,6 +847,46 @@ mod tests {
         );
         assert_eq!(t(r"C:\a\b.docx"), r"C:\a\b.docx");
         assert_eq!(t("/w/1-0/source.docx"), "/w/1-0/source.docx");
+    }
+
+    /// OI34 : partage réseau en URL `file://serveur/partage`, avec ou sans préfixe `\\?\UNC\`.
+    #[test]
+    fn file_url_handles_unc_shares() {
+        assert_eq!(
+            file_url(Path::new(r"\\?\UNC\serveur\partage\a b\profil")),
+            "file://serveur/partage/a%20b/profil"
+        );
+        assert_eq!(
+            file_url(Path::new(r"\\serveur\partage\profil")),
+            "file://serveur/partage/profil"
+        );
+        assert_eq!(file_url(Path::new("//tmp/profil")), "file:////tmp/profil");
+    }
+
+    /// OI34 : LibreOffice reçoit l'entrée et `--outdir` sans préfixe `\\?\` (lecteur et partage réseau).
+    #[test]
+    fn libreoffice_args_drop_verbatim_prefix() {
+        let a = libreoffice_args(
+            Path::new(r"\\?\C:\w\1-0\source.docx"),
+            Path::new(r"\\?\C:\w\1-0"),
+            Path::new(r"\\?\C:\w\1-0\profil"),
+        );
+        let n = a.len();
+        assert_eq!(a[n - 2], OsString::from(r"C:\w\1-0"));
+        assert_eq!(a[n - 1], OsString::from(r"C:\w\1-0\source.docx"));
+        assert!(a.contains(&OsString::from(
+            "-env:UserInstallation=file:///C:/w/1-0/profil"
+        )));
+        let u = libreoffice_args(
+            Path::new(r"\\?\UNC\srv\p\1-0\source.pptx"),
+            Path::new(r"\\?\UNC\srv\p\1-0"),
+            Path::new(r"\\?\UNC\srv\p\1-0\profil"),
+        );
+        assert_eq!(u[n - 2], OsString::from(r"\\srv\p\1-0"));
+        assert_eq!(u[n - 1], OsString::from(r"\\srv\p\1-0\source.pptx"));
+        assert!(u.contains(&OsString::from(
+            "-env:UserInstallation=file://srv/p/1-0/profil"
+        )));
     }
 
     /// OI34 : `com.rs`, compilé sous Windows seulement, ne passe un chemin à Office que par `office_path_text`.

@@ -45,7 +45,8 @@ const MAX_INDEX = 16_777_216;
  *  flux qui le contient ne part vers Rust (l'export ne produit jamais de tableau). */
 export const BOARD_TABLE_OP = 15;
 /** OH68 (D26, DA2) : suffixe dégradé d'une forme (code 3) ou d'un polygone (code 11), page seulement : `board.rs` ne le voit
- *  jamais (l'export n'émet jamais 18 ; 16 et 17 sont le rideau et le projecteur d'OH13). `18, kind 0|1, m×6, x0, y0, r0, x1, y1, r1, n (2..32), (offset, r, g, b)×n`. */
+ *  jamais à l'export (l'export n'émet jamais 18 ; 16 et 17 sont le rideau et le projecteur d'OH13) ; OI63 : le lecteur SMART
+ *  de `board.rs` l'écrit après une forme (fond à dégradé), repère du tableau. `18, kind 0|1, m×6, x0, y0, r0, x1, y1, r1, n (2..32), (offset, r, g, b)×n`. */
 export const BOARD_GRADIENT_OP = 18;
 /** `TABLE_MAX_LINES` de `core/api`, recopié : cette feuille n'importe que des types. */
 const TABLE_FLOW_LINES = 64;

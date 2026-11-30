@@ -118,9 +118,11 @@ const sameOn = (points: readonly [number, number][], check: (x: number, y: numbe
   expect(diff.slice(0, 10)).toEqual([]);
 };
 
-describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai module", () => {
+// Sans module, le bloc n'est pas déclaré du tout : `describe.skipIf` exécuterait quand même son corps, donc `scene(null)`.
+if (real === null) it.skip("parité de géométrie sautée : module wasm absent (src/wasm/roomboard_wasm_bg.wasm, construit par scripts/verifier.sh)", () => {});
+else describe("parité de géométrie : faux cœur et vrai module", () => {
   const fake = scene(fakeCore);
-  const wasm = scene(real as CoreFactory);
+  const wasm = scene(real);
   const index = (s: Scene, id: string | null): number | null => (id === null ? null : s.ids.indexOf(id));
 
   it("même scène, même nombre d'éléments", () => {
@@ -178,7 +180,7 @@ describe.skipIf(real === null)("parité de géométrie : faux cœur et vrai modu
   it("trait (écart assumé) : la boîte du faux cœur contient celle du vrai, à une demi-épaisseur au plus", () => {
     for (const m of [IDENTITY_MATRIX, turn(40, 480, 700), [2, 0, 0, 2, 0, 0]] as Matrix[]) {
       const a = strokeBox(fakeCore, m);
-      const b = strokeBox(real as CoreFactory, m);
+      const b = strokeBox(real, m);
       if (a === null || b === null) throw new Error("trait sans boîte");
       const h = (style.width / 2) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
       for (const [lo, hi] of [[a.x0, b.x0], [a.y0, b.y0], [b.x1, a.x1], [b.y1, a.y1]] as const) {
