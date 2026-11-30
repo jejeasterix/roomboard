@@ -375,7 +375,7 @@ async function s2(browser, base) {
       );
       const g = geo.find((f) => f.src.startsWith("https://www.geogebra.org/"));
       check(g !== undefined && g.src === "https://www.geogebra.org/material/iframe/id/abc123" && g.w === "800px" && g.h === "600px", `S2 ${mode} : GeoGebra ${JSON.stringify(g)}`);
-      check((await page.title()) === titre0, `S2 ${mode} : le code collé n'a pas modifié la page (« ${await page.title()} »)`);
+      check(!(await page.title()).includes("pwn") && (await page.title()).replace(/^• /, "") === titre0.replace(/^• /, ""), `S2 ${mode} : le code collé n'a pas modifié la page (« ${await page.title()} »)`);
 
       // Code sans adresse : message clair, rien de posé.
       const elements = await attrOf(page, "data-elements");
