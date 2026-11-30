@@ -3,7 +3,7 @@
 Statut : en cours
 Gabarit : chantier (20 tâches, un lot, toutes partagées et séquentielles dans le clone)
 Objectif : Un PDF importé en éléments modifiables garde ses dégradés, ses motifs et ses détourages, au lieu de les aplatir ou de les perdre.
-Avancement : 3/20 tâches terminées
+Avancement : 5/18 (T12, T13 retirées) tâches terminées
 Étage : 3 (vague 2) — depuis 2026-11-30 06:31
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oh68-clone   Branche : feat/oh68-pdf-degrades   Base : origin/main @ 4f597187
@@ -37,16 +37,16 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 | T1 | terminée | 5cee87b4 | fabrique-pdf.test.ts 8 tests verts, 8 PDF |
 | T2 | terminée (T2b) | 5534f6dc | attente-pdf + ssim 14 tests verts rejoués ; SSIM avant sur les 9 PDF |
 | T3 | terminée | 5bd0f95d | gradient.test.ts 8 tests verts rejoués |
-| T4 | à faire | — | — |
-| T5 | à faire | — | — |
+| T4 | terminée | 3b5a8b0d | degrades.rs 10 tests ; core 788 ; clippy ; Wasm +3 688 o |
+| T5 | terminée (relue) | 714e60c4 | contrat OH68 13 tests rejoués ; wasm.sh rejoué MARGE 42 187 o |
 | T6 | à faire | — | — |
 | T7 | à faire | — | — |
 | T8 | à faire | — | — |
 | T9 | à faire | — | — |
 | T10 | à faire | — | — |
 | T11 | à faire | — | — |
-| T12 | à faire | — | — |
-| T13 | à faire | — | — |
+| T12 | retirée (coupe 2 de D34) | — | budget Wasm : 1 227 o restants |
+| T13 | sans objet (coupe 2 de D34) | — | — |
 | T14 | à faire | — | — |
 | T15 | à faire | — | — |
 | T16 | à faire | — | — |
@@ -61,3 +61,6 @@ ouvertes : — · passées : porte humaine levée par le brief (go « Go pour le
 
 ## Constats d'architecture
 couplage · core · apps/web/src/core/gradient.ts:7 · `core/gradient.ts` importe `rgbOf`/`hexOf` de `platform/board-list.ts` (seul import core → platform ; sans cycle à l'exécution, board-list n'importe que des types de core)
+
+## Hypothèses à revoir
+- Coupe 2 de D34 appliquée par l'orchestrateur (marge 42 187 o après T5, T12 demandait 3 000 o, arrêt sous 40 960 o) : détourage appliqué aux pixels de l'image côté TS (T15, alpha 0 hors contour) ; « détourage enregistré dans le cœur » en reste. Réversible : un module Wasm plus léger ou un plafond relevé par Jérôme rouvrirait T12.
