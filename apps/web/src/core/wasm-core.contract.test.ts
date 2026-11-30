@@ -6494,3 +6494,115 @@ describe.each(c10bFactories)("contrat OH67 marge : $name", ({ f }) => {
     d.free();
   });
 });
+
+// OH68 (T5, D6 règle unique) : dégradé d'une forme remplissable. Chemin de référence : `style.rs` (`if filled { match
+// (&p.gradient, &p.fill) … }`) et `fill.rs` (`had`) ; `fill` touche deux clés dans la même étape, `gradient` du patch
+// l'emporte. Le faux cœur en est le miroir : un `fill` écrit sans regarder `gradient` laisserait le dégradé et ne
+// ferait aucune étape quand la couleur est la même (tests 2 et 3).
+const OH68_G = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as const;
+describe.each(factories)("contrat OH68 dégradé : $name", ({ f }) => {
+  const pen = { color: "#1e40af", width: 4 };
+  const add = (d: CoreDocument, shape: ShapeKind, fill: string | null = null): string =>
+    d.apply({ type: "AddShape", page: first(d), shape, x0: 0, y0: 0, x1: 100, y1: 50, style: pen, fill }).ids[0] ?? "";
+  const shapeOf = (d: CoreDocument, id: string): ShapeElement["shape"] => {
+    const e = d.element(id);
+    if (e?.kind !== "shape") throw new Error("forme attendue");
+    return e.shape;
+  };
+  const gradientOf = (d: CoreDocument, id: string): unknown => (shapeOf(d, id) as { gradient?: unknown }).gradient;
+  const restyle = (d: CoreDocument, id: string, patch: unknown): Change => d.apply({ type: "SetStyle", ids: [id], patch: patch as LookPatch });
+
+  it("OH68 dégradé : SetStyle gradient + fill : vue shape.gradient égale, une étape ; même patch : aucune étape", () => {
+    const d = f.blank();
+    const r = add(d, "rect");
+    const c = restyle(d, r, { gradient: OH68_G, fill: "#800080" });
+    expect(c.ids).toEqual([r]);
+    expect(gradientOf(d, r)).toEqual([...OH68_G]);
+    expect(shapeOf(d, r).fill).toBe("#800080");
+    unchanged(d, () => expect(restyle(d, r, { gradient: OH68_G, fill: "#800080" }).ids).toEqual([]));
+    unchanged(d, () => expect(restyle(d, r, { gradient: OH68_G }).ids).toEqual([]));
+    d.undo();
+    expect(gradientOf(d, r)).toBeUndefined();
+    expect(shapeOf(d, r).fill).toBeNull();
+    d.free();
+  });
+
+  it("OH68 dégradé : fill seul retire le dégradé ; Annuler le rend", () => {
+    const d = f.blank();
+    const r = add(d, "rect");
+    restyle(d, r, { gradient: OH68_G, fill: "#800080" });
+    // Même couleur : une étape quand même, le dégradé part (`(None, Some(_)) => ("gradient", None)`).
+    expect(restyle(d, r, { fill: "#800080" }).ids).toEqual([r]);
+    expect(gradientOf(d, r)).toBeUndefined();
+    expect(shapeOf(d, r).fill).toBe("#800080");
+    d.undo();
+    expect(gradientOf(d, r)).toEqual([...OH68_G]);
+    expect(restyle(d, r, { fill: "#00ff00" }).ids).toEqual([r]);
+    expect(gradientOf(d, r)).toBeUndefined();
+    expect(shapeOf(d, r).fill).toBe("#00ff00");
+    // Sans dégradé, le même fill reste sans étape.
+    unchanged(d, () => expect(restyle(d, r, { fill: "#00ff00" }).ids).toEqual([]));
+    d.undo();
+    expect(gradientOf(d, r)).toEqual([...OH68_G]);
+    expect(shapeOf(d, r).fill).toBe("#800080");
+    d.free();
+  });
+
+  it("OH68 dégradé : pot intérieur de même couleur retire le dégradé, une étape", () => {
+    const d = f.blank();
+    const r = add(d, "rect");
+    restyle(d, r, { gradient: OH68_G, fill: "#ff0000" });
+    const c = d.apply({ type: "Fill", page: first(d), target: { kind: "inside", id: r }, color: "#ff0000" });
+    expect(c.ids).toEqual([r]);
+    expect(gradientOf(d, r)).toBeUndefined();
+    expect(shapeOf(d, r).fill).toBe("#ff0000");
+    unchanged(d, () => d.apply({ type: "Fill", page: first(d), target: { kind: "inside", id: r }, color: "#ff0000" }));
+    d.undo();
+    expect(gradientOf(d, r)).toEqual([...OH68_G]);
+    d.free();
+  });
+
+  it("OH68 dégradé : gradient invalide (1 arrêt, kind inconnu, chaîne) → « style invalide », rien d'écrit", () => {
+    const d = f.blank();
+    const r = add(d, "rect");
+    const bads: unknown[] = [OH68_G.slice(0, 15), ["conic", ...OH68_G.slice(1)], "x", [...OH68_G.slice(0, 16), "#ABCDEF"], [...OH68_G.slice(0, 7), 10_001, ...OH68_G.slice(8)]];
+    for (const g of bads) {
+      unchanged(d, () => expect(messageOf(() => restyle(d, r, { gradient: g, fill: "#800080" })), JSON.stringify(g)).toBe("style invalide"));
+    }
+    expect(gradientOf(d, r)).toBeUndefined();
+    expect(shapeOf(d, r).fill).toBeNull();
+    d.free();
+  });
+
+  it("OH68 dégradé : enregistrer, rouvrir : dégradé gardé ; ligne fermée par ShapeToPolygon : gardé", () => {
+    const d = f.blank();
+    const r = add(d, "rect");
+    restyle(d, r, { gradient: OH68_G, fill: "#800080" });
+    const file = d.save(now, "0.1.0");
+    const e = f.load(file);
+    expect(gradientOf(e, r)).toEqual([...OH68_G]);
+    expect(e.save(now, "0.1.0")).toEqual(file);
+    // Rouvert : le même patch reste sans étape.
+    unchanged(e, () => expect(restyle(e, r, { gradient: OH68_G, fill: "#800080" }).ids).toEqual([]));
+    e.apply({ type: "ShapeToPolygon", id: r });
+    expect(shapeOf(e, r).polygon).toBe(true);
+    expect(gradientOf(e, r)).toEqual([...OH68_G]);
+    d.free();
+    e.free();
+  });
+
+  it("OH68 dégradé : gradient: null retire ; sur un texte : aucune étape", () => {
+    const d = f.blank();
+    const r = add(d, "rect");
+    restyle(d, r, { gradient: OH68_G, fill: "#800080" });
+    expect(restyle(d, r, { gradient: null }).ids).toEqual([r]);
+    expect(gradientOf(d, r)).toBeUndefined();
+    expect(shapeOf(d, r).fill).toBe("#800080");
+    unchanged(d, () => expect(restyle(d, r, { gradient: null }).ids).toEqual([]));
+    const t = d.apply({ type: "SetText", page: first(d), x: 500, y: 500, content: "Bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
+    const line = add(d, "line");
+    for (const id of [t, line]) unchanged(d, () => expect(restyle(d, id, { gradient: OH68_G }).ids, id).toEqual([]));
+    expect(gradientOf(d, line)).toBeUndefined();
+    d.free();
+  });
+});
