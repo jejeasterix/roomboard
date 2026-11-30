@@ -60,7 +60,14 @@ export interface OptionsPanelProps {
   readonly model3d?: () => JSX.Element;
 }
 
+/** OI68 (D19) : les deux boutons du Cadre A4 ; la touche est Entrée (portrait) ou Maj+Entrée (paysage), écrite dans l'Aide. */
+const A4_CHOICES = [
+  { value: "portrait", icon: "rectangle-vertical", label: "Cadre A4 portrait" },
+  { value: "landscape", icon: "rectangle-horizontal", label: "Cadre A4 paysage" },
+] as const;
+
 const LABEL: Readonly<Record<OptionKey, string>> = {
+  frameA4: "Cadre A4",
   polygonSides: "Nombre de côtés",
   elastic: "Élastique",
   strokeColor: "Trait",
@@ -553,6 +560,15 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
   );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    frameA4: () => (
+      <div class="rb-frame-a4">
+        <For each={A4_CHOICES}>
+          {(c) => (
+            <IconButton keepFocus icon={c.icon} label={c.label} attrs={{ "data-frame-a4": c.value, class: "rb-opt-btn" }} onPress={() => void props.engine().placeA4(c.value)} />
+          )}
+        </For>
+      </div>
+    ),
     polygonSides: () => (
       <div class="rb-polygon">
         <div class="rb-polygon-row">

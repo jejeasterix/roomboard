@@ -7,7 +7,7 @@ import { createEngine } from "./engine";
 import { frameTemplateFor } from "./frame-template";
 import { createFrameTool } from "./tools/frame";
 import type { KeyLike } from "./input/keys";
-import type { GestureTool } from "./tools/tool";
+import type { GestureTool, SelectionTool } from "./tools/tool";
 import type { Renderer } from "./render/renderer";
 
 class Frames implements FrameLoopDeps {
@@ -38,13 +38,19 @@ const renderer: Renderer = {
 const key = (k: string, mods: Partial<KeyLike> = {}): KeyLike => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...mods });
 const idle = (): GestureTool => ({ begin() {}, extend() {}, frame() {}, close() {}, live: () => ({ strokes: [], erasers: [], hidden: new Set<string>() }), active: () => false, removeLast: () => false, finish() {}, showCursor() {} }) as unknown as GestureTool;
 
+/** Sélection minimale : elle garde les identifiants posés (la vraie vit dans `tools/select.ts`). */
+function fakeSelect(): SelectionTool {
+  let ids: readonly string[] = [];
+  return { ...idle(), selection: () => ids, setSelection: (v: readonly string[]) => void (ids = v), prune() {} } as unknown as SelectionTool;
+}
+
 function setup() {
   const doc = fakeCore.blank();
   const engine = createEngine({
     doc,
     renderer,
     frames: new Frames(),
-    tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx) },
+    tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: () => fakeSelect() },
     frameTemplate: () => frameTemplateFor(fakeCore),
   });
   engine.resize(1280, 720, 1);

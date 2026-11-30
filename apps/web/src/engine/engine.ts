@@ -41,7 +41,8 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { a4Size, addFrame, placeRect, slideFrames, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -83,6 +84,8 @@ export interface EngineState {
   readonly fillTolerance?: number;
   /** OH47 (#9) : côtés et sorte de triangle du Polygone ; facultatif comme fillColor (le moteur le publie). */
   readonly polygon?: PolygonOpts;
+  /** OI68 (T4) : cadres de la page montrée, dans l'ordre des diapos ; facultatif (le moteur le publie). */
+  readonly frames?: readonly SlideFrame[];
   /** OH47 (#34) : couleur de l'élastique du Tracé (null : Tracé ordinaire) ; facultatif (le moteur le publie). */
   readonly elastic?: string | null;
   /** OG11 (déc. 23) : style courant des créations et du panneau d'options. Facultatif comme fillColor (PC5) : le moteur
@@ -172,6 +175,8 @@ export interface ToolFactories {
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
   /** OH47 (DA-2) : outil Polygone ; absent : outil inerte. */
   polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
+  /** OI68 (T4) : outil Cadre ; absent : outil inerte. */
+  frame?(ctx: ToolContext): FrameTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -181,6 +186,8 @@ export interface EngineDeps {
   readonly renderer: Renderer;
   readonly frames: FrameLoopDeps;
   readonly tools: ToolFactories;
+  /** OI68 (T4, D29) : document gabarit des cadres (`frameTemplateFor`) ; absent : aucun cadre ne se pose. */
+  readonly frameTemplate?: () => CoreDocument;
   readonly penStyle?: StrokeStyle;
   /** OG11 (déc. 23) : style courant gardé sur l'appareil ; absent : `penStyle` fusionné au style par défaut. */
   readonly itemStyle?: ItemStyle;
@@ -451,6 +458,9 @@ export interface Engine {
   setFillTolerance(t: number): void;
   /** OH47 (#9) : options du Polygone ; côtés bornés de 3 à 12 (`clampSides`). */
   setPolygon(o: PolygonOpts): void;
+  /** OI68 (T4, D19) : pose un cadre A4 au centre de la vue (à droite des cadres si le centre est pris), un lot
+   *  d'annulation, cadre choisi ; l'identifiant, ou null (pas de gabarit, cœur qui refuse). */
+  placeA4(o: A4Orientation): string | null;
   /** OH47 (#34) : couleur de l'élastique du Tracé ; null : Tracé ordinaire (style courant). */
   setElastic(color: string | null): void;
   /** Bouton de structure de la rangée du tableau (C10a, DAC4) : sur la cellule active de l'outil Tableau. */
@@ -514,6 +524,10 @@ function inertTrace(): TraceTool {
 }
 
 function inertPolygon(): PolygonTool {
+  return { ...inertTool(), key: () => false };
+}
+
+function inertFrame(): FrameTool {
   return { ...inertTool(), key: () => false };
 }
 
@@ -858,6 +872,7 @@ export function createEngine(deps: EngineDeps): Engine {
       fillColor,
       fillTolerance,
       polygon,
+      frames: slideFrames(doc, pageId),
       elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
@@ -1163,6 +1178,21 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   }
 
+  /** OI68 (T4) : un lot d'écritures (`write` compte ses étapes dans `Tally`), une étape d'annulation ; null si refusé. */
+  function writeLot<T extends { readonly change: Change }>(write: (t: Tally) => T): T | null {
+    const t: Tally = { steps: 0 };
+    let out: T | null = null;
+    const change = commit(() => {
+      try {
+        out = write(t);
+        return out.change;
+      } finally {
+        lotWidth = Math.max(1, t.steps);
+      }
+    }, false);
+    return change === null ? null : out;
+  }
+
   function runAll(cmds: readonly Command[]): Change | null {
     if (cmds.length === 0) return null;
     return commit(() => {
@@ -1369,6 +1399,12 @@ export function createEngine(deps: EngineDeps): Engine {
     reflect,
     rotateAbout,
     keepOriginal: () => keepOriginal,
+    // OI68 (T4) : cadre libre ou A4, un lot ; le gabarit manquant ne pose rien.
+    addFrame: (shape, rect) => {
+      const template = deps.frameTemplate?.();
+      return template === undefined ? null : (writeLot((t) => addFrame(doc, template, pageId, shape, rect, t))?.id ?? null);
+    },
+    placeA4: (o) => engine.placeA4(o),
     ctrl: () => ctrlHeld,
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
@@ -1398,6 +1434,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const traceTool: TraceTool = deps.tools.trace?.(ctx, () => traceStyleOf(item, elastic)) ?? inertTrace();
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
+  const frameTool: FrameTool = deps.tools.frame?.(ctx) ?? inertFrame();
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
   const textStyle = (): TextStyle => ({ color: item.color, size: DEFAULT_TEXT_SIZE, ...(item.opacity < 100 ? { opacity: item.opacity } : {}), ...(item.textAlign !== "left" ? { textAlign: item.textAlign } : {}) });
@@ -1432,6 +1469,7 @@ export function createEngine(deps: EngineDeps): Engine {
     trace: traceTool,
     point: pointTool,
     polygon: polygonTool,
+    frame: frameTool,
   };
   const toolList: readonly GestureTool[] = Object.values(tools);
 
@@ -2037,6 +2075,8 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         if (polygonTool.key(e)) return true;
       }
+      // OI68 (T4) : Entrée et Maj+Entrée du Cadre (A4 portrait, paysage), avant l'espace de déplacement.
+      if (tool === "frame" && frameTool.key(e)) return true;
       // OG73 (D25) : flèches, Entrée et Échap du mode Axe, avant l'espace de déplacement et les flèches de la sélection.
       if (tool === "select" && selectTool.mirroring?.() === true && selectTool.mirrorKey?.(e) === true) return true;
       // OH47 (#22) : flèches, Entrée et Échap du mode centre, au même rang.
@@ -2393,6 +2433,17 @@ export function createEngine(deps: EngineDeps): Engine {
       if (c !== null && (typeof c !== "string" || !validColor(c))) return;
       fillColor = c;
       emit();
+    },
+    placeA4(o) {
+      const [w, h] = a4Size(doc.page(pageId), o);
+      const c = ctx.viewCenter?.() ?? [0, 0];
+      const rect = placeRect(w, h, c, slideFrames(doc, pageId));
+      const id = ctx.addFrame?.(o, rect) ?? null;
+      if (id === null) return null;
+      selectTool.setSelection([id]);
+      requestScene();
+      emit();
+      return id;
     },
     setPolygon(o) {
       polygon = { sides: clampSides(o.sides), triangle: o.triangle };

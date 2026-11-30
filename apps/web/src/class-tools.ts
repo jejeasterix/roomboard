@@ -20,6 +20,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("laser") },
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
+  // OI68 (D18) : le Cadre, juste après Présenter.
+  { item: tool("frame") },
   // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil ; deuxième rangée de la planche (3 colonnes),
   // juste après Présenter. OH15 (le hasard) reste en fin (fusions OH14 × OH15, OH14 × OH13).
   { item: action("timer") },

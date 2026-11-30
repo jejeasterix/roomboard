@@ -121,6 +121,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   point: { label: "Point", choice: "point" },
   // OH47 (#10) : Polygone (chapitre 6, lot B), onglet « Maths » de la boîte ; touche F.
   polygon: { label: "Polygone", choice: "polygon" },
+  // OI68 (D18) : le Cadre (diapositive), dans les outils de classe ; touche W.
+  frame: { label: "Cadre", choice: "frame" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */
