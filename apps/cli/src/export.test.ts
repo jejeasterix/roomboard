@@ -97,7 +97,7 @@ describeWasm("OI68 — cadres : opération frame, export PDF par cadre", () => {
     expect(await main(["state", a], st)).toBe(0);
     const fr = frames(st.json()[0]);
     expect(fr).toHaveLength(2);
-    expect(fr[0].label).toBe("Intro");
+    expect(fr[0].unknown.label).toBe("Intro");
     const [w0, h0] = [fr[0].unknown.w, fr[0].unknown.h];
     expect(w0).toBeGreaterThan(h0); // paysage
   });

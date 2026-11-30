@@ -23,6 +23,8 @@ import type { PdfLib } from "../../web/src/app/pdf-export";
 import type { EditablePdfDeps } from "../../web/src/app/pdf-editable";
 import type { PdfImportMode } from "../../web/src/app/pdf-mode";
 import type { PdfWriter } from "../../web/src/app/pdf-overlay-vector";
+import { a4Size, addFrame, FRAME_OVERLAP_MESSAGE, overlaps, placeRect, slideFrames, type FrameShape } from "../../web/src/engine/frames";
+import { frameTemplateFor } from "../../web/src/engine/frame-template";
 import type { PdfEngine } from "../../web/src/engine/render/pdf-port";
 import { createTabs, TOO_MANY_TABS, type TabEntry, type Tabs } from "../../web/src/app/tabs";
 import type { Change, CoreDocument, CoreFactory } from "../../web/src/core/api";
@@ -45,7 +47,7 @@ import { machineFontAvailable } from "./fonts-node";
 import { checkOffice, convertOfficeFile, isOfficeDoc, NO_SOFFICE, unavailableMessage } from "./office-node";
 import { needString, optString, parseOp, type CliOpName, type RefContext } from "./ops";
 import { loadNodePdfjs, nodePdfEngine, nodePdfWriter } from "./pdf-node";
-import { stateOf } from "./state";
+import { pageOf, stateOf } from "./state";
 import { loadCore, loadFormats } from "./wasm-node";
 
 export interface CliTab {
@@ -314,6 +316,40 @@ export function createSession(deps: SessionDeps): Session {
     tabIds: () => tabs.list().map((t) => t.id),
   };
 
+  /** D23 : pose un cadre (`rect: [x0, y0, x1, y1]` libre, ou `a4` + `at` centré), refusé s'il en chevauche un (D22). */
+  function frameOp(args: Readonly<Record<string, unknown>>): Record<string, unknown> {
+    const tab = active();
+    const page = pageOf(tab, optString(args, "page"));
+    const pair = (key: string): [number, number] | undefined => {
+      const v = args[key];
+      if (v === undefined) return undefined;
+      if (!Array.isArray(v) || v.length !== (key === "rect" ? 4 : 2) || !v.every((n) => typeof n === "number" && Number.isFinite(n))) {
+        throw new CliError("usage", `${key} : ${key === "rect" ? "[x0, y0, x1, y1]" : "[x, y]"} attendu`);
+      }
+      return v as [number, number];
+    };
+    const rectArg = pair("rect") as unknown as [number, number, number, number] | undefined;
+    const a4 = args["a4"];
+    if ((rectArg === undefined) === (a4 === undefined)) throw new CliError("usage", "frame : « rect » ou « a4 » (un seul) attendu");
+    const frames = slideFrames(tab.doc, page);
+    let shape: FrameShape = "free";
+    let rect: { x0: number; y0: number; x1: number; y1: number };
+    if (rectArg !== undefined) {
+      const [x0, y0, x1, y1] = rectArg;
+      rect = { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) };
+      if (rect.x1 - rect.x0 <= 0 || rect.y1 - rect.y0 <= 0) throw new CliError("usage", "rect : largeur et hauteur non nulles attendues");
+      if (overlaps(frames, rect)) throw new CliError("command", FRAME_OVERLAP_MESSAGE);
+    } else {
+      if (a4 !== "portrait" && a4 !== "landscape") throw new CliError("usage", "a4 : « portrait » ou « landscape » attendu");
+      shape = a4;
+      const [w, h] = a4Size(tab.doc.page(page), a4);
+      const at = pair("at") ?? [w / 2, h / 2];
+      rect = placeRect(w, h, at, frames);
+    }
+    const { change, id } = addFrame(tab.doc, frameTemplateFor(deps.core), page, shape, rect, { steps: 0 });
+    return { change: { ...change, ids: [id] } };
+  }
+
   async function runCli(name: CliOpName, args: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
     switch (name) {
       case "undo":
@@ -355,14 +391,20 @@ export function createSession(deps: SessionDeps): Session {
           for (const k of ["ids", "page", "grid", "name"]) {
             if (args[k] !== undefined) throw new CliError("usage", `export ${extOf(to)} : document entier, « ${k} » ne s'y applique pas`);
           }
-          return { ...(await exportWhole(session, to)) };
+          const whole = args["wholePages"];
+          if (whole !== undefined && typeof whole !== "boolean") throw new CliError("usage", "wholePages : booléen attendu");
+          if (whole === true && !isPdfOut(to)) throw new CliError("usage", `export ${extOf(to)} : « wholePages » ne s'applique qu'au .pdf`);
+          return { ...(await exportWhole(session, to, whole === true)) };
         }
+        if (args["wholePages"] !== undefined) throw new CliError("usage", `export ${extOf(to)} : « wholePages » ne s'applique qu'au .pdf`);
         const ids = args["ids"];
         if (ids !== undefined && (!Array.isArray(ids) || !ids.every((i) => typeof i === "string"))) throw new CliError("usage", "ids : liste d'ids attendue");
         const grid = args["grid"];
         if (grid !== undefined && typeof grid !== "boolean") throw new CliError("usage", "grid : booléen attendu");
         return { ...(await exportFragment(session, { to, page: optString(args, "page"), ids: ids as string[] | undefined, name: optString(args, "name"), grid: grid === true })) };
       }
+      case "frame":
+        return frameOp(args);
       case "tab.new":
         newTab();
         return { tabs: tabList() };
@@ -416,6 +458,7 @@ export function createSession(deps: SessionDeps): Session {
       } else {
         try {
           body = await runCli(op.op, op.args);
+          if (op.op === "frame") recorded[n - 1] = (body["change"] as Change).ids; // `$n` désigne le cadre posé
         } catch (e) {
           throw asCliError(e, "command");
         }
