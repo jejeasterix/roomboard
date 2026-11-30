@@ -517,6 +517,17 @@ function sheetWidth(): number {
   return Number.isFinite(v) && v > 0 ? v : SHEET_W;
 }
 
+const sameRect = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+/** OI61 D16 : mêmes coins, îlots de `above` compris (par valeurs). */
+function sameCorners(a: Corners, b: Corners): boolean {
+  const x = a.above ?? [];
+  const y = b.above ?? [];
+  return (
+    a.start === b.start && a.end === b.end && a.band === b.band && a.foot === b.foot && a.beside === b.beside &&
+    x.length === y.length && x.every((r, i) => sameRect(r, y[i]!))
+  );
+}
+
 export function IslandLayer(props: IslandLayerProps): JSX.Element {
   let layer: HTMLDivElement | undefined;
   let topStart: HTMLDivElement | undefined;
@@ -611,6 +622,34 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
       return { ...sideCorners(sideBase(), bar.role, t === null ? null : { x: t.x, y: t.y, w: t.w, h: t.h }), beside: beside() };
     });
   };
+  /** OI61 D16 : îlots centrés posés, par id de barre. */
+  const [centerBoxes, setCenterBoxes] = createSignal<Readonly<Record<string, Placed>>>({});
+  const placeCenterBox = (id: string, p: Placed | null): void => {
+    setCenterBoxes((m) => {
+      const { [id]: _old, ...rest } = m;
+      return p === null ? rest : { ...rest, [id]: p };
+    });
+  };
+  /** OI61 D16 : au centre, un îlot non déplacé passe dans la voie suivante de ceux qui le précèdent (ordre du profil) sur
+   *  la même ancre : sous eux en haut, au-dessus en bas (`nextLane`, par `Corners.above`), leur rangée contextuelle
+   *  comprise ; un îlot déplacé ne compte plus. Égalité par valeurs : l'îlot placé ne se replace pas sur lui-même. */
+  const centerCornersOf = (bar: Bar, anchor: Anchor): Accessor<Corners> =>
+    createMemo(
+      (): Corners => {
+        const base = anchor.startsWith("top") ? topCorners() : bottomCorners();
+        const boxes = centerBoxes();
+        const above: Rect[] = [];
+        for (const b of centered()) {
+          if (b.id === bar.id) break;
+          const p = boxes[b.id];
+          if (startOf(b).anchor !== anchor || p === undefined || p.moved || p.w <= 0) continue;
+          above.push(...withContextRow({ x: p.x, y: p.y, w: p.w, h: p.h }, p.ctx ?? null));
+        }
+        return above.length === 0 ? base : { ...base, above };
+      },
+      undefined,
+      { equals: sameCorners },
+    );
   /** OI61 DA-1 : origine de chaque groupe de coin, px de la case ; un îlot de coin déplacé y est posé moins elle. */
   const originOf = (anchor: Anchor): Accessor<Point> => {
     if (anchor === "top-end") return () => ({ x: area().w - EDGE - endBox().w, y: EDGE });
@@ -683,18 +722,19 @@ export function IslandLayer(props: IslandLayerProps): JSX.Element {
         profileId={profileId}
         {...(props.store !== undefined ? { store: props.store } : {})}
         area={area}
-        corners={side ? sideCornersOf(bar, anchor) : anchor.startsWith("top") ? topCorners : bottomCorners}
+        corners={side ? sideCornersOf(bar, anchor) : isCentered(anchor) ? centerCornersOf(bar, anchor) : anchor.startsWith("top") ? topCorners : bottomCorners}
         sheet={sheet}
         {...(free(bar) ? {} : { origin: originOf(anchor) })}
         {...(props.active !== undefined ? { active: props.active } : {})}
         {...(props.onDone !== undefined ? { onDone: () => props.onDone?.() } : {})}
         {...(side ? {} : { track })}
         {...(props.watch !== undefined ? { watch: props.watch } : {})}
-        {...(bar.role === "tools" || side
+        {...(bar.role === "tools" || side || isCentered(anchor)
           ? {
               onPlaced: (p: Placed | null) => {
                 // Îlot d'outils latéral (bande convertie) : il ne surplombe rien, la rangée du haut ne le compte pas.
                 if (bar.role === "tools" && !side) setTools(p);
+                if (isCentered(anchor)) placeCenterBox(bar.id, p);
                 if (side) placeSideBox(bar.id, p);
                 if (anchor === "side-start") placeSide(bar.id, p);
               },

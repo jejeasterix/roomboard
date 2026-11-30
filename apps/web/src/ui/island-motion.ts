@@ -7,7 +7,7 @@ import { startPointerGesture } from "./pointer-gesture";
  * OI61 DA-2 : le seul geste des îlots, partagé par `Island` (toutes les barres) et `OptionsPanel` (T4). Glisser la
  * poignée (Pointer Events, capture : `startPointerGesture`), aimanté à la ligne de marge (`snapIsland`, D10), écrit au
  * lâcher seulement ; Échap et `pointercancel` rendent la place de départ sans écrire (D7). Clavier : flèches 16 px,
- * Maj 64 px, bornés par `place` et jamais aimantés ; Début : place de départ ; Entrée ou Échap : fin, `onDone` (D9).
+ * Maj 64 px, bornés par `place` et jamais aimantés ; Début : place et orientation de départ (D4) ; Entrée ou Échap : fin, `onDone` (D9).
  * Orientation au lâcher par `orientAfterDrop` pour les barres de boutons seulement (D12). Position, repli et orientation
  * vont sur l'appareil (`setIsland`), jamais dans le profil ; « devant » (D17) n'est jamais écrit.
  */
@@ -46,7 +46,7 @@ export interface IslandMotion {
   readonly front: Accessor<boolean>;
   onGripDown(e: PointerEvent): void;
   onGripKey(e: KeyboardEvent): void;
-  /** Place de départ (Début, double appui) : efface la position gardée. */
+  /** Place de départ (Début, double appui) : efface la position et l'orientation gardées (D4). */
   home(): void;
   toggle(): void;
   /** Déplie l'îlot replié ; sans effet s'il est déplié. */
@@ -124,9 +124,14 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
     });
   };
 
+  /** D4 : la place de départ comprend l'orientation de départ ; le repli gardé reste. */
+  const toStart = (): void => {
+    setOwnOrient(null);
+    commit(null);
+  };
   const home = (): void => {
     if (locked() || o.shown() === null) return;
-    commit(null);
+    toStart();
   };
 
   /** La touche traitée ne va pas au moteur. */
@@ -147,7 +152,7 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
       if (o.shown() === null) return;
       taken();
       setFrontToken(token);
-      commit(null);
+      toStart();
       return;
     }
     const p = o.shown();
