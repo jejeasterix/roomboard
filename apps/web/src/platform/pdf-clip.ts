@@ -6,7 +6,7 @@
  */
 import { applyMatrix, invertMatrix } from "../core/shapes";
 import type { Matrix } from "../core/api";
-import { clipPolygon, insideRings, isConvex } from "./clip-convex";
+import { area2, clipPolygon, insideRings, isConvex } from "./clip-convex";
 import { simplifyRing, type PdfClip, type PdfImage } from "./pdf-objects";
 
 export type ClipVerdict =
@@ -92,11 +92,6 @@ export function clipVerdict(stack: readonly PdfClip[], subject: readonly number[
 
 /** Sommets du tracé fin d'une ellipse (flèche des cordes : 0,0075 % du rayon). */
 const FINE = 256;
-const signedArea = (r: readonly number[]): number => {
-  let a = 0;
-  for (let i = 0, n = r.length / 2; i < n; i++) a += r[2 * i]! * r[2 * ((i + 1) % n) + 1]! - r[2 * ((i + 1) % n)]! * r[2 * i + 1]!;
-  return a;
-};
 /** Anneau d'au moins 16 sommets tous sur l'ellipse d'axes de sa boîte (à 0,1 % près) : cercle ou ellipse aplatis au pas du
  *  détourage, sommets sur la courbe et cordes dedans, qui rognent le bord du masque. Retracé en `FINE` sommets, même sens. */
 function smoothRing(r: readonly number[]): readonly number[] {
@@ -118,7 +113,7 @@ function smoothRing(r: readonly number[]): readonly number[] {
     ry = (y1 - y0) / 2;
   if (!(rx > 0 && ry > 0)) return r;
   for (let i = 0; i < n; i++) if (Math.abs(Math.hypot((r[2 * i]! - cx) / rx, (r[2 * i + 1]! - cy) / ry) - 1) > 1e-3) return r;
-  const turn = signedArea(r) < 0 ? -1 : 1;
+  const turn = area2(r) < 0 ? -1 : 1;
   return Array.from({ length: FINE }, (_, i) => [cx + rx * Math.cos((turn * 2 * Math.PI * i) / FINE), cy + ry * Math.sin((turn * 2 * Math.PI * i) / FINE)]).flat();
 }
 

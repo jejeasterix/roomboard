@@ -8,8 +8,10 @@
 import type { Gradient, GradientStop, Matrix } from "../core/api";
 import { colorAt, encodeGradient, reduceStops, validGradient } from "../core/gradient";
 import { invertMatrix } from "../core/shapes";
+import { twiceArea } from "../engine/tools/grid-walk";
 import { insidePoly } from "../instruments/model";
 import { rgbOf } from "./board-list";
+import { clipPolygon, isConvex } from "./clip-convex";
 import type { PdfClip, PdfPageObjects, PdfPath, PdfSubpath } from "./pdf-objects";
 
 export const STEP_MIN = 8, STEP_GRID = 32, STEP_MEAN = 6, STEP_MAX = 24, STEP_JUMP = 32;
@@ -90,25 +92,10 @@ function areaCentre(ring: readonly Pt[]): { readonly a: number; readonly x: numb
   return Math.abs(a) < 1e-12 ? { a: 0, x: 0, y: 0 } : { a: a / 2, x: x / (3 * a), y: y / (3 * a) };
 }
 /** Anneau coupé à une boîte (Sutherland–Hodgman). */
-function cutToBox(ring: readonly Pt[], [bx, by, bw, bh]: Box): Pt[] {
-  const sides: Array<(p: Pt) => number> = [(p) => p[0] - bx, (p) => bx + bw - p[0], (p) => p[1] - by, (p) => by + bh - p[1]];
-  let out: Pt[] = [...ring];
-  for (const f of sides) {
-    if (out.length === 0) break;
-    const next: Pt[] = [];
-    out.forEach((a, i) => {
-      const b = out[(i + 1) % out.length]!;
-      const fa = f(a), fb = f(b);
-      if (fa >= 0) next.push(a);
-      if (fa >= 0 !== fb >= 0) {
-        const t = fa / (fa - fb);
-        next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      }
-    });
-    out = next;
-  }
-  return out;
-}
+const cutToBox = (ring: readonly Pt[], [bx, by, bw, bh]: Box): Pt[] => {
+  const cut = clipPolygon(ring.flat(), [bx, by, bx + bw, by, bx + bw, by + bh, bx, by + bh]);
+  return Array.from({ length: cut.length / 2 }, (_, k) => [cut[2 * k]!, cut[2 * k + 1]!] as Pt);
+};
 type Box4 = readonly [number, number, number, number]; // x0, y0, x1, y1
 const bboxOf = (r: readonly Pt[]): Box4 => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -120,25 +107,6 @@ const bboxOf = (r: readonly Pt[]): Box4 => {
   }
   return [x0, y0, x1, y1];
 };
-/** Double de l'aire signée (positive dans le sens trigonométrique du repère). */
-const twiceArea = (r: readonly Pt[]): number => {
-  let a = 0;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0] * r[i]![1] - r[i]![0] * r[j]![1];
-  return a;
-};
-/** Anneau convexe (tous les virages du même côté, arêtes nulles ignorées). */
-function convex(r: readonly Pt[]): boolean {
-  if (r.length < 3) return false;
-  let sign = 0;
-  for (let i = 0; i < r.length; i++) {
-    const a = r[i]!, b = r[(i + 1) % r.length]!, c = r[(i + 2) % r.length]!;
-    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    if (Math.abs(cr) < 1e-9) continue;
-    if (sign === 0) sign = Math.sign(cr);
-    else if (Math.sign(cr) !== sign) return false;
-  }
-  return sign !== 0;
-}
 /** `inner` dans `outer` convexe : tous ses sommets du côté intérieur de chaque arête (bord commun admis, à `tol` près). */
 function within(inner: readonly Pt[], outer: readonly Pt[], tol: number): boolean {
   const s = Math.sign(twiceArea(outer));
@@ -165,7 +133,7 @@ function bandOf(q: PdfPath, box: Box): Band {
   }
   // Aire du plus grand contour (bord extérieur de la bande, pour le radial) ; ellipse : π·rx·ry exact.
   const outer = Math.max(...q.subpaths.map((s, k) => (s.kind === "ellipse" ? (Math.PI * s.box[2] * s.box[3]) / 4 : Math.abs(twiceArea(rings[k]!)) / 2)));
-  const only = cuts.length === 1 && convex(cuts[0]!) ? cuts[0]! : null;
+  const only = cuts.length === 1 && isConvex(cuts[0]!.flat()) ? cuts[0]! : null;
   return { fill: q.fill!, rings, boxes: rings.map(bboxOf), a, c: a < 1e-9 ? null : [x / a, y / a], cut: only, outer };
 }
 /** `nest[k]` : la bande k + 1 est dans la bande k, dans la boîte du détourage (LibreOffice : rectangles ancrés au même bord, cercles). */

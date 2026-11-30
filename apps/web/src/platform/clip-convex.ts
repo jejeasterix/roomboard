@@ -1,6 +1,7 @@
 import { insidePoly, type Pt } from "../instruments/model";
 
-const area2 = (r: readonly number[]): number => {
+/** Double de l'aire signée d'un anneau x, y à plat. */
+export const area2 = (r: readonly number[]): number => {
   let a = 0;
   for (let i = 0, n = r.length / 2; i < n; i++) {
     const j = (i + 1) % n;
