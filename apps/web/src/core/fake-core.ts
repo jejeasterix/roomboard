@@ -80,6 +80,8 @@ import type {
   FillData,
 } from "./api";
 import type { BindHit, CellInset, CellLook, ImportedCellLook, LineBinding, LinkDir, ShapeKind, TextAttrs } from "./api";
+import type { CurtainView, SpotlightView } from "./api";
+import { BAD_COVER_MESSAGE, SPOT_SHADE } from "./api";
 import { BAD_NAMES_MESSAGE, MAX_LIST_TITLE_CHARS, MAX_NAME_CHARS, MAX_NAME_LISTS, MAX_NAMES, type NameList } from "./api";
 import {
   BAD_GROUP_MESSAGE,
@@ -1291,14 +1293,90 @@ function rawKind(e: FakeElement): string {
   return "stroke";
 }
 
+/** OH13 (DA-2) : rideau et projecteur par id de page, hors de `State` : jamais repris par annuler ou rétablir (la racine
+ *  `covers` du cœur, hors de la portée de l'historique). Entrée vidée : retirée, comme `write_field` de `cover.rs`. */
+interface FakeCover {
+  curtain?: CurtainView;
+  spotlight?: SpotlightView;
+  /** Forme inconnue d'un fichier (U3) : lue « round », réécrite telle quelle tant que le projecteur n'est pas remplacé. */
+  rawShape?: string;
+  /** Projecteur illisible d'un fichier (cadre faux) : gardé brut, relu comme « aucun projecteur », réécrit tel quel tant
+   *  qu'un projecteur n'est pas posé ou retiré (le vrai cœur garde la valeur Yrs). */
+  rawSpotlight?: unknown;
+}
+/** `validate_curtain` : chaque bord présent fini ; clé absente (ligne brute) lue null, comme la liaison. */
+const validCurtain = (c: CurtainView): boolean =>
+  typeof c === "object" && c !== null && !Array.isArray(c) && [c.top, c.bottom, c.left, c.right].every((v) => v === null || v === undefined || (typeof v === "number" && Number.isFinite(v)));
+/** `validate_spotlight` (et la forme de `set_spotlight` de la liaison) : bornes de l'ombre incluses. */
+const validSpotlight = (s: SpotlightView): boolean =>
+  (s.shape === "round" || s.shape === "rect") && [s.x, s.y].every(Number.isFinite) && finitePositive(s.w) &&
+  finitePositive(s.h) && typeof s.shade === "number" && s.shade >= SPOT_SHADE.min && s.shade <= SPOT_SHADE.max;
+/** Valeur rangée : nouvel objet, champs dans l'ordre de `cover.rs` (celui de la vue du vrai module). */
+const curtainOf = (c: CurtainView): CurtainView =>
+  ({ top: c.top ?? null, bottom: c.bottom ?? null, left: c.left ?? null, right: c.right ?? null });
+const spotlightOf = (s: SpotlightView): SpotlightView => ({ shape: s.shape, x: s.x, y: s.y, w: s.w, h: s.h, shade: s.shade });
+/** Comparaison par valeur (le `PartialEq` du cœur) : les deux côtés passent par `curtainOf` / `spotlightOf`. */
+const sameCover = (a: CurtainView | SpotlightView | undefined, b: CurtainView | SpotlightView | null): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b);
+/** Entrée de fichier : la forme brute inconnue reprend sa place dans le projecteur (U3). */
+const coverJson = ({ rawShape, rawSpotlight, ...c }: FakeCover): FakeCover => {
+  if (rawSpotlight !== undefined) return { ...c, spotlight: rawSpotlight as SpotlightView };
+  return rawShape === undefined || c.spotlight === undefined ? c : { ...c, spotlight: { ...c.spotlight, shape: rawShape as SpotlightView["shape"] } };
+};
+/** Lecture tolérante d'un fichier, comme `read_curtain` / `read_spotlight` : bord illisible → null ; cadre illisible :
+ *  pas de projecteur ; ombre hors bornes → défaut ; forme inconnue → rond. */
+function readCover(raw: unknown): FakeCover | null {
+  if (!isRecord(raw)) return null;
+  const out: FakeCover = {};
+  const c = raw["curtain"];
+  if (isRecord(c)) {
+    const e = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    out.curtain = { top: e(c["top"]), bottom: e(c["bottom"]), left: e(c["left"]), right: e(c["right"]) };
+  }
+  const s = raw["spotlight"];
+  if (isRecord(s)) {
+    const { x, y, w, h, shade } = s;
+    const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+    if (finite(x) && finite(y) && finitePositive(w) && finitePositive(h)) {
+      const sh = finite(shade) && shade >= SPOT_SHADE.min && shade <= SPOT_SHADE.max ? shade : SPOT_SHADE.default;
+      out.spotlight = { shape: s["shape"] === "rect" ? "rect" : "round", x, y, w, h, shade: sh };
+      const shape = s["shape"];
+      if (typeof shape === "string" && shape !== "rect" && shape !== "round") out.rawShape = shape;
+    } else out.rawSpotlight = structuredClone(s);
+  }
+  return out.curtain === undefined && out.spotlight === undefined && out.rawSpotlight === undefined ? null : out;
+}
+
 class FakeDocument implements CoreDocument {
   private state: State;
   private undoStack: State[] = [];
   private redoStack: State[] = [];
   private ver = 0;
+  /** OH13 : hors de `State` (jamais empilé par `step`), sauvé par `json()`, relu par `loadFake`. */
+  private readonly covers: Map<string, FakeCover>;
 
-  constructor(state: State) {
+  constructor(state: State, covers: Map<string, FakeCover> = new Map()) {
     this.state = state;
+    this.covers = covers;
+  }
+
+  /** OH13 : ordre de `cmd_set_curtain` : valeur (contrôlée par l'appelant, BadCover), page, même valeur (aucune
+   *  écriture) ; sinon version montée, `pages` = [page], aucune étape. */
+  private writeCover(page: string, key: "curtain" | "spotlight", value: CurtainView | SpotlightView | null): Change {
+    this.pageOf(page);
+    const cur = this.covers.get(page) ?? {};
+    if (sameCover(cur[key], value) && !(key === "spotlight" && cur.rawSpotlight !== undefined)) return this.unchanged();
+    const next: FakeCover = { ...cur };
+    if (key === "spotlight") {
+      delete next.rawShape;
+      delete next.rawSpotlight;
+    }
+    if (value === null) delete next[key];
+    else if (key === "curtain") next.curtain = value as CurtainView;
+    else next.spotlight = value as SpotlightView;
+    if (next.curtain === undefined && next.spotlight === undefined && next.rawSpotlight === undefined) this.covers.delete(page);
+    else this.covers.set(page, next);
+    return { pages: [page], ids: [], removed: [], full: false, version: ++this.ver };
   }
 
   private pageOf(id: string): FakePage {
@@ -1778,10 +1856,15 @@ class FakeDocument implements CoreDocument {
         const src = this.pageOf(cmd.page);
         const groups = new Map<string, string>();
         const copy: FakePage = { ...src, id: newId(), elements: copyElements(src.elements, groups, 0, 0) };
-        return this.step((s) => {
+        const ch = this.step((s) => {
           s.pages.splice(s.pages.findIndex((p) => p.id === cmd.page) + 1, 0, copy);
           return { pages: [copy.id], ids: copy.elements.map((e) => e.id), removed: [] };
         });
+        // OH13 (#10) : `cmd_duplicate_page` recopie l'entrée `covers` hors annulation et monte la version une fois de plus.
+        const cover = this.covers.get(cmd.page);
+        if (cover === undefined) return ch;
+        this.covers.set(copy.id, structuredClone(cover));
+        return { ...ch, version: ++this.ver };
       }
       case "Restack": {
         // `cmd_restack` : ids dédoublonnés ; premier inconnu (ordre donné), pages mêlées, bloc vide ou hors de la pile ;
@@ -2357,6 +2440,12 @@ class FakeDocument implements CoreDocument {
           return { pages: [cmd.page], ids: [], removed: [] };
         });
       }
+      case "SetCurtain":
+        if (cmd.curtain !== null && !validCurtain(cmd.curtain)) throw new Error(BAD_COVER_MESSAGE);
+        return this.writeCover(cmd.page, "curtain", cmd.curtain === null ? null : curtainOf(cmd.curtain));
+      case "SetSpotlight":
+        if (cmd.spotlight !== null && !(isRecord(cmd.spotlight) && validSpotlight(cmd.spotlight))) throw new Error(BAD_COVER_MESSAGE);
+        return this.writeCover(cmd.page, "spotlight", cmd.spotlight === null ? null : spotlightOf(cmd.spotlight));
       case "ApplyBackground": {
         // Ordre du cœur (page_look.rs) : couleur, fond, grille, pages ; seules les pages qui changent ; page PDF : fond gardé.
         if (!validColor(cmd.color)) throw new Error(MESSAGES.badFill);
@@ -2891,6 +2980,7 @@ class FakeDocument implements CoreDocument {
   page(id: string): PageView | null {
     const p = this.state.pages.find((q) => q.id === id);
     if (!p) return null;
+    const cover = this.covers.get(id);
     return {
       id,
       width: PAGE_WIDTH,
@@ -2899,6 +2989,9 @@ class FakeDocument implements CoreDocument {
       backdrop: backdropView(p.backdrop, PAGE_WIDTH),
       grid: gridView(p.grid),
       mode: p.mode === INFINITE_MODE ? "infinite" : "page",
+      // OH13 (C2) : clés posées seulement quand présentes, copies (la vue ne touche pas l'état).
+      ...(cover?.curtain === undefined ? {} : { curtain: { ...cover.curtain } }),
+      ...(cover?.spotlight === undefined ? {} : { spotlight: { ...cover.spotlight } }),
     };
   }
   citedAssets(): AssetInfo[] {
@@ -3034,6 +3127,8 @@ class FakeDocument implements CoreDocument {
       assets: Object.fromEntries(this.state.assets),
       // OG72 (G10) : grille des pages neuves (`meta.grid` du cœur), gardée dans le fichier.
       ...(this.state.pageGrid != null ? { pageGrid: this.state.pageGrid } : {}),
+      // OH13 (#4) : rideaux et projecteurs, hors des pages comme la racine `covers` du cœur.
+      ...(this.covers.size > 0 ? { covers: Object.fromEntries([...this.covers].map(([id, c]) => [id, coverJson(c)])) } : {}),
       pages: this.state.pages.map((p) => ({
         id: p.id,
         background: p.background,
@@ -3494,8 +3589,13 @@ function loadFake(bytes: Uint8Array, expected: ContainerKind = "document"): Core
   }));
   const assets = new Map(isRecord(raw["assets"]) ? Object.entries(raw["assets"]) : []);
   const pageGrid = gridView(raw["pageGrid"] ?? null);
+  const covers = new Map<string, FakeCover>();
+  for (const [id, entry] of Object.entries(isRecord(raw["covers"]) ? raw["covers"] : {})) {
+    const c = readCover(entry);
+    if (c !== null) covers.set(id, c);
+  }
   const nameLists = expected === "document" ? readNameLists(raw["nameLists"]) : [];
-  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }), ...(nameLists.length === 0 ? {} : { nameLists }) });
+  return new FakeDocument({ pages, assets, ...(pageGrid === null ? {} : { pageGrid }), ...(nameLists.length === 0 ? {} : { nameLists }) }, covers);
 }
 
 export const fakeCore: CoreFactory = {

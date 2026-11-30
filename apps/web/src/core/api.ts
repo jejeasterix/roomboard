@@ -82,6 +82,29 @@ export interface ImportedCellLook {
 export const LOOK_FLAGS = Object.freeze({ bold: 1, italic: 2, underline: 4, center: 8, right: 16 });
 export const LOOK_COLOR_SET = 0x0100_0000;
 
+/** OH13 (#2, #5) : rideau de la page ; bord `null` = bord de l'écran ; zone couverte = le rectangle entre les bords. */
+export interface CurtainView {
+  readonly top: number | null;
+  readonly bottom: number | null;
+  readonly left: number | null;
+  readonly right: number | null;
+}
+export type SpotShape = "round" | "rect";
+/** OH13 (#3, #5) : projecteur de la page ; cadre `x, y, w, h` (coin haut gauche, unités de page), ombre de 0,3 à 1. */
+export interface SpotlightView {
+  readonly shape: SpotShape;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly shade: number;
+}
+/** Bornes de l'ombre du projecteur : `MIN_SHADE`, `MAX_SHADE`, `DEFAULT_SHADE` de `cover.rs`. */
+export const SPOT_SHADE = { min: 0.3, max: 1, default: 0.75 } as const;
+/** Display de `CommandError::BadCover` (`commands.rs`), repris mot pour mot par le faux cœur et le pont. */
+export const BAD_COVER_MESSAGE =
+  "rideau ou projecteur invalide (bords finis, cadre fini de largeur et hauteur > 0, ombre de 0,3 à 1 attendus)";
+
 export type Command =
   | { readonly type: "AddPage"; readonly after: string | null; readonly mode?: PageLayout }
   | { readonly type: "RemovePage"; readonly page: string }
@@ -196,6 +219,10 @@ export type Command =
     }
   /** grid null : retire la grille ; même grille : aucune étape (D38) ; remplacée en bloc, une étape (G5). */
   | { readonly type: "SetGrid"; readonly page: string; readonly grid: GridInput | null }
+  /** OH13 (#5, #6) : rideau de la page ; null retire ; même valeur : aucune écriture ; jamais une étape d'annulation. */
+  | { readonly type: "SetCurtain"; readonly page: string; readonly curtain: CurtainView | null }
+  /** OH13 (#5, #6) : projecteur de la page ; null retire ; jamais une étape d'annulation. */
+  | { readonly type: "SetSpotlight"; readonly page: string; readonly spotlight: SpotlightView | null }
   /** personnalisation-1b (Q2, Q4, Q35, DA1) : aspect complet de N pages en une étape ; seules les pages qui changent
    *  sont écrites et rendues ; une page à fond `pdf-page` ne reçoit que couleur et grille. Refus sans écriture, dans
    *  l'ordre : BadFill (couleur), BadAsset, BadImage, BadGrid, page inconnue (liste vide, doublon, page absente). */
@@ -288,6 +315,7 @@ export type Command =
   /** OH15 (DA-2) : listes de noms du tableau (`meta.nameLists`), remplacées en bloc ; une étape ; mêmes listes : aucune
    *  (D38) ; refus sans écriture : `BAD_NAMES_MESSAGE`. */
   | { readonly type: "SetNameLists"; readonly lists: readonly NameList[] };
+export type CoverCommand = Extract<Command, { readonly type: "SetCurtain" | "SetSpotlight" }>;
 
 export interface LineBinding { readonly id: string; readonly fx: number; readonly fy: number }
 /** OG12 (DA-1, DA-2) : `points` = points intérieurs locaux à plat (absent : segment du socle) ; `start`, `end` : liaisons
@@ -511,6 +539,10 @@ export interface PageView {
   readonly backdrop: BackdropView | null;
   readonly grid: GridView | null;
   readonly mode: PageMode;
+  /** OH13 (#9, C2) : clé absente quand la page n'a pas de rideau (le vrai et le faux cœur ne rendent jamais null). */
+  readonly curtain?: CurtainView | null;
+  /** OH13 (#9, C2) : clé absente quand la page n'a pas de projecteur. */
+  readonly spotlight?: SpotlightView | null;
 }
 
 export interface Bounds { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }

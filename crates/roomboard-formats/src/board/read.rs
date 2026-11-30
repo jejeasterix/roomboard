@@ -1235,6 +1235,8 @@ struct State<'a> {
     objects: usize,
     /// OG93 : fond image de la page en cours (`.notebook`).
     backdrop: Option<String>,
+    /// OH13 (#13) : rideau de la page en cours.
+    curtain: Option<[Option<f32>; 4]>,
 }
 
 impl State<'_> {
@@ -1274,6 +1276,36 @@ impl State<'_> {
         x0 <= 2.0 && y0 <= 2.0 && x1 >= PAGE_WIDTH - 2.0 && y1 >= page_h - 2.0
     }
 
+    /// OH13 (#13) : `ub:curtain` d'OpenBoard (`x`, `y` = centre, `width`, `height`, matrice de scène) → bords du
+    /// rideau ; un bord à 2 unités au plus du bord de page devient « bord de l'écran ». Second rideau, rideau tourné
+    /// ou illisible : avis « rideau non lu ».
+    fn curtain_of(&mut self, n: &Node, c: &Ctx) {
+        let dims = (|| {
+            Some((
+                length_attr(n, "x", 0.0).ok()?,
+                length_attr(n, "y", 0.0).ok()?,
+                length_attr(n, "width", 0.0).ok()?,
+                length_attr(n, "height", 0.0).ok()?,
+            ))
+        })();
+        let turned = c.m[1].abs() > 1e-6 || c.m[2].abs() > 1e-6;
+        let Some((cx, cy, w, h)) = dims.filter(|d| d.2 > 0.0 && d.3 > 0.0) else {
+            self.notes.add(c.no, Sort::Curtain);
+            return;
+        };
+        if turned || self.curtain.is_some() {
+            self.notes.add(c.no, Sort::Curtain);
+            return;
+        }
+        let (ax, ay) = apply(&c.m, cx - w / 2.0, cy - h / 2.0);
+        let (bx, by) = apply(&c.m, cx + w / 2.0, cy + h / 2.0);
+        let (x0, x1, y0, y1) = (ax.min(bx), ax.max(bx), ay.min(by), ay.max(by));
+        let page_h = self.frame.h * PAGE_WIDTH / self.frame.w;
+        let low = |v: f32| if v <= 2.0 { None } else { Some(v) };
+        let high = |v: f32, lim: f32| if v >= lim - 2.0 { None } else { Some(v) };
+        self.curtain = Some([low(y0), high(y1, page_h), low(x0), high(x1, PAGE_WIDTH)]);
+    }
+
     fn page(&mut self, node: &Node, base: &Style, no: u32) -> Result<Page, BoardError> {
         let ctx = Ctx {
             m: self.frame.base(),
@@ -1285,11 +1317,14 @@ impl State<'_> {
         let mut out: Out = Vec::new();
         let mut background = None;
         self.backdrop = None;
+        self.curtain = None;
         self.children(node, &ctx, &mut out, &mut background)?;
         for ids in &self.refs.groups {
             group_top(&mut out, ids);
         }
         Ok(Page {
+            curtain: self.curtain.take(),
+            spotlight: None,
             background,
             backdrop: self.backdrop.take(),
             grid: None,
@@ -1368,6 +1403,10 @@ impl State<'_> {
             "text" | "textarea" => self.text(n, &ctx),
             "image" => self.image(n, &ctx, id.as_deref()),
             "foreignObject" => self.foreign(n, &ctx),
+            "curtain" => {
+                self.curtain_of(n, &ctx);
+                Ok(None)
+            }
             _ => {
                 match ignored(n, self.dialect) {
                     Some(Some(sort)) => self.notes.add(c.no, sort),
@@ -2108,6 +2147,7 @@ pub fn read_svg(xml: &[u8], dialect: Dialect, first_page: u32) -> Result<BoardLi
             notes: &mut notes,
             objects: 0,
             backdrop: None,
+            curtain: None,
         };
         let mut pages = Vec::with_capacity(total.min(MAX_PAGES));
         for (i, node) in nodes.iter().take(MAX_PAGES).enumerate() {
@@ -3476,5 +3516,62 @@ mod tests {
         let (pages, _) = nb(&format!(r#"<g class="background">{rect}</g>"#));
         assert_eq!(pages[0].background, Some([0x12, 0x34, 0x56]));
         assert!(pages[0].items.is_empty());
+    }
+
+    fn ubz_page(body: &str) -> String {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:ub="http://uniboard.mnemis.com/document" viewBox="0 0 1920 1080">{body}</svg>"##
+        )
+    }
+
+    #[test]
+    fn ub_curtain_is_read_as_page_curtain() {
+        let (pages, warnings) = read(
+            &ubz_page(r#"<ub:curtain x="960" y="540" width="1920" height="540"/>"#),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(
+            pages[0].curtain,
+            Some([Some(270.0), Some(810.0), None, None])
+        );
+        assert!(
+            !warnings.iter().any(|w| w.contains("rideau")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn ub_curtain_full_page_has_no_edge() {
+        let (pages, _) = read(
+            &ubz_page(r#"<ub:curtain x="960" y="540" width="1921" height="1081"/>"#),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(pages[0].curtain, Some([None, None, None, None]));
+    }
+
+    #[test]
+    fn ub_curtain_second_one_is_warned() {
+        let body = r#"<ub:curtain x="960" y="540" width="1920" height="540"/><ub:curtain x="100" y="100" width="50" height="50"/>"#;
+        let (pages, warnings) = read(&ubz_page(body), Dialect::Ubz, 1);
+        assert_eq!(
+            pages[0].curtain,
+            Some([Some(270.0), Some(810.0), None, None])
+        );
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
+    }
+
+    #[test]
+    fn ub_curtain_turned_is_warned() {
+        let (pages, warnings) = read(
+            &ubz_page(
+                r#"<ub:curtain x="960" y="540" width="400" height="300" transform="rotate(10)"/>"#,
+            ),
+            Dialect::Ubz,
+            1,
+        );
+        assert_eq!(pages[0].curtain, None);
+        assert_eq!(warnings, vec!["page 1 : 1 rideau non lu".to_string()]);
     }
 }

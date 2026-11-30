@@ -1,5 +1,5 @@
 import { For, onMount, type JSX } from "solid-js";
-import { CHANCE_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SHORTCUTS, shortcutText, TIME_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
+import { CHANCE_GESTURES, COVER_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, isMac, MATHS_GESTURES, macKeys, SHORTCUTS, shortcutText, TIME_GESTURES, type GridGesture, type Shortcut } from "./shortcuts";
 
 export interface HelpPanelProps {
   close(): void;
@@ -72,6 +72,7 @@ export function HelpPanel(props: HelpPanelProps): JSX.Element {
       <GestureSection title="Maths" rows={MATHS_GESTURES} attrs={{ "data-group": "Maths" }} />
       <GestureSection title="Minuteur, chronomètre et horloge" rows={TIME_GESTURES} attrs={{ "data-group": "Le temps" }} />
       <GestureSection title="Le hasard" rows={CHANCE_GESTURES} attrs={{ "data-group": "Le hasard" }} />
+      <GestureSection title="Rideau, projecteur et loupe" rows={COVER_GESTURES} attrs={{ "data-group": "Rideau, projecteur et loupe" }} />
     </section>
   );
 }

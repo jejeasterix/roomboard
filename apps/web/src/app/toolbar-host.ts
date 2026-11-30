@@ -6,6 +6,7 @@ import type { FileCommand } from "../platform/controller";
 import type { AnnotationControl, PointerMode, SendTarget } from "../platform/annotation-port";
 import type { InstrumentKind } from "../instruments/model";
 import type { ChanceKind } from "../chance/session";
+import type { CoverKind } from "./cover-host";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
 
@@ -57,6 +58,8 @@ export interface HostTargets {
   calculator?(): void;
   /** OH14 (#3, #5) : ouvre la fenêtre du temps sur l'onglet, ou la montre et lui donne le focus ; absent : sans effet. */
   timeWindow?(tab: TimeTab): void;
+  /** OH13 (#31) : pose ou retire le rideau, le projecteur ou la loupe de la page montrée ; absent : sans effet. */
+  cover?(kind: CoverKind): void;
   /** OG69 (G4) : bascule la dernière grille utilisée sur la page montrée ; absent : sans effet. */
   toggleGrid?(): void;
   /** T8 : barre latérale (onglet Pages ou Calques) ; branché par T10, absent : sans effet. */
@@ -131,6 +134,10 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   // OH15 : le hasard.
   dice: (t) => t.chance?.("dice"),
   "name-draw": (t) => t.chance?.("draw"),
+  // OH13 (#31) : rideau, projecteur, loupe.
+  curtain: (t) => t.cover?.("curtain"),
+  spotlight: (t) => t.cover?.("spotlight"),
+  magnifier: (t) => t.cover?.("magnifier"),
   "file-new": file("new"),
   "file-open": file("open"),
   "file-import": file("import"),

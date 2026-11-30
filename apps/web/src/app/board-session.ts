@@ -267,7 +267,7 @@ async function buildBoardSession(
   /** Onglet montré : un dessin déjà demandé peut passer après `deactivate` (rAF avant ResizeObserver), sans rouvrir le PDF. */
   let active = false;
   const backdrop: BackdropPainter = {
-    paint: (ctx, b, camera, view) => (active ? (tiles ??= createPdfTiles(openPdf, () => redraw())).paint(ctx, b, camera, view) : "pret"),
+    paint: (ctx, b, camera, view, lane) => (active ? (tiles ??= createPdfTiles(openPdf, () => redraw())).paint(ctx, b, camera, view, lane) : "pret"),
   };
   const freeTiles = (): void => {
     tiles?.dispose();

@@ -102,10 +102,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 177 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois)", () => {
+  it("ICONS : 180 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH13 (rideau, projecteur, loupe)", () => {
     const used = new Set([...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(177);
+    expect(Object.keys(ICONS)).toHaveLength(180);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -125,6 +125,11 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
       expect(Object.hasOwn(ICONS, n), n).toBe(true);
       expect(NOTICE).toContain(`\`${n}\``);
     }
+  });
+  it("OH13 (#32) : blinds, flashlight, zoom-in recopiées de Lucide (7981a0798a), nommées dans la notice", () => {
+    expect([ACTION_ICONS["curtain"], ACTION_ICONS["spotlight"], ACTION_ICONS["magnifier"]]).toEqual(["blinds", "flashlight", "zoom-in"]);
+    for (const n of ["blinds", "flashlight", "zoom-in"]) expect(Object.hasOwn(ICONS, n), n).toBe(true);
+    for (const n of ["blinds", "flashlight"]) expect(NOTICE).toContain(`\`${n}\``);
   });
   it("OH72 : monitor recopiée de Lucide (7981a0798a), nommée dans la notice", () => {
     expect(ICONS["monitor"]).toEqual([["rect", { width: "20", height: "14", x: "2", y: "3", rx: "2" }], ["line", { x1: "8", x2: "16", y1: "21", y2: "21" }], ["line", { x1: "12", x2: "12", y1: "17", y2: "21" }]]);
@@ -172,12 +177,12 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
   it("calage : viewBox -0.25 -0.25 24 24", () => {
     expect(ICON_VIEWBOX).toBe("-0.25 -0.25 24 24");
   });
-  it("chaque outil et chaque action connus ont une icône de la table (15 + 56)", () => {
+  it("chaque outil et chaque action connus ont une icône de la table (15 + 59, OH46 : calculatrice ; OH14 : le temps ; OH15 : dés, tirage au sort ; OH13 : rideau, projecteur, loupe)", () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual(Object.keys(TOOL_TABLE).sort());
     expect(Object.keys(ACTION_ICONS).sort()).toEqual(Object.keys(ACTION_TABLE).sort());
     for (const name of [...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS)]) expect(Object.hasOwn(ICONS, name), name).toBe(true);
     expect(Object.keys(TOOL_ICONS)).toHaveLength(15);
-    expect(Object.keys(ACTION_ICONS)).toHaveLength(56); // OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort
+    expect(Object.keys(ACTION_ICONS)).toHaveLength(59); // OH46 : + Calculatrice ; OH14 : + le temps ; OH15 : + dés, Tirage au sort ; OH13 : + Rideau, Projecteur, Loupe
   });
   it("OG71 (D21) : le Tracé sur grille prend waypoints", () => {
     expect(TOOL_ICONS["trace" as keyof typeof TOOL_ICONS]).toBe("waypoints");

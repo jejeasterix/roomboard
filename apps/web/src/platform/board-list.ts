@@ -4,7 +4,7 @@
  * (`app/board-io.ts`, qui réexporte tout), le Worker ZIP (`zip-worker.ts`) et le lecteur `.olf` (`olf-read.ts`).
  * Table des codes : `docs/plans/usage-c13-lot1-svg-iwb-ubz-PLAN.md`, « Table des codes du flux BoardList ».
  */
-import type { CellInset, GridKind, GridLevel, GridView, Matrix, ShapeKind, TextSpan } from "../core/api";
+import type { CellInset, CurtainView, GridKind, GridLevel, GridView, Matrix, ShapeKind, SpotlightView, TextSpan } from "../core/api";
 
 /** `BoardError::TooBig` (`board.rs`). */
 export const BOARD_OBJECTS_MESSAGE = "fichier de tableau trop gros (plus de 100 000 éléments)";
@@ -14,7 +14,7 @@ export const BOARD_MAX_OBJECTS = 100_000;
 export const SKIPPED_LABEL = ["élément illisible ignoré", "éléments illisibles ignorés"] as const;
 /** Même borne que `MAX_GROUP_DEPTH` de `board::parse` (board.rs). */
 export const MAX_GROUP_DEPTH = 256;
-export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13, spacing: 14 } as const;
+export const BOARD_OP = { page: 1, background: 2, shape: 3, stroke: 4, text: 5, image: 6, groupBegin: 7, groupEnd: 8, grid: 9, pageFormat: 10, polygon: 11, align: 12, backdrop: 13, spacing: 14, curtain: 16, spotlight: 17 } as const;
 /** OG91 (D23) : domaines de l'interligne et des espaces du flux, en millièmes entiers (`LINE_HEIGHT_MIN`, `LINE_HEIGHT_MAX`,
  *  `LINE_HEIGHT_NEUTRAL`, `SPACE_MAX` de `core/look.ts` × 1000, recopiés : cette feuille n'importe que des types ; mêmes
  *  bornes que `board.rs`). Hors domaine : champ omis, jamais une erreur. */
@@ -74,6 +74,10 @@ export interface BoardListPage {
   readonly fourThree?: true;
   /** OG93 : fond image, chemin dans l'archive (posé par `SetBackdrop`) ; absent = aucun. */
   readonly backdrop?: string;
+  /** OH13 (DA-4) : rideau lu (`.flipchart`, `.iwb`, `.ubz`), posé par `SetCurtain` ; jamais écrit à l'export (#14). */
+  readonly curtain?: CurtainView;
+  /** OH13 (DA-4) : projecteur lu (`.flipchart`), posé par `SetSpotlight` ; jamais écrit à l'export. */
+  readonly spotlight?: SpotlightView;
   readonly objects: readonly BoardObject[];
 }
 export interface BoardListData {
@@ -346,12 +350,12 @@ function readTable(c: Cursor): BoardTableObject {
 }
 
 /** Page en cours de décodage (champs mutables de `BoardListPage`). */
-type DraftPage = { background: string | null; portrait?: true; fourThree?: true; grid?: GridView; backdrop?: string; objects: BoardObject[] };
+type DraftPage = { background: string | null; portrait?: true; fourThree?: true; grid?: GridView; backdrop?: string; curtain?: CurtainView; spotlight?: SpotlightView; objects: BoardObject[] };
 
 /** Flux contrôlé en entier ; tout défaut lève `liste de tableau invalide : …` (règles de `board::parse`), sauf le code 15
  *  (OH67, tableau), qui n'existe que côté page : Rust le refuse (`board.rs:839`, code lu de 0 à 13, puis `:918`). Le
- *  code est lu ici de 0 à 15 : pour 14 ou 16 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
- *  « entier de 0 à 15 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
+ *  code est lu ici de 0 à 17 : pour 14 ou 18 et plus, le message diffère de celui de Rust (« code inconnu 14 »,
+ *  « entier de 0 à 17 attendu »). Plus de `budget` objets (feuilles) : lève `BOARD_OBJECTS_MESSAGE` dès le premier de trop. */
 export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[], budget: number = Number.POSITIVE_INFINITY): BoardListPage[] {
   let leaves = 0;
   const c = new Cursor(ops, texts);
@@ -371,7 +375,7 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
   };
   while (!c.done()) {
     const at = c.i;
-    const code = c.int(BOARD_TABLE_OP);
+    const code = c.int(17);
     switch (code) {
       case BOARD_OP.page: {
         if (stack.length > 0) throw bad(`groupe ouvert à la page suivante (${at})`);
@@ -411,6 +415,28 @@ export function decodeBoardList(ops: ArrayLike<number>, texts: readonly string[]
         if (page === undefined) throw bad("grille avant la première page");
         if (page.grid !== undefined) throw bad(`deuxième grille sur la page (${at})`);
         page.grid = grid;
+        break;
+      }
+      // OH13 (DA-4) : mêmes règles que `board::parse` (board.rs) ; jamais écrits par `encodeBoardList` (#14).
+      case BOARD_OP.curtain: {
+        const mask = c.int(15);
+        const e = [c.num(), c.num(), c.num(), c.num()];
+        const edge = (k: number): number | null => ((mask >> k) & 1 ? e[k]! : null);
+        const page = pages.at(-1);
+        if (page === undefined) throw bad("rideau avant la première page");
+        if (page.curtain !== undefined) throw bad(`deux rideaux sur une page (${at})`);
+        page.curtain = { top: edge(0), bottom: edge(1), left: edge(2), right: edge(3) };
+        break;
+      }
+      case BOARD_OP.spotlight: {
+        const rect = c.int(1) === 1;
+        const [x, y, w, h] = [c.num(), c.num(), c.num(), c.num()];
+        const milli = c.int(1000);
+        if (w <= 0 || h <= 0 || milli < 300) throw bad(`projecteur invalide à ${at}`);
+        const page = pages.at(-1);
+        if (page === undefined) throw bad("projecteur avant la première page");
+        if (page.spotlight !== undefined) throw bad(`deux projecteurs sur une page (${at})`);
+        page.spotlight = { shape: rect ? "rect" : "round", x, y, w, h, shade: milli / 1000 };
         break;
       }
       case BOARD_OP.shape:
