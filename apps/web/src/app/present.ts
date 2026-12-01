@@ -79,7 +79,6 @@ export function createPresenter(deps: PresenterDeps): Presenter {
   let before: { tool: string; inkFade: ItemStyle["inkFade"] } | null = null;
   const subs = new Set<(on: boolean) => void>();
   let shown: string | null = null;
-  /** OI68 (D24) : montre le cadre `id` ajusté à l'écran ; rien (null) : page entière, comme avant. */
   /** Ajuste la vue au cadre montré, ou à la page entière s'il n'y en a pas (ou plus). */
   const fitShown = (): void => {
     const e = deps.engine();
@@ -87,6 +86,7 @@ export function createPresenter(deps: PresenterDeps): Presenter {
     if (f === undefined) e.fitPage();
     else e.fitBounds(f.rect);
   };
+  /** OI68 (D24) : montre le cadre `id` ajusté à l'écran ; rien (null) : page entière, comme avant. */
   const show = (id: string | null): void => {
     const e = deps.engine();
     const f = id === null ? undefined : e.slideFrames().find((x) => x.id === id);
