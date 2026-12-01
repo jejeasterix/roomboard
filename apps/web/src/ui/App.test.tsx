@@ -2019,23 +2019,39 @@ describe("App — le temps (OH14)", () => {
     press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
     click(document.querySelector(`[data-class-tool="${id}"]`));
     await Promise.resolve();
-    return document.querySelector<HTMLElement>("[data-time-window]")!;
+    return [...document.querySelectorAll<HTMLElement>("[data-time-window]")].at(-1)!;
   }
   afterEach(() => vi.useRealTimers());
 
-  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus ; « Horloge » change d'onglet sans rien remettre à zéro", async () => {
+  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus", async () => {
     renderApp();
     const win = await openTool("timer");
     expect(win).not.toBeNull();
     expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-preset="3"]'));
-    await openTool("clock");
-    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(1);
-    expect(win.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-tab="timer"]'));
-    expect(win.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+  });
+  it("OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve, à sa place, avec son temps ; fermer l'une ne ferme qu'elle", async () => {
+    renderApp();
+    const a = await openTool("timer");
+    click(a.querySelector('[data-time-preset="3"]'));
+    const b = await openTool("timer");
+    expect(b).not.toBe(a);
+    expect(document.activeElement).toBe(b);
+    const c = await openTool("clock");
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(3);
+    expect(c.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(a.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+    expect(b.querySelector("[data-time-digits]")!.textContent).toBe("05:00");
+    const pos = (w: HTMLElement): string => `${w.style.left}/${w.style.top}`;
+    expect(new Set([a, b, c].map(pos)).size).toBe(3);
+    click(b.querySelector("[data-time-go]"));
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+    expect(a.querySelector("[data-time-go]")!.textContent).not.toContain("Pause");
+    click(a.querySelector("[data-window-close]"));
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(2);
+    expect(document.contains(a)).toBe(false);
+    expect(document.contains(b)).toBe(true);
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
   });
   it("OH14 (#6) : la fenêtre n'est pas un panneau : la boîte ou l'Aide ouvertes ne la ferment pas", async () => {
     renderApp();
