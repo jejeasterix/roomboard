@@ -25,7 +25,12 @@ function deepFreeze<T>(value: T): T {
  * profils écrits sans elle (0.1.0 et 0.1.1).
  */
 // OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue).
-export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"]), Object.freeze(["bars-reset"])]);
+// OI68 : case 2, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([
+  Object.freeze(["class-tools"]),
+  Object.freeze(["bars-reset"]),
+  Object.freeze(["export-pdf-pages"]),
+]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
 
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });

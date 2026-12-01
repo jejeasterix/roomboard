@@ -80,6 +80,13 @@ export function createPresenter(deps: PresenterDeps): Presenter {
   const subs = new Set<(on: boolean) => void>();
   let shown: string | null = null;
   /** OI68 (D24) : montre le cadre `id` ajusté à l'écran ; rien (null) : page entière, comme avant. */
+  /** Ajuste la vue au cadre montré, ou à la page entière s'il n'y en a pas (ou plus). */
+  const fitShown = (): void => {
+    const e = deps.engine();
+    const f = shown === null ? undefined : e.slideFrames().find((x) => x.id === shown);
+    if (f === undefined) e.fitPage();
+    else e.fitBounds(f.rect);
+  };
   const show = (id: string | null): void => {
     const e = deps.engine();
     const f = id === null ? undefined : e.slideFrames().find((x) => x.id === id);
@@ -119,10 +126,7 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       show((frames.find((f) => f.id === from) ?? frames[0])?.id ?? null);
       tell();
       void deps.screen.enter().then(() => {
-        if (!on) return;
-        const f = shown === null ? undefined : deps.engine().slideFrames().find((x) => x.id === shown);
-        if (f === undefined) deps.engine().fitPage();
-        else deps.engine().fitBounds(f.rect);
+        if (on) fitShown();
       });
     },
     exit() {
