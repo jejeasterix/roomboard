@@ -203,6 +203,11 @@ describe("bloc-bridge : fin de partie", () => {
     expect(readFin({ rb: 1, type: "fin", elements: -1 })).toBeNull();
     expect(readFin({ rb: 1, type: "fin", total: "5" })).toBeNull();
   });
+  it("readFin refuse un score au-dessus du total (« 13 sur 12 »)", () => {
+    expect(readFin({ rb: 1, type: "fin", score: 13, total: 12 })).toBeNull();
+    expect(readFin({ rb: 1, type: "fin", score: 12.5, total: 12 })).toBeNull();
+    expect(readFin({ rb: 1, type: "fin", score: 12, total: 12 })).toEqual({ score: 12, total: 12 });
+  });
   it("readFin refuse une clé en plus", () => {
     expect(readFin({ rb: 1, type: "fin", score: 3, commande: "effacer" })).toBeNull();
   });

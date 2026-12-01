@@ -5,8 +5,6 @@
   const A = window.rbActivite;
   if (!A) return;
   const NS = "http://www.w3.org/2000/svg";
-  const txt = (v, n) => (typeof v === "string" ? [...v].slice(0, n).join("") : "");
-  const image = (v) => (typeof v === "string" && v.startsWith("data:image/") ? v : "");
   const DESSINS = { vrai: ["M20 6 9 17l-5-5"], faux: ["M18 6 6 18", "m6 6 12 12"] };
   const dessin = (nom) => {
     const s = document.createElementNS(NS, "svg");
@@ -27,26 +25,21 @@
   };
   A.plateau({
     type: "vrai-faux",
-    elements(r) {
+    elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
       return lignes
         .map((l) => ({
-          q: txt(l && l.affirmation, 200),
-          image: image(l && l.image),
+          q: jeu.texte(l && l.affirmation, 200),
+          image: jeu.image(l && l.image, "rb-vf-image"),
           reponse: l && (l.reponse === "vrai" || l.reponse === "faux") ? l.reponse : "",
-          explication: txt(l && l.explication, 300),
+          explication: jeu.texte(l && l.explication, 300),
         }))
-        .filter((l) => (l.q !== "" || l.image !== "") && l.reponse !== "");
+        .filter((l) => (l.q !== "" || l.image) && l.reponse !== "");
     },
     dessiner(e, zone, jeu) {
       courant = e;
       zone.append(jeu.el("p", "rb-vf-affirmation", e.q));
-      if (e.image) {
-        const im = jeu.el("img", "rb-vf-image");
-        im.setAttribute("src", e.image);
-        im.setAttribute("alt", "");
-        zone.append(im);
-      }
+      if (e.image) zone.append(e.image);
       const rang = jeu.el("div", "rb-vf-boutons");
       rang.setAttribute("role", "group");
       boutons = {};

@@ -5,17 +5,10 @@
   "use strict";
   const A = window.rbActivite;
   if (!A) return;
-  const txt = (v, n) => (typeof v === "string" ? [...v].slice(0, n).join("") : "");
-  const image = (v) => (typeof v === "string" && v.startsWith("data:image/") ? v : "");
   let st = null;
-  const contenu = (jeu, cls, t, src) => {
+  const contenu = (jeu, cls, t, im) => {
     const f = jeu.el("span", cls, t);
-    if (src) {
-      const im = jeu.el("img", "rb-carte-image");
-      im.setAttribute("src", src);
-      im.setAttribute("alt", "");
-      f.append(im);
-    }
+    if (im) f.append(im);
     return f;
   };
   const retourner = (jeu, avecCoup) => {
@@ -38,16 +31,16 @@
   };
   A.plateau({
     type: "cartes",
-    elements(r) {
+    elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
       return lignes
         .map((l) => ({
-          recto: txt(l && l.recto, 120),
-          verso: txt(l && l.verso, 120),
-          ir: image(l && l.image_recto),
-          iv: image(l && l.image_verso),
+          recto: jeu.texte(l && l.recto, 120),
+          verso: jeu.texte(l && l.verso, 120),
+          ir: jeu.image(l && l.image_recto, "rb-carte-image"),
+          iv: jeu.image(l && l.image_verso, "rb-carte-image"),
         }))
-        .filter((l) => (l.recto !== "" || l.ir !== "") && (l.verso !== "" || l.iv !== ""));
+        .filter((l) => (l.recto !== "" || l.ir) && (l.verso !== "" || l.iv));
     },
     dessiner(e, zone, jeu) {
       const p = jeu.position();

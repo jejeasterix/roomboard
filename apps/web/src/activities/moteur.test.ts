@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { banc, lireJeu, type Banc } from "../test-support/activite-jeu";
+import { QUIZ as MODELE_QUIZ } from "./catalog";
 
 const QUIZ = lireJeu("quiz/1/quiz.js");
 const ligne = (n: number) => ({ question: `Question ${n} ?`, bonne: `Bonne ${n}`, mauvaise1: `Mauvaise ${n}a`, mauvaise2: `Mauvaise ${n}b`, mauvaise3: "" });
@@ -276,5 +277,82 @@ describe("moteur : doigts, clavier, tableau", () => {
     b.reglages(base(2, { titre: "Autre" }));
     expect(b.texte(".rb-act-titre")).toBe("Autre");
     expect(b.qa(".rb-act-juste, .rb-act-faux")).toHaveLength(0);
+  });
+});
+
+// Constats de la relecture adversariale (T18) : chaque règle commune vit dans le moteur, aucun plateau ne la refait.
+const IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==";
+// Plateau d'essai : un bouton « juste » par élément, P revient en arrière ; il garde `jeu` pour les aides communes.
+const MINI = `window.rbActivite.plateau({
+  elements: (r, jeu) => { window.__jeu = jeu; return Array.isArray(r.lignes) ? r.lignes : []; },
+  dessiner(e, zone, jeu) { zone.append(jeu.bouton("rb-mini", String(e), (j, b) => j.juste(b))); },
+  touches: { p: (jeu) => jeu.precedent() },
+});`;
+const mini = (lignes: unknown[]) => banc(MINI, { lignes, melanger: 0, verifier: "tout-de-suite", son: 0 });
+
+describe("moteur : un élément ne compte qu'une fois", () => {
+  it("revenir par Précédent sur un élément juste ne recompte pas, même après Ctrl+Z ; score ≤ total", () => {
+    const b = mini(["a", "b"]);
+    b.toucher(b.q(".rb-mini")!);
+    b.toucher(bouton(b, "suivant"));
+    b.touche("p");
+    expect(b.texte(".rb-mini")).toBe("a");
+    b.toucher(b.q(".rb-mini")!);
+    b.touche("z", { ctrlKey: true });
+    b.toucher(b.q(".rb-mini")!);
+    b.toucher(bouton(b, "suivant"));
+    b.toucher(b.q(".rb-mini")!);
+    expect(b.fins).toEqual([{ score: 2, total: 2 }]);
+    expect(b.texte(".rb-act-score")).toBe("2 sur 2");
+  });
+});
+
+describe("quiz : même critère que QUIZ.playable, image dessinée", () => {
+  it("une ligne est jouée si et seulement si QUIZ.playable l'accepte", () => {
+    const cas: Record<string, string>[] = [
+      { question: "", image: IMAGE, bonne: "B", mauvaise1: "M" },
+      { question: "   ", bonne: "B", mauvaise1: "M" },
+      { question: "Q", bonne: "B", mauvaise1: "", mauvaise2: "M" },
+      { question: "Q", bonne: "  ", mauvaise1: "M" },
+      { question: "Q", bonne: "B", mauvaise1: "  ", mauvaise2: "M" },
+      { question: "Q", bonne: "B", mauvaise1: "M" },
+      { question: "", image: "", bonne: "B", mauvaise1: "M" },
+    ];
+    for (const row of cas) {
+      const b = banc(QUIZ, base(0, { lignes: [row] }));
+      expect(reponses(b).length > 0, JSON.stringify(row)).toBe(MODELE_QUIZ.playable(row));
+    }
+  });
+  it("l'image de la ligne est dessinée, seulement une image data:image/", () => {
+    const b = banc(QUIZ, base(0, { lignes: [{ question: "", image: IMAGE, bonne: "B", mauvaise1: "M" }] }));
+    const im = b.q(".rb-act-plateau img");
+    expect(im?.getAttribute("src")).toBe(IMAGE);
+    expect(im?.getAttribute("alt")).toBe("");
+    const c = banc(QUIZ, base(0, { lignes: [{ question: "Q", image: "javascript:alert(1)", bonne: "B", mauvaise1: "M" }] }));
+    expect(c.qa(".rb-act-plateau img")).toHaveLength(0);
+  });
+});
+
+describe("moteur : aides communes jeu.texte et jeu.image", () => {
+  it("jeu.texte coupe en caractères, jeu.image ne rend qu'une image data:image/ sûre", () => {
+    const b = mini(["a"]);
+    const j = (b.window as unknown as { __jeu: { texte: (v: unknown, n: number) => string; image: (v: unknown, cls?: string) => HTMLImageElement | null } }).__jeu;
+    expect(j.texte("abcdef", 3)).toBe("abc");
+    expect(j.texte("😀😀😀", 2)).toBe("😀😀");
+    expect(j.texte(42, 3)).toBe("");
+    const im = j.image(IMAGE, "rb-x")!;
+    expect(im.tagName).toBe("IMG");
+    expect(im.getAttribute("src")).toBe(IMAGE);
+    expect(im.getAttribute("alt")).toBe("");
+    expect(im.className).toBe("rb-x");
+    for (const v of ["javascript:alert(1)", "http://exemple.org/a.png", "", undefined, 3]) expect(j.image(v)).toBeNull();
+  });
+  it("aucun plateau ne garde sa copie du filtre d'image ni de la coupe", () => {
+    for (const f of ["quiz/1/quiz.js", "vrai-faux/1/vrai-faux.js", "cartes/1/cartes.js"]) {
+      const s = lireJeu(f);
+      expect(s, f).not.toContain("data:image/");
+      expect(s, f).not.toMatch(/\[\.\.\.\w+\]\.slice/);
+      expect(s, f).not.toMatch(/el\(\s*["']img["']/);
+    }
   });
 });

@@ -1,10 +1,12 @@
-// quiz 1 — plateau du Quiz : question, deux à quatre réponses. Toutes les règles communes (retour, score, sons, doigts,
+// quiz 1 — plateau du Quiz : question ou image, deux à quatre réponses. Toutes les règles communes (retour, score, sons, doigts,
 // clavier) sont dans moteur/1/moteur.js ; ce fichier décrit seulement ses éléments. Réglages lus en texte seul.
 (() => {
   "use strict";
   const A = window.rbActivite;
   if (!A) return;
-  const txt = (v, n) => (typeof v === "string" ? [...v].slice(0, n).join("") : "");
+  const plein = (v) => typeof v === "string" && v.trim() !== "";
+  // Même critère que QUIZ.playable (src/activities/catalog.ts) : question ou image, bonne réponse, première mauvaise.
+  const jouable = (l) => !!l && typeof l === "object" && (plein(l.question) || (typeof l.image === "string" && l.image !== "")) && plein(l.bonne) && plein(l.mauvaise1);
   let reps = [];
   const choisir = (jeu, k) => {
     const r = reps[k];
@@ -14,15 +16,14 @@
   for (let n = 1; n <= 4; n++) touches[String(n)] = (jeu) => choisir(jeu, n - 1);
   A.plateau({
     type: "quiz",
-    elements(r) {
+    elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
-      return lignes
-        .map((l) => ({
-          q: txt(l && l.question, 500),
-          juste: txt(l && l.bonne, 200),
-          faux: [l && l.mauvaise1, l && l.mauvaise2, l && l.mauvaise3].map((x) => txt(x, 200)).filter((x) => x !== ""),
-        }))
-        .filter((l) => l.q !== "" && l.juste !== "" && l.faux.length >= 1);
+      return lignes.filter(jouable).map((l) => ({
+        q: jeu.texte(l.question, 500),
+        image: jeu.image(l.image, "rb-quiz-image"),
+        juste: jeu.texte(l.bonne, 200),
+        faux: [l.mauvaise1, l.mauvaise2, l.mauvaise3].filter(plein).map((x) => jeu.texte(x, 200)),
+      }));
     },
     dessiner(e, zone, jeu) {
       const grille = jeu.el("div", "rb-quiz-reponses");
@@ -34,7 +35,9 @@
         reps.push({ b, ok: x.ok });
         grille.append(b);
       });
-      zone.append(jeu.el("p", "rb-quiz-question", e.q), grille);
+      zone.append(jeu.el("p", "rb-quiz-question", e.q));
+      if (e.image) zone.append(e.image);
+      zone.append(grille);
     },
     touches,
     solution(e, zone, montrer) {
