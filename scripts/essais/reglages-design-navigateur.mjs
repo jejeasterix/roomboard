@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OG39 : panneau Réglages au design des îlots (cadrage docs/plans/reglages-design-cadrage.md, § 5, S1 à S5).
 // Application construite servie en local, Chromium sans tête de Playwright, `deviceScaleFactor` 2, faux hôte
-// d'annotation (`?annotation=faux`) : les trois sections du panneau sont montrées.
+// d'annotation (`?annotation=faux`) : les quatre sections du panneau sont montrées (OI77 : « Lecture du texte »).
 // `--captures <dossier>` : capture 2x du panneau entier, prise dès l'ouverture, avant les contrôles (`--nom` : préfixe
 // du fichier, `apres` par défaut ; `avant` sert à la capture de `main`, dont les contrôles échouent ensuite).
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
@@ -68,23 +68,25 @@ try {
 
   // S1 — sections et icônes.
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Affichage de l'encre", "Annotation"]), `S1 : trois sections titrées (${heads.join(", ")})`);
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Lecture du texte", "Affichage de l'encre", "Annotation"]), `S1 : quatre sections titrées (OI77 : « Lecture du texte ») (${heads.join(", ")})`);
 
-  // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
+  // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal. OI77 : 8 rangées
+  // (+ « Proposer de reconnaître le texte des documents scannés »).
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
   const low = rows.filter((r) => r.h < 44);
-  check(rows.length === 7 && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
+  check(rows.length === 8 && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
   const overflow = await popover.evaluate((el) => el.scrollWidth - el.clientWidth);
   check(overflow <= 0, `S2 : aucun défilement horizontal du panneau (${overflow} px de trop)`);
 
   // S3 — netteté § 10 : icônes calées sur la grille de pixels, 24 × 24 ; 0 frange colorée sur une icône et un texte.
+  // OI77 : 7 icônes (+ titre « Lecture du texte » et flèche de la liste « Langue du texte »).
   const boxes = await page.$$eval(`${PANEL} svg.rb-icon`, (els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();
       return { icon: e.getAttribute("data-icon"), x: r.x, y: r.y, w: r.width, h: r.height };
     }));
   const bad = boxes.filter((b) => !Number.isInteger(b.x * 2) || !Number.isInteger(b.y * 2) || b.w !== 24 || b.h !== 24);
-  check(boxes.length === 5 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
+  check(boxes.length === 7 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
   const icon = fringes(await pixelsOf(page, clipOf(await page.locator(`${PANEL} [data-section="saisie"] .rb-set-h svg`).boundingBox())), WHITE, NAVY);
   check(icon === 0, `S3 : icône de section, ${icon} frange colorée`);
   const name = fringes(await pixelsOf(page, clipOf(await page.locator(`${ROW("finger")} .rb-set-name`).boundingBox())), WHITE, NAVY);
