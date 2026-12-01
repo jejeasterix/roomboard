@@ -6,8 +6,12 @@
  */
 import {
   Box3,
+  BufferAttribute,
   BufferGeometry,
+  Color,
   DirectionalLight,
+  DoubleSide,
+  GreaterDepth,
   Group,
   HemisphereLight,
   LoadingManager,
@@ -19,6 +23,7 @@ import {
   PointsMaterial,
   Scene,
   Sphere,
+  SRGBColorSpace,
   WebGLRenderer,
   type Material,
 } from "three";
@@ -27,6 +32,10 @@ import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { readSolid, solidMesh, solidSilhouette, SOLID_EDGE, type SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
 import {
   COMPRESSED_MESSAGE,
@@ -140,6 +149,91 @@ interface Internal {
   readonly pivot: Group;
   readonly radius: number;
   readonly urls: string[];
+  /** OH49 : solide fabriqué par le code (réglages lus dans le GLB) ; absent : relief importé, rendu inchangé (GC2). */
+  readonly solid?: SolidParts;
+}
+
+/** OH49 (#9, #12) : largeur des arêtes, en px de l'image rendue (instantané compris). */
+export const SOLID_EDGE_PX = 2;
+/** Pointillés des arêtes cachées, en unités du solide (cube de côté 1). */
+const DASH = { dashSize: 0.07, gapSize: 0.05 } as const;
+
+interface SolidParts {
+  readonly spec: SolidSpec;
+  /** Contour vu des ronds (génératrices, cercle de la sphère), recalculé à chaque vue ; null pour un polyèdre. */
+  readonly contour: LineSegments2 | null;
+  readonly lines: readonly LineMaterial[];
+}
+
+const edgeMaterial = (extra: ConstructorParameters<typeof LineMaterial>[0] = {}): LineMaterial =>
+  new LineMaterial({ color: new Color(SOLID_EDGE).getHex(), linewidth: SOLID_EDGE_PX, ...extra });
+
+/** OH49 (#9) : faces (une couleur par sommet, lue en sRVB), arêtes pleines devant, arêtes en pointillés derrière les faces
+ *  (test de profondeur inversé) si `hidden`, contour vu des ronds. Les faces sont repoussées en profondeur pour que les
+ *  arêtes qui les bordent passent devant. */
+function solidRoot(spec: SolidSpec): { root: Group; parts: SolidParts } {
+  const m = solidMesh(spec);
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(m.positions, 3));
+  const lin = new Float32Array(m.faceColors.length);
+  const c = new Color();
+  for (let i = 0; i + 2 < lin.length; i += 3) {
+    c.setRGB(m.faceColors[i]!, m.faceColors[i + 1]!, m.faceColors[i + 2]!, SRGBColorSpace);
+    lin[i] = c.r;
+    lin[i + 1] = c.g;
+    lin[i + 2] = c.b;
+  }
+  geo.setAttribute("color", new BufferAttribute(lin, 3));
+  geo.setIndex(new BufferAttribute(m.indices, 1));
+  geo.computeVertexNormals();
+  const faces = new Mesh(
+    geo,
+    new MeshStandardMaterial({ color: 0xffffff, vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+  );
+  faces.name = "solid-faces";
+  const root = new Group();
+  root.add(faces);
+  const edges = new LineSegmentsGeometry().setPositions(m.edges);
+  const lines: LineMaterial[] = [];
+  const front = new LineSegments2(edges, edgeMaterial());
+  front.name = "solid-edges";
+  front.renderOrder = 1;
+  lines.push(front.material);
+  root.add(front);
+  if (spec.hidden) {
+    const back = new LineSegments2(edges, edgeMaterial({ dashed: true, ...DASH, depthFunc: GreaterDepth, depthWrite: false }));
+    back.computeLineDistances();
+    back.name = "solid-edges-hidden";
+    back.renderOrder = 2;
+    lines.push(back.material);
+    root.add(back);
+  }
+  let contour: LineSegments2 | null = null;
+  if (spec.kind === "cylinder" || spec.kind === "cone" || spec.kind === "sphere") {
+    contour = new LineSegments2(new LineSegmentsGeometry(), edgeMaterial());
+    contour.name = "solid-contour";
+    contour.renderOrder = 1;
+    contour.visible = false;
+    lines.push(contour.material);
+    root.add(contour);
+  }
+  return { root, parts: { spec, contour, lines } };
+}
+
+/** OH49 (#9) : contour vu de `v`, et largeur des traits à la taille de l'image. */
+function aimSolid(parts: SolidParts, v: ModelCamera, px: PixelSize): void {
+  for (const mat of parts.lines) mat.resolution.set(px.w, px.h);
+  const contour = parts.contour;
+  if (contour === null) return;
+  const seg = solidSilhouette(parts.spec, v);
+  const old = contour.geometry;
+  if (seg.length === 0) {
+    contour.visible = false;
+    return;
+  }
+  contour.geometry = new LineSegmentsGeometry().setPositions(seg);
+  old.dispose();
+  contour.visible = true;
 }
 
 const grey = (vertexColors: boolean): MeshStandardMaterial =>
@@ -311,6 +405,7 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
       scene.add(it.pivot);
       shown = it;
     }
+    if (it.solid !== undefined) aimSolid(it.solid, v, px);
     renderer.setPixelRatio(1);
     renderer.setSize(px.w, px.h, false);
     const pose = orbitPose(v, it.radius, px.w / px.h);
@@ -343,6 +438,19 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
       manager.setURLModifier((u) => guardUrl(u, known, missing, mk, empty));
       const wait = settled(manager);
       try {
+        // OH49 (DA-1) : un GLB porteur de réglages de solide est dessiné depuis ses réglages ; tout autre fichier : lecteur.
+        const spec = src.format === "glb" ? readSolid(new Uint8Array(await src.main.arrayBuffer())) : null;
+        if (spec !== null) {
+          const { root, parts } = solidRoot(spec);
+          const sphere = new Box3().setFromObject(root.getObjectByName("solid-faces") ?? root).getBoundingSphere(new Sphere());
+          if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error("solide vide");
+          root.position.sub(sphere.center);
+          const pivot = new Group();
+          pivot.add(root);
+          const m: LoadedModel = { missing };
+          models.set(m, { pivot, radius: sphere.radius, urls: own, solid: parts });
+          return m;
+        }
         const root = await parse(src, manager);
         if (wait.started()) {
           let timer: ReturnType<typeof setTimeout> | undefined;
