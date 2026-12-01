@@ -138,8 +138,8 @@ describe("ActivityEditor : Remplir", () => {
     fireEvent.click(m.qa('[data-act="verifier"]')[1]!);
     fireEvent.click(m.q('[data-act="melanger"]'));
     fireEvent.click(m.q('[data-act="son"]'));
-    fireEvent.click(m.q('[data-act="place"]'));
-    const a = m.place.mock.calls[0]![0] as Activity;
+    fireEvent.click(m.q('[data-act="save"]'));
+    const a = m.save.mock.calls[0]![0] as Activity;
     const v = (n: string) => a.settings.find((s) => s.name === n)!.value;
     expect([v("verifier"), v("melanger"), v("son")]).toEqual(["au-bouton", 0, 0]);
   });
@@ -149,13 +149,13 @@ describe("ActivityEditor : Remplir", () => {
     const m = mount({ initial: quiz(), recode, pickFile });
     fireEvent.click(m.qa('[data-act="pick-image"]')[0]!);
     await vi.waitFor(() => expect(m.q('[data-act="message"]').textContent).toContain(MSG_IMAGE_TOO_BIG));
-    fireEvent.click(m.q('[data-act="place"]'));
-    expect(JSON.stringify(m.place.mock.calls[0]![0])).not.toContain("AAAAAAAAAA");
+    fireEvent.click(m.q('[data-act="save"]'));
+    expect(JSON.stringify(m.save.mock.calls[0]![0])).not.toContain("AAAAAAAAAA");
   });
   it("changer de type : Quiz propose les cartes et garde la ligne", () => {
     const m = mount({ initial: quiz() });
     fireEvent.click(m.q('[data-act="change-type"][data-to="cartes"]'));
-    expect(m.q<HTMLInputElement>('[data-act="consigne"]').value).toBe(QUIZ.consigne);
+    expect(m.q<HTMLInputElement>('[data-act="consigne"]').value).toBe(CARTES.consigne);
     expect(m.cell(0, "recto").value).toBe("2 + 2 ?");
     expect(m.qa('[data-act="change-type"][data-to="quiz"]')).toHaveLength(1);
   });
