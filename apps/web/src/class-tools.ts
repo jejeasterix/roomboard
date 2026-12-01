@@ -20,8 +20,6 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("laser") },
   { item: action("ephemeral-pen"), hint: "l'encre qui s'efface seule" },
   { item: action("present") },
-  // OI68 (D18) : le Cadre, juste après Présenter.
-  { item: tool("frame") },
   // OH14 (#3) : le temps (O9 à O11), même fenêtre, un onglet par outil ; deuxième rangée de la planche (3 colonnes),
   // juste après Présenter. OH15 (le hasard) reste en fin (fusions OH14 × OH15, OH14 × OH13).
   { item: action("timer") },
@@ -37,6 +35,10 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OI69 : pages web et blocs de code.
   { item: action("web-page") },
   { item: action("code-block") },
+  // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
+  // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
+  // en dix → (OH15 S4). En fin, aucune vignette d'avant ne change de place.
+  { item: tool("frame") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },
