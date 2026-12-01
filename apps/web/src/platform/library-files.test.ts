@@ -211,3 +211,15 @@ describe("C4 : safeLibraryPath", () => {
     for (const p of ["..", "a/..", "a\\b", "c:", "/a", ".x", "a/.x", "a//b", "a/"]) expect(() => safeLibraryPath(p), p).toThrow(UNSAFE_PATH_MESSAGE);
   });
 });
+
+describe("racine « ready » (OI82)", () => {
+  it("accepte les chemins rangés par niveau et par matière, accents compris", async () => {
+    const root: LibraryRoot = "ready";
+    const f = createMemoryLibraryFiles(root);
+    expect(f.root).toBe("ready");
+    const p = "Cycle 2/Mathématiques/quiz-doubles.rbactivite";
+    expect(safeLibraryPath(p)).toBe(p);
+    await f.write(p, new Blob(["x"]));
+    expect((await f.list()).map((x) => x.path)).toContain("Cycle 2/Mathématiques");
+  });
+});
