@@ -8,6 +8,7 @@
  * importée (même patron que `zip3dHandler`, `platform/model3d-handlers.ts`).
  */
 import type { ContainerKind } from "../core/api";
+import { READY_EXT } from "../activities/ready-files";
 import { CodecUnavailableError, type ContainerCodec } from "../platform/container";
 import { messageOf } from "../platform/controller";
 import { safeLibraryPath, type LibraryFiles, type LibraryRoot } from "../platform/library-files";
@@ -25,6 +26,8 @@ export interface ResourceEntry {
   readonly description: string;
   readonly kind: ResourceKind | null;
   readonly thumbnail: string | null;
+  /** Activités prêtes seulement : identifiant du type d'activité (Quiz, Vrai ou faux, Cartes) ; `kind` reste `null`. */
+  readonly model?: string;
 }
 export interface LibraryFolder {
   readonly root: LibraryRoot;
@@ -59,7 +62,8 @@ export interface ResourceLibrary {
   setRoot(files: LibraryFiles): void;
   refresh(): Promise<void>;
   folder(root: LibraryRoot, path: string): LibraryFolder;
-  search(q: string): readonly ResourceEntry[];
+  /** `roots` : seulement ces racines ; absent : toutes. */
+  search(q: string, roots?: readonly LibraryRoot[]): readonly ResourceEntry[];
   add(root: LibraryRoot, folder: string, r: NewResource): Promise<ResourceEntry>;
   read(entry: ResourceEntry): Promise<Uint8Array>;
   thumbnail(entry: ResourceEntry): Promise<Blob | null>;
@@ -73,7 +77,7 @@ export interface ResourceLibrary {
   onChange(listener: () => void): () => void;
 }
 
-export const ROOT_LABELS: Readonly<Record<LibraryRoot, string>> = Object.freeze({ mine: "Mes ressources", shared: "Ressources partagées", backgrounds: "Mes fonds" });
+export const ROOT_LABELS: Readonly<Record<LibraryRoot, string>> = Object.freeze({ mine: "Mes ressources", shared: "Ressources partagées", backgrounds: "Mes fonds", ready: "Activités prêtes" });
 const EXT = ".rbitem";
 const NAME_MAX = 80;
 /** Diacritiques combinants, la classe de `slug` (`profile-file.ts:20`). */
@@ -138,8 +142,9 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
     const listed = await r.files.list();
     const present = new Set(listed.filter((p) => !p.dir).map((p) => p.path));
     const entries: ResourceEntry[] = [];
+    const ext = r.files.root === "ready" ? READY_EXT : EXT;
     for (const p of listed) {
-      if (p.dir || !p.path.endsWith(EXT)) continue;
+      if (p.dir || !p.path.endsWith(ext)) continue;
       let meta: Record<string, unknown> = {};
       // vocabulaire : nom de fichier ou type technique, jamais montré
       if (present.has(`${p.path}.json`)) {
@@ -156,11 +161,12 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
         root: r.files.root,
         path: p.path,
         folder: parentOf(p.path),
-        name: typeof meta["name"] === "string" && meta["name"] !== "" ? meta["name"] : baseOf(p.path).slice(0, -EXT.length),
+        name: typeof meta["name"] === "string" && meta["name"] !== "" ? meta["name"] : baseOf(p.path).slice(0, -ext.length),
         keywords: Array.isArray(meta["keywords"]) ? meta["keywords"].filter((k): k is string => typeof k === "string") : [],
         description: typeof meta["description"] === "string" ? meta["description"] : "",
         kind,
         thumbnail: present.has(`${p.path}.png`) ? `${p.path}.png` : null,
+        ...(r.files.root === "ready" && typeof meta["model"] === "string" ? { model: meta["model"] } : {}),
       });
     }
     r.dirs = new Set(listed.filter((p) => p.dir).map((p) => p.path));
@@ -224,10 +230,10 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
         items: r.entries.filter((e) => e.folder === path).sort(byName),
       };
     },
-    search(q) {
+    search(q, roots) {
       const n = normalizeSearch(q).trim();
       if (n === "") return [];
-      const all = [...index.values()].flatMap((r) => r.entries);
+      const all = [...index.entries()].filter(([root]) => roots === undefined || roots.includes(root)).flatMap(([, r]) => r.entries);
       return all.filter((e) => normalizeSearch(`${e.name} ${e.keywords.join(" ")} ${e.description}`).includes(n)).sort(byName);
     },
     add: (root, folder, r) => write(of(root), folder, r),
