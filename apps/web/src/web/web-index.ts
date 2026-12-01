@@ -1,8 +1,14 @@
 // Index des éléments web d'un document : lit chaque asset au plus une fois (contenu adressé par empreinte, jamais invalidé).
 import { isTrusted } from "./web-mark";
 import { isWebAssetName, readWebAsset, type WebContent } from "./web-file";
+import type { ActivityRef } from "../activities/activity-file";
 
-export interface WebEntry { readonly content: WebContent; readonly trusted: boolean }
+export interface WebEntry {
+  readonly content: WebContent;
+  readonly trusted: boolean;
+  /** OI82 : présente pour une activité `activite.png` connue ou inconnue (DA-5) ; une illisible n'a pas d'entrée. */
+  readonly activity?: ActivityRef;
+}
 export interface WebIndex {
   /** undefined : pas encore lu ; null : image ordinaire. */
   peek(assetId: string): WebEntry | null | undefined;
