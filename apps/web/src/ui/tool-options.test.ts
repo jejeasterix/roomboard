@@ -294,3 +294,22 @@ describe("OH47 tool-options : polygone et élastique", () => {
     expect(OPEN_BY_DEFAULT.has("fractions")).toBe(true);
   });
 });
+
+describe("OH49 tool-options : Solides", () => {
+  const model = { id: "m", kind: "model3d", transform: [1, 0, 0, 1, 0, 0], model3d: {} } as unknown as ElementView;
+  it("OH49 sectionsFor : l'outil Solides montre ses vignettes seules", () => {
+    expect(sectionsFor("solids", [], false)).toEqual(["solids"]);
+  });
+  it("OH49 sectionsFor : un solide choisi seul remplace Modèle 3D par Solide ; un relief importé garde Modèle 3D", () => {
+    const solid = sectionsFor("select", [model], false, null, 0, false, null, true);
+    expect(solid).toContain("solid");
+    expect(solid).not.toContain("model3d");
+    const relief = sectionsFor("select", [model], false);
+    expect(relief).toContain("model3d");
+    expect(relief).not.toContain("solid");
+  });
+  it("OH49 OPEN_BY_DEFAULT : Solides et Solide s'ouvrent d'emblée", () => {
+    expect(OPEN_BY_DEFAULT.has("solids")).toBe(true);
+    expect(OPEN_BY_DEFAULT.has("solid")).toBe(true);
+  });
+});

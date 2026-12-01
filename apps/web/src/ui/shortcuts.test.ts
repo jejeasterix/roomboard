@@ -356,3 +356,13 @@ describe("OH48 : aide des nombres", () => {
     expect(MATHS_GESTURES.find((g) => g.id === "number-line")!.touch).toContain("120");
   });
 });
+
+describe("OH49 : aide des solides", () => {
+  it("OH49 MATHS_GESTURES : Solides, Tourner, Déplacer, Agrandir, Revenir de face, Arêtes cachées et Couleur des faces, chacune avec geste et touche", () => {
+    const labels = ["Solides", "Tourner", "Déplacer", "Agrandir", "Revenir de face", "Arêtes cachées et Couleur des faces"];
+    const rows = labels.map((l) => MATHS_GESTURES.find((g) => g.label === l));
+    expect(rows.every((g) => g !== undefined && g.touch !== "")).toBe(true);
+    expect(rows.find((g) => g!.label === "Revenir de face")!.keys).toContain("0");
+    expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
+  });
+});
