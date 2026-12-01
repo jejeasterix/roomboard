@@ -108,6 +108,7 @@ export function normalize(raw: unknown): WebContent {
     return { v: 1, type: "page", url, title: str(raw.title, TITLE_MAX), ...(raw.card === true ? { card: true as const } : {}), ...mark(raw) };
   }
   if (raw.type === "code") {
+    // vocabulaire : nom de fichier ou type technique, jamais montré
     only(raw, ["v", "type", "html", "css", "js", "settings", "mark"]);
     const html = str(raw.html, CODE_MAX), css = str(raw.css, CODE_MAX), js = str(raw.js, CODE_MAX);
     if (new TextEncoder().encode(html + css + js).length > CODE_MAX) bad();

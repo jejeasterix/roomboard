@@ -141,8 +141,10 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
     for (const p of listed) {
       if (p.dir || !p.path.endsWith(EXT)) continue;
       let meta: Record<string, unknown> = {};
+      // vocabulaire : nom de fichier ou type technique, jamais montré
       if (present.has(`${p.path}.json`)) {
         try {
+          // vocabulaire : nom de fichier ou type technique, jamais montré
           const raw: unknown = JSON.parse(new TextDecoder().decode(await bytesOf(await r.files.read(`${p.path}.json`))));
           if (isRecord(raw)) meta = raw;
         } catch {
@@ -183,9 +185,11 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
 
   async function write(r: RootIndex, folder: string, x: NewResource, written?: string[]): Promise<ResourceEntry> {
     const path = unique(r, folder, fileNameOf(x.name), EXT);
+    // vocabulaire : nom de fichier ou type technique, jamais montré
     written?.push(path, `${path}.json`, `${path}.png`);
     await r.files.write(path, new Blob([x.bytes as BlobPart], { type: "application/x-roomboard-item" }));
     const companion = { name: x.name, keywords: [...x.keywords], description: x.description, kind: x.kind };
+    // vocabulaire : nom de fichier ou type technique, jamais montré
     await r.files.write(`${path}.json`, new Blob([JSON.stringify(companion, null, 2)], { type: "application/json" }));
     if (x.thumbnail !== null) await r.files.write(`${path}.png`, x.thumbnail);
     const entry: ResourceEntry = {
@@ -248,6 +252,7 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
         await r.files.remove(path);
         // une ressource seule : ses fichiers compagnons partent avec elle
         if (path.endsWith(EXT)) {
+          // vocabulaire : nom de fichier ou type technique, jamais montré
           for (const extra of [`${path}.json`, `${path}.png`]) await r.files.remove(extra).catch(() => undefined);
         }
       } catch (e) {

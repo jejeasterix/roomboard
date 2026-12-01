@@ -186,7 +186,7 @@ describe("C13 lot 2 : content.json d'un .olf lu par le Worker ZIP (N8, N13)", ()
     const read = readOlf(json);
     expect(part.ops).toBeInstanceOf(Float32Array);
     expect(decodeBoardList(part.ops, part.texts)).toEqual(read.pages);
-    expect(part.warnings).toEqual(["page 1 : 1 widget non lu"]);
+    expect(part.warnings).toEqual(["page 1 : 1 élément interactif non lu"]);
     expect(part.total).toBe(1);
     // Dans un Worker : `{ op: "olf", bytes }` → `{ part }`, tampon `ops` transféré.
     const post = vi.fn();
@@ -202,7 +202,7 @@ describe("C13 lot 2 : content.json d'un .olf lu par le Worker ZIP (N8, N13)", ()
     expect(decodeBoardList(reply.part.ops, reply.part.texts)).toEqual(read.pages);
     expect(transfer).toEqual([reply.part.ops.buffer]);
     handler({ data: { op: "olf", bytes: enc("{") } });
-    expect(post.mock.calls[1]).toEqual([{ error: "fichier endommagé : content.json illisible" }, []]);
+    expect(post.mock.calls[1]).toEqual([{ error: "fichier endommagé : contenu illisible" }, []]);
   });
 
   it("C13 N13 : content.json de plus de 64 Mio refusé avant décodage", () => {

@@ -5,7 +5,8 @@
 // OH21 : l'essai lit aussi les chaînes Rust montrées (`crates/*/src`, `apps/desktop/src-tauri/src`), voir `vocabulaire-rust.ts` ;
 // il saute `tests/`, `#[cfg(test)]`, `#[test]`, les commentaires, les attributs, les journaux, `panic!`, `assert!`, `.expect(…)` et les octets.
 // Limite connue : une dispense couvre toute la ligne suivante, pour tous les mots.
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -254,19 +255,81 @@ function fichiersSource(dossier: string): string[] {
   return out.sort();
 }
 
+describe("le jeu des activités", () => {
+  const faire = (): string => mkdtempSync(join(tmpdir(), "rb-jeu-"));
+
+  it("fichiersJeu lit les .js du jeu des activités", () => {
+    const d = faire();
+    try {
+      mkdirSync(join(d, "a", "1"), { recursive: true });
+      writeFileSync(join(d, "a", "1", "a.js"), "");
+      writeFileSync(join(d, "b.css"), "");
+      expect(fichiersJeu(d)).toEqual([join(d, "a", "1", "a.js")]);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it("fichiersJeu : dossier absent, liste vide ; ordre trié", () => {
+    expect(fichiersJeu(join(tmpdir(), "rb-jeu-absent-xyz"))).toEqual([]);
+    const d = faire();
+    try {
+      mkdirSync(join(d, "z"), { recursive: true });
+      mkdirSync(join(d, "b"), { recursive: true });
+      writeFileSync(join(d, "z", "z.js"), "");
+      writeFileSync(join(d, "b", "b.js"), "");
+      expect(fichiersJeu(d)).toEqual([join(d, "b", "b.js"), join(d, "z", "z.js")]);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it("lit les textes de apps/web/public/activites", () => {
+    const d = faire();
+    try {
+      writeFileSync(join(d, "x.js"), 'export const t = "Un widget";');
+      const textes = fichiersJeu(d).flatMap((f) => extraireTextes(readFileSync(f, "utf8"), f));
+      expect(trouverViolations(textes, lireJson<Mot[]>("apps/web/vocabulaire-interdit.json")).violations.map((v) => v.mot)).toEqual(["widget"]);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+});
+
+/** Les `.js` du jeu des activités (il montre des textes), triés ; dossier absent : liste vide. */
+export function fichiersJeu(dossier: string): string[] {
+  let entrees;
+  try {
+    entrees = readdirSync(dossier, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const entree of entrees) {
+    const chemin = join(dossier, entree.name);
+    if (entree.isDirectory()) out.push(...fichiersJeu(chemin));
+    else if (entree.name.endsWith(".js")) out.push(chemin);
+  }
+  return out.sort();
+}
+
 /** Une lecture : un fichier source, la page HTML ou `tauri.conf.json`. Chacune a son propre test, donc son propre délai. */
 interface Unite {
   readonly nom: string;
   readonly lire: () => Texte[];
 }
 
-/** Les lectures, dans l'ordre historique : sources web, `index.html`, sources Rust, `tauri.conf.json`. */
+/** Les lectures, dans l'ordre historique : sources web, `.js` du jeu des activités, `index.html`, sources Rust, `tauri.conf.json`. */
 function unitesDeLecture(): Unite[] {
   const nomRelatif = (chemin: string): string => relative(RACINE, chemin).replaceAll("\\", "/");
   const unites: Unite[] = fichiersSource(join(RACINE, "apps/web/src")).map((chemin) => {
     const nom = nomRelatif(chemin);
     return { nom, lire: () => extraireTextes(readFileSync(chemin, "utf8"), nom) };
   });
+  for (const chemin of fichiersJeu(join(RACINE, "apps/web/public/activites"))) {
+    const nom = nomRelatif(chemin);
+    unites.push({ nom, lire: () => extraireTextes(readFileSync(chemin, "utf8"), nom) });
+  }
   const html = "apps/web/index.html";
   unites.push({ nom: html, lire: () => extraireTextesHtml(readFileSync(join(RACINE, html), "utf8"), html) });
   const crates = readdirSync(join(RACINE, "crates"), { withFileTypes: true }).filter((c) => c.isDirectory());

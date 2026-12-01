@@ -2051,7 +2051,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
       { kind: "image", m: [1, 0, 0, 1, 0, 0], x: 0, y: 0, w: 10, h: 10, path: "a.png" },
     ] };
     const json = new Blob(["{}"]);
-    const b = fakeBoard({ entries: [{ path: "content.json", blob: json }, { path: "a.png", blob: new Blob(["png"]) }], pages: [page], warnings: ["page 1 : 1 widget non lu"] });
+    const b = fakeBoard({ entries: [{ path: "content.json", blob: json }, { path: "a.png", blob: new Blob(["png"]) }], pages: [page], warnings: ["page 1 : 1 élément interactif non lu"] });
     const ws = await setupWorkspace({ board: b.ports, decode: fakeDecode });
     expect(await ws.openBoard({ name: "cours.olf", blob: new Blob([ZIP]), format: "olf" })).toBe(true);
     expect(b.readOlf).toHaveBeenCalledTimes(1);
@@ -2059,7 +2059,7 @@ describe("espace de travail : tableaux .iwb et .ubz (C13, D5, D15, D17)", () => 
     expect(b.read).not.toHaveBeenCalled();
     const doc = ws.active().board.doc;
     expect(doc.elementIds(doc.pageIds()[0]!)).toHaveLength(2);
-    expect(shell.notify).toHaveBeenCalledWith("cours.olf : ouvert avec 1 avertissement :\n- page 1 : 1 widget non lu");
+    expect(shell.notify).toHaveBeenCalledWith("cours.olf : ouvert avec 1 avertissement :\n- page 1 : 1 élément interactif non lu");
   });
 
   it("C13 S2 : .olf de 501 pages : avis des 500 premières pages écrit par la page", async () => {

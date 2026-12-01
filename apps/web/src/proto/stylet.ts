@@ -32,6 +32,7 @@ function el<T extends HTMLElement>(id: string): T {
 
 const stage = el<HTMLDivElement>("stage");
 const panel = el<HTMLPreElement>("panneau");
+// vocabulaire : nom de fichier ou type technique, jamais montré
 const jsonOut = el<HTMLTextAreaElement>("json");
 const status = el<HTMLSpanElement>("etat");
 const toggles = {
@@ -274,17 +275,17 @@ el<HTMLButtonElement>("btn-telecharger").addEventListener("click", () => {
     url: URL,
     setTimeout: (cb, ms) => window.setTimeout(cb, ms),
   });
-  flash("JSON téléchargé");
+  flash("Mesures téléchargées");
 });
 
 el<HTMLButtonElement>("btn-copier").addEventListener("click", () => {
   const text = exportJson();
   navigator.clipboard.writeText(text).then(
-    () => flash("JSON copié"),
+    () => flash("Mesures copiées"),
     () => {
       jsonOut.focus();
       jsonOut.select();
-      flash(document.execCommand("copy") ? "JSON copié" : "copie refusée : sélectionner le texte en bas à droite");
+      flash(document.execCommand("copy") ? "Mesures copiées" : "copie refusée : sélectionner le texte en bas à droite");
     },
   );
 });

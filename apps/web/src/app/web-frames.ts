@@ -70,7 +70,9 @@ const BLOC_SANDBOX = "allow-scripts";
 /** Adresse de la page hôte du bloc de code : jeton `rbbloc` dans la coque, sinon à côté de la page de l'application. */
 export function blocHostUrlFor(g: typeof globalThis): string {
   const internals = (g as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] as { convertFileSrc?: (p: string, proto?: string) => string } | undefined;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   if (typeof internals?.convertFileSrc === "function") return internals.convertFileSrc("bloc-hote.html", "rbbloc");
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   return new URL("bloc-hote.html", g.location.href).href;
 }
 
@@ -115,17 +117,17 @@ type Plan = "carte" | "hors-ligne" | "vivant";
 const NOTE: Record<string, string> = {
   "hors-ligne": "Pas de connexion",
   "ne-repond-pas": "La page ne répond pas",
-  pause: "Scripts en pause",
-  arrete: "Scripts arrêtés",
+  pause: "Programme en pause",
+  arrete: "Programme arrêté",
   navigation: "Ce bloc a voulu changer de page : arrêté",
 };
 /** Geste qui accorde la confiance (décision 25, DA-7) : deux temps, l'avertissement avant la marque réécrite. Seule
  *  source de ces mots : le tableau (bloc et page) et l'éditeur du bloc les reprennent d'ici. */
 export const TRUST_STEPS = {
   bloc: {
-    ask: "Activer les scripts de ce bloc",
-    warn: "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez ses scripts seulement si vous savez d'où il vient.",
-    yes: "Oui, activer les scripts",
+    ask: "Activer le programme de ce bloc",
+    warn: "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez son programme seulement si vous savez d'où il vient.",
+    yes: "Oui, activer le programme",
     no: "Annuler",
   },
   page: {

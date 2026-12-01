@@ -280,6 +280,7 @@ pub fn read_qt_html(html: &str) -> QtText {
                 continue;
             }
             match name.as_str() {
+                // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
                 "head" | "style" | "script" | "title" => {
                     if !tag.trim_end().ends_with('/') {
                         skip = Some(name);

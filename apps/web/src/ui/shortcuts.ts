@@ -329,7 +329,8 @@ export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "web-use", label: "Utiliser la page ou le bloc", touch: "« Utiliser la page » ou « Utiliser le bloc » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
   { id: "web-back", label: "Revenir au tableau", touch: "Toucher hors du cadre, ou « Revenir au tableau »", keys: "Maj+Tab jusqu'à la bande, puis Échap" },
   { id: "web-stop", label: "Arrêter, relancer", touch: "« Arrêter » puis « Relancer » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
-  { id: "web-scripts", label: "Bloc reçu d'ailleurs", touch: "« Activer les scripts de ce bloc », puis « Oui, activer les scripts »", keys: "Tab jusqu'au bouton, Entrée" },
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
+  { id: "web-scripts", label: "Bloc reçu d'ailleurs", touch: "« Activer le programme de ce bloc », puis « Oui, activer le programme »", keys: "Tab jusqu'au bouton, Entrée" },
   { id: "web-card", label: "Si la page reste vide", touch: "« Afficher la carte » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
 ]);
 

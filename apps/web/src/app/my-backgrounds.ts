@@ -54,6 +54,7 @@ export interface MyBackgrounds {
   onChange(listener: () => void): () => void;
 }
 
+// vocabulaire : nom de fichier ou type technique, jamais montré
 const JSON_EXT = ".json";
 const THUMB_EXT = ".thumb.png";
 const ORIGINS: readonly string[] = ["image", "page", "grid"];
@@ -134,6 +135,7 @@ export function createMyBackgrounds(files: LibraryFiles, deps: MyBackgroundsDeps
       const thumb = await deps.thumbnail(src);
       if (thumb !== null) await put(`${base}${THUMB_EXT}`, thumb);
       // Le compagnon en dernier : sans lui l'entrée n'existe pas ; un échec avant laisse la racine propre (T13).
+      // vocabulaire : nom de fichier ou type technique, jamais montré
       await put(entry.file, new Blob([JSON.stringify(json, null, 2)], { type: "application/json" }));
     } catch (e) {
       for (const p of written) await files.remove(p).catch(() => undefined);

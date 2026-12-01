@@ -17,6 +17,7 @@ pub const FORMAT: &str = "roomboard";
 pub const FORMAT_VERSION: u32 = 1;
 pub const EXTENSION: &str = "roomboard";
 pub const MIME: &str = "application/x-roomboard";
+// vocabulaire : nom de fichier ou type technique, jamais montré
 pub const MANIFEST: &str = "manifest.json";
 pub const DOCUMENT: &str = "document.ybin";
 

@@ -1041,7 +1041,7 @@ describe.skipIf(loaded === null)("contrat du vrai module wasm", () => {
 });
 
 const BAD_FORMAT =
-  "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+  "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
 const plainSpan = (text: string): TextSpan => ({ text, attrs: {} });
 
 // Discrimine le patron écarté (T9) : un `as ElementView` ou un `text` recopié sans contrôle de `spans` laisserait passer
