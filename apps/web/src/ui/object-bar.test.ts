@@ -90,6 +90,13 @@ describe("OH47 barre de l'élément : angles, centre de rotation", () => {
     for (const id of ["angles", "rotation-center", "keep-original", "remove-center"] as const) playObjectAction(id, host);
     expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["angles", "rotation-center", "keep-original", "remove-center"]);
   });
+  it("OI68 cadre choisi seul : ni Cacher, ni Symétrique, ni Centre de rotation (sans effet sur un cadre) ; un objet : les trois", () => {
+    const able = { ...base, mirrorable: true, hideable: true };
+    expect(shown(able)).toEqual(expect.arrayContaining(["mirror", "hide", "rotation-center"]));
+    const solo = shown({ ...able, frameSelected: true });
+    for (const id of ["mirror", "hide", "rotation-center"]) expect(solo).not.toContain(id);
+    expect(solo).toContain("frame-rename");
+  });
   it("OI68 frame-rename montré pour un cadre seul ; frame-wrap si canWrap ; frame-unwrap si inFrame ; aucun grisé", () => {
     expect(shown(base)).not.toContain("frame-rename");
     expect(shown(base)).not.toContain("frame-wrap");
