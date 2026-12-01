@@ -302,11 +302,12 @@ export function SideBar(props: SideBarProps): JSX.Element {
     setW(SIDE_W_DEFAULT);
     keep({ width: SIDE_W_DEFAULT });
   };
-  let drag: { readonly id: number; readonly x: number; readonly w: number; moved: boolean } | null = null;
+  /** OI96 : `out` : sens figé au début du glisser (l'îlot ne change pas de côté sous le doigt). */
+  let drag: { readonly id: number; readonly x: number; readonly w: number; readonly out: 1 | -1; moved: boolean } | null = null;
   let lastTap = -Infinity;
   const onGripDown = (e: PointerEvent): void => {
     if ((e.button !== undefined && e.button > 0) || drag !== null) return;
-    drag = { id: e.pointerId, x: e.clientX, w: width(), moved: false };
+    drag = { id: e.pointerId, x: e.clientX, w: width(), out: outward(), moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     e.preventDefault();
   };
@@ -314,7 +315,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
     if (drag === null || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
     if (Math.abs(dx) > 4) drag.moved = true;
-    setW(drag.w + outward() * dx);
+    setW(drag.w + drag.out * dx);
   };
   const onGripUp = (e: PointerEvent): void => {
     const d = drag;

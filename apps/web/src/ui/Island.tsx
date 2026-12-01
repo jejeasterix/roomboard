@@ -210,12 +210,18 @@ export function Island(props: IslandProps): JSX.Element {
   });
   const at = motion.at;
   const drag = motion.drag;
-  /** D13, OI96 : îlot plus près du bord droit (son centre dans la moitié droite), ou ancré à droite tant qu'il n'est pas
-   *  placé : son bord intérieur est à gauche (chevron, poignée de largeur, bord gardé quand sa largeur change). */
+  /** OI96 : côté figé pendant un glisser de la poignée de largeur (sinon le centre de l'îlot passe le milieu et la poignée
+   *  saute de bord sous le doigt) ; null hors glisser. */
+  const [pinned, setPinned] = createSignal<boolean | null>(null);
+  /** D13, OI96 : îlot déplacé plus près du bord droit (son centre dans la moitié droite), ou ancré à droite tant qu'il
+   *  n'est pas déplacé : son bord intérieur est à gauche (chevron, poignée de largeur, bord droit gardé). */
   const endSide = (): boolean => {
+    const pin = pinned();
+    if (pin !== null) return pin;
     const p = pos();
     const a = props.area();
-    return p === null || a.w === 0 ? props.anchor === "side-end" : p.x + size().w / 2 > a.w / 2;
+    if (p === null || a.w === 0 || (at() === null && drag() === null)) return props.anchor === "side-end";
+    return p.x + size().w / 2 > a.w / 2;
   };
   const collapsed = (): boolean => chevron && motion.collapsed();
   /** Posé par `left` / `top` : centré ou latéral ; îlot de coin seulement déplacé ou glissé (DA-1). */
@@ -290,11 +296,7 @@ export function Island(props: IslandProps): JSX.Element {
     else el.setAttribute("data-compact", was);
     if (prev === "") el.style.removeProperty("max-inline-size");
     else el.style.setProperty("max-inline-size", prev);
-    // OI96 : îlot latéral déplacé dans la moitié droite : sa largeur change (poignée, miniatures, repli), il garde son bord
-    // droit ; la poignée de largeur, sur son bord intérieur, reste sous le pointeur.
-    const before = natural().w;
     setNatural(n);
-    if (before > 0 && n.w !== before && isSide(props.anchor) && endSide()) motion.shift(before - n.w);
     setCompactSize(c);
     setShownH(seen);
   };
@@ -333,8 +335,38 @@ export function Island(props: IslandProps): JSX.Element {
   onMount(() => {
     measure();
     if (el !== undefined && props.track !== undefined) onCleanup(props.track(el));
-    el?.addEventListener(ISLAND_REMEASURE, measure);
-    onCleanup(() => el?.removeEventListener(ISLAND_REMEASURE, measure));
+    // OI96 : largeur posée par la poignée de largeur (ou la taille des miniatures) : mesure dans la même tâche ; îlot
+    // latéral déplacé à droite : il garde son bord droit, la poignée sur son bord intérieur reste sous le pointeur. Seul
+    // ce geste décale la place gardée (jamais une mesure ordinaire : chargement, colonnes, repli) ; écrite au lâcher.
+    let unsaved = false;
+    const resized = (): void => {
+      const end = isSide(props.anchor) && endSide() && at() !== null;
+      const before = natural().w;
+      measure();
+      const dx = before - natural().w;
+      if (!end || before <= 0 || dx === 0) return;
+      motion.shift(dx, pinned() === null);
+      unsaved = pinned() !== null;
+    };
+    const grab = (e: PointerEvent): void => {
+      if (e.target instanceof Element && e.target.closest(".rb-side-grip") !== null && (e.button ?? 0) <= 0) setPinned(endSide());
+    };
+    const drop = (): void => {
+      if (pinned() === null) return;
+      setPinned(null);
+      if (unsaved) motion.save();
+      unsaved = false;
+    };
+    el?.addEventListener(ISLAND_REMEASURE, resized);
+    el?.addEventListener("pointerdown", grab, true);
+    el?.addEventListener("pointerup", drop);
+    el?.addEventListener("pointercancel", drop);
+    onCleanup(() => {
+      el?.removeEventListener(ISLAND_REMEASURE, resized);
+      el?.removeEventListener("pointerdown", grab, true);
+      el?.removeEventListener("pointerup", drop);
+      el?.removeEventListener("pointercancel", drop);
+    });
     let frame = 0;
     const later = (): void => {
       cancelAnimationFrame(frame);
