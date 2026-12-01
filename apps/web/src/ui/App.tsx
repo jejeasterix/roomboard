@@ -79,7 +79,7 @@ import { HelpPanel } from "./HelpPanel";
 import { WebPageSheet } from "./WebPageSheet";
 import { CodeBlockEditor } from "./CodeBlockEditor";
 import { blocHostUrlFor } from "../app/web-frames";
-import type { CodeBlock } from "../web/web-file";
+import { isWebAssetName, type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
@@ -760,6 +760,11 @@ export function App(props: AppProps): JSX.Element {
       page,
       backdrop: tab.board.doc.page(page)?.backdrop ?? null,
       imageIds: tab.board.doc.elementIdsOfKind(page, "image").filter((id) => tab.board.doc.element(id)?.kind === "image"),
+      // OI69 : même critère que les cadres web (`visible`, board-session) : le nom de l'asset de l'image.
+      estWeb: (id) => {
+        const el = tab.board.doc.element(id);
+        return el?.kind === "image" && isWebAssetName(tab.board.doc.asset(el.image.asset)?.name ?? "");
+      },
       rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
       decoderFond: async (asset) => {
         const blob = tab.assets.get(asset);
