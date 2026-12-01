@@ -25,3 +25,9 @@
 .rb-settings #echelons-notes { margin: 0; color: var(--rf-danger-text); }
 .rb-settings #echelons-notes[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .rb-set-knob, .rb-set-knob::after { transition: none; } }
+
+/* OI77 (D10) : liste de la langue du texte ; cible tactile de 48 px (le « select » est un faux natif, comme celui de ImagePanel). */
+.rb-set-select { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; }
+.rb-set-selectbox { position: relative; display: flex; align-items: center; }
+.rb-set-select select { inline-size: 100%; block-size: 48px; box-sizing: border-box; padding: 0 36px 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; color: var(--rf-navy-500); appearance: none; -webkit-appearance: none; cursor: pointer; }
+.rb-set-selectbox > .rb-icon { position: absolute; inset-inline-end: 8px; pointer-events: none; }

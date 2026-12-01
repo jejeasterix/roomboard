@@ -21,6 +21,8 @@ export const SHORTCUTS: readonly Shortcut[] = Object.freeze([
   s("file-save", "Fichier", "Enregistrer", "Ctrl+S"),
   s("file-save-as", "Fichier", "Enregistrer sous", "Ctrl+Maj+S"),
   s("export-pdf", "Fichier", "Exporter en PDF…", "Ctrl+Maj+E"),
+  // OI77 (D11) : l'image sélectionnée seule, sinon la page montrée ; lue par `textKey` (App).
+  s("recognize-text", "Fichier", "Reconnaître le texte", "Alt+Maj+L"),
   s("undo", "Édition", "Annuler", "Ctrl+Z"),
   s("redo", "Édition", "Rétablir", "Ctrl+Y"),
   s("copy", "Édition", "Copier", "Ctrl+C"),

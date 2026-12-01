@@ -347,6 +347,12 @@ describe("actions du tableau (C10a)", () => {
   });
 });
 
+describe("barre : Reconnaître le texte (OI77, D11)", () => {
+  it("ACTION_TABLE : recognize-text « Reconnaître le texte »", () => {
+    expect(ACTION_TABLE["recognize-text"]?.label).toBe("Reconnaître le texte");
+  });
+});
+
 describe("barre : Exporter en PDF (C12, PF19)", () => {
   it("ACTION_TABLE : export-pdf « Exporter en PDF… »", () => {
     expect(ACTION_TABLE["export-pdf"]?.label).toBe("Exporter en PDF…");
