@@ -18,6 +18,13 @@ const reponses = (b: Banc) => b.qa(".rb-quiz-reponse");
 const bonne = (b: Banc) => reponses(b).find((r) => r.textContent?.includes("Bonne"))!;
 const mauvaise = (b: Banc) => reponses(b).find((r) => r.textContent?.includes("Mauvaise"))!;
 const bouton = (b: Banc, act: string) => b.q(`[data-act="${act}"]`) as HTMLButtonElement;
+// Marque juste ou faux : SVG Lucide (check, x) trait 1,5, sans glyphe ✓ ✗ (jugement impeccable, constat 4).
+const LUCIDE = { check: ["M20 6 9 17l-5-5"], x: ["M18 6 6 18", "m6 6 12 12"] };
+const marque = (cible: Element, nom: keyof typeof LUCIDE): boolean => {
+  const s = cible.querySelector(".rb-act-marque");
+  return s?.namespaceURI === "http://www.w3.org/2000/svg" && s.getAttribute("stroke-width") === "1.5" && (s.textContent ?? "") === "" &&
+    JSON.stringify([...s.querySelectorAll("path")].map((p) => p.getAttribute("d"))) === JSON.stringify(LUCIDE[nom]);
+};
 
 describe("moteur : cadre", () => {
   it("titre, consigne, plateau et barre de boutons", () => {
@@ -57,7 +64,7 @@ describe("moteur : réponses", () => {
     const r = bonne(b);
     b.toucher(r);
     expect(r.classList.contains("rb-act-juste")).toBe(true);
-    expect(r.querySelector(".rb-act-marque")?.textContent).toBe("✓");
+    expect(marque(r, "check")).toBe(true);
     expect(b.texte(".rb-act-retour")).toBe("Juste");
     expect(b.q(".rb-act-retour")?.getAttribute("aria-live")).toBe("polite");
     b.toucher(mauvaise(b));
@@ -68,7 +75,7 @@ describe("moteur : réponses", () => {
     const m = mauvaise(b);
     b.toucher(m);
     expect(m.classList.contains("rb-act-faux")).toBe(true);
-    expect(m.querySelector(".rb-act-marque")?.textContent).toBe("✗");
+    expect(marque(m, "x")).toBe(true);
     expect(bonne(b).classList.contains("rb-act-solution")).toBe(true);
     expect(b.texte(".rb-act-retour")).toBe("Faux");
   });
@@ -354,5 +361,33 @@ describe("moteur : aides communes jeu.texte et jeu.image", () => {
       expect(s, f).not.toMatch(/\[\.\.\.\w+\]\.slice/);
       expect(s, f).not.toMatch(/el\(\s*["']img["']/);
     }
+  });
+});
+
+describe("moteur : rendu (T20, jugement impeccable)", () => {
+  const CSS = lireJeu("moteur/1/moteur.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const regles = [...CSS.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: (m[1] ?? "").split(",").map((t) => t.trim()), decl: m[2] ?? "" }));
+  const decl = (sel: string): string => regles.filter((r) => r.sel.includes(sel)).map((r) => r.decl).join(";");
+  it("aucun voile de toucher sur les boutons du jeu : une réponse fausse reste #FBEDEB (constat 3)", () => {
+    expect(decl("button")).toMatch(/-webkit-tap-highlight-color:\s*transparent/);
+  });
+  it("Vrai ou faux : l'icône du type se retire aussi sur la bonne réponse montrée (constat 5)", () => {
+    expect(decl(".rb-vf-bouton.rb-act-solution .rb-vf-icone")).toMatch(/display:\s*none/);
+  });
+  it("retour et score juste sous les réponses : le plateau ne s'étire pas, la barre reste en bas (constat 6)", () => {
+    expect(decl(".rb-act-plateau")).toMatch(/flex:\s*0 1 auto/);
+    expect(decl(".rb-act-barre")).toMatch(/margin-top:\s*auto/);
+  });
+  it("plein écran : le bouton du jeu se cache, la sortie est celle du tableau, seule (constat 9)", () => {
+    const b = jeu();
+    b.toucher(bouton(b, "plein-ecran"));
+    expect(bouton(b, "plein-ecran").hidden).toBe(true);
+    expect(b.qa("button").filter((x) => !x.hidden && x.textContent?.includes("Quitter le plein écran"))).toHaveLength(0);
+    b.duParent({ rb: 1, type: "plein-ecran", oui: false });
+    expect(bouton(b, "plein-ecran").hidden).toBe(false);
+  });
+  it("Cartes : compteur aligné comme le reste, « À revoir » neutre (constat 10)", () => {
+    expect(decl(".rb-cartes-compteur")).not.toMatch(/text-align:\s*center/);
+    expect(decl('.rb-cartes-bouton[data-cartes="revoir"]')).not.toMatch(/#6044EB/i);
   });
 });

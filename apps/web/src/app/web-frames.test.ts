@@ -1236,3 +1236,14 @@ describe("calque des cadres : plein écran au-dessus des barres (OI82, T16a)", (
     expect(r.stage.hasAttribute("data-act-full")).toBe(false);
   });
 });
+
+describe("barre de l'activité sous le cadre (T20, constat 7)", () => {
+  // La barre d'outils de sélection (OI61) se pose au-dessus de la sélection : la barre de l'activité passe dessous.
+  it("activité loin du haut d'écran : barre sous la boîte, jamais au-dessus", () => {
+    const r = rig([act("a1")]);
+    r.state.camera = { zoom: 1, tx: 0, ty: 300 };
+    r.frames.sync();
+    expect(band(r, "a1").style.transform).not.toContain("translateY(-100%)");
+    expect(band(r, "a1").style.transform).toMatch(/^translate\(0px, 8\d\dpx\)$/);
+  });
+});
