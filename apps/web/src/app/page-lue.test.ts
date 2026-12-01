@@ -86,16 +86,27 @@ describe("lancerLecture (OI77, D11 : image seule, sinon la page)", () => {
   it("une image sélectionnée seule : lue seule, la page n'est pas préparée", async () => {
     const r = reco();
     const page = vi.fn(() => base());
-    await lancerLecture(r, "i1", page);
+    await lancerLecture(r, "i1", () => "a", page);
     expect(r.reconnaitreImage).toHaveBeenCalledWith("i1");
     expect(r.reconnaitreSources).not.toHaveBeenCalled();
     expect(page).not.toHaveBeenCalled();
   });
   it("rien (ou autre chose qu'une image seule) : la page entière, préparée sous l'avancement", async () => {
     const r = reco();
-    await lancerLecture(r, null, () => base({ backdrop: pdf() }));
+    await lancerLecture(r, null, () => "a", () => base({ backdrop: pdf() }));
     expect(r.reconnaitreImage).not.toHaveBeenCalled();
     const prepare = (r.reconnaitreSources.mock.calls[0] as unknown as [() => Promise<SourceLue[]>])[0];
     expect(await prepare()).toHaveLength(1);
+  });
+  it("l'onglet actif change avant le chargement : la page lue est celle de l'onglet de départ", async () => {
+    const r = reco();
+    let actif = "a";
+    const page = vi.fn((_onglet: string) => base());
+    await lancerLecture(r, null, () => actif, page);
+    actif = "b"; // avant que la lecture ne prépare ses sources
+    const prepare = (r.reconnaitreSources.mock.calls[0] as unknown as [() => Promise<SourceLue[]>])[0];
+    await prepare();
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(page).toHaveBeenCalledWith("a");
   });
 });

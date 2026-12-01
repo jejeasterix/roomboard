@@ -726,8 +726,7 @@ export function App(props: AppProps): JSX.Element {
     return chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
   };
   /** OI77 (D8) : ce qu'il faut pour lire la page montrée de l'onglet actif (son fond, puis ses images). */
-  const pageALire = (): DepsPageLue => {
-    const tab = ws.active();
+  const pageALire = (tab: TabSession): DepsPageLue => {
     const page = tab.board.engine.state().page;
     return {
       page,
@@ -742,7 +741,7 @@ export function App(props: AppProps): JSX.Element {
     };
   };
   /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
-  const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, pageALire);
+  const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, () => ws.active(), pageALire);
   // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
   const reco = createReconnaissance({
     lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),

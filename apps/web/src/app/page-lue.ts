@@ -75,7 +75,13 @@ export async function sourcesDePage(d: DepsPageLue): Promise<SourceLue[]> {
 }
 
 /** « Reconnaître le texte » du bouton et du raccourci : l'image sélectionnée seule, sinon la page montrée (D8, D11). */
-export function lancerLecture(reco: Pick<Reconnaissance, "reconnaitreImage" | "reconnaitreSources">, imageSelectionnee: string | null, page: () => DepsPageLue): Promise<void> {
+export function lancerLecture<T>(
+  reco: Pick<Reconnaissance, "reconnaitreImage" | "reconnaitreSources">,
+  imageSelectionnee: string | null,
+  onglet: () => T,
+  page: (onglet: T) => DepsPageLue,
+): Promise<void> {
   if (imageSelectionnee !== null) return reco.reconnaitreImage(imageSelectionnee);
-  return reco.reconnaitreSources(() => sourcesDePage(page()));
+  const depart = onglet(); // pris au lancement : la page lue reste celle de l'onglet de départ
+  return reco.reconnaitreSources(() => sourcesDePage(page(depart)));
 }
