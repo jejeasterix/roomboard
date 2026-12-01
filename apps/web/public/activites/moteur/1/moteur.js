@@ -17,6 +17,15 @@
     if (texte !== undefined) e.textContent = texte;
     return e;
   };
+  // Seule une image `data:image/` entre dans le jeu (aucun réseau) ; tout autre texte ne donne aucune image.
+  const image = (v, cls) => {
+    if (typeof v !== "string" || !v.startsWith("data:image/")) return null;
+    const im = el("img", cls);
+    im.setAttribute("src", v);
+    im.setAttribute("alt", "");
+    im.setAttribute("draggable", "false");
+    return im;
+  };
   const ICONES = {
     verifier: ["M20 6 9 17l-5-5"],
     suivant: ["M5 12h14", "m12 5 7 7-7 7"],
@@ -128,12 +137,31 @@
     let melange = true;
     let deux = false;
     let revus = new Set();
+    // Éléments déjà comptés : un élément du paquet de départ donne un point au plus, quel que soit le chemin (réponse,
+    // rangement, retour par Précédent ou balayage) ; le score ne dépasse donc jamais le total.
+    let comptes = new Set();
 
-    const cibles = () => [...zone.querySelectorAll("button, [tabindex='0']")].filter((b) => b.getAttribute("aria-disabled") !== "true");
+    const cibles = () => [...zone.querySelectorAll("button, [tabindex='0']")].filter((b) => b.getAttribute("aria-disabled") !== "true" && !b.closest("[hidden]"));
     const dernier = () => i + 1 >= elements.length;
+
+    // Compte un point pour l'élément courant s'il n'est pas déjà compté ; vrai si le point est donné.
+    const compter = () => {
+      const e = elements[i];
+      if (comptes.has(e)) return false;
+      comptes.add(e);
+      points += 1;
+      return true;
+    };
+    const decompter = (e) => {
+      comptes.delete(e);
+      points -= 1;
+    };
 
     const jeu = {
       el,
+      // Aides communes des plateaux : texte coupé à n caractères, image `data:image/` seulement (sinon null).
+      texte: txt,
+      image,
       bouton: (cls, texte, act) => bouton(cls, texte, act),
       melanger(a) {
         for (let k = a.length - 1; k > 0; k--) {
@@ -170,12 +198,12 @@
           afficher();
         }
       },
-      // Ranger la carte courante sans retour juste ou faux (cartes) : `ok` compte un point la première fois qu'elle est
-      // sue ; `remettre` la glisse en fin de paquet (le score se compte sur le paquet de départ).
+      // Ranger la carte courante sans retour juste ou faux (cartes) : `ok` compte un point si elle est sue du premier
+      // coup et pas encore comptée ; `remettre` la glisse en fin de paquet (le score se compte sur le paquet de départ).
       passer(ok, remettre) {
         if (fini || repondu || elements.length === 0) return;
         const e = elements[i];
-        if (ok && !revus.has(e)) points += 1;
+        if (ok && !revus.has(e)) compter();
         if (!ok) revus.add(e);
         if (remettre) elements.push(e);
         if (dernier()) fin();
@@ -229,6 +257,7 @@
     function commencer() {
       elements = base.slice();
       revus = new Set();
+      comptes = new Set();
       if (melange) jeu.melanger(elements);
       i = 0;
       points = 0;
@@ -248,7 +277,7 @@
       majSon();
       let liste = [];
       try {
-        liste = def.elements(r);
+        liste = def.elements(r, jeu);
       } catch (err) {
         liste = [];
       }
@@ -260,7 +289,8 @@
       if (repondu || fini) return;
       repondu = true;
       choix = null;
-      if (ok) points += 1;
+      const e = elements[i];
+      const compte = ok && compter();
       const marque = el("span", "rb-act-marque", ok ? "✓" : "✗");
       marque.setAttribute("aria-hidden", "true");
       const verrous = [];
@@ -285,7 +315,7 @@
       coups.push(() => {
         repondu = false;
         if (typeof suite === "function") suite();
-        if (ok) points -= 1;
+        if (compte) decompter(e);
         if (cible) cible.classList.remove("rb-act-juste", "rb-act-faux");
         marque.remove();
         if (ajout && !montreSolution) bonne.classList.remove("rb-act-solution");
@@ -474,9 +504,14 @@
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const pas = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[k];
+      // Focus sur un bouton du jeu : Espace, Entrée et les flèches suivent la règle commune, jamais une touche du plateau.
+      const a0 = document.activeElement;
+      const surBouton = !!(a0 && a0.closest && racine.contains(a0) && a0.closest("button"));
+      const commune = surBouton && (pas !== undefined || k === "Enter" || k === " ");
       const t = def.touches && typeof def.touches === "object" ? def.touches : null;
       const h = t && (Object.hasOwn(t, k) ? t[k] : Object.hasOwn(t, k.toLowerCase()) ? t[k.toLowerCase()] : null);
-      if (typeof h === "function" && !attente) {
+      if (typeof h === "function" && !attente && !commune) {
         e.preventDefault();
         h(jeu, e);
         return;
@@ -486,7 +521,6 @@
         recommencer();
         return;
       }
-      const pas = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[k];
       if (pas !== undefined) {
         const cs = cibles();
         if (cs.length === 0) return;
