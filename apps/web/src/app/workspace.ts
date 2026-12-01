@@ -29,6 +29,9 @@ import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile,
 import { baseName } from "../platform/host-tauri";
 import { screenToWorld } from "../engine/camera";
 import { drawWebCard } from "../web/web-card";
+import { activityBox, placeActivity as placeActivityCarrier, replaceActivity, type ActivityPlaceDeps } from "../activities/activity-place";
+import { drawActivityCard } from "../activities/activity-card";
+import type { Activity } from "../activities/activity-file";
 import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
 import { sharedSecret } from "../web/web-mark";
 import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
@@ -235,6 +238,17 @@ export interface Workspace {
   codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
   /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
   onBlockEdit(cb: (id: string) => void): () => void;
+  /** OI82 : pose une activité (au centre de la vue, ou centrée au point du tableau `at`) sans la sélectionner ; faux si refusée. */
+  placeActivity(a: Activity, at: Point | null): Promise<boolean>;
+  /** OI82 : remplace l'activité `id` par `a`, même place, même rang (une étape d'annulation). */
+  saveActivity(id: string, a: Activity): Promise<boolean>;
+  /** OI82 : l'activité connue de l'image `id` ; null pour une inconnue, une illisible ou toute autre image. */
+  activityOf(id: string): Activity | null;
+  /** OI82 : écouteurs de « Modifier l'activité » et du double toucher du titre d'une activité. */
+  onActivityEdit(cb: (id: string) => void): () => void;
+  requestActivityEdit(id: string): void;
+  /** OI82 (réalisé par T14) : copie une activité en bloc de code ; absent, « Voir et modifier le code » n'existe pas. */
+  copyActivityAsCode?(a: Activity, from: string | null): Promise<boolean>;
   /** OI69 (T8) : prévient les écouteurs de `onBlockEdit` (branché sur `SessionShared.onWebEdit`). */
   requestBlockEdit(id: string): void;
   /** C3 : une sélection existe dans l'onglet actif (écouteurs `copy` et `cut`). */
@@ -381,6 +395,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   const CODE_W = 640;
   const CODE_H = 400;
   const blockEditors = new Set<(id: string) => void>();
+  const activityEditors = new Set<(id: string) => void>();
+  /** OI82 : mêmes dépendances que le web, avec la carte de l'activité. */
+  const activityDeps = (t: TabSession): ActivityPlaceDeps => ({ ...webDeps(t), card: drawActivityCard });
+  const indexEntryOf = (t: TabSession | undefined, id: string) => {
+    const el = t?.board.doc.element(id);
+    return el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) ?? null : null;
+  };
   /** OI69 : texte → page posée au centre de la vue ; "vide" : ni adresse ni code ; sinon le refus à dire. */
   const placeWebText = async (text: string): Promise<"posé" | "vide" | string> => {
     const t = tabs.active()?.session;
@@ -992,11 +1013,37 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const next = await replaceWeb(webDeps(t), id, b, trust);
       return next !== null;
     },
-    codeBlockOf(id) {
+    async placeActivity(a, at) {
       const t = tabs.active()?.session;
-      const el = t?.board.doc.element(id);
-      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
-      return entry?.content.type === "code" ? { block: entry.content, trusted: entry.trusted } : null;
+      if (t === undefined) return false;
+      const cam = t.board.engine.camera();
+      const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
+      const k = cam.zoom > 0 ? cam.zoom : 1;
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth / k, h: t.board.stage.clientHeight / k });
+      const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
+      return id !== null;
+    },
+    async saveActivity(id, a) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      return (await replaceActivity(activityDeps(t), id, a)) !== null;
+    },
+    activityOf(id) {
+      const act = indexEntryOf(tabs.active()?.session, id)?.activity;
+      return act?.etat === "connue" ? act.data : null;
+    },
+    onActivityEdit(cb) {
+      activityEditors.add(cb);
+      return () => {
+        activityEditors.delete(cb);
+      };
+    },
+    requestActivityEdit(id) {
+      for (const cb of [...activityEditors]) cb(id);
+    },
+    codeBlockOf(id) {
+      const entry = indexEntryOf(tabs.active()?.session, id);
+      return entry?.content.type === "code" && entry.activity === undefined ? { block: entry.content, trusted: entry.trusted } : null;
     },
     onBlockEdit(cb) {
       blockEditors.add(cb);
@@ -1005,6 +1052,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       };
     },
     requestBlockEdit(id) {
+      if (ws.activityOf(id) !== null) return ws.requestActivityEdit(id);
       for (const cb of [...blockEditors]) cb(id);
     },
     openWebPage() {
@@ -1143,6 +1191,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "edit-block": () => {
           const sel = engine.state().selectionWeb;
           if (sel?.type === "code") ws.requestBlockEdit(sel.id);
+        },
+        "edit-activity": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "activite") ws.requestActivityEdit(sel.id);
         },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),

@@ -53,6 +53,14 @@ vi.mock("../web/web-place", async (importOriginal) => {
 });
 import { placeWeb } from "../web/web-place";
 
+// Passe-plat : `placeActivity` et `replaceActivity` observés (OI82 : une activité posée n'est pas sélectionnée).
+vi.mock("../activities/activity-place", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../activities/activity-place")>();
+  return { ...m, placeActivity: vi.fn(m.placeActivity), replaceActivity: vi.fn(m.replaceActivity) };
+});
+import { placeActivity, replaceActivity } from "../activities/activity-place";
+import type { Activity } from "../activities/activity-file";
+
 // Passe-plat : l'importeur reste le vrai ; seul l'appel est observé (C14 : `linkMedia` transmis).
 vi.mock("../platform/import", async (importOriginal) => {
   const m = await importOriginal<typeof import("../platform/import")>();
@@ -1130,6 +1138,86 @@ describe("espace de travail — C3", () => {
     expect(await ws.placeCodeBlock({ v: 1, type: "code", title: "t", html: "<p>a</p>", css: "", js: "" } as never)).toBe(true);
     expect(await ws.addWebPage("https://exemple.org/page")).toBeNull();
     expect(select).not.toHaveBeenCalled();
+  });
+  const QUIZ_A: Activity = { v: 1, type: "activite", modele: "quiz", version: 1, settings: [] };
+  /** Pose une image dans le document de l'onglet actif et lui donne `entry` pour entrée d'index web. */
+  function withWebEntry(ws: Workspace, entry: unknown): string {
+    const board = ws.active().board;
+    const page = board.doc.pageIds()[0]!;
+    board.doc.apply({ type: "AddImage", page, asset: { id: ID, name: "activite.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
+    (board as unknown as { webIndex: unknown }).webIndex = { peek: () => entry };
+    return board.doc.elementIds(page).at(-1)!;
+  }
+  const activityEntry = (a: Activity) => ({
+    content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] },
+    trusted: true,
+    activity: { etat: "connue", modele: a.modele, version: a.version, titre: "t", data: a, code: true },
+  });
+  it("OI82 : placeActivity pose sans sélectionner, au centre de la vue ou au point donné", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(placeActivity).mockClear();
+    vi.mocked(placeActivity).mockResolvedValueOnce("a1").mockResolvedValueOnce("a2");
+    const select = vi.spyOn(ws.active().board.engine, "select");
+    expect(await ws.placeActivity(QUIZ_A, null)).toBe(true);
+    expect(await ws.placeActivity(QUIZ_A, { x: 500, y: 300 })).toBe(true);
+    expect(select).not.toHaveBeenCalled();
+    const [first, second] = vi.mocked(placeActivity).mock.calls;
+    expect(first![3]).toEqual([1, 0, 0, 1, -480, -300]);
+    expect(second![3]).toEqual([1, 0, 0, 1, 20, 0]);
+    expect(first![2]).toBe(QUIZ_A);
+  });
+  it("OI82 : placeActivity refusée par la pose : faux", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(placeActivity).mockResolvedValueOnce(null);
+    expect(await ws.placeActivity(QUIZ_A, null)).toBe(false);
+  });
+  it("OI82 : saveActivity remplace à la même place", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(replaceActivity).mockClear();
+    vi.mocked(replaceActivity).mockResolvedValueOnce("a3");
+    expect(await ws.saveActivity("a1", QUIZ_A)).toBe(true);
+    expect(vi.mocked(replaceActivity).mock.calls[0]!.slice(1)).toEqual(["a1", QUIZ_A]);
+    vi.mocked(replaceActivity).mockResolvedValueOnce(null);
+    expect(await ws.saveActivity("a1", QUIZ_A)).toBe(false);
+  });
+  it("OI82 : activityOf lit l'activité connue ; codeBlockOf la refuse ; une image ordinaire : null", async () => {
+    const ws = await setupWorkspace();
+    const id = withWebEntry(ws, activityEntry(QUIZ_A));
+    expect(ws.activityOf(id)).toEqual(QUIZ_A);
+    expect(ws.codeBlockOf(id)).toBeNull();
+    expect(ws.activityOf("absent")).toBeNull();
+    const inconnue = withWebEntry(ws, { content: activityEntry(QUIZ_A).content, trusted: false, activity: { etat: "inconnue", modele: "x", version: 9 } });
+    expect(ws.activityOf(inconnue)).toBeNull();
+    const code = withWebEntry(ws, { content: activityEntry(QUIZ_A).content, trusted: true });
+    expect(ws.activityOf(code)).toBeNull();
+    expect(ws.codeBlockOf(code)).not.toBeNull();
+  });
+  it("OI82 : double toucher du titre d'une activité → onActivityEdit, pas onBlockEdit ; un bloc : l'inverse", async () => {
+    const ws = await setupWorkspace();
+    const onActivity = vi.fn();
+    const onBlock = vi.fn();
+    const off = ws.onActivityEdit(onActivity);
+    ws.onBlockEdit(onBlock);
+    const id = withWebEntry(ws, activityEntry(QUIZ_A));
+    ws.requestBlockEdit(id);
+    expect(onActivity).toHaveBeenCalledWith(id);
+    expect(onBlock).not.toHaveBeenCalled();
+    const code = withWebEntry(ws, { content: activityEntry(QUIZ_A).content, trusted: true });
+    ws.requestBlockEdit(code);
+    expect(onBlock).toHaveBeenCalledWith(code);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+    off();
+    ws.requestActivityEdit(id);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+  });
+  it("OI82 : « Modifier l'activité » (selection edit-activity) prévient les écouteurs d'activité", async () => {
+    const ws = await setupWorkspace();
+    const onActivity = vi.fn();
+    ws.onActivityEdit(onActivity);
+    const board = ws.active().board as unknown as { engine: { state: () => unknown } };
+    board.engine.state = () => ({ selection: ["w"], selectionWeb: { id: "w", type: "activite", trusted: true } });
+    ws.selection("edit-activity");
+    expect(onActivity).toHaveBeenCalledWith("w");
   });
   it("selection(a) : grouper et dégrouper relayés au moteur", async () => {
     const ws = await setupWorkspace();
