@@ -51,6 +51,11 @@ const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, k) => [a[0] + (
 async function touch(page, cdp, path) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [P(path[0], 0)] });
   for (let k = 1; k < path.length; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [P(path[k], 0)] });
+  // Le doigt s'arrête avant de se lever, comme un vrai trait. Relevé (trace Chromium, S1 bureau) : lâché en pleine course
+  // (~2 000 px/s), le contact lance une inertie (`GestureFlingStart`, que `touch-action: none` ne retient pas en amont du
+  // filtre) ; le toucher suivant l'arrête (`GestureFlingCancel`) et Chromium n'en fait pas un clic : « Sélection » touchée
+  // 430 ms après le trait restait sans effet. Immobile 150 ms, le contact finit en `GestureScrollEnd`, sans inertie.
+  await page.waitForTimeout(150);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(400);
   await frames(page);
