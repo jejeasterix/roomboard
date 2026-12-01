@@ -5753,6 +5753,30 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
     return { ...s, page, a, m, c };
   }
 
+  it("OH49 replaceElement : la case et les lignes attachées passent au nouvel id, dans la même étape", () => {
+    const s = setup();
+    const page = s.engine.state().page;
+    const table = s.doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 700, rowHeight: 700, color: "#000000", size: 36 }).ids[0] ?? "";
+    const tv = s.doc.element(table);
+    if (tv?.kind !== "table") throw new Error("tableau absent");
+    const m = s.doc.apply(addModel(page, "a")).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [m], matrix: M, cell: [table, tv.table.rows[0]!.id, tv.table.cols[0]!.id], sizes: [] });
+    const line = s.doc.apply({ type: "AddShape", page, shape: "arrow", x0: 900, y0: 900, x1: 290, y1: 300, style: PEN, fill: null, end: { id: m, fx: 0.5, fy: 0.5 } }).ids[0] ?? "";
+    const endOf = () => {
+      const v = s.doc.element(line);
+      return v?.kind === "shape" ? v.shape.end : undefined;
+    };
+    const cell = s.doc.element(m)?.cell;
+    expect(cell).toBeDefined();
+    expect(endOf()?.id).toBe(m);
+    const next = s.engine.replaceElement(m, addModel(page, "b")) ?? "";
+    expect(s.doc.element(next)?.cell).toEqual(cell);
+    expect(endOf()).toEqual({ id: next, fx: 0.5, fy: 0.5 });
+    s.engine.undo();
+    expect(s.doc.element(m)?.cell).toEqual(cell);
+    expect(endOf()?.id).toBe(m);
+  });
+
   it("OH49 replaceElement : même rang (milieu de trois), même matrice, même vue ; un annuler rend l'ancien id", () => {
     const { engine, doc, page, a, m, c } = three();
     const next = engine.replaceElement(m, addModel(page, "b"));
@@ -5834,19 +5858,26 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     w: over.w ?? 480, h: over.w ?? 480, yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: [1, 0, 0, 1, 50, 60] as Matrix6,
   });
   /** Un relief de la page ; `solid` : la session le dit solide (`of` non nul). `view` écrit la vue dans le document. */
-  function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number }> = {}) {
+  function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number }> = {}, lazy = false) {
     const doc = fakeCore.blank();
     const frames = new Frames();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
     const orbits: Array<{ id: string; first: readonly InputSample[] }> = [];
     const views: Array<{ id: string; v: ModelCamera }> = [];
+    const queued: Array<{ id: string; v: ModelCamera }> = [];
+    /** Écrit les `n` premières vues en attente (toutes par défaut). */
+    const flush = (n = queued.length): void => {
+      for (const q of queued.splice(0, n)) doc.apply({ type: "SetModel3dView", id: q.id, yaw: q.v.yaw, pitch: q.v.pitch, snapshot: null });
+    };
     let m = "";
     const solids: SolidHooks = {
       of: (id) => (solid && id === m ? SPEC : null),
       pose: () => {},
       view: (id, v) => {
         views.push({ id, v });
-        doc.apply({ type: "SetModel3dView", id, yaw: v.yaw, pitch: v.pitch, snapshot: null });
+        // `lazy` : comme la session, la vue est écrite plus tard (après le rendu de l'instantané), par `flush`.
+        if (lazy) queued.push({ id, v });
+        else doc.apply({ type: "SetModel3dView", id, yaw: v.yaw, pitch: v.pitch, snapshot: null });
       },
       orbit: (id, first) => {
         orbits.push({ id, first: [...first] });
@@ -5876,7 +5907,7 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
       const e = doc.element(m);
       return e !== null && e.kind === "model3d" ? [e.model3d.yaw, e.model3d.pitch] : [NaN, NaN];
     };
-    return { doc, engine, page, m: () => m, orbits, views, at, mid, pick, box, yawPitch };
+    return { doc, engine, page, m: () => m, orbits, views, at, mid, pick, box, yawPitch, flush };
   }
   const right = (s: InputSample, dx: number): InputSample => ({ ...s, x: s.x + dx });
 
@@ -6058,6 +6089,49 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     s.engine.key(key("ArrowRight", { shiftKey: true }));
     expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 5, 6);
     expect(s.views).toHaveLength(1);
+  });
+
+  it("OH49 → → → rapides, vue écrite plus tard (session) : chaque appui part de la dernière vue demandée", () => {
+    const s = solo(true, {}, true);
+    s.pick();
+    s.engine.key(key("ArrowRight"));
+    s.engine.key(key("ArrowRight"));
+    s.engine.key(key("ArrowRight"));
+    expect(s.views.map((w) => w.v.yaw)).toEqual([0.5 + 15 * DEG, 0.5 + 30 * DEG, 0.5 + 45 * DEG].map((y) => expect.closeTo(y, 6)));
+    // La première écrite, les deux autres pas encore : l'appui suivant part toujours de la dernière demandée.
+    s.flush(1);
+    s.engine.key(key("ArrowRight"));
+    expect(s.views.at(-1)?.v.yaw).toBeCloseTo(0.5 + 60 * DEG, 6);
+    s.flush();
+    expect(s.yawPitch()[0]).toBeCloseTo(0.5 + 60 * DEG, 6);
+    s.engine.key(key("ArrowUp"));
+    expect(s.views.at(-1)?.v).toEqual({ yaw: expect.closeTo(0.5 + 60 * DEG, 6), pitch: expect.closeTo(0.3 - 15 * DEG, 6) });
+  });
+
+  it("OH49 0 d'un clavier AZERTY (Maj+à, `Digit0`) ou du pavé numérique : revenir de face, sans la Gomme", () => {
+    for (const k of [key("0", { shiftKey: true, code: "Digit0" }), key("à", { code: "Digit0" }), key("0", { code: "Numpad0" })]) {
+      const s = solo();
+      s.pick();
+      expect(s.engine.key(k)).toBe(true);
+      expect(s.views.at(-1)?.v).toEqual({ yaw: 0, pitch: 0 });
+      expect(s.engine.state().tool).toBe("select");
+    }
+    const s = solo(false);
+    s.pick();
+    s.engine.key(key("à", { code: "Digit0" }));
+    expect(s.views).toHaveLength(0);
+  });
+
+  it("OH49 un toucher après un glisser relâché avant l'orbite ne la fait pas ouvrir", () => {
+    const s = solo();
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    s.engine.sink.close(1, "end");
+    s.engine.sink.begin(2, "select", [c]);
+    s.engine.sink.close(2, "end");
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {} })).toBeNull();
+    expect(s.engine.gesturesToTools()).toBe(true);
   });
 
   it("OH49 sans solide choisi seul : 0 choisit la Gomme, → déplace de 1, aucune vue écrite", () => {

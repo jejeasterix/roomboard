@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { glbJsonText } from "../../platform/model3d-import";
-import { countLine, defaultSolid, readSolid, SOLID_KINDS, SOLID_LABELS, solidGlb, solidMesh, solidOutline, solidSilhouette, type SolidKind, type SolidSpec } from "./solids";
+import { countLine, defaultSolid, readSolid, readSolidBlob, SOLID_KINDS, SOLID_LABELS, solidGlb, solidMesh, solidOutline, solidSilhouette, type SolidKind, type SolidSpec } from "./solids";
 import { glb } from "./glb";
 
 const POLY: readonly SolidKind[] = ["cube", "cuboid", "prism", "pyramid"];
@@ -106,5 +106,41 @@ describe("OH49 — module pur des solides", () => {
       }
     }
     expect(solidOutline("cube").dashed.length).toBeGreaterThan(0);
+  });
+});
+
+describe("OH49 readSolidBlob : en-tête et bloc JSON seulement", () => {
+  /** Blob dont chaque lecture (`arrayBuffer` d'une tranche ou du tout) est relevée par sa taille. */
+  function watched(bytes: Uint8Array) {
+    const reads: number[] = [];
+    const watch = (b: Blob): Blob => {
+      const slice = b.slice.bind(b);
+      const read = b.arrayBuffer.bind(b);
+      Object.assign(b, {
+        slice: (start?: number, end?: number, type?: string) => watch(slice(start, end, type)),
+        arrayBuffer: () => {
+          reads.push(b.size);
+          return read();
+        },
+      });
+      return b;
+    };
+    return { blob: watch(new Blob([bytes as Uint8Array<ArrayBuffer>])), reads };
+  }
+
+  it("OH49 un solide : ses réglages, sans lire le fichier entier (20 octets puis le bloc JSON)", async () => {
+    const bytes = solidGlb(defaultSolid("cone"));
+    const json = glbJsonText(bytes) ?? "";
+    const { blob, reads } = watched(bytes);
+    expect((await readSolidBlob(blob))?.kind).toBe("cone");
+    expect(reads.every((n) => n < bytes.length)).toBe(true);
+    expect(reads.reduce((a, n) => a + n, 0)).toBeLessThanOrEqual(20 + new TextEncoder().encode(json).length + 3);
+  });
+
+  it("OH49 pas un GLB, GLB tronqué, GLB sans réglages : null", async () => {
+    expect(await readSolidBlob(new Blob(["bonjour, pas un fichier glb du tout"]))).toBeNull();
+    const bytes = solidGlb(defaultSolid("cube"));
+    expect(await readSolidBlob(new Blob([bytes.subarray(0, 30) as Uint8Array<ArrayBuffer>]))).toBeNull();
+    expect(await readSolidBlob(new Blob([glb({ asset: { version: "2.0" } }, new Uint8Array(0)) as Uint8Array<ArrayBuffer>]))).toBeNull();
   });
 });

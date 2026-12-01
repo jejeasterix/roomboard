@@ -1583,6 +1583,52 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(s.doc.elementIds(page)).toEqual([a, old, c]);
   });
 
+  it("OH49 → → → rapides : la session écrit la dernière vue demandée (+45°), rendus fusionnés, aucune étape en double", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader() });
+    const id = (await s.poseSolid("cube", [300, 200]))!;
+    const yaw = (): number => {
+      const e = s.doc.element(id);
+      return e?.kind === "model3d" ? e.model3d.yaw : NaN;
+    };
+    const y0 = yaw();
+    const arrow = { key: "ArrowRight", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null };
+    s.engine.key(arrow);
+    s.engine.key(arrow);
+    s.engine.key(arrow);
+    const want = y0 + (45 * Math.PI) / 180;
+    await vi.waitFor(() => expect(yaw()).toBeCloseTo(want, 6));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(yaw()).toBeCloseTo(want, 6);
+    // Chaque annuler change la vue (pas d'étape en double) et l'on revient au départ en trois au plus.
+    const seen = [yaw()];
+    for (let i = 0; i < 3 && Math.abs(yaw() - y0) > 1e-9; i++) {
+      s.engine.undo();
+      expect(yaw()).not.toBe(seen.at(-1));
+      seen.push(yaw());
+    }
+    expect(yaw()).toBeCloseTo(y0, 9);
+  });
+
+  it("OH49 solidOf lit l'en-tête et le bloc JSON du fichier, jamais le fichier entier", async () => {
+    const assets = createAssetStore();
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const blob = new Blob([solidGlb(defaultSolid("cube")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+    const asset = { id: await assets.put(blob), name: "Cube.glb", mime: blob.type, size: blob.size };
+    const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    const sizes: number[] = [];
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+      sizes.push(this.size);
+      return read.call(this);
+    });
+    const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
+    s.solidOf(id);
+    await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cube"));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.filter((n) => n >= blob.size)).toEqual([]);
+  });
+
   it("OH49 sans WebGL : poseSolid ne pose rien et dit SOLID_NO_WEBGL", async () => {
     const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader(false) });
     expect(await s.poseSolid("cube", [0, 0])).toBeNull();
