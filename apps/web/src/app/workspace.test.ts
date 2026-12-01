@@ -61,6 +61,13 @@ vi.mock("../activities/activity-place", async (importOriginal) => {
 import { placeActivity, replaceActivity } from "../activities/activity-place";
 import type { Activity } from "../activities/activity-file";
 
+// Passe-plat : le chargeur du code des types d'activité est remplacé par un faux (copie en bloc de code, OI82).
+vi.mock("../activities/model-code", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../activities/model-code")>();
+  return { ...m, sharedModelCode: vi.fn(m.sharedModelCode) };
+});
+import { missingModelFile, sharedModelCode } from "../activities/model-code";
+
 // Passe-plat : l'importeur reste le vrai ; seul l'appel est observé (C14 : `linkMedia` transmis).
 vi.mock("../platform/import", async (importOriginal) => {
   const m = await importOriginal<typeof import("../platform/import")>();
@@ -1165,6 +1172,51 @@ describe("espace de travail — C3", () => {
     expect(first![3]).toEqual([1, 0, 0, 1, -480, -300]);
     expect(second![3]).toEqual([1, 0, 0, 1, 20, 0]);
     expect(first![2]).toBe(QUIZ_A);
+  });
+  it("OI82 : copie en bloc de code, original intact", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(sharedModelCode).mockReturnValue(async () => ({ css: "c{}", js: "moteur();" }));
+    vi.mocked(placeWeb).mockClear();
+    vi.mocked(replaceActivity).mockClear();
+    vi.mocked(placeActivity).mockClear();
+    vi.mocked(placeWeb).mockResolvedValueOnce("w7");
+    const a: Activity = { ...QUIZ_A, settings: [{ name: "titre", kind: "texte", value: "Mon quiz" }] };
+    const from = withWebEntry(ws, activityEntry(a));
+    expect(await ws.copyActivityAsCode?.(a, from)).toBe(true);
+    expect(placeWeb).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(placeWeb).mock.calls[0]!;
+    expect(call[2]).toEqual({ v: 1, type: "code", html: "", css: "c{}", js: "moteur();", settings: a.settings });
+    // à côté de l'original : boîte de l'élément, décalée de 40
+    expect(call[3]).toEqual([1, 0, 0, 1, 40, 40]);
+    expect([call[4], call[5]]).toEqual([10, 10]);
+    expect(replaceActivity).not.toHaveBeenCalled();
+    expect(placeActivity).not.toHaveBeenCalled();
+    // l'original est resté une activité connue, intacte
+    expect(ws.active().board.doc.elementIds(ws.active().board.doc.pageIds()[0]!)).toContain(from);
+  });
+  it("OI82 : copie en bloc de code sans élément source : boîte de l'activité, centrée", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(sharedModelCode).mockReturnValue(async () => ({ css: "", js: "j" }));
+    vi.mocked(placeWeb).mockClear();
+    vi.mocked(placeWeb).mockResolvedValueOnce("w8");
+    expect(await ws.copyActivityAsCode?.(QUIZ_A, null)).toBe(true);
+    const call = vi.mocked(placeWeb).mock.calls[0]!;
+    expect(call[2]).toMatchObject({ type: "code", js: "j", settings: [] });
+    expect(call[4]).toBeGreaterThan(0);
+    expect(call[5]).toBeGreaterThan(0);
+  });
+  it("OI82 : code introuvable : faux et message", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(sharedModelCode).mockReturnValue(async () => {
+      throw new Error(missingModelFile("quiz/1/plateau.js"));
+    });
+    vi.mocked(placeWeb).mockClear();
+    vi.mocked(replaceActivity).mockClear();
+    shell.notify.mockClear();
+    expect(await ws.copyActivityAsCode?.(QUIZ_A, null)).toBe(false);
+    expect(shell.notify).toHaveBeenCalledWith(missingModelFile("quiz/1/plateau.js"));
+    expect(placeWeb).not.toHaveBeenCalled();
+    expect(replaceActivity).not.toHaveBeenCalled();
   });
   it("OI82 : placeActivity refusée par la pose : faux", async () => {
     const ws = await setupWorkspace();
