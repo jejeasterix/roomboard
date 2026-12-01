@@ -3,7 +3,8 @@ import { encodePng } from "../platform/png-encode";
 import { withPngText } from "../platform/png-text";
 import { encodeWeb, PAGE_ASSET_NAME, WEB_KEY, type WebPage } from "./web-file";
 import { installSecret, markOf } from "./web-mark";
-import { createWebIndex } from "./web-index";
+import { createWebIndex, type WebEntry } from "./web-index";
+import { ACTIVITY_ASSET_NAME } from "../activities/activity-file";
 
 const page: WebPage = { v: 1, type: "page", url: "https://exemple.test/", title: "t" };
 const secret = (): Promise<CryptoKey> => installSecret(null);
@@ -58,5 +59,29 @@ describe("web-index", () => {
     const ix = createWebIndex({ blob: () => undefined, secret });
     expect(await ix.load("x", PAGE_ASSET_NAME)).toBeNull();
     expect(ix.peek("x")).toBeUndefined();
+  });
+  it("activite.png sans bloc : image ordinaire", async () => {
+    const blob = new Blob([new Uint8Array([1])]);
+    const spy = vi.spyOn(blob, "arrayBuffer");
+    const ix = createWebIndex({ blob: () => blob, secret });
+    expect(await ix.load("a", ACTIVITY_ASSET_NAME)).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+  it("activite.png avec dépendance : entrée de l'activité, lue une fois", async () => {
+    const blob = new Blob([new Uint8Array([1, 2])]);
+    const entry = { content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: true } as WebEntry;
+    const activity = vi.fn(async (_png: Uint8Array) => entry);
+    const ix = createWebIndex({ blob: () => blob, secret, activity });
+    const [a, b] = await Promise.all([ix.load("a", ACTIVITY_ASSET_NAME), ix.load("a", ACTIVITY_ASSET_NAME)]);
+    expect(a).toBe(entry);
+    expect(b).toBe(entry);
+    expect(activity).toHaveBeenCalledTimes(1);
+    expect(activity.mock.calls[0]![0]).toEqual(new Uint8Array([1, 2]));
+    expect(ix.peek("a")).toBe(entry);
+  });
+  it("activité illisible : null", async () => {
+    const ix = createWebIndex({ blob: () => new Blob([new Uint8Array([1])]), secret, activity: async () => null });
+    expect(await ix.load("a", ACTIVITY_ASSET_NAME)).toBeNull();
+    expect(ix.peek("a")).toBeNull();
   });
 });

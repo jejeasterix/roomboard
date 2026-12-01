@@ -30,16 +30,16 @@ export const OUTSIDE_FRAME_MESSAGE = "éléments hors du cadre non repris";
 export const THUMB_SCALE = 0.25;
 
 /** Fichiers du pack servis à côté du document ; réseau coupé ou fichier absent : « fond introuvable : <fichier> ». */
-export function fetchPackFiles(fetchFn: (url: string) => Promise<Response> = (u) => fetch(u), base: string = PACK_BASE): PackFiles {
+export function fetchPackFiles(fetchFn: (url: string) => Promise<Response> = (u) => fetch(u), base: string = PACK_BASE, missing: (file: string) => string = missingPackFile): PackFiles {
   return {
     async read(file) {
       let r: Response;
       try {
         r = await fetchFn(`${base}${file}`);
       } catch {
-        throw new Error(missingPackFile(file));
+        throw new Error(missing(file));
       }
-      if (!r.ok) throw new Error(missingPackFile(file));
+      if (!r.ok) throw new Error(missing(file));
       return r.blob();
     },
   };
