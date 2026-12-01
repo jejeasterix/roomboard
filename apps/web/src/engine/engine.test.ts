@@ -33,6 +33,7 @@ import { defaultSolid, type SolidKind, type SolidSpec } from "./maths/solids";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
+import { moveHandlePoint } from "./tools/handles";
 import { createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
 import type { TableCellState } from "./table-geom";
@@ -5928,11 +5929,68 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     expect(s.orbits).toHaveLength(1);
     const commits: ModelCamera[] = [];
     const seen: ModelCamera[] = [];
-    s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) });
+    // L'orbite demandée n'a plus de raison d'être : le moteur ne l'ouvre pas (la session libère alors le modèle).
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) })).toBeNull();
+    expect(s.engine.gesturesToTools()).toBe(true);
     expect(seen).toHaveLength(0);
     expect(commits).toHaveLength(0);
     expect(s.box()).toEqual(b0);
     expect(s.doc.version()).toBe(v0);
+    // Un nouveau glisser redemande l'orbite, qui s'ouvre cette fois.
+    s.engine.sink.begin(2, "select", [c]);
+    s.engine.sink.extend(2, [right(c, 60)], []);
+    expect(s.orbits).toHaveLength(2);
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) })).not.toBeNull();
+    s.engine.sink.close(2, "end");
+    expect(commits).toHaveLength(1);
+  });
+
+  it("OH49 après une rotation au doigt (orbite ouverte), un appui sur la poignée « Déplacer » ferme l'orbite et déplace", () => {
+    const s = solo();
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    const closed = vi.fn();
+    s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {}, closed });
+    s.engine.sink.close(1, "end");
+    expect(s.engine.gesturesToTools()).toBe(false);
+    const b0 = s.box();
+    const [hx, hy] = moveHandlePoint(b0!, s.engine.camera().zoom);
+    const h = s.at(hx, hy);
+    s.engine.sink.begin(2, "select", [h]);
+    s.engine.sink.extend(2, [right(h, 60)], []);
+    s.engine.sink.close(2, "end");
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(s.engine.gesturesToTools()).toBe(true);
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 60 / s.engine.camera().zoom, 6);
+    expect(s.orbits).toHaveLength(1);
+  });
+
+  it("OH49 pincement : `solidAt` seulement dans la boîte du solide choisi seul ; aperçu sans écriture ; fin : une Transform (une étape), bornée ; annulé : rien", () => {
+    const s = solo();
+    const c = s.mid();
+    expect(s.engine.solidAt(c.x, c.y)).toBe(false);
+    s.pick();
+    expect(s.engine.solidAt(c.x, c.y)).toBe(true);
+    const out = s.at(-400, -400);
+    expect(s.engine.solidAt(out.x, out.y)).toBe(false);
+    const b0 = s.box();
+    const w0 = (b0?.x1 ?? 0) - (b0?.x0 ?? 0);
+    const v0 = s.doc.version();
+    s.engine.previewSolidScale(1.5);
+    s.engine.previewSolidScale(2);
+    expect(s.doc.version()).toBe(v0);
+    expect(s.engine.endSolidScale(true)).toBe(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(w0 * 2, 3);
+    s.engine.undo();
+    expect(s.box()).toEqual(b0);
+    s.engine.previewSolidScale(10);
+    s.engine.endSolidScale(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(1600, 3);
+    const v1 = s.doc.version();
+    s.engine.previewSolidScale(0.5);
+    expect(s.engine.endSolidScale(false)).toBe(false);
+    expect(s.doc.version()).toBe(v1);
   });
 
   it("OH49 relief importé (pas un solide) : le glisser le déplace, aucune orbite (GC2)", () => {
