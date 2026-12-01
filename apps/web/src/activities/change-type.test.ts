@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { Row } from "../web/web-file";
 import { decodeActivity, encodeActivity, newActivity, rowsOf, textOf, titleOf, withRows, withSetting, type Activity } from "./activity-file";
-import { CARTES, CATALOG, QUIZ, VRAI_FAUX, type Catalog } from "./catalog";
+import { CARTES, QUIZ, VRAI_FAUX, type Catalog } from "./catalog";
 import { changeTargets, changeType } from "./change-type";
 
 const ALL: Catalog = { models: [QUIZ, VRAI_FAUX, CARTES], upgrades: {} };
@@ -21,8 +21,7 @@ const cartes = (rows: Row[] = CARD_ROWS): Activity => named(withRows(newActivity
 
 describe("changeTargets", () => {
   it("changeTargets : seulement les types connus", () => {
-    // Lot 0 : Cartes n'est pas encore dans la liste, rien n'est proposé.
-    expect(changeTargets(newActivity("quiz"))).toEqual([]);
+    expect(changeTargets(newActivity("quiz"))).toEqual(["cartes"]);
     expect(changeTargets(quiz(), { models: [QUIZ, CARTES], upgrades: {} })).toEqual(["cartes"]);
     expect(changeTargets(quiz(), ALL)).toEqual(["cartes"]);
     expect(changeTargets(cartes(), ALL)).toEqual(["quiz"]);
@@ -33,7 +32,7 @@ describe("changeTargets", () => {
   it("changeType vers un type non proposé : null", () => {
     expect(changeType(quiz(), "vrai-faux", ALL)).toBeNull();
     expect(changeType(quiz(), "quiz", ALL)).toBeNull();
-    expect(changeType(quiz(), "cartes", CATALOG)).toBeNull();
+    expect(changeType(quiz(), "cartes", { models: [QUIZ], upgrades: {} })).toBeNull();
     expect(changeType(newActivity("vrai-faux", ALL), "quiz", ALL)).toBeNull();
     expect(changeType({ ...quiz(), modele: "bingo" } as unknown as Activity, "cartes", ALL)).toBeNull();
   });

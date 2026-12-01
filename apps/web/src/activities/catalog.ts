@@ -108,8 +108,8 @@ export const CARTES: ActivityModel = Object.freeze({
   playable: (r: Row): boolean => (filledText(r.recto) || filledImage(r.image_recto)) && (filledText(r.verso) || filledImage(r.image_verso)),
 });
 
-/** Lot 0 : le Quiz seul. Un type n'entre ici qu'avec son plateau (T9) : jamais un type connu sans code. */
-export const CATALOG: Catalog = Object.freeze({ models: freeze([QUIZ]), upgrades: Object.freeze({}) });
+/** Les trois types du lot 1, chacun avec son plateau dans public/activites : jamais un type connu sans code. */
+export const CATALOG: Catalog = Object.freeze({ models: freeze([QUIZ, VRAI_FAUX, CARTES]), upgrades: Object.freeze({}) });
 
 /** Le type de ce nom dans la liste, sinon null ; comparaison stricte, aucun accès par clé. */
 export function modelOf(id: string, cat: Catalog = CATALOG): ActivityModel | null {

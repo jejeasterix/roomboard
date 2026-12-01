@@ -127,6 +127,7 @@
     let verifier = false;
     let melange = true;
     let deux = false;
+    let revus = new Set();
 
     const cibles = () => [...zone.querySelectorAll("button, [tabindex='0']")].filter((b) => b.getAttribute("aria-disabled") !== "true");
     const dernier = () => i + 1 >= elements.length;
@@ -163,6 +164,20 @@
       },
       suivant() {
         if (fini || elements.length === 0) return;
+        if (dernier()) fin();
+        else {
+          i += 1;
+          afficher();
+        }
+      },
+      // Ranger la carte courante sans retour juste ou faux (cartes) : `ok` compte un point la première fois qu'elle est
+      // sue ; `remettre` la glisse en fin de paquet (le score se compte sur le paquet de départ).
+      passer(ok, remettre) {
+        if (fini || repondu || elements.length === 0) return;
+        const e = elements[i];
+        if (ok && !revus.has(e)) points += 1;
+        if (!ok) revus.add(e);
+        if (remettre) elements.push(e);
         if (dernier()) fin();
         else {
           i += 1;
@@ -213,6 +228,7 @@
 
     function commencer() {
       elements = base.slice();
+      revus = new Set();
       if (melange) jeu.melanger(elements);
       i = 0;
       points = 0;
@@ -265,8 +281,10 @@
       retour.classList.add(ok ? "rb-act-retour-juste" : "rb-act-retour-faux");
       bVerifier.disabled = true;
       jouerSon(ok ? "juste" : "faux");
+      let suite = null;
       coups.push(() => {
         repondu = false;
+        if (typeof suite === "function") suite();
         if (ok) points -= 1;
         if (cible) cible.classList.remove("rb-act-juste", "rb-act-faux");
         marque.remove();
@@ -276,7 +294,8 @@
         retour.className = "rb-act-retour";
         bSuivant.hidden = true;
       });
-      if (typeof def.repondu === "function") def.repondu(elements[i], zone, ok);
+      // `repondu` peut rendre une fonction qui défait son ajout (explication) : elle suit l'annulation de la réponse.
+      if (typeof def.repondu === "function") suite = def.repondu(elements[i], zone, ok);
       if (dernier()) fin();
       else if (def.suivantAuto) setTimeout(() => jeu.suivant(), 900);
       else bSuivant.hidden = false;
@@ -288,9 +307,9 @@
       coups = [];
       bSuivant.hidden = true;
       racine.classList.add("rb-act-fini");
-      score.textContent = `${points} sur ${elements.length}`;
+      score.textContent = `${points} sur ${base.length}`;
       jouerSon("fin", repondu ? 0.45 : 0);
-      rb.finDePartie({ score: points, total: elements.length });
+      rb.finDePartie({ score: points, total: base.length });
     }
 
     function annuler() {
@@ -368,6 +387,7 @@
     // en coordonnées d'écran, que le zoom du tableau ne change pas) et aucun coup n'est joué.
     const doigts = new Map();
     let appui = null;
+    let depart = null;
     let avant = null;
     let tPointeur = 0;
     const mesure = () => {
@@ -377,9 +397,13 @@
     w.addEventListener("pointerdown", (e) => {
       tPointeur = Date.now();
       doigts.set(e.pointerId, { x: e.screenX, y: e.screenY });
-      if (doigts.size === 1 && !deux) appui = e.target instanceof Element ? e.target.closest("button") : null;
+      if (doigts.size === 1 && !deux) {
+        appui = e.target instanceof Element ? e.target.closest("button") : null;
+        depart = { x: e.screenX, y: e.screenY };
+      }
       else {
         appui = null;
+        depart = null;
         deux = true;
         avant = doigts.size === 2 ? mesure() : null;
       }
@@ -402,6 +426,17 @@
       if (deux) {
         deux = false;
         return;
+      }
+      const d0 = depart;
+      depart = null;
+      // Balayage d'un doigt (un plateau qui le déclare : `balayer`) : horizontal, franc, il n'active rien.
+      if (e.type === "pointerup" && d0 && !attente && typeof def.balayer === "function") {
+        const dx = e.screenX - d0.x;
+        const dy = e.screenY - d0.y;
+        if (Math.abs(dx) >= 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+          def.balayer(jeu, dx < 0 ? "gauche" : "droite");
+          return;
+        }
       }
       if (e.type !== "pointerup" || !cible) return;
       const sous = typeof document.elementFromPoint === "function" ? document.elementFromPoint(e.clientX, e.clientY) : null;
