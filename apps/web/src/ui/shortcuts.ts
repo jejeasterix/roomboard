@@ -315,7 +315,7 @@ export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "frame-a4", label: "Cadre A4", touch: "Dans les options de l'outil Cadre : « Cadre A4 portrait » ou « Cadre A4 paysage »", keys: "Entrée (portrait), Maj+Entrée (paysage)" },
   { id: "frame-rename", label: "Renommer un cadre", touch: "Choisir le cadre, « Renommer » dans la barre de l'élément, ou toucher deux fois le nom", keys: "Entrée sur le cadre choisi" },
   { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser, ou toucher puis Monter / Descendre", keys: "Ctrl+↑, Ctrl+↓" },
-  { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « Mettre dans un cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
+  { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « … » de la barre de l'élément, « Mettre dans un cadre »", keys: "Maj+F10, Tab jusqu'à « … », Entrée, puis « Mettre dans un cadre », Entrée" },
   { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
   { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres » ; ensuite glisser vers la gauche ou la droite pour changer de diapo", keys: "Ctrl+Maj+Entrée, F5" },
 ]);
