@@ -259,6 +259,19 @@ describe("OI68 frames.ts", () => {
     expect(wrapped.hitTest(page, 330, 10, 1)).toBe(across); // bande du bord intérieure : l'élément
   });
 
+  it("OI68 frameAwareDoc, deux cadres collés : un élément du premier, sous la bande extérieure du voisin, l'emporte ; bande vide : le voisin", () => {
+    const { doc, page } = fresh();
+    frame(doc, page, box(0, 0, 800, 600));
+    const b = frame(doc, page, box(800, 0, 1600, 600));
+    const cmd = { type: "AddShape", page, shape: "ellipse", x0: 772, y0: 290, x1: 798, y1: 316, style: { color: "#000000", width: 2 } };
+    const circle = doc.apply(cmd as unknown as Command).ids[0];
+    if (circle === undefined) throw new Error("cercle non créé");
+    const wrapped = frameAwareDoc(doc, () => ({ zoom: 1, touch: true }));
+    expect(wrapped.hitTest(page, 785, 303, 1)).toBe(circle); // dans A, bande extérieure de B : le cercle
+    expect(wrapped.hitTest(page, 785, 100, 1)).toBe(b); // dans A, bande extérieure de B, rien dessous : B
+    expect(wrapped.hitTest(page, 815, 303, 1)).toBe(b); // bande intérieure de B, vide : B
+  });
+
   it("OI68 a4Size : page par défaut = 210 × 1920/297 et 297 × 1920/297", () => {
     const [pw, ph] = a4Size(null, "portrait");
     expect(pw).toBeCloseTo((210 * 1920) / 297, 9);
