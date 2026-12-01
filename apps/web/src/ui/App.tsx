@@ -888,11 +888,19 @@ export function App(props: AppProps): JSX.Element {
     };
   };
   /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
+  // OJ7 : parcours de la page gardé par (document, page, version) : un glisser republie l'état à chaque pas sans changer
+  // le document ; sans cette mémoire, chaque pas relisait tous les éléments de la page (oh29, 200 éléments).
+  let coverMemo: { doc: unknown; page: string; version: number; value: "shown" | "hidden" | null } | null = null;
   const sourceCoverState = (): "shown" | "hidden" | null => {
     if ((state().selection?.length ?? 0) === 0) return null; // la barre d'objet n'existe que pour une sélection
     const tab = ws.active();
-    const c = cachesDeLecture(tab.board.doc, tab.board.engine.state().page);
-    return c === null ? null : c.visible ? "shown" : "hidden";
+    const s = tab.board.engine.state();
+    const doc = tab.board.doc;
+    if (coverMemo !== null && coverMemo.doc === doc && coverMemo.page === s.page && coverMemo.version === s.version) return coverMemo.value;
+    const c = cachesDeLecture(doc, s.page);
+    const value = c === null ? null : c.visible ? "shown" : "hidden";
+    coverMemo = { doc, page: s.page, version: s.version, value };
+    return value;
   };
   const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, () => ws.active(), pageALire);
   // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
