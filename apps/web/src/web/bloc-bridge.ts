@@ -14,7 +14,7 @@
 import { settingValues, type CodeBlock, type Row, type SettingValue } from "./web-file";
 
 export type FinResult = { readonly score?: number; readonly total?: number; readonly elements?: number };
-/** DA-6 : objet simple, clés `rb`, `type`, `score`, `total`, `elements` seulement ; nombres finis bornés. */
+/** DA-6 : objet simple, clés `rb`, `type`, `score`, `total`, `elements` seulement ; nombres finis bornés ; score ≤ total. */
 export function readFin(data: unknown): FinResult | null {
   if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
   if (Object.getPrototypeOf(data) !== Object.prototype) return null;
@@ -32,6 +32,8 @@ export function readFin(data: unknown): FinResult | null {
       out[k] = v;
     } else return null;
   }
+  // Un score ne dépasse jamais son total : une fin « 13 sur 12 » est refusée.
+  if (out.score !== undefined && out.total !== undefined && out.score > out.total) return null;
   return out;
 }
 const isSignal = (data: unknown, type: string): boolean =>
