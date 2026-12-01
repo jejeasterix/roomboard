@@ -49,11 +49,19 @@ export function SolidBar(props: {
   const able = (): boolean => canUnfold(props.spec.kind);
   const opened = (): boolean => (props.spec.unfold ?? 0) >= 0.5;
   const toggleUnfold = (): void => props.controls.unfold(opened() ? 0 : 1);
-  const onKeyDown = panelKeyDown({
+  const keys = panelKeyDown({
     d: () => (able() ? toggleUnfold() : false),
     arrowleft: () => (able() ? props.controls.stepUnfold(-1) : false),
     arrowright: () => (able() ? props.controls.stepUnfold(1) : false),
   });
+  /** D et ← → écrivent le solide, le panneau est refait : le focus est rendu à la même commande (comme après Entrée). */
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (able() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ["d", "D", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+      const id = (e.target as Element | null)?.closest("[data-solid]")?.getAttribute("data-solid") ?? null;
+      if (id !== null) { pendingFocus = id; clearTimeout(pendingTimer); pendingTimer = setTimeout(() => { pendingFocus = null; }, 10_000); }
+    }
+    keys(e);
+  };
   const count = (): string | null => countLine(props.spec.kind);
   let root: HTMLDivElement | undefined;
   onMount(() => {

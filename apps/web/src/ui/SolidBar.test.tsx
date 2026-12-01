@@ -116,6 +116,14 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     const b = setup("cube");
     expect(document.activeElement).toBe(b.q("colored"));
   });
+  it("OH49 M14 clavier : après D dans le panneau, le panneau redessiné rend le focus à la même commande", () => {
+    const a = setup("cube");
+    a.q("hidden").focus();
+    fireEvent.keyDown(a.q("hidden"), { key: "d", bubbles: true });
+    cleanup();
+    const b = setup("cube");
+    expect(document.activeElement).toBe(b.q("hidden"));
+  });
   it("OH49 au doigt : aucun focus pris au redessin", () => {
     const a = setup("cube");
     fireEvent.click(a.q("colored"), { detail: 1 });
