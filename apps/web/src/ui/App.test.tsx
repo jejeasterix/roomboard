@@ -172,6 +172,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     },
     media,
     selectedModel3d: () => modelView.current,
+    selectedSolid: () => null,
     modelState: () => modelView.status,
     toggleOrbit: model3d.toggleOrbit,
     resetModelView: model3d.resetModelView,
