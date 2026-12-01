@@ -25,6 +25,8 @@ export interface ModelSessions {
   open(id: string, view: ModelCamera): Promise<boolean>;
   /** Caméra courante de la séance (aperçu), redessin. */
   look(id: string, v: ModelCamera): void;
+  /** OH49 M14 : dépliage `t` (0 à 1) du solide de la séance `id`, redessiné ; ignoré pour un autre id ou sans modèle chargé. */
+  unfold(id: string, t: number): void;
   /** PNG de l'objet de la séance à la vue `v` ; null sans séance prête ou sans WebGL. */
   snapshot(id: string, v: ModelCamera, px: PixelSize): Promise<Blob | null>;
   current(): string | null;
@@ -125,6 +127,11 @@ export function createModelSessions(deps: ModelSessionDeps): ModelSessions {
     look(id, v) {
       if (cur?.id !== id) return;
       cur.camera = v;
+      deps.redraw();
+    },
+    unfold(id, t) {
+      if (cur?.id !== id || cur.view === null || cur.model === null) return;
+      cur.view.setUnfold?.(cur.model, t);
       deps.redraw();
     },
     async snapshot(id, v, px) {

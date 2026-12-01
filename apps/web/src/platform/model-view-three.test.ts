@@ -523,6 +523,7 @@ describe("OH49 M14 dépliage dans la séance three", () => {
     const d1 = cam!.position.length();
     expect(d1).toBeGreaterThan(d0);
     expect([...faces().geometry.getAttribute("position").array]).not.toEqual([...n0]);
+    (scene as Object3D | null)!.updateMatrixWorld(true);
     const mid = new Box3().setFromObject(faces()).getBoundingSphere(new Sphere()).center;
     expect([mid.x, mid.y, mid.z].map((n) => Math.abs(n) < 1e-6)).toEqual([true, true, true]);
     expect((faces().material as { side: number }).side).toBe(DoubleSide);

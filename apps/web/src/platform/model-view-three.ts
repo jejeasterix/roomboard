@@ -152,10 +152,11 @@ export function orbitPose(
 
 interface Internal {
   readonly pivot: Group;
-  readonly radius: number;
+  /** OH49 M14 : change quand le dépliage change (la forme déplie n'a pas la même sphère). */
+  radius: number;
   readonly urls: string[];
   /** OH49 : solide fabriqué par le code (réglages lus dans le GLB) ; absent : relief importé, rendu inchangé (GC2). */
-  readonly solid?: SolidParts;
+  solid?: SolidParts;
 }
 
 /** OH49 (#9, #12) : largeur des arêtes, en px de l'image rendue (instantané compris). */
@@ -223,6 +224,15 @@ function solidRoot(spec: SolidSpec): { root: Group; parts: SolidParts } {
     root.add(contour);
   }
   return { root, parts: { spec, contour, lines } };
+}
+
+/** OH49 M14 : solide de `spec`, recentré sur sa sphère englobante ; rayon et racine. */
+function centeredSolid(spec: SolidSpec): { root: Group; parts: SolidParts; radius: number } {
+  const { root, parts } = solidRoot(spec);
+  const sphere = new Box3().setFromObject(root.getObjectByName("solid-faces") ?? root).getBoundingSphere(new Sphere());
+  if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error("solide vide");
+  root.position.sub(sphere.center);
+  return { root, parts, radius: sphere.radius };
 }
 
 /** OH49 (#9) : contour vu de `v`, et largeur des traits à la taille de l'image. */
@@ -453,14 +463,11 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
         // OH49 (relecture) : en-tête et bloc JSON seulement ; le fichier entier n'est lu que par le lecteur glTF.
         const spec = src.format === "glb" ? await readSolidBlob(src.main) : null;
         if (spec !== null) {
-          const { root, parts } = solidRoot(spec);
-          const sphere = new Box3().setFromObject(root.getObjectByName("solid-faces") ?? root).getBoundingSphere(new Sphere());
-          if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error("solide vide");
-          root.position.sub(sphere.center);
+          const { root, parts, radius } = centeredSolid(spec);
           const pivot = new Group();
           pivot.add(root);
           const m: LoadedModel = { missing };
-          models.set(m, { pivot, radius: sphere.radius, urls: own, solid: parts });
+          models.set(m, { pivot, radius, urls: own, solid: parts });
           return m;
         }
         const root = await parse(src, manager);
@@ -492,6 +499,18 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
       const c = draw(m, v, px);
       if (c === null) return Promise.resolve(null);
       return new Promise<Blob | null>((resolve) => c.toBlob((b) => resolve(b), "image/png"));
+    },
+    setUnfold(m, t) {
+      const it = models.get(m);
+      if (it === undefined || it.solid === undefined) return;
+      const next = centeredSolid({ ...it.solid.spec, unfold: t });
+      for (const old of [...it.pivot.children]) {
+        it.pivot.remove(old);
+        disposeTree(old);
+      }
+      it.pivot.add(next.root);
+      it.solid = next.parts;
+      it.radius = next.radius;
     },
     release(m) {
       const it = models.get(m);
