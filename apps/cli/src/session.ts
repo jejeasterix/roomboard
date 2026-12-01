@@ -47,7 +47,7 @@ import { machineFontAvailable } from "./fonts-node";
 import { checkOffice, convertOfficeFile, isOfficeDoc, NO_SOFFICE, unavailableMessage } from "./office-node";
 import { needString, optString, parseOp, type CliOpName, type RefContext } from "./ops";
 import { loadNodePdfjs, nodePdfEngine, nodePdfWriter } from "./pdf-node";
-import { pageOf, stateOf, webStates } from "./state";
+import { pageOf, stateOf, activityStates, webStates } from "./state";
 import { loadCore, loadFormats } from "./wasm-node";
 
 export interface CliTab {
@@ -409,7 +409,7 @@ export function createSession(deps: SessionDeps): Session {
         return { change: history(active().doc, name) };
       case "state": {
         const tab = active();
-        return { state: stateOf(tab.doc, tab.file, { page: optString(args, "page"), points: args["points"] === true, web: await webStates(tab.doc, tab.assets) }) };
+        return { state: stateOf(tab.doc, tab.file, { page: optString(args, "page"), points: args["points"] === true, web: await webStates(tab.doc, tab.assets), activity: await activityStates(tab.doc, tab.assets) }) };
       }
       case "save":
         return { file: await save(active(), optString(args, "to") ?? null) };
