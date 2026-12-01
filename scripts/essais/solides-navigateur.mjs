@@ -465,7 +465,7 @@ async function p4(size, suffix) {
     for (let k = 0; k < 40; k++) { await wait(page, 300); pages = pagesOf((await saveNow(page, "p4b")).file); if (pages.length > n) break; }
     check(pages.length === n + 1, `P4 : « Patron à imprimer » : une page de plus (${n} → ${pages.length})`);
     const fresher = pages[pages.length - 1];
-    check((await page.getAttribute("#stage", "data-page")) === fresher.page.id, "P4 : la page courante est la neuve");
+    check((await page.getAttribute("#stage", "data-page")) === `${pages.length}/${pages.length}`, "P4 : la page courante est la neuve (" + (await page.getAttribute("#stage", "data-page")) + ")");
     const made = fresher.elements.filter((e) => e.kind !== "text");
     check(made.length === lines, `P4 : ${tabs ? "avec" : "sans"} languettes : ${made.length} lignes (attendu ${lines}) ; sortes ${[...new Set(made.map((e) => e.kind))].join(",")}`);
     if (tabs) await shot(page, "patron-a-imprimer", suffix);
