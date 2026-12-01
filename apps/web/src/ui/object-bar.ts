@@ -23,7 +23,8 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("group", "Grouper", "group", "group"),
   a("ungroup", "Dégrouper", "ungroup", "ungroup"),
   // OI68 (T7, D12, D13, D7) : mettre dans un cadre, retirer du cadre, renommer (seulement quand ils servent).
-  a("frame-wrap", "Mettre dans un cadre", "frame", null),
+  // « Mettre dans un cadre » vaut pour toute sélection : il passe dans « … » pour laisser la barre d'un dessin inchangée.
+  a("frame-wrap", "Mettre dans un cadre", "frame", null, true),
   a("frame-unwrap", "Retirer du cadre", "square-arrow-up-right-exit", null),
   a("frame-rename", "Renommer", "pen-line", null),
   a("frame-present", "Présenter les cadres", "presentation", "present"),
