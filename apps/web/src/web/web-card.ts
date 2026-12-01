@@ -11,9 +11,9 @@ export const PAGE_LABEL = "Page web";
 export const CODE_LABEL = "Bloc de code";
 export const REFUSE_NOTE = "Ce site ne se laisse pas afficher dans le tableau.";
 const CARD_FILL = "#FAFAFE"; // --rf-gray-100
-const CARD_STROKE = "#E0E0E8"; // --rf-gray-300
-const CARD_TEXT = "#333333"; // --rf-gray-800
-const CARD_HEADING = "#182946"; // --rf-navy-500
+export const CARD_STROKE = "#E0E0E8"; // --rf-gray-300
+export const CARD_TEXT = "#333333"; // --rf-gray-800
+export const CARD_HEADING = "#182946"; // --rf-navy-500
 
 export interface CardLayout {
   readonly label: string;
@@ -85,7 +85,7 @@ export function qrLayout(c: WebContent, pw: number, ph: number): QrLayout | null
   return { modules, cell, x, y: Math.max(pad, Math.round((ph - side) / 2)), side };
 }
 
-function makeCanvas(w: number, h: number): { ctx: CanvasRenderingContext2D; read(): ImageData } {
+export function makeCanvas(w: number, h: number): { ctx: CanvasRenderingContext2D; read(): ImageData } {
   const canvas = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | null;
   if (ctx === null) throw new Error("dessin indisponible");
