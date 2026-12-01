@@ -287,15 +287,16 @@ async function scenario(context, base, hostileBase) {
   //     Limite connue (2026-12-01) : sous charge, le message peut être délivré après le départ du document ; `e.source`
   //     vaut alors null (1 départ sur 30, CPU à 50 %). Ni cet essai ni l'application (`bloc-bridge.ts`, filtre par
   //     `event.source`) ne peuvent l'attribuer : le bloc est alors arrêté par le second `load` (décision 27), seule
-  //     spécification écrite. Ce point reste exigeant et peut donc rougir de loin en loin.
+  //     spécification écrite. Seul ce cadre change de page à ce moment : un `depart` sans source (from null) lui est
+  //     donc attribué ici ; l'exigence reste « exactement un départ, de deux clés ».
   fr = await addFrame(page, "depart", { sandbox: "allow-scripts", src: HOST });
   if (!(await waitPret(page, "depart"))) throw new Echec("départ : aucun pret");
   await post(page, "depart", { rb: 1, type: "code", html: `<button id=g>aller</button>`, css: "", js: `g.onclick=()=>{location.href="/espion-depart"}`, settings: {}, actif: true });
   await fr.waitForSelector("#g", { timeout: 5000 });
   await fr.click("#g");
-  const vuDepart = await until(async () => (await msgs(page)).some((m) => m.from === "depart" && m.data?.type === "depart"), 5000);
+  const vuDepart = await until(async () => (await msgs(page)).some((m) => (m.from === "depart" || m.from === null) && m.data?.type === "depart"), 5000);
   await wait(500);
-  const departs3c = (await msgs(page)).filter((m) => m.from === "depart" && m.data?.type === "depart");
+  const departs3c = (await msgs(page)).filter((m) => (m.from === "depart" || m.from === null) && m.data?.type === "depart");
   console.log(`${LABEL} · 3c départ annoncé : ${JSON.stringify(departs3c.map((m) => m.data))}`);
   if (!vuDepart || departs3c.length !== 1 || Object.keys(departs3c[0].data).length !== 2) throw new Echec("départ : aucun message depart, ou plus d'un");
 
