@@ -1053,6 +1053,7 @@ async function buildBoardSession(
       const page = change?.pages[0];
       if (change === null || page === undefined) return false;
       engine.showPage(page);
+      engine.fitPage();
       showToast({ text: SOLID_NET_NOTICE });
       return true;
     } catch {

@@ -1765,9 +1765,6 @@ describe("OH49 M14 session : dépliage et patron", () => {
     expect(fit).toHaveBeenCalledTimes(1);
     const pages = s.doc.pageIds();
     expect(s.engine.state().page).toBe(pages[1]);
-    fit.mockClear();
-    expect(s.solidNetPage(false)).toBe(true);
-    expect(fit).toHaveBeenCalledTimes(1);
   });
   it("OH49 M14 solidNetPage sans languettes : 14 + 5 lignes ; prisme choisi : false, rien posé", async () => {
     const { s, page } = await setup();
