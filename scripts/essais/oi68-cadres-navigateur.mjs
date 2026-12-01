@@ -325,7 +325,9 @@ async function s2() {
     await drag(page, cdp, [free.x0 + 10, free.y0 + 30], [free.x0 + 480, free.y0 + 180]);
     await waitAttr(page, "data-selection", "3");
     await wait(page, 300);
-    await tap(page, '[data-object-bar] [data-selection-action="frame-wrap"]');
+    await tap(page, "[data-object-bar] [data-object-more]"); // « Mettre dans un cadre » est dans « … »
+    await wait(page, 200);
+    await tap(page, '[data-selection-action="frame-wrap"]');
     await frames(page);
     check((await names(page)).length === 1, `S2 : « Mettre dans un cadre » : un cadre de plus (« ${(await names(page)).join("|")} »)`);
     const inside = (await rects(page))[0];
