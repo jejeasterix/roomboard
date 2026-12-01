@@ -225,7 +225,9 @@ try {
     const { file, elements } = await saved(page, tmp, "s1.roomboard");
     lire("éléments relus par la CLI", elements.length);
     check(elements.length === 0, "S1 : enregistré et relu par la CLI : aucun élément de plus");
-    check(!/Minuteur|stopwatch|data-time/.test(readFileSync(file).toString("latin1")), "S1 : rien du minuteur dans le fichier");
+    // OJ7 : le minuteur s'enregistre désormais dans l'entrée `fenetres.json` (arrêté, avec son reste) ; rien de DOM, et la CLI n'y voit aucun élément.
+    const raw = readFileSync(file).toString("latin1");
+    check(raw.includes("fenetres.json") && !/data-time|Minuteur/.test(raw), "S1 : le minuteur est dans l'entrée fenetres.json du fichier, sans trace de l'affichage");
   });
 
   await once("S2", async (s) => {
@@ -264,7 +266,8 @@ try {
     await page.keyboard.press("r");
     await waitAttr(page, "data-tool", "rect");
     check((await digits(page)) === "01:00", "S2 : R choisit le Rectangle, le minuteur ne bouge pas");
-    await viaBox();
+    // OJ7 : « Minuteur » de la boîte ouvrirait une seconde fenêtre ; on rend le focus à la première.
+    await page.locator(WIN).first().focus();
     for (let i = 0; i < 30 && !(await focusIs(page, '[data-time-end="nextPage"]')); i++) await page.keyboard.press("Tab");
     check(await focusIs(page, '[data-time-end="nextPage"]'), "S2 : Tab jusqu'à « Passer à la page suivante »");
     check((await page.isChecked(`${WIN} [data-time-end="sound"]`)) && (await page.isChecked(`${WIN} [data-time-end="blink"]`)), "S2 : Son et Clignoter déjà cochés");
@@ -491,13 +494,13 @@ try {
     await openTool(page, "timer");
     await tap(page, `${WIN} [data-time-preset="3"]`);
     await another("timer", 2);
+    await tapAt(page, ...(await centerOf(nth(1).locator("[data-time-go]")))); // la fenêtre neuve est au-dessus : le doigt l'atteint
     await another("clock", 3);
     check((await count()) === 3, "S6 : trois clics (Minuteur, Minuteur, Horloge) au doigt : trois fenêtres");
-    check((await nth(0).locator("[data-time-digits]").textContent()).trim() === "03:00" && (await nth(1).locator("[data-time-digits]").textContent()).trim() === "05:00", "S6 : chaque minuteur garde son réglage (03:00 et 05:00)");
+    check((await nth(0).locator("[data-time-digits]").textContent()).trim() === "03:00" && secondsOf((await nth(1).locator("[data-time-digits]").textContent()).trim()) <= 300, "S6 : chaque minuteur garde son réglage (03:00 et le second en marche)");
     const boxes = [await nth(0).boundingBox(), await nth(1).boundingBox(), await nth(2).boundingBox()];
     check(new Set(boxes.map((b) => `${Math.round(b.x)}/${Math.round(b.y)}`)).size === 3, "S6 : les fenêtres sont décalées en cascade");
     check(await page.evaluate(() => document.activeElement === document.querySelectorAll("[data-time-window]")[2]), "S6 : le focus est dans la fenêtre neuve");
-    await tapAt(page, ...(await centerOf(nth(1).locator("[data-time-go]"))));
     await forward(page, 1500);
     check(near((await nth(1).locator("[data-time-digits]").textContent()).trim(), "04:58") || near((await nth(1).locator("[data-time-digits]").textContent()).trim(), "04:59"), "S6 : le deuxième minuteur marche");
     check((await nth(0).locator("[data-time-digits]").textContent()).trim() === "03:00", "S6 : le premier n'a pas bougé");
