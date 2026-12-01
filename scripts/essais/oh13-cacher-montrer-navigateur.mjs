@@ -90,7 +90,9 @@ try {
   await once("S1", async ({ page, cdp }) => {
     const st = await stageBox(page);
     await page.keyboard.press("7"); // Crayon : une réponse écrite au bas de la page, avant de la cacher
-    await touchDrag(page, cdp, [200, st.height - 200], [420, st.height - 190]);
+    // OI61 D14 bis : au doigt, le panneau d'options du Crayon commence sous la voie suivante des outils (y 144) et finit
+    // vers 760 : avant, le trait partait de x 200 (sous le panneau) ; après, de x 400, à droite du panneau, même hauteur.
+    await touchDrag(page, cdp, [400, st.height - 200], [620, st.height - 190]);
     await openTool(page, "curtain");
     const full = await curtainBox(page);
     lire("rideau lancé", `${Math.round(full.width)}x${Math.round(full.height)}`);

@@ -84,6 +84,8 @@ export const islandKey = (profileId: string, barId: string): string => `${ISLAND
 export interface IslandState {
   readonly at: { readonly x: number; readonly y: number } | null;
   readonly collapsed: boolean | null;
+  /** OI61 D5 : orientation gardée d'une barre de boutons ; absente : celle de départ. */
+  readonly orient?: "h" | "v" | null;
 }
 export const NO_ISLAND: IslandState = Object.freeze({ at: null, collapsed: null });
 
@@ -138,15 +140,19 @@ function parseIsland(raw: string | null): IslandState {
   const c = o["collapsed"];
   const at = finite(x) && finite(y) ? { x: Math.round(x), y: Math.round(y) } : null;
   const collapsed = typeof c === "boolean" ? c : null;
-  return at === null && collapsed === null ? NO_ISLAND : { at, collapsed };
+  const orient = o["orient"] === "h" || o["orient"] === "v" ? o["orient"] : null;
+  if (at === null && collapsed === null && orient === null) return NO_ISLAND;
+  return orient === null ? { at, collapsed } : { at, collapsed, orient };
 }
 
 /** JSON à écrire, px entiers ; null : rien à garder (clé retirée). */
 function islandText(s: IslandState): string | null {
-  if (s.at === null && s.collapsed === null) return null;
+  const orient = s.orient === "h" || s.orient === "v" ? s.orient : null;
+  if (s.at === null && s.collapsed === null && orient === null) return null;
   return JSON.stringify({
     ...(s.at !== null ? { x: Math.round(s.at.x), y: Math.round(s.at.y) } : {}),
     ...(s.collapsed !== null ? { collapsed: s.collapsed } : {}),
+    ...(orient !== null ? { orient } : {}),
   });
 }
 

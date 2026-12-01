@@ -33,7 +33,7 @@ import { PresentLayer } from "./PresentLayer";
 import { draftOf, GRID_KIND_LABELS, geoplanGrid, gridScaleOf, toGrid, withKind } from "../grid-edit";
 import { DEFAULT_ELASTIC } from "../engine/elastic";
 import { BackgroundsWindow, GRID_SAVED_MESSAGE, type BackgroundsUi } from "./BackgroundsWindow";
-import { createDeviceSettings, type DeviceSettings } from "../device-settings";
+import { createDeviceSettings, NO_ISLAND, type DeviceSettings } from "../device-settings";
 import type { PdfChoice } from "../app/pdf-choice";
 import { createProfileActions } from "../app/profile-actions";
 import { createLocalToolbarHost, type ToolbarHost } from "../app/toolbar-host";
@@ -634,6 +634,7 @@ export function App(props: AppProps): JSX.Element {
       // P17 : un dépôt HTML5 sur la zone en annotation va au contrôleur (sortie d'abord) ; sinon l'import ordinaire.
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
+      resetBars: () => resetBars(),
       exportPdf: () => void ws.exportPdf(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
       confirm: (m) => props.shell.confirm(m),
@@ -841,19 +842,16 @@ export function App(props: AppProps): JSX.Element {
   const size = () => profile().interface.buttonSize;
   /** design-l4 (L4-3) : une barre de rôle `annotation` n'est jamais montrée au tableau, ni ancrée ni flottante. */
   const boardBars = createMemo(() => profile().toolbars.filter((b) => b.role !== ANNOTATION_ROLE));
-  const docked = createMemo(() => boardBars().filter((b) => b.dock !== "floating"));
-  const floating = createMemo(() => boardBars().filter((b) => b.dock === "floating"));
   const firstToolsBar = createMemo(() => profile().toolbars.find((x) => x.role === "tools"));
   /** C11a (P20), design-l4 (L4-2) : en annotation, la seule barre montrée est `annotationBarOf` (barre d'annotation, sinon
    *  première barre `tools`, flottante posée en haut) : la même que `main.ts` mesure pour la bande de la coque. */
   const annotationBar = createMemo((): Bar | null => annotationBarOf(profile()));
   const shownDocked = createMemo((): readonly Bar[] => {
-    if (presenting()) return [];
-    if (!annotating()) return docked();
+    if (presenting() || !annotating()) return [];
     const b = annotationBar();
     return b === null ? [] : [b];
   });
-  const shownFloating = createMemo((): readonly Bar[] => (annotating() || presenting() ? [] : floating()));
+  const shownFloating = createMemo((): readonly Bar[] => (annotating() || presenting() ? [] : boardBars()));
   const grid = createMemo(() => layoutFor(shownDocked()));
 
   /** Vue de la barre (C3) ; C11a : en annotation, celle de `annotate`, avec l'état de l'annotation. */
@@ -966,6 +964,14 @@ export function App(props: AppProps): JSX.Element {
     Object.hasOwn(BY_ROLE, bar.role) ? BY_ROLE[bar.role]!(bar, collapsed, expand) : toolbarOf(bar, collapsed);
   /** design-l2 : ce qui change la largeur d'un îlot centré (pages) ou sa rangée contextuelle (outil) : remesure. */
   /** T16 (design-l4) : haut des panneaux passagers (`--rb-pop-top` de rb.css), sous l'îlot d'outils descendu. */
+  const [epoch, setEpoch] = createSignal(0);
+  /** OI61 (D6, D18) : remet à leur place de départ les barres du profil montré et le panneau d'options ; l'appareil seul, jamais le profil. */
+  const resetBars = (): void => {
+    const pid = profile().id;
+    for (const b of profile().toolbars) optionSettings.setIsland(pid, b.id, NO_ISLAND);
+    optionSettings.setIsland(pid, "options", NO_ISLAND);
+    setEpoch((e) => e + 1);
+  };
   const [popTop, setPopTop] = createSignal(88);
   const islandWatch = createMemo(() => `${state().pageCount}|${state().tool}|${state().pageLayout}`);
 
@@ -995,6 +1001,9 @@ export function App(props: AppProps): JSX.Element {
         }
         status={<p id="etat" role="status">{state().error ?? ""}</p>}
         profileId={() => profile().id}
+        epoch={epoch}
+        active={() => state().tool}
+        onDone={() => focusStage(props.stages)}
         {...(props.device !== undefined ? { store: props.device } : {})}
         size={size}
         sheetOpen={() => panel() === "editor"}
@@ -1008,10 +1017,13 @@ export function App(props: AppProps): JSX.Element {
             presets={() => profile().presets}
             size={size}
             profileId={() => profile().id}
+            epoch={epoch}
             settings={optionSettings}
             annotating={annotating}
             sideStart={sideStart}
             above={above}
+            islands={islands}
+            onDone={() => focusStage(props.stages)}
             hidden={() => panel() !== null}
             openLink={(url) => props.shell.openLink?.(url)}
             openImage={openImage}
@@ -1153,6 +1165,7 @@ export function App(props: AppProps): JSX.Element {
             confirm={(m) => props.shell.confirm(m)}
             {...(props.device !== undefined && props.active.capabilities().desktopAnnotation ? { device: props.device } : {})}
             palmEraser={optionSettings}
+            onResetBars={resetBars}
           />
         </div>
       </Show>

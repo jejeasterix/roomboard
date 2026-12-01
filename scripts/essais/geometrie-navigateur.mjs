@@ -157,7 +157,11 @@ async function setSides(page, n) {
 async function freeArea(page) {
   const vp = page.viewportSize();
   const pb = await page.locator("[data-options]").first().boundingBox().catch(() => null);
-  return { x0: Math.max(40, pb ? pb.x + pb.width + 40 : 40), x1: vp.width - 40, y0: 170, y1: vp.height - 120 };
+  // OI61 D14 bis : au doigt, l'îlot d'outils peut descendre d'une voie, avec sa rangée contextuelle ; avant, haut libre fixe
+  // à 170 ; après, 170 au moins et 16 px sous le bas de l'îlot d'outils et de ses rangées contextuelles du haut.
+  const tops = await page.$$eval('.rb-island[data-island="outils"], [data-island-context]', (els) =>
+    els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.y < 400).map((r) => Math.ceil(r.y + r.height)));
+  return { x0: Math.max(40, pb ? pb.x + pb.width + 40 : 40), x1: vp.width - 40, y0: Math.max(170, ...tops.map((b) => b + 16)), y1: vp.height - 120 };
 }
 const barBtn = (id) => `[data-object-bar] [data-selection-action="${id}"]`;
 async function focusBar(page, id) {

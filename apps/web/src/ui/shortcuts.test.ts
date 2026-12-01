@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -302,6 +304,32 @@ describe("OH47 : aide de la géométrie", () => {
     expect(g.touch).toContain("oblique");
     expect(g.touch).toContain("glisser");
     expect(g.touch).toContain("lignes de points");
+  });
+});
+
+describe("OI61 : gestes des barres", () => {
+  it("BAR_GESTURES : non vide, ids distincts préfixés, chaque entrée a un libellé, un geste et un équivalent clavier", () => {
+    expect(BAR_GESTURES.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(BAR_GESTURES.map((g) => g.id)).size).toBe(BAR_GESTURES.length);
+    expect(BAR_GESTURES.every((g) => g.id.startsWith("bars-") && g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
+    expect(SHORTCUTS.some((s) => s.id.startsWith("bars-"))).toBe(false);
+  });
+  it("BAR_GESTURES : déplacer, replier, remettre une barre, remettre toutes les barres, finir ; clavier écrit (D23)", () => {
+    const by = (id: string) => BAR_GESTURES.find((g) => g.id === id)!;
+    expect(by("bars-move").keys).toContain("flèches 16 px");
+    expect(by("bars-move").keys).toContain("Maj + flèches 64 px");
+    expect(by("bars-fold").keys).toContain("Entrée ou Espace");
+    expect(by("bars-home").keys).toContain("Début");
+    expect(by("bars-reset").label).toBe("Remettre les barres à leur place");
+    expect(by("bars-reset").touch).toContain("Menu ☰");
+    expect(by("bars-reset").touch).toContain("Réglages");
+    expect(by("bars-end").keys).toContain("Échap");
+  });
+  it("BAR_GESTURES : aucun mot de vocabulaire-interdit.json, jamais « îlot »", () => {
+    const interdits = JSON.parse(readFileSync(join(__dirname, "..", "..", "vocabulaire-interdit.json"), "utf8")) as { forme: string }[];
+    const text = BAR_GESTURES.map((g) => `${g.label} ${g.touch} ${g.keys}`).join(" ");
+    expect(text.toLowerCase()).not.toContain("îlot");
+    for (const m of interdits) expect(text, m.forme).not.toMatch(new RegExp(`(?<![\\p{L}])${m.forme}(?![\\p{L}])`, "iu"));
   });
 });
 

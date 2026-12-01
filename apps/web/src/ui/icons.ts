@@ -126,6 +126,10 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // lucide-icons/lucide@7981a0798a), bouton Menu et Replier de la barre d'outils ; Déplier reprend `down`.
   "menu": [["path", { d: "M4 5h16" }], ["path", { d: "M4 12h16" }], ["path", { d: "M4 19h16" }]],
   "collapse": [["path", { d: "m18 15-6-6-6 6" }]],
+  // OI61 (D7, D13) : Lucide grip-horizontal (poignée d'un îlot vertical) et chevron-right (Replier un îlot à droite),
+  // lucide-icons/lucide@7981a0798a, ISC, recopiées telles quelles ; le trait 1,5 vient du rendu.
+  "grip-horizontal": [["circle", { cx: "12", cy: "9", r: "1" }], ["circle", { cx: "19", cy: "9", r: "1" }], ["circle", { cx: "5", cy: "9", r: "1" }], ["circle", { cx: "12", cy: "15", r: "1" }], ["circle", { cx: "19", cy: "15", r: "1" }], ["circle", { cx: "5", cy: "15", r: "1" }]],
+  "chevron-right": [["path", { d: "m9 18 6-6-6-6" }]],
   // OG11 (panneau d'options) : Lucide @7981a0798a, ISC (copy-plus, trash-2, sliders-horizontal, chevron-left).
   // OG23 (T13) : Lucide @7981a0798a, ISC (crop).
   "crop": [["path", { d: "M6 2v14a2 2 0 0 0 2 2h14" }], ["path", { d: "M18 22V8a2 2 0 0 0-2-2H2" }]],
@@ -322,6 +326,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   settings: "settings",
   help: "circle-help",
   "page-clear": "eraser",
+  "bars-reset": "reset",
   profiles: "profile",
   grid: "grid",
   "grid-toggle": "grid",
