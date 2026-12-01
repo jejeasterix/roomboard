@@ -1740,6 +1740,29 @@ describe("OH49 M14 session : dépliage et patron", () => {
     }
   });
 
+  it("OH49 M14 un pas pendant le repli animé : l'état écrit est celui du pas, une étape par écriture, l'animation n'écrit plus", async () => {
+    const { s, page } = await setup();
+    await s.setSolidUnfold(1); // cube déplié (étape 1)
+    const opened = s.doc.elementIds(page)[0]!;
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 40; cb(now); }, 10));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    try {
+      const anim = s.animateSolidUnfold(0); // D : Replier
+      await new Promise((r) => setTimeout(r, 60));
+      await s.setSolidUnfold(0.25); // → dans les 700 ms
+      await anim;
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(1);
+      expect(unfoldOf(s, ids[0]!)).toBe(0.25);
+      s.engine.undo(); // une seule étape à défaire pour revenir au cube déplié
+      expect(s.doc.elementIds(page)).toEqual([opened]);
+      expect(unfoldOf(s, opened)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("OH49 M14 un prisme ne se déplie pas : rien d'écrit, avis « Seuls le cube et le pavé se déplient. »", async () => {
     const { s, id, page } = await setup("prism");
     await s.setSolidUnfold(1);

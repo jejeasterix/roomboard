@@ -7,7 +7,7 @@ import { SolidBar } from "./SolidBar";
 afterEach(cleanup);
 
 function setup(kind: SolidKind = "cube", over: Partial<SolidSpec> = {}) {
-  const controls = { toggleHidden: vi.fn(), toggleColored: vi.fn(), front: vi.fn(), unfold: vi.fn(), previewUnfold: vi.fn(), commitUnfold: vi.fn(), stepUnfold: vi.fn(), netPage: vi.fn() };
+  const controls = { toggleHidden: vi.fn(), toggleColored: vi.fn(), front: vi.fn(), unfold: vi.fn(), previewUnfold: vi.fn(), commitUnfold: vi.fn(), stepUnfold: vi.fn(), netPage: vi.fn(), requested: vi.fn<() => number | null>(() => null) };
   const spec: SolidSpec = { ...defaultSolid(kind), ...over };
   const r = render(() => <SolidBar spec={spec} controls={controls} />);
   const q = (k: string): HTMLButtonElement => r.container.querySelector<HTMLButtonElement>(`[data-solid="${k}"]`)!;
@@ -51,6 +51,13 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     expect((b.q("unfold-range") as unknown as HTMLInputElement).value).toBe("100");
     fireEvent.click(b.q("unfold"));
     expect(b.controls.unfold).toHaveBeenCalledWith(0);
+  });
+  it("OH49 M14 deux D rapides : le second replie (la dernière demande, pas le réglage écrit encore replié)", () => {
+    const a = setup("cube");
+    fireEvent.click(a.q("unfold"));
+    a.controls.requested.mockReturnValue(1); // la demande de dépliage n'est pas encore écrite : spec.unfold reste 0
+    fireEvent.click(a.q("unfold"));
+    expect(a.controls.unfold.mock.calls).toEqual([[1], [0]]);
   });
   it("OH49 M14 réglette : input → previewUnfold(0,5), change → commitUnfold(0,5) une fois", () => {
     const a = setup("cube");

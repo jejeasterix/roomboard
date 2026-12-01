@@ -14,12 +14,14 @@ describe("OH49 M14 : dernière valeur demandée du dépliage", () => {
     expect(asked).toEqual([0.25, 0.5, 0.25]);
     release();
     await Promise.all([p1, p2, p3]);
-    expect(t.step(0.25, 1, async () => undefined)).toBeDefined();
     expect(asked).toHaveLength(3);
+    expect(t.current()).toBeNull();
+    const after: number[] = [];
+    await t.step(0.5, 1, async (v) => { after.push(v); }); // cible oubliée : part du réglage écrit (0,5), pas de la dernière demande (0,25)
+    expect(after).toEqual([0.75]);
   });
   it("OH49 M14 une demande d'animation ou de réglette devient la base du pas suivant ; bornes 0 et 1", async () => {
     const t = createUnfoldTarget();
-    const noop = async (): Promise<void> => undefined;
     const asked: number[] = [];
     const write = async (v: number): Promise<void> => { asked.push(v); };
     void t.track(1, new Promise<void>(() => undefined)); // dépliage animé en cours, jamais fini
@@ -27,6 +29,5 @@ describe("OH49 M14 : dernière valeur demandée du dépliage", () => {
     const b = t.step(0, -1, write); // part de la demande en cours (1), pas du réglage écrit (0)
     await Promise.all([a, b]);
     expect(asked).toEqual([1, 0.75]);
-    void noop;
   });
 });
