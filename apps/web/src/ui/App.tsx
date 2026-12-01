@@ -63,6 +63,7 @@ import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
 import { Model3dBar, type Model3dControls } from "./Model3dBar";
+import { UNFOLD_STEP } from "../engine/maths/solids";
 import { SolidBar, type SolidControls } from "./SolidBar";
 import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
 import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
@@ -374,7 +375,14 @@ export function App(props: AppProps): JSX.Element {
     toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
     toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
     front: () => ws.active().board.solidFront(),
+    unfold: (to) => { void ws.active().board.animateSolidUnfold(to); },
+    previewUnfold: (t) => { void ws.active().board.previewSolidUnfold(t); },
+    commitUnfold: (t) => { void ws.active().board.setSolidUnfold(t); },
+    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidUnfold(Math.min(1, Math.max(0, Math.round(((s.spec.unfold ?? 0) + d * UNFOLD_STEP) * 1e4) / 1e4))); },
+    netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
   };
+  /** M14 : « Languettes » est un réglage de séance (jamais écrit dans le solide), gardé hors du panneau qui se remonte. */
+  const [solidTabs, setSolidTabs] = createSignal(true);
   /** Commandes de la barre 3D : toujours sur la session active et l'objet sélectionné au moment du geste. */
   const model3dControls: Model3dControls = {
     status: () => {
@@ -1099,7 +1107,7 @@ export function App(props: AppProps): JSX.Element {
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
             isSolid={() => selectedSolid() !== null}
-            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} />}</Show>}
+            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} tabs={solidTabs} setTabs={setSolidTabs} />}</Show>}
             model3d={() => (
               <Show when={selectedSolid() === null ? selectedModel3d() : null}>
                 {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Modèle 3D"} controls={model3dControls} />}

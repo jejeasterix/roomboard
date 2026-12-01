@@ -216,6 +216,10 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide choisi : l'écarter ou le rapprocher", keys: "+ et −" },
   { id: "solid-front", label: "Revenir de face", touch: "« Revenir de face » dans le panneau du solide", keys: "0" },
   { id: "solid-options", label: "Arêtes cachées et Couleur des faces", touch: "« Arêtes cachées » et « Couleur des faces » dans le panneau du solide", keys: "Tab jusqu'au bouton, Entrée" },
+  // OH49 M14 : patron du cube et du pavé.
+  { id: "solid-unfold", label: "Déplier, Replier", touch: "« Déplier » dans le panneau du cube ou du pavé ; « Replier » quand il est déplié", keys: "D, dans le panneau du solide (Tab jusqu'au panneau)" },
+  { id: "solid-unfold-step", label: "Déplier pas à pas", touch: "Glisser la réglette « Dépliage » du panneau, de 0 à 100 %", keys: "← →, dans le panneau : un pas de 25 %" },
+  { id: "solid-net", label: "Patron à imprimer", touch: "« Patron à imprimer » dans le panneau : une page de plus, à taille réelle ; « Languettes » ajoute les languettes de collage", keys: "Tab jusqu'au bouton, Entrée" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de
