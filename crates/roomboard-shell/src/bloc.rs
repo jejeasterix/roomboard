@@ -16,19 +16,31 @@ pub struct BlocResponse {
 
 /// `path` : chemin de la requête (sans requête ni fragment) ; `body` : octets de `bloc-hote.html` du `frontendDist`.
 pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
-    let not_found = || BlocResponse { status: 404, headers: vec![("content-type", "text/plain".into())], body: Vec::new() };
+    let not_found = || BlocResponse {
+        status: 404,
+        headers: vec![("content-type", "text/plain".into())],
+        body: Vec::new(),
+    };
     if path != BLOC_PATH {
         return not_found();
     }
     let Some(body) = body else { return not_found() };
-    if !body.windows(BLOC_MARKER.len()).any(|w| w == BLOC_MARKER.as_bytes()) {
+    if !body
+        .windows(BLOC_MARKER.len())
+        .any(|w| w == BLOC_MARKER.as_bytes())
+    {
         return not_found();
     }
     BlocResponse {
         status: 200,
         headers: vec![
             ("content-type", "text/html; charset=utf-8".into()),
-            ("content-security-policy", format!("sandbox allow-scripts; frame-ancestors {BLOC_FRAME_ANCESTORS}; {BLOC_CSP}")),
+            (
+                "content-security-policy",
+                format!(
+                    "sandbox allow-scripts; frame-ancestors {BLOC_FRAME_ANCESTORS}; {BLOC_CSP}"
+                ),
+            ),
             ("x-content-type-options", "nosniff".into()),
             ("referrer-policy", "no-referrer".into()),
             ("cache-control", "no-store".into()),
@@ -49,12 +61,17 @@ mod tests {
     }
 
     fn entete<'a>(r: &'a BlocResponse, nom: &str) -> Option<&'a str> {
-        r.headers.iter().find(|(k, _)| *k == nom).map(|(_, v)| v.as_str())
+        r.headers
+            .iter()
+            .find(|(k, _)| *k == nom)
+            .map(|(_, v)| v.as_str())
     }
 
     /// Texte entre la première occurrence de `debut` (après `ancre`) et le `"` suivant.
     fn chaine_apres(texte: &str, ancre: &str, debut: &str) -> String {
-        let a = texte.find(ancre).unwrap_or_else(|| panic!("ancre absente : {ancre}"));
+        let a = texte
+            .find(ancre)
+            .unwrap_or_else(|| panic!("ancre absente : {ancre}"));
         let reste = &texte[a..];
         let i = reste.find(debut).expect("début absent") + debut.len();
         let j = reste[i..].find('"').expect("fin absente") + i;
@@ -63,12 +80,27 @@ mod tests {
 
     #[test]
     fn seul_chemin_servi() {
-        assert_eq!(bloc_response(BLOC_PATH, Some(avec_marque())).status, 200, "témoin : le seul chemin est servi");
-        for p in ["/autre.html", "/", "/bloc-hote.html/..", "/index.html", "bloc-hote.html", "/BLOC-HOTE.html", "/x/bloc-hote.html"] {
+        assert_eq!(
+            bloc_response(BLOC_PATH, Some(avec_marque())).status,
+            200,
+            "témoin : le seul chemin est servi"
+        );
+        for p in [
+            "/autre.html",
+            "/",
+            "/bloc-hote.html/..",
+            "/index.html",
+            "bloc-hote.html",
+            "/BLOC-HOTE.html",
+            "/x/bloc-hote.html",
+        ] {
             let r = bloc_response(p, Some(avec_marque()));
             assert_eq!(r.status, 404, "chemin {p}");
             assert!(r.body.is_empty(), "chemin {p} : aucun octet");
-            assert!(entete(&r, "content-security-policy").is_none(), "chemin {p} : aucune CSP de bloc");
+            assert!(
+                entete(&r, "content-security-policy").is_none(),
+                "chemin {p} : aucune CSP de bloc"
+            );
         }
     }
 
@@ -83,8 +115,15 @@ mod tests {
             csp.starts_with("sandbox allow-scripts; frame-ancestors tauri://localhost http://tauri.localhost; default-src 'none'"),
             "{csp}"
         );
-        assert_eq!(csp, format!("sandbox allow-scripts; frame-ancestors {BLOC_FRAME_ANCESTORS}; {BLOC_CSP}"));
-        assert!(!csp.contains("allow-same-origin") && !csp.contains("allow-top-navigation") && !csp.contains("allow-popups"));
+        assert_eq!(
+            csp,
+            format!("sandbox allow-scripts; frame-ancestors {BLOC_FRAME_ANCESTORS}; {BLOC_CSP}")
+        );
+        assert!(
+            !csp.contains("allow-same-origin")
+                && !csp.contains("allow-top-navigation")
+                && !csp.contains("allow-popups")
+        );
         assert!(!csp.contains("allow-forms"));
         assert_eq!(entete(&r, "content-type"), Some("text/html; charset=utf-8"));
         assert_eq!(entete(&r, "x-content-type-options"), Some("nosniff"));
@@ -105,28 +144,58 @@ mod tests {
 
     #[test]
     fn bloc_csp_meme_texte_que_ts() {
-        let ts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/src/web/bloc-csp.ts"))
-            .expect("bloc-csp.ts lisible");
+        let ts = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../apps/web/src/web/bloc-csp.ts"
+        ))
+        .expect("bloc-csp.ts lisible");
         assert_eq!(chaine_apres(&ts, "BLOC_CSP =", "\""), BLOC_CSP);
-        assert_eq!(chaine_apres(&ts, "BLOC_HOST_PATH =", "\""), BLOC_PATH.trim_start_matches('/'));
+        assert_eq!(
+            chaine_apres(&ts, "BLOC_HOST_PATH =", "\""),
+            BLOC_PATH.trim_start_matches('/')
+        );
     }
 
     #[test]
     fn meta_de_la_page_hote_egale() {
-        let html = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/public/bloc-hote.html"))
-            .expect("bloc-hote.html lisible");
-        let meta = chaine_apres(&html, "<meta http-equiv=\"Content-Security-Policy\"", "content=\"");
+        let html = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../apps/web/public/bloc-hote.html"
+        ))
+        .expect("bloc-hote.html lisible");
+        let meta = chaine_apres(
+            &html,
+            "<meta http-equiv=\"Content-Security-Policy\"",
+            "content=\"",
+        );
         assert_eq!(meta, BLOC_CSP);
         assert!(html.contains(BLOC_MARKER), "la page hôte porte la marque");
-        assert_eq!(bloc_response(BLOC_PATH, Some(html.into_bytes())).status, 200, "la vraie page est servie");
+        assert_eq!(
+            bloc_response(BLOC_PATH, Some(html.into_bytes())).status,
+            200,
+            "la vraie page est servie"
+        );
     }
 
     #[test]
     fn regle_sans_reseau_ni_eval() {
-        for bad in ["'unsafe-eval'", "https:", "http:", "*", "sandbox", "frame-ancestors"] {
+        for bad in [
+            "'unsafe-eval'",
+            "https:",
+            "http:",
+            "*",
+            "sandbox",
+            "frame-ancestors",
+        ] {
             assert!(!BLOC_CSP.contains(bad), "{bad}");
         }
-        for d in ["default-src 'none'", "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'"] {
+        for d in [
+            "default-src 'none'",
+            "connect-src 'none'",
+            "frame-src 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+        ] {
             assert!(BLOC_CSP.contains(d), "{d}");
         }
     }
