@@ -73,24 +73,24 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     expect(a.controls.unfold).toHaveBeenCalledWith(1);
     expect(b.controls.unfold).toHaveBeenCalledWith(0);
     const win = vi.fn();
-    document.addEventListener("keydown", win);
+    window.addEventListener("keydown", win);
     press(a.q("front"), "ArrowRight");
     press(a.q("front"), "ArrowRight");
     press(a.q("unfold-range"), "ArrowLeft");
     expect(a.controls.stepUnfold.mock.calls).toEqual([[1], [1], [-1]]);
     expect(win).not.toHaveBeenCalled();
-    document.removeEventListener("keydown", win);
+    window.removeEventListener("keydown", win);
   });
   it("OH49 M14 prisme : D et flèches sans effet, touches laissées passer", () => {
     const a = setup("prism");
     const win = vi.fn();
-    document.addEventListener("keydown", win);
+    window.addEventListener("keydown", win);
     fireEvent.keyDown(a.q("front"), { key: "d", bubbles: true });
     fireEvent.keyDown(a.q("front"), { key: "ArrowRight", bubbles: true });
     expect(a.controls.unfold).not.toHaveBeenCalled();
     expect(a.controls.stepUnfold).not.toHaveBeenCalled();
     expect(win).toHaveBeenCalledTimes(2);
-    document.removeEventListener("keydown", win);
+    window.removeEventListener("keydown", win);
   });
   it("OH49 M14 Languettes allumé par défaut ; « Patron à imprimer » appelle netPage(true), puis netPage(false) une fois éteint", () => {
     const a = setup("cube");
