@@ -659,7 +659,7 @@ export function createEngine(deps: EngineDeps): Engine {
     return fitFor(layout, w, h, pageFrame(view), layout === "infinite" ? contentRect(view.backdrop?.rect ?? null) : null, top);
   };
   const contentRect = (backdrop: Bounds | null): PageRect | null => {
-    const b = doc.bounds(doc.elementIds(pageId));
+    const b = frameAwareBounds(doc)(doc.elementIds(pageId)); // OI68 (D39) : un cadre a sa boîte, même seul
     const rects = [b, backdrop].filter((r): r is Bounds => r !== null);
     if (rects.length === 0) return null;
     return {

@@ -190,9 +190,14 @@ export function frameAwareDoc(doc: CoreDocument, view: () => { readonly zoom: nu
     const frames = slideFrames(doc, page);
     const id = frameHit(frames, x, y, zoom, touch);
     if (id === null) return doc.hitTest(page, x, y, tol);
+    const inside = (r: Bounds): boolean => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
     const r = frames.find((f) => f.id === id)?.rect;
-    const inner = r !== undefined && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
-    return inner ? (doc.hitTest(page, x, y, tol) ?? id) : id;
+    if (r !== undefined && inside(r)) return doc.hitTest(page, x, y, tol) ?? id;
+    // Bande extérieure de `id` (hors bande du nom) posée sur un autre cadre (cadres collés) : un élément touché par le
+    // cœur à l'intérieur de cet autre cadre l'emporte aussi.
+    const inName = r !== undefined && x >= r.x0 && x <= r.x1 && y < r.y0 && y >= r.y0 - FRAME_NAME_PX / (zoom > 0 ? zoom : 1);
+    if (!inName && frames.some((f) => f.id !== id && inside(f.rect))) return doc.hitTest(page, x, y, tol) ?? id;
+    return id;
   };
   const idsInRect: CoreDocument["idsInRect"] = (page, rect) => {
     const core = doc.idsInRect(page, rect);
