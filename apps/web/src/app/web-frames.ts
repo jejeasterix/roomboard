@@ -104,6 +104,8 @@ interface Rec {
   bridge: BlocBridge | null;
   mode: BlocMode;
   confirming: boolean;
+  /** Le cadre propose le geste de confiance (« ask » dans la bande, ou l'avertissement ouvert) : la bande garde la place du corps. */
+  offers: boolean;
   /** Code monté (html, css, js, scripts permis) : un changement recrée le cadre ; réglages seuls : message `reglages`. */
   codeKey: string;
   settingsKey: string;
@@ -135,7 +137,7 @@ export const TRUST_STEPS = {
 } as const;
 export type TrustSteps = (typeof TRUST_STEPS)[keyof typeof TRUST_STEPS];
 export const WARN_ACTIVATE = TRUST_STEPS.bloc.warn;
-type Item = { label: string; icon: string; run(): void };
+type Item = { label: string; icon: string; run(): void; trust?: true };
 type Acts = { sig: string; items: Item[]; warn?: { steps: TrustSteps; grant(): void }; cause?: string };
 const isCode = (r: Rec): r is Rec & { content: CodeBlock } => r.content.type === "code";
 const pageOf = (r: Rec): WebPage => r.content as WebPage;
@@ -329,7 +331,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     render();
   }
   function trustItems(r: Rec, steps: TrustSteps, icon: string, grant: () => void): Pick<Acts, "items" | "warn"> {
-    if (!r.confirming) return { items: [{ label: steps.ask, icon, run: () => askTrust(r, true) }] };
+    if (!r.confirming) return { items: [{ label: steps.ask, icon, run: () => askTrust(r, true), trust: true }] };
     return { items: [], warn: { steps, grant: () => { askTrust(r, false); grant(); } } };
   }
 
@@ -569,8 +571,23 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       yes.type = no.type = "button";
       sized(yes);
       sized(no);
-      yes.addEventListener("click", () => r.warn?.grant());
-      no.addEventListener("click", () => askTrust(r, false));
+      // « Oui » n'agit que pour un geste commencé sur lui, donc après l'apparition du corps : le relâcher ou le clic d'un
+      // toucher commencé avant (double toucher sur « ask ») n'accorde rien. Au clavier, Entrée ou Espace sur « Oui » arme.
+      let armed = false;
+      yes.addEventListener("pointerdown", () => void (armed = true));
+      yes.addEventListener("pointercancel", () => void (armed = false));
+      yes.addEventListener("keydown", (e) => void (armed ||= e.key === "Enter" || e.key === " "));
+      yes.addEventListener("click", () => {
+        if (!armed) return;
+        armed = false;
+        r.warn?.grant();
+      });
+      no.addEventListener("click", () => {
+        askTrust(r, false);
+        // Le corps a disparu avec le bouton qui avait le focus : il revient au bouton de la bande qui ouvre la demande.
+        const ask = [...r.actions.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === w.steps.ask);
+        ask?.focus({ preventScroll: true });
+      });
       buttons.append(yes, no);
       const text = el("p", "rb-web-body-warn", w.steps.warn);
       text.setAttribute("role", "alert");
@@ -610,9 +627,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     r.body.style.minWidth = r.body.style.width = `${bw}px`;
     r.body.style.minHeight = r.body.style.height = `${bh}px`;
     r.body.style.transform = `translate(${x}px, ${y}px)`;
-    // Sous le haut d'écran, la bande passe sous la boîte, ou sous le corps s'il est montré (il descend jusqu'à `y + bh`) :
-    // posée au bas de la boîte, elle couvrirait « Oui » et un double toucher accorderait la confiance sans lecture.
-    const under = r.body.hidden ? hs : bh;
+    // Sous le haut d'écran, la bande passe sous la boîte, ou sous le corps s'il est montré (il descend jusqu'à `y + bh`) ;
+    // tant que le geste de confiance est proposé, sous la place du corps même caché : « ask » ne doit jamais être là où
+    // l'avertissement s'ouvrira, sinon le second toucher d'un double toucher tomberait sur « Oui » sans lecture.
+    const under = r.body.hidden && !r.offers ? hs : bh;
     r.band.style.transform = y < BAND_ROOM ? `translate(${x}px, ${y + under}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
   }
 
@@ -663,7 +681,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
           id: it.id, assetId: it.assetId, content: entry.content, trusted: entry.trusted, box: it,
           band: doc.createElement("div"), actions: doc.createElement("div"), note: doc.createElement("span"), title: doc.createElement("button"), body: doc.createElement("div"), bodyKey: "", warn: null,
           signature: "", frame: null, loaded: false, timedOut: false, timer: null, active: false, forced: 0, drag: null,
-          score: doc.createElement("span"), bridge: null, mode: "auto", confirming: false, codeKey: "", settingsKey: "",
+          score: doc.createElement("span"), bridge: null, mode: "auto", confirming: false, offers: false, codeKey: "", settingsKey: "",
         };
         recs.set(it.id, r);
         buildBand(r);
@@ -744,6 +762,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       }
       const a = actionsOf(r, plan, overflow.has(r.id));
       r.warn = a.warn ?? null;
+      r.offers = r.warn !== null || a.items.some((i) => i.trust === true);
       fillBody(r, a);
       place(r);
       r.body.classList.toggle("rb-web-body-selected", sel.has(r.id));
