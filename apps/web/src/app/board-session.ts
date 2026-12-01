@@ -45,7 +45,7 @@ import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
 import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type ModelViewLoader } from "../platform/model-view";
 import {
-  canUnfold, defaultSolid, readSolidBlob, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
+  canUnfold, clampUnfold, defaultSolid, readSolidBlob, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
 } from "../engine/maths/solids";
 import { addCenteredText, lineHeight } from "../engine/maths/kind";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
@@ -934,7 +934,6 @@ async function buildBoardSession(
     if (sel !== null && sel.spec[key] !== on) await replaceSolid({ ...sel.spec, [key]: on });
   };
   // OH49 M14 : dépliage. `shownUnfold` : aperçu montré, pas encore écrit ; `unfoldWanted` : dernier `t` demandé à l'écriture.
-  const clampUnfold = (t: number): number => Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
   const foldableSolid = (): { readonly id: string; readonly spec: SolidSpec } | null => {
     const sel = selectedSolid();
     if (sel === null) return null;

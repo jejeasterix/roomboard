@@ -42,8 +42,10 @@ export const UNFOLD_STEP = 0.25;
 export const NET_UNIT_CM = 4;
 /** M14 (#9) : hauteur d'une languette, en cm. */
 const TAB_CM = 0.8;
-/** Réglage `unfold` borné à [0, 1] ; absent ou non fini : 0. */
-const unfoldOf = (s: SolidSpec): number => (typeof s.unfold === "number" && Number.isFinite(s.unfold) ? Math.min(1, Math.max(0, s.unfold)) : 0);
+/** Dépliage borné à [0, 1] ; non fini : 0. */
+export const clampUnfold = (t: number): number => (Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0);
+/** Réglage `unfold` du solide ; absent : 0. */
+const unfoldOf = (s: SolidSpec): number => clampUnfold(s.unfold ?? 0);
 /** H2-3 : côtés des ronds. */
 const SIDES = 64;
 const RINGS = 32;

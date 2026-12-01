@@ -28,13 +28,17 @@ export interface SolidControls {
 /** Bouton activé au clavier (clic sans pointeur) : le solide est refait, le panneau redessiné ; le focus lui est rendu au montage. */
 let pendingFocus: string | null = null;
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
-const rememberKeyboardPress = (e: MouseEvent): void => {
-  if (e.detail !== 0) { pendingFocus = null; return; }
-  const id = (e.target as Element | null)?.closest("[data-solid]")?.getAttribute("data-solid") ?? null;
+const commandOf = (e: Event): string | null => (e.target as Element | null)?.closest("[data-solid]")?.getAttribute("data-solid") ?? null;
+const rememberFocus = (id: string | null): void => {
   pendingFocus = id;
   clearTimeout(pendingTimer);
   pendingTimer = setTimeout(() => { pendingFocus = null; }, 10_000);
 };
+const rememberKeyboardPress = (e: MouseEvent): void => {
+  if (e.detail !== 0) { pendingFocus = null; return; }
+  rememberFocus(commandOf(e));
+};
+const UNFOLD_KEYS = ["d", "D", "ArrowLeft", "ArrowRight"];
 
 /** Languettes : réglage de séance de l'application (il survit au remontage du panneau) ; sans lui, un signal local. */
 export function SolidBar(props: {
@@ -56,15 +60,16 @@ export function SolidBar(props: {
   });
   /** D et ← → écrivent le solide, le panneau est refait : le focus est rendu à la même commande (comme après Entrée). */
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (able() && e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ["d", "D", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+    const plain = able() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && UNFOLD_KEYS.includes(e.key);
+    if (plain && e.repeat) {
       // Touche tenue : arrêtée sans être traitée (un appui = un pas), le solide ne tourne pas, le Losange n'est pas choisi.
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (able() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ["d", "D", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-      const id = (e.target as Element | null)?.closest("[data-solid]")?.getAttribute("data-solid") ?? null;
-      if (id !== null) { pendingFocus = id; clearTimeout(pendingTimer); pendingTimer = setTimeout(() => { pendingFocus = null; }, 10_000); }
+    if (plain) {
+      const id = commandOf(e);
+      if (id !== null) rememberFocus(id);
     }
     keys(e);
   };
