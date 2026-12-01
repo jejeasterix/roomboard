@@ -777,7 +777,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       const placed = d.mode === "move" ? (cellDrop?.drop(selection, m, d.x, d.y, ctx.alt?.() === true) ?? null) : null;
       // DS5 : étiquette refusée : aucune commande, l'objet reste à sa place (aperçu annulé), aucune étape.
       if (placed === REFUSED) return;
-      ctx.run(placed ?? { type: "Transform", ids: [...selection], matrix: m });
+      if (placed !== null && cellDrop !== undefined) cellDrop.run(placed);
+      else ctx.run({ type: "Transform", ids: [...selection], matrix: m });
     },
     live(): LivePart {
       const part = liveBase();
@@ -896,7 +897,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     },
     placeInCell(out) {
       const cmd = cellDrop?.place(selection, out) ?? null;
-      return cmd !== null && ctx.run(cmd) !== null;
+      return cmd !== null && cellDrop !== undefined && cellDrop.run(cmd) !== null;
     },
     prune() {
       const present = new Set(ctx.doc.elementIds(ctx.page()));
