@@ -1758,6 +1758,13 @@ describe("OH49 M14 session : dépliage et patron", () => {
     for (const e of flat) expect(Math.hypot(e.kind === "shape" ? e.shape.w : 0, e.kind === "shape" ? e.shape.h : 0)).toBeCloseTo((4 * 1920) / 29.7, 1);
   });
 
+  it("OH49 M14 solidNetPage qui échoue : aucune page de plus, un avis à l'écran", async () => {
+    const { s } = await setup();
+    vi.spyOn(s.engine, "insertPages").mockReturnValue(null);
+    expect(s.solidNetPage(true)).toBe(false);
+    expect(s.doc.pageIds()).toHaveLength(1);
+    expect(s.engine.state().error).toBe("Le patron n'a pas pu être posé.");
+  });
   it("OH49 M14 solidNetPage sans languettes : 14 + 5 lignes ; prisme choisi : false, rien posé", async () => {
     const { s, page } = await setup();
     expect(s.solidNetPage(false)).toBe(true);

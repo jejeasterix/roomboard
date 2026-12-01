@@ -81,6 +81,20 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     expect(win).not.toHaveBeenCalled();
     window.removeEventListener("keydown", win);
   });
+  it("OH49 M14 touche tenue (répétition) : D et flèches arrêtées sans être traitées deux fois, réglette au pas de 5 %", () => {
+    const a = setup("cube");
+    const win = vi.fn();
+    window.addEventListener("keydown", win);
+    for (const key of ["d", "ArrowLeft", "ArrowRight"]) {
+      const notPrevented = fireEvent.keyDown(a.q("front"), { key, repeat: true, bubbles: true, cancelable: true });
+      expect(notPrevented).toBe(false);
+    }
+    expect(a.controls.unfold).not.toHaveBeenCalled();
+    expect(a.controls.stepUnfold).not.toHaveBeenCalled();
+    expect(win).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", win);
+    expect(a.q("unfold-range").getAttribute("step")).toBe("5");
+  });
   it("OH49 M14 prisme : D et flèches sans effet, touches laissées passer", () => {
     const a = setup("prism");
     const win = vi.fn();
