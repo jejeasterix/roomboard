@@ -65,6 +65,8 @@ export interface SessionDeps {
   readonly notices: string[];
   readonly formats: () => Promise<SheetFormatsBinding>;
   readonly fragments: FragmentOps<CliPage>;
+  /** OI68 : étapes du cœur laissées par l'import d'un fragment qui range des cadres (`cliView`), partagées avec `fragments`. */
+  readonly lot?: Tally;
   readonly board: BoardPorts;
   /** cli-lot3 (D44) : pdf-lib résolu depuis `apps/web` ; `TestableIO.pdfLib` le remplace dans les tests. */
   loadPdfLib(): Promise<PdfLib>;
@@ -494,11 +496,12 @@ export function createSession(deps: SessionDeps): Session {
       const v0 = doc0?.version() ?? 0;
       const tracked = doc0 !== null && (op.kind === "command" || (op.op !== "undo" && op.op !== "redo"));
       opWidth = 1;
+      if (deps.lot !== undefined) deps.lot.steps = 0;
       try {
         return await execOp(n, op, before);
       } finally {
         // Une opération qui ferme ou change d'onglet peut libérer `doc0` : ne le relire que s'il est encore l'actif.
-        if (tracked && tabs.active()?.session.doc === doc0) trackLot(doc0, v0, opWidth);
+        if (tracked && tabs.active()?.session.doc === doc0) trackLot(doc0, v0, Math.max(opWidth, deps.lot?.steps ?? 0));
       }
     },
   };
@@ -564,6 +567,7 @@ export async function nodeSession(io: TestableIO, opts: { readonly pdfMode?: Pdf
     makeAssets: () => createAssetStore(),
   });
   const now = (): string => nowOf(io.env);
+  const lot: Tally = { steps: 0 };
   let interrupted = false;
   const onPanic = (): void => {
     interrupted = true;
@@ -575,7 +579,8 @@ export async function nodeSession(io: TestableIO, opts: { readonly pdfMode?: Pdf
     notices,
     formats,
     now,
-    fragments: cliFragments({ io: containerIO, core, now, notices }),
+    fragments: cliFragments({ io: containerIO, core, now, notices, lot }),
+    lot,
     board: nodeBoardPorts(io.formats ?? formats, onPanic),
     loadPdfLib: io.pdfLib ?? loadPdfLib,
     pdf: nodePdfEngine(),
