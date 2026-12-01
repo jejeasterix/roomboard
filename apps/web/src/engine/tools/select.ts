@@ -728,7 +728,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (how !== "end") return;
       if (!moved(d)) {
         // Un relâché sans mouvement sur une poignée de la ligne sélectionnée compte comme un toucher sur la ligne.
-        const id = d.mode === "move" || d.mode === "copy" ? d.target ?? null : d.mode === "line-end" || d.mode === "line-mid" ? selection[0] ?? null : null;
+        // OI68 (D7) : de même, sur une poignée de taille d'un cadre choisi seul : la portée de la poignée du haut couvre le
+        // milieu de la bande du nom, le double toucher sur le nom doit l'ouvrir.
+        const lone = selection.length === 1 ? selection[0]! : null;
+        const id = d.mode === "move" || d.mode === "copy" ? d.target ?? null
+          : d.mode === "line-end" || d.mode === "line-mid" ? selection[0] ?? null
+          : d.mode === "resize" && lone !== null && isFrameView(ctx.doc.element(lone)) ? lone
+          : null;
         const cur: Tap = { t: d.t, x: d.sx, y: d.sy };
         const view = id === null ? null : ctx.doc.element(id);
         const already = id !== null && selBefore.includes(id);
