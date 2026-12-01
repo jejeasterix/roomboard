@@ -312,7 +312,9 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await page.selectOption('select[data-reglage="langue-texte"]', "fra");
   await closeSettings();
   const nK0 = await elements();
-  await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, 450]);
+  // L'image entière dans la page : l'export PDF ne garde que la page. Depuis OI61 (barres flottantes), la page commence plus bas
+  // dans la scène ; déposée à y = 450, le haut de l'image (deux paragraphes) dépassait au-dessus de la page.
+  await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, 530]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n + 1, nK0, { timeout: 30000 });
   await settle(8);
   await selectAt(640, 450);
@@ -359,7 +361,7 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   const pdfFile = join(tmp, "export.pdf");
   await (await dl).saveAs(pdfFile);
   const text = norm(await pdfText(await readFile(pdfFile)));
-  check(/Besan[cç]on/.test(text) && text.includes("Zola"), "S6 : export PDF : le texte des blocs est dans le PDF (Besançon, Zola)");
+  check(/Besan[cç]on/.test(text) && text.includes("Zola"), `S6 : export PDF : le texte des blocs est dans le PDF (Besançon, Zola)${/Besan[cç]on/.test(text) && text.includes("Zola") ? "" : ` ; lu : « ${text.slice(0, 300)} » (${text.length} caractères)`}`);
 
   check(errors.length === 0, `aucune erreur de page${errors.length > 0 ? ` : ${errors.join(" | ")}` : ""}`);
   check(!errors.some((e) => /Content Security Policy|CSP/i.test(e)), "S5 : aucune erreur de CSP en console");
