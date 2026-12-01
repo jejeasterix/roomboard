@@ -27,28 +27,42 @@ export async function webAssetBlob(d: WebPlaceDeps, c: WebContent, w: number, h:
   return { blob: new Blob([png as BlobPart], { type: "image/png" }), name: c.type === "page" ? PAGE_ASSET_NAME : CODE_ASSET_NAME };
 }
 
-async function addCommand(d: WebPlaceDeps, page: string, c: WebContent, matrix: Matrix, w: number, h: number): Promise<Command> {
-  const { blob, name } = await webAssetBlob(d, c, w, h);
-  const id = await d.assets.put(blob);
-  return { type: "AddImage", page, asset: { id, name, mime: "image/png", size: blob.size }, w, h, matrix };
+/** Image porteuse prête à poser : octets du PNG et nom de l'asset. */
+export interface Carrier { blob: Blob; name: string }
+export type CarrierDeps = Pick<WebPlaceDeps, "assets" | "runAll" | "element" | "rank">;
+
+async function addCommand(d: CarrierDeps, page: string, c: Carrier, matrix: Matrix, w: number, h: number): Promise<Command> {
+  const id = await d.assets.put(c.blob);
+  return { type: "AddImage", page, asset: { id, name: c.name, mime: "image/png", size: c.blob.size }, w, h, matrix };
 }
 const linkOf = (c: WebContent): WebCommand[] => (c.type === "page" ? [(created) => ({ type: "SetStyle", ids: created, patch: { link: c.url } })] : []);
+
+/** Pose d'une image porteuse : un `AddImage` puis `extra` ; id posé ou null. */
+export async function placeCarrier(d: CarrierDeps, page: string, c: Carrier, matrix: Matrix, w: number, h: number, extra: readonly WebCommand[] = []): Promise<string | null> {
+  const ids = d.runAll([await addCommand(d, page, c, matrix, w, h), ...extra]);
+  return ids[0] ?? null;
+}
+
+/** Remplacement : `Delete` + `AddImage` (même boîte, même matrice) + `Restack` au même rang, puis `extra`, en une étape. */
+export async function replaceCarrier(d: CarrierDeps, id: string, make: (w: number, h: number) => Promise<Carrier>, extra: readonly WebCommand[] = []): Promise<string | null> {
+  const old = d.element(id);
+  if (old === null) return null;
+  const rank = d.rank(id);
+  const add = await addCommand(d, old.page, await make(old.el.image.w, old.el.image.h), old.el.transform, old.el.image.w, old.el.image.h);
+  const ids = d.runAll([{ type: "Delete", ids: [id] }, add, (created) => ({ type: "Restack", ids: created, to: rank }), ...extra]);
+  return ids[0] ?? null;
+}
 
 /** Pose marquée (contenu créé ici), `look.link` = url pour une page ; id posé ou null. */
 export async function placeWeb(d: WebPlaceDeps, page: string, c: WebContent, matrix: Matrix, w: number, h: number): Promise<string | null> {
   const marked: WebContent = { ...c, mark: await markOf(await d.secret(), c) };
-  const ids = d.runAll([await addCommand(d, page, marked, matrix, w, h), ...linkOf(marked)]);
-  return ids[0] ?? null;
+  return placeCarrier(d, page, await webAssetBlob(d, marked, w, h), matrix, w, h, linkOf(marked));
 }
 
 /** Nouvel asset, `Delete` + `AddImage` + `Restack` au même rang, une étape ; jamais `Fill` d'image.
  *  `marquer` réécrit la marque (contenu sûr, ou « Activer ») ; `garder` recopie la marque de `c` telle quelle. */
 export async function replaceWeb(d: WebPlaceDeps, id: string, c: WebContent, trust: "marquer" | "garder"): Promise<string | null> {
-  const old = d.element(id);
-  if (old === null) return null;
+  if (d.element(id) === null) return null;
   const next: WebContent = trust === "marquer" ? { ...c, mark: await markOf(await d.secret(), c) } : c;
-  const rank = d.rank(id);
-  const add = await addCommand(d, old.page, next, old.el.transform, old.el.image.w, old.el.image.h);
-  const ids = d.runAll([{ type: "Delete", ids: [id] }, add, (created) => ({ type: "Restack", ids: created, to: rank }), ...linkOf(next)]);
-  return ids[0] ?? null;
+  return replaceCarrier(d, id, (w, h) => webAssetBlob(d, next, w, h), linkOf(next));
 }

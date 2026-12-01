@@ -66,7 +66,8 @@ describe("vue imprimable (T5)", () => {
     expect(v.traces.filter((x) => x.k === "case")).toHaveLength(2);
   });
   it("en-tête « Activité : Quiz » ; type hors catalogue : page sans ligne", () => {
-    expect(texts(vueImprimable(quiz(rows(1)), 960, 600, CAT.models.length ? CAT : CATALOG))[0]).toBe("Activité : Quiz");
-    expect(vueImprimable(quiz(rows(1)), 960, 600, CATALOG).largeur).toBe(960);
+    expect(texts(vueImprimable(quiz(rows(1)), 960, 600, CAT).traces)[0]).toBe("Activité : Quiz");
+    const inconnu: Activity = { ...quiz(rows(1)), modele: "cartes" };
+    expect(vueImprimable(inconnu, 960, 600, CATALOG).traces).toEqual([]);
   });
 });
