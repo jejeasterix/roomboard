@@ -129,9 +129,11 @@ async function s1() {
   check((await page.locator("[data-solid-kind]").count()) === 7, "S1 : sept vignettes");
   const names = await page.$$eval("[data-solid-kind]", (els) => els.map((e) => e.getAttribute("aria-label")));
   check(names.join(",") === "Cube,Pavé,Prisme,Pyramide,Cylindre,Cône,Sphère", `S1 : noms lus à l'écran (${names.join(", ")})`);
+  const tb = await page.locator("[data-solid-kind]").first().boundingBox();
+  console.log(`lu — vignette ${tb.width.toFixed(1)} × ${tb.height.toFixed(1)} px`);
+  check(tb.width >= 47 && tb.height >= 47, `S1 : vignette tactile de ${tb.width.toFixed(1)} × ${tb.height.toFixed(1)} px (>= 47)`);
   await tapAt(page, 700, 400); // vignette Cube choisie par défaut
   await untilElements(page, 1, "S1 : un toucher pose un solide");
-  check(!(await page.locator("[data-solid-kind]").count()) || true, "S1 : panneau relu");
   await page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
   check((await countText(page)) === COUNTS.cube, `S1 : « ${await countText(page)} »`);
   check(threeSeen(s), "S1 : three chargé à la première pose seulement");
@@ -329,6 +331,11 @@ async function shots(size, suffix) {
   await openBox(page);
   await tap(page, '[data-class-tool="solids"]');
   await openBox(page); // la boîte se referme au choix : rouverte, onglet Maths, vignettes dans le panneau
+  await shot(page, "boite-maths-solides", suffix);
+  await page.keyboard.press("Escape");
+  await frames(page);
+  if ((await page.locator("[data-class-tools]").count()) > 0) await tap(page, item("class-tools"));
+  await page.waitForSelector('[data-solid-kind="sphere"]', { timeout: 15000 });
   await shot(page, "planche-sept-solides", suffix);
   const cx = Math.round(size.width * 0.62);
   await page.keyboard.press("Escape");
