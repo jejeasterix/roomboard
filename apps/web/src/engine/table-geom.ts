@@ -487,21 +487,26 @@ export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element"
   const row = t.rows[r];
   const col = t.cols[k];
   if (inv === null || row === undefined || col === undefined) return null;
+  // Relecture : boîte comptée depuis le coin intérieur de la case, pas seulement sa taille : un texte posé sous un autre
+  // objet de la case (pose de plusieurs objets, déplacement dans sa case) exige aussi son décalage.
+  const inner = cellInnerBox(t, { row: r, col: k });
   const boxOf = (v: TextElement): LinkedBox | null => {
     const b = contentBounds({ element: (id) => (id === v.id ? v : doc.element(id)), bounds: (ids) => doc.bounds(ids) }, [v.id], measure);
     const l = b === null ? null : transformBounds(inv, b);
-    return l === null ? null : { row: row.id, col: col.id, w: l.x1 - l.x0, h: l.y1 - l.y0 };
+    return l === null ? null : { row: row.id, col: col.id, w: l.x1 - Math.min(l.x0, inner.x), h: l.y1 - Math.min(l.y0, inner.y) };
   };
   const before = boxOf(el);
-  const after = boxOf({ ...el, text });
-  if (before === null || after === null) return null;
+  // Texte vidé : `SetText` le supprime ; la case revient à la taille exigée sans lui (D11).
+  const after = text.content === "" ? null : boxOf({ ...el, text });
+  if (before === null || (after === null && text.content !== "")) return null;
   const others = linkedBoxes(doc, page, tv, measure, [el.id]);
+  const mine = after === null ? others : [...others, after];
   const widths = t.cols.map((c) => c.width);
-  const now = requiredSizes(t, [...others, after], widths, measure);
+  const now = requiredSizes(t, mine, widths, measure);
   const needW = now.cols[k] ?? 0;
   const cols: [string, number][] = needW > col.width ? [[col.id, needW]] : [];
   // Colonne élargie : ses textes se replient moins ; la hauteur exigée se relit à la nouvelle largeur.
-  const needH = (cols.length === 0 ? now : requiredSizes(t, [...others, after], widths.map((w, i) => (i === k ? needW : w)), measure)).rows[r] ?? 0;
+  const needH = (cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === k ? needW : w)), measure)).rows[r] ?? 0;
   const was = requiredSizes(t, [...others, before], widths, measure).rows[r] ?? 0;
   const rows: [string, number][] = needH > row.height || (needH < row.height && Math.abs(row.height - was) <= 0.5) ? [[row.id, needH]] : [];
   return cols.length + rows.length === 0 ? null : { type: "SetTableLineSizes", id: tv.id, cols, rows };

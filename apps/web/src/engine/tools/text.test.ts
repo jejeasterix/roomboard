@@ -121,8 +121,8 @@ describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
     };
     const id = s.doc.apply({ type: "SetText", page: s.page, id: null, x: 8, y: 8, content: "chat", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
     s.doc.apply({ type: "PlaceInCell", ids: [id], matrix: [1, 0, 0, 1, 0, 0], cell: [t, table().rows[0]?.id ?? "", table().cols[0]?.id ?? ""], sizes: [], boxWidth: 45 });
-    const edit = (content: string): void => {
-      s.click(20, 20);
+    const edit = (content: string, at: readonly [number, number] = [20, 20]): void => {
+      s.click(at[0], at[1]);
       s.host.text = content;
       s.tool.requestCommit();
     };
@@ -143,6 +143,29 @@ describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
     s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[r0, 200]] });
     s.edit("chat noir");
     expect(s.heights()).toEqual([200, 64]);
+  });
+  it("OJ1 (relecture) : texte logé sous une image de la même case : la ligne compte son décalage, à l'aller comme au retour", () => {
+    const s = lodged();
+    const r0 = s.table().rows[0]?.id ?? "";
+    const c0 = s.table().cols[0]?.id ?? "";
+    // Image 40 × 40 logée au coin (8, 8) ; le texte descend sous elle (y 52) et la ligne passe à 52 + 45 + 8 = 105.
+    const img = s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 }, w: 40, h: 40, matrix: [1, 0, 0, 1, 8, 8] }).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [img], matrix: [1, 0, 0, 1, 0, 0], cell: [s.tableId, r0, c0], sizes: [] });
+    s.doc.apply({ type: "PlaceInCell", ids: [s.id], matrix: [1, 0, 0, 1, 0, 44], cell: [s.tableId, r0, c0], sizes: [] });
+    s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[r0, 105]] });
+    s.edit("chat\nnoir\nblanc", [20, 70]);
+    // Bas du texte : 52 + 135 = 187, + 8 de marge.
+    expect(s.heights()).toEqual([195, 64]);
+    s.edit("chat", [20, 70]);
+    expect(s.heights()).toEqual([105, 64]);
+  });
+  it("OJ1 (relecture) : texte logé vidé (supprimé) : la ligne revient à la taille sans lui", () => {
+    const s = lodged();
+    // Texte de taille 72 sur deux lignes, ligne laissée à 64 : vidé, il ne doit rien imposer (une ligne vide de 72 en exigerait 106).
+    s.doc.apply({ type: "SetText", page: s.page, id: s.id, x: 8, y: 8, content: "chat\nnoir", color: "#000000", size: 72, boxWidth: 600, boxHeight: 180 });
+    s.edit("");
+    expect(s.doc.element(s.id)).toBeNull();
+    expect(s.heights()).toEqual([64, 64]);
   });
   it("OJ1 : un mot plus large que la colonne : la colonne grandit à la pose comme au glisser", () => {
     const s = lodged();

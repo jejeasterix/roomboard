@@ -82,7 +82,8 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
    *  pose (la `boxWidth` de `PlaceInCell` est une seule largeur, réservée au texte seul). */
   const narrowTexts = (selection: readonly string[]): { readonly t: TextElement; readonly width: number }[] => {
     const v = views(selection);
-    if (v.length < 2) return [];
+    // Sans `runAll`, `run` ne peut pas réduire les textes : la pose se mesure alors sur leurs boîtes réelles.
+    if (v.length < 2 || ctx.runAll === undefined) return [];
     return v.flatMap((t) => {
       const width = t.kind === "text" ? fittedTextWidth(t.text, measure) : null;
       return t.kind === "text" && width !== null ? [{ t, width }] : [];
