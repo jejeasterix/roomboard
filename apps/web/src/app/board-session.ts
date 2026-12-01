@@ -1007,16 +1007,23 @@ async function buildBoardSession(
     }
     if (shownUnfold !== null) models.unfold(m.id, shownUnfold);
   };
-  const previewSolidUnfold = (t: number): Promise<void> => {
+  const showPreview = (t: number): Promise<void> => {
     if (foldableSolid() === null) return Promise.resolve();
     shownUnfold = clampUnfold(t);
     previewRun = previewRun.then(showUnfold, showUnfold);
     return previewRun;
   };
+  /** Réglette tenue : l'aperçu arrête l'animation en cours (elle ne saute plus sous le doigt, n'écrit plus `to`). */
+  const previewSolidUnfold = (t: number): Promise<void> => {
+    ++unfoldAnim;
+    return showPreview(t);
+  };
   const animateSolidUnfold = async (to: 0 | 1): Promise<void> => {
     const sel = foldableSolid();
     if (sel === null) return;
     const mine = ++unfoldAnim;
+    const startId = sel.id; // l'animation garde son solide : si la sélection change, elle s'arrête sans écrire
+    const stale = (): boolean => mine !== unfoldAnim || disposed || selectedSolid()?.id !== startId;
     const from = shownUnfold ?? sel.spec.unfold ?? 0;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || from === to) {
@@ -1029,17 +1036,21 @@ async function buildBoardSession(
       const frame = (now: number): void => {
         t0 ??= now;
         const p = Math.min(1, (now - t0) / UNFOLD_MS);
-        if (mine !== unfoldAnim || disposed || p >= 1) {
+        if (stale() || p >= 1) {
           done();
           return;
         }
-        last = previewSolidUnfold(from + (to - from) * p * p * (3 - 2 * p));
+        last = showPreview(from + (to - from) * p * p * (3 - 2 * p));
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
     });
     await last;
-    if (mine === unfoldAnim && !disposed) await setSolidUnfold(to);
+    if (stale()) {
+      if (mine === unfoldAnim && shownUnfold !== null) shownUnfold = null; // arrêtée par un autre choix : aperçu oublié
+      return;
+    }
+    await setSolidUnfold(to);
   };
   const solidNetPage = (tabs: boolean): boolean => {
     const sel = foldableSolid();

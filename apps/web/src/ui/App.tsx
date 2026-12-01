@@ -415,15 +415,20 @@ export function App(props: AppProps): JSX.Element {
     return ws.active().board.selectedSolid();
   };
   const unfoldTarget = createUnfoldTarget();
+  /** Clé de la cible de dépliage : onglet actif + solide choisi (l'id change à chaque écriture, la cible est alors finie). */
+  const unfoldKey = (): string | null => {
+    const s = selectedSolid();
+    return s === null ? null : `${ws.tabs.active()?.id ?? ""}\u0000${s.id}`;
+  };
   const solidControls: SolidControls = {
     toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
     toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
     front: () => ws.active().board.solidFront(),
-    unfold: (to) => { void unfoldTarget.track(to, ws.active().board.animateSolidUnfold(to)); },
-    requested: () => unfoldTarget.current(),
+    unfold: (to) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, to, ws.active().board.animateSolidUnfold(to)); },
+    requested: () => { const k = unfoldKey(); return k === null ? null : unfoldTarget.current(k); },
     previewUnfold: (t) => { void ws.active().board.previewSolidUnfold(t); },
-    commitUnfold: (t) => { void unfoldTarget.track(t, ws.active().board.setSolidUnfold(t)); },
-    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); if (s) void unfoldTarget.step(s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
+    commitUnfold: (t) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, t, ws.active().board.setSolidUnfold(t)); },
+    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); const k = unfoldKey(); if (s && k !== null) void unfoldTarget.step(k, s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
     netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
   };
   /** M14 : « Languettes » est un réglage de séance (jamais écrit dans le solide), gardé hors du panneau qui se remonte. */
