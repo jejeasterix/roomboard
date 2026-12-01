@@ -83,6 +83,12 @@ const shownText = (r: Rig, id: string): string => (band(r, id).textContent ?? ""
 const button = (r: Rig, id: string, label: string): HTMLButtonElement =>
   [...band(r, id).querySelectorAll("button"), ...(body(r, id)?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === label || b.textContent === label)! as HTMLButtonElement;
 const loaded = (f: HTMLIFrameElement): void => void f.dispatchEvent(new Event("load"));
+/** Toucher entier sur un bouton : appui puis clic (OI69 : « Oui » n'agit que pour un geste commencé sur lui, après son apparition). */
+const press = (b: HTMLElement): void => {
+  b.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  b.dispatchEvent(new Event("pointerup", { bubbles: true }));
+  b.click();
+};
 
 describe("calque des cadres de page web", () => {
   it("monte un cadre par page web visible, attributs exacts de la décision 15", () => {
@@ -128,7 +134,7 @@ describe("calque des cadres de page web", () => {
     expect(r.calls.replace).toEqual([]);
     expect(shownText(r, "p1")).not.toContain("Cette page vient d'un fichier reçu");
     button(r, "p1", "Afficher la page reçue").click();
-    button(r, "p1", "Oui, afficher la page").click();
+    press(button(r, "p1", "Oui, afficher la page"));
     expect(r.calls.replace).toEqual([["p1", c, "marquer"]]);
   });
 
@@ -467,7 +473,7 @@ describe("calque des cadres : bloc de code", () => {
     expect(r.calls.replace).toEqual([]);
     expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
     button(r, "c1", "Activer les scripts de ce bloc").click();
-    button(r, "c1", "Oui, activer les scripts").click();
+    press(button(r, "c1", "Oui, activer les scripts"));
     expect(r.calls.replace).toEqual([["c1", c, "marquer"]]);
   });
 
@@ -819,13 +825,54 @@ describe("bande, corps et clavier (OI69, relecture adversariale)", () => {
     expect(body(r, "p1")!.dataset["kind"]).toBe("warn");
     expect(ty(band(r, "p1"))).toBeGreaterThanOrEqual(bottom(body(r, "p1")!));
   });
-  it("corps refermé (« Annuler ») : la bande revient au bas de la boîte, au rendu même", () => {
+  it("bloc non approuvé, haut de boîte à moins de 48 px : avant le premier toucher, la bande est déjà sous le futur corps (le second toucher d'un double toucher ne tombe jamais dans l'avertissement)", () => {
+    const r = rig([{ id: "c1", content: bloc(), trusted: false }]);
+    small(r);
+    expect(body(r, "c1")!.hidden).toBe(true);
+    const before = ty(band(r, "c1"));
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    const b = body(r, "c1")!;
+    expect(b.hidden).toBe(false);
+    expect(before).toBeGreaterThanOrEqual(bottom(b));
+    expect(ty(band(r, "c1"))).toBe(before);
+  });
+  it("corps refermé (« Annuler ») : la bande reste sous la place du corps tant que le geste de confiance est proposé ; sans ce geste, elle passe au bas de la boîte", () => {
     const r = rig([{ id: "c1", content: bloc(), trusted: false }]);
     small(r);
     button(r, "c1", TRUST_STEPS.bloc.ask).click();
     button(r, "c1", TRUST_STEPS.bloc.no).click();
     expect(body(r, "c1")!.hidden).toBe(true);
-    expect(ty(band(r, "c1"))).toBe(10 + 100);
+    expect(ty(band(r, "c1"))).toBe(10 + 220);
+    const t = rig([{ id: "c1", content: bloc() }]);
+    small(t);
+    expect(body(t, "c1")!.hidden).toBe(true);
+    expect(ty(band(t, "c1"))).toBe(10 + 100);
+  });
+  it("« Oui » n'accorde rien sans un appui reçu après l'apparition du corps (relâcher ou clic seuls) ; un toucher entier, ou Entrée au clavier sur « Oui », accorde", () => {
+    const r = rig([{ id: "c1", content: bloc(), trusted: false }, { id: "p1", content: page("https://exemple.test/cours"), trusted: false }]);
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    const yes = button(r, "c1", TRUST_STEPS.bloc.yes);
+    yes.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    yes.click();
+    expect(r.calls.replace).toEqual([]);
+    expect(body(r, "c1")!.dataset["kind"]).toBe("warn");
+    press(yes);
+    expect(r.calls.replace).toHaveLength(1);
+    button(r, "p1", TRUST_STEPS.page.ask).click();
+    const yp = button(r, "p1", TRUST_STEPS.page.yes);
+    yp.focus();
+    yp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    yp.click();
+    expect(r.calls.replace).toHaveLength(2);
+    expect(r.calls.replace[1]![2]).toBe("marquer");
+  });
+  it("clavier : « Annuler » rend le focus au bouton de la bande qui ouvre la demande", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }, { id: "c1", content: bloc(), trusted: false }]);
+    for (const [id, steps] of [["p1", TRUST_STEPS.page], ["c1", TRUST_STEPS.bloc]] as const) {
+      button(r, id, steps.ask).click();
+      button(r, id, steps.no).click();
+      expect(document.activeElement).toBe(button(r, id, steps.ask));
+    }
   });
   it("avertissement d'une page : l'adresse courte reste lisible sous l'avertissement (le titre, lui, vient de l'auteur du fichier)", () => {
     const r = rig([{ id: "p1", content: page("https://exemple.test/cours", { title: "Ma banque" }), trusted: false }]);
