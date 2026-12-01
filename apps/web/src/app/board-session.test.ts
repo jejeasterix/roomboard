@@ -18,7 +18,7 @@ import { createInstrumentHost } from "./instrument-host";
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
-import { defaultSolid, solidGlb, SOLID_NO_WEBGL } from "../engine/maths/solids";
+import { defaultSolid, solidGlb, solidNet, SOLID_NO_WEBGL, UNFOLD_ONLY_NOTE } from "../engine/maths/solids";
 import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
@@ -1634,5 +1634,130 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(await s.poseSolid("cube", [0, 0])).toBeNull();
     expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
     expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
+  });
+});
+
+describe("OH49 M14 session : dépliage et patron", () => {
+  function loader() {
+    const unfolds: number[] = [];
+    const view: ModelView = {
+      available: () => true,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+      setUnfold: (_m, t) => { unfolds.push(t); },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    const l: ModelViewLoader = { load: async () => view, peek: () => view };
+    return { l, unfolds };
+  }
+  const unfoldOf = (s: { solidOf(id: string): { unfold?: number } | null }, id: string): number => s.solidOf(id)?.unfold ?? 0;
+  const setup = async (kind: "cube" | "prism" = "cube") => {
+    const { l, unfolds } = loader();
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
+    const id = (await s.poseSolid(kind, [300, 200]))!;
+    return { s, id, unfolds, page: s.engine.state().page };
+  };
+
+  it("OH49 M14 setSolidUnfold : une étape, unfold 0,5 relu, même place, même vue, Ctrl+Z replié", async () => {
+    const { s, id, page } = await setup();
+    const before = s.doc.element(id);
+    await s.setSolidUnfold(0.5);
+    const ids = s.doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    const next = ids[0]!;
+    expect(next).not.toBe(id);
+    expect(unfoldOf(s, next)).toBe(0.5);
+    expect(s.engine.state().selection).toEqual([next]);
+    const after = s.doc.element(next);
+    expect(after?.transform).toEqual(before?.transform);
+    expect(after?.kind === "model3d" && before?.kind === "model3d" ? [after.model3d.yaw, after.model3d.pitch] : null).toEqual(
+      before?.kind === "model3d" ? [before.model3d.yaw, before.model3d.pitch] : [],
+    );
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(unfoldOf(s, id)).toBe(0);
+  });
+
+  it("OH49 M14 appuis rapides fusionnés : seul le dernier t s'écrit", async () => {
+    const { s, id, page } = await setup();
+    await Promise.all([s.setSolidUnfold(0.25), s.setSolidUnfold(0.5), s.setSolidUnfold(0.75)]);
+    const next = s.doc.elementIds(page)[0]!;
+    expect(unfoldOf(s, next)).toBe(0.75);
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+  });
+
+  it("OH49 M14 animateSolidUnfold(1) : une seule étape ; reduced-motion sans aperçu intermédiaire", async () => {
+    const { s, id, unfolds, page } = await setup();
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 350; cb(now); }, 0));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    try {
+      await s.animateSolidUnfold(1);
+      expect(unfolds.some((t) => t > 0 && t < 1)).toBe(true);
+      expect(unfoldOf(s, s.doc.elementIds(page)[0]!)).toBe(1);
+      s.engine.undo();
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      unfolds.length = 0;
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q }));
+      s.engine.select([id]);
+      await s.animateSolidUnfold(1);
+      expect(unfolds).toEqual([]);
+      expect(unfoldOf(s, s.doc.elementIds(page)[0]!)).toBe(1);
+      s.engine.undo();
+      expect(s.doc.elementIds(page)).toEqual([id]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un prisme ne se déplie pas : rien d'écrit, avis « Seuls le cube et le pavé se déplient. »", async () => {
+    const { s, id, page } = await setup("prism");
+    await s.setSolidUnfold(1);
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(s.engine.state().error).toBe(UNFOLD_ONLY_NOTE);
+  });
+
+  const lines = (s: Awaited<ReturnType<typeof setup>>["s"], pageId: string) =>
+    s.doc.elementIds(pageId).map((i) => s.doc.element(i)!).filter((e) => e.kind === "shape");
+
+  it("OH49 M14 solidNetPage : page paysage après la courante, montrée, une étape, 26 lignes et la légende groupées, arête = 4 × 1920 / 29,7 unités", async () => {
+    const { s, id, page } = await setup();
+    expect(s.solidNetPage(true)).toBe(true);
+    const pages = s.doc.pageIds();
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe(page);
+    expect(s.engine.state().page).toBe(pages[1]);
+    const view = s.doc.page(pages[1]!)!;
+    expect(view.width).toBeGreaterThan(view.height);
+    const els = s.doc.elementIds(pages[1]!).map((i) => s.doc.element(i)!);
+    expect(els).toHaveLength(27);
+    expect(els.filter((e) => e.kind === "text")).toHaveLength(1);
+    expect(els.every((e) => (e.group?.length ?? 0) > 0)).toBe(true);
+    expect(new Set(els.map((e) => e.group?.join())).size).toBe(1);
+    expect(els.filter((e) => e.kind === "shape" && e.look?.strokeStyle === "dashed")).toHaveLength(12);
+    const net = solidNet(s.solidOf(id)!, true)!;
+    expect(net.label).toBe(els.map((e) => (e.kind === "text" ? e.text.content : null)).find((c) => c !== null));
+    s.engine.undo();
+    expect(s.doc.pageIds()).toEqual([page]);
+    // Sans languettes (arête seule, 19 traits droits) : chaque trait mesure l'arête à l'échelle de la page.
+    expect(s.solidNetPage(false)).toBe(true);
+    const flat = lines(s, s.doc.pageIds()[1]!);
+    expect(flat).toHaveLength(19);
+    for (const e of flat) expect(Math.hypot(e.kind === "shape" ? e.shape.w : 0, e.kind === "shape" ? e.shape.h : 0)).toBeCloseTo((4 * 1920) / 29.7, 1);
+  });
+
+  it("OH49 M14 solidNetPage sans languettes : 14 + 5 lignes ; prisme choisi : false, rien posé", async () => {
+    const { s, page } = await setup();
+    expect(s.solidNetPage(false)).toBe(true);
+    const els = s.doc.elementIds(s.doc.pageIds()[1]!).map((i) => s.doc.element(i)!);
+    expect(els.filter((e) => e.kind === "shape")).toHaveLength(19);
+    expect(els.filter((e) => e.kind === "shape" && e.look?.strokeStyle === "dashed")).toHaveLength(5);
+    const p = await setup("prism");
+    expect(p.s.solidNetPage(true)).toBe(false);
+    expect(p.s.doc.pageIds()).toEqual([p.page]);
+    expect(page).toBeDefined();
   });
 });
