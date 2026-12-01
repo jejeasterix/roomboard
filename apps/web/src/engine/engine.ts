@@ -45,7 +45,7 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareDoc, FRAME_NAME_PX, FRAME_OVERLAP_MESSAGE, frameMembers, frameRectOf, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareBounds, frameAwareDoc, FRAME_NAME_PX, FRAME_OVERLAP_MESSAGE, frameMembers, frameRectOf, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
 import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -947,7 +947,8 @@ export function createEngine(deps: EngineDeps): Engine {
       pageMode: pageView?.mode ?? "page",
       pageLayout: pageView === null ? "landscape" : pageLayoutOf(pageView),
       selection: [...selectTool.selection()],
-      selectionBounds: selectTool.selection().length > 0 ? doc.bounds(selectTool.selection()) : null,
+      // D39 : bornes vues par la sélection (`selectCtx.doc`) ; le cœur seul n'en donne aucune à un cadre, la barre se cachait.
+      selectionBounds: selectTool.selection().length > 0 ? frameAwareBounds(doc)(selectTool.selection()) : null,
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
       selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" ? (sel[0] ?? null) : null,

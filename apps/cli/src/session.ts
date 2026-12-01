@@ -23,7 +23,7 @@ import type { PdfLib } from "../../web/src/app/pdf-export";
 import type { EditablePdfDeps } from "../../web/src/app/pdf-editable";
 import type { PdfImportMode } from "../../web/src/app/pdf-mode";
 import type { PdfWriter } from "../../web/src/app/pdf-overlay-vector";
-import { a4Size, addFrame, FRAME_OVERLAP_MESSAGE, overlaps, placeRect, slideFrames, type FrameShape } from "../../web/src/engine/frames";
+import { a4Size, addFrame, FRAME_OVERLAP_MESSAGE, mergeChanges, overlaps, placeRect, slideFrames, type FrameShape, type Tally } from "../../web/src/engine/frames";
 import { frameTemplateFor } from "../../web/src/engine/frame-template";
 import type { PdfEngine } from "../../web/src/engine/render/pdf-port";
 import { createTabs, TOO_MANY_TABS, type TabEntry, type Tabs } from "../../web/src/app/tabs";
@@ -316,6 +316,51 @@ export function createSession(deps: SessionDeps): Session {
     tabIds: () => tabs.list().map((t) => t.id),
   };
 
+  /** Lots d'annulation (patron des lots du moteur, `engine.ts`, `trackSteps`, `lotWidthFor`, `moveLot`) : une opération
+   *  de la session est un lot de `width` étapes du cœur, ancré à la version `at` qu'il laisse ; `undo` et `redo` le
+   *  défont ou le refont entier (`frame` : 2 ou 3 écritures). Une écriture hors `exec` rompt la continuité : les piles
+   *  sont jetées et l'annulation retombe sur une étape simple. */
+  interface Lot { at: number; readonly width: number }
+  const lots = new WeakMap<CoreDocument, { undo: Lot[]; redo: Lot[] }>();
+  const lotsOf = (doc: CoreDocument): { undo: Lot[]; redo: Lot[] } => {
+    let l = lots.get(doc);
+    if (l === undefined) lots.set(doc, (l = { undo: [], redo: [] }));
+    return l;
+  };
+  /** Largeur du lot de l'opération en cours, posée par l'opération qui en écrit plusieurs (`frame`). */
+  let opWidth = 1;
+  function trackLot(doc: CoreDocument, v0: number, width: number): void {
+    const v = doc.version();
+    if (v === v0) return;
+    const l = lotsOf(doc);
+    const top = l.undo[l.undo.length - 1];
+    if (top !== undefined && top.at !== v0) l.undo.length = 0;
+    l.undo.push({ at: v, width: Math.max(1, width) });
+    l.redo.length = 0;
+  }
+  function history(doc: CoreDocument, which: "undo" | "redo"): Change | null {
+    const can = (): boolean => (which === "undo" ? doc.canUndo() : doc.canRedo());
+    if (!can()) return null;
+    const l = lotsOf(doc);
+    const [from, to] = which === "undo" ? [l.undo, l.redo] : [l.redo, l.undo];
+    const top = from[from.length - 1];
+    const v0 = doc.version();
+    let width = 1;
+    if (top !== undefined && top.at === v0) width = top.width;
+    else (l.undo.length = 0), (l.redo.length = 0);
+    const step = (): Change => (which === "undo" ? doc.undo() : doc.redo());
+    let change = step();
+    for (let i = 1; i < width && can(); i++) change = mergeChanges(change, step());
+    if (top !== undefined && top.at === v0 && doc.version() !== v0) {
+      from.pop();
+      const v = doc.version();
+      to.push({ at: v, width });
+      const next = from[from.length - 1];
+      if (next !== undefined) next.at = v; // l'état d'arrivée est celui du lot suivant (`moveLot`)
+    }
+    return change;
+  }
+
   /** D23 : pose un cadre (`rect: [x0, y0, x1, y1]` libre, ou `a4` + `at` centré), refusé s'il en chevauche un (D22). */
   function frameOp(args: Readonly<Record<string, unknown>>): Record<string, unknown> {
     const tab = active();
@@ -346,18 +391,20 @@ export function createSession(deps: SessionDeps): Session {
       const at = pair("at") ?? [w / 2, h / 2];
       rect = placeRect(w, h, at, frames);
     }
-    const { change, id } = addFrame(tab.doc, frameTemplateFor(deps.core), page, shape, rect, { steps: 0 });
-    return { change: { ...change, ids: [id] } };
+    const tally: Tally = { steps: 0 };
+    try {
+      const { change, id } = addFrame(tab.doc, frameTemplateFor(deps.core), page, shape, rect, tally);
+      return { change: { ...change, ids: [id] } };
+    } finally {
+      opWidth = tally.steps;
+    }
   }
 
   async function runCli(name: CliOpName, args: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
     switch (name) {
       case "undo":
-      case "redo": {
-        const doc = active().doc;
-        const can = name === "undo" ? doc.canUndo() : doc.canRedo();
-        return { change: can ? (name === "undo" ? doc.undo() : doc.redo()) : null };
-      }
+      case "redo":
+        return { change: history(active().doc, name) };
       case "state": {
         const tab = active();
         return { state: stateOf(tab.doc, tab.file, { page: optString(args, "page"), points: args["points"] === true }) };
@@ -442,31 +489,44 @@ export function createSession(deps: SessionDeps): Session {
       recorded.push([]); // réservée : une référence à l'opération en cours ou échouée ne résout rien
       const before = deps.notices.length;
       const op = parseOp(line, ctx);
-      let body: Record<string, unknown>;
-      if (op.kind === "command") {
-        const doc = active().doc;
-        let change: Change;
-        try {
-          change = doc.apply(op.cmd);
-        } catch (e) {
-          // Champ absent ou d'un autre type : la colle du cœur lève un TypeError JS (« reading 'color' »), enveloppé ici.
-          if (e instanceof TypeError) throw new CliError("command", `${op.cmd.type} : champ manquant ou mal formé (${e.message})`);
-          throw asCliError(e, "command");
-        }
-        recorded[n - 1] = change.ids.length > 0 ? change.ids : change.pages;
-        body = { change };
-      } else {
-        try {
-          body = await runCli(op.op, op.args);
-          if (op.op === "frame") recorded[n - 1] = (body["change"] as Change).ids; // `$n` désigne le cadre posé
-        } catch (e) {
-          throw asCliError(e, "command");
-        }
+      // Lot d'annulation de l'opération (hors `undo` et `redo`, qui déplacent les lots) : posé même si elle échoue en route.
+      const doc0 = tabs.active()?.session.doc ?? null;
+      const v0 = doc0?.version() ?? 0;
+      const tracked = doc0 !== null && (op.kind === "command" || (op.op !== "undo" && op.op !== "redo"));
+      opWidth = 1;
+      try {
+        return await execOp(n, op, before);
+      } finally {
+        // Une opération qui ferme ou change d'onglet peut libérer `doc0` : ne le relire que s'il est encore l'actif.
+        if (tracked && tabs.active()?.session.doc === doc0) trackLot(doc0, v0, opWidth);
       }
-      const fresh = deps.notices.slice(before);
-      return { op: n, ok: true as const, ...body, ...(fresh.length > 0 ? { notices: fresh } : {}) };
     },
   };
+  async function execOp(n: number, op: ReturnType<typeof parseOp>, before: number): Promise<OpResult> {
+    let body: Record<string, unknown>;
+    if (op.kind === "command") {
+      const doc = active().doc;
+      let change: Change;
+      try {
+        change = doc.apply(op.cmd);
+      } catch (e) {
+        // Champ absent ou d'un autre type : la colle du cœur lève un TypeError JS (« reading 'color' »), enveloppé ici.
+        if (e instanceof TypeError) throw new CliError("command", `${op.cmd.type} : champ manquant ou mal formé (${e.message})`);
+        throw asCliError(e, "command");
+      }
+      recorded[n - 1] = change.ids.length > 0 ? change.ids : change.pages;
+      body = { change };
+    } else {
+      try {
+        body = await runCli(op.op, op.args);
+        if (op.op === "frame") recorded[n - 1] = (body["change"] as Change).ids; // `$n` désigne le cadre posé
+      } catch (e) {
+        throw asCliError(e, "command");
+      }
+    }
+    const fresh = deps.notices.slice(before);
+    return { op: n, ok: true as const, ...body, ...(fresh.length > 0 ? { notices: fresh } : {}) };
+  }
   return session;
 }
 

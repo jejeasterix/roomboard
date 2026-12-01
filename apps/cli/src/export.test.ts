@@ -136,6 +136,36 @@ describeWasm("OI68 — cadres : opération frame, export PDF par cadre", () => {
     expect(await main(["export", a, join(tmpDir(), "x.rbitem"), "--pages-entieres"], bad)).toBe(2);
     expect(bad.errors()[0].error.code).toBe("usage");
   });
+  it("OI68 frame puis undo : aucun élément (l'opération entière est défaite) ; redo : le cadre à sa taille", async () => {
+    const a = join(tmpDir(), "u.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const shape = { ...outside, x0: 600, y0: 0, x1: 700, y1: 100 };
+    const ops = [
+      { op: "frame", rect: [0, 0, 400, 300] },
+      { op: "undo" },
+      { op: "state" },
+      { op: "redo" },
+      { op: "state" },
+      shape,
+      { op: "undo" },
+      { op: "undo" },
+      { op: "state" },
+      { op: "redo" },
+      { op: "redo" },
+      { op: "state" },
+    ].map((o) => JSON.stringify(o));
+    const io = memoryIO(ops);
+    expect(await main(["run", a], io)).toBe(0);
+    const out = io.json();
+    const elements = (k: number): Json[] => out[k].state.pages[0].elements;
+    const size = (e: Json): number[] => [Math.round(e.transform[0] * e.unknown.w), Math.round(e.transform[3] * e.unknown.h)];
+    expect(elements(2)).toEqual([]);
+    expect(frames(out[4].state)).toHaveLength(1);
+    expect(size(frames(out[4].state)[0]!)).toEqual([400, 300]);
+    expect(elements(8)).toEqual([]);
+    expect(elements(11)).toHaveLength(2);
+    expect(size(frames(out[11].state)[0]!)).toEqual([400, 300]);
+  });
   it("OI68 frame qui chevauche : code 1, message exact", async () => {
     const a = join(tmpDir(), "k.roomboard");
     expect(await main(["new", a], memoryIO())).toBe(0);

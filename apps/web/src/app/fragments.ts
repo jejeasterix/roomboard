@@ -8,14 +8,13 @@
  * la page montrée s'écrit en `.rbitem` de grille.
  * cli-lot2 (D17, D19) : générique sur l'onglet `T`, lu par `view` ; `encodeIds` sert la CLI.
  */
-import { frameAwareBounds } from "../engine/frames";
+import { carriedIds, frameAwareBounds } from "../engine/frames";
 import { anchorOf, CASCADE_STEP } from "../platform/image-import";
 import type { OpenedFile, Point } from "../platform/files";
 import type { Change, Command, CoreDocument, CoreFactory } from "../core/api";
 import type { AssetStore } from "../core/asset-store";
 import { LINKED_COPY_MESSAGE, MissingAssetError, type ContainerIO, type ReadResult } from "./container-io";
 import type { TabSession } from "./workspace";
-import { carriedIds } from "../engine/frames";
 
 export const SELECTION_NAME = "Sélection";
 export const UNREAD_ITEMS_MESSAGE = "images non lues, rien n'est inséré";

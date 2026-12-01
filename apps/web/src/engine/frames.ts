@@ -54,12 +54,20 @@ export function frameRectOf(v: UnknownElement): Bounds {
   return transformBounds(v.transform, { x0: 0, y0: 0, x1: v.unknown.w, y1: v.unknown.h });
 }
 
+/** Écart relatif admis entre les échelles x et y d'un cadre A4 (arrondis d'un redimensionnement proportionnel). */
+const A4_RATIO_TOLERANCE = 1e-3;
+
+/** A4 : vue 210 × 297 (ou 297 × 210) du gabarit ET transformation qui garde ce rapport. Étiré sans garder ses proportions
+ *  (échelles x et y différentes), le cadre n'est plus un A4 : l'export prend sa taille propre, le redimensionnement est libre. */
 export function a4Of(v: UnknownElement): A4Orientation | null {
   const [a, b] = A4_MM;
   const { w, h } = v.unknown;
-  if (w === a && h === b) return "portrait";
-  if (w === b && h === a) return "landscape";
-  return null;
+  const shape: A4Orientation | null = w === a && h === b ? "portrait" : w === b && h === a ? "landscape" : null;
+  if (shape === null) return null;
+  const [m0 = 1, m1 = 0, m2 = 0, m3 = 1] = v.transform;
+  const sx = Math.hypot(m0, m1);
+  const sy = Math.hypot(m2, m3);
+  return Math.abs(sx - sy) <= A4_RATIO_TOLERANCE * Math.max(sx, sy) ? shape : null;
 }
 
 function slideOf(v: UnknownElement, rank: number): SlideFrame {
@@ -175,9 +183,16 @@ export function frameHit(frames: readonly SlideFrame[], x: number, y: number, zo
 /** Document vu par la sélection : `bounds` (D39), `hitTest` (D16 puis le cœur), `idsInRect` (+ cadres contenus entiers). */
 export function frameAwareDoc(doc: CoreDocument, view: () => { readonly zoom: number; readonly touch: boolean }): CoreDocument {
   const bounds = frameAwareBounds(doc);
+  // Dans la bande du bord intérieure (24 px au doigt), un élément touché par le cœur l'emporte : un petit élément posé
+  // près du bord reste choisissable. La bande du nom (au-dessus du bord haut) et la bande extérieure restent au cadre.
   const hitTest: CoreDocument["hitTest"] = (page, x, y, tol) => {
     const { zoom, touch } = view();
-    return frameHit(slideFrames(doc, page), x, y, zoom, touch) ?? doc.hitTest(page, x, y, tol);
+    const frames = slideFrames(doc, page);
+    const id = frameHit(frames, x, y, zoom, touch);
+    if (id === null) return doc.hitTest(page, x, y, tol);
+    const r = frames.find((f) => f.id === id)?.rect;
+    const inner = r !== undefined && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+    return inner ? (doc.hitTest(page, x, y, tol) ?? id) : id;
   };
   const idsInRect: CoreDocument["idsInRect"] = (page, rect) => {
     const core = doc.idsInRect(page, rect);

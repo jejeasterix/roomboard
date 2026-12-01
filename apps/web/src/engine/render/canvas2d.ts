@@ -13,7 +13,7 @@ import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invert
 import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, TEXT_FONT_FAMILY, textFont, type Measure, type RichLine } from "../text-layout";
 import type { FaceKey } from "../../core/fonts";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
@@ -183,7 +183,8 @@ export const FRAME_PICKED = "#6044EB"; // --rf-violet-600
 export const FRAME_MASK = "#F5F5F8"; // --rf-gray-50 : page voilée hors du cadre présenté (D25)
 export const FRAME_NAME_COLOR = "#6B7280"; // --rf-text-muted-aa
 export const FRAME_CLASH = "#E74C3C"; // --rf-danger
-export const FRAME_NAME_FONT = "500 14px Inter";
+/** Pile des autres textes du canevas (`textFont`) : Inter n'est pas chargée, seule elle retombait sur une police à empattements. */
+export const FRAME_NAME_FONT = `500 14px ${TEXT_FONT_FAMILY}`;
 /** Écart entre le nom et le bord haut du cadre, en px d'écran. */
 const FRAME_NAME_GAP = 6;
 export const UNKNOWN_LABEL = "élément non pris en charge";
