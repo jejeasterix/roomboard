@@ -213,6 +213,8 @@ export interface BoardSession {
   solidOf(id: string): SolidSpec | null;
   /** OH49 : le seul élément choisi, s'il est un solide hors groupe ; sinon null. */
   selectedSolid(): { readonly id: string; readonly spec: SolidSpec } | null;
+  /** OH49 M14 : racine de la lignée du solide `id` (l'id change à chaque écriture, la racine non ; Ctrl+Z garde la même). */
+  solidLineage(id: string): string;
   /** OH49 (#4, #13) : pose la sorte `kind` centrée en `at` (unités de page), une étape, instantané à 2 048, puis la
    *  Sélection la choisit ; rend l'id. Sans WebGL : rien n'est posé, avis `SOLID_NO_WEBGL`, null. */
   poseSolid(kind: SolidKind, at: readonly [number, number]): Promise<string | null>;
@@ -880,6 +882,10 @@ async function buildBoardSession(
     const spec = m === null ? null : solidOf(m.id);
     return m === null || spec === null ? null : { id: m.id, spec };
   };
+  // Lignée : id d'un solide écrit -> racine ; `lineageHead` : dernier id écrit de la racine (un Ctrl+Z n'y revient pas).
+  const lineage = new Map<string, string>();
+  const lineageHead = new Map<string, string>();
+  const solidLineage = (id: string): string => lineage.get(id) ?? id;
   const solidBlob = (spec: SolidSpec): Blob => new Blob([solidGlb(spec) as Uint8Array<ArrayBuffer>], { type: MODEL3D_MIME.glb });
   const solidTarget: ImageTarget = {
     assets,
@@ -954,7 +960,12 @@ async function buildBoardSession(
       type: "AddModel3d", page: engine.state().page, asset, format: "glb", files: [], w: e.model3d.w, h: e.model3d.h,
       yaw: v.yaw, pitch: v.pitch, snapshot, matrix: e.transform,
     });
-    if (fresh !== null) engine.select([fresh]);
+    if (fresh !== null) {
+      const root = solidLineage(sel.id);
+      lineage.set(fresh, root);
+      lineageHead.set(root, fresh);
+      engine.select([fresh]);
+    }
   };
   const setSolidOption = async (key: "hidden" | "colored", on: boolean): Promise<void> => {
     const sel = selectedSolid();
@@ -1022,8 +1033,14 @@ async function buildBoardSession(
     const sel = foldableSolid();
     if (sel === null) return;
     const mine = ++unfoldAnim;
-    const startId = sel.id; // l'animation garde son solide : si la sélection change, elle s'arrête sans écrire
-    const stale = (): boolean => mine !== unfoldAnim || disposed || selectedSolid()?.id !== startId;
+    // L'animation garde sa lignée : un autre solide, ou un retour en arrière (Ctrl+Z vers un ancien id de la même
+    // lignée), l'arrête sans écrire ; une écriture du même solide (nouvel id, même racine) ne l'arrête pas.
+    const root = solidLineage(sel.id);
+    lineageHead.set(root, sel.id);
+    const stale = (): boolean => {
+      const now = selectedSolid();
+      return mine !== unfoldAnim || disposed || now === null || solidLineage(now.id) !== root || now.id !== (lineageHead.get(root) ?? root);
+    };
     const from = shownUnfold ?? sel.spec.unfold ?? 0;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || from === to) {
@@ -1328,6 +1345,7 @@ async function buildBoardSession(
     resetModelView,
     solidOf,
     selectedSolid,
+    solidLineage,
     poseSolid,
     setSolidOption,
     setSolidUnfold,

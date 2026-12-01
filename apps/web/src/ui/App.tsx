@@ -415,10 +415,10 @@ export function App(props: AppProps): JSX.Element {
     return ws.active().board.selectedSolid();
   };
   const unfoldTarget = createUnfoldTarget();
-  /** Clé de la cible de dépliage : onglet actif + solide choisi (l'id change à chaque écriture, la cible est alors finie). */
+  /** Clé de la cible de dépliage : onglet actif + racine du solide choisi (l'id change à chaque écriture, la racine non). */
   const unfoldKey = (): string | null => {
     const s = selectedSolid();
-    return s === null ? null : `${ws.tabs.active()?.id ?? ""}\u0000${s.id}`;
+    return s === null ? null : `${ws.tabs.active()?.id ?? ""}\u0000${ws.active().board.solidLineage(s.id)}`;
   };
   const solidControls: SolidControls = {
     toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
