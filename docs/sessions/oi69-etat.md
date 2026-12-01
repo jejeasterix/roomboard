@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Poser dans le tableau une page web, un code d'intégration collé et un bloc de code HTML, CSS et JavaScript, cloisonnés, jouables au doigt, enregistrés et exportés sans trou.
-Avancement : 12/14 tâches terminées
-Étage : 3 (fin de lot) — depuis 2026-12-01 01:20
+Avancement : 13/14 tâches terminées (T14 en reste [moyen])
+Étage : 4 (clôture, PR #158, e2e en cours) — depuis 2026-12-01 03:35
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oi69-clone   Branche : feat/oi69-integration-html   Base : origin/main @ 7c451a46
 Branche principale locale au lancement : 7c451a46
@@ -32,9 +32,9 @@ Table complète : docs/plans/oi69-PLAN.md. Exécution dans le clone partagé (wo
 | T8 | T4,T7 | terminée | CodeBlockEditor 14 |
 | T9 | T6,T8 | terminée (+ correctifs pose active, Aide) | S1-S3 OK ; S4 OK seul, rejeu en cours |
 | T10 | T1 | terminée | CLI : OK (ROOMBOARD_OFFICE) ; vitest 24 |
-| T11 | T9,T10 | Aide faite (b38458be), S5 et captures à faire | vitest 479 |
+| T11 | T9,T10 | terminée (Aide, S5, captures integration-html et oi69) | S5 : OK ; 3 passes complètes |
 | T12 | P4a | terminée | P4a : OK (rejoué) |
-| T13 | P4b | terminée | P4b à rejouer après retouche |
+| T13 | P4b | terminée | P4b : OK |
 | T14 | P4c | non faite → reste [moyen] | — |
 
 ## Hors périmètre
@@ -52,3 +52,10 @@ ouvertes : — · passées : porte humaine levée par le brief (ouvrier CLI, auc
 ## Relecture finale (01:10)
 Aucun bloquant. Corrigés : I1 page reçue en deux temps, I2 éditeur en deux temps, I3 aperçu arrêté à la navigation, m3 classe. Écartés : m1 `frame-src 'self'` (nécessaire au banc qui sert la page hôte à la même origine ; limite écrite), m2 alpha de scène (mesuré par oh29-fluidite à l'e2e).
 Suite web complète 01:10 : 349 fichiers, 7711 tests verts (référence 7481).
+
+## Tour 2 (02:48 →)
+- origin/main intégré deux fois : OI61 (7a1bfdfe, 5 conflits de listes), OI77 (8ad059b9, 6 conflits de listes) ; « Reconnaître le texte » masqué sur un élément web.
+- Suite web 7 948 verts ; essais OI69 (S1-S5, P4a, P4b, bloc-hôte), OI61, OI77 verts seuls.
+- Rouges intermittents : bloc-hôte 3c (cause : `depart` délivré sans source, 1/30 sous charge, limite réelle, 3 rejeux seuls verts ; essai absent de main) ; S4 filechooser (cause non trouvée, 3 passes vertes) ; S4 témoin (attente de condition ajoutée).
+- Relecture du changé : 1 majeur (bande sur l'avertissement) corrigé, mineurs corrigés.
+- PR #158 ouverte. e2e lancé 03:35 (charge 5,93, 2 autres e2e, 4 ouvriers), tête 48b0b273.
