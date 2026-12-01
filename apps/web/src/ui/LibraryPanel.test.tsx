@@ -355,3 +355,86 @@ describe("OI82 : onglets de la Bibliothèque", () => {
     await waitFor(() => expect(s.q(tab("mine")).getAttribute("aria-selected")).toBe("true"));
   });
 });
+
+describe("OI82 constat 2 : panneau Bibliothèque aux icônes Lucide et à la recherche balisée", () => {
+  it("Fermer et Retirer : icône Lucide x (svg), plus un « × » de texte ; nom accessible gardé", async () => {
+    const s = setup();
+    const close = s.q<HTMLButtonElement>('[data-lib="close"]');
+    expect(close.querySelector('svg[data-icon="close"]')).not.toBeNull();
+    expect(close.textContent).toBe("");
+    expect(close.getAttribute("aria-label")).toBe("Fermer");
+    await addSelection(s, "Moitié");
+    const remove = s.q<HTMLButtonElement>('[data-lib="remove"]');
+    expect(remove.querySelector('svg[data-icon="close"]')).not.toBeNull();
+    expect(remove.textContent).toBe("");
+    expect(remove.getAttribute("aria-label")).toBe("Supprimer Moitié");
+  });
+
+  it("recherche : loupe Lucide dans le champ, placeholder en français sans « modèle », nom accessible gardé", () => {
+    const s = setup();
+    const field = s.q<HTMLInputElement>('.rb-library-search > input[data-lib="search"]');
+    expect(s.q(".rb-library-search > svg[data-icon=\"search\"]")).not.toBeNull();
+    expect(field.placeholder).toBe("Chercher une ressource");
+    expect(field.getAttribute("aria-label")).toBe("Rechercher dans la bibliothèque");
+    expect(s.container.textContent?.toLowerCase()).not.toContain("modèle");
+  });
+
+  it("recherche, onglet Activités prêtes : placeholder « Chercher un type d'activité »", async () => {
+    const library = createResourceLibrary({
+      files: [createMemoryLibraryFiles("mine"), createReadyLibraryFiles(async () => READY_ACTIVITIES)],
+      zip: { unzip: async () => [], zip: async () => enc("PK") },
+      now: () => "n",
+      appVersion: "oi82",
+    });
+    const r = render(() => (
+      <LibraryPanel
+        library={library}
+        shared={{ desktop: false, chosen: () => false, choose: async () => false }}
+        packs={{ pick: vi.fn(async () => null), save: vi.fn(async () => true) }}
+        capture={vi.fn(async () => null)}
+        place={vi.fn(async () => undefined)}
+        confirm={vi.fn(async () => true)}
+        say={vi.fn(async () => undefined)}
+        close={vi.fn()}
+      />
+    ));
+    await waitFor(() => expect(r.container.querySelector('[data-lib-tab="ready"]')).not.toBeNull());
+    fireEvent.click(r.container.querySelector('[data-lib-tab="ready"]')!);
+    const field = r.container.querySelector<HTMLInputElement>('[data-lib="search"]')!;
+    await waitFor(() => expect(field.placeholder).toBe("Chercher un type d'activité"));
+  });
+
+  it("croix d'effacement de la recherche : absente champ vide, présente avec du texte, vide le champ et rend le focus", async () => {
+    const s = setup();
+    expect(s.container.querySelector('[data-lib="search-clear"]')).toBeNull();
+    const field = s.q<HTMLInputElement>('[data-lib="search"]');
+    fireEvent.input(field, { target: { value: "frac" } });
+    const clear = s.q<HTMLButtonElement>('[data-lib="search-clear"]');
+    expect(clear.querySelector('svg[data-icon="close"]')).not.toBeNull();
+    expect(clear.getAttribute("aria-label")).toBe("Effacer la recherche");
+    fireEvent.click(clear);
+    await waitFor(() => expect(field.value).toBe(""));
+    expect(s.container.querySelector('[data-lib="search-clear"]')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("« Créer une activité » : icône puis libellé dans un span (deux éléments d'une même ligne)", () => {
+    const s = setup({ createActivity: vi.fn() });
+    const b = s.q<HTMLButtonElement>('[data-lib="create-activity"]');
+    expect([...b.children].map((c) => c.tagName.toLowerCase())).toEqual(["svg", "span"]);
+    expect(b.querySelector("span")!.textContent).toBe("Créer une activité");
+  });
+
+  it("dossier parent : chevron Lucide au lieu de la flèche « ← » de texte ; le chemin reste lu", async () => {
+    const { lib } = libWith();
+    await lib.mkdir("mine", "", "Fractions");
+    const s = setup({ library: lib });
+    await waitFor(() => s.q('[data-folder="Fractions"]'));
+    fireEvent.click(s.q('[data-folder="Fractions"]'));
+    await waitFor(() => s.q('[data-lib="up"]'));
+    const up = s.q<HTMLButtonElement>('[data-lib="up"]');
+    expect(up.querySelector('svg[data-icon="chevron-left"]')).not.toBeNull();
+    expect(up.textContent).toContain("Fractions");
+    expect(up.textContent).not.toContain("←");
+  });
+});

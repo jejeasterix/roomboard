@@ -544,3 +544,83 @@ describe("rb.css (OI69, relecture adversariale)", () => {
     expect(decls).toContain("min-block-size: var(--rb-btn-m)");
   });
 });
+
+describe("rb.css (OI82, constat 2 : panneau Bibliothèque aux jetons de la charte)", () => {
+  /** Règles du panneau : conteneur, boutons, champs, cartes, vignettes et pastilles (le fantôme du glisser flotte hors du panneau). */
+  const panelRules = (): string[] =>
+    (CSS.replace(/\/\*.*?\*\//g, "").match(/[^{}]+\{[^}]*\}/g) ?? []).filter((r) => /^\s*\.(rb-library|rb-resource|rb-thumb|rb-badge)/.test(r.split("{")[0]!));
+
+  it("tout bouton du panneau (onglets compris) : cible M, trait gris 300, rayon lg, fond blanc, navy, police de la page, sans halo tactile", () => {
+    const r = rule(".rb-library button");
+    for (const d of [
+      "min-block-size: var(--rb-btn-m);",
+      "min-inline-size: var(--rb-btn-m);",
+      "border: 1px solid var(--rf-gray-300);",
+      "border-radius: var(--rf-radius-lg);",
+      "background: var(--rf-white);",
+      "color: var(--rf-navy-500);",
+      "font: inherit;",
+      "-webkit-tap-highlight-color: transparent;",
+    ]) expect(r, d).toContain(d);
+    expect(rule(".rb-library button:hover")).toContain("background: var(--rf-gray-50);");
+    expect(rule(".rb-library button:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
+  });
+
+  it("tout champ du panneau : 48 px, trait gris 300, rayon lg, fond blanc, texte gris 800, police de la page ; marque de remplissage en texte secondaire AA", () => {
+    const r = rule(".rb-library input");
+    for (const d of [
+      "box-sizing: border-box;",
+      "min-block-size: var(--rb-btn-m);",
+      "border: 1px solid var(--rf-gray-300);",
+      "border-radius: var(--rf-radius-lg);",
+      "background: var(--rf-white);",
+      "color: var(--rf-gray-800);",
+      "font: inherit;",
+    ]) expect(r, d).toContain(d);
+    expect(rule(".rb-library input::placeholder")).toContain("color: var(--rf-text-muted-aa);");
+    expect(rule(".rb-library input:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
+  });
+
+  it("recherche : loupe Lucide à gauche dans le champ (retrait de 48 px), croix d'effacement maison, croix native du navigateur retirée", () => {
+    expect(rule(".rb-library-search")).toContain("position: relative;");
+    expect(rule(".rb-library-search > .rb-icon")).toContain("position: absolute;");
+    expect(rule('.rb-library input[type="search"]')).toContain("padding-inline-start: var(--rb-btn-m);");
+    expect(rule('.rb-library input[type="search"]::-webkit-search-cancel-button')).toContain("-webkit-appearance: none;");
+    expect(rule('.rb-library [data-lib="search-clear"]')).toContain("inline-size: var(--rb-btn-m);");
+  });
+
+  it("onglets : choisi en violet 100 et 700, graisse 600 ; Fermer et retirer : carrés de --rb-btn-m portant une icône", () => {
+    const sel = rule('.rb-library button[aria-selected="true"]');
+    expect(sel).toContain("background: var(--rf-violet-100);");
+    expect(sel).toContain("color: var(--rf-violet-700);");
+    expect(sel).toContain("font-weight: 600;");
+    expect(rule(".rb-library-tab")).toContain("flex: 1;");
+    for (const s of ['.rb-library [data-lib="close"]', ".rb-resource-item > [data-lib=\"remove\"]"]) {
+      expect(rule(s), s).toContain("inline-size: var(--rb-btn-m);");
+      expect(rule(s), s).toContain("block-size: var(--rb-btn-m);");
+      expect(rule(s), s).toContain("padding: 0;");
+    }
+  });
+
+  it("« Créer une activité » : icône et libellé sur une ligne, centrés (l'icône n'est plus collée au-dessus), cible de 48 px", () => {
+    const r = rule(".rb-library-create-activity");
+    expect(r).toContain("flex-direction: row;");
+    expect(r).toContain("align-items: center;");
+    expect(r).toContain("justify-content: center;");
+    expect(r).toMatch(/min-height: 48px;/);
+  });
+
+  it("aucune valeur de couleur en dur dans les règles du panneau : jetons --rf-* seulement", () => {
+    const rules = panelRules();
+    expect(rules.length).toBeGreaterThan(10);
+    for (const r of rules) expect(r, r).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+  });
+
+  it("cartes : trait gris 300, rayon lg, fond blanc, focus violet 600 (plus de bleu hors charte)", () => {
+    const r = rule(".rb-resource");
+    expect(r).toContain("border: 1px solid var(--rf-gray-300);");
+    expect(r).toContain("border-radius: var(--rf-radius-lg);");
+    expect(r).toContain("background: var(--rf-white);");
+    expect(rule(".rb-resource:focus-visible")).toContain("outline: 2px solid var(--rf-violet-600);");
+  });
+});
