@@ -45,7 +45,7 @@ describe("Vrai ou faux", () => {
     const b = vf();
     b.touche("v");
     expect(btn(b, "vrai").classList.contains("rb-act-juste")).toBe(true);
-    expect(btn(b, "vrai").querySelector(".rb-act-marque")?.textContent).toBe("✓");
+    expect(btn(b, "vrai").querySelector(".rb-act-marque path")?.getAttribute("d")).toBe("M20 6 9 17l-5-5"); // Lucide check
     expect(b.texte(".rb-vf-explication")).toBe("Depuis des siècles.");
     expect(b.q(".rb-vf-explication")?.hidden).toBe(false);
     expect(b.texte(".rb-act-retour")).toBe("Juste");
@@ -54,7 +54,7 @@ describe("Vrai ou faux", () => {
     const b = vf();
     b.touche("F");
     expect(btn(b, "faux").classList.contains("rb-act-faux")).toBe(true);
-    expect(btn(b, "faux").querySelector(".rb-act-marque")?.textContent).toBe("✗");
+    expect(btn(b, "faux").querySelector(".rb-act-marque path")?.getAttribute("d")).toBe("M18 6 6 18"); // Lucide x
     expect(btn(b, "vrai").classList.contains("rb-act-solution")).toBe(true);
     expect(b.texte(".rb-act-retour")).toBe("Faux");
   });

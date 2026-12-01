@@ -35,6 +35,8 @@
     sortie: ["M8 3v3a2 2 0 0 1-2 2H3", "M21 8h-3a2 2 0 0 1-2-2V3", "M3 16h3a2 2 0 0 1 2 2v3", "M16 21v-3a2 2 0 0 1 2-2h3"],
     son: ["M11 5 6 9H2v6h4l5 4z", "M16 9a5 5 0 0 1 0 6", "M19.4 5.6a9 9 0 0 1 0 12.8"],
     muet: ["M11 5 6 9H2v6h4l5 4z", "m22 9-6 6", "m16 9 6 6"],
+    juste: ["M20 6 9 17l-5-5"],
+    faux: ["M18 6 6 18", "m6 6 12 12"],
   };
   const icone = (nom) => {
     const s = document.createElementNS(NS, "svg");
@@ -291,8 +293,9 @@
       choix = null;
       const e = elements[i];
       const compte = ok && compter();
-      const marque = el("span", "rb-act-marque", ok ? "✓" : "✗");
-      marque.setAttribute("aria-hidden", "true");
+      // Marque Lucide check ou x, trait 1,5, comme les icônes de la barre (SVG créé en DOM sûr).
+      const marque = icone(ok ? "juste" : "faux");
+      marque.setAttribute("class", "rb-act-marque");
       const verrous = [];
       if (cible) {
         cible.classList.remove("rb-act-choisi");
@@ -368,6 +371,9 @@
       racine.classList.toggle("rb-act-plein", plein);
       bPlein.setAttribute("aria-pressed", String(plein));
       bPlein.replaceChildren(icone(plein ? "sortie" : "plein"), el("span", "rb-act-bouton-texte", plein ? "Quitter le plein écran" : "Plein écran"));
+      // En plein écran, la sortie est le bouton du tableau, hors du cadre et toujours là (Échap aussi) : pas de doublon.
+      if (plein && document.activeElement === bPlein) (zone.querySelector("button") || bSon).focus();
+      bPlein.hidden = plein;
     }
 
     function activer(b) {

@@ -307,11 +307,11 @@ async function s2(env, { souris = false, captures = true } = {}) {
     await until(async () => (await loc.evaluate((e) => /rb-act-(juste|faux)/.test(e.className))), 5000, "réponse fixée");
     const cl = (await classes(loc))[0];
     if (plan[k]) {
-      check(tag, /rb-act-juste/.test(cl) && (await loc.locator(".rb-act-marque").textContent()) === "✓" && (await retour(f)) === "Juste", `${souris && k === 0 ? "clic de souris : " : ""}bonne réponse « ${r.bonne} » : coche verte, « Juste »`);
+      check(tag, /rb-act-juste/.test(cl) && (await loc.locator(".rb-act-marque path").first().getAttribute("d")) === "M20 6 9 17l-5-5" && (await retour(f)) === "Juste", `${souris && k === 0 ? "clic de souris : " : ""}bonne réponse « ${r.bonne} » : coche verte, « Juste »`);
       if (captures && k === 0) await shot(page, nom, "4-juste");
     } else {
       const bonne = rep(f, r.bonne);
-      check(tag, /rb-act-faux/.test(cl) && (await loc.locator(".rb-act-marque").textContent()) === "✗" && /rb-act-solution/.test((await classes(bonne))[0]) && (await retour(f)) === "Faux", `mauvaise réponse « ${r.m1} » : croix, la bonne « ${r.bonne} » s'allume, « Faux »`);
+      check(tag, /rb-act-faux/.test(cl) && (await loc.locator(".rb-act-marque path").first().getAttribute("d")) === "M18 6 6 18" && /rb-act-solution/.test((await classes(bonne))[0]) && (await retour(f)) === "Faux", `mauvaise réponse « ${r.m1} » : croix, la bonne « ${r.bonne} » s'allume, « Faux »`);
       if (captures && k === 1) await shot(page, nom, "5-faux");
     }
     // Réponse fixée : un second toucher sur une autre réponse ne change rien.
