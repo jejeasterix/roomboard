@@ -233,4 +233,15 @@ describe("C4 : panneau Bibliothèque", () => {
     fireEvent.click(s.q('[data-lib="export"]'));
     await waitFor(() => expect(s.props.packs.save).toHaveBeenCalledWith("Mes ressources.rbpack", enc("PK")));
   });
+  it("OI82 LibraryPanel : bouton Créer une activité appelle createActivity, avant la recherche ; absent sans la prop", () => {
+    const createActivity = vi.fn();
+    const s = setup({ createActivity });
+    const b = s.q<HTMLButtonElement>('[data-lib="create-activity"]');
+    expect(b.textContent).toContain("Créer une activité");
+    expect(b.compareDocumentPosition(s.q('[data-lib="search"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(b);
+    expect(createActivity).toHaveBeenCalledTimes(1);
+    cleanup();
+    expect(setup().container.querySelector('[data-lib="create-activity"]')).toBeNull();
+  });
 });

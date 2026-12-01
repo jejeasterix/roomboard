@@ -378,3 +378,14 @@ describe("OI61 (T2) : poignée verticale et chevron de droite", () => {
     expect(ICONS["chevron-right"]).toEqual([["path", { d: "m9 18 6-6-6-6" }]]);
   });
 });
+
+describe("OI82 : icônes des activités", () => {
+  it("icônes : quatre neuves (list-checks, check-check, layers, square-plus), traits Lucide, jamais vides", () => {
+    for (const n of ["list-checks", "check-check", "layers", "square-plus"]) {
+      const node = ICONS[n];
+      expect(node, n).toBeDefined();
+      expect(node!.length, n).toBeGreaterThan(0);
+      for (const [, attrs] of node!) expect(Object.keys(attrs).length, n).toBeGreaterThan(0);
+    }
+  });
+});

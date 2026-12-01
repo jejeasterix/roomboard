@@ -5,7 +5,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -441,5 +441,26 @@ describe("OH49 : aide des solides", () => {
     expect(rows.every((g) => g !== undefined && g.touch !== "")).toBe(true);
     expect(rows.find((g) => g!.label === "Revenir de face")!.keys).toContain("0");
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
+  });
+});
+
+describe("OI82 : gestes des activités (T11)", () => {
+  it("ACTIVITY_GESTURES : 16 lignes, ids uniques `activity-*`, doigt et touche renseignés, hors de SHORTCUTS", () => {
+    expect(ACTIVITY_GESTURES).toHaveLength(16);
+    expect(new Set(ACTIVITY_GESTURES.map((g) => g.id)).size).toBe(16);
+    for (const g of ACTIVITY_GESTURES) {
+      expect(g.id.startsWith("activity-"), g.id).toBe(true);
+      expect(g.label.length, g.id).toBeGreaterThan(0);
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    expect(SHORTCUTS.some((x) => x.id.startsWith("activity"))).toBe(false);
+  });
+  it("ACTIVITY_GESTURES : les trois types ont leurs touches (celles des plateaux)", () => {
+    const all = ACTIVITY_GESTURES.map((g) => `${g.label} ${g.touch} ${g.keys}`).join("\n");
+    expect(all).toContain("1 à 4");
+    expect(all).toContain("V pour Vrai");
+    expect(all).toContain("Je savais");
+    expect(all).toContain("Balayer");
   });
 });
