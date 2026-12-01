@@ -24,7 +24,7 @@ describe("boîte « Comment importer ce PDF ? » (OG99, D19, D20)", () => {
     expect(q("h2").textContent).toBe("Comment importer ce PDF ?");
     expect([...container.querySelectorAll(".rb-radio-label")].map((e) => e.textContent)).toEqual(["Pouvoir modifier le texte et les images", "Garder la page telle quelle"]);
     expect([...container.querySelectorAll(".rb-radio-detail")].map((e) => e.textContent)).toEqual([
-      "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer.",
+      "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer. Une page scannée est lue pour en tirer le texte.",
       "Chaque page arrive comme une image fidèle. Vous écrivez et dessinez par-dessus.",
     ]);
     expect(q('[data-choice="editable"] [data-icon="text"]')).not.toBeNull();
@@ -129,7 +129,7 @@ describe("boîte « Comment importer ce PDF ? » (OG99, D19, D20)", () => {
     expect(q(".rb-pdf-name").textContent).toBe("cours.docx");
     expect([...container.querySelectorAll(".rb-radio-label")].map((e) => e.textContent)).toEqual(["Pouvoir modifier le texte et les images", "Garder la page telle quelle"]);
     expect([...container.querySelectorAll(".rb-radio-detail")].map((e) => e.textContent)).toEqual([
-      "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer.",
+      "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer. Une page scannée est lue pour en tirer le texte.",
       "Chaque page arrive comme une image fidèle. Vous écrivez et dessinez par-dessus. « Modifier dans l'application d'origine » reste possible.",
     ]);
     await tick();

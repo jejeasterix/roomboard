@@ -283,7 +283,7 @@ interface SetupOptions {
   readonly askPdfMode?: WorkspaceDeps["askPdfMode"];
   readonly editable?: WorkspaceDeps["editable"];
   readonly toast?: WorkspaceDeps["toast"];
-  readonly textOffer?: WorkspaceDeps["textOffer"];
+  readonly readScan?: WorkspaceDeps["readScan"];
   readonly pdfFiles?: WorkspaceDeps["pdfFiles"];
   readonly loadPdfLib?: WorkspaceDeps["loadPdfLib"];
   readonly overlay?: WorkspaceDeps["overlay"];
@@ -348,7 +348,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.askPdfMode ? { askPdfMode: o.askPdfMode } : {}),
     ...(o.editable ? { editable: o.editable } : {}),
     ...(o.toast ? { toast: o.toast } : {}),
-    ...(o.textOffer ? { textOffer: o.textOffer } : {}),
+    ...(o.readScan ? { readScan: o.readScan } : {}),
     ...(o.pdfFiles ? { pdfFiles: o.pdfFiles } : {}),
     ...(o.loadPdfLib ? { loadPdfLib: o.loadPdfLib } : {}),
     ...(o.overlay ? { overlay: o.overlay } : {}),
@@ -1690,30 +1690,45 @@ describe("espace de travail : PDF (C12)", () => {
     expect([doc.page(page)?.backdrop ?? null, doc.elementIds(page).length, ws.active().files.name(), editable.extract.mock.calls.length]).toEqual([null, 1, "Cours.roomboard", 1]);
     expect(shell.notify).not.toHaveBeenCalled();
   });
-  describe("OI77 (D12) : proposition de reconnaître le texte d'un PDF scanné", () => {
+  describe("OI77 (D12) : un PDF scanné choisi « modifiable » est lu d'elle-même, sans seconde question", () => {
     const scanDeps = () => ({ ...editableDeps(), extract: vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 })) });
-    it("voie scanné, réglage vrai : proposition montrée une fois, après l'ouverture de l'onglet, sans l'ancien avis", async () => {
+    it("carte « modifiable » : la lecture part une fois, après l'ouverture de l'onglet, sans avis ni bouton annoncé", async () => {
       const toast = vi.fn();
+      const ask = vi.fn(async () => "editable" as const);
       const seen: string[] = [];
       let ws: Awaited<ReturnType<typeof setupWorkspace>> | undefined;
-      const textOffer = { enabled: () => true, show: vi.fn(() => void seen.push(ws!.active().files.name())) };
-      ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast, textOffer });
+      const readScan = vi.fn(() => void seen.push(ws!.active().files.name()));
+      ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: ask, editable: scanDeps(), toast, readScan });
       expect(await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
-      expect([textOffer.show.mock.calls.length, toast.mock.calls.length]).toEqual([1, 0]);
-      expect(seen).toEqual(["Scan.roomboard"]); // montrée une fois l'onglet du document actif
+      expect([ask.mock.calls.length, readScan.mock.calls.length, toast.mock.calls.length]).toEqual([1, 1, 0]);
+      expect(seen).toEqual(["Scan.roomboard"]); // lancée une fois l'onglet du document actif
     });
-    it("voie scanné, réglage faux : ancien avis réécrit, aucune proposition", async () => {
-      const toast = vi.fn();
-      const textOffer = { enabled: () => false, show: vi.fn() };
-      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast, textOffer });
+    it("carte « Garder la page telle quelle » : rien n'est lu", async () => {
+      const readScan = vi.fn();
+      const editable = scanDeps();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "page", editable, readScan });
       await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) });
-      expect([textOffer.show.mock.calls.length, toast.mock.calls.map((c) => c[0])]).toEqual([0, [PDF_SCAN_MESSAGE]]);
+      expect([readScan.mock.calls.length, editable.extract.mock.calls.length]).toEqual([0, 0]);
     });
-    it("PDF à texte : aucune proposition", async () => {
-      const textOffer = { enabled: () => true, show: vi.fn() };
-      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: editableDeps(), textOffer });
+    it("PDF à texte : aucune lecture", async () => {
+      const readScan = vi.fn();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: editableDeps(), readScan });
       await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) });
-      expect(textOffer.show).not.toHaveBeenCalled();
+      expect(readScan).not.toHaveBeenCalled();
+    });
+    it("sans lecteur branché (hôte partiel) : l'avis du scan reste dit, sans bouton annoncé", async () => {
+      const toast = vi.fn();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast });
+      await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) });
+      expect(toast.mock.calls.map((c) => c[0])).toEqual([PDF_SCAN_MESSAGE]);
+      expect(PDF_SCAN_MESSAGE).not.toMatch(/bouton|Reconnaître/);
+    });
+    it("une image déposée : aucune question, aucune lecture", async () => {
+      const ask = vi.fn(async () => "editable" as const);
+      const readScan = vi.fn();
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: ask, editable: scanDeps(), readScan });
+      await ws.importFiles([plainFile("a.png", pngHead(10, 10))], { x: 0, y: 0 });
+      expect([ask.mock.calls.length, readScan.mock.calls.length]).toEqual([0, 0]);
     });
   });
   it("OG99 askPdfMode (D21) : « page » : fonds pdf-page comme avant, rien d'extrait", async () => {

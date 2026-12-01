@@ -76,8 +76,8 @@ describe("lecture modifiable d'un PDF (OG99, D16 à D18, D24 à D26)", () => {
     expect(spansOf(none.doc)[0]!.attrs.font).toBeUndefined();
     expect(none.warnings).toEqual([boardWarningsMessage("cours.pdf", ["Police Myriad Pro absente : remplacée par la police par défaut."])]);
   });
-  it("OI77 (D12) : PDF_SCAN_MESSAGE n'affirme plus que le texte ne peut pas devenir modifiable", () => {
-    expect(PDF_SCAN_MESSAGE).toBe("Ce PDF est une image scannée. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.");
+  it("OI77 (D12) : PDF_SCAN_MESSAGE n'annonce plus de bouton à presser (la lecture part d'elle-même)", () => {
+    expect(PDF_SCAN_MESSAGE).toBe("Ce PDF est une image scannée. Il est importé tel quel.");
   });
   it("PDF_SCAN_MESSAGE (D18) : scan → ouvert tel quel par readPdfFile (fond pdf-page), avis du scan en tête", async () => {
     const pdf = fakePdf(2);

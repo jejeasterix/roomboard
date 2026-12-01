@@ -300,7 +300,7 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
     const extract = vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 }));
     const r = await openPdfDocument(word(), deps(extract), "editable");
     expect([backdrop(r)?.kind, backdrop(r)?.original !== null, r.tabName, r.notices]).toEqual(["pdf-page", true, "cours.roomboard", [OFFICE_SCAN_MESSAGE]]);
-    expect(OFFICE_SCAN_MESSAGE).toBe("Ce document est fait d'images. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.");
+    expect(OFFICE_SCAN_MESSAGE).toBe("Ce document est fait d'images. Il est importé tel quel.");
     r.doc.free();
   });
   it("OH69 (D15) : PDF déposé fait d'images : PDF_SCAN_MESSAGE inchangé (OG99)", async () => {
