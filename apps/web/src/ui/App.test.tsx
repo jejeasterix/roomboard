@@ -176,6 +176,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     stage,
     doc: {
       pageIds: () => ["p1", "p2", "p3"],
+      elementIds: () => [] as string[],
       elementIdsOfKind: () => [] as string[],
       page: (id: string) => ({ id, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null }),
       // OG34 : le panneau d'options lit l'élément choisi (sections Média et Objet 3D).

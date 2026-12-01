@@ -48,7 +48,6 @@ import { prepareHost, startDocument } from "./platform/mount";
 import { browserSystemClipboard, createClipboard, handleCopy } from "./platform/clipboard";
 import { handlePaste } from "./platform/paste";
 import { createPdfChoice } from "./app/pdf-choice";
-import { createTextOffer } from "./app/text-offer";
 import { pdfZoneRenderer } from "./app/pdf-zone-render";
 import { createFontProbe } from "./platform/font-probe";
 import { createPdfObjectsReader, type PdfObjectsUrls } from "./platform/pdf-objects-reader";
@@ -402,7 +401,8 @@ async function start(): Promise<void> {
   // vocabulaire : nom du dossier des ressources de pdf.js, jamais montré
   const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
   const pdfChoice = createPdfChoice();
-  const textOffer = createTextOffer();
+  // OI77 (D12) : lecture d'un scan, branchée par l'App une fois montée.
+  let readScan: () => void = () => {};
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
     // C11a (P17, P18, P25) : contrôleur relu à chaque appel (créé juste après) ; sortie relancée après l'annotation.
@@ -423,8 +423,7 @@ async function start(): Promise<void> {
     pdf,
     fonts: fontLoader,
     askPdfMode: (name: string, word?: boolean) => pdfChoice.ask(name, word),
-    // OI77 (D12) : `device` est créé plus haut ; relu à chaque ouverture.
-    textOffer: { enabled: () => device.proposeText(), show: () => textOffer.show() },
+    readScan: () => readScan(),
     editable: {
       extract: (bytes: Uint8Array) => pdfObjects.extract(bytes, pdfObjectsUrls),
       // OH1 (D12) : disponible = installée ou livrée : pickFont choisit Carlito même sans Carlito installé.
@@ -579,7 +578,7 @@ async function start(): Promise<void> {
   mountApp(root, {
     workspace,
     pdfChoice,
-    textOffer,
+    bindScanReader: (f) => { readScan = f; },
     active,
     store,
     settings,

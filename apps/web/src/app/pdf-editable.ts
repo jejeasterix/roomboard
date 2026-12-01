@@ -24,7 +24,7 @@ import { buildBoardDocument } from "./board-io";
 import type { PdfZoneRenderer } from "./pdf-zone-render";
 import { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage, readPdfFile, type PdfRead, type PdfReadDeps, type PdfSource } from "./pdf-convert";
 
-export const PDF_SCAN_MESSAGE = "Ce PDF est une image scannée. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.";
+export const PDF_SCAN_MESSAGE = "Ce PDF est une image scannée. Il est importé tel quel.";
 
 export interface EditablePdfDeps {
   /** Extraction (page : Worker `createPdfObjectsReader` ; CLI : `extractPdfObjectsInProcess`) ; PDF chiffré : PdfEncryptedError. */

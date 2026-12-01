@@ -14,9 +14,6 @@ const FRAME_HIDDEN = "non";
 /** OG25 (déc. 25) : gomme automatique à la paume ; « non » quand elle est coupée ; absente (ou toute autre valeur) : active. */
 export const PALM_ERASER_KEY = "roomboard.gomme.paume";
 const PALM_ERASER_OFF = "non";
-/** OI77 (D12) : proposition de reconnaître le texte d'un document scanné ; vraie par défaut, « non » une fois coupée. */
-export const PROPOSE_TEXT_KEY = "roomboard.texte.proposer";
-const PROPOSE_TEXT_OFF = "non";
 
 /** OI77 (D10) : langue de la lecture du texte (`fra` ou `eng`) ; absente ou inconnue : français. */
 export const TEXT_LANGUAGE_KEY = "roomboard.texte.langue";
@@ -175,10 +172,6 @@ export interface DeviceSettings {
   palmEraser(): boolean;
   /** Vrai si le choix est gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange` (comme `setFrame`). */
   setPalmEraser(on: boolean): boolean;
-  /** OI77 (D12) : proposer de reconnaître le texte d'un document scanné à l'ouverture ; vrai par défaut. */
-  proposeText(): boolean;
-  /** Vrai si le choix est gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
-  setProposeText(on: boolean): boolean;
   /** OI77 (D10) : langue de la lecture du texte. */
   textLanguage(): CodeLangue;
   /** Vrai si gardé sur l'appareil ; faux : mémoire seule. Prévient `onChange`. */
@@ -230,7 +223,6 @@ function keepFlag(kv: KeyValue | null, key: string, off: string, on: boolean): b
 export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
   let frame = readFlag(kv, FRAME_KEY, FRAME_HIDDEN);
   let palmEraser = readFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF);
-  let proposeText = readFlag(kv, PROPOSE_TEXT_KEY, PROPOSE_TEXT_OFF);
   let textLanguage = ((): CodeLangue => {
     try {
       return parseTextLanguage(kv?.getItem(TEXT_LANGUAGE_KEY) ?? null);
@@ -257,13 +249,6 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     setPalmEraser(on) {
       palmEraser = on;
       const kept = keepFlag(kv, PALM_ERASER_KEY, PALM_ERASER_OFF, on);
-      for (const cb of [...listeners]) cb();
-      return kept;
-    },
-    proposeText: () => proposeText,
-    setProposeText(on) {
-      proposeText = on;
-      const kept = keepFlag(kv, PROPOSE_TEXT_KEY, PROPOSE_TEXT_OFF, on);
       for (const cb of [...listeners]) cb();
       return kept;
     },
