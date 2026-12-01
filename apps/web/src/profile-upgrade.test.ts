@@ -134,6 +134,18 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
 
+  it("OI68 : copie de defaut enregistrée avant « Exporter en PDF (pages entières) » (catalogue 2) : relue avec le bouton, après Exporter en PDF", () => {
+    const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    json.catalog = 2;
+    for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "export-pdf-pages");
+    const p = stored([{ ...json, label: "Ma copie" }]).store.get("defaut")!;
+    expect(CATALOG_ADDITIONS.flat()).toContain("export-pdf-pages");
+    expect(hasAction(p, "export-pdf-pages")).toBe(true);
+    const group = p.toolbars.flatMap((b) => b.groups).find((g) => g.items.some((it) => it.action === "export-pdf-pages"))!.items.map((it) => it.id);
+    expect(group.indexOf("export-pdf-pages")).toBe(group.indexOf("export-pdf") + 1);
+    expect(p.catalog).toBe(PROFILE_CATALOG);
+  });
+
   it("OI61 : un profil au catalogue 1 qui avait retiré « Outils de classe » ne le récupère pas", () => {
     const p = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { catalog: 1 })]).store.get("defaut")!;
     expect(hasAction(p, "class-tools")).toBe(false);
