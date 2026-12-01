@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADDRESS_MAX, cardLayout, CODE_LABEL, PAGE_LABEL } from "./web-card";
+import { ADDRESS_MAX, cardLayout, CODE_LABEL, PAGE_LABEL, REFUSE_NOTE } from "./web-card";
 import type { CodeBlock, WebPage } from "./web-file";
 
 const page = (url: string, title = ""): WebPage => ({ v: 1, type: "page", url, title });
@@ -24,6 +24,12 @@ describe("carte d'une page web (T4)", () => {
     const l = cardLayout(block("<h1>Dés</h1>"), 400, 300);
     expect([l.label, l.title, l.address]).toEqual([CODE_LABEL, "Dés", ""]);
     expect(CODE_LABEL).toBe("Bloc de code");
+  });
+  it("site qui refuse : titre = nom du site, une phrase d'explication ; autre site : aucune phrase", () => {
+    const l = cardLayout(page("https://github.com/"), 960, 540);
+    expect([l.title, l.note]).toEqual(["github.com", REFUSE_NOTE]);
+    expect(REFUSE_NOTE).toBe("Ce site ne se laisse pas afficher dans le tableau.");
+    expect(cardLayout(page("https://exemple.fr/"), 960, 540).note).toBe("");
   });
   it("couleurs : jetons de la charte", () => {
     const l = cardLayout(page("https://exemple.fr/"), 1, 1);

@@ -544,7 +544,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   /** Corps du cadre : l'avertissement et ses deux boutons (sur la carte, visibles même pour un petit cadre), sinon la carte
    *  de la page qui n'est pas affichée (titre, phrase, adresse, QR). Aucun corps pour une page vivante. */
   function fillBody(r: Rec, a: Acts): void {
-    const kind = r.warn !== null ? "warn" : !isCode(r) && r.frame === null && !hidden && a.cause !== undefined ? "carte" : "";
+    // Carte en DOM seulement pour une page reçue : l'image de la carte d'un fichier reçu peut être vide ; les autres cartes
+    // (site qui refuse, carte choisie, image de secours) restent l'image du tableau, que le corps ne doit pas recouvrir.
+    const kind = r.warn !== null ? "warn" : !isCode(r) && r.frame === null && !hidden && a.cause === "recue" ? "carte" : "";
     const c = r.content;
     const key = kind === "" ? "" : kind === "warn" ? `warn|${r.warn!.steps.ask}` : `carte|${a.cause}|${c.type === "page" ? c.url + "|" + c.title : ""}`;
     r.body.hidden = kind === "";

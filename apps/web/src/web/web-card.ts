@@ -3,11 +3,13 @@
 import { qrMatrix } from "../engine/qr";
 import { encodePng } from "../platform/png-encode";
 import { blockTitle, type WebContent } from "./web-file";
+import { siteVerdict } from "./web-sites";
 
 export const CARD_MAX_SIDE = 1280;
 export const ADDRESS_MAX = 60;
 export const PAGE_LABEL = "Page web";
 export const CODE_LABEL = "Bloc de code";
+export const REFUSE_NOTE = "Ce site ne se laisse pas afficher dans le tableau.";
 const CARD_FILL = "#FAFAFE"; // --rf-gray-100
 const CARD_STROKE = "#E0E0E8"; // --rf-gray-300
 const CARD_TEXT = "#333333"; // --rf-gray-800
@@ -17,6 +19,8 @@ export interface CardLayout {
   readonly label: string;
   readonly title: string;
   readonly address: string;
+  /** Une phrase d'explication (site qui refuse d'être affiché) ; vide sinon. */
+  readonly note: string;
   readonly fill: string;
   readonly stroke: string;
   readonly heading: string;
@@ -42,8 +46,8 @@ export function siteName(url: string): string {
 /** Libellé, titre et adresse raccourcie de la carte ; pur. `w` et `h` ne changent que le dessin. */
 export function cardLayout(c: WebContent, _w: number, _h: number): CardLayout {
   const colors = { fill: CARD_FILL, stroke: CARD_STROKE, heading: CARD_HEADING, text: CARD_TEXT };
-  if (c.type === "page") return { label: PAGE_LABEL, title: c.title === "" ? siteName(c.url) : c.title, address: shortAddress(c.url), ...colors };
-  return { label: CODE_LABEL, title: blockTitle(c), address: "", ...colors };
+  if (c.type === "page") return { label: PAGE_LABEL, title: c.title === "" ? siteName(c.url) : c.title, address: shortAddress(c.url), note: siteVerdict(c.url) === "refuse" ? REFUSE_NOTE : "", ...colors };
+  return { label: CODE_LABEL, title: blockTitle(c), address: "", note: "", ...colors };
 }
 
 export const QR_QUIET = 4; // modules de silence autour du QR (norme)
@@ -127,6 +131,20 @@ export async function drawWebCard(c: WebContent, w: number, h: number, opts: Car
     ctx.fillStyle = lay.text;
     ctx.font = `${size}px system-ui, sans-serif`;
     ctx.fillText(lay.address, pad, pad + size * 4, textW);
+  }
+  if (lay.note !== "") {
+    ctx.fillStyle = lay.heading;
+    let line = "";
+    let y = pad + size * 5.5;
+    for (const word of lay.note.split(" ")) {
+      const next = line === "" ? word : `${line} ${word}`;
+      if (line !== "" && ctx.measureText(next).width > textW) {
+        ctx.fillText(line, pad, y, textW);
+        y += size * 1.4;
+        line = word;
+      } else line = next;
+    }
+    ctx.fillText(line, pad, y, textW);
   }
   const qr = opts.qr === false ? null : qrLayout(c, pw, ph);
   if (qr !== null) {

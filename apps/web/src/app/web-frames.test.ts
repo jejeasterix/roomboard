@@ -753,14 +753,11 @@ describe("corps du cadre : carte, avertissement, bande (OI69, correctifs du rend
     expect(m.w).toBeGreaterThanOrEqual(280);
     expect(m.h).toBeGreaterThanOrEqual(200);
   });
-  it("site qui refuse : titre = nom du site, une phrase d'explication, bouton « Ouvrir dans le navigateur » avec son texte", () => {
+  it("site qui refuse : pas de corps (l'image de la carte reste visible, image de secours comprise) ; « Ouvrir dans le navigateur » garde son texte", () => {
     const r = rig([{ id: "p1", content: { v: 1, type: "page", url: "https://github.com/", title: "" } }]);
-    const b = body(r, "p1")!;
-    expect(b.querySelector(".rb-web-body-title")!.textContent).toBe("github.com");
-    expect(b.textContent).toContain("Ce site ne se laisse pas afficher dans le tableau.");
-    expect(b.textContent).not.toContain("Page web");
-    const open = button(r, "p1", "Ouvrir dans le navigateur");
-    expect(open.textContent).toContain("Ouvrir dans le navigateur");
+    expect(body(r, "p1")!.hidden).toBe(true);
+    expect(button(r, "p1", "Ouvrir dans le navigateur").textContent).toContain("Ouvrir dans le navigateur");
+    expect(band(r, "p1").querySelector(".rb-web-title")!.textContent).toBe("github.com");
   });
   it("page vivante : pas de corps", () => {
     const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
