@@ -387,7 +387,7 @@ describe("OI82 constat 2 : panneau Bibliothèque aux icônes Lucide et à la rec
     expect(s.container.textContent?.toLowerCase()).not.toContain("modèle");
   });
 
-  it("recherche, onglet Activités prêtes : placeholder « Chercher un type d'activité »", async () => {
+  it("recherche, onglet Activités prêtes : placeholder « Chercher une activité prête »", async () => {
     const library = createResourceLibrary({
       files: [createMemoryLibraryFiles("mine"), createReadyLibraryFiles(async () => READY_ACTIVITIES)],
       zip: { unzip: async () => [], zip: async () => enc("PK") },
@@ -409,7 +409,7 @@ describe("OI82 constat 2 : panneau Bibliothèque aux icônes Lucide et à la rec
     await waitFor(() => expect(r.container.querySelector('[data-lib-tab="ready"]')).not.toBeNull());
     fireEvent.click(r.container.querySelector('[data-lib-tab="ready"]')!);
     const field = r.container.querySelector<HTMLInputElement>('[data-lib="search"]')!;
-    await waitFor(() => expect(field.placeholder).toBe("Chercher un type d'activité"));
+    await waitFor(() => expect(field.placeholder).toBe("Chercher une activité prête"));
   });
 
   it("croix d'effacement de la recherche : absente champ vide, présente avec du texte, vide le champ et rend le focus", async () => {

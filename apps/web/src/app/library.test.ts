@@ -384,6 +384,10 @@ describe("OI82 : racine « Activités prêtes » dans l'index", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ root: "ready", name: "Quiz : les doubles et les moitiés", model: "quiz", kind: null, thumbnail: null });
   });
+  it("les niveaux des activités prêtes suivent l'ordre de l'école, de la maternelle au lycée", async () => {
+    const { lib } = await both();
+    expect(lib.folder("ready", "").folders).toEqual(["Maternelle", "Cycle 2", "Cycle 3", "Collège", "Lycée"]);
+  });
   it("search(q, roots) : seulement les racines données", async () => {
     const { lib } = await both();
     expect(lib.search("double", ["ready"]).map((e) => e.root)).toEqual(["ready"]);

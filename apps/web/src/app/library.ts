@@ -8,7 +8,7 @@
  * importée (même patron que `zip3dHandler`, `platform/model3d-handlers.ts`).
  */
 import type { ContainerKind } from "../core/api";
-import { READY_EXT } from "../activities/ready-files";
+import { READY_EXT, compareReadyFolders } from "../activities/ready-files";
 import { CodecUnavailableError, type ContainerCodec } from "../platform/container";
 import { messageOf } from "../platform/controller";
 import { safeLibraryPath, type LibraryFiles, type LibraryRoot } from "../platform/library-files";
@@ -226,7 +226,7 @@ export function createResourceLibrary(deps: LibraryDeps): ResourceLibrary {
       return {
         root,
         path,
-        folders: [...r.dirs].filter((d) => parentOf(d) === path && d !== path).sort((a, b) => a.localeCompare(b, "fr")),
+        folders: [...r.dirs].filter((d) => parentOf(d) === path && d !== path).sort(root === "ready" ? compareReadyFolders : (a, b) => a.localeCompare(b, "fr")),
         items: r.entries.filter((e) => e.folder === path).sort(byName),
       };
     },

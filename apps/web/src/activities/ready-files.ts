@@ -9,6 +9,17 @@ export const READY_EXT = ".rbactivite";
 export const READY_READ_ONLY_MESSAGE = "les activités prêtes se lisent seulement : posez-en une dans la page pour la modifier";
 const NOT_FOUND = "ressource introuvable";
 
+/** Niveaux dans l'ordre de l'école (DA-8) : la Bibliothèque les range ainsi, jamais par ordre alphabétique. */
+export const READY_LEVELS: readonly string[] = ["Maternelle", "Cycle 1", "Cycle 2", "Cycle 3", "Collège", "Lycée"];
+/** Tri des dossiers de la racine prête : niveaux connus dans l'ordre de l'école, puis le reste par ordre alphabétique. */
+export function compareReadyFolders(a: string, b: string): number {
+  const rank = (p: string) => {
+    const i = READY_LEVELS.indexOf(p);
+    return i < 0 ? READY_LEVELS.length : i;
+  };
+  return rank(a) - rank(b) || a.localeCompare(b, "fr");
+}
+
 /** Chemin d'une activité prête : `<niveau>/<matière>/<slug>.rbactivite`. */
 export const readyPath = (r: ReadyActivity): string => `${r.level}/${r.subject}/${r.slug}${READY_EXT}`;
 

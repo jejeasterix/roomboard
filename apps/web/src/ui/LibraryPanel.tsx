@@ -330,7 +330,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           type="search"
           data-lib="search"
           aria-label="Rechercher dans la bibliothèque"
-          placeholder={tab() === "ready" ? "Chercher un type d'activité" : "Chercher une ressource"}
+          placeholder={tab() === "ready" ? "Chercher une activité prête" : "Chercher une ressource"}
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
