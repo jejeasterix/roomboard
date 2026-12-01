@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const creer = vi.fn();
 vi.mock("tesseract.js", () => ({ createWorker: (...a: unknown[]) => creer(...a) }));
@@ -16,6 +16,7 @@ function faux(recognize: (...a: unknown[]) => Promise<unknown>) {
   return terminate;
 }
 
+afterEach(() => { vi.unstubAllGlobals(); });
 beforeEach(() => { creer.mockReset(); }); // sans valeur rendue : vitest la prendrait pour une fonction de nettoyage
 
 describe("lireTexte", () => {
@@ -103,5 +104,20 @@ describe("lireTexte", () => {
     creeEnfin({ recognize: vi.fn(), terminate }); // dans le même tour : avant que le `finally` ne passe
     await expect(p).rejects.toThrow("boum");
     await vi.waitFor(() => expect(terminate).toHaveBeenCalledTimes(1));
+  });
+
+  it("tesseract avale l'échec du chargement de la langue (createWorker ne se règle jamais) : la lecture échoue et le Worker brut est terminé", async () => {
+    const terminerBrut = vi.fn();
+    class FauxWorker { terminate = terminerBrut; constructor(_u: string) { /* Worker brut de tesseract */ } }
+    vi.stubGlobal("Worker", FauxWorker);
+    const ancien = globalThis.Worker;
+    creer.mockImplementation((_l: string, _o: number, opts: { errorHandler: (e: unknown) => void }) => {
+      new globalThis.Worker("worker.min.js"); // spawnWorker, avant le premier await de createWorker
+      queueMicrotask(() => opts.errorHandler("langue introuvable"));
+      return new Promise(() => undefined); // jamais réglé
+    });
+    await expect(lireTexte(new Blob(["x"]), "fra", { onProgress: () => undefined, signal: new AbortController().signal })).rejects.toThrow("langue introuvable");
+    expect(terminerBrut).toHaveBeenCalledTimes(1);
+    expect(globalThis.Worker).toBe(ancien); // le remplacement est restauré aussitôt
   });
 });
