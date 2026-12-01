@@ -93,7 +93,7 @@ try {
     await page.waitForSelector("[data-class-tools]");
     const tiles = await page.locator("[data-class-tool]").count();
     lire("vignettes", tiles);
-    check(tiles === 11, "S1 : onze vignettes dans « Classe » (OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort en fin)");
+    check(tiles === 12, "S1 : douze vignettes dans « Classe » (OI68 : Cadre ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort en fin)");
     await shot(page, "[data-class-tools]", "planche");
     await sharp(page, '[data-class-tool="dice"]', "dices", 0.67, true);
     await sharp(page, '[data-class-tool="name-draw"]', "shuffle");
