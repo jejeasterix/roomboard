@@ -271,6 +271,9 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-side-grip { position: absolute; z-index: 1; inset-block: 0; inline-size: 28px; display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-island[data-anchor="side-start"] .rb-side-grip { inset-inline-end: -24px; }
 .rb-island[data-anchor="side-end"] .rb-side-grip { inset-inline-start: -24px; }
+/* OI96 : côté réel de l'îlot (déplacé à la main compris), posé par Island.tsx ; il prime sur l'ancre. */
+.rb-island[data-side="start"] .rb-side-grip { inset-inline: auto -24px; }
+.rb-island[data-side="end"] .rb-side-grip { inset-inline: -24px auto; }
 .rb-side-grip::before { content: ""; inline-size: 2px; block-size: var(--rb-btn-s); border-radius: 999px; background: var(--rf-gray-500); opacity: 0.6; transition: background-color 120ms ease, opacity 120ms ease; }
 .rb-side-grip:hover::before, .rb-side-grip:active::before { background: var(--rf-violet-600); opacity: 1; }
 .rb-side-grip:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
