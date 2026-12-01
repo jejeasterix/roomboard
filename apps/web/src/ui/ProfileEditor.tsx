@@ -326,7 +326,7 @@ function BarBlock(props: {
           {ANNOTATION_NOTE}
         </p>
       </Show>
-      <RadioChoices name="dock" label={`Emplacement : ${props.label}`} look="tile" options={docks()} value={props.bar.dock} choose={(d) => props.edit((p) => setDock(p, props.bar.id, d))} />
+      <RadioChoices name="dock" label={`Place de départ : ${props.label}`} look="tile" options={docks()} value={props.bar.dock} choose={(d) => props.edit((p) => setDock(p, props.bar.id, d))} />
       <Show when={props.bar.dock === "floating" && props.bar.role !== ANNOTATION_ROLE}>
         <RadioChoices
           name="anchor"

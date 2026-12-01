@@ -216,6 +216,25 @@ export async function noOverlap(page, barSelector, stageSelector = "#stage") {
   if (!a || !b) throw new Echec(`rectangle absent : ${!a ? barSelector : stageSelector}`);
   return { apart: apart(a, b), bar: a, stage: b };
 }
+/** OI61 D3 : la scène occupe toute la fenêtre et les barres flottent par-dessus ; « la barre ne recouvre pas la scène »
+ *  devient « la barre ne recouvre aucun autre îlot visible ». Rend les `data-island` des autres îlots qui chevauchent
+ *  le rectangle `rect` ({x, y, w, h}) ; `ownSelector` : l'îlot de la barre jugée, écarté. */
+export async function islandsOverlapping(page, ownSelector, rect) {
+  const debug = !!process.env.OI61_DEBUG;
+  return page.evaluate(({ ownSelector, rect, debug }) => {
+    const own = document.querySelector(ownSelector)?.closest(".rb-island");
+    const hit = [];
+    for (const el of document.querySelectorAll(".rb-island")) {
+      if (el === own) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const apartX = rect.x + rect.w <= r.x + 0.5 || r.x + r.width <= rect.x + 0.5;
+      const apartY = rect.y + rect.h <= r.y + 0.5 || r.y + r.height <= rect.y + 0.5;
+      if (!apartX && !apartY) hit.push(el.getAttribute("data-island") + (debug ? `@${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)}` : ""));
+    }
+    return hit;
+  }, { ownSelector, rect, debug });
+}
 /** Dépôt simulé (DataTransfer construit dans la page) sur un sélecteur. */
 export async function dropFile(page, selector, name, bytes, type = "", at = [50, 50]) {
   await page.evaluate(({ selector, name, bytes, type, at }) => {

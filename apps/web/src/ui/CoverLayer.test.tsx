@@ -231,7 +231,8 @@ describe("CoverLayer — rideau (OH13, #15, #17, #22, #25, #37)", () => {
     // Cadre = la poignée du haut (centre 500, 100), 48 px.
     expect(frame).toEqual({ x: 476, y: 76, w: 48, h: 48 });
     expect(area).toEqual({ w: W, h: H });
-    expect(keepOut).toEqual([]);
+    // OI61 : la poignée est aussi une zone gardée (la barre ne la couvre jamais, même posée tout en haut). Avant : [].
+    expect(keepOut).toEqual([frame]);
     expect(obs).toEqual(obstacles);
     const placed = spy.mock.results.at(-1)!.value as { left: number; top: number };
     const bar = t.mount.querySelector<HTMLElement>('[data-cover-bar="curtain"]')!;

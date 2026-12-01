@@ -24,7 +24,8 @@ function deepFreeze<T>(value: T): T {
  * livré : ajouter une case ici, sans toucher aux précédentes. Case 0 : boutons livrés avant la marque, rendus aux
  * profils écrits sans elle (0.1.0 et 0.1.1).
  */
-export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"])]);
+// OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue).
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"]), Object.freeze(["bars-reset"])]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
 
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });
@@ -76,7 +77,7 @@ const menuBar = () => ({
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },
       ],
     },
-    { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },
+    { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), action("bars-reset", "Remettre les barres à leur place"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },
   ],
 });
 

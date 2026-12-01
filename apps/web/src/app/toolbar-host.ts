@@ -68,6 +68,8 @@ export interface HostTargets {
   toggleSidebar?(tab: "pages" | "calques"): void;
   /** C3 (Z12). */
   insertPages(): void;
+  /** OI61 (D6) : remet les barres du profil montré et le panneau d'options à leur place de départ. */
+  resetBars?(): void;
   /** C12 (PF19) : « Exporter en PDF… » ; absent (hôte partiel) : sans effet (PC9). */
   exportPdf?(): void;
   /** C13 (D17) : « Enregistrer une copie au format .iwb… » ou « … .ubz… » ; absent (hôte partiel) : sans effet. */
@@ -151,6 +153,7 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "file-save": file("save"),
   "file-save-as": file("saveAs"),
   settings: (t) => t.toggle("settings"),
+  "bars-reset": (t) => t.resetBars?.(),
   help: (t) => t.toggle("help"),
   "page-clear": (t) => {
     const ids = [...t.pageElementIds()];

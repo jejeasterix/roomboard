@@ -5,7 +5,7 @@
  * Comportement copié d'Excalidraw (packages/excalidraw/components/Actions.tsx), Copyright (c) 2020 Excalidraw, licence MIT.
  * OG41 (D33) : Dupliquer et Supprimer sont dans la barre d'objet.
  */
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createRoot, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { Command, ElementView, TextAttrsPatch } from "../core/api";
 import {
   dragCopyOf, endArrowheadOf, fillStyleOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, variabilityOf,
@@ -17,7 +17,8 @@ import type { Engine, EngineState } from "../engine/engine";
 import type { FadeDelay } from "../engine/fading-ink";
 import { DEFAULT_ITEM_STYLE, type ArrowType, type ItemStyle } from "../engine/item-style";
 import type { ButtonSize, Profile } from "../toolbar";
-import { observeBox } from "./Island";
+import { ChromeButton, gripLabel, observeBox } from "./Island";
+import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
 import { LinkPopover } from "./LinkPopover";
@@ -25,7 +26,7 @@ import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
 import { Icon, IconButton, TipBubble, tipPointerHandlers } from "./IconButton";
 import { createTip } from "./tooltip";
-import { BUTTON_PX, optionsWidth, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
+import { BUTTON_PX, EDGE, optionsWidth, pickerFloor, placeLinkAvoiding, placeOptions, topRowBottom, type Box, type Rect } from "./island-place";
 import { RadioChoices, type RadioOption } from "./RadioChoices";
 import { TableSection, type TableOptionsHost, type TableSectionKey } from "./TableOptions";
 import { MAX_SIDES, MIN_SIDES, stepSides } from "../engine/tools/polygon";
@@ -39,6 +40,8 @@ import {
 } from "./tool-options";
 
 export interface OptionsPanelProps {
+  /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
+  readonly epoch?: Accessor<number>;
   readonly engine: Accessor<Engine>;
   readonly state: Accessor<EngineState>;
   /** Élément du document par id (le moteur n'expose pas le document) ; absent ou illisible : null. */
@@ -53,6 +56,8 @@ export interface OptionsPanelProps {
   readonly sideStart: Accessor<Rect | null>;
   /** Îlots qui surplombent le panneau (îlot d'outils descendu) ; absent : aucun. */
   readonly above?: Accessor<readonly Rect[]>;
+  /** OI61 : rectangles fenêtre des îlots visibles (IslandLayer), lus à l'appel : le sélecteur de couleur s'arrête au-dessus. */
+  readonly islands?: () => readonly Rect[];
   /** T33, T34 : vrai quand un panneau passager (Aide, Grille, Réglages, Profils, Image, Bibliothèque, Fonds) est ouvert : le panneau d'options se retire plutôt que de dépasser. */
   readonly hidden?: Accessor<boolean>;
   /** T39 : ouverture sûre d'un lien (`ShellPort.openLink`), pour « Ouvrir le lien » de l'éditeur de lien. */
@@ -62,6 +67,8 @@ export interface OptionsPanelProps {
   /** OG34 : corps des sections Média et Objet 3D (barres de C14 et C15), rendus par l'appelant qui tient leurs commandes. */
   readonly media?: () => JSX.Element;
   readonly model3d?: () => JSX.Element;
+  /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
+  onDone?(): void;
 }
 
 const LABEL: Readonly<Record<OptionKey, string>> = {
@@ -223,15 +230,35 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
       ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null)
       : []);
-  const saved = (): boolean => props.settings.island(props.profileId(), "options").collapsed === true;
-  // Signal local (les réglages d'appareil ne notifient pas), relu du réglage à chaque profil.
-  const [collapsed, setCollapsed] = createSignal(saved());
-  createEffect(on(props.profileId, () => setCollapsed(saved()), { defer: true }));
-  const toggle = (): void => {
-    const next = !collapsed();
-    props.settings.setIsland(props.profileId(), "options", { at: null, collapsed: next });
-    setCollapsed(next);
-  };
+  // OI61 DA-2 : le geste, le repli et l'écriture sont ceux des autres îlots. L'appareil est relu quand le profil ou
+  // `epoch` (remise des barres) change : le mouvement est refait, il ne lit l'appareil qu'à sa création.
+  const motion: Accessor<IslandMotion> = createMemo((): IslandMotion => {
+    props.profileId();
+    props.epoch?.();
+    const r = createRoot((dispose) => ({
+      dispose,
+      m: createIslandMotion({
+        store: props.settings,
+        profileId: props.profileId(),
+        id: "options",
+        start: { collapsed: false, orient: "v" },
+        shown: () => pos(),
+        place: bound,
+        area: () => (area().h > 0 ? area() : { w: Number.MAX_SAFE_INTEGER, h: Number.MAX_SAFE_INTEGER }),
+        // D10 : aimanté au plus bas permis (`bound`), jamais à la hauteur montrée, qui rapetisse avec y.
+        size: () => ({ w: root?.offsetWidth ?? 0, h: keepH() + FOOT - EDGE }),
+        reorients: false,
+        onDone: () => {
+          if (props.onDone !== undefined) props.onDone();
+          else root?.querySelector<HTMLElement>("[data-island-grip]")?.blur();
+        },
+      }),
+    }));
+    onCleanup(r.dispose);
+    return r.m;
+  });
+  const collapsed = (): boolean => motion().collapsed();
+  const toggle = (): void => motion().toggle();
   // OG23 : accordéon. Signal local (les réglages d'appareil ne notifient pas), état gardé par section.
   const [openSections, setOpenSections] = createSignal<Readonly<Partial<Record<string, boolean>>>>(props.settings.optionSections());
   const isOpen = (k: OptionKey): boolean => sectionOpen(k, openSections());
@@ -356,8 +383,40 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       document.removeEventListener("click", ghost, true);
     });
   });
-  const pos = (): { x: number; y: number } =>
+  /** Place de départ : sous la rangée du haut, à droite de la barre latérale ; ne sert qu'à défaut de position gardée. */
+  const start = (): { x: number; y: number } =>
     placeOptions(area().h > 0 ? area() : { w: 0, h: Number.MAX_SAFE_INTEGER }, props.sideStart(), topRowBottom(btn()), props.above?.() ?? [], optionsWidth(btn()));
+  /** Réserve sous le panneau, au bas de la case (`max-block-size`). */
+  const FOOT = 88;
+  /** OI61 D11 : hauteur que le panneau garde toujours visible : sa hauteur naturelle (`scrollHeight`, bords compris), au
+   *  plus jusqu'au bas de sa première section (la poignée et une section entière) ; jamais `offsetHeight`, qui rapetisse
+   *  avec y (`max-block-size`). */
+  const keepH = (): number => {
+    if (root === undefined) return 0;
+    const border = Math.max(0, root.offsetHeight - root.clientHeight);
+    const natural = root.scrollHeight + border;
+    const sec = root.querySelector<HTMLElement>(".rb-options-sec");
+    if (sec === null) return natural;
+    const pad = Number.parseFloat(getComputedStyle(root).paddingBottom) || 0;
+    return Math.min(natural, sec.offsetTop + sec.offsetHeight + pad + border);
+  };
+  /** OI61 D11 : le panneau entier dans la case en largeur, et au moins `keepH` au-dessus de la réserve du bas ; case non
+   *  mesurée : telle quelle. Sert au geste et à l'affichage d'une position gardée (L2-11 : jamais réécrite ici). */
+  function bound(p: { x: number; y: number }): { x: number; y: number } {
+    const a = area();
+    if (a.h <= 0) return p;
+    const w = root?.offsetWidth ?? 0;
+    return { x: Math.max(EDGE, Math.min(p.x, a.w - w - EDGE)), y: Math.max(EDGE, Math.min(p.y, a.h - FOOT - keepH())) };
+  }
+  /** Position montrée : celle du glisser, sinon la position gardée rebornée à la case (D11, comme `placeIsland` pour les
+   *  barres), sinon la place de départ. */
+  const pos = (): { x: number; y: number } => {
+    const m = motion();
+    const d = m.drag();
+    if (d !== null) return d;
+    const a = m.at();
+    return a === null ? start() : bound(a);
+  };
 
   const swatch = (k: "strokeColor" | "background" | "elastic", pick: Pick, apply: () => void): JSX.Element => {
     const id = pick.color ?? "transparent";
@@ -405,12 +464,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   // T31 : hauteur réelle du sélecteur posé (rb-color-pop), mesurée après chaque ouverture ; le haut est borné par elle.
   let pop: HTMLDivElement | undefined;
   const [popH, setPopH] = createSignal(0);
+  const [popW, setPopW] = createSignal(0);
   createEffect(() => {
     picker();
     setPopH(pop?.offsetHeight ?? 0);
+    setPopW(pop?.offsetWidth ?? 0);
   });
   const winH = (): number => (typeof window === "undefined" ? 0 : window.innerHeight);
-  const popTop = (y: number, minTop: number): number => (winH() > 0 && popH() > 0 ? Math.max(minTop, Math.min(Math.round(y), Math.round(winH() - popH() - 8))) : Math.round(y));
+  /** OI61 : bas libre du sélecteur : au-dessus des îlots qu'il croiserait (Historique en bas à gauche), sinon de la fenêtre. */
+  const popFloor = (x: number, minTop: number): number => pickerFloor(x, popW(), minTop, winH(), props.islands?.() ?? []);
+  const popTop = (y: number, minTop: number, x: number): number => (winH() > 0 && popH() > 0 ? Math.max(minTop, Math.min(Math.round(y), Math.round(popFloor(x, minTop) - popH()))) : Math.round(y));
   const onObjectKey = (e: KeyboardEvent): void => {
     const hit = objectKey(e as unknown as KeyLike);
     if (hit !== "stroke-picker" && hit !== "fill-picker") return;
@@ -833,10 +896,19 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         class="rb-island rb-options"
         data-options
         data-collapsed={collapsed() ? "" : undefined}
+        data-front={motion().front() ? "1" : undefined}
         data-picker={picker() !== null ? "" : undefined}
         aria-label="Options de l'outil"
-        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - 88)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
+        style={{ left: `${pos().x}px`, top: `${pos().y}px`, "--rb-btn-size": `${btn()}px`, ...(area().h > 0 ? { "max-block-size": `${Math.max(0, area().h - pos().y - FOOT)}px` } : {}), ...(collapsed() ? {} : { width: `${optionsWidth(btn())}px` }) }}
       >
+        <ChromeButton
+          icon="grip-horizontal"
+          label={gripLabel("options")}
+          mark="data-island-grip"
+          onDown={(e) => motion().onGripDown(e)}
+          onKey={(e) => motion().onGripKey(e)}
+          onDouble={() => motion().home()}
+        />
         <IconButton
           icon={collapsed() ? "sliders-horizontal" : "chevron-left"}
           label={collapsed() ? "Options de l'outil" : "Replier les options"}
@@ -873,7 +945,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
         </Show>
         <Show when={picker()} keyed>
           {(p) => (
-            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop)}px`, ...(winH() > 0 ? { "max-block-size": `${winH() - p.minTop - 8}px` } : {}) }}>
+            <div ref={pop} class="rb-color-pop" style={{ left: `${p.x}px`, top: `${popTop(p.y, p.minTop, p.x)}px`, ...(winH() > 0 ? { "max-block-size": `${popFloor(p.x, p.minTop) - p.minTop}px` } : {}) }}>
               <ColorPicker
                 transparent={p.key === "background" || strokeTransparentAllowed()}
                 value={typeof value(p.key) === "string" && value(p.key) !== "transparent" ? (value(p.key) as string) : null}

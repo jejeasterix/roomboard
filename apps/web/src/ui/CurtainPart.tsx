@@ -94,7 +94,9 @@ export function CurtainPart(p: CoverPartProps): JSX.Element {
     const at = spot(last());
     if (at === null) return;
     const handle: Rect = { x: at.x - HANDLE_PX / 2, y: at.y - HANDLE_PX / 2, w: HANDLE_PX, h: HANDLE_PX };
-    placeCoverBar(p, bar, handle);
+    // OI61 : la poignée est aussi une zone gardée. Posée tout en haut (place libre entre les îlots du haut), ni au-dessus
+    // ni en dessous ne tiennent, et la place de repli « dedans » la couvrait.
+    placeCoverBar(p, bar, handle, [handle]);
   });
   const px = (v: number): string => `${Math.round(v)}px`;
   return (

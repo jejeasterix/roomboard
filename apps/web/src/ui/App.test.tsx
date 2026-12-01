@@ -499,27 +499,19 @@ describe("App (T95)", () => {
     active.choose("bandes");
     const layout = container.querySelector<HTMLElement>(".rb-layout");
     expect(layout, ".rb-layout").not.toBeNull();
-    const docked = bandes.toolbars.filter((b) => b.role !== "annotation" && b.dock !== "floating");
-    const expected = layoutFor(docked);
+    // OI61 (D3, DA-4) : au tableau, les bandes deviennent des îlots ; la grille ne garde que la scène (la bande d'annotation seule reste en case).
+    const expected = layoutFor([]);
     const names = areaNames(expected.areas);
     expect(names.has("stage")).toBe(true);
     const stages = container.querySelector<HTMLElement>("main.rb-stages")!;
     expect(stages, "main.rb-stages").not.toBeNull();
     expect(stages.parentElement).toBe(layout);
     expect(getComputedStyle(stages).position).toBe("relative");
-    const bars = [...container.querySelectorAll<HTMLElement>("[data-toolbar]")].filter((b) => b.dataset["dock"] !== "floating");
-    expect(bars.map((b) => b.dataset["toolbar"])).toEqual(docked.map((b) => b.id));
-    for (const bar of bars) {
-      // La barre n'est pas dans la scène, et elle occupe sa propre case de la grille.
-      expect(stages.contains(bar), bar.dataset["toolbar"]).toBe(false);
-      expect(["absolute", "fixed"]).not.toContain(getComputedStyle(bar).position);
-      let slot: HTMLElement = bar;
-      while (slot.parentElement && slot.parentElement !== layout) slot = slot.parentElement;
-      expect(slot.parentElement, "barre dans la grille").toBe(layout);
-      expect(["absolute", "fixed"]).not.toContain(getComputedStyle(slot).position);
-      const area = slot.style.gridArea || slot.style.getPropertyValue("grid-area");
-      expect(names.has(area), `case ${area}`).toBe(true);
-      expect(area).not.toBe("stage");
+    expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
+    for (const id of ["outils", "pages"]) {
+      const bar = container.querySelector<HTMLElement>(`[data-toolbar="${id}"]`)!;
+      expect(stages.contains(bar), id).toBe(false);
+      expect(bar.closest(".rb-island"), id).not.toBeNull();
     }
     expect(layout!.style.gridTemplateColumns).toBe(expected.columns);
     expect(layout!.style.gridTemplateRows).toBe(expected.rows);
@@ -562,7 +554,7 @@ describe("App (T95)", () => {
     expect(bar.dataset["size"]).toBe("l");
     expect(container.querySelector('button[data-item="rect"]')).toBeNull();
     expect(container.querySelector('button[data-item="pen"]')).not.toBeNull();
-    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("auto minmax(0, 1fr)");
+    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("onglets : la barre des onglets suit le workspace (ajout, actif, modifié)", () => {
@@ -818,14 +810,14 @@ describe("App — profils (C1)", () => {
   });
   it("OH12 : Présenter cache les barres et pose data-mode=present ; Échap rend les barres", () => {
     const { container } = renderApp({ profile: "simple", present: { fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5: false } });
-    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("present");
-    expect(container.querySelectorAll(".rb-slot").length).toBe(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBe(0);
     expect(document.querySelector("[data-present-bar]")).not.toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
     expect(container.querySelector(".rb-layout")?.getAttribute("data-mode")).toBe("board");
-    expect(container.querySelectorAll(".rb-slot").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-toolbar]").length).toBeGreaterThan(0);
   });
   const presentProps = (f5: boolean): NonNullable<AppProps["present"]> => ({ fullscreen: { enter: async () => false, exit: async () => {}, onLeave: () => () => {} }, f5 });
   const keyDown = (init: KeyboardEventInit): KeyboardEvent => {
@@ -1014,7 +1006,7 @@ describe("App — profils (C1)", () => {
     expect(bar().dataset["dock"]).toBe("left");
     expect(bar().dataset["size"]).toBe("l");
     expect(store.hasOverride("defaut")).toBe(true);
-    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("auto minmax(0, 1fr)");
+    expect(container.querySelector<HTMLElement>(".rb-layout")!.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("design-l3 L3-3 : Fermer, Oui : la barre d'avant revient, rien n'est écrit", async () => {
@@ -1316,13 +1308,12 @@ describe("App — profils (C1)", () => {
     active.refresh();
     openEditor(container);
     const layout = container.querySelector<HTMLElement>(".rb-layout")!;
-    expect(layout.style.gridTemplateColumns).toBe("minmax(0, 1fr) auto");
+    expect(layout.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
     const bar = container.querySelector('[data-toolbar="outils"]')!;
     const popover = container.querySelector('.rb-popover[data-panel="profils"]')!;
     expect(popover.parentElement).toBe(layout);
     expect(popover.contains(bar)).toBe(false);
-    const slot = bar.closest<HTMLElement>(".rb-slot")!;
-    expect(slot.style.gridArea || slot.style.getPropertyValue("grid-area")).toBe("outils");
+    expect(bar.closest(".rb-island")?.getAttribute("data-anchor")).toBe("side-end");
   });
 
   it("design-l3 L3-22 : menu Profil en îlot : icône et texte par ligne, profil actif marqué check, textes inchangés", () => {
@@ -1603,6 +1594,18 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(container.querySelector(".rb-floating")).toBeNull();
     expect(container.querySelector(".rb-slot")).toBeNull();
   });
+  it("OI61 D9 (discrimine) : Entrée ou Échap sur la poignée : focus rendu à la scène (main.rb-stages), plus sur la poignée", () => {
+    const { container, stages } = renderApp();
+    document.body.append(stages);
+    for (const key of ["Enter", "Escape"]) {
+      const g = container.querySelector<HTMLButtonElement>('[data-island="panneaux"] [data-island-grip]')!;
+      g.focus();
+      expect(document.activeElement, key).toBe(g);
+      g.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      expect(document.activeElement, key).toBe(stages);
+    }
+    stages.remove();
+  });
   it("design-l2 L2-5 : menu puis onglets et #etat en haut à gauche ; panneaux en haut à droite ; historique en bas à gauche ; outils et pages centrés", () => {
     const { container } = renderApp();
     expect(corner(container, "top-start").querySelector('.rb-corner-menu > .rb-island[data-island="menu"]')).not.toBeNull();
@@ -1612,7 +1615,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(corner(container, "top-end").querySelector('[data-island="panneaux"] button[data-item="profiles"]')).not.toBeNull();
     expect(corner(container, "bottom-start").querySelector('[data-island="historique"] button[data-item="undo"]')).not.toBeNull();
     for (const id of ["outils", "pages"]) expect(container.querySelector(`.rb-islands > .rb-island[data-island="${id}"]`), id).not.toBeNull();
-    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(2); // outils et pages (barre latérale)
+    expect(container.querySelectorAll("[data-island-grip]")).toHaveLength(6); // outils, pages, menu, panneaux, historique, options (OI61 D1, T4)
   });
   it("barre latérale : à side-start, data-toolbar pages ; #pages et page-prev/next dans la barre d'outils, aucun îlot bas-centre", () => {
     const { container } = renderApp();
@@ -1647,7 +1650,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(container.querySelector('.rb-pages-list [data-page="2"]')!.getAttribute("aria-current")).toBe("page");
     click(container.querySelector('[data-edit="page-mode"] [data-choice="portrait"]'));
     expect(tab.engine["setPageMode"]).toHaveBeenCalledWith("portrait");
-    await vi.waitFor(() => expect(workspace.pageThumb).toHaveBeenCalledWith(tab.session, "p2", expect.any(Number)));
+    await vi.waitFor(() => expect(workspace.pageThumb).toHaveBeenCalledWith(tab.session, "p2", expect.any(Number), expect.any(AbortSignal)));
     container.querySelector<HTMLElement>('.rb-pages-list [data-page="3"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     expect(tab.engine["showPage"]).toHaveBeenCalledWith("p3");
     expect(tab.engine["removePage"]).toHaveBeenCalled();
@@ -1658,7 +1661,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
     expect(list.hidden).toBe(true);
-    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
   });
@@ -1680,11 +1683,11 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     store.save(beforeL4Copy("ancienne"));
     active.choose("ancienne");
     const layout = container.querySelector<HTMLElement>(".rb-layout")!;
-    expect(layout.style.gridTemplateAreas).toBe('"outils" "stage" "pages"');
+    expect(layout.style.gridTemplateAreas).toBe('"stage"');
     expect(corner(container, "top-start").querySelector(".rb-corner-menu")?.children).toHaveLength(0);
     expect(corner(container, "top-start").querySelector('.rb-head[data-island="onglets"] [data-tabs]')).not.toBeNull();
     expect(container.querySelector("#etat")?.getAttribute("role")).toBe("status");
-    expect(container.querySelector('[data-toolbar="outils"]')?.closest(".rb-slot")).not.toBeNull();
+    expect(container.querySelector('[data-toolbar="outils"]')?.closest(".rb-island")?.getAttribute("data-anchor")).toBe("top-center");
   });
   it("design-l2 H11 : rôle inconnu flottant : en haut à droite, après panneaux", () => {
     const { container, store, active } = renderApp();
@@ -2040,5 +2043,62 @@ describe("App — le temps (OH14)", () => {
     expect(tab.engine.nextPage).toHaveBeenCalledTimes(1);
     expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
     expect(win.querySelector("[data-time-status]")!.textContent).toBe("Temps écoulé");
+  });
+});
+
+describe("App — OI61 : barres flottantes (T3)", () => {
+  const memoryKv = (): KeyValue & { keys(): string[] } => {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k), keys: () => [...m.keys()] };
+  };
+  it("bande gauche devient un îlot", () => {
+    const { container } = renderApp({ profile: "simple" });
+    expect(container.querySelectorAll(".rb-slot")).toHaveLength(0);
+    const outils = container.querySelector('[data-island="outils"]')!;
+    expect(outils.getAttribute("data-anchor")).toBe("side-start");
+    expect(outils.getAttribute("data-orient")).toBe("v");
+    expect(container.querySelector('[data-island="pages"]')).not.toBeNull();
+    expect(container.querySelector(".rb-layout")?.getAttribute("style")).toContain('"stage"');
+  });
+  it("annotation reste en bande", async () => {
+    const a = fakeAnnotationUi();
+    const { container } = renderApp({ profile: "simple", caps: { ...CAPS, desktopAnnotation: true }, annotation: a.ui });
+    await a.control.enter();
+    expect(container.querySelector('.rb-slot [data-toolbar="annotation"]')).not.toBeNull();
+    expect(container.querySelector('.rb-island[data-island="outils"]')).toBeNull();
+  });
+  it("resetBars efface le profil montré seulement", () => {
+    const kv = memoryKv();
+    const device = createDeviceSettings(kv);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    device.setIsland("defaut", "options", { at: { x: 60, y: 70 }, collapsed: null });
+    device.setIsland("simple", "outils", { at: { x: 10, y: 20 }, collapsed: null });
+    const { container } = renderApp({ device });
+    const before = container.querySelector<HTMLElement>('[data-island="outils"]')!;
+    expect(before.getAttribute("data-moved")).not.toBeNull();
+    click(container.querySelector('button[data-item="bars-reset"]'));
+    expect(kv.keys().filter((k) => k.startsWith("roomboard.ilot.defaut."))).toEqual([]);
+    expect(kv.keys()).toContain("roomboard.ilot.simple.outils");
+    expect(device.island("defaut", "options")).toEqual({ at: null, collapsed: null });
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).toBeNull();
+  });
+  it("profil changé puis revenu : positions revenues", () => {
+    const device = createDeviceSettings(memoryKv());
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    const { container, active } = renderApp({ device });
+    active.choose("simple");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).toBeNull();
+    active.choose("defaut");
+    expect(container.querySelector('[data-island="outils"]')?.getAttribute("data-moved")).not.toBeNull();
+    expect(device.island("defaut", "outils").at).toEqual({ x: 40, y: 50 });
+  });
+  it("Réglages : la section Barres remet les barres à leur place", () => {
+    const kv = memoryKv();
+    const device = createDeviceSettings(kv);
+    device.setIsland("defaut", "outils", { at: { x: 40, y: 50 }, collapsed: null });
+    const { container } = renderApp({ device });
+    click(container.querySelector('button[data-item="settings"]'));
+    click(container.querySelector('button[data-reglage="barres-reset"]'));
+    expect(kv.keys()).toEqual([]);
   });
 });

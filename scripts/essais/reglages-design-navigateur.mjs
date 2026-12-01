@@ -68,12 +68,15 @@ try {
 
   // S1 — sections et icônes.
   const heads = await page.$$eval(`${PANEL} .rb-set-h`, (l) => l.map((h) => h.textContent));
-  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Affichage de l'encre", "Annotation"]), `S1 : trois sections titrées (${heads.join(", ")})`);
+  // OI61 D6 : Réglages gagne la section « Barres » (« Remettre les barres à leur place »). Avant : trois sections. Après :
+  // les trois mêmes, dans le même ordre, puis « Barres ».
+  check(JSON.stringify(heads) === JSON.stringify(["Stylet et doigt", "Affichage de l'encre", "Annotation", "Barres"]), `S1 : quatre sections titrées (${heads.join(", ")})`);
 
   // S2 — cibles tactiles : chaque rangée fait 44 px au moins ; le panneau tient sans défilement horizontal.
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
   const low = rows.filter((r) => r.h < 44);
-  check(rows.length === 7 && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
+  // OI61 D6 : la rangée « Remettre les barres à leur place » s'ajoute (7 → 8), toujours 44 px au moins.
+  check(rows.length === 8 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
   const overflow = await popover.evaluate((el) => el.scrollWidth - el.clientWidth);
   check(overflow <= 0, `S2 : aucun défilement horizontal du panneau (${overflow} px de trop)`);
 
@@ -84,7 +87,8 @@ try {
       return { icon: e.getAttribute("data-icon"), x: r.x, y: r.y, w: r.width, h: r.height };
     }));
   const bad = boxes.filter((b) => !Number.isInteger(b.x * 2) || !Number.isInteger(b.y * 2) || b.w !== 24 || b.h !== 24);
-  check(boxes.length === 5 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
+  // OI61 D6 : l'icône de la rangée « Remettre les barres à leur place » s'ajoute (5 → 6), calée comme les autres.
+  check(boxes.length === 6 && bad.length === 0, `S3 calage : ${boxes.length} icônes sur la grille de pixels${bad.length ? `, hors grille : ${JSON.stringify(bad)}` : ""}`);
   const icon = fringes(await pixelsOf(page, clipOf(await page.locator(`${PANEL} [data-section="saisie"] .rb-set-h svg`).boundingBox())), WHITE, NAVY);
   check(icon === 0, `S3 : icône de section, ${icon} frange colorée`);
   const name = fringes(await pixelsOf(page, clipOf(await page.locator(`${ROW("finger")} .rb-set-name`).boundingBox())), WHITE, NAVY);
