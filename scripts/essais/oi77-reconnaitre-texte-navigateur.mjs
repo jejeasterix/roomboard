@@ -312,12 +312,14 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await page.selectOption('select[data-reglage="langue-texte"]', "fra");
   await closeSettings();
   const nK0 = await elements();
-  // L'image entière dans la page : l'export PDF ne garde que la page. Depuis OI61 (barres flottantes), la page commence plus bas
-  // dans la scène ; déposée à y = 450, le haut de l'image (deux paragraphes) dépassait au-dessus de la page.
-  await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, 530]);
+  // L'image entière dans la page : l'export PDF ne garde que la page. Le point de dépôt se déduit de la caméra (`data-camera`) :
+  // le centre de la page (1920 x 1080 en monde), pas une ordonnée en dur qui dépend de la place des barres.
+  const cam = await camera();
+  const yPage = Math.round(cam.ty + (1080 / 2) * cam.zoom);
+  await dropFile(page, "#stage", "scan-fr.png", png, "image/png", [640, yPage]);
   await page.waitForFunction((n) => Number(document.querySelector("#stage")?.getAttribute("data-elements")) === n + 1, nK0, { timeout: 30000 });
   await settle(8);
-  await selectAt(640, 450);
+  await selectAt(640, yPage);
   check((await attr("data-selection")) === "1", "Clavier : l'image est sélectionnée (un toucher, puis le clavier)");
   await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
   await page.keyboard.press("Alt+Shift+KeyL");
