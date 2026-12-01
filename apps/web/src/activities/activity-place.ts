@@ -38,8 +38,8 @@ export interface PageBounds { x0: number; y0: number; x1: number; y1: number }
  * jeu vaut 1 px à l'écran (cibles de 48 px, texte de 28 px tels quels), quel que soit le zoom. Vue nulle : pleine.
  * `page` (monde) : cadre de la page cible ; le cadre est ramené dans la page (réduit si elle est plus petite, puis
  * décalé), jamais à cheval sur son bord. Absent ou nul (page infinie) : aucune borne. `view` (monde) : partie du tableau laissée libre
- * par les barres ; le cadre est posé, et réduit au besoin, dans la partie de la page qui s'y trouve, si elle contient au moins le cadre
- * au plancher ; sinon la page seule borne. Jamais sous 480 × 300 px CSS : au besoin, posé hors de la vue ou de la page. */
+ * par les barres ; le cadre est posé, et réduit au besoin, dans la partie de la page qui s'y trouve, si elle n'est pas vide (le plancher
+ * reste calé sur elle, même plus petite que lui) ; sinon la page seule borne. Jamais sous 480 × 300 px CSS : au besoin, posé hors de la vue ou de la page. */
 export function activityBox(center: { x: number; y: number }, screen: { w: number; h: number }, zoom = 1, page: PageBounds | null = null, view: PageBounds | null = null): { w: number; h: number; matrix: Matrix } {
   let k = screen.w > 0 && screen.h > 0 ? Math.min(1, (screen.w * VIEW_SHARE) / ACTIVITY_W, (screen.h * VIEW_SHARE) / ACTIVITY_H) : 1;
   const s = zoom > 0 && Number.isFinite(zoom) ? 1 / zoom : 1;
@@ -49,8 +49,8 @@ export function activityBox(center: { x: number; y: number }, screen: { w: numbe
     r = page;
     if (view !== null) {
       const v = { x0: Math.max(page.x0, view.x0), y0: Math.max(page.y0, view.y0), x1: Math.min(page.x1, view.x1), y1: Math.min(page.y1, view.y1) };
-      // La zone libre de la vue ne sert que si elle contient au moins le cadre au plancher : sinon elle l'écraserait.
-      if (v.x1 - v.x0 >= ACTIVITY_W * ACTIVITY_MIN_SHARE * s - 1e-9 && v.y1 - v.y0 >= ACTIVITY_H * ACTIVITY_MIN_SHARE * s - 1e-9) r = v;
+      // Une zone libre non vide borne le cadre, qui se réduit jusqu'au plancher et y reste calé (jamais 960 × 600 sous les barres).
+      if (v.x1 > v.x0 && v.y1 > v.y0) r = v;
     }
     k = Math.min(k, (r.x1 - r.x0) / (ACTIVITY_W * s), (r.y1 - r.y0) / (ACTIVITY_H * s));
   }
