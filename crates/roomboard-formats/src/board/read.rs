@@ -92,7 +92,11 @@ const LABELS: [(Sort, &str, &str); 30] = [
         "animation Flash non lue",
         "animations Flash non lues",
     ),
-    (Sort::Widget, "élément interactif non lu", "éléments interactifs non lus"),
+    (
+        Sort::Widget,
+        "élément interactif non lu",
+        "éléments interactifs non lus",
+    ),
     (
         Sort::Link,
         "lien perdu (contenu lu)",
