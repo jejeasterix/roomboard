@@ -296,7 +296,7 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
           class="rb-activity-cell"
           data-act-cell={c.name}
           maxlength={c.max}
-          placeholder={c.label}
+          placeholder={c.label.replace(/^Autre mauvaise /, "Autre ")}
           aria-label={c.label}
           value={(row()[c.name] as string | undefined) ?? ""}
           onInput={(e) => setCell(i, c.name, e.currentTarget.value)}

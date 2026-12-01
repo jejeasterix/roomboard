@@ -233,7 +233,9 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
 
   const section = (root: LibraryRoot): JSX.Element => (
     <section data-root={root} class="rb-library-root">
-      <h3>{ROOT_LABELS[root]}</h3>
+      <Show when={root !== "ready"}>
+        <h3>{ROOT_LABELS[root]}</h3>
+      </Show>
       <Show when={root === "shared" && props.shared.desktop}>
         <button type="button" data-lib="choose-shared" onClick={chooseShared}>
           {(version(), props.shared.chosen()) ? "Rouvrir le dossier partagé…" : "Choisir le dossier partagé…"}

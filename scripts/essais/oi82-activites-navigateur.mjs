@@ -257,6 +257,16 @@ async function s1(env) {
   const qApercu = await question(prev);
   check(tag, ROWS.some((r) => r.question === qApercu), `l'aperçu joue le quiz : « ${qApercu} »`);
   check(tag, (await prev.locator(".rb-act-titre").textContent()) === TITRE, "l'aperçu montre le titre saisi");
+  // Jugement 2 : l'aperçu est vu en entier (cadre dans la fenêtre, jeu sans défilement ni rognage dans le cadre).
+  await page.locator("[data-activity-editor] iframe.rb-activity-preview").scrollIntoViewIfNeeded(); // iPad : l'aperçu est sous la liste
+  const cadreApercu = await page.evaluate(() => { const r = document.querySelector("[data-activity-editor] iframe.rb-activity-preview").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, vh: innerHeight }; });
+  const dansApercu = await prev.evaluate(() => {
+    const cibles = [...document.querySelectorAll(".rb-act-titre, .rb-quiz-reponse, .rb-act-barre button")].filter((e) => e.getClientRects().length > 0);
+    const dehors = cibles.filter((e) => { const b = e.getBoundingClientRect(); return b.top < -0.5 || b.bottom > innerHeight + 0.5; });
+    return { scroll: document.scrollingElement.scrollTop, defile: document.scrollingElement.scrollHeight > innerHeight + 1, dehors: dehors.length, n: cibles.length, h: innerHeight };
+  });
+  const apercu = { ...cadreApercu, ...dansApercu };
+  check(tag, apercu.top >= -0.5 && apercu.bottom <= apercu.vh + 0.5 && apercu.scroll === 0 && !apercu.defile && apercu.dehors === 0 && apercu.n >= 6, `aperçu entier : cadre ${Math.round(apercu.top)}–${Math.round(apercu.bottom)} sur ${apercu.vh} px, ${apercu.n} cibles du jeu dedans, sans défilement (${JSON.stringify(apercu)})`);
   await shot(page, nom, "2-editeur");
   await press(page, "doigt", '[data-act="place"]');
   toucher();
@@ -457,6 +467,10 @@ async function s9(env) {
   const boutons = await f.locator(".rb-act-barre button:visible").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   check(tag, boutons.length >= 3 && boutons.every((h) => h >= 48), `boutons du jeu de 48 px au moins (${boutons.map((h) => Math.round(h)).join(", ")})`);
   const fb = await frameBox(page);
+  // Bloquant du jugement 2 : tout le jeu et ses boutons tiennent dans le cadre posé (656 × 410 px), sans défilement.
+  const dedans = await f.locator(".rb-quiz-reponse, .rb-act-barre button:visible").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right]; }));
+  const vh = await f.locator("html").evaluate(() => [innerHeight, innerWidth]);
+  check(tag, dedans.length >= 6 && dedans.every(([t, b, l, r]) => t >= -0.5 && b <= vh[0] + 0.5 && l >= -0.5 && r <= vh[1] + 0.5), `toutes les réponses et les boutons du jeu sont dans le cadre de ${Math.round(vh[1])} × ${Math.round(vh[0])} px (${dedans.length} cibles : ${JSON.stringify(dedans.map((d) => d.map(Math.round)))})`);
   const band = await page.locator("#stage .rb-web-band").first().boundingBox();
   const grip = await page.locator("#stage .rb-web-band .rb-web-grip").first().boundingBox();
   check(tag, apart(band, fb) && apart(grip, fb), `la bande et la poignée sont hors du cadre de jeu (bande ${Math.round(band.y)}–${Math.round(band.y + band.height)}, jeu ${Math.round(fb.y)}–${Math.round(fb.y + fb.height)})`);

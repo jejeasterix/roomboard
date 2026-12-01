@@ -395,11 +395,30 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     secret: sharedSecret,
     card: drawWebCard,
   });
+  /** Marges (px écran) que les îlots prennent sur la vue : haut (barres d'outils et palette), bas (barre de vue et bande de l'activité), gauche (barre latérale). */
+  const ISLAND_TOP = 140;
+  const ISLAND_BOTTOM = 128;
+  const ISLAND_LEFT = 144;
   const CODE_W = 640;
   const CODE_H = 400;
   const blockEditors = new Set<(id: string) => void>();
   const activityEditors = new Set<(id: string) => void>();
   /** OI82 : mêmes dépendances que le web, avec la carte de l'activité. */
+  /** Cadre (monde) de la page active, pour borner la pose d'une activité ; null en Infini. */
+  const pageBoundsOf = (t: TabSession) => {
+    const p = t.board.doc.page(t.board.engine.state().page);
+    return p === null ? null : pageFrame(p);
+  };
+  /** Partie du tableau (monde) laissée libre par les îlots : on retire le haut (barres d'outils), le bas (barre de vue et
+   * bande de l'activité, posée sous la boîte) et la gauche (barre latérale) ; la pose reste dans cette partie. */
+  const viewBoundsOf = (t: TabSession) => {
+    const cam = t.board.engine.camera();
+    const w = t.board.stage.clientWidth;
+    const h = t.board.stage.clientHeight;
+    const [x0, y0] = screenToWorld(cam, Math.min(ISLAND_LEFT, w / 4), Math.min(ISLAND_TOP, h / 4));
+    const [x1, y1] = screenToWorld(cam, w, h - Math.min(ISLAND_BOTTOM, h / 4));
+    return { x0, y0, x1, y1 };
+  };
   const activityDeps = (t: TabSession): ActivityPlaceDeps => ({ ...webDeps(t), card: drawActivityCard });
   const indexEntryOf = (t: TabSession | undefined, id: string) => {
     const el = t?.board.doc.element(id);
@@ -1022,7 +1041,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const cam = t.board.engine.camera();
       const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
       const k = cam.zoom > 0 ? cam.zoom : 1;
-      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k);
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t));
       const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
       return id !== null;
     },
@@ -1052,7 +1071,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         const cam = t.board.engine.camera();
         const k = cam.zoom > 0 ? cam.zoom : 1;
         const [cx, cy] = screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
-        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k));
+        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t)));
       }
       const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
       if (id !== null) t.board.engine.select([id]);

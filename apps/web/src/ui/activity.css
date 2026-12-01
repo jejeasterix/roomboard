@@ -1,9 +1,10 @@
 /* Éditeur d'activité (OI82, T8) : feuille plein écran. Cibles tactiles de 48 px au moins (64 px pour les cartes de type).
    L'aperçu est à droite à partir de 900 points de large, sous la liste en dessous (iPad tenu en hauteur). */
 .rb-activity-sheet { --rb-act-target: 48px; position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; box-sizing: border-box; overflow: auto; background: var(--rf-white); color: var(--rf-gray-800); }
+.rb-activity-sheet > * { flex-shrink: 0; }
 .rb-activity-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .rb-activity-title { margin: 0; font-size: 20px; color: var(--rf-navy-500); }
-.rb-activity-steps { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+.rb-activity-steps { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 16px; }
 .rb-activity-step { padding: 4px 12px; border-radius: 999px; background: var(--rf-gray-100); color: var(--rf-gray-800); }
 .rb-activity-step[aria-current="step"] { background: var(--rf-violet-600); color: var(--rf-white); }
 .rb-activity-step[data-done] { background: var(--rf-violet-100); color: var(--rf-navy-500); }
@@ -22,14 +23,14 @@
 .rb-activity-card svg { inline-size: 32px; block-size: 32px; }
 .rb-activity-card-name { font-size: 20px; font-weight: 600; }
 .rb-activity-card-sentence { font-size: 16px; color: var(--rf-gray-800); }
-.rb-activity-body { display: grid; grid-template-columns: 1fr; align-items: start; gap: 16px; min-block-size: 0; }
+.rb-activity-body { display: grid; grid-template-columns: 1fr; align-items: start; gap: 16px; flex: none; }
 @media (min-width: 900px) {
   .rb-activity-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  /* l'aperçu reste en vue pendant que la liste défile (il était coupé en haut) */
+  /* l'aperçu reste en vue pendant que la liste défile : le corps grandit avec la liste (flex: none), sinon l'aperçu n'a plus de place pour coller en haut */
   .rb-activity-try { position: sticky; top: 0; align-self: start; }
 }
 .rb-activity-fill { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-inline-size: 0; inline-size: 100%; }
-.rb-activity-type { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; color: var(--rf-navy-500); }
+.rb-activity-type { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; color: var(--rf-navy-500); }
 .rb-activity-field, .rb-activity-cell { box-sizing: border-box; inline-size: 100%; min-block-size: var(--rb-act-target); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-gray-800); background: var(--rf-white); }
 .rb-activity-table { inline-size: 100%; border-collapse: collapse; }
 .rb-activity-table tbody { display: flex; flex-direction: column; gap: 12px; }

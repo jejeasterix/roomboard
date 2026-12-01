@@ -533,6 +533,15 @@ describe("rb.css (OI61, barres flottantes)", () => {
   });
 });
 
+describe("rb.css (OI82 T21, libellé de la bande)", () => {
+  it("le titre de la bande se coupe à droite par une ellipse : bloc aligné au début, pas un flex centré qui rogne les deux bords", () => {
+    const rule = /\.rb-web-band \.rb-web-title \{([^}]*)\}/.exec(CSS)?.[1] ?? "";
+    expect(rule).toMatch(/display:\s*block/);
+    expect(rule).toMatch(/text-align:\s*start/);
+    expect(rule).toMatch(/line-height:\s*var\(--rb-btn-m\)/);
+  });
+});
+
 describe("rb.css (OI69, relecture adversariale)", () => {
   it("boutons de la bande des cadres web : font-size 15px après font: inherit (le raccourci placé après l'annulait) ; hauteur au moins --rb-btn-m", () => {
     const rule = /\.rb-web-band button \{([^}]*)\}/.exec(CSS)![1]!;

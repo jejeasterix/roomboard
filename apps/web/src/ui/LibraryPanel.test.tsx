@@ -294,6 +294,14 @@ describe("OI82 : onglets de la Bibliothèque", () => {
     expect(s.container.querySelector('[data-root="ready"]')).toBeNull();
   });
 
+  it("onglet Activités prêtes : le titre « Activités prêtes » n'est pas répété sous l'onglet (T20)", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    fireEvent.click(s.q(tab("ready")));
+    await waitFor(() => expect(s.container.querySelector('section[data-root="ready"]')).not.toBeNull());
+    expect(s.container.querySelector('section[data-root="ready"] h3')).toBeNull();
+    expect([...s.container.querySelectorAll("*")].filter((e) => e.children.length === 0 && e.textContent === "Activités prêtes")).toHaveLength(1);
+  });
   it("onglet Activités prêtes : recherche bornée à l'onglet", async () => {
     const s = withReady();
     await waitFor(() => s.q(tab("ready")));

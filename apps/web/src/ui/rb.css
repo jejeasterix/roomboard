@@ -216,7 +216,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
    bouton LG 8, cible M 48, trait gris 300, texte navy 500 ; champ de 48 ; focus violet 600 ; texte courant gris 800 ;
    icônes Lucide à trait 1,5 par le composant Icon. Police : celle de la page (font: inherit), jamais celle des boutons du
    navigateur. Aucune couleur en dur ; mise en page du panneau inchangée (barres d'outils : OI61, intactes). */
-.rb-library { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.rb-library { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
 .rb-library h2 { font-size: 20px; font-weight: 600; color: var(--rf-navy-500); }
 .rb-library h3 { font-size: 16px; font-weight: 600; color: var(--rf-navy-500); }
 .rb-library button { display: inline-flex; align-items: center; justify-content: center; gap: var(--rf-space-sm); box-sizing: border-box; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 var(--rb-pad); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; font-weight: 500; line-height: 1.25; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -1021,6 +1021,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-web-band svg { stroke-width: 1.5; }
 .rb-web-grip { cursor: grab; }
 .rb-web-title { min-inline-size: 0; max-inline-size: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rb-web-band .rb-web-title { display: block; text-align: start; line-height: var(--rb-btn-m); }
 .rb-web-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); }
 .rb-web-actions button { border: 1px solid var(--rf-gray-300); background: var(--rf-white); font-weight: 500; }
 .rb-web-note { color: var(--rf-danger-text); }

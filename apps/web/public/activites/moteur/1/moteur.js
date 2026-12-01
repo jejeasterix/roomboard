@@ -97,6 +97,7 @@
     const retour = el("p", "rb-act-retour");
     const confirmer = el("div", "rb-act-confirmer");
     const score = el("p", "rb-act-score");
+    const etat = el("div", "rb-act-etat");
     const barre = el("div", "rb-act-barre");
     zone.setAttribute("role", "group");
     retour.setAttribute("aria-live", "polite");
@@ -120,8 +121,11 @@
     const bSon = barreBouton("son", "Son", "son");
     for (const b of [bSolution, bPlein, bSon]) b.setAttribute("aria-pressed", "false");
     bSon.setAttribute("aria-pressed", "true");
-    barre.append(bVerifier, bSuivant, bSolution, bRecommencer, bPlein, bSon);
-    racine.append(titre, consigne, zone, retour, confirmer, score, barre);
+    barre.append(bSolution, bRecommencer, bPlein, bSon);
+    bSon.setAttribute("aria-label", "Son");
+    // « Vérifier » et « Suivant » suivent le retour (« Juste » puis « Suivant ») : la barre du bas garde les réglages.
+    etat.append(retour, confirmer, score, bVerifier, bSuivant);
+    racine.append(titre, consigne, zone, etat, barre);
     document.body.append(racine);
 
     let base = [];
@@ -303,7 +307,13 @@
         cible.prepend(marque);
       }
       const ajout = !ok && bonne && bonne !== cible && !bonne.classList.contains("rb-act-solution");
-      if (ajout) bonne.classList.add("rb-act-solution");
+      // La bonne réponse révélée porte la coche (SVG Lucide) en plus de la bordure verte.
+      const coche = ajout ? icone("juste") : null;
+      if (coche) {
+        coche.setAttribute("class", "rb-act-marque");
+        bonne.classList.add("rb-act-solution");
+        bonne.prepend(coche);
+      }
       for (const b of zone.querySelectorAll("button")) {
         if (b.getAttribute("aria-disabled") !== "true") {
           b.setAttribute("aria-disabled", "true");
@@ -321,6 +331,7 @@
         if (compte) decompter(e);
         if (cible) cible.classList.remove("rb-act-juste", "rb-act-faux");
         marque.remove();
+        if (coche) coche.remove();
         if (ajout && !montreSolution) bonne.classList.remove("rb-act-solution");
         for (const b of verrous) b.removeAttribute("aria-disabled");
         retour.textContent = "";

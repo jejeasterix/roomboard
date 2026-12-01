@@ -301,8 +301,21 @@ describe("ActivityEditor : mise en page (T20, jugement impeccable)", () => {
   });
   it("l'aperçu reste en vue quand la liste défile (constat 8)", () => {
     expect(css).toMatch(/\.rb-activity-try\s*\{[^}]*position:\s*sticky/);
+    expect(decl(".rb-activity-body")).toMatch(/flex:\s*none/); // un corps qui rétrécit ne laisse aucune course au collage
+    expect(decl(".rb-activity-body")).not.toMatch(/min-block-size:\s*0/);
+    expect(decl(".rb-activity-sheet > *")).toMatch(/flex-shrink:\s*0/); // la feuille défile, aucun bloc (bandeau de confirmation compris) ne s'écrase
   });
   it("une seule taille de champ : la consigne comme les autres cases (constat 11)", () => {
     expect(decl(".rb-activity-consigne")).not.toMatch(/font-size/);
+  });
+  it("deux tailles de texte seulement : 16 px (champs, boutons, textes) et 20 px (titres) (constat 11)", () => {
+    const tailles = new Set([...css.matchAll(/font-size:\s*(\d+)px/g)].map((m) => m[1]));
+    expect([...tailles].sort()).toEqual(["16", "20"]);
+  });
+  it("aucun texte d'aide d'une case ne dépasse la case : 18 caractères au plus (constat 8)", () => {
+    const m = mount({ initial: quiz() });
+    const longs = m.qa("[data-act-cell]").map((c) => c.getAttribute("placeholder") ?? "").filter((t) => [...t].length > 18);
+    expect(longs).toEqual([]);
+    expect(m.qa('[data-act-cell="mauvaise2"]')[0]?.getAttribute("aria-label")).toBe("Autre mauvaise réponse");
   });
 });
