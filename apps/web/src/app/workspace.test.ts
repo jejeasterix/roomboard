@@ -1703,6 +1703,14 @@ describe("espace de travail : PDF (C12)", () => {
       expect([ask.mock.calls.length, readScan.mock.calls.length, toast.mock.calls.length]).toEqual([1, 1, 0]);
       expect(seen).toEqual(["Scan.roomboard"]); // lancée une fois l'onglet du document actif
     });
+    it("OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan est gardé", async () => {
+      const toast = vi.fn();
+      const readScan = vi.fn(() => false);
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast, readScan });
+      expect(await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+      expect(readScan).toHaveBeenCalledTimes(1);
+      expect(toast.mock.calls.map((c) => c[0])).toContain(PDF_SCAN_MESSAGE);
+    });
     it("carte « Garder la page telle quelle » : rien n'est lu", async () => {
       const readScan = vi.fn();
       const editable = scanDeps();

@@ -228,3 +228,41 @@ describe("cache de l'image d'origine (OI77, D16)", () => {
     expect(runAll).not.toHaveBeenCalled();
   });
 });
+
+describe("OJ7 : sélection après la lecture et page de la source", () => {
+  const sourceP2 = (): SourceLue => source("p2");
+  it("seuls les textes posés sont sélectionnés, jamais le cache de l'image", async () => {
+    const select = vi.fn();
+    // Le moteur factice rejoue les commandes à fonction, comme `runAll` : le cache apprend son id (« cache1 »).
+    const runAll = vi.fn((cmds: readonly unknown[]) => {
+      for (const c of cmds) if (typeof c === "function") (c as (ids: string[]) => unknown)(["cache1"]);
+      return { pages: ["p1"], ids: ["cache1", "a", "b", "c"], removed: [], full: false, version: 1 };
+    });
+    const r = createReconnaissance({
+      lire: (async () => [L("un", 0), L("deux", 30), L("trois", 60)]) as never,
+      langue: () => "fra",
+      cible: () => ({ couleur: () => "#123456", engine: { runAll, select } as never, charger: async () => source(), vivant: () => true, cache: { fond: () => "#ffffff", rang: () => 0 } }),
+      say: vi.fn(),
+    });
+    await r.reconnaitreImage("i1");
+    expect(select).toHaveBeenCalledWith(["a", "b", "c"]);
+  });
+  it("le fond et le rang du cache sont lus sur la page de la source, pas sur la page montrée", async () => {
+    const fond = vi.fn((_p: string) => "#fffbe6");
+    const rang = vi.fn((_p: string, _id: string | null) => 0);
+    const runAll = vi.fn((cmds: readonly unknown[]) => {
+      for (const c of cmds) if (typeof c === "function") (c as (ids: string[]) => unknown)(["cache1"]);
+      return { pages: ["p2"], ids: ["cache1", "a"], removed: [], full: false, version: 1 };
+    });
+    const r = createReconnaissance({
+      lire: (async () => [L("un", 0)]) as never,
+      langue: () => "fra",
+      cible: () => ({ couleur: () => "#123456", engine: { runAll, select: vi.fn() } as never, charger: async () => sourceP2(), vivant: () => true, cache: { fond, rang } }),
+      say: vi.fn(),
+    });
+    await r.reconnaitreImage("i1");
+    expect(fond).toHaveBeenCalledWith("p2");
+    expect(rang.mock.calls.every((a) => a[0] === "p2")).toBe(true);
+    expect(rang).toHaveBeenCalled();
+  });
+});

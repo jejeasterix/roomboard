@@ -92,3 +92,36 @@ describe("fenêtres du temps multiples", () => {
 function enc(): Uint8Array {
   return new TextEncoder().encode("{}");
 }
+
+describe("OJ7 : rouvrir un fichier ne double pas les fenêtres déjà ouvertes", () => {
+  it("chaque fenêtre porte un identifiant stable, écrit dans l'enregistrement", () => {
+    const w = createTimeWindows(deps());
+    const a = w.add("timer");
+    const b = w.add("timer");
+    expect(a.uid).not.toBe(b.uid);
+    expect(w.snapshot().map((s) => s.uid)).toEqual([a.uid, b.uid]);
+  });
+  it("enregistrer, rouvrir pendant qu'elles sont ouvertes : rien n'est ajouté", () => {
+    const w = createTimeWindows(deps());
+    w.add("timer");
+    w.add("timer");
+    const snap = w.snapshot();
+    w.restore(snap);
+    expect(w.list()).toHaveLength(2);
+  });
+  it("une fenêtre fermée depuis se rouvre ; les autres restent uniques", () => {
+    const w = createTimeWindows(deps());
+    const a = w.add("timer");
+    w.add("clock");
+    const snap = w.snapshot();
+    w.close(a.id);
+    w.restore(snap);
+    expect(w.list().map((x) => x.session.tab()).sort()).toEqual(["clock", "timer"]);
+    expect(w.list().map((x) => x.uid)).toContain(a.uid);
+  });
+  it("add(tab, rect) pose la fenêtre à la place donnée", () => {
+    const w = createTimeWindows(deps());
+    const r = { x: 5, y: 6, w: 416, h: 560 };
+    expect(w.add("timer", r).rect).toEqual(r);
+  });
+});

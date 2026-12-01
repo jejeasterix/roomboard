@@ -1,4 +1,4 @@
-// OJ7 : fenêtres du temps enregistrées dans le `.roomboard` (entrée `fenetres.json`, écrite et lue côté page).
+// OJ7 : fenêtres du temps enregistrées dans le `.roomboard` (entrée `fenetres.dat`, écrite et lue côté page).
 import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { decodeFenetres, encodeFenetres, FENETRES_ENTRY, fenetresOf, withFenetres, type Fenetres } from "./fenetres-file";
@@ -8,12 +8,12 @@ const base = (): Uint8Array => zipSync({ "manifest.json": [enc('{"format":"roomb
 const sample = (): Fenetres => ({
   version: 1,
   time: [
-    { tab: "timer", rect: { x: 10, y: 20, w: 416, h: 560 }, session: { countdown: { phase: "paused", durationMs: 600000, leftMs: 123000 }, stopwatch: { elapsedMs: 0, laps: [] }, clock: { look: "hands", exercise: false, minutes: 0 }, ends: { sound: false, blink: true, nextPage: true } } },
-    { tab: "clock", rect: null, session: { countdown: { phase: "ready", durationMs: 300000, leftMs: 300000 }, stopwatch: { elapsedMs: 0, laps: [] }, clock: { look: "digits", exercise: true, minutes: 435 }, ends: { sound: true, blink: true, nextPage: false } } },
+    { uid: "uid-a", tab: "timer", rect: { x: 10, y: 20, w: 416, h: 560 }, session: { countdown: { phase: "paused", durationMs: 600000, leftMs: 123000 }, stopwatch: { elapsedMs: 0, laps: [] }, clock: { look: "hands", exercise: false, minutes: 0 }, ends: { sound: false, blink: true, nextPage: true } } },
+    { uid: "uid-b", tab: "clock", rect: null, session: { countdown: { phase: "ready", durationMs: 300000, leftMs: 300000 }, stopwatch: { elapsedMs: 0, laps: [] }, clock: { look: "digits", exercise: true, minutes: 435 }, ends: { sound: true, blink: true, nextPage: false } } },
   ],
 });
 
-describe("fenetres.json dans le conteneur", () => {
+describe("fenetres.dat dans le conteneur", () => {
   it("un fichier sans l'entrée s'ouvre à l'identique : aucune fenêtre", () => {
     expect(fenetresOf(base())).toBeNull();
   });
@@ -47,5 +47,20 @@ describe("fenetres.json dans le conteneur", () => {
     const junk = new Uint8Array([1, 2, 3]);
     expect(withFenetres(junk, sample())).toBe(junk);
     expect(fenetresOf(junk)).toBeNull();
+  });
+});
+
+describe("OJ7 : identifiant stable de chaque fenêtre", () => {
+  it("l'identifiant fait l'aller-retour", () => {
+    const f = decodeFenetres(encodeFenetres(sample()))!;
+    expect(f.time.map((t) => t.uid)).toEqual(["uid-a", "uid-b"]);
+  });
+  it("une entrée sans identifiant (écrite avant) en reçoit un à la lecture, distinct pour chaque fenêtre", () => {
+    const old = { version: 1, time: sample().time.map(({ uid: _u, ...rest }) => rest) };
+    const f = decodeFenetres(new TextEncoder().encode(JSON.stringify(old)))!;
+    const ids = f.time.map((t) => t.uid);
+    expect(ids).toHaveLength(2);
+    expect(ids.every((u) => typeof u === "string" && u.length > 0)).toBe(true);
+    expect(new Set(ids).size).toBe(2);
   });
 });
