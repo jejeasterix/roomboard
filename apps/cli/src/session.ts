@@ -497,7 +497,8 @@ export function createSession(deps: SessionDeps): Session {
       try {
         return await execOp(n, op, before);
       } finally {
-        if (tracked) trackLot(doc0, v0, opWidth);
+        // Une opération qui ferme ou change d'onglet peut libérer `doc0` : ne le relire que s'il est encore l'actif.
+        if (tracked && tabs.active()?.session.doc === doc0) trackLot(doc0, v0, opWidth);
       }
     },
   };
