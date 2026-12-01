@@ -23,15 +23,21 @@
 .rb-activity-card-name { font-size: 20px; font-weight: 600; }
 .rb-activity-card-sentence { font-size: 16px; color: var(--rf-gray-800); }
 .rb-activity-body { display: grid; grid-template-columns: 1fr; align-items: start; gap: 16px; min-block-size: 0; }
-@media (min-width: 900px) { .rb-activity-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (min-width: 900px) {
+  .rb-activity-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* l'aperçu reste en vue pendant que la liste défile (il était coupé en haut) */
+  .rb-activity-try { position: sticky; top: 0; align-self: start; }
+}
 .rb-activity-fill { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-inline-size: 0; inline-size: 100%; }
 .rb-activity-type { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; color: var(--rf-navy-500); }
 .rb-activity-field, .rb-activity-cell { box-sizing: border-box; inline-size: 100%; min-block-size: var(--rb-act-target); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-gray-800); background: var(--rf-white); }
-.rb-activity-consigne { font-size: 20px; }
 .rb-activity-table { inline-size: 100%; border-collapse: collapse; }
 .rb-activity-table tbody { display: flex; flex-direction: column; gap: 12px; }
-.rb-activity-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); }
+/* Ligne : la question sur toute la largeur, les réponses dessous, la corbeille à droite de la dernière rangée. */
+.rb-activity-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); }
 .rb-activity-td { display: block; padding: 0; min-inline-size: 0; }
+.rb-activity-row > .rb-activity-td:first-child { grid-column: 1 / -1; }
+.rb-activity-row > .rb-activity-tools { grid-column: -2 / -1; }
 .rb-activity-tools { justify-self: end; }
 .rb-activity-choice, .rb-activity-image, .rb-activity-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rb-activity-thumb { inline-size: 36px; block-size: 36px; object-fit: cover; border-radius: 4px; }
