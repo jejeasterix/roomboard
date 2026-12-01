@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIST, Echec, MARGE_MIN_PRINCIPAL, ROOT, clickItem, frames, item, loadPlaywright, openSideOf, serve, watchToasts } from "./commun.mjs";
-import { BIN, attr, doubleTouch, newPage, pixelAt, saved, tapAt, waitAttr } from "./gestes.mjs";
+import { BIN, attr, newPage, pixelAt, saved, tapAt, waitAttr } from "./gestes.mjs";
 import { readLibs, readPdf } from "./fabriques/pdf.mjs";
 
 const argv = process.argv.slice(2);
@@ -86,6 +86,28 @@ async function barTap(page, id) {
   if (ok) await tap(page, sel);
   return ok;
 }
+/** Premier point de `cands` qui n'est sur aucun élément de l'interface (bouton, barre, îlot, nom de cadre) : zone vraiment libre. */
+async function freePoint(page, cands) {
+  const ok = await page.evaluate((pts) => pts.map(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    return el !== null && el.closest("button,input,[data-object-bar],[data-options],[data-island],[data-class-tools],[role='toolbar'],[data-frame-name],[data-selection-action]") === null;
+  }), cands);
+  const k = ok.indexOf(true);
+  lire("point-libre", k < 0 ? "AUCUN (repli : premier candidat)" : `${cands[k].map(Math.round)}`);
+  return cands[Math.max(k, 0)];
+}
+const grid = (x0, y0, x1, y1) => { const o = []; for (let y = y0; y <= y1; y += 30) for (let x = x0; x <= x1; x += 40) o.push([x, y]); return o; };
+/** Éloigne la vue jusqu'à ce que tous les cadres soient dans la zone libre, avec 120 px de marge en bas (6 essais au plus). */
+async function fit(page) {
+  const free = await freeArea(page);
+  for (let k = 0; k < 6; k++) {
+    const ps = [];
+    for (const r of await rects(page)) { ps.push(await toPage(page, [r[0], r[1]]), await toPage(page, [r[2], r[3]])); }
+    const ok = ps.every((p) => p[0] >= free.x0 && p[0] <= free.x1 && p[1] >= 110 && p[1] + 120 <= free.y1);
+    if (ok) return;
+    await zoomOut(page);
+  }
+}
 /** Bulles d'avis vues depuis le rang `from` (watchToasts) ; attend `text` (30 s). */
 async function toastHas(page, from, text) {
   // Un refus s'écrit dans `#etat` (état du moteur) ; un avis d'export, dans les bulles (`window.__bulles`).
@@ -136,7 +158,13 @@ async function zoomOut(page, n = 1) {
 async function useSelect(page) { await tap(page, item("select")); await waitAttr(page, "data-tool", "select"); }
 async function typeText(page, cdp, at, text) {
   await tap(page, item("text"));
-  await tapPt(page, at);
+  // `at` : un point, ou des candidats ; choisis une fois l'outil Texte pris (ses options peuvent couvrir la scène).
+  await tapPt(page, Array.isArray(at[0]) ? await freePoint(page, at) : at);
+  await wait(page, 400);
+  // Relevé : sous toucher émulé, l'éditeur de texte existe mais n'a pas toujours le focus (document.body) ; le geste se finit par .focus().
+  const focused = await page.evaluate(() => document.activeElement !== document.body);
+  lire("texte-focus", focused ? "dans l'éditeur" : "PERDU (document.body) : focus donné par l'essai");
+  if (!focused) await page.locator("[contenteditable]").first().focus();
   await page.keyboard.type(text);
   await page.keyboard.press("Escape");
   await frames(page);
@@ -172,7 +200,9 @@ async function s1(tag, size) {
     const [z] = await camera(page);
     check(near((r0[0][2] - r0[0][0]) * z, a.x1 - a.x0, 6), `S1 ${tag} : le cadre dessiné a la largeur du geste (${Math.round((r0[0][2] - r0[0][0]) * z)} px)`);
     // Contenu : un texte dans Diapo 1, un trait qui passe le bord droit.
-    await typeText(page, cdp, [a.x0 + 40, a.y0 + 60], "Bonjour");
+    const e0 = Number(await attr(page, "data-elements"));
+    await typeText(page, cdp, grid(a.x0 + 30, a.y0 + 40, a.x1 - 100, a.y0 + 110), "Bonjour");
+    check(Number(await attr(page, "data-elements")) === e0 + 1, `S1 ${tag} : le texte « Bonjour » est posé dans la zone libre du cadre`);
     await tap(page, item("pen"));
     const sy = a.y0 + 150;
     await drag(page, cdp, [a.x0 + 30, sy], [a.x1 + 60, sy]);
@@ -194,7 +224,7 @@ async function s1(tag, size) {
     const dy = (r1[0][1] - r0[0][1]);
     check(near(dy * z, 120, 8) && near(r1[0][0], r0[0][0], 0.6) && sameRects([r1[1]], [r0[1]]), `S1 ${tag} : Diapo 1 glissée par son nom de ${Math.round(dy * z)} px, Diapo 2 n'a pas bougé`);
     const moved = after.map((e, k) => [e, before[k]]).filter(([e, o]) => o && Math.abs(posOf(e)[1] - posOf(o)[1] - dy) < 0.6);
-    check(moved.length >= (tag === "bureau" ? 3 : 2), `S1 ${tag} : le contenu est emporté du même vecteur (${moved.length} éléments, cadre compris)`);
+    check(moved.length >= 3, `S1 ${tag} : le contenu est emporté du même vecteur (${moved.length} éléments, cadre compris)`);
     await undo(page);
     check(sameRects(await rects(page), r0), `S1 ${tag} : Ctrl+Z une fois : les cadres sont revenus`);
     // Renommer : toucher le nom, puis « Renommer » dans la barre de l'élément.
@@ -210,13 +240,15 @@ async function s1(tag, size) {
     await frames(page);
     check((await names(page)).includes("Fractions"), `S1 ${tag} : renommer par la barre de l'élément : « ${(await names(page)).join("|")} »`);
     // Double toucher sur le nom (relevé : voir docs/essais/cadres.md).
-    await tapPt(page, await nameAt(page, 0));
     await wait(page, 700);
     const nm3 = await nameAt(page, 0);
-    const st = await stageAt(page);
-    await doubleTouch(page, cdp, [nm3[0] - st[0], nm3[1] - st[1]]);
-    lire(`double-toucher-${tag}`, (await page.locator("[data-frame-name] input").count()) > 0 ? "ouvre le nom" : "n'ouvre pas le nom");
+    await page.touchscreen.tap(nm3[0], nm3[1]);
+    await page.touchscreen.tap(nm3[0], nm3[1]);
+    await wait(page, 300);
+    await frames(page);
+    check((await page.locator("[data-frame-name] input").count()) > 0, `S1 ${tag} : deux vrais toucher sur le nom ouvrent le nom`);
     await page.keyboard.press("Escape");
+    await frames(page);
     // Refus d'un chevauchement : Diapo 2 glissée sur Diapo 1.
     const n0 = await nToasts(page);
     const nm = await nameAt(page, 1);
@@ -252,8 +284,30 @@ async function s1Clavier() {
     const l = rr[1];
     check(near((l[2] - l[0]) / (l[3] - l[1]), 297 / 210, 0.005 * (297 / 210)), `S1 clavier : le paysage a le rapport 297/210 (${((l[2] - l[0]) / (l[3] - l[1])).toFixed(4)})`);
     lire("rapport", ((r[2] - r[0]) / (r[3] - r[1])).toFixed(4));
-    // À FAIRE (reste de T11) : Ctrl+↑/↓ (ordre des diapos) et Entrée sur le cadre choisi : le nom du cadre n'a pas pu être
-    // choisi au doigt dans cette scène (A4 plus haut que la vue), voir docs/essais/cadres.md.
+    // Ctrl+↑/↓ (ordre des diapos, lu dans data-frames) et Entrée sur le cadre choisi : vue éloignée pour que le nom se touche.
+    await fit(page);
+    await useSelect(page);
+    await tapPt(page, await nameAt(page, 0));
+    await waitAttr(page, "data-selection", "1");
+    // Les noms suivent le rang (« Diapo 1|Diapo 2 » ne change pas) : l'ordre se lit dans l'ordre des boîtes de data-frame-rects.
+    const rk0 = await rects(page);
+    await page.keyboard.press("Control+ArrowUp");
+    await frames(page);
+    await wait(page, 200);
+    const rk1 = await rects(page);
+    check(rk1.length === 2 && sameRects(rk1, [rk0[1], rk0[0]]) && (await names(page)).join("|") === "Diapo 1|Diapo 2", `S1 clavier : Ctrl+↑ monte Diapo 1 d'un rang : elle devient Diapo 2 (boîtes échangées, noms « ${(await names(page)).join("|")} »)`);
+    await page.keyboard.press("Control+ArrowDown");
+    await frames(page);
+    await wait(page, 200);
+    check(sameRects(await rects(page), rk0), "S1 clavier : Ctrl+↓ la redescend : l'ordre d'origine est rendu");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("[data-frame-name] input", { timeout: 15000 });
+    check(true, "S1 clavier : Entrée sur le cadre choisi ouvre le nom");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("Chapitre");
+    await page.keyboard.press("Enter");
+    await frames(page);
+    check((await names(page)).includes("Chapitre"), `S1 clavier : le nom tapé est gardé (« ${(await names(page)).join("|")} »)`);
   });
 }
 
@@ -315,13 +369,13 @@ async function s2() {
 let s3Dir = null;
 async function s3(tag, size) {
   await scenario(`S3 ${tag}`, size, async (s) => {
-    const { page, cdp } = s;
+    const { page, cdp, dialogs } = s;
     await infinite(page);
     await pickFrameTool(page);
     await tap(page, '[data-frame-a4="portrait"]');
     await tap(page, '[data-frame-a4="landscape"]');
     await frames(page);
-    await zoomOut(page);
+    await fit(page);
     const rr = await rects(page);
     check(rr.length === 2, `S3 ${tag} : « Cadre A4 portrait » puis « Cadre A4 paysage » au doigt : deux cadres`);
     const [p, l] = rr;
@@ -340,25 +394,39 @@ async function s3(tag, size) {
     check(near(ratio, 210 / 297, 0.005 * 0.707) && (q[2] - q[0]) < (p[2] - p[0]) - 1, `S3 ${tag} : un coin glissé garde le rapport A4 (${ratio.toFixed(4)})`);
     // Trait qui sort du portrait, en travers vers le paysage ; texte dans chacun.
     const midP = await toPage(page, [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]);
-    await typeText(page, cdp, [midP[0] - 40, midP[1] - 60], "Page un");
+    const wP = (q[2] - q[0]) * z, wL = (l[2] - l[0]) * z, hP = (q[3] - q[1]) * z, hL = (l[3] - l[1]) * z;
+    await typeText(page, cdp, grid(midP[0] - wP * 0.4, midP[1] - hP * 0.4, midP[0] - 10, midP[1] - 20), "Page un");
     const midL = await toPage(page, [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2]);
-    await typeText(page, cdp, [midL[0] - 40, midL[1] - 40], "Page deux");
+    await typeText(page, cdp, grid(midL[0] - wL * 0.4, midL[1] - hL * 0.4, midL[0] - 10, midL[1] - 20), "Page deux");
     await tap(page, item("pen"));
     const edge = await toPage(page, [q[2], (q[1] + q[3]) / 2 + 40]);
     await drag(page, cdp, [edge[0] - 140 * z, edge[1]], [edge[0] + 30 * z, edge[1]]);
     await useSelect(page);
     await page.keyboard.press("Escape");
+    // Un élément hors des cadres (sous le portrait) : l'export doit le dire.
+    const below = await toPage(page, [q[0], Math.max(q[3], l[3])]);
+    const e5 = Number(await attr(page, "data-elements"));
+    await tap(page, item("rect"));
+    // Point libre choisi une fois l'outil pris (ses options peuvent couvrir la scène) ; le rectangle tient sous les cadres.
+    const from = await freePoint(page, grid(below[0] + 20, below[1] + 40, below[0] + 400, below[1] + 160));
+    await drag(page, cdp, from, [from[0] + 80, from[1] + 50]);
+    check(Number(await attr(page, "data-elements")) === e5 + 1, `S3 ${tag} : un rectangle est posé hors des cadres`);
+    lire(`elements-${tag}`, `${await attr(page, "data-elements")} dont hors cadres : rect en ${Math.round(below[0] + 20)},${Math.round(below[1] + 40)}`);
+    await useSelect(page);
+    await page.keyboard.press("Escape");
     await shot(page, `${tag}-export-diapos-a4`);
     const n0 = await nToasts(page);
+    const d0 = dialogs.length;
     const pdf = await exportPdf(page, "export-pdf", `s3-${tag}.pdf`);
     const sz = pdf.sizes.map((x) => `${x.width.toFixed(2)}x${x.height.toFixed(2)}`);
     lire("pdf", `${pdf.back.pages} pages ${sz.join(" ")}`);
     check(pdf.back.pages === 2, `S3 ${tag} : export PDF : 2 pages (${pdf.back.pages})`);
     check(near(pdf.sizes[0].width, 595.28, 0.01) && near(pdf.sizes[0].height, 841.89, 0.01), `S3 ${tag} : page 1 en MediaBox 595,28 × 841,89 (${sz[0]})`);
     check(near(pdf.sizes[1].width, 841.89, 0.01) && near(pdf.sizes[1].height, 595.28, 0.01), `S3 ${tag} : page 2 en MediaBox 841,89 × 595,28 (${sz[1]})`);
-    check(pdf.back.texts[0].includes("Page un") && !pdf.back.texts[0].includes("Page deux") && !pdf.back.texts[1].includes("Page un") && (tag === "ipad" || pdf.back.texts[1].includes("Page deux")), `S3 ${tag} : chaque page garde son texte, rien de l'autre (« ${pdf.back.texts.join(" / ")} »)`);
-    lire("bulles", (await page.evaluate((f) => window.__bulles.slice(f), n0)).join(" | "));
-    lire("bulle-hors-cadres", (await toastHas(page, n0, "du contenu hors des cadres n'est pas exporté")) ? "vue" : "non vue (aucun contenu hors des cadres dans cette scène)");
+    check(pdf.back.texts[0].includes("Page un") && !pdf.back.texts[0].includes("Page deux") && !pdf.back.texts[1].includes("Page un") && pdf.back.texts[1].includes("Page deux"), `S3 ${tag} : chaque page garde son texte, rien de l'autre (« ${pdf.back.texts.join(" / ")} »)`);
+    // Sur le web, un avis d'export est une boîte `alert` du navigateur (shell-web.ts) : relevée par `newPage` dans `dialogs`.
+    lire("avis", dialogs.slice(d0).join(" | "));
+    check(dialogs.slice(d0).some((m) => m.includes("du contenu hors des cadres n'est pas exporté")), `S3 ${tag} : l'export dit que du contenu hors des cadres n'est pas exporté`);
     const whole = await exportPdf(page, "export-pdf-pages", `s3-${tag}-entieres.pdf`);
     check(whole.back.pages === 1, `S3 ${tag} : « Exporter en PDF (pages entières) » : 1 page (${whole.back.pages})`);
     if (tag === "bureau") {
@@ -390,7 +458,7 @@ async function s4(tag, size) {
     await useSelect(page);
     await tapPt(page, await nameAt(page, 0));
     await waitAttr(page, "data-selection", "1");
-    if (!(await barTap(page, "frame-present"))) await page.keyboard.press("Control+Shift+Enter");
+    check(await barTap(page, "frame-present"), `S4 ${tag} : « Présenter les cadres » est dans la barre de l'élément et se touche`);
     await wait(page, 600);
     await frames(page);
     const stage = await stageAt(page);
