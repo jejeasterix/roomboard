@@ -76,7 +76,11 @@ async function nameAt(page, k) { const r = (await rects(page))[k]; return toPage
 async function freeArea(page) {
   const vp = page.viewportSize();
   const pb = await page.locator("[data-options]").first().boundingBox().catch(() => null);
-  return { x0: Math.max(40, pb ? pb.x + pb.width + 40 : 40), x1: vp.width - 40, y0: 150, y1: vp.height - 140 };
+  // OI61 D14 bis (patron de geometrie-navigateur.mjs) : sur iPad, l'îlot d'outils tient sur deux rangées et descend sous 150 ;
+  // le haut libre est à 150 au moins et 16 px sous le bas de l'îlot d'outils et de ses rangées contextuelles du haut.
+  const tops = await page.$$eval('.rb-island[data-island="outils"], [data-island-context]', (els) =>
+    els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.y < 400).map((r) => Math.ceil(r.y + r.height)));
+  return { x0: Math.max(40, pb ? pb.x + pb.width + 40 : 40), x1: vp.width - 40, y0: Math.max(150, ...tops.map((b) => b + 16)), y1: vp.height - 140 };
 }
 /** Bouton de la barre de l'élément au doigt ; s'il est caché (défaut relevé), rend faux et le geste se fait au clavier. */
 async function barTap(page, id) {
