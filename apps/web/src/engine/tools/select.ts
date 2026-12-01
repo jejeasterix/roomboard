@@ -266,7 +266,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
    *  haut d'OG12 (40 px) ; le geste contextuel prime dans son contexte : avec « Glisser une copie », le « + » du haut
    *  s'efface (Alt+Maj+↑ le garde), les trois autres restent ; sans la propriété, les quatre « + ». */
   const nodeLinks = (frame: Bounds, zoom: number) =>
-    selectionState().dragCopy ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
+    moveHandleOn() ? linkHandles(frame, zoom).filter((h) => h.dir !== "up") : linkHandles(frame, zoom);
   const stopHold = (d: Drag): void => {
     if (d.hold) clearTimeout(d.hold);
     d.hold = null;
