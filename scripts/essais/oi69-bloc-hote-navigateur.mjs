@@ -284,6 +284,10 @@ async function scenario(context, base, hostileBase) {
 
   // 3c. Départ annoncé (correctif T7) : un bloc actif qui change de page envoie `{rb:1,type:"depart"}` à son parent,
   //     une seule fois, sans attendre le `load` de la page suivante.
+  //     Limite connue (2026-12-01) : sous charge, le message peut être délivré après le départ du document ; `e.source`
+  //     vaut alors null (1 départ sur 30, CPU à 50 %). Ni cet essai ni l'application (`bloc-bridge.ts`, filtre par
+  //     `event.source`) ne peuvent l'attribuer : le bloc est alors arrêté par le second `load` (décision 27), seule
+  //     spécification écrite. Ce point reste exigeant et peut donc rougir de loin en loin.
   fr = await addFrame(page, "depart", { sandbox: "allow-scripts", src: HOST });
   if (!(await waitPret(page, "depart"))) throw new Echec("départ : aucun pret");
   await post(page, "depart", { rb: 1, type: "code", html: `<button id=g>aller</button>`, css: "", js: `g.onclick=()=>{location.href="/espion-depart"}`, settings: {}, actif: true });
