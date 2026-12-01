@@ -413,7 +413,9 @@
       doigts.set(e.pointerId, { x: e.screenX, y: e.screenY });
       if (doigts.size !== 2 || avant === null) return;
       const m = mesure();
-      poster({ rb: 1, type: "geste", dx: m.cx - avant.cx, dy: m.cy - avant.cy, echelle: m.d / avant.d });
+      // Le pont refuse un geste hors bornes : on écrête avant d'envoyer (±500 points, échelle de 0,5 à 2).
+      const borne = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      poster({ rb: 1, type: "geste", dx: borne(m.cx - avant.cx, -500, 500), dy: borne(m.cy - avant.cy, -500, 500), echelle: borne(m.d / avant.d, 0.5, 2) });
       avant = m;
     }, true);
     const lever = (e) => {

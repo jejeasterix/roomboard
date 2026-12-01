@@ -23,6 +23,9 @@ import { defaultSolid, solidGlb, SOLID_NO_WEBGL } from "../engine/maths/solids";
 import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
+import { encodePng } from "../platform/png-encode";
+import { withPngText } from "../platform/png-text";
+import { ACTIVITY_KEY } from "../activities/activity-file";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
 
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
@@ -1650,5 +1653,25 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(await s.poseSolid("cube", [0, 0])).toBeNull();
     expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
     expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
+  });
+});
+
+describe("OI82 activités dans la session", () => {
+  it("visible admet activite.png : une activité inconnue pose son cadre (bande) sur la page", async () => {
+    const base = await encodePng(1, 1, 4, new Uint8Array([1, 2, 3, 255]));
+    const bytes = withPngText(base, ACTIVITY_KEY, JSON.stringify({ v: 1, type: "activite", modele: "futur", version: 1, settings: [] }));
+    const blob = new Blob([bytes as BlobPart], { type: "image/png" });
+    const assets = createAssetStore();
+    const ref = { id: await assets.put(blob), name: "activite.png", mime: "image/png", size: bytes.length };
+    const s = await createBoardSession(fakeCore.blank(), shared, assets);
+    Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
+    Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
+    s.activate();
+    const id = s.engine.run({ type: "AddImage", page: s.engine.state().page, asset: ref, w: 400, h: 300, matrix: [1, 0, 0, 1, 10, 10] })!.ids[0]!;
+    s.engine.select([id]);
+    await vi.waitFor(() => expect(s.webIndex.peek(ref.id)?.activity).toEqual({ etat: "inconnue", modele: "futur", version: 1 }));
+    await vi.waitFor(() => expect(container.querySelector(`.rb-web-band[data-id="${id}"]`)).not.toBeNull());
+    expect(s.engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
+    s.dispose();
   });
 });

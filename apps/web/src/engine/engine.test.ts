@@ -45,6 +45,7 @@ import { NO_LIVE, type GestureTool, type TableTool, type ToolContext } from "./t
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createInstrumentStore } from "../instruments/store";
 import { scaleOf } from "../instruments/units";
+import type { ActivityRef } from "../activities/activity-file";
 
 class Frames implements FrameLoopDeps {
   private next = 1;
@@ -2070,7 +2071,8 @@ describe("moteur — C5 (retouche d'image)", () => {
   });
   describe("OI69 élément web", () => {
     const content = { v: 1, type: "page", url: "https://exemple.fr/", title: "" } as const;
-    function webEngine(entry: { content: typeof content | { v: 1; type: "code"; html: string; css: string; js: string; settings: [] }; trusted: boolean } | null | undefined) {
+    type CodeContent = { v: 1; type: "code"; html: string; css: string; js: string; settings: [] };
+    function webEngine(entry: { content: typeof content | CodeContent; trusted: boolean; activity?: ActivityRef } | null | undefined, play?: (id: string) => boolean) {
       const doc = fakeCore.blank();
       let known = entry;
       const listeners = new Set<() => void>();
@@ -2087,7 +2089,7 @@ describe("moteur — C5 (retouche d'image)", () => {
         },
       };
       const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
-      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, web });
+      const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, web, ...(play === undefined ? {} : { play }) });
       const page = engine.state().page;
       const id = doc.apply({ type: "AddImage", page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
       engine.select([id]);
@@ -2110,6 +2112,36 @@ describe("moteur — C5 (retouche d'image)", () => {
       engine.onState((st) => seen.push(st.selectionWeb));
       fire();
       expect(seen).toHaveLength(1);
+    });
+    const blocActivite: CodeContent = { v: 1, type: "code", html: "", css: "", js: "", settings: [] };
+    const refConnue = { etat: "connue", modele: "quiz", version: 1, titre: "Quiz", code: true } as unknown as ActivityRef;
+    const refInconnue: ActivityRef = { etat: "inconnue", modele: "futur", version: 1 };
+    it("Entrée sur une activité seule choisie : play", () => {
+      const play = vi.fn(() => true);
+      const { engine, id } = webEngine({ content: blocActivite, trusted: true, activity: refConnue }, play);
+      expect(engine.key(key("Enter"))).toBe(true);
+      expect(play).toHaveBeenCalledWith(id);
+    });
+    it("Entrée : play rend faux → comportement d'avant", () => {
+      const play = vi.fn(() => false);
+      const { engine } = webEngine({ content: blocActivite, trusted: true, activity: refConnue }, play);
+      expect(engine.key(key("Enter"))).toBe(false);
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+    it("Entrée sur un bloc de code ordinaire : play jamais appelé", () => {
+      const play = vi.fn(() => true);
+      const { engine } = webEngine({ content: blocActivite, trusted: true }, play);
+      engine.key(key("Enter"));
+      expect(play).not.toHaveBeenCalled();
+    });
+    it("selectionWeb d'une activité : type activite", () => {
+      const { engine, id } = webEngine({ content: blocActivite, trusted: true, activity: refConnue });
+      expect(engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: true, modele: "quiz" });
+      expect(engine.state().selectionImage).toBeNull();
+    });
+    it("activité inconnue : trusted faux", () => {
+      const { engine, id } = webEngine({ content: blocActivite, trusted: false, activity: refInconnue });
+      expect(engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
     });
     it("sans index : aucune image n'est reconnue", () => {
       const { engine, id } = c5();

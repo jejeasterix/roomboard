@@ -224,6 +224,27 @@ describe("moteur : doigts, clavier, tableau", () => {
     b.toucher(r);
     expect(r.classList.contains("rb-act-juste")).toBe(true);
   });
+  it("geste : déplacement et échelle écrêtés aux bornes du pont (±500, 0,5 à 2)", () => {
+    const b = jeu();
+    const r = bonne(b);
+    b.pointeur("pointerdown", 1, 100, 100, r);
+    b.pointeur("pointerdown", 2, 110, 100, r);
+    b.pointeur("pointermove", 2, 2000, 3000, r);
+    b.pointeur("pointermove", 1, 5000, -9000, r);
+    b.pointeur("pointermove", 1, 5000, -9000, r);
+    const gestes = b.envoyes.filter((m) => m.type === "geste");
+    expect(gestes.length).toBeGreaterThan(0);
+    for (const g of gestes) {
+      expect(Math.abs(g.dx as number)).toBeLessThanOrEqual(500);
+      expect(Math.abs(g.dy as number)).toBeLessThanOrEqual(500);
+      expect(g.echelle as number).toBeGreaterThanOrEqual(0.5);
+      expect(g.echelle as number).toBeLessThanOrEqual(2);
+    }
+    expect(gestes.some((g) => Math.abs(g.dy as number) === 500)).toBe(true);
+    expect(gestes[0]!.echelle).toBe(2);
+    b.pointeur("pointerup", 2, 2000, 3000, r);
+    b.pointeur("pointerup", 1, 5000, -9000, r);
+  });
   it("main : focus sur la première réponse", () => {
     const b = jeu();
     b.duParent({ rb: 1, type: "main" });
