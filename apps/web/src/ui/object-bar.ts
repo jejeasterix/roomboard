@@ -57,7 +57,7 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   group: (v) => some(v) && (v.selectionUnits ?? 0) >= 2,
   ungroup: (v) => some(v) && v.selectionGrouped === true,
   image: (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
-  "recognize-text": (v) => some(v) && !!v.selectionImage,
+  "recognize-text": (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
   "open-page": (v) => some(v) && v.selectionWeb?.type === "page",
   "web-card-image": (v) => some(v) && v.selectionWeb?.type === "page",
   "edit-block": (v) => some(v) && v.selectionWeb?.type === "code",

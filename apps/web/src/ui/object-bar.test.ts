@@ -121,12 +121,15 @@ describe("OI69 barre d'un élément web", () => {
     expect(bloc).toContain("edit-block");
     expect(bloc).not.toContain("open-page");
     expect(bloc).not.toContain("image");
+    expect(page).not.toContain("recognize-text");
+    expect(bloc).not.toContain("recognize-text");
     expect(OBJECT_ACTIONS.find((a) => a.id === "open-page")!.label).toBe("Ouvrir dans le navigateur");
     expect(OBJECT_ACTIONS.find((a) => a.id === "edit-block")!.label).toBe("Modifier");
   });
   it("image ordinaire : Image présente, rien de web", () => {
     const l = shown(v(null));
     expect(l).toContain("image");
+    expect(l).toContain("recognize-text");
     expect(l).not.toContain("open-page");
     expect(l).not.toContain("edit-block");
   });
