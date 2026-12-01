@@ -11,9 +11,8 @@ const shape = (m: ActivityModel): [string, string, number][] => m.columns.map((c
 const names = (m: ActivityModel, aside = false): string[] => (aside ? m.keptAside : m.columns).map((c) => c.name);
 
 describe("liste fermée", () => {
-  it("CATALOG : seul le Quiz au lot 0", () => {
-    // T9 ajoute Vrai ou faux et Cartes avec leurs plateaux : jamais un type connu sans code.
-    expect(CATALOG.models.map((m) => m.id)).toEqual(["quiz"]);
+  it("CATALOG : trois types, chacun avec son plateau", () => {
+    expect(CATALOG.models.map((m) => m.id)).toEqual(["quiz", "vrai-faux", "cartes"]);
     expect(CATALOG.upgrades).toEqual({});
   });
 
