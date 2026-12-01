@@ -998,6 +998,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-web-note { color: var(--rf-danger-text); }
 .rb-web-note:empty { display: none; }
 @media print { .rb-web-band { display: none; } }
+/* OI82 (D21) : en plein écran, la bande de l'activité se cache ; le tableau pose, hors du cadre et au-dessus de lui (FULL_Z + 1),
+   « Quitter le plein écran » en haut à droite, 48 px, toujours atteignable même si le jeu ne répond plus. */
+.rb-web-band[hidden] { display: none; }
+.rb-act-quit { position: fixed; top: calc(env(safe-area-inset-top, 0px) + var(--rb-gap)); right: calc(env(safe-area-inset-right, 0px) + var(--rb-gap)); z-index: 100001; display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rf-space-sm); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); box-shadow: var(--rf-shadow-card); font: inherit; font-size: 15px; font-weight: 600; pointer-events: auto; touch-action: manipulation; cursor: pointer; }
+.rb-act-quit:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-act-quit[hidden] { display: none; }
+@media print { .rb-act-quit { display: none; } }
 /* OH49 (#4) : vignettes des solides, cibles de 48 px ; section « Solide ». */
 .rb-solid-thumbs { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs, 4px); }
 .rb-solid-thumb { display: inline-grid; place-items: center; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }

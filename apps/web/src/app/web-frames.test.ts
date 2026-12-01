@@ -1045,6 +1045,17 @@ describe("calque des cadres : activités (OI82, T7)", () => {
     expect(aboveBars(r)).toEqual([]);
   });
 
+  it("Échap sur le tableau : plein écran levé, focus au tableau", () => {
+    const r = rig([act("a1")]);
+    const w = handshake(iframes(r)[0]!);
+    post(FULL_ON, w);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(document.activeElement).toBe(r.stage);
+    expect(aboveBars(r)).toEqual([]);
+    expect(row(r, "a1")).toMatchObject({ play: true, active: true });
+  });
+
   it("changement de page : plein écran levé", () => {
     const r = rig([act("a1")]);
     post(FULL_ON, handshake(iframes(r)[0]!));
