@@ -505,6 +505,12 @@ async function buildBoardSession(
     view: engine.view,
     // OG12 T11 (n° 29) : le doigt posé pendant un geste au doigt vaut Maj pour l'outil (15°, proportions).
     modifier: (held) => engine.setTouchModifier(held),
+    // OH49 (#6) : deux doigts posés dans la boîte du solide choisi seul changent sa taille (une étape au relâché).
+    solid: {
+      at: (x, y) => engine.solidAt(x, y),
+      scale: (k) => engine.previewSolidScale(k),
+      end: (commit) => void engine.endSolidScale(commit),
+    },
   });
   undo.push(() => sampler.dispose());
   sampler.onGesture((g) => router.handle(g));
