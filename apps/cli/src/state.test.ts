@@ -61,7 +61,7 @@ describe("state.web (OI69, D15)", () => {
   });
 });
 
-const ligne = { question: "2 + 2 ?", bonne: "4", mauvaise1: "5", mauvaise2: "", mauvaise3: "", image: "" };
+const ligne = { question: "2 + 2 ?", bonne: "4", mauvaise1: "5" };
 const quiz = withRows(withSetting(newActivity("quiz"), { name: "titre", kind: "texte", value: "Calcul mental" }), [ligne, { ...ligne, question: "3 + 3 ?", bonne: "6" }]);
 const actPng = (text: string): Uint8Array => withPngText(pngBytes(1, 1), ACTIVITY_KEY, text);
 const runAct = async (files: ReadonlyArray<readonly [string, Uint8Array]>) => {
