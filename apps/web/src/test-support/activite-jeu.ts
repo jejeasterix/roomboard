@@ -79,7 +79,7 @@ export function banc(plateau: string, reglages: Record<string, unknown>, opts: {
   const message = (data: unknown, source: unknown) => {
     const e = new window.MessageEvent("message", { data });
     Object.defineProperty(e, "source", { value: source });
-    window.dispatchEvent(e as unknown as Event);
+    window.dispatchEvent(e);
   };
   return {
     window,
