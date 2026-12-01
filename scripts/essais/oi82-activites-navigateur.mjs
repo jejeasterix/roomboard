@@ -349,11 +349,8 @@ async function s2(env, { souris = false, captures = true } = {}) {
   const fb = await frameBox(page);
   check(tag, Math.abs(fb.width - vp.width) < 2 && Math.abs(fb.height - vp.height) < 2, `plein écran : le jeu couvre la scène (${Math.round(fb.width)} × ${Math.round(fb.height)} px)`);
   if (captures) await shot(page, nom, "8-plein-ecran");
-  await tapIn(page, f.locator('[data-act="plein-ecran"]'));
-  await until(async () => (await webRows(page))[0].full === false, 5000, "sortie par le bouton du jeu");
-  check(tag, true, "le bouton du jeu rend le plein écran");
-  await tapIn(page, f.locator('[data-act="plein-ecran"]'));
-  await until(async () => (await webRows(page))[0].full === true, 5000, "plein écran de nouveau");
+  // En plein écran, la sortie est le bouton du tableau (hors du cadre) : le bouton du jeu s'efface, sans doublon.
+  check(tag, await f.locator('[data-act="plein-ecran"]').evaluate((b) => b.hidden === true), "en plein écran, le bouton du jeu s'efface (la sortie est celle du tableau)");
   await tapIn(page, page.locator("button.rb-act-quit:not([hidden])"));
   await until(async () => (await webRows(page))[0].full === false, 5000, "sortie par le bouton du tableau");
   check(tag, true, "le bouton du tableau, hors du cadre, rend aussi le plein écran");

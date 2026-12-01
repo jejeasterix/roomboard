@@ -237,12 +237,12 @@ async function passe(browser, { base, coque }, board) {
     await page.click(item("select"));
     const titre = page.locator("#stage .rb-web-band .rb-web-title", { hasText: /^Activité$/ }).nth(1);
     if ((await titre.count()) > 0) {
-      // La bande est posée au-dessus de l'élément : on touche le milieu de l'élément, sous sa bande.
+      // Depuis T20, la bande d'une activité passe sous la boîte : on touche le bas de la boîte (comme avant), au-dessus de sa bande.
       const b = await titre.locator("xpath=ancestor::*[contains(@class,'rb-web-band')][1]").boundingBox();
       const zoom = Number((await attrOf(page, "data-camera")).split(",")[0]);
-      await tapAt(page, b.x + (400 * zoom) / 2, b.y + b.height + (250 * zoom) * 0.9);
+      await tapAt(page, b.x + (400 * zoom) / 2, b.y - (250 * zoom) * 0.1);
       await until(async () => (await attrOf(page, "data-selection")) !== "0", 5000, "inconnue choisie").catch(async (e) => {
-        throw new Echec(`${e.message} (sélection ${await attrOf(page, "data-selection")}, outil ${await attrOf(page, "data-tool")}, point ${await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + "." + e.className : "rien"; }, [b.x + (400 * zoom) / 2, b.y + b.height + (250 * zoom) / 2])}, boîte ${JSON.stringify(b)}, bandes ${await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band")].map((x) => x.className + ":" + x.textContent.slice(0, 60) + JSON.stringify(x.getBoundingClientRect())).join(" ; "))})`);
+        throw new Echec(`${e.message} (sélection ${await attrOf(page, "data-selection")}, outil ${await attrOf(page, "data-tool")}, point ${await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + "." + e.className : "rien"; }, [b.x + (400 * zoom) / 2, b.y - (250 * zoom) * 0.1])}, boîte ${JSON.stringify(b)}, bandes ${await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band")].map((x) => x.className + ":" + x.textContent.slice(0, 60) + JSON.stringify(x.getBoundingClientRect())).join(" ; "))})`);
       });
       const barre = await page.locator("[data-object-bar] [data-selection-action]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-selection-action")}|${e.getAttribute("aria-label") ?? ""}`));
       check(barre.length > 0 && !barre.some((t) => /^(image|edit-block|edit-activity|fill|pot)\b/.test(t) || /\bImage\b|\bpot\b/i.test(t.split("|")[1])), `inconnue choisie : ni « Image », ni pot, ni « Modifier l'activité » (${barre.map((t) => t.split("|")[0]).join(", ")})`);

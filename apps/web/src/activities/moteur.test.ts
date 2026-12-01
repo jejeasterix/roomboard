@@ -390,4 +390,12 @@ describe("moteur : rendu (T20, jugement impeccable)", () => {
     expect(decl(".rb-cartes-compteur")).not.toMatch(/text-align:\s*center/);
     expect(decl('.rb-cartes-bouton[data-cartes="revoir"]')).not.toMatch(/#6044EB/i);
   });
+  it("cadre bas (iPad portrait, 410 px) : marges et carte se resserrent pour que « Je savais » reste dans le cadre", () => {
+    const m = CSS.match(/@media\s*\(max-height:\s*(\d+)px\)\s*\{([\s\S]*?\})\s*\}/);
+    expect(m).not.toBeNull();
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(450);
+    expect(m?.[2]).toMatch(/\.rb-carte\s*\{[^}]*min-height:\s*(\d+)px/);
+    expect(Number((m?.[2] ?? "").match(/\.rb-carte\s*\{[^}]*min-height:\s*(\d+)px/)?.[1])).toBeLessThanOrEqual(100);
+    expect(m?.[2]).toMatch(/\.rb-act\s*\{[^}]*padding:\s*8px/);
+  });
 });

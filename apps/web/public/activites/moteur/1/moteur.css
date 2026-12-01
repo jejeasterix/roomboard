@@ -61,3 +61,9 @@ button:focus-visible { outline: 3px solid #6044EB; outline-offset: 2px; }
 .rb-cartes-rang[hidden] { display: none; }
 .rb-cartes-bouton { display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 12px 16px; border: 2px solid #E0E0E8; border-radius: 12px; background: #FFFFFF; color: inherit; font: inherit; font-size: 28px; cursor: pointer; }
 .rb-cartes-bouton[data-cartes="savais"] { border-color: #27AE60; }
+/* Cadre bas (iPad portrait : 410 px) : marges et carte se resserrent pour que les boutons de la carte restent dans le cadre */
+@media (max-height: 480px) {
+  .rb-act { padding: 8px 20px; gap: 8px; }
+  .rb-act-plateau { gap: 8px; }
+  .rb-carte { min-height: 96px; padding: 12px; }
+}
