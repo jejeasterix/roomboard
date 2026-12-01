@@ -26,9 +26,7 @@ const CAPTURES = join(ROOT, "docs", "design", "captures", "imports-pdf");
 const RAPPORT = join(ROOT, "docs", "essais", "og99-pdf-modifiable.md");
 const DIALOG = '[data-panel="pdf-import"]';
 const LABELS = ["Pouvoir modifier le texte et les images", "Garder la page telle quelle"];
-const SCAN_MESSAGE = "Ce PDF est une image scannée. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.";
-const OFFER = '[data-panel="text-offer"]';
-const OFFER_TITLE = "Ce document semble scanné. Reconnaître le texte ?";
+const SCAN_MESSAGE = "Ce PDF est une image scannée. Il est importé tel quel.";
 const S = 1920 / DIAPOS.w;
 const CM = 72 / 2.54;
 const args = process.argv.slice(2);
@@ -252,47 +250,33 @@ async function scenario(page, url, { tmp, report }) {
   check(["#1f4e79", "#2e7d32", "#c00000"].every((c) => spans.some((s) => s.attrs.color === c)), "S2 : couleurs gardées");
   report.polices = [...new Set(spans.map((s) => s.attrs.font ?? "(police par défaut)"))];
 
-  // ---- S4 : PDF scanné, choix 1 gardé, avis, la page en fond ----
+  // ---- S4 : PDF scanné (OI77, D12 révisé) : une seule question ; la carte « modifiable » lit la page d'elle-même, « Garder la page » ne lit rien ----
+  const LECTURE = ".rb-lecture-texte";
   const n6 = await tabs();
   const d1 = dialogs.length;
   const b1 = (await toastsSince(page)).length;
   await dropFile(page, "#stage", "scan.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
   await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-  await page.tap(`${DIALOG} [data-pdf-action="import"]`);
+  await page.tap(`${DIALOG} [data-pdf-action="import"]`); // « Pouvoir modifier » est la carte choisie à l'ouverture
   await waitTabs(n6 + 1);
   await waitAttr("data-fond", "pret");
-  // OI77 (D12) : la proposition remplace la bulle d'avis ; « Non » la ferme, rien n'est lu.
-  await page.waitForSelector(OFFER, { state: "visible", timeout: 30000 });
-  const offerText = await page.locator(OFFER).innerText();
-  const offerButtons = await page.locator(`${OFFER} button`).allInnerTexts();
-  check(offerText.includes(OFFER_TITLE) && offerButtons.join("|") === "Oui|Non|Ne plus demander" && dialogs.length === d1, `S4 : proposition « ${OFFER_TITLE} » (${offerButtons.join(" | ")}), aucune boîte du navigateur`);
-  const elementsAvant = await page.locator("#stage").getAttribute("data-elements");
+  // La lecture part seule (îlot « Lecture du texte en cours… ») ; elle remplace l'avis en bulle ; aucune deuxième question.
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null || document.body.innerText.includes("Aucun texte trouvé"), LECTURE, { timeout: 30000 });
+  await page.waitForSelector(LECTURE, { state: "detached", timeout: 240000 });
   const scan = await toastsSince(page, b1);
-  check(!scan.some((b) => b.includes(SCAN_MESSAGE)), `S4 : la proposition remplace l'avis en bulle (${scan.join(" | ")})`);
-  await page.tap(`${OFFER} [data-offer-action="no"]`);
-  await page.waitForSelector(OFFER, { state: "detached", timeout: 30000 });
-  check((await page.locator("#stage").getAttribute("data-elements")) === elementsAvant && (await page.locator(OFFER).count()) === 0, "S4 : « Non » touché : proposition fermée, rien n'est lu");
+  check(!scan.some((b) => b.includes(SCAN_MESSAGE)), `S4 : la lecture remplace l'avis en bulle (${scan.join(" | ")})`);
+  check((await page.locator('[data-panel="text-offer"]').count()) === 0 && dialogs.length === d1, "S4 : aucune deuxième question, aucune boîte du navigateur");
+  report.avisScan = { bulles: scan };
+  // « Garder la page telle quelle » : rien n'est lu.
+  const n7p = await tabs();
+  const b2p = (await toastsSince(page)).length;
+  await dropFile(page, "#stage", "scan2.pdf", await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
+  await choosePdf(page, "page");
+  await waitTabs(n7p + 1);
   await waitAttr("data-fond", "pret");
-  report.avisScan = { proposition: offerText, boutons: offerButtons };
-  // « Ne plus demander » coupe le réglage (le réglage est lu au démarrage : on le coupe par la boîte) ; la bulle d'avis revient.
-  const importerScan = async (nom) => {
-    const nT = await tabs();
-    const b = (await toastsSince(page)).length;
-    await dropFile(page, "#stage", nom, await pdfScan(lib, solidPng(300, 400, [200, 200, 190])), "application/pdf");
-    await page.waitForSelector(DIALOG, { state: "visible", timeout: 30000 });
-    await page.tap(`${DIALOG} [data-pdf-action="import"]`);
-    await waitTabs(nT + 1);
-    await waitAttr("data-fond", "pret");
-    return b;
-  };
-  await importerScan("scan2.pdf");
-  await page.waitForSelector(OFFER, { state: "visible", timeout: 30000 });
-  await page.tap(`${OFFER} [data-offer-action="never"]`);
-  await page.waitForSelector(OFFER, { state: "detached", timeout: 30000 });
-  const b1b = await importerScan("scan3.pdf");
-  const bulle = await waitToast(page, b1b, SCAN_MESSAGE);
-  check(bulle.some((b) => b.includes(SCAN_MESSAGE)) && (await page.locator(OFFER).count()) === 0, `S4 : réglage coupé : avis en bulle (${bulle.join(" | ")}), aucune proposition`);
-  check((await page.evaluate(() => localStorage.getItem("roomboard.texte.proposer"))) === "non", "S4 : « Ne plus demander » : réglage coupé gardé");
+  await page.waitForTimeout(1500);
+  check((await page.locator(LECTURE).count()) === 0 && (await page.locator('[data-panel="text-offer"]').count()) === 0, "S4 : « Garder la page » : aucune lecture lancée, aucune question");
+  report.gardeLaPage = await toastsSince(page, b2p);
 
   // ---- S5 : page dense : aucune tâche longue de plus de 200 ms pendant l'extraction ; sélection entière en 20 pas ----
   // La mesure (import de la page dense, tâches longues pendant l'extraction) est rejouée une fois si la charge était haute (mesure-charge.mjs) :

@@ -36,9 +36,9 @@ const DIALOG = '[data-panel="pdf-import"]';
 const WORD_TITLE = "Comment importer ce document ?";
 const PDF_TITLE = "Comment importer ce PDF ?";
 const NOT_LINKED = "cette page n'est pas liée à un fichier Word, Excel ou PowerPoint";
-const WORD_SCAN = "Ce document est fait d'images. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.";
+const WORD_SCAN = "Ce document est fait d'images. Il est importé tel quel.";
 const OFFER = '[data-panel="text-offer"]';
-const OFFER_TITLE = "Ce document semble scanné. Reconnaître le texte ?";
+const LECTURE = ".rb-lecture-texte";
 const SEUIL = 0.76;
 const VIEWPORT = { width: 1400, height: 1500 };
 const CM = 72 / 2.54;
@@ -371,12 +371,11 @@ async function parDefaut(page, coque, t, { tmp, originals, octets }) {
   await page.tap(`${DIALOG} [data-pdf-action="import"]`);
   await t.waitTabs(n + 1);
   await t.waitAttr("data-fond", "pret");
-  await page.waitForSelector(OFFER, { state: "visible", timeout: 30000 });
-  const offerButtons = await page.locator(`${OFFER} button`).allInnerTexts();
+  // OI77 (D12 révisé) : la carte « modifiable » lit la page d'elle-même (îlot), sans deuxième question ; la lecture remplace la bulle D15.
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null || document.body.innerText.includes("Aucun texte trouvé"), LECTURE, { timeout: 30000 });
+  await page.waitForSelector(LECTURE, { state: "detached", timeout: 240000 });
   const bulles = await toastsSince(page, b2);
-  t.check(coque.messages.length === m2 && (await page.locator(OFFER).innerText()).includes(OFFER_TITLE) && offerButtons.join("|") === "Oui|Non|Ne plus demander" && !bulles.some((x) => x.includes(WORD_SCAN)), `S4 : document fait d'images : proposition « ${OFFER_TITLE} » (${offerButtons.join(" | ")}) à la place de la bulle « ${WORD_SCAN} », aucun message de la coque (${bulles.join(" | ")})`);
-  await page.tap(`${OFFER} [data-offer-action="no"]`);
-  await page.waitForSelector(OFFER, { state: "detached", timeout: 30000 });
+  t.check(coque.messages.length === m2 && (await page.locator(OFFER).count()) === 0 && !bulles.some((x) => x.includes(WORD_SCAN)), `S4 : document fait d'images : lecture lancée par la carte, aucune deuxième question, bulle « ${WORD_SCAN} » remplacée, aucun message de la coque (${bulles.join(" | ")})`);
   await clickItem(page, "edit-original");
   await attendre(async () => originals.length === 2, 10000, "open_original de images.docx");
   t.check(originals[1] === "images.docx", "S4 : original gardé : « Modifier dans l'application d'origine » envoie images.docx");
