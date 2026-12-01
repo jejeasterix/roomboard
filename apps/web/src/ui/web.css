@@ -30,7 +30,7 @@
 /* Corps du cadre (OI69, rendu) : la carte d'une page non affichée et l'avertissement du geste de confiance, sur la carte. */
 .rb-web-body { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; overflow: auto; background: var(--rf-gray-100); border: 1px solid var(--rf-gray-300); color: var(--rf-navy-500); font-size: 16px; line-height: 1.4; }
 .rb-web-body[hidden] { display: none; }
-.rb-web-body[data-kind="warn"] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: center; background: var(--rf-white); }
+.rb-web-body[data-kind="warn"] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: safe center; background: var(--rf-white); }
 .rb-web-body-selected { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 .rb-web-body-text { flex: 1 1 160px; min-inline-size: 0; display: flex; flex-direction: column; gap: 8px; }
 .rb-web-body-title { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
