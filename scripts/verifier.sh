@@ -51,6 +51,7 @@ node --test scripts/tests/avis.test.mjs
 node --test scripts/tests/nettete.test.mjs
 node --test scripts/tests/ssim.test.mjs
 node --test scripts/tests/mesure-charge.test.mjs
+node --test scripts/tests/oi77-comptage.test.mjs
 rm -rf "$WASM_OUT"
 # --remove-name-section : ~510 Ko de noms de fonctions en moins (OD55, docs/essais/taille-wasm.md).
 wasm-bindgen --target web --remove-name-section --out-dir "$WASM_OUT" \
@@ -184,6 +185,8 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oi69-integration-navigateur.mjs
   node scripts/essais/oi69-ecrire-dessus-navigateur.mjs
   node scripts/essais/oi69-secours-navigateur.mjs
+  node scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
+  echo "OI77 reconnaître le texte : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs

@@ -126,6 +126,15 @@ describe("« − Ligne » / « − Colonne » selon l'étendue réelle (constat 
   });
 });
 
+describe("OI77 : Reconnaître le texte en annotation", () => {
+  it("grisé en annotation (ni transmis à annotate ni propre à la fenêtre principale), actif au tableau", () => {
+    const base: ToolbarView = { tool: "pen", canUndo: true, canRedo: true, pageIndex: 0, pageCount: 1 };
+    const item = { id: "recognize-text", kind: "action", action: "recognize-text", label: "Reconnaître le texte" } as ToolItem;
+    expect(itemState(item, base).disabled).toBe(false);
+    expect(itemState(item, { ...base, annotation: { active: true, pointer: "draw", screens: 2 } }).disabled).toBe(true);
+  });
+});
+
 describe("annotation (C11a, P6, P8, P15, P20)", () => {
   const base: ToolbarView = { tool: "pen", canUndo: true, canRedo: true, pageIndex: 0, pageCount: 1 };
   const act = (a: string): ToolItem => ({ id: a, kind: "action", action: a, label: ACTION_TABLE[a]?.label ?? a, requires: [], rest: {} });

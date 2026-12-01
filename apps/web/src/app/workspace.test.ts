@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PDF_SCAN_MESSAGE } from "./pdf-editable";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -265,6 +266,7 @@ interface SetupOptions {
   readonly askPdfMode?: WorkspaceDeps["askPdfMode"];
   readonly editable?: WorkspaceDeps["editable"];
   readonly toast?: WorkspaceDeps["toast"];
+  readonly textOffer?: WorkspaceDeps["textOffer"];
   readonly pdfFiles?: WorkspaceDeps["pdfFiles"];
   readonly loadPdfLib?: WorkspaceDeps["loadPdfLib"];
   readonly overlay?: WorkspaceDeps["overlay"];
@@ -329,6 +331,7 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
     ...(o.askPdfMode ? { askPdfMode: o.askPdfMode } : {}),
     ...(o.editable ? { editable: o.editable } : {}),
     ...(o.toast ? { toast: o.toast } : {}),
+    ...(o.textOffer ? { textOffer: o.textOffer } : {}),
     ...(o.pdfFiles ? { pdfFiles: o.pdfFiles } : {}),
     ...(o.loadPdfLib ? { loadPdfLib: o.loadPdfLib } : {}),
     ...(o.overlay ? { overlay: o.overlay } : {}),
@@ -1202,6 +1205,28 @@ describe("espace de travail : PDF (C12)", () => {
     expect(await ws.pageThumb(tab, p, 120, stop.signal)).toBeNull();
     expect(painted.mock.calls.length).toBe(before);
   });
+  it("OI77 : le rendu de lecture est propre à la lecture : ni annulé par une autre taille, ni gardé dans le cache, bitmap rendu à l'appelant", async () => {
+    const pdf = fakePdf({ pages: 1 });
+    const rendus: { signal: AbortSignal; close: ReturnType<typeof vi.fn> }[] = [];
+    const renderTile = vi.fn(async (_i: number, _s: number, _t: unknown, signal: AbortSignal) => {
+      await new Promise((r) => setTimeout(r, 5));
+      const close = vi.fn();
+      rendus.push({ signal, close });
+      return { width: 1, height: 1, close } as unknown as TileBitmap;
+    });
+    const engine: PdfEngine = { open: async (b) => ({ ...(await pdf.engine.open(b)), renderTile }) };
+    const ws = await setupWorkspace({ pdf: engine });
+    await ws.importFiles([drop("Cours.pdf")], null);
+    const tab = ws.active();
+    const asset = tab.board.doc.page(tab.board.doc.pageIds()[0]!)!.backdrop!.asset;
+    const [a, b] = await Promise.all([ws.pdfPageBitmap(tab, asset, 0, 2, 100, 200), ws.pdfPageBitmap(tab, asset, 0, 1, 50, 100)]);
+    expect(a).not.toBeNull(); // une lecture à une autre taille ne l'annule pas
+    expect(b).not.toBeNull();
+    expect(rendus.every((r) => !r.signal.aborted && r.close.mock.calls.length === 0)).toBe(true);
+    await ws.pdfPageBitmap(tab, asset, 0, 2, 100, 200);
+    expect(renderTile).toHaveBeenCalledTimes(3); // aucun cache : la même taille est rendue de nouveau
+    expect(pdf.releasePage).toHaveBeenCalled(); // pas de page gardée par pdf.js
+  });
   it("OI75 : onglet fermé pendant le décodage d'une miniature : aucun PDF ouvert pour elle", async () => {
     const pdf = fakePdf({ pages: 1 });
     let decoded: () => void = () => undefined;
@@ -1487,6 +1512,32 @@ describe("espace de travail : PDF (C12)", () => {
     const page = doc.pageIds()[0]!;
     expect([doc.page(page)?.backdrop ?? null, doc.elementIds(page).length, ws.active().files.name(), editable.extract.mock.calls.length]).toEqual([null, 1, "Cours.roomboard", 1]);
     expect(shell.notify).not.toHaveBeenCalled();
+  });
+  describe("OI77 (D12) : proposition de reconnaître le texte d'un PDF scanné", () => {
+    const scanDeps = () => ({ ...editableDeps(), extract: vi.fn(async (_b: Uint8Array) => ({ kind: "scan" as const, total: 1 })) });
+    it("voie scanné, réglage vrai : proposition montrée une fois, après l'ouverture de l'onglet, sans l'ancien avis", async () => {
+      const toast = vi.fn();
+      const seen: string[] = [];
+      let ws: Awaited<ReturnType<typeof setupWorkspace>> | undefined;
+      const textOffer = { enabled: () => true, show: vi.fn(() => void seen.push(ws!.active().files.name())) };
+      ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast, textOffer });
+      expect(await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) })).toBe(true);
+      expect([textOffer.show.mock.calls.length, toast.mock.calls.length]).toEqual([1, 0]);
+      expect(seen).toEqual(["Scan.roomboard"]); // montrée une fois l'onglet du document actif
+    });
+    it("voie scanné, réglage faux : ancien avis réécrit, aucune proposition", async () => {
+      const toast = vi.fn();
+      const textOffer = { enabled: () => false, show: vi.fn() };
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: scanDeps(), toast, textOffer });
+      await ws.openPdf({ name: "Scan.pdf", blob: new Blob([PDF_HEAD]) });
+      expect([textOffer.show.mock.calls.length, toast.mock.calls.map((c) => c[0])]).toEqual([0, [PDF_SCAN_MESSAGE]]);
+    });
+    it("PDF à texte : aucune proposition", async () => {
+      const textOffer = { enabled: () => true, show: vi.fn() };
+      const ws = await setupWorkspace({ pdf: fakePdf().engine, askPdfMode: async () => "editable", editable: editableDeps(), textOffer });
+      await ws.openPdf({ name: "Cours.pdf", blob: new Blob([PDF_HEAD]) });
+      expect(textOffer.show).not.toHaveBeenCalled();
+    });
   });
   it("OG99 askPdfMode (D21) : « page » : fonds pdf-page comme avant, rien d'extrait", async () => {
     const editable = editableDeps();

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createTextOffer } from "../app/text-offer";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "solid-js/web";
@@ -87,6 +88,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   let state = baseState(over);
   const listeners = new Set<(s: EngineState) => void>();
   const engine = {
+    textStyle: vi.fn(() => ({ color: "#000000" })),
     state: vi.fn(() => state),
     onState: vi.fn((cb: (s: EngineState) => void) => {
       listeners.add(cb);
@@ -165,6 +167,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     stage,
     doc: {
       pageIds: () => ["p1", "p2", "p3"],
+      elementIdsOfKind: () => [] as string[],
       page: (id: string) => ({ id, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null }),
       // OG34 : le panneau d'options lit l'élément choisi (sections Média et Objet 3D).
       element: (id: string) => [mediaView.current, modelView.current].find((e) => (e as { id?: string } | null)?.id === id) ?? null,
@@ -263,7 +266,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; textOffer?: AppProps["textOffer"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -298,6 +301,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
         {...(opts.calculator ? { calculator: opts.calculator } : {})}
+        {...(opts.textOffer ? { textOffer: opts.textOffer } : {})}
       />
     ),
     container,
@@ -456,6 +460,56 @@ describe("App (T95)", () => {
     press(false);
     press(true);
     expect(device.palmEraser()).toBe(false);
+  });
+
+  it("OI77 (D8, D11) : Alt+Maj+L sur une page sans fond lisible ni image dit « Aucun texte trouvé. » ; le bouton du menu fait de même", async () => {
+    const { container } = renderApp({});
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "L", code: "KeyL", altKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
+    const bouton = container.querySelector('button[data-item="recognize-text"]');
+    expect(bouton).not.toBeNull();
+    expect(bouton?.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+L");
+  });
+
+  describe("OI77 (D12) : proposition de reconnaître le texte", () => {
+    const offer = (): { open: () => boolean; close: () => void; show: () => void } => createTextOffer();
+    it("proposition ouverte : trois boutons ; Non la ferme sans rien lire ni écrire", async () => {
+      const textOffer = offer();
+      const device = createDeviceSettings(null);
+      const { container } = renderApp({ textOffer, device });
+      textOffer.show();
+      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      const toastBefore = container.querySelector(".rb-toast")?.textContent ?? "";
+      click(container.querySelector('[data-offer-action="no"]'));
+      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast")?.textContent ?? "", device.proposeText()]).toEqual([null, toastBefore, true]);
+    });
+    it("Oui ferme la proposition et lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »)", async () => {
+      const textOffer = offer();
+      const { container } = renderApp({ textOffer });
+      textOffer.show();
+      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      click(container.querySelector('[data-offer-action="yes"]'));
+      expect(container.querySelector('[data-panel="text-offer"]')).toBeNull();
+      await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
+    });
+    it("Ne plus demander ferme la proposition et écrit le réglage", async () => {
+      const textOffer = offer();
+      const device = createDeviceSettings(null);
+      const { container } = renderApp({ textOffer, device });
+      textOffer.show();
+      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
+      click(container.querySelector('[data-offer-action="never"]'));
+      expect([container.querySelector('[data-panel="text-offer"]'), device.proposeText()]).toEqual([null, false]);
+    });
+    it("Réglages, section « Lecture du texte » : interrupteur « Proposer de reconnaître le texte des documents scannés »", () => {
+      const device = createDeviceSettings(null);
+      const { container } = renderApp({ device });
+      click(container.querySelector('button[data-item="settings"]'));
+      const row = container.querySelector('button[data-reglage="proposer-texte"]');
+      expect([row?.querySelector(".rb-set-name")?.textContent, row?.getAttribute("aria-checked")]).toEqual(["Proposer de reconnaître le texte des documents scannés", "true"]);
+      click(row);
+      expect([device.proposeText(), container.querySelector('button[data-reglage="proposer-texte"]')?.getAttribute("aria-checked")]).toEqual([false, "false"]);
+    });
   });
 
   it("C4 : le bouton Bibliothèque ouvre le panneau, calé en popover", async () => {
@@ -1661,7 +1715,7 @@ describe("App — design-l2 : îlots (L2-5, L2-6, L2-8, L2-13, L2-14, L2-19)", (
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     const list = container.querySelector<HTMLElement>('[data-toolbar="menu"] [data-menu-list]')!;
     expect(list.hidden).toBe(true);
-    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
+    expect([...list.querySelectorAll('button[role="menuitem"]')].map((b) => b.getAttribute("data-item"))).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     click(list.querySelector('button[data-item="export-pdf"]'));
     expect(workspace.exportPdf).toHaveBeenCalledTimes(1);
   });
