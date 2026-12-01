@@ -52,7 +52,7 @@ describe("fenêtres du temps multiples", () => {
     m1.session.run({ type: "preset", min: 3 });
     m2.session.run({ type: "preset", min: 10 });
     m2.session.run({ type: "start" });
-    d.t += 4000; // le minuteur 2 tourne : il est enregistré arrêté avec son reste du moment
+    d.t += 4000; // le minuteur 2 tourne (70 s au moment d'enregistrer) : enregistré arrêté, avec son reste du moment
     m2.session.setEnds({ sound: false, nextPage: true });
     c1.session.run({ type: "watch-toggle" });
     d.t += 65_000;
@@ -71,7 +71,7 @@ describe("fenêtres du temps multiples", () => {
     const l = back.list();
     expect(l.map((x) => x.session.tab())).toEqual(["timer", "timer", "stopwatch", "stopwatch", "clock", "clock"]);
     expect(l[0]!.session.countdown().durationMs).toBe(180000);
-    expect(l[1]!.session.countdown()).toMatchObject({ phase: "paused", durationMs: 600000, leftMs: 596000, endsAt: null });
+    expect(l[1]!.session.countdown()).toMatchObject({ phase: "paused", durationMs: 600000, leftMs: 530000, endsAt: null });
     expect(l[1]!.session.ends()).toEqual({ sound: false, blink: true, nextPage: true });
     expect(l[2]!.session.stopwatch().carriedMs).toBe(65000);
     expect(l[2]!.session.stopwatch().laps).toEqual([65000]);
