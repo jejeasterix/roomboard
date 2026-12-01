@@ -294,3 +294,29 @@ describe("réglages des instruments (OH45, DA-6)", () => {
     expect(createDeviceSettings(kv).instruments().shape).toBe("closed-arc");
   });
 });
+
+describe("device-settings : orient d'un îlot (OI61 D5)", () => {
+  it("setIsland puis island garde orient", () => {
+    const kv = memoryKv();
+    const d = createDeviceSettings(kv);
+    const s = { at: { x: 10, y: 20 }, collapsed: true, orient: "v" as const };
+    d.setIsland("p", "b", s);
+    expect(createDeviceSettings(kv).island("p", "b")).toEqual(s);
+  });
+  it("parseIsland garde une valeur sans orient", () => {
+    const kv = memoryKv();
+    const m = kv.map;
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"collapsed":false}');
+    const r = createDeviceSettings(kv).island("p", "b");
+    expect(r).toEqual({ at: { x: 10, y: 20 }, collapsed: false });
+    expect(r.orient ?? null).toBeNull();
+  });
+  it("orient illisible compte comme absent", () => {
+    const kv = memoryKv();
+    const m = kv.map;
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"collapsed":false,"orient":"diag"}');
+    expect(createDeviceSettings(kv).island("p", "b")).toEqual({ at: { x: 10, y: 20 }, collapsed: false });
+    m.set("roomboard.ilot.p.b", '{"x":10,"y":20,"orient":3}');
+    expect(createDeviceSettings(kv).island("p", "b").orient ?? null).toBeNull();
+  });
+});

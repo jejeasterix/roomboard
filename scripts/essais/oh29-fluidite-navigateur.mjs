@@ -248,7 +248,11 @@ async function scenario(page, url, report) {
   // la page dense dépasse la hauteur de la scène : on recule pour la voir en entier (comme l'essai OG99)
   await mouse.move(600, 450);
   let c = await camera();
-  for (let i = 0; i < 5 && c.zoom > 0.4; i++) {
+  // OI61 D14 bis (comme OG99) : l'îlot d'outils peut descendre d'une voie ; la page ajustée se pose plus bas et, à 0,4,
+  // son bas dépassait la scène. Avant : recul jusqu'à 0,4. Après : aussi jusqu'à voir la page en entier, six crans au plus.
+  const pageBottom = (k) => k.ty + 1920 * (792 / 612) * k.zoom;
+  const sceneH = (await stageBox(page, 300)).height;
+  for (let i = 0; i < 6 && (c.zoom > 0.4 || pageBottom(c) > sceneH - 12); i++) {
     await page.keyboard.down("Control");
     await mouse.wheel(0, 400);
     await page.keyboard.up("Control");

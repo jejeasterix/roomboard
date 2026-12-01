@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Toolbar as Bar } from "../toolbar";
 import {
+  pickerFloor,
   BUTTON_PX, EDGE, GAP, MOVABLE_ROLES, SHEET_W, TABS_MIN, anchorOf, compactOf, isCentered, laneOf, nudge, placeIsland, placeOptions, beyondObstacles, sheetLane, sideCorners, tabsWidth, withContextRow,
-  optionsWidth, placeLinkAvoiding, placeObjectBar, topRowBottom, visibleRects, POPOVER_OBSTACLES, type Anchor, type Corners,
+  optionsWidth, placeLinkAvoiding, startOf, snapIsland, orientAfterDrop, placeObjectBar, topRowBottom, visibleRects, POPOVER_OBSTACLES, type Anchor, type Corners,
 } from "./island-place";
 
 const MID = { w: 1280, h: 900 };
@@ -417,3 +418,85 @@ describe("visibleRects et obstacles passagers (T12)", () => {
     expect(visibleRects(root, POPOVER_OBSTACLES)).toEqual([{ x: 10, y: 20, w: 100, h: 40 }, { x: 10, y: 20, w: 50, h: 40 }]);
   });
 });
+
+describe("island-place : OI61 place de départ, aimantation, orientation", () => {
+  const bar = (dock: Bar["dock"], role = "tools"): Bar => ({ ...barOf(role), dock });
+  it("startOf : bande left → side-start vertical", () => {
+    expect(startOf(bar("left"))).toEqual({ anchor: "side-start", orient: "v" });
+    expect(startOf(bar("right"))).toEqual({ anchor: "side-end", orient: "v" });
+    expect(startOf(bar("top"))).toEqual({ anchor: "top-center", orient: "h" });
+    expect(startOf(bar("bottom"))).toEqual({ anchor: "bottom-center", orient: "h" });
+  });
+  it("startOf : flottante garde anchorOf", () => {
+    const h = barOf("history");
+    expect(startOf(h)).toEqual({ anchor: anchorOf(h), orient: "h" });
+    expect(startOf(barOf("pages"))).toEqual({ anchor: "side-start", orient: "v" });
+  });
+  const BOX = { w: 200, h: 48 };
+  const AREA = { w: 1280, h: 800 };
+  it("snapIsland : 14 px de la marge colle à 16", () => {
+    const r = snapIsland({ x: 30, y: 300 }, BOX, AREA);
+    expect(r.at).toEqual({ x: 16, y: 300 });
+    expect(r.edges).toEqual({ x: "start", y: null });
+  });
+  it("snapIsland : au-delà de 24 px rien ne bouge", () => {
+    const r = snapIsland({ x: 16 + 25, y: 300 }, BOX, AREA);
+    expect(r.at.x).toBe(41);
+    expect(r.edges.x).toBeNull();
+  });
+  it("snapIsland : bord bas", () => {
+    const r = snapIsland({ x: 600, y: 800 - 16 - 48 - 10 }, BOX, AREA);
+    expect(r.at.y).toBe(800 - 16 - 48);
+    expect(r.edges.y).toBe("end");
+    expect(r.edges.x).toBeNull();
+  });
+  it("snapIsland : bord droit", () => {
+    const r = snapIsland({ x: 1280 - 16 - 200 - 5, y: 300 }, BOX, AREA);
+    expect(r.at.x).toBe(1280 - 16 - 200);
+    expect(r.edges.x).toBe("end");
+  });
+  it("snapIsland : coin", () => {
+    const r = snapIsland({ x: 20, y: 18 }, BOX, AREA);
+    expect(r.at).toEqual({ x: 16, y: 16 });
+    expect(r.edges).toEqual({ x: "start", y: "start" });
+  });
+  it("orientAfterDrop : bord gauche seul → v ; bas seul → h ; coin ou libre → inchangé", () => {
+    expect(orientAfterDrop("h", { x: "start", y: null })).toBe("v");
+    expect(orientAfterDrop("v", { x: null, y: "end" })).toBe("h");
+    expect(orientAfterDrop("v", { x: "start", y: "start" })).toBe("v");
+    expect(orientAfterDrop("h", { x: null, y: null })).toBe("h");
+  });
+  it("laneOf : deux îlots side-start posés côte à côte", () => {
+    const l = laneOf("side-start", { w: 72, h: 300 }, MID, { start: 0, end: 0, band: 0, beside: 72 });
+    expect(l.x).toBe(EDGE + 72);
+    const r = laneOf("side-end", { w: 72, h: 300 }, MID, { start: 0, end: 0, band: 0, beside: 72 });
+    expect(r.x).toBe(MID.w - EDGE - 72 - 72);
+  });
+  it("laneOf : second îlot top-center passe dans la voie suivante (H13)", () => {
+    const first = laneOf("top-center", TOOLS, MID, TOP);
+    const rect = { x: first.x, y: first.y, w: TOOLS.w, h: TOOLS.h };
+    const second = laneOf("top-center", { w: 400, h: 56 }, MID, { ...TOP, above: [rect] });
+    expect(second.y).toBe(first.y + TOOLS.h + GAP);
+    const bFirst = laneOf("bottom-center", TOOLS, MID, BOTTOM);
+    const bRect = { x: bFirst.x, y: bFirst.y, w: TOOLS.w, h: TOOLS.h };
+    const bSecond = laneOf("bottom-center", { w: 400, h: 56 }, MID, { ...BOTTOM, above: [bRect] });
+    expect(bSecond.y).toBe(bFirst.y - GAP - 56);
+  });
+});
+
+describe("OI61 : bas libre du sélecteur de couleur", () => {
+  const hist = { x: 16, y: 828, w: 381, h: 56 };
+  it("un îlot du bas qu'il croiserait arrête le sélecteur 8 px au-dessus", () => {
+    expect(pickerFloor(372, 280, 144, 900, [hist])).toBe(820);
+  });
+  it("îlot si proche du haut qu'il laisserait moins de 240 px : ignoré, le sélecteur reste utilisable", () => {
+    expect(pickerFloor(304, 280, 80, 900, [{ x: 320, y: 100, w: 680, h: 56 }])).toBe(892);
+    expect(pickerFloor(304, 280, 80, 900, [{ x: 320, y: 328, w: 680, h: 56 }])).toBe(320);
+  });
+  it("îlot à côté, au-dessus du haut ou absent : le bas de la fenêtre moins 8", () => {
+    expect(pickerFloor(400, 280, 144, 900, [hist])).toBe(892);
+    expect(pickerFloor(372, 280, 144, 900, [{ x: 16, y: 16, w: 600, h: 56 }])).toBe(892);
+    expect(pickerFloor(372, 280, 144, 900, [])).toBe(892);
+  });
+});
+

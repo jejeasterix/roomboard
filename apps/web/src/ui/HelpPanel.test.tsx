@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelpPanel } from "./HelpPanel";
-import { CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, SIDE_BAR_GESTURES, TIME_GESTURES } from "./shortcuts";
+import { BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, GRID_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, SIDE_BAR_GESTURES, TIME_GESTURES } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -86,7 +86,7 @@ describe("HelpPanel", () => {
   it("fusions OH14 × OH15 × OH46 × OH13 : les quatre lots dans la même Aide, une ligne par geste, ids distincts dans toute l'Aide", () => {
     const { container } = render(() => <HelpPanel close={() => undefined} />);
     const ids = [...container.querySelectorAll("[data-gesture-id]")].map((r) => r.getAttribute("data-gesture-id"));
-    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + SIDE_BAR_GESTURES.length + FRAME_GESTURES.length);
+    expect(ids).toHaveLength(GRID_GESTURES.length + INSTRUMENT_GESTURES.length + MATHS_GESTURES.length + CHANCE_GESTURES.length + TIME_GESTURES.length + COVER_GESTURES.length + BAR_GESTURES.length + SIDE_BAR_GESTURES.length + FRAME_GESTURES.length);
     expect(new Set(ids).size).toBe(ids.length);
   });
   it("bouton Fermer ≥ 44 px (classe de cible tactile) ferme", () => {
@@ -115,6 +115,15 @@ describe("HelpPanel", () => {
     expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(COVER_GESTURES.length);
     expect(sec.textContent).toContain("Glisser une poignée violette");
     expect(sec.textContent).toContain("Pincer dedans à deux doigts");
+  });
+  it("OI61 : section Barres : une ligne par geste, « Remettre les barres à leur place », clavier écrit", () => {
+    render(() => <HelpPanel close={() => undefined} />);
+    const sec = document.querySelector("[data-bar-gestures]")!;
+    expect(sec.querySelector("h3")!.textContent).toBe("Barres");
+    expect(sec.querySelectorAll("[data-gesture-id]")).toHaveLength(BAR_GESTURES.length);
+    expect(sec.textContent).toContain("Remettre les barres à leur place");
+    expect(sec.textContent).toContain("Début");
+    expect(sec.textContent).not.toContain("îlot");
   });
   it("OI60 : section « Barre des pages » après « Rideau, projecteur et loupe » : glisser, flèches, double appui, Début", () => {
     render(() => <HelpPanel close={() => undefined} />);
