@@ -213,6 +213,12 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   const txt1 = textsOf(saved1.bytes);
   check(txt1.includes("Besançon") && txt1.includes("Hélène"), "S1 : les blocs contiennent « Besançon » et « Hélène »");
   check(txt1.includes("Zola") || txt1.includes("Émile"), "S1 : et « Émile Zola »");
+  // Les deux bascules du cache sont deux étapes : on les défait d'abord ; la lecture, cache compris, tient en une seule.
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle(6);
+  }
+  check((await elements()) === n1, "S1 : Ctrl+Z défait chaque bascule du cache, sans toucher à la lecture");
   await page.keyboard.press("ControlOrMeta+z");
   await settle(6);
   check((await elements()) === 1, "S1 : un seul Ctrl+Z retire tous les blocs (il reste l'image)");
