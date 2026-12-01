@@ -18,6 +18,8 @@ import { createInstrumentHost } from "./instrument-host";
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
+import { defaultSolid, solidGlb, SOLID_NO_WEBGL } from "../engine/maths/solids";
+import type { ModelView, ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
@@ -1494,5 +1496,88 @@ describe("session : gomme automatique à la paume (OG25)", () => {
     expect(ringOf(s.stage)?.hidden).toBe(true);
     pointer(s.stage, "pointerup", { pointerId: 12, clientX: 300, clientY: 340, timeStamp: 2080 });
     s.dispose();
+  });
+});
+
+describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
+  function loader(webgl = true): ModelViewLoader & { snaps: Array<{ w: number; h: number }> } {
+    const snaps: Array<{ w: number; h: number }> = [];
+    const view: ModelView = {
+      available: () => webgl,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async (_m, _v, px) => {
+        snaps.push(px);
+        return webgl ? new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) : null;
+      },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    return { load: async () => view, peek: () => view, snaps };
+  }
+  const rect = (page: string, x: number) =>
+    ({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }) as const;
+
+  it("OH49 poseSolid : un model3d posé, choisi, outil Sélection, solidOf aussitôt ; instantané à 2 048", async () => {
+    const views = loader();
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: views });
+    const page = s.engine.state().page;
+    const id = await s.poseSolid("pyramid", [300, 200]);
+    expect(id).not.toBeNull();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(s.doc.element(id ?? "")?.kind).toBe("model3d");
+    expect(s.doc.asset(s.doc.element(id ?? "")?.kind === "model3d" ? (s.doc.element(id ?? "") as { model3d: { asset: string } }).model3d.asset : "")?.name).toBe("Pyramide.glb");
+    expect(s.engine.tool()).toBe("select");
+    expect(s.engine.state().selection).toEqual([id]);
+    expect(s.solidOf(id ?? "")?.kind).toBe("pyramid");
+    expect(s.selectedSolid()?.spec.kind).toBe("pyramid");
+    expect(views.snaps.at(-1)).toEqual({ w: 2048, h: 2048 });
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([]);
+  });
+
+  it("OH49 document rouvert : solidOf null avant la lecture du fichier, puis la sorte (jamais une valeur périmée)", async () => {
+    const assets = createAssetStore();
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const blob = new Blob([solidGlb(defaultSolid("cone")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+    const asset = { id: await assets.put(blob), name: "Cône.glb", mime: blob.type, size: blob.size };
+    const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    const other = doc.apply(rect(page, 600)).ids[0]!;
+    const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
+    expect(s.solidOf(id)).toBeNull();
+    await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cone"));
+    expect(s.solidOf(other)).toBeNull();
+  });
+
+  it("OH49 setSolidOption(hidden, false) : une étape, même rang, même matrice et vue, nouvel id choisi", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader() });
+    const page = s.engine.state().page;
+    const a = s.engine.run(rect(page, 0))!.ids[0]!;
+    const old = (await s.poseSolid("cube", [300, 200]))!;
+    const c = s.engine.run(rect(page, 600))!.ids[0]!;
+    s.engine.select([old]);
+    const before = s.doc.element(old);
+    await s.setSolidOption("hidden", false);
+    const ids = s.doc.elementIds(page);
+    const next = ids[1]!;
+    expect(ids).toEqual([a, next, c]);
+    expect(next).not.toBe(old);
+    expect(s.solidOf(next)?.hidden).toBe(false);
+    expect(s.engine.state().selection).toEqual([next]);
+    const after = s.doc.element(next);
+    expect(after?.transform).toEqual(before?.transform);
+    expect(after?.kind === "model3d" && before?.kind === "model3d" ? [after.model3d.yaw, after.model3d.pitch] : null).toEqual(
+      before?.kind === "model3d" ? [before.model3d.yaw, before.model3d.pitch] : [],
+    );
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([a, old, c]);
+  });
+
+  it("OH49 sans WebGL : poseSolid ne pose rien et dit SOLID_NO_WEBGL", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader(false) });
+    expect(await s.poseSolid("cube", [0, 0])).toBeNull();
+    expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
+    expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
   });
 });
