@@ -106,6 +106,10 @@ const snap = (page, name) => saved(page, tmp, `${name}-${counter++}.roomboard`);
 const lastModel = async (page, name) => { const m = model3dOf((await snap(page, name)).elements); return m[m.length - 1]; };
 const shot = async (page, name, suffix) => {
   if (!captures) return;
+  // Ni infobulle ni anneau de focus parasite : pointeur loin des boutons, focus rendu à la page.
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.mouse.move(5, 5);
+  await wait(page, 400);
   await frames(page);
   const f = join(captures, `${name}-${suffix}.png`);
   await page.screenshot({ path: f, animations: "disabled", caret: "hide" });
@@ -168,6 +172,8 @@ async function s4() {
   await page.locator('[data-solid="colored"]').first().focus();
   await page.keyboard.press("Enter"); await frames(page);
   await untilPressed(page, "colored", true, "S4 : « Couleur des faces » au clavier (focus, Entrée)");
+  await wait(page, 800);
+  check((await page.evaluate(() => document.activeElement?.getAttribute("data-solid") ?? null)) === "colored", "S4 : le focus reste sur « Couleur des faces » après le redessin");
   await undo(page);
   await reselect(page, AT);
   // « Revenir de face » : le fichier garde la vue de face, Ctrl+Z rend la vue de départ.
