@@ -16,6 +16,7 @@ function setup() {
   const page = doc.pageIds()[0] ?? "";
   let alt = false;
   const runs: Command[] = [];
+  const lots: (readonly Command[])[] = [];
   const ctx: ToolContext = {
     doc,
     page: () => page,
@@ -27,6 +28,13 @@ function setup() {
       } catch {
         return null;
       }
+    },
+    // OJ1 : le lot est noté puis joué commande par commande (le moteur en fait une étape, T37).
+    runAll: (cmds) => {
+      lots.push(cmds);
+      let last = null;
+      for (const c of cmds) last = doc.apply(c);
+      return last;
     },
     alt: () => alt,
   };
@@ -44,7 +52,7 @@ function setup() {
     tool.extend(1, [at(to[0], to[1])], []);
     tool.close(1, "end");
   };
-  return { doc, page, tool, drop, runs, table, image, t, move, setAlt: (v: boolean) => { alt = v; } };
+  return { doc, page, tool, drop, runs, lots, table, image, t, move, setAlt: (v: boolean) => { alt = v; } };
 }
 
 describe("glisser vers une case (cell-drop, DA3)", () => {
@@ -374,3 +382,41 @@ describe("glisser vers une case — S14 tableau de tri (DS5)", () => {
   });
 });
 
+
+describe("glisser vers une case — sélection de plusieurs objets (OJ1)", () => {
+  /** Étiquette d'un clic « chat » (boîte de 600) et image 40 × 40 posées hors du tableau. */
+  const multi = () => {
+    const s = setup();
+    const label = s.doc.apply({ type: "SetText", page: s.page, id: null, x: 1500, y: 200, content: "chat", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
+    const icon = s.doc.apply({ type: "AddImage", page: s.page, asset: ASSET, w: 40, h: 40, matrix: [1, 0, 0, 1, 1500, 250] }).ids[0] ?? "";
+    const width = (): number | undefined => {
+      const v = s.doc.element(label);
+      return v?.kind === "text" ? v.text.boxWidth : undefined;
+    };
+    return { ...s, label, icon, width };
+  };
+  it("OJ1 : étiquette d'un clic (600) et image logées d'un coup (Alt+Entrée) : la boîte du texte prend sa ligne, la colonne ne grandit pas", () => {
+    const s = multi();
+    s.doc.apply({ type: "Transform", ids: [s.label, s.icon], matrix: [1, 0, 0, 1, -1440, -150] }); // centre de la sélection (boîte de 600) en (360, 95) : case (1, 1)
+    s.tool.setSelection([s.label, s.icon]);
+    expect(s.tool.placeInCell?.(false)).toBe(true);
+    expect(s.doc.element(s.label)?.cell?.[2]).toBe(s.t().cols[1]?.id);
+    expect(s.doc.element(s.icon)?.cell?.[2]).toBe(s.t().cols[1]?.id);
+    // « chat » : 72 + 4,5 → 77 ; la boîte de la sélection entoure le texte et l'image, pas la boîte d'un clic.
+    expect(s.width()).toBe(77);
+    const b = s.doc.bounds([s.label, s.icon]);
+    expect(b === null ? null : b.x1 - b.x0).toBe(77);
+    expect(s.t().cols.map((c) => c.width)).toEqual([240, 240, 240]);
+    // Une seule étape : le texte réduit et la pose partent dans le même lot.
+    expect(s.lots.at(-1)?.map((c) => c.type)).toEqual(["SetText", "PlaceInCell"]);
+  });
+  it("OJ1 : même sélection glissée au doigt sur la case : même boîte, même colonne", () => {
+    const s = multi();
+    s.tool.setSelection([s.label, s.icon]);
+    s.move([1520, 220], [360, 96]);
+    expect(s.doc.element(s.label)?.cell?.[2]).toBe(s.t().cols[1]?.id);
+    expect(s.doc.element(s.icon)?.cell?.[2]).toBe(s.t().cols[1]?.id);
+    expect(s.width()).toBe(77);
+    expect(s.t().cols.map((c) => c.width)).toEqual([240, 240, 240]);
+  });
+});

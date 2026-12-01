@@ -7,7 +7,7 @@
  * Colonne à liste `accept` (DS5) : seule une étiquette admise y loge ; sinon `"refused"`, et la Sélection n'écrit rien.
  * Tableaux lus une fois par version du document (D28), jamais par image.
  */
-import type { Bounds, CellLink, Command, ElementView, LineSize, Matrix, TableElement } from "../../core/api";
+import type { Bounds, CellLink, Change, Command, ElementView, LineSize, Matrix, TableElement, TextElement } from "../../core/api";
 import { applyMatrix, invertMatrix } from "../../core/shapes";
 import type { GroupedView } from "../groups";
 import { acceptsDrop, cellContent, cellInnerBox, cellRect, contentBounds, linkedBoxes, mergeAt, requiredSizes, tableHitIn, TABLE_COL_WIDTH, TABLE_ROW_HEIGHT, type LinkedBox, type TableHit } from "../table-geom";
@@ -23,6 +23,9 @@ export interface CellDrop {
   target(selection: readonly string[], x: number, y: number): Bounds | null;
   drop(selection: readonly string[], matrix: Matrix, x: number, y: number, alt: boolean): Command | null | typeof REFUSED;
   place(selection: readonly string[], out: boolean): Command | null;
+  /** OJ1 : joue une commande rendue par `drop` ou `place` ; une pose de plusieurs objets part avec la réduction de leurs
+   *  textes (`SetText`), en une seule étape (`runAll`). */
+  run(cmd: Command): Change | null;
 }
 
 /** Boîte locale (repère du tableau) d'une boîte monde : rectangle englobant de ses quatre coins. */
@@ -73,6 +76,30 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
     const t = v.length === 1 && v[0]?.kind === "text" ? v[0] : null;
     const width = t === null ? null : fittedTextWidth(t.text, measure);
     return t === null || width === null ? null : { width, box: transformBounds(t.transform, { x0: 0, y0: 0, x1: width, y1: t.text.boxHeight }) };
+  };
+
+  /** OJ1 : sélection de plusieurs objets : chaque texte plus large que sa ligne la plus longue, avec sa largeur à la
+   *  pose (la `boxWidth` de `PlaceInCell` est une seule largeur, réservée au texte seul). */
+  const narrowTexts = (selection: readonly string[]): { readonly t: TextElement; readonly width: number }[] => {
+    const v = views(selection);
+    // Sans `runAll`, `run` ne peut pas réduire les textes : la pose se mesure alors sur leurs boîtes réelles.
+    if (v.length < 2 || ctx.runAll === undefined) return [];
+    return v.flatMap((t) => {
+      const width = t.kind === "text" ? fittedTextWidth(t.text, measure) : null;
+      return t.kind === "text" && width !== null ? [{ t, width }] : [];
+    });
+  };
+  /** OJ1 : boîte monde de la sélection, ses textes réduits à leur ligne ; sans texte à réduire : `bounds`. */
+  const narrowBounds = (selection: readonly string[]): Bounds | null => {
+    const n = new Map(narrowTexts(selection).map((x) => [x.t.id, x]));
+    if (n.size === 0) return ctx.doc.bounds(selection);
+    let out: Bounds | null = null;
+    for (const id of selection) {
+      const m = n.get(id);
+      const b = m === undefined ? ctx.doc.bounds([id]) : transformBounds(m.t.transform, { x0: 0, y0: 0, x1: m.width, y1: m.t.text.boxHeight });
+      if (b !== null) out = out === null ? b : { x0: Math.min(out.x0, b.x0), y0: Math.min(out.y0, b.y0), x1: Math.max(out.x1, b.x1), y1: Math.max(out.y1, b.y1) };
+    }
+    return out;
   };
 
   /** Case visée : tableau le plus haut sous le pointeur, hors sélection ; sélection sans tableau ; case ni ombrée ni en zone. */
@@ -133,7 +160,7 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
   /** `PlaceInCell` vers la case `hit` (mode agrandir, D8) ; objet posé au coin de la boîte intérieure. */
   const placeInto = (selection: readonly string[], hit0: TableHit): Command | null => {
     const fit = fitted(selection);
-    const box = fit?.box ?? ctx.doc.bounds(selection);
+    const box = fit?.box ?? narrowBounds(selection);
     const narrow = fit === null ? {} : { boxWidth: fit.width };
     const local0 = box === null ? null : localBox(hit0.transform, box);
     const r0 = hit0.table.rows[hit0.cell.row];
@@ -155,7 +182,7 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
     const r = hit.table.rows[hit.cell.row];
     const k = hit.table.cols[hit.cell.col];
     const local = localBox(hit.transform, box);
-    const need = needed(selection, fit?.width);
+    const need = views(selection).length > 1 ? box : needed(selection, fit?.width);
     const asked = need === null ? null : localBox(hit.transform, need);
     if (r === undefined || k === undefined || local === null || asked === null) return null;
     const link: CellLink = [hit.id, r.id, k.id];
@@ -229,6 +256,14 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
       const box = ctx.doc.bounds(selection);
       const hit = box === null ? null : aimed(selection, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
       return hit === null || !admits(selection, hit) ? null : placeInto(selection, hit);
+    },
+    run(cmd) {
+      const pre = cmd.type === "PlaceInCell" && cmd.cell !== null ? narrowTexts(cmd.ids) : [];
+      if (pre.length === 0 || ctx.runAll === undefined) return ctx.run(cmd);
+      const texts: Command[] = pre.map(({ t, width }) => ({
+        type: "SetText", page: ctx.page(), id: t.id, x: t.transform[4], y: t.transform[5], content: t.text.content, color: t.style.color, size: t.text.size, boxWidth: width, boxHeight: t.text.boxHeight, spans: t.text.spans,
+      }));
+      return ctx.runAll([...texts, cmd]);
     },
   };
 }

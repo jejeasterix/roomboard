@@ -7,7 +7,7 @@
  * (`layoutRich`, B1) ; sur une ancre de plusieurs lignes, la dernière ligne porte le reste (F7). Tailles par défaut en
  * unités de page (T4) ; la largeur de page se lit sur la page, jamais ici.
  */
-import type { Bounds, CellInset, CellLink, CoreDocument, ElementView, HAlign, Matrix, TableAxis, TableBorder, TableData, TableElement, TextSpan, VAlign } from "../core/api";
+import type { Bounds, CellInset, CellLink, Command, CoreDocument, ElementView, HAlign, Matrix, TableAxis, TableBorder, TableData, TableElement, TextData, TextElement, TextSpan, VAlign } from "../core/api";
 import { plainSpans } from "../core/rich-text";
 import { applyMatrix, invertMatrix } from "../core/shapes";
 import { textAlignOf } from "../core/look";
@@ -470,6 +470,54 @@ export function contentBounds(doc: Pick<CoreDocument, "element" | "bounds">, ids
   return transformBounds(v.transform, { x0: 0, y0: 0, x1: w, y1: t.boxHeight });
 }
 
+
+/** OJ1 : `SetTableLineSizes` de la case d'un texte logé `el` dont le texte devient `text` (édition), ou null : la colonne
+ *  et la ligne grandissent jusqu'à la taille exigée (mode agrandir, comme la pose) ; la ligne redescend à sa taille exigée
+ *  si elle valait celle de l'ancien texte (± 0,5, D11) : une hauteur réglée à la main ne baisse jamais. Mode rétrécir,
+ *  texte non logé, tableau ou case absents, rien à changer : null. */
+export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element" | "bounds">, page: string, el: TextElement, text: TextData, measure: Measure): Command | null {
+  const link = el.cell;
+  if (link === undefined) return null;
+  const tv = doc.element(link[0]);
+  if (tv?.kind !== "table" || tv.table.fit === "shrink") return null;
+  const inv = invertMatrix(tv.transform);
+  const t = tv.table;
+  const r = t.rows.findIndex((x) => x.id === link[1]);
+  const k = t.cols.findIndex((x) => x.id === link[2]);
+  const row = t.rows[r];
+  const col = t.cols[k];
+  // Case fusionnée : hors de cette retouche, comme avant OJ1 (l'exigence d'une zone se compare à la hauteur réelle de
+  // ses lignes du haut, que `requiredSizes` ne lit pas ; trois relectures sans forme sûre).
+  if (inv === null || row === undefined || col === undefined || mergeAt(t, { row: r, col: k }) !== null) return null;
+  // Relecture : chaque objet logé compte depuis le coin intérieur de sa case, pas seulement par sa taille : un objet posé
+  // sous un autre (pose de plusieurs objets, déplacement dans sa case) exige aussi son décalage.
+  const boxOf = (v: ElementView): LinkedBox | null => {
+    const c = v.cell === undefined ? null : cellOf(t, { row: v.cell[1], col: v.cell[2] });
+    const b = contentBounds({ element: (id) => (id === v.id ? v : doc.element(id)), bounds: (ids) => doc.bounds(ids) }, [v.id], measure);
+    const l = b === null ? null : transformBounds(inv, b);
+    if (v.cell === undefined || c === null || l === null) return null;
+    const inner = cellInnerBox(t, c);
+    return { row: v.cell[1], col: v.cell[2], w: l.x1 - Math.min(l.x0, inner.x), h: l.y1 - Math.min(l.y0, inner.y) };
+  };
+  const before = boxOf(el);
+  // Texte vidé : `SetText` le supprime ; la case revient à la taille exigée sans lui (D11).
+  const after = text.content === "" ? null : boxOf({ ...el, text });
+  if (before === null || (after === null && text.content !== "")) return null;
+  const others = linkedIn(doc, page, tv.id, [el.id]).flatMap((v) => {
+    const o = boxOf(v);
+    return o === null ? [] : [o];
+  });
+  const mine = after === null ? others : [...others, after];
+  const widths = t.cols.map((c) => c.width);
+  const now = requiredSizes(t, mine, widths, measure);
+  const needW = now.cols[k] ?? 0;
+  const cols: [string, number][] = needW > col.width ? [[col.id, needW]] : [];
+  // Colonne élargie : ses textes se replient moins ; la hauteur exigée se relit à la nouvelle largeur.
+  const needH = (cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === k ? needW : w)), measure)).rows[r] ?? 0;
+  const was = requiredSizes(t, [...others, before], widths, measure).rows[r] ?? 0;
+  const rows: [string, number][] = needH > row.height || (needH < row.height && Math.abs(row.height - was) <= 0.5) ? [[row.id, needH]] : [];
+  return cols.length + rows.length === 0 ? null : { type: "SetTableLineSizes", id: tv.id, cols, rows };
+}
 
 /** Boîtes locales des objets logés dans `table` (D34), hors `skip` : rectangle englobant, dans le repère du tableau, des
  *  quatre coins de leur boîte monde demandée (`contentBounds`). Lue au geste seulement (jamais par image). */

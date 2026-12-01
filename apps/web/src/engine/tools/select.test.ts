@@ -1764,6 +1764,7 @@ describe("OI68 Sélection et cadres (D8, D9, D5)", () => {
       target: () => null,
       drop: () => null,
       place: () => null,
+      run: () => null,
     };
     const { tool, runs, frame, rect } = frameSetup(undefined, cellDrop);
     const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });

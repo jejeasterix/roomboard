@@ -72,6 +72,7 @@ grep -q "scripts/essais/oi60-barre-pages-navigateur.mjs" scripts/verifier.sh || 
 grep -q "scripts/essais/oi96-poignee-pages-navigateur.mjs" scripts/verifier.sh || ko "oi96-poignee-pages-navigateur absent de verifier.sh"
 grep -q "scripts/essais/personnalisation-3-tableau-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-3-tableau-navigateur absent de verifier.sh"
 grep -q "scripts/essais/personnalisation-3-suite-navigateur.mjs" scripts/verifier.sh || ko "personnalisation-3-suite-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oj1-tableau-navigateur.mjs" scripts/verifier.sh || ko "oj1-tableau-navigateur absent de verifier.sh"
 # OG24 (page portrait en pleine largeur, ascenseur) : ligne à part, comme personnalisation 1a.
 grep -q "scripts/essais/portrait-pleine-largeur-navigateur.mjs" scripts/verifier.sh || ko "portrait-pleine-largeur-navigateur absent de verifier.sh"
 # design L2 : ligne à part, comme design L3.
