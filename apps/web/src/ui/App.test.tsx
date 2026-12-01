@@ -84,7 +84,7 @@ interface FakeTab {
   readonly showModel3d: (m: unknown, status?: string) => void;
   readonly model3d: { toggleOrbit: ReturnType<typeof vi.fn>; resetModelView: ReturnType<typeof vi.fn> };
   /** OH49 M14 : solide « choisi » du faux onglet (cube, réglage écrit `unfold`) et les écritures que la session reçoit. */
-  readonly showSolid: (id: string | null, unfold?: number) => void;
+  readonly showSolid: (id: string | null, unfold?: number, root?: string) => void;
   readonly solid: { animate: ReturnType<typeof vi.fn>; setUnfold: ReturnType<typeof vi.fn> };
 }
 
@@ -155,6 +155,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   const mediaView: { current: unknown; status: string } = { current: null, status: "poster" };
   const modelView: { current: unknown; status: string } = { current: null, status: "instantane" };
   const model3d = { toggleOrbit: vi.fn(async () => undefined), resetModelView: vi.fn(async () => undefined) };
+  const roots = new Map<string, string>();
   const solidView: { current: { id: string; spec: SolidSpec } | null } = { current: null };
   const solid = { animate: vi.fn((_to: number) => new Promise<void>(() => undefined)), setUnfold: vi.fn((_t: number) => new Promise<void>(() => undefined)) };
   let dirty = false;
@@ -185,6 +186,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     media,
     selectedModel3d: () => modelView.current,
     selectedSolid: () => solidView.current,
+    solidLineage: (id: string) => roots.get(id) ?? id,
     animateSolidUnfold: solid.animate,
     setSolidUnfold: solid.setUnfold,
     previewSolidUnfold: vi.fn(async () => undefined),
@@ -219,7 +221,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     },
     model3d,
     solid,
-    showSolid(id, unfold = 0) {
+    showSolid(id, unfold = 0, root) {
+      if (id !== null && root !== undefined) roots.set(id, root);
       solidView.current = id === null ? null : { id, spec: { ...defaultSolid("cube"), unfold } };
       this.showModel3d(id === null ? null : { id, kind: "model3d", model3d: { asset: "ef".repeat(32), format: "glb", w: 200, h: 100, files: [], yaw: 0, pitch: 0, snapshot: null } });
     },
@@ -2199,6 +2202,20 @@ describe("OH49 M14 App : la cible du dépliage suit le solide et l'onglet", () =
     await vi.waitFor(() => expect(label(container)).toBe("Déplier")); // la cible de A n'est pas celle de B
     press(container, "d");
     expect(tab.solid.animate.mock.calls).toEqual([[1], [1]]);
+  });
+  it("→ → → → rapides pendant des écritures lentes qui changent l'id : la cible suit la lignée, quatre pas", async () => {
+    const { container, tab } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "ArrowRight");
+    tab.showSolid("a2", 0, "a"); // la première écriture aboutit : nouvel id, même lignée (écriture lente : réglage écrit encore 0)
+    await vi.waitFor(() => expect(container.querySelector('[data-solid="unfold"]')).not.toBeNull());
+    press(container, "ArrowRight");
+    tab.showSolid("a3", 0, "a");
+    await vi.waitFor(() => expect(container.querySelector('[data-solid="unfold"]')).not.toBeNull());
+    press(container, "ArrowRight");
+    press(container, "ArrowRight");
+    expect(tab.solid.setUnfold.mock.calls).toEqual([[0.25], [0.5], [0.75], [1]]);
   });
   it("→ sur B ne part pas de la cible de A", async () => {
     const { container, tab } = renderApp();
