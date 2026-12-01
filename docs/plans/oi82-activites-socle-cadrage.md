@@ -12,7 +12,20 @@ connaissance technique. Homogeinité reste la clé. » — puis, à « Tu suis l
 Gabarit : **lots** (40 questions au plus ; 40 consommées, une par décision ci-dessous). Mode autonome : aucune question
 posée à Jérôme. Rapport qui fait foi : `~/etudes-roomboard/oi70/index.html` (§ 1, 4, 5, 6, 7, 8). Les trois décisions de
 Jérôme et les règles du § 7 ne se rouvrent pas. Cadrage écrit **en supposant l'essai jetable réussi** (priorité 1, mené
-à part dans `exp/oi82-essai-jetable`) ; les décisions qui en dépendent portent « à revoir selon l'essai ».
+à part dans `exp/oi82-essai-jetable`). **L'essai a réussi** (commit `44734e24`, `scripts/essais/oi82-quiz-essai.mjs`) : doigt,
+deux doigts, clavier, PDF, coque (CSP réelle, forme Windows `http://tauri.localhost`) et 820 px en Chromium tactile. Les
+décisions qui en dépendaient (D12, D14, D19, D37) sont tranchées ; écarts assumés ci-dessous.
+
+Écarts assumés avec l'essai (jetable, aucun de ses fichiers n'entre tel quel) :
+
+- **E1. Noms** : l'essai nomme la liste `questions` et ses colonnes `juste`, `faux1..3`, la clé du fichier `reglages` ; le
+  socle garde `lignes`, `bonne`, `mauvaise1..3` et `settings` (DA-6), plus proches de l'écran et du `CodeBlock` d'OI69.
+- **E2. PDF** : l'essai écrit la vue imprimable en traits PDF ; le socle garde sa mise en page et l'imprime en image (D37).
+- **E3. Moteur** : l'essai n'a qu'un `quiz.js` ; le socle sépare `moteur/1/moteur.js` (règles du § 7) et un plateau par type
+  (DA-3), et ajoute le message `plein-ecran`.
+- **E4. iPad** : l'essai prouve 820 px en Chromium tactile (`isMobile`), pas WebKit : hypothèse H1-14 et essai manuel
+  Safari (Mac, iPad) à faire par Jérôme, consigné comme reste.
+- **E5. Gestes** : l'essai n'a pas de limite de débit pour `geste` ; le socle n'en ajoute pas (bornes des valeurs seules).
 
 Prémisses du brief et du rapport démenties ou précisées par le code de `main` (9b6bfcfe) :
 
@@ -20,7 +33,7 @@ Prémisses du brief et du rapport démenties ou précisées par le code de `main
   choix ; `max` 1..100, 12 par défaut) : `apps/web/src/web/web-file.ts:21`, `:80-91`. Fin de partie : prélude
   `roomboard.finDePartie` (`apps/web/public/bloc-hote.html:33-38`), lecture bornée `readFin`
   (`apps/web/src/web/bloc-bridge.ts:13-33`), effet `lastResult` (`apps/web/src/app/web-frames.ts:49`). Le lot 0 ne les
-  ajoute pas ; il ajoute trois signaux voisins (DA-4), sans rien changer à ceux-là.
+  ajoute pas ; il ajoute quatre messages propres aux activités (DA-4), sans rien changer à ceux-là ni au prélude.
 - **P2. « Chargement du code du modèle par adresse » ne peut pas se faire dans le bloc.** La CSP de la page hôte est
   `script-src 'unsafe-inline'` sans source d'adresse (`apps/web/src/web/bloc-csp.ts:2-3`) et la coque ne sert que
   `bloc-hote.html` (`crates/roomboard-shell/src/bloc.rs`, décision 19 d'OI69). Un `<script src>` y serait refusé, et
@@ -57,31 +70,31 @@ Prémisses du brief et du rapport démenties ou précisées par le code de `main
 | 1 | Où vit l'activité | Image PNG ordinaire (`AddImage`) dont l'asset s'appelle `activite.png` et porte un bloc `iTXt` de clé `roomboard-activite`. Aucun genre d'élément, aucune commande, aucun octet Wasm. | décision 2 de Jérôme ; 0395 ; `oi69-cadrage.md` DA-1 ; `web-place.ts:25-36` | oui (migrable, DA-1) |
 | 2 | Clé à part ou type de `roomboard-web` | Clé et nom à part. Un type de plus dans `WebContent` ferait mentir `webStates` de la CLI (`apps/cli/src/state.ts:35-37` : tout ce qui n'est pas `page` y est lu comme `code`) et changerait le contrat d'OI69. | `state.ts:35` ; brief (« sans changer son contrat public ») | oui |
 | 3 | Contenu de l'`iTXt` | JSON : `{ v: 1, type: "activite", modele, version, settings: Setting[] }`, `Setting` étant celui d'OI69 tel quel. Aucun code, aucune marque. Format exact en DA-6. | décision 2 de Jérôme (« nom du modèle, sa version, les réglages et les images, jamais de code ») ; `web-file.ts:16-21` | oui (`v`) |
-| 4 | Contrôle des réglages | En deux passes, sans toucher `web-file.ts` : (1) `normalize` d'OI69 sur un bloc vide qui les porte (patron `CodeBlockEditor.tsx:37`) : types, longueurs, noms ; (2) schéma fermé du type d'activité : noms et colonnes attendus, bornes plus serrées (D7), valeurs de `verifier`, `melanger`, `son`. Un écart, une seule réponse : `null`, l'élément reste une image (sa carte). | brief, Sécurité ; rapport § 5 (points durs) | oui |
-| 5 | Liste des types | Liste fermée dans `activities/catalog.ts` : `quiz`, `vrai-faux`, `cartes`, chacun en version 1. Un nom hors liste : `null`. | rapport § 4 (A1-A3) ; brief, Sécurité (« liste fermée ») | oui |
+| 4 | Contrôle des réglages et décodage | En deux passes, sans toucher `web-file.ts` : (1) `normalize` d'OI69 sur un bloc vide qui les porte (patron `CodeBlockEditor.tsx:37`, repris par l'essai `scripts/essais/oi82/activite.ts:20-33`) : types, longueurs, noms ; (2) schéma fermé du type (D7, D8). Le décodage a **trois issues** : `connue` (type et version de la liste, réglages valides) ; `inconnue { modele, version }` (bloc `roomboard-activite` lisible, `type: "activite"`, mais type ou version hors liste, ou `v` autre que 1) ; `illisible` (JSON invalide, autre `type`, taille au-delà d'`ITXT_MAX`, ou réglages hors bornes d'un type et d'une version connus). Règle de version : toute forme qu'une version ne lit plus change le numéro de version, donc un fichier plus récent est `inconnue`, jamais `illisible`. | brief, Sécurité ; rapport § 5 ; contre-relecture 1 | oui |
+| 5 | Liste des types | Table fermée `MODELES[type][version]` dans `activities/catalog.ts` : `quiz`, `vrai-faux`, `cartes`, version 1 ; elle seule donne une adresse de fichier, jamais le nom lu dans un fichier (patron de l'essai, `activite.ts:9-14`). Hors table : `inconnue`. | rapport § 4 (A1-A3) ; brief, Sécurité (« liste fermée ») | oui |
 | 6 | Version et conversion | `version` = version de la forme des réglages d'un type, pas du code. Le code peut changer sans changer la version. Une forme nouvelle lit l'ancienne : table `upgrades[n]` (n → n+1) appliquée à l'ouverture, jamais un réglage retiré ni renommé. Version plus récente que celle connue : carte et note dans la bande (D11). Au lot 1, la table est vide ; un type fictif des tests prouve la chaîne. | brief, Compatibilité ; rapport § 5 | oui |
 | 7 | Colonnes par type | Une seule liste `lignes`, 12 lignes au plus (`max: 12`). Quiz : `question`, `bonne`, `mauvaise1`, `mauvaise2`, `mauvaise3`, `image`. Vrai ou faux : `affirmation`, `reponse` (choix `vrai`, `faux`), `explication`, `image`. Cartes : `recto`, `verso`, `image_recto`, `image_verso`. Bornes et libellés en DA-6. | rapport § 4 (« L'enseignant remplit »), § 7 (Taille) ; `web-file.ts:14` | oui (une colonne s'ajoute, jamais ne se retire) |
-| 8 | Réglages communs | `titre`, `consigne` (texte), `lignes`, `verifier` (`tout-de-suite` ou `au-bouton`), `melanger` (0 ou 1), `son` (0 ou 1), `cote` (lignes gardées de côté, D24). Minuteur : pas au lot 1. | rapport § 5 (Remplir, « Plus de réglages »), § 7 (Vérifier, Son) | oui |
-| 9 | Images d'une ligne | Recodées à la pose dans la case : 640 points au plus de côté, JPEG qualité 0,8 (WebP si le navigateur l'écrit), au plus 96 Kio chacune ; total des images d'une activité borné à 900 Kio (sous `SETTINGS_MAX`, `web-file.ts:9`, et `ITXT_MAX`, `png-text.ts:5`). Au-delà, refus clair dans l'éditeur. | `web-file.ts:26-32` (images `data:` ≤ 256 Kio) ; hypothèse H2-3 | oui |
-| 10 | Image de l'élément | La carte est la **vue imprimable** dessinée depuis les réglages : en-tête « Activité : Quiz » (ou « Vrai ou faux », « Cartes à retourner ») et titre, consigne, puis les lignes avec des cases vides, sans les réponses. Dessinée au canvas à la pose et à chaque modification, à deux fois la taille de la boîte, 2 048 points au plus de côté. | rapport § 5 (Export PDF) ; patron `web-card.ts` ; 2 048 : décision 0393 (PDF du solide) | oui (à revoir selon l'essai) |
-| 11 | Carte « Activité : Quiz » de repli | C'est l'image elle-même : un RoomBoard sans le chapitre 16, ou sans le 9, la montre. Un RoomBoard qui connaît le chapitre 16 mais pas ce type ou cette version montre la carte, sans cadre vivant, avec dans la bande : « Cette activité demande une version plus récente de RoomBoard. » | rapport § 5 ; P3 | oui |
-| 12 | Code des types | Fichiers de l'application sous `apps/web/public/activites/1/` (`moteur.js`, `moteur.css`, `quiz.js`, `vrai-faux.js`, `cartes.js`), lus par la page à leur adresse (`fetchPackFiles(fetch, "./activites/1/")`) à la première activité montrée, gardés en mémoire, envoyés au bloc par le message `code` (`html: ""`, `css`, `js` = moteur puis plateau). `BLOC_CSP` et la CSP de la coque inchangées. | P2 ; `backgrounds-apply.ts:33` ; `bloc-bridge.ts:102-108` | oui (à revoir selon l'essai) |
+| 8 | Réglages communs | `titre`, `consigne` (texte), `lignes`, `verifier` (`tout-de-suite` ou `au-bouton`), `melanger` (0 ou 1), `son` (0 ou 1). Les colonnes mises de côté par « Changer de type » vivent dans les lignes mêmes (D24), pas dans un réglage à part. Minuteur : pas au lot 1. | rapport § 5 (Remplir, « Plus de réglages »), § 7 (Vérifier, Son) ; contre-relecture 7 | oui |
+| 9 | Images d'une ligne | Recodées à la pose dans la case : 640 points au plus de côté, JPEG qualité 0,8 (WebP si le navigateur l'écrit). Bornes mesurées sur le texte enregistré, donc en base64 (`data:` compris) : 96 Kio par image, 900 Kio pour toutes les images d'une activité, sous `SETTINGS_MAX` (1 Mio de JSON, `web-file.ts:9`) et `ITXT_MAX` (`png-text.ts:5`). Au-delà, refus clair dans l'éditeur. | `web-file.ts:9`, `:26-32` ; hypothèse H2-3 | oui |
+| 10 | Image de l'élément | La carte est la **vue imprimable** dessinée depuis les réglages : en-tête « Activité : Quiz » (ou « Vrai ou faux », « Cartes à retourner »), titre, consigne, puis chaque ligne avec ses cases vides : question et **choix triés** (la bonne réponse jamais en première place, par construction, DA-7), « Vrai ☐ Faux ☐ », recto et une ligne vide pour le verso. Aucune marque de la bonne réponse. Mise en page calculée par une fonction pure partagée (`vueImprimable`, idée de l'essai `imprimable.ts:19-42`), peinte au canvas à la pose et à chaque modification, à deux fois la taille de la boîte, 2 048 points au plus de côté. | rapport § 5 (Export PDF) ; essai, point 4 ; décision 0393 (2 048) ; contre-relecture 8 | oui |
+| 11 | Carte « Activité : Quiz » de repli | C'est l'image elle-même : un RoomBoard sans le chapitre 16, ou sans le 9, la montre. Un RoomBoard qui connaît le chapitre 16 et lit une activité `inconnue` la garde dans l'index, protégée comme un bloc (ni « Image », ni pot, ni rognage, ni « Modifier l'activité » ; copier, dupliquer, déplacer et supprimer restent), montre la carte sans cadre vivant et, dans la bande, « Cette activité demande une version plus récente de RoomBoard. » Une activité `illisible` redevient une image ordinaire, comme un élément web illisible d'OI69. | rapport § 5 ; P3 ; `object-bar.ts:59`, `fill-target.ts:107-108` ; contre-relecture 1 | oui |
+| 12 | Code des types | Fichiers de l'application sous `apps/web/public/activites/` : `moteur/1/moteur.js`, `moteur/1/moteur.css`, `quiz/1/quiz.js`, `vrai-faux/1/vrai-faux.js`, `cartes/1/cartes.js` (dossier par type et version, comme l'essai `activites/quiz/1/`). Lus par la page à leur adresse, prise dans la table fermée (D5), par `fetchPackFiles` dont le message d'absence devient un paramètre (`backgrounds-apply.ts:24`, aujourd'hui « fond introuvable ») ; lus à la première activité montrée, gardés en mémoire, envoyés au bloc par le message `code` (`html: ""`, `css`, `js` = moteur puis plateau). `BLOC_CSP` et la CSP de la coque inchangées. **Tranché par l'essai** (point 5 : coque sous `coqueCsp()`, code lu par `GET http://tauri.localhost/activites/quiz/1/quiz.js`, origine du cadre `"null"` ; patron `srcdoc` refusé). | P2 ; essai `oi82-quiz-essai.mjs:1-9`, `tableau.ts:120-130` ; `bloc-bridge.ts:108` | oui |
 | 13 | Confiance | Une activité tourne tout de suite, même venue d'ailleurs : le code est livré avec RoomBoard, les réglages sont la seule entrée non fiable (D4). Pas de marque, pas de pause, pas d'« Activer ». | décision 2 de Jérôme ; rapport § 10 (« sans Activer » du chapitre 9) | oui |
-| 14 | Signaux du bloc vers le tableau | Trois messages de plus, données seules : `rendre` (rendre la main au tableau), `plein-ecran` (oui ou non), `geste` (deux doigts : déplacer, zoomer). Format, bornes et origine en DA-4. `fin` inchangé. Ajoutés au prélude de la page hôte (`roomboard.rendreLaMain()`, `roomboard.pleinEcran(oui)`, `roomboard.geste(g)`), sans rien retirer. | rapport § 5 (points durs : gestes, clavier) ; brief (« dans la zone du bloc sans changer son contrat public ») | oui (à revoir selon l'essai : deux doigts) |
+| 14 | Messages entre tableau et jeu | Trois messages du jeu vers le tableau, `rendre`, `plein-ecran`, `geste`, et un du tableau vers le jeu, `main` (envoyé par `bridge.giveHand()`). Format et bornes repris de l'essai (DA-4). Le moteur les envoie par `parent.postMessage`, comme `quiz.js` de l'essai : le prélude de `bloc-hote.html` ne change pas. Acceptés seulement de la fenêtre d'un cadre d'**activité connue** (filtre de l'essai, `tableau.ts:39-41`) ; un bloc ordinaire, sa copie « Voir et modifier le code » comprise, n'est jamais cru. `fin` inchangé. **Tranché par l'essai** (points 2 et 3 : deux doigts, Entrée et Échap ; intrus refusé). | rapport § 5 (points durs) ; essai `tableau.ts:27-46`, `quiz.js:99-172` ; contre-relecture 2, 3, 4 | oui |
 | 15 | Moteur commun | Un seul `moteur.js` porte toutes les règles du § 7 ; chaque type n'écrit que son plateau par `rbActivite.plateau({...})` (interface en DA-3). Aucun texte de réglage n'entre par `innerHTML` : `textContent` seulement. | brief (« chacune vit dans le moteur commun ») ; rapport § 7 | oui |
 | 16 | Sons | Trois sons (juste, faux, fin) synthétisés par le moteur avec Web Audio (oscillateurs, moins de 400 ms, enveloppe douce), aucun fichier. Licence : celle du dépôt (code écrit pour RoomBoard). Bouton Son de la barre du jeu : coupe pour la séance ; le réglage `son` reste le défaut de l'activité. | brief (« faits pour RoomBoard, licence écrite ») ; rapport § 7 (Son) | oui |
-| 17 | Mode enseignant, mode classe | Enseignant : l'activité choisie avec l'outil Sélection (toucher du titre de la bande, ou clic sur la carte) : cadre masqué, carte et poignées (décision 14 d'OI69), « Modifier l'activité » dans la barre. Classe : le cadre en jeu ; rien du tableau ne se modifie depuis le jeu, l'état du jeu n'est jamais une étape. Pas de mot de passe. | rapport § 7 (Mode enseignant) ; `oi69-cadrage.md` décision 14 | oui |
-| 18 | Doigt sur une activité | Une activité montrée est **en jeu** par défaut : le doigt joue (rapport § 5, « Utiliser la page » par défaut). Plusieurs activités peuvent être en jeu ensemble. Bouton « Écrire dessus » dans la bande : le cadre passe au repos (DA-8 d'OI69), l'encre va au tableau ; « Jouer » le rend au jeu. Pages et blocs d'OI69 gardent leur repos par défaut (décision 38). | rapport § 5 ; `oi69-cadrage.md` décisions 38, DA-8 | oui |
-| 19 | Main au clavier | Entrée sur une activité seule choisie : le jeu prend la main (cadre en jeu, focus dans le cadre, sélection vidée). Échap dans le jeu (hors plein écran et hors confirmation) : signal `rendre`, le tableau reprend le focus et l'activité redevient choisie. Tant que le focus est dans le cadre, les touches n'atteignent pas le tableau (autre document) : T ne choisit pas l'outil Texte. | rapport § 5 (Clavier) ; `engine.ts:2739` ; `keys.ts:303` | oui (à revoir selon l'essai) |
+| 17 | Mode enseignant, mode classe | Enseignant : l'activité choisie avec l'outil Sélection (toucher du titre de la bande, ou clic sur la carte) : le cadre **reste visible mais inerte, au repos** (`web-frames.ts:746-749`), gestes et poignées vont au tableau, « Modifier l'activité » dans la barre. Classe : le cadre en jeu ; rien du tableau ne se modifie depuis le jeu, l'état du jeu n'est jamais une étape. Pas de mot de passe. | rapport § 7 (Mode enseignant) ; `web-frames.ts:746-749` | oui |
+| 18 | Doigt sur une activité | Une activité montrée est **en jeu** par défaut : le doigt joue (rapport § 5, « Utiliser la page » par défaut). Plusieurs activités peuvent être en jeu ensemble, dans la limite commune de 6 cadres vivants par page (`MAX_LIVE`, `web-frames.ts:54`) ; au-delà, la carte et « Afficher », comme pour OI69. Bouton « Écrire dessus » dans la bande : le cadre passe au repos (DA-8 d'OI69), l'encre va au tableau ; « Jouer » le rend au jeu. Pages et blocs d'OI69 gardent leur repos par défaut (décision 38). | rapport § 5 ; `oi69-cadrage.md` décisions 38, DA-8 ; `web-frames.ts:54` | oui |
+| 19 | Main au clavier | Entrée sur une activité seule choisie : `bridge.giveHand()` envoie `{ rb: 1, type: "main" }`, le cadre reçoit le focus, le jeu met le focus sur sa première réponse. Échap dans le jeu (hors plein écran et hors confirmation) : `rendre`, le tableau reprend le focus et l'activité reste choisie. Tant que le focus est dans le cadre, les touches n'atteignent pas le tableau (autre document) : T ne choisit pas l'outil Texte. **Tranché par l'essai** (point 3). | rapport § 5 (Clavier) ; essai `tableau.ts:47-58`, `quiz.js:142-172` ; `engine.ts:2739` ; `keys.ts:303` | oui |
 | 20 | Annulation | Ctrl+Z (Cmd+Z) dans le jeu annule le dernier coup du jeu, dans le moteur ; jamais une étape du tableau. L'état du jeu ne s'enregistre jamais : une activité rouverte repart de zéro. Hors du jeu, Ctrl+Z reste celui du tableau. | rapport § 5 (Annulation), § 7 (Recommencer) | oui |
-| 21 | Plein écran | Bouton de la barre du jeu : signal `plein-ecran` ; le tableau étend le cadre à toute la scène (au-dessus des barres), la bande se cache. Échap ou le bouton rend la page. L'API plein écran du navigateur n'est pas employée (le cadre `allow-scripts` seul ne l'a pas). En mode « Présenter », le cadre reste jouable. | rapport § 7 (Plein écran) ; `web-frames.ts:68` | oui |
+| 21 | Plein écran | Bouton de la barre du jeu : signal `plein-ecran` ; le tableau étend le cadre à toute la scène (au-dessus des barres), la bande se cache, et le tableau pose **hors du cadre** un bouton de sortie (« Quitter le plein écran », 48 px, coin haut droit), toujours atteignable même si le jeu ne répond plus. Échap dans le jeu, ce bouton, ou Échap sur le tableau rendent la page. L'API plein écran du navigateur n'est pas employée (le cadre `allow-scripts` seul ne l'a pas). En mode « Présenter », le cadre reste jouable. | rapport § 7 (Plein écran) ; `web-frames.ts:68` ; contre-relecture 2 | oui |
 | 22 | Éditeur | Feuille plein écran à quatre étapes sur un seul écran : Choisir (grille de grandes cartes, une par type), Remplir (titre, consigne, lignes, « Ajouter une ligne », « Plus de réglages » replié), Essayer (aperçu jouable à droite ; dessous sous 900 points de large, donc sur un iPad tenu en hauteur), Poser (« Poser dans la page », ou « Enregistrer » en modification). Détail en DA-9. | rapport § 5 ; brief (priorité 2) | oui |
 | 23 | Collage depuis un tableur | Coller dans la liste lit le texte à tabulations par `tsvGrid` (`html-table.ts:180`) : une ligne par élément, colonnes dans l'ordre du type, 12 lignes au plus ; le reste est signalé (« 3 lignes de plus n'ont pas été prises : 12 au plus »). | rapport § 5 (Remplir) | oui |
-| 24 | Changer de type | Proposé entre Quiz et Cartes seulement (même forme : un terme, une réponse). Quiz → Cartes : `question`→`recto`, `bonne`→`verso`, `image`→`image_recto` ; `mauvaise1..3` gardées dans `cote`. Cartes → Quiz : l'inverse ; mauvaises réponses reprises de `cote`, sinon prises dans les `verso` des autres lignes (deux lignes au moins). `cote` est enregistrée : rien n'est perdu, même après « Enregistrer ». Vrai ou faux n'est pas proposé. | rapport § 5 (« Changer de type ») ; brief (priorité 3) | oui |
+| 24 | Changer de type | Proposé entre Quiz et Cartes seulement (même forme : un terme, une réponse). Quiz → Cartes : `question`→`recto`, `bonne`→`verso`, `image`→`image_recto` ; `mauvaise1..3` restent **dans chaque ligne**, colonnes gardées de côté du réglage `lignes`. Cartes → Quiz : l'inverse ; `image_verso` reste dans la ligne ; mauvaises réponses reprises de la ligne même, sinon prises dans les `verso` des autres lignes (deux lignes au moins). Au plus 7 colonnes (6 du Quiz + 1, ou 4 des Cartes + 3), sous la limite de 8 de `web-file.ts:83`. Le jeu et la vue imprimable ignorent les colonnes gardées de côté ; enregistrées, elles ne se perdent pas. Vrai ou faux n'est pas proposé. | rapport § 5 (« Changer de type ») ; brief (priorité 3) ; `web-file.ts:83` ; contre-relecture 7 | oui |
 | 25 | « Modifier l'activité » | Action de la barre de l'élément ajoutée par les données (`object-bar.ts`), montrée pour une activité seule choisie ; ouvre l'éditeur à « Remplir ». « Enregistrer » remplace l'image en une étape (nouvel asset, même rang, même boîte). Ni « Image », ni « Modifier » du bloc, ni pot sur une activité. | brief ; `object-bar.ts:19`, `:59` ; `fill-target.ts:107-108` ; `web-place.ts:46-54` | oui |
 | 26 | « Poser dans la page » | Ferme l'éditeur ; pose au centre de la vue une boîte de 960 × 600 unités du monde (ramenée à 80 % de la vue si elle déborde), en une étape ; l'activité n'est pas choisie et se montre en jeu. | rapport § 5 (Poser) ; hypothèse H2-1 | oui |
 | 27 | Racine « Activités prêtes » | `LibraryRoot` gagne `"ready"` (libellé « Activités prêtes »), servie par `createReadyLibraryFiles` : liste et lecture depuis un catalogue TS chargé à la demande, écriture, dossier, suppression et vidage refusés. Dossiers : niveau, puis matière. | décision 3 de Jérôme ; `library-files.ts:10` | oui |
-| 28 | Onglets du panneau | Le panneau Bibliothèque gagne deux onglets : « Mes ressources » (les sections actuelles, ouvert par défaut) et « Activités prêtes ». Les actions d'ajout, d'export, d'import et de vidage n'existent que dans le premier. | décision 3 de Jérôme ; `LibraryPanel.tsx:254-283` | oui |
+| 28 | Onglets du panneau | Le panneau Bibliothèque gagne deux onglets : « Mes ressources » (les sections actuelles, ouvert par défaut) et « Activités prêtes ». Marqués `data-lib-tab` et `.rb-library-tab`, jamais `data-tab` ni `.rb-tab`, que comptent les essais `c10a`, `c10b`, `c12` et `design-l2`. Les actions d'ajout, d'export, d'import et de vidage n'existent que dans le premier. | décision 3 de Jérôme ; `LibraryPanel.tsx:254-283` ; contre-relecture (mineure) | oui |
 | 29 | Recherche | La recherche porte sur l'onglet ouvert : racines `mine` et `shared`, ou `ready`. Même règle (nom, mots-clés, description, sans casse ni accents). | rapport § 6 ; P7 | oui |
 | 30 | « Créer une activité » | Bouton en tête du panneau Bibliothèque, au-dessus des onglets, visible dans les deux ; il ouvre l'éditeur à « Choisir ». Aucune tuile dans les Outils de classe, aucune action de barre. | décision 3 de Jérôme ; rapport § 6 (« Pourquoi pas la boîte Outils de classe ») | oui |
 | 31 | Poser une activité prête | Glisser la carte sur la page, la toucher deux fois, ou Entrée : l'activité est copiée dans le document (même pose que D26, au point lâché). « Modifier l'activité » en fait la sienne : la Bibliothèque ne change jamais. | rapport § 6 ; `LibraryPanel.tsx:63-69` | oui |
@@ -90,10 +103,10 @@ Prémisses du brief et du rapport démenties ou précisées par le code de `main
 | 34 | « Voir et modifier le code » | Dernier bouton de « Plus de réglages » : pose, décalée de 40 unités, une copie en bloc de code ordinaire (`placeWeb`, marquée car créée ici) : `html` vide, `css` du moteur, `js` moteur puis plateau, `settings` de l'activité. L'original ne change pas. La copie suit les règles d'OI69 (repos par défaut, « Arrêter », pause si elle repart ailleurs et revient modifiée). Moteur, plateau et feuille de style tiennent sous 200 Kio (`CODE_MAX`, `web-file.ts:8`, est de 256 Kio). | rapport § 5 (L'enseignant avancé) ; brief (priorité 5) ; `web-place.ts:38` | oui |
 | 35 | Vocabulaire | « widget », « template », « HTML », « script », « JSON », « builder » ajoutés à `vocabulaire-interdit.json`. Les quinze textes montrés qui les portent sont reformulés (DA-10) ; les chaînes jamais montrées reçoivent `// vocabulaire : <raison>` ; rien dans `vocabulaire-dette.json`. Mots à l'écran : « activité », « type d'activité », « Créer une activité », « Modifier l'activité », « Poser dans la page », « Changer de type », « Activités prêtes » ; jamais « modèle ». | brief, Vocabulaire ; décision 0340 ; P5 | oui |
 | 36 | Aide `?` | Groupe `ACTIVITY_GESTURES` dans `shortcuts.ts` (patron `WEB_GESTURES`, `:320`), lu par `HelpPanel.tsx` : chaque geste et sa touche (DA-11). | brief, Contexte commun ; `oi69-cadrage.md` décision 36 | oui |
-| 37 | Export PDF | Aucun code d'export : l'image (vue imprimable) se dessine comme toute image, dans l'app et dans la CLI. Un cadre par page (OI68) l'imprime comme le reste. | rapport § 5 (Export PDF) ; `oi69-cadrage.md` décision 33 | oui (à revoir selon l'essai) |
-| 38 | CLI | `state` gagne `activity` sur les images porteuses (`model`, `version`, `title`, `rows`, `known`), jamais les textes des lignes ; une note dans la ligne `.roomboard` de `FORMAT_LOTS` ; tests ; `cli-essai.mjs` fabrique une activité, la relit par `state` et l'exporte en PDF. | profil § CLI (D15) ; `state.ts:26-41` ; `formats.ts:74` ; `cli-essai.mjs:1056-1081` | oui |
-| 39 | Cœur, Wasm, empreinte, CSP | Dans `crates/`, seulement les trois textes montrés de P5 reformulés et des dispenses (aucune logique) ; modules Wasm : quelques octets de texte, mesurés, sous les 1 024 o permis ; empreinte S6 inchangée (aucune activité dans le banc) ; CSP de la coque et `BLOC_CSP` inchangées, contrôlées par `coque-csp.test.sh` et `bloc-csp.test.ts`. | brief (Taille, interdits) ; décision 0395 | oui |
-| 40 | Essais | Essai navigateur `scripts/essais/oi82-activites-navigateur.mjs` (S1 à S10, deux tailles : bureau 1280 et iPad 820), ajouté à `verifier.sh --e2e` ; fabrique du fichier piégé `scripts/essais/fabriques/activite.mjs` ; essai coque manuel `docs/essais/oi82-coque.md` ; captures 2x dans `docs/design/captures/oi82/`. | brief (Critère de fin) ; `verifier.sh:185` (patron OI69) | oui |
+| 37 | Export PDF | Aucun code d'export : l'image (vue imprimable) se dessine comme toute image, dans l'app et dans la CLI. Un cadre par page (OI68) l'imprime comme le reste. **Tranché, avec un écart assumé** : l'essai a posé la vue imprimable en traits PDF (pdf-lib, `imprimable.ts:44-54`) ; le socle garde la mise en page de l'essai mais l'imprime en image, pour n'écrire aucun code d'export dans l'app ni dans la CLI et pour que cette image serve de carte aux versions anciennes. | rapport § 5 (Export PDF) ; `oi69-cadrage.md` décision 33 ; essai, point 4 | oui (vers des traits PDF, plus tard) |
+| 38 | CLI | `state` gagne `activity` sur les images porteuses : connue, `{ model, version, title, rows, known: true }` ; inconnue, `{ model, version, known: false }` ; illisible, rien ; jamais les textes des lignes ; une note dans la ligne `.roomboard` de `FORMAT_LOTS` ; tests ; `cli-essai.mjs` fabrique une activité, la relit par `state` et l'exporte en PDF. | profil § CLI (D15) ; `state.ts:26-41` ; `formats.ts:74` ; `cli-essai.mjs:1056-1081` | oui |
+| 39 | Cœur, Wasm, empreinte, CSP | Dans `crates/`, seulement les trois textes montrés de P5 reformulés et des dispenses (`bloc.rs` compris) ; aucune logique. Module principal : départ 34 716 o de marge (`taille-wasm.md`, OI68), arrêt si elle passe sous 33 692 o (1 024 o perdus), plancher `MARGE_MIN_PRINCIPAL` 32 768 o ; mesuré et écrit dans `taille-wasm.md`. Empreinte S6 inchangée (aucune activité dans le banc). CSP de la coque et `BLOC_CSP` inchangées (`coque-csp.test.sh`, `bloc-csp.test.ts`) ; `bloc-csp.ts` reçoit ses dispenses de vocabulaire. | brief (Taille, interdits) ; décision 0395 ; contre-relecture (mineures) | oui |
+| 40 | Essais | Essai navigateur `scripts/essais/oi82-activites-navigateur.mjs` (S1 à S10, deux tailles : bureau 1280 et iPad 820 en Chromium tactile), ajouté à `verifier.sh --e2e`, qui reprend le banc de l'essai (`oi82-quiz-essai.mjs` : app sous `coqueCsp()`, forme Windows `http://tauri.localhost`) ; fabrique du fichier piégé `scripts/essais/fabriques/activite.mjs` ; test statique qui refuse `innerHTML`, `outerHTML`, `insertAdjacentHTML` et `document.write` dans `apps/web/public/activites/**` ; essai coque manuel `docs/essais/oi82-coque.md` ; essai manuel WebKit (Safari du Mac, iPad) à faire par Jérôme, consigné comme reste ; captures 2x dans `docs/design/captures/oi82/`. | brief (Critère de fin) ; `verifier.sh:185` ; essai, point 6 ; contre-relecture 9 | oui |
 
 ## 3. Carte d'impact
 
@@ -120,10 +133,10 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 
 | endroit | touché ? | pourquoi | V/S |
 |---|---|---|---|
-| `apps/web/public/bloc-hote.html:31-38` (prélude `roomboard`) | oui | `rendreLaMain`, `pleinEcran`, `geste` ajoutés ; `reglages`, `surReglages`, `finDePartie` inchangés (D14) | V |
-| `apps/web/src/web/bloc-bridge.ts:13-33` (`readFin`), `:62-152` (`createBlocBridge`) | oui | `readSignal` et option `onSignal` (DA-4) ; `fin` et la poignée de main inchangés | V |
-| `apps/web/src/web/bloc-csp.ts:2-3` (`BLOC_CSP`) | non | aucune adresse ajoutée (P2, D39) | V |
-| `crates/roomboard-shell/src/bloc.rs` (un seul chemin servi) | non | le code ne passe pas par la page hôte (D12) | V |
+| `apps/web/public/bloc-hote.html:31-38` (prélude `roomboard`) | non | les messages d'activité partent du moteur par `parent.postMessage` (D14) ; prélude inchangé | V |
+| `apps/web/src/web/bloc-bridge.ts:13-33` (`readFin`), `:62-152` (`createBlocBridge`) | oui | `readSignal`, option `onSignal`, méthode `giveHand()` (DA-4) ; `fin` et la poignée de main inchangés | V |
+| `apps/web/src/web/bloc-csp.ts:2-7` (`BLOC_CSP`) | oui (dispenses) | règle inchangée ; dispenses `// vocabulaire :` sur ses chaînes (D39) | V |
+| `crates/roomboard-shell/src/bloc.rs` (un seul chemin servi) | oui (dispenses) | aucune logique ; dispenses de vocabulaire seulement (D39) | V |
 | `apps/web/src/web/web-index.ts:14-50` (`createWebIndex`, `WebEntry`) | oui | lit aussi `activite.png` ; `WebEntry.activity` (DA-5) ; le pot et la sélection en profitent (`engine.ts:1788`) | V |
 | `apps/web/src/app/web-frames.ts:150` (`createWebFrames`), `:788-811` (`rest`, `activate`), `:351`, `:374` (bandes), `:118-128` (textes) | oui | cadres d'activité : en jeu par défaut, plusieurs ensemble, bande propre, plein écran, signaux, note de version (D11, D18, D21) ; textes « scripts » reformulés (D35) | V |
 | `apps/web/src/web/web-mark.ts` (marque) | non (réutilisé) | seulement pour la copie « Voir et modifier le code » (D34) | V |
@@ -167,7 +180,7 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 | `apps/web/src/ui/icons.ts` | oui | `list-checks`, `square-check-big`, `gallery-horizontal-end`, `square-plus`, `repeat` existe déjà (Lucide, trait 1,5) | V |
 | `apps/web/src/ui/rb.css` | oui | onglets du panneau, cadre en plein écran ; cibles `--rb-btn-m` (48 px) | S |
 | `apps/web/src/ui/SettingsPanel.tsx`, `device-settings.ts` | non | aucun réglage du poste | V |
-| `apps/web/vocabulaire-interdit.json`, `apps/web/src/vocabulaire.test.ts:126` | oui (liste) | six mots ajoutés (D35) ; test à garder vert sans dette | V |
+| `apps/web/vocabulaire-interdit.json`, `apps/web/src/vocabulaire.test.ts:126`, `:243-279` (`fichiersSource`, `unitesDeLecture`) | oui | six mots ajoutés (D35) ; le test lit aussi `apps/web/public/activites/**/*.js` (textes du jeu), une unité par fichier ; vert sans dette | V |
 | `apps/web/vocabulaire-dette.json` | non | reste vide (`[]`) | V |
 | `apps/web/src/platform/olf-read.ts:13`, `:16`, `:22` ; `app/banc.ts:93` ; `proto/stylet.ts:277-287` ; `apps/web/proto-stylet.html:30` | oui (texte) | textes montrés reformulés (DA-10) | V |
 
@@ -177,8 +190,8 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 |---|---|---|---|
 | `apps/web/src/engine/input/keys.ts:170` (`enterAction`) | non (réutilisé) | Entrée sur la sélection, branche dans `engine.ts:2739` | V |
 | `apps/web/src/engine/input/keys.ts:303` (`TOOL_KEYS`), `:224-237` (`appKey`) | non | les touches du jeu restent dans le cadre (autre document) ; à garder vertes | V |
-| `apps/web/src/engine/input/gesture.ts` (deux doigts du tableau) | oui | applique un signal `geste` reçu d'un cadre d'activité en jeu (D14) | S |
-| `apps/web/public/activites/1/moteur.js` (neuf) | oui | touches et gestes du jeu (DA-11) | — |
+| Caméra du tableau (`apps/web/src/engine/camera.ts`, bornes de zoom) | oui | applique un `geste` reçu d'un cadre d'activité connue (D14), dans ses bornes | S |
+| `apps/web/public/activites/moteur/1/moteur.js`, `moteur.css` (neufs) | oui | touches et gestes du jeu (DA-11) ; `touch-action: none` | — |
 
 ### Export PDF, miniatures et CLI
 
@@ -198,7 +211,7 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 | `apps/desktop/src-tauri/tauri.conf.json:13-25` (CSP) | non | aucune ouverture (D39) | V |
 | `apps/desktop/src-tauri/src/main.rs`, `capabilities/default.json` | non | aucun schéma ni commande | V |
 | `scripts/tests/coque-csp.test.sh` | non | à garder vert : la CSP ne bouge pas | V |
-| `scripts/controle-hors-ligne.mjs` | non | `activites/1/*.js` ne nomment aucune adresse distante ; le contrôle les lit dans `dist` | S |
+| `scripts/controle-hors-ligne.mjs` | non | `activites/**/*.js` ne nomment aucune adresse distante ; le contrôle les lit dans `dist` | S |
 | `docs/essais/oi82-coque.md` (neuf) | oui | essai manuel Mac et PC : jouer, deux doigts, clavier, PDF | — |
 
 ### Tailles et empreinte
@@ -221,7 +234,12 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 | `apps/web/src/app/library.test.ts`, `platform/library-files.test.ts`, `ui/LibraryPanel.test.tsx:115`, `:147` | oui | racine `ready`, recherche par onglet ; comptes de « Mes ressources » inchangés | V |
 | `apps/web/src/ui/CodeBlockEditor.test.tsx`, `web-frames.test.ts` (libellés) | oui (forme) | libellés reformulés (D35) | V |
 | `apps/cli/src/state.test.ts`, `formats.test.ts` | oui | `activity` ; note | V |
-| `apps/web/src/platform/olf-read.test.ts:117`, `zip-read.test.ts:233`, `app/workspace.test.ts:2054-2062` | oui (texte) | avis reformulés | V |
+| `apps/web/src/platform/olf-read.test.ts:117`, `zip-read.test.ts:233`, `zip-worker.test.ts:189`, `:205`, `app/workspace.test.ts:2054-2062` | oui (texte) | avis reformulés | V |
+| `apps/web/src/core/fake-core.test.ts:329`, `wasm-core.contract.test.ts:1044` | oui (texte) | refus de mise en forme reformulé | S |
+| `scripts/essais/c13-tableaux-navigateur.mjs:343`, `:467`, `:479`, `:490` | oui (texte) | avis d'import cherchés par leur texte | S |
+| `scripts/essais/c10a-*`, `c10b-tableau-navigateur.mjs`, `c12-pdf-navigateur.mjs`, `design-l2-*` (comptes de `data-tab`, `.rb-tab`) | non | à garder verts : les onglets de la Bibliothèque ne portent pas ces marques (D28) | S |
+| `apps/web/src/activities/no-html.test.ts` (neuf) | oui | aucun `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` dans `public/activites/**` | — |
+| `scripts/essais/oi82-quiz-essai.mjs`, `scripts/essais/oi82/` (branche de l'essai) | non | jetables ; le banc et `poserIntrus` sont repris dans l'essai du socle | V |
 | `scripts/essais/c4-bibliotheque-navigateur.mjs:118-119`, `:179`, `:187-188` | non | à garder vert : « frac » ne cherche que dans « Mes ressources » (D29) | V |
 | `scripts/essais/oi69-integration-navigateur.mjs:656`, `oi69-bloc-hote-navigateur.mjs`, `oi69-ecrire-dessus-navigateur.mjs`, `oi69-secours-navigateur.mjs`, `oi69-captures.mjs` | oui (forme) | à garder verts ; seuls les libellés « scripts » cherchés par texte changent de forme | S |
 | `scripts/essais/oh12-outils-classe-navigateur.mjs` (11 outils sous Classe) | non | à garder vert : aucune tuile neuve | V |
@@ -249,11 +267,12 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 - **Avis d'import reformulés** (OpenBoard, IWB, SVG, `.olf`) : « élément interactif non lu », « programme ignoré »,
   « contenu illisible ». Couvert par `olf-read.test.ts:112-117`, `zip-read.test.ts:232-233`, `workspace.test.ts:2054-2062`,
   les tests Rust `read.rs:2743`, `:3702` (textes attendus mis à jour, rien d'autre) et `vocabulaire.test.ts`.
-- **Prélude du bloc et pont** : trois fonctions et trois signaux de plus. Un bloc existant qui ne les appelle pas ne voit
-  aucune différence ; un message inconnu reste ignoré. Couvert par `bloc-bridge.test.ts` (cas d'OI69 inchangés, plus
+- **Pont du bloc** : `onSignal` et `giveHand()` de plus, prélude inchangé. Un bloc ordinaire ne voit aucune différence ;
+  ses messages `geste`, `rendre`, `plein-ecran` restent ignorés. Couvert par `bloc-bridge.test.ts` (cas d'OI69 inchangés, plus
   signaux d'un autre cadre refusés) et `oi69-bloc-hote-navigateur.mjs`.
-- **Index des cadres** : `activite.png` est lu. Une image ordinaire de ce nom, sans bloc `roomboard-activite`, reste une
-  image (« Image », pot, rognage). Couvert par `web-index.test.ts` (« activite.png sans bloc : image ordinaire ») et S8.
+- **Index des cadres** : `activite.png` est lu. Une image ordinaire de ce nom, sans bloc `roomboard-activite` lisible,
+  reste une image (« Image », pot, rognage) ; une activité `inconnue` est protégée comme un bloc. Couvert par `web-index.test.ts`
+  (« activite.png sans bloc : image ordinaire », « type inconnu : entrée protégée »), `fill-target.test.ts`, S6 et S8.
 - **`web-frames`** : pages et blocs gardent le repos par défaut et un seul cadre actif à la fois ; seules les activités
   sont en jeu par défaut. Couvert par `web-frames.test.ts` (cas d'OI69 inchangés) et `oi69-integration-navigateur.mjs`.
 - **Pose d'un élément web** : `placeWeb`/`replaceWeb` appellent `placeCarrier`/`replaceCarrier` extraits, sans changer
@@ -304,17 +323,18 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 | Porter les réglages dans le PNG | `apps/web/src/platform/png-text.ts` | `withPngText(png, ACTIVITY_KEY, text)`, `readPngText(png, ACTIVITY_KEY)`, `ITXT_MAX` | réutiliser |
 | Contrôler types, longueurs, lignes | `apps/web/src/web/web-file.ts:99` (`normalize`) | `normalize({ v: 1, type: "code", html: "", css: "", js: "", settings })` (patron `CodeBlockEditor.tsx:37`) | réutiliser |
 | Valeurs envoyées au bloc | `apps/web/src/web/web-file.ts:139` | `settingValues(b: CodeBlock)` | réutiliser |
-| Schéma de l'activité | rien ; termes : `roomboard-activite`, `activite`, `quiz` | `ACTIVITY_KEY`, `ACTIVITY_ASSET_NAME`, `encodeActivity(a: Activity): string` (lève), `decodeActivity(text: string): Activity \| null`, `readActivityAsset(png: Uint8Array, name: string): Activity \| null` | nouveau module `activities/activity-file.ts` (DA-6) |
+| Schéma de l'activité | rien dans `main` (essai `activite.ts`, jetable) ; termes : `roomboard-activite`, `activite`, `quiz` | `ACTIVITY_KEY`, `ACTIVITY_ASSET_NAME`, `encodeActivity(a: Activity): string` (lève), `decodeActivity(text: string): Decoded \| null`, `readActivityAsset(png: Uint8Array, name: string): Decoded \| null`, `Decoded = { etat: "connue"; activity } \| { etat: "inconnue"; modele; version }` | nouveau module `activities/activity-file.ts` (DA-6) |
 | Types connus, colonnes, conversion | rien ; termes : `modele`, `catalog`, `upgrade` | `MODELS: readonly ActivityModel[]`, `modelOf(id): ActivityModel \| null`, `upgrade(a): Activity \| null`, `changeType(a: Activity, to: ModelId): Activity` | nouveau module `activities/catalog.ts` |
 | Pose et remplacement en une étape | `apps/web/src/web/web-place.ts:31-54` | extraire `placeCarrier(d, page, c: { blob: Blob; name: string }, matrix, w, h): Promise<string \| null>` et `replaceCarrier(d, id, c): Promise<string \| null>` ; `placeWeb`/`replaceWeb` les appellent | étendre |
 | Pose de la copie « Voir et modifier le code » | `apps/web/src/web/web-place.ts:38` | `placeWeb(d, page, block: CodeBlock, matrix, w, h)` | réutiliser |
 | PNG de la carte | `apps/web/src/platform/png-encode.ts:78` ; jetons `web-card.ts:12-15` | `encodePng(...)` ; `CARD_FILL`, `CARD_STROKE`, `CARD_TEXT`, `CARD_HEADING` exportés | réutiliser ; étendre (export) |
-| Vue imprimable | rien ; termes : `printable`, `imprimable`, `paintPlaceholder` | `drawActivityCard(a: Activity, w: number, h: number): Promise<Uint8Array>` | nouveau module `activities/activity-card.ts` (DA-7) |
-| Lire le code des types à son adresse | `apps/web/src/app/backgrounds-apply.ts:33` (`fetchPackFiles`) | `fetchPackFiles(fetch, "./activites/1/").read(file)` ; `loadModelCode(id): Promise<{ css: string; js: string }>` en mémoire | réutiliser (+ petite fonction dans `activities/model-code.ts`) |
+| Peindre la vue imprimable | rien dans `main` ; termes : `printable`, `imprimable`, `paintPlaceholder` | `drawActivityCard(a: Activity, w: number, h: number): Promise<Uint8Array>` (peint `vueImprimable`) | nouveau module `activities/activity-card.ts` (DA-7) |
+| Lire le code des types à son adresse | `apps/web/src/app/backgrounds-apply.ts:24`, `:33` (`missingPackFile`, `fetchPackFiles`) | `fetchPackFiles(fetch, "./activites/", (file) => \`type d'activité introuvable : ${file}\`)` (troisième paramètre facultatif, défaut : message actuel) ; `loadModelCode(modele, version): Promise<{ css: string; js: string }>` en mémoire | étendre (+ petite fonction dans `activities/model-code.ts`) |
 | Index des images porteuses | `apps/web/src/web/web-index.ts:14` | `WebEntry.activity?: ActivityRef` ; dépendance `activity(png, name): Promise<WebEntry \| null>` ; `load` admet `ACTIVITY_ASSET_NAME` | étendre |
 | Cadres vivants, bande, repos, trou | `apps/web/src/app/web-frames.ts:150` | `WebFrames.play(id): void` ; bande d'activité par table ; état « jeu » par élément ; plein écran ; `onSignal` | étendre |
-| Pont du bloc | `apps/web/src/web/bloc-bridge.ts:62` | `readSignal(data): BlocSignal \| null` ; option `onSignal?(s: BlocSignal): void` | étendre (DA-4) |
-| Prélude du bloc | `apps/web/public/bloc-hote.html:31` | `roomboard.rendreLaMain()`, `roomboard.pleinEcran(oui: boolean)`, `roomboard.geste(g)` | étendre |
+| Pont du bloc | `apps/web/src/web/bloc-bridge.ts:62` | `readSignal(data): BlocSignal \| null` ; option `onSignal?(s: BlocSignal): void` ; `BlocBridge.giveHand(): void` | étendre (DA-4) |
+| Prélude du bloc | `apps/web/public/bloc-hote.html:31` | aucun appel neuf : le moteur poste lui-même | réutiliser (inchangé) |
+| Vue imprimable | essai `scripts/essais/oi82/imprimable.ts:19` (jetable, hors `main`) | forme `Vue` reprise : `vueImprimable(a: Activity): Vue` | nouveau module `activities/printable.ts` (pur, sans DOM) |
 | Vue de sélection | `apps/web/src/engine/engine.ts:58`, `:1081` ; `ui/item-state.ts:51` | `SelectionWeb.type: "page" \| "code" \| "activite"`, `modele?: string` | étendre |
 | Entrée sur la sélection | `apps/web/src/engine/engine.ts:2739` ; `keys.ts:170` | port `deps.play?(id: string): boolean` | étendre |
 | « Modifier l'activité » | `apps/web/src/ui/object-bar.ts:19`, `:59` ; `toolbar-host.ts:13` ; `workspace.ts:1142` | `a("edit-activity", "Modifier l'activité", "pen-line", null)` ; `SHOWN["edit-activity"] = (v) => some(v) && v.selectionWeb?.type === "activite"` | étendre |
@@ -326,11 +346,11 @@ que le brief nomme. Toutes les lignes sont lues dans le code (V) sauf mention S.
 | Panneau | `apps/web/src/ui/LibraryPanel.tsx:87` | onglets ; `createActivity(): void` ; `place` reçoit l'entrée `activite` | étendre |
 | Glisser vers la page | `apps/web/src/ui/resource-drag.ts` | `startResourceDrag(e, drop, { label, thumbnail })` | réutiliser |
 | Aide | `apps/web/src/ui/shortcuts.ts:320` ; `HelpPanel.tsx` | `ACTIVITY_GESTURES: readonly GridGesture[]` | étendre |
-| État CLI | `apps/cli/src/state.ts:26` (`webStates`) | `ActivityState = { model, version, title, rows, known }` ; `ElementState.activity?` ; lu dans le même parcours | étendre |
+| État CLI | `apps/cli/src/state.ts:26` (`webStates`) | `ActivityState = { model, version, title?, rows?, known }` (lit `decodeActivity`, trois issues) ; `ElementState.activity?` ; lu dans le même parcours | étendre |
 | Note des formats | `apps/cli/src/formats.ts:74` | ligne `.roomboard` | étendre |
 | Banc et CSP réelles | `scripts/essais/commun.mjs:46` (`serve`), `:282` (`coqueCsp`), `:290` (`blocCsp`) | `serve({ headersFor })` | réutiliser |
 | Fabrique `iTXt` des essais | `scripts/essais/cli-essai.mjs:1057` | clé passée en paramètre | étendre |
-| Moteur commun du jeu | rien ; termes : `score`, `Recommencer`, `juste`, `faux` (hors tableau de tri) | `rbActivite.plateau(def: Plateau)` dans le bloc (DA-3) | nouveau module `public/activites/1/moteur.js` |
+| Moteur commun du jeu | rien dans `main` (essai `quiz.js`, jetable : gestes, `main`, `rendre`) ; termes : `score`, `Recommencer`, `juste`, `faux` | `rbActivite.plateau(def: Plateau)` dans le bloc (DA-3) | nouveau module `public/activites/moteur/1/moteur.js` |
 
 Constats d'architecture ouverts des zones touchées (`docs/architecture-constats.md`) : ligne 28 (`library-files.ts:21`,
 deux portes pour vider une racine) — la racine `ready` refuse `remove("")` et `clear()` toutes deux, le constat ne
@@ -347,7 +367,7 @@ Niveau 1 — difficiles à défaire ou visibles des utilisateurs :
   reste lisible par la nouvelle version, pas par celle-ci (une carte s'y montre).
 - **H1-3** · Bornes des textes (DA-6) : question 200, réponse 80, recto et verso 120, explication 300 caractères.
 - **H1-4** · Vue imprimable en image (D10, D37) : PDF sans trou mais en image de 2 048 points au plus, pas en texte
-  sélectionnable. À revoir selon l'essai.
+  sélectionnable (écart E2 avec l'essai).
 - **H1-5** · Activité en jeu par défaut et plusieurs en jeu ensemble (D18) : un trait de stylo commencé sur une activité
   va au jeu tant qu'« Écrire dessus » n'est pas touché.
 - **H1-6** · Entrée sur une activité = jouer (D19) ; la modification passe par la barre de l'élément.
@@ -357,8 +377,12 @@ Niveau 1 — difficiles à défaire ou visibles des utilisateurs :
 - **H1-9** · Sons synthétisés (D16) : timbre et volume jugés à l'essai.
 - **H1-10** · « Créer une activité » en tête du panneau Bibliothèque (D30) et nulle part ailleurs.
 - **H1-11** · Recherche limitée à l'onglet ouvert (D29).
-- **H1-12** · Signaux `rendre` et `plein-ecran` acceptés de tout bloc actif, `geste` des seuls cadres d'activité (DA-4). À
-  revoir selon l'essai (deux doigts).
+- **H1-12** · Messages `rendre`, `plein-ecran`, `geste` crus des seuls cadres d'activité connue (DA-4) : la copie « Voir et
+  modifier le code » perd le plein écran, Échap et les deux doigts (on sort par la bande, comme un bloc d'OI69).
+- **H1-14** · iPad prouvé en Chromium tactile seulement (écart E4) ; WebKit (gestes, Web Audio dans un cadre opaque,
+  `touch-action`) reste à essayer à la main sur le Mac puis l'iPad, par Jérôme.
+- **H1-15** · Choix de la feuille imprimable triés, la bonne réponse jamais première (D10, DA-7) : un élève attentif peut
+  en déduire qu'elle n'est jamais en tête.
 - **H1-13** · Mesure du « moins de deux minutes » (S1) : frappe simulée à 4 caractères par seconde et une seconde par
   toucher ; elle approche un enseignant, elle ne le remplace pas (essai réel avec Jérôme).
 
@@ -373,6 +397,7 @@ Niveau 2 — les autres :
 - **H2-5** · Activités prêtes sans vignette : pastille du type (« Quiz », « Vrai ou faux », « Cartes ») au lieu d'une image.
 - **H2-6** · Seuil de 900 points de large pour passer l'aperçu sous la liste.
 - **H2-7** · Copie « Voir et modifier le code » décalée de 40 unités, au repos (règle d'OI69).
+- **H2-9** · Bouton « Quitter le plein écran » du tableau au coin haut droit (D21).
 - **H2-8** · Sans `allow-modals`, la confirmation de R est une barre du jeu (« Recommencer ? Oui · Non »), pas `confirm()`.
 
 ## 5. Décisions d'architecture
@@ -384,11 +409,13 @@ Décision : `AddImage` d'un PNG `activite.png` (la vue imprimable) qui porte `iT
 Conséquences : PDF, miniature, CLI et versions anciennes montrent la vue imprimable ; un genre du cœur reste possible plus tard.
 
 **DA-2 · Code des types : fichiers de l'application, envoyés par message.**
-Contexte : P2 — la CSP du bloc refuse toute adresse de script, la coque ne sert qu'une page.
-Décision : `apps/web/public/activites/1/{moteur.js, moteur.css, quiz.js, vrai-faux.js, cartes.js}` lus par la page
-(`fetchPackFiles`), concaténés (moteur puis plateau), envoyés au bloc par `{ rb: 1, type: "code", html: "", css, js, actif: true, settings }`.
-Conséquences : aucune CSP ne bouge ; hors ligne compris ; le dossier `1` suit la génération du moteur, pas la version des
-réglages. À revoir selon l'essai : si l'essai prouve une autre voie sans ouvrir de CSP, la suivre.
+Contexte : P2 — la CSP du bloc refuse toute adresse de script, la coque ne sert qu'une page ; l'essai l'a vérifié.
+Décision : `apps/web/public/activites/{moteur/1/moteur.js, moteur/1/moteur.css, quiz/1/quiz.js, vrai-faux/1/vrai-faux.js,
+cartes/1/cartes.js}` lus par la page à l'adresse que donne la table fermée (`fetchPackFiles`), concaténés (moteur puis
+plateau), envoyés au bloc par `{ rb: 1, type: "code", html: "", css, js, actif: true, settings }`. `moteur.css` pose
+`touch-action: none` sur `html` (comme `quiz.css` de l'essai) pour que le doigt reste au jeu et que deux doigts partent en `geste`.
+Conséquences : aucune CSP ne bouge. Hors ligne : vrai dans la coque (fichiers livrés) ; dans le navigateur, sans service
+worker, comme la page hôte d'OI69 (H1-11 d'OI69), une activité ne se monte pas sans le serveur.
 
 **DA-3 · Moteur commun et plateaux.**
 Contexte : règles du § 7 tenues une fois ; un type ne dessine que son plateau.
@@ -410,23 +437,29 @@ rbActivite.plateau({
 Conséquences : un plateau ne peut ni oublier le retour, ni le score, ni Recommencer ; les tests vitest chargent le texte des
 fichiers dans happy-dom avec un faux prélude.
 
-**DA-4 · Signaux du bloc vers le tableau.**
-Contexte : deux doigts, Échap et plein écran passent la frontière du cadre (rapport § 5, points durs).
-Décision (bloc → tableau, données seules, objet simple, clés exactes) :
+**DA-4 · Messages entre le tableau et le jeu** (format de l'essai, `tableau.ts:27-46`, `quiz.js:99-172`).
+Contexte : deux doigts, Entrée, Échap et plein écran passent la frontière du cadre (rapport § 5, points durs).
+Décision, jeu → tableau, objet simple à clés exactes, données seules :
 `{ rb: 1, type: "rendre" }` ; `{ rb: 1, type: "plein-ecran", oui: boolean }` ;
-`{ rb: 1, type: "geste", phase: "debut" | "suite" | "fin", x: number, y: number, d: number }` (milieu des deux doigts et
-leur écart, en points CSS du cadre, finis, bornés à ±10⁵). Acceptés seulement si `event.source === cadre.contentWindow`, bloc
-actif et code envoyé (comme `fin`). `rendre` et `plein-ecran` : de tout bloc actif ; `geste` : des seuls cadres
-d'activité en jeu, 60 par seconde au plus, effet sur la vue seule (jamais une étape). Tout autre message reste ignoré.
-Conséquences : le contrat d'OI69 ne perd rien ; S8 envoie chaque signal depuis un autre cadre et prouve le refus.
+`{ rb: 1, type: "geste", dx: number, dy: number, echelle: number }` (cinq clés exactement) : le jeu suit deux doigts par
+`screenX`/`screenY` ; `dx`, `dy` = déplacement du milieu des deux doigts depuis le message précédent, `echelle` = rapport de
+leurs écarts ; valeurs finies, ramenées à `dx`, `dy` ∈ [−500, 500] et `echelle` ∈ [0,5 ; 2] ; le zoom obtenu reste dans
+les bornes de la caméra du tableau ; effet sur la vue seule, jamais une étape. Tableau → jeu : `{ rb: 1, type: "main" }`,
+par `BlocBridge.giveHand()` (nouvelle méthode, seulement en état `envoye`). Réception (`readSignal`, option `onSignal` du
+pont) : seulement si `event.source === cadre.contentWindow`, bloc actif, code envoyé, **et** cadre d'activité connue ; tout
+autre émetteur (bloc ordinaire, copie de code, autre cadre) est ignoré, comme tout message inconnu.
+Conséquences : `bloc-hote.html` et le contrat d'OI69 ne changent pas ; S8 envoie chaque message depuis un bloc ordinaire
+et un autre cadre et prouve le refus (patron `poserIntrus` de l'essai).
 
 **DA-5 · Cadres d'activité.**
 Contexte : D11, D17 à D21, sans changer pages et blocs.
-Décision : `WebEntry.activity = { modele, version, etat: "connue" | "inconnue", titre }`. Connue : `content` = bloc en
-mémoire (`html: ""`, code des types, `settings`), `trusted: true` ; cadre en jeu par défaut, plusieurs ensemble ; bande :
-poignée, titre « Quiz · <titre> » (toucher = choisir), « Écrire dessus » ou « Jouer ». Inconnue : pas de cadre, carte et
-note de version. `WebFrames.play(id)` : jeu, focus dans le cadre. Signal `rendre` : focus au tableau, activité choisie.
-Conséquences : `web-frames.test.ts` garde tous les cas d'OI69 ; une activité choisie montre sa carte et ses poignées.
+Décision : `WebEntry.activity = { etat: "connue" | "inconnue", modele, version, titre }` ; `illisible` ne crée pas
+d'entrée. Connue : `content` = bloc en mémoire (`html: ""`, code des types, `settings`), `trusted: true` ; cadre en jeu par
+défaut, plusieurs ensemble (6 au plus par page) ; bande : poignée, titre « Quiz · <titre> » (toucher = choisir),
+« Écrire dessus » ou « Jouer ». Inconnue : entrée gardée (protégée comme un bloc : pot, « Image », rognage exclus), aucun
+cadre, carte et note de version. `WebFrames.play(id)` : jeu et `giveHand`. Signal `rendre` : focus au tableau, activité
+choisie. Choisie : cadre visible inerte (`web-frames.ts:746-749`).
+Conséquences : `web-frames.test.ts` garde tous les cas d'OI69 ; une activité inconnue ne peut pas être réécrite sans son bloc.
 
 **DA-6 · Format exact.**
 ```ts
@@ -434,8 +467,9 @@ type Activity = { v: 1; type: "activite"; modele: "quiz" | "vrai-faux" | "cartes
   settings: Setting[] /* Setting d'OI69, web-file.ts:16 */ };
 // Réglages attendus, dans cet ordre, tous présents :
 //   titre: texte ≤ 120 ; consigne: texte ≤ 200 ; lignes: lignes (max 12, colonnes du type, 1 ligne au moins pour poser) ;
-//   verifier: texte "tout-de-suite" | "au-bouton" ; melanger: nombre 0 | 1 ; son: nombre 0 | 1 ;
-//   cote: lignes facultatif (max 12 ; colonnes d'un autre type de la liste, D24).
+//   verifier: texte "tout-de-suite" | "au-bouton" ; melanger: nombre 0 | 1 ; son: nombre 0 | 1.
+// Colonnes de `lignes` : celles du type, dans l'ordre, puis au plus les colonnes gardées de côté par « Changer de type »
+//   (celles de l'autre type de même forme, D24) ; 8 au plus (`web-file.ts:83`).
 // Colonnes (nom : genre, borne, libellé à l'écran) :
 //   quiz      question: texte 200 « Question » · bonne: texte 80 « Bonne réponse » · mauvaise1: texte 80 « Mauvaise réponse »
 //             · mauvaise2, mauvaise3: texte 80 « Autre mauvaise réponse » · image: image « Image »
@@ -446,15 +480,20 @@ type Activity = { v: 1; type: "activite"; modele: "quiz" | "vrai-faux" | "cartes
 //   cartes = recto ou image_recto, verso ou image_verso. Une ligne incomplète se garde dans l'éditeur, pas dans le jeu.
 ```
 Défauts : `verifier` `tout-de-suite`, `melanger` 1, `son` 1. Conversion : `upgrades: Record<ModelId, ((s: Setting[]) => Setting[])[]>`,
-version lue < version connue → chaîne appliquée ; > → `etat: "inconnue"`.
+version lue < version connue → chaîne appliquée ; > ou type hors table → `inconnue` ; hors bornes d'une version connue → `illisible`.
+Décodage : `decodeActivity(text): { etat: "connue"; activity: Activity } | { etat: "inconnue"; modele: string; version: number } | null`
+(`null` = `illisible` ; `modele` ≤ 40 caractères, « ? » s'il manque ; `version` entier 1..1000, 0 s'il manque).
 
 **DA-7 · Vue imprimable et carte de repli.**
 Contexte : un cadre ne se photographie pas ; la CLI n'a pas de navigateur.
-Décision : `drawActivityCard` dessine, au canvas, fond `#FFFFFF`, filet `#E0E0E8`, rayon 12 : en-tête « Activité : <type> »,
-titre, consigne, puis par ligne la question (ou l'affirmation, ou le recto) et des cases vides (réponses du Quiz sans
-marque, « Vrai ☐ Faux ☐ », verso en blanc) ; deux colonnes au-delà de six lignes ; taille de police réduite jusqu'à 12 px
-d'image, puis coupe avec « … ». Jamais les bonnes réponses. Image : 2 × la boîte, 2 048 points au plus.
-Conséquences : l'export (app et CLI) n'a aucun code neuf ; l'image est la carte de repli. À revoir selon l'essai.
+Décision : `vueImprimable(a: Activity): Vue` (pure, sans DOM, forme `Vue` de l'essai : textes et cases) calcule la page ;
+`drawActivityCard` la peint au canvas : fond `#FFFFFF`, filet `#E0E0E8`, rayon 12, en-tête « Activité : <type> », titre,
+consigne, puis par ligne : Quiz, la question et ses choix triés (`localeCompare` « fr », numérique) chacun devant une case
+vide, et **si la bonne réponse arrive première, elle échange sa place avec la deuxième** (jamais première par
+construction ; test sur toutes les lignes des 12 activités prêtes et sur des cas forgés) ; Vrai ou faux, l'affirmation et
+« Vrai ☐ Faux ☐ » ; Cartes, le recto et une ligne vide. Aucune marque de la bonne réponse, ni explication, ni verso.
+Deux colonnes au-delà de six lignes ; police réduite jusqu'à 12 points d'image, puis « … ». Image : 2 × la boîte, 2 048
+points au plus. Conséquences : l'export (app et CLI) n'a aucun code neuf ; l'image est la carte de repli.
 
 **DA-8 · Racine « Activités prêtes » et les 12 activités.**
 Contexte : décision 3 de Jérôme ; rapport § 6.
@@ -539,9 +578,12 @@ activités, S5. Lot 3 : « Voir et modifier le code », S10. Conséquences : le 
 Contexte : un fichier reçu fait tourner le code livré tout de suite.
 Décision : seule entrée non fiable, les réglages : contrôle en deux passes (D4), affichage en `textContent`, images en
 `data:` d'un type d'image (OI69), nom de type pris dans la liste fermée, signaux bornés à leur cadre (DA-4). Fichier
-piégé de S8 : réglage trop long, `<img src=x onerror=…>` dans une question, type `bingo`, version 99, `fin` et `geste`
-venus d'un autre cadre, ligne en trop (13). Défenses du bloc d'OI69 (cadre opaque, CSP sans réseau) inchangées.
-Conséquences : un réglage refusé laisse une image (la carte), jamais un jeu à moitié lu.
+piégé de S8 : réglage trop long, `<img src=x onerror=…>` dans une question, une mauvaise réponse, une explication, un
+verso et le titre, type `bingo`, version 99, `fin`, `geste`, `rendre` et `plein-ecran` venus d'un bloc ordinaire ou d'un
+autre cadre, ligne en trop (13). Test statique : aucun `innerHTML`, `outerHTML`, `insertAdjacentHTML` ni `document.write`
+dans `apps/web/public/activites/**`. Défenses du bloc d'OI69 (cadre opaque, CSP sans réseau) inchangées.
+Conséquences : une activité `illisible` laisse une image (la carte), une `inconnue` une carte protégée ; jamais un jeu à
+moitié lu.
 
 ## 6. Scénarios d'acceptation
 
@@ -555,9 +597,11 @@ Chacun se joue dans l'essai navigateur au banc (CSP de la coque et du bloc réel
   retire en une étape.
 - **S2 · Jouer le Quiz au doigt.** Toucher une bonne réponse : coche verte, réponse fixée ; une mauvaise : croix, la
   bonne s'allume ; finir : « 3 sur 5 », la bande dit « Score : 3 / 5 » ; « Recommencer » mélange et repart ;
-  « Montrer la solution » puis « Cacher la solution » ; « Plein écran » couvre la scène, le bouton la rend ; deux doigts
+  « Montrer la solution » puis « Cacher la solution » ; « Plein écran » couvre la scène, le bouton du jeu la rend, puis
+  le bouton du tableau hors du cadre la rend aussi ; deux doigts
   sur l'activité déplacent puis zooment le tableau ; aucune étape du tableau n'a été créée par le jeu.
-- **S3 · Jouer au clavier.** Choisir l'activité, Entrée : le jeu a la main ; 1 à 4 répondent, Entrée passe ; T ne
+- **S3 · Jouer au clavier.** Choisir l'activité, Entrée : le tableau envoie `main`, le jeu a la main (focus sur la
+  première réponse) ; 1 à 4 répondent, Entrée passe ; T ne
   choisit pas l'outil Texte ; Ctrl+Z annule le dernier coup, l'historique du tableau ne bouge pas ; R puis « Oui »
   recommence ; Échap rend la main, l'activité est choisie, Entrée la reprend.
 - **S4 · Vrai ou faux, Cartes, Changer de type.** Créer un Vrai ou faux de trois affirmations, jouer V et F au clavier et
@@ -570,18 +614,22 @@ Chacun se joue dans l'essai navigateur au banc (CSP de la coque et du bloc réel
   l'onglet : une carte ; chercher « frac » dans « Mes ressources » : le résultat d'avant, seul.
 - **S6 · Enregistrer et rouvrir à l'identique.** Jouer à moitié une activité de chaque type, enregistrer, rouvrir : les
   réglages sont identiques (`state` de la CLI égal avant et après), le jeu repart de zéro (aucun score, aucune carte
-  retournée). Un fichier dont le type est inconnu ou la version 99 montre la carte « Activité : Quiz » et la note de
-  version, sans cadre ; un fichier d'avant le lot s'ouvre à l'identique.
+  retournée). Un fichier qui porte un type `bingo` et un Quiz de version 99 : chacun montre sa carte et la note de
+  version, sans cadre ; le pot et « Image » ne s'y appliquent pas ; enregistré puis rouvert, le bloc
+  `roomboard-activite` est intact. Un fichier d'avant le lot s'ouvre à l'identique.
 - **S7 · PDF et CLI.** Exporter en PDF depuis l'app une page qui porte un Quiz et des Cartes : la vue imprimable paraît,
   sans trou ni réponse. `node apps/cli/dist/roomboard.mjs state <fichier>` rend `activity` (`model: "quiz"`, `version: 1`,
   `title`, `rows: 5`, `known: true`), jamais les textes des lignes ; `export <fichier> --out x.pdf` code 0 ;
   `cli-essai.mjs` affiche `CLI : OK`.
-- **S8 · Fichier piégé.** Ouvrir la fabrique `fabriques/activite.mjs` : réglage de 5 000 caractères, `<img src=x
-  onerror=…>` dans une question, type `bingo`, version 99, 13 lignes : chaque activité reste une image ou se joue avec le
-  texte affiché tel quel, aucun script n'est exécuté (oracle : aucune requête, aucun message de console du piège) ; un
-  autre cadre envoie `fin`, `geste`, `rendre` : rien ne change.
-- **S9 · iPad 820 px.** L'éditeur passe l'aperçu sous la liste ; chaque cible mesure 48 px au moins (64 px pour les
-  réponses) ; la poignée et la bande restent hors du jeu ; S1 à S3 tiennent à cette taille.
+- **S8 · Fichier piégé.** Ouvrir la fabrique `fabriques/activite.mjs` : `<img src=x onerror=…>` dans le titre, une
+  question, une mauvaise réponse, une explication et un verso : le jeu les affiche tels quels, aucun script ne tourne
+  (oracle : aucune requête, aucun message de console du piège) ; réglage de 5 000 caractères et 13 lignes dans un Quiz
+  v1 : `illisible`, image ordinaire ; type `bingo` et version 99 : `inconnue`, carte protégée et note de version ; un bloc
+  ordinaire et un autre cadre envoient `fin`, `geste`, `rendre`, `plein-ecran` : rien ne change (ni caméra, ni focus, ni
+  plein écran).
+- **S9 · iPad 820 px (Chromium tactile).** L'éditeur passe l'aperçu sous la liste ; chaque cible mesure 48 px au moins (64 px pour les
+  réponses) ; la poignée et la bande restent hors du jeu ; S1 à S3 tiennent à cette taille. WebKit (Safari du Mac, puis un iPad) : essai manuel de Jérôme, écrit dans
+  `docs/essais/oi82-coque.md`, reste consigné tant qu'il n'est pas fait.
 - **S10 · Voir et modifier le code.** Dans « Plus de réglages », « Voir et modifier le code » : une copie en bloc de code
   paraît à côté, avec le programme et les réglages remplis ; l'original est inchangé ; la copie se joue après « Utiliser le
   bloc ».
@@ -596,10 +644,9 @@ Chacun se joue dans l'essai navigateur au banc (CSP de la coque et du bloc réel
   activités prêtes, images dans les activités prêtes.
 - Lecture des conteneurs ActivInspire vers une activité.
 - Documentation publique (`roomflow-site`), `roomboard-prive`, `~/RoomFlow`.
-- Essai sur un vrai iPad et dans une vraie coque Windows ou macOS : manuel, écrit dans `docs/essais/oi82-coque.md`, par la
-  file du PC ou le Mac.
+- Essai sur un vrai iPad, dans Safari (WebKit) et dans une vraie coque Windows ou macOS : manuel, écrit dans
+  `docs/essais/oi82-coque.md`, par Jérôme (Mac, iPad) ou la file du PC ; reste consigné à la clôture tant qu'il n'est pas fait.
 
 ## 8. Portes immédiates
 
-Aucune. (Condition posée par Jérôme, hors porte : l'essai jetable doit réussir ; s'il échoue sur un point sans solution
-dans le cadre, le chantier s'arrête selon le brief, priorité 1, et ce cadrage est à reprendre.)
+Aucune. (La condition posée par Jérôme, un essai jetable réussi, est remplie : commit `44734e24` de `exp/oi82-essai-jetable`.)
