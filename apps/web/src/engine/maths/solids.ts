@@ -285,6 +285,22 @@ export function readSolid(bytes: Uint8Array): SolidSpec | null {
   return { v: 1, kind: o["kind"] as SolidKind, size: [size[0], size[1], size[2]], colored: o["colored"], hidden: o["hidden"] };
 }
 
+/** OH49 (relecture) : réglages d'un solide lus dans l'en-tête (20 octets) puis le seul bloc JSON d'un GLB, jamais le
+ *  fichier entier ni son bloc binaire ; null si ce n'est pas un GLB porteur de réglages. */
+export async function readSolidBlob(blob: Blob): Promise<SolidSpec | null> {
+  if (blob.size < 20) return null;
+  const head = new Uint8Array(await blob.slice(0, 20).arrayBuffer());
+  const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  if (v.getUint32(0, true) !== 0x46546c67 || v.getUint32(16, true) !== 0x4e4f534a) return null;
+  const len = v.getUint32(12, true);
+  if (20 + len > blob.size) return null;
+  const json = new Uint8Array(await blob.slice(20, 20 + len).arrayBuffer());
+  const bytes = new Uint8Array(20 + len);
+  bytes.set(head);
+  bytes.set(json, 20);
+  return readSolid(bytes);
+}
+
 /** Contour vu (segments `[x1 y1 z1 x2 y2 z2]`) : deux génératrices du cylindre et du cône, cercle de la sphère ; rien pour un polyèdre.
  *  La caméra regarde l'origine depuis `(sin yaw cos pitch, sin pitch, cos yaw cos pitch)` (convention de `model-frames`). */
 export function solidSilhouette(s: SolidSpec, cam: ModelCamera): Float32Array {

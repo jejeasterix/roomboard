@@ -933,7 +933,8 @@ export function App(props: AppProps): JSX.Element {
     rows: () => {
       tick();
       state();
-      return layerRows(ws.active().board.doc, state().page);
+      // OH49 (GC3) : un solide porte son nom dans la liste.
+      return layerRows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
     },
     selected: () => state().selection ?? [],
     select: (ids) => ws.active().board.engine.select(ids),

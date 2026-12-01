@@ -35,7 +35,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { readSolid, solidMesh, solidSilhouette, SOLID_EDGE, type SolidSpec } from "../engine/maths/solids";
+import { readSolidBlob, solidMesh, solidSilhouette, SOLID_EDGE, type SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
 import {
   COMPRESSED_MESSAGE,
@@ -450,7 +450,8 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
       const wait = settled(manager);
       try {
         // OH49 (DA-1) : un GLB porteur de réglages de solide est dessiné depuis ses réglages ; tout autre fichier : lecteur.
-        const spec = src.format === "glb" ? readSolid(new Uint8Array(await src.main.arrayBuffer())) : null;
+        // OH49 (relecture) : en-tête et bloc JSON seulement ; le fichier entier n'est lu que par le lecteur glTF.
+        const spec = src.format === "glb" ? await readSolidBlob(src.main) : null;
         if (spec !== null) {
           const { root, parts } = solidRoot(spec);
           const sphere = new Box3().setFromObject(root.getObjectByName("solid-faces") ?? root).getBoundingSphere(new Sphere());

@@ -45,7 +45,7 @@ import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
 import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type ModelViewLoader } from "../platform/model-view";
 import {
-  defaultSolid, readSolid, solidGlb, SOLID_BOX, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
+  defaultSolid, readSolidBlob, solidGlb, SOLID_BOX, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
 } from "../engine/maths/solids";
 import type { InputSample } from "../engine/input/sampler";
 import type { ImageTarget } from "../platform/image-import";
@@ -813,10 +813,10 @@ async function buildBoardSession(
     const blob = assets.get(asset);
     if (blob === undefined) return;
     solidReads.add(asset);
-    void blob
-      .arrayBuffer()
+    // OH49 (relecture) : en-tête et bloc JSON seulement (`readSolidBlob`), jamais le fichier entier.
+    void readSolidBlob(blob)
       .then(
-        (buf) => void solidIndex.set(asset, readSolid(new Uint8Array(buf))),
+        (spec) => void solidIndex.set(asset, spec),
         () => void solidIndex.set(asset, null),
       )
       .finally(() => {
@@ -912,8 +912,26 @@ async function buildBoardSession(
     });
     if (fresh !== null) engine.select([fresh]);
   };
-  /** OH49 (#7, #10) : vue `v` du solide `id` et son instantané, une étape (patron de « Vue initiale »). */
+  /** OH49 (relecture) : dernière vue demandée par solide, pas encore rendue ; un seul rendu à la fois par solide. Les
+   *  appuis arrivés pendant un rendu sont fusionnés : le suivant rend la dernière (une étape par rendu écrit). */
+  const solidViewsWanted = new Map<string, ModelCamera>();
+  const solidViewsBusy = new Set<string>();
   const viewSolid = async (id: string, v: ModelCamera): Promise<void> => {
+    solidViewsWanted.set(id, v);
+    if (solidViewsBusy.has(id)) return;
+    solidViewsBusy.add(id);
+    try {
+      for (let next = solidViewsWanted.get(id); next !== undefined && !disposed; next = solidViewsWanted.get(id)) {
+        solidViewsWanted.delete(id);
+        await renderSolidView(id, next);
+      }
+    } finally {
+      solidViewsBusy.delete(id);
+      solidViewsWanted.delete(id);
+    }
+  };
+  /** OH49 (#7, #10) : vue `v` du solide `id` et son instantané, une étape (patron de « Vue initiale »). */
+  const renderSolidView = async (id: string, v: ModelCamera): Promise<void> => {
     const e = doc.element(id);
     if (e === null || e.kind !== "model3d" || solidOf(id) === null) return;
     if (e.model3d.yaw === v.yaw && e.model3d.pitch === v.pitch && e.model3d.snapshot !== null) return;
