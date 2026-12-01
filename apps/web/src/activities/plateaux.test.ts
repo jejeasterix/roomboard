@@ -256,3 +256,55 @@ describe("plateaux : texte seul et liste fermée", () => {
 });
 
 const CSS_MIN = lireJeu("moteur/1/moteur.css");
+
+describe("Cartes : constats T18", () => {
+  it("Cartes : revenir sur une carte rangée (← ou balayage) ne recompte pas, score ≤ total", () => {
+    const b = cartes({}, cartesLignes.slice(0, 2));
+    b.touche(" ");
+    b.touche("1");
+    b.touche("ArrowLeft");
+    expect(b.texte(".rb-carte-face")).toBe("chat");
+    b.touche(" ");
+    b.touche("1");
+    const c = carte(b);
+    b.pointeur("pointerdown", 1, 100, 100, c);
+    b.pointeur("pointerup", 1, 300, 100, c);
+    expect(b.texte(".rb-carte-face")).toBe("chat");
+    b.touche(" ");
+    b.touche("1");
+    b.touche(" ");
+    b.touche("1");
+    expect(b.fins).toEqual([{ score: 2, total: 2 }]);
+    expect(b.texte(".rb-act-score")).toBe("2 sur 2");
+  });
+  it("Cartes : focus sur « Je savais », Espace range la carte (ne la retourne pas)", () => {
+    const b = cartes();
+    b.touche(" ");
+    rang(b, "savais").focus();
+    b.touche(" ");
+    expect(b.texte(".rb-cartes-compteur")).toBe("2 / 3");
+    expect(b.texte(".rb-carte-face")).toBe("chien");
+  });
+  it("Cartes : focus sur un bouton du jeu, les flèches déplacent le focus, Entrée l'active", () => {
+    const b = cartes();
+    b.touche(" ");
+    rang(b, "savais").focus();
+    b.touche("ArrowRight");
+    expect(b.document.activeElement).toBe(rang(b, "revoir"));
+    expect(b.texte(".rb-cartes-compteur")).toBe("1 / 3");
+    b.touche("Enter");
+    expect(b.texte(".rb-cartes-compteur")).toBe("2 / 4");
+  });
+  it("Cartes : focus sur la carte, les flèches ne vont pas aux boutons cachés ; 1 et 2 restent au plateau", () => {
+    const b = cartes();
+    b.duParent({ rb: 1, type: "main" });
+    expect(b.document.activeElement).toBe(carte(b));
+    b.touche("ArrowRight");
+    expect(b.document.activeElement).toBe(carte(b));
+    expect(b.texte(".rb-carte-face")).toBe("chat");
+    b.touche(" ");
+    expect(b.texte(".rb-carte-verso")).toBe("cat");
+    b.touche("1");
+    expect(b.texte(".rb-cartes-compteur")).toBe("2 / 3");
+  });
+});
