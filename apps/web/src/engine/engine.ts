@@ -763,6 +763,9 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   let imageEdit: ImageEditSession | null = null;
   let orbit: ModelOrbitSession | null = null;
+  /** OH49 (#7, relecture) : vues du solide `id` demandées au clavier, la première étant celle du document à la première
+   *  demande ; la session les écrit après un rendu (null : aucune rafale). */
+  let solidTrail: { readonly id: string; readonly views: ModelCamera[] } | null = null;
   /** OH49 (#5) : glisser sur un solide qui attend l'ouverture de son orbite (null : aucun). */
   let pendingTurn: PendingTurn | null = null;
   /** OH49 (#5) : solide dont le glisser a été relâché avant l'ouverture de son orbite : elle ne s'ouvre pas. */
@@ -900,17 +903,28 @@ export function createEngine(deps: EngineDeps): Engine {
       scaleSolid(id, d > 0 ? SOLID_SCALE_STEP : 1 / SOLID_SCALE_STEP);
       return true;
     }
-    if (e.shiftKey) return false;
-    const now: ModelCamera = { yaw: el.model3d.yaw, pitch: el.model3d.pitch };
+    // OH49 (relecture) : 0 d'un clavier AZERTY (Maj+à), du pavé numérique ou la touche de 0 sans Maj (« à »).
+    const zero = e.key === "0" || e.code === "Digit0" || e.code === "Numpad0";
+    if (e.shiftKey && !zero) return false;
+    const written: ModelCamera = { yaw: el.model3d.yaw, pitch: el.model3d.pitch };
+    const same = (a: ModelCamera, b: ModelCamera): boolean => a.yaw === b.yaw && a.pitch === b.pitch;
+    // La session écrit la vue après un rendu : tant que le document est à une vue de la rafale, on part de la dernière
+    // demandée ; sinon (annulation, autre écriture) du document.
+    const trail = solidTrail !== null && solidTrail.id === id && solidTrail.views.some((v) => same(v, written)) ? solidTrail : null;
+    const now = trail?.views.at(-1) ?? written;
     const turn = SOLID_TURN_DEG * (Math.PI / 180);
     let next: ModelCamera | null = null;
     if (e.key === "ArrowRight") next = clampCamera({ yaw: now.yaw + turn, pitch: now.pitch });
     else if (e.key === "ArrowLeft") next = clampCamera({ yaw: now.yaw - turn, pitch: now.pitch });
     else if (e.key === "ArrowUp") next = { yaw: now.yaw, pitch: Math.max(-PITCH_LIMIT, now.pitch - turn) };
     else if (e.key === "ArrowDown") next = { yaw: now.yaw, pitch: Math.min(PITCH_LIMIT, now.pitch + turn) };
-    else if (e.key === "0") next = { yaw: 0, pitch: 0 };
+    else if (zero) next = { yaw: 0, pitch: 0 };
     if (next === null) return false;
-    if (next.yaw !== now.yaw || next.pitch !== now.pitch) deps.solids?.view(id, next);
+    if (!same(next, now)) {
+      solidTrail = trail !== null && !same(written, now) ? trail : { id, views: [written] };
+      solidTrail.views.push(next);
+      deps.solids?.view(id, next);
+    }
     return true;
   }
   /** OG23 : déplace la sélection de (dx, dy) unités de scène, quel que soit le zoom ; une `Transform`, une étape. */
@@ -1354,9 +1368,20 @@ export function createEngine(deps: EngineDeps): Engine {
       };
       try {
         const known = new Set(before);
+        const old = doc.element(id);
         const added = step(add);
         fresh = added.ids.find((x) => !known.has(x)) ?? null;
         if (fresh === null) throw new Error(`aucun élément neuf à la place de ${id}`);
+        const to = fresh;
+        // OH49 (relecture) : la case du tableau et les bouts des lignes attachés passent au nouvel id, avant la
+        // suppression de l'ancien (qui les détacherait), par les commandes existantes.
+        if (old?.cell !== undefined) step({ type: "PlaceInCell", ids: [to], matrix: old.transform, cell: old.cell, sizes: [] });
+        const moved = (b: LineBinding | undefined): LineBinding | null => (b === undefined ? null : { id: b.id === id ? to : b.id, fx: b.fx, fy: b.fy });
+        for (const lid of before) {
+          const v = doc.element(lid);
+          if (v?.kind !== "shape" || !isSegment(v.shape.shape) || (v.shape.start?.id !== id && v.shape.end?.id !== id)) continue;
+          step({ type: "SetLinePoints", id: lid, points: worldPoints(v).flat(), start: moved(v.shape.start), end: moved(v.shape.end) });
+        }
         step({ type: "Delete", ids: [id] });
         step({ type: "Restack", ids: [fresh], to: rank });
       } finally {
@@ -1851,6 +1876,7 @@ export function createEngine(deps: EngineDeps): Engine {
         phase = "wait";
         g.close(pid, "cancel");
         pendingTurn = wait;
+        abandonedTurn = null;
         deps.solids?.orbit(id, [...first, ...held]);
       },
       frame() {
@@ -1968,7 +1994,6 @@ export function createEngine(deps: EngineDeps): Engine {
       fading.nextStroke(now);
       if (fading.active(now)) loop.start();
       lastDeleted = null;
-      abandonedTurn = null;
       // OG23 (T8) : pipette armée, un toucher unique lit la couleur et ne va à aucun outil (ni sélection, ni orbite).
       if (pickDone !== null) {
         const s = samples[0];
