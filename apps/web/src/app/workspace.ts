@@ -1055,6 +1055,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth / k, h: t.board.stage.clientHeight / k }));
       }
       const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
+      if (id !== null) t.board.engine.select([id]);
       return id !== null;
     },
     async saveActivity(id, a) {

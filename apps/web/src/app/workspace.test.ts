@@ -1182,7 +1182,10 @@ describe("espace de travail — C3", () => {
     vi.mocked(placeWeb).mockResolvedValueOnce("w7");
     const a: Activity = { ...QUIZ_A, settings: [{ name: "titre", kind: "texte", value: "Mon quiz" }] };
     const from = withWebEntry(ws, activityEntry(a));
+    const select = vi.spyOn(ws.active().board.engine, "select");
     expect(await ws.copyActivityAsCode?.(a, from)).toBe(true);
+    // la copie est choisie (l'original ne l'est pas)
+    expect(select).toHaveBeenCalledWith(["w7"]);
     expect(placeWeb).toHaveBeenCalledTimes(1);
     const call = vi.mocked(placeWeb).mock.calls[0]!;
     expect(call[2]).toEqual({ v: 1, type: "code", html: "", css: "c{}", js: "moteur();", settings: a.settings });

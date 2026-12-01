@@ -1430,7 +1430,7 @@ export function App(props: AppProps): JSX.Element {
             if (target !== null) void ws.saveActivity(target.id, a);
           }}
           close={() => setPanel(null)}
-          {...(ws.copyActivityAsCode === undefined ? {} : { copyAsCode: (a: Activity) => void ws.copyActivityAsCode?.(a, activityTarget()?.id ?? null) })}
+          {...(ws.copyActivityAsCode === undefined ? {} : { copyAsCode: (a: Activity) => void ws.copyActivityAsCode?.(a, activityTarget()?.id ?? null)?.then((ok) => { if (ok) setPanel(null); }) })}
         />
       </Show>
       <Show when={panel() === "web"}>

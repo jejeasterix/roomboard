@@ -213,6 +213,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* Panneau de la bibliothèque (C4, D15) : recouvre la scène sur toute sa hauteur, calé à droite. */
 .rb-popover[data-panel="library"] { justify-self: end; align-self: stretch; width: min(360px, 40vw); max-width: 100%; max-height: 100%; margin: 0; border-radius: 0; }
 .rb-library { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.rb-library-create-activity { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
 .rb-library-head { display: flex; justify-content: space-between; align-items: center; }
 .rb-library-actions, .rb-library-folders { display: flex; flex-wrap: wrap; gap: 4px; }
 .rb-library-form { display: grid; gap: 4px; }

@@ -9,6 +9,9 @@ const rule = (sel: string): string =>
   (CSS.replace(/\/\*.*?\*\//g, "").match(/[^{}]+\{[^}]*\}/g) ?? []).find((r) => r.split("{")[0]!.trim() === sel) ?? "";
 
 describe("rb.css (design-l1, L1-6)", () => {
+  it("OI82 : « Créer une activité » de la Bibliothèque mesure 48 px au moins (règle des cibles)", () => {
+    expect(rule(".rb-library-create-activity")).toMatch(/min-height: 48px;/);
+  });
   it("OG99 (point 5 de la relecture) : la carte .rb-radio hérite la police de la page (font: inherit) : sans cela les cartes prennent celle des boutons du navigateur", () => {
     expect(rule('.rb-radios[data-look="card"] .rb-radio')).toContain("font: inherit;");
     expect(rule(".rb-radio")).not.toContain("font: inherit;");

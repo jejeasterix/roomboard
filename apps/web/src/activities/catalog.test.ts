@@ -152,3 +152,16 @@ describe("réglages", () => {
     expect(upgradeSettings(m, 2, emptySettings(m), { models: [m], upgrades: { quiz: [step("1→2")] } })).toBeNull();
   });
 });
+
+describe("OI82 moteur.css : conteneurs défilants du jeu", () => {
+  it("le plateau (overflow: auto) porte touch-action: none, sinon le navigateur annule le balayage au doigt (pointercancel)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const css = readFileSync(join(__dirname, "..", "..", "public", "activites", "moteur", "1", "moteur.css"), "utf8");
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]+\{[^}]*\}/g) ?? [];
+    for (const r of rules) {
+      if (/overflow:\s*(auto|scroll)/.test(r)) expect(r, r).toMatch(/touch-action:\s*none/);
+    }
+    expect(rules.some((r) => r.split("{")[0]!.includes(".rb-act-plateau") && /touch-action:\s*none/.test(r))).toBe(true);
+  });
+});
