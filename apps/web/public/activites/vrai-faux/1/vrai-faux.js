@@ -17,6 +17,7 @@
     }
     return s;
   };
+  const plein = (v) => typeof v === "string" && v.trim() !== "";
   let boutons = {};
   let explication = null;
   let courant = null;
@@ -27,14 +28,16 @@
     type: "vrai-faux",
     elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
+      // Même critère que VRAI_FAUX.playable (src/activities/catalog.ts) : affirmation ou image, et une réponse vrai ou faux.
       return lignes
+        .filter((l) => l && (plein(l.affirmation) || (typeof l.image === "string" && l.image !== "")))
         .map((l) => ({
-          q: jeu.texte(l && l.affirmation, 200),
-          image: jeu.image(l && l.image, "rb-vf-image"),
-          reponse: l && (l.reponse === "vrai" || l.reponse === "faux") ? l.reponse : "",
-          explication: jeu.texte(l && l.explication, 300),
+          q: jeu.texte(l.affirmation, 200),
+          image: jeu.image(l.image, "rb-vf-image"),
+          reponse: (l.reponse === "vrai" || l.reponse === "faux") ? l.reponse : "",
+          explication: jeu.texte(l.explication, 300),
         }))
-        .filter((l) => (l.q !== "" || l.image) && l.reponse !== "");
+        .filter((l) => l.reponse !== "");
     },
     dessiner(e, zone, jeu) {
       courant = e;

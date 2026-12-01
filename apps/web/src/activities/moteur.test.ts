@@ -18,6 +18,13 @@ const reponses = (b: Banc) => b.qa(".rb-quiz-reponse");
 const bonne = (b: Banc) => reponses(b).find((r) => r.textContent?.includes("Bonne"))!;
 const mauvaise = (b: Banc) => reponses(b).find((r) => r.textContent?.includes("Mauvaise"))!;
 const bouton = (b: Banc, act: string) => b.q(`[data-act="${act}"]`) as HTMLButtonElement;
+// Marque juste ou faux : SVG Lucide (check, x) trait 1,5, sans glyphe ✓ ✗ (jugement impeccable, constat 4).
+const LUCIDE = { check: ["M20 6 9 17l-5-5"], x: ["M18 6 6 18", "m6 6 12 12"] };
+const marque = (cible: Element, nom: keyof typeof LUCIDE): boolean => {
+  const s = cible.querySelector(".rb-act-marque");
+  return s?.namespaceURI === "http://www.w3.org/2000/svg" && s.getAttribute("stroke-width") === "1.5" && (s.textContent ?? "") === "" &&
+    JSON.stringify([...s.querySelectorAll("path")].map((p) => p.getAttribute("d"))) === JSON.stringify(LUCIDE[nom]);
+};
 
 describe("moteur : cadre", () => {
   it("titre, consigne, plateau et barre de boutons", () => {
@@ -57,7 +64,7 @@ describe("moteur : réponses", () => {
     const r = bonne(b);
     b.toucher(r);
     expect(r.classList.contains("rb-act-juste")).toBe(true);
-    expect(r.querySelector(".rb-act-marque")?.textContent).toBe("✓");
+    expect(marque(r, "check")).toBe(true);
     expect(b.texte(".rb-act-retour")).toBe("Juste");
     expect(b.q(".rb-act-retour")?.getAttribute("aria-live")).toBe("polite");
     b.toucher(mauvaise(b));
@@ -68,9 +75,12 @@ describe("moteur : réponses", () => {
     const m = mauvaise(b);
     b.toucher(m);
     expect(m.classList.contains("rb-act-faux")).toBe(true);
-    expect(m.querySelector(".rb-act-marque")?.textContent).toBe("✗");
+    expect(marque(m, "x")).toBe(true);
     expect(bonne(b).classList.contains("rb-act-solution")).toBe(true);
+    expect(marque(bonne(b), "check")).toBe(true); // le bon choix révélé porte la coche, pas seulement une bordure
     expect(b.texte(".rb-act-retour")).toBe("Faux");
+    b.touche("z", { ctrlKey: true });
+    expect(bonne(b).querySelector(".rb-act-marque")).toBeNull();
   });
   it("touche 2 choisit la deuxième réponse", () => {
     const b = jeu();
@@ -354,5 +364,67 @@ describe("moteur : aides communes jeu.texte et jeu.image", () => {
       expect(s, f).not.toMatch(/\[\.\.\.\w+\]\.slice/);
       expect(s, f).not.toMatch(/el\(\s*["']img["']/);
     }
+  });
+});
+
+describe("moteur : rendu (T20, jugement impeccable)", () => {
+  const CSS = lireJeu("moteur/1/moteur.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const regles = [...CSS.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: (m[1] ?? "").split(",").map((t) => t.trim()), decl: m[2] ?? "" }));
+  const decl = (sel: string): string => regles.filter((r) => r.sel.includes(sel)).map((r) => r.decl).join(";");
+  it("aucun voile de toucher sur les boutons du jeu : une réponse fausse reste #FBEDEB (constat 3)", () => {
+    expect(decl("button")).toMatch(/-webkit-tap-highlight-color:\s*transparent/);
+  });
+  it("Vrai ou faux : l'icône du type se retire aussi sur la bonne réponse montrée (constat 5)", () => {
+    expect(decl(".rb-vf-bouton.rb-act-solution .rb-vf-icone")).toMatch(/display:\s*none/);
+  });
+  it("retour et score juste sous les réponses : le plateau ne s'étire pas, la barre reste en bas (constat 6)", () => {
+    expect(decl(".rb-act-plateau")).toMatch(/flex:\s*0 0 auto/);
+    expect(decl(".rb-act-barre")).toMatch(/margin-top:\s*auto/);
+  });
+  it("plein écran : le bouton du jeu se cache, la sortie est celle du tableau, seule (constat 9)", () => {
+    const b = jeu();
+    b.toucher(bouton(b, "plein-ecran"));
+    expect(bouton(b, "plein-ecran").hidden).toBe(true);
+    expect(b.qa("button").filter((x) => !x.hidden && x.textContent?.includes("Quitter le plein écran"))).toHaveLength(0);
+    b.duParent({ rb: 1, type: "plein-ecran", oui: false });
+    expect(bouton(b, "plein-ecran").hidden).toBe(false);
+  });
+  it("Cartes : compteur aligné comme le reste, « À revoir » neutre (constat 10)", () => {
+    expect(decl(".rb-cartes-compteur")).not.toMatch(/text-align:\s*center/);
+    expect(decl('.rb-cartes-bouton[data-cartes="revoir"]')).not.toMatch(/#6044EB/i);
+  });
+  it("cadre bas (iPad portrait, 410 px) : marges et carte se resserrent pour que « Je savais » reste dans le cadre", () => {
+    const m = CSS.match(/@media\s*\(max-height:\s*(\d+)px\)\s*\{([\s\S]*?\})\s*\}/);
+    expect(m).not.toBeNull();
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(450);
+    expect(m?.[2]).toMatch(/\.rb-carte\s*\{[^}]*min-height:\s*(\d+)px/);
+    expect(Number((m?.[2] ?? "").match(/\.rb-carte\s*\{[^}]*min-height:\s*(\d+)px/)?.[1])).toBeLessThanOrEqual(100);
+    expect(m?.[2]).toMatch(/\.rb-act\s*\{[^}]*padding:\s*4px/);
+  });
+  it("cadre bas : le plateau ne se comprime plus ni ne défile, retour et score tiennent sur une seule ligne (bloquant iPad)", () => {
+    expect(decl(".rb-act-plateau")).not.toMatch(/overflow:\s*auto/);
+    const b = jeu();
+    const etat = b.q(".rb-act-etat");
+    expect(etat?.querySelector(".rb-act-retour")).not.toBeNull();
+    expect(etat?.querySelector(".rb-act-score")).not.toBeNull();
+    expect(decl(".rb-act-etat")).toMatch(/display:\s*flex/);
+    // « Suivant » et « Vérifier » suivent le retour : la barre du bas tient sur une ligne avec quatre boutons
+    expect(etat?.querySelector('[data-act="suivant"]')).not.toBeNull();
+    expect(etat?.querySelector('[data-act="verifier"]')).not.toBeNull();
+    expect(b.q(".rb-act-barre")?.querySelectorAll("button")).toHaveLength(4);
+    expect(b.q('[data-act="son"]')?.getAttribute("aria-label")).toBe("Son");
+  });
+  it("cadre bas : les réponses du Quiz restent sur deux colonnes, de 64 px, et la hauteur seule décide du repli", () => {
+    const bas = CSS.match(/@media\s*\(max-height:\s*(\d+)px\)\s*\{([\s\S]*?\})\s*\}/)?.[2] ?? "";
+    expect(bas).toMatch(/\.rb-quiz-reponse\s*\{[^}]*min-height:\s*64px/);
+    expect(CSS).toMatch(/@media\s*\(max-width:\s*520px\)\s*and\s*\(min-height:\s*481px\)\s*\{\s*\.rb-quiz-reponses/);
+    expect(CSS).not.toMatch(/@media\s*\(max-width:\s*640px\)/);
+  });
+  it("« Je savais » est neutre avant le choix, comme « À revoir » (mineur)", () => {
+    expect(decl('.rb-cartes-bouton[data-cartes="savais"]')).not.toMatch(/#27AE60/i);
+  });
+  it("la coche d'une réponse révélée remplace le numéro (mineur)", () => {
+    expect(decl(".rb-quiz-reponse:has(> .rb-act-marque) .rb-quiz-num")).toMatch(/display:\s*none/);
+    expect(decl(".rb-act-solution .rb-act-marque")).toMatch(/#27AE60/i);
   });
 });

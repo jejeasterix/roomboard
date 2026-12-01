@@ -102,7 +102,7 @@ function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: Li
       </div>
       <Show when={!props.readOnly}>
         <button type="button" data-lib="remove" aria-label={`Supprimer ${props.entry.name}`} onClick={() => props.remove(props.entry)}>
-          ×
+          <Icon name="close" />
         </button>
       </Show>
     </div>
@@ -119,6 +119,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
   const [draft, setDraft] = createSignal({ name: "", keywords: "", description: "" });
   const [folderForm, setFolderForm] = createSignal(false);
   const [folderName, setFolderName] = createSignal("");
+  let searchEl: HTMLInputElement | undefined;
 
   const act = async (f: () => Promise<void>): Promise<void> => {
     try {
@@ -232,7 +233,9 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
 
   const section = (root: LibraryRoot): JSX.Element => (
     <section data-root={root} class="rb-library-root">
-      <h3>{ROOT_LABELS[root]}</h3>
+      <Show when={root !== "ready"}>
+        <h3>{ROOT_LABELS[root]}</h3>
+      </Show>
       <Show when={root === "shared" && props.shared.desktop}>
         <button type="button" data-lib="choose-shared" onClick={chooseShared}>
           {(version(), props.shared.chosen()) ? "Rouvrir le dossier partagé…" : "Choisir le dossier partagé…"}
@@ -245,7 +248,8 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
         <Show when={open().root === root && open().path !== ""}>
           <div class="rb-library-path">
             <button type="button" data-lib="up" onClick={() => setOpen({ root, path: open().path.includes("/") ? open().path.slice(0, open().path.lastIndexOf("/")) : "" })}>
-              ← {open().path}
+              <Icon name="chevron-left" />
+              <span>{open().path}</span>
             </button>
             <Show when={root !== "ready"}>
               <button type="button" aria-label={`Supprimer le dossier ${open().path}`} onClick={() => removeFolder(root, open().path)}>
@@ -275,7 +279,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
       <header class="rb-library-head">
         <h2>Bibliothèque</h2>
         <button type="button" data-lib="close" aria-label="Fermer" onClick={() => props.close()}>
-          ×
+          <Icon name="close" />
         </button>
       </header>
       <Show when={status()}>
@@ -289,7 +293,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
         {(create) => (
           <button type="button" class="rb-library-create-activity" data-lib="create-activity" onClick={() => create()()}>
             <Icon name="square-plus" />
-            Créer une activité
+            <span>Créer une activité</span>
           </button>
         )}
       </Show>
@@ -319,7 +323,31 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           </For>
         </div>
       </Show>
-      <input type="search" data-lib="search" aria-label="Rechercher dans la bibliothèque" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+      <div class="rb-library-search">
+        <Icon name="search" />
+        <input
+          ref={searchEl}
+          type="search"
+          data-lib="search"
+          aria-label="Rechercher dans la bibliothèque"
+          placeholder={tab() === "ready" ? "Chercher un type d'activité" : "Chercher une ressource"}
+          value={query()}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+        <Show when={query() !== ""}>
+          <button
+            type="button"
+            data-lib="search-clear"
+            aria-label="Effacer la recherche"
+            onClick={() => {
+              setQuery("");
+              searchEl?.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        </Show>
+      </div>
       <Show when={tab() === "mine"}>
       <div class="rb-library-actions">
         <button type="button" data-lib="add-selection" onClick={() => setForm("selection")}>Ajouter la sélection</button>

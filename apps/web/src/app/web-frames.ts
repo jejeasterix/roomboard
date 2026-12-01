@@ -765,8 +765,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     // Sous le haut d'écran, la bande passe sous la boîte, ou sous le corps s'il est montré (il descend jusqu'à `y + bh`) ;
     // tant que le geste de confiance est proposé, sous la place du corps même caché : « ask » ne doit jamais être là où
     // l'avertissement s'ouvrira, sinon le second toucher d'un double toucher tomberait sur « Oui » sans lecture.
+    // Activité : la bande passe toujours sous la boîte, la barre d'outils de sélection (OI61) occupant le dessus.
     const under = r.body.hidden && !r.offers ? hs : bh;
-    r.band.style.transform = y < BAND_ROOM ? `translate(${x}px, ${y + under}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
+    r.band.style.transform = y < BAND_ROOM || isAct(r) ? `translate(${x}px, ${y + under}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
   }
 
   function publish(): void {

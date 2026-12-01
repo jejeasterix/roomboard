@@ -28,10 +28,31 @@ export function replaceActivity(d: ActivityPlaceDeps, id: string, a: Activity): 
   return replaceCarrier(d, id, (w, h) => activityCarrier(d, a, w, h));
 }
 
-/** Boîte d'une activité neuve centrée en `center` : 960 × 600, réduite pour ne pas passer 80 % de la vue ; vue nulle : pleine. */
-export function activityBox(center: { x: number; y: number }, view: { w: number; h: number }): { w: number; h: number; matrix: Matrix } {
-  const k = view.w > 0 && view.h > 0 ? Math.min(1, (view.w * VIEW_SHARE) / ACTIVITY_W, (view.h * VIEW_SHARE) / ACTIVITY_H) : 1;
+export interface PageBounds { x0: number; y0: number; x1: number; y1: number }
+
+/** Boîte d'une activité neuve centrée en `center` (monde). `screen` : la vue en px écran ; `zoom` : celui de la caméra.
+ * Le cadre fait 960 × 600 px CSS, réduit (même rapport) pour ne pas passer 80 % de la vue à l'écran ; il est posé à
+ * l'échelle 1 / zoom, car web-frames le dessine en `w` × `h` px CSS sous `cssMatrix(cam, matrix)` : à la pose, 1 px du
+ * jeu vaut 1 px à l'écran (cibles de 48 px, texte de 28 px tels quels), quel que soit le zoom. Vue nulle : pleine.
+ * `page` (monde) : cadre de la page cible ; le cadre est ramené dans la page (réduit si elle est plus petite, puis
+ * décalé), jamais à cheval sur son bord. Absent ou nul (page infinie) : aucune borne. `view` (monde) : partie du tableau laissée libre
+ * par les barres ; le cadre est posé, et réduit au besoin, dans la partie de la page qui s'y trouve. */
+export function activityBox(center: { x: number; y: number }, screen: { w: number; h: number }, zoom = 1, page: PageBounds | null = null, view: PageBounds | null = null): { w: number; h: number; matrix: Matrix } {
+  let k = screen.w > 0 && screen.h > 0 ? Math.min(1, (screen.w * VIEW_SHARE) / ACTIVITY_W, (screen.h * VIEW_SHARE) / ACTIVITY_H) : 1;
+  const s = zoom > 0 && Number.isFinite(zoom) ? 1 / zoom : 1;
+  const bounded = page !== null && page.x1 > page.x0 && page.y1 > page.y0;
+  let r: PageBounds = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+  if (bounded) {
+    r = page;
+    if (view !== null) {
+      const v = { x0: Math.max(page.x0, view.x0), y0: Math.max(page.y0, view.y0), x1: Math.min(page.x1, view.x1), y1: Math.min(page.y1, view.y1) };
+      if (v.x1 > v.x0 && v.y1 > v.y0) r = v;
+    }
+    k = Math.min(k, (r.x1 - r.x0) / (ACTIVITY_W * s), (r.y1 - r.y0) / (ACTIVITY_H * s));
+  }
   const w = ACTIVITY_W * k;
   const h = ACTIVITY_H * k;
-  return { w, h, matrix: [1, 0, 0, 1, center.x - w / 2, center.y - h / 2] };
+  const x = bounded ? Math.min(Math.max(center.x - (w * s) / 2, r.x0), r.x1 - w * s) : center.x - (w * s) / 2;
+  const y = bounded ? Math.min(Math.max(center.y - (h * s) / 2, r.y0), r.y1 - h * s) : center.y - (h * s) / 2;
+  return { w, h, matrix: [s, 0, 0, s, x, y] };
 }

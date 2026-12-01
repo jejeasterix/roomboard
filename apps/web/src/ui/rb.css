@@ -212,24 +212,45 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-popover[data-panel="image"] { justify-self: end; margin: var(--rb-pop-top, 88px) 16px 0 0; }
 /* Panneau de la bibliothèque (C4, D15) : recouvre la scène sur toute sa hauteur, calé à droite. */
 .rb-popover[data-panel="library"] { justify-self: end; align-self: stretch; width: min(360px, 40vw); max-width: 100%; max-height: 100%; margin: 0; border-radius: 0; }
-.rb-library { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
-.rb-library-create-activity { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
+/* OI82 (constat 2 du jugement design) : boutons et champs du panneau aux jetons de la charte (docs/design/charte.md) :
+   bouton LG 8, cible M 48, trait gris 300, texte navy 500 ; champ de 48 ; focus violet 600 ; texte courant gris 800 ;
+   icônes Lucide à trait 1,5 par le composant Icon. Police : celle de la page (font: inherit), jamais celle des boutons du
+   navigateur. Aucune couleur en dur ; mise en page du panneau inchangée (barres d'outils : OI61, intactes). */
+.rb-library { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.rb-library h2 { font-size: 20px; font-weight: 600; color: var(--rf-navy-500); }
+.rb-library h3 { font-size: 16px; font-weight: 600; color: var(--rf-navy-500); }
+.rb-library button { display: inline-flex; align-items: center; justify-content: center; gap: var(--rf-space-sm); box-sizing: border-box; min-block-size: var(--rb-btn-m); min-inline-size: var(--rb-btn-m); padding: 0 var(--rb-pad); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; font-weight: 500; line-height: 1.25; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rb-library button:hover { background: var(--rf-gray-50); }
+.rb-library button[aria-selected="true"] { border-color: var(--rf-violet-600); background: var(--rf-violet-100); color: var(--rf-violet-700); font-weight: 600; }
+.rb-library button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+.rb-library input { box-sizing: border-box; inline-size: 100%; min-block-size: var(--rb-btn-m); padding: 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-gray-800); font: inherit; font-size: 16px; }
+.rb-library input::placeholder { color: var(--rf-text-muted-aa); opacity: 1; }
+.rb-library input:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
+/* Recherche : loupe Lucide à gauche (retrait de 48 px pour le texte), croix d'effacement à droite ; la croix native du navigateur est retirée. */
+.rb-library-search { position: relative; display: grid; }
+.rb-library-search > .rb-icon { position: absolute; inset-block: 0; inset-inline-start: 12px; margin-block: auto; color: var(--rf-navy-500); pointer-events: none; }
+.rb-library input[type="search"] { -webkit-appearance: none; appearance: none; padding-inline-start: var(--rb-btn-m); padding-inline-end: var(--rb-btn-m); }
+.rb-library input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+.rb-library [data-lib="search-clear"] { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; background: transparent; }
+.rb-library-create-activity { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
 .rb-library-head { display: flex; justify-content: space-between; align-items: center; }
-.rb-library-actions, .rb-library-folders { display: flex; flex-wrap: wrap; gap: 4px; }
-.rb-library-form { display: grid; gap: 4px; }
-.rb-library-tabs { display: flex; gap: 4px; }
-.rb-library-tab { flex: 1; min-height: 48px; padding: 0 12px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; }
-.rb-library-tab[aria-selected="true"] { border-color: #6044eb; background: #f1eeff; color: #6044eb; font-weight: 600; }
-.rb-library-tab:focus-visible { outline: 2px solid #6044eb; }
+.rb-library [data-lib="close"] { flex: none; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; }
+.rb-library-actions, .rb-library-folders, .rb-library-path { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs); }
+.rb-library-note { font-size: 14px; color: var(--rf-text-muted-aa); }
+.rb-library-form { display: grid; gap: var(--rf-space-sm); }
+.rb-library-form label { display: grid; gap: var(--rf-space-xs); font-size: 14px; font-weight: 500; color: var(--rf-navy-500); }
+.rb-library-tabs { display: flex; gap: var(--rf-space-xs); }
+.rb-library-tab { flex: 1; }
 .rb-library-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-.rb-resource { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: grab; touch-action: pan-y; user-select: none; }
-.rb-resource:focus-visible { outline: 2px solid #2563eb; }
+.rb-resource { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); cursor: grab; touch-action: pan-y; user-select: none; -webkit-tap-highlight-color: transparent; }
+.rb-resource:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: 2px; }
 .rb-thumb { -webkit-user-drag: none; width: 88px; height: 88px; object-fit: contain; pointer-events: none; }
-.rb-badge { width: 88px; height: 88px; display: grid; place-items: center; background: #eef2f7; color: #475467; border-radius: 4px; }
-.rb-resource-name { font-size: 12px; text-align: center; overflow-wrap: anywhere; }
-.rb-resource-folder { font-size: 11px; color: #667085; }
+.rb-badge { width: 88px; height: 88px; display: grid; place-items: center; background: var(--rf-gray-50); color: var(--rf-text-muted-aa); border-radius: var(--rf-radius-sm); }
+.rb-resource-name { font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+.rb-resource-folder { max-inline-size: 100%; font-size: 14px; color: var(--rf-text-muted-aa); text-align: center; overflow-wrap: anywhere; }
 .rb-resource-item { position: relative; display: flex; flex-direction: column; }
-.rb-resource-item > [data-lib="remove"] { position: absolute; top: 2px; right: 2px; }
+/* Retirer : carré de --rb-btn-m dans le coin de la carte (cible de 48 px) ; son trait recouvre celui de la carte. */
+.rb-resource-item > [data-lib="remove"] { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; }
 .rb-drag-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: #fff; border: 1px solid #98a2b3; border-radius: 6px; opacity: 0.9; }
 .rb-drag-ghost img { width: 40px; height: 40px; object-fit: contain; }
 /* Scène (règles d'index.html du lot 4 : sans elles, le navigateur fait défiler ou sélectionne au lieu de tracer). */
@@ -1000,6 +1021,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-web-band svg { stroke-width: 1.5; }
 .rb-web-grip { cursor: grab; }
 .rb-web-title { min-inline-size: 0; max-inline-size: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rb-web-band .rb-web-title { display: block; text-align: start; line-height: var(--rb-btn-m); }
 .rb-web-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); }
 .rb-web-actions button { border: 1px solid var(--rf-gray-300); background: var(--rf-white); font-weight: 500; }
 .rb-web-note { color: var(--rf-danger-text); }

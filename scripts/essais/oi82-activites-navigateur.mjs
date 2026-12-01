@@ -257,6 +257,16 @@ async function s1(env) {
   const qApercu = await question(prev);
   check(tag, ROWS.some((r) => r.question === qApercu), `l'aperçu joue le quiz : « ${qApercu} »`);
   check(tag, (await prev.locator(".rb-act-titre").textContent()) === TITRE, "l'aperçu montre le titre saisi");
+  // Jugement 2 : l'aperçu est vu en entier (cadre dans la fenêtre, jeu sans défilement ni rognage dans le cadre).
+  await page.locator("[data-activity-editor] iframe.rb-activity-preview").scrollIntoViewIfNeeded(); // iPad : l'aperçu est sous la liste
+  const cadreApercu = await page.evaluate(() => { const r = document.querySelector("[data-activity-editor] iframe.rb-activity-preview").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, vh: innerHeight }; });
+  const dansApercu = await prev.evaluate(() => {
+    const cibles = [...document.querySelectorAll(".rb-act-titre, .rb-quiz-reponse, .rb-act-barre button")].filter((e) => e.getClientRects().length > 0);
+    const dehors = cibles.filter((e) => { const b = e.getBoundingClientRect(); return b.top < -0.5 || b.bottom > innerHeight + 0.5; });
+    return { scroll: document.scrollingElement.scrollTop, defile: document.scrollingElement.scrollHeight > innerHeight + 1, dehors: dehors.length, n: cibles.length, h: innerHeight };
+  });
+  const apercu = { ...cadreApercu, ...dansApercu };
+  check(tag, apercu.top >= -0.5 && apercu.bottom <= apercu.vh + 0.5 && apercu.scroll === 0 && !apercu.defile && apercu.dehors === 0 && apercu.n >= 6, `aperçu entier : cadre ${Math.round(apercu.top)}–${Math.round(apercu.bottom)} sur ${apercu.vh} px, ${apercu.n} cibles du jeu dedans, sans défilement (${JSON.stringify(apercu)})`);
   await shot(page, nom, "2-editeur");
   await press(page, "doigt", '[data-act="place"]');
   toucher();
@@ -307,11 +317,11 @@ async function s2(env, { souris = false, captures = true } = {}) {
     await until(async () => (await loc.evaluate((e) => /rb-act-(juste|faux)/.test(e.className))), 5000, "réponse fixée");
     const cl = (await classes(loc))[0];
     if (plan[k]) {
-      check(tag, /rb-act-juste/.test(cl) && (await loc.locator(".rb-act-marque").textContent()) === "✓" && (await retour(f)) === "Juste", `${souris && k === 0 ? "clic de souris : " : ""}bonne réponse « ${r.bonne} » : coche verte, « Juste »`);
+      check(tag, /rb-act-juste/.test(cl) && (await loc.locator(".rb-act-marque path").first().getAttribute("d")) === "M20 6 9 17l-5-5" && (await retour(f)) === "Juste", `${souris && k === 0 ? "clic de souris : " : ""}bonne réponse « ${r.bonne} » : coche verte, « Juste »`);
       if (captures && k === 0) await shot(page, nom, "4-juste");
     } else {
       const bonne = rep(f, r.bonne);
-      check(tag, /rb-act-faux/.test(cl) && (await loc.locator(".rb-act-marque").textContent()) === "✗" && /rb-act-solution/.test((await classes(bonne))[0]) && (await retour(f)) === "Faux", `mauvaise réponse « ${r.m1} » : croix, la bonne « ${r.bonne} » s'allume, « Faux »`);
+      check(tag, /rb-act-faux/.test(cl) && (await loc.locator(".rb-act-marque path").first().getAttribute("d")) === "M18 6 6 18" && /rb-act-solution/.test((await classes(bonne))[0]) && (await retour(f)) === "Faux", `mauvaise réponse « ${r.m1} » : croix, la bonne « ${r.bonne} » s'allume, « Faux »`);
       if (captures && k === 1) await shot(page, nom, "5-faux");
     }
     // Réponse fixée : un second toucher sur une autre réponse ne change rien.
@@ -349,11 +359,8 @@ async function s2(env, { souris = false, captures = true } = {}) {
   const fb = await frameBox(page);
   check(tag, Math.abs(fb.width - vp.width) < 2 && Math.abs(fb.height - vp.height) < 2, `plein écran : le jeu couvre la scène (${Math.round(fb.width)} × ${Math.round(fb.height)} px)`);
   if (captures) await shot(page, nom, "8-plein-ecran");
-  await tapIn(page, f.locator('[data-act="plein-ecran"]'));
-  await until(async () => (await webRows(page))[0].full === false, 5000, "sortie par le bouton du jeu");
-  check(tag, true, "le bouton du jeu rend le plein écran");
-  await tapIn(page, f.locator('[data-act="plein-ecran"]'));
-  await until(async () => (await webRows(page))[0].full === true, 5000, "plein écran de nouveau");
+  // En plein écran, la sortie est le bouton du tableau (hors du cadre) : le bouton du jeu s'efface, sans doublon.
+  check(tag, await f.locator('[data-act="plein-ecran"]').evaluate((b) => b.hidden === true), "en plein écran, le bouton du jeu s'efface (la sortie est celle du tableau)");
   await tapIn(page, page.locator("button.rb-act-quit:not([hidden])"));
   await until(async () => (await webRows(page))[0].full === false, 5000, "sortie par le bouton du tableau");
   check(tag, true, "le bouton du tableau, hors du cadre, rend aussi le plein écran");
@@ -460,6 +467,10 @@ async function s9(env) {
   const boutons = await f.locator(".rb-act-barre button:visible").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   check(tag, boutons.length >= 3 && boutons.every((h) => h >= 48), `boutons du jeu de 48 px au moins (${boutons.map((h) => Math.round(h)).join(", ")})`);
   const fb = await frameBox(page);
+  // Bloquant du jugement 2 : tout le jeu et ses boutons tiennent dans le cadre posé (656 × 410 px), sans défilement.
+  const dedans = await f.locator(".rb-quiz-reponse, .rb-act-barre button:visible").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right]; }));
+  const vh = await f.locator("html").evaluate(() => [innerHeight, innerWidth]);
+  check(tag, dedans.length >= 6 && dedans.every(([t, b, l, r]) => t >= -0.5 && b <= vh[0] + 0.5 && l >= -0.5 && r <= vh[1] + 0.5), `toutes les réponses et les boutons du jeu sont dans le cadre de ${Math.round(vh[1])} × ${Math.round(vh[0])} px (${dedans.length} cibles : ${JSON.stringify(dedans.map((d) => d.map(Math.round)))})`);
   const band = await page.locator("#stage .rb-web-band").first().boundingBox();
   const grip = await page.locator("#stage .rb-web-band .rb-web-grip").first().boundingBox();
   check(tag, apart(band, fb) && apart(grip, fb), `la bande et la poignée sont hors du cadre de jeu (bande ${Math.round(band.y)}–${Math.round(band.y + band.height)}, jeu ${Math.round(fb.y)}–${Math.round(fb.y + fb.height)})`);

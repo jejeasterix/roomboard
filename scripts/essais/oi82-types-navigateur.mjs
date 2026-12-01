@@ -66,6 +66,15 @@ async function ouvrir(browser, base, taille) {
   return { ctx, page, cdp: await ctx.newCDPSession(page), erreurs };
 }
 
+/** Tout le jeu tient dans le cadre posé, sans défilement : plateau, retour, boutons de la barre et de la carte (T21). */
+async function toutDedans(f, tag, texte) {
+  const mesure = await f.locator("html").evaluate(() => {
+    const cibles = [...document.querySelectorAll(".rb-act-plateau button, .rb-act-barre button, .rb-act-retour:not(:empty), .rb-vf-explication:not([hidden])")].filter((e) => e.getClientRects().length > 0);
+    const dehors = cibles.filter((e) => { const r = e.getBoundingClientRect(); return r.top < -0.5 || r.bottom > innerHeight + 0.5 || r.left < -0.5 || r.right > innerWidth + 0.5; });
+    return { n: cibles.length, dehors: dehors.map((e) => e.className || e.tagName), h: innerHeight, w: innerWidth, defile: document.documentElement.scrollHeight > innerHeight + 1 };
+  });
+  ok(tag, mesure.n > 0 && mesure.dehors.length === 0 && !mesure.defile, `${texte} : ${mesure.n} cibles dans le cadre de ${Math.round(mesure.w)} × ${Math.round(mesure.h)} px, sans défilement${mesure.dehors.length ? ` (dehors : ${mesure.dehors.join(", ")})` : ""}`);
+}
 async function capture(page, nom) {
   if (!captures) return;
   mkdirSync(CAP, { recursive: true });
@@ -232,6 +241,7 @@ async function s4VraiFaux(browser, base, taille, mode) {
       ok("S4", (await f.locator(classe).getAttribute("data-vf")) === "vrai", att.juste ? "Vrai sur une affirmation vraie : le bouton Vrai est juste" : "Vrai sur une affirmation fausse : le bouton Vrai est faux");
       if (!att.juste) ok("S4", (await f.locator(".rb-act-solution").getAttribute("data-vf")) === "faux", "la bonne réponse (Faux) est montrée");
       ok("S4", (await f.locator(".rb-vf-explication").textContent()) === att.expl, "l'explication paraît après la réponse");
+      await toutDedans(f, "S4", `Vrai ou faux répondu (${att.juste ? "juste" : "faux"})`);
       await capture(page, `vrai-faux-${att.juste ? "juste" : "faux"}-${taille}-${mode}`);
       if (rang === 0) {
         if (mode === "doigt") await toucherJeu(page, f, f.locator('[data-act="suivant"]'), async () => (await montree()) !== q, "affirmation suivante");
@@ -282,6 +292,7 @@ async function s4Cartes(browser, base, taille, mode) {
     if (mode === "doigt") await toucherJeu(page, f, f.locator(".rb-carte"), retournee, "carte retournée au toucher");
     else { await page.keyboard.press(" "); await until(retournee, 4000, "carte retournée à Espace"); }
     ok("S4", (await f.locator(".rb-carte-verso").textContent()) === VERSO[r1], `la carte retournée montre le verso « ${VERSO[r1]} »`);
+    await toutDedans(f, "S4", "Cartes retournée");
     await capture(page, `cartes-verso-${taille}-${mode}`);
     // 2. « Je savais »
     if (mode === "doigt") await toucherJeu(page, f, f.locator('[data-cartes="savais"]'), async () => (await compteur()) === "2 / 3", "« Je savais » passe à la carte suivante");

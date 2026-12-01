@@ -6,29 +6,34 @@ html, body { margin: 0; height: 100%; background: #FFFFFF; color: #1B1B2F; font-
 .rb-act-titre { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; }
 .rb-act-consigne { margin: 0; font-size: 20px; line-height: 1.3; color: #4A4A68; }
 .rb-act-titre:empty, .rb-act-consigne:empty { display: none; }
-.rb-act-plateau { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 16px; overflow: auto; touch-action: none; }
+.rb-act-plateau { flex: 0 0 auto; display: flex; flex-direction: column; gap: 16px; touch-action: none; }
 .rb-act-vide { font-size: 28px; color: #4A4A68; }
 .rb-act-retour { margin: 0; min-height: 36px; font-size: 28px; font-weight: 600; }
 .rb-act-retour-juste { color: #1E8449; }
 .rb-act-retour-faux { color: #C0392B; }
 .rb-act-score { margin: 0; font-size: 28px; font-weight: 600; color: #6044EB; }
 .rb-act-score:empty { display: none; }
+.rb-act-etat { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 48px; }
+.rb-act-etat > .rb-act-bouton { margin-inline-start: auto; }
+.rb-act-etat > .rb-act-bouton + .rb-act-bouton { margin-inline-start: 0; }
 .rb-act-confirmer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 20px; }
 .rb-act-confirmer[hidden] { display: none; }
-.rb-act-barre { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid #E0E0E8; }
+.rb-act-barre { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid #E0E0E8; }
 .rb-act-bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 48px; min-height: 48px; padding: 0 16px; border: 1px solid #E0E0E8; border-radius: 12px; background: #FFFFFF; color: #1B1B2F; font: inherit; font-size: 18px; cursor: pointer; }
 .rb-act-bouton[hidden] { display: none; }
 .rb-act-bouton:disabled, [aria-disabled="true"] { cursor: default; }
 .rb-act-bouton:disabled { opacity: 0.45; }
 .rb-act-bouton[data-act="verifier"], .rb-act-bouton[data-act="suivant"], .rb-act-bouton[data-act="confirmer"] { background: #6044EB; border-color: #6044EB; color: #FFFFFF; }
 .rb-act-bouton[aria-pressed="true"][data-act="plein-ecran"], .rb-act-bouton[aria-pressed="true"][data-act="solution"] { border-color: #6044EB; color: #6044EB; }
+button { -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 3px solid #6044EB; outline-offset: 2px; }
-.rb-act-marque { font-weight: 700; font-size: 32px; line-height: 1; }
+.rb-act-marque { flex: none; width: 32px; height: 32px; }
 .rb-act-juste { border-color: #27AE60 !important; background: #EAF7EF !important; }
 .rb-act-juste .rb-act-marque { color: #27AE60; }
 .rb-act-faux { border-color: #C0392B !important; background: #FBEDEB !important; }
 .rb-act-faux .rb-act-marque { color: #C0392B; }
 .rb-act-solution { border-color: #27AE60 !important; box-shadow: inset 0 0 0 2px #27AE60; }
+.rb-act-solution .rb-act-marque { color: #27AE60; }
 .rb-act-choisi { border-color: #6044EB !important; box-shadow: inset 0 0 0 3px #6044EB; }
 .rb-act-plein { padding: 32px 40px; }
 /* Quiz */
@@ -36,9 +41,10 @@ button:focus-visible { outline: 3px solid #6044EB; outline-offset: 2px; }
 .rb-quiz-reponses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .rb-quiz-reponse { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 12px 16px; border: 2px solid #E0E0E8; border-radius: 12px; background: #FFFFFF; color: inherit; font: inherit; font-size: 28px; text-align: left; cursor: pointer; }
 .rb-quiz-num { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 20px; background: #F1EEFD; color: #6044EB; font-size: 22px; font-weight: 600; }
-.rb-quiz-reponse.rb-act-juste .rb-quiz-num, .rb-quiz-reponse.rb-act-faux .rb-quiz-num { display: none; }
+.rb-quiz-reponse.rb-act-juste .rb-quiz-num, .rb-quiz-reponse.rb-act-faux .rb-quiz-num, .rb-quiz-reponse:has(> .rb-act-marque) .rb-quiz-num { display: none; }
 .rb-quiz-texte { overflow-wrap: anywhere; }
-@media (max-width: 640px) { .rb-quiz-reponses { grid-template-columns: 1fr; } }
+/* Étroit et haut : une colonne ; la hauteur basse garde les deux colonnes (toutes les réponses restent en vue) */
+@media (max-width: 520px) and (min-height: 481px) { .rb-quiz-reponses { grid-template-columns: 1fr; } }
 /* Vrai ou faux */
 .rb-vf-affirmation { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
 .rb-vf-image, .rb-carte-image, .rb-quiz-image { max-width: 100%; max-height: 240px; object-fit: contain; align-self: center; }
@@ -46,11 +52,12 @@ button:focus-visible { outline: 3px solid #6044EB; outline-offset: 2px; }
 .rb-vf-bouton { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 96px; min-height: 96px; padding: 12px 16px; border: 2px solid #E0E0E8; border-radius: 12px; background: #FFFFFF; color: inherit; font: inherit; font-size: 28px; font-weight: 600; cursor: pointer; }
 .rb-vf-bouton[data-vf="vrai"] .rb-vf-icone { color: #27AE60; }
 .rb-vf-bouton[data-vf="faux"] .rb-vf-icone { color: #C0392B; }
-.rb-vf-bouton.rb-act-juste .rb-vf-icone, .rb-vf-bouton.rb-act-faux .rb-vf-icone { display: none; }
+.rb-vf-bouton.rb-act-juste .rb-vf-icone, .rb-vf-bouton.rb-act-faux .rb-vf-icone, .rb-vf-bouton.rb-act-solution .rb-vf-icone { display: none; }
 .rb-vf-explication { margin: 0; padding: 12px 16px; border-radius: 12px; background: #F1EEFD; font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
 .rb-vf-explication[hidden] { display: none; }
-/* Cartes à retourner */
-.rb-cartes-compteur { margin: 0; font-size: 20px; color: #4A4A68; text-align: center; }
+/* Cartes à retourner : la carte prend la place libre, le plateau s'étire pour elle seule */
+.rb-act-plateau:has(.rb-carte) { flex-grow: 1; }
+.rb-cartes-compteur { margin: 0; font-size: 20px; color: #4A4A68; }
 .rb-carte { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; flex: 1 1 auto; min-height: 160px; padding: 24px; border: 2px solid #E0E0E8; border-radius: 12px; background: #FFFFFF; color: inherit; font: inherit; font-size: 28px; text-align: center; cursor: pointer; }
 .rb-carte[aria-pressed="true"] { border-color: #6044EB; background: #F1EEFD; }
 .rb-carte-face, .rb-carte-verso { display: flex; flex-direction: column; align-items: center; gap: 12px; overflow-wrap: anywhere; }
@@ -58,5 +65,22 @@ button:focus-visible { outline: 3px solid #6044EB; outline-offset: 2px; }
 .rb-cartes-rang { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .rb-cartes-rang[hidden] { display: none; }
 .rb-cartes-bouton { display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 12px 16px; border: 2px solid #E0E0E8; border-radius: 12px; background: #FFFFFF; color: inherit; font: inherit; font-size: 28px; cursor: pointer; }
-.rb-cartes-bouton[data-cartes="savais"] { border-color: #27AE60; }
-.rb-cartes-bouton[data-cartes="revoir"] { border-color: #6044EB; }
+/* Cadre bas (iPad portrait : 656 × 410 px) : tout le jeu tient sans défilement. Marges, écarts et réponses (64 px, deux
+   colonnes) se resserrent ; les cibles gardent 48 px au moins ; une image se borne à une part de la hauteur. */
+@media (max-height: 480px) {
+  .rb-act { padding: 4px 20px; gap: 6px; }
+  .rb-act-titre { line-height: 1.1; }
+  .rb-act-retour { min-height: 32px; line-height: 1.1; }
+  .rb-act-barre { gap: 6px; padding-top: 6px; }
+  .rb-act-bouton { padding: 0 12px; font-size: 16px; gap: 6px; }
+  .rb-act-bouton[data-act="son"] .rb-act-bouton-texte { display: none; }
+  .rb-act-plateau { gap: 8px; }
+  .rb-quiz-reponses { gap: 8px; }
+  .rb-quiz-reponse { min-height: 64px; padding: 6px 16px; }
+  .rb-vf-boutons, .rb-cartes-rang { gap: 8px; }
+  .rb-vf-bouton { min-height: 64px; }
+  .rb-vf-explication { padding: 8px 12px; font-size: 20px; }
+  .rb-cartes-bouton { min-height: 64px; padding: 6px 16px; }
+  .rb-vf-image, .rb-carte-image, .rb-quiz-image { max-height: 22vh; }
+  .rb-carte { min-height: 96px; padding: 12px; }
+}

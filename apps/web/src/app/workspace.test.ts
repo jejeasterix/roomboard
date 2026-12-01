@@ -1169,7 +1169,8 @@ describe("espace de travail — C3", () => {
     expect(await ws.placeActivity(QUIZ_A, { x: 500, y: 300 })).toBe(true);
     expect(select).not.toHaveBeenCalled();
     const [first, second] = vi.mocked(placeActivity).mock.calls;
-    expect(first![3]).toEqual([1, 0, 0, 1, -480, -300]);
+    // pose bornée à la page (T21) : centrée en (0, 0), la boîte déborderait de la page, elle est ramenée à son coin
+    expect(first![3]).toEqual([1, 0, 0, 1, 0, 0]);
     expect(second![3]).toEqual([1, 0, 0, 1, 20, 0]);
     expect(first![2]).toBe(QUIZ_A);
   });

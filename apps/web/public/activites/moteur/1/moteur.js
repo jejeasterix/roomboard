@@ -35,6 +35,8 @@
     sortie: ["M8 3v3a2 2 0 0 1-2 2H3", "M21 8h-3a2 2 0 0 1-2-2V3", "M3 16h3a2 2 0 0 1 2 2v3", "M16 21v-3a2 2 0 0 1 2-2h3"],
     son: ["M11 5 6 9H2v6h4l5 4z", "M16 9a5 5 0 0 1 0 6", "M19.4 5.6a9 9 0 0 1 0 12.8"],
     muet: ["M11 5 6 9H2v6h4l5 4z", "m22 9-6 6", "m16 9 6 6"],
+    juste: ["M20 6 9 17l-5-5"],
+    faux: ["M18 6 6 18", "m6 6 12 12"],
   };
   const icone = (nom) => {
     const s = document.createElementNS(NS, "svg");
@@ -95,6 +97,7 @@
     const retour = el("p", "rb-act-retour");
     const confirmer = el("div", "rb-act-confirmer");
     const score = el("p", "rb-act-score");
+    const etat = el("div", "rb-act-etat");
     const barre = el("div", "rb-act-barre");
     zone.setAttribute("role", "group");
     retour.setAttribute("aria-live", "polite");
@@ -118,8 +121,11 @@
     const bSon = barreBouton("son", "Son", "son");
     for (const b of [bSolution, bPlein, bSon]) b.setAttribute("aria-pressed", "false");
     bSon.setAttribute("aria-pressed", "true");
-    barre.append(bVerifier, bSuivant, bSolution, bRecommencer, bPlein, bSon);
-    racine.append(titre, consigne, zone, retour, confirmer, score, barre);
+    barre.append(bSolution, bRecommencer, bPlein, bSon);
+    bSon.setAttribute("aria-label", "Son");
+    // « Vérifier » et « Suivant » suivent le retour (« Juste » puis « Suivant ») : la barre du bas garde les réglages.
+    etat.append(retour, confirmer, score, bVerifier, bSuivant);
+    racine.append(titre, consigne, zone, etat, barre);
     document.body.append(racine);
 
     let base = [];
@@ -291,8 +297,9 @@
       choix = null;
       const e = elements[i];
       const compte = ok && compter();
-      const marque = el("span", "rb-act-marque", ok ? "✓" : "✗");
-      marque.setAttribute("aria-hidden", "true");
+      // Marque Lucide check ou x, trait 1,5, comme les icônes de la barre (SVG créé en DOM sûr).
+      const marque = icone(ok ? "juste" : "faux");
+      marque.setAttribute("class", "rb-act-marque");
       const verrous = [];
       if (cible) {
         cible.classList.remove("rb-act-choisi");
@@ -300,7 +307,13 @@
         cible.prepend(marque);
       }
       const ajout = !ok && bonne && bonne !== cible && !bonne.classList.contains("rb-act-solution");
-      if (ajout) bonne.classList.add("rb-act-solution");
+      // La bonne réponse révélée porte la coche (SVG Lucide) en plus de la bordure verte.
+      const coche = ajout ? icone("juste") : null;
+      if (coche) {
+        coche.setAttribute("class", "rb-act-marque");
+        bonne.classList.add("rb-act-solution");
+        bonne.prepend(coche);
+      }
       for (const b of zone.querySelectorAll("button")) {
         if (b.getAttribute("aria-disabled") !== "true") {
           b.setAttribute("aria-disabled", "true");
@@ -318,6 +331,7 @@
         if (compte) decompter(e);
         if (cible) cible.classList.remove("rb-act-juste", "rb-act-faux");
         marque.remove();
+        if (coche) coche.remove();
         if (ajout && !montreSolution) bonne.classList.remove("rb-act-solution");
         for (const b of verrous) b.removeAttribute("aria-disabled");
         retour.textContent = "";
@@ -368,6 +382,9 @@
       racine.classList.toggle("rb-act-plein", plein);
       bPlein.setAttribute("aria-pressed", String(plein));
       bPlein.replaceChildren(icone(plein ? "sortie" : "plein"), el("span", "rb-act-bouton-texte", plein ? "Quitter le plein écran" : "Plein écran"));
+      // En plein écran, la sortie est le bouton du tableau, hors du cadre et toujours là (Échap aussi) : pas de doublon.
+      if (plein && document.activeElement === bPlein) (zone.querySelector("button") || bSon).focus();
+      bPlein.hidden = plein;
     }
 
     function activer(b) {

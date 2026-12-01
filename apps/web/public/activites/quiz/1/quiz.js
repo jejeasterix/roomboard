@@ -19,10 +19,10 @@
     elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
       return lignes.filter(jouable).map((l) => ({
-        q: jeu.texte(l.question, 500),
+        q: jeu.texte(l.question, 200),
         image: jeu.image(l.image, "rb-quiz-image"),
-        juste: jeu.texte(l.bonne, 200),
-        faux: [l.mauvaise1, l.mauvaise2, l.mauvaise3].filter(plein).map((x) => jeu.texte(x, 200)),
+        juste: jeu.texte(l.bonne, 80),
+        faux: [l.mauvaise1, l.mauvaise2, l.mauvaise3].filter(plein).map((x) => jeu.texte(x, 80)),
       }));
     },
     dessiner(e, zone, jeu) {
