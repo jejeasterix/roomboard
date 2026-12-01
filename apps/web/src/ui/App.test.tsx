@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultSolid, type SolidSpec } from "../engine/maths/solids";
 import type { BoardSession } from "../app/board-session";
 import { createTextEditor } from "../app/text-editor";
 import { createTabs } from "../app/tabs";
@@ -82,6 +83,9 @@ interface FakeTab {
   /** C15 : pose l'objet 3D « sélectionné » du faux onglet et son état, puis prévient l'application. */
   readonly showModel3d: (m: unknown, status?: string) => void;
   readonly model3d: { toggleOrbit: ReturnType<typeof vi.fn>; resetModelView: ReturnType<typeof vi.fn> };
+  /** OH49 M14 : solide « choisi » du faux onglet (cube, réglage écrit `unfold`) et les écritures que la session reçoit. */
+  readonly showSolid: (id: string | null, unfold?: number) => void;
+  readonly solid: { animate: ReturnType<typeof vi.fn>; setUnfold: ReturnType<typeof vi.fn> };
 }
 
 function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): FakeTab {
@@ -151,6 +155,8 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
   const mediaView: { current: unknown; status: string } = { current: null, status: "poster" };
   const modelView: { current: unknown; status: string } = { current: null, status: "instantane" };
   const model3d = { toggleOrbit: vi.fn(async () => undefined), resetModelView: vi.fn(async () => undefined) };
+  const solidView: { current: { id: string; spec: SolidSpec } | null } = { current: null };
+  const solid = { animate: vi.fn((_to: number) => new Promise<void>(() => undefined)), setUnfold: vi.fn((_t: number) => new Promise<void>(() => undefined)) };
   let dirty = false;
   const dirtyListeners = new Set<() => void>();
   const run = vi.fn();
@@ -178,7 +184,10 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     },
     media,
     selectedModel3d: () => modelView.current,
-    selectedSolid: () => null,
+    selectedSolid: () => solidView.current,
+    animateSolidUnfold: solid.animate,
+    setSolidUnfold: solid.setUnfold,
+    previewSolidUnfold: vi.fn(async () => undefined),
     modelState: () => modelView.status,
     toggleOrbit: model3d.toggleOrbit,
     resetModelView: model3d.resetModelView,
@@ -209,6 +218,11 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
       for (const cb of listeners) cb(state);
     },
     model3d,
+    solid,
+    showSolid(id, unfold = 0) {
+      solidView.current = id === null ? null : { id, spec: { ...defaultSolid("cube"), unfold } };
+      this.showModel3d(id === null ? null : { id, kind: "model3d", model3d: { asset: "ef".repeat(32), format: "glb", w: 200, h: 100, files: [], yaw: 0, pitch: 0, snapshot: null } });
+    },
     showModel3d(m, status = "instantane") {
       modelView.current = m;
       modelView.status = status;
@@ -2168,5 +2182,56 @@ describe("App — OI61 : barres flottantes (T3)", () => {
     click(container.querySelector('button[data-item="settings"]'));
     click(container.querySelector('button[data-reglage="barres-reset"]'));
     expect(kv.keys()).toEqual([]);
+  });
+});
+
+describe("OH49 M14 App : la cible du dépliage suit le solide et l'onglet", () => {
+  const label = (c: HTMLElement): string | undefined => c.querySelector('[data-solid="unfold"]')?.textContent?.trim();
+  const press = (c: HTMLElement, key: string): void => { c.querySelector<HTMLElement>('[data-solid="unfold"]')!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
+  it("cube A replié, D ; puis cube B, D : B part de son propre état (cible 1), pas de celle de A ; le libellé suit", async () => {
+    const { container, tab } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    expect(tab.solid.animate.mock.calls).toEqual([[1]]);
+    await vi.waitFor(() => expect(label(container)).toBe("Replier")); // le libellé suit la demande en cours (signal)
+    tab.showSolid("b");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier")); // la cible de A n'est pas celle de B
+    press(container, "d");
+    expect(tab.solid.animate.mock.calls).toEqual([[1], [1]]);
+  });
+  it("→ sur B ne part pas de la cible de A", async () => {
+    const { container, tab } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    tab.showSolid("b");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "ArrowRight");
+    expect(tab.solid.setUnfold.mock.calls).toEqual([[0.25]]);
+  });
+  it("le libellé revient à l'état écrit quand la demande se termine", async () => {
+    const { container, tab } = renderApp();
+    let done!: () => void;
+    tab.solid.animate.mockImplementationOnce(() => new Promise<void>((r) => { done = r; }));
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    await vi.waitFor(() => expect(label(container)).toBe("Replier"));
+    done();
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+  });
+  it("même id de solide dans un autre onglet : la cible du premier onglet ne compte pas", async () => {
+    const { container, tab, workspace } = renderApp();
+    tab.showSolid("a");
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    await vi.waitFor(() => expect(label(container)).toBe("Replier"));
+    const other = fakeTab("Autre.roomboard");
+    other.showSolid("a");
+    workspace.tabs.add("board", other.session, true);
+    await vi.waitFor(() => expect(label(container)).toBe("Déplier"));
+    press(container, "d");
+    expect(other.solid.animate.mock.calls).toEqual([[1]]);
   });
 });

@@ -1763,6 +1763,43 @@ describe("OH49 M14 session : dépliage et patron", () => {
     }
   });
 
+  it("OH49 M14 la réglette tenue pendant l'animation l'arrête : rien n'est écrit à la fin", async () => {
+    const { s, id, page } = await setup();
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 40; cb(now); }, 10));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await new Promise((r) => setTimeout(r, 60));
+      await s.previewSolidUnfold(0.1); // le doigt prend la réglette
+      await anim;
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      expect(unfoldOf(s, id)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 la sélection change pendant l'animation : elle s'arrête sans écrire, l'autre solide reste intact", async () => {
+    const { s, id, page } = await setup();
+    const other = (await s.poseSolid("cube", [900, 200]))!; // le second solide est choisi à la pose
+    s.engine.select([id]);
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 40; cb(now); }, 10));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await new Promise((r) => setTimeout(r, 60));
+      s.engine.select([other]);
+      await anim;
+      expect(s.doc.elementIds(page)).toEqual([id, other]);
+      expect(unfoldOf(s, id)).toBe(0);
+      expect(unfoldOf(s, other)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("OH49 M14 un prisme ne se déplie pas : rien d'écrit, avis « Seuls le cube et le pavé se déplient. »", async () => {
     const { s, id, page } = await setup("prism");
     await s.setSolidUnfold(1);
