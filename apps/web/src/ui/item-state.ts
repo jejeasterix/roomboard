@@ -57,6 +57,8 @@ export interface ToolbarView {
   readonly canWrap?: boolean;
   readonly inFrame?: boolean;
   readonly selectionHidden?: boolean;
+  /** OI77 (D16) : la page montrée porte un cache de lecture : "shown" = l'image d'origine est cachée, "hidden" = elle est montrée ; absent ou null : pas de cache. */
+  readonly sourceCover?: "shown" | "hidden" | null;
   readonly mirroring?: boolean;
   /** OH47 (#2, #19, #22, #27) : un élément choisi a des sommets ; ses angles sont montrés ; un centre est posé ; mode centre ouvert ; « Garder la figure de départ » allumé. */
   readonly angleable?: boolean;

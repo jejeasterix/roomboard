@@ -52,6 +52,7 @@ import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
 import { LectureTexte } from "./LectureTexte";
+import { basculeCaches, cachesDeLecture } from "../reconnaissance/cache";
 import { createReconnaissance, type SourceLue } from "../app/reconnaitre-texte";
 import { lancerLecture, type DepsPageLue } from "../app/page-lue";
 import { chargerImageLue } from "../app/image-lue";
@@ -793,7 +794,19 @@ export function App(props: AppProps): JSX.Element {
   const chargerElement = async (tab: TabSession, id: string): Promise<SourceLue | null> => {
     const el = tab.board.doc.element(id);
     if (el?.kind !== "image") return null;
-    return chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
+    const s = await chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
+    return s === null ? null : { ...s, idImage: id };
+  };
+  /** OI77 (D16) : cache de l'image d'origine : couleur du fond de la page lue ; rang juste au-dessus de l'image (0 pour le fond). */
+  const caches = (tab: TabSession) => ({
+    fond: () => tab.board.doc.page(tab.board.engine.state().page)?.background ?? "#ffffff",
+    rang: (id: string | null) => (id === null ? 0 : tab.board.doc.elementIds(tab.board.engine.state().page).indexOf(id) + 1),
+  });
+  /** OI77 (D16) : cache ou montre l'image d'origine de la page montrée, en une étape d'annulation. */
+  const toggleSourceCover = (): void => {
+    const tab = ws.active();
+    const c = cachesDeLecture(tab.board.doc, tab.board.engine.state().page);
+    if (c !== null) tab.board.engine.runAll([basculeCaches(c)]);
   };
   /** OI77 (D8) : ce qu'il faut pour lire la page montrée de l'onglet actif (son fond, puis ses images). */
   const pageALire = (tab: TabSession): DepsPageLue => {
@@ -817,6 +830,12 @@ export function App(props: AppProps): JSX.Element {
     };
   };
   /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
+  const sourceCoverState = (): "shown" | "hidden" | null => {
+    state(); // relu à chaque changement de l'état du moteur
+    const tab = ws.active();
+    const c = cachesDeLecture(tab.board.doc, tab.board.engine.state().page);
+    return c === null ? null : c.visible ? "shown" : "hidden";
+  };
   const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, () => ws.active(), pageALire);
   // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
   const reco = createReconnaissance({
@@ -830,6 +849,7 @@ export function App(props: AppProps): JSX.Element {
         couleur: () => tab.board.engine.textStyle().color,
         vivant: () => ws.tabs.list().some((t) => t.session === tab),
         charger: (id) => chargerElement(tab, id),
+        cache: caches(tab),
       };
     },
     say: (text) => showNotice(text),
@@ -854,6 +874,7 @@ export function App(props: AppProps): JSX.Element {
     },
     imagePanel: () => pick().imagePanel(),
     recognizeText: () => recognizeText(),
+    toggleSourceCover: () => toggleSourceCover(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {
       const p = pick().pointer;
@@ -921,9 +942,13 @@ export function App(props: AppProps): JSX.Element {
         return;
       }
       // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
-      if (!annotating() && textKey(key) !== null) {
+      const texte = annotating() ? null : textKey(key);
+      if (texte !== null) {
         e.preventDefault();
-        if (!e.repeat) host.runAction("recognize-text");
+        if (!e.repeat) {
+          if (texte === "source-cover") toggleSourceCover();
+          else host.runAction("recognize-text");
+        }
         return;
       }
       const action = annotating() ? null : appShortcut(key);
@@ -1003,7 +1028,7 @@ export function App(props: AppProps): JSX.Element {
   };
 
   /** OG41 : vue de la barre d'objet ; sans cadre pendant « Modifier les points » (OG33 : Suppr y retire des points, pas l'objet). */
-  const objectView = () => ({ ...view(), selectionBounds: state().lineEditing != null ? null : state().selectionBounds });
+  const objectView = () => ({ ...view(), selectionBounds: state().lineEditing != null ? null : state().selectionBounds, sourceCover: sourceCoverState() });
   /** OG41 (D20) : rectangles fenêtre des barres flottantes hors des îlots (média, objet 3D), lus à l'appel. */
   const popoverRects = (): readonly Rect[] => visibleRects(props.stages.ownerDocument, POPOVER_OBSTACLES);
   /** OH13 (#25, #37) : en Présenter, la bande basse et la petite barre, à éviter par les commandes de la couche des caches. */
