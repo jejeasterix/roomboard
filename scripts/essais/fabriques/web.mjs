@@ -90,7 +90,7 @@ export function boardWithWeb(base, items) {
   if (pngs.length !== items.length) throw new Error(`boardWithWeb : ${pngs.length} asset(s) PNG, ${items.length} élément(s) demandé(s)`);
   const swaps = new Map();
   pngs.forEach(([name], i) => {
-    const png = Buffer.from(webPng(items[i]));
+    const png = items[i].png !== undefined ? Buffer.from(items[i].png) : Buffer.from(webPng(items[i])); // `png` : image gardée telle quelle (pixels de la carte compris)
     swaps.set(name.slice(7, 71), { name: `assets/${createHash("sha256").update(png).digest("hex")}.png`, png });
   });
   const out = entries.map(([name, data]) => {

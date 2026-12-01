@@ -11,23 +11,26 @@
 //      « Relancer », enregistré et rouvert à l'identique, marche sans réseau après la pose (doigt, puis clavier).
 // S4 : fichier d'un tiers (marque fausse, fabrique fabriques/web.mjs) : scripts en pause, « Activer les scripts de ce bloc »,
 //      tentatives de sortie du cadre, une par une, chacune avec son témoin ; aucune requête hors des sites simulés.
-// Usage : node scripts/essais/oi69-integration-navigateur.mjs [--s1] [--s2] [--s3] [--s4] [--dist <build>]
+// Usage : node scripts/essais/oi69-integration-navigateur.mjs [--s1] [--s2] [--s3] [--s4] [--s5] [--dist <build>]
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { crc32 } from "node:zlib";
 import { join } from "node:path";
-import { DIST, Echec, TAB, VIEWPORT, blocCsp, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, Echec, TAB, clickItem, VIEWPORT, blocCsp, coqueCsp, frames, item, loadPlaywright, ROOT, serve, zipEntries } from "./commun.mjs";
 import { press, tapAt } from "./gestes.mjs";
 import { FALSE_MARK, boardWithWeb } from "./fabriques/web.mjs";
 
 const LABEL = "OI69 integration";
+const CLI = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
 const HOST = "/bloc-hote.html";
 const LOAD_TIMEOUT_MS = 10_000; // délai de web-frames.ts (H2-4), recopié : jamais raccourci ici
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
 const dist = argv.includes("--dist") ? argv[argv.indexOf("--dist") + 1] : DIST;
-const wanted = ["s1", "s2", "s3", "s4"].filter((s) => argv.includes(`--${s}`));
-const run = wanted.length === 0 ? ["s1", "s2", "s3", "s4"] : wanted;
+const wanted = ["s1", "s2", "s3", "s4", "s5"].filter((s) => argv.includes(`--${s}`));
+const run = wanted.length === 0 ? ["s1", "s2", "s3", "s4", "s5"] : wanted;
 const check = (cond, msg) => {
   if (!cond) throw new Echec(msg);
   console.log(`${LABEL} · ok — ${msg}`);
@@ -508,6 +511,18 @@ async function useBlock(page, mode, who, placed = false) {
   }
 }
 
+/** L'application est prête à recevoir un raccourci de fichier (Ctrl+O, Ctrl+S) : tous les cadres chargés (un cadre qui finit de
+ *  charger reprend le focus clavier), aucune feuille ouverte, la scène prête et le focus sur le tableau. Conditions lues, jamais
+ *  un délai : un Ctrl+O parti pendant le chargement du cadre précédent n'ouvrait aucun sélecteur de fichier (S4, 2 fois sur 14). */
+async function readyForShortcut(page, who) {
+  await Promise.all(page.frames().map((f) => f.waitForLoadState("load", { timeout: 15000 }))).catch((e) => {
+    throw new Echec(`${who} : un cadre n'a pas fini de charger (${String(e).split("\n")[0]})`);
+  });
+  await until(async () => {
+    await focusApp(page);
+    return page.evaluate(() => document.querySelector("#stage")?.getAttribute("data-ready") === "1" && document.activeElement?.id === "stage" && document.querySelector("[data-web-sheet],[data-code-sheet],[data-panel]") === null);
+  }, 10000, `${who} : application prête (scène prête, aucune feuille ouverte, focus sur le tableau)`);
+}
 /** Rend le clavier à l'application (le dernier toucher ou la dernière touche étaient dans le cadre du bloc). */
 const focusApp = (page) =>
   page.evaluate(() => {
@@ -598,7 +613,7 @@ async function s3Mode(ctx, base, mode, dir) {
   const file = join(dir, `s3-${mode}.roomboard`);
   await (await dl).saveAs(file);
   const tabs0 = await tabCount(page);
-  await focusApp(page);
+  await readyForShortcut(page, `${who} : réouverture`);
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("ControlOrMeta+o");
   await (await chooser).setFiles(file);
@@ -721,17 +736,19 @@ async function skeleton(ctx, base, kind, dir) {
   return readFileSync(file);
 }
 /** Ouvre un fichier fabriqué dans un nouvel onglet. */
-async function openFile(page, dir, name, bytes) {
+async function openFile(page, dir, name, bytes, webCount = 1) {
   const file = join(dir, name);
   writeFileSync(file, bytes);
   const tabs0 = await tabCount(page);
-  await focusApp(page);
+  await readyForShortcut(page, `ouverture de ${name}`);
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("ControlOrMeta+o");
-  await (await chooser).setFiles(file);
+  await chooser.then((c) => c.setFiles(file), async (e) => {
+    throw new Echec(`${e.message.split("\n")[0]} (DIAG openFile ${name} : texte ${JSON.stringify((await page.evaluate(() => document.body.innerText)).slice(-300))}, onglets ${await tabCount(page)}, élément actif ${await page.evaluate(() => document.activeElement?.tagName + "#" + document.activeElement?.id)}, lu ${await attrOf(page, "data-web")})`);
+  });
   await until(async () => (await tabCount(page)) === tabs0 + 1, 15000, `S4 : ${name} ouvert dans un onglet`);
   await frames(page);
-  await until(async () => (await webRows(page)).length === 1, 15000, `S4 : ${name} : un élément web`);
+  await until(async () => (await webRows(page)).length === webCount, 15000, `S4 : ${name} : ${webCount} élément(s) web`);
 }
 const noteOf = (page) => page.locator("#stage .rb-web-note").allTextContents();
 async function activateBlock(page, mode, who) {
@@ -903,6 +920,184 @@ async function s4(browser, base) {
   console.log("S4 : OK");
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// S5 : export PDF sans réseau, par l'application puis par la CLI ; relecture « ancien lecteur ».
+async function s5(browser, base) {
+  const { ctx, external } = await newCtx(browser, base);
+  const dir = mkdtempSync(join(tmpdir(), "oi69-t11s5-"));
+  try {
+    const { page, cdp } = await openPage(ctx, base);
+    // Un élément par page du tableau (posé au centre, boîtes disjointes sans geste de déplacement) : trois pages.
+    const addPage = async (n) => {
+      await clickItem(page, "page-add");
+      await until(async () => (await attrOf(page, "data-page")) === `${n}/${n}`, 8000, `S5 : page ${n} ajoutée`);
+      await frames(page);
+    };
+    await placeText(page, "clavier", "https://exemple.test/s5-a", "S5 page a");
+    await deselect(page, "S5 page a");
+    await addPage(2);
+    await placeText(page, "clavier", "https://exemple.test/s5-b", "S5 page b");
+    await deselect(page, "S5 page b");
+    await addPage(3);
+    await press(page, "clavier", item("class-tools"));
+    await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
+    await press(page, "clavier", '[data-class-tools] [data-class-tool="code-block"]');
+    await page.waitForSelector("[data-code-sheet]", { timeout: 15000 });
+    await writeZone(page, "clavier", "#rb-code-html", CODE_HTML);
+    await writeZone(page, "clavier", "#rb-code-css", CODE_CSS);
+    await writeZone(page, "clavier", "#rb-code-js", CODE_JS);
+    await press(page, "clavier", "[data-code-submit]");
+    await page.waitForSelector("[data-code-sheet]", { state: "detached", timeout: 10000 });
+    await frames(page);
+    await deselect(page, "S5 bloc");
+    await focusApp(page);
+    const dl = page.waitForEvent("download");
+    await page.keyboard.press("ControlOrMeta+s");
+    const file = join(dir, "s5.roomboard");
+    await (await dl).saveAs(file);
+    await page.close();
+
+    // Fichier du « venue d'ailleurs » : la page b porte la marque d'une autre installation (même image, mêmes pixels).
+    const mine = readFileSync(file);
+    const st0 = cliState(file);
+    const assetB = st0.pages[1].elements[0].image.asset;
+    const items = [...zipEntries(mine)]
+      .filter(([name]) => /^assets\/[0-9a-f]{64}\.png$/.test(name))
+      .map(([name, png]) => {
+        if (name.slice(7, 71) !== assetB) return { png };
+        const c = JSON.parse(itxtOf(png));
+        return { png: withItxt(png, JSON.stringify({ ...c, url: "https://banc.test/venue-dailleurs", mark: FALSE_MARK })) };
+      });
+    check(items.length === 3, "S5 : trois images dans le fichier enregistré");
+    const board = join(dir, "s5-dailleurs.roomboard");
+    writeFileSync(board, boardWithWeb(mine, items));
+
+    // Ouvert dans un onglet : chaque page est vue (carte, page, bloc) avant la coupure du réseau.
+    const { page: p2 } = await openPage(ctx, base);
+    await openFile(p2, dir, "s5-dailleurs.roomboard", readFileSync(board));
+    await waitState(p2, "cadre", "S5 page web (page 1)");
+    await clickItem(p2, "page-next");
+    await until(async () => (await attrOf(p2, "data-page")) === "2/3", 8000, "S5 : page 2");
+    await waitState(p2, "carte", "S5 page venue d'ailleurs (page 2)");
+    await clickItem(p2, "page-next");
+    await until(async () => (await attrOf(p2, "data-page")) === "3/3", 8000, "S5 : page 3");
+    await waitState(p2, "actif", "S5 bloc (page 3)");
+    // L'export charge pdf-lib à la demande (PF26) : un premier export avant la coupure le met en mémoire, comme le fait la coque
+    // qui sert tous ses morceaux en local ; sans lui, `setOffline` coupe aussi le banc 127.0.0.1 qui sert ce morceau.
+    const warm = p2.waitForEvent("download");
+    await clickItem(p2, "export-pdf");
+    await (await warm).saveAs(join(dir, "chaud.pdf"));
+    await ctx.setOffline(true);
+    check((await webRows(p2)).some((r) => r.state === "actif" && r.type === "code"), `S5 : sans réseau, le bloc déjà monté reste actif (${await attrOf(p2, "data-web")})`);
+
+    // Export par l'application, sans réseau.
+    const dl2 = p2.waitForEvent("download");
+    await clickItem(p2, "export-pdf");
+    const appPdf = join(dir, "app.pdf");
+    await (await dl2).saveAs(appPdf);
+    checkPdf(appPdf, board, "S5 export de l'application (sans réseau)");
+
+    // Même fichier par la CLI.
+    const cliPdf = join(dir, "cli.pdf");
+    const ex = spawnSync("node", [CLI, "export", board, cliPdf], { encoding: "utf8", env: { ...process.env, ROOMBOARD_OFFICE: process.env.ROOMBOARD_OFFICE ?? join(ROOT, "target", "debug", "roomboard-office") } });
+    check(ex.status === 0 && existsSync(cliPdf), `S5 : export par la CLI (code ${ex.status}) ${ex.stderr.slice(0, 200)}`);
+    checkPdf(cliPdf, board, "S5 export de la CLI");
+    const types = cliState(board).pages.map((p) => p.elements[0]?.web?.type);
+    check(JSON.stringify(types) === JSON.stringify(["page", "page", "code"]), `S5 : state de la CLI : web.type ${JSON.stringify(types)}`);
+
+    // « Ancien lecteur » : sans les modules src/web, chaque élément est un PNG ordinaire de la bonne taille.
+    const st = cliState(board);
+    const entries = zipEntries(readFileSync(board));
+    for (const [i, p] of st.pages.entries()) {
+      const el = p.elements[0];
+      const png = entries.get(`assets/${el.image.asset}.png`);
+      check(png !== undefined, `S5 ancien lecteur : page ${i + 1}, image ${el.image.asset.slice(0, 8)} dans le fichier`);
+      const plain = stripChunks(png, ["iTXt"]);
+      const { w, h } = pngSize(plain);
+      check(near(w / h, el.image.w / el.image.h, 0.01) && w >= 400, `S5 ancien lecteur : page ${i + 1}, PNG ordinaire (sans iTXt, chunks et CRC valides) de ${w} × ${h} pour un élément de ${el.image.w} × ${el.image.h}`);
+    }
+    check(external.length === 0, `S5 : aucune requête hors des sites simulés (${external.join(", ")})`);
+  } finally {
+    await ctx.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+  noBugs();
+  console.log("S5 : OK");
+}
+
+// S5 : outils de lecture. `state` de la CLI, PNG (iTXt retiré ou remplacé), PDF rendu par pdftoppm.
+const cliState = (file) => {
+  const r = spawnSync("node", [CLI, "state", file], { encoding: "utf8", maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Echec(`state ${file} : code ${r.status} ${r.stderr.slice(0, 200)}`);
+  return JSON.parse(r.stdout.split("\n")[0]);
+};
+const pngChunks = (png) => {
+  const out = [];
+  for (let p = 8; p < png.length; ) {
+    const len = png.readUInt32BE(p);
+    out.push({ type: png.toString("ascii", p + 4, p + 8), data: png.subarray(p + 8, p + 8 + len) });
+    p += 12 + len;
+  }
+  return out;
+};
+const pngBytes = (chunks) =>
+  Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ...chunks.map((c) => {
+    const body = Buffer.concat([Buffer.from(c.type, "ascii"), c.data]);
+    const head = Buffer.alloc(4);
+    head.writeUInt32BE(c.data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body) >>> 0);
+    return Buffer.concat([head, body, crc]);
+  })]);
+const itxtOf = (png) => pngChunks(png).find((c) => c.type === "iTXt" && c.data.toString("latin1").startsWith("roomboard-web\0")).data.subarray(18).toString("utf8");
+const withItxt = (png, json) =>
+  pngBytes(pngChunks(png).map((c) => (c.type === "iTXt" && c.data.toString("latin1").startsWith("roomboard-web\0") ? { type: "iTXt", data: Buffer.concat([Buffer.from("roomboard-web\0\0\0\0\0", "latin1"), Buffer.from(json, "utf8")]) } : c)));
+/** PNG sans les chunks `types`, relu : signature, CRC de chaque chunk et IEND (ce que fait un lecteur qui ignore l'iTXt). */
+function stripChunks(png, types) {
+  for (let p = 8; p < png.length; ) {
+    const len = png.readUInt32BE(p);
+    const body = png.subarray(p + 4, p + 8 + len);
+    if ((crc32(body) >>> 0) !== png.readUInt32BE(p + 8 + len)) throw new Echec("PNG : CRC d'un chunk faux");
+    p += 12 + len;
+  }
+  const kept = pngChunks(png).filter((c) => !types.includes(c.type));
+  if (kept[0].type !== "IHDR" || kept.at(-1).type !== "IEND" || !kept.some((c) => c.type === "IDAT")) throw new Echec("PNG : IHDR, IDAT ou IEND manquant");
+  return pngBytes(kept);
+}
+const pngSize = (png) => ({ w: png.readUInt32BE(16), h: png.readUInt32BE(20) });
+/** Page `n` (1…) du PDF en RVB (pdftoppm, 72 ppp) : { w, h, data }. */
+function rasterPdf(pdf, n) {
+  const root = join(tmpdir(), `oi69-s5-${process.pid}-${n}`);
+  const r = spawnSync("pdftoppm", ["-r", "72", "-f", String(n), "-l", String(n), "-singlefile", pdf, root], { encoding: "utf8" });
+  if (r.status !== 0) throw new Echec(`pdftoppm page ${n} : ${r.stderr.slice(0, 200)}`);
+  const buf = readFileSync(`${root}.ppm`);
+  rmSync(`${root}.ppm`, { force: true });
+  const m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(buf.subarray(0, 40).toString("latin1"));
+  return { w: Number(m[1]), h: Number(m[2]), data: buf.subarray(m[0].length) };
+}
+/** Chaque élément (une page du PDF, une boîte du `state`) a des pixels non blancs dans sa boîte : ni trou, ni zone vide. */
+function checkPdf(pdf, board, who) {
+  const st = cliState(board);
+  const pages = Number(/Pages:\s+(\d+)/.exec(spawnSync("pdfinfo", [pdf], { encoding: "utf8" }).stdout)?.[1]);
+  check(pages === st.pages.length, `${who} : ${pages} pages dans le PDF (attendu ${st.pages.length})`);
+  st.pages.forEach((p, i) => {
+    const r = rasterPdf(pdf, i + 1);
+    const k = r.w / p.page.width;
+    const el = p.elements[0];
+    const x0 = Math.round(el.transform[4] * k);
+    const y0 = Math.round(el.transform[5] * k);
+    const x1 = Math.min(r.w, Math.round((el.transform[4] + el.image.w) * k));
+    const y1 = Math.min(r.h, Math.round((el.transform[5] + el.image.h) * k));
+    let ink = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const o = 3 * (y * r.w + x);
+      if (r.data[o] < 245 || r.data[o + 1] < 245 || r.data[o + 2] < 245) ink++;
+    }
+    const share = ink / Math.max(1, (x1 - x0) * (y1 - y0));
+    check(share > 0.01, `${who} : page ${i + 1}, ${(share * 100).toFixed(1)} % de pixels non blancs dans la boîte de l'élément [${x0},${y0},${x1},${y1}] (${el.web?.type ?? "?"})`);
+  });
+}
+
 async function main() {
   if (!existsSync(join(dist, "index.html")) || !existsSync(join(dist, "bloc-hote.html"))) {
     console.error(`${LABEL} : ECHEC — ${dist} sans index.html ou bloc-hote.html (pnpm --filter @roomboard/web build)`);
@@ -931,6 +1126,7 @@ async function main() {
     if (run.includes("s2")) await s2(browser, base);
     if (run.includes("s3")) await s3(browser, base);
     if (run.includes("s4")) await s4(browser, base);
+    if (run.includes("s5")) await s5(browser, base);
     return 0;
   } catch (e) {
     console.error(`${LABEL} : ECHEC — ${e instanceof Echec ? e.message : e instanceof Error ? e.stack : e}`);
