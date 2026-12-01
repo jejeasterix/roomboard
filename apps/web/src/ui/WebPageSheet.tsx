@@ -1,6 +1,6 @@
 /** Feuille « Page web » (OI69) : une adresse ou un code d'intégration, posé au centre de la vue. Entrée pose, Échap annule ;
  *  le bouton « Coller » lit le presse-papiers (caché s'il n'existe pas) ; le focus revient au tableau à la fermeture. */
-import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { Show, createSignal, onMount, type JSX } from "solid-js";
 import { Icon } from "./IconButton";
 import "./web.css";
 
@@ -60,7 +60,6 @@ export function WebPageSheet(props: WebPageSheetProps): JSX.Element {
       void submit();
     }
   };
-  onCleanup(() => undefined);
   return (
     <div class="rb-web-sheet" data-web-sheet role="dialog" aria-label={WEB_SHEET_TITLE} onKeyDown={onKey}>
       <h2 class="rb-web-sheet-title">{WEB_SHEET_TITLE}</h2>

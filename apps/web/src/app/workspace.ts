@@ -385,7 +385,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     const w = input.w ?? DEFAULT_W;
     const h = input.h ?? DEFAULT_H;
     const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
-    const id = await placeWeb(webDeps(t), t.board.engine.state().page, { v: 1, type: "page", url: input.url, title: input.title }, [1, 0, 0, 1, cx - w / 2, cy - h / 2], w, h);
+    await placeWeb(webDeps(t), t.board.engine.state().page, { v: 1, type: "page", url: input.url, title: input.title }, [1, 0, 0, 1, cx - w / 2, cy - h / 2], w, h);
     return "posé";
   };
   const ask = async (message: string): Promise<boolean> => {

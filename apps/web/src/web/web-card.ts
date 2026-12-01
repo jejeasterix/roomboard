@@ -43,10 +43,15 @@ export function siteName(url: string): string {
   }
 }
 
-/** Libellé, titre et adresse raccourcie de la carte ; pur. `w` et `h` ne changent que le dessin. */
-export function cardLayout(c: WebContent, _w: number, _h: number): CardLayout {
+/** Libellé, titre et adresse raccourcie de la carte ; pur. */
+/** Titre montré d'une page : le sien, sinon le nom du site. */
+export function pageTitle(c: { url: string; title: string }): string {
+  return c.title === "" ? siteName(c.url) : c.title;
+}
+
+export function cardLayout(c: WebContent): CardLayout {
   const colors = { fill: CARD_FILL, stroke: CARD_STROKE, heading: CARD_HEADING, text: CARD_TEXT };
-  if (c.type === "page") return { label: PAGE_LABEL, title: c.title === "" ? siteName(c.url) : c.title, address: shortAddress(c.url), note: siteVerdict(c.url) === "refuse" ? REFUSE_NOTE : "", ...colors };
+  if (c.type === "page") return { label: PAGE_LABEL, title: pageTitle(c), address: shortAddress(c.url), note: siteVerdict(c.url) === "refuse" ? REFUSE_NOTE : "", ...colors };
   return { label: CODE_LABEL, title: blockTitle(c), address: "", note: "", ...colors };
 }
 
@@ -99,7 +104,7 @@ export async function drawWebCard(c: WebContent, w: number, h: number, opts: Car
   const k = Math.min(1, CARD_MAX_SIDE / Math.max(w, h));
   const pw = Math.max(1, Math.round(w * k));
   const ph = Math.max(1, Math.round(h * k));
-  const lay = cardLayout(c, w, h);
+  const lay = cardLayout(c);
   const { ctx, read } = makeCanvas(pw, ph);
   if (opts.image !== undefined) {
     ctx.fillStyle = lay.fill;
@@ -146,13 +151,12 @@ export async function drawWebCard(c: WebContent, w: number, h: number, opts: Car
     }
     ctx.fillText(line, pad, y, textW);
   }
-  const qr = opts.qr === false ? null : qrLayout(c, pw, ph);
-  if (qr !== null) {
+  if (qrBox !== null) {
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(qr.x, qr.y, qr.side, qr.side);
+    ctx.fillRect(qrBox.x, qrBox.y, qrBox.side, qrBox.side);
     ctx.fillStyle = "#000000";
-    qr.modules.forEach((row, r) => row.forEach((dark, col) => {
-      if (dark) ctx.fillRect(qr.x + (QR_QUIET + col) * qr.cell, qr.y + (QR_QUIET + r) * qr.cell, qr.cell, qr.cell);
+    qrBox.modules.forEach((row, r) => row.forEach((dark, col) => {
+      if (dark) ctx.fillRect(qrBox.x + (QR_QUIET + col) * qrBox.cell, qrBox.y + (QR_QUIET + r) * qrBox.cell, qrBox.cell, qrBox.cell);
     }));
   }
   const img = read();

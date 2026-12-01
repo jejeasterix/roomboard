@@ -8,7 +8,7 @@ import { iconElement } from "../ui/icons";
 import { createBlocBridge, type BlocBridge, type FinResult } from "../web/bloc-bridge";
 import { qrMatrix } from "../engine/qr";
 import { httpsUrl } from "../web/web-address";
-import { shortAddress, siteName } from "../web/web-card";
+import { pageTitle, shortAddress } from "../web/web-card";
 import { blockTitle, settingValues, type CodeBlock, type WebContent, type WebPage } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
 import { rewriteUrl, siteVerdict } from "../web/web-sites";
@@ -575,7 +575,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       r.body.append(el("p", "rb-web-body-warn", w.steps.warn), buttons);
     } else if (kind === "carte" && c.type === "page") {
       const text = el("div", "rb-web-body-text");
-      text.append(el("h3", "rb-web-body-title", c.title === "" ? siteName(c.url) : c.title), el("p", "rb-web-body-sentence", CAUSE[a.cause!] ?? ""), el("p", "rb-web-body-address", shortAddress(c.url)));
+      text.append(el("h3", "rb-web-body-title", pageTitle(c)), el("p", "rb-web-body-sentence", CAUSE[a.cause!] ?? ""), el("p", "rb-web-body-address", shortAddress(c.url)));
       r.body.append(text);
       const q = qrSvg(c.url);
       if (q !== null) r.body.append(q);
@@ -741,7 +741,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         fillActions(r, a.items);
       }
       const st = stateById(r);
-      r.title.textContent = isCode(r) ? blockTitle(r.content) : pageOf(r).title === "" ? siteName(pageOf(r).url) : pageOf(r).title;
+      r.title.textContent = isCode(r) ? blockTitle(r.content) : pageTitle(pageOf(r));
       r.title.setAttribute("aria-label", r.title.textContent);
       r.note.textContent = r.confirming ? "" : NOTE[st] ?? "";
       r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";

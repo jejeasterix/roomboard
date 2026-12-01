@@ -7,32 +7,32 @@ const block = (html: string): CodeBlock => ({ v: 1, type: "code", html, css: "",
 
 describe("carte d'une page web (T4)", () => {
   it("page : libellé « Page web », titre donné, adresse sans le schéma", () => {
-    const l = cardLayout(page("https://exemple.fr/a", "Mon site"), 960, 540);
+    const l = cardLayout(page("https://exemple.fr/a", "Mon site"));
     expect([l.label, l.title, l.address]).toEqual([PAGE_LABEL, "Mon site", "exemple.fr/a"]);
     expect(PAGE_LABEL).toBe("Page web");
   });
   // Changé exprès (OI69, rendu) : « Page web » ne figure plus trois fois ; sans titre, le nom du site tient lieu de titre.
   it("page sans titre : le nom du site tient lieu de titre", () => {
-    expect(cardLayout(page("https://www.exemple.fr/a"), 960, 540).title).toBe("exemple.fr");
+    expect(cardLayout(page("https://www.exemple.fr/a")).title).toBe("exemple.fr");
   });
   it("adresse longue raccourcie à 60 caractères, points de suspension compris", () => {
-    const l = cardLayout(page(`https://exemple.fr/${"a".repeat(200)}`), 960, 540);
+    const l = cardLayout(page(`https://exemple.fr/${"a".repeat(200)}`));
     expect([...l.address]).toHaveLength(ADDRESS_MAX);
     expect(l.address.endsWith("…")).toBe(true);
   });
   it("bloc de code : libellé « Bloc de code », titre lu du code, aucune adresse", () => {
-    const l = cardLayout(block("<h1>Dés</h1>"), 400, 300);
+    const l = cardLayout(block("<h1>Dés</h1>"));
     expect([l.label, l.title, l.address]).toEqual([CODE_LABEL, "Dés", ""]);
     expect(CODE_LABEL).toBe("Bloc de code");
   });
   it("site qui refuse : titre = nom du site, une phrase d'explication ; autre site : aucune phrase", () => {
-    const l = cardLayout(page("https://github.com/"), 960, 540);
+    const l = cardLayout(page("https://github.com/"));
     expect([l.title, l.note]).toEqual(["github.com", REFUSE_NOTE]);
     expect(REFUSE_NOTE).toBe("Ce site ne se laisse pas afficher dans le tableau.");
-    expect(cardLayout(page("https://exemple.fr/"), 960, 540).note).toBe("");
+    expect(cardLayout(page("https://exemple.fr/")).note).toBe("");
   });
   it("couleurs : jetons de la charte", () => {
-    const l = cardLayout(page("https://exemple.fr/"), 1, 1);
+    const l = cardLayout(page("https://exemple.fr/"));
     expect([l.fill, l.stroke, l.heading, l.text]).toEqual(["#FAFAFE", "#E0E0E8", "#182946", "#333333"]);
   });
 });

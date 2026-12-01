@@ -25,7 +25,7 @@ export type SettingValue = string | number | string[] | Row[];
 
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]*={0,2}$/;
 const NAME = /^[\p{L}\p{N}_]{1,40}$/u;
-const MARK = /^[0-9a-f]{64}$/;
+export const MARK = /^[0-9a-f]{64}$/;
 const IMAGE_MAX = 262_144;
 const bad = (): never => { throw new Error("web"); };
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
