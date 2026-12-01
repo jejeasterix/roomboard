@@ -16,6 +16,7 @@ function setup() {
   const page = doc.pageIds()[0] ?? "";
   let alt = false;
   const runs: Command[] = [];
+  const lots: (readonly Command[])[] = [];
   const ctx: ToolContext = {
     doc,
     page: () => page,
@@ -27,6 +28,13 @@ function setup() {
       } catch {
         return null;
       }
+    },
+    // OJ1 : le lot est noté puis joué commande par commande (le moteur en fait une étape, T37).
+    runAll: (cmds) => {
+      lots.push(cmds);
+      let last = null;
+      for (const c of cmds) last = doc.apply(c);
+      return last;
     },
     alt: () => alt,
   };
@@ -44,7 +52,7 @@ function setup() {
     tool.extend(1, [at(to[0], to[1])], []);
     tool.close(1, "end");
   };
-  return { doc, page, tool, drop, runs, table, image, t, move, setAlt: (v: boolean) => { alt = v; } };
+  return { doc, page, tool, drop, runs, lots, table, image, t, move, setAlt: (v: boolean) => { alt = v; } };
 }
 
 describe("glisser vers une case (cell-drop, DA3)", () => {
@@ -376,39 +384,16 @@ describe("glisser vers une case — S14 tableau de tri (DS5)", () => {
 
 
 describe("glisser vers une case — sélection de plusieurs objets (OJ1)", () => {
-  /** `setup` avec `runAll` : le lot est noté puis joué commande par commande (le moteur en fait une étape, T37). */
+  /** Étiquette d'un clic « chat » (boîte de 600) et image 40 × 40 posées hors du tableau. */
   const multi = () => {
     const s = setup();
-    const lots: (readonly Command[])[] = [];
-    const ctx: ToolContext = {
-      doc: s.doc,
-      page: () => s.page,
-      camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
-      run: (cmd) => {
-        s.runs.push(cmd);
-        return s.doc.apply(cmd);
-      },
-      runAll: (cmds) => {
-        lots.push(cmds);
-        let last = null;
-        for (const c of cmds) last = s.doc.apply(c);
-        return last;
-      },
-    };
-    const drop = createCellDrop(ctx, measure);
-    const tool = createSelectTool(ctx, drop);
     const label = s.doc.apply({ type: "SetText", page: s.page, id: null, x: 1500, y: 200, content: "chat", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
     const icon = s.doc.apply({ type: "AddImage", page: s.page, asset: ASSET, w: 40, h: 40, matrix: [1, 0, 0, 1, 1500, 250] }).ids[0] ?? "";
     const width = (): number | undefined => {
       const v = s.doc.element(label);
       return v?.kind === "text" ? v.text.boxWidth : undefined;
     };
-    const move = (from: [number, number], to: [number, number]): void => {
-      tool.begin(1, [at(...from)]);
-      tool.extend(1, [at(to[0], to[1])], []);
-      tool.close(1, "end");
-    };
-    return { ...s, tool, move, lots, label, icon, width };
+    return { ...s, label, icon, width };
   };
   it("OJ1 : étiquette d'un clic (600) et image logées d'un coup (Alt+Entrée) : la boîte du texte prend sa ligne, la colonne ne grandit pas", () => {
     const s = multi();

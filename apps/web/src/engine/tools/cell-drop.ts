@@ -80,7 +80,7 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
 
   /** OJ1 : sélection de plusieurs objets : chaque texte plus large que sa ligne la plus longue, avec sa largeur à la
    *  pose (la `boxWidth` de `PlaceInCell` est une seule largeur, réservée au texte seul). */
-  const narrowed = (selection: readonly string[]): { readonly t: TextElement; readonly width: number }[] => {
+  const narrowTexts = (selection: readonly string[]): { readonly t: TextElement; readonly width: number }[] => {
     const v = views(selection);
     if (v.length < 2) return [];
     return v.flatMap((t) => {
@@ -90,11 +90,11 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
   };
   /** OJ1 : boîte monde de la sélection, ses textes réduits à leur ligne ; sans texte à réduire : `bounds`. */
   const narrowBounds = (selection: readonly string[]): Bounds | null => {
-    const n = narrowed(selection);
-    if (n.length === 0) return ctx.doc.bounds(selection);
+    const n = new Map(narrowTexts(selection).map((x) => [x.t.id, x]));
+    if (n.size === 0) return ctx.doc.bounds(selection);
     let out: Bounds | null = null;
     for (const id of selection) {
-      const m = n.find((x) => x.t.id === id);
+      const m = n.get(id);
       const b = m === undefined ? ctx.doc.bounds([id]) : transformBounds(m.t.transform, { x0: 0, y0: 0, x1: m.width, y1: m.t.text.boxHeight });
       if (b !== null) out = out === null ? b : { x0: Math.min(out.x0, b.x0), y0: Math.min(out.y0, b.y0), x1: Math.max(out.x1, b.x1), y1: Math.max(out.y1, b.y1) };
     }
@@ -257,7 +257,7 @@ export function createCellDrop(ctx: ToolContext, measure: Measure): CellDrop {
       return hit === null || !admits(selection, hit) ? null : placeInto(selection, hit);
     },
     run(cmd) {
-      const pre = cmd.type === "PlaceInCell" && cmd.cell !== null ? narrowed(cmd.ids) : [];
+      const pre = cmd.type === "PlaceInCell" && cmd.cell !== null ? narrowTexts(cmd.ids) : [];
       if (pre.length === 0 || ctx.runAll === undefined) return ctx.run(cmd);
       const texts: Command[] = pre.map(({ t, width }) => ({
         type: "SetText", page: ctx.page(), id: t.id, x: t.transform[4], y: t.transform[5], content: t.text.content, color: t.style.color, size: t.text.size, boxWidth: width, boxHeight: t.text.boxHeight, spans: t.text.spans,

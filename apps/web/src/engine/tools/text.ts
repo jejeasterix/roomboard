@@ -175,14 +175,9 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
     const set: Command = { type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) };
     // OJ1 : texte logé : sa case reprend la taille exigée par le texte édité, dans le même lot (un seul Ctrl+Z).
     const el = s.lodged && s.id !== null ? ctx.doc.element(s.id) : null;
-    const sizes = el?.kind === "text" ? editedCellSizes(ctx.doc, s.page, el, { ...el.text, content, spans, boxWidth, boxHeight }, measure) : [];
-    const table = sizes[0]?.[0];
-    if (table === undefined || ctx.runAll === undefined) {
-      ctx.run(set);
-      return;
-    }
-    const lines = (axis: "row" | "col") => sizes.filter((z) => z[1] === axis).map((z) => [z[2], z[3]] as const);
-    ctx.runAll([set, { type: "SetTableLineSizes", id: table, cols: lines("col"), rows: lines("row") }]);
+    const sizes = el?.kind === "text" ? editedCellSizes(ctx.doc, s.page, el, { ...el.text, content, spans, boxWidth, boxHeight }, measure) : null;
+    if (sizes !== null && ctx.runAll !== undefined) ctx.runAll([set, sizes]);
+    else ctx.run(set);
   };
 
   const start = (next: TextEditSession, hidden: string | null, cam: Camera): void => {
