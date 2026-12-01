@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TRUST_STEPS, WARN_ACTIVATE } from "../app/web-frames";
 import type { BlocBridgeOptions } from "../web/bloc-bridge";
 import { CODE_MAX, type CodeBlock } from "../web/web-file";
 
@@ -117,12 +119,67 @@ describe("CodeBlockEditor", () => {
     expect(trust).toBe("garder");
     expect((saved as CodeBlock).mark).toBe("0".repeat(64));
   });
-  it("Activer dans l'éditeur → aperçu actif, Enregistrer → trust marquer", () => {
+  // I2 (relecture finale) : ce test figeait « Activer » en un toucher, sans avertissement. Changé exprès : l'éditeur
+  // reprend la confirmation en deux temps du tableau et son avertissement (une seule source, `web-frames.ts`).
+  it("Activer dans l'éditeur → avertissement d'abord, Annuler ne change rien ; Oui → aperçu actif, Enregistrer → trust marquer", () => {
     const m = mount({ initial: block({ mark: "0".repeat(64) }), trusted: false });
-    fireEvent.click(m.btn("Activer les scripts de ce bloc"));
+    const pause = (label: string): HTMLButtonElement | undefined =>
+      [...m.container.querySelectorAll<HTMLButtonElement>(".rb-code-pause button")].find((b) => b.textContent === label);
+    const n0 = made.length;
+    fireEvent.click(pause(TRUST_STEPS.bloc.ask)!);
+    expect(made.length).toBe(n0);
+    expect(made.at(-1)!.opts.active).toBe(false);
+    expect(m.container.querySelector(".rb-code-pause")!.textContent).toContain(WARN_ACTIVATE);
+    fireEvent.click(pause(TRUST_STEPS.bloc.no)!);
+    expect(m.container.textContent).not.toContain(WARN_ACTIVATE);
+    expect(pause(TRUST_STEPS.bloc.ask)).toBeTruthy();
+    fireEvent.click(m.btn("Enregistrer"));
+    expect(m.onSave.mock.calls[0]![1]).toBe("garder");
+    fireEvent.click(pause(TRUST_STEPS.bloc.ask)!);
+    fireEvent.click(pause(TRUST_STEPS.bloc.yes)!);
     expect(made.at(-1)!.opts.active).toBe(true);
     fireEvent.click(m.btn("Enregistrer"));
-    expect(m.onSave.mock.calls[0]![1]).toBe("marquer");
+    expect(m.onSave.mock.calls[1]![1]).toBe("marquer");
+  });
+  it("mots du geste de confiance : importés de web-frames, jamais recopiés", () => {
+    const src = readFileSync(new URL("./CodeBlockEditor.tsx", import.meta.url), "utf8");
+    expect(src).not.toContain(WARN_ACTIVATE.slice(0, 30));
+    expect(src).not.toContain(TRUST_STEPS.bloc.yes);
+    expect(src).toMatch(/from "\.\.\/app\/web-frames"/);
+  });
+  it("le bloc change de page dans l'aperçu : cadre retiré, message, rien ne repart à la frappe ; Relancer l'aperçu remonte", () => {
+    vi.useFakeTimers();
+    const m = mount({ initial: block(), trusted: true });
+    const first = made.at(-1)!;
+    first.opts.onStopped("navigation");
+    expect(m.container.querySelector("iframe")).toBeNull();
+    expect(first.dispose).toHaveBeenCalled();
+    expect(first.frame.getAttribute("src")).toBe("about:blank");
+    expect(m.container.textContent).toContain("Ce bloc a voulu changer de page : il est arrêté.");
+    const n = made.length;
+    m.type(0, "<p>b</p>");
+    vi.advanceTimersByTime(1000);
+    expect(made.length).toBe(n);
+    expect(m.container.querySelector("iframe")).toBeNull();
+    const relaunch = m.btn("Relancer l'aperçu");
+    expect(relaunch.className).toContain("rb-code-button");
+    fireEvent.click(relaunch);
+    expect(made.length).toBe(n + 1);
+    expect(made.at(-1)!.opts.block.html).toBe("<p>b</p>");
+    expect(m.container.querySelector("iframe")).not.toBeNull();
+    expect(m.container.textContent).not.toContain("Ce bloc a voulu changer de page");
+  });
+  it("arrêt annoncé par un aperçu déjà remplacé : ignoré", () => {
+    vi.useFakeTimers();
+    const m = mount({ initial: block(), trusted: true });
+    const old = made.at(-1)!;
+    const n = made.length;
+    m.type(0, "<p>d</p>");
+    vi.advanceTimersByTime(400);
+    expect(made.length).toBe(n + 1);
+    old.opts.onStopped("navigation");
+    expect(m.container.querySelector("iframe")).not.toBeNull();
+    expect(m.container.textContent).not.toContain("Ce bloc a voulu changer de page");
   });
   it("bloc de confiance : Enregistrer → trust marquer", () => {
     const m = mount({ initial: block(), trusted: true });

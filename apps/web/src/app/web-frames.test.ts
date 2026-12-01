@@ -4,7 +4,7 @@ import type { Matrix } from "../core/api";
 import type { CodeBlock, WebContent } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
 import { cssMatrix } from "./text-editor";
-import { blocHostUrlFor, createWebFrames, LOAD_TIMEOUT_MS, MAX_LIVE, type WebFrames, type WebFramesDeps } from "./web-frames";
+import { blocHostUrlFor, createWebFrames, LOAD_TIMEOUT_MS, MAX_LIVE, TRUST_STEPS, WARN_ACTIVATE, type WebFrames, type WebFramesDeps } from "./web-frames";
 
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
 const page = (url: string, extra: Partial<{ title: string; card: true }> = {}): WebContent => ({ v: 1, type: "page", url, title: extra.title ?? "Ma page", ...(extra.card === true ? { card: true as const } : {}) });
@@ -111,11 +111,39 @@ describe("calque des cadres de page web", () => {
     expect(oracle(r)[0]!.state).toBe("carte");
   });
 
-  it("Afficher la page → replace marquer", () => {
+  // I1 (relecture finale) : ce test figeait « Afficher la page » → replace marquer en un toucher, sans avertissement.
+  // Changé exprès : le geste qui accorde la confiance passe par la même confirmation en deux temps que le bloc.
+  it("page venue d'ailleurs : avertissement de provenance d'abord, rien n'est chargé, puis Oui → replace marquer", () => {
     const c = page("https://example.org/x");
     const r = rig([{ id: "p1", content: c, trusted: false }]);
-    button(r, "p1", "Afficher la page").click();
+    expect(button(r, "p1", "Afficher la page")).toBeUndefined();
+    button(r, "p1", "Afficher la page reçue").click();
+    expect(r.calls.replace).toEqual([]);
+    expect(band(r, "p1").textContent).toContain("Cette page vient d'un fichier reçu. L'afficher la chargera depuis Internet, maintenant et aux prochaines ouvertures.");
+    expect(r.stage.querySelector("[src]")).toBeNull();
+    button(r, "p1", "Annuler").click();
+    expect(r.calls.replace).toEqual([]);
+    expect(band(r, "p1").textContent).not.toContain("Cette page vient d'un fichier reçu");
+    button(r, "p1", "Afficher la page reçue").click();
+    button(r, "p1", "Oui, afficher la page").click();
     expect(r.calls.replace).toEqual([["p1", c, "marquer"]]);
+  });
+
+  it("page sûre en carte : « Afficher la page » en un toucher, sans avertissement, marque gardée", () => {
+    const c = page("https://example.org/x", { card: true });
+    const r = rig([{ id: "p1", content: c }]);
+    expect(button(r, "p1", "Afficher la page reçue")).toBeUndefined();
+    button(r, "p1", "Afficher la page").click();
+    expect(r.calls.replace).toEqual([["p1", page("https://example.org/x"), "garder"]]);
+    expect(band(r, "p1").textContent).not.toContain("Cette page vient d'un fichier reçu");
+  });
+
+  it("une seule source pour les mots du geste de confiance : le bloc reprend TRUST_STEPS", () => {
+    expect(WARN_ACTIVATE).toBe(TRUST_STEPS.bloc.warn);
+    const r = rig([{ id: "c1", content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: false }]);
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    expect(band(r, "c1").textContent).toContain(TRUST_STEPS.bloc.warn);
+    expect(button(r, "c1", TRUST_STEPS.bloc.yes)).toBeTruthy();
   });
 
   it("card:true → carte", () => {
