@@ -484,30 +484,37 @@ export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element"
   const t = tv.table;
   const r = t.rows.findIndex((x) => x.id === link[1]);
   const k = t.cols.findIndex((x) => x.id === link[2]);
-  const row = t.rows[r];
-  const col = t.cols[k];
-  if (inv === null || row === undefined || col === undefined) return null;
-  // Relecture : boîte comptée depuis le coin intérieur de la case, pas seulement sa taille : un texte posé sous un autre
-  // objet de la case (pose de plusieurs objets, déplacement dans sa case) exige aussi son décalage.
-  const inner = cellInnerBox(t, { row: r, col: k });
-  const boxOf = (v: TextElement): LinkedBox | null => {
+  // Case fusionnée : `requiredSizes` porte l'exigence sur la dernière ligne et la dernière colonne de la zone (F7).
+  const z = r < 0 || k < 0 ? null : (mergeAt(t, { row: r, col: k }) ?? single({ row: r, col: k }));
+  const row = z === null ? undefined : t.rows[z.r1];
+  const col = z === null ? undefined : t.cols[z.c1];
+  if (inv === null || z === null || row === undefined || col === undefined) return null;
+  // Relecture : chaque objet logé compte depuis le coin intérieur de sa case, pas seulement par sa taille : un objet posé
+  // sous un autre (pose de plusieurs objets, déplacement dans sa case) exige aussi son décalage.
+  const boxOf = (v: ElementView): LinkedBox | null => {
+    const c = v.cell === undefined ? null : cellOf(t, { row: v.cell[1], col: v.cell[2] });
     const b = contentBounds({ element: (id) => (id === v.id ? v : doc.element(id)), bounds: (ids) => doc.bounds(ids) }, [v.id], measure);
     const l = b === null ? null : transformBounds(inv, b);
-    return l === null ? null : { row: row.id, col: col.id, w: l.x1 - Math.min(l.x0, inner.x), h: l.y1 - Math.min(l.y0, inner.y) };
+    if (v.cell === undefined || c === null || l === null) return null;
+    const inner = cellInnerBox(t, c);
+    return { row: v.cell[1], col: v.cell[2], w: l.x1 - Math.min(l.x0, inner.x), h: l.y1 - Math.min(l.y0, inner.y) };
   };
   const before = boxOf(el);
   // Texte vidé : `SetText` le supprime ; la case revient à la taille exigée sans lui (D11).
   const after = text.content === "" ? null : boxOf({ ...el, text });
   if (before === null || (after === null && text.content !== "")) return null;
-  const others = linkedBoxes(doc, page, tv, measure, [el.id]);
+  const others = linkedIn(doc, page, tv.id, [el.id]).flatMap((v) => {
+    const o = boxOf(v);
+    return o === null ? [] : [o];
+  });
   const mine = after === null ? others : [...others, after];
   const widths = t.cols.map((c) => c.width);
   const now = requiredSizes(t, mine, widths, measure);
-  const needW = now.cols[k] ?? 0;
+  const needW = now.cols[z.c1] ?? 0;
   const cols: [string, number][] = needW > col.width ? [[col.id, needW]] : [];
   // Colonne élargie : ses textes se replient moins ; la hauteur exigée se relit à la nouvelle largeur.
-  const needH = (cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === k ? needW : w)), measure)).rows[r] ?? 0;
-  const was = requiredSizes(t, [...others, before], widths, measure).rows[r] ?? 0;
+  const needH = (cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === z.c1 ? needW : w)), measure)).rows[z.r1] ?? 0;
+  const was = requiredSizes(t, [...others, before], widths, measure).rows[z.r1] ?? 0;
   const rows: [string, number][] = needH > row.height || (needH < row.height && Math.abs(row.height - was) <= 0.5) ? [[row.id, needH]] : [];
   return cols.length + rows.length === 0 ? null : { type: "SetTableLineSizes", id: tv.id, cols, rows };
 }

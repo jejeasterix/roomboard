@@ -159,6 +159,25 @@ describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
     s.edit("chat", [20, 70]);
     expect(s.heights()).toEqual([105, 64]);
   });
+  it("OJ1 (relecture 2) : image logée sous le texte : revenu à une ligne, la ligne garde la place de l'image", () => {
+    const s = lodged();
+    const r0 = s.table().rows[0]?.id ?? "";
+    const c0 = s.table().cols[0]?.id ?? "";
+    // « chat » au coin (8, 8, bas 53) ; image 40 × 40 dessous (y 57 à 97) ; ligne 97 + 8 = 105.
+    const img = s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 }, w: 40, h: 40, matrix: [1, 0, 0, 1, 8, 57] }).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [img], matrix: [1, 0, 0, 1, 0, 0], cell: [s.tableId, r0, c0], sizes: [[s.tableId, "row", r0, 105]] });
+    s.edit("chat\nnoir\nblanc");
+    s.edit("chat");
+    expect(s.heights()).toEqual([105, 64]);
+  });
+  it("OJ1 (relecture 2) : texte logé dans une zone fusionnée de deux lignes : la dernière ligne de la zone grandit", () => {
+    const s = lodged();
+    const t0 = s.table();
+    s.doc.apply({ type: "MergeTableCells", id: s.tableId, from: { row: t0.rows[0]?.id ?? "", col: t0.cols[0]?.id ?? "" }, to: { row: t0.rows[1]?.id ?? "", col: t0.cols[0]?.id ?? "" } });
+    // Quatre lignes : 8 + 180 = 188, + 8 ; la zone fait 128, la ligne 1 porte l'écart : 196 − 64 = 132.
+    s.edit("chat\nnoir\nblanc\ngris");
+    expect(s.heights()).toEqual([64, 132]);
+  });
   it("OJ1 (relecture) : texte logé vidé (supprimé) : la ligne revient à la taille sans lui", () => {
     const s = lodged();
     // Texte de taille 72 sur deux lignes, ligne laissée à 64 : vidé, il ne doit rien imposer (une ligne vide de 72 en exigerait 106).
