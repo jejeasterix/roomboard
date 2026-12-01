@@ -3,6 +3,7 @@
  * Session d'un onglet (T93, CL5b-1, CL5b-2) : une scène, deux canvas, un moteur, une zone de texte par onglet ; un
  * seul jeu d'ids dans la page (celui de la session active) ; `dispose` rend le contexte WebGL2 et vide le DOM.
  */
+import { frameTemplateFor } from "../engine/frame-template";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Camera } from "../engine/camera";
 import { createAssetStore } from "../core/asset-store";
@@ -18,8 +19,13 @@ import { createInstrumentHost } from "./instrument-host";
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
+import { defaultSolid, solidGlb, SOLID_NO_WEBGL } from "../engine/maths/solids";
+import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
+import { encodePng } from "../platform/png-encode";
+import { withPngText } from "../platform/png-text";
+import { ACTIVITY_KEY } from "../activities/activity-file";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
 
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
@@ -42,7 +48,8 @@ vi.mock("./text-editor", async (importOriginal) => {
 
 /** Faux contexte 2D : toute méthode est un no-op (happy-dom ne fournit pas de contexte). */
 function fake2d(canvas: HTMLCanvasElement): unknown {
-  const target: Record<string | symbol, unknown> = { canvas };
+  // measureText rend des mesures, comme un vrai contexte (le nom d'un cadre se mesure, OI68).
+  const target: Record<string | symbol, unknown> = { canvas, measureText: (s: string) => ({ width: s.length * 7 }) };
   return new Proxy(target, {
     get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
     set: (t, k, v) => {
@@ -343,6 +350,8 @@ describe("createBoardSession (T93)", () => {
       expect(s.stage.dataset["selection"]).toBe(tags.selection);
       expect(s.stage.dataset["bounds"]).toBe(tags.bounds);
       expect(s.stage.dataset["tool"]).toBe(tags.tool);
+      expect(s.stage.dataset["frames"]).toBe(tags.frames);
+      expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
     };
     check();
     expect(s.stage.dataset["echelons"]).toBe(echelonsTag(s.effective()));
@@ -351,6 +360,18 @@ describe("createBoardSession (T93)", () => {
     expect(s.stage.style.cursor).toBe("grab");
     expect(s.engine.addPage()).toBe(true);
     check();
+  });
+
+  it("OI68 data-frames et data-frame-rects : un cadre posé publie son nom et sa boîte au dixième", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, frameTemplate: () => frameTemplateFor(fakeCore) });
+    expect(s.stage.dataset["frames"]).toBe("");
+    expect(s.stage.dataset["frameRects"]).toBe("");
+    expect(s.engine.placeA4("portrait")).not.toBeNull();
+    const tags = stageTags(s.engine.state());
+    expect(tags.frames).toBe("Diapo 1");
+    expect(s.stage.dataset["frames"]).toBe("Diapo 1");
+    expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
+    expect(s.stage.dataset["frameRects"]).toMatch(/^-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?$/);
   });
 
   it("data-camera suit le zoom (zoomAt ×2 → zoom doublé à 3 décimales)", async () => {
@@ -1493,6 +1514,164 @@ describe("session : gomme automatique à la paume (OG25)", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(ringOf(s.stage)?.hidden).toBe(true);
     pointer(s.stage, "pointerup", { pointerId: 12, clientX: 300, clientY: 340, timeStamp: 2080 });
+    s.dispose();
+  });
+});
+
+describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
+  function loader(webgl = true): ModelViewLoader & { snaps: Array<{ w: number; h: number }> } {
+    const snaps: Array<{ w: number; h: number }> = [];
+    const view: ModelView = {
+      available: () => webgl,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async (_m, _v, px) => {
+        snaps.push(px);
+        return webgl ? new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) : null;
+      },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    return { load: async () => view, peek: () => view, snaps };
+  }
+  const rect = (page: string, x: number) =>
+    ({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }) as const;
+
+  it("OH49 poseSolid : un model3d posé, choisi, outil Sélection, solidOf aussitôt ; instantané à 2 048", async () => {
+    const views = loader();
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: views });
+    const page = s.engine.state().page;
+    const id = await s.poseSolid("pyramid", [300, 200]);
+    expect(id).not.toBeNull();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(s.doc.element(id ?? "")?.kind).toBe("model3d");
+    expect(s.doc.asset(s.doc.element(id ?? "")?.kind === "model3d" ? (s.doc.element(id ?? "") as { model3d: { asset: string } }).model3d.asset : "")?.name).toBe("Pyramide.glb");
+    expect(s.engine.tool()).toBe("select");
+    expect(s.engine.state().selection).toEqual([id]);
+    expect(s.solidOf(id ?? "")?.kind).toBe("pyramid");
+    expect(s.selectedSolid()?.spec.kind).toBe("pyramid");
+    expect(views.snaps.at(-1)).toEqual({ w: 2048, h: 2048 });
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([]);
+  });
+
+  it("OH49 document rouvert : solidOf null avant la lecture du fichier, puis la sorte (jamais une valeur périmée)", async () => {
+    const assets = createAssetStore();
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const blob = new Blob([solidGlb(defaultSolid("cone")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+    const asset = { id: await assets.put(blob), name: "Cône.glb", mime: blob.type, size: blob.size };
+    // Lecture des fichiers tenue ouverte jusqu'à `open()` : l'état « avant décodage » est observable.
+    let open = (): void => undefined;
+    const gate = new Promise<void>((r) => (open = r));
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+      return gate.then(() => read.call(this));
+    });
+    const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    const other = doc.apply(rect(page, 600)).ids[0]!;
+    const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
+    expect(s.solidOf(id)).toBeNull();
+    expect(s.solidOf(id)).toBeNull();
+    open();
+    await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cone"));
+    expect(s.solidOf(other)).toBeNull();
+  });
+
+  it("OH49 setSolidOption(hidden, false) : une étape, même rang, même matrice et vue, nouvel id choisi", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader() });
+    const page = s.engine.state().page;
+    const a = s.engine.run(rect(page, 0))!.ids[0]!;
+    const old = (await s.poseSolid("cube", [300, 200]))!;
+    const c = s.engine.run(rect(page, 600))!.ids[0]!;
+    s.engine.select([old]);
+    const before = s.doc.element(old);
+    await s.setSolidOption("hidden", false);
+    const ids = s.doc.elementIds(page);
+    const next = ids[1]!;
+    expect(ids).toEqual([a, next, c]);
+    expect(next).not.toBe(old);
+    expect(s.solidOf(next)?.hidden).toBe(false);
+    expect(s.engine.state().selection).toEqual([next]);
+    const after = s.doc.element(next);
+    expect(after?.transform).toEqual(before?.transform);
+    expect(after?.kind === "model3d" && before?.kind === "model3d" ? [after.model3d.yaw, after.model3d.pitch] : null).toEqual(
+      before?.kind === "model3d" ? [before.model3d.yaw, before.model3d.pitch] : [],
+    );
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([a, old, c]);
+  });
+
+  it("OH49 → → → rapides : la session écrit la dernière vue demandée (+45°), rendus fusionnés, aucune étape en double", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader() });
+    const id = (await s.poseSolid("cube", [300, 200]))!;
+    const yaw = (): number => {
+      const e = s.doc.element(id);
+      return e?.kind === "model3d" ? e.model3d.yaw : NaN;
+    };
+    const y0 = yaw();
+    const arrow = { key: "ArrowRight", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null };
+    s.engine.key(arrow);
+    s.engine.key(arrow);
+    s.engine.key(arrow);
+    const want = y0 + (45 * Math.PI) / 180;
+    await vi.waitFor(() => expect(yaw()).toBeCloseTo(want, 6));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(yaw()).toBeCloseTo(want, 6);
+    // Chaque annuler change la vue (pas d'étape en double) et l'on revient au départ en trois au plus.
+    const seen = [yaw()];
+    for (let i = 0; i < 3 && Math.abs(yaw() - y0) > 1e-9; i++) {
+      s.engine.undo();
+      expect(yaw()).not.toBe(seen.at(-1));
+      seen.push(yaw());
+    }
+    expect(yaw()).toBeCloseTo(y0, 9);
+  });
+
+  it("OH49 solidOf lit l'en-tête et le bloc JSON du fichier, jamais le fichier entier", async () => {
+    const assets = createAssetStore();
+    const doc = fakeCore.blank();
+    const page = doc.pageIds()[0]!;
+    const blob = new Blob([solidGlb(defaultSolid("cube")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+    const asset = { id: await assets.put(blob), name: "Cube.glb", mime: blob.type, size: blob.size };
+    const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    const sizes: number[] = [];
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+      sizes.push(this.size);
+      return read.call(this);
+    });
+    const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
+    s.solidOf(id);
+    await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cube"));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.filter((n) => n >= blob.size)).toEqual([]);
+  });
+
+  it("OH49 sans WebGL : poseSolid ne pose rien et dit SOLID_NO_WEBGL", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader(false) });
+    expect(await s.poseSolid("cube", [0, 0])).toBeNull();
+    expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
+    expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
+  });
+});
+
+describe("OI82 activités dans la session", () => {
+  it("visible admet activite.png : une activité inconnue pose son cadre (bande) sur la page", async () => {
+    const base = await encodePng(1, 1, 4, new Uint8Array([1, 2, 3, 255]));
+    const bytes = withPngText(base, ACTIVITY_KEY, JSON.stringify({ v: 1, type: "activite", modele: "futur", version: 1, settings: [] }));
+    const blob = new Blob([bytes as BlobPart], { type: "image/png" });
+    const assets = createAssetStore();
+    const ref = { id: await assets.put(blob), name: "activite.png", mime: "image/png", size: bytes.length };
+    const s = await createBoardSession(fakeCore.blank(), shared, assets);
+    Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
+    Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
+    s.activate();
+    const id = s.engine.run({ type: "AddImage", page: s.engine.state().page, asset: ref, w: 400, h: 300, matrix: [1, 0, 0, 1, 10, 10] })!.ids[0]!;
+    s.engine.select([id]);
+    await vi.waitFor(() => expect(s.webIndex.peek(ref.id)?.activity).toEqual({ etat: "inconnue", modele: "futur", version: 1 }));
+    await vi.waitFor(() => expect(container.querySelector(`.rb-web-band[data-id="${id}"]`)).not.toBeNull());
+    expect(s.engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
     s.dispose();
   });
 });

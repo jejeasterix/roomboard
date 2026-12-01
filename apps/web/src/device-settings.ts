@@ -379,3 +379,6 @@ export function createDeviceSettings(kv: KeyValue | null): DeviceSettings {
     },
   };
 }
+
+/** Secret de l'installation pour la marque d'origine des éléments web (DA-7) : jamais lu par un cadre, jamais écrit dans un fichier. */
+export const BLOC_SECRET_KEY = "roomboard.bloc.secret";

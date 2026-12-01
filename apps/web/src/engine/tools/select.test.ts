@@ -7,14 +7,23 @@ import { BUBBLE_KEY_MS, createSelectTool } from "./select";
 import { rotationMatrix } from "../../core/arrange";
 import { moveHandlePoint, rotateHandlePoint, transformBounds } from "./handles";
 import type { SelectionTool, ToolContext } from "./tool";
+import type { SolidSpec } from "../maths/solids";
 import type { KeyLike } from "../input/keys";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
 import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
 import { HOLD_MS } from "./table";
+import type { Bounds } from "../../core/api";
+import { frameTemplateFor } from "../frame-template";
+import { addFrame, frameAwareDoc, FRAME_OVERLAP_MESSAGE, type FrameShape } from "../frames";
+import { createFrameDrop } from "./frame-drop";
+import type { CellDrop } from "./cell-drop";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 
-function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string) {
+/** OH49 : ids que la session dit solides (`ctx.solidOf` non nul) ; la sorte n'est pas lue par l'outil. */
+const SOLID = { kind: "cube" } as unknown as SolidSpec;
+
+function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string, solids: ReadonlySet<string> = new Set<string>()) {
   const base = fakeCore.blank();
   // `flagged` : ids dont la vue porte `dragCopy` (injecté ici sans passer par SetStyle).
   const doc = new Proxy(base, {
@@ -44,6 +53,7 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), point
     shift: () => shift,
     alt: () => alt,
     ...(pointer !== undefined ? { pointerType: () => pointer } : {}),
+    solidOf: (id: string) => (solids.has(id) ? SOLID : null),
     requestFrame: () => {},
     duplicate: (ids, dx, dy, strip) => {
       dups.push([[...ids], dx, dy, strip]);
@@ -1570,5 +1580,256 @@ describe("OH47 rotation autour du centre (#14 à #16, #24 à #27)", () => {
     expect(s.hides()).toBe(h0);
     vi.advanceTimersByTime(1);
     expect(s.hides()).toBe(h0 + 1);
+  });
+});
+
+/** OI68 (T5) : document vu par la sélection (`frameAwareDoc`), cadres posés par `addFrame`, `createFrameDrop` en 5e paramètre. */
+function frameSetup(pointer?: string, cellDrop?: CellDrop) {
+  const base = fakeCore.blank();
+  const page = base.pageIds()[0] ?? "";
+  const template = frameTemplateFor(fakeCore);
+  const doc = frameAwareDoc(base, () => ({ zoom: 1, touch: pointer === "touch" }));
+  const runs: Command[] = [];
+  const dups: unknown[][] = [];
+  const notices: string[] = [];
+  const texts: string[] = [];
+  const ctx: ToolContext = {
+    doc,
+    page: () => page,
+    camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
+    run: (cmd) => {
+      runs.push(cmd);
+      return doc.apply(cmd);
+    },
+    editText: (id) => void texts.push(id),
+    shift: () => false,
+    alt: () => false,
+    ...(pointer !== undefined ? { pointerType: () => pointer } : {}),
+    requestFrame: () => {},
+    notice: (m: string) => void notices.push(m),
+    duplicate: (ids, dx, dy, strip) => {
+      dups.push([[...ids], dx, dy, strip]);
+      return true;
+    },
+  };
+  const tool = createSelectTool(ctx, cellDrop, undefined, undefined, createFrameDrop(ctx));
+  const frame = (shape: FrameShape, r: Bounds): string => addFrame(base, template, page, shape, r, { steps: 0 }).id;
+  const rect = (x0: number, y0: number, x1: number, y1: number): string =>
+    doc.apply({ type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
+  return { doc, page, tool, runs, dups, notices, texts, frame, rect };
+}
+
+describe("OI68 Sélection et cadres (D8, D9, D5)", () => {
+  it("OI68 double toucher sur le nom d'un cadre : editText, aucun déplacement ; un seul appui : rien", () => {
+    const { tool, runs, texts, frame } = frameSetup("touch");
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    tool.begin(1, [atT(150, 90, 0)]);
+    tool.close(1, "end");
+    expect(tool.selection()).toEqual([f]);
+    expect(texts).toEqual([]);
+    tool.begin(2, [atT(152, 91, 200)]);
+    tool.close(2, "end");
+    expect(texts).toEqual([f]);
+    expect(runs.filter((r) => r.type === "Transform")).toEqual([]);
+  });
+
+  // Essai navigateur (S1, 2026-12-01) : le second toucher sur le milieu du nom tombait dans la portée de la poignée « n »
+  // du cadre choisi (12 px) ; le relâché sans mouvement d'un `resize` ne comptait pas comme un toucher : le nom restait fermé.
+  it.each([
+    ["seul", false],
+    ["avec un membre", true],
+  ])("OI68 double toucher sur le nom au-dessus de la poignée du haut, cadre %s : editText, aucune commande", (_, member) => {
+    const { tool, runs, texts, frame, rect } = frameSetup("touch");
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    if (member) rect(150, 150, 250, 250);
+    tool.begin(1, [atT(300, 90, 0)]);
+    tool.close(1, "end");
+    expect(tool.selection()).toEqual([f]);
+    tool.begin(2, [atT(301, 91, 200)]);
+    tool.close(2, "end");
+    expect(texts).toEqual([f]);
+    expect(runs).toEqual([]);
+  });
+
+  it("OI68 cadre choisi : la poignée du haut glissée depuis la bande du nom redimensionne toujours", () => {
+    const { tool, runs, texts, frame, rect } = frameSetup("touch");
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    rect(150, 150, 250, 250);
+    tool.begin(1, [atT(300, 90, 0)]);
+    tool.close(1, "end");
+    expect(tool.selection()).toEqual([f]);
+    tool.begin(2, [atT(300, 92, 200)]);
+    tool.extend(2, [atT(300, 52, 260)], []);
+    tool.close(2, "end");
+    expect(texts).toEqual([]);
+    expect(runs.some((r) => r.type === "Transform" && r.ids.includes(f) && r.matrix[3] !== 1)).toBe(true);
+  });
+
+  it("OI68 glisser un cadre par son nom : une Transform sur cadre + membres, sélection = le cadre seul", () => {
+    const { tool, runs, frame, rect } = frameSetup();
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    const inside = rect(150, 150, 250, 250);
+    const outside = rect(700, 150, 800, 250);
+    // Bande du nom, au-dessus du bord haut (D16).
+    tool.begin(1, [at(300, 90)]);
+    expect(tool.selection()).toEqual([f]);
+    tool.extend(1, [at(350, 110)], []);
+    const live = tool.live();
+    expect([...live.hidden].sort()).toEqual([f, inside].sort());
+    expect(live.overlay?.ghosts.map((g) => g.id).sort()).toEqual([f, inside].sort());
+    tool.close(1, "end");
+    expect(runs).toEqual([{ type: "Transform", ids: [f, inside], matrix: [1, 0, 0, 1, 50, 20] }]);
+    expect(runs.some((c) => c.type === "Transform" && c.ids.includes(outside))).toBe(false);
+    // D8 : la sélection montrée reste le cadre seul, jamais élargie aux membres.
+    expect(tool.selection()).toEqual([f]);
+  });
+
+  it("OI68 lâcher sur un autre cadre : aucune commande, notice", () => {
+    const { tool, runs, notices, frame, rect } = frameSetup();
+    const a = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    frame("free", { x0: 600, y0: 100, x1: 1000, y1: 400 });
+    rect(150, 150, 250, 250);
+    tool.begin(1, [at(300, 90)]);
+    tool.extend(1, [at(600, 90)], []);
+    expect(tool.live().overlay?.clash).toEqual({ x0: 400, y0: 100, x1: 800, y1: 400 });
+    tool.close(1, "end");
+    expect(runs).toEqual([]);
+    expect(notices).toEqual([FRAME_OVERLAP_MESSAGE]);
+    expect(tool.selection()).toEqual([a]);
+  });
+
+  it("OI68 redimensionner un cadre sur un autre : aucune commande, notice", () => {
+    const { tool, runs, notices, frame } = frameSetup();
+    const a = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    frame("free", { x0: 600, y0: 100, x1: 1000, y1: 400 });
+    tool.setSelection([a]);
+    // Poignée du milieu droit (« e ») tirée de 200 vers la droite.
+    tool.begin(1, [at(500, 250)]);
+    tool.extend(1, [at(700, 250)], []);
+    expect(tool.live().overlay?.clash).not.toBeNull();
+    tool.close(1, "end");
+    expect(runs).toEqual([]);
+    expect(notices).toEqual([FRAME_OVERLAP_MESSAGE]);
+  });
+
+  it("OI68 poignée d'un A4 : proportions gardées sans Maj", () => {
+    const { tool, runs, frame } = frameSetup();
+    const a4 = frame("portrait", { x0: 100, y0: 100, x1: 310, y1: 397 });
+    tool.setSelection([a4]);
+    // Poignée du coin bas droit, tirée seulement vers la droite : sans proportions, la hauteur ne bougerait pas.
+    tool.begin(1, [at(310, 397)]);
+    tool.extend(1, [at(415, 397)], []);
+    tool.close(1, "end");
+    const t = runs.find((c) => c.type === "Transform");
+    expect(t?.type).toBe("Transform");
+    const m = t?.type === "Transform" ? t.matrix : null;
+    expect(m).not.toBeNull();
+    expect(m![0]).toBeGreaterThan(1);
+    expect(m![3]).toBeCloseTo(m![0], 6);
+  });
+
+  it("OI68 rectangle de sélection : un cadre contenu entier est choisi", () => {
+    const { tool, frame } = frameSetup();
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    const g = frame("free", { x0: 600, y0: 100, x1: 1000, y1: 400 });
+    gesture(tool, [[50, 50], [550, 450]]);
+    expect(tool.selection()).toContain(f);
+    expect(tool.selection()).not.toContain(g);
+  });
+
+  it("OI68 glisser une copie d'un cadre (appui long) : la copie emporte cadre + membres", () => {
+    vi.useFakeTimers();
+    try {
+      const { tool, dups, runs, frame, rect } = frameSetup("touch");
+      const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+      const inside = rect(150, 150, 250, 250);
+      tool.begin(1, [at(300, 90)]);
+      vi.advanceTimersByTime(HOLD_MS + 10);
+      tool.extend(1, [at(300, 590)], []);
+      tool.close(1, "end");
+      expect(runs).toEqual([]);
+      expect(dups).toEqual([[[f, inside], 0, 500, true]]);
+      expect(tool.selection()).toEqual([f]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("OI68 composé avec cellDrop.expand : tableau membre à cheval, objet lié dehors, emportés ensemble", () => {
+    // Faux `cellDrop` : `expand` ajoute l'objet lié quand son tableau est dans la liste (patron `cell-drop.ts:expand`).
+    let table = "";
+    let linked = "";
+    const cellDrop: CellDrop = {
+      expand: (ids) => (ids.includes(table) && !ids.includes(linked) ? [...ids, linked] : [...ids]),
+      target: () => null,
+      drop: () => null,
+      place: () => null,
+    };
+    const { tool, runs, frame, rect } = frameSetup(undefined, cellDrop);
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    table = rect(300, 150, 650, 250); // centre (475, 200) dans le cadre, bord droit dehors
+    linked = rect(560, 300, 640, 360); // centre dehors : pas membre, lié au tableau
+    tool.begin(1, [at(300, 90)]);
+    tool.extend(1, [at(300, 590)], []);
+    tool.close(1, "end");
+    const t = runs.find((c) => c.type === "Transform");
+    expect(t?.type === "Transform" ? [...t.ids].sort() : null).toEqual([f, table, linked].sort());
+    expect(tool.selection()).toEqual([f]);
+  });
+});
+
+describe("OH49 Sélection : solide choisi seul (cadrage #5)", () => {
+  /** `a` : solide (index de la session) ; `b` : relief importé ou autre élément (pas un solide), sans `dragCopy`. */
+  function solids() {
+    const ids = new Set<string>();
+    const s = setup(1, new Set<string>(), undefined, ids);
+    const a = s.rect(100, 100, 200, 200);
+    const b = s.rect(400, 100, 500, 200);
+    ids.add(a);
+    return { ...s, a, b };
+  }
+
+  it("OH49 poignée Déplacer montrée pour un solide choisi seul sans dragCopy ; absente pour un autre élément sans dragCopy", () => {
+    const { tool, a, b } = solids();
+    gesture(tool, [[150, 150]]);
+    expect(tool.selection()).toEqual([a]);
+    expect(tool.live().overlay?.move).toBe(true);
+    gesture(tool, [[450, 150]]);
+    expect(tool.selection()).toEqual([b]);
+    expect(tool.live().overlay?.move).toBe(false);
+  });
+
+  it("OH49 poignée Déplacer touchée sur un solide choisi seul : il se déplace (une Transform)", () => {
+    const { doc, tool, runs, a } = solids();
+    gesture(tool, [[150, 150]]);
+    const [hx, hy] = moveHandlePoint(doc.bounds([a])!, 1);
+    runs.length = 0;
+    expect(tool.pressedSolid?.()).toBeNull();
+    gesture(tool, [[hx, hy], [hx + 100, hy]]);
+    expect(runs.map((r) => r.type)).toEqual(["Transform"]);
+    expect(doc.element(a)?.transform?.[4]).toBe(200);
+  });
+
+  it("OH49 pressedSolid : corps du solide seul → son id ; poignée, autre élément, plusieurs éléments → null", () => {
+    const { doc, tool, a, b, setShift } = solids();
+    tool.begin(1, [at(150, 150)]);
+    expect(tool.pressedSolid?.()).toBe(a);
+    tool.close(1, "cancel");
+    expect(tool.selection()).toEqual([a]);
+    const [hx, hy] = moveHandlePoint(doc.bounds([a])!, 1);
+    tool.begin(2, [at(hx, hy)]);
+    expect(tool.pressedSolid?.()).toBeNull();
+    tool.close(2, "cancel");
+    tool.begin(3, [at(450, 150)]);
+    expect(tool.pressedSolid?.()).toBeNull();
+    tool.close(3, "end");
+    setShift(true);
+    gesture(tool, [[150, 150]]);
+    setShift(false);
+    expect(tool.selection()).toHaveLength(2);
+    tool.begin(4, [at(150, 150)]);
+    expect(tool.pressedSolid?.()).toBeNull();
+    tool.close(4, "cancel");
+    expect(b).not.toBe(a);
   });
 });

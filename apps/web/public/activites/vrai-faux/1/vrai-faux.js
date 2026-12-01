@@ -1,0 +1,72 @@
+// vrai-faux 1 — plateau du Vrai ou faux : une affirmation, deux gros boutons. Toutes les règles communes (retour,
+// score, sons, doigts, clavier) sont dans moteur/1/moteur.js ; ce fichier décrit seulement ses éléments. Textes en texte seul.
+(() => {
+  "use strict";
+  const A = window.rbActivite;
+  if (!A) return;
+  // Marques « juste » et « faux » du moteur (`jeu.icone`), à 32 px dans les boutons.
+  const dessin = (jeu, nom) => {
+    const s = jeu.icone(nom === "vrai" ? "juste" : "faux");
+    s.setAttribute("width", "32");
+    s.setAttribute("height", "32");
+    s.setAttribute("class", "rb-vf-icone");
+    return s;
+  };
+  let boutons = {};
+  let explication = null;
+  let courant = null;
+  const choisir = (jeu, v) => {
+    if (courant && boutons[v]) jeu.repondre(boutons[v], courant.reponse === v, boutons[courant.reponse]);
+  };
+  A.plateau({
+    type: "vrai-faux",
+    elements(r, jeu) {
+      const lignes = Array.isArray(r.lignes) ? r.lignes : [];
+      // Même critère que VRAI_FAUX.playable (src/activities/catalog.ts) : affirmation ou image, et une réponse vrai ou faux.
+      return lignes
+        .filter((l) => l && (jeu.plein(l.affirmation) || (typeof l.image === "string" && l.image !== "")))
+        .map((l) => ({
+          q: jeu.texte(l.affirmation, 200),
+          image: jeu.image(l.image, "rb-vf-image"),
+          reponse: (l.reponse === "vrai" || l.reponse === "faux") ? l.reponse : "",
+          explication: jeu.texte(l.explication, 300),
+        }))
+        .filter((l) => l.reponse !== "");
+    },
+    dessiner(e, zone, jeu) {
+      courant = e;
+      zone.append(jeu.el("p", "rb-vf-affirmation", e.q));
+      if (e.image) zone.append(e.image);
+      const rang = jeu.el("div", "rb-vf-boutons");
+      rang.setAttribute("role", "group");
+      boutons = {};
+      for (const [v, libelle] of [["vrai", "Vrai"], ["faux", "Faux"]]) {
+        const b = jeu.bouton("rb-vf-bouton", undefined, () => choisir(jeu, v));
+        b.dataset.vf = v;
+        b.append(dessin(jeu, v), jeu.el("span", "rb-vf-libelle", libelle));
+        boutons[v] = b;
+        rang.append(b);
+      }
+      explication = jeu.el("p", "rb-vf-explication");
+      explication.hidden = true;
+      zone.append(rang, explication);
+    },
+    repondu(e) {
+      if (!explication || e.explication === "") return;
+      const p = explication;
+      p.textContent = e.explication;
+      p.hidden = false;
+      return () => {
+        p.hidden = true;
+        p.textContent = "";
+      };
+    },
+    touches: {
+      v: (jeu) => choisir(jeu, "vrai"),
+      f: (jeu) => choisir(jeu, "faux"),
+    },
+    solution(e, zone, montrer) {
+      if (boutons[e.reponse]) boutons[e.reponse].classList.toggle("rb-act-solution", montrer);
+    },
+  });
+})();

@@ -41,6 +41,11 @@ if grep -E 'oh69-imports-word-navigateur\.mjs .*--' scripts/verifier.sh >/dev/nu
 # OI75 (miniature d'une page PDF, diapositive modifiable, PNG transparent exporté) : sans option (ni capture ni constat).
 grep -q "scripts/essais/oi75-retours-navigateur.mjs" scripts/verifier.sh || ko "oi75-retours-navigateur absent de verifier.sh"
 if grep -E 'oi75-retours-navigateur\.mjs .*--' scripts/verifier.sh >/dev/null; then ko "oi75-retours-navigateur ne prend aucune option dans verifier.sh"; fi
+# OI82 (types d'activité, activités, piège) : sans option (ni capture ni constat) ; ils impriment eux-mêmes leur « OK ».
+for e in oi82-types-navigateur oi82-activites-navigateur oi82-piege-navigateur; do
+  grep -q "scripts/essais/$e.mjs" scripts/verifier.sh || ko "$e absent de verifier.sh"
+  if grep -E "$e\.mjs .*--" scripts/verifier.sh >/dev/null; then ko "$e ne prend aucune option dans verifier.sh"; fi
+done
 # OH13 (rideau, projecteur, loupe) : ligne à part, comme OH12 ; jamais de capture dans verifier.sh.
 grep -q "scripts/essais/oh13-cacher-montrer-navigateur.mjs" scripts/verifier.sh || ko "oh13-cacher-montrer-navigateur absent de verifier.sh"
 # OG91 (texte fidèle) : ligne à part, comme C16.
@@ -122,8 +127,11 @@ grep -q "scripts/essais/instruments-navigateur.mjs" scripts/verifier.sh || ko "i
 grep -q "scripts/essais/ecrire-les-maths-navigateur.mjs" scripts/verifier.sh || ko "ecrire-les-maths-navigateur absent de verifier.sh"
 # OH47 (géométrie) : ligne à part, à la suite de l'essai d'OH46.
 grep -q "scripts/essais/geometrie-navigateur.mjs" scripts/verifier.sh || ko "geometrie-navigateur absent de verifier.sh"
+grep -q "scripts/essais/oi68-cadres-navigateur.mjs" scripts/verifier.sh || ko "oi68-cadres-navigateur absent de verifier.sh"
 # OH48 (nombres) : ligne à part, à la suite de l'essai d'OH47.
 grep -q "scripts/essais/nombres-navigateur.mjs" scripts/verifier.sh || ko "nombres-navigateur absent de verifier.sh"
+# OH49 (solides) : ligne à part, à la suite de l'essai d'OH48.
+grep -q "scripts/essais/solides-navigateur.mjs" scripts/verifier.sh || ko "solides-navigateur absent de verifier.sh"
 # OH15 (le hasard) : ligne à part en fin du bloc --e2e, comme OH12 et OH45.
 grep -q "scripts/essais/oh15-le-hasard-navigateur.mjs" scripts/verifier.sh || ko "oh15-le-hasard-navigateur absent de verifier.sh"
 # OH14 (le temps) : ligne à part, comme OH12 et OH45.

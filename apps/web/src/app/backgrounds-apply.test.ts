@@ -168,4 +168,12 @@ describe("personnalisation-1b : appliquer un fond (Q14, Q26, Q31, DA1)", () => {
     expect(sizes).toEqual([[1920 * THUMB_SCALE, 1080 * THUMB_SCALE]]);
     expect(freed).toBe(1);
   });
+
+  it("fetchPackFiles sans missing : message d'avant ; avec missing : le sien", async () => {
+    const miss = async () => new Response(null, { status: 404 });
+    await expect(fetchPackFiles(miss).read("a.webp")).rejects.toThrow("fond introuvable : a.webp");
+    await expect(fetchPackFiles(miss, "./activites/", (f) => `autre : ${f}`).read("a.js")).rejects.toThrow("autre : a.js");
+    const off = async (): Promise<Response> => { throw new TypeError("x"); };
+    await expect(fetchPackFiles(off, "./activites/", (f) => `autre : ${f}`).read("a.js")).rejects.toThrow("autre : a.js");
+  });
 });

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="roomboard-page" content="bloc-hote-v1">
+<title>RoomBoard</title>
+</head>
+<body>
+<script>
+(() => {
+  "use strict";
+  // Défense 3 de DA-2 : hors d'un cadre opaque (en-tête absent, page ouverte seule), l'amorce ne fait rien.
+  if (self.origin !== "null" || window.parent === window) return;
+  // WebRTC (revue de T3) : aucune directive CSP ne le couvre (sortie réseau par STUN). Défense au mieux, avant tout code
+  // du bloc : constructeurs rendus indisponibles, non réassignables, non supprimables. Limite : un cadre about:blank créé
+  // par le bloc peut redonner l'objet ; les données qu'il expose restent celles du bloc, jamais celles de l'application.
+  for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCSessionDescription", "RTCIceCandidate"]) {
+    try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false, enumerable: false }); } catch (err) { /* déjà verrouillé */ }
+  }
+  const parentWin = window.parent;
+  let received = false;
+  let values = Object.freeze({});
+  const listeners = [];
+  const freeze = (v) => {
+    if (v && typeof v === "object") { for (const k of Object.keys(v)) freeze(v[k]); Object.freeze(v); }
+    return v;
+  };
+  const api = Object.freeze({
+    get reglages() { return values; },
+    surReglages(fn) { if (typeof fn === "function") listeners.push(fn); },
+    finDePartie(r) {
+      const o = r && typeof r === "object" ? r : {};
+      const m = { rb: 1, type: "fin" };
+      for (const k of ["score", "total", "elements"]) if (typeof o[k] === "number" && Number.isFinite(o[k])) m[k] = o[k];
+      parentWin.postMessage(m, "*");
+    },
+  });
+  Object.defineProperty(window, "roomboard", { value: api, writable: false, configurable: false, enumerable: true });
+  const ON = /^on/i;
+  const URL_ATTRS = ["href", "src", "action", "formaction", "xlink:href", "data"];
+  // L'analyseur d'adresses ôte tabulations et sauts de ligne partout, contrôles et espaces en tête : « java&#x09;script: »
+  // vaut « javascript: ». Tout caractère de U+0000 à U+0020 est ôté avant la comparaison.
+  const CTRL = /[\u0000- ]/g;
+  // Départ (décision 27, correctif T7) : pour tout bloc, l'amorce annonce qu'elle quitte le cadre dès `beforeunload` et
+  // `pagehide`, avant le `load` de la page suivante ; le parent arrête le bloc sans attendre ce `load`, qu'une page
+  // étrangère peut retarder. Écouteurs en capture, posés avant tout code du bloc : ils passent avant les siens.
+  // Limite : un bloc actif peut les effacer (`document.open` vide les écouteurs de la fenêtre) ; reste le second `load`.
+  let gone = false;
+  const leave = () => {
+    if (gone) return;
+    gone = true;
+    parentWin.postMessage({ rb: 1, type: "depart" }, "*");
+  };
+  window.addEventListener("beforeunload", leave, true);
+  window.addEventListener("pagehide", leave, true);
+  // Pause (écarts 5 et 7 du plan) : ni <script>, ni attribut on…, ni adresse javascript:, ni meta (refresh), link
+  // (prefetch, preconnect, dns-prefetch) ou base ; la <meta> CSP de la page hôte reste dans <head>, avant tout contenu.
+  // Liens neutralisés (correctif T7) : ni `href` sur <a> et <area>, ni `action` sur <form>, ni `formaction`, `target`,
+  // `formtarget` : un bloc en pause ne change pas de page, même touché.
+  const NAV_ATTRS = ["target", "formaction", "formtarget"];
+  const defuse = (root) => {
+    for (const s of root.querySelectorAll("script, meta, link, base")) s.remove();
+    for (const el of root.querySelectorAll("*")) {
+      const tag = el.localName;
+      for (const a of [...el.attributes]) {
+        const n = a.name.toLowerCase();
+        if (ON.test(a.name)) el.removeAttribute(a.name);
+        else if (NAV_ATTRS.includes(n) || ((tag === "a" || tag === "area") && (n === "href" || n === "xlink:href")) || (tag === "form" && n === "action")) el.removeAttribute(a.name);
+        else if (URL_ATTRS.includes(n) && /^javascript:/i.test(a.value.replace(CTRL, ""))) el.removeAttribute(a.name);
+      }
+    }
+  };
+  const mount = (d) => {
+    values = freeze(d.settings && typeof d.settings === "object" ? d.settings : {});
+    const active = d.actif === true;
+    if (!active) {
+      const lock = document.createElement("meta");
+      lock.httpEquiv = "Content-Security-Policy";
+      lock.content = "script-src 'none'";
+      document.head.appendChild(lock);
+    }
+    const style = document.createElement("style");
+    style.textContent = typeof d.css === "string" ? d.css : "";
+    document.head.appendChild(style);
+    const tpl = document.createElement("template");
+    tpl.innerHTML = typeof d.html === "string" ? d.html : "";
+    if (!active) defuse(tpl.content);
+    document.body.replaceChildren(tpl.content);
+    if (!active) return;
+    // Scripts du HTML recréés dans l'ordre (un <script> posé par innerHTML ne s'exécute pas), puis le JS en dernier.
+    for (const old of [...document.body.querySelectorAll("script")]) {
+      const s = document.createElement("script");
+      s.textContent = old.textContent;
+      old.replaceWith(s);
+    }
+    if (typeof d.js === "string" && d.js !== "") {
+      const s = document.createElement("script");
+      s.textContent = d.js;
+      document.body.appendChild(s);
+    }
+  };
+  window.addEventListener("message", (e) => {
+    if (e.source !== parentWin) return;
+    const d = e.data;
+    if (!d || typeof d !== "object" || d.rb !== 1) return;
+    if (d.type === "code" && !received) { received = true; mount(d); return; }
+    if (d.type === "reglages" && received) {
+      values = freeze(d.settings && typeof d.settings === "object" ? d.settings : {});
+      for (const fn of listeners) { try { fn(values); } catch (err) { console.error(err); } }
+    }
+  });
+  parentWin.postMessage({ rb: 1, type: "pret" }, "*");
+})();
+</script>
+</body>
+</html>

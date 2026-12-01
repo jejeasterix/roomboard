@@ -15,6 +15,7 @@ export interface ProfileFiles {
   save(name: string, text: string): Promise<boolean>;
 }
 
+// vocabulaire : nom de fichier ou type technique, jamais montré
 export const PROFILE_ACCEPT = `${PROFILE_EXTENSION},${PROFILE_MIME},application/json`;
 export const PROFILE_FILTER = { name: "Profil RoomBoard", extensions: ["rbprofile"] } as const;
 

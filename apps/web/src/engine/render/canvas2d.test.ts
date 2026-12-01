@@ -11,10 +11,10 @@ import { arrowWings } from "../../core/shapes";
 import { catmullRom } from "../../core/shapes";
 import { IDENTITY, type Camera } from "../camera";
 import { PAGE_BACKGROUND, SURROUND_COLOR, visibleGridRect } from "../page";
-import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL } from "./canvas2d";
+import { AUDIO_CARD_FILL, AUDIO_CARD_LABEL, BACKDROP_PLACEHOLDER, MEDIA_BADGE_FILL, MEDIA_PROGRESS_COLOR, BACKDROP_UNREADABLE_LABEL, CROP_VEIL, Canvas2DRenderer, createCanvas2DRenderer, exportPainterOptions, arrowhead, paintCellTexts, paintText, HANDLE_FILL, MODEL3D_CARD_LABEL, paintShape, paintGradient, traceShape, PLACEHOLDER_FILL, SELECTION_COLOR, traceRings, tracePolygons, UNKNOWN_LABEL, FRAME_EDGE, FRAME_PICKED, FRAME_NAME_COLOR, FRAME_CLASH, FRAME_NAME_FONT, FRAME_MASK } from "./canvas2d";
 import { decodeGradient } from "../../core/gradient";
 import { cellTextFrame } from "../table-geom";
-import { layoutRich, offsetAt, type RichLine } from "../text-layout";
+import { layoutRich, offsetAt, TEXT_FONT_FAMILY, type RichLine } from "../text-layout";
 import { asCtx, FakeCtx } from "./fake-ctx";
 import { TRACE_RING_COLOR } from "./trace-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
@@ -1396,6 +1396,51 @@ describe("exportPainterOptions (C14, R7, M34)", () => {
   });
 });
 
+describe("Canvas2DRenderer — élément web en trou (OI69, T12)", () => {
+  const IMG = "ef".repeat(32);
+  const bmp = { tag: "bitmap" } as unknown as CanvasImageSource;
+  const web: ElementView = { id: "w", kind: "image", transform: [1, 0, 0, 1, 5, 6], image: { asset: IMG, w: 200, h: 100 } };
+  const other: ElementView = { id: "o", kind: "image", transform: [1, 0, 0, 1, 0, 0], image: { asset: IMG, w: 50, h: 40 } };
+  class HoleCtx extends FakeCtx {
+    private op = "source-over";
+    get globalCompositeOperation(): string { return this.op; }
+    set globalCompositeOperation(v: string) { this.op = v; this.log.push(`composite ${v}`); }
+  }
+  function sceneOf(els: ElementView[], opts: { webHoles?: { live(id: string): boolean }; forExport?: boolean } = {}) {
+    const scene = new HoleCtx();
+    const src: SceneSource = { element: (id) => els.find((e) => e.id === id) ?? null, outline: () => null };
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { images: { bitmap: () => bmp }, ...opts });
+    r.resize(100, 100, 1);
+    r.drawScene({ id: "p", elementIds: els.map((e) => e.id) }, IDENTITY, new Set());
+    return scene;
+  }
+
+  it("élément web en trou (destination-out sur sa boîte)", () => {
+    const scene = sceneOf([web, other], { webHoles: { live: (id) => id === "w" } });
+    const i = scene.log.indexOf("composite destination-out");
+    expect(i).toBeGreaterThan(-1);
+    expect(scene.rects).toContainEqual([0, 0, 200, 100]);
+    // la boîte du trou est vidée, jamais redessinée ; l'élément au-dessus se dessine normalement
+    expect(scene.images).toEqual([{ img: bmp, x: 0, y: 0, w: 50, h: 40 }]);
+    expect(scene.log.indexOf("composite source-over", i)).toBeGreaterThan(i);
+    expect(scene.log.lastIndexOf("composite destination-out")).toBeLessThan(scene.log.lastIndexOf("drawImage 0,0,50,40"));
+  });
+
+  it("sans WebHoles : rendu inchangé", () => {
+    const sans = sceneOf([web, other]);
+    const mort = sceneOf([web, other], { webHoles: { live: () => false } });
+    expect(sans.log.some((l) => l.startsWith("composite"))).toBe(false);
+    expect(sans.images).toHaveLength(2);
+    expect(mort.log).toEqual(sans.log);
+  });
+
+  it("rendu d'export : la carte reste dessinée, aucun trou", () => {
+    const scene = sceneOf([web], { webHoles: { live: () => true }, forExport: true });
+    expect(scene.log.some((l) => l.startsWith("composite"))).toBe(false);
+    expect(scene.images).toHaveLength(1);
+  });
+});
+
 describe("Canvas2DRenderer — objet 3D (C15, X25)", () => {
   const GLB = "cc".repeat(32);
   const SNAP = "dd".repeat(32);
@@ -1536,6 +1581,12 @@ describe("C11a : rendu transparent (P14)", () => {
     createCanvas2DRenderer(canvas(new FakeCtx()), canvas(new FakeCtx()), src);
     expect(asked[0]).toEqual({ alpha: true });
     expect(asked[2]).toEqual({ alpha: false });
+  });
+  it("createCanvas2DRenderer : scène alpha aussi quand des trous de scène sont demandés (OI69, T12)", () => {
+    const asked: unknown[] = [];
+    const canvas = (ctx: FakeCtx) => ({ getContext: (_k: string, o?: unknown) => { asked.push(o); return asCtx(ctx); } }) as unknown as HTMLCanvasElement;
+    createCanvas2DRenderer(canvas(new FakeCtx()), canvas(new FakeCtx()), src, { webHoles: { live: () => false } });
+    expect(asked[0]).toEqual({ alpha: true });
   });
 });
 
@@ -2390,5 +2441,122 @@ describe("Canvas2DRenderer — dégradé (OH68, D22)", () => {
     paintShape(asCtx(f), shape(GL), PEN_R);
     expect(paintGradient(asCtx(new FakeCtx()), decodeGradient(GL as never)!, [200, 0, 0, 100, 0, 0])).toBe(true);
     expect(f.log).toContain("fillRect gradient-linear");
+  });
+});
+
+describe("OI68 cadres : coupe, habillage, rien à l'export", () => {
+  const frameView = (id: string, x: number, label?: string): ElementView => ({
+    id, kind: "unknown", transform: [1, 0, 0, 1, x, 0], unknown: { sourceKind: "frame", w: 100, h: 100, ...(label !== undefined ? { label } : {}) },
+  }) as unknown as ElementView;
+  const stroke = (id: string, color: string): ElementView => ({ id, kind: "stroke", transform: [1, 0, 0, 1, 0, 0], style: { color, width: 4 } }) as ElementView;
+  const boxes: Record<string, Bounds> = { inside: { x0: 10, y0: 10, x1: 30, y1: 30 }, astride: { x0: 90, y0: 10, x1: 190, y1: 30 }, outside: { x0: 300, y0: 10, x1: 320, y1: 30 } };
+  const els: ElementView[] = [frameView("f", 0), stroke("inside", "#111111"), stroke("astride", "#222222"), stroke("outside", "#333333")];
+  function draw(opts: { overlay?: Parameters<Canvas2DRenderer["drawScene"]>[3]; zoom?: number; forExport?: boolean; content?: boolean; list?: ElementView[] } = {}) {
+    const list = opts.list ?? els;
+    const scene = new FakeCtx();
+    const src: SceneSource = {
+      element: (id) => list.find((e) => e.id === id) ?? null,
+      outline: () => square,
+      bounds: (ids) => boxes[ids[0] ?? ""] ?? null,
+    };
+    const r = new Canvas2DRenderer(asCtx(scene), null, src, { makePath: () => new FakePath() as unknown as Path2D, ...(opts.forExport === true ? { forExport: true } : {}) });
+    r.resize(400, 400, 1);
+    const page = { id: "p", elementIds: list.map((e) => e.id) };
+    if (opts.content === true) r.paintContent(asCtx(scene), page, { x0: 0, y0: 0, x1: 400, y1: 400 }, 1);
+    else r.drawScene(page, { zoom: opts.zoom ?? 1, tx: 0, ty: 0 }, new Set(), opts.overlay);
+    return scene;
+  }
+  /** Nombre de `clip` encore ouverts à la ligne `i` du journal (save/restore équilibrés). */
+  const clips = (log: readonly string[], i: number): number => {
+    const open: number[] = [];
+    for (let k = 0; k < i; k++) {
+      const l = log[k];
+      if (l === "save") open.push(0);
+      else if (l === "restore") open.pop();
+      else if (l === "clip") open[open.length - 1] = (open[open.length - 1] ?? 0) + 1;
+    }
+    return open.reduce((a, b) => a + b, 0);
+  };
+  const clipped = (log: readonly string[], i: number, base = 0): boolean => clips(log, i) > base;
+
+  it("OI68 un cadre n'est jamais peint en remplaçant gris (aucun fillRect PLACEHOLDER_FILL)", () => {
+    const scene = draw({ list: [frameView("f", 0)] });
+    expect(scene.log).not.toContain(`fillRect ${PLACEHOLDER_FILL}`);
+    expect(scene.texts.some((t) => t.text === UNKNOWN_LABEL)).toBe(false);
+  });
+
+  it("OI68 un membre est peint sous un clip au rectangle du cadre ; un élément au centre dehors sans clip", () => {
+    const { log } = draw();
+    expect(clipped(log, log.indexOf("fill #111111"))).toBe(true);
+    expect(clipped(log, log.indexOf("fill #222222"))).toBe(false); // centre (140, 20) hors du cadre 0-100
+    expect(clipped(log, log.indexOf("fill #333333"))).toBe(false);
+  });
+
+  it("OI68 habillage : bord FRAME_EDGE à 1 px d'écran et nom « Diapo 1 » de taille constante quand il tient", () => {
+    for (const zoom of [1, 2, 4]) {
+      const scene = draw({ zoom });
+      expect(scene.log).toContain(`stroke ${FRAME_EDGE} 1`);
+      const name = scene.texts.find((t) => t.text === "Diapo 1");
+      expect(name).toBeDefined();
+      expect(name?.font).toBe(FRAME_NAME_FONT);
+      expect(name?.fill).toBe(FRAME_NAME_COLOR);
+      expect(name?.y).toBeLessThan(0 + 1e-9); // au-dessus du coin haut gauche (y écran 0)
+    }
+  });
+
+  it("OI68 nom du cadre : la pile de polices des autres textes du canevas (Inter n'est pas chargée), repli sans empattements", () => {
+    const name = draw().texts.find((t) => t.text === "Diapo 1");
+    expect(name?.font).toBe(`500 14px ${TEXT_FONT_FAMILY}`);
+    expect(name?.font.trim().endsWith("sans-serif")).toBe(true);
+  });
+
+  it("OI68 présentation : ni bord ni nom, masque FRAME_MASK hors du cadre montré (jamais à l'export)", () => {
+    const scene = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true, frameMask: { x0: 0, y0: 0, x1: 100, y1: 100 } } });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.find((t) => t.text === "Diapo 1")).toBeUndefined();
+    expect(scene.log.some((l) => l.includes(FRAME_MASK))).toBe(true);
+    const plain = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true } });
+    expect(plain.log.some((l) => l.includes(FRAME_MASK))).toBe(false);
+  });
+  it("OI68 nom propre du cadre et coupe par « … » à la largeur du cadre à l'écran", () => {
+    const scene = draw({ zoom: 0.25, list: [frameView("f", 0, "Une très longue diapositive")] });
+    const t = scene.texts.find((x) => x.text.endsWith("…"));
+    expect(t).toBeDefined();
+    expect((t?.text.length ?? 0) * 10).toBeLessThanOrEqual(25); // cadre de 100 u à zoom 0,25 : 25 px (10 px par signe du faux contexte)
+  });
+
+  it("OI68 cadre choisi (picked) : FRAME_PICKED à 2 px ; clash : FRAME_CLASH", () => {
+    const picked = draw({ overlay: { ...EMPTY_OVERLAY, picked: ["f"] } });
+    expect(picked.log).toContain(`stroke ${FRAME_PICKED} 2`);
+    expect(picked.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    const clash = draw({ overlay: { ...EMPTY_OVERLAY, clash: { x0: 50, y0: 0, x1: 150, y1: 100 } } });
+    expect(clash.log).toContain(`stroke ${FRAME_CLASH} 2`);
+  });
+
+  it("OI68 framesHidden : ni bord ni nom", () => {
+    const scene = draw({ overlay: { ...EMPTY_OVERLAY, framesHidden: true } });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.some((t) => t.text === "Diapo 1")).toBe(false);
+  });
+
+  it("OI68 export (forExport) : ni bord ni nom, mais membre coupé", () => {
+    const scene = draw({ forExport: true });
+    expect(scene.log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(scene.texts.some((t) => t.text === "Diapo 1")).toBe(false);
+  });
+
+  it("OI68 paintContent : ni bord, ni nom, ni remplaçant ; membre coupé", () => {
+    const { log, texts } = draw({ content: true });
+    expect(log).not.toContain(`fillRect ${PLACEHOLDER_FILL}`);
+    expect(log).not.toContain(`stroke ${FRAME_EDGE} 1`);
+    expect(texts).toEqual([]);
+    expect(clipped(log, log.indexOf("fill #111111"), 1)).toBe(true); // 1 : le clip de paintContent lui-même
+    expect(clipped(log, log.indexOf("fill #222222"), 1)).toBe(false);
+  });
+
+  it("OI68 sans cadre dans la page : rendu identique (aucun clip de membre)", () => {
+    const plain = [stroke("inside", "#111111")];
+    const { log } = draw({ list: plain });
+    expect(clipped(log, log.indexOf("fill #111111"))).toBe(false);
   });
 });

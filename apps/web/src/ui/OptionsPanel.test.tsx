@@ -1223,3 +1223,32 @@ describe("OptionsPanel mobile : bornes, clavier et devant (OI61 D9, D11, D17)", 
     expect(panel(container).getAttribute("data-front")).toBe("1");
   });
 });
+
+import { SOLID_KINDS, solidOutline } from "../engine/maths/solids";
+
+describe("OH49 OptionsPanel : vignettes des solides", () => {
+  function mountSolids(kind = "cube") {
+    const setSolidKind = vi.fn();
+    const engine = { setItemStyle: vi.fn(), setSolidKind, runAll: vi.fn(() => null), run: vi.fn(() => null) };
+    const state = { tool: "solids", selection: [], itemStyle: DEFAULT_ITEM_STYLE, selectionUnits: 0, textFormat: null, lineEditing: null, linePointsSelected: 0, tableCell: null, solidKind: kind } as unknown as EngineState;
+    const r = render(() => (
+      <OptionsPanel engine={() => engine as never} state={() => state} element={() => null} presets={() => presets} size={() => "s"}
+        profileId={() => "p"} settings={createDeviceSettings(null)} annotating={() => false} sideStart={() => null} />
+    ));
+    return { ...r, setSolidKind };
+  }
+  it("OH49 sept vignettes nommées, aria-pressed sur la sorte choisie, un appui change la sorte sans poser", () => {
+    const { container, setSolidKind } = mountSolids("cone");
+    const thumbs = [...container.querySelectorAll<HTMLButtonElement>("[data-solid-kind]")];
+    expect(thumbs.map((b) => b.getAttribute("aria-label"))).toEqual(["Cube", "Pavé", "Prisme", "Pyramide", "Cylindre", "Cône", "Sphère"]);
+    expect(thumbs.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "false", "false", "false", "true", "false"]);
+    expect(thumbs.every((b) => b.querySelector("svg") !== null && b.classList.contains("rb-solid-thumb"))).toBe(true);
+    fireEvent.click(thumbs[3]!);
+    expect(setSolidKind).toHaveBeenCalledWith("pyramid");
+  });
+  it("OH49 une vignette dessine les arêtes cachées en pointillés quand le solide en a", () => {
+    const { container } = mountSolids();
+    expect(container.querySelector('[data-solid-kind="cube"] [stroke-dasharray]')).not.toBeNull();
+    for (const k of SOLID_KINDS) expect(container.querySelectorAll(`[data-solid-kind="${k}"] [stroke-dasharray]`)).toHaveLength(solidOutline(k).dashed.length);
+  });
+});

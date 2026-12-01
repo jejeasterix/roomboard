@@ -305,8 +305,8 @@ export interface GridScale {
   readonly height: number;
 }
 /** A4 en points (595,28 × 841,89), une tolérance de 2 pt. */
-const A4_PT: readonly [number, number] = [595.28, 841.89];
-const PT_PER_MM = 72 / 25.4;
+export const A4_PT: readonly [number, number] = [595.28, 841.89];
+export const PT_PER_MM = 72 / 25.4;
 /** Largeur d'une page exportée sans page PDF d'origine : 842 pt (`NEW_PAGE_WIDTH`, `pdf-export.ts`), 297 mm. */
 export const EXPORT_PAGE_MM = 297;
 export const DEFAULT_SCALE: GridScale = Object.freeze({ unit: "cases", perMm: PAGE_WIDTH / EXPORT_PAGE_MM, width: PAGE_WIDTH, height: PAGE_HEIGHT });

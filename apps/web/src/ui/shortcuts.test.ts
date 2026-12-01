@@ -5,7 +5,7 @@ import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
 import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { ACTIVITY_GESTURES, BAR_GESTURES, CHANCE_GESTURES, WEB_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -308,6 +308,40 @@ describe("OH47 : aide de la géométrie", () => {
   });
 });
 
+describe("OI68 : gestes des cadres (T7)", () => {
+  const by = (id: string) => FRAME_GESTURES.find((g) => g.id === id)!;
+  it("OI68 FRAME_GESTURES : frame, frame-a4, frame-rename, frame-order, frame-wrap, frame-unwrap, frame-present, chacun avec doigt et touche", () => {
+    expect(FRAME_GESTURES.map((g) => g.id)).toEqual(["frame", "frame-a4", "frame-rename", "frame-order", "frame-wrap", "frame-unwrap", "frame-present"]);
+    for (const g of FRAME_GESTURES) {
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    expect(new Set(FRAME_GESTURES.map((g) => g.id)).size).toBe(FRAME_GESTURES.length);
+    expect(SHORTCUTS.some((x) => x.id.startsWith("frame"))).toBe(false);
+  });
+  it("OI68 FRAME_GESTURES : textes du doigt et de la touche", () => {
+    expect(by("frame").touch).toContain("Outils de classe, onglet Classe, « Cadre », puis glisser un rectangle");
+    expect(by("frame").keys).toBe("W");
+    expect(by("frame-a4").touch).toContain("options de l'outil Cadre");
+    expect(by("frame-a4").keys).toBe("Entrée (portrait), Maj+Entrée (paysage)");
+    expect(by("frame-rename").touch).toContain("toucher deux fois le nom");
+    expect(by("frame-rename").keys).toBe("Entrée sur le cadre choisi");
+    expect(by("frame-order").touch).toContain("Calques : glisser, ou toucher puis Monter / Descendre");
+    expect(by("frame-order").keys).toBe("Ctrl+↑, Ctrl+↓");
+    expect(by("frame-wrap").touch).toContain("« … » de la barre de l'élément");
+    expect(by("frame-wrap").keys).toContain("« … »");
+    expect(by("frame-unwrap").touch).toContain("barre de l'élément");
+    expect(by("frame-unwrap").keys).toContain("barre de l'élément au clavier (Tab)");
+    expect(by("frame-present").touch).toContain("barre du cadre, « Présenter les cadres »");
+    expect(by("frame-present").keys).toBe("Ctrl+Maj+Entrée, F5");
+  });
+  it("OI68 la touche W et Ctrl+↑ / Ctrl+↓ sont bien lues par les reconnaisseurs cités", () => {
+    expect(toolKey(press("W"))).toBe("frame");
+    expect(orderKey({ ...press("Ctrl+↑"), key: "ArrowUp" })).toBe("up");
+    expect(orderKey({ ...press("Ctrl+↓"), key: "ArrowDown" })).toBe("down");
+  });
+});
+
 describe("OI77 : Alt+Maj+L, Reconnaître le texte (textKey)", () => {
   const k = (o: Partial<KeyLike> = {}): KeyLike => ({ key: "L", code: "KeyL", ctrlKey: false, metaKey: false, shiftKey: true, altKey: true, isComposing: false, target: null, ...o });
   it("lu par `code` (Option+L donne un signe sous macOS), Alt et Maj seuls", () => {
@@ -377,12 +411,56 @@ describe("OH48 : aide des nombres", () => {
   it("OH48 MATHS_GESTURES : les lignes des nombres après la géométrie, ids uniques, geste et touche non vides", () => {
     const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "maths-stock"];
     const from = MATHS_GESTURES.findIndex((g) => g.id === "elastic") + 1;
-    expect(MATHS_GESTURES.slice(from).map((g) => g.id)).toEqual(ids);
-    expect(MATHS_GESTURES.slice(from).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
+    expect(MATHS_GESTURES.slice(from, from + ids.length).map((g) => g.id)).toEqual(ids);
+    expect(MATHS_GESTURES.slice(from, from + ids.length).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
   });
   it("OH48 MATHS_GESTURES : réserve par « Glisser une copie » du panneau d'options (R6) ; petites graduations bornées à 120 (R1)", () => {
     expect(MATHS_GESTURES.find((g) => g.id === "maths-stock")!.touch).toContain("Glisser une copie");
     expect(MATHS_GESTURES.find((g) => g.id === "number-line")!.touch).toContain("120");
+  });
+});
+
+describe("OI69 : gestes des pages web et des blocs de code", () => {
+  it("chaque geste a un équivalent clavier ; Ctrl+Entrée et Maj+F10 sont déclarés", () => {
+    expect(WEB_GESTURES.length).toBeGreaterThan(10);
+    for (const g of WEB_GESTURES) {
+      expect(g.touch).not.toBe("");
+      expect(g.keys).not.toBe("");
+    }
+    expect(WEB_GESTURES.some((g) => g.keys.includes("Ctrl+Entrée"))).toBe(true);
+    expect(SHORTCUTS.find((x) => x.id === "object-bar")!.keys).toContain("Maj+F10");
+    expect(SHORTCUTS.find((x) => x.id === "line-edit")!.keys).toContain("Ctrl+Entrée");
+  });
+});
+
+describe("OH49 : aide des solides", () => {
+  it("OH49 MATHS_GESTURES : Solides, Tourner, Déplacer, Agrandir, Revenir de face, Arêtes cachées et Couleur des faces, chacune avec geste et touche", () => {
+    const labels = ["Solides", "Tourner", "Déplacer", "Agrandir", "Revenir de face", "Arêtes cachées et Couleur des faces"];
+    const rows = labels.map((l) => MATHS_GESTURES.find((g) => g.label === l));
+    expect(rows.every((g) => g !== undefined && g.touch !== "")).toBe(true);
+    expect(rows.find((g) => g!.label === "Revenir de face")!.keys).toContain("0");
+    expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
+  });
+});
+
+describe("OI82 : gestes des activités (T11)", () => {
+  it("ACTIVITY_GESTURES : 16 lignes, ids uniques `activity-*`, doigt et touche renseignés, hors de SHORTCUTS", () => {
+    expect(ACTIVITY_GESTURES).toHaveLength(16);
+    expect(new Set(ACTIVITY_GESTURES.map((g) => g.id)).size).toBe(16);
+    for (const g of ACTIVITY_GESTURES) {
+      expect(g.id.startsWith("activity-"), g.id).toBe(true);
+      expect(g.label.length, g.id).toBeGreaterThan(0);
+      expect(g.touch.length, g.id).toBeGreaterThan(0);
+      expect(g.keys.length, g.id).toBeGreaterThan(0);
+    }
+    expect(SHORTCUTS.some((x) => x.id.startsWith("activity"))).toBe(false);
+  });
+  it("ACTIVITY_GESTURES : les trois types ont leurs touches (celles des plateaux)", () => {
+    const all = ACTIVITY_GESTURES.map((g) => `${g.label} ${g.touch} ${g.keys}`).join("\n");
+    expect(all).toContain("1 à 4");
+    expect(all).toContain("V pour Vrai");
+    expect(all).toContain("Je savais");
+    expect(all).toContain("Balayer");
   });
 });

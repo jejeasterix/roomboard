@@ -4,7 +4,7 @@ import type { ItemStyle } from "../engine/item-style";
 import { inEditable, type KeyLike } from "../engine/input/keys";
 import type { FullscreenPort } from "../platform/fullscreen";
 
-export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "itemStyle" | "setItemStyle">;
+export type PresentEngine = Pick<Engine, "tool" | "setTool" | "nextPage" | "prevPage" | "fitPage" | "slideFrames" | "fitBounds" | "presentFrame" | "itemStyle" | "setItemStyle">;
 export interface PresenterDeps {
   readonly screen: FullscreenPort;
   readonly engine: () => PresentEngine;
@@ -14,7 +14,10 @@ export interface PresenterDeps {
 }
 export interface Presenter {
   active(): boolean;
-  enter(): void;
+  /** OI68 (D24) : `from` = id du cadre où démarrer ; sans lui (ou inconnu) : le premier cadre de la page montrée. */
+  enter(from?: string): void;
+  /** OI68 : id du cadre montré, ou null (page sans cadre, présentation fermée). */
+  shown(): string | null;
   exit(): void;
   key(e: KeyboardEvent): boolean;
   swipe(dir: "next" | "prev"): void;
@@ -75,23 +78,56 @@ export function createPresenter(deps: PresenterDeps): Presenter {
   let on = false;
   let before: { tool: string; inkFade: ItemStyle["inkFade"] } | null = null;
   const subs = new Set<(on: boolean) => void>();
+  let shown: string | null = null;
+  /** Ajuste la vue au cadre montré, ou à la page entière s'il n'y en a pas (ou plus). */
+  const fitShown = (): void => {
+    const e = deps.engine();
+    const f = shown === null ? undefined : e.slideFrames().find((x) => x.id === shown);
+    if (f === undefined) e.fitPage();
+    else e.fitBounds(f.rect);
+  };
+  /** OI68 (D24) : montre le cadre `id` ajusté à l'écran ; rien (null) : page entière, comme avant. */
+  const show = (id: string | null): void => {
+    const e = deps.engine();
+    const f = id === null ? undefined : e.slideFrames().find((x) => x.id === id);
+    if (f === undefined) {
+      if (shown !== null) e.presentFrame(false, null);
+      shown = null;
+      e.fitPage();
+      return;
+    }
+    shown = f.id;
+    e.presentFrame(true, f.id);
+    e.fitBounds(f.rect);
+  };
   const tell = (): void => { for (const cb of [...subs]) cb(on); };
   const go = (dir: "next" | "prev"): void => {
     const e = deps.engine();
-    if (dir === "next" ? e.nextPage() : e.prevPage()) e.fitPage();
+    const frames = e.slideFrames();
+    const at = shown === null ? -1 : frames.findIndex((f) => f.id === shown);
+    const near = frames[at + (dir === "next" ? 1 : -1)];
+    // OI68 (D24) : un cadre voisin sur la page, sinon la page voisine (son premier cadre en avant, son dernier en arrière).
+    if (at >= 0 && near !== undefined) return show(near.id);
+    if (!(dir === "next" ? e.nextPage() : e.prevPage())) return;
+    const there = e.slideFrames();
+    show((dir === "next" ? there[0] : there[there.length - 1])?.id ?? null);
   };
   deps.screen.onLeave(() => { if (on) p.exit(); });
   const p: Presenter = {
     active: () => on,
-    enter() {
+    shown: () => shown,
+    enter(from) {
       if (on) return;
       const e = deps.engine();
       before = { tool: e.tool(), inkFade: e.itemStyle().inkFade };
       on = true;
       e.setTool("hand");
-      e.fitPage();
+      const frames = e.slideFrames();
+      show((frames.find((f) => f.id === from) ?? frames[0])?.id ?? null);
       tell();
-      void deps.screen.enter().then(() => { if (on) deps.engine().fitPage(); });
+      void deps.screen.enter().then(() => {
+        if (on) fitShown();
+      });
     },
     exit() {
       if (!on) return;
@@ -105,6 +141,8 @@ export function createPresenter(deps: PresenterDeps): Presenter {
       }
       before = null;
       void deps.screen.exit();
+      shown = null;
+      e.presentFrame(false, null);
       e.fitPage();
       tell();
     },

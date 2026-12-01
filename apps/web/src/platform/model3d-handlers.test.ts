@@ -7,7 +7,8 @@ import { DEFAULT_CAMERA } from "../engine/render/model-frames";
 import type { DroppedFile } from "./files";
 import { anchorOf, placement, visibleOf, type ImageTarget } from "./image-import";
 import { createImporter, LATER_FORMAT_MESSAGE } from "./import";
-import { MODEL3D_TAB_CLOSED, MODEL3D_UNREADABLE, MODEL_BOX, linkedMime, type Model3dDeps } from "./model3d-handlers";
+import { MODEL3D_TAB_CLOSED, MODEL3D_UNREADABLE, MODEL_BOX, linkedMime, poseModel3d, type Model3dDeps } from "./model3d-handlers";
+import { defaultSolid, solidGlb } from "../engine/maths/solids";
 import { cubeGlb, cubeMtl, cubeObj, gltfWithBin } from "./model3d-fixtures";
 import {
   COMPANION_ALONE_MESSAGE, COMPRESSED_MESSAGE, MODEL3D_MAX_BYTES, MODEL3D_TOO_BIG_MESSAGE, MTL_MISSING_MESSAGE, NO_WEBGL_MESSAGE,
@@ -343,5 +344,49 @@ describe("gestionnaire 3D (C15)", () => {
     expect(cmd.files.map((f) => [f.path, f.asset.mime])).toEqual([["cube.mtl", "model/mtl"], ["bleu.png", "image/png"]]);
     expect(s.loads[0]!.files.get("bleu.png")?.type).toBe("image/png");
     expect(s.notify).not.toHaveBeenCalled();
+  });
+});
+
+describe("OH49 pose partagée d'un relief fabriqué (poseModel3d)", () => {
+  const solidBlob = () => new Blob([solidGlb(defaultSolid("cube")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
+  const req = { name: "Cube.glb", format: "glb" as const, at: [300, 200] as const, box: { w: 480, h: 480 }, longSide: 2048 };
+
+  it("OH49 poseModel3d : rend l'id, une seule commande AddModel3d centrée en `at`, instantané au long côté donné", async () => {
+    const { target, cmds, assets } = fakeTarget();
+    const { view, loads } = fakeView();
+    const deps: Model3dDeps = { view: async () => view, readZip: async () => [] };
+    const id = await poseModel3d(deps, target, { ...req, main: solidBlob() });
+    expect(id).toBe("e1");
+    expect(cmds).toHaveLength(1);
+    const c = cmds[0] as AddModel3d;
+    expect(c.type).toBe("AddModel3d");
+    expect([c.format, c.w, c.h, c.yaw, c.pitch, c.files]).toEqual(["glb", 480, 480, DEFAULT_MODEL3D_YAW, DEFAULT_MODEL3D_PITCH, []]);
+    expect(c.asset.name).toBe("Cube.glb");
+    expect(c.snapshot).not.toBeNull();
+    expect(assets.get(c.asset.id)).not.toBeNull();
+    expect(c.matrix).toEqual(placement(480, 480, [300, 200], visibleOf(RECT, IDENTITY), 0));
+    expect(loads[0]?.name).toBe("Cube.glb");
+    expect(view.snapshot).toHaveBeenCalledWith(expect.anything(), DEFAULT_CAMERA, { w: 2048, h: 2048 });
+    expect(view.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("OH49 poseModel3d : sans long côté, instantané à 1 024 (relief importé inchangé)", async () => {
+    const { target } = fakeTarget();
+    const { view } = fakeView();
+    await poseModel3d({ view: async () => view, readZip: async () => [] }, target, { name: "a.glb", format: "glb", at: [0, 0], box: MODEL_BOX, main: solidBlob() });
+    expect(view.snapshot).toHaveBeenCalledWith(expect.anything(), DEFAULT_CAMERA, snapshotSize(MODEL_BOX.w, MODEL_BOX.h));
+  });
+
+  it("OH49 poseModel3d : sans WebGL, onglet fermé, fichier illisible ou refus du cœur → null", async () => {
+    const run = async (opts: { webgl?: boolean; fail?: boolean }, over: Partial<ImageTarget> = {}) => {
+      const t = fakeTarget();
+      const { view } = fakeView(opts);
+      const id = await poseModel3d({ view: async () => view, readZip: async () => [] }, { ...t.target, ...over }, { ...req, main: solidBlob() });
+      return [id, t.cmds.length];
+    };
+    expect(await run({ webgl: false })).toEqual([null, 0]);
+    expect(await run({ fail: true })).toEqual([null, 0]);
+    expect(await run({}, { alive: () => false })).toEqual([null, 0]);
+    expect(await run({}, { run: () => null })).toEqual([null, 0]);
   });
 });

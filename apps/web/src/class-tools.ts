@@ -32,6 +32,13 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
   { item: action("dice") },
   { item: action("name-draw") },
+  // OI69 : pages web et blocs de code.
+  { item: action("web-page") },
+  { item: action("code-block") },
+  // OI68 (D18) : le Cadre, dernière vignette de l'onglet Classe. Juste après Présenter, il décalait la grille clavier
+  // (3 colonnes) que suivent les essais : ↓ depuis la première vignette = Minuteur (OH14 S2), Tirage au sort atteint
+  // en dix → (OH15 S4). En fin, aucune vignette d'avant ne change de place.
+  { item: tool("frame") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },
@@ -48,6 +55,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("fractions"), tab: "maths" },
   { item: tool("base-ten"), tab: "maths" },
   { item: tool("money"), tab: "maths" },
+  // OH49 : Solides (chapitre 6, lot D).
+  { item: tool("solids"), tab: "maths" },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

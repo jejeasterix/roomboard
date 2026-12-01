@@ -10,9 +10,12 @@ import { FRACTIONS, PART_BLUE, readFractions } from "../../web/src/engine/maths/
 import { MONEY, readMoney } from "../../web/src/engine/maths/money";
 import { NUMBER_LINE, readNumberLines, valueAt } from "../../web/src/engine/maths/number-line";
 import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
+import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../../web/src/core/api";
+import { defaultSolid, readSolid, solidGlb, SOLID_BOX } from "../../web/src/engine/maths/solids";
 import { composeInsert } from "../../web/src/engine/tools/compose";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { loadNodePdfjs } from "./pdf-node";
+import { nodeSession } from "./session";
 import { loadCore } from "./wasm-node";
 
 describeWasm("S4 — export .rbitem relu", () => {
@@ -73,6 +76,124 @@ describeWasm("S4 — export .rbitem relu", () => {
     const empty = memoryIO();
     expect(await main(["export", a, join(dir, "vide.rbitem")], empty)).toBe(1);
     expect(empty.errors()[0].error.code).toBe("command");
+  });
+});
+
+describeWasm("OI68 — cadres : opération frame, export PDF par cadre", () => {
+  beforeAll(warmModules);
+  const sizes = async (path: string): Promise<number[][]> => {
+    const lib = await loadPdfLib();
+    const doc = await lib.PDFDocument.load(new Uint8Array(readFileSync(path)));
+    return doc.getPages().map((p) => {
+      const { width, height } = p.getMediaBox();
+      return [Math.round(width * 100) / 100, Math.round(height * 100) / 100];
+    });
+  };
+  const frames = (st: Json): Json[] => st.pages[0].elements.filter((e: Json) => e.kind === "unknown" && e.unknown.sourceKind === "frame");
+  const outside = { type: "AddShape", page: "$page:0", shape: "rect", x0: 5000, y0: 5000, x1: 5100, y1: 5100, style: { color: "#000000", width: 2 }, fill: null };
+  const build = async (extra: object[] = []): Promise<string> => {
+    const a = join(tmpDir(), "c.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const ops = [
+      { op: "frame", a4: "landscape", at: [960, 540] },
+      { type: "SetShapeLabel", id: "$1", label: "Intro" },
+      { op: "frame", a4: "portrait", at: [960, 540] },
+      ...extra,
+    ].map((o) => JSON.stringify(o));
+    const io = memoryIO(ops);
+    expect(await main(["run", a, "--save"], io)).toBe(0);
+    return a;
+  };
+  it("OI68 frame a4 paysage puis portrait, SetShapeLabel, state : deux unknown sourceKind frame, label lu", async () => {
+    const a = await build();
+    const st = memoryIO();
+    expect(await main(["state", a], st)).toBe(0);
+    const fr = frames(st.json()[0]);
+    expect(fr).toHaveLength(2);
+    expect(fr[0].unknown.label).toBe("Intro");
+    const [w0, h0] = [fr[0].unknown.w, fr[0].unknown.h];
+    expect(w0).toBeGreaterThan(h0); // paysage
+  });
+  it("OI68 frame : ids = [id] (référence $n), page et rect explicites", async () => {
+    const a = join(tmpDir(), "r.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const io = memoryIO([{ op: "frame", page: "$page:0", rect: [0, 0, 400, 300] }, { type: "SetShapeLabel", id: "$1", label: "A" }].map((o) => JSON.stringify(o)));
+    expect(await main(["run", a, "--save"], io)).toBe(0);
+    expect(io.json()[0].change.ids).toHaveLength(1);
+    expect(io.json()[1].ok).toBe(true);
+  });
+  it("OI68 export .pdf : 2 pages 841,89 × 595,28 puis 595,28 × 841,89 ; trait hors cadre : notice « du contenu hors des cadres n'est pas exporté » ; --pages-entieres : 1 page ; --pages-entieres vers .rbitem : code 2", async () => {
+    const a = await build([outside]);
+    const out = join(tmpDir(), "o.pdf");
+    const io = memoryIO();
+    expect(await main(["export", a, out], io)).toBe(0);
+    expect(io.json()[0].pages).toBe(2);
+    expect(io.json()[0].notices).toContain("du contenu hors des cadres n'est pas exporté");
+    expect(await sizes(out)).toEqual([[841.89, 595.28], [595.28, 841.89]]);
+    const whole = join(tmpDir(), "w.pdf");
+    const iw = memoryIO();
+    expect(await main(["export", a, whole, "--pages-entieres"], iw)).toBe(0);
+    expect(iw.json()[0].pages).toBe(1);
+    expect(await sizes(whole)).toHaveLength(1);
+    const bad = memoryIO();
+    expect(await main(["export", a, join(tmpDir(), "x.rbitem"), "--pages-entieres"], bad)).toBe(2);
+    expect(bad.errors()[0].error.code).toBe("usage");
+  });
+  it("OI68 frame puis undo : aucun élément (l'opération entière est défaite) ; redo : le cadre à sa taille", async () => {
+    const a = join(tmpDir(), "u.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const shape = { ...outside, x0: 600, y0: 0, x1: 700, y1: 100 };
+    const ops = [
+      { op: "frame", rect: [0, 0, 400, 300] },
+      { op: "undo" },
+      { op: "state" },
+      { op: "redo" },
+      { op: "state" },
+      shape,
+      { op: "undo" },
+      { op: "undo" },
+      { op: "state" },
+      { op: "redo" },
+      { op: "redo" },
+      { op: "state" },
+    ].map((o) => JSON.stringify(o));
+    const io = memoryIO(ops);
+    expect(await main(["run", a], io)).toBe(0);
+    const out = io.json();
+    const elements = (k: number): Json[] => out[k].state.pages[0].elements;
+    const size = (e: Json): number[] => [Math.round(e.transform[0] * e.unknown.w), Math.round(e.transform[3] * e.unknown.h)];
+    expect(elements(2)).toEqual([]);
+    expect(frames(out[4].state)).toHaveLength(1);
+    expect(size(frames(out[4].state)[0]!)).toEqual([400, 300]);
+    expect(elements(8)).toEqual([]);
+    expect(elements(11)).toHaveLength(2);
+    expect(size(frames(out[11].state)[0]!)).toEqual([400, 300]);
+  });
+  it("OI68 import d'un .rbitem avec un cadre sur une page qui l'a déjà : deux cadres sans chevauchement ; un undo défait tout l'import", async () => {
+    const a = join(tmpDir(), "i.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    expect(await main(["run", a, "--save"], memoryIO([JSON.stringify({ op: "frame", rect: [400, 200, 1500, 900] })]))).toBe(0);
+    const item = join(tmpDir(), "cadre.rbitem");
+    expect(await main(["export", a, item, "--all"], memoryIO())).toBe(0);
+    const io = memoryIO([{ op: "import", files: [item] }, { op: "state" }, { op: "undo" }, { op: "state" }].map((o) => JSON.stringify(o)));
+    expect(await main(["run", a], io)).toBe(0);
+    const out = io.json();
+    const rects = (st: Json): number[][] =>
+      frames(st).map((e) => [e.transform[4], e.transform[5], e.transform[4] + e.transform[0] * e.unknown.w, e.transform[5] + e.transform[3] * e.unknown.h]);
+    const after = rects(out[1].state);
+    expect(after).toHaveLength(2);
+    const [p, q] = after as [number[], number[]];
+    const overlap = p[0]! < q[2]! && q[0]! < p[2]! && p[1]! < q[3]! && q[1]! < p[3]!;
+    expect(overlap).toBe(false);
+    expect(rects(out[3].state)).toEqual([[400, 200, 1500, 900]]);
+  });
+  it("OI68 frame qui chevauche : code 1, message exact", async () => {
+    const a = join(tmpDir(), "k.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    const ops = [{ op: "frame", rect: [0, 0, 400, 300] }, { op: "frame", rect: [200, 100, 600, 400] }].map((o) => JSON.stringify(o));
+    const io = memoryIO(ops);
+    expect(await main(["run", a, "--save"], io)).toBe(1);
+    expect(io.errors()[0].error.message).toContain("Deux cadres ne peuvent pas se chevaucher.");
   });
 });
 
@@ -188,5 +309,43 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(r.pdf?.pages).toBe(1);
     const text = flat(r.pdf?.texts[0]);
     for (const w of ["21", "0/4", "pourjouer"]) expect(text).toContain(w);
+  });
+});
+
+// ---- OH49 : solides (M13) ------------------------------------------------------------------------------------------
+// Un solide est un `model3d` glb ordinaire dont le fichier porte ses réglages (DA-1) : aucun champ neuf dans le cœur.
+describeWasm("OH49 — solides : fichier relu et exporté", () => {
+  beforeAll(warmModules);
+  beforeAll(async () => {
+    await loadNodePdfjs();
+  });
+  beforeAll(async () => {
+    await loadPdfLib();
+  });
+  it("OH49 M13 — document d'un cube : enregistré, relu, PDF lisible (1 page)", async () => {
+    const s = await nodeSession(memoryIO());
+    const tab = s.newTab().session;
+    const ref = async (bytes: Uint8Array, name: string, mime: string) => ({ id: await tab.assets.put(new Blob([bytes as BlobPart], { type: mime })), name, mime, size: bytes.length });
+    const spec = defaultSolid("cube");
+    const asset = await ref(solidGlb(spec), "Cube.glb", "model/gltf-binary");
+    const snapshot = await ref(pngBytes(64, 64), "Cube.glb.png", "image/png");
+    await s.exec(
+      JSON.stringify({ type: "AddModel3d", page: "$page:0", asset, format: "glb", files: [], w: SOLID_BOX.w, h: SOLID_BOX.h, yaw: DEFAULT_MODEL3D_YAW, pitch: DEFAULT_MODEL3D_PITCH, snapshot, matrix: [1, 0, 0, 1, 720, 300] }),
+    );
+    const file = join(tmpDir(), "cube.roomboard");
+    await s.save(tab, file);
+    const back = await s.readDoc(file, "document");
+    const page = back.doc.pageIds()[0]!;
+    const ids = back.doc.elementIdsOfKind(page, "model3d");
+    expect(ids).toHaveLength(1);
+    const el = back.doc.element(ids[0]!);
+    expect(el?.kind).toBe("model3d");
+    const blob = back.assets.get(asset.id);
+    expect(blob).toBeDefined();
+    expect(readSolid(new Uint8Array(await blob!.arrayBuffer()))).toEqual(spec);
+    const out = join(tmpDir(), "cube.pdf");
+    const code = await main(["export", file, out], memoryIO());
+    expect(code).toBe(0);
+    expect((await readPdfBack(out)).pages).toBe(1);
   });
 });

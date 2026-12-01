@@ -40,8 +40,10 @@ export async function loadPlaywright() {
 }
 
 /** `headers` : en-têtes ajoutés à chaque réponse 200 (ex. la CSP de la coque). `dist` : dossier servi (défaut
- *  apps/web/dist ; design-l1 sert le build « avant » d'un autre worktree). */
-export function serve({ headers = {}, dist = DIST } = {}) {
+ *  apps/web/dist ; design-l1 sert le build « avant » d'un autre worktree). `headersFor(path)` (OI69, DA-5) : s'il rend un
+ *  objet, celui-ci **remplace** `headers` pour cette réponse (la page hôte du bloc reçoit `blocCsp()`, jamais la CSP de
+ *  la coque) ; `null` : `headers`. */
+export function serve({ headers = {}, dist = DIST, headersFor = null } = {}) {
   const server = createServer(async (req, res) => {
     try {
       const path = decodeURIComponent(new URL(req.url ?? "/", "http://local").pathname);
@@ -53,7 +55,9 @@ export function serve({ headers = {}, dist = DIST } = {}) {
       }
       const target = (await stat(file)).isDirectory() ? join(file, "index.html") : file;
       const body = await readFile(target);
-      res.writeHead(200, { ...headers, "content-type": TYPES[extname(target)] ?? "application/octet-stream" }).end(body);
+      const type = TYPES[extname(target)] ?? "application/octet-stream";
+      const own = headersFor?.(path);
+      res.writeHead(200, own && typeof own === "object" ? { "content-type": type, ...own } : { ...headers, "content-type": type }).end(body);
     } catch {
       res.writeHead(404).end();
     }
@@ -279,6 +283,15 @@ export function coqueCsp() {
   const conf = JSON.parse(readFileSync(join(ROOT, "apps", "desktop", "src-tauri", "tauri.conf.json"), "utf8"));
   const csp = conf.app.security.csp;
   return Object.entries(csp).map(([d, v]) => `${d} ${Array.isArray(v) ? v.join(" ") : v}`).join("; ");
+}
+
+/** En-tête de la page hôte du bloc servie par le banc (OI69, DA-3) : `BLOC_CSP` lue telle quelle dans
+ *  `apps/web/src/web/bloc-csp.ts` (seule source), précédée de `sandbox allow-scripts` et de `frame-ancestors 'self'`. */
+export function blocCsp() {
+  const ts = readFileSync(join(ROOT, "apps", "web", "src", "web", "bloc-csp.ts"), "utf8");
+  const m = /BLOC_CSP =(?:\s|\/\/[^\n]*)*"([^"]+)"/.exec(ts);
+  if (!m) throw new Error("BLOC_CSP introuvable dans apps/web/src/web/bloc-csp.ts");
+  return `sandbox allow-scripts; frame-ancestors 'self'; ${m[1]}`;
 }
 
 // PNG fabriqués par les essais (C2, C6a, C5 ; I34) : RVB 8 bits, une ligne filtrée 0 par rangée ; jamais téléchargés.

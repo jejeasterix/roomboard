@@ -1,0 +1,42 @@
+/* Feuille « Page web » (OI69) : cibles de --rb-btn-m, jetons de docs/design/charte.md. */
+.rb-web-sheet { position: fixed; z-index: 40; inset-inline: 0; inset-block-end: 16px; margin-inline: auto; inline-size: min(520px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); color: var(--rf-gray-800); }
+.rb-web-sheet-title { margin: 0; font-size: 18px; color: var(--rf-navy-500); }
+.rb-web-label { font-size: 15px; }
+.rb-web-field { box-sizing: border-box; min-block-size: var(--rb-btn-m); padding: 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font: inherit; font-size: 16px; color: var(--rf-navy-500); resize: vertical; }
+.rb-web-message { margin: 0; font-size: 15px; color: var(--rf-navy-500); }
+.rb-web-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.rb-web-button { display: inline-flex; align-items: center; gap: 8px; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.rb-web-button svg { stroke-width: 1.5; }
+.rb-web-primary { background: var(--rf-navy-500); color: var(--rf-white); }
+
+/* Éditeur du bloc de code (OI69, T8) : feuille plein écran, cibles à la hauteur du jeton tactile. */
+.rb-code-sheet { position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; box-sizing: border-box; overflow: auto; background: var(--rf-white); color: var(--rf-gray-800); }
+.rb-code-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.rb-code-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; color: var(--rf-navy-500); }
+.rb-code-title svg { stroke-width: 1.5; }
+.rb-code-actions, .rb-code-confirm, .rb-code-pause, .rb-code-stopped { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rb-code-confirm, .rb-code-pause, .rb-code-stopped { padding: 8px 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font-size: 15px; color: var(--rf-navy-500); }
+.rb-code-message { margin: 0; font-size: 15px; color: var(--rf-navy-500); }
+.rb-code-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; gap: 16px; min-block-size: 0; }
+.rb-code-zones { display: flex; flex-direction: column; gap: 12px; min-inline-size: 0; }
+.rb-code-zone { display: flex; flex-direction: column; gap: 4px; }
+.rb-code-label { font-size: 15px; color: var(--rf-navy-500); }
+.rb-code-field { box-sizing: border-box; inline-size: 100%; min-block-size: calc(var(--rb-btn-m) * 1.5); max-block-size: 14rem; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; line-height: 1.4; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: 15px; color: var(--rf-navy-500); resize: vertical; tab-size: 2; }
+.rb-code-preview { position: sticky; inset-block-start: 0; block-size: min(55vh, 420px); min-block-size: 200px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); overflow: hidden; background: var(--rf-white); }
+.rb-code-frame { display: block; inline-size: 100%; block-size: 100%; min-block-size: 200px; border: 0; }
+.rb-code-button { display: inline-flex; align-items: center; gap: 8px; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.rb-code-primary { background: var(--rf-navy-500); color: var(--rf-white); }
+
+/* Corps du cadre (OI69, rendu) : la carte d'une page non affichée et l'avertissement du geste de confiance, sur la carte. */
+.rb-web-body { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; overflow: auto; background: var(--rf-gray-100); border: 1px solid var(--rf-gray-300); color: var(--rf-navy-500); font-size: 16px; line-height: 1.4; }
+.rb-web-body[hidden] { display: none; }
+.rb-web-body[data-kind="warn"] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: safe center; background: var(--rf-white); }
+.rb-web-body-selected { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-web-body-text { flex: 1 1 160px; min-inline-size: 0; display: flex; flex-direction: column; gap: 8px; }
+.rb-web-body-title { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.rb-web-body-sentence, .rb-web-body-warn { margin: 0; }
+.rb-web-body-address { margin: 0; font-size: 14px; color: var(--rf-text-muted-aa); overflow-wrap: anywhere; }
+.rb-web-qr { flex: none; inline-size: 132px; block-size: 132px; border: 1px solid var(--rf-gray-300); }
+.rb-web-body-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-web-body button { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 16px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); color: var(--rf-navy-500); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.rb-web-body .rb-web-body-yes { background: var(--rf-navy-500); color: var(--rf-white); border-color: var(--rf-navy-500); }

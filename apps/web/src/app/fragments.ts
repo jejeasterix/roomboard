@@ -8,6 +8,7 @@
  * la page montrée s'écrit en `.rbitem` de grille.
  * cli-lot2 (D17, D19) : générique sur l'onglet `T`, lu par `view` ; `encodeIds` sert la CLI.
  */
+import { carriedIds, frameAwareBounds } from "../engine/frames";
 import { anchorOf, CASCADE_STEP } from "../platform/image-import";
 import type { OpenedFile, Point } from "../platform/files";
 import type { Change, Command, CoreDocument, CoreFactory } from "../core/api";
@@ -125,7 +126,8 @@ export function createFragmentOps<T>(deps: FragmentDeps<T>): FragmentOps<T> {
     const src = read.doc;
     try {
       const page = src.pageIds()[0];
-      const box = page === undefined ? null : src.bounds(src.elementIds(page));
+      // OI68 (T7) : le cœur ne donne aucune boîte à un cadre seul : la boîte se calcule de sa vue (D39).
+      const box = page === undefined ? null : frameAwareBounds(src)(src.elementIds(page));
       if (box === null) {
         await deps.say(`${name} : ${EMPTY_ITEMS_MESSAGE}`);
         return "empty";
@@ -194,8 +196,10 @@ export function createFragmentOps<T>(deps: FragmentDeps<T>): FragmentOps<T> {
 
   return {
     async encodeSelection(tab, action = "copy") {
-      const { page, selection } = deps.view(tab).state();
-      return (await encodeIds(tab, page, selection, SELECTION_NAME, action))?.bytes ?? null;
+      const v = deps.view(tab);
+      const { page, selection } = v.state();
+      // OI68 (D8) : un cadre copié, coupé ou exporté emporte ses membres ; la sélection montrée reste le cadre seul.
+      return (await encodeIds(tab, page, carriedIds(v.doc, page, selection), SELECTION_NAME, action))?.bytes ?? null;
     },
     encodeIds,
     insertOutcome,

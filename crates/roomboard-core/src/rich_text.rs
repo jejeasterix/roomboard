@@ -119,6 +119,7 @@ fn entry(a: &TextAttr) -> (&'static str, Any) {
         TextAttr::Color(c) => ("color", c.as_deref().map_or(Any::Null, Any::from)),
         TextAttr::Size(s) => ("size", s.map_or(Any::Null, |v| Any::from(f64::from(v)))),
         TextAttr::Font(f) => ("font", f.as_deref().map_or(Any::Null, Any::from)),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         TextAttr::Script(s) => ("script", s.map_or(Any::Null, |v| Any::from(v.as_str()))),
     }
 }
@@ -225,6 +226,7 @@ fn normalize(raw: Option<&Attrs>) -> SpanAttrs {
             .and_then(any_f64)
             .filter(|v| finite_positive(*v) && finite_positive(f64::from(*v as f32))),
         font: string("font", valid_font),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         script: match a.get("script") {
             Some(Any::String(s)) => Script::parse(s),
             _ => None,

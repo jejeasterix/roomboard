@@ -5,8 +5,10 @@
  * document : aucun état, aucune écriture. `dropTarget` et `stepTarget` rendent le rang `to` de `Restack`.
  */
 import type { CoreDocument, ElementView } from "../core/api";
+import { isFrameView, SLIDE_PREFIX, slideFramesOfViews } from "../engine/frames";
 import { outerGroup } from "../engine/groups";
 import { TOOL_ICONS } from "../ui/icons";
+import { SOLID_LABELS, type SolidSpec } from "../engine/maths/solids";
 
 export interface LayerRow {
   /** Clé stable : id de l'objet, `group:<id du groupe>`, `grid` ou `backdrop`. */
@@ -37,8 +39,17 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   fill: "Zone remplie",
 };
 
+/** OH49 : réglages du solide `id` (index de la session) ; null : pas un solide, ou fichier pas encore lu. */
+export type SolidOf = (id: string) => SolidSpec | null;
+
 /** Nom d'un objet libre : sa sorte, et pour un texte le début de son contenu. */
-function labelOf(el: ElementView): string {
+function labelOf(el: ElementView, slides: ReadonlyMap<string, string>, solidOf?: SolidOf): string {
+  if (isFrameView(el)) return slides.get(el.id) ?? SLIDE_PREFIX;
+  // OH49 (GC3) : un solide porte son nom (« Cube », « Pavé »…), jamais « Modèle 3D ».
+  if (el.kind === "model3d") {
+    const spec = solidOf?.(el.id) ?? null;
+    if (spec !== null) return SOLID_LABELS[spec.kind] ?? "Solide";
+  }
   if (el.kind === "shape") return SHAPE_LABELS[el.shape.shape] ?? "Forme";
   if (el.kind === "text") {
     const first = el.text.content.trim().split("\n")[0] ?? "";
@@ -50,6 +61,7 @@ function labelOf(el: ElementView): string {
 
 /** Icône d'une sorte : celle de son outil (forme : rect, ellipse, ligne ou flèche), sinon `rect`. */
 function iconOf(el: ElementView): string {
+  if (isFrameView(el)) return "frame";
   if (el.kind === "shape") return TOOL_ICONS[el.shape.shape] ?? "rect";
   if (el.kind === "stroke") return TOOL_ICONS["pen"]!;
   if (el.kind === "text" || el.kind === "table" || el.kind === "fill") return TOOL_ICONS[el.kind]!;
@@ -67,17 +79,20 @@ interface Unit {
 }
 
 /** Unités mobiles, premier plan d'abord ; une unité se place à son membre le plus haut. */
-function units(doc: Reader, page: string): { readonly list: Unit[]; readonly stack: readonly string[] } {
+function units(doc: Reader, page: string, solidOf?: SolidOf): { readonly list: Unit[]; readonly stack: readonly string[] } {
   const stack = doc.elementIds(page);
   const byKey = new Map<string, Unit>();
+  const views = stack.map((id) => doc.element(id));
+  // OI68 (T7, D7) : « Diapo N » ou son nom, calculé une fois pour toute la page.
+  const slides = new Map(slideFramesOfViews(views.filter((v): v is ElementView => v !== null)).map((f) => [f.id, f.label] as const));
   stack.forEach((id, rank) => {
-    const el = doc.element(id);
+    const el = views[rank] ?? null;
     if (el === null) return;
     const g = outerGroup(el);
     const key = g === null ? id : `group:${g}`;
     let u = byKey.get(key);
     if (u === undefined) {
-      u = { key, ids: [], at: [], kind: g === null ? el.kind : "group", icon: g === null ? iconOf(el) : "layers", label: g === null ? labelOf(el) : "" };
+      u = { key, ids: [], at: [], kind: g === null ? (isFrameView(el) ? "frame" : el.kind) : "group", icon: g === null ? iconOf(el) : "layers", label: g === null ? labelOf(el, slides, solidOf) : "" };
       byKey.set(key, u);
     }
     u.ids.push(id);
@@ -89,8 +104,8 @@ function units(doc: Reader, page: string): { readonly list: Unit[]; readonly sta
   return { list, stack };
 }
 
-export function layerRows(doc: Reader, page: string): readonly LayerRow[] {
-  const mobile: LayerRow[] = units(doc, page).list.map((u) => ({ key: u.key, ids: u.ids, label: u.label, kind: u.kind, fixed: false, icon: u.icon }));
+export function layerRows(doc: Reader, page: string, solidOf?: SolidOf): readonly LayerRow[] {
+  const mobile: LayerRow[] = units(doc, page, solidOf).list.map((u) => ({ key: u.key, ids: u.ids, label: u.label, kind: u.kind, fixed: false, icon: u.icon }));
   const grid = doc.page(page)?.grid ?? null;
   const gridRow: LayerRow[] = grid !== null && grid.visible ? [{ key: "grid", ids: [], label: GRID_LABEL, kind: "grid", fixed: true, icon: "grid" }] : [];
   const backdrop: LayerRow = { key: "backdrop", ids: [], label: BACKDROP_LABEL, kind: "backdrop", fixed: true, icon: "rectangle-horizontal" };

@@ -734,6 +734,7 @@ recopiés dans `apps/web/src/ui/icons.ts`.
 - Fractions (OH48) : `chart-pie`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Blocs de base dix (OH48) : `boxes`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Monnaie (OH48) : `euro`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
+- Élément web (OI69) : `globe`, `code-xml`, `square`, `grip-horizontal`, `id-card`, lues dans lucide-react (ISC) et recopiées telles quelles ; `external-link`, `play`, `pen-line`, `pointer` existaient déjà.
 - Mode de la page « Écran 4:3 » (OH72) : `monitor`, lue au même commit `7981a0798a` par `gh api`, recopiée telle quelle.
 - Le hasard (OH15) : `dices` (Dés), `shuffle` (Tirage au sort), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles.
 - Rideau, projecteur et loupe (OH13) : `blinds` (Rideau), `flashlight` (Projecteur), lues au même commit `7981a0798a` par `gh api`, recopiées telles quelles ; `zoom-in` (Loupe), du même commit, ses deux `line` écrites en `path` de même tracé.

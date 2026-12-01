@@ -407,7 +407,8 @@ export interface Model3dData {
 }
 /** C14 : asset lié à un fichier local (chemin) ; `relinkAssets` lit les mêmes paires. */
 export interface LinkedAsset { readonly id: string; readonly path: string }
-export interface UnknownData { readonly sourceKind: string; readonly w: number; readonly h: number }
+/** `label` : nom d'un cadre (OI68, D27), absent quand il est vide ; seul `SetShapeLabel` le change. */
+export interface UnknownData { readonly sourceKind: string; readonly w: number; readonly h: number; readonly label?: string }
 
 export type TableAxis = "row" | "col";
 /** personnalisation-3 (D1) : case qui loge un objet, `[tableId, rowId, colId]`. */

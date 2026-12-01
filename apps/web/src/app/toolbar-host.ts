@@ -10,7 +10,7 @@ import type { CoverKind } from "./cover-host";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
 
-export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide" | "angles" | "rotation-center" | "keep-original" | "remove-center" | "hide-cells" | "show-cells" | "break-blocks" | "group-blocks";
+export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide" | "angles" | "rotation-center" | "keep-original" | "remove-center" | "hide-cells" | "show-cells" | "break-blocks" | "group-blocks" | "edit-block" | "edit-activity" | "open-page" | "web-card-image";
 
 /** U15 : ce que la barre sait du reste ; implémentation locale par appels directs. */
 export interface ToolbarHost {
@@ -42,16 +42,16 @@ export interface HostTargets {
     send?(to: SendTarget): Promise<void>;
     pointer?(mode: PointerMode): Promise<void>;
   };
-  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden">;
+  engine(): Pick<Engine, "setTool" | "state" | "undo" | "redo" | "addPage" | "nextOrAdd" | "duplicatePage" | "removePage" | "nextPage" | "prevPage" | "fitPage" | "setPenStyle" | "setFillColor" | "setFillTolerance" | "tableAction" | "tableFill" | "textFormat" | "bringToFront" | "sendToBack" | "deleteElements" | "toggleMagnet" | "mirrorSelection" | "setSelectionHidden" | "wrapInFrame" | "unwrapFromFrame" | "openFrameName">;
   /** « Effacer la page » : identifiants des objets de la page montrée. */
   pageElementIds(): readonly string[];
   /** Question oui / non (shell) ; absent : refus. */
   confirm(message: string): Promise<boolean>;
   runFile(cmd: FileCommand): void;
   importFiles(files: readonly DroppedFile[], at?: Point | null): void;
-  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools"): void;
-  /** OH12 (O4) : lance la présentation ; absent (hôte partiel) : sans effet. */
-  present?(): void;
+  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code"): void;
+  /** OH12 (O4) : lance la présentation ; absent (hôte partiel) : sans effet. OI68 (D24) : `from` = cadre où démarrer. */
+  present?(from?: string): void;
   /** OH12 (O3) : choisit le Stylo et pose l'encre qui s'efface ; absent : sans effet. */
   ephemeralPen?(): void;
   /** OH45 (#27) : pose un instrument au centre de la vue, choisi, avec le focus ; absent (hôte partiel) : sans effet. */
@@ -73,7 +73,8 @@ export interface HostTargets {
   /** OI61 (D6) : remet les barres du profil montré et le panneau d'options à leur place de départ. */
   resetBars?(): void;
   /** C12 (PF19) : « Exporter en PDF… » ; absent (hôte partiel) : sans effet (PC9). */
-  exportPdf?(): void;
+  /** OI68 (D22) : `wholePages` vrai : une page PDF par page, cadres compris ; sinon une page par cadre. */
+  exportPdf?(wholePages?: boolean): void;
   /** OI77 (D11) : « Reconnaître le texte » : l'image sélectionnée seule, sinon la page montrée ; absent (hôte partiel) : sans effet. */
   recognizeText?(): void;
   /** C13 (D17) : « Enregistrer une copie au format .iwb… » ou « … .ubz… » ; absent (hôte partiel) : sans effet. */
@@ -97,6 +98,12 @@ export const PAGE_CLEAR_MESSAGE = "Effacer tout le contenu de la page ? Ctrl+Z l
 
 const file = (cmd: FileCommand) => (t: HostTargets): void => t.runFile(cmd);
 
+/** OI68 (T10, D24) : id du cadre choisi seul (la présentation y démarre), sinon undefined (premier cadre de la page). */
+function chosenFrame(t: HostTargets): string | undefined {
+  const s = t.engine().state();
+  const only = s.selection.length === 1 ? s.selection[0] : undefined;
+  return only !== undefined && (s.frames ?? []).some((f) => f.id === only) ? only : undefined;
+}
 export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "desktop-annotation": (t) => {
     const a = t.annotation;
@@ -117,17 +124,24 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   // Lot 2 : boutons de la rangée Sélection, hors catalogue des profils (décision 27).
   "layer-front": (t) => void t.engine().bringToFront(),
   "layer-back": (t) => void t.engine().sendToBack(),
+  // OI68 (T7) : actions de cadre de la barre de l'élément, hors catalogue des barres.
+  "frame-wrap": (t) => void t.engine().wrapInFrame(),
+  "frame-unwrap": (t) => void t.engine().unwrapFromFrame(),
+  "frame-rename": (t) => void t.engine().openFrameName(),
   "page-number": (t) => t.toggleSidebar?.("pages"),
   "page-duplicate": (t) => void t.engine().duplicatePage(),
   "edit-original": (t) => t.editOriginal?.(),
   "export-pdf": (t) => t.exportPdf?.(),
+  "export-pdf-pages": (t) => t.exportPdf?.(true),
   "recognize-text": (t) => t.recognizeText?.(),
   "export-iwb": (t) => t.exportBoard?.("iwb"),
   "export-ubz": (t) => t.exportBoard?.("ubz"),
   "fit-page": (t) => t.engine().fitPage(),
   // OH12 : boîte « Outils de classe » (panneau de l'App), Présenter, Stylo éphémère.
   "class-tools": (t) => t.toggle("class-tools"),
-  present: (t) => t.present?.(),
+  present: (t) => t.present?.(chosenFrame(t)),
+  // OI68 (T10, D24) : « Présenter les cadres » démarre sur le cadre choisi.
+  "frame-present": (t) => t.present?.(chosenFrame(t)),
   "ephemeral-pen": (t) => t.ephemeralPen?.(),
   // OH45 (#27) : instruments.
   ruler: (t) => t.instrument?.("ruler"),
@@ -138,6 +152,9 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   calculator: (t) => t.calculator?.(),
   // OH47 (#30) : Géoplan.
   geoboard: (t) => t.geoboard?.(),
+  // OI69 : feuille « Page web » ; « Bloc de code » ouvre l'éditeur (T8).
+  "web-page": (t) => t.toggle("web"),
+  "code-block": (t) => t.toggle("code"),
   // OH14 (#3) : le temps.
   timer: (t) => t.timeWindow?.("timer"),
   stopwatch: (t) => t.timeWindow?.("stopwatch"),

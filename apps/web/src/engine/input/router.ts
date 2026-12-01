@@ -32,6 +32,14 @@ export interface EraserRingView {
   readonly radius: number;
 }
 
+/** OH49 (#6) : pincement du solide choisi seul. `at` : (x, y) px d'écran dans sa boîte ; `scale` : aperçu, facteur depuis
+ *  la pose des deux doigts ; `end` : vrai écrit la taille (une étape), faux l'abandonne. */
+export interface SolidPinch {
+  at(x: number, y: number): boolean;
+  scale(k: number): void;
+  end(commit: boolean): void;
+}
+
 export interface RouterDeps {
   /** Outil courant ; "hand" (outil main, D17) : tout geste déplace la vue. */
   currentTool(): ToolChoice;
@@ -45,6 +53,9 @@ export interface RouterDeps {
   readonly view: ViewSink;
   /** OG12 (n° 29, DA-6) : doigt tardif tenu pendant un geste au doigt = Maj ; absent : ignoré comme avant. */
   modifier?(held: boolean): void;
+  /** OH49 (#6) : un pincement dont les deux appuis sont dans la boîte du solide choisi seul change sa taille ; absent :
+   *  tout pincement est le zoom de la page. */
+  readonly solid?: SolidPinch;
 }
 
 export interface Router {
@@ -104,6 +115,19 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
 
   const touches = (role: Role): [number, Track][] =>
     [...tracks].filter(([, t]) => t.pointerType === "touch" && t.role === role);
+
+  /** OH49 (#6) : pincement du solide en cours (distance des deux doigts à la pose) ; null : zoom de la page. */
+  let solidPinch: { readonly d0: number } | null = null;
+  const startPinch = (a: Track, b: Track): void => {
+    const d0 = Math.hypot(a.x - b.x, a.y - b.y);
+    const on = deps.solid !== undefined && d0 > 0 && deps.solid.at(a.x, a.y) && deps.solid.at(b.x, b.y);
+    solidPinch = on ? { d0 } : null;
+  };
+  const endPinch = (commit: boolean): void => {
+    if (solidPinch === null) return;
+    solidPinch = null;
+    deps.solid?.end(commit);
+  };
 
   const pinchPair = (): [Track, Track] | null => {
     const p = touches("pinch");
@@ -215,6 +239,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
     // Hors du groupe, défilement et pincement s'arrêtent jusqu'au lever : la vue ne bouge plus (règle 5, revue T11).
     for (const [, t] of touches("pan")) t.role = "spent";
     for (const [, t] of touches("pinch")) t.role = "spent";
+    endPinch(false);
     const c = eraserCircle(boxes);
     palm = { id, members: new Set(group.map(([pid]) => pid)), radius: c.radius };
     deps.gestures.begin(id, "eraser", [sampleAt(c.x, c.y, now)], "touch");
@@ -274,11 +299,13 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       deps.gestures.close(drawing[0], "abort");
       drawing[1].role = "pinch";
       track.role = "pinch";
+      startPinch(drawing[1], track);
       return;
     }
     if (panning) {
       panning[1].role = "pinch";
       track.role = "pinch";
+      startPinch(panning[1], track);
       return;
     }
     if (drawing) {
@@ -333,7 +360,13 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       t.panY += s.y - t.y;
     } else if (t.role === "pinch") {
       const pair = pinchPair();
-      if (pair) {
+      if (pair && solidPinch !== null) {
+        // OH49 (#6) : la taille du solide suit l'écart des doigts ; la vue ne bouge pas.
+        t.x = s.x;
+        t.y = s.y;
+        const d1 = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y);
+        if (d1 > 0) deps.solid?.scale(d1 / solidPinch.d0);
+      } else if (pair) {
         const [a, b] = pair;
         const cx0 = (a.x + b.x) / 2;
         const cy0 = (a.y + b.y) / 2;
@@ -370,6 +403,7 @@ export function createRouter(opts: RouterOptions, deps: RouterDeps): Router {
       releaseLate();
     } else if (t.role === "pinch") {
       for (const [, other] of touches("pinch")) other.role = "ignored";
+      endPinch(g.kind !== "cancel");
     }
   };
 

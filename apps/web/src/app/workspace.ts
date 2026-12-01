@@ -8,7 +8,8 @@
  * fichier Office converti (`editableOffered`), avec le drapeau `word` (boîte « document ») pour un Office ; sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
-import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
+import { type CoreDocument, type CoreFactory, type LinkedAsset, type Matrix, type PageLayout } from "../core/api";
+import { carriedIds } from "../engine/frames";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { NOTHING_TO_SEND_MESSAGE, type AnnotationControl, type CapturedImage, type SendRequest, type SendResult, type SendTarget } from "../platform/annotation-port";
 import type { ContainerCodec } from "../platform/container";
@@ -26,6 +27,18 @@ import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
+import { screenToWorld } from "../engine/camera";
+import { drawWebCard } from "../web/web-card";
+import { activityBox, placeActivity as placeActivityCarrier, replaceActivity, type ActivityPlaceDeps } from "../activities/activity-place";
+import { drawActivityCard } from "../activities/activity-card";
+import type { Activity } from "../activities/activity-file";
+import { activityBlock } from "../activities/activity-entry";
+import { modelOf } from "../activities/catalog";
+import { missingModelFile, sharedModelCode, type ModelCode } from "../activities/model-code";
+import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
+import { sharedSecret } from "../web/web-mark";
+import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
+import type { CodeBlock } from "../web/web-file";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tableFromHtml, tsvGrid, type TableGrid } from "../platform/html-table";
 import { decodeImage, type ImageDecoder, type ImageTarget } from "../platform/image-import";
 import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/import";
@@ -210,6 +223,37 @@ export interface Workspace {
   pasteTable(html: string): Promise<boolean>;
   /** Point 15 : texte à tabulations collé (sans HTML), même chemin que le HTML ; faux sans grille lisible. */
   pasteText(text: string): Promise<boolean>;
+  /** OI69 : adresse de page ou code d'intégration collé, posé au centre de la vue de l'onglet actif ; faux si le texte n'est
+   *  ni l'un ni l'autre (repli sur les images jointes) ; un refus est dit par `say` et compte pour pris. */
+  pasteWeb(text: string): Promise<boolean>;
+  /** OI69 : feuille « Page web » : pose la page de `text` ; null si posée, sinon le message à montrer dans la feuille. */
+  addWebPage(text: string): Promise<string | null>;
+  /** OI69 : « Ouvrir dans le navigateur » : adresse de la page web sélectionnée, par `ShellPort.openLink` ; faux sinon. */
+  openWebPage(): boolean;
+  /** OI69 (T13) : « Image de secours » : choisit une image (boîte d'ouverture du système) qui remplace la carte de la page web
+   *  sélectionnée, dans la même étape d'annulation ; l'adresse reste dans le bloc `iTXt`. Faux : annulé, pas une image, ou rien à faire. */
+  chooseCardImage(): Promise<boolean>;
+  /** OI69 (T8) : pose un bloc de code au centre de la vue (640 × 400), marqué ; vrai si posé. */
+  placeCodeBlock(b: CodeBlock): Promise<boolean>;
+  /** OI69 (T8) : remplace le bloc `id` (une étape d'annulation) ; `garder` recopie la marque de `b` telle quelle. */
+  saveCodeBlock(id: string, b: CodeBlock, trust: "marquer" | "garder"): Promise<boolean>;
+  /** OI69 (T8) : contenu et marque vérifiée du bloc `id` de l'onglet actif ; null si ce n'est pas un bloc lu. */
+  codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
+  /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
+  onBlockEdit(cb: (id: string) => void): () => void;
+  /** OI82 : pose une activité (au centre de la vue, ou centrée au point du tableau `at`) sans la sélectionner ; faux si refusée. */
+  placeActivity(a: Activity, at: Point | null): Promise<boolean>;
+  /** OI82 : remplace l'activité `id` par `a`, même place, même rang (une étape d'annulation). */
+  saveActivity(id: string, a: Activity): Promise<boolean>;
+  /** OI82 : l'activité connue de l'image `id` ; null pour une inconnue, une illisible ou toute autre image. */
+  activityOf(id: string): Activity | null;
+  /** OI82 : écouteurs de « Modifier l'activité » et du double toucher du titre d'une activité. */
+  onActivityEdit(cb: (id: string) => void): () => void;
+  requestActivityEdit(id: string): void;
+  /** OI82 (réalisé par T14) : copie une activité en bloc de code ; absent, « Voir et modifier le code » n'existe pas. */
+  copyActivityAsCode?(a: Activity, from: string | null): Promise<boolean>;
+  /** OI69 (T8) : prévient les écouteurs de `onBlockEdit` (branché sur `SessionShared.onWebEdit`). */
+  requestBlockEdit(id: string): void;
   /** C3 : une sélection existe dans l'onglet actif (écouteurs `copy` et `cut`). */
   hasSelection(): boolean;
   /** C3 (Z8) : copie la sélection ; `cut` : puis la supprime, en une étape. */
@@ -226,7 +270,7 @@ export interface Workspace {
    *  C16 (O16) : `original`, fichier Office converti, gardé comme second asset. */
   openPdf(file: { readonly name: string; readonly blob: Blob; readonly original?: Blob }): Promise<boolean>;
   /** C12 (PF19 à PF21) : « Exporter en PDF… » de l'onglet actif ; faux sans port, refusé, onglet fermé ou boîte annulée. */
-  exportPdf(): Promise<boolean>;
+  exportPdf(opts?: { readonly wholePages?: boolean }): Promise<boolean>;
   /** OI77 (D8) : page `index` d'un PDF de l'onglet rendue en entier (`scale` pixels par point, `w` × `h` pixels) ; null : PDF absent ou illisible. */
   pdfPageBitmap(tab: TabSession, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
   /** C13 (D5, Q1) : tableau `.iwb` (ZIP ou XML) ou `.ubz` dans un nouvel onglet ; faux si refusé (avis déjà dit). */
@@ -331,6 +375,67 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (grid === null) return false;
     await insertTableGrid(imageTarget(t), grid, null, 0, say);
     return true;
+  };
+  /** OI69 : ce que la pose d'un élément web demande à un onglet (une étape d'annulation, jamais `Fill`). */
+  const webDeps = (t: TabSession): WebPlaceDeps => ({
+    assets: t.assets,
+    runAll: (cmds) => {
+      const change = t.board.engine.runAll(cmds);
+      return change === null ? [] : change.ids.filter((id) => !change.removed.includes(id));
+    },
+    element: (id) => {
+      const el = t.board.doc.element(id);
+      const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
+      return el?.kind === "image" && page !== undefined ? { page, el } : null;
+    },
+    rank: (id) => {
+      const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
+      return page === undefined ? 0 : t.board.doc.elementIds(page).indexOf(id);
+    },
+    secret: sharedSecret,
+    card: drawWebCard,
+  });
+  /** Marges (px écran) que les îlots prennent sur la vue : haut (barres d'outils et palette), bas (barre de vue et bande de l'activité), gauche (barre latérale). */
+  const ISLAND_TOP = 140;
+  const ISLAND_BOTTOM = 128;
+  const ISLAND_LEFT = 144;
+  const CODE_W = 640;
+  const CODE_H = 400;
+  const blockEditors = new Set<(id: string) => void>();
+  const activityEditors = new Set<(id: string) => void>();
+  /** OI82 : mêmes dépendances que le web, avec la carte de l'activité. */
+  /** Cadre (monde) de la page active, pour borner la pose d'une activité ; null en Infini. */
+  const pageBoundsOf = (t: TabSession) => {
+    const p = t.board.doc.page(t.board.engine.state().page);
+    return p === null ? null : pageFrame(p);
+  };
+  /** Partie du tableau (monde) laissée libre par les îlots : on retire le haut (barres d'outils), le bas (barre de vue et
+   * bande de l'activité, posée sous la boîte) et la gauche (barre latérale) ; la pose reste dans cette partie. */
+  const viewBoundsOf = (t: TabSession) => {
+    const cam = t.board.engine.camera();
+    const w = t.board.stage.clientWidth;
+    const h = t.board.stage.clientHeight;
+    const [x0, y0] = screenToWorld(cam, Math.min(ISLAND_LEFT, w / 4), Math.min(ISLAND_TOP, h / 4));
+    const [x1, y1] = screenToWorld(cam, w, h - Math.min(ISLAND_BOTTOM, h / 4));
+    return { x0, y0, x1, y1 };
+  };
+  const activityDeps = (t: TabSession): ActivityPlaceDeps => ({ ...webDeps(t), card: drawActivityCard });
+  const indexEntryOf = (t: TabSession | undefined, id: string) => {
+    const el = t?.board.doc.element(id);
+    return el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) ?? null : null;
+  };
+  /** OI69 : texte → page posée au centre de la vue ; "vide" : ni adresse ni code ; sinon le refus à dire. */
+  const placeWebText = async (text: string): Promise<"posé" | "vide" | string> => {
+    const t = tabs.active()?.session;
+    if (t === undefined || text.length > PASTE_MAX_CHARS) return "vide";
+    const input = readWebInput(text, parseHtml);
+    if (input === null) return "vide";
+    if (input.kind === "refus") return input.message;
+    const w = input.w ?? DEFAULT_W;
+    const h = input.h ?? DEFAULT_H;
+    const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+    await placeWeb(webDeps(t), t.board.engine.state().page, { v: 1, type: "page", url: input.url, title: input.title }, [1, 0, 0, 1, cx - w / 2, cy - h / 2], w, h);
+    return "posé";
   };
   const ask = async (message: string): Promise<boolean> => {
     try {
@@ -547,6 +652,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
 
   const readSheet = deps.readSheet;
   const linkMedia = deps.linkMedia;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const parseHtml = deps.parseHtml ?? ((s: string) => new DOMParser().parseFromString(s, "text/html"));
   const importPack = deps.importPack;
   const convertOffice = deps.convertOffice;
@@ -676,7 +782,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         file?.destroy();
       }
     },
-    async exportPdf() {
+    async exportPdf(opts) {
       const { pdfFiles, loadPdfLib, overlay } = deps;
       if (pdfFiles === undefined || loadPdfLib === undefined || overlay === undefined) return false;
       if (exporting) {
@@ -700,6 +806,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           alive: () => !released.has(tab),
           rasterPage: (blob, index) => (deps.rasterPage === undefined ? Promise.resolve(null) : deps.rasterPage(blob, index)),
           rasterClose: () => deps.rasterClose?.(),
+          // OI68 (D22) : « Exporter en PDF (pages entières) » ; absent : une page par cadre.
+          ...(opts?.wholePages === true ? { wholePages: true } : {}),
         });
         if (r === null) return false; // onglet fermé pendant l'export : rien à dire
         for (const n of r.notices) await say(n);
@@ -904,10 +1012,136 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
     pasteTable: (html) => pasteGrid(html, (h) => tableFromHtml(h, parseHtml)),
     pasteText: (text) => pasteGrid(text, tsvGrid),
+    async pasteWeb(text) {
+      const r = await placeWebText(text);
+      if (r === "vide") return false;
+      if (r !== "posé") await say(r);
+      return true;
+    },
+    async addWebPage(text) {
+      const r = await placeWebText(text);
+      return r === "posé" ? null : r === "vide" ? MSG_VIDE : r;
+    },
+    async placeCodeBlock(b) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, b, [1, 0, 0, 1, cx - CODE_W / 2, cy - CODE_H / 2], CODE_W, CODE_H);
+      return id !== null;
+    },
+    async saveCodeBlock(id, b, trust) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const next = await replaceWeb(webDeps(t), id, b, trust);
+      return next !== null;
+    },
+    async placeActivity(a, at) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const cam = t.board.engine.camera();
+      const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
+      const k = cam.zoom > 0 ? cam.zoom : 1;
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t));
+      const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
+      return id !== null;
+    },
+    async copyActivityAsCode(a, from) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const m = modelOf(a.modele);
+      let code: ModelCode;
+      try {
+        if (m === null) throw new Error(missingModelFile(a.modele));
+        code = await sharedModelCode()(m);
+      } catch (e) {
+        await say(e instanceof Error ? e.message : missingModelFile(a.modele));
+        return false;
+      }
+      // la copie se pose à côté de l'original (boîte de l'élément décalée de 40) ; sans original : boîte de l'activité au centre
+      const el = from === null ? null : t.board.doc.element(from);
+      let matrix: Matrix;
+      let w: number;
+      let h: number;
+      if (el?.kind === "image") {
+        const [m0, m1, m2, m3, e, f] = el.transform;
+        matrix = [m0, m1, m2, m3, e + 40, f + 40];
+        w = el.image.w;
+        h = el.image.h;
+      } else {
+        const cam = t.board.engine.camera();
+        const k = cam.zoom > 0 ? cam.zoom : 1;
+        const [cx, cy] = screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t)));
+      }
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
+      if (id !== null) t.board.engine.select([id]);
+      return id !== null;
+    },
+    async saveActivity(id, a) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      return (await replaceActivity(activityDeps(t), id, a)) !== null;
+    },
+    activityOf(id) {
+      const act = indexEntryOf(tabs.active()?.session, id)?.activity;
+      return act?.etat === "connue" ? act.data : null;
+    },
+    onActivityEdit(cb) {
+      activityEditors.add(cb);
+      return () => {
+        activityEditors.delete(cb);
+      };
+    },
+    requestActivityEdit(id) {
+      for (const cb of [...activityEditors]) cb(id);
+    },
+    codeBlockOf(id) {
+      const entry = indexEntryOf(tabs.active()?.session, id);
+      return entry?.content.type === "code" && entry.activity === undefined ? { block: entry.content, trusted: entry.trusted } : null;
+    },
+    onBlockEdit(cb) {
+      blockEditors.add(cb);
+      return () => {
+        blockEditors.delete(cb);
+      };
+    },
+    requestBlockEdit(id) {
+      if (ws.activityOf(id) !== null) return ws.requestActivityEdit(id);
+      for (const cb of [...blockEditors]) cb(id);
+    },
+    openWebPage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      const el = sel == null ? null : t?.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      shell.openLink?.(entry.content.url);
+      return shell.openLink !== undefined;
+    },
+    async chooseCardImage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      if (t === undefined || sel == null || sel.type !== "page") return false;
+      const el = t.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      const file = (await host.pick())[0];
+      if (file === undefined || !file.mime.startsWith("image/")) return false;
+      const image = await createImageBitmap(await file.blob());
+      try {
+        const next = await replaceWeb({ ...webDeps(t), card: (c, w, h) => drawWebCard(c, w, h, { image }) }, sel.id, entry.content, "garder");
+        if (next !== null) t.board.engine.select([next]);
+        return next !== null;
+      } finally {
+        image.close();
+      }
+    },
     hasSelection: () => ws.active().board.engine.state().selection.length > 0,
     copySelection(cut) {
       const tab = ws.active();
-      const ids = [...tab.board.engine.state().selection];
+      // OI68 (D8) : couper un cadre retire aussi ses membres (ce que `encodeSelection` emporte).
+      const { page, selection } = tab.board.engine.state();
+      const ids = carriedIds(tab.board.doc, page, selection);
       const bytes = fragments.encodeSelection(tab).then((b) => {
         if (b === null) throw new Error("sélection vide");
         return b;
@@ -1005,6 +1239,17 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "show-cells": () => void engine.tableShadeAll(true),
         "break-blocks": () => void engine.breakBlocks(),
         "group-blocks": () => void engine.groupBlocks(),
+        "open-page": () => void ws.openWebPage(),
+        "web-card-image": () => void ws.chooseCardImage(),
+        // OI69 (T8) : « Modifier » ouvre l'éditeur du bloc sélectionné.
+        "edit-block": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "code") ws.requestBlockEdit(sel.id);
+        },
+        "edit-activity": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "activite") ws.requestActivityEdit(sel.id);
+        },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };

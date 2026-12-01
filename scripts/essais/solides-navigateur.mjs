@@ -1,0 +1,379 @@
+#!/usr/bin/env node
+// OH49 : solides (cadrage docs/plans/oh49-espace-cadrage.md, S1 à S5 ; plan docs/plans/oh49-espace-PLAN.md, T5).
+// Application construite servie en local, Chromium sans tête (SwiftShader), `deviceScaleFactor` 2 ; au doigt (CDP touch,
+// pointeur « touch ») d'abord, au clavier ensuite. Lu dans le DOM (`#stage[data-*]`, panneau « Solide ») et dans le fichier
+// enregistré (`roomboard state`). Les gestes sur un solide (S2 : un doigt tourne, deux doigts agrandissent, « Déplacer » ;
+// S3 : flèches, + et −, 0) dépendent de T4 : ils tournent par défaut, `--sans-t4` les saute.
+// Usage : node scripts/essais/solides-navigateur.mjs [--dist <build>] [--captures <dossier>] [--sans-t4] [--seulement S1,S4]
+// Code de sortie : 0 réussi (ligne « Solides : OK »), 1 échec, 2 outil absent.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Echec, clickItem, dropFile, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
+
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
+const dist = flag("--dist");
+const captures = flag("--captures");
+const t4 = !argv.includes("--sans-t4");
+const only = flag("--seulement")?.split(",");
+const wanted = (n) => only === undefined || only.includes(n);
+const LAZY = /\/assets\/three-[^/]*\.js/;
+const DESK = { width: 1280, height: 800 };
+const IPAD = { width: 820, height: 1180 };
+const KINDS = ["cube", "cuboid", "prism", "pyramid", "cylinder", "cone", "sphere"];
+const COUNTS = { cube: "6 faces · 12 arêtes · 8 sommets", pyramid: "5 faces · 8 arêtes · 5 sommets", prism: "5 faces · 9 arêtes · 6 sommets" };
+const DEG15 = Math.PI / 12;
+
+const pw = await loadPlaywright();
+if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
+if (captures) mkdirSync(captures, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), "solides-"));
+const server = await serve(dist ? { dist } : {});
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await pw.chromium.launch({ args: ["--no-sandbox", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disable-lcd-text", "--force-color-profile=srgb"] });
+const check = (cond, msg) => { if (!cond) throw new Echec(`échec — ${msg}`); console.log(`ok — ${msg}`); };
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+let counter = 0;
+
+/** Page neuve à 2x, avec la liste de ses requêtes. */
+async function fresh(size) {
+  const s = await newPage(browser, base, { scale: 2, size });
+  const requests = [];
+  s.page.on("request", (r) => requests.push(r.url()));
+  return { ...s, requests };
+}
+const threeSeen = (s) => s.requests.some((u) => LAZY.test(u));
+const wait = (page, ms) => page.waitForTimeout(ms);
+const tap = async (page, sel) => {
+  const loc = page.locator(sel).first();
+  await loc.waitFor({ state: "visible", timeout: 15000 });
+  await loc.scrollIntoViewIfNeeded();
+  const b = await loc.boundingBox();
+  await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
+  await wait(page, 250);
+};
+const key = async (page, k) => { await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); await page.keyboard.press(k); await frames(page); await wait(page, 200); };
+const undo = (page) => key(page, "ControlOrMeta+z");
+/** Après Ctrl+Z la sélection est vidée (comportement du moteur, vu à la sonde) : on rechoisit le solide en le touchant. */
+async function reselect(page, at) {
+  await tapAt(page, at[0], at[1]);
+  await page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  await wait(page, 300);
+}
+const elements = async (page) => Number(await page.getAttribute("#stage", "data-elements"));
+const untilElements = async (page, n, msg) => {
+  const end = Date.now() + 30000;
+  while ((await elements(page)) !== n) { if (Date.now() > end) throw new Echec(`échec — ${msg} (data-elements ${await elements(page)}, attendu ${n})`); await frames(page); }
+  console.log(`ok — ${msg}`);
+};
+
+// --- Boîte « Outils de classe » : onglet Maths, outil Solides, vignettes ------------------------------------------------------
+async function openBox(page) {
+  if ((await page.locator("[data-class-tools]").count()) === 0) await tap(page, item("class-tools"));
+  await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
+  await tap(page, '[data-class-tab="maths"]');
+  await frames(page);
+}
+async function chooseKind(page, kind) {
+  await openBox(page);
+  await tap(page, '[data-class-tool="solids"]');
+  await page.waitForSelector(`[data-solid-kind="${kind}"]`, { timeout: 15000 });
+  await tap(page, `[data-solid-kind="${kind}"]`);
+  check((await page.locator(`[data-solid-kind="${kind}"]`).first().getAttribute("aria-pressed")) === "true", `vignette ${kind} choisie`);
+}
+/** Choisit la sorte puis touche la page en `at` : un solide posé et choisi. */
+async function pose(page, kind, at) {
+  const n = await elements(page);
+  await chooseKind(page, kind);
+  await tapAt(page, at[0], at[1]);
+  await untilElements(page, n + 1, `${kind} posé au toucher (${n + 1} élément${n ? "s" : ""})`);
+  await page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  await wait(page, 500);
+  await frames(page);
+}
+const pressedOf = async (page, id) => (await page.locator(`[data-solid="${id}"]`).first().getAttribute("aria-pressed")) === "true";
+/** L'écriture du réglage est asynchrone (le solide est refait, son image reprise) : on attend l'état, 15 s au plus. */
+async function untilPressed(page, id, value, msg) {
+  const end = Date.now() + 15000;
+  while ((await pressedOf(page, id)) !== value) { if (Date.now() > end) throw new Echec(`échec — ${msg} (délai)`); await wait(page, 150); }
+  console.log(`ok — ${msg}`);
+}
+const countText = async (page) => ((await page.locator('[data-solid="count"]').count()) === 0 ? null : (await page.locator('[data-solid="count"]').first().textContent()).trim());
+const model3dOf = (els) => els.filter((e) => e.kind === "model3d").map((e) => e.model3d);
+const snap = (page, name) => saved(page, tmp, `${name}-${counter++}.roomboard`);
+const lastModel = async (page, name) => { const m = model3dOf((await snap(page, name)).elements); return m[m.length - 1]; };
+const shot = async (page, name, suffix) => {
+  if (!captures) return;
+  // Ni infobulle ni anneau de focus parasite : pointeur loin des boutons, focus rendu à la page.
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.mouse.move(5, 5);
+  await wait(page, 400);
+  await frames(page);
+  const f = join(captures, `${name}-${suffix}.png`);
+  await page.screenshot({ path: f, animations: "disabled", caret: "hide" });
+  console.log(`capture : ${f}`);
+};
+/** Cibles tactiles du panneau « Solide » : au moins 48 px de haut (lu, jamais supposé). */
+async function targets(page) {
+  for (const id of ["hidden", "colored", "front"]) {
+    const b = await page.locator(`[data-solid="${id}"]`).first().boundingBox();
+    check(b.height >= 48 - 0.5 && b.width >= 48, `cible « ${id} » ${Math.round(b.width)} × ${Math.round(b.height)} px (>= 48)`);
+  }
+}
+
+// --- S1 : doigt, pose, comptage, annulation ---------------------------------------------------------------------------------------
+async function s1() {
+  const s = await fresh(DESK);
+  const { page } = s;
+  check(!threeSeen(s), "S1 : aucun morceau three- au départ");
+  await openBox(page);
+  await tap(page, '[data-class-tool="solids"]');
+  check((await page.locator("[data-solid-kind]").count()) === 7, "S1 : sept vignettes");
+  const names = await page.$$eval("[data-solid-kind]", (els) => els.map((e) => e.getAttribute("aria-label")));
+  check(names.join(",") === "Cube,Pavé,Prisme,Pyramide,Cylindre,Cône,Sphère", `S1 : noms lus à l'écran (${names.join(", ")})`);
+  const tb = await page.locator("[data-solid-kind]").first().boundingBox();
+  console.log(`lu — vignette ${tb.width.toFixed(1)} × ${tb.height.toFixed(1)} px`);
+  check(tb.width >= 47 && tb.height >= 47, `S1 : vignette tactile de ${tb.width.toFixed(1)} × ${tb.height.toFixed(1)} px (>= 47)`);
+  await tapAt(page, 700, 400); // vignette Cube choisie par défaut
+  await untilElements(page, 1, "S1 : un toucher pose un solide");
+  await page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  check((await countText(page)) === COUNTS.cube, `S1 : « ${await countText(page)} »`);
+  check(threeSeen(s), "S1 : three chargé à la première pose seulement");
+  const m = await lastModel(page, "s1");
+  check(m !== undefined && m.format === "glb", "S1 : un objet model3d enregistré");
+  await undo(page);
+  await untilElements(page, 0, "S1 : Ctrl+Z retire le solide (une étape)");
+  await s.ctx.close();
+}
+
+// --- S4 : trois boutons, une étape chacun, cylindre et sphère sans chiffres -----------------------------------------------------
+async function s4() {
+  const s = await fresh(DESK);
+  const { page } = s;
+  const AT = [700, 420];
+  await pose(page, "cube", AT);
+  await targets(page);
+  const base0 = await lastModel(page, "s4a");
+  for (const [id, label] of [["hidden", "Arêtes cachées"], ["colored", "Couleur des faces"]]) {
+    const before = await pressedOf(page, id);
+    await tap(page, `[data-solid="${id}"]`);
+    await untilPressed(page, id, !before, `S4 : « ${label} » bascule au doigt`);
+    await undo(page);
+    await reselect(page, AT);
+    await untilPressed(page, id, before, `S4 : « ${label} » : Ctrl+Z, une étape, rend l'état`);
+    await tap(page, `[data-solid="${id}"]`);
+    await untilPressed(page, id, !before, `S4 : « ${label} » rebascule`);
+    await tap(page, `[data-solid="${id}"]`);
+    await untilPressed(page, id, before, `S4 : « ${label} » : deux appuis rendent l'état`);
+  }
+  // Au clavier : focus puis Entrée.
+  await page.locator('[data-solid="colored"]').first().focus();
+  await page.keyboard.press("Enter"); await frames(page);
+  await untilPressed(page, "colored", true, "S4 : « Couleur des faces » au clavier (focus, Entrée)");
+  await wait(page, 800);
+  check((await page.evaluate(() => document.activeElement?.getAttribute("data-solid") ?? null)) === "colored", "S4 : le focus reste sur « Couleur des faces » après le redessin");
+  await undo(page);
+  await reselect(page, AT);
+  // « Revenir de face » : le fichier garde la vue de face, Ctrl+Z rend la vue de départ.
+  await tap(page, '[data-solid="front"]');
+  let front;
+  for (let k = 0; k < 30; k++) { await wait(page, 300); front = await lastModel(page, "s4b"); if (near(front.yaw, 0, 1e-6)) break; }
+  check(near(front.yaw, 0, 1e-6) && near(front.pitch, 0, 1e-6), `S4 : « Revenir de face » yaw ${front.yaw} pitch ${front.pitch}`);
+  await undo(page);
+  await reselect(page, AT);
+  const back = await lastModel(page, "s4c");
+  check(near(back.yaw, base0.yaw, 1e-6) && near(back.pitch, base0.pitch, 1e-6), "S4 : Ctrl+Z rend la vue de départ (une étape)");
+  for (const kind of ["cylinder", "sphere"]) {
+    await pose(page, kind, [kind === "cylinder" ? 560 : 900, 600]);
+    check((await countText(page)) === null, `S4 : ${kind} : aucune ligne chiffrée`);
+  }
+  await s.ctx.close();
+}
+
+// --- S5 : sept solides, fichier, PDF, rouvrir ---------------------------------------------------------------------------------
+async function s5() {
+  const a = await fresh(DESK);
+  const { page } = a;
+  const spots = [[520, 330], [830, 330], [1140, 330], [520, 620], [830, 620], [1140, 620], [680, 480]];
+  const order = ["cube", "cuboid", "prism", "pyramid", "cylinder", "cone", "sphere"];
+  for (let k = 0; k < order.length; k++) {
+    await pose(page, order[k], spots[k]);
+    if (k === 0) { // le cube : arêtes visibles, faces en couleur (réglages à retrouver)
+      await tap(page, '[data-solid="hidden"]');
+      await tap(page, '[data-solid="colored"]');
+    }
+    if (k < order.length - 1) await page.keyboard.press("Escape");
+  }
+  const first = await snap(page, "s5");
+  const mods = model3dOf(first.elements);
+  check(mods.length === 7, `S5 : sept solides enregistrés (${mods.length})`);
+  // Export PDF.
+  const dl = page.waitForEvent("download");
+  await clickItem(page, "export-pdf");
+  const pdf = join(tmp, "solides.pdf");
+  await (await dl).saveAs(pdf);
+  const bytes = readFileSync(pdf);
+  const images = (bytes.toString("latin1").match(/\/Subtype\s*\/Image/g) ?? []).length;
+  check(bytes.subarray(0, 4).toString() === "%PDF" && bytes.length > 20000, `S5 : PDF non vide (${bytes.length} octets)`);
+  check(images >= 1, `S5 : le PDF contient ${images} image(s)`);
+  // Rouvrir dans une page neuve : three absent tant qu'on ne tourne pas.
+  const b = await fresh(DESK);
+  await dropFile(b.page, "#stage", "solides.roomboard", readFileSync(first.file), "application/x-roomboard");
+  await untilElements(b.page, 7, "S5 : fichier rouvert, 7 éléments");
+  await tap(b.page, item("select"));
+  await tapAt(b.page, 520, 330);
+  await b.page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  check((await pressedOf(b.page, "hidden")) === false && (await pressedOf(b.page, "colored")) === true, "S5 : mêmes réglages au panneau (arêtes visibles, faces en couleur)");
+  check((await countText(b.page)) === COUNTS.cube, "S5 : le cube rouvert garde son comptage");
+  const again = model3dOf((await snap(b.page, "s5b")).elements);
+  check(JSON.stringify(again.map((m) => [m.yaw, m.pitch, m.asset])) === JSON.stringify(mods.map((m) => [m.yaw, m.pitch, m.asset])), "S5 : même orientation et mêmes solides après rouvrir et enregistrer");
+  check(!threeSeen(b), "S5 : rouvert et choisi sans charger three (avant la première rotation)");
+  await a.ctx.close();
+  await b.ctx.close();
+}
+
+// --- Clavier : Entrée pose au centre (S3, sans T4) -----------------------------------------------------------------------------
+async function s3clavier() {
+  const s = await fresh(DESK);
+  const { page } = s;
+  await page.locator(item("class-tools")).first().focus();
+  await page.keyboard.press("Enter"); await frames(page);
+  await page.waitForSelector("[data-class-tools]");
+  await page.locator('[data-class-tab="maths"]').first().focus();
+  await page.keyboard.press("Enter"); await frames(page);
+  await page.locator('[data-class-tool="solids"]').first().focus();
+  await page.keyboard.press("Enter"); await frames(page);
+  await page.waitForSelector('[data-solid-kind="pyramid"]');
+  await page.locator('[data-solid-kind="pyramid"]').first().focus();
+  await page.keyboard.press("Enter"); await frames(page);
+  check((await page.locator('[data-solid-kind="pyramid"]').first().getAttribute("aria-pressed")) === "true", "S3 : Pyramide choisie au clavier");
+  await key(page, "Enter");
+  await untilElements(page, 1, "S3 : Entrée pose au centre");
+  await page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  check((await countText(page)) === COUNTS.pyramid, `S3 : « ${await countText(page)} »`);
+  await s.ctx.close();
+}
+
+// --- S2 et S3 avec T4 : gestes et clavier sur le solide (à lancer avec --t4) ---------------------------------------------------
+async function centerOf(page) {
+  const [x0, y0, x1, y1] = (await page.getAttribute("#stage", "data-bounds")).split(",").map(Number);
+  const [z, tx, ty] = (await page.getAttribute("#stage", "data-camera")).split(",").map(Number);
+  const sb = await page.locator("#stage").boundingBox();
+  return { c: [sb.x + ((x0 + x1) / 2) * z + tx, sb.y + ((y0 + y1) / 2) * z + ty], w: (x1 - x0) * z, top: sb.y + y0 * z + ty };
+}
+async function pinch(page, cdp, [cx, cy], from, to) {
+  const P = (d, id, s) => ({ x: Math.round(cx + s * d), y: Math.round(cy), id });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [P(from, 0, -1), P(from, 1, 1)] });
+  for (let k = 1; k <= 10; k++) { const d = from + ((to - from) * k) / 10; await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [P(d, 0, -1), P(d, 1, 1)] }); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await wait(page, 400); await frames(page);
+}
+async function s2t4() {
+  const s = await fresh(DESK);
+  const { page, cdp } = s;
+  const AT = [700, 420];
+  await pose(page, "cube", AT);
+  const m0 = await lastModel(page, "s2a");
+  let { c, w } = await centerOf(page);
+  await touchDrag(page, cdp, c, [c[0] + 100, c[1]]);
+  await wait(page, 600);
+  const m1 = await lastModel(page, "s2b");
+  check(!near(m1.yaw, m0.yaw, 1e-3), `S2 : un doigt tourne le solide (yaw ${m0.yaw} -> ${m1.yaw})`);
+  await undo(page);
+  await reselect(page, AT);
+  const m2 = await lastModel(page, "s2c");
+  check(near(m2.yaw, m0.yaw, 1e-6), "S2 : Ctrl+Z rend la vue (une étape)");
+  ({ c, w } = await centerOf(page));
+  await pinch(page, cdp, c, 40, 120);
+  const w1 = (await centerOf(page)).w;
+  check(w1 > w * 1.3, `S2 : deux doigts écartés sur le solide agrandissent la boîte (${Math.round(w)} -> ${Math.round(w1)} px)`);
+  await undo(page);
+  await reselect(page, AT);
+  check(near((await centerOf(page)).w, w, 1), "S2 : Ctrl+Z rend la taille (une étape)");
+  const t0 = (await snap(page, "s2d")).elements.find((e) => e.kind === "model3d").transform.join(",");
+  // Poignée « Déplacer » dessinée sur la scène : milieu du bord haut, 28 px au-dessus (handles.ts).
+  const here = await centerOf(page);
+  const hp = [here.c[0], here.top - 28];
+  await touchDrag(page, cdp, hp, [hp[0] + 80, hp[1] + 40]);
+  const t1 = (await snap(page, "s2e")).elements.find((e) => e.kind === "model3d").transform.join(",");
+  check(t0 !== t1, "S2 : la poignée « Déplacer » déplace le solide");
+  const z0 = Number((await page.getAttribute("#stage", "data-camera")).split(",")[0]);
+  await pinch(page, cdp, [1000, 700], 40, 120);
+  check(Number((await page.getAttribute("#stage", "data-camera")).split(",")[0]) > z0, "S2 : deux doigts hors du solide zooment la page");
+  await s.ctx.close();
+}
+async function s3t4() {
+  const s = await fresh(DESK);
+  const { page } = s;
+  await chooseKind(page, "pyramid");
+  await key(page, "Enter");
+  await untilElements(page, 1, "S3 : pyramide posée au centre");
+  await wait(page, 500);
+  const m0 = await lastModel(page, "s3a");
+  await key(page, "ArrowRight"); await key(page, "ArrowRight");
+  const m1 = await lastModel(page, "s3b");
+  check(near(m1.yaw - m0.yaw, 2 * DEG15, 0.02), `S3 : → ×2 : yaw +30° (${((m1.yaw - m0.yaw) * 180 / Math.PI).toFixed(1)}°)`);
+  await key(page, "ArrowUp");
+  const m2 = await lastModel(page, "s3c");
+  check(near(m2.pitch - m1.pitch, -DEG15, 0.02), `S3 : ↑ : pitch -15° (${((m2.pitch - m1.pitch) * 180 / Math.PI).toFixed(1)}°)`);
+  const w0 = (await centerOf(page)).w;
+  await key(page, "+");
+  check((await centerOf(page)).w > w0, "S3 : + agrandit");
+  await key(page, "0");
+  const m3 = await lastModel(page, "s3d");
+  check(near(m3.yaw, 0, 1e-6) && near(m3.pitch, 0, 1e-6), "S3 : 0 revient de face");
+  const t0 = (await snap(page, "s3e")).elements.find((e) => e.kind === "model3d").transform.join(",");
+  await key(page, "Shift+ArrowRight");
+  const t1 = (await snap(page, "s3f")).elements.find((e) => e.kind === "model3d").transform.join(",");
+  check(t0 !== t1, "S3 : Maj+→ déplace");
+  await key(page, "Delete");
+  await untilElements(page, 0, "S3 : solide retiré");
+  await key(page, "0");
+  check((await page.getAttribute("#stage", "data-tool")) === "eraser", "S3 : sans solide, 0 choisit la Gomme");
+  await s.ctx.close();
+}
+
+// --- Captures 2x -----------------------------------------------------------------------------------------------------------------
+async function shots(size, suffix) {
+  const s = await fresh(size);
+  const { page, cdp } = s;
+  await openBox(page);
+  await tap(page, '[data-class-tool="solids"]');
+  await openBox(page); // la boîte se referme au choix : rouverte, onglet Maths, vignettes dans le panneau
+  await shot(page, "boite-maths-solides", suffix);
+  await page.keyboard.press("Escape");
+  await frames(page);
+  if ((await page.locator("[data-class-tools]").count()) > 0) await tap(page, item("class-tools"));
+  await page.waitForSelector('[data-solid-kind="sphere"]', { timeout: 15000 });
+  await shot(page, "planche-sept-solides", suffix);
+  const cx = Math.round(size.width * 0.62);
+  await page.keyboard.press("Escape");
+  await pose(page, "cube", [cx, Math.round(size.height * 0.45)]);
+  await shot(page, "cube-aretes-cachees", suffix);
+  if (t4) {
+    const { c } = await centerOf(page);
+    await touchDrag(page, cdp, c, [c[0] + 90, c[1] - 40]);
+    await wait(page, 600);
+    await shot(page, "solide-tourne", suffix);
+  }
+  await s.ctx.close();
+}
+
+let failed = false;
+const run = async (name, fn) => {
+  if (!wanted(name)) return;
+  try { await fn(); } catch (e) { failed = true; console.error(e instanceof Echec ? e.message : e); }
+};
+await run("S1", s1);
+await run("S4", s4);
+await run("S5", s5);
+await run("S3", s3clavier);
+if (t4) { await run("S2", s2t4); await run("S3T4", s3t4); }
+await run("captures", async () => { if (captures) { await shots(DESK, "bureau"); await shots(IPAD, "ipad"); } });
+await browser.close();
+server.close();
+rmSync(tmp, { recursive: true, force: true });
+if (failed) { console.error("Solides : ÉCHEC"); process.exit(1); }
+console.log(`Solides : OK${t4 ? "" : " (sans les gestes de T4 : S2, S3 flèches)"}`);

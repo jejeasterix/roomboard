@@ -84,7 +84,7 @@ const LABELS: [(Sort, &str, &str); 30] = [
         "bloc d'informations du fichier non lu",
         "blocs d'informations du fichier non lus",
     ),
-    (Sort::Script, "script ignoré", "scripts ignorés"),
+    (Sort::Script, "programme ignoré", "programmes ignorés"),
     (Sort::Video, "vidéo non lue", "vidéos non lues"),
     (Sort::Audio, "son non lu", "sons non lus"),
     (
@@ -92,7 +92,11 @@ const LABELS: [(Sort, &str, &str); 30] = [
         "animation Flash non lue",
         "animations Flash non lues",
     ),
-    (Sort::Widget, "widget non lu", "widgets non lus"),
+    (
+        Sort::Widget,
+        "élément interactif non lu",
+        "éléments interactifs non lus",
+    ),
     (
         Sort::Link,
         "lien perdu (contenu lu)",
@@ -138,8 +142,8 @@ const LABELS: [(Sort, &str, &str); 30] = [
     ),
     (
         Sort::HtmlObject,
-        "élément HTML non lu",
-        "éléments HTML non lus",
+        "élément de page web non lu",
+        "éléments de page web non lus",
     ),
     (
         Sort::UnknownObject,
@@ -1286,11 +1290,13 @@ fn ignored(n: &Node, dialect: Dialect) -> Option<Option<Sort>> {
             Sort::Video
         }),
         "audio" => Some(Sort::Audio),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         "script" => Some(Sort::Script),
         "ruler" => Some(Sort::Ruler),
         "compass" => Some(Sort::Compass),
         "curtain" => Some(Sort::Curtain),
         "axes" => Some(Sort::Axes),
+        // vocabulaire : nom de balise du fichier lu, jamais montré
         "object" | "embed" | "widget" | "w3cWidget" | "appleWidget" => Some(if is_flash(n) {
             Sort::Flash
         } else {
@@ -2740,14 +2746,14 @@ mod tests {
         assert_eq!(
             l.warnings,
             [
-                "page 1 : 1 script ignoré",
+                "page 1 : 1 programme ignoré",
                 "page 1 : 1 vidéo non lue",
                 "page 1 : 1 son non lu",
                 "page 1 : 1 animation Flash non lue",
                 "page 1 : 1 lien perdu (contenu lu)",
                 "page 1 : 2 images distantes ou hors de l'archive non chargées",
                 "page 1 : 1 image d'un format non lu (EMF, WMF…)",
-                "page 1 : 1 élément HTML non lu",
+                "page 1 : 1 élément de page web non lu",
             ]
             .map(String::from)
         );
@@ -3699,7 +3705,7 @@ mod tests {
             [
                 "1 déclaration DOCTYPE ignorée",
                 "1 entité inconnue ignorée",
-                "page 1 : 1 script ignoré"
+                "page 1 : 1 programme ignoré"
             ]
             .map(String::from)
         );

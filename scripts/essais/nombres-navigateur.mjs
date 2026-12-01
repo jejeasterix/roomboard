@@ -200,7 +200,7 @@ async function boite(tag) {
     await openBox(page);
     const ids = await page.locator("[data-class-tool]").evaluateAll((ts) => ts.map((t) => t.dataset.classTool));
     lire(`tuiles-maths${sfx(tag)}`, ids.length);
-    check(ids.slice(-5).join(",") === "times-table,number-line,fractions,base-ten,money", `Boîte ${tag} : les cinq outils des nombres en fin d'onglet Maths`);
+    check(ids.slice(-6).join(",") === "times-table,number-line,fractions,base-ten,money,solids", `Boîte ${tag} : les cinq outils des nombres à la suite dans l'onglet Maths, puis Solides (OH49)`);
     await page.locator('[data-class-tool="money"]').scrollIntoViewIfNeeded();
     const b = await boxOf(page, '[data-class-tool="money"]');
     check(b.width >= 48 && b.height >= 48, `Boîte ${tag} : « Monnaie » visible, ${Math.round(b.width)} × ${Math.round(b.height)} px`);

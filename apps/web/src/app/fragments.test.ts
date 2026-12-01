@@ -20,6 +20,8 @@ import {
   type FragmentTab,
 } from "./fragments";
 import type { TabSession } from "./workspace";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame, isFrameView } from "../engine/frames";
 
 const ID = "ab".repeat(32);
 const NOW = "2026-11-20T00:00:00Z";
@@ -500,5 +502,38 @@ describe("port FragmentTab générique (cli-lot2, D17, D19)", () => {
     const dst = tabOf();
     expect(await ops.insert(dst.tab, bytes, "x", null)).toBe(true);
     expect(dst.doc.elementIds(dst.doc.pageIds()[0]!)).toHaveLength(1);
+  });
+});
+
+describe("OI68 copier un cadre (T5, D8)", () => {
+  it("OI68 copier un cadre emporte son contenu : cadre et membres, sans ce qui est dehors", async () => {
+    const { ops } = opsOf();
+    const src = tabOf();
+    const page = src.doc.pageIds()[0]!;
+    const f = addFrame(src.doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    rectIn(src.doc, 50, 50, 150, 150);
+    rectIn(src.doc, 600, 50, 700, 150);
+    src.select([f]);
+    const bytes = (await ops.encodeSelection(src.tab))!;
+    const dst = tabOf();
+    expect(await ops.insert(dst.tab, bytes, "presse-papiers", null)).toBe(true);
+    const ids = dst.doc.elementIds(dst.doc.pageIds()[0]!);
+    expect(ids).toHaveLength(2);
+    expect(ids.filter((id) => isFrameView(dst.doc.element(id)))).toHaveLength(1);
+  });
+
+  it("OI68 copier puis coller un cadre SANS membre : inséré, jamais « rien à coller »", async () => {
+    const { ops, said } = opsOf();
+    const src = tabOf();
+    const page = src.doc.pageIds()[0]!;
+    const f = addFrame(src.doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    src.select([f]);
+    const bytes = (await ops.encodeSelection(src.tab))!;
+    const dst = tabOf();
+    expect(await ops.insert(dst.tab, bytes, "presse-papiers", null)).toBe(true);
+    const ids = dst.doc.elementIds(dst.doc.pageIds()[0]!);
+    expect(ids).toHaveLength(1);
+    expect(isFrameView(dst.doc.element(ids[0]!))).toBe(true);
+    expect(said.some((m) => m.includes(EMPTY_ITEMS_MESSAGE))).toBe(false);
   });
 });

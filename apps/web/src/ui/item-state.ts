@@ -47,9 +47,15 @@ export interface ToolbarView {
   readonly canPaste?: boolean;
   /** C5 (I25) : id de l'image sélectionnée seule ; absent ou null : aucune (bouton « Image » grisé). */
   readonly selectionImage?: string | null;
+  /** OI69 : la sélection seule est un élément web (page ou bloc de code) ; absent ou null : non. */
+  readonly selectionWeb?: { readonly id: string; readonly type: "page" | "code" | "activite"; readonly trusted: boolean; readonly modele?: string } | null;
   /** OG73 (D24, D26, D23) : « Symétrique » permis ; « Cacher » permis ; tout est caché (« Montrer ») ; mode Axe ouvert. */
   readonly mirrorable?: boolean;
   readonly hideable?: boolean;
+  /** OI68 (T7) : un cadre seul est choisi (Renommer) ; des objets sont à mettre dans un cadre ; l'un est dans un cadre. */
+  readonly frameSelected?: boolean;
+  readonly canWrap?: boolean;
+  readonly inFrame?: boolean;
   readonly selectionHidden?: boolean;
   readonly mirroring?: boolean;
   /** OH47 (#2, #19, #22, #27) : un élément choisi a des sommets ; ses angles sont montrés ; un centre est posé ; mode centre ouvert ; « Garder la figure de départ » allumé. */

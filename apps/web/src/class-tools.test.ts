@@ -7,9 +7,9 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("onze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort"]);
+  it("quatorze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code ; OI68 : Cadre en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block", "frame"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code", "Cadre"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {
@@ -49,10 +49,26 @@ describe("registre des outils de classe (OH12, DA-1)", () => {
   });
 });
 
+describe("OI68 : le Cadre dans les outils de classe", () => {
+  // Le Cadre juste après Présenter décalait la grille clavier (3 colonnes) : ↓ depuis la première vignette tombait sur
+  // lui au lieu du Minuteur (essai OH14 S2), et le Tirage au sort sortait des dix → de l'essai OH15 S4.
+  it("OI68 le Cadre est la dernière vignette de l'onglet Classe ; aucune vignette d'avant ne change de place", () => {
+    const ids = items("classe").map((i) => i.id);
+    expect(ids.at(-1)).toBe("frame");
+    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
+    expect(ids[3]).toBe("timer");
+    expect(ids.indexOf("name-draw")).toBe(10);
+    expect(items("classe").at(-1)).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
+    expect(items("maths").some((i) => i.id === "frame")).toBe(false);
+  });
+});
+
 describe("OH45 : onglet « Maths » du registre", () => {
   it("OH45 (DA-5) : onglet « Maths » : Règle, Équerre, Rapporteur, Compas, Calculatrice, Polygone, Géoplan ; « Classe » par défaut inchangé", () => {
     expect(CLASS_TABS.map((t) => [t.id, t.label])).toEqual([["classe", "Classe"], ["maths", "Maths"]]);
-    expect(items("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"], ["calculator", "Calculatrice"], ["polygon", "Polygone"], ["geoboard", "Géoplan"], ["times-table", "Table de multiplication"], ["number-line", "Droite graduée"], ["fractions", "Fractions"], ["base-ten", "Blocs de base dix"], ["money", "Monnaie"]]);
+    expect(items("maths").map((i) => [i.id, i.label])).toEqual([["ruler", "Règle"], ["set-square", "Équerre"], ["protractor", "Rapporteur"], ["compass", "Compas"], ["calculator", "Calculatrice"], ["polygon", "Polygone"], ["geoboard", "Géoplan"], ["times-table", "Table de multiplication"], ["number-line", "Droite graduée"], ["fractions", "Fractions"], ["base-ten", "Blocs de base dix"], ["money", "Monnaie"], ["solids", "Solides"]]);
+    // OH49 : Solides, juste après Monnaie.
+    expect(items("maths").at(-1)!.id).toBe("solids");
     expect(classToolsOf("maths").every((c) => c.tab === "maths")).toBe(true);
   });
   it("OH45 (#27) : les quatre actions appellent HostTargets.instrument ; hôte partiel : sans effet", () => {

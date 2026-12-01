@@ -13,6 +13,7 @@ const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 pub const UB_NS: &str = "http://uniboard.mnemis.com/document";
 pub const UB_VERSION: &str = "4.8.0";
+// vocabulaire : nom de fichier ou type technique, jamais montré
 const QT_DOCTYPE: &str = r#"<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd">"#;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -174,6 +175,7 @@ fn span_attrs(sp: &Span) -> String {
 /// `<br />` pour un saut de ligne).
 fn qt_html_of(size: f32, color: Rgb, spans: &[Span]) -> String {
     let mut h = format!(
+        // vocabulaire : nom de fichier ou type technique, jamais montré
         r#"{QT_DOCTYPE}<html><head><meta name="qrichtext" content="1" /></head><body style="font-size:{}px; color:{};"><p>"#,
         num(size),
         hex(color)
@@ -206,6 +208,7 @@ fn qt_html_of(size: f32, color: Rgb, spans: &[Span]) -> String {
             .join("<br />");
         h.push_str(&format!(r#"<span style="{}">{text}</span>"#, st.trim_end()));
     }
+    // vocabulaire : nom de fichier ou type technique, jamais montré
     h.push_str("</p></body></html>");
     h
 }

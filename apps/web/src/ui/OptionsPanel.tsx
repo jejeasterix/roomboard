@@ -21,6 +21,7 @@ import { ChromeButton, gripLabel, observeBox } from "./Island";
 import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
+import { FrameNamePopover } from "./FrameNamePopover";
 import { LinkPopover } from "./LinkPopover";
 import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
@@ -34,6 +35,8 @@ import type { TableCellState } from "../engine/table-geom";
 import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
 import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
 import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
+import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
+import { SolidThumb } from "./SolidThumb";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
   DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
@@ -67,11 +70,21 @@ export interface OptionsPanelProps {
   /** OG34 : corps des sections Média et Objet 3D (barres de C14 et C15), rendus par l'appelant qui tient leurs commandes. */
   readonly media?: () => JSX.Element;
   readonly model3d?: () => JSX.Element;
+  /** OH49 (#10) : corps de la section « Solide » ; `isSolid` : l'objet choisi seul est un solide (donc pas « Modèle 3D »). */
+  readonly solid?: () => JSX.Element;
+  readonly isSolid?: () => boolean;
   /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
   onDone?(): void;
 }
 
+/** OI68 (D19) : les deux boutons du Cadre A4 ; la touche est Entrée (portrait) ou Maj+Entrée (paysage), écrite dans l'Aide. */
+const A4_CHOICES = [
+  { value: "portrait", icon: "rectangle-vertical", label: "Cadre A4 portrait" },
+  { value: "landscape", icon: "rectangle-horizontal", label: "Cadre A4 paysage" },
+] as const;
+
 const LABEL: Readonly<Record<OptionKey, string>> = {
+  frameA4: "Cadre A4",
   timesTable: "Table",
   numberLine: "Droite graduée",
   fractions: "Fractions",
@@ -104,6 +117,8 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   image: "Image",
   media: "Média",
   model3d: "Modèle 3D",
+  solids: "Solides",
+  solid: "Solide",
   layers: "Disposition",
   align: "Aligner",
   transform: "Transformer",
@@ -205,6 +220,9 @@ const SUMMARY: Readonly<Partial<Record<OptionKey, readonly RadioOption<string>[]
 /** T18 : taille de l'éditeur de lien (largeur bornée à la zone ; hauteur avec la ligne d'erreur). */
 const LINK_POP_W = 360;
 const LINK_POP_H = 112;
+/** OI68 (T7) : îlot du nom d'un cadre. */
+const FRAME_POP_W = 320;
+const FRAME_POP_H = 64;
 
 /** Une saisie de texte ouverte garde son focus : le bouton ne le prend jamais (comme FormatRow). */
 const keep = (e: Event): void => e.preventDefault();
@@ -228,7 +246,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
   const keys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
-      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null)
+      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null, props.isSolid?.() === true)
       : []);
   // OI61 DA-2 : le geste, le repli et l'écriture sont ceux des autres îlots. L'appareil est relu quand le profil ou
   // `epoch` (remise des barres) change : le mouvement est refait, il ne lit l'appareil qu'à sa création.
@@ -636,6 +654,15 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
   );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    frameA4: () => (
+      <div class="rb-frame-a4">
+        <For each={A4_CHOICES}>
+          {(c) => (
+            <IconButton keepFocus icon={c.icon} label={c.label} attrs={{ "data-frame-a4": c.value, class: "rb-opt-btn" }} onPress={() => void props.engine().placeA4(c.value)} />
+          )}
+        </For>
+      </div>
+    ),
     timesTable: () => (
       <div class="rb-polygon">
         <RadioChoices keepFocus name="timesTableMode" label={LABEL.timesTable} look="segment" options={TIMES_MODES} valueAttr="data-option-value"
@@ -823,6 +850,20 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     ),
     media: () => props.media?.() ?? null,
     model3d: () => props.model3d?.() ?? null,
+    solid: () => props.solid?.() ?? null,
+    // OH49 (#4) : sept vignettes au trait ; un appui choisit la sorte, sans rien poser.
+    solids: () => (
+      <div class="rb-solid-thumbs" role="group" aria-label={LABEL.solids}>
+        <For each={SOLID_KINDS}>
+          {(k) => (
+            <button type="button" class="rb-solid-thumb" data-solid-kind={k} aria-label={SOLID_LABELS[k]} title={SOLID_LABELS[k]}
+              aria-pressed={(props.state().solidKind ?? "cube") === k} onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setSolidKind(k)}>
+              <SolidThumb kind={k} />
+            </button>
+          )}
+        </For>
+      </div>
+    ),
     actions: () => (
       <>
       <Show when={showEditPoints() || showRemovePoint()}>
@@ -863,6 +904,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const v = value(k);
     const key = typeof v === "number" || typeof v === "string" ? String(v) : null;
     return opts.find((o) => o.value === key)?.label ?? null;
+  };
+  /** OI68 (T7) : îlot du nom du cadre sous le coin haut gauche du cadre (au-dessus de la bande du nom), dans la zone. */
+  const framePos = (at: { readonly x: number; readonly y: number }): JSX.CSSProperties => {
+    const a = area();
+    const w = a.w > 0 ? Math.min(FRAME_POP_W, a.w - 16) : FRAME_POP_W;
+    const maxX = a.w > 0 ? a.w - w - 8 : Number.MAX_SAFE_INTEGER;
+    const maxY = a.h > 0 ? a.h - FRAME_POP_H - 8 : Number.MAX_SAFE_INTEGER;
+    return { left: `${Math.max(8, Math.min(at.x, maxX))}px`, top: `${Math.max(topRowBottom(btn()), Math.min(at.y + 8, maxY))}px`, width: `${w}px` };
   };
   /** T18 (déc. 38) : éditeur de lien sous l'élément (au-dessus faute de place), bord droit sur celui de la boîte. */
   const linkPos = (): JSX.CSSProperties => {
@@ -967,6 +1016,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
           {...(props.openLink === undefined ? {} : { openLink: props.openLink })}
           close={() => props.engine().closeLink()}
           style={linkPos()}
+        />
+      )}
+    </Show>
+    <Show when={props.state().frameNaming ?? null} keyed>
+      {(n) => (
+        <FrameNamePopover
+          value={n.label}
+          submit={(label) => props.engine().renameFrame(n.id, label)}
+          close={() => props.engine().closeFrameName()}
+          style={framePos(n.at)}
         />
       )}
     </Show>

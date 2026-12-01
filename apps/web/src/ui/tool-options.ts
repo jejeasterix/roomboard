@@ -11,24 +11,27 @@ import { presetsOf, TABLE_FILLS, type Profile } from "../toolbar";
 import type { RadioOption } from "./RadioChoices";
 
 export type OptionKey =
-  | "timesTable" | "numberLine" | "fractions" | "baseTen" | "money" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
-  | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "layers" | "align" | "transform" | "actions"
+  | "timesTable" | "numberLine" | "fractions" | "baseTen" | "money" | "solids" | "frameA4" | "polygonSides" | "elastic" | "strokeColor" | "background" | "fillStyle" | "strokeWidth" | "pressure" | "ink" | "strokeStyle" | "roughness" | "roundness"
+  | "font" | "fontSize" | "textAlign" | "lineSpacing" | "paragraphSpacing" | "arrowType" | "arrowheads" | "opacity" | "image" | "media" | "model3d" | "solid" | "layers" | "align" | "transform" | "actions"
   | "tableObjects" | "tableAlign" | "tableBorder" | "tableRows" | "tableAccept";
 export const OPTION_ORDER: readonly OptionKey[] = [
   // OH47 (#8, #34) : Nombre de côtés (Polygone) et Élastique (Tracé), en tête.
   // OH48 (#7) : sections des outils de maths, en tête.
-  "timesTable", "numberLine", "fractions", "baseTen", "money", "polygonSides", "elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
+  "timesTable", "numberLine", "fractions", "baseTen", "money", "solids", "polygonSides", "elastic",
+  // OI68 (D19) : Cadre A4, section de l'outil Cadre.
+  "frameA4",
+  "strokeColor", "background", "fillStyle", "strokeWidth", "pressure", "ink", "strokeStyle", "roughness", "roundness",
   // OG12 : la place réservée `editPoints` est devenue sa vraie section, « Type de flèche » (`arrowType`), à l'ordre
   // décidé par OG12 (avant les pointes, comme Excalidraw) ; « Modifier les points » est un bouton d'`actions`.
   // OG91 (D20) : interligne et espace entre paragraphes, juste après l'alignement.
   "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "arrowType", "arrowheads", "opacity", "image",
   // OG34 : les commandes du média et de l'objet 3D (barres flottantes de C14 et C15) deviennent des sections.
-  "media", "model3d",
+  "media", "model3d", "solid",
   "layers", "align", "transform", "actions",
   "tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept",
 ];
 /** OG23 : sections ouvertes au premier affichage (`image`, `media`, `model3d` : la section propre d'un objet seul). */
-export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "baseTen", "money", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "tableAlign", "tableBorder"]);
+export const OPEN_BY_DEFAULT: ReadonlySet<OptionKey> = new Set<OptionKey>(["timesTable", "numberLine", "fractions", "baseTen", "money", "frameA4", "polygonSides", "elastic", "strokeColor", "background", "strokeWidth", "ink", "image", "media", "model3d", "solid", "solids", "tableAlign", "tableBorder"]);
 /** DS10 : sections de l'outil Tableau, montrées avec une case active. */
 export const TABLE_SECTIONS: readonly OptionKey[] = ["tableObjects", "tableAlign", "tableBorder", "tableRows", "tableAccept"];
 /** Section ouverte : l'état gardé sur l'appareil s'il est booléen, sinon le défaut. */
@@ -58,11 +61,13 @@ const BY_TOOL: Readonly<Partial<Record<string, readonly OptionKey[]>>> = {
   line: [...FORM.slice(0, 4), "roundness", "opacity"],
   // OG71 (D7) : le Tracé pose une ligne ouverte ou fermée, au style courant, fond compris ; aspect forcé « sharp » : pas d'Angles.
   trace: ["elastic", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
+  frame: ["frameA4"],
   "times-table": ["timesTable"],
   "number-line": ["numberLine"],
   fractions: ["fractions"],
   "base-ten": ["baseTen"],
   money: ["money"],
+  solids: ["solids"],
   polygon: ["polygonSides", "strokeColor", "background", "fillStyle", "strokeWidth", "strokeStyle", "roughness", "opacity"],
   arrow: [...FORM.slice(0, 4), "arrowType", "arrowheads", "opacity"],
   text: ["strokeColor", "font", "fontSize", "textAlign", "lineSpacing", "paragraphSpacing", "opacity"],
@@ -84,13 +89,15 @@ export function appliesTo(key: OptionKey, e: ElementView): boolean {
   return byElement(e).includes(key);
 }
 /** `background` : fond du style courant, lu quand aucune cible n'est choisie (le remplissage n'a de sens qu'avec un fond). */
-export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _editing: boolean, background: string | null = null, units = 0, tableCell = false, elastic: string | null = null): readonly OptionKey[] {
+export function sectionsFor(tool: ToolChoice, targets: readonly ElementView[], _editing: boolean, background: string | null = null, units = 0, tableCell = false, elastic: string | null = null, solid = false): readonly OptionKey[] {
   const on = new Set<OptionKey>(BY_TOOL[tool] ?? []);
   for (const t of targets) for (const k of byElement(t)) on.add(k);
   if (tool === "table" && tableCell) for (const k of TABLE_SECTIONS) on.add(k);
   if (targets.length > 0) { on.add("layers"); on.add("transform"); on.add("actions"); }
   const only = targets.length === 1 ? targets[0]!.kind : null;
-  if (only === "image" || only === "media" || only === "model3d") on.add(only);
+  // OH49 (#10) : un solide choisi seul a sa section « Solide », à la place de « Modèle 3D » ; un relief importé garde la sienne.
+  if (only === "model3d" && solid) on.add("solid");
+  else if (only === "image" || only === "media" || only === "model3d") on.add(only);
   if (units >= ALIGN_MIN_UNITS) on.add("align");
   const filled = targets.length > 0 ? targets.some((t) => t.kind === "shape" && t.shape.fill != null) : background !== null;
   if (!filled) on.delete("fillStyle");
@@ -157,7 +164,7 @@ export function backgroundPicks(): readonly Pick[] {
     }),
   ];
 }
-const DRAW = new Set(["pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", ...MATHS_TOOL_IDS, "point", "arrow", "text", "table"]);
+const DRAW = new Set(["frame", "pen", "rect", "ellipse", "diamond", "line", "trace", "polygon", "solids", ...MATHS_TOOL_IDS, "point", "arrow", "text", "table"]);
 export function showsPanel(tool: ToolChoice, selection: number, annotating: boolean): boolean {
   if (annotating) return false;
   return DRAW.has(tool) || selection > 0;

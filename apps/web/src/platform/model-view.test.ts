@@ -33,6 +33,12 @@ describe("model-view (C15, DAX3)", () => {
     expect(snapshotSize(300, 600)).toEqual({ w: 512, h: 1024 });
     expect(snapshotSize(0, 0)).toEqual({ w: 1024, h: 768 });
   });
+  it("OH49 snapshotSize prend un long côté : 480 × 480 à 2 048 → 2 048 × 2 048 ; 640 × 480 sans long côté inchangé", () => {
+    expect(snapshotSize(480, 480, 2048)).toEqual({ w: 2048, h: 2048 });
+    expect(snapshotSize(300, 600, 2048)).toEqual({ w: 1024, h: 2048 });
+    expect(snapshotSize(640, 480)).toEqual({ w: 1024, h: 768 });
+    expect(snapshotSize(0, 0, 2048)).toEqual({ w: 2048, h: 1536 });
+  });
   it("drawSize : 640 × 480 à dpr 2 → 1280 × 960 ; 1600 × 400 à dpr 2 → 2048 × 512 ; dpr NaN → 1", () => {
     expect(drawSize(640, 480, 2)).toEqual({ w: 1280, h: 960 });
     expect(drawSize(1600, 400, 2)).toEqual({ w: 2048, h: 512 });
