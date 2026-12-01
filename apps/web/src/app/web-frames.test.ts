@@ -1218,3 +1218,21 @@ describe("calque des cadres : activités (OI82, T7)", () => {
     expect(ids.filter((id) => button(r, id, "Afficher") !== undefined)).toHaveLength(1);
   });
 });
+
+// OI82 (T16a) : la scène est un contexte d'empilement isolé (`.rb-stage { isolation: isolate }`) plus bas que les îlots
+// (`.rb-islands { z-index: 2 }`) : le z-index du cadre plein écran et du bouton de sortie ne pouvait pas dépasser les barres,
+// et un vrai toucher sur « Quitter le plein écran » tombait sur l'îlot du haut. La scène se marque donc tant qu'une
+// activité est en plein écran (`data-act-full`), et le style la monte au-dessus des barres.
+describe("calque des cadres : plein écran au-dessus des barres (OI82, T16a)", () => {
+  it("la scène porte data-act-full tant qu'une activité est en plein écran", () => {
+    const r = rig([act("a1")]);
+    const w = handshake(frameTitled(r, "Quiz · Les planètes"));
+    expect(r.stage.hasAttribute("data-act-full")).toBe(false);
+    post(FULL_ON, w);
+    expect(r.frames.fullscreen()).toBe("a1");
+    expect(r.stage.hasAttribute("data-act-full")).toBe(true);
+    quit(r)!.click();
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(r.stage.hasAttribute("data-act-full")).toBe(false);
+  });
+});
