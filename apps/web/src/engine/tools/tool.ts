@@ -130,6 +130,8 @@ export interface SelectionTool extends GestureTool {
   centerMode?(on: boolean): boolean;
   /** OH47 : le mode centre est ouvert. */
   centering?(): boolean;
+  /** OH49 (#5) : id du solide choisi seul quand l'appui en cours glisse son corps (ni poignée, ni copie) ; null sinon. */
+  pressedSolid?(): string | null;
   /** OH47 (#22) : touche du mode centre (flèches, Entrée, Échap) ; vrai si prise. */
   centerKey?(e: KeyLike): boolean;
   /** OH47 (#16) : bulle de l'angle total au-dessus du cadre, cachée 1,5 s après le dernier appel. */

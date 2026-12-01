@@ -7,7 +7,7 @@ import { fakeCore } from "../core/fake-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
-import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type ToolFactories } from "./engine";
+import { createEngine, ENGINE_FRAME_HISTORY, pageShortcut, scrollShortcut, WHEEL_ZOOM_SPEED, type EngineDeps, type SolidHooks, type ToolFactories } from "./engine";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "./item-style";
 import type { CloseReason } from "./input/gesture";
 import type { KeyLike } from "./input/keys";
@@ -33,6 +33,7 @@ import { defaultSolid, type SolidKind, type SolidSpec } from "./maths/solids";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
+import { moveHandlePoint } from "./tools/handles";
 import { createShapeTool } from "./tools/shape";
 import { worldPoints } from "./tools/line-points";
 import type { TableCellState } from "./table-geom";
@@ -5821,5 +5822,252 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
     frames.tick();
     engine.setTool("solids");
     expect(engine.key(key("Enter"))).toBe(false);
+  });
+});
+
+describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, #7)", () => {
+  const SPEC = { kind: "cube" } as unknown as SolidSpec;
+  const DEG = Math.PI / 180;
+  type Matrix6 = [number, number, number, number, number, number];
+  const model = (page: string, over: Partial<{ w: number; yaw: number; pitch: number }> = {}): Command => ({
+    type: "AddModel3d", page, asset: { id: "a".repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [],
+    w: over.w ?? 480, h: over.w ?? 480, yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: [1, 0, 0, 1, 50, 60] as Matrix6,
+  });
+  /** Un relief de la page ; `solid` : la session le dit solide (`of` non nul). `view` écrit la vue dans le document. */
+  function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number }> = {}) {
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
+    const orbits: Array<{ id: string; first: readonly InputSample[] }> = [];
+    const views: Array<{ id: string; v: ModelCamera }> = [];
+    let m = "";
+    const solids: SolidHooks = {
+      of: (id) => (solid && id === m ? SPEC : null),
+      pose: () => {},
+      view: (id, v) => {
+        views.push({ id, v });
+        doc.apply({ type: "SetModel3dView", id, yaw: v.yaw, pitch: v.pitch, snapshot: null });
+      },
+      orbit: (id, first) => {
+        orbits.push({ id, first: [...first] });
+      },
+    };
+    const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools, solids });
+    engine.resize(800, 600, 1);
+    frames.tick();
+    const page = engine.state().page;
+    m = doc.apply(model(page, over)).ids[0] ?? "";
+    engine.setTool("select");
+    const at = (wx: number, wy: number): InputSample => {
+      const [x, y] = worldToScreen(engine.camera(), wx, wy);
+      return { ...sample, x, y };
+    };
+    const mid = (): InputSample => {
+      const b = doc.bounds([m]);
+      return at(((b?.x0 ?? 0) + (b?.x1 ?? 0)) / 2, ((b?.y0 ?? 0) + (b?.y1 ?? 0)) / 2);
+    };
+    /** Un toucher au milieu du relief : il devient l'élément choisi. */
+    const pick = (): void => {
+      engine.sink.begin(9, "select", [mid()]);
+      engine.sink.close(9, "end");
+    };
+    const box = () => doc.bounds([m]);
+    const yawPitch = (): [number, number] => {
+      const e = doc.element(m);
+      return e !== null && e.kind === "model3d" ? [e.model3d.yaw, e.model3d.pitch] : [NaN, NaN];
+    };
+    return { doc, engine, page, m: () => m, orbits, views, at, mid, pick, box, yawPitch };
+  }
+  const right = (s: InputSample, dx: number): InputSample => ({ ...s, x: s.x + dx });
+
+  it("OH49 un toucher sur un solide le choisit sans ouvrir l'orbite (three non chargé)", () => {
+    const s = solo();
+    const v0 = s.doc.version();
+    s.pick();
+    expect(s.orbits).toHaveLength(0);
+    // Choisi seul : la flèche le tourne (preuve du choix sans lire l'état interne de la sélection).
+    s.engine.key(key("ArrowRight"));
+    expect(s.views).toHaveLength(1);
+    expect(s.doc.version()).toBeGreaterThan(v0);
+  });
+
+  it("OH49 appui + glisser sur un solide : rien sous le seuil, `orbit` au seuil avec les points, aucun déplacement ; rejeu à l'ouverture, une étape au relâché", () => {
+    const s = solo();
+    const c = s.mid();
+    const b0 = s.box();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 3)], []);
+    expect(s.orbits).toHaveLength(0);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    expect(s.orbits.map((o) => o.id)).toEqual([s.m()]);
+    expect(s.orbits[0]?.first[0]).toEqual(c);
+    expect(s.box()).toEqual(b0);
+    // La session ouvre l'orbite plus tard (three chargé) : les points reçus avant sont rejoués.
+    const seen: ModelCamera[] = [];
+    const commits: ModelCamera[] = [];
+    const start: ModelCamera = { yaw: 0.5, pitch: 0.3 };
+    s.engine.orbitModel(s.m(), { view: start, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) });
+    expect(seen.length).toBeGreaterThan(0);
+    const replayed = seen.at(-1)?.yaw;
+    expect(replayed).not.toBe(start.yaw);
+    s.engine.sink.extend(1, [right(c, 120)], []);
+    expect(seen.at(-1)?.yaw).not.toBe(replayed);
+    s.engine.sink.close(1, "end");
+    expect(commits).toHaveLength(1);
+    expect(s.box()).toEqual(b0);
+    expect(s.orbits).toHaveLength(1);
+  });
+
+  it("OH49 relâché avant l'ouverture de l'orbite : rien d'écrit, le solide reste choisi", () => {
+    const s = solo();
+    const c = s.mid();
+    const b0 = s.box();
+    const v0 = s.doc.version();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    s.engine.sink.close(1, "end");
+    expect(s.orbits).toHaveLength(1);
+    const commits: ModelCamera[] = [];
+    const seen: ModelCamera[] = [];
+    // L'orbite demandée n'a plus de raison d'être : le moteur ne l'ouvre pas (la session libère alors le modèle).
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) })).toBeNull();
+    expect(s.engine.gesturesToTools()).toBe(true);
+    expect(seen).toHaveLength(0);
+    expect(commits).toHaveLength(0);
+    expect(s.box()).toEqual(b0);
+    expect(s.doc.version()).toBe(v0);
+    // Un nouveau glisser redemande l'orbite, qui s'ouvre cette fois.
+    s.engine.sink.begin(2, "select", [c]);
+    s.engine.sink.extend(2, [right(c, 60)], []);
+    expect(s.orbits).toHaveLength(2);
+    expect(s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: (v) => seen.push(v), onCommit: (v) => commits.push(v) })).not.toBeNull();
+    s.engine.sink.close(2, "end");
+    expect(commits).toHaveLength(1);
+  });
+
+  it("OH49 après une rotation au doigt (orbite ouverte), un appui sur la poignée « Déplacer » ferme l'orbite et déplace", () => {
+    const s = solo();
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    const closed = vi.fn();
+    s.engine.orbitModel(s.m(), { view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {}, closed });
+    s.engine.sink.close(1, "end");
+    expect(s.engine.gesturesToTools()).toBe(false);
+    const b0 = s.box();
+    const [hx, hy] = moveHandlePoint(b0!, s.engine.camera().zoom);
+    const h = s.at(hx, hy);
+    s.engine.sink.begin(2, "select", [h]);
+    s.engine.sink.extend(2, [right(h, 60)], []);
+    s.engine.sink.close(2, "end");
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(s.engine.gesturesToTools()).toBe(true);
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 60 / s.engine.camera().zoom, 6);
+    expect(s.orbits).toHaveLength(1);
+  });
+
+  it("OH49 pincement : `solidAt` seulement dans la boîte du solide choisi seul ; aperçu sans écriture ; fin : une Transform (une étape), bornée ; annulé : rien", () => {
+    const s = solo();
+    const c = s.mid();
+    expect(s.engine.solidAt(c.x, c.y)).toBe(false);
+    s.pick();
+    expect(s.engine.solidAt(c.x, c.y)).toBe(true);
+    const out = s.at(-400, -400);
+    expect(s.engine.solidAt(out.x, out.y)).toBe(false);
+    const b0 = s.box();
+    const w0 = (b0?.x1 ?? 0) - (b0?.x0 ?? 0);
+    const v0 = s.doc.version();
+    s.engine.previewSolidScale(1.5);
+    s.engine.previewSolidScale(2);
+    expect(s.doc.version()).toBe(v0);
+    expect(s.engine.endSolidScale(true)).toBe(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(w0 * 2, 3);
+    s.engine.undo();
+    expect(s.box()).toEqual(b0);
+    s.engine.previewSolidScale(10);
+    s.engine.endSolidScale(true);
+    expect((s.box()?.x1 ?? 0) - (s.box()?.x0 ?? 0)).toBeCloseTo(1600, 3);
+    const v1 = s.doc.version();
+    s.engine.previewSolidScale(0.5);
+    expect(s.engine.endSolidScale(false)).toBe(false);
+    expect(s.doc.version()).toBe(v1);
+  });
+
+  it("OH49 relief importé (pas un solide) : le glisser le déplace, aucune orbite (GC2)", () => {
+    const s = solo(false);
+    const c = s.mid();
+    const b0 = s.box();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [right(c, 60)], []);
+    s.engine.sink.close(1, "end");
+    expect(s.orbits).toHaveLength(0);
+    expect(s.box()?.x0).toBeGreaterThan(b0?.x0 ?? 0);
+  });
+
+  it("OH49 → → : `yaw` +15° puis +30° en deux appels, une étape chacun ; ↑ : `pitch` −15°", () => {
+    const s = solo();
+    s.pick();
+    s.engine.key(key("ArrowRight"));
+    s.engine.key(key("ArrowRight"));
+    expect(s.views.map((w) => w.v.yaw)).toEqual([expect.closeTo(0.5 + 15 * DEG, 6), expect.closeTo(0.5 + 30 * DEG, 6)]);
+    expect(s.views.every((w) => w.id === s.m())).toBe(true);
+    s.engine.key(key("ArrowUp"));
+    expect(s.views.at(-1)?.v.pitch).toBeCloseTo(0.3 - 15 * DEG, 6);
+    expect(s.views.at(-1)?.v.yaw).toBeCloseTo(0.5 + 30 * DEG, 6);
+  });
+
+  it("OH49 ↓ ×7 depuis 20° : borné à 85° ; ← depuis −170° : 175°", () => {
+    const s = solo(true, { yaw: -170 * DEG, pitch: 20 * DEG });
+    s.pick();
+    for (let i = 0; i < 7; i++) s.engine.key(key("ArrowDown"));
+    expect(s.yawPitch()[1]).toBeCloseTo(85 * DEG, 6);
+    s.engine.key(key("ArrowLeft"));
+    expect(s.yawPitch()[0]).toBeCloseTo(175 * DEG, 6);
+  });
+
+  it("OH49 + : taille × 1,25 autour du centre (Transform, une étape) ; − : ÷ 1,25 ; au plafond : aucune étape", () => {
+    const s = solo();
+    s.pick();
+    const b0 = s.box();
+    const w0 = (b0?.x1 ?? 0) - (b0?.x0 ?? 0);
+    const cx0 = ((b0?.x0 ?? 0) + (b0?.x1 ?? 0)) / 2;
+    expect(s.engine.key(key("+"))).toBe(true);
+    const b1 = s.box();
+    expect((b1?.x1 ?? 0) - (b1?.x0 ?? 0)).toBeCloseTo(w0 * 1.25, 3);
+    expect(((b1?.x0 ?? 0) + (b1?.x1 ?? 0)) / 2).toBeCloseTo(cx0, 3);
+    s.engine.undo();
+    expect(s.box()).toEqual(b0);
+    expect(s.engine.key(key("-"))).toBe(true);
+    const b2 = s.box();
+    expect((b2?.x1 ?? 0) - (b2?.x0 ?? 0)).toBeCloseTo(w0 / 1.25, 3);
+    const big = solo(true, { w: 1600 });
+    big.pick();
+    const v = big.doc.version();
+    expect(big.engine.key(key("+"))).toBe(true);
+    expect(big.doc.version()).toBe(v);
+    expect(big.engine.state().tool).toBe("select");
+  });
+
+  it("OH49 0 : revenir de face, la Gomme n'est pas choisie ; Maj+→ : déplacé de 5", () => {
+    const s = solo();
+    s.pick();
+    const b0 = s.box();
+    expect(s.engine.key(key("0"))).toBe(true);
+    expect(s.views.at(-1)?.v).toEqual({ yaw: 0, pitch: 0 });
+    expect(s.engine.state().tool).toBe("select");
+    s.engine.key(key("ArrowRight", { shiftKey: true }));
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 5, 6);
+    expect(s.views).toHaveLength(1);
+  });
+
+  it("OH49 sans solide choisi seul : 0 choisit la Gomme, → déplace de 1, aucune vue écrite", () => {
+    const s = solo(false);
+    s.pick();
+    const b0 = s.box();
+    s.engine.key(key("ArrowRight"));
+    expect(s.box()?.x0).toBeCloseTo((b0?.x0 ?? 0) + 1, 6);
+    s.engine.key(key("0"));
+    expect(s.engine.state().tool).toBe("eraser");
+    expect(s.views).toHaveLength(0);
   });
 });

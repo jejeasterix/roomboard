@@ -45,7 +45,7 @@ import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
-import type { ModelCamera } from "./render/model-frames";
+import { clampCamera, PITCH_LIMIT, type ModelCamera } from "./render/model-frames";
 import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -366,6 +366,12 @@ export interface Engine {
   /** OG25 (déc. 23) : faux quand une retouche d'image (rognage, pipette) ou une orbite prend les gestes ; le routeur le
    *  lit avant de basculer en gomme automatique. */
   gesturesToTools(): boolean;
+  /** OH49 (#6) : (x, y) px d'écran dans la boîte du solide choisi seul (outil Sélection) ? */
+  solidAt(x: number, y: number): boolean;
+  /** OH49 (#6) : aperçu de la taille du solide choisi seul, facteur `k` depuis la pose (borné), sans écriture. */
+  previewSolidScale(k: number): void;
+  /** OH49 (#6) : fin du pincement ; `commit` : une `Transform` (une étape) ; vrai si la taille a changé. */
+  endSolidScale(commit: boolean): boolean;
   /** Montre une page (caméra par page, D17) ; false si elle est inconnue. Les gestes en cours sont abandonnés. */
   showPage(id: string): boolean;
   /** Ajoute une page après la page montrée et la montre (D16, CL4-9) ; false si le cœur refuse. */
@@ -545,6 +551,30 @@ export const WHEEL_ZOOM_SPEED = 0.002;
 export const ENGINE_FRAME_HISTORY = 3600;
 /** Mineur C15 (C1) : déplacement, en px d'écran, au-delà duquel un appui à côté de l'objet de l'orbite la ferme. */
 export const ORBIT_MISS_SLOP_PX = 8;
+/** OH49 (#6, #7) : matrice qui multiplie la boîte `b` par `k` autour de son centre, grand côté borné à
+ *  [SOLID_SIDE_MIN, SOLID_SIDE_MAX] ; null si rien ne change (au bord, facteur invalide). */
+function solidScaleMatrix(b: Bounds, k: number): Matrix | null {
+  const side = Math.max(b.x1 - b.x0, b.y1 - b.y0);
+  if (!(side > 0) || !(k > 0)) return null;
+  const to = Math.min(SOLID_SIDE_MAX, Math.max(SOLID_SIDE_MIN, side * k));
+  if (Math.abs(to - side) < 1e-6) return null;
+  const f = to / side;
+  const cx = (b.x0 + b.x1) / 2;
+  const cy = (b.y0 + b.y1) / 2;
+  return [f, 0, 0, f, cx * (1 - f), cy * (1 - f)];
+}
+
+/** OH49 (#5) : glisser sur un solide en attente de son orbite ; `open` rejoue ses points dans la séance ouverte. */
+interface PendingTurn {
+  readonly id: string;
+  open(session: ModelOrbitSession): void;
+}
+/** OH49 (#7) : pas de rotation au clavier d'un solide, en degrés. */
+export const SOLID_TURN_DEG = 15;
+/** OH49 (#6, #7) : facteur de + et −, et bornes du grand côté d'un solide (unités de page). */
+export const SOLID_SCALE_STEP = 1.25;
+export const SOLID_SIDE_MIN = 160;
+export const SOLID_SIDE_MAX = 1600;
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
   a.size === b.size && [...a].every((x) => b.has(x));
@@ -733,6 +763,10 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   let imageEdit: ImageEditSession | null = null;
   let orbit: ModelOrbitSession | null = null;
+  /** OH49 (#5) : glisser sur un solide qui attend l'ouverture de son orbite (null : aucun). */
+  let pendingTurn: PendingTurn | null = null;
+  /** OH49 (#5) : solide dont le glisser a été relâché avant l'ouverture de son orbite : elle ne s'ouvre pas. */
+  let abandonedTurn: string | null = null;
   const stateListeners = new Set<(s: EngineState) => void>();
   const drawnListeners = new Set<(now: number) => void>();
   const owner = new Map<number, GestureTool>();
@@ -821,6 +855,63 @@ export function createEngine(deps: EngineDeps): Engine {
     const changed = doc.version() !== version;
     if (changed) selectTool.showAngle?.();
     return changed;
+  }
+  /** OH49 (#5 à #7) : id du solide choisi seul (outil Sélection, un seul élément, `solids.of` non nul) ; null sinon. */
+  function soloSolid(): string | null {
+    if (tool !== "select" || deps.solids === undefined) return null;
+    const sel = selectTool.selection();
+    const id = sel.length === 1 ? sel[0] : undefined;
+    return id !== undefined && deps.solids.of(id) !== null ? id : null;
+  }
+  /** OH49 (#6, #7) : taille du solide `id` × `k` autour de son centre, grand côté borné à [160, 1 600] (au bord : rien,
+   *  aucune étape) ; une `Transform`, une étape. Vrai si la taille a changé. */
+  function scaleSolid(id: string, k: number): boolean {
+    const b = doc.bounds([id]);
+    const m = b === null ? null : solidScaleMatrix(b, k);
+    if (m === null) return false;
+    const version = doc.version();
+    run({ type: "Transform", ids: [id], matrix: m });
+    return doc.version() !== version;
+  }
+  /** OH49 (#6) : pincement du solide en cours (boîte à la pose, matrice de l'aperçu) ; null : aucun. */
+  let solidPinch: { readonly id: string; readonly box: Bounds; matrix: Matrix | null } | null = null;
+  /** OH49 (#6) : aperçu du pincement, peint comme le fantôme d'un glisser de la Sélection (l'original masqué). */
+  const pinchPreview: GestureTool = {
+    begin() {},
+    extend() {},
+    frame() {},
+    close() {},
+    live: () => {
+      const p = solidPinch;
+      if (p === null || p.matrix === null) return NO_LIVE;
+      return { strokes: [], erasers: [], hidden: new Set([p.id]), overlay: { ...EMPTY_OVERLAY, ghosts: [{ id: p.id, matrix: p.matrix }] } };
+    },
+    active: () => solidPinch !== null,
+  };
+  /** OH49 (#7) : touches du solide choisi seul, avant les flèches de déplacement et les lettres d'outil : ← → `yaw` ∓ 15°,
+   *  ↑ ↓ `pitch` ∓ 15° (borné), + − taille, 0 de face ; Maj+flèches passent au déplacement. Une étape par appui. */
+  function solidKey(e: KeyLike): boolean {
+    const id = soloSolid();
+    if (id === null || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented === true || inEditable(e.target)) return false;
+    const el = doc.element(id);
+    if (el === null || el.kind !== "model3d") return false;
+    const d = polygonSidesKey(e);
+    if (d !== null) {
+      scaleSolid(id, d > 0 ? SOLID_SCALE_STEP : 1 / SOLID_SCALE_STEP);
+      return true;
+    }
+    if (e.shiftKey) return false;
+    const now: ModelCamera = { yaw: el.model3d.yaw, pitch: el.model3d.pitch };
+    const turn = SOLID_TURN_DEG * (Math.PI / 180);
+    let next: ModelCamera | null = null;
+    if (e.key === "ArrowRight") next = clampCamera({ yaw: now.yaw + turn, pitch: now.pitch });
+    else if (e.key === "ArrowLeft") next = clampCamera({ yaw: now.yaw - turn, pitch: now.pitch });
+    else if (e.key === "ArrowUp") next = { yaw: now.yaw, pitch: Math.max(-PITCH_LIMIT, now.pitch - turn) };
+    else if (e.key === "ArrowDown") next = { yaw: now.yaw, pitch: Math.min(PITCH_LIMIT, now.pitch + turn) };
+    else if (e.key === "0") next = { yaw: 0, pitch: 0 };
+    if (next === null) return false;
+    if (next.yaw !== now.yaw || next.pitch !== now.pitch) deps.solids?.view(id, next);
+    return true;
   }
   /** OG23 : déplace la sélection de (dx, dy) unités de scène, quel que soit le zoom ; une `Transform`, une étape. */
   function nudge(dx: number, dy: number): boolean {
@@ -1585,7 +1676,8 @@ export function createEngine(deps: EngineDeps): Engine {
     // OH71 : la poignée d'origine et le curseur du Point ne se peignent qu'avec l'outil Point.
     // OH48 (R4) : le curseur et l'aperçu de l'outil Maths ne se peignent qu'avec une de ses sortes.
     const shown = toolList.filter((t) => (t !== pointTool || tool === "point") && (t !== mathsTool || isMathsTool(tool)));
-    return lineEditor === null ? shown : [...shown.filter((t) => t !== selectTool), lineEditor];
+    const all = solidPinch === null ? shown : [...shown, pinchPreview];
+    return lineEditor === null ? all : [...all.filter((t) => t !== selectTool), lineEditor];
   }
 
   /** Calque peint à partir des parts des outils (`liveTools`) ; OG41 : aussi lu par `selectionKeepOut`. */
@@ -1718,6 +1810,66 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   };
 
+  /**
+   * OH49 (#5, patron `missedOrbit`) : appui de la Sélection sur un solide. L'outil reçoit l'appui (le solide devient le
+   * choisi) ; rien n'est décidé sous le seuil. Au-delà, si l'appui glisse le corps du solide choisi seul
+   * (`pressedSolid`), le glisser de l'outil est annulé (rien d'écrit) et la session ouvre l'orbite (`solids.orbit`, three
+   * chargé à ce moment seulement) ; à son ouverture (`orbitModel`), les points retenus sont rejoués. Relâché avant :
+   * rien d'écrit. Poignée, copie, plusieurs éléments : l'outil reçoit tous les points (inchangé).
+   */
+  const solidTurn = (g: SelectionTool, pointerId: number, first: readonly InputSample[], id: string): GestureTool => {
+    const held: InputSample[] = [];
+    const origin = first[0];
+    let phase: "press" | "tool" | "wait" | "orbit" | "gone" = "press";
+    const far = (s: InputSample): boolean => origin !== undefined && Math.hypot(s.x - origin.x, s.y - origin.y) > ORBIT_MISS_SLOP_PX;
+    const wait: PendingTurn = {
+      id,
+      open(session) {
+        if (phase !== "wait") return;
+        phase = "orbit";
+        session.gesture.begin(pointerId, first);
+        if (held.length > 0) session.gesture.extend(pointerId, held, []);
+        loop.start();
+      },
+    };
+    return {
+      begin(pid, samples) {
+        g.begin(pid, samples);
+        if (g.pressedSolid?.() !== id) phase = "tool";
+      },
+      extend(pid, samples, predicted) {
+        if (phase === "tool") return g.extend(pid, samples, predicted);
+        if (phase === "orbit") return orbit?.gesture.extend(pid, samples, predicted);
+        if (phase !== "press" && phase !== "wait") return;
+        held.push(...samples);
+        if (phase !== "press" || !samples.some(far)) return;
+        if (g.pressedSolid?.() !== id) {
+          phase = "tool";
+          g.extend(pid, held, predicted);
+          return;
+        }
+        phase = "wait";
+        g.close(pid, "cancel");
+        pendingTurn = wait;
+        deps.solids?.orbit(id, [...first, ...held]);
+      },
+      frame() {
+        if (phase === "tool" || phase === "press") g.frame();
+      },
+      close(pid, how) {
+        if (pendingTurn === wait) {
+          pendingTurn = null;
+          abandonedTurn = id;
+        }
+        if (phase === "tool" || phase === "press") return g.close(pid, how);
+        if (phase === "orbit") orbit?.gesture.close(pid, how);
+        phase = "gone";
+      },
+      live: () => (phase === "orbit" ? (orbit?.gesture.live() ?? NO_LIVE) : g.live()),
+      active: () => (phase === "orbit" ? orbit?.gesture.active() === true : phase === "tool" || phase === "press" ? g.active() : false),
+    };
+  };
+
   /** T18 (déc. 38) : lien dont le badge est sous le point (px CSS), élément du dessus d'abord ; null : aucun. */
   const badgeLinkAt = (s: InputSample | undefined, pointerType?: string): string | null => {
     if (s === undefined) return null;
@@ -1816,6 +1968,7 @@ export function createEngine(deps: EngineDeps): Engine {
       fading.nextStroke(now);
       if (fading.active(now)) loop.start();
       lastDeleted = null;
+      abandonedTurn = null;
       // OG23 (T8) : pipette armée, un toucher unique lit la couleur et ne va à aucun outil (ni sélection, ni orbite).
       if (pickDone !== null) {
         const s = samples[0];
@@ -1838,6 +1991,19 @@ export function createEngine(deps: EngineDeps): Engine {
       if (orbit !== null && !orbit.gesture.active() && !touches(orbit.id, samples[0])) {
         owner.set(pointerId, missedOrbit(tools[t], pointerId, samples));
         return;
+      }
+      // OH49 (#5) : appui de la Sélection sur un solide, hors orbite, rognage et « Modifier les points » (`solidTurn`).
+      if (t === "select" && orbit === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && deps.solids !== undefined) {
+        const head = samples[0];
+        const [hx, hy] = head === undefined ? [NaN, NaN] : screenToWorld(camera, head.x, head.y);
+        const hit = head === undefined ? null : doc.hitTest(pageId, hx, hy, SELECT_TOL_PX / camera.zoom);
+        if (hit !== null && deps.solids.of(hit) !== null) {
+          const h = solidTurn(selectTool, pointerId, samples, hit);
+          owner.set(pointerId, h);
+          emitIfSelectionChanged(() => h.begin(pointerId, samples), h);
+          loop.start();
+          return;
+        }
       }
       // OG12 T11 : « Modifier les points » reçoit les gestes de l'outil Sélection, après le rognage et l'orbite.
       const g =
@@ -2229,6 +2395,9 @@ export function createEngine(deps: EngineDeps): Engine {
           return true;
         }
       }
+      // OH49 (#7) : solide choisi seul, hors rognage, pipette, texte et « Modifier les points » : flèches, + −, 0 avant le
+      // déplacement (`nudgeKey`), le zoom et les lettres d'outil (`"0": "eraser"`).
+      if (lineEditor === null && textTool.editing() === null && (imageEdit === null || imageEdit.mode() === "idle") && solidKey(e)) return true;
       const order = orderKey(e);
       if (order !== null) {
         // Lot 2 : Ctrl+↑ ↓ un rang, Ctrl+Maj+↑ ↓ extrémités ; pris seulement avec une sélection (sinon la touche passe).
@@ -2382,6 +2551,33 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     panHeld: () => spaceHeld,
     gesturesToTools: () => !(imageEdit !== null && imageEdit.mode() !== "idle") && orbit === null,
+    solidAt(x, y) {
+      const id = soloSolid();
+      const b = id === null ? null : doc.bounds([id]);
+      if (b === null) return false;
+      const [wx, wy] = screenToWorld(camera, x, y);
+      return wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1;
+    },
+    previewSolidScale(k) {
+      if (solidPinch === null) {
+        const id = soloSolid();
+        const box = id === null ? null : doc.bounds([id]);
+        if (id === null || box === null) return;
+        solidPinch = { id, box, matrix: null };
+      }
+      solidPinch.matrix = solidScaleMatrix(solidPinch.box, k);
+      requestScene();
+    },
+    endSolidScale(commit) {
+      const p = solidPinch;
+      if (p === null) return false;
+      solidPinch = null;
+      requestScene();
+      if (!commit || p.matrix === null || !doc.elementIds(pageId).includes(p.id)) return false;
+      const version = doc.version();
+      run({ type: "Transform", ids: [p.id], matrix: p.matrix });
+      return doc.version() !== version;
+    },
     showPage(id) {
       if (id === pageId) return true;
       if (!doc.pageIds().includes(id)) return false;
@@ -2517,6 +2713,11 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     orbitModel(id, opts) {
       if (!doc.elementIds(pageId).includes(id)) return null;
+      // OH49 (#5) : glisser relâché avant l'ouverture : l'orbite n'a plus de raison d'être (la session libère le modèle).
+      if (abandonedTurn === id && pendingTurn === null) {
+        abandonedTurn = null;
+        return null;
+      }
       imageEdit?.close();
       orbit?.close();
       const session = createModelOrbit({
@@ -2534,6 +2735,12 @@ export function createEngine(deps: EngineDeps): Engine {
         },
       });
       orbit = session;
+      // OH49 (#5) : un glisser sur ce solide attendait l'orbite : ses points sont rejoués.
+      const turn = pendingTurn;
+      if (turn !== null && turn.id === id) {
+        pendingTurn = null;
+        turn.open(session);
+      }
       return session;
     },
     report(message) {
