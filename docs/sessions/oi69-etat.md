@@ -3,8 +3,8 @@
 Statut : en cours
 Gabarit : chantier
 Objectif : Poser dans le tableau une page web, un code d'intégration collé et un bloc de code HTML, CSS et JavaScript, cloisonnés, jouables au doigt, enregistrés et exportés sans trou.
-Avancement : —
-Étage : 1 — depuis 2026-11-30 22:20
+Avancement : 12/14 tâches terminées
+Étage : 3 (fin de lot) — depuis 2026-12-01 01:20
 Questions à Jérôme : —
 Worktree : /home/adminjd/.cache/tmp/oi69-clone   Branche : feat/oi69-integration-html   Base : origin/main @ 7c451a46
 Branche principale locale au lancement : 7c451a46
@@ -16,10 +16,26 @@ Complète (origin/main 7c451a46, verifier.sh sans e2e) : OK — web 7481 · cli 
 Wasm avant : principal 1 537 725 o (marge 35 139 o, plancher de ce lot 34 115 o) · formats 2 969 805 o
 
 ## Compteurs
-contre-relecture cadrage 0/2 · relecture plan 0/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
+contre-relecture cadrage 1/2 · relecture plan 1/3 · vagues sans progrès 0/2 · correctifs de fin 0/2
 
 ## Tâches
-(à l'étage 2)
+Table complète : docs/plans/oi69-PLAN.md. Exécution dans le clone partagé (worktree propre pour une tâche parallèle).
+| id | attend | état | preuve rejouée |
+|----|--------|------|----------------|
+| T1 | — | terminée | vitest 9 fichiers, 536 tests |
+| T2 | — | terminée | coque-csp OK ; controle-hors-ligne OK |
+| T3 | T2 | terminée + revue (WebRTC, javascript: masqué) | cargo bloc 6 ; OI69 bloc-hote : OK |
+| T4 | T1 | terminée | vitest ciblé 100 ; suite web 1 rouge corrigé |
+| T5 | T4 | terminée | web-frames 24 |
+| T6 | T2,T3,T5 | terminée | S1 : OK, S2 : OK (après correctifs) |
+| T7 | T3,T5 | terminée + revue (départ, liens en pause, délai) | vitest 1726 (web, app, éditeur) |
+| T8 | T4,T7 | terminée | CodeBlockEditor 14 |
+| T9 | T6,T8 | terminée (+ correctifs pose active, Aide) | S1-S3 OK ; S4 OK seul, rejeu en cours |
+| T10 | T1 | terminée | CLI : OK (ROOMBOARD_OFFICE) ; vitest 24 |
+| T11 | T9,T10 | Aide faite (b38458be), S5 et captures à faire | vitest 479 |
+| T12 | P4a | terminée | P4a : OK (rejoué) |
+| T13 | P4b | terminée | P4b à rejouer après retouche |
+| T14 | P4c | non faite → reste [moyen] | — |
 
 ## Hors périmètre
 - Navigateur complet, connexion à un compte, extensions, barres (OI60, OI61), cadres (OI68), maths (OH48).
@@ -28,4 +44,11 @@ contre-relecture cadrage 0/2 · relecture plan 0/3 · vagues sans progrès 0/2 �
 ouvertes : — · passées : porte humaine levée par le brief (ouvrier CLI, aucune question à Jérôme)
 
 ## Pièges trouvés
-- 
+- P1 : un srcdoc hérite de la CSP du parent (script-src 'self') : page hôte à part (rbbloc / bloc-hote.html).
+- P2 : aucun nouveau type d'élément dans le cœur : PNG ordinaire + bloc iTXt (patron formule OH46).
+- Chantiers sur les mêmes fichiers : PR 149 (OI61, barres) et PR 133 (OH46, formule).
+- Relecture plan : meta refresh d'un bloc en pause (bloquant, corrigé au plan) ; url non https au décodage (T1).
+
+## Relecture finale (01:10)
+Aucun bloquant. Corrigés : I1 page reçue en deux temps, I2 éditeur en deux temps, I3 aperçu arrêté à la navigation, m3 classe. Écartés : m1 `frame-src 'self'` (nécessaire au banc qui sert la page hôte à la même origine ; limite écrite), m2 alpha de scène (mesuré par oh29-fluidite à l'e2e).
+Suite web complète 01:10 : 349 fichiers, 7711 tests verts (référence 7481).
