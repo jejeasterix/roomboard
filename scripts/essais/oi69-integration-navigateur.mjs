@@ -834,7 +834,8 @@ async function s4(browser, base) {
     await wait(800);
     check(requests.filter((u) => /venue-dailleurs/.test(u)).length === before && (await page.locator("#stage .rb-web-host iframe").count()) === 0, "S4 : page web à marque fausse : carte, aucune requête vers son adresse");
     if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, "S4 page");
-    await bandPress(page, mode, "Afficher la page");
+    await bandPress(page, mode, "Afficher la page reçue");
+    await bandPress(page, mode, "Oui, afficher la page");
     await until(async () => requests.some((u) => /venue-dailleurs/.test(u)), 10000, "S4 : requête après « Afficher la page »");
     check(true, "S4 : « Afficher la page » touché : la requête part alors seulement");
 
@@ -863,9 +864,12 @@ async function s4(browser, base) {
     // --- Témoins : le même code, dans un contexte non cloisonné, réussit.
     const ctl = await ctx.newPage();
     await ctl.goto("https://control.test/");
-    const cf = ctl.frames().find((f) => f !== ctl.mainFrame());
+    await ctl.waitForLoadState("load");
     const bancBefore = hits["banc.test"] ?? 0;
-    const cr = await cf.evaluate(`(${ATT})({ ctl: true })`);
+    const cr = await until(async () => {
+      const cf = ctl.frames().find((f) => f !== ctl.mainFrame());
+      return cf ? cf.evaluate(`(${ATT})({ ctl: true })`).catch(() => null) : null; // le cadre du témoin se charge : on réessaie tant qu'il navigue
+    }, 10000, "S4 témoin : cadre non cloisonné prêt");
     await wait(800);
     const cby = Object.fromEntries(cr.map((r) => [r.tente, r.resultat]));
     for (const t of ["parent", "top", "localStorage", "fetch", "coque", "popup", "RTCPeerConnection"]) check(cby[t] === "reussi", `S4 témoin (cadre non cloisonné) : ${t} → ${cby[t]}`);
