@@ -110,7 +110,8 @@ describe("OH47 barre de l'élément : angles, centre de rotation", () => {
 });
 
 describe("OI69 barre d'un élément web", () => {
-  const v = (selectionWeb: ToolbarView["selectionWeb"], selectionImage: string | null = "w"): ToolbarView =>
+  // État réel du moteur : une image web sélectionnée a `selectionWeb` rempli et `selectionImage` nul (engine.ts, OI69).
+  const v = (selectionWeb: ToolbarView["selectionWeb"], selectionImage: string | null = selectionWeb === null ? "w" : null): ToolbarView =>
     ({ tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["w"], selectionImage, selectionWeb }) as ToolbarView;
   it("image web : pas d'Image, Ouvrir dans le navigateur (page), Modifier (bloc)", () => {
     const page = shown(v({ id: "w", type: "page", trusted: true }));
