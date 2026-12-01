@@ -893,13 +893,18 @@ async function s4(browser, base) {
     await ctl.goto("https://control.test/");
     await ctl.waitForLoadState("load");
     const bancBefore = hits["banc.test"] ?? 0;
+    // Bonne condition, vérifiée dans le même `evaluate` que les tentatives (rien ne s'intercale) : le document du témoin
+    // est celui de son `srcdoc`, chargé, à l'origine de sa page. Avant (document initial du cadre, chargement en cours,
+    // autre origine), on ne tente rien et on relit : une tentative partie de là ne prouverait rien.
+    const WITNESS_READY = 'location.href === "about:srcdoc" && document.readyState === "complete" && self.origin === "https://control.test" && document.body !== null && document.body.textContent === "c"';
     const cr = await until(async () => {
-      const cf = ctl.frames().find((f) => f !== ctl.mainFrame());
-      return cf ? cf.evaluate(`(${ATT})({ ctl: true })`).catch(() => null) : null; // le cadre du témoin se charge : on réessaie tant qu'il navigue
-    }, 10000, "S4 témoin : cadre non cloisonné prêt");
+      const cf = ctl.frames().find((f) => f !== ctl.mainFrame() && f.url() === "about:srcdoc");
+      return cf ? cf.evaluate(`(${WITNESS_READY}) ? (${ATT})({ ctl: true }) : null`).catch(() => null) : null;
+    }, 10000, "S4 témoin : cadre non cloisonné chargé (about:srcdoc, origine https://control.test)");
     await wait(800);
     const cby = Object.fromEntries(cr.map((r) => [r.tente, r.resultat]));
-    for (const t of ["parent", "top", "localStorage", "fetch", "coque", "popup", "RTCPeerConnection"]) check(cby[t] === "reussi", `S4 témoin (cadre non cloisonné) : ${t} → ${cby[t]}`);
+    const cdetail = Object.fromEntries(cr.map((r) => [r.tente, r.detail]));
+    for (const t of ["parent", "top", "localStorage", "fetch", "coque", "popup", "RTCPeerConnection"]) check(cby[t] === "reussi", `S4 témoin (cadre non cloisonné) : ${t} → ${cby[t]}${cby[t] === "reussi" ? "" : ` (${cdetail[t]})`}`);
     check((hits["banc.test"] ?? 0) > bancBefore, `S4 témoin : sans la défense, des requêtes atteignent le banc (${(hits["banc.test"] ?? 0) - bancBefore})`);
     await ctl.close();
 
