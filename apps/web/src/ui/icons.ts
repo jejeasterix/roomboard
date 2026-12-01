@@ -229,6 +229,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "arrow-left-to-line": [["path", { d: "M3 19V5" }], ["path", { d: "m13 6-6 6 6 6" }], ["path", { d: "M7 12h14" }]],
   "move-horizontal": [["path", { d: "m18 8 4 4-4 4" }], ["path", { d: "M2 12h20" }], ["path", { d: "m6 8-4 4 4 4" }]],
   "rotate-3d": [["path", { d: "m15.194 13.707 3.814 1.86-1.86 3.814" }], ["path", { d: "M16.47214 7.52786 A 5 10 0 1 0 13 21.79796" }], ["path", { d: "M21.79796 11 A 10 5 0 1 0 19 15.57071" }]],
+  // OI77 : Lucide scan-text (ISC), trait 1,5 comme les autres.
+  "scan-text": [["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }], ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }], ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }], ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }], ["path", { d: "M7 8h8" }], ["path", { d: "M7 12h10" }], ["path", { d: "M7 16h6" }]],
   "scan": [["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }], ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }], ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }], ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }]],
   "sun": [["circle", { cx: "12", cy: "12", r: "4" }], ["path", { d: "M12 2v2" }], ["path", { d: "M12 20v2" }], ["path", { d: "m4.93 4.93 1.41 1.41" }], ["path", { d: "m17.66 17.66 1.41 1.41" }], ["path", { d: "M2 12h2" }], ["path", { d: "M20 12h2" }], ["path", { d: "m6.34 17.66-1.41 1.41" }], ["path", { d: "m19.07 4.93-1.41 1.41" }]],
   "contrast": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 18a6 6 0 0 0 0-12v12z" }]],
@@ -319,6 +321,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "edit-original": "square-arrow-up-right-exit",
   "export-pdf": "pdf",
   "export-pdf-pages": "pdf",
+  "recognize-text": "scan-text", // OI77
   "export-iwb": "export",
   "export-ubz": "export",
   "fit-page": "fit",

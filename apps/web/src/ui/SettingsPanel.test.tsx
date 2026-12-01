@@ -196,10 +196,10 @@ describe("SettingsPanel : gomme automatique à la paume (OG25, déc. 26)", () =>
 describe("SettingsPanel : design des îlots (OG39)", () => {
   const both = () => setup({ device: createDeviceSettings(null), palmEraser: createDeviceSettings(null) });
 
-  it("OG39 sections : « Stylet et doigt », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
+  it("OG39 sections : « Stylet et doigt », « Lecture du texte », « Affichage de l'encre », « Annotation », chacune titrée avec une icône Lucide connue", () => {
     const { r } = both();
     const heads = [...r.container.querySelectorAll<HTMLElement>("#reglages .rb-set-h")];
-    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Affichage de l'encre", "Annotation", "Barres"]);
+    expect(heads.map((h) => h.textContent)).toEqual(["Stylet et doigt", "Lecture du texte", "Affichage de l'encre", "Annotation", "Barres"]);
     for (const h of heads) {
       const icon = h.querySelector("svg.rb-icon")?.getAttribute("data-icon") ?? "";
       expect(Object.hasOwn(ICONS, icon), icon).toBe(true);
@@ -274,5 +274,25 @@ describe("settings.css (OG39)", () => {
     expect(css).toMatch(/\.rb-set-row \{[^}]*min-block-size: 44px/);
     const colors = css.replace(/\/\*.*?\*\//g, "").match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
     expect(colors).toEqual([]);
+  });
+});
+
+describe("SettingsPanel : langue du texte (OI77, D10)", () => {
+  it("sans réglage d'appareil : aucune liste", () => {
+    const { r } = setup();
+    expect(r.container.querySelector('select[data-reglage="langue-texte"]')).toBeNull();
+  });
+  it("liste « Langue du texte » (Français, Anglais), 48 px ; le choix est gardé", () => {
+    const palmEraser = createDeviceSettings(null);
+    const { r } = setup({ palmEraser });
+    const sel = r.container.querySelector<HTMLSelectElement>('select[data-reglage="langue-texte"]')!;
+    expect(r.container.textContent).toContain("Langue du texte");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Français", "Anglais"]);
+    expect(sel.value).toBe("fra");
+    sel.value = "eng";
+    fireEvent.change(sel);
+    expect(palmEraser.textLanguage()).toBe("eng");
+    const css = readFileSync(join(__dirname, "settings.css"), "utf8");
+    expect(css).toMatch(/\.rb-set-select select\s*\{[^}]*block-size:\s*48px/);
   });
 });

@@ -24,11 +24,12 @@ function deepFreeze<T>(value: T): T {
  * livré : ajouter une case ici, sans toucher aux précédentes. Case 0 : boutons livrés avant la marque, rendus aux
  * profils écrits sans elle (0.1.0 et 0.1.1).
  */
-// OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue).
-// OI68 : case 2, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
+// OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue) ; OI77 : case 2, « Reconnaître le texte » au menu ☰ (groupe export).
+// OI68 : case 3, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
 export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([
   Object.freeze(["class-tools"]),
   Object.freeze(["bars-reset"]),
+  Object.freeze(["recognize-text"]),
   Object.freeze(["export-pdf-pages"]),
 ]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
@@ -82,6 +83,8 @@ const menuBar = () => ({
         action("export-iwb", "Enregistrer une copie au format .iwb…"),
         action("export-ubz", "Enregistrer une copie au format .ubz…"),
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },
+        // OI77 (D11) : lit l'image sélectionnée, sinon la page ; après les copies pour ne pas décaler les lignes du menu.
+        action("recognize-text", "Reconnaître le texte"),
       ],
     },
     { id: "vue", items: [sep("sep-6"), action("help", "Aide"), action("page-clear", "Effacer la page"), action("grid", "Grille"), action("settings", "Réglages"), action("bars-reset", "Remettre les barres à leur place"), { id: "menu-profiles", kind: "action", action: "profiles", label: "Profil" }] },

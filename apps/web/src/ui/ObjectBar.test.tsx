@@ -244,7 +244,7 @@ describe("ObjectBar (OG41, D18-D27)", () => {
     const t = setup();
     fireEvent.click(t.bar().querySelector("[data-object-more]")!);
     const rows = [...t.bar().querySelectorAll<HTMLButtonElement>("[data-object-menu] button[role=menuitem]")];
-    expect(rows.map((r) => r.querySelector("span:not([data-shortcut])")?.textContent?.trim())).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection"]);
+    expect(rows.map((r) => r.querySelector("span:not([data-shortcut])")?.textContent?.trim())).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte"]);
     expect(rows.every((r) => r.querySelector("svg.rb-icon") !== null)).toBe(true);
     fireEvent.click(rows[0]!);
     expect(t.host.runAction).toHaveBeenCalledWith("layer-front");

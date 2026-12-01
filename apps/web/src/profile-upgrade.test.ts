@@ -134,9 +134,9 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
 
-  it("OI68 : copie de defaut enregistrée avant « Exporter en PDF (pages entières) » (catalogue 2) : relue avec le bouton, après Exporter en PDF", () => {
+  it("OI68 : copie de defaut enregistrée avant « Exporter en PDF (pages entières) » (catalogue 3) : relue avec le bouton, après Exporter en PDF", () => {
     const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
-    json.catalog = 2;
+    json.catalog = 3;
     for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "export-pdf-pages");
     const p = stored([{ ...json, label: "Ma copie" }]).store.get("defaut")!;
     expect(CATALOG_ADDITIONS.flat()).toContain("export-pdf-pages");
@@ -152,3 +152,43 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(hasAction(p, "bars-reset")).toBe(true);
   });
 });
+
+describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", () => {
+  const sansReconnaitre = (json: Readonly<Record<string, unknown>>, extra: Record<string, unknown> = {}): Record<string, unknown> => {
+    const copy = JSON.parse(JSON.stringify(json)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    for (const b of copy.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "recognize-text");
+    return { ...copy, catalog: 2, ...extra };
+  };
+  const menu = (p: Profile): string[] => ids(p, "menu", "export");
+  it("le catalogue le compte, les profils livrés l'ont dans le menu, après les copies .iwb et .ubz", () => {
+    expect(CATALOG_ADDITIONS.flat()).toContain("recognize-text");
+    for (const id of ["defaut", "annotation"]) expect(menu(BUILTIN_PROFILES.find((b) => b.id === id)!)).toContain("recognize-text");
+    expect(menu(BUILTIN_PROFILES[0]!).slice(-3)).toEqual(["export-ubz", "edit-original", "recognize-text"]);
+  });
+  it("copie de defaut enregistrée au catalogue 2 (entre OI61 et OI77) : relue avec le bouton, à sa place", () => {
+    const p = stored([sansReconnaitre(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]).store.get("defaut")!;
+    expect(menu(p)).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "edit-original", "recognize-text"]);
+    expect(p.catalog).toBe(PROFILE_CATALOG);
+  });
+  it("catalogue 2, « Remettre les barres » retiré par l'utilisateur : il ne revient pas, « Reconnaître le texte » arrive", () => {
+    const json = sansReconnaitre(DEFAULT_PROFILE_JSON, { label: "Ma copie" }) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "bars-reset");
+    const p = stored([json]).store.get("defaut")!;
+    expect(hasAction(p, "bars-reset")).toBe(false);
+    expect(hasAction(p, "recognize-text")).toBe(true);
+  });
+  it("fige la résolution du catalogue : une entrée par chantier, dans l'ordre", () => {
+    expect(CATALOG_ADDITIONS).toEqual([["class-tools"], ["bars-reset"], ["recognize-text"], ["export-pdf-pages"]]);
+    expect(PROFILE_CATALOG).toBe(4);
+  });
+  it("copie du profil annotation : le reçoit aussi", () => {
+    expect(hasAction(stored([sansReconnaitre(ANNOTATION_PROFILE_JSON)]).store.get("annotation")!, "recognize-text")).toBe(true);
+  });
+  it("retiré par l'utilisateur après la marque : ne revient pas", () => {
+    expect(hasAction(stored([sansReconnaitre(DEFAULT_PROFILE_JSON, { catalog: PROFILE_CATALOG })]).store.get("defaut")!, "recognize-text")).toBe(false);
+  });
+  it("profil tiré de simple : rien d'ajouté (simple n'a pas ce bouton)", () => {
+    expect(hasAction(stored([sansReconnaitre(SIMPLE_PROFILE_JSON, { id: "cm2", label: "CM2", basedOn: "simple" })]).store.get("cm2")!, "recognize-text")).toBe(false);
+  });
+});
+

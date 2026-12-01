@@ -327,6 +327,15 @@ export function calculatorKey(e: KeyLike): boolean {
   return e.key.toLowerCase() === CALCULATOR_KEY;
 }
 
+export type TextShortcut = "recognize-text";
+/** OI77 (D11) : Alt+Maj+L lit le texte de l'image sélectionnée, sinon de la page. Lettre lue par `code` (Option+L donne un
+ *  signe sous macOS) ; jamais avec Ctrl ni Cmd (AltGr), jamais en composition ni dans un champ de saisie. Alt+L (Loupe)
+ *  reste à `coverKey`, qui refuse Maj. */
+export function textKey(e: KeyLike): TextShortcut | null {
+  if (e.isComposing || e.ctrlKey || e.metaKey || !e.altKey || !e.shiftKey || inEditable(e.target)) return null;
+  return e.code === "KeyL" ? "recognize-text" : null;
+}
+
 export type CoverShortcut = "curtain" | "spotlight" | "magnifier";
 /** OH13 (#20, #21) : Alt+R rideau, Alt+P projecteur, Alt+L loupe, lettres lues par `code` (Option+lettre donne un signe
  *  sous macOS), sans Ctrl, Cmd ni Maj ; Ctrl+Maj+R (⌘+Maj+R) en plus, dans l'application seulement (`app`) : dans le

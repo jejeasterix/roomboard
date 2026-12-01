@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatKey } from "../app/text-editor";
 import { isSymbolsKey } from "./math-symbols";
-import { calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
+import { textKey, calculatorKey, coverKey, instrumentKey, appShortcut, arrangeKey, cellKey, gridKey, rotateKey, editAction, enterAction, isCtrlKey, isPanKey, keyAction, lineEditKey, linkedKey, navKey, nudgeKey, objectKey, orderKey, pageKey, tableKey, toolKey, objectMenuKey, type KeyLike } from "../engine/input/keys";
 import { fileCommandOf } from "../platform/controller";
-import { BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
+import { BAR_GESTURES, CHANCE_GESTURES, COVER_GESTURES, FRAME_GESTURES, INSTRUMENT_GESTURES, MATHS_GESTURES, SHORTCUTS, TIME_GESTURES, ariaShortcut, buttonShortcut, isHelpKey, macKeys, shortcutText, toolShortcut } from "./shortcuts";
 
 /** Valeur attendue de chaque raccourci, par reconnaisseur : une ligne ajoutée à SHORTCUTS sans ligne ici fait échouer le test. */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
@@ -30,7 +30,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"], "tool-times-table": ["tool", "times-table"],
   superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
-  curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"],
+  curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"], "recognize-text": ["textKey", "recognize-text"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
@@ -70,6 +70,7 @@ describe("shortcuts", () => {
       else if (by === "shiftDrag") expect(s.keys, s.id).toBe(value);
       else if (by === "nudge") { const n = nudgeKey(e); expect(`${n?.dx},${n?.dy}`, s.id).toBe(value); }
       else if (by === "app") expect(appShortcut(e), s.id).toBe(value);
+      else if (by === "textKey") expect(textKey(e), s.id).toBe(value);
       else if (by === "page") expect(pageKey(e), s.id).toBe(value);
       // Ctrl+Maj+' : la touche donne « " » en QWERTY (lue par `key`).
       else if (by === "grid") expect(gridKey(s.id === "grid" ? { ...e, key: '"' } : e), s.id).toBe(value);
@@ -340,6 +341,35 @@ describe("OI68 : gestes des cadres (T7)", () => {
     expect(orderKey({ ...press("Ctrl+↓"), key: "ArrowDown" })).toBe("down");
   });
 });
+
+describe("OI77 : Alt+Maj+L, Reconnaître le texte (textKey)", () => {
+  const k = (o: Partial<KeyLike> = {}): KeyLike => ({ key: "L", code: "KeyL", ctrlKey: false, metaKey: false, shiftKey: true, altKey: true, isComposing: false, target: null, ...o });
+  it("lu par `code` (Option+L donne un signe sous macOS), Alt et Maj seuls", () => {
+    expect(textKey(k())).toBe("recognize-text");
+    expect(textKey(k({ key: "¬" }))).toBe("recognize-text");
+  });
+  it("jamais sans Alt ou sans Maj, ni avec Ctrl ou Cmd (AltGr), ni en composition ; la Loupe (Alt+L) reste à elle", () => {
+    expect(textKey(k({ altKey: false }))).toBeNull();
+    expect(textKey(k({ shiftKey: false }))).toBeNull();
+    expect(textKey(k({ ctrlKey: true }))).toBeNull();
+    expect(textKey(k({ metaKey: true }))).toBeNull();
+    expect(textKey(k({ isComposing: true }))).toBeNull();
+    expect(coverKey(k(), false)).toBeNull();
+    expect(coverKey(k({ shiftKey: false }), false)).toBe("magnifier");
+  });
+  it("inactif dans un champ de saisie", () => {
+    expect(textKey(k({ target: { tagName: "INPUT", type: "text" } as unknown as KeyLike["target"] }))).toBeNull();
+  });
+  it("une seule ligne de l'Aide, et aucune autre touche ne porte la même combinaison", () => {
+    expect(SHORTCUTS.filter((s) => s.id === "recognize-text")).toHaveLength(1);
+    expect(SHORTCUTS.filter((s) => s.keys.split(", ").includes("Alt+Maj+L")).map((s) => s.id)).toEqual(["recognize-text"]);
+    expect(shortcutText("recognize-text", false)).toBe("Alt+Maj+L");
+    // Infobulle des deux boutons (barre d'outils par l'id de l'action, barre d'objet par `shortcut`).
+    expect(buttonShortcut("recognize-text")?.text).toBe("Alt+Maj+L");
+    expect(ariaShortcut("recognize-text", false)).toBe("Alt+Shift+L");
+  });
+});
+
 
 describe("OI61 : gestes des barres", () => {
   it("BAR_GESTURES : non vide, ids distincts préfixés, chaque entrée a un libellé, un geste et un équivalent clavier", () => {

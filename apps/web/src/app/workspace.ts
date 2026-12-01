@@ -23,7 +23,7 @@ import {
   type FileKey,
 } from "../platform/controller";
 import { PAGE_HEIGHT, PAGE_WIDTH, pageFrame, pageLayoutOf } from "../engine/page";
-import type { PdfEngine } from "../engine/render/pdf-port";
+import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
@@ -45,21 +45,21 @@ import { capturePage, type PageBackdrop } from "./desktop-page";
 import type { CapturedResource } from "./library";
 import { renderPageThumb, renderThumbnail, type ThumbDeps, type ThumbPdfPages } from "./thumbnail";
 import { createThumbPdfPages, type ThumbPdfCache } from "./thumb-pdf-pages";
-import { sharePdfFiles } from "../engine/render/pdf-shared";
+import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import { type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 import { createTabs, TOO_MANY_TABS, type TabKind, type Tabs } from "./tabs";
 
 import type { SelectionAction } from "./toolbar-host";
 import type { BoardFile } from "./board-convert";
 import { writePdfFile } from "./pdf-convert";
-import type { EditablePdfDeps } from "./pdf-editable";
+import { PDF_SCAN_MESSAGE, type EditablePdfDeps } from "./pdf-editable";
 import type { PdfImportMode } from "./pdf-mode";
 import type { BoardFormat, BoardPorts } from "./board-io";
 import type { FontLoader } from "../platform/font-loader";
 import { fontNoticeToast, showToast } from "../ui/toast";
 import { boardExportName, boardSavedMessage, stem } from "./board-files";
 import { prudentFontAvailable } from "./word-fonts";
-import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, type OpenedDocument } from "./open-export";
+import { editableOffered, exportBlocked, exportBoardDocument, exportFailedMessage, isOfficeConverted, openBoardDocument, openFailedMessage, openPdfDocument, OFFICE_SCAN_MESSAGE, type OpenedDocument } from "./open-export";
 
 export { CODEC_FALLBACK_MESSAGE } from "./container-io";
 export { PDF_NO_PAGE_MESSAGE, pdfFirstPagesMessage } from "./pdf-convert";
@@ -137,6 +137,9 @@ export interface WorkspaceDeps {
   /** OG99 (D21) : mode d'import d'un PDF déposé, importé ou passé au lancement (boîte « Comment importer ce PDF ? ») ;
    *  OH69 (D6) : aussi d'un document Word converti, `word` vrai (boîte « Comment importer ce document ? »).
    *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
+  /** OI77 (D12) : proposition de reconnaître le texte d'un document scanné. `enabled` : réglage d'appareil ; vrai, la
+   *  proposition remplace l'avis du scan et `show` la montre une fois l'onglet ouvert. Absent (tests, CLI) : l'avis seul. */
+  readonly textOffer?: { enabled(): boolean; show(): void };
   askPdfMode?(name: string, word?: boolean): Promise<PdfImportMode | null>;
   /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
    *  mode modifiable ; absent : mode page, aucune question. */
@@ -225,6 +228,8 @@ export interface Workspace {
   openPdf(file: { readonly name: string; readonly blob: Blob; readonly original?: Blob }): Promise<boolean>;
   /** C12 (PF19 à PF21) : « Exporter en PDF… » de l'onglet actif ; faux sans port, refusé, onglet fermé ou boîte annulée. */
   exportPdf(opts?: { readonly wholePages?: boolean }): Promise<boolean>;
+  /** OI77 (D8) : page `index` d'un PDF de l'onglet rendue en entier (`scale` pixels par point, `w` × `h` pixels) ; null : PDF absent ou illisible. */
+  pdfPageBitmap(tab: TabSession, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
   /** C13 (D5, Q1) : tableau `.iwb` (ZIP ou XML) ou `.ubz` dans un nouvel onglet ; faux si refusé (avis déjà dit). */
   openBoard(file: BoardFile): Promise<boolean>;
   /** C13 (D17, D18) : copie de l'onglet actif au format ; faux sans port, refusé ou boîte annulée. */
@@ -375,23 +380,33 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
   /** OI75, OI86 : fonds PDF des miniatures de page, un cache par onglet (document partagé avec l'écran par
    *  `board.openPdf`) ; rendu à la fermeture de l'onglet. */
   const thumbPdfs = new Map<TabSession, ThumbPdfCache>();
-  const thumbPdfPages = (tab: TabSession): ThumbPdfPages | undefined => {
+  /** Ouvreur de l'onglet : le bail partagé avec l'écran, sinon un ouvreur partagé propre à l'onglet (miniatures et lecture). */
+  const pdfOpeners = new Map<TabSession, PdfOpener>();
+  const pdfOpenerOf = (tab: TabSession): PdfOpener | undefined => {
     const pdf = deps.pdf;
     if (pdf === undefined) return undefined;
-    let cache = thumbPdfs.get(tab);
-    if (cache === undefined) {
-      const open = tab.board.openPdf ?? sharePdfFiles((asset) => {
+    let open = pdfOpeners.get(tab);
+    if (open === undefined) {
+      open = tab.board.openPdf ?? sharePdfFiles((asset) => {
         const blob = tab.assets.get(asset);
         return blob === undefined ? null : pdf.open(blob);
       });
-      thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
+      pdfOpeners.set(tab, open);
     }
+    return open;
+  };
+  const thumbPdfPages = (tab: TabSession): ThumbPdfPages | undefined => {
+    const open = pdfOpenerOf(tab);
+    if (open === undefined) return undefined;
+    let cache = thumbPdfs.get(tab);
+    if (cache === undefined) thumbPdfs.set(tab, (cache = createThumbPdfPages(open)));
     return cache;
   };
   const release = (tab: TabSession): void => {
     released.add(tab);
     thumbPdfs.get(tab)?.dispose();
     thumbPdfs.delete(tab);
+    pdfOpeners.delete(tab);
     slots.delete(tab);
     tab.files.dispose();
     tab.board.dispose();
@@ -636,8 +651,31 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
       const toast = deps.toast;
-      for (const n of opened.notices) if (toast === undefined) await say(n); else toast(n);
-      return (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
+      // OI77 (D12) : sur la voie scanné, la proposition remplace l'avis quand le réglage est vrai.
+      const offer = deps.textOffer !== undefined && deps.textOffer.enabled() && opened.notices.some((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      for (const n of opened.notices) {
+        if (offer && (n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE)) continue;
+        if (toast === undefined) await say(n); else toast(n);
+      }
+      const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
+      if (added && offer) deps.textOffer?.show();
+      return added;
+    },
+    // OI77 : rendu propre à la lecture, hors du cache des miniatures (ni annulé par une miniature d'une autre taille, ni gardé) ;
+    // le bitmap appartient à l'appelant, qui le ferme.
+    async pdfPageBitmap(tab, asset, index, scale, w, h) {
+      const opening = pdfOpenerOf(tab)?.(asset) ?? null;
+      if (opening === null) return null;
+      let file: PdfFile | null = null;
+      try {
+        file = await opening;
+        return await file.renderTile(index, scale, { x: 0, y: 0, w, h }, new AbortController().signal);
+      } catch {
+        return null;
+      } finally {
+        file?.releasePage?.(index);
+        file?.destroy();
+      }
     },
     async exportPdf(opts) {
       const { pdfFiles, loadPdfLib, overlay } = deps;

@@ -145,6 +145,8 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "edit-original": { label: "Modifier dans l'application d'origine" },
   "export-pdf": { label: "Exporter en PDF…" },
   "export-pdf-pages": { label: "Exporter en PDF (pages entières)" },
+  // OI77 (D11) : lit l'image sélectionnée seule, sinon la page montrée.
+  "recognize-text": { label: "Reconnaître le texte" },
   "export-iwb": { label: "Enregistrer une copie au format .iwb…" },
   "export-ubz": { label: "Enregistrer une copie au format .ubz…" },
   "fit-page": { label: "Ajuster la page" },
