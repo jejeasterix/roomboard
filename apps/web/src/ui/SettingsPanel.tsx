@@ -19,8 +19,6 @@ export const RELOAD_DIRTY_MESSAGE = "Recharger : les onglets non enregistrés se
 /** design-l4 (L4-14) : libellés du bouton du cadre de l'annotation. */
 export const FRAME_LABELS = Object.freeze({ on: "Cadre de l'annotation : affiché", off: "Cadre de l'annotation : masqué" });
 
-/** OI77 (D12) : libellé de l'interrupteur de la proposition de lecture du texte ; l'état est dit par `aria-checked`. */
-
 /** OG25 (déc. 26, 27) : libellés du bouton de la gomme automatique à la paume, repris par l'avis de Ctrl+Maj+H. */
 export const PALM_ERASER_LABELS = Object.freeze({
   on: "Gomme automatique à la paume : active",

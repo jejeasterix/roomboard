@@ -1,5 +1,5 @@
 // OJ7 : fenêtres ouvertes (le temps, plusieurs exemplaires) enregistrées dans le `.roomboard`, côté page seulement.
-// Le cœur Rust n'y change rien : le fichier est un ZIP, une entrée de plus (`fenetres.json`) s'ajoute après coup ; le
+// Le cœur Rust n'y change rien : le fichier est un ZIP, une entrée de plus (`fenetres.dat`) s'ajoute après coup ; le
 // lecteur du cœur ignore les entrées qu'il ne connaît pas (HK9) : un ancien lecteur ouvre le fichier sans les fenêtres, un
 // ancien fichier (sans l'entrée) s'ouvre à l'identique. Ajout à la main (en-tête local + fiche du répertoire central), sans
 // recompresser les autres entrées : les images lourdes ne sont ni relues ni copiées deux fois.
@@ -16,7 +16,11 @@ export const FENETRES_VERSION = 1;
 /** Au plus autant de fenêtres du temps à la fois (ouverture, réouverture d'un fichier). */
 export const TIME_WINDOWS_MAX = 12;
 
-export interface TimeWindowSnap { readonly tab: TimeTab; readonly rect: WindowRect | null; readonly session: TimeSnapshot }
+/** Identifiant stable d'une fenêtre (aléatoire) : rouvrir un fichier ne rouvre pas une fenêtre qui est déjà ouverte. */
+export const newWindowUid = (): string => globalThis.crypto?.randomUUID?.() ?? `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+const UID_OK = /^[\w-]{1,64}$/;
+
+export interface TimeWindowSnap { readonly uid: string; readonly tab: TimeTab; readonly rect: WindowRect | null; readonly session: TimeSnapshot }
 export interface Fenetres { readonly version: 1; readonly time: readonly TimeWindowSnap[] }
 
 const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null);
@@ -75,7 +79,7 @@ export function decodeFenetres(bytes: Uint8Array): Fenetres | null {
     const session = parseSession(w?.session);
     const tab = TIME_TABS.find((id) => id === w?.tab);
     if (w === null || session === null || tab === undefined) continue;
-    time.push({ tab, rect: parseRect(w.rect), session });
+    time.push({ uid: typeof w.uid === "string" && UID_OK.test(w.uid) ? w.uid : newWindowUid(), tab, rect: parseRect(w.rect), session });
   }
   return { version: FENETRES_VERSION, time };
 }

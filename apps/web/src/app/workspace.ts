@@ -152,7 +152,7 @@ export interface WorkspaceDeps {
    *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
   /** OI77 (D12) : lit la page montrée d'un document scanné importé en mode « modifiable » (la carte vaut la lecture, aucune
    *  autre question) ; lancée une fois l'onglet ouvert, à la place de l'avis du scan. Absent (tests, CLI) : l'avis seul. */
-  readonly readScan?: () => void;
+  readonly readScan?: () => boolean | void;
   askPdfMode?(name: string, word?: boolean): Promise<PdfImportMode | null>;
   /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
    *  mode modifiable ; absent : mode page, aucune question. */
@@ -766,12 +766,14 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const toast = deps.toast;
       // OI77 (D12) : sur la voie scanné, la lecture remplace l'avis.
       const offer = deps.readScan !== undefined && opened.notices.some((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      const scanNotices = opened.notices.filter((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
       for (const n of opened.notices) {
         if (offer && (n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE)) continue;
         if (toast === undefined) await say(n); else toast(n);
       }
       const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
-      if (added && offer) deps.readScan?.();
+      // OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan, retiré plus haut, est redit.
+      if (added && offer && deps.readScan?.() === false) for (const n of scanNotices) if (toast === undefined) await say(n); else toast(n);
       return added;
     },
     // OI77 : rendu propre à la lecture, hors du cache des miniatures (ni annulé par une miniature d'une autre taille, ni gardé) ;

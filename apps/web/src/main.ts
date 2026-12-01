@@ -402,7 +402,7 @@ async function start(): Promise<void> {
   const pdfObjectsUrls: PdfObjectsUrls = { cMapUrl: pdfjsDir("cmaps"), standardFontDataUrl: pdfjsDir("standard_fonts"), wasmUrl: pdfjsDir("wasm") };
   const pdfChoice = createPdfChoice();
   // OI77 (D12) : lecture d'un scan, branchée par l'App une fois montée.
-  let readScan: () => void = () => {};
+  let readScan: () => boolean = () => false;
   let annotation: AnnotationControl | null = null;
   const workspace = await createWorkspace({
     // C11a (P17, P18, P25) : contrôleur relu à chaque appel (créé juste après) ; sortie relancée après l'annotation.

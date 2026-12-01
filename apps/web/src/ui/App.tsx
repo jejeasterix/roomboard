@@ -10,7 +10,7 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, textKey } from "../engine/input/keys";
-import { CalculatorLayer } from "./CalculatorLayer";
+import { CALCULATOR_SIZE, CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
@@ -25,7 +25,7 @@ import { cascadeRect, createTimeWindows, type TimeWin } from "../app/time-window
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, startRect, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, placeBeside, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -145,7 +145,7 @@ export interface AppProps {
   /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
   readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
   /** OI77 (D12) : reçoit la lecture de la page montrée, lancée par l'ouverture d'un document scanné choisi « modifiable » ; absent : jamais. */
-  readonly bindScanReader?: (read: () => void) => void;
+  readonly bindScanReader?: (read: () => boolean) => void;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -369,14 +369,22 @@ export function App(props: AppProps): JSX.Element {
       showToast({ text: `Il y a déjà ${CALC_MAX} calculatrices. Fermez-en une.` });
       return;
     }
-    const last = calcs().at(-1)?.at ?? null;
-    setCalcs((l) => [...l, { id: ++calcId, at: last === null ? null : { x: last.x + 32, y: last.y + 32 } }]);
+    // À côté de la précédente (écart de 16 points) ; sans place, rangée suivante, puis cascade. La première reste au centre.
+    const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
+    const size = CALCULATOR_SIZE;
+    const centre = { x: Math.max(0, Math.round((area.w - size.w) / 2)), y: Math.max(0, Math.round((area.h - size.h) / 2)) };
+    const placed = calcs().map((c) => ({ ...(c.at ?? centre), ...size }));
+    const last = placed.at(-1);
+    const spot = last === undefined ? null : (placeBeside(placed, size, centre, area) ?? { x: last.x + 32, y: last.y + 32 });
+    setCalcs((l) => [...l, { id: ++calcId, at: spot }]);
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
   // OJ7 : chaque clic sur « Dés » ou « Tirage au sort » ouvre une fenêtre neuve ; chacune a son état (par onglet) et sa fermeture.
   interface ChanceWin { readonly id: number; readonly kind: ChanceKind; readonly sessions: WeakMap<BoardSession, ChanceSession> }
   const CHANCE_MAX = 8;
+  /** Taille prise pour ranger une fenêtre du hasard (largeur minimale du style, hauteur courante). */
+  const CHANCE_SIZE = { w: 320, h: 300 };
   let chanceId = 0;
   const chanceOf = (w: ChanceWin, b: BoardSession): ChanceSession => {
     let s = w.sessions.get(b);
@@ -400,7 +408,11 @@ export function App(props: AppProps): JSX.Element {
       // Décalée de la précédente de même sorte (sinon elles se superposent exactement).
       const b = ws.active().board;
       const prev = same.sessions.get(b)?.place(k) ?? { x: Math.max(EDGE, (props.stages.clientWidth - 320) / 2), y: DEFAULT_TOP };
-      chanceOf(w, b).setPlace(k, { x: prev.x + 32, y: prev.y + 32 });
+      // À côté de la précédente (écart de 16 points) ; sans place, rangée suivante, puis cascade.
+      const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
+      const start = { x: Math.max(EDGE, (area.w - CHANCE_SIZE.w) / 2), y: DEFAULT_TOP };
+      const spot = placeBeside([{ ...prev, ...CHANCE_SIZE }], CHANCE_SIZE, start, area) ?? { x: prev.x + 32, y: prev.y + 32 };
+      chanceOf(w, b).setPlace(k, spot);
     }
     setChanceWins((l) => [...l, w]);
     queueMicrotask(() => [...document.querySelectorAll<HTMLElement>(`[data-class-window="${k}"]`)].at(-1)?.focus());
@@ -734,7 +746,11 @@ export function App(props: AppProps): JSX.Element {
       showToast({ text: `Il y a déjà ${TIME_WINDOWS_MAX} fenêtres du temps. Fermez-en une.` });
       return;
     }
-    const w = time.add(tab);
+    // La fenêtre neuve se pose à côté de la précédente (rangée suivante, puis cascade s'il n'y a plus de place).
+    const lim = timeLimits();
+    const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
+    const spot = placeBeside(time.list().map((x) => timeShown(x)), size, timeHome(), lim.area);
+    const w = time.add(tab, spot === null ? undefined : fitWindow({ ...size, x: spot.x, y: spot.y }, lim));
     queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
@@ -843,8 +859,8 @@ export function App(props: AppProps): JSX.Element {
   };
   /** OI77 (D16) : cache de l'image d'origine : couleur du fond de la page lue ; rang juste au-dessus de l'image (0 pour le fond). */
   const caches = (tab: TabSession) => ({
-    fond: () => tab.board.doc.page(tab.board.engine.state().page)?.background ?? "#ffffff",
-    rang: (id: string | null) => (id === null ? 0 : tab.board.doc.elementIds(tab.board.engine.state().page).indexOf(id) + 1),
+    fond: (page: string) => tab.board.doc.page(page)?.background ?? "#ffffff",
+    rang: (page: string, id: string | null) => (id === null ? 0 : tab.board.doc.elementIds(page).indexOf(id) + 1),
   });
   /** OI77 (D16) : cache ou montre l'image d'origine de la page montrée, en une étape d'annulation. */
   const toggleSourceCover = (): void => {
@@ -899,7 +915,11 @@ export function App(props: AppProps): JSX.Element {
     say: (text) => showNotice(text),
   });
   // OI77 (D12) : la page montrée (jamais la sélection d'un autre onglet) est lue à l'ouverture d'un scan choisi « modifiable ».
-  props.bindScanReader?.(() => void lancerLecture(reco, null, () => ws.active(), pageALire));
+  props.bindScanReader?.(() => {
+    if (reco.etat().enCours) return false; // une autre lecture tourne : celle-ci ne partirait pas
+    void lancerLecture(reco, null, () => ws.active(), pageALire);
+    return true;
+  });
   const [lecture, setLecture] = createSignal(reco.etat());
   onCleanup(reco.onChange(() => setLecture(reco.etat())));
   const host: ToolbarHost = {

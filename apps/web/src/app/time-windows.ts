@@ -3,11 +3,13 @@
 // rouvre. Sans DOM ni signal : l'App relit `list()` à chaque `onChange`.
 import { fitWindow, type WindowLimits, type WindowRect } from "../ui/tool-window";
 import type { TimeTab } from "../time/time-tab";
-import { TIME_WINDOWS_MAX, type TimeWindowSnap } from "./fenetres-file";
+import { newWindowUid, TIME_WINDOWS_MAX, type TimeWindowSnap } from "./fenetres-file";
 import { createTimeSession, type TimeSession, type TimeSessionDeps } from "./time-session";
 
 export interface TimeWin {
   readonly id: number;
+  /** Identifiant stable, écrit dans le fichier : une fenêtre déjà ouverte n'est pas rouverte par un fichier. */
+  readonly uid: string;
   /** Rang de la cascade (0 : la place de départ). */
   readonly slot: number;
   readonly session: TimeSession;
@@ -17,11 +19,13 @@ export interface TimeWin {
 export interface TimeWindows {
   list(): readonly TimeWin[];
   full(): boolean;
-  add(tab: TimeTab): TimeWin;
+  /** `rect` : place de départ choisie par l'appelant (à côté de la précédente) ; absent : la cascade du rang. */
+  add(tab: TimeTab, rect?: WindowRect): TimeWin;
   close(id: number): void;
   place(id: number, rect: WindowRect | null): void;
   snapshot(): TimeWindowSnap[];
-  /** Rouvre des fenêtres enregistrées, à la suite de celles qui sont ouvertes (dans la limite de douze). */
+  /** Rouvre des fenêtres enregistrées, à la suite de celles qui sont ouvertes (dans la limite de douze) ; celles dont
+   *  l'identifiant est déjà ouvert restent telles quelles. */
   restore(snaps: readonly TimeWindowSnap[]): void;
   /** Rafraîchit la fin de chaque séance (relue sur l'horloge). */
   refresh(): void;
@@ -50,9 +54,9 @@ export function createTimeWindows(deps: TimeSessionDeps): TimeWindows {
     while (used.has(s)) s++;
     return s;
   };
-  const make = (tab: TimeTab, rect: WindowRect | null): TimeWin => {
+  const make = (tab: TimeTab, rect: WindowRect | null, uid: string = newWindowUid()): TimeWin => {
     const session = createTimeSession(deps);
-    const win: TimeWin = { id: next++, slot: freeSlot(), session, rect };
+    const win: TimeWin = { id: next++, uid, slot: freeSlot(), session, rect };
     session.open(tab);
     // Un changement de séance (onglet, fin, clignotement) redit la liste : l'affichage relit ses signaux.
     session.onChange(tell);
@@ -62,8 +66,8 @@ export function createTimeWindows(deps: TimeSessionDeps): TimeWindows {
   return {
     list: () => wins,
     full: () => wins.length >= TIME_WINDOWS_MAX,
-    add(tab) {
-      const w = make(tab, null);
+    add(tab, rect) {
+      const w = make(tab, rect ?? null);
       tell();
       return w;
     },
@@ -81,11 +85,12 @@ export function createTimeWindows(deps: TimeSessionDeps): TimeWindows {
       w.rect = rect;
       tell();
     },
-    snapshot: () => wins.map((w) => ({ tab: w.session.tab() ?? "timer", rect: w.rect, session: w.session.snapshot() })),
+    snapshot: () => wins.map((w) => ({ uid: w.uid, tab: w.session.tab() ?? "timer", rect: w.rect, session: w.session.snapshot() })),
     restore(snaps) {
       for (const s of snaps) {
         if (wins.length >= TIME_WINDOWS_MAX) break;
-        make(s.tab, s.rect).session.restore(s.session);
+        if (wins.some((w) => w.uid === s.uid)) continue;
+        make(s.tab, s.rect, s.uid).session.restore(s.session);
       }
       tell();
     },

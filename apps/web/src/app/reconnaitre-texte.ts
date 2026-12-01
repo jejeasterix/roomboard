@@ -35,8 +35,9 @@ export interface CibleLecture {
   /** L'image `id` de cet onglet prête à lire ; null si introuvable. */
   readonly charger: (id: string) => Promise<SourceLue | null>;
   /** OI77 (D16) : de quoi cacher l'image d'origine sous le texte lu ; absent : rien n'est caché. `fond` : couleur de la page ;
-   *  `rang` : rang juste au-dessus de l'image (0 pour le fond de page), lu au moment où la commande part. */
-  readonly cache?: { readonly fond: () => string; readonly rang: (idImage: string | null) => number };
+   *  `rang` : rang juste au-dessus de l'image (0 pour le fond de page), lu au moment où la commande part. Les deux sont lus
+   *  sur la page de la source, jamais sur la page montrée (qui peut avoir changé pendant la lecture). */
+  readonly cache?: { readonly fond: (page: string) => string; readonly rang: (page: string, idImage: string | null) => number };
 }
 
 export interface DepsReconnaissance {
@@ -82,6 +83,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       const couleur = cible.couleur();
       const commandes: CommandeTexte[] = [];
       const caches: ReturnType<typeof commandesCache> = [];
+      const idsCaches = new Set<string>();
       for (const [i, s] of lues.entries()) {
         const lignes = await deps.lire(s.image, deps.langue(), {
           signal: ctl.signal,
@@ -91,7 +93,10 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
         const poses = lignesVersCommandes(lignes, { ...s, couleur });
         commandes.push(...poses);
         // Seule une source dont du texte a été lu est cachée : une photo sans texte reste visible.
-        if (poses.length > 0 && cible.cache !== undefined) caches.push(...commandesCache(s, cible.cache.fond(), cible.cache.rang));
+        if (poses.length > 0 && cible.cache !== undefined) {
+          const c = cible.cache;
+          caches.push(...commandesCache(s, c.fond(s.page), (id) => c.rang(s.page, id), (id) => idsCaches.add(id)));
+        }
       }
       if (ctl.signal.aborted || !cible.vivant()) return;
       if (commandes.length === 0) {
@@ -100,7 +105,7 @@ export function createReconnaissance(deps: DepsReconnaissance): Reconnaissance {
       }
       const change = cible.engine.runAll([...caches, ...commandes]);
       if (change === null) deps.say(ECHEC_LECTURE);
-      else cible.engine.select(change.ids);
+      else cible.engine.select(change.ids.filter((id) => !idsCaches.has(id))); // le texte posé seul : glisser le texte ne doit pas emporter le cache
     } catch (e) {
       if (!ctl.signal.aborted && !estAnnulation(e)) deps.say(ECHEC_LECTURE);
     } finally {

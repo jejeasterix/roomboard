@@ -25,12 +25,13 @@ type Item = Command | ((created: readonly string[]) => Command);
 
 /** Rectangle plein à l'origine, amené sur la source par sa matrice, puis rangé juste au-dessus de la source
  *  (`rang(idImage)` : rang où poser ; 0 pour le fond de page, sous tout le reste). */
-export function commandesCache(p: PoseCache, couleur: string, rang: (idImage: string | null) => number): Item[] {
+export function commandesCache(p: PoseCache, couleur: string, rang: (idImage: string | null) => number, vu?: (id: string) => void): Item[] {
   let id = "";
   return [
     { type: "AddShape", page: p.page, shape: "rect", x0: 0, y0: 0, x1: p.displayW, y1: p.displayH, style: { color: couleur, width: 1 }, fill: couleur },
     (created) => {
       id = created[0] ?? "";
+      vu?.(id);
       return { type: "Transform", ids: [id], matrix: p.matrix };
     },
     () => ({ type: "Restack", ids: [id], to: rang(p.idImage ?? null) }),
