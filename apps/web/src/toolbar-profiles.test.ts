@@ -43,7 +43,7 @@ describe("profils livrés (T83, CL5b-9)", () => {
   it("design-l2 L2-4 : Grille et Réglages dans le groupe vue du menu de defaut et d'annotation ; absente de simple", () => {
     for (const id of ["defaut", "annotation"]) {
       const vue = builtinProfile(id)!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
-      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "menu-profiles"]);
+      expect(vue.items.slice(1).map((i) => i.id), id).toEqual(["help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     }
     expect(ids("simple")).not.toContain("grid");
   });
@@ -236,7 +236,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
     }
   });
   it("design-l2 L2-4 : menu, historique, panneaux et pages de defaut", () => {
-    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "recognize-text", "sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(flat("defaut", "menu")).toEqual(["file-new", "file-open", "file-import", "file-save", "file-save-as", "sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "recognize-text", "sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     // OG69 (G4) : « Afficher la grille » à côté d'« Ajuster la page ».
     expect(flat("defaut", "historique")).toEqual(["undo", "redo", "fit-page", "grid-toggle", "sep-classe", "class-tools"]);
     expect(flat("defaut", "panneaux")).toEqual(["library", "profiles"]);
@@ -267,7 +267,7 @@ describe("design-l2 : profils fournis en îlots (L2-2 à L2-4)", () => {
   it("menu livré : Profil en dernier", () => {
     const menu = builtinProfile("defaut")!.toolbars.find((b) => b.role === MENU_ROLE)!;
     const vue = menu.groups.find((g) => g.id === "vue")!;
-    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "menu-profiles"]);
+    expect(vue.items.map((i) => i.id)).toEqual(["sep-6", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"]);
     expect(vue.items.at(-1)!.action).toBe("profiles");
   });
 });
@@ -299,5 +299,12 @@ describe("personnalisation-1a T2 : navigation en barre d'outils, barre des pages
       const navCount = r.profile.toolbars.flatMap((b) => b.groups.flatMap((g) => g.items)).filter((i) => i.action === "page-number").length;
       expect(navCount, String(json.id)).toBe(1);
     }
+  });
+});
+
+describe("OI61 : menu vue", () => {
+  it("menu vue du profil par défaut contient bars-reset", () => {
+    const vue = builtinProfile("defaut")!.toolbars.find((b) => b.id === "menu")!.groups.find((g) => g.id === "vue")!;
+    expect(vue.items.some((i) => i.kind === "action" && i.action === "bars-reset")).toBe(true);
   });
 });

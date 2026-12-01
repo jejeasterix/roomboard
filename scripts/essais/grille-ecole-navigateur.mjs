@@ -241,6 +241,11 @@ async function desktop(browser, base) {
   await openByTouch(page, cdp);
   const targets = await page.$$eval(`${field("target")} [role="radio"]`, (els) => els.map((e) => e.getAttribute("data-choice")));
   check(targets.join(",") === "page,all,new", "G10 : trois pastilles « Appliquer à »");
+  // OI61 D14 bis : au doigt, la voie des outils descend ; le panneau, borné sous elle (--rb-pop-top), défile et son pied
+  // « Appliquer » reste collé en bas. Avant : mesure en place. Après : la rangée est amenée à l'écran d'abord (comme au
+  // doigt), puis elle doit être au-dessus d'Appliquer, sans recouvrement.
+  await page.locator(field("target")).first().evaluate((e) => e.scrollIntoView({ block: "nearest" }));
+  await settle(page);
   const tg = await box(page, field("target"));
   const ap = await box(page, field("apply"));
   check(tg.y + tg.height <= ap.y, "G10 : au-dessus d'Appliquer");

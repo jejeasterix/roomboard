@@ -42,6 +42,8 @@ export interface SettingsPanelProps {
   readonly device?: DeviceSettings;
   /** OG25 (déc. 26) : réglage de la gomme automatique à la paume, sur toutes les plateformes ; absent : aucun bouton. */
   readonly palmEraser?: DeviceSettings;
+  /** OI61 (D6) : remet les barres et le panneau d'options à leur place de départ ; n'écrit ni le profil ni le fichier. */
+  readonly onResetBars: () => void;
 }
 
 const WEBGL_WORDS = { on: "actif", off: "coupé", repli: "repli Canvas 2D" } as const;
@@ -196,6 +198,11 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           </Section>
         )}
       </Show>
+      <Section id="barres" icon="reset" title="Barres">
+        <button type="button" class="rb-set-row" data-reglage="barres-reset" onClick={() => props.onResetBars()}>
+          Remettre les barres à leur place
+        </button>
+      </Section>
       <footer class="rb-set-foot">
         <span id="echelons-notes" hidden={props.notes.length === 0}>{props.notes.join(" · ")}</span>
         <p id="webgl-diagnostic">{diagnostic()}</p>

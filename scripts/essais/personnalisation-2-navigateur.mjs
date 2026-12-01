@@ -383,8 +383,10 @@ async function s4(browser, base, mode) {
   const open = rows.find((r) => r.id === "file-open");
   lire("[data-shortcut] de file-open", open?.key);
   check(open?.key === keysText("Ctrl+O"), `S4.1 : Ouvrir porte « ${keysText("Ctrl+O")} »`);
-  const tail = ids.slice(-3).join();
-  check(/grid/.test(tail) && /settings/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Profil (${tail})`);
+  // OI61 D6 : « Remettre les barres à leur place » (bars-reset) s'insère entre Réglages et Profil. Avant : trois dernières
+  // lignes. Après : quatre, Grille, Réglages et Profil toujours en fin, plus bars-reset.
+  const tail = ids.slice(-4).join();
+  check(/grid/.test(tail) && /settings/.test(tail) && /bars-reset/.test(tail) && /profiles/.test(tail), `S4.1 : le menu finit par Grille, Réglages, Remettre les barres à leur place, Profil (${tail})`);
   check(!rows.some((r) => /github|discord|thème|langue|recherche/i.test(r.text)), "S4.1 : aucune ligne GitHub, Discord, thème, langue ou recherche");
   if (mode === "doigt") {
     await tapStage(page, 700, 500);
@@ -535,6 +537,11 @@ async function nettete(browser, base) {
   await calage(page, OPT, "panneau d'options", 6);
   const results = [];
   const measure = async (name, sel, mode) => {
+    // OI61 D14 bis : au doigt à 1 280 px, le panneau se pose sous la voie suivante des outils et se borne à la fenêtre ;
+    // une section basse passe alors sous son défilement. Avant : mesurée en place. Après : amenée à l'écran d'abord
+    // (sans effet si elle y est déjà), puis mesurée : la netteté de l'icône reste ce qui est jugé.
+    await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "nearest" }));
+    await frames(page);
     const px = await pixelsOf(page, await iconBox(page, sel));
     const { bg, ink } = await colorsOf(page, sel);
     const b = rgbOf(bg);

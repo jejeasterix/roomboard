@@ -121,6 +121,24 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(r.profile.catalog).toBeUndefined();
     expect(r.warnings.join()).toMatch(/catalog/);
   });
+
+  it("OI61 : copie de defaut enregistrée avant « Remettre les barres à leur place » (catalogue 1) : relue avec le bouton, avant Profil", () => {
+    const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    json.catalog = 1;
+    for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "bars-reset");
+    const p = stored([{ ...json, label: "Ma copie" }]).store.get("defaut")!;
+    expect(CATALOG_ADDITIONS.flat()).toContain("bars-reset");
+    expect(hasAction(p, "bars-reset")).toBe(true);
+    const vue = p.toolbars.flatMap((b) => b.groups).find((g) => g.items.some((it) => it.action === "bars-reset"))!.items.map((it) => it.id);
+    expect(vue.slice(-3)).toEqual(["settings", "bars-reset", "menu-profiles"]);
+    expect(p.catalog).toBe(PROFILE_CATALOG);
+  });
+
+  it("OI61 : un profil au catalogue 1 qui avait retiré « Outils de classe » ne le récupère pas", () => {
+    const p = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { catalog: 1 })]).store.get("defaut")!;
+    expect(hasAction(p, "class-tools")).toBe(false);
+    expect(hasAction(p, "bars-reset")).toBe(true);
+  });
 });
 
 describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", () => {

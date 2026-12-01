@@ -239,8 +239,9 @@ async function scenario(page, url, { captures, tmp }) {
   for (let k = 0; k < 6; k++) {
     const c = await camera();
     if (Math.abs(c.zoom - 1) <= 0.002) break;
-    // Le coin de la scène est sous les îlots du menu et des onglets : le pointeur reste en zone libre.
-    await mouse.move(Math.max(100, c.tx), Math.max(100, c.ty));
+    // Le coin de la scène est sous les îlots du menu et des onglets : le pointeur reste en zone libre. OI61 D14 bis : au
+    // doigt, l'îlot d'outils descend d'une voie (y 80..136) ; avant y ≥ 100, après y ≥ 200, sous cette voie.
+    await mouse.move(Math.max(100, c.tx), Math.max(200, c.ty));
     await page.keyboard.down("Control");
     await mouse.wheel(0, Math.log(c.zoom) / WHEEL_ZOOM_SPEED);
     await page.keyboard.up("Control");

@@ -692,3 +692,10 @@ describe("OH45 : actions d'instrument", () => {
     expect(["ruler", "set-square", "protractor", "compass"].map((id) => ACTION_TABLE[id]?.label)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas"]);
   });
 });
+
+describe("OI61 : bars-reset", () => {
+  it("bars-reset est une action connue", () => {
+    expect(isKnownItem({ id: "bars-reset", kind: "action", action: "bars-reset", label: "x", requires: [], rest: {} } as never)).toBe(true);
+    expect(ACTION_TABLE["bars-reset"]?.label).toBe("Remettre les barres à leur place");
+  });
+});

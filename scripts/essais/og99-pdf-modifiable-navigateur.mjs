@@ -329,7 +329,12 @@ async function scenario(page, url, { tmp, report }) {
   await frames(page);
   await page.waitForTimeout(500);
   let c5 = await camera();
-  for (let i = 0; i < 4 && c5.zoom > 0.4; i++) {
+  // OI61 D14 bis : l'îlot d'outils peut descendre d'une voie ; la page ajustée se pose alors plus bas et, à 0,4, son bas
+  // dépassait la scène (146 éléments pris au lieu de 150). Avant : recul jusqu'à 0,4. Après : recul jusqu'à 0,4 et
+  // jusqu'à voir la page en entier (son intention), six crans au plus.
+  const pageBottom = (c) => c.ty + 1920 * (792 / 612) * c.zoom;
+  const sceneH = (await stageBox(page, 300)).height;
+  for (let i = 0; i < 6 && (c5.zoom > 0.4 || pageBottom(c5) > sceneH - 12); i++) {
     await page.keyboard.down("Control");
     await mouse.wheel(0, 400);
     await page.keyboard.up("Control");

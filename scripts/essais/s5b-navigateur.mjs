@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, TAB, VIEWPORT, clashes, dropFile, frames, gitSha, clickItem, inkIn, islandBoxes, item, loadPlaywright, noOverlap, overlapping, serve, stageBox, stageMouse, foldOptions } from "./commun.mjs";
+import { DIST, Echec, ROOT, TAB, VIEWPORT, clashes, dropFile, frames, gitSha, clickItem, inkIn, islandBoxes, islandsOverlapping, item, loadPlaywright, serve, stageBox, stageMouse, foldOptions } from "./commun.mjs";
 
 const LABEL = "S5b";
 const LATER = "format pris en charge dans une prochaine version";
@@ -121,9 +121,23 @@ async function scenario(page, url, { captures, tmp }) {
   check((await page.locator('[data-toolbar="outils"][data-dock="left"]').count()) === 1, 'profil simple : [data-toolbar="outils"][data-dock="left"]');
   check((await page.getAttribute('[data-toolbar="outils"]', "data-size")) === "l", 'profil simple : data-size="l"');
   check((await page.locator(item("rect")).count()) === 0, "profil simple : pas de bouton Rectangle");
-  const simple = await noOverlap(page, '[data-toolbar="outils"]');
-  check(simple.apart && simple.stage.x >= simple.bar.x + simple.bar.width - 0.5, `profil simple : la barre à gauche ne recouvre pas la scène (barre x=${simple.bar.x}..${simple.bar.x + simple.bar.width}, scène x=${simple.stage.x})`);
-  check((await overlapping(page, '[data-toolbar="outils"] button[data-item]')).length === 0, "profil simple : aucun bouton de la bande ne recouvre la scène (îlot des pages au-dessus d'elle, L2-2)");
+  // OI61 D3 : avant « la barre à gauche ne recouvre pas la scène » (la scène était à sa droite) et « aucun bouton de la bande
+  // ne recouvre la scène » ; après, la scène garde la fenêtre entière, la barre flotte à son bord gauche, entière dans la
+  // fenêtre, et ni elle ni aucun de ses boutons ne recouvre un autre îlot (même intention : rien de caché, L2-2).
+  const sb = await page.locator('[data-toolbar="outils"]').boundingBox();
+  const sst = await stageBox(page);
+  const inWin = (b) => b.x >= -0.5 && b.y >= -0.5 && b.x + b.width <= VIEWPORT.width + 0.5 && b.y + b.height <= VIEWPORT.height + 0.5;
+  const sHit = await islandsOverlapping(page, '[data-toolbar="outils"]', { x: sb.x, y: sb.y, w: sb.width, h: sb.height });
+  check(sst.x === 0 && sst.y === 0 && sst.width === VIEWPORT.width && sst.height === VIEWPORT.height && inWin(sb) && sb.x <= 24 && sHit.length === 0,
+    `profil simple : la scène garde la fenêtre, la barre est entière à gauche sans recouvrir un autre îlot (barre x=${sb.x}..${sb.x + sb.width}, scène x=${sst.x}${sHit.length ? ` ; recouvre ${sHit.join(", ")}` : ""})`);
+  const sBad = [];
+  for (const el of await page.locator('[data-toolbar="outils"] button[data-item]').all()) {
+    const r = await el.boundingBox();
+    if (!r) continue;
+    const h = await islandsOverlapping(page, '[data-toolbar="outils"]', { x: r.x, y: r.y, w: r.width, h: r.height });
+    if (!inWin(r) || h.length > 0) sBad.push(await el.getAttribute("data-item"));
+  }
+  check(sBad.length === 0, `profil simple : chaque bouton de la barre est entier dans la fenêtre, sans recouvrir un autre îlot${sBad.length ? ` (fautifs : ${sBad.join(", ")})` : ""}`);
   await shot("simple");
   await page.reload();
   await ready();
