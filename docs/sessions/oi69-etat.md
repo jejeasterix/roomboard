@@ -59,3 +59,10 @@ Suite web complète 01:10 : 349 fichiers, 7711 tests verts (référence 7481).
 - Rouges intermittents : bloc-hôte 3c (cause : `depart` délivré sans source, 1/30 sous charge, limite réelle, 3 rejeux seuls verts ; essai absent de main) ; S4 filechooser (cause non trouvée, 3 passes vertes) ; S4 témoin (attente de condition ajoutée).
 - Relecture du changé : 1 majeur (bande sur l'avertissement) corrigé, mineurs corrigés.
 - PR #158 ouverte. e2e lancé 03:35 (charge 5,93, 2 autres e2e, 4 ouvriers), tête 48b0b273.
+
+## Tour 3 (06:06 →)
+- OH49 intégré (d30d8995 ; 5 conflits de listes et `engine.ts` : `runAll` d'OI69 et `replaceElement` d'OH49 gardés).
+- Seize essais rejoués seuls sur d30d8995, tous verts (oh12, oh13, instruments, maths, géométrie, nombres, oh14, clic-fantôme, réglages-design, imports lot 5, oh15, solides, oi69 ×4).
+- Comptes 11 → 13 dans oh12, oh14, oh15 : les deux vignettes ajoutées sont « Page web » et « Bloc de code » d'OI69 (`class-tools.ts`).
+- Relecture du delta : majeur (double toucher sur « Activer » atteignant « Oui ») corrigé ; « Oui » armé par un appui reçu sur lui, ou activation sans pointeur ; lecture de page OI77 exclut les éléments web ; focus rendu après « Annuler ».
+- e2e 3 lancé 06:22 (charge 1,40, 0 autre e2e, 1 ouvrier), tête eb610124.
