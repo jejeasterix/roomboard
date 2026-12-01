@@ -9,7 +9,7 @@ import { render } from "solid-js/web";
 import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
-import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey } from "../engine/input/keys";
+import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, textKey } from "../engine/input/keys";
 import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
@@ -51,6 +51,11 @@ import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import type { ActiveProfile } from "./active-profile";
 import { IslandLayer } from "./Island";
 import { ObjectBar } from "./ObjectBar";
+import { LectureTexte } from "./LectureTexte";
+import { createReconnaissance, type SourceLue } from "../app/reconnaitre-texte";
+import { lancerLecture, type DepsPageLue } from "../app/page-lue";
+import { chargerImageLue } from "../app/image-lue";
+import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
 import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
@@ -64,6 +69,8 @@ import { dropTarget, layerRows } from "../app/layer-list";
 import { SideBar, type LayersPort, type PagesPort } from "./SideBar";
 import { createPageThumbs, type PageThumbs } from "./page-thumbs";
 import { PdfImportDialog } from "./PdfImportDialog";
+import { TextOfferDialog } from "./TextOfferDialog";
+import type { TextOffer } from "../app/text-offer";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
@@ -84,7 +91,7 @@ import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
-import { clearToast, showToast } from "./toast";
+import { clearToast, showNotice, showToast } from "./toast";
 import "./rb.css";
 
 /** C11a (P21) : annotation de bureau ; absente (web, tests anciens) : tableau seul. */
@@ -122,6 +129,8 @@ export interface AppProps {
   readonly sidebar?: { toggle?: (tab: "pages" | "calques") => void };
   /** OG99 (D22) : choix du mode d'import d'un PDF ; la boîte est montée tant qu'une question attend ; absent : jamais. */
   readonly pdfChoice?: Pick<PdfChoice, "pending" | "answer">;
+  /** OI77 (D12) : proposition « Reconnaître le texte ? » d'un document scanné ; la boîte est montée tant qu'elle est ouverte ; absent : jamais. */
+  readonly textOffer?: Pick<TextOffer, "open" | "close">;
   /** OH12 (DA-4, DA-5) : plein écran et F5 (coque seulement) ; absent : plein écran du navigateur, sans F5. */
   readonly present?: { readonly fullscreen: FullscreenPort; readonly f5: boolean };
   /** OH46 (M3) : calculatrice (lecteur d'expressions du cœur) ; absente (tests anciens) : l'action n'ouvre rien. */
@@ -636,6 +645,7 @@ export function App(props: AppProps): JSX.Element {
       insertPages: () => void ws.insertPages(),
       resetBars: () => resetBars(),
       exportPdf: () => void ws.exportPdf(),
+      recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
       confirm: (m) => props.shell.confirm(m),
       exportBoard: (format) => void ws.exportBoard(format),
@@ -710,6 +720,46 @@ export function App(props: AppProps): JSX.Element {
   const remote = ann === undefined ? local : ann.remote(local);
   /** P21 : en annotation, la barre parle à `annotate` ; sinon au moteur local. */
   const pick = (): ToolbarHost => (annotating() ? remote : local);
+  const chargerElement = async (tab: TabSession, id: string): Promise<SourceLue | null> => {
+    const el = tab.board.doc.element(id);
+    if (el?.kind !== "image") return null;
+    return chargerImageLue(tab.board.engine.state().page, el.image, el.transform, { assets: tab.assets, decode: (b, k) => decodeImage(b, k) });
+  };
+  /** OI77 (D8) : ce qu'il faut pour lire la page montrée de l'onglet actif (son fond, puis ses images). */
+  const pageALire = (tab: TabSession): DepsPageLue => {
+    const page = tab.board.engine.state().page;
+    return {
+      page,
+      backdrop: tab.board.doc.page(page)?.backdrop ?? null,
+      imageIds: tab.board.doc.elementIdsOfKind(page, "image").filter((id) => tab.board.doc.element(id)?.kind === "image"),
+      rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
+      decoderFond: async (asset) => {
+        const blob = tab.assets.get(asset);
+        return blob === undefined ? null : (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
+      },
+      chargerImage: (id) => chargerElement(tab, id),
+    };
+  };
+  /** OI77 (D11) : bouton, raccourci et action de la barre d'objet : l'image sélectionnée seule, sinon la page montrée. */
+  const recognizeText = (): void => void lancerLecture(reco, state().selectionImage ?? null, () => ws.active(), pageALire);
+  // OI77 (D6 à D11, D15) : lecture du texte d'une image ; `lireTexte` n'est chargé qu'au premier clic.
+  const reco = createReconnaissance({
+    lire: async (image, langue, o) => (await import("../reconnaissance/lire")).lireTexte(image, langue, o),
+    langue: () => optionSettings.textLanguage(),
+    // L'onglet est pris au lancement : changer ou fermer l'onglet pendant la lecture ne déplace pas la pose.
+    cible: () => {
+      const tab = ws.active();
+      return {
+        engine: tab.board.engine,
+        couleur: () => tab.board.engine.textStyle().color,
+        vivant: () => ws.tabs.list().some((t) => t.session === tab),
+        charger: (id) => chargerElement(tab, id),
+      };
+    },
+    say: (text) => showNotice(text),
+  });
+  const [lecture, setLecture] = createSignal(reco.etat());
+  onCleanup(reco.onChange(() => setLecture(reco.etat())));
   const host: ToolbarHost = {
     setTool: (tool, preset) => {
       pick().setTool(tool, preset);
@@ -727,6 +777,7 @@ export function App(props: AppProps): JSX.Element {
       if ((a === "mirror" && state().mirroring === true) || (a === "rotation-center" && state().centering === true)) focusStage(props.stages);
     },
     imagePanel: () => pick().imagePanel(),
+    recognizeText: () => recognizeText(),
     // Seulement si le contrôleur actif l'a : sinon le segment inactif rejoue l'action (repli de PointerSwitch).
     get pointer() {
       const p = pick().pointer;
@@ -791,6 +842,12 @@ export function App(props: AppProps): JSX.Element {
       if (cov !== null) {
         e.preventDefault();
         if (!e.repeat) host.runAction(cov);
+        return;
+      }
+      // OI77 (D11) : Alt+Maj+L lit l'image sélectionnée seule, sinon la page (hors champ, hors annotation).
+      if (!annotating() && textKey(key) !== null) {
+        e.preventDefault();
+        if (!e.repeat) host.runAction("recognize-text");
         return;
       }
       const action = annotating() ? null : appShortcut(key);
@@ -1034,6 +1091,7 @@ export function App(props: AppProps): JSX.Element {
               </Show>
             )}
           />
+          <LectureTexte etat={lecture} annuler={() => reco.annuler()} />
           {/* OG41 (DA3) : barre d'objet par portail dans .rb-stages, collée à la sélection ; obstacles : les îlots et les barres de média. */}
           <ObjectBar
             view={objectView}
@@ -1292,6 +1350,13 @@ export function App(props: AppProps): JSX.Element {
             />
           </div>
         )}
+      </Show>
+      <Show when={props.textOffer?.open() === true}>
+        <TextOfferDialog
+          yes={() => { props.textOffer?.close(); recognizeText(); }}
+          no={() => props.textOffer?.close()}
+          never={() => { props.textOffer?.close(); optionSettings.setProposeText(false); }}
+        />
       </Show>
       <Show when={props.pdfChoice?.pending() ?? null}>
         {(q) => <PdfImportDialog name={q().name} word={q().word} choose={(m) => props.pdfChoice?.answer(m)} cancel={() => props.pdfChoice?.answer(null)} />}

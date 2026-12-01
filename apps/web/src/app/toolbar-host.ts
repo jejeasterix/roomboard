@@ -30,6 +30,8 @@ export interface ToolbarHost {
   selection(a: SelectionAction): void;
   /** C5 (I25) : bouton « Image » de la rangée Sélection : ouvre ou ferme le panneau de retouche. */
   imagePanel(): void;
+  /** OI77 (D11) : « Reconnaître le texte » de la barre d'objet, sur l'image sélectionnée ; absent (hôte partiel) : sans effet. */
+  recognizeText?(): void;
   /** design-l4 (L4-9) : segment de la commande Dessin / Souris ; absent (hôte partiel) : le segment rejoue l'action. */
   pointer?(mode: PointerMode): void;
 }
@@ -72,6 +74,8 @@ export interface HostTargets {
   resetBars?(): void;
   /** C12 (PF19) : « Exporter en PDF… » ; absent (hôte partiel) : sans effet (PC9). */
   exportPdf?(): void;
+  /** OI77 (D11) : « Reconnaître le texte » : l'image sélectionnée seule, sinon la page montrée ; absent (hôte partiel) : sans effet. */
+  recognizeText?(): void;
   /** C13 (D17) : « Enregistrer une copie au format .iwb… » ou « … .ubz… » ; absent (hôte partiel) : sans effet. */
   exportBoard?(format: "iwb" | "ubz"): void;
   /** C16 (O19) : « Modifier dans l'application d'origine » ; absent (hôte partiel) : sans effet. */
@@ -117,6 +121,7 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   "page-duplicate": (t) => void t.engine().duplicatePage(),
   "edit-original": (t) => t.editOriginal?.(),
   "export-pdf": (t) => t.exportPdf?.(),
+  "recognize-text": (t) => t.recognizeText?.(),
   "export-iwb": (t) => t.exportBoard?.("iwb"),
   "export-ubz": (t) => t.exportBoard?.("ubz"),
   "fit-page": (t) => t.engine().fitPage(),
