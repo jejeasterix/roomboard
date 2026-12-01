@@ -7,6 +7,7 @@ import { BUBBLE_KEY_MS, createSelectTool } from "./select";
 import { rotationMatrix } from "../../core/arrange";
 import { moveHandlePoint, rotateHandlePoint, transformBounds } from "./handles";
 import type { SelectionTool, ToolContext } from "./tool";
+import type { SolidSpec } from "../maths/solids";
 import type { KeyLike } from "../input/keys";
 import type { CellMenu, CellMenuItem } from "../../ui/cell-menu";
 import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
@@ -14,7 +15,10 @@ import { HOLD_MS } from "./table";
 
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 
-function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string) {
+/** OH49 : ids que la session dit solides (`ctx.solidOf` non nul) ; la sorte n'est pas lue par l'outil. */
+const SOLID = { kind: "cube" } as unknown as SolidSpec;
+
+function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string, solids: ReadonlySet<string> = new Set<string>()) {
   const base = fakeCore.blank();
   // `flagged` : ids dont la vue porte `dragCopy` (injecté ici sans passer par SetStyle).
   const doc = new Proxy(base, {
@@ -44,6 +48,7 @@ function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), point
     shift: () => shift,
     alt: () => alt,
     ...(pointer !== undefined ? { pointerType: () => pointer } : {}),
+    solidOf: (id: string) => (solids.has(id) ? SOLID : null),
     requestFrame: () => {},
     duplicate: (ids, dx, dy, strip) => {
       dups.push([[...ids], dx, dy, strip]);
@@ -1570,5 +1575,61 @@ describe("OH47 rotation autour du centre (#14 à #16, #24 à #27)", () => {
     expect(s.hides()).toBe(h0);
     vi.advanceTimersByTime(1);
     expect(s.hides()).toBe(h0 + 1);
+  });
+});
+
+describe("OH49 Sélection : solide choisi seul (cadrage #5)", () => {
+  /** `a` : solide (index de la session) ; `b` : relief importé ou autre élément (pas un solide), sans `dragCopy`. */
+  function solids() {
+    const ids = new Set<string>();
+    const s = setup(1, new Set<string>(), undefined, ids);
+    const a = s.rect(100, 100, 200, 200);
+    const b = s.rect(400, 100, 500, 200);
+    ids.add(a);
+    return { ...s, a, b };
+  }
+
+  it("OH49 poignée Déplacer montrée pour un solide choisi seul sans dragCopy ; absente pour un autre élément sans dragCopy", () => {
+    const { tool, a, b } = solids();
+    gesture(tool, [[150, 150]]);
+    expect(tool.selection()).toEqual([a]);
+    expect(tool.live().overlay?.move).toBe(true);
+    gesture(tool, [[450, 150]]);
+    expect(tool.selection()).toEqual([b]);
+    expect(tool.live().overlay?.move).toBe(false);
+  });
+
+  it("OH49 poignée Déplacer touchée sur un solide choisi seul : il se déplace (une Transform)", () => {
+    const { doc, tool, runs, a } = solids();
+    gesture(tool, [[150, 150]]);
+    const [hx, hy] = moveHandlePoint(doc.bounds([a])!, 1);
+    runs.length = 0;
+    expect(tool.pressedSolid?.()).toBeNull();
+    gesture(tool, [[hx, hy], [hx + 100, hy]]);
+    expect(runs.map((r) => r.type)).toEqual(["Transform"]);
+    expect(doc.element(a)?.transform?.[4]).toBe(200);
+  });
+
+  it("OH49 pressedSolid : corps du solide seul → son id ; poignée, autre élément, plusieurs éléments → null", () => {
+    const { doc, tool, a, b, setShift } = solids();
+    tool.begin(1, [at(150, 150)]);
+    expect(tool.pressedSolid?.()).toBe(a);
+    tool.close(1, "cancel");
+    expect(tool.selection()).toEqual([a]);
+    const [hx, hy] = moveHandlePoint(doc.bounds([a])!, 1);
+    tool.begin(2, [at(hx, hy)]);
+    expect(tool.pressedSolid?.()).toBeNull();
+    tool.close(2, "cancel");
+    tool.begin(3, [at(450, 150)]);
+    expect(tool.pressedSolid?.()).toBeNull();
+    tool.close(3, "end");
+    setShift(true);
+    gesture(tool, [[150, 150]]);
+    setShift(false);
+    expect(tool.selection()).toHaveLength(2);
+    tool.begin(4, [at(150, 150)]);
+    expect(tool.pressedSolid?.()).toBeNull();
+    tool.close(4, "cancel");
+    expect(b).not.toBe(a);
   });
 });
