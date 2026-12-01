@@ -83,6 +83,20 @@ describe("OI68 moteur : outil Cadre", () => {
     expect(r.y1 - r.y0).toBeGreaterThan(r.x1 - r.x0);
     expect(doc.elementIdsOfKind(s.page, "frame")).toHaveLength(1);
   });
+  it("OI68 page Infini : Ajuster la page cadre aussi un cadre seul (frameAwareBounds), même loin de l'origine", () => {
+    const { doc, engine } = setup();
+    expect(engine.setPageMode("infinite")).toBe(true);
+    const id = engine.placeA4("landscape");
+    expect(id).not.toBeNull();
+    doc.apply({ type: "Transform", ids: [id!], matrix: [1, 0, 0, 1, 20000, 15000] });
+    const f = engine.state().frames![0]!.rect;
+    expect(f.x0).toBeGreaterThan(10000);
+    engine.fitPage();
+    const [x0, y0] = worldToScreen(engine.camera(), f.x0, f.y0);
+    const [x1, y1] = worldToScreen(engine.camera(), f.x1, f.y1);
+    for (const x of [x0, x1]) expect(x).toBeGreaterThanOrEqual(-1), expect(x).toBeLessThanOrEqual(1281);
+    for (const y of [y0, y1]) expect(y).toBeGreaterThanOrEqual(-1), expect(y).toBeLessThanOrEqual(721);
+  });
   it("OI68 Ctrl+Z une fois retire le cadre posé", () => {
     const { doc, engine } = setup();
     engine.placeA4("landscape");
