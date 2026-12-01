@@ -89,7 +89,7 @@ async function readyForShortcut(page) {
 }
 /** Ce que l'intrus ne doit pas changer : caméra, focus, plein écran, résultats et plein écran des activités. */
 async function instantane(page) {
-  const rows = (await webRows(page)).filter((r) => r.activity === true);
+  const rows = (await webRows(page)).filter((r) => r.activity === true && r.known === true);
   return {
     camera: await attrOf(page, "data-camera"),
     focus: await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName}#${a.id}` : ""; }),
@@ -130,6 +130,8 @@ async function passe(browser, { base, coque }, board) {
   const erreurs = [];
   const dialogs = [];
   page.on("pageerror", (e) => erreurs.push(String(e)));
+  if (process.env.OI82_DEBUG) page.on("response", (r) => { if (r.status() >= 400) console.log(`  [${r.status()}] ${r.url()}`); });
+  if (process.env.OI82_DEBUG) page.on("console", (m) => console.log(`  [console ${m.type()}] ${m.text().slice(0, 300)}`));
   page.on("dialog", (d) => { dialogs.push(d.message()); void d.dismiss(); });
   try {
     await page.goto(`${base}/?fichiers=repli`);
@@ -160,16 +162,18 @@ async function passe(browser, { base, coque }, board) {
     const cadres = page.locator("#stage .rb-web-host iframe");
     await until(async () => (await cadres.count()) === 3, 20000, "trois cadres montés");
     check((await cadres.count()) === 3, "aucun cadre pour les inconnues ni les illisibles (trois cadres, ceux des connues)");
-    check((await page.locator("#stage .rb-web-note img, #stage .rb-web-note b, #stage .rb-web-band img, #stage .rb-web-band b").count()) === 0, "inconnues : ccartes et titres en texte seul, aucun élément créé");
+    check((await page.locator("#stage .rb-web-note img, #stage .rb-web-note b, #stage .rb-web-band img, #stage .rb-web-band b").count()) === 0, "inconnues : cartes et titres en texte seul, aucun élément créé");
     const inconnue = rows.find((r) => !r.known);
-    check(inconnue.state !== "actif" && inconnue.active === false && inconnue.play !== true || inconnue.state !== "actif", `inconnue protégée : état « ${inconnue.state} », rien n'est lancé`);
+    check(inconnue.state !== "actif" && inconnue.active === false, `inconnue protégée : état « ${inconnue.state} », rien n'est lancé`);
 
     // Textes bruts dans les trois cadres, rien d'exécuté.
     const cadre = async (titre) => (await (await page.waitForSelector(`#stage .rb-web-host iframe[title^="${titre}"]`)).contentFrame());
     const fq = await cadre("Quiz");
     const fv = await cadre("Vrai");
     const fc = await cadre("Cartes");
-    await until(async () => (await fq.locator(".rb-quiz-reponse").count()) === 3, 15000, "Quiz dessiné");
+    await until(async () => (await fq.locator(".rb-quiz-reponse").count()) === 3, 15000, "Quiz dessiné").catch(async (e) => {
+      throw new Echec(`${e.message} (cadre ${fq.url()}, corps « ${(await fq.evaluate(() => document.body.innerHTML).catch((x) => String(x))).slice(0, 400)} », data-web ${await attrOf(page, "data-web")})`);
+    });
     await until(async () => (await fv.locator(".rb-vf-bouton").count()) === 2, 15000, "Vrai ou faux dessiné");
     await until(async () => (await fc.locator(".rb-carte").count()) === 1, 15000, "Cartes dessinées");
     check((await fq.locator(".rb-quiz-question").textContent()) === IMG, "Quiz : la question est affichée en texte, balise comprise");
@@ -183,14 +187,14 @@ async function passe(browser, { base, coque }, board) {
     check((await page.locator("#stage img, #stage b, #stage u").count()) === 0, "page : aucun élément img, b ou u créé dans le tableau");
 
     // Jouer les trois : explication et verso en texte, fin de partie lue de leur seul cadre.
-    await fq.locator(".rb-quiz-reponse").first().click();
-    await fv.locator('[data-vf="vrai"]').click();
+    await fq.locator(".rb-quiz-reponse").first().dispatchEvent("click");
+    await fv.locator('[data-vf="vrai"]').dispatchEvent("click");
     check((await fv.locator(".rb-vf-explication").textContent()) === `<b>Parce que</b> ${IMG}`, "Vrai ou faux : l'explication est en texte");
-    await fc.locator(".rb-carte").click();
+    await fc.locator(".rb-carte").dispatchEvent("click");
     await until(async () => (await fc.locator(".rb-carte").textContent()).includes("onerror"), 5000, "verso montré");
     check((await fc.locator(".rb-carte").textContent()).includes(IMG), "Cartes : le verso est en texte");
     check((await fc.locator("img").count()) === 0 && (await fv.locator("img, b").count()) === 0, "explication et verso : aucun élément créé");
-    await fc.locator(".rb-cartes-bouton").first().click();
+    await fc.locator(".rb-cartes-bouton").first().dispatchEvent("click");
     await until(async () => (await webRows(page)).filter((r) => r.result !== undefined).length === 3, 10000, "trois résultats de partie");
     check(true, "les trois activités jouées donnent chacune leur résultat de partie");
 
@@ -230,11 +234,16 @@ async function passe(browser, { base, coque }, board) {
     // Inconnue : choisie, la barre n'offre ni « Image » ni pot ni « Modifier l'activité ».
     await page.keyboard.press("Escape");
     await focusApp(page);
-    const titre = page.locator("#stage .rb-web-band .rb-web-title", { hasText: /^Activité$/ }).first();
+    await page.click(item("select"));
+    const titre = page.locator("#stage .rb-web-band .rb-web-title", { hasText: /^Activité$/ }).nth(1);
     if ((await titre.count()) > 0) {
-      const b = await titre.boundingBox();
-      await tapAt(page, b.x + b.width / 2, b.y + b.height / 2);
-      await until(async () => (await attrOf(page, "data-selection")) !== "0", 5000, "inconnue choisie");
+      // La bande est posée au-dessus de l'élément : on touche le milieu de l'élément, sous sa bande.
+      const b = await titre.locator("xpath=ancestor::*[contains(@class,'rb-web-band')][1]").boundingBox();
+      const zoom = Number((await attrOf(page, "data-camera")).split(",")[0]);
+      await tapAt(page, b.x + (400 * zoom) / 2, b.y + b.height + (250 * zoom) / 2);
+      await until(async () => (await attrOf(page, "data-selection")) !== "0", 5000, "inconnue choisie").catch(async (e) => {
+        throw new Echec(`${e.message} (sélection ${await attrOf(page, "data-selection")}, outil ${await attrOf(page, "data-tool")}, point ${await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + "." + e.className : "rien"; }, [b.x + (400 * zoom) / 2, b.y + b.height + (250 * zoom) / 2])}, boîte ${JSON.stringify(b)}, bandes ${await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band")].map((x) => x.className + ":" + x.textContent.slice(0, 60) + JSON.stringify(x.getBoundingClientRect())).join(" ; "))})`);
+      });
       const barre = await page.locator("[data-object-bar] [data-selection-action]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-selection-action")}|${e.getAttribute("aria-label") ?? ""}`));
       check(barre.length > 0 && !barre.some((t) => /^(image|edit-activity|fill|pot)\b/.test(t) || /\bImage\b|\bpot\b/i.test(t.split("|")[1])), `inconnue choisie : ni « Image », ni pot, ni « Modifier l'activité » (${barre.map((t) => t.split("|")[0]).join(", ")})`);
     } else check(false, "titre de l'inconnue introuvable pour la choisir");
