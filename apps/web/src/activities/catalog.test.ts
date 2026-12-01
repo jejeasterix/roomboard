@@ -18,7 +18,8 @@ describe("liste fermée", () => {
 
   it("modelOf : liste fermée, jamais un nom hérité", () => {
     expect(modelOf("quiz")).toBe(QUIZ);
-    expect(modelOf("cartes")).toBeNull();
+    expect(modelOf("cartes")).toBe(CARTES);
+    expect(modelOf("cartes", { models: [QUIZ], upgrades: {} })).toBeNull();
     expect(modelOf("cartes", ALL)).toBe(CARTES);
     for (const n of ["bingo", "", "Quiz", "quiz ", "__proto__", "constructor", "toString", "hasOwnProperty"]) {
       expect(modelOf(n, ALL)).toBeNull();
