@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
-import { ISLANDS_RESIZED } from "../app/island-watch";
+import { ISLANDS_RESIZED, ISLAND_REMEASURE } from "../app/island-watch";
 import type { ButtonSize, ToolItem, Toolbar as Bar } from "../toolbar";
 import { Icon, TipBubble, tipPointerHandlers } from "./IconButton";
 import { iconFor } from "./icons";
@@ -210,6 +210,13 @@ export function Island(props: IslandProps): JSX.Element {
   });
   const at = motion.at;
   const drag = motion.drag;
+  /** D13, OI96 : îlot plus près du bord droit (son centre dans la moitié droite), ou ancré à droite tant qu'il n'est pas
+   *  placé : son bord intérieur est à gauche (chevron, poignée de largeur, bord gardé quand sa largeur change). */
+  const endSide = (): boolean => {
+    const p = pos();
+    const a = props.area();
+    return p === null || a.w === 0 ? props.anchor === "side-end" : p.x + size().w / 2 > a.w / 2;
+  };
   const collapsed = (): boolean => chevron && motion.collapsed();
   /** Posé par `left` / `top` : centré ou latéral ; îlot de coin seulement déplacé ou glissé (DA-1). */
   const positioned = (): boolean => !cornerAnchor || (props.movable && (at() !== null || drag() !== null));
@@ -283,7 +290,11 @@ export function Island(props: IslandProps): JSX.Element {
     else el.setAttribute("data-compact", was);
     if (prev === "") el.style.removeProperty("max-inline-size");
     else el.style.setProperty("max-inline-size", prev);
+    // OI96 : îlot latéral déplacé dans la moitié droite : sa largeur change (poignée, miniatures, repli), il garde son bord
+    // droit ; la poignée de largeur, sur son bord intérieur, reste sous le pointeur.
+    const before = natural().w;
     setNatural(n);
+    if (before > 0 && n.w !== before && isSide(props.anchor) && endSide()) motion.shift(before - n.w);
     setCompactSize(c);
     setShownH(seen);
   };
@@ -322,6 +333,8 @@ export function Island(props: IslandProps): JSX.Element {
   onMount(() => {
     measure();
     if (el !== undefined && props.track !== undefined) onCleanup(props.track(el));
+    el?.addEventListener(ISLAND_REMEASURE, measure);
+    onCleanup(() => el?.removeEventListener(ISLAND_REMEASURE, measure));
     let frame = 0;
     const later = (): void => {
       cancelAnimationFrame(frame);
@@ -401,7 +414,8 @@ export function Island(props: IslandProps): JSX.Element {
     const p = pos();
     if (p === null) return;
     queueMicrotask(placeContext);
-    props.onPlaced?.({ x: p.x, y: p.y, w: Math.min(size().w, p.maxWidth) + spill(), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}) });
+    // OI96 : poignée de largeur à gauche (îlot à droite) : son débord est à gauche de l'îlot.
+    props.onPlaced?.({ x: p.x - (endSide() ? spill() : 0), y: p.y, w: Math.min(size().w, p.maxWidth) + spill(), h: size().h, moved: at() !== null || drag() !== null, ...(ctxRect() !== null ? { ctx: ctxRect() } : {}) });
   });
 
   /** Position affichée, px de la case ; îlot de coin dans son groupe : origine du groupe plus son décalage dans le
@@ -421,10 +435,7 @@ export function Island(props: IslandProps): JSX.Element {
   /** D13 : chevron vers le haut (horizontal), vers le bord le plus proche (vertical). */
   const chevronIcon = (): string => {
     if (motion.orient() === "h") return "collapse";
-    const p = pos();
-    const a = props.area();
-    const right = p === null || a.w === 0 ? props.anchor === "side-end" : p.x + size().w / 2 > a.w / 2;
-    return right ? "chevron-right" : "chevron-left";
+    return endSide() ? "chevron-right" : "chevron-left";
   };
   /** D13 : réouverture à l'icône de l'outil actif s'il est dans la barre, sinon du premier élément visible. */
   const reopenIcon = (): string => {
@@ -440,6 +451,7 @@ export function Island(props: IslandProps): JSX.Element {
       class="rb-island"
       data-island={props.bar.id}
       data-anchor={startOf(props.bar).anchor}
+      data-side={isSide(props.anchor) ? (endSide() ? "end" : "start") : undefined}
       data-orient={reorients ? motion.orient() : undefined}
       data-moved={at() !== null || drag() !== null ? "1" : undefined}
       data-front={motion.front() ? "1" : undefined}

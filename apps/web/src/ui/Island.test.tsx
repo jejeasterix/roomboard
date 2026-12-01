@@ -4,7 +4,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IslandState } from "../device-settings";
 import type { ToolItem, Toolbar as Bar } from "../toolbar";
-import { ISLANDS_RESIZED } from "../app/island-watch";
+import { ISLANDS_RESIZED, ISLAND_REMEASURE } from "../app/island-watch";
 import { COLLAPSE_LABEL, EXPAND_LABEL, GRIP_LABEL, Island, IslandLayer, gripLabel, type IslandStore } from "./Island";
 import type { Anchor, Box, Corners, Lane } from "./island-place";
 
@@ -860,6 +860,39 @@ describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
     } finally {
       window.removeEventListener("keydown", seen);
     }
+  });
+  it("OI96 (discrimine) : Pages déplacée dans la moitié droite : poignée côté intérieur (data-side end) ; sa largeur change, elle garde son bord droit, gardé sur l'appareil", () => {
+    let w = 240;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(w, 600), x: 0, left: 0, right: w } as DOMRect;
+      return real.call(this);
+    });
+    const { island, s } = setup({ b: bar("pages", "pages"), anchor: "side-start", saved: { at: { x: 1000, y: 100 }, collapsed: null } });
+    expect(island().style.left).toBe("1000px");
+    expect(island().getAttribute("data-side")).toBe("end");
+    w = 320;
+    island().dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island().style.left).toBe("920px"); // bord droit 1240 gardé
+    expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "pages", { at: { x: 920, y: 100 }, collapsed: null });
+    w = 196;
+    island().dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island().style.left).toBe("1044px");
+  });
+  it("OI96 : Pages à sa place de départ (gauche) : data-side start, sa largeur change, le bord gauche reste, rien d'écrit", () => {
+    let w = 240;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("rb-island")) return { ...rect(w, 600), x: 0, left: 0, right: w } as DOMRect;
+      return real.call(this);
+    });
+    const { island, s } = setup({ b: bar("pages", "pages"), anchor: "side-start" });
+    const left = island().style.left;
+    expect(island().getAttribute("data-side")).toBe("start");
+    w = 320;
+    island().dispatchEvent(new Event(ISLAND_REMEASURE));
+    expect(island().style.left).toBe(left);
+    expect(s.setIsland).not.toHaveBeenCalled();
   });
   it("OI60 × OI61 S5 (discrimine) : Pages dépliée, sa poignée de largeur déborde de 24 px : le rectangle posé la compte (panneau d'options et îlot voisin se posent après elle)", () => {
     const real = Element.prototype.getBoundingClientRect;

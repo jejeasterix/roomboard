@@ -53,6 +53,8 @@ export interface IslandMotion {
   expand(): void;
   /** Abandonne un glisser en cours sans écrire (démontage). */
   stop(): void;
+  /** OI96 : décale la position gardée de `dx` (bornée, écrite) ; rien sans position gardée ni pendant un glisser. */
+  shift(dx: number): void;
 }
 
 /** D17 : jeton du dernier îlot touché, commun à tous les îlots ; en mémoire seulement. */
@@ -171,5 +173,11 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
     if (collapsed()) toggle();
   };
 
-  return { at, drag, collapsed, orient, front, onGripDown, onGripKey, home, toggle, expand, stop };
+  const shift = (dx: number): void => {
+    const a = at();
+    if (a === null || drag() !== null || dx === 0) return;
+    commit(o.place({ x: a.x + dx, y: a.y }));
+  };
+
+  return { at, drag, collapsed, orient, front, onGripDown, onGripKey, home, toggle, expand, stop, shift };
 }

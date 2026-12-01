@@ -228,6 +228,8 @@ if [ "$E2E" = 1 ]; then
   echo "restes personnalisation 1 : OK"
   node scripts/essais/oi61-barres-navigateur.mjs
   echo "OI61 barres flottantes : OK"
+  node scripts/essais/oi96-poignee-pages-navigateur.mjs
+  echo "OI96 poignée de Pages à droite : OK"
   node scripts/essais/gomme-trait-epais-navigateur.mjs
   node scripts/essais/gomme-paume-navigateur.mjs
   node scripts/essais/gomme-objets-navigateur.mjs
