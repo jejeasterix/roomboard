@@ -199,7 +199,7 @@ describe("OI77 (D11) : Reconnaître le texte", () => {
 
 describe("OI77 (D16) : Cacher / Montrer l'image d'origine", () => {
   const act = OBJECT_ACTIONS.find((a) => a.id === "source-cover")!;
-  const vue = (sourceCover: "shown" | "hidden" | null): ToolbarView => ({ selection: ["a"], sourceCover } as ToolbarView);
+  const vue = (sourceCover: "shown" | "hidden" | null): ToolbarView => ({ selection: ["a"], sourceCover } as unknown as ToolbarView);
   it("montrée seulement quand la page porte un cache, dans « … »", () => {
     expect([objectActionShown("source-cover", vue(null)), objectActionShown("source-cover", vue("shown")), objectActionShown("source-cover", vue("hidden")), act.more]).toEqual([false, true, true, true]);
   });

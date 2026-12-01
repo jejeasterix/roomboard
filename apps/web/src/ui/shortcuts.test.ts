@@ -344,6 +344,10 @@ describe("OI68 : gestes des cadres (T7)", () => {
 
 describe("OI77 : Alt+Maj+L, Reconnaître le texte (textKey)", () => {
   const k = (o: Partial<KeyLike> = {}): KeyLike => ({ key: "L", code: "KeyL", ctrlKey: false, metaKey: false, shiftKey: true, altKey: true, isComposing: false, target: null, ...o });
+  it("OI77 (D16) : Alt+Maj+O cache ou montre l'image d'origine", () => {
+    expect(textKey(k({ key: "O", code: "KeyO" }))).toBe("source-cover");
+    expect(textKey(k({ code: "KeyO", altKey: false }))).toBeNull();
+  });
   it("lu par `code` (Option+L donne un signe sous macOS), Alt et Maj seuls", () => {
     expect(textKey(k())).toBe("recognize-text");
     expect(textKey(k({ key: "¬" }))).toBe("recognize-text");
