@@ -136,3 +136,10 @@ describe("FORMAT_LOTS : OH67", () => {
     expect(formatRows().find((r) => r.ext === ".pdf")?.notes.join(" ")).toContain("tableaux à grille nette en tableaux");
   });
 });
+
+describe("FORMAT_LOTS : OI82", () => {
+  it("OI82 : la note .roomboard dit activités : réglages seulement, jamais de code, et finit la liste", () => {
+    const notes = formatRows().find((r) => r.ext === ".roomboard")?.notes ?? [];
+    expect(notes[notes.length - 1]).toContain("activités : réglages seulement, jamais de code");
+  });
+});
