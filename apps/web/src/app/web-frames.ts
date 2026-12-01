@@ -572,13 +572,14 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       sized(yes);
       sized(no);
       // « Oui » n'agit que pour un geste commencé sur lui, donc après l'apparition du corps : le relâcher ou le clic d'un
-      // toucher commencé avant (double toucher sur « ask ») n'accorde rien. Au clavier, Entrée ou Espace sur « Oui » arme.
+      // toucher commencé avant (double toucher sur « ask ») n'accorde rien. Au clavier, Entrée ou Espace sur « Oui » arme ;
+      // une activation sans pointeur (`detail` nul : clavier, lecteur d'écran) vaut geste sur le bouton lui-même.
       let armed = false;
       yes.addEventListener("pointerdown", () => void (armed = true));
       yes.addEventListener("pointercancel", () => void (armed = false));
       yes.addEventListener("keydown", (e) => void (armed ||= e.key === "Enter" || e.key === " "));
-      yes.addEventListener("click", () => {
-        if (!armed) return;
+      yes.addEventListener("click", (e) => {
+        if (!armed && e.detail !== 0) return;
         armed = false;
         r.warn?.grant();
       });

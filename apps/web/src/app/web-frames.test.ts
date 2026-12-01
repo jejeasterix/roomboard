@@ -853,7 +853,7 @@ describe("bande, corps et clavier (OI69, relecture adversariale)", () => {
     button(r, "c1", TRUST_STEPS.bloc.ask).click();
     const yes = button(r, "c1", TRUST_STEPS.bloc.yes);
     yes.dispatchEvent(new Event("pointerup", { bubbles: true }));
-    yes.click();
+    yes.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(r.calls.replace).toEqual([]);
     expect(body(r, "c1")!.dataset["kind"]).toBe("warn");
     press(yes);
@@ -865,6 +865,15 @@ describe("bande, corps et clavier (OI69, relecture adversariale)", () => {
     yp.click();
     expect(r.calls.replace).toHaveLength(2);
     expect(r.calls.replace[1]![2]).toBe("marquer");
+  });
+  it("« Oui » activé sans pointeur (detail nul : lecteur d'écran, clavier) accorde ; un clic de pointeur non armé, non", () => {
+    const r = rig([{ id: "c1", content: bloc(), trusted: false }]);
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    const yes = button(r, "c1", TRUST_STEPS.bloc.yes);
+    yes.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    expect(r.calls.replace).toEqual([]);
+    yes.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(r.calls.replace).toHaveLength(1);
   });
   it("clavier : « Annuler » rend le focus au bouton de la bande qui ouvre la demande", () => {
     const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }, { id: "c1", content: bloc(), trusted: false }]);
