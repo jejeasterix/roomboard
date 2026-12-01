@@ -77,8 +77,11 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
 const iframes = (r: Rig): HTMLIFrameElement[] => [...r.stage.querySelectorAll("iframe")];
 const oracle = (r: Rig): { id: string; type: string; state: string; active: boolean }[] => JSON.parse(r.stage.dataset["web"] ?? "null");
 const band = (r: Rig, id: string): HTMLElement => r.stage.querySelector(`.rb-web-band[data-id="${id}"]`)!;
+const body = (r: Rig, id: string): HTMLElement | null => r.stage.querySelector(`.rb-web-body[data-id="${id}"]`);
+/** Texte montré par un cadre : bande et corps (OI69, rendu : l'avertissement et ses boutons sont dans le corps). */
+const shownText = (r: Rig, id: string): string => (band(r, id).textContent ?? "") + (body(r, id)?.textContent ?? "");
 const button = (r: Rig, id: string, label: string): HTMLButtonElement =>
-  [...band(r, id).querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === label || b.textContent === label)! as HTMLButtonElement;
+  [...band(r, id).querySelectorAll("button"), ...(body(r, id)?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === label || b.textContent === label)! as HTMLButtonElement;
 const loaded = (f: HTMLIFrameElement): void => void f.dispatchEvent(new Event("load"));
 
 describe("calque des cadres de page web", () => {
@@ -119,11 +122,11 @@ describe("calque des cadres de page web", () => {
     expect(button(r, "p1", "Afficher la page")).toBeUndefined();
     button(r, "p1", "Afficher la page reçue").click();
     expect(r.calls.replace).toEqual([]);
-    expect(band(r, "p1").textContent).toContain("Cette page vient d'un fichier reçu. L'afficher la chargera depuis Internet, maintenant et aux prochaines ouvertures.");
+    expect(shownText(r, "p1")).toContain("Cette page vient d'un fichier reçu. L'afficher la chargera depuis Internet, maintenant et aux prochaines ouvertures.");
     expect(r.stage.querySelector("[src]")).toBeNull();
     button(r, "p1", "Annuler").click();
     expect(r.calls.replace).toEqual([]);
-    expect(band(r, "p1").textContent).not.toContain("Cette page vient d'un fichier reçu");
+    expect(shownText(r, "p1")).not.toContain("Cette page vient d'un fichier reçu");
     button(r, "p1", "Afficher la page reçue").click();
     button(r, "p1", "Oui, afficher la page").click();
     expect(r.calls.replace).toEqual([["p1", c, "marquer"]]);
@@ -135,14 +138,14 @@ describe("calque des cadres de page web", () => {
     expect(button(r, "p1", "Afficher la page reçue")).toBeUndefined();
     button(r, "p1", "Afficher la page").click();
     expect(r.calls.replace).toEqual([["p1", page("https://example.org/x"), "garder"]]);
-    expect(band(r, "p1").textContent).not.toContain("Cette page vient d'un fichier reçu");
+    expect(shownText(r, "p1")).not.toContain("Cette page vient d'un fichier reçu");
   });
 
   it("une seule source pour les mots du geste de confiance : le bloc reprend TRUST_STEPS", () => {
     expect(WARN_ACTIVATE).toBe(TRUST_STEPS.bloc.warn);
     const r = rig([{ id: "c1", content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: false }]);
     button(r, "c1", TRUST_STEPS.bloc.ask).click();
-    expect(band(r, "c1").textContent).toContain(TRUST_STEPS.bloc.warn);
+    expect(shownText(r, "c1")).toContain(TRUST_STEPS.bloc.warn);
     expect(button(r, "c1", TRUST_STEPS.bloc.yes)).toBeTruthy();
   });
 
@@ -459,7 +462,7 @@ describe("calque des cadres : bloc de code", () => {
     const r = rig([{ id: "c1", content: c, trusted: false }]);
     button(r, "c1", "Activer les scripts de ce bloc").click();
     expect(r.calls.replace).toEqual([]);
-    expect(band(r, "c1").textContent).toContain("Ce bloc vient d'un autre appareil");
+    expect(shownText(r, "c1")).toContain("Ce bloc vient d'un autre appareil");
     button(r, "c1", "Annuler").click();
     expect(r.calls.replace).toEqual([]);
     expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
@@ -707,5 +710,70 @@ describe("écrire dessus : cadre au repos sous les canvas (OI69, T12, DA-8)", ()
     expect(onHoles).toHaveBeenCalledTimes(2);
     frames.dispose();
     stage.remove();
+  });
+});
+
+describe("corps du cadre : carte, avertissement, bande (OI69, correctifs du rendu)", () => {
+  const rect = (el: HTMLElement): { w: number; h: number } => ({ w: parseFloat(el.style.minWidth), h: parseFloat(el.style.minHeight) });
+  it("page reçue en carte : le corps montre titre, adresse et QR, avec « Afficher la page reçue »", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours", { title: "Les fractions" }), trusted: false }]);
+    const b = body(r, "p1")!;
+    expect(b).not.toBeNull();
+    expect(b.querySelector(".rb-web-body-title")!.textContent).toBe("Les fractions");
+    expect(b.querySelector(".rb-web-body-address")!.textContent).toBe("exemple.test/cours");
+    expect(b.querySelector("svg.rb-web-qr")).not.toBeNull();
+    expect(button(r, "p1", "Afficher la page reçue")).toBeTruthy();
+  });
+  it("avertissement en deux temps : texte et deux boutons dans le corps, jamais dans la bande, boutons ≥ 48 px", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }]);
+    button(r, "p1", "Afficher la page reçue").click();
+    expect(body(r, "p1")!.textContent).toContain(TRUST_STEPS.page.warn);
+    expect(band(r, "p1").textContent).not.toContain(TRUST_STEPS.page.warn);
+    for (const label of [TRUST_STEPS.page.yes, TRUST_STEPS.page.no]) {
+      const x = button(r, "p1", label);
+      expect(body(r, "p1")!.contains(x)).toBe(true);
+      expect(band(r, "p1").contains(x)).toBe(false);
+      expect(x.style.minHeight).toBe("var(--rb-btn-m)");
+    }
+    expect(band(r, "p1").querySelector(".rb-web-note")!.textContent).toBe("");
+  });
+  it("avertissement du bloc : même place, dans le corps", () => {
+    const r = rig([{ id: "c1", content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: false }]);
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    expect(body(r, "c1")!.textContent).toContain(TRUST_STEPS.bloc.warn);
+    expect(body(r, "c1")!.contains(button(r, "c1", TRUST_STEPS.bloc.yes))).toBe(true);
+    expect(band(r, "c1").textContent).not.toContain(TRUST_STEPS.bloc.warn);
+  });
+  it("petit cadre : le corps garde une taille lisible (au moins 280 × 200 px)", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }]);
+    r.items[0]!.w = 80;
+    r.items[0]!.h = 50;
+    r.frames.sync();
+    const m = rect(body(r, "p1")!);
+    expect(m.w).toBeGreaterThanOrEqual(280);
+    expect(m.h).toBeGreaterThanOrEqual(200);
+  });
+  it("site qui refuse : titre = nom du site, une phrase d'explication, bouton « Ouvrir dans le navigateur » avec son texte", () => {
+    const r = rig([{ id: "p1", content: { v: 1, type: "page", url: "https://github.com/", title: "" } }]);
+    const b = body(r, "p1")!;
+    expect(b.querySelector(".rb-web-body-title")!.textContent).toBe("github.com");
+    expect(b.textContent).toContain("Ce site ne se laisse pas afficher dans le tableau.");
+    expect(b.textContent).not.toContain("Page web");
+    const open = button(r, "p1", "Ouvrir dans le navigateur");
+    expect(open.textContent).toContain("Ouvrir dans le navigateur");
+  });
+  it("page vivante : pas de corps", () => {
+    const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
+    expect(body(r, "p1")).toBeNull();
+  });
+  it("bande : chaque action montre un libellé, jamais une icône seule ; « Arrêter » a son mot ; cibles ≥ 48 px", () => {
+    const r = rig([{ id: "c1", content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] } }, { id: "p1", content: page("https://example.org/x") }]);
+    for (const id of ["c1", "p1"]) {
+      for (const x of band(r, id).querySelectorAll(".rb-web-actions button")) {
+        expect((x.textContent ?? "").trim().length).toBeGreaterThan(1);
+        expect((x as HTMLElement).style.minHeight).toBe("var(--rb-btn-m)");
+      }
+    }
+    expect(button(r, "c1", "Arrêter").textContent).toBe("Arrêter");
   });
 });

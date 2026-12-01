@@ -11,8 +11,9 @@ describe("carte d'une page web (T4)", () => {
     expect([l.label, l.title, l.address]).toEqual([PAGE_LABEL, "Mon site", "exemple.fr/a"]);
     expect(PAGE_LABEL).toBe("Page web");
   });
-  it("page sans titre : le libellé tient lieu de titre", () => {
-    expect(cardLayout(page("https://exemple.fr/"), 960, 540).title).toBe("Page web");
+  // Changé exprès (OI69, rendu) : « Page web » ne figure plus trois fois ; sans titre, le nom du site tient lieu de titre.
+  it("page sans titre : le nom du site tient lieu de titre", () => {
+    expect(cardLayout(page("https://www.exemple.fr/a"), 960, 540).title).toBe("exemple.fr");
   });
   it("adresse longue raccourcie à 60 caractères, points de suspension compris", () => {
     const l = cardLayout(page(`https://exemple.fr/${"a".repeat(200)}`), 960, 540);
