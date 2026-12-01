@@ -1628,6 +1628,38 @@ describe("OI68 Sélection et cadres (D8, D9, D5)", () => {
     expect(runs.filter((r) => r.type === "Transform")).toEqual([]);
   });
 
+  // Essai navigateur (S1, 2026-12-01) : le second toucher sur le milieu du nom tombait dans la portée de la poignée « n »
+  // du cadre choisi (12 px) ; le relâché sans mouvement d'un `resize` ne comptait pas comme un toucher : le nom restait fermé.
+  it.each([
+    ["seul", false],
+    ["avec un membre", true],
+  ])("OI68 double toucher sur le nom au-dessus de la poignée du haut, cadre %s : editText, aucune commande", (_, member) => {
+    const { tool, runs, texts, frame, rect } = frameSetup("touch");
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    if (member) rect(150, 150, 250, 250);
+    tool.begin(1, [atT(300, 90, 0)]);
+    tool.close(1, "end");
+    expect(tool.selection()).toEqual([f]);
+    tool.begin(2, [atT(301, 91, 200)]);
+    tool.close(2, "end");
+    expect(texts).toEqual([f]);
+    expect(runs).toEqual([]);
+  });
+
+  it("OI68 cadre choisi : la poignée du haut glissée depuis la bande du nom redimensionne toujours", () => {
+    const { tool, runs, texts, frame, rect } = frameSetup("touch");
+    const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
+    rect(150, 150, 250, 250);
+    tool.begin(1, [atT(300, 90, 0)]);
+    tool.close(1, "end");
+    expect(tool.selection()).toEqual([f]);
+    tool.begin(2, [atT(300, 92, 200)]);
+    tool.extend(2, [atT(300, 52, 260)], []);
+    tool.close(2, "end");
+    expect(texts).toEqual([]);
+    expect(runs.some((r) => r.type === "Transform" && r.ids.includes(f) && r.matrix[3] !== 1)).toBe(true);
+  });
+
   it("OI68 glisser un cadre par son nom : une Transform sur cadre + membres, sélection = le cadre seul", () => {
     const { tool, runs, frame, rect } = frameSetup();
     const f = frame("free", { x0: 100, y0: 100, x1: 500, y1: 400 });
