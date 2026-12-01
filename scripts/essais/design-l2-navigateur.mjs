@@ -35,8 +35,9 @@ const LIST = '[data-toolbar="menu"] [data-menu-list]';
 const PANEL = '.rb-popover[data-panel="profils"]';
 const EDITOR = "[data-profile-editor]";
 const tile = (d) => `[data-edit-bar="outils"] [data-edit="dock"] [data-choice="${d}"]`;
-// OI61 : la ligne « Remettre les barres à leur place » (bars-reset) s'ajoute avant « Profil » ; OI77 : « Reconnaître le texte » (recognize-text) après export-ubz.
-const MENU_ROWS = ["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"];
+// OI61 : la ligne « Remettre les barres à leur place » (bars-reset) s'ajoute avant « Profil » ; OI77 : « Reconnaître le texte » (recognize-text) après export-ubz ;
+// OI68 : « Exporter en PDF (pages entières) » (export-pdf-pages) après export-pdf.
+const MENU_ROWS = ["file-new", "file-open", "file-import", "file-save", "file-save-as", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "recognize-text", "help", "page-clear", "grid", "settings", "bars-reset", "menu-profiles"];
 const ISLANDS = ["menu", "onglets", "outils", "panneaux", "historique", "pages"];
 const BAR_KEYS = ["id", "role", "dock", "collapsed", "groups"];
 const WHITE = hex("#ffffff");
