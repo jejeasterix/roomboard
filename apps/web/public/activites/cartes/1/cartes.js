@@ -5,6 +5,8 @@
   "use strict";
   const A = window.rbActivite;
   if (!A) return;
+  const plein = (v) => typeof v === "string" && v.trim() !== "";
+  const image = (v) => typeof v === "string" && v !== "";
   let st = null;
   const contenu = (jeu, cls, t, im) => {
     const f = jeu.el("span", cls, t);
@@ -33,14 +35,15 @@
     type: "cartes",
     elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
+      // Même critère que CARTES.playable (src/activities/catalog.ts) : recto et verso, chacun en texte ou en image.
       return lignes
+        .filter((l) => l && (plein(l.recto) || image(l.image_recto)) && (plein(l.verso) || image(l.image_verso)))
         .map((l) => ({
-          recto: jeu.texte(l && l.recto, 120),
-          verso: jeu.texte(l && l.verso, 120),
-          ir: jeu.image(l && l.image_recto, "rb-carte-image"),
-          iv: jeu.image(l && l.image_verso, "rb-carte-image"),
-        }))
-        .filter((l) => (l.recto !== "" || l.ir) && (l.verso !== "" || l.iv));
+          recto: jeu.texte(l.recto, 120),
+          verso: jeu.texte(l.verso, 120),
+          ir: jeu.image(l.image_recto, "rb-carte-image"),
+          iv: jeu.image(l.image_verso, "rb-carte-image"),
+        }));
     },
     dessiner(e, zone, jeu) {
       const p = jeu.position();
