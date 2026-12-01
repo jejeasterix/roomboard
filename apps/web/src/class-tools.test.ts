@@ -50,10 +50,15 @@ describe("registre des outils de classe (OH12, DA-1)", () => {
 });
 
 describe("OI68 : le Cadre dans les outils de classe", () => {
-  it("OI68 la ligne Cadre suit Présenter dans l'onglet Classe, outil « frame » sans onglet Maths", () => {
+  // Le Cadre juste après Présenter décalait la grille clavier (3 colonnes) : ↓ depuis la première vignette tombait sur
+  // lui au lieu du Minuteur (essai OH14 S2), et le Tirage au sort sortait des dix → de l'essai OH15 S4.
+  it("OI68 le Cadre est la dernière vignette de l'onglet Classe ; aucune vignette d'avant ne change de place", () => {
     const ids = items("classe").map((i) => i.id);
-    expect(ids.indexOf("frame")).toBe(ids.indexOf("present") + 1);
-    expect(items("classe")[ids.indexOf("frame")]).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
+    expect(ids.at(-1)).toBe("frame");
+    expect(ids.filter((id) => id !== "frame")).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
+    expect(ids[3]).toBe("timer");
+    expect(ids.indexOf("name-draw")).toBe(10);
+    expect(items("classe").at(-1)).toMatchObject({ kind: "tool", tool: "frame", label: "Cadre" });
     expect(items("maths").some((i) => i.id === "frame")).toBe(false);
   });
 });

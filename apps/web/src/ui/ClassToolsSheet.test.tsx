@@ -39,6 +39,18 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(document.activeElement).toBe(tiles[13]); // OH14, OH13, OH15, OI69 et OI68 : quatorze vignettes dans l'onglet Classe
   });
+  it("OI68 le Cadre ne décale pas la grille clavier : ↓ depuis la première, Minuteur (OH14 S2) ; dix →, Tirage au sort (OH15 S4) ; Fin, Cadre", () => {
+    setup();
+    const at = () => (document.activeElement as HTMLElement | null)?.dataset["classTool"];
+    expect(at()).toBe("laser");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(at()).toBe("timer");
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    for (let i = 0; i < 10; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(at()).toBe("name-draw");
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(at()).toBe("frame");
+  });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
     fireEvent.keyDown(tiles[0]!, { key: "Escape" });
