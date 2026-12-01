@@ -1,5 +1,7 @@
 //! Page hôte du bloc de code (OI69, DA-3, DA-5) : un seul chemin servi, CSP du bloc en en-tête.
+// vocabulaire : nom de fichier ou type technique, jamais montré
 pub const BLOC_PATH: &str = "/bloc-hote.html";
+// vocabulaire : identifiant technique ou directive de sécurité, jamais montré
 pub const BLOC_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 /// Origines de l'application (macOS et Linux ; Windows et Android).
 pub const BLOC_FRAME_ANCESTORS: &str = "tauri://localhost http://tauri.localhost";
@@ -34,10 +36,12 @@ pub fn bloc_response(path: &str, body: Option<Vec<u8>>) -> BlocResponse {
     BlocResponse {
         status: 200,
         headers: vec![
+            // vocabulaire : nom de fichier ou type technique, jamais montré
             ("content-type", "text/html; charset=utf-8".into()),
             (
                 "content-security-policy",
                 format!(
+                    // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
                     "sandbox allow-scripts; frame-ancestors {BLOC_FRAME_ANCESTORS}; {BLOC_CSP}"
                 ),
             ),

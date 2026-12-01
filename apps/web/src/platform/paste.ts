@@ -71,6 +71,7 @@ export function handlePaste(e: PasteEventLike, sink: PasteSink): Promise<void> |
 /** HTML collé qui contient un `<table>` (F19), tel quel ; null sur une cible éditable, sans HTML ou sans tableau. */
 export function pastedTableHtml(e: PasteEventLike): string | null {
   if (isEditable(e.target)) return null;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const html = e.clipboardData?.getData?.("text/html") ?? "";
   return TABLE_TAG.test(html) ? html : null;
 }
@@ -87,6 +88,7 @@ export function pastedTabText(e: PasteEventLike): string | null {
 export function pastedWeb(e: PasteEventLike): string | null {
   if (isEditable(e.target)) return null;
   const plain = e.clipboardData?.getData?.("text/plain") ?? "";
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const text = plain.trim() !== "" ? plain : (e.clipboardData?.getData?.("text/html") ?? "");
   return EMBED_TAG.test(text) || ADDRESS_ONLY.test(text) ? text : null;
 }

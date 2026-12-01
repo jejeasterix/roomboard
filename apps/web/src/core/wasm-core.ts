@@ -98,6 +98,7 @@ function toAttrs(a: unknown): TextAttrs {
         if (!finitePositive(v)) throw new Error(ELEMENT);
         out.size = v;
         break;
+      // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
       case "script":
         if (v !== "super" && v !== "sub") throw new Error(ELEMENT);
         out.script = v;

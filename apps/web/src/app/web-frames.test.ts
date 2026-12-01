@@ -453,11 +453,11 @@ describe("calque des cadres : bloc de code", () => {
     expect(oracle(r)[0]).toMatchObject({ id: "c1", type: "code", state: "actif" });
   });
 
-  it("marque fausse → pause, Scripts en pause, bouton Activer, code sans JS", () => {
+  it("marque fausse → pause, Programme en pause, bouton Activer, code sans JS", () => {
     const r = rig([{ id: "c1", content: code(), trusted: false }]);
     expect(oracle(r)[0]!.state).toBe("pause");
-    expect(band(r, "c1").textContent).toContain("Scripts en pause");
-    expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
+    expect(band(r, "c1").textContent).toContain("Programme en pause");
+    expect(button(r, "c1", "Activer le programme de ce bloc")).toBeTruthy();
     expect(button(r, "c1", "Arrêter")).toBeUndefined();
     const w = handshake(iframes(r)[0]!);
     expect(sentCode(w)).toMatchObject({ js: "", actif: false, html: "<h1>Jeu</h1>" });
@@ -466,18 +466,18 @@ describe("calque des cadres : bloc de code", () => {
   it("Activer → avertissement, puis replace marquer", () => {
     const c = code();
     const r = rig([{ id: "c1", content: c, trusted: false }]);
-    button(r, "c1", "Activer les scripts de ce bloc").click();
+    button(r, "c1", "Activer le programme de ce bloc").click();
     expect(r.calls.replace).toEqual([]);
     expect(shownText(r, "c1")).toContain("Ce bloc vient d'un autre appareil");
     button(r, "c1", "Annuler").click();
     expect(r.calls.replace).toEqual([]);
-    expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
-    button(r, "c1", "Activer les scripts de ce bloc").click();
-    press(button(r, "c1", "Oui, activer les scripts"));
+    expect(button(r, "c1", "Activer le programme de ce bloc")).toBeTruthy();
+    button(r, "c1", "Activer le programme de ce bloc").click();
+    press(button(r, "c1", "Oui, activer le programme"));
     expect(r.calls.replace).toEqual([["c1", c, "marquer"]]);
   });
 
-  it("Arrêter → cadre recréé, actif false, Scripts arrêtés", () => {
+  it("Arrêter → cadre recréé, actif false, Programme arrêté", () => {
     const r = rig([{ id: "c1", content: code() }]);
     const old = iframes(r)[0]!;
     handshake(old);
@@ -488,7 +488,7 @@ describe("calque des cadres : bloc de code", () => {
     expect(old.isConnected).toBe(false);
     expect(now[0]!.getAttribute("sandbox")).toBe("allow-scripts");
     expect(oracle(r)[0]!.state).toBe("arrete");
-    expect(band(r, "c1").textContent).toContain("Scripts arrêtés");
+    expect(band(r, "c1").textContent).toContain("Programme arrêté");
     const w = handshake(now[0]!);
     expect(sentCode(w)).toMatchObject({ js: "", actif: false });
   });

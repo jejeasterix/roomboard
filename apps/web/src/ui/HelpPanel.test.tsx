@@ -30,7 +30,7 @@ describe("HelpPanel", () => {
     const rows = document.querySelectorAll("[data-group='Pages web et blocs de code'] [data-gesture-id]");
     expect(rows).toHaveLength(WEB_GESTURES.length);
     const text = document.querySelector("[data-group='Pages web et blocs de code']")!.textContent!;
-    for (const w of ["Page web", "Bloc de code", "Utiliser la page", "Afficher la carte", "Ctrl+V", "Ctrl+Entrée", "Maj+F10", "Arrêter", "Relancer", "Activer les scripts de ce bloc", "Ouvrir dans le navigateur"]) expect(text).toContain(w);
+    for (const w of ["Page web", "Bloc de code", "Utiliser la page", "Afficher la carte", "Ctrl+V", "Ctrl+Entrée", "Maj+F10", "Arrêter", "Relancer", "Activer le programme de ce bloc", "Ouvrir dans le navigateur"]) expect(text).toContain(w);
     expect(text).not.toMatch(/iframe|embed|sandbox|\bHTML\b/i);
   });
   it("OH15 (#22) : section « Le hasard » : une ligne par geste, doigt puis clavier", () => {

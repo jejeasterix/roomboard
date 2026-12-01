@@ -109,12 +109,12 @@ describe("readOlf (C13 lot 2, N8, N9, DA3)", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("C13 S2 : widget non lu", () => {
+  it("C13 S2 : élément interactif non lu", () => {
     const widget = { "widget-player": { source: "https://myviewboard.com/x", x: 0, y: 0, width: 10, height: 10, matrix: "1,0,0,0,1,0,0,0,1" } };
     const { pages, warnings } = readOlf(olf([page([widget]), page([widget, stroke({ "is-highlighter": true }), widget])]));
     expect(pages.map((p) => p.objects.length)).toEqual([0, 1]);
     // Comptés par (page, sorte), ordre de première apparition, singulier et pluriel.
-    expect(warnings).toEqual(["page 1 : 1 widget non lu", "page 2 : 2 widgets non lus", "page 2 : 1 surligneur rendu en trait"]);
+    expect(warnings).toEqual(["page 1 : 1 élément interactif non lu", "page 2 : 2 éléments interactifs non lus", "page 2 : 1 surligneur rendu en trait"]);
   });
 
   it("C13 N9 : type inconnu averti", () => {

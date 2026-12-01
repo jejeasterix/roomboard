@@ -340,7 +340,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   await drop("hostile.iwb", enc(hostileIwb()), 2);
   await waitDialog("image distante", k358);
   const said = dialogs.slice(before).join("\n");
-  check(said.includes("1 script ignoré") && said.includes("1 entité inconnue ignorée") && said.includes("1 déclaration DOCTYPE ignorée"), "S5 : script, entité externe et DOCTYPE dits, jamais lus");
+  check(said.includes("1 programme ignoré") && said.includes("1 entité inconnue ignorée") && said.includes("1 déclaration DOCTYPE ignorée"), "S5 : script, entité externe et DOCTYPE dits, jamais lus");
   check((await page.evaluate(() => window.__pwned)) === undefined, "S5 : ni le script ni onload n'ont tourné (window.__pwned absent)");
 
   // S4 : fichier d'avant C13.
@@ -464,7 +464,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   // S2 : .olf.
   const k420 = dialogs.length;
   await drop("cours.olf", olfZip(zipSync), 3);
-  await waitDialog("widget non lu", k420);
+  await waitDialog("élément interactif non lu", k420);
   check((await lastTab()).includes("cours.roomboard"), "S2 (lot 2) : onglet cours.roomboard, data-elements=\"3\"");
   await fr(); // la scène se redessine après l'ouverture (deux images) avant que les pixels soient lus
   const oc = await camera();
@@ -476,7 +476,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
   // S3 : .olf renommé, vide, hostiles, flipchart, ancien fichier, scène.
   const k429 = dialogs.length;
   await drop("renomme.notebook", olfZip(zipSync), 3);
-  await waitDialog("widget non lu", k429);
+  await waitDialog("élément interactif non lu", k429);
   check((await lastTab()).includes("renomme.roomboard"), "S3 (lot 2) : .olf renommé .notebook : mêmes lectures que S2");
   const refuse = async (name, bytes, part, step = "S3 (lot 2)") => {
     const n = await tabs();
@@ -487,7 +487,7 @@ async function scenario(page, url, { tmp, lesson, captureNotebook }) {
     check((await tabs()) === n, `${step} : ${name} refusé (« ${part} »), aucun onglet`);
   };
   await refuse("vide.notebook", emptyNotebook(), "contenu de tableau introuvable");
-  await refuse("casse.olf", badOlf(), "content.json illisible");
+  await refuse("casse.olf", badOlf(), "contenu illisible");
   await refuse("gros.olf", bigOlf(), "trop gros");
   // JSON.parse lit 200 000 niveaux sans pile dépassée (V8) : le refus vient du pageset vide, pas de content.json.
   await refuse("profond.olf", deepOlf(), "tableau sans page");

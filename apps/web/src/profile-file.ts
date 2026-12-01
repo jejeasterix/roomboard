@@ -7,6 +7,7 @@ import { MAX_JSON_DEPTH, textTooDeep } from "./json-depth";
 import { parseProfile, serializeProfile, type ParsedProfile, type Profile } from "./toolbar";
 
 export const PROFILE_EXTENSION = ".rbprofile";
+// vocabulaire : nom de fichier ou type technique, jamais montré
 export const PROFILE_MIME = "application/vnd.roomboard.profile+json";
 
 /** Plafond du texte d'un `.rbprofile` à l'import (1 Mo, compté en octets UTF-8) : au-delà, refusé avant toute lecture JSON. */

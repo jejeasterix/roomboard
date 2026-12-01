@@ -609,6 +609,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
 
   const readSheet = deps.readSheet;
   const linkMedia = deps.linkMedia;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const parseHtml = deps.parseHtml ?? ((s: string) => new DOMParser().parseFromString(s, "text/html"));
   const importPack = deps.importPack;
   const convertOffice = deps.convertOffice;
