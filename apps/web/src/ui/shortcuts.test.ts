@@ -328,8 +328,8 @@ describe("OI68 : gestes des cadres (T7)", () => {
     expect(by("frame-rename").keys).toBe("Entrée sur le cadre choisi");
     expect(by("frame-order").touch).toContain("Calques : glisser, ou toucher puis Monter / Descendre");
     expect(by("frame-order").keys).toBe("Ctrl+↑, Ctrl+↓");
-    expect(by("frame-wrap").touch).toContain("barre de l'élément");
-    expect(by("frame-wrap").keys).toContain("barre de l'élément au clavier (Tab)");
+    expect(by("frame-wrap").touch).toContain("« … » de la barre de l'élément");
+    expect(by("frame-wrap").keys).toContain("« … »");
     expect(by("frame-unwrap").touch).toContain("barre de l'élément");
     expect(by("frame-unwrap").keys).toContain("barre de l'élément au clavier (Tab)");
     expect(by("frame-present").touch).toContain("barre du cadre, « Présenter les cadres »");
