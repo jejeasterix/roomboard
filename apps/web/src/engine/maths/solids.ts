@@ -349,7 +349,10 @@ export interface SolidOutline {
 }
 
 const poly = (pts: readonly (readonly [number, number])[], closed = false): Seg[] =>
-  pts.slice(0, closed ? undefined : -1).map((p, i) => [p[0], p[1], pts[(i + 1) % pts.length]![0], pts[(i + 1) % pts.length]![1]] as Seg);
+  pts.slice(0, closed ? undefined : -1).map((p, i) => {
+    const q = pts[(i + 1) % pts.length]!;
+    return [p[0], p[1], q[0], q[1]] as Seg;
+  });
 const arc = (cx: number, cy: number, rx: number, ry: number, from: number, to: number, n = 16): [number, number][] =>
   Array.from({ length: n + 1 }, (_, i) => {
     const t = from + ((to - from) * i) / n;

@@ -18,7 +18,7 @@ import type { ItemStyle } from "../engine/item-style";
 import { createMiddlePan } from "../engine/input/middle-pan";
 import { type PredictionSource, withPrediction } from "../engine/input/predict";
 import { createRouter, SECOND_FINGER_MS, type RouterOptions } from "../engine/input/router";
-import { createSampler, type Sampler, type SamplerOptions } from "../engine/input/sampler";
+import { createSampler, type InputSample, type Sampler, type SamplerOptions } from "../engine/input/sampler";
 import type { Support } from "../engine/input/stats";
 import { createImageCache, type BitmapDecoder } from "../engine/render/image-cache";
 import { attachInkTrail, type InkLike } from "../engine/render/ink-trail";
@@ -39,7 +39,7 @@ import {
   type SettingsStore,
 } from "../engine/settings";
 import type { Measure } from "../engine/text-layout";
-import { decodeImage, kindOfMime } from "../platform/image-import";
+import { decodeImage, kindOfMime, type ImageTarget } from "../platform/image-import";
 import { createPixelRunner, pixelNotice } from "../platform/pixel-runner";
 import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
@@ -47,8 +47,6 @@ import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type Mod
 import {
   defaultSolid, readSolidBlob, solidGlb, SOLID_BOX, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
 } from "../engine/maths/solids";
-import type { InputSample } from "../engine/input/sampler";
-import type { ImageTarget } from "../platform/image-import";
 import { poseModel3d } from "../platform/model3d-handlers";
 import { MODEL3D_MIME } from "../platform/model3d-import";
 import { browserPlayerPorts, createMediaPlayers, mediaTag, type MediaPlaySpec, type MediaPlayState, type MediaPlayers, type PlayerPorts } from "../platform/media-players";
