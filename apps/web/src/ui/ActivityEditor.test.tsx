@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newActivity, withRows, type Activity } from "../activities/activity-file";
 import { CARTES, QUIZ, VRAI_FAUX, type Catalog } from "../activities/catalog";
 import { MSG_IMAGE_TOO_BIG, MSG_NO_ROW } from "../activities/activity-edit";
+import { MSG_TOO_LONG_FOR_TYPE } from "../activities/change-type";
 import type { BlocBridgeOptions } from "../web/bloc-bridge";
 import type { CodeBlock } from "../web/web-file";
 
@@ -158,6 +159,14 @@ describe("ActivityEditor : Remplir", () => {
     expect(m.q<HTMLInputElement>('[data-act="consigne"]').value).toBe(CARTES.consigne);
     expect(m.cell(0, "recto").value).toBe("2 + 2 ?");
     expect(m.qa('[data-act="change-type"][data-to="quiz"]')).toHaveLength(1);
+  });
+  it("changer de type : un texte trop long pour le type cible, rien ne change et une phrase le dit", () => {
+    const m = mount({ initial: quiz([{ question: "q".repeat(150), bonne: "b", mauvaise1: "m" }]) });
+    fireEvent.click(m.q('[data-act="change-type"][data-to="cartes"]'));
+    expect(m.q('[data-act="message"]').textContent).toContain("Certains textes sont trop longs pour ce type d'activité.");
+    expect(MSG_TOO_LONG_FOR_TYPE).toBe("Certains textes sont trop longs pour ce type d'activité.");
+    expect(m.q<HTMLInputElement>('[data-act="consigne"]').value).toBe(QUIZ.consigne);
+    expect(m.cell(0, "question").value).toBe("q".repeat(150));
   });
 });
 

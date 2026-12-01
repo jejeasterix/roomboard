@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Row } from "../web/web-file";
 import { decodeActivity, encodeActivity, newActivity, rowsOf, textOf, titleOf, withRows, withSetting, type Activity } from "./activity-file";
 import { CARTES, QUIZ, VRAI_FAUX, type Catalog } from "./catalog";
-import { changeTargets, changeType } from "./change-type";
+import { changeTargets, changeType, MSG_TOO_LONG_FOR_TYPE } from "./change-type";
 
 const ALL: Catalog = { models: [QUIZ, VRAI_FAUX, CARTES], upgrades: {} };
 const QUIZ_ROWS: Row[] = [
@@ -103,10 +103,12 @@ describe("changeType", () => {
     expect(textOf(changeType(own, "cartes", ALL)!, "consigne")).toBe("Réponds vite.");
   });
 
-  it("texte trop long pour le type cible : coupé à sa borne", () => {
-    const long = "q".repeat(150);
-    const c = changeType(quiz([{ question: long, bonne: "b", mauvaise1: "m" }]), "cartes", ALL)!;
-    expect(rowsOf(c)[0]?.recto).toBe("q".repeat(120));
+  it("texte trop long pour le type cible : changement refusé, rien n'est coupé", () => {
+    expect(changeType(quiz([{ question: "q".repeat(150), bonne: "b", mauvaise1: "m" }]), "cartes", ALL)).toBeNull();
+    const juste = changeType(quiz([{ question: "q".repeat(120), bonne: "b", mauvaise1: "m" }]), "cartes", ALL)!;
+    expect(rowsOf(juste)[0]?.recto).toBe("q".repeat(120));
+    expect(changeType(cartes([{ recto: "r", verso: "v".repeat(81) }, { recto: "s", verso: "w" }]), "quiz", ALL)).toBeNull();
+    expect(MSG_TOO_LONG_FOR_TYPE).toBe("Certains textes sont trop longs pour ce type d'activité.");
   });
 
   it("résultat lisible et encodable", () => {
