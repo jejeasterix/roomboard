@@ -513,8 +513,15 @@ export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element"
   const needW = now.cols[z.c1] ?? 0;
   const cols: [string, number][] = needW > col.width ? [[col.id, needW]] : [];
   // Colonne élargie : ses textes se replient moins ; la hauteur exigée se relit à la nouvelle largeur.
-  const needH = (cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === z.c1 ? needW : w)), measure)).rows[z.r1] ?? 0;
-  const was = requiredSizes(t, [...others, before], widths, measure).rows[z.r1] ?? 0;
+  // Hauteur de la dernière ligne de la zone : `requiredSizes` y retire les hauteurs exigées des lignes du haut ; on
+  // retire leurs hauteurs réelles (relecture 3 : une ligne du haut plus haute que l'exigé laisse déjà la place).
+  const last = (req: { readonly rows: readonly number[] }): number => {
+    let h = req.rows[z.r1] ?? 0;
+    for (let i = z.r0; i < z.r1; i++) h += (req.rows[i] ?? 0) - (t.rows[i]?.height ?? 0);
+    return Math.max(h, TABLE_ROW_HEIGHT);
+  };
+  const needH = last(cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === z.c1 ? needW : w)), measure));
+  const was = last(requiredSizes(t, [...others, before], widths, measure));
   const rows: [string, number][] = needH > row.height || (needH < row.height && Math.abs(row.height - was) <= 0.5) ? [[row.id, needH]] : [];
   return cols.length + rows.length === 0 ? null : { type: "SetTableLineSizes", id: tv.id, cols, rows };
 }

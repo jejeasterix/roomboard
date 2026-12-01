@@ -178,6 +178,15 @@ describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
     s.edit("chat\nnoir\nblanc\ngris");
     expect(s.heights()).toEqual([64, 132]);
   });
+  it("OJ1 (relecture 3) : zone fusionnée dont la ligne du haut a déjà la place : rien ne grandit", () => {
+    const s = lodged();
+    const t0 = s.table();
+    s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[t0.rows[0]?.id ?? "", 150]] });
+    s.doc.apply({ type: "MergeTableCells", id: s.tableId, from: { row: t0.rows[0]?.id ?? "", col: t0.cols[0]?.id ?? "" }, to: { row: t0.rows[1]?.id ?? "", col: t0.cols[0]?.id ?? "" } });
+    // Quatre lignes : 196 exigés, la zone fait 150 + 64 = 214.
+    s.edit("chat\nnoir\nblanc\ngris");
+    expect(s.heights()).toEqual([150, 64]);
+  });
   it("OJ1 (relecture) : texte logé vidé (supprimé) : la ligne revient à la taille sans lui", () => {
     const s = lodged();
     // Texte de taille 72 sur deux lignes, ligne laissée à 64 : vidé, il ne doit rien imposer (une ligne vide de 72 en exigerait 106).
