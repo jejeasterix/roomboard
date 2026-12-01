@@ -476,9 +476,14 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       focusBoard();
     });
     // La bande est hors de la page et hors du tableau : ses touchers ne tracent rien et ne déplacent pas la vue.
-    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "contextmenu"]) band.addEventListener(type, (e) => e.stopPropagation());
+    keepOff(band);
     band.append(grip, t, r.note, r.score, r.actions);
     host.append(band);
+  }
+
+  /** Les touchers de la bande et du corps (avertissement, « Oui », « Annuler ») restent à eux : ils ne vont pas au tableau. */
+  function keepOff(el: HTMLElement): void {
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "contextmenu"]) el.addEventListener(type, (e) => e.stopPropagation());
   }
 
   function focusBoard(): void {
@@ -657,6 +662,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         r.body.style.position = "absolute";
         r.body.style.left = "0";
         r.body.style.top = "0";
+        keepOff(r.body);
         host.insertBefore(r.body, r.band);
       } else {
         r.assetId = it.assetId;
