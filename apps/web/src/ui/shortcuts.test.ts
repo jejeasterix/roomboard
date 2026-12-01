@@ -444,6 +444,16 @@ describe("OH49 : aide des solides", () => {
   });
 });
 
+describe("OH49 M14 : aide du patron", () => {
+  it("OH49 M14 MATHS_GESTURES : Déplier, Replier, Patron à imprimer, chacune avec geste et touche", () => {
+    for (const l of ["Déplier, Replier", "Déplier pas à pas", "Patron à imprimer"]) {
+      const g = MATHS_GESTURES.find((x) => x.label === l);
+      expect(g !== undefined && g.touch !== "" && g.keys !== "").toBe(true);
+    }
+    expect(MATHS_GESTURES.find((x) => x.label === "Déplier, Replier")!.keys).toContain("D");
+  });
+});
+
 describe("OI82 : gestes des activités (T11)", () => {
   it("ACTIVITY_GESTURES : 16 lignes, ids uniques `activity-*`, doigt et touche renseignés, hors de SHORTCUTS", () => {
     expect(ACTIVITY_GESTURES).toHaveLength(16);

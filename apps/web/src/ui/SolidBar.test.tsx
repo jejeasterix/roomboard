@@ -7,7 +7,7 @@ import { SolidBar } from "./SolidBar";
 afterEach(cleanup);
 
 function setup(kind: SolidKind = "cube", over: Partial<SolidSpec> = {}) {
-  const controls = { toggleHidden: vi.fn(), toggleColored: vi.fn(), front: vi.fn() };
+  const controls = { toggleHidden: vi.fn(), toggleColored: vi.fn(), front: vi.fn(), unfold: vi.fn(), previewUnfold: vi.fn(), commitUnfold: vi.fn(), stepUnfold: vi.fn(), netPage: vi.fn(), requested: vi.fn<() => number | null>(() => null) };
   const spec: SolidSpec = { ...defaultSolid(kind), ...over };
   const r = render(() => <SolidBar spec={spec} controls={controls} />);
   const q = (k: string): HTMLButtonElement => r.container.querySelector<HTMLButtonElement>(`[data-solid="${k}"]`)!;
@@ -33,10 +33,95 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     fireEvent.click(a.q("front"));
     expect([a.controls.toggleHidden, a.controls.toggleColored, a.controls.front].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
   });
-  it("OH49 Déplier : grisé, avec une phrase simple, sans effet", () => {
-    const a = setup("cube");
+  it("OH49 M14 Prisme : « Déplier » grisé, phrase « Seuls le cube et le pavé se déplient. »", () => {
+    const a = setup("prism");
     expect(a.q("unfold").disabled).toBe(true);
-    expect(a.container.querySelector('[data-solid="unfold-note"]')!.textContent).toBe("Le patron du solide viendra plus tard.");
+    expect(a.container.querySelector('[data-solid="unfold-note"]')!.textContent).toBe("Seuls le cube et le pavé se déplient.");
+    const b = setup("cube");
+    expect(b.q("unfold").disabled).toBe(false);
+    expect(b.container.querySelector('[data-solid="unfold-note"]')).toBeNull();
+  });
+  it("OH49 M14 cube replié : « Déplier » actif appelle unfold(1) ; déplié (unfold 1) : « Replier » appelle unfold(0), réglette à 100", () => {
+    const a = setup("cube");
+    expect(a.q("unfold").textContent).toBe("Déplier");
+    fireEvent.click(a.q("unfold"));
+    expect(a.controls.unfold).toHaveBeenCalledWith(1);
+    const b = setup("cuboid", { unfold: 1 });
+    expect(b.q("unfold").textContent).toBe("Replier");
+    expect((b.q("unfold-range") as unknown as HTMLInputElement).value).toBe("100");
+    fireEvent.click(b.q("unfold"));
+    expect(b.controls.unfold).toHaveBeenCalledWith(0);
+  });
+  it("OH49 M14 deux D rapides : le second replie (la dernière demande, pas le réglage écrit encore replié)", () => {
+    const a = setup("cube");
+    fireEvent.click(a.q("unfold"));
+    a.controls.requested.mockReturnValue(1); // la demande de dépliage n'est pas encore écrite : spec.unfold reste 0
+    fireEvent.click(a.q("unfold"));
+    expect(a.controls.unfold.mock.calls).toEqual([[1], [0]]);
+  });
+  it("OH49 M14 réglette : input → previewUnfold(0,5), change → commitUnfold(0,5) une fois", () => {
+    const a = setup("cube");
+    const r = a.q("unfold-range") as unknown as HTMLInputElement;
+    r.value = "50";
+    fireEvent.input(r);
+    expect(a.controls.previewUnfold).toHaveBeenCalledWith(0.5);
+    expect(a.controls.commitUnfold).not.toHaveBeenCalled();
+    fireEvent.change(r);
+    expect(a.controls.commitUnfold.mock.calls).toEqual([[0.5]]);
+  });
+  it("OH49 M14 clavier dans le panneau : D → unfold(1) puis unfold(0) ; → → ← → stepUnfold(1, 1, −1) ; touches arrêtées (stopPropagation), réglette comprise", () => {
+    const a = setup("cube");
+    const seen = vi.fn();
+    a.container.addEventListener("keydown", seen);
+    const press = (el: Element, key: string): boolean => fireEvent.keyDown(el, { key, bubbles: true });
+    press(a.q("front"), "d");
+    const b = setup("cube", { unfold: 1 });
+    press(b.q("front"), "D");
+    expect(a.controls.unfold).toHaveBeenCalledWith(1);
+    expect(b.controls.unfold).toHaveBeenCalledWith(0);
+    const win = vi.fn();
+    window.addEventListener("keydown", win);
+    press(a.q("front"), "ArrowRight");
+    press(a.q("front"), "ArrowRight");
+    press(a.q("unfold-range"), "ArrowLeft");
+    expect(a.controls.stepUnfold.mock.calls).toEqual([[1], [1], [-1]]);
+    expect(win).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", win);
+  });
+  it("OH49 M14 touche tenue (répétition) : D et flèches arrêtées sans être traitées deux fois, réglette au pas de 5 %", () => {
+    const a = setup("cube");
+    const win = vi.fn();
+    window.addEventListener("keydown", win);
+    for (const key of ["d", "ArrowLeft", "ArrowRight"]) {
+      const notPrevented = fireEvent.keyDown(a.q("front"), { key, repeat: true, bubbles: true, cancelable: true });
+      expect(notPrevented).toBe(false);
+    }
+    expect(a.controls.unfold).not.toHaveBeenCalled();
+    expect(a.controls.stepUnfold).not.toHaveBeenCalled();
+    expect(win).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", win);
+    expect(a.q("unfold-range").getAttribute("step")).toBe("5");
+  });
+  it("OH49 M14 prisme : D et flèches sans effet, touches laissées passer", () => {
+    const a = setup("prism");
+    const win = vi.fn();
+    window.addEventListener("keydown", win);
+    fireEvent.keyDown(a.q("front"), { key: "d", bubbles: true });
+    fireEvent.keyDown(a.q("front"), { key: "ArrowRight", bubbles: true });
+    expect(a.controls.unfold).not.toHaveBeenCalled();
+    expect(a.controls.stepUnfold).not.toHaveBeenCalled();
+    expect(win).toHaveBeenCalledTimes(2);
+    window.removeEventListener("keydown", win);
+  });
+  it("OH49 M14 Languettes allumé par défaut ; « Patron à imprimer » appelle netPage(true), puis netPage(false) une fois éteint", () => {
+    const a = setup("cube");
+    expect(a.q("tabs").getAttribute("aria-pressed")).toBe("true");
+    expect(a.q("net").textContent).toBe("Patron à imprimer");
+    fireEvent.click(a.q("net"));
+    fireEvent.click(a.q("tabs"));
+    expect(a.q("tabs").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(a.q("net"));
+    expect(a.controls.netPage.mock.calls).toEqual([[true], [false]]);
   });
   it("OH49 boutons larges d'au moins 48 px, et jamais « 3D » à l'écran", () => {
     const a = setup("cone");
@@ -51,6 +136,14 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     expect(document.activeElement).toBe(document.body);
     const b = setup("cube");
     expect(document.activeElement).toBe(b.q("colored"));
+  });
+  it("OH49 M14 clavier : après D dans le panneau, le panneau redessiné rend le focus à la même commande", () => {
+    const a = setup("cube");
+    a.q("hidden").focus();
+    fireEvent.keyDown(a.q("hidden"), { key: "d", bubbles: true });
+    cleanup();
+    const b = setup("cube");
+    expect(document.activeElement).toBe(b.q("hidden"));
   });
   it("OH49 au doigt : aucun focus pris au redessin", () => {
     const a = setup("cube");

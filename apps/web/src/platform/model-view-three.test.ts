@@ -1,4 +1,4 @@
-import { GreaterDepth, LessEqualDepth, type Object3D } from "three";
+import { Box3, DoubleSide, GreaterDepth, LessEqualDepth, type Mesh, type Object3D, Sphere } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSolid, solidGlb, type SolidSpec } from "../engine/maths/solids";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
@@ -500,5 +500,36 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     const m = await v.load(src("glb", cubeGlb()));
     v.draw(m, DEFAULT_CAMERA, { w: 1024, h: 768 });
     expect(lines()).toHaveLength(0);
+  });
+});
+
+describe("OH49 M14 dépliage dans la séance three", () => {
+  it("OH49 M14 setUnfold refait la forme, la recentre et agrandit le rayon", async () => {
+    let scene: Object3D | null = null;
+    let cam: { position: { length(): number } } | null = null;
+    const r: RendererLike = {
+      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+      render: (sc, c) => { scene = sc as unknown as Object3D; cam = c as unknown as typeof cam; }, dispose: () => undefined,
+    };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const m = await v.load(src("glb", solidGlb(defaultSolid("cube"))));
+    const faces = (): Mesh => (scene as Object3D | null)!.getObjectByName("solid-faces") as Mesh;
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    const d0 = cam!.position.length();
+    const n0 = faces().geometry.getAttribute("position").array.slice();
+    expect(typeof v.setUnfold).toBe("function");
+    v.setUnfold?.(m, 1);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    const d1 = cam!.position.length();
+    expect(d1).toBeGreaterThan(d0);
+    expect([...faces().geometry.getAttribute("position").array]).not.toEqual([...n0]);
+    (scene as Object3D | null)!.updateMatrixWorld(true);
+    const mid = new Box3().setFromObject(faces()).getBoundingSphere(new Sphere()).center;
+    expect([mid.x, mid.y, mid.z].map((n) => Math.abs(n) < 1e-6)).toEqual([true, true, true]);
+    expect((faces().material as { side: number }).side).toBe(DoubleSide);
+    v.setUnfold?.(m, 0);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(cam!.position.length()).toBeCloseTo(d0, 6);
+    expect([...faces().geometry.getAttribute("position").array]).toEqual([...n0]);
   });
 });

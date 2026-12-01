@@ -33,6 +33,8 @@ export interface ModelView {
   draw(m: LoadedModel, v: ModelCamera, px: PixelSize): CanvasImageSource | null;
   /** PNG RVBA à fond transparent ; null sans WebGL. */
   snapshot(m: LoadedModel, v: ModelCamera, px: PixelSize): Promise<Blob | null>;
+  /** OH49 M14 : refait le solide chargé à son dépliage `t` (0 à 1), recentré ; sans effet sur un autre modèle. Facultatif. */
+  setUnfold?(m: LoadedModel, t: number): void;
   release(m: LoadedModel): void;
   /** Contexte perdu (`webglcontextlost`) ; rend le désabonnement. */
   onLost(cb: () => void): () => void;

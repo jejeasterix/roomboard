@@ -1,7 +1,27 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { glbJsonText } from "../../platform/model3d-import";
-import { countLine, defaultSolid, readSolid, readSolidBlob, SOLID_KINDS, SOLID_LABELS, solidGlb, solidMesh, solidOutline, solidSilhouette, type SolidKind, type SolidSpec } from "./solids";
+import {
+  canUnfold,
+  countLine,
+  defaultSolid,
+  NET_UNIT_CM,
+  readSolid,
+  readSolidBlob,
+  SOLID_KINDS,
+  SOLID_LABELS,
+  solidGlb,
+  solidMesh,
+  solidNet,
+  solidOutline,
+  solidSilhouette,
+  UNFOLD_ONLY_NOTE,
+  UNFOLD_STEP,
+  type Seg,
+  type SolidKind,
+  type SolidSpec,
+} from "./solids";
 import { glb } from "./glb";
 
 const POLY: readonly SolidKind[] = ["cube", "cuboid", "prism", "pyramid"];
@@ -142,5 +162,248 @@ describe("OH49 readSolidBlob : en-tête et bloc JSON seulement", () => {
     const bytes = solidGlb(defaultSolid("cube"));
     expect(await readSolidBlob(new Blob([bytes.subarray(0, 30) as Uint8Array<ArrayBuffer>]))).toBeNull();
     expect(await readSolidBlob(new Blob([glb({ asset: { version: "2.0" } }, new Uint8Array(0)) as Uint8Array<ArrayBuffer>]))).toBeNull();
+  });
+});
+
+describe("OH49 M14 — patrons", () => {
+  type P = readonly [number, number, number];
+  type Q = readonly [number, number];
+  const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex").slice(0, 16);
+  const r = (n: number, d = 3): string => (Math.round(n * 10 ** d) / 10 ** d + 0).toFixed(d);
+  const k3 = (p: P): string => p.map((n) => r(n, 4)).join(",");
+  const k2 = (a: Q, b: Q): string => [a, b].map((p) => `${r(p[0])},${r(p[1])}`).sort().join("|");
+  const kSeg = (g: Seg): string => k2([g[0], g[1]], [g[2], g[3]]);
+  const pts = (a: Float32Array): P[] => Array.from({ length: a.length / 3 }, (_, i): P => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!]);
+  const segs = (a: Float32Array): [P, P][] =>
+    Array.from({ length: a.length / 6 }, (_, i): [P, P] => [[a[6 * i]!, a[6 * i + 1]!, a[6 * i + 2]!], [a[6 * i + 3]!, a[6 * i + 4]!, a[6 * i + 5]!]]);
+  const span = (ps: readonly (readonly number[])[], k: number): number => Math.max(...ps.map((p) => p[k]!)) - Math.min(...ps.map((p) => p[k]!));
+  const normal = (f: readonly P[]): P => {
+    const [a, b, c] = [f[0]!, f[1]!, f[2]!];
+    const u: P = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: P = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n: P = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = Math.hypot(...n);
+    return [n[0] / l, n[1] / l, n[2] / l];
+  };
+  /** Contrat de `solidNet` (DA-1, H1-3) : la forme à 1 vue de face, en cm, tournée d'un quart si plus haute que large,
+   *  origine en haut à gauche. Une seule source : `solidMesh`, jamais un dessin à part. */
+  const netMap = (s: SolidSpec): ((p: P) => Q) => {
+    const front = (p: P): Q => [p[0] * NET_UNIT_CM, -p[1] * NET_UNIT_CM];
+    const all = pts(solidMesh({ ...s, unfold: 1 }).positions).map(front);
+    const tall = span(all, 1) > span(all, 0);
+    const turn = (q: Q): Q => (tall ? [q[1], -q[0]] : q);
+    const x0 = Math.min(...all.map((q) => turn(q)[0])), y0 = Math.min(...all.map((q) => turn(q)[1]));
+    return (p) => {
+      const q = turn(front(p));
+      return [q[0] - x0, q[1] - y0];
+    };
+  };
+  const meshKeys = (s: SolidSpec): string[] => {
+    const at = netMap(s);
+    return segs(solidMesh({ ...s, unfold: 1 }).edges).map(([a, b]) => k2(at(a), at(b)));
+  };
+  const inside = (gs: readonly Seg[], w: number, h: number): void => {
+    for (const g of gs)
+      for (const [x, y] of [[g[0], g[1]], [g[2], g[3]]] as const) {
+        expect(x).toBeGreaterThanOrEqual(-1e-6);
+        expect(x).toBeLessThanOrEqual(w + 1e-6);
+        expect(y).toBeGreaterThanOrEqual(-1e-6);
+        expect(y).toBeLessThanOrEqual(h + 1e-6);
+      }
+  };
+
+  it("OH49 M14 GLB replié : solidGlb(defaultSolid(\"cube\")) identique à M13", () => {
+    // Empreintes relevées sur e22b918e (feat/oh49-espace, M13), solids.ts non modifié.
+    const got = [
+      ...SOLID_KINDS.map((k) => solidGlb(defaultSolid(k))),
+      solidGlb({ ...defaultSolid("cube"), colored: true, hidden: false }),
+      solidGlb({ ...defaultSolid("cuboid"), unfold: 0 }),
+    ].map(sha);
+    expect(got).toEqual([
+      "f375411b859bff06", // cube
+      "eac1ba54b1edeb70", // pavé
+      "a227332f73215c32", // prisme
+      "11f7e91ee3f32468", // pyramide
+      "3fae28877fba6e6d", // cylindre
+      "47238869da595ee4", // cône
+      "4c6e69a336d1b703", // sphère
+      "0f9879e15a0629cb", // cube en couleurs, arêtes cachées masquées
+      "eac1ba54b1edeb70", // pavé, unfold 0 : comme le pavé
+    ]);
+  });
+
+  it("OH49 M14 lecture : unfold 0,5 relu ; absent, −1, 2, NaN, \"x\" lus comme 0 (absent du spec)", () => {
+    const ok = defaultSolid("cube");
+    const wrap = (extra: unknown) => glb({ asset: { version: "2.0", extras: { roomboardSolid: extra } } });
+    expect(readSolid(wrap({ ...ok, unfold: 0.5 }))).toEqual({ ...ok, unfold: 0.5 });
+    expect(readSolid(wrap({ ...ok, unfold: 1 }))).toEqual({ ...ok, unfold: 1 });
+    expect(readSolid(solidGlb({ ...ok, unfold: 0.5 }))).toEqual({ ...ok, unfold: 0.5 });
+    expect(jsonOf(solidGlb({ ...ok, unfold: 0.5 })).asset?.extras?.roomboardSolid).toEqual({ ...ok, unfold: 0.5 });
+    for (const bad of [undefined, 0, -1, 2, NaN, "x", Infinity]) {
+      const got = readSolid(wrap({ ...ok, unfold: bad }));
+      expect(got).toEqual(ok);
+      expect(got).not.toHaveProperty("unfold");
+    }
+    expect(Object.keys(jsonOf(solidGlb({ ...ok, unfold: 0 })).asset?.extras?.roomboardSolid ?? {})).toEqual(["v", "kind", "size", "colored", "hidden"]);
+  });
+
+  it("OH49 M14 canUnfold : vrai pour cube et pavé seulement", () => {
+    expect(SOLID_KINDS.filter((k) => canUnfold(k))).toEqual(["cube", "cuboid"]);
+    expect(UNFOLD_ONLY_NOTE).toBe("Seuls le cube et le pavé se déplient.");
+    expect(UNFOLD_STEP).toBe(0.25);
+    expect(NET_UNIT_CM).toBe(4);
+  });
+
+  it("OH49 M14 forme à 1 : six faces dans le plan z = −côté/2, boîte 3 × 4 côtés (croix)", () => {
+    for (const [kind, w, h] of [["cube", 3, 4], ["cuboid", 1.6 + 2 * 0.8, 2 * (1 + 0.8)]] as const) {
+      const s = defaultSolid(kind);
+      const m = solidMesh({ ...s, unfold: 1 });
+      const p = pts(m.positions);
+      expect(p).toHaveLength(24);
+      expect(m.indices).toHaveLength(36);
+      expect(m.edges.length / 6).toBe(24);
+      for (const q of [...p, ...segs(m.edges).flat()]) expect(q[2]).toBeCloseTo(-s.size[2] / 2, 5);
+      expect(span(p, 0)).toBeCloseTo(w, 5);
+      expect(span(p, 1)).toBeCloseTo(h, 5);
+    }
+  });
+
+  it("OH49 M14 forme à 0,5 : face arrière fixe, faces voisines tournées de 45°, arêtes face par face", () => {
+    const m = solidMesh({ ...defaultSolid("cube"), colored: true, unfold: 0.5 });
+    const p = pts(m.positions);
+    expect(p).toHaveLength(24);
+    const faces = [0, 1, 2, 3, 4, 5].map((f) => p.slice(4 * f, 4 * f + 4));
+    // Arrière fixe : seule face restée dans z = −0,5, aux quatre coins du solide replié.
+    const back = faces.filter((f) => f.every((q) => Math.abs(q[2] + 0.5) < 1e-6));
+    expect(back).toHaveLength(1);
+    expect(new Set(back[0]!.map(k3))).toEqual(new Set(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]): string => k3([a / 2, b / 2, -0.5]))));
+    // Haut, bas, gauche, droite : 45° ; avant (pendu au haut) : 90° ; arrière : 0°.
+    const tilt = faces.map((f) => r(Math.abs(normal(f)[2]), 4)).sort();
+    expect(tilt).toEqual(["0.0000", ...Array<string>(4).fill(r(Math.SQRT1_2, 4)), "1.0000"]);
+    // Chaque face porte ses quatre sommets (une couleur) et ses quatre arêtes : 24 traits, pas d'arête partagée.
+    for (const f of [0, 1, 2, 3, 4, 5]) expect(distinct(m.faceColors.subarray(12 * f, 12 * f + 12), 3)).toBe(1);
+    const e = segs(m.edges);
+    expect(e).toHaveLength(24);
+    e.forEach(([a, b], i) => {
+      const own = new Set(faces[Math.floor(i / 4)]!.map(k3));
+      expect(own.has(k3(a)) && own.has(k3(b))).toBe(true);
+    });
+    // Les 5 charnières sont tracées deux fois au même endroit (une par face) ; les 14 bords libres une fois.
+    const n = new Map<string, number>();
+    for (const [a, b] of e) {
+      const k = [k3(a), k3(b)].sort().join("|");
+      n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    expect([...n.values()].filter((c) => c === 2)).toHaveLength(5);
+    expect([...n.values()].filter((c) => c === 1)).toHaveLength(14);
+    expect(new Set(p.map(k3)).size).toBe(14);
+  });
+
+  it("OH49 M14 forme à 0 : solidMesh identique à celui sans unfold", () => {
+    for (const kind of SOLID_KINDS)
+      for (const colored of [false, true]) {
+        const s: SolidSpec = { ...defaultSolid(kind), colored };
+        expect(solidMesh({ ...s, unfold: 0 })).toEqual(solidMesh(s));
+      }
+    for (const kind of SOLID_KINDS.filter((k) => !canUnfold(k))) expect(solidMesh({ ...defaultSolid(kind), unfold: 1 })).toEqual(solidMesh(defaultSolid(kind)));
+    expect(solidMesh({ ...defaultSolid("cube"), unfold: 0 }).edges.length / 6).toBe(12);
+  });
+
+  it("OH49 M14 patron du cube : 16 × 12 cm, 14 coupes, 5 plis, légende « Patron du cube · arête 4 cm »", () => {
+    const s = defaultSolid("cube");
+    const net = solidNet(s, false)!;
+    expect(net.label).toBe("Patron du cube · arête 4 cm");
+    expect(net.w).toBeCloseTo(16, 6);
+    expect(net.h).toBeCloseTo(12, 6);
+    expect(net.cut).toHaveLength(14);
+    expect(net.fold).toHaveLength(5);
+    expect(net.tabs).toHaveLength(0);
+    inside([...net.cut, ...net.fold], 16, 12);
+    for (const g of [...net.cut, ...net.fold]) expect(Math.hypot(g[2] - g[0], g[3] - g[1])).toBeCloseTo(4, 6);
+    // Une source (DA-1) : les traits sont ceux de la forme dépliée à 1 ; les plis, ceux qu'elle trace deux fois.
+    const keys = meshKeys(s);
+    expect(new Set([...net.cut, ...net.fold].map(kSeg))).toEqual(new Set(keys));
+    expect(new Set(net.fold.map(kSeg))).toEqual(new Set(keys.filter((k, i) => keys.indexOf(k) !== i)));
+  });
+
+  it("OH49 M14 languettes du cube : 7 languettes de 0,8 cm à 45°, chaque pied devenu pli, tout dans 29,7 × 16,7 cm", () => {
+    const s = defaultSolid("cube");
+    const bare = solidNet(s, false)!, net = solidNet(s, true)!;
+    expect(net.label).toBe(bare.label);
+    expect(net.tabs).toHaveLength(7 * 3); // côté, bout, côté
+    expect(net.cut).toHaveLength(14 - 7);
+    expect(net.fold).toHaveLength(5 + 7);
+    const all = [...net.cut, ...net.fold, ...net.tabs];
+    inside(all, net.w, net.h);
+    expect(Math.min(...all.flatMap((g) => [g[0], g[2]]))).toBeCloseTo(0, 6);
+    expect(Math.min(...all.flatMap((g) => [g[1], g[3]]))).toBeCloseTo(0, 6);
+    expect(Math.max(...all.flatMap((g) => [g[0], g[2]]))).toBeCloseTo(net.w, 6);
+    expect(Math.max(...all.flatMap((g) => [g[1], g[3]]))).toBeCloseTo(net.h, 6);
+    expect(net.w).toBeLessThanOrEqual(29.7);
+    expect(net.h).toBeLessThanOrEqual(16.7);
+    // Le patron nu se retrouve, décalé de la marge des languettes.
+    const faceSegs = [...net.cut, ...net.fold];
+    const dx = Math.min(...faceSegs.flatMap((g) => [g[0], g[2]])), dy = Math.min(...faceSegs.flatMap((g) => [g[1], g[3]]));
+    const home = (g: Seg): Seg => [g[0] - dx, g[1] - dy, g[2] - dx, g[3] - dy];
+    expect(new Set(faceSegs.map((g) => kSeg(home(g))))).toEqual(new Set([...bare.cut, ...bare.fold].map(kSeg)));
+    // Arête du solide replié de chaque trait (même ordre des traits à 1 et presque replié).
+    const at = netMap(s);
+    const near0 = segs(solidMesh({ ...s, unfold: 1e-9 }).edges);
+    const foldedOf = new Map(segs(solidMesh({ ...s, unfold: 1 }).edges).map(([a, b], i) => [k2(at(a), at(b)), [k3(near0[i]![0]), k3(near0[i]![1])].sort().join("|")]));
+    const cell = (x: number, y: number): string => `${Math.floor(x / NET_UNIT_CM)},${Math.floor(y / NET_UNIT_CM)}`;
+    const flat = pts(solidMesh({ ...s, unfold: 1 }).positions);
+    const faceCells = new Set([0, 1, 2, 3, 4, 5].map((f) => {
+      const c = at([0, 1, 2].map((k) => flat.slice(4 * f, 4 * f + 4).reduce((t, q) => t + q[k]!, 0) / 4) as unknown as P);
+      return cell(c[0], c[1]);
+    }));
+    expect(faceCells.size).toBe(6);
+    const bareCut = new Set(bare.cut.map(kSeg)), folds = new Set(net.fold.map((g) => kSeg(home(g))));
+    const feet: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const [a, top, b] = [net.tabs[3 * i]!, net.tabs[3 * i + 1]!, net.tabs[3 * i + 2]!].map(home) as [Seg, Seg, Seg];
+      // A → A' → B' → B
+      expect([a[2], a[3]].map((n) => r(n))).toEqual([top[0], top[1]].map((n) => r(n)));
+      expect([top[2], top[3]].map((n) => r(n))).toEqual([b[0], b[1]].map((n) => r(n)));
+      const foot: Seg = [a[0], a[1], b[2], b[3]];
+      const len = Math.hypot(foot[2] - foot[0], foot[3] - foot[1]);
+      const ux = (foot[2] - foot[0]) / len, uy = (foot[3] - foot[1]) / len, sx = a[2] - a[0], sy = a[3] - a[1];
+      expect(Math.abs(sx * uy - sy * ux)).toBeCloseTo(0.8, 6); // 0,8 cm de haut
+      expect(sx * ux + sy * uy).toBeCloseTo(0.8, 6); // côté à 45°
+      expect(Math.hypot(top[2] - top[0], top[3] - top[1])).toBeCloseTo(len - 1.6, 6);
+      expect(bareCut.has(kSeg(foot))).toBe(true); // pied : bord de coupe du patron nu…
+      expect(folds.has(kSeg(foot))).toBe(true); // … devenu pli
+      expect(faceCells.has(cell((top[0] + top[2]) / 2, (top[1] + top[3]) / 2))).toBe(false); // vers l'extérieur
+      feet.push(foldedOf.get(kSeg(foot))!);
+    }
+    // Une languette par paire : sept arêtes du solide replié, et l'autre place de chacune reste une coupe.
+    expect(new Set(feet).size).toBe(7);
+    expect(new Set(net.cut.map((g) => foldedOf.get(kSeg(home(g)))))).toEqual(new Set(feet));
+  });
+
+  it("OH49 M14 patron du pavé : 14,4 × 12,8 cm, légende « Patron du pavé · 6,4 cm × 4 cm × 3,2 cm », grand côté horizontal", () => {
+    const s = defaultSolid("cuboid");
+    const net = solidNet(s, false)!;
+    expect(net.label).toBe("Patron du pavé · 6,4 cm × 4 cm × 3,2 cm");
+    expect(net.w).toBeCloseTo(14.4, 6);
+    expect(net.h).toBeCloseTo(12.8, 6);
+    expect(net.cut).toHaveLength(14);
+    expect(net.fold).toHaveLength(5);
+    inside([...net.cut, ...net.fold], net.w, net.h);
+    const keys = meshKeys(s);
+    expect(new Set([...net.cut, ...net.fold].map(kSeg))).toEqual(new Set(keys));
+    const t = solidNet(s, true)!;
+    expect(t.tabs).toHaveLength(21);
+    expect(t.w).toBeGreaterThan(t.h);
+    expect(t.w).toBeLessThanOrEqual(29.7);
+    expect(t.h).toBeLessThanOrEqual(16.7);
+    inside([...t.cut, ...t.fold, ...t.tabs], t.w, t.h);
+  });
+
+  it("OH49 M14 solidNet hors cube et pavé : null", () => {
+    const others = SOLID_KINDS.filter((k) => !canUnfold(k));
+    expect(others).toHaveLength(5);
+    for (const k of others) {
+      expect(solidNet(defaultSolid(k), true)).toBeNull();
+      expect(solidNet(defaultSolid(k), false)).toBeNull();
+    }
   });
 });

@@ -19,13 +19,14 @@ import { createInstrumentHost } from "./instrument-host";
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
-import { defaultSolid, solidGlb, SOLID_NO_WEBGL } from "../engine/maths/solids";
+import { defaultSolid, solidGlb, solidNet, SOLID_NO_WEBGL, UNFOLD_ONLY_NOTE } from "../engine/maths/solids";
 import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
 import { encodePng } from "../platform/png-encode";
 import { withPngText } from "../platform/png-text";
 import { ACTIVITY_KEY } from "../activities/activity-file";
+import { createUnfoldTarget } from "../ui/unfold-target";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
 
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
@@ -1653,6 +1654,317 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     expect(await s.poseSolid("cube", [0, 0])).toBeNull();
     expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
     expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
+  });
+});
+
+describe("OH49 M14 session : dépliage et patron", () => {
+  function loader() {
+    const unfolds: number[] = [];
+    // Écriture lente : les `armed` prochains instantanés attendent `release()`.
+    const held: Array<() => void> = [];
+    const gate = { armed: 0, release: (): void => { for (const r of held.splice(0)) r(); } };
+    const view: ModelView = {
+      available: () => true,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async () => {
+        if (gate.armed > 0) {
+          gate.armed--;
+          await new Promise<void>((r) => held.push(r));
+        }
+        return new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
+      },
+      setUnfold: (_m, t) => { unfolds.push(t); },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    const l: ModelViewLoader = { load: async () => view, peek: () => view };
+    return { l, unfolds, gate };
+  }
+  const unfoldOf = (s: { solidOf(id: string): { unfold?: number } | null }, id: string): number => s.solidOf(id)?.unfold ?? 0;
+  const setup = async (kind: "cube" | "prism" = "cube") => {
+    // happy-dom n'a pas de mesure de texte : la légende du patron, montrée, en demande une.
+    restore();
+    restore = stubGetContext({
+      "2d": (c) => new Proxy({ canvas: c, measureText: () => ({ width: 8 }) } as Record<string | symbol, unknown>, {
+        get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
+        set: (t, k, v) => ((t[k] = v), true),
+      }),
+    });
+    const { l, unfolds, gate } = loader();
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
+    const id = (await s.poseSolid(kind, [300, 200]))!;
+    return { s, id, unfolds, gate, page: s.engine.state().page };
+  };
+
+  /** rAF piloté à la main : chaque `tick` avance de 40 ms et rend la main aux promesses (aucune attente réelle). */
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const manualFrames = () => {
+    let queue: Array<(t: number) => void> = [];
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => queue.push(cb));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    const tick = async (n = 1): Promise<void> => {
+      for (let i = 0; i < n; i++) {
+        const cur = queue;
+        queue = [];
+        now += 40;
+        for (const cb of cur) cb(now);
+        await flush();
+      }
+    };
+    const until = async (p: Promise<void>): Promise<void> => {
+      let over = false;
+      void p.then(() => { over = true; });
+      for (let i = 0; i < 100 && !over; i++) await tick();
+      expect(over).toBe(true);
+    };
+    return { tick, until };
+  };
+
+  it("OH49 M14 setSolidUnfold : une étape, unfold 0,5 relu, même place, même vue, Ctrl+Z replié", async () => {
+    const { s, id, page } = await setup();
+    const before = s.doc.element(id);
+    await s.setSolidUnfold(0.5);
+    const ids = s.doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    const next = ids[0]!;
+    expect(next).not.toBe(id);
+    expect(unfoldOf(s, next)).toBe(0.5);
+    expect(s.engine.state().selection).toEqual([next]);
+    const after = s.doc.element(next);
+    expect(after?.transform).toEqual(before?.transform);
+    expect(after?.kind === "model3d" && before?.kind === "model3d" ? [after.model3d.yaw, after.model3d.pitch] : null).toEqual(
+      before?.kind === "model3d" ? [before.model3d.yaw, before.model3d.pitch] : [],
+    );
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(unfoldOf(s, id)).toBe(0);
+  });
+
+  it("OH49 M14 appuis rapides fusionnés : seul le dernier t s'écrit", async () => {
+    const { s, id, page } = await setup();
+    await Promise.all([s.setSolidUnfold(0.25), s.setSolidUnfold(0.5), s.setSolidUnfold(0.75)]);
+    const next = s.doc.elementIds(page)[0]!;
+    expect(unfoldOf(s, next)).toBe(0.75);
+    s.engine.undo();
+    expect(s.doc.elementIds(page)).toEqual([id]);
+  });
+
+  it("OH49 M14 animateSolidUnfold(1) : une seule étape ; reduced-motion sans aperçu intermédiaire", async () => {
+    const { s, id, unfolds, page } = await setup();
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 40; cb(now); }, 0));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    try {
+      await s.animateSolidUnfold(1);
+      expect(unfolds.some((t) => t > 0 && t < 1)).toBe(true);
+      expect(unfoldOf(s, s.doc.elementIds(page)[0]!)).toBe(1);
+      s.engine.undo();
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      unfolds.length = 0;
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q }));
+      s.engine.select([id]);
+      await s.animateSolidUnfold(1);
+      expect(unfolds).toEqual([]);
+      expect(unfoldOf(s, s.doc.elementIds(page)[0]!)).toBe(1);
+      s.engine.undo();
+      expect(s.doc.elementIds(page)).toEqual([id]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un pas pendant le repli animé : l'état écrit est celui du pas, une étape par écriture, l'animation n'écrit plus", async () => {
+    const { s, page } = await setup();
+    await s.setSolidUnfold(1); // cube déplié (étape 1)
+    const opened = s.doc.elementIds(page)[0]!;
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(0); // D : Replier
+      await frames.tick(3);
+      await s.setSolidUnfold(0.25); // → dans les 700 ms
+      await frames.until(anim);
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(1);
+      expect(unfoldOf(s, ids[0]!)).toBe(0.25);
+      s.engine.undo(); // une seule étape à défaire pour revenir au cube déplié
+      expect(s.doc.elementIds(page)).toEqual([opened]);
+      expect(unfoldOf(s, opened)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 la réglette tenue pendant l'animation l'arrête : rien n'est écrit à la fin", async () => {
+    const { s, id, page } = await setup();
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      await s.previewSolidUnfold(0.1); // le doigt prend la réglette
+      await frames.until(anim);
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      expect(unfoldOf(s, id)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 la sélection change pendant l'animation : elle s'arrête sans écrire, l'autre solide reste intact", async () => {
+    const { s, id, page } = await setup();
+    const other = (await s.poseSolid("cube", [900, 200]))!; // le second solide est choisi à la pose
+    s.engine.select([id]);
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      s.engine.select([other]);
+      await frames.until(anim);
+      expect(s.doc.elementIds(page)).toEqual([id, other]);
+      expect(unfoldOf(s, id)).toBe(0);
+      expect(unfoldOf(s, other)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 → → → → rapides pendant une écriture lente qui change l'id : quatre pas, dépliage 1 (une cible par lignée)", async () => {
+    const { s, gate, page } = await setup();
+    const target = createUnfoldTarget();
+    // comme App : clé = racine de la lignée du solide choisi, départ = réglage écrit
+    const step = (): void => {
+      const sel = s.selectedSolid()!;
+      void target.step(s.solidLineage(sel.id), sel.spec.unfold ?? 0, 1, (t) => s.setSolidUnfold(t));
+    };
+    gate.armed = 3;
+    step();
+    await flush(); // première écriture lancée, retenue dans l'instantané
+    step();
+    gate.release();
+    await flush(); // l'écriture aboutit : nouvel id
+    step();
+    step();
+    for (let i = 0; i < 6; i++) { gate.release(); await flush(); }
+    const ids = s.doc.elementIds(page);
+    expect(ids).toHaveLength(1);
+    expect(unfoldOf(s, ids[0]!)).toBe(1);
+  });
+
+  it("OH49 M14 une animation lancée pendant une écriture du même solide va au bout et écrit", async () => {
+    const { s, gate, page } = await setup();
+    const frames = manualFrames();
+    try {
+      gate.armed = 1;
+      const opt = s.setSolidOption("colored", true); // écriture lente
+      await flush();
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      gate.release(); // l'écriture aboutit pendant l'animation : nouvel id, même lignée
+      await opt;
+      await frames.until(anim);
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(1);
+      expect(unfoldOf(s, ids[0]!)).toBe(1);
+      expect(s.solidOf(ids[0]!)?.colored).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un autre solide choisi pendant une écriture du premier arrête toujours l'animation", async () => {
+    const { s, gate, id, page } = await setup();
+    const other = (await s.poseSolid("cube", [900, 200]))!;
+    s.engine.select([id]);
+    const frames = manualFrames();
+    try {
+      gate.armed = 1;
+      const opt = s.setSolidOption("colored", true);
+      await flush();
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      gate.release();
+      await opt;
+      s.engine.select([other]);
+      await frames.until(anim);
+      const ids = s.doc.elementIds(page);
+      expect(ids).toHaveLength(2);
+      for (const i of ids) expect(unfoldOf(s, i)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 Ctrl+Z pendant l'animation : elle s'arrête, ne réécrit pas par-dessus l'annulation", async () => {
+    const { s, id, page } = await setup();
+    await s.setSolidOption("colored", true); // id2, une étape à défaire
+    const frames = manualFrames();
+    try {
+      const anim = s.animateSolidUnfold(1);
+      await frames.tick(3);
+      s.engine.undo();
+      await frames.until(anim);
+      expect(s.doc.elementIds(page)).toEqual([id]);
+      expect(unfoldOf(s, id)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("OH49 M14 un prisme ne se déplie pas : rien d'écrit, avis « Seuls le cube et le pavé se déplient. »", async () => {
+    const { s, id, page } = await setup("prism");
+    await s.setSolidUnfold(1);
+    expect(s.doc.elementIds(page)).toEqual([id]);
+    expect(s.engine.state().error).toBe(UNFOLD_ONLY_NOTE);
+  });
+
+  const lines = (s: Awaited<ReturnType<typeof setup>>["s"], pageId: string) =>
+    s.doc.elementIds(pageId).map((i) => s.doc.element(i)!).filter((e) => e.kind === "shape");
+
+  it("OH49 M14 solidNetPage : page paysage après la courante, montrée, une étape, 26 lignes et la légende groupées, arête = 4 × 1920 / 29,7 unités", async () => {
+    const { s, id, page } = await setup();
+    expect(s.solidNetPage(true)).toBe(true);
+    const pages = s.doc.pageIds();
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe(page);
+    expect(s.engine.state().page).toBe(pages[1]);
+    const view = s.doc.page(pages[1]!)!;
+    expect(view.width).toBeGreaterThan(view.height);
+    const els = s.doc.elementIds(pages[1]!).map((i) => s.doc.element(i)!);
+    expect(els).toHaveLength(27);
+    expect(els.filter((e) => e.kind === "text")).toHaveLength(1);
+    expect(els.every((e) => (e.group?.length ?? 0) > 0)).toBe(true);
+    expect(new Set(els.map((e) => e.group?.join())).size).toBe(1);
+    expect(els.filter((e) => e.kind === "shape" && e.look?.strokeStyle === "dashed")).toHaveLength(12);
+    const net = solidNet(s.solidOf(id)!, true)!;
+    expect(net.label).toBe(els.map((e) => (e.kind === "text" ? e.text.content : null)).find((c) => c !== null));
+    s.engine.undo();
+    expect(s.doc.pageIds()).toEqual([page]);
+    s.engine.select([id]);
+    // Sans languettes (arête seule, 19 traits droits) : chaque trait mesure l'arête à l'échelle de la page.
+    expect(s.solidNetPage(false)).toBe(true);
+    const flat = lines(s, s.doc.pageIds()[1]!);
+    expect(flat).toHaveLength(19);
+    for (const e of flat) expect(Math.hypot(e.kind === "shape" ? e.shape.w : 0, e.kind === "shape" ? e.shape.h : 0)).toBeCloseTo((4 * 1920) / 29.7, 1);
+  });
+
+  it("OH49 M14 solidNetPage qui échoue : aucune page de plus, un avis à l'écran", async () => {
+    const { s } = await setup();
+    vi.spyOn(s.engine, "insertPages").mockReturnValue(null);
+    expect(s.solidNetPage(true)).toBe(false);
+    expect(s.doc.pageIds()).toHaveLength(1);
+    expect(s.engine.state().error).toBe("Le patron n'a pas pu être posé.");
+  });
+  it("OH49 M14 solidNetPage sans languettes : 14 + 5 lignes ; prisme choisi : false, rien posé", async () => {
+    const { s, page } = await setup();
+    expect(s.solidNetPage(false)).toBe(true);
+    const els = s.doc.elementIds(s.doc.pageIds()[1]!).map((i) => s.doc.element(i)!);
+    expect(els.filter((e) => e.kind === "shape")).toHaveLength(19);
+    expect(els.filter((e) => e.kind === "shape" && e.look?.strokeStyle === "dashed")).toHaveLength(5);
+    const p = await setup("prism");
+    expect(p.s.solidNetPage(true)).toBe(false);
+    expect(p.s.doc.pageIds()).toEqual([p.page]);
+    expect(page).toBeDefined();
   });
 });
 

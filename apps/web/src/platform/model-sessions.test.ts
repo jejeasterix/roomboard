@@ -27,6 +27,7 @@ function fakeView(available = true) {
   const loads: ModelSource[] = [];
   const released: Loaded[] = [];
   const draws: { m: Loaded; v: ModelCamera; px: PixelSize }[] = [];
+  const unfolds: { m: Loaded; t: number }[] = [];
   const failing = new Set<string>();
   const gates = new Map<string, ReturnType<typeof deferred<Loaded>>>();
   const view: ModelView = {
@@ -42,6 +43,9 @@ function fakeView(available = true) {
       return ok ? image : null;
     },
     snapshot: async () => (ok ? new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) : null),
+    setUnfold(m, t) {
+      unfolds.push({ m: m as Loaded, t });
+    },
     release(m) {
       released.push(m as Loaded);
     },
@@ -58,6 +62,7 @@ function fakeView(available = true) {
     loads,
     released,
     draws,
+    unfolds,
     failing,
     gates,
     lose() {
@@ -233,6 +238,19 @@ describe("séances 3D (C15, DAX3)", () => {
     expect(last.v).toEqual(TURNED);
     expect(last.px).toEqual({ w: 400, h: 200 });
     expect(last.m.name).toBe("a");
+  });
+
+  it("OH49 M14 unfold redessine la séance ouverte, ignoré pour un autre id", async () => {
+    const { sessions, fv, redraw } = setup();
+    sessions.unfold("a", 0.5); // rien d'ouvert : ignoré
+    expect(fv.unfolds).toEqual([]);
+    await sessions.open("a", DEFAULT_CAMERA);
+    redraw.mockClear();
+    sessions.unfold("b", 1);
+    expect(fv.unfolds).toEqual([]);
+    sessions.unfold("a", 0.5);
+    expect(fv.unfolds.map((u) => [u.m.name, u.t])).toEqual([["a", 0.5]]);
+    expect(redraw).toHaveBeenCalled();
   });
 
   it("open remplacé pendant le chargement : le modèle arrivé en retard est libéré", async () => {

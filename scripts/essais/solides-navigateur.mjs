@@ -5,12 +5,14 @@
 // enregistré (`roomboard state`). Les gestes sur un solide (S2 : un doigt tourne, deux doigts agrandissent, « Déplacer » ;
 // S3 : flèches, + et −, 0) dépendent de T4 : ils tournent par défaut, `--sans-t4` les saute.
 // Usage : node scripts/essais/solides-navigateur.mjs [--dist <build>] [--captures <dossier>] [--sans-t4] [--seulement S1,S4]
+// M14 : parties P1 à P4 (Patron : doigt, réglette, clavier, page à imprimer) ; `--seulement P1,P2,P3,P4` finit par « PATRON : OK ».
 // Code de sortie : 0 réussi (ligne « Solides : OK »), 1 échec, 2 outil absent.
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Echec, clickItem, dropFile, frames, item, loadPlaywright, serve } from "./commun.mjs";
-import { newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
+import { Echec, clickItem, dropFile, frames, item, loadPlaywright, serve, zipEntries } from "./commun.mjs";
+import { BIN, newPage, saved, tapAt, touchDrag } from "./gestes.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
@@ -335,6 +337,151 @@ async function s3t4() {
   await s.ctx.close();
 }
 
+// --- Patron (M14) : P1 doigt, P2 réglette, P3 clavier, P4 page à imprimer ------------------------------------------------------
+/** Réglage `unfold` du solide enregistré : lu dans le GLB du fichier (`asset.extras.roomboardSolid`), `undefined` s'il est replié. */
+function unfoldOf(file) {
+  let found;
+  for (const [, data] of zipEntries(readFileSync(file))) {
+    if (data.length < 20 || data.toString("latin1", 0, 4) !== "glTF") continue;
+    const len = data.readUInt32LE(12);
+    const spec = JSON.parse(data.toString("utf8", 20, 20 + len))?.asset?.extras?.roomboardSolid;
+    if (spec) found = spec.unfold;
+  }
+  return found;
+}
+/** Pages du fichier enregistré, avec leurs éléments (`roomboard state`). */
+function pagesOf(file) {
+  const r = spawnSync("node", [BIN, "run", file, "--ops", "-"], { encoding: "utf8", input: `${JSON.stringify({ op: "state" })}\n` });
+  if (r.status !== 0) throw new Echec(`roomboard state : code ${r.status} ${r.stderr}`);
+  return r.stdout.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l)).find((l) => l.state).state.pages;
+}
+const saveNow = async (page, name) => { await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); return snap(page, name); };
+const RANGE = '[data-solid="unfold-range"]';
+const rangeValue = async (page) => Number(await page.locator(RANGE).first().inputValue());
+async function untilRange(page, v, msg) {
+  const end = Date.now() + 20000;
+  while (true) {
+    if ((await page.locator(RANGE).count()) > 0 && (await rangeValue(page)) === v) break;
+    if (Date.now() > end) throw new Echec(`échec — ${msg} (réglette ${(await page.locator(RANGE).count()) ? await rangeValue(page) : "absente"}, attendu ${v})`);
+    await wait(page, 150);
+  }
+  console.log(`ok — ${msg}`);
+}
+async function untilLabel(page, id, text, msg) {
+  const end = Date.now() + 20000;
+  while ((await page.locator(`[data-solid="${id}"]`).first().textContent())?.trim() !== text) { if (Date.now() > end) throw new Echec(`échec — ${msg} (délai)`); await wait(page, 150); }
+  console.log(`ok — ${msg}`);
+}
+const keyKeep = async (page, k) => { await page.keyboard.press(k); await frames(page); await wait(page, 300); };
+const atOf = (size) => [Math.round(size.width * 0.62), Math.round(size.height * 0.45)];
+
+async function p1() {
+  const s = await fresh(DESK);
+  const { page } = s;
+  const AT = atOf(DESK);
+  await pose(page, "cube", AT);
+  check((await page.locator('[data-solid="unfold"]').first().textContent()).trim() === "Déplier", "P1 : le cube posé offre « Déplier »");
+  await tap(page, '[data-solid="unfold"]');
+  await untilLabel(page, "unfold", "Replier", "P1 : Déplier touché, le bouton lit « Replier »");
+  await untilRange(page, 100, "P1 : réglette à 100");
+  const a = await saveNow(page, "p1a");
+  check(unfoldOf(a.file) === 1, `P1 : fichier enregistré : unfold ${unfoldOf(a.file)}`);
+  await undo(page);
+  await reselect(page, AT);
+  await untilRange(page, 0, "P1 : Ctrl+Z, une étape, rend le cube replié");
+  const b = await saveNow(page, "p1b");
+  check(unfoldOf(b.file) === undefined, "P1 : Ctrl+Z : `unfold` absent du fichier");
+  await s.ctx.close();
+}
+
+async function p2(size, suffix) {
+  const s = await fresh(size);
+  const { page, cdp } = s;
+  const AT = atOf(size);
+  await pose(page, "cube", AT);
+  const bx = await page.locator(RANGE).first().boundingBox();
+  check(bx.height >= 48 - 0.5, `P2 : réglette de ${Math.round(bx.height)} px de haut (>= 48)`);
+  await touchDrag(page, cdp, [bx.x + 8, bx.y + bx.height / 2], [bx.x + bx.width / 2, bx.y + bx.height / 2]);
+  await wait(page, 800);
+  let u;
+  for (let k = 0; k < 30; k++) { u = unfoldOf((await saveNow(page, "p2a")).file); if (u !== undefined) break; await wait(page, 300); }
+  check(u !== undefined && near(u, 0.5, 0.1), `P2 : réglette glissée à la moitié et relâchée : fichier relu unfold ${u}`);
+  await untilRange(page, Math.round(u * 100), "P2 : la réglette garde sa valeur après l'écriture");
+  await shot(page, "patron-a-moitie", suffix);
+  const keep = await saveNow(page, "p2b");
+  await undo(page);
+  await reselect(page, AT);
+  check(unfoldOf((await saveNow(page, "p2c")).file) === undefined, "P2 : Ctrl+Z : une seule étape rend le cube replié");
+  const b = await fresh(size);
+  await dropFile(b.page, "#stage", "patron.roomboard", readFileSync(keep.file), "application/x-roomboard");
+  await untilElements(b.page, 1, "P2 : fichier rouvert, 1 élément");
+  await tap(b.page, item("select"));
+  await tapAt(b.page, AT[0], AT[1]);
+  await b.page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  await untilRange(b.page, Math.round(u * 100), `P2 : rouvert : réglette à ${Math.round(u * 100)}`);
+  await s.ctx.close();
+  await b.ctx.close();
+}
+
+async function p3() {
+  const s = await fresh(DESK);
+  const { page } = s;
+  const AT = atOf(DESK);
+  await pose(page, "cube", AT);
+  await page.locator('[data-solid="hidden"]').first().focus(); // « Tab jusqu'au panneau » : le focus est dans le panneau
+  await keyKeep(page, "d");
+  await untilRange(page, 100, "P3 : D déplie (100)");
+  await keyKeep(page, "d");
+  await untilRange(page, 0, "P3 : D replie (0)");
+  await keyKeep(page, "ArrowRight");
+  await untilRange(page, 25, "P3 : → : 25");
+  await keyKeep(page, "ArrowRight");
+  await untilRange(page, 50, "P3 : → → : 50");
+  await keyKeep(page, "ArrowLeft");
+  await untilRange(page, 25, "P3 : ← : 25");
+  const u = unfoldOf((await saveNow(page, "p3a")).file);
+  check(u !== undefined && near(u, 0.25, 1e-6), `P3 : fichier enregistré : unfold ${u}`);
+  const before = await lastModel(page, "p3b");
+  await key(page, "ArrowRight"); // focus rendu à la page : la flèche tourne le solide
+  const after = await lastModel(page, "p3c");
+  check(near(Math.abs(after.yaw - before.yaw), DEG15, 0.02), `P3 : hors du panneau, → tourne le solide de ${((after.yaw - before.yaw) * 180 / Math.PI).toFixed(1)}°`);
+  await untilRange(page, 25, "P3 : le dépliage est resté à 25");
+  await s.ctx.close();
+}
+
+async function p4(size, suffix) {
+  const AT = atOf(size);
+  for (const [tabs, lines] of [[true, 26], [false, 19]]) {
+    const s = await fresh(size);
+    const { page } = s;
+    await pose(page, "cube", AT);
+    const n = pagesOf((await saveNow(page, "p4a")).file).length;
+    if (!tabs) {
+      await tap(page, '[data-solid="tabs"]');
+      check((await pressedOf(page, "tabs")) === false, "P4 : Languettes éteintes");
+    }
+    await tap(page, '[data-solid="net"]');
+    let pages;
+    for (let k = 0; k < 40; k++) { await wait(page, 300); pages = pagesOf((await saveNow(page, "p4b")).file); if (pages.length > n) break; }
+    check(pages.length === n + 1, `P4 : « Patron à imprimer » : une page de plus (${n} → ${pages.length})`);
+    const fresher = pages[pages.length - 1];
+    check((await page.getAttribute("#stage", "data-page")) === `${pages.length}/${pages.length}`, "P4 : la page courante est la neuve (" + (await page.getAttribute("#stage", "data-page")) + ")");
+    const made = fresher.elements.filter((e) => e.kind !== "text");
+    check(made.length === lines, `P4 : ${tabs ? "avec" : "sans"} languettes : ${made.length} lignes (attendu ${lines}) ; sortes ${[...new Set(made.map((e) => e.kind))].join(",")}`);
+    if (tabs) {
+      // Le toast d'avis recouvre le bas de la page : on attend qu'il parte avant la capture.
+      for (let k = 0; k < 60 && (await page.locator(".rb-toast").count()) > 0; k++) await wait(page, 500);
+      check((await page.locator(".rb-toast").count()) === 0, "P4 : avis parti avant la capture");
+      const stage = await page.locator("#stage").boundingBox();
+      const cam = (await page.getAttribute("#stage", "data-camera")).split(",").map(Number);
+      check(cam[0] > 0 && cam[0] <= 1.5, `P4 : vue ajustée à la page (zoom ${cam[0]})`);
+      await shot(page, "patron-a-imprimer", suffix);
+      void stage;
+    }
+    await s.ctx.close();
+  }
+}
+
 // --- Captures 2x -----------------------------------------------------------------------------------------------------------------
 async function shots(size, suffix) {
   const s = await fresh(size);
@@ -371,9 +518,13 @@ await run("S4", s4);
 await run("S5", s5);
 await run("S3", s3clavier);
 if (t4) { await run("S2", s2t4); await run("S3T4", s3t4); }
+await run("P1", p1);
+await run("P2", async () => { await p2(DESK, "bureau"); if (captures) await p2(IPAD, "ipad"); });
+await run("P3", p3);
+await run("P4", async () => { await p4({ width: 1280, height: 1000 }, "bureau"); if (captures) await p4(IPAD, "ipad"); });
 await run("captures", async () => { if (captures) { await shots(DESK, "bureau"); await shots(IPAD, "ipad"); } });
 await browser.close();
 server.close();
 rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error("Solides : ÉCHEC"); process.exit(1); }
-console.log(`Solides : OK${t4 ? "" : " (sans les gestes de T4 : S2, S3 flèches)"}`);
+console.log(only !== undefined && only.every((n) => /^P\d$/.test(n)) ? "PATRON : OK" : `Solides : OK${t4 ? "" : " (sans les gestes de T4 : S2, S3 flèches)"}`);
