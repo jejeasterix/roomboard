@@ -66,7 +66,7 @@ const quiz = withRows(withSetting(newActivity("quiz"), { name: "titre", kind: "t
 const actPng = (text: string): Uint8Array => withPngText(pngBytes(1, 1), ACTIVITY_KEY, text);
 const runAct = async (files: ReadonlyArray<readonly [string, Uint8Array]>) => {
   const { doc, assets } = await fixture(files);
-  return stateOf(doc, null, { web: await webStates(doc, assets), activity: await activityStates(doc, assets) }).pages[0]!.elements as Array<{ activity?: unknown; web?: unknown }>;
+  return stateOf(doc, null, { web: await webStates(doc, assets), activity: await activityStates(doc, assets) }).pages[0]!.elements as unknown as Array<{ activity?: unknown; web?: unknown }>;
 };
 
 describe("state.activity (OI82, S7)", () => {
