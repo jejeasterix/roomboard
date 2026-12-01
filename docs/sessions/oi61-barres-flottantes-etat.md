@@ -1,6 +1,6 @@
 # État — oi61-barres-flottantes
 
-Statut : en cours (tour 2) — e2e n° 5 à lancer, PR #149 non fusionnée
+Statut : clos — PR #149 fusionnée (e2e n° 5 vert, tête b0ea695e)
 Gabarit : chantier (provisoire)
 Objectif : Toutes les barres d'outils de RoomBoard deviennent des îlots flottants, déplaçables et repliables au doigt, à la souris et au clavier, la place du profil servant de place de départ.
 Avancement : 6/6 tâches terminées
@@ -45,3 +45,8 @@ PR : #149. Fusions de main : fc5cee19 (OI60), 0ca82a46 (OI76).
 - `origin/main` intégré (OH48, OI86) ; `nombres` et `instruments` verts seuls.
 - e2e n° 4 (23:01, charge 3,74, 0 autre e2e, c7e9f7d6) : rouge au vitest web, `CoverLayer.test.tsx` (attendu `keepOut = []`, changé par le correctif du rideau) ; ajusté, suite web 7580 verte.
 - À faire : e2e n° 5 dès charge < 6, puis fusion.
+
+## Tour 3 (01/12)
+- G10 (`grille école`) : pied collé du panneau Grille sur la rangée « Appliquer à » quand le panneau défile ; `scroll-padding-block-end: 144px`, borne `- 16px` comme son conteneur. Six essais de grille verts seuls.
+- Relecture adverse des changements du tour 2 : 0 bloquant ; majeur `pickerFloor` (îlot proche du haut) corrigé ; mineur Grille corrigé ; mineur OH29 consigné.
+- e2e n° 5 : 00:23, charge 5,96, 0 autre e2e, tête b0ea695e — vert (01:20).
