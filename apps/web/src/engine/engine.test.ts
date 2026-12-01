@@ -29,6 +29,7 @@ import { BASE_TEN, BLOCK_COLORS, blockKind } from "./maths/base-ten";
 import { cellLook } from "./table-geom";
 import { DEFAULT_MATHS, unitsOf, type BlockKind, type MathsOpts, type MathsToolId } from "./maths/kind";
 import { DEFAULT_ELASTIC } from "./elastic";
+import { defaultSolid, type SolidKind, type SolidSpec } from "./maths/solids";
 import { createLaserTool } from "./tools/laser";
 import { createPenTool } from "./tools/pen";
 import { createSelectTool } from "./tools/select";
@@ -5730,5 +5731,95 @@ describe("OH48 M10 Casser, Faire une dizaine (moteur, #32, DA-5)", () => {
     expect(blockKind(s.doc, h)).toBe("hundred");
     s.engine.undo();
     expect(s.doc.elementIds(s.page)).toHaveLength(0);
+  });
+});
+
+describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corrigé par le plan)", () => {
+  type Matrix6 = [number, number, number, number, number, number];
+  const M: Matrix6 = [1, 0, 0, 1, 50, 60];
+  const asset = (c: string) => ({ id: c.repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 });
+  const addModel = (page: string, c: string, over: Partial<{ w: number; yaw: number; pitch: number }> = {}): Command => ({
+    type: "AddModel3d", page, asset: asset(c), format: "glb", files: [], w: over.w ?? 480, h: 480,
+    yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: M,
+  });
+  function three() {
+    const s = setup();
+    const page = s.engine.state().page;
+    const rect = (x: number) => s.doc.apply({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: PEN, fill: null }).ids[0] ?? "";
+    const a = rect(0);
+    const m = s.doc.apply(addModel(page, "a")).ids[0] ?? "";
+    const c = rect(100);
+    return { ...s, page, a, m, c };
+  }
+
+  it("OH49 replaceElement : même rang (milieu de trois), même matrice, même vue ; un annuler rend l'ancien id", () => {
+    const { engine, doc, page, a, m, c } = three();
+    const next = engine.replaceElement(m, addModel(page, "b"));
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(m);
+    expect(doc.elementIds(page)).toEqual([a, next, c]);
+    const v = doc.element(next ?? "");
+    expect(v?.transform).toEqual(M);
+    expect(v?.kind === "model3d" ? [v.model3d.yaw, v.model3d.pitch, v.model3d.asset] : null).toEqual([0.5, 0.3, "b".repeat(64)]);
+    expect(doc.element(m)).toBeNull();
+    engine.undo();
+    expect(doc.elementIds(page)).toEqual([a, m, c]);
+  });
+
+  it("OH49 replaceElement : refus du cœur (boîte invalide) → null, rien d'écrit, version inchangée", () => {
+    const { engine, doc, page, a, m, c } = three();
+    const v0 = doc.version();
+    expect(engine.replaceElement(m, addModel(page, "b", { w: -1 }))).toBeNull();
+    expect(doc.version()).toBe(v0);
+    expect(doc.elementIds(page)).toEqual([a, m, c]);
+  });
+
+  it("OH49 replaceElement : id inconnu → null, rien d'écrit", () => {
+    const { engine, doc, page } = three();
+    const v0 = doc.version();
+    expect(engine.replaceElement("nulle-part", addModel(page, "b"))).toBeNull();
+    expect(doc.version()).toBe(v0);
+  });
+
+  it("OH49 outil Solides : Entrée passe par l'outil et pose la sorte choisie au centre de la vue ; solidOf lu par le contexte", () => {
+    const doc = fakeCore.blank();
+    const frames = new Frames();
+    const renderer = new FakeRenderer();
+    const log: string[] = [];
+    const posed: [SolidKind, readonly [number, number]][] = [];
+    const spec: SolidSpec = defaultSolid("pyramid");
+    let seen: ToolContext | null = null;
+    const tools: ToolFactories = {
+      pen: (ctx) => fakeTool("pen", log, ctx),
+      eraser: (ctx) => fakeTool("eraser", log, ctx),
+      solids: (ctx) => {
+        seen = ctx;
+        return { ...fakeTool("pen", log, ctx), key: (e: KeyLike) => (e.key === "Enter" ? (ctx.poseSolid?.(ctx.viewCenter?.() ?? [0, 0]), true) : false) };
+      },
+    };
+    const engine = createEngine({
+      doc, renderer, frames, tools,
+      solids: { of: (id) => (id === "s1" ? spec : null), pose: (k, at) => posed.push([k, at]), view: () => {}, orbit: () => {} },
+    });
+    engine.resize(800, 600, 1);
+    frames.tick();
+    expect(engine.solidKind()).toBe("cube");
+    engine.setSolidKind("pyramid");
+    expect(engine.solidKind()).toBe("pyramid");
+    expect(engine.state().solidKind).toBe("pyramid");
+    engine.setTool("solids");
+    expect(engine.key(key("Enter"))).toBe(true);
+    const ctx = seen as ToolContext | null;
+    expect(posed).toEqual([["pyramid", ctx?.viewCenter?.()]]);
+    expect(ctx?.solidOf?.("s1")).toBe(spec);
+    expect(ctx?.solidOf?.("autre")).toBeNull();
+  });
+
+  it("OH49 outil Solides : sans fabrique ni crochets, Entrée n'est pas prise et rien ne casse", () => {
+    const { engine, frames } = setup();
+    engine.resize(800, 600, 1);
+    frames.tick();
+    engine.setTool("solids");
+    expect(engine.key(key("Enter"))).toBe(false);
   });
 });
