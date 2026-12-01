@@ -1,7 +1,7 @@
 // Calque des cadres de page web (OI69, T5) : une page web est une image dont les octets portent l'adresse ; ce calque
 // pose, au-dessus des canvas, un cadre vivant par page montrée, placé par la caméra, avec sa bande (poignée, titre,
 // actions). Un cadre est au repos par défaut (décision 38) : il laisse tout au tableau. Une page venue d'ailleurs
-// (marque fausse) reste en carte : aucune requête vers son adresse tant que « Afficher la page » n'a pas été touché.
+// (marque fausse) reste en carte : aucune requête vers son adresse tant que « Oui, afficher la page » n'a pas été touché (avertissement d'abord, décision 25).
 import type { Matrix } from "../core/api";
 import type { Camera } from "../engine/camera";
 import { iconElement } from "../ui/icons";
@@ -108,7 +108,25 @@ const NOTE: Record<string, string> = {
   arrete: "Scripts arrêtés",
   navigation: "Ce bloc a voulu changer de page : arrêté",
 };
-const WARN_ACTIVATE = "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez ses scripts seulement si vous savez d'où il vient.";
+/** Geste qui accorde la confiance (décision 25, DA-7) : deux temps, l'avertissement avant la marque réécrite. Seule
+ *  source de ces mots : le tableau (bloc et page) et l'éditeur du bloc les reprennent d'ici. */
+export const TRUST_STEPS = {
+  bloc: {
+    ask: "Activer les scripts de ce bloc",
+    warn: "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez ses scripts seulement si vous savez d'où il vient.",
+    yes: "Oui, activer les scripts",
+    no: "Annuler",
+  },
+  page: {
+    ask: "Afficher la page reçue",
+    warn: "Cette page vient d'un fichier reçu. L'afficher la chargera depuis Internet, maintenant et aux prochaines ouvertures.",
+    yes: "Oui, afficher la page",
+    no: "Annuler",
+  },
+} as const;
+export type TrustSteps = (typeof TRUST_STEPS)[keyof typeof TRUST_STEPS];
+export const WARN_ACTIVATE = TRUST_STEPS.bloc.warn;
+type Item = { label: string; icon?: string; run(): void; text?: boolean };
 const isCode = (r: Rec): r is Rec & { content: CodeBlock } => r.content.type === "code";
 const pageOf = (r: Rec): WebPage => r.content as WebPage;
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
@@ -293,37 +311,43 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     return !r.trusted || c.card === true || siteVerdict(c.url) === "refuse" || srcOf(c) === null;
   };
 
-  function blocActions(r: Rec & { content: CodeBlock }, overflow: boolean): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
+  /** Confirmation en deux temps du geste de confiance (bloc et page) : « ask » montre l'avertissement, « yes » réécrit la marque. */
+  function trustItems(r: Rec, steps: TrustSteps, grant: () => void): Item[] {
+    const ask = (v: boolean): void => {
+      r.confirming = v;
+      r.signature = "";
+      render();
+    };
+    if (!r.confirming) return [{ label: steps.ask, text: true, run: () => ask(true) }];
+    return [
+      { label: steps.yes, text: true, run: () => { ask(false); grant(); } },
+      { label: steps.no, text: true, run: () => ask(false) },
+    ];
+  }
+
+  function blocActions(r: Rec & { content: CodeBlock }, overflow: boolean): { sig: string; items: Item[] } {
     const c = r.content;
-    const items: { label: string; icon?: string; run(): void; text?: boolean }[] = [];
+    const items: Item[] = [];
     if (parked(r.mode)) items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
-    else if (!r.trusted) {
-      const ask = (v: boolean): void => {
-        r.confirming = v;
-        r.signature = "";
-        render();
-      };
-      if (r.confirming) {
-        items.push({ label: "Oui, activer les scripts", text: true, run: () => { ask(false); void deps.replace(r.id, c, "marquer"); } });
-        items.push({ label: "Annuler", text: true, run: () => ask(false) });
-      } else items.push({ label: "Activer les scripts de ce bloc", text: true, run: () => ask(true) });
-    } else if (r.mode === "arrete") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
+    else if (!r.trusted) items.push(...trustItems(r, TRUST_STEPS.bloc, () => void deps.replace(r.id, c, "marquer")));
+    else if (r.mode === "arrete") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
     else if (r.frame !== null) items.push({ label: "Arrêter", icon: "square", run: () => setMode(r, "arrete") });
     if (overflow && r.frame === null && !parked(r.mode)) items.push({ label: "Afficher", text: true, run: () => { r.forced = ++tick; render(); } });
     if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser le bloc", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });
     return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : ""), items };
   }
 
-  function actionsOf(r: Rec, plan: Plan, overflow: boolean): { sig: string; items: { label: string; icon?: string; run(): void; text?: boolean }[] } {
+  function actionsOf(r: Rec, plan: Plan, overflow: boolean): { sig: string; items: Item[] } {
     if (isCode(r)) return blocActions(r, overflow);
     const c = pageOf(r);
-    const items: { label: string; icon?: string; run(): void; text?: boolean }[] = [];
+    const items: Item[] = [];
     const strip = (): WebContent => {
       const { card: _card, ...rest } = c;
       return rest;
     };
     items.push({ label: "Ouvrir dans le navigateur", icon: "external-link", run: () => deps.open(c.url) });
-    if (!r.trusted) items.push({ label: "Afficher la page", text: true, run: () => void deps.replace(r.id, strip(), "marquer") });
+    // Venue d'ailleurs : accorder la confiance (marque réécrite) passe par l'avertissement ; page sûre en carte : un toucher.
+    if (!r.trusted) items.push(...trustItems(r, TRUST_STEPS.page, () => void deps.replace(r.id, strip(), "marquer")));
     else if (c.card === true) items.push({ label: "Afficher la page", text: true, run: () => void deps.replace(r.id, strip(), "garder") });
     else if (overflow) items.push({ label: "Afficher", text: true, run: () => { r.forced = ++tick; render(); } });
     if (r.trusted && c.card !== true && siteVerdict(c.url) !== "refuse") {
@@ -605,7 +629,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       const st = stateById(r);
       r.title.textContent = isCode(r) ? blockTitle(r.content) : pageOf(r).title === "" ? "Page web" : pageOf(r).title;
       r.title.setAttribute("aria-label", r.title.textContent);
-      r.note.textContent = isCode(r) && r.confirming ? WARN_ACTIVATE : NOTE[st] ?? "";
+      r.note.textContent = r.confirming ? (isCode(r) ? TRUST_STEPS.bloc : TRUST_STEPS.page).warn : NOTE[st] ?? "";
       r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";
     }
     publish();

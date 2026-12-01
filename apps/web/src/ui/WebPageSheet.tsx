@@ -63,7 +63,7 @@ export function WebPageSheet(props: WebPageSheetProps): JSX.Element {
   onCleanup(() => undefined);
   return (
     <div class="rb-web-sheet" data-web-sheet role="dialog" aria-label={WEB_SHEET_TITLE} onKeyDown={onKey}>
-      <h2 class="rb-web-title">{WEB_SHEET_TITLE}</h2>
+      <h2 class="rb-web-sheet-title">{WEB_SHEET_TITLE}</h2>
       <label class="rb-web-label" for="rb-web-field">{WEB_FIELD_LABEL}</label>
       <textarea id="rb-web-field" class="rb-web-field" ref={input} rows={3} spellcheck={false} onInput={() => setMessage(null)} />
       <Show when={message()}>{(m) => <p class="rb-web-message" role="alert">{m()}</p>}</Show>

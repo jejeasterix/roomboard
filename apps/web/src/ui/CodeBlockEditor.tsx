@@ -1,7 +1,9 @@
 /** Éditeur du bloc de code (OI69, T8 ; décisions 25, 29, 30) : trois zones, réglages, aperçu en direct. Un bloc en pause
- *  s'aperçoit sans programme tant que « Activer les scripts de ce bloc » n'a pas été touché ; « Enregistrer » ne réécrit
- *  la marque que si le bloc était sûr ou activé ici. */
+ *  s'aperçoit sans programme tant que l'activation n'a pas été confirmée (mêmes deux temps et mêmes mots que le tableau,
+ *  `TRUST_STEPS` de `web-frames.ts`) ; « Enregistrer » ne réécrit la marque que si le bloc était sûr ou activé ici. Un
+ *  aperçu qui change de page est arrêté comme sur le tableau (décision 27) : cadre retiré, « Relancer l'aperçu ». */
 import { Show, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { TRUST_STEPS } from "../app/web-frames";
 import { createBlocBridge, type BlocBridge } from "../web/bloc-bridge";
 import { CODE_MAX, normalize, SETTINGS_MAX, type CodeBlock } from "../web/web-file";
 import { Icon } from "./IconButton";
@@ -22,6 +24,7 @@ const MSG_SETTINGS_SIZE = "Les réglages sont trop volumineux : 1 Mio au plus.";
 const bytes = (s: string): number => new TextEncoder().encode(s).length;
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const KINDS = ["texte", "nombre", "image", "liste", "lignes"];
+const MSG_STOPPED = "Ce bloc a voulu changer de page : il est arrêté.";
 
 type Built = { ok: true; block: CodeBlock } | { ok: false; message: string };
 
@@ -71,6 +74,8 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
   const [settings, setSettings] = createSignal(ini === null || ini.settings.length === 0 ? "" : JSON.stringify(ini.settings, null, 2));
   const [activated, setActivated] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
+  const [asking, setAsking] = createSignal(false); // premier temps du geste de confiance : avertissement montré
+  const [stopped, setStopped] = createSignal(false); // l'aperçu a changé de page : arrêté jusqu'à « Relancer l'aperçu »
   const [refusal, setRefusal] = createSignal<string | null>(null);
   const first = { html: html(), css: css(), js: js(), settings: settings() };
   const changed = createMemo(() => html() !== first.html || css() !== first.css || js() !== first.js || settings() !== first.settings);
@@ -101,15 +106,25 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
     f.setAttribute("title", "Aperçu du bloc");
     f.setAttribute("src", props.blocHostUrl);
     f.className = "rb-code-frame";
-    bridge = createBlocBridge(f, { block: b.block, active: !paused(), win: window, onResult: () => undefined, onStopped: () => undefined });
+    setStopped(false);
+    bridge = createBlocBridge(f, { block: b.block, active: !paused(), win: window, onResult: () => undefined, onStopped: () => parkPreview(f) });
     frame = f;
     host.append(f);
+  };
+  /** Même arrêt que `park` du tableau : pont muet, cadre vidé puis retiré ; seul « Relancer l'aperçu » le remonte. */
+  const parkPreview = (f: HTMLIFrameElement): void => {
+    if (frame !== f) return;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    f.setAttribute("src", "about:blank");
+    stopPreview();
+    setStopped(true);
   };
   const later = (): void => {
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      preview();
+      if (!stopped()) preview();
     }, CODE_PREVIEW_DELAY_MS);
   };
   onMount(() => {
@@ -145,10 +160,11 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
     else props.onSave(b.block, props.trusted || activated() ? "marquer" : "garder");
   };
   const activate = (): void => {
+    setAsking(false);
     setActivated(true);
     if (timer !== null) clearTimeout(timer);
     timer = null;
-    preview();
+    if (!stopped()) preview();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
@@ -185,8 +201,23 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
       </Show>
       <Show when={paused()}>
         <div class="rb-code-pause">
-          <span>Ce bloc est en pause : son programme ne s'exécute pas dans l'aperçu.</span>
-          <button type="button" class="rb-code-button" data-code-activate onClick={activate}>Activer les scripts de ce bloc</button>
+          <Show
+            when={asking()}
+            fallback={<>
+              <span>Ce bloc est en pause : son programme ne s'exécute pas dans l'aperçu.</span>
+              <button type="button" class="rb-code-button" data-code-activate onClick={() => setAsking(true)}>{TRUST_STEPS.bloc.ask}</button>
+            </>}
+          >
+            <span role="alert">{TRUST_STEPS.bloc.warn}</span>
+            <button type="button" class="rb-code-button" data-code-activate-no onClick={() => setAsking(false)}>{TRUST_STEPS.bloc.no}</button>
+            <button type="button" class="rb-code-button rb-code-primary" data-code-activate-yes onClick={activate}>{TRUST_STEPS.bloc.yes}</button>
+          </Show>
+        </div>
+      </Show>
+      <Show when={stopped()}>
+        <div class="rb-code-stopped" role="status">
+          <span>{MSG_STOPPED}</span>
+          <button type="button" class="rb-code-button" data-code-relaunch onClick={preview}>Relancer l'aperçu</button>
         </div>
       </Show>
       <Show when={message()}>{(m) => <p class="rb-code-message" role="alert">{m()}</p>}</Show>

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TRUST_STEPS, WARN_ACTIVATE } from "../app/web-frames";
 import type { BlocBridgeOptions } from "../web/bloc-bridge";
@@ -142,7 +144,7 @@ describe("CodeBlockEditor", () => {
     expect(m.onSave.mock.calls[1]![1]).toBe("marquer");
   });
   it("mots du geste de confiance : importés de web-frames, jamais recopiés", () => {
-    const src = readFileSync(new URL("./CodeBlockEditor.tsx", import.meta.url), "utf8");
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "CodeBlockEditor.tsx"), "utf8");
     expect(src).not.toContain(WARN_ACTIVATE.slice(0, 30));
     expect(src).not.toContain(TRUST_STEPS.bloc.yes);
     expect(src).toMatch(/from "\.\.\/app\/web-frames"/);
