@@ -929,6 +929,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";
     }
     quitButton.hidden = full === null;
+    // La scène isole son empilement : en plein écran elle monte au-dessus des barres (rb.css, `[data-act-full]`), sinon le
+    // bouton de sortie reste sous l'îlot du haut.
+    deps.stage.toggleAttribute("data-act-full", full !== null);
     publish();
     const key = [...recs.values()].filter(isLive).map((r) => r.id).sort().join("|");
     if (key !== holeKey) {

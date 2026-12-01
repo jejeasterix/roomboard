@@ -235,6 +235,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-stages { grid-area: stage; position: relative; overflow: hidden; }
 .rb-stages:focus { outline: none; }  /* T39 : la scène reçoit le focus à la fermeture de l'Aide (tabindex -1), sans cadre */
 .rb-stage { position: absolute; inset: 0; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* OI82 (D21) : une activité en plein écran couvre la scène au-dessus des barres ; le bouton de sortie reste touchable. */
+.rb-stage[data-act-full] { z-index: 100000; }
 .rb-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; pointer-events: none; }
 .rb-stage[hidden] { display: none; }
 /* OG24 : ascenseur d'une page portrait. Seul le curseur prend les pointeurs (le rail laisse dessiner au bord de la page).
