@@ -185,6 +185,16 @@ describe("Cartes à retourner", () => {
     b.touche("ArrowLeft");
     expect(b.texte(".rb-carte-face")).toBe("chat");
   });
+  it("Cartes : focus sur la carte ou sur « Je savais », → change quand même de carte (§ 4)", () => {
+    const b = cartes();
+    (b.q(".rb-carte") as HTMLElement).focus();
+    b.touche("ArrowRight");
+    expect(b.texte(".rb-carte-face")).toBe("chien");
+    b.touche(" ");
+    (b.q('[data-cartes="savais"]') as HTMLElement).focus();
+    b.touche("ArrowLeft");
+    expect(b.texte(".rb-carte-face")).toBe("chat");
+  });
   it("Cartes : balayer à gauche suivante, à droite précédente, sans retourner", () => {
     const b = cartes();
     const c = carte(b);
@@ -285,21 +295,21 @@ describe("Cartes : constats T18", () => {
     expect(b.texte(".rb-cartes-compteur")).toBe("2 / 3");
     expect(b.texte(".rb-carte-face")).toBe("chien");
   });
-  it("Cartes : focus sur un bouton du jeu, les flèches déplacent le focus, Entrée l'active", () => {
+  it("Cartes : focus sur un bouton du jeu, ↑ ↓ déplacent le focus, Entrée l'active", () => {
     const b = cartes();
     b.touche(" ");
     rang(b, "savais").focus();
-    b.touche("ArrowRight");
+    b.touche("ArrowDown");
     expect(b.document.activeElement).toBe(rang(b, "revoir"));
     expect(b.texte(".rb-cartes-compteur")).toBe("1 / 3");
     b.touche("Enter");
     expect(b.texte(".rb-cartes-compteur")).toBe("2 / 4");
   });
-  it("Cartes : focus sur la carte, les flèches ne vont pas aux boutons cachés ; 1 et 2 restent au plateau", () => {
+  it("Cartes : focus sur la carte, ↓ ne va pas aux boutons cachés ; 1 et 2 restent au plateau", () => {
     const b = cartes();
     b.duParent({ rb: 1, type: "main" });
     expect(b.document.activeElement).toBe(carte(b));
-    b.touche("ArrowRight");
+    b.touche("ArrowDown");
     expect(b.document.activeElement).toBe(carte(b));
     expect(b.texte(".rb-carte-face")).toBe("chat");
     b.touche(" ");

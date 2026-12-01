@@ -505,10 +505,11 @@
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const pas = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[k];
-      // Focus sur un bouton du jeu : Espace, Entrée et les flèches suivent la règle commune, jamais une touche du plateau.
+      // Focus sur un bouton du jeu : Espace, Entrée, ↑ et ↓ suivent la règle commune, jamais une touche du plateau.
+      // ← et → restent au plateau qui les définit (Cartes : carte suivante ou précédente, § 4) ; sinon, règle commune.
       const a0 = document.activeElement;
       const surBouton = !!(a0 && a0.closest && racine.contains(a0) && a0.closest("button"));
-      const commune = surBouton && (pas !== undefined || k === "Enter" || k === " ");
+      const commune = surBouton && (k === "ArrowUp" || k === "ArrowDown" || k === "Enter" || k === " ");
       const t = def.touches && typeof def.touches === "object" ? def.touches : null;
       const h = t && (Object.hasOwn(t, k) ? t[k] : Object.hasOwn(t, k.toLowerCase()) ? t[k.toLowerCase()] : null);
       if (typeof h === "function" && !attente && !commune) {
