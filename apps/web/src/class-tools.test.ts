@@ -7,9 +7,9 @@ import { ACTION_ICONS, ICONS, TOOL_ICONS } from "./ui/icons";
 const items = (tab: "classe" | "maths") => classToolsOf(tab).map((c) => c.item);
 
 describe("registre des outils de classe (OH12, DA-1)", () => {
-  it("onze outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort en fin)", () => {
-    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw"]);
-    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort"]);
+  it("treize outils, dans l'ordre de la planche (OH14 : le temps après Présenter ; OH13 : Rideau, Projecteur, Loupe à la suite ; OH15 : Dés, Tirage au sort en fin)", () => {
+    expect(items("classe").map((i) => i.id)).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
+    expect(items("classe").map((i) => i.label)).toEqual(["Pointeur laser", "Stylo éphémère", "Présenter", "Minuteur", "Chronomètre", "Horloge", "Rideau", "Projecteur", "Loupe", "Dés", "Tirage au sort", "Page web", "Bloc de code"]);
     expect(CLASS_TOOLS.find((c) => c.item.id === "ephemeral-pen")?.hint).toBe("l'encre qui s'efface seule");
   });
   it("OH14 : Minuteur, Chronomètre, Horloge ouvrent la même fenêtre sur leur onglet", () => {

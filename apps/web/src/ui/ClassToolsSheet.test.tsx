@@ -15,7 +15,7 @@ afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
   it("onze vignettes (OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort en fin), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
     expect(tiles[1]!.textContent).toContain("Stylo éphémère");
     expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[10]); // OH14, OH13 et OH15 : onze vignettes dans l'onglet Classe
+    expect(document.activeElement).toBe(tiles[12]); // OH14, OH13, OH15 et OI69 : treize vignettes dans l'onglet Classe
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
@@ -76,7 +76,7 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(11);
+    expect(tiles()).toHaveLength(13);
   });
   it("OH45 : toucher « Maths » : cinq vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();

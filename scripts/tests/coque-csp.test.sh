@@ -7,7 +7,9 @@ fail=0
 ko() { echo "ECHEC : $1" >&2; fail=1; }
 csp=$(node --input-type=module -e 'import { coqueCsp } from "./scripts/essais/commun.mjs"; console.log(coqueCsp());' 2>&1) || ko "coqueCsp non exportée : $csp"
 echo "$csp" | grep -q "style-src 'self' 'unsafe-inline'" || ko "style-src de la coque absent : $csp"
-echo "$csp" | grep -q "script-src 'self' 'wasm-unsafe-eval'" || ko "script-src de la coque absent : $csp"
+echo "$csp" | grep -q "script-src 'self' 'wasm-unsafe-eval';" || ko "script-src changé : $csp"
+# OI69 (T2, T3) : seule directive ouverte, à la lettre ; `script-src` inchangé (ligne au-dessus).
+echo "$csp" | grep -q "frame-src 'self' https: rbbloc: http://rbbloc.localhost;" || ko "frame-src de la coque attendu exactement « 'self' https: rbbloc: http://rbbloc.localhost » : $csp"
 echo "$csp" | grep -q "media-src 'self' blob:" || ko "media-src de la coque absent : $csp"
 echo "$csp" | grep -q "connect-src 'self' ipc: http://ipc.localhost blob:" || ko "connect-src blob: de la coque absent : $csp"
 n=$(grep -l "function coqueCsp" scripts/essais/*.mjs | wc -l)

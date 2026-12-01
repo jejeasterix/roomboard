@@ -229,7 +229,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* Scène (règles d'index.html du lot 4 : sans elles, le navigateur fait défiler ou sélectionne au lieu de tracer). */
 .rb-stages { grid-area: stage; position: relative; overflow: hidden; }
 .rb-stages:focus { outline: none; }  /* T39 : la scène reçoit le focus à la fermeture de l'Aide (tabindex -1), sans cadre */
-.rb-stage { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rb-stage { position: absolute; inset: 0; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; pointer-events: none; }
 .rb-stage[hidden] { display: none; }
 /* OG24 : ascenseur d'une page portrait. Seul le curseur prend les pointeurs (le rail laisse dessiner au bord de la page).
@@ -911,6 +911,13 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-instrument-bubble { fill: var(--rf-navy-500); font-family: Inter, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rf-white); stroke-width: 4px; stroke-linejoin: round; }
 .rb-instrument-preview { stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
 .rb-help-touch { color: var(--rf-text-muted-aa); }
+/* OI69 (rendu) : « Pages web et blocs de code », gestes longs : une pile (libellé, geste au doigt, touches) à la place de
+   trois colonnes écrasées dans 440 px. */
+.rb-help-group[data-group="Pages web et blocs de code"] li { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 2px; align-items: start; justify-content: stretch; padding-block: 8px; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > :first-child { font-weight: 600; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > .rb-help-touch::before { content: "Au doigt : "; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > kbd { white-space: normal; overflow-wrap: anywhere; }
+.rb-help-group[data-group="Pages web et blocs de code"] li > kbd::before { content: "Au clavier : "; }
 /* OH46 : groupe Maths, gestes longs : grille à deux colonnes (libellé | geste au doigt, touches dessous), les touches
    passent à la ligne au lieu de déborder. Les autres groupes gardent leur rangée. */
 .rb-help-group[data-group="Maths"] li { display: grid; grid-template-columns: 9em minmax(0, 1fr); grid-template-areas: "label touch" "label keys"; column-gap: 16px; row-gap: 2px; align-items: baseline; padding-block: 6px; }
@@ -968,6 +975,21 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-cover-handle[data-cover-loupe-handle] { cursor: nwse-resize; }
 .rb-cover-handle[data-cover-loupe-handle]::before { inline-size: 24px; block-size: 24px; border-radius: 50%; background-image: none; }
 .rb-cover-loupe-zoom { position: absolute; z-index: 1; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: 12px; background: var(--rf-violet-600); color: var(--rf-white); border: 2px solid var(--rf-white); box-shadow: var(--rf-shadow-hover); font: 600 13px/18px Inter, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* OI69 (T5) : calque des cadres de page web, au-dessus des canvas ; au repos un cadre ne prend rien (décision 38), la bande
+   (poignée, titre, actions) est toujours hors de la page, cibles de --rb-btn-m. Jetons de docs/design/charte.md. */
+.rb-web-host { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.rb-web-host iframe { background: var(--rf-white); }
+.rb-web-band { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); max-inline-size: 100%; box-sizing: border-box; padding: 0 var(--rf-space-sm); background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); box-shadow: var(--rf-shadow-card); color: var(--rf-navy-500); touch-action: none; user-select: none; -webkit-user-select: none; }
+.rb-web-band button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); padding: 0 var(--rb-gap); border: none; border-radius: var(--rf-radius-lg); background: transparent; color: inherit; font: inherit; font-size: 15px; }
+.rb-web-band button:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
+.rb-web-band svg { stroke-width: 1.5; }
+.rb-web-grip { cursor: grab; }
+.rb-web-title { min-inline-size: 0; max-inline-size: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rb-web-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-gap); }
+.rb-web-actions button { border: 1px solid var(--rf-gray-300); background: var(--rf-white); font-weight: 500; }
+.rb-web-note { color: var(--rf-danger-text); }
+.rb-web-note:empty { display: none; }
+@media print { .rb-web-band { display: none; } }
 /* OH49 (#4) : vignettes des solides, cibles de 48 px ; section « Solide ». */
 .rb-solid-thumbs { display: flex; flex-wrap: wrap; gap: var(--rf-space-xs, 4px); }
 .rb-solid-thumb { display: inline-grid; place-items: center; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }

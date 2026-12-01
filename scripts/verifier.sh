@@ -181,6 +181,10 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oh69-imports-word-navigateur.mjs
   echo "OH69 imports Word : OK"
   node scripts/essais/oi75-retours-navigateur.mjs
+  node scripts/essais/oi69-bloc-hote-navigateur.mjs
+  node scripts/essais/oi69-integration-navigateur.mjs
+  node scripts/essais/oi69-ecrire-dessus-navigateur.mjs
+  node scripts/essais/oi69-secours-navigateur.mjs
   node scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
   echo "OI77 reconnaître le texte : OK"
   node scripts/essais/c6a-pot-navigateur.mjs

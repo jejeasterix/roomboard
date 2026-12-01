@@ -6,7 +6,7 @@
  * une fois par l'amorce et vont à la session active : la session ne pose que ses écouteurs de scène. `dispose` rend le
  * contexte WebGL2 (`choice.release()`) : `engine.dispose()` n'arrête que la boucle.
  */
-import { SNAPSHOT_MIME, type CoreDocument, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
+import { SNAPSHOT_MIME, type CoreDocument, type Matrix, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
 import { topBelowIslands, type Camera } from "../engine/camera";
@@ -14,6 +14,12 @@ import { GAP } from "../ui/island-place";
 import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
+import { createWebIndex, type WebIndex } from "../web/web-index";
+import { isWebAssetName } from "../web/web-file";
+import { drawWebCard } from "../web/web-card";
+import { replaceWeb, type WebPlaceDeps } from "../web/web-place";
+import { blocHostUrlFor, createWebFrames } from "./web-frames";
+import { sharedSecret } from "../web/web-mark";
 import type { ItemStyle } from "../engine/item-style";
 import { createMiddlePan } from "../engine/input/middle-pan";
 import { type PredictionSource, withPrediction } from "../engine/input/predict";
@@ -118,6 +124,10 @@ export interface SessionShared {
   readonly openLink?: (url: string) => void;
   /** OH1 (D13, DA2) : porte des polices livrées passée au moteur ; absente : faces déjà chargées seules. */
   readonly fonts?: FontGate;
+  /** OI69 (T5) : menu d'une page web (appui long ou Maj+F10 sur son titre) ; absent : la page est seulement choisie. */
+  readonly onWebMenu?: (id: string, at: { x: number; y: number }) => void;
+  /** OI69 (T5, branché par T8) : édition d'un bloc de code (double toucher sur son titre). */
+  readonly onWebEdit?: (id: string) => void;
 }
 
 /** OG11 : un seul style courant pour tous les onglets (source : l'appareil). `read` n'est appelé que tant que rien n'est connu. */
@@ -154,6 +164,8 @@ const decodeBitmap: BitmapDecoder = async (blob) => (await decodeImage(blob, kin
 export interface BoardSession {
   readonly doc: CoreDocument;
   readonly engine: Engine;
+  /** OI69 : index des éléments web du document (lu par le moteur ; le calque des cadres le reprend, T5). */
+  readonly webIndex: WebIndex;
   readonly stage: HTMLDivElement;
   readonly choice: RendererChoice;
   readonly sampler: Sampler;
@@ -370,10 +382,13 @@ async function buildBoardSession(
     redraw: () => redraw(),
   });
   undo.push(() => models.dispose());
+  // OI69 (T12, DA-8) : le rendu de la scène perce la boîte des cadres web au repos ; les cadres sont créés plus bas.
+  let webFramesRef: { live(id: string): boolean } | null = null;
   const choice = chooseRenderer(sceneCanvas, liveCanvas, doc, parsed.settings.webgl === "on", {
     images,
     media: players,
     models: models.frames,
+    webHoles: { live: (id) => webFramesRef?.live(id) ?? false },
     assetName: (id) => doc.asset(id)?.name ?? null,
     ...(pdf === undefined ? {} : { backdrop }),
     ...(shared.transparent === true ? { transparent: true } : {}),
@@ -401,8 +416,10 @@ async function buildBoardSession(
   editor.element.removeAttribute("id");
   undo.push(() => editor.element.remove());
   undo.push(() => choice.release());
+  const webIndex = createWebIndex({ blob: (id) => assets.get(id), secret: sharedSecret });
   const engine = createEngine({
     doc,
+    web: webIndex,
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
     ...(shared.openLink === undefined ? {} : { openLink: shared.openLink }),
@@ -1042,6 +1059,59 @@ async function buildBoardSession(
   };
   stage.dataset["camera"] = cameraTag(engine.camera());
   const offCamera = engine.onCamera(onCamera);
+  // OI69 (T5) : cadres vivants des pages web, au-dessus des canvas ; masqués tant que l'onglet n'est pas montré (décision 39).
+  const webPlace: WebPlaceDeps = {
+    assets,
+    runAll: (cmds) => {
+      const change = engine.runAll(cmds);
+      return change === null ? [] : change.ids.filter((id) => !change.removed.includes(id));
+    },
+    element: (id) => {
+      const el = doc.element(id);
+      const page = doc.pageIds().find((p) => doc.elementIds(p).includes(id));
+      return el?.kind === "image" && page !== undefined ? { page, el } : null;
+    },
+    rank: (id) => {
+      const page = doc.pageIds().find((p) => doc.elementIds(p).includes(id));
+      return page === undefined ? 0 : doc.elementIds(page).indexOf(id);
+    },
+    secret: sharedSecret,
+    card: drawWebCard,
+  };
+  const webFrames = createWebFrames({
+    stage,
+    index: webIndex,
+    camera: () => engine.camera(),
+    page: () => engine.state().page,
+    visible: () => {
+      const out: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[] = [];
+      for (const id of doc.elementIds(engine.state().page)) {
+        const el = doc.element(id);
+        if (el?.kind !== "image") continue;
+        const name = doc.asset(el.image.asset)?.name ?? "";
+        if (!isWebAssetName(name)) continue;
+        const [w, h] = displaySize(el.image);
+        out.push({ id, assetId: el.image.asset, assetName: name, matrix: el.transform, w, h });
+      }
+      return out;
+    },
+    selection: () => engine.state().selection,
+    replace: (id, c, trust) => replaceWeb(webPlace, id, c, trust),
+    open: (url) => shared.openLink?.(url),
+    deselect: () => engine.select([]),
+    select: (id) => engine.select([id]),
+    menu: (id, at) => (shared.onWebMenu === undefined ? engine.select([id]) : shared.onWebMenu(id, at)),
+    edit: (id) => shared.onWebEdit?.(id),
+    move: (id, dx, dy) => void engine.runAll([{ type: "Transform", ids: [id], matrix: [1, 0, 0, 1, dx, dy] }]),
+    online: () => globalThis.navigator?.onLine !== false,
+    onHoles: () => redraw(),
+    blocHostUrl: blocHostUrlFor(globalThis),
+  });
+  webFramesRef = webFrames;
+  webFrames.hide();
+  const offWebState = engine.onState(() => webFrames.sync());
+  const offWebCamera = engine.onCamera(() => webFrames.sync());
+  const offWebIndex = webIndex.onChange(() => webFrames.sync());
   // Seul producteur de #stage[data-webgl-perdu] (inventaire de l'ancienne barre).
   choice.interaction.addEventListener(
     "webglcontextlost",
@@ -1057,6 +1127,7 @@ async function buildBoardSession(
   return {
     doc,
     engine,
+    webIndex,
     stage,
     choice,
     sampler,
@@ -1109,12 +1180,14 @@ async function buildBoardSession(
       stage.hidden = false;
       active = true;
       fit();
+      webFrames.show();
       islandsMoved();
       stopIslands();
       stopIslands = watchIslands(stage.ownerDocument.body, islandsMoved);
     },
     deactivate() {
       active = false;
+      webFrames.hide(); // décision 39 : onglet masqué, cadres démontés (rien ne tourne ni ne charge en arrière-plan)
       stopIslands();
       closeOrbit();
       players.pauseAll();
@@ -1138,6 +1211,10 @@ async function buildBoardSession(
       offSettings();
       offState();
       offCamera();
+      offWebState();
+      offWebCamera();
+      offWebIndex();
+      webFrames.dispose();
       closeOrbit();
       offModels();
       listening.abort();
