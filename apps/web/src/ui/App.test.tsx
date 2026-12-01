@@ -2071,6 +2071,19 @@ describe("App — le temps (OH14)", () => {
     expect(document.contains(b)).toBe(true);
     expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
   });
+  it("OJ7 : « Dés » s'ouvre autant de fois qu'on le demande (le tirage au sort suit la même liste) ; fermer l'un ne ferme que lui", async () => {
+    renderApp();
+    for (const id of ["dice", "dice"]) {
+      press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+      click(document.querySelector(`[data-class-tool="${id}"]`));
+      await Promise.resolve();
+    }
+    const dice = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-class-window="dice"]')];
+    expect(dice()).toHaveLength(2);
+    const [a, b] = dice() as [HTMLElement, HTMLElement];
+    a.querySelector<HTMLElement>("[data-class-window-close]")!.click();
+    expect(dice()).toEqual([b]);
+  });
   it("OH14 (#6) : la fenêtre n'est pas un panneau : la boîte ou l'Aide ouvertes ne la ferment pas", async () => {
     renderApp();
     await openTool("stopwatch");

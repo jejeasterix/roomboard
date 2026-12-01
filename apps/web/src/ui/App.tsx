@@ -59,7 +59,8 @@ import { chargerImageLue } from "../app/image-lue";
 import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
-import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
+import { EDGE, POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
+import { DEFAULT_TOP } from "./ClassWindow";
 import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -374,28 +375,39 @@ export function App(props: AppProps): JSX.Element {
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
-  const chanceSessions = new WeakMap<BoardSession, ChanceSession>();
-  const chanceOf = (b: BoardSession): ChanceSession => {
-    let s = chanceSessions.get(b);
+  // OJ7 : chaque clic sur « Dés » ou « Tirage au sort » ouvre une fenêtre neuve ; chacune a son état (par onglet) et sa fermeture.
+  interface ChanceWin { readonly id: number; readonly kind: ChanceKind; readonly sessions: WeakMap<BoardSession, ChanceSession> }
+  const CHANCE_MAX = 8;
+  let chanceId = 0;
+  const chanceOf = (w: ChanceWin, b: BoardSession): ChanceSession => {
+    let s = w.sessions.get(b);
     if (s === undefined) {
       s = createChanceSession();
-      chanceSessions.set(b, s);
+      w.sessions.set(b, s);
     }
     return s;
   };
-  const [chanceOpen, setChanceOpen] = createSignal<ReadonlySet<ChanceKind>>(new Set());
+  const [chanceWins, setChanceWins] = createSignal<readonly ChanceWin[]>([]);
   const random = cryptoSource();
   const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   const openChance = (k: ChanceKind): void => {
-    setChanceOpen((s) => new Set(s).add(k));
-    queueMicrotask(() => document.querySelector<HTMLElement>(`[data-class-window="${k}"]`)?.focus());
+    if (chanceWins().length >= CHANCE_MAX) {
+      showToast({ text: `Il y a déjà ${CHANCE_MAX} fenêtres du hasard. Fermez-en une.` });
+      return;
+    }
+    const w: ChanceWin = { id: ++chanceId, kind: k, sessions: new WeakMap() };
+    const same = chanceWins().filter((x) => x.kind === k).at(-1);
+    if (same !== undefined) {
+      // Décalée de la précédente de même sorte (sinon elles se superposent exactement).
+      const b = ws.active().board;
+      const prev = same.sessions.get(b)?.place(k) ?? { x: Math.max(EDGE, (props.stages.clientWidth - 320) / 2), y: DEFAULT_TOP };
+      chanceOf(w, b).setPlace(k, { x: prev.x + 32, y: prev.y + 32 });
+    }
+    setChanceWins((l) => [...l, w]);
+    queueMicrotask(() => [...document.querySelectorAll<HTMLElement>(`[data-class-window="${k}"]`)].at(-1)?.focus());
   };
-  const closeChance = (k: ChanceKind, refocus: boolean): void => {
-    setChanceOpen((s) => {
-      const n = new Set(s);
-      n.delete(k);
-      return n;
-    });
+  const closeChance = (w: ChanceWin, refocus: boolean): void => {
+    setChanceWins((l) => l.filter((x) => x !== w));
     if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
   };
   // OH13 (#27, #31) : rideau et projecteur dans le document, loupe de la séance, par onglet.
@@ -1276,31 +1288,34 @@ export function App(props: AppProps): JSX.Element {
           <Show when={annotating() ? undefined : board()} keyed>
             {(b) => (
               <>
-                <Show when={chanceOpen().has("dice")}>
-                  <DiceWindow
-                    mount={props.stages}
-                    session={chanceOf(b)}
-                    random={random}
-                    reducedMotion={reducedMotion}
-                    place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
-                    close={(r) => closeChance("dice", r)}
-                  />
-                </Show>
-                <Show when={chanceOpen().has("draw")}>
-                  <DrawWindow
-                    mount={props.stages}
-                    session={chanceOf(b)}
-                    random={random}
-                    reducedMotion={reducedMotion}
-                    lists={() => {
-                      state(); // relu à chaque changement du moteur (écriture, annulation)
-                      return b.doc.nameLists();
-                    }}
-                    write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
-                    confirm={(m) => props.shell.confirm(m)}
-                    close={(r) => closeChance("draw", r)}
-                  />
-                </Show>
+                <For each={chanceWins()}>
+                  {(w) =>
+                    w.kind === "dice" ? (
+                      <DiceWindow
+                        mount={props.stages}
+                        session={chanceOf(w, b)}
+                        random={random}
+                        reducedMotion={reducedMotion}
+                        place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
+                        close={(r) => closeChance(w, r)}
+                      />
+                    ) : (
+                      <DrawWindow
+                        mount={props.stages}
+                        session={chanceOf(w, b)}
+                        random={random}
+                        reducedMotion={reducedMotion}
+                        lists={() => {
+                          state(); // relu à chaque changement du moteur (écriture, annulation)
+                          return b.doc.nameLists();
+                        }}
+                        write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
+                        confirm={(m) => props.shell.confirm(m)}
+                        close={(r) => closeChance(w, r)}
+                      />
+                    )
+                  }
+                </For>
               </>
             )}
           </Show>
