@@ -8,6 +8,9 @@
 /** OG30 : émis (bulle) par `IslandLayer` quand un îlot de barre ou l'îlot des onglets change de taille sans changer
  *  d'attribut (contenu ouvert, taille des boutons, onglets sur deux lignes) ; un seul `ResizeObserver`, côté calque. */
 export const ISLANDS_RESIZED = "rb-islands-resized";
+/** OI96 : émis sur un îlot dont le contenu vient de changer de largeur (poignée de largeur de Pages) ; l'îlot se remesure
+ *  tout de suite, dans la même tâche, au lieu d'attendre l'image suivante (la poignée reste sous le pointeur). */
+export const ISLAND_REMEASURE = "rb-island-remeasure";
 /** Îlots de barre, seuls à réserver le haut de la page (`fitTop`) ; ni le panneau d'options ni un popover (lien). */
 export const BAR_ISLAND = ".rb-island[data-island]";
 const ISLAND = `${BAR_ISLAND}, .rb-corner`;
