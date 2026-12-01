@@ -101,6 +101,67 @@ describe("outil Texte — texte logé (OG79)", () => {
   });
 });
 
+describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
+  /** Tableau 2 × 2 (240 × 64), « chat » logé en (0, 0) par la pose d'OG79 ; `runAll` noté puis joué. */
+  const lodged = () => {
+    const s = setup();
+    const lots: (readonly Command[])[] = [];
+    const ctx: ToolContext = {
+      doc: s.doc,
+      page: () => s.page,
+      camera: () => ({ zoom: 1, tx: 0, ty: 0 }),
+      run: (cmd) => {
+        s.runs.push(cmd);
+        return s.doc.apply(cmd);
+      },
+      runAll: (cmds) => {
+        lots.push(cmds);
+        let last = null;
+        for (const c of cmds) last = s.doc.apply(c);
+        return last;
+      },
+    };
+    const tool = createTextTool(ctx, s.host, () => ({ color: "#000000", size: 36 }), narrow);
+    const t = s.doc.apply({ type: "AddTable", page: s.page, x: 0, y: 0, cols: 2, rows: 2, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
+    const table = () => {
+      const v = s.doc.element(t);
+      if (v?.kind !== "table") throw new Error("tableau");
+      return v.table;
+    };
+    const id = s.doc.apply({ type: "SetText", page: s.page, id: null, x: 8, y: 8, content: "chat", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }).ids[0] ?? "";
+    s.doc.apply({ type: "PlaceInCell", ids: [id], matrix: [1, 0, 0, 1, 0, 0], cell: [t, table().rows[0]?.id ?? "", table().cols[0]?.id ?? ""], sizes: [], boxWidth: 45 });
+    const edit = (content: string): void => {
+      tool.begin(1, [at(20, 20)]);
+      tool.close(1, "end");
+      s.host.text = content;
+      tool.requestCommit();
+    };
+    return { ...s, tool, lots, id, tableId: t, table, edit, heights: () => table().rows.map((r) => r.height) };
+  };
+  it("OJ1 : trois lignes tapées dans le texte logé : sa ligne grandit (3 × 45 + 2 × 8), dans le même lot que le texte", () => {
+    const s = lodged();
+    s.edit("chat\nnoir\nblanc");
+    expect(s.heights()).toEqual([151, 64]);
+    expect(s.lots.at(-1)?.map((c) => c.type)).toEqual(["SetText", "SetTableLineSizes"]);
+  });
+  it("OJ1 : revenu à une ligne, la ligne redescend à 64 ; une hauteur réglée à la main ne baisse pas", () => {
+    const s = lodged();
+    s.edit("chat\nnoir\nblanc");
+    s.edit("chat");
+    expect(s.heights()).toEqual([64, 64]);
+    const r0 = s.table().rows[0]?.id ?? "";
+    s.doc.apply({ type: "SetTableLineSizes", id: s.tableId, cols: [], rows: [[r0, 200]] });
+    s.edit("chat noir");
+    expect(s.heights()).toEqual([200, 64]);
+  });
+  it("OJ1 : un mot plus large que la colonne : la colonne grandit à la pose comme au glisser", () => {
+    const s = lodged();
+    // Ligne de 30 × 10 = 300 (C4 : la ligne, pas la boîte) ; colonne 300 + 2 × 8.
+    s.edit("hippopotame rhinocéros blanc x");
+    expect(s.table().cols.map((c) => c.width)).toEqual([316, 240]);
+  });
+});
+
 describe("outil Texte (D14, CL4-3 à CL4-6)", () => {
   it("clic dans le vide : boîte neuve à la pointe, hôte ouvert, rien d'écrit", () => {
     const { host, tool, runs, click } = setup();

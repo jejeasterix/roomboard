@@ -7,7 +7,7 @@
  * (`layoutRich`, B1) ; sur une ancre de plusieurs lignes, la dernière ligne porte le reste (F7). Tailles par défaut en
  * unités de page (T4) ; la largeur de page se lit sur la page, jamais ici.
  */
-import type { Bounds, CellInset, CellLink, CoreDocument, ElementView, HAlign, Matrix, TableAxis, TableBorder, TableData, TableElement, TextSpan, VAlign } from "../core/api";
+import type { Bounds, CellInset, CellLink, CoreDocument, ElementView, HAlign, LineSize, Matrix, TableAxis, TableBorder, TableData, TableElement, TextData, TextElement, TextSpan, VAlign } from "../core/api";
 import { plainSpans } from "../core/rich-text";
 import { applyMatrix, invertMatrix } from "../core/shapes";
 import { textAlignOf } from "../core/look";
@@ -470,6 +470,41 @@ export function contentBounds(doc: Pick<CoreDocument, "element" | "bounds">, ids
   return transformBounds(v.transform, { x0: 0, y0: 0, x1: w, y1: t.boxHeight });
 }
 
+
+/** OJ1 : tailles de la case d'un texte logé `el` dont le texte devient `text` (édition) : la colonne et la ligne
+ *  grandissent jusqu'à la taille exigée (mode agrandir, comme la pose) ; la ligne redescend à sa taille exigée si elle
+ *  valait celle de l'ancien texte (± 0,5, D11) : une hauteur réglée à la main ne baisse jamais. Mode rétrécir, texte non
+ *  logé, tableau ou case absents : rien. */
+export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element" | "bounds">, page: string, el: TextElement, text: TextData, measure: Measure): LineSize[] {
+  const link = el.cell;
+  const tv = link === undefined ? null : doc.element(link[0]);
+  const inv = tv?.kind === "table" ? invertMatrix(tv.transform) : null;
+  if (link === undefined || tv?.kind !== "table" || tv.table.fit === "shrink" || inv === null) return [];
+  const t = tv.table;
+  const r = t.rows.findIndex((x) => x.id === link[1]);
+  const k = t.cols.findIndex((x) => x.id === link[2]);
+  const row = t.rows[r];
+  const col = t.cols[k];
+  if (row === undefined || col === undefined) return [];
+  const boxOf = (v: TextElement): LinkedBox | null => {
+    const b = contentBounds({ element: (id) => (id === v.id ? v : doc.element(id)), bounds: (ids) => doc.bounds(ids) }, [v.id], measure);
+    const l = b === null ? null : transformBounds(inv, b);
+    return l === null ? null : { row: row.id, col: col.id, w: l.x1 - l.x0, h: l.y1 - l.y0 };
+  };
+  const before = boxOf(el);
+  const after = boxOf({ ...el, text });
+  if (before === null || after === null) return [];
+  const others = linkedBoxes(doc, page, tv, measure, [el.id]);
+  const widths = t.cols.map((c) => c.width);
+  const out: LineSize[] = [];
+  const needW = requiredSizes(t, [...others, after], widths, measure).cols[k] ?? 0;
+  if (needW > col.width) out.push([tv.id, "col", col.id, needW]);
+  const grown = widths.map((w, i) => (i === k ? Math.max(w, needW) : w));
+  const needH = requiredSizes(t, [...others, after], grown, measure).rows[r] ?? 0;
+  const was = requiredSizes(t, [...others, before], widths, measure).rows[r] ?? 0;
+  if (needH > row.height || (needH < row.height && Math.abs(row.height - was) <= 0.5)) out.push([tv.id, "row", row.id, needH]);
+  return out;
+}
 
 /** Boîtes locales des objets logés dans `table` (D34), hors `skip` : rectangle englobant, dans le repère du tableau, des
  *  quatre coins de leur boîte monde demandée (`contentBounds`). Lue au geste seulement (jamais par image). */
