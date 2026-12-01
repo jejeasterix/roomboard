@@ -8,7 +8,7 @@
  * fichier Office converti (`editableOffered`), avec le drapeau `word` (boîte « document ») pour un Office ; sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
-import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
+import { type CoreDocument, type CoreFactory, type LinkedAsset, type Matrix, type PageLayout } from "../core/api";
 import { carriedIds } from "../engine/frames";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { NOTHING_TO_SEND_MESSAGE, type AnnotationControl, type CapturedImage, type SendRequest, type SendResult, type SendTarget } from "../platform/annotation-port";
@@ -32,6 +32,9 @@ import { drawWebCard } from "../web/web-card";
 import { activityBox, placeActivity as placeActivityCarrier, replaceActivity, type ActivityPlaceDeps } from "../activities/activity-place";
 import { drawActivityCard } from "../activities/activity-card";
 import type { Activity } from "../activities/activity-file";
+import { activityBlock } from "../activities/activity-entry";
+import { modelOf } from "../activities/catalog";
+import { missingModelFile, sharedModelCode, type ModelCode } from "../activities/model-code";
 import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
 import { sharedSecret } from "../web/web-mark";
 import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
@@ -1021,6 +1024,37 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const k = cam.zoom > 0 ? cam.zoom : 1;
       const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth / k, h: t.board.stage.clientHeight / k });
       const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
+      return id !== null;
+    },
+    async copyActivityAsCode(a, from) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const m = modelOf(a.modele);
+      let code: ModelCode;
+      try {
+        if (m === null) throw new Error(missingModelFile(a.modele));
+        code = await sharedModelCode()(m);
+      } catch (e) {
+        await say(e instanceof Error ? e.message : missingModelFile(a.modele));
+        return false;
+      }
+      // la copie se pose à côté de l'original (boîte de l'élément décalée de 40) ; sans original : boîte de l'activité au centre
+      const el = from === null ? null : t.board.doc.element(from);
+      let matrix: Matrix;
+      let w: number;
+      let h: number;
+      if (el?.kind === "image") {
+        const [m0, m1, m2, m3, e, f] = el.transform;
+        matrix = [m0, m1, m2, m3, e + 40, f + 40];
+        w = el.image.w;
+        h = el.image.h;
+      } else {
+        const cam = t.board.engine.camera();
+        const k = cam.zoom > 0 ? cam.zoom : 1;
+        const [cx, cy] = screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth / k, h: t.board.stage.clientHeight / k }));
+      }
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
       return id !== null;
     },
     async saveActivity(id, a) {

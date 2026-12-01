@@ -6,6 +6,7 @@
  */
 import { createResource, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { exportSkippedMessage, importedMessage, ROOT_LABELS, type CapturedResource, type ResourceEntry, type ResourceKind, type ResourceLibrary, type SharedFolder } from "../app/library";
+import { modelOf } from "../activities/catalog";
 import { messageOf } from "../platform/controller";
 import type { Point } from "../platform/files";
 import type { LibraryRoot } from "../platform/library-files";
@@ -32,7 +33,9 @@ const keywordsOf = (s: string): string[] => s.split(",").map((k) => k.trim()).fi
 /** K5 (H2-4) : pastille du type lu ; type inconnu : « ? », jamais un type inventé. */
 const KIND_BADGES: Readonly<Record<ResourceKind, string>> = { grid: "Grille", fragment: "Éléments" };
 
-function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: LibraryPanelProps["place"]; remove(entry: ResourceEntry): void; showFolder?: boolean }): JSX.Element {
+function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: LibraryPanelProps["place"]; remove(entry: ResourceEntry): void; showFolder?: boolean; readOnly?: boolean }): JSX.Element {
+  // un glisser terminé n'est pas un toucher : le clic qui le suit ne pose pas une seconde fois
+  let dragged = false;
   // Vignette lue une fois par entrée (une entrée relue par `refresh` est une nouvelle carte) ; l'URL d'objet est révoquée
   // quand elle est remplacée et quand la carte disparaît, jamais laissée vivante.
   let live: string | null = null;
@@ -63,8 +66,25 @@ function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: Li
         data-resource={props.entry.path}
         data-root={props.entry.root}
         title={props.entry.description || props.entry.name}
-        onPointerDown={(e) => startResourceDrag(e, (at) => void props.place(props.entry, at), { label: props.entry.name, thumbnail: url() ?? null })}
-        onDblClick={() => void props.place(props.entry, null)}
+        onPointerDown={(e) => {
+          dragged = false;
+          startResourceDrag(
+            e,
+            (at) => {
+              dragged = true;
+              void props.place(props.entry, at);
+            },
+            { label: props.entry.name, thumbnail: url() ?? null },
+          );
+        }}
+        onClick={() => {
+          // activité prête : un toucher la pose (tactile d'abord) ; les autres ressources gardent le double-clic
+          if (props.readOnly && !dragged) void props.place(props.entry, null);
+          dragged = false;
+        }}
+        onDblClick={() => {
+          if (!props.readOnly) void props.place(props.entry, null);
+        }}
         onKeyDown={(e) => {
           // la carte seule : une touche venue d'un élément intérieur n'est pas la sienne
           if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
@@ -72,7 +92,7 @@ function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: Li
           void props.place(props.entry, null);
         }}
       >
-        <Show when={url()} fallback={<span class="rb-badge">{props.entry.kind === null ? "?" : KIND_BADGES[props.entry.kind]}</span>}>
+        <Show when={url()} fallback={<span class="rb-badge">{props.entry.model !== undefined ? (modelOf(props.entry.model)?.label ?? "?") : props.entry.kind === null ? "?" : KIND_BADGES[props.entry.kind]}</span>}>
           {(u) => <img class="rb-thumb" src={u()} alt="" />}
         </Show>
         <span class="rb-resource-name">{props.entry.name}</span>
@@ -80,9 +100,11 @@ function Card(props: { entry: ResourceEntry; library: ResourceLibrary; place: Li
           <span class="rb-resource-folder">{props.entry.folder}</span>
         </Show>
       </div>
-      <button type="button" data-lib="remove" aria-label={`Supprimer ${props.entry.name}`} onClick={() => props.remove(props.entry)}>
-        ×
-      </button>
+      <Show when={!props.readOnly}>
+        <button type="button" data-lib="remove" aria-label={`Supprimer ${props.entry.name}`} onClick={() => props.remove(props.entry)}>
+          ×
+        </button>
+      </Show>
     </div>
   );
 }
@@ -92,6 +114,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
   const bump = (): void => void setVersion((v) => v + 1);
   const [query, setQuery] = createSignal("");
   const [open, setOpen] = createSignal<{ root: LibraryRoot; path: string }>({ root: "mine", path: "" });
+  const [tab, setTab] = createSignal<"mine" | "ready">("mine");
   const [form, setForm] = createSignal<null | "selection" | "grid">(null);
   const [draft, setDraft] = createSignal({ name: "", keywords: "", description: "" });
   const [folderForm, setFolderForm] = createSignal(false);
@@ -137,7 +160,14 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
     const o = open();
     return props.library.folder(root, o.root === root ? o.path : "");
   };
-  const results = () => (version(), props.library.search(query()));
+  const results = () => (version(), props.library.search(query(), tab() === "ready" ? ["ready"] : ["mine", "shared"]));
+  const hasReady = (): boolean => hasRoot("ready");
+  const chooseTab = (t: "mine" | "ready"): void => {
+    setTab(t);
+    setOpen({ root: t, path: "" });
+    setForm(null);
+    setFolderForm(false);
+  };
 
   const submit = (): void =>
     void act(async () => {
@@ -217,9 +247,11 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
             <button type="button" data-lib="up" onClick={() => setOpen({ root, path: open().path.includes("/") ? open().path.slice(0, open().path.lastIndexOf("/")) : "" })}>
               ← {open().path}
             </button>
-            <button type="button" aria-label={`Supprimer le dossier ${open().path}`} onClick={() => removeFolder(root, open().path)}>
-              Supprimer
-            </button>
+            <Show when={root !== "ready"}>
+              <button type="button" aria-label={`Supprimer le dossier ${open().path}`} onClick={() => removeFolder(root, open().path)}>
+                Supprimer
+              </button>
+            </Show>
           </div>
         </Show>
         <div class="rb-library-folders">
@@ -232,7 +264,7 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           </For>
         </div>
         <div class="rb-library-cards">
-          <For each={folderOf(root).items}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} />}</For>
+          <For each={folderOf(root).items}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} readOnly={root === "ready"} />}</For>
         </div>
       </Show>
     </section>
@@ -261,7 +293,34 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           </button>
         )}
       </Show>
+      <Show when={hasReady()}>
+        <div role="tablist" class="rb-library-tabs" aria-label="Contenu de la Bibliothèque">
+          <For each={[["mine", "Mes ressources"], ["ready", "Activités prêtes"]] as const}>
+            {([id, label]) => (
+              <button
+                type="button"
+                role="tab"
+                class="rb-library-tab"
+                data-lib-tab={id}
+                aria-selected={tab() === id}
+                tabindex={tab() === id ? 0 : -1}
+                onClick={() => chooseTab(id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                  e.preventDefault();
+                  const next = id === "mine" ? "ready" : "mine";
+                  chooseTab(next);
+                  queueMicrotask(() => e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-lib-tab="${next}"]`)?.focus());
+                }}
+              >
+                {label}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
       <input type="search" data-lib="search" aria-label="Rechercher dans la bibliothèque" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+      <Show when={tab() === "mine"}>
       <div class="rb-library-actions">
         <button type="button" data-lib="add-selection" onClick={() => setForm("selection")}>Ajouter la sélection</button>
         <button type="button" data-lib="add-grid" onClick={() => setForm("grid")}>Ajouter la grille de la page</button>
@@ -270,7 +329,8 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
         <button type="button" data-lib="import" onClick={importPack}>Importer un paquet…</button>
         <button type="button" data-lib="clear" onClick={clear}>Vider</button>
       </div>
-      <Show when={form() !== null}>
+      </Show>
+      <Show when={tab() === "mine" && form() !== null}>
         <div class="rb-library-form">
           <label>Nom <input data-lib="name" value={draft().name} onInput={(e) => setDraft({ ...draft(), name: e.currentTarget.value })} /></label>
           <label>Mots-clés (séparés par des virgules) <input data-lib="keywords" value={draft().keywords} onInput={(e) => setDraft({ ...draft(), keywords: e.currentTarget.value })} /></label>
@@ -279,16 +339,16 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           <button type="button" data-lib="cancel" onClick={() => setForm(null)}>Annuler</button>
         </div>
       </Show>
-      <Show when={folderForm()}>
+      <Show when={tab() === "mine" && folderForm()}>
         <div class="rb-library-form">
           <label>Nom du dossier <input data-lib="folder-name" value={folderName()} onInput={(e) => setFolderName(e.currentTarget.value)} /></label>
           <button type="button" data-lib="create-folder" onClick={createFolder}>Créer</button>
           <button type="button" onClick={() => setFolderForm(false)}>Annuler</button>
         </div>
       </Show>
-      <Show when={query().trim() !== ""} fallback={<>{section("mine")}{section("shared")}</>}>
+      <Show when={query().trim() !== ""} fallback={tab() === "ready" ? section("ready") : <>{section("mine")}{section("shared")}</>}>
         <div data-lib="results" class="rb-library-cards">
-          <For each={results()}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} showFolder />}</For>
+          <For each={results()}>{(e) => <Card entry={e} library={props.library} place={props.place} remove={remove} showFolder readOnly={e.root === "ready"} />}</For>
         </div>
       </Show>
     </div>

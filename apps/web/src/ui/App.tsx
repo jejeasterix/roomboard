@@ -83,7 +83,8 @@ import { activityBlock } from "../activities/activity-entry";
 import { sharedModelCode } from "../activities/model-code";
 import { CATALOG, modelOf } from "../activities/catalog";
 import type { ModelCode } from "../activities/model-code";
-import type { Activity } from "../activities/activity-file";
+import { decodeActivity, type Activity } from "../activities/activity-file";
+import { anchorOf } from "../platform/image-import";
 import { isActivityOrWebAssetName } from "../activities/asset-names";
 import { blocHostUrlFor } from "../app/web-frames";
 import { type CodeBlock } from "../web/web-file";
@@ -1448,6 +1449,15 @@ export function App(props: AppProps): JSX.Element {
               capture={(what) => ws.captureResource(what)}
               place={async (entry, at) => {
                 try {
+                  if (entry.root === "ready") {
+                    // activité prête : lecture seule, posée en copie (jamais la racine modifiée) ; `at` client → monde
+                    const d = decodeActivity(new TextDecoder().decode(await lib().library.read(entry)));
+                    if (d === null || d.etat !== "connue") throw new Error("activité illisible");
+                    const board = ws.active().board;
+                    const [x, y] = anchorOf(board.stage.getBoundingClientRect(), board.engine.camera(), at);
+                    await ws.placeActivity(d.activity, at === null ? null : { x, y });
+                    return;
+                  }
                   await ws.insertResource(await lib().library.read(entry), entry.name, at);
                 } catch (e) {
                   await ws.say(`${entry.name} : ${e instanceof Error ? e.message : String(e)}`);
