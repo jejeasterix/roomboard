@@ -289,7 +289,7 @@ export function coqueCsp() {
  *  `apps/web/src/web/bloc-csp.ts` (seule source), précédée de `sandbox allow-scripts` et de `frame-ancestors 'self'`. */
 export function blocCsp() {
   const ts = readFileSync(join(ROOT, "apps", "web", "src", "web", "bloc-csp.ts"), "utf8");
-  const m = /BLOC_CSP =\s*"([^"]+)"/.exec(ts);
+  const m = /BLOC_CSP =(?:\s|\/\/[^\n]*)*"([^"]+)"/.exec(ts);
   if (!m) throw new Error("BLOC_CSP introuvable dans apps/web/src/web/bloc-csp.ts");
   return `sandbox allow-scripts; frame-ancestors 'self'; ${m[1]}`;
 }
