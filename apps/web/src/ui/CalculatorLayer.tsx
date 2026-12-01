@@ -26,6 +26,8 @@ export interface CalculatorLayerProps {
   /** Place de l'onglet (coin haut gauche, px de `mount`) ; nulle : centre du conteneur. */
   readonly start: Point | null;
   moved(p: Point): void;
+  /** Place de départ, une fois bornée à la scène : la calculatrice suivante s'y décale. */
+  placed?(p: Point): void;
   place(text: string, at: { x: number; y: number } | null): boolean;
   close(refocus: boolean): void;
 }
@@ -51,6 +53,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   };
   const home = clamp(props.start ?? { x: bounds().w / 2, y: bounds().h / 2 });
   const [pos, setPos] = createSignal<Point>(home);
+  props.placed?.(home);
   const commit = (p: Point): void => {
     setPos(p);
     props.moved(p);

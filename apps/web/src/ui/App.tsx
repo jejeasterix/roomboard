@@ -20,10 +20,11 @@ import { InstrumentBar } from "./InstrumentBar";
 import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
-import { createTimeSession } from "../app/time-session";
+import { TIME_WINDOWS_MAX } from "../app/fenetres-file";
+import { cascadeRect, createTimeWindows, type TimeWin } from "../app/time-windows";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
-import { TimeWindow, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
 import { fitWindow, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
@@ -59,7 +60,8 @@ import { chargerImageLue } from "../app/image-lue";
 import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
-import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
+import { EDGE, POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
+import { DEFAULT_TOP } from "./ClassWindow";
 import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -357,33 +359,54 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
-  const [calcOpen, setCalcOpen] = createSignal(false);
-  let calcPlaces = new WeakMap<object, Point>();
-  createEffect(on(calcOpen, (o) => { if (!o) calcPlaces = new WeakMap(); }, { defer: true }));
+  // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), décalée de la précédente.
+  interface CalcWin { readonly id: number; at: Point | null }
+  const CALC_MAX = 8;
+  const [calcs, setCalcs] = createSignal<readonly CalcWin[]>([]);
+  let calcId = 0;
+  const openCalc = (): void => {
+    if (calcs().length >= CALC_MAX) {
+      showToast({ text: `Il y a déjà ${CALC_MAX} calculatrices. Fermez-en une.` });
+      return;
+    }
+    const last = calcs().at(-1)?.at ?? null;
+    setCalcs((l) => [...l, { id: ++calcId, at: last === null ? null : { x: last.x + 32, y: last.y + 32 } }]);
+  };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
-  const chanceSessions = new WeakMap<BoardSession, ChanceSession>();
-  const chanceOf = (b: BoardSession): ChanceSession => {
-    let s = chanceSessions.get(b);
+  // OJ7 : chaque clic sur « Dés » ou « Tirage au sort » ouvre une fenêtre neuve ; chacune a son état (par onglet) et sa fermeture.
+  interface ChanceWin { readonly id: number; readonly kind: ChanceKind; readonly sessions: WeakMap<BoardSession, ChanceSession> }
+  const CHANCE_MAX = 8;
+  let chanceId = 0;
+  const chanceOf = (w: ChanceWin, b: BoardSession): ChanceSession => {
+    let s = w.sessions.get(b);
     if (s === undefined) {
       s = createChanceSession();
-      chanceSessions.set(b, s);
+      w.sessions.set(b, s);
     }
     return s;
   };
-  const [chanceOpen, setChanceOpen] = createSignal<ReadonlySet<ChanceKind>>(new Set());
+  const [chanceWins, setChanceWins] = createSignal<readonly ChanceWin[]>([]);
   const random = cryptoSource();
   const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   const openChance = (k: ChanceKind): void => {
-    setChanceOpen((s) => new Set(s).add(k));
-    queueMicrotask(() => document.querySelector<HTMLElement>(`[data-class-window="${k}"]`)?.focus());
+    if (chanceWins().length >= CHANCE_MAX) {
+      showToast({ text: `Il y a déjà ${CHANCE_MAX} fenêtres du hasard. Fermez-en une.` });
+      return;
+    }
+    const w: ChanceWin = { id: ++chanceId, kind: k, sessions: new WeakMap() };
+    const same = chanceWins().filter((x) => x.kind === k).at(-1);
+    if (same !== undefined) {
+      // Décalée de la précédente de même sorte (sinon elles se superposent exactement).
+      const b = ws.active().board;
+      const prev = same.sessions.get(b)?.place(k) ?? { x: Math.max(EDGE, (props.stages.clientWidth - 320) / 2), y: DEFAULT_TOP };
+      chanceOf(w, b).setPlace(k, { x: prev.x + 32, y: prev.y + 32 });
+    }
+    setChanceWins((l) => [...l, w]);
+    queueMicrotask(() => [...document.querySelectorAll<HTMLElement>(`[data-class-window="${k}"]`)].at(-1)?.focus());
   };
-  const closeChance = (k: ChanceKind, refocus: boolean): void => {
-    setChanceOpen((s) => {
-      const n = new Set(s);
-      n.delete(k);
-      return n;
-    });
+  const closeChance = (w: ChanceWin, refocus: boolean): void => {
+    setChanceWins((l) => l.filter((x) => x !== w));
     if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
   };
   // OH13 (#27, #31) : rideau et projecteur dans le document, loupe de la séance, par onglet.
@@ -654,7 +677,7 @@ export function App(props: AppProps): JSX.Element {
   // OH14 (DA-3, DA-6) : séance du temps, une par fenêtre de l'application ; elle survit aux pages, aux onglets et à la
   // présentation. La fenêtre n'est pas un panneau (`Panel`) : un panneau ouvert ou la présentation ne la ferment pas.
   let chimePort: ChimePort | null | undefined;
-  const time = createTimeSession({
+  const time = createTimeWindows({
     now: () => performance.now(),
     wallClock: () => new Date(),
     schedule: (ms, fn) => {
@@ -674,29 +697,52 @@ export function App(props: AppProps): JSX.Element {
       }
     },
   });
-  const [timeTab, setTimeTab] = createSignal<TimeTab | null>(null);
-  onCleanup(time.onChange(() => setTimeTab(time.tab())));
-  // T8bis : App démontée, le minuteur planifié de la séance ne lui survit pas.
+  // OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve (sa séance, sa place) ; la liste se relit à chaque changement.
+  const [timeWins, setTimeWins] = createSignal<readonly TimeWin[]>(time.list(), { equals: false });
+  const [timeVer, bumpTimeVer] = createSignal(0);
+  onCleanup(
+    time.onChange(() => {
+      setTimeWins([...time.list()]);
+      bumpTimeVer((v) => v + 1);
+    }),
+  );
+  // T8bis : App démontée, aucun minuteur planifié ne lui survit (toutes les séances s'arrêtent).
   onCleanup(() => time.dispose());
+  // OJ7 : les fenêtres du temps s'enregistrent dans chaque fichier écrit et se rouvrent (arrêtées) à l'ouverture.
+  ws.bindWindows({
+    snapshot: () => {
+      const t = time.snapshot();
+      return t.length === 0 ? null : { version: 1, time: t };
+    },
+    restore: (f) => time.restore(f.time),
+  });
+  onCleanup(() => ws.bindWindows(null));
   const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
-  const [timeRect, setTimeRect] = createSignal<WindowRect | null>(null);
   const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
   /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
   const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
-  const timeShown = (): WindowRect => timeRect() ?? timeHome();
-  /** #5 : ouvre sur l'onglet, ou montre l'onglet et donne le focus, sans rien remettre à zéro ; rien en annotation. */
+  /** Place de départ d'une fenêtre : celle du rang, décalée en cascade de la précédente. */
+  const timeStart = (w: TimeWin): WindowRect => cascadeRect(timeHome(), w.slot, timeLimits());
+  const timeShown = (w: TimeWin): WindowRect => {
+    timeVer();
+    return w.rect === null ? timeStart(w) : fitWindow(w.rect, timeLimits());
+  };
+  /** #5 (OJ7) : ouvre une fenêtre neuve sur l'onglet, avec le focus ; rien en annotation. */
   const openTime = (tab: TimeTab): void => {
     if (annotating()) return;
-    time.open(tab);
-    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>("[data-time-window]")?.focus({ preventScroll: true }));
+    if (time.full()) {
+      showToast({ text: `Il y a déjà ${TIME_WINDOWS_MAX} fenêtres du temps. Fermez-en une.` });
+      return;
+    }
+    const w = time.add(tab);
+    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
   /** #9 : la case mesurée au montage et à chaque changement de taille ; une fenêtre déplacée est rebornée. */
   const measureTime = (): void => {
     if (timeHost === undefined) return;
     setTimeArea({ w: Math.round(timeHost.clientWidth), h: Math.round(timeHost.clientHeight) });
-    const r = timeRect();
-    if (r !== null) setTimeRect(fitWindow(r, timeLimits()));
+    for (const w of time.list()) if (w.rect !== null) time.place(w.id, fitWindow(w.rect, timeLimits()));
   };
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
@@ -737,7 +783,7 @@ export function App(props: AppProps): JSX.Element {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
       calculator: () => {
-        if (!annotating()) leaveEditor(() => setCalcOpen((o) => !o));
+        if (!annotating()) leaveEditor(openCalc);
       },
       // OH47 (#30) : planche du Géoplan (un SetGrid, une étape ; même grille : aucune), puis Tracé en Élastique.
       geoboard: () => {
@@ -1240,49 +1286,61 @@ export function App(props: AppProps): JSX.Element {
             />
           </Show>
           {/* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; pose un texte ordinaire sur la page ; aucune en annotation. */}
-          <Show when={!annotating() && calcOpen() && props.calculator !== undefined}>
-            <CalculatorLayer
-              calculator={props.calculator!}
-              mount={props.stages}
-              start={calcPlaces.get(board()) ?? null}
-              moved={(p) => calcPlaces.set(board(), p)}
-              place={(text, at) => placeCalculation(board(), text, at) !== null}
-              close={(refocus) => {
-                setCalcOpen(false);
-                if (refocus) focusStage(props.stages);
-              }}
-            />
+          <Show when={!annotating() && props.calculator !== undefined}>
+            <For each={calcs()}>
+              {(c) => (
+                <CalculatorLayer
+                  calculator={props.calculator!}
+                  mount={props.stages}
+                  start={c.at}
+                  moved={(p) => {
+                    c.at = p;
+                  }}
+                  placed={(p) => {
+                    c.at = p;
+                  }}
+                  place={(text, at) => placeCalculation(board(), text, at) !== null}
+                  close={(refocus) => {
+                    setCalcs((l) => l.filter((x) => x !== c));
+                    if (refocus) focusStage(props.stages);
+                  }}
+                />
+              )}
+            </For>
           </Show>
           {/* OH15 (DA-5) : fenêtres du hasard dans .rb-stages ; aucune en annotation ; gardées au changement de page ;
               une séance par onglet (place et tirés de l'onglet). */}
           <Show when={annotating() ? undefined : board()} keyed>
             {(b) => (
               <>
-                <Show when={chanceOpen().has("dice")}>
-                  <DiceWindow
-                    mount={props.stages}
-                    session={chanceOf(b)}
-                    random={random}
-                    reducedMotion={reducedMotion}
-                    place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
-                    close={(r) => closeChance("dice", r)}
-                  />
-                </Show>
-                <Show when={chanceOpen().has("draw")}>
-                  <DrawWindow
-                    mount={props.stages}
-                    session={chanceOf(b)}
-                    random={random}
-                    reducedMotion={reducedMotion}
-                    lists={() => {
-                      state(); // relu à chaque changement du moteur (écriture, annulation)
-                      return b.doc.nameLists();
-                    }}
-                    write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
-                    confirm={(m) => props.shell.confirm(m)}
-                    close={(r) => closeChance("draw", r)}
-                  />
-                </Show>
+                <For each={chanceWins()}>
+                  {(w) =>
+                    w.kind === "dice" ? (
+                      <DiceWindow
+                        mount={props.stages}
+                        session={chanceOf(w, b)}
+                        random={random}
+                        reducedMotion={reducedMotion}
+                        place={(text) => placeText({ engine: b.engine, stage: b.stage, measure: b.measure }, text)}
+                        close={(r) => closeChance(w, r)}
+                      />
+                    ) : (
+                      <DrawWindow
+                        mount={props.stages}
+                        session={chanceOf(w, b)}
+                        random={random}
+                        reducedMotion={reducedMotion}
+                        lists={() => {
+                          state(); // relu à chaque changement du moteur (écriture, annulation)
+                          return b.doc.nameLists();
+                        }}
+                        write={(lists) => b.engine.run({ type: "SetNameLists", lists }) !== null}
+                        confirm={(m) => props.shell.confirm(m)}
+                        close={(r) => closeChance(w, r)}
+                      />
+                    )
+                  }
+                </For>
               </>
             )}
           </Show>
@@ -1310,8 +1368,22 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       {/* OH14 (DA-6) : fenêtre du temps, après la petite barre (Tab y entre en présentation) ; cachée en annotation, le temps continue. */}
       <div ref={timeHost} class="rb-time-host" data-time-host>
-        <Show when={timeTab() !== null && !annotating()}>
-          <TimeWindow session={time} stages={props.stages} rect={timeShown} limits={timeLimits} home={timeHome} place={(r) => setTimeRect(r)} />
+        <Show when={!annotating()}>
+          <For each={timeWins()}>
+            {(w, i) => (
+              <TimeWindow
+                id={w.id}
+                label={i() === 0 ? TIME_LABEL : `${TIME_LABEL} ${i() + 1}`}
+                session={w.session}
+                stages={props.stages}
+                rect={() => timeShown(w)}
+                limits={timeLimits}
+                home={() => timeStart(w)}
+                place={(r) => time.place(w.id, r)}
+                close={() => time.close(w.id)}
+              />
+            )}
+          </For>
         </Show>
       </div>
       <Show when={panel() === "settings"}>

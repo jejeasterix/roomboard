@@ -248,6 +248,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     tabs,
     active: () => tabs.active()!.session,
     openDocument: vi.fn(async () => true),
+    bindWindows: vi.fn(),
     newBlank: vi.fn(async () => undefined),
     close: vi.fn(async () => true),
     importFiles: vi.fn(async () => ({ opened: [], rejected: [] })),
@@ -1976,10 +1977,27 @@ describe("OG41 : barre d'objet montée", () => {
     const first = left();
     stages.querySelector<HTMLElement>("[data-calc-grip]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     expect(left()).not.toBe(first);
-    press({ key: "n" });
+    // OJ7 : « N » ouvre une calculatrice de plus (elle ne ferme plus la première) ; « Fermer » ne ferme que la sienne.
+    stages.querySelector<HTMLElement>("[data-calc-close]")!.click();
     expect(stages.querySelector("[data-calculator]")).toBeNull();
     press({ key: "n" });
     expect(left()).toBe(first);
+  });
+  it("OJ7 : chaque appui sur « Calculatrice » en ouvre une neuve, décalée, avec son propre calcul ; fermer l'une ne ferme qu'elle", () => {
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "n" });
+    press({ key: "n" });
+    const all = (): HTMLElement[] => [...stages.querySelectorAll<HTMLElement>("[data-calculator]")];
+    expect(all()).toHaveLength(2);
+    const [a, b] = all() as [HTMLElement, HTMLElement];
+    expect(`${a.style.left}/${a.style.top}`).not.toBe(`${b.style.left}/${b.style.top}`);
+    a.querySelector<HTMLElement>('[data-calc-key="7"]')!.click();
+    expect(a.querySelector("[data-calc-expr]")!.textContent).toContain("7");
+    expect(b.querySelector("[data-calc-expr]")!.textContent).not.toContain("7");
+    a.querySelector<HTMLElement>("[data-calc-close]")!.click();
+    expect(all()).toEqual([b]);
   });
 });
 
@@ -1994,23 +2012,52 @@ describe("App — le temps (OH14)", () => {
     press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
     click(document.querySelector(`[data-class-tool="${id}"]`));
     await Promise.resolve();
-    return document.querySelector<HTMLElement>("[data-time-window]")!;
+    return [...document.querySelectorAll<HTMLElement>("[data-time-window]")].at(-1)!;
   }
   afterEach(() => vi.useRealTimers());
 
-  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus ; « Horloge » change d'onglet sans rien remettre à zéro", async () => {
+  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus", async () => {
     renderApp();
     const win = await openTool("timer");
     expect(win).not.toBeNull();
     expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-preset="3"]'));
-    await openTool("clock");
-    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(1);
-    expect(win.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-tab="timer"]'));
-    expect(win.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+  });
+  it("OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve, à sa place, avec son temps ; fermer l'une ne ferme qu'elle", async () => {
+    renderApp();
+    const a = await openTool("timer");
+    click(a.querySelector('[data-time-preset="3"]'));
+    const b = await openTool("timer");
+    expect(b).not.toBe(a);
+    expect(document.activeElement).toBe(b);
+    const c = await openTool("clock");
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(3);
+    expect(c.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(a.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+    expect(b.querySelector("[data-time-digits]")!.textContent).toBe("05:00");
+    const pos = (w: HTMLElement): string => `${w.style.left}/${w.style.top}`;
+    expect(new Set([a, b, c].map(pos)).size).toBe(3);
+    click(b.querySelector("[data-time-go]"));
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+    expect(a.querySelector("[data-time-go]")!.textContent).not.toContain("Pause");
+    click(a.querySelector("[data-window-close]"));
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(2);
+    expect(document.contains(a)).toBe(false);
+    expect(document.contains(b)).toBe(true);
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+  });
+  it("OJ7 : « Dés » s'ouvre autant de fois qu'on le demande (le tirage au sort suit la même liste) ; fermer l'un ne ferme que lui", async () => {
+    renderApp();
+    for (const id of ["dice", "dice"]) {
+      press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+      click(document.querySelector(`[data-class-tool="${id}"]`));
+      await Promise.resolve();
+    }
+    const dice = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-class-window="dice"]')];
+    expect(dice()).toHaveLength(2);
+    const [a, b] = dice() as [HTMLElement, HTMLElement];
+    a.querySelector<HTMLElement>("[data-class-window-close]")!.click();
+    expect(dice()).toEqual([b]);
   });
   it("OH14 (#6) : la fenêtre n'est pas un panneau : la boîte ou l'Aide ouvertes ne la ferment pas", async () => {
     renderApp();
