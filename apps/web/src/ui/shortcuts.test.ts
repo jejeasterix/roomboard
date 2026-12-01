@@ -347,8 +347,8 @@ describe("OH48 : aide des nombres", () => {
   it("OH48 MATHS_GESTURES : les lignes des nombres après la géométrie, ids uniques, geste et touche non vides", () => {
     const ids = ["times-table", "times-table-cell", "number-line", "number-line-point", "number-line-bond", "number-line-number", "fractions", "fractions-color", "base-ten", "base-ten-break", "money", "maths-stock"];
     const from = MATHS_GESTURES.findIndex((g) => g.id === "elastic") + 1;
-    expect(MATHS_GESTURES.slice(from).map((g) => g.id)).toEqual(ids);
-    expect(MATHS_GESTURES.slice(from).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
+    expect(MATHS_GESTURES.slice(from, from + ids.length).map((g) => g.id)).toEqual(ids);
+    expect(MATHS_GESTURES.slice(from, from + ids.length).every((g) => g.label !== "" && g.touch !== "" && g.keys !== "")).toBe(true);
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
   });
   it("OH48 MATHS_GESTURES : réserve par « Glisser une copie » du panneau d'options (R6) ; petites graduations bornées à 120 (R1)", () => {

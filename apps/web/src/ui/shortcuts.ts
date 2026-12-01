@@ -207,6 +207,13 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "base-ten-break", label: "Casser, Faire une dizaine", touch: "Sélection : une dizaine ou une centaine, « Casser » ; dix unités ou dix dizaines, « Faire une dizaine » ou « Faire une centaine »", keys: "Maj+F10, flèches jusqu'au bouton, Entrée" },
   { id: "money", label: "Monnaie", touch: "Onglet Maths, « Monnaie » : − et + jusqu'à la pièce ou au billet, puis toucher la page ; billets marqués « pour jouer »", keys: "− et + changent la valeur ; Entrée pose au centre de la vue" },
   { id: "maths-stock", label: "Réserve à copier", touch: "Choisir un bloc ou une pièce, puis « Glisser une copie » dans le panneau d'options : chaque glisser en pose une copie", keys: "Tab jusqu'au panneau, « Glisser une copie », Espace" },
+  // OH49 (#15) : solides (chapitre 6, lot D), doigt puis clavier.
+  { id: "solids", label: "Solides", touch: "Outils de classe, onglet Maths, « Solides » : choisir une vignette, puis toucher la page ; le solide est posé et choisi", keys: "Entrée pose au centre de la vue" },
+  { id: "solid-turn", label: "Tourner", touch: "Un doigt sur le solide choisi le fait tourner", keys: "Flèches : 15° par appui" },
+  { id: "solid-move", label: "Déplacer", touch: "Glisser la poignée « Déplacer » du solide choisi", keys: "Maj+flèches" },
+  { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide choisi : l'écarter ou le rapprocher", keys: "+ et −" },
+  { id: "solid-front", label: "Revenir de face", touch: "« Revenir de face » dans le panneau du solide", keys: "0" },
+  { id: "solid-options", label: "Arêtes cachées et Couleur des faces", touch: "« Arêtes cachées » et « Couleur des faces » dans le panneau du solide", keys: "Tab jusqu'au bouton, Entrée" },
 ]);
 
 /** OH14 (#30) : gestes de la fenêtre du temps, doigt puis clavier ; même forme que `INSTRUMENT_GESTURES`. Hors de

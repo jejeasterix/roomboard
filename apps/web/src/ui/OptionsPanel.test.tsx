@@ -1224,6 +1224,8 @@ describe("OptionsPanel mobile : bornes, clavier et devant (OI61 D9, D11, D17)", 
   });
 });
 
+import { SOLID_KINDS, solidOutline } from "../engine/maths/solids";
+
 describe("OH49 OptionsPanel : vignettes des solides", () => {
   function mountSolids(kind = "cube") {
     const setSolidKind = vi.fn();
@@ -1247,6 +1249,6 @@ describe("OH49 OptionsPanel : vignettes des solides", () => {
   it("OH49 une vignette dessine les arêtes cachées en pointillés quand le solide en a", () => {
     const { container } = mountSolids();
     expect(container.querySelector('[data-solid-kind="cube"] [stroke-dasharray]')).not.toBeNull();
-    expect(container.querySelector('[data-solid-kind="sphere"] [stroke-dasharray]')).toBeNull();
+    for (const k of SOLID_KINDS) expect(container.querySelectorAll(`[data-solid-kind="${k}"] [stroke-dasharray]`)).toHaveLength(solidOutline(k).dashed.length);
   });
 });
