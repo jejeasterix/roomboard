@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitWindow, moveWindow, placeBeside, resizeWindow, SIDE_GAP, startRect, type WindowLimits } from "./tool-window";
+import { fitWindow, moveWindow, placeBeside, placeBesideOrCascade, resizeWindow, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -66,5 +66,13 @@ describe("OJ7 : place d'une fenêtre neuve à côté de la précédente", () => 
   });
   it("case non mesurée (0 × 0) : à gauche tant que x reste positif", () => {
     expect(placeBeside([first], size, home, { w: 0, h: 0 })).toEqual({ x: 668, y: 96 });
+  });
+  it("placeBesideOrCascade : la place à côté quand il y en a une", () => {
+    expect(placeBesideOrCascade([first], size, home, area)).toEqual({ x: 1100 - 16 - 416, y: 96 });
+  });
+  it("placeBesideOrCascade : sans place, cascade depuis la dernière fenêtre", () => {
+    const prev = { x: 20, y: 500, w: 416, h: 400 };
+    expect(WINDOW_CASCADE_STEP).toBe(32);
+    expect(placeBesideOrCascade([prev], size, home, area)).toEqual({ x: 52, y: 532 });
   });
 });

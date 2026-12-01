@@ -55,3 +55,15 @@ export function placeBeside(placed: readonly WindowRect[], size: Box, home: Poin
   const below = { x: home.x, y: prev.y + prev.h + SIDE_GAP };
   return fits(below) ? below : null;
 }
+
+/** Décalage de la fenêtre suivante, vers la gauche et vers le bas, quand il n'y a plus de place à côté (une seule règle). */
+export const WINDOW_CASCADE_STEP = 32;
+
+/** `placeBeside`, puis, faute de place, la cascade depuis le dernier rect placé (`x` et `y` + `WINDOW_CASCADE_STEP`).
+ *   */
+export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point {
+  const spot = placeBeside(placed, size, home, area);
+  if (spot !== null) return spot;
+  const last = placed.at(-1)!; // `placeBeside` ne rend null qu'avec une fenêtre déjà posée
+  return { x: last.x + WINDOW_CASCADE_STEP, y: last.y + WINDOW_CASCADE_STEP };
+}

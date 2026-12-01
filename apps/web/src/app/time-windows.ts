@@ -1,9 +1,9 @@
 // OJ7 : plusieurs fenêtres du temps à la fois (minuteur, chronomètre, horloge). Chacune a sa séance (son temps, son état,
 // sa fin, son clignotement), sa place, sa fermeture ; la liste s'enregistre dans le fichier (`fenetres-file.ts`) et se
 // rouvre. Sans DOM ni signal : l'App relit `list()` à chaque `onChange`.
-import { fitWindow, type WindowLimits, type WindowRect } from "../ui/tool-window";
+import { fitWindow, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "../ui/tool-window";
 import type { TimeTab } from "../time/time-tab";
-import { newWindowUid, TIME_WINDOWS_MAX, type TimeWindowSnap } from "./fenetres-file";
+import type { TimeWindowSnap } from "./fenetres-file";
 import { createTimeSession, type TimeSession, type TimeSessionDeps } from "./time-session";
 
 export interface TimeWin {
@@ -33,12 +33,17 @@ export interface TimeWindows {
   dispose(): void;
 }
 
-/** Décalage de la fenêtre suivante, vers la gauche et vers le bas ; le rang tourne après 8 pour rester à l'écran. */
-export const CASCADE_STEP = 32;
+/** Au plus autant de fenêtres du temps à la fois (ouverture, réouverture d'un fichier). */
+export const TIME_WINDOWS_MAX = 12;
+
+/** Identifiant stable d'une fenêtre (aléatoire) : rouvrir un fichier ne rouvre pas une fenêtre qui est déjà ouverte. */
+export const newWindowUid = (): string => globalThis.crypto?.randomUUID?.() ?? `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+/** Le rang de la cascade tourne après 8 pour rester à l'écran (pas : `WINDOW_CASCADE_STEP`). */
 export const CASCADE_TURN = 8;
 export function cascadeRect(home: WindowRect, slot: number, limits: WindowLimits): WindowRect {
   const k = slot % CASCADE_TURN;
-  return fitWindow({ ...home, x: home.x - k * CASCADE_STEP, y: home.y + k * CASCADE_STEP }, limits);
+  return fitWindow({ ...home, x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP }, limits);
 }
 
 export function createTimeWindows(deps: TimeSessionDeps): TimeWindows {

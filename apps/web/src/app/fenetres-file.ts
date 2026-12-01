@@ -4,6 +4,9 @@
 // ancien fichier (sans l'entrée) s'ouvre à l'identique. Ajout à la main (en-tête local + fiche du répertoire central), sans
 // recompresser les autres entrées : les images lourdes ne sont ni relues ni copiées deux fois.
 import { unzipSync } from "fflate";
+import { textTooDeep } from "../json-depth";
+import { crc32 } from "../platform/png-encode";
+import { newWindowUid, TIME_WINDOWS_MAX } from "./time-windows";
 import { MAX_LEFT_MS, MAX_MINUTES, MINUTE_MS } from "../time/countdown";
 import { MAX_ELAPSED_MS, MAX_LAPS } from "../time/stopwatch";
 import { TIME_TABS, type TimeTab } from "../time/time-tab";
@@ -13,11 +16,8 @@ import type { WindowRect } from "../ui/tool-window";
 
 export const FENETRES_ENTRY = "fenetres.dat"; // contenu JSON ; pas de « .json » dans un texte : le contrôle du vocabulaire le prendrait pour un texte visible
 export const FENETRES_VERSION = 1;
-/** Au plus autant de fenêtres du temps à la fois (ouverture, réouverture d'un fichier). */
-export const TIME_WINDOWS_MAX = 12;
-
-/** Identifiant stable d'une fenêtre (aléatoire) : rouvrir un fichier ne rouvre pas une fenêtre qui est déjà ouverte. */
-export const newWindowUid = (): string => globalThis.crypto?.randomUUID?.() ?? `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+/** Plafond de l'entrée lue (64 Kio) : au-delà, le fichier s'ouvre sans fenêtres. */
+export const FENETRES_MAX_BYTES = 64 * 1024;
 const UID_OK = /^[\w-]{1,64}$/;
 
 export interface TimeWindowSnap { readonly uid: string; readonly tab: TimeTab; readonly rect: WindowRect | null; readonly session: TimeSnapshot }
@@ -65,9 +65,12 @@ export const encodeFenetres = (f: Fenetres): Uint8Array => new TextEncoder().enc
 
 /** Lit l'entrée ; tout ce qui est abîmé, d'une version inconnue ou hors bornes est écarté, sans erreur. */
 export function decodeFenetres(bytes: Uint8Array): Fenetres | null {
+  if (bytes.length > FENETRES_MAX_BYTES) return null;
   let raw: unknown;
   try {
-    raw = JSON.parse(new TextDecoder().decode(bytes));
+    const text = new TextDecoder().decode(bytes);
+    if (textTooDeep(text)) return null;
+    raw = JSON.parse(text);
   } catch {
     return null;
   }
@@ -87,21 +90,6 @@ export function decodeFenetres(bytes: Uint8Array): Fenetres | null {
 // --- ZIP : ajout d'une entrée stockée ---
 const EOCD = 0x06054b50;
 const CEN = 0x02014b50;
-const CRC_TABLE = ((): Uint32Array => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(b: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 interface Directory { readonly entries: number; readonly size: number; readonly offset: number; readonly end: number }
 function directoryOf(z: Uint8Array): Directory | null {
   if (z.length < 22) return null;

@@ -20,12 +20,11 @@ import { InstrumentBar } from "./InstrumentBar";
 import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
-import { TIME_WINDOWS_MAX } from "../app/fenetres-file";
-import { cascadeRect, createTimeWindows, type TimeWin } from "../app/time-windows";
+import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, placeBeside, startRect, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, placeBesideOrCascade, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -374,8 +373,7 @@ export function App(props: AppProps): JSX.Element {
     const size = CALCULATOR_SIZE;
     const centre = { x: Math.max(0, Math.round((area.w - size.w) / 2)), y: Math.max(0, Math.round((area.h - size.h) / 2)) };
     const placed = calcs().map((c) => ({ ...(c.at ?? centre), ...size }));
-    const last = placed.at(-1);
-    const spot = last === undefined ? null : (placeBeside(placed, size, centre, area) ?? { x: last.x + 32, y: last.y + 32 });
+    const spot = placed.length === 0 ? null : placeBesideOrCascade(placed, size, centre, area);
     setCalcs((l) => [...l, { id: ++calcId, at: spot }]);
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
@@ -411,7 +409,7 @@ export function App(props: AppProps): JSX.Element {
       // À côté de la précédente (écart de 16 points) ; sans place, rangée suivante, puis cascade.
       const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
       const start = { x: Math.max(EDGE, (area.w - CHANCE_SIZE.w) / 2), y: DEFAULT_TOP };
-      const spot = placeBeside([{ ...prev, ...CHANCE_SIZE }], CHANCE_SIZE, start, area) ?? { x: prev.x + 32, y: prev.y + 32 };
+      const spot = placeBesideOrCascade([{ ...prev, ...CHANCE_SIZE }], CHANCE_SIZE, start, area);
       chanceOf(w, b).setPlace(k, spot);
     }
     setChanceWins((l) => [...l, w]);
@@ -749,8 +747,8 @@ export function App(props: AppProps): JSX.Element {
     // La fenêtre neuve se pose à côté de la précédente (rangée suivante, puis cascade s'il n'y a plus de place).
     const lim = timeLimits();
     const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
-    const spot = placeBeside(time.list().map((x) => timeShown(x)), size, timeHome(), lim.area);
-    const w = time.add(tab, spot === null ? undefined : fitWindow({ ...size, x: spot.x, y: spot.y }, lim));
+    const spot = placeBesideOrCascade(time.list().map((x) => timeShown(x)), size, timeHome(), lim.area);
+    const w = time.add(tab, fitWindow({ ...size, x: spot.x, y: spot.y }, lim));
     queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
