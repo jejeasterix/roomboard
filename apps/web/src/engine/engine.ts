@@ -38,6 +38,7 @@ import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./too
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
 import { DEFAULT_MATHS, isMathsTool, MATHS_TOOL_IDS, type MathsOpts, type MathsToolId } from "./maths/kind";
+import { SOLID_KINDS, type SolidKind, type SolidSpec } from "./maths/solids";
 import { blocksView, breakPlan, groupPlan } from "./maths/base-ten";
 import { shadeCounts } from "./maths/times-table";
 import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
@@ -45,7 +46,7 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import type { ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -89,6 +90,8 @@ export interface EngineState {
   readonly polygon?: PolygonOpts;
   /** OH48 (#6) : réglages de séance des cinq outils de maths ; facultatif comme fillColor (le moteur les publie). */
   readonly maths?: MathsOpts;
+  /** OH49 (#4) : sorte de solide que pose l'outil Solides ; facultative comme fillColor (le moteur la publie). */
+  readonly solidKind?: SolidKind;
   /** OH48 (#14) : un tableau seul choisi a au moins une case ombrée ouverte (« Tout cacher ») ou fermée (« Tout montrer »). */
   readonly cellsToHide?: boolean;
   readonly cellsToShow?: boolean;
@@ -186,6 +189,8 @@ export interface ToolFactories {
   polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
   /** OH48 (DA-1) : outil Maths, une instance pour les cinq ids ; `kind` : la sorte de l'outil courant ; absent : inerte. */
   maths?(ctx: ToolContext, kind: () => MathsToolId, opts: () => MathsOpts): MathsTool;
+  /** OH49 (#4) : outil Solides (pose au toucher, Entrée au centre de la vue) ; absent : outil inerte. */
+  solids?(ctx: ToolContext): SolidsTool;
   /** OG73 (D32) : outil Point du Repère (style courant) ; absent : outil inerte. */
   point?(ctx: ToolContext, style: () => ItemStyle): PointTool;
 }
@@ -209,6 +214,18 @@ export interface EngineDeps {
   readonly openLink?: (url: string) => void;
   /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
   readonly ephemeralInk?: boolean;
+  /** OH49 (DA-1) : crochets des solides (relief fabriqué par le code) tenus par la session ; absent : aucun solide. */
+  readonly solids?: SolidHooks;
+}
+
+/** OH49 (DA-1, #3 à #7) : ce que le moteur demande à la session pour les solides. `of` lit l'index sans attendre (null :
+ *  pas un solide, ou fichier pas encore lu) ; `pose` pose la sorte en `at` (unités de page) ; `view` écrit la vue de
+ *  `id` (instantané compris, une étape) ; `orbit` ouvre la rotation au doigt de `id` avec les premiers échantillons. */
+export interface SolidHooks {
+  of(id: string): SolidSpec | null;
+  pose(kind: SolidKind, at: readonly [number, number]): void;
+  view(id: string, v: ModelCamera): void;
+  orbit(id: string, first: readonly InputSample[]): void;
 }
 
 /**
@@ -391,6 +408,13 @@ export interface Engine {
   /** C15 (X23, PC2) : séance d'orbite de l'élément `id` de la page montrée (une seule séance modale : ferme la retouche
    *  d'image et une orbite ouverte) ; null s'il n'est pas sur la page. La session vérifie que c'est un objet 3D. */
   orbitModel(id: string, opts: OrbitOptions): ModelOrbit | null;
+  /** OH49 (#10, corrigé par le plan) : remplace l'élément `id` par celui que crée `add` (un ajout sur la même page), au
+   *  même rang de la pile, en un lot d'une étape d'annulation ; rend l'id neuf. Null et rien d'écrit si `id` est inconnu,
+   *  si `add` vise une autre page ou si le cœur refuse l'ajout. */
+  replaceElement(id: string, add: Command): string | null;
+  /** OH49 (#4) : sorte de solide que pose l'outil Solides (défaut « cube ») ; une sorte inconnue est ignorée. */
+  setSolidKind(k: SolidKind): void;
+  solidKind(): SolidKind;
   /** C5 (I24) : message dans l'état (`#etat`), sans écriture. */
   report(message: string): void;
   /** Préréglage reçu de la barre : couleur et épaisseur du style courant, fusionnées (le reste est gardé, S2.4) ; la
@@ -539,6 +563,10 @@ function inertPolygon(): PolygonTool {
   return { ...inertTool(), key: () => false };
 }
 
+function inertSolids(): SolidsTool {
+  return { ...inertTool(), key: () => false };
+}
+
 function inertMaths(): MathsTool {
   return { ...inertTool(), key: () => false, aim() {} };
 }
@@ -601,6 +629,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let fillTolerance = DEFAULT_FILL_TOLERANCE;
   let polygon: PolygonOpts = DEFAULT_POLYGON;
   let maths: MathsOpts = DEFAULT_MATHS;
+  /** OH49 (#4) : sorte posée par l'outil Solides, état de séance. */
+  let solidKind: SolidKind = "cube";
   let elastic: string | null = null;
   let camera: Camera = IDENTITY;
   /** OH12 (DA-3) : traînée du laser et encre éphémère, hors du document et de l'historique ; vidé au changement de page. */
@@ -886,6 +916,7 @@ export function createEngine(deps: EngineDeps): Engine {
       fillTolerance,
       polygon,
       maths,
+      solidKind,
       elastic,
       itemStyle: item,
       linkEditing: linkTarget(),
@@ -1208,6 +1239,41 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   }
 
+  /** OH49 (#10, corrigé par le plan) : `runAll([Delete, AddModel3d, Restack])` ne convient pas, l'id que vise `Restack`
+   *  n'existe qu'après l'ajout. Lot écrit ici (même largeur que `runAll`) : rang lu avant, ajout d'abord (un refus du
+   *  cœur n'écrit alors rien), `Delete` de l'ancien, `Restack` de l'id neuf (lu dans `Change.ids`) au rang lu. */
+  function replaceElement(id: string, add: Command): string | null {
+    const page = doc.pageIds().find((p) => doc.elementIds(p).includes(id));
+    if (page === undefined) return null;
+    if ("page" in add && add.page !== page) return null;
+    const before = doc.elementIds(page);
+    const rank = before.indexOf(id);
+    let fresh: string | null = null;
+    const change = commit(() => {
+      let total: Change | null = null;
+      let width = 0;
+      const step = (cmd: Command): Change => {
+        const v = doc.version();
+        const c = doc.apply(cmd);
+        if (doc.version() !== v) width++;
+        total = total === null ? c : mergeChange(total, c);
+        return c;
+      };
+      try {
+        const known = new Set(before);
+        const added = step(add);
+        fresh = added.ids.find((x) => !known.has(x)) ?? null;
+        if (fresh === null) throw new Error(`aucun élément neuf à la place de ${id}`);
+        step({ type: "Delete", ids: [id] });
+        step({ type: "Restack", ids: [fresh], to: rank });
+      } finally {
+        lotWidth = Math.max(1, width);
+      }
+      return total ?? NO_CHANGE;
+    }, false);
+    return change === null ? null : fresh;
+  }
+
   function runAll(cmds: readonly Command[]): Change | null {
     if (cmds.length === 0) return null;
     return commit(() => {
@@ -1439,6 +1505,9 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     // OH48 (#9) : tout le groupe posé est choisi ; `labelDone` ne prend qu'un id.
     selectPosed: (ids) => engine.select(ids),
+    // OH49 (#3, #4) : index des solides et pose, tenus par la session (`deps.solids`).
+    solidOf: (id) => deps.solids?.of(id) ?? null,
+    poseSolid: (at) => deps.solids?.pose(solidKind, at),
   };
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
   const fadingCtx: ToolContext = { ...ctx, fading };
@@ -1448,6 +1517,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
+  const solidsTool: SolidsTool = deps.tools.solids?.(ctx) ?? inertSolids();
   /** OH48 (DA-1) : une instance pour les cinq outils de maths ; la sorte suit l'outil courant. */
   const mathsTool: MathsTool = deps.tools.maths?.(ctx, () => (isMathsTool(tool) ? tool : "times-table"), () => maths) ?? inertMaths();
   /** Style de texte de l'outil Tableau et de l'import : couleur du stylo, taille par défaut ; l'outil Texte a `textToolStyle`. */
@@ -1483,6 +1553,7 @@ export function createEngine(deps: EngineDeps): Engine {
     trace: traceTool,
     point: pointTool,
     polygon: polygonTool,
+    solids: solidsTool,
     ...(Object.fromEntries(MATHS_TOOL_IDS.map((id) => [id, mathsTool])) as Record<MathsToolId, MathsTool>),
   };
   // OH48 (R4) : l'instance commune aux cinq ids n'est comptée qu'une fois (quittée une fois, peinte une fois).
@@ -1909,6 +1980,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     run,
     runAll,
+    replaceElement,
     selectionKeepOut() {
       const sel = selectTool.selection();
       if (sel.length === 0) return [];
@@ -2094,6 +2166,8 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         if (polygonTool.key(e)) return true;
       }
+      // OH49 (#4) : Entrée de l'outil Solides (pose au centre de la vue), avant l'espace de déplacement.
+      if (tool === "solids" && solidsTool.key(e)) return true;
       // OH48 (#11, DA-1) : − et + de la sorte, puis les touches de l'outil Maths, avant l'espace de déplacement.
       if (isMathsTool(tool)) {
         const d = polygonSidesKey(e);
@@ -2477,6 +2551,12 @@ export function createEngine(deps: EngineDeps): Engine {
       maths = normalizeMaths(o);
       emit();
     },
+    setSolidKind(k) {
+      if (!SOLID_KINDS.includes(k) || k === solidKind) return;
+      solidKind = k;
+      emit();
+    },
+    solidKind: () => solidKind,
     tableShadeAll(open) {
       const sel = selectTool.selection();
       const e = sel.length === 1 ? doc.element(sel[0]!) : null;
