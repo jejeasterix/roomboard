@@ -1087,7 +1087,7 @@ try {
     // OI82 : activités en images (iTXt `roomboard-activite`) : `state.activity`, jamais le code ni les réglages, export PDF.
     const adir = join(dir, "oi82");
     mkdirSync(adir);
-    const act = (texte, nom) => { const f = join(adir, nom); writeFileSync(f, itxtPng(solidPng(4, 4, [30, 160, 90]), texte, "roomboard-activite")); return f; };
+    const act = (texte, nom) => { mkdirSync(join(adir, nom)); const f = join(adir, nom, "activite.png"); writeFileSync(f, itxtPng(solidPng(4, 4, [30, 160, 90]), texte, "roomboard-activite")); return f; };
     const ligne = { question: "2 + 2 ?", bonne: "4", mauvaise1: "5" };
     const colonnes = ["question", "bonne", "mauvaise1", "mauvaise2", "mauvaise3", "image"].map((name) => ({ name, kind: name === "image" ? "image" : "texte" }));
     const connue = act(JSON.stringify({ v: 1, type: "activite", modele: "quiz", version: 1, settings: [
