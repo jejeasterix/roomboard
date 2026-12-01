@@ -921,6 +921,10 @@ describe("OI61 : essai navigateur, hauteur réelle et Espace", () => {
     expect(island.style.left).toBe("400px"); // bord droit 800 gardé ; centre 600 < 640, mais le côté reste figé
     expect(island.getAttribute("data-side")).toBe("end");
     expect(s.setIsland).not.toHaveBeenCalled();
+    // Relecture m2 : le lâcher d'un second doigt (autre pointeur) ne défige rien et n'écrit rien.
+    island.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, pointerId: 2, bubbles: true }));
+    expect(island.getAttribute("data-side")).toBe("end");
+    expect(s.setIsland).not.toHaveBeenCalled();
     handle.dispatchEvent(ptr("pointerup", 400, 300));
     expect(s.setIsland).toHaveBeenCalledTimes(1);
     expect(s.setIsland).toHaveBeenLastCalledWith("defaut", "pages", { at: { x: 400, y: 100 }, collapsed: null });

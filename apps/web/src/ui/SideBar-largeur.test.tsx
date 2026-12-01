@@ -144,6 +144,14 @@ describe("OI60 : largeur de la barre", () => {
     expect(last().width).toBe(260);
   });
 
+  it("OI96 (relecture m1) : un tremblé de 3 px au doigt change la largeur : elle est gardée au lâcher", () => {
+    const { grip, last } = setup({ anchor: "side-start", side: "end" });
+    grip().dispatchEvent(ptr("pointerdown", 100, "touch"));
+    grip().dispatchEvent(ptr("pointermove", 97, "touch"));
+    grip().dispatchEvent(ptr("pointerup", 97, "touch"));
+    expect(last().width).toBe(219);
+  });
+
   it("OI96 : îlot à gauche (data-side start) : rien ne change, glisser vers la droite élargit", () => {
     const { grip, nav } = setup({ anchor: "side-start", side: "start" });
     grip().dispatchEvent(ptr("pointerdown", 100, "touch"));

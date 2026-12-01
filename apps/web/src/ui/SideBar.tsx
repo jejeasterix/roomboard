@@ -322,8 +322,9 @@ export function SideBar(props: SideBarProps): JSX.Element {
     if (d === null || e.pointerId !== d.id) return;
     drag = null;
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    // OI96 : un tremblé de 4 px au plus change aussi la largeur (et la place d'un îlot posé à droite) : elle est gardée.
+    if (d.moved || width() !== d.w) keep();
     if (d.moved) {
-      keep();
       lastTap = -Infinity;
     } else if (e.pointerType !== "mouse") {
       // Double appui (doigt ou stylet) : deux appuis immobiles en moins de 300 ms ; la souris a le double-clic.

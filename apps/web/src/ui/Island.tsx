@@ -348,11 +348,15 @@ export function Island(props: IslandProps): JSX.Element {
       motion.shift(dx, pinned() === null);
       unsaved = pinned() !== null;
     };
+    let pointer: number | null = null;
     const grab = (e: PointerEvent): void => {
-      if (e.target instanceof Element && e.target.closest(".rb-side-grip") !== null && (e.button ?? 0) <= 0) setPinned(endSide());
+      if (pinned() !== null || !(e.target instanceof Element) || e.target.closest(".rb-side-grip") === null || (e.button ?? 0) > 0) return;
+      pointer = e.pointerId;
+      setPinned(endSide());
     };
-    const drop = (): void => {
-      if (pinned() === null) return;
+    const drop = (e: PointerEvent): void => {
+      if (pinned() === null || e.pointerId !== pointer) return;
+      pointer = null;
       setPinned(null);
       if (unsaved) motion.save();
       unsaved = false;
