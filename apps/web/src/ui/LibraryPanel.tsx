@@ -10,6 +10,7 @@ import { messageOf } from "../platform/controller";
 import type { Point } from "../platform/files";
 import type { LibraryRoot } from "../platform/library-files";
 import type { TypedFiles } from "../platform/typed-files";
+import { Icon } from "./IconButton";
 import { startResourceDrag } from "./resource-drag";
 
 export type { SharedFolder } from "../app/library";
@@ -22,6 +23,8 @@ export interface LibraryPanelProps {
   confirm(message: string): Promise<boolean>;
   say(message: string): Promise<void>;
   close(): void;
+  /** OI82 : « Créer une activité » ; absent, le bouton n'existe pas. */
+  createActivity?: () => void;
 }
 
 const keywordsOf = (s: string): string[] => s.split(",").map((k) => k.trim()).filter((k) => k !== "");
@@ -248,6 +251,14 @@ export function LibraryPanel(props: LibraryPanelProps): JSX.Element {
           <p class="rb-library-note" data-lib="status" role="status">
             {m()}
           </p>
+        )}
+      </Show>
+      <Show when={props.createActivity}>
+        {(create) => (
+          <button type="button" class="rb-library-create-activity" data-lib="create-activity" onClick={() => create()()}>
+            <Icon name="square-plus" />
+            Créer une activité
+          </button>
         )}
       </Show>
       <input type="search" data-lib="search" aria-label="Rechercher dans la bibliothèque" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />

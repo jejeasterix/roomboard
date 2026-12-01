@@ -286,6 +286,10 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "code-xml": [["path", { d: "m18 16 4-4-4-4" }], ["path", { d: "m6 8-4 4 4 4" }], ["path", { d: "m14.5 4-5 16" }]],
   "square": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]],
   "id-card": [["path", { d: "M16 10h2" }], ["path", { d: "M16 14h2" }], ["path", { d: "M6.17 15a3 3 0 0 1 5.66 0" }], ["circle", { cx: "9", cy: "11", r: "2" }], ["rect", { x: "2", y: "5", width: "20", height: "14", rx: "2" }]],
+  // OI82 : types d'activité (`list-checks` Quiz, `check-check` Vrai ou faux, `layers` Cartes, déjà présent) et « Créer une activité » (`square-plus`). Lucide, lus tels quels.
+  "list-checks": [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]],
+  "check-check": [["path", { d: "M18 6 7 17l-5-5" }], ["path", { d: "m22 10-7.5 7.5L13 16" }]],
+  "square-plus": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M8 12h8" }], ["path", { d: "M12 8v8" }]],
 });
 
 /** Outil → icône (§ 2 bis). */

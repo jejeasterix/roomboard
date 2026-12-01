@@ -23,7 +23,7 @@ describe("HelpPanel", () => {
     const groups = [...container.querySelectorAll("[data-group]")].map((g) => g.getAttribute("data-group"));
     // OH45 (#31), OH46, OH14 (#30), OH15 (#22) : les sections de gestes suivent les groupes de la table, dans l'ordre de la planche ;
     // OH13 : « Rideau, projecteur et loupe » à la suite (l'Aide ajoute, ne réordonne pas).
-    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages", "Pages web et blocs de code", "Cadres"]);
+    expect(groups).toEqual([...new Set(SHORTCUTS.map((s) => s.group)), "Instruments", "Maths", "Le temps", "Le hasard", "Rideau, projecteur et loupe", "Barre des pages", "Pages web et blocs de code", "Cadres", "Activités"]);
   });
   it("OI69 : section « Pages web et blocs de code » : une ligne par geste, doigt puis clavier", () => {
     render(() => <HelpPanel close={() => undefined} />);
