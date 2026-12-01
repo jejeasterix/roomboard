@@ -971,8 +971,10 @@ async function buildBoardSession(
   let shownUnfold: number | null = null;
   let unfoldWanted: number | null = null;
   let unfoldRun: Promise<void> | null = null;
+  let unfoldAnim = 0;
   const setSolidUnfold = (t: number): Promise<void> => {
     if (foldableSolid() === null) return Promise.resolve();
+    ++unfoldAnim; // toute écriture (pas, réglette relâchée) arrête l'animation en cours : elle ne réécrit pas `to`
     unfoldWanted = clampUnfold(t);
     unfoldRun ??= (async () => {
       try {
@@ -1011,7 +1013,6 @@ async function buildBoardSession(
     previewRun = previewRun.then(showUnfold, showUnfold);
     return previewRun;
   };
-  let unfoldAnim = 0;
   const animateSolidUnfold = async (to: 0 | 1): Promise<void> => {
     const sel = foldableSolid();
     if (sel === null) return;
