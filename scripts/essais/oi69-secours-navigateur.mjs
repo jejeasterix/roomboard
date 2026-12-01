@@ -138,7 +138,9 @@ async function p4b(browser, base) {
     const withQr = await colorsIn(page, clip);
     check(withQr.black > 200, `P4b : la carte porte des modules noirs, le QR de l'adresse (${withQr.black} pixels noirs)`);
     check(withQr.red === 0, "P4b : pas de rouge avant le choix de l'image");
-    await tapAt(page, clip.x + clip.width * 0.4, clip.y + clip.height * 0.75);
+    // Page posée ici : non sélectionnée ; on la choisit par le geste documenté (toucher le titre de la bande).
+    const tb = await page.locator("#stage .rb-web-band .rb-web-title").boundingBox();
+    await tapAt(page, tb.x + tb.width / 2, tb.y + tb.height / 2);
     await wait(500);
     // La barre d'objet : « Image de secours », cible ≥ 48 px.
     const btn = page.locator('[data-object-bar] [data-selection-action="web-card-image"]');
