@@ -170,13 +170,12 @@ describe("outil Texte — texte logé qui change de taille (OJ1)", () => {
     s.edit("chat");
     expect(s.heights()).toEqual([105, 64]);
   });
-  it("OJ1 (relecture 2) : texte logé dans une zone fusionnée de deux lignes : la dernière ligne de la zone grandit", () => {
+  it("OJ1 (relecture 3) : texte logé dans une zone fusionnée de deux lignes : rien ne change (comme avant OJ1, reste noté)", () => {
     const s = lodged();
     const t0 = s.table();
     s.doc.apply({ type: "MergeTableCells", id: s.tableId, from: { row: t0.rows[0]?.id ?? "", col: t0.cols[0]?.id ?? "" }, to: { row: t0.rows[1]?.id ?? "", col: t0.cols[0]?.id ?? "" } });
-    // Quatre lignes : 8 + 180 = 188, + 8 ; la zone fait 128, la ligne 1 porte l'écart : 196 − 64 = 132.
     s.edit("chat\nnoir\nblanc\ngris");
-    expect(s.heights()).toEqual([64, 132]);
+    expect(s.heights()).toEqual([64, 64]);
   });
   it("OJ1 (relecture 3) : zone fusionnée dont la ligne du haut a déjà la place : rien ne grandit", () => {
     const s = lodged();

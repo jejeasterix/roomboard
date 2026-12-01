@@ -484,11 +484,11 @@ export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element"
   const t = tv.table;
   const r = t.rows.findIndex((x) => x.id === link[1]);
   const k = t.cols.findIndex((x) => x.id === link[2]);
-  // Case fusionnée : `requiredSizes` porte l'exigence sur la dernière ligne et la dernière colonne de la zone (F7).
-  const z = r < 0 || k < 0 ? null : (mergeAt(t, { row: r, col: k }) ?? single({ row: r, col: k }));
-  const row = z === null ? undefined : t.rows[z.r1];
-  const col = z === null ? undefined : t.cols[z.c1];
-  if (inv === null || z === null || row === undefined || col === undefined) return null;
+  const row = t.rows[r];
+  const col = t.cols[k];
+  // Case fusionnée : hors de cette retouche, comme avant OJ1 (l'exigence d'une zone se compare à la hauteur réelle de
+  // ses lignes du haut, que `requiredSizes` ne lit pas ; trois relectures sans forme sûre).
+  if (inv === null || row === undefined || col === undefined || mergeAt(t, { row: r, col: k }) !== null) return null;
   // Relecture : chaque objet logé compte depuis le coin intérieur de sa case, pas seulement par sa taille : un objet posé
   // sous un autre (pose de plusieurs objets, déplacement dans sa case) exige aussi son décalage.
   const boxOf = (v: ElementView): LinkedBox | null => {
@@ -510,18 +510,11 @@ export function editedCellSizes(doc: Pick<CoreDocument, "elementIds" | "element"
   const mine = after === null ? others : [...others, after];
   const widths = t.cols.map((c) => c.width);
   const now = requiredSizes(t, mine, widths, measure);
-  const needW = now.cols[z.c1] ?? 0;
+  const needW = now.cols[k] ?? 0;
   const cols: [string, number][] = needW > col.width ? [[col.id, needW]] : [];
   // Colonne élargie : ses textes se replient moins ; la hauteur exigée se relit à la nouvelle largeur.
-  // Hauteur de la dernière ligne de la zone : `requiredSizes` y retire les hauteurs exigées des lignes du haut ; on
-  // retire leurs hauteurs réelles (relecture 3 : une ligne du haut plus haute que l'exigé laisse déjà la place).
-  const last = (req: { readonly rows: readonly number[] }): number => {
-    let h = req.rows[z.r1] ?? 0;
-    for (let i = z.r0; i < z.r1; i++) h += (req.rows[i] ?? 0) - (t.rows[i]?.height ?? 0);
-    return Math.max(h, TABLE_ROW_HEIGHT);
-  };
-  const needH = last(cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === z.c1 ? needW : w)), measure));
-  const was = last(requiredSizes(t, [...others, before], widths, measure));
+  const needH = (cols.length === 0 ? now : requiredSizes(t, mine, widths.map((w, i) => (i === k ? needW : w)), measure)).rows[r] ?? 0;
+  const was = requiredSizes(t, [...others, before], widths, measure).rows[r] ?? 0;
   const rows: [string, number][] = needH > row.height || (needH < row.height && Math.abs(row.height - was) <= 0.5) ? [[row.id, needH]] : [];
   return cols.length + rows.length === 0 ? null : { type: "SetTableLineSizes", id: tv.id, cols, rows };
 }
