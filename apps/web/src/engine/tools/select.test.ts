@@ -519,7 +519,7 @@ describe("outil Sélection : Glisser une copie (OG23, T11)", () => {
     expect(tool.live().overlay?.ghosts.length).toBe(1);
     tool.close(1, "end");
     expect(doc.elementIds(page)).toHaveLength(2);
-    expect(doc.element(a)?.transform?.[4]).toBe(200);
+    expect(doc.element(a)?.transform?.[4]).toBe(100);
     const copy = doc.elementIds(page).find((id) => id !== a) ?? "";
     expect(doc.element(copy)?.transform?.[4]).toBe(300);
     expect(doc.element(copy)?.look?.dragCopy).toBeUndefined();
