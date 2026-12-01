@@ -29,6 +29,11 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("frame-rename", "Renommer", "pen-line", null),
   a("frame-present", "Présenter les cadres", "presentation", "present"),
   a("image", "Image", "image", null),
+  // OI69 : page web (ouvrir dans le navigateur) et bloc de code (modifier) ; « Image » est masquée pour un élément web.
+  a("open-page", "Ouvrir dans le navigateur", "globe", null),
+  // OI69 (T13) : image de secours de la carte d'une page (remplace la carte, donc l'export et la vignette).
+  a("web-card-image", "Image de secours", "id-card", null),
+  a("edit-block", "Modifier", "code-xml", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
   // OH48 (#14) : cases ombrées d'un tableau seul choisi (table de multiplication ou tout tableau ombré).
@@ -61,8 +66,12 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   "frame-unwrap": (v) => some(v) && v.inFrame === true,
   "frame-rename": (v) => some(v) && v.frameSelected === true,
   "frame-present": (v) => some(v) && v.frameSelected === true,
-  image: (v) => some(v) && !!v.selectionImage,
+  image: (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
+  // Élément web : le moteur met déjà `selectionImage` à null (engine.test.ts, « selectionWeb rempli et selectionImage nul »).
   "recognize-text": (v) => some(v) && !!v.selectionImage,
+  "open-page": (v) => some(v) && v.selectionWeb?.type === "page",
+  "web-card-image": (v) => some(v) && v.selectionWeb?.type === "page",
+  "edit-block": (v) => some(v) && v.selectionWeb?.type === "code",
   // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
   // OI68 : un cadre choisi seul (`frameSelected`) ne se cache, ne se retourne ni ne tourne : ces trois-là n'y sont pas.
@@ -129,6 +138,9 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   "frame-present": (h) => h.runAction("frame-present"),
   image: (h) => h.imagePanel(),
   "recognize-text": (h) => h.recognizeText?.(),
+  "open-page": (h) => h.selection("open-page"),
+  "web-card-image": (h) => h.selection("web-card-image"),
+  "edit-block": (h) => h.selection("edit-block"),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),
 };

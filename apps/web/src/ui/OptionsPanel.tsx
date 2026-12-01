@@ -35,6 +35,8 @@ import type { TableCellState } from "../engine/table-geom";
 import { DEFAULT_MATHS, type MathsOpts, type NumberLineOpts } from "../engine/maths/kind";
 import { MAX_PARTS, MIN_PARTS } from "../engine/maths/fractions";
 import { MONEY_VALUES, moneyIndex } from "../engine/maths/money";
+import { SOLID_KINDS, SOLID_LABELS } from "../engine/maths/solids";
+import { SolidThumb } from "./SolidThumb";
 import { intervals, LINE_MAX, LINE_MIN, MAX_INTERVALS, minorAllowed, STEPS, stepLabel, valueText } from "../engine/maths/number-line";
 import {
   DISTRIBUTE_MIN_UNITS, FONTS, admitsDragCopy, TEXT_SIZES, STROKES, WIDTH_OPTIONS, appliesTo, backgroundPicks, disabledIn, formValue, sectionOpen, sectionsFor, showsPanel, strokePicks, BLOCK_CHOICES, ELASTIC_PICKS, FRACTION_SHAPES, NUMBER_CHOICES, SQUARE_LABEL, TIMES_MODES, TRIANGLE_CHOICES, type OptionKey, type Pick,
@@ -68,6 +70,9 @@ export interface OptionsPanelProps {
   /** OG34 : corps des sections Média et Objet 3D (barres de C14 et C15), rendus par l'appelant qui tient leurs commandes. */
   readonly media?: () => JSX.Element;
   readonly model3d?: () => JSX.Element;
+  /** OH49 (#10) : corps de la section « Solide » ; `isSolid` : l'objet choisi seul est un solide (donc pas « Modèle 3D »). */
+  readonly solid?: () => JSX.Element;
+  readonly isSolid?: () => boolean;
   /** OI61 D9 : Entrée ou Échap sur la poignée : fin du déplacement, focus rendu à la scène (comme les barres). */
   onDone?(): void;
 }
@@ -112,6 +117,8 @@ const LABEL: Readonly<Record<OptionKey, string>> = {
   image: "Image",
   media: "Média",
   model3d: "Modèle 3D",
+  solids: "Solides",
+  solid: "Solide",
   layers: "Disposition",
   align: "Aligner",
   transform: "Transformer",
@@ -239,7 +246,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   const off = (k: OptionKey): boolean => k !== "elastic" && disabledIn(k, editing());
   const keys = createMemo((): readonly OptionKey[] =>
     props.hidden?.() !== true && showsPanel(props.state().tool, props.state().selection.length, props.annotating())
-      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null)
+      ? sectionsFor(props.state().tool, targets(), editing(), (props.state().itemStyle ?? DEFAULT_ITEM_STYLE).background, props.state().selectionUnits ?? 0, props.state().tableCell != null, props.state().elastic ?? null, props.isSolid?.() === true)
       : []);
   // OI61 DA-2 : le geste, le repli et l'écriture sont ceux des autres îlots. L'appareil est relu quand le profil ou
   // `epoch` (remise des barres) change : le mouvement est refait, il ne lit l'appareil qu'à sa création.
@@ -843,6 +850,20 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     ),
     media: () => props.media?.() ?? null,
     model3d: () => props.model3d?.() ?? null,
+    solid: () => props.solid?.() ?? null,
+    // OH49 (#4) : sept vignettes au trait ; un appui choisit la sorte, sans rien poser.
+    solids: () => (
+      <div class="rb-solid-thumbs" role="group" aria-label={LABEL.solids}>
+        <For each={SOLID_KINDS}>
+          {(k) => (
+            <button type="button" class="rb-solid-thumb" data-solid-kind={k} aria-label={SOLID_LABELS[k]} title={SOLID_LABELS[k]}
+              aria-pressed={(props.state().solidKind ?? "cube") === k} onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setSolidKind(k)}>
+              <SolidThumb kind={k} />
+            </button>
+          )}
+        </For>
+      </div>
+    ),
     actions: () => (
       <>
       <Show when={showEditPoints() || showRemovePoint()}>

@@ -5,18 +5,18 @@
  * d'`addMedia`, aucune autre écriture : principal, liés et instantané partent dans la même commande (X7), jamais en
  * `AddImage`.
  */
-import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, SNAPSHOT_MIME, type AssetRef, type Command, type Model3dFormat } from "../core/api";
+import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, SNAPSHOT_MIME, type AssetRef, type Change, type Command, type Matrix, type Model3dFormat } from "../core/api";
 import { DEFAULT_CAMERA } from "../engine/render/model-frames";
 import { messageOf } from "./controller";
 import type { DroppedFile } from "./files";
-import { anchorOf, HEAD_BYTES, placement, visibleOf } from "./image-import";
+import { anchorOf, HEAD_BYTES, placement, visibleOf, type ImageTarget } from "./image-import";
 import { hasZipMagic, type ImportContext, type ImportHandler, type ImportOutcome } from "./import-handler";
 import {
   baseName, COMPANION_ALONE_MESSAGE, COMPRESSED_MESSAGE, extensionOf, gatherFiles, glbJsonText, gltfCompression,
   isCompanionName, missingFilesMessage, resolveReference, MODEL3D_MAX_BYTES, MODEL3D_MIME, MODEL3D_TOO_BIG_MESSAGE, MTL_MISSING_MESSAGE,
   NO_WEBGL_MESSAGE, sniffModel3d, ZIP_EMPTY_MESSAGE, ZIP_MAX_MODELS, ZIP_TOO_BIG_MESSAGE, type Sibling,
 } from "./model3d-import";
-import { snapshotSize, type ModelView } from "./model-view";
+import { snapshotSize, type ModelSource, type ModelView } from "./model-view";
 import type { ZipEntry } from "./zip-read";
 
 export interface Model3dDeps {
@@ -70,6 +70,76 @@ export interface Model3dShared {
   warnedNoWebgl: boolean;
 }
 
+interface PixelBox {
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Lecture par le rendu partagé et instantané à la vue par défaut, au long côté donné (OH49 #12) ; rejette si illisible. */
+async function snapModel(view: ModelView, src: ModelSource, box: PixelBox, longSide?: number): Promise<{ snapshot: Blob | null; missing: readonly string[] }> {
+  const loaded = await view.load(src);
+  try {
+    return { snapshot: await view.snapshot(loaded, DEFAULT_CAMERA, snapshotSize(box.w, box.h, longSide)), missing: loaded.missing };
+  } finally {
+    view.release(loaded);
+  }
+}
+
+/** Fichiers rangés puis `AddModel3d` en une commande (X7) ; l'onglet est vérifié après la dernière attente, juste avant le
+ *  premier appel au moteur (patron de `addMedia`), et la matrice lue ensuite. « closed » : onglet fermé ; null : refus. */
+async function addModel(
+  target: ImageTarget,
+  p: {
+    readonly main: Blob; readonly name: string; readonly format: Model3dFormat; readonly files: readonly { readonly path: string; readonly blob: Blob }[];
+    readonly snapshot: Blob | null; readonly box: PixelBox; matrix(): Matrix;
+  },
+): Promise<Change | null | "closed"> {
+  const ref = async (blob: Blob, name: string): Promise<AssetRef> => ({ id: await target.assets.put(blob), name, mime: blob.type, size: blob.size });
+  const asset = await ref(p.main, p.name);
+  const linked: Array<{ readonly path: string; readonly asset: AssetRef }> = [];
+  for (const f of p.files) linked.push({ path: f.path, asset: await ref(f.blob, baseName(f.path)) });
+  const snap = p.snapshot === null ? null : await ref(new Blob([p.snapshot], { type: SNAPSHOT_MIME }), `${p.name}.png`);
+  if (target.alive?.() === false) return "closed";
+  const cmd: Command = {
+    type: "AddModel3d",
+    page: target.page(),
+    asset,
+    format: p.format,
+    files: linked,
+    w: p.box.w,
+    h: p.box.h,
+    yaw: DEFAULT_MODEL3D_YAW,
+    pitch: DEFAULT_MODEL3D_PITCH,
+    snapshot: snap,
+    matrix: p.matrix(),
+  };
+  return target.run(cmd);
+}
+
+/** OH49 (#4, #12, #13) : pose partagée d'un relief dont le fichier est déjà en main (solide fabriqué par le code) : lu par
+ *  le rendu, instantané à la vue par défaut au long côté `longSide`, `AddModel3d` en une étape, boîte `box` centrée en
+ *  `at` (unités de page, réduite comme une image si la vue est petite). Rend l'id posé ; null sans WebGL (rien n'est
+ *  posé), fichier illisible, onglet fermé ou refus du cœur. */
+export async function poseModel3d(
+  deps: Model3dDeps,
+  target: ImageTarget,
+  p: { readonly main: Blob; readonly name: string; readonly format: "glb"; readonly at: readonly [number, number]; readonly box: PixelBox; readonly longSide?: number },
+): Promise<string | null> {
+  try {
+    const view = await deps.view();
+    if (!view.available()) return null;
+    const main = p.main.type === MODEL3D_MIME[p.format] ? p.main : new Blob([p.main], { type: MODEL3D_MIME[p.format] });
+    const { snapshot } = await snapModel(view, { format: p.format, name: p.name, main, files: new Map() }, p.box, p.longSide);
+    const done = await addModel(target, {
+      main, name: p.name, format: p.format, files: [], snapshot, box: p.box,
+      matrix: () => placement(p.box.w, p.box.h, p.at, visibleOf(target.stageRect(), target.camera()), 0),
+    });
+    return done === null || done === "closed" ? null : (done.ids[0] ?? null);
+  } catch {
+    return null;
+  }
+}
+
 async function insertModel(
   deps: Model3dDeps,
   shared: Model3dShared,
@@ -96,46 +166,29 @@ async function insertModel(
     const g = await gatherFiles(m.format, m.path, m.main, m.siblings, m.tooBig);
     for (const f of g.files) files.push({ path: f.path, blob: new Blob([(await f.sibling.bytes()) as Uint8Array<ArrayBuffer>], { type: linkedMime(f.path) }) });
     view = await deps.view();
-    const loaded = await view.load({ format: m.format, name: m.name, main: mainBlob, files: new Map(files.map((f) => [f.path, f.blob])) });
-    try {
-      snapshot = await view.snapshot(loaded, DEFAULT_CAMERA, snapshotSize(MODEL_BOX.w, MODEL_BOX.h));
-    } finally {
-      view.release(loaded);
-    }
+    const shot = await snapModel(view, { format: m.format, name: m.name, main: mainBlob, files: new Map(files.map((f) => [f.path, f.blob])) }, MODEL_BOX);
+    snapshot = shot.snapshot;
     // Un fichier cité écarté car trop gros (déjà dit) n'est pas redit absent par le rendu (mineur C15).
     const unsaid = (x: string): boolean => !g.missing.includes(x) && resolveReference(x, m.path, g.skipped) === null;
-    missing = [...g.missing, ...loaded.missing.filter(unsaid)];
+    missing = [...g.missing, ...shot.missing.filter(unsaid)];
     mtl = g.mtl;
   } catch (e) {
     await ctx.notify(`Import impossible (${m.name}) : ${MODEL3D_UNREADABLE} (${messageOf(e)})`);
     return "failed";
   }
-  const ref = async (blob: Blob, name: string): Promise<AssetRef> => ({ id: await target.assets.put(blob), name, mime: blob.type, size: blob.size });
-  const asset = await ref(mainBlob, m.name);
-  const linked: Array<{ readonly path: string; readonly asset: AssetRef }> = [];
-  for (const f of files) linked.push({ path: f.path, asset: await ref(f.blob, baseName(f.path)) });
-  const snap = snapshot === null ? null : await ref(new Blob([snapshot], { type: SNAPSHOT_MIME }), `${m.name}.png`);
-  // Vérifié après la dernière attente, juste avant le premier appel au moteur (patron de `addMedia`).
-  if (target.alive?.() === false) {
+  const done = await addModel(target, {
+    main: mainBlob, name: m.name, format: m.format, files, snapshot, box: MODEL_BOX,
+    matrix: () => {
+      const rect = target.stageRect();
+      const camera = target.camera();
+      return placement(MODEL_BOX.w, MODEL_BOX.h, anchorOf(rect, camera, ctx.at), visibleOf(rect, camera), index);
+    },
+  });
+  if (done === "closed") {
     await ctx.notify(`${m.name} : ${MODEL3D_TAB_CLOSED}`);
     return "failed";
   }
-  const rect = target.stageRect();
-  const camera = target.camera();
-  const cmd: Command = {
-    type: "AddModel3d",
-    page: target.page(),
-    asset,
-    format: m.format,
-    files: linked,
-    w: MODEL_BOX.w,
-    h: MODEL_BOX.h,
-    yaw: DEFAULT_MODEL3D_YAW,
-    pitch: DEFAULT_MODEL3D_PITCH,
-    snapshot: snap,
-    matrix: placement(MODEL_BOX.w, MODEL_BOX.h, anchorOf(rect, camera, ctx.at), visibleOf(rect, camera), index),
-  };
-  if (target.run(cmd) === null) return "failed";
+  if (done === null) return "failed";
   if (mtl === false) await ctx.notify(`${m.name} : ${MTL_MISSING_MESSAGE}`);
   else if (missing.length > 0) await ctx.notify(missingFilesMessage(m.name, missing));
   if (!view.available() && !shared.warnedNoWebgl) {

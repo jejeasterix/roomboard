@@ -34,6 +34,9 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   // OH15 : le hasard (chapitre 5, lot D), onglet « Classe ».
   { item: action("dice") },
   { item: action("name-draw") },
+  // OI69 : pages web et blocs de code.
+  { item: action("web-page") },
+  { item: action("code-block") },
   // OH45 : instruments (chapitre 6, lot 0).
   { item: action("ruler"), tab: "maths" },
   { item: action("set-square"), tab: "maths" },
@@ -50,6 +53,8 @@ export const CLASS_TOOLS: readonly ClassTool[] = Object.freeze([
   { item: tool("fractions"), tab: "maths" },
   { item: tool("base-ten"), tab: "maths" },
   { item: tool("money"), tab: "maths" },
+  // OH49 : Solides (chapitre 6, lot D).
+  { item: tool("solids"), tab: "maths" },
 ]);
 
 export function classToolsOf(tab: ClassTab): readonly ClassTool[] {

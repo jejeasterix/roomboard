@@ -27,6 +27,12 @@ import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard, INTERNAL_ONLY_MESSAGE, NEWER_ITEMS_MESSAGE, TOO_BIG_ITEMS_MESSAGE, type Clipboard, type ItemsRefusal } from "../platform/clipboard";
 import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile, type FileHost, type HostKind, type Notify, type OpenedFile, type Point, type SaveTarget, type ShellPort } from "../platform/files";
 import { baseName } from "../platform/host-tauri";
+import { screenToWorld } from "../engine/camera";
+import { drawWebCard } from "../web/web-card";
+import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
+import { sharedSecret } from "../web/web-mark";
+import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
+import type { CodeBlock } from "../web/web-file";
 import { PASTE_MAX_CHARS, PASTE_TOO_BIG, tableFromHtml, tsvGrid, type TableGrid } from "../platform/html-table";
 import { decodeImage, type ImageDecoder, type ImageTarget } from "../platform/image-import";
 import { createImporter, WEB_MAX_BYTES, type ImportReport } from "../platform/import";
@@ -211,6 +217,26 @@ export interface Workspace {
   pasteTable(html: string): Promise<boolean>;
   /** Point 15 : texte à tabulations collé (sans HTML), même chemin que le HTML ; faux sans grille lisible. */
   pasteText(text: string): Promise<boolean>;
+  /** OI69 : adresse de page ou code d'intégration collé, posé au centre de la vue de l'onglet actif ; faux si le texte n'est
+   *  ni l'un ni l'autre (repli sur les images jointes) ; un refus est dit par `say` et compte pour pris. */
+  pasteWeb(text: string): Promise<boolean>;
+  /** OI69 : feuille « Page web » : pose la page de `text` ; null si posée, sinon le message à montrer dans la feuille. */
+  addWebPage(text: string): Promise<string | null>;
+  /** OI69 : « Ouvrir dans le navigateur » : adresse de la page web sélectionnée, par `ShellPort.openLink` ; faux sinon. */
+  openWebPage(): boolean;
+  /** OI69 (T13) : « Image de secours » : choisit une image (boîte d'ouverture du système) qui remplace la carte de la page web
+   *  sélectionnée, dans la même étape d'annulation ; l'adresse reste dans le bloc `iTXt`. Faux : annulé, pas une image, ou rien à faire. */
+  chooseCardImage(): Promise<boolean>;
+  /** OI69 (T8) : pose un bloc de code au centre de la vue (640 × 400), marqué ; vrai si posé. */
+  placeCodeBlock(b: CodeBlock): Promise<boolean>;
+  /** OI69 (T8) : remplace le bloc `id` (une étape d'annulation) ; `garder` recopie la marque de `b` telle quelle. */
+  saveCodeBlock(id: string, b: CodeBlock, trust: "marquer" | "garder"): Promise<boolean>;
+  /** OI69 (T8) : contenu et marque vérifiée du bloc `id` de l'onglet actif ; null si ce n'est pas un bloc lu. */
+  codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
+  /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
+  onBlockEdit(cb: (id: string) => void): () => void;
+  /** OI69 (T8) : prévient les écouteurs de `onBlockEdit` (branché sur `SessionShared.onWebEdit`). */
+  requestBlockEdit(id: string): void;
   /** C3 : une sélection existe dans l'onglet actif (écouteurs `copy` et `cut`). */
   hasSelection(): boolean;
   /** C3 (Z8) : copie la sélection ; `cut` : puis la supprime, en une étape. */
@@ -332,6 +358,41 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     if (grid === null) return false;
     await insertTableGrid(imageTarget(t), grid, null, 0, say);
     return true;
+  };
+  /** OI69 : ce que la pose d'un élément web demande à un onglet (une étape d'annulation, jamais `Fill`). */
+  const webDeps = (t: TabSession): WebPlaceDeps => ({
+    assets: t.assets,
+    runAll: (cmds) => {
+      const change = t.board.engine.runAll(cmds);
+      return change === null ? [] : change.ids.filter((id) => !change.removed.includes(id));
+    },
+    element: (id) => {
+      const el = t.board.doc.element(id);
+      const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
+      return el?.kind === "image" && page !== undefined ? { page, el } : null;
+    },
+    rank: (id) => {
+      const page = t.board.doc.pageIds().find((p) => t.board.doc.elementIds(p).includes(id));
+      return page === undefined ? 0 : t.board.doc.elementIds(page).indexOf(id);
+    },
+    secret: sharedSecret,
+    card: drawWebCard,
+  });
+  const CODE_W = 640;
+  const CODE_H = 400;
+  const blockEditors = new Set<(id: string) => void>();
+  /** OI69 : texte → page posée au centre de la vue ; "vide" : ni adresse ni code ; sinon le refus à dire. */
+  const placeWebText = async (text: string): Promise<"posé" | "vide" | string> => {
+    const t = tabs.active()?.session;
+    if (t === undefined || text.length > PASTE_MAX_CHARS) return "vide";
+    const input = readWebInput(text, parseHtml);
+    if (input === null) return "vide";
+    if (input.kind === "refus") return input.message;
+    const w = input.w ?? DEFAULT_W;
+    const h = input.h ?? DEFAULT_H;
+    const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+    await placeWeb(webDeps(t), t.board.engine.state().page, { v: 1, type: "page", url: input.url, title: input.title }, [1, 0, 0, 1, cx - w / 2, cy - h / 2], w, h);
+    return "posé";
   };
   const ask = async (message: string): Promise<boolean> => {
     try {
@@ -907,6 +968,71 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     },
     pasteTable: (html) => pasteGrid(html, (h) => tableFromHtml(h, parseHtml)),
     pasteText: (text) => pasteGrid(text, tsvGrid),
+    async pasteWeb(text) {
+      const r = await placeWebText(text);
+      if (r === "vide") return false;
+      if (r !== "posé") await say(r);
+      return true;
+    },
+    async addWebPage(text) {
+      const r = await placeWebText(text);
+      return r === "posé" ? null : r === "vide" ? MSG_VIDE : r;
+    },
+    async placeCodeBlock(b) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const [cx, cy] = screenToWorld(t.board.engine.camera(), t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, b, [1, 0, 0, 1, cx - CODE_W / 2, cy - CODE_H / 2], CODE_W, CODE_H);
+      return id !== null;
+    },
+    async saveCodeBlock(id, b, trust) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const next = await replaceWeb(webDeps(t), id, b, trust);
+      return next !== null;
+    },
+    codeBlockOf(id) {
+      const t = tabs.active()?.session;
+      const el = t?.board.doc.element(id);
+      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
+      return entry?.content.type === "code" ? { block: entry.content, trusted: entry.trusted } : null;
+    },
+    onBlockEdit(cb) {
+      blockEditors.add(cb);
+      return () => {
+        blockEditors.delete(cb);
+      };
+    },
+    requestBlockEdit(id) {
+      for (const cb of [...blockEditors]) cb(id);
+    },
+    openWebPage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      const el = sel == null ? null : t?.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      shell.openLink?.(entry.content.url);
+      return shell.openLink !== undefined;
+    },
+    async chooseCardImage() {
+      const t = tabs.active()?.session;
+      const sel = t?.board.engine.state().selectionWeb;
+      if (t === undefined || sel == null || sel.type !== "page") return false;
+      const el = t.board.doc.element(sel.id);
+      const entry = el?.kind === "image" ? t.board.webIndex.peek(el.image.asset) : null;
+      if (entry?.content.type !== "page") return false;
+      const file = (await host.pick())[0];
+      if (file === undefined || !file.mime.startsWith("image/")) return false;
+      const image = await createImageBitmap(await file.blob());
+      try {
+        const next = await replaceWeb({ ...webDeps(t), card: (c, w, h) => drawWebCard(c, w, h, { image }) }, sel.id, entry.content, "garder");
+        if (next !== null) t.board.engine.select([next]);
+        return next !== null;
+      } finally {
+        image.close();
+      }
+    },
     hasSelection: () => ws.active().board.engine.state().selection.length > 0,
     copySelection(cut) {
       const tab = ws.active();
@@ -1010,6 +1136,13 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "show-cells": () => void engine.tableShadeAll(true),
         "break-blocks": () => void engine.breakBlocks(),
         "group-blocks": () => void engine.groupBlocks(),
+        "open-page": () => void ws.openWebPage(),
+        "web-card-image": () => void ws.chooseCardImage(),
+        // OI69 (T8) : « Modifier » ouvre l'éditeur du bloc sélectionné.
+        "edit-block": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "code") ws.requestBlockEdit(sel.id);
+        },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),
       };

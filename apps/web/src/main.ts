@@ -232,7 +232,10 @@ async function start(): Promise<void> {
   // Objets 3D (C15, X20, DAX3) : three chargé au premier dépôt 3D ou au premier « Tourner », jamais au démarrage.
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
+  // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
+  let editBlock: (id: string) => void = () => undefined;
   const shared: SessionShared = {
+    onWebEdit: (id) => editBlock(id),
     container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
     // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
     frameTemplate: () => frameTemplateFor(core),
@@ -478,6 +481,7 @@ async function start(): Promise<void> {
     now: () => new Date().toISOString(),
     newId: () => `t${++tabCount}`,
   });
+  editBlock = (id) => workspace.requestBlockEdit(id);
   if (ipc !== null) await onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc)));
 
   // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus, donc il n'active plus les

@@ -46,6 +46,13 @@ import { clearToast, currentToast } from "../ui/toast";
 import { CODEC_FALLBACK_MESSAGE, createWorkspace, FONT_WAIT_MS, type TabSession, type Workspace, type WorkspaceDeps } from "./workspace";
 import { linkedMissingMessage, missingOf } from "./container-io";
 
+// Passe-plat : `placeWeb` observé (OI69 : un élément web posé n'est pas sélectionné).
+vi.mock("../web/web-place", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../web/web-place")>();
+  return { ...m, placeWeb: vi.fn(m.placeWeb) };
+});
+import { placeWeb } from "../web/web-place";
+
 // Passe-plat : l'importeur reste le vrai ; seul l'appel est observé (C14 : `linkMedia` transmis).
 vi.mock("../platform/import", async (importOriginal) => {
   const m = await importOriginal<typeof import("../platform/import")>();
@@ -1116,6 +1123,14 @@ describe("espace de travail — C3", () => {
     expect(shell.notify).toHaveBeenCalledTimes(1);
   });
 
+  it("OI69 : un bloc de code ou une page web posés ne sont pas sélectionnés (ils s'ouvrent actifs)", async () => {
+    const ws = await setupWorkspace();
+    vi.mocked(placeWeb).mockResolvedValueOnce("w1").mockResolvedValueOnce("w2");
+    const select = vi.spyOn(ws.active().board.engine, "select");
+    expect(await ws.placeCodeBlock({ v: 1, type: "code", title: "t", html: "<p>a</p>", css: "", js: "" } as never)).toBe(true);
+    expect(await ws.addWebPage("https://exemple.org/page")).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+  });
   it("selection(a) : grouper et dégrouper relayés au moteur", async () => {
     const ws = await setupWorkspace();
     ws.selection("group");

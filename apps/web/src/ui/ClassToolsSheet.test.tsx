@@ -13,9 +13,9 @@ function setup() {
 }
 afterEach(cleanup);
 describe("planche « Outils de classe » (OH12, O1)", () => {
-  it("douze vignettes (OI68 : Cadre ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort en fin), libellés et sous-texte, focus sur la première", () => {
+  it("quatorze vignettes (OI68 : Cadre ; OH14 : le temps ; OH13 : Rideau, Projecteur, Loupe ; OH15 : Dés, Tirage au sort ; OI69 : Page web, Bloc de code en fin), libellés et sous-texte, focus sur la première", () => {
     const { tiles } = setup();
-    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "frame", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw"]);
+    expect(tiles.map((t) => t.dataset["classTool"])).toEqual(["laser", "ephemeral-pen", "present", "frame", "timer", "stopwatch", "clock", "curtain", "spotlight", "magnifier", "dice", "name-draw", "web-page", "code-block"]);
     expect(tiles[1]!.textContent).toContain("Stylo éphémère");
     expect(tiles[1]!.textContent).toContain("l'encre qui s'efface seule");
     expect(document.activeElement).toBe(tiles[0]);
@@ -37,7 +37,7 @@ describe("planche « Outils de classe » (OH12, O1)", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(tiles[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(tiles[11]); // OH14, OH13, OH15 et OI68 : douze vignettes dans l'onglet Classe
+    expect(document.activeElement).toBe(tiles[13]); // OH14, OH13, OH15, OI69 et OI68 : quatorze vignettes dans l'onglet Classe
   });
   it("Échap : ferme et rend le focus ; Tab : ferme sans le rendre", () => {
     const { close, tiles } = setup();
@@ -72,18 +72,18 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
     const tiles = () => [...document.querySelectorAll<HTMLButtonElement>("[data-class-tool]")];
     return { host, close, onTab, tabs, tiles };
   }
-  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, douze vignettes (OH14, OH13, OH15, OI68)", () => {
+  it("OH45 : onglets « Classe » et « Maths », ouverture sur Classe, quatorze vignettes (OH14, OH13, OH15, OI69, OI68)", () => {
     const { tabs, tiles } = setupTabs();
     expect(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([["Classe", "true"], ["Maths", "false"]]);
     expect(document.querySelector("[role='tablist']")).not.toBeNull();
-    expect(tiles()).toHaveLength(12);
+    expect(tiles()).toHaveLength(14);
   });
   it("OH45 : toucher « Maths » : cinq vignettes Règle, Équerre, Rapporteur, Compas, Calculatrice ; toucher Règle pose la règle", () => {
     const { tabs, tiles, onTab, host, close } = setupTabs();
     fireEvent.click(tabs()[1]!);
     expect(onTab).toHaveBeenCalledWith("maths");
-    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard", "times-table", "number-line", "fractions", "base-ten", "money"]);
-    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan", "Table de multiplication", "Droite graduée", "Fractions", "Blocs de base dix", "Monnaie"]);
+    expect(tiles().map((t) => t.dataset["classTool"])).toEqual(["ruler", "set-square", "protractor", "compass", "calculator", "polygon", "geoboard", "times-table", "number-line", "fractions", "base-ten", "money", "solids"]);
+    expect(tiles().map((t) => t.querySelector(".rb-class-tool-label")!.textContent)).toEqual(["Règle", "Équerre", "Rapporteur", "Compas", "Calculatrice", "Polygone", "Géoplan", "Table de multiplication", "Droite graduée", "Fractions", "Blocs de base dix", "Monnaie", "Solides"]);
     fireEvent.click(tiles()[0]!);
     expect(close).toHaveBeenCalledWith(false);
     expect(host.runAction).toHaveBeenCalledWith("ruler");
@@ -106,7 +106,7 @@ describe("planche « Outils de classe » : onglets (OH45, DA-5)", () => {
   it("OH45 (#25) : l'App rend le dernier onglet de la séance : ouverture sur Maths", () => {
     const { tabs, tiles } = setupTabs("maths");
     expect(tabs()[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(tiles()).toHaveLength(12);
+    expect(tiles()).toHaveLength(13); // OH49 : Solides
   });
 });
 

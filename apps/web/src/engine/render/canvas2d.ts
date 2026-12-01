@@ -23,6 +23,7 @@ import { FRAME_KIND, frameAt, isFrameView, slideFramesOfViews, type SlideFrame }
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
+import type { WebHoles } from "./web-holes";
 import { GridLinesCache } from "./grid-cache";
 import { paintAxes } from "./axes-paint";
 import { MIN_DOT_PX, MIN_GRID_PX, paintGrid } from "./grid-paint";
@@ -90,6 +91,8 @@ export interface Canvas2DOptions {
   readonly media?: MediaFrames;
   /** C15 (X25) : image du rendu 3D partagé, par élément ; absent (export PDF, vignette) : instantané. */
   readonly models?: ModelFrames;
+  /** OI69 (T12, DA-8) : éléments web vivants au repos, montés sous les canvas ; leur boîte est percée. Absent (export, vignette) : la carte reste dessinée. */
+  readonly webHoles?: WebHoles;
   /** C14 (R7) : nom de l'asset d'un son, pour sa carte ; absent ou null : « Son ». */
   readonly assetName?: (asset: string) => string | null;
   /** C14 (R7) : rendu d'export : le badge « lecture » n'est pas dessiné. */
@@ -573,6 +576,7 @@ export class Canvas2DRenderer implements Renderer {
   private readonly images: ImageSource | null;
   private readonly media: MediaFrames | null;
   private readonly models: ModelFrames | null;
+  private readonly webHoles: WebHoles | null;
   private readonly assetName: ((asset: string) => string | null) | null;
   private readonly forExport: boolean;
   private readonly backdrop: BackdropPainter | null;
@@ -609,6 +613,7 @@ export class Canvas2DRenderer implements Renderer {
     this.images = opts.images ?? null;
     this.media = opts.media ?? null;
     this.models = opts.models ?? null;
+    this.webHoles = opts.forExport === true ? null : (opts.webHoles ?? null);
     this.assetName = opts.assetName ?? null;
     this.forExport = opts.forExport === true;
     this.backdrop = opts.backdrop ?? null;
@@ -1033,6 +1038,15 @@ export class Canvas2DRenderer implements Renderer {
     const p = this.imagePreview;
     const preview = p !== null && p.id === el.id;
     const [bw, bh] = displaySize(i);
+    if (this.webHoles?.live(el.id) === true) {
+      // OI69 (DA-8) : la page vivante est sous ce canvas ; sa boîte est percée, ce qui est dessiné au-dessus reste visible.
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, bw, bh);
+      ctx.globalCompositeOperation = "source-over";
+      return;
+    }
     const bmp = (this.images?.bitmapOf?.(el, preview) ?? null) ?? this.images?.bitmap(i.asset) ?? null;
     if (bmp === null) {
       paintPlaceholder(ctx, bw, bh, null);
@@ -1473,7 +1487,7 @@ export function createCanvas2DRenderer(
   source: SceneSource,
   opts: Canvas2DOptions = {},
 ): Canvas2DRenderer {
-  const sceneCtx = scene.getContext("2d", { alpha: opts.transparent === true });
+  const sceneCtx = scene.getContext("2d", { alpha: opts.transparent === true || opts.webHoles !== undefined });
   const liveCtx = live.getContext("2d", { desynchronized: true });
   if (!sceneCtx || !liveCtx) throw new Error("canvas 2D indisponible");
   return new Canvas2DRenderer(sceneCtx, liveCtx, source, opts);

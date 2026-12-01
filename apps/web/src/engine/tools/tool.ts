@@ -9,6 +9,7 @@ import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
 import type { FormatAction, FormatState } from "../rich-edit";
 import type { CellRef, NavMove, TableAction, TableCellState } from "../table-geom";
+import type { SolidSpec } from "../maths/solids";
 import type { EditOverlay } from "../render/overlay";
 import type { LiveLayer } from "../render/renderer";
 
@@ -24,6 +25,8 @@ export interface ToolContext {
   /** OG41 (D5) : plusieurs commandes, une seule étape d'annulation (T37, `Engine.runAll`) ; null si la liste est vide ou
    *  si le cœur refuse. Le moteur le fournit ; la gomme l'exige (aucun repli en commandes séparées). */
   runAll?(cmds: readonly Command[]): Change | null;
+  /** OI69 : l'asset est un élément web (page ou bloc de code) : le pot n'y remplit jamais de pixels ; absent : non. */
+  isWebAsset?(asset: string): boolean;
   /** Maj tenue (CL4-12) ; absent = jamais tenue. */
   shift?(): boolean;
   /** Alt tenue (C9, G8) : aucun magnétisme ; absent = jamais tenue. */
@@ -76,6 +79,12 @@ export interface ToolContext {
   placeA4?(o: A4Orientation): string | null;
   /** OH48 (#9) : la Sélection choisit `ids` (tout le groupe posé) ; absent : sans effet. */
   selectPosed?(ids: readonly string[]): void;
+  /** OH49 (#3) : réglages du solide `id` lus sans attendre (index de la séance) ; null : pas un solide, ou fichier pas
+   *  encore lu ; absent : jamais un solide. */
+  solidOf?(id: string): SolidSpec | null;
+  /** OH49 (#4) : pose le solide de la sorte choisie centré en `at` (unités de page), puis la Sélection le choisit ;
+   *  absent : sans effet. */
+  poseSolid?(at: readonly [number, number]): void;
 }
 
 /** Aperçu d'un outil : couche vive, éléments masqués de la scène, calque d'édition (CL4-1). */
@@ -130,6 +139,8 @@ export interface SelectionTool extends GestureTool {
   centerMode?(on: boolean): boolean;
   /** OH47 : le mode centre est ouvert. */
   centering?(): boolean;
+  /** OH49 (#5) : id du solide choisi seul quand l'appui en cours glisse son corps (ni poignée, ni copie) ; null sinon. */
+  pressedSolid?(): string | null;
   /** OH47 (#22) : touche du mode centre (flèches, Entrée, Échap) ; vrai si prise. */
   centerKey?(e: KeyLike): boolean;
   /** OH47 (#16) : bulle de l'angle total au-dessus du cadre, cachée 1,5 s après le dernier appel. */
@@ -199,6 +210,12 @@ export interface PolygonTool extends GestureTool {
 /** OI68 (T4) : outil Cadre. Entrée pose un A4 portrait, Maj+Entrée un A4 paysage, au centre de la vue. */
 export interface FrameTool extends GestureTool {
   /** Entrée ou Maj+Entrée ; vrai si prise. */
+  key(e: KeyLike): boolean;
+}
+
+/** OH49 (#4) : outil Solides. Un toucher pose la sorte choisie (`ctx.poseSolid`) ; Entrée la pose au centre de la vue. */
+export interface SolidsTool extends GestureTool {
+  /** Entrée (pose au centre de la vue, sans répétition) ; vrai si prise. */
   key(e: KeyLike): boolean;
 }
 

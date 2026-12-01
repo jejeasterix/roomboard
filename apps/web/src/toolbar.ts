@@ -129,6 +129,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   fractions: { label: "Fractions", choice: "fractions" },
   "base-ten": { label: "Blocs de base dix", choice: "base-ten" },
   money: { label: "Monnaie", choice: "money" },
+  // OH49 (#1) : Solides (chapitre 6, lot D), onglet « Maths » de la boîte, après Monnaie.
+  solids: { label: "Solides", choice: "solids" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */
@@ -195,6 +197,9 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   calculator: { label: "Calculatrice" },
   // OH47 (#30) : Géoplan, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
   geoboard: { label: "Géoplan" },
+  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8), boîte « Outils de classe ».
+  "web-page": { label: "Page web" },
+  "code-block": { label: "Bloc de code" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
   timer: { label: "Minuteur" },
   stopwatch: { label: "Chronomètre" },

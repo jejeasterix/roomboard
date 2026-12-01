@@ -63,6 +63,7 @@ import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
 import { Model3dBar, type Model3dControls } from "./Model3dBar";
+import { SolidBar, type SolidControls } from "./SolidBar";
 import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
 import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
 import { dropTarget, layerRows } from "../app/layer-list";
@@ -75,6 +76,10 @@ import { ProfileEditor } from "./ProfileEditor";
 import { ProfileMenu } from "./ProfileMenu";
 import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
+import { WebPageSheet } from "./WebPageSheet";
+import { CodeBlockEditor } from "./CodeBlockEditor";
+import { blocHostUrlFor } from "../app/web-frames";
+import { isWebAssetName, type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
@@ -137,7 +142,7 @@ export interface AppProps {
   readonly calculator?: Calculator;
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools";
+type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code";
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -145,6 +150,8 @@ export function App(props: AppProps): JSX.Element {
   const [tick, bump] = createSignal(undefined, { equals: false });
   const [state, setState] = createSignal<EngineState>(ws.active().board.engine.state());
   const [panel, setPanel] = createSignal<Panel | null>(null);
+  /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
+  const [codeTarget, setCodeTarget] = createSignal<{ id: string; block: CodeBlock; trusted: boolean } | null>(null);
   /** design-l3 (L3-3, DA-L3-3) : brouillon de l'éditeur montré par la page ; null : le profil enregistré. Rien n'est écrit :
    *  `main.ts`, le magasin et l'annotation lisent toujours le profil actif. */
   const [previewProfile, setPreviewProfile] = createSignal<Profile | null>(null);
@@ -292,8 +299,18 @@ export function App(props: AppProps): JSX.Element {
     ),
   );
   const stopClipboard = ws.onClipboard(() => bump());
+  createEffect(() => {
+    if (panel() !== "code") setCodeTarget(null);
+  });
+  const stopBlockEdit = ws.onBlockEdit?.((id) => {
+    const found = ws.codeBlockOf(id);
+    if (found === null) return;
+    setCodeTarget({ id, ...found });
+    setPanel("code");
+  });
   onCleanup(() => {
     stopClipboard();
+    stopBlockEdit?.();
     stopTabs();
     stopState?.();
     stopMedia?.();
@@ -362,6 +379,17 @@ export function App(props: AppProps): JSX.Element {
     tick();
     state();
     return ws.active().board.selectedModel3d();
+  };
+  /** OH49 (#10) : solide seul choisi de l'onglet actif (réglages lus dans l'index de la séance) ; relu comme l'objet 3D. */
+  const selectedSolid = () => {
+    tick();
+    state();
+    return ws.active().board.selectedSolid();
+  };
+  const solidControls: SolidControls = {
+    toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
+    toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
+    front: () => ws.active().board.solidFront(),
   };
   /** Commandes de la barre 3D : toujours sur la session active et l'objet sélectionné au moment du geste. */
   const model3dControls: Model3dControls = {
@@ -732,6 +760,11 @@ export function App(props: AppProps): JSX.Element {
       page,
       backdrop: tab.board.doc.page(page)?.backdrop ?? null,
       imageIds: tab.board.doc.elementIdsOfKind(page, "image").filter((id) => tab.board.doc.element(id)?.kind === "image"),
+      // OI69 : même critère que les cadres web (`visible`, board-session) : le nom de l'asset de l'image.
+      estWeb: (id) => {
+        const el = tab.board.doc.element(id);
+        return el?.kind === "image" && isWebAssetName(tab.board.doc.asset(el.image.asset)?.name ?? "");
+      },
       rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
       decoderFond: async (asset) => {
         const blob = tab.assets.get(asset);
@@ -978,7 +1011,8 @@ export function App(props: AppProps): JSX.Element {
     rows: () => {
       tick();
       state();
-      return layerRows(ws.active().board.doc, state().page);
+      // OH49 (GC3) : un solide porte son nom dans la liste.
+      return layerRows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
     },
     selected: () => state().selection ?? [],
     select: (ids) => ws.active().board.engine.select(ids),
@@ -1085,8 +1119,10 @@ export function App(props: AppProps): JSX.Element {
             openLink={(url) => props.shell.openLink?.(url)}
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
+            isSolid={() => selectedSolid() !== null}
+            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} />}</Show>}
             model3d={() => (
-              <Show when={selectedModel3d()}>
+              <Show when={selectedSolid() === null ? selectedModel3d() : null}>
                 {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Modèle 3D"} controls={model3dControls} />}
               </Show>
             )}
@@ -1325,6 +1361,30 @@ export function App(props: AppProps): JSX.Element {
             {imagePanelFor(ws.active().board, id())}
           </div>
         )}
+      </Show>
+      <Show when={panel() === "code"}>
+        <CodeBlockEditor
+          initial={codeTarget()?.block ?? null}
+          trusted={codeTarget()?.trusted ?? true}
+          blocHostUrl={blocHostUrlFor(globalThis)}
+          onPlace={(b) => {
+            setPanel(null);
+            void ws.placeCodeBlock(b);
+          }}
+          onSave={(b, trust) => {
+            const target = codeTarget();
+            setPanel(null);
+            setCodeTarget(null);
+            if (target !== null) void ws.saveCodeBlock(target.id, b, trust);
+          }}
+          onCancel={() => {
+            setPanel(null);
+            setCodeTarget(null);
+          }}
+        />
+      </Show>
+      <Show when={panel() === "web"}>
+        <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
       </Show>
       <Show when={panel() === "backgrounds" ? props.backgrounds : undefined}>
         {(ui) => <BackgroundsWindow ui={ui()} host={ws} close={() => setPanel(null)} />}

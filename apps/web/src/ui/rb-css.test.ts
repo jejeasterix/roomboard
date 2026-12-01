@@ -529,3 +529,15 @@ describe("rb.css (OI61, barres flottantes)", () => {
     expect(bare.slice(i, bare.indexOf("} }", i) + 3)).toMatch(/button\.rb-set-row[^{}]*\{[^}]*min-block-size: 48px;/);
   });
 });
+
+describe("rb.css (OI69, relecture adversariale)", () => {
+  it("boutons de la bande des cadres web : font-size 15px après font: inherit (le raccourci placé après l'annulait) ; hauteur au moins --rb-btn-m", () => {
+    const rule = /\.rb-web-band button \{([^}]*)\}/.exec(CSS)![1]!;
+    const decls = rule.split(";").map((d) => d.trim()).filter(Boolean);
+    const font = decls.findIndex((d) => /^font\s*:/.test(d));
+    const size = decls.lastIndexOf("font-size: 15px");
+    expect(size).toBeGreaterThan(-1);
+    expect(size).toBeGreaterThan(font);
+    expect(decls).toContain("min-block-size: var(--rb-btn-m)");
+  });
+});

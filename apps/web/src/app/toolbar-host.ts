@@ -10,7 +10,7 @@ import type { CoverKind } from "./cover-host";
 import { messageOf } from "../platform/controller";
 import { fillChoices, isKnownTool, presetsOf, TOOL_TABLE, type Profile, type StartMode } from "../toolbar";
 
-export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide" | "angles" | "rotation-center" | "keep-original" | "remove-center" | "hide-cells" | "show-cells" | "break-blocks" | "group-blocks";
+export type SelectionAction = "group" | "ungroup" | "copy" | "paste" | "export" | "duplicate" | "delete" | "mirror" | "hide" | "angles" | "rotation-center" | "keep-original" | "remove-center" | "hide-cells" | "show-cells" | "break-blocks" | "group-blocks" | "edit-block" | "open-page" | "web-card-image";
 
 /** U15 : ce que la barre sait du reste ; implémentation locale par appels directs. */
 export interface ToolbarHost {
@@ -49,7 +49,7 @@ export interface HostTargets {
   confirm(message: string): Promise<boolean>;
   runFile(cmd: FileCommand): void;
   importFiles(files: readonly DroppedFile[], at?: Point | null): void;
-  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools"): void;
+  toggle(panel: "settings" | "profiles" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code"): void;
   /** OH12 (O4) : lance la présentation ; absent (hôte partiel) : sans effet. OI68 (D24) : `from` = cadre où démarrer. */
   present?(from?: string): void;
   /** OH12 (O3) : choisit le Stylo et pose l'encre qui s'efface ; absent : sans effet. */
@@ -152,6 +152,9 @@ export const ACTIONS: Readonly<Record<string, (t: HostTargets) => void>> = {
   calculator: (t) => t.calculator?.(),
   // OH47 (#30) : Géoplan.
   geoboard: (t) => t.geoboard?.(),
+  // OI69 : feuille « Page web » ; « Bloc de code » ouvre l'éditeur (T8).
+  "web-page": (t) => t.toggle("web"),
+  "code-block": (t) => t.toggle("code"),
   // OH14 (#3) : le temps.
   timer: (t) => t.timeWindow?.("timer"),
   stopwatch: (t) => t.timeWindow?.("stopwatch"),

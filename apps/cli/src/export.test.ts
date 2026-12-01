@@ -10,9 +10,12 @@ import { FRACTIONS, PART_BLUE, readFractions } from "../../web/src/engine/maths/
 import { MONEY, readMoney } from "../../web/src/engine/maths/money";
 import { NUMBER_LINE, readNumberLines, valueAt } from "../../web/src/engine/maths/number-line";
 import { shadeCounts, TIMES_TABLE } from "../../web/src/engine/maths/times-table";
+import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../../web/src/core/api";
+import { defaultSolid, readSolid, solidGlb, SOLID_BOX } from "../../web/src/engine/maths/solids";
 import { composeInsert } from "../../web/src/engine/tools/compose";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { loadNodePdfjs } from "./pdf-node";
+import { nodeSession } from "./session";
 import { loadCore } from "./wasm-node";
 
 describeWasm("S4 — export .rbitem relu", () => {
@@ -306,5 +309,43 @@ describeWasm("OH48 — nombres : pose en une étape, fichier, reconnaissance, PD
     expect(r.pdf?.pages).toBe(1);
     const text = flat(r.pdf?.texts[0]);
     for (const w of ["21", "0/4", "pourjouer"]) expect(text).toContain(w);
+  });
+});
+
+// ---- OH49 : solides (M13) ------------------------------------------------------------------------------------------
+// Un solide est un `model3d` glb ordinaire dont le fichier porte ses réglages (DA-1) : aucun champ neuf dans le cœur.
+describeWasm("OH49 — solides : fichier relu et exporté", () => {
+  beforeAll(warmModules);
+  beforeAll(async () => {
+    await loadNodePdfjs();
+  });
+  beforeAll(async () => {
+    await loadPdfLib();
+  });
+  it("OH49 M13 — document d'un cube : enregistré, relu, PDF lisible (1 page)", async () => {
+    const s = await nodeSession(memoryIO());
+    const tab = s.newTab().session;
+    const ref = async (bytes: Uint8Array, name: string, mime: string) => ({ id: await tab.assets.put(new Blob([bytes as BlobPart], { type: mime })), name, mime, size: bytes.length });
+    const spec = defaultSolid("cube");
+    const asset = await ref(solidGlb(spec), "Cube.glb", "model/gltf-binary");
+    const snapshot = await ref(pngBytes(64, 64), "Cube.glb.png", "image/png");
+    await s.exec(
+      JSON.stringify({ type: "AddModel3d", page: "$page:0", asset, format: "glb", files: [], w: SOLID_BOX.w, h: SOLID_BOX.h, yaw: DEFAULT_MODEL3D_YAW, pitch: DEFAULT_MODEL3D_PITCH, snapshot, matrix: [1, 0, 0, 1, 720, 300] }),
+    );
+    const file = join(tmpDir(), "cube.roomboard");
+    await s.save(tab, file);
+    const back = await s.readDoc(file, "document");
+    const page = back.doc.pageIds()[0]!;
+    const ids = back.doc.elementIdsOfKind(page, "model3d");
+    expect(ids).toHaveLength(1);
+    const el = back.doc.element(ids[0]!);
+    expect(el?.kind).toBe("model3d");
+    const blob = back.assets.get(asset.id);
+    expect(blob).toBeDefined();
+    expect(readSolid(new Uint8Array(await blob!.arrayBuffer()))).toEqual(spec);
+    const out = join(tmpDir(), "cube.pdf");
+    const code = await main(["export", file, out], memoryIO());
+    expect(code).toBe(0);
+    expect((await readPdfBack(out)).pages).toBe(1);
   });
 });

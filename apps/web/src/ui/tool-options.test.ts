@@ -161,7 +161,7 @@ describe("tool-options OG23 (T2) : accordéon, pression, disposition", () => {
     expect(sectionOpen("strokeStyle", { strokeStyle: true })).toBe(true);
     expect(sectionOpen("background", { background: false })).toBe(false);
     expect(sectionOpen("strokeStyle", { strokeStyle: "oui" } as never)).toBe(false);
-    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "numberLine", "polygonSides", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
+    expect([...OPEN_BY_DEFAULT].sort()).toEqual(["background", "baseTen", "elastic", "fractions", "frameA4", "image", "ink", "media", "model3d", "money", "numberLine", "polygonSides", "solid", "solids", "strokeColor", "strokeWidth", "tableAlign", "tableBorder", "timesTable"]);
   });
   it("pressure : stylo et trait seulement", () => {
     expect(sectionsFor("pen", [], false)).toEqual(["strokeColor", "strokeWidth", "pressure", "ink", "opacity"]);
@@ -300,5 +300,24 @@ describe("OI68 tool-options : Cadre A4", () => {
     expect(sectionsFor("frame", [], false)).toEqual(["frameA4"]);
     expect(sectionOpen("frameA4", {})).toBe(true);
     expect(showsPanel("frame", 0, false)).toBe(true);
+  });
+});
+
+describe("OH49 tool-options : Solides", () => {
+  const model = { id: "m", kind: "model3d", transform: [1, 0, 0, 1, 0, 0], model3d: {} } as unknown as ElementView;
+  it("OH49 sectionsFor : l'outil Solides montre ses vignettes seules", () => {
+    expect(sectionsFor("solids", [], false)).toEqual(["solids"]);
+  });
+  it("OH49 sectionsFor : un solide choisi seul remplace Modèle 3D par Solide ; un relief importé garde Modèle 3D", () => {
+    const solid = sectionsFor("select", [model], false, null, 0, false, null, true);
+    expect(solid).toContain("solid");
+    expect(solid).not.toContain("model3d");
+    const relief = sectionsFor("select", [model], false);
+    expect(relief).toContain("model3d");
+    expect(relief).not.toContain("solid");
+  });
+  it("OH49 OPEN_BY_DEFAULT : Solides et Solide s'ouvrent d'emblée", () => {
+    expect(OPEN_BY_DEFAULT.has("solids")).toBe(true);
+    expect(OPEN_BY_DEFAULT.has("solid")).toBe(true);
   });
 });

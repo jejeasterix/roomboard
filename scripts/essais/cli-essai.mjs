@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deepStrictEqual } from "node:assert";
 import { createRequire } from "node:module";
-import { deflateSync, inflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { ROOT, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
 import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
@@ -1051,6 +1051,36 @@ try {
         && ee.code === 0 && (await tailles(ent)).length === 1 && refus.code === 2,
       `${neuf.brut} ${ex.brut} ${ee.brut} ${refus.code}`,
     );
+  }
+  {
+    // OI69 (D15) : pages web et blocs de code en images (iTXt `roomboard-web`) : `state.web`, jamais le code, export PDF.
+    const itxt = (png, texte) => {
+      const donnees = Buffer.concat([Buffer.from("roomboard-web"), Buffer.from([0, 0, 0, 0, 0]), Buffer.from(texte, "utf8")]);
+      const tete = Buffer.alloc(8);
+      tete.writeUInt32BE(donnees.length, 0);
+      tete.write("iTXt", 4, "latin1");
+      const pied = Buffer.alloc(4);
+      pied.writeUInt32BE(crc32(Buffer.concat([tete.subarray(4), donnees])), 0);
+      return Buffer.concat([png.subarray(0, 33), tete, donnees, pied, png.subarray(33)]); // 8 + IHDR (25) : bloc avant IDAT
+    };
+    const wdir = join(dir, "oi69");
+    mkdirSync(wdir);
+    const pagePng = join(wdir, "page-web.png");
+    const blocPng = join(wdir, "bloc-de-code.png");
+    writeFileSync(pagePng, itxt(solidPng(4, 4, [200, 200, 200]), JSON.stringify({ v: 1, type: "page", url: "https://exemple.test/a", title: "Une page", card: true })));
+    writeFileSync(blocPng, itxt(solidPng(4, 4, [100, 100, 100]), JSON.stringify({ v: 1, type: "code", html: "<h1>Salut</h1>", css: "", js: "", settings: [{ name: "n", kind: "nombre", value: 2 }] })));
+    const w = join(wdir, "web.roomboard");
+    verifie("OI69 : new", cli(["new", w]).code === 0);
+    const imp = cli(["import", w, pagePng, blocPng]);
+    verifie("OI69 : import de la page et du bloc", imp.code === 0 && imp.lignes[0].inserted.length === 2, imp.brut);
+    const webs = etat(w).pages[0].elements.filter((x) => x.kind === "image").map((x) => x.web);
+    egal("OI69 : state.web de la page et du bloc", webs, [
+      { type: "page", url: "https://exemple.test/a", title: "Une page", card: true },
+      { type: "code", title: "Salut", size: 14, settings: 1 },
+    ]);
+    verifie("OI69 : state ne rend ni le code ni la marque", !JSON.stringify(etat(w)).includes("<h1>"));
+    const pdf = cli(["export", w, join(wdir, "web.pdf")]);
+    verifie("OI69 : export PDF code 0", pdf.code === 0, pdf.brut);
   }
   console.log("CLI : OK");
 } catch (e) {
