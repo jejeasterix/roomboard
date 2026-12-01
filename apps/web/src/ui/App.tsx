@@ -359,9 +359,19 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
-  const [calcOpen, setCalcOpen] = createSignal(false);
-  let calcPlaces = new WeakMap<object, Point>();
-  createEffect(on(calcOpen, (o) => { if (!o) calcPlaces = new WeakMap(); }, { defer: true }));
+  // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), décalée de la précédente.
+  interface CalcWin { readonly id: number; at: Point | null }
+  const CALC_MAX = 8;
+  const [calcs, setCalcs] = createSignal<readonly CalcWin[]>([]);
+  let calcId = 0;
+  const openCalc = (): void => {
+    if (calcs().length >= CALC_MAX) {
+      showToast({ text: `Il y a déjà ${CALC_MAX} calculatrices. Fermez-en une.` });
+      return;
+    }
+    const last = calcs().at(-1)?.at ?? null;
+    setCalcs((l) => [...l, { id: ++calcId, at: last === null ? null : { x: last.x + 32, y: last.y + 32 } }]);
+  };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
   const chanceSessions = new WeakMap<BoardSession, ChanceSession>();
@@ -762,7 +772,7 @@ export function App(props: AppProps): JSX.Element {
         if (!annotating()) leaveEditor(() => instruments.pose(ws.active().board, kind));
       },
       calculator: () => {
-        if (!annotating()) leaveEditor(() => setCalcOpen((o) => !o));
+        if (!annotating()) leaveEditor(openCalc);
       },
       // OH47 (#30) : planche du Géoplan (un SetGrid, une étape ; même grille : aucune), puis Tracé en Élastique.
       geoboard: () => {
@@ -1239,18 +1249,27 @@ export function App(props: AppProps): JSX.Element {
             />
           </Show>
           {/* OH46 (M3, DA-5) : calculatrice, calque de .rb-stages ; pose un texte ordinaire sur la page ; aucune en annotation. */}
-          <Show when={!annotating() && calcOpen() && props.calculator !== undefined}>
-            <CalculatorLayer
-              calculator={props.calculator!}
-              mount={props.stages}
-              start={calcPlaces.get(board()) ?? null}
-              moved={(p) => calcPlaces.set(board(), p)}
-              place={(text, at) => placeCalculation(board(), text, at) !== null}
-              close={(refocus) => {
-                setCalcOpen(false);
-                if (refocus) focusStage(props.stages);
-              }}
-            />
+          <Show when={!annotating() && props.calculator !== undefined}>
+            <For each={calcs()}>
+              {(c) => (
+                <CalculatorLayer
+                  calculator={props.calculator!}
+                  mount={props.stages}
+                  start={c.at}
+                  moved={(p) => {
+                    c.at = p;
+                  }}
+                  placed={(p) => {
+                    c.at = p;
+                  }}
+                  place={(text, at) => placeCalculation(board(), text, at) !== null}
+                  close={(refocus) => {
+                    setCalcs((l) => l.filter((x) => x !== c));
+                    if (refocus) focusStage(props.stages);
+                  }}
+                />
+              )}
+            </For>
           </Show>
           {/* OH15 (DA-5) : fenêtres du hasard dans .rb-stages ; aucune en annotation ; gardées au changement de page ;
               une séance par onglet (place et tirés de l'onglet). */}

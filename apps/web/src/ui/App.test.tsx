@@ -2002,10 +2002,27 @@ describe("OG41 : barre d'objet montée", () => {
     const first = left();
     stages.querySelector<HTMLElement>("[data-calc-grip]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     expect(left()).not.toBe(first);
-    press({ key: "n" });
+    // OJ7 : « N » ouvre une calculatrice de plus (elle ne ferme plus la première) ; « Fermer » ne ferme que la sienne.
+    stages.querySelector<HTMLElement>("[data-calc-close]")!.click();
     expect(stages.querySelector("[data-calculator]")).toBeNull();
     press({ key: "n" });
     expect(left()).toBe(first);
+  });
+  it("OJ7 : chaque appui sur « Calculatrice » en ouvre une neuve, décalée, avec son propre calcul ; fermer l'une ne ferme qu'elle", () => {
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "n" });
+    press({ key: "n" });
+    const all = (): HTMLElement[] => [...stages.querySelectorAll<HTMLElement>("[data-calculator]")];
+    expect(all()).toHaveLength(2);
+    const [a, b] = all() as [HTMLElement, HTMLElement];
+    expect(`${a.style.left}/${a.style.top}`).not.toBe(`${b.style.left}/${b.style.top}`);
+    a.querySelector<HTMLElement>('[data-calc-key="7"]')!.click();
+    expect(a.querySelector("[data-calc-expr]")!.textContent).toContain("7");
+    expect(b.querySelector("[data-calc-expr]")!.textContent).not.toContain("7");
+    a.querySelector<HTMLElement>("[data-calc-close]")!.click();
+    expect(all()).toEqual([b]);
   });
 });
 
