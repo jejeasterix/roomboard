@@ -43,7 +43,7 @@ function setup(tab: TimeTab = "timer") {
   const [rect, setRect] = createSignal<WindowRect>({ x: 100, y: 80, w: 416, h: 560 });
   session.open(tab);
   render(() => (
-    <TimeWindow session={session} stages={stages} rect={rect} limits={() => ({ min: TIME_WINDOW_MIN, area: { w: 1280, h: 800 } })} home={() => ({ x: 848, y: 88, w: 416, h: 560 })} place={setRect} />
+    <TimeWindow id={1} close={() => session.close()} session={session} stages={stages} rect={rect} limits={() => ({ min: TIME_WINDOW_MIN, area: { w: 1280, h: 800 } })} home={() => ({ x: 848, y: 88, w: 416, h: 560 })} place={setRect} />
   ));
   const root = document.querySelector<HTMLElement>("[data-time-window]")!;
   const q = <T extends Element = HTMLElement>(s: string): T => root.querySelector<T>(s)!;

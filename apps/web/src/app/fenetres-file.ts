@@ -195,3 +195,9 @@ export function fenetresOf(zip: Uint8Array): Fenetres | null {
   const e = readZipEntry(zip, FENETRES_ENTRY);
   return e === null ? null : decodeFenetres(e);
 }
+
+/** Pont de l'App vers l'espace de travail : ce qu'on enregistre à chaque enregistrement, ce qu'on rouvre à chaque ouverture. */
+export interface WindowsBridge {
+  snapshot(): Fenetres | null;
+  restore(f: Fenetres): void;
+}

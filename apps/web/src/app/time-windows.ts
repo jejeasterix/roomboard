@@ -11,8 +11,8 @@ export interface TimeWin {
   /** Rang de la cascade (0 : la place de départ). */
   readonly slot: number;
   readonly session: TimeSession;
-  /** Place choisie ; null : la place de départ de son rang. */
-  readonly rect: WindowRect | null;
+  /** Place choisie ; null : la place de départ de son rang. L'objet reste le même pour toute la vie de la fenêtre. */
+  rect: WindowRect | null;
 }
 export interface TimeWindows {
   list(): readonly TimeWin[];
@@ -75,7 +75,10 @@ export function createTimeWindows(deps: TimeSessionDeps): TimeWindows {
       tell();
     },
     place(id, rect) {
-      wins = wins.map((w) => (w.id === id ? { ...w, rect } : w));
+      // Objet gardé tel quel (l'affichage ne remonte pas la fenêtre qu'on déplace) : seule sa place change.
+      const w = wins.find((x) => x.id === id);
+      if (w === undefined) return;
+      w.rect = rect;
       tell();
     },
     snapshot: () => wins.map((w) => ({ tab: w.session.tab() ?? "timer", rect: w.rect, session: w.session.snapshot() })),

@@ -20,10 +20,11 @@ import { InstrumentBar } from "./InstrumentBar";
 import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
-import { createTimeSession } from "../app/time-session";
+import { TIME_WINDOWS_MAX } from "../app/fenetres-file";
+import { cascadeRect, createTimeWindows, type TimeWin } from "../app/time-windows";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
-import { TimeWindow, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
+import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
 import { fitWindow, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
@@ -655,7 +656,7 @@ export function App(props: AppProps): JSX.Element {
   // OH14 (DA-3, DA-6) : séance du temps, une par fenêtre de l'application ; elle survit aux pages, aux onglets et à la
   // présentation. La fenêtre n'est pas un panneau (`Panel`) : un panneau ouvert ou la présentation ne la ferment pas.
   let chimePort: ChimePort | null | undefined;
-  const time = createTimeSession({
+  const time = createTimeWindows({
     now: () => performance.now(),
     wallClock: () => new Date(),
     schedule: (ms, fn) => {
@@ -675,29 +676,52 @@ export function App(props: AppProps): JSX.Element {
       }
     },
   });
-  const [timeTab, setTimeTab] = createSignal<TimeTab | null>(null);
-  onCleanup(time.onChange(() => setTimeTab(time.tab())));
-  // T8bis : App démontée, le minuteur planifié de la séance ne lui survit pas.
+  // OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve (sa séance, sa place) ; la liste se relit à chaque changement.
+  const [timeWins, setTimeWins] = createSignal<readonly TimeWin[]>(time.list(), { equals: false });
+  const [timeVer, bumpTimeVer] = createSignal(0);
+  onCleanup(
+    time.onChange(() => {
+      setTimeWins([...time.list()]);
+      bumpTimeVer((v) => v + 1);
+    }),
+  );
+  // T8bis : App démontée, aucun minuteur planifié ne lui survit (toutes les séances s'arrêtent).
   onCleanup(() => time.dispose());
+  // OJ7 : les fenêtres du temps s'enregistrent dans chaque fichier écrit et se rouvrent (arrêtées) à l'ouverture.
+  ws.bindWindows({
+    snapshot: () => {
+      const t = time.snapshot();
+      return t.length === 0 ? null : { version: 1, time: t };
+    },
+    restore: (f) => time.restore(f.time),
+  });
+  onCleanup(() => ws.bindWindows(null));
   const [timeArea, setTimeArea] = createSignal<Box>({ w: 0, h: 0 });
-  const [timeRect, setTimeRect] = createSignal<WindowRect | null>(null);
   const timeLimits = (): WindowLimits => ({ min: TIME_WINDOW_MIN, area: timeArea() });
   /** #9 : coin haut droit de la case, sous les îlots (`popTop`). */
   const timeHome = (): WindowRect => fitWindow(startRect(timeArea(), popTop(), TIME_WINDOW_SIZE), timeLimits());
-  const timeShown = (): WindowRect => timeRect() ?? timeHome();
-  /** #5 : ouvre sur l'onglet, ou montre l'onglet et donne le focus, sans rien remettre à zéro ; rien en annotation. */
+  /** Place de départ d'une fenêtre : celle du rang, décalée en cascade de la précédente. */
+  const timeStart = (w: TimeWin): WindowRect => cascadeRect(timeHome(), w.slot, timeLimits());
+  const timeShown = (w: TimeWin): WindowRect => {
+    timeVer();
+    return w.rect === null ? timeStart(w) : fitWindow(w.rect, timeLimits());
+  };
+  /** #5 (OJ7) : ouvre une fenêtre neuve sur l'onglet, avec le focus ; rien en annotation. */
   const openTime = (tab: TimeTab): void => {
     if (annotating()) return;
-    time.open(tab);
-    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>("[data-time-window]")?.focus({ preventScroll: true }));
+    if (time.full()) {
+      showToast({ text: `Il y a déjà ${TIME_WINDOWS_MAX} fenêtres du temps. Fermez-en une.` });
+      return;
+    }
+    const w = time.add(tab);
+    queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
   /** #9 : la case mesurée au montage et à chaque changement de taille ; une fenêtre déplacée est rebornée. */
   const measureTime = (): void => {
     if (timeHost === undefined) return;
     setTimeArea({ w: Math.round(timeHost.clientWidth), h: Math.round(timeHost.clientHeight) });
-    const r = timeRect();
-    if (r !== null) setTimeRect(fitWindow(r, timeLimits()));
+    for (const w of time.list()) if (w.rect !== null) time.place(w.id, fitWindow(w.rect, timeLimits()));
   };
   let lastFade: FadeDelay | null = null;
   // Retient le dernier délai choisi au panneau d'options (« Stylo éphémère » le reprend).
@@ -1285,8 +1309,22 @@ export function App(props: AppProps): JSX.Element {
       </Show>
       {/* OH14 (DA-6) : fenêtre du temps, après la petite barre (Tab y entre en présentation) ; cachée en annotation, le temps continue. */}
       <div ref={timeHost} class="rb-time-host" data-time-host>
-        <Show when={timeTab() !== null && !annotating()}>
-          <TimeWindow session={time} stages={props.stages} rect={timeShown} limits={timeLimits} home={timeHome} place={(r) => setTimeRect(r)} />
+        <Show when={!annotating()}>
+          <For each={timeWins()}>
+            {(w, i) => (
+              <TimeWindow
+                id={w.id}
+                label={i() === 0 ? TIME_LABEL : `${TIME_LABEL} ${i() + 1}`}
+                session={w.session}
+                stages={props.stages}
+                rect={() => timeShown(w)}
+                limits={timeLimits}
+                home={() => timeStart(w)}
+                place={(r) => time.place(w.id, r)}
+                close={() => time.close(w.id)}
+              />
+            )}
+          </For>
         </Show>
       </div>
       <Show when={panel() === "settings"}>

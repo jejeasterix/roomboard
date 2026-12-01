@@ -248,6 +248,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     tabs,
     active: () => tabs.active()!.session,
     openDocument: vi.fn(async () => true),
+    bindWindows: vi.fn(),
     newBlank: vi.fn(async () => undefined),
     close: vi.fn(async () => true),
     importFiles: vi.fn(async () => ({ opened: [], rejected: [] })),
