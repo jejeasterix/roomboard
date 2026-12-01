@@ -62,9 +62,9 @@ describe("colonnes (DA-6)", () => {
       ["mauvaise3", "texte", 80], ["image", "image", IMAGE_TEXT_MAX],
     ]);
     expect(shape(VRAI_FAUX).map(([n, k]) => [n, k])).toEqual([["affirmation", "texte"], ["reponse", "choix"], ["explication", "texte"], ["image", "image"]]);
-    expect(VRAI_FAUX.columns[0].max).toBe(200);
-    expect(VRAI_FAUX.columns[1].choices).toEqual(["vrai", "faux"]);
-    expect(VRAI_FAUX.columns[2].max).toBe(300);
+    expect(VRAI_FAUX.columns[0]?.max).toBe(200);
+    expect(VRAI_FAUX.columns[1]?.choices).toEqual(["vrai", "faux"]);
+    expect(VRAI_FAUX.columns[2]?.max).toBe(300);
     expect(shape(CARTES)).toEqual([["recto", "texte", 120], ["verso", "texte", 120], ["image_recto", "image", IMAGE_TEXT_MAX], ["image_verso", "image", IMAGE_TEXT_MAX]]);
     expect(QUIZ.columns.map((c) => c.label)).toEqual(["Question", "Bonne réponse", "Mauvaise réponse", "Autre mauvaise réponse", "Autre mauvaise réponse", "Image"]);
   });
@@ -119,7 +119,7 @@ describe("réglages", () => {
     ]);
     expect(settingsFit(QUIZ, s)).toBe(true);
     const vf = emptySettings(VRAI_FAUX)[2];
-    expect(vf.kind === "lignes" && vf.columns[1]).toEqual({ name: "reponse", kind: "choix", choices: ["vrai", "faux"] });
+    expect(vf?.kind === "lignes" && vf.columns[1]).toEqual({ name: "reponse", kind: "choix", choices: ["vrai", "faux"] });
     for (const m of ALL.models) expect(settingsFit(m, emptySettings(m))).toBe(true);
   });
 

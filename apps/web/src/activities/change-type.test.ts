@@ -107,7 +107,7 @@ describe("changeType", () => {
   it("texte trop long pour le type cible : coupé à sa borne", () => {
     const long = "q".repeat(150);
     const c = changeType(quiz([{ question: long, bonne: "b", mauvaise1: "m" }]), "cartes", ALL)!;
-    expect(rowsOf(c)[0].recto).toBe("q".repeat(120));
+    expect(rowsOf(c)[0]?.recto).toBe("q".repeat(120));
   });
 
   it("résultat lisible et encodable", () => {
