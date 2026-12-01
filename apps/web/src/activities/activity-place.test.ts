@@ -120,9 +120,45 @@ describe("pose d'une activité (T5)", () => {
     expect(inside(b, view)).toBe(true);
     expect(b.w / b.h).toBeCloseTo(ACTIVITY_W / ACTIVITY_H);
     expect(b.h).toBeCloseTo(600);
-    const petit = activityBox({ x: 700, y: 400 }, { w: 1280, h: 900 }, 1, page, { x0: 0, y0: 100, x1: 1400, y1: 580 });
-    expect(petit.h).toBeCloseTo(480);
-    expect(inside(petit, { x0: 0, y0: 100, x1: 1400, y1: 580 })).toBe(true);
+  });
+  // Plancher 480 × 300 px CSS (T22) : un cadre plus petit rend le jeu inutilisable (cibles de 48 px, texte de 28 px).
+  const FLOOR = { w: 480, h: 300 };
+  it("activityBox : vue plus basse que le cadre mais au-dessus du plancher → le cadre rétrécit pour y tenir", () => {
+    const page = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+    const view = { x0: 0, y0: 100, x1: 1400, y1: 580 };
+    const b = activityBox({ x: 700, y: 400 }, { w: 1280, h: 900 }, 1, page, view);
+    expect(b.h).toBeCloseTo(480);
+    expect(inside(b, view)).toBe(true);
+  });
+  it("activityBox : zoom 0,1, page presque hors vue → jamais sous 480 × 300 px CSS", () => {
+    const page = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+    const b = activityBox({ x: 960, y: 540 }, { w: 1280, h: 900 }, 0.1, page);
+    expect(b.w).toBeGreaterThanOrEqual(FLOOR.w - 1e-9);
+    expect(b.h).toBeGreaterThanOrEqual(FLOOR.h - 1e-9);
+    expect(b.w / b.h).toBeCloseTo(ACTIVITY_W / ACTIVITY_H);
+    expect(b.matrix[0]).toBeCloseTo(10);
+  });
+  it("activityBox : intersection étroite de la vue et de la page → plancher, pas un cadre de 156 × 98", () => {
+    const page = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+    const view = { x0: 1900, y0: 1000, x1: 2400, y1: 1400 };
+    const b = activityBox({ x: 1950, y: 1050 }, { w: 1280, h: 900 }, 1, page, view);
+    expect(b.w).toBeGreaterThanOrEqual(FLOOR.w - 1e-9);
+    expect(b.h).toBeGreaterThanOrEqual(FLOOR.h - 1e-9);
+  });
+  it("activityBox : vue de taille 0 → la page seule borne, plancher tenu", () => {
+    const page = { x0: 0, y0: 0, x1: 300, y1: 200 };
+    const b = activityBox({ x: 150, y: 100 }, { w: 1280, h: 900 }, 1, page, { x0: 100, y0: 100, x1: 100, y1: 100 });
+    expect(b.w).toBeCloseTo(FLOOR.w);
+    expect(b.h).toBeCloseTo(FLOOR.h);
+    expect(b.matrix[4]).toBeCloseTo(page.x0);
+    expect(b.matrix[5]).toBeCloseTo(page.y0);
+  });
+  it("activityBox : page plus petite que la vue (et que le plancher) → plancher posé à l'angle de la page", () => {
+    const page = { x0: 50, y0: 60, x1: 250, y1: 160 };
+    const b = activityBox({ x: 150, y: 110 }, { w: 1280, h: 900 }, 1, page, { x0: 0, y0: 0, x1: 2000, y1: 1500 });
+    expect(b.w).toBeCloseTo(FLOOR.w);
+    expect(b.matrix[4]).toBeCloseTo(50);
+    expect(b.matrix[5]).toBeCloseTo(60);
   });
   it("activityBox : vue sans recouvrement avec la page → la page seule borne", () => {
     const page = { x0: 0, y0: 0, x1: 1920, y1: 1080 };

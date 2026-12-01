@@ -362,7 +362,7 @@ export const ACTIVITY_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "activity-focus", label: "Passer d'une réponse à l'autre", touch: "Toucher la réponse voulue", keys: "Flèches ← → ↑ ↓ (Cartes : ↑ ↓, car ← → changent de carte), Entrée ou Espace choisit" },
   { id: "activity-restart", label: "Recommencer, annuler le dernier coup", touch: "« Recommencer » repart du début ; pas de geste pour annuler un seul coup", keys: "R recommence, Ctrl+Z annule le dernier coup" },
   { id: "activity-solution", label: "Montrer la solution", touch: "« Montrer la solution » dans la barre de l'activité", keys: "Tab jusqu'au bouton, Entrée" },
-  { id: "activity-fullscreen", label: "Plein écran", touch: "« Plein écran » dans la barre de l'activité ; le même bouton en sort", keys: "Tab jusqu'au bouton, Entrée ; Échap en sort" },
+  { id: "activity-fullscreen", label: "Plein écran", touch: "« Plein écran » dans la barre de l'activité ; « Quitter le plein écran » du tableau, ou Échap, en sort", keys: "Tab jusqu'au bouton, Entrée ; Échap en sort" },
   { id: "activity-board", label: "Déplacer ou agrandir le tableau pendant le jeu", touch: "Deux doigts : glisser pour déplacer, écarter ou pincer pour agrandir", keys: "Échap rend la main au tableau, puis ses touches" },
   { id: "activity-back", label: "Revenir au tableau", touch: "Toucher hors de l'activité", keys: "Échap" },
 ]);
