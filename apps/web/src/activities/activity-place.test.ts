@@ -58,4 +58,32 @@ describe("pose d'une activité (T5)", () => {
     expect(b.matrix).toEqual([1, 0, 0, 1, 500 - b.w / 2, 300 - b.h / 2]);
     expect(activityBox({ x: 0, y: 0 }, { w: 5000, h: 5000 })).toMatchObject({ w: 960, h: 600 });
   });
+  // web-frames `place` : cadre de `box.w` px CSS, transformé par `cssMatrix(cam, matrix)` ; à l'écran, 1 px du jeu vaut
+  // `zoom × |matrice|` px. À la pose, ce produit doit valoir 1 : cibles de 48 px et texte de 28 px tels quels à l'écran.
+  const onScreen = (b: { matrix: readonly number[] }, zoom: number): number => zoom * Math.hypot(b.matrix[0], b.matrix[1]);
+  it.each([
+    ["bureau 1280 × 800, page ajustée (zoom 0,9)", 1280, 740, 0.9],
+    ["iPad 820 × 1180, page ajustée (zoom 0,45)", 820, 1100, 0.45],
+    ["zoom 2", 1280, 740, 2],
+  ])("activityBox : %s → 1 px du jeu = 1 px à l'écran, dans VIEW_SHARE de la vue, centrée", (_, sw, sh, zoom) => {
+    const b = activityBox({ x: 1000, y: 700 }, { w: sw, h: sh }, zoom);
+    const s = onScreen(b, zoom);
+    expect(s).toBeCloseTo(1);
+    expect(48 * s).toBeGreaterThanOrEqual(48 - 1e-9);
+    expect(28 * s).toBeCloseTo(28);
+    expect(b.w * s).toBeLessThanOrEqual(sw * VIEW_SHARE + 1e-9);
+    expect(b.h * s).toBeLessThanOrEqual(sh * VIEW_SHARE + 1e-9);
+    expect(b.w).toBeLessThanOrEqual(ACTIVITY_W);
+    expect(b.h).toBeLessThanOrEqual(ACTIVITY_H);
+    expect(b.w / b.h).toBeCloseTo(ACTIVITY_W / ACTIVITY_H);
+    expect(b.matrix[4] + (b.w * b.matrix[0]) / 2).toBeCloseTo(1000);
+    expect(b.matrix[5] + (b.h * b.matrix[3]) / 2).toBeCloseTo(700);
+  });
+  it("activityBox : iPad 820 × 1100 à zoom 0,45 → cadre de 656 × 410 px CSS, posé à l'échelle 1 / 0,45", () => {
+    const b = activityBox({ x: 0, y: 0 }, { w: 820, h: 1100 }, 0.45);
+    expect(b.w).toBeCloseTo(656);
+    expect(b.h).toBeCloseTo(410);
+    expect(b.matrix[0]).toBeCloseTo(1 / 0.45);
+    expect(b.matrix[3]).toBeCloseTo(1 / 0.45);
+  });
 });
