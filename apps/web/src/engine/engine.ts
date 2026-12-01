@@ -57,8 +57,10 @@ const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
 
 export interface SelectionWeb {
   readonly id: string;
-  readonly type: "page" | "code";
+  readonly type: "page" | "code" | "activite";
   readonly trusted: boolean;
+  /** OI82 : type d'activité (`activite` seulement). */
+  readonly modele?: string;
 }
 export interface EngineState {
   readonly tool: ToolChoice;
