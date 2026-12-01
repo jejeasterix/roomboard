@@ -245,6 +245,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   // Sélection au début de l'appui (avant qu'il ne la change) : un double toucher exige que l'objet y fût déjà.
   let selBefore: readonly string[] = [];
   const one = (): ElementView | null => (selection.length === 1 ? ctx.doc.element(selection[0]!) : null);
+  /** OH49 (#5) : un solide choisi seul (index de la session, `ctx.solidOf`). */
+  const loneSolid = (): string | null => {
+    const id = selection.length === 1 ? selection[0] : undefined;
+    return id !== undefined && (ctx.solidOf?.(id) ?? null) !== null ? id : null;
+  };
+  /** OG23 : poignée « Déplacer » d'un objet `dragCopy` ; OH49 (#5) : aussi d'un solide choisi seul (le doigt le tourne). */
+  const moveHandleOn = (): boolean => selectionState().dragCopy || loneSolid() !== null;
   // personnalisation-3 (D28) : pendant un glisser, la vue de l'élément seul (OG12 : ligne, nœud) est lue une fois, au
   // premier aperçu ; aucun element() par image. Le glisser est muté en place : la clé tient jusqu'à sa fin.
   const dragViews = new WeakMap<Drag, ElementView | null>();
@@ -497,7 +504,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
       frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
       handles: !dragging && !armed,
-      move: !dragging && !armed && selectionState().dragCopy,
+      move: !dragging && !armed && moveHandleOn(),
       ...(armed ? { copyBadges: [...selection] } : {}),
       target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
       ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
@@ -509,6 +516,11 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   };
 
   return {
+    pressedSolid() {
+      const d = drag;
+      const id = loneSolid();
+      return d !== null && d.mode === "move" && id !== null && d.target === id ? id : null;
+    },
     begin(pointerId, samples) {
       const s = samples[0];
       if (drag !== null || !s) return;
@@ -568,7 +580,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         });
         return;
       }
-      if (frame && selectionState().dragCopy && hitMoveHandle(frame, x, y, zoom, pointerTypeOf(s))) {
+      if (frame && moveHandleOn() && hitMoveHandle(frame, x, y, zoom, pointerTypeOf(s))) {
         startDrag(pointerId, "move", x, y);
         return;
       }

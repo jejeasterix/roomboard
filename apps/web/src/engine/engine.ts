@@ -545,6 +545,11 @@ export const WHEEL_ZOOM_SPEED = 0.002;
 export const ENGINE_FRAME_HISTORY = 3600;
 /** Mineur C15 (C1) : déplacement, en px d'écran, au-delà duquel un appui à côté de l'objet de l'orbite la ferme. */
 export const ORBIT_MISS_SLOP_PX = 8;
+/** OH49 (#5) : glisser sur un solide en attente de son orbite ; `open` rejoue ses points dans la séance ouverte. */
+interface PendingTurn {
+  readonly id: string;
+  open(session: ModelOrbitSession): void;
+}
 /** OH49 (#7) : pas de rotation au clavier d'un solide, en degrés. */
 export const SOLID_TURN_DEG = 15;
 /** OH49 (#6, #7) : facteur de + et −, et bornes du grand côté d'un solide (unités de page). */
@@ -739,6 +744,8 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   let imageEdit: ImageEditSession | null = null;
   let orbit: ModelOrbitSession | null = null;
+  /** OH49 (#5) : glisser sur un solide qui attend l'ouverture de son orbite (null : aucun). */
+  let pendingTurn: PendingTurn | null = null;
   const stateListeners = new Set<(s: EngineState) => void>();
   const drawnListeners = new Set<(now: number) => void>();
   const owner = new Map<number, GestureTool>();
@@ -1772,6 +1779,63 @@ export function createEngine(deps: EngineDeps): Engine {
     };
   };
 
+  /**
+   * OH49 (#5, patron `missedOrbit`) : appui de la Sélection sur un solide. L'outil reçoit l'appui (le solide devient le
+   * choisi) ; rien n'est décidé sous le seuil. Au-delà, si l'appui glisse le corps du solide choisi seul
+   * (`pressedSolid`), le glisser de l'outil est annulé (rien d'écrit) et la session ouvre l'orbite (`solids.orbit`, three
+   * chargé à ce moment seulement) ; à son ouverture (`orbitModel`), les points retenus sont rejoués. Relâché avant :
+   * rien d'écrit. Poignée, copie, plusieurs éléments : l'outil reçoit tous les points (inchangé).
+   */
+  const solidTurn = (g: SelectionTool, pointerId: number, first: readonly InputSample[], id: string): GestureTool => {
+    const held: InputSample[] = [];
+    const origin = first[0];
+    let phase: "press" | "tool" | "wait" | "orbit" | "gone" = "press";
+    const far = (s: InputSample): boolean => origin !== undefined && Math.hypot(s.x - origin.x, s.y - origin.y) > ORBIT_MISS_SLOP_PX;
+    const wait: PendingTurn = {
+      id,
+      open(session) {
+        if (phase !== "wait") return;
+        phase = "orbit";
+        session.gesture.begin(pointerId, first);
+        if (held.length > 0) session.gesture.extend(pointerId, held, []);
+        loop.start();
+      },
+    };
+    return {
+      begin(pid, samples) {
+        g.begin(pid, samples);
+        if (g.pressedSolid?.() !== id) phase = "tool";
+      },
+      extend(pid, samples, predicted) {
+        if (phase === "tool") return g.extend(pid, samples, predicted);
+        if (phase === "orbit") return orbit?.gesture.extend(pid, samples, predicted);
+        if (phase !== "press" && phase !== "wait") return;
+        held.push(...samples);
+        if (phase !== "press" || !samples.some(far)) return;
+        if (g.pressedSolid?.() !== id) {
+          phase = "tool";
+          g.extend(pid, held, predicted);
+          return;
+        }
+        phase = "wait";
+        g.close(pid, "cancel");
+        pendingTurn = wait;
+        deps.solids?.orbit(id, [...first, ...held]);
+      },
+      frame() {
+        if (phase === "tool" || phase === "press") g.frame();
+      },
+      close(pid, how) {
+        if (pendingTurn === wait) pendingTurn = null;
+        if (phase === "tool" || phase === "press") return g.close(pid, how);
+        if (phase === "orbit") orbit?.gesture.close(pid, how);
+        phase = "gone";
+      },
+      live: () => (phase === "orbit" ? (orbit?.gesture.live() ?? NO_LIVE) : g.live()),
+      active: () => (phase === "orbit" ? orbit?.gesture.active() === true : phase === "tool" || phase === "press" ? g.active() : false),
+    };
+  };
+
   /** T18 (déc. 38) : lien dont le badge est sous le point (px CSS), élément du dessus d'abord ; null : aucun. */
   const badgeLinkAt = (s: InputSample | undefined, pointerType?: string): string | null => {
     if (s === undefined) return null;
@@ -1892,6 +1956,19 @@ export function createEngine(deps: EngineDeps): Engine {
       if (orbit !== null && !orbit.gesture.active() && !touches(orbit.id, samples[0])) {
         owner.set(pointerId, missedOrbit(tools[t], pointerId, samples));
         return;
+      }
+      // OH49 (#5) : appui de la Sélection sur un solide, hors orbite, rognage et « Modifier les points » (`solidTurn`).
+      if (t === "select" && orbit === null && lineEditor === null && (imageEdit === null || imageEdit.mode() === "idle") && deps.solids !== undefined) {
+        const head = samples[0];
+        const [hx, hy] = head === undefined ? [NaN, NaN] : screenToWorld(camera, head.x, head.y);
+        const hit = head === undefined ? null : doc.hitTest(pageId, hx, hy, SELECT_TOL_PX / camera.zoom);
+        if (hit !== null && deps.solids.of(hit) !== null) {
+          const h = solidTurn(selectTool, pointerId, samples, hit);
+          owner.set(pointerId, h);
+          emitIfSelectionChanged(() => h.begin(pointerId, samples), h);
+          loop.start();
+          return;
+        }
       }
       // OG12 T11 : « Modifier les points » reçoit les gestes de l'outil Sélection, après le rognage et l'orbite.
       const g =
@@ -2591,6 +2668,12 @@ export function createEngine(deps: EngineDeps): Engine {
         },
       });
       orbit = session;
+      // OH49 (#5) : un glisser sur ce solide attendait l'orbite : ses points sont rejoués.
+      const turn = pendingTurn;
+      if (turn !== null && turn.id === id) {
+        pendingTurn = null;
+        turn.open(session);
+      }
       return session;
     },
     report(message) {
