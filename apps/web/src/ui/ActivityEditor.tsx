@@ -7,7 +7,7 @@ import { For, Index, Show, createMemo, createSignal, onCleanup, onMount, type JS
 import { buildActivity, cleanRows, droppedMessage, imageFits, pasteRows, MSG_IMAGE_TOO_BIG, MSG_NO_ROW } from "../activities/activity-edit";
 import { newActivity, playableRows, rowsOf, settingOf, withRows, withSetting, textOf, numberOf, type Activity } from "../activities/activity-file";
 import { CATALOG, ROWS_MAX, TITLE_MAX, CONSIGNE_MAX, modelOf, type ActivityModel, type Catalog, type ColumnSpec } from "../activities/catalog";
-import { changeTargets, changeType } from "../activities/change-type";
+import { changeTargets, changeType, MSG_TOO_LONG_FOR_TYPE } from "../activities/change-type";
 import { recodeImage } from "../activities/image-recode";
 import { createBlocBridge, type BlocBridge } from "../web/bloc-bridge";
 import { settingValues, type CodeBlock, type Row } from "../web/web-file";
@@ -283,7 +283,9 @@ export function ActivityEditor(props: ActivityEditorProps): JSX.Element {
     const a = act();
     if (a === null) return;
     const out = changeType(a, to as ActivityModel["id"], cat);
-    if (out !== null) update(withRows(out, rowsNow(out)));
+    // Les boutons ne proposent que les types de la paire : un refus vient d'un texte trop long pour le type cible.
+    if (out === null) setNote(MSG_TOO_LONG_FOR_TYPE);
+    else update(withRows(out, rowsNow(out)));
   };
 
   const cellOf = (c: ColumnSpec, i: number, row: () => Row): JSX.Element => {
