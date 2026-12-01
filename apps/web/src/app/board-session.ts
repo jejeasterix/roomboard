@@ -6,7 +6,7 @@
  * une fois par l'amorce et vont à la session active : la session ne pose que ses écouteurs de scène. `dispose` rend le
  * contexte WebGL2 (`choice.release()`) : `engine.dispose()` n'arrête que la boucle.
  */
-import { SNAPSHOT_MIME, type CoreDocument, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
+import { SNAPSHOT_MIME, type Change, type Command, type CoreDocument, type PageLayout, type MediaData, type MediaElement, type Model3dElement } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { displaySize } from "../core/image-params";
 import { topBelowIslands, type Camera } from "../engine/camera";
@@ -45,8 +45,10 @@ import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
 import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type ModelViewLoader } from "../platform/model-view";
 import {
-  defaultSolid, readSolidBlob, solidGlb, SOLID_BOX, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
+  canUnfold, defaultSolid, readSolidBlob, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
 } from "../engine/maths/solids";
+import { addCenteredText, lineHeight } from "../engine/maths/kind";
+import { PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
 import { poseModel3d } from "../platform/model3d-handlers";
 import { MODEL3D_MIME } from "../platform/model3d-import";
 import { browserPlayerPorts, createMediaPlayers, mediaTag, type MediaPlaySpec, type MediaPlayState, type MediaPlayers, type PlayerPorts } from "../platform/media-players";
@@ -151,6 +153,11 @@ export function specOf(m: MediaData): MediaPlaySpec {
 /** Bitmap d'affichage d'un asset (R13, R15) : le type du Blob (posé à l'insertion ou à l'ouverture) choisit le SVG. */
 const decodeBitmap: BitmapDecoder = async (blob) => (await decodeImage(blob, kindOfMime(blob.type) ?? "png")).bitmap;
 
+/** OH49 M14 : unités de page par centimètre, une page paysage de 1 920 unités valant 29,7 cm (A4) ; seule source d'échelle du patron. */
+export const UNITS_PER_CM = PAGE_WIDTH / 29.7;
+const UNFOLD_MS = 700;
+const SOLID_NET_NOTICE = "Patron posé sur une page neuve : exportez en PDF et imprimez en taille réelle (100 %).";
+
 export interface BoardSession {
   readonly doc: CoreDocument;
   readonly engine: Engine;
@@ -193,6 +200,16 @@ export interface BoardSession {
   /** OH49 (#10) : « Arêtes cachées » (`hidden`) ou « Couleur des faces » (`colored`) du solide choisi : fichier neuf,
    *  instantané à la vue courante, `engine.replaceElement` (une étape, même rang, même place, même vue), nouvel id choisi. */
   setSolidOption(key: "hidden" | "colored", on: boolean): Promise<void>;
+  /** OH49 M14 : écrit le dépliage `t` (0 à 1) du solide choisi, une étape (même rang, même place, même vue) ; appuis
+   *  rapprochés fusionnés (le dernier `t` seul s'écrit). Hors cube et pavé : rien, avis `UNFOLD_ONLY_NOTE`. */
+  setSolidUnfold(t: number): Promise<void>;
+  /** OH49 M14 : montre le dépliage `t` dans la séance ouverte (ouverte si besoin), sans rien écrire. */
+  previewSolidUnfold(t: number): Promise<void>;
+  /** OH49 M14 : déplie (1) ou replie (0) en 700 ms puis écrit une seule étape ; mouvement réduit : écriture directe. */
+  animateSolidUnfold(to: 0 | 1): Promise<void>;
+  /** OH49 M14 : pose le patron du solide choisi sur une page paysage neuve après la courante, montrée, traits groupés avec
+   *  la légende, une étape. Faux (rien posé) hors cube et pavé. */
+  solidNetPage(tabs: boolean): boolean;
   /** OH49 (#10) : « Revenir de face » du solide choisi (vue 0, 0 et son instantané, une étape). */
   solidFront(): void;
   /** OH49 (#5) : ouvre la rotation au doigt du solide choisi `id` (rendu chargé à ce moment) ; `first` : premiers
@@ -870,12 +887,13 @@ async function buildBoardSession(
     engine.select([id]);
     return id;
   };
-  const setSolidOption = async (key: "hidden" | "colored", on: boolean): Promise<void> => {
+  /** OH49 M14 : remplace le solide choisi par `next` (fichier neuf, instantané à la vue courante), une étape, même rang,
+   *  même place, même vue, nouvel id choisi. Changé d'ailleurs pendant l'attente : rien d'écrit. */
+  const replaceSolid = async (next: SolidSpec): Promise<void> => {
     const sel = selectedSolid();
     const e = sel === null ? null : doc.element(sel.id);
-    if (sel === null || e === null || e.kind !== "model3d" || sel.spec[key] === on) return;
+    if (sel === null || e === null || e.kind !== "model3d") return;
     const base = stateOf(sel.id);
-    const next: SolidSpec = { ...sel.spec, [key]: on };
     const v: ModelCamera = { yaw: e.model3d.yaw, pitch: e.model3d.pitch };
     const name = `${SOLID_LABELS[next.kind]}.glb`;
     const main = solidBlob(next);
@@ -909,6 +927,139 @@ async function buildBoardSession(
       yaw: v.yaw, pitch: v.pitch, snapshot, matrix: e.transform,
     });
     if (fresh !== null) engine.select([fresh]);
+  };
+  const setSolidOption = async (key: "hidden" | "colored", on: boolean): Promise<void> => {
+    const sel = selectedSolid();
+    if (sel !== null && sel.spec[key] !== on) await replaceSolid({ ...sel.spec, [key]: on });
+  };
+  // OH49 M14 : dépliage. `shownUnfold` : aperçu montré, pas encore écrit ; `unfoldWanted` : dernier `t` demandé à l'écriture.
+  const clampUnfold = (t: number): number => Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
+  const foldableSolid = (): { readonly id: string; readonly spec: SolidSpec } | null => {
+    const sel = selectedSolid();
+    if (sel === null) return null;
+    if (canUnfold(sel.spec.kind)) return sel;
+    engine.report(UNFOLD_ONLY_NOTE);
+    return null;
+  };
+  let shownUnfold: number | null = null;
+  let unfoldWanted: number | null = null;
+  let unfoldRun: Promise<void> | null = null;
+  const setSolidUnfold = (t: number): Promise<void> => {
+    if (foldableSolid() === null) return Promise.resolve();
+    unfoldWanted = clampUnfold(t);
+    unfoldRun ??= (async () => {
+      try {
+        await Promise.resolve(); // les appuis du même instant sont fusionnés avant la première écriture
+        while (unfoldWanted !== null && !disposed) {
+          const want = unfoldWanted;
+          unfoldWanted = null;
+          const sel = selectedSolid();
+          if (sel === null || !canUnfold(sel.spec.kind)) continue;
+          if ((sel.spec.unfold ?? 0) === want) {
+            if (shownUnfold !== null && orbit?.id === sel.id) models.unfold(sel.id, want); // retour à l'état écrit
+          } else await replaceSolid({ ...sel.spec, unfold: want });
+          shownUnfold = null;
+        }
+      } finally {
+        unfoldRun = null;
+        unfoldWanted = null;
+      }
+    })();
+    return unfoldRun;
+  };
+  // Les aperçus passent un à un : deux ouvertures de la séance en même temps se remplaceraient l'une l'autre.
+  let previewRun: Promise<void> = Promise.resolve();
+  const showUnfold = async (): Promise<void> => {
+    const m = selectedModel3d();
+    if (m === null || shownUnfold === null || solidOf(m.id) === null) return;
+    if (!(orbit?.id === m.id && models.current() === m.id) && !(await openOrbit(m))) {
+      engine.report(SOLID_NO_WEBGL);
+      return;
+    }
+    if (shownUnfold !== null) models.unfold(m.id, shownUnfold);
+  };
+  const previewSolidUnfold = (t: number): Promise<void> => {
+    if (foldableSolid() === null) return Promise.resolve();
+    shownUnfold = clampUnfold(t);
+    previewRun = previewRun.then(showUnfold, showUnfold);
+    return previewRun;
+  };
+  let unfoldAnim = 0;
+  const animateSolidUnfold = async (to: 0 | 1): Promise<void> => {
+    const sel = foldableSolid();
+    if (sel === null) return;
+    const mine = ++unfoldAnim;
+    const from = shownUnfold ?? sel.spec.unfold ?? 0;
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || from === to) {
+      await setSolidUnfold(to);
+      return;
+    }
+    let last: Promise<void> = Promise.resolve();
+    await new Promise<void>((done) => {
+      let t0: number | null = null;
+      const frame = (now: number): void => {
+        t0 ??= now;
+        const p = Math.min(1, (now - t0) / UNFOLD_MS);
+        if (mine !== unfoldAnim || disposed || p >= 1) {
+          done();
+          return;
+        }
+        last = previewSolidUnfold(from + (to - from) * p * p * (3 - 2 * p));
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    await last;
+    if (mine === unfoldAnim && !disposed) await setSolidUnfold(to);
+  };
+  const solidNetPage = (tabs: boolean): boolean => {
+    const sel = foldableSolid();
+    const net = sel === null ? null : solidNet(sel.spec, tabs);
+    if (net === null) return false;
+    const frag = doc.extract(engine.state().page, []);
+    try {
+      const fp = frag.pageIds()[0];
+      if (fp === undefined) return false;
+      const add = (cmd: Command): Change => frag.apply(cmd);
+      add({ type: "SetPageMode", page: fp, mode: "landscape" });
+      const u = UNITS_PER_CM;
+      const legendTop = net.h * u + 24;
+      const top = Math.max(24, ((frag.page(fp)?.height ?? PAGE_HEIGHT) - legendTop - lineHeight(24)) / 2);
+      const ox = (PAGE_WIDTH - net.w * u) / 2;
+      const at = (x: number, y: number): readonly [number, number] => [ox + x * u, top + y * u];
+      const ids: string[] = [];
+      const line = (pts: ReadonlyArray<readonly [number, number]>, dashed: boolean): void => {
+        const a = pts[0]!;
+        const z = pts[pts.length - 1]!;
+        const inner = pts.slice(1, -1).flat();
+        const id = add({
+          type: "AddShape", page: fp, shape: "line", x0: a[0], y0: a[1], x1: z[0], y1: z[1], style: { color: SOLID_EDGE, width: 2 }, fill: null,
+          ...(inner.length > 0 ? { points: inner } : {}), ...(dashed ? { look: { strokeStyle: "dashed" as const } } : {}),
+        }).ids[0];
+        if (id !== undefined) ids.push(id);
+      };
+      for (const g of net.cut) line([at(g[0], g[1]), at(g[2], g[3])], false);
+      for (const g of net.fold) line([at(g[0], g[1]), at(g[2], g[3])], true);
+      // Une languette = une seule ligne de quatre points (pied, deux bouts, pied) : trois traits enchaînés.
+      for (let i = 0; i + 2 < net.tabs.length; i += 3) {
+        const [a, b, c] = [net.tabs[i]!, net.tabs[i + 1]!, net.tabs[i + 2]!];
+        line([at(a[0], a[1]), at(a[2], a[3]), at(b[2], b[3]), at(c[2], c[3])], false);
+      }
+      const legend = addCenteredText(add, fp, PAGE_WIDTH / 2, top + legendTop, net.label, 24, SOLID_EDGE, measure);
+      if (legend !== null) ids.push(legend);
+      add({ type: "Group", ids });
+      const change = engine.insertPages(frag);
+      const page = change?.pages[0];
+      if (change === null || page === undefined) return false;
+      engine.showPage(page);
+      showToast({ text: SOLID_NET_NOTICE });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      frag.free();
+    }
   };
   /** OH49 (relecture) : dernière vue demandée par solide, pas encore rendue ; un seul rendu à la fois par solide. Les
    *  appuis arrivés pendant un rendu sont fusionnés : le suivant rend la dernière (une étape par rendu écrit). */
@@ -1077,6 +1228,10 @@ async function buildBoardSession(
     selectedSolid,
     poseSolid,
     setSolidOption,
+    setSolidUnfold,
+    previewSolidUnfold,
+    animateSolidUnfold,
+    solidNetPage,
     solidFront,
     orbitSolid,
     effective,

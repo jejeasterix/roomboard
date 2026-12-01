@@ -1654,6 +1654,14 @@ describe("OH49 M14 session : dépliage et patron", () => {
   }
   const unfoldOf = (s: { solidOf(id: string): { unfold?: number } | null }, id: string): number => s.solidOf(id)?.unfold ?? 0;
   const setup = async (kind: "cube" | "prism" = "cube") => {
+    // happy-dom n'a pas de mesure de texte : la légende du patron, montrée, en demande une.
+    restore();
+    restore = stubGetContext({
+      "2d": (c) => new Proxy({ canvas: c, measureText: () => ({ width: 8 }) } as Record<string | symbol, unknown>, {
+        get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
+        set: (t, k, v) => ((t[k] = v), true),
+      }),
+    });
     const { l, unfolds } = loader();
     const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
     const id = (await s.poseSolid(kind, [300, 200]))!;
@@ -1692,7 +1700,7 @@ describe("OH49 M14 session : dépliage et patron", () => {
   it("OH49 M14 animateSolidUnfold(1) : une seule étape ; reduced-motion sans aperçu intermédiaire", async () => {
     const { s, id, unfolds, page } = await setup();
     let now = 0;
-    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 350; cb(now); }, 0));
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => { now += 40; cb(now); }, 0));
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
     try {
       await s.animateSolidUnfold(1);
@@ -1742,6 +1750,7 @@ describe("OH49 M14 session : dépliage et patron", () => {
     expect(net.label).toBe(els.map((e) => (e.kind === "text" ? e.text.content : null)).find((c) => c !== null));
     s.engine.undo();
     expect(s.doc.pageIds()).toEqual([page]);
+    s.engine.select([id]);
     // Sans languettes (arête seule, 19 traits droits) : chaque trait mesure l'arête à l'échelle de la page.
     expect(s.solidNetPage(false)).toBe(true);
     const flat = lines(s, s.doc.pageIds()[1]!);
