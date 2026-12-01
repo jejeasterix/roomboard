@@ -84,9 +84,9 @@ import { sharedModelCode } from "../activities/model-code";
 import { CATALOG, modelOf } from "../activities/catalog";
 import type { ModelCode } from "../activities/model-code";
 import type { Activity } from "../activities/activity-file";
-import { ACTIVITY_ASSET_NAME } from "../activities/activity-file";
+import { isActivityOrWebAssetName } from "../activities/asset-names";
 import { blocHostUrlFor } from "../app/web-frames";
-import { isWebAssetName, type CodeBlock } from "../web/web-file";
+import { type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
@@ -790,8 +790,7 @@ export function App(props: AppProps): JSX.Element {
       estWeb: (id) => {
         const el = tab.board.doc.element(id);
         const name = tab.board.doc.asset(el?.kind === "image" ? el.image.asset : "")?.name ?? "";
-        // OI82 : `activite.png` est un élément web (cadre) comme les autres ; T10 unifiera avec la fonction commune.
-        return el?.kind === "image" && (isWebAssetName(name) || name === ACTIVITY_ASSET_NAME);
+        return el?.kind === "image" && isActivityOrWebAssetName(name);
       },
       rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
       decoderFond: async (asset) => {
