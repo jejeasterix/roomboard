@@ -63,6 +63,7 @@ import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
 import { Model3dBar, type Model3dControls } from "./Model3dBar";
+import { SolidBar, type SolidControls } from "./SolidBar";
 import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
 import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
 import { dropTarget, layerRows } from "../app/layer-list";
@@ -362,6 +363,17 @@ export function App(props: AppProps): JSX.Element {
     tick();
     state();
     return ws.active().board.selectedModel3d();
+  };
+  /** OH49 (#10) : solide seul choisi de l'onglet actif (réglages lus dans l'index de la séance) ; relu comme l'objet 3D. */
+  const selectedSolid = () => {
+    tick();
+    state();
+    return ws.active().board.selectedSolid();
+  };
+  const solidControls: SolidControls = {
+    toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
+    toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
+    front: () => ws.active().board.solidFront(),
   };
   /** Commandes de la barre 3D : toujours sur la session active et l'objet sélectionné au moment du geste. */
   const model3dControls: Model3dControls = {
@@ -978,7 +990,8 @@ export function App(props: AppProps): JSX.Element {
     rows: () => {
       tick();
       state();
-      return layerRows(ws.active().board.doc, state().page);
+      // OH49 (GC3) : un solide porte son nom dans la liste.
+      return layerRows(ws.active().board.doc, state().page, (id) => ws.active().board.solidOf(id));
     },
     selected: () => state().selection ?? [],
     select: (ids) => ws.active().board.engine.select(ids),
@@ -1085,8 +1098,10 @@ export function App(props: AppProps): JSX.Element {
             openLink={(url) => props.shell.openLink?.(url)}
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
+            isSolid={() => selectedSolid() !== null}
+            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} />}</Show>}
             model3d={() => (
-              <Show when={selectedModel3d()}>
+              <Show when={selectedSolid() === null ? selectedModel3d() : null}>
                 {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Modèle 3D"} controls={model3dControls} />}
               </Show>
             )}

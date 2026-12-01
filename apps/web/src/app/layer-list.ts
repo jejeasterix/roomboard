@@ -7,6 +7,7 @@
 import type { CoreDocument, ElementView } from "../core/api";
 import { outerGroup } from "../engine/groups";
 import { TOOL_ICONS } from "../ui/icons";
+import { SOLID_LABELS, type SolidSpec } from "../engine/maths/solids";
 
 export interface LayerRow {
   /** Clé stable : id de l'objet, `group:<id du groupe>`, `grid` ou `backdrop`. */
@@ -37,8 +38,16 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   fill: "Zone remplie",
 };
 
+/** OH49 : réglages du solide `id` (index de la session) ; null : pas un solide, ou fichier pas encore lu. */
+export type SolidOf = (id: string) => SolidSpec | null;
+
 /** Nom d'un objet libre : sa sorte, et pour un texte le début de son contenu. */
-function labelOf(el: ElementView): string {
+function labelOf(el: ElementView, solidOf?: SolidOf): string {
+  // OH49 (GC3) : un solide porte son nom (« Cube », « Pavé »…), jamais « Modèle 3D ».
+  if (el.kind === "model3d") {
+    const spec = solidOf?.(el.id) ?? null;
+    if (spec !== null) return SOLID_LABELS[spec.kind] ?? "Solide";
+  }
   if (el.kind === "shape") return SHAPE_LABELS[el.shape.shape] ?? "Forme";
   if (el.kind === "text") {
     const first = el.text.content.trim().split("\n")[0] ?? "";
@@ -67,7 +76,7 @@ interface Unit {
 }
 
 /** Unités mobiles, premier plan d'abord ; une unité se place à son membre le plus haut. */
-function units(doc: Reader, page: string): { readonly list: Unit[]; readonly stack: readonly string[] } {
+function units(doc: Reader, page: string, solidOf?: SolidOf): { readonly list: Unit[]; readonly stack: readonly string[] } {
   const stack = doc.elementIds(page);
   const byKey = new Map<string, Unit>();
   stack.forEach((id, rank) => {
@@ -77,7 +86,7 @@ function units(doc: Reader, page: string): { readonly list: Unit[]; readonly sta
     const key = g === null ? id : `group:${g}`;
     let u = byKey.get(key);
     if (u === undefined) {
-      u = { key, ids: [], at: [], kind: g === null ? el.kind : "group", icon: g === null ? iconOf(el) : "layers", label: g === null ? labelOf(el) : "" };
+      u = { key, ids: [], at: [], kind: g === null ? el.kind : "group", icon: g === null ? iconOf(el) : "layers", label: g === null ? labelOf(el, solidOf) : "" };
       byKey.set(key, u);
     }
     u.ids.push(id);
@@ -89,8 +98,8 @@ function units(doc: Reader, page: string): { readonly list: Unit[]; readonly sta
   return { list, stack };
 }
 
-export function layerRows(doc: Reader, page: string): readonly LayerRow[] {
-  const mobile: LayerRow[] = units(doc, page).list.map((u) => ({ key: u.key, ids: u.ids, label: u.label, kind: u.kind, fixed: false, icon: u.icon }));
+export function layerRows(doc: Reader, page: string, solidOf?: SolidOf): readonly LayerRow[] {
+  const mobile: LayerRow[] = units(doc, page, solidOf).list.map((u) => ({ key: u.key, ids: u.ids, label: u.label, kind: u.kind, fixed: false, icon: u.icon }));
   const grid = doc.page(page)?.grid ?? null;
   const gridRow: LayerRow[] = grid !== null && grid.visible ? [{ key: "grid", ids: [], label: GRID_LABEL, kind: "grid", fixed: true, icon: "grid" }] : [];
   const backdrop: LayerRow = { key: "backdrop", ids: [], label: BACKDROP_LABEL, kind: "backdrop", fixed: true, icon: "rectangle-horizontal" };

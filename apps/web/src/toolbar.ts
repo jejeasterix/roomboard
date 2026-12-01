@@ -127,6 +127,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   fractions: { label: "Fractions", choice: "fractions" },
   "base-ten": { label: "Blocs de base dix", choice: "base-ten" },
   money: { label: "Monnaie", choice: "money" },
+  // OH49 (#1) : Solides (chapitre 6, lot D), onglet « Maths » de la boîte, après Monnaie.
+  solids: { label: "Solides", choice: "solids" },
 });
 
 /** Actions connues : celles de l'ancienne barre (inventaire du plan du lot 5b), et « Grille » (C9 éditeur). */
