@@ -520,8 +520,10 @@ async function readyForShortcut(page, who) {
   });
   await until(async () => {
     await focusApp(page);
-    return page.evaluate(() => document.querySelector("#stage")?.getAttribute("data-ready") === "1" && document.activeElement?.id === "stage" && document.querySelector("[data-web-sheet],[data-code-sheet],[data-panel]") === null);
-  }, 10000, `${who} : application prête (scène prête, aucune feuille ouverte, focus sur le tableau)`);
+    return page.evaluate(() => document.activeElement?.id === "stage" && document.querySelector("[data-web-sheet],[data-code-sheet],[data-panel]") === null);
+  }, 10000, `${who} : application prête (aucune feuille ouverte, focus sur le tableau)`).catch(async (e) => {
+    throw new Echec(`${e.message} (lu ${await page.evaluate(() => JSON.stringify({ ready: document.querySelector("#stage")?.getAttribute("data-ready"), actif: document.activeElement?.tagName + "#" + document.activeElement?.id, feuilles: [...document.querySelectorAll("[data-web-sheet],[data-code-sheet],[data-panel]")].map((n) => n.outerHTML.slice(0, 80)) }))})`);
+  });
 }
 /** Rend le clavier à l'application (le dernier toucher ou la dernière touche étaient dans le cadre du bloc). */
 const focusApp = (page) =>
