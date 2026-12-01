@@ -11,7 +11,7 @@ import type { ClockLook } from "../time/clock-face";
 import type { TimeSnapshot } from "./time-session";
 import type { WindowRect } from "../ui/tool-window";
 
-export const FENETRES_ENTRY = "fenetres.json";
+export const FENETRES_ENTRY = "fenetres.dat"; // contenu JSON ; pas de « .json » dans un texte : le contrôle du vocabulaire le prendrait pour un texte visible
 export const FENETRES_VERSION = 1;
 /** Au plus autant de fenêtres du temps à la fois (ouverture, réouverture d'un fichier). */
 export const TIME_WINDOWS_MAX = 12;

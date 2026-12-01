@@ -227,7 +227,7 @@ try {
     check(elements.length === 0, "S1 : enregistré et relu par la CLI : aucun élément de plus");
     // OJ7 : le minuteur s'enregistre désormais dans l'entrée `fenetres.json` (arrêté, avec son reste) ; rien de DOM, et la CLI n'y voit aucun élément.
     const raw = readFileSync(file).toString("latin1");
-    check(raw.includes("fenetres.json") && !/data-time|Minuteur/.test(raw), "S1 : le minuteur est dans l'entrée fenetres.json du fichier, sans trace de l'affichage");
+    check(raw.includes("fenetres.dat") && !/data-time|Minuteur/.test(raw), "S1 : le minuteur est dans l'entrée fenetres.dat du fichier, sans trace de l'affichage");
   });
 
   await once("S2", async (s) => {
