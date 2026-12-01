@@ -1022,7 +1022,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const cam = t.board.engine.camera();
       const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
       const k = cam.zoom > 0 ? cam.zoom : 1;
-      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth / k, h: t.board.stage.clientHeight / k });
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k);
       const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
       return id !== null;
     },
@@ -1052,7 +1052,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         const cam = t.board.engine.camera();
         const k = cam.zoom > 0 ? cam.zoom : 1;
         const [cx, cy] = screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
-        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth / k, h: t.board.stage.clientHeight / k }));
+        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k));
       }
       const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
       if (id !== null) t.board.engine.select([id]);

@@ -60,7 +60,7 @@ describe("pose d'une activité (T5)", () => {
   });
   // web-frames `place` : cadre de `box.w` px CSS, transformé par `cssMatrix(cam, matrix)` ; à l'écran, 1 px du jeu vaut
   // `zoom × |matrice|` px. À la pose, ce produit doit valoir 1 : cibles de 48 px et texte de 28 px tels quels à l'écran.
-  const onScreen = (b: { matrix: readonly number[] }, zoom: number): number => zoom * Math.hypot(b.matrix[0], b.matrix[1]);
+  const onScreen = (b: ReturnType<typeof activityBox>, zoom: number): number => zoom * Math.hypot(b.matrix[0], b.matrix[1]);
   it.each([
     ["bureau 1280 × 800, page ajustée (zoom 0,9)", 1280, 740, 0.9],
     ["iPad 820 × 1180, page ajustée (zoom 0,45)", 820, 1100, 0.45],

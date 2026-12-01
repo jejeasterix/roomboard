@@ -28,10 +28,14 @@ export function replaceActivity(d: ActivityPlaceDeps, id: string, a: Activity): 
   return replaceCarrier(d, id, (w, h) => activityCarrier(d, a, w, h));
 }
 
-/** Boîte d'une activité neuve centrée en `center` : 960 × 600, réduite pour ne pas passer 80 % de la vue ; vue nulle : pleine. */
-export function activityBox(center: { x: number; y: number }, view: { w: number; h: number }): { w: number; h: number; matrix: Matrix } {
-  const k = view.w > 0 && view.h > 0 ? Math.min(1, (view.w * VIEW_SHARE) / ACTIVITY_W, (view.h * VIEW_SHARE) / ACTIVITY_H) : 1;
+/** Boîte d'une activité neuve centrée en `center` (monde). `screen` : la vue en px écran ; `zoom` : celui de la caméra.
+ * Le cadre fait 960 × 600 px CSS, réduit (même rapport) pour ne pas passer 80 % de la vue à l'écran ; il est posé à
+ * l'échelle 1 / zoom, car web-frames le dessine en `w` × `h` px CSS sous `cssMatrix(cam, matrix)` : à la pose, 1 px du
+ * jeu vaut 1 px à l'écran (cibles de 48 px, texte de 28 px tels quels), quel que soit le zoom. Vue nulle : pleine. */
+export function activityBox(center: { x: number; y: number }, screen: { w: number; h: number }, zoom = 1): { w: number; h: number; matrix: Matrix } {
+  const k = screen.w > 0 && screen.h > 0 ? Math.min(1, (screen.w * VIEW_SHARE) / ACTIVITY_W, (screen.h * VIEW_SHARE) / ACTIVITY_H) : 1;
+  const s = zoom > 0 && Number.isFinite(zoom) ? 1 / zoom : 1;
   const w = ACTIVITY_W * k;
   const h = ACTIVITY_H * k;
-  return { w, h, matrix: [1, 0, 0, 1, center.x - w / 2, center.y - h / 2] };
+  return { w, h, matrix: [s, 0, 0, s, center.x - (w * s) / 2, center.y - (h * s) / 2] };
 }
