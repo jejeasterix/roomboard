@@ -9,7 +9,7 @@ import { createImageEdit, type ImageEdit, type ImageEditSession } from "./tools/
 import { createFadingInk } from "./fading-ink";
 import { NO_CHANGE, type Bounds, type CellLook, type Change, type Command, type CoreDocument, type CoverCommand, type GridView, type LineBinding, type Matrix, type PageLayout, type PageMode, type ShapeKind, type StrokeStyle } from "../core/api";
 import { createFrameLoop, type FrameLoopDeps } from "../proto/frame-loop";
-import { fitFor, IDENTITY, panBy as panCamera, screenToWorld, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
+import { fitFor, fitFrame, IDENTITY, panBy as panCamera, screenToWorld, worldToScreen, scrollBounds, scrollTo, zoomAt as zoomCamera, type Camera, type ScrollBounds } from "./camera";
 import type { CloseReason, DrawTool, GestureSink, ToolChoice, ViewSink } from "./input/gesture";
 import type { InputSample } from "./input/sampler";
 import { expandToGroups, selectionUnits, viewsOf, type GroupedView } from "./groups";
@@ -47,7 +47,8 @@ import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
 import { clampCamera, PITCH_LIMIT, type ModelCamera } from "./render/model-frames";
-import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
+import { a4FitSize, a4Size, addFrame, carriedIds, frameAt, frameAwareBounds, frameAwareDoc, FRAME_NAME_PX, FRAME_OVERLAP_MESSAGE, frameMembers, frameRectOf, frameStepTo, isFrameView, mergeChanges, overlaps, placeRect, rankAfterFrames, settleInserted, slideFrames, unwrapDelta, wrapRect, type A4Orientation, type SlideFrame, type Tally } from "./frames";
+import { NO_LIVE, type FillTool, type FrameTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
 
@@ -96,6 +97,15 @@ export interface EngineState {
   readonly fillTolerance?: number;
   /** OH47 (#9) : côtés et sorte de triangle du Polygone ; facultatif comme fillColor (le moteur le publie). */
   readonly polygon?: PolygonOpts;
+  /** OI68 (T4) : cadres de la page montrée, dans l'ordre des diapos ; facultatif (le moteur le publie). */
+  readonly frames?: readonly SlideFrame[];
+  /** OI68 (T7, D13, D12, D7) : un cadre seul est choisi ; la sélection a des objets à mettre dans un cadre ; l'un d'eux est
+   *  dans un cadre (retirer). Facultatifs (le moteur les publie). */
+  readonly frameSelected?: boolean;
+  readonly canWrap?: boolean;
+  readonly inFrame?: boolean;
+  /** OI68 (T7, D7) : cadre dont le nom s'écrit (îlot du nom) ; `at` = coin haut gauche en pixels d'écran ; null sinon. */
+  readonly frameNaming?: { readonly id: string; readonly label: string; readonly at: { readonly x: number; readonly y: number } } | null;
   /** OH48 (#6) : réglages de séance des cinq outils de maths ; facultatif comme fillColor (le moteur les publie). */
   readonly maths?: MathsOpts;
   /** OH49 (#4) : sorte de solide que pose l'outil Solides ; facultative comme fillColor (le moteur la publie). */
@@ -195,6 +205,8 @@ export interface ToolFactories {
   trace?(ctx: ToolContext, style: () => ItemStyle): TraceTool;
   /** OH47 (DA-2) : outil Polygone ; absent : outil inerte. */
   polygon?(ctx: ToolContext, style: () => ItemStyle, opts: () => PolygonOpts): PolygonTool;
+  /** OI68 (T4) : outil Cadre ; absent : outil inerte. */
+  frame?(ctx: ToolContext): FrameTool;
   /** OH48 (DA-1) : outil Maths, une instance pour les cinq ids ; `kind` : la sorte de l'outil courant ; absent : inerte. */
   maths?(ctx: ToolContext, kind: () => MathsToolId, opts: () => MathsOpts): MathsTool;
   /** OH49 (#4) : outil Solides (pose au toucher, Entrée au centre de la vue) ; absent : outil inerte. */
@@ -208,6 +220,8 @@ export interface EngineDeps {
   readonly renderer: Renderer;
   readonly frames: FrameLoopDeps;
   readonly tools: ToolFactories;
+  /** OI68 (T4, D29) : document gabarit des cadres (`frameTemplateFor`) ; absent : aucun cadre ne se pose. */
+  readonly frameTemplate?: () => CoreDocument;
   readonly penStyle?: StrokeStyle;
   /** OG11 (déc. 23) : style courant gardé sur l'appareil ; absent : `penStyle` fusionné au style par défaut. */
   readonly itemStyle?: ItemStyle;
@@ -340,8 +354,12 @@ export interface Engine {
   ungroup(): boolean;
   /** Supprime `ids` comme Suppr : une étape, sélection vidée, Annuler resélectionne (Couper). */
   deleteElements(ids: readonly string[]): void;
-  /** C3 (Z7) : objets de `src` en haut de la page montrée, translatés ; outil Sélection, sélection = objets insérés. */
+  /** C3 (Z7) : objets de `src` en haut de la page montrée, translatés ; outil Sélection, sélection = objets insérés.
+   *  OI68 (D31) : un lot ; un cadre arrivé qui chevauche décale tout l'arrivage à droite du dernier cadre, rangé en
+   *  dernière diapo ; sélection = les objets insérés sans les membres des cadres arrivés (D8). */
   insertFragment(src: CoreDocument, dx: number, dy: number): Change | null;
+  /** OI68 (D8) : la sélection et les membres de ses cadres, ordre de la page (copier, couper, glisser). */
+  selectionWithMembers(): readonly string[];
   /** C3 (Z12) : pages de `src` après la page montrée ; la première insérée est montrée. */
   insertPages(src: CoreDocument): Change | null;
   undo(): void;
@@ -486,6 +504,23 @@ export interface Engine {
   setLink(url: string | null): boolean;
   /** T18 : ferme l'éditeur de lien sans écrire. */
   closeLink(): void;
+  /** OI68 (T7, D13) : entoure les objets choisis (hors cadres) d'un cadre libre à marge `FRAME_GAP`, un lot, cadre choisi ;
+   *  null si rien à entourer ou si le cadre en chevaucherait un autre (avis dans `error`). */
+  wrapInFrame(): string | null;
+  /** OI68 (T7, D12) : pose les objets choisis qui sont dans un cadre à droite de ce cadre, une étape ; faux sinon. */
+  unwrapFromFrame(): boolean;
+  /** OI68 (T7, D7) : ouvre l'îlot du nom du cadre `id` (le cadre seul choisi par défaut) ; faux sans cadre. */
+  openFrameName(id?: string): boolean;
+  /** OI68 (T7) : nomme le cadre (`SetShapeLabel`, une étape) ; retours à la ligne en espaces, vide = nom automatique. */
+  renameFrame(id: string, label: string): boolean;
+  /** OI68 (T10, D24) : cadres de la page montrée, dans l'ordre des diapos. */
+  slideFrames(): readonly SlideFrame[];
+  /** OI68 (T10, D24) : ajuste la caméra pour montrer `rect` en entier, centré sous le haut libre. */
+  fitBounds(rect: Bounds): void;
+  /** OI68 (T10, D25, D36) : présentation d'un cadre : sans bord ni nom, page voilée hors de ce cadre ; `(false, null)` rend tout. */
+  presentFrame(on: boolean, id: string | null): void;
+  /** OI68 (T7) : ferme l'îlot du nom sans écrire. */
+  closeFrameName(): void;
   /** OG12 T11 (n° 21) : « Modifier les points » sur la ligne ou flèche non coudée seule sélectionnée ; l'outil reste
    *  Sélection et la sélection est gardée. Faux sinon. */
   editLinePoints(): boolean;
@@ -507,6 +542,9 @@ export interface Engine {
   setFillTolerance(t: number): void;
   /** OH47 (#9) : options du Polygone ; côtés bornés de 3 à 12 (`clampSides`). */
   setPolygon(o: PolygonOpts): void;
+  /** OI68 (T4, D19) : pose un cadre A4 au centre de la vue (à droite des cadres si le centre est pris), un lot
+   *  d'annulation, cadre choisi ; l'identifiant, ou null (pas de gabarit, cœur qui refuse). */
+  placeA4(o: A4Orientation): string | null;
   /** OH48 (#6, #11) : réglages des outils de maths, bornés par chaque sorte (`normalizeMaths`). */
   setMaths(o: MathsOpts): void;
   /** OH48 (#14) : ouvre (vrai) ou ferme toutes les cases ombrées du tableau seul choisi, une étape ; faux sans tableau choisi. */
@@ -605,6 +643,10 @@ function inertPolygon(): PolygonTool {
   return { ...inertTool(), key: () => false };
 }
 
+function inertFrame(): FrameTool {
+  return { ...inertTool(), key: () => false };
+}
+
 function inertSolids(): SolidsTool {
   return { ...inertTool(), key: () => false };
 }
@@ -689,7 +731,7 @@ export function createEngine(deps: EngineDeps): Engine {
     return fitFor(layout, w, h, pageFrame(view), layout === "infinite" ? contentRect(view.backdrop?.rect ?? null) : null, top);
   };
   const contentRect = (backdrop: Bounds | null): PageRect | null => {
-    const b = doc.bounds(doc.elementIds(pageId));
+    const b = frameAwareBounds(doc)(doc.elementIds(pageId)); // OI68 (D39) : un cadre a sa boîte, même seul
     const rects = [b, backdrop].filter((r): r is Bounds => r !== null);
     if (rects.length === 0) return null;
     return {
@@ -710,6 +752,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const cameras = new Map<string, Camera>();
   let viewW = 0;
   let viewH = 0;
+  /** OI68 (T10) : cadre montré par la présentation, ou null. */
+  let presenting: string | null = null;
   /** OG27 : dernier ajustement de chaque page (caméra et haut sous les îlots) ; une vue qui y est encore suit le haut. */
   /** Pages déjà ajustées à la vue : l'ajustement ne se fait qu'une fois par page (HL3-6, HL3b-7). */
   const fits = new Map<string, { readonly camera: Camera; readonly top: number }>();
@@ -760,6 +804,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let error: string | null = null;
   /** T18 : élément dont l'éditeur de lien est ouvert ; retombe à null dès qu'il n'est plus l'unique sélection. */
   let linkEditing: string | null = null;
+  /** OI68 (T7) : cadre dont le nom s'écrit. */
+  let frameNaming: string | null = null;
   /** OG23 (T8) : résolveur de la pipette armée ; null sinon. */
   let pickDone: ((c: string | null) => void) | null = null;
   let sceneDirty = true;
@@ -828,8 +874,21 @@ export function createEngine(deps: EngineDeps): Engine {
   }
   /** Sélection étendue aux groupes entiers, dans l'ordre de la pile. */
   const selectedBlock = (): string[] => wholeUnits(doc, pageId, selectTool.selection());
+  /** OI68 (D8) : objets insérés sans les membres des cadres arrivés (la sélection montrée reste le cadre seul). */
+  function withoutArrivedMembers(ids: readonly string[]): string[] {
+    const arrived = new Set(slideFrames(doc, pageId).filter((f) => ids.includes(f.id)).map((f) => f.id));
+    if (arrived.size === 0) return [...ids];
+    const members = frameMembers(doc, pageId, slideFrames(doc, pageId));
+    return ids.filter((id) => !arrived.has(members.get(id) ?? ""));
+  }
   function reorder(dir: "up" | "down"): boolean {
     const sel = selectTool.selection();
+    // OI68 (D6) : un cadre seul monte ou descend d'un cran parmi les cadres (l'ordre des diapos) ; au bout, rien.
+    const lone = sel.length === 1 ? doc.element(sel[0] ?? "") : null;
+    if (isFrameView(lone)) {
+      const step = frameStepTo(doc.elementIds(pageId), slideFrames(doc, pageId), lone.id, dir);
+      return step !== null && restack([lone.id], step);
+    }
     const to = sel.length === 0 ? null : stepTarget(doc, pageId, sel, dir);
     return to !== null && restack(selectedBlock(), to);
   }
@@ -994,11 +1053,26 @@ export function createEngine(deps: EngineDeps): Engine {
     const to = cellStep(cellStep(anchor, "right", l, 1, anchor[1]), "down", l, 1, anchor[1]);
     return doc.snapDelta(pageId, ids, to[0] - anchor[0], to[1] - anchor[1]);
   }
+  /** OI68 (T7, D6) : cadres seuls choisis : « premier plan » et « arrière-plan » ne changent que l'ordre des diapos, jamais
+   *  au-dessus du contenu. null : la sélection n'est pas faite que de cadres. */
+  function frameEnd(dir: "front" | "back"): boolean | null {
+    const sel = selectTool.selection();
+    const frames = slideFrames(doc, pageId);
+    const chosen = new Set(frames.filter((f) => sel.includes(f.id)).map((f) => f.id));
+    if (chosen.size === 0 || chosen.size !== sel.length) return null;
+    const stack = doc.elementIds(pageId);
+    const to = dir === "back" ? 0 : rankAfterFrames(stack.filter((id) => !chosen.has(id)), "", frames.filter((f) => !chosen.has(f.id)));
+    return restack(stack.filter((id) => chosen.has(id)), to);
+  }
   function bringToFront(): boolean {
+    const framed = frameEnd("front");
+    if (framed !== null) return framed;
     const ids = selectedBlock();
     return ids.length > 0 && restack(ids, doc.elementIds(pageId).length - ids.length);
   }
   function sendToBack(): boolean {
+    const framed = frameEnd("back");
+    if (framed !== null) return framed;
     const ids = selectedBlock();
     return ids.length > 0 && restack(ids, 0);
   }
@@ -1033,7 +1107,8 @@ export function createEngine(deps: EngineDeps): Engine {
       pageMode: pageView?.mode ?? "page",
       pageLayout: pageView === null ? "landscape" : pageLayoutOf(pageView),
       selection: [...selectTool.selection()],
-      selectionBounds: selectTool.selection().length > 0 ? doc.bounds(selectTool.selection()) : null,
+      // D39 : bornes vues par la sélection (`selectCtx.doc`) ; le cœur seul n'en donne aucune à un cadre, la barre se cachait.
+      selectionBounds: selectTool.selection().length > 0 ? frameAwareBounds(doc)(selectTool.selection()) : null,
       selectionUnits: units.units,
       selectionGrouped: units.grouped,
       selectionImage: sel.length === 1 && doc.element(sel[0] ?? "")?.kind === "image" && web === null ? (sel[0] ?? null) : null,
@@ -1046,6 +1121,9 @@ export function createEngine(deps: EngineDeps): Engine {
       fillColor,
       fillTolerance,
       polygon,
+      frames: slideFrames(doc, pageId),
+      ...frameFlags(sel),
+      frameNaming: frameNameState(),
       maths,
       solidKind,
       elastic,
@@ -1069,6 +1147,81 @@ export function createEngine(deps: EngineDeps): Engine {
       ...blocksState(sel),
       keepOriginal,
     };
+  }
+  /** OI68 (T7) : boutons « Renommer », « Mettre dans un cadre », « Retirer du cadre » (D12, D13). */
+  function frameFlags(sel: readonly string[]): { frameSelected: boolean; canWrap: boolean; inFrame: boolean } {
+    if (sel.length === 0) return { frameSelected: false, canWrap: false, inFrame: false };
+    const frames = slideFrames(doc, pageId);
+    const ids = new Set(frames.map((f) => f.id));
+    const rest = sel.filter((id) => !ids.has(id));
+    const inside = (id: string): boolean => {
+      const b = frames.length === 0 ? null : doc.bounds([id]);
+      return b !== null && frameAt(frames, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) !== null;
+    };
+    return { frameSelected: sel.length === 1 && ids.has(sel[0] ?? ""), canWrap: rest.length > 0, inFrame: rest.some(inside) };
+  }
+  /** OI68 (T7) : îlot du nom, tant que le cadre existe ; point d'écran de son coin haut gauche. */
+  function frameNameState(): EngineState["frameNaming"] {
+    if (frameNaming === null) return null;
+    const f = slideFrames(doc, pageId).find((x) => x.id === frameNaming);
+    if (f === undefined) return null;
+    const [x, y] = worldToScreen(camera, f.rect.x0, f.rect.y0);
+    return { id: f.id, label: f.label, at: { x, y } };
+  }
+  /** OI68 (T7, D13) : cadre libre autour des objets choisis hors cadres. */
+  function wrapInFrame(): string | null {
+    const template = deps.frameTemplate?.();
+    if (template === undefined) return null;
+    const frames = slideFrames(doc, pageId);
+    const isFrame = new Set(frames.map((f) => f.id));
+    const rest = selectTool.selection().filter((id) => !isFrame.has(id));
+    if (rest.length === 0) return null;
+    const box = doc.bounds(wholeUnits(doc, pageId, rest));
+    if (box === null) return null;
+    const rect = wrapRect(box);
+    if (overlaps(frames, rect)) {
+      error = FRAME_OVERLAP_MESSAGE;
+      emit();
+      return null;
+    }
+    const made = writeLot((t) => addFrame(doc, template, pageId, "free", rect, t));
+    if (made === null) return null;
+    selectTool.setSelection([made.id]);
+    requestScene();
+    emit();
+    return made.id;
+  }
+  /** OI68 (T7, D12) : les objets choisis qui sont dans un cadre passent à droite de ce cadre ; une `Transform` par cadre. */
+  function unwrapFromFrame(): boolean {
+    const frames = slideFrames(doc, pageId);
+    if (frames.length === 0) return false;
+    const ids = wholeUnits(doc, pageId, selectTool.selection()).filter((id) => !frames.some((f) => f.id === id));
+    const byFrame = new Map<string, string[]>();
+    for (const id of ids) {
+      const b = doc.bounds([id]);
+      const f = b === null ? null : frameAt(frames, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+      if (f !== null) byFrame.set(f.id, [...(byFrame.get(f.id) ?? []), id]);
+    }
+    const cmds: Command[] = [];
+    for (const [fid, members] of byFrame) {
+      const frame = frames.find((f) => f.id === fid);
+      const box = doc.bounds(members);
+      if (frame === undefined || box === null) continue;
+      const [dx, dy] = unwrapDelta(box, frame.rect, frames);
+      cmds.push({ type: "Transform", ids: members, matrix: [1, 0, 0, 1, dx, dy] });
+    }
+    return runAll(cmds) !== null;
+  }
+  /** OI68 (T7, D7) : ouvre l'îlot du nom. */
+  function openFrameName(id?: string): boolean {
+    const sel = selectTool.selection();
+    const target = id ?? (sel.length === 1 ? sel[0] : undefined);
+    if (target === undefined || !slideFrames(doc, pageId).some((f) => f.id === target)) return false;
+    if (sel.length !== 1 || sel[0] !== target) selectTool.setSelection([target]);
+    frameNaming = target;
+    requestScene();
+    emit();
+    return true;
   }
   /** OH47 (#19) : bouton « Angles » permis et pressé. */
   function angleState(sel: readonly string[]): { angleable: boolean; anglesShown: boolean } {
@@ -1184,6 +1337,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function emit(): void {
     linkEditing = linkTarget();
+    if (frameNaming !== null && frameNameState() === null) frameNaming = null;
     dropLineEditor();
     const s = state();
     for (const cb of stateListeners) cb(s);
@@ -1369,6 +1523,21 @@ export function createEngine(deps: EngineDeps): Engine {
       full: a.full || b.full,
       version: b.version,
     };
+  }
+
+  /** OI68 (T4) : un lot d'écritures (`write` compte ses étapes dans `Tally`), une étape d'annulation ; null si refusé. */
+  function writeLot<T extends { readonly change: Change }>(write: (t: Tally) => T): T | null {
+    const t: Tally = { steps: 0 };
+    let out: T | null = null;
+    const change = commit(() => {
+      try {
+        out = write(t);
+        return out.change;
+      } finally {
+        lotWidth = Math.max(1, t.steps);
+      }
+    }, false);
+    return change === null ? null : out;
   }
 
   /** OH49 (#10, corrigé par le plan) : `runAll([Delete, AddModel3d, Restack])` ne convient pas, l'id que vise `Restack`
@@ -1628,6 +1797,12 @@ export function createEngine(deps: EngineDeps): Engine {
     reflect,
     rotateAbout,
     keepOriginal: () => keepOriginal,
+    // OI68 (T4) : cadre libre ou A4, un lot ; le gabarit manquant ne pose rien.
+    addFrame: (shape, rect) => {
+      const template = deps.frameTemplate?.();
+      return template === undefined ? null : (writeLot((t) => addFrame(doc, template, pageId, shape, rect, t))?.id ?? null);
+    },
+    placeA4: (o) => engine.placeA4(o),
     ctrl: () => ctrlHeld,
     bindingEnabled: () => item.arrowBinding,
     pointerType: () => lastPointer,
@@ -1640,7 +1815,7 @@ export function createEngine(deps: EngineDeps): Engine {
     // OG71 (D5) : une transaction (une étape), sans setTool ni sélection, à la différence d'`engine.insertFragment`.
     insert: (src) => commit(() => doc.insertFragment(src, pageId, 0, 0), false),
     // OG90 : un texte ; OG33 : le texte d'une forme.
-    editText: (id) => void (enterTextEdit(id) || editShapeText(id)),
+    editText: (id) => void (enterTextEdit(id) || editShapeText(id) || openFrameName(id)),
     notice: (m) => {
       error = m;
       emit();
@@ -1660,10 +1835,13 @@ export function createEngine(deps: EngineDeps): Engine {
   /** OH12 : le module d'effacement va au laser, et au stylo seulement si la session le demande (`ephemeralInk`). */
   const fadingCtx: ToolContext = { ...ctx, fading };
   const penCtx: ToolContext = deps.ephemeralInk === true ? fadingCtx : ctx;
-  const selectTool: SelectionTool = deps.tools.select?.(ctx) ?? inertSelection();
+  // OI68 (D16, D39) : la Sélection voit les cadres (boîte, choix par le nom ou le bord, rectangle) ; le cœur, non.
+  const selectCtx: ToolContext = { ...ctx, doc: frameAwareDoc(doc, () => ({ zoom: camera.zoom, touch: lastPointer === "touch" })) };
+  const selectTool: SelectionTool = deps.tools.select?.(selectCtx) ?? inertSelection();
   const traceTool: TraceTool = deps.tools.trace?.(ctx, () => traceStyleOf(item, elastic)) ?? inertTrace();
   const fillTool: FillTool = deps.tools.fill?.(ctx, () => fillColor, () => fillTolerance) ?? inertFill();
   const pointTool: PointTool = deps.tools.point?.(ctx, () => item) ?? inertPoint();
+  const frameTool: FrameTool = deps.tools.frame?.(ctx) ?? inertFrame();
   const polygonTool: PolygonTool = deps.tools.polygon?.(ctx, () => item, () => polygon) ?? inertPolygon();
   const solidsTool: SolidsTool = deps.tools.solids?.(ctx) ?? inertSolids();
   /** OH48 (DA-1) : une instance pour les cinq outils de maths ; la sorte suit l'outil courant. */
@@ -1701,6 +1879,7 @@ export function createEngine(deps: EngineDeps): Engine {
     trace: traceTool,
     point: pointTool,
     polygon: polygonTool,
+    frame: frameTool,
     solids: solidsTool,
     ...(Object.fromEntries(MATHS_TOOL_IDS.map((id) => [id, mathsTool])) as Record<MathsToolId, MathsTool>),
   };
@@ -1737,7 +1916,13 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Calque peint à partir des parts des outils (`liveTools`) ; OG41 : aussi lu par `selectionKeepOut`. */
   function paintedOverlay(parts: readonly LivePart[]): EditOverlay {
-    const merged = mergeOverlays(parts.map((p) => p.overlay));
+    const sel = tool === "select" ? selectTool.selection() : [];
+    const shown = presenting === null ? undefined : slideFrames(doc, pageId).find((f) => f.id === presenting);
+    const merged = mergeOverlays([
+      ...parts.map((p) => p.overlay),
+      ...(sel.length > 0 ? [{ ...EMPTY_OVERLAY, picked: [...sel] }] : []),
+      ...(shown === undefined ? [] : [{ ...EMPTY_OVERLAY, framesHidden: true, frameMask: shown.rect }]),
+    ]);
     // C5 (I28) : pendant le rognage, le cadre de la sélection cède la place au cadre de rognage.
     return imageEdit?.mode() === "crop" ? { ...merged, frame: null, handles: false } : merged;
   }
@@ -2220,8 +2405,19 @@ export function createEngine(deps: EngineDeps): Engine {
         const b = link || copy ? doc.bounds([id]) : null;
         if (b !== null) badges.push({ bounds: b, link, copy });
       }
+      // Essai navigateur : la bande du nom d'un cadre choisi est une cible (double toucher, glisser, D16) ; la barre de
+      // l'élément, posée au-dessus des zones gardées, ne la couvre plus.
+      const names: ScreenRect[] = [];
+      for (const id of sel) {
+        const v = doc.element(id);
+        if (hidden.has(id) || !isFrameView(v)) continue;
+        const r = frameRectOf(v);
+        const [x0, y0] = worldToScreen(camera, r.x0, r.y0);
+        const [x1] = worldToScreen(camera, r.x1, r.y0);
+        names.push({ x: Math.min(x0, x1), y: y0 - FRAME_NAME_PX, w: Math.abs(x1 - x0), h: FRAME_NAME_PX });
+      }
       // Le calque que l'écran peint (éditeur de points à la place de l'outil Sélection, cadre masqué au rognage).
-      return overlayKeepOut(paintedOverlay(parts), camera, lastPointer !== "mouse", badges);
+      return [...overlayKeepOut(paintedOverlay(parts), camera, lastPointer !== "mouse", badges), ...names];
     },
     group,
     ungroup,
@@ -2240,7 +2436,8 @@ export function createEngine(deps: EngineDeps): Engine {
     duplicate(ids, dx, dy, strip) {
       if (ids.length === 0) return false;
       // Ni commande du cœur ni presse-papiers : l'extrait réinséré au décalage (une étape, copies sélectionnées).
-      const fragment = doc.extract(pageId, ids);
+      // OI68 (D8, D31) : un cadre copié emporte ses membres.
+      const fragment = doc.extract(pageId, carriedIds(doc, pageId, ids));
       try {
         if (strip) {
           const copies = fragment.elementIds(fragment.pageIds()[0] ?? "");
@@ -2309,6 +2506,7 @@ export function createEngine(deps: EngineDeps): Engine {
       return run({ type: "SetStyle", ids, patch: { opacity: hidden ? 0 : 100 } }) !== null;
     },
     restack,
+    selectionWithMembers: () => carriedIds(doc, pageId, selectTool.selection()),
     arrange,
     nudge,
     bringToFront,
@@ -2332,10 +2530,18 @@ export function createEngine(deps: EngineDeps): Engine {
     insertFragment(src, dx, dy) {
       // Un texte ouvert est validé avant l'insertion : son étape précède celle de l'insertion (Annuler retire l'insertion).
       if (tool !== "select") leaveAll("tool");
-      const change = commit(() => doc.insertFragment(src, pageId, dx, dy), false);
-      if (change === null || change.ids.length === 0) return change;
+      // OI68 (D31) : insertion et réglage des cadres arrivés (décalage, rang) en un lot, une étape d'annulation.
+      const lot = writeLot((t) => {
+        const before = doc.version();
+        const inserted = doc.insertFragment(src, pageId, dx, dy);
+        if (doc.version() !== before) t.steps += 1;
+        const settled = settleInserted(doc, pageId, inserted.ids, t);
+        return { change: settled === null ? inserted : mergeChanges(inserted, settled), ids: inserted.ids };
+      });
+      const change = lot?.change ?? null;
+      if (lot === null || change === null || lot.ids.length === 0) return change;
       engine.setTool("select");
-      selectTool.setSelection(change.ids);
+      selectTool.setSelection(withoutArrivedMembers(lot.ids));
       requestScene();
       emit();
       return change;
@@ -2389,6 +2595,8 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         if (polygonTool.key(e)) return true;
       }
+      // OI68 (T4) : Entrée et Maj+Entrée du Cadre (A4 portrait, paysage), avant l'espace de déplacement.
+      if (tool === "frame" && frameTool.key(e)) return true;
       // OH49 (#4) : Entrée de l'outil Solides (pose au centre de la vue), avant l'espace de déplacement.
       if (tool === "solids" && solidsTool.key(e)) return true;
       // OH48 (#11, DA-1) : − et + de la sorte, puis les touches de l'outil Maths, avant l'espace de déplacement.
@@ -2530,7 +2738,7 @@ export function createEngine(deps: EngineDeps): Engine {
       // clavier du double-clic).
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
-        if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!))) return true;
+        if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!) || openFrameName(sel[0]!))) return true;
         // OH48 (#15, DA-4) : Entrée sur un tableau seul choisi : outil Tableau, première case ombrée active, saisie fermée.
         if (sel.length === 1 && doc.element(sel[0]!)?.kind === "table") {
           const id = sel[0]!;
@@ -2712,6 +2920,15 @@ export function createEngine(deps: EngineDeps): Engine {
       requestScene();
       return true;
     },
+    slideFrames: () => slideFrames(doc, pageId),
+    fitBounds(rect) {
+      if (viewW > 0 && viewH > 0) setCamera(fitFrame(viewW, viewH, rect, fitTop()));
+      requestScene();
+    },
+    presentFrame(on, id) {
+      presenting = on ? id : null;
+      requestScene();
+    },
     fitPage() {
       if (viewW > 0 && viewH > 0) {
         setCamera(fit(viewW, viewH));
@@ -2807,6 +3024,18 @@ export function createEngine(deps: EngineDeps): Engine {
       fillColor = c;
       emit();
     },
+    placeA4(o) {
+      // Essai navigateur : le A4 tient dans la vue (`a4FitSize`) ; vue encore inconnue : taille réelle sur la page.
+      const [w, h] = viewW > 0 && viewH > 0 ? a4FitSize(o, viewW / camera.zoom, viewH / camera.zoom) : a4Size(doc.page(pageId), o);
+      const c = ctx.viewCenter?.() ?? [0, 0];
+      const rect = placeRect(w, h, c, slideFrames(doc, pageId));
+      const id = ctx.addFrame?.(o, rect) ?? null;
+      if (id === null) return null;
+      selectTool.setSelection([id]);
+      requestScene();
+      emit();
+      return id;
+    },
     setPolygon(o) {
       polygon = { sides: clampSides(o.sides), triangle: o.triangle };
       emit();
@@ -2897,6 +3126,23 @@ export function createEngine(deps: EngineDeps): Engine {
     closeLink() {
       if (linkEditing === null) return;
       linkEditing = null;
+      emit();
+    },
+    wrapInFrame,
+    unwrapFromFrame,
+    openFrameName,
+    renameFrame(id, label) {
+      const f = slideFrames(doc, pageId).find((x) => x.id === id);
+      if (f === undefined) return false;
+      const clean = label.replace(/\r\n|\r|\n/g, " ");
+      if (clean !== (f.name ?? "") && run({ type: "SetShapeLabel", id, label: clean }) === null) return false;
+      frameNaming = null;
+      emit();
+      return true;
+    },
+    closeFrameName() {
+      if (frameNaming === null) return;
+      frameNaming = null;
       emit();
     },
     editLinePoints() {

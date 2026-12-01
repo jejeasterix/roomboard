@@ -3,7 +3,8 @@ import type { FullscreenPort } from "../platform/fullscreen";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
 import { createPresenter, presentKey, swipeDir, type PresentEngine } from "./present";
 
-function fakeEngine(tool = "pen", inkFade: ItemStyle["inkFade"] = "off") {
+type Ids = readonly (readonly string[])[];
+function fakeEngine(tool = "pen", inkFade: ItemStyle["inkFade"] = "off", framesByPage: Ids = [[], [], []]) {
   let t = tool;
   let style: ItemStyle = { ...DEFAULT_ITEM_STYLE, inkFade };
   let page = 0;
@@ -13,6 +14,9 @@ function fakeEngine(tool = "pen", inkFade: ItemStyle["inkFade"] = "off") {
     nextPage: vi.fn(() => (page < 2 ? (page++, true) : false)),
     prevPage: vi.fn(() => (page > 0 ? (page--, true) : false)),
     fitPage: vi.fn(),
+    slideFrames: vi.fn(() => (framesByPage[page] ?? []).map((id, k) => ({ id, rect: { x0: k * 200, y0: 0, x1: k * 200 + 100, y1: 100 }, name: null, label: `Diapo ${k + 1}`, a4: null }))),
+    fitBounds: vi.fn(),
+    presentFrame: vi.fn(),
     itemStyle: () => style,
     adoptItemStyle: vi.fn((s: ItemStyle) => { style = s; }),
     setItemStyle: vi.fn((p: Partial<ItemStyle>) => { style = { ...style, ...p }; }),
@@ -155,5 +159,87 @@ describe("présentation (OH12, DA-6)", () => {
     const at = (k: string) => key(k, { target } as unknown as Partial<KeyboardEvent>) as unknown as Parameters<typeof presentKey>[0];
     for (const k of [" ", "Enter", "Escape", "ArrowRight"]) expect(presentKey(at(k), true, false), k).toBeNull();
     expect(presentKey(at("PageDown"), true, false)).toBe("next");
+  });
+});
+
+describe("OI68 présentation des cadres", () => {
+  const frames: Ids = [["a", "b"], ["c"], []];
+  const start = (from?: string, byPage: Ids = frames) => {
+    const f = fakeEngine("pen", "off", byPage);
+    const p = createPresenter({ screen: fakeScreen().screen, engine: () => f.eng, f5: false });
+    p.enter(from);
+    return { ...f, p };
+  };
+  const rect = (k: number) => ({ x0: k * 200, y0: 0, x1: k * 200 + 100, y1: 100 });
+  it("OI68 enter() sur une page à cadres : fitBounds(Diapo 1), puis de nouveau après le plein écran ; shown() === id", async () => {
+    const { eng, p } = start();
+    expect(p.shown()).toBe("a");
+    expect(eng.fitBounds).toHaveBeenLastCalledWith(rect(0));
+    expect(eng.presentFrame).toHaveBeenLastCalledWith(true, "a");
+    expect(eng.fitPage).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(eng.fitBounds).toHaveBeenCalledTimes(2);
+  });
+  it("OI68 enter(id de Diapo 2) : démarre sur Diapo 2", () => {
+    const { eng, p } = start("b");
+    expect(p.shown()).toBe("b");
+    expect(eng.fitBounds).toHaveBeenLastCalledWith(rect(1));
+  });
+  it("OI68 enter(id inconnu) : démarre sur le premier cadre", () => {
+    expect(start("zzz").p.shown()).toBe("a");
+  });
+  it("OI68 → : Diapo 2 ; ← : Diapo 1 ; après la dernière : nextPage puis premier cadre de la page, sinon fitPage", () => {
+    const { eng, p, page } = start();
+    p.key(key("ArrowRight"));
+    expect(p.shown()).toBe("b");
+    expect(eng.nextPage).not.toHaveBeenCalled();
+    p.key(key("ArrowLeft"));
+    expect(p.shown()).toBe("a");
+    p.swipe("next");
+    p.swipe("next");
+    expect(page()).toBe(1);
+    expect(p.shown()).toBe("c");
+    p.key(key(" "));
+    expect(page()).toBe(2);
+    expect(p.shown()).toBeNull();
+    expect(eng.fitPage).toHaveBeenCalled();
+    expect(eng.presentFrame).toHaveBeenLastCalledWith(false, null);
+  });
+  it("OI68 ← depuis la première : prevPage puis son dernier cadre", () => {
+    const { p, page } = start();
+    p.swipe("next");
+    p.swipe("next");
+    expect(p.shown()).toBe("c");
+    p.swipe("prev");
+    expect(page()).toBe(0);
+    expect(p.shown()).toBe("b");
+  });
+  it("OI68 dernier cadre de la dernière page : → ne bouge pas ; première page, premier cadre : ← non plus", () => {
+    const { p, page } = start("a", [["a"], [], ["z"]]);
+    p.swipe("prev");
+    expect(p.shown()).toBe("a");
+    p.swipe("next");
+    p.swipe("next");
+    expect(page()).toBe(2);
+    expect(p.shown()).toBe("z");
+    p.swipe("next");
+    expect(page()).toBe(2);
+    expect(p.shown()).toBe("z");
+  });
+  it("OI68 exit : outil et encre rendus, fitPage, presentFrame(false, null)", () => {
+    const { eng, p } = start();
+    p.exit();
+    expect(eng.setTool).toHaveBeenLastCalledWith("pen");
+    expect(eng.fitPage).toHaveBeenCalled();
+    expect(eng.presentFrame).toHaveBeenLastCalledWith(false, null);
+    expect(p.shown()).toBeNull();
+  });
+  it("OI68 page sans cadre : comportement d'avant (fitPage)", () => {
+    const { eng, p } = start(undefined, [[], [], []]);
+    expect(p.shown()).toBeNull();
+    expect(eng.fitPage).toHaveBeenCalled();
+    expect(eng.fitBounds).not.toHaveBeenCalled();
+    expect(eng.presentFrame).not.toHaveBeenCalled();
   });
 });

@@ -25,7 +25,13 @@ function deepFreeze<T>(value: T): T {
  * profils écrits sans elle (0.1.0 et 0.1.1).
  */
 // OI61 : case 1, « Remettre les barres à leur place » au menu ☰ (groupe vue) ; OI77 : case 2, « Reconnaître le texte » au menu ☰ (groupe export).
-export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([Object.freeze(["class-tools"]), Object.freeze(["bars-reset"]), Object.freeze(["recognize-text"])]);
+// OI68 : case 3, « Exporter en PDF (pages entières) » au menu ☰ et à la barre des pages complète (groupe export).
+export const CATALOG_ADDITIONS: readonly (readonly string[])[] = Object.freeze([
+  Object.freeze(["class-tools"]),
+  Object.freeze(["bars-reset"]),
+  Object.freeze(["recognize-text"]),
+  Object.freeze(["export-pdf-pages"]),
+]);
 export const PROFILE_CATALOG = CATALOG_ADDITIONS.length;
 
 const tool = (id: string, label: string) => ({ id, kind: "tool", tool: id, label });
@@ -50,6 +56,7 @@ const pagesBar = (full: boolean) => ({
           ? [
               action("page-insert-file", "Insérer des pages…"),
               action("export-pdf", "Exporter en PDF…"),
+              action("export-pdf-pages", "Exporter en PDF (pages entières)"),
               action("export-iwb", "Enregistrer une copie au format .iwb…"),
               action("export-ubz", "Enregistrer une copie au format .ubz…"),
             ]
@@ -72,6 +79,7 @@ const menuBar = () => ({
         sep("sep-5"),
         action("page-insert-file", "Insérer des pages…"),
         action("export-pdf", "Exporter en PDF…"),
+        action("export-pdf-pages", "Exporter en PDF (pages entières)"),
         action("export-iwb", "Enregistrer une copie au format .iwb…"),
         action("export-ubz", "Enregistrer une copie au format .ubz…"),
         { ...action("edit-original", "Modifier dans l'application d'origine"), requires: ["officeConverter"] },

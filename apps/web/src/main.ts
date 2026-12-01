@@ -26,6 +26,7 @@ import { createWorkspace, type TabSession } from "./app/workspace";
 import { APP_VERSION, messageOf } from "./platform/controller";
 import { createIdbLibraryFiles, createMemoryLibraryFiles, createTauriLibraryFiles } from "./platform/library-files";
 import type { CoreDocument, CoreFactory } from "./core/api";
+import { frameTemplateFor } from "./engine/frame-template";
 import { Canvas2DRenderer, exportPainterOptions } from "./engine/render/canvas2d";
 import { decodeImage, kindOfMime } from "./platform/image-import";
 import { loadPdfjs, loadPdfLib, PDFJS_BASE } from "./platform/pdf-load";
@@ -236,6 +237,8 @@ async function start(): Promise<void> {
   const shared: SessionShared = {
     onWebEdit: (id) => editBlock(id),
     container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
+    // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
+    frameTemplate: () => frameTemplateFor(core),
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).

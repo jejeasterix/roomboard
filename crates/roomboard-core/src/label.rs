@@ -5,6 +5,7 @@ use yrs::{Any, In, Map, MapRef, Out, ReadTxn};
 
 use crate::commands::{read_shape, Change, CommandError};
 use crate::document::Document;
+use crate::element::{out_string, FRAME_KIND};
 use crate::shape::ShapeKind;
 
 /// Plafond du texte d'une forme, en caractères.
@@ -22,6 +23,11 @@ pub(crate) fn read_label<T: ReadTxn>(txn: &T, e: &MapRef, kind: ShapeKind) -> Op
     if !boxed(kind) {
         return None;
     }
+    label_of(txn, e)
+}
+
+/// Chaîne non vide de la clé `label` ; absente, vide ou d'un autre type : `None`.
+pub(crate) fn label_of<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<String> {
     match e.get(txn, "label") {
         Some(Out::Any(Any::String(s))) if !s.is_empty() => Some(s.to_string()),
         _ => None,
@@ -44,11 +50,16 @@ impl Document {
             let found = self
                 .find_element(&txn, id)
                 .ok_or_else(|| CommandError::UnknownElement(id.to_string()))?;
-            let s = read_shape(&txn, &found.element).ok_or(CommandError::BadShape)?;
-            if !boxed(s.kind) {
-                return Err(CommandError::BadShape);
-            }
-            let current = read_label(&txn, &found.element, s.kind).unwrap_or_default();
+            let current =
+                if out_string(found.element.get(&txn, "kind")).as_deref() == Some(FRAME_KIND) {
+                    label_of(&txn, &found.element).unwrap_or_default()
+                } else {
+                    let s = read_shape(&txn, &found.element).ok_or(CommandError::BadShape)?;
+                    if !boxed(s.kind) {
+                        return Err(CommandError::BadShape);
+                    }
+                    read_label(&txn, &found.element, s.kind).unwrap_or_default()
+                };
             (found.element, found.page_id, current == label)
         };
         if same {

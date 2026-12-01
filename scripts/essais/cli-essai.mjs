@@ -1027,6 +1027,31 @@ try {
     const sans = cli(["run", "--new", "--out", g, "--ops", "-"], lignesOps(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: grad } }, { type: "SetStyle", ids: ["$1"], patch: { fill: "#00ff00" } }));
     verifie("OH68 : fill seul retire le dégradé", sans.code === 0 && forme(etat(g))?.gradient === undefined && forme(etat(g))?.fill === "#00ff00", sans.brut);
   }
+  // OI68 (D20-D23) : cadres posés par l'opération frame, state, export .pdf une page A4 par cadre, --pages-entieres.
+  {
+    const lignesOps = (...o) => `${o.map((x) => JSON.stringify(x)).join("\n")}\n`;
+    const f = join(dir, "cadres.roomboard");
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(
+      { op: "frame", a4: "landscape", at: [960, 540] },
+      { type: "SetShapeLabel", id: "$1", label: "Intro" },
+      { op: "frame", a4: "portrait", at: [960, 540] },
+    ));
+    const chevauche = cli(["run", f, "--ops", "-"], lignesOps({ op: "frame", rect: [0, 0, 10, 10] }));
+    const cadres = etat(f).pages[0].elements.filter((e) => e.kind === "unknown" && e.unknown?.sourceKind === "frame");
+    const tailles = async (p) => (await pdfLib.PDFDocument.load(readFileSync(p))).getPages().map((pg) => { const t = pg.getSize(); return [Math.round(t.width * 100) / 100, Math.round(t.height * 100) / 100]; });
+    const par = join(dir, "cadres.pdf");
+    const ex = cli(["export", f, par]);
+    const ent = join(dir, "cadres-entier.pdf");
+    const ee = cli(["export", f, ent, "--pages-entieres"]);
+    const refus = cli(["export", f, join(dir, "cadres.rbitem"), "--pages-entieres"]);
+    verifie(
+      "OI68 : cadres posés, state, export 2 pages A4, --pages-entieres 1 page",
+      neuf.code === 0 && chevauche.code === 1 && chevauche.brut.includes("Deux cadres ne peuvent pas se chevaucher.") && cadres.length === 2 && cadres[0].unknown.label === "Intro"
+        && ex.code === 0 && JSON.stringify(await tailles(par)) === JSON.stringify([[841.89, 595.28], [595.28, 841.89]])
+        && ee.code === 0 && (await tailles(ent)).length === 1 && refus.code === 2,
+      `${neuf.brut} ${ex.brut} ${ee.brut} ${refus.code}`,
+    );
+  }
   {
     // OI69 (D15) : pages web et blocs de code en images (iTXt `roomboard-web`) : `state.web`, jamais le code, export PDF.
     const itxt = (png, texte) => {

@@ -9,6 +9,7 @@
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
 import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
+import { carriedIds } from "../engine/frames";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { NOTHING_TO_SEND_MESSAGE, type AnnotationControl, type CapturedImage, type SendRequest, type SendResult, type SendTarget } from "../platform/annotation-port";
 import type { ContainerCodec } from "../platform/container";
@@ -252,7 +253,7 @@ export interface Workspace {
    *  C16 (O16) : `original`, fichier Office converti, gardé comme second asset. */
   openPdf(file: { readonly name: string; readonly blob: Blob; readonly original?: Blob }): Promise<boolean>;
   /** C12 (PF19 à PF21) : « Exporter en PDF… » de l'onglet actif ; faux sans port, refusé, onglet fermé ou boîte annulée. */
-  exportPdf(): Promise<boolean>;
+  exportPdf(opts?: { readonly wholePages?: boolean }): Promise<boolean>;
   /** OI77 (D8) : page `index` d'un PDF de l'onglet rendue en entier (`scale` pixels par point, `w` × `h` pixels) ; null : PDF absent ou illisible. */
   pdfPageBitmap(tab: TabSession, asset: string, index: number, scale: number, w: number, h: number): Promise<TileBitmap | null>;
   /** C13 (D5, Q1) : tableau `.iwb` (ZIP ou XML) ou `.ubz` dans un nouvel onglet ; faux si refusé (avis déjà dit). */
@@ -737,7 +738,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         file?.destroy();
       }
     },
-    async exportPdf() {
+    async exportPdf(opts) {
       const { pdfFiles, loadPdfLib, overlay } = deps;
       if (pdfFiles === undefined || loadPdfLib === undefined || overlay === undefined) return false;
       if (exporting) {
@@ -761,6 +762,8 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
           alive: () => !released.has(tab),
           rasterPage: (blob, index) => (deps.rasterPage === undefined ? Promise.resolve(null) : deps.rasterPage(blob, index)),
           rasterClose: () => deps.rasterClose?.(),
+          // OI68 (D22) : « Exporter en PDF (pages entières) » ; absent : une page par cadre.
+          ...(opts?.wholePages === true ? { wholePages: true } : {}),
         });
         if (r === null) return false; // onglet fermé pendant l'export : rien à dire
         for (const n of r.notices) await say(n);
@@ -1033,7 +1036,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     hasSelection: () => ws.active().board.engine.state().selection.length > 0,
     copySelection(cut) {
       const tab = ws.active();
-      const ids = [...tab.board.engine.state().selection];
+      // OI68 (D8) : couper un cadre retire aussi ses membres (ce que `encodeSelection` emporte).
+      const { page, selection } = tab.board.engine.state();
+      const ids = carriedIds(tab.board.doc, page, selection);
       const bytes = fragments.encodeSelection(tab).then((b) => {
         if (b === null) throw new Error("sélection vide");
         return b;

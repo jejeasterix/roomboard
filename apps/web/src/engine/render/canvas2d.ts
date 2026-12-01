@@ -13,12 +13,13 @@ import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invert
 import { decodeGradient, gradientFrame } from "../../core/gradient";
 import { worldToScreen, type Camera } from "../camera";
 import { PAGE_BACKGROUND, PAGE_HEIGHT, PAGE_WIDTH, SURROUND_COLOR, pageFrame, visibleGridRect, visiblePageRect, type PageRect } from "../page";
-import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, textFont, type Measure, type RichLine } from "../text-layout";
+import { faceOf, layoutRich, lineShift, measureWith, richBoxHeight, shownSize, spacingOf, SUB_DROP, SUPER_RISE, TEXT_FONT_FAMILY, textFont, type Measure, type RichLine } from "../text-layout";
 import type { FaceKey } from "../../core/fonts";
 import { LABEL_SIZE, labelMatrix, labelPlacement } from "../../core/shape-label";
 import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
 import { HANDLE_PX, handlesOf } from "../tools/handles";
+import { FRAME_KIND, frameAt, isFrameView, slideFramesOfViews, type SlideFrame } from "../frames";
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
@@ -179,6 +180,16 @@ function paintHandles(ctx: CanvasRenderingContext2D, frame: Bounds, px: number):
 /** Cadre d'une image pas encore décodée et d'un élément inconnu (U3, R16). */
 export const PLACEHOLDER_FILL = "#e5e7eb";
 export const PLACEHOLDER_STROKE = "#9ca3af";
+/** OI68 (D14, D15, G13) : habillage d'un cadre, jetons de `docs/design/charte.md` ; peint en px d'écran, jamais à l'export. */
+export const FRAME_EDGE = "#888888"; // --rf-gray-500
+export const FRAME_PICKED = "#6044EB"; // --rf-violet-600
+export const FRAME_MASK = "#F5F5F8"; // --rf-gray-50 : page voilée hors du cadre présenté (D25)
+export const FRAME_NAME_COLOR = "#6B7280"; // --rf-text-muted-aa
+export const FRAME_CLASH = "#E74C3C"; // --rf-danger
+/** Pile des autres textes du canevas (`textFont`) : Inter n'est pas chargée, seule elle retombait sur une police à empattements. */
+export const FRAME_NAME_FONT = `500 14px ${TEXT_FONT_FAMILY}`;
+/** Écart entre le nom et le bord haut du cadre, en px d'écran. */
+const FRAME_NAME_GAP = 6;
 export const UNKNOWN_LABEL = "élément non pris en charge";
 /** Voile hors du cadre de rognage (C5, I28). */
 export const CROP_VEIL = "rgba(15, 23, 42, 0.5)";
@@ -587,6 +598,8 @@ export class Canvas2DRenderer implements Renderer {
   private cssWidth = 0;
   private dpr = 1;
   private readonly transparent: boolean;
+  /** OI68 (DA2) : centres des boîtes des éléments, relus du document seulement quand sa version change. */
+  private centres: { version: number; byId: Map<string, readonly [number, number] | null> } | null = null;
   private readonly fonts: FontGate | null;
 
   constructor(
@@ -676,8 +689,9 @@ export class Canvas2DRenderer implements Renderer {
     this.paintAxesOf(ctx, page, false, camera, this.sx, axesRect);
     const linked: string[] = [];
     const copyable: string[] = [];
+    const frames = slideFramesOfViews(views.map(([, el]) => el));
     for (const [id, el] of views) {
-      if (!isCellSet(el)) this.paintElement(ctx, this.withImagePreview(el), null);
+      if (!isCellSet(el)) this.paintClipped(ctx, this.withImagePreview(el), frames);
       if (el.look?.link !== undefined) linked.push(id);
       if (el.look?.dragCopy === true) copyable.push(id);
     }
@@ -689,6 +703,8 @@ export class Canvas2DRenderer implements Renderer {
     this.paintCopyBadges(ctx, [...new Set([...copyable, ...(overlay.copyBadges ?? [])])], camera);
     this.paintMoveHandle(ctx, overlay, camera);
     this.paintRotateHandle(ctx, overlay, camera);
+    this.paintFrameChrome(ctx, frames, overlay, camera);
+    this.paintFrameMask(ctx, overlay, camera);
     this.images?.endScene?.();
   }
 
@@ -834,10 +850,120 @@ export class Canvas2DRenderer implements Renderer {
     for (const el of views) if (isCellSet(el)) this.paintElement(ctx, el, null);
     if (grid && !grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, false, camera, 1, rect);
-    for (const el of views) if (!isCellSet(el)) this.paintElement(ctx, el, null);
+    const frames = slideFramesOfViews(views);
+    for (const el of views) if (!isCellSet(el)) this.paintClipped(ctx, el, frames);
     if (grid && grid.above) paintGrid(ctx, grid, camera, 1, 1, 1);
     this.paintAxesOf(ctx, page, true, camera, 1, rect);
     ctx.restore();
+  }
+
+  /** OI68 (D14, DA2) : centre de la boîte d'un élément, gardé par version du document ; null sans `bounds` ou sans boîte. */
+  private centreOf(id: string): readonly [number, number] | null {
+    const bounds = this.source.bounds;
+    if (bounds === undefined) return null;
+    const version = this.source.version?.() ?? null;
+    if (version === null) {
+      const b = bounds.call(this.source, [id]);
+      return b === null ? null : [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    }
+    if (this.centres === null || this.centres.version !== version) this.centres = { version, byId: new Map() };
+    const hit = this.centres.byId.get(id);
+    if (hit !== undefined) return hit;
+    const b = bounds.call(this.source, [id]);
+    const c: readonly [number, number] | null = b === null ? null : [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    this.centres.byId.set(id, c);
+    return c;
+  }
+
+  /** OI68 (D14) : un élément dont le centre est dans un cadre est peint coupé au rectangle du cadre ; un cadre ne se
+   *  peint pas lui-même (habillage en dernière passe) ; sans cadre dans la page, rendu inchangé (G12). */
+  private paintClipped(ctx: CanvasRenderingContext2D, el: ElementView, frames: readonly SlideFrame[]): void {
+    if (frames.length === 0) return this.paintElement(ctx, el, null);
+    if (isFrameView(el)) return;
+    const c = this.centreOf(el.id);
+    const f = c === null ? null : frameAt(frames, c[0], c[1]);
+    if (f === null) return this.paintElement(ctx, el, null);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(f.rect.x0, f.rect.y0, f.rect.x1 - f.rect.x0, f.rect.y1 - f.rect.y0);
+    ctx.clip();
+    this.paintElement(ctx, el, null);
+    ctx.restore();
+  }
+
+  /** Trait de `lw` px d'écran net : centre posé sur la grille des pixels de l'appareil (impair : demi-pixel). */
+  private snapPx(v: number, lw: number): number {
+    const odd = Math.round(lw * this.dpr) % 2 === 1 ? 0.5 : 0;
+    return (Math.round(v * this.dpr - odd) + odd) / this.dpr;
+  }
+
+  /** OI68 (D14, D15, D36) : bord (1 px d'écran, 2 px choisi ou en refus) et nom de chaque cadre, en dernière passe, en px
+   *  d'écran, donc indépendants du zoom ; jamais à l'export ni pendant la présentation (`framesHidden`). */
+  private paintFrameChrome(ctx: CanvasRenderingContext2D, frames: readonly SlideFrame[], o: EditOverlay, camera: Camera): void {
+    if (this.forExport || o.framesHidden === true) return;
+    if (frames.length === 0 && (o.clash ?? null) === null) return;
+    const picked = new Set(o.picked ?? []);
+    const edge = (r: Bounds, color: string, lw: number): void => {
+      const [x0, y0] = worldToScreen(camera, r.x0, r.y0);
+      const [x1, y1] = worldToScreen(camera, r.x1, r.y1);
+      const a = this.snapPx(x0, lw);
+      const b = this.snapPx(y0, lw);
+      ctx.beginPath();
+      ctx.rect(a, b, this.snapPx(x1, lw) - a, this.snapPx(y1, lw) - b);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.setLineDash([]);
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
+    for (const f of frames) {
+      const isPicked = picked.has(f.id);
+      edge(f.rect, isPicked ? FRAME_PICKED : FRAME_EDGE, isPicked ? 2 : 1);
+      const [x, y] = worldToScreen(camera, f.rect.x0, f.rect.y0);
+      const width = (f.rect.x1 - f.rect.x0) * camera.zoom;
+      ctx.font = FRAME_NAME_FONT;
+      ctx.fillStyle = FRAME_NAME_COLOR;
+      ctx.textBaseline = "bottom";
+      const label = this.fitName(ctx, f.label, width);
+      if (label !== "") ctx.fillText(label, x, y - FRAME_NAME_GAP);
+    }
+    const clash = o.clash ?? null;
+    if (clash !== null) edge(clash, FRAME_CLASH, 2);
+    ctx.restore();
+  }
+
+  /** OI68 (T10, D25) : en présentation, voile `FRAME_MASK` sur tout ce qui est hors du cadre montré, en dernière passe
+   *  (quatre bandes autour du cadre, au pixel d'écran) ; jamais à l'export. */
+  private paintFrameMask(ctx: CanvasRenderingContext2D, o: EditOverlay, camera: Camera): void {
+    const m = o.frameMask ?? null;
+    if (this.forExport || o.framesHidden !== true || m === null) return;
+    const [x0, y0] = worldToScreen(camera, m.x0, m.y0);
+    const [x1, y1] = worldToScreen(camera, m.x1, m.y1);
+    const a = Math.round(x0 * this.dpr) / this.dpr;
+    const b = Math.round(y0 * this.dpr) / this.dpr;
+    const c = Math.round(x1 * this.dpr) / this.dpr;
+    const d = Math.round(y1 * this.dpr) / this.dpr;
+    const W = this.cssWidth;
+    const H = this.cssHeight;
+    ctx.save();
+    ctx.setTransform(this.sx, 0, 0, this.sy, 0, 0);
+    ctx.fillStyle = FRAME_MASK;
+    ctx.fillRect(0, 0, W, Math.max(0, b));
+    ctx.fillRect(0, d, W, Math.max(0, H - d));
+    ctx.fillRect(0, b, Math.max(0, a), Math.max(0, d - b));
+    ctx.fillRect(c, b, Math.max(0, W - c), Math.max(0, d - b));
+    ctx.restore();
+  }
+
+  /** Nom coupé par « … » pour tenir dans `width` px ; vide si rien ne tient. */
+  private fitName(ctx: CanvasRenderingContext2D, name: string, width: number): string {
+    if (ctx.measureText(name).width <= width) return name;
+    for (let n = name.length - 1; n > 0; n--) {
+      const t = `${name.slice(0, n).trimEnd()}…`;
+      if (ctx.measureText(t).width <= width) return t;
+    }
+    return "";
   }
 
   /** Un élément dans son repère ; `pre` : matrice provisoire posée avant la sienne (fantôme, D38). */
@@ -876,7 +1002,8 @@ export class Canvas2DRenderer implements Renderer {
       const lines = this.cellLinesOf(ctx, el.id, el.table, boxes);
       paintCellTexts(ctx, el.table, boxes, lines);
     } else if (el.kind === "unknown") {
-      paintPlaceholder(ctx, el.unknown.w, el.unknown.h, UNKNOWN_LABEL);
+      // OI68 (D15) : un cadre n'a pas de corps ; son bord et son nom se peignent en dernière passe.
+      if (el.unknown.sourceKind !== FRAME_KIND) paintPlaceholder(ctx, el.unknown.w, el.unknown.h, UNKNOWN_LABEL);
     }
     ctx.restore();
     // OG33 (choix 8) : texte de la forme, centré dans sa boîte ; C5 : hors du repère de la forme, posé sans son échelle

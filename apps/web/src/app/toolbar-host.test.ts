@@ -7,7 +7,7 @@ function setup(_over: Record<string, never> = {}, profile: Profile = BUILTIN_PRO
   const engine = {
     setTool: vi.fn(), setPenStyle: vi.fn(), setFillColor: vi.fn(), setFillTolerance: vi.fn(), undo: vi.fn(), redo: vi.fn(),
     addPage: vi.fn(() => true), nextOrAdd: vi.fn(() => true), duplicatePage: vi.fn(() => true), removePage: vi.fn(() => true), nextPage: vi.fn(() => true), prevPage: vi.fn(() => true),
-    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn(() => ({})),
+    fitPage: vi.fn(), bringToFront: vi.fn(() => true), sendToBack: vi.fn(() => true), deleteElements: vi.fn(), tableAction: vi.fn(), tableFill: vi.fn(), textFormat: vi.fn(), state: vi.fn(() => ({})), wrapInFrame: vi.fn(() => "f"), unwrapFromFrame: vi.fn(() => true), openFrameName: vi.fn(() => true),
   };
   const t = { engine: () => engine, runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), toggleSidebar: vi.fn(), insertPages: vi.fn(), resetBars: vi.fn(), exportPdf: vi.fn(), selection: vi.fn(), pageElementIds: vi.fn(() => ["a", "b"]), confirm: vi.fn(async () => true) } as unknown as HostTargets;
   const host = createLocalToolbarHost(t, () => profile);
@@ -101,6 +101,17 @@ describe("ToolbarHost local", () => {
     expect(engine.bringToFront).toHaveBeenCalledTimes(1);
     expect(engine.sendToBack).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTION_TABLE, "layer-front")).toBe(false);
+  });
+  it("OI68 frame-wrap, frame-unwrap, frame-rename → moteur ; hors catalogue", () => {
+    const { host, engine } = setup();
+    host.runAction("frame-wrap");
+    host.runAction("frame-unwrap");
+    host.runAction("frame-rename");
+    expect(engine.wrapInFrame).toHaveBeenCalledTimes(1);
+    expect(engine.unwrapFromFrame).toHaveBeenCalledTimes(1);
+    expect(engine.openFrameName).toHaveBeenCalledTimes(1);
+    // Hors catalogue des barres (comme layer-front) : les libellés vivent dans la barre de l'élément.
+    for (const id of ["frame-wrap", "frame-unwrap", "frame-rename"]) expect(Object.hasOwn(ACTION_TABLE, id), id).toBe(false);
   });
   it("file-save → runFile(save)", () => {
     const { host, t } = setup();
@@ -374,6 +385,14 @@ describe("barre : Exporter en PDF (C12, PF19)", () => {
     expect(vi.mocked((t as unknown as { exportPdf: () => void }).exportPdf)).toHaveBeenCalledTimes(1);
     expect(Object.hasOwn(ACTIONS, "export-pdf")).toBe(true);
   });
+  it("OI68 export-pdf-pages → exportPdf(true) ; export-pdf → exportPdf() sans argument (par cadre)", () => {
+    const { t, host } = setup();
+    const exportPdf = vi.mocked((t as unknown as { exportPdf: (whole?: boolean) => void }).exportPdf);
+    host.runAction("export-pdf-pages");
+    host.runAction("export-pdf");
+    expect(exportPdf.mock.calls).toEqual([[true], []]);
+    expect(Object.hasOwn(ACTIONS, "export-pdf-pages")).toBe(true);
+  });
   it("sans exportPdf (hôte partiel) : rien, aucune erreur (PC9)", () => {
     const t = { engine: () => ({}), runFile: vi.fn(), importFiles: vi.fn(), toggle: vi.fn(), insertPages: vi.fn(), selection: vi.fn() } as unknown as HostTargets;
     expect(() => createLocalToolbarHost(t, () => BUILTIN_PROFILES[0]!).runAction("export-pdf")).not.toThrow();
@@ -428,5 +447,29 @@ describe("OH15 : les Dés", () => {
     const chance = vi.fn();
     ACTIONS["name-draw"]!({ chance } as unknown as HostTargets);
     expect(chance.mock.calls).toEqual([["draw"]]);
+  });
+});
+
+describe("OI68 Présenter les cadres (T10)", () => {
+  const targets = (selection: string[]) => {
+    const present = vi.fn();
+    const t = { engine: () => ({ state: () => ({ selection, frames: [{ id: "f1" }, { id: "f2" }] }) }), present } as unknown as HostTargets;
+    return { t, present };
+  };
+  it("OI68 frame-present : démarre sur le cadre choisi seul", () => {
+    const { t, present } = targets(["f2"]);
+    ACTIONS["frame-present"]!(t);
+    expect(present.mock.calls).toEqual([["f2"]]);
+  });
+  it("OI68 present (F5, Ctrl+Maj+Entrée) : cadre choisi, sinon le premier (aucun id)", () => {
+    const a = targets(["f1"]);
+    ACTIONS["present"]!(a.t);
+    expect(a.present.mock.calls).toEqual([["f1"]]);
+    const b = targets(["x"]);
+    ACTIONS["present"]!(b.t);
+    expect(b.present.mock.calls).toEqual([[undefined]]);
+    const c = targets(["f1", "f2"]);
+    ACTIONS["frame-present"]!(c.t);
+    expect(c.present.mock.calls).toEqual([[undefined]]);
   });
 });

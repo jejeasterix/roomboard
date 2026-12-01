@@ -67,8 +67,9 @@ export async function exportBoardFile(session: Session, to: string): Promise<{ f
 /**
  * D41 : document entier de l'onglet actif en PDF (`writePdfFile`, D36). D39 : PDF d'origine refusé par pdf-lib
  * (`rasterMissing`, la page le rendrait en image) ou superposition en échec : code 1, rien d'écrit ; `cut` : avis.
+ * OI68 (D20-D21) : une page par cadre d'une page à cadres ; `wholePages` (`--pages-entieres`) : la page entière ; avis hors cadres dans `notices`.
  */
-export async function exportPdfFile(session: Session, to: string): Promise<{ file: string; kind: "pdf"; pages: number; annotated: boolean }> {
+export async function exportPdfFile(session: Session, to: string, wholePages = false): Promise<{ file: string; kind: "pdf"; pages: number; annotated: boolean }> {
   checkExportTarget(to);
   const tab = session.active();
   const blocked = exportBlocked(tab.doc, tab.assets);
@@ -82,6 +83,7 @@ export async function exportPdfFile(session: Session, to: string): Promise<{ fil
       loadPdfLib: () => deps.loadPdfLib(),
       overlay: (copy) => nodeOverlay(copy, tab.assets, deps.pdfWriter),
       alive: () => true,
+      ...(wholePages ? { wholePages: true } : {}),
     });
   } catch (e) {
     throw new CliError("command", exportFailedMessage(e));
@@ -94,8 +96,8 @@ export async function exportPdfFile(session: Session, to: string): Promise<{ fil
 }
 
 /** D41 : document entier de l'onglet actif, `.pdf` par `exportPdfFile`, tableau `.iwb .ubz` par `exportBoardFile`. */
-export function exportWhole(session: Session, to: string): Promise<Awaited<ReturnType<typeof exportBoardFile>> | Awaited<ReturnType<typeof exportPdfFile>>> {
-  return isPdfOut(to) ? exportPdfFile(session, to) : exportBoardFile(session, to);
+export function exportWhole(session: Session, to: string, wholePages = false): Promise<Awaited<ReturnType<typeof exportBoardFile>> | Awaited<ReturnType<typeof exportPdfFile>>> {
+  return isPdfOut(to) ? exportPdfFile(session, to, wholePages) : exportBoardFile(session, to);
 }
 
 /** cli-lot4 (D59) : fichiers Office convertis (`.xlsx`, `.xlsm` exclus : tableaux en valeurs, D58), constante importée. */

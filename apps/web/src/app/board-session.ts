@@ -62,12 +62,14 @@ import { createPenTool } from "../engine/tools/pen";
 import { createLaserTool } from "../engine/tools/laser";
 import { createCellDrop } from "../engine/tools/cell-drop";
 import { createSelectTool } from "../engine/tools/select";
+import { createFrameDrop } from "../engine/tools/frame-drop";
 import { createShapeTool } from "../engine/tools/shape";
 import { createTableTool } from "../engine/tools/table";
 import { createTraceTool } from "../engine/tools/trace";
 import { createPointTool } from "../engine/tools/point";
 import { createMathsTool } from "../engine/tools/maths";
 import { createPolygonTool } from "../engine/tools/polygon";
+import { createFrameTool } from "../engine/tools/frame";
 import { createSolidsTool } from "../engine/tools/solids";
 import { createTraceHud } from "../ui/trace-hud";
 import { createTextTool, type TextTool } from "../engine/tools/text";
@@ -107,6 +109,8 @@ export interface SessionShared {
   readonly createVideo?: PlayerPorts["createVideo"];
   /** C15 (DAX3) : rendu 3D partagé, chargé au premier « Tourner » ; absent : objets 3D dessinés par leur instantané, « echec » au clic. */
   readonly modelView?: ModelViewLoader;
+  /** OI68 (T4, D29) : gabarit des cadres du cœur de l'onglet (`frameTemplateFor`) ; absent : aucun cadre ne se pose. */
+  readonly frameTemplate?: () => CoreDocument;
   /** C11a (P14) : fenêtre `annotate` : rendu Canvas 2D transparent, jamais WebGL2 ; absent : rendu ordinaire. */
   readonly transparent?: boolean;
   /** Disposition d'une page neuve (profil actif, `behavior.pageMode`) ; absent : paysage. */
@@ -423,6 +427,7 @@ async function buildBoardSession(
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
     ...(shared.openLink === undefined ? {} : { openLink: shared.openLink }),
+    ...(shared.frameTemplate === undefined ? {} : { frameTemplate: shared.frameTemplate }),
     // OF83 : la page ajustée commence sous les îlots du haut (menu, onglets, barre, profil) et leur rangée contextuelle réservée.
     // T22, OG27 : seuls les îlots de barre réservent le haut ; ni le panneau d'options ni un popover (lien).
     fitTop: () =>
@@ -443,7 +448,7 @@ async function buildBoardSession(
     tools: {
       pen: createPenTool,
       eraser: createEraserTool,
-      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud, cellMenu),
+      select: (ctx) => createSelectTool(ctx, cellDrop(ctx), traceHud, cellMenu, createFrameDrop(ctx)),
       shape: createShapeTool,
       text: (ctx, style) => {
         textTool = createTextTool(ctx, editor, style, measure);
@@ -459,6 +464,7 @@ async function buildBoardSession(
       trace: (ctx, style) => (traceTool = createTraceTool(ctx, style, traceHud)),
       point: (ctx, style) => createPointTool(ctx, style, measure),
       polygon: (ctx, style, opts) => createPolygonTool(ctx, style, opts),
+      frame: (ctx) => createFrameTool(ctx),
       solids: createSolidsTool,
       // OH48 (DA-1) : une instance pour les cinq outils de maths, mesure des textes de la page.
       maths: (ctx, kind, opts) => createMathsTool(ctx, kind, opts, measure),
@@ -1029,6 +1035,8 @@ async function buildBoardSession(
     stage.dataset["pot"] = tags.pot;
     stage.dataset["zones"] = tags.zones;
     stage.dataset["zoneMs"] = tags.zoneMs;
+    stage.dataset["frames"] = tags.frames;
+    stage.dataset["frameRects"] = tags.frameRects;
     stage.dataset["zoneCells"] = tags.zoneCells;
     // OG12 T11 : `data-line-edit`, `data-bind`, `data-line-points` (essais S1, S2, S4).
     stage.dataset["lineEdit"] = tags.lineEdit;

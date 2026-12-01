@@ -257,6 +257,8 @@ if [ "$E2E" = 1 ]; then
   echo "OH46 écrire les maths : OK"
   node scripts/essais/geometrie-navigateur.mjs
   echo "OH47 géométrie : OK"
+  node scripts/essais/oi68-cadres-navigateur.mjs
+  echo "OI68 cadres : OK"
   node scripts/essais/nombres-navigateur.mjs
   echo "OH48 nombres : OK"
   node scripts/essais/solides-navigateur.mjs

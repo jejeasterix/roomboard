@@ -37,8 +37,8 @@ describe("stageTags (repris des tests de l'ancienne barre DOM)", () => {
       selection: ["a", "b"],
       selectionBounds: { x0: 98.04, y0: -2.26, x1: 202, y1: 202.36 },
     };
-    expect(stageTags(s)).toEqual({ page: "2/3", selection: "2", bounds: "98,-2.3,202,202.4", tool: "select", pageMode: "landscape", table: "", tableLinked: "", tableHeader: "", tableAlign: "", tableBorder: "", tableColumn: "", tableMerges: "0", tableShades: "0", tableOpens: "0", units: "0", grouped: "0", pixels: "", image: "", pot: "", zones: "", zoneMs: "", zoneCells: "", lineEdit: "", bind: "", linePoints: "0" });
-    expect(stageTags({ ...base, pageIndex: 0, pageCount: 1 })).toEqual({ page: "1/1", selection: "0", bounds: "", tool: "pen", pageMode: "landscape", table: "", tableLinked: "", tableHeader: "", tableAlign: "", tableBorder: "", tableColumn: "", tableMerges: "0", tableShades: "0", tableOpens: "0", units: "0", grouped: "0", pixels: "", image: "", pot: "", zones: "", zoneMs: "", zoneCells: "", lineEdit: "", bind: "", linePoints: "0" });
+    expect(stageTags(s)).toEqual({ page: "2/3", selection: "2", bounds: "98,-2.3,202,202.4", tool: "select", pageMode: "landscape", table: "", tableLinked: "", tableHeader: "", tableAlign: "", tableBorder: "", tableColumn: "", tableMerges: "0", tableShades: "0", tableOpens: "0", units: "0", grouped: "0", pixels: "", image: "", pot: "", zones: "", zoneMs: "", zoneCells: "", lineEdit: "", bind: "", linePoints: "0", frames: "", frameRects: "" });
+    expect(stageTags({ ...base, pageIndex: 0, pageCount: 1 })).toEqual({ page: "1/1", selection: "0", bounds: "", tool: "pen", pageMode: "landscape", table: "", tableLinked: "", tableHeader: "", tableAlign: "", tableBorder: "", tableColumn: "", tableMerges: "0", tableShades: "0", tableOpens: "0", units: "0", grouped: "0", pixels: "", image: "", pot: "", zones: "", zoneMs: "", zoneCells: "", lineEdit: "", bind: "", linePoints: "0", frames: "", frameRects: "" });
     expect(pagesLabel(s)).toBe("2 / 3");
   });
 
@@ -102,8 +102,16 @@ describe("data-page-mode", () => {
 
 describe("stageTags (OG12 T11)", () => {
   it("lineEdit, bind, linePoints : id en édition, id surligné, nombre de points choisis ; vides par défaut", () => {
-    expect(stageTags(base)).toMatchObject({ lineEdit: "", bind: "", linePoints: "0" });
-    expect(stageTags({ ...base, lineEditing: null, bindHint: null, linePointsSelected: 0 })).toMatchObject({ lineEdit: "", bind: "", linePoints: "0" });
+    expect(stageTags(base)).toMatchObject({ lineEdit: "", bind: "", linePoints: "0", frames: "", frameRects: "" });
+    expect(stageTags({ ...base, lineEditing: null, bindHint: null, linePointsSelected: 0 })).toMatchObject({ lineEdit: "", bind: "", linePoints: "0", frames: "", frameRects: "" });
     expect(stageTags({ ...base, lineEditing: "l1", bindHint: "r2", linePointsSelected: 2 })).toMatchObject({ lineEdit: "l1", bind: "r2", linePoints: "2" });
+  });
+  it("OI68 frames et frameRects : noms joints par |, boîtes au dixième joints par ;", () => {
+    const f = (id: string, label: string, x0: number, y0: number, x1: number, y1: number) => ({ id, label, name: null, a4: null, rect: { x0, y0, x1, y1 } });
+    expect(stageTags(base).frames).toBe("");
+    expect(stageTags(base).frameRects).toBe("");
+    const t = stageTags({ ...base, frames: [f("a", "Diapo 1", 0, 0, 100.04, 50), f("b", "Fractions", 132, -2.26, 300, 50)] });
+    expect(t.frames).toBe("Diapo 1|Fractions");
+    expect(t.frameRects).toBe("0,0,100,50;132,-2.3,300,50");
   });
 });

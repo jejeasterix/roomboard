@@ -353,9 +353,11 @@ export function toElementView(v: unknown): ElementView | null {
     case "unknown": {
       const u = v["unknown"];
       if (!isRecord(u)) throw new Error(ELEMENT);
-      const { sourceKind, w, h } = u;
+      const { sourceKind, w, h, label } = u;
       if (typeof sourceKind !== "string" || !finitePositive(w) || !finitePositive(h)) throw new Error(ELEMENT);
-      return { ...base, kind, unknown: { sourceKind, w, h } };
+      // OI68 (D27) : nom d'un inconnu (un cadre) ; absent ou vide, aucune clé ; ni absent ni chaîne : refus.
+      if (label !== undefined && typeof label !== "string") throw new Error(ELEMENT);
+      return { ...base, kind, unknown: { sourceKind, w, h, ...(label !== undefined && label !== "" ? { label } : {}) } };
     }
     default: {
       // Une dérive de `kind` ne lève pas : elle devient un cadre inconnu (le cœur rend déjà `kind: "unknown"` pour un
@@ -365,7 +367,8 @@ export function toElementView(v: unknown): ElementView | null {
       const w = u["w"];
       const h = u["h"];
       const box = finitePositive(w) && finitePositive(h) ? { w, h } : { w: UNKNOWN_BOX, h: UNKNOWN_BOX };
-      return { ...base, kind: "unknown", unknown: { sourceKind: typeof kind === "string" ? kind : "", ...box } };
+      const label = u["label"];
+      return { ...base, kind: "unknown", unknown: { sourceKind: typeof kind === "string" ? kind : "", ...box, ...(typeof label === "string" && label !== "" ? { label } : {}) } };
     }
   }
 }

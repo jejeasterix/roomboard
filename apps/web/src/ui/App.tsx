@@ -672,7 +672,7 @@ export function App(props: AppProps): JSX.Element {
       importFiles: (files, at) => void (ann !== undefined && annotating() ? ann.control.dropOnZone(files, at ?? null) : ws.importFiles(files, at)),
       insertPages: () => void ws.insertPages(),
       resetBars: () => resetBars(),
-      exportPdf: () => void ws.exportPdf(),
+      exportPdf: (whole) => void (whole === true ? ws.exportPdf({ wholePages: true }) : ws.exportPdf()),
       recognizeText: () => recognizeText(),
       pageElementIds: () => ws.active().board.doc.elementIds(ws.active().board.engine.state().page),
       confirm: (m) => props.shell.confirm(m),
@@ -682,8 +682,8 @@ export function App(props: AppProps): JSX.Element {
       toggle: (p) => leaveEditor(() => setPanel((cur) => (cur === p ? null : p))),
       toggleGrid,
       toggleSidebar,
-      present: () => {
-        if (!annotating()) leaveEditor(() => presenter.enter());
+      present: (from) => {
+        if (!annotating()) leaveEditor(() => presenter.enter(from));
       },
       ephemeralPen: () => {
         const e = ws.active().board.engine;
