@@ -553,7 +553,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     // (site qui refuse, carte choisie, image de secours) restent l'image du tableau, que le corps ne doit pas recouvrir.
     const kind = r.warn !== null ? "warn" : !isCode(r) && r.frame === null && !hidden && a.cause === "recue" ? "carte" : "";
     const c = r.content;
-    const key = kind === "" ? "" : kind === "warn" ? `warn|${r.warn!.steps.ask}` : `carte|${a.cause}|${c.type === "page" ? c.url + "|" + c.title : ""}`;
+    const key = kind === "" ? "" : kind === "warn" ? `warn|${r.warn!.steps.ask}|${c.type === "page" ? c.url : ""}` : `carte|${a.cause}|${c.type === "page" ? c.url + "|" + c.title : ""}`;
     r.body.hidden = kind === "";
     r.body.dataset["kind"] = kind;
     r.body.style.pointerEvents = kind === "warn" ? "auto" : "none";
@@ -572,7 +572,14 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       yes.addEventListener("click", () => r.warn?.grant());
       no.addEventListener("click", () => askTrust(r, false));
       buttons.append(yes, no);
-      r.body.append(el("p", "rb-web-body-warn", w.steps.warn), buttons);
+      const text = el("p", "rb-web-body-warn", w.steps.warn);
+      text.setAttribute("role", "alert");
+      r.body.append(text);
+      // Le titre vient de l'auteur du fichier : l'adresse courte dit d'où la page sera chargée.
+      if (c.type === "page") r.body.append(el("p", "rb-web-body-address", shortAddress(c.url)));
+      r.body.append(buttons);
+      // Le bouton touché (« ask », dans la bande) vient de disparaître : au clavier, le focus irait au document.
+      no.focus({ preventScroll: true });
     } else if (kind === "carte" && c.type === "page") {
       const text = el("div", "rb-web-body-text");
       text.append(el("h3", "rb-web-body-title", pageTitle(c)), el("p", "rb-web-body-sentence", CAUSE[a.cause!] ?? ""), el("p", "rb-web-body-address", shortAddress(c.url)));
@@ -582,7 +589,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     }
   }
 
-  /** Boîte à l'écran : coin haut-gauche de la boîte (caméra ∘ matrice) ; la bande reste droite, à la taille des doigts. */
+  /** Boîte à l'écran : coin haut-gauche de la boîte (caméra ∘ matrice) ; la bande reste droite, à la taille des doigts.
+   *  Lit `r.body.hidden` : dans `render`, appelée après `fillBody`, jamais avant. */
   function place(r: Rec): void {
     const cam = deps.camera();
     const [, , , , e, f] = r.box.matrix;
@@ -602,7 +610,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     r.body.style.minWidth = r.body.style.width = `${bw}px`;
     r.body.style.minHeight = r.body.style.height = `${bh}px`;
     r.body.style.transform = `translate(${x}px, ${y}px)`;
-    r.band.style.transform = y < BAND_ROOM ? `translate(${x}px, ${y + hs}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
+    // Sous le haut d'écran, la bande passe sous la boîte, ou sous le corps s'il est montré (il descend jusqu'à `y + bh`) :
+    // posée au bas de la boîte, elle couvrirait « Oui » et un double toucher accorderait la confiance sans lecture.
+    const under = r.body.hidden ? hs : bh;
+    r.band.style.transform = y < BAND_ROOM ? `translate(${x}px, ${y + under}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
   }
 
   function publish(): void {
@@ -731,10 +742,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         // DA-8 : au repos, le cadre est sous les canvas (z-index négatif dans la scène) et l'encre le recouvre ; actif, il est au-dessus.
         r.frame.style.zIndex = r.active ? "" : "-1";
       }
-      place(r);
       const a = actionsOf(r, plan, overflow.has(r.id));
       r.warn = a.warn ?? null;
       fillBody(r, a);
+      place(r);
       r.body.classList.toggle("rb-web-body-selected", sel.has(r.id));
       if (a.sig !== r.signature) {
         r.signature = a.sig;
