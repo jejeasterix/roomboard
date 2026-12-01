@@ -154,6 +154,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/og92-classeurs-navigateur.mjs
   node scripts/essais/personnalisation-3-tableau-navigateur.mjs
   node scripts/essais/personnalisation-3-suite-navigateur.mjs
+  node scripts/essais/oj1-tableau-navigateur.mjs
   node scripts/essais/c9-grille-navigateur.mjs
   node scripts/essais/grille-createur-navigateur.mjs
   node scripts/essais/grille-ecole-navigateur.mjs
