@@ -110,7 +110,7 @@ describe("calque des cadres de page web", () => {
     const r = rig([{ id: "p1", content: page("https://example.org/x"), trusted: false }]);
     expect(iframes(r)).toHaveLength(0);
     expect(r.stage.querySelector("[src]")).toBeNull();
-    expect(r.stage.innerHTML).not.toContain("example.org");
+    // L'adresse est lue dans la carte (corps du cadre, OI69 rendu) : ce qui compte, c'est qu'aucune requête ne parte (`src`).
     expect(oracle(r)[0]!.state).toBe("carte");
   });
 
@@ -764,7 +764,7 @@ describe("corps du cadre : carte, avertissement, bande (OI69, correctifs du rend
   });
   it("page vivante : pas de corps", () => {
     const r = rig([{ id: "p1", content: page("https://example.org/x") }]);
-    expect(body(r, "p1")).toBeNull();
+    expect(body(r, "p1")!.hidden).toBe(true);
   });
   it("bande : chaque action montre un libellé, jamais une icône seule ; « Arrêter » a son mot ; cibles ≥ 48 px", () => {
     const r = rig([{ id: "c1", content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] } }, { id: "p1", content: page("https://example.org/x") }]);

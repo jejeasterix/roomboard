@@ -30,10 +30,19 @@ export function shortAddress(url: string): string {
   return chars.length <= ADDRESS_MAX ? bare : `${chars.slice(0, ADDRESS_MAX - 1).join("")}…`;
 }
 
+/** Nom du site : l'hôte de l'adresse sans « www. » ; l'adresse brute si elle ne se lit pas. */
+export function siteName(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || url;
+  } catch {
+    return url;
+  }
+}
+
 /** Libellé, titre et adresse raccourcie de la carte ; pur. `w` et `h` ne changent que le dessin. */
 export function cardLayout(c: WebContent, _w: number, _h: number): CardLayout {
   const colors = { fill: CARD_FILL, stroke: CARD_STROKE, heading: CARD_HEADING, text: CARD_TEXT };
-  if (c.type === "page") return { label: PAGE_LABEL, title: c.title === "" ? PAGE_LABEL : c.title, address: shortAddress(c.url), ...colors };
+  if (c.type === "page") return { label: PAGE_LABEL, title: c.title === "" ? siteName(c.url) : c.title, address: shortAddress(c.url), ...colors };
   return { label: CODE_LABEL, title: blockTitle(c), address: "", ...colors };
 }
 

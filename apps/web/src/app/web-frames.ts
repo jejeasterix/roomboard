@@ -6,7 +6,9 @@ import type { Matrix } from "../core/api";
 import type { Camera } from "../engine/camera";
 import { iconElement } from "../ui/icons";
 import { createBlocBridge, type BlocBridge, type FinResult } from "../web/bloc-bridge";
+import { qrMatrix } from "../engine/qr";
 import { httpsUrl } from "../web/web-address";
+import { shortAddress, siteName } from "../web/web-card";
 import { blockTitle, settingValues, type CodeBlock, type WebContent, type WebPage } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
 import { rewriteUrl, siteVerdict } from "../web/web-sites";
@@ -55,6 +57,9 @@ export const LONG_PRESS_MS = 500;
 /** Hauteur de la bande au-dessus de la boîte (`--rb-btn-m`, 48 px) : sous ce haut d'écran, la bande passe sous la boîte. */
 const BAND_ROOM = 48;
 const BTN = "var(--rb-btn-m)";
+/** Taille minimale du corps à l'écran : un petit cadre garde un avertissement lisible et des boutons atteignables. */
+const BODY_MIN_W = 300;
+const BODY_MIN_H = 220;
 // vocabulaire : attributs du cadre de la décision 15, jamais montrés
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-presentation";
 // vocabulaire : attribut du cadre, jamais montré
@@ -83,6 +88,10 @@ interface Rec {
   actions: HTMLElement;
   note: HTMLElement;
   title: HTMLButtonElement;
+  /** Corps du cadre : la carte d'une page non affichée, ou l'avertissement du geste de confiance (sur la carte, pas dans la bande). */
+  body: HTMLElement;
+  bodyKey: string;
+  warn: { steps: TrustSteps; grant(): void } | null;
   signature: string;
   frame: HTMLIFrameElement | null;
   loaded: boolean;
@@ -126,7 +135,8 @@ export const TRUST_STEPS = {
 } as const;
 export type TrustSteps = (typeof TRUST_STEPS)[keyof typeof TRUST_STEPS];
 export const WARN_ACTIVATE = TRUST_STEPS.bloc.warn;
-type Item = { label: string; icon?: string; run(): void; text?: boolean };
+type Item = { label: string; icon: string; run(): void };
+type Acts = { sig: string; items: Item[]; warn?: { steps: TrustSteps; grant(): void }; cause?: string };
 const isCode = (r: Rec): r is Rec & { content: CodeBlock } => r.content.type === "code";
 const pageOf = (r: Rec): WebPage => r.content as WebPage;
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
@@ -311,50 +321,59 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     return !r.trusted || c.card === true || siteVerdict(c.url) === "refuse" || srcOf(c) === null;
   };
 
-  /** Confirmation en deux temps du geste de confiance (bloc et page) : « ask » montre l'avertissement, « yes » réécrit la marque. */
-  function trustItems(r: Rec, steps: TrustSteps, grant: () => void): Item[] {
-    const ask = (v: boolean): void => {
-      r.confirming = v;
-      r.signature = "";
-      render();
-    };
-    if (!r.confirming) return [{ label: steps.ask, text: true, run: () => ask(true) }];
-    return [
-      { label: steps.yes, text: true, run: () => { ask(false); grant(); } },
-      { label: steps.no, text: true, run: () => ask(false) },
-    ];
+  /** Confirmation en deux temps du geste de confiance (bloc et page) : « ask » (bande) demande l'avertissement, qui
+   *  s'affiche dans le corps du cadre avec « Oui » et « Annuler » ; « Oui » réécrit la marque. */
+  function askTrust(r: Rec, v: boolean): void {
+    r.confirming = v;
+    r.signature = "";
+    render();
+  }
+  function trustItems(r: Rec, steps: TrustSteps, icon: string, grant: () => void): Pick<Acts, "items" | "warn"> {
+    if (!r.confirming) return { items: [{ label: steps.ask, icon, run: () => askTrust(r, true) }] };
+    return { items: [], warn: { steps, grant: () => { askTrust(r, false); grant(); } } };
   }
 
-  function blocActions(r: Rec & { content: CodeBlock }, overflow: boolean): { sig: string; items: Item[] } {
+  function blocActions(r: Rec & { content: CodeBlock }, overflow: boolean): Acts {
     const c = r.content;
     const items: Item[] = [];
+    let warn: Acts["warn"];
     if (parked(r.mode)) items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
-    else if (!r.trusted) items.push(...trustItems(r, TRUST_STEPS.bloc, () => void deps.replace(r.id, c, "marquer")));
+    else if (!r.trusted) {
+      const t = trustItems(r, TRUST_STEPS.bloc, "play", () => void deps.replace(r.id, c, "marquer"));
+      items.push(...t.items);
+      warn = t.warn;
+    }
     else if (r.mode === "arrete") items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
     else if (r.frame !== null) items.push({ label: "Arrêter", icon: "square", run: () => setMode(r, "arrete") });
-    if (overflow && r.frame === null && !parked(r.mode)) items.push({ label: "Afficher", text: true, run: () => { r.forced = ++tick; render(); } });
+    if (overflow && r.frame === null && !parked(r.mode)) items.push({ label: "Afficher", icon: "eye", run: () => { r.forced = ++tick; render(); } });
     if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser le bloc", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });
-    return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : ""), items };
+    return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : "") + (r.confirming ? "?" : ""), items, ...(warn === undefined ? {} : { warn }) };
   }
 
-  function actionsOf(r: Rec, plan: Plan, overflow: boolean): { sig: string; items: Item[] } {
+  function actionsOf(r: Rec, plan: Plan, overflow: boolean): Acts {
     if (isCode(r)) return blocActions(r, overflow);
     const c = pageOf(r);
     const items: Item[] = [];
+    let warn: Acts["warn"];
     const strip = (): WebContent => {
       const { card: _card, ...rest } = c;
       return rest;
     };
     items.push({ label: "Ouvrir dans le navigateur", icon: "external-link", run: () => deps.open(c.url) });
     // Venue d'ailleurs : accorder la confiance (marque réécrite) passe par l'avertissement ; page sûre en carte : un toucher.
-    if (!r.trusted) items.push(...trustItems(r, TRUST_STEPS.page, () => void deps.replace(r.id, strip(), "marquer")));
-    else if (c.card === true) items.push({ label: "Afficher la page", text: true, run: () => void deps.replace(r.id, strip(), "garder") });
-    else if (overflow) items.push({ label: "Afficher", text: true, run: () => { r.forced = ++tick; render(); } });
+    if (!r.trusted) {
+      const t = trustItems(r, TRUST_STEPS.page, "eye", () => void deps.replace(r.id, strip(), "marquer"));
+      items.push(...t.items);
+      warn = t.warn;
+    }
+    else if (c.card === true) items.push({ label: "Afficher la page", icon: "eye", run: () => void deps.replace(r.id, strip(), "garder") });
+    else if (overflow) items.push({ label: "Afficher", icon: "eye", run: () => { r.forced = ++tick; render(); } });
     if (r.trusted && c.card !== true && siteVerdict(c.url) !== "refuse") {
       if (r.frame !== null) items.push({ label: r.active ? "Revenir au tableau" : "Utiliser la page", icon: "pointer", run: () => (r.active ? rest() : activate(r.id)) });
-      if (plan !== "carte" || r.frame !== null) items.push({ label: "Afficher la carte", text: true, run: () => void deps.replace(r.id, { ...c, card: true }, "garder") });
+      if (plan !== "carte" || r.frame !== null) items.push({ label: "Afficher la carte", icon: "id-card", run: () => void deps.replace(r.id, { ...c, card: true }, "garder") });
     }
-    return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : ""), items };
+    const cause = r.trusted ? (c.card === true ? "carte" : siteVerdict(c.url) === "refuse" ? "refuse" : overflow ? "trop" : srcOf(c) === null ? "adresse" : plan === "hors-ligne" ? "hors-ligne" : "") : "recue";
+    return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : "") + (r.confirming ? "?" : ""), items, cause, ...(warn === undefined ? {} : { warn }) };
   }
 
   function buildBand(r: Rec): void {
@@ -467,21 +486,92 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     deps.stage.focus({ preventScroll: true });
   }
 
-  function fillActions(r: Rec, list: ReturnType<typeof actionsOf>["items"]): void {
+  function fillActions(r: Rec, list: Item[]): void {
     r.actions.replaceChildren();
     for (const a of list) {
       const b = doc.createElement("button");
       b.type = "button";
       sized(b);
       b.setAttribute("aria-label", a.label);
-      if (a.text === true) b.textContent = a.label;
-      else {
-        b.title = a.label;
-        const ic = a.icon === undefined ? null : iconElement(doc, a.icon);
-        if (ic !== null) b.append(ic);
-      }
+      const ic = iconElement(doc, a.icon);
+      if (ic !== null) b.append(ic);
+      const t = doc.createElement("span");
+      t.textContent = a.label;
+      b.append(t);
       b.addEventListener("click", a.run);
       r.actions.append(b);
+    }
+  }
+
+  const CAUSE: Record<string, string> = {
+    recue: "Page reçue dans un fichier : elle reste en carte tant que vous ne demandez pas de l'afficher.",
+    refuse: "Ce site ne se laisse pas afficher dans le tableau.",
+    carte: "Cette page est montrée en carte, sans être chargée.",
+    trop: "Trop de pages sont affichées en même temps : touchez « Afficher » dans la bande.",
+    adresse: "Cette adresse ne peut pas être affichée dans le tableau.",
+    "hors-ligne": "Pas de connexion : la page s'affichera au retour du réseau.",
+  };
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function qrSvg(url: string): SVGElement | null {
+    const m = qrMatrix(url);
+    if (m === null) return null;
+    const n = m.length + 8;
+    const svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "rb-web-qr");
+    svg.setAttribute("viewBox", `0 0 ${n} ${n}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Code QR de l'adresse");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    const bg = doc.createElementNS(SVG_NS, "rect");
+    bg.setAttribute("width", String(n));
+    bg.setAttribute("height", String(n));
+    bg.setAttribute("fill", "#FFFFFF");
+    const path = doc.createElementNS(SVG_NS, "path");
+    let d = "";
+    m.forEach((row, y) => row.forEach((dark, x) => { if (dark) d += `M${x + 4} ${y + 4}h1v1h-1z`; }));
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "#000000");
+    svg.append(bg, path);
+    return svg;
+  }
+  const el = (tag: string, cls: string, text?: string): HTMLElement => {
+    const e = doc.createElement(tag);
+    e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  /** Corps du cadre : l'avertissement et ses deux boutons (sur la carte, visibles même pour un petit cadre), sinon la carte
+   *  de la page qui n'est pas affichée (titre, phrase, adresse, QR). Aucun corps pour une page vivante. */
+  function fillBody(r: Rec, a: Acts): void {
+    const kind = r.warn !== null ? "warn" : !isCode(r) && r.frame === null && !hidden && a.cause !== undefined ? "carte" : "";
+    const c = r.content;
+    const key = kind === "" ? "" : kind === "warn" ? `warn|${r.warn!.steps.ask}` : `carte|${a.cause}|${c.type === "page" ? c.url + "|" + c.title : ""}`;
+    r.body.hidden = kind === "";
+    r.body.dataset["kind"] = kind;
+    r.body.style.pointerEvents = kind === "warn" ? "auto" : "none";
+    if (key === r.bodyKey) return;
+    r.bodyKey = key;
+    r.body.replaceChildren();
+    if (kind === "warn") {
+      const w = r.warn!;
+      const buttons = el("div", "rb-web-body-buttons");
+      buttons.setAttribute("role", "group");
+      const yes = el("button", "rb-web-body-yes", w.steps.yes) as HTMLButtonElement;
+      const no = el("button", "rb-web-body-no", w.steps.no) as HTMLButtonElement;
+      yes.type = no.type = "button";
+      sized(yes);
+      sized(no);
+      yes.addEventListener("click", () => r.warn?.grant());
+      no.addEventListener("click", () => askTrust(r, false));
+      buttons.append(yes, no);
+      r.body.append(el("p", "rb-web-body-warn", w.steps.warn), buttons);
+    } else if (kind === "carte" && c.type === "page") {
+      const text = el("div", "rb-web-body-text");
+      text.append(el("h3", "rb-web-body-title", c.title === "" ? siteName(c.url) : c.title), el("p", "rb-web-body-sentence", CAUSE[a.cause!] ?? ""), el("p", "rb-web-body-address", shortAddress(c.url)));
+      r.body.append(text);
+      const q = qrSvg(c.url);
+      if (q !== null) r.body.append(q);
     }
   }
 
@@ -495,12 +585,16 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const y = cam.zoom * f + cam.ty + dy;
     const [a, b, c, d] = r.box.matrix;
     const hs = cam.zoom * r.box.h * Math.hypot(c, d);
-    void a; void b;
     if (r.frame !== null) {
       r.frame.style.width = `${r.box.w}px`;
       r.frame.style.height = `${r.box.h}px`;
       r.frame.style.transform = (dx !== 0 || dy !== 0 ? `translate(${dx}px, ${dy}px) ` : "") + cssMatrix(cam, r.box.matrix);
     }
+    const bw = Math.max(BODY_MIN_W, cam.zoom * r.box.w * Math.hypot(a, b));
+    const bh = Math.max(BODY_MIN_H, hs);
+    r.body.style.minWidth = r.body.style.width = `${bw}px`;
+    r.body.style.minHeight = r.body.style.height = `${bh}px`;
+    r.body.style.transform = `translate(${x}px, ${y}px)`;
     r.band.style.transform = y < BAND_ROOM ? `translate(${x}px, ${y + hs}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
   }
 
@@ -542,18 +636,26 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       if (r !== undefined && r.content.type !== entry.content.type) {
         unmount(r);
         r.band.remove();
+        r.body.remove();
         recs.delete(it.id);
         r = undefined;
       }
       if (r === undefined) {
         r = {
           id: it.id, assetId: it.assetId, content: entry.content, trusted: entry.trusted, box: it,
-          band: doc.createElement("div"), actions: doc.createElement("div"), note: doc.createElement("span"), title: doc.createElement("button"),
+          band: doc.createElement("div"), actions: doc.createElement("div"), note: doc.createElement("span"), title: doc.createElement("button"), body: doc.createElement("div"), bodyKey: "", warn: null,
           signature: "", frame: null, loaded: false, timedOut: false, timer: null, active: false, forced: 0, drag: null,
           score: doc.createElement("span"), bridge: null, mode: "auto", confirming: false, codeKey: "", settingsKey: "",
         };
         recs.set(it.id, r);
         buildBand(r);
+        r.body.className = "rb-web-body";
+        r.body.dataset["id"] = r.id;
+        r.body.hidden = true;
+        r.body.style.position = "absolute";
+        r.body.style.left = "0";
+        r.body.style.top = "0";
+        host.insertBefore(r.body, r.band);
       } else {
         r.assetId = it.assetId;
         r.content = entry.content;
@@ -566,6 +668,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       if (seen.has(id)) continue;
       unmount(r);
       r.band.remove();
+      r.body.remove();
       recs.delete(id);
     }
     // Plan de chaque page : carte, hors ligne, ou vivante (6 au plus : les touchées par « Afficher » d'abord, puis l'ordre de la page).
@@ -622,14 +725,17 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       }
       place(r);
       const a = actionsOf(r, plan, overflow.has(r.id));
+      r.warn = a.warn ?? null;
+      fillBody(r, a);
+      r.body.classList.toggle("rb-web-body-selected", sel.has(r.id));
       if (a.sig !== r.signature) {
         r.signature = a.sig;
         fillActions(r, a.items);
       }
       const st = stateById(r);
-      r.title.textContent = isCode(r) ? blockTitle(r.content) : pageOf(r).title === "" ? "Page web" : pageOf(r).title;
+      r.title.textContent = isCode(r) ? blockTitle(r.content) : pageOf(r).title === "" ? siteName(pageOf(r).url) : pageOf(r).title;
       r.title.setAttribute("aria-label", r.title.textContent);
-      r.note.textContent = r.confirming ? (isCode(r) ? TRUST_STEPS.bloc : TRUST_STEPS.page).warn : NOTE[st] ?? "";
+      r.note.textContent = r.confirming ? "" : NOTE[st] ?? "";
       r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";
     }
     publish();
