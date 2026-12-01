@@ -70,7 +70,7 @@ describe("web-index", () => {
   it("activite.png avec dépendance : entrée de l'activité, lue une fois", async () => {
     const blob = new Blob([new Uint8Array([1, 2])]);
     const entry = { content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: true } as WebEntry;
-    const activity = vi.fn(async () => entry);
+    const activity = vi.fn(async (_png: Uint8Array) => entry);
     const ix = createWebIndex({ blob: () => blob, secret, activity });
     const [a, b] = await Promise.all([ix.load("a", ACTIVITY_ASSET_NAME), ix.load("a", ACTIVITY_ASSET_NAME)]);
     expect(a).toBe(entry);
