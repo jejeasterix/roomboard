@@ -396,3 +396,13 @@ describe("OH49 : aide des solides", () => {
     expect(new Set(MATHS_GESTURES.map((g) => g.id)).size).toBe(MATHS_GESTURES.length);
   });
 });
+
+describe("OH49 M14 : aide du patron", () => {
+  it("OH49 M14 MATHS_GESTURES : Déplier, Replier, Patron à imprimer, chacune avec geste et touche", () => {
+    for (const l of ["Déplier, Replier", "Déplier pas à pas", "Patron à imprimer"]) {
+      const g = MATHS_GESTURES.find((x) => x.label === l);
+      expect(g !== undefined && g.touch !== "" && g.keys !== "").toBe(true);
+    }
+    expect(MATHS_GESTURES.find((x) => x.label === "Déplier, Replier")!.keys).toContain("D");
+  });
+});
