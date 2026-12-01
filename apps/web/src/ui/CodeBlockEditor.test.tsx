@@ -44,7 +44,8 @@ describe("CodeBlockEditor", () => {
   it("quatre zones avec leurs libellés", () => {
     const m = mount();
     const labels = [...m.container.querySelectorAll("label")].map((l) => l.textContent);
-    expect(labels).toEqual(["Structure — HTML", "Apparence — CSS", "Comportement — JavaScript", "Réglages"]);
+    // Changé exprès (OI69, rendu) : « HTML » n’est plus seul, il est expliqué ; libellés en mots simples.
+    expect(labels).toEqual(["Structure (HTML)", "Mise en forme (CSS)", "Programme (JavaScript)", "Réglages"]);
     expect(m.container.querySelectorAll("textarea").length).toBe(4);
   });
   it("zones spellcheck false", () => {

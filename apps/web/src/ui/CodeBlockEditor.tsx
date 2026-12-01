@@ -180,7 +180,7 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
   const zone = (id: string, label: string, value: () => string, set: (v: string) => void, rows: number, ref?: (el: HTMLTextAreaElement) => void): JSX.Element => (
     <div class="rb-code-zone">
       <label class="rb-code-label" for={id}>{label}</label>
-      <textarea id={id} class="rb-code-field" ref={ref} rows={rows} value={value()} spellcheck={false} autocapitalize="off" autocomplete="off" wrap="off" onInput={edit(set)} />
+      <textarea id={id} class="rb-code-field" ref={ref} rows={rows} value={value()} spellcheck={false} autocapitalize="off" autocomplete="off" wrap="soft" onInput={edit(set)} />
     </div>
   );
   return (
@@ -223,10 +223,10 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
       <Show when={message()}>{(m) => <p class="rb-code-message" role="alert">{m()}</p>}</Show>
       <div class="rb-code-body">
         <div class="rb-code-zones">
-          {zone("rb-code-html", "Structure — HTML", html, setHtml, 8, (el) => (area = el))}
-          {zone("rb-code-css", "Apparence — CSS", css, setCss, 6)}
-          {zone("rb-code-js", "Comportement — JavaScript", js, setJs, 8)}
-          {zone("rb-code-settings", "Réglages", settings, setSettings, 5)}
+          {zone("rb-code-html", "Structure (HTML)", html, setHtml, 6, (el) => (area = el))}
+          {zone("rb-code-css", "Mise en forme (CSS)", css, setCss, 4)}
+          {zone("rb-code-js", "Programme (JavaScript)", js, setJs, 6)}
+          {zone("rb-code-settings", "Réglages", settings, setSettings, 3)}
         </div>
         <div class="rb-code-preview" ref={host} aria-label="Aperçu" />
       </div>
