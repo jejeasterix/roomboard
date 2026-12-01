@@ -88,7 +88,7 @@ const SPECS: Spec[] = [
     title: "Cartes à retourner : les contraires",
     consigne: "Lis le mot, cherche son contraire, puis retourne la carte.",
     keywords: ["contraires", "vocabulaire", "adjectifs", "verbes", "lexique"],
-    description: "Douze mots dont il faut retrouver le contraire : adjectifs, verbes et petits mots de lieu.",
+    description: "Douze mots dont il faut retrouver le contraire : adjectifs, verbes, noms et petits mots de lieu.",
     rows: [
       carte("grand", "petit"), carte("chaud", "froid"), carte("le jour", "la nuit"), carte("haut", "bas"),
       carte("lent", "rapide"), carte("ouvrir", "fermer"), carte("monter", "descendre"), carte("plein", "vide"),
@@ -100,7 +100,7 @@ const SPECS: Spec[] = [
     title: "Cartes à retourner : les tables de 6 à 9",
     consigne: "Cherche le résultat, puis retourne la carte pour vérifier.",
     keywords: ["tables", "multiplication", "calcul mental", "produits", "mémoriser"],
-    description: "Douze produits des tables de 6, 7, 8 et 9, les plus difficiles à retenir.",
+    description: "Dix produits des tables de 6, 7, 8 et 9, les plus difficiles à retenir, dont deux posés dans l'autre sens (9 × 6 et 8 × 7).",
     rows: [
       carte("6 × 6", "36"), carte("6 × 7", "42"), carte("6 × 8", "48"), carte("6 × 9", "54"),
       carte("7 × 7", "49"), carte("7 × 8", "56"), carte("7 × 9", "63"), carte("8 × 8", "64"),
@@ -127,7 +127,7 @@ const SPECS: Spec[] = [
   {
     level: "Cycle 3", subject: "Sciences", slug: "vrai-faux-eau-etats", modele: "vrai-faux",
     title: "Vrai ou faux : l'eau dans tous ses états",
-    consigne: "Lis l'affirmation, puis dis si elle est vraie ou fausse.",
+    consigne: "Lis l'affirmation, puis dis si elle est vraie ou fausse et appuie sur « Vérifier ».",
     keywords: ["eau", "états de la matière", "glace", "vapeur", "changements d'état"],
     description: "Huit affirmations sur l'eau liquide, la glace, la vapeur d'eau et les changements d'état.",
     rows: [
@@ -150,7 +150,7 @@ const SPECS: Spec[] = [
     rows: [
       carte("breakfast", "le petit-déjeuner"), carte("a fork", "une fourchette"), carte("a bedroom", "une chambre"), carte("a key", "une clé"),
       carte("a pencil case", "une trousse"), carte("a school bag", "un cartable"), carte("homework", "les devoirs"), carte("to wake up", "se réveiller"),
-      carte("a neighbour", "un voisin"), carte("a shop", "un magasin"), carte("a ticket", "un billet"), carte("the weather", "le temps qu'il fait"),
+      carte("a neighbour", "un voisin, une voisine"), carte("a shop", "un magasin"), carte("a ticket", "un billet"), carte("the weather", "le temps qu'il fait"),
     ],
   },
   {
@@ -169,15 +169,15 @@ const SPECS: Spec[] = [
       quiz("Dans « dans la cour », quelle est la nature de « dans » ?", "une préposition", "une conjonction", "un adverbe", "un déterminant"),
       quiz("Quelle est la nature du mot « liberté » ?", "un nom commun", "un verbe", "un adjectif", "un adverbe"),
       quiz("Dans « Paris est une grande ville », quel mot est un nom propre ?", "Paris", "ville", "grande", "est"),
-      quiz("Parmi ces mots, lequel est invariable ?", "toujours", "petit", "table", "chanter"),
+      quiz("Parmi ces mots, lequel est invariable ?", "toujours", "petit", "table", "chantent"),
     ],
   },
   {
     level: "Collège", subject: "Sciences de la vie et de la Terre", slug: "vrai-faux-corps-humain", modele: "vrai-faux",
     title: "Vrai ou faux : le corps humain",
-    consigne: "Lis l'affirmation, puis dis si elle est vraie ou fausse.",
+    consigne: "Lis l'affirmation, puis dis si elle est vraie ou fausse et appuie sur « Vérifier ».",
     keywords: ["corps humain", "cœur", "digestion", "respiration", "organes", "squelette"],
-    description: "Huit affirmations sur le cœur, les poumons, la digestion, le squelette et le cerveau.",
+    description: "Huit affirmations sur le cœur, le sang, les poumons, la digestion, le foie, le squelette et le cerveau.",
     rows: [
       vf("Le cœur humain a quatre cavités.", true, "Oui : deux oreillettes et deux ventricules."),
       vf("Les poumons servent à digérer les aliments.", false, "Non : les poumons servent à respirer. La digestion se fait dans le tube digestif."),
