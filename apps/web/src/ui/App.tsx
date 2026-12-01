@@ -420,6 +420,7 @@ export function App(props: AppProps): JSX.Element {
     toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
     front: () => ws.active().board.solidFront(),
     unfold: (to) => { void unfoldTarget.track(to, ws.active().board.animateSolidUnfold(to)); },
+    requested: () => unfoldTarget.current(),
     previewUnfold: (t) => { void ws.active().board.previewSolidUnfold(t); },
     commitUnfold: (t) => { void unfoldTarget.track(t, ws.active().board.setSolidUnfold(t)); },
     stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); if (s) void unfoldTarget.step(s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },

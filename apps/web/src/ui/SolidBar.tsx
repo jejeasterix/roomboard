@@ -21,6 +21,8 @@ export interface SolidControls {
   commitUnfold(t: number): void;
   /** ← → dans le panneau : un pas de 25 %. */
   stepUnfold(d: -1 | 1): void;
+  /** Dernière valeur de dépliage demandée, pas encore écrite (`null` si aucune) : D bascule depuis elle. */
+  requested?(): number | null;
   /** Une page de plus avec le patron à taille réelle, languettes ou non. */
   netPage(tabs: boolean): void;
 }
@@ -51,7 +53,7 @@ export function SolidBar(props: {
   const tabs = (): boolean => (props.tabs ?? localTabs)();
   const setTabs = (v: boolean): void => (props.setTabs ?? setLocalTabs)(v);
   const able = (): boolean => canUnfold(props.spec.kind);
-  const opened = (): boolean => (props.spec.unfold ?? 0) >= 0.5;
+  const opened = (): boolean => (props.controls.requested?.() ?? props.spec.unfold ?? 0) >= 0.5;
   const toggleUnfold = (): void => props.controls.unfold(opened() ? 0 : 1);
   const keys = panelKeyDown({
     d: () => (able() ? toggleUnfold() : false),
