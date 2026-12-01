@@ -43,4 +43,20 @@ describe("OH49 SolidBar (#8, #10, #14)", () => {
     expect(a.container.querySelector("[data-solid-bar]")!.classList.contains("rb-solidbar")).toBe(true);
     expect(a.container.textContent).not.toMatch(/3D|Modèle/);
   });
+  it("OH49 clavier : après Entrée sur un bouton, le panneau redessiné rend le focus au même bouton", () => {
+    const a = setup("cube");
+    a.q("colored").focus();
+    fireEvent.click(a.q("colored"), { detail: 0 });
+    cleanup(); // le panneau est refait (le solide est remplacé) : focus perdu au `body`
+    expect(document.activeElement).toBe(document.body);
+    const b = setup("cube");
+    expect(document.activeElement).toBe(b.q("colored"));
+  });
+  it("OH49 au doigt : aucun focus pris au redessin", () => {
+    const a = setup("cube");
+    fireEvent.click(a.q("colored"), { detail: 1 });
+    cleanup();
+    const b = setup("cube");
+    expect(document.activeElement).not.toBe(b.q("colored"));
+  });
 });

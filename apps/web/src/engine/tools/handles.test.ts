@@ -4,6 +4,9 @@ import {
   handlePoint,
   handlesOf,
   hitHandle,
+  hitMoveHandle,
+  moveHandlePoint,
+  MOVE_REACH_TOUCH_PX,
   hitRotateHandle,
   isAxisAligned,
   isIdentity,
@@ -98,5 +101,15 @@ describe("poignée de rotation (OG33 lot 2b)", () => {
     expect(isAxisAligned([0, 1, -1, 0, 0, 0])).toBe(true);
     expect(isAxisAligned([0.866, 0.5, -0.5, 0.866, 0, 0])).toBe(false);
     expect(matrixAngle([0, 1, -1, 0, 0, 0])).toBeCloseTo(90, 9);
+  });
+});
+
+describe("poignée « Déplacer » au doigt (OH49)", () => {
+  it("la prise au doigt fait au moins 48 px de côté (24 px de chaque côté), 12 px à la souris", () => {
+    expect(MOVE_REACH_TOUCH_PX * 2).toBeGreaterThanOrEqual(48);
+    const [hx, hy] = moveHandlePoint(b, 1);
+    expect(hitMoveHandle(b, hx + 24, hy - 24, 1, "touch")).toBe(true);
+    expect(hitMoveHandle(b, hx + 25, hy, 1, "touch")).toBe(false);
+    expect(hitMoveHandle(b, hx + 13, hy, 1, "mouse")).toBe(false);
   });
 });

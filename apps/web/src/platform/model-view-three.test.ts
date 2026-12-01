@@ -9,6 +9,7 @@ import {
   dataUrlBlob,
   guardUrl,
   orbitPose,
+  SOLID_FIELD_OF_VIEW,
   type RendererLike,
 } from "./model-view-three";
 import * as viewThree from "./model-view-three";
@@ -464,6 +465,36 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     expect(lines().some((l) => l.name === "solid-contour")).toBe(false);
   });
 
+  it("OH49 vue des solides : champ de 20° (moins de perspective), le relief importé garde 35°", async () => {
+    let cam: { fov: number } | null = null;
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (_s, c) => { cam = c as unknown as { fov: number }; }, dispose: () => undefined };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    expect(SOLID_FIELD_OF_VIEW).toBe(20);
+    v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect((cam as { fov: number } | null)?.fov).toBe(20);
+    v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect((cam as { fov: number } | null)?.fov).toBe(35);
+  });
+  it("OH49 éclairage des solides : ambiance douce, lumière de face plus forte (faces planes distinguables) ; relief inchangé", async () => {
+    let scene: RenderedScene | null = null;
+    const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { scene = sc; }, dispose: () => undefined };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const lights = (): { hemi: number; key: number } => {
+      const out = { hemi: 0, key: 0 };
+      (scene as RenderedScene | null)?.traverse((o) => {
+        const l = o as { isHemisphereLight?: boolean; isDirectionalLight?: boolean; intensity: number };
+        if (l.isHemisphereLight === true) out.hemi = l.intensity;
+        if (l.isDirectionalLight === true) out.key = l.intensity;
+      });
+      return out;
+    };
+    v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
+    const s = lights();
+    expect(s.hemi).toBeLessThan(1);
+    expect(s.key).toBeGreaterThan(1.8);
+    v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(lights()).toEqual({ hemi: 1.2, key: 1.5 });
+  });
   it("OH49 relief importé (GLB ordinaire) : aucun trait ajouté (GC2)", async () => {
     const { v, lines } = capture();
     const m = await v.load(src("glb", cubeGlb()));
