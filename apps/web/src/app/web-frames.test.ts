@@ -737,6 +737,18 @@ describe("corps du cadre : carte, avertissement, bande (OI69, correctifs du rend
     }
     expect(band(r, "p1").querySelector(".rb-web-note")!.textContent).toBe("");
   });
+  it("avertissement : les touchers du corps ne vont pas au tableau, comme ceux de la bande (« Oui » au doigt ne trace rien)", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }, { id: "c1", content: code(), trusted: false }]);
+    button(r, "p1", TRUST_STEPS.page.ask).click();
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "contextmenu"];
+    const reached: string[] = [];
+    for (const type of types) r.stage.addEventListener(type, () => void reached.push(type));
+    for (const [id, steps] of [["p1", TRUST_STEPS.page], ["c1", TRUST_STEPS.bloc]] as const) {
+      for (const label of [steps.yes, steps.no]) for (const type of types) button(r, id, label).dispatchEvent(new Event(type, { bubbles: true }));
+    }
+    expect(reached).toEqual([]);
+  });
   it("avertissement du bloc : même place, dans le corps", () => {
     const r = rig([{ id: "c1", content: { v: 1, type: "code", html: "", css: "", js: "", settings: [] }, trusted: false }]);
     button(r, "c1", TRUST_STEPS.bloc.ask).click();

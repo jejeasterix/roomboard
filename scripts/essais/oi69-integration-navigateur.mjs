@@ -429,7 +429,9 @@ async function s2(browser, base) {
         await carte.focus();
         await page.keyboard.press("Enter");
       }
-      await until(async () => (await page.locator('#stage .rb-web-host iframe[src="https://refuse.test/"]').count()) === 0, 10000, `S2 ${mode} : refuse.test remplacé par sa carte`);
+      // « Afficher la carte » remplace l'image de l'élément : tant que la nouvelle n'est pas lue par l'index, le calque n'a plus
+      // d'enregistrement pour lui (ni cadre, ni ligne dans data-web). On attend qu'il y soit de nouveau, sans cadre.
+      await until(async () => (await page.locator('#stage .rb-web-host iframe[src="https://refuse.test/"]').count()) === 0 && (await webRows(page)).length === refuseRows0 + 1, 10000, `S2 ${mode} : refuse.test remplacé par sa carte (cadre retiré, ${refuseRows0 + 1} éléments publiés)`);
       const states = (await webRows(page)).map((r) => r.state);
       check(states.filter((s) => s === "carte").length === 2 && !states.includes("attente"), `S2 ${mode} : états ${states.join(",")} : deux cartes, aucun cadre vide`);
       check((await page.locator('#stage .rb-web-band [aria-label="Ouvrir dans le navigateur"]').count()) >= 2, `S2 ${mode} : « Ouvrir dans le navigateur » offert sur la carte`);
@@ -476,6 +478,15 @@ const previewFrame = async (page) => {
 };
 /** Touche ou active un bouton de la bande du bloc par son nom accessible. */
 const bandPress = (page, mode, label) => press(page, mode, `${BAND} [aria-label="${label}"]`);
+/** Touche ou active un bouton du corps du cadre (avertissement du geste de confiance : « Oui, … », « Annuler »). Ces boutons
+ *  ne sont pas dans la bande et n'ont pas d'aria-label : leur nom est leur texte (web-frames.ts, `fillBody`). Comme ceux de
+ *  la bande, ses touchers ne vont pas au tableau : au doigt, « Oui » y traçait un élément (1 → 2 éléments, 1 → 1 au clavier). */
+const bodyPress = async (page, mode, label) => {
+  const elements = await attrOf(page, "data-elements");
+  await press(page, mode, `#stage .rb-web-body button:text-is("${label}")`);
+  await frames(page);
+  check((await attrOf(page, "data-elements")) === elements, `« ${label} » (${mode}) : rien d'ajouté au tableau (${elements} → ${await attrOf(page, "data-elements")} élément(s))`);
+};
 /** Écrit dans une zone de l'éditeur : au doigt un toucher d'abord, au clavier le focus. */
 async function writeZone(page, mode, id, text) {
   if (mode === "doigt") {
@@ -521,9 +532,7 @@ async function readyForShortcut(page, who) {
   await until(async () => {
     await focusApp(page);
     return page.evaluate(() => document.activeElement?.id === "stage" && document.querySelector("[data-web-sheet],[data-code-sheet],[data-panel]") === null);
-  }, 10000, `${who} : application prête (aucune feuille ouverte, focus sur le tableau)`).catch(async (e) => {
-    throw new Echec(`${e.message} (lu ${await page.evaluate(() => JSON.stringify({ ready: document.querySelector("#stage")?.getAttribute("data-ready"), actif: document.activeElement?.tagName + "#" + document.activeElement?.id, feuilles: [...document.querySelectorAll("[data-web-sheet],[data-code-sheet],[data-panel]")].map((n) => n.outerHTML.slice(0, 80)) }))})`);
-  });
+  }, 10000, `${who} : application prête (aucune feuille ouverte, focus sur le tableau)`);
 }
 /** Rend le clavier à l'application (le dernier toucher ou la dernière touche étaient dans le cadre du bloc). */
 const focusApp = (page) =>
@@ -745,9 +754,7 @@ async function openFile(page, dir, name, bytes, webCount = 1) {
   await readyForShortcut(page, `ouverture de ${name}`);
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("ControlOrMeta+o");
-  await chooser.then((c) => c.setFiles(file), async (e) => {
-    throw new Echec(`${e.message.split("\n")[0]} (DIAG openFile ${name} : texte ${JSON.stringify((await page.evaluate(() => document.body.innerText)).slice(-300))}, onglets ${await tabCount(page)}, élément actif ${await page.evaluate(() => document.activeElement?.tagName + "#" + document.activeElement?.id)}, lu ${await attrOf(page, "data-web")})`);
-  });
+  await (await chooser).setFiles(file);
   await until(async () => (await tabCount(page)) === tabs0 + 1, 15000, `S4 : ${name} ouvert dans un onglet`);
   await frames(page);
   await until(async () => (await webRows(page)).length === webCount, 15000, `S4 : ${name} : ${webCount} élément(s) web`);
@@ -756,7 +763,7 @@ const noteOf = (page) => page.locator("#stage .rb-web-note").allTextContents();
 async function activateBlock(page, mode, who) {
   if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, who);
   await bandPress(page, mode, "Activer les scripts de ce bloc");
-  await bandPress(page, mode, "Oui, activer les scripts");
+  await bodyPress(page, mode, "Oui, activer les scripts");
   await until(async () => (await webRows(page)).some((r) => r.state === "actif") && (await noteOf(page)).every((t) => !/en pause/.test(t)), 10000, `${who} : scripts activés`).catch(async (e) => {
     const labels = await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band button")].map((b) => b.getAttribute("aria-label") || b.textContent));
     throw new Echec(`${e.message} (lu ${await attrOf(page, "data-web")}, notes ${JSON.stringify(await noteOf(page))}, bande ${JSON.stringify(labels)}, sélection ${await attrOf(page, "data-selection")})`);
@@ -854,9 +861,10 @@ async function s4(browser, base) {
     check(requests.filter((u) => /venue-dailleurs/.test(u)).length === before && (await page.locator("#stage .rb-web-host iframe").count()) === 0, "S4 : page web à marque fausse : carte, aucune requête vers son adresse");
     if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, "S4 page");
     await bandPress(page, mode, "Afficher la page reçue");
-    await bandPress(page, mode, "Oui, afficher la page");
+    await bodyPress(page, mode, "Oui, afficher la page");
     await until(async () => requests.some((u) => /venue-dailleurs/.test(u)), 10000, "S4 : requête après « Afficher la page »");
-    check(true, "S4 : « Afficher la page » touché : la requête part alors seulement");
+    await waitState(page, "cadre", "S4 : page reçue affichée");
+    check(true, "S4 : « Afficher la page » touché : la requête part alors seulement, la page s'affiche");
 
     // --- Bloc piégé dans l'éditeur : aperçu sans JS ; « Enregistrer » garde la marque fausse.
     await openFile(page, dir, "piege2.roomboard", boardWithWeb(codeBase, [{ content: codeBlock(TRAP_HTML, TRAP_JS) }]));
