@@ -3,8 +3,8 @@
 // Application construite servie en local, Chromium sans tête (SwiftShader), `deviceScaleFactor` 2 ; au doigt (CDP touch,
 // pointeur « touch ») d'abord, au clavier ensuite. Lu dans le DOM (`#stage[data-*]`, panneau « Solide ») et dans le fichier
 // enregistré (`roomboard state`). Les gestes sur un solide (S2 : un doigt tourne, deux doigts agrandissent, « Déplacer » ;
-// S3 : flèches, + et −, 0) dépendent de T4 : ils ne tournent qu'avec `--t4`.
-// Usage : node scripts/essais/solides-navigateur.mjs [--dist <build>] [--captures <dossier>] [--t4] [--seulement S1,S4]
+// S3 : flèches, + et −, 0) dépendent de T4 : ils tournent par défaut, `--sans-t4` les saute.
+// Usage : node scripts/essais/solides-navigateur.mjs [--dist <build>] [--captures <dossier>] [--sans-t4] [--seulement S1,S4]
 // Code de sortie : 0 réussi (ligne « Solides : OK »), 1 échec, 2 outil absent.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
 const dist = flag("--dist");
 const captures = flag("--captures");
-const t4 = argv.includes("--t4");
+const t4 = !argv.includes("--sans-t4");
 const only = flag("--seulement")?.split(",");
 const wanted = (n) => only === undefined || only.includes(n);
 const LAZY = /\/assets\/three-[^/]*\.js/;
@@ -255,7 +255,7 @@ async function centerOf(page) {
   const [x0, y0, x1, y1] = (await page.getAttribute("#stage", "data-bounds")).split(",").map(Number);
   const [z, tx, ty] = (await page.getAttribute("#stage", "data-camera")).split(",").map(Number);
   const sb = await page.locator("#stage").boundingBox();
-  return { c: [sb.x + ((x0 + x1) / 2) * z + tx, sb.y + ((y0 + y1) / 2) * z + ty], w: (x1 - x0) * z };
+  return { c: [sb.x + ((x0 + x1) / 2) * z + tx, sb.y + ((y0 + y1) / 2) * z + ty], w: (x1 - x0) * z, top: sb.y + y0 * z + ty };
 }
 async function pinch(page, cdp, [cx, cy], from, to) {
   const P = (d, id, s) => ({ x: Math.round(cx + s * d), y: Math.round(cy), id });
@@ -267,7 +267,8 @@ async function pinch(page, cdp, [cx, cy], from, to) {
 async function s2t4() {
   const s = await fresh(DESK);
   const { page, cdp } = s;
-  await pose(page, "cube", [700, 420]);
+  const AT = [700, 420];
+  await pose(page, "cube", AT);
   const m0 = await lastModel(page, "s2a");
   let { c, w } = await centerOf(page);
   await touchDrag(page, cdp, c, [c[0] + 100, c[1]]);
@@ -275,6 +276,7 @@ async function s2t4() {
   const m1 = await lastModel(page, "s2b");
   check(!near(m1.yaw, m0.yaw, 1e-3), `S2 : un doigt tourne le solide (yaw ${m0.yaw} -> ${m1.yaw})`);
   await undo(page);
+  await reselect(page, AT);
   const m2 = await lastModel(page, "s2c");
   check(near(m2.yaw, m0.yaw, 1e-6), "S2 : Ctrl+Z rend la vue (une étape)");
   ({ c, w } = await centerOf(page));
@@ -282,15 +284,18 @@ async function s2t4() {
   const w1 = (await centerOf(page)).w;
   check(w1 > w * 1.3, `S2 : deux doigts écartés sur le solide agrandissent la boîte (${Math.round(w)} -> ${Math.round(w1)} px)`);
   await undo(page);
+  await reselect(page, AT);
   check(near((await centerOf(page)).w, w, 1), "S2 : Ctrl+Z rend la taille (une étape)");
+  const t0 = (await snap(page, "s2d")).elements.find((e) => e.kind === "model3d").transform.join(",");
+  // Poignée « Déplacer » dessinée sur la scène : milieu du bord haut, 28 px au-dessus (handles.ts).
+  const here = await centerOf(page);
+  const hp = [here.c[0], here.top - 28];
+  await touchDrag(page, cdp, hp, [hp[0] + 80, hp[1] + 40]);
+  const t1 = (await snap(page, "s2e")).elements.find((e) => e.kind === "model3d").transform.join(",");
+  check(t0 !== t1, "S2 : la poignée « Déplacer » déplace le solide");
   const z0 = Number((await page.getAttribute("#stage", "data-camera")).split(",")[0]);
   await pinch(page, cdp, [1000, 700], 40, 120);
   check(Number((await page.getAttribute("#stage", "data-camera")).split(",")[0]) > z0, "S2 : deux doigts hors du solide zooment la page");
-  const t0 = (await snap(page, "s2d")).elements.find((e) => e.kind === "model3d").transform.join(",");
-  const hb = await page.getByRole("button", { name: /Déplacer/ }).first().boundingBox();
-  await touchDrag(page, cdp, [hb.x + hb.width / 2, hb.y + hb.height / 2], [hb.x + hb.width / 2 + 80, hb.y + hb.height / 2 + 40]);
-  const t1 = (await snap(page, "s2e")).elements.find((e) => e.kind === "model3d").transform.join(",");
-  check(t0 !== t1, "S2 : la poignée « Déplacer » déplace le solide");
   await s.ctx.close();
 }
 async function s3t4() {
@@ -317,7 +322,7 @@ async function s3t4() {
   await key(page, "Shift+ArrowRight");
   const t1 = (await snap(page, "s3f")).elements.find((e) => e.kind === "model3d").transform.join(",");
   check(t0 !== t1, "S3 : Maj+→ déplace");
-  await key(page, "Escape"); await key(page, "Delete");
+  await key(page, "Delete");
   await untilElements(page, 0, "S3 : solide retiré");
   await key(page, "0");
   check((await page.getAttribute("#stage", "data-tool")) === "eraser", "S3 : sans solide, 0 choisit la Gomme");
