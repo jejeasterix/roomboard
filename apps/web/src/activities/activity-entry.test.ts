@@ -32,7 +32,7 @@ describe("activity-entry", () => {
   it("type inconnu : entrée inconnue, aucun code lu", async () => {
     const load = vi.fn(ok);
     const other = { ...newActivity("quiz", { ...CATALOG, models: [CARTES, QUIZ] }), modele: "cartes" as const };
-    const e = await activityEntry(await png(other, JSON.stringify({ v: 1, type: "activite", modele: "cartes", version: 1, settings: [] })), load);
+    const e = await activityEntry(await png(other, JSON.stringify({ v: 1, type: "activite", modele: "cartes", version: 1, settings: [] })), load, { ...CATALOG, models: [QUIZ] });
     expect(e?.activity).toEqual({ etat: "inconnue", modele: "cartes", version: 1 });
     expect(e?.trusted).toBe(false);
     expect(e?.content).toEqual(emptyBlock());
