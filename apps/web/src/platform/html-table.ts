@@ -34,6 +34,7 @@ export interface TableGrid {
   readonly sourceSheets?: number;
 }
 
+// vocabulaire : noms de balises ignorées, jamais montrés
 const SKIP = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"]);
 const BLOCK = new Set(["P", "DIV", "LI"]);
 const TEXT_NODE = 3;

@@ -15,7 +15,9 @@ import { BAR_ISLAND, watchIslands } from "./island-watch";
 import { createPageScrollbar } from "./page-scrollbar";
 import { createEngine, type Engine, type EngineState } from "../engine/engine";
 import { createWebIndex, type WebIndex } from "../web/web-index";
-import { isWebAssetName } from "../web/web-file";
+import { isActivityOrWebAssetName } from "../activities/asset-names";
+import { activityEntry } from "../activities/activity-entry";
+import { sharedModelCode } from "../activities/model-code";
 import { drawWebCard } from "../web/web-card";
 import { replaceWeb, type WebPlaceDeps } from "../web/web-place";
 import { blocHostUrlFor, createWebFrames } from "./web-frames";
@@ -420,10 +422,12 @@ async function buildBoardSession(
   editor.element.removeAttribute("id");
   undo.push(() => editor.element.remove());
   undo.push(() => choice.release());
-  const webIndex = createWebIndex({ blob: (id) => assets.get(id), secret: sharedSecret });
+  const webIndex = createWebIndex({ blob: (id) => assets.get(id), secret: sharedSecret, activity: (png) => activityEntry(png, sharedModelCode()) });
+  let playRef: (id: string) => boolean = () => false;
   const engine = createEngine({
     doc,
     web: webIndex,
+    play: (id) => playRef(id),
     ...(shared.pageMode === undefined ? {} : { pageMode: shared.pageMode }),
     renderer: choice.renderer,
     ...(shared.openLink === undefined ? {} : { openLink: shared.openLink }),
@@ -1097,7 +1101,7 @@ async function buildBoardSession(
         const el = doc.element(id);
         if (el?.kind !== "image") continue;
         const name = doc.asset(el.image.asset)?.name ?? "";
-        if (!isWebAssetName(name)) continue;
+        if (!isActivityOrWebAssetName(name)) continue;
         const [w, h] = displaySize(el.image);
         out.push({ id, assetId: el.image.asset, assetName: name, matrix: el.transform, w, h });
       }
@@ -1114,8 +1118,14 @@ async function buildBoardSession(
     online: () => globalThis.navigator?.onLine !== false,
     onHoles: () => redraw(),
     blocHostUrl: blocHostUrlFor(globalThis),
+    // OI82 (D14) : deux doigts sur le jeu bougent le tableau (zoom borné par la caméra).
+    gesture: (dx, dy, k, cx, cy) => {
+      engine.view.panBy(dx, dy);
+      engine.view.zoomAt(cx, cy, k);
+    },
   });
   webFramesRef = webFrames;
+  playRef = (id) => webFrames.play(id);
   webFrames.hide();
   const offWebState = engine.onState(() => webFrames.sync());
   const offWebCamera = engine.onCamera(() => webFrames.sync());

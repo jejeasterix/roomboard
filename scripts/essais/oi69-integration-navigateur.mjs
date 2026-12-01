@@ -9,7 +9,7 @@
 //      site qui refuse remplacé par sa carte ; site muet : « La page ne répond pas » après le délai réel de 10 s.
 // S3 : bloc de code posé par l'éditeur à trois zones (aperçu en direct), compteur, fin de partie lue, « Arrêter » puis
 //      « Relancer », enregistré et rouvert à l'identique, marche sans réseau après la pose (doigt, puis clavier).
-// S4 : fichier d'un tiers (marque fausse, fabrique fabriques/web.mjs) : scripts en pause, « Activer les scripts de ce bloc »,
+// S4 : fichier d'un tiers (marque fausse, fabrique fabriques/web.mjs) : scripts en pause, « Activer le programme de ce bloc »,
 //      tentatives de sortie du cadre, une par une, chacune avec son témoin ; aucune requête hors des sites simulés.
 // Usage : node scripts/essais/oi69-integration-navigateur.mjs [--s1] [--s2] [--s3] [--s4] [--s5] [--dist <build>]
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
@@ -598,7 +598,7 @@ async function s3Mode(ctx, base, mode, dir) {
   // « Arrêter » puis « Relancer ».
   await bandPress(page, mode, "Arrêter");
   await until(async () => (await webRows(page)).some((r) => r.state === "arrete"), 5000, `${who} : état « arrete »`);
-  check((await page.locator("#stage .rb-web-note", { hasText: "Scripts arrêtés" }).count()) > 0, `${who} : note « Scripts arrêtés »`);
+  check((await page.locator("#stage .rb-web-note", { hasText: "Programme arrêté" }).count()) > 0, `${who} : note « Programme arrêté »`);
   // Arrêté : le contenu reste affiché, sans programme. Un clic envoyé au bouton ne le fait plus compter.
   fr = await until(async () => {
     const f = await blocFrame(page);
@@ -762,8 +762,8 @@ async function openFile(page, dir, name, bytes, webCount = 1) {
 const noteOf = (page) => page.locator("#stage .rb-web-note").allTextContents();
 async function activateBlock(page, mode, who) {
   if ((await attrOf(page, "data-selection")) !== "0") await deselect(page, who);
-  await bandPress(page, mode, "Activer les scripts de ce bloc");
-  await bodyPress(page, mode, "Oui, activer les scripts");
+  await bandPress(page, mode, "Activer le programme de ce bloc");
+  await bodyPress(page, mode, "Oui, activer le programme");
   await until(async () => (await webRows(page)).some((r) => r.state === "actif") && (await noteOf(page)).every((t) => !/en pause/.test(t)), 10000, `${who} : scripts activés`).catch(async (e) => {
     const labels = await page.evaluate(() => [...document.querySelectorAll("#stage .rb-web-band button")].map((b) => b.getAttribute("aria-label") || b.textContent));
     throw new Echec(`${e.message} (lu ${await attrOf(page, "data-web")}, notes ${JSON.stringify(await noteOf(page))}, bande ${JSON.stringify(labels)}, sélection ${await attrOf(page, "data-selection")})`);
@@ -793,8 +793,8 @@ async function s4(browser, base) {
     // --- Bloc piégé, marque fausse : en pause. Rien du bloc ne s'exécute, le <meta refresh> est retiré.
     await openFile(page, dir, "piege.roomboard", boardWithWeb(codeBase, [{ content: codeBlock(TRAP_HTML, TRAP_JS) }]));
     const f0 = await blocFrameNow(page);
-    await until(async () => (await noteOf(page)).some((t) => /Scripts en pause/.test(t)), 10000, "S4 : « Scripts en pause »");
-    check(true, "S4 : bloc d'un tiers (marque fausse) : « Scripts en pause »");
+    await until(async () => (await noteOf(page)).some((t) => /Programme en pause/.test(t)), 10000, "S4 : « Programme en pause »");
+    check(true, "S4 : bloc d'un tiers (marque fausse) : « Programme en pause »");
     await wait(800);
     check(spy().length === 0 && !requests.some((u) => /\/espion/.test(u)), `S4 avant « Activer » : aucune requête vers /espion ni le banc (${spy().join(", ")})`);
     check((await f0.locator("body").getAttribute("data-tentes")) === null, "S4 avant « Activer » : le script du bloc n'a pas tourné");
@@ -804,7 +804,7 @@ async function s4(browser, base) {
     // --- Même piège sans <meta refresh> (activé, celui-ci naviguerait : c'est le rôle du bloc suivant) : activer.
     await openFile(page, dir, "piege-actif.roomboard", boardWithWeb(codeBase, [{ content: codeBlock(TRAP_HTML_PLAIN, TRAP_JS) }]));
     await blocFrameNow(page);
-    await until(async () => (await noteOf(page)).some((t) => /Scripts en pause/.test(t)), 10000, "S4 : second fichier piégé en pause");
+    await until(async () => (await noteOf(page)).some((t) => /Programme en pause/.test(t)), 10000, "S4 : second fichier piégé en pause");
     await activateBlock(page, mode, "S4");
     const version0 = await attrOf(page, "data-version");
     const f1 = await blocFrameNow(page);

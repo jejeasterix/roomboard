@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBlocBridge, isPret, readFin, type BlocBridgeOptions, type FinResult } from "./bloc-bridge";
+import {
+  ECHELLE_MAX,
+  ECHELLE_MIN,
+  GESTE_MAX,
+  createBlocBridge,
+  isPret,
+  readFin,
+  readSignal,
+  type BlocBridgeOptions,
+  type BlocSignal,
+  type FinResult,
+} from "./bloc-bridge";
 import { settingValues, type CodeBlock, type SettingValue } from "./web-file";
 
 const block: CodeBlock = {
@@ -192,6 +203,11 @@ describe("bloc-bridge : fin de partie", () => {
     expect(readFin({ rb: 1, type: "fin", elements: -1 })).toBeNull();
     expect(readFin({ rb: 1, type: "fin", total: "5" })).toBeNull();
   });
+  it("readFin refuse un score au-dessus du total (« 13 sur 12 »)", () => {
+    expect(readFin({ rb: 1, type: "fin", score: 13, total: 12 })).toBeNull();
+    expect(readFin({ rb: 1, type: "fin", score: 12.5, total: 12 })).toBeNull();
+    expect(readFin({ rb: 1, type: "fin", score: 12, total: 12 })).toEqual({ score: 12, total: 12 });
+  });
   it("readFin refuse une clé en plus", () => {
     expect(readFin({ rb: 1, type: "fin", score: 3, commande: "effacer" })).toBeNull();
   });
@@ -321,5 +337,212 @@ describe("bloc-bridge : départ annoncé (pagehide) et pause", () => {
     r.msg({ rb: 1, type: "fin", score: 3, total: 5 });
     expect(r.results).toEqual([]);
     expect(r.bridge.state).toBe("envoye");
+  });
+});
+
+// OI82, T4 (DA-4) : signaux d'activité jeu → tableau (`rendre`, `plein-ecran`, `geste`), `main` et `plein-ecran`
+// tableau → jeu. Patron écarté : le banc de l'essai (un écouteur pour tous les cadres, émetteur cherché parmi eux,
+// geste ramené dans ses bornes, aucun contrôle d'état). Ici : un pont par cadre, fenêtre de CE cadre seulement, état
+// `envoye` et bloc actif exigés, toute forme hors contrat refusée (jamais bornée en silence).
+describe("bloc-bridge : signaux d'activité (OI82, DA-4)", () => {
+  const GESTE = { rb: 1, type: "geste", dx: 12, dy: -3, echelle: 1.25 };
+  const RENDRE = { rb: 1, type: "rendre" };
+  const PLEIN = { rb: 1, type: "plein-ecran", oui: true };
+  /** Pont d'une activité connue (le seul qui reçoit `onSignal`), code envoyé. */
+  function ouvert(over: Partial<BlocBridgeOptions> = {}) {
+    const signals: BlocSignal[] = [];
+    const r = rig({ onSignal: (s) => void signals.push(s), ...over });
+    r.msg(PRET);
+    r.load();
+    return { ...r, signals };
+  }
+
+  it("signal d'une autre fenêtre : ignoré", () => {
+    const a = ouvert();
+    // Second cadre d'activité connue, sur la MÊME fenêtre d'application (cas que le banc de l'essai attribuait par recherche).
+    const cwB = { postMessage: vi.fn() };
+    const frameB = Object.assign(new EventTarget(), { contentWindow: cwB as unknown });
+    const deB: BlocSignal[] = [];
+    createBlocBridge(frameB as unknown as HTMLIFrameElement, {
+      block,
+      active: true,
+      win: a.win as unknown as Window,
+      onResult: () => undefined,
+      onStopped: () => undefined,
+      onSignal: (s) => void deB.push(s),
+    });
+    a.msg(PRET, cwB);
+    frameB.dispatchEvent(new Event("load"));
+    a.msg(GESTE, cwB);
+    a.msg(RENDRE, cwB);
+    a.msg(PLEIN, cwB);
+    a.msg(GESTE, { postMessage: vi.fn() });
+    a.msg(RENDRE, null);
+    expect(a.signals).toEqual([]);
+    expect(deB.map((s) => s.type)).toEqual(["geste", "rendre", "plein-ecran"]);
+    // Témoin : le même message, venu de la fenêtre de CE cadre, est cru par CE pont seulement.
+    a.msg(GESTE);
+    expect(a.signals).toEqual([{ type: "geste", dx: 12, dy: -3, echelle: 1.25 }]);
+    expect(deB).toHaveLength(3);
+  });
+
+  it("geste hors bornes : null", () => {
+    expect(GESTE_MAX).toBe(500);
+    expect(ECHELLE_MIN).toBe(0.5);
+    expect(ECHELLE_MAX).toBe(2);
+    expect(readSignal({ ...GESTE, dx: 500.5 })).toBeNull();
+    expect(readSignal({ ...GESTE, dx: -501 })).toBeNull();
+    expect(readSignal({ ...GESTE, dy: 1e5 })).toBeNull();
+    expect(readSignal({ ...GESTE, dy: -1e309 })).toBeNull();
+    expect(readSignal({ ...GESTE, echelle: 0.49 })).toBeNull();
+    expect(readSignal({ ...GESTE, echelle: 2.01 })).toBeNull();
+    expect(readSignal({ ...GESTE, echelle: 0 })).toBeNull();
+    expect(readSignal({ ...GESTE, echelle: -1 })).toBeNull();
+    // Bornes incluses.
+    expect(readSignal({ ...GESTE, dx: -500, dy: 500, echelle: 0.5 })).toEqual({ type: "geste", dx: -500, dy: 500, echelle: 0.5 });
+    expect(readSignal({ ...GESTE, dx: 0, dy: 0, echelle: 2 })).toEqual({ type: "geste", dx: 0, dy: 0, echelle: 2 });
+    // Le pont ne ramène rien dans les bornes : un geste hors bornes n'atteint jamais onSignal.
+    const r = ouvert();
+    r.msg({ ...GESTE, dx: 9999 });
+    r.msg({ ...GESTE, echelle: 40 });
+    expect(r.signals).toEqual([]);
+  });
+
+  it("clé en trop : null", () => {
+    expect(readSignal({ ...RENDRE, x: 1 })).toBeNull();
+    expect(readSignal({ ...PLEIN, commande: "effacer" })).toBeNull();
+    expect(readSignal({ ...GESTE, commande: "effacer" })).toBeNull();
+    // Clé manquante ou renommée, valeur d'un autre genre.
+    expect(readSignal({ rb: 1, type: "plein-ecran" })).toBeNull();
+    expect(readSignal({ rb: 1, type: "plein-ecran", non: true })).toBeNull();
+    expect(readSignal({ rb: 1, type: "plein-ecran", oui: 1 })).toBeNull();
+    expect(readSignal({ rb: 1, type: "plein-ecran", oui: "true" })).toBeNull();
+    expect(readSignal({ rb: 1, type: "geste", dx: 1, dy: 1, scale: 1 })).toBeNull();
+    expect(readSignal({ rb: 1, type: "geste", dx: 1, dy: 1 })).toBeNull();
+    // Type hors des trois signaux (dont les messages d'OI69 et le `main` sortant).
+    expect(readSignal({ rb: 1, type: "main" })).toBeNull();
+    expect(readSignal({ rb: 1, type: "pret" })).toBeNull();
+    expect(readSignal({ rb: 1, type: "fin", score: 1 })).toBeNull();
+    const r = ouvert();
+    r.msg({ ...RENDRE, x: 1 });
+    r.msg({ ...GESTE, commande: "effacer" });
+    expect(r.signals).toEqual([]);
+  });
+
+  it("échelle NaN : null", () => {
+    expect(readSignal({ ...GESTE, echelle: Number.NaN })).toBeNull();
+    expect(readSignal({ ...GESTE, dx: Number.NaN })).toBeNull();
+    expect(readSignal({ ...GESTE, dy: Number.NEGATIVE_INFINITY })).toBeNull();
+    expect(readSignal({ ...GESTE, echelle: "1" })).toBeNull();
+    expect(readSignal({ ...GESTE, dx: null })).toBeNull();
+  });
+
+  it("rb absent : null", () => {
+    expect(readSignal({ type: "rendre" })).toBeNull();
+    expect(readSignal({ type: "geste", dx: 1, dy: 1, echelle: 1, x: 0 })).toBeNull();
+    expect(readSignal({ ...RENDRE, rb: 2 })).toBeNull();
+    expect(readSignal({ ...RENDRE, rb: "1" })).toBeNull();
+    // Forme autre qu'un objet simple.
+    expect(readSignal(Object.assign(Object.create(null), RENDRE))).toBeNull();
+    expect(readSignal([1, "rendre"])).toBeNull();
+    expect(readSignal("rendre")).toBeNull();
+    expect(readSignal(null)).toBeNull();
+    expect(readSignal(undefined)).toBeNull();
+  });
+
+  it("sans onSignal : signaux ignorés", () => {
+    // Bloc ordinaire (copie « Voir et modifier le code » comprise) : son pont n'a pas d'onSignal, rien n'est cru.
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.msg(GESTE);
+    r.msg(RENDRE);
+    r.msg(PLEIN);
+    expect(r.sent).toHaveLength(1);
+    expect(r.results).toEqual([]);
+    expect(r.stopped).toEqual([]);
+    expect(r.bridge.state).toBe("envoye");
+  });
+
+  it("avant envoi : signal ignoré", () => {
+    const signals: BlocSignal[] = [];
+    const r = rig({ onSignal: (s) => void signals.push(s) });
+    r.msg(GESTE);
+    r.load(); // load sans pret : toujours en attente
+    r.msg(RENDRE);
+    expect(r.bridge.state).toBe("attente");
+    expect(signals).toEqual([]);
+    r.msg(PRET);
+    expect(r.bridge.state).toBe("envoye");
+    r.msg(RENDRE); // témoin : en envoye, le même signal passe
+    expect(signals).toEqual([{ type: "rendre" }]);
+    r.load(); // navigation : arrêt
+    r.msg(RENDRE);
+    expect(signals).toHaveLength(1);
+    // Bloc en pause (inactif) : aucun script à croire, même code envoyé.
+    const p = ouvert({ active: false });
+    p.msg(RENDRE);
+    p.msg(GESTE);
+    expect(p.signals).toEqual([]);
+  });
+
+  it("giveHand avant envoi : aucun message", () => {
+    const r = rig();
+    r.bridge.giveHand();
+    r.bridge.setFull(true);
+    r.load();
+    r.bridge.giveHand();
+    expect(r.sent).toEqual([]);
+    // Après l'arrêt non plus.
+    const s = rig();
+    s.msg(PRET);
+    s.load();
+    s.load();
+    s.bridge.giveHand();
+    s.bridge.setFull(false);
+    expect(s.sent).toHaveLength(1);
+  });
+
+  it("giveHand après envoi : main", () => {
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.bridge.giveHand();
+    expect(r.sent).toHaveLength(2);
+    expect(r.sent[1]).toEqual({ msg: { rb: 1, type: "main" }, target: "*" });
+    expect(Object.getPrototypeOf(r.sent[1]!.msg)).toBe(Object.prototype);
+    r.bridge.giveHand();
+    expect(r.sent[2]!.msg).not.toBe(r.sent[1]!.msg);
+  });
+
+  it("setFull(true) : plein-ecran oui", () => {
+    const r = rig();
+    r.msg(PRET);
+    r.load();
+    r.bridge.setFull(true);
+    r.bridge.setFull(false);
+    r.bridge.setFull("oui" as unknown as boolean); // jamais remis tel quel : seul `true` vaut oui
+    expect(r.sent.slice(1)).toEqual([
+      { msg: { rb: 1, type: "plein-ecran", oui: true }, target: "*" },
+      { msg: { rb: 1, type: "plein-ecran", oui: false }, target: "*" },
+      { msg: { rb: 1, type: "plein-ecran", oui: false }, target: "*" },
+    ]);
+  });
+
+  it("readSignal rend un objet neuf", () => {
+    const g = { ...GESTE };
+    const s = readSignal(g);
+    expect(s).not.toBe(g);
+    expect(s).toEqual({ type: "geste", dx: 12, dy: -3, echelle: 1.25 }); // sans `rb` : ce n'est pas le message reçu
+    expect(Object.getPrototypeOf(s)).toBe(Object.prototype);
+    expect(readSignal({ ...RENDRE })).toEqual({ type: "rendre" });
+    expect(readSignal({ rb: 1, type: "plein-ecran", oui: false })).toEqual({ type: "plein-ecran", oui: false });
+    expect(readSignal(g)).not.toBe(s);
+    // Le pont remet à onSignal ce même objet neuf, jamais le message reçu.
+    const r = ouvert();
+    const m = { ...PLEIN };
+    r.msg(m);
+    expect(r.signals).toEqual([{ type: "plein-ecran", oui: true }]);
+    expect(r.signals[0]).not.toBe(m);
   });
 });

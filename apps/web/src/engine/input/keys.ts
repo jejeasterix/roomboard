@@ -18,6 +18,7 @@ export interface KeyLike {
     readonly type?: string;
     readonly isContentEditable?: boolean;
     readonly getAttribute?: (name: string) => string | null;
+    readonly closest?: (selector: string) => unknown;
   } | null;
 }
 
@@ -171,6 +172,9 @@ export function enterAction(e: KeyLike): boolean {
   if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented === true || inEditable(e.target)) return false;
   // OG33 : Entrée sur un contrôle (bouton, radio, case de grille) l'active ; elle n'ouvre rien (comme `nudgeKey`).
   // OG90 : ni une Entrée déjà prise par un contrôle (`defaultPrevented`, carte de la bibliothèque).
+  // OI82 : ni sur un `summary` (« Plus de réglages » s'ouvre à Entrée), ni dans une boîte modale (éditeur d'activité ouvert).
+  if (e.target?.tagName?.toUpperCase() === "SUMMARY") return false;
+  if (e.target?.closest?.('[aria-modal="true"]') != null) return false;
   return !inControl(e.target);
 }
 

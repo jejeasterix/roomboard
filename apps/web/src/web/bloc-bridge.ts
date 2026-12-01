@@ -7,10 +7,14 @@
 // `load` ; une page étrangère qui retarde son `load` n'est donc plus montrée « en pause » pendant qu'elle tourne.
 // Limite : un bloc actif peut effacer cet écouteur (`document.open` vide les écouteurs de la fenêtre) ; reste alors le
 // second `load`. Un bloc en pause ne le peut pas (aucun script du bloc) et ses liens sont neutralisés par l'amorce.
+// Signaux d'activité (OI82, T4, DA-4) : `rendre`, `plein-ecran`, `geste`, crus par le SEUL pont de leur cadre, aux mêmes
+// filtres que `fin` (cette fenêtre, code envoyé, bloc actif), et seulement si l'appelant donne `onSignal` (cadre
+// d'activité connue). Forme hors contrat ou valeur hors bornes : refusée, jamais ramenée dans les bornes. Sens inverse :
+// `giveHand()` (`main`) et `setFull()` (`plein-ecran`), seulement en état `envoye`.
 import { settingValues, type CodeBlock, type Row, type SettingValue } from "./web-file";
 
 export type FinResult = { readonly score?: number; readonly total?: number; readonly elements?: number };
-/** DA-6 : objet simple, clés `rb`, `type`, `score`, `total`, `elements` seulement ; nombres finis bornés. */
+/** DA-6 : objet simple, clés `rb`, `type`, `score`, `total`, `elements` seulement ; nombres finis bornés ; score ≤ total. */
 export function readFin(data: unknown): FinResult | null {
   if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
   if (Object.getPrototypeOf(data) !== Object.prototype) return null;
@@ -28,6 +32,8 @@ export function readFin(data: unknown): FinResult | null {
       out[k] = v;
     } else return null;
   }
+  // Un score ne dépasse jamais son total : une fin « 13 sur 12 » est refusée.
+  if (out.score !== undefined && out.total !== undefined && out.score > out.total) return null;
   return out;
 }
 const isSignal = (data: unknown, type: string): boolean =>
@@ -43,10 +49,13 @@ export interface BlocBridgeOptions {
   onResult(r: FinResult): void;
   onStopped(reason: "navigation"): void;
   now?: () => number; // fenêtre d'un message par seconde
+  onSignal?(s: BlocSignal): void; // OI82 : seul le cadre d'une activité connue la donne ; absente, aucun signal n'est cru
 }
 export interface BlocBridge {
   readonly state: "attente" | "envoye" | "arrete";
   sendSettings(values: Record<string, SettingValue>): void; // seulement en "envoye"
+  giveHand(): void; // OI82 : `{ rb: 1, type: "main" }`, seulement en "envoye"
+  setFull(oui: boolean): void; // OI82 : `{ rb: 1, type: "plein-ecran", oui }`, seulement en "envoye"
   dispose(): void;
 }
 
@@ -56,6 +65,36 @@ export const FIN_GAP_MS = 1000;
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const plain = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+
+/** Signaux d'une activité vers le tableau (OI82, DA-4). */
+export type BlocSignal = { type: "rendre" } | { type: "plein-ecran"; oui: boolean } | { type: "geste"; dx: number; dy: number; echelle: number };
+/** Bornes d'un geste à deux doigts : déplacement en points d'écran, rapport d'écarts des doigts (bornes incluses). */
+export const GESTE_MAX = 500;
+export const ECHELLE_MIN = 0.5;
+export const ECHELLE_MAX = 2;
+const exactKeys = (o: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const own = Object.keys(o);
+  return own.length === keys.length && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k));
+};
+const within = (v: unknown, min: number, max: number): v is number => finite(v) && v >= min && v <= max;
+/** DA-4 : objet simple, `rb === 1`, clés exactes, nombres finis dans leurs bornes ; rend un objet neuf (sans `rb`). */
+export function readSignal(data: unknown): BlocSignal | null {
+  if (!plain(data) || data.rb !== 1) return null;
+  const type = data.type;
+  if (type === "rendre") return exactKeys(data, ["rb", "type"]) ? { type: "rendre" } : null;
+  if (type === "plein-ecran") {
+    if (!exactKeys(data, ["rb", "type", "oui"])) return null;
+    const oui = data.oui;
+    return typeof oui === "boolean" ? { type: "plein-ecran", oui } : null;
+  }
+  if (type === "geste") {
+    if (!exactKeys(data, ["rb", "type", "dx", "dy", "echelle"])) return null;
+    const { dx, dy, echelle } = data;
+    if (!within(dx, -GESTE_MAX, GESTE_MAX) || !within(dy, -GESTE_MAX, GESTE_MAX) || !within(echelle, ECHELLE_MIN, ECHELLE_MAX)) return null;
+    return { type: "geste", dx, dy, echelle };
+  }
+  return null;
+}
 
 /** Copie à la main d'une valeur de réglage (DA-6) : chaîne, nombre fini, liste de chaînes, lignes de chaînes ou de
  *  nombres finis ; toute autre forme (fonction, objet, infini) est écartée. `Object.fromEntries` pose des clés propres :
@@ -133,7 +172,14 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
     // Fin de partie : seulement d'un bloc actif dont le code est parti (un bloc en pause n'a aucun script à croire).
     if (state !== "envoye" || opts.active !== true) return;
     const r = readFin(data);
-    if (r === null) return;
+    if (r === null) {
+      // Signal d'activité : mêmes filtres que `fin` ci-dessus, plus `onSignal` (cadre d'activité connue seulement).
+      const onSignal = opts.onSignal;
+      if (onSignal === undefined) return;
+      const s = readSignal(data);
+      if (s !== null) onSignal(s);
+      return;
+    }
     const t = now();
     if (lastFin !== null && t - lastFin < FIN_GAP_MS) return;
     lastFin = t;
@@ -149,6 +195,14 @@ export function createBlocBridge(frame: HTMLIFrameElement, opts: BlocBridgeOptio
     sendSettings(values) {
       if (state !== "envoye") return;
       send({ rb: 1, type: "reglages", settings: cloneValues(values) });
+    },
+    giveHand() {
+      if (state !== "envoye") return;
+      send({ rb: 1, type: "main" });
+    },
+    setFull(oui) {
+      if (state !== "envoye") return;
+      send({ rb: 1, type: "plein-ecran", oui: oui === true });
     },
     dispose() {
       if (disposed) return;

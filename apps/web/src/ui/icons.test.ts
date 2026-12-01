@@ -73,6 +73,7 @@ const OH14_ICONS = ["flag", "shuffle", "move-diagonal-2"];
 /** OH15 : Tirage au sort (Lucide shuffle) ; « dices » vient d'ACTION_ICONS.dice. */
 const OH15_ICONS = ["shuffle"];
 /** OI69 : élément web (Lucide : globe, code-xml, square, grip-horizontal, id-card ; external-link, play, pen-line, pointer existaient). */
+const OI82_ICONS = ["list-checks", "check-check", "square-plus"]; // `layers` était déjà dans la table
 const OI69_ICONS = ["globe", "code-xml", "square", "grip-horizontal", "id-card", "external-link", "play", "pen-line", "pointer"];
 const OH47_ICONS = ["pentagon", "grip-dots", "locate-fixed", "copy-check"];
 const OH48_ICONS = ["grid-3x3", "ruler-dimension-line", "chart-pie", "boxes", "euro", "scissors", "merge"];
@@ -138,10 +139,10 @@ describe("icons (design-l1, L1-1 à L1-3)", () => {
     expect(TOOL_ICONS.eraser).toBe("eraser");
     expect(NOTICE).not.toContain("`eraser-part`");
   });
-  it("ICONS : 200 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), OI68 (frame)", () => {
-    const used = new Set([...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OI69_ICONS]);
+  it("ICONS : 203 icônes, exactement celles qu'attribuent les tables, les états, la zone de dépôt, le bandeau, le panneau des profils, les îlots, les lots 1 et 2 de personnalisation-1a, la fenêtre des fonds et le panneau d'options (OG11, lien T18), OG12 (9 icônes de lignes), OG34 et la suite du Tableau (move-horizontal partagée, arrow-down-a-z et arrow-down-z-a du tri), OG69 (aimant), OG72 (moins du pas), OG73 (eye et eye-off de la barre d'objet), OG91 (justifié), OH45 (4 instruments), OH72 (écran 4:3), OH46 (calculatrice), OH14 (le temps), OH15 (shuffle, commune aux deux lots, comptée une fois), OH47 (pentagon, grip-dots, locate-fixed, copy-check), OH13 (rideau, projecteur, loupe), OI77 (scan-text), OI69 (page web, bloc de code, image de secours), OH49 (box), OI68 (frame)", () => {
+    const used = new Set([...OI61_ICONS, ...Object.values(TOOL_ICONS), ...Object.values(ACTION_ICONS), "pen-line", "reset", "check", "drop", ...Object.keys(PANEL_ICONS), ...Object.keys(ISLAND_ICONS), ...Object.keys(LOT1), ...Object.keys(LOT2), ...DIALOG_ICONS, ...OPTION_ICONS, ...OG12_ICONS, ...OG34_ICONS, ...TABLE_SUITE_ICONS, ...OG69_ICONS, ...OBJECT_BAR_ICONS, ...OG72_ICONS, ...OG73_ICONS, ...OG91_ICONS, ...OH72_ICONS, ...OH14_ICONS, ...OH15_ICONS, ...OH47_ICONS, ...OH48_ICONS, ...OI77_ICONS, ...OI69_ICONS, ...OI82_ICONS]);
     expect(Object.keys(ICONS).sort()).toEqual([...used].sort());
-    expect(Object.keys(ICONS)).toHaveLength(200);
+    expect(Object.keys(ICONS)).toHaveLength(203);
   });
   it("OH45 (#32) : ruler, triangle-right, drafting-compass recopiées de Lucide (7981a0798a), rapporteur dessiné, nommées dans la notice", () => {
     expect([ACTION_ICONS["ruler"], ACTION_ICONS["set-square"], ACTION_ICONS["protractor"], ACTION_ICONS["compass"]]).toEqual(["ruler", "triangle-right", "protractor", "drafting-compass"]);
@@ -376,5 +377,16 @@ describe("OI61 (T2) : poignée verticale et chevron de droite", () => {
       ["circle", { cx: "12", cy: "15", r: "1" }], ["circle", { cx: "19", cy: "15", r: "1" }], ["circle", { cx: "5", cy: "15", r: "1" }],
     ]);
     expect(ICONS["chevron-right"]).toEqual([["path", { d: "m9 18 6-6-6-6" }]]);
+  });
+});
+
+describe("OI82 : icônes des activités", () => {
+  it("icônes : quatre neuves (list-checks, check-check, layers, square-plus), traits Lucide, jamais vides", () => {
+    for (const n of ["list-checks", "check-check", "layers", "square-plus"]) {
+      const node = ICONS[n];
+      expect(node, n).toBeDefined();
+      expect(node!.length, n).toBeGreaterThan(0);
+      for (const [, attrs] of node!) expect(Object.keys(attrs).length, n).toBeGreaterThan(0);
+    }
   });
 });

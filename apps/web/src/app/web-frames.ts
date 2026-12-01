@@ -2,10 +2,12 @@
 // pose, au-dessus des canvas, un cadre vivant par page montrée, placé par la caméra, avec sa bande (poignée, titre,
 // actions). Un cadre est au repos par défaut (décision 38) : il laisse tout au tableau. Une page venue d'ailleurs
 // (marque fausse) reste en carte : aucune requête vers son adresse tant que « Oui, afficher la page » n'a pas été touché (avertissement d'abord, décision 25).
+import type { ActivityRef } from "../activities/activity-file";
+import { CARTES, QUIZ, VRAI_FAUX } from "../activities/catalog";
 import type { Matrix } from "../core/api";
 import type { Camera } from "../engine/camera";
 import { iconElement } from "../ui/icons";
-import { createBlocBridge, type BlocBridge, type FinResult } from "../web/bloc-bridge";
+import { createBlocBridge, type BlocBridge, type BlocSignal, type FinResult } from "../web/bloc-bridge";
 import { qrMatrix } from "../engine/qr";
 import { httpsUrl } from "../web/web-address";
 import { pageTitle, shortAddress } from "../web/web-card";
@@ -37,6 +39,9 @@ export interface WebFramesDeps {
   onHoles?(): void;
   timers?: { set(fn: () => void, ms: number): number; clear(h: number): void };
   blocHostUrl: string;
+  /** OI82 (DA-4) : geste à deux doigts reçu d'une activité connue ; déplacement et rapport d'écarts, autour du point
+   *  (`cx`, `cy`) de la scène (milieu de la boîte de l'activité). Vue seule, jamais une étape. */
+  gesture?(dx: number, dy: number, scale: number, cx: number, cy: number): void;
 }
 export interface WebFrames {
   sync(): void;
@@ -49,11 +54,21 @@ export interface WebFrames {
   lastResult(id: string): FinResult | null;
   /** Vrai si le cadre vivant de l'élément est monté au repos, sous les canvas : le canvas de scène en perce la boîte (DA-8). */
   live(id: string): boolean;
+  /** OI82 (D19) : main donnée au jeu d'une activité connue dont le code est parti ; faux sinon, et rien n'est envoyé. */
+  play(id: string): boolean;
+  /** OI82 (D21) : élément dont le cadre occupe la scène, ou null. */
+  fullscreen(): string | null;
 }
 
 export const MAX_LIVE = 6; // H2-2
 export const LOAD_TIMEOUT_MS = 10_000; // H2-4
 export const LONG_PRESS_MS = 500;
+/** OI82 (D11, DA-5) : notes d'une activité sans cadre. */
+export const ACTIVITY_NOTE_NEWER = "Cette activité demande une version plus récente de RoomBoard.";
+export const ACTIVITY_NOTE_NO_CODE = "Le type de cette activité n'a pas pu être lu.";
+/** OI82 (D21) : bouton de sortie posé par le tableau, hors du cadre, au-dessus de lui. */
+export const FULL_QUIT_LABEL = "Quitter le plein écran";
+export const FULL_Z = "100000";
 /** Hauteur de la bande au-dessus de la boîte (`--rb-btn-m`, 48 px) : sous ce haut d'écran, la bande passe sous la boîte. */
 const BAND_ROOM = 48;
 const BTN = "var(--rb-btn-m)";
@@ -70,7 +85,9 @@ const BLOC_SANDBOX = "allow-scripts";
 /** Adresse de la page hôte du bloc de code : jeton `rbbloc` dans la coque, sinon à côté de la page de l'application. */
 export function blocHostUrlFor(g: typeof globalThis): string {
   const internals = (g as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] as { convertFileSrc?: (p: string, proto?: string) => string } | undefined;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   if (typeof internals?.convertFileSrc === "function") return internals.convertFileSrc("bloc-hote.html", "rbbloc");
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   return new URL("bloc-hote.html", g.location.href).href;
 }
 
@@ -109,23 +126,27 @@ interface Rec {
   /** Code monté (html, css, js, scripts permis) : un changement recrée le cadre ; réglages seuls : message `reglages`. */
   codeKey: string;
   settingsKey: string;
+  /** OI82 (DA-5) : activité portée par l'élément, ou null (page, bloc ordinaire). */
+  activity: ActivityRef | null;
+  /** OI82 (D18) : activité en jeu (vrai par défaut) ; « Écrire dessus » la met hors jeu, « Jouer » l'y remet. */
+  play: boolean;
 }
 
 type Plan = "carte" | "hors-ligne" | "vivant";
 const NOTE: Record<string, string> = {
   "hors-ligne": "Pas de connexion",
   "ne-repond-pas": "La page ne répond pas",
-  pause: "Scripts en pause",
-  arrete: "Scripts arrêtés",
+  pause: "Programme en pause",
+  arrete: "Programme arrêté",
   navigation: "Ce bloc a voulu changer de page : arrêté",
 };
 /** Geste qui accorde la confiance (décision 25, DA-7) : deux temps, l'avertissement avant la marque réécrite. Seule
  *  source de ces mots : le tableau (bloc et page) et l'éditeur du bloc les reprennent d'ici. */
 export const TRUST_STEPS = {
   bloc: {
-    ask: "Activer les scripts de ce bloc",
-    warn: "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez ses scripts seulement si vous savez d'où il vient.",
-    yes: "Oui, activer les scripts",
+    ask: "Activer le programme de ce bloc",
+    warn: "Ce bloc vient d'un autre appareil ou a été changé hors de RoomBoard : activez son programme seulement si vous savez d'où il vient.",
+    yes: "Oui, activer le programme",
     no: "Annuler",
   },
   page: {
@@ -146,6 +167,18 @@ const scoreText = (x: FinResult | null): string =>
   x === null ? "" : x.score === undefined ? "Partie terminée" : `Score : ${number.format(x.score)}` + (x.total === undefined ? "" : ` / ${number.format(x.total)}`);
 const codeKeyOf = (c: CodeBlock, active: boolean): string => JSON.stringify([c.html, c.css, c.js, active]);
 const settingsKeyOf = (c: CodeBlock): string => JSON.stringify(c.settings);
+const MODELS = [QUIZ, VRAI_FAUX, CARTES];
+/** Titre de la bande d'une activité (DA-5) : « Quiz · <titre> » ; une activité inconnue n'a que « Activité ». */
+function activityTitle(a: ActivityRef): string {
+  if (a.etat !== "connue") return "Activité";
+  const label = MODELS.find((m) => m.id === a.modele)?.label ?? "Activité";
+  return a.titre === "" ? label : `${label} · ${a.titre}`;
+}
+/** Clé de la nature d'une activité : un changement recrée le cadre (le pont ne reçoit `onSignal` qu'à sa création). */
+const activityKey = (a: ActivityRef | null | undefined): string => (a == null ? "" : a.etat === "connue" ? (a.code ? "connue" : "sans-code") : "inconnue");
+const isAct = (r: Rec): boolean => r.activity !== null;
+/** Activité connue dont le code des types a été lu : seule à avoir un cadre et seule à qui le tableau croit des signaux. */
+const playable = (r: Rec): boolean => r.activity?.etat === "connue" && r.activity.code;
 
 export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const doc = deps.stage.ownerDocument;
@@ -188,6 +221,76 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   };
   const plans = new Map<string, Plan>();
   const stateById = (r: Rec): FrameState => stateOf(r, plans.get(r.id) ?? "carte");
+  /** OI82 (D21) : élément en plein écran, un seul à la fois. */
+  let full: string | null = null;
+  const noteOf = (r: Rec, st: FrameState): string =>
+    r.activity?.etat === "inconnue" ? ACTIVITY_NOTE_NEWER : r.activity?.etat === "connue" && !r.activity.code ? ACTIVITY_NOTE_NO_CODE : NOTE[st] ?? "";
+  /** Bouton de sortie du plein écran (D21) : dans le calque, hors du cadre, au-dessus de lui ; il marche même si le jeu ne
+   *  répond plus. Style : `.rb-act-quit` (`rb.css`). */
+  const quitButton = doc.createElement("button");
+  quitButton.type = "button";
+  quitButton.className = "rb-act-quit";
+  quitButton.setAttribute("aria-label", FULL_QUIT_LABEL);
+  quitButton.textContent = FULL_QUIT_LABEL;
+  quitButton.hidden = true;
+  quitButton.style.position = "fixed";
+  quitButton.style.zIndex = String(Number(FULL_Z) + 1);
+  quitButton.style.pointerEvents = "auto";
+  sized(quitButton);
+  quitButton.addEventListener("click", () => {
+    leaveFull();
+    focusBoard();
+  });
+  keepOff(quitButton);
+  host.append(quitButton);
+
+  function enterFull(r: Rec): void {
+    if (full === r.id) return;
+    const prev = full === null ? undefined : recs.get(full);
+    full = r.id;
+    prev?.bridge?.setFull(false);
+    r.bridge?.setFull(true);
+    render();
+  }
+  function leaveFull(): void {
+    if (full === null) return;
+    const r = recs.get(full);
+    full = null;
+    r?.bridge?.setFull(false);
+    render();
+  }
+  /** Milieu de la boîte de l'activité dans la scène (caméra ∘ matrice), ou de la scène en plein écran. */
+  function centerOf(r: Rec): { x: number; y: number } {
+    if (full === r.id) {
+      const b = deps.stage.getBoundingClientRect();
+      return { x: b.width / 2, y: b.height / 2 };
+    }
+    const cam = deps.camera();
+    const [a, b, c, d, e, f] = r.box.matrix;
+    const wx = (a * r.box.w) / 2 + (c * r.box.h) / 2 + e;
+    const wy = (b * r.box.w) / 2 + (d * r.box.h) / 2 + f;
+    return { x: cam.zoom * wx + cam.tx, y: cam.zoom * wy + cam.ty };
+  }
+  /** Signaux du jeu (DA-4), déjà filtrés par le pont (cette fenêtre, code parti, bloc actif) ; revérifiés ici : élément
+   *  encore là, activité connue, cadre monté. `rendre` : focus au tableau, l'activité reste choisie et en jeu. */
+  function signal(r: Rec, s: BlocSignal): void {
+    if (disposed || hidden || recs.get(r.id) !== r || !playable(r) || r.frame === null) return;
+    if (s.type === "geste") {
+      if (!r.play) return;
+      const c = centerOf(r);
+      deps.gesture?.(s.dx, s.dy, s.echelle, c.x, c.y);
+      return;
+    }
+    if (s.type === "plein-ecran") {
+      if (s.oui && r.play) enterFull(r);
+      else if (!s.oui && full === r.id) leaveFull();
+      return;
+    }
+    if (full === r.id) leaveFull();
+    if (!deps.selection().includes(r.id)) deps.select(r.id);
+    focusBoard();
+    render();
+  }
 
   function stop(r: Rec): void {
     if (r.timer !== null) timers.clear(r.timer);
@@ -248,7 +351,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const f = doc.createElement("iframe");
     // vocabulaire : attribut du cadre, jamais montré
     f.setAttribute("sandbox", BLOC_SANDBOX);
-    f.setAttribute("title", blockTitle(c));
+    f.setAttribute("title", r.activity !== null ? activityTitle(r.activity) : blockTitle(c));
     f.style.position = "absolute";
     f.style.left = "0";
     f.style.top = "0";
@@ -268,6 +371,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         render();
       },
       onStopped: () => park(r, "navigation"),
+      // DA-4 : signaux crus du seul cadre d'une activité connue ; un bloc ordinaire n'a pas `onSignal`, le pont les ignore.
+      ...(playable(r) ? { onSignal: (s: BlocSignal) => signal(r, s) } : {}),
     });
     // Correctif T7 : comme une page, un bloc dont le code n'est pas parti en `LOAD_TIMEOUT_MS` « ne répond pas ».
     r.timer = timers.set(() => {
@@ -352,7 +457,29 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     return { sig: items.map((i) => i.label).join("|") + (r.active ? "!" : "") + (r.confirming ? "?" : ""), items, ...(warn === undefined ? {} : { warn }) };
   }
 
+  /** Bande d'une activité (D18) : « Écrire dessus » ou « Jouer » ; ni « Arrêter » ni « Utiliser » : elle est en jeu par défaut. */
+  function activityActions(r: Rec & { content: CodeBlock }, overflow: boolean): Acts {
+    const items: Item[] = [];
+    if (playable(r)) {
+      if (parked(r.mode)) items.push({ label: "Relancer", icon: "play", run: () => setMode(r, "auto") });
+      else if (overflow && r.frame === null) items.push({ label: "Afficher", icon: "eye", run: () => { r.forced = ++tick; render(); } });
+      else if (r.frame !== null) {
+        items.push(r.play ? { label: "Écrire dessus", icon: "pen-line", run: () => setPlay(r, false) } : { label: "Jouer", icon: "play", run: () => setPlay(r, true) });
+      }
+    }
+    return { sig: items.map((i) => i.label).join("|"), items };
+  }
+  function setPlay(r: Rec, v: boolean): void {
+    // « Jouer » sur une activité choisie : comme « Utiliser la page », la sélection tombe d'abord (choisie = inerte, D17).
+    if (v && deps.selection().includes(r.id)) deps.deselect?.();
+    r.play = v;
+    if (!v && full === r.id) leaveFull();
+    r.signature = "";
+    render();
+  }
+
   function actionsOf(r: Rec, plan: Plan, overflow: boolean): Acts {
+    if (isCode(r) && isAct(r)) return activityActions(r, overflow);
     if (isCode(r)) return blocActions(r, overflow);
     const c = pageOf(r);
     const items: Item[] = [];
@@ -382,7 +509,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const band = r.band;
     band.className = "rb-web-band";
     band.setAttribute("role", "toolbar");
-    band.setAttribute("aria-label", isCode(r) ? "Bloc de code" : "Page web");
+    band.setAttribute("aria-label", isAct(r) ? "Activité" : isCode(r) ? "Bloc de code" : "Page web");
     band.dataset["id"] = r.id;
     band.style.pointerEvents = "auto";
     band.style.minHeight = BTN;
@@ -392,7 +519,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const grip = doc.createElement("button");
     grip.type = "button";
     grip.className = "rb-web-grip";
-    grip.title = isCode(r) ? "Déplacer le bloc" : "Déplacer la page";
+    grip.title = isAct(r) ? "Déplacer l'activité" : isCode(r) ? "Déplacer le bloc" : "Déplacer la page";
     grip.setAttribute("aria-label", grip.title);
     sized(grip);
     const gi = iconElement(doc, "grip-horizontal");
@@ -618,7 +745,14 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const y = cam.zoom * f + cam.ty + dy;
     const [a, b, c, d] = r.box.matrix;
     const hs = cam.zoom * r.box.h * Math.hypot(c, d);
-    if (r.frame !== null) {
+    if (r.frame !== null && full === r.id) {
+      // D21 : toute la scène, au-dessus des barres ; le bouton de sortie du tableau reste au-dessus du cadre.
+      r.frame.style.position = "fixed";
+      r.frame.style.width = "100vw";
+      r.frame.style.height = "100vh";
+      r.frame.style.transform = "none";
+    } else if (r.frame !== null) {
+      r.frame.style.position = "absolute";
       r.frame.style.width = `${r.box.w}px`;
       r.frame.style.height = `${r.box.h}px`;
       r.frame.style.transform = (dx !== 0 || dy !== 0 ? `translate(${dx}px, ${dy}px) ` : "") + cssMatrix(cam, r.box.matrix);
@@ -631,8 +765,9 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     // Sous le haut d'écran, la bande passe sous la boîte, ou sous le corps s'il est montré (il descend jusqu'à `y + bh`) ;
     // tant que le geste de confiance est proposé, sous la place du corps même caché : « ask » ne doit jamais être là où
     // l'avertissement s'ouvrira, sinon le second toucher d'un double toucher tomberait sur « Oui » sans lecture.
+    // Activité : la bande passe toujours sous la boîte, la barre d'outils de sélection (OI61) occupant le dessus.
     const under = r.body.hidden && !r.offers ? hs : bh;
-    r.band.style.transform = y < BAND_ROOM ? `translate(${x}px, ${y + under}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
+    r.band.style.transform = y < BAND_ROOM || isAct(r) ? `translate(${x}px, ${y + under}px)` : `translate(${x}px, ${y}px) translateY(-100%)`;
   }
 
   function publish(): void {
@@ -640,7 +775,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       .sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
       .map((r) => {
         const result = isCode(r) ? results.get(r.id) : undefined;
-        return { id: r.id, type: r.content.type, state: stateById(r), active: r.active, ...(result === undefined ? {} : { result }) };
+        const act = r.activity === null ? {} : { activity: true, known: r.activity.etat === "connue", play: r.play, full: full === r.id };
+        return { id: r.id, type: r.content.type, state: stateById(r), active: r.active, ...act, ...(result === undefined ? {} : { result }) };
       });
     deps.stage.dataset["web"] = JSON.stringify(rows);
   }
@@ -670,7 +806,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       if (entry === null) continue;
       seen.add(it.id);
       let r = recs.get(it.id);
-      if (r !== undefined && r.content.type !== entry.content.type) {
+      if (r !== undefined && (r.content.type !== entry.content.type || activityKey(r.activity) !== activityKey(entry.activity))) {
+        if (full === r.id) full = null;
         unmount(r);
         r.band.remove();
         r.body.remove();
@@ -683,6 +820,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
           band: doc.createElement("div"), actions: doc.createElement("div"), note: doc.createElement("span"), title: doc.createElement("button"), body: doc.createElement("div"), bodyKey: "", warn: null,
           signature: "", frame: null, loaded: false, timedOut: false, timer: null, active: false, forced: 0, drag: null,
           score: doc.createElement("span"), bridge: null, mode: "auto", confirming: false, offers: false, codeKey: "", settingsKey: "",
+          activity: entry.activity ?? null, play: true,
         };
         recs.set(it.id, r);
         buildBand(r);
@@ -700,6 +838,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         if (entry.trusted && !r.trusted) r.confirming = false;
         r.trusted = entry.trusted;
         r.box = it;
+        r.activity = entry.activity ?? null;
       }
     }
     for (const [id, r] of recs) {
@@ -714,6 +853,8 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
     const candidates: Rec[] = [];
     for (const r of recs.values()) {
       if (hidden) plans.set(r.id, "carte");
+      // Activité inconnue ou dont le type n'a pas pu être lu : aucun cadre, la carte et sa note (DA-5).
+      else if (isAct(r) && !playable(r)) plans.set(r.id, "carte");
       else if (isCode(r)) {
         // Bloc : jamais en carte pour sa marque (il monte en pause) ; arrêté par navigation : carte ; dans le
         // navigateur hors ligne, monté seulement s'il l'était déjà (H1-11).
@@ -735,6 +876,11 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       }
     }
     host.style.display = hidden ? "none" : "";
+    // D21 : le plein écran ne survit ni au masquage, ni à la disparition du cadre, ni à « Écrire dessus ».
+    if (full !== null) {
+      const f = recs.get(full);
+      if (hidden || f === undefined || plans.get(full) !== "vivant" || !f.play) full = null;
+    }
     for (const r of recs.values()) {
       const plan = plans.get(r.id)!;
       if (isCode(r)) refreshBloc(r);
@@ -747,20 +893,26 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       // Règle (correctif T7, bug 1 de l'essai T6) : un cadre sélectionné reste visible mais inerte, au repos, pour que
       // gestes et poignées de sélection aillent au tableau. Un cadre posé ici s'ouvre actif s'il n'est pas sélectionné ;
       // posé et sélectionné (« Poser », Ctrl+V), il s'ouvre au repos ; « Utiliser la page » le désélectionne et l'active.
-      if (sel.has(r.id)) {
+      // OI82 (D17, D18) : une activité n'a pas d'actif unique ; en jeu tant qu'elle n'est ni hors jeu ni choisie (le plein
+      // écran la garde jouable). Les branches d'OI69 ci-dessous ne touchent jamais une activité.
+      if (isAct(r)) {
+        pendingFresh.delete(r.id);
+        r.active = r.frame !== null && r.play && (full === r.id || !sel.has(r.id));
+      } else if (sel.has(r.id)) {
         r.active = false;
         pendingFresh.delete(r.id);
       } else if (pendingFresh.has(r.id) && r.frame !== null && !r.active) {
         pendingFresh.delete(r.id);
-        for (const o of recs.values()) o.active = false;
+        for (const o of recs.values()) if (!isAct(o)) o.active = false;
         r.active = true;
         for (const o of recs.values()) o.signature = "";
       } else if (r.frame === null) r.active = false;
       if (r.frame !== null) {
         r.frame.style.pointerEvents = r.active ? "auto" : "none";
         // DA-8 : au repos, le cadre est sous les canvas (z-index négatif dans la scène) et l'encre le recouvre ; actif, il est au-dessus.
-        r.frame.style.zIndex = r.active ? "" : "-1";
+        r.frame.style.zIndex = full === r.id ? FULL_Z : r.active ? "" : "-1";
       }
+      r.band.hidden = full === r.id;
       const a = actionsOf(r, plan, overflow.has(r.id));
       r.warn = a.warn ?? null;
       r.offers = r.warn !== null || a.items.some((i) => i.trust === true);
@@ -772,11 +924,15 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
         fillActions(r, a.items);
       }
       const st = stateById(r);
-      r.title.textContent = isCode(r) ? blockTitle(r.content) : pageTitle(pageOf(r));
+      r.title.textContent = r.activity !== null ? activityTitle(r.activity) : isCode(r) ? blockTitle(r.content) : pageTitle(pageOf(r));
       r.title.setAttribute("aria-label", r.title.textContent);
-      r.note.textContent = r.confirming ? "" : NOTE[st] ?? "";
+      r.note.textContent = r.confirming ? "" : noteOf(r, st);
       r.score.textContent = isCode(r) ? scoreText(results.get(r.id) ?? null) : "";
     }
+    quitButton.hidden = full === null;
+    // La scène isole son empilement : en plein écran elle monte au-dessus des barres (rb.css, `[data-act-full]`), sinon le
+    // bouton de sortie reste sous l'îlot du haut.
+    deps.stage.toggleAttribute("data-act-full", full !== null);
     publish();
     const key = [...recs.values()].filter(isLive).map((r) => r.id).sort().join("|");
     if (key !== holeKey) {
@@ -787,7 +943,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
 
   function rest(): void {
     for (const r of recs.values()) {
-      if (!r.active) continue;
+      if (!r.active || isAct(r)) continue;
       r.active = false;
       if (r.frame !== null) r.frame.style.pointerEvents = "none";
       r.signature = "";
@@ -796,10 +952,10 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   }
   function activate(id: string): void {
     const t = recs.get(id);
-    if (t === undefined || t.frame === null) return;
+    if (t === undefined || t.frame === null || isAct(t)) return;
     if (deps.selection().includes(id)) deps.deselect?.();
     if (deps.selection().includes(id)) return;
-    for (const r of recs.values()) if (r !== t) r.active = false;
+    for (const r of recs.values()) if (r !== t && !isAct(r)) r.active = false;
     t.active = true;
     for (const r of recs.values()) r.signature = "";
     render();
@@ -808,8 +964,17 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
   const outside = (e: Event): void => {
     const t = e.target;
     if (t instanceof Node && host.contains(t)) return;
-    if ([...recs.values()].some((r) => r.active)) rest();
+    if ([...recs.values()].some((r) => r.active && !isAct(r))) rest();
   };
+  /** D21 : Échap sur le tableau rend la page (dans le jeu, Échap n'atteint pas ce document : le jeu envoie `plein-ecran`). */
+  const onKey = (e: Event): void => {
+    if (full === null || (e as KeyboardEvent).key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    leaveFull();
+    focusBoard();
+  };
+  doc.addEventListener("keydown", onKey, true);
   const onNet = (): void => render();
   doc.addEventListener("pointerdown", outside, true);
   win?.addEventListener("online", onNet);
@@ -833,6 +998,7 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       for (const r of recs.values()) unmount(r);
       disposed = true;
       doc.removeEventListener("pointerdown", outside, true);
+      doc.removeEventListener("keydown", onKey, true);
       win?.removeEventListener("online", onNet);
       win?.removeEventListener("offline", onNet);
       recs.clear();
@@ -844,5 +1010,18 @@ export function createWebFrames(deps: WebFramesDeps): WebFrames {
       return results.get(id) ?? null;
     },
     live: (id) => isLive(recs.get(id)),
+    play(id) {
+      const r = recs.get(id);
+      // DA-4 : seulement une activité connue dont le code est parti (pont `envoye`) ; sinon faux, aucun message.
+      if (disposed || hidden || r === undefined || !playable(r) || r.frame === null || r.bridge?.state !== "envoye") return false;
+      r.play = true;
+      r.signature = "";
+      render();
+      if (r.frame === null || r.bridge === null) return false;
+      r.bridge.giveHand();
+      r.frame.focus({ preventScroll: true });
+      return true;
+    },
+    fullscreen: () => full,
   };
 }

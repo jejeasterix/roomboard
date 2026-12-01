@@ -48,7 +48,7 @@ export interface ToolbarView {
   /** C5 (I25) : id de l'image sélectionnée seule ; absent ou null : aucune (bouton « Image » grisé). */
   readonly selectionImage?: string | null;
   /** OI69 : la sélection seule est un élément web (page ou bloc de code) ; absent ou null : non. */
-  readonly selectionWeb?: { readonly id: string; readonly type: "page" | "code"; readonly trusted: boolean } | null;
+  readonly selectionWeb?: { readonly id: string; readonly type: "page" | "code" | "activite"; readonly trusted: boolean; readonly modele?: string } | null;
   /** OG73 (D24, D26, D23) : « Symétrique » permis ; « Cacher » permis ; tout est caché (« Montrer ») ; mode Axe ouvert. */
   readonly mirrorable?: boolean;
   readonly hideable?: boolean;

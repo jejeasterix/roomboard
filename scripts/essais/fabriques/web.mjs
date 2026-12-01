@@ -1,6 +1,6 @@
 // Fabrique des éléments web d'essai (OI69, T9, DA-6, DA-7) : PNG `iTXt` `roomboard-web` écrit ici (sans importer le TS) et
 // `.roomboard` « reçu d'un tiers ». Le secret de l'installation n'est pas connu d'ici : tout contenu fabriqué porte la
-// marque fausse (64 zéros) ou n'en porte pas, donc le bloc s'ouvre « en pause » (Scripts en pause) jusqu'à « Activer ».
+// marque fausse (64 zéros) ou n'en porte pas, donc le bloc s'ouvre « en pause » (Programme en pause) jusqu'à « Activer ».
 import { deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { zipEntries } from "../commun.mjs";

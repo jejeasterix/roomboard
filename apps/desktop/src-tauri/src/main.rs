@@ -423,6 +423,7 @@ async fn annotation_enter(
     let annotate = match app.get_webview_window(ANNOTATE) {
         Some(w) => w,
         None => {
+            // vocabulaire : nom de fichier ou type technique, jamais montré
             let builder = WebviewWindowBuilder::new(&app, ANNOTATE, WebviewUrl::App("index.html?fenetre=annotation".into()))
                 .title("RoomBoard — annotation")
                 .transparent(true)
@@ -621,6 +622,7 @@ fn main() {
         // Un seul chemin ; tout autre, ou des octets sans la marque de la page (repli de Tauri sur index.html) : 404.
         .register_uri_scheme_protocol("rbbloc", |ctx, request| {
             let path = request.uri().path().to_string();
+            // vocabulaire : nom de fichier ou type technique, jamais montré
             let body = ctx.app_handle().asset_resolver().get("bloc-hote.html".to_string()).map(|a| a.bytes);
             let r = roomboard_shell::bloc::bloc_response(&path, body);
             let mut b = tauri::http::Response::builder().status(r.status);

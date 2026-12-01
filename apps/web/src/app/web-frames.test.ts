@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Matrix } from "../core/api";
+import type { ActivityRef } from "../activities/activity-file";
 import type { CodeBlock, WebContent } from "../web/web-file";
 import type { WebEntry, WebIndex } from "../web/web-index";
 import { cssMatrix } from "./text-editor";
-import { blocHostUrlFor, createWebFrames, LOAD_TIMEOUT_MS, MAX_LIVE, TRUST_STEPS, WARN_ACTIVATE, type WebFrames, type WebFramesDeps } from "./web-frames";
+import {
+  ACTIVITY_NOTE_NEWER, ACTIVITY_NOTE_NO_CODE, blocHostUrlFor, createWebFrames, FULL_QUIT_LABEL, FULL_Z, LOAD_TIMEOUT_MS, MAX_LIVE, TRUST_STEPS, WARN_ACTIVATE, type WebFrames, type WebFramesDeps,
+} from "./web-frames";
 
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
 const page = (url: string, extra: Partial<{ title: string; card: true }> = {}): WebContent => ({ v: 1, type: "page", url, title: extra.title ?? "Ma page", ...(extra.card === true ? { card: true as const } : {}) });
@@ -16,7 +19,7 @@ interface Rig {
   readonly entries: Map<string, WebEntry | null>;
   readonly items: { id: string; assetId: string; assetName: string; matrix: Matrix; w: number; h: number }[];
   readonly state: { page: string; selection: string[]; online: boolean; camera: { zoom: number; tx: number; ty: number } };
-  readonly calls: { replace: unknown[][]; open: string[]; select: string[]; menu: unknown[][]; edit: string[]; move: unknown[][]; deselect: string[] };
+  readonly calls: { replace: unknown[][]; open: string[]; select: string[]; menu: unknown[][]; edit: string[]; move: unknown[][]; deselect: string[]; gesture: unknown[][] };
   fire(ms: number): void;
   pending(): number;
 }
@@ -28,18 +31,20 @@ afterEach(() => {
   }
 });
 
-function rig(pages: readonly { id: string; content: WebContent | null; trusted?: boolean }[]): Rig {
+function rig(pages: readonly { id: string; content: WebContent | null; trusted?: boolean; activity?: ActivityRef }[]): Rig {
   const stage = document.createElement("div");
   stage.id = "stage";
   document.body.append(stage);
   const entries = new Map<string, WebEntry | null>();
   const items: Rig["items"] = [];
   for (const p of pages) {
-    entries.set(`a-${p.id}`, p.content === null ? null : { content: p.content, trusted: p.trusted ?? true });
-    items.push({ id: p.id, assetId: `a-${p.id}`, assetName: p.content === null ? "photo.png" : "page-web.png", matrix: ID, w: 960, h: 540 });
+    entries.set(`a-${p.id}`, p.content === null ? null : { content: p.content, trusted: p.trusted ?? true, ...(p.activity === undefined ? {} : { activity: p.activity }) });
+    // vocabulaire : nom de fichier, jamais montré
+    const name = p.content === null ? "photo.png" : p.activity !== undefined ? "activite.png" : "page-web.png";
+    items.push({ id: p.id, assetId: `a-${p.id}`, assetName: name, matrix: ID, w: 960, h: 540 });
   }
   const state = { page: "pg1", selection: [] as string[], online: true, camera: { zoom: 1, tx: 0, ty: 0 } };
-  const calls: Rig["calls"] = { replace: [], open: [], select: [], menu: [], edit: [], move: [], deselect: [] };
+  const calls: Rig["calls"] = { replace: [], open: [], select: [], menu: [], edit: [], move: [], deselect: [], gesture: [] };
   const index: WebIndex = { peek: (a) => entries.get(a), load: async (a) => entries.get(a) ?? null, onChange: () => () => {} };
   const timers: { h: number; fn: () => void; ms: number }[] = [];
   let next = 1;
@@ -56,6 +61,7 @@ function rig(pages: readonly { id: string; content: WebContent | null; trusted?:
     menu: (...a) => void calls.menu.push(a),
     edit: (id) => void calls.edit.push(id),
     move: (...a) => void calls.move.push(a),
+    gesture: (...a) => void calls.gesture.push(a),
     deselect: () => {
       calls.deselect.push(state.selection.join(","));
       state.selection = [];
@@ -453,11 +459,11 @@ describe("calque des cadres : bloc de code", () => {
     expect(oracle(r)[0]).toMatchObject({ id: "c1", type: "code", state: "actif" });
   });
 
-  it("marque fausse → pause, Scripts en pause, bouton Activer, code sans JS", () => {
+  it("marque fausse → pause, Programme en pause, bouton Activer, code sans JS", () => {
     const r = rig([{ id: "c1", content: code(), trusted: false }]);
     expect(oracle(r)[0]!.state).toBe("pause");
-    expect(band(r, "c1").textContent).toContain("Scripts en pause");
-    expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
+    expect(band(r, "c1").textContent).toContain("Programme en pause");
+    expect(button(r, "c1", "Activer le programme de ce bloc")).toBeTruthy();
     expect(button(r, "c1", "Arrêter")).toBeUndefined();
     const w = handshake(iframes(r)[0]!);
     expect(sentCode(w)).toMatchObject({ js: "", actif: false, html: "<h1>Jeu</h1>" });
@@ -466,18 +472,18 @@ describe("calque des cadres : bloc de code", () => {
   it("Activer → avertissement, puis replace marquer", () => {
     const c = code();
     const r = rig([{ id: "c1", content: c, trusted: false }]);
-    button(r, "c1", "Activer les scripts de ce bloc").click();
+    button(r, "c1", "Activer le programme de ce bloc").click();
     expect(r.calls.replace).toEqual([]);
     expect(shownText(r, "c1")).toContain("Ce bloc vient d'un autre appareil");
     button(r, "c1", "Annuler").click();
     expect(r.calls.replace).toEqual([]);
-    expect(button(r, "c1", "Activer les scripts de ce bloc")).toBeTruthy();
-    button(r, "c1", "Activer les scripts de ce bloc").click();
-    press(button(r, "c1", "Oui, activer les scripts"));
+    expect(button(r, "c1", "Activer le programme de ce bloc")).toBeTruthy();
+    button(r, "c1", "Activer le programme de ce bloc").click();
+    press(button(r, "c1", "Oui, activer le programme"));
     expect(r.calls.replace).toEqual([["c1", c, "marquer"]]);
   });
 
-  it("Arrêter → cadre recréé, actif false, Scripts arrêtés", () => {
+  it("Arrêter → cadre recréé, actif false, Programme arrêté", () => {
     const r = rig([{ id: "c1", content: code() }]);
     const old = iframes(r)[0]!;
     handshake(old);
@@ -488,7 +494,7 @@ describe("calque des cadres : bloc de code", () => {
     expect(old.isConnected).toBe(false);
     expect(now[0]!.getAttribute("sandbox")).toBe("allow-scripts");
     expect(oracle(r)[0]!.state).toBe("arrete");
-    expect(band(r, "c1").textContent).toContain("Scripts arrêtés");
+    expect(band(r, "c1").textContent).toContain("Programme arrêté");
     const w = handshake(now[0]!);
     expect(sentCode(w)).toMatchObject({ js: "", actif: false });
   });
@@ -906,5 +912,338 @@ describe("bande, corps et clavier (OI69, relecture adversariale)", () => {
       r.frames.sync();
       expect(document.activeElement).toBe(yes);
     }
+  });
+});
+
+// OI82 (T7, D17-D21, DA-4, DA-5) : cadres d'activité. Patron écarté : l'actif unique d'OI69 (`activate`, `rest`,
+// `outside`, branche `pendingFresh` de `render` mettent tous les autres cadres au repos). Une activité connue est en jeu
+// par défaut, plusieurs ensemble ; seuls « Écrire dessus », la sélection (hors plein écran) et le masquage l'arrêtent.
+const QUIZ_DATA = { v: 1 as const, type: "activite" as const, modele: "quiz" as const, version: 1, settings: [] };
+const known = (titre = "Les planètes", codeOk = true): ActivityRef => ({ etat: "connue", modele: "quiz", version: 1, titre, data: QUIZ_DATA, code: codeOk });
+/** Contenu d'une activité connue (DA-5) : bloc en mémoire, `html` vide, code des types, réglages. */
+const actCode = (): WebContent => code({ html: "", js: "/* moteur et plateau */" });
+const act = (id: string, ref: ActivityRef = known()): { id: string; content: WebContent; activity: ActivityRef } => ({ id, content: actCode(), activity: ref });
+type ActRow = { id: string; active: boolean; activity?: boolean; known?: boolean; play?: boolean; full?: boolean };
+const row = (r: Rig, id: string): ActRow => (oracle(r) as ActRow[]).find((x) => x.id === id)!;
+const frameTitled = (r: Rig, t: string): HTMLIFrameElement => iframes(r).find((f) => f.getAttribute("title") === t)!;
+const quit = (r: Rig): HTMLButtonElement | null => r.stage.querySelector(".rb-act-quit");
+/** Aucun cadre fixe laissé au-dessus des barres (D21) : ni z-index du plein écran, ni élément fixe montré. */
+const aboveBars = (r: Rig): HTMLElement[] =>
+  [...r.stage.querySelectorAll<HTMLElement>("*")].filter((e) => e.style.zIndex === FULL_Z || (e.style.position === "fixed" && !e.hidden));
+const FULL_ON = { rb: 1, type: "plein-ecran", oui: true };
+
+describe("calque des cadres : activités (OI82, T7)", () => {
+  it("bloc ordinaire : signaux ignorés", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    const before = document.activeElement;
+    post(FULL_ON, w);
+    post({ rb: 1, type: "geste", dx: 10, dy: 10, echelle: 1.5 }, w);
+    post({ rb: 1, type: "rendre" }, w);
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(r.calls.gesture).toEqual([]);
+    expect(document.activeElement).toBe(before);
+    expect(f.style.position).toBe("absolute");
+    expect(aboveBars(r)).toEqual([]);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("activité : signaux d'un autre cadre ou d'une autre fenêtre ignorés", () => {
+    const r = rig([act("a1"), { id: "c1", content: code() }]);
+    const wa = handshake(frameTitled(r, "Quiz · Les planètes"));
+    const wc = handshake(frameTitled(r, "Jeu"));
+    post(FULL_ON, wc);
+    post(FULL_ON, { postMessage: vi.fn() });
+    post(FULL_ON, window);
+    post({ rb: 1, type: "geste", dx: 1, dy: 1, echelle: 1 }, wc);
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(r.calls.gesture).toEqual([]);
+    post(FULL_ON, wa);
+    expect(r.frames.fullscreen()).toBe("a1");
+  });
+
+  it("play avant la poignée de main : faux, aucun message", () => {
+    const r = rig([act("a1")]);
+    const f = iframes(r)[0]!;
+    const w = spyWin(f);
+    expect(r.frames.play("a1")).toBe(false);
+    expect(w.postMessage).not.toHaveBeenCalled();
+    post(PRET, w);
+    loaded(f);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    button(r, "a1", "Écrire dessus").click();
+    expect(row(r, "a1").play).toBe(false);
+    expect(r.frames.play("a1")).toBe(true);
+    expect(w.postMessage.mock.calls[1]).toEqual([{ rb: 1, type: "main" }, "*"]);
+    expect(row(r, "a1")).toMatchObject({ play: true, active: true });
+    expect(r.frames.play("absent")).toBe(false);
+  });
+
+  it("play d'un bloc ordinaire : faux, aucune main donnée", () => {
+    const r = rig([{ id: "c1", content: code() }]);
+    const w = handshake(iframes(r)[0]!);
+    expect(r.frames.play("c1")).toBe(false);
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("plein écran levé quand l'onglet est masqué", () => {
+    const r = rig([act("a1")]);
+    const w = handshake(iframes(r)[0]!);
+    post(FULL_ON, w);
+    expect(r.frames.fullscreen()).toBe("a1");
+    expect(aboveBars(r).length).toBeGreaterThan(0);
+    r.frames.hide();
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(quit(r) === null || quit(r)!.hidden).toBe(true);
+    expect(aboveBars(r)).toEqual([]);
+    r.frames.show();
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(aboveBars(r)).toEqual([]);
+    expect(quit(r) === null || quit(r)!.hidden).toBe(true);
+  });
+
+  it("plein écran : cadre au-dessus des barres, bande cachée, « Quitter le plein écran » hors du cadre", () => {
+    const r = rig([act("a1")]);
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    post(FULL_ON, w);
+    expect(r.frames.fullscreen()).toBe("a1");
+    expect(f.style.position).toBe("fixed");
+    expect(f.style.zIndex).toBe(FULL_Z);
+    expect(f.style.pointerEvents).toBe("auto");
+    expect(band(r, "a1").hidden).toBe(true);
+    expect(row(r, "a1").full).toBe(true);
+    const q = quit(r)!;
+    expect(q.hidden).toBe(false);
+    expect(q.getAttribute("aria-label")).toBe(FULL_QUIT_LABEL);
+    expect(q.textContent).toContain(FULL_QUIT_LABEL);
+    expect(f.contains(q)).toBe(false);
+    expect(Number(q.style.zIndex)).toBeGreaterThan(Number(FULL_Z));
+    expect(q.style.minHeight).toBe("var(--rb-btn-m)");
+    expect(w.postMessage).toHaveBeenLastCalledWith({ rb: 1, type: "plein-ecran", oui: true }, "*");
+    press(q);
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(f.style.position).toBe("absolute");
+    expect(aboveBars(r)).toEqual([]);
+    expect(band(r, "a1").hidden).toBe(false);
+    expect(q.hidden).toBe(true);
+    expect(row(r, "a1")).toMatchObject({ full: false, play: true, active: true });
+    expect(w.postMessage).toHaveBeenLastCalledWith({ rb: 1, type: "plein-ecran", oui: false }, "*");
+  });
+
+  it("plein écran : un seul cadre à la fois, oui:false du jeu rend la page", () => {
+    const r = rig([act("a1"), act("a2", known("Les fleuves"))]);
+    const w1 = handshake(frameTitled(r, "Quiz · Les planètes"));
+    const w2 = handshake(frameTitled(r, "Quiz · Les fleuves"));
+    post(FULL_ON, w1);
+    post(FULL_ON, w2);
+    expect(r.frames.fullscreen()).toBe("a2");
+    expect(frameTitled(r, "Quiz · Les planètes").style.zIndex).not.toBe(FULL_Z);
+    post({ rb: 1, type: "plein-ecran", oui: false }, w2);
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(aboveBars(r)).toEqual([]);
+  });
+
+  it("Échap sur le tableau : plein écran levé, focus au tableau", () => {
+    const r = rig([act("a1")]);
+    const w = handshake(iframes(r)[0]!);
+    post(FULL_ON, w);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(document.activeElement).toBe(r.stage);
+    expect(aboveBars(r)).toEqual([]);
+    expect(row(r, "a1")).toMatchObject({ play: true, active: true });
+  });
+
+  it("changement de page : plein écran levé", () => {
+    const r = rig([act("a1")]);
+    post(FULL_ON, handshake(iframes(r)[0]!));
+    r.items.splice(0);
+    r.state.page = "pg2";
+    r.frames.sync();
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(aboveBars(r)).toEqual([]);
+  });
+
+  it("deux activités en jeu ensemble", () => {
+    const r = rig([act("a1"), act("a2", known("Les fleuves"))]);
+    expect(iframes(r)).toHaveLength(2);
+    for (const f of iframes(r)) {
+      expect(f.style.pointerEvents).toBe("auto");
+      expect(f.style.zIndex).toBe("");
+    }
+    expect([row(r, "a1").active, row(r, "a2").active]).toEqual([true, true]);
+    r.frames.activate("a2");
+    expect([row(r, "a1").active, row(r, "a2").active]).toEqual([true, true]);
+    expect([r.frames.live("a1"), r.frames.live("a2")]).toEqual([false, false]);
+  });
+
+  it("toucher hors du calque : activités toujours en jeu", () => {
+    const r = rig([act("a1"), { id: "p1", content: page("https://example.org/x") }]);
+    const fa = frameTitled(r, "Quiz · Les planètes");
+    expect(fa.style.pointerEvents).toBe("auto");
+    button(r, "p1", "Utiliser la page").click();
+    expect(row(r, "p1").active).toBe(true);
+    expect(row(r, "a1").active).toBe(true);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(row(r, "p1").active).toBe(false);
+    expect(row(r, "a1")).toMatchObject({ active: true, play: true });
+    r.frames.rest();
+    expect(fa.style.pointerEvents).toBe("auto");
+    expect(fa.style.zIndex).toBe("");
+    expect(r.frames.live("a1")).toBe(false);
+  });
+
+  it("cadre posé à côté : l'activité reste en jeu", () => {
+    const r = rig([act("a1")]);
+    r.entries.set("a-p2", { content: page("https://example.org/y"), trusted: true });
+    r.items.push({ id: "p2", assetId: "a-p2", assetName: "page-web.png", matrix: ID, w: 960, h: 540 });
+    r.frames.sync();
+    expect(row(r, "p2").active).toBe(true);
+    expect(row(r, "a1").active).toBe(true);
+    expect(frameTitled(r, "Quiz · Les planètes").style.pointerEvents).toBe("auto");
+  });
+
+  it("Écrire dessus : hors jeu, Jouer : en jeu", () => {
+    const r = rig([act("a1")]);
+    const f = iframes(r)[0]!;
+    expect(f.style.pointerEvents).toBe("auto");
+    expect(r.frames.live("a1")).toBe(false);
+    button(r, "a1", "Écrire dessus").click();
+    expect(f.style.pointerEvents).toBe("none");
+    expect(f.style.zIndex).toBe("-1");
+    expect(r.frames.live("a1")).toBe(true);
+    expect(row(r, "a1")).toMatchObject({ play: false, active: false });
+    expect(button(r, "a1", "Écrire dessus")).toBeUndefined();
+    button(r, "a1", "Jouer").click();
+    expect(iframes(r)).toEqual([f]);
+    expect(f.style.pointerEvents).toBe("auto");
+    expect(f.style.zIndex).toBe("");
+    expect(row(r, "a1")).toMatchObject({ play: true, active: true });
+  });
+
+  it("inconnue : aucun cadre, note de version", () => {
+    const r = rig([act("a1", { etat: "inconnue", modele: "dessin", version: 4 })]);
+    expect(iframes(r)).toHaveLength(0);
+    expect(r.stage.querySelector("[src]")).toBeNull();
+    expect(band(r, "a1").getAttribute("aria-label")).toBe("Activité");
+    expect(band(r, "a1").querySelector(".rb-web-note")!.textContent).toBe(ACTIVITY_NOTE_NEWER);
+    expect(button(r, "a1", "Jouer")).toBeUndefined();
+    expect(button(r, "a1", "Écrire dessus")).toBeUndefined();
+    expect(r.frames.play("a1")).toBe(false);
+    expect(row(r, "a1")).toMatchObject({ activity: true, known: false });
+  });
+
+  it("code manquant : note ACTIVITY_NOTE_NO_CODE", () => {
+    const r = rig([act("a1", known("Les planètes", false))]);
+    expect(iframes(r)).toHaveLength(0);
+    expect(band(r, "a1").querySelector(".rb-web-note")!.textContent).toBe(ACTIVITY_NOTE_NO_CODE);
+    expect(r.frames.play("a1")).toBe(false);
+    expect(row(r, "a1")).toMatchObject({ activity: true, known: true });
+  });
+
+  it("geste : gesture appelé aux coordonnées de la scène", () => {
+    const r = rig([act("a1")]);
+    r.items[0]!.matrix = [1, 0, 0, 1, 100, 50];
+    r.state.camera = { zoom: 2, tx: 10, ty: 20 };
+    r.frames.sync();
+    const w = handshake(iframes(r)[0]!);
+    post({ rb: 1, type: "geste", dx: 12, dy: -8, echelle: 1.25 }, w);
+    // Milieu de la boîte : monde (580, 320) → scène (2·580 + 10, 2·320 + 20).
+    expect(r.calls.gesture).toEqual([[12, -8, 1.25, 1170, 660]]);
+    post({ rb: 1, type: "geste", dx: 900, dy: 0, echelle: 1 }, w);
+    expect(r.calls.gesture).toHaveLength(1);
+  });
+
+  it("rendre : focus au tableau, l'activité reste choisie et en jeu", () => {
+    const r = rig([act("a1")]);
+    r.state.selection = ["a1"];
+    r.frames.sync();
+    const f = iframes(r)[0]!;
+    const w = handshake(f);
+    expect(r.frames.play("a1")).toBe(true);
+    expect(document.activeElement).toBe(f);
+    post({ rb: 1, type: "rendre" }, w);
+    expect(document.activeElement).toBe(r.stage);
+    expect(r.state.selection).toEqual(["a1"]);
+    expect(row(r, "a1").play).toBe(true);
+    expect(iframes(r)).toEqual([f]);
+    r.state.selection = [];
+    r.frames.sync();
+    expect(f.style.pointerEvents).toBe("auto");
+    expect(row(r, "a1")).toMatchObject({ active: true, play: true });
+  });
+
+  it("rendre d'une activité jouée au doigt : elle devient choisie, toujours en jeu", () => {
+    const r = rig([act("a1")]);
+    const w = handshake(iframes(r)[0]!);
+    post({ rb: 1, type: "rendre" }, w);
+    expect(r.calls.select).toEqual(["a1"]);
+    expect(document.activeElement).toBe(r.stage);
+    expect(row(r, "a1").play).toBe(true);
+  });
+
+  it("bande d'activité : « Activité », titre « Quiz · <titre> », Écrire dessus, cibles ≥ 48 px, hors du cadre", () => {
+    const r = rig([act("a1")]);
+    const b = band(r, "a1");
+    const f = iframes(r)[0]!;
+    expect(b.getAttribute("aria-label")).toBe("Activité");
+    expect(b.querySelector(".rb-web-title")!.textContent).toBe("Quiz · Les planètes");
+    expect(f.getAttribute("title")).toBe("Quiz · Les planètes");
+    expect(button(r, "a1", "Écrire dessus")).toBeDefined();
+    expect(button(r, "a1", "Utiliser le bloc")).toBeUndefined();
+    expect(button(r, "a1", "Arrêter")).toBeUndefined();
+    for (const x of b.querySelectorAll("button")) expect(x.style.minHeight).toBe("var(--rb-btn-m)");
+    expect(f.contains(b)).toBe(false);
+    expect(b.contains(f)).toBe(false);
+  });
+
+  it("activité choisie : cadre visible inerte ; en plein écran, jouable", () => {
+    const r = rig([act("a1")]);
+    r.state.selection = ["a1"];
+    r.frames.sync();
+    const f = iframes(r)[0]!;
+    expect(f.style.pointerEvents).toBe("none");
+    expect(row(r, "a1")).toMatchObject({ play: true, active: false });
+    post(FULL_ON, handshake(f));
+    expect(f.style.pointerEvents).toBe("auto");
+    expect(row(r, "a1")).toMatchObject({ active: true, full: true });
+  });
+
+  it("7 activités → 6 cadres en jeu + Afficher (MAX_LIVE commun)", () => {
+    const ids = Array.from({ length: 7 }, (_, i) => `a${i}`);
+    const r = rig(ids.map((id) => act(id, known(`Titre ${id}`))));
+    expect(iframes(r)).toHaveLength(MAX_LIVE);
+    expect(ids.filter((id) => button(r, id, "Afficher") !== undefined)).toHaveLength(1);
+  });
+});
+
+// OI82 (T16a) : la scène est un contexte d'empilement isolé (`.rb-stage { isolation: isolate }`) plus bas que les îlots
+// (`.rb-islands { z-index: 2 }`) : le z-index du cadre plein écran et du bouton de sortie ne pouvait pas dépasser les barres,
+// et un vrai toucher sur « Quitter le plein écran » tombait sur l'îlot du haut. La scène se marque donc tant qu'une
+// activité est en plein écran (`data-act-full`), et le style la monte au-dessus des barres.
+describe("calque des cadres : plein écran au-dessus des barres (OI82, T16a)", () => {
+  it("la scène porte data-act-full tant qu'une activité est en plein écran", () => {
+    const r = rig([act("a1")]);
+    const w = handshake(frameTitled(r, "Quiz · Les planètes"));
+    expect(r.stage.hasAttribute("data-act-full")).toBe(false);
+    post(FULL_ON, w);
+    expect(r.frames.fullscreen()).toBe("a1");
+    expect(r.stage.hasAttribute("data-act-full")).toBe(true);
+    quit(r)!.click();
+    expect(r.frames.fullscreen()).toBeNull();
+    expect(r.stage.hasAttribute("data-act-full")).toBe(false);
+  });
+});
+
+describe("barre de l'activité sous le cadre (T20, constat 7)", () => {
+  // La barre d'outils de sélection (OI61) se pose au-dessus de la sélection : la barre de l'activité passe dessous.
+  it("activité loin du haut d'écran : barre sous la boîte, jamais au-dessus", () => {
+    const r = rig([act("a1")]);
+    r.state.camera = { zoom: 1, tx: 0, ty: 300 };
+    r.frames.sync();
+    expect(band(r, "a1").style.transform).not.toContain("translateY(-100%)");
+    expect(band(r, "a1").style.transform).toMatch(/^translate\(0px, 8\d\dpx\)$/);
   });
 });

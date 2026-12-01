@@ -34,6 +34,7 @@ export function resolveBoardFormat(ext: ZipBoard, paths: readonly string[]): Zip
   const has = (n: string): boolean => lower.includes(n);
   const pages = lower.some((p) => /^page\d+\.svg$/.test(p));
   // N6 : un `.notebook` sans manifeste reste un `notebook` (ordre déduit des noms, T5) ; un autre ZIP de pages sans manifeste est un `.ubz`.
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const marks = { iwb: has("content.xml"), notebook: pages && (has("imsmanifest.xml") || ext === "notebook"), olf: has("content.json"), ubz: pages && !has("imsmanifest.xml") } as const;
   if (marks[ext]) return ext;
   for (const f of ["iwb", "notebook", "olf", "ubz"] as const) if (marks[f]) return f;
@@ -57,6 +58,7 @@ export function boardSources(format: ZipBoard, entries: readonly { readonly path
       content = e.blob;
       continue;
     }
+    // vocabulaire : nom de fichier ou type technique, jamais montré
     if (format === "olf" && lower === "content.json") {
       json = e.blob;
       continue;

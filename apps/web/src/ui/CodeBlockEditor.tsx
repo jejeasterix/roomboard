@@ -102,6 +102,7 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
     if (!b.ok || host === undefined) return;
     stopPreview();
     const f = document.createElement("iframe");
+    // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
     f.setAttribute("sandbox", "allow-scripts");
     f.setAttribute("title", "Aperçu du bloc");
     f.setAttribute("src", props.blocHostUrl);
@@ -223,7 +224,8 @@ export function CodeBlockEditor(props: CodeBlockEditorProps): JSX.Element {
       <Show when={message()}>{(m) => <p class="rb-code-message" role="alert">{m()}</p>}</Show>
       <div class="rb-code-body">
         <div class="rb-code-zones">
-          {zone("rb-code-html", "Structure (HTML)", html, setHtml, 6, (el) => (area = el))}
+          {/* vocabulaire : identifiant de style, jamais montré */}
+          {zone("rb-code-html", "Structure de la page", html, setHtml, 6, (el) => (area = el))}
           {zone("rb-code-css", "Mise en forme (CSS)", css, setCss, 4)}
           {zone("rb-code-js", "Programme (JavaScript)", js, setJs, 6)}
           {zone("rb-code-settings", "Réglages", settings, setSettings, 3)}

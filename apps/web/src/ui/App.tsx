@@ -78,8 +78,16 @@ import { GridPanel } from "./GridPanel";
 import { HelpPanel } from "./HelpPanel";
 import { WebPageSheet } from "./WebPageSheet";
 import { CodeBlockEditor } from "./CodeBlockEditor";
+import { ActivityEditor } from "./ActivityEditor";
+import { activityBlock } from "../activities/activity-entry";
+import { sharedModelCode } from "../activities/model-code";
+import { CATALOG, modelOf } from "../activities/catalog";
+import type { ModelCode } from "../activities/model-code";
+import { decodeActivity, type Activity } from "../activities/activity-file";
+import { anchorOf } from "../platform/image-import";
+import { isActivityOrWebAssetName } from "../activities/asset-names";
 import { blocHostUrlFor } from "../app/web-frames";
-import { isWebAssetName, type CodeBlock } from "../web/web-file";
+import { type CodeBlock } from "../web/web-file";
 import { FOCUS_TOOLS, focusStage, watchStageFocus } from "./stage-focus";
 import { isHelpKey } from "./shortcuts";
 import { ImagePanel } from "./ImagePanel";
@@ -142,7 +150,7 @@ export interface AppProps {
   readonly calculator?: Calculator;
 }
 
-type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code";
+type Panel = "settings" | "profiles" | "editor" | "grid" | "image" | "library" | "backgrounds" | "help" | "class-tools" | "web" | "code" | "activity";
 
 export function App(props: AppProps): JSX.Element {
   const ws = props.workspace;
@@ -151,6 +159,19 @@ export function App(props: AppProps): JSX.Element {
   const [state, setState] = createSignal<EngineState>(ws.active().board.engine.state());
   const [panel, setPanel] = createSignal<Panel | null>(null);
   /** OI69 (T8) : bloc ouvert dans l'éditeur ; null avec le panneau « code » : bloc neuf. */
+  /** OI82 : activité en cours de modification (null : nouvelle) ; code des types lu avant l'ouverture, pour l'aperçu. */
+  const [activityTarget, setActivityTarget] = createSignal<{ id: string; activity: Activity } | null>(null);
+  const modelCodes = new Map<string, ModelCode>();
+  const loadModelCodes = async (): Promise<void> => {
+    const load = sharedModelCode();
+    await Promise.all(CATALOG.models.map(async (m) => {
+      try { modelCodes.set(m.id, await load(m)); } catch { /* le type sans code : aperçu vide */ }
+    }));
+  };
+  const openActivity = (target: { id: string; activity: Activity } | null): void => {
+    setActivityTarget(target);
+    void loadModelCodes().then(() => leaveEditor(() => setPanel("activity")));
+  };
   const [codeTarget, setCodeTarget] = createSignal<{ id: string; block: CodeBlock; trusted: boolean } | null>(null);
   /** design-l3 (L3-3, DA-L3-3) : brouillon de l'éditeur montré par la page ; null : le profil enregistré. Rien n'est écrit :
    *  `main.ts`, le magasin et l'annotation lisent toujours le profil actif. */
@@ -301,6 +322,7 @@ export function App(props: AppProps): JSX.Element {
   const stopClipboard = ws.onClipboard(() => bump());
   createEffect(() => {
     if (panel() !== "code") setCodeTarget(null);
+    if (panel() !== "activity") setActivityTarget(null);
   });
   const stopBlockEdit = ws.onBlockEdit?.((id) => {
     const found = ws.codeBlockOf(id);
@@ -308,9 +330,14 @@ export function App(props: AppProps): JSX.Element {
     setCodeTarget({ id, ...found });
     setPanel("code");
   });
+  const stopActivityEdit = ws.onActivityEdit?.((id) => {
+    const activity = ws.activityOf(id);
+    if (activity !== null) openActivity({ id, activity });
+  });
   onCleanup(() => {
     stopClipboard();
     stopBlockEdit?.();
+    stopActivityEdit?.();
     stopTabs();
     stopState?.();
     stopMedia?.();
@@ -763,7 +790,8 @@ export function App(props: AppProps): JSX.Element {
       // OI69 : même critère que les cadres web (`visible`, board-session) : le nom de l'asset de l'image.
       estWeb: (id) => {
         const el = tab.board.doc.element(id);
-        return el?.kind === "image" && isWebAssetName(tab.board.doc.asset(el.image.asset)?.name ?? "");
+        const name = tab.board.doc.asset(el?.kind === "image" ? el.image.asset : "")?.name ?? "";
+        return el?.kind === "image" && isActivityOrWebAssetName(name);
       },
       rendrePdf: (asset, index, scale, w, h) => ws.pdfPageBitmap(tab, asset, index, scale, w, h) as Promise<SourceLue["image"] | null>,
       decoderFond: async (asset) => {
@@ -1383,6 +1411,28 @@ export function App(props: AppProps): JSX.Element {
           }}
         />
       </Show>
+      <Show when={panel() === "activity"}>
+        <ActivityEditor
+          initial={activityTarget()?.activity ?? null}
+          blocHostUrl={blocHostUrlFor(globalThis)}
+          blockOf={(a) => {
+            const m = modelOf(a.modele);
+            const code = m === null ? undefined : modelCodes.get(m.id);
+            return code === undefined ? null : activityBlock(a, code);
+          }}
+          place={(a) => {
+            setPanel(null);
+            void ws.placeActivity(a, null);
+          }}
+          save={(a) => {
+            const target = activityTarget();
+            setPanel(null);
+            if (target !== null) void ws.saveActivity(target.id, a);
+          }}
+          close={() => setPanel(null)}
+          {...(ws.copyActivityAsCode === undefined ? {} : { copyAsCode: (a: Activity) => void ws.copyActivityAsCode?.(a, activityTarget()?.id ?? null)?.then((ok) => { if (ok) setPanel(null); }) })}
+        />
+      </Show>
       <Show when={panel() === "web"}>
         <WebPageSheet place={(text) => ws.addWebPage(text)} close={() => setPanel(null)} />
       </Show>
@@ -1399,6 +1449,15 @@ export function App(props: AppProps): JSX.Element {
               capture={(what) => ws.captureResource(what)}
               place={async (entry, at) => {
                 try {
+                  if (entry.root === "ready") {
+                    // activité prête : lecture seule, posée en copie (jamais la racine modifiée) ; `at` client → monde
+                    const d = decodeActivity(new TextDecoder().decode(await lib().library.read(entry)));
+                    if (d === null || d.etat !== "connue") throw new Error("activité illisible");
+                    const board = ws.active().board;
+                    const [x, y] = anchorOf(board.stage.getBoundingClientRect(), board.engine.camera(), at);
+                    await ws.placeActivity(d.activity, at === null ? null : { x, y });
+                    return;
+                  }
                   await ws.insertResource(await lib().library.read(entry), entry.name, at);
                 } catch (e) {
                   await ws.say(`${entry.name} : ${e instanceof Error ? e.message : String(e)}`);
@@ -1407,6 +1466,7 @@ export function App(props: AppProps): JSX.Element {
               confirm={(m) => ws.ask(m)}
               say={(m) => ws.say(m)}
               close={() => setPanel(null)}
+              createActivity={() => openActivity(null)}
             />
           </div>
         )}

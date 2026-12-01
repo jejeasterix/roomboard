@@ -67,6 +67,16 @@ const etat = (f, points = false) => {
   if (r.code !== 0 || r.lignes.length !== 1) throw new Ecart(`state ${f} : code ${r.code} ${r.brut}`);
   return r.lignes[0];
 };
+/** Image PNG + bloc iTXt de clé `cle` (OI69 `roomboard-web`, OI82 `roomboard-activite`), inséré avant IDAT. */
+const itxtPng = (png, texte, cle = "roomboard-web") => {
+  const donnees = Buffer.concat([Buffer.from(cle), Buffer.from([0, 0, 0, 0, 0]), Buffer.from(texte, "utf8")]);
+  const tete = Buffer.alloc(8);
+  tete.writeUInt32BE(donnees.length, 0);
+  tete.write("iTXt", 4, "latin1");
+  const pied = Buffer.alloc(4);
+  pied.writeUInt32BE(crc32(Buffer.concat([tete.subarray(4), donnees])), 0);
+  return Buffer.concat([png.subarray(0, 33), tete, donnees, pied, png.subarray(33)]); // 8 + IHDR (25) : bloc avant IDAT
+};
 const egal = (nom, a, b) => {
   try {
     deepStrictEqual(a, b);
@@ -1054,21 +1064,12 @@ try {
   }
   {
     // OI69 (D15) : pages web et blocs de code en images (iTXt `roomboard-web`) : `state.web`, jamais le code, export PDF.
-    const itxt = (png, texte) => {
-      const donnees = Buffer.concat([Buffer.from("roomboard-web"), Buffer.from([0, 0, 0, 0, 0]), Buffer.from(texte, "utf8")]);
-      const tete = Buffer.alloc(8);
-      tete.writeUInt32BE(donnees.length, 0);
-      tete.write("iTXt", 4, "latin1");
-      const pied = Buffer.alloc(4);
-      pied.writeUInt32BE(crc32(Buffer.concat([tete.subarray(4), donnees])), 0);
-      return Buffer.concat([png.subarray(0, 33), tete, donnees, pied, png.subarray(33)]); // 8 + IHDR (25) : bloc avant IDAT
-    };
     const wdir = join(dir, "oi69");
     mkdirSync(wdir);
     const pagePng = join(wdir, "page-web.png");
     const blocPng = join(wdir, "bloc-de-code.png");
-    writeFileSync(pagePng, itxt(solidPng(4, 4, [200, 200, 200]), JSON.stringify({ v: 1, type: "page", url: "https://exemple.test/a", title: "Une page", card: true })));
-    writeFileSync(blocPng, itxt(solidPng(4, 4, [100, 100, 100]), JSON.stringify({ v: 1, type: "code", html: "<h1>Salut</h1>", css: "", js: "", settings: [{ name: "n", kind: "nombre", value: 2 }] })));
+    writeFileSync(pagePng, itxtPng(solidPng(4, 4, [200, 200, 200]), JSON.stringify({ v: 1, type: "page", url: "https://exemple.test/a", title: "Une page", card: true })));
+    writeFileSync(blocPng, itxtPng(solidPng(4, 4, [100, 100, 100]), JSON.stringify({ v: 1, type: "code", html: "<h1>Salut</h1>", css: "", js: "", settings: [{ name: "n", kind: "nombre", value: 2 }] })));
     const w = join(wdir, "web.roomboard");
     verifie("OI69 : new", cli(["new", w]).code === 0);
     const imp = cli(["import", w, pagePng, blocPng]);
@@ -1081,6 +1082,36 @@ try {
     verifie("OI69 : state ne rend ni le code ni la marque", !JSON.stringify(etat(w)).includes("<h1>"));
     const pdf = cli(["export", w, join(wdir, "web.pdf")]);
     verifie("OI69 : export PDF code 0", pdf.code === 0, pdf.brut);
+  }
+  {
+    // OI82 : activités en images (iTXt `roomboard-activite`) : `state.activity`, jamais le code ni les réglages, export PDF.
+    const adir = join(dir, "oi82");
+    mkdirSync(adir);
+    const act = (texte, nom) => { mkdirSync(join(adir, nom)); const f = join(adir, nom, "activite.png"); writeFileSync(f, itxtPng(solidPng(4, 4, [30, 160, 90]), texte, "roomboard-activite")); return f; };
+    const ligne = { question: "2 + 2 ?", bonne: "4", mauvaise1: "5" };
+    const colonnes = ["question", "bonne", "mauvaise1", "mauvaise2", "mauvaise3", "image"].map((name) => ({ name, kind: name === "image" ? "image" : "texte" }));
+    const connue = act(JSON.stringify({ v: 1, type: "activite", modele: "quiz", version: 1, settings: [
+      { name: "titre", kind: "texte", value: "Calcul mental" }, { name: "consigne", kind: "texte", value: "Choisis la bonne réponse." },
+      { name: "lignes", kind: "lignes", columns: colonnes, max: 12, value: [ligne, { ...ligne, question: "3 + 3 ?", bonne: "6" }] },
+      { name: "verifier", kind: "texte", value: "tout-de-suite" }, { name: "melanger", kind: "nombre", value: 1 }, { name: "son", kind: "nombre", value: 1 } ] }), "connue.png");
+    const inconnue = act(JSON.stringify({ v: 1, type: "activite", modele: "bingo", version: 3, settings: [{ name: "js", kind: "texte", value: "alert(1)" }] }), "inconnue.png");
+    const illisible = act('{"v":1,"type":"activite","modele":"quiz","version":1,"settings":"x"}', "illisible.png");
+    const a = join(adir, "activites.roomboard");
+    verifie("OI82 : new", cli(["new", a]).code === 0);
+    const imp = cli(["import", a, connue, inconnue, illisible]);
+    verifie("OI82 : import des trois activités", imp.code === 0 && imp.lignes[0].inserted.length === 3, imp.brut);
+    const sortie = etat(a);
+    const acts = sortie.pages[0].elements.filter((x) => x.kind === "image").map((x) => x.activity);
+    egal("OI82 : state.activity connue, inconnue, illisible", acts, [
+      { model: "quiz", version: 1, title: "Calcul mental", rows: 2, known: true },
+      { model: "bingo", version: 3, known: false },
+      undefined,
+    ]);
+    const brut = JSON.stringify(sortie);
+    verifie("OI82 : state ne rend ni code ni réglages", !brut.includes('"js"') && !brut.includes("alert") && !brut.includes("2 + 2") && !brut.includes("settings\""), brut.slice(0, 300));
+    const pdf = join(adir, "activites.pdf");
+    const ex = cli(["export", a, pdf]);
+    verifie("OI82 : export PDF code 0, non vide", ex.code === 0 && existsSync(pdf) && statSync(pdf).size > 0, ex.brut);
   }
   console.log("CLI : OK");
 } catch (e) {

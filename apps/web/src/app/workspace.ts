@@ -8,7 +8,7 @@
  * fichier Office converti (`editableOffered`), avec le drapeau `word` (boîte « document ») pour un Office ; sans la dépendance : mode page.
  * C13 (D5, D17) : `openBoard` ouvre un `.iwb` ou un `.ubz` dans un nouvel onglet ; `exportBoard` écrit une copie au format.
  */
-import { type CoreDocument, type CoreFactory, type LinkedAsset, type PageLayout } from "../core/api";
+import { type CoreDocument, type CoreFactory, type LinkedAsset, type Matrix, type PageLayout } from "../core/api";
 import { carriedIds } from "../engine/frames";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
 import { NOTHING_TO_SEND_MESSAGE, type AnnotationControl, type CapturedImage, type SendRequest, type SendResult, type SendTarget } from "../platform/annotation-port";
@@ -29,6 +29,12 @@ import { PDF_EXTENSION, RBITEM_EXTENSION, ROOMBOARD_EXTENSION, type DroppedFile,
 import { baseName } from "../platform/host-tauri";
 import { screenToWorld } from "../engine/camera";
 import { drawWebCard } from "../web/web-card";
+import { activityBox, placeActivity as placeActivityCarrier, replaceActivity, type ActivityPlaceDeps } from "../activities/activity-place";
+import { drawActivityCard } from "../activities/activity-card";
+import type { Activity } from "../activities/activity-file";
+import { activityBlock } from "../activities/activity-entry";
+import { modelOf } from "../activities/catalog";
+import { missingModelFile, sharedModelCode, type ModelCode } from "../activities/model-code";
 import { DEFAULT_H, DEFAULT_W, MSG_VIDE, readWebInput } from "../web/web-address";
 import { sharedSecret } from "../web/web-mark";
 import { placeWeb, replaceWeb, type WebPlaceDeps } from "../web/web-place";
@@ -235,6 +241,17 @@ export interface Workspace {
   codeBlockOf(id: string): { readonly block: CodeBlock; readonly trusted: boolean } | null;
   /** OI69 (T8) : demande d'édition d'un bloc (« Modifier », double toucher du titre) ; rend l'arrêt de l'écoute. */
   onBlockEdit(cb: (id: string) => void): () => void;
+  /** OI82 : pose une activité (au centre de la vue, ou centrée au point du tableau `at`) sans la sélectionner ; faux si refusée. */
+  placeActivity(a: Activity, at: Point | null): Promise<boolean>;
+  /** OI82 : remplace l'activité `id` par `a`, même place, même rang (une étape d'annulation). */
+  saveActivity(id: string, a: Activity): Promise<boolean>;
+  /** OI82 : l'activité connue de l'image `id` ; null pour une inconnue, une illisible ou toute autre image. */
+  activityOf(id: string): Activity | null;
+  /** OI82 : écouteurs de « Modifier l'activité » et du double toucher du titre d'une activité. */
+  onActivityEdit(cb: (id: string) => void): () => void;
+  requestActivityEdit(id: string): void;
+  /** OI82 (réalisé par T14) : copie une activité en bloc de code ; absent, « Voir et modifier le code » n'existe pas. */
+  copyActivityAsCode?(a: Activity, from: string | null): Promise<boolean>;
   /** OI69 (T8) : prévient les écouteurs de `onBlockEdit` (branché sur `SessionShared.onWebEdit`). */
   requestBlockEdit(id: string): void;
   /** C3 : une sélection existe dans l'onglet actif (écouteurs `copy` et `cut`). */
@@ -378,9 +395,35 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     secret: sharedSecret,
     card: drawWebCard,
   });
+  /** Marges (px écran) que les îlots prennent sur la vue : haut (barres d'outils et palette), bas (barre de vue et bande de l'activité), gauche (barre latérale). */
+  const ISLAND_TOP = 140;
+  const ISLAND_BOTTOM = 128;
+  const ISLAND_LEFT = 144;
   const CODE_W = 640;
   const CODE_H = 400;
   const blockEditors = new Set<(id: string) => void>();
+  const activityEditors = new Set<(id: string) => void>();
+  /** OI82 : mêmes dépendances que le web, avec la carte de l'activité. */
+  /** Cadre (monde) de la page active, pour borner la pose d'une activité ; null en Infini. */
+  const pageBoundsOf = (t: TabSession) => {
+    const p = t.board.doc.page(t.board.engine.state().page);
+    return p === null ? null : pageFrame(p);
+  };
+  /** Partie du tableau (monde) laissée libre par les îlots : on retire le haut (barres d'outils), le bas (barre de vue et
+   * bande de l'activité, posée sous la boîte) et la gauche (barre latérale) ; la pose reste dans cette partie. */
+  const viewBoundsOf = (t: TabSession) => {
+    const cam = t.board.engine.camera();
+    const w = t.board.stage.clientWidth;
+    const h = t.board.stage.clientHeight;
+    const [x0, y0] = screenToWorld(cam, Math.min(ISLAND_LEFT, w / 4), Math.min(ISLAND_TOP, h / 4));
+    const [x1, y1] = screenToWorld(cam, w, h - Math.min(ISLAND_BOTTOM, h / 4));
+    return { x0, y0, x1, y1 };
+  };
+  const activityDeps = (t: TabSession): ActivityPlaceDeps => ({ ...webDeps(t), card: drawActivityCard });
+  const indexEntryOf = (t: TabSession | undefined, id: string) => {
+    const el = t?.board.doc.element(id);
+    return el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) ?? null : null;
+  };
   /** OI69 : texte → page posée au centre de la vue ; "vide" : ni adresse ni code ; sinon le refus à dire. */
   const placeWebText = async (text: string): Promise<"posé" | "vide" | string> => {
     const t = tabs.active()?.session;
@@ -609,6 +652,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
 
   const readSheet = deps.readSheet;
   const linkMedia = deps.linkMedia;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const parseHtml = deps.parseHtml ?? ((s: string) => new DOMParser().parseFromString(s, "text/html"));
   const importPack = deps.importPack;
   const convertOffice = deps.convertOffice;
@@ -991,11 +1035,69 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const next = await replaceWeb(webDeps(t), id, b, trust);
       return next !== null;
     },
-    codeBlockOf(id) {
+    async placeActivity(a, at) {
       const t = tabs.active()?.session;
-      const el = t?.board.doc.element(id);
-      const entry = el?.kind === "image" ? t?.board.webIndex.peek(el.image.asset) : null;
-      return entry?.content.type === "code" ? { block: entry.content, trusted: entry.trusted } : null;
+      if (t === undefined) return false;
+      const cam = t.board.engine.camera();
+      const [cx, cy] = at === null ? screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2) : [at.x, at.y];
+      const k = cam.zoom > 0 ? cam.zoom : 1;
+      const box = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t));
+      const id = await placeActivityCarrier(activityDeps(t), t.board.engine.state().page, a, box.matrix, box.w, box.h);
+      return id !== null;
+    },
+    async copyActivityAsCode(a, from) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      const m = modelOf(a.modele);
+      let code: ModelCode;
+      try {
+        if (m === null) throw new Error(missingModelFile(a.modele));
+        code = await sharedModelCode()(m);
+      } catch (e) {
+        await say(e instanceof Error ? e.message : missingModelFile(a.modele));
+        return false;
+      }
+      // la copie se pose à côté de l'original (boîte de l'élément décalée de 40) ; sans original : boîte de l'activité au centre
+      const el = from === null ? null : t.board.doc.element(from);
+      let matrix: Matrix;
+      let w: number;
+      let h: number;
+      if (el?.kind === "image") {
+        const [m0, m1, m2, m3, e, f] = el.transform;
+        matrix = [m0, m1, m2, m3, e + 40, f + 40];
+        w = el.image.w;
+        h = el.image.h;
+      } else {
+        const cam = t.board.engine.camera();
+        const k = cam.zoom > 0 ? cam.zoom : 1;
+        const [cx, cy] = screenToWorld(cam, t.board.stage.clientWidth / 2, t.board.stage.clientHeight / 2);
+        ({ matrix, w, h } = activityBox({ x: cx, y: cy }, { w: t.board.stage.clientWidth, h: t.board.stage.clientHeight }, k, pageBoundsOf(t), viewBoundsOf(t)));
+      }
+      const id = await placeWeb(webDeps(t), t.board.engine.state().page, activityBlock(a, code), matrix, w, h);
+      if (id !== null) t.board.engine.select([id]);
+      return id !== null;
+    },
+    async saveActivity(id, a) {
+      const t = tabs.active()?.session;
+      if (t === undefined) return false;
+      return (await replaceActivity(activityDeps(t), id, a)) !== null;
+    },
+    activityOf(id) {
+      const act = indexEntryOf(tabs.active()?.session, id)?.activity;
+      return act?.etat === "connue" ? act.data : null;
+    },
+    onActivityEdit(cb) {
+      activityEditors.add(cb);
+      return () => {
+        activityEditors.delete(cb);
+      };
+    },
+    requestActivityEdit(id) {
+      for (const cb of [...activityEditors]) cb(id);
+    },
+    codeBlockOf(id) {
+      const entry = indexEntryOf(tabs.active()?.session, id);
+      return entry?.content.type === "code" && entry.activity === undefined ? { block: entry.content, trusted: entry.trusted } : null;
     },
     onBlockEdit(cb) {
       blockEditors.add(cb);
@@ -1004,6 +1106,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       };
     },
     requestBlockEdit(id) {
+      if (ws.activityOf(id) !== null) return ws.requestActivityEdit(id);
       for (const cb of [...blockEditors]) cb(id);
     },
     openWebPage() {
@@ -1142,6 +1245,10 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         "edit-block": () => {
           const sel = engine.state().selectionWeb;
           if (sel?.type === "code") ws.requestBlockEdit(sel.id);
+        },
+        "edit-activity": () => {
+          const sel = engine.state().selectionWeb;
+          if (sel?.type === "activite") ws.requestActivityEdit(sel.id);
         },
         duplicate: () => void engine.duplicateSelection(),
         delete: () => void engine.deleteSelection(),

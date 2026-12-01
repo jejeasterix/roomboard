@@ -482,3 +482,12 @@ Mesure `~/.cache/tmp/oh68-mesure/wasm.sh` (module principal après `wasm-opt -Oz
 |---|---|
 | principal | 1 538 148 o (marge 34 716 o sous 1 572 864, au-dessus de 32 768 o) |
 | formats | 2 969 805 o |
+
+## OI82 (T12, socle des activités, après les lots 0 de vocabulaire, mêmes commandes que `scripts/verifier.sh`)
+
+Aucun Rust changé par T12 (CLI seulement) ; mesure des fichiers que `verifier.sh` produit (`apps/web/src/wasm`, `apps/web/src/wasm-formats`) :
+
+| module | taille |
+|---|---|
+| principal | 1 538 160 o (marge 34 704 o sous 1 572 864 ; arrêt du lot à 33 692 o, `MARGE_MIN_PRINCIPAL` inchangé) |
+| formats | 2 969 858 o (plafond 3 Mio) |

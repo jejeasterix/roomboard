@@ -510,7 +510,9 @@ fn wire_attr(k: &str, v: Option<WireValue>) -> Result<TextAttr, CommandError> {
         ("size", Some(WireValue::Number(n))) => TextAttr::Size(Some(n as f32)),
         ("font", None) => TextAttr::Font(None),
         ("font", Some(WireValue::Text(s))) => TextAttr::Font(Some(s)),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         ("script", None) => TextAttr::Script(None),
+        // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
         ("script", Some(WireValue::Text(s))) => {
             TextAttr::Script(Some(Script::parse(&s).ok_or(CommandError::BadFormat)?))
         }
@@ -534,6 +536,7 @@ const PATCH_KEYS: [&str; 7] = [
     "color",
     "font",
     "italic",
+    // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
     "script",
     "size",
     "underline",

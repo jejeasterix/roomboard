@@ -355,6 +355,12 @@ describe("arrangeKey (OG23, déc. 24)", () => {
     expect(enterAction(k("Enter", { target: { tagName: "CANVAS" } }))).toBe(true);
     expect(enterAction(k("Enter"))).toBe(true);
   });
+  it("enterAction : Entrée sur un summary ou dans une boîte modale : faux (OI82)", () => {
+    expect(enterAction(k("Enter", { target: { tagName: "SUMMARY" } }))).toBe(false);
+    const inModal = { tagName: "DIV", closest: (sel: string) => (sel === '[aria-modal="true"]' ? {} : null) };
+    expect(enterAction(k("Enter", { target: inModal }))).toBe(false);
+    expect(enterAction(k("Enter", { target: { tagName: "DIV", closest: () => null } }))).toBe(true);
+  });
   it("nudgeKey : une flèche seule sur un bouton ou un contrôle ne pousse rien (inchangé)", () => {
     expect(nudgeKey(k("ArrowLeft", { target: { tagName: "BUTTON" } }))).toBeNull();
     expect(nudgeKey(k("ArrowLeft", { target: { tagName: "DIV", getAttribute: (n: string) => (n === "role" ? "radio" : null) } }))).toBeNull();

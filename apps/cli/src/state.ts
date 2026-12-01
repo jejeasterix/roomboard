@@ -5,6 +5,7 @@
  */
 import type { AssetInfo, CoreDocument, ElementView, PageView } from "../../web/src/core/api";
 import type { AssetStore } from "../../web/src/core/asset-store";
+import { readActivityAsset, rowsOf, titleOf } from "../../web/src/activities/activity-file";
 import { blockTitle, readWebAsset } from "../../web/src/web/web-file";
 import { CliError, SCHEMA } from "./contract";
 
@@ -20,11 +21,15 @@ export function pageOf(tab: { readonly doc: CoreDocument }, page: string | undef
 export type WebState =
   | { readonly type: "page"; readonly url: string; readonly title: string; readonly card: boolean }
   | { readonly type: "code"; readonly title: string; readonly size: number; readonly settings: number };
-export type ElementState = ElementView & { readonly points?: readonly number[]; readonly web?: WebState };
 
-/** `web` des éléments image dont l'asset est `page-web.png` ou `bloc-de-code.png` à iTXt valide, par id d'élément. */
-export async function webStates(doc: CoreDocument, assets: AssetStore): Promise<ReadonlyMap<string, WebState>> {
-  const out = new Map<string, WebState>();
+/** OI82 : activité lue dans l'image de l'élément (iTXt `roomboard-activite`) ; jamais le code ni les réglages dans l'état. */
+export type ActivityState =
+  | { readonly model: string; readonly version: number; readonly title: string; readonly rows: number; readonly known: true }
+  | { readonly model: string; readonly version: number; readonly known: false };
+export type ElementState = ElementView & { readonly points?: readonly number[]; readonly web?: WebState; readonly activity?: ActivityState };
+
+/** Parcours commun : les éléments image dont l'asset est lisible, avec le nom de l'asset et ses octets. */
+async function* carriers(doc: CoreDocument, assets: AssetStore): AsyncGenerator<{ readonly id: string; readonly name: string; readonly bytes: Uint8Array }> {
   for (const page of doc.pageIds()) {
     for (const id of doc.elementIds(page)) {
       const view = doc.element(id);
@@ -32,12 +37,33 @@ export async function webStates(doc: CoreDocument, assets: AssetStore): Promise<
       const name = doc.asset(view.image.asset)?.name;
       const blob = assets.get(view.image.asset);
       if (name === undefined || blob === undefined) continue;
-      const c = readWebAsset(new Uint8Array(await blob.arrayBuffer()), name);
-      if (c === null) continue;
-      out.set(id, c.type === "page"
-        ? { type: "page", url: c.url, title: c.title, card: c.card === true }
-        : { type: "code", title: blockTitle(c), size: new TextEncoder().encode(c.html + c.css + c.js).length, settings: c.settings.length });
+      yield { id, name, bytes: new Uint8Array(await blob.arrayBuffer()) };
     }
+  }
+}
+
+/** `web` des éléments image dont l'asset est `page-web.png` ou `bloc-de-code.png` à iTXt valide, par id d'élément. */
+export async function webStates(doc: CoreDocument, assets: AssetStore): Promise<ReadonlyMap<string, WebState>> {
+  const out = new Map<string, WebState>();
+  for await (const { id, name, bytes } of carriers(doc, assets)) {
+    const c = readWebAsset(bytes, name);
+    if (c === null) continue;
+    out.set(id, c.type === "page"
+      ? { type: "page", url: c.url, title: c.title, card: c.card === true }
+      : { type: "code", title: blockTitle(c), size: new TextEncoder().encode(c.html + c.css + c.js).length, settings: c.settings.length });
+  }
+  return out;
+}
+
+/** `activity` des éléments image dont l'asset est `activite.png` à iTXt lisible (connue ou inconnue) ; illisible : rien. */
+export async function activityStates(doc: CoreDocument, assets: AssetStore): Promise<ReadonlyMap<string, ActivityState>> {
+  const out = new Map<string, ActivityState>();
+  for await (const { id, name, bytes } of carriers(doc, assets)) {
+    const d = readActivityAsset(bytes, name);
+    if (d === null) continue;
+    out.set(id, d.etat === "connue"
+      ? { model: d.activity.modele, version: d.activity.version, title: titleOf(d.activity), rows: rowsOf(d.activity).length, known: true }
+      : { model: d.modele, version: d.version, known: false });
   }
   return out;
 }
@@ -64,7 +90,7 @@ export interface CliState {
   readonly nameLists: readonly NameListState[];
 }
 
-export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean; readonly web?: ReadonlyMap<string, WebState> } = {}): CliState {
+export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly page?: string | undefined; readonly points?: boolean; readonly names?: boolean; readonly web?: ReadonlyMap<string, WebState>; readonly activity?: ReadonlyMap<string, ActivityState> } = {}): CliState {
   const ids = doc.pageIds();
   if (opts.page !== undefined && !ids.includes(opts.page)) throw new CliError("command", `page inconnue : ${opts.page}`);
   const pages = ids.flatMap((id, index): PageState[] => {
@@ -76,6 +102,8 @@ export function stateOf(doc: CoreDocument, file: string | null, opts: { readonly
       if (view === null) return [];
       const web = opts.web?.get(e);
       if (web !== undefined) return [{ ...view, web }];
+      const activity = opts.activity?.get(e);
+      if (activity !== undefined) return [{ ...view, activity }];
       return opts.points === true && view.kind === "stroke" ? [{ ...view, points: Array.from(doc.points(e) ?? []) }] : [view];
     });
     return [{ index, page, elements }];

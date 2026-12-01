@@ -185,6 +185,9 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oi69-integration-navigateur.mjs
   node scripts/essais/oi69-ecrire-dessus-navigateur.mjs
   node scripts/essais/oi69-secours-navigateur.mjs
+  node scripts/essais/oi82-types-navigateur.mjs
+  node scripts/essais/oi82-activites-navigateur.mjs
+  node scripts/essais/oi82-piege-navigateur.mjs
   node scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
   echo "OI77 reconnaître le texte : OK"
   node scripts/essais/c6a-pot-navigateur.mjs

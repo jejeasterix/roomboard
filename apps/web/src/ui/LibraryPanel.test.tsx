@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResourceLibrary, exportSkippedMessage, fileNameOf, type LibraryDeps } from "../app/library";
 import { createMemoryLibraryFiles } from "../platform/library-files";
 import { zipStored } from "../platform/zip-worker";
+import { createReadyLibraryFiles } from "../activities/ready-files";
+import { READY_ACTIVITIES } from "../activities/ready/catalogue";
 import { LibraryPanel, type LibraryPanelProps } from "./LibraryPanel";
 
 afterEach(cleanup);
@@ -232,5 +234,215 @@ describe("C4 : panneau Bibliothèque", () => {
     await addSelection(s, "Moitié");
     fireEvent.click(s.q('[data-lib="export"]'));
     await waitFor(() => expect(s.props.packs.save).toHaveBeenCalledWith("Mes ressources.rbpack", enc("PK")));
+  });
+  it("OI82 LibraryPanel : bouton Créer une activité appelle createActivity, avant la recherche ; absent sans la prop", () => {
+    const createActivity = vi.fn();
+    const s = setup({ createActivity });
+    const b = s.q<HTMLButtonElement>('[data-lib="create-activity"]');
+    expect(b.textContent).toContain("Créer une activité");
+    expect(b.compareDocumentPosition(s.q('[data-lib="search"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(b);
+    expect(createActivity).toHaveBeenCalledTimes(1);
+    cleanup();
+    expect(setup().container.querySelector('[data-lib="create-activity"]')).toBeNull();
+  });
+});
+
+describe("OI82 : onglets de la Bibliothèque", () => {
+  function withReady(over: Partial<LibraryPanelProps> = {}) {
+    const library = createResourceLibrary({
+      files: [createMemoryLibraryFiles("mine"), createReadyLibraryFiles(async () => READY_ACTIVITIES)],
+      zip: { unzip: async () => [], zip: async () => enc("PK") },
+      now: () => "n",
+      appVersion: "oi82",
+    });
+    const place = vi.fn(async () => undefined);
+    const props: LibraryPanelProps = {
+      library,
+      shared: { desktop: false, chosen: () => false, choose: async () => false },
+      packs: { pick: vi.fn(async () => null), save: vi.fn(async () => true) },
+      capture: vi.fn(async () => null),
+      place,
+      confirm: vi.fn(async () => true),
+      say: vi.fn(async () => undefined),
+      close: vi.fn(),
+      ...over,
+    };
+    const r = render(() => <LibraryPanel {...props} />);
+    const q = <T extends Element>(sel: string): T => {
+      const el = r.container.querySelector<T>(sel);
+      if (el === null) throw new Error(`absent : ${sel}`);
+      return el;
+    };
+    return { ...r, library, place, q };
+  }
+  const tab = (id: "mine" | "ready") => `button[role="tab"][data-lib-tab="${id}"]`;
+
+  it("sans racine « Activités prêtes », aucun onglet : le panneau d'avant est inchangé", async () => {
+    const s = setup();
+    await settle();
+    expect(s.container.querySelector('[role="tablist"]')).toBeNull();
+  });
+
+  it("deux onglets en rôle tab, sans data-tab ni .rb-tab ; « Mes ressources » ouvert d'abord", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    expect(s.q(tab("mine")).getAttribute("aria-selected")).toBe("true");
+    expect(s.q(tab("ready")).getAttribute("aria-selected")).toBe("false");
+    expect(s.q(tab("ready")).textContent).toBe("Activités prêtes");
+    expect(s.container.querySelector("[data-tab], .rb-tab")).toBeNull();
+    expect(s.container.querySelector('[data-root="ready"]')).toBeNull();
+  });
+
+  it("onglet Activités prêtes : le titre « Activités prêtes » n'est pas répété sous l'onglet (T20)", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    fireEvent.click(s.q(tab("ready")));
+    await waitFor(() => expect(s.container.querySelector('section[data-root="ready"]')).not.toBeNull());
+    expect(s.container.querySelector('section[data-root="ready"] h3')).toBeNull();
+    expect([...s.container.querySelectorAll("*")].filter((e) => e.children.length === 0 && e.textContent === "Activités prêtes")).toHaveLength(1);
+  });
+  it("onglet Activités prêtes : recherche bornée à l'onglet", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    await s.library.add("mine", "", item("Fractions de pizza"));
+    fireEvent.input(s.q<HTMLInputElement>('[data-lib="search"]'), { target: { value: "frac" } });
+    await waitFor(() => expect(s.container.querySelectorAll('[data-lib="results"] .rb-resource')).toHaveLength(1));
+    fireEvent.click(s.q(tab("ready")));
+    await waitFor(() => expect(s.container.querySelectorAll('[data-lib="results"] .rb-resource')).toHaveLength(0));
+    fireEvent.input(s.q<HTMLInputElement>('[data-lib="search"]'), { target: { value: "animaux" } });
+    await waitFor(() => expect(s.container.querySelectorAll('[data-lib="results"] .rb-resource[data-root="ready"]').length).toBeGreaterThan(0));
+    fireEvent.click(s.q(tab("mine")));
+    await waitFor(() => expect(s.container.querySelectorAll('[data-lib="results"] .rb-resource')).toHaveLength(0));
+  });
+
+  it("ready : pas de bouton Retirer, ni actions d'ajout", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    fireEvent.click(s.q(tab("ready")));
+    await waitFor(() => s.q('[data-root="ready"]'));
+    await waitFor(() => expect(s.container.querySelector('[data-root="ready"] [data-folder]')).not.toBeNull());
+    expect(s.container.querySelector('[data-lib="remove"]')).toBeNull();
+    expect(s.container.querySelector('[data-lib="add-selection"]')).toBeNull();
+    expect(s.container.querySelector('[data-root="mine"]')).toBeNull();
+  });
+
+  async function openFirstReady(s: ReturnType<typeof withReady>) {
+    fireEvent.click(s.q(tab("ready")));
+    fireEvent.input(s.q<HTMLInputElement>('[data-lib="search"]'), { target: { value: "animaux" } });
+    await waitFor(() => s.q('[data-lib="results"] .rb-resource[data-root="ready"]'));
+  }
+
+  it("pastille du type : « Vrai ou faux », « Quiz » ou « Cartes »", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    await openFirstReady(s);
+    const labels = [...s.container.querySelectorAll('[data-lib="results"] .rb-badge')].map((b) => b.textContent);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) expect(["Quiz", "Vrai ou faux", "Cartes"]).toContain(l);
+    expect(labels).toContain("Vrai ou faux");
+  });
+
+  it("toucher une activité prête : placeActivity (place au centre), une seule fois", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    await openFirstReady(s);
+    const card = s.q('[data-lib="results"] .rb-resource[data-root="ready"]');
+    fireEvent.click(card);
+    expect(s.place).toHaveBeenCalledTimes(1);
+    expect((s.place.mock.calls[0] as unknown as [{ root: string }, unknown])[0].root).toBe("ready");
+    expect((s.place.mock.calls[0] as unknown as [unknown, unknown])[1]).toBeNull();
+  });
+
+  it("flèches entre onglets ; Entrée sur une carte pose", async () => {
+    const s = withReady();
+    await waitFor(() => s.q(tab("ready")));
+    fireEvent.keyDown(s.q(tab("mine")), { key: "ArrowRight" });
+    await waitFor(() => expect(s.q(tab("ready")).getAttribute("aria-selected")).toBe("true"));
+    fireEvent.keyDown(s.q(tab("ready")), { key: "ArrowLeft" });
+    await waitFor(() => expect(s.q(tab("mine")).getAttribute("aria-selected")).toBe("true"));
+  });
+});
+
+describe("OI82 constat 2 : panneau Bibliothèque aux icônes Lucide et à la recherche balisée", () => {
+  it("Fermer et Retirer : icône Lucide x (svg), plus un « × » de texte ; nom accessible gardé", async () => {
+    const s = setup();
+    const close = s.q<HTMLButtonElement>('[data-lib="close"]');
+    expect(close.querySelector('svg[data-icon="close"]')).not.toBeNull();
+    expect(close.textContent).toBe("");
+    expect(close.getAttribute("aria-label")).toBe("Fermer");
+    await addSelection(s, "Moitié");
+    const remove = s.q<HTMLButtonElement>('[data-lib="remove"]');
+    expect(remove.querySelector('svg[data-icon="close"]')).not.toBeNull();
+    expect(remove.textContent).toBe("");
+    expect(remove.getAttribute("aria-label")).toBe("Supprimer Moitié");
+  });
+
+  it("recherche : loupe Lucide dans le champ, placeholder en français sans « modèle », nom accessible gardé", () => {
+    const s = setup();
+    const field = s.q<HTMLInputElement>('.rb-library-search > input[data-lib="search"]');
+    expect(s.q(".rb-library-search > svg[data-icon=\"search\"]")).not.toBeNull();
+    expect(field.placeholder).toBe("Chercher une ressource");
+    expect(field.getAttribute("aria-label")).toBe("Rechercher dans la bibliothèque");
+    expect(s.container.textContent?.toLowerCase()).not.toContain("modèle");
+  });
+
+  it("recherche, onglet Activités prêtes : placeholder « Chercher une activité prête »", async () => {
+    const library = createResourceLibrary({
+      files: [createMemoryLibraryFiles("mine"), createReadyLibraryFiles(async () => READY_ACTIVITIES)],
+      zip: { unzip: async () => [], zip: async () => enc("PK") },
+      now: () => "n",
+      appVersion: "oi82",
+    });
+    const r = render(() => (
+      <LibraryPanel
+        library={library}
+        shared={{ desktop: false, chosen: () => false, choose: async () => false }}
+        packs={{ pick: vi.fn(async () => null), save: vi.fn(async () => true) }}
+        capture={vi.fn(async () => null)}
+        place={vi.fn(async () => undefined)}
+        confirm={vi.fn(async () => true)}
+        say={vi.fn(async () => undefined)}
+        close={vi.fn()}
+      />
+    ));
+    await waitFor(() => expect(r.container.querySelector('[data-lib-tab="ready"]')).not.toBeNull());
+    fireEvent.click(r.container.querySelector('[data-lib-tab="ready"]')!);
+    const field = r.container.querySelector<HTMLInputElement>('[data-lib="search"]')!;
+    await waitFor(() => expect(field.placeholder).toBe("Chercher une activité prête"));
+  });
+
+  it("croix d'effacement de la recherche : absente champ vide, présente avec du texte, vide le champ et rend le focus", async () => {
+    const s = setup();
+    expect(s.container.querySelector('[data-lib="search-clear"]')).toBeNull();
+    const field = s.q<HTMLInputElement>('[data-lib="search"]');
+    fireEvent.input(field, { target: { value: "frac" } });
+    const clear = s.q<HTMLButtonElement>('[data-lib="search-clear"]');
+    expect(clear.querySelector('svg[data-icon="close"]')).not.toBeNull();
+    expect(clear.getAttribute("aria-label")).toBe("Effacer la recherche");
+    fireEvent.click(clear);
+    await waitFor(() => expect(field.value).toBe(""));
+    expect(s.container.querySelector('[data-lib="search-clear"]')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("« Créer une activité » : icône puis libellé dans un span (deux éléments d'une même ligne)", () => {
+    const s = setup({ createActivity: vi.fn() });
+    const b = s.q<HTMLButtonElement>('[data-lib="create-activity"]');
+    expect([...b.children].map((c) => c.tagName.toLowerCase())).toEqual(["svg", "span"]);
+    expect(b.querySelector("span")!.textContent).toBe("Créer une activité");
+  });
+
+  it("dossier parent : chevron Lucide au lieu de la flèche « ← » de texte ; le chemin reste lu", async () => {
+    const { lib } = libWith();
+    await lib.mkdir("mine", "", "Fractions");
+    const s = setup({ library: lib });
+    await waitFor(() => s.q('[data-folder="Fractions"]'));
+    fireEvent.click(s.q('[data-folder="Fractions"]'));
+    await waitFor(() => s.q('[data-lib="up"]'));
+    const up = s.q<HTMLButtonElement>('[data-lib="up"]');
+    expect(up.querySelector('svg[data-icon="chevron-left"]')).not.toBeNull();
+    expect(up.textContent).toContain("Fractions");
+    expect(up.textContent).not.toContain("←");
   });
 });

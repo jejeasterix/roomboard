@@ -3,7 +3,8 @@ import type { AssetInfo, CoreDocument, ElementView } from "../../web/src/core/ap
 import { createAssetStore } from "../../web/src/core/asset-store";
 import { withPngText } from "../../web/src/platform/png-text";
 import { CODE_ASSET_NAME, encodeWeb, PAGE_ASSET_NAME, WEB_KEY, type WebContent } from "../../web/src/web/web-file";
-import { stateOf, webStates } from "./state";
+import { ACTIVITY_ASSET_NAME, ACTIVITY_KEY, encodeActivity, newActivity, withRows, withSetting } from "../../web/src/activities/activity-file";
+import { activityStates, stateOf, webStates } from "./state";
 import { pngBytes } from "./testing";
 
 /** Document minimal : une page, des éléments image dont l'asset est nommé (D15 : `state.web` ne lit que les octets). */
@@ -57,5 +58,43 @@ describe("state.web (OI69, D15)", () => {
   it("iTXt invalide → pas de web", async () => {
     const [e] = await run([[PAGE_ASSET_NAME, png(null, '{"v":1,"type":"page","url":"http://x.test/","title":"t"}')]]);
     expect("web" in (e as object)).toBe(false);
+  });
+});
+
+const ligne = { question: "2 + 2 ?", bonne: "4", mauvaise1: "5" };
+const quiz = withRows(withSetting(newActivity("quiz"), { name: "titre", kind: "texte", value: "Calcul mental" }), [ligne, { ...ligne, question: "3 + 3 ?", bonne: "6" }]);
+const actPng = (text: string): Uint8Array => withPngText(pngBytes(1, 1), ACTIVITY_KEY, text);
+const runAct = async (files: ReadonlyArray<readonly [string, Uint8Array]>) => {
+  const { doc, assets } = await fixture(files);
+  return stateOf(doc, null, { web: await webStates(doc, assets), activity: await activityStates(doc, assets) }).pages[0]!.elements as unknown as Array<{ activity?: unknown; web?: unknown }>;
+};
+
+describe("state.activity (OI82, S7)", () => {
+  it("activity : connue, inconnue, illisible", async () => {
+    const inconnue = '{"v":1,"type":"activite","modele":"bingo","version":3,"settings":[]}';
+    const illisible = '{"v":1,"type":"activite","modele":"quiz","version":1,"settings":"x"}';
+    const [a, b, c] = await runAct([[ACTIVITY_ASSET_NAME, actPng(encodeActivity(quiz))], [ACTIVITY_ASSET_NAME, actPng(inconnue)], [ACTIVITY_ASSET_NAME, actPng(illisible)]]);
+    expect(a!.activity).toEqual({ model: "quiz", version: 1, title: "Calcul mental", rows: 2, known: true });
+    expect(b!.activity).toEqual({ model: "bingo", version: 3, known: false });
+    expect("activity" in c!).toBe(false);
+  });
+  it("activity : jamais de code ni de réglages dans l'état", async () => {
+    const [a, b] = await runAct([[ACTIVITY_ASSET_NAME, actPng(encodeActivity(quiz))], [ACTIVITY_ASSET_NAME, actPng('{"v":1,"type":"activite","modele":"bingo","version":3,"settings":[{"name":"js","kind":"texte","value":"alert(1)"}]}')]]);
+    const out = JSON.stringify([a, b]);
+    expect(out).not.toContain("2 + 2");
+    expect(out).not.toContain("alert");
+    expect(out).not.toContain('"js"');
+    expect(out).not.toContain("settings");
+  });
+  it("activity : image ordinaire ou autre nom → pas d'activity", async () => {
+    const [a, b] = await runAct([["photo.png", actPng(encodeActivity(quiz))], [ACTIVITY_ASSET_NAME, pngBytes(1, 1)]]);
+    expect("activity" in a!).toBe(false);
+    expect("activity" in b!).toBe(false);
+  });
+  it("web inchangé", async () => {
+    const [p, k, a] = await runAct([[PAGE_ASSET_NAME, png(page)], [CODE_ASSET_NAME, png(code)], [ACTIVITY_ASSET_NAME, actPng(encodeActivity(quiz))]]);
+    expect(p!.web).toEqual({ type: "page", url: "https://exemple.test/a", title: "Une page", card: true });
+    expect((k!.web as { type: string }).type).toBe("code");
+    expect("web" in a!).toBe(false);
   });
 });

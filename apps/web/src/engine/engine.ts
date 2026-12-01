@@ -57,8 +57,10 @@ const UNHIDEABLE: ReadonlySet<string> = new Set(["table", "media", "model3d"]);
 
 export interface SelectionWeb {
   readonly id: string;
-  readonly type: "page" | "code";
+  readonly type: "page" | "code" | "activite";
   readonly trusted: boolean;
+  /** OI82 : type d'activité (`activite` seulement). */
+  readonly modele?: string;
 }
 export interface EngineState {
   readonly tool: ToolChoice;
@@ -236,6 +238,8 @@ export interface EngineDeps {
   readonly openLink?: (url: string) => void;
   /** OI69 : index des éléments web du document ; absent : aucune image n'est reconnue comme élément web. */
   readonly web?: Pick<WebIndex, "peek" | "load" | "onChange">;
+  /** OI82 (D19) : Entrée sur une activité seule choisie la joue ; vrai : touche prise, faux : comportement d'avant. */
+  readonly play?: (id: string) => boolean;
   /** OH12 (#23) : le stylo peut s'effacer seul ; absent = faux (annotation du bureau : l'encre dure toujours). */
   readonly ephemeralInk?: boolean;
   /** OH49 (DA-1) : crochets des solides (relief fabriqué par le code) tenus par la session ; absent : aucun solide. */
@@ -1086,7 +1090,9 @@ export function createEngine(deps: EngineDeps): Engine {
     const asset = el.image.asset;
     const entry = index.peek(asset);
     if (entry === undefined) void index.load(asset, doc.asset(asset)?.name ?? "");
-    return entry === undefined || entry === null ? null : { id, type: entry.content.type, trusted: entry.trusted };
+    if (entry === undefined || entry === null) return null;
+    if (entry.activity !== undefined) return { id, type: "activite", trusted: entry.activity.etat === "connue", modele: entry.activity.modele };
+    return { id, type: entry.content.type, trusted: entry.trusted };
   }
 
   function state(): EngineState {
@@ -2738,6 +2744,8 @@ export function createEngine(deps: EngineDeps): Engine {
       // clavier du double-clic).
       if (enterAction(e) && lineEditor === null && tool === "select" && !imageBusy) {
         const sel = selectTool.selection();
+        // OI82 (D19) : une activité seule choisie se joue ; `play` faux : la touche suit son chemin d'avant.
+        if (deps.play !== undefined && sel.length === 1 && selectionWebOf(sel)?.type === "activite" && deps.play(sel[0]!)) return true;
         if (sel.length === 1 && (enterTextEdit(sel[0]!) || editShapeText(sel[0]!) || openFrameName(sel[0]!))) return true;
         // OH48 (#15, DA-4) : Entrée sur un tableau seul choisi : outil Tableau, première case ombrée active, saisie fermée.
         if (sel.length === 1 && doc.element(sel[0]!)?.kind === "table") {

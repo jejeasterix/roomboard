@@ -326,7 +326,7 @@ describe("fixture élément inconnu (S4, fausse liaison)", () => {
 
 describe("fakeCore — C7 (texte riche)", () => {
   const BAD_FORMAT =
-    "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+    "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
   const setText = (d: CoreDocument, page: string, content: string, id: string | null = null) =>
     d.apply({ type: "SetText", page, id, x: 100, y: 200, content, color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
   const spansOf = (d: CoreDocument, id: string) => {
