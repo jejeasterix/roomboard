@@ -468,7 +468,16 @@ async function p4(size, suffix) {
     check((await page.getAttribute("#stage", "data-page")) === `${pages.length}/${pages.length}`, "P4 : la page courante est la neuve (" + (await page.getAttribute("#stage", "data-page")) + ")");
     const made = fresher.elements.filter((e) => e.kind !== "text");
     check(made.length === lines, `P4 : ${tabs ? "avec" : "sans"} languettes : ${made.length} lignes (attendu ${lines}) ; sortes ${[...new Set(made.map((e) => e.kind))].join(",")}`);
-    if (tabs) await shot(page, "patron-a-imprimer", suffix);
+    if (tabs) {
+      // Le toast d'avis recouvre le bas de la page : on attend qu'il parte avant la capture.
+      for (let k = 0; k < 60 && (await page.locator(".rb-toast").count()) > 0; k++) await wait(page, 500);
+      check((await page.locator(".rb-toast").count()) === 0, "P4 : avis parti avant la capture");
+      const stage = await page.locator("#stage").boundingBox();
+      const cam = (await page.getAttribute("#stage", "data-camera")).split(",").map(Number);
+      check(cam[0] > 0 && cam[0] <= 1.5, `P4 : vue ajustée à la page (zoom ${cam[0]})`);
+      await shot(page, "patron-a-imprimer", suffix);
+      void stage;
+    }
     await s.ctx.close();
   }
 }
@@ -512,7 +521,7 @@ if (t4) { await run("S2", s2t4); await run("S3T4", s3t4); }
 await run("P1", p1);
 await run("P2", async () => { await p2(DESK, "bureau"); if (captures) await p2(IPAD, "ipad"); });
 await run("P3", p3);
-await run("P4", async () => { await p4(DESK, "bureau"); if (captures) await p4(IPAD, "ipad"); });
+await run("P4", async () => { await p4({ width: 1280, height: 1000 }, "bureau"); if (captures) await p4(IPAD, "ipad"); });
 await run("captures", async () => { if (captures) { await shots(DESK, "bureau"); await shots(IPAD, "ipad"); } });
 await browser.close();
 server.close();
