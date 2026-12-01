@@ -10,6 +10,7 @@
  * sélectionne l'objet (Ctrl, Cmd ou Maj : ajoute ou retire) ; glisser une ligne (`startSortDrag`) la réordonne.
  */
 import { For, Show, createEffect, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { ISLAND_REMEASURE } from "../app/island-watch";
 import type { LayerRow } from "../app/layer-list";
 import type { ToolbarHost } from "../app/toolbar-host";
 import type { PageLayout } from "../core/api";
@@ -276,7 +277,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
     setThumbSize(v);
     // OI60 : la barre s'élargit si elle est trop étroite pour la taille choisie (gabarit + marges de la ligne), jamais l'inverse.
     const w = Math.max(width(), widthFor(v));
-    setWidth(w);
+    setW(w);
     keep({ thumb: v, width: w });
   };
   /** Écrit l'état de la barre sur l'appareil ; la largeur n'y est que si elle diffère du défaut. */
@@ -284,21 +285,29 @@ export function SideBar(props: SideBarProps): JSX.Element {
     const w = over.width ?? width();
     props.store?.setSidebar({ tab: over.tab ?? tab(), thumb: over.thumb ?? thumbSize(), ...(w !== SIDE_W_DEFAULT ? { width: w } : {}) });
   };
-  const sideEnd = (): boolean => root?.closest(".rb-island")?.getAttribute("data-anchor") === "side-end";
+  const island = (): Element | null | undefined => root?.closest(".rb-island");
+  /** OI96 : côté réel de l'îlot (`data-side`, déplacé à la main compris) ; à défaut, son ancre. */
+  const sideEnd = (): boolean => {
+    const i = island();
+    return (i?.getAttribute("data-side") ?? (i?.getAttribute("data-anchor") === "side-end" ? "end" : "start")) === "end";
+  };
   /** Largeur gagnée par un mouvement vers la droite : l'îlot à gauche s'élargit vers la droite, l'îlot à droite vers la gauche. */
   const outward = (): 1 | -1 => (sideEnd() ? -1 : 1);
+  /** OI96 : l'îlot se remesure dans la même tâche ; posé à droite, il garde son bord droit sans attendre l'image suivante. */
   const setW = (w: number): void => {
     setWidth(clampWidth(w));
+    island()?.dispatchEvent(new Event(ISLAND_REMEASURE));
   };
   const resetW = (): void => {
-    setWidth(SIDE_W_DEFAULT);
+    setW(SIDE_W_DEFAULT);
     keep({ width: SIDE_W_DEFAULT });
   };
-  let drag: { readonly id: number; readonly x: number; readonly w: number; moved: boolean } | null = null;
+  /** OI96 : `out` : sens figé au début du glisser (l'îlot ne change pas de côté sous le doigt). */
+  let drag: { readonly id: number; readonly x: number; readonly w: number; readonly out: 1 | -1; moved: boolean } | null = null;
   let lastTap = -Infinity;
   const onGripDown = (e: PointerEvent): void => {
     if ((e.button !== undefined && e.button > 0) || drag !== null) return;
-    drag = { id: e.pointerId, x: e.clientX, w: width(), moved: false };
+    drag = { id: e.pointerId, x: e.clientX, w: width(), out: outward(), moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     e.preventDefault();
   };
@@ -306,15 +315,16 @@ export function SideBar(props: SideBarProps): JSX.Element {
     if (drag === null || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
     if (Math.abs(dx) > 4) drag.moved = true;
-    setW(drag.w + outward() * dx);
+    setW(drag.w + drag.out * dx);
   };
   const onGripUp = (e: PointerEvent): void => {
     const d = drag;
     if (d === null || e.pointerId !== d.id) return;
     drag = null;
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    // OI96 : un tremblé de 4 px au plus change aussi la largeur (et la place d'un îlot posé à droite) : elle est gardée.
+    if (d.moved || width() !== d.w) keep();
     if (d.moved) {
-      keep();
       lastTap = -Infinity;
     } else if (e.pointerType !== "mouse") {
       // Double appui (doigt ou stylet) : deux appuis immobiles en moins de 300 ms ; la souris a le double-clic.

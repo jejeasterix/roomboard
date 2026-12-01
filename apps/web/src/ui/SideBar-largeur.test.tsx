@@ -7,13 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageLayout } from "../core/api";
 import type { ToolbarHost } from "../app/toolbar-host";
 import type { RuntimeCapabilities, Toolbar } from "../toolbar";
+import { ISLAND_REMEASURE } from "../app/island-watch";
 import { SIDE_W_DEFAULT, SIDE_W_MAX, SIDE_W_MIN, SideBar, THUMB_CSS, type PagesPort } from "./SideBar";
 
 const bar: Toolbar = { id: "pages", role: "pages", dock: "floating", collapsed: false, groups: [], rest: {} };
 const CAPS: RuntimeCapabilities = { desktopAnnotation: false, multiWindow: false, dropPaths: false, officeConverter: false };
 type Stored = { tab: "pages" | "calques"; thumb: "s" | "m" | "l"; width?: number };
 
-function setup(o: { anchor?: "side-start" | "side-end"; stored?: Stored; collapsed?: boolean } = {}) {
+function setup(o: { anchor?: "side-start" | "side-end"; side?: "start" | "end"; stored?: Stored; collapsed?: boolean } = {}) {
   const [layout, setLayout] = createSignal<PageLayout>("landscape");
   const pages = {
     ids: () => ["a", "b"],
@@ -33,6 +34,7 @@ function setup(o: { anchor?: "side-start" | "side-end"; stored?: Stored; collaps
   const host = document.createElement("div");
   host.className = "rb-island";
   host.setAttribute("data-anchor", o.anchor ?? "side-start");
+  if (o.side !== undefined) host.setAttribute("data-side", o.side);
   document.body.append(host);
   const r = render(() => <SideBar bar={bar} collapsed={() => o.collapsed ?? false} caps={() => CAPS} view={() => ({ tool: "pen", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 2 })} host={{ runAction: vi.fn() } as unknown as ToolbarHost} pages={pages} store={store} />, { container: host });
   const nav = host.querySelector<HTMLElement>("nav.rb-side")!;
@@ -126,6 +128,38 @@ describe("OI60 : largeur de la barre", () => {
     expect(last().width).toBe(256);
   });
 
+  it("OI96 (discrimine) : îlot Pages ancré à gauche mais déplacé à droite (data-side end) : glisser vers la gauche élargit, au doigt ; l'îlot est remesuré à chaque pas", () => {
+    const { grip, nav, last, host } = setup({ anchor: "side-start", side: "end" });
+    const remeasured = vi.fn();
+    host.addEventListener(ISLAND_REMEASURE, remeasured);
+    grip().dispatchEvent(ptr("pointerdown", 100, "touch"));
+    grip().dispatchEvent(ptr("pointermove", 60, "touch"));
+    expect(width(nav)).toBe("256px");
+    expect(remeasured).toHaveBeenCalledTimes(1);
+    grip().dispatchEvent(ptr("pointermove", 40, "touch"));
+    grip().dispatchEvent(ptr("pointerup", 40, "touch"));
+    expect(width(nav)).toBe("276px");
+    expect(last().width).toBe(276);
+    fireEvent.keyDown(grip(), { key: "ArrowRight" });
+    expect(last().width).toBe(260);
+  });
+
+  it("OI96 (relecture m1) : un tremblé de 3 px au doigt change la largeur : elle est gardée au lâcher", () => {
+    const { grip, last } = setup({ anchor: "side-start", side: "end" });
+    grip().dispatchEvent(ptr("pointerdown", 100, "touch"));
+    grip().dispatchEvent(ptr("pointermove", 97, "touch"));
+    grip().dispatchEvent(ptr("pointerup", 97, "touch"));
+    expect(last().width).toBe(219);
+  });
+
+  it("OI96 : îlot à gauche (data-side start) : rien ne change, glisser vers la droite élargit", () => {
+    const { grip, nav } = setup({ anchor: "side-start", side: "start" });
+    grip().dispatchEvent(ptr("pointerdown", 100, "touch"));
+    grip().dispatchEvent(ptr("pointermove", 140, "touch"));
+    grip().dispatchEvent(ptr("pointerup", 140, "touch"));
+    expect(width(nav)).toBe("256px");
+  });
+
   it("flèches : pas de 16, Maj 64, sens selon le côté, borné ; Origine : défaut", () => {
     const l = setup();
     fireEvent.keyDown(l.grip(), { key: "ArrowRight" });
@@ -194,6 +228,9 @@ describe("OI60 : largeur de la barre", () => {
     expect(rule(".rb-side-grip")).toMatch(/inline-size: 28px/); // 4 px de marge de l'îlot + 24 px vers l'extérieur : aucun contenu recouvert
     expect(rule('.rb-island[data-anchor="side-start"] .rb-side-grip')).toMatch(/inset-inline-end: -24px/);
     expect(rule('.rb-island[data-anchor="side-end"] .rb-side-grip')).toMatch(/inset-inline-start: -24px/);
+    // OI96 : le côté réel de l'îlot (déplacé à la main) prime sur l'ancre : poignée sur le bord intérieur.
+    expect(rule('.rb-island[data-side="start"] .rb-side-grip')).toMatch(/inset-inline: auto -24px/);
+    expect(rule('.rb-island[data-side="end"] .rb-side-grip')).toMatch(/inset-inline: -24px auto/);
     expect(rule(".rb-side-grip")).toMatch(/touch-action: none/);
     expect(css).toMatch(/\.rb-side-grip:focus-visible[^}]*var\(--rf-violet-600\)/);
     expect(css).toMatch(/\.rb-island > \.rb-side \{[^}]*inline-size: var\(--rb-side-w\)/);
