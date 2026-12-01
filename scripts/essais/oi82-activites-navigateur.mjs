@@ -657,7 +657,10 @@ async function s7(env, tmp) {
 // --- S11 : le contenu maximal du catalogue tient dans le cadre (T22) ----------------------------------------------------
 // Question de 200 caractères, quatre réponses de 80, image ; Vrai ou faux avec image et explication de 300 : la ligne
 // d'état (« Vérifier », « Suivant ») et la barre (Solution, Recommencer, Plein écran, Son) restent entièrement dans le
-// cadre, cibles de 48 px au moins, au cadre de pose (960 × 600) comme au cadre bas de l'iPad (656 × 410).
+// cadre, cibles de 48 px au moins, au cadre de pose (960 × 600), au cadre bas de l'iPad (656 × 410) et au plancher (480 × 300), titre et consigne au plafond du catalogue.
+// Plafonds du catalogue (apps/web/src/activities/catalog.ts).
+const TITLE_MAX = 120;
+const CONSIGNE_MAX = 200;
 const mots = (n, graine) => {
   const base = `${graine} lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua `;
   return base.repeat(8).slice(0, n).trim();
@@ -673,12 +676,12 @@ async function s11(env, tmp, { w, h }) {
   const { page, cdp, nom } = env;
   const tag = `S11 ${nom} ${w}x${h}`;
   const quizMax = quiz({
-    titre: mots(60, "Titre"),
-    consigne: mots(120, "Consigne"),
+    titre: mots(TITLE_MAX, "Titre"),
+    consigne: mots(CONSIGNE_MAX, "Consigne"),
     verifier: "au-bouton",
     lignes: [{ question: mots(200, "Question"), bonne: mots(80, "Bonne"), mauvaise1: mots(80, "Mauvaise une"), mauvaise2: mots(80, "Mauvaise deux"), mauvaise3: mots(80, "Mauvaise trois"), image: IMAGE }, { question: "Deuxième ?", bonne: "Oui", mauvaise1: "Non" }],
   });
-  await openFile(page, boardCentre(tmp, `max-quiz-${w}.roomboard`, quizMax, { w, h }));
+  await openFile(page, boardCentre(tmp, `max-quiz-${nom}-${w}.roomboard`, quizMax, { w, h }));
   let f = await jeuFrame(page);
   await until(async () => (await f.locator(".rb-quiz-reponse").count()) === 4, 20000, "Quiz maximal dessiné");
   await until(async () => f.locator(".rb-quiz-image").evaluate((im) => im.complete && im.naturalWidth > 0), 10000, "image du quiz chargée");
@@ -711,11 +714,11 @@ async function s11(env, tmp, { w, h }) {
   await until(async () => f.locator(".rb-act-bouton[data-act=suivant]:visible").count(), 5000, "« Suivant » affiché");
   await dansLeCadre(f, tag, "quiz, « Suivant » affiché");
   const vfMax = vraiFaux({
-    titre: mots(60, "Titre"),
-    consigne: mots(120, "Consigne"),
+    titre: mots(TITLE_MAX, "Titre"),
+    consigne: mots(CONSIGNE_MAX, "Consigne"),
     lignes: [{ affirmation: mots(200, "Affirmation"), reponse: "vrai", explication: mots(300, "Explication"), image: IMAGE }, { affirmation: "Deux ?", reponse: "faux", explication: "" }],
   });
-  await openFile(page, boardCentre(tmp, `max-vf-${w}.roomboard`, vfMax, { w, h }));
+  await openFile(page, boardCentre(tmp, `max-vf-${nom}-${w}.roomboard`, vfMax, { w, h }));
   f = await jeuFrame(page);
   await until(async () => (await f.locator(".rb-vf-bouton").count()) === 2, 20000, "Vrai ou faux maximal dessiné");
   await until(async () => f.locator(".rb-vf-image").evaluate((im) => im.complete && im.naturalWidth > 0), 10000, "image du Vrai ou faux chargée");
@@ -746,6 +749,7 @@ async function passeNormale(browser, base, nom, viewport, mobile, tmp) {
     await s6(env, tmp);
     await s6Inconnues(env, tmp);
     await s11(env, tmp, nom === "ipad" ? { w: 656, h: 410 } : { w: 960, h: 600 });
+    await s11(env, tmp, { w: 480, h: 300 });
     await terminer(env);
   } finally {
     await env.ctx.close();

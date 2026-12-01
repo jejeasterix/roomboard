@@ -145,6 +145,15 @@ describe("pose d'une activité (T5)", () => {
     expect(b.w).toBeGreaterThanOrEqual(FLOOR.w - 1e-9);
     expect(b.h).toBeGreaterThanOrEqual(FLOOR.h - 1e-9);
   });
+  it("activityBox : zone libre d'1 px sous le plancher (1280 × 299) → plancher posé dans la vue, pas 960 × 600 sous les barres", () => {
+    const page = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+    const view = { x0: 100, y0: 200, x1: 1380, y1: 499 };
+    const b = activityBox({ x: 740, y: 350 }, { w: 1280, h: 900 }, 1, page, view);
+    expect(b.w).toBeCloseTo(480);
+    expect(b.h).toBeCloseTo(300);
+    expect(b.matrix[4]).toBeCloseTo(view.x0 + (1280 - 480) / 2);
+    expect(b.matrix[5]).toBeCloseTo(view.y0);
+  });
   it("activityBox : vue de taille 0 → la page seule borne, plancher tenu", () => {
     const page = { x0: 0, y0: 0, x1: 300, y1: 200 };
     const b = activityBox({ x: 150, y: 100 }, { w: 1280, h: 900 }, 1, page, { x0: 100, y0: 100, x1: 100, y1: 100 });

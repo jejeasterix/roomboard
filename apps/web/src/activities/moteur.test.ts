@@ -377,8 +377,20 @@ describe("moteur : rendu (T20, jugement impeccable)", () => {
   it("Vrai ou faux : l'icône du type se retire aussi sur la bonne réponse montrée (constat 5)", () => {
     expect(decl(".rb-vf-bouton.rb-act-solution .rb-vf-icone")).toMatch(/display:\s*none/);
   });
-  it("cadre en colonne : le plateau prend la place restante et défile seul, l'état et la barre restent dans le cadre (T22)", () => {
-    expect(decl(".rb-act-plateau")).toMatch(/flex:\s*1 1 auto/);
+  it("retour et score juste sous les réponses : le plateau ne s'étire pas (sauf les cartes), la barre reste en bas (constat 6)", () => {
+    expect(decl(".rb-act-plateau")).toMatch(/flex:\s*0 1 auto/);
+    expect(decl(".rb-act-plateau:has(.rb-carte)")).toMatch(/flex-grow:\s*1/);
+    expect(decl(".rb-act-barre")).toMatch(/margin-top:\s*auto/);
+  });
+  it("en-tête qui se réduit et barre sur un rang à 480 px : titre et consigne rétrécissent et défilent, libellés de la barre masqués (T23)", () => {
+    expect(decl(".rb-act-titre")).toMatch(/flex:\s*0 1 auto/);
+    expect(decl(".rb-act-consigne")).toMatch(/flex:\s*0 1 auto/);
+    expect(decl(".rb-act-titre")).toMatch(/min-height:\s*0/);
+    expect(decl(".rb-act-consigne")).toMatch(/overflow-y:\s*auto/);
+    expect(decl(".rb-act-barre")).toMatch(/flex-wrap:\s*nowrap/);
+    expect(CSS).toMatch(/@media \(max-width: 5\d\dpx\)\s*\{[^@]*\.rb-act-barre \.rb-act-bouton-texte/);
+  });
+  it("cadre en colonne : le plateau défile seul, l'état et la barre restent dans le cadre (T22)", () => {
     expect(decl(".rb-act-plateau")).toMatch(/min-height:\s*0/);
     expect(decl(".rb-act-plateau")).toMatch(/overflow-y:\s*auto/);
     expect(decl(".rb-act-plateau")).toMatch(/touch-action:\s*none/);
