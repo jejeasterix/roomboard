@@ -3,10 +3,11 @@
 // Application construite (apps/web/dist) servie avec la CSP de la coque ; sites simulés par `page.route`, rien ne sort.
 // Usage : node scripts/essais/oi69-captures.mjs [--dist <build>] [--out <dossier>] [--only bureau|ipad]
 // Écrit docs/design/captures/integration-html/{bureau,ipad}-NN-….png. Code de sortie : 0, 1 échec, 2 outil absent.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, ROOT, blocCsp, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, ROOT, blocCsp, clickItem, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { press, tapAt } from "./gestes.mjs";
 import { FALSE_MARK, boardWithWeb } from "./fabriques/web.mjs";
 
@@ -15,6 +16,7 @@ const arg = (n, d) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : d);
 const dist = arg("--dist", DIST);
 const OUT = arg("--out", join(ROOT, "docs", "design", "captures", "integration-html"));
 const only = arg("--only", null);
+const vues = arg("--vues", null); // « oi69 » : seulement S5 (tableau + PDF) et l'Aide, dans docs/design/captures/oi69
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIZES = [
   ["bureau", { width: 1440, height: 900 }],
@@ -247,6 +249,63 @@ async function runSize(browser, base, size, viewport) {
   await ctx.close();
 }
 
+/** OI69 : S5 (une page web, une page venue d'ailleurs en carte, un bloc de code ; puis le PDF exporté) et l'Aide. */
+async function runOi69(browser, base, size, viewport) {
+  const ctx = await newCtx(browser, base, viewport);
+  const dir = mkdtempSync(join(tmpdir(), "oi69-s5-"));
+  let p;
+  await step(`${size} s5`, async () => {
+    p = await fresh(ctx, base);
+    const addPage = async (n) => {
+      await clickItem(p, "page-add");
+      await until(async () => (await p.getAttribute("#stage", "data-page")) === `${n}/${n}`, 8000, `page ${n}`);
+      await frames(p);
+    };
+    await placePage(p, "https://exemple.test/cours/fractions");
+    await stateIs(p, "cadre");
+    await deselect(p);
+    await shot(p, size, "s5-1-page-web");
+    await addPage(2);
+    await placePage(p, "https://github.com/");
+    await stateIs(p, "carte");
+    await deselect(p);
+    await shot(p, size, "s5-2-carte-page-d-ailleurs");
+    await addPage(3);
+    await writeBlock(p);
+    await press(p, "doigt", "[data-code-submit]");
+    await p.waitForSelector("[data-code-sheet]", { state: "detached", timeout: 10000 });
+    await stateIs(p, "actif");
+    await deselect(p);
+    await shot(p, size, "s5-3-bloc-de-code");
+    await focusApp(p);
+    const dl = p.waitForEvent("download");
+    await clickItem(p, "export-pdf");
+    const pdf = join(dir, "s5.pdf");
+    await (await dl).saveAs(pdf);
+    for (const n of [1, 2, 3]) {
+      const root = join(dir, `pdf-${n}`);
+      const r = spawnSync("pdftoppm", ["-r", "110", "-f", String(n), "-l", String(n), "-png", "-singlefile", pdf, root], { encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`pdftoppm : ${r.stderr.slice(0, 200)}`);
+      renameSync(`${root}.png`, join(OUT, `${size}-s5-pdf-page-${n}.png`));
+      console.log(`OI69 captures · ${size}-s5-pdf-page-${n}.png`);
+    }
+    await p.close();
+  });
+  await step(`${size} aide`, async () => {
+    p = await fresh(ctx, base);
+    await focusApp(p);
+    await p.keyboard.press("?");
+    await p.waitForSelector("[data-group='Pages web et blocs de code']", { timeout: 10000 });
+    await shot(p, size, "aide-ouverte");
+    await p.locator("[data-group='Pages web et blocs de code']").scrollIntoViewIfNeeded();
+    await wait(300);
+    await p.evaluate(() => { const g = document.querySelector("[data-group='Pages web et blocs de code']"); g.scrollIntoView({ block: "start" }); });
+    await shot(p, size, "aide-pages-web-et-blocs");
+    await p.close();
+  });
+  await ctx.close();
+}
+
 async function main() {
   if (!existsSync(join(dist, "bloc-hote.html"))) { console.error("OI69 captures : build absent"); return 1; }
   const pw = await loadPlaywright();
@@ -260,7 +319,7 @@ async function main() {
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
-    for (const [size, vp] of SIZES) await runSize(browser, base, size, vp);
+    for (const [size, vp] of SIZES) await (vues === "oi69" ? runOi69 : runSize)(browser, base, size, vp);
     return failed.length ? 1 : 0;
   } finally {
     await Promise.race([browser?.close(), wait(8000)]).catch(() => undefined);
