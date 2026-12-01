@@ -100,6 +100,7 @@ async function deselect(page) {
     await tapAt(page, b.x + 40, b.y + b.height - 60);
     await wait(300);
   }
+  await pressItem(page, "select"); // l'outil Sélection : le panneau « Trait » du stylo ne cache plus la page
   await frames(page);
 }
 const shot = async (page, size, name) => {
