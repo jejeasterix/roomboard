@@ -23,6 +23,7 @@ const PUBLIC = join(ROOT, "apps", "web", "public");
 const CAPTURES = join(homedir(), ".cache", "tmp", "oi82-essai-captures");
 const HOST = "/bloc-hote.html";
 const MODELE_JS = "/activites/quiz/1/quiz.js";
+const MARKER = '<meta name="roomboard-page" content="bloc-hote-v1">';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (c, msg) => {
   if (!c) throw new Echec(msg);
@@ -82,14 +83,45 @@ async function pointPdf(dist) {
 }
 
 /** Les points 1, 2, 3 (et 7, sécurité, P1 au premier passage) sur un contexte donné. */
-async function jouer(browser, base, nom, opts, complet) {
+/** En-tête réel de l'amorce dans la coque, lu dans bloc.rs (`bloc_response`, :41) : sandbox, frame-ancestors, BLOC_CSP. */
+function blocEnteteCoque() {
+  const rs = readFileSync(join(ROOT, "crates", "roomboard-shell", "src", "bloc.rs"), "utf8");
+  const fa = /BLOC_FRAME_ANCESTORS: &str = "([^"]+)"/.exec(rs)?.[1];
+  const csp = /BLOC_CSP: &str = "([^"]+)"/.exec(rs)?.[1];
+  ok(fa && csp, "bloc.rs : constantes introuvables");
+  return `sandbox allow-scripts; frame-ancestors ${fa}; ${csp}`;
+}
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+/** Coque (forme Windows de Tauri 2) : l'app sur http://tauri.localhost sous coqueCsp(), l'amorce sur
+ *  http://rbbloc.localhost comme main.rs:622-633 (un seul chemin, marque exigée, sinon 404) ; tout le reste coupé. */
+async function routerCoque(r, u, dist) {
+  if (u.origin === "http://tauri.localhost") {
+    const f = join(dist, u.pathname === "/" ? "index.html" : u.pathname.slice(1));
+    if (!f.startsWith(dist) || !existsSync(f)) return r.fulfill({ status: 404, body: "" });
+    const ext = f.slice(f.lastIndexOf("."));
+    return r.fulfill({ status: 200, headers: { "content-type": TYPES[ext] ?? "application/octet-stream", "content-security-policy": coqueCsp() }, body: readFileSync(f) });
+  }
+  if (u.origin === "http://rbbloc.localhost") {
+    const body = readFileSync(join(dist, "bloc-hote.html"));
+    if (u.pathname !== HOST || !body.includes(MARKER)) return r.fulfill({ status: 404, contentType: "text/plain", body: "" });
+    return r.fulfill({ status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": blocEnteteCoque() }, body });
+  }
+  return r.abort();
+}
+
+async function jouer(browser, base, nom, opts, complet, dist = null) {
   const context = await browser.newContext({ hasTouch: true, ...opts });
   const demandes = [];
+  const hotes = new Set();
   await context.route("**/*", (r) => {
     const u = new URL(r.request().url());
     demandes.push(u.pathname);
+    hotes.add(u.origin);
+    if (dist !== null) return routerCoque(r, u, dist);
     return u.hostname === "127.0.0.1" ? r.continue() : r.abort();
   });
+  // Coque : `convertFileSrc` de Tauri 2 sous Windows (`http://<protocole>.localhost/…`), seul morceau de la coque lu ici.
+  if (dist !== null) await context.addInitScript(() => (window.__TAURI_INTERNALS__ = { convertFileSrc: (p, proto = "asset") => `http://${proto}.localhost/${encodeURIComponent(p)}` }));
   const page = await context.newPage();
   const erreurs = [];
   const refus = [];
@@ -111,7 +143,11 @@ async function jouer(browser, base, nom, opts, complet) {
     ok(demandes.includes(MODELE_JS), `${nom} : le code du modèle n'a pas été lu à son adresse ${MODELE_JS}`);
     const sandbox = await page.getAttribute("#el-quiz iframe", "sandbox");
     ok(sandbox === "allow-scripts", `cadre : sandbox « ${sandbox} »`);
-    if (complet) preuve("5 coque", `page sous coqueCsp() (${coqueCsp().slice(0, 60)}…), amorce sous blocCsp(), sandbox="allow-scripts", code lu par GET ${MODELE_JS}, 4 réponses dessinées`);
+    if (dist !== null) {
+      ok(frame.url() === "http://rbbloc.localhost/bloc-hote.html", `coque : amorce chargée depuis ${frame.url()}`);
+      ok(await frame.evaluate(() => self.origin === "null"), "coque : origine du cadre non opaque");
+      preuve("5 coque", `app sur http://tauri.localhost sous coqueCsp() (${coqueCsp().slice(0, 50)}…), amorce sur ${frame.url()} sous l'en-tête de bloc.rs (« ${blocEnteteCoque().slice(0, 70)}… »), origine du cadre "null", code lu par GET http://tauri.localhost${MODELE_JS}, 4 réponses ; hôtes vus : ${[...hotes].join(", ")}`);
+    } else if (complet) preuve(`5 navigateur ${nom}`, `page sous coqueCsp(), amorce sous blocCsp() (même origine, comme OI69), code lu par GET ${MODELE_JS}`);
 
     // Point 1 : doigt (pointeur touch), cibles ≥ 48 px.
     for (let k = 0; k < 4; k++) {
@@ -233,13 +269,14 @@ async function jouer(browser, base, nom, opts, complet) {
 
     // Contrôle P1 (patron écarté) : le même code dans un cadre srcdoc, sous la CSP de la coque, ne tourne pas.
     const css = readFileSync(join(PUBLIC, "activites", "quiz", "1", "quiz.css"), "utf8");
+    const r0 = refus.length;
     await page.evaluate(([j, c]) => window.__tableau.essaiSrcdoc(j, c), [code, css]);
     const fs = await (await page.waitForSelector("#el-srcdoc iframe")).contentFrame();
     await wait(1500);
     const rendu = await fs.locator(".reponse").count();
     const vu = await page.evaluate(() => window.__tableau.etat().messagesInconnus.includes("srcdoc-vu"));
     ok(rendu === 0 && !vu, `contrôle srcdoc : le code a tourné (${rendu} réponses) — la CSP de la coque n'est pas appliquée`);
-    ok(refus.some((r) => /script-src/.test(r)), "contrôle srcdoc : aucun refus CSP relevé");
+    ok(refus.slice(r0).some((r) => /script-src/.test(r)) && r0 === 0, `contrôle srcdoc : refus CSP avant ${r0}, après ${refus.length - r0}`);
     await shot("5-coque");
     preuve("P1 srcdoc", `même code en srcdoc : 0 réponse, aucun message ; refus CSP : « ${refus.find((r) => /script-src/.test(r)).slice(0, 110)}… »`);
     return { erreurs, refus };
@@ -269,9 +306,10 @@ async function essai() {
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = await pw.chromium.launch();
     const pc = await jouer(browser, base, "pc", { viewport: { width: 1280, height: 900 } }, true);
+    const coque = await jouer(browser, "http://tauri.localhost", "coque", { viewport: { width: 1280, height: 900 } }, true, dist);
     const ipad = await jouer(browser, base, "ipad", { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, isMobile: true }, false);
     preuve("6 iPad", "points 1, 2 et 3 rejoués à 820 × 1180, tactile, isMobile, captures 2x ipad-*.png");
-    const erreurs = [...pc.erreurs, ...ipad.erreurs];
+    const erreurs = [...pc.erreurs, ...coque.erreurs, ...ipad.erreurs];
     ok(erreurs.length === 0, `erreurs de page : ${erreurs.join(" | ")}`);
     console.log(`${LABEL} : OK (captures : ${CAPTURES})`);
     return 0;

@@ -1,0 +1,8 @@
+html, body { margin: 0; height: 100%; font-family: Inter, system-ui, sans-serif; background: #f4f4f8; }
+#stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; outline: none; }
+#monde { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.element { position: absolute; width: 720px; }
+.poignee { min-height: 48px; min-width: 96px; margin-bottom: 4px; font: inherit; font-size: 16px; border: 1px solid #E0E0E8; border-radius: 12px; background: #fff; }
+.choisi .poignee { outline: 2px solid #6044EB; }
+.element iframe { display: block; width: 720px; height: 480px; border: 1px solid #E0E0E8; border-radius: 12px; background: #fff; }
+.carte { margin: 0; padding: 24px; font-size: 20px; border: 1px solid #E0E0E8; border-radius: 12px; background: #fff; }
