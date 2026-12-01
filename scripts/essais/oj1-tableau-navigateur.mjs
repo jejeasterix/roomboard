@@ -81,11 +81,12 @@ async function scenario(page, url, { captures, avant }) {
     await page.keyboard.press("Escape");
     await fr();
   };
-  /** Boîte du tableau posé en (dx, dy) : Sélection sur son bord gauche, data-bounds, Échap. */
+  /** Boîte du tableau 2 × 2 posé en (dx, dy) : Sélection près de son bord droit (case (0, 1), loin des étiquettes
+   *  logées en colonne 0), data-bounds, Échap. */
   const tableBox = async (dx, dy) => {
     await page.click(item("select"));
     await fr();
-    await mouse.click(...screen(c, origin[0] + dx, origin[1] + dy + ROW / 2));
+    await mouse.click(...screen(c, origin[0] + dx + 2 * COL - 4, origin[1] + dy + ROW / 2));
     await fr();
     const b = await boundsOf();
     await page.keyboard.press("Escape");
@@ -121,7 +122,8 @@ async function scenario(page, url, { captures, avant }) {
   await fr();
   await capture("texte-loge");
   const [, y0b, , y1b] = await tableBox(0, 0);
-  if (avant) check(Math.abs(y1b - y0b - 2 * ROW) <= 0.5, `(1) avant OJ1 : trois lignes, la case ne grandit pas (${Math.round(y1b - y0b)})`);
+  // La boîte d'un tableau sélectionné comprend ses objets logés (D6) : avant OJ1, le texte déborde de 15 sous le tableau.
+  if (avant) check(y1b - y0b < 2 * ROW + 40, `(1) avant OJ1 : trois lignes, la ligne ne grandit pas, le texte déborde (${Math.round(y1b - y0b)} de haut)`);
   else check(y1b - y0b > 2 * ROW + 2 * 40, `(1) trois lignes : la ligne 0 grandit (tableau de ${Math.round(y1b - y0b)} de haut)`);
   if (!avant) {
     await page.keyboard.press("Control+z");
