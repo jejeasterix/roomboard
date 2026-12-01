@@ -462,6 +462,15 @@ describe("OG73 : Symétrique et Cacher dans la barre d'objet (jamais grisés)", 
     expect(t.bar().querySelector('[data-selection-action="mirror"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(t.bar().querySelector('[data-selection-action="hide"]')?.getAttribute("aria-label")).toBe("Montrer");
   });
+  it("OI77 (D16) : le menu « … » dit « Montrer l'image d'origine » quand le cache est posé, « Cacher… » quand elle est montrée", () => {
+    const t = setup(GRID);
+    t.setView({ ...GRID, sourceCover: "shown" });
+    fireEvent.click(t.bar().querySelector("[data-object-more]")!);
+    const item = (): Element | null => t.bar().querySelector('[data-selection-action="source-cover"]');
+    expect(item()?.textContent).toContain("Montrer l'image d'origine");
+    t.setView({ ...GRID, sourceCover: "hidden" });
+    expect(item()?.textContent).toContain("Cacher l'image d'origine");
+  });
   it("OG73 : toucher Symétrique ou Cacher joue host.selection(mirror / hide)", () => {
     const t = setup(GRID);
     fireEvent.click(t.bar().querySelector('[data-selection-action="mirror"]')!);
