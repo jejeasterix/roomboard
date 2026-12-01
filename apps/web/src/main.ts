@@ -24,6 +24,7 @@ import { createVectorOverlay, fallbackOverlay, PDF_FONT_FILES, vectorPainter, wo
 import { createResourceLibrary, createSharedFolder, importedMessage, mineOrMemory, resourceKindReader } from "./app/library";
 import { createWorkspace, type TabSession } from "./app/workspace";
 import { APP_VERSION, messageOf } from "./platform/controller";
+import { createReadyLibraryFiles } from "./activities/ready-files";
 import { createIdbLibraryFiles, createMemoryLibraryFiles, createTauriLibraryFiles } from "./platform/library-files";
 import type { CoreDocument, CoreFactory } from "./core/api";
 import { frameTemplateFor } from "./engine/frame-template";
@@ -378,6 +379,8 @@ async function start(): Promise<void> {
     appVersion: APP_VERSION,
     kindOf: resourceKindReader(core, codec),
   });
+  // OI82 (DA-8) : « Activités prêtes », racine en lecture seule livrée avec l'application, catalogue chargé à la demande.
+  library.setRoot(createReadyLibraryFiles(async () => (await import("./activities/ready/catalogue")).READY_ACTIVITIES));
   // K1 (H1-5) : la clé gardée dit « déjà choisi » dès le démarrage ; l'accès se rouvre par la boîte native.
   const sharedFolder = createSharedFolder({
     kv: settingsKv,

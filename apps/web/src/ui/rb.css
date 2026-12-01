@@ -216,6 +216,10 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-library-head { display: flex; justify-content: space-between; align-items: center; }
 .rb-library-actions, .rb-library-folders { display: flex; flex-wrap: wrap; gap: 4px; }
 .rb-library-form { display: grid; gap: 4px; }
+.rb-library-tabs { display: flex; gap: 4px; }
+.rb-library-tab { flex: 1; min-height: 48px; padding: 0 12px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; }
+.rb-library-tab[aria-selected="true"] { border-color: #6044eb; background: #f1eeff; color: #6044eb; font-weight: 600; }
+.rb-library-tab:focus-visible { outline: 2px solid #6044eb; }
 .rb-library-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .rb-resource { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: grab; touch-action: pan-y; user-select: none; }
 .rb-resource:focus-visible { outline: 2px solid #2563eb; }
