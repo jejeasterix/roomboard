@@ -166,6 +166,24 @@ describeWasm("OI68 — cadres : opération frame, export PDF par cadre", () => {
     expect(elements(11)).toHaveLength(2);
     expect(size(frames(out[11].state)[0]!)).toEqual([400, 300]);
   });
+  it("OI68 import d'un .rbitem avec un cadre sur une page qui l'a déjà : deux cadres sans chevauchement ; un undo défait tout l'import", async () => {
+    const a = join(tmpDir(), "i.roomboard");
+    expect(await main(["new", a], memoryIO())).toBe(0);
+    expect(await main(["run", a, "--save"], memoryIO([JSON.stringify({ op: "frame", rect: [400, 200, 1500, 900] })]))).toBe(0);
+    const item = join(tmpDir(), "cadre.rbitem");
+    expect(await main(["export", a, item, "--all"], memoryIO())).toBe(0);
+    const io = memoryIO([{ op: "import", files: [item] }, { op: "state" }, { op: "undo" }, { op: "state" }].map((o) => JSON.stringify(o)));
+    expect(await main(["run", a], io)).toBe(0);
+    const out = io.json();
+    const rects = (st: Json): number[][] =>
+      frames(st).map((e) => [e.transform[4], e.transform[5], e.transform[4] + e.transform[0] * e.unknown.w, e.transform[5] + e.transform[3] * e.unknown.h]);
+    const after = rects(out[1].state);
+    expect(after).toHaveLength(2);
+    const [p, q] = after as [number[], number[]];
+    const overlap = p[0]! < q[2]! && q[0]! < p[2]! && p[1]! < q[3]! && q[1]! < p[3]!;
+    expect(overlap).toBe(false);
+    expect(rects(out[3].state)).toEqual([[400, 200, 1500, 900]]);
+  });
   it("OI68 frame qui chevauche : code 1, message exact", async () => {
     const a = join(tmpDir(), "k.roomboard");
     expect(await main(["new", a], memoryIO())).toBe(0);
