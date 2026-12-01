@@ -62,14 +62,15 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   image: (v) => some(v) && !!v.selectionImage,
   // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
-  mirror: (v) => some(v) && v.mirrorable === true,
-  hide: (v) => some(v) && v.hideable === true,
+  // OI68 : un cadre choisi seul (`frameSelected`) ne se cache, ne se retourne ni ne tourne : ces trois-là n'y sont pas.
+  mirror: (v) => some(v) && v.mirrorable === true && v.frameSelected !== true,
+  hide: (v) => some(v) && v.hideable === true && v.frameSelected !== true,
   "hide-cells": (v) => some(v) && v.cellsToHide === true,
   "show-cells": (v) => some(v) && v.cellsToShow === true,
   "break-blocks": (v) => some(v) && v.blocksBreak === true,
   "group-blocks": (v) => some(v) && (v.blocksGroup ?? null) !== null,
   angles: (v) => some(v) && v.angleable === true,
-  "rotation-center": some,
+  "rotation-center": (v) => some(v) && v.frameSelected !== true,
   "keep-original": (v) => some(v) && v.centerPosed === true,
   "remove-center": (v) => some(v) && v.centerPosed === true,
   delete: some,
