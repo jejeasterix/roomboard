@@ -43,7 +43,14 @@ import { decodeImage, kindOfMime } from "../platform/image-import";
 import { createPixelRunner, pixelNotice } from "../platform/pixel-runner";
 import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
-import { createModelViewLoader, drawSize, snapshotSize, type ModelViewLoader } from "../platform/model-view";
+import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type ModelViewLoader } from "../platform/model-view";
+import {
+  defaultSolid, readSolid, solidGlb, SOLID_BOX, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
+} from "../engine/maths/solids";
+import type { InputSample } from "../engine/input/sampler";
+import type { ImageTarget } from "../platform/image-import";
+import { poseModel3d } from "../platform/model3d-handlers";
+import { MODEL3D_MIME } from "../platform/model3d-import";
 import { browserPlayerPorts, createMediaPlayers, mediaTag, type MediaPlaySpec, type MediaPlayState, type MediaPlayers, type PlayerPorts } from "../platform/media-players";
 import { createEraserTool } from "../engine/tools/eraser";
 import { createFillTool } from "../engine/tools/fill";
@@ -176,6 +183,22 @@ export interface BoardSession {
   toggleOrbit(): Promise<void>;
   /** « Vue initiale » : vue par défaut et son instantané, une étape ; aucune étape si l'objet y est déjà avec son image. */
   resetModelView(): Promise<void>;
+  /** OH49 (#3) : réglages du solide `id`, lus sans attendre dans l'index (par fichier) ; null : pas un solide, ou fichier
+   *  pas encore lu (jamais une valeur périmée). La lecture lancée, l'état est réémis (`engine.refresh`). */
+  solidOf(id: string): SolidSpec | null;
+  /** OH49 : le seul élément choisi, s'il est un solide hors groupe ; sinon null. */
+  selectedSolid(): { readonly id: string; readonly spec: SolidSpec } | null;
+  /** OH49 (#4, #13) : pose la sorte `kind` centrée en `at` (unités de page), une étape, instantané à 2 048, puis la
+   *  Sélection la choisit ; rend l'id. Sans WebGL : rien n'est posé, avis `SOLID_NO_WEBGL`, null. */
+  poseSolid(kind: SolidKind, at: readonly [number, number]): Promise<string | null>;
+  /** OH49 (#10) : « Arêtes cachées » (`hidden`) ou « Couleur des faces » (`colored`) du solide choisi : fichier neuf,
+   *  instantané à la vue courante, `engine.replaceElement` (une étape, même rang, même place, même vue), nouvel id choisi. */
+  setSolidOption(key: "hidden" | "colored", on: boolean): Promise<void>;
+  /** OH49 (#10) : « Revenir de face » du solide choisi (vue 0, 0 et son instantané, une étape). */
+  solidFront(): void;
+  /** OH49 (#5) : ouvre la rotation au doigt du solide choisi `id` (rendu chargé à ce moment) ; `first` : premiers
+   *  échantillons du geste, rejoués par le moteur (T4). Sans WebGL : avis `SOLID_NO_WEBGL`. */
+  orbitSolid(id: string, first: readonly InputSample[]): Promise<void>;
   effective(): EffectiveEchelons;
   /** Dépendances de `createAppBench` pour cette session (celles de l'ancien main.ts, à l'identique). */
   bench(): AppBenchDeps;
@@ -425,6 +448,13 @@ async function buildBoardSession(
     },
     // OH12 (#23) : seul le tableau de la session a l'encre éphémère ; l'annotation du bureau écrit toujours.
     ephemeralInk: true,
+    // OH49 (DA-1) : solides tenus par la session (index, pose, vue, rotation au doigt).
+    solids: {
+      of: (id) => solidOf(id),
+      pose: (k, at) => void poseSolid(k, at),
+      view: (id, v) => void viewSolid(id, v),
+      orbit: (id, first) => void orbitSolid(id, first),
+    },
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
   // OG11 (déc. 23) : le style courant est gardé sur l'appareil à chaque changement.
@@ -698,7 +728,8 @@ async function buildBoardSession(
     if (e === null || e.kind !== "model3d") return Promise.resolve();
     const base: Base = { state: stateOf(id), version: doc.version(), writes };
     const [w, h] = modelBox(e);
-    const shot = models.snapshot(id, v, snapshotSize(w, h)).catch(() => null);
+    // OH49 (#12) : un solide a son instantané à 2 048 px ; un relief importé garde 1 024.
+    const shot = models.snapshot(id, v, snapshotSize(w, h, solidOf(id) !== null ? SOLID_SNAPSHOT_LONG_SIDE : undefined)).catch(() => null);
     pending++;
     const turn = commits.then(() => writeView(id, v, base, shot)).finally(() => {
       if (--pending === 0) {
@@ -717,12 +748,16 @@ async function buildBoardSession(
       return;
     }
     closeOrbit(); // une orbite ouverte sur un autre objet : fermée avant d'en charger un autre
+    await openOrbit(m);
+  };
+  /** Charge l'objet `m` dans la séance 3D et ouvre son orbite ; faux si le rendu n'a pas pu le charger (sans WebGL). */
+  const openOrbit = async (m: Model3dElement): Promise<boolean> => {
     const ready = await models.open(m.id, { yaw: m.model3d.yaw, pitch: m.model3d.pitch });
     const now = selectedModel3d();
     if (!ready || now === null || now.id !== m.id || orbit !== null) {
       if (ready && orbit?.id !== m.id && models.current() === m.id) models.close();
       markModel3d();
-      return;
+      return ready;
     }
     const start: ModelCamera = { yaw: now.model3d.yaw, pitch: now.model3d.pitch };
     models.look(m.id, start);
@@ -743,6 +778,7 @@ async function buildBoardSession(
     });
     if (orbit === null && models.current() === m.id) models.close();
     markModel3d();
+    return true;
   };
   const resetModelView = async (): Promise<void> => {
     const m = selectedModel3d();
@@ -759,6 +795,138 @@ async function buildBoardSession(
     }
     await commitView(m.id, DEFAULT_CAMERA);
     if (orbit?.id !== m.id && models.current() === m.id) models.close();
+  };
+  // OH49 (#3) : index des solides par fichier (adressé par empreinte, donc immuable) ; null : relief ordinaire. Rempli à
+  // la pose et aux interrupteurs sans attente, sinon par la lecture du fichier, lancée au premier besoin.
+  const solidIndex = new Map<string, SolidSpec | null>();
+  const solidReads = new Set<string>();
+  const readSolidAsset = (asset: string): void => {
+    if (solidReads.has(asset) || disposed) return;
+    const blob = assets.get(asset);
+    if (blob === undefined) return;
+    solidReads.add(asset);
+    void blob
+      .arrayBuffer()
+      .then(
+        (buf) => void solidIndex.set(asset, readSolid(new Uint8Array(buf))),
+        () => void solidIndex.set(asset, null),
+      )
+      .finally(() => {
+        solidReads.delete(asset);
+        if (!disposed && solidIndex.get(asset) !== null) engine.refresh();
+      });
+  };
+  const solidOf = (id: string): SolidSpec | null => {
+    const e = doc.element(id);
+    if (e === null || e.kind !== "model3d" || e.model3d.format !== "glb") return null;
+    const known = solidIndex.get(e.model3d.asset);
+    if (known !== undefined) return known;
+    readSolidAsset(e.model3d.asset);
+    return null;
+  };
+  const selectedSolid = (): { readonly id: string; readonly spec: SolidSpec } | null => {
+    const m = selectedModel3d();
+    const spec = m === null ? null : solidOf(m.id);
+    return m === null || spec === null ? null : { id: m.id, spec };
+  };
+  const solidBlob = (spec: SolidSpec): Blob => new Blob([solidGlb(spec) as Uint8Array<ArrayBuffer>], { type: MODEL3D_MIME.glb });
+  const solidTarget: ImageTarget = {
+    assets,
+    page: () => engine.state().page,
+    camera: () => engine.camera(),
+    stageRect: () => stage.getBoundingClientRect(),
+    measure: () => measure,
+    textStyle: () => ({ color: "#000000", size: 36 }),
+    alive: () => !disposed,
+    run: (cmd) => engine.run(cmd),
+  };
+  const usableView = async (): Promise<ModelView | null> => {
+    try {
+      const view = await views.load();
+      return view.available() ? view : null;
+    } catch {
+      return null;
+    }
+  };
+  const poseSolid = async (kind: SolidKind, at: readonly [number, number]): Promise<string | null> => {
+    if ((await usableView()) === null) {
+      engine.report(SOLID_NO_WEBGL);
+      return null;
+    }
+    const spec = defaultSolid(kind);
+    const main = solidBlob(spec);
+    solidIndex.set(await assets.put(main), spec);
+    const id = await poseModel3d({ view: () => views.load(), readZip: async () => [] }, solidTarget, {
+      main, name: `${SOLID_LABELS[kind]}.glb`, format: "glb", at, box: SOLID_BOX, longSide: SOLID_SNAPSHOT_LONG_SIDE,
+    });
+    if (id === null || disposed) return null;
+    engine.setTool("select");
+    engine.select([id]);
+    return id;
+  };
+  const setSolidOption = async (key: "hidden" | "colored", on: boolean): Promise<void> => {
+    const sel = selectedSolid();
+    const e = sel === null ? null : doc.element(sel.id);
+    if (sel === null || e === null || e.kind !== "model3d" || sel.spec[key] === on) return;
+    const base = stateOf(sel.id);
+    const next: SolidSpec = { ...sel.spec, [key]: on };
+    const v: ModelCamera = { yaw: e.model3d.yaw, pitch: e.model3d.pitch };
+    const name = `${SOLID_LABELS[next.kind]}.glb`;
+    const main = solidBlob(next);
+    const view = await usableView();
+    let png: Blob | null = null;
+    if (view !== null) {
+      try {
+        const loaded = await view.load({ format: "glb", name, main, files: new Map() });
+        try {
+          const [w, h] = modelBox(e);
+          png = await view.snapshot(loaded, v, snapshotSize(w, h, SOLID_SNAPSHOT_LONG_SIDE));
+        } finally {
+          view.release(loaded);
+        }
+      } catch {
+        png = null;
+      }
+    }
+    if (png === null) {
+      engine.report(SOLID_NO_WEBGL);
+      return;
+    }
+    const asset = { id: await assets.put(main), name, mime: main.type, size: main.size };
+    solidIndex.set(asset.id, next);
+    const snapshot = { id: await assets.put(png), name: `${name}.png`, mime: SNAPSHOT_MIME, size: png.size };
+    // Changé d'ailleurs pendant l'attente (annulation, suppression, autre geste) : rien d'écrit.
+    if (disposed || stateOf(sel.id) !== base) return;
+    if (orbit?.id === sel.id) closeOrbit();
+    const fresh = engine.replaceElement(sel.id, {
+      type: "AddModel3d", page: engine.state().page, asset, format: "glb", files: [], w: e.model3d.w, h: e.model3d.h,
+      yaw: v.yaw, pitch: v.pitch, snapshot, matrix: e.transform,
+    });
+    if (fresh !== null) engine.select([fresh]);
+  };
+  /** OH49 (#7, #10) : vue `v` du solide `id` et son instantané, une étape (patron de « Vue initiale »). */
+  const viewSolid = async (id: string, v: ModelCamera): Promise<void> => {
+    const e = doc.element(id);
+    if (e === null || e.kind !== "model3d" || solidOf(id) === null) return;
+    if (e.model3d.yaw === v.yaw && e.model3d.pitch === v.pitch && e.model3d.snapshot !== null) return;
+    if (orbit?.id === id) closeOrbit();
+    if (!(await models.open(id, v))) {
+      engine.report(SOLID_NO_WEBGL);
+      markModel3d();
+      return;
+    }
+    await commitView(id, v);
+    if (orbit?.id !== id && models.current() === id) models.close();
+  };
+  const solidFront = (): void => {
+    const s = selectedSolid();
+    if (s !== null) void viewSolid(s.id, { yaw: 0, pitch: 0 });
+  };
+  const orbitSolid = async (id: string, _first: readonly InputSample[]): Promise<void> => {
+    const m = selectedModel3d();
+    if (m === null || m.id !== id || solidOf(id) === null || orbit?.id === id) return;
+    closeOrbit();
+    if (!(await openOrbit(m))) engine.report(SOLID_NO_WEBGL);
   };
   // Contexte perdu pendant l'orbite (X26) : la séance tombe, l'orbite aussi (sinon elle capterait les gestes).
   const offModels = models.onChange(() => {
@@ -860,6 +1028,8 @@ async function buildBoardSession(
   );
 
   let disposed = false;
+  // OH49 (#3) : à l'ouverture, les fichiers des reliefs GLB sont lus ; jusque-là `solidOf` rend null.
+  for (const p of doc.pageIds()) for (const id of doc.elementIdsOfKind(p, "model3d")) solidOf(id);
   return {
     doc,
     engine,
@@ -879,6 +1049,12 @@ async function buildBoardSession(
     ...(pdf === undefined ? {} : { openPdf }),
     toggleOrbit,
     resetModelView,
+    solidOf,
+    selectedSolid,
+    poseSolid,
+    setSolidOption,
+    solidFront,
+    orbitSolid,
     effective,
     bench: () => ({
       sampler,

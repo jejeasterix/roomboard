@@ -19,7 +19,7 @@ import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
 import { defaultSolid, solidGlb, SOLID_NO_WEBGL } from "../engine/maths/solids";
-import type { ModelView, ModelViewLoader } from "../platform/model-view";
+import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
@@ -1542,10 +1542,19 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
     const page = doc.pageIds()[0]!;
     const blob = new Blob([solidGlb(defaultSolid("cone")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
     const asset = { id: await assets.put(blob), name: "Cône.glb", mime: blob.type, size: blob.size };
+    // Lecture des fichiers tenue ouverte jusqu'à `open()` : l'état « avant décodage » est observable.
+    let open = (): void => undefined;
+    const gate = new Promise<void>((r) => (open = r));
+    const read = Blob.prototype.arrayBuffer;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {
+      return gate.then(() => read.call(this));
+    });
     const id = doc.apply({ type: "AddModel3d", page, asset, format: "glb", files: [], w: 480, h: 480, yaw: 0.5, pitch: 0.3, snapshot: null, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
     const other = doc.apply(rect(page, 600)).ids[0]!;
     const s = await createBoardSession(doc, { ...shared, modelView: loader() }, assets);
     expect(s.solidOf(id)).toBeNull();
+    expect(s.solidOf(id)).toBeNull();
+    open();
     await vi.waitFor(() => expect(s.solidOf(id)?.kind).toBe("cone"));
     expect(s.solidOf(other)).toBeNull();
   });

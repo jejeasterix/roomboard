@@ -415,6 +415,8 @@ export interface Engine {
   /** OH49 (#4) : sorte de solide que pose l'outil Solides (défaut « cube ») ; une sorte inconnue est ignorée. */
   setSolidKind(k: SolidKind): void;
   solidKind(): SolidKind;
+  /** OH49 (#3) : réémet l'état sans rien changer (index des solides lu après coup : le panneau se relit). */
+  refresh(): void;
   /** C5 (I24) : message dans l'état (`#etat`), sans écriture. */
   report(message: string): void;
   /** Préréglage reçu de la barre : couleur et épaisseur du style courant, fusionnées (le reste est gardé, S2.4) ; la
@@ -2557,6 +2559,9 @@ export function createEngine(deps: EngineDeps): Engine {
       emit();
     },
     solidKind: () => solidKind,
+    refresh() {
+      emit();
+    },
     tableShadeAll(open) {
       const sel = selectTool.selection();
       const e = sel.length === 1 ? doc.element(sel[0]!) : null;
