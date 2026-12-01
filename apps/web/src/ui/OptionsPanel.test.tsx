@@ -1246,6 +1246,11 @@ describe("OH49 OptionsPanel : vignettes des solides", () => {
     fireEvent.click(thumbs[3]!);
     expect(setSolidKind).toHaveBeenCalledWith("pyramid");
   });
+  it("OH49 chaque vignette écrit son nom sous le dessin, en texte visible", () => {
+    const { container } = mountSolids();
+    const labels = [...container.querySelectorAll<HTMLElement>("[data-solid-kind] .rb-solid-thumb-label")];
+    expect(labels.map((l) => l.textContent)).toEqual(["Cube", "Pavé", "Prisme", "Pyramide", "Cylindre", "Cône", "Sphère"]);
+  });
   it("OH49 une vignette dessine les arêtes cachées en pointillés quand le solide en a", () => {
     const { container } = mountSolids();
     expect(container.querySelector('[data-solid-kind="cube"] [stroke-dasharray]')).not.toBeNull();

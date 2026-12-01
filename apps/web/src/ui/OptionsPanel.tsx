@@ -859,6 +859,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
             <button type="button" class="rb-solid-thumb" data-solid-kind={k} aria-label={SOLID_LABELS[k]} title={SOLID_LABELS[k]}
               aria-pressed={(props.state().solidKind ?? "cube") === k} onPointerDown={keep} onMouseDown={keep} onClick={() => props.engine().setSolidKind(k)}>
               <SolidThumb kind={k} />
+              <span class="rb-solid-thumb-label">{SOLID_LABELS[k]}</span>
             </button>
           )}
         </For>
