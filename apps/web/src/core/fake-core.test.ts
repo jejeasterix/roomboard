@@ -326,7 +326,7 @@ describe("fixture élément inconnu (S4, fausse liaison)", () => {
 
 describe("fakeCore — C7 (texte riche)", () => {
   const BAD_FORMAT =
-    "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+    "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
   const setText = (d: CoreDocument, page: string, content: string, id: string | null = null) =>
     d.apply({ type: "SetText", page, id, x: 100, y: 200, content, color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
   const spansOf = (d: CoreDocument, id: string) => {
@@ -1217,5 +1217,57 @@ describe("OH13 faux cœur : projecteur d'un fichier", () => {
     back.apply({ type: "SetSpotlight", page: p, spotlight: null });
     const gone = JSON.parse(new TextDecoder().decode(back.save("2026-11-16T14:00:00Z", "0.1.0")));
     expect(gone.covers?.[p]).toBeUndefined();
+  });
+});
+
+// OI68 (T2, D27) : un cadre est un inconnu `frame` sans forme, gardé tel quel (parité avec `read_form`, geometry.rs).
+// Ces essais échoueraient sous le patron écarté (sorte connue `frame`, champ `e.frame`) : la clé inconnue `futur` du brut
+// ne ressortirait pas de `save`, et la vue ne serait plus `unknown`.
+describe("OI68 cadre dans la fausse liaison", () => {
+  const NOW = "2026-11-30T00:00:00Z";
+  const futur = { a: [1, { b: null }], c: "x" };
+  const docOf = (elements: unknown[]): CoreDocument =>
+    fakeCore.load(new TextEncoder().encode(JSON.stringify({ pages: [{ id: "p1", elements }] })));
+  const savedElements = (d: CoreDocument): Record<string, unknown>[] =>
+    (JSON.parse(new TextDecoder().decode(d.save(NOW, "0.1.0"))) as { pages: { elements: Record<string, unknown>[] }[] }).pages[0]?.elements ?? [];
+
+  it("OI68 : un cadre n'a ni boîte ni toucher, un autre inconnu les garde", () => {
+    // Le cadre vient après l'hologramme : s'il avait une boîte, il serait au-dessus et gagnerait le toucher.
+    const d = docOf([
+      { id: "h1", kind: "hologram", transform: [1, 0, 0, 1, 100, 50], raw: { w: 300, h: 200 } },
+      { id: "c1", kind: "frame", transform: [400, 0, 0, 300, 100, 100], raw: { w: 1, h: 1 } },
+    ]);
+    expect(d.bounds(["c1"])).toBeNull();
+    expect(d.bounds(["h1"])).not.toBeNull();
+    expect(d.hitTest("p1", 200, 200, 4)).toBe("h1");
+    expect(d.hitTest("p1", 450, 350, 4)).toBeNull();
+    expect(d.idsInRect("p1", { x0: 0, y0: 0, x1: 2000, y1: 2000 })).toEqual(["h1"]);
+    expect(d.elementIdsOfKind("p1", "frame")).toEqual(["c1"]);
+    // Seul un cadre accepte un nom : l'hologramme refuse, comme `cmd_set_shape_label`, et rien ne bouge.
+    const v = d.version();
+    expect(() => d.apply({ type: "SetShapeLabel", id: "h1", label: "x" })).toThrow();
+    expect(d.version()).toBe(v);
+  });
+
+  it("OI68 : un cadre garde son brut tel quel, nom écrit puis retiré, aucune sorte connue", () => {
+    expect(KNOWN_KINDS.has("frame")).toBe(false);
+    const d = docOf([{ id: "c1", kind: "frame", transform: [1, 0, 0, 1, 10, 20], raw: { w: 210, h: 297, futur } }]);
+    expect(d.element("c1")).toEqual({ id: "c1", kind: "unknown", transform: [1, 0, 0, 1, 10, 20], unknown: { sourceKind: "frame", w: 210, h: 297 } });
+    expect(savedElements(d)[0]).toEqual({ id: "c1", kind: "frame", transform: [1, 0, 0, 1, 10, 20], raw: { w: 210, h: 297, futur } });
+    d.apply({ type: "SetShapeLabel", id: "c1", label: "Fractions" });
+    expect(d.element("c1")).toEqual({ id: "c1", kind: "unknown", transform: [1, 0, 0, 1, 10, 20], unknown: { sourceKind: "frame", w: 210, h: 297, label: "Fractions" } });
+    expect(savedElements(d)[0]?.["raw"]).toEqual({ w: 210, h: 297, futur, label: "Fractions" });
+    d.apply({ type: "SetShapeLabel", id: "c1", label: "" });
+    expect(savedElements(d)[0]?.["raw"]).toEqual({ w: 210, h: 297, futur });
+  });
+
+  it("OI68 : le nom d'un cadre vient de raw.label (chaîne non vide) ; tout autre brut : aucun nom, brut gardé", () => {
+    const lu = (label: unknown): CoreDocument => docOf([{ id: "c1", kind: "frame", transform: [1, 0, 0, 1, 0, 0], raw: { w: 1, h: 1, label } }]);
+    expect(lu("Fractions").element("c1")).toEqual({ id: "c1", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "frame", w: 1, h: 1, label: "Fractions" } });
+    for (const mauvais of ["", 5, null, ["x"]]) {
+      const d = lu(mauvais);
+      expect(d.element("c1")).toEqual({ id: "c1", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "frame", w: 1, h: 1 } });
+      expect(savedElements(d)[0]?.["raw"]).toEqual({ w: 1, h: 1, label: mauvais });
+    }
   });
 });

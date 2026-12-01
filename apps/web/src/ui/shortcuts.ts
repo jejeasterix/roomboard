@@ -318,3 +318,55 @@ export const SIDE_BAR_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "side-width-drag", label: "Régler la largeur de la barre des pages", touch: "Glisser la poignée, sur le bord de la barre", keys: "Tab jusqu'à la poignée, puis ← → (Maj : grand pas)" },
   { id: "side-width-reset", label: "Remettre la largeur d'origine", touch: "Double appui, ou double clic, sur la poignée", keys: "Début" },
 ]);
+
+/** OI69 (DA-10) : gestes des pages web et des blocs de code, doigt puis clavier ; même forme que `GRID_GESTURES`.
+ *  Hors de `SHORTCUTS` : ces touches n'agissent que dans la feuille, l'éditeur ou la bande du cadre. */
+export const WEB_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "web-paste", label: "Poser une adresse ou un code d'intégration", touch: "Outils de classe : « Page web », coller ou taper l'adresse ou le code, puis « Poser »", keys: "Ctrl+V sur le tableau ; dans la feuille, Entrée pose, Échap annule" },
+  { id: "web-code-new", label: "Poser un bloc de code", touch: "Outils de classe : « Bloc de code », écrire, puis « Poser »", keys: "Ctrl+Entrée pose ou enregistre, Échap annule" },
+  { id: "web-select", label: "Choisir la page ou le bloc", touch: "Toucher le titre de la bande", keys: "Tab jusqu'au titre de la bande, puis Entrée" },
+  { id: "web-move", label: "Déplacer", touch: "Glisser la poignée de la bande", keys: "Flèches, une fois la page ou le bloc choisi" },
+  { id: "web-menu", label: "Menu de la page ou du bloc", touch: "Appui long sur la bande", keys: "Maj+F10 ou Menu sur le titre de la bande" },
+  { id: "web-edit", label: "Modifier le bloc", touch: "Toucher le titre, puis « Modifier » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier », Entrée" },
+  { id: "web-editor", label: "Écrire dans l'éditeur", touch: "Toucher une zone du bloc", keys: "Tab passe d'une zone à l'autre, Ctrl+Entrée enregistre, Échap ferme" },
+  { id: "web-open", label: "Ouvrir dans le navigateur", touch: "« Ouvrir dans le navigateur » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-use", label: "Utiliser la page ou le bloc", touch: "« Utiliser la page » ou « Utiliser le bloc » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-back", label: "Revenir au tableau", touch: "Toucher hors du cadre, ou « Revenir au tableau »", keys: "Maj+Tab jusqu'à la bande, puis Échap" },
+  { id: "web-stop", label: "Arrêter, relancer", touch: "« Arrêter » puis « Relancer » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
+  { id: "web-scripts", label: "Bloc reçu d'ailleurs", touch: "« Activer le programme de ce bloc », puis « Oui, activer le programme »", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "web-card", label: "Si la page reste vide", touch: "« Afficher la carte » sur la bande", keys: "Tab jusqu'au bouton, Entrée" },
+]);
+
+/** OI68 (D34) : gestes des cadres, doigt puis clavier ; même forme que `GRID_GESTURES`. Hors de `SHORTCUTS` : la touche W
+ *  est déjà lue par `toolKey`, les autres n'agissent que sur un cadre choisi. */
+export const FRAME_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "frame", label: "Cadre", touch: "Outils de classe, onglet Classe, « Cadre », puis glisser un rectangle", keys: "W" },
+  { id: "frame-a4", label: "Cadre A4", touch: "Dans les options de l'outil Cadre : « Cadre A4 portrait » ou « Cadre A4 paysage »", keys: "Entrée (portrait), Maj+Entrée (paysage)" },
+  { id: "frame-rename", label: "Renommer un cadre", touch: "Choisir le cadre, « Renommer » dans la barre de l'élément, ou toucher deux fois le nom", keys: "Entrée sur le cadre choisi" },
+  { id: "frame-order", label: "Ordre des diapos", touch: "Calques : glisser, ou toucher puis Monter / Descendre", keys: "Ctrl+↑, Ctrl+↓" },
+  { id: "frame-wrap", label: "Mettre dans un cadre", touch: "Choisir les éléments, puis « … » de la barre de l'élément, « Mettre dans un cadre »", keys: "Maj+F10, Tab jusqu'à « … », Entrée, puis « Mettre dans un cadre », Entrée" },
+  { id: "frame-unwrap", label: "Retirer du cadre", touch: "Choisir les éléments, puis « Retirer du cadre » dans la barre de l'élément", keys: "Maj+F10, la barre de l'élément au clavier (Tab), Entrée" },
+  { id: "frame-present", label: "Présenter les cadres", touch: "Choisir un cadre, puis dans la barre du cadre, « Présenter les cadres » ; ensuite glisser vers la gauche ou la droite pour changer de diapo", keys: "Ctrl+Maj+Entrée, F5" },
+]);
+
+/** OI82 (DA-11) : gestes et touches des activités (Quiz, Vrai ou faux, Cartes à retourner), doigt puis clavier ; même forme que
+ *  `GRID_GESTURES`. Hors de `SHORTCUTS` : ces touches n'agissent que dans la feuille de l'activité ou dans l'activité jouée. */
+export const ACTIVITY_GESTURES: readonly GridGesture[] = Object.freeze([
+  { id: "activity-create", label: "Créer une activité", touch: "Bibliothèque, « Créer une activité », puis les quatre étapes de la feuille", keys: "Tab jusqu'à « Créer une activité », Entrée" },
+  { id: "activity-fill", label: "Remplir l'activité", touch: "Toucher une case et écrire ; « Ajouter une ligne » ; coller depuis un tableur dans la première case", keys: "Tab passe à la case suivante, Entrée sur la dernière case ajoute une ligne, Ctrl+V colle" },
+  { id: "activity-place", label: "Poser dans la page", touch: "« Poser dans la page » à la dernière étape", keys: "Ctrl+Entrée pose, Échap ferme la feuille" },
+  { id: "activity-edit", label: "Modifier l'activité", touch: "Toucher deux fois le titre, ou « Modifier l'activité » dans la barre de l'élément", keys: "Maj+F10, flèches jusqu'à « Modifier l'activité », Entrée" },
+  { id: "activity-play", label: "Jouer", touch: "Toucher l'activité : elle est jouable dès qu'elle est posée", keys: "Entrée sur l'activité choisie donne la main au jeu" },
+  { id: "activity-quiz", label: "Quiz : répondre", touch: "Toucher la réponse, puis « Vérifier » ; « Suivant » passe à la question d'après", keys: "1 à 4 choisit la réponse, Entrée vérifie puis passe à la suite" },
+  { id: "activity-true-false", label: "Vrai ou faux : répondre", touch: "Toucher « Vrai » ou « Faux »", keys: "V pour Vrai, F pour Faux" },
+  { id: "activity-cards-flip", label: "Cartes : retourner", touch: "Toucher la carte", keys: "Espace" },
+  { id: "activity-cards-rank", label: "Cartes : « Je savais » ou « À revoir »", touch: "Toucher « Je savais » ou « À revoir » sous la carte retournée", keys: "1 pour « Je savais », 2 pour « À revoir »" },
+  { id: "activity-cards-move", label: "Cartes : suivante, précédente", touch: "Balayer vers la gauche pour la suivante, vers la droite pour la précédente", keys: "→ suivante, ← précédente" },
+  { id: "activity-focus", label: "Passer d'une réponse à l'autre", touch: "Toucher la réponse voulue", keys: "Flèches ← → ↑ ↓ (Cartes : ↑ ↓, car ← → changent de carte), Entrée ou Espace choisit" },
+  { id: "activity-restart", label: "Recommencer, annuler le dernier coup", touch: "« Recommencer » repart du début ; pas de geste pour annuler un seul coup", keys: "R recommence, Ctrl+Z annule le dernier coup" },
+  { id: "activity-solution", label: "Montrer la solution", touch: "« Montrer la solution » dans la barre de l'activité", keys: "Tab jusqu'au bouton, Entrée" },
+  { id: "activity-fullscreen", label: "Plein écran", touch: "« Plein écran » dans la barre de l'activité ; « Quitter le plein écran » du tableau, ou Échap, en sort", keys: "Tab jusqu'au bouton, Entrée ; Échap en sort" },
+  { id: "activity-board", label: "Déplacer ou agrandir le tableau pendant le jeu", touch: "Deux doigts : glisser pour déplacer, écarter ou pincer pour agrandir", keys: "Échap rend la main au tableau, puis ses touches" },
+  { id: "activity-back", label: "Revenir au tableau", touch: "Toucher hors de l'activité", keys: "Échap" },
+]);

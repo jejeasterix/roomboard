@@ -121,6 +121,8 @@ export const TOOL_TABLE: Readonly<Record<ToolId, ToolEntry>> = Object.freeze({
   point: { label: "Point", choice: "point" },
   // OH47 (#10) : Polygone (chapitre 6, lot B), onglet « Maths » de la boîte ; touche F.
   polygon: { label: "Polygone", choice: "polygon" },
+  // OI68 (D18) : le Cadre (diapositive), dans les outils de classe ; touche W.
+  frame: { label: "Cadre", choice: "frame" },
   // OH48 (#1) : outils de maths du lot C (chapitre 6), onglet « Maths » de la boîte ; X choisit la Table de multiplication.
   "times-table": { label: "Table de multiplication", choice: "times-table" },
   "number-line": { label: "Droite graduée", choice: "number-line" },
@@ -144,6 +146,7 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   "page-duplicate": { label: "Dupliquer la page" },
   "edit-original": { label: "Modifier dans l'application d'origine" },
   "export-pdf": { label: "Exporter en PDF…" },
+  "export-pdf-pages": { label: "Exporter en PDF (pages entières)" },
   // OI77 (D11) : lit l'image sélectionnée seule, sinon la page montrée.
   "recognize-text": { label: "Reconnaître le texte" },
   "export-iwb": { label: "Enregistrer une copie au format .iwb…" },
@@ -194,6 +197,9 @@ export const ACTION_TABLE: Readonly<Record<ActionId, { readonly label: string }>
   calculator: { label: "Calculatrice" },
   // OH47 (#30) : Géoplan, onglet « Maths » de la boîte ou barre par l'éditeur de profil (tableau seul).
   geoboard: { label: "Géoplan" },
+  // OI69 : poser une page web (feuille) ou un bloc de code (éditeur, T8), boîte « Outils de classe ».
+  "web-page": { label: "Page web" },
+  "code-block": { label: "Bloc de code" },
   // OH14 (#3) : le temps, une seule fenêtre à trois onglets (boîte « Outils de classe », onglet « Classe »).
   timer: { label: "Minuteur" },
   stopwatch: { label: "Chronomètre" },

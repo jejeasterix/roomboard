@@ -24,8 +24,10 @@ import { createVectorOverlay, fallbackOverlay, PDF_FONT_FILES, vectorPainter, wo
 import { createResourceLibrary, createSharedFolder, importedMessage, mineOrMemory, resourceKindReader } from "./app/library";
 import { createWorkspace, type TabSession } from "./app/workspace";
 import { APP_VERSION, messageOf } from "./platform/controller";
+import { createReadyLibraryFiles } from "./activities/ready-files";
 import { createIdbLibraryFiles, createMemoryLibraryFiles, createTauriLibraryFiles } from "./platform/library-files";
 import type { CoreDocument, CoreFactory } from "./core/api";
+import { frameTemplateFor } from "./engine/frame-template";
 import { Canvas2DRenderer, exportPainterOptions } from "./engine/render/canvas2d";
 import { decodeImage, kindOfMime } from "./platform/image-import";
 import { loadPdfjs, loadPdfLib, PDFJS_BASE } from "./platform/pdf-load";
@@ -231,8 +233,13 @@ async function start(): Promise<void> {
   // Objets 3D (C15, X20, DAX3) : three chargé au premier dépôt 3D ou au premier « Tourner », jamais au démarrage.
   const modelView = createModelViewLoader(async () => (await import("./platform/model-view-three")).createThreeModelView());
   const spawnZipWorker = (): WorkerLike => asWorkerLike(new Worker(new URL("./platform/zip-worker.ts", import.meta.url), { type: "module" }));
+  // OI69 (T8) : « Modifier » d'un bloc (double toucher du titre) ; le workspace n'existe qu'après les sessions.
+  let editBlock: (id: string) => void = () => undefined;
   const shared: SessionShared = {
+    onWebEdit: (id) => editBlock(id),
     container: stages, settings, parsed, support: detectSupport(), measure, fonts: fontLoader, coreVersion: core.version(), pdf, pixels: spawnPixelWorker, modelView,
+    // OI68 (D29) : gabarit des cadres du cœur de l'onglet.
+    frameTemplate: () => frameTemplateFor(core),
     ...(ports === null ? {} : { mediaUrl: ports.assetUrl }),
     pageMode: () => active.profile().behavior.pageMode,
     // T18 (déc. 38) : lien d'un élément, ouvert par la coque (onglet `noopener` en web, commande `open_link` de roomboard-shell dans la coque).
@@ -372,6 +379,8 @@ async function start(): Promise<void> {
     appVersion: APP_VERSION,
     kindOf: resourceKindReader(core, codec),
   });
+  // OI82 (DA-8) : « Activités prêtes », racine en lecture seule livrée avec l'application, catalogue chargé à la demande.
+  library.setRoot(createReadyLibraryFiles(async () => (await import("./activities/ready/catalogue")).READY_ACTIVITIES));
   // K1 (H1-5) : la clé gardée dit « déjà choisi » dès le démarrage ; l'accès se rouvre par la boîte native.
   const sharedFolder = createSharedFolder({
     kv: settingsKv,
@@ -475,6 +484,7 @@ async function start(): Promise<void> {
     now: () => new Date().toISOString(),
     newId: () => `t${++tabCount}`,
   });
+  editBlock = (id) => workspace.requestBlockEdit(id);
   if (ipc !== null) await onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc)));
 
   // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus, donc il n'active plus les

@@ -4,7 +4,7 @@
 import type { SelectionAction, ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
 
-export type ObjectActionId = SelectionAction | "image" | "recognize-text" | "layer-front" | "layer-back";
+export type ObjectActionId = SelectionAction | "image" | "recognize-text" | "layer-front" | "layer-back" | "frame-wrap" | "frame-unwrap" | "frame-rename" | "frame-present";
 export interface ObjectAction {
   readonly id: ObjectActionId;
   readonly label: string;
@@ -22,7 +22,20 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("paste", "Coller", "clipboard-paste", "paste"),
   a("group", "Grouper", "group", "group"),
   a("ungroup", "Dégrouper", "ungroup", "ungroup"),
+  // OI68 (T7, D12, D13, D7) : mettre dans un cadre, retirer du cadre, renommer (seulement quand ils servent).
+  // « Mettre dans un cadre » vaut pour toute sélection : il passe dans « … » pour laisser la barre d'un dessin inchangée.
+  a("frame-wrap", "Mettre dans un cadre", "frame", null, true),
+  a("frame-unwrap", "Retirer du cadre", "square-arrow-up-right-exit", null),
+  a("frame-rename", "Renommer", "pen-line", null),
+  a("frame-present", "Présenter les cadres", "presentation", "present"),
   a("image", "Image", "image", null),
+  // OI69 : page web (ouvrir dans le navigateur) et bloc de code (modifier) ; « Image » est masquée pour un élément web.
+  a("open-page", "Ouvrir dans le navigateur", "globe", null),
+  // OI69 (T13) : image de secours de la carte d'une page (remplace la carte, donc l'export et la vignette).
+  a("web-card-image", "Image de secours", "id-card", null),
+  a("edit-block", "Modifier", "code-xml", null),
+  // OI82 : modifier une activité connue (la barre ne change que par ces données).
+  a("edit-activity", "Modifier l'activité", "pen-line", null),
   a("mirror", "Symétrique", "flip-horizontal", null),
   a("hide", "Cacher", "eye-off", null),
   // OH48 (#14) : cases ombrées d'un tableau seul choisi (table de multiplication ou tout tableau ombré).
@@ -51,18 +64,28 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   paste: (v) => some(v) && v.canPaste === true,
   group: (v) => some(v) && (v.selectionUnits ?? 0) >= 2,
   ungroup: (v) => some(v) && v.selectionGrouped === true,
-  image: (v) => some(v) && !!v.selectionImage,
+  "frame-wrap": (v) => some(v) && v.canWrap === true,
+  "frame-unwrap": (v) => some(v) && v.inFrame === true,
+  "frame-rename": (v) => some(v) && v.frameSelected === true,
+  "frame-present": (v) => some(v) && v.frameSelected === true,
+  image: (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
+  // Élément web : le moteur met déjà `selectionImage` à null (engine.test.ts, « selectionWeb rempli et selectionImage nul »).
   "recognize-text": (v) => some(v) && !!v.selectionImage,
+  "open-page": (v) => some(v) && v.selectionWeb?.type === "page",
+  "web-card-image": (v) => some(v) && v.selectionWeb?.type === "page",
+  "edit-block": (v) => some(v) && v.selectionWeb?.type === "code",
+  "edit-activity": (v) => some(v) && v.selectionWeb?.type === "activite" && v.selectionWeb.trusted,
   // OG73 : Symétrique seulement si la page a des lignes candidates (`mirrorable`, moteur : `hasAxisLines` de la grille) ;
   // Cacher absent si la sélection contient un tableau, un média ou un objet 3D (`hideable`) : jamais grisés.
-  mirror: (v) => some(v) && v.mirrorable === true,
-  hide: (v) => some(v) && v.hideable === true,
+  // OI68 : un cadre choisi seul (`frameSelected`) ne se cache, ne se retourne ni ne tourne : ces trois-là n'y sont pas.
+  mirror: (v) => some(v) && v.mirrorable === true && v.frameSelected !== true,
+  hide: (v) => some(v) && v.hideable === true && v.frameSelected !== true,
   "hide-cells": (v) => some(v) && v.cellsToHide === true,
   "show-cells": (v) => some(v) && v.cellsToShow === true,
   "break-blocks": (v) => some(v) && v.blocksBreak === true,
   "group-blocks": (v) => some(v) && (v.blocksGroup ?? null) !== null,
   angles: (v) => some(v) && v.angleable === true,
-  "rotation-center": some,
+  "rotation-center": (v) => some(v) && v.frameSelected !== true,
   "keep-original": (v) => some(v) && v.centerPosed === true,
   "remove-center": (v) => some(v) && v.centerPosed === true,
   delete: some,
@@ -112,8 +135,16 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   "rotation-center": (h) => h.selection("rotation-center"),
   "keep-original": (h) => h.selection("keep-original"),
   "remove-center": (h) => h.selection("remove-center"),
+  "frame-wrap": (h) => h.runAction("frame-wrap"),
+  "frame-unwrap": (h) => h.runAction("frame-unwrap"),
+  "frame-rename": (h) => h.runAction("frame-rename"),
+  "frame-present": (h) => h.runAction("frame-present"),
   image: (h) => h.imagePanel(),
   "recognize-text": (h) => h.recognizeText?.(),
+  "open-page": (h) => h.selection("open-page"),
+  "web-card-image": (h) => h.selection("web-card-image"),
+  "edit-block": (h) => h.selection("edit-block"),
+  "edit-activity": (h) => h.selection("edit-activity"),
   "layer-front": (h) => h.runAction("layer-front"),
   "layer-back": (h) => h.runAction("layer-back"),
 };

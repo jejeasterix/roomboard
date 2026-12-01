@@ -10,6 +10,7 @@ const base = (o: Partial<DepsPageLue> = {}): DepsPageLue => ({
   page: "p1",
   backdrop: null,
   imageIds: [],
+  estWeb: () => false,
   rendrePdf: vi.fn(async (_a, _i, _s, w, h) => bmp(w, h) as never),
   decoderFond: vi.fn(async () => bmp(800, 400)),
   chargerImage: vi.fn(async (id) => ({ image: bmp(10, 10), page: "p1", matrix: [1, 0, 0, 1, 0, 0], largeurLue: 10, hauteurLue: 10, displayW: 10, displayH: id.length }) as SourceLue),
@@ -29,6 +30,13 @@ describe("échelle de rendu du fond PDF (OI77, D8)", () => {
 });
 
 describe("sourcesDePage (OI77, D8)", () => {
+  it("éléments web (carte d'une page, image d'un bloc) : jamais lus, leur texte n'est pas posé sur le tableau (OI69)", async () => {
+    const d = base({ imageIds: ["i1", "web1", "i2"], estWeb: (id) => id.startsWith("web") });
+    const s = await sourcesDePage(d);
+    expect(d.chargerImage).not.toHaveBeenCalledWith("web1");
+    expect(d.chargerImage).toHaveBeenCalledTimes(2);
+    expect(s.map((x) => x.displayH)).toEqual([2, 2]);
+  });
   it("page sans fond ni image : aucune source", async () => {
     expect(await sourcesDePage(base())).toEqual([]);
   });

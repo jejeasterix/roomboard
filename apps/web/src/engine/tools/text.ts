@@ -12,6 +12,7 @@ import { IDENTITY_MATRIX } from "../../core/shapes";
 import type { FormatAction, FormatState } from "../rich-edit";
 import { screenToWorld, type Camera } from "../camera";
 import { DEFAULT_TEXT_BOX_WIDTH, TEXT_LINE_HEIGHT, fittedTextWidth, layoutRich, lineEnd, NEUTRAL_SPACING, richBoxHeight, spacingOf, type Measure, type TextSpacing } from "../text-layout";
+import { editedCellSizes } from "../table-geom";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import { createCommitGate } from "./commit-gate";
 import { NO_LIVE, type GestureTool, type LivePart, type ToolContext } from "./tool";
@@ -171,7 +172,12 @@ export function createTextTool(ctx: ToolContext, host: TextEditorHost, style: ()
         ? Math.max(s.boxWidth, fittedTextWidth({ spans, size: s.size, boxWidth: s.grow }, measure) ?? s.grow)
         : s.boxWidth;
     const boxHeight = richBoxHeight(layoutRich(spans, { size: s.size }, boxWidth, measure, spacingOf(look0), textAlignOf(look0)));
-    ctx.run({ type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) });
+    const set: Command = { type: "SetText", page: s.page, id: s.id, x: s.matrix[4], y: s.matrix[5], content, color: s.color, size: s.size, boxWidth, boxHeight, spans, ...(s.id === null && look ? { look } : {}) };
+    // OJ1 : texte logé : sa case reprend la taille exigée par le texte édité, dans le même lot (un seul Ctrl+Z).
+    const el = s.lodged && s.id !== null ? ctx.doc.element(s.id) : null;
+    const sizes = el?.kind === "text" ? editedCellSizes(ctx.doc, s.page, el, { ...el.text, content, spans, boxWidth, boxHeight }, measure) : null;
+    if (sizes !== null && ctx.runAll !== undefined) ctx.runAll([set, sizes]);
+    else ctx.run(set);
   };
 
   const start = (next: TextEditSession, hidden: string | null, cam: Camera): void => {

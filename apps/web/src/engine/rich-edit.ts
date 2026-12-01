@@ -99,6 +99,7 @@ function attrsIn(spans: readonly TextSpan[], start: number, end: number): TextAt
 function patchFor(a: FormatAction, list: readonly TextAttrs[], base: RichBase): TextAttrsPatch {
   if (a.type === "size") return { size: a.size === base.size ? null : a.size };
   if (a.type === "color") return { color: a.color };
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
   if (a.type === "script") return { script: list.length > 0 && list.every((x) => x.script === a.script) ? null : a.script };
   const flag = list.length > 0 && list.every((x) => x[a.type] === true) ? null : true;
   if (a.type === "bold") return { bold: flag };

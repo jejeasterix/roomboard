@@ -12,6 +12,8 @@ export interface DepsPageLue {
   readonly backdrop: BackdropView | null;
   /** Éléments image de la page, dans l'ordre. */
   readonly imageIds: readonly string[];
+  /** OI69 : élément web (carte d'une page, image d'un bloc) ; jamais lu, son texte ne serait pas celui du tableau. */
+  readonly estWeb: (id: string) => boolean;
   /** Page de PDF rendue : `scale` en pixels par point, `w` × `h` en pixels ; null si illisible. */
   readonly rendrePdf: (asset: string, index: number, scale: number, w: number, h: number) => Promise<SourceLue["image"] | null>;
   /** Fond image décodé ; null si l'asset manque. */
@@ -64,6 +66,7 @@ export async function sourcesDePage(d: DepsPageLue): Promise<SourceLue[]> {
     const fond = await sourceFond(d);
     if (fond !== null) out.push(fond);
     for (const id of d.imageIds) {
+      if (d.estWeb(id)) continue;
       const s = await d.chargerImage(id);
       if (s !== null) out.push(s);
     }

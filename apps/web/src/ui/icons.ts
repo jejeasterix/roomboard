@@ -251,6 +251,8 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   // OH46 (#32) : calculatrice (Lucide 7981a0798a), les `line` en `path`.
   "calculator": [["rect", { width: "16", height: "20", x: "4", y: "2", rx: "2" }], ["path", { d: "M8 6h8" }], ["path", { d: "M16 14v4" }], ["path", { d: "M16 10h.01" }], ["path", { d: "M12 10h.01" }], ["path", { d: "M8 10h.01" }], ["path", { d: "M12 14h.01" }], ["path", { d: "M8 14h.01" }], ["path", { d: "M12 18h.01" }], ["path", { d: "M8 18h.01" }]],
   // OH47 (#1) : Lucide 7981a0798a, recopiées telles quelles (`grip` y est nommée `grip-dots` : `grip` est déjà la poignée à six points).
+  // OI68 (D18) : tracé Lucide `frame` (quatre lignes), recopié tel quel ; le trait 1,5 vient du rendu.
+  "frame": [["line", { x1: "22", x2: "2", y1: "6", y2: "6" }], ["line", { x1: "22", x2: "2", y1: "18", y2: "18" }], ["line", { x1: "6", x2: "6", y1: "2", y2: "22" }], ["line", { x1: "18", x2: "18", y1: "2", y2: "22" }]],
   "pentagon": [["path", { d: "M10.83 2.38a2 2 0 0 1 2.34 0l8 5.74a2 2 0 0 1 .73 2.25l-3.04 9.26a2 2 0 0 1-1.9 1.37H7.04a2 2 0 0 1-1.9-1.37L2.1 10.37a2 2 0 0 1 .73-2.25z" }]],
   "grip-dots": [["circle", { cx: "12", cy: "5", r: "1" }], ["circle", { cx: "19", cy: "5", r: "1" }], ["circle", { cx: "5", cy: "5", r: "1" }], ["circle", { cx: "12", cy: "12", r: "1" }], ["circle", { cx: "19", cy: "12", r: "1" }], ["circle", { cx: "5", cy: "12", r: "1" }], ["circle", { cx: "12", cy: "19", r: "1" }], ["circle", { cx: "19", cy: "19", r: "1" }], ["circle", { cx: "5", cy: "19", r: "1" }]],
   // OH48 (#1) : Lucide 7981a0798a, recopiée telle quelle (`gh api`).
@@ -279,6 +281,15 @@ export const ICONS: Readonly<Record<string, IconNode>> = Object.freeze({
   "blinds": [["path", { d: "M3 3h18" }], ["path", { d: "M20 7H8" }], ["path", { d: "M20 11H8" }], ["path", { d: "M10 19h10" }], ["path", { d: "M8 15h12" }], ["path", { d: "M4 3v14" }], ["circle", { cx: "4", cy: "19", r: "2" }]],
   "flashlight": [["path", { d: "M12 13v1" }], ["path", { d: "M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" }], ["path", { d: "M6 6h12" }]],
   "zoom-in": [["circle", { cx: "11", cy: "11", r: "8" }], ["path", { d: "m21 21-4.35-4.35" }], ["path", { d: "M11 8v6" }], ["path", { d: "M8 11h6" }]],
+  // OI69 : élément web. Lucide (lucide-react, lus tels quels, trait 1,5 par la feuille de style) : globe, code-xml, square, grip-horizontal, id-card.
+  "globe": [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }], ["path", { d: "M2 12h20" }]],
+  "code-xml": [["path", { d: "m18 16 4-4-4-4" }], ["path", { d: "m6 8-4 4 4 4" }], ["path", { d: "m14.5 4-5 16" }]],
+  "square": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]],
+  "id-card": [["path", { d: "M16 10h2" }], ["path", { d: "M16 14h2" }], ["path", { d: "M6.17 15a3 3 0 0 1 5.66 0" }], ["circle", { cx: "9", cy: "11", r: "2" }], ["rect", { x: "2", y: "5", width: "20", height: "14", rx: "2" }]],
+  // OI82 : types d'activité (`list-checks` Quiz, `check-check` Vrai ou faux, `layers` Cartes, déjà présent) et « Créer une activité » (`square-plus`). Lucide, lus tels quels.
+  "list-checks": [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]],
+  "check-check": [["path", { d: "M18 6 7 17l-5-5" }], ["path", { d: "m22 10-7.5 7.5L13 16" }]],
+  "square-plus": [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M8 12h8" }], ["path", { d: "M12 8v8" }]],
 });
 
 /** Outil → icône (§ 2 bis). */
@@ -299,6 +310,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, string>> = Object.freeze({
   laser: "wand-sparkles",
   point: "circle-dot", // OG73 (D32)
   polygon: "pentagon", // OH47 (#1)
+  frame: "frame", // OI68 (D18)
   "times-table": "grid-3x3", // OH48 (#1)
   "number-line": "ruler-dimension-line", // OH48 (#1)
   fractions: "chart-pie", // OH48 (#1)
@@ -320,6 +332,7 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   "page-number": "dock-left",
   "edit-original": "square-arrow-up-right-exit",
   "export-pdf": "pdf",
+  "export-pdf-pages": "pdf",
   "recognize-text": "scan-text", // OI77
   "export-iwb": "export",
   "export-ubz": "export",
@@ -344,6 +357,8 @@ export const ACTION_ICONS: Readonly<Record<ActionId, string>> = Object.freeze({
   protractor: "protractor",
   compass: "drafting-compass",
   calculator: "calculator",
+  "web-page": "globe",
+  "code-block": "code-xml",
   geoboard: "grip-dots", // OH47 (#1) : `grip` de Lucide ; le nom `grip` du fichier est pris par la poignée du panneau (design-l3)
   timer: "hourglass",
   stopwatch: "timer",

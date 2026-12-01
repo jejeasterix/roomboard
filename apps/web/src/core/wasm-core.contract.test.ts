@@ -16,6 +16,8 @@ import { arrangeUnknown, type ArrangeHow } from "./arrange";
 import type { Bounds } from "./api";
 import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
 import { createWasmCore, gridArgs, imageParamsArgs, toAssetInfo, toBounds, toChange, toElementView, toGridLines, toPageView, toPair, type WasmModule } from "./wasm-core";
+import { FRAME_TEMPLATE_IDS, frameTemplateFor } from "../engine/frame-template";
+import type { UnknownData } from "./api";
 
 // `apps/web` n'a pas `@types/node` : `node:fs` par import dynamique typé localement, `process` par `globalThis`.
 interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
@@ -1039,7 +1041,7 @@ describe.skipIf(loaded === null)("contrat du vrai module wasm", () => {
 });
 
 const BAD_FORMAT =
-  "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
+  "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)";
 const plainSpan = (text: string): TextSpan => ({ text, attrs: {} });
 
 // Discrimine le patron écarté (T9) : un `as ElementView` ou un `text` recopié sans contrôle de `spans` laisserait passer
@@ -6833,5 +6835,118 @@ describe("contrat OH68 dégradé illisible : fausse liaison", () => {
     expect(new TextDecoder().decode(e.save(now, "0.1.0"))).toContain('"gradient":"x"');
     d.free();
     e.free();
+  });
+});
+
+// OI68 (T2, D27, D29) : un cadre est un inconnu `frame` sans forme ; les deux cœurs jouent les mêmes scénarios.
+// Discrimine le patron écarté (une sorte connue `frame` dans la fausse liaison, champ `e.frame`) : la vue d'un cadre doit
+// rester `unknown` (`sourceKind: "frame"`), sans boîte ni toucher, et son brut ressort tel quel de `save`.
+const OI68_TOUT: Bounds = { x0: 0, y0: 0, x1: 2000, y1: 2000 };
+const oi68Unknown = (d: CoreDocument, id: string): UnknownData | undefined =>
+  (d.element(id) as { readonly unknown?: UnknownData } | null)?.unknown;
+/** Un cadre libre, tiré du gabarit du cœur `f`, posé dans `d` en [100, 100, 500, 400] (la boîte du gabarit est 1×1). */
+const oi68Cadre = (f: CoreFactory, d: CoreDocument): { page: string; id: string } => {
+  const tpl = frameTemplateFor(f);
+  const src = tpl.extract(first(tpl), [FRAME_TEMPLATE_IDS.free]);
+  const page = first(d);
+  d.insertFragment(src, page, 0, 0);
+  const id = d.elementIdsOfKind(page, "frame")[0];
+  if (id === undefined) throw new Error("aucun cadre inséré");
+  d.apply({ type: "Transform", ids: [id], matrix: [400, 0, 0, 300, 100, 100] });
+  return { page, id };
+};
+
+const oi68Contrat = (make: () => CoreFactory): void => {
+  it("OI68 cadre : vue unknown 1×1 sans nom ; ni boîte, ni toucher, ni zone de sélection", () => {
+    const f = make();
+    const d = f.blank();
+    const { page, id } = oi68Cadre(f, d);
+    expect(d.element(id)).toEqual({ id, kind: "unknown", transform: [400, 0, 0, 300, 100, 100], unknown: { sourceKind: "frame", w: 1, h: 1 } });
+    expect("label" in (oi68Unknown(d, id) ?? {})).toBe(false);
+    expect(d.bounds([id])).toBeNull();
+    expect(d.hitTest(page, 200, 200, 4)).toBeNull();
+    expect(d.idsInRect(page, OI68_TOUT)).not.toContain(id);
+    expect(d.elementIdsOfKind(page, "frame")).toEqual([id]);
+    d.free();
+  });
+
+  it("OI68 cadre : SetShapeLabel écrit, ne change rien au même texte, retire sur vide, s'annule", () => {
+    const f = make();
+    const d = f.blank();
+    const { id } = oi68Cadre(f, d);
+    d.apply({ type: "SetShapeLabel", id, label: "Fractions" });
+    expect(oi68Unknown(d, id)?.label).toBe("Fractions");
+    unchanged(d, () => expect(d.apply({ type: "SetShapeLabel", id, label: "Fractions" }).ids).toEqual([]));
+    d.apply({ type: "SetShapeLabel", id, label: "" });
+    expect("label" in (oi68Unknown(d, id) ?? {})).toBe(false);
+    d.undo();
+    expect(oi68Unknown(d, id)?.label).toBe("Fractions");
+    d.free();
+  });
+
+  it("OI68 cadre : save puis load, et copie par extract : même vue, nom gardé", () => {
+    const f = make();
+    const d = f.blank();
+    const { page, id } = oi68Cadre(f, d);
+    d.apply({ type: "SetShapeLabel", id, label: "Fractions" });
+    const back = f.load(d.save(now, "0.1.0"));
+    expect(back.element(id)).toEqual(d.element(id));
+    expect(oi68Unknown(back, id)?.label).toBe("Fractions");
+    const copy = d.extract(page, [id]);
+    const [copyId] = copy.elementIdsOfKind(first(copy), "frame");
+    expect(copyId).toBeDefined();
+    expect(oi68Unknown(copy, copyId ?? "")).toEqual({ sourceKind: "frame", w: 1, h: 1, label: "Fractions" });
+    back.free();
+    copy.free();
+    d.free();
+  });
+
+  it("OI68 cadre : le gabarit porte trois cadres aux ids fixes (1×1, 210×297, 297×210), vus comme des inconnus", () => {
+    const f = make();
+    const tpl = frameTemplateFor(f);
+    const unknownOf = (id: string): unknown => ({ kind: tpl.element(id)?.kind, ...oi68Unknown(tpl, id) });
+    expect(unknownOf(FRAME_TEMPLATE_IDS.free)).toEqual({ kind: "unknown", sourceKind: "frame", w: 1, h: 1 });
+    expect(unknownOf(FRAME_TEMPLATE_IDS.portrait)).toEqual({ kind: "unknown", sourceKind: "frame", w: 210, h: 297 });
+    expect(unknownOf(FRAME_TEMPLATE_IDS.landscape)).toEqual({ kind: "unknown", sourceKind: "frame", w: 297, h: 210 });
+  });
+};
+describe("OI68 cadre : fausse liaison", () => oi68Contrat(() => fakeCore));
+describe.skipIf(loaded === null)("OI68 cadre : vrai module wasm", () => oi68Contrat(() => need().core));
+
+describe("OI68 cadre : toElementView et le nom d'un inconnu", () => {
+  const t = [1, 0, 0, 1, 5, 6];
+  const cadre = { id: "c1", kind: "unknown", transform: t, unknown: { sourceKind: "frame", w: 1, h: 1, label: "Fractions" } };
+
+  it("OI68 cadre : toElementView garde label (chaîne non vide) et le refuse s'il n'est pas une chaîne", () => {
+    expect(toElementView(cadre)).toEqual(cadre);
+    const sans = { ...cadre, unknown: { sourceKind: "frame", w: 1, h: 1 } };
+    expect(toElementView(sans)).toEqual(sans);
+    expect("label" in ((toElementView(sans) as { unknown: object }).unknown)).toBe(false);
+    expect(() => toElementView({ ...cadre, unknown: { ...cadre.unknown, label: 5 } })).toThrow("ElementView invalide");
+  });
+
+  it("OI68 cadre : repli d'un kind non reconnu : le nom est gardé aussi", () => {
+    expect(toElementView({ id: "c2", kind: "frame", transform: t, unknown: { w: 1, h: 1, label: "A" } })).toEqual({
+      id: "c2", kind: "unknown", transform: t, unknown: { sourceKind: "frame", w: 1, h: 1, label: "A" },
+    });
+  });
+});
+
+// OI68 (T2, S5) : parité des deux cœurs sur ce que seul le vrai module peut dire (fichiers d'un cœur chacun).
+describe.skipIf(loaded === null)("OI68 cadre : parité des deux cœurs", () => {
+  const bytesOf = (path: string): Uint8Array => new Uint8Array(fs.readFileSync(new URL(path, import.meta.url)));
+
+  it("OI68 cadre : SetShapeLabel sur un autre inconnu refuse du même message dans les deux cœurs", () => {
+    const real = need().core.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
+    const fake = fakeCore.load(bytesOf("./fixtures/element-inconnu.fake.json"));
+    const refused = (d: CoreDocument): string => messageOf(() => d.apply({ type: "SetShapeLabel", id: "h1", label: "x" }));
+    expect(refused(real)).not.toBe("aucune erreur");
+    expect(refused(fake)).toBe(refused(real));
+    real.free();
+  });
+
+  it("OI68 cadre : le gabarit des deux cœurs donne les mêmes trois vues", () => {
+    const vues = (f: CoreFactory): unknown[] => Object.values(FRAME_TEMPLATE_IDS).map((id) => frameTemplateFor(f).element(id));
+    expect(vues(need().core)).toEqual(vues(fakeCore));
   });
 });

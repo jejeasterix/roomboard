@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deepStrictEqual } from "node:assert";
 import { createRequire } from "node:module";
-import { deflateSync, inflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { ROOT, solidPng } from "./commun.mjs";
 import { normalise } from "./cli-normalise.mjs";
 import { flipPages, iwbChemins, iwbRaw3, iwbZip, notebookZip, olfZip, ubzZip } from "./fabriques/tableaux.mjs";
@@ -66,6 +66,16 @@ const etat = (f, points = false) => {
   const r = cli(points ? ["state", f, "--points"] : ["state", f]);
   if (r.code !== 0 || r.lignes.length !== 1) throw new Ecart(`state ${f} : code ${r.code} ${r.brut}`);
   return r.lignes[0];
+};
+/** Image PNG + bloc iTXt de clé `cle` (OI69 `roomboard-web`, OI82 `roomboard-activite`), inséré avant IDAT. */
+const itxtPng = (png, texte, cle = "roomboard-web") => {
+  const donnees = Buffer.concat([Buffer.from(cle), Buffer.from([0, 0, 0, 0, 0]), Buffer.from(texte, "utf8")]);
+  const tete = Buffer.alloc(8);
+  tete.writeUInt32BE(donnees.length, 0);
+  tete.write("iTXt", 4, "latin1");
+  const pied = Buffer.alloc(4);
+  pied.writeUInt32BE(crc32(Buffer.concat([tete.subarray(4), donnees])), 0);
+  return Buffer.concat([png.subarray(0, 33), tete, donnees, pied, png.subarray(33)]); // 8 + IHDR (25) : bloc avant IDAT
 };
 const egal = (nom, a, b) => {
   try {
@@ -1026,6 +1036,82 @@ try {
     const g = join(dir, "sans-degrade.roomboard");
     const sans = cli(["run", "--new", "--out", g, "--ops", "-"], lignesOps(add, { type: "SetStyle", ids: ["$1"], patch: { fill: "#800080", gradient: grad } }, { type: "SetStyle", ids: ["$1"], patch: { fill: "#00ff00" } }));
     verifie("OH68 : fill seul retire le dégradé", sans.code === 0 && forme(etat(g))?.gradient === undefined && forme(etat(g))?.fill === "#00ff00", sans.brut);
+  }
+  // OI68 (D20-D23) : cadres posés par l'opération frame, state, export .pdf une page A4 par cadre, --pages-entieres.
+  {
+    const lignesOps = (...o) => `${o.map((x) => JSON.stringify(x)).join("\n")}\n`;
+    const f = join(dir, "cadres.roomboard");
+    const neuf = cli(["run", "--new", "--out", f, "--ops", "-"], lignesOps(
+      { op: "frame", a4: "landscape", at: [960, 540] },
+      { type: "SetShapeLabel", id: "$1", label: "Intro" },
+      { op: "frame", a4: "portrait", at: [960, 540] },
+    ));
+    const chevauche = cli(["run", f, "--ops", "-"], lignesOps({ op: "frame", rect: [0, 0, 10, 10] }));
+    const cadres = etat(f).pages[0].elements.filter((e) => e.kind === "unknown" && e.unknown?.sourceKind === "frame");
+    const tailles = async (p) => (await pdfLib.PDFDocument.load(readFileSync(p))).getPages().map((pg) => { const t = pg.getSize(); return [Math.round(t.width * 100) / 100, Math.round(t.height * 100) / 100]; });
+    const par = join(dir, "cadres.pdf");
+    const ex = cli(["export", f, par]);
+    const ent = join(dir, "cadres-entier.pdf");
+    const ee = cli(["export", f, ent, "--pages-entieres"]);
+    const refus = cli(["export", f, join(dir, "cadres.rbitem"), "--pages-entieres"]);
+    verifie(
+      "OI68 : cadres posés, state, export 2 pages A4, --pages-entieres 1 page",
+      neuf.code === 0 && chevauche.code === 1 && chevauche.brut.includes("Deux cadres ne peuvent pas se chevaucher.") && cadres.length === 2 && cadres[0].unknown.label === "Intro"
+        && ex.code === 0 && JSON.stringify(await tailles(par)) === JSON.stringify([[841.89, 595.28], [595.28, 841.89]])
+        && ee.code === 0 && (await tailles(ent)).length === 1 && refus.code === 2,
+      `${neuf.brut} ${ex.brut} ${ee.brut} ${refus.code}`,
+    );
+  }
+  {
+    // OI69 (D15) : pages web et blocs de code en images (iTXt `roomboard-web`) : `state.web`, jamais le code, export PDF.
+    const wdir = join(dir, "oi69");
+    mkdirSync(wdir);
+    const pagePng = join(wdir, "page-web.png");
+    const blocPng = join(wdir, "bloc-de-code.png");
+    writeFileSync(pagePng, itxtPng(solidPng(4, 4, [200, 200, 200]), JSON.stringify({ v: 1, type: "page", url: "https://exemple.test/a", title: "Une page", card: true })));
+    writeFileSync(blocPng, itxtPng(solidPng(4, 4, [100, 100, 100]), JSON.stringify({ v: 1, type: "code", html: "<h1>Salut</h1>", css: "", js: "", settings: [{ name: "n", kind: "nombre", value: 2 }] })));
+    const w = join(wdir, "web.roomboard");
+    verifie("OI69 : new", cli(["new", w]).code === 0);
+    const imp = cli(["import", w, pagePng, blocPng]);
+    verifie("OI69 : import de la page et du bloc", imp.code === 0 && imp.lignes[0].inserted.length === 2, imp.brut);
+    const webs = etat(w).pages[0].elements.filter((x) => x.kind === "image").map((x) => x.web);
+    egal("OI69 : state.web de la page et du bloc", webs, [
+      { type: "page", url: "https://exemple.test/a", title: "Une page", card: true },
+      { type: "code", title: "Salut", size: 14, settings: 1 },
+    ]);
+    verifie("OI69 : state ne rend ni le code ni la marque", !JSON.stringify(etat(w)).includes("<h1>"));
+    const pdf = cli(["export", w, join(wdir, "web.pdf")]);
+    verifie("OI69 : export PDF code 0", pdf.code === 0, pdf.brut);
+  }
+  {
+    // OI82 : activités en images (iTXt `roomboard-activite`) : `state.activity`, jamais le code ni les réglages, export PDF.
+    const adir = join(dir, "oi82");
+    mkdirSync(adir);
+    const act = (texte, nom) => { mkdirSync(join(adir, nom)); const f = join(adir, nom, "activite.png"); writeFileSync(f, itxtPng(solidPng(4, 4, [30, 160, 90]), texte, "roomboard-activite")); return f; };
+    const ligne = { question: "2 + 2 ?", bonne: "4", mauvaise1: "5" };
+    const colonnes = ["question", "bonne", "mauvaise1", "mauvaise2", "mauvaise3", "image"].map((name) => ({ name, kind: name === "image" ? "image" : "texte" }));
+    const connue = act(JSON.stringify({ v: 1, type: "activite", modele: "quiz", version: 1, settings: [
+      { name: "titre", kind: "texte", value: "Calcul mental" }, { name: "consigne", kind: "texte", value: "Choisis la bonne réponse." },
+      { name: "lignes", kind: "lignes", columns: colonnes, max: 12, value: [ligne, { ...ligne, question: "3 + 3 ?", bonne: "6" }] },
+      { name: "verifier", kind: "texte", value: "tout-de-suite" }, { name: "melanger", kind: "nombre", value: 1 }, { name: "son", kind: "nombre", value: 1 } ] }), "connue.png");
+    const inconnue = act(JSON.stringify({ v: 1, type: "activite", modele: "bingo", version: 3, settings: [{ name: "js", kind: "texte", value: "alert(1)" }] }), "inconnue.png");
+    const illisible = act('{"v":1,"type":"activite","modele":"quiz","version":1,"settings":"x"}', "illisible.png");
+    const a = join(adir, "activites.roomboard");
+    verifie("OI82 : new", cli(["new", a]).code === 0);
+    const imp = cli(["import", a, connue, inconnue, illisible]);
+    verifie("OI82 : import des trois activités", imp.code === 0 && imp.lignes[0].inserted.length === 3, imp.brut);
+    const sortie = etat(a);
+    const acts = sortie.pages[0].elements.filter((x) => x.kind === "image").map((x) => x.activity);
+    egal("OI82 : state.activity connue, inconnue, illisible", acts, [
+      { model: "quiz", version: 1, title: "Calcul mental", rows: 2, known: true },
+      { model: "bingo", version: 3, known: false },
+      undefined,
+    ]);
+    const brut = JSON.stringify(sortie);
+    verifie("OI82 : state ne rend ni code ni réglages", !brut.includes('"js"') && !brut.includes("alert") && !brut.includes("2 + 2") && !brut.includes("settings\""), brut.slice(0, 300));
+    const pdf = join(adir, "activites.pdf");
+    const ex = cli(["export", a, pdf]);
+    verifie("OI82 : export PDF code 0, non vide", ex.code === 0 && existsSync(pdf) && statSync(pdf).size > 0, ex.brut);
   }
   console.log("CLI : OK");
 } catch (e) {

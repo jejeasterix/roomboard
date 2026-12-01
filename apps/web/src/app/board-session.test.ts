@@ -3,6 +3,7 @@
  * Session d'un onglet (T93, CL5b-1, CL5b-2) : une scène, deux canvas, un moteur, une zone de texte par onglet ; un
  * seul jeu d'ids dans la page (celui de la session active) ; `dispose` rend le contexte WebGL2 et vide le DOM.
  */
+import { frameTemplateFor } from "../engine/frame-template";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Camera } from "../engine/camera";
 import { createAssetStore } from "../core/asset-store";
@@ -22,6 +23,9 @@ import { defaultSolid, solidGlb, solidNet, SOLID_NO_WEBGL, UNFOLD_ONLY_NOTE } fr
 import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
+import { encodePng } from "../platform/png-encode";
+import { withPngText } from "../platform/png-text";
+import { ACTIVITY_KEY } from "../activities/activity-file";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
 
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
@@ -44,7 +48,8 @@ vi.mock("./text-editor", async (importOriginal) => {
 
 /** Faux contexte 2D : toute méthode est un no-op (happy-dom ne fournit pas de contexte). */
 function fake2d(canvas: HTMLCanvasElement): unknown {
-  const target: Record<string | symbol, unknown> = { canvas };
+  // measureText rend des mesures, comme un vrai contexte (le nom d'un cadre se mesure, OI68).
+  const target: Record<string | symbol, unknown> = { canvas, measureText: (s: string) => ({ width: s.length * 7 }) };
   return new Proxy(target, {
     get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : () => undefined),
     set: (t, k, v) => {
@@ -345,6 +350,8 @@ describe("createBoardSession (T93)", () => {
       expect(s.stage.dataset["selection"]).toBe(tags.selection);
       expect(s.stage.dataset["bounds"]).toBe(tags.bounds);
       expect(s.stage.dataset["tool"]).toBe(tags.tool);
+      expect(s.stage.dataset["frames"]).toBe(tags.frames);
+      expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
     };
     check();
     expect(s.stage.dataset["echelons"]).toBe(echelonsTag(s.effective()));
@@ -353,6 +360,18 @@ describe("createBoardSession (T93)", () => {
     expect(s.stage.style.cursor).toBe("grab");
     expect(s.engine.addPage()).toBe(true);
     check();
+  });
+
+  it("OI68 data-frames et data-frame-rects : un cadre posé publie son nom et sa boîte au dixième", async () => {
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, frameTemplate: () => frameTemplateFor(fakeCore) });
+    expect(s.stage.dataset["frames"]).toBe("");
+    expect(s.stage.dataset["frameRects"]).toBe("");
+    expect(s.engine.placeA4("portrait")).not.toBeNull();
+    const tags = stageTags(s.engine.state());
+    expect(tags.frames).toBe("Diapo 1");
+    expect(s.stage.dataset["frames"]).toBe("Diapo 1");
+    expect(s.stage.dataset["frameRects"]).toBe(tags.frameRects);
+    expect(s.stage.dataset["frameRects"]).toMatch(/^-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?,-?\d+(\.\d)?$/);
   });
 
   it("data-camera suit le zoom (zoomAt ×2 → zoom doublé à 3 décimales)", async () => {
@@ -1775,5 +1794,25 @@ describe("OH49 M14 session : dépliage et patron", () => {
     expect(p.s.solidNetPage(true)).toBe(false);
     expect(p.s.doc.pageIds()).toEqual([p.page]);
     expect(page).toBeDefined();
+  });
+});
+
+describe("OI82 activités dans la session", () => {
+  it("visible admet activite.png : une activité inconnue pose son cadre (bande) sur la page", async () => {
+    const base = await encodePng(1, 1, 4, new Uint8Array([1, 2, 3, 255]));
+    const bytes = withPngText(base, ACTIVITY_KEY, JSON.stringify({ v: 1, type: "activite", modele: "futur", version: 1, settings: [] }));
+    const blob = new Blob([bytes as BlobPart], { type: "image/png" });
+    const assets = createAssetStore();
+    const ref = { id: await assets.put(blob), name: "activite.png", mime: "image/png", size: bytes.length };
+    const s = await createBoardSession(fakeCore.blank(), shared, assets);
+    Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
+    Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
+    s.activate();
+    const id = s.engine.run({ type: "AddImage", page: s.engine.state().page, asset: ref, w: 400, h: 300, matrix: [1, 0, 0, 1, 10, 10] })!.ids[0]!;
+    s.engine.select([id]);
+    await vi.waitFor(() => expect(s.webIndex.peek(ref.id)?.activity).toEqual({ etat: "inconnue", modele: "futur", version: 1 }));
+    await vi.waitFor(() => expect(container.querySelector(`.rb-web-band[data-id="${id}"]`)).not.toBeNull());
+    expect(s.engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
+    s.dispose();
   });
 });

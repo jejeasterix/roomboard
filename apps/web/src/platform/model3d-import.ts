@@ -19,6 +19,7 @@ export const MODEL_EXTENSIONS = ["glb", "gltf", "obj", "stl", "ply"] as const;
 export const COMPANION_EXTENSIONS = ["mtl", "bin", "png", "jpg", "jpeg", "webp", "gif", "bmp"] as const;
 export const MODEL3D_MIME = {
   glb: "model/gltf-binary",
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   gltf: "model/gltf+json",
   obj: "model/obj",
   stl: "model/stl",

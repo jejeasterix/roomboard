@@ -12,7 +12,7 @@ use crate::commands::{read_shape, read_stroke, read_text, ShapeFields};
 use crate::document::Document;
 use crate::element::{
     apply_transform, constant_ink, out_string, out_transform, read_image, unknown_view,
-    StrokeStyle, Transform,
+    StrokeStyle, Transform, FRAME_KIND,
 };
 use crate::fill_element::{read_fill, FillFields, FILL_KIND};
 use crate::ink::hit::dist_to_edges;
@@ -155,6 +155,8 @@ pub(crate) fn read_form<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<Form> {
                 constant: constant_ink(txn, e),
             })
         }
+        // OI68 : un cadre n'a aucune forme (ni toucher, ni boîte, ni mur du pot) ; le cœur le garde comme inconnu.
+        Some(FRAME_KIND) => None,
         Some(k @ ("shape" | "text" | "image")) => read_known_box(txn, e, k),
         Some(k) if k == FILL_KIND => read_fill(txn, e)
             .map(Form::Fill)

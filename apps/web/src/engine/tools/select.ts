@@ -9,6 +9,9 @@
  * C3 (Z2) : un clic prend le groupe extérieur entier, Maj+clic l'ajoute ou le retire entier, le rectangle ne prend un
  * groupe qu'entier (`engine/groups.ts`).
  * personnalisation-3 (DA3) : glisser vers une case par `cell-drop.ts`, 4 points d'appel.
+ * OI68 (T5, D5, D8, D9, D32) : glisser un cadre par `frame-drop.ts` : la sélection montrée reste le cadre seul (D8), ses
+ * membres n'entrent qu'au calcul du glisser (`carried`, puis `widen` pour les liés des tableaux) ; chevauchement refusé
+ * au lâcher et au redimensionnement (avis, rien d'écrit) ; un cadre A4 seul garde ses proportions.
  */
 import type { Bounds, LinkDir, Matrix, ShapeElement, ElementView } from "../../core/api";
 import { mirrorPlan, planRotate, planRotateAbout, reachOfKind, rotationMatrix, rotationOf, splitCellGuests, type ArrangeMember } from "../../core/arrange";
@@ -42,6 +45,8 @@ import {
   type HandleId,
 } from "./handles";
 import { REFUSED, type CellDrop } from "./cell-drop";
+import type { FrameDrop } from "./frame-drop";
+import { FRAME_OVERLAP_MESSAGE, isFrameView } from "../frames";
 import { expandToGroups, keepWholeGroups, viewsOf, type GroupedView } from "../groups";
 import { cellContent, cellLook, tableAt } from "../table-geom";
 import type { LivePart, RotationCenter, SelectionTool, ToolContext } from "./tool";
@@ -110,6 +115,8 @@ interface Drag {
   armed?: boolean;
   /** OH47 (#23) : glisser de la marque du centre : écart (monde) entre la marque et le point d'appui. */
   grab?: readonly [number, number];
+  /** OI68 (D8) : ce que le déplacement ou la copie emporte, lu une fois par geste ; `framed` : la sélection a un cadre. */
+  carry?: { readonly ids: readonly string[]; readonly framed: boolean };
   readonly t: number;
   readonly sx: number;
   readonly sy: number;
@@ -173,7 +180,7 @@ interface Mirror {
 /** OG73 (D23) : lignes candidates lues autour de la sélection, à cette distance (px d'écran). */
 const AXIS_SPAN_PX = 2000;
 
-export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud, menu?: CellMenu): SelectionTool {
+export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: TraceHud, menu?: CellMenu, frameDrop?: FrameDrop): SelectionTool {
   let selection: string[] = [];
   let mirror: Mirror | null = null;
   // OH47 (#20, DA-4) : le centre de rotation vit dans l'outil, comme l'axe du Symétrique : jamais au document ni annulable.
@@ -343,6 +350,16 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
   /** Vues de la page montrée (C3, Z2), lues au geste, jamais gardées. */
   const pageViews = (): GroupedView[] => viewsOf(ctx.doc, ctx.doc.elementIds(ctx.page()));
   const widen = (ids: string[], views: readonly GroupedView[]): string[] => cellDrop?.expand(ids, views) ?? ids;
+  /** OI68 (D8) : ids que le glisser déplace ou copie ; jamais versés dans `selection` (patron `widen` au clic refusé). */
+  const carryOf = (d: Drag): { readonly ids: readonly string[]; readonly framed: boolean } => {
+    if (d.carry !== undefined) return d.carry;
+    const framed = frameDrop !== undefined && selection.some((id) => isFrameView(ctx.doc.element(id)));
+    d.carry = { ids: framed && frameDrop !== undefined ? widen(frameDrop.carried(selection), pageViews()) : selection, framed };
+    return d.carry;
+  };
+  /** D32 : case visée (`cellDrop`), sinon cadre qui contiendra la sélection ; jamais une case pour un cadre glissé. */
+  const targetOf = (d: Drag, m: Matrix): Bounds | null =>
+    (carryOf(d).framed ? null : (cellDrop?.target(selection, d.x, d.y) ?? null)) ?? frameDrop?.target(selection, m) ?? null;
 
   /**
    * Déplacement du glisser (C9, G7, G8) : aimanté depuis le déplacement brut, à chaque image et au relâché (l'aperçu
@@ -359,7 +376,8 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     if (!moved(d)) return IDENTITY_MATRIX;
     if (d.mode === "move" || d.mode === "copy") return translateMatrix(...moveDelta(d));
     if (d.mode === "resize" && d.base && d.handle) {
-      const keep = ctx.shift?.() === true;
+      // OI68 (D9) : un cadre A4 seul garde ses proportions sans Maj.
+      const keep = ctx.shift?.() === true || frameDrop?.keepsRatio(selection) === true;
       // G5 (OG69) : aimanté sur la boîte d'accroche (lue au départ, D28) ; sinon la poignée du cadre suit le pointeur.
       const snapped = d.snapBox === null ? null : magnetResize(ctx, d.snapBox, d.handle, d.x - d.x0, d.y - d.y0, keep);
       if (snapped !== null) return snapped;
@@ -462,7 +480,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         ghosts: dragging || armed ? [{ id: v.id, matrix: m }] : [],
         ...(dragging || armed ? {} : { points: pointHandles(pts, [], zoom, mids) }),
         ...(armed ? { copyBadges: [...selection] } : {}),
-        target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
+        target: dragging && d?.mode === "move" ? targetOf(d, m) : null,
       };
       return { strokes: [], erasers: [], hidden: dragging && d?.mode !== "copy" ? new Set(selection) : NONE, overlay };
     }
@@ -499,20 +517,24 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     const dragging = !isIdentity(m);
     const copying = dragging && d?.mode === "copy";
     const armed = d?.armed === true;
+    // OI68 (D8) : fantômes et masque sur ce que le glisser emporte (cadre + membres) ; le cadre de la sélection reste le sien.
+    const shown = d && (d.mode === "move" || d.mode === "copy") ? carryOf(d).ids : selection;
+    const clash = dragging && d && (d.mode === "move" || d.mode === "resize") ? (frameDrop?.clash(selection, m) ?? null) : null;
     const overlay: EditOverlay = {
       ...EMPTY_OVERLAY,
-      ghosts: dragging || armed ? selection.map((id) => ({ id, matrix: m })) : [],
+      ghosts: dragging || armed ? shown.map((id) => ({ id, matrix: m })) : [],
       frame: bounds === null ? null : dragging ? transformBounds(m, bounds) : bounds,
       handles: !dragging && !armed,
       move: !dragging && !armed && moveHandleOn(),
       ...(armed ? { copyBadges: [...selection] } : {}),
-      target: dragging && d?.mode === "move" ? (cellDrop?.target(selection, d.x, d.y) ?? null) : null,
+      target: dragging && d?.mode === "move" ? targetOf(d, m) : null,
+      ...(clash !== null ? { clash } : {}),
       ...(isNode(v) && !dragging && bounds ? { links: nodeLinks(bounds, zoom) } : {}),
       ...(d === null && selectionState().rotate ? { rotate: true } : {}),
       ...(selectionState().turned ? { noResize: true } : {}),
     };
     // Copie : l'original reste peint (rien de masqué), seul le fantôme suit le doigt.
-    return { strokes: [], erasers: [], hidden: dragging && !copying ? new Set(selection) : NONE, overlay };
+    return { strokes: [], erasers: [], hidden: dragging && !copying ? new Set(shown) : NONE, overlay };
   };
 
   return {
@@ -718,7 +740,13 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (how !== "end") return;
       if (!moved(d)) {
         // Un relâché sans mouvement sur une poignée de la ligne sélectionnée compte comme un toucher sur la ligne.
-        const id = d.mode === "move" || d.mode === "copy" ? d.target ?? null : d.mode === "line-end" || d.mode === "line-mid" ? selection[0] ?? null : null;
+        // OI68 (D7) : de même, sur une poignée de taille d'un cadre choisi seul : la portée de la poignée du haut couvre le
+        // milieu de la bande du nom, le double toucher sur le nom doit l'ouvrir.
+        const lone = selection.length === 1 ? selection[0]! : null;
+        const id = d.mode === "move" || d.mode === "copy" ? d.target ?? null
+          : d.mode === "line-end" || d.mode === "line-mid" ? selection[0] ?? null
+          : d.mode === "resize" && lone !== null && isFrameView(ctx.doc.element(lone)) ? lone
+          : null;
         const cur: Tap = { t: d.t, x: d.sx, y: d.sy };
         const view = id === null ? null : ctx.doc.element(id);
         const already = id !== null && selBefore.includes(id);
@@ -729,7 +757,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
         }
         // OG33 (choix 9, décision du lot 2a) : double toucher ou double-clic sur une forme = son texte, jamais la conversion ;
         // OG90 : sur un texte, son édition, comme l'outil Texte.
-        if (id !== null && already && lastTap?.id === id && isDoubleTap(lastTap, cur) && (isNode(view) || view?.kind === "text")) {
+        if (id !== null && already && lastTap?.id === id && isDoubleTap(lastTap, cur) && (isNode(view) || view?.kind === "text" || isFrameView(view))) {
           lastTap = null;
           ctx.editText?.(id);
           return;
@@ -780,16 +808,25 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
       if (d.mode === "none" || selection.length === 0) return;
       const m = matrixOf(d);
       if (isIdentity(m)) return;
-      if (d.mode === "copy") {
-        const [dx, dy] = moveDelta(d);
-        ctx.duplicate?.([...selection], dx, dy, true);
+      // OI68 (D5, D9) : un cadre qui en chevaucherait un autre : rien d'écrit, l'aperçu s'annule, l'avis seul.
+      if ((d.mode === "move" || d.mode === "resize") && (frameDrop?.clash(selection, m) ?? null) !== null) {
+        ctx.notice?.(FRAME_OVERLAP_MESSAGE);
         return;
       }
+      if (d.mode === "copy") {
+        const [dx, dy] = moveDelta(d);
+        // OI68 (D8, D31) : la copie d'un cadre emporte ses membres ; le moteur la pose à droite si elle chevauche.
+        ctx.duplicate?.([...carryOf(d).ids], dx, dy, true);
+        return;
+      }
+      // OI68 (D8) : un cadre glissé emporte ses membres (une Transform) et ne loge jamais dans une case.
+      const carry = d.mode === "move" ? carryOf(d) : { ids: selection, framed: false };
       // Fusion OG23 × OG26 : seul le déplacement loge dans une case ; la copie `dragCopy` (OG23) duplique sans lien.
-      const placed = d.mode === "move" ? (cellDrop?.drop(selection, m, d.x, d.y, ctx.alt?.() === true) ?? null) : null;
+      const placed = d.mode === "move" && !carry.framed ? (cellDrop?.drop(selection, m, d.x, d.y, ctx.alt?.() === true) ?? null) : null;
       // DS5 : étiquette refusée : aucune commande, l'objet reste à sa place (aperçu annulé), aucune étape.
       if (placed === REFUSED) return;
-      ctx.run(placed ?? { type: "Transform", ids: [...selection], matrix: m });
+      if (placed !== null && cellDrop !== undefined) cellDrop.run(placed);
+      else ctx.run({ type: "Transform", ids: [...carry.ids], matrix: m });
     },
     live(): LivePart {
       const part = liveBase();
@@ -908,7 +945,7 @@ export function createSelectTool(ctx: ToolContext, cellDrop?: CellDrop, hud?: Tr
     },
     placeInCell(out) {
       const cmd = cellDrop?.place(selection, out) ?? null;
-      return cmd !== null && ctx.run(cmd) !== null;
+      return cmd !== null && cellDrop !== undefined && cellDrop.run(cmd) !== null;
     },
     prune() {
       const present = new Set(ctx.doc.elementIds(ctx.page()));

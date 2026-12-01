@@ -469,3 +469,25 @@ Mesure `~/.cache/tmp/oh68-mesure/wasm.sh` (module principal après `wasm-opt -Oz
 - Écart avec T2 (1 518 204 o) : mesuré sur `main` 537dee06, avant la fusion d'OG92 (PR 131) ; 7e8fd6c8 l'inclut.
 
 - T20 (tête `93cdd299`, après fusion de `main`, `wasm.sh` : `wasm-bindgen --remove-name-section` puis `wasm-opt -Oz`) : principal 1 537 725 o (+19 521 o contre T2, 1 518 204 o ; marge 35 139 o), formats 2 953 188 o (module de l'application construite, plafond 3 Mio). Marge du principal 35 139 o ≥ `MARGE_MIN_PRINCIPAL` (32 768 o) : 2 371 o au-dessus de l'alerte, sous les 40 960 o de l'ancien seuil d'arrêt du plan (remplacé par la décision du canal du 30/11).
+
+## OI68
+
+- T1 (tête après fusion de `main` 6259d512, mêmes commandes que `scripts/verifier.sh` : `wasm-bindgen --remove-name-section` puis `wasm-opt -Oz`) : un cadre (`kind: "frame"`) est un élément inconnu sans forme, nommable par `SetShapeLabel`, `UnknownView.label`.
+  - Principal : 1 537 725 o avant, 1 538 148 o après (+423 o), marge 34 716 o (plafond 1 572 864 o ; arrêt du lot à 33 091 o).
+  - Formats : 2 969 805 o avant et après (inchangé, plafond 3 Mio).
+
+## OI68 (cadres, après fusion de `origin/main`, build comme `verifier.sh`)
+
+| module | taille |
+|---|---|
+| principal | 1 538 148 o (marge 34 716 o sous 1 572 864, au-dessus de 32 768 o) |
+| formats | 2 969 805 o |
+
+## OI82 (T12, socle des activités, après les lots 0 de vocabulaire, mêmes commandes que `scripts/verifier.sh`)
+
+Aucun Rust changé par T12 (CLI seulement) ; mesure des fichiers que `verifier.sh` produit (`apps/web/src/wasm`, `apps/web/src/wasm-formats`) :
+
+| module | taille |
+|---|---|
+| principal | 1 538 160 o (marge 34 704 o sous 1 572 864 ; arrêt du lot à 33 692 o, `MARGE_MIN_PRINCIPAL` inchangé) |
+| formats | 2 969 858 o (plafond 3 Mio) |

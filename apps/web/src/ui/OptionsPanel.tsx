@@ -21,6 +21,7 @@ import { ChromeButton, gripLabel, observeBox } from "./Island";
 import { createIslandMotion, type IslandMotion } from "./island-motion";
 import { objectKey, type KeyLike } from "../engine/input/keys";
 import { ColorPicker } from "./ColorPicker";
+import { FrameNamePopover } from "./FrameNamePopover";
 import { LinkPopover } from "./LinkPopover";
 import { buttonShortcut } from "./shortcuts";
 import type { ArrangeHow } from "../core/arrange";
@@ -76,7 +77,14 @@ export interface OptionsPanelProps {
   onDone?(): void;
 }
 
+/** OI68 (D19) : les deux boutons du Cadre A4 ; la touche est Entrée (portrait) ou Maj+Entrée (paysage), écrite dans l'Aide. */
+const A4_CHOICES = [
+  { value: "portrait", icon: "rectangle-vertical", label: "Cadre A4 portrait" },
+  { value: "landscape", icon: "rectangle-horizontal", label: "Cadre A4 paysage" },
+] as const;
+
 const LABEL: Readonly<Record<OptionKey, string>> = {
+  frameA4: "Cadre A4",
   timesTable: "Table",
   numberLine: "Droite graduée",
   fractions: "Fractions",
@@ -212,6 +220,9 @@ const SUMMARY: Readonly<Partial<Record<OptionKey, readonly RadioOption<string>[]
 /** T18 : taille de l'éditeur de lien (largeur bornée à la zone ; hauteur avec la ligne d'erreur). */
 const LINK_POP_W = 360;
 const LINK_POP_H = 112;
+/** OI68 (T7) : îlot du nom d'un cadre. */
+const FRAME_POP_W = 320;
+const FRAME_POP_H = 64;
 
 /** Une saisie de texte ouverte garde son focus : le bouton ne le prend jamais (comme FormatRow). */
 const keep = (e: Event): void => e.preventDefault();
@@ -643,6 +654,15 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       onClick={() => props.engine().setPolygon(stepSides(polygon(), d))}>{d < 0 ? "−" : "+"}</button>
   );
   const bodies: Readonly<Record<OptionKey, () => JSX.Element>> = {
+    frameA4: () => (
+      <div class="rb-frame-a4">
+        <For each={A4_CHOICES}>
+          {(c) => (
+            <IconButton keepFocus icon={c.icon} label={c.label} attrs={{ "data-frame-a4": c.value, class: "rb-opt-btn" }} onPress={() => void props.engine().placeA4(c.value)} />
+          )}
+        </For>
+      </div>
+    ),
     timesTable: () => (
       <div class="rb-polygon">
         <RadioChoices keepFocus name="timesTableMode" label={LABEL.timesTable} look="segment" options={TIMES_MODES} valueAttr="data-option-value"
@@ -885,6 +905,14 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
     const key = typeof v === "number" || typeof v === "string" ? String(v) : null;
     return opts.find((o) => o.value === key)?.label ?? null;
   };
+  /** OI68 (T7) : îlot du nom du cadre sous le coin haut gauche du cadre (au-dessus de la bande du nom), dans la zone. */
+  const framePos = (at: { readonly x: number; readonly y: number }): JSX.CSSProperties => {
+    const a = area();
+    const w = a.w > 0 ? Math.min(FRAME_POP_W, a.w - 16) : FRAME_POP_W;
+    const maxX = a.w > 0 ? a.w - w - 8 : Number.MAX_SAFE_INTEGER;
+    const maxY = a.h > 0 ? a.h - FRAME_POP_H - 8 : Number.MAX_SAFE_INTEGER;
+    return { left: `${Math.max(8, Math.min(at.x, maxX))}px`, top: `${Math.max(topRowBottom(btn()), Math.min(at.y + 8, maxY))}px`, width: `${w}px` };
+  };
   /** T18 (déc. 38) : éditeur de lien sous l'élément (au-dessus faute de place), bord droit sur celui de la boîte. */
   const linkPos = (): JSX.CSSProperties => {
     const a = area();
@@ -988,6 +1016,16 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
           {...(props.openLink === undefined ? {} : { openLink: props.openLink })}
           close={() => props.engine().closeLink()}
           style={linkPos()}
+        />
+      )}
+    </Show>
+    <Show when={props.state().frameNaming ?? null} keyed>
+      {(n) => (
+        <FrameNamePopover
+          value={n.label}
+          submit={(label) => props.engine().renameFrame(n.id, label)}
+          close={() => props.engine().closeFrameName()}
+          style={framePos(n.at)}
         />
       )}
     </Show>

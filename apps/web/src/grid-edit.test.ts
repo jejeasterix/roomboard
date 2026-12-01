@@ -35,6 +35,8 @@ import {
   DEFAULT_SCALE,
   type GridScale,
   AXES_COLOR,
+  A4_PT,
+  PT_PER_MM,
 } from "./grid-edit";
 import { AXES_KIND } from "./core/api";
 import { axesLevel, axesOf } from "./engine/repere";
@@ -371,5 +373,14 @@ describe("OH47 : modèle « Géoplan » (#28, #29, #30)", () => {
     expect(axesOf(geoplanGrid(withAxes, DEFAULT_SCALE))).toBeNull();
     const pointe = GRID_TEMPLATES.find((t) => t.id === "pointe")!;
     expect(toGrid(withTemplate(draftOf(null), pointe, DEFAULT_SCALE))!.levels[0]!.lineWidth).toBe(1);
+  });
+});
+
+describe("OI68 constantes A4 exportées", () => {
+  it("OI68 A4_PT et PT_PER_MM : A4 en points (595,28 × 841,89), 72 / 25,4 pt par mm", () => {
+    expect(A4_PT).toEqual([595.28, 841.89]);
+    expect(PT_PER_MM).toBe(72 / 25.4);
+    expect(210 * PT_PER_MM).toBeCloseTo(A4_PT[0], 1);
+    expect(297 * PT_PER_MM).toBeCloseTo(A4_PT[1], 1);
   });
 });

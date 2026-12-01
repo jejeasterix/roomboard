@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_COMMANDS, COMMAND_TYPES, parseOp, type RefContext } from "./ops";
+import { ALL_COMMANDS, CLI_OPS, COMMAND_TYPES, parseOp, type RefContext } from "./ops";
 import { codeOf } from "./testing";
 import { CliError } from "./contract";
 import { ARRANGE_HOWS } from "../../web/src/core/arrange";
@@ -189,5 +189,14 @@ describe("OH15 : SetNameLists", () => {
       expect(codeOf(() => parseOp(bad, ctx()))).toBe("usage");
     }
     expect(parseOp({ type: "SetNameLists", lists: [{ id: "a", title: "Classe", names: ["Alice"] }] }, ctx()).kind).toBe("command");
+  });
+});
+
+describe("OI68 : opération frame", () => {
+  it("OI68 CLI_OPS contient frame ; ALL_COMMANDS inchangé", () => {
+    expect(CLI_OPS).toContain("frame");
+    expect(ALL_COMMANDS).toBe(true);
+    expect(COMMAND_TYPES).toContain("SetShapeLabel");
+    expect(parseOp('{"op":"frame","page":"$page:1","rect":[0,0,400,300]}', ctx())).toEqual({ kind: "cli", op: "frame", args: { op: "frame", page: "p1", rect: [0, 0, 400, 300] } });
   });
 });

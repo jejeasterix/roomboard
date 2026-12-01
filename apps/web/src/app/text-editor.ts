@@ -63,8 +63,11 @@ export function formatKey(e: KeyMods & { readonly key: string; readonly code?: s
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
   // Exposant et indice (OH46) : Ctrl+= indice, Ctrl++ (Ctrl+Maj+= sur clavier français ou américain) exposant. Le caractère
   // fait foi : sur un clavier allemand ou suisse « = » se tape Maj+0. Maj ne départage que le repli `code` Equal (touche morte).
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
   if (e.key === "+") return { type: "script", script: "super" };
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
   if (e.key === "=") return { type: "script", script: "sub" };
+  // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
   if (e.code === "Equal") return { type: "script", script: e.shiftKey ? "super" : "sub" };
   const k = e.key.toLowerCase();
   if (k === "b") return { type: "bold" };

@@ -256,7 +256,7 @@ const MESSAGES = {
   badWidth: "épaisseur de trait invalide (nombre fini > 0 attendu)",
   badAsset: "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)",
   badImage: "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)",
-  badFormat: "mise en forme invalide (attributs bold, italic, underline, color, size, font, script aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)",
+  badFormat: "mise en forme invalide (attributs bold, italic, underline, color, size, font, exposant ou indice aux valeurs permises, plage du texte hors paire de substitution, hauteur finie > 0 attendus)",
   badGrid: "grille invalide (pas finis > 0, origine finie, type, couleur et trait non vides, au plus 16 niveaux)",
   badTable: TABLE_MESSAGE,
   badFill: "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle, d'un losange, d'une ellipse ou d'une ligne fermée attendus)",
@@ -1167,7 +1167,18 @@ function strokeTouches(e: FakeElement, path: Float32Array, radius: number): bool
   return false;
 }
 
-/** Polygone monde (x, y alternés) d'une forme, d'un texte, d'une image, d'un tableau ou d'un inconnu ; null pour un trait. */
+/** OI68 (D27) : un cadre est un inconnu `frame` sans forme, jamais une sorte connue : son brut est gardé et réécrit tel
+ *  quel (miroir de `read_form`, geometry.rs : `Some(FRAME_KIND) => None`). */
+const FRAME_KIND = "frame";
+const isFrame = (e: FakeElement): boolean => e.unknown?.sourceKind === FRAME_KIND;
+/** Nom d'un inconnu : chaîne non vide de `raw.label`, sinon aucun (miroir de `label_of`, label.rs). */
+const unknownLabel = (u: FakeUnknown): { label?: string } => {
+  const l = u.raw["label"];
+  return typeof l === "string" && l !== "" ? { label: l } : {};
+};
+
+/** Polygone monde (x, y alternés) d'une forme, d'un texte, d'une image, d'un tableau ou d'un inconnu ; null pour un trait
+ *  ou un cadre (OI68). */
 function worldPolygon(e: FakeElement): number[] | null {
   const local = localPolygon(e);
   return local ? worldOutline(e.transform, local) : null;
@@ -1178,7 +1189,7 @@ function localPolygon(e: FakeElement): readonly number[] | null {
   const size = boxedSize(e);
   if (size) return boxPolygon(...size);
   if (e.fill) return e.fill.cells ? boxPolygon(e.fill.w, e.fill.h) : (e.fill.contours[0] ?? []);
-  return e.unknown ? boxPolygon(e.unknown.box.w, e.unknown.box.h) : null;
+  return e.unknown && !isFrame(e) ? boxPolygon(e.unknown.box.w, e.unknown.box.h) : null;
 }
 
 function polygonHit(poly: number[], x: number, y: number, tol: number): boolean {
@@ -1766,11 +1777,21 @@ class FakeDocument implements CoreDocument {
         const found = this.find(cmd.id);
         if (!found) throw new Error(`élément inconnu : ${cmd.id}`);
         const e = found.element;
-        const s = e.shape;
-        if (!s || isSegment(s.shape)) throw new Error(MESSAGES.badShape);
-        if ((s.label ?? "") === cmd.label) return this.unchanged();
-        const { label: _t, ...rest } = s;
-        const next: FakeElement = { ...e, shape: cmd.label === "" ? rest : { ...rest, label: cmd.label } };
+        const u = e.unknown;
+        let next: FakeElement;
+        if (u !== undefined && isFrame(e)) {
+          // OI68 (D27) : le nom d'un cadre vit dans son brut (`raw.label`), le reste du brut est gardé tel quel ; mêmes
+          // refus et même `unchanged` que pour une forme (`cmd_set_shape_label`, label.rs).
+          if ((unknownLabel(u).label ?? "") === cmd.label) return this.unchanged();
+          const { label: _l, ...rest } = u.raw;
+          next = { ...e, unknown: { ...u, raw: cmd.label === "" ? rest : { ...rest, label: cmd.label } } };
+        } else {
+          const s = e.shape;
+          if (!s || isSegment(s.shape)) throw new Error(MESSAGES.badShape);
+          if ((s.label ?? "") === cmd.label) return this.unchanged();
+          const { label: _t, ...rest } = s;
+          next = { ...e, shape: cmd.label === "" ? rest : { ...rest, label: cmd.label } };
+        }
         const pageId = found.page.id;
         return this.step((st) => {
           const p = st.pages.find((q) => q.id === pageId);
@@ -2993,7 +3014,7 @@ class FakeDocument implements CoreDocument {
     const linked = e.cell !== undefined && !isTableKind(e) && this.cellTargetOk(e.cell) ? { cell: e.cell } : {};
     const base = { id, transform: e.transform, ...withGroup(e.group), ...linked };
     const looked = e.look ? { look: e.look } : {};
-    if (e.unknown) return { ...base, kind: "unknown", unknown: { sourceKind: e.unknown.sourceKind, ...e.unknown.box } };
+    if (e.unknown) return { ...base, kind: "unknown", unknown: { sourceKind: e.unknown.sourceKind, ...e.unknown.box, ...unknownLabel(e.unknown) } };
     if (e.image) return { ...base, ...looked, kind: "image", image: e.image };
     // OG23 (T22, `drag_copy_view`) : tableau, média et objet 3D ne servent que `dragCopy` de leur aspect.
     const dragged = e.look?.dragCopy ? { look: { dragCopy: true as const } } : {};
@@ -3089,6 +3110,7 @@ class FakeDocument implements CoreDocument {
   private topHit(page: string, x: number, y: number, tol: number, edge: number | null): string | null {
     const els = this.pageOf(page).elements;
     const touched = (e: FakeElement): boolean => {
+      if (isFrame(e)) return false;
       if (e.fill) return fillHit(e, x, y, tol);
       const poly = worldPolygon(e);
       if (!(poly ? polygonHit(poly, x, y, tol) : strokeTouches(e, new Float32Array([x, y]), tol))) return false;
@@ -3121,7 +3143,7 @@ class FakeDocument implements CoreDocument {
     let b: Bounds | null = null;
     for (const id of ids) {
       const e = this.find(id)?.element;
-      if (!e) continue;
+      if (!e || isFrame(e)) continue;
       const poly = worldPolygon(e);
       if (poly) {
         b = union(b, outlineBounds(poly));

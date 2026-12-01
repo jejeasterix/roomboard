@@ -134,6 +134,18 @@ describe("OI76 : profils enregistrés et boutons ajoutés depuis", () => {
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
 
+  it("OI68 : copie de defaut enregistrée avant « Exporter en PDF (pages entières) » (catalogue 3) : relue avec le bouton, après Exporter en PDF", () => {
+    const json = JSON.parse(JSON.stringify(DEFAULT_PROFILE_JSON)) as Record<string, unknown> & { toolbars: { groups: { items: { id: string }[] }[] }[] };
+    json.catalog = 3;
+    for (const b of json.toolbars) for (const g of b.groups) g.items = g.items.filter((it) => it.id !== "export-pdf-pages");
+    const p = stored([{ ...json, label: "Ma copie" }]).store.get("defaut")!;
+    expect(CATALOG_ADDITIONS.flat()).toContain("export-pdf-pages");
+    expect(hasAction(p, "export-pdf-pages")).toBe(true);
+    const group = p.toolbars.flatMap((b) => b.groups).find((g) => g.items.some((it) => it.action === "export-pdf-pages"))!.items.map((it) => it.id);
+    expect(group.indexOf("export-pdf-pages")).toBe(group.indexOf("export-pdf") + 1);
+    expect(p.catalog).toBe(PROFILE_CATALOG);
+  });
+
   it("OI61 : un profil au catalogue 1 qui avait retiré « Outils de classe » ne le récupère pas", () => {
     const p = stored([withoutClassTools(DEFAULT_PROFILE_JSON, { catalog: 1 })]).store.get("defaut")!;
     expect(hasAction(p, "class-tools")).toBe(false);
@@ -155,7 +167,7 @@ describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", (
   });
   it("copie de defaut enregistrée au catalogue 2 (entre OI61 et OI77) : relue avec le bouton, à sa place", () => {
     const p = stored([sansReconnaitre(DEFAULT_PROFILE_JSON, { label: "Ma copie" })]).store.get("defaut")!;
-    expect(menu(p)).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-iwb", "export-ubz", "edit-original", "recognize-text"]);
+    expect(menu(p)).toEqual(["sep-5", "page-insert-file", "export-pdf", "export-pdf-pages", "export-iwb", "export-ubz", "edit-original", "recognize-text"]);
     expect(p.catalog).toBe(PROFILE_CATALOG);
   });
   it("catalogue 2, « Remettre les barres » retiré par l'utilisateur : il ne revient pas, « Reconnaître le texte » arrive", () => {
@@ -166,8 +178,8 @@ describe("OI77 : « Reconnaître le texte » donné aux profils enregistrés", (
     expect(hasAction(p, "recognize-text")).toBe(true);
   });
   it("fige la résolution du catalogue : une entrée par chantier, dans l'ordre", () => {
-    expect(CATALOG_ADDITIONS).toEqual([["class-tools"], ["bars-reset"], ["recognize-text"]]);
-    expect(PROFILE_CATALOG).toBe(3);
+    expect(CATALOG_ADDITIONS).toEqual([["class-tools"], ["bars-reset"], ["recognize-text"], ["export-pdf-pages"]]);
+    expect(PROFILE_CATALOG).toBe(4);
   });
   it("copie du profil annotation : le reçoit aussi", () => {
     expect(hasAction(stored([sansReconnaitre(ANNOTATION_PROFILE_JSON)]).store.get("annotation")!, "recognize-text")).toBe(true);

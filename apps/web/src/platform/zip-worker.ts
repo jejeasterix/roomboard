@@ -47,6 +47,7 @@ export function keepBoardPath(name: string): boolean {
   const p = safeArchivePath(name);
   if (p === null) return false;
   const lower = p.toLowerCase();
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   if (lower === "content.xml" || lower === "imsmanifest.xml" || lower === "content.json" || /^page\d+\.svg$/.test(lower)) return true;
   return BOARD_ZIP_EXTENSIONS.includes(extensionOf(p));
 }

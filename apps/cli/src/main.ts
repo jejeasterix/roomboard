@@ -24,7 +24,7 @@ import { CONVERTED_OFFICE_EXTENSIONS, extOf, formatRows } from "./formats";
 import { libraryExport, libraryImport, libraryList, openLibrary } from "./library";
 import { checkOffice, checkSources, importInto, parseAt, partialMessage } from "./importer";
 import { documentTarget, nodeSession, type CliTab, type Session } from "./session";
-import { stateOf } from "./state";
+import { stateOf, activityStates, webStates } from "./state";
 import type { TabEntry } from "../../web/src/app/tabs";
 import { loadCore } from "./wasm-node";
 
@@ -44,7 +44,7 @@ const USAGE = {
   run: "run <fichier.roomboard | --new> [--ops <fichier.jsonl> | -] [--save] [--out <fichier>]",
   apply: "apply <fichier.roomboard> '<opération JSON>' [--out <fichier>]",
   import: `import <fichier.roomboard> <source>… [--page <id>] [--at x,y] [--out <fichier>] ${PDF_FLAG}`,
-  export: "export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>]",
+  export: "export <fichier> <sortie.rbitem | .iwb | .ubz | .pdf> [--page <id>] [--ids a,b | --all | --grid] [--name <nom>] [--pages-entieres]",
   convert: `convert <source .roomboard | .pdf | tableau | Office> <sortie.roomboard | .iwb | .ubz | .pdf> ${PDF_FLAG}`,
   library: "library list <dossier> [--folder <f>] | library import <dossier> <paquet.rbpack> | library export <dossier> <sortie.rbpack> [--folder <f>]",
   backgrounds: "backgrounds [--search <texte>] [--section colors | lines | lessons | images]",
@@ -151,7 +151,7 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     const session = await nodeSession(io, { pdfMode });
     const read = await session.readDoc(file, extOf(file) === ".rbitem" ? "fragment" : "document");
     const notices = session.deps.notices; // avis de lecture d'un tableau (vidéo, TIFF…)
-    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points"), names: p.flags.has("--names") }), ...(notices.length > 0 ? { notices } : {}) }));
+    io.out(JSON.stringify({ ...stateOf(read.doc, file, { page: flagStr(p, "--page"), points: p.flags.has("--points"), names: p.flags.has("--names"), web: await webStates(read.doc, read.assets), activity: await activityStates(read.doc, read.assets) }), ...(notices.length > 0 ? { notices } : {}) }));
     return 0;
   },
   run: async (args, io) => {
@@ -214,15 +214,17 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     return 0;
   },
   export: async (args, io) => {
-    const p = parseArgs(args, { "--page": "value", "--ids": "value", "--all": "bool", "--grid": "bool", "--name": "value" });
+    const p = parseArgs(args, { "--page": "value", "--ids": "value", "--all": "bool", "--grid": "bool", "--name": "value", "--pages-entieres": "bool" });
     const [file, to] = p.positional;
     if (file === undefined || to === undefined || p.positional.length !== 2) throw usage(USAGE.export);
+    const wholePages = p.flags.has("--pages-entieres");
     const idsText = flagStr(p, "--ids");
     if (idsText !== undefined && p.flags.has("--all")) throw new CliError("usage", "--ids et --all s'excluent");
     const grid = p.flags.has("--grid");
     if (grid && (idsText !== undefined || p.flags.has("--all"))) throw new CliError("usage", "--grid exclut --ids et --all");
     checkExportTarget(to); // code 2 avant toute lecture
     await checkNotSource(file, to); // code 2 : jamais la source
+    if (wholePages && !isPdfOut(to)) throw new CliError("usage", "--pages-entieres ne s'applique qu'à un export .pdf");
     const whole = isBoardOut(to) || isPdfOut(to);
     if (whole && (p.flags.has("--page") || idsText !== undefined || p.flags.has("--all") || grid || p.flags.has("--name"))) {
       throw new CliError("usage", `export ${extOf(to)} : document entier ; --page, --ids, --all, --grid et --name ne s'y appliquent pas`);
@@ -230,7 +232,7 @@ const COMMANDS: Readonly<Record<string, Handler>> = {
     const session = await nodeSession(io);
     await session.open(file);
     const ids = idsText?.split(",").map((s) => s.trim()).filter((s) => s !== "");
-    const result = whole ? await exportWhole(session, to) : await exportFragment(session, { to, page: flagStr(p, "--page"), ids, name: flagStr(p, "--name"), grid });
+    const result = whole ? await exportWhole(session, to, wholePages) : await exportFragment(session, { to, page: flagStr(p, "--page"), ids, name: flagStr(p, "--name"), grid });
     const notices = session.deps.notices;
     io.out(JSON.stringify({ ...result, ...(notices.length > 0 ? { notices } : {}) }));
     return 0;

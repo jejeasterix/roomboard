@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { GridInput } from "../core/api";
 import { fakeCore } from "../core/fake-core";
 import { TOOL_ICONS } from "../ui/icons";
+import { frameTemplateFor } from "../engine/frame-template";
+import { addFrame } from "../engine/frames";
 import { dropTarget, layerRows, stepTarget } from "./layer-list";
 import { defaultSolid } from "../engine/maths/solids";
 
@@ -125,6 +127,24 @@ describe("layerRows — cases coloriées (OG73 T7)", () => {
     };
     const rows = layerRows(doc as never, "p");
     expect(rows.map((r) => r.label)).toContain("Zone remplie");
+  });
+});
+
+describe("OI68 calques : un cadre", () => {
+  it("OI68 un cadre s'appelle « Diapo 1 » ou son nom, icône frame", () => {
+    const { doc, page, shape } = scene();
+    const tpl = frameTemplateFor(fakeCore);
+    const a = addFrame(doc, tpl, page, "free", { x0: 0, y0: 0, x1: 300, y1: 200 }, { steps: 0 }).id;
+    const b = addFrame(doc, tpl, page, "free", { x0: 400, y0: 0, x1: 700, y1: 200 }, { steps: 0 }).id;
+    shape("rect", 10);
+    doc.apply({ type: "SetShapeLabel", id: b, label: "Fractions" });
+    const rows = layerRows(doc, page);
+    const rowOf = (id: string) => rows.find((r) => r.ids.includes(id))!;
+    expect(rowOf(a).label).toBe("Diapo 1");
+    expect(rowOf(b).label).toBe("Fractions");
+    expect(rowOf(a).icon).toBe("frame");
+    expect(rowOf(a).kind).toBe("frame");
+    expect(rows.find((r) => r.label === "Rectangle")).toBeDefined();
   });
 });
 

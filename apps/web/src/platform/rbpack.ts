@@ -29,6 +29,7 @@ interface ManifestItem {
   readonly thumbnail: string | null;
 }
 
+// vocabulaire : nom de fichier ou type technique, jamais montré
 export const PACK_MANIFEST = "manifest.json";
 const PACK_FORMAT_VERSION = 1;
 export const PACK_NOT_ROOMBOARD_MESSAGE = "ce fichier n'est pas un paquet RoomBoard";

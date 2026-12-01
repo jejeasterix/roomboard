@@ -14,7 +14,7 @@ import { officeMimeOf, officeStemOf } from "../platform/office-import";
 import { PDF_ENCRYPTED_MESSAGE, PdfEncryptedError } from "../platform/pdf-render";
 import { stem } from "./board-files";
 import { typed } from "./container-io";
-import { exportPdf as assemblePdf, PDF_CUT_MESSAGE, PDF_RASTER_MESSAGE, PDF_RASTER_MISSING_MESSAGE, type ExportResult, type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
+import { exportPdf as assemblePdf, PDF_CUT_MESSAGE, PDF_OUTSIDE_FRAMES_MESSAGE, PDF_RASTER_MESSAGE, PDF_RASTER_MISSING_MESSAGE, type ExportResult, type OverlayProducer, type PdfLib, type RasterPage } from "./pdf-export";
 
 /** C12 : avis de l'import PDF (PF7) ; réexportés par `workspace.ts`. */
 export const PDF_NO_PAGE_MESSAGE = "PDF sans page";
@@ -95,6 +95,8 @@ export interface PdfWriteDeps {
   rasterPage?(blob: Blob, index: number): Promise<RasterPage | null>;
   /** Fin de l'assemblage (réussi, refusé ou en erreur) : libère ce que `rasterPage` a gardé ouvert ; une fois. */
   rasterClose?(): void;
+  /** OI68 (D22) : une page PDF par page, cadres compris (« Exporter en PDF (pages entières) », `--pages-entieres`). */
+  readonly wholePages?: boolean;
 }
 export type PdfWritten = ExportResult & { readonly notices: readonly string[] };
 
@@ -123,6 +125,7 @@ export async function writePdfFile(doc: CoreDocument, assets: Pick<AssetStore, "
         if (blob !== undefined) blobs.set(asset, blob);
         return blob === undefined || deps.rasterPage === undefined ? null : deps.rasterPage(blob, index);
       },
+      wholePages: deps.wholePages === true,
     });
     closeRaster();
     if (r === null) return null;
@@ -130,6 +133,7 @@ export async function writePdfFile(doc: CoreDocument, assets: Pick<AssetStore, "
     if (r.rasterized) notices.push(PDF_RASTER_MESSAGE);
     if (r.rasterMissing) notices.push(PDF_RASTER_MISSING_MESSAGE);
     if (r.cut) notices.push(PDF_CUT_MESSAGE);
+    if (r.outsideFrames) notices.push(PDF_OUTSIDE_FRAMES_MESSAGE);
     return { ...r, notices };
   } finally {
     copy?.free();

@@ -7,7 +7,15 @@ const change = { pages: [], ids: ["e"], removed: [], full: false, version: 1 };
 describe("cliView (D17, H7)", () => {
   it("état sans sélection, ancre sur la scène fixe (centre sans point), page passée au cœur", () => {
     const calls: unknown[] = [];
-    const doc = { insertFragment: (...a: unknown[]) => (calls.push(a), change), insertPages: (...a: unknown[]) => (calls.push(a), change) } as unknown as CoreDocument;
+    // version, element, elementIds, elementIdsOfKind : lus par le rangement des cadres arrivés (OI68, D31) ; aucun cadre ici.
+    const doc = {
+      insertFragment: (...a: unknown[]) => (calls.push(a), change),
+      insertPages: (...a: unknown[]) => (calls.push(a), change),
+      version: () => 1,
+      element: () => null,
+      elementIds: () => [],
+      elementIdsOfKind: () => [],
+    } as unknown as CoreDocument;
     const v = cliView({ tab: { doc, assets: createAssetStore(), file: null }, page: "p2" }, []);
     expect(v.state()).toEqual({ page: "p2", selection: [] });
     expect(v.anchor(null)).toEqual([SCENE.width / 2, SCENE.height / 2]);

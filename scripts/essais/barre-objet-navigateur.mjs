@@ -230,7 +230,7 @@ try {
     if (!(await h.press(`${BAR} [data-object-more]`))) return;
     const rows = await page.$$eval("[data-object-menu] button", (els) => els.map((e) => [e.querySelector("span")?.textContent, e.getBoundingClientRect().height]));
     lire("menu", rows.map((r) => `${r[0]}:${r[1]}`).join(","));
-    check(JSON.stringify(rows.map((r) => r[0])) === JSON.stringify(["Premier plan", "Arrière-plan", "Exporter la sélection"]) && rows.every((r) => r[1] >= 44), "S7 : « … » : Premier plan, Arrière-plan, Exporter la sélection, 44 px");
+    check(JSON.stringify(rows.map((r) => r[0])) === JSON.stringify(["Mettre dans un cadre", "Premier plan", "Arrière-plan", "Exporter la sélection"]) && rows.every((r) => r[1] >= 44), "S7 : « … » : Mettre dans un cadre (OI68), Premier plan, Arrière-plan, Exporter la sélection, 44 px");
     await h.shot("l2-menu-plus.png", "[data-object-menu]");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+Shift+g");

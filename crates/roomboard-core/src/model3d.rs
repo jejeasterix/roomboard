@@ -793,6 +793,7 @@ mod tests {
                 source_kind: "model3d".into(),
                 w: 640.0,
                 h: 480.0,
+                label: None,
             })
         );
         assert_eq!(v.transform, M);

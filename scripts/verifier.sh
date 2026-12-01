@@ -154,6 +154,7 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/og92-classeurs-navigateur.mjs
   node scripts/essais/personnalisation-3-tableau-navigateur.mjs
   node scripts/essais/personnalisation-3-suite-navigateur.mjs
+  node scripts/essais/oj1-tableau-navigateur.mjs
   node scripts/essais/c9-grille-navigateur.mjs
   node scripts/essais/grille-createur-navigateur.mjs
   node scripts/essais/grille-ecole-navigateur.mjs
@@ -181,6 +182,13 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/oh69-imports-word-navigateur.mjs
   echo "OH69 imports Word : OK"
   node scripts/essais/oi75-retours-navigateur.mjs
+  node scripts/essais/oi69-bloc-hote-navigateur.mjs
+  node scripts/essais/oi69-integration-navigateur.mjs
+  node scripts/essais/oi69-ecrire-dessus-navigateur.mjs
+  node scripts/essais/oi69-secours-navigateur.mjs
+  node scripts/essais/oi82-types-navigateur.mjs
+  node scripts/essais/oi82-activites-navigateur.mjs
+  node scripts/essais/oi82-piege-navigateur.mjs
   node scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
   echo "OI77 reconnaître le texte : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
@@ -253,6 +261,8 @@ if [ "$E2E" = 1 ]; then
   echo "OH46 écrire les maths : OK"
   node scripts/essais/geometrie-navigateur.mjs
   echo "OH47 géométrie : OK"
+  node scripts/essais/oi68-cadres-navigateur.mjs
+  echo "OI68 cadres : OK"
   node scripts/essais/nombres-navigateur.mjs
   echo "OH48 nombres : OK"
   node scripts/essais/solides-navigateur.mjs

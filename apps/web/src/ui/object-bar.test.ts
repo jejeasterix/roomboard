@@ -8,8 +8,8 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "image", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
-    expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte", "Retirer le centre"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "frame-unwrap", "frame-rename", "frame-present", "image", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
+    expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Mettre dans un cadre", "Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte", "Retirer le centre"]);
   });
   it("OH48 : « Casser » et « Faire une dizaine » ont chacun leur icône, distincte de Grouper et Dégrouper", () => {
     const icon = (id: string): string => OBJECT_ACTIONS.find((a) => a.id === id)!.icon;
@@ -40,8 +40,8 @@ describe("actions de la barre d'objet (OG41, D19)", () => {
   it("routes : sélection, runAction des calques, panneau d'image", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
     for (const a of OBJECT_ACTIONS) playObjectAction(a.id, host);
-    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
-    expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["layer-front", "layer-back"]);
+    expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete", "export", "remove-center"]);
+    expect((host.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["frame-wrap", "frame-unwrap", "frame-rename", "frame-present", "layer-front", "layer-back"]);
     expect(host.imagePanel).toHaveBeenCalledTimes(1);
   });
 });
@@ -65,7 +65,7 @@ describe("OH48 barre de l'élément : cases ombrées", () => {
 describe("OH47 barre de l'élément : angles, centre de rotation", () => {
   const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
   it("OH47 ordre : … Symétrique, Cacher, Angles, Centre de rotation, Garder la figure de départ, Supprimer ; « Retirer le centre » dans « … »", () => {
-    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(6)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
+    expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.label).slice(13)).toEqual(["Symétrique", "Cacher", "Tout cacher", "Tout montrer", "Casser", "Faire une dizaine", "Angles", "Centre de rotation", "Garder la figure de départ", "Supprimer"]);
     expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.id).at(-1)).toBe("remove-center");
     expect([by("angles").icon, by("rotation-center").icon, by("keep-original").icon]).toEqual(["protractor", "locate-fixed", "copy-check"]);
   });
@@ -90,6 +90,28 @@ describe("OH47 barre de l'élément : angles, centre de rotation", () => {
     for (const id of ["angles", "rotation-center", "keep-original", "remove-center"] as const) playObjectAction(id, host);
     expect((host.selection as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["angles", "rotation-center", "keep-original", "remove-center"]);
   });
+  it("OI68 cadre choisi seul : ni Cacher, ni Symétrique, ni Centre de rotation (sans effet sur un cadre) ; un objet : les trois", () => {
+    const able = { ...base, mirrorable: true, hideable: true };
+    expect(shown(able)).toEqual(expect.arrayContaining(["mirror", "hide", "rotation-center"]));
+    const solo = shown({ ...able, frameSelected: true });
+    for (const id of ["mirror", "hide", "rotation-center"]) expect(solo).not.toContain(id);
+    expect(solo).toContain("frame-rename");
+  });
+  it("OI68 frame-rename montré pour un cadre seul ; frame-wrap si canWrap ; frame-unwrap si inFrame ; aucun grisé", () => {
+    expect(shown(base)).not.toContain("frame-rename");
+    expect(shown(base)).not.toContain("frame-wrap");
+    expect(shown(base)).not.toContain("frame-unwrap");
+    expect(shown({ ...base, frameSelected: true })).toContain("frame-rename");
+    expect(shown(base)).not.toContain("frame-present");
+    expect(shown({ ...base, frameSelected: true })).toContain("frame-present");
+    expect(OBJECT_ACTIONS.find((x) => x.id === "frame-present")?.label).toBe("Présenter les cadres");
+    expect(shown({ ...base, canWrap: true })).toContain("frame-wrap");
+    expect(shown({ ...base, inFrame: true })).toContain("frame-unwrap");
+    expect(shown({ ...base, selection: [], frameSelected: true, canWrap: true, inFrame: true })).toEqual([]);
+    const by = (id: string) => OBJECT_ACTIONS.find((a) => a.id === id)!;
+    expect([by("frame-wrap").label, by("frame-unwrap").label, by("frame-rename").label]).toEqual(["Mettre dans un cadre", "Retirer du cadre", "Renommer"]);
+    expect(objectActionLook(by("frame-wrap"), base).pressed).toBeNull();
+  });
       it("OH48 M10 (#32) : « Casser » et « Faire une dizaine / centaine » suivent les blocs choisis ; libellé selon la vue", () => {
         const v = { tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["u"] } as ToolbarView;
         expect(objectActionShown("break-blocks", { ...v, blocksBreak: true })).toBe(true);
@@ -107,6 +129,56 @@ describe("OH47 barre de l'élément : angles, centre de rotation", () => {
         expect(selection.mock.calls).toEqual([["break-blocks"], ["group-blocks"]]);
       });
     
+});
+
+describe("OI69 barre d'un élément web", () => {
+  // État réel du moteur : une image web sélectionnée a `selectionWeb` rempli et `selectionImage` nul (engine.ts, OI69).
+  const v = (selectionWeb: ToolbarView["selectionWeb"], selectionImage: string | null = selectionWeb === null ? "w" : null): ToolbarView =>
+    ({ tool: "select", canUndo: false, canRedo: false, pageIndex: 0, pageCount: 1, selection: ["w"], selectionImage, selectionWeb }) as ToolbarView;
+  it("image web : pas d'Image, Ouvrir dans le navigateur (page), Modifier (bloc)", () => {
+    const page = shown(v({ id: "w", type: "page", trusted: true }));
+    expect(page).toContain("open-page");
+    expect(page).not.toContain("image");
+    expect(page).not.toContain("edit-block");
+    const bloc = shown(v({ id: "w", type: "code", trusted: false }));
+    expect(bloc).toContain("edit-block");
+    expect(bloc).not.toContain("open-page");
+    expect(bloc).not.toContain("image");
+    expect(page).not.toContain("recognize-text");
+    expect(bloc).not.toContain("recognize-text");
+    expect(OBJECT_ACTIONS.find((a) => a.id === "open-page")!.label).toBe("Ouvrir dans le navigateur");
+    expect(OBJECT_ACTIONS.find((a) => a.id === "edit-block")!.label).toBe("Modifier");
+  });
+  it("edit-activity : montrée pour une activité seule", () => {
+    const l = shown(v({ id: "w", type: "activite", trusted: true, modele: "quiz" }));
+    expect(l).toContain("edit-activity");
+    expect(l).not.toContain("edit-block");
+    expect(l).not.toContain("image");
+    expect(l).not.toContain("open-page");
+    expect(shown(v({ id: "w", type: "code", trusted: true }))).not.toContain("edit-activity");
+    expect(OBJECT_ACTIONS.find((a) => a.id === "edit-activity")).toMatchObject({ label: "Modifier l'activité", icon: "pen-line", more: false });
+    expect(OBJECT_ACTIONS.findIndex((a) => a.id === "edit-activity")).toBe(OBJECT_ACTIONS.findIndex((a) => a.id === "edit-block") + 1);
+  });
+  it("edit-activity : cachée pour une inconnue", () => {
+    expect(shown(v({ id: "w", type: "activite", trusted: false }))).not.toContain("edit-activity");
+  });
+  it("image ordinaire : Image présente, rien de web", () => {
+    const l = shown(v(null));
+    expect(l).toContain("image");
+    expect(l).toContain("recognize-text");
+    expect(l).not.toContain("open-page");
+    expect(l).not.toContain("edit-block");
+  });
+  it("Image de secours sur une page web seulement (ni bloc, ni image ordinaire)", () => {
+    expect(shown(v({ id: "w", type: "page", trusted: true }))).toContain("web-card-image");
+    expect(shown(v({ id: "w", type: "code", trusted: true }))).not.toContain("web-card-image");
+    expect(shown(v(null))).not.toContain("web-card-image");
+    const act = OBJECT_ACTIONS.find((a) => a.id === "web-card-image")!;
+    expect([act.label, act.icon, act.more]).toEqual(["Image de secours", "id-card", false]);
+    const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn() } as unknown as ToolbarHost;
+    playObjectAction("web-card-image", host);
+    expect(host.selection).toHaveBeenCalledWith("web-card-image");
+  });
 });
 
 describe("OI77 (D11) : Reconnaître le texte", () => {

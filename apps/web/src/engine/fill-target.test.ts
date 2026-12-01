@@ -218,6 +218,15 @@ describe("cible du pot (C6a)", () => {
     expect(s.at(750.6, 520.2, null)).toEqual({ type: "ImageFill", page: s.page, id, seed: [50, 20], color: null });
   });
 
+  it("pot sur une image web : fond de la page, jamais ImageFillAt", () => {
+    const s = setup();
+    const asset = "b".repeat(64);
+    s.doc.apply({ type: "AddImage", page: s.page, asset: { id: asset, name: "page-web.png", mime: "image/png", size: 1 }, w: 100, h: 100, matrix: [1, 0, 0, 1, 700, 500] });
+    const web = (x: number, y: number) => fillCommand(s.doc, s.page, x, y, 1, RED, ten, (a) => a === asset);
+    expect(web(750.6, 520.2)).toEqual({ type: "Fill", page: s.page, target: { kind: "background" }, color: RED });
+    expect(web(750.6, 520.2)).not.toHaveProperty("seed");
+  });
+
   it("image : point de la bande de tolérance hors de la boîte ramené dans l'image (B5, HB16)", () => {
     const s = setup();
     const id = idOf(s.doc.apply({ type: "AddImage", page: s.page, asset: { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 }, w: 100, h: 100, matrix: [1, 0, 0, 1, 700, 500] }));

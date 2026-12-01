@@ -13,6 +13,8 @@ export interface PasteEventLike {
 }
 
 const TABLE_TAG = /<table[\s>]/i;
+const EMBED_TAG = /<iframe[\s>/]/i; // vocabulaire : balise cherchée, jamais montrée
+const ADDRESS_ONLY = /^\s*https?:\/\/\S+\s*$/i;
 
 /** Cible éditable : `editable.ts` (OF13, D4), réexportée ici pour ses importeurs. */
 export { isEditable };
@@ -39,6 +41,8 @@ export interface PasteSink {
   pasteTable(html: string): Promise<boolean>;
   /** Point 15 : texte à tabulations collé (sans HTML) ; faux si illisible.  */
   pasteText(text: string): Promise<boolean>;
+  /** OI69 : adresse de page ou code d'intégration collé ; faux si ce n'est ni l'un ni l'autre (repli sur les images jointes). */
+  pasteWeb(text: string): Promise<boolean>;
   importFiles(files: readonly DroppedFile[], at: null): Promise<unknown>;
 }
 
@@ -55,6 +59,9 @@ export function handlePaste(e: PasteEventLike, sink: PasteSink): Promise<void> |
     if (!done && files.length > 0) await sink.importFiles(files, null);
   };
   if (html !== null) return sink.pasteTable(html).then(fallback);
+  // OI69 : code d'intégration (même avec des images jointes) ; une adresse seule seulement si aucun fichier n'est joint.
+  const web = pastedWeb(e);
+  if (web !== null && (EMBED_TAG.test(web) || files.length === 0)) return sink.pasteWeb(web).then(fallback);
   const tsv = pastedTabText(e);
   if (tsv !== null) return sink.pasteText(tsv).then(fallback);
   if (files.length === 0) return null;
@@ -64,6 +71,7 @@ export function handlePaste(e: PasteEventLike, sink: PasteSink): Promise<void> |
 /** HTML collé qui contient un `<table>` (F19), tel quel ; null sur une cible éditable, sans HTML ou sans tableau. */
 export function pastedTableHtml(e: PasteEventLike): string | null {
   if (isEditable(e.target)) return null;
+  // vocabulaire : nom de fichier ou type technique, jamais montré
   const html = e.clipboardData?.getData?.("text/html") ?? "";
   return TABLE_TAG.test(html) ? html : null;
 }
@@ -73,4 +81,14 @@ export function pastedTabText(e: PasteEventLike): string | null {
   if (isEditable(e.target)) return null;
   const text = e.clipboardData?.getData?.("text/plain") ?? "";
   return text.includes("\t") ? text : null;
+}
+
+/** OI69 : texte collé (`text/plain`, sinon `text/html`) qui contient un code d'intégration ou n'est qu'une adresse
+ *  `http(s)://` sans blanc ; null sur une cible éditable ou pour tout autre texte. */
+export function pastedWeb(e: PasteEventLike): string | null {
+  if (isEditable(e.target)) return null;
+  const plain = e.clipboardData?.getData?.("text/plain") ?? "";
+  // vocabulaire : nom de fichier ou type technique, jamais montré
+  const text = plain.trim() !== "" ? plain : (e.clipboardData?.getData?.("text/html") ?? "");
+  return EMBED_TAG.test(text) || ADDRESS_ONLY.test(text) ? text : null;
 }
