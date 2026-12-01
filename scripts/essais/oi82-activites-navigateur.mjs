@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIST, Echec, ROOT, blocCsp, clickItem, coqueCsp, frames, item, loadPlaywright, serve, solidPng } from "./commun.mjs";
 import { BIN, press, tapAt } from "./gestes.mjs";
-import { activitePng, boardWithActivities, quiz } from "./fabriques/activite.mjs";
+import { activitePng, boardWithActivities, quiz, vraiFaux } from "./fabriques/activite.mjs";
 
 const LABEL = "OI82 activités";
 const HOST = "/bloc-hote.html";
@@ -65,11 +65,11 @@ const rowOf = (q) => ROWS.find((r) => r.question === q);
 const fabriqueQuiz = (titre = TITRE) => quiz({ titre, consigne: "Choisis la bonne réponse.", lignes: ROWS.map((r) => ({ question: r.question, bonne: r.bonne, mauvaise1: r.m1, mauvaise2: r.m2 })) });
 
 /** Tableau d'une activité à la taille de pose de l'application (960 × 600), centrée dans la vue de départ. */
-function boardCentre(dir, nom, contenu) {
+function boardCentre(dir, nom, contenu, { w = 960, h = 600 } = {}) {
   const board = join(dir, nom);
   const png = join(dir, "centre", "activite.png");
   mkdirSync(join(dir, "centre"), { recursive: true });
-  writeFileSync(png, activitePng(contenu, { w: 960, h: 600 }));
+  writeFileSync(png, activitePng(contenu, { w, h }));
   for (const args of [["new", board], ["import", board, png, "--at", "1010,560"]]) {
     const r = spawnSync("node", [BIN, ...args], { encoding: "utf8" });
     if (r.status !== 0) throw new Prepa(`roomboard ${args[0]} : code ${r.status} ${r.stdout}${r.stderr}`);
@@ -653,6 +653,81 @@ async function s7(env, tmp) {
   check(tag, juste === 0 && faux === 0 && vert === 0, `aucune réponse marquée : ni vert « juste », ni rouge « faux » dans la vue (${juste}, ${faux}, ${vert} pixels)`);
 }
 
+
+// --- S11 : le contenu maximal du catalogue tient dans le cadre (T22) ----------------------------------------------------
+// Question de 200 caractères, quatre réponses de 80, image ; Vrai ou faux avec image et explication de 300 : la ligne
+// d'état (« Vérifier », « Suivant ») et la barre (Solution, Recommencer, Plein écran, Son) restent entièrement dans le
+// cadre, cibles de 48 px au moins, au cadre de pose (960 × 600) comme au cadre bas de l'iPad (656 × 410).
+const mots = (n, graine) => {
+  const base = `${graine} lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua `;
+  return base.repeat(8).slice(0, n).trim();
+};
+const IMAGE = `data:image/png;base64,${solidPng(600, 420, [96, 68, 235]).toString("base64")}`;
+async function dansLeCadre(f, tag, quoi) {
+  const boites = await f.locator(".rb-act-etat button:visible, .rb-act-barre button:visible").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { n: e.dataset.act, t: r.top, b: r.bottom, l: r.left, r: r.right, w: r.width, h: r.height }; }));
+  const [H, W] = await f.locator("html").evaluate(() => [innerHeight, innerWidth]);
+  const mal = boites.filter((x) => x.t < -0.5 || x.b > H + 0.5 || x.l < -0.5 || x.r > W + 0.5 || x.h < 47.5 || x.w < 47.5);
+  check(tag, boites.length >= 4 && mal.length === 0, `${quoi} : ${boites.length} boutons (${boites.map((x) => `${x.n} ${Math.round(x.t)}–${Math.round(x.b)}`).join(", ")}) entièrement dans le cadre de ${Math.round(W)} × ${Math.round(H)} px, cibles de 48 px au moins${mal.length ? ` ; hors cadre : ${JSON.stringify(mal)}` : ""}`);
+}
+async function s11(env, tmp, { w, h }) {
+  const { page, cdp, nom } = env;
+  const tag = `S11 ${nom} ${w}x${h}`;
+  const quizMax = quiz({
+    titre: mots(60, "Titre"),
+    consigne: mots(120, "Consigne"),
+    verifier: "au-bouton",
+    lignes: [{ question: mots(200, "Question"), bonne: mots(80, "Bonne"), mauvaise1: mots(80, "Mauvaise une"), mauvaise2: mots(80, "Mauvaise deux"), mauvaise3: mots(80, "Mauvaise trois"), image: IMAGE }, { question: "Deuxième ?", bonne: "Oui", mauvaise1: "Non" }],
+  });
+  await openFile(page, boardCentre(tmp, `max-quiz-${w}.roomboard`, quizMax, { w, h }));
+  let f = await jeuFrame(page);
+  await until(async () => (await f.locator(".rb-quiz-reponse").count()) === 4, 20000, "Quiz maximal dessiné");
+  await until(async () => f.locator(".rb-quiz-image").evaluate((im) => im.complete && im.naturalWidth > 0), 10000, "image du quiz chargée");
+  await dansLeCadre(f, tag, "quiz, avant réponse");
+  const p0 = f.locator(".rb-act-plateau");
+  const defile = await p0.evaluate((e) => ({ trop: e.scrollHeight > e.clientHeight + 1, oy: getComputedStyle(e).overflowY }));
+  if (!defile.trop) check(tag, true, "le plateau du quiz tient sans défilement");
+  else {
+    // Il défile : un vrai doigt qui glisse vers le haut le fait monter, et n'active aucune réponse.
+    const bx = await p0.boundingBox();
+    const x = Math.round(bx.x + bx.width / 2);
+    const y0 = Math.round(bx.y + bx.height - 6);
+    const avant = await p0.evaluate((e) => e.scrollTop);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0, id: 1 }] });
+    for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 - i * 3, id: 1 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(300);
+    const apres = await p0.evaluate((e) => e.scrollTop);
+    const choisies = await f.locator(".rb-act-juste, .rb-act-faux, .rb-act-choisi").count();
+    check(tag, defile.oy === "auto" && apres > avant + 5 && choisies === 0, `le plateau du quiz défile au doigt (scrollTop ${Math.round(avant)} → ${Math.round(apres)}), aucune réponse touchée`);
+    await p0.evaluate((e) => { e.scrollTop = 0; });
+  }
+  await shot(page, nom, `maximal-quiz-${w}`);
+  const premiere = f.locator(".rb-quiz-reponse").first();
+  await premiere.scrollIntoViewIfNeeded();
+  await tapIn(page, premiere);
+  await until(async () => f.locator(".rb-act-bouton[data-act=verifier]:visible:enabled").count(), 5000, "« Vérifier » actif");
+  await dansLeCadre(f, tag, "quiz, « Vérifier » affiché");
+  await tapIn(page, f.locator(".rb-act-bouton[data-act=verifier]"));
+  await until(async () => f.locator(".rb-act-bouton[data-act=suivant]:visible").count(), 5000, "« Suivant » affiché");
+  await dansLeCadre(f, tag, "quiz, « Suivant » affiché");
+  const vfMax = vraiFaux({
+    titre: mots(60, "Titre"),
+    consigne: mots(120, "Consigne"),
+    lignes: [{ affirmation: mots(200, "Affirmation"), reponse: "vrai", explication: mots(300, "Explication"), image: IMAGE }, { affirmation: "Deux ?", reponse: "faux", explication: "" }],
+  });
+  await openFile(page, boardCentre(tmp, `max-vf-${w}.roomboard`, vfMax, { w, h }));
+  f = await jeuFrame(page);
+  await until(async () => (await f.locator(".rb-vf-bouton").count()) === 2, 20000, "Vrai ou faux maximal dessiné");
+  await until(async () => f.locator(".rb-vf-image").evaluate((im) => im.complete && im.naturalWidth > 0), 10000, "image du Vrai ou faux chargée");
+  await dansLeCadre(f, tag, "vrai ou faux, avant réponse");
+  const vrai = f.locator('.rb-vf-bouton[data-vf="vrai"]');
+  await vrai.scrollIntoViewIfNeeded();
+  await tapIn(page, vrai);
+  await until(async () => f.locator(".rb-act-bouton[data-act=suivant]:visible").count(), 5000, "« Suivant » affiché");
+  await dansLeCadre(f, tag, "vrai ou faux, explication et « Suivant » affichés");
+  await shot(page, nom, `maximal-vf-${w}`);
+}
+
 // --- Passe de l'essai ------------------------------------------------------------------------------------------------
 async function terminer(env) {
   check(env.nom, env.externes.length === 0, `aucune requête hors du banc (${env.externes.length})`);
@@ -670,6 +745,7 @@ async function passeNormale(browser, base, nom, viewport, mobile, tmp) {
     await s7(env, tmp);
     await s6(env, tmp);
     await s6Inconnues(env, tmp);
+    await s11(env, tmp, nom === "ipad" ? { w: 656, h: 410 } : { w: 960, h: 600 });
     await terminer(env);
   } finally {
     await env.ctx.close();

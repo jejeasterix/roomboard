@@ -4,9 +4,8 @@
   "use strict";
   const A = window.rbActivite;
   if (!A) return;
-  const plein = (v) => typeof v === "string" && v.trim() !== "";
   // Même critère que QUIZ.playable (src/activities/catalog.ts) : question ou image, bonne réponse, première mauvaise.
-  const jouable = (l) => !!l && typeof l === "object" && (plein(l.question) || (typeof l.image === "string" && l.image !== "")) && plein(l.bonne) && plein(l.mauvaise1);
+  const jouable = (jeu, l) => !!l && typeof l === "object" && (jeu.plein(l.question) || (typeof l.image === "string" && l.image !== "")) && jeu.plein(l.bonne) && jeu.plein(l.mauvaise1);
   let reps = [];
   const choisir = (jeu, k) => {
     const r = reps[k];
@@ -18,11 +17,11 @@
     type: "quiz",
     elements(r, jeu) {
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
-      return lignes.filter(jouable).map((l) => ({
+      return lignes.filter((l) => jouable(jeu, l)).map((l) => ({
         q: jeu.texte(l.question, 200),
         image: jeu.image(l.image, "rb-quiz-image"),
         juste: jeu.texte(l.bonne, 80),
-        faux: [l.mauvaise1, l.mauvaise2, l.mauvaise3].filter(plein).map((x) => jeu.texte(x, 80)),
+        faux: [l.mauvaise1, l.mauvaise2, l.mauvaise3].filter(jeu.plein).map((x) => jeu.texte(x, 80)),
       }));
     },
     dessiner(e, zone, jeu) {

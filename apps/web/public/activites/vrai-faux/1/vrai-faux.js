@@ -4,20 +4,14 @@
   "use strict";
   const A = window.rbActivite;
   if (!A) return;
-  const NS = "http://www.w3.org/2000/svg";
-  const DESSINS = { vrai: ["M20 6 9 17l-5-5"], faux: ["M18 6 6 18", "m6 6 12 12"] };
-  const dessin = (nom) => {
-    const s = document.createElementNS(NS, "svg");
-    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", width: "32", height: "32" })) s.setAttribute(k, v);
+  // Marques « juste » et « faux » du moteur (`jeu.icone`), à 32 px dans les boutons.
+  const dessin = (jeu, nom) => {
+    const s = jeu.icone(nom === "vrai" ? "juste" : "faux");
+    s.setAttribute("width", "32");
+    s.setAttribute("height", "32");
     s.setAttribute("class", "rb-vf-icone");
-    for (const d of DESSINS[nom]) {
-      const p = document.createElementNS(NS, "path");
-      p.setAttribute("d", d);
-      s.append(p);
-    }
     return s;
   };
-  const plein = (v) => typeof v === "string" && v.trim() !== "";
   let boutons = {};
   let explication = null;
   let courant = null;
@@ -30,7 +24,7 @@
       const lignes = Array.isArray(r.lignes) ? r.lignes : [];
       // Même critère que VRAI_FAUX.playable (src/activities/catalog.ts) : affirmation ou image, et une réponse vrai ou faux.
       return lignes
-        .filter((l) => l && (plein(l.affirmation) || (typeof l.image === "string" && l.image !== "")))
+        .filter((l) => l && (jeu.plein(l.affirmation) || (typeof l.image === "string" && l.image !== "")))
         .map((l) => ({
           q: jeu.texte(l.affirmation, 200),
           image: jeu.image(l.image, "rb-vf-image"),
@@ -49,7 +43,7 @@
       for (const [v, libelle] of [["vrai", "Vrai"], ["faux", "Faux"]]) {
         const b = jeu.bouton("rb-vf-bouton", undefined, () => choisir(jeu, v));
         b.dataset.vf = v;
-        b.append(dessin(v), jeu.el("span", "rb-vf-libelle", libelle));
+        b.append(dessin(jeu, v), jeu.el("span", "rb-vf-libelle", libelle));
         boutons[v] = b;
         rang.append(b);
       }

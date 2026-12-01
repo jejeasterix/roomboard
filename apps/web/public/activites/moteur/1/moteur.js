@@ -168,6 +168,9 @@
       // Aides communes des plateaux : texte coupé à n caractères, image `data:image/` seulement (sinon null).
       texte: txt,
       image,
+      // Vrai si `v` est un texte qui n'est pas vide (espaces compris) ; dessin d'une marque du moteur (24 px, trait 1,5).
+      plein: (v) => typeof v === "string" && v.trim() !== "",
+      icone,
       bouton: (cls, texte, act) => bouton(cls, texte, act),
       melanger(a) {
         for (let k = a.length - 1; k > 0; k--) {
@@ -437,14 +440,18 @@
     let depart = null;
     let avant = null;
     let tPointeur = 0;
+    // Un doigt qui glisse vers le haut ou le bas fait défiler le plateau (le cadre garde `touch-action: none`, pour que les deux
+    // doigts et le balayage restent au moteur) ; le glisser n'active alors aucun bouton.
+    let defile = false;
     const mesure = () => {
       const [a, b] = [...doigts.values()];
       return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
     };
     w.addEventListener("pointerdown", (e) => {
       tPointeur = Date.now();
-      doigts.set(e.pointerId, { x: e.screenX, y: e.screenY });
+      doigts.set(e.pointerId, { x: e.screenX, y: e.screenY, cy: e.clientY });
       if (doigts.size === 1 && !deux) {
+        defile = false;
         appui = e.target instanceof Element ? e.target.closest("button") : null;
         depart = { x: e.screenX, y: e.screenY };
       }
@@ -456,8 +463,17 @@
       }
     }, true);
     w.addEventListener("pointermove", (e) => {
-      if (!doigts.has(e.pointerId)) return;
-      doigts.set(e.pointerId, { x: e.screenX, y: e.screenY });
+      const prec = doigts.get(e.pointerId);
+      if (!prec) return;
+      doigts.set(e.pointerId, { x: e.screenX, y: e.screenY, cy: e.clientY });
+      if (doigts.size === 1 && depart && e.pointerType !== "mouse" && zone.scrollHeight > zone.clientHeight + 1) {
+        const vert = Math.abs(e.screenY - depart.y);
+        if (defile || (vert >= 10 && vert > 1.5 * Math.abs(e.screenX - depart.x))) {
+          defile = true;
+          appui = null;
+          zone.scrollTop -= e.clientY - prec.cy;
+        }
+      }
       if (doigts.size !== 2 || avant === null) return;
       const m = mesure();
       // Le pont refuse un geste hors bornes : on écrête avant d'envoyer (±500 points, échelle de 0,5 à 2).
@@ -478,6 +494,10 @@
       }
       const d0 = depart;
       depart = null;
+      if (defile) {
+        defile = false;
+        return;
+      }
       // Balayage d'un doigt (un plateau qui le déclare : `balayer`) : horizontal, franc, il n'active rien.
       if (e.type === "pointerup" && d0 && !attente && typeof def.balayer === "function") {
         const dx = e.screenX - d0.x;

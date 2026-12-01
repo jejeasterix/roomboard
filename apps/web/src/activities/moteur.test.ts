@@ -377,9 +377,15 @@ describe("moteur : rendu (T20, jugement impeccable)", () => {
   it("Vrai ou faux : l'icône du type se retire aussi sur la bonne réponse montrée (constat 5)", () => {
     expect(decl(".rb-vf-bouton.rb-act-solution .rb-vf-icone")).toMatch(/display:\s*none/);
   });
-  it("retour et score juste sous les réponses : le plateau ne s'étire pas, la barre reste en bas (constat 6)", () => {
-    expect(decl(".rb-act-plateau")).toMatch(/flex:\s*0 0 auto/);
+  it("cadre en colonne : le plateau prend la place restante et défile seul, l'état et la barre restent dans le cadre (T22)", () => {
+    expect(decl(".rb-act-plateau")).toMatch(/flex:\s*1 1 auto/);
+    expect(decl(".rb-act-plateau")).toMatch(/min-height:\s*0/);
+    expect(decl(".rb-act-plateau")).toMatch(/overflow-y:\s*auto/);
+    expect(decl(".rb-act-plateau")).toMatch(/touch-action:\s*none/);
+    expect(decl(".rb-act")).toMatch(/overflow:\s*hidden/);
     expect(decl(".rb-act-barre")).toMatch(/margin-top:\s*auto/);
+    expect(decl(".rb-act-etat")).toMatch(/flex:\s*none/);
+    expect(decl(".rb-quiz-image")).toMatch(/max-height:\s*min\(240px, 28vh\)/);
   });
   it("plein écran : le bouton du jeu se cache, la sortie est celle du tableau, seule (constat 9)", () => {
     const b = jeu();
