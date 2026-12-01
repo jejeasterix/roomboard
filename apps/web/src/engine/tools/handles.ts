@@ -46,7 +46,7 @@ export function hitHandle(b: Bounds, x: number, y: number, reach: number, skip?:
 
 /** Poignée « Déplacer » (OG23, T11) : au-dessus du milieu du bord haut, hors des huit poignées de taille. */
 export const MOVE_HANDLE_GAP_PX = 28;
-export const MOVE_REACH_TOUCH_PX = 22;
+export const MOVE_REACH_TOUCH_PX = 24;
 export const MOVE_REACH_MOUSE_PX = 12;
 
 /** Centre monde de la poignée « Déplacer » : milieu du bord haut, 28 px écran au-dessus. */
@@ -54,7 +54,7 @@ export function moveHandlePoint(b: Bounds, zoom: number): [number, number] {
   return [(b.x0 + b.x1) / 2, b.y0 - MOVE_HANDLE_GAP_PX / zoom];
 }
 
-/** Appui (x, y monde) sur la poignée « Déplacer » : 22 px au doigt et au stylet, 12 px à la souris. */
+/** Appui (x, y monde) sur la poignée « Déplacer » : 24 px au doigt et au stylet (prise de 48 px), 12 px à la souris. */
 export function hitMoveHandle(b: Bounds, x: number, y: number, zoom: number, pointerType?: string): boolean {
   const [hx, hy] = moveHandlePoint(b, zoom);
   const reach = (pointerType === "mouse" ? MOVE_REACH_MOUSE_PX : MOVE_REACH_TOUCH_PX) / zoom;
@@ -73,7 +73,7 @@ export function rotateHandlePoint(b: Bounds, zoom: number): [number, number] {
   return [b.x1 + ROTATE_HANDLE_GAP_PX / zoom, b.y1 + ROTATE_HANDLE_GAP_PX / zoom];
 }
 
-/** Appui (x, y monde) sur la poignée de rotation : 22 px au doigt et au stylet (cible de 44 px), 12 px à la souris. */
+/** Appui (x, y monde) sur la poignée de rotation : 24 px au doigt et au stylet (prise de 48 px) (cible de 44 px), 12 px à la souris. */
 export function hitRotateHandle(b: Bounds, x: number, y: number, zoom: number, pointerType?: string): boolean {
   const [hx, hy] = rotateHandlePoint(b, zoom);
   const reach = (pointerType === "mouse" ? ROTATE_REACH_MOUSE_PX : ROTATE_REACH_TOUCH_PX) / zoom;

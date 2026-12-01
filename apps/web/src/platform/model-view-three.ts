@@ -47,6 +47,11 @@ import {
 import type { LoadedModel, ModelSource, ModelView, PixelSize } from "./model-view";
 
 export const FIELD_OF_VIEW = 35;
+/** OH49 : champ de vue des solides, plus étroit (moins de perspective : un cube de face reste carré) ; la caméra recule d'autant. */
+export const SOLID_FIELD_OF_VIEW = 20;
+/** OH49 : éclairage des solides (ambiance douce, lumière de face forte) pour distinguer les faces planes ; le relief garde le sien. */
+const SOLID_LIGHT = { hemisphere: 0.7, key: 2.1 } as const;
+const RELIEF_LIGHT = { hemisphere: 1.2, key: 1.5 } as const;
 export const MESH_GREY = "#b8bec6";
 /** Attente des textures d'un OBJ + MTL (chargées après `parse`). */
 const TEXTURE_WAIT_MS = 15_000;
@@ -389,8 +394,9 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
   });
   const scene = new Scene();
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 4 / 3, 0.01, 1000);
-  scene.add(new HemisphereLight(0xffffff, 0x444444, 1.2));
-  const key = new DirectionalLight(0xffffff, 1.5);
+  const ambient = new HemisphereLight(0xffffff, 0x444444, RELIEF_LIGHT.hemisphere);
+  scene.add(ambient);
+  const key = new DirectionalLight(0xffffff, RELIEF_LIGHT.key);
   key.position.set(1, 1, 2);
   camera.add(key); // X22 : lumière liée à la caméra
   scene.add(camera);
@@ -408,7 +414,12 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
     if (it.solid !== undefined) aimSolid(it.solid, v, px);
     renderer.setPixelRatio(1);
     renderer.setSize(px.w, px.h, false);
-    const pose = orbitPose(v, it.radius, px.w / px.h);
+    const fov = it.solid !== undefined ? SOLID_FIELD_OF_VIEW : FIELD_OF_VIEW;
+    const light = it.solid !== undefined ? SOLID_LIGHT : RELIEF_LIGHT;
+    ambient.intensity = light.hemisphere;
+    key.intensity = light.key;
+    const pose = orbitPose(v, it.radius, px.w / px.h, fov);
+    camera.fov = fov;
     camera.aspect = px.w / px.h;
     camera.near = pose.near;
     camera.far = pose.far;

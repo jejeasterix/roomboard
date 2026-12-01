@@ -482,7 +482,7 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     const lights = (): { hemi: number; key: number } => {
       const out = { hemi: 0, key: 0 };
       (scene as RenderedScene | null)?.traverse((o) => {
-        const l = o as { isHemisphereLight?: boolean; isDirectionalLight?: boolean; intensity: number };
+        const l = o as unknown as { isHemisphereLight?: boolean; isDirectionalLight?: boolean; intensity: number };
         if (l.isHemisphereLight === true) out.hemi = l.intensity;
         if (l.isDirectionalLight === true) out.key = l.intensity;
       });
