@@ -45,7 +45,7 @@ import { MATHS_KINDS, normalizeMaths } from "./maths/registry";
 import { traceStyleOf } from "./elastic";
 import { CURSOR_HOME_PX } from "./tools/node-cursor";
 import { inLinkBadge, linkBadgeBox } from "./render/link-badge";
-import type { ModelCamera } from "./render/model-frames";
+import { clampCamera, PITCH_LIMIT, type ModelCamera } from "./render/model-frames";
 import { NO_LIVE, type FillTool, type GestureTool, type LeaveReason, type LivePart, type MathsTool, type PointTool, type PolygonTool, type SelectionTool, type SolidsTool, type TableTool, type ToolContext, type TraceTool } from "./tools/tool";
 import { latticeOf, near, step as gridStep, type Dir, type Lattice, type Pt } from "./tools/grid-walk";
 import { magnetOn, magnetPoint } from "./tools/magnet";
@@ -545,6 +545,12 @@ export const WHEEL_ZOOM_SPEED = 0.002;
 export const ENGINE_FRAME_HISTORY = 3600;
 /** Mineur C15 (C1) : déplacement, en px d'écran, au-delà duquel un appui à côté de l'objet de l'orbite la ferme. */
 export const ORBIT_MISS_SLOP_PX = 8;
+/** OH49 (#7) : pas de rotation au clavier d'un solide, en degrés. */
+export const SOLID_TURN_DEG = 15;
+/** OH49 (#6, #7) : facteur de + et −, et bornes du grand côté d'un solide (unités de page). */
+export const SOLID_SCALE_STEP = 1.25;
+export const SOLID_SIDE_MIN = 160;
+export const SOLID_SIDE_MAX = 1600;
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
   a.size === b.size && [...a].every((x) => b.has(x));
@@ -821,6 +827,54 @@ export function createEngine(deps: EngineDeps): Engine {
     const changed = doc.version() !== version;
     if (changed) selectTool.showAngle?.();
     return changed;
+  }
+  /** OH49 (#5 à #7) : id du solide choisi seul (outil Sélection, un seul élément, `solids.of` non nul) ; null sinon. */
+  function soloSolid(): string | null {
+    if (tool !== "select" || deps.solids === undefined) return null;
+    const sel = selectTool.selection();
+    const id = sel.length === 1 ? sel[0] : undefined;
+    return id !== undefined && deps.solids.of(id) !== null ? id : null;
+  }
+  /** OH49 (#6, #7) : taille du solide `id` × `k` autour de son centre, grand côté borné à [160, 1 600] (au bord : rien,
+   *  aucune étape) ; une `Transform`, une étape. Vrai si la taille a changé. */
+  function scaleSolid(id: string, k: number): boolean {
+    const b = doc.bounds([id]);
+    if (b === null || !(k > 0)) return false;
+    const side = Math.max(b.x1 - b.x0, b.y1 - b.y0);
+    if (!(side > 0)) return false;
+    const to = Math.min(SOLID_SIDE_MAX, Math.max(SOLID_SIDE_MIN, side * k));
+    if (Math.abs(to - side) < 1e-6) return false;
+    const f = to / side;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const version = doc.version();
+    run({ type: "Transform", ids: [id], matrix: [f, 0, 0, f, cx * (1 - f), cy * (1 - f)] });
+    return doc.version() !== version;
+  }
+  /** OH49 (#7) : touches du solide choisi seul, avant les flèches de déplacement et les lettres d'outil : ← → `yaw` ∓ 15°,
+   *  ↑ ↓ `pitch` ∓ 15° (borné), + − taille, 0 de face ; Maj+flèches passent au déplacement. Une étape par appui. */
+  function solidKey(e: KeyLike): boolean {
+    const id = soloSolid();
+    if (id === null || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented === true || inEditable(e.target)) return false;
+    const el = doc.element(id);
+    if (el === null || el.kind !== "model3d") return false;
+    const d = polygonSidesKey(e);
+    if (d !== null) {
+      scaleSolid(id, d > 0 ? SOLID_SCALE_STEP : 1 / SOLID_SCALE_STEP);
+      return true;
+    }
+    if (e.shiftKey) return false;
+    const now: ModelCamera = { yaw: el.model3d.yaw, pitch: el.model3d.pitch };
+    const turn = SOLID_TURN_DEG * (Math.PI / 180);
+    let next: ModelCamera | null = null;
+    if (e.key === "ArrowRight") next = clampCamera({ yaw: now.yaw + turn, pitch: now.pitch });
+    else if (e.key === "ArrowLeft") next = clampCamera({ yaw: now.yaw - turn, pitch: now.pitch });
+    else if (e.key === "ArrowUp") next = { yaw: now.yaw, pitch: Math.max(-PITCH_LIMIT, now.pitch - turn) };
+    else if (e.key === "ArrowDown") next = { yaw: now.yaw, pitch: Math.min(PITCH_LIMIT, now.pitch + turn) };
+    else if (e.key === "0") next = { yaw: 0, pitch: 0 };
+    if (next === null) return false;
+    if (next.yaw !== now.yaw || next.pitch !== now.pitch) deps.solids?.view(id, next);
+    return true;
   }
   /** OG23 : déplace la sélection de (dx, dy) unités de scène, quel que soit le zoom ; une `Transform`, une étape. */
   function nudge(dx: number, dy: number): boolean {
@@ -2229,6 +2283,9 @@ export function createEngine(deps: EngineDeps): Engine {
           return true;
         }
       }
+      // OH49 (#7) : solide choisi seul, hors rognage, pipette, texte et « Modifier les points » : flèches, + −, 0 avant le
+      // déplacement (`nudgeKey`), le zoom et les lettres d'outil (`"0": "eraser"`).
+      if (lineEditor === null && textTool.editing() === null && (imageEdit === null || imageEdit.mode() === "idle") && solidKey(e)) return true;
       const order = orderKey(e);
       if (order !== null) {
         // Lot 2 : Ctrl+↑ ↓ un rang, Ctrl+Maj+↑ ↓ extrémités ; pris seulement avec une sélection (sinon la touche passe).
