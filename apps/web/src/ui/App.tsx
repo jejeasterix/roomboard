@@ -63,7 +63,7 @@ import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
 import { Model3dBar, type Model3dControls } from "./Model3dBar";
-import { UNFOLD_STEP } from "../engine/maths/solids";
+import { createUnfoldTarget } from "./unfold-target";
 import { SolidBar, type SolidControls } from "./SolidBar";
 import { NO_WEBGL_MESSAGE } from "../platform/model3d-import";
 import { MODEL3D_FAILED_MESSAGE } from "../platform/model-sessions";
@@ -371,14 +371,15 @@ export function App(props: AppProps): JSX.Element {
     state();
     return ws.active().board.selectedSolid();
   };
+  const unfoldTarget = createUnfoldTarget();
   const solidControls: SolidControls = {
     toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
     toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
     front: () => ws.active().board.solidFront(),
-    unfold: (to) => { void ws.active().board.animateSolidUnfold(to); },
+    unfold: (to) => { void unfoldTarget.track(to, ws.active().board.animateSolidUnfold(to)); },
     previewUnfold: (t) => { void ws.active().board.previewSolidUnfold(t); },
-    commitUnfold: (t) => { void ws.active().board.setSolidUnfold(t); },
-    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidUnfold(Math.min(1, Math.max(0, Math.round(((s.spec.unfold ?? 0) + d * UNFOLD_STEP) * 1e4) / 1e4))); },
+    commitUnfold: (t) => { void unfoldTarget.track(t, ws.active().board.setSolidUnfold(t)); },
+    stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); if (s) void unfoldTarget.step(s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
     netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
   };
   /** M14 : « Languettes » est un réglage de séance (jamais écrit dans le solide), gardé hors du panneau qui se remonte. */

@@ -23,8 +23,9 @@ describe("OH49 M14 : dernière valeur demandée du dépliage", () => {
     const asked: number[] = [];
     const write = async (v: number): Promise<void> => { asked.push(v); };
     void t.track(1, new Promise<void>(() => undefined)); // dépliage animé en cours, jamais fini
-    await t.step(0, 1, write);
-    await t.step(0, -1, write);
+    const a = t.step(0, 1, write); // 1 + 0,25 borné à 1
+    const b = t.step(0, -1, write); // part de la demande en cours (1), pas du réglage écrit (0)
+    await Promise.all([a, b]);
     expect(asked).toEqual([1, 0.75]);
     void noop;
   });

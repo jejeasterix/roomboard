@@ -56,6 +56,12 @@ export function SolidBar(props: {
   });
   /** D et ← → écrivent le solide, le panneau est refait : le focus est rendu à la même commande (comme après Entrée). */
   const onKeyDown = (e: KeyboardEvent): void => {
+    if (able() && e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ["d", "D", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+      // Touche tenue : arrêtée sans être traitée (un appui = un pas), le solide ne tourne pas, le Losange n'est pas choisi.
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (able() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ["d", "D", "ArrowLeft", "ArrowRight"].includes(e.key)) {
       const id = (e.target as Element | null)?.closest("[data-solid]")?.getAttribute("data-solid") ?? null;
       if (id !== null) { pendingFocus = id; clearTimeout(pendingTimer); pendingTimer = setTimeout(() => { pendingFocus = null; }, 10_000); }
@@ -89,7 +95,7 @@ export function SolidBar(props: {
               type="range"
               min="0"
               max="100"
-              step="1"
+              step="5"
               data-solid="unfold-range"
               aria-label="Dépliage"
               value={Math.round((props.spec.unfold ?? 0) * 100)}

@@ -156,6 +156,7 @@ const decodeBitmap: BitmapDecoder = async (blob) => (await decodeImage(blob, kin
 /** OH49 M14 : unités de page par centimètre, une page paysage de 1 920 unités valant 29,7 cm (A4) ; seule source d'échelle du patron. */
 export const UNITS_PER_CM = PAGE_WIDTH / 29.7;
 const UNFOLD_MS = 700;
+const SOLID_NET_FAIL = "Le patron n'a pas pu être posé.";
 const SOLID_NET_NOTICE = "Patron posé sur une page neuve : exportez en PDF et imprimez en taille réelle (100 %).";
 
 export interface BoardSession {
@@ -1020,7 +1021,7 @@ async function buildBoardSession(
     const frag = doc.extract(engine.state().page, []);
     try {
       const fp = frag.pageIds()[0];
-      if (fp === undefined) return false;
+      if (fp === undefined) { engine.report(SOLID_NET_FAIL); return false; }
       const add = (cmd: Command): Change => frag.apply(cmd);
       add({ type: "SetPageMode", page: fp, mode: "landscape" });
       const u = UNITS_PER_CM;
@@ -1051,11 +1052,12 @@ async function buildBoardSession(
       add({ type: "Group", ids });
       const change = engine.insertPages(frag);
       const page = change?.pages[0];
-      if (change === null || page === undefined) return false;
+      if (change === null || page === undefined) { engine.report(SOLID_NET_FAIL); return false; }
       engine.showPage(page);
       showToast({ text: SOLID_NET_NOTICE });
       return true;
     } catch {
+      engine.report(SOLID_NET_FAIL);
       return false;
     } finally {
       frag.free();
