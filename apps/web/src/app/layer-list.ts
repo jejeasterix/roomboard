@@ -5,7 +5,7 @@
  * document : aucun état, aucune écriture. `dropTarget` et `stepTarget` rendent le rang `to` de `Restack`.
  */
 import type { CoreDocument, ElementView } from "../core/api";
-import { isFrameView, slideFramesOfViews } from "../engine/frames";
+import { isFrameView, SLIDE_PREFIX, slideFramesOfViews } from "../engine/frames";
 import { outerGroup } from "../engine/groups";
 import { TOOL_ICONS } from "../ui/icons";
 
@@ -40,7 +40,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
 
 /** Nom d'un objet libre : sa sorte, et pour un texte le début de son contenu. */
 function labelOf(el: ElementView, slides: ReadonlyMap<string, string>): string {
-  if (isFrameView(el)) return slides.get(el.id) ?? "Diapo";
+  if (isFrameView(el)) return slides.get(el.id) ?? SLIDE_PREFIX;
   if (el.kind === "shape") return SHAPE_LABELS[el.shape.shape] ?? "Forme";
   if (el.kind === "text") {
     const first = el.text.content.trim().split("\n")[0] ?? "";
