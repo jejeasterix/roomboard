@@ -464,10 +464,10 @@ async function s10(browser, base, taille, mode) {
     const bloc = apres.find((r) => r.type === "code" && r.activity !== true);
     ok("S10", bloc !== undefined, "une copie en bloc de code ordinaire (ni activité) apparaît");
     ok("S10", original !== undefined && JSON.stringify({ ...original, active: 0 }) === JSON.stringify({ ...avant[0], active: 0 }), `l'original reste intact (mêmes réglages, même état)`);
-    await capture(page, `voir-le-code-editeur-${taille}-${mode}`); // la copie paraît pendant que l'éditeur reste ouvert
-    await actionner(page, mode, page.locator(act("cancel")));
+    // « Voir et modifier le code » ferme l'éditeur et choisit la copie (pas l'original : plus de bouton « Modifier l'activité »)
     await page.waitForSelector(ED, { state: "detached", timeout: 10000 });
-    await page.keyboard.press("Escape");
+    await frames(page);
+    ok("S10", (await page.locator('[data-object-bar] [data-selection-action="edit-activity"]').count()) === 0, "la copie est choisie, pas l'original (éditeur fermé)");
     await capture(page, `voir-le-code-${taille}-${mode}`);
     ok("S10", erreurs.length === 0, `aucune erreur de page (${erreurs.length}${erreurs.length ? ` : ${erreurs[0].slice(0, 160)}` : ""})`);
   } finally {
