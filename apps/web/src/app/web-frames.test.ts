@@ -786,3 +786,69 @@ describe("corps du cadre : carte, avertissement, bande (OI69, correctifs du rend
     expect(button(r, "c1", "Arrêter").textContent).toBe("Arrêter");
   });
 });
+
+describe("bande, corps et clavier (OI69, relecture adversariale)", () => {
+  /** Ordonnée posée par `translate(x, y)` (premier translate du style), en px. */
+  const ty = (el: HTMLElement): number => {
+    const m = /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform);
+    return m === null ? Number.NaN : parseFloat(m[2]!);
+  };
+  const bottom = (b: HTMLElement): number => ty(b) + parseFloat(b.style.height);
+  const bloc = (): WebContent => ({ v: 1, type: "code", html: "", css: "", js: "", settings: [] });
+  const small = (r: Rig): void => {
+    r.items[0]!.h = 100;
+    r.state.camera = { zoom: 1, tx: 30, ty: 10 };
+    r.frames.sync();
+  };
+  it("haut de boîte à moins de 48 px et boîte plus basse que le corps : la bande passe sous le corps, jamais sur « Oui » (bloc : le corps apparaît à ce rendu même)", () => {
+    const r = rig([{ id: "c1", content: bloc(), trusted: false }]);
+    small(r);
+    expect(body(r, "c1")!.hidden).toBe(true);
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    const b = body(r, "c1")!;
+    expect(b.hidden).toBe(false);
+    expect(ty(b)).toBe(10);
+    expect(parseFloat(b.style.height)).toBe(220);
+    expect(ty(band(r, "c1"))).toBeGreaterThanOrEqual(bottom(b));
+  });
+  it("page reçue, haut de boîte à moins de 48 px : la bande passe sous la carte, puis sous l'avertissement", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }]);
+    small(r);
+    expect(ty(band(r, "p1"))).toBeGreaterThanOrEqual(bottom(body(r, "p1")!));
+    button(r, "p1", TRUST_STEPS.page.ask).click();
+    expect(body(r, "p1")!.dataset["kind"]).toBe("warn");
+    expect(ty(band(r, "p1"))).toBeGreaterThanOrEqual(bottom(body(r, "p1")!));
+  });
+  it("corps refermé (« Annuler ») : la bande revient au bas de la boîte, au rendu même", () => {
+    const r = rig([{ id: "c1", content: bloc(), trusted: false }]);
+    small(r);
+    button(r, "c1", TRUST_STEPS.bloc.ask).click();
+    button(r, "c1", TRUST_STEPS.bloc.no).click();
+    expect(body(r, "c1")!.hidden).toBe(true);
+    expect(ty(band(r, "c1"))).toBe(10 + 100);
+  });
+  it("avertissement d'une page : l'adresse courte reste lisible sous l'avertissement (le titre, lui, vient de l'auteur du fichier)", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours", { title: "Ma banque" }), trusted: false }]);
+    button(r, "p1", TRUST_STEPS.page.ask).click();
+    const b = body(r, "p1")!;
+    const warn = b.querySelector(".rb-web-body-warn")!;
+    const addr = b.querySelector(".rb-web-body-address");
+    expect(addr?.textContent).toBe("exemple.test/cours");
+    expect(warn.compareDocumentPosition(addr!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(addr!.compareDocumentPosition(b.querySelector(".rb-web-body-buttons")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it("clavier : à l'apparition de l'avertissement, le focus va à « Annuler » (le bouton touché a disparu) ; le texte est une alerte ; un rendu de plus ne déplace pas le focus", () => {
+    const r = rig([{ id: "p1", content: page("https://exemple.test/cours"), trusted: false }, { id: "c1", content: bloc(), trusted: false }]);
+    for (const [id, steps] of [["p1", TRUST_STEPS.page], ["c1", TRUST_STEPS.bloc]] as const) {
+      const ask = button(r, id, steps.ask);
+      ask.focus();
+      ask.click();
+      expect(document.activeElement).toBe(button(r, id, steps.no));
+      expect(body(r, id)!.querySelector(".rb-web-body-warn")!.getAttribute("role")).toBe("alert");
+      const yes = button(r, id, steps.yes);
+      yes.focus();
+      r.frames.sync();
+      expect(document.activeElement).toBe(yes);
+    }
+  });
+});
