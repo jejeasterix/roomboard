@@ -375,7 +375,7 @@ async function start(): Promise<void> {
       : { files: typeof window.indexedDB === "undefined" ? createMemoryLibraryFiles("backgrounds") : createIdbLibraryFiles(window.indexedDB, "backgrounds"), notice: null };
   if (fonds.notice !== null) void prepared.shell.notify(fonds.notice);
   // Vignettes (C4, D12) et rendus de page des fonds : même peintre que la superposition PNG.
-  const thumbDeps: ThumbDeps = { canvas: browserExportCanvas, decode: decodeBitmap, painter: (ctx, doc, images) => new Canvas2DRenderer(ctx, null, doc, exportPainterOptions(images)) };
+  const thumbDeps: ThumbDeps = { canvas: browserExportCanvas, decode: decodeBitmap, bake: bakeImage, painter: (ctx, doc, images) => new Canvas2DRenderer(ctx, null, doc, exportPainterOptions(images)) };
   const myBackgrounds = createMyBackgrounds(fonds.files, {
     now: () => new Date().toISOString(),
     probe: probeImage,

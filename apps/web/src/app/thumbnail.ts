@@ -11,7 +11,7 @@ import type { BitmapDecoder, ImageSource } from "../engine/render/image-cache";
 import type { TileBitmap } from "../engine/render/pdf-port";
 import type { PageView } from "../engine/render/renderer";
 import { pageExportRect } from "./pdf-export";
-import { loadImageSource, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
+import { loadImageSource, planBakes, runBakes, type BakeImage, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
 
 export const THUMB_MAX = 128;
 export const GRID_THUMB_WORLD = 320;
@@ -20,6 +20,8 @@ export interface ThumbDeps {
   canvas(w: number, h: number): ExportCanvas;
   painter(ctx: CanvasRenderingContext2D, doc: CoreDocument, images: ImageSource): ContentPainter;
   readonly decode: BitmapDecoder;
+  /** OJ9 : cuisson des réglages de pixels, utilisée par `renderPageImage` seulement (les miniatures restent brutes). */
+  readonly bake?: BakeImage;
 }
 
 export function thumbSize(box: Bounds): { readonly w: number; readonly h: number; readonly scale: number } | null {
@@ -66,7 +68,9 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
   if (page === null) return null;
   const w = Math.max(1, Math.round(page.width * scale));
   const h = Math.max(1, Math.round(page.height * scale));
-  const images = await loadImageSource(doc, assets, deps.decode);
+  const ids = doc.elementIds(pageId);
+  const bakes = deps.bake === undefined ? [] : planBakes(doc, ids);
+  const images = await loadImageSource(doc, assets, deps.decode, await runBakes(bakes, assets, deps.bake));
   const canvas = deps.canvas(w, h);
   try {
     const ctx = canvas.ctx;
@@ -79,7 +83,7 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
       const bmp = images.bitmap(b.asset);
       if (bmp !== null) ctx.drawImage(bmp, b.rect.x0 * scale, b.rect.y0 * scale, (b.rect.x1 - b.rect.x0) * scale, (b.rect.y1 - b.rect.y0) * scale);
     }
-    const view = { id: pageId, elementIds: doc.elementIds(pageId) } satisfies PageView;
+    const view = { id: pageId, elementIds: ids } satisfies PageView;
     deps.painter(ctx, doc, images).paintContent(ctx, view, { x0: 0, y0: 0, x1: page.width, y1: page.height }, scale);
     return new Blob([(await canvas.png()) as BlobPart], { type: "image/png" });
   } finally {

@@ -248,7 +248,7 @@ describe("OJ9 : renderPageImage cuit les réglages de pixels, les miniatures non
     await renderPageImage(d, assets, page, 1, plain);
     expect((seen[0] as { tag: string }).tag).toBe("brut");
     await renderThumbnail(d, assets, "grid", deps).catch(() => null);
-    await renderPageThumb(d, assets, page, deps).catch(() => null);
+    await renderPageThumb(d, assets, page, 128, deps).catch(() => null);
     expect(bake).not.toHaveBeenCalled();
   });
 });
