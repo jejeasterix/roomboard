@@ -54,8 +54,8 @@ describe("forme d'image : géométrie pure (OJ9)", () => {
   });
 });
 
-function paint(image: object, params: { preview?: object } = {}): FakeCtx & { alphas: number[] } {
-  const el: ElementView = { id: "i", kind: "image", transform: [1, 0, 0, 1, 5, 6], image: { asset: IMG, w: 200, h: 100, ...image } } as ElementView;
+function paint(image: object, params: { preview?: object; look?: object } = {}): FakeCtx & { alphas: number[] } {
+  const el: ElementView = { id: "i", kind: "image", transform: [1, 0, 0, 1, 5, 6], image: { asset: IMG, w: 200, h: 100, ...image }, ...(params.look ? { look: params.look } : {}) } as ElementView;
   class Spy extends FakeCtx {
     readonly alphas: number[] = [];
     override fill(): void {
@@ -101,6 +101,11 @@ describe("forme d'image : dessin (OJ9)", () => {
     for (const a of s.alphas) expect(a).toBeCloseTo((0.6 * 0.5) / 8);
     // l'alpha des couches est confiné par save/restore : un `restore` sépare le dernier remplissage de l'image
     expect(s.log.slice(s.log.lastIndexOf("fill #000000"), draw)).toContain("restore");
+  });
+  it("ombre d'une image à demi cachée : l'opacité de l'élément s'applique aussi aux couches", () => {
+    const s = paint({ effects: { shadow: [60, 50] } }, { look: { opacity: 50 } });
+    expect(s.alphas).toHaveLength(8);
+    for (const a of s.alphas) expect(a).toBeCloseTo((0.5 * 0.6 * 0.5) / 8);
   });
   it("contour : un trait après l'image, couleur et épaisseur du contour", () => {
     const log = paint({ effects: { outline: [8, "#1971c2"] } }).log;

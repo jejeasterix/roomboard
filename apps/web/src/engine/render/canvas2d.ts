@@ -1052,10 +1052,12 @@ export class Canvas2DRenderer implements Renderer {
     // OJ9 : coins, ombre et contour ; sans `effects` (ou avec des effets de pixels seuls) aucune opération de plus.
     const shape = bmp !== null && i.effects !== undefined ? imageShape(i.effects, bw, bh) : null;
     if (shape !== null && shape.shadow.length > 0) {
+      // L'opacité de l'élément (« Cacher », OG73) s'applique aussi à l'ombre.
+      const base = ctx.globalAlpha;
       ctx.save();
       ctx.fillStyle = "#000000";
       for (const layer of shape.shadow) {
-        ctx.globalAlpha = layer.alpha;
+        ctx.globalAlpha = base * layer.alpha;
         ctx.beginPath();
         tracePath(ctx, layer.path);
         ctx.fill();
