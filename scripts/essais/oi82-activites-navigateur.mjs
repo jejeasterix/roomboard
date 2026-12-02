@@ -793,7 +793,6 @@ async function main() {
       return 2;
     }
   }
-  mkdirSync(SHOTS, { recursive: true });
   const tmp = mkdtempSync(join(tmpdir(), "oi82-activites-"));
   const server = await serve({
     dist,

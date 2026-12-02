@@ -7,7 +7,7 @@
 // Usage : node scripts/essais/oi82-types-navigateur.mjs [--captures]
 // Code de sortie : 0 réussi (`OI82 types : OK`), 1 contrôle faux, 2 outil absent. Captures : dossier temporaire, ou
 // docs/design/captures/activites/types-*.png avec --captures (OJ11).
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DIST, Echec, blocCsp, coqueCsp, dossierCaptures, foldOptions, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { tapAt } from "./gestes.mjs";
@@ -76,7 +76,6 @@ async function toutDedans(f, tag, texte) {
   ok(tag, mesure.n > 0 && mesure.dehors.length === 0 && !mesure.defile, `${texte} : ${mesure.n} cibles dans le cadre de ${Math.round(mesure.w)} × ${Math.round(mesure.h)} px, sans défilement${mesure.dehors.length ? ` (dehors : ${mesure.dehors.join(", ")})` : ""}`);
 }
 async function capture(page, nom) {
-  mkdirSync(CAP, { recursive: true });
   await frames(page);
   await page.screenshot({ path: join(CAP, `types-${nom}.png`) });
 }
