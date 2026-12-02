@@ -4,17 +4,45 @@
  * ensemble par « Valider » (une étape). OG34 : au design des îlots (jetons `--rf-*`, icônes Lucide, cibles de 44 px). Une écriture géométrique de la séance garde le brouillon ; toute autre écriture
  * (Valider, Rétablir, annuler, rétablir, ailleurs) le reprend du document. Démonté : la séance est fermée.
  */
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js";
-import type { ImageData, ImageParams } from "../core/api";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack, type Accessor, type JSX } from "solid-js";
+import type { ImageData, ImageEffects, ImageFilter, ImageParams } from "../core/api";
+import { applyColorEffects } from "../core/image-effects";
 import { clean, flipShown, paramsOf, turnShown } from "../core/image-params";
 import type { ImageEdit } from "../engine/tools/image-edit";
 import { Icon, IconButton, LabelButton } from "./IconButton";
 import { panelKeyDown } from "./panel-keys";
+import { OPEN_COLOR } from "./open-color";
 import { syncValue } from "./ProfileEditor";
 
 /** Défauts du panneau (I12, I13, HC5-7). */
 export const DEFAULT_TOLERANCE = 10;
 export const DEFAULT_SOFT = 0;
+
+/** Défauts à l'activation de l'ombre [force, décalage] et du contour [épaisseur, couleur : noir de la palette]. */
+export const DEFAULT_SHADOW = [50, 30] as const;
+export const DEFAULT_OUTLINE = [3, "#1e1e1e"] as const;
+/** Couleurs de contour proposées : une nuance par teinte de la palette, plus noir et blanc. */
+const OUTLINE_PICKS: readonly string[] = ["#1e1e1e", "#ffffff", ...OPEN_COLOR.slice(2).map((row) => row[3]!)];
+/** Vignettes de filtre : id, libellé et pastille de repli (bitmap pas prêt). */
+const FILTERS: readonly { readonly id: ImageFilter | "none"; readonly label: string; readonly color: string }[] = [
+  { id: "none", label: "Aucun", color: "#ced4da" },
+  { id: "bw", label: "Noir et blanc", color: "#868e96" },
+  { id: "sepia", label: "Sépia", color: "#a67c52" },
+  { id: "warm", label: "Chaud", color: "#ffa94d" },
+  { id: "cool", label: "Froid", color: "#4dabf7" },
+  { id: "vivid", label: "Vif", color: "#be4bdb" },
+  { id: "soft", label: "Doux", color: "#eaddd7" },
+  { id: "faded", label: "Délavé", color: "#adb5bd" },
+];
+const THUMB_CSS_PX = 56;
+
+/** Copie des pixels RGBA d'une vignette avec le filtre `filter` (pleine force) ; l'original est intact. */
+export function filterThumb(src: Uint8ClampedArray, filter: ImageFilter | "none"): Uint8ClampedArray<ArrayBuffer> {
+  const px = new Uint8Array(src.length);
+  px.set(src);
+  if (filter !== "none") applyColorEffects(px, { filter });
+  return new Uint8ClampedArray(px.buffer);
+}
 
 export type SeedMode = "seed" | "contiguous" | "global";
 
@@ -30,6 +58,8 @@ export interface PixelDraft {
   readonly mode: SeedMode;
   /** Pixel source de départ (mode « Depuis le point touché ») ; null : départ par les bords ou global. */
   readonly seed: { readonly x: number; readonly y: number } | null;
+  /** Filtre, saturation, flou, coins, ombre, contour (neutres tolérés : `clean` les retire). */
+  readonly effects: ImageEffects;
 }
 
 export function draftOf(i: ImageData | null): PixelDraft {
@@ -39,6 +69,7 @@ export function draftOf(i: ImageData | null): PixelDraft {
   return {
     brightness: i?.brightness ?? 0,
     contrast: i?.contrast ?? 0,
+    effects: i?.effects ?? {},
     color: t?.color ?? null,
     tolerance: t?.tolerance ?? DEFAULT_TOLERANCE,
     soft: t?.soft ?? DEFAULT_SOFT,
@@ -52,6 +83,7 @@ export function pixelParams(d: PixelDraft): ImageParams {
   return clean({
     brightness: d.brightness,
     contrast: d.contrast,
+    effects: d.effects,
     ...(d.color === null ? {} : { transparent: { color: d.color, tolerance: d.tolerance, soft: d.soft, contiguous: d.contiguous, ...(d.seed === null ? {} : { x: d.seed.x, y: d.seed.y }) } }),
   });
 }
@@ -129,6 +161,60 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
     disarm();
     props.edit.commit(pixelParams(draft()));
   };
+  /** Modifie les effets du brouillon ; une clé à `undefined` est retirée. */
+  const setFx = (patch: { -readonly [K in keyof ImageEffects]?: ImageEffects[K] | undefined }): void => {
+    const next: Record<string, unknown> = { ...draft().effects, ...patch };
+    for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+    setPixels({ ...draft(), effects: next as ImageEffects });
+  };
+  const fx = (): ImageEffects => draft().effects;
+  /** Curseur d'un effet : valeur lue du brouillon, écrite par `write`. */
+  const fxRange = (key: string, label: string, icon: string | null, min: number, max: number, step: number, value: () => number, write: (v: number) => void): JSX.Element => (
+    <label class="rb-imgedit-range">
+      <Show when={icon}>{(name) => <Icon name={name()} />}</Show>
+      <span class="rb-imgedit-label">{label}</span>
+      <input type="range" min={min} max={max} step={step} data-image-input={key} value={value()} onInput={(e) => write(num(e))} />
+      <output>{value()}</output>
+    </label>
+  );
+  // Vignettes de filtre : image réduite (une fois prête), repli en pastille ; relancée tant que le bitmap n'est pas prêt.
+  const dpr = Math.max(1, Math.round(globalThis.devicePixelRatio || 1));
+  const thumbPx = THUMB_CSS_PX * dpr;
+  const [tries, setTries] = createSignal(0);
+  const base = createMemo(() => {
+    tries();
+    return props.edit.thumbnail?.(thumbPx) ?? null;
+  });
+  createEffect(() => {
+    if (base() !== null || tries() >= 40) return;
+    const t = setTimeout(() => setTries(tries() + 1), 250);
+    onCleanup(() => clearTimeout(t));
+  });
+  const thumb = (f: (typeof FILTERS)[number]): JSX.Element => (
+    <Show when={base()} fallback={<span class="rb-imgedit-thumb" data-thumb="color" style={{ background: f.color }} />}>
+      {(b) => (
+        <canvas
+          class="rb-imgedit-thumb"
+          data-thumb="image"
+          width={b().width}
+          height={b().height}
+          ref={(c) => {
+            const ctx = c.getContext("2d");
+            if (ctx === null) return;
+            ctx.putImageData(new globalThis.ImageData(filterThumb(b().data, f.id), b().width, b().height), 0, 0);
+          }}
+        />
+      )}
+    </Show>
+  );
+  const filterKeys = (e: KeyboardEvent): void => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (d === 0) return;
+    const all = [...(e.currentTarget as HTMLElement).parentElement!.querySelectorAll<HTMLElement>("[data-image-filter]")];
+    const at = all.indexOf(e.currentTarget as HTMLElement);
+    e.preventDefault();
+    all[(at + d + all.length) % all.length]?.focus();
+  };
   /** Curseur d'un réglage : icône (Réglages seulement), libellé, valeur lue ; curseur de la Transparence du panneau d'options. */
   const range = (key: "brightness" | "contrast" | "tolerance" | "soft", label: string, icon: string | null, min: number): JSX.Element => (
     <label class="rb-imgedit-range">
@@ -172,10 +258,78 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
           </div>
         </Show>
       </section>
+      <section class="rb-imgedit-sec" aria-label="Filtres">
+        <h3 class="rb-imgedit-h">Filtres</h3>
+        <div class="rb-imgedit-filters">
+          <For each={FILTERS}>
+            {(f) => (
+              <button
+                type="button"
+                class="rb-imgedit-filter"
+                data-image-filter={f.id}
+                aria-label={f.label}
+                aria-pressed={(fx().filter ?? "none") === f.id}
+                onClick={() => setFx({ filter: f.id === "none" ? undefined : f.id, amount: undefined })}
+                onKeyDown={filterKeys}
+              >
+                {thumb(f)}
+                <span class="rb-imgedit-filter-name">{f.label}</span>
+              </button>
+            )}
+          </For>
+        </div>
+        <Show when={fx().filter !== undefined}>{fxRange("amount", "Intensité", null, 5, 100, 5, () => fx().amount ?? 100, (v) => setFx({ amount: v }))}</Show>
+      </section>
       <section class="rb-imgedit-sec" aria-label="Réglages">
         <h3 class="rb-imgedit-h">Réglages</h3>
         {range("brightness", "Luminosité", "sun", -100)}
         {range("contrast", "Contraste", "contrast", -100)}
+        {fxRange("saturation", "Saturation", "droplet", -100, 100, 1, () => fx().saturation ?? 0, (v) => setFx({ saturation: v }))}
+        {fxRange("blur", "Flou", null, 0, 100, 1, () => fx().blur ?? 0, (v) => setFx({ blur: v }))}
+      </section>
+      <section class="rb-imgedit-sec" aria-label="Forme">
+        <h3 class="rb-imgedit-h">Forme</h3>
+        {fxRange("corners", "Coins arrondis", "square", 0, 100, 1, () => fx().corners ?? 0, (v) => setFx({ corners: v }))}
+        <LabelButton
+          icon="layers"
+          label="Ombre"
+          look="toggle"
+          pressed={fx().shadow !== undefined}
+          attrs={{ "data-image-action": "shadow" }}
+          onPress={() => setFx({ shadow: fx().shadow === undefined ? DEFAULT_SHADOW : undefined })}
+        />
+        <Show when={fx().shadow}>
+          {(sh) => (
+            <>
+              {fxRange("shadow-strength", "Intensité de l'ombre", null, 1, 100, 1, () => sh()[0], (v) => setFx({ shadow: [v, sh()[1]] }))}
+              {fxRange("shadow-offset", "Décalage", null, 0, 100, 1, () => sh()[1], (v) => setFx({ shadow: [sh()[0], v] }))}
+            </>
+          )}
+        </Show>
+        <LabelButton
+          icon="square"
+          label="Contour"
+          look="toggle"
+          pressed={fx().outline !== undefined}
+          attrs={{ "data-image-action": "outline" }}
+          onPress={() => setFx({ outline: fx().outline === undefined ? DEFAULT_OUTLINE : undefined })}
+        />
+        <Show when={fx().outline}>
+          {(ol) => (
+            <>
+              {fxRange("outline-width", "Épaisseur", null, 1, 20, 1, () => ol()[0], (v) => setFx({ outline: [v, ol()[1]] }))}
+              <div class="rb-pick-row rb-imgedit-colors">
+                <For each={OUTLINE_PICKS}>
+                  {(c) => (
+                    <button type="button" class="rb-pick" data-image-outline-color={c} aria-label={`Couleur ${c}`} aria-pressed={ol()[1] === c} onClick={() => setFx({ outline: [ol()[0], c] })}>
+                      <span class="rb-pick-dot" style={{ background: c }} />
+                    </button>
+                  )}
+                </For>
+              </div>
+            </>
+          )}
+        </Show>
       </section>
       <section class="rb-imgedit-sec" aria-label="Couleur transparente">
         <h3 class="rb-imgedit-h">Couleur transparente</h3>

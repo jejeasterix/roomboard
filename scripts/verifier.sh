@@ -193,6 +193,7 @@ if [ "$E2E" = 1 ]; then
   echo "OI77 reconnaître le texte : OK"
   node scripts/essais/c6a-pot-navigateur.mjs
   node scripts/essais/c5-image-navigateur.mjs
+  node scripts/essais/oj9-image-navigateur.mjs
   node scripts/essais/c14-media-navigateur.mjs
   echo "C14 média : OK"
   node scripts/essais/c6b-pot-image-navigateur.mjs

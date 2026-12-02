@@ -31,6 +31,8 @@ export interface ImageEdit {
   commit(p: ImageParams): boolean;
   /** « Rétablir l'original » : tous les réglages retirés. */
   restore(): boolean;
+  /** Image réduite (carré de `size` px, recadrée au centre) pour les vignettes de filtre ; null tant que le bitmap n'est pas prêt. */
+  thumbnail?(size: number): globalThis.ImageData | null;
   mode(): "idle" | "crop" | "pick";
   /** Vrai si l'écriture de la version `v` vient d'une retouche géométrique de cette séance (I27, I31). */
   keepsDraft(v: number): boolean;
@@ -44,6 +46,8 @@ export interface ImageEditDeps {
   readonly id: string;
   setPreview(p: ImagePreview | null): void;
   colorAt(asset: string, x: number, y: number): string | null;
+  /** Image réduite de l'asset (vignettes de filtre) ; absent ou null : pas de vignette image. */
+  thumbnail?(asset: string, size: number): globalThis.ImageData | null;
   /** Séance fermée : le moteur l'oublie. */
   closed(): void;
 }
@@ -237,6 +241,10 @@ export function createImageEdit(deps: ImageEditDeps): ImageEditSession {
       if (ok) pixelDraft = null;
       refresh();
       return ok;
+    },
+    thumbnail(size) {
+      const el = current();
+      return el === null ? null : (deps.thumbnail?.(el.image.asset, size) ?? null);
     },
     mode: () => (crop !== null ? "crop" : picking !== null ? "pick" : "idle"),
     keepsDraft: (v) => writing || own.has(v),
