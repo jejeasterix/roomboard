@@ -38,7 +38,7 @@ export function storedZip(files: readonly { name: string; data: Uint8Array }[]):
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
-    cv.setUint16(12, 0x21, true);
+    cv.setUint16(14, 0x21, true); // 1980-01-01 (heure 0 en 12)
     cv.setUint32(16, crc, true);
     cv.setUint32(20, f.data.length, true);
     cv.setUint32(24, f.data.length, true);
@@ -113,16 +113,21 @@ export function solidUsda(s: SolidSpec): string {
     "    # Pas d'arêtes : la visionneuse refuse les courbes.",
   ];
   groups.forEach((g, i) => {
+    // La visionneuse ne dessine que l'avant des triangles (doubleSided ignoré) : chaque triangle est aussi écrit retourné, sur une
+    // copie de ses sommets (normales propres à chaque côté). Une face ouverte (patron, moitié de boule, pièce éclatée) se voit
+    // ainsi des deux côtés, et un rond dont les triangles regardent vers l'intérieur reste plein.
+    const np = g.remap.size;
+    const back: number[] = [];
+    for (let t = 0; t < g.idx.length; t += 3) back.push(g.idx[t]! + np, g.idx[t + 2]! + np, g.idx[t + 1]! + np);
     L.push(
       `    def Mesh "P${i}" (`,
       '        prepend apiSchemas = ["MaterialBindingAPI"]',
       "    )",
       "    {",
-      `        int[] faceVertexCounts = [${Array<string>(g.idx.length / 3).fill("3").join(", ")}]`,
-      `        int[] faceVertexIndices = [${g.idx.join(", ")}]`,
-      `        point3f[] points = [${g.pts.join(", ")}]`,
+      `        int[] faceVertexCounts = [${Array<string>((2 * g.idx.length) / 3).fill("3").join(", ")}]`,
+      `        int[] faceVertexIndices = [${g.idx.join(", ")}, ${back.join(", ")}]`,
+      `        point3f[] points = [${g.pts.join(", ")}, ${g.pts.join(", ")}]`,
       '        uniform token subdivisionScheme = "none"',
-      "        uniform bool doubleSided = 1",
       `        rel material:binding = </Solide/Materiaux/M${i}>`,
       "    }",
     );
