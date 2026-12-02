@@ -50,6 +50,9 @@ function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }, refuse: boolean | "cell"
   return { doc, page, runs, builders, tool, setStyle: (st: StrokeStyle & Partial<Pick<ItemStyle, "variability">>) => { style = st; } };
 }
 
+/** x le plus grand d'un contour (paires x, y). */
+const maxX = (outline: readonly number[]): number => Math.max(...outline.filter((_, i) => i % 2 === 0));
+
 function commitOf(runs: Command[]): Extract<Command, { type: "CommitStroke" }> {
   const c = runs[0];
   if (c?.type !== "CommitStroke") throw new Error("CommitStroke attendue");
@@ -124,7 +127,7 @@ describe("createPenTool (D20, D38)", () => {
     const view = tool.live().strokes[0];
     const outline = Array.from(view?.outline ?? []);
     expect(outline).toEqual(builders.outlines.at(-1));
-    expect(Math.max(...outline.filter((_, i) => i % 2 === 0))).toBeGreaterThanOrEqual(18);
+    expect(maxX(outline)).toBeGreaterThanOrEqual(18);
     expect(view && "predicted" in view).toBe(false);
   });
 
@@ -137,9 +140,8 @@ describe("createPenTool (D20, D38)", () => {
     // Contour recalculé sans les prédits : celui du dernier push, qui s'arrête avant le premier prédit (x = 14).
     const outline = Array.from(tool.live().strokes[0]?.outline ?? []);
     expect(outline).toEqual(builders.outlines.at(-1));
-    const maxX = Math.max(...outline.filter((_, i) => i % 2 === 0));
-    expect(maxX).toBeGreaterThanOrEqual(10);
-    expect(maxX).toBeLessThan(14);
+    expect(maxX(outline)).toBeGreaterThanOrEqual(10);
+    expect(maxX(outline)).toBeLessThan(14);
     expect(builders.aheads).toEqual([[14, 0, 0.5, 18, 0, 0.5], []]);
     tool.frame();
     expect(builders.pushes).toBe(2);

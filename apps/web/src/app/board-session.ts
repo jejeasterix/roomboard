@@ -536,10 +536,10 @@ async function buildBoardSession(
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
   // OG11 (déc. 23) : le style courant est gardé sur l'appareil à chaque changement.
-  // OI81-L2 : désabonnés aussi par `dispose`, sans quoi un onglet fermé suit encore le style et relit son document libéré.
-  const offItemStyle = shared.onItemStyle ? engine.onItemStyle(shared.onItemStyle) : () => {};
+  if (shared.onItemStyle) undo.push(engine.onItemStyle(shared.onItemStyle));
+  // OI81-L2 : retiré aussi par `dispose`, sans quoi un onglet fermé suit encore le style et relit son document libéré.
   const offSharedStyle = shared.subscribeItemStyle ? shared.subscribeItemStyle((s) => engine.adoptItemStyle(s)) : () => {};
-  undo.push(offItemStyle, offSharedStyle);
+  undo.push(offSharedStyle);
 
   activeTool = () => engine.tool();
   undo.push(() => engine.dispose());
@@ -1783,7 +1783,6 @@ async function buildBoardSession(
       closeOrbit();
       offModels();
       offSharedStyle();
-      offItemStyle();
       listening.abort();
       trail.dispose();
       middlePan.dispose();

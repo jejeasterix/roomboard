@@ -9,7 +9,7 @@ vi.mock("../platform/html-table", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../platform/html-table")>();
   return { ...mod, tsvGrid: vi.fn(mod.tsvGrid) };
 });
-import type { Command, CoreDocument, CoreFactory } from "../core/api";
+import type { Command, ContainerKind, CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
@@ -116,9 +116,9 @@ beforeEach(() => {
       const bytes = new Uint8Array(await b.arrayBuffer());
       const kind = realCore.containerKind(bytes);
       const d = kind === "fragment" ? realCore.loadFragment(bytes) : kind === "grid" ? realCore.loadGrid(bytes) : realCore.load(bytes);
-      const [manifest, ybin] = kind === "fragment" ? d.saveFragmentParts(NOW, "0.1.0", "x") : kind === "grid" ? d.saveGridParts(NOW, "0.1.0", "x") : d.saveParts(NOW, "0.1.0");
+      const parts = partsOf(d, kind);
       d.free();
-      return { manifest, ybin, assets: [], warnings: [] };
+      return { ...parts, assets: [], warnings: [] };
     }),
     write: vi.fn<ContainerCodec["write"]>(async () => new Uint8Array([0x50, 0x4b, 1])),
   };
@@ -247,11 +247,11 @@ function pngHead(w: number, h: number): Uint8Array<ArrayBuffer> {
   return b;
 }
 const NOW = "2026-11-20T00:00:00Z";
-/** Manifeste et `document.ybin` du vrai cœur, comme les rend le codec d'un vrai conteneur. */
-const partsOf = (d: CoreDocument): { manifest: Uint8Array; ybin: Uint8Array } => {
-  const [manifest, ybin] = d.saveParts(NOW, "0.1.0");
+/** Manifeste et `document.ybin` du vrai cœur selon le type du conteneur, comme les rend le codec d'un vrai conteneur. */
+function partsOf(d: CoreDocument, kind: ContainerKind = "document"): { manifest: Uint8Array; ybin: Uint8Array } {
+  const [manifest, ybin] = kind === "fragment" ? d.saveFragmentParts(NOW, "0.1.0", "x") : kind === "grid" ? d.saveGridParts(NOW, "0.1.0", "x") : d.saveParts(NOW, "0.1.0");
   return { manifest, ybin };
-};
+}
 const ID = "ab".repeat(32);
 function docWithImage(): CoreDocument {
   const d = realCore.blank();
@@ -1071,8 +1071,7 @@ describe("espace de travail — C3", () => {
     const ws = await setupWorkspace();
     const s = realCore.blank();
     const frag = s.extract(s.pageIds()[0]!, [s.apply({ type: "AddShape", page: s.pageIds()[0]!, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!]);
-    const [fragManifest, fragYbin] = frag.saveFragmentParts(NOW, "0.1.0", "x");
-    codec.read.mockResolvedValueOnce({ manifest: fragManifest, ybin: fragYbin, assets: [], warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(frag, "fragment"), assets: [], warnings: [] });
     const r = await ws.importFiles([plainFile("objet.rbitem", new Uint8Array([0x50, 0x4b, 3, 4, 0]))], { x: 10, y: 10 });
     expect(r.inserted).toEqual(["objet.rbitem"]);
     expect(strokes(ws.active())).toBe(1);
@@ -1119,8 +1118,7 @@ describe("espace de travail — C3", () => {
     const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!;
-    const [manifest, ybin] = s.extract(sp, [x]).saveFragmentParts(NOW, "0.1.0", "x");
-    codec.read.mockResolvedValue({ manifest, ybin, assets: [], warnings: [] });
+    codec.read.mockResolvedValue({ ...partsOf(s.extract(sp, [x]), "fragment"), assets: [], warnings: [] });
     const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0]);
     const r = await ws.importFiles([plainFile("a.rbitem", zip), plainFile("b.rbitem", zip)]);
     expect(r.inserted).toEqual(["a.rbitem", "b.rbitem"]);
@@ -1130,8 +1128,8 @@ describe("espace de travail — C3", () => {
     const b1 = tab.board.doc.bounds([ids[1]!])!;
     expect([b1.x0 - b0.x0, b1.y0 - b0.y0]).toEqual([24, 24]);
     // un import n'entame pas la cascade du presse-papiers : le premier collage du même contenu reste au centre
-    const [emptyManifest, emptyYbin] = (() => { const e = realCore.blank(); return e.extract(e.pageIds()[0]!, []).saveFragmentParts(NOW, "0.1.0", "x"); })();
-    codec.read.mockResolvedValue({ manifest: emptyManifest, ybin: emptyYbin, assets: [], warnings: [] });
+    const e = realCore.blank();
+    codec.read.mockResolvedValue({ ...partsOf(e.extract(e.pageIds()[0]!, []), "fragment"), assets: [], warnings: [] });
     await ws.importFiles([plainFile("vide.rbitem", zip)]);
     expect(shell.notify.mock.calls.some((c) => String(c[0]).startsWith("vide.rbitem : "))).toBe(true);
   });
@@ -2814,9 +2812,9 @@ it("C11a : le vrai module des formats est présent quand il est exigé", () => {
 });
 
 describe("C11a — aller-retour bout à bout (S4)", () => {
-  /** Ce que `annotate` trace : un trait sur la première page du document reçu, par le cœur donné. */
-  const drawWith = (core: CoreFactory) => async (bytes: Uint8Array): Promise<Uint8Array> => {
-    const d = core.load(bytes);
+  /** Ce que `annotate` trace : un trait sur la première page du document reçu. */
+  const draw = async (bytes: Uint8Array): Promise<Uint8Array> => {
+    const d = realCore.load(bytes);
     d.apply({ type: "CommitStroke", page: d.pageIds()[0]!, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5]), style: { color: "#000000", width: 4 } });
     const out = d.save("2026-11-23T00:00:00Z", APP_VERSION);
     d.free();
@@ -2826,14 +2824,13 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     o: { mute?: boolean; quit?: () => Promise<void>; real?: boolean; unchanged?: boolean; relinkMedia?: WorkspaceDeps["relinkMedia"] } = {},
   ) {
     let ctl: AnnotationControl | null = null;
-    const rc = o.real === true ? real : null;
     const ws = await setupWorkspace({
       annotation: () => ctl,
       ...(o.quit ? { quit: o.quit } : {}),
-      ...(rc ? { core: realCore, codec: rc.codec } : {}),
+      ...(o.real === true && real ? { codec: real.codec } : {}),
       ...(o.relinkMedia ? { kind: "tauri" as const, relinkMedia: o.relinkMedia } : {}),
     });
-    const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw: drawWith(realCore) }), ...(o.mute ? { mute: true } : {}) });
+    const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw }), ...(o.mute ? { mute: true } : {}) });
     const c = createAnnotationController<TabSession>({
       windows,
       annotationTab: () => ws.annotationTab(),
