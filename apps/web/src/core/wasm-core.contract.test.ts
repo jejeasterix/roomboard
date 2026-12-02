@@ -4256,6 +4256,16 @@ describe.each(factories)("contrat OJ9 effects : $name", ({ f }) => {
     expect(imageOf(d, id)).toMatchObject({ effects: FX });
     d.free();
   });
+  it("effects qui n'est pas un objet : refusé (BadImageParams), état intact", () => {
+    const d = f.blank();
+    const { id } = setup(d);
+    unchanged(d, () => {
+      for (const effects of [5, null, "sepia", true]) {
+        expect(messageOf(() => d.apply({ type: "SetImageParams", id, params: { effects } as never, matrix: I })), JSON.stringify(effects)).toBe(BAD_IMAGE_PARAMS_MESSAGE);
+      }
+    });
+    d.free();
+  });
   it("hors domaine : champ lu absent, jamais d'erreur ; pot : effets gardés ; restore : retirés", () => {
     const d = f.blank();
     const { p, id } = setup(d);

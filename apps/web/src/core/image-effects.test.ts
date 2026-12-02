@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { OPEN_COLOR } from "../ui/open-color";
 import { cleanEffects, decodeEffects, encodeEffects } from "./image-effects";
 
 const FULL = { filter: "sepia", amount: 40, saturation: -20, blur: 5, corners: 30, shadow: [50, 10], outline: [3, "#fa5252"] } as const;
@@ -52,3 +53,14 @@ describe("image-effects (OJ9, encodage en un entier)", () => {
 });
 
 const PALETTE_LAST = "#846358";
+
+describe("image-effects (OJ9) : palette du contour", () => {
+  it("la liste aplatie des 75 couleurs est figée, dans l'ordre", () => {
+    const PALETTE_FIGEE = ["#ffffff", "#f1f3f5", "#adb5bd", "#495057", "#1e1e1e", "#f8f9fa", "#e9ecef", "#ced4da", "#868e96", "#343a40", "#fff5f5", "#ffc9c9", "#ff8787", "#fa5252", "#e03131", "#fff0f6", "#fcc2d7", "#f783ac", "#e64980", "#c2255c", "#f8f0fc", "#eebefa", "#da77f2", "#be4bdb", "#9c36b5", "#f3f0ff", "#d0bfff", "#9775fa", "#7950f2", "#6741d9", "#edf2ff", "#bac8ff", "#748ffc", "#4c6ef5", "#3b5bdb", "#e7f5ff", "#a5d8ff", "#4dabf7", "#228be6", "#1971c2", "#e3fafc", "#99e9f2", "#3bc9db", "#15aabf", "#0c8599", "#e6fcf5", "#96f2d7", "#38d9a9", "#12b886", "#099268", "#ebfbee", "#b2f2bb", "#69db7c", "#40c057", "#2f9e44", "#f4fce3", "#d8f5a2", "#a9e34b", "#82c91e", "#66a80f", "#fff9db", "#ffec99", "#ffd43b", "#fab005", "#f08c00", "#fff4e6", "#ffd8a8", "#ffa94d", "#fd7e14", "#e8590c", "#f8f1ee", "#eaddd7", "#d2bab0", "#a18072", "#846358"];
+    expect(
+      OPEN_COLOR.flat(),
+      "l'index de couleur du contour est son rang dans la palette : changer l'ordre ou le contenu de OPEN_COLOR recolorerait les contours des fichiers enregistrés",
+    ).toEqual(PALETTE_FIGEE);
+    expect(PALETTE_FIGEE).toHaveLength(75);
+  });
+});

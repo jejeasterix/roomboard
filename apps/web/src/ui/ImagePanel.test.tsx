@@ -362,6 +362,15 @@ describe("panneau de retouche (OJ9) : filtres, forme", () => {
     expect(edit.preview).toHaveBeenLastCalledWith({});
     expect(q('[data-image-input="shadow-offset"]') ?? null).toBeNull();
   });
+  it("contour : aucune pastille ni aucun libellé du panneau ne lit un code hexadécimal", () => {
+    const { q, act, container } = setup();
+    act("outline");
+    const dots = [...container.querySelectorAll<HTMLElement>("[data-image-outline-color]")];
+    expect(dots).toHaveLength(16);
+    expect(dots.map((d) => d.getAttribute("aria-label"))).toEqual(["noir", "blanc", "gris", "rouge", "rose", "mauve", "violet", "indigo", "bleu", "cyan", "bleu-vert", "vert", "vert clair", "jaune", "orange", "bronze"].map((n) => `Couleur ${n}`));
+    for (const el of container.querySelectorAll("[aria-label]")) expect(el.getAttribute("aria-label"), el.outerHTML).not.toContain("#");
+    expect(q('[data-image-outline-color="#fa5252"]').getAttribute("aria-label")).toBe("Couleur rouge");
+  });
   it("contour : bascule ; défauts [3, noir de la palette] ; épaisseur ; pastilles de la palette", () => {
     const { q, act, edit, input } = setup();
     expect(q('[data-image-input="outline-width"]') ?? null).toBeNull();

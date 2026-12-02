@@ -102,6 +102,24 @@ describe("forme d'image : dessin (OJ9)", () => {
     // l'alpha des couches est confiné par save/restore : un `restore` sépare le dernier remplissage de l'image
     expect(s.log.slice(s.log.lastIndexOf("fill #000000"), draw)).toContain("restore");
   });
+  it("ombre : clip evenodd (boîte de l'image exclue) avant les 8 remplissages, dans le même save/restore", () => {
+    const log = paint({ effects: { shadow: [60, 50] } }).log;
+    const clip = log.indexOf("clip evenodd");
+    const fills = log.map((l, i) => [l, i] as const).filter(([l]) => l === "fill #000000").map(([, i]) => i);
+    expect(clip).toBeGreaterThan(-1);
+    expect(fills).toHaveLength(8);
+    expect(fills[0]!).toBeGreaterThan(clip);
+    expect(log[log.lastIndexOf("save", clip)]).toBe("save");
+    expect(log.slice(log.lastIndexOf("save", clip), fills[7]!)).not.toContain("restore");
+    expect(log.slice(fills[7]!).indexOf("restore")).toBeGreaterThan(-1);
+    expect(log.indexOf("restore", clip)).toBeLessThan(log.indexOf("drawImage 0,0,200,100"));
+  });
+  it("ombre avec coins arrondis : le trou du clip evenodd suit le chemin arrondi de l'image", () => {
+    const log = paint({ effects: { corners: 40, shadow: [60, 50] } }).log;
+    const clip = log.indexOf("clip evenodd");
+    expect(clip).toBeGreaterThan(-1);
+    expect(log.slice(log.lastIndexOf("beginPath", clip), clip).filter((l) => l === "bezierCurveTo")).toHaveLength(4);
+  });
   it("ombre d'une image à demi cachée : l'opacité de l'élément s'applique aussi aux couches", () => {
     const s = paint({ effects: { shadow: [60, 50] } }, { look: { opacity: 50 } });
     expect(s.alphas).toHaveLength(8);
