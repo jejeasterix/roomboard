@@ -29,6 +29,14 @@ import { ACTIVITY_KEY } from "../activities/activity-file";
 import { createUnfoldTarget } from "../ui/unfold-target";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
 
+// OI81-L2 : happy-dom n'a pas `Path2D`. Le vrai cœur rend un contour de trait que le rendu Canvas2D trace dans un
+// `Path2D` dès qu'une image passe (selon le minutage, sous charge) ; le faux n'en rendait pas. Chemin muet, par fichier.
+globalThis.Path2D ??= class {
+  moveTo(): void {}
+  lineTo(): void {}
+  closePath(): void {}
+} as unknown as typeof Path2D;
+
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
 const follows = vi.hoisted(() => [] as Camera[]);
 vi.mock("./text-editor", async (importOriginal) => {
