@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { fakeCore } from "../core/fake-core";
-import { createWasmCore, type WasmModule } from "../core/wasm-core";
+import { realCore, realWasm } from "../test-support/real-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { APP_VERSION, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import { isShipped } from "../core/fonts";
@@ -379,34 +379,27 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
   });
 });
 
-// Vrai cœur (D7) : chargé en Node comme desktop-page.test.ts ; exigé sous ROOMBOARD_WASM_REQUIRED=1.
-interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
+// Lecture de la fixture `.docx` : `node:fs` et la racine d'`apps/web` (vitest tourne depuis `apps/web`) ; le vrai cœur (D7)
+// vient de `test-support/real-core.ts`, un `.wasm` absent fait échouer le fichier.
+interface NodeFs { readFileSync(p: string): Uint8Array }
 const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const proc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
-const webRoot = proc?.cwd() ?? "."; // vitest tourne depuis `apps/web`
-const wasmPath = `${webRoot}/src/wasm/roomboard_wasm_bg.wasm`;
-const present = nodeFs.existsSync(wasmPath);
-async function loadReal(): Promise<CoreFactory> {
-  const mod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm/roomboard_wasm.js`)) as WasmModule & { initSync(o: { module: Uint8Array }): unknown };
-  mod.initSync({ module: nodeFs.readFileSync(wasmPath) });
-  return createWasmCore(mod);
-}
-const real: CoreFactory | null = present ? await loadReal() : null;
+const proc = (globalThis as { process?: { cwd(): string } }).process;
+const webRoot = proc?.cwd() ?? ".";
 
-it("cli-partage : le vrai cœur est présent quand il est exigé", () => {
-  if (proc?.env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+it("cli-partage : le vrai module wasm est chargé", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
-describe.skipIf(real === null)("exportBoardDocument sur le vrai cœur : created (cli-partage, D7)", () => {
+describe("exportBoardDocument sur le vrai cœur : created (cli-partage, D7)", () => {
   const createdOf = (doc: CoreDocument, now: string): string => (JSON.parse(new TextDecoder().decode(doc.saveParts(now, APP_VERSION)[0])) as { created: string }).created;
   it("vrai cœur : avec copy, created du document d'origine fixé à copy.now() (comportement de la page)", async () => {
-    const doc = real!.blank();
-    await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports(), copy: { core: real!, now: () => T1 } });
+    const doc = realCore.blank();
+    await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports(), copy: { core: realCore, now: () => T1 } });
     expect(createdOf(doc, T2)).toBe(T1);
     doc.free();
   });
   it("vrai cœur : sans copy, created encore libre (un saveParts à T2 rend T2)", async () => {
-    const doc = real!.blank();
+    const doc = realCore.blank();
     await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports() });
     expect(createdOf(doc, T2)).toBe(T2);
     doc.free();

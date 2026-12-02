@@ -1,26 +1,13 @@
-// C11b (P2, P3, P10, P11, P13) : page envoyée au tableau, sur le faux cœur et sur le vrai module Wasm (chargé en Node
-// comme `workspace.test.ts`).
+// C11b (P2, P3, P10, P11, P13) : page envoyée au tableau, sur le faux cœur et sur le vrai module Wasm (vrai module chargé par
+// `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier).
 import { describe, expect, it } from "vitest";
 import type { AssetRef, CoreDocument, CoreFactory, Matrix } from "../core/api";
 import { fakeCore } from "../core/fake-core";
-import { createWasmCore, type WasmModule } from "../core/wasm-core";
+import { realCore, realWasm } from "../test-support/real-core";
 import { capturePage, IDENTITY_MATRIX, type PageBackdrop } from "./desktop-page";
 
-interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
-const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const proc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
-const webRoot = proc?.cwd() ?? "."; // vitest tourne depuis `apps/web`
-const wasmPath = `${webRoot}/src/wasm/roomboard_wasm_bg.wasm`;
-const present = nodeFs.existsSync(wasmPath);
-async function loadReal(): Promise<CoreFactory> {
-  const mod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm/roomboard_wasm.js`)) as WasmModule & { initSync(o: { module: Uint8Array }): unknown };
-  mod.initSync({ module: nodeFs.readFileSync(wasmPath) });
-  return createWasmCore(mod);
-}
-const real: CoreFactory | null = present ? await loadReal() : null;
-
-it("C11b : le vrai cœur est présent quand il est exigé", () => {
-  if (proc?.env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+it("C11b : le vrai module wasm est chargé", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
 const REF: AssetRef = { id: "ab".repeat(32), name: "capture-du-bureau.png", mime: "image/png", size: 100 };
@@ -47,13 +34,12 @@ const near = (got: [number, number], want: [number, number]): void => {
   expect(Math.abs(got[1] - want[1])).toBeLessThan(3);
 };
 
-const cores: ReadonlyArray<readonly [string, CoreFactory | null]> = [
+const cores: ReadonlyArray<readonly [string, CoreFactory]> = [
   ["faux cœur", fakeCore],
-  ["vrai cœur", real],
+  ["vrai cœur", realCore],
 ];
-for (const [name, core] of cores) {
-  describe.skipIf(core === null)(`capturePage (C11b, P2, P3, P11, P13) — ${name}`, () => {
-    const c = core!;
+for (const [name, c] of cores) {
+  describe(`capturePage (C11b, P2, P3, P11, P13) — ${name}`, () => {
     it(`${name} : fond et trait : une page, fond image fit width 320 × 180, trait recopié, source intacte`, () => {
       const ink = inked(c);
       const doc = capturePage(c, ink, FOND, IDENTITY_MATRIX)!;
