@@ -382,6 +382,7 @@ fn image_params_input(
     contrast: f64,
     color: Option<String>,
     transparent: &[f64],
+    effects: Option<String>,
 ) -> Result<ImageParamsInput, CommandError> {
     let crop = match crop {
         [] => None,
@@ -408,6 +409,7 @@ fn image_params_input(
         _ => return Err(CommandError::BadImageParams),
     };
     Ok(ImageParamsInput {
+        effects,
         crop,
         flip_x,
         flip_y,
@@ -1073,6 +1075,7 @@ impl Document {
         contrast: f64,
         color: Option<String>,
         transparent: &[f64],
+        effects: Option<String>,
         matrix: &[f64],
         restore: bool,
     ) -> Result<JsValue, JsError> {
@@ -1085,6 +1088,7 @@ impl Document {
             contrast,
             color,
             transparent,
+            effects,
         )
         .map_err(cmd_err)?;
         change_js(self.set_image_params_inner(id, params, matrix, restore))
@@ -3938,8 +3942,18 @@ mod tests {
     #[test]
     fn image_params_input_reads_seed() {
         let input = |t: &[f64]| {
-            image_params_input(&[], false, false, 0.0, 0.0, 0.0, Some("#ffffff".into()), t)
-                .map(|p| p.transparent.map(|t| (t.contiguous, t.x, t.y)))
+            image_params_input(
+                &[],
+                false,
+                false,
+                0.0,
+                0.0,
+                0.0,
+                Some("#ffffff".into()),
+                t,
+                None,
+            )
+            .map(|p| p.transparent.map(|t| (t.contiguous, t.x, t.y)))
         };
         assert_eq!(input(&[10.0, 0.0, 1.0]), Ok(Some((true, None, None))));
         assert_eq!(
@@ -4004,6 +4018,7 @@ mod tests {
             -10.0,
             Some("#ffffff".into()),
             &[10.0, 5.0, 1.0],
+            Some("{}".into()),
         )
         .expect("entrée");
         let c = d
@@ -4019,6 +4034,13 @@ mod tests {
             i.transparent
                 .map(|t| (t.color, t.tolerance, t.soft, t.contiguous)),
             Some(("#ffffff".to_string(), 10, 5, true))
+        );
+        assert_eq!(
+            d.core
+                .element(&id)
+                .and_then(|e| e.image?.effects)
+                .as_deref(),
+            Some("{}")
         );
         assert_eq!(
             d.set_image_params_inner(&id, ImageParamsInput::default(), &[1.0, 0.0], false),
@@ -4078,7 +4100,7 @@ mod tests {
     fn image_params_input_refuses_bad_shapes() {
         let none: &[f64] = &[];
         assert_eq!(
-            image_params_input(&[1.0, 2.0], false, false, 0.0, 0.0, 0.0, None, none),
+            image_params_input(&[1.0, 2.0], false, false, 0.0, 0.0, 0.0, None, none, None),
             Err(CommandError::BadImageParams)
         );
         assert_eq!(
@@ -4090,16 +4112,27 @@ mod tests {
                 0.0,
                 0.0,
                 Some("#ffffff".into()),
-                &[10.0]
+                &[10.0],
+                None
             ),
             Err(CommandError::BadImageParams)
         );
         assert_eq!(
-            image_params_input(none, false, false, 0.0, 0.0, 0.0, None, &[10.0, 0.0, 1.0]),
+            image_params_input(
+                none,
+                false,
+                false,
+                0.0,
+                0.0,
+                0.0,
+                None,
+                &[10.0, 0.0, 1.0],
+                None
+            ),
             Err(CommandError::BadImageParams)
         );
         assert_eq!(
-            image_params_input(none, false, false, 0.0, 0.0, 0.0, None, none),
+            image_params_input(none, false, false, 0.0, 0.0, 0.0, None, none, None),
             Ok(ImageParamsInput::default())
         );
     }

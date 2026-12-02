@@ -41,6 +41,7 @@ pub struct TransparentInput {
 /// l'image entière ; `quarter_turns` 0 à 3, sens horaire.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImageParams {
+    pub effects: Option<String>,
     pub crop: Option<[u32; 4]>,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -164,6 +165,7 @@ pub(crate) fn read_params<T: ReadTxn>(txn: &T, e: &MapRef, w: f64, h: f64) -> Im
     let int =
         |key: &str, lo: f64, hi: f64| out_f64(e.get(txn, key)).and_then(|v| int_in(v, lo, hi));
     ImageParams {
+        effects: out_string(e.get(txn, "effects")),
         crop: read_crop(e.get(txn, "crop"), w, h),
         flip_x: out_bool(e.get(txn, "flipX")).unwrap_or(false),
         flip_y: out_bool(e.get(txn, "flipY")).unwrap_or(false),
@@ -188,6 +190,7 @@ pub fn display_size(w: f64, h: f64, crop: Option<[u32; 4]>, quarter_turns: u8) -
 /// contrôlées par `normalize` (I5). `crop: None` : aucun rognage ; `transparent: None` : aucune couleur transparente.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ImageParamsInput {
+    pub effects: Option<String>,
     pub crop: Option<[f64; 4]>,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -200,6 +203,7 @@ pub struct ImageParamsInput {
 /// Domaine de I5, neutres normalisés (I4) ; `None` hors domaine. Mêmes règles que la lecture (`read_params`).
 pub(crate) fn normalize(p: &ImageParamsInput, w: f64, h: f64) -> Option<ImageParams> {
     Some(ImageParams {
+        effects: p.effects.clone().filter(|s| (1..=512).contains(&s.len())),
         crop: match p.crop {
             None => None,
             Some(c) => crop_of(c, w, h)?,
@@ -240,7 +244,12 @@ fn plan<T: ReadTxn>(
     next: &ImageParams,
 ) -> Vec<(&'static str, Option<In>)> {
     let num = |v: f64| In::Any(Any::from(v));
-    let wanted: [(&'static str, bool, Option<In>); 7] = [
+    let wanted: [(&'static str, bool, Option<In>); 8] = [
+        (
+            "effects",
+            cur.effects == next.effects,
+            next.effects.as_deref().map(In::from),
+        ),
         (
             "crop",
             cur.crop == next.crop,
@@ -511,6 +520,7 @@ mod tests {
         assert_eq!(
             params_of(&d, &id),
             ImageParams {
+                effects: None,
                 crop: Some([10, 20, 100, 50]),
                 flip_x: true,
                 flip_y: false,
@@ -701,6 +711,7 @@ mod tests {
 
     fn full_input() -> ImageParamsInput {
         ImageParamsInput {
+            effects: None,
             crop: Some([10.0, 20.0, 300.0, 200.0]),
             flip_x: true,
             flip_y: false,
@@ -756,6 +767,7 @@ mod tests {
         assert_eq!(
             v.image.map(|i| i.params()),
             Some(ImageParams {
+                effects: None,
                 crop: Some([10, 20, 300, 200]),
                 flip_x: true,
                 flip_y: false,
