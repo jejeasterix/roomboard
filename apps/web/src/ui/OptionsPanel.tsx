@@ -881,7 +881,10 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
       <div class="rb-pick-row">
         {dragCopyToggle()}
         <Show when={props.state().selection.length === 1}>
-          <IconButton keepFocus icon="link" label="Lien (Ctrl+K)" attrs={{ "data-option-value": "link", class: "rb-opt-btn" }} onPress={() => void props.engine().editLink()} />
+          <IconButton keepFocus icon={null} label="Ajouter un lien (Ctrl+K)" attrs={{ "data-option-value": "link", class: "rb-opt-btn rb-opt-wide" }} onPress={() => void props.engine().editLink()}>
+            <Icon name="link" />
+            <span class="rb-opt-wide-label" aria-hidden="true">Ajouter un lien</span>
+          </IconButton>
         </Show>
       </div>
       </>
