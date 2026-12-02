@@ -190,16 +190,20 @@ describe("opérations sur la sélection (DAZ3)", () => {
   });
 
   it("placement : bornes réelles du fragment chargé, pas le champ bounds du manifeste", async () => {
-    const { ops } = opsOf();
+    const codec = memoryCodec();
+    const { ops } = opsOf(codec);
     const src = tabOf();
     src.select([rectIn(src.doc, 0, 0, 100, 100)]);
     const bytes = (await ops.encodeSelection(src.tab))!;
     const [manifest, ybin] = realCore.loadFragment(bytes).saveFragmentParts(NOW, "0.1.0", "x");
-    const m = JSON.parse(new TextDecoder().decode(manifest)) as Record<string, unknown>; // le manifeste est un JSON en octets
-    delete m.bounds;
+    // Le vrai cœur réécrit `bounds` à chaque enregistrement : le manifeste faussé passe donc par le conteneur de test,
+    // qui le rend tel quel à la lecture. Des bornes lues dans le manifeste placeraient le rectangle loin de (100, 50).
+    const m = JSON.parse(new TextDecoder().decode(manifest)) as Record<string, unknown>;
+    expect(m.bounds).toBeDefined();
+    m.bounds = { x0: 5000, y0: 5000, x1: 5100, y1: 5100 };
+    const lying = await codec.write(new TextEncoder().encode(JSON.stringify(m)), ybin, []);
     const dst = tabOf();
-    const stripped = realCore.loadFragmentParts(new TextEncoder().encode(JSON.stringify(m)), ybin).saveFragment(NOW, "0.1.0", "x");
-    expect(await ops.insert(dst.tab, stripped, "x.rbitem", { x: 100, y: 50 })).toBe(true);
+    expect(await ops.insert(dst.tab, lying, "x.rbitem", { x: 100, y: 50 })).toBe(true);
     expect(centre(dst.doc, dst.doc.elementIds(dst.doc.pageIds()[0]!))).toEqual([100, 50]);
   });
 
