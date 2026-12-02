@@ -1,25 +1,11 @@
 /** OJ10 : fichier 3D USDZ d'un solide, sans DOM ni three. Un USDZ est un zip « stocké » (méthode 0) dont chaque fichier
  *  commence à un décalage multiple de 64 (exigence d'Apple) ; la scène USD texte (`solide.usda`) en est le premier fichier.
  *  Les arêtes ne sont pas écrites : la visionneuse refuse les courbes (BasisCurves). */
+import { crc32 } from "../../platform/png-encode";
 import { solidMesh, type SolidSpec } from "./solids";
 
 /** Un cube de 1 unité fait 10 cm. */
 export const USDZ_METERS_PER_UNIT = 0.1;
-
-const CRC_TABLE: Uint32Array = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(d: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < d.length; i++) c = CRC_TABLE[(c ^ d[i]!) & 255]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 /** Zip sans compression ni chiffrement ni descripteur de données ; données de chaque fichier alignées sur 64 par un champ
  *  extra 0x1986 dans l'en-tête local (4 + remplissage octets). */
@@ -87,27 +73,29 @@ const linear = (b: number): number => { const c = b / 255; return c <= 0.04045 ?
 /** Scène USD texte du solide tel que `solidMesh` le rend (fermé, déplié ou éclaté), un maillage par couleur, posé sur le sol. */
 export function solidUsda(s: SolidSpec): string {
   const m = solidMesh(s);
-  const byColor = new Map<string, { rgb: [number, number, number]; remap: Map<number, number>; pts: number[]; idx: number[] }>();
+  const byColor = new Map<number, { rgb: readonly [number, number, number]; remap: Map<number, number>; pts: string[]; idx: number[] }>();
+  const byte = (i: number): number => Math.round(Math.min(1, Math.max(0, m.faceColors[i]!)) * 255);
+  let minY = Infinity;
   for (let t = 0; t + 2 < m.indices.length; t += 3) {
-    const a = m.indices[t]!;
-    const rgb = [0, 1, 2].map((k) => Math.round(Math.min(1, Math.max(0, m.faceColors[a * 3 + k]!)) * 255)) as [number, number, number];
-    const key = rgb.join(",");
+    const a = m.indices[t]! * 3;
+    const r = byte(a), gr = byte(a + 1), b = byte(a + 2);
+    const key = (r << 16) | (gr << 8) | b;
     let g = byColor.get(key);
-    if (g === undefined) { g = { rgb, remap: new Map(), pts: [], idx: [] }; byColor.set(key, g); }
+    if (g === undefined) { g = { rgb: [r, gr, b], remap: new Map(), pts: [], idx: [] }; byColor.set(key, g); }
     for (let k = 0; k < 3; k++) {
       const v = m.indices[t + k]!;
       let n = g.remap.get(v);
       if (n === undefined) {
         n = g.remap.size;
         g.remap.set(v, n);
-        g.pts.push(+num(m.positions[v * 3]!), +num(m.positions[v * 3 + 1]!), +num(m.positions[v * 3 + 2]!));
+        const y = num(m.positions[v * 3 + 1]!);
+        minY = Math.min(minY, +y);
+        g.pts.push(`(${num(m.positions[v * 3]!)}, ${y}, ${num(m.positions[v * 3 + 2]!)})`);
       }
       g.idx.push(n);
     }
   }
   const groups = [...byColor.values()];
-  let minY = Infinity;
-  for (const g of groups) for (let i = 1; i < g.pts.length; i += 3) minY = Math.min(minY, g.pts[i]!);
   if (!Number.isFinite(minY)) minY = 0;
   const L: string[] = [
     "#usda 1.0",
@@ -125,16 +113,14 @@ export function solidUsda(s: SolidSpec): string {
     "    # Pas d'arêtes : la visionneuse refuse les courbes.",
   ];
   groups.forEach((g, i) => {
-    const pts: string[] = [];
-    for (let k = 0; k < g.pts.length; k += 3) pts.push(`(${num(g.pts[k]!)}, ${num(g.pts[k + 1]!)}, ${num(g.pts[k + 2]!)})`);
     L.push(
       `    def Mesh "P${i}" (`,
       '        prepend apiSchemas = ["MaterialBindingAPI"]',
       "    )",
       "    {",
-      `        int[] faceVertexCounts = [${g.idx.map((_, k) => (k % 3 === 0 ? "3" : null)).filter((x) => x !== null).join(", ")}]`,
+      `        int[] faceVertexCounts = [${Array<string>(g.idx.length / 3).fill("3").join(", ")}]`,
       `        int[] faceVertexIndices = [${g.idx.join(", ")}]`,
-      `        point3f[] points = [${pts.join(", ")}]`,
+      `        point3f[] points = [${g.pts.join(", ")}]`,
       '        uniform token subdivisionScheme = "none"',
       "        uniform bool doubleSided = 1",
       `        rel material:binding = </Solide/Materiaux/M${i}>`,

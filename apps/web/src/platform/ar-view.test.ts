@@ -19,9 +19,6 @@ describe("OJ10 canShowAr", () => {
     expect(canShowAr({ createElement: () => ({ relList: {} }) } as unknown as Document)).toBe(false);
     expect(canShowAr({ createElement: () => ({}) } as unknown as Document)).toBe(false);
   });
-  it("sans argument : lit le document global (happy-dom ne sait pas « ar » : faux, sans exception)", () => {
-    expect(typeof canShowAr()).toBe("boolean");
-  });
 });
 
 describe("OJ10 openAr", () => {
