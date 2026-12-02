@@ -19,7 +19,7 @@ import { createInstrumentHost } from "./instrument-host";
 import { DEFAULT_PREFS } from "../instruments/model";
 import { createBoardSession, createSharedItemStyle, type SessionShared } from "./board-session";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../engine/item-style";
-import { defaultSolid, solidGlb, solidNet, SOLID_NO_WEBGL, UNFOLD_ONLY_NOTE } from "../engine/maths/solids";
+import { defaultSolid, solidGlb, solidNet, SOLID_NO_WEBGL, UNFOLD_ONLY_NOTE, type SolidSpec } from "../engine/maths/solids";
 import type { ModelViewLoader } from "../platform/model-view";
 import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW } from "../core/api";
 import { createModelViewLoader, snapshotSize, type ModelView, type PixelSize } from "../platform/model-view";
@@ -1985,5 +1985,235 @@ describe("OI82 activités dans la session", () => {
     await vi.waitFor(() => expect(container.querySelector(`.rb-web-band[data-id="${id}"]`)).not.toBeNull());
     expect(s.engine.state().selectionWeb).toEqual({ id, type: "activite", trusted: false, modele: "futur" });
     s.dispose();
+  });
+});
+
+describe("Vue éclatée de la séance", () => {
+  function loader() {
+    const reshapes: SolidSpec[] = [];
+    const marks: Array<number | null> = [];
+    const view: ModelView = {
+      available: () => true,
+      load: async () => ({ missing: [] }),
+      draw: () => null,
+      snapshot: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+      reshape: (_m, spec) => { reshapes.push(spec); },
+      highlightPiece: (_m, i) => { marks.push(i); },
+      release: () => undefined,
+      onLost: () => () => undefined,
+    };
+    const l: ModelViewLoader = { load: async () => view, peek: () => view };
+    return { l, reshapes, marks };
+  }
+  const setup = async (kind: "cube" | "cylinder" = "cube") => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q })); // mouvement réduit : écriture directe
+    const { l, reshapes, marks } = loader();
+    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
+    const id = (await s.poseSolid(kind, [300, 200]))!;
+    const page = s.engine.state().page;
+    const head = (): string => s.doc.elementIds(page)[0]!;
+    const spec = (): SolidSpec => s.solidOf(head())!;
+    return { s, id, page, reshapes, marks, head, spec };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("explodeToggle : allume à 0,5 en une étape, éteint (explode et pieces retirés) en une étape, Ctrl+Z pas à pas", async () => {
+    const { s, id, page, head, spec } = await setup();
+    await s.explodeToggle();
+    expect(s.doc.elementIds(page)).toHaveLength(1);
+    expect(spec().explode).toBe(0.5);
+    const lit = head();
+    await s.movePiece(4, [0.2, 0, 0], [0, 0, 0, 1]);
+    expect(spec().pieces).toHaveLength(1);
+    await s.explodeToggle();
+    expect(spec()).not.toHaveProperty("explode");
+    expect(spec()).not.toHaveProperty("pieces");
+    s.engine.undo();
+    expect(spec().explode).toBe(0.5);
+    expect(spec().pieces).toHaveLength(1);
+    s.engine.undo();
+    expect(head()).toBe(lit);
+    expect(spec().pieces).toBeUndefined();
+    s.engine.undo();
+    expect(head()).toBe(id);
+    expect(spec().explode).toBeUndefined();
+    s.engine.redo();
+    expect(spec().explode).toBe(0.5);
+  });
+
+  it("setSolidExplode : une étape, 0 écrit (vue allumée à 0), pièces gardées ; appuis rapides fusionnés", async () => {
+    const { s, page, spec } = await setup();
+    await s.setSolidExplode(0.3);
+    expect(spec().explode).toBe(0.3);
+    await s.movePiece(1, [0.1, 0, 0], [0, 0, 0, 1]);
+    await s.setSolidExplode(0);
+    expect(spec().explode).toBe(0);
+    expect(spec().pieces).toHaveLength(1);
+    await Promise.all([s.setSolidExplode(0.2), s.setSolidExplode(0.4), s.setSolidExplode(0.6)]);
+    expect(spec().explode).toBe(0.6);
+    expect(s.doc.elementIds(page)).toHaveLength(1);
+    s.engine.undo();
+    expect(spec().explode).toBe(0);
+  });
+
+  it("previewSolidExplode : montre dans la séance sans rien écrire", async () => {
+    const { s, id, reshapes, head } = await setup();
+    const version = s.doc.version();
+    await s.previewSolidExplode(0.8);
+    expect(reshapes.at(-1)?.explode).toBe(0.8);
+    expect(s.doc.version()).toBe(version);
+    expect(head()).toBe(id);
+    await s.setSolidExplode(0.8);
+    expect(s.solidOf(head())?.explode).toBe(0.8);
+  });
+
+  it("stepSolidExplode : pas de 5 %, deux appuis rapprochés font deux pas", async () => {
+    const { s, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    await Promise.all([s.stepSolidExplode(1), s.stepSolidExplode(1)]);
+    expect(spec().explode).toBeCloseTo(0.6, 9);
+    await s.stepSolidExplode(-1);
+    expect(spec().explode).toBeCloseTo(0.55, 9);
+    await Promise.all(Array.from({ length: 30 }, () => s.stepSolidExplode(-1)));
+    expect(spec().explode).toBe(0);
+  });
+
+  it("movePiece : une étape ; aperçu sans écriture ; déplacement borné au cadre ; pièce non bougée non écrite", async () => {
+    const { s, id, reshapes, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    const before = head();
+    const version = s.doc.version();
+    await s.previewPiece(4, [0.3, 0, 0], [0, 0, 0, 1]);
+    expect(reshapes.at(-1)?.pieces?.[0]).toEqual({ i: 4, move: [0.3, 0, 0], turn: [0, 0, 0, 1] });
+    expect(s.doc.version()).toBe(version);
+    await s.movePiece(4, [50, 0, 0], [0, 0, 0, 1]);
+    const p = spec().pieces![0]!;
+    expect(p.i).toBe(4);
+    expect(Math.hypot(...p.move)).toBeLessThanOrEqual(1.1);
+    expect(Math.hypot(...p.move)).toBeGreaterThan(0.1);
+    s.engine.undo();
+    expect(head()).toBe(before);
+    expect(spec().pieces).toBeUndefined();
+    expect(id).not.toBe(before);
+    await s.movePiece(4, [0, 0, 0], [0, 0, 0, 1]);
+    expect(spec().pieces).toBeUndefined();
+  });
+
+  it("resetPieces : retire les pièces en une étape ; rien sans pièce bougée", async () => {
+    const { s, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    const lit = head();
+    await s.resetPieces();
+    expect(head()).toBe(lit);
+    await s.movePiece(2, [0.2, 0, 0], [0, 0, 0, 1]);
+    await s.movePiece(3, [0, 0.2, 0], [0, 0, 0, 1]);
+    expect(spec().pieces).toHaveLength(2);
+    await s.resetPieces();
+    expect(spec().pieces).toBeUndefined();
+    expect(spec().explode).toBe(0.5);
+    s.engine.undo();
+    expect(spec().pieces).toHaveLength(2);
+  });
+
+  it("exclusivité : déplier retire l'écartement et les pièces, éclater retire le dépliage, dans la même étape", async () => {
+    const { s, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    await s.movePiece(2, [0.2, 0, 0], [0, 0, 0, 1]);
+    await s.setSolidUnfold(0.5);
+    expect(spec().unfold).toBe(0.5);
+    expect(spec()).not.toHaveProperty("explode");
+    expect(spec()).not.toHaveProperty("pieces");
+    s.engine.undo();
+    expect(spec().explode).toBe(0.5);
+    expect(spec()).not.toHaveProperty("unfold");
+    s.engine.undo();
+    s.engine.undo();
+    await s.setSolidUnfold(1);
+    await s.setSolidExplode(0.4);
+    expect(spec().explode).toBe(0.4);
+    expect(spec()).not.toHaveProperty("unfold");
+    expect(head()).toBeTruthy();
+  });
+
+  it("pièce choisie : Pièce suivante fait le tour (nom, surlignage), Échap la relâche, le choix survit aux écritures", async () => {
+    const { s, marks } = await setup("cylinder");
+    expect(s.pieceChoice()).toEqual({ piece: null, name: null, mode: "move" });
+    await s.nextPiece(); // pas de vue éclatée : rien
+    expect(s.pieceChoice().piece).toBeNull();
+    await s.setSolidExplode(0.5);
+    await s.nextPiece();
+    expect(s.pieceChoice()).toMatchObject({ piece: 0, name: "Disque du dessus" });
+    await s.nextPiece();
+    await s.nextPiece();
+    expect(s.pieceChoice().name).toBe("Surface qui s'enroule");
+    await s.nextPiece();
+    expect(s.pieceChoice().piece).toBe(0);
+    expect(marks.at(-1)).toBe(0);
+    await s.movePiece(0, [0, 0.1, 0], [0, 0, 0, 1]);
+    expect(s.pieceChoice().piece).toBe(0);
+    s.releasePiece();
+    expect(s.pieceChoice().piece).toBeNull();
+    expect(marks.at(-1)).toBeNull();
+    s.setPieceMode("turn");
+    expect(s.pieceChoice().mode).toBe("turn");
+  });
+
+  it("flèches : pièce choisie, déplacée de 5 % du rayon ou tournée de 15° ; sans pièce, la touche passe", async () => {
+    const { s, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    expect(s.pieceKey("ArrowRight")).toBe(false);
+    await s.nextPiece();
+    const i = s.pieceChoice().piece!;
+    expect(s.pieceKey("ArrowRight")).toBe(true);
+    expect(s.pieceKey("ArrowRight")).toBe(true);
+    await s.solidIdle();
+    const radius = 0.5 * Math.hypot(1, 1, 1) * 1.3;
+    const m = spec().pieces!.find((p) => p.i === i)!.move;
+    expect(Math.hypot(...m)).toBeCloseTo(2 * 0.05 * radius, 6);
+    s.setPieceMode("turn");
+    expect(s.pieceKey("ArrowDown")).toBe(true);
+    await s.solidIdle();
+    const q = spec().pieces!.find((p) => p.i === i)!.turn;
+    expect(2 * Math.acos(Math.abs(q[3]))).toBeCloseTo((15 * Math.PI) / 180, 6);
+    expect(s.pieceKey("a")).toBe(false);
+  });
+
+  it("prise au doigt : une pièce touchée est choisie, glisser la déplace en aperçu, le relâché écrit une étape, l'annulation n'écrit rien", async () => {
+    const { s, page, reshapes, head, spec } = await setup();
+    await s.setSolidExplode(0.5);
+    const lit = head();
+    const e = s.doc.element(lit)!;
+    expect(e.kind).toBe("model3d");
+    const miss = s.pieceGrab({ x: 0.001, y: 0.001 });
+    expect(miss).toBeNull();
+    const drag = s.pieceGrab({ x: 0.5, y: 0.5 });
+    expect(drag).not.toBeNull();
+    expect(s.pieceChoice().piece).not.toBeNull();
+    const version = s.doc.version();
+    drag!.move(0.05, 0, 20, 0);
+    await s.solidIdle();
+    expect(s.doc.version()).toBe(version);
+    expect(reshapes.at(-1)?.pieces).toHaveLength(1);
+    drag!.cancel();
+    await s.solidIdle();
+    expect(s.doc.version()).toBe(version);
+    const again = s.pieceGrab({ x: 0.5, y: 0.5 })!;
+    again.move(0.05, 0, 20, 0);
+    again.commit();
+    await s.solidIdle();
+    expect(s.doc.elementIds(page)).toHaveLength(1);
+    expect(spec().pieces).toHaveLength(1);
+    expect(Math.hypot(...spec().pieces![0]!.move)).toBeGreaterThan(0);
+    s.engine.undo();
+    expect(head()).toBe(lit);
+    // mode « Tourner » : le même geste pivote la pièce
+    s.setPieceMode("turn");
+    const spin = s.pieceGrab({ x: 0.5, y: 0.5 })!;
+    spin.move(0, 0, 60, 0);
+    spin.commit();
+    await s.solidIdle();
+    const p = spec().pieces![0]!;
+    expect(p.move).toEqual([0, 0, 0]);
+    expect(2 * Math.acos(Math.abs(p.turn[3]))).toBeCloseTo((30 * Math.PI) / 180, 6);
   });
 });
