@@ -16,7 +16,7 @@ class Real {
   measureText(t: string): TextMetrics { return { width: t.length * 10 } as TextMetrics; }
 }
 
-/** Document du faux cœur : une page, `n` images du même asset, luminosité 20 et filtre sépia. */
+/** Document du vrai cœur : une page, `n` images du même asset, luminosité 20 et filtre sépia. */
 function docWith(n = 1, params: object = { brightness: 20, effects: { filter: "sepia" } }) {
   const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";

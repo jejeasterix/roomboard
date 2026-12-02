@@ -156,7 +156,7 @@ describe("cible du pot (C6a)", () => {
     expect(s.at(550, 148)).toEqual({ type: "FormatText", id: s.text, start: 3, len: 4, attrs: { color: RED } });
   });
 
-  it("mot après un emoji : FormatText accepté par la fausse liaison (bornes UTF-16)", () => {
+  it("mot après un emoji : FormatText accepté par le cœur (bornes UTF-16)", () => {
     const s = setup();
     const id = idOf(s.doc.apply({ type: "SetText", page: s.page, id: null, x: 500, y: 200, content: "😀 été", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 }));
     const cmd = s.at(545, 210);

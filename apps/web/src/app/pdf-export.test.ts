@@ -569,7 +569,7 @@ describe("export PDF par cadre (OI68, D20-D22, DA5)", () => {
     expectPages(await mediaBoxes(r.bytes), [LANDSCAPE, PORTRAIT]);
   });
 
-  it("OI68 cadres posés par addFrame sur le faux cœur : le document s'exporte tel quel, A4 exact, ordre des diapos", async () => {
+  it("OI68 cadres posés par addFrame : le document s'exporte tel quel, A4 exact, ordre des diapos", async () => {
     const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const tally = { steps: 0 };

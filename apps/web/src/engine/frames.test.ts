@@ -1,4 +1,4 @@
-// OI68 (T3, DA2, DA3) : module des cadres, sans DOM, contre le faux cœur et le gabarit `frameTemplateFor(realCore)`.
+// OI68 (T3, DA2, DA3) : module des cadres, sans DOM, contre le vrai cœur et le gabarit `frameTemplateFor(realCore)`.
 import { describe, expect, it } from "vitest";
 import type { Bounds, Change, Command, CoreDocument } from "../core/api";
 import { realCore } from "../test-support/real-core";

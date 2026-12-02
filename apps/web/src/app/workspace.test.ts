@@ -2865,7 +2865,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     expect(await ws.openDocument({ name: "x.roomboard", bytes, target: null })).toBe(true);
     expect(strokes(ws.tabs.list().at(-1)!.session)).toBe(1);
   });
-  it("S4 aller-retour avec le faux cœur : le trait est là après réouverture", async () => {
+  it("S4 aller-retour : le trait est là après réouverture", async () => {
     const { ws, ctl, annTab } = await wire();
     await ctl.enter();
     await ctl.exit();
