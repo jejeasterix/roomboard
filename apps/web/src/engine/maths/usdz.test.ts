@@ -97,6 +97,8 @@ const SPECS: readonly [string, (k: (typeof SOLID_KINDS)[number]) => SolidSpec][]
   ["couleurs", (k) => ({ ...defaultSolid(k), colored: true })],
   ["éclaté", (k) => ({ ...defaultSolid(k), explode: 0.5, colored: true })],
   ["éclaté, pièce déplacée", (k) => ({ ...defaultSolid(k), explode: 0.5, colored: true, pieces: [{ i: 0, move: [0.3, 0.2, 0], turn: [0, 0, 0, 1] }] })],
+  ["éclaté, pièce tournée", (k) => ({ ...defaultSolid(k), explode: 0.5, colored: true, pieces: [{ i: 0, move: [0, 0, 0], turn: [0, Math.SQRT1_2, 0, Math.SQRT1_2] }] })],
+  ["déplié (cube et pavé ; ignoré ailleurs)", (k) => ({ ...defaultSolid(k), colored: true, unfold: 1 })],
 ];
 
 interface ParsedMesh { counts: number; indices: number[]; points: number[][]; material: string }
