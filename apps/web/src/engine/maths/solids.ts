@@ -17,6 +17,19 @@ export interface SolidSpec {
   readonly colored: boolean;
   readonly hidden: boolean;
   readonly unfold?: number;
+  /** Vue éclatée : écartement 0..1 des pièces. Absent = vue normale ; présent (même 0) = vue éclatée allumée.
+   *  Ne coexiste pas avec `unfold` > 0 (le dépliage l'emporte). */
+  readonly explode?: number;
+  /** Pièces déplacées à la main, seulement en vue éclatée ; seules les pièces bougées sont écrites. */
+  readonly pieces?: readonly SolidPiece[];
+}
+
+/** Déplacement d'une pièce faite à la main : `i` = index dans l'ordre de `solidPieces`, `move` = translation dans le repère du
+ *  solide (unités du solide), `turn` = quaternion unitaire [x, y, z, w] autour du centre de la pièce. */
+export interface SolidPiece {
+  readonly i: number;
+  readonly move: readonly [number, number, number];
+  readonly turn: readonly [number, number, number, number];
 }
 
 export const SOLID_LABELS: Readonly<Record<SolidKind, string>> = Object.freeze({
@@ -77,7 +90,8 @@ export function countLine(kind: SolidKind): string | null {
   return COUNTS[kind] ?? null;
 }
 
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
+export type Quat = readonly [number, number, number, number];
 export interface SolidMesh {
   positions: Float32Array;
   indices: Uint16Array;
@@ -103,6 +117,22 @@ class Builder {
   }
   edge(a: V3, b: V3): void {
     this.edges.push(...a, ...b);
+  }
+  /** Normale moyenne des triangles pondérée par l'aire (somme des produits vectoriels / aire totale) : de norme 0 (flanc
+   *  d'un cylindre) à 1 ; `winding` −1 si les triangles sont tournés vers l'intérieur. */
+  meanNormal(winding: 1 | -1): V3 {
+    let nx = 0, ny = 0, nz = 0, area = 0;
+    for (let t = 0; t + 2 < this.idx.length; t += 3) {
+      const a = this.idx[t]! * 3, b = this.idx[t + 1]! * 3, c = this.idx[t + 2]! * 3;
+      const ux = this.pos[b]! - this.pos[a]!, uy = this.pos[b + 1]! - this.pos[a + 1]!, uz = this.pos[b + 2]! - this.pos[a + 2]!;
+      const vx = this.pos[c]! - this.pos[a]!, vy = this.pos[c + 1]! - this.pos[a + 1]!, vz = this.pos[c + 2]! - this.pos[a + 2]!;
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      nx += cx;
+      ny += cy;
+      nz += cz;
+      area += Math.hypot(cx, cy, cz);
+    }
+    return area === 0 ? [0, 0, 0] : [(winding * nx) / area, (winding * ny) / area, (winding * nz) / area];
   }
   done(): SolidMesh {
     return { positions: new Float32Array(this.pos), indices: new Uint16Array(this.idx), faceColors: new Float32Array(this.col), edges: new Float32Array(this.edges) };
@@ -254,9 +284,33 @@ function sphereMesh(sx: number, sy: number, sz: number, c: V3): SolidMesh {
   return b.done();
 }
 
+/** Faces planes des polyèdres, dans l'ordre de `solidMesh` ; null pour les ronds. */
+function polyFaces(s: SolidSpec): V3[][] | null {
+  const x = s.size[0] / 2, y = s.size[1] / 2, z = s.size[2] / 2;
+  switch (s.kind) {
+    case "cube":
+    case "cuboid":
+      return boxFaces(x, y, z);
+    case "prism": {
+      const t = (a: number, c: number, level: number): V3 => [a * x, level * y, c * z];
+      const [l0, r0, k0] = [t(-1, 1, -1), t(1, 1, -1), t(0, -1, -1)];
+      const [l1, r1, k1] = [t(-1, 1, 1), t(1, 1, 1), t(0, -1, 1)];
+      return [[l0, r0, k0], [l1, r1, k1], [l0, r0, r1, l1], [r0, k0, k1, r1], [k0, l0, l1, k1]];
+    }
+    case "pyramid": {
+      const base: V3[] = [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]];
+      const apex: V3 = [0, y, 0];
+      return [base, ...base.map((p, i) => [p, base[(i + 1) % 4]!, apex])];
+    }
+    default:
+      return null;
+  }
+}
+
 /** Forme du solide : sommets, triangles, couleur par sommet (une teinte par face si `colored`, sinon `SOLID_FACE`),
  *  arêtes en segments `[x1 y1 z1 x2 y2 z2]` (polyèdres : toutes ; ronds : cercles de bord ; le contour vu : `solidSilhouette`). */
 export function solidMesh(s: SolidSpec): SolidMesh {
+  if (isExploded(s) && (clampExplode(s.explode ?? 0) > 0 || (s.pieces?.length ?? 0) > 0)) return explodedMesh(s);
   const [sx, sy, sz] = s.size;
   const plain = rgb(SOLID_FACE);
   const tint = (i: number): V3 => (s.colored ? rgb(FACE_TINTS[i % FACE_TINTS.length]!) : plain);
@@ -267,17 +321,9 @@ export function solidMesh(s: SolidSpec): SolidMesh {
       const t = unfoldOf(s);
       return t > 0 ? unfoldedMesh(s.size, t, tint) : polyhedron(boxFaces(x, y, z), tint);
     }
-    case "prism": {
-      const t = (a: number, c: number, level: number): V3 => [a * x, level * y, c * z];
-      const [l0, r0, k0] = [t(-1, 1, -1), t(1, 1, -1), t(0, -1, -1)];
-      const [l1, r1, k1] = [t(-1, 1, 1), t(1, 1, 1), t(0, -1, 1)];
-      return polyhedron([[l0, r0, k0], [l1, r1, k1], [l0, r0, r1, l1], [r0, k0, k1, r1], [k0, l0, l1, k1]], tint);
-    }
-    case "pyramid": {
-      const base: V3[] = [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]];
-      const apex: V3 = [0, y, 0];
-      return polyhedron([base, ...base.map((p, i) => [p, base[(i + 1) % 4]!, apex])], tint);
-    }
+    case "prism":
+    case "pyramid":
+      return polyhedron(polyFaces(s)!, tint);
     case "cylinder":
       return cylinderMesh(sx, sy, sz, tint, false);
     case "cone":
@@ -302,7 +348,12 @@ export function solidGlb(s: SolidSpec): Uint8Array {
     hi[i % 3] = Math.max(hi[i % 3]!, m.positions[i]!);
   }
   const t = unfoldOf(s);
-  const spec: SolidSpec = { v: 1, kind: s.kind, size: [s.size[0], s.size[1], s.size[2]], colored: s.colored, hidden: s.hidden, ...(t > 0 ? { unfold: t } : {}) };
+  const pieces = isExploded(s) ? validPieces(s.kind, s.pieces) : [];
+  const spec: SolidSpec = {
+    v: 1, kind: s.kind, size: [s.size[0], s.size[1], s.size[2]], colored: s.colored, hidden: s.hidden,
+    ...(t > 0 ? { unfold: t } : {}),
+    ...(isExploded(s) ? { explode: clampExplode(s.explode ?? 0), ...(pieces.length > 0 ? { pieces } : {}) } : {}),
+  };
   return glb(
     {
       asset: { version: "2.0", generator: "RoomBoard solides", extras: { roomboardSolid: spec } },
@@ -345,7 +396,53 @@ export function readSolid(bytes: Uint8Array): SolidSpec | null {
   const base: SolidSpec = { v: 1, kind: o["kind"] as SolidKind, size: [size[0], size[1], size[2]], colored: o["colored"], hidden: o["hidden"] };
   // M14 : `unfold` hors de ]0, 1] ou non fini → absent (lu comme 0), pour qu'un solide de M13 se relise à l'identique.
   const u = o["unfold"];
-  return typeof u === "number" && Number.isFinite(u) && u > 0 && u <= 1 ? { ...base, unfold: u } : base;
+  if (typeof u === "number" && Number.isFinite(u) && u > 0 && u <= 1) return { ...base, unfold: u }; // le dépliage l'emporte sur l'écartement
+  // Vue éclatée : `explode` hors de [0, 1] ou mal formé → absent (vue normale), pièces comprises ; `pieces` mal formé → absent.
+  const e = o["explode"];
+  if (typeof e !== "number" || !Number.isFinite(e) || e < 0 || e > 1) return base;
+  const pieces = readPieces(base.kind, o["pieces"]);
+  return { ...base, explode: e, ...(pieces !== null && pieces.length > 0 ? { pieces } : {}) };
+}
+
+const MAX_PIECES = 64;
+/** Plus grande composante d'un déplacement de pièce, en unités du solide. */
+export const PIECE_MOVE_MAX = 10;
+const isNum3 = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every((v) => typeof v === "number" && Number.isFinite(v));
+/** Quaternion renormalisé (laissé tel quel s'il est déjà unitaire à 1e-9 près : relecture idempotente) ; null si la norme est nulle. */
+function unitQuat(q: readonly number[]): Quat | null {
+  const n = Math.hypot(q[0]!, q[1]!, q[2]!, q[3]!);
+  if (!(n > 1e-12) || !Number.isFinite(n)) return null;
+  return Math.abs(n - 1) <= 1e-9 ? [q[0]!, q[1]!, q[2]!, q[3]!] : [q[0]! / n, q[1]! / n, q[2]! / n, q[3]! / n];
+}
+/** `pieces` lu : null si le champ est mal formé (jamais une partie seulement). */
+function readPieces(kind: SolidKind, raw: unknown): readonly SolidPiece[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_PIECES) return null;
+  const out: SolidPiece[] = [];
+  const seen = new Set<number>();
+  for (const r of raw as unknown[]) {
+    if (typeof r !== "object" || r === null) return null;
+    const { i, move, turn } = r as Record<string, unknown>;
+    if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= pieceCount(kind) || seen.has(i)) return null;
+    if (!isNum3(move, 3) || move.some((v) => Math.abs(v) > PIECE_MOVE_MAX) || !isNum3(turn, 4)) return null;
+    const q = unitQuat(turn);
+    if (q === null) return null;
+    seen.add(i);
+    out.push({ i, move: [move[0]!, move[1]!, move[2]!], turn: q });
+  }
+  return out;
+}
+/** Pièces écrites : celles dont l'index existe et dont les valeurs sont bornées, sans doublon. */
+function validPieces(kind: SolidKind, ps: readonly SolidPiece[] | undefined): SolidPiece[] {
+  const seen = new Set<number>();
+  const out: SolidPiece[] = [];
+  for (const p of ps ?? []) {
+    const q = unitQuat(p.turn);
+    if (q === null || !Number.isInteger(p.i) || p.i < 0 || p.i >= pieceCount(kind) || seen.has(p.i) || !isNum3(p.move, 3) || p.move.some((v) => Math.abs(v) > PIECE_MOVE_MAX)) continue;
+    seen.add(p.i);
+    out.push({ i: p.i, move: [p.move[0], p.move[1], p.move[2]], turn: q });
+    if (out.length >= MAX_PIECES) break;
+  }
+  return out;
 }
 
 /** OH49 (relecture) : réglages d'un solide lus dans l'en-tête (20 octets) puis le seul bloc JSON d'un GLB, jamais le
@@ -535,4 +632,311 @@ export function solidNet(s: SolidSpec, tabs: boolean): SolidNet | null {
   const place = (g: Seg): Seg => [fix(g[0] - x0), fix(g[1] - y0), fix(g[2] - x0), fix(g[3] - y0)];
   const label = s.kind === "cube" ? `Patron du cube · arête ${cmText(s.size[0])}` : `Patron du pavé · ${s.size.map(cmText).join(" × ")}`;
   return { cut: cut.map(place), fold: fold.map(place), tabs: tab.map(place), w: fix(Math.max(...xs) - x0), h: fix(Math.max(...ys) - y0), label };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Vue éclatée : pièces, cadre, prise
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Écartement borné à [0, 1] ; non fini : 0. */
+export const clampExplode = (t: number): number => (Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0);
+/** Écartement où s'arrête la bascule « Vue éclatée » quand on l'allume. */
+export const EXPLODE_ON = 0.5;
+/** Pas des flèches sur la réglette « Écartement ». */
+export const EXPLODE_STEP = 0.05;
+/** Vue éclatée allumée : `explode` présent (même 0) et pas de dépliage. */
+export const isExploded = (s: SolidSpec): boolean => s.explode !== undefined && unfoldOf(s) === 0;
+
+/** Nombre de pièces de la vue éclatée. Un élève de primaire compte « 2 faces planes et 1 face courbe » pour le cylindre, « 1 face
+ *  plane et 1 face courbe » pour le cône : le flanc est une seule pièce. La boule n'a qu'une face courbe : la couper en deux moitiés
+ *  montre qu'elle est creuse sans inventer de face. */
+export function pieceCount(kind: SolidKind): number {
+  return { cube: 6, cuboid: 6, prism: 5, pyramid: 5, cylinder: 3, cone: 2, sphere: 2 }[kind];
+}
+
+/** Rayon de la sphère englobante du solide fermé : la demi-diagonale de sa boîte. */
+const closedRadius = (s: SolidSpec): number => 0.5 * Math.hypot(s.size[0], s.size[1], s.size[2]);
+/** Distance d'écartement maximale (écartement 1) : 0,6 × le rayon du solide fermé. */
+export const explodeReach = (s: SolidSpec): number => 0.6 * closedRadius(s);
+
+/** Cadre de la caméra : centre de la boîte du solide fermé et rayon de cadrage. Éclaté : rayon fermé × (1 + 0,6 × explode), sans marge,
+ *  indépendant de `pieces` (la vue ne saute pas quand on bouge une pièce) ; fermé : la sphère englobante. */
+export function solidFrame(s: SolidSpec): { centre: V3; radius: number } {
+  const e = isExploded(s) ? clampExplode(s.explode ?? 0) : 0;
+  return { centre: [0, 0, 0], radius: closedRadius(s) * (1 + 0.6 * e) };
+}
+
+/** Une pièce de la vue éclatée : contrat lu par la réalité augmentée (OJ10). `centre` et `normal` sont ceux de la pièce fermée (normale
+ *  moyenne pondérée par l'aire, normalisée ; nulle pour le flanc du cylindre, qui reste au centre) ; `offset` = `normal` × explode ×
+ *  `explodeReach` ; `move` et `turn` viennent de `pieces` (identité sinon) ; `mesh` : sommets déjà placés — offset, puis `turn` autour
+ *  de `centre + offset`, puis `move` — dans le repère du solide, sommets propres et arêtes de la pièce seule. L'ordre est celui de `pieces[].i`. */
+export interface SolidPieceGeom {
+  readonly name: string;
+  readonly centre: V3;
+  readonly normal: V3;
+  readonly offset: V3;
+  readonly move: V3;
+  readonly turn: Quat;
+  readonly mesh: SolidMesh;
+}
+
+interface PieceBase {
+  readonly name: string;
+  readonly mesh: SolidMesh;
+  readonly normal: V3;
+  readonly centre: V3;
+}
+
+/** Pièce : normale moyenne (nulle sous 1e-6, la pièce ne bouge pas), centre de la boîte de ses sommets. */
+function pieceOf(name: string, b: Builder, winding: 1 | -1): PieceBase {
+  const mean = b.meanNormal(winding);
+  const n = Math.hypot(...mean);
+  const normal: V3 = n < 1e-6 ? [0, 0, 0] : [mean[0] / n, mean[1] / n, mean[2] / n];
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < b.pos.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, b.pos[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, b.pos[i]!);
+  }
+  return { name, mesh: b.done(), normal, centre: [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2] };
+}
+
+const BOX_NAMES = ["Droite", "Gauche", "Dessus", "Dessous", "Avant", "Arrière"];
+const faceNames = (kind: SolidKind): string[] => {
+  switch (kind) {
+    case "cube":
+    case "cuboid":
+      return BOX_NAMES;
+    case "prism":
+      return ["Base 1", "Base 2", "Face 1", "Face 2", "Face 3"];
+    default:
+      return ["Base", "Face 1", "Face 2", "Face 3", "Face 4"];
+  }
+};
+
+/** Cylindre ou cône, une pièce : le flanc (sommets partagés, arêtes des cercles de bord) ou un disque (centre + cercle). */
+function roundPiece(sx: number, sy: number, sz: number, c: V3, cone: boolean, part: "flank" | "bottom" | "top"): Builder {
+  const b = new Builder();
+  const rx = sx / 2, rz = sz / 2, h = sy / 2;
+  const bottom = ring(SIDES, rx, rz, -h);
+  const top = cone ? null : ring(SIDES, rx, rz, h);
+  const circle = (pts: readonly V3[]): void => pts.forEach((p, i) => b.edge(p, pts[(i + 1) % pts.length]!));
+  if (part === "flank") {
+    const lo = bottom.map((p) => b.vertex(p, c));
+    const hi = top ? top.map((p) => b.vertex(p, c)) : [b.vertex([0, h, 0], c)];
+    for (let i = 0; i < SIDES; i++) {
+      const j = (i + 1) % SIDES;
+      if (top) {
+        b.tri(lo[i]!, hi[j]!, hi[i]!);
+        b.tri(lo[i]!, lo[j]!, hi[j]!);
+      } else b.tri(lo[i]!, lo[j]!, hi[0]!);
+    }
+    circle(bottom);
+    if (top) circle(top);
+    return b;
+  }
+  const up = part === "top";
+  const pts = up ? top! : bottom;
+  const centre = b.vertex([0, up ? h : -h, 0], c);
+  const ids = pts.map((p) => b.vertex(p, c));
+  for (let i = 0; i < SIDES; i++) {
+    const j = (i + 1) % SIDES;
+    if (up) b.tri(centre, ids[j]!, ids[i]!);
+    else b.tri(centre, ids[i]!, ids[j]!);
+  }
+  circle(pts);
+  return b;
+}
+
+/** Une moitié de la boule, coupée à l'équateur ; le cercle de coupe est tracé en arête. */
+function halfSphere(sx: number, sy: number, sz: number, c: V3, upper: boolean): Builder {
+  const b = new Builder();
+  const grid: number[][] = [];
+  const r0 = upper ? 0 : RINGS / 2, r1 = upper ? RINGS / 2 : RINGS;
+  const pts: V3[][] = [];
+  for (let r = r0; r <= r1; r++) {
+    const phi = (Math.PI * r) / RINGS;
+    const row: number[] = [];
+    const rowPts: V3[] = [];
+    for (let k = 0; k <= SIDES; k++) {
+      const th = (2 * Math.PI * k) / SIDES;
+      const p: V3 = [(sx / 2) * Math.sin(phi) * Math.cos(th), (sy / 2) * Math.cos(phi), (sz / 2) * Math.sin(phi) * Math.sin(th)];
+      row.push(b.vertex(p, c));
+      rowPts.push(p);
+    }
+    grid.push(row);
+    pts.push(rowPts);
+  }
+  for (let r = r0; r < r1; r++)
+    for (let k = 0; k < SIDES; k++) {
+      const row = grid[r - r0]!, next = grid[r - r0 + 1]!;
+      const a = row[k]!, bb = row[k + 1]!, cc = next[k]!, d = next[k + 1]!;
+      if (r > 0) b.tri(a, cc, bb);
+      if (r < RINGS - 1) b.tri(bb, cc, d);
+    }
+  const cut = pts[upper ? pts.length - 1 : 0]!;
+  for (let k = 0; k < SIDES; k++) b.edge(cut[k]!, cut[k + 1]!);
+  return b;
+}
+
+/** Pièces du solide fermé, dans l'ordre de `pieces[].i`. */
+function basePieces(s: SolidSpec): PieceBase[] {
+  const [sx, sy, sz] = s.size;
+  const plain = rgb(SOLID_FACE);
+  const tint = (i: number): V3 => (s.colored ? rgb(FACE_TINTS[i % FACE_TINTS.length]!) : plain);
+  const faces = polyFaces(s);
+  if (faces !== null) {
+    const all = faces.flat();
+    const centre: V3 = [0, 1, 2].map((k) => all.reduce((t, p) => t + p[k]!, 0) / all.length) as unknown as V3;
+    const names = faceNames(s.kind);
+    return faces.map((f0, i) => {
+      const f = facingOut(f0, centre);
+      const b = new Builder();
+      const ids = f.map((p) => b.vertex(p, tint(i)));
+      for (let k = 1; k + 1 < f.length; k++) b.tri(ids[0]!, ids[k]!, ids[k + 1]!);
+      f.forEach((p, k) => b.edge(p, f[(k + 1) % f.length]!));
+      return pieceOf(names[i]!, b, 1);
+    });
+  }
+  switch (s.kind) {
+    case "cylinder":
+      return [
+        pieceOf("Disque du dessus", roundPiece(sx, sy, sz, tint(2), false, "top"), 1),
+        pieceOf("Disque du dessous", roundPiece(sx, sy, sz, tint(1), false, "bottom"), 1),
+        pieceOf("Surface qui s'enroule", roundPiece(sx, sy, sz, tint(0), false, "flank"), -1),
+      ];
+    case "cone":
+      return [
+        pieceOf("Disque", roundPiece(sx, sy, sz, tint(1), true, "bottom"), 1),
+        pieceOf("Surface qui s'enroule", roundPiece(sx, sy, sz, tint(0), true, "flank"), -1),
+      ];
+    default:
+      return [
+        pieceOf("Moitié du dessus", halfSphere(sx, sy, sz, tint(0), true), -1),
+        pieceOf("Moitié du dessous", halfSphere(sx, sy, sz, tint(0), false), -1),
+      ];
+  }
+}
+
+/** Rotation du vecteur `v` par le quaternion unitaire `q` = [x, y, z, w]. */
+function rotate(q: Quat, v: V3): V3 {
+  const [qx, qy, qz, qw] = q;
+  const tx = 2 * (qy * v[2] - qz * v[1]), ty = 2 * (qz * v[0] - qx * v[2]), tz = 2 * (qx * v[1] - qy * v[0]);
+  return [v[0] + qw * tx + (qy * tz - qz * ty), v[1] + qw * ty + (qz * tx - qx * tz), v[2] + qw * tz + (qx * ty - qy * tx)];
+}
+
+/** Pièces de la vue éclatée de `s` (écartement absent lu comme 0, `pieces` appliqués tels quels) : voir `SolidPieceGeom`. */
+export function solidPieces(s: SolidSpec): SolidPieceGeom[] {
+  const k = clampExplode(s.explode ?? 0) * explodeReach(s);
+  return basePieces(s).map((base, i) => {
+    const rec = s.pieces?.find((p) => p.i === i);
+    const move: V3 = rec?.move ?? [0, 0, 0];
+    const turn: Quat = rec === undefined ? [0, 0, 0, 1] : (unitQuat(rec.turn) ?? [0, 0, 0, 1]);
+    const offset: V3 = [base.normal[0] * k, base.normal[1] * k, base.normal[2] * k];
+    const pivot: V3 = [base.centre[0] + offset[0], base.centre[1] + offset[1], base.centre[2] + offset[2]];
+    const place = (a: Float32Array): Float32Array => {
+      const out = new Float32Array(a.length);
+      for (let j = 0; j + 2 < a.length; j += 3) {
+        const r = rotate(turn, [a[j]! + offset[0] - pivot[0], a[j + 1]! + offset[1] - pivot[1], a[j + 2]! + offset[2] - pivot[2]]);
+        out[j] = pivot[0] + r[0] + move[0];
+        out[j + 1] = pivot[1] + r[1] + move[1];
+        out[j + 2] = pivot[2] + r[2] + move[2];
+      }
+      return out;
+    };
+    return {
+      name: base.name,
+      centre: base.centre,
+      normal: base.normal,
+      offset,
+      move,
+      turn,
+      mesh: { positions: place(base.mesh.positions), indices: base.mesh.indices, faceColors: base.mesh.faceColors, edges: place(base.mesh.edges) },
+    };
+  });
+}
+
+/** Maillage de la vue éclatée : les maillages des pièces mis bout à bout (sommets propres, arêtes non dédoublonnées). */
+function explodedMesh(s: SolidSpec): SolidMesh {
+  const ps = solidPieces(s);
+  const count = (f: (m: SolidMesh) => number): number => ps.reduce((n, p) => n + f(p.mesh), 0);
+  const positions = new Float32Array(count((m) => m.positions.length));
+  const faceColors = new Float32Array(positions.length);
+  const indices = new Uint16Array(count((m) => m.indices.length));
+  const edges = new Float32Array(count((m) => m.edges.length));
+  let vp = 0, ip = 0, ep = 0;
+  for (const { mesh: m } of ps) {
+    positions.set(m.positions, vp);
+    faceColors.set(m.faceColors, vp);
+    for (let i = 0; i < m.indices.length; i++) indices[ip + i] = m.indices[i]! + vp / 3;
+    edges.set(m.edges, ep);
+    vp += m.positions.length;
+    ip += m.indices.length;
+    ep += m.edges.length;
+  }
+  return { positions, indices, faceColors, edges };
+}
+
+/** Déplacement `move` de la pièce `i` ramené dans les bornes : composantes de ±`PIECE_MOVE_MAX` au plus, et le centre de la pièce
+ *  reste dans le rayon du cadre. Non fini ou pièce inconnue : aucun déplacement. */
+export function clampPieceMove(s: SolidSpec, i: number, move: readonly number[]): V3 {
+  const p = solidPieces({ ...s, pieces: undefined })[i];
+  if (p === undefined || !isNum3(move, 3)) return [0, 0, 0];
+  const m = move.map((v) => Math.min(PIECE_MOVE_MAX, Math.max(-PIECE_MOVE_MAX, v))) as unknown as V3;
+  const f = solidFrame(s);
+  const at = [0, 1, 2].map((k) => p.centre[k]! + p.offset[k]! + m[k]! - f.centre[k]!);
+  const d = Math.hypot(...at);
+  if (d <= f.radius) return m;
+  const r = f.radius / d;
+  return [0, 1, 2].map((k) => at[k]! * r + f.centre[k]! - p.centre[k]! - p.offset[k]!) as unknown as V3;
+}
+
+/** Pièce touchée en `p` (coordonnées normalisées de l'image rendue, 0..1, y vers le bas), la plus proche de la caméra ; null si aucune.
+ *  Même caméra que `orbitPose` (recul pour que la sphère du cadre tienne dans le champ `fovDeg`, regard sur le centre du cadre). */
+export function pickPiece(s: SolidSpec, cam: ModelCamera, aspect: number, fovDeg: number, p: { x: number; y: number }): number | null {
+  const f = solidFrame(s);
+  const half = (fovDeg * Math.PI) / 360;
+  const fit = aspect >= 1 ? half : Math.atan(Math.tan(half) * aspect);
+  const d = f.radius / Math.sin(fit);
+  const cp = Math.cos(cam.pitch);
+  const eye: V3 = [d * cp * Math.sin(cam.yaw), d * Math.sin(cam.pitch), d * cp * Math.cos(cam.yaw)];
+  const fw: V3 = [-eye[0] / d, -eye[1] / d, -eye[2] / d];
+  // droite = avant × haut(0, 1, 0), haut de la caméra = droite × avant
+  let rx = fw[1] * 0 - fw[2] * 1, ry = fw[2] * 0 - fw[0] * 0, rz = fw[0] * 1 - fw[1] * 0;
+  const rn = Math.hypot(rx, ry, rz) || 1;
+  rx /= rn; ry /= rn; rz /= rn;
+  const ux = ry * fw[2] - rz * fw[1], uy = rz * fw[0] - rx * fw[2], uz = rx * fw[1] - ry * fw[0];
+  const th = Math.tan(half);
+  const project = (v: V3): { x: number; y: number; w: number } | null => {
+    const dx = v[0] - f.centre[0] - eye[0], dy = v[1] - f.centre[1] - eye[1], dz = v[2] - f.centre[2] - eye[2];
+    const z = dx * fw[0] + dy * fw[1] + dz * fw[2];
+    if (z <= 1e-9) return null;
+    const x = dx * rx + dy * ry + dz * rz, y = dx * ux + dy * uy + dz * uz;
+    return { x: (x / (z * th * aspect) + 1) / 2, y: (1 - y / (z * th)) / 2, w: 1 / z };
+  };
+  let best: number | null = null;
+  let bestZ = Infinity;
+  solidPieces(s).forEach((piece, index) => {
+    const pos = piece.mesh.positions, idx = piece.mesh.indices;
+    const pts = new Map<number, ReturnType<typeof project>>();
+    const at = (v: number): ReturnType<typeof project> => {
+      if (!pts.has(v)) pts.set(v, project([pos[v * 3]!, pos[v * 3 + 1]!, pos[v * 3 + 2]!]));
+      return pts.get(v)!;
+    };
+    for (let t = 0; t + 2 < idx.length; t += 3) {
+      const a = at(idx[t]!), b = at(idx[t + 1]!), c = at(idx[t + 2]!);
+      if (a === null || b === null || c === null) continue;
+      const den = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+      if (Math.abs(den) < 1e-14) continue;
+      const l1 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / den;
+      const l2 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / den;
+      const l3 = 1 - l1 - l2;
+      if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+      const z = 1 / (l1 * a.w + l2 * b.w + l3 * c.w); // 1/z varie linéairement à l'écran
+      if (z < bestZ) {
+        bestZ = z;
+        best = index;
+      }
+    }
+  });
+  return best;
 }
