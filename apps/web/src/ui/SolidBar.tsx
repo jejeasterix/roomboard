@@ -6,6 +6,7 @@
  */
 import { createSignal, onMount, Show, type Accessor, type JSX } from "solid-js";
 import { canUnfold, countLine, isExploded, UNFOLD_ONLY_NOTE, type SolidSpec } from "../engine/maths/solids";
+import { canShowAr } from "../platform/ar-view";
 import { LabelButton } from "./IconButton";
 import { panelKeyDown } from "./panel-keys";
 
@@ -38,6 +39,8 @@ export interface SolidControls {
   releasePiece(): void;
   setPieceMode(mode: "move" | "turn"): void;
   resetPieces(): void;
+  /** Fabrique le fichier 3D du solide tel qu'il est écrit et l'ouvre en réalité augmentée (iPad, iPhone). */
+  ar?(): void;
 }
 
 export interface PieceChoice {
@@ -137,6 +140,9 @@ export function SolidBar(props: {
         <LabelButton icon="box" label="Arêtes cachées" look="toggle" pressed={props.spec.hidden} attrs={{ "data-solid": "hidden" }} onPress={() => props.controls.toggleHidden()} />
         <LabelButton icon="palette" label="Couleur des faces" look="toggle" pressed={props.spec.colored} attrs={{ "data-solid": "colored" }} onPress={() => props.controls.toggleColored()} />
         <LabelButton icon="rotate-ccw" label="Revenir de face" attrs={{ "data-solid": "front" }} onPress={() => props.controls.front()} />
+        <Show when={props.controls.ar !== undefined && canShowAr()}>
+          <LabelButton icon="view" label="Voir en réalité augmentée" attrs={{ "data-solid": "ar" }} onPress={() => props.controls.ar?.()} />
+        </Show>
         <Show when={!exploded()}>
           <LabelButton icon="scan" label={opened() ? "Replier" : "Déplier"} keys="D" disabled={!able()} attrs={{ "data-solid": "unfold" }} onPress={toggleUnfold} />
         </Show>

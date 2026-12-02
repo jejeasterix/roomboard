@@ -98,7 +98,7 @@ const SPECS: readonly [string, (k: (typeof SOLID_KINDS)[number]) => SolidSpec][]
 
 interface ParsedMesh { counts: number; indices: number[]; points: number[][]; material: string }
 function parseMeshes(usda: string): ParsedMesh[] {
-  return [...usda.matchAll(/def Mesh "[^"]*" \([\s\S]*?\n\}\n/g)].map(([blk]) => {
+  return [...usda.matchAll(/def Mesh "[^"]*" \([\s\S]*?\n    \}\n/g)].map(([blk]) => {
     const arr = (re: RegExp): string => re.exec(blk)![1]!;
     return {
       counts: arr(/int\[\] faceVertexCounts = \[([^\]]*)\]/).split(",").map((s) => Number(s.trim())).every((n) => n === 3) ? arr(/int\[\] faceVertexCounts = \[([^\]]*)\]/).split(",").length : -1,
@@ -150,8 +150,8 @@ describe("OJ10 solidUsda", () => {
     expect(parseMeshes(solidUsda({ ...defaultSolid("cube"), colored: true }))).toHaveLength(6);
     expect(parseMeshes(solidUsda({ ...defaultSolid("cube"), colored: false }))).toHaveLength(1);
   });
-  it("couleur sRGB convertie en linéaire (blanc = 1 1 1, 0,5 sRGB ≈ 0,214)", () => {
-    expect(solidUsda({ ...defaultSolid("cube"), colored: false })).toMatch(/color3f inputs:diffuseColor = \(0\.8\d*, 0\.\d+, 0\.9\d*\)|color3f inputs:diffuseColor = \(/);
+  it("couleur sRGB convertie en linéaire : #EDE8FD (237, 232, 253) donne (0.84687, 0.80695, 0.98225)", () => {
+    expect(solidUsda({ ...defaultSolid("cube"), colored: false })).toContain("color3f inputs:diffuseColor = (0.84687, 0.80695, 0.98225)");
     expect(solidUsda(defaultSolid("cube"))).toContain("float inputs:roughness = 0.6");
     expect(solidUsda(defaultSolid("cube"))).toContain("float inputs:metallic = 0");
   });
