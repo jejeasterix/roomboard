@@ -893,9 +893,10 @@ export function App(props: AppProps): JSX.Element {
   let coverMemo: { doc: unknown; page: string; version: number; value: "shown" | "hidden" | null } | null = null;
   const sourceCoverState = (): "shown" | "hidden" | null => {
     if ((state().selection?.length ?? 0) === 0) return null; // la barre d'objet n'existe que pour une sélection
-    const tab = ws.active();
-    const s = tab.board.engine.state();
-    const doc = tab.board.doc;
+    // L'état publié (`state()`) et non `engine.state()`, qui recalcule tout l'état du moteur (bornes de la sélection
+    // comprises) : appelé à chaque pas d'un glisser, il coûtait ~13 ms par pas sur 200 éléments (oh29, OJ7).
+    const s = state();
+    const doc = ws.active().board.doc;
     if (coverMemo !== null && coverMemo.doc === doc && coverMemo.page === s.page && coverMemo.version === s.version) return coverMemo.value;
     const c = cachesDeLecture(doc, s.page);
     const value = c === null ? null : c.visible ? "shown" : "hidden";
