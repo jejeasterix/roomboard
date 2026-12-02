@@ -725,7 +725,7 @@ mod tests {
         })
     }
 
-    const KEYS: [&str; 7] = [
+    const KEYS: [&str; 8] = [
         "crop",
         "flipX",
         "flipY",
@@ -733,6 +733,7 @@ mod tests {
         "brightness",
         "contrast",
         "transparent",
+        "effects",
     ];
 
     /// Champs de réglage présents dans le `Y.Map` de l'élément, lus ou non.
@@ -1294,5 +1295,44 @@ mod tests {
             serde_json::to_value(&v).expect("json"),
             serde_json::json!({ "asset": ABC, "w": 1.0, "h": 1.0, "sourceAsset": ABC })
         );
+    }
+    /// Réglage `effects` : chaîne opaque (jamais lue), neutre retiré, plafond de 512 octets, gardée par le pot.
+    #[test]
+    fn effects_string_is_stored_opaque_and_cleared_by_neutral_state() {
+        let mut d = Document::blank();
+        let (p, id) = add(&mut d, 640.0, 480.0, IDENTITY);
+        let fx = |s: &str| ImageParamsInput {
+            effects: Some(s.into()),
+            ..ImageParamsInput::default()
+        };
+        set(&mut d, &id, fx("pas du json"), IDENTITY).expect("écrit");
+        assert_eq!(params_of(&d, &id).effects.as_deref(), Some("pas du json"));
+        let i = d.element(&id).and_then(|e| e.image).expect("image");
+        assert_eq!(
+            serde_json::to_value(&i).expect("json")["effects"],
+            "pas du json"
+        );
+        assert!(set(&mut d, &id, fx("pas du json"), IDENTITY)
+            .expect("même")
+            .ids
+            .is_empty());
+        for bad in ["".to_string(), "x".repeat(513)] {
+            set(&mut d, &id, fx(&bad), IDENTITY).expect("neutre");
+            assert_eq!(params_of(&d, &id).effects, None, "{} octets", bad.len());
+        }
+        set(&mut d, &id, fx(&"x".repeat(512)), IDENTITY).expect("512");
+        assert_eq!(params_of(&d, &id).effects.map(|e| e.len()), Some(512));
+        set(&mut d, &id, fx("{}"), IDENTITY).expect("écrit");
+        fill_image(&mut d, &p, &id, '1');
+        assert_eq!(
+            params_of(&d, &id).effects.as_deref(),
+            Some("{}"),
+            "le pot garde les effets"
+        );
+        set_restore(&mut d, &id, ImageParamsInput::default(), IDENTITY, true).expect("rétablir");
+        assert_eq!(params_of(&d, &id).effects, None);
+        assert!(!present(&d, &id).contains(&"effects"));
+        put(&d, &id, "effects", In::Any(Any::from(3.0)));
+        assert_eq!(params_of(&d, &id).effects, None, "non textuel : absent");
     }
 }
