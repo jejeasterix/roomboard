@@ -4,7 +4,7 @@
 import type { SelectionAction, ToolbarHost } from "../app/toolbar-host";
 import type { ToolbarView } from "./item-state";
 
-export type ObjectActionId = SelectionAction | "image" | "recognize-text" | "layer-front" | "layer-back" | "frame-wrap" | "frame-unwrap" | "frame-rename" | "frame-present";
+export type ObjectActionId = SelectionAction | "image" | "recognize-text" | "source-cover" | "layer-front" | "layer-back" | "frame-wrap" | "frame-unwrap" | "frame-rename" | "frame-present";
 export interface ObjectAction {
   readonly id: ObjectActionId;
   readonly label: string;
@@ -54,6 +54,8 @@ export const OBJECT_ACTIONS: readonly ObjectAction[] = Object.freeze([
   a("layer-back", "Arrière-plan", "send-to-back", "back", true),
   a("export", "Exporter la sélection", "export", null, true),
   a("recognize-text", "Reconnaître le texte", "scan-text", "recognize-text", true),
+  // OI77 (D16) : remontre ou recache l'image d'origine d'une page lue.
+  a("source-cover", "Cacher l'image d'origine", "eye-off", "source-cover", true),
   a("remove-center", "Retirer le centre", "close", null, true),
 ]);
 
@@ -71,6 +73,7 @@ const SHOWN: Readonly<Record<ObjectActionId, (v: ToolbarView) => boolean>> = {
   image: (v) => some(v) && !!v.selectionImage && (v.selectionWeb ?? null) === null,
   // Élément web : le moteur met déjà `selectionImage` à null (engine.test.ts, « selectionWeb rempli et selectionImage nul »).
   "recognize-text": (v) => some(v) && !!v.selectionImage,
+  "source-cover": (v) => some(v) && (v.sourceCover ?? null) !== null,
   "open-page": (v) => some(v) && v.selectionWeb?.type === "page",
   "web-card-image": (v) => some(v) && v.selectionWeb?.type === "page",
   "edit-block": (v) => some(v) && v.selectionWeb?.type === "code",
@@ -110,13 +113,14 @@ const LOOK: Readonly<Partial<Record<ObjectActionId, (a: ObjectAction, v: Toolbar
   angles: (a, v) => ({ label: a.label, icon: a.icon, pressed: v.anglesShown === true }),
   "rotation-center": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.centering === true }),
   "keep-original": (a, v) => ({ label: a.label, icon: a.icon, pressed: v.keepOriginal === true }),
+  "source-cover": (a, v) => (v.sourceCover === "hidden" ? { label: "Cacher l'image d'origine", icon: "eye-off", pressed: null } : { label: "Montrer l'image d'origine", icon: "eye", pressed: null }),
   hide: (a, v) => (v.selectionHidden === true ? { label: "Montrer", icon: "eye", pressed: null } : { label: a.label, icon: a.icon, pressed: null }),
 };
 export function objectActionLook(a: ObjectAction, v: ToolbarView): ObjectActionLook {
   return LOOK[a.id]?.(a, v) ?? { label: a.label, icon: a.icon, pressed: null };
 }
 
-type Host = Pick<ToolbarHost, "selection" | "runAction" | "imagePanel" | "recognizeText">;
+type Host = Pick<ToolbarHost, "selection" | "runAction" | "imagePanel" | "recognizeText" | "toggleSourceCover">;
 const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   duplicate: (h) => h.selection("duplicate"),
   copy: (h) => h.selection("copy"),
@@ -141,6 +145,7 @@ const PLAY: Readonly<Record<ObjectActionId, (h: Host) => void>> = {
   "frame-present": (h) => h.runAction("frame-present"),
   image: (h) => h.imagePanel(),
   "recognize-text": (h) => h.recognizeText?.(),
+  "source-cover": (h) => h.toggleSourceCover?.(),
   "open-page": (h) => h.selection("open-page"),
   "web-card-image": (h) => h.selection("web-card-image"),
   "edit-block": (h) => h.selection("edit-block"),

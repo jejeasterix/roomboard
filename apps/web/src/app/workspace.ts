@@ -51,6 +51,7 @@ import { insertTableGrid } from "../platform/table-insert";
 import type { TypedFiles } from "../platform/typed-files";
 import type { BoardSession } from "./board-session";
 import { createContainerIO, missingOf, typed } from "./container-io";
+import { fenetresOf, withFenetres, type WindowsBridge } from "./fenetres-file";
 import { createFragmentOps, SELECTION_NAME, tabSessionView, type InsertOutcome } from "./fragments";
 import { IDENTITY_MATRIX } from "../core/shapes";
 import { capturePage, type PageBackdrop } from "./desktop-page";
@@ -149,9 +150,9 @@ export interface WorkspaceDeps {
   /** OG99 (D21) : mode d'import d'un PDF déposé, importé ou passé au lancement (boîte « Comment importer ce PDF ? ») ;
    *  OH69 (D6) : aussi d'un document Word converti, `word` vrai (boîte « Comment importer ce document ? »).
    *  null : Annuler. Absent (tests, CLI) : mode page, aucune question. */
-  /** OI77 (D12) : proposition de reconnaître le texte d'un document scanné. `enabled` : réglage d'appareil ; vrai, la
-   *  proposition remplace l'avis du scan et `show` la montre une fois l'onglet ouvert. Absent (tests, CLI) : l'avis seul. */
-  readonly textOffer?: { enabled(): boolean; show(): void };
+  /** OI77 (D12) : lit la page montrée d'un document scanné importé en mode « modifiable » (la carte vaut la lecture, aucune
+   *  autre question) ; lancée une fois l'onglet ouvert, à la place de l'avis du scan. Absent (tests, CLI) : l'avis seul. */
+  readonly readScan?: () => boolean | void;
   askPdfMode?(name: string, word?: boolean): Promise<PdfImportMode | null>;
   /** OG99 (D24, D25) : extraction, sonde des polices, décodeur, attente entre deux pages, marque d'attente et mesures du
    *  mode modifiable ; absent : mode page, aucune question. */
@@ -302,6 +303,8 @@ export interface Workspace {
   annotationTab(): Promise<TabSession | null>;
   /** C11a (P4) : document de l'onglet en `.roomboard` (la sorte d'onglet n'est pas écrite, P26). */
   encodeTab(tab: TabSession): Promise<Uint8Array>;
+  /** OJ7 : l'App prête ses fenêtres du temps : enregistrées dans chaque `.roomboard` écrit, rouvertes à l'ouverture. */
+  bindWindows(bridge: WindowsBridge | null): void;
   /** C11a (P4) : document de l'onglet d'annotation remplacé (même place, même id, même cible, « modifié ») ; false si
    *  illisible ou sans onglet d'annotation. */
   replaceAnnotation(bytes: Uint8Array): Promise<boolean>;
@@ -543,6 +546,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
     }
     return lost;
   };
+  let windows: WindowsBridge | null = null;
   const io = createContainerIO({ core, codec: deps.codec, say, makeAssets, ...(relinkMedia ? { relink } : {}) });
   // Vignette (D29) : une relecture en échec n'est qu'une vignette en moins, dite à la console, jamais par une boîte.
   const thumbIo = createContainerIO({ core, codec: deps.codec, say: async (m) => console.warn(`RoomBoard : vignette non rendue (${m})`), makeAssets });
@@ -609,7 +613,7 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         }, to),
     };
     const files = createFileController({
-      encode: (now, appVersion) => io.encode(board.doc, assets, now, appVersion, { kind: "document" }),
+      encode: async (now, appVersion) => withFenetres(await io.encode(board.doc, assets, now, appVersion, { kind: "document" }), windows?.snapshot() ?? null),
       importFiles: (f) => ws.importFiles(f, null),
       exportPdf: () => ws.exportPdf(),
       saveBlocked: () => (slot.unread || missingOf(board.doc, assets).length > 0 ? UNREAD_ASSETS_MESSAGE : null),
@@ -720,7 +724,11 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       const read = await io.read(name, file.bytes, "document", docPath);
       const lost = takeLost(docPath, read?.doc);
       if (read === null) return false;
-      return (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost)) !== null;
+      const added = (await addTab(read.doc, { name, target: file.target }, read.assets, read.unread, lost)) !== null;
+      // OJ7 : les fenêtres du temps du fichier se rouvrent (arrêtées) ; un fichier sans elles s'ouvre comme avant.
+      const saved = added && windows !== null ? fenetresOf(file.bytes) : null;
+      if (saved !== null) windows?.restore(saved);
+      return added;
     },
     async openPdf(file) {
       const name = baseName(file.name);
@@ -756,14 +764,16 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
       if (fontToast !== null) showToast(fontToast.message, fontToast.ms);
       // Avant l'onglet, comme avant (D4) ; OH73 : dans la bulle, qui ajoute chaque avis sous le précédent.
       const toast = deps.toast;
-      // OI77 (D12) : sur la voie scanné, la proposition remplace l'avis quand le réglage est vrai.
-      const offer = deps.textOffer !== undefined && deps.textOffer.enabled() && opened.notices.some((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      // OI77 (D12) : sur la voie scanné, la lecture remplace l'avis.
+      const offer = deps.readScan !== undefined && opened.notices.some((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
+      const scanNotices = opened.notices.filter((n) => n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE);
       for (const n of opened.notices) {
         if (offer && (n === PDF_SCAN_MESSAGE || n === OFFICE_SCAN_MESSAGE)) continue;
         if (toast === undefined) await say(n); else toast(n);
       }
       const added = (await addTab(opened.doc, { name: opened.tabName, target: null }, opened.assets)) !== null;
-      if (added && offer) deps.textOffer?.show();
+      // OJ7 : la lecture ne part pas (une autre tourne) : l'avis du scan, retiré plus haut, est redit.
+      if (added && offer && deps.readScan?.() === false) for (const n of scanNotices) if (toast === undefined) await say(n); else toast(n);
       return added;
     },
     // OI77 : rendu propre à la lecture, hors du cache des miniatures (ni annulé par une miniature d'une autre taille, ni gardé) ;
@@ -894,6 +904,9 @@ export async function createWorkspace(deps: WorkspaceDeps): Promise<Workspace> {
         return null;
       }
       return addTab(core.blank(), null, makeAssets(), false, new Map(), { kind: "annotation", activate: false });
+    },
+    bindWindows(bridge) {
+      windows = bridge;
     },
     encodeTab: (tab) => io.encode(tab.board.doc, tab.assets, deps.now(), APP_VERSION, { kind: "document" }),
     async replaceAnnotation(bytes) {

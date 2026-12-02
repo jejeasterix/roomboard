@@ -9,7 +9,7 @@ const shown = (v: ToolbarView): string[] => OBJECT_ACTIONS.filter((a) => objectA
 describe("actions de la barre d'objet (OG41, D19)", () => {
   it("ordre : principales puis « … » (Premier plan, Arrière-plan, Exporter la sélection)", () => {
     expect(OBJECT_ACTIONS.filter((a) => !a.more).map((a) => a.id)).toEqual(["duplicate", "copy", "paste", "group", "ungroup", "frame-unwrap", "frame-rename", "frame-present", "image", "open-page", "web-card-image", "edit-block", "edit-activity", "mirror", "hide", "hide-cells", "show-cells", "break-blocks", "group-blocks", "angles", "rotation-center", "keep-original", "delete"]);
-    expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Mettre dans un cadre", "Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte", "Retirer le centre"]);
+    expect(OBJECT_ACTIONS.filter((a) => a.more).map((a) => a.label)).toEqual(["Mettre dans un cadre", "Premier plan", "Arrière-plan", "Exporter la sélection", "Reconnaître le texte", "Cacher l'image d'origine", "Retirer le centre"]);
   });
   it("OH48 : « Casser » et « Faire une dizaine » ont chacun leur icône, distincte de Grouper et Dégrouper", () => {
     const icon = (id: string): string => OBJECT_ACTIONS.find((a) => a.id === id)!.icon;
@@ -194,5 +194,22 @@ describe("OI77 (D11) : Reconnaître le texte", () => {
     const host = { selection: vi.fn(), runAction: vi.fn(), imagePanel: vi.fn(), recognizeText: vi.fn() } as unknown as ToolbarHost;
     playObjectAction("recognize-text", host);
     expect(host.recognizeText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OI77 (D16) : Cacher / Montrer l'image d'origine", () => {
+  const act = OBJECT_ACTIONS.find((a) => a.id === "source-cover")!;
+  const vue = (sourceCover: "shown" | "hidden" | null): ToolbarView => ({ selection: ["a"], sourceCover } as unknown as ToolbarView);
+  it("montrée seulement quand la page porte un cache, dans « … »", () => {
+    expect([objectActionShown("source-cover", vue(null)), objectActionShown("source-cover", vue("shown")), objectActionShown("source-cover", vue("hidden")), act.more]).toEqual([false, true, true, true]);
+  });
+  it("mots de tous les jours : le libellé suit l'état", () => {
+    expect(objectActionLook(act, vue("shown")).label).toBe("Montrer l'image d'origine");
+    expect(objectActionLook(act, vue("hidden")).label).toBe("Cacher l'image d'origine");
+  });
+  it("joue toggleSourceCover de l'hôte", () => {
+    const toggleSourceCover = vi.fn();
+    playObjectAction("source-cover", { toggleSourceCover } as never);
+    expect(toggleSourceCover).toHaveBeenCalledTimes(1);
   });
 });

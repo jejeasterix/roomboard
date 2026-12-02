@@ -72,7 +72,7 @@ export async function openBoardDocument(file: BoardFile, deps: BoardReadDeps): P
 /** OH69 (D14), OI75 : avis du repli d'un document Office converti dont la lecture modifiable a échoué. */
 export const officeFallbackMessage = (name: string): string => `${name} : le texte et les images n'ont pas pu devenir modifiables. Le document est importé tel quel.`;
 /** OH69 (D15), OI75 : document Office converti fait d'images, dit à la place de `PDF_SCAN_MESSAGE`. */
-export const OFFICE_SCAN_MESSAGE = "Ce document est fait d'images. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.";
+export const OFFICE_SCAN_MESSAGE = "Ce document est fait d'images. Il est importé tel quel.";
 
 /** OH69 (D7, D8) : PDF converti d'un document Word — original présent ET nom `.docx`, `.doc` ou `.odt`. Un PDF nommé
  *  `x.docx`, sans original, n'en est pas un. */

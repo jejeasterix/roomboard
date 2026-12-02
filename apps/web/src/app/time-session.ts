@@ -27,7 +27,17 @@ export interface TimeSessionDeps {
   nextPage(): void;
   random?(): number;
 }
+/** OJ7 : ce qui s'enregistre d'une fenêtre. Une marche en cours est enregistrée arrêtée, avec son temps du moment. */
+export interface TimeSnapshot {
+  readonly countdown: { readonly phase: "ready" | "paused" | "ended"; readonly durationMs: number; readonly leftMs: number };
+  readonly stopwatch: { readonly elapsedMs: number; readonly laps: readonly number[] };
+  readonly clock: { readonly look: ClockState["look"]; readonly exercise: boolean; readonly minutes: number };
+  readonly ends: EndOptions;
+}
 export interface TimeSession {
+  snapshot(): TimeSnapshot;
+  /** Remet l'état enregistré : tout est à l'arrêt, rien ne sonne ni ne clignote. */
+  restore(s: TimeSnapshot): void;
   tab(): TimeTab | null;
   open(tab: TimeTab): void;
   close(): void;
@@ -110,6 +120,25 @@ export function createTimeSession(deps: TimeSessionDeps): TimeSession {
       tab = null;
       c = cd.reset(c);
       w = sw.newStopwatch();
+      blinkUntil = null;
+      arm();
+      tell();
+    },
+    snapshot() {
+      const now = deps.now();
+      const left = cd.remainingMs(c, now);
+      return {
+        countdown: { phase: c.phase === "running" || c.phase === "paused" ? "paused" : c.phase, durationMs: c.durationMs, leftMs: c.phase === "ready" ? c.durationMs : left },
+        stopwatch: { elapsedMs: sw.elapsedMs(w, now), laps: [...w.laps] },
+        clock: { look: k.look, exercise: k.exercise, minutes: k.minutes },
+        ends,
+      };
+    },
+    restore(s) {
+      c = { durationMs: s.countdown.durationMs, phase: s.countdown.phase, endsAt: null, leftMs: s.countdown.leftMs, typed: "", typedAt: null };
+      w = { startedAt: null, carriedMs: s.stopwatch.elapsedMs, laps: [...s.stopwatch.laps] };
+      k = { look: s.clock.look, exercise: s.clock.exercise, minutes: s.clock.minutes };
+      ends = { ...s.ends };
       blinkUntil = null;
       arm();
       tell();

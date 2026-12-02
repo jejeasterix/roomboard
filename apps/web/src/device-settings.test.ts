@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, PROPOSE_TEXT_KEY, SIDEBAR_KEY, TEXT_LANGUAGE_KEY } from "./device-settings";
+import { createDeviceSettings, FRAME_KEY, INSTRUMENTS_KEY, ITEM_STYLE_KEY, parseInstrumentPrefs, readInstrumentPrefs, writeInstrumentPrefs, NO_ISLAND, OPTION_SECTIONS_KEY, islandKey, PALM_ERASER_KEY, SIDEBAR_KEY, TEXT_LANGUAGE_KEY } from "./device-settings";
 import { DEFAULT_ITEM_STYLE } from "./engine/item-style";
 import { DEFAULT_PREFS } from "./instruments/model";
 import type { KeyValue } from "./profile-store";
@@ -222,24 +222,14 @@ describe("sections du panneau d'options (OG23, T2)", () => {
   });
 });
 
-describe("proposition de reconnaître le texte (OI77, D12)", () => {
-  it("clé roomboard.texte.proposer ; absente : vrai par défaut", () => {
-    expect(PROPOSE_TEXT_KEY).toBe("roomboard.texte.proposer");
-    expect(createDeviceSettings(memoryKv()).proposeText()).toBe(true);
-  });
-  it("couper écrit « non », rallumer retire la clé ; relu par une nouvelle instance ; onChange prévenu ; sans stockage : mémoire seule", () => {
+describe("OI77 (D12) : plus de réglage de proposition de lecture", () => {
+  it("l'ancienne clé stockée sur le poste est ignorée : ni lue, ni écrite, aucun accesseur", () => {
     const kv = memoryKv();
+    kv.map.set("roomboard.texte.proposer", "non");
     const s = createDeviceSettings(kv);
-    const cb = vi.fn();
-    s.onChange(cb);
-    expect(s.setProposeText(false)).toBe(true);
-    expect(kv.map.get(PROPOSE_TEXT_KEY)).toBe("non");
-    expect(createDeviceSettings(kv).proposeText()).toBe(false);
-    expect(s.setProposeText(true)).toBe(true);
-    expect(kv.map.has(PROPOSE_TEXT_KEY)).toBe(false);
-    expect(cb).toHaveBeenCalledTimes(2);
-    const mem = createDeviceSettings(null);
-    expect([mem.setProposeText(false), mem.proposeText()]).toEqual([false, false]);
+    expect(Object.keys(s).some((k) => /propos/i.test(k))).toBe(false);
+    s.setPalmEraser(false);
+    expect(kv.map.get("roomboard.texte.proposer")).toBe("non"); // laissée telle quelle
   });
 });
 

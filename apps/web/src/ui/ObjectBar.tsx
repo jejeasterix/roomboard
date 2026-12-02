@@ -357,8 +357,8 @@ export function ObjectBar(props: ObjectBarProps): JSX.Element {
               const keys = barShortcut(a.shortcut);
               return (
                 <button type="button" role="menuitem" data-selection-action={a.id} aria-keyshortcuts={keys?.aria ?? undefined} onClick={() => choose(a)}>
-                  <Icon name={a.icon} />
-                  <span>{a.label}</span>
+                  <Icon name={objectActionLook(a, props.view()).icon} />
+                  <span>{objectActionLook(a, props.view()).label}</span>
                   <Show when={keys}>{(k) => <span class="rb-menu-key" data-shortcut aria-hidden="true">{k().text}</span>}</Show>
                 </button>
               );

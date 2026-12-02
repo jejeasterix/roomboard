@@ -32,6 +32,8 @@ export interface ToolbarHost {
   imagePanel(): void;
   /** OI77 (D11) : « Reconnaître le texte » de la barre d'objet, sur l'image sélectionnée ; absent (hôte partiel) : sans effet. */
   recognizeText?(): void;
+  /** OI77 (D16) : cache ou montre l'image d'origine d'une page lue ; absent (hôte partiel) : sans effet. */
+  toggleSourceCover?(): void;
   /** design-l4 (L4-9) : segment de la commande Dessin / Souris ; absent (hôte partiel) : le segment rejoue l'action. */
   pointer?(mode: PointerMode): void;
 }

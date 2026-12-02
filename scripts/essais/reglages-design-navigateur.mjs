@@ -76,7 +76,8 @@ try {
   const rows = await page.$$eval(`${PANEL} button[data-reglage]`, (l) => l.map((b) => ({ k: b.dataset.reglage, h: b.getBoundingClientRect().height })));
   const low = rows.filter((r) => r.h < 44);
   // OI61 D6 : la rangée « Remettre les barres à leur place » s'ajoute (7 → 8), puis OI77 « Proposer de reconnaître le texte des documents scannés » (→ 9), toujours 44 px au moins.
-  check(rows.length === 9 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
+  // OJ7 : l'interrupteur « proposer-texte » retiré (une seule question à l'import d'un PDF) : 9 → 8 rangées.
+  check(rows.length === 8 && rows.some((r) => r.k === "barres-reset") && low.length === 0, `S2 : ${rows.length} rangées, toutes de 44 px au moins${low.length ? ` (trop basses : ${JSON.stringify(low)})` : ""}`);
   const overflow = await popover.evaluate((el) => el.scrollWidth - el.clientWidth);
   check(overflow <= 0, `S2 : aucun défilement horizontal du panneau (${overflow} px de trop)`);
 

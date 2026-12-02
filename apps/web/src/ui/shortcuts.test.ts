@@ -30,7 +30,7 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = {
   "tool-trace-num": ["tool", "trace"], "tool-polygon": ["tool", "polygon"], "tool-times-table": ["tool", "times-table"],
   superscript: ["script", "super"], subscript: ["script", "sub"], "math-symbols": ["symbols", "."], calculator: ["calculator", "n"],
   ruler: ["instrument", "ruler"], "set-square": ["instrument", "set-square"], protractor: ["instrument", "protractor"], compass: ["instrument", "compass"],
-  curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"], "recognize-text": ["textKey", "recognize-text"],
+  curtain: ["cover", "curtain"], spotlight: ["cover", "spotlight"], magnifier: ["cover", "magnifier"], "recognize-text": ["textKey", "recognize-text"], "source-cover": ["textKey", "source-cover"],
   "cell-place": ["cell", "place"], "cell-unplace": ["cell", "unplace"], "table-fit": ["cell", "fit"], "cell-image": ["cell", "cell-image"],
   "table-fit-content": ["table", "fit-content"], "table-border-set": ["table", "border-set"], "table-border-none": ["table", "border-none"], "table-sort-asc": ["table", "sort-asc"], "table-sort-desc": ["table", "sort-desc"], "table-ha-next": ["table", "ha-next"], "table-va-next": ["table", "va-next"], "table-header": ["table", "header-toggle"], "table-shade-open": ["table", "shade-open-toggle"], "table-col-wider": ["table", "col-wider"], "table-col-narrower": ["table", "col-narrower"], "table-row-taller": ["table", "row-taller"], "table-row-shorter": ["table", "row-shorter"],
   "table-row-up": ["table", "row-up"], "table-row-down": ["table", "row-down"], "table-col-left": ["table", "col-left"], "table-col-right": ["table", "col-right"],
@@ -344,6 +344,10 @@ describe("OI68 : gestes des cadres (T7)", () => {
 
 describe("OI77 : Alt+Maj+L, Reconnaître le texte (textKey)", () => {
   const k = (o: Partial<KeyLike> = {}): KeyLike => ({ key: "L", code: "KeyL", ctrlKey: false, metaKey: false, shiftKey: true, altKey: true, isComposing: false, target: null, ...o });
+  it("OI77 (D16) : Alt+Maj+O cache ou montre l'image d'origine", () => {
+    expect(textKey(k({ key: "O", code: "KeyO" }))).toBe("source-cover");
+    expect(textKey(k({ code: "KeyO", altKey: false }))).toBeNull();
+  });
   it("lu par `code` (Option+L donne un signe sous macOS), Alt et Maj seuls", () => {
     expect(textKey(k())).toBe("recognize-text");
     expect(textKey(k({ key: "¬" }))).toBe("recognize-text");

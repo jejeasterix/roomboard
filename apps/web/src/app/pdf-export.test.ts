@@ -199,6 +199,13 @@ describe("export PDF annoté (PF20, PF21)", () => {
     expect((await texts(r.bytes))[1]).toBe("RoomBoard page 2");
   });
 
+  it("OI77 (D16) : page scannée lue (cache + lignes de texte, aucun trait) : la superposition qui recouvre la page d'origine est demandée, une seule image par-dessus", async () => {
+    const seen: OverlayRequest[] = [];
+    const r = await done(exportPdf(source([{ backdrop: { page: 0 }, elements: 4 }]), store({ [A]: await sourcePdf({ pages: 1 }) }), deps({ overlay: pngProducer(seen) })));
+    expect(seen).toEqual([{ pageId: "p0", rect: rectOf(612, 792), box: { w: 612, h: 792 } }]);
+    expect(await xobjects(r.bytes)).toEqual([["/Image"]]);
+  });
+
   it("page tournée de 90° : boîte vue 792 × 612, superposition dans la boîte vue, texte gardé (Review Focus 1)", async () => {
     const seen: OverlayRequest[] = [];
     const doc = source([{ backdrop: { page: 0, rect: rectOf(792, 612) }, elements: 1, bounds: { x0: 10, y0: 10, x1: 20, y1: 20 } }]);

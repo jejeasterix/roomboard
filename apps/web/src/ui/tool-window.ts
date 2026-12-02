@@ -37,3 +37,37 @@ export function fitWindow(r: WindowRect, lim: WindowLimits): WindowRect {
 export function startRect(area: Box, top: number, size: Box): WindowRect {
   return { x: Math.max(0, Math.round(area.w - EDGE - size.w)), y: Math.max(0, Math.round(top)), w: Math.round(size.w), h: Math.round(size.h) };
 }
+
+/** Écart entre deux fenêtres posées côte à côte. */
+export const SIDE_GAP = 16;
+
+/** OJ7 : place d'une fenêtre neuve de taille `size`. `placed` : places des fenêtres déjà ouvertes, la dernière en dernier.
+ *  La première prend `home` ; la suivante se pose à gauche de la dernière (écart `SIDE_GAP`, même hauteur) tant qu'elle
+ *  tient dans `area` ; sinon la rangée suivante, sous la dernière, à `home.x` ; sinon null (l'appelant retombe en cascade).
+ *  `area` 0 × 0 : pas encore mesurée, seul le bord gauche borne. */
+export function placeBeside(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point | null {
+  const prev = placed.at(-1);
+  if (prev === undefined) return { x: home.x, y: home.y };
+  const free = area.w === 0 && area.h === 0;
+  const fits = (p: Point): boolean => p.x >= 0 && p.y >= 0 && (free || (p.x + size.w <= area.w && p.y + size.h <= area.h));
+  const left = { x: prev.x - SIDE_GAP - size.w, y: prev.y };
+  if (fits(left)) return left;
+  const below = { x: home.x, y: prev.y + prev.h + SIDE_GAP };
+  return fits(below) ? below : null;
+}
+
+/** Décalage de la fenêtre suivante, vers la gauche et vers le bas, quand il n'y a plus de place à côté (une seule règle). */
+export const WINDOW_CASCADE_STEP = 32;
+
+/** `placeBeside`, puis, faute de place, la cascade depuis `home`, vers la gauche et vers le bas (`home` est le coin haut
+ *  droit) : la n-ième fenêtre à n × `WINDOW_CASCADE_STEP`, recommencée quand elle sortirait de `area` ; chaque place
+ *  reste distincte tant que la case en a (relecture OJ7 : une cascade depuis la dernière, rebornée, empilait les fenêtres). */
+export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point {
+  const spot = placeBeside(placed, size, home, area);
+  if (spot !== null) return spot;
+  const free = area.w === 0 && area.h === 0;
+  const room = (span: number, at: number, len: number): number => (free ? Infinity : Math.floor(Math.max(0, span - at - len) / WINDOW_CASCADE_STEP));
+  const turn = 1 + Math.max(0, Math.min(Math.floor(home.x / WINDOW_CASCADE_STEP), room(area.h, home.y, size.h)));
+  const k = placed.length % turn;
+  return { x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP };
+}

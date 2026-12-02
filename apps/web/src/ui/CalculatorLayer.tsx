@@ -19,6 +19,8 @@ export const CLOSE_LABEL = "Fermer";
 /** Taille de repli (avant mesure) : 4 touches de 64 px, écarts et marges ; hauteur : barre, affichage, 6 rangées, bouton. */
 const FALLBACK_W = 288;
 const FALLBACK_H = 640;
+/** Taille prise pour ranger les calculatrices côte à côte (avant que la nouvelle soit mesurée). */
+export const CALCULATOR_SIZE = Object.freeze({ w: FALLBACK_W, h: FALLBACK_H });
 
 export interface CalculatorLayerProps {
   readonly calculator: Calculator;
@@ -26,6 +28,8 @@ export interface CalculatorLayerProps {
   /** Place de l'onglet (coin haut gauche, px de `mount`) ; nulle : centre du conteneur. */
   readonly start: Point | null;
   moved(p: Point): void;
+  /** Place de départ, une fois bornée à la scène : la calculatrice suivante s'y décale. */
+  placed?(p: Point): void;
   place(text: string, at: { x: number; y: number } | null): boolean;
   close(refocus: boolean): void;
 }
@@ -51,6 +55,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   };
   const home = clamp(props.start ?? { x: bounds().w / 2, y: bounds().h / 2 });
   const [pos, setPos] = createSignal<Point>(home);
+  props.placed?.(home);
   const commit = (p: Point): void => {
     setPos(p);
     props.moved(p);

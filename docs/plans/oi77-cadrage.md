@@ -56,11 +56,7 @@ CSP au plus juste ; vocabulaire). Le reste est tranché ici.
 - **D15 Échecs** : messages fixes en français, jamais l'erreur brute de la bibliothèque : « Aucun texte trouvé. »
   (rien posé), « La lecture du texte n'a pas abouti. » (chargement ou lecture en échec). Mots « Tesseract » et « Wasm »
   ajoutés à `vocabulaire-interdit.json` ; « modèle » n'y entre pas (« modèles 3D » l'emploie), contrôlé par relecture.
-- **D12 Proposition à l'import (priorité 4)** : quand l'import d'un PDF prend la voie « scanné » (`PDF_SCAN_MESSAGE`), une
-  fois : « Ce document semble scanné. Reconnaître le texte ? » (Oui, Non, Ne plus demander ; réglage
-  `roomboard.texte.proposer`). Oui lit la page courante (une page dure plusieurs secondes ; l'utilisateur relance page
-  par page, par le même outil). `PDF_SCAN_MESSAGE` est réécrit pour ne plus dire que le texte « ne peut pas devenir modifiable ».
-  Le cas Office (`OFFICE_SCAN_MESSAGE`) suit le même chemin.
+- **D12 Lecture à l'import (révisé)** : plus de seconde question ; la carte « Pouvoir modifier le texte et les images » vaut la lecture : un PDF ou document scanné ainsi importé est lu de lui-même (page montrée, avancement et annulation de `recognizeText`) ; « Garder la page telle quelle » ne lit rien ; l'image : inchangée. Réglage `proposeText` et boîte supprimés. Une fois le texte posé, l'image d'origine est cachée dessous (D16, `reconnaissance/cache.ts`) ; « Cacher / Montrer l'image d'origine », menu « … » de la barre d'objet, Alt+Maj+O.
 - **D13 Mesure** : page de test fabriquée (texte français connu, accents), rendue en PNG par Chromium avec les polices
   livrées, figée dans `apps/web/src/fixtures/`. Un script node lit la page avec les mêmes données et compte les mots justes
   (≥ 95 % exigé) ; le taux va dans la PR. Comptage : mots séparés par les blancs, ponctuation de bord retirée,

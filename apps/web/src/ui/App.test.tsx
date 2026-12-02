@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { createTextOffer } from "../app/text-offer";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "solid-js/web";
@@ -177,6 +176,7 @@ function fakeTab(name: string, over: Partial<Record<string, unknown>> = {}): Fak
     stage,
     doc: {
       pageIds: () => ["p1", "p2", "p3"],
+      elementIds: () => [] as string[],
       elementIdsOfKind: () => [] as string[],
       page: (id: string) => ({ id, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null }),
       // OG34 : le panneau d'options lit l'élément choisi (sections Média et Objet 3D).
@@ -248,6 +248,7 @@ function fakeWorkspace(first: FakeTab): Workspace {
     tabs,
     active: () => tabs.active()!.session,
     openDocument: vi.fn(async () => true),
+    bindWindows: vi.fn(),
     newBlank: vi.fn(async () => undefined),
     close: vi.fn(async () => true),
     importFiles: vi.fn(async () => ({ opened: [], rejected: [] })),
@@ -287,7 +288,7 @@ function fakeFiles(picks: ({ name: string; text: string } | null)[] = []) {
   } satisfies ProfileFiles;
 }
 
-function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; textOffer?: AppProps["textOffer"] } = {}) {
+function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabilities; files?: ReturnType<typeof fakeFiles>; kv?: KeyValue; library?: AppProps["library"]; annotation?: AnnotationUi; device?: AppProps["device"]; backgrounds?: AppProps["backgrounds"]; sidebar?: AppProps["sidebar"]; present?: AppProps["present"]; calculator?: AppProps["calculator"]; bindScanReader?: AppProps["bindScanReader"] } = {}) {
   const tab = opts.tab ?? fakeTab("Sans titre.roomboard");
   const workspace = fakeWorkspace(tab);
   const store = createProfileStore(opts.kv ?? null, BUILTIN_PROFILES);
@@ -322,7 +323,7 @@ function renderApp(opts: { tab?: FakeTab; profile?: string; caps?: RuntimeCapabi
         {...(opts.sidebar ? { sidebar: opts.sidebar } : {})}
         {...(opts.present ? { present: opts.present } : {})}
         {...(opts.calculator ? { calculator: opts.calculator } : {})}
-        {...(opts.textOffer ? { textOffer: opts.textOffer } : {})}
+        {...(opts.bindScanReader ? { bindScanReader: opts.bindScanReader } : {})}
       />
     ),
     container,
@@ -492,44 +493,19 @@ describe("App (T95)", () => {
     expect(bouton?.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+L");
   });
 
-  describe("OI77 (D12) : proposition de reconnaître le texte", () => {
-    const offer = (): { open: () => boolean; close: () => void; show: () => void } => createTextOffer();
-    it("proposition ouverte : trois boutons ; Non la ferme sans rien lire ni écrire", async () => {
-      const textOffer = offer();
-      const device = createDeviceSettings(null);
-      const { container } = renderApp({ textOffer, device });
-      textOffer.show();
-      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
-      const toastBefore = container.querySelector(".rb-toast")?.textContent ?? "";
-      click(container.querySelector('[data-offer-action="no"]'));
-      expect([container.querySelector('[data-panel="text-offer"]'), container.querySelector(".rb-toast")?.textContent ?? "", device.proposeText()]).toEqual([null, toastBefore, true]);
-    });
-    it("Oui ferme la proposition et lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »)", async () => {
-      const textOffer = offer();
-      const { container } = renderApp({ textOffer });
-      textOffer.show();
-      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
-      click(container.querySelector('[data-offer-action="yes"]'));
+  describe("OI77 (D12) : un document scanné choisi « modifiable » est lu sans autre question", () => {
+    it("le lecteur branché lance la lecture de la page courante (page sans texte lisible : « Aucun texte trouvé. »), sans boîte de proposition", async () => {
+      let lire: (() => void) | null = null;
+      const { container } = renderApp({ bindScanReader: (f) => { lire = f; } });
+      expect(lire).not.toBeNull();
+      lire!();
       expect(container.querySelector('[data-panel="text-offer"]')).toBeNull();
       await vi.waitFor(() => expect(container.querySelector(".rb-toast")?.textContent).toBe("Aucun texte trouvé."));
     });
-    it("Ne plus demander ferme la proposition et écrit le réglage", async () => {
-      const textOffer = offer();
-      const device = createDeviceSettings(null);
-      const { container } = renderApp({ textOffer, device });
-      textOffer.show();
-      await vi.waitFor(() => expect(container.querySelector('[data-panel="text-offer"]')).not.toBeNull());
-      click(container.querySelector('[data-offer-action="never"]'));
-      expect([container.querySelector('[data-panel="text-offer"]'), device.proposeText()]).toEqual([null, false]);
-    });
-    it("Réglages, section « Lecture du texte » : interrupteur « Proposer de reconnaître le texte des documents scannés »", () => {
-      const device = createDeviceSettings(null);
-      const { container } = renderApp({ device });
+    it("Réglages : plus d'interrupteur de proposition", () => {
+      const { container } = renderApp();
       click(container.querySelector('button[data-item="settings"]'));
-      const row = container.querySelector('button[data-reglage="proposer-texte"]');
-      expect([row?.querySelector(".rb-set-name")?.textContent, row?.getAttribute("aria-checked")]).toEqual(["Proposer de reconnaître le texte des documents scannés", "true"]);
-      click(row);
-      expect([device.proposeText(), container.querySelector('button[data-reglage="proposer-texte"]')?.getAttribute("aria-checked")]).toEqual([false, "false"]);
+      expect(container.querySelector('button[data-reglage="proposer-texte"]')).toBeNull();
     });
   });
 
@@ -2001,10 +1977,27 @@ describe("OG41 : barre d'objet montée", () => {
     const first = left();
     stages.querySelector<HTMLElement>("[data-calc-grip]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     expect(left()).not.toBe(first);
-    press({ key: "n" });
+    // OJ7 : « N » ouvre une calculatrice de plus (elle ne ferme plus la première) ; « Fermer » ne ferme que la sienne.
+    stages.querySelector<HTMLElement>("[data-calc-close]")!.click();
     expect(stages.querySelector("[data-calculator]")).toBeNull();
     press({ key: "n" });
     expect(left()).toBe(first);
+  });
+  it("OJ7 : chaque appui sur « Calculatrice » en ouvre une neuve, décalée, avec son propre calcul ; fermer l'une ne ferme qu'elle", () => {
+    const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
+    stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "n" });
+    press({ key: "n" });
+    const all = (): HTMLElement[] => [...stages.querySelectorAll<HTMLElement>("[data-calculator]")];
+    expect(all()).toHaveLength(2);
+    const [a, b] = all() as [HTMLElement, HTMLElement];
+    expect(`${a.style.left}/${a.style.top}`).not.toBe(`${b.style.left}/${b.style.top}`);
+    a.querySelector<HTMLElement>('[data-calc-key="7"]')!.click();
+    expect(a.querySelector("[data-calc-expr]")!.textContent).toContain("7");
+    expect(b.querySelector("[data-calc-expr]")!.textContent).not.toContain("7");
+    a.querySelector<HTMLElement>("[data-calc-close]")!.click();
+    expect(all()).toEqual([b]);
   });
 });
 
@@ -2019,23 +2012,52 @@ describe("App — le temps (OH14)", () => {
     press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
     click(document.querySelector(`[data-class-tool="${id}"]`));
     await Promise.resolve();
-    return document.querySelector<HTMLElement>("[data-time-window]")!;
+    return [...document.querySelectorAll<HTMLElement>("[data-time-window]")].at(-1)!;
   }
   afterEach(() => vi.useRealTimers());
 
-  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus ; « Horloge » change d'onglet sans rien remettre à zéro", async () => {
+  it("OH14 (#3, #5) : « Minuteur » de la boîte ouvre la fenêtre sur son onglet, avec le focus", async () => {
     renderApp();
     const win = await openTool("timer");
     expect(win).not.toBeNull();
     expect(win.querySelector('[data-time-tab="timer"]')!.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-preset="3"]'));
-    await openTool("clock");
-    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(1);
-    expect(win.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(win);
-    click(win.querySelector('[data-time-tab="timer"]'));
-    expect(win.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+  });
+  it("OJ7 : chaque clic sur Minuteur, Chronomètre ou Horloge ouvre une fenêtre neuve, à sa place, avec son temps ; fermer l'une ne ferme qu'elle", async () => {
+    renderApp();
+    const a = await openTool("timer");
+    click(a.querySelector('[data-time-preset="3"]'));
+    const b = await openTool("timer");
+    expect(b).not.toBe(a);
+    expect(document.activeElement).toBe(b);
+    const c = await openTool("clock");
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(3);
+    expect(c.querySelector('[data-time-tab="clock"]')!.getAttribute("aria-selected")).toBe("true");
+    expect(a.querySelector("[data-time-digits]")!.textContent).toBe("03:00");
+    expect(b.querySelector("[data-time-digits]")!.textContent).toBe("05:00");
+    const pos = (w: HTMLElement): string => `${w.style.left}/${w.style.top}`;
+    expect(new Set([a, b, c].map(pos)).size).toBe(3);
+    click(b.querySelector("[data-time-go]"));
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+    expect(a.querySelector("[data-time-go]")!.textContent).not.toContain("Pause");
+    click(a.querySelector("[data-window-close]"));
+    expect(document.querySelectorAll("[data-time-window]")).toHaveLength(2);
+    expect(document.contains(a)).toBe(false);
+    expect(document.contains(b)).toBe(true);
+    expect(b.querySelector("[data-time-go]")!.textContent).toContain("Pause");
+  });
+  it("OJ7 : « Dés » s'ouvre autant de fois qu'on le demande (le tirage au sort suit la même liste) ; fermer l'un ne ferme que lui", async () => {
+    renderApp();
+    for (const id of ["dice", "dice"]) {
+      press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
+      click(document.querySelector(`[data-class-tool="${id}"]`));
+      await Promise.resolve();
+    }
+    const dice = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-class-window="dice"]')];
+    expect(dice()).toHaveLength(2);
+    const [a, b] = dice() as [HTMLElement, HTMLElement];
+    a.querySelector<HTMLElement>("[data-class-window-close]")!.click();
+    expect(dice()).toEqual([b]);
   });
   it("OH14 (#6) : la fenêtre n'est pas un panneau : la boîte ou l'Aide ouvertes ne la ferment pas", async () => {
     renderApp();

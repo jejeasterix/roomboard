@@ -19,7 +19,7 @@ export const PDF_MODE_OPTIONS: readonly RadioOption<PdfImportMode>[] = [
     value: "editable",
     label: "Pouvoir modifier le texte et les images",
     icon: "text",
-    detail: "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer.",
+    detail: "Le texte, les images et les formes deviennent modifiables. La mise en page peut un peu changer. Une page scannée est lue pour en tirer le texte.",
   },
   {
     value: "page",

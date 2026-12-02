@@ -192,12 +192,33 @@ async function scenario(page, cdp, url, { captures, tmp, shots, full, tag, ctl }
   await shot("ilot-avancement.png");
   const ms1 = await lectureFinie(t0, "S1 : lecture d'une image-page finie");
   const n1 = await elements();
-  check(n1 > 8, `S1 : ${n1 - 1} blocs de texte posés, l'image reste (${n1} éléments)`);
+  check(n1 > 9, `S1 : ${n1 - 2} blocs de texte posés, l'image et son cache restent (${n1} éléments)`);
+  // OI77 (D16) : l'image d'origine est cachée sous le texte ; « Montrer » puis « Cacher » au doigt, une étape chacun.
+  const coverBtn = 'button[data-selection-action="source-cover"]';
+  const coverLabel = async () => {
+    if (!(await page.locator(coverBtn).first().isVisible())) await tapSel("[data-object-more]");
+    return (await page.locator(coverBtn).first().getAttribute("aria-label")) ?? (await page.locator(coverBtn).first().innerText());
+  };
+  check((await coverLabel()).includes("Montrer l'image d'origine"), "S1 : l'image d'origine est cachée ; le menu « … » propose « Montrer l'image d'origine »");
+  const box1 = await page.locator(coverBtn).first().boundingBox();
+  check(box1 !== null && box1.width >= 48 && box1.height >= 48, "S1 : le bouton du cache fait 48 px au moins au doigt");
+  await tapSel(coverBtn);
+  await settle(6);
+  check((await coverLabel()).includes("Cacher l'image d'origine"), "S1 : image d'origine montrée ; le menu propose « Cacher l'image d'origine »");
+  await tapSel(coverBtn);
+  await settle(6);
+  check((await coverLabel()).includes("Montrer l'image d'origine"), "S1 : image d'origine de nouveau cachée");
   await shot("blocs-poses.png");
   const saved1 = await saveDoc("s1.roomboard");
   const txt1 = textsOf(saved1.bytes);
   check(txt1.includes("Besançon") && txt1.includes("Hélène"), "S1 : les blocs contiennent « Besançon » et « Hélène »");
   check(txt1.includes("Zola") || txt1.includes("Émile"), "S1 : et « Émile Zola »");
+  // Les deux bascules du cache sont deux étapes : on les défait d'abord ; la lecture, cache compris, tient en une seule.
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle(6);
+  }
+  check((await elements()) === n1, "S1 : Ctrl+Z défait chaque bascule du cache, sans toucher à la lecture");
   await page.keyboard.press("ControlOrMeta+z");
   await settle(6);
   check((await elements()) === 1, "S1 : un seul Ctrl+Z retire tous les blocs (il reste l'image)");

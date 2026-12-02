@@ -375,7 +375,7 @@ try {
     const scanPdf = join(dir, "scan.pdf");
     writeFileSync(scanPdf, await pdfScan(pdfLib, solidPng(300, 400, [200, 200, 190])));
     const ss = cli(["state", scanPdf, "--pdf", "editable"]);
-    const avisScan = "Ce PDF est une image scannée. Il est importé tel quel : le bouton « Reconnaître le texte » peut lire son texte.";
+    const avisScan = "Ce PDF est une image scannée. Il est importé tel quel.";
     verifie("OG99 : state scan.pdf --pdf editable : avis du scan, fond pdf-page", ss.code === 0 && ss.lignes[0]?.notices?.[0] === avisScan && fondsPdf(ss.lignes[0]), ss.brut);
     const autre = join(dir, "autre.roomboard");
     verifie("OG99 : --pdf autre : code 2, rien d'écrit", cli(["convert", diaposPdf, autre, "--pdf", "autre"]).code === 2 && !existsSync(autre));

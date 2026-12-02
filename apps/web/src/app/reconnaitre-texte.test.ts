@@ -198,3 +198,71 @@ describe("sources possédées par la lecture (OI77, relecture 5)", () => {
     expect(s2.fermer).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("cache de l'image d'origine (OI77, D16)", () => {
+  const avecCache = (over: Parameters<typeof setup>[0] = {}) => {
+    const runAll = vi.fn((_c: readonly unknown[]) => ({ pages: ["p1"], ids: ["a"], removed: [], full: false, version: 1 }));
+    const select = vi.fn();
+    const lire = vi.fn(over.lire ?? (async () => [L("un", 0), L("deux", 30)]));
+    const r = createReconnaissance({
+      lire: lire as never,
+      langue: () => "fra",
+      cible: () => ({ couleur: () => "#123456", engine: { runAll, select } as never, charger: async () => source(), vivant: () => true, cache: { fond: () => "#fffbe6", rang: () => 0 } }),
+      say: vi.fn(),
+    });
+    return { r, runAll };
+  };
+  const types = (runAll: { mock: { calls: unknown[][] } }): string[] =>
+    (runAll.mock.calls[0]![0] as ((c: readonly string[]) => { type: string }) [] | { type: string }[]).map((c) => (typeof c === "function" ? c(["x"]).type : c.type));
+  it("le cache est posé dans le même runAll, avant les textes (donc sous eux) : un seul Ctrl+Z", async () => {
+    const { r, runAll } = avecCache();
+    await r.reconnaitreImage("i1");
+    expect(runAll).toHaveBeenCalledTimes(1);
+    expect(types(runAll)).toEqual(["AddShape", "Transform", "Restack", "SetText", "SetText"]);
+    const first = (runAll.mock.calls[0]![0] as { type: string; fill: string }[])[0]!;
+    expect([first.type, first.fill]).toEqual(["AddShape", "#fffbe6"]);
+  });
+  it("une source où rien n'est lu n'est pas cachée", async () => {
+    const { r, runAll } = avecCache({ lire: async () => [] });
+    await r.reconnaitreImage("i1");
+    expect(runAll).not.toHaveBeenCalled();
+  });
+});
+
+describe("OJ7 : sélection après la lecture et page de la source", () => {
+  const sourceP2 = (): SourceLue => source("p2");
+  it("seuls les textes posés sont sélectionnés, jamais le cache de l'image", async () => {
+    const select = vi.fn();
+    // Le moteur factice rejoue les commandes à fonction, comme `runAll` : le cache apprend son id (« cache1 »).
+    const runAll = vi.fn((cmds: readonly unknown[]) => {
+      for (const c of cmds) if (typeof c === "function") (c as (ids: string[]) => unknown)(["cache1"]);
+      return { pages: ["p1"], ids: ["cache1", "a", "b", "c"], removed: [], full: false, version: 1 };
+    });
+    const r = createReconnaissance({
+      lire: (async () => [L("un", 0), L("deux", 30), L("trois", 60)]) as never,
+      langue: () => "fra",
+      cible: () => ({ couleur: () => "#123456", engine: { runAll, select } as never, charger: async () => source(), vivant: () => true, cache: { fond: () => "#ffffff", rang: () => 0 } }),
+      say: vi.fn(),
+    });
+    await r.reconnaitreImage("i1");
+    expect(select).toHaveBeenCalledWith(["a", "b", "c"]);
+  });
+  it("le fond et le rang du cache sont lus sur la page de la source, pas sur la page montrée", async () => {
+    const fond = vi.fn((_p: string) => "#fffbe6");
+    const rang = vi.fn((_p: string, _id: string | null) => 0);
+    const runAll = vi.fn((cmds: readonly unknown[]) => {
+      for (const c of cmds) if (typeof c === "function") (c as (ids: string[]) => unknown)(["cache1"]);
+      return { pages: ["p2"], ids: ["cache1", "a"], removed: [], full: false, version: 1 };
+    });
+    const r = createReconnaissance({
+      lire: (async () => [L("un", 0)]) as never,
+      langue: () => "fra",
+      cible: () => ({ couleur: () => "#123456", engine: { runAll, select: vi.fn() } as never, charger: async () => sourceP2(), vivant: () => true, cache: { fond, rang } }),
+      say: vi.fn(),
+    });
+    await r.reconnaitreImage("i1");
+    expect(fond).toHaveBeenCalledWith("p2");
+    expect(rang.mock.calls.every((a) => a[0] === "p2")).toBe(true);
+    expect(rang).toHaveBeenCalled();
+  });
+});
