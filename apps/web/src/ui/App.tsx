@@ -21,6 +21,8 @@ import { AngleLayer } from "./AngleLayer";
 import { InstrumentLayer } from "./InstrumentLayer";
 import { createPresenter } from "../app/present";
 import { cascadeRect, createTimeWindows, TIME_WINDOWS_MAX, type TimeWin } from "../app/time-windows";
+import { openAr } from "../platform/ar-view";
+import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
@@ -478,6 +480,7 @@ export function App(props: AppProps): JSX.Element {
     releasePiece: () => { ws.active().board.releasePiece(); },
     setPieceMode: (m) => { ws.active().board.setPieceMode(m); },
     resetPieces: () => { void ws.active().board.resetPieces(); },
+    ar: () => { const s = ws.active().board.selectedSolid(); if (s) openAr(solidUsdz(s.spec)); },
   };
   /** Pièce choisie de la vue éclatée, relue avec le solide (la séance réémet son état quand le choix change). */
   const pieceChoice = () => {

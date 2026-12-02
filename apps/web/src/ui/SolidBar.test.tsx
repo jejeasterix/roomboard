@@ -278,3 +278,33 @@ describe("Vue éclatée : panneau du solide", () => {
     expect(asked.container.querySelector('[data-solid="explode"]')!.getAttribute("aria-pressed")).toBe("true");
   });
 });
+
+describe("OJ10 SolidBar : Voir en réalité augmentée", () => {
+  const withAr = (supported: boolean, ar: boolean) => {
+    const proto = Object.getPrototypeOf(document.createElement("a").relList) as DOMTokenList;
+    const spy = vi.spyOn(proto, "supports").mockImplementation((t: string) => supported && t === "ar");
+    const a = setup("cube");
+    cleanup();
+    const controls = { ...a.controls, ...(ar ? { ar: vi.fn() } : {}) };
+    const r = render(() => <SolidBar spec={defaultSolid("cube")} controls={controls} />);
+    return { r, controls, spy, btn: r.container.querySelector<HTMLButtonElement>('[data-solid="ar"]') };
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it("présent, libellé exact, quand controls.ar existe et supports('ar') est vrai ; un clic appelle ar une fois", () => {
+    const { btn, controls } = withAr(true, true);
+    expect(btn).not.toBeNull();
+    expect(btn!.textContent).toBe("Voir en réalité augmentée");
+    expect(btn!.textContent).not.toMatch(/USDZ|Quick Look/i);
+    fireEvent.click(btn!);
+    expect((controls as { ar: ReturnType<typeof vi.fn> }).ar).toHaveBeenCalledTimes(1);
+  });
+  it("absent quand supports('ar') est faux", () => expect(withAr(false, true).btn).toBeNull());
+  it("absent quand controls.ar manque", () => expect(withAr(true, false).btn).toBeNull());
+  it("au clavier : un vrai <button>, atteint par focus() (Entrée native ; Espace est pris par le déplacement du tableau), même classe que « Revenir de face »", () => {
+    const { btn, r } = withAr(true, true);
+    expect(btn!.tagName).toBe("BUTTON");
+    btn!.focus();
+    expect(document.activeElement).toBe(btn);
+    expect(btn!.className).toBe(r.container.querySelector<HTMLButtonElement>('[data-solid="front"]')!.className);
+  });
+});
