@@ -46,6 +46,9 @@ function readZip(z: Uint8Array): Entry[] {
     expect(v.getUint32(lo + 22, true)).toBe(usize);
     const lnl = v.getUint16(lo + 26, true), lel = v.getUint16(lo + 28, true);
     expect(lnl).toBe(nl);
+    // Heure 00:00:00 et date 1980-01-01 (0x21), mêmes champs dans les deux en-têtes : central 12/14, local 10/12.
+    expect([v.getUint16(p + 12, true), v.getUint16(p + 14, true)]).toEqual([0, 0x21]);
+    expect([v.getUint16(lo + 10, true), v.getUint16(lo + 12, true)]).toEqual([0, 0x21]);
     const start = lo + 30 + lnl + lel;
     out.push({ name, data: z.subarray(start, start + usize), dataStart: start, crc, method, flags, extraLen: lel, localOffset: lo });
     p += 46 + nl + el + cl;
@@ -124,7 +127,8 @@ describe("OJ10 solidUsda", () => {
         expect(usda).toContain('def Xform "Solide"');
         expect(usda).toContain("xformOpOrder");
         expect(usda).toContain('uniform token subdivisionScheme = "none"');
-        expect(usda).toContain("uniform bool doubleSided = 1");
+        // La visionneuse ne dessine que l'avant des triangles : chaque triangle est écrit des deux côtés, sans doubleSided.
+        expect(usda).not.toContain("doubleSided");
         expect(usda).toContain('prepend apiSchemas = ["MaterialBindingAPI"]');
         expect(usda).toContain('def Scope "Materiaux"');
         expect(usda).toContain('uniform token info:id = "UsdPreviewSurface"');
@@ -132,8 +136,15 @@ describe("OJ10 solidUsda", () => {
         expect(usda).not.toMatch(/-0(?![.\d])/);
         const meshes = parseMeshes(usda);
         const tri = solidMesh(s).indices.length / 3;
-        expect(meshes.reduce((n, m) => n + m.indices.length / 3, 0)).toBe(tri);
+        expect(meshes.reduce((n, m) => n + m.indices.length / 3, 0)).toBe(2 * tri);
         for (const m of meshes) {
+          // Seconde moitié : mêmes points recopiés, triangles retournés sur la copie.
+          const np = m.points.length / 2, nt = m.indices.length / 6;
+          expect(m.points.slice(np)).toEqual(m.points.slice(0, np));
+          for (let t = 0; t < nt; t++) {
+            const [a, b, c] = m.indices.slice(3 * t, 3 * t + 3);
+            expect(m.indices.slice(3 * (t + nt), 3 * (t + nt) + 3)).toEqual([a! + np, c! + np, b! + np]);
+          }
           expect(m.counts).toBe(m.indices.length / 3);
           expect(Math.max(...m.indices)).toBeLessThan(m.points.length);
           expect(Math.min(...m.indices)).toBeGreaterThanOrEqual(0);

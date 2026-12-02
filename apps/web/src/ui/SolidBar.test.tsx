@@ -300,7 +300,7 @@ describe("OJ10 SolidBar : Voir en réalité augmentée", () => {
   });
   it("absent quand supports('ar') est faux", () => expect(withAr(false, true).btn).toBeNull());
   it("absent quand controls.ar manque", () => expect(withAr(true, false).btn).toBeNull());
-  it("au clavier : un vrai <button>, atteint par focus() (Entrée et Espace natifs), même classe que « Revenir de face »", () => {
+  it("au clavier : un vrai <button>, atteint par focus() (Entrée native ; Espace est pris par le déplacement du tableau), même classe que « Revenir de face »", () => {
     const { btn, r } = withAr(true, true);
     expect(btn!.tagName).toBe("BUTTON");
     btn!.focus();
