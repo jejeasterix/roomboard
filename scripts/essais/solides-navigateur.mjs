@@ -504,20 +504,212 @@ async function shots(size, suffix) {
     await touchDrag(page, cdp, c, [c[0] + 90, c[1] - 40]);
     await wait(page, 600);
     await shot(page, "solide-tourne", suffix);
+    // OJ8 : le bouton de lien de « Actions » montre un libellé (jamais une icône seule).
+    const link = await page.evaluate(() => {
+      const b = document.querySelector('[data-option="actions"] [data-option-value="link"]');
+      if (!b) return { present: false, text: "" };
+      const label = b.querySelector(".rb-opt-wide-label");
+      const r = label?.getBoundingClientRect();
+      return { present: true, text: label?.textContent ?? "", visible: r !== undefined && r.width > 0 && r.height > 0 };
+    });
+    if (argv.includes("--constat")) console.log(`constat (sans échec) : libellé du bouton de lien « ${link.text} »`);
+    else check(!link.present || (link.text.length > 0 && link.visible), `OJ8 : bouton de lien d'Actions avec libellé visible (« ${link.text} »)`);
   }
   await s.ctx.close();
 }
 
+// --- Vue éclatée (X1) : 820 px, doigt, réglette, flèches, pièce prise et glissée, remise en place, Ctrl+Z, réouverture ----------------
+/** Réglages du solide enregistré (`explode`, `pieces`), lus dans le GLB du fichier. */
+function specOf(file) {
+  let found;
+  for (const [, data] of zipEntries(readFileSync(file))) {
+    if (data.length < 20 || data.toString("latin1", 0, 4) !== "glTF") continue;
+    const len = data.readUInt32LE(12);
+    const spec = JSON.parse(data.toString("utf8", 20, 20 + len))?.asset?.extras?.roomboardSolid;
+    if (spec) found = spec;
+  }
+  return found;
+}
+async function untilSpec(page, pred, msg) {
+  const end = Date.now() + 25000;
+  let spec;
+  while (true) {
+    spec = specOf((await saveNow(page, "x")).file);
+    if (spec !== undefined && pred(spec)) break;
+    if (Date.now() > end) throw new Echec(`échec — ${msg} (délai ; fichier : ${JSON.stringify(spec)})`);
+    await wait(page, 300);
+  }
+  console.log(`ok — ${msg}`);
+  return spec;
+}
+const XRANGE = '[data-solid="explode-range"]';
+const xValue = async (page) => Number(await page.locator(XRANGE).first().inputValue());
+async function untilX(page, v, msg) {
+  const end = Date.now() + 20000;
+  while (!((await page.locator(XRANGE).count()) > 0 && Math.abs((await xValue(page)) - v) < 0.5)) {
+    if (Date.now() > end) throw new Echec(`échec — ${msg} (délai)`);
+    await wait(page, 150);
+  }
+  console.log(`ok — ${msg}`);
+}
+async function x1() {
+  const s = await fresh(IPAD);
+  const { page, cdp } = s;
+  const AT = atOf(IPAD);
+  await pose(page, "cube", AT);
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", true, "X1 : « Vue éclatée » au doigt, la bascule est allumée");
+  await untilX(page, 50, "X1 : réglette « Écartement » à 50 %");
+  const bx = await page.locator(XRANGE).first().boundingBox();
+  check(bx.height >= 48 - 0.5, `X1 : réglette de ${Math.round(bx.height)} px de haut (>= 48)`);
+  for (const id of ["explode", "piece-move", "piece-turn", "piece-next", "pieces-reset"]) {
+    const b = await page.locator(`[data-solid="${id}"]`).first().boundingBox();
+    check(b.height >= 48 - 0.5, `X1 : cible « ${id} » ${Math.round(b.height)} px (>= 48)`);
+  }
+  await untilSpec(page, (sp) => sp.explode === 0.5, "X1 : fichier enregistré : explode 0,5");
+  await shot(page, "vue-eclatee", "ipad");
+  // flèches sur la réglette : un pas de 5 %
+  await page.locator(XRANGE).first().focus();
+  await keyKeep(page, "ArrowRight");
+  await untilSpec(page, (sp) => near(sp.explode, 0.55, 1e-6), "X1 : → sur la réglette : explode 0,55 (un pas de 5 %)");
+  // une pièce prise au doigt et glissée
+  const { c } = await centerOf(page);
+  await touchDrag(page, cdp, c, [c[0] + 70, c[1] - 30]);
+  const moved = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : une pièce glissée au doigt : une entrée `pieces`");
+  check(moved.pieces[0].move.some((v) => Math.abs(v) > 0.01), `X1 : la pièce ${moved.pieces[0].i} s'est déplacée (${moved.pieces[0].move.map((v) => v.toFixed(2))})`);
+  check(near(moved.explode, 0.55, 1e-6), "X1 : l'écartement n'a pas bougé pendant le glissé");
+  // le doigt hors de toute pièce fait tourner le solide, pas la pièce
+  const view0 = await lastModel(page, "x1v0");
+  const { w: boxW } = await centerOf(page);
+  const corner = [c[0] + boxW / 2 - 8, c[1] - boxW / 2 + 8];
+  await touchDrag(page, cdp, corner, [corner[0] - 70, corner[1] + 10]);
+  await wait(page, 600);
+  const view1 = await lastModel(page, "x1v1");
+  check(!near(view1.yaw, view0.yaw, 1e-3), `X1 : un doigt hors de toute pièce fait tourner le solide (yaw ${view0.yaw.toFixed(3)} -> ${view1.yaw.toFixed(3)})`);
+  const still = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : le solide a tourné, la pièce glissée est restée");
+  check(JSON.stringify(still.pieces) === JSON.stringify(moved.pieces), "X1 : aucune pièce n'a bougé pendant la rotation du solide");
+  await undo(page);
+  await reselect(page, c);
+  const view2 = await lastModel(page, "x1v2");
+  check(near(view2.yaw, view0.yaw, 1e-6), "X1 : Ctrl+Z rend la vue d'avant la rotation (une étape)");
+  await shot(page, "piece-deplacee", "ipad");
+  // « Remettre en place », puis Ctrl+Z la rend
+  await tap(page, '[data-solid="pieces-reset"]');
+  await untilSpec(page, (sp) => sp.pieces === undefined && near(sp.explode, 0.55, 1e-6), "X1 : « Remettre en place » : plus de `pieces`");
+  await undo(page);
+  await reselect(page, c);
+  const back = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : Ctrl+Z rend la pièce déplacée (une étape)");
+  // Tourner une pièce
+  await tap(page, '[data-solid="pieces-reset"]');
+  await untilSpec(page, (sp) => sp.pieces === undefined, "X1 : remise en place avant « Tourner »");
+  await tap(page, '[data-solid="piece-turn"]');
+  await touchDrag(page, cdp, c, [c[0] + 60, c[1]]);
+  const turned = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : « Tourner » : la pièce pivote au doigt");
+  check(Math.abs(turned.pieces[0].turn[3]) < 0.999 && turned.pieces[0].move.every((v) => Math.abs(v) < 1e-9), "X1 : la pièce a tourné sur elle-même, sans se déplacer");
+  // « Pièce suivante » au clavier et flèche
+  await tap(page, '[data-solid="piece-move"]');
+  await tap(page, '[data-solid="piece-next"]');
+  check(/Pièce choisie/.test((await page.locator('[data-solid="piece-name"]').first().textContent()) ?? ""), "X1 : « Pièce suivante » annonce la pièce choisie");
+  // dans le panneau : P choisit une pièce et annonce son nom ; Échap la relâche ; P la rechoisit ; la flèche sur la page la déplace ; Ctrl+Z annule
+  const nameOf = async () => (await page.locator('[data-solid="piece-name"]').first().textContent()) ?? "";
+  await page.locator('[data-solid="front"]').first().focus();
+  await keyKeep(page, "Escape");
+  check(/Aucune pièce choisie/.test(await nameOf()), "X1 : Échap dans le panneau relâche la pièce choisie");
+  await keyKeep(page, "p");
+  check(/Pièce choisie : \S/.test(await nameOf()), `X1 : P dans le panneau choisit une pièce et annonce son nom (${await nameOf()})`);
+  const beforeKey = specOf((await saveNow(page, "x1pk0")).file);
+  await key(page, "ArrowRight"); // focus rendu à la page : la flèche déplace la pièce choisie
+  await untilSpec(page, (sp) => JSON.stringify(sp.pieces) !== JSON.stringify(beforeKey.pieces), "X1 : la flèche sur la page déplace la pièce choisie (une entrée de plus)");
+  await undo(page);
+  await reselect(page, c);
+  await untilSpec(page, (sp) => JSON.stringify(sp.pieces) === JSON.stringify(beforeKey.pieces), "X1 : Ctrl+Z annule le déplacement de la pièce par la flèche");
+  // enregistrement puis réouverture : même état
+  const keep = await saveNow(page, "x1keep");
+  const kept = specOf(keep.file);
+  const b = await fresh(IPAD);
+  await dropFile(b.page, "#stage", "eclate.roomboard", readFileSync(keep.file), "application/x-roomboard");
+  await untilElements(b.page, 1, "X1 : fichier rouvert, 1 élément");
+  await tap(b.page, item("select"));
+  await tapAt(b.page, AT[0], AT[1]);
+  await b.page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  await untilPressed(b.page, "explode", true, "X1 : rouvert, « Vue éclatée » est allumée");
+  await untilX(b.page, Math.round(kept.explode * 100), "X1 : rouvert, la réglette rend l'écartement");
+  check(JSON.stringify(specOf((await saveNow(b.page, "x1again")).file)) === JSON.stringify(kept), "X1 : rouvert puis réenregistré, le même état (réglages identiques)");
+  await b.ctx.close();
+  // réglette au doigt jusqu'au bout, puis la bascule éteint
+  const rb = await page.locator(XRANGE).first().boundingBox();
+  await touchDrag(page, cdp, [rb.x + rb.width / 2, rb.y + rb.height / 2], [rb.x + rb.width - 4, rb.y + rb.height / 2]);
+  await untilSpec(page, (sp) => sp.explode >= 0.95, "X1 : réglette glissée à fond : explode ~1");
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", false, "X1 : « Vue éclatée » éteinte");
+  await untilSpec(page, (sp) => sp.explode === undefined && sp.pieces === undefined, "X1 : éteinte : ni `explode` ni `pieces` dans le fichier");
+  await s.ctx.close();
+}
+
+// --- Captures de la vue éclatée (OJ8) : `--captures <dossier> --seulement AV` (build de main : bouton absent), `--seulement E1,E2` ---
+const FULL = { width: 1280, height: 1000 };
+/** Avant : le panneau d'un cube choisi, sans « Vue éclatée » (à lancer avec `--dist` du build de main). */
+async function eclateeAvant() {
+  const s = await fresh(IPAD);
+  await pose(s.page, "cube", atOf(IPAD));
+  check((await s.page.locator('[data-solid="explode"]').count()) === 0, "AV : aucun bouton « Vue éclatée » sur main");
+  await shot(s.page, "eclatee-avant", "ipad");
+  await s.ctx.close();
+}
+/** Cube éclaté à 50 %, panneau visible (iPad et bureau) ; sur l'iPad, une pièce déplacée puis tournée. */
+async function eclateeCube(size, suffix) {
+  const s = await fresh(size);
+  const { page, cdp } = s;
+  await pose(page, "cube", atOf(size));
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", true, `E1 : vue éclatée allumée (${suffix})`);
+  await untilX(page, 50, `E1 : réglette à 50 % (${suffix})`);
+  await untilSpec(page, (sp) => sp.explode === 0.5, `E1 : fichier : explode 0,5 (${suffix})`);
+  await tap(page, '[data-solid="piece-next"]');
+  await shot(page, "eclatee-cube", suffix);
+  if (suffix === "ipad") {
+    const { c } = await centerOf(page);
+    await touchDrag(page, cdp, c, [c[0] + 80, c[1] - 40]);
+    await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "E1 : une pièce déplacée");
+    await tap(page, '[data-solid="piece-turn"]');
+    await touchDrag(page, cdp, [c[0] + 80, c[1] - 40], [c[0] + 140, c[1] - 40]);
+    const sp = await untilSpec(page, (x) => (x.pieces ?? []).some((q) => Math.abs(q.turn[3]) < 0.999), "E1 : la même pièce tournée");
+    console.log(`lu — pièces : ${JSON.stringify(sp.pieces)}`);
+    await shot(page, "eclatee-piece-deplacee", "ipad");
+  }
+  await s.ctx.close();
+}
+/** Les sept solides éclatés sur une même page (bureau). */
+async function eclateeSept() {
+  const s = await fresh(FULL);
+  const { page } = s;
+  const spots = { cube: [400, 340], cuboid: [650, 340], prism: [890, 340], pyramid: [1110, 340], cylinder: [500, 760], cone: [830, 760], sphere: [1100, 760] };
+  for (const kind of KINDS) {
+    await pose(page, kind, spots[kind]);
+    await tap(page, '[data-solid="explode"]');
+    await untilPressed(page, "explode", true, `E2 : ${kind} éclaté`);
+    await wait(page, 600);
+  }
+  await page.keyboard.press("Escape");
+  await frames(page);
+  await shot(page, "eclatee-sept-solides", "bureau");
+  await s.ctx.close();
+}
 let failed = false;
 const run = async (name, fn) => {
   if (!wanted(name)) return;
   try { await fn(); } catch (e) { failed = true; console.error(e instanceof Echec ? e.message : e); }
 };
+// AV ne vaut que sur un build de main : jouée seulement si `--seulement AV` la nomme (jamais dans verifier.sh --e2e).
+if (only?.includes("AV")) await run("AV", eclateeAvant);
+await run("E1", async () => { await eclateeCube(IPAD, "ipad"); await eclateeCube(FULL, "bureau"); });
+await run("E2", eclateeSept);
 await run("S1", s1);
 await run("S4", s4);
 await run("S5", s5);
 await run("S3", s3clavier);
 if (t4) { await run("S2", s2t4); await run("S3T4", s3t4); }
+await run("X1", x1);
 await run("P1", p1);
 await run("P2", async () => { await p2(DESK, "bureau"); if (captures) await p2(IPAD, "ipad"); });
 await run("P3", p3);

@@ -36,7 +36,7 @@ import { sharePdfFiles, type PdfOpener } from "../engine/render/pdf-shared";
 import type { BackdropPainter } from "../engine/render/renderer";
 import { chooseRenderer, type RendererChoice } from "../engine/render/select";
 import { DEFAULT_CAMERA, type ModelCamera } from "../engine/render/model-frames";
-import type { ModelOrbit } from "../engine/tools/model-orbit";
+import type { ModelOrbit, PieceDrag } from "../engine/tools/model-orbit";
 import { trailStyleFor } from "../engine/render/trail-style";
 import {
   echelonsTag,
@@ -53,7 +53,7 @@ import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
 import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type ModelViewLoader } from "../platform/model-view";
 import {
-  canUnfold, clampUnfold, defaultSolid, readSolidBlob, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
+  canUnfold, clampExplode, clampPieceMove, clampUnfold, defaultSolid, dragToMove, EXPLODE_ON, EXPLODE_STEP, isExploded, isSpread, pickPiece, pieceCount, pieceNames, quatAxisAngle, quatMul, readSolidBlob, unitQuat, SOLID_FOV_DEG, solidFrame, viewBasis, withPiece, type Quat, type SolidPiece, type V3, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
 } from "../engine/maths/solids";
 import { addCenteredText, lineHeight } from "../engine/maths/kind";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
@@ -228,6 +228,36 @@ export interface BoardSession {
   previewSolidUnfold(t: number): Promise<void>;
   /** OH49 M14 : déplie (1) ou replie (0) en 700 ms puis écrit une seule étape ; mouvement réduit : écriture directe. */
   animateSolidUnfold(to: 0 | 1): Promise<void>;
+  /** Vue éclatée : écrit l'écartement `t` (0 à 1, 0 compris : vue éclatée allumée) du solide choisi, une étape ; appuis rapprochés fusionnés.
+   *  Retire le dépliage dans la même étape. */
+  setSolidExplode(t: number): Promise<void>;
+  /** Vue éclatée : montre l'écartement `t` dans la séance ouverte (ouverte si besoin), sans rien écrire. */
+  previewSolidExplode(t: number): Promise<void>;
+  /** Bascule « Vue éclatée » : allume (0 → 0,5, animé, une étape) ou éteint (retire `explode` et `pieces`, une étape). */
+  explodeToggle(): Promise<void>;
+  /** Dernière bascule de la vue éclatée demandée et pas terminée (`true` allume, `false` éteint), `null` sinon. */
+  explodeRequested(): boolean | null;
+  /** ← → sur la réglette : un pas de 5 %. */
+  stepSolidExplode(d: -1 | 1): Promise<void>;
+  /** Pièce choisie (index, nom) et ce que fait le doigt ou la flèche : déplacer ou tourner. */
+  pieceChoice(): { readonly piece: number | null; readonly name: string | null; readonly mode: "move" | "turn" };
+  /** « Pièce suivante » : choisit la pièce suivante (la première après la dernière), surlignée ; sans effet hors vue éclatée. */
+  nextPiece(): Promise<void>;
+  /** Échap : relâche la pièce choisie. */
+  releasePiece(): void;
+  setPieceMode(mode: "move" | "turn"): void;
+  /** Montre la pièce `i` déplacée de `move` et tournée de `turn` (aperçu, rien d'écrit). */
+  previewPiece(i: number, move: readonly number[], turn: readonly number[]): Promise<void>;
+  /** Écrit la pièce `i` (déplacement borné au cadre), une étape ; une pièce remise en place est retirée de `pieces`. */
+  movePiece(i: number, move: readonly number[], turn: readonly number[]): Promise<void>;
+  /** « Remettre en place » : retire `pieces`, une étape ; rien sans pièce bougée. */
+  resetPieces(): Promise<void>;
+  /** Flèche de la page pour la pièce choisie (déplacée de 5 % du rayon, ou tournée de 15°) ; faux si elle n'est pas prise. */
+  pieceKey(key: string): boolean;
+  /** Appui au doigt en `at` (0..1 de l'image du solide choisi) : prend la pièce touchée (elle devient la choisie) ; null hors de toute pièce. */
+  pieceGrab(at: { readonly x: number; readonly y: number }): PieceDrag | null;
+  /** Rend la main quand les écritures de forme (dépliage, écartement, pièces) en cours sont finies. */
+  solidIdle(): Promise<void>;
   /** OH49 M14 : pose le patron du solide choisi sur une page paysage neuve après la courante, montrée, traits groupés avec
    *  la légende, une étape. Faux (rien posé) hors cube et pavé. */
   solidNetPage(tabs: boolean): boolean;
@@ -501,6 +531,7 @@ async function buildBoardSession(
       pose: (k, at) => void poseSolid(k, at),
       view: (id, v) => void viewSolid(id, v),
       orbit: (id, first) => void orbitSolid(id, first),
+      pieceKey: (_id, key) => pieceKey(key),
     },
     ...(shared.itemStyle ? { itemStyle: shared.itemStyle() ?? undefined } : {}),
   });
@@ -822,6 +853,7 @@ async function buildBoardSession(
         markModel3d();
       },
       onCommit: (v) => void commitView(m.id, v),
+      grab: (at) => pieceGrab(at),
       closed: () => {
         orbit = null;
         written = null;
@@ -997,7 +1029,10 @@ async function buildBoardSession(
           if (sel === null || !canUnfold(sel.spec.kind)) continue;
           if ((sel.spec.unfold ?? 0) === want) {
             if (shownUnfold !== null && orbit?.id === sel.id) models.unfold(sel.id, want); // retour à l'état écrit
-          } else await replaceSolid({ ...sel.spec, unfold: want });
+          } else {
+            if (want > 0) chosenPiece = null; // le dépliage retire la vue éclatée
+            await replaceSolid(want > 0 ? withoutExplode({ ...sel.spec, unfold: want }) : { ...sel.spec, unfold: want });
+          }
           shownUnfold = null;
         }
       } finally {
@@ -1029,9 +1064,9 @@ async function buildBoardSession(
     ++unfoldAnim;
     return showPreview(t);
   };
-  const animateSolidUnfold = async (to: 0 | 1): Promise<void> => {
-    const sel = foldableSolid();
-    if (sel === null) return;
+  /** Animation de forme (dépliage, écartement) de `from` à `to` en `UNFOLD_MS`, aperçus par `show`, puis l'écriture `finish` (une
+   *  étape). Arrêtée sans écrire par une autre écriture de forme, un autre solide ou un retour en arrière. */
+  const animateShape = async (sel: { readonly id: string }, from: number, to: number, show: (v: number) => Promise<void>, finish: () => Promise<void>): Promise<void> => {
     const mine = ++unfoldAnim;
     // L'animation garde sa lignée : un autre solide, ou un retour en arrière (Ctrl+Z vers un ancien id de la même
     // lignée), l'arrête sans écrire ; une écriture du même solide (nouvel id, même racine) ne l'arrête pas.
@@ -1041,10 +1076,9 @@ async function buildBoardSession(
       const now = selectedSolid();
       return mine !== unfoldAnim || disposed || now === null || solidLineage(now.id) !== root || now.id !== (lineageHead.get(root) ?? root);
     };
-    const from = shownUnfold ?? sel.spec.unfold ?? 0;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || from === to) {
-      await setSolidUnfold(to);
+      await finish();
       return;
     }
     let last: Promise<void> = Promise.resolve();
@@ -1057,17 +1091,327 @@ async function buildBoardSession(
           done();
           return;
         }
-        last = showPreview(from + (to - from) * p * p * (3 - 2 * p));
+        last = show(from + (to - from) * p * p * (3 - 2 * p));
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
     });
     await last;
     if (stale()) {
-      if (mine === unfoldAnim && shownUnfold !== null) shownUnfold = null; // arrêtée par un autre choix : aperçu oublié
+      if (mine === unfoldAnim) {
+        shownUnfold = null; // arrêtée par un autre choix : aperçu oublié
+        shownExplode = null;
+      }
       return;
     }
-    await setSolidUnfold(to);
+    await finish();
+  };
+  const animateSolidUnfold = async (to: 0 | 1): Promise<void> => {
+    const sel = foldableSolid();
+    if (sel === null) return;
+    await animateShape(sel, shownUnfold ?? sel.spec.unfold ?? 0, to, showPreview, () => setSolidUnfold(to));
+  };
+
+  // Vue éclatée : écartement et pièces. Même chemin que le dépliage : aperçu dans la séance (`reshape`), une écriture au relâché.
+  /** Le solide sans vue éclatée (ni `explode` ni `pieces`). */
+  const withoutExplode = (spec: SolidSpec): SolidSpec => {
+    const { explode: _e, pieces: _p, ...rest } = spec;
+    return rest;
+  };
+  /** Écartement `t` posé, dépliage retiré (exclusivité) ; `pieces` gardées (vide : champ absent). */
+  const exploded = (spec: SolidSpec, t: number, pieces: readonly SolidPiece[] | undefined = spec.pieces): SolidSpec => {
+    const { unfold: _u, pieces: _p, ...rest } = spec;
+    return { ...rest, explode: clampExplode(t), ...(pieces !== undefined && pieces.length > 0 ? { pieces } : {}) };
+  };
+  let shownExplode: number | null = null;
+  let shownPieces: readonly SolidPiece[] | null = null;
+  /** Pièce choisie (index) pour la lignée `chosenFor` ; ce que fait le doigt ou la flèche : `pieceMode`. */
+  let chosenPiece: number | null = null;
+  let chosenFor = "";
+  let pieceMode: "move" | "turn" = "move";
+  /** Pièces demandées par des flèches pas encore écrites : un deuxième appui part d'elles, pas du document. */
+  let pieceDraft: readonly SolidPiece[] | null = null;
+  const explodedSolid = (): { readonly id: string; readonly spec: SolidSpec } | null => {
+    const sel = selectedSolid();
+    return sel !== null && isExploded(sel.spec) ? sel : null;
+  };
+  /** Écriture fusionnée : les demandes du même instant ne font qu'une écriture, la dernière valeur (comme `setSolidUnfold`). */
+  const mergedWriter = <T,>(apply: (v: T) => Promise<void>, done: () => void = () => undefined): { write(v: T): Promise<void>; idle(): Promise<void> } => {
+    let wanted: { readonly v: T } | null = null;
+    let run: Promise<void> | null = null;
+    return {
+      write(v) {
+        ++unfoldAnim;
+        wanted = { v };
+        run ??= (async () => {
+          try {
+            await Promise.resolve();
+            while (wanted !== null && !disposed) {
+              const w = wanted.v;
+              wanted = null;
+              await apply(w);
+            }
+          } finally {
+            run = null;
+            wanted = null;
+            shownExplode = null;
+            shownPieces = null;
+            done();
+          }
+        })();
+        return run;
+      },
+      idle: () => run ?? Promise.resolve(),
+    };
+  };
+  const sameSpec = (a: SolidSpec, b: SolidSpec): boolean => JSON.stringify(a) === JSON.stringify(b);
+  /** Aperçu montré : la forme écrite, avec l'écartement et les pièces demandés ; la séance est ouverte au besoin. */
+  const showShape = async (): Promise<void> => {
+    const m = selectedModel3d();
+    const base = m === null ? null : solidOf(m.id);
+    if (m === null || base === null) return;
+    const open = orbit?.id === m.id && models.current() === m.id;
+    if (shownExplode === null && shownPieces === null && !open) return;
+    if (!open && !(await openOrbit(m))) {
+      engine.report(SOLID_NO_WEBGL);
+      return;
+    }
+    if (shownExplode === null && shownPieces === null) {
+      models.reshape(m.id, base); // retour à l'état écrit
+      return;
+    }
+    models.reshape(m.id, exploded(base, shownExplode ?? base.explode ?? 0, shownPieces ?? base.pieces));
+    models.highlight(m.id, chosenPiece);
+  };
+  /** Un seul aperçu en attente : il rend la dernière demande, les pas intermédiaires ne sont jamais rendus (comme `showPreview`). */
+  let shapeQueued = false;
+  const runShape = (): Promise<void> => {
+    shapeQueued = false;
+    return showShape();
+  };
+  const queueShape = (): Promise<void> => {
+    if (!shapeQueued) {
+      shapeQueued = true;
+      previewRun = previewRun.then(runShape, runShape);
+    }
+    return previewRun;
+  };
+  /** Pièce choisie surlignée dans la séance (ouverte au besoin) ; le surlignage suit le choix. */
+  const showChosen = async (): Promise<void> => {
+    const m = selectedModel3d();
+    if (m === null || solidOf(m.id) === null) return;
+    if (!(orbit?.id === m.id && models.current() === m.id) && !(await openOrbit(m))) {
+      engine.report(SOLID_NO_WEBGL);
+      return;
+    }
+    models.highlight(m.id, chosenPiece);
+  };
+  const choose = (i: number | null, root: string): void => {
+    chosenPiece = i;
+    chosenFor = root;
+    engine.refresh();
+    void previewRun.then(showChosen, showChosen);
+  };
+  /** Après une écriture (la séance se ferme avec l'ancien id) : si une pièce est choisie, la séance est rouverte pour la montrer. */
+  const keepChosen = async (): Promise<void> => {
+    const sel = explodedSolid();
+    if (sel !== null && chosenPiece !== null && chosenFor === solidLineage(sel.id)) await showChosen();
+  };
+  const explodeWriter = mergedWriter<number>(async (t) => {
+    const sel = selectedSolid();
+    if (sel === null) return;
+    const next = exploded(sel.spec, t);
+    if (sameSpec(sel.spec, next)) {
+      if (orbit?.id === sel.id) models.reshape(sel.id, sel.spec); // retour à l'état écrit
+      return;
+    }
+    await replaceSolid(next);
+    await keepChosen();
+  });
+  const setSolidExplode = (t: number): Promise<void> => explodeWriter.write(clampExplode(t));
+  const showExplode = (t: number): Promise<void> => {
+    shownExplode = clampExplode(t);
+    return queueShape();
+  };
+  const previewSolidExplode = (t: number): Promise<void> => {
+    ++unfoldAnim;
+    return showExplode(t);
+  };
+  const closeExplode = async (): Promise<void> => {
+    ++unfoldAnim;
+    const sel = selectedSolid();
+    shownExplode = null;
+    shownPieces = null;
+    chosenPiece = null;
+    engine.refresh();
+    if (sel === null) return;
+    if (sel.spec.explode === undefined) {
+      if (orbit?.id === sel.id) models.reshape(sel.id, sel.spec); // rien d'écrit : la vue revient au solide écrit (pas d'aperçu fantôme)
+      return;
+    }
+    await replaceSolid(withoutExplode(sel.spec));
+  };
+  /** Dernière bascule demandée : un deuxième appui pendant l'animation part d'elle, pas de l'état écrit (patron de `unfold-target`). */
+  let explodeWanted: boolean | null = null;
+  const explodeToggle = async (): Promise<void> => {
+    const sel = selectedSolid();
+    if (sel === null) return;
+    const on = !(explodeWanted ?? isExploded(sel.spec));
+    explodeWanted = on;
+    try {
+      if (!on) await animateShape(sel, shownExplode ?? sel.spec.explode ?? 0, 0, showExplode, closeExplode);
+      else await animateShape(sel, shownExplode ?? sel.spec.explode ?? 0, EXPLODE_ON, showExplode, () => setSolidExplode(EXPLODE_ON));
+    } finally {
+      if (explodeWanted === on) explodeWanted = null;
+    }
+  };
+  const explodeRequested = (): boolean | null => explodeWanted;
+  let explodeAsked: number | null = null;
+  const stepSolidExplode = (d: -1 | 1): Promise<void> => {
+    const sel = selectedSolid();
+    if (sel === null) return Promise.resolve();
+    const from = explodeAsked ?? sel.spec.explode ?? 0;
+    explodeAsked = clampExplode(Math.round((from + d * EXPLODE_STEP) * 1e4) / 1e4);
+    return setSolidExplode(explodeAsked).finally(() => { explodeAsked = null; });
+  };
+
+  const piecesWriter = mergedWriter<readonly SolidPiece[]>(
+    async (pieces) => {
+      const sel = explodedSolid();
+      if (sel === null) return;
+      const next = exploded(sel.spec, sel.spec.explode ?? 0, pieces);
+      if (sameSpec(sel.spec, next)) {
+        if (orbit?.id === sel.id) models.reshape(sel.id, sel.spec);
+        return;
+      }
+      await replaceSolid(next);
+      await keepChosen();
+    },
+    () => { pieceDraft = null; },
+  );
+  const pieceOf = (spec: SolidSpec, i: number): { move: V3; turn: Quat } => {
+    const p = (pieceDraft ?? spec.pieces ?? []).find((q) => q.i === i);
+    return { move: p?.move ?? [0, 0, 0], turn: p?.turn ?? [0, 0, 0, 1] };
+  };
+  const asV3 = (a: readonly number[]): V3 => [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0];
+  const asQuat = (a: readonly number[]): Quat => unitQuat(a) ?? [0, 0, 0, 1];
+  const previewPiece = (i: number, move: readonly number[], turn: readonly number[]): Promise<void> => {
+    const sel = explodedSolid();
+    if (sel === null || i < 0 || i >= pieceCount(sel.spec.kind)) return Promise.resolve();
+    ++unfoldAnim;
+    shownPieces = withPiece(sel.spec.pieces, i, clampPieceMove(sel.spec, i, move), asQuat(turn));
+    return queueShape();
+  };
+  /** Aperçu d'une pièce dont le déplacement est déjà borné (glissé) : un seul calcul des pièces par pas. */
+  const previewClamped = (sel: { readonly spec: SolidSpec }, i: number, move: V3, turn: Quat): void => {
+    ++unfoldAnim;
+    shownPieces = withPiece(sel.spec.pieces, i, move, turn);
+    void queueShape();
+  };
+  const movePiece = (i: number, move: readonly number[], turn: readonly number[]): Promise<void> => {
+    const sel = explodedSolid();
+    if (sel === null || i < 0 || i >= pieceCount(sel.spec.kind)) return Promise.resolve();
+    return piecesWriter.write(withPiece(pieceDraft ?? sel.spec.pieces, i, clampPieceMove(sel.spec, i, move), asQuat(turn)));
+  };
+  const resetPieces = async (): Promise<void> => {
+    const sel = explodedSolid();
+    if (sel === null || (sel.spec.pieces ?? []).length === 0) return;
+    pieceDraft = null;
+    await piecesWriter.write([]);
+  };
+  const pieceChoice = (): { readonly piece: number | null; readonly name: string | null; readonly mode: "move" | "turn" } => {
+    const sel = explodedSolid();
+    const piece = sel !== null && chosenPiece !== null && chosenFor === solidLineage(sel.id) ? chosenPiece : null;
+    return { piece, name: sel === null || piece === null ? null : (pieceNames(sel.spec.kind)[piece] ?? null), mode: pieceMode };
+  };
+  const nextPiece = async (): Promise<void> => {
+    const sel = explodedSolid();
+    if (sel === null) return;
+    const now = pieceChoice().piece;
+    choose(now === null ? 0 : (now + 1) % pieceCount(sel.spec.kind), solidLineage(sel.id));
+    await previewRun;
+  };
+  const releasePiece = (): void => {
+    if (chosenPiece === null) return;
+    choose(null, chosenFor);
+  };
+  const setPieceMode = (mode: "move" | "turn"): void => {
+    pieceMode = mode;
+    engine.refresh();
+  };
+  const PIECE_KEY_STEP = 0.05;
+  const PIECE_TURN = (15 * Math.PI) / 180;
+  const PIECE_TURN_PER_PX = (0.5 * Math.PI) / 180;
+  /** Flèches : la pièce choisie se déplace de 5 % du rayon (écran : droite, haut) ou tourne de 15° (comme le solide : → tourne vers la droite). */
+  const pieceKey = (key: string): boolean => {
+    if (key === "Escape") {
+      if (pieceChoice().piece === null) return false;
+      releasePiece();
+      return true;
+    }
+    const sel = explodedSolid();
+    const m = selectedModel3d();
+    const i = pieceChoice().piece;
+    const dir: Record<string, readonly [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const d = dir[key];
+    if (sel === null || m === null || i === null || d === undefined) return false;
+    const { right, up } = viewBasis({ yaw: m.model3d.yaw, pitch: m.model3d.pitch });
+    const cur = pieceOf(sel.spec, i);
+    let move = cur.move;
+    let turn = cur.turn;
+    if (pieceMode === "move") {
+      const k = PIECE_KEY_STEP * solidFrame(sel.spec).radius;
+      const delta = [0, 1, 2].map((a) => (right[a]! * d[0] + up[a]! * d[1]) * k) as unknown as V3;
+      move = clampPieceMove(sel.spec, i, [move[0] + delta[0], move[1] + delta[1], move[2] + delta[2]]);
+    } else {
+      // → tourne autour de la verticale de l'écran, ↓ autour de l'horizontale (même sens que le doigt)
+      turn = d[0] !== 0 ? quatMul(quatAxisAngle(up, d[0] * PIECE_TURN), turn) : quatMul(quatAxisAngle(right, -d[1] * PIECE_TURN), turn);
+    }
+    pieceDraft = withPiece(pieceDraft ?? sel.spec.pieces, i, move, turn);
+    void piecesWriter.write(pieceDraft);
+    return true;
+  };
+  const pieceGrab = (at: { readonly x: number; readonly y: number }): PieceDrag | null => {
+    const sel = explodedSolid();
+    const m = selectedModel3d();
+    if (sel === null || m === null) return null;
+    // Rien d'écarté ni de déplacé : le doigt fait tourner le solide (aucune pièce prise).
+    if (!isSpread(sel.spec)) return null;
+    const [w, h] = modelBox(m);
+    const cam: ModelCamera = { yaw: m.model3d.yaw, pitch: m.model3d.pitch };
+    const aspect = w / h;
+    const i = pickPiece(sel.spec, cam, aspect, SOLID_FOV_DEG, at);
+    if (i === null) return null;
+    choose(i, solidLineage(sel.id));
+    const spec0 = sel.spec;
+    const mode = pieceMode;
+    const { right, up } = viewBasis(cam);
+    let { move, turn } = pieceOf(spec0, i);
+    let touched = false;
+    return {
+      move(fx, fy, px, py) {
+        if (mode === "move") {
+          const delta = dragToMove(spec0, cam, aspect, fx, fy);
+          move = clampPieceMove(spec0, i, [move[0] + delta[0], move[1] + delta[1], move[2] + delta[2]]);
+        } else {
+          turn = quatMul(quatAxisAngle(up, px * PIECE_TURN_PER_PX), quatMul(quatAxisAngle(right, py * PIECE_TURN_PER_PX), turn));
+        }
+        touched = true;
+        previewClamped(sel, i, move, turn);
+      },
+      commit() {
+        shownPieces = null;
+        if (touched) void movePiece(i, move, turn);
+        else void queueShape();
+      },
+      cancel() {
+        shownPieces = null;
+        void queueShape();
+      },
+    };
+  };
+  const solidIdle = async (): Promise<void> => {
+    for (let n = 0; n < 4; n++) await Promise.all([explodeWriter.idle(), piecesWriter.idle(), unfoldRun ?? undefined, previewRun]);
   };
   const solidNetPage = (tabs: boolean): boolean => {
     const sel = foldableSolid();
@@ -1351,6 +1695,21 @@ async function buildBoardSession(
     setSolidUnfold,
     previewSolidUnfold,
     animateSolidUnfold,
+    setSolidExplode,
+    previewSolidExplode,
+    explodeToggle,
+    explodeRequested,
+    stepSolidExplode,
+    pieceChoice,
+    nextPiece,
+    releasePiece,
+    setPieceMode,
+    previewPiece,
+    movePiece,
+    resetPieces,
+    pieceKey,
+    pieceGrab,
+    solidIdle,
     solidNetPage,
     solidFront,
     orbitSolid,

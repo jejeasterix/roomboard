@@ -89,6 +89,11 @@ describe("OptionsPanel (OG11, T10)", () => {
     expect(container.querySelector('[data-option-value="delete"]')).toBeNull();
     expect(container.querySelector('[data-option="actions"] [data-option-value="link"]')).not.toBeNull();
   });
+  it("OJ8 : le bouton de lien d'Actions montre un libellé visible (jamais une icône seule)", () => {
+    const { container } = mount({ tool: "select", selection: [rectEl("a", "#000000")] });
+    const b = container.querySelector('[data-option="actions"] [data-option-value="link"]')!;
+    expect(b.querySelector(".rb-opt-wide-label")?.textContent).toBe("Ajouter un lien");
+  });
   it("toucher une pastille écrit le style", () => {
     const { container, calls } = mount({ tool: "rect", selection: [] });
     fireEvent.click(container.querySelector('[data-option="strokeStyle"] [data-choice="dashed"]')!);

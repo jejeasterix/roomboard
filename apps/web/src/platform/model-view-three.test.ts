@@ -475,7 +475,7 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
     expect((cam as { fov: number } | null)?.fov).toBe(35);
   });
-  it("OH49 éclairage des solides : ambiance douce, lumière de face plus forte (faces planes distinguables) ; relief inchangé", async () => {
+  it("OH49 éclairage des solides : ambiance au moins égale à la lumière directe (OJ8), faces planes distinguables ; relief inchangé", async () => {
     let scene: RenderedScene | null = null;
     const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { scene = sc; }, dispose: () => undefined };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
@@ -490,8 +490,10 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     };
     v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
     const s = lights();
-    expect(s.hemi).toBeLessThan(1);
-    expect(s.key).toBeGreaterThan(1.8);
+    // OJ8 : l'ancien réglage (ambiance 0,7, lumière 2,1) laissait une face de côté presque noire ; l'ambiance ne passe plus sous la lumière directe
+    // (le seuil des 45 % est tenu dans solid-light.test.ts). Toujours une lumière directe franche pour distinguer les faces.
+    expect(s.hemi).toBeGreaterThanOrEqual(s.key);
+    expect(s.key).toBeGreaterThan(1);
     v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
     expect(lights()).toEqual({ hemi: 1.2, key: 1.5 });
   });
@@ -531,5 +533,54 @@ describe("OH49 M14 dépliage dans la séance three", () => {
     v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
     expect(cam!.position.length()).toBeCloseTo(d0, 6);
     expect([...faces().geometry.getAttribute("position").array]).toEqual([...n0]);
+  });
+});
+
+describe("vue éclatée dans la séance three", () => {
+  const setup = async (): Promise<{ v: ReturnType<typeof createThreeModelView>; m: Awaited<ReturnType<ReturnType<typeof createThreeModelView>["load"]>>; scene: () => Object3D; dist: () => number }> => {
+    let sc: Object3D | null = null;
+    let cam: { position: { length(): number } } | null = null;
+    const r: RendererLike = {
+      setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+      render: (s, c) => { sc = s as unknown as Object3D; cam = c as unknown as typeof cam; }, dispose: () => undefined,
+    };
+    const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+    const m = await v.load(src("glb", solidGlb(defaultSolid("cube"))));
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    return { v, m, scene: () => sc!, dist: () => cam!.position.length() };
+  };
+  it("reshape : le cadre grandit avec l'écartement, ne bouge pas quand une pièce bouge, revient à l'identique à 0 fermé", async () => {
+    const { v, m, dist } = await setup();
+    const d0 = dist();
+    const cube = defaultSolid("cube");
+    v.reshape?.(m, { ...cube, explode: 1 });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    const d1 = dist();
+    expect(d1 / d0).toBeCloseTo(1.6, 6);
+    v.reshape?.(m, { ...cube, explode: 1, pieces: [{ i: 4, move: [0.5, 0, 0], turn: [0, 0, 0, 1] }] });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(dist()).toBeCloseTo(d1, 9);
+    v.reshape?.(m, { ...cube, explode: 0 });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(dist()).toBeCloseTo(d0, 9);
+    v.reshape?.(m, cube);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(dist()).toBeCloseTo(d0, 9);
+  });
+  it("pièce choisie : arêtes de la charte, 2 px, seulement en vue éclatée, gardée au changement de forme", async () => {
+    const { v, m, scene } = await setup();
+    const mark = (): { material: { color: { getHexString(): string }; linewidth: number } } | undefined =>
+      scene().getObjectByName("solid-piece") as unknown as { material: { color: { getHexString(): string }; linewidth: number } } | undefined;
+    const cube = defaultSolid("cube");
+    v.highlightPiece?.(m, 4);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(mark()).toBeUndefined();
+    v.reshape?.(m, { ...cube, explode: 0.5 });
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(mark()?.material.color.getHexString()).toBe("6044eb");
+    expect(mark()?.material.linewidth).toBe(2);
+    v.highlightPiece?.(m, null);
+    v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+    expect(mark()).toBeUndefined();
   });
 });

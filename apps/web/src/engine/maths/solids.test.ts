@@ -5,19 +5,25 @@ import { glbJsonText } from "../../platform/model3d-import";
 import {
   canUnfold,
   countLine,
+  clampPieceMove,
   defaultSolid,
+  explodeReach,
   NET_UNIT_CM,
+  pickPiece,
   readSolid,
   readSolidBlob,
   SOLID_KINDS,
   SOLID_LABELS,
+  solidFrame,
   solidGlb,
   solidMesh,
+  solidPieces,
   solidNet,
   solidOutline,
   solidSilhouette,
   UNFOLD_ONLY_NOTE,
   UNFOLD_STEP,
+  viewScale,
   type Seg,
   type SolidKind,
   type SolidSpec,
@@ -115,6 +121,17 @@ describe("OH49 — module pur des solides", () => {
     expect(sph.length).toBe(64 * 6);
     for (let i = 0; i < sph.length; i += 3) expect(Math.hypot(sph[i]!, sph[i + 1]!, sph[i + 2]!)).toBeCloseTo(0.6, 4);
     expect(solidSilhouette(defaultSolid("cube"), { yaw: 0, pitch: 0 }).length).toBe(0);
+  });
+  it("silhouette en vue éclatée : aucun contour dès que l'écartement ou une pièce déplacée sépare les pièces ; à 0 sans pièce, inchangé", () => {
+    const cam = { yaw: 0.4, pitch: 0.3 };
+    for (const kind of ["cylinder", "cone", "sphere"] as const) {
+      const s = defaultSolid(kind);
+      const base = solidSilhouette(s, cam);
+      expect(base.length, kind).toBeGreaterThan(0);
+      expect(Array.from(solidSilhouette({ ...s, explode: 0 }, cam)), kind).toEqual(Array.from(base));
+      expect(solidSilhouette({ ...s, explode: 0.5 }, cam).length, kind).toBe(0);
+      expect(solidSilhouette({ ...s, explode: 0, pieces: [{ i: 0, move: [0.1, 0, 0], turn: [0, 0, 0, 1] }] }, cam).length, kind).toBe(0);
+    }
   });
   it("OH49 vignettes : sept sortes ont une ligne, le cube a des arêtes cachées, tout reste dans le carré 0..1", () => {
     for (const k of SOLID_KINDS) {
@@ -405,5 +422,205 @@ describe("OH49 M14 — patrons", () => {
       expect(solidNet(defaultSolid(k), true)).toBeNull();
       expect(solidNet(defaultSolid(k), false)).toBeNull();
     }
+  });
+});
+
+describe("OH-vue-éclatée — pièces, écartement, prise", () => {
+  const PIECES: Record<SolidKind, string[]> = {
+    cube: ["Droite", "Gauche", "Dessus", "Dessous", "Avant", "Arrière"],
+    cuboid: ["Droite", "Gauche", "Dessus", "Dessous", "Avant", "Arrière"],
+    prism: ["Base 1", "Base 2", "Face 1", "Face 2", "Face 3"],
+    pyramid: ["Base", "Face 1", "Face 2", "Face 3", "Face 4"],
+    cylinder: ["Disque du dessus", "Disque du dessous", "Surface qui s'enroule"],
+    cone: ["Disque", "Surface qui s'enroule"],
+    sphere: ["Moitié du dessus", "Moitié du dessous"],
+  };
+  const closed = (k: SolidKind): SolidSpec => defaultSolid(k);
+  const norm = (v: readonly number[]): number => Math.hypot(...v);
+
+  it("découpe : nombre et noms des pièces des sept solides", () => {
+    for (const kind of SOLID_KINDS) expect(solidPieces(closed(kind)).map((p) => p.name), kind).toEqual(PIECES[kind]);
+  });
+
+  it("explode absent ou 0 sans pièces : maillage et GLB identiques, octet pour octet, sur les sept solides", () => {
+    for (const kind of SOLID_KINDS) {
+      const s = { ...closed(kind), colored: true };
+      const a = solidMesh(s);
+      for (const b of [solidMesh({ ...s, explode: 0 })]) {
+        expect(Buffer.from(b.positions.buffer).equals(Buffer.from(a.positions.buffer)), kind).toBe(true);
+        expect(Buffer.from(b.indices.buffer).equals(Buffer.from(a.indices.buffer)), kind).toBe(true);
+        expect(Buffer.from(b.edges.buffer).equals(Buffer.from(a.edges.buffer)), kind).toBe(true);
+        expect(Buffer.from(b.faceColors.buffer).equals(Buffer.from(a.faceColors.buffer)), kind).toBe(true);
+      }
+      // le GLB : même fichier octet pour octet (seul l'en-tête de réglages porte `explode`, le maillage binaire est le même)
+      const glbA = solidGlb(s), glbB = solidGlb({ ...s, explode: 0 });
+      const binOf = (g: Uint8Array): Buffer => {
+        const dv = new DataView(g.buffer, g.byteOffset, g.byteLength);
+        const jsonLen = dv.getUint32(12, true);
+        return Buffer.from(g.subarray(20 + jsonLen + 8));
+      };
+      expect(binOf(glbB).equals(binOf(glbA)), kind).toBe(true);
+    }
+  });
+
+  it("explode 0,5 : chaque pièce s'écarte le long de sa normale ; le flanc du cylindre reste au centre", () => {
+    for (const kind of SOLID_KINDS) {
+      const s = { ...closed(kind), explode: 0.5 };
+      const reach = explodeReach(s);
+      expect(reach).toBeCloseTo(0.6 * 0.5 * norm(s.size), 6);
+      for (const p of solidPieces(s)) {
+        if (kind === "cylinder" && p.name === "Surface qui s'enroule") {
+          expect(norm(p.offset)).toBe(0);
+          continue;
+        }
+        expect(norm(p.normal), `${kind} ${p.name}`).toBeCloseTo(1, 6);
+        expect(norm(p.offset), `${kind} ${p.name}`).toBeCloseTo(0.5 * reach, 5);
+        for (let k = 0; k < 3; k++) expect(p.offset[k]).toBeCloseTo(p.normal[k]! * 0.5 * reach, 6);
+      }
+    }
+    const cone = solidPieces({ ...closed("cone"), explode: 1 });
+    expect(cone.find((p) => p.name === "Disque")!.offset[1]).toBeLessThan(0);
+    expect(cone.find((p) => p.name === "Surface qui s'enroule")!.offset[1]).toBeGreaterThan(0);
+    const cyl = solidPieces({ ...closed("cylinder"), explode: 1 });
+    expect(cyl[0]!.offset[1]).toBeGreaterThan(0);
+    expect(cyl[1]!.offset[1]).toBeLessThan(0);
+    const ball = solidPieces({ ...closed("sphere"), explode: 1 });
+    expect(ball[0]!.offset[1]).toBeGreaterThan(0);
+    expect(ball[1]!.offset[1]).toBeLessThan(0);
+  });
+
+  it("solidMesh éclaté : somme des pièces, sommets propres, arêtes de chaque pièce", () => {
+    for (const kind of SOLID_KINDS) {
+      const s = { ...closed(kind), explode: 0.7 };
+      const ps = solidPieces(s);
+      const m = solidMesh(s);
+      expect(m.positions.length, kind).toBe(ps.reduce((n, p) => n + p.mesh.positions.length, 0));
+      expect(m.indices.length, kind).toBe(ps.reduce((n, p) => n + p.mesh.indices.length, 0));
+      expect(m.edges.length, kind).toBe(ps.reduce((n, p) => n + p.mesh.edges.length, 0));
+      expect(Math.max(...m.indices), kind).toBeLessThan(m.positions.length / 3);
+    }
+    expect(solidMesh({ ...closed("cube"), explode: 0.5 }).edges.length / 6).toBe(24);
+  });
+
+  it("cube éclaté à 1 : la pièce « Avant » est écartée vers +z, tournée et déplacée par `pieces`", () => {
+    const s: SolidSpec = { ...closed("cube"), explode: 1 };
+    const front = solidPieces(s).find((p) => p.name === "Avant")!;
+    expect(front.normal[2]).toBeCloseTo(1, 6);
+    expect(front.centre[2]).toBeCloseTo(0.5, 6);
+    const zs = Array.from(front.mesh.positions).filter((_, i) => i % 3 === 2);
+    for (const z of zs) expect(z).toBeCloseTo(0.5 + front.offset[2], 5);
+    const i = PIECES.cube.indexOf("Avant");
+    const half = Math.SQRT1_2;
+    const moved = solidPieces({ ...s, pieces: [{ i, move: [1, 0, 0], turn: [0, 0, half, half] }] })[i]!;
+    expect(moved.move).toEqual([1, 0, 0]);
+    expect(moved.turn).toEqual([0, 0, half, half]);
+    // quart de tour autour de z : la face reste dans son plan z, déplacée de 1 en x
+    const xs = Array.from(moved.mesh.positions).filter((_, k) => k % 3 === 0);
+    expect(Math.min(...xs)).toBeCloseTo(0.5, 5);
+    expect(Math.max(...xs)).toBeCloseTo(1.5, 5);
+    for (const z of Array.from(moved.mesh.positions).filter((_, k) => k % 3 === 2)) expect(z).toBeCloseTo(0.5 + front.offset[2], 5);
+  });
+
+  it("cadre : fermé = sphère englobante ; éclaté = rayon × (1 + 0,6 × explode), indépendant de `pieces`", () => {
+    for (const kind of SOLID_KINDS) {
+      const s = closed(kind);
+      const r = 0.5 * norm(s.size);
+      expect(solidFrame(s).radius).toBeCloseTo(r, 9);
+      expect(solidFrame({ ...s, explode: 0 }).radius).toBeCloseTo(r, 9);
+      expect(solidFrame({ ...s, explode: 1 }).radius).toBeCloseTo(r * 1.6, 9);
+      expect(solidFrame({ ...s, explode: 1, pieces: [{ i: 0, move: [2, 0, 0], turn: [0, 0, 0, 1] }] }).radius).toBeCloseTo(r * 1.6, 9);
+      expect(solidFrame(s).centre).toEqual([0, 0, 0]);
+    }
+  });
+
+  it("borne de move : le centre de la pièce reste dans le rayon du cadre", () => {
+    const s: SolidSpec = { ...closed("cube"), explode: 0.5 };
+    const i = PIECES.cube.indexOf("Avant");
+    const r = solidFrame(s).radius;
+    const m = clampPieceMove(s, i, [9, 9, 9]);
+    const c = solidPieces(s)[i]!;
+    expect(norm([c.centre[0] + c.offset[0] + m[0], c.centre[1] + c.offset[1] + m[1], c.centre[2] + c.offset[2] + m[2]])).toBeLessThanOrEqual(r + 1e-9);
+    expect(clampPieceMove(s, i, [0.01, 0, 0])).toEqual([0.01, 0, 0]);
+    expect(clampPieceMove(s, i, [NaN, 0, 0])).toEqual([0, 0, 0]);
+  });
+
+  describe("GLB et lecture tolérante", () => {
+    const base = closed("cube");
+    const wrap = (extra: Record<string, unknown>): Uint8Array => {
+      const g = glb(
+        { asset: { version: "2.0", extras: { roomboardSolid: { v: 1, kind: "cube", size: [1, 1, 1], colored: false, hidden: true, ...extra } } }, scenes: [] },
+        new Uint8Array(0),
+      );
+      return g;
+    };
+    const piece = { i: 4, move: [0.5, 0, 0], turn: [0, 0, 0, 1] };
+    it("un fichier ancien se relit à l'identique, sans champ neuf", () => {
+      expect(readSolid(solidGlb(base))).toEqual(base);
+      expect(Object.keys(jsonOf(solidGlb(base)).asset?.extras?.roomboardSolid ?? {})).toEqual(["v", "kind", "size", "colored", "hidden"]);
+    });
+    it("explode 0 est écrit et relu (vue éclatée allumée à 0)", () => {
+      const s = { ...base, explode: 0 };
+      expect(readSolid(solidGlb(s))).toEqual(s);
+    });
+    it("explode et pieces font l'aller-retour", () => {
+      const s: SolidSpec = { ...base, explode: 0.4, pieces: [{ i: 4, move: [0.5, 0, 0], turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] }] };
+      expect(readSolid(solidGlb(s))).toEqual(s);
+    });
+    it("explode hors bornes ou mal formé : ignoré, avec ses pièces", () => {
+      for (const bad of [-0.1, 1.5, NaN, "x", null]) {
+        const got = readSolid(wrap({ explode: bad, pieces: [piece] }));
+        expect(got).toEqual(base);
+      }
+    });
+    it("pièces sans écartement : ignorées", () => {
+      expect(readSolid(wrap({ pieces: [piece] }))).toEqual(base);
+    });
+    it("pièces mal formées : champ ignoré, écartement gardé", () => {
+      const keep = { ...base, explode: 0.5 };
+      const bads: unknown[] = [
+        [{ ...piece, i: 6 }], [{ ...piece, i: 1.5 }], [{ ...piece, i: -1 }], [{ ...piece, move: [11, 0, 0] }], [{ ...piece, move: [0, 0] }],
+        [{ ...piece, turn: [0, 0, 0, 0] }], [{ ...piece, turn: [0, 0, 0] }], [{ ...piece, move: [NaN, 0, 0] }], "x", [piece, piece],
+        Array.from({ length: 65 }, () => piece),
+      ];
+      for (const bad of bads) expect(readSolid(wrap({ explode: 0.5, pieces: bad })), JSON.stringify(bad).slice(0, 40)).toEqual(keep);
+    });
+    it("quaternion renormalisé à la lecture", () => {
+      const got = readSolid(wrap({ explode: 0.5, pieces: [{ ...piece, turn: [0, 0, 2, 0] }] }));
+      expect(got?.pieces?.[0]?.turn).toEqual([0, 0, 1, 0]);
+    });
+    it("exclusivité : unfold et explode ensemble, on garde unfold", () => {
+      expect(readSolid(wrap({ unfold: 0.5, explode: 0.5, pieces: [piece] }))).toEqual({ ...base, unfold: 0.5 });
+      const w = readSolid(solidGlb({ ...base, unfold: 0.5, explode: 0.5 }));
+      expect(w).toEqual({ ...base, unfold: 0.5 });
+    });
+  });
+
+  describe("pickPiece", () => {
+    const cam = { yaw: 0, pitch: 0 };
+    it("cube éclaté vu de face, point au centre : « Avant »", () => {
+      const s: SolidSpec = { ...closed("cube"), explode: 1 };
+      const got = pickPiece(s, cam, 1, 20, { x: 0.5, y: 0.5 });
+      expect(solidPieces(s)[got!]!.name).toBe("Avant");
+    });
+    it("hors de toute pièce : null ; dessus visible depuis le haut", () => {
+      const s: SolidSpec = { ...closed("cube"), explode: 1 };
+      expect(pickPiece(s, cam, 1, 20, { x: 0.01, y: 0.01 })).toBeNull();
+      const top = pickPiece(s, { yaw: 0, pitch: 1.2 }, 1, 20, { x: 0.5, y: 0.5 });
+      expect(solidPieces(s)[top!]!.name).toBe("Dessus");
+    });
+    it("une pièce déplacée se prend à sa nouvelle place", () => {
+      const i = PIECES.cube.indexOf("Avant");
+      const s: SolidSpec = { ...closed("cube"), explode: 1, pieces: [{ i, move: [0, 0, 0], turn: [0, 0, 0, 1] }] };
+      const away: SolidSpec = { ...s, pieces: [{ i, move: [0.9, 0, 0], turn: [0, 0, 0, 1] }] };
+      expect(pickPiece(away, cam, 1, 20, { x: 0.5, y: 0.5 })).not.toBe(i);
+      // à sa nouvelle place : le point au-dessus du centre déplacé prend la pièce (déplacement en unités du solide, plan de l'écran)
+      const shift = 0.5 + 0.9 / viewScale(away, 1);
+      expect(pickPiece(away, cam, 1, 20, { x: shift, y: 0.5 })).toBe(i);
+      expect(pickPiece(s, cam, 1, 20, { x: shift, y: 0.5 })).not.toBe(i);
+    });
+    it("sphère éclatée vue de face : une des deux moitiés au centre", () => {
+      const s: SolidSpec = { ...closed("sphere"), explode: 0.3 };
+      expect(pickPiece(s, cam, 1, 20, { x: 0.5, y: 0.4 })).not.toBeNull();
+    });
   });
 });

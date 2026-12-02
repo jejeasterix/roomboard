@@ -3,6 +3,7 @@
  * (`model-view-three.ts`, T7) n'est jamais importé ici : l'amorce passe `() => import(…)` à `createModelViewLoader` (X20).
  */
 import type { Model3dFormat } from "../core/api";
+import type { SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
 export type { Model3dFormat };
 
@@ -35,6 +36,10 @@ export interface ModelView {
   snapshot(m: LoadedModel, v: ModelCamera, px: PixelSize): Promise<Blob | null>;
   /** OH49 M14 : refait le solide chargé à son dépliage `t` (0 à 1), recentré ; sans effet sur un autre modèle. Facultatif. */
   setUnfold?(m: LoadedModel, t: number): void;
+  /** Vue éclatée : refait le solide chargé depuis `spec` (dépliage, écartement, pièces), cadre compris ; sans effet sur un autre modèle. Facultatif. */
+  reshape?(m: LoadedModel, spec: SolidSpec): void;
+  /** Vue éclatée : surligne les arêtes de la pièce `i` (null : aucune), réglage de séance jamais écrit dans le fichier. Facultatif. */
+  highlightPiece?(m: LoadedModel, i: number | null): void;
   release(m: LoadedModel): void;
   /** Contexte perdu (`webglcontextlost`) ; rend le désabonnement. */
   onLost(cb: () => void): () => void;
