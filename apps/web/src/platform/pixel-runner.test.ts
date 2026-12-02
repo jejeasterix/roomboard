@@ -201,8 +201,8 @@ describe("calcul dans le Worker (I10, I17)", () => {
     expect([...px]).toEqual([118, 118, 118, 255]);
     const after = new Uint8Array([200, 100, 50, 255]);
     mod.image_adjust = () => {
-      calls.push("adjust");
       after[0] = 100;
+      return calls.push("adjust");
     };
     applyPixels(mod, after, 1, 1, { brightness: 10, effects: { filter: "bw" } });
     expect(calls).toEqual(["adjust"]);

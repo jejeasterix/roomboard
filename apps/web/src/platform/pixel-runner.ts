@@ -9,6 +9,7 @@
  * file sous un emplacement unique (jamais remplacé) ; le message part avec l'original (`Blob`) ou un bitmap transféré (SVG).
  */
 import type { ImageParams } from "../core/api";
+import { applyPixelEffects } from "../core/image-effects";
 import type { PixelFormatsBinding } from "./container";
 import type { ImageKind } from "./image-decode";
 import type { WorkerLike } from "./sheet-reader";
@@ -25,7 +26,7 @@ export const FILL_UNREADABLE_MESSAGE = "pot : image illisible";
 export const FILL_MODULE_OLD_MESSAGE = "module de calcul de l'image trop ancien, sans pot sur image";
 
 /** Réglages calculés par le Worker (sous-ensemble d'`ImageParams`). */
-export type PixelParams = Pick<ImageParams, "transparent" | "brightness" | "contrast">;
+export type PixelParams = Pick<ImageParams, "transparent" | "brightness" | "contrast" | "effects">;
 /** OG23 (T10) : taille source (w, h) de l'élément ; le départ de la baguette est mis à l'échelle du bitmap. */
 export type PixelSize = { readonly size?: readonly [number, number] };
 export interface PixelJob extends PixelParams, PixelSize {
@@ -169,7 +170,7 @@ export function createPixelRunner(spawn: () => WorkerLike, opts: { readonly idle
         queue.set(slot, {
           prepare: async () => {
             const bitmap = await job.bitmap();
-            return { msg: { bitmap, transparent: job.transparent, brightness: job.brightness, contrast: job.contrast, size: job.size }, transfer: [bitmap] };
+            return { msg: { bitmap, transparent: job.transparent, brightness: job.brightness, contrast: job.contrast, effects: job.effects, size: job.size }, transfer: [bitmap] };
           },
           accept: (d) => (d["bitmap"] === undefined || d["bitmap"] === null ? undefined : d["bitmap"]),
           resolve: (v) => resolve(v as ImageBitmap | null),
@@ -220,7 +221,7 @@ export function rgbOf(c: string): [number, number, number] {
 }
 
 /** Calcul d'un travail sur les octets RGBA (I10) : couleur transparente décidée sur les couleurs d'origine, puis
- *  luminosité et contraste (alpha gardé). Appelé par le Worker ; testé avec un faux module. */
+ *  luminosité et contraste (alpha gardé), puis effets (OJ9). Appelé par le Worker ; testé avec un faux module. */
 export function applyPixels(
   mod: Pick<PixelFormatsBinding, "image_transparent" | "image_adjust" | "image_transparent_seed">,
   px: Uint8Array,
@@ -244,6 +245,9 @@ export function applyPixels(
   const brightness = p.brightness ?? 0;
   const contrast = p.contrast ?? 0;
   if (brightness !== 0 || contrast !== 0) mod.image_adjust(px, brightness, contrast);
+  // OJ9 : filtre, saturation et flou (TS pur), après luminosité et contraste. Le remplissage ne reçoit pas `effects`
+  // (son message ne le porte pas) : le pot ne cuit jamais les effets, qui restent un réglage.
+  if (p.effects !== undefined) applyPixelEffects(px, w, h, p.effects);
 }
 
 /** Remplissage sur les octets RGBA (C6b, B8) : graine mise à l'échelle du bitmap décodé (`size` → w × h), couleur en

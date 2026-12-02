@@ -229,6 +229,7 @@ export function createImageCache(
       ...(i.transparent !== undefined ? { transparent: i.transparent, size: [i.w, i.h] as const } : {}),
       ...(i.brightness ? { brightness: i.brightness } : {}),
       ...(i.contrast ? { contrast: i.contrast } : {}),
+      ...(i.effects !== undefined ? { effects: i.effects } : {}),
     };
     runner.run(name, job).then(
       (out) => {
