@@ -1,10 +1,10 @@
 // Outils communs des scripts d'essai au navigateur (lot 4, T57). Repris à l'identique de s2-navigateur.mjs
 // (même cache npx, même PLAYWRIGHT_MODULE, mêmes types MIME) . Migrés : s2, fichiers (lot 5b, T85) et s34.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
@@ -27,6 +27,23 @@ const TYPES = {
 };
 
 export class Echec extends Error {}
+
+/** Dossier des captures d'un essai (OJ11), déjà créé : `docs/...` du dépôt avec `--captures` seulement ; sinon un dossier
+ *  temporaire hors du dépôt, retiré à la sortie si l'essai réussit ou s'il est vide, gardé et nommé sinon. Les mêmes
+ *  captures sont prises dans les deux cas : un `verifier.sh --e2e` ne réécrit ainsi aucune capture commitée. */
+export function dossierCaptures(...relatif) {
+  if (process.argv.includes("--captures")) {
+    const dir = join(ROOT, ...relatif);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "roomboard-captures-"));
+  process.on("exit", (code) => {
+    if (code === 0 || readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+    else console.log(`captures de l'essai gardées : ${dir}`);
+  });
+  return dir;
+}
 
 export async function loadPlaywright() {
   const candidates = [];

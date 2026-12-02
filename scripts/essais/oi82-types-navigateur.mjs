@@ -4,17 +4,17 @@
 // Application construite (apps/web/dist) servie avec la CSP de la coque, Chromium de Playwright, scale 2. Vrais évènements
 // seulement (`touchscreen.tap`, protocole tactile, `keyboard`) : jamais `dispatchEvent` pour un geste d'utilisateur.
 // Chaque bloc est indépendant (contexte neuf) ; un bloc rouge n'arrête pas les autres, le code de sortie est 1 s'il y en a un.
-// Usage : node scripts/essais/oi82-types-navigateur.mjs [--sans-captures]
-// Code de sortie : 0 réussi (`OI82 types : OK`), 1 contrôle faux, 2 outil absent. Captures : docs/design/captures/activites/types-*.png
-import { existsSync, mkdirSync } from "node:fs";
+// Usage : node scripts/essais/oi82-types-navigateur.mjs [--captures]
+// Code de sortie : 0 réussi (`OI82 types : OK`), 1 contrôle faux, 2 outil absent. Captures : dossier temporaire, ou
+// docs/design/captures/activites/types-*.png avec --captures (OJ11).
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, blocCsp, coqueCsp, foldOptions, frames, item, loadPlaywright, serve } from "./commun.mjs";
+import { DIST, Echec, blocCsp, coqueCsp, dossierCaptures, foldOptions, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { tapAt } from "./gestes.mjs";
 
 const LABEL = "OI82 types";
-const CAP = join(ROOT, "docs", "design", "captures", "activites");
+const CAP = dossierCaptures("docs", "design", "captures", "activites");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const captures = !process.argv.includes("--sans-captures");
 const TAILLES = {
   bureau: { viewport: { width: 1280, height: 900 } },
   ipad: { viewport: { width: 820, height: 1180 }, isMobile: true },
@@ -76,8 +76,6 @@ async function toutDedans(f, tag, texte) {
   ok(tag, mesure.n > 0 && mesure.dehors.length === 0 && !mesure.defile, `${texte} : ${mesure.n} cibles dans le cadre de ${Math.round(mesure.w)} × ${Math.round(mesure.h)} px, sans défilement${mesure.dehors.length ? ` (dehors : ${mesure.dehors.join(", ")})` : ""}`);
 }
 async function capture(page, nom) {
-  if (!captures) return;
-  mkdirSync(CAP, { recursive: true });
   await frames(page);
   await page.screenshot({ path: join(CAP, `types-${nom}.png`) });
 }

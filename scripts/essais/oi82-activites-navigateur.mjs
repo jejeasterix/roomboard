@@ -10,14 +10,14 @@
 // S6 : enregistrer, rouvrir (réglages identiques, jeu reparti de zéro) ; activité inconnue intacte ; fichier d'avant le lot.
 // S7 : export PDF de l'application, vue imprimable sans réponse marquée. S9 : iPad, cibles, poignée et bande hors du jeu.
 // Coque : S2 rejoué sous le banc de la coque (http://tauri.localhost, `coqueCsp()`, amorce de bloc.rs).
-// Les captures 2x vont dans docs/design/captures/activites/ (préfixe quiz-).
-// Usage : node scripts/essais/oi82-activites-navigateur.mjs [--dist <build>]
+// Les captures 2x vont dans un dossier temporaire, ou dans docs/design/captures/activites/ (préfixe quiz-) avec --captures (OJ11).
+// Usage : node scripts/essais/oi82-activites-navigateur.mjs [--dist <build>] [--captures]
 // Code de sortie : 0 réussi (`OI82 activités : OK`), 1 contrôle faux, 2 préparation impossible.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, Echec, ROOT, blocCsp, clickItem, coqueCsp, frames, item, loadPlaywright, serve, solidPng } from "./commun.mjs";
+import { DIST, Echec, ROOT, blocCsp, clickItem, coqueCsp, dossierCaptures, frames, item, loadPlaywright, serve, solidPng } from "./commun.mjs";
 import { BIN, press, tapAt } from "./gestes.mjs";
 import { activitePng, boardWithActivities, quiz, vraiFaux } from "./fabriques/activite.mjs";
 
@@ -25,7 +25,7 @@ const LABEL = "OI82 activités";
 const HOST = "/bloc-hote.html";
 const MARKER = '<meta name="roomboard-page" content="bloc-hote-v1">';
 const NEWER = "Cette activité demande une version plus récente de RoomBoard.";
-const SHOTS = join(ROOT, "docs", "design", "captures", "activites");
+const SHOTS = dossierCaptures("docs", "design", "captures", "activites");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);
 const dist = argv.includes("--dist") ? argv[argv.indexOf("--dist") + 1] : DIST;
@@ -793,7 +793,6 @@ async function main() {
       return 2;
     }
   }
-  mkdirSync(SHOTS, { recursive: true });
   const tmp = mkdtempSync(join(tmpdir(), "oi82-activites-"));
   const server = await serve({
     dist,
