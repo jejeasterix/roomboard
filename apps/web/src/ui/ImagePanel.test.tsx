@@ -115,7 +115,7 @@ describe("panneau de retouche (I25-I27, I31)", () => {
     unmount();
     expect(edit.close).toHaveBeenCalledTimes(1);
     const d = draftOf({ asset: A, w: 1, h: 1, contrast: -5, transparent: { color: "#000000", tolerance: 3, soft: 4, contiguous: false } });
-    expect(d).toEqual({ brightness: 0, contrast: -5, color: "#000000", tolerance: 3, soft: 4, contiguous: false, seed: null, mode: "global" });
+    expect(d).toEqual({ brightness: 0, contrast: -5, effects: {}, color: "#000000", tolerance: 3, soft: 4, contiguous: false, seed: null, mode: "global" });
     expect(pixelParams({ ...d, color: null })).toEqual({ contrast: -5 });
   });
   it("mode Depuis le point touché : la pipette pose couleur et départ, Valider écrit x et y", async () => {
@@ -368,9 +368,9 @@ describe("panneau de retouche (OJ9) : filtres, forme", () => {
     act("outline");
     expect(edit.preview).toHaveBeenLastCalledWith({ effects: { outline: [3, "#1e1e1e"] } });
     input("outline-width", "12");
-    fireEvent.click(q('[data-image-outline-color="#e03131"]'));
-    expect(edit.preview).toHaveBeenLastCalledWith({ effects: { outline: [12, "#e03131"] } });
-    expect(press(q('[data-image-outline-color="#e03131"]'))).toBe(true);
+    fireEvent.click(q('[data-image-outline-color="#fa5252"]'));
+    expect(edit.preview).toHaveBeenLastCalledWith({ effects: { outline: [12, "#fa5252"] } });
+    expect(press(q('[data-image-outline-color="#fa5252"]'))).toBe(true);
     expect(press(q('[data-image-outline-color="#1e1e1e"]'))).toBe(false);
     act("outline");
     expect(edit.preview).toHaveBeenLastCalledWith({});
@@ -415,7 +415,7 @@ describe("panneau de retouche (OJ9) : filtres, forme", () => {
     for (const k of ["amount", "saturation", "blur", "corners"]) {
       fireEvent.click(q('[data-image-filter="sepia"]'));
       const el = q(`[data-image-input="${k}"]`) as HTMLInputElement;
-      expect([el.type, el.getAttribute("tabindex"), el.step]).toEqual(["range", null, "1"]);
+      expect([el.type, el.getAttribute("tabindex"), el.step]).toEqual(["range", null, k === "amount" ? "5" : "1"]);
     }
     const none = q('[data-image-filter="none"]');
     none.focus();

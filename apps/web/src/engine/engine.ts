@@ -228,7 +228,7 @@ export interface EngineDeps {
   /** OG11 (déc. 23) : style courant gardé sur l'appareil ; absent : `penStyle` fusionné au style par défaut. */
   readonly itemStyle?: ItemStyle;
   /** C5 (I29) : couleur d'origine d'un pixel source, pour la pipette ; absent : la pipette ne rend rien. */
-  readonly images?: { colorAt(asset: string, x: number, y: number): string | null; dropPreview?(id: string): void };
+  readonly images?: { colorAt(asset: string, x: number, y: number): string | null; thumbnail?(asset: string, size: number): globalThis.ImageData | null; dropPreview?(id: string): void };
   /** OF83 : haut de la page ajustée, en px de scène, lu à chaque ajustement (sous les îlots du haut) ; absent : 16. */
   readonly fitTop?: () => number;
   /** Disposition d'une page neuve (profil actif, `behavior.pageMode`) ; absent : paysage. */
@@ -2990,6 +2990,7 @@ export function createEngine(deps: EngineDeps): Engine {
         id,
         setPreview: (p) => renderer.setImagePreview(p),
         colorAt: (asset, x, y) => deps.images?.colorAt(asset, x, y) ?? null,
+        thumbnail: (asset, size) => deps.images?.thumbnail?.(asset, size) ?? null,
         closed: () => {
           deps.images?.dropPreview?.(id); // m4 : l'emplacement d'aperçu de l'image est jeté avec la séance
           if (imageEdit === session) imageEdit = null;
