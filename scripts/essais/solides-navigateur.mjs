@@ -579,6 +579,19 @@ async function x1() {
   check(moved.pieces[0].move.some((v) => Math.abs(v) > 0.01), `X1 : la pièce ${moved.pieces[0].i} s'est déplacée (${moved.pieces[0].move.map((v) => v.toFixed(2))})`);
   check(near(moved.explode, 0.55, 1e-6), "X1 : l'écartement n'a pas bougé pendant le glissé");
   // le doigt hors de toute pièce fait tourner le solide, pas la pièce
+  const view0 = await lastModel(page, "x1v0");
+  const { w: boxW } = await centerOf(page);
+  const corner = [c[0] + boxW / 2 - 8, c[1] - boxW / 2 + 8];
+  await touchDrag(page, cdp, corner, [corner[0] - 70, corner[1] + 10]);
+  await wait(page, 600);
+  const view1 = await lastModel(page, "x1v1");
+  check(!near(view1.yaw, view0.yaw, 1e-3), `X1 : un doigt hors de toute pièce fait tourner le solide (yaw ${view0.yaw.toFixed(3)} -> ${view1.yaw.toFixed(3)})`);
+  const still = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : le solide a tourné, la pièce glissée est restée");
+  check(JSON.stringify(still.pieces) === JSON.stringify(moved.pieces), "X1 : aucune pièce n'a bougé pendant la rotation du solide");
+  await undo(page);
+  await reselect(page, c);
+  const view2 = await lastModel(page, "x1v2");
+  check(near(view2.yaw, view0.yaw, 1e-6), "X1 : Ctrl+Z rend la vue d'avant la rotation (une étape)");
   await shot(page, "piece-deplacee", "ipad");
   // « Remettre en place », puis Ctrl+Z la rend
   await tap(page, '[data-solid="pieces-reset"]');
@@ -597,6 +610,19 @@ async function x1() {
   await tap(page, '[data-solid="piece-move"]');
   await tap(page, '[data-solid="piece-next"]');
   check(/Pièce choisie/.test((await page.locator('[data-solid="piece-name"]').first().textContent()) ?? ""), "X1 : « Pièce suivante » annonce la pièce choisie");
+  // dans le panneau : P choisit une pièce et annonce son nom ; Échap la relâche ; P la rechoisit ; la flèche sur la page la déplace ; Ctrl+Z annule
+  const nameOf = async () => (await page.locator('[data-solid="piece-name"]').first().textContent()) ?? "";
+  await page.locator('[data-solid="front"]').first().focus();
+  await keyKeep(page, "Escape");
+  check(/Aucune pièce choisie/.test(await nameOf()), "X1 : Échap dans le panneau relâche la pièce choisie");
+  await keyKeep(page, "p");
+  check(/Pièce choisie : \S/.test(await nameOf()), `X1 : P dans le panneau choisit une pièce et annonce son nom (${await nameOf()})`);
+  const beforeKey = specOf((await saveNow(page, "x1pk0")).file);
+  await key(page, "ArrowRight"); // focus rendu à la page : la flèche déplace la pièce choisie
+  await untilSpec(page, (sp) => JSON.stringify(sp.pieces) !== JSON.stringify(beforeKey.pieces), "X1 : la flèche sur la page déplace la pièce choisie (une entrée de plus)");
+  await undo(page);
+  await reselect(page, c);
+  await untilSpec(page, (sp) => JSON.stringify(sp.pieces) === JSON.stringify(beforeKey.pieces), "X1 : Ctrl+Z annule le déplacement de la pièce par la flèche");
   // enregistrement puis réouverture : même état
   const keep = await saveNow(page, "x1keep");
   const kept = specOf(keep.file);
