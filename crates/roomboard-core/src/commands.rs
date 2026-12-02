@@ -571,7 +571,8 @@ impl std::fmt::Display for CommandError {
 impl std::error::Error for CommandError {}
 
 /// OI81-L3 : rang reçu en `f64` par la liaison (un `u32` y serait tronqué sans erreur : 0,5 → 0, 2³² + 1 → 1) ;
-/// non entier, négatif ou hors `u32` : `BadIndex`, jugé ici et non par l'appelant.
+/// non entier, négatif ou hors `u32` : `BadIndex`, jugé ici et non par l'appelant. Même règle que
+/// `page_index`, écrite à part : l'appeler coûte 97 o au module principal (mesuré).
 pub fn rank(to: f64) -> Result<u32, CommandError> {
     if to.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&to) {
         Ok(to as u32)

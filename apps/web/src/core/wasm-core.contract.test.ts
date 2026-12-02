@@ -7,7 +7,7 @@ import { BAD_NAMES_MESSAGE, type NameList } from "./api";
 import { BAD_GROUP_MESSAGE, BAD_IMAGE_PARAMS_MESSAGE, BAD_MEDIA_MESSAGE, MIXED_SOURCE_MESSAGE, NOT_A_DOCUMENT_MESSAGE, NOT_A_FRAGMENT_MESSAGE, PACK_MESSAGE, unknownKindMessage } from "./api";
 import { BAD_MODEL3D_MESSAGE, DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MAX_MODEL3D_FILES, MAX_MODEL3D_PATH, MODEL3D_PITCH_LIMIT } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
-import { BAD_COVER_MESSAGE, LOOK_FLAGS } from "./api";
+import { BAD_COVER_MESSAGE, IMPORT_LOOK_FLAGS as F } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
 import { Canvas2DRenderer } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
@@ -6998,15 +6998,15 @@ describe("OI81-L3 pont sans perte : le cœur refuse lui-même (vrai module wasm)
     const imp = (flags: number, texts: string[]) =>
       d.import_table(p, Float64Array.of(1, 0, 0, 1, 0, 0), 240, Float64Array.of(64), 1, ["a"], new Uint32Array(0), "#000000", 36, new Float64Array(0), Uint32Array.of(0, flags), texts);
     for (const [flags, texts] of [
-      [LOOK_FLAGS.fill, ["", "", ""]],
-      [LOOK_FLAGS.color, ["", "", ""]],
-      [LOOK_FLAGS.ha, ["", "", "left"]],
-      [LOOK_FLAGS.ha, ["", "", ""]],
+      [F.fill, ["", "", ""]],
+      [F.color, ["", "", ""]],
+      [F.ha, ["", "", "left"]],
+      [F.ha, ["", "", ""]],
     ] as const) {
       expect(() => imp(flags, [...texts]), `${flags} ${texts.join("|")}`).toThrow(TABLE_MESSAGE);
     }
     expect(d.version()).toBe(v);
-    imp(LOOK_FLAGS.fill | LOOK_FLAGS.ha, ["#ffeeaa", "", "center"]);
+    imp(F.fill | F.ha, ["#ffeeaa", "", "center"]);
     expect(d.version()).not.toBe(v);
     d.free();
   });

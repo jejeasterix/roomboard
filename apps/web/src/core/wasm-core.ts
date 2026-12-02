@@ -33,7 +33,7 @@ import type {
 } from "./api";
 import type { BindHit, BorderStyle, ImportedCellLook, LineBinding } from "./api";
 import type { GradientRaw, NameList } from "./api";
-import { isCellLookShape, LOOK_FLAGS, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
+import { IMPORT_LOOK_FLAGS as F, isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
 import { BAD_COVER_MESSAGE } from "./api";
 import { toLook, type Look } from "./look";
@@ -135,8 +135,8 @@ const toU32 = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= 0xff
 /** OI81-L3 : style importé à plat, sans perte ; fond, couleur et alignement présents en drapeau, leur texte tel quel
  *  dans `lookTexts` (vide ou inconnu compris : le cœur juge). `fill` ou `color` null : absent, comme avant. */
 const lookFlags = (l: ImportedCellLook): number =>
-  (l.bold === true ? LOOK_FLAGS.bold : 0) | (l.italic === true ? LOOK_FLAGS.italic : 0) | (l.underline === true ? LOOK_FLAGS.underline : 0) |
-  (l.fill != null ? LOOK_FLAGS.fill : 0) | (l.color != null ? LOOK_FLAGS.color : 0) | (l.ha !== undefined ? LOOK_FLAGS.ha : 0);
+  (l.bold === true ? F.bold : 0) | (l.italic === true ? F.italic : 0) | (l.underline === true ? F.underline : 0) |
+  (l.fill != null ? F.fill : 0) | (l.color != null ? F.color : 0) | (l.ha !== undefined ? F.ha : 0);
 /** Fond et couleur tels quels, comme avant (un non-texte reste refusé par wasm-bindgen, même message) ; alignement :
  *  contrôle de type seulement, un non-texte part vide, que le cœur refuse (BadTable, comme l'ancien pré-contrôle). */
 const lookTexts = (l: ImportedCellLook): string[] => [l.fill ?? "", l.color ?? "", typeof l.ha === "string" ? l.ha : ""];
@@ -219,7 +219,7 @@ const lookArgs = (l: Look | undefined): LookArgs => [l?.strokeStyle, num(l?.roug
 /** OI81-L3 : nombre passé tel quel au pont en `f64` (rang, bord du rideau), jugé par le cœur. Contrôle de type
  *  seulement : autre chose qu'un nombre (ligne brute de la CLI) part en NaN, refusé par le cœur, là où wasm-bindgen
  *  appliquerait `ToNumber` (« 2 » deviendrait 2). */
-const asNumber = (v: unknown): number => (typeof v === "number" ? v : Number.NaN);
+const asNumber = (v: unknown): number => num(v) ?? Number.NaN;
 
 /** Kind connu : forme contrôlée ; kind non reconnu : UnknownElement (U3, K8) ; id et transform toujours exigés. */
 export function toElementView(v: unknown): ElementView | null {

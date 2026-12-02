@@ -104,14 +104,14 @@ fn binding_arg(
 /// présent si son bit est posé dans `present` (haut = 1, bas = 2, gauche = 4, droite = 8), transmis tel quel (le cœur
 /// refuse un bord non fini) ; toute autre longueur : `BadCover`.
 fn curtain_arg(edges: &[f64], present: u32) -> Result<Option<Curtain>, CommandError> {
-    let e = |i: usize| (present & (1 << i) != 0).then(|| edges[i]);
-    match edges.len() {
-        0 => Ok(None),
-        4 => Ok(Some(Curtain {
-            top: e(0),
-            bottom: e(1),
-            left: e(2),
-            right: e(3),
+    let e = |i: u32, v: f64| (present & (1 << i) != 0).then_some(v);
+    match *edges {
+        [] => Ok(None),
+        [top, bottom, left, right] => Ok(Some(Curtain {
+            top: e(0, top),
+            bottom: e(1, bottom),
+            left: e(2, left),
+            right: e(3, right),
         })),
         _ => Err(CommandError::BadCover),
     }
@@ -1153,7 +1153,7 @@ impl Document {
 
     /// OH13 : rideau (`spotlight` faux) ou projecteur de la page, un seul export (taille du module). Rideau : `nums` =
     /// haut, bas, gauche, droite, `present` = bits des bords présents (`curtain_arg`, absent = bord de l'écran),
-    /// `shape` ignorée. Projecteur : `nums` = x, y, w, h, ombre, `shape` "round" ou
+    /// `shape` ignorée. Projecteur (`present` ignoré) : `nums` = x, y, w, h, ombre, `shape` "round" ou
     /// "rect". Liste vide : retire le champ. Toute autre longueur ou forme : `BadCover` ; le cœur contrôle le reste.
     pub fn set_cover(
         &mut self,
@@ -3126,13 +3126,23 @@ impl StrokeBuilder {
     }
 }
 
+/// OI81-L3 : drapeaux d'un style importé, de la page vers ce module (`LOOK_FLAGS` d'`api.ts`) : attributs du texte
+/// (mêmes valeurs que `look_flag_bits`), puis présence du fond, de la couleur du texte et de l'alignement, passés en
+/// texte tels quels (une chaîne vide comprise) ; le cœur juge leur valeur.
+mod import_bits {
+    pub use roomboard_core::table::look_flag_bits::{BOLD, ITALIC, UNDERLINE};
+    pub const FILL: u32 = 32;
+    pub const COLOR: u32 = 64;
+    pub const HA: u32 = 128;
+}
+
 /// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur, alignement]`) ; drapeau inconnu (`CENTER` et `RIGHT`
 /// compris : l'alignement passe en texte, OI81-L3) : `BadTable`.
 fn imported_looks(
     flags: &[u32],
     texts: &[String],
 ) -> Result<Vec<roomboard_core::table::ImportedCellLook>, CommandError> {
-    use roomboard_core::table::look_flag_bits::*;
+    use import_bits::*;
     flags
         .as_chunks::<2>()
         .0
@@ -5052,7 +5062,8 @@ mod tests {
     /// OG92 : largeurs et styles de case à plat ; paires incomplètes ou drapeaux inconnus : `BadTable`.
     #[test]
     fn import_table_inner_reads_flat_widths_and_looks() {
-        use roomboard_core::table::look_flag_bits::*;
+        use super::import_bits::*;
+        use roomboard_core::table::look_flag_bits::CENTER;
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
         let cells: Vec<String> = ["Titre", "", "a", "b"].map(String::from).to_vec();
