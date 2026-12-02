@@ -215,3 +215,41 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     expect(canvas).not.toHaveBeenCalled();
   });
 });
+
+describe("OJ9 : renderPageImage cuit les réglages de pixels, les miniatures non", () => {
+  const RAW = "ab".repeat(32);
+  const setup = () => {
+    const d = fakeCore.blank();
+    const page = d.pageIds()[0]!;
+    const id = d.apply({ type: "AddImage", page, asset: { id: RAW, name: "a.png", mime: "image/png", size: 1 }, w: 200, h: 100, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
+    d.apply({ type: "SetImageParams", id, params: { brightness: 20, effects: { filter: "sepia" } }, matrix: [1, 0, 0, 1, 0, 0] });
+    const assets = { get: () => new Blob([new Uint8Array([1])], { type: "image/png" }) } as never;
+    const seen: unknown[] = [];
+    const deps: ThumbDeps & { bake: ReturnType<typeof vi.fn> } = {
+      canvas: (): ExportCanvas => ({ ctx: { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D, png: async () => new Uint8Array([1]), release: () => undefined }),
+      painter: (_c, doc, images) => ({ paintContent: () => void seen.push(images.bitmapOf?.(doc.element(id) as never) ?? images.bitmap(RAW)) }),
+      decode: async (b: Blob) => ({ tag: b.size === 3 ? "cuit" : "brut", close() {} }) as never,
+      bake: vi.fn(async () => new Blob([new Uint8Array([7, 7, 7])], { type: "image/png" })),
+    };
+    return { d, page, assets, deps, seen };
+  };
+
+  it("renderPageImage : le bitmap dessiné est la version cuite ; une cuisson avec les réglages de l'élément", async () => {
+    const { d, page, assets, deps, seen } = setup();
+    await renderPageImage(d, assets, page, 1, deps);
+    expect(deps.bake).toHaveBeenCalledTimes(1);
+    expect(deps.bake.mock.calls[0]).toMatchObject([RAW, "image/png", expect.anything(), { brightness: 20, effects: { filter: "sepia" }, size: [200, 100] }]);
+    expect((seen[0] as { tag: string }).tag).toBe("cuit");
+  });
+
+  it("renderPageImage sans `bake` : brut ; renderThumbnail et renderPageThumb ne cuisent jamais", async () => {
+    const { d, page, assets, deps, seen } = setup();
+    const { bake, ...plain } = deps;
+    await renderPageImage(d, assets, page, 1, plain);
+    expect((seen[0] as { tag: string }).tag).toBe("brut");
+    await renderThumbnail(d, assets, "grid", deps).catch(() => null);
+    await renderPageThumb(d, assets, page, 128, deps).catch(() => null);
+    expect(bake).not.toHaveBeenCalled();
+  });
+});
+

@@ -382,13 +382,13 @@ describe("rb.css (T33)", () => {
     expect(r).toContain("gap: 2px");
     expect(rule(".rb-color-transparent")).not.toContain("margin-block-end");
   });
-  it("OG34 : panneau de retouche d'image et commandes du média au design des îlots, cibles de 44 px", () => {
-    expect(rule(".rb-imgedit")).toMatch(/inline-size: 320px;.*--rb-btn-size: 44px;/);
-    expect(rule(".rb-imgedit .rb-opt-btn")).toMatch(/inline-size: 44px; block-size: 44px;.*border: 0;.*border-radius: var\(--rf-radius-lg\);/);
+  it("OG34 : panneau de retouche d'image et commandes du média au design des îlots, cibles de 44 px (48 px dans le panneau de retouche : tactile d'abord)", () => {
+    expect(rule(".rb-imgedit")).toMatch(/inline-size: 320px;.*--rb-btn-size: 48px;/);
+    expect(rule(".rb-imgedit .rb-opt-btn")).toMatch(/inline-size: 48px; block-size: 48px;.*border: 0;.*border-radius: var\(--rf-radius-lg\);/);
     expect(rule(".rb-options .rb-opt-wide, .rb-options .rb-opt-toggle, .rb-imgedit .rb-opt-wide, .rb-imgedit .rb-opt-toggle, .rb-imgedit .rb-opt-primary")).toContain("min-block-size: max(44px, var(--rb-btn-size));");
     expect(rule(".rb-imgedit .rb-opt-primary")).toMatch(/background: var\(--rf-violet-600\); color: var\(--rf-white\);/);
-    expect(rule(".rb-imgedit-select select")).toMatch(/block-size: 44px;.*border: 1px solid var\(--rf-gray-300\);.*appearance: none;/);
-    expect(rule('.rb-imgedit-range input[type="range"]')).toContain("block-size: 44px;");
+    expect(rule(".rb-imgedit-select select")).toMatch(/block-size: 48px;.*border: 1px solid var\(--rf-gray-300\);.*appearance: none;/);
+    expect(rule('.rb-imgedit-range input[type="range"]')).toContain("block-size: 48px;");
     expect(rule(".rb-mbar .rb-opt-btn")).toContain("min-block-size: 44px;");
     expect(rule(".rb-mbar-pos")).toMatch(/block-size: 44px;.*var\(--rb-trim-start\)/);
     expect(rule(".rb-options .rb-mbar-trim .rb-opt-wide")).toContain("min-block-size: 64px;");

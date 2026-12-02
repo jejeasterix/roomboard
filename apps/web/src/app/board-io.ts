@@ -584,7 +584,7 @@ const EXPORT_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["outside", "élément hors du cadre de la page (à gauche, en haut ou à droite)", "éléments hors du cadre de la page (à gauche, en haut ou à droite)"],
 ];
 const EXT_OF_MIME: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/svg+xml": "svg" };
-const PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent"] as const;
+const PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent", "effects"] as const;
 
 function objectOf(
   doc: CoreDocument,

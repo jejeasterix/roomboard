@@ -7,7 +7,7 @@
 import type { TileLane, TileView } from "./pdf-tiles";
 import { PDF_PAGE_KIND } from "../../core/api";
 import { endArrowheadOf, opacityOf, roughnessOf, roundnessOf, startArrowheadOf, strokeKindOf, textAlignOf, type Arrowhead, type Look, type TextAlign } from "../../core/look";
-import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
+import type { BackdropView, Bounds, Change, Gradient, ElementView, GridLines, ImageEffects, ImageElement, Matrix, MediaData, Model3dData, ShapeData, StrokeStyle, TableData, TextData } from "../../core/api";
 import { cropOf, displaySize, isPlainGeometry, orientMatrix, screenScale } from "../../core/image-params";
 import { arrowWings, applyMatrix, catmullRom, composeMatrix, flattenPath, invertMatrix, isFillable, lineGeomOf, linePath, normalizeShape } from "../../core/shapes";
 import { decodeGradient, gradientFrame } from "../../core/gradient";
@@ -20,6 +20,7 @@ import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
 import { HANDLE_PX, handlesOf } from "../tools/handles";
 import { FRAME_KIND, frameAt, isFrameView, slideFramesOfViews, type SlideFrame } from "../frames";
+import { imageShape, roundedRectPath, shadowBounds, tracePath, type ImageShape } from "./image-shape";
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
@@ -198,6 +199,16 @@ export const BACKDROP_PLACEHOLDER = "#f1f5f9";
 export const BACKDROP_UNREADABLE_LABEL = "page PDF illisible";
 
 /** Cadre gris de la boîte locale (0, 0)-(w, h), avec un libellé pour un élément inconnu. */
+const SHAPES = new WeakMap<ImageEffects, { readonly bw: number; readonly bh: number; readonly shape: ImageShape }>();
+/** `imageShape` mémoïsé par objet d'effets et boîte : rien d'alloué à chaque image dessinée. */
+function shapeOf(e: ImageEffects, bw: number, bh: number): ImageShape {
+  const hit = SHAPES.get(e);
+  if (hit !== undefined && hit.bw === bw && hit.bh === bh) return hit.shape;
+  const shape = imageShape(e, bw, bh);
+  SHAPES.set(e, { bw, bh, shape });
+  return shape;
+}
+
 function paintPlaceholder(ctx: CanvasRenderingContext2D, w: number, h: number, label: string | null): void {
   ctx.fillStyle = PLACEHOLDER_FILL;
   ctx.fillRect(0, 0, w, h);
@@ -1048,6 +1059,33 @@ export class Canvas2DRenderer implements Renderer {
       return;
     }
     const bmp = (this.images?.bitmapOf?.(el, preview) ?? null) ?? this.images?.bitmap(i.asset) ?? null;
+    // OJ9 : coins, ombre et contour ; sans `effects` (ou avec des effets de pixels seuls) aucune opération de plus.
+    const shape = bmp !== null && i.effects !== undefined ? shapeOf(i.effects, bw, bh) : null;
+    if (shape !== null && shape.shadow.length > 0) {
+      // L'opacité de l'élément (« Cacher », OG73) s'applique aussi à l'ombre.
+      const base = ctx.globalAlpha;
+      ctx.save();
+      // L'ombre ne déborde que hors de la boîte : clip « evenodd » sur (grand rectangle + chemin de la boîte), sinon elle
+      // se verrait à travers les pixels transparents de l'image.
+      ctx.beginPath();
+      tracePath(ctx, shadowBounds(shape.shadow));
+      tracePath(ctx, shape.clip ?? roundedRectPath(0, 0, bw, bh, 0));
+      ctx.clip("evenodd");
+      ctx.fillStyle = "#000000";
+      for (const layer of shape.shadow) {
+        ctx.globalAlpha = base * layer.alpha;
+        ctx.beginPath();
+        tracePath(ctx, layer.path);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (shape?.clip != null) {
+      ctx.save();
+      ctx.beginPath();
+      tracePath(ctx, shape.clip);
+      ctx.clip();
+    }
     if (bmp === null) {
       paintPlaceholder(ctx, bw, bh, null);
     } else if (isPlainGeometry(i)) {
@@ -1063,6 +1101,16 @@ export class Canvas2DRenderer implements Renderer {
       ctx.rect(0, 0, cw, ch);
       ctx.clip();
       ctx.drawImage(bmp, -cx, -cy, i.w, i.h);
+      ctx.restore();
+    }
+    if (shape?.clip != null) ctx.restore();
+    if (shape?.outline != null) {
+      ctx.save();
+      ctx.beginPath();
+      tracePath(ctx, shape.outline.path);
+      ctx.strokeStyle = shape.outline.color;
+      ctx.lineWidth = shape.outline.width;
+      ctx.stroke();
       ctx.restore();
     }
     if (p !== null && preview && p.frame !== undefined) this.paintCropFrame(ctx, p.frame, bw, bh, p.matrix);

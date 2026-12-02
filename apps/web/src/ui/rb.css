@@ -775,12 +775,12 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 /* OG34 : panneau de retouche d'image (C5) au design des îlots : en-tête, trois groupes séparés d'un filet gris 300, boutons
    à icône Lucide de 44 px, curseurs de la Transparence, action principale violette. Netteté (§ 10) : largeur fixe de 320 px,
    marges et hauteurs entières. */
-.rb-imgedit { box-sizing: border-box; inline-size: 320px; max-inline-size: 100%; display: grid; gap: 12px; padding: 12px; color: var(--rf-navy-500); font-size: 14px; line-height: 20px; --rb-btn-size: 44px; }
+.rb-imgedit { box-sizing: border-box; inline-size: 320px; max-inline-size: 100%; display: grid; gap: 12px; padding: 12px; max-block-size: 100%; overflow-y: auto; color: var(--rf-navy-500); font-size: 14px; line-height: 20px; --rb-btn-size: 48px; }
 .rb-imgedit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline-start: 4px; }
 .rb-imgedit-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--rf-navy-500); }
 .rb-imgedit-sec, .rb-imgedit-foot { display: grid; gap: 4px; padding-block-start: 12px; border-block-start: 1px solid var(--rf-gray-300); }
 .rb-imgedit-h { margin: 0 0 4px; padding: 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--rf-gray-800); }
-.rb-imgedit .rb-opt-btn { display: inline-grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
+.rb-imgedit .rb-opt-btn { display: inline-grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; padding: 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); cursor: pointer; }
 /* Pipette armée : anneau violet, comme une pastille choisie (`.rb-pick`), plus net que la bascule du panneau d'options. */
 .rb-imgedit .rb-opt-toggle[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
 .rb-imgedit .rb-opt-primary { justify-content: center; background: var(--rf-violet-600); color: var(--rf-white); font-weight: 600; }
@@ -789,16 +789,23 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-imgedit button:focus-visible, .rb-imgedit input:focus-visible, .rb-imgedit select:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 .rb-imgedit .rb-opt-primary:focus-visible { outline-offset: 2px; }
 .rb-imgedit-range, .rb-imgedit-field { display: flex; align-items: center; gap: 8px; padding-inline-start: 4px; }
-.rb-imgedit-range > .rb-icon { flex: none; }
-.rb-imgedit-label { flex: none; inline-size: 76px; color: var(--rf-gray-800); }
-.rb-imgedit-range input[type="range"] { flex: 1 1 auto; min-inline-size: 0; block-size: 44px; margin: 0; accent-color: var(--rf-violet-600); }
+.rb-imgedit-range > .rb-icon, .rb-imgedit-range > .rb-imgedit-gap { flex: none; inline-size: var(--rb-icon); block-size: var(--rb-icon); }
+.rb-imgedit-label { flex: none; inline-size: 92px; color: var(--rf-gray-800); }
+.rb-imgedit-range input[type="range"] { flex: 1 1 auto; min-inline-size: 0; block-size: 48px; margin: 0; accent-color: var(--rf-violet-600); }
 .rb-imgedit-range output { flex: none; inline-size: 32px; text-align: end; font-variant-numeric: tabular-nums; color: var(--rf-gray-800); }
+.rb-imgedit-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.rb-imgedit-filter { display: grid; justify-items: center; align-content: start; gap: 2px; inline-size: 68px; min-inline-size: 48px; min-block-size: 48px; padding: 4px 2px; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+.rb-imgedit-filter:hover { background: var(--rf-gray-50); }
+.rb-imgedit-filter[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
+.rb-imgedit-thumb { display: block; inline-size: 56px; block-size: 56px; box-sizing: border-box; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); object-fit: cover; }
+.rb-imgedit-filter-name { max-inline-size: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.rb-imgedit-colors { padding-inline-start: 4px; }
 .rb-imgedit-pick { display: flex; align-items: center; gap: 8px; }
 .rb-imgedit-pick .rb-opt-toggle { flex: 1 1 auto; inline-size: auto; }
 .rb-imgedit-swatch { flex: none; inline-size: 24px; block-size: 24px; box-sizing: border-box; margin-inline-end: 10px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); }
 .rb-imgedit-swatch[data-empty] { background: repeating-conic-gradient(var(--rf-gray-300) 0 25%, var(--rf-white) 0 50%) 0 0 / 8px 8px; }
 .rb-imgedit-select { position: relative; flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; }
-.rb-imgedit-select select { inline-size: 100%; block-size: 44px; box-sizing: border-box; padding: 0 36px 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 14px; color: var(--rf-navy-500); text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.rb-imgedit-select select { inline-size: 100%; block-size: 48px; box-sizing: border-box; padding: 0 36px 0 12px; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-lg); background: var(--rf-white); font: inherit; font-size: 14px; color: var(--rf-navy-500); text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .rb-imgedit-select > .rb-icon { position: absolute; inset-inline-end: 8px; pointer-events: none; }
 /* OG34 : raccourci d'un bouton large (lettre du panneau), en gris au bout du bouton ; hors du texte du bouton. */
 .rb-opt-wide[data-keys]::after, .rb-opt-toggle[data-keys]::after { content: attr(data-keys); margin-inline-start: auto; padding-inline-start: 8px; font-size: 12px; line-height: 16px; color: var(--rf-text-muted-aa); }

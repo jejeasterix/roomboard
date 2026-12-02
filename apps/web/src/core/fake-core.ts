@@ -138,7 +138,7 @@ import { validGradient } from "./gradient";
 const isFillableShape = (s: ShapeData): boolean => !isSegment(s.shape) || isClosedShape(s);
 
 /** Réglages d'une image (C5), tels que le cœur les range à plat sur l'élément. */
-const IMAGE_PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent"] as const;
+const IMAGE_PARAM_KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent", "effects"] as const;
 /** Miroir de `BAKED` (`image.rs`) : champs cuits dans le nouvel asset par un remplissage, retirés même bruts. */
 const BAKED = ["brightness", "contrast", "transparent"] as const;
 /** OE43 : `imageRaw` sans `keys` ; vide : absent. */
@@ -2920,11 +2920,11 @@ class FakeDocument implements CoreDocument {
             const i = p ? p.elements.findIndex((x) => x.id === t.id) : -1;
             const old = p?.elements[i];
             if (p && old?.image) {
-              // Comme `cmd_fill_image` : champs cuits retirés même bruts (`BAKED`), géométrie gardée (brute comprise),
+              // Comme `cmd_fill_image` : champs cuits retirés même bruts (`BAKED`), géométrie et effets (OJ9) gardés (brute comprise),
               // `sourceAsset` brut remplacé par l'asset courant au premier remplissage.
               const { imageRaw: _raw, ...rest } = old;
               const o = old.image;
-              const image = { asset: t.asset.id, w: o.w, h: o.h, sourceAsset: o.sourceAsset ?? o.asset, ...geometryOf(paramsOf(o)) };
+              const image = { asset: t.asset.id, w: o.w, h: o.h, sourceAsset: o.sourceAsset ?? o.asset, ...geometryOf(paramsOf(o)), ...(o.effects !== undefined ? { effects: o.effects } : {}) };
               p.elements[i] = { ...rest, image, ...withoutRaw(old.imageRaw, [...BAKED, "sourceAsset"]) };
             }
             putMeta(s.assets, t.asset);

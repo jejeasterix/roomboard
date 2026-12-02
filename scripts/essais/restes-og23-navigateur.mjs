@@ -114,11 +114,12 @@ async function until(fn, msg, ms = 15000) {
 }
 /** Doigt : tap au centre d'un bouton (`press` de gestes.mjs). */
 const tap = (page, sel) => press(page, "doigt", sel);
-/** Cibles d'au moins 44 px et une icône par bouton, dans `root`. */
+/** Cibles d'au moins 44 px et une icône par bouton, dans `root` ; OJ9 : la vignette d'un filtre (`data-thumb`, aperçu de l'image
+ *  filtrée ou pastille de repli) tient lieu d'icône. */
 async function targets(page, root, what) {
   const r = await page.$$eval(`${root} button, ${root} select, ${root} input[type="range"]`, (els) => els.map((e) => {
     const b = e.getBoundingClientRect();
-    return { id: e.getAttribute("data-image-action") ?? e.getAttribute("data-image-input") ?? e.getAttribute("data-media") ?? e.getAttribute("data-model3d") ?? e.getAttribute("data-option-head") ?? e.tagName, w: b.width, h: b.height, tag: e.tagName, icon: e.querySelector("svg[data-icon]") !== null };
+    return { id: e.getAttribute("data-image-action") ?? e.getAttribute("data-image-input") ?? e.getAttribute("data-media") ?? e.getAttribute("data-model3d") ?? e.getAttribute("data-option-head") ?? e.tagName, w: b.width, h: b.height, tag: e.tagName, icon: e.querySelector("svg[data-icon]") !== null || (e.hasAttribute("data-image-filter") && e.querySelector("[data-thumb]") !== null) };
   }));
   const small = r.filter((t) => t.h < 44 || (t.tag === "BUTTON" && t.w < 44));
   check(r.length > 0 && small.length === 0, `${what} : ${r.length} cibles, toutes d'au moins 44 px${small.length ? ` (trop petites : ${small.map((t) => `${t.id} ${t.w}x${t.h}`).join(", ")})` : ""}`);

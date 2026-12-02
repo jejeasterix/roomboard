@@ -3973,8 +3973,12 @@ describe("toElementView — image (C5)", () => {
     }
     const [crop, fx, fy, q, b, c, color, t] = imageParamsArgs(FULL);
     expect([Array.from(crop), fx, fy, q, b, c, color, Array.from(t)]).toEqual([[10, 20, 300, 200], true, false, 1, 30, -20, "#ffffff", [10, 0, 1]]);
-    const [crop0, , , , , , color0, t0] = imageParamsArgs({});
-    expect([crop0.length, color0, t0.length]).toEqual([0, undefined, 0]);
+    const [crop0, , , , , , color0, t0, fx0] = imageParamsArgs({});
+    expect([crop0.length, color0, t0.length, fx0]).toEqual([0, undefined, 0, 0]);
+    expect(imageParamsArgs({ effects: { blur: 2, filter: "bw" } })[8]).toBe(1 + 8 * 20 * 201 * 2);
+    expect(toElementView({ ...base, image: { asset: ABC, w: 4, h: 2, effects: 1 + 8 * 20 * 201 * 2 } })).toMatchObject({ image: { effects: { filter: "bw", blur: 2 } } });
+    expect(toElementView({ ...base, image: { asset: ABC, w: 4, h: 2, effects: 8 } })).toEqual({ ...base, image: { asset: ABC, w: 4, h: 2 } });
+    expect(() => toElementView({ ...base, image: { asset: ABC, w: 4, h: 2, effects: "1" } })).toThrow("ElementView invalide");
   });
 });
 
@@ -4232,6 +4236,49 @@ const NEXT = { id: "cd".repeat(32), name: "photo.png", mime: "image/png", size: 
 const LAST = { id: "ef".repeat(32), name: "photo.png", mime: "image/png", size: 7 } as const;
 /** Géométrie de `FULL` (rognage, retournement, quart de tour) : ce qu'un remplissage garde (B4). */
 const GEOMETRY: ImageParams = { crop: [10, 20, 300, 200], flipX: true, quarterTurns: 1 };
+
+// OJ9 : `effects`, chaîne canonique opaque pour le cœur ; mêmes réponses des deux cœurs.
+describe.each(factories)("contrat OJ9 effects : $name", ({ f }) => {
+  const FX = { filter: "sepia", amount: 40, blur: 3, outline: [2, "#fa5252"] } as const;
+  const setup = (d: CoreDocument): { p: string; id: string } => {
+    const p = first(d);
+    return { p, id: d.apply({ type: "AddImage", page: p, asset: png, w: 640, h: 480, matrix: I }).ids[0] ?? "" };
+  };
+  it("écrit, relu, même état (clés dans un autre ordre) sans étape, neutre retiré, Annuler", () => {
+    const d = f.blank();
+    const { id } = setup(d);
+    d.apply({ type: "SetImageParams", id, params: { effects: FX }, matrix: I });
+    expect(imageOf(d, id)).toEqual({ asset: ABC, w: 640, h: 480, effects: FX });
+    unchanged(d, () => d.apply({ type: "SetImageParams", id, params: { effects: { outline: [2, "#fa5252"], blur: 3, amount: 40, filter: "sepia", saturation: 0 } }, matrix: I }));
+    d.apply({ type: "SetImageParams", id, params: { effects: {} }, matrix: I });
+    expect(Object.keys(imageOf(d, id) ?? {}).sort()).toEqual(["asset", "h", "w"]);
+    d.undo();
+    expect(imageOf(d, id)).toMatchObject({ effects: FX });
+    d.free();
+  });
+  it("effects qui n'est pas un objet : refusé (BadImageParams), état intact", () => {
+    const d = f.blank();
+    const { id } = setup(d);
+    unchanged(d, () => {
+      for (const effects of [5, null, "sepia", true]) {
+        expect(messageOf(() => d.apply({ type: "SetImageParams", id, params: { effects } as never, matrix: I })), JSON.stringify(effects)).toBe(BAD_IMAGE_PARAMS_MESSAGE);
+      }
+    });
+    d.free();
+  });
+  it("hors domaine : champ lu absent, jamais d'erreur ; pot : effets gardés ; restore : retirés", () => {
+    const d = f.blank();
+    const { p, id } = setup(d);
+    d.apply({ type: "SetImageParams", id, params: { effects: { blur: 500, corners: 20 } as never }, matrix: I });
+    expect(imageOf(d, id)).toEqual({ asset: ABC, w: 640, h: 480, effects: { corners: 20 } });
+    d.apply({ type: "SetImageParams", id, params: { effects: FX }, matrix: I });
+    d.apply({ type: "Fill", page: p, target: { kind: "image", id, asset: { id: "cd".repeat(32), name: "photo.png", mime: "image/png", size: 9 } }, color: "#facc15" });
+    expect(imageOf(d, id)).toMatchObject({ asset: "cd".repeat(32), effects: FX });
+    d.apply({ type: "SetImageParams", id, params: {}, matrix: I, restore: true });
+    expect(imageOf(d, id)).toEqual({ asset: ABC, w: 640, h: 480 });
+    d.free();
+  });
+});
 
 describe.each(factories)("contrat C6b : $name", ({ f }) => {
   const retouched = (d: CoreDocument, p: string): string => {

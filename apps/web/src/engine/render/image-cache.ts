@@ -16,7 +16,7 @@
  */
 import type { ImageElement } from "../../core/api";
 import type { AssetStore } from "../../core/asset-store";
-import { needsPixels, pixelKey } from "../../core/image-params";
+import { needsPixels, pixelJobOf, pixelKey } from "../../core/image-params";
 // Type seul (effacé à la compilation) : le moteur ne dépend pas de la couche `platform` à l'exécution.
 import type { PixelRunner } from "../../platform/pixel-runner";
 
@@ -26,6 +26,8 @@ export interface ImageSource {
   bitmapOf?(el: ImageElement, preview?: boolean): CanvasImageSource | null;
   /** C5 (I22, I29) : couleur `#rrggbb` d'origine du pixel source (x, y) ; null tant que le bitmap n'est pas prêt. */
   colorAt?(asset: string, x: number, y: number): string | null;
+  /** OJ9 : image réduite carrée (vignettes de filtre) ; null tant que le bitmap n'est pas prêt. */
+  thumbnail?(asset: string, size: number): ImageData | null;
   /** C5 (I19) : éléments retirés (`Change.removed`) : leurs emplacements et résultats en route sont jetés. */
   forget?(ids: readonly string[]): void;
   /** C5 : séance fermée, l'aperçu de l'élément est fini : son emplacement `<id>#apercu` est jeté. */
@@ -46,6 +48,7 @@ export const DECODED_BUDGET_PX = 48_000_000;
 export interface ImageCache extends ImageSource {
   bitmapOf(el: ImageElement, preview?: boolean): CanvasImageSource | null;
   colorAt(asset: string, x: number, y: number): string | null;
+  thumbnail(asset: string, size: number): ImageData | null;
   /** C6b (B14) : bitmap rendu par le Worker pour `asset`, servi par `bitmap(asset)` ; déjà présent ou cache fermé : fermé. */
   adopt(asset: string, bitmap: BitmapLike): void;
   /** C6b : copie du bitmap décodé de `asset` (source d'un SVG à remplir) ; null s'il n'est pas décodé ou si le cache est fermé. */
@@ -103,6 +106,17 @@ function defaultReadPixel(b: BitmapLike, x: number, y: number): readonly [number
   ctx.drawImage(b, x, y, 1, 1, 0, 0, 1, 1);
   const d = ctx.getImageData(0, 0, 1, 1).data;
   return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
+}
+
+/** Carré de `size` px recadré au centre du bitmap ; null sans `OffscreenCanvas` ou sans contexte. */
+function defaultThumbnail(b: BitmapLike, size: number): ImageData | null {
+  const dim = sizeOf(b);
+  if (typeof OffscreenCanvas === "undefined" || dim === null || size < 1) return null;
+  const ctx = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
+  if (ctx === null) return null;
+  const side = Math.min(dim[0], dim[1]);
+  ctx.drawImage(b, (dim[0] - side) / 2, (dim[1] - side) / 2, side, side, 0, 0, size, size);
+  return ctx.getImageData(0, 0, size, size);
 }
 
 export function createImageCache(
@@ -226,9 +240,7 @@ export function createImageCache(
     const job = {
       key,
       bitmap: () => copy(raw),
-      ...(i.transparent !== undefined ? { transparent: i.transparent, size: [i.w, i.h] as const } : {}),
-      ...(i.brightness ? { brightness: i.brightness } : {}),
-      ...(i.contrast ? { contrast: i.contrast } : {}),
+      ...pixelJobOf(i),
     };
     runner.run(name, job).then(
       (out) => {
@@ -446,6 +458,10 @@ export function createImageCache(
       const py = Math.min(bh - 1, Math.max(0, Math.floor((y * bh) / size[1])));
       const rgb = readPixel(b, px, py);
       return rgb === null ? null : `#${hex2(rgb[0])}${hex2(rgb[1])}${hex2(rgb[2])}`;
+    },
+    thumbnail(asset, size) {
+      const b = done.get(asset);
+      return b === undefined || disposed ? null : defaultThumbnail(b, size);
     },
     forget(ids) {
       for (const id of ids) {
