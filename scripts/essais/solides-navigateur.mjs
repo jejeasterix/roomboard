@@ -504,6 +504,16 @@ async function shots(size, suffix) {
     await touchDrag(page, cdp, c, [c[0] + 90, c[1] - 40]);
     await wait(page, 600);
     await shot(page, "solide-tourne", suffix);
+    // OJ8 : le bouton de lien de « Actions » montre un libellé (jamais une icône seule).
+    const link = await page.evaluate(() => {
+      const b = document.querySelector('[data-option="actions"] [data-option-value="link"]');
+      if (!b) return { present: false, text: "" };
+      const label = b.querySelector(".rb-opt-wide-label");
+      const r = label?.getBoundingClientRect();
+      return { present: true, text: label?.textContent ?? "", visible: r !== undefined && r.width > 0 && r.height > 0 };
+    });
+    if (argv.includes("--constat")) console.log(`constat (sans échec) : libellé du bouton de lien « ${link.text} »`);
+    else check(!link.present || (link.text.length > 0 && link.visible), `OJ8 : bouton de lien d'Actions avec libellé visible (« ${link.text} »)`);
   }
   await s.ctx.close();
 }
