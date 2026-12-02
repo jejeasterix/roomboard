@@ -521,6 +521,11 @@ pub mod look_flag_bits {
     pub const UNDERLINE: u32 = 4;
     pub const CENTER: u32 = 8;
     pub const RIGHT: u32 = 16;
+    /// OI81-L3 (liaison principale) : fond, couleur du texte et alignement présents, passés en texte tels quels
+    /// (une chaîne vide comprise) ; le cœur juge leur valeur.
+    pub const FILL: u32 = 32;
+    pub const COLOR: u32 = 64;
+    pub const HA: u32 = 128;
 }
 
 /// Styles d'un import (OG92) : chacun valide, un seul par case.

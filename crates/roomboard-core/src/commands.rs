@@ -570,6 +570,16 @@ impl std::fmt::Display for CommandError {
 
 impl std::error::Error for CommandError {}
 
+/// OI81-L3 : rang reçu en `f64` par la liaison (un `u32` y serait tronqué sans erreur : 0,5 → 0, 2³² + 1 → 1) ;
+/// non entier, négatif ou hors `u32` : `BadIndex`, jugé ici et non par l'appelant.
+pub fn rank(to: f64) -> Result<u32, CommandError> {
+    if to.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&to) {
+        Ok(to as u32)
+    } else {
+        Err(CommandError::BadIndex)
+    }
+}
+
 pub(crate) fn read_stroke<T: ReadTxn>(
     txn: &T,
     e: &MapRef,
@@ -2429,6 +2439,24 @@ pub(crate) mod tests {
     use super::*;
     use crate::element::{FOUR_THREE_HEIGHT, PORTRAIT_HEIGHT};
     use crate::ink::points::{to_flat, InkPoint};
+
+    /// OI81-L3 : rang venu de la liaison en `f64` ; entier de 0 à `u32::MAX` accepté, -0 lu 0 ; le reste : `BadIndex`.
+    #[test]
+    fn rank_accepts_whole_u32_only() {
+        for v in [0.0, -0.0, 3.0, f64::from(u32::MAX)] {
+            assert_eq!(rank(v), Ok(v as u32), "{v}");
+        }
+        for v in [
+            0.5,
+            -1.0,
+            f64::from(u32::MAX) + 1.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            assert_eq!(rank(v), Err(CommandError::BadIndex), "{v}");
+        }
+    }
 
     fn pen() -> StrokeStyle {
         StrokeStyle {

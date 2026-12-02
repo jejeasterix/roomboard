@@ -79,7 +79,8 @@ export interface ImportedCellLook {
 
 /** OG92 : drapeaux d'un style de case à plat (`look_flag_bits` de `roomboard-core`), et bit de présence d'une couleur
  *  (`0x1RRGGBB`) des styles lus d'un classeur. */
-export const LOOK_FLAGS = Object.freeze({ bold: 1, italic: 2, underline: 4, center: 8, right: 16 });
+// OI81-L3 : `fill`, `color`, `ha` (liaison principale) disent seulement « présent » ; la valeur part en texte, le cœur la juge.
+export const LOOK_FLAGS = Object.freeze({ bold: 1, italic: 2, underline: 4, center: 8, right: 16, fill: 32, color: 64, ha: 128 });
 export const LOOK_COLOR_SET = 0x0100_0000;
 
 /** OH13 (#2, #5) : rideau de la page ; bord `null` = bord de l'écran ; zone couverte = le rectangle entre les bords. */
