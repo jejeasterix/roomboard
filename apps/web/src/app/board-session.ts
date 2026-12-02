@@ -53,7 +53,7 @@ import type { WorkerLike } from "../platform/sheet-reader";
 import { createModelSessions, model3dTag, type ModelSessions, type ModelState } from "../platform/model-sessions";
 import { createModelViewLoader, drawSize, snapshotSize, type ModelView, type ModelViewLoader } from "../platform/model-view";
 import {
-  canUnfold, clampExplode, clampPieceMove, clampUnfold, defaultSolid, dragToMove, EXPLODE_ON, EXPLODE_STEP, isExploded, pickPiece, pieceCount, pieceNames, quatAxisAngle, quatMul, readSolidBlob, SOLID_FOV_DEG, solidFrame, viewBasis, withPiece, type Quat, type SolidPiece, type V3, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
+  canUnfold, clampExplode, clampPieceMove, clampUnfold, defaultSolid, dragToMove, EXPLODE_ON, EXPLODE_STEP, isExploded, isSpread, pickPiece, pieceCount, pieceNames, quatAxisAngle, quatMul, readSolidBlob, unitQuat, SOLID_FOV_DEG, solidFrame, viewBasis, withPiece, type Quat, type SolidPiece, type V3, solidGlb, solidNet, SOLID_BOX, SOLID_EDGE, UNFOLD_ONLY_NOTE, SOLID_LABELS, SOLID_NO_WEBGL, SOLID_SNAPSHOT_LONG_SIDE, type SolidKind, type SolidSpec,
 } from "../engine/maths/solids";
 import { addCenteredText, lineHeight } from "../engine/maths/kind";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "../engine/page";
@@ -1267,7 +1267,7 @@ async function buildBoardSession(
     const sel = selectedSolid();
     if (sel === null) return Promise.resolve();
     const from = explodeAsked ?? sel.spec.explode ?? 0;
-    explodeAsked = Math.min(1, Math.max(0, Math.round((from + d * EXPLODE_STEP) * 1e4) / 1e4));
+    explodeAsked = clampExplode(Math.round((from + d * EXPLODE_STEP) * 1e4) / 1e4);
     return setSolidExplode(explodeAsked).finally(() => { explodeAsked = null; });
   };
 
@@ -1290,10 +1290,7 @@ async function buildBoardSession(
     return { move: p?.move ?? [0, 0, 0], turn: p?.turn ?? [0, 0, 0, 1] };
   };
   const asV3 = (a: readonly number[]): V3 => [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0];
-  const asQuat = (a: readonly number[]): Quat => {
-    const n = Math.hypot(a[0] ?? 0, a[1] ?? 0, a[2] ?? 0, a[3] ?? 1);
-    return n > 1e-9 && Number.isFinite(n) ? [(a[0] ?? 0) / n, (a[1] ?? 0) / n, (a[2] ?? 0) / n, (a[3] ?? 1) / n] : [0, 0, 0, 1];
-  };
+  const asQuat = (a: readonly number[]): Quat => unitQuat(a) ?? [0, 0, 0, 1];
   const previewPiece = (i: number, move: readonly number[], turn: readonly number[]): Promise<void> => {
     const sel = explodedSolid();
     if (sel === null || i < 0 || i >= pieceCount(sel.spec.kind)) return Promise.resolve();
@@ -1375,7 +1372,7 @@ async function buildBoardSession(
     const m = selectedModel3d();
     if (sel === null || m === null) return null;
     // Rien d'écarté ni de déplacé : le doigt fait tourner le solide (aucune pièce prise).
-    if (clampExplode(sel.spec.explode ?? 0) <= 0 && (sel.spec.pieces ?? []).length === 0) return null;
+    if (!isSpread(sel.spec)) return null;
     const [w, h] = modelBox(m);
     const cam: ModelCamera = { yaw: m.model3d.yaw, pitch: m.model3d.pitch };
     const aspect = w / h;

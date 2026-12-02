@@ -35,7 +35,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { isExploded, readSolidBlob, solidFrame, solidMesh, solidPieces, solidSilhouette, SOLID_EDGE, type SolidSpec } from "../engine/maths/solids";
+import { isExploded, readSolidBlob, solidFrame, solidMesh, solidPieces, solidSilhouette, SOLID_EDGE, SOLID_FOV_DEG, type SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
 import {
   COMPRESSED_MESSAGE,
@@ -47,8 +47,8 @@ import {
 import type { LoadedModel, ModelSource, ModelView, PixelSize } from "./model-view";
 
 export const FIELD_OF_VIEW = 35;
-/** OH49 : champ de vue des solides, plus étroit (moins de perspective : un cube de face reste carré) ; la caméra recule d'autant. */
-export const SOLID_FIELD_OF_VIEW = 20;
+/** OH49 : champ de vue des solides (défini avec leur maths, `SOLID_FOV_DEG`) ; la caméra recule d'autant. */
+export const SOLID_FIELD_OF_VIEW = SOLID_FOV_DEG;
 /** OH49 : éclairage des solides (ambiance douce, lumière de face forte) pour distinguer les faces planes ; le relief garde le sien. */
 const SOLID_LIGHT = { hemisphere: 1.3, ground: 0xffffff, key: 1.2, offset: [0, 2, 3] } as const;
 const RELIEF_LIGHT = { hemisphere: 1.2, ground: 0x444444, key: 1.5, offset: [1, 1, 2] } as const;
