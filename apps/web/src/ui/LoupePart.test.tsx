@@ -2,7 +2,7 @@
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoverCommand } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { createCoverHost } from "../app/cover-host";
 import { CoverLayer, type CoverEngine } from "./CoverLayer";
 import { paintLoupe } from "./LoupePart";
@@ -11,7 +11,7 @@ const W = 1000;
 const H = 600;
 
 function setup(withCurtain = false) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   if (withCurtain) doc.apply({ type: "SetCurtain", page, curtain: { top: 300, bottom: null, left: null, right: null } });
   const engine = {

@@ -2,7 +2,7 @@
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoverCommand, SpotlightView } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { createCoverHost } from "../app/cover-host";
 import { CoverLayer, type CoverEngine } from "./CoverLayer";
 
@@ -11,7 +11,7 @@ const H = 600;
 const SPOT: SpotlightView = { shape: "round", x: 300, y: 100, w: 400, h: 400, shade: 0.75 };
 
 function setup(spot: SpotlightView | null = SPOT, withCurtain = false) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   if (spot !== null) doc.apply({ type: "SetSpotlight", page, spotlight: spot });
   if (withCurtain) doc.apply({ type: "SetCurtain", page, curtain: { top: 300, bottom: null, left: null, right: null } });

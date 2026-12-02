@@ -11,7 +11,7 @@ import type { TabSession, Workspace } from "../app/workspace";
 import { createResourceLibrary, type ResourceLibrary } from "../app/library";
 import { createMemoryLibraryFiles } from "../platform/library-files";
 import { createMyBackgrounds, probeImage } from "../app/my-backgrounds";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { createAssetStore } from "../core/asset-store";
 import type { EngineState } from "../engine/engine";
 import { createSettingsStore, parseSettings } from "../engine/settings";
@@ -440,7 +440,7 @@ describe("App (T95)", () => {
   it("personnalisation-1b (Q28) : le bouton Fonds et Ctrl+Maj+F ouvrent la fenêtre des fonds, Ctrl+Maj+F la referme", async () => {
     const mine = createMyBackgrounds(createMemoryLibraryFiles("backgrounds"), { now: () => "n", probe: probeImage, thumbnail: async () => null });
     const backgrounds = {
-      mine, core: fakeCore, makeAssets: () => createAssetStore(), files: { read: async () => new Blob() }, now: () => new Date(2026, 10, 27),
+      mine, core: realCore, makeAssets: () => createAssetStore(), files: { read: async () => new Blob() }, now: () => new Date(2026, 10, 27),
       thumbs: {} as never, loadPack: async () => [],
     } as AppProps["backgrounds"];
     const { container } = renderApp({ backgrounds });
