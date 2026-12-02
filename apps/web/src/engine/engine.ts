@@ -21,7 +21,7 @@ import { arrangeKey, rotateKey, cellKey, nudgeKey, toolKey, editAction, enterAct
 import { DEFAULT_ITEM_STYLE, mergeItemStyle, type ItemStyle } from "./item-style";
 import { elbowedOf, LINE_HEIGHT_NEUTRAL, opacityOf, type LookPatch } from "../core/look";
 import { penLook } from "./tools/pen";
-import { applyMatrix, isBoxShape, isSegment } from "../core/shapes";
+import { applyMatrix, invertMatrix, isBoxShape, isSegment } from "../core/shapes";
 import { labelPlacement } from "../core/shape-label";
 import { linkedNodeIn } from "./flow-nav";
 import { createLineEditor, type LineEditor } from "./tools/line-edit";
@@ -35,7 +35,7 @@ import { PAGE_BACKGROUND, pageFrame, pageLayoutOf, type PageRect } from "./page"
 import { DEFAULT_TEXT_SIZE } from "./text-layout";
 import type { TextStyle, TextTool } from "./tools/text";
 import type { TableAction, TableCellState } from "./table-geom";
-import { createModelOrbit, type ModelOrbit, type ModelOrbitSession } from "./tools/model-orbit";
+import { createModelOrbit, type ModelOrbit, type ModelOrbitSession, type PieceDrag } from "./tools/model-orbit";
 import { SELECT_TOL_PX } from "./tools/select";
 import { clampSides, DEFAULT_POLYGON, polygonSidesKey, stepSides, type PolygonOpts } from "./tools/polygon";
 import { DEFAULT_MATHS, isMathsTool, MATHS_TOOL_IDS, type MathsOpts, type MathsToolId } from "./maths/kind";
@@ -254,6 +254,8 @@ export interface SolidHooks {
   pose(kind: SolidKind, at: readonly [number, number]): void;
   view(id: string, v: ModelCamera): void;
   orbit(id: string, first: readonly InputSample[]): void;
+  /** Vue éclatée : touche `key` (flèche) pour la pièce choisie du solide `id` ; vrai si elle l'a prise (la pièce est déplacée ou tournée). */
+  pieceKey?(id: string, key: string): boolean;
 }
 
 /**
@@ -331,7 +333,11 @@ export interface OrbitOptions {
   onView(v: ModelCamera): void;
   onCommit(v: ModelCamera): void;
   closed?(): void;
+  /** Vue éclatée : appui sur l'image du solide en `at` (0..1 de la boîte de l'objet, y vers le bas) ; rend le geste de la pièce touchée,
+   *  ou null (le solide tourne). Les déplacements sont donnés en hauteurs d'image et en px d'écran. */
+  grab?(at: { readonly x: number; readonly y: number }): PieceDrag | null;
 }
+export type { PieceDrag };
 
 export interface Engine {
   readonly sink: GestureSink;
@@ -985,6 +991,7 @@ export function createEngine(deps: EngineDeps): Engine {
     // demandée ; sinon (annulation, autre écriture) du document.
     const trail = solidTrail !== null && solidTrail.id === id && solidTrail.views.some((v) => same(v, written)) ? solidTrail : null;
     const now = trail?.views.at(-1) ?? written;
+    if (!e.shiftKey && (e.key.startsWith("Arrow") || e.key === "Escape") && deps.solids?.pieceKey?.(id, e.key) === true) return true;
     const turn = SOLID_TURN_DEG * (Math.PI / 180);
     let next: ModelCamera | null = null;
     if (e.key === "ArrowRight") next = clampCamera({ yaw: now.yaw + turn, pitch: now.pitch });
@@ -3008,6 +3015,30 @@ export function createEngine(deps: EngineDeps): Engine {
           requestScene();
         },
         onCommit: (v) => opts.onCommit(v),
+        grab: (first) => {
+          const grab = opts.grab;
+          const e = doc.element(id);
+          const inv = e !== null && e.kind === "model3d" ? invertMatrix(e.transform) : null;
+          if (grab === undefined || e === null || e.kind !== "model3d" || inv === null) return null;
+          const [wx, wy] = screenToWorld(camera, first.x, first.y);
+          const [lx, ly] = applyMatrix(inv, wx, wy);
+          const { w, h } = e.model3d;
+          const at = { x: lx / w, y: ly / h };
+          if (!(at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1)) return null;
+          const drag = grab(at);
+          if (drag === null) return null;
+          return {
+            move(_fx, _fy, px, py) {
+              // écran → page (zoom) → boîte de l'objet (matrice inverse, partie linéaire) → hauteurs d'image
+              const dx = px / camera.zoom, dy = py / camera.zoom;
+              const ldx = inv[0] * dx + inv[2] * dy, ldy = inv[1] * dx + inv[3] * dy;
+              drag.move(ldx / h, ldy / h, px, py);
+              requestScene();
+            },
+            commit: () => drag.commit(),
+            cancel: () => drag.cancel(),
+          };
+        },
         closed: () => {
           if (orbit === session) orbit = null;
           opts.closed?.();

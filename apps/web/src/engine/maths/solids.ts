@@ -700,6 +700,11 @@ function pieceOf(name: string, b: Builder, winding: 1 | -1): PieceBase {
   return { name, mesh: b.done(), normal, centre: [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2] };
 }
 
+const ROUND_NAMES: Partial<Record<SolidKind, readonly string[]>> = {
+  cylinder: ["Disque du dessus", "Disque du dessous", "Surface qui s'enroule"],
+  cone: ["Disque", "Surface qui s'enroule"],
+  sphere: ["Moitié du dessus", "Moitié du dessous"],
+};
 const BOX_NAMES = ["Droite", "Gauche", "Dessus", "Dessous", "Avant", "Arrière"];
 const faceNames = (kind: SolidKind): string[] => {
   switch (kind) {
@@ -712,6 +717,11 @@ const faceNames = (kind: SolidKind): string[] => {
       return ["Base", "Face 1", "Face 2", "Face 3", "Face 4"];
   }
 };
+
+/** Noms des pièces, dans l'ordre de `pieces[].i` (sans construire les maillages). */
+export function pieceNames(kind: SolidKind): readonly string[] {
+  return ROUND_NAMES[kind] ?? faceNames(kind);
+}
 
 /** Cylindre ou cône, une pièce : le flanc (sommets partagés, arêtes des cercles de bord) ou un disque (centre + cercle). */
 function roundPiece(sx: number, sy: number, sz: number, c: V3, cone: boolean, part: "flank" | "bottom" | "top"): Builder {
@@ -800,19 +810,19 @@ function basePieces(s: SolidSpec): PieceBase[] {
   switch (s.kind) {
     case "cylinder":
       return [
-        pieceOf("Disque du dessus", roundPiece(sx, sy, sz, tint(2), false, "top"), 1),
-        pieceOf("Disque du dessous", roundPiece(sx, sy, sz, tint(1), false, "bottom"), 1),
-        pieceOf("Surface qui s'enroule", roundPiece(sx, sy, sz, tint(0), false, "flank"), -1),
+        pieceOf(ROUND_NAMES.cylinder![0]!, roundPiece(sx, sy, sz, tint(2), false, "top"), 1),
+        pieceOf(ROUND_NAMES.cylinder![1]!, roundPiece(sx, sy, sz, tint(1), false, "bottom"), 1),
+        pieceOf(ROUND_NAMES.cylinder![2]!, roundPiece(sx, sy, sz, tint(0), false, "flank"), -1),
       ];
     case "cone":
       return [
-        pieceOf("Disque", roundPiece(sx, sy, sz, tint(1), true, "bottom"), 1),
-        pieceOf("Surface qui s'enroule", roundPiece(sx, sy, sz, tint(0), true, "flank"), -1),
+        pieceOf(ROUND_NAMES.cone![0]!, roundPiece(sx, sy, sz, tint(1), true, "bottom"), 1),
+        pieceOf(ROUND_NAMES.cone![1]!, roundPiece(sx, sy, sz, tint(0), true, "flank"), -1),
       ];
     default:
       return [
-        pieceOf("Moitié du dessus", halfSphere(sx, sy, sz, tint(0), true), -1),
-        pieceOf("Moitié du dessous", halfSphere(sx, sy, sz, tint(0), false), -1),
+        pieceOf(ROUND_NAMES.sphere![0]!, halfSphere(sx, sy, sz, tint(0), true), -1),
+        pieceOf(ROUND_NAMES.sphere![1]!, halfSphere(sx, sy, sz, tint(0), false), -1),
       ];
   }
 }
@@ -890,6 +900,58 @@ export function clampPieceMove(s: SolidSpec, i: number, move: readonly number[])
   return [0, 1, 2].map((k) => at[k]! * r + f.centre[k]! - p.centre[k]! - p.offset[k]!) as unknown as V3;
 }
 
+/** Champ de vue vertical des solides, en degrés : celui de `SOLID_FIELD_OF_VIEW` (`model-view-three.ts`). */
+export const SOLID_FOV_DEG = 20;
+
+/** Repère de la caméra d'orbite (celle de `orbitPose`, qui regarde le centre du cadre, haut = y) : droite et haut de l'écran, dans le repère du solide. */
+export function viewBasis(cam: ModelCamera): { right: V3; up: V3 } {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+  const fw: V3 = [-cp * sy, -sp, -cp * cy];
+  const rn = Math.hypot(fw[2], fw[0]) || 1;
+  const right: V3 = [-fw[2] / rn, 0, fw[0] / rn];
+  const up: V3 = [right[1] * fw[2] - right[2] * fw[1], right[2] * fw[0] - right[0] * fw[2], right[0] * fw[1] - right[1] * fw[0]];
+  return { right, up };
+}
+
+/** Unités du solide par hauteur d'image, au plan du centre du cadre : `2 d tan(fov/2)` avec la distance de `orbitPose`. */
+export function viewScale(s: SolidSpec, aspect: number, fovDeg = SOLID_FOV_DEG): number {
+  const half = (fovDeg * Math.PI) / 360;
+  const fit = aspect >= 1 ? half : Math.atan(Math.tan(half) * aspect);
+  return (2 * solidFrame(s).radius * Math.tan(half)) / Math.sin(fit);
+}
+
+/** Déplacement du solide (unités du solide) d'un glisser de (`fx`, `fy`) hauteurs d'image, plan de l'écran, y vers le bas. */
+export function dragToMove(s: SolidSpec, cam: ModelCamera, aspect: number, fx: number, fy: number): V3 {
+  const { right, up } = viewBasis(cam);
+  const k = viewScale(s, aspect);
+  return [0, 1, 2].map((i) => right[i]! * fx * k - up[i]! * fy * k + 0) as unknown as V3;
+}
+
+/** Quaternion de la rotation de `angle` radians autour de l'axe unitaire `axis`. */
+export function quatAxisAngle(axis: V3, angle: number): Quat {
+  const sn = Math.sin(angle / 2);
+  return [axis[0] * sn + 0, axis[1] * sn + 0, axis[2] * sn + 0, Math.cos(angle / 2)];
+}
+/** `a` après `b` (produit de Hamilton `a·b`), renormalisé. */
+export function quatMul(a: Quat, b: Quat): Quat {
+  const q: Quat = [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+  return unitQuat(q) ?? [0, 0, 0, 1];
+}
+
+/** `pieces` avec la pièce `i` mise à `move` / `turn` (remplacée ou ajoutée) ; une pièce revenue en place (déplacement nul, aucune
+ *  rotation) est retirée : seules les pièces bougées sont écrites. */
+export function withPiece(pieces: readonly SolidPiece[] | undefined, i: number, move: V3, turn: Quat): SolidPiece[] {
+  const rest = (pieces ?? []).filter((p) => p.i !== i);
+  const still = move.every((v) => Math.abs(v) < 1e-9) && Math.abs(turn[0]) < 1e-9 && Math.abs(turn[1]) < 1e-9 && Math.abs(turn[2]) < 1e-9;
+  const moved: SolidPiece = { i, move: [move[0] + 0, move[1] + 0, move[2] + 0], turn: [turn[0] + 0, turn[1] + 0, turn[2] + 0, turn[3]] };
+  return still ? rest : [...rest, moved].sort((p, q) => p.i - q.i);
+}
+
 /** Pièce touchée en `p` (coordonnées normalisées de l'image rendue, 0..1, y vers le bas), la plus proche de la caméra ; null si aucune.
  *  Même caméra que `orbitPose` (recul pour que la sphère du cadre tienne dans le champ `fovDeg`, regard sur le centre du cadre). */
 export function pickPiece(s: SolidSpec, cam: ModelCamera, aspect: number, fovDeg: number, p: { x: number; y: number }): number | null {
@@ -900,11 +962,8 @@ export function pickPiece(s: SolidSpec, cam: ModelCamera, aspect: number, fovDeg
   const cp = Math.cos(cam.pitch);
   const eye: V3 = [d * cp * Math.sin(cam.yaw), d * Math.sin(cam.pitch), d * cp * Math.cos(cam.yaw)];
   const fw: V3 = [-eye[0] / d, -eye[1] / d, -eye[2] / d];
-  // droite = avant × haut(0, 1, 0), haut de la caméra = droite × avant
-  let rx = fw[1] * 0 - fw[2] * 1, ry = fw[2] * 0 - fw[0] * 0, rz = fw[0] * 1 - fw[1] * 0;
-  const rn = Math.hypot(rx, ry, rz) || 1;
-  rx /= rn; ry /= rn; rz /= rn;
-  const ux = ry * fw[2] - rz * fw[1], uy = rz * fw[0] - rx * fw[2], uz = rx * fw[1] - ry * fw[0];
+  const { right, up } = viewBasis(cam);
+  const [rx, ry, rz] = right, [ux, uy, uz] = up;
   const th = Math.tan(half);
   const project = (v: V3): { x: number; y: number; w: number } | null => {
     const dx = v[0] - f.centre[0] - eye[0], dy = v[1] - f.centre[1] - eye[1], dz = v[2] - f.centre[2] - eye[2];

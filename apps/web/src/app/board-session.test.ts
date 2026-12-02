@@ -2006,9 +2006,9 @@ describe("Vue éclatée de la séance", () => {
     return { l, reshapes, marks };
   }
   const setup = async (kind: "cube" | "cylinder" = "cube") => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q })); // mouvement réduit : écriture directe
     const { l, reshapes, marks } = loader();
     const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q })); // mouvement réduit : écriture directe
     const id = (await s.poseSolid(kind, [300, 200]))!;
     const page = s.engine.state().page;
     const head = (): string => s.doc.elementIds(page)[0]!;
@@ -2089,7 +2089,8 @@ describe("Vue éclatée de la séance", () => {
     await s.movePiece(4, [50, 0, 0], [0, 0, 0, 1]);
     const p = spec().pieces![0]!;
     expect(p.i).toBe(4);
-    expect(Math.hypot(...p.move)).toBeLessThanOrEqual(1.1);
+    const centre = [0, 0, 0.5 + 0.6 * 0.5 * Math.hypot(1, 1, 1) * 0.5];
+    expect(Math.hypot(...centre.map((c, k) => c + p.move[k]!))).toBeLessThanOrEqual(0.5 * Math.hypot(1, 1, 1) * 1.3 + 1e-6);
     expect(Math.hypot(...p.move)).toBeGreaterThan(0.1);
     s.engine.undo();
     expect(head()).toBe(before);
@@ -2128,6 +2129,7 @@ describe("Vue éclatée de la séance", () => {
     expect(spec()).not.toHaveProperty("unfold");
     s.engine.undo();
     s.engine.undo();
+    s.engine.select([head()]); // l'annulation ne garde pas la sélection
     await s.setSolidUnfold(1);
     await s.setSolidExplode(0.4);
     expect(spec().explode).toBe(0.4);
@@ -2153,6 +2155,7 @@ describe("Vue éclatée de la séance", () => {
     expect(s.pieceChoice().piece).toBe(0);
     s.releasePiece();
     expect(s.pieceChoice().piece).toBeNull();
+    await s.solidIdle();
     expect(marks.at(-1)).toBeNull();
     s.setPieceMode("turn");
     expect(s.pieceChoice().mode).toBe("turn");
@@ -2206,6 +2209,7 @@ describe("Vue éclatée de la séance", () => {
     expect(Math.hypot(...spec().pieces![0]!.move)).toBeGreaterThan(0);
     s.engine.undo();
     expect(head()).toBe(lit);
+    s.engine.select([lit]);
     // mode « Tourner » : le même geste pivote la pièce
     s.setPieceMode("turn");
     const spin = s.pieceGrab({ x: 0.5, y: 0.5 })!;
