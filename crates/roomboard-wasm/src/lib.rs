@@ -8,7 +8,7 @@ use std::fmt::Display;
 use roomboard_core::arrange::ArrangeHow;
 use roomboard_core::asset::AssetRef;
 use roomboard_core::capabilities::{capabilities as core_capabilities, Platform};
-use roomboard_core::commands::{BackdropInput, Change, Command, CommandError, EraseMode};
+use roomboard_core::commands::{rank, BackdropInput, Change, Command, CommandError, EraseMode};
 use roomboard_core::cover::{Curtain, SpotShape, Spotlight};
 use roomboard_core::document::Document as CoreDocument;
 use roomboard_core::element::{
@@ -100,17 +100,18 @@ fn binding_arg(
     }
 }
 
-/// OH13 : rideau reçu en liste, comme `binding_arg` : vide = retirer ; haut, bas, gauche, droite (NaN = bord absent) ;
-/// toute autre longueur : `BadCover`.
-fn curtain_arg(edges: &[f64]) -> Result<Option<Curtain>, CommandError> {
-    let e = |v: f64| (!v.is_nan()).then_some(v);
+/// OH13 : rideau reçu en liste, comme `binding_arg` : vide = retirer ; haut, bas, gauche, droite. OI81-L3 : bord
+/// présent si son bit est posé dans `present` (haut = 1, bas = 2, gauche = 4, droite = 8), transmis tel quel (le cœur
+/// refuse un bord non fini) ; toute autre longueur : `BadCover`.
+fn curtain_arg(edges: &[f64], present: u32) -> Result<Option<Curtain>, CommandError> {
+    let e = |i: u32, v: f64| (present & (1 << i) != 0).then_some(v);
     match *edges {
         [] => Ok(None),
         [top, bottom, left, right] => Ok(Some(Curtain {
-            top: e(top),
-            bottom: e(bottom),
-            left: e(left),
-            right: e(right),
+            top: e(0, top),
+            bottom: e(1, bottom),
+            left: e(2, left),
+            right: e(3, right),
         })),
         _ => Err(CommandError::BadCover),
     }
@@ -1151,8 +1152,8 @@ impl Document {
     }
 
     /// OH13 : rideau (`spotlight` faux) ou projecteur de la page, un seul export (taille du module). Rideau : `nums` =
-    /// haut, bas, gauche, droite, NaN = bord absent (bord de l'écran), `shape` ignorée ; un bord non fini venu de la page
-    /// est refusé côté TS avant l'appel (`wasm-core.ts`). Projecteur : `nums` = x, y, w, h, ombre, `shape` "round" ou
+    /// haut, bas, gauche, droite, `present` = bits des bords présents (`curtain_arg`, absent = bord de l'écran),
+    /// `shape` ignorée. Projecteur (`present` ignoré) : `nums` = x, y, w, h, ombre, `shape` "round" ou
     /// "rect". Liste vide : retire le champ. Toute autre longueur ou forme : `BadCover` ; le cœur contrôle le reste.
     pub fn set_cover(
         &mut self,
@@ -1160,12 +1161,13 @@ impl Document {
         spotlight: bool,
         shape: &str,
         nums: &[f64],
+        present: u32,
     ) -> Result<JsValue, JsError> {
         let page = page.to_string();
         let cmd = if spotlight {
             spotlight_arg(shape, nums).map(|spotlight| Command::SetSpotlight { page, spotlight })
         } else {
-            curtain_arg(nums).map(|curtain| Command::SetCurtain { page, curtain })
+            curtain_arg(nums, present).map(|curtain| Command::SetCurtain { page, curtain })
         };
         // Un seul appel à `run` pour les deux champs (taille du module) ; `set_*_inner` restent pour les tests natifs.
         change_js(cmd.and_then(|c| self.run(c)))
@@ -1444,7 +1446,7 @@ impl Document {
 
     /// Tableau rempli (C10b, F18) : `matrix` six nombres, `merges` quadruplets bout à bout ; OG92 : `col_widths` une
     /// par colonne ou vide ; styles de case en paires `look_flags` `[rang, drapeaux]` (`look_flag_bits`) et
-    /// `look_colors` `[fond, couleur du texte]` (`""` : aucun).
+    /// `look_texts` `[fond, couleur du texte, alignement]`, chacun présent si son drapeau l'est (OI81-L3).
     #[allow(clippy::too_many_arguments)]
     pub fn import_table(
         &mut self,
@@ -1459,7 +1461,7 @@ impl Document {
         size: f64,
         col_widths: &[f64],
         look_flags: &[u32],
-        look_colors: Vec<String>,
+        look_texts: Vec<String>,
     ) -> Result<JsValue, JsError> {
         change_js(self.import_table_inner(
             page,
@@ -1473,7 +1475,7 @@ impl Document {
             size,
             col_widths,
             look_flags,
-            look_colors,
+            look_texts,
         ))
     }
 
@@ -1584,8 +1586,9 @@ impl Document {
         change_js(self.set_page_mode_inner(page, layout))
     }
 
-    pub fn move_page(&mut self, page: &str, to: u32) -> Result<JsValue, JsError> {
-        change_js(self.move_page_inner(page, to))
+    /// OI81-L3 : rang en `f64`, jugé par le cœur (`rank`, `BadIndex`).
+    pub fn move_page(&mut self, page: &str, to: f64) -> Result<JsValue, JsError> {
+        change_js(rank(to).and_then(|to| self.move_page_inner(page, to)))
     }
 
     pub fn duplicate_page(&mut self, page: &str) -> Result<JsValue, JsError> {
@@ -1594,8 +1597,8 @@ impl Document {
 
     /// Ordre des objets (décision 16) : les `ids` en un bloc dont le bas est au rang `to` (0 = arrière-plan), ids
     /// gardés, une étape ; même ordre : aucune ; pages mêlées : Error « éléments de pages différentes ».
-    pub fn restack(&mut self, ids: Vec<String>, to: u32) -> Result<JsValue, JsError> {
-        change_js(self.restack_inner(ids, to))
+    pub fn restack(&mut self, ids: Vec<String>, to: f64) -> Result<JsValue, JsError> {
+        change_js(rank(to).and_then(|to| self.restack_inner(ids, to)))
     }
 
     /// OG11 : les onze arguments après `width` sont l'aspect (`look_of`, `variability` en dernier, OG23), contrôlé
@@ -2728,19 +2731,19 @@ impl Document {
         size: f64,
         col_widths: &[f64],
         look_flags: &[u32],
-        look_colors: Vec<String>,
+        look_texts: Vec<String>,
     ) -> Result<Change, CommandError> {
         let Ok(matrix) = <[f64; 6]>::try_from(matrix) else {
             return Err(CommandError::BadTable);
         };
         if !merges.len().is_multiple_of(4)
             || !look_flags.len().is_multiple_of(2)
-            || look_colors.len() != look_flags.len()
+            || look_texts.len() * 2 != look_flags.len() * 3
         {
             return Err(CommandError::BadTable);
         }
         let merges: Vec<[u32; 4]> = merges.as_chunks::<4>().0.to_vec();
-        let looks = imported_looks(look_flags, &look_colors)?;
+        let looks = imported_looks(look_flags, &look_texts)?;
         self.run(Command::ImportTable {
             page: page.to_string(),
             matrix,
@@ -3123,39 +3126,42 @@ impl StrokeBuilder {
     }
 }
 
-/// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur]`) ; drapeau inconnu ou centré et à droite : `BadTable`.
+/// OI81-L3 : drapeaux d'un style importé, de la page vers ce module (`LOOK_FLAGS` d'`api.ts`) : attributs du texte
+/// (mêmes valeurs que `look_flag_bits`), puis présence du fond, de la couleur du texte et de l'alignement, passés en
+/// texte tels quels (une chaîne vide comprise) ; le cœur juge leur valeur.
+mod import_bits {
+    pub use roomboard_core::table::look_flag_bits::{BOLD, ITALIC, UNDERLINE};
+    pub const FILL: u32 = 32;
+    pub const COLOR: u32 = 64;
+    pub const HA: u32 = 128;
+}
+
+/// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur, alignement]`) ; drapeau inconnu (`CENTER` et `RIGHT`
+/// compris : l'alignement passe en texte, OI81-L3) : `BadTable`.
 fn imported_looks(
     flags: &[u32],
-    colors: &[String],
+    texts: &[String],
 ) -> Result<Vec<roomboard_core::table::ImportedCellLook>, CommandError> {
-    use roomboard_core::table::look_flag_bits::*;
-    let some = |c: &String| (!c.is_empty()).then(|| c.clone());
+    use import_bits::*;
     flags
         .as_chunks::<2>()
         .0
         .iter()
-        .zip(colors.as_chunks::<2>().0)
-        .map(|([at, f], [fill, color])| {
-            if f & !(BOLD | ITALIC | UNDERLINE | CENTER | RIGHT) != 0
-                || f & (CENTER | RIGHT) == CENTER | RIGHT
-            {
+        .zip(texts.as_chunks::<3>().0)
+        .map(|([at, f], [fill, color, ha])| {
+            if f & !(BOLD | ITALIC | UNDERLINE | FILL | COLOR | HA) != 0 {
                 return Err(CommandError::BadTable);
             }
-            let ha = if f & CENTER != 0 {
-                Some("center".to_string())
-            } else if f & RIGHT != 0 {
-                Some("right".to_string())
-            } else {
-                None
-            };
+            // OI81-L3 : texte transmis tel quel s'il est présent (même vide) ; le cœur juge sa valeur.
+            let some = |bit: u32, s: &String| (f & bit != 0).then(|| s.clone());
             Ok(roomboard_core::table::ImportedCellLook {
                 at: *at,
-                fill: some(fill),
-                color: some(color),
+                fill: some(FILL, fill),
+                color: some(COLOR, color),
                 bold: f & BOLD != 0,
                 italic: f & ITALIC != 0,
                 underline: f & UNDERLINE != 0,
-                ha,
+                ha: some(HA, ha),
             })
         })
         .collect()
@@ -4623,12 +4629,12 @@ mod tests {
     }
 
     /// OH13 (taille du module) : un seul export par champ, comme `binding_arg` : liste vide = retirer ; quatre bords
-    /// (NaN = bord absent) ou forme connue et cinq nombres = poser ; toute autre longueur ou forme : `BadCover`.
+    /// (OI81-L3 : bits de présence, un bord présent passé tel quel, NaN compris) ou forme connue et cinq nombres = poser ; toute autre longueur ou forme : `BadCover`.
     #[test]
     fn cover_args_empty_list_clears_other_shapes_refused() {
-        assert_eq!(curtain_arg(&[]), Ok(None));
+        assert_eq!(curtain_arg(&[], 0), Ok(None));
         assert_eq!(
-            curtain_arg(&[540.0, f64::NAN, 1.0, f64::NAN]),
+            curtain_arg(&[540.0, 0.0, 1.0, 0.0], 0b0101),
             Ok(Some(Curtain {
                 top: Some(540.0),
                 bottom: None,
@@ -4636,7 +4642,13 @@ mod tests {
                 right: None,
             }))
         );
-        assert_eq!(curtain_arg(&[1.0, 2.0, 3.0]), Err(CommandError::BadCover));
+        // Bord présent NaN : transmis, `validate_curtain` le refuse (et non lu comme absent).
+        let nan = curtain_arg(&[f64::NAN, 0.0, 0.0, 0.0], 0b0001).expect("quatre bords");
+        assert!(nan.is_some_and(|c| c.top.is_some_and(f64::is_nan)));
+        assert_eq!(
+            curtain_arg(&[1.0, 2.0, 3.0], 0b0111),
+            Err(CommandError::BadCover)
+        );
         assert_eq!(spotlight_arg("", &[]), Ok(None));
         assert_eq!(spotlight_arg("rect", &[]), Ok(None));
         let nums = [1.0, 2.0, 3.0, 4.0, 0.5];
@@ -5050,11 +5062,12 @@ mod tests {
     /// OG92 : largeurs et styles de case à plat ; paires incomplètes ou drapeaux inconnus : `BadTable`.
     #[test]
     fn import_table_inner_reads_flat_widths_and_looks() {
-        use roomboard_core::table::look_flag_bits::*;
+        use super::import_bits::*;
+        use roomboard_core::table::look_flag_bits::CENTER;
         let mut d = Document::blank();
         let p = d.page_ids()[0].clone();
         let cells: Vec<String> = ["Titre", "", "a", "b"].map(String::from).to_vec();
-        let run = |d: &mut Document, flags: &[u32], colors: Vec<String>| {
+        let run = |d: &mut Document, flags: &[u32], texts: Vec<String>| {
             d.import_table_inner(
                 &p,
                 &IDENTITY_6,
@@ -5067,13 +5080,13 @@ mod tests {
                 36.0,
                 &[300.0, 120.0],
                 flags,
-                colors,
+                texts,
             )
         };
         let c = run(
             &mut d,
-            &[0, BOLD | CENTER, 1, 0],
-            ["#ffeeaa", "#c00000", "#ddebf7", ""]
+            &[0, BOLD | FILL | COLOR | HA, 1, FILL],
+            ["#ffeeaa", "#c00000", "center", "#ddebf7", "", ""]
                 .map(String::from)
                 .to_vec(),
         )
@@ -5091,22 +5104,19 @@ mod tests {
         assert!(title.spans[0].attrs.bold);
         assert_eq!(title.spans[0].attrs.color.as_deref(), Some("#c00000"));
         assert_eq!(t.cells[1].fill.as_deref(), Some("#ddebf7"));
-        for (what, flags, colors) in [
+        let texts = |t: [&str; 3]| t.map(String::from).to_vec();
+        for (what, flags, texts) in [
             ("paire incomplète", vec![0], vec![String::new()]),
-            ("couleurs manquantes", vec![0, 0], vec![]),
-            (
-                "drapeau inconnu",
-                vec![0, 32],
-                vec![String::new(), String::new()],
-            ),
-            (
-                "centré et à droite",
-                vec![0, CENTER | RIGHT],
-                vec![String::new(), String::new()],
-            ),
+            ("textes manquants", vec![0, 0], vec![]),
+            ("drapeau inconnu", vec![0, 256], texts(["", "", ""])),
+            ("centrage en drapeau", vec![0, CENTER], texts(["", "", ""])),
+            // OI81-L3 : présents et vides ou inconnus, transmis au cœur, qui les refuse.
+            ("fond vide", vec![0, FILL], texts(["", "", ""])),
+            ("couleur vide", vec![0, COLOR], texts(["", "", ""])),
+            ("alignement à gauche", vec![0, HA], texts(["", "", "left"])),
         ] {
             assert_eq!(
-                run(&mut d, &flags, colors).err(),
+                run(&mut d, &flags, texts).err(),
                 Some(CommandError::BadTable),
                 "{what}"
             );

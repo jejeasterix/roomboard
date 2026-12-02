@@ -514,7 +514,8 @@ impl ImportedCellLook {
     }
 }
 
-/// OG92 : drapeaux d'un style de case à plat, entre le lecteur de classeur, la page et le cœur (liaisons Wasm).
+/// OG92 : drapeaux d'un style de case à plat, du lecteur de classeur (module `formats`) vers la page. Le module
+/// principal reprend `BOLD`, `ITALIC`, `UNDERLINE` et a ses propres bits de présence (`import_bits`, OI81-L3).
 pub mod look_flag_bits {
     pub const BOLD: u32 = 1;
     pub const ITALIC: u32 = 2;

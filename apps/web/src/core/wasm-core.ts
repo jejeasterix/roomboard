@@ -33,7 +33,7 @@ import type {
 } from "./api";
 import type { BindHit, BorderStyle, ImportedCellLook, LineBinding } from "./api";
 import type { GradientRaw, NameList } from "./api";
-import { isCellLookShape, LOOK_FLAGS, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
+import { IMPORT_LOOK_FLAGS as F, isCellLookShape, MIXED_SOURCE_MESSAGE, MODEL3D_FORMATS, TABLE_MESSAGE, UNKNOWN_BOX } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
 import { BAD_COVER_MESSAGE } from "./api";
 import { toLook, type Look } from "./look";
@@ -132,9 +132,14 @@ function toSpans(v: unknown, content: string): TextSpan[] {
 
 /** Bornes de FormatText et rangs ou dimensions du tableau (C10a) : hors des u32, u32::MAX, que le cœur refuse. */
 const toU32 = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= 0xffffffff ? v : 0xffffffff);
+/** OI81-L3 : style importé à plat, sans perte ; fond, couleur et alignement présents en drapeau, leur texte tel quel
+ *  dans `lookTexts` (vide ou inconnu compris : le cœur juge). `fill` ou `color` null : absent, comme avant. */
 const lookFlags = (l: ImportedCellLook): number =>
-  (l.bold === true ? LOOK_FLAGS.bold : 0) | (l.italic === true ? LOOK_FLAGS.italic : 0) | (l.underline === true ? LOOK_FLAGS.underline : 0) |
-  (l.ha === "center" ? LOOK_FLAGS.center : l.ha === "right" ? LOOK_FLAGS.right : 0);
+  (l.bold === true ? F.bold : 0) | (l.italic === true ? F.italic : 0) | (l.underline === true ? F.underline : 0) |
+  (l.fill != null ? F.fill : 0) | (l.color != null ? F.color : 0) | (l.ha !== undefined ? F.ha : 0);
+/** Fond et couleur tels quels, comme avant (un non-texte reste refusé par wasm-bindgen, même message) ; alignement :
+ *  contrôle de type seulement, un non-texte part vide, que le cœur refuse (BadTable, comme l'ancien pré-contrôle). */
+const lookTexts = (l: ImportedCellLook): string[] => [l.fill ?? "", l.color ?? "", typeof l.ha === "string" ? l.ha : ""];
 
 /** Vue d'un tableau venue de Wasm (T13, F29) : forme contrôlée ; `fill`, `shade` absents (Option::None) → null ; zones
  *  `{ row, col, rows, cols }` exigées (étendues entières ≥ 1). */
@@ -211,12 +216,10 @@ type LookArgs = [string | undefined, number | undefined, number | undefined, str
 const lookArgs = (l: Look | undefined): LookArgs => [l?.strokeStyle, num(l?.roughness), num(l?.seed), l?.roundness, num(l?.opacity),
   l?.fillStyle, l?.startArrowhead, l?.endArrowhead, l?.textAlign, l?.link, l?.variability];
 
-/** Rang en `u32` côté pont (wasm-bindgen tronquerait sans erreur : 0,5 → 0, 2³² + 1 → 1) : non entier ou hors u32
- *  refusé ici, avec le message de `BadIndex`, comme le faux cœur (`MovePage`, `Restack`). */
-const checkedRank = (to: number): number => {
-  if (!Number.isInteger(to) || to < 0 || to > 0xffffffff) throw new Error("rang de page hors bornes");
-  return to;
-};
+/** OI81-L3 : nombre passé tel quel au pont en `f64` (rang, bord du rideau), jugé par le cœur. Contrôle de type
+ *  seulement : autre chose qu'un nombre (ligne brute de la CLI) part en NaN, refusé par le cœur, là où wasm-bindgen
+ *  appliquerait `ToNumber` (« 2 » deviendrait 2). */
+const asNumber = (v: unknown): number => num(v) ?? Number.NaN;
 
 /** Kind connu : forme contrôlée ; kind non reconnu : UnknownElement (U3, K8) ; id et transform toujours exigés. */
 export function toElementView(v: unknown): ElementView | null {
@@ -673,10 +676,10 @@ class WasmCoreDocument implements CoreDocument {
       case "AddPage": return toChange(this.d.add_page_after(cmd.after, cmd.mode));
       case "RemovePage": return toChange(this.d.remove_page(cmd.page));
       case "SetPageMode": return toChange(this.d.set_page_mode(cmd.page, cmd.mode));
-      case "MovePage": return toChange(this.d.move_page(cmd.page, checkedRank(cmd.to)));
+      case "MovePage": return toChange(this.d.move_page(cmd.page, asNumber(cmd.to)));
       case "DuplicatePage": return toChange(this.d.duplicate_page(cmd.page));
       case "Restack":
-        return toChange(this.d.restack([...cmd.ids], checkedRank(cmd.to)));
+        return toChange(this.d.restack([...cmd.ids], asNumber(cmd.to)));
       // OG23 : `how` inconnu refusé par le pont (« disposition inconnue : <how> »), avant la commande.
       case "Arrange": return toChange(this.d.arrange([...cmd.ids], cmd.how));
       case "Rotate": return toChange(this.d.rotate([...cmd.ids], cmd.angle));
@@ -791,26 +794,26 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.set_grid(cmd.page, ...gridArgs(g)));
       }
       case "SetCurtain": {
-        // OH13 : NaN = bord absent pour la liaison ; un bord présent non fini (ou pas un nombre, ligne brute de la CLI)
-        // est donc refusé ici, avant la page, comme `validate_curtain` ; clé absente (ligne brute) lue null.
+        // OI81-L3 : bord absent (null, ou clé absente d'une ligne brute) : bit de présence à 0 ; bord présent transmis
+        // tel quel (`asNumber`), le cœur refuse un bord non fini (`validate_curtain`, BadCover).
         const c = cmd.curtain;
         // Liste vide : retrait (`set_cover`, `curtain_arg`).
-        if (c === null) return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(0)));
+        if (c === null) return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(0), 0));
         if (typeof c !== "object" || Array.isArray(c)) throw new Error(BAD_COVER_MESSAGE);
         const edges: unknown[] = [c.top, c.bottom, c.left, c.right];
-        if (edges.some((v) => v !== null && v !== undefined && (typeof v !== "number" || !Number.isFinite(v)))) throw new Error(BAD_COVER_MESSAGE);
-        return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(edges.map((v) => (typeof v === "number" ? v : Number.NaN)))));
+        const present = edges.reduce<number>((m, v, i) => (v === null || v === undefined ? m : m | (1 << i)), 0);
+        return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(edges.map(asNumber)), present));
       }
       case "SetSpotlight": {
         // OH13 : `Float64Array` convertirait un texte en nombre : pas un nombre (ligne brute) refusé avant la page, comme
         // le faux cœur ; forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
         const s = cmd.spotlight;
         // Liste vide : retrait, forme ignorée (`spotlight_arg`).
-        if (s === null) return toChange(this.d.set_cover(cmd.page, true, "", new Float64Array(0)));
+        if (s === null) return toChange(this.d.set_cover(cmd.page, true, "", new Float64Array(0), 0));
         if (typeof s !== "object" || s === null || Array.isArray(s)) throw new Error(BAD_COVER_MESSAGE);
         const nums: unknown[] = [s.x, s.y, s.w, s.h, s.shade];
         if (typeof s.shape !== "string" || nums.some((n) => typeof n !== "number")) throw new Error(BAD_COVER_MESSAGE);
-        return toChange(this.d.set_cover(cmd.page, true, s.shape, new Float64Array(nums as number[])));
+        return toChange(this.d.set_cover(cmd.page, true, s.shape, new Float64Array(nums as number[]), 0));
       }
       case "ApplyBackground": {
         // Clé absente (ligne brute) lue comme null, comme dans le faux cœur : « pas de fond », « pas de grille ».
@@ -895,8 +898,7 @@ class WasmCoreDocument implements CoreDocument {
       case "ReorderTableLines":
         return toChange(this.d.reorder_table_lines(cmd.id, cmd.axis === "row", [...cmd.order]));
       case "ImportTable":
-        // OG92 : couleur vide ou alignement non écrit refusés comme le faux cœur (`""` vaut « aucun » à plat).
-        if ((cmd.looks ?? []).some((l) => l.fill === "" || l.color === "" || (l.ha !== undefined && l.ha !== "center" && l.ha !== "right"))) throw new Error(TABLE_MESSAGE);
+        // OI81-L3 : styles à plat sans perte (`lookFlags`, `lookTexts`) ; couleur vide ou alignement inconnu jugés par le cœur.
         return toChange(
           this.d.import_table(
             cmd.page,
@@ -910,7 +912,7 @@ class WasmCoreDocument implements CoreDocument {
             cmd.size,
             new Float64Array(cmd.colWidths ?? []),
             Uint32Array.from((cmd.looks ?? []).flatMap((l) => [l.at, lookFlags(l)]), toU32),
-            (cmd.looks ?? []).flatMap((l) => [l.fill ?? "", l.color ?? ""]),
+            (cmd.looks ?? []).flatMap(lookTexts),
           ),
         );
       case "Fill": {

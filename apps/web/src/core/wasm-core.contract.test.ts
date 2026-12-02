@@ -7,7 +7,7 @@ import { BAD_NAMES_MESSAGE, type NameList } from "./api";
 import { BAD_GROUP_MESSAGE, BAD_IMAGE_PARAMS_MESSAGE, BAD_MEDIA_MESSAGE, MIXED_SOURCE_MESSAGE, NOT_A_DOCUMENT_MESSAGE, NOT_A_FRAGMENT_MESSAGE, PACK_MESSAGE, unknownKindMessage } from "./api";
 import { BAD_MODEL3D_MESSAGE, DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MAX_MODEL3D_FILES, MAX_MODEL3D_PATH, MODEL3D_PITCH_LIMIT } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
-import { BAD_COVER_MESSAGE } from "./api";
+import { BAD_COVER_MESSAGE, IMPORT_LOOK_FLAGS as F } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
 import { Canvas2DRenderer } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
@@ -6966,5 +6966,61 @@ describe("OI68 cadre : parité des deux cœurs", () => {
   it("OI68 cadre : le gabarit des deux cœurs donne les mêmes trois vues", () => {
     const vues = (f: CoreFactory): unknown[] => Object.values(FRAME_TEMPLATE_IDS).map((id) => frameTemplateFor(f).element(id));
     expect(vues(realCore)).toEqual(vues(fakeCore));
+  });
+});
+
+// OI81-L3 : le pont transmet sans perte et le cœur juge seul. Appels directs au pont, sans les pré-contrôles de
+// `wasm-core.ts` : un bord `NaN`, une chaîne vide ou un alignement inconnu d'`ImportTable`, un rang non entier ou hors
+// bornes arrivent jusqu'au cœur, qui les refuse avec le message que voit l'utilisateur. Rien n'est écrit.
+describe("OI81-L3 pont sans perte : le cœur refuse lui-même (vrai module wasm)", () => {
+  const raw = () => {
+    const d = realWasm.Document.blank();
+    const p = d.page_ids()[0]!;
+    return { d, p };
+  };
+  const RANGE = "rang de page hors bornes";
+
+  it("rideau : un bord présent NaN ou infini est refusé par le cœur (BadCover) ; un bord absent reste absent", () => {
+    const { d, p } = raw();
+    const v = d.version();
+    for (const [edges, present] of [[[Number.NaN, 0, 0, 0], 0b0001], [[0, 0, 0, Number.POSITIVE_INFINITY], 0b1000], [[0, Number.NaN, 0, 0], 0b1111]] as const) {
+      expect(() => d.set_cover(p, false, "", Float64Array.from(edges), present), String(edges)).toThrow(BAD_COVER_MESSAGE);
+    }
+    expect(d.version()).toBe(v);
+    d.set_cover(p, false, "", Float64Array.of(120, 0, 0, 0), 0b0001);
+    expect((d.page(p) as { curtain?: unknown }).curtain).toEqual({ top: 120 });
+    d.free();
+  });
+
+  it("ImportTable : fond ou couleur vides et alignement inconnu arrivent au cœur, qui les refuse (BadTable)", () => {
+    const { d, p } = raw();
+    const v = d.version();
+    const imp = (flags: number, texts: string[]) =>
+      d.import_table(p, Float64Array.of(1, 0, 0, 1, 0, 0), 240, Float64Array.of(64), 1, ["a"], new Uint32Array(0), "#000000", 36, new Float64Array(0), Uint32Array.of(0, flags), texts);
+    for (const [flags, texts] of [
+      [F.fill, ["", "", ""]],
+      [F.color, ["", "", ""]],
+      [F.ha, ["", "", "left"]],
+      [F.ha, ["", "", ""]],
+    ] as const) {
+      expect(() => imp(flags, [...texts]), `${flags} ${texts.join("|")}`).toThrow(TABLE_MESSAGE);
+    }
+    expect(d.version()).toBe(v);
+    imp(F.fill | F.ha, ["#ffeeaa", "", "center"]);
+    expect(d.version()).not.toBe(v);
+    d.free();
+  });
+
+  it("rang : non entier, négatif, NaN ou hors u32 arrive au cœur, qui le refuse (BadIndex)", () => {
+    const { d, p } = raw();
+    d.add_page();
+    const v = d.version();
+    for (const to of [0.5, -1, 2, 2 ** 32 + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => d.move_page(p, to), String(to)).toThrow(RANGE);
+      // Rang 2 bien formé : le cœur juge d'abord l'élément (« élément inconnu »), comme avant.
+      if (to !== 2) expect(() => d.restack(["inconnu"], to), String(to)).toThrow(RANGE);
+    }
+    expect(d.version()).toBe(v);
+    d.free();
   });
 });
