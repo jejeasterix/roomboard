@@ -9,7 +9,8 @@ Facteur d'échelle 2 (Chromium headless, `deviceScaleFactor: 2`), application co
 ## Refaire les captures (OJ11)
 
 Sans option, les deux essais prennent les mêmes captures dans un dossier temporaire hors du dépôt (`roomboard-captures-*`
-sous le dossier temporaire du système), retiré si l'essai réussit et nommé dans la sortie s'il échoue. Un
+sous le dossier temporaire du système), retiré si l'essai réussit ou si le dossier est vide, sinon gardé et nommé dans
+la sortie ; un essai interrompu par un signal le laisse en place sans le nommer. Un
 `scripts/verifier.sh --e2e` ne réécrit donc aucune capture de ce dossier.
 
 Pour réécrire les captures de ce dossier, après la construction de l'application (`scripts/verifier.sh`, ou au moins
