@@ -229,6 +229,8 @@ export function normalizeParams(p: ImageParams, w: number, h: number): ImagePara
     if (c === null) return null;
     crop = c === "full" ? undefined : c;
   }
+  // OJ9 : `effects` n'est qu'un objet (comme `wellTyped` de la liaison Wasm) ; 5, null ou une chaîne sont refusés.
+  if (raw["effects"] !== undefined && (typeof raw["effects"] !== "object" || raw["effects"] === null)) return null;
   for (const k of ["flipX", "flipY"]) if (raw[k] !== undefined && typeof raw[k] !== "boolean") return null;
   const q = raw["quarterTurns"] ?? 0;
   const b = raw["brightness"] ?? 0;

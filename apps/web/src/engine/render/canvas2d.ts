@@ -20,7 +20,7 @@ import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
 import { HANDLE_PX, handlesOf } from "../tools/handles";
 import { FRAME_KIND, frameAt, isFrameView, slideFramesOfViews, type SlideFrame } from "../frames";
-import { imageShape, tracePath, type ImageShape } from "./image-shape";
+import { imageShape, roundedRectPath, shadowBounds, tracePath, type ImageShape } from "./image-shape";
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
@@ -1065,6 +1065,12 @@ export class Canvas2DRenderer implements Renderer {
       // L'opacité de l'élément (« Cacher », OG73) s'applique aussi à l'ombre.
       const base = ctx.globalAlpha;
       ctx.save();
+      // L'ombre ne déborde que hors de la boîte : clip « evenodd » sur (grand rectangle + chemin de la boîte), sinon elle
+      // se verrait à travers les pixels transparents de l'image.
+      ctx.beginPath();
+      tracePath(ctx, shadowBounds(shape.shadow));
+      tracePath(ctx, shape.clip ?? roundedRectPath(0, 0, bw, bh, 0));
+      ctx.clip("evenodd");
       ctx.fillStyle = "#000000";
       for (const layer of shape.shadow) {
         ctx.globalAlpha = base * layer.alpha;

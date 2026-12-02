@@ -79,3 +79,20 @@ export function tracePath(ctx: CanvasRenderingContext2D, steps: readonly PathSte
     else ctx.closePath();
   }
 }
+
+/** Rectangle englobant toutes les couches d'ombre, avec une marge (premier chemin d'un clip « evenodd »). */
+export function shadowBounds(layers: ImageShape["shadow"]): PathStep[] {
+  let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  for (const l of layers) {
+    for (const st of l.path) {
+      if (st[0] === "Z") continue;
+      for (let i = 1; i < st.length; i += 2) {
+        x0 = Math.min(x0, st[i] as number);
+        x1 = Math.max(x1, st[i] as number);
+        y0 = Math.min(y0, st[i + 1] as number);
+        y1 = Math.max(y1, st[i + 1] as number);
+      }
+    }
+  }
+  return roundedRectPath(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2, 0);
+}

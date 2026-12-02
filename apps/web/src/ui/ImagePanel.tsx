@@ -23,6 +23,9 @@ export const DEFAULT_SHADOW = [50, 30] as const;
 export const DEFAULT_OUTLINE = [3, "#1e1e1e"] as const;
 /** Couleurs de contour proposées : une nuance par teinte de la palette, plus noir et blanc. */
 const OUTLINE_PICKS: readonly string[] = ["#1e1e1e", "#ffffff", ...OPEN_COLOR.slice(2).map((row) => row[3]!)];
+/** Noms lus au lecteur d'écran, dans l'ordre de `OUTLINE_PICKS` (jamais le code hexadécimal). */
+// La ligne grise n'est pas proposée (OUTLINE_PICKS part de la ligne rouge) : pas de « gris ».
+const OUTLINE_NAMES: readonly string[] = ["noir", "blanc", "rouge", "rose", "mauve", "violet", "indigo", "bleu", "cyan", "bleu-vert", "vert", "vert clair", "jaune", "orange", "bronze"];
 /** Vignettes de filtre : id, libellé et pastille de repli (bitmap pas prêt). */
 const FILTERS: readonly { readonly id: ImageFilter | "none"; readonly label: string; readonly color: string }[] = [
   { id: "none", label: "Aucun", color: "#ced4da" },
@@ -311,8 +314,8 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
               {fxRange("outline-width", "Épaisseur", null, 1, 20, 1, () => ol()[0], (v) => setFx({ outline: [v, ol()[1]] }))}
               <div class="rb-pick-row rb-imgedit-colors">
                 <For each={OUTLINE_PICKS}>
-                  {(c) => (
-                    <button type="button" class="rb-pick" data-image-outline-color={c} aria-label={`Couleur ${c}`} aria-pressed={ol()[1] === c} onClick={() => setFx({ outline: [ol()[0], c] })}>
+                  {(c, i) => (
+                    <button type="button" class="rb-pick" data-image-outline-color={c} aria-label={`Couleur ${OUTLINE_NAMES[i()]}`} aria-pressed={ol()[1] === c} onClick={() => setFx({ outline: [ol()[0], c] })}>
                       <span class="rb-pick-dot" style={{ background: c }} />
                     </button>
                   )}
