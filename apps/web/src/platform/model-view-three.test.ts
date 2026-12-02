@@ -475,7 +475,7 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
     expect((cam as { fov: number } | null)?.fov).toBe(35);
   });
-  it("OH49 éclairage des solides : ambiance douce, lumière de face plus forte (faces planes distinguables) ; relief inchangé", async () => {
+  it("OH49 éclairage des solides : ambiance au moins égale à la lumière directe (OJ8), faces planes distinguables ; relief inchangé", async () => {
     let scene: RenderedScene | null = null;
     const r: RendererLike = { setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined, render: (sc) => { scene = sc; }, dispose: () => undefined };
     const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
@@ -490,8 +490,10 @@ describe("OH49 rendu des solides (cadrage #9, #12)", () => {
     };
     v.draw(await v.load(solid(defaultSolid("cube"))), DEFAULT_CAMERA, { w: 512, h: 512 });
     const s = lights();
-    expect(s.hemi).toBeLessThan(1);
-    expect(s.key).toBeGreaterThan(1.8);
+    // OJ8 : l'ancien réglage (ambiance 0,7, lumière 2,1) laissait une face de côté presque noire ; l'ambiance ne passe plus sous la lumière directe
+    // (le seuil des 45 % est tenu dans solid-light.test.ts). Toujours une lumière directe franche pour distinguer les faces.
+    expect(s.hemi).toBeGreaterThanOrEqual(s.key);
+    expect(s.key).toBeGreaterThan(1);
     v.draw(await v.load(src("glb", cubeGlb())), DEFAULT_CAMERA, { w: 512, h: 512 });
     expect(lights()).toEqual({ hemi: 1.2, key: 1.5 });
   });

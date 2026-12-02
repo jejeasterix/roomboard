@@ -50,8 +50,35 @@ export const FIELD_OF_VIEW = 35;
 /** OH49 : champ de vue des solides, plus étroit (moins de perspective : un cube de face reste carré) ; la caméra recule d'autant. */
 export const SOLID_FIELD_OF_VIEW = 20;
 /** OH49 : éclairage des solides (ambiance douce, lumière de face forte) pour distinguer les faces planes ; le relief garde le sien. */
-const SOLID_LIGHT = { hemisphere: 0.7, key: 2.1 } as const;
-const RELIEF_LIGHT = { hemisphere: 1.2, key: 1.5 } as const;
+const SOLID_LIGHT = { hemisphere: 1.3, ground: 0xffffff, key: 1.2, offset: [0, 2, 3] } as const;
+const RELIEF_LIGHT = { hemisphere: 1.2, ground: 0x444444, key: 1.5, offset: [1, 1, 2] } as const;
+
+/** OJ8 : éclairement relatif (même unité pour toutes les faces) d'une face de normale `n` (repère du monde) vue sous `v`,
+ *  mêmes termes que les deux lumières de la scène : hémisphère (blanc en haut, gris 0x444444 en bas) + directionnelle
+ *  attachée à la caméra, décalée de `offset` dans le repère de la caméra, dirigée vers l'origine. */
+export function solidFaceLight(
+  n: readonly [number, number, number],
+  v: ModelCamera,
+  radius: number,
+  aspect: number,
+  light: { readonly hemisphere: number; readonly ground: number; /* hexadécimal sRVB */ readonly key: number; readonly offset: readonly number[] } = SOLID_LIGHT,
+  fovDeg = SOLID_FIELD_OF_VIEW,
+): number {
+  const p = orbitPose(v, radius, aspect, fovDeg);
+  const d = Math.hypot(p.x, p.y, p.z);
+  const [bx, by, bz] = [p.x / d, p.y / d, p.z / d]; // z de la caméra
+  const [rx, rz] = [Math.cos(v.yaw), -Math.sin(v.yaw)]; // x de la caméra (y nul)
+  const [ux, uy, uz] = [by * rz, bz * rx - bx * rz, -by * rx]; // y de la caméra = z × x
+  const [ox, oy, oz] = light.offset as readonly [number, number, number];
+  const lx = p.x + rx * ox + ux * oy + bx * oz;
+  const ly = p.y + uy * oy + by * oz;
+  const lz = p.z + rz * ox + uz * oy + bz * oz;
+  const ln = Math.hypot(lx, ly, lz);
+  const lambert = Math.max(0, (n[0] * lx + n[1] * ly + n[2] * lz) / ln);
+  const ground = new Color(light.ground).r; // linéaire, comme three
+  const sky = 0.5 + 0.5 * n[1];
+  return light.hemisphere * (ground + (1 - ground) * sky) + light.key * lambert;
+}
 export const MESH_GREY = "#b8bec6";
 /** Attente des textures d'un OBJ + MTL (chargées après `parse`). */
 const TEXTURE_WAIT_MS = 15_000;
@@ -458,7 +485,9 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
     const fov = it.solid !== undefined ? SOLID_FIELD_OF_VIEW : FIELD_OF_VIEW;
     const light = it.solid !== undefined ? SOLID_LIGHT : RELIEF_LIGHT;
     ambient.intensity = light.hemisphere;
+    ambient.groundColor.setHex(light.ground);
     key.intensity = light.key;
+    key.position.set(light.offset[0], light.offset[1], light.offset[2]);
     const pose = orbitPose(v, it.radius, px.w / px.h, fov);
     camera.fov = fov;
     camera.aspect = px.w / px.h;
