@@ -245,3 +245,35 @@ describe("départ de la baguette (OG23, T10)", () => {
     expect(pixelKey({ ...img, transparent: { ...white, x: 1, y: 2 } })).not.toBe(pixelKey({ ...img, transparent: { ...white, x: 2, y: 1 } }));
   });
 });
+
+describe("effects (OJ9)", () => {
+  const fx = { filter: "sepia", amount: 40, blur: 3 } as const;
+  const im = (p: ImageParams): ImageData => ({ asset: "ab".repeat(32), w: 200, h: 100, ...p });
+  it("clean et normalizeParams gardent effects non vide, retirent le neutre ; hors domaine = absent, jamais refusé", () => {
+    expect(clean({ effects: fx })).toEqual({ effects: fx });
+    expect(clean({ effects: {} })).toEqual({});
+    expect(normalizeParams({ effects: { ...fx, saturation: 0 } }, 200, 100)).toEqual({ effects: fx });
+    expect(normalizeParams({ effects: { blur: 500 } }, 200, 100)).toEqual({});
+    expect(normalizeParams({ effects: { outline: [1, "#000000"], blur: 1, filter: "bw" } }, 200, 100)).toEqual({ effects: { filter: "bw", blur: 1, outline: [1, "#000000"] } });
+  });
+  it("readParams relit la chaîne canonique ; chaîne illisible = absent", () => {
+    expect(readParams({ effects: '{"filter":"sepia","amount":40,"blur":3}' }, 200, 100)).toEqual({ effects: fx });
+    expect(readParams({ effects: "pas du json", quarterTurns: 1 }, 200, 100)).toEqual({ quarterTurns: 1 });
+    expect(readParams({ effects: 3 }, 200, 100)).toEqual({});
+  });
+  it("pixelsOf garde effects ; geometryOf non ; sameParams compare effects", () => {
+    expect(pixelsOf({ effects: fx, crop: [0, 0, 1, 1] })).toEqual({ effects: fx });
+    expect(geometryOf({ effects: fx })).toEqual({});
+    expect(sameParams({ effects: fx }, { effects: { blur: 3, amount: 40, filter: "sepia" } })).toBe(true);
+    expect(sameParams({ effects: fx }, {})).toBe(false);
+    expect(sameParams({ effects: {} }, {})).toBe(true);
+  });
+  it("needsPixels : filtre, saturation, flou seulement ; pixelKey de même", () => {
+    expect([{ filter: "bw" }, { saturation: 5 }, { blur: 2 }].map((e) => needsPixels({ effects: e as never }))).toEqual([true, true, true]);
+    expect([{ corners: 20 }, { shadow: [5, 5] }, { outline: [2, "#ffffff"] }].map((e) => needsPixels({ effects: e as never }))).toEqual([false, false, false]);
+    const k = pixelKey(im({}));
+    for (const e of [{ filter: "bw" }, { saturation: 5 }, { blur: 2 }]) expect(pixelKey(im({ effects: e as never }))).not.toBe(k);
+    expect(pixelKey(im({ effects: { filter: "bw", amount: 50 } }))).not.toBe(pixelKey(im({ effects: { filter: "bw" } })));
+    for (const e of [{ corners: 20 }, { shadow: [5, 5] }, { outline: [2, "#ffffff"] }]) expect(pixelKey(im({ effects: e as never }))).toBe(k);
+  });
+});
