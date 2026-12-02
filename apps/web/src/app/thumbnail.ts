@@ -11,7 +11,7 @@ import type { BitmapDecoder, ImageSource } from "../engine/render/image-cache";
 import type { TileBitmap } from "../engine/render/pdf-port";
 import type { PageView } from "../engine/render/renderer";
 import { pageExportRect } from "./pdf-export";
-import { loadImageSource, planBakes, runBakes, type BakeImage, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
+import { bakeAll, loadImageSource, type BakeImage, type ContentPainter, type ExportCanvas } from "./pdf-overlay";
 
 export const THUMB_MAX = 128;
 export const GRID_THUMB_WORLD = 320;
@@ -69,8 +69,7 @@ export async function renderPageImage(doc: CoreDocument, assets: AssetStore, pag
   const w = Math.max(1, Math.round(page.width * scale));
   const h = Math.max(1, Math.round(page.height * scale));
   const ids = doc.elementIds(pageId);
-  const bakes = deps.bake === undefined ? [] : planBakes(doc, ids);
-  const images = await loadImageSource(doc, assets, deps.decode, await runBakes(bakes, assets, deps.bake));
+  const images = await loadImageSource(doc, assets, deps.decode, await bakeAll(doc, ids, assets, deps.bake));
   const canvas = deps.canvas(w, h);
   try {
     const ctx = canvas.ctx;

@@ -213,14 +213,8 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
     all[(at + d + all.length) % all.length]?.focus();
   };
   /** Curseur d'un réglage : icône (Réglages seulement), libellé, valeur lue ; curseur de la Transparence du panneau d'options. */
-  const range = (key: "brightness" | "contrast" | "tolerance" | "soft", label: string, icon: string | null, min: number): JSX.Element => (
-    <label class="rb-imgedit-range">
-      <Show when={icon} fallback={<span class="rb-imgedit-gap" aria-hidden="true" />}>{(name) => <Icon name={name()} />}</Show>
-      <span class="rb-imgedit-label">{label}</span>
-      <input type="range" min={min} max="100" step="1" data-image-input={key} value={draft()[key]} onInput={(e) => setPixels({ ...draft(), [key]: num(e) })} />
-      <output>{draft()[key]}</output>
-    </label>
-  );
+  const range = (key: "brightness" | "contrast" | "tolerance" | "soft", label: string, icon: string | null, min: number): JSX.Element =>
+    fxRange(key, label, icon, min, 100, 1, () => draft()[key], (v) => setPixels({ ...draft(), [key]: v }));
   // OG34 : raccourcis du panneau (focus dedans) ; Échap reste celui du moteur (rognage, pipette).
   const onKeyDown = panelKeyDown({
     i: () => (mode() === "pick" ? disarm() : pipette()),

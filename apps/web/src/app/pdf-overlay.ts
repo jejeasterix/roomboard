@@ -11,7 +11,7 @@
  * avant le premier `await`, et `deps.alive()` est relu avant chaque dessin ; faux, plus rien n'est peint (null).
  */
 import type { Bounds, CoreDocument } from "../core/api";
-import { needsPixels, pixelKey } from "../core/image-params";
+import { needsPixels, pixelJobOf, pixelKey } from "../core/image-params";
 import type { PixelParams, PixelSize } from "../platform/pixel-runner";
 import type { AssetStore } from "../core/asset-store";
 import type { BitmapDecoder, BitmapLike, ImageSource } from "../engine/render/image-cache";
@@ -48,7 +48,7 @@ export interface BakeJob {
 
 /** Une cuisson par `pixelKey` pour les images de `ids` qui ont des réglages de pixels. Synchrone : le document est lu avant
  *  le premier `await` (il est libéré à la fermeture de l'onglet). */
-export function planBakes(doc: BakeDoc, ids: readonly string[]): BakeJob[] {
+function planBakes(doc: BakeDoc, ids: readonly string[]): BakeJob[] {
   if (doc.element === undefined) return [];
   const mimes = new Map(doc.citedAssets().map((a) => [a.id, a.mime] as const));
   const jobs = new Map<string, BakeJob>();
@@ -63,13 +63,7 @@ export function planBakes(doc: BakeDoc, ids: readonly string[]): BakeJob[] {
       key,
       asset: i.asset,
       mime,
-      params: {
-        ...(i.transparent !== undefined ? { transparent: i.transparent } : {}),
-        ...(i.brightness ? { brightness: i.brightness } : {}),
-        ...(i.contrast ? { contrast: i.contrast } : {}),
-        ...(i.effects !== undefined ? { effects: i.effects } : {}),
-        size: [i.w, i.h],
-      },
+      params: { ...pixelJobOf(i), size: [i.w, i.h] },
     });
   }
   return [...jobs.values()];
@@ -77,7 +71,7 @@ export function planBakes(doc: BakeDoc, ids: readonly string[]): BakeJob[] {
 
 /** Exécute les cuissons une à une (le Worker n'en fait qu'une à la fois) ; un échec ou un refus laisse l'image brute,
  *  avec un avis en console. */
-export async function runBakes(jobs: readonly BakeJob[], assets: Pick<AssetStore, "get">, bake: BakeImage | undefined): Promise<Map<string, Blob>> {
+async function runBakes(jobs: readonly BakeJob[], assets: Pick<AssetStore, "get">, bake: BakeImage | undefined): Promise<Map<string, Blob>> {
   const out = new Map<string, Blob>();
   if (bake === undefined) return out;
   for (const j of jobs) {
@@ -91,6 +85,12 @@ export async function runBakes(jobs: readonly BakeJob[], assets: Pick<AssetStore
     }
   }
   return out;
+}
+
+/** Planifie puis exécute les cuissons des images de `ids` ; vide sans `bake`. */
+export async function bakeAll(doc: BakeDoc, ids: readonly string[], assets: Pick<AssetStore, "get">, bake: BakeImage | undefined): Promise<Map<string, Blob>> {
+  if (bake === undefined) return new Map();
+  return runBakes(planBakes(doc, ids), assets, bake);
 }
 
 export interface PngOverlayDeps {
@@ -146,8 +146,7 @@ export function createPngOverlay(deps: PngOverlayDeps): OverlayProducer {
   return {
     async pages(requests) {
       const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId) } satisfies PageView }));
-      const bakes = deps.bake === undefined ? [] : planBakes(deps.doc, views.flatMap((v) => v.page.elementIds));
-      const baked = await runBakes(bakes, deps.assets, deps.bake);
+      const baked = await bakeAll(deps.doc, views.flatMap((v) => v.page.elementIds), deps.assets, deps.bake);
       const images = await loadImageSource(deps.doc, deps.assets, deps.decode, baked);
       try {
         const out: (Overlay | null)[] = [];

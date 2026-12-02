@@ -180,10 +180,8 @@ async function scenario(page, url, { tmp }) {
   const bgPoint = [(bgScreen[0] - c0.tx) / c0.zoom, (bgScreen[1] - c0.ty) / c0.zoom];
   await k.dropImage();
   const bg = await (async () => {
-    const [x, y] = await k.screen(bgPoint);
-    const r = await stageBox(page);
-    void r;
-    return page.$eval("#scene", (c, [px, py]) => Array.from(c.getContext("2d").getImageData(Math.round(px * (c.width / c.clientWidth)), Math.round(py * (c.height / c.clientHeight)), 1, 1).data), [x, y]);
+    const b = await k.box();
+    return pixel([(bgPoint[0] - b.x0) / b.s, (bgPoint[1] - b.y0) / b.s]);
   })();
   const LEFT = [50, 75]; // quart gauche : bleu d'origine
   const RIGHT = [150, 75]; // quart droit : jaune d'origine

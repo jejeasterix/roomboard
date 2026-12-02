@@ -19,7 +19,7 @@ import { kindOfMime, probeSize } from "../platform/image-import";
 import { runOnce, type WorkerLike } from "../platform/one-shot-worker";
 import { typed } from "./container-io";
 import type { Overlay, OverlayProducer } from "./pdf-export";
-import { planBakes, runBakes, type BakeDoc, type BakeImage, type ContentPainter } from "./pdf-overlay";
+import { bakeAll, type BakeDoc, type BakeImage, type ContentPainter } from "./pdf-overlay";
 import { pixelKey } from "../core/image-params";
 
 export const PDF_WORKER_TIMEOUT_MS = 60_000;
@@ -109,8 +109,7 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
         const blob = a.mime.startsWith("image/") ? deps.assets.get(a.id) : undefined;
         if (blob !== undefined) cited.push({ id: a.id, mime: a.mime, blob });
       }
-      const bakes = deps.bake === undefined ? [] : planBakes(deps.doc, views.flatMap((v) => v.page.elementIds));
-      const baked = await runBakes(bakes, deps.assets, deps.bake);
+      const baked = await bakeAll(deps.doc, views.flatMap((v) => v.page.elementIds), deps.assets, deps.bake);
       const tokens = new Map<string, Token>();
       // Version cuite : jeton de clé `pixelKey` (jamais un id d'asset), octets = le PNG cuit.
       for (const [key, png] of baked) {

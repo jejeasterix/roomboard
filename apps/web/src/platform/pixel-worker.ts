@@ -40,7 +40,8 @@ async function original(d: FillMessage | BakeMessage): Promise<ImageBitmap> {
   }
 }
 
-async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
+/** Original à pleine résolution dessiné dans une toile, ses pixels réglés (`applyPixels`) ; `px` est la vue sur `img`. */
+async function rasterOf(mod: PixelFormatsBinding, d: FillMessage | BakeMessage) {
   const src = await original(d);
   const w = src.width;
   const h = src.height;
@@ -55,6 +56,11 @@ async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
   const img = ctx.getImageData(0, 0, w, h);
   const px = new Uint8Array(img.data.buffer);
   applyPixels(mod, px, w, h, d);
+  return { canvas, ctx, img, px, w, h };
+}
+
+async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
+  const { canvas, ctx, img, px, w, h } = await rasterOf(mod, d);
   const changed = applyFill(mod, px, w, h, d);
   if (changed === 0) {
     self.postMessage({ id: d.id, changed: 0 });
@@ -68,19 +74,7 @@ async function fill(mod: PixelFormatsBinding, d: FillMessage): Promise<void> {
 
 /** Cuisson (OJ9) : original à pleine résolution, pixels réglés (`applyPixels`, effets compris), PNG ; rend `{ id, png }`. */
 async function bake(mod: PixelFormatsBinding, d: BakeMessage): Promise<void> {
-  const src = await original(d);
-  const w = src.width;
-  const h = src.height;
-  const canvas = new OffscreenCanvas(w, h);
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (ctx === null) {
-    src.close();
-    throw new Error("contexte 2D indisponible dans le Worker");
-  }
-  ctx.drawImage(src, 0, 0);
-  src.close();
-  const img = ctx.getImageData(0, 0, w, h);
-  applyPixels(mod, new Uint8Array(img.data.buffer), w, h, d);
+  const { canvas, ctx, img } = await rasterOf(mod, d);
   ctx.putImageData(img, 0, 0);
   self.postMessage({ id: d.id, png: await canvas.convertToBlob({ type: "image/png" }) });
 }

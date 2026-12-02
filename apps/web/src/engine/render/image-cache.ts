@@ -16,7 +16,7 @@
  */
 import type { ImageElement } from "../../core/api";
 import type { AssetStore } from "../../core/asset-store";
-import { needsPixels, pixelKey } from "../../core/image-params";
+import { needsPixels, pixelJobOf, pixelKey } from "../../core/image-params";
 // Type seul (effacé à la compilation) : le moteur ne dépend pas de la couche `platform` à l'exécution.
 import type { PixelRunner } from "../../platform/pixel-runner";
 
@@ -240,10 +240,7 @@ export function createImageCache(
     const job = {
       key,
       bitmap: () => copy(raw),
-      ...(i.transparent !== undefined ? { transparent: i.transparent, size: [i.w, i.h] as const } : {}),
-      ...(i.brightness ? { brightness: i.brightness } : {}),
-      ...(i.contrast ? { contrast: i.contrast } : {}),
-      ...(i.effects !== undefined ? { effects: i.effects } : {}),
+      ...pixelJobOf(i),
     };
     runner.run(name, job).then(
       (out) => {

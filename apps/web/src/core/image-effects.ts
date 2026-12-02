@@ -13,7 +13,7 @@ const PALETTE: readonly string[] = OPEN_COLOR.flat();
 const BASES = [8, 20, 201, 101, 101, 101, 101, 21, PALETTE.length] as const;
 /** Plus grand entier exact d'un nombre de JS. */
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
-const intIn = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
+export const intIn = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 
 /** Domaine de la conception, neutres retirés (I4) ; ordre fixe des clés ; hors domaine, un champ est lu absent (U3) ;
  *  `amount` arrondi au multiple de 5 le plus proche (5 à 100) ; contour hors palette retiré ; aucun champ restant :
@@ -76,7 +76,7 @@ export function decodeEffects(n: unknown): ImageEffects | undefined {
   }
   const [f, am, sat, blur, corners, ss, so, ow, oc] = d as [number, number, number, number, number, number, number, number, number];
   if (rest !== 0 || (f === 0 && am !== 0) || (ss === 0 && so !== 0) || (ow === 0 && oc !== 0)) return undefined;
-  const e = cleanEffects({
+  return cleanEffects({
     ...(f > 0 ? { filter: FILTERS[f - 1] } : {}),
     amount: 100 - am * 5,
     saturation: sat <= 100 ? sat : 100 - sat,
@@ -85,7 +85,6 @@ export function decodeEffects(n: unknown): ImageEffects | undefined {
     ...(ss > 0 ? { shadow: [ss, so] } : {}),
     ...(ow > 0 ? { outline: [ow, PALETTE[oc]] } : {}),
   });
-  return e;
 }
 
 // ---- Rendu des pixels (filtre, intensité, saturation, flou) : fonctions pures sur des octets RGBA ----
@@ -180,14 +179,31 @@ function boxPass(src: Float32Array, dst: Float32Array, n: number, lines: number,
   const inv = 1 / (2 * r + 1);
   for (let l = 0; l < lines; l++) {
     const base = l * lineStep;
-    for (let c = 0; c < 4; c++) {
-      const at = (i: number): number => src[base + Math.min(n - 1, Math.max(0, i)) * step + c]!;
-      let acc = 0;
-      for (let i = -r; i <= r; i++) acc += at(i);
-      for (let i = 0; i < n; i++) {
-        dst[base + i * step + c] = acc * inv;
-        acc += at(i + r + 1) - at(i - r);
-      }
+    const last = base + (n - 1) * step;
+    // Fenêtre initiale : bords répétés (indices clampés) ; accumulateurs des 4 canaux.
+    let a0 = 0;
+    let a1 = 0;
+    let a2 = 0;
+    let a3 = 0;
+    for (let i = -r; i <= r; i++) {
+      const o = base + Math.min(n - 1, Math.max(0, i)) * step;
+      a0 += src[o]!;
+      a1 += src[o + 1]!;
+      a2 += src[o + 2]!;
+      a3 += src[o + 3]!;
+    }
+    for (let i = 0; i < n; i++) {
+      const d = base + i * step;
+      dst[d] = a0 * inv;
+      dst[d + 1] = a1 * inv;
+      dst[d + 2] = a2 * inv;
+      dst[d + 3] = a3 * inv;
+      const hi = i + r + 1 < n ? base + (i + r + 1) * step : last;
+      const lo = i - r >= 0 ? base + (i - r) * step : base;
+      a0 += src[hi]! - src[lo]!;
+      a1 += src[hi + 1]! - src[lo + 1]!;
+      a2 += src[hi + 2]! - src[lo + 2]!;
+      a3 += src[hi + 3]! - src[lo + 3]!;
     }
   }
 }
