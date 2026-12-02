@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Change, Command, CoreDocument, StrokeStyle } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { IDENTITY, type Camera } from "../camera";
 import type { InputSample } from "../input/sampler";
 import { createEraserTool, ERASER_BOUNDS_PER_FRAME, ERASER_PROBES_PER_FRAME, ERASER_RADIUS_PX } from "./eraser";
@@ -23,7 +23,7 @@ const vline = (x: number, y0: number, y1: number): Float32Array => {
 };
 
 function setup(cam: Camera = IDENTITY, withRunAll = true) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const alls: Command[][] = [];
   const hits = { n: 0 };

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { writeClosedRing } from "./closed-ring";
 import { addClosedRing, composeInsert } from "./compose";
 
 const STYLE = { color: "#1e1e1e", width: 3 };
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const ctx = { doc, insert: (src: CoreDocument) => doc.insertFragment(src, page, 0, 0) };
   return { doc, page, ctx };

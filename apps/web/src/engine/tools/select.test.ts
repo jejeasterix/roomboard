@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { CloseReason } from "../input/gesture";
 import type { InputSample } from "../input/sampler";
 import { BUBBLE_KEY_MS, createSelectTool } from "./select";
@@ -24,7 +24,7 @@ const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX:
 const SOLID = { kind: "cube" } as unknown as SolidSpec;
 
 function setup(zoom = 1, flagged: ReadonlySet<string> = new Set<string>(), pointer?: string, solids: ReadonlySet<string> = new Set<string>()) {
-  const base = fakeCore.blank();
+  const base = realCore.blank();
   // `flagged` : ids dont la vue porte `dragCopy` (injecté ici sans passer par SetStyle).
   const doc = new Proxy(base, {
     get(t, k) {
@@ -579,10 +579,10 @@ describe("outil Sélection : Glisser une copie (OG23, T11)", () => {
 });
 
 describe("outil Sélection : Glisser une copie pour tout genre d'objet (OG23, T18)", () => {
-  const A1 = { id: "a".repeat(64), mime: "image/png", size: 1 };
+  const A1 = { id: "a".repeat(64), name: "a.png", mime: "image/png", size: 1 };
   const kinds: [string, (d: ReturnType<typeof setup>["doc"]) => string][] = [
     ["tableau", (d) => d.apply({ type: "AddTable", page: d.pageIds()[0] ?? "", x: 100, y: 100, cols: 2, rows: 2, colWidth: 100, rowHeight: 50, color: "#000000", size: 16 }).ids[0] ?? ""],
-    ["média", (d) => d.apply({ type: "AddMedia", page: d.pageIds()[0] ?? "", asset: A1 as never, linked: null, mediaType: "video", w: 200, h: 100, duration: 1, poster: null, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? ""],
+    ["média", (d) => d.apply({ type: "AddMedia", page: d.pageIds()[0] ?? "", asset: A1, linked: null, mediaType: "video", w: 200, h: 100, duration: 1, poster: null, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? ""],
     ["objet 3D", (d) => d.apply({ type: "AddModel3d", page: d.pageIds()[0] ?? "", asset: A1 as never, format: "glb", files: [], w: 200, h: 100, yaw: 0, pitch: 0, snapshot: null, matrix: [1, 0, 0, 1, 100, 100] } as never).ids[0] ?? ""],
   ];
   for (const [name, add] of kinds) {
@@ -607,7 +607,7 @@ const HIT_B = { id: "B", fixed: [0, 0.5] as const, onOutline: true, anchors: [[4
 const atT = (x: number, y: number, t: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t });
 
 function setupLines(pointer: "touch" | "mouse" = "touch") {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const runs: Command[] = [];
   const edits: string[] = [];
@@ -1102,7 +1102,7 @@ describe("OG73 axe (D23, D24, D25)", () => {
   /** Grille de carreaux 40 (visible ou non), un rectangle (100, 100)-(150, 150), `reflect` simulé qui note ses appels. */
   function axisSetup(opts: { zoom?: number; pointer?: string; visible?: boolean } = {}) {
     const zoom = opts.zoom ?? 1;
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     doc.apply({
       type: "SetGrid", page,
@@ -1246,7 +1246,7 @@ describe("OG73 axe (D23, D24, D25)", () => {
 
 /** OH47 : Sélection avec centre, menu, HUD et rotation autour du centre espionnés. */
 function setupCenter(pointer: "touch" | "mouse" | "pen" = "touch", grid = false) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   if (grid) doc.apply({ type: "SetGrid", page, grid: { visible: true, snap: true, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: true, visible: true }] } as never });
   let shift = false;
@@ -1585,9 +1585,9 @@ describe("OH47 rotation autour du centre (#14 à #16, #24 à #27)", () => {
 
 /** OI68 (T5) : document vu par la sélection (`frameAwareDoc`), cadres posés par `addFrame`, `createFrameDrop` en 5e paramètre. */
 function frameSetup(pointer?: string, cellDrop?: CellDrop) {
-  const base = fakeCore.blank();
+  const base = realCore.blank();
   const page = base.pageIds()[0] ?? "";
-  const template = frameTemplateFor(fakeCore);
+  const template = frameTemplateFor(realCore);
   const doc = frameAwareDoc(base, () => ({ zoom: 1, touch: pointer === "touch" }));
   const runs: Command[] = [];
   const dups: unknown[][] = [];

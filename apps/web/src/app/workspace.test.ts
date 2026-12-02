@@ -9,11 +9,10 @@ vi.mock("../platform/html-table", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../platform/html-table")>();
   return { ...mod, tsvGrid: vi.fn(mod.tsvGrid) };
 });
-import type { Command, CoreDocument, CoreFactory } from "../core/api";
+import type { Command, ContainerKind, CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { createClipboard } from "../platform/clipboard";
-import { fakeCore } from "../core/fake-core";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
 import { APP_VERSION, DISCARD_MESSAGE, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
 import type { DropHandler, DroppedFile, FileHost, HostKind, NoticeKind, OpenedFile, SaveTarget } from "../platform/files";
@@ -113,8 +112,13 @@ beforeEach(() => {
   saved = [];
   codec = {
     read: vi.fn<ContainerCodec["read"]>(async (b) => {
-      const ybin = new Uint8Array(await b.arrayBuffer());
-      return { manifest: ybin, ybin, assets: [], warnings: [] }; // le faux cœur lit le type dans le manifeste (C4)
+      // Le vrai cœur exige un vrai manifeste et un vrai `document.ybin` : on les tire du fichier entier, selon son type (C4).
+      const bytes = new Uint8Array(await b.arrayBuffer());
+      const kind = realCore.containerKind(bytes);
+      const d = kind === "fragment" ? realCore.loadFragment(bytes) : kind === "grid" ? realCore.loadGrid(bytes) : realCore.load(bytes);
+      const parts = partsOf(d, kind);
+      d.free();
+      return { ...parts, assets: [], warnings: [] };
     }),
     write: vi.fn<ContainerCodec["write"]>(async () => new Uint8Array([0x50, 0x4b, 1])),
   };
@@ -215,7 +219,7 @@ function undoOn(tab: TabSession): void {
 const strokes = (tab: TabSession): number => tab.board.doc.elementIds(tab.board.doc.pageIds()[0] ?? "").length;
 
 function validBytes(): Uint8Array {
-  return fakeCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+  return realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
 }
 
 function roomboardFile(path: string, bytes: Uint8Array = validBytes()): DroppedFile {
@@ -243,9 +247,14 @@ function pngHead(w: number, h: number): Uint8Array<ArrayBuffer> {
   return b;
 }
 const NOW = "2026-11-20T00:00:00Z";
+/** Manifeste et `document.ybin` du vrai cœur selon le type du conteneur, comme les rend le codec d'un vrai conteneur. */
+function partsOf(d: CoreDocument, kind: ContainerKind = "document"): { manifest: Uint8Array; ybin: Uint8Array } {
+  const [manifest, ybin] = kind === "fragment" ? d.saveFragmentParts(NOW, "0.1.0", "x") : kind === "grid" ? d.saveGridParts(NOW, "0.1.0", "x") : d.saveParts(NOW, "0.1.0");
+  return { manifest, ybin };
+}
 const ID = "ab".repeat(32);
 function docWithImage(): CoreDocument {
-  const d = fakeCore.blank();
+  const d = realCore.blank();
   d.apply({ type: "AddImage", page: d.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
   return d;
 }
@@ -331,12 +340,12 @@ async function setupWorkspace(o: SetupOptions = {}): Promise<Workspace> {
   };
   let n = 0;
   return createWorkspace({
-    core: o.core ?? fakeCore,
+    core: o.core ?? realCore,
     host,
     kind: host.kind,
     shell,
     codec: o.codec ?? codec,
-    first: o.first ?? { doc: (o.core ?? fakeCore).blank(), opened: null, error: null },
+    first: o.first ?? { doc: (o.core ?? realCore).blank(), opened: null, error: null },
     makeSession: async (doc, _assets) => fakeSession(doc).board,
     makeAssets: () => (o.realHash === true ? createAssetStore() : createAssetStore(fakeHasher)),
     ...(o.pageMode ? { pageMode: o.pageMode } : {}),
@@ -382,7 +391,7 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
     const ws = await setupWorkspace(); // un onglet vierge
     const first = ws.active();
     drawOn(first); // version + 1 : modifié
-    const bytes = fakeCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+    const bytes = realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
     expect(await ws.openDocument({ name: "Cours.roomboard", bytes, target: null })).toBe(true);
     expect(ws.tabs.list()).toHaveLength(2);
     expect(ws.active()).not.toBe(first);
@@ -422,8 +431,8 @@ describe("espace de travail : ouvrir et nouveau (CL5b-3, Q1)", () => {
   });
 
   it("onglet neuf au mode du profil ; onglet d'annotation sans mode", async () => {
-    const blank = vi.fn((mode?: string) => fakeCore.blank(mode as never));
-    const core = { ...fakeCore, blank } as unknown as typeof fakeCore;
+    const blank = vi.fn((mode?: string) => realCore.blank(mode as never));
+    const core = { ...realCore, blank } as unknown as typeof realCore;
     const ws = await setupWorkspace({ core, pageMode: () => "portrait" });
     blank.mockClear();
     await ws.newBlank();
@@ -487,7 +496,7 @@ describe("espace de travail : marquage #stage par onglet (CL5b-2)", () => {
 
   it("erreur du premier document : data-fichier-erreur sur le premier onglet et message", async () => {
     const error = "Ouverture impossible (faux.roomboard) : ce fichier n'est pas un document RoomBoard";
-    const ws = await setupWorkspace({ first: { doc: fakeCore.blank(), opened: null, error } });
+    const ws = await setupWorkspace({ first: { doc: realCore.blank(), opened: null, error } });
     const first = ws.active();
     expect(first.board.stage.dataset["fichierErreur"]).toBe(error);
     expect(shell.notify).toHaveBeenCalledWith(error);
@@ -496,7 +505,7 @@ describe("espace de travail : marquage #stage par onglet (CL5b-2)", () => {
   });
 
   it("premier document ouvert depuis l'attente : nom repris sur le stage et le titre", async () => {
-    const doc = fakeCore.load(validBytes());
+    const doc = realCore.load(validBytes());
     const ws = await setupWorkspace({
       first: { doc, opened: { name: "cours.roomboard", bytes: validBytes(), target: { kind: "download", name: "cours.roomboard" } }, error: null },
     });
@@ -675,7 +684,7 @@ describe("espace de travail : onglet actif, titre, raccourcis, dispose", () => {
   });
 
   it("titre de la fenêtre : celui de l'onglet actif seulement", async () => {
-    const doc = fakeCore.load(validBytes());
+    const doc = realCore.load(validBytes());
     const ws = await setupWorkspace({
       first: { doc, opened: { name: "cours.roomboard", bytes: validBytes(), target: null }, error: null },
     });
@@ -731,8 +740,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
     const ws = await setupWorkspace();
     const first = ws.active();
     codec.read.mockResolvedValueOnce({
-      manifest: new Uint8Array([1]),
-      ybin: docWithImage().save(NOW, "0.1.0"),
+      ...partsOf(docWithImage()),
       assets: [[ID, new Blob([new Uint8Array([1, 2, 3])])]],
       warnings: ["fichier ignoré : assets/x.png (nom de fichier invalide)", "fichier ignoré : assets/y.png (contenu différent de son empreinte)"],
     } satisfies ContainerContents);
@@ -751,8 +759,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   it("asset cité à empreinte fausse (ignoré par le conteneur) : enregistrement refusé (HR13 amendée)", async () => {
     const ws = await setupWorkspace();
     codec.read.mockResolvedValueOnce({
-      manifest: new Uint8Array([1]),
-      ybin: docWithImage().save(NOW, "0.1.0"),
+      ...partsOf(docWithImage()),
       assets: [],
       warnings: ["fichier ignoré : assets/x.png (contenu différent de son empreinte)"],
     } satisfies ContainerContents);
@@ -786,7 +793,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   it("enregistrer avec image : saveParts puis codec.write avec l'empreinte, le type et les octets du magasin", async () => {
     const ws = await setupWorkspace();
     const blob = new Blob([new Uint8Array([1, 2, 3])]);
-    codec.read.mockResolvedValueOnce({ manifest: new Uint8Array([1]), ybin: docWithImage().save(NOW, "0.1.0"), assets: [[ID, blob]], warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(docWithImage()), assets: [[ID, blob]], warnings: [] });
     await ws.openDocument({ name: "img.roomboard", bytes: new Uint8Array([9]), target: null });
     expect(await ws.active().files.run("save")).toBe(true);
     const [manifest, ybin, assets] = codec.write.mock.calls[0]!;
@@ -831,8 +838,7 @@ describe("espace de travail : conteneur, repli et images (R7, R12, R30, S3, S4)"
   it("asset ignoré à l'ouverture (trop gros) : avertissement dit, onglet marqué, Enregistrer refusé sans écrire (R30)", async () => {
     const ws = await setupWorkspace();
     codec.read.mockResolvedValueOnce({
-      manifest: new Uint8Array([1]),
-      ybin: docWithImage().save(NOW, "0.1.0"),
+      ...partsOf(docWithImage()),
       assets: [],
       warnings: ["fichier ignoré : assets/x.png (trop gros)"],
     } satisfies ContainerContents);
@@ -1006,7 +1012,7 @@ describe("espace de travail — C3", () => {
     const tab = ws.active();
     const doc = tab.board.doc;
     const page = doc.pageIds()[0]!;
-    const f = addFrame(doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    const f = addFrame(doc, frameTemplateFor(realCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
     rect(tab, 100);
     (tab.board.engine as unknown as { select(ids: string[]): void }).select([f]);
     const v = doc.version();
@@ -1052,7 +1058,7 @@ describe("espace de travail — C3", () => {
 
   it("insérer des pages : boîte FileHost.open, pages après la page montrée", async () => {
     const ws = await setupWorkspace();
-    const src = fakeCore.blank();
+    const src = realCore.blank();
     src.apply({ type: "AddPage", after: src.pageIds()[0]! });
     opening = { name: "/cours/b.roomboard", bytes: src.save(NOW, "0.1.0"), target: { kind: "download", name: "b.roomboard" } };
     expect(await ws.insertPages()).toBe(true);
@@ -1063,10 +1069,9 @@ describe("espace de travail — C3", () => {
 
   it("un .rbitem déposé s'insère dans l'onglet actif ; un .roomboard déposé ouvre un onglet (Q1)", async () => {
     const ws = await setupWorkspace();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const frag = s.extract(s.pageIds()[0]!, [s.apply({ type: "AddShape", page: s.pageIds()[0]!, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!]);
-    const fragBytes = frag.saveFragment(NOW, "0.1.0", "x");
-    codec.read.mockResolvedValueOnce({ manifest: fragBytes, ybin: fragBytes, assets: [], warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(frag, "fragment"), assets: [], warnings: [] });
     const r = await ws.importFiles([plainFile("objet.rbitem", new Uint8Array([0x50, 0x4b, 3, 4, 0]))], { x: 10, y: 10 });
     expect(r.inserted).toEqual(["objet.rbitem"]);
     expect(strokes(ws.active())).toBe(1);
@@ -1077,7 +1082,7 @@ describe("espace de travail — C3", () => {
 
   it("un fragment ouvert comme document : message, aucun onglet", async () => {
     const ws = await setupWorkspace();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const bytes = s.extract(s.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x");
     expect(await ws.openDocument({ name: "x.roomboard", bytes, target: null })).toBe(false);
     expect(ws.tabs.list()).toHaveLength(1);
@@ -1097,7 +1102,7 @@ describe("espace de travail — C3", () => {
   it("insérer des pages : l'onglet cible est celui d'avant la boîte d'ouverture (R3)", async () => {
     const ws = await setupWorkspace();
     const origin = ws.active();
-    const src = fakeCore.blank();
+    const src = realCore.blank();
     src.apply({ type: "AddPage", after: src.pageIds()[0]! });
     host.open = async () => {
       await ws.newBlank(); // l'utilisateur change d'onglet pendant la boîte
@@ -1110,11 +1115,10 @@ describe("espace de travail — C3", () => {
 
   it("deux .rbitem importés sans point : décalés de 24 px (cascade), nom du fichier dans les avis", async () => {
     const ws = await setupWorkspace();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 4 }, fill: null }).ids[0]!;
-    const ybin = s.extract(sp, [x]).saveFragment(NOW, "0.1.0", "x");
-    codec.read.mockResolvedValue({ manifest: ybin, ybin, assets: [], warnings: [] });
+    codec.read.mockResolvedValue({ ...partsOf(s.extract(sp, [x]), "fragment"), assets: [], warnings: [] });
     const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0]);
     const r = await ws.importFiles([plainFile("a.rbitem", zip), plainFile("b.rbitem", zip)]);
     expect(r.inserted).toEqual(["a.rbitem", "b.rbitem"]);
@@ -1124,15 +1128,15 @@ describe("espace de travail — C3", () => {
     const b1 = tab.board.doc.bounds([ids[1]!])!;
     expect([b1.x0 - b0.x0, b1.y0 - b0.y0]).toEqual([24, 24]);
     // un import n'entame pas la cascade du presse-papiers : le premier collage du même contenu reste au centre
-    const emptyFrag = (() => { const e = fakeCore.blank(); return e.extract(e.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x"); })();
-    codec.read.mockResolvedValue({ manifest: emptyFrag, ybin: emptyFrag, assets: [], warnings: [] });
+    const e = realCore.blank();
+    codec.read.mockResolvedValue({ ...partsOf(e.extract(e.pageIds()[0]!, []), "fragment"), assets: [], warnings: [] });
     await ws.importFiles([plainFile("vide.rbitem", zip)]);
     expect(shell.notify.mock.calls.some((c) => String(c[0]).startsWith("vide.rbitem : "))).toBe(true);
   });
 
   it("pasteItems : fragment sans élément → avis et « non pris »", async () => {
     const ws = await setupWorkspace();
-    const e = fakeCore.blank();
+    const e = realCore.blank();
     const bytes = e.extract(e.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x");
     expect(await ws.pasteItems(bytes)).toBe(false);
     expect(shell.notify).toHaveBeenCalledTimes(1);
@@ -1523,8 +1527,8 @@ describe("espace de travail : PDF (C12)", () => {
     const ws = await setupWorkspace({ pdfFiles, loadPdfLib, overlay: () => producer() });
     const doc = ws.active().board.doc;
     const page = doc.pageIds()[0] ?? "";
-    addFrame(doc, frameTemplateFor(fakeCore), page, "landscape", { x0: 3000, y0: 0, x1: 4188, y1: 840 }, { steps: 0 });
-    addFrame(doc, frameTemplateFor(fakeCore), page, "portrait", { x0: 0, y0: 0, x1: 840, y1: 1188 }, { steps: 0 });
+    addFrame(doc, frameTemplateFor(realCore), page, "landscape", { x0: 3000, y0: 0, x1: 4188, y1: 840 }, { steps: 0 });
+    addFrame(doc, frameTemplateFor(realCore), page, "portrait", { x0: 0, y0: 0, x1: 840, y1: 1188 }, { steps: 0 });
     doc.apply({ type: "CommitStroke", page, points: new Float32Array([9000, 100, 0.5, 9100, 100, 0.5]), style: { color: "#000000", width: 4 } });
     expect(await ws.exportPdf()).toBe(true);
     expect(await ws.exportPdf({ wholePages: true })).toBe(true);
@@ -1799,7 +1803,7 @@ describe("espace de travail : médias (C14)", () => {
   const VIDEO_SIZE = 300_000_000;
   const DOC_TARGET: SaveTarget = { kind: "tauri", name: "a.roomboard", path: "/cours/a.roomboard" };
   function docWithLinkedVideo(linked: string): CoreDocument {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     d.apply({
       type: "AddMedia",
       page: d.pageIds()[0]!,
@@ -1815,7 +1819,7 @@ describe("espace de travail : médias (C14)", () => {
     return d;
   }
   const readsLinked = (linked: string, assets: ContainerContents["assets"] = []): void => {
-    codec.read.mockResolvedValueOnce({ manifest: new Uint8Array([1]), ybin: docWithLinkedVideo(linked).save(NOW, "0.1.0"), assets, warnings: [] });
+    codec.read.mockResolvedValueOnce({ ...partsOf(docWithLinkedVideo(linked)), assets, warnings: [] });
   };
 
   it("enregistrer un document à média lié le laisse non modifié", async () => {
@@ -1828,7 +1832,7 @@ describe("espace de travail : médias (C14)", () => {
     expect(await tab.files.run("save")).toBe(true); // Enregistrer permis : le lié n'est pas un asset absent (R30)
     expect(host.save.mock.calls.map((c) => c[1])).toEqual([DOC_TARGET]);
     const [manifest, ybin, assets] = codec.write.mock.calls[0]!;
-    expect(fakeCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "videos/clip.webm" }]);
+    expect(realCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "videos/clip.webm" }]);
     expect(assets.map((a) => a.id)).not.toContain(VID);
     expect(tab.files.isDirty()).toBe(false);
     expect(tab.board.doc.version()).toBe(version);
@@ -1857,7 +1861,7 @@ describe("espace de travail : médias (C14)", () => {
     });
     expect(await tab.files.run("save")).toBe(true);
     const [manifest, ybin] = codec.write.mock.calls[0]!;
-    expect(fakeCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/v.mp4" }]);
+    expect(realCore.loadParts(manifest, ybin).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/v.mp4" }]);
     expect(tab.board.doc.version()).toBe(version);
   });
 
@@ -2490,7 +2494,7 @@ describe("espace de travail : Office (C16)", () => {
 
   it("S5, O18 : un .roomboard d'avant C16 (PDF de C12, sans original) s'ouvre comme avant : original null partout", async () => {
     const ws = await setupWorkspace();
-    const c12 = fakeCore.fromPdfPages({ id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 9 }, [{ w: 612, h: 792 }, { w: 792, h: 612 }]);
+    const c12 = realCore.fromPdfPages({ id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 9 }, [{ w: 612, h: 792 }, { w: 792, h: 612 }]);
     const [manifest, ybin] = c12.saveParts(NOW, "0.1.0");
     codec.read.mockResolvedValueOnce({ manifest, ybin, assets: [], warnings: [] });
     expect(await ws.openDocument({ name: "cours.roomboard", bytes: new Uint8Array([1]), target: null })).toBe(true);
@@ -2667,7 +2671,7 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
     const target = a.files.target();
     expect(target).not.toBeNull();
     const entry = ws.tabs.list().find((t) => t.kind === "annotation")!;
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     doc.apply({ type: "CommitStroke", page: doc.pageIds()[0]!, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5]), style: { color: "#000000", width: 4 } });
     expect(await ws.replaceAnnotation(doc.save("2026-11-23T00:00:00Z", APP_VERSION))).toBe(true);
     const after = ws.tabs.list().find((t) => t.kind === "annotation")!;
@@ -2711,7 +2715,7 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
   });
   it("un .roomboard d'avant C11a s'ouvre toujours (GC6)", async () => {
     const ws = await setupWorkspace();
-    const old = fakeCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
+    const old = realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
     expect(await ws.openDocument({ name: "ancien.roomboard", bytes: old, target: null })).toBe(true);
   });
   it("fermeture de l'application en annotation : refusée (divert vrai), sortie, puis quitRequested(quit)", async () => {
@@ -2808,9 +2812,9 @@ it("C11a : le vrai module des formats est présent quand il est exigé", () => {
 });
 
 describe("C11a — aller-retour bout à bout (S4)", () => {
-  /** Ce que `annotate` trace : un trait sur la première page du document reçu, par le cœur donné. */
-  const drawWith = (core: CoreFactory) => async (bytes: Uint8Array): Promise<Uint8Array> => {
-    const d = core.load(bytes);
+  /** Ce que `annotate` trace : un trait sur la première page du document reçu. */
+  const draw = async (bytes: Uint8Array): Promise<Uint8Array> => {
+    const d = realCore.load(bytes);
     d.apply({ type: "CommitStroke", page: d.pageIds()[0]!, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5]), style: { color: "#000000", width: 4 } });
     const out = d.save("2026-11-23T00:00:00Z", APP_VERSION);
     d.free();
@@ -2820,14 +2824,13 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     o: { mute?: boolean; quit?: () => Promise<void>; real?: boolean; unchanged?: boolean; relinkMedia?: WorkspaceDeps["relinkMedia"] } = {},
   ) {
     let ctl: AnnotationControl | null = null;
-    const rc = o.real === true ? real : null;
     const ws = await setupWorkspace({
       annotation: () => ctl,
       ...(o.quit ? { quit: o.quit } : {}),
-      ...(rc ? { core: realCore, codec: rc.codec } : {}),
+      ...(o.real === true && real ? { codec: real.codec } : {}),
       ...(o.relinkMedia ? { kind: "tauri" as const, relinkMedia: o.relinkMedia } : {}),
     });
-    const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw: drawWith(rc ? realCore : fakeCore) }), ...(o.mute ? { mute: true } : {}) });
+    const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw }), ...(o.mute ? { mute: true } : {}) });
     const c = createAnnotationController<TabSession>({
       windows,
       annotationTab: () => ws.annotationTab(),
@@ -2859,7 +2862,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     expect(await ws.openDocument({ name: "x.roomboard", bytes, target: null })).toBe(true);
     expect(strokes(ws.tabs.list().at(-1)!.session)).toBe(1);
   });
-  it("S4 aller-retour avec le faux cœur : le trait est là après réouverture", async () => {
+  it("S4 aller-retour : le trait est là après réouverture", async () => {
     const { ws, ctl, annTab } = await wire();
     await ctl.enter();
     await ctl.exit();
@@ -2897,8 +2900,13 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     async function savedWithLinkedVideo(o: { unchanged?: boolean } = {}) {
       const relinkMedia = vi.fn(async (_p: string, _s: number) => true);
       const w = await wire({ relinkMedia, ...(o.unchanged ? { unchanged: true } : {}) });
-      // Conteneur fidèle : le faux cœur relit le ybin écrit (manifeste = ybin, comme le faux `read`).
-      codec.write.mockImplementation(async (_m, ybin) => ybin);
+      // Conteneur fidèle : le fichier écrit se relit en entier (le `read` simulé le charge par le vrai cœur).
+      codec.write.mockImplementation(async (m, ybin) => {
+        const d = realCore.loadParts(m, ybin);
+        const whole = d.save(NOW, "0.1.0");
+        d.free();
+        return whole;
+      });
       const a = (await w.ws.annotationTab())!;
       a.board.doc.apply({
         type: "AddMedia",
@@ -2928,7 +2936,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
       host.save.mockClear();
       expect(await w.annTab().files.run("save")).toBe(true);
       expect(host.save.mock.calls.map((c) => c[1])).toEqual([TARGET]);
-      expect(fakeCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path }]);
+      expect(realCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path }]);
       expect(await w.ws.openDocument({ name: "a.roomboard", bytes: saved.at(-1)!, target: TARGET })).toBe(true);
     }
 
@@ -2970,7 +2978,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
         return t;
       });
       expect(await w.annTab().files.run("saveAs")).toBe(true);
-      expect(fakeCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/clip.webm" }]);
+      expect(realCore.load(saved.at(-1)!).linkedAssets()).toEqual([{ id: VID, path: "../cours/videos/clip.webm" }]);
     });
     it("M31 : fichier disparu puis revenu : au second retour, le lien gardé se résout de nouveau, sans avis", async () => {
       const w = await savedWithLinkedVideo();

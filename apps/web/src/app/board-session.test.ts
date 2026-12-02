@@ -7,7 +7,7 @@ import { frameTemplateFor } from "../engine/frame-template";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Camera } from "../engine/camera";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { detectSupport } from "../engine/input/support";
 import { FakeGL } from "../engine/render/fake-gl";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
@@ -28,6 +28,14 @@ import { withPngText } from "../platform/png-text";
 import { ACTIVITY_KEY } from "../activities/activity-file";
 import { createUnfoldTarget } from "../ui/unfold-target";
 import { FILL_ABANDONED_MESSAGE, FILL_NO_RUNNER, fillFailure } from "./image-fill";
+
+// OI81-L2 : happy-dom n'a pas `Path2D`. Le vrai cœur rend un contour de trait que le rendu Canvas2D trace dans un
+// `Path2D` dès qu'une image passe (selon le minutage, sous charge) ; le faux n'en rendait pas. Chemin muet, par fichier.
+globalThis.Path2D ??= class {
+  moveTo(): void {}
+  lineTo(): void {}
+  closePath(): void {}
+} as unknown as typeof Path2D;
 
 /** Caméras reçues par `follow` de chaque zone de texte créée (le module réel, enveloppé). */
 const follows = vi.hoisted(() => [] as Camera[]);
@@ -120,7 +128,7 @@ afterEach(() => {
 
 describe("createBoardSession (T93)", () => {
   it("mousedown empêché aussi pour l'outil Tableau (C10a)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const down = (): boolean => {
       const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       s.stage.dispatchEvent(e);
@@ -133,7 +141,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("outil Tableau : grille, saisie, Tab (C10a) — clic dans le vide, 2 × 2 choisi, Tab va à l'outil Tableau", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     s.engine.setTool("table");
     const c = s.engine.camera();
@@ -157,7 +165,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("outil Pot (C6a) : un clic dans le vide colore le fond de la page (fabrique branchée, rouge par défaut)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const s = await createBoardSession(doc, shared);
     s.activate();
     s.engine.setTool("fill");
@@ -179,7 +187,7 @@ describe("createBoardSession (T93)", () => {
   };
 
   it("session — texte riche (C7b) : outil Texte, la zone est un contenteditable ; Ctrl+B publie textFormat ; Échap : null", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     s.engine.setTool("text");
     const c = s.engine.camera();
@@ -196,7 +204,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("session — texte riche (C7b) : cellule, Ctrl+B puis « Total », Tab : SetTableCell en gras (S1)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const s = await createBoardSession(doc, shared);
     s.activate();
     s.engine.setTool("table");
@@ -226,7 +234,7 @@ describe("createBoardSession (T93)", () => {
       },
     );
     try {
-      await expect(createBoardSession(fakeCore.blank(), shared)).rejects.toThrow("boum");
+      await expect(createBoardSession(realCore.blank(), shared)).rejects.toThrow("boum");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -235,7 +243,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("activate pose les ids #stage/#scene/#interaction/#texte-edition ; deactivate les retire et cache la scène", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     expect(document.getElementById("stage")).toBe(s.stage);
     expect(s.stage.hidden).toBe(false);
@@ -252,7 +260,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("revue T12 (n° 2) : changer d'onglet pendant un Tracé : HUD caché, tracé terminé ouvert dans son onglet (comme un changement de page) ; « Terminer » n'écrit plus rien", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const a = await createBoardSession(doc, shared);
     a.activate();
@@ -267,7 +275,7 @@ describe("createBoardSession (T93)", () => {
     const hud = container.querySelector<HTMLElement>(".rb-trace-hud")!;
     expect(hud.hidden).toBe(false);
     expect(doc.elementIds(page)).toHaveLength(0);
-    const b = await createBoardSession(fakeCore.blank(), shared);
+    const b = await createBoardSession(realCore.blank(), shared);
     a.deactivate();
     b.activate();
     expect(hud.hidden).toBe(true);
@@ -281,10 +289,10 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("deux sessions : un seul #stage, un seul #texte-edition", async () => {
-    const a = await createBoardSession(fakeCore.blank(), shared);
+    const a = await createBoardSession(realCore.blank(), shared);
     a.activate();
     // Une session créée pendant qu'une autre est active ne prend aucun id.
-    const b = await createBoardSession(fakeCore.blank(), shared);
+    const b = await createBoardSession(realCore.blank(), shared);
     b.deactivate();
     for (const id of IDS) expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
     expect(document.getElementById("stage")).toBe(a.stage);
@@ -303,7 +311,7 @@ describe("createBoardSession (T93)", () => {
     restore();
     const gl = new FakeGL();
     restore = stubGetContext({ "2d": fake2d, webgl2: () => gl });
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const free = vi.spyOn(doc, "free");
     const on = webglOn();
     const s = await createBoardSession(doc, on);
@@ -321,7 +329,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("dispose : le moteur ne publie plus rien, les réglages ne marquent plus la scène", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     // Prédiction basculée vers l'état opposé : la marque changerait si l'abonnement survivait.
     const flip = s.effective().prediction ? "off" : "on";
     s.dispose();
@@ -332,7 +340,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("la zone de texte suit la caméra (onCamera → follow)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     follows.length = 0;
     s.engine.view.zoomAt(10, 20, 2);
     expect(follows).toHaveLength(1);
@@ -340,7 +348,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("attributs data-* de #stage publiés comme avant (elements, version, page, selection, bounds, tool, echelons)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const s = await createBoardSession(doc, shared);
     const check = (): void => {
       const st = s.engine.state();
@@ -364,7 +372,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("OI68 data-frames et data-frame-rects : un cadre posé publie son nom et sa boîte au dixième", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, frameTemplate: () => frameTemplateFor(fakeCore) });
+    const s = await createBoardSession(realCore.blank(), { ...shared, frameTemplate: () => frameTemplateFor(realCore) });
     expect(s.stage.dataset["frames"]).toBe("");
     expect(s.stage.dataset["frameRects"]).toBe("");
     expect(s.engine.placeA4("portrait")).not.toBeNull();
@@ -376,7 +384,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("data-camera suit le zoom (zoomAt ×2 → zoom doublé à 3 décimales)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const z0 = s.engine.camera().zoom;
     s.engine.view.zoomAt(100, 50, 2);
     const c = s.engine.camera();
@@ -391,7 +399,7 @@ describe("createBoardSession (T93)", () => {
     restore();
     const gl = new FakeGL();
     restore = stubGetContext({ "2d": fake2d, webgl2: () => gl });
-    const s = await createBoardSession(fakeCore.blank(), webglOn());
+    const s = await createBoardSession(realCore.blank(), webglOn());
     expect(s.choice.webgl).toBe(true);
     expect(s.stage.dataset["webglPerdu"]).toBeUndefined();
     s.choice.interaction.dispatchEvent(new Event("webglcontextlost"));
@@ -399,7 +407,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("bench() : options.inkTrail suit trail.status, echelons = echelonsTag(effective()), coreVersion = shared.coreVersion", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const b = s.bench();
     expect(b.sampler).toBe(s.sampler);
     expect(b.options).toEqual({
@@ -422,7 +430,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("mousedown empêché seulement pour l'outil Texte (CL4-2)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     const down = (): boolean => {
       const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       s.stage.dispatchEvent(e);
@@ -444,7 +452,7 @@ describe("createBoardSession (T93)", () => {
         }) as unknown as MediaQueryList,
     );
     try {
-      const s = await createBoardSession(fakeCore.blank(), shared);
+      const s = await createBoardSession(realCore.blank(), shared);
       expect(live.size).toBeGreaterThan(0);
       s.dispose();
       expect(live.size).toBe(0);
@@ -455,7 +463,7 @@ describe("createBoardSession (T93)", () => {
 
   it("aucun écouteur posé sur window", async () => {
     const spy = vi.spyOn(window, "addEventListener");
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     s.deactivate();
     s.dispose();
@@ -464,7 +472,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("deactivate relâche les touches tenues (engine.releaseKeys)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     const space = { key: " ", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null };
     s.engine.key(space);
@@ -474,7 +482,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("T9 (M1, #21) : deactivate efface ce qui s'efface seul (laser, encre éphémère)", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     s.activate();
     const clear = vi.spyOn(s.engine, "clearFading");
     s.deactivate();
@@ -482,7 +490,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("activate ajuste la taille par la case CSS de la scène (clientWidth, clientHeight), pas la fenêtre", async () => {
-    const s = await createBoardSession(fakeCore.blank(), shared);
+    const s = await createBoardSession(realCore.blank(), shared);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     const resize = vi.spyOn(s.engine, "resize");
@@ -491,7 +499,7 @@ describe("createBoardSession (T93)", () => {
   });
 
   it("image du document : décodée depuis le magasin de l'onglet, bitmap fermé à dispose (R12, R16)", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const id = "cd".repeat(32);
     doc.apply({ type: "AddImage", page: doc.pageIds()[0]!, asset: { id, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
     const assets = createAssetStore();
@@ -510,7 +518,7 @@ describe("createBoardSession (T93)", () => {
   it("S5 (I24) : module des pixels en échec : image brute, data-pixels=echec, message dans l'état, un seul Worker", async () => {
     vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 10, height: 10, close: vi.fn() })));
     try {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       const page = doc.pageIds()[0]!;
       const asset = "cd".repeat(32);
       const el = doc.apply({ type: "AddImage", page, asset: { id: asset, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
@@ -549,7 +557,7 @@ describe("session — fond PDF (C12, PF15)", () => {
     return { engine: { open } satisfies PdfEngine, open, renderTile, close, destroy };
   }
   async function pdfSession(o: { pdf?: PdfEngine; withAsset?: boolean } = {}) {
-    const doc = fakeCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
+    const doc = realCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
     const assets = createAssetStore();
     if (o.withAsset !== false) assets.adopt(PDF.id, new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], { type: "application/pdf" }));
     const s = await createBoardSession(doc, { ...shared, ...(o.pdf ? { pdf: o.pdf } : {}) }, assets);
@@ -688,7 +696,7 @@ describe("session — médias (C14)", () => {
     const assets = createAssetStore();
     if (o.blob !== false) assets.adopt(ASSET, new Blob([new Uint8Array([1, 2, 3, 4])], { type: "video/webm" }));
     if (o.linked !== undefined) assets.link(ASSET, o.linked);
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, createVideo: f.createVideo, ...o.extra }, assets);
+    const s = await createBoardSession(realCore.blank(), { ...shared, createVideo: f.createVideo, ...o.extra }, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -725,7 +733,7 @@ describe("session — médias (C14)", () => {
     });
     const assets = createAssetStore();
     assets.adopt(ASSET, new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/ogg" }));
-    const s = await createBoardSession(fakeCore.blank(), { ...shared }, assets);
+    const s = await createBoardSession(realCore.blank(), { ...shared }, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -936,7 +944,7 @@ describe("session — objets 3D (C15)", () => {
     assets.adopt(MAIN, new Blob([new Uint8Array([103, 108, 84, 70])], { type: "model/gltf-binary" }));
     const snap = o.snapshot === false ? null : { id: SNAP, name: "chaise.glb.png", mime: "image/png", size: 4 };
     if (snap !== null) assets.adopt(SNAP, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView }, assets);
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView }, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -1246,7 +1254,7 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
   /** Image 10 × 10 en (0, 0) ; magasin à empreinte fixe ; Worker factice qui garde les messages. */
   async function setup(withPixels = true, hash: () => Promise<string> = async () => NEW) {
     vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 10, height: 10, close: vi.fn() })));
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const el = doc.apply({ type: "AddImage", page, asset: { id: ORIGINAL, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
     const assets = createAssetStore(hash);
@@ -1323,8 +1331,8 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
 
   const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
   /** Accès au document à partir de maintenant (le vrai cœur lève sur un document libéré) ; OE23 : listes d'ids comprises. */
-  const watchDoc = (doc: ReturnType<typeof fakeCore.blank>) => {
-    const spies = [vi.spyOn(doc, "version"), vi.spyOn(doc, "element"), vi.spyOn(doc, "apply"), vi.spyOn(doc, "elementIds"), vi.spyOn(doc, "elementIdsOfKind")];
+  const watchDoc = (doc: ReturnType<typeof realCore.blank>) => {
+    const spies = [vi.spyOn(doc, "version"), vi.spyOn(doc, "element"), vi.spyOn(doc, "apply"), vi.spyOn(doc, "elementIds"), vi.spyOn(doc, "elementIdsOfKind"), vi.spyOn(doc, "pageIds")];
     return {
       reset: (): void => spies.forEach((x) => x.mockClear()),
       counts: (): number[] => spies.map((x) => x.mock.calls.length),
@@ -1337,15 +1345,16 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
       click(5, 5);
       await vi.waitFor(() => expect(posted.some((m) => m.type === "fill")).toBe(true), { timeout: 5000 });
       click(6, 6); // en file derrière le calcul : il lirait le document au départ de son calcul
-      const error = s.engine.state().error;
       const access = watchDoc(doc);
+      // Ni message : `engine.state()` relirait le document libéré ; on observe donc l'envoi du message, pas l'état.
+      const report = vi.spyOn(s.engine, "report");
       s.dispose();
       access.reset();
       await tick();
       await tick();
-      expect(access.counts()).toEqual([0, 0, 0, 0, 0]);
+      expect(access.counts()).toEqual([0, 0, 0, 0, 0, 0]);
       expect(s.stage.dataset["pot"]).toBe("attente");
-      expect(s.engine.state().error).toBe(error);
+      expect(report).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1368,7 +1377,7 @@ describe("session — pot sur image (C6b, B13, B21)", () => {
       await tick();
       await tick();
       expect(out.close).toHaveBeenCalledTimes(1);
-      expect(access.counts()).toEqual([0, 0, 0, 0, 0]);
+      expect(access.counts()).toEqual([0, 0, 0, 0, 0, 0]);
       expect(s.stage.dataset["pot"]).toBe("attente");
     } finally {
       vi.unstubAllGlobals();
@@ -1394,20 +1403,20 @@ describe("session : style courant (OG11 T9)", () => {
   it("session : style courant passé au moteur, et chaque changement rendu à shared.onItemStyle", async () => {
     const dashed = { ...DEFAULT_ITEM_STYLE, strokeStyle: "dashed" as const };
     const seen: ItemStyle[] = [];
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, itemStyle: () => dashed, onItemStyle: (st) => seen.push(st) });
+    const s = await createBoardSession(realCore.blank(), { ...shared, itemStyle: () => dashed, onItemStyle: (st) => seen.push(st) });
     expect(s.engine.itemStyle().strokeStyle).toBe("dashed");
     s.engine.setItemStyle({ opacity: 40 });
     expect(seen[seen.length - 1]).toMatchObject({ strokeStyle: "dashed", opacity: 40 });
   });
   it("session : style courant absent ou illisible (null) : style par défaut", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, itemStyle: () => null });
+    const s = await createBoardSession(realCore.blank(), { ...shared, itemStyle: () => null });
     expect(s.engine.itemStyle()).toEqual(DEFAULT_ITEM_STYLE);
   });
   it("deux onglets : un seul style courant", async () => {
     const written: ItemStyle[] = [];
     const hub = createSharedItemStyle(() => null, (st) => written.push(st));
-    const a = await createBoardSession(fakeCore.blank(), { ...shared, ...hub });
-    const docB = fakeCore.blank();
+    const a = await createBoardSession(realCore.blank(), { ...shared, ...hub });
+    const docB = realCore.blank();
     const b = await createBoardSession(docB, { ...shared, ...hub });
     // A change le style : B le suit sans rien écrire dans son document (la sélection intacte est testée au niveau moteur).
     const version = docB.version();
@@ -1424,14 +1433,18 @@ describe("session : style courant (OG11 T9)", () => {
     expect(a.engine.itemStyle()).toMatchObject({ color: "#1d4ed8", opacity: 40, width: 9 });
     expect(written[written.length - 1]).toMatchObject({ color: "#1d4ed8", opacity: 40, width: 9 });
     a.dispose();
-    b.engine.setItemStyle({ width: 3 });
+    // OI81-L2 : l'onglet fermé ne suit plus le style courant. Avant, A restait abonné et relisait son document libéré
+    // (vrai cœur : « null pointer passed to rust » levé dans le changement de style de B).
+    expect(() => b.engine.setItemStyle({ width: 3 })).not.toThrow();
+    expect(a.engine.itemStyle().width).toBe(9);
+    expect(written[written.length - 1]).toMatchObject({ width: 3 });
     b.dispose();
   });
   it("traînée : style courant", async () => {
     // Le style passé à la traînée suit le moteur (accesseurs), pas le stylo par défaut.
     const trail = await import("../engine/render/trail-style");
     const spy = vi.spyOn(trail, "trailStyleFor");
-    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const s = await createBoardSession(realCore.blank(), { ...shared });
     s.engine.setItemStyle({ color: "#1d4ed8", width: 7 });
     const pen = spy.mock.calls[0]?.[1];
     expect(pen).toMatchObject({ color: "#1d4ed8", width: 7 });
@@ -1441,7 +1454,7 @@ describe("session : style courant (OG11 T9)", () => {
   it("OH45 (#11) : traînée : un trait guidé n'a pas le rôle « ink » ; un trait libre le garde", async () => {
     const trail = await import("../engine/render/trail-style");
     const spy = vi.spyOn(trail, "trailStyleFor");
-    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const s = await createBoardSession(realCore.blank(), { ...shared });
     const roleOf = spy.mock.calls[0]![0];
     s.activate();
     s.engine.setTool("pen");
@@ -1468,7 +1481,7 @@ describe("session : style courant (OG11 T9)", () => {
 
 describe("session : instruments (OH45)", () => {
   it("OH45 (#6) : un enregistrement ne contient aucun instrument posé", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared });
+    const s = await createBoardSession(realCore.blank(), { ...shared });
     s.activate();
     const before = s.doc.save("2026-11-29T00:00:00Z", "t");
     const host = createInstrumentHost({ prefs: () => DEFAULT_PREFS, savePrefs: () => undefined });
@@ -1493,7 +1506,7 @@ describe("session : gomme automatique à la paume (OG25)", () => {
   const ringOf = (stage: HTMLElement): HTMLElement | null => stage.querySelector<HTMLElement>(".rb-eraser-ring");
 
   it("OG25 : paume posée puis élargie : anneau au rayon 70, outil courant inchangé ; levée : anneau caché ; dispose : retiré", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, palmEraser: () => true });
+    const s = await createBoardSession(realCore.blank(), { ...shared, palmEraser: () => true });
     s.activate();
     expect(ringOf(s.stage)?.hidden).toBe(true);
     pointer(s.stage, "pointerdown", { pointerId: 11, clientX: 300, clientY: 300, width: 30, height: 30, timeStamp: 1000 });
@@ -1508,7 +1521,7 @@ describe("session : gomme automatique à la paume (OG25)", () => {
   });
 
   it("OG25 : réglage coupé (SessionShared.palmEraser faux) : aucune bascule, l'anneau reste caché", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, palmEraser: () => false });
+    const s = await createBoardSession(realCore.blank(), { ...shared, palmEraser: () => false });
     s.activate();
     pointer(s.stage, "pointerdown", { pointerId: 12, clientX: 300, clientY: 300, width: 140, height: 120, timeStamp: 2000 });
     pointer(s.stage, "pointermove", { pointerId: 12, clientX: 300, clientY: 340, width: 140, height: 120, timeStamp: 2040 });
@@ -1540,7 +1553,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
 
   it("OH49 poseSolid : un model3d posé, choisi, outil Sélection, solidOf aussitôt ; instantané à 2 048", async () => {
     const views = loader();
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: views });
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: views });
     const page = s.engine.state().page;
     const id = await s.poseSolid("pyramid", [300, 200]);
     expect(id).not.toBeNull();
@@ -1558,7 +1571,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
 
   it("OH49 document rouvert : solidOf null avant la lecture du fichier, puis la sorte (jamais une valeur périmée)", async () => {
     const assets = createAssetStore();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const blob = new Blob([solidGlb(defaultSolid("cone")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
     const asset = { id: await assets.put(blob), name: "Cône.glb", mime: blob.type, size: blob.size };
@@ -1580,7 +1593,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
   });
 
   it("OH49 setSolidOption(hidden, false) : une étape, même rang, même matrice et vue, nouvel id choisi", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader() });
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
     const page = s.engine.state().page;
     const a = s.engine.run(rect(page, 0))!.ids[0]!;
     const old = (await s.poseSolid("cube", [300, 200]))!;
@@ -1604,7 +1617,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
   });
 
   it("OH49 → → → rapides : la session écrit la dernière vue demandée (+45°), rendus fusionnés, aucune étape en double", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader() });
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader() });
     const id = (await s.poseSolid("cube", [300, 200]))!;
     const yaw = (): number => {
       const e = s.doc.element(id);
@@ -1631,7 +1644,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
 
   it("OH49 solidOf lit l'en-tête et le bloc JSON du fichier, jamais le fichier entier", async () => {
     const assets = createAssetStore();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const blob = new Blob([solidGlb(defaultSolid("cube")) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" });
     const asset = { id: await assets.put(blob), name: "Cube.glb", mime: blob.type, size: blob.size };
@@ -1650,7 +1663,7 @@ describe("OH49 session : solides (index solidOf, pose, interrupteurs)", () => {
   });
 
   it("OH49 sans WebGL : poseSolid ne pose rien et dit SOLID_NO_WEBGL", async () => {
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: loader(false) });
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: loader(false) });
     expect(await s.poseSolid("cube", [0, 0])).toBeNull();
     expect(s.doc.elementIds(s.engine.state().page)).toEqual([]);
     expect(s.engine.state().error).toBe(SOLID_NO_WEBGL);
@@ -1692,7 +1705,7 @@ describe("OH49 M14 session : dépliage et patron", () => {
       }),
     });
     const { l, unfolds, gate } = loader();
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: l });
     const id = (await s.poseSolid(kind, [300, 200]))!;
     return { s, id, unfolds, gate, page: s.engine.state().page };
   };
@@ -1975,7 +1988,7 @@ describe("OI82 activités dans la session", () => {
     const blob = new Blob([bytes as BlobPart], { type: "image/png" });
     const assets = createAssetStore();
     const ref = { id: await assets.put(blob), name: "activite.png", mime: "image/png", size: bytes.length };
-    const s = await createBoardSession(fakeCore.blank(), shared, assets);
+    const s = await createBoardSession(realCore.blank(), shared, assets);
     Object.defineProperty(s.stage, "clientWidth", { configurable: true, value: 640 });
     Object.defineProperty(s.stage, "clientHeight", { configurable: true, value: 480 });
     s.activate();
@@ -2007,7 +2020,7 @@ describe("Vue éclatée de la séance", () => {
   }
   const setup = async (kind: "cube" | "cylinder" = "cube") => {
     const { l, reshapes, marks } = loader();
-    const s = await createBoardSession(fakeCore.blank(), { ...shared, modelView: l });
+    const s = await createBoardSession(realCore.blank(), { ...shared, modelView: l });
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q })); // mouvement réduit : écriture directe
     const id = (await s.poseSolid(kind, [300, 200]))!;
     const page = s.engine.state().page;

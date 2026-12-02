@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { CoreDocument, ElementView, Matrix, TableData } from "../core/api";
 import { plainSpans } from "../core/rich-text";
 import { acceptsDrop, contentBounds, frenchNumber, parseLabels, sortedRows, destOf, keepsMerges, movedOrder, anchorOf, cellAt, cellContaining, cellContent, cellGrips, cellHeight, cellInnerBox, cellOf, cellRect, cellTextFrame, edgeAt, expandRange, linkedBoxes, isCovered, mergeAt, mergeRanges, rangeCells, rangeRect, requiredSizes, rowHeightsFor, naturalWidth, step, tableAt, TABLE_PADDING } from "./table-geom";
@@ -211,7 +211,7 @@ describe("table-geom — cellules par segments (C7b, R17)", () => {
   });
 
   it("tableAt garde le plus haut (D28, elementIdsOfKind)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const add = (x: number): string => doc.apply({ type: "AddTable", page, x, y: 0, cols: 2, rows: 2, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
     add(0);
@@ -231,7 +231,7 @@ describe("table-geom — cellules par segments (C7b, R17)", () => {
 
 describe("D10 : cellContaining (T8)", () => {
   it("D10 : cellContaining rend la case qui contient la boîte (tolérance demi-épaisseur), null si elle déborde", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const id = doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 3, rows: 3, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0] ?? "";
     const v = doc.element(id);
@@ -473,7 +473,7 @@ describe("acceptsDrop, parseLabels (D21, DS5)", () => {
 
 describe("OG91 texte logé justifié", () => {
   it("OG91 texte logé justifié : bord droit = bw ; à gauche, le bout de la plus longue ligne", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const measure: Measure = (s, size) => s.length * size * 0.5;
     const put = (look?: { textAlign: "justify" }): string =>

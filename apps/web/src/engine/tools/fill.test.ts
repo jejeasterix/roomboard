@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_CELLS, type Command, type GridView } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import type { FillRequest } from "../fill-target";
 import { cellAt, cellLatticeOf } from "./grid-cells";
@@ -12,7 +12,7 @@ const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX:
 
 /** Caméra zoom 2, décalée de (10, 20) : l'écran (410, 320) est le monde (200, 150). */
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const runs: Command[] = [];
   const ctx: ToolContext = {
@@ -124,7 +124,7 @@ const kk = (key: string, o: Partial<KeyLike> = {}): KeyLike => ({ key, ctrlKey: 
 
 /** Caméra zoom 1 sans décalage ; `runAll` applique en lot et compte les lots. */
 function cellSetup(o: { touch?: boolean; grid?: GridView | null } = {}) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   if (o.grid !== null) doc.apply({ type: "SetGrid", page, grid: o.grid ?? grid() });
   const lots: Command[][] = [];

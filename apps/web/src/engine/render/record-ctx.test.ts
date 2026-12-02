@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { Canvas2DRenderer, paintGradient } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
 import { OP, RecordingContext2D, RecordingPath } from "./record-ctx";
@@ -130,7 +130,7 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
   });
 
   it("paintContent d'un document (trait, forme remplie, rectangle) : enregistré sans méthode manquante (S5)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "CommitStroke", page: p, points: new Float32Array([0, 10, 0.5, 50, 10, 0.5, 90, 40, 0.5]), style: { color: "#000000", width: 4 } });
     doc.apply({ type: "AddShape", page: p, shape: "ellipse", x0: 100, y0: 100, x1: 200, y1: 160, style: { color: "#1d4ed8", width: 4 }, fill: "#fef08a" });
@@ -145,7 +145,7 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
   });
 
   it("OG73 T17 axes : paintContent d'une page avec axes et cases : enregistré sans méthode manquante", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" });
     const lv = { spacingX: 40, spacingY: 40, originX: 200, originY: 200, color: "#7b68ee", line: "solid", lineWidth: 1, snap: false, visible: true };
@@ -160,7 +160,7 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
   });
 
   it("image rognée (C5) : rognage par clip puis drawImage à 5 arguments, jamais 9 (export vectoriel, C12)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const asset = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
     const id = doc.apply({ type: "AddImage", page: p, asset, w: 200, h: 150, matrix: [1, 0, 0, 1, 0, 0] }).ids[0] ?? "";
@@ -208,7 +208,7 @@ describe("peinture transparente (OG23)", () => {
   });
 
   it("OG73 : paintContent d'une page avec grille et cases coloriées : enregistré sans méthode manquante", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetGrid", page: p, grid: { visible: true, snap: false, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#7b68ee", line: "solid", lineWidth: 1, snap: false, visible: true }] } });
     doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[0, 0, 40, 0, 40, 40, 0, 40], [80, 0, 120, 0, 120, 40, 80, 40]] }, color: "#dc2626" });
@@ -222,7 +222,7 @@ describe("peinture transparente (OG23)", () => {
 
 describe("OG91 (D14) export du texte justifié", () => {
   it("OG91 (D14) export d'un texte justifié à interligne 2 : mêmes positions qu'à l'écran", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetText", page: p, id: null, x: 0, y: 0, content: "aa bb cc dd ee", color: "#000000", size: 20, boxWidth: 85, boxHeight: 80, look: { textAlign: "justify", lineHeight: 2 } });
     const r = rec();

@@ -25,7 +25,7 @@ const rowsGrid = (s = 40): GridView => ({ visible: true, snap: true, above: fals
 interface Opts { readonly core?: CoreFactory; readonly grid?: GridView | null; readonly touch?: boolean; readonly style?: Partial<ItemStyle>; readonly hud?: TraceHud }
 
 function setup(o: Opts = {}) {
-  const doc: CoreDocument = (o.core ?? fakeCore).blank();
+  const doc: CoreDocument = (o.core ?? realCore).blank();
   const page = doc.pageIds()[0]!;
   if (o.grid !== null) doc.apply({ type: "SetGrid", page, grid: o.grid ?? squares() });
   let shown = page;

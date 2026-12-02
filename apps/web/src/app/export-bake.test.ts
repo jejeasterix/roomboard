@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { Canvas2DRenderer, exportPainterOptions } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
 import { createPngOverlay, type BakeImage } from "./pdf-overlay";
@@ -16,9 +16,9 @@ class Real {
   measureText(t: string): TextMetrics { return { width: t.length * 10 } as TextMetrics; }
 }
 
-/** Document du faux cœur : une page, `n` images du même asset, luminosité 20 et filtre sépia. */
+/** Document du vrai cœur : une page, `n` images du même asset, luminosité 20 et filtre sépia. */
 function docWith(n = 1, params: object = { brightness: 20, effects: { filter: "sepia" } }) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const asset = { id: RAW, name: "a.png", mime: "image/png", size: 1 };
   for (let k = 0; k < n; k++) {

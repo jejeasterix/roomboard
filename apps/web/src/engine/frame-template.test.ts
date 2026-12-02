@@ -1,6 +1,6 @@
 // OI68 (T2, D29) : le gabarit du cadre embarqué est celui de la fixture du cœur, et se lit par chaque cœur.
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { FRAME_RBITEM_BASE64, FRAME_TEMPLATE_IDS, frameTemplateFor } from "./frame-template";
 
 // `apps/web` n'a pas `@types/node` : `node:fs` par import dynamique typé localement (patron de `wasm-core.contract.test.ts`).
@@ -15,8 +15,8 @@ describe("OI68 gabarit du cadre", () => {
     expect(bytes).toEqual(new Uint8Array(fs.readFileSync(fixture)));
   });
 
-  it("OI68 frameTemplateFor(fakeCore) : trois cadres aux ids fixes, boîtes 1×1, 210×297, 297×210, même objet au second appel", () => {
-    const tpl = frameTemplateFor(fakeCore);
+  it("OI68 frameTemplateFor(realCore) : trois cadres aux ids fixes, boîtes 1×1, 210×297, 297×210, même objet au second appel", () => {
+    const tpl = frameTemplateFor(realCore);
     const page = tpl.pageIds()[0] ?? "";
     expect([...tpl.elementIdsOfKind(page, "frame")].sort()).toEqual(Object.values(FRAME_TEMPLATE_IDS).sort());
     const boxes = [
@@ -28,6 +28,6 @@ describe("OI68 gabarit du cadre", () => {
       // Un cadre est un inconnu : la vue n'a ni forme propre ni nom (D27).
       expect(tpl.element(id)).toEqual({ id, kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "frame", w, h } });
     }
-    expect(frameTemplateFor(fakeCore)).toBe(tpl);
+    expect(frameTemplateFor(realCore)).toBe(tpl);
   });
 });

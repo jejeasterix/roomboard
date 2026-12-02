@@ -5,7 +5,7 @@ import { RoughGenerator } from "roughjs/bin/generator";
 import type { Bounds, CoreDocument, ElementView, MediaData, Model3dData, GridInput, GridLevel, GridView, ImageElement, TableData, TableElement, TextElement } from "../../core/api";
 import { NO_CHANGE } from "../../core/api";
 import type { FaceKey } from "../../core/fonts";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { orientMatrix } from "../../core/image-params";
 import { arrowWings } from "../../core/shapes";
 import { catmullRom } from "../../core/shapes";
@@ -488,7 +488,7 @@ const gridOf = (levels: GridLevel[], above = false): GridInput => ({ visible: tr
 /** Scène de la fausse liaison avec une grille, vue 800 × 600 CSS, caméra S5. */
 /** Page infinie (DA4) : « au loin sur la page » (y ≈ 1e6) n'existe plus qu'en Infini, la page Page s'arrête à son cadre. */
 function gridScene(dpr: number, zoom: number, levels: GridLevel[]) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const p = doc.pageIds()[0] ?? "";
   doc.apply({ type: "SetGrid", page: p, grid: gridOf(levels) });
   doc.apply({ type: "SetPageMode", page: p, mode: "infinite" });
@@ -557,7 +557,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
 
   it("ordre des couches (G11) : grille après le fond et avant les éléments ; above : après le fantôme, avant le cadre", () => {
     const strokes = (above: boolean): string[] => {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       const p = doc.pageIds()[0] ?? "";
       const id = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
       doc.apply({ type: "SetGrid", page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")], above) });
@@ -585,7 +585,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     r.resize(800, 600, 1);
     r.drawScene({ id: "p", elementIds: [] }, IDENTITY, new Set());
     expect(scene.log.filter((l) => l.startsWith("stroke"))).toEqual([]);
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetGrid", page: p, grid: gridOf([gridLevel("squares", 40, "#7b68ee")]) });
     const fresh = new FakeCtx();
@@ -594,7 +594,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
   });
 
   const og73Doc = () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const rect = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
     const cells = doc.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [[120, 120, 160, 120, 160, 160, 120, 160]] }, color: "#dc2626" }).ids[0] ?? "";
@@ -621,7 +621,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     expect(log).toEqual(["fill #dc2626", "stroke #7b68ee 1", "stroke #000000 4"]);
   });
   it("OG73 (D9, D14) : aperçu des cases visées et curseur de case peints dans le calque d'édition", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const scene = new FakeCtx();
     const r = new Canvas2DRenderer(asCtx(scene), null, doc);
@@ -633,7 +633,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     expect(scene.log.indexOf("stroke #6044EB 2")).toBeGreaterThan(i);
   });
   it("OG73 (D9) : « Aucune » : contour en tirets, sans remplissage", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const scene = new FakeCtx();
     const r = new Canvas2DRenderer(asCtx(scene), null, doc);
@@ -661,7 +661,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
 /** Scène dont la source compte les appels de gridLines (S4) : vue 800 × 600 CSS, dpr 1, caméra S5 descendue de `dy` px. */
 /** Page infinie (DA4), comme `gridScene` : la vue va au loin (y ≈ 1e6). */
 function cachedScene(levels: GridLevel[] = [gridLevel("squares", 40, "#7b68ee")]) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const p = doc.pageIds()[0] ?? "";
   doc.apply({ type: "SetGrid", page: p, grid: gridOf(levels) });
   doc.apply({ type: "SetPageMode", page: p, mode: "infinite" });
@@ -1086,7 +1086,7 @@ describe("Canvas2DRenderer — fond de page (C6a)", () => {
 describe("Canvas2DRenderer — fond de page (C12)", () => {
   const PDF = { id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 };
   const PNG = { id: "cd".repeat(32), name: "a.png", mime: "image/png", size: 3 };
-  const pdfDoc = (): CoreDocument => fakeCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
+  const pdfDoc = (): CoreDocument => realCore.fromPdfPages(PDF, [{ w: 612, h: 792 }]);
   const pageOf = (doc: CoreDocument, ids: string[] = []) => {
     const id = doc.pageIds()[0] ?? "";
     return { id, elementIds: ids, backdrop: doc.page(id)?.backdrop ?? null };
@@ -1169,7 +1169,7 @@ describe("Canvas2DRenderer — fond de page (C12)", () => {
   });
 
   it("fond image : bitmap étiré sur rect, avant la grille ; non décodé : placeholder seul, attente (effet de bord C12)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "SetBackdrop", page: p, backdrop: { asset: PNG, w: 1000, h: 500, fit: "width" } });
     const bmp = { width: 1000, height: 500 } as unknown as CanvasImageSource;
@@ -1191,7 +1191,7 @@ describe("Canvas2DRenderer — fond de page (C12)", () => {
   it("fond sans rect (w ou h illisibles) : rien dessiné, echec ; genre inconnu (version plus récente) : placeholder seul, état vide", () => {
     const states: BackdropState[] = [];
     const scene = new FakeCtx();
-    const r = new Canvas2DRenderer(asCtx(scene), null, fakeCore.blank(), { backdrop: painter("pret"), onBackdrop: (s) => void states.push(s) });
+    const r = new Canvas2DRenderer(asCtx(scene), null, realCore.blank(), { backdrop: painter("pret"), onBackdrop: (s) => void states.push(s) });
     r.resize(800, 600, 1);
     const base = { asset: PDF.id, page: 0, w: 612, h: 792, fit: "width", original: null };
     r.drawScene({ id: "p", elementIds: [], backdrop: { ...base, kind: "pdf-page", rect: null } }, IDENTITY, new Set());
@@ -1204,7 +1204,7 @@ describe("Canvas2DRenderer — fond de page (C12)", () => {
 
 describe("Canvas2DRenderer — paintContent (C12)", () => {
   const shapeDoc = () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     const id = doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null }).ids[0] ?? "";
     return { doc, p, id };
@@ -2249,7 +2249,7 @@ describe("OG33 lot 2b : poignée de rotation", () => {
 describe("Canvas2DRenderer — axes du repère (OG73 T17)", () => {
   const AXES = "#aa0000";
   const axesScene = (over: { visible?: boolean; above?: boolean; levelVisible?: boolean } = {}) => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const p = doc.pageIds()[0] ?? "";
     doc.apply({ type: "AddShape", page: p, shape: "rect", x0: 100, y0: 100, x1: 200, y1: 200, style: { color: "#000000", width: 4 }, fill: null });
     const ax: GridLevel = { ...gridLevel("axes", 40, AXES), lineWidth: 2, visible: over.levelVisible ?? true };

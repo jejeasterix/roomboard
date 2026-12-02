@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Command, StrokeBuilderApi, StrokeStyle } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { DEFAULT_ITEM_STYLE, type InkFade, type ItemStyle } from "../item-style";
 import { createFadingInk } from "../fading-ink";
 import type { Camera } from "../camera";
@@ -12,10 +12,10 @@ const s = (x: number, y: number, pressure = 0.5): InputSample => ({ x, y, pressu
 const PEN: StrokeStyle = { color: "#000000", width: 4 };
 
 function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }, refuse: boolean | "cell" = false) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const runs: Command[] = [];
-  const builders = { created: 0, pushes: 0, freed: 0, aheads: [] as number[][], constants: [] as Array<boolean | undefined> };
+  const builders = { created: 0, pushes: 0, freed: 0, aheads: [] as number[][], outlines: [] as number[][], constants: [] as Array<boolean | undefined> };
   const original = doc.newStrokeBuilder.bind(doc);
   doc.newStrokeBuilder = (st: StrokeStyle, constant?: boolean): StrokeBuilderApi => {
     builders.created++;
@@ -25,7 +25,9 @@ function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }, refuse: boolean | "cell"
       push: (p, ahead) => {
         builders.pushes++;
         builders.aheads.push(Array.from(ahead ?? []));
-        return b.push(p, ahead);
+        const outline = b.push(p, ahead);
+        builders.outlines.push(Array.from(outline));
+        return outline;
       },
       finish: () => b.finish(),
       free: () => {
@@ -47,6 +49,9 @@ function setup(cam: Camera = { zoom: 1, tx: 0, ty: 0 }, refuse: boolean | "cell"
   const tool = createPenTool(ctx, () => style);
   return { doc, page, runs, builders, tool, setStyle: (st: StrokeStyle & Partial<Pick<ItemStyle, "variability">>) => { style = st; } };
 }
+
+/** x le plus grand d'un contour (paires x, y). */
+const maxX = (outline: readonly number[]): number => Math.max(...outline.filter((_, i) => i % 2 === 0));
 
 function commitOf(runs: Command[]): Extract<Command, { type: "CommitStroke" }> {
   const c = runs[0];
@@ -118,8 +123,11 @@ describe("createPenTool (D20, D38)", () => {
     tool.extend(1, [s(10, 0, 0.3)], [s(14, 0, 0.9), s(18, 0, 0.9)]);
     tool.frame();
     expect(builders.aheads).toEqual([[14, 0, 0.3, 18, 0, 0.3].map((v) => Math.fround(v))]);
+    // Contour rendu = celui que rend le builder avec les points prédits ; il va jusqu'au dernier prédit (x = 18).
     const view = tool.live().strokes[0];
-    expect(Array.from(view?.outline ?? [])).toEqual([0, 0, 10, 0, 14, 0, 18, 0]);
+    const outline = Array.from(view?.outline ?? []);
+    expect(outline).toEqual(builders.outlines.at(-1));
+    expect(maxX(outline)).toBeGreaterThanOrEqual(18);
     expect(view && "predicted" in view).toBe(false);
   });
 
@@ -129,7 +137,11 @@ describe("createPenTool (D20, D38)", () => {
     tool.extend(1, [s(10, 0)], [s(14, 0), s(18, 0)]);
     tool.frame();
     tool.frame();
-    expect(Array.from(tool.live().strokes[0]?.outline ?? [])).toEqual([0, 0, 10, 0]);
+    // Contour recalculé sans les prédits : celui du dernier push, qui s'arrête avant le premier prédit (x = 14).
+    const outline = Array.from(tool.live().strokes[0]?.outline ?? []);
+    expect(outline).toEqual(builders.outlines.at(-1));
+    expect(maxX(outline)).toBeGreaterThanOrEqual(10);
+    expect(maxX(outline)).toBeLessThan(14);
     expect(builders.aheads).toEqual([[14, 0, 0.5, 18, 0, 0.5], []]);
     tool.frame();
     expect(builders.pushes).toBe(2);
@@ -272,7 +284,7 @@ describe("outil Stylo : trait lié à sa case (T8)", () => {
 describe("OH12 : stylo éphémère (module d'effacement, DA-3)", () => {
   /** Même contexte et même faux `newStrokeBuilder` que `setup`, avec le module d'effacement en option. */
   function fadingPen(withFading: boolean, inkFade: InkFade) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     let freed = 0;
@@ -309,7 +321,7 @@ describe("OH12 : stylo éphémère (module d'effacement, DA-3)", () => {
   }
 
   function styledPen(start: Partial<typeof DEFAULT_ITEM_STYLE>) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const fading = createFadingInk();

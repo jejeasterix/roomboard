@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NOT_A_FRAGMENT_MESSAGE, type Command, type CoreDocument, type GridInput } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
 import { createContainerIO, LINKED_COPY_MESSAGE, type ContainerIO } from "./container-io";
 import { CASCADE_STEP } from "../platform/image-import";
@@ -44,7 +44,7 @@ function memoryCodec(): ContainerCodec {
   };
 }
 
-function tabOf(doc: CoreDocument = fakeCore.blank()) {
+function tabOf(doc: CoreDocument = realCore.blank()) {
   const assets = createAssetStore(async () => ID);
   let selection: string[] = [];
   const engine = {
@@ -62,8 +62,8 @@ function tabOf(doc: CoreDocument = fakeCore.blank()) {
 function opsOf(codec: ContainerCodec = memoryCodec(), alive = (_t: TabSession) => true) {
   const said: string[] = [];
   const say = async (m: string) => void said.push(m);
-  const io = createContainerIO({ core: fakeCore, codec, say, makeAssets: () => createAssetStore(async () => ID) });
-  return { ops: createFragmentOps({ io, core: fakeCore, now: () => NOW, appVersion: "0.1.0", say, alive, view: tabSessionView }), said };
+  const io = createContainerIO({ core: realCore, codec, say, makeAssets: () => createAssetStore(async () => ID) });
+  return { ops: createFragmentOps({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say, alive, view: tabSessionView }), said };
 }
 
 const rectIn = (d: CoreDocument, x0: number, y0: number, x1: number, y1: number): string =>
@@ -141,14 +141,14 @@ describe("opérations sur la sélection (DAZ3)", () => {
   it("un document donné pour un objet : message du cœur, rien inséré", async () => {
     const { ops, said } = opsOf();
     const dst = tabOf();
-    expect(await ops.insert(dst.tab, fakeCore.blank().save(NOW, "0.1.0"), "x.rbitem", null)).toBe(false);
+    expect(await ops.insert(dst.tab, realCore.blank().save(NOW, "0.1.0"), "x.rbitem", null)).toBe(false);
     expect(said).toEqual(["Ouverture impossible (x.rbitem) : ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages"]);
     expect(dst.doc.elementIds(dst.doc.pageIds()[0]!)).toEqual([]);
   });
 
   it("asset cité non lu (module absent) : refus, rien inséré (PC8)", async () => {
     const { ops, said } = opsOf(memoryCodec());
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const i = s.apply({ type: "AddImage", page: s.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
     const json = s.extract(s.pageIds()[0]!, [i]).saveFragment(NOW, "0.1.0", "x"); // JSON : le conteneur de test le refuse
     const dst = tabOf();
@@ -169,7 +169,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
 
   it("insérer des pages : pages après la page montrée, une étape ; source illisible : rien", async () => {
     const { ops, said } = opsOf();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     s.apply({ type: "AddPage", after: s.pageIds()[0]! });
     const dst = tabOf();
     expect(await ops.insertPages(dst.tab, { name: "b.roomboard", bytes: s.save(NOW, "0.1.0"), target: { kind: "download", name: "b.roomboard" } })).toBe(true);
@@ -190,16 +190,20 @@ describe("opérations sur la sélection (DAZ3)", () => {
   });
 
   it("placement : bornes réelles du fragment chargé, pas le champ bounds du manifeste", async () => {
-    const { ops } = opsOf();
+    const codec = memoryCodec();
+    const { ops } = opsOf(codec);
     const src = tabOf();
     src.select([rectIn(src.doc, 0, 0, 100, 100)]);
     const bytes = (await ops.encodeSelection(src.tab))!;
-    const [manifest, ybin] = fakeCore.loadFragment(bytes).saveFragmentParts(NOW, "0.1.0", "x");
-    const m = JSON.parse(JSON.stringify(manifest)) as Record<string, unknown>;
-    delete m.bounds;
+    const [manifest, ybin] = realCore.loadFragment(bytes).saveFragmentParts(NOW, "0.1.0", "x");
+    // Le vrai cœur réécrit `bounds` à chaque enregistrement : le manifeste faussé passe donc par le conteneur de test,
+    // qui le rend tel quel à la lecture. Des bornes lues dans le manifeste placeraient le rectangle loin de (100, 50).
+    const m = JSON.parse(new TextDecoder().decode(manifest)) as Record<string, unknown>;
+    expect(m.bounds).toBeDefined();
+    m.bounds = { x0: 5000, y0: 5000, x1: 5100, y1: 5100 };
+    const lying = await codec.write(new TextEncoder().encode(JSON.stringify(m)), ybin, []);
     const dst = tabOf();
-    const stripped = fakeCore.loadFragmentParts(m as never, ybin).saveFragment(NOW, "0.1.0", "x");
-    expect(await ops.insert(dst.tab, stripped, "x.rbitem", { x: 100, y: 50 })).toBe(true);
+    expect(await ops.insert(dst.tab, lying, "x.rbitem", { x: 100, y: 50 })).toBe(true);
     expect(centre(dst.doc, dst.doc.elementIds(dst.doc.pageIds()[0]!))).toEqual([100, 50]);
   });
 
@@ -209,7 +213,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
       encode: async () => { throw new CodecUnavailableError(new Error("module absent")); },
       read: async () => null,
     };
-    const ops = createFragmentOps({ io, core: fakeCore, now: () => NOW, appVersion: "0.1.0", say: async (m) => void said.push(m), alive: () => true, view: tabSessionView });
+    const ops = createFragmentOps({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say: async (m) => void said.push(m), alive: () => true, view: tabSessionView });
     const src = tabOf();
     src.select([rectIn(src.doc, 0, 0, 10, 10)]);
     await expect(ops.encodeSelection(src.tab)).rejects.toBeInstanceOf(CodecUnavailableError);
@@ -243,7 +247,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
 
   it("fragment sans élément : avis, issue « empty », rien inséré", async () => {
     const { ops, said } = opsOf();
-    const empty = fakeCore.blank();
+    const empty = realCore.blank();
     const bytes = empty.extract(empty.pageIds()[0]!, []).saveFragment(NOW, "0.1.0", "x");
     const dst = tabOf();
     expect(await ops.insertOutcome(dst.tab, bytes, "x.rbitem", null)).toBe("empty");
@@ -254,8 +258,8 @@ describe("opérations sur la sélection (DAZ3)", () => {
   it("insérer des pages d'un .roomboard avec image : l'image entre dans le magasin de l'onglet", async () => {
     const codec = memoryCodec();
     const say = async () => undefined;
-    const io = createContainerIO({ core: fakeCore, codec, say, makeAssets: () => createAssetStore(async () => ID) });
-    const ops = createFragmentOps({ io, core: fakeCore, now: () => NOW, appVersion: "0.1.0", say, alive: () => true, view: tabSessionView });
+    const io = createContainerIO({ core: realCore, codec, say, makeAssets: () => createAssetStore(async () => ID) });
+    const ops = createFragmentOps({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say, alive: () => true, view: tabSessionView });
     const src = tabOf();
     src.doc.apply({ type: "AddImage", page: src.doc.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
     src.assets.adopt(ID, new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
@@ -269,10 +273,10 @@ describe("opérations sur la sélection (DAZ3)", () => {
   it("assets adoptés seulement après les contrôles : fragment vide, rien n'entre dans le magasin", async () => {
     const readAssets = createAssetStore(async () => ID);
     await readAssets.put(new Blob(["x"]));
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     (doc as unknown as { citedAssets: () => { id: string; mime: string }[] }).citedAssets = () => [{ id: ID, mime: "image/png" }];
     const io: ContainerIO = { encode: async () => new Uint8Array(), read: async () => ({ doc, assets: readAssets, unread: false, kind: "fragment" }) };
-    const ops = createFragmentOps({ io, core: fakeCore, now: () => NOW, appVersion: "0.1.0", say: async () => undefined, alive: () => true, view: tabSessionView });
+    const ops = createFragmentOps({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say: async () => undefined, alive: () => true, view: tabSessionView });
     const dst = tabOf();
     expect(await ops.insert(dst.tab, new Uint8Array([1]), "x.rbitem", null)).toBe(false);
     expect(dst.assets.has(ID)).toBe(false);
@@ -280,7 +284,7 @@ describe("opérations sur la sélection (DAZ3)", () => {
 
   it("fragment non lu en repli (module absent) : un seul avis", async () => {
     const { ops, said } = opsOf(memoryCodec());
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const i = s.apply({ type: "AddImage", page: s.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
     const json = s.extract(s.pageIds()[0]!, [i]).saveFragment(NOW, "0.1.0", "x");
     expect(await ops.insert(tabOf().tab, json, "x.rbitem", null)).toBe(false);
@@ -293,7 +297,7 @@ describe("opérations sur la sélection : médias liés (C14)", () => {
     const VID = "cd".repeat(32);
     const codec = memoryCodec();
     const { ops, said } = opsOf(codec);
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     rectIn(s, 0, 0, 100, 100);
     s.apply({
       type: "AddMedia",
@@ -307,7 +311,7 @@ describe("opérations sur la sélection : médias liés (C14)", () => {
       duration: 12,
       matrix: [1, 0, 0, 1, 0, 0],
     });
-    const io = createContainerIO({ core: fakeCore, codec, say: async () => undefined, makeAssets: () => createAssetStore(async () => ID) });
+    const io = createContainerIO({ core: realCore, codec, say: async () => undefined, makeAssets: () => createAssetStore(async () => ID) });
     const bytes = await io.encode(s, createAssetStore(async () => ID), NOW, "0.1.0", { kind: "document" });
     const dst = tabOf();
     expect(await ops.insertPages(dst.tab, { name: "b.roomboard", bytes, target: { kind: "download", name: "b.roomboard" } })).toBe(true);
@@ -325,9 +329,9 @@ describe("opérations sur la sélection : médias liés (C14)", () => {
     const said: string[] = [];
     const say = async (m: string) => void said.push(m);
     const relink = vi.fn(async () => "/cours/videos/clip.webm");
-    const io = createContainerIO({ core: fakeCore, codec, say, makeAssets: () => createAssetStore(async () => ID), relink });
-    const ops = createFragmentOps({ io, core: fakeCore, now: () => NOW, appVersion: "0.1.0", say, alive: () => true, view: tabSessionView });
-    const s = fakeCore.blank();
+    const io = createContainerIO({ core: realCore, codec, say, makeAssets: () => createAssetStore(async () => ID), relink });
+    const ops = createFragmentOps({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say, alive: () => true, view: tabSessionView });
+    const s = realCore.blank();
     rectIn(s, 0, 0, 100, 100);
     s.apply({
       type: "AddMedia",
@@ -389,7 +393,7 @@ describe("C4 : insertResource et encodeGrid", () => {
     const { ops, said } = opsOf();
     const dst = tabOf();
     const runs = vi.spyOn(dst.tab.board.engine, "run");
-    expect(await ops.insertResource(dst.tab, fakeCore.blank().saveGrid(NOW, "0.1.0", "G"), "G.rbitem", null)).toBe("empty");
+    expect(await ops.insertResource(dst.tab, realCore.blank().saveGrid(NOW, "0.1.0", "G"), "G.rbitem", null)).toBe("empty");
     expect(runs).not.toHaveBeenCalled();
     expect(said).toEqual([`G.rbitem : ${EMPTY_GRID_MESSAGE}`]);
   });
@@ -436,7 +440,7 @@ describe("C4 : insertResource et encodeGrid", () => {
     const { ops, said } = opsOf();
     const dst = tabOf();
     const runs = vi.spyOn(dst.tab.board.engine, "run");
-    expect(await ops.insertResource(dst.tab, fakeCore.blank().save(NOW, "0.1.0"), "d.rbitem", null)).toBe("refused");
+    expect(await ops.insertResource(dst.tab, realCore.blank().save(NOW, "0.1.0"), "d.rbitem", null)).toBe("refused");
     expect(said).toEqual([`Ouverture impossible (d.rbitem) : ${NOT_A_FRAGMENT_MESSAGE}`]);
     expect(runs).not.toHaveBeenCalled();
     expect(dst.doc.elementIds(dst.doc.pageIds()[0]!)).toEqual([]);
@@ -451,7 +455,7 @@ describe("C4 : insertResource et encodeGrid", () => {
 
 describe("port FragmentTab générique (cli-lot2, D17, D19)", () => {
   it("vue générique : un onglet sans BoardSession encode et insère par sa vue seule", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const assets = createAssetStore(async () => ID);
     const view: FragmentTab = {
@@ -465,8 +469,8 @@ describe("port FragmentTab générique (cli-lot2, D17, D19)", () => {
     };
     const said: string[] = [];
     const say = async (m: string) => void said.push(m);
-    const io = createContainerIO({ core: fakeCore, codec: memoryCodec(), say, makeAssets: () => createAssetStore(async () => ID) });
-    const ops = createFragmentOps<{ readonly name: string }>({ io, core: fakeCore, now: () => NOW, appVersion: "0.1.0", say, alive: () => true, view: () => view });
+    const io = createContainerIO({ core: realCore, codec: memoryCodec(), say, makeAssets: () => createAssetStore(async () => ID) });
+    const ops = createFragmentOps<{ readonly name: string }>({ io, core: realCore, now: () => NOW, appVersion: "0.1.0", say, alive: () => true, view: () => view });
     const tab = { name: "sans écran" };
     const id = rectIn(doc, 0, 0, 100, 100);
     const out = (await ops.encodeIds(tab, page, [id], "carré", "export"))!;
@@ -510,7 +514,7 @@ describe("OI68 copier un cadre (T5, D8)", () => {
     const { ops } = opsOf();
     const src = tabOf();
     const page = src.doc.pageIds()[0]!;
-    const f = addFrame(src.doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    const f = addFrame(src.doc, frameTemplateFor(realCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
     rectIn(src.doc, 50, 50, 150, 150);
     rectIn(src.doc, 600, 50, 700, 150);
     src.select([f]);
@@ -526,7 +530,7 @@ describe("OI68 copier un cadre (T5, D8)", () => {
     const { ops, said } = opsOf();
     const src = tabOf();
     const page = src.doc.pageIds()[0]!;
-    const f = addFrame(src.doc, frameTemplateFor(fakeCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
+    const f = addFrame(src.doc, frameTemplateFor(realCore), page, "free", { x0: 0, y0: 0, x1: 400, y1: 300 }, { steps: 0 }).id;
     src.select([f]);
     const bytes = (await ops.encodeSelection(src.tab))!;
     const dst = tabOf();

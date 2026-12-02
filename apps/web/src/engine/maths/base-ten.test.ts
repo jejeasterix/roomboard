@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Command, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { composeInsert } from "../tools/compose";
 import { BASE_TEN, BLOCK_COLORS, blockKind, blocksView, breakPlan, groupPlan, UNIT } from "./base-ten";
 import { DEFAULT_MATHS, unitsOf, type BlockKind, type MathsEnv } from "./kind";
@@ -8,7 +8,7 @@ import { MATHS_KINDS } from "./registry";
 
 const measure = (s: string, size: number): number => s.length * size * 0.6;
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const pose = (block: BlockKind, at: readonly [number, number]): string[] => {
     const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, baseTen: { block } }, measure };

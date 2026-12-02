@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { linkedNodeIn } from "./flow-nav";
 
 const PEN = { color: "#000000", width: 4 } as const;
 
 function scene() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const rect = (x0: number, y0: number, x1: number, y1: number): string =>
     doc.apply({ type: "AddShape", page, shape: "rect", x0, y0, x1, y1, style: PEN, fill: null }).ids[0] ?? "";

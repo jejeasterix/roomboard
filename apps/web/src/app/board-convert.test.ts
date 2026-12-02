@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { BAMBOO_NOT_FLIPCHART } from "../platform/bamboo";
 import type { BoardCodec } from "../platform/board-reader";
 import { inlineWorker } from "../platform/one-shot-worker";
@@ -26,7 +26,7 @@ function ports(over: Partial<BoardPorts> = {}): BoardPorts {
   };
 }
 const deps = (p: BoardPorts) => ({
-  core: fakeCore,
+  core: realCore,
   ports: p,
   makeAssets: () => createAssetStore(async () => ID),
   decode: async (): Promise<never> => {
@@ -46,7 +46,7 @@ describe("board-convert (cli-lot2, DA8, D21)", () => {
     expect(seen).toEqual([1, "iwb", undefined]);
   });
   it("writeBoardFile : XML écrits puis ZIP de [xml…, images…], avertissements de boardListOf", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const calls: string[] = [];
     const p = ports({
       write: async (_list, format) => (calls.push(`write:${format}`), [{ path: "content.xml", bytes: enc("<iwb/>") }]),

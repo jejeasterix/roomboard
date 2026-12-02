@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Change, CoreDocument, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { Pt } from "../../core/shapes";
 import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
@@ -42,7 +42,7 @@ const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX:
 const key = (k: string, mods: Partial<KeyLike> = {}): KeyLike => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...mods });
 
 function setup(kind: MathsKind | null = pair(), o: { view?: readonly [number, number] | null; tool?: MathsToolId; viewWidth?: number } = {}) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0]!;
   const chosen: (readonly string[])[] = [];
   const ctx: ToolContext = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
 import { createSolidsTool } from "./solids";
@@ -10,7 +10,7 @@ const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX:
 const enterKey = (o: Partial<KeyLike> = {}): KeyLike => ({ key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, target: null, ...o });
 
 function setup(view: boolean | readonly [number, number] = true) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const posed: (readonly [number, number])[] = [];
   const ctx: ToolContext = {

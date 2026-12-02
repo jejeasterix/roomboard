@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import { DEFAULT_ITEM_STYLE } from "../item-style";
 import { createLineEditor } from "./line-edit";
@@ -12,7 +12,7 @@ const HIT = { id: "T", fixed: [0.5, 0.5] as const, anchors: [[0, 0], [1, 1], [2,
 
 function setup(opts: { zoom?: number; touch?: boolean; pen?: boolean; inner?: number[]; start?: typeof BIND | null; closed?: [number, number][]; gradient?: unknown } = {}) {
   const zoom = opts.zoom ?? 1;
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const added = doc.apply({ type: "AddShape", page, shape: "line", x0: 0, y0: 0, x1: 200, y1: 0, style: DEFAULT_ITEM_STYLE, fill: null } as Command);
   const id = added.ids[0]!;

@@ -3,7 +3,7 @@ import type { Bounds, Change, Command, ElementView, StrokeStyle } from "../core/
 import { rotationMatrix } from "../core/arrange";
 import { BAD_COVER_MESSAGE } from "../core/api";
 import type { Look, TextAlign } from "../core/look";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { paramsOf, turnShown } from "../core/image-params";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { fitFor, fitWidth, screenToWorld, worldToScreen, type Camera } from "./camera";
@@ -147,7 +147,7 @@ function fakeTool(name: "pen" | "eraser", log: string[], ctx: ToolContext): Fake
 }
 
 function setup(extra: Pick<EngineDeps, "fitTop" | "pageMode"> = {}) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -186,7 +186,7 @@ const key = (k: string, mods: Partial<Omit<KeyLike, "key">> = {}): KeyLike => ({
 
 describe("createEngine", () => {
   it("OG41 gomme : un annuler rend traits et objets (D5, effet de bord 3)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
     engine.resize(1280, 720, 1);
@@ -210,7 +210,7 @@ describe("createEngine", () => {
   });
 
   it("OG41 gomme : un appui dans le vide n'écrit rien, ni version ni étape d'annulation (D38)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx) } });
     engine.resize(1280, 720, 1);
     const version = doc.version();
@@ -272,7 +272,7 @@ describe("createEngine", () => {
       pen: (ctx) => fakeTool("pen", log, ctx),
       eraser: (ctx) => ({ ...fakeTool("eraser", log, ctx), resize: (id: number, r: number) => void log.push(`eraser.resize ${id} ${r}`) }),
     };
-    const engine = createEngine({ doc: fakeCore.blank(), renderer: new FakeRenderer(), frames: new Frames(), tools });
+    const engine = createEngine({ doc: realCore.blank(), renderer: new FakeRenderer(), frames: new Frames(), tools });
     engine.sink.begin(-1, "eraser", [sample]);
     engine.sink.resize?.(-1, 70);
     engine.sink.resize?.(5, 70);
@@ -739,7 +739,7 @@ describe("createEngine", () => {
   });
 
   function editSetup() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const leaves: string[] = [];
@@ -896,7 +896,7 @@ describe("createEngine", () => {
 
   it("Maj suivie : ctx.shift() vrai entre keydown et keyup, faux après releaseKeys ; la touche n'est pas prise", () => {
     let seen: ToolContext | null = null;
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({
       doc,
       renderer: new FakeRenderer(),
@@ -924,7 +924,7 @@ describe("createEngine", () => {
     const frames = new Frames();
     const renderer = new FakeRenderer();
     createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer,
       frames,
       tools: {
@@ -1103,7 +1103,7 @@ describe("createEngine", () => {
   });
 
   it("OG41 (DA2) selectionKeepOut : vide sans sélection ; rectangle seul : 8 poignées, 4 « + » et la poignée de rotation (OG33), px de la scène", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) } });
     engine.resize(1280, 720, 1);
     expect(engine.selectionKeepOut()).toEqual([]);
@@ -1124,7 +1124,7 @@ describe("createEngine — Alt (C9)", () => {
   it("Alt suivie (C9, G8) : ctx.alt() vrai entre keydown et keyup, faux après releaseKeys ; la touche n'est pas prise", () => {
     let seen: ToolContext | null = null;
     const engine = createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer: new FakeRenderer(),
       frames: new Frames(),
       tools: {
@@ -1214,7 +1214,7 @@ function fakeTableTool(ctx: ToolContext, log: string[]) {
 }
 
 function setupTable() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -1345,7 +1345,7 @@ describe("moteur — outil Tableau (C10a, contrat T4)", () => {
 });
 
 function setupRealTable() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -1579,7 +1579,7 @@ function fakeTextTool(ctx: ToolContext, log: string[]) {
 }
 
 function setupFormat() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const frames = new Frames();
   const renderer = new FakeRenderer();
   const log: string[] = [];
@@ -1690,7 +1690,7 @@ describe("moteur — pot (C6a)", () => {
   });
 
   it("fitPage : page paysage au fond PDF A4 (cadre plus haut que large) cadrée par la largeur ; page portrait choisie : largeur aussi (décision 10, T18 ; OG24)", () => {
-    const pdf = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
+    const pdf = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
     const mk = (doc: typeof pdf) => createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) } });
     const view = pdf.page(pdf.pageIds()[0]!)!;
     expect(view.height).toBeLessThan(view.width);
@@ -1706,7 +1706,7 @@ describe("moteur — pot (C6a)", () => {
   });
 
   it("page paysage au fond PDF A4 : affichée portrait, elle a l'ascenseur ; bas du fond à 16 px du bas (OG27, P2 de la PR 68)", () => {
-    const pdf = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
+    const pdf = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 595, h: 842 }]);
     const e = createEngine({ doc: pdf, renderer: new FakeRenderer(), frames: new Frames(), tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) }, fitTop: () => 100 });
     e.resize(1000, 800, 1);
     expect(e.state().pageLayout).toBe("portrait");
@@ -1810,7 +1810,7 @@ describe("moteur — pot (C6a)", () => {
   it("fabrique fill : reçoit la couleur courante ; setTool(fill) : outil Pot actif", () => {
     const got: { color?: () => string | null } = {};
     const engine = createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer: new FakeRenderer(),
       frames: new Frames(),
       tools: {
@@ -1831,7 +1831,7 @@ describe("moteur — pot (C6a)", () => {
   it("C6b fabrique fill : tolérance 5 par défaut, arrondie et bornée à 0-100, lue par l'outil (B10)", () => {
     const got: { tolerance?: () => number } = {};
     const engine = createEngine({
-      doc: fakeCore.blank(),
+      doc: realCore.blank(),
       renderer: new FakeRenderer(),
       frames: new Frames(),
       tools: {
@@ -1857,7 +1857,7 @@ describe("moteur — pot (C6a)", () => {
 
 describe("moteur — C3", () => {
   function c3() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
@@ -1928,7 +1928,7 @@ describe("moteur — C3", () => {
   });
   it("insertFragment : outil Sélection, objets insérés sélectionnés, une étape", () => {
     const { engine, doc, page, rect } = c3();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0]!;
     rect(100);
@@ -1941,7 +1941,7 @@ describe("moteur — C3", () => {
     expect(doc.elementIds(page)).toHaveLength(1);
   });
   it("insertFragment : l'écriture de l'outil quitté (texte ouvert validé) passe avant l'insertion, Annuler retire l'insertion", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     let armed = false;
     const tools: ToolFactories = {
       pen: (ctx) => ({
@@ -1957,7 +1957,7 @@ describe("moteur — C3", () => {
     };
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
     const page = engine.state().page;
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0]!;
     engine.setTool("pen");
@@ -1971,7 +1971,7 @@ describe("moteur — C3", () => {
   it("insertFragment refusé : null, erreur dans l'état, outil inchangé", () => {
     const { engine } = c3();
     engine.setTool("pen");
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     const sp = s.pageIds()[0]!;
     const x = s.apply({ type: "AddShape", page: sp, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: PEN, fill: null }).ids[0]!;
     expect(engine.insertFragment(s.extract(sp, [x]), Number.NaN, 0)).toBeNull();
@@ -1979,7 +1979,7 @@ describe("moteur — C3", () => {
   });
   it("insertPages : après la page montrée, la première insérée est montrée ; Annuler les retire", () => {
     const { engine, doc, page } = c3();
-    const s = fakeCore.blank();
+    const s = realCore.blank();
     s.apply({ type: "AddPage", after: s.pageIds()[0]! });
     const c = engine.insertPages(s);
     expect(c?.pages).toHaveLength(2);
@@ -1993,7 +1993,7 @@ describe("moteur — C3", () => {
 
 describe("moteur — fond de page (C12)", () => {
   it("drawScene reçoit le fond lu dans doc.page(id), page par page ; page sans fond : null (PF14, PF29)", () => {
-    const doc = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
+    const doc = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }, { w: 612, h: 792 }]);
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const engine = createEngine({ doc, renderer, frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx) } });
@@ -2013,7 +2013,7 @@ describe("moteur — fond de page (C12)", () => {
 describe("moteur — C5 (retouche d'image)", () => {
   const ASSET = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
   function c5() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const renderer = new FakeRenderer();
     const colorAt = vi.fn((_a: string, _x: number, _y: number): string | null => "#ffffff");
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
@@ -2073,7 +2073,7 @@ describe("moteur — C5 (retouche d'image)", () => {
     const content = { v: 1, type: "page", url: "https://exemple.fr/", title: "" } as const;
     type CodeContent = { v: 1; type: "code"; html: string; css: string; js: string; settings: [] };
     function webEngine(entry: { content: typeof content | CodeContent; trusted: boolean; activity?: ActivityRef } | null | undefined, play?: (id: string) => boolean) {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       let known = entry;
       const listeners = new Set<() => void>();
       const web = {
@@ -2221,7 +2221,7 @@ describe("moteur — C5 (retouche d'image)", () => {
   });
   it("C5 fermer la séance : l'emplacement d'aperçu de l'image est jeté dans le cache (m4)", () => {
     const dropPreview = vi.fn();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools, images: { colorAt: () => null, dropPreview } });
     const id = doc.apply({ type: "AddImage", page: engine.state().page, asset: ASSET, w: 200, h: 150, matrix: [1, 0, 0, 1, 100, 100] }).ids[0] ?? "";
@@ -2364,7 +2364,7 @@ describe("moteur — C5 (retouche d'image)", () => {
 
 describe("moteur : séance d'orbite (C15, X23)", () => {
   function c15() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const renderer = new FakeRenderer();
     const log: string[] = [];
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", log, ctx), eraser: (ctx) => fakeTool("eraser", log, ctx), select: (ctx) => createSelectTool(ctx) };
@@ -2505,7 +2505,7 @@ describe("moteur : séance d'orbite (C15, X23)", () => {
 
 describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
   function styleSetup(deps: Partial<Pick<EngineDeps, "itemStyle" | "penStyle" | "openLink">> = {}) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
@@ -2573,7 +2573,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
       above: false,
       levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }],
     });
-    const transformOf = (doc: ReturnType<typeof fakeCore.blank>, id: string): readonly number[] =>
+    const transformOf = (doc: ReturnType<typeof realCore.blank>, id: string): readonly number[] =>
       (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
     const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
 
@@ -2928,7 +2928,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
 
   describe("OH47 rotation autour du centre et angles (DA-3, #19, #25 à #27)", () => {
     type M6 = readonly number[];
-    const transformOf = (doc: ReturnType<typeof fakeCore.blank>, id: string): readonly number[] =>
+    const transformOf = (doc: ReturnType<typeof realCore.blank>, id: string): readonly number[] =>
       (doc.element(id) as { transform?: readonly number[] } | null)?.transform ?? [];
     const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(1e-6);
     const at = (m: M6, x: number, y: number): [number, number] => [(m[0] ?? 1) * x + (m[2] ?? 0) * y + (m[4] ?? 0), (m[1] ?? 0) * x + (m[3] ?? 1) * y + (m[5] ?? 0)];
@@ -2944,7 +2944,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const shifted = (b: Bounds, dx: number, dy: number): Bounds => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy });
     const mid = (b: Bounds): [number, number] => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
     /** Commandes envoyées au cœur (l'écriture n'est pas changée). */
-    const spyCommands = (doc: ReturnType<typeof fakeCore.blank>): Command[] => {
+    const spyCommands = (doc: ReturnType<typeof realCore.blank>): Command[] => {
       const sent: Command[] = [];
       const apply = doc.apply.bind(doc);
       vi.spyOn(doc, "apply").mockImplementation((c) => { sent.push(c); return apply(c); });
@@ -2953,7 +2953,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const IMAGE = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
     const VIDEO = { id: "cd".repeat(32), name: "a.mp4", mime: "video/mp4", size: 3 };
     /** Tableau 100..500 × 200..400 (centre (300, 300)) et un rectangle logé dans sa première case (140..190 × 260..310). */
-    const tableWithGuest = (doc: ReturnType<typeof fakeCore.blank>, page: string): { table: string; rect: string } => {
+    const tableWithGuest = (doc: ReturnType<typeof realCore.blank>, page: string): { table: string; rect: string } => {
       const table = doc.apply({ type: "AddTable", page, x: 100, y: 200, cols: 2, rows: 1, colWidth: 200, rowHeight: 200, color: "#000000", size: 36 }).ids[0] ?? "";
       const rect = doc.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: PEN, fill: null }).ids[0] ?? "";
       const tv = doc.element(table);
@@ -3759,7 +3759,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
 
 describe("moteur — ordre des objets (lot 2)", () => {
   function stack() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
@@ -3847,7 +3847,7 @@ describe("moteur — ordre des objets (lot 2)", () => {
 
 describe("moteur — style courant du texte et alignement en saisie (T31)", () => {
   function build(editingId: string | null) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const applied: unknown[] = [];
     const real = doc.apply.bind(doc);
     doc.apply = ((c: never) => { applied.push(c); return real(c); }) as typeof doc.apply;
@@ -4040,7 +4040,7 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
     expect(doc.element(id)!.transform[1]).toBeCloseTo(-Math.sin(Math.PI / 12), 9);
   });
   function og12() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     let select: ReturnType<typeof createSelectTool> | null = null;
@@ -4550,7 +4550,7 @@ describe("moteur — OG12 T11 : Modifier les points, objet relié, Ctrl, doigt t
 
 describe("moteur — OG90 : édition d'un texte depuis l'outil Sélection", () => {
   function og90() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const opened: TextEditSession[] = [];
@@ -4692,7 +4692,7 @@ describe("OH12 : ce qui s'efface seul", () => {
   function laserEngine() {
     const frames = new Frames();
     const renderer = new FakeRenderer();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({ doc, renderer, frames, tools: { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), laser: (ctx) => createLaserTool(ctx) } });
     engine.resize(1280, 720, 1);
     frames.tick();
@@ -4741,7 +4741,7 @@ describe("OH12 : ce qui s'efface seul", () => {
   function penEngine(inkFade: InkFade, ephemeralInk?: boolean) {
     const frames = new Frames();
     const renderer = new FakeRenderer();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({
       doc,
       renderer,
@@ -4842,7 +4842,7 @@ describe("OH12 : ce qui s'efface seul", () => {
 
 describe("OG71 : moteur et Tracé sur grille", () => {
   function traceSetup() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const log: string[] = [];
     const flags = { drafting: false, cursor: false };
@@ -5278,7 +5278,7 @@ describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => 
   function realPen(inkFade: InkFade = "off", ephemeralInk?: boolean) {
     const frames = new Frames();
     const renderer = new FakeRenderer();
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const engine = createEngine({
       doc,
       renderer,
@@ -5394,7 +5394,7 @@ describe("moteur — OH45 (DA-3, DA-4) : trait guidé et tracé dédié", () => 
 
 describe("moteur — OG91 : espace entre les lignes et les paragraphes depuis le panneau", () => {
   function og91() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const restyled: [TextSpacing, TextAlign][] = [];
@@ -5468,7 +5468,7 @@ describe("moteur — OG91 : espace entre les lignes et les paragraphes depuis le
 describe("OG73 Pot : clavier", () => {
   const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
   function potEngine(withFill: boolean) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => createEraserTool(ctx),
@@ -5501,7 +5501,7 @@ describe("OG73 Pot : clavier", () => {
 describe("OG73 Point : clavier", () => {
   const lvl = { kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true };
   function pointEngine(withPoint: boolean) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => createEraserTool(ctx),
@@ -5526,7 +5526,7 @@ describe("OG73 Point : clavier", () => {
     expect(doc.elementIdsOfKind(page, "shape")).toHaveLength(0);
   });
   it("OH71 Point : la poignée d'origine n'est peinte qu'avec l'outil Point", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const renderer = new FakeRenderer();
     const frames = new Frames();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => createEraserTool(ctx), point: (ctx, style) => createPointTool(ctx, style) };
@@ -5552,7 +5552,7 @@ describe("OH47 polygone et élastique (moteur)", () => {
   function polygonEngine() {
     const seen: { ctx?: Parameters<NonNullable<ToolFactories["polygon"]>>[0]; style?: () => ItemStyle; opts?: () => PolygonOpts; traceStyle?: () => ItemStyle } = {};
     const keys: KeyLike[] = [];
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
@@ -5623,7 +5623,7 @@ describe("OH47 polygone et élastique (moteur)", () => {
 describe("OH48 outil Maths (moteur, DA-1)", () => {
   function mathsEngine() {
     const seen: { ctx?: ToolContext; kind?: () => MathsToolId; opts?: () => MathsOpts; aims: string[][]; keys: string[]; leaves: number } = { aims: [], keys: [], leaves: 0 };
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const tools: ToolFactories = {
       pen: (ctx) => fakeTool("pen", [], ctx),
       eraser: (ctx) => fakeTool("eraser", [], ctx),
@@ -5701,7 +5701,7 @@ describe("OH48 outil Maths (moteur, DA-1)", () => {
 
 describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", () => {
   function tableEngine() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const host: TextEditorHost & { text: string } = {
       text: "", open(s: TextEditSession) { host.text = s.initial; }, close() {}, value: () => host.text, spans: () => plainSpans(host.text), format: () => undefined, formatState: () => null,
@@ -5776,7 +5776,7 @@ describe("OH48 M11 Tout cacher et clavier du Tableau (moteur, #14, #15, DA-4)", 
 
 describe("OH48 M10 Casser, Faire une dizaine (moteur, #32, DA-5)", () => {
   function blocksEngine() {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
     const engine = createEngine({ doc, renderer: new FakeRenderer(), frames: new Frames(), tools });
@@ -5898,7 +5898,7 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
   });
 
   it("OH49 outil Solides : Entrée passe par l'outil et pose la sorte choisie au centre de la vue ; solidOf lu par le contexte", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const renderer = new FakeRenderer();
     const log: string[] = [];
@@ -5950,7 +5950,7 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
   });
   /** Un relief de la page ; `solid` : la session le dit solide (`of` non nul). `view` écrit la vue dans le document. */
   function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}, lazy = false) {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
     const orbits: Array<{ id: string; first: readonly InputSample[] }> = [];

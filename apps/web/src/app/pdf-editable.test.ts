@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { encodeBoardList, type BoardListPage, type BoardObject } from "../platform/board-list";
 import type { PdfObjectsResult, PdfPagePart } from "../platform/pdf-objects-reader";
@@ -34,7 +34,7 @@ function fakePdf(pages = 1): PdfEngine & { opened: number } {
 }
 function deps(result: PdfObjectsResult | Error, o: Partial<Omit<EditablePdfDeps, "extract">> & { pdf?: PdfEngine } = {}) {
   return {
-    core: fakeCore,
+    core: realCore,
     pdf: fakePdf(),
     makeAssets: () => createAssetStore(),
     extract: vi.fn(async (_b: Uint8Array): Promise<PdfObjectsResult> => {

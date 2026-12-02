@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CoreDocument, TableData } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import { cellContent, cellLook, TABLE_HEADER_FILL } from "../table-geom";
 import { composeInsert } from "../tools/compose";
@@ -12,7 +12,7 @@ import { readTimesTable, shadeCounts, TIMES_CELL, TIMES_TABLE, timesLayout } fro
 
 const measure = (s: string, size: number): number => s.length * size * 0.6;
 function pose(n: number, at: readonly [number, number] = [960, 540]) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0]!;
   const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, timesTable: { n } }, measure };
   const ch = composeInsert({ doc, insert: (src) => doc.insertFragment(src, page, 0, 0) }, page, (add, fp, frag) => TIMES_TABLE.build(add, fp, [at[0], at[1]], env, frag));
@@ -77,7 +77,7 @@ describe("OH48 M11 table de multiplication (#12, #13, #16)", () => {
     expect(MATHS_KINDS["times-table"]).toBe(TIMES_TABLE);
   });
   it("OH48 M11 outil (#8) : un toucher pose la table au doigt, puis la Sélection la choisit ; une étape", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const chosen: string[][] = [];
     const ctx: ToolContext = {

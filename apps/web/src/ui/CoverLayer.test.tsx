@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoverCommand, CurtainView } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { createCoverHost } from "../app/cover-host";
 import { CoverLayer, type CoverEngine } from "./CoverLayer";
 import { placeObjectBar, type Rect } from "./island-place";
@@ -26,7 +26,7 @@ const rule = (sel: string): string => {
 };
 
 function setup(curtain: CurtainView | null, o: { obstacles?: readonly Rect[]; presenting?: boolean } = {}) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   if (curtain !== null) doc.apply({ type: "SetCurtain", page, curtain });
   const states = new Set<(s: unknown) => void>();

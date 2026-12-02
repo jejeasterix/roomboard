@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TextSpan } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { IDENTITY } from "../engine/camera";
 import { keyAction } from "../engine/input/keys";
 import type { InputSample } from "../engine/input/sampler";
@@ -151,7 +151,7 @@ describe("zone de saisie du texte (CL4-2, CL4-3)", () => {
   });
 
   it("Échap pendant la composition reste à l'IME : rien d'écrit avant compositionend (outil réel)", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const ctx: ToolContext = { doc, page: () => page, camera: () => IDENTITY, run: (cmd) => doc.apply(cmd) };
     let tool: TextTool | null = null;

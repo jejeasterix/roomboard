@@ -1,7 +1,7 @@
 // OI68 (T5) : glisser un cadre — membres emportés (D8), cible (D32), chevauchement (D5, D9), A4 proportionné (D9).
 import { describe, expect, it } from "vitest";
 import type { Bounds, Matrix } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { frameTemplateFor } from "../frame-template";
 import { addFrame, frameAwareDoc, type FrameShape } from "../frames";
 import { createFrameDrop } from "./frame-drop";
@@ -10,9 +10,9 @@ import type { ToolContext } from "./tool";
 const move = (dx: number, dy: number): Matrix => [1, 0, 0, 1, dx, dy];
 
 function setup() {
-  const base = fakeCore.blank();
+  const base = realCore.blank();
   const page = base.pageIds()[0] ?? "";
-  const template = frameTemplateFor(fakeCore);
+  const template = frameTemplateFor(realCore);
   const doc = frameAwareDoc(base, () => ({ zoom: 1, touch: false }));
   const ctx: ToolContext = {
     doc,

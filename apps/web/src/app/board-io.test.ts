@@ -4,7 +4,7 @@ import { encodeBoardImages, pdfPageToBoard } from "../platform/pdf-board";
 import type { PdfImage, PdfPageObjects } from "../platform/pdf-objects";
 import type { Gradient, Command, CoreDocument, CoreFactory, ElementView, GridView, Matrix, ShapeElement, TableElement, TextElement, TextSpan } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { colorAt, decodeGradient } from "../core/gradient";
 import { applyMatrix } from "../core/shapes";
 import { pageFrame } from "../engine/page";
@@ -145,7 +145,7 @@ describe("board-io : grille de page (OG70, G11)", () => {
   });
 
   it("la grille est posée sur sa page, sans étape d'annulation ; la page sans grille reste sans grille", async () => {
-    const r = await buildBoardDocument(fakeCore, G1_PAGES, new Map(), deps());
+    const r = await buildBoardDocument(realCore, G1_PAGES, new Map(), deps());
     const [p1, p2] = r.doc.pageIds();
     expect(r.doc.page(p1!)?.grid).toEqual(G1_GRID);
     expect(r.doc.page(p2!)?.grid).toBeNull();
@@ -156,7 +156,7 @@ describe("board-io : grille de page (OG70, G11)", () => {
 
 describe("board-io : document importé (C13, D7, D8b)", () => {
   it("C13 : W1 construit : 2 pages, fond noir, 6 objets, ligne et flèche groupées, aucune étape d'annulation", async () => {
-    const r = await buildBoardDocument(fakeCore, W1_PAGES, new Map([["images/a.png", PNG]]), deps());
+    const r = await buildBoardDocument(realCore, W1_PAGES, new Map([["images/a.png", PNG]]), deps());
     const doc = r.doc;
     expect(doc.pageIds()).toHaveLength(2);
     expect(doc.page(doc.pageIds()[0]!)?.background).toBe("#000000");
@@ -172,7 +172,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
   });
 
   it("C13 : texte : segments gardés, échelle uniforme repliée (taille 48, translation seule)", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "text", m: [2, 0, 0, 2, 10, 10], x: 0, y: 0, boxWidth: 100, boxHeight: 30, size: 24, color: "#000000", spans: W1_SPANS }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "text", m: [2, 0, 0, 2, 10, 10], x: 0, y: 0, boxWidth: 100, boxHeight: 30, size: 24, color: "#000000", spans: W1_SPANS }]), new Map(), deps());
     const t = viewsOf(r.doc)[0]!;
     if (t.kind !== "text") throw new Error(t.kind);
     expect([t.text.size, t.text.boxWidth, t.text.boxHeight, t.transform]).toEqual([48, 200, 60, [1, 0, 0, 1, 10, 10]]);
@@ -180,7 +180,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
   });
 
   it("C13 : trait : points placés par la matrice, épaisseur à l'échelle", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "stroke", m: [2, 0, 0, 2, 100, 0], color: "#000000", width: 3, points: [0, 0, 1, 10, 5, 0.5] }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "stroke", m: [2, 0, 0, 2, 100, 0], color: "#000000", width: 3, points: [0, 0, 1, 10, 5, 0.5] }]), new Map(), deps());
     const s = viewsOf(r.doc)[0]!;
     if (s.kind !== "stroke") throw new Error(s.kind);
     const local = Array.from(r.doc.points(s.id)!);
@@ -188,7 +188,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
   });
 
   it("C13 : D8b : épaisseur 0, coin non fini, taille 0 : sautés et comptés, le reste construit", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([
+    const r = await buildBoardDocument(realCore, onePage([
       { kind: "stroke", m: ID, color: "#000000", width: 0, points: [0, 0, 1] },
       { kind: "shape", shape: "rect", m: ID, x0: Number.NaN, y0: 0, x1: 1, y1: 1, color: "#000000", width: 1, fill: null },
       { kind: "text", m: ID, x: 0, y: 0, boxWidth: 10, boxHeight: 10, size: 0, color: "#000000", spans: [{ text: "a", attrs: {} }] },
@@ -199,7 +199,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
   });
 
   it("C13 : image absente de l'archive : sautée, « page 1 : 1 image absente de l'archive »", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: ID, x: 0, y: 0, w: 10, h: 10, path: "images/absente.png" }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "image", m: ID, x: 0, y: 0, w: 10, h: 10, path: "images/absente.png" }]), new Map(), deps());
     expect(viewsOf(r.doc)).toEqual([]);
     expect(r.warnings).toEqual(["page 1 : 1 image absente de l'archive"]);
   });
@@ -208,7 +208,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
     const media = new Map([["images/A.PNG", PNG]]);
     expect(mediaOf(media, "images\\a.png")).toBe(PNG);
     expect(mediaOf(media, "./images/a.png")).toBe(PNG);
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: ID, x: 10, y: 20, w: 128, h: 64, path: "images/a.png" }]), media, deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "image", m: ID, x: 10, y: 20, w: 128, h: 64, path: "images/a.png" }]), media, deps());
     const v = viewsOf(r.doc)[0]!;
     if (v.kind !== "image") throw new Error(v.kind);
     expect([v.image.w, v.image.h, v.transform]).toEqual([64, 32, [2, 0, 0, 2, 10, 20]]);
@@ -218,7 +218,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
     const BMP = new Blob([new Uint8Array([0x42, 0x4d, ...new Array(30).fill(0)])]);
     const media = new Map([["1500.ek1056", BMP], ["4.ird", PNG], ["5.ird", new Blob([new Uint8Array([1, 2, 3, 4])])]]);
     decode.mockClear();
-    const r = await buildBoardDocument(fakeCore, onePage([
+    const r = await buildBoardDocument(realCore, onePage([
       { kind: "image", m: ID, x: 0, y: 0, w: 64, h: 32, path: "1500.ek1056" },
       { kind: "image", m: ID, x: 0, y: 0, w: 64, h: 32, path: "4.ird" },
       { kind: "image", m: ID, x: 0, y: 0, w: 64, h: 32, path: "5.ird" },
@@ -230,16 +230,16 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
 
   it("T14 : l'asset n'entre dans le magasin que si l'image est posée (matrice refusée : aucun asset)", async () => {
     const media = new Map([["images/a.png", PNG]]);
-    const ok = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: ID, x: 0, y: 0, w: 64, h: 32, path: "images/a.png" }]), media, deps());
+    const ok = await buildBoardDocument(realCore, onePage([{ kind: "image", m: ID, x: 0, y: 0, w: 64, h: 32, path: "images/a.png" }]), media, deps());
     const id = await fakeHasher(PNG);
     expect(ok.assets.has(id)).toBe(true);
-    const dead = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: [0, 0, 0, 0, 0, 0], x: 0, y: 0, w: 64, h: 32, path: "images/a.png" }]), media, deps());
+    const dead = await buildBoardDocument(realCore, onePage([{ kind: "image", m: [0, 0, 0, 0, 0, 0], x: 0, y: 0, w: 64, h: 32, path: "images/a.png" }]), media, deps());
     expect(dead.assets.has(id)).toBe(false);
     expect(dead.warnings).toEqual(["page 1 : 1 élément illisible ignoré"]);
   });
 
   it("C13 : groupe d'un seul objet lisible : aucun groupe (D13)", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "group", children: [
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "group", children: [
       { kind: "shape", shape: "rect", m: ID, x0: 0, y0: 0, x1: 10, y1: 10, color: "#000000", width: 1, fill: null },
       { kind: "shape", shape: "rect", m: ID, x0: 0, y0: 0, x1: 10, y1: 10, color: "#000000", width: 0, fill: null },
     ] }]), new Map(), deps());
@@ -249,7 +249,7 @@ describe("board-io : document importé (C13, D7, D8b)", () => {
 
 describe("board-io : copie au format (C13, D18)", () => {
   it("C13 : boardListOf : copie de W1 : mêmes sortes, couleurs, segments, image images/<empreinte>.png, groupe", async () => {
-    const built = await buildBoardDocument(fakeCore, W1_PAGES, new Map([["images/a.png", PNG]]), deps());
+    const built = await buildBoardDocument(realCore, W1_PAGES, new Map([["images/a.png", PNG]]), deps());
     const r = await boardListOf(built.doc, built.assets, "iwb");
     const back = decodeBoardList(r.list.ops, r.list.texts);
     expect(back).toHaveLength(2);
@@ -270,7 +270,7 @@ describe("board-io : copie au format (C13, D18)", () => {
   });
 
   it("texte de forme exporté avec la matrice (OG33)", async () => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
     const id = draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: 0, y0: 0, x1: 200, y1: 100, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
     draft.apply({ type: "SetShapeLabel", id, label: "A" });
@@ -287,7 +287,7 @@ describe("board-io : copie au format (C13, D18)", () => {
   });
 
   it("texte de forme d'un rectangle 200 x 100 étiré ×2 : exporté sans l'échelle, boîte de 390 (C5, constat 2)", async () => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
     const id = draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: 0, y0: 0, x1: 200, y1: 100, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
     draft.apply({ type: "SetShapeLabel", id, label: "Bonjour" });
@@ -299,7 +299,7 @@ describe("board-io : copie au format (C13, D18)", () => {
   });
 
   it("texte de forme exporté : hauteur de layoutRich (deux lignes repliées pour un mot plus large que box.w, aucun \\n)", async () => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
     const id = draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: 0, y0: 0, x1: 60, y1: 100, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
     // box.w = 50 ; repli à 0,6 x 24 par caractère : 12 caractères = 172,8 > 50, donc plus d'une ligne
@@ -311,7 +311,7 @@ describe("board-io : copie au format (C13, D18)", () => {
   });
 
   it("C13 : boardListOf : tableau non exporté, flèche écrite en ligne pour .ubz, objet hors du cadre", async () => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
     draft.apply({ type: "AddTable", page: pid, x: 0, y: 0, cols: 2, rows: 2, colWidth: 100, rowHeight: 40, color: "#000000", size: 24 });
     draft.apply({ type: "AddShape", page: pid, shape: "arrow", x0: 100, y0: 100, x1: 200, y1: 100, style: { color: "#000000", width: 2 }, fill: null });
@@ -323,7 +323,7 @@ describe("board-io : copie au format (C13, D18)", () => {
   });
 
   it("C13 : boardListOf : trait écrit en points locaux avec m = transform, jamais recalculés en monde", async () => {
-    const built = await buildBoardDocument(fakeCore, onePage([{ kind: "stroke", m: [2, 0, 0, 2, 100, 0], color: "#000000", width: 3, points: [0, 0, 1, 10, 5, 0.5] }]), new Map(), deps());
+    const built = await buildBoardDocument(realCore, onePage([{ kind: "stroke", m: [2, 0, 0, 2, 100, 0], color: "#000000", width: 3, points: [0, 0, 1, 10, 5, 0.5] }]), new Map(), deps());
     const el = viewsOf(built.doc)[0]!;
     if (el.kind !== "stroke") throw new Error(el.kind);
     // Le cœur place le trait par `transform` (translation vers son origine) : sans cela, le test ne distinguerait rien.
@@ -346,7 +346,7 @@ describe("board-io : bornes (C13 lot 2)", () => {
 describe("board-io : lignes à plusieurs points (OG12 T6)", () => {
   /** Document dont l'élément `id` est remplacé par une forme à points (le faux cœur ne les porte pas encore). */
   const withShape = (shape: "line" | "arrow", points: number[], kind: "iwb" | "ubz" = "iwb") => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
     draft.apply({ type: "AddShape", page: pid, shape, x0: 100, y0: 100, x1: 200, y1: 100, style: { color: "#112233", width: 2 }, fill: null });
     const real = draft.elementIds(pid)[0]!;
@@ -384,7 +384,7 @@ describe("board-io : lignes à plusieurs points (OG12 T6)", () => {
 
 describe("board-io : losange et ligne fermée (OG12 lot 2a)", () => {
   const withShape = (shape: "diamond" | "line", patch: Record<string, unknown>) => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
     draft.apply({ type: "AddShape", page: pid, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 60, style: { color: "#112233", width: 2 }, fill: null });
     const doc = Object.create(draft) as typeof draft;
@@ -435,7 +435,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
   };
 
   it("OG89 D6 : polygone rempli posé par AddShape → ShapeToPolygon → SetLinePoints, points placés par m, épaisseur × √|dét|", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: [2, 0, 0, 2, 10, 0], color: "#000000", width: 1, fill: "#ff0000", points: [0, 0, 100, 0, 50, 80] }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "polygon", m: [2, 0, 0, 2, 10, 0], color: "#000000", width: 1, fill: "#ff0000", points: [0, 0, 100, 0, 50, 80] }]), new Map(), deps());
     expect(viewsOf(r.doc)).toHaveLength(1);
     const s = shapeOf(r.doc);
     expect([s.shape.shape, s.shape.polygon, s.shape.fill, s.style.width]).toEqual(["line", true, "#ff0000", 2]);
@@ -446,7 +446,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
 
   it("OG89 D6 : polygone dégénéré, plat ou non fini : objet illisible, le reste posé", async () => {
     const poly = (points: number[], m: Matrix = ID): BoardObject => ({ kind: "polygon", m, color: "#000000", width: 1, fill: "#ff0000", points });
-    const r = await buildBoardDocument(fakeCore, onePage([
+    const r = await buildBoardDocument(realCore, onePage([
       poly([0, 0, 10, 10, 0, 0]),
       poly([0, 0, 10, 0, 20, 0]),
       poly([0, 0, Number.NaN, 0, 5, 5]),
@@ -459,9 +459,9 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
 
   it("OG89 D6 : une commande refusée au milieu de la pose retire l'objet et compte un illisible, sans faire échouer l'import", async () => {
     const core: CoreFactory = {
-      ...fakeCore,
+      ...realCore,
       blank: (mode) => {
-        const d = fakeCore.blank(mode);
+        const d = realCore.blank(mode);
         const real = d.apply.bind(d);
         (d as { apply: CoreDocument["apply"] }).apply = (cmd) => {
           if (cmd.type === "ShapeToPolygon") throw new Error("refus");
@@ -500,7 +500,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
       return p;
     };
     for (const points of [ring(200_000, () => 500), ring(200_000, () => 400 + 200 * noise()), zigzag()]) {
-      const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+      const r = await buildBoardDocument(realCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
       expect(r.warnings).toEqual([]);
       const v = worldVertices(shapeOf(r.doc));
       expect(v.length / 2).toBeGreaterThanOrEqual(3);
@@ -513,7 +513,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     const n = 200_000;
     const points: number[] = [];
     for (let i = 0; i < n; i++) points.push((2000 * i) / (n - 1), i === 0 || i === n - 1 ? 0 : i % 2 === 1 ? 1 : -1);
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
     expect(r.warnings).toEqual([]);
     const v = worldVertices(shapeOf(r.doc));
     expect(v.length / 2).toBeGreaterThanOrEqual(3);
@@ -536,7 +536,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
       else if (s === 2) points.push(side - u, side);
       else points.push(0, side - u);
     }
-    const r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps());
     expect(r.warnings).toEqual([]);
     const v = worldVertices(shapeOf(r.doc));
     expect(v.length / 2).toBeLessThanOrEqual(514);
@@ -554,7 +554,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
     points.push(2000, 100, 0, 100);
     let r!: Awaited<ReturnType<typeof buildBoardDocument>>;
     // Le calcul est synchrone : le délai de vitest ne le coupe pas, la durée se mesure. Ligne 376 : seuil de temps sous la garde de charge.
-    await dureeSousLimite(5000, () => chronometrer(async () => { r = await buildBoardDocument(fakeCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps()); }));
+    await dureeSousLimite(5000, () => chronometrer(async () => { r = await buildBoardDocument(realCore, onePage([{ kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points }]), new Map(), deps()); }));
     expect(r.warnings).toEqual([]);
     const v = worldVertices(shapeOf(r.doc));
     expect(v.length / 2).toBeGreaterThanOrEqual(3);
@@ -564,7 +564,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
 
   it("OG89 D11, D10 : rectangle arrondi → look.roundness « round » ; texte centré ou à droite → look.textAlign", async () => {
     const text = (y: number, t: string, align?: "center" | "right"): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...(align ? { align } : {}) });
-    const r = await buildBoardDocument(fakeCore, onePage([
+    const r = await buildBoardDocument(realCore, onePage([
       { kind: "shape", shape: "rect", round: true, m: ID, x0: 10, y0: 10, x1: 110, y1: 60, color: "#0000ff", width: 2, fill: null },
       text(100, "Titre", "center"),
       text(200, "Droite", "right"),
@@ -584,26 +584,26 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
 
   it("OG93 : fond image posé par SetBackdrop (calé sur la largeur), asset gardé ; absent de l'archive : avis, aucun fond", async () => {
     const media = new Map([["images/fond.png", PNG]]);
-    const r = await buildBoardDocument(fakeCore, [{ background: "#ffff80", backdrop: "images/fond.png", objects: [] }], media, deps());
+    const r = await buildBoardDocument(realCore, [{ background: "#ffff80", backdrop: "images/fond.png", objects: [] }], media, deps());
     const v = r.doc.page(r.doc.pageIds()[0]!)!;
     expect([v.background, v.backdrop?.kind, v.backdrop?.w, v.backdrop?.h, v.backdrop?.fit]).toEqual(["#ffff80", "image", 64, 32, "width"]);
     expect(r.assets.has(await fakeHasher(PNG))).toBe(true);
     expect(r.doc.canUndo()).toBe(false);
     expect(r.warnings).toEqual([]);
-    const none = await buildBoardDocument(fakeCore, [{ background: null, backdrop: "images/absente.png", objects: [] }], new Map(), deps());
+    const none = await buildBoardDocument(realCore, [{ background: null, backdrop: "images/absente.png", objects: [] }], new Map(), deps());
     expect(none.doc.page(none.doc.pageIds()[0]!)!.backdrop).toBeNull();
     expect(none.warnings).toEqual(["page 1 : 1 image absente de l'archive"]);
   });
 
   it("OG93 : copie d'une page à fond image : « fond image non exporté » (pas « fond PDF »)", async () => {
-    const r = await buildBoardDocument(fakeCore, [{ background: null, backdrop: "images/fond.png", objects: [] }], new Map([["images/fond.png", PNG]]), deps());
+    const r = await buildBoardDocument(realCore, [{ background: null, backdrop: "images/fond.png", objects: [] }], new Map([["images/fond.png", PNG]]), deps());
     const out = await boardListOf(r.doc, r.assets, "iwb");
     expect(out.warnings).toEqual(["1 fond image non exporté"]);
   });
 
   it("OG89 D12 : page portrait posée par SetPageMode (première page) et AddPage.mode (suivantes), paysage sinon", async () => {
     const PORTRAIT = (1920 * 16) / 9;
-    const r = await buildBoardDocument(fakeCore, [
+    const r = await buildBoardDocument(realCore, [
       { background: null, portrait: true, objects: [] },
       { background: null, objects: [] },
       { background: null, portrait: true, objects: [] },
@@ -618,7 +618,7 @@ describe("board-io : OG89 (polygone, coins, alignement, portrait)", () => {
 
 describe("board-io : page 4:3 (OH72)", () => {
   it("page SMART 1 920 × 1 440 : garde son format, et son fond couvre toute la page", async () => {
-    const r = await buildBoardDocument(fakeCore, [
+    const r = await buildBoardDocument(realCore, [
       { background: "#ffeecc", fourThree: true, objects: [] },
       { background: null, objects: [] },
       { background: null, fourThree: true, objects: [] },
@@ -642,9 +642,9 @@ describe("board-io : attente entre deux pages (OG99, D25)", () => {
     const seen: number[] = [];
     let placed = 0;
     const yieldPage = vi.fn(async () => void seen.push(placed++));
-    const r = await buildBoardDocument(fakeCore, pages, new Map(), { ...deps(), yieldPage });
+    const r = await buildBoardDocument(realCore, pages, new Map(), { ...deps(), yieldPage });
     expect([yieldPage.mock.calls.length, seen]).toEqual([3, [0, 1, 2]]);
-    const plain = await buildBoardDocument(fakeCore, pages, new Map(), deps());
+    const plain = await buildBoardDocument(realCore, pages, new Map(), deps());
     expect(r.doc.pageIds().map((id) => r.doc.elementIds(id).length)).toEqual(plain.doc.pageIds().map((id) => plain.doc.elementIds(id).length));
     expect(r.warnings).toEqual(plain.warnings);
   });
@@ -663,9 +663,9 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
   const cellIn = (t: TableElement["table"], r: number, c: number) => t.cells.find((x) => x.row === t.rows[r]!.id && x.col === t.cols[c]!.id);
   /** Fausse liaison qui refuse la commande `type` (défaut du cœur, D19). */
   const refusing = (type: string): CoreFactory => ({
-    ...fakeCore,
+    ...realCore,
     blank: (mode) => {
-      const d = fakeCore.blank(mode);
+      const d = realCore.blank(mode);
       const apply = d.apply.bind(d);
       d.apply = (cmd) => {
         if (cmd.type === type) throw new Error("refusé");
@@ -678,9 +678,9 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
    *  cœur, qui ne relit ni `ha`, `va` ni la bordure des cases (limite du faux, pas du cœur Rust) ; ces trois-là se
    *  contrôlent donc sur les commandes posées. */
   const recording = (log: Command[]): CoreFactory => ({
-    ...fakeCore,
+    ...realCore,
     blank: (mode) => {
-      const d = fakeCore.blank(mode);
+      const d = realCore.blank(mode);
       const apply = d.apply.bind(d);
       d.apply = (cmd) => {
         log.push(cmd);
@@ -777,12 +777,12 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
     expect(withInset.transform[5] - plain.transform[5]).toBeCloseTo(16.25 - TABLE_PADDING, 9);
   });
   it("OH67 D8b : tableau sans colonne, ou d'épaisseur nulle : compté illisible", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([{ ...TABLE, cols: [], cells: [] }, { ...TABLE, width: 0 }]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([{ ...TABLE, cols: [], cells: [] }, { ...TABLE, width: 0 }]), new Map(), deps());
     expect(viewsOf(r.doc)).toEqual([]);
     expect(r.warnings).toEqual(["page 1 : 2 éléments illisibles ignorés"]);
   });
   it("OH67 H5 : copie .iwb d'un document né d'un tableau importé : « 1 tableau non exporté »", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([TABLE]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([TABLE]), new Map(), deps());
     expect((await boardListOf(r.doc, r.assets, "iwb")).warnings).toEqual(["1 tableau non exporté"]);
   });
 });
@@ -790,7 +790,7 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
 describe("board-io : OG91 (texte du flux)", () => {
   it("OG91 (D25) texte du flux : justifié, interligne et espaces posés dans SetText.look ; texte sans champ : aucun look", async () => {
     const text = (y: number, t: string, extra: Partial<Extract<BoardObject, { kind: "text" }>> = {}): BoardObject => ({ kind: "text", m: ID, x: 0, y, boxWidth: 200, boxHeight: 40, size: 24, color: "#000000", spans: [{ text: t, attrs: {} }], ...extra });
-    const r = await buildBoardDocument(fakeCore, onePage([
+    const r = await buildBoardDocument(realCore, onePage([
       text(100, "Titre", { align: "justify", lineHeight: 1.2, spaceBefore: 0.5, spaceAfter: 1 }),
       text(200, "Neutre"),
     ]), new Map(), deps());
@@ -809,7 +809,7 @@ describe("OH68 pose du dégradé (D27)", () => {
   const rect = (gradient: Gradient): BoardObject => ({ kind: "shape", shape: "rect", m: ID, x0: 10, y0: 20, x1: 110, y1: 70, color: "#000000", width: 1, fill: "#00ff00", gradient });
 
   it("OH68 pose : rect à dégradé : SetStyle posé, vue gradient au carré unité, fill = couleur à 0,5", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([rect(grad())]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([rect(grad())]), new Map(), deps());
     const v = viewsOf(r.doc)[0] as ShapeElement;
     expect(r.warnings).toEqual([]);
     const g = decodeGradient(v.shape.gradient);
@@ -820,7 +820,7 @@ describe("OH68 pose du dégradé (D27)", () => {
 
   it("OH68 pose : polygone à dégradé : repère = boîte des sommets", async () => {
     const pg: BoardObject = { kind: "polygon", m: ID, color: "#000000", width: 1, fill: "#00ff00", points: [100, 100, 200, 100, 150, 180], gradient: { ...grad(), m: [100, 0, 0, 80, 100, 100] } };
-    const r = await buildBoardDocument(fakeCore, onePage([pg]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([pg]), new Map(), deps());
     const v = viewsOf(r.doc)[0] as ShapeElement;
     const g = decodeGradient(v.shape.gradient);
     expect(g).not.toBeNull();
@@ -828,7 +828,7 @@ describe("OH68 pose du dégradé (D27)", () => {
   });
 
   it("OH68 pose : forme refusée au SetStyle (dégradé de 33 arrêts, que `toUnit` ne réduit pas) : forme gardée en couleur unie, 1 illisible", async () => {
-    const r = await buildBoardDocument(fakeCore, onePage([rect(grad(33))]), new Map(), deps());
+    const r = await buildBoardDocument(realCore, onePage([rect(grad(33))]), new Map(), deps());
     const v = viewsOf(r.doc)[0] as ShapeElement;
     expect(v.shape.gradient).toBeUndefined();
     expect(v.shape.fill).toBe("#00ff00");
@@ -839,7 +839,7 @@ describe("OH68 pose du dégradé (D27)", () => {
 describe("OH68 export du dégradé (D25)", () => {
   const GRAD = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as never;
   const withGradients = (n: number): CoreDocument => {
-    const draft = fakeCore.blank();
+    const draft = realCore.blank();
     const page = draft.pageIds()[0]!;
     for (let i = 0; i < n; i++) {
       const id = draft.apply({ type: "AddShape", page, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: { color: "#000000", width: 2 }, fill: null }).ids[0]!;
@@ -863,7 +863,7 @@ describe("OH68 export du dégradé (D25)", () => {
   });
 
   it("D25 : image détourée (pixels transparents du PNG) : écrite telle quelle, aucun avis de détourage", async () => {
-    const built = await buildBoardDocument(fakeCore, onePage([{ kind: "image", m: ID, x: 5, y: 5, w: 64, h: 32, path: "images/a.png" }]), new Map([["images/a.png", PNG]]), deps());
+    const built = await buildBoardDocument(realCore, onePage([{ kind: "image", m: ID, x: 5, y: 5, w: 64, h: 32, path: "images/a.png" }]), new Map([["images/a.png", PNG]]), deps());
     const r = await boardListOf(built.doc, built.assets, "iwb");
     expect(r.files).toHaveLength(1);
     expect(r.warnings).toEqual([]);
@@ -899,7 +899,7 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
   });
 
   it("OH13 posés sur leur page à l'import, sans étape d'annulation ; page nue sans rideau", async () => {
-    const r = await buildBoardDocument(fakeCore, C1_PAGES, new Map(), deps());
+    const r = await buildBoardDocument(realCore, C1_PAGES, new Map(), deps());
     const [p1, p2] = r.doc.pageIds();
     expect(r.doc.page(p1!)?.curtain).toEqual(C1_PAGES[0]!.curtain);
     expect(r.doc.page(p1!)?.spotlight).toEqual(C1_PAGES[0]!.spotlight);
@@ -910,8 +910,8 @@ describe("board-io : rideau et projecteur (OH13, DA-4)", () => {
   });
 
   it("OH13 (#14) : rideau et projecteur bien posés, l'export .iwb et .ubz rend le même flux que sans eux, ni 16 ni 17", async () => {
-    const r = await buildBoardDocument(fakeCore, C1_PAGES, new Map(), deps());
-    const bare = await buildBoardDocument(fakeCore, C1_BARE, new Map(), deps());
+    const r = await buildBoardDocument(realCore, C1_PAGES, new Map(), deps());
+    const bare = await buildBoardDocument(realCore, C1_BARE, new Map(), deps());
     // Sans cette garde, le test passerait aussi sur un import qui oublie le rideau.
     expect(r.doc.page(r.doc.pageIds()[0]!)?.curtain).toEqual(C1_PAGES[0]!.curtain);
     expect(r.doc.page(r.doc.pageIds()[0]!)?.spotlight).toEqual(C1_PAGES[0]!.spotlight);
@@ -946,7 +946,7 @@ describe("OH68 T15 : image détourée enregistrée puis rouverte (coupe 2 de D34
     const r = pdfPageToBoard(p, 0);
     const [png] = await encodeBoardImages(r.pixels);
     const d = { ...deps(), decode: vi.fn(async (_b: Blob, _k: string) => ({ bitmap: { close() {} } as unknown as ImageBitmap, w: 20, h: 20 })) };
-    const built = await buildBoardDocument(fakeCore, [r.page], new Map([[png!.path, new Blob([png!.bytes as BlobPart])]]), d);
+    const built = await buildBoardDocument(realCore, [r.page], new Map([[png!.path, new Blob([png!.bytes as BlobPart])]]), d);
     const saved = await boardListOf(built.doc, built.assets, "iwb");
     expect(saved.files).toHaveLength(1);
     expect(saved.files[0]!.bytes).toEqual(png!.bytes);
@@ -955,7 +955,7 @@ describe("OH68 T15 : image détourée enregistrée puis rouverte (coupe 2 de D34
     expect(px[4 * (19 * 20 + 19) + 3]).toBe(0);
     expect(Array.from(px.subarray(4 * (10 * 20 + 10), 4 * (10 * 20 + 10) + 4))).toEqual([120, 120, 120, 255]);
     const back = decodeBoardList(saved.list.ops, saved.list.texts);
-    const reopened = await buildBoardDocument(fakeCore, back, new Map(saved.files.map((f) => [f.path, new Blob([f.bytes as BlobPart])])), d);
+    const reopened = await buildBoardDocument(realCore, back, new Map(saved.files.map((f) => [f.path, new Blob([f.bytes as BlobPart])])), d);
     const v = viewsOf(reopened.doc)[0]!;
     if (v.kind !== "image") throw new Error(v.kind);
     expect([v.image.w, v.image.h]).toEqual([20, 20]);

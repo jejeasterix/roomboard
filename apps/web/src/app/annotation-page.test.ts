@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { EngineState } from "../engine/engine";
 import { ANNOTATION_EVENTS } from "../platform/annotation-port";
 import { toBase64 } from "../platform/clipboard";
@@ -59,7 +59,7 @@ function setup(o: { hit?: boolean; gate?: boolean; slowRead?: boolean; viewWidth
     channel: c.ch,
     read: async (bytes) => {
       if (o.slowRead === true) await new Promise<void>((resolve) => reads.push(resolve));
-      return { doc: fakeCore.load(bytes), assets: createAssetStore() };
+      return { doc: realCore.load(bytes), assets: createAssetStore() };
     },
     encode: async (doc: CoreDocument, _a: AssetStore) => doc.save("2026-11-23T00:00:00Z", "0.1.0"),
     makeSession: async (doc, _assets, opaque) => {
@@ -92,7 +92,7 @@ function setup(o: { hit?: boolean; gate?: boolean; slowRead?: boolean; viewWidth
   });
   return { page, c, boards, ignores, opaques, frames, palms, gates, reads, calls, tick: async () => { tick?.(); await new Promise((r) => setTimeout(r, 0)); }, stops: () => stops, polling: () => tick !== null };
 }
-const blank = () => toBase64(fakeCore.blank().save("2026-11-23T00:00:00Z", "0.1.0"));
+const blank = () => toBase64(realCore.blank().save("2026-11-23T00:00:00Z", "0.1.0"));
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("page annotate (C11a, P2, P4, P9, P24)", () => {
