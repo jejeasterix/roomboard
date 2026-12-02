@@ -700,7 +700,8 @@ const run = async (name, fn) => {
   if (!wanted(name)) return;
   try { await fn(); } catch (e) { failed = true; console.error(e instanceof Echec ? e.message : e); }
 };
-await run("AV", eclateeAvant);
+// AV ne vaut que sur un build de main : jouée seulement si `--seulement AV` la nomme (jamais dans verifier.sh --e2e).
+if (only?.includes("AV")) await run("AV", eclateeAvant);
 await run("E1", async () => { await eclateeCube(IPAD, "ipad"); await eclateeCube(FULL, "bureau"); });
 await run("E2", eclateeSept);
 await run("S1", s1);
