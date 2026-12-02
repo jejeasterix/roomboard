@@ -9,14 +9,15 @@ Aucun code ni essai n'est changé par cette étude.
   au moins 77 976 o au module principal (mesuré), deux fois la marge. Le transport reste en fonctions positionnelles ;
   ce qui devient unique, c'est le jugement.
 - **Les tests du moteur peuvent passer au vrai Wasm presque tels quels** : 2 261 tests sur 2 311 passent sans
-  changement (mesuré). Le temps de la suite monte d'environ 2 %. Une fois la bascule faite, la fausse liaison (3 921 lignes) peut
+  changement (mesuré). Le temps de la suite monte d'environ 3 % (130 s au lieu de 126 s). Une fois la bascule faite, la fausse liaison (3 921 lignes) peut
   disparaître : aucun test n'utilise d'elle un temps, une taille de chargement ou une mesure.
 - **Recommandation : faire avant le chapitre 16**, en quatre lots, dont le premier ne coûte qu'une demi-journée. Effet
-  sur la marge Wasm : nul (lots de tests) ou de l'ordre de quelques dizaines d'octets (lot du pont, estimé, non mesuré).
+  sur la marge Wasm : nul pour les lots de tests ; faible pour le lot du pont (estimé à quelques centaines d'octets au plus, non mesuré).
 
 Prémisse : la décision D36 du socle n'a jamais dit qu'il fallait une fausse liaison pour toujours. Elle disait que le
 lot 3 pouvait avancer sur une fausse liaison **jusqu'au merge du lot 2**. C'est la règle « fausse liaison suivie à
-chaque commande » (`docs/plans/usage-cadrage.md:132`, 19/11) qui a rendu le faux permanent.
+chaque commande » qui a rendu le faux permanent : d'abord le plan du lot 4 (`docs/plans/socle-lot4-PLAN.md:17`, tâche T46),
+puis `docs/plans/usage-cadrage.md:132` (19/11).
 
 ---
 
@@ -24,7 +25,9 @@ chaque commande » (`docs/plans/usage-cadrage.md:132`, 19/11) qui a rendu le fau
 
 ### Ce que coûte une commande aujourd'hui
 
-Trois commandes récentes, de trois chantiers (lignes ajoutées par `git show --numstat`, code hors tests) :
+Trois commandes récentes, de trois chantiers. Lignes ajoutées : `git show --numstat` des commits du cœur et du pont TS
+(pas du merge), fichiers de code seulement, tests en ligne des fichiers Rust non retranchés ; ordre de grandeur, pas
+un compte exact :
 
 | Commande | Chantier, PR | Fichiers de code | Fichiers de test | Lignes de code |
 |---|---|---|---|---|
@@ -40,12 +43,13 @@ Les écritures obligatoires, pour chaque commande :
    `set_name_lists` `:2044`, `set_cover` `:1157`, `apply_grid` `:1215`).
 3. `apps/web/src/core/api.ts` : type de la commande et, souvent, copie des bornes et du message
    (`BAD_NAMES_MESSAGE` `:836`, `BAD_COVER_MESSAGE` `:105`).
-4. `apps/web/src/core/wasm-core.ts` : `case` de `apply` (52 `case`, `:662-929`).
-5. `apps/web/src/core/fake-core.ts` : `case` de `apply` (52 `case`, `:1703-2974`), plus état, copie, enregistrement,
+4. `apps/web/src/core/wasm-core.ts` : `case` de `apply` (52 `case`, `:662-933`).
+5. `apps/web/src/core/fake-core.ts` : `case` de `apply` (52 `case`, `:1703-3007`), plus état, copie, enregistrement,
    lecture et règle de refus (`SetNameLists` touche 10 endroits du faux, de `:86` à `:3807`).
-6. `apps/cli/src/ops.ts:18` (`COMMAND_TYPES`) et le compte en dur `apps/cli/src/ops.test.ts:46` (`toBe(52)`).
+6. `apps/cli/src/ops.ts:12-19` (`COMMAND_TYPES`) et le compte en dur `apps/cli/src/ops.test.ts:46` (`toBe(52)`).
 
-La liste des commandes existe donc cinq fois : l'enum Rust, les deux `switch` TS, `COMMAND_TYPES` et le compte du test.
+La liste des commandes existe donc six fois : l'enum Rust, l'union `Command` d'`api.ts`, les deux `switch` TS,
+`COMMAND_TYPES` et le compte du test.
 
 ### Les règles de refus écrites plusieurs fois
 
@@ -66,11 +70,19 @@ trois commandes), car le contrat `describe.each` les compare. Une divergence de 
 - `ImportTable` (`wasm-core.ts:898-899`) et `SetTableLook` (`:883-887`) suivent le même schéma : le pont code « aucun »
   par `""`, donc le TS doit refuser `""` avant l'appel.
 
-Cause commune : **le codage positionnel du pont perd de l'information** (`NaN` = absent, `""` = aucun). Le TS doit
-alors juger à la place du cœur.
+Ces pré-contrôles ont trois causes, toutes liées au codage positionnel du pont :
 
-Le contrat `apps/web/src/core/wasm-core.contract.test.ts` (6 999 lignes) compte 41 blocs joués par les deux cœurs
-(318 `it`), 13 blocs joués par le vrai seulement (43 `it`) et 6 par le faux seulement (11 `it`). La fausse liaison déclare
+| Cause | Pré-contrôles | Ce que dit le code |
+|---|---|---|
+| valeur de sens « absent » ou « aucun » | rideau (`wasm-core.ts:799-801`), `ImportTable` (`:899`) | `NaN` = bord absent ; `""` = aucun |
+| conversion silencieuse de wasm-bindgen | rang (`:216-219`, appelé `:676`, `:679`), projecteur (`:810-812`) | « wasm-bindgen tronquerait sans erreur : 0,5 → 0 » (`:214`) ; `Float64Array` convertirait un texte en nombre (`:805-806`) |
+| union aplatie en arguments | `SetTableLook` (`:887`) | la clé choisit quel argument positionnel est rempli (`:883-885`) |
+
+Dans les trois cas, le TS juge parce que le pont ne transmet pas la valeur telle quelle.
+
+Le contrat `apps/web/src/core/wasm-core.contract.test.ts` (6 999 lignes) compte 41 blocs `describe.each` joués par les
+deux cœurs (318 `it`), 13 blocs `skipIf` du vrai module (dont deux comparent en fait les deux cœurs, `:4372`, `:6983`)
+et 6 blocs du faux seul. L'aide partagée `oi68Contrat` (`:6906`, 4 `it`) est jouée une fois par chaque côté. La fausse liaison déclare
 cinq écarts (`fake-core.ts:4-7`, `:16-19`, `:23`, `:39`, `:2898`).
 
 L'audit du 21/11 a déjà relevé l'ajout d'une commande (`docs/audits/2026-11-21-audit-architecture.md:130`) et une
@@ -98,11 +110,15 @@ Le pont avait déjà évité `#[serde(untagged)]` pour la même raison (`roomboa
 
 Le transport reste positionnel : c'est le plus économe en octets. Ce qui change, c'est **qui juge**.
 
-1. **Pont sans perte.** Chaque argument facultatif passe en `Option<f64>`, `Option<String>` ou avec un masque de
-   présence, au lieu de `NaN` ou `""`. Le cœur reçoit alors la valeur telle quelle, et c'est lui qui refuse un `NaN`
-   ou une chaîne vide.
-2. **`wasm-core.ts` ne fait que transmettre.** Les six pré-contrôles de `apply` (`:676`, `:679`, `:799-812`, `:887`,
-   `:899`) disparaissent. Il ne reste que la conversion de forme (tableau vers `Float64Array`). Les messages
+1. **Pont sans perte**, une réponse par cause (tableau du § 1) :
+   - « absent » ou « aucun » : `Option<f64>`, `Option<String>` ou un masque de présence, au lieu de `NaN` ou `""`.
+     Le cœur refuse alors lui-même un `NaN` ou une chaîne vide (rideau, `ImportTable`).
+   - conversion silencieuse : le rang passe en `f64`, et le cœur refuse un rang non entier ou hors bornes (`BadIndex`).
+   - projecteur et `SetTableLook` : un contrôle de **type** reste en TS (un texte là où il faut un nombre, une clé
+     inconnue). C'est de la forme, pas une règle de domaine : il ne dit rien des bornes et ne recopie aucune règle du cœur.
+     L'autre voie, décoder un `JsValue` dans le pont, n'est pas chiffrée ici.
+2. **`wasm-core.ts` ne fait que transmettre.** Quatre des six pré-contrôles disparaissent (rideau, `ImportTable`,
+   rang deux fois). Restent la conversion de forme et les deux contrôles de type ci-dessus. Les messages
    viennent déjà du `Display` du cœur (`js_message`, `lib.rs:81`) : `api.ts` ne garde que les constantes dont l'interface
    a besoin (bouton grisé à 20 listes, par exemple).
 3. **Plus de fausse liaison** (point 3). La règle de refus n'est alors écrite qu'une fois, en Rust.
@@ -140,7 +156,7 @@ ajoutée (contrat `describe.each` fake / vrai cœur) ». Depuis, la référence 
 
 Ce qui a changé depuis le 16/11 :
 
-- Le vrai module existe, et les tests le chargent déjà, dans 7 fichiers (`initSync`, environ 15 ms par fichier).
+- Le vrai module existe, et les tests le chargent déjà, dans 11 fichiers (`initSync`, environ 15 ms par fichier).
 - `scripts/verifier.sh:76` construit le Wasm et exige sa présence (`ROOMBOARD_WASM_REQUIRED=1`) avant les tests.
 - Le faux a grandi jusqu'à 3 921 lignes et cinq écarts déclarés. Il est devenu le deuxième cœur à tenir.
 
@@ -153,8 +169,8 @@ Essai jetable : les imports de `fake-core` de `engine`, `app` et `ui` remplacés
 
 | Périmètre | Tests | Échecs | Durée faux → vrai |
 |---|---|---|---|
-| `src/engine` | 2 216 | 5 | 28 s → 30 s |
-| `src/app` et `src/ui` | 2 993 | 45 | 98 s → 100 s |
+| `src/engine` | 2 216 | 5 | 28 s → 30 s (+7 %) |
+| `src/app` et `src/ui` | 2 993 | 45 | 98 s → 100 s (+2 %) |
 
 61 fichiers de ces trois dossiers importent `fakeCore`, pour 2 311 tests. Les 50 échecs tiennent dans 7 fichiers :
 
@@ -177,13 +193,13 @@ mesure. Aucun des trois n'est servi par le faux aujourd'hui :
 - Chargement lent ou raté : aucun test ne le simule par le faux.
 
 Choix : **pas de module de faux.** Un test qui a besoin d'un chargement lent ou raté enveloppe la fabrique réelle
-(`{...core, load}`), comme `board-io.test.ts:462` le fait déjà. Les quatre fichiers qui testent le faux lui-même
+(`{...core, load}`), comme `board-io.test.ts:462` enveloppe déjà la fabrique pour remplacer `blank`. Les quatre fichiers qui testent le faux lui-même
 (`fake-core.test.ts`, `fake-formes.test.ts`, `fake-lines.test.ts`, `fake-geometry-parity.test.ts`) partent avec lui.
 
 Ce qu'il faut :
 
-1. Un seul chargeur, `apps/web/src/test-support/real-core.ts`, à la place des 7 copies (`fake-geometry-parity`,
-   `zone-s6-banc`, `trace`, `grid-cache`, `fenetres-core`, `desktop-page`, le contrat).
+1. Un seul chargeur, `apps/web/src/test-support/real-core.ts`, à la place des 11 copies du chargement du module
+   principal (`git grep -l initSync -- apps/web/src` : 14 fichiers, dont 3 ne chargent que le module `formats`).
 2. Un échec clair si le `.wasm` manque (« construis le module : … »), au lieu d'un saut silencieux. Le build des tests
    n'a pas besoin de `wasm-opt` : `cargo build` et `wasm-bindgen` suffisent (1 min 08 s à froid sur la VM).
 3. Les 7 fichiers ci-dessus corrigés : octets produits par le vrai `save()`, données valides, et une enquête sur
@@ -193,12 +209,14 @@ Ce qu'il faut :
 
 | Lot | Contenu | Taille | Risque | Essais touchés | Marge Wasm |
 |---|---|---|---|---|---|
-| L1 | chargeur partagé, échec clair sans `.wasm` | ½ jour | faible | 7 fichiers de test | 0 |
+| L1 | chargeur partagé, échec clair sans `.wasm` | ½ jour | faible | 11 fichiers de test | 0 |
 | L2 | `engine`, `app`, `ui` sur le vrai module ; 50 tests corrigés ; enquête `free()` | 1 à 2 jours | moyen (38 tests de `workspace`) | 61 fichiers de test | 0 |
-| L3 | pont sans perte, pré-contrôles retirés de `wasm-core.ts` | ½ à 1 jour | faible | contrat (refus `NaN`, `""`, rang) | quelques dizaines d'o (estimé, non mesuré) |
+| L3 | pont sans perte, quatre pré-contrôles retirés de `wasm-core.ts` | ½ à 1 jour | faible | contrat (refus `NaN`, `""`, rang) | quelques centaines d'o au plus (estimé, non mesuré) |
 | L4 | contrat sur le vrai seul ; `fake-core.ts` et ses 4 fichiers de test retirés ; copies de `api.ts` réduites | ½ jour | faible après L2 | contrat, `core/`, `platform/` (2), `reconnaissance/` (1), `apps/cli/src/pdf-node.test.ts` | 0 |
 
-Ordre : L1, puis L2 et L3 en parallèle, puis L4. Après L2, une commande neuve n'a plus besoin du faux, même avant L4.
+Ordre : L1, puis L2 et L3 en parallèle, puis L4. Le gain sur chaque commande neuve n'arrive qu'avec L4 : avant, le
+`switch` du faux n'a pas de `default` et `tsc` (`strict`) exige un `case`. Si L4 tarde, poser dès L2 un
+`default: throw new Error("non joué par le faux")` dans `fake-core.ts`.
 
 **Recommandation : avant le chapitre 16.** Chaque commande du chapitre coûterait sinon un `case` du faux, une copie
 de règle et un test de parité. Le gain grandit avec le nombre de commandes ajoutées. L1 et L3 peuvent passer en
