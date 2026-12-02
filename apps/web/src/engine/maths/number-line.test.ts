@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Change, CoreDocument, ShapeElement, TextElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { applyMatrix, linePath, type Pt } from "../../core/shapes";
 import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
@@ -14,7 +14,7 @@ import { bondLabel, LINE_LENGTH, MAX_MINOR, minorAllowed, minorCount, minorDivis
 const measure = (s: string, size: number): number => s.length * size * 0.6;
 const line = (p: Partial<NumberLineOpts>): NumberLineOpts => normalizeLine({ ...DEFAULT_MATHS.numberLine, ...p });
 function pose(p: Partial<NumberLineOpts> = {}, at: readonly [number, number] = [960, 540], viewWidth?: number) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0]!;
   const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, numberLine: line(p) }, measure, ...(viewWidth === undefined ? {} : { viewWidth }) };
   const ch = composeInsert({ doc, insert: (src) => doc.insertFragment(src, page, 0, 0) }, page, (add, fp, frag) => NUMBER_LINE.build(add, fp, [at[0], at[1]], env, frag));
@@ -161,7 +161,7 @@ describe("OH48 M8 droite graduée : réglages, dessin, lecture (#17 à #21, #25,
 });
 
 function toolOn(p: Partial<NumberLineOpts>) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0]!;
   const opts = { ...DEFAULT_MATHS, numberLine: line(p) };
   const ctx: ToolContext = {

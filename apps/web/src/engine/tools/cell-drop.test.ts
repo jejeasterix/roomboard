@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Command } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import { viewsOf } from "../groups";
 import { createCellDrop } from "./cell-drop";
@@ -12,7 +12,7 @@ const measure = (s: string, size: number): number => s.length * size * 0.5;
 const ASSET = { id: "a".repeat(64), name: "x.png", mime: "image/png", size: 1 };
 
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   let alt = false;
   const runs: Command[] = [];
@@ -215,7 +215,7 @@ describe("glisser vers une case (cell-drop, DA3)", () => {
   });
 
   it("D28 : aucun element() pendant le glisser (tableaux et vues lus au begin)", () => {
-    const base = fakeCore.blank();
+    const base = realCore.blank();
     const page = base.pageIds()[0] ?? "";
     let calls = 0;
     const doc = new Proxy(base, {

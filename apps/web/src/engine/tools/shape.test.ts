@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, ShapeKind } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { InputSample } from "../input/sampler";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { constrainEnd, createShapeTool } from "./shape";
@@ -17,7 +17,7 @@ let idA = "";
 let idB = "";
 
 function setup(zoom = 1) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   // Cibles réelles des liaisons simulées, aux places que décrivent les ancres de HIT_A et HIT_B.
   const box = (x0: number): string =>

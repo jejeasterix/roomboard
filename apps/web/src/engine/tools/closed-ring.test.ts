@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { ShapeElement } from "../../core/api";
 import type { Pt } from "../../core/shapes";
 import { worldPoints } from "./line-points";
@@ -8,7 +8,7 @@ import { ringBox, writeClosedRing } from "./closed-ring";
 const PEN = { color: "#000000", width: 4 };
 
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   let inserts = 0;
   const ctx = {

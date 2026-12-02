@@ -1,7 +1,7 @@
 // OI68 (T4) : le moteur et le Cadre — touche W, Cadre A4 au centre de la vue, une étape d'annulation.
 import { describe, expect, it } from "vitest";
 import type { Change } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { FrameLoopDeps } from "../proto/frame-loop";
 import { screenToWorld, worldToScreen } from "./camera";
 import { createEngine } from "./engine";
@@ -52,13 +52,13 @@ function fakeSelect(): SelectionTool {
 }
 
 function setup() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const engine = createEngine({
     doc,
     renderer,
     frames: new Frames(),
     tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: () => fakeSelect() },
-    frameTemplate: () => frameTemplateFor(fakeCore),
+    frameTemplate: () => frameTemplateFor(realCore),
   });
   engine.resize(1280, 720, 1);
   return { doc, engine };
@@ -200,7 +200,7 @@ describe("OI68 barre de l'élément et bande du nom", () => {
 
 /** OI68 (T5) : même moteur, la fausse sélection gardée pour la poser à la main. */
 function setupSel() {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   let sel: SelectionTool = fakeSelect();
   let toolCtx: ToolContext | null = null;
   const engine = createEngine({
@@ -208,7 +208,7 @@ function setupSel() {
     renderer,
     frames: new Frames(),
     tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: (c) => ((toolCtx = c), (sel = fakeSelect())) },
-    frameTemplate: () => frameTemplateFor(fakeCore),
+    frameTemplate: () => frameTemplateFor(realCore),
   });
   engine.resize(1280, 720, 1);
   const page = engine.state().page;
@@ -449,9 +449,9 @@ describe("OI68 moteur : présentation des cadres (T10)", () => {
   function capture() {
     const drawn: Array<Parameters<Renderer["drawScene"]>[3]> = [];
     const rec = { ...renderer, drawScene: (_p: unknown, _c: unknown, _h: unknown, o: Parameters<Renderer["drawScene"]>[3]) => void drawn.push(o) } as unknown as Renderer;
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const frames = new Frames();
-    const engine = createEngine({ doc, renderer: rec, frames, tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: () => fakeSelect() }, frameTemplate: () => frameTemplateFor(fakeCore) });
+    const engine = createEngine({ doc, renderer: rec, frames, tools: { pen: idle, eraser: idle, frame: (ctx) => createFrameTool(ctx), select: () => fakeSelect() }, frameTemplate: () => frameTemplateFor(realCore) });
     engine.resize(1280, 720, 1);
     return { engine, drawn, tick: () => frames.flush() };
   }

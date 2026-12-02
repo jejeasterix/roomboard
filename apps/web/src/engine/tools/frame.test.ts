@@ -1,7 +1,7 @@
 // OI68 (T4) : outil Cadre — glisser, geste minuscule, chevauchement, Entrée et Maj+Entrée (A4).
 import { describe, expect, it } from "vitest";
 import type { Bounds } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { IDENTITY } from "../camera";
 import { frameTemplateFor } from "../frame-template";
 import { addFrame, FRAME_OVERLAP_MESSAGE, type FrameShape, type A4Orientation } from "../frames";
@@ -14,9 +14,9 @@ const key = (k: string, mods: Partial<KeyLike> = {}): KeyLike => ({ key: k, ctrl
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 
 function setup(blocked = false) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   // Chevauchement : un cadre déjà posé sur (0,0)-(500,500), le glisser (10,10)-(110,90) le recouvre.
-  if (blocked) addFrame(doc, frameTemplateFor(fakeCore), doc.pageIds()[0] ?? "", "free", { x0: 0, y0: 0, x1: 500, y1: 500 }, { steps: 0 });
+  if (blocked) addFrame(doc, frameTemplateFor(realCore), doc.pageIds()[0] ?? "", "free", { x0: 0, y0: 0, x1: 500, y1: 500 }, { steps: 0 });
   const added: { shape: FrameShape; rect: Bounds }[] = [];
   const a4: A4Orientation[] = [];
   const notices: string[] = [];

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Command, TextSpan } from "../../core/api";
 import { editSpans, plainSpans } from "../../core/rich-text";
 import type { FormatAction, FormatState } from "../rich-edit";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { Measure, TextSpacing } from "../text-layout";
 import type { TextAlign } from "../../core/look";
 import type { InputSample } from "../input/sampler";
@@ -49,7 +49,7 @@ class FakeHost implements TextEditorHost {
 }
 
 function setup(measure: Measure = narrow, zoom = 1, opacity?: number, labelDone?: (id: string) => void, styleOf?: () => TextStyle) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   let shown = page;
   const runs: Command[] = [];
@@ -491,7 +491,7 @@ describe("outil Texte : transparence (OG11 T9b)", () => {
 describe("outil Texte : alignement (T28)", () => {
   const build = (st: { textAlign?: "center" | "right" | "left" }) => {
     const { ctx, runs } = ((): { ctx: ToolContext; runs: Command[] } => {
-      const doc = fakeCore.blank();
+      const doc = realCore.blank();
       const page = doc.pageIds()[0] ?? "";
       const runs: Command[] = [];
       return { runs, ctx: { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } } };
@@ -518,7 +518,7 @@ describe("outil Texte : alignement (T28)", () => {
   });
   it("saisie en cours : l'alignement choisi dans le panneau s'applique", () => {
     let align: "left" | "right" = "left";
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -535,7 +535,7 @@ describe("outil Texte : alignement (T28)", () => {
 
 describe("outil Texte : police et taille du style courant (T31)", () => {
   it("texte neuf : la taille du style est celle de la boîte et la police est portée par chaque segment", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -549,7 +549,7 @@ describe("outil Texte : police et taille du style courant (T31)", () => {
     expect(runs[0]).toMatchObject({ type: "SetText", size: 48, spans: [{ text: "Bonjour", attrs: { font: "Georgia" } }] });
   });
   it("police du style absente : aucune police posée sur les segments", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -564,7 +564,7 @@ describe("outil Texte : police et taille du style courant (T31)", () => {
     for (const sp of c.spans ?? []) expect(sp.attrs).not.toHaveProperty("font");
   });
   it("T37 : la police écrite est celle de l'ouverture, pas celle du style à la validation", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };
@@ -579,7 +579,7 @@ describe("outil Texte : police et taille du style courant (T31)", () => {
     expect(runs[0]).toMatchObject({ type: "SetText", spans: [{ text: "ab", attrs: { font: "Georgia" } }] });
   });
   it("police du style absente : segments inchangés ; segment qui a déjà sa police : gardée", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
     const runs: Command[] = [];
     const ctx: ToolContext = { doc, page: () => page, camera: () => ({ zoom: 1, tx: 0, ty: 0 }), run: (c) => { runs.push(c); return doc.apply(c); } };

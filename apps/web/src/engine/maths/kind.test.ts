@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CoreDocument, TextElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { composeInsert } from "../tools/compose";
 import { addCenteredText, centerOf, DEFAULT_MATHS, isMathsTool, lineHeight, MATHS_TOOL_IDS, unitOf, unitsOf } from "./kind";
 import { MATHS_KINDS, normalizeMaths } from "./registry";
@@ -24,7 +24,7 @@ describe("OH48 contrat des sortes (DA-1, #6)", () => {
     });
   });
   it("OH48 kind : unitsOf : un groupe extérieur (membres dans l'ordre de la page) et les éléments libres ; unitOf", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const add = (x: number): string => doc.apply({ type: "AddShape", page, shape: "rect", x0: x, y0: 0, x1: x + 10, y1: 10, style: STYLE, fill: null }).ids[0]!;
     const a = add(0);
@@ -39,7 +39,7 @@ describe("OH48 contrat des sortes (DA-1, #6)", () => {
     expect(unitOf(doc, page, b)).toEqual([b]);
   });
   it("OH48 kind : addCenteredText : centré sur cx, boîte du Point, alignement centré ; opacité 0 écrite", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const ctx = { doc, insert: (src: CoreDocument) => doc.insertFragment(src, page, 0, 0) };
     const ch = composeInsert(ctx, page, (add, fp) => {

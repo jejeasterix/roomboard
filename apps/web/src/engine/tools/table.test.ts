@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command, TableData, TextSpan } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { editSpans, plainSpans } from "../../core/rich-text";
 import type { KeyLike } from "../input/keys";
 import type { FormatAction, FormatState } from "../rich-edit";
@@ -78,7 +78,7 @@ class FakePicker implements TablePicker {
 }
 
 function setup(measure: Measure = narrow) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0] ?? "";
   const runs: Command[] = [];
   let changes = 0;

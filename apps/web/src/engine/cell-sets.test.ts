@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_CELLS, type Command } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { cellAt, cellLatticeOf } from "./tools/grid-cells";
 import { planCells, readCellSets, type CellSet } from "./cell-sets";
 
@@ -52,7 +52,7 @@ describe("ensembles de cases (OG73, D8 à D12)", () => {
     expect(planCells([big], "p", [c(500, 500)], "#dc2626", "tap")).toEqual({ commands: [], tooMany: true });
   });
   it("readCellSets : ensembles cells de la page en monde, zones C8 et autres éléments ignorés", () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0] ?? "";
     d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 10, y1: 10, style: { color: "#000000", width: 2 }, fill: null });
     const id = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [c(2, 1).ring] }, color: "#dc2626" }).ids[0] ?? "";
@@ -61,7 +61,7 @@ describe("ensembles de cases (OG73, D8 à D12)", () => {
     expect(sets[0]!.rings[0]).toEqual([...c(2, 1).ring]);
   });
   it("OG73 T21 : Pot sur une copie cachée : l'ensemble caché n'est ni vidé ni réécrit, la case va dans un ensemble visible", () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0] ?? "";
     const hidden = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [c(0, 0).ring, c(1, 0).ring] }, color: "#dc2626" }).ids[0] ?? "";
     const shown = d.apply({ type: "Fill", page: p, target: { kind: "cells", id: null, rings: [c(5, 5).ring] }, color: "#dc2626" }).ids[0] ?? "";

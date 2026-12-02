@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { Pt } from "../../core/shapes";
 import { cornersOf, vertexAngles } from "./angles";
 import { regularRing } from "./polygon";
@@ -7,7 +7,7 @@ import { regularRing } from "./polygon";
 const PEN = { color: "#000000", width: 4 };
 const degs = (pts: readonly Pt[]): number[] => vertexAngles(pts).map((a) => a.deg);
 const shape = (cmd: Record<string, unknown>) => {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const id = doc.apply({ type: "AddShape", page, style: PEN, fill: null, ...cmd } as never).ids[0]!;
   return { doc, id };

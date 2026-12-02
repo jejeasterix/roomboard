@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CoreDocument, GridView, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { Pt } from "../../core/shapes";
 import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
@@ -87,7 +87,7 @@ let clock = 0;
 const at = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: (clock += 16) });
 
 function setupTool(o: { grid?: GridView | null; view?: readonly [number, number] | null } = {}) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0]!;
   if (o.grid) doc.apply({ type: "SetGrid", page, grid: o.grid });
   const mods = { shift: false, alt: false };

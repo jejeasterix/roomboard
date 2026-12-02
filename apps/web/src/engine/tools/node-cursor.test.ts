@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GridView } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { CURSOR_HOME_PX, createNodeCursor } from "./node-cursor";
 
 const grid = (kind: string, snap = true): GridView => ({
@@ -11,7 +11,7 @@ const grid = (kind: string, snap = true): GridView => ({
 });
 
 function setup(g: GridView) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   doc.apply({ type: "SetGrid", page, grid: g });
   let changes = 0;

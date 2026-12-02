@@ -1,7 +1,7 @@
-// OI68 (T3, DA2, DA3) : module des cadres, sans DOM, contre le faux cœur et le gabarit `frameTemplateFor(fakeCore)`.
+// OI68 (T3, DA2, DA3) : module des cadres, sans DOM, contre le faux cœur et le gabarit `frameTemplateFor(realCore)`.
 import { describe, expect, it } from "vitest";
 import type { Bounds, Change, Command, CoreDocument } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { FRAME_TEMPLATE_IDS, frameTemplateFor } from "./frame-template";
 import {
   A4_MM,
@@ -39,10 +39,10 @@ import {
 interface NodeFs { readFileSync(p: URL, enc: "utf8"): string }
 const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
 
-const tpl = frameTemplateFor(fakeCore);
+const tpl = frameTemplateFor(realCore);
 
 function fresh(): { doc: CoreDocument; page: string } {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   return { doc, page: doc.pageIds()[0] ?? "" };
 }
 

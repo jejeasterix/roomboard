@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import { composeInsert } from "../tools/compose";
 import { DEFAULT_MATHS, type MathsEnv } from "./kind";
 import { MONEY, MONEY_VALUES, moneyOf, PLAY_NOTE, readMoney } from "./money";
@@ -8,7 +8,7 @@ import { MATHS_KINDS } from "./registry";
 
 const measure = (s: string, size: number): number => s.length * size * 0.6;
 function pose(cents: number) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const env: MathsEnv = { doc, page, opts: { ...DEFAULT_MATHS, money: { cents } }, measure };
   const ids = composeInsert({ doc, insert: (src) => doc.insertFragment(src, page, 0, 0) }, page, (add, fp, frag) => MONEY.build(add, fp, [500, 400], env, frag))!.ids;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Change, CoreDocument, ShapeElement, TextElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
+import { realCore } from "../../test-support/real-core";
 import type { Pt } from "../../core/shapes";
 import type { InputSample } from "../input/sampler";
 import type { KeyLike } from "../input/keys";
@@ -15,7 +15,7 @@ const measure = (s: string, size: number): number => s.length * size * 0.6;
 const STYLE = { color: "#1e1e1e", width: 3 };
 const withFr = (p: Partial<FractionOpts>): MathsOpts => ({ ...DEFAULT_MATHS, fractions: { ...DEFAULT_MATHS.fractions, ...p } });
 function setup(p: Partial<FractionOpts> = {}) {
-  const doc: CoreDocument = fakeCore.blank();
+  const doc: CoreDocument = realCore.blank();
   const page = doc.pageIds()[0]!;
   let opts = withFr(p);
   const ctx: ToolContext = {
