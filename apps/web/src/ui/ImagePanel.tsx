@@ -171,7 +171,7 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
   /** Curseur d'un effet : valeur lue du brouillon, écrite par `write`. */
   const fxRange = (key: string, label: string, icon: string | null, min: number, max: number, step: number, value: () => number, write: (v: number) => void): JSX.Element => (
     <label class="rb-imgedit-range">
-      <Show when={icon}>{(name) => <Icon name={name()} />}</Show>
+      <Show when={icon} fallback={<span class="rb-imgedit-gap" aria-hidden="true" />}>{(name) => <Icon name={name()} />}</Show>
       <span class="rb-imgedit-label">{label}</span>
       <input type="range" min={min} max={max} step={step} data-image-input={key} value={value()} onInput={(e) => write(num(e))} />
       <output>{value()}</output>
@@ -192,19 +192,16 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
   });
   const thumb = (f: (typeof FILTERS)[number]): JSX.Element => (
     <Show when={base()} fallback={<span class="rb-imgedit-thumb" data-thumb="color" style={{ background: f.color }} />}>
-      {(b) => (
-        <canvas
-          class="rb-imgedit-thumb"
-          data-thumb="image"
-          width={b().width}
-          height={b().height}
-          ref={(c) => {
-            const ctx = c.getContext("2d");
-            if (ctx === null) return;
-            ctx.putImageData(new globalThis.ImageData(filterThumb(b().data, f.id), b().width, b().height), 0, 0);
-          }}
-        />
-      )}
+      {(b) => {
+        let canvas: HTMLCanvasElement | undefined;
+        // Dessin APRÈS la pose de `width` et `height` (qui vident un canevas) : un `ref` s'exécute avant les attributs.
+        createEffect(() => {
+          const ctx = canvas?.getContext("2d");
+          if (ctx === null || ctx === undefined) return;
+          ctx.putImageData(new globalThis.ImageData(filterThumb(b().data, f.id), b().width, b().height), 0, 0);
+        });
+        return <canvas ref={canvas} class="rb-imgedit-thumb" data-thumb="image" width={b().width} height={b().height} />;
+      }}
     </Show>
   );
   const filterKeys = (e: KeyboardEvent): void => {
@@ -218,7 +215,7 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
   /** Curseur d'un réglage : icône (Réglages seulement), libellé, valeur lue ; curseur de la Transparence du panneau d'options. */
   const range = (key: "brightness" | "contrast" | "tolerance" | "soft", label: string, icon: string | null, min: number): JSX.Element => (
     <label class="rb-imgedit-range">
-      <Show when={icon}>{(name) => <Icon name={name()} />}</Show>
+      <Show when={icon} fallback={<span class="rb-imgedit-gap" aria-hidden="true" />}>{(name) => <Icon name={name()} />}</Show>
       <span class="rb-imgedit-label">{label}</span>
       <input type="range" min={min} max="100" step="1" data-image-input={key} value={draft()[key]} onInput={(e) => setPixels({ ...draft(), [key]: num(e) })} />
       <output>{draft()[key]}</output>
@@ -289,7 +286,7 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
       </section>
       <section class="rb-imgedit-sec" aria-label="Forme">
         <h3 class="rb-imgedit-h">Forme</h3>
-        {fxRange("corners", "Coins arrondis", "square", 0, 100, 1, () => fx().corners ?? 0, (v) => setFx({ corners: v }))}
+        {fxRange("corners", "Coins arrondis", "corner-round", 0, 100, 1, () => fx().corners ?? 0, (v) => setFx({ corners: v }))}
         <LabelButton
           icon="layers"
           label="Ombre"
@@ -307,7 +304,7 @@ export function ImagePanel(props: ImagePanelProps): JSX.Element {
           )}
         </Show>
         <LabelButton
-          icon="square"
+          icon="scan"
           label="Contour"
           look="toggle"
           pressed={fx().outline !== undefined}

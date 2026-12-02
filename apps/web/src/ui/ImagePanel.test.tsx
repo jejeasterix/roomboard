@@ -435,4 +435,25 @@ describe("panneau de retouche (OJ9) : filtres, forme", () => {
     expect(decl(".rb-imgedit-filter")).toMatch(/min-inline-size:\s*48px/);
     expect(decl(".rb-imgedit-filter")).toMatch(/min-block-size:\s*48px/);
   });
+  it("vignettes image : le dessin vient après la pose de la taille du canevas (sinon il est effacé)", () => {
+    const seen: (string | null)[] = [];
+    const ctx = { putImageData: vi.fn() };
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+      ctx.putImageData.mockImplementation(() => seen.push(this.getAttribute("width")));
+      return ctx as unknown as CanvasRenderingContext2D;
+    });
+    vi.stubGlobal("ImageData", class { constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {} });
+    const edit = fakeEdit();
+    edit.thumbnail.mockReturnValue({ width: 2, height: 2, data: new Uint8ClampedArray(16), colorSpace: "srgb" } as unknown as globalThis.ImageData);
+    const { container } = setup(undefined, edit);
+    expect(container.querySelectorAll('canvas[data-thumb="image"]').length).toBe(8);
+    expect(ctx.putImageData).toHaveBeenCalledTimes(8);
+    expect(seen).toEqual(Array(8).fill("2"));
+    getContext.mockRestore();
+    vi.unstubAllGlobals();
+  });
+  it("curseurs d'une même section : chacun réserve la place de l'icône (même début de piste)", () => {
+    const { container } = setup();
+    for (const row of container.querySelectorAll(".rb-imgedit-range")) expect(row.querySelector(".rb-icon, .rb-imgedit-gap")).not.toBeNull();
+  });
 });

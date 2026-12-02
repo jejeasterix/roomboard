@@ -789,16 +789,16 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-imgedit button:focus-visible, .rb-imgedit input:focus-visible, .rb-imgedit select:focus-visible { outline: 2px solid var(--rf-violet-600); outline-offset: -2px; }
 .rb-imgedit .rb-opt-primary:focus-visible { outline-offset: 2px; }
 .rb-imgedit-range, .rb-imgedit-field { display: flex; align-items: center; gap: 8px; padding-inline-start: 4px; }
-.rb-imgedit-range > .rb-icon { flex: none; }
+.rb-imgedit-range > .rb-icon, .rb-imgedit-range > .rb-imgedit-gap { flex: none; inline-size: var(--rb-icon); block-size: var(--rb-icon); }
 .rb-imgedit-label { flex: none; inline-size: 92px; color: var(--rf-gray-800); }
 .rb-imgedit-range input[type="range"] { flex: 1 1 auto; min-inline-size: 0; block-size: 48px; margin: 0; accent-color: var(--rf-violet-600); }
 .rb-imgedit-range output { flex: none; inline-size: 32px; text-align: end; font-variant-numeric: tabular-nums; color: var(--rf-gray-800); }
 .rb-imgedit-filters { display: flex; flex-wrap: wrap; gap: 4px; }
-.rb-imgedit-filter { display: grid; justify-items: center; align-content: start; gap: 2px; inline-size: 68px; min-inline-size: 48px; min-block-size: 48px; padding: 4px 0; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+.rb-imgedit-filter { display: grid; justify-items: center; align-content: start; gap: 2px; inline-size: 68px; min-inline-size: 48px; min-block-size: 48px; padding: 4px 2px; border: 0; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-gray-800); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
 .rb-imgedit-filter:hover { background: var(--rf-gray-50); }
 .rb-imgedit-filter[aria-pressed="true"] { background: var(--rf-violet-100); color: var(--rf-violet-700); box-shadow: inset 0 0 0 1px var(--rf-violet-600); }
 .rb-imgedit-thumb { display: block; inline-size: 56px; block-size: 56px; box-sizing: border-box; border: 1px solid var(--rf-gray-300); border-radius: var(--rf-radius-md); object-fit: cover; }
-.rb-imgedit-filter-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-imgedit-filter-name { max-inline-size: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
 .rb-imgedit-colors { padding-inline-start: 4px; }
 .rb-imgedit-pick { display: flex; align-items: center; gap: 8px; }
 .rb-imgedit-pick .rb-opt-toggle { flex: 1 1 auto; inline-size: auto; }

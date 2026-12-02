@@ -205,6 +205,19 @@ async function scenario(page, url, { tmp }) {
     const b = await page.locator(sel).boundingBox();
     check(b.width >= 48 && b.height >= 48, `S1 : cible ${sel} : ${Math.round(b.width)} × ${Math.round(b.height)} px (>= 48)`);
   }
+  // Vignette Sépia : un aperçu réel (canevas aux pixels non blancs) ou, à défaut, une pastille colorée ; jamais une case vide.
+  const thumbInk = () =>
+    page.$eval('[data-image-filter="sepia"] [data-thumb]', (el) => {
+      if (el instanceof HTMLCanvasElement) {
+        const d = el.getContext("2d").getImageData(0, 0, el.width, el.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245)) n++;
+        return n / (d.length / 4);
+      }
+      const c = getComputedStyle(el).backgroundColor.match(/\d+/g)?.map(Number) ?? [255, 255, 255];
+      return c[0] < 245 || c[1] < 245 || c[2] < 245 ? 1 : 0;
+    });
+  await until(async () => (await thumbInk()) > 0.5, "S1 : la vignette Sépia montre des pixels non blancs");
   await tap('[data-image-filter="sepia"]');
   await until(async () => sepiaLike(await pixel(LEFT)) && sepiaLike(await pixel(RIGHT)), "S1 : tap sur Sépia : les deux moitiés virent au sépia (rouge > vert > bleu)");
   check((await page.getAttribute('[data-image-filter="sepia"]', "aria-pressed")) === "true", "S1 : la vignette Sépia est enfoncée");
@@ -313,6 +326,9 @@ async function captures(browser, port, dir) {
       await k.act("apply");
       await k.waitAttr("data-pixels", "pret");
       await frames(page);
+      await page.screenshot({ path: join(dir, `oj9-${name}-apres-bas.png`) });
+      // Haut du panneau : la rangée de filtres et les réglages.
+      await page.evaluate(() => document.querySelector('[data-image-filter="none"]')?.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: join(dir, `oj9-${name}-apres.png`) });
       console.log(`capture : ${join(dir, `oj9-${name}-avant.png`)} et -apres.png`);
     } finally {
