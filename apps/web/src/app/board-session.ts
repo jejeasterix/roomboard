@@ -1244,7 +1244,11 @@ async function buildBoardSession(
     shownPieces = null;
     chosenPiece = null;
     engine.refresh();
-    if (sel === null || sel.spec.explode === undefined) return;
+    if (sel === null) return;
+    if (sel.spec.explode === undefined) {
+      if (orbit?.id === sel.id) models.reshape(sel.id, sel.spec); // rien d'écrit : la vue revient au solide écrit (pas d'aperçu fantôme)
+      return;
+    }
     await replaceSolid(withoutExplode(sel.spec));
   };
   /** Dernière bascule demandée : un deuxième appui pendant l'animation part d'elle, pas de l'état écrit (patron de `unfold-target`). */
