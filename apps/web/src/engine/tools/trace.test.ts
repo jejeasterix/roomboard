@@ -133,7 +133,7 @@ describe("Tracé sur grille : gestes et écriture (OG71 T5)", () => {
 
   for (const [name, core] of [["faux cœur", fakeCore], ["vrai cœur", realCore]] as const) {
     it(`S2 (${name}, H-12) : escalier revenu au premier sommet : ligne fermée remplie du fond courant, un sommet par coin, une étape (D4, D7, D15)`, () => {
-      const s = setup({ core: core!, touch: true, style: { background: "#ff0000" } });
+      const s = setup({ core, touch: true, style: { background: "#ff0000" } });
       glide(s.tool, 1, STAIRS_PATH);
       expect(s.runs).toEqual([]);
       expect(s.inserts()).toBe(1);

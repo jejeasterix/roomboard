@@ -84,9 +84,7 @@ const centre = (e: ShapeElement): readonly [number, number] => {
 
 const cores: [string, CoreFactory][] = [["faux cœur", fakeCore], ["vrai cœur", realCore]];
 
-describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
-  const c = core;
-
+describe.each(cores)("OG73 outil Point (%s)", (_name, c) => {
   it("toucher (482, 278) : disque au nœud (480, 280) et texte « A (2 ; 3) », groupés, une étape", () => {
     const s = setup(c);
     const v0 = s.doc.version();

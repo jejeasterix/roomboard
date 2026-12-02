@@ -379,11 +379,12 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
   });
 });
 
-// Vrai cœur (D7) : vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
-interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
+// Lecture de la fixture `.docx` : `node:fs` et la racine d'`apps/web` (vitest tourne depuis `apps/web`) ; le vrai cœur (D7)
+// vient de `test-support/real-core.ts`, un `.wasm` absent fait échouer le fichier.
+interface NodeFs { readFileSync(p: string): Uint8Array }
 const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const proc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
-const webRoot = proc?.cwd() ?? "."; // vitest tourne depuis `apps/web`
+const proc = (globalThis as { process?: { cwd(): string } }).process;
+const webRoot = proc?.cwd() ?? ".";
 
 it("cli-partage : le vrai module wasm est chargé", () => {
   expect(realWasm.version()).not.toBe("");

@@ -1,5 +1,6 @@
 // Contrat du vrai module Wasm (D33), joué contre `api.ts` (T8) : vrai module chargé par `test-support/real-core.ts` ;
 // un `.wasm` absent fait échouer le fichier.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AssetRef, LineBinding, CellIds, CellLink, CellLook, Change, Command, CoreDocument, CoreFactory, GridInput, GridLevel, ImageElement, ImageParams, Look, LookPatch, Matrix, ShapeElement, ShapeKind, TableBorder, TableData, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 import { BAD_NAMES_MESSAGE, type NameList } from "./api";
@@ -19,10 +20,6 @@ import { createWasmCore, gridArgs, imageParamsArgs, toAssetInfo, toBounds, toCha
 import { realCore, realWasm } from "../test-support/real-core";
 import { FRAME_TEMPLATE_IDS, frameTemplateFor } from "../engine/frame-template";
 import type { UnknownData } from "./api";
-
-// `apps/web` n'a pas `@types/node` : `node:fs` par import dynamique typé localement.
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
 
 it("le vrai module wasm est chargé", () => {
   expect(realWasm.version()).not.toBe("");
@@ -800,13 +797,9 @@ describe.each(c2Factories)("contrat C2 : $name", ({ f }) => {
 });
 
 describe("contrat du vrai module wasm", () => {
-  const core = {
-    version: (): string => realCore.version(),
-    blank: (): CoreDocument => realCore.blank(),
-    load: (b: Uint8Array): CoreDocument => realCore.load(b),
-  };
+  const core = realCore;
 
-  const fixtureOf = (path: string): Uint8Array => new Uint8Array(fs.readFileSync(new URL(path, import.meta.url)));
+  const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
   it("élément de type inconnu : gardé, sans erreur (fixture binaire du cœur et fixture de la fausse liaison)", () => {
     const real = core.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
@@ -981,17 +974,16 @@ describe("contrat du vrai module wasm", () => {
   const packManifest = new TextEncoder().encode('{"format":"roomboard","formatVersion":1,"schema":1,"appVersion":"x","created":"c","modified":"m","kind":"pack"}');
 
   it("C4 : grille en ressource écrite puis relue, kind « grid »", () => {
-    const f = realCore;
-    const d = f.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     d.apply({ type: "SetGrid", page: p, grid: c4Grid });
     const bytes = d.saveGrid("2026-11-21T08:00:00Z", "c4", "Seyès");
-    expect(f.containerKind(bytes)).toBe("grid");
-    const g = f.loadGrid(bytes);
+    expect(realCore.containerKind(bytes)).toBe("grid");
+    const g = realCore.loadGrid(bytes);
     expect(g.page(g.pageIds()[0]!)?.grid).toEqual(c4Grid);
     const [manifest, ybin] = d.saveGridParts("2026-11-21T08:00:00Z", "c4", "Seyès");
-    expect(f.manifestKind(manifest)).toBe("grid");
-    const gp = f.loadGridParts(manifest, ybin);
+    expect(realCore.manifestKind(manifest)).toBe("grid");
+    const gp = realCore.loadGridParts(manifest, ybin);
     expect(gp.page(gp.pageIds()[0]!)?.grid).toEqual(c4Grid);
     gp.free();
     g.free();
@@ -999,12 +991,11 @@ describe("contrat du vrai module wasm", () => {
   });
 
   it("C4 : une grille lue comme objet ou comme document : message de la grille", () => {
-    const f = realCore;
-    const d = f.blank();
+    const d = realCore.blank();
     d.apply({ type: "SetGrid", page: d.pageIds()[0]!, grid: c4Grid });
     const bytes = d.saveGrid("2026-11-21T08:00:00Z", "c4", "G");
-    expect(() => f.loadFragment(bytes)).toThrow("ce fichier est une grille RoomBoard : déposez-la sur une page");
-    expect(() => f.load(bytes)).toThrow("ce fichier est une grille RoomBoard : déposez-la sur une page");
+    expect(() => realCore.loadFragment(bytes)).toThrow("ce fichier est une grille RoomBoard : déposez-la sur une page");
+    expect(() => realCore.load(bytes)).toThrow("ce fichier est une grille RoomBoard : déposez-la sur une page");
     d.free();
   });
 
@@ -1013,10 +1004,9 @@ describe("contrat du vrai module wasm", () => {
   });
 
   it("C4 : faux cœur et vrai module disent la même chose pour « pack » et un type inconnu", () => {
-    const f = realCore;
     expect(() => fakeCore.manifestKind(packManifest)).toThrow(PACK_MESSAGE);
     const autre = new TextEncoder().encode('{"format":"roomboard","formatVersion":1,"schema":1,"appVersion":"x","created":"c","modified":"m","kind":"autre"}');
-    expect(() => f.manifestKind(autre)).toThrow(unknownKindMessage("autre"));
+    expect(() => realCore.manifestKind(autre)).toThrow(unknownKindMessage("autre"));
     expect(() => fakeCore.manifestKind(autre)).toThrow(unknownKindMessage("autre"));
   });
 });
@@ -1582,7 +1572,7 @@ describe("contrôle de forme C9 (lignes de grille)", () => {
 });
 
 describe("contrat C9 : vrai module seulement", () => {
-  const fixture = (path: string): Uint8Array => new Uint8Array(fs.readFileSync(new URL(path, import.meta.url)));
+  const fixture = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
   // Seuil 2 (et non 4) : à l'épaisseur 2, le seuil CR2 vaut 4 et garde les fines du Seyès (7,56) ; points 40 ≥ 8·4.
   it("gridLinesOf (S3) : Seyès et points rendent les lignes de gridLines après SetGrid, épaisseur comprise", () => {
@@ -1876,7 +1866,7 @@ describe("contrôle de forme C10a (tableau)", () => {
 
 describe("contrat C10a : vrai module seulement", () => {
   it("fixture tableau-4x3.roomboard (T2) : un 4 × 3 rempli, première cellule jaune", () => {
-    const bytes = new Uint8Array(fs.readFileSync(new URL("../../../../crates/roomboard-core/tests/fixtures/tableau-4x3.roomboard", import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL("../../../../crates/roomboard-core/tests/fixtures/tableau-4x3.roomboard", import.meta.url)));
     const d = realCore.load(bytes);
     const p = first(d);
     const id = d.elementIds(p).find((e) => d.element(e)?.kind === "table") ?? "";
@@ -2110,7 +2100,7 @@ describe("contrôle de forme C10b (tableau)", () => {
 
 describe("contrat C10b : vrai module seulement", () => {
   it("fixture tableau-fusion-ombrage.roomboard (F30, S3) : « Lundi » sur deux colonnes, trois cellules ombrées", () => {
-    const bytes = new Uint8Array(fs.readFileSync(new URL("../../../../crates/roomboard-core/tests/fixtures/tableau-fusion-ombrage.roomboard", import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL("../../../../crates/roomboard-core/tests/fixtures/tableau-fusion-ombrage.roomboard", import.meta.url)));
     const d = realCore.load(bytes);
     const id = d.elementIds(first(d)).find((e) => d.element(e)?.kind === "table") ?? "";
     const t = tableOf(d, id);
@@ -3106,7 +3096,7 @@ describe("contrôle de forme C6a", () => {
 
 describe("contrat C6a : vrai module seulement", () => {
   it("fixture socle-v1.roomboard (d'avant C6a, S5, D21) : fond blanc, le pot y colore le fond, relu après enregistrement", () => {
-    const bytes = new Uint8Array(fs.readFileSync(new URL("../../../../crates/roomboard-core/tests/fixtures/socle-v1.roomboard", import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL("../../../../crates/roomboard-core/tests/fixtures/socle-v1.roomboard", import.meta.url)));
     const d = realCore.load(bytes);
     const p = first(d);
     expect(bg(d, p)).toBe("#ffffff");
@@ -4351,7 +4341,7 @@ describe.each(factories)("contrat C6b : $name", ({ f }) => {
 // l'original » retire un `sourceAsset` illisible en une étape. Mêmes commandes sur `image-c6b-brut.roomboard` (vrai
 // module) et `image-c6b-brut.fake.json` (fausse liaison) ; vues, étapes et versions comparées à chaque temps.
 describe("parité C6b : champs bruts d'un fichier chargé", () => {
-  const fixtureOf = (path: string): Uint8Array => new Uint8Array(fs.readFileSync(new URL(path, import.meta.url)));
+  const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
   const both = (): { real: CoreDocument; fake: CoreDocument } => ({
     real: realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/image-c6b-brut.roomboard")),
     fake: fakeCore.load(fixtureOf("./fixtures/image-c6b-brut.fake.json")),
@@ -4688,7 +4678,7 @@ describe.each(factories)("contrat elementIdsOfKind : $name", ({ f }) => {
 });
 
 describe("contrat elementIdsOfKind : kind brut, vrai module et fausse liaison", () => {
-  const bytesOf = (path: string): Uint8Array => new Uint8Array(fs.readFileSync(new URL(path, import.meta.url)));
+  const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
   it("OE23 (H4, K8) : un élément de kind inconnu est listé sous son kind brut, jamais sous « unknown »", () => {
     const real = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
     const fake = fakeCore.load(bytesOf("./fixtures/element-inconnu.fake.json"));
@@ -6962,7 +6952,7 @@ describe("OI68 cadre : toElementView et le nom d'un inconnu", () => {
 
 // OI68 (T2, S5) : parité des deux cœurs sur ce que seul le vrai module peut dire (fichiers d'un cœur chacun).
 describe("OI68 cadre : parité des deux cœurs", () => {
-  const bytesOf = (path: string): Uint8Array => new Uint8Array(fs.readFileSync(new URL(path, import.meta.url)));
+  const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
   it("OI68 cadre : SetShapeLabel sur un autre inconnu refuse du même message dans les deux cœurs", () => {
     const real = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));

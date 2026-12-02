@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUILD_COMMAND, loadRealWasm, realCore, realWasm } from "./real-core";
 
@@ -9,12 +10,16 @@ describe("chargeur du vrai module Wasm (OI81-L1)", () => {
   });
 
   it("la commande de build n'utilise pas wasm-opt : cargo build puis wasm-bindgen vers src/wasm", () => {
-    expect(BUILD_COMMAND).toBe(
-      "cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release && wasm-bindgen --target web --remove-name-section --out-dir apps/web/src/wasm target/wasm32-unknown-unknown/release/roomboard_wasm.wasm",
-    );
+    const verifier = readFileSync(new URL("../../../../scripts/verifier.sh", import.meta.url), "utf8")
+      .replace(/\\\n\s*/g, "")
+      .replaceAll('"$WASM_OUT"', "apps/web/src/wasm");
+    const parties = BUILD_COMMAND.split(" && ");
+    expect(parties).toHaveLength(2);
+    for (const partie of parties) expect(verifier).toContain(partie);
+    expect(BUILD_COMMAND).not.toContain("wasm-opt");
   });
 
-  it("le module présent est chargé une fois et sert une fabrique du vrai cœur", () => {
+  it("le module présent sert une fabrique du vrai cœur", () => {
     expect(realWasm.version()).not.toBe("");
     const doc = realCore.blank();
     expect(doc.pageIds().length).toBeGreaterThan(0);

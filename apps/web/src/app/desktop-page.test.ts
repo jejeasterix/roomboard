@@ -38,9 +38,8 @@ const cores: ReadonlyArray<readonly [string, CoreFactory]> = [
   ["faux cœur", fakeCore],
   ["vrai cœur", realCore],
 ];
-for (const [name, core] of cores) {
+for (const [name, c] of cores) {
   describe(`capturePage (C11b, P2, P3, P11, P13) — ${name}`, () => {
-    const c = core;
     it(`${name} : fond et trait : une page, fond image fit width 320 × 180, trait recopié, source intacte`, () => {
       const ink = inked(c);
       const doc = capturePage(c, ink, FOND, IDENTITY_MATRIX)!;

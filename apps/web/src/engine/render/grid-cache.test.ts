@@ -188,10 +188,8 @@ const PAGE_FRAME = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
 
 // La fausse liaison ne rend aucune ligne pour ces types : la parité n'a de sens que sur le vrai cœur.
 describe("cache contre calcul direct sur le vrai module (E3, relecture T7)", () => {
-  const f = realCore;
-
   it("marge 0 (vue 3840 × 2160 à z = 2) : la décision « points sautés » de la vue entière n'est pas resservie à une vue plus petite", () => {
-    const { d, p, cache } = gridDoc(f, [level("dots", 4.5)]);
+    const { d, p, cache } = gridDoc(realCore, [level("dots", 4.5)]);
     const cam: Camera = { zoom: 2, tx: 0, ty: 0 };
     const full = visibleGridRect(cam, 3840, 2160);
     expect(full).toEqual({ x0: 0, y0: 0, x1: 1920, y1: 1080 });
@@ -216,7 +214,7 @@ describe("cache contre calcul direct sur le vrai module (E3, relecture T7)", () 
     // Page 1920 × 1080 (T7 : le cœur borne la grille au cadre ; hors cadre, aucune ligne) ; vue 800 × 600 px : marge de 300 px à ces zooms ; défilements (dx, dy) en px, dont un haut de vue posé sur une ligne.
     const moves: readonly (readonly [number, number])[] = [[0, 0], [0, 37.3], [0, -120.6], [-150.2, 0], [123.4, -260.1], [299, 299], [-299, -299]];
     for (const zoom of [0.37, 1, 2.5]) {
-      const { d, p, compute, cache } = gridDoc(f, [level(kind, step)]);
+      const { d, p, compute, cache } = gridDoc(realCore, [level(kind, step)]);
       for (const [dx, dy] of [...moves, [0, step * zoom] as const]) {
         const v = visibleGridRect({ zoom, tx: -200 * zoom - dx, ty: -dy }, 800, 600, PAGE_FRAME);
         if (v === null) throw new Error("vue vide");
