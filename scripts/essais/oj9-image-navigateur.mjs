@@ -26,6 +26,7 @@ const BLUE = [60, 130, 220];
 const YELLOW = [230, 200, 40];
 const RED = [250, 82, 82]; // « #fa5252 », nuance de la palette de couleurs
 const DROP = [400, 360];
+const CUTOUT_DROP = [900, 360];
 
 /** 200 × 150 : moitié gauche bleue, moitié droite jaune (une arête franche au milieu, pour voir le flou). */
 const twoTonePng = () => rgbPng(W, H, (x) => (x < W / 2 ? BLUE : YELLOW));
@@ -291,6 +292,21 @@ async function scenario(page, url, { tmp }) {
   await act("restore");
   await until(async () => (await pixel(LEFT))[2] > (await pixel(LEFT))[0] + 100 && dist(await pixel(CORNER), BLUE) <= 40 && dist(await pixel(SIDE), RED) > 80, "S7 : « Rétablir l'original » : bleu d'origine, coins carrés, plus de contour");
   check((await page.getAttribute('[data-image-filter="none"]', "aria-pressed")) === "true" && (await page.locator('[data-image-input="shadow-strength"]').count()) === 0, "S7 : le panneau est revenu à zéro");
+
+  // S8 : l'ombre ne se voit pas à travers les pixels transparents de l'image (PNG détouré : moitié droite transparente).
+  await act("close");
+  const cutout = rgbPng(W, H, (x) => (x < W / 2 ? [...BLUE, 255] : [0, 0, 0, 0]), 4);
+  await dropFile(page, "#stage", "detoure.png", cutout, "image/png", CUTOUT_DROP);
+  await waitAttr("data-elements", "2");
+  await page.click(item("select"));
+  await fr();
+  await k.mouse.click(CUTOUT_DROP[0], CUTOUT_DROP[1]);
+  await waitAttr("data-image", "200x150");
+  await openPanel();
+  await tap('[data-image-action="shadow"]');
+  const hole = [150, 75]; // centre de la moitié transparente, à l'intérieur de la boîte
+  await until(async () => dist(await pixel([50, 75]), BLUE) <= 40 && dist(await pixel(hole), bg) <= 6, "S8 : ombre posée, le centre de la zone transparente reste de la couleur de la page (pas assombri)");
+  await until(async () => dist(await pixel([130, 153]), bg) > 6, "S8 : l'ombre se voit bien sous le bord de la boîte");
   check(errors.length === 0, `aucune erreur dans la page${errors.length > 0 ? ` : ${errors.join(" | ")}` : ""}`);
 }
 
