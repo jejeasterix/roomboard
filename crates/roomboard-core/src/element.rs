@@ -140,8 +140,8 @@ pub struct ImageView {
     pub contrast: i8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transparent: Option<TransparentView>,
-    #[serde(skip_serializing_if = "crate::image::is_zero_u64")]
-    pub effects: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<f64>,
     /// C6b (B12) : asset d'avant le premier remplissage au pot, pour « Rétablir l'original » ; absent sinon (ou illisible, U3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_asset: Option<String>,
@@ -163,7 +163,7 @@ impl ImageView {
             brightness: self.brightness,
             contrast: self.contrast,
             transparent: self.transparent.clone(),
-            effects: self.effects,
+            effects: self.effects.map_or(0, |v| v as u64),
         }
     }
 }
@@ -781,7 +781,7 @@ pub(crate) fn read_image<T: ReadTxn>(txn: &T, e: &MapRef) -> Option<(Transform, 
             brightness: p.brightness,
             contrast: p.contrast,
             transparent: p.transparent,
-            effects: p.effects,
+            effects: (p.effects != 0).then_some(p.effects as f64),
             source_asset: out_string(e.get(txn, "sourceAsset")).filter(|a| is_asset_id(a)),
         },
     ))

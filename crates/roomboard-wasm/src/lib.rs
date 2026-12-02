@@ -4038,7 +4038,7 @@ mod tests {
         assert_eq!(
             d.core
                 .element(&id)
-                .map(|e| e.image.map_or(0, |i| i.effects)),
+                .map(|e| e.image.map_or(0, |i| i.effects.map_or(0, |v| v as u64))),
             Some(1)
         );
         assert_eq!(

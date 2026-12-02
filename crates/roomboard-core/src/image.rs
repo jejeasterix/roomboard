@@ -420,10 +420,6 @@ impl Document {
     }
 }
 
-pub(crate) fn is_zero_u64(v: &u64) -> bool {
-    *v == 0
-}
-
 pub(crate) fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
@@ -1327,7 +1323,7 @@ mod tests {
         set(&mut d, &id, fx(123.0), IDENTITY).expect("écrit");
         assert_eq!(params_of(&d, &id).effects, 123);
         let i = d.element(&id).and_then(|e| e.image).expect("image");
-        assert_eq!(serde_json::to_value(&i).expect("json")["effects"], 123);
+        assert_eq!(serde_json::to_value(&i).expect("json")["effects"], 123.0);
         assert!(set(&mut d, &id, fx(123.0), IDENTITY)
             .expect("même")
             .ids
