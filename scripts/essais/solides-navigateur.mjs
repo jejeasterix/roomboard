@@ -620,11 +620,63 @@ async function x1() {
   await s.ctx.close();
 }
 
+// --- Captures de la vue éclatée (OJ8) : `--captures <dossier> --seulement AV` (build de main : bouton absent), `--seulement E1,E2` ---
+const FULL = { width: 1280, height: 1000 };
+/** Avant : le panneau d'un cube choisi, sans « Vue éclatée » (à lancer avec `--dist` du build de main). */
+async function eclateeAvant() {
+  const s = await fresh(IPAD);
+  await pose(s.page, "cube", atOf(IPAD));
+  check((await s.page.locator('[data-solid="explode"]').count()) === 0, "AV : aucun bouton « Vue éclatée » sur main");
+  await shot(s.page, "eclatee-avant", "ipad");
+  await s.ctx.close();
+}
+/** Cube éclaté à 50 %, panneau visible (iPad et bureau) ; sur l'iPad, une pièce déplacée puis tournée. */
+async function eclateeCube(size, suffix) {
+  const s = await fresh(size);
+  const { page, cdp } = s;
+  await pose(page, "cube", atOf(size));
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", true, `E1 : vue éclatée allumée (${suffix})`);
+  await untilX(page, 50, `E1 : réglette à 50 % (${suffix})`);
+  await untilSpec(page, (sp) => sp.explode === 0.5, `E1 : fichier : explode 0,5 (${suffix})`);
+  await tap(page, '[data-solid="piece-next"]');
+  await shot(page, "eclatee-cube", suffix);
+  if (suffix === "ipad") {
+    const { c } = await centerOf(page);
+    await touchDrag(page, cdp, c, [c[0] + 80, c[1] - 40]);
+    await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "E1 : une pièce déplacée");
+    await tap(page, '[data-solid="piece-turn"]');
+    await touchDrag(page, cdp, [c[0] + 80, c[1] - 40], [c[0] + 140, c[1] - 40]);
+    const sp = await untilSpec(page, (x) => (x.pieces ?? []).some((q) => Math.abs(q.turn[3]) < 0.999), "E1 : la même pièce tournée");
+    console.log(`lu — pièces : ${JSON.stringify(sp.pieces)}`);
+    await shot(page, "eclatee-piece-deplacee", "ipad");
+  }
+  await s.ctx.close();
+}
+/** Les sept solides éclatés sur une même page (bureau). */
+async function eclateeSept() {
+  const s = await fresh(FULL);
+  const { page } = s;
+  const spots = { cube: [400, 340], cuboid: [650, 340], prism: [890, 340], pyramid: [1110, 340], cylinder: [500, 760], cone: [830, 760], sphere: [1100, 760] };
+  for (const kind of KINDS) {
+    await pose(page, kind, spots[kind]);
+    await tap(page, '[data-solid="explode"]');
+    await untilPressed(page, "explode", true, `E2 : ${kind} éclaté`);
+    await wait(page, 600);
+  }
+  await page.keyboard.press("Escape");
+  await frames(page);
+  await shot(page, "eclatee-sept-solides", "bureau");
+  await s.ctx.close();
+}
 let failed = false;
 const run = async (name, fn) => {
   if (!wanted(name)) return;
   try { await fn(); } catch (e) { failed = true; console.error(e instanceof Echec ? e.message : e); }
 };
+await run("AV", eclateeAvant);
+await run("E1", async () => { await eclateeCube(IPAD, "ipad"); await eclateeCube(FULL, "bureau"); });
+await run("E2", eclateeSept);
 await run("S1", s1);
 await run("S4", s4);
 await run("S5", s5);
