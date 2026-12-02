@@ -361,6 +361,20 @@ export interface TextData {
 /** OG23 (T10) : `x`, `y` = départ de la baguette en pixels source, les deux ou aucun, dans l'image ; avec un départ, seule
  *  la zone jointe au point touché s'efface (`contiguous` ignoré). */
 export interface TransparentColor { readonly color: string; readonly tolerance: number; readonly soft: number; readonly contiguous: boolean; readonly x?: number; readonly y?: number }
+/** OJ9 : filtres d'image. */
+export type ImageFilter = "bw" | "sepia" | "warm" | "cool" | "vivid" | "soft" | "faded";
+/** OJ9 : effets non destructifs, champ absent = neutre (domaine : `cleanEffects`, `image-effects.ts`). `amount` 1 à 100
+ *  (absent = 100, sans effet sans filtre) ; `saturation` −100 à 100 ; `blur` et `corners` 0 à 100 ; `shadow` = [force 1 à
+ *  100, décalage 0 à 100] ; `outline` = [épaisseur 1 à 20, couleur `#rrggbb`]. */
+export interface ImageEffects {
+  readonly filter?: ImageFilter;
+  readonly amount?: number;
+  readonly saturation?: number;
+  readonly blur?: number;
+  readonly corners?: number;
+  readonly shadow?: readonly [strength: number, offset: number];
+  readonly outline?: readonly [width: number, color: string];
+}
 /** C5 (U29, I2, I4) : réglages non destructifs, champ absent = neutre. `crop` = [x, y, w, h] en pixels source ;
  *  `quarterTurns` 0 à 3, sens horaire ; `brightness`, `contrast` entiers de −100 à 100. */
 export interface ImageParams {
@@ -371,6 +385,8 @@ export interface ImageParams {
   readonly brightness?: number;
   readonly contrast?: number;
   readonly transparent?: TransparentColor;
+  /** OJ9 : effets (filtre, saturation, flou, coins, ombre, contour). */
+  readonly effects?: ImageEffects;
 }
 /** Image (U5) : `w`, `h` = taille source en pixels ; réglages de C5 à plat (I8 : boîte affichée, `displaySize`) ; C6b
  *  (B12) : `sourceAsset` = asset d'avant le premier remplissage au pot, absent sinon. */
