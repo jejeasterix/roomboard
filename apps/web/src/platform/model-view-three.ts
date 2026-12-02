@@ -35,7 +35,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { readSolidBlob, solidMesh, solidSilhouette, SOLID_EDGE, type SolidSpec } from "../engine/maths/solids";
+import { isExploded, readSolidBlob, solidFrame, solidMesh, solidPieces, solidSilhouette, SOLID_EDGE, type SolidSpec } from "../engine/maths/solids";
 import type { ModelCamera } from "../engine/render/model-frames";
 import {
   COMPRESSED_MESSAGE,
@@ -157,7 +157,12 @@ interface Internal {
   readonly urls: string[];
   /** OH49 : solide fabriqué par le code (réglages lus dans le GLB) ; absent : relief importé, rendu inchangé (GC2). */
   solid?: SolidParts;
+  /** Vue éclatée : index de la pièce choisie, surlignée par ses arêtes (réglage de séance, jamais écrit dans le GLB). */
+  piece?: number | null;
 }
+
+/** Accent de la charte (`--rf-violet-600`, docs/design/charte.md) : arêtes de la pièce choisie. */
+export const SOLID_PIECE_EDGE = "#6044EB";
 
 /** OH49 (#9, #12) : largeur des arêtes, en px de l'image rendue (instantané compris). */
 export const SOLID_EDGE_PX = 2;
@@ -177,7 +182,7 @@ const edgeMaterial = (extra: ConstructorParameters<typeof LineMaterial>[0] = {})
 /** OH49 (#9) : faces (une couleur par sommet, lue en sRVB), arêtes pleines devant, arêtes en pointillés derrière les faces
  *  (test de profondeur inversé) si `hidden`, contour vu des ronds. Les faces sont repoussées en profondeur pour que les
  *  arêtes qui les bordent passent devant. */
-function solidRoot(spec: SolidSpec): { root: Group; parts: SolidParts } {
+function solidRoot(spec: SolidSpec, piece: number | null = null): { root: Group; parts: SolidParts } {
   const m = solidMesh(spec);
   const geo = new BufferGeometry();
   geo.setAttribute("position", new BufferAttribute(m.positions, 3));
@@ -214,6 +219,14 @@ function solidRoot(spec: SolidSpec): { root: Group; parts: SolidParts } {
     lines.push(back.material);
     root.add(back);
   }
+  const chosen = piece !== null && isExploded(spec) ? solidPieces(spec)[piece] : undefined;
+  if (chosen !== undefined && chosen.mesh.edges.length > 0) {
+    const mark = new LineSegments2(new LineSegmentsGeometry().setPositions(chosen.mesh.edges), edgeMaterial({ color: new Color(SOLID_PIECE_EDGE).getHex() }));
+    mark.name = "solid-piece";
+    mark.renderOrder = 3;
+    lines.push(mark.material);
+    root.add(mark);
+  }
   let contour: LineSegments2 | null = null;
   if (spec.kind === "cylinder" || spec.kind === "cone" || spec.kind === "sphere") {
     contour = new LineSegments2(new LineSegmentsGeometry(), edgeMaterial());
@@ -226,9 +239,15 @@ function solidRoot(spec: SolidSpec): { root: Group; parts: SolidParts } {
   return { root, parts: { spec, contour, lines } };
 }
 
-/** OH49 M14 : solide de `spec`, recentré sur sa sphère englobante ; rayon et racine. */
-function centeredSolid(spec: SolidSpec): { root: Group; parts: SolidParts; radius: number } {
-  const { root, parts } = solidRoot(spec);
+/** OH49 M14 : solide de `spec`, recentré sur sa sphère englobante ; rayon et racine. Éclaté : cadre de `solidFrame` (le rayon ne
+ *  dépend que de l'écartement, la vue ne saute pas quand une pièce bouge). */
+function centeredSolid(spec: SolidSpec, piece: number | null = null): { root: Group; parts: SolidParts; radius: number } {
+  const { root, parts } = solidRoot(spec, piece);
+  if (isExploded(spec)) {
+    const f = solidFrame(spec);
+    root.position.set(-f.centre[0], -f.centre[1], -f.centre[2]);
+    return { root, parts, radius: f.radius };
+  }
   const sphere = new Box3().setFromObject(root.getObjectByName("solid-faces") ?? root).getBoundingSphere(new Sphere());
   if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error("solide vide");
   root.position.sub(sphere.center);
@@ -413,6 +432,18 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
   const models = new WeakMap<LoadedModel, Internal>();
   let shown: Internal | null = null;
 
+  /** Refait la racine du solide depuis `spec` (pièce choisie gardée). */
+  const reshape = (it: Internal, spec: SolidSpec): void => {
+    const next = centeredSolid(spec, it.piece ?? null);
+    for (const old of [...it.pivot.children]) {
+      it.pivot.remove(old);
+      disposeTree(old);
+    }
+    it.pivot.add(next.root);
+    it.solid = next.parts;
+    it.radius = next.radius;
+  };
+
   const draw = (m: LoadedModel, v: ModelCamera, px: PixelSize): HTMLCanvasElement | null => {
     const it = models.get(m);
     if (renderer === null || !alive || it === undefined) return null;
@@ -502,15 +533,17 @@ export function createThreeModelView(deps: ThreeViewDeps = {}): ModelView {
     },
     setUnfold(m, t) {
       const it = models.get(m);
-      if (it === undefined || it.solid === undefined) return;
-      const next = centeredSolid({ ...it.solid.spec, unfold: t });
-      for (const old of [...it.pivot.children]) {
-        it.pivot.remove(old);
-        disposeTree(old);
-      }
-      it.pivot.add(next.root);
-      it.solid = next.parts;
-      it.radius = next.radius;
+      if (it !== undefined && it.solid !== undefined) reshape(it, { ...it.solid.spec, unfold: t });
+    },
+    reshape(m, spec) {
+      const it = models.get(m);
+      if (it !== undefined && it.solid !== undefined) reshape(it, spec);
+    },
+    highlightPiece(m, i) {
+      const it = models.get(m);
+      if (it === undefined || it.solid === undefined || (it.piece ?? null) === i) return;
+      it.piece = i;
+      reshape(it, it.solid.spec);
     },
     release(m) {
       const it = models.get(m);
