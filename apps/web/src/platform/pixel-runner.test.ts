@@ -39,6 +39,20 @@ function setup() {
 }
 
 describe("lanceur de pixels (DAI3, I18, I19)", () => {
+  it("les effets de l'image partent dans le message du Worker (retouche), pas dans celui du remplissage", async () => {
+    const { workers, runner } = setup();
+    const effects = { filter: "sepia", blur: 10 } as const;
+    void runner.run("e1", job("a", { effects }));
+    await tick();
+    expect(workers[0]?.posted[0]).toMatchObject({ effects });
+    void runner.fill({ seed: [1, 1], size: [10, 8], tolerance: 5, color: null, effects, source: async () => ({ blob: new Blob([]), kind: "png" }) });
+    workers[0]?.reply(0, { bitmap: bmp("x") });
+    await tick();
+    await tick();
+    expect(workers[0]?.posted[1]).toMatchObject({ type: "fill" });
+    expect(workers[0]?.posted[1]).not.toHaveProperty("effects");
+  });
+
   it("chargé au premier besoin : aucun Worker avant le premier calcul, un seul pour deux calculs", async () => {
     const { spawn, workers, runner } = setup();
     expect(spawn).not.toHaveBeenCalled();
@@ -174,6 +188,29 @@ describe("calcul dans le Worker (I10, I17)", () => {
     applyPixels(mod, px, 2, 1, {});
     expect(calls).toEqual([]);
     expect(() => rgbOf("white")).toThrow("couleur illisible");
+  });
+
+  it("applyPixels : filtre, saturation et flou après luminosité et contraste ; coins, ombre et contour ne touchent pas aux pixels", () => {
+    const calls: string[] = [];
+    const mod = {
+      image_transparent: () => calls.push("transparent"),
+      image_adjust: () => calls.push("adjust"),
+    };
+    const px = new Uint8Array([200, 100, 50, 255]);
+    applyPixels(mod, px, 1, 1, { effects: { filter: "bw" } });
+    expect([...px]).toEqual([118, 118, 118, 255]);
+    const after = new Uint8Array([200, 100, 50, 255]);
+    mod.image_adjust = () => {
+      calls.push("adjust");
+      after[0] = 100;
+    };
+    applyPixels(mod, after, 1, 1, { brightness: 10, effects: { filter: "bw" } });
+    expect(calls).toEqual(["adjust"]);
+    // gris de (100, 100, 50) : l'effet lit les pixels déjà ajustés.
+    expect(after[0]).toBe(Math.round(0.2126 * 100 + 0.7152 * 100 + 0.0722 * 50));
+    const shape = new Uint8Array([200, 100, 50, 255]);
+    applyPixels(mod, shape, 1, 1, { effects: { corners: 50, shadow: [10, 10], outline: [2, "#000000"] } });
+    expect([...shape]).toEqual([200, 100, 50, 255]);
   });
 
   it("messages : panique Wasm → PIXELS_FAILED_MESSAGE ; erreur connue gardée ; avis de #etat ; garde hasPixels", () => {

@@ -87,3 +87,148 @@ export function decodeEffects(n: unknown): ImageEffects | undefined {
   });
   return e;
 }
+
+// ---- Rendu des pixels (filtre, intensité, saturation, flou) : fonctions pures sur des octets RGBA ----
+
+/** Matrice de couleur 3 × 4 (lignes r, g, b ; colonnes r, g, b, décalage en niveaux 0..255) ; l'alpha n'est jamais touché
+ *  (la ligne alpha de la matrice 4 × 5 de la conception est l'identité). */
+type Mat = readonly number[];
+const IDENTITY: Mat = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+const LR = 0.2126;
+const LG = 0.7152;
+const LB = 0.0722;
+
+/** `a` puis `b`. */
+function then(a: Mat, b: Mat): Mat {
+  const out: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) out.push(b[i * 4]! * a[j]! + b[i * 4 + 1]! * a[4 + j]! + b[i * 4 + 2]! * a[8 + j]!);
+    out.push(b[i * 4]! * a[3]! + b[i * 4 + 1]! * a[7]! + b[i * 4 + 2]! * a[11]! + b[i * 4 + 3]!);
+  }
+  return out;
+}
+/** Saturation standard : 0 = gris, 1 = neutre, 2 = deux fois plus vif. */
+const satMat = (s: number): Mat => [
+  LR + (1 - LR) * s, LG * (1 - s), LB * (1 - s), 0,
+  LR * (1 - s), LG + (1 - LG) * s, LB * (1 - s), 0,
+  LR * (1 - s), LG * (1 - s), LB + (1 - LB) * s, 0,
+];
+/** v' = v · k + offset, sur chaque canal. */
+const scaleMat = (k: number, offset: number): Mat => [k, 0, 0, offset, 0, k, 0, offset, 0, 0, k, offset];
+const contrastMat = (c: number): Mat => scaleMat(c, 128 * (1 - c));
+const GRAY: Mat = [LR, LG, LB, 0, LR, LG, LB, 0, LR, LG, LB, 0];
+const SEPIA: Mat = [0.393, 0.769, 0.189, 0, 0.349, 0.686, 0.168, 0, 0.272, 0.534, 0.131, 0];
+
+/** Matrice complète d'un filtre (intensité 100). */
+function filterMat(f: ImageFilter): Mat {
+  switch (f) {
+    case "bw": return GRAY;
+    case "sepia": return SEPIA;
+    case "warm": return [1.08, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0.92, -6];
+    case "cool": return [0.92, 0, 0, -6, 0, 1, 0, 0, 0, 0, 1.08, 6];
+    case "vivid": return then(satMat(1.5), contrastMat(1.1));
+    case "soft": return then(then(satMat(0.9), contrastMat(0.85)), scaleMat(1, 8));
+    case "faded": return then(satMat(0.7), scaleMat(235 / 255, 20));
+  }
+}
+
+/** Matrice de couleur de `e` (filtre interpolé vers l'identité par `amount`, puis saturation), ou null si elle est neutre. */
+export function colorMatrixOf(e: ImageEffects): Mat | null {
+  let m: Mat = IDENTITY;
+  if (e.filter !== undefined) {
+    const k = Math.min(100, Math.max(0, e.amount ?? 100)) / 100;
+    const f = filterMat(e.filter);
+    m = f.map((v, i) => IDENTITY[i]! + (v - IDENTITY[i]!) * k);
+  }
+  const sat = e.saturation ?? 0;
+  if (sat !== 0) m = then(m, satMat(1 + sat / 100));
+  return m.every((v, i) => Math.abs(v - IDENTITY[i]!) < 1e-9) ? null : m;
+}
+
+const clamp8 = (v: number): number => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
+
+/** Applique les effets de couleur sur place, en une passe ; l'alpha est gardé. */
+export function applyColorEffects(px: Uint8Array, e: ImageEffects): void {
+  const m = colorMatrixOf(e);
+  if (m === null) return;
+  const [a, b, c, d, f, g, h, i, j, k, l, n] = m as [number, number, number, number, number, number, number, number, number, number, number, number];
+  for (let p = 0; p + 3 < px.length; p += 4) {
+    const r = px[p]!;
+    const gg = px[p + 1]!;
+    const bb = px[p + 2]!;
+    px[p] = clamp8(a * r + b * gg + c * bb + d);
+    px[p + 1] = clamp8(f * r + g * gg + h * bb + i);
+    px[p + 2] = clamp8(j * r + k * gg + l * bb + n);
+  }
+}
+
+/** Rayon du flou en pixels du bitmap : proportionnel au petit côté, donc même rendu relatif à toute résolution. */
+export const effectsRadius = (e: ImageEffects, w: number, h: number): number => ((e.blur ?? 0) * Math.min(w, h)) / 2000;
+
+/** Largeurs (impaires) de trois boîtes dont la variance cumulée approche celle d'une gaussienne d'écart-type `sigma`. */
+function boxSizes(sigma: number): [number, number, number] {
+  const ideal = Math.sqrt((12 * sigma * sigma) / 3 + 1);
+  let wl = Math.floor(ideal);
+  if (wl % 2 === 0) wl--;
+  const wu = wl + 2;
+  const m = Math.round((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4 * wl - 4));
+  return [0, 1, 2].map((i) => (i < m ? wl : wu)) as [number, number, number];
+}
+
+/** Une passe de flou boîte (demi-largeur `r`, bords répétés) le long d'un axe, sur 4 canaux entrelacés. */
+function boxPass(src: Float32Array, dst: Float32Array, n: number, lines: number, step: number, lineStep: number, r: number): void {
+  const inv = 1 / (2 * r + 1);
+  for (let l = 0; l < lines; l++) {
+    const base = l * lineStep;
+    for (let c = 0; c < 4; c++) {
+      const at = (i: number): number => src[base + Math.min(n - 1, Math.max(0, i)) * step + c]!;
+      let acc = 0;
+      for (let i = -r; i <= r; i++) acc += at(i);
+      for (let i = 0; i < n; i++) {
+        dst[base + i * step + c] = acc * inv;
+        acc += at(i + r + 1) - at(i - r);
+      }
+    }
+  }
+}
+
+/** Flou gaussien approché (trois passes boîte séparables) sur place ; alpha prémultiplié pendant le calcul : un pixel
+ *  transparent ne donne aucune couleur. `radius` en pixels, écart-type = radius / 2 ; radius ≤ 0 : rien. */
+export function blurPixels(px: Uint8Array, w: number, h: number, radius: number): void {
+  if (!(radius > 0) || w < 1 || h < 1) return;
+  const sizes = boxSizes(radius / 2);
+  if (sizes.every((s) => s <= 1)) return;
+  const a = new Float32Array(w * h * 4);
+  const b = new Float32Array(w * h * 4);
+  for (let p = 0; p < px.length; p += 4) {
+    const k = px[p + 3]! / 255;
+    a[p] = px[p]! * k;
+    a[p + 1] = px[p + 1]! * k;
+    a[p + 2] = px[p + 2]! * k;
+    a[p + 3] = px[p + 3]!;
+  }
+  for (const s of sizes) {
+    const r = (s - 1) / 2;
+    if (r === 0) continue;
+    boxPass(a, b, w, h, 4, w * 4, r);
+    boxPass(b, a, h, w, w * 4, 4, r);
+  }
+  for (let p = 0; p < px.length; p += 4) {
+    const al = a[p + 3]!;
+    if (al <= 0) {
+      px[p] = px[p + 1] = px[p + 2] = px[p + 3] = 0;
+      continue;
+    }
+    const k = 255 / al;
+    px[p] = clamp8(a[p]! * k);
+    px[p + 1] = clamp8(a[p + 1]! * k);
+    px[p + 2] = clamp8(a[p + 2]! * k);
+    px[p + 3] = clamp8(al);
+  }
+}
+
+/** Effets de pixels dans l'ordre du rendu : couleur (filtre, saturation) puis flou. Coins, ombre, contour : hors de ce calcul. */
+export function applyPixelEffects(px: Uint8Array, w: number, h: number, e: ImageEffects): void {
+  applyColorEffects(px, e);
+  blurPixels(px, w, h, effectsRadius(e, w, h));
+}

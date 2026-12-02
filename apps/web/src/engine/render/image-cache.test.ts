@@ -98,6 +98,16 @@ describe("bitmaps retouchés par élément (C5, I19, I22)", () => {
     expect(c.pixelState()).toBe("");
   });
 
+  it("effets de pixels : le calcul part avec `effects` ; coins seuls : aucun calcul", async () => {
+    const { c, calls } = await ready();
+    const e = el({ effects: { filter: "sepia", blur: 10 } });
+    c.bitmapOf(e);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.job).toMatchObject({ key: pixelKey(e.image), effects: { filter: "sepia", blur: 10 } });
+    c.bitmapOf(el({ effects: { corners: 30, shadow: [20, 5] } }));
+    expect(calls).toHaveLength(1);
+  });
+
   it("retouche de pixels : brut tant que le calcul manque, puis bitmap retouché ; attente → pret", async () => {
     const onState = vi.fn();
     const { c, raw, calls, redraw, copy } = await ready({ onState });
