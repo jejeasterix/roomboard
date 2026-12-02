@@ -235,6 +235,8 @@ export interface BoardSession {
   previewSolidExplode(t: number): Promise<void>;
   /** Bascule « Vue éclatée » : allume (0 → 0,5, animé, une étape) ou éteint (retire `explode` et `pieces`, une étape). */
   explodeToggle(): Promise<void>;
+  /** Dernière bascule de la vue éclatée demandée et pas terminée (`true` allume, `false` éteint), `null` sinon. */
+  explodeRequested(): boolean | null;
   /** ← → sur la réglette : un pas de 5 %. */
   stepSolidExplode(d: -1 | 1): Promise<void>;
   /** Pièce choisie (index, nom) et ce que fait le doigt ou la flèche : déplacer ou tourner. */
@@ -1181,8 +1183,17 @@ async function buildBoardSession(
     models.reshape(m.id, exploded(base, shownExplode ?? base.explode ?? 0, shownPieces ?? base.pieces));
     models.highlight(m.id, chosenPiece);
   };
+  /** Un seul aperçu en attente : il rend la dernière demande, les pas intermédiaires ne sont jamais rendus (comme `showPreview`). */
+  let shapeQueued = false;
+  const runShape = (): Promise<void> => {
+    shapeQueued = false;
+    return showShape();
+  };
   const queueShape = (): Promise<void> => {
-    previewRun = previewRun.then(showShape, showShape);
+    if (!shapeQueued) {
+      shapeQueued = true;
+      previewRun = previewRun.then(runShape, runShape);
+    }
     return previewRun;
   };
   /** Pièce choisie surlignée dans la séance (ouverte au besoin) ; le surlignage suit le choix. */
@@ -1236,12 +1247,21 @@ async function buildBoardSession(
     if (sel === null || sel.spec.explode === undefined) return;
     await replaceSolid(withoutExplode(sel.spec));
   };
+  /** Dernière bascule demandée : un deuxième appui pendant l'animation part d'elle, pas de l'état écrit (patron de `unfold-target`). */
+  let explodeWanted: boolean | null = null;
   const explodeToggle = async (): Promise<void> => {
     const sel = selectedSolid();
     if (sel === null) return;
-    if (isExploded(sel.spec)) await animateShape(sel, shownExplode ?? sel.spec.explode ?? 0, 0, showExplode, closeExplode);
-    else await animateShape(sel, 0, EXPLODE_ON, showExplode, () => setSolidExplode(EXPLODE_ON));
+    const on = !(explodeWanted ?? isExploded(sel.spec));
+    explodeWanted = on;
+    try {
+      if (!on) await animateShape(sel, shownExplode ?? sel.spec.explode ?? 0, 0, showExplode, closeExplode);
+      else await animateShape(sel, shownExplode ?? sel.spec.explode ?? 0, EXPLODE_ON, showExplode, () => setSolidExplode(EXPLODE_ON));
+    } finally {
+      if (explodeWanted === on) explodeWanted = null;
+    }
   };
+  const explodeRequested = (): boolean | null => explodeWanted;
   let explodeAsked: number | null = null;
   const stepSolidExplode = (d: -1 | 1): Promise<void> => {
     const sel = selectedSolid();
@@ -1280,6 +1300,12 @@ async function buildBoardSession(
     ++unfoldAnim;
     shownPieces = withPiece(sel.spec.pieces, i, clampPieceMove(sel.spec, i, move), asQuat(turn));
     return queueShape();
+  };
+  /** Aperçu d'une pièce dont le déplacement est déjà borné (glissé) : un seul calcul des pièces par pas. */
+  const previewClamped = (sel: { readonly spec: SolidSpec }, i: number, move: V3, turn: Quat): void => {
+    ++unfoldAnim;
+    shownPieces = withPiece(sel.spec.pieces, i, move, turn);
+    void queueShape();
   };
   const movePiece = (i: number, move: readonly number[], turn: readonly number[]): Promise<void> => {
     const sel = explodedSolid();
@@ -1348,6 +1374,8 @@ async function buildBoardSession(
     const sel = explodedSolid();
     const m = selectedModel3d();
     if (sel === null || m === null) return null;
+    // Rien d'écarté ni de déplacé : le doigt fait tourner le solide (aucune pièce prise).
+    if (clampExplode(sel.spec.explode ?? 0) <= 0 && (sel.spec.pieces ?? []).length === 0) return null;
     const [w, h] = modelBox(m);
     const cam: ModelCamera = { yaw: m.model3d.yaw, pitch: m.model3d.pitch };
     const aspect = w / h;
@@ -1368,7 +1396,7 @@ async function buildBoardSession(
           turn = quatMul(quatAxisAngle(up, px * PIECE_TURN_PER_PX), quatMul(quatAxisAngle(right, py * PIECE_TURN_PER_PX), turn));
         }
         touched = true;
-        void previewPiece(i, move, turn);
+        previewClamped(sel, i, move, turn);
       },
       commit() {
         shownPieces = null;
@@ -1669,6 +1697,7 @@ async function buildBoardSession(
     setSolidExplode,
     previewSolidExplode,
     explodeToggle,
+    explodeRequested,
     stepSolidExplode,
     pieceChoice,
     nextPiece,

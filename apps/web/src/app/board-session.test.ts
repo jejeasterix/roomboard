@@ -2221,6 +2221,7 @@ describe("Vue éclatée de la séance", () => {
     expect(2 * Math.acos(Math.abs(p.turn[3]))).toBeCloseTo((30 * Math.PI) / 180, 6);
   });
 
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
   const animated = () => {
     let queue: Array<(t: number) => void> = [];
     let now = 0;

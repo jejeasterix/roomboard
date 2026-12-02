@@ -3029,10 +3029,15 @@ export function createEngine(deps: EngineDeps): Engine {
           if (drag === null) return null;
           return {
             move(_fx, _fy, px, py) {
-              // écran → page (zoom) → boîte de l'objet (matrice inverse, partie linéaire) → hauteurs d'image
+              // écran → page (zoom) → boîte de l'objet (matrice inverse, partie linéaire) → pixels du repère de l'élément (échelles
+              // comprises, rotation retirée) : le rendu du solide est celui de la boîte, hauteur `h·sy` px ; la rotation de la pièce lit ces pixels.
+              const [ma, mb, mc, md] = e.transform;
+              const sx = Math.hypot(ma, mb), sy = Math.hypot(mc, md);
               const dx = px / camera.zoom, dy = py / camera.zoom;
               const ldx = inv[0] * dx + inv[2] * dy, ldy = inv[1] * dx + inv[3] * dy;
-              drag.move(ldx / h, ldy / h, px, py);
+              const ex = ldx * sx * camera.zoom, ey = ldy * sy * camera.zoom;
+              const high = h * sy * camera.zoom;
+              drag.move(high > 0 ? ex / high : 0, high > 0 ? ey / high : 0, ex, ey);
               requestScene();
             },
             commit: () => drag.commit(),

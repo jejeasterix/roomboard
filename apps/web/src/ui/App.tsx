@@ -452,6 +452,8 @@ export function App(props: AppProps): JSX.Element {
     const s = selectedSolid();
     return s === null ? null : `${ws.tabs.active()?.id ?? ""}\u0000${ws.active().board.solidLineage(s.id)}`;
   };
+  /** Dernière bascule de la vue éclatée demandée, pas terminée : le bouton la montre tout de suite (comme `unfoldTarget`). */
+  const [explodeAsk, setExplodeAsk] = createSignal<boolean | null>(null);
   const solidControls: SolidControls = {
     toggleHidden: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("hidden", !s.spec.hidden); },
     toggleColored: () => { const s = ws.active().board.selectedSolid(); if (s) void ws.active().board.setSolidOption("colored", !s.spec.colored); },
@@ -462,7 +464,13 @@ export function App(props: AppProps): JSX.Element {
     commitUnfold: (t) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, t, ws.active().board.setSolidUnfold(t)); },
     stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); const k = unfoldKey(); if (s && k !== null) void unfoldTarget.step(k, s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
     netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
-    explodeToggle: () => { void ws.active().board.explodeToggle(); },
+    explodeToggle: () => {
+      const b = ws.active().board;
+      const done = b.explodeToggle();
+      setExplodeAsk(b.explodeRequested());
+      void done.finally(() => setExplodeAsk(b.explodeRequested()));
+    },
+    explodeRequested: () => explodeAsk(),
     previewExplode: (t) => { void ws.active().board.previewSolidExplode(t); },
     commitExplode: (t) => { void ws.active().board.setSolidExplode(t); },
     stepExplode: (d) => { void ws.active().board.stepSolidExplode(d); },

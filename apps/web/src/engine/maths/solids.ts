@@ -461,9 +461,12 @@ export async function readSolidBlob(blob: Blob): Promise<SolidSpec | null> {
   return readSolid(bytes);
 }
 
-/** Contour vu (segments `[x1 y1 z1 x2 y2 z2]`) : deux génératrices du cylindre et du cône, cercle de la sphère ; rien pour un polyèdre.
+/** Contour vu (segments `[x1 y1 z1 x2 y2 z2]`) : deux génératrices du cylindre et du cône, cercle de la sphère ; rien pour un polyèdre
+ *  ni pour un solide éclaté dont les pièces sont écartées ou déplacées.
  *  La caméra regarde l'origine depuis `(sin yaw cos pitch, sin pitch, cos yaw cos pitch)` (convention de `model-frames`). */
 export function solidSilhouette(s: SolidSpec, cam: ModelCamera): Float32Array {
+  // Pièces écartées ou déplacées : le contour du solide entier flotterait entre elles, il n'y en a plus (écartement 0 sans pièce : inchangé).
+  if (isExploded(s) && (clampExplode(s.explode ?? 0) > 0 || (s.pieces?.length ?? 0) > 0)) return new Float32Array(0);
   const [sx, sy, sz] = s.size;
   const { yaw, pitch } = cam;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);

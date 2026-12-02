@@ -5944,7 +5944,7 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
   const SPEC = { kind: "cube" } as unknown as SolidSpec;
   const DEG = Math.PI / 180;
   type Matrix6 = [number, number, number, number, number, number];
-  const model = (page: string, over: Partial<{ w: number; yaw: number; pitch: number }> = {}): Command => ({
+  const model = (page: string, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}): Command => ({
     type: "AddModel3d", page, asset: { id: "a".repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [],
     w: over.w ?? 480, h: over.w ?? 480, yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: over.matrix ?? ([1, 0, 0, 1, 50, 60] as Matrix6),
   });

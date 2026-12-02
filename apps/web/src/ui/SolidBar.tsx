@@ -27,6 +27,8 @@ export interface SolidControls {
   netPage(tabs: boolean): void;
   /** Vue éclatée : bascule (allume à 50 %, éteint). */
   explodeToggle(): void;
+  /** Dernière bascule demandée (allumée ou non), pas encore terminée (`null` si aucune) : le bouton et la bascule partent d'elle. */
+  explodeRequested?(): boolean | null;
   /** Réglette « Écartement » tenue : aperçu ; relâchée : une écriture. */
   previewExplode(t: number): void;
   commitExplode(t: number): void;
@@ -75,12 +77,14 @@ export function SolidBar(props: {
   const tabs = (): boolean => (props.tabs ?? localTabs)();
   const setTabs = (v: boolean): void => (props.setTabs ?? setLocalTabs)(v);
   const able = (): boolean => canUnfold(props.spec.kind);
+  /** Dépliage possible et en jeu : jamais en vue éclatée (pour déplier, on éteint d'abord la vue éclatée). */
+  const unfolding = (): boolean => able() && !exploded();
   const opened = (): boolean => (props.controls.requested?.() ?? props.spec.unfold ?? 0) >= 0.5;
   const toggleUnfold = (): void => props.controls.unfold(opened() ? 0 : 1);
   const keys = panelKeyDown({
-    d: () => (able() ? toggleUnfold() : false),
-    arrowleft: () => (able() ? props.controls.stepUnfold(-1) : false),
-    arrowright: () => (able() ? props.controls.stepUnfold(1) : false),
+    d: () => (unfolding() ? toggleUnfold() : false),
+    arrowleft: () => (unfolding() ? props.controls.stepUnfold(-1) : false),
+    arrowright: () => (unfolding() ? props.controls.stepUnfold(1) : false),
     e: () => props.controls.explodeToggle(),
     p: () => (exploded() ? props.controls.nextPiece() : false),
     escape: () => (exploded() && choice().piece !== null ? props.controls.releasePiece() : false),
@@ -101,7 +105,7 @@ export function SolidBar(props: {
       const id = commandOf(e);
       if (id !== null) rememberFocus(id);
     }
-    const plain = able() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && UNFOLD_KEYS.includes(e.key);
+    const plain = unfolding() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && UNFOLD_KEYS.includes(e.key);
     if (plain && e.repeat) {
       // Touche tenue : arrêtée sans être traitée (un appui = un pas), le solide ne tourne pas, le Losange n'est pas choisi.
       e.preventDefault();
@@ -133,8 +137,10 @@ export function SolidBar(props: {
         <LabelButton icon="box" label="Arêtes cachées" look="toggle" pressed={props.spec.hidden} attrs={{ "data-solid": "hidden" }} onPress={() => props.controls.toggleHidden()} />
         <LabelButton icon="palette" label="Couleur des faces" look="toggle" pressed={props.spec.colored} attrs={{ "data-solid": "colored" }} onPress={() => props.controls.toggleColored()} />
         <LabelButton icon="rotate-ccw" label="Revenir de face" attrs={{ "data-solid": "front" }} onPress={() => props.controls.front()} />
-        <LabelButton icon="scan" label={opened() ? "Replier" : "Déplier"} keys="D" disabled={!able()} attrs={{ "data-solid": "unfold" }} onPress={toggleUnfold} />
-        <Show when={able()}>
+        <Show when={!exploded()}>
+          <LabelButton icon="scan" label={opened() ? "Replier" : "Déplier"} keys="D" disabled={!able()} attrs={{ "data-solid": "unfold" }} onPress={toggleUnfold} />
+        </Show>
+        <Show when={unfolding()}>
           <label class="rb-opacity rb-unfold-range">
             <span class="rb-mbar-note">Dépliage</span>
             <input
@@ -154,7 +160,7 @@ export function SolidBar(props: {
         </Show>
       </div>
       <div class="rb-opt-stack">
-        <LabelButton icon="boxes" label="Vue éclatée" keys="E" look="toggle" pressed={exploded()} attrs={{ "data-solid": "explode" }} onPress={() => props.controls.explodeToggle()} />
+        <LabelButton icon="boxes" label="Vue éclatée" keys="E" look="toggle" pressed={props.controls.explodeRequested?.() ?? exploded()} attrs={{ "data-solid": "explode" }} onPress={() => props.controls.explodeToggle()} />
         <Show when={exploded()}>
           <label class="rb-opacity rb-unfold-range">
             <span class="rb-mbar-note">Écartement</span>
