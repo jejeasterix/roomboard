@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageData, ImageParams, Matrix } from "./api";
+import { encodeEffects } from "./image-effects";
 import { applyMatrix } from "./shapes";
 import {
   clean,
@@ -254,12 +255,13 @@ describe("effects (OJ9)", () => {
     expect(clean({ effects: {} })).toEqual({});
     expect(normalizeParams({ effects: { ...fx, saturation: 0 } }, 200, 100)).toEqual({ effects: fx });
     expect(normalizeParams({ effects: { blur: 500 } }, 200, 100)).toEqual({});
-    expect(normalizeParams({ effects: { outline: [1, "#000000"], blur: 1, filter: "bw" } }, 200, 100)).toEqual({ effects: { filter: "bw", blur: 1, outline: [1, "#000000"] } });
+    expect(normalizeParams({ effects: { outline: [1, "#ffffff"], blur: 1, filter: "bw" } }, 200, 100)).toEqual({ effects: { filter: "bw", blur: 1, outline: [1, "#ffffff"] } });
   });
-  it("readParams relit la chaîne canonique ; chaîne illisible = absent", () => {
-    expect(readParams({ effects: '{"filter":"sepia","amount":40,"blur":3}' }, 200, 100)).toEqual({ effects: fx });
-    expect(readParams({ effects: "pas du json", quarterTurns: 1 }, 200, 100)).toEqual({ quarterTurns: 1 });
-    expect(readParams({ effects: 3 }, 200, 100)).toEqual({});
+  it("readParams relit l'entier ; entier illisible = absent", () => {
+    expect(readParams({ effects: encodeEffects(fx) }, 200, 100)).toEqual({ effects: fx });
+    expect(readParams({ effects: "7", quarterTurns: 1 }, 200, 100)).toEqual({ quarterTurns: 1 });
+    expect(readParams({ effects: -3 }, 200, 100)).toEqual({});
+    expect(readParams({ effects: fx }, 200, 100)).toEqual({ effects: fx });
   });
   it("pixelsOf garde effects ; geometryOf non ; sameParams compare effects", () => {
     expect(pixelsOf({ effects: fx, crop: [0, 0, 1, 1] })).toEqual({ effects: fx });

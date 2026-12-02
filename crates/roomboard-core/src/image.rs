@@ -41,7 +41,7 @@ pub struct TransparentInput {
 /// l'image entière ; `quarter_turns` 0 à 3, sens horaire.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImageParams {
-    pub effects: Option<String>,
+    pub effects: u64,
     pub crop: Option<[u32; 4]>,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -53,6 +53,9 @@ pub struct ImageParams {
 
 /// Plafond des entiers d'un rognage (u32).
 const MAX_INT: f64 = 4_294_967_295.0;
+
+/// Plus grand entier exact d'un nombre de JS (`effects`).
+const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 
 /// `v` si c'est un entier fini de `lo` à `hi`.
 fn int_in(v: f64, lo: f64, hi: f64) -> Option<f64> {
@@ -165,7 +168,7 @@ pub(crate) fn read_params<T: ReadTxn>(txn: &T, e: &MapRef, w: f64, h: f64) -> Im
     let int =
         |key: &str, lo: f64, hi: f64| out_f64(e.get(txn, key)).and_then(|v| int_in(v, lo, hi));
     ImageParams {
-        effects: out_string(e.get(txn, "effects")),
+        effects: int("effects", 0.0, MAX_SAFE).map_or(0, |v| v as u64),
         crop: read_crop(e.get(txn, "crop"), w, h),
         flip_x: out_bool(e.get(txn, "flipX")).unwrap_or(false),
         flip_y: out_bool(e.get(txn, "flipY")).unwrap_or(false),
@@ -190,7 +193,7 @@ pub fn display_size(w: f64, h: f64, crop: Option<[u32; 4]>, quarter_turns: u8) -
 /// contrôlées par `normalize` (I5). `crop: None` : aucun rognage ; `transparent: None` : aucune couleur transparente.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ImageParamsInput {
-    pub effects: Option<String>,
+    pub effects: f64,
     pub crop: Option<[f64; 4]>,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -203,7 +206,7 @@ pub struct ImageParamsInput {
 /// Domaine de I5, neutres normalisés (I4) ; `None` hors domaine. Mêmes règles que la lecture (`read_params`).
 pub(crate) fn normalize(p: &ImageParamsInput, w: f64, h: f64) -> Option<ImageParams> {
     Some(ImageParams {
-        effects: p.effects.clone().filter(|s| (1..=512).contains(&s.len())),
+        effects: int_in(p.effects, 0.0, MAX_SAFE)? as u64,
         crop: match p.crop {
             None => None,
             Some(c) => crop_of(c, w, h)?,
@@ -248,7 +251,7 @@ fn plan<T: ReadTxn>(
         (
             "effects",
             cur.effects == next.effects,
-            next.effects.as_deref().map(In::from),
+            (next.effects != 0).then(|| num(next.effects as f64)),
         ),
         (
             "crop",
@@ -417,6 +420,10 @@ impl Document {
     }
 }
 
+pub(crate) fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
+}
+
 pub(crate) fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
@@ -520,7 +527,7 @@ mod tests {
         assert_eq!(
             params_of(&d, &id),
             ImageParams {
-                effects: None,
+                effects: 0,
                 crop: Some([10, 20, 100, 50]),
                 flip_x: true,
                 flip_y: false,
@@ -711,7 +718,7 @@ mod tests {
 
     fn full_input() -> ImageParamsInput {
         ImageParamsInput {
-            effects: None,
+            effects: 0.0,
             crop: Some([10.0, 20.0, 300.0, 200.0]),
             flip_x: true,
             flip_y: false,
@@ -767,7 +774,7 @@ mod tests {
         assert_eq!(
             v.image.map(|i| i.params()),
             Some(ImageParams {
-                effects: None,
+                effects: 0,
                 crop: Some([10, 20, 300, 200]),
                 flip_x: true,
                 flip_y: false,
@@ -1308,43 +1315,51 @@ mod tests {
             serde_json::json!({ "asset": ABC, "w": 1.0, "h": 1.0, "sourceAsset": ABC })
         );
     }
-    /// Réglage `effects` : chaîne opaque (jamais lue), neutre retiré, plafond de 512 octets, gardée par le pot.
+    /// Réglage `effects` : un entier de 0 à 2^53 − 1, jamais décodé ; 0 = neutre = clé absente ; gardé par le pot.
     #[test]
-    fn effects_string_is_stored_opaque_and_cleared_by_neutral_state() {
+    fn effects_number_is_stored_and_cleared_by_neutral_state() {
         let mut d = Document::blank();
         let (p, id) = add(&mut d, 640.0, 480.0, IDENTITY);
-        let fx = |s: &str| ImageParamsInput {
-            effects: Some(s.into()),
+        let fx = |n: f64| ImageParamsInput {
+            effects: n,
             ..ImageParamsInput::default()
         };
-        set(&mut d, &id, fx("pas du json"), IDENTITY).expect("écrit");
-        assert_eq!(params_of(&d, &id).effects.as_deref(), Some("pas du json"));
+        set(&mut d, &id, fx(123.0), IDENTITY).expect("écrit");
+        assert_eq!(params_of(&d, &id).effects, 123);
         let i = d.element(&id).and_then(|e| e.image).expect("image");
-        assert_eq!(
-            serde_json::to_value(&i).expect("json")["effects"],
-            "pas du json"
-        );
-        assert!(set(&mut d, &id, fx("pas du json"), IDENTITY)
+        assert_eq!(serde_json::to_value(&i).expect("json")["effects"], 123);
+        assert!(set(&mut d, &id, fx(123.0), IDENTITY)
             .expect("même")
             .ids
             .is_empty());
-        for bad in ["".to_string(), "x".repeat(513)] {
-            set(&mut d, &id, fx(&bad), IDENTITY).expect("neutre");
-            assert_eq!(params_of(&d, &id).effects, None, "{} octets", bad.len());
+        for bad in [-1.0, 1.5, 9_007_199_254_740_992.0, f64::NAN] {
+            assert_eq!(
+                set(&mut d, &id, fx(bad), IDENTITY),
+                Err(CommandError::BadImageParams),
+                "{bad}"
+            );
         }
-        set(&mut d, &id, fx(&"x".repeat(512)), IDENTITY).expect("512");
-        assert_eq!(params_of(&d, &id).effects.map(|e| e.len()), Some(512));
-        set(&mut d, &id, fx("{}"), IDENTITY).expect("écrit");
+        set(&mut d, &id, fx(9_007_199_254_740_991.0), IDENTITY).expect("max");
+        assert_eq!(params_of(&d, &id).effects, 9_007_199_254_740_991);
         fill_image(&mut d, &p, &id, '1');
         assert_eq!(
-            params_of(&d, &id).effects.as_deref(),
-            Some("{}"),
-            "le pot garde les effets"
+            params_of(&d, &id).effects,
+            9_007_199_254_740_991,
+            "le pot garde"
         );
         set_restore(&mut d, &id, ImageParamsInput::default(), IDENTITY, true).expect("rétablir");
-        assert_eq!(params_of(&d, &id).effects, None);
+        assert_eq!(params_of(&d, &id).effects, 0);
         assert!(!present(&d, &id).contains(&"effects"));
-        put(&d, &id, "effects", In::Any(Any::from(3.0)));
-        assert_eq!(params_of(&d, &id).effects, None, "non textuel : absent");
+        set(&mut d, &id, fx(5.0), IDENTITY).expect("écrit");
+        set(&mut d, &id, fx(0.0), IDENTITY).expect("neutre");
+        assert!(!present(&d, &id).contains(&"effects"), "neutre retiré");
+        for raw in [
+            In::Any(Any::from(-3.0)),
+            In::Any(Any::from(1.5)),
+            In::from("7"),
+        ] {
+            put(&d, &id, "effects", raw);
+            assert_eq!(params_of(&d, &id).effects, 0, "illisible : absent");
+        }
     }
 }

@@ -5,7 +5,7 @@
  * partagés par le faux cœur et le panneau, et la clé des pixels (I19).
  */
 import type { Bounds, ImageData, ImageParams, Matrix, TransparentColor } from "./api";
-import { cleanEffects, effectsFromString, effectsToString } from "./image-effects";
+import { cleanEffects, decodeEffects, encodeEffects } from "./image-effects";
 import { applyMatrix, composeMatrix, invertMatrix } from "./shapes";
 
 /** Rognage `[x, y, w, h]` en pixels source. */
@@ -129,7 +129,7 @@ const canon = (p: ImageParams): string => {
     p.brightness ?? 0,
     p.contrast ?? 0,
     t === undefined ? null : [t.color, t.tolerance, t.soft, t.contiguous, t.x ?? null, t.y ?? null],
-    effectsToString(p.effects) ?? null,
+    encodeEffects(p.effects),
   ]);
 };
 /** Même état (neutres compris) : comparaison du faux cœur (D38). */
@@ -246,8 +246,9 @@ export function readParams(raw: Readonly<Record<string, unknown>>, w: number, h:
     const v = raw[key];
     if (v === undefined || v === null) continue;
     if (key === "effects") {
-      // OJ9 : brut, `effects` est la chaîne canonique du cœur ; illisible ou neutre, elle est lue absente.
-      const e = typeof v === "string" ? effectsFromString(v) : undefined;
+      // OJ9 : brut, `effects` est l'entier du cœur ; illisible ou neutre, il est lu absent. Le faux cœur enregistre
+      // l'objet lui-même (JSON) : relu de même.
+      const e = typeof v === "number" ? decodeEffects(v) : cleanEffects(v);
       if (e !== undefined) out = { ...out, effects: e };
       continue;
     }

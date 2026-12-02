@@ -1,6 +1,7 @@
 // Adaptateur du vrai module Wasm (T15) vers le contrat figé `api.ts` (T8). Toute valeur venue de Wasm est contrôlée :
 // une dérive de forme entre Rust et TS lève une erreur au lieu de passer sous un `as`, sauf un `kind` d'une version
 // plus récente, rendu comme cadre inconnu (voir la branche `default`).
+import { decodeEffects, encodeEffects } from "./image-effects";
 import type {
   CellLink,
   AssetInfo,
@@ -561,6 +562,7 @@ function wellTyped(p: ImageParams): boolean {
     (crop === undefined || (isNumbers(crop) && crop.length === 4)) &&
     bool(r["flipX"]) &&
     bool(r["flipY"]) &&
+    (r["effects"] === undefined || isRecord(r["effects"])) &&
     num(r["quarterTurns"]) &&
     num(r["brightness"]) &&
     num(r["contrast"]) &&
@@ -575,9 +577,10 @@ function wellTyped(p: ImageParams): boolean {
 const MISTYPED_TURNS = 4;
 
 /** Arguments de `set_image_params` (C5, I6) : rognage vide ou [x, y, w, h], deux booléens, trois nombres, couleur ou
- *  undefined, [tolérance, plume, contigu en 0 ou 1] ou vide ; les valeurs sont contrôlées par le cœur. */
-export function imageParamsArgs(p: ImageParams): [Float64Array, boolean, boolean, number, number, number, string | undefined, Float64Array] {
-  if (!wellTyped(p)) return [new Float64Array(), false, false, MISTYPED_TURNS, 0, 0, undefined, new Float64Array()];
+ *  undefined, [tolérance, plume, contigu en 0 ou 1] ou vide, puis (OJ9) l'entier des effets (0 = aucun) ; les
+ *  valeurs sont contrôlées par le cœur. */
+export function imageParamsArgs(p: ImageParams): [Float64Array, boolean, boolean, number, number, number, string | undefined, Float64Array, number] {
+  if (!wellTyped(p)) return [new Float64Array(), false, false, MISTYPED_TURNS, 0, 0, undefined, new Float64Array(), 0];
   const t = p.transparent;
   return [
     new Float64Array(p.crop ?? []),
@@ -595,6 +598,7 @@ export function imageParamsArgs(p: ImageParams): [Float64Array, boolean, boolean
           ? [t.tolerance, t.soft, t.contiguous ? 1 : 0]
           : [t.tolerance, t.soft, t.contiguous ? 1 : 0, t.x ?? Number.NaN, t.y ?? Number.NaN],
     ),
+    encodeEffects(p.effects),
   ];
 }
 
@@ -627,6 +631,13 @@ export function toImageParams(i: Record<string, unknown>): ImageParams {
     const { x, y } = t;
     if ((x !== undefined && typeof x !== "number") || (y !== undefined && typeof y !== "number")) throw new Error(ELEMENT);
     out["transparent"] = { color, tolerance, soft, contiguous, ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) };
+  }
+  // OJ9 : entier ; non-nombre : lève ; illisible ou neutre : absent.
+  const fx = i["effects"];
+  if (fx !== undefined && fx !== null) {
+    if (typeof fx !== "number") throw new Error(ELEMENT);
+    const e = decodeEffects(fx);
+    if (e !== undefined) out["effects"] = e;
   }
   return out as ImageParams;
 }
