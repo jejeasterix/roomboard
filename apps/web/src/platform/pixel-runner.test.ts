@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasPixels } from "./container";
-import { applyFill, applyPixels, createPixelRunner, FILL_MODULE_OLD_MESSAGE, FILL_UNREADABLE_MESSAGE, pixelErrorMessage, pixelNotice, PIXELS_FAILED_MESSAGE, rgbOf, type PixelFillJob, type PixelJob } from "./pixel-runner";
+import { applyFill, applyPixels, createPixelRunner, FILL_MODULE_OLD_MESSAGE, FILL_UNREADABLE_MESSAGE, pixelErrorMessage, pixelNotice, PIXELS_FAILED_MESSAGE, rgbOf, type PixelBakeJob, type PixelFillJob, type PixelJob } from "./pixel-runner";
 import type { WorkerLike } from "./sheet-reader";
 
 class FakeWorker implements WorkerLike {
@@ -222,6 +222,44 @@ describe("calcul dans le Worker (I10, I17)", () => {
     expect(hasPixels(base as never)).toBe(false);
     expect(hasPixels({ ...base, image_transparent: vi.fn(), image_adjust: vi.fn() } as never)).toBe(false); // image_flood_fill manque (m3)
     expect(hasPixels({ ...base, image_transparent: vi.fn(), image_adjust: vi.fn(), image_flood_fill: vi.fn() } as never)).toBe(true);
+  });
+});
+
+describe("cuisson d'image pour l'export (OJ9)", () => {
+  const original = new Blob([new Uint8Array([1, 2])], { type: "image/png" });
+  const bakeJob = (extra: Partial<PixelBakeJob> = {}): PixelBakeJob => ({
+    size: [10, 8],
+    brightness: 20,
+    effects: { filter: "sepia" },
+    source: async () => ({ blob: original, kind: "png" }),
+    ...extra,
+  });
+
+  it("message : type bake, réglages de pixels et effets, Blob de l'original sans transfert ; réponse `png`", async () => {
+    const { workers, runner } = setup();
+    const p = runner.bake("k", bakeJob());
+    await tick();
+    expect(workers[0]?.posted[0]).toMatchObject({ type: "bake", size: [10, 8], brightness: 20, effects: { filter: "sepia" }, blob: original, kind: "png" });
+    expect(workers[0]?.transfers[0]).toEqual([]);
+    const png = new Blob([new Uint8Array([9])], { type: "image/png" });
+    workers[0]?.reply(0, { png });
+    await expect(p).resolves.toBe(png);
+  });
+
+  it("source bitmap (SVG) transférée ; réponse sans png : rejet ; erreur du Worker : rejet ; lanceur fermé : null", async () => {
+    const { workers, runner } = setup();
+    const copy = bmp("svg");
+    const a = runner.bake("a", bakeJob({ source: async () => ({ bitmap: copy }) }));
+    await tick();
+    expect(workers[0]?.transfers[0]).toEqual([copy]);
+    workers[0]?.reply(0, { nothing: 1 });
+    await expect(a).rejects.toThrow(PIXELS_FAILED_MESSAGE);
+    const b = runner.bake("b", bakeJob());
+    await tick();
+    workers[1]?.reply(0, { error: "boum" });
+    await expect(b).rejects.toThrow("boum");
+    runner.dispose();
+    await expect(runner.bake("c", bakeJob())).resolves.toBeNull();
   });
 });
 
