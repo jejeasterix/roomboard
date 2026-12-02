@@ -3126,7 +3126,8 @@ impl StrokeBuilder {
     }
 }
 
-/// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur]`) ; drapeau inconnu ou centré et à droite : `BadTable`.
+/// Styles de case à plat (`[rang, drapeaux]`, `[fond, couleur, alignement]`) ; drapeau inconnu (`CENTER` et `RIGHT`
+/// compris : l'alignement passe en texte, OI81-L3) : `BadTable`.
 fn imported_looks(
     flags: &[u32],
     texts: &[String],

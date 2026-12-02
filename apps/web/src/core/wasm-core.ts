@@ -137,8 +137,9 @@ const toU32 = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= 0xff
 const lookFlags = (l: ImportedCellLook): number =>
   (l.bold === true ? LOOK_FLAGS.bold : 0) | (l.italic === true ? LOOK_FLAGS.italic : 0) | (l.underline === true ? LOOK_FLAGS.underline : 0) |
   (l.fill != null ? LOOK_FLAGS.fill : 0) | (l.color != null ? LOOK_FLAGS.color : 0) | (l.ha !== undefined ? LOOK_FLAGS.ha : 0);
-/** Contrôle de type seulement : un texte passe tel quel, toute autre valeur part vide, que le cœur refuse si présente. */
-const lookTexts = (l: ImportedCellLook): string[] => [l.fill, l.color, l.ha].map((v: unknown) => (typeof v === "string" ? v : ""));
+/** Fond et couleur tels quels, comme avant (un non-texte reste refusé par wasm-bindgen, même message) ; alignement :
+ *  contrôle de type seulement, un non-texte part vide, que le cœur refuse (BadTable, comme l'ancien pré-contrôle). */
+const lookTexts = (l: ImportedCellLook): string[] => [l.fill ?? "", l.color ?? "", typeof l.ha === "string" ? l.ha : ""];
 
 /** Vue d'un tableau venue de Wasm (T13, F29) : forme contrôlée ; `fill`, `shade` absents (Option::None) → null ; zones
  *  `{ row, col, rows, cols }` exigées (étendues entières ≥ 1). */
