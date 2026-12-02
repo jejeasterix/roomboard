@@ -273,8 +273,8 @@ async function scenario(page, url, { tmp }) {
 
   // Export PDF : une image différente de celle d'origine.
   const after = await exportPdf("apres.pdf");
-  // CONSTAT (non bloquant) : l'export embarque l'image brute, sans filtre ni flou ; seuls coins, ombre et contour sont vectoriels. À prouver à part.
-  console.log(`constat S6 : PDF exporté, image embarquée ${JSON.stringify(after) === JSON.stringify(before) ? "IDENTIQUE à l'original (filtre, saturation, flou absents du PDF)" : "différente de l'original"} (${before.join(",")} → ${after.join(",")})`);
+  // L'export cuit les réglages de pixels (Worker, pleine résolution) : l'image embarquée n'est plus l'originale.
+  check(JSON.stringify(after) !== JSON.stringify(before), `S6 : PDF exporté, image embarquée différente de l'original (${before.join(",")} → ${after.join(",")})`);
 
   // Rétablir l'original : tout s'efface.
   await act("restore");
