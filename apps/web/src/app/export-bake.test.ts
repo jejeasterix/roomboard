@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fakeCore } from "../core/fake-core";
 import { Canvas2DRenderer, exportPainterOptions } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
-import { createPngOverlay } from "./pdf-overlay";
+import { createPngOverlay, type BakeImage } from "./pdf-overlay";
 import { createVectorOverlay, vectorPainter, type PdfWriter } from "./pdf-overlay-vector";
 
 const RAW = "ab".repeat(32);
@@ -30,7 +30,7 @@ function docWith(n = 1, params: object = { brightness: 20, effects: { filter: "s
 const assets = { get: () => new Blob([RAW_BYTES], { type: "image/png" }) };
 
 describe("export : les images aux réglages de pixels sont cuites (OJ9)", () => {
-  function vector(bake?: (...a: never[]) => Promise<Blob | null>, n = 1) {
+  function vector(bake?: BakeImage, n = 1) {
     const { doc, page, asset } = docWith(n);
     const written: { list: Parameters<PdfWriter>[0]; images: readonly Uint8Array[] }[] = [];
     const producer = createVectorOverlay({

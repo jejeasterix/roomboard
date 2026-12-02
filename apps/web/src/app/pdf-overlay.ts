@@ -11,6 +11,8 @@
  * avant le premier `await`, et `deps.alive()` est relu avant chaque dessin ; faux, plus rien n'est peint (null).
  */
 import type { Bounds, CoreDocument } from "../core/api";
+import { needsPixels, pixelKey } from "../core/image-params";
+import type { PixelParams, PixelSize } from "../platform/pixel-runner";
 import type { AssetStore } from "../core/asset-store";
 import type { BitmapDecoder, BitmapLike, ImageSource } from "../engine/render/image-cache";
 import type { PageView } from "../engine/render/renderer";
@@ -32,8 +34,68 @@ export interface ExportCanvas {
   png(): Promise<Uint8Array>;
   release(): void;
 }
+/** Cuisson d'un asset aux réglages de pixels d'un élément (OJ9) : PNG pleine résolution, ou null (non cuit). Facultative :
+ *  sans elle (CLI, tests) l'export dessine le bitmap brut. */
+export type BakeImage = (asset: string, mime: string, blob: Blob, params: PixelParams & PixelSize) => Promise<Blob | null>;
+/** Document lu pour planifier les cuissons : `element` absent = rien à cuire. */
+export type BakeDoc = Pick<CoreDocument, "citedAssets"> & Partial<Pick<CoreDocument, "element">>;
+export interface BakeJob {
+  readonly key: string;
+  readonly asset: string;
+  readonly mime: string;
+  readonly params: PixelParams & PixelSize;
+}
+
+/** Une cuisson par `pixelKey` pour les images de `ids` qui ont des réglages de pixels. Synchrone : le document est lu avant
+ *  le premier `await` (il est libéré à la fermeture de l'onglet). */
+export function planBakes(doc: BakeDoc, ids: readonly string[]): BakeJob[] {
+  if (doc.element === undefined) return [];
+  const mimes = new Map(doc.citedAssets().map((a) => [a.id, a.mime] as const));
+  const jobs = new Map<string, BakeJob>();
+  for (const id of ids) {
+    const el = doc.element(id);
+    if (el?.kind !== "image" || !needsPixels(el.image)) continue;
+    const i = el.image;
+    const key = pixelKey(i);
+    const mime = mimes.get(i.asset);
+    if (jobs.has(key) || mime === undefined || !mime.startsWith("image/")) continue;
+    jobs.set(key, {
+      key,
+      asset: i.asset,
+      mime,
+      params: {
+        ...(i.transparent !== undefined ? { transparent: i.transparent } : {}),
+        ...(i.brightness ? { brightness: i.brightness } : {}),
+        ...(i.contrast ? { contrast: i.contrast } : {}),
+        ...(i.effects !== undefined ? { effects: i.effects } : {}),
+        size: [i.w, i.h],
+      },
+    });
+  }
+  return [...jobs.values()];
+}
+
+/** Exécute les cuissons une à une (le Worker n'en fait qu'une à la fois) ; un échec ou un refus laisse l'image brute,
+ *  avec un avis en console. */
+export async function runBakes(jobs: readonly BakeJob[], assets: Pick<AssetStore, "get">, bake: BakeImage | undefined): Promise<Map<string, Blob>> {
+  const out = new Map<string, Blob>();
+  if (bake === undefined) return out;
+  for (const j of jobs) {
+    const blob = assets.get(j.asset);
+    if (blob === undefined) continue;
+    try {
+      const png = await bake(j.asset, j.mime, typed(blob, j.mime), j.params);
+      if (png !== null) out.set(j.key, png);
+    } catch (e) {
+      console.warn(`RoomBoard : réglages de l'image ${j.asset} non appliqués à l'export (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+  return out;
+}
+
 export interface PngOverlayDeps {
-  readonly doc: Pick<CoreDocument, "elementIds" | "citedAssets">;
+  readonly doc: BakeDoc & Pick<CoreDocument, "elementIds">;
+  readonly bake?: BakeImage;
   readonly assets: Pick<AssetStore, "get">;
   readonly decode: BitmapDecoder;
   /** Faux dès que l'onglet est fermé : plus aucun dessin (il relirait le document libéré). */
@@ -47,6 +109,7 @@ export async function loadImageSource(
   doc: Pick<CoreDocument, "citedAssets">,
   assets: Pick<AssetStore, "get">,
   decode: BitmapDecoder,
+  baked: ReadonlyMap<string, Blob> = new Map(),
 ): Promise<ImageSource & { dispose(): void }> {
   const cited = doc.citedAssets().filter((a) => a.mime.startsWith("image/"));
   const done = new Map<string, BitmapLike>();
@@ -59,11 +122,22 @@ export async function loadImageSource(
       console.warn(`RoomBoard : image ${a.id} non exportée (${e instanceof Error ? e.message : String(e)})`);
     }
   }
+  // OJ9 : versions cuites (PNG pleine résolution), par `pixelKey` ; un échec de décodage laisse le brut.
+  const cooked = new Map<string, BitmapLike>();
+  for (const [key, png] of baked) {
+    try {
+      cooked.set(key, await decode(typed(png, "image/png")));
+    } catch (e) {
+      console.warn(`RoomBoard : image cuite non exportée (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
   return {
     bitmap: (id) => done.get(id) ?? null,
+    ...(cooked.size === 0 ? {} : { bitmapOf: (el: { readonly image: Parameters<typeof pixelKey>[0] }) => cooked.get(pixelKey(el.image)) ?? done.get(el.image.asset) ?? null }),
     dispose() {
-      for (const b of done.values()) b.close?.();
+      for (const b of [...done.values(), ...cooked.values()]) b.close?.();
       done.clear();
+      cooked.clear();
     },
   };
 }
@@ -72,7 +146,9 @@ export function createPngOverlay(deps: PngOverlayDeps): OverlayProducer {
   return {
     async pages(requests) {
       const views = requests.map((r) => ({ r, page: { id: r.pageId, elementIds: deps.doc.elementIds(r.pageId) } satisfies PageView }));
-      const images = await loadImageSource(deps.doc, deps.assets, deps.decode);
+      const bakes = deps.bake === undefined ? [] : planBakes(deps.doc, views.flatMap((v) => v.page.elementIds));
+      const baked = await runBakes(bakes, deps.assets, deps.bake);
+      const images = await loadImageSource(deps.doc, deps.assets, deps.decode, baked);
       try {
         const out: (Overlay | null)[] = [];
         for (const { r, page } of views) {

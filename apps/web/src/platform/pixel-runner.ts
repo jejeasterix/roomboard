@@ -63,6 +63,17 @@ export interface PixelFillRunner {
   fill(job: PixelFillJob): Promise<PixelFillResult | null>;
 }
 
+/** Cuisson d'une image pour l'export (OJ9) : les pixels réglés (C5 et effets) calculés à pleine résolution, rendus en PNG.
+ *  Même source que le pot : `Blob` de l'original décodé dans le Worker, ou bitmap déjà décodé (SVG), transféré. */
+export interface PixelBakeJob extends PixelParams, PixelSize {
+  source(): Promise<{ readonly blob: Blob; readonly kind: ImageKind } | { readonly bitmap: ImageBitmap }>;
+}
+export interface PixelBakeRunner {
+  /** Même file que `run` et `fill` ; un emplacement `slot` repris remplace l'attente précédente (null) ; null : lanceur fermé ;
+   *  rejet : erreur du Worker, délai, module absent. */
+  bake(slot: string, job: PixelBakeJob): Promise<Blob | null>;
+}
+
 interface Waiting {
   /** Message (sans `id`) et objets transférés, préparés quand le calcul part. */
   readonly prepare: () => Promise<{ readonly msg: Readonly<Record<string, unknown>>; readonly transfer: Transferable[] }>;
@@ -80,7 +91,7 @@ const closeAll = (ts: readonly Transferable[]): void => {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
-export function createPixelRunner(spawn: () => WorkerLike, opts: { readonly idleMs?: number; readonly timeoutMs?: number } = {}): PixelRunner & PixelFillRunner {
+export function createPixelRunner(spawn: () => WorkerLike, opts: { readonly idleMs?: number; readonly timeoutMs?: number } = {}): PixelRunner & PixelFillRunner & PixelBakeRunner {
   const idleMs = opts.idleMs ?? PIXEL_IDLE_MS;
   const timeoutMs = opts.timeoutMs ?? PIXEL_TIMEOUT_MS;
   const queue = new Map<string, Waiting>();
@@ -198,6 +209,24 @@ export function createPixelRunner(spawn: () => WorkerLike, opts: { readonly idle
             return { changed, png, bitmap: bitmap as ImageBitmap };
           },
           resolve: (v) => resolve(v as PixelFillResult | null),
+          reject,
+        });
+        pump();
+      });
+    },
+    bake(slot, job) {
+      if (disposed) return Promise.resolve(null);
+      return new Promise<Blob | null>((resolve, reject) => {
+        const name = `#cuisson-${slot}`;
+        queue.get(name)?.resolve(null);
+        queue.set(name, {
+          prepare: async () => {
+            const src = await job.source();
+            const base = { type: "bake", transparent: job.transparent, brightness: job.brightness, contrast: job.contrast, effects: job.effects, size: job.size };
+            return "bitmap" in src ? { msg: { ...base, bitmap: src.bitmap }, transfer: [src.bitmap] } : { msg: { ...base, blob: src.blob, kind: src.kind }, transfer: [] };
+          },
+          accept: (d) => (d["png"] instanceof Blob ? d["png"] : undefined),
+          resolve: (v) => resolve(v as Blob | null),
           reject,
         });
         pump();

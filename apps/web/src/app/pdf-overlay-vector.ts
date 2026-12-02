@@ -19,7 +19,8 @@ import { kindOfMime, probeSize } from "../platform/image-import";
 import { runOnce, type WorkerLike } from "../platform/one-shot-worker";
 import { typed } from "./container-io";
 import type { Overlay, OverlayProducer } from "./pdf-export";
-import type { ContentPainter } from "./pdf-overlay";
+import { planBakes, runBakes, type BakeDoc, type BakeImage, type ContentPainter } from "./pdf-overlay";
+import { pixelKey } from "../core/image-params";
 
 export const PDF_WORKER_TIMEOUT_MS = 60_000;
 export const PDF_WRITE_FAILED_MESSAGE = "écriture du PDF interrompue";
@@ -29,7 +30,9 @@ export const PDF_FONT_FILES = ["LiberationSans-Regular.ttf", "LiberationSans-Bol
 export type PdfWriter = (list: RecordedList, fonts: readonly Uint8Array[], images: readonly Uint8Array[]) => Promise<Uint8Array>;
 
 export interface VectorOverlayDeps {
-  readonly doc: Pick<CoreDocument, "elementIds" | "citedAssets">;
+  readonly doc: BakeDoc & Pick<CoreDocument, "elementIds">;
+  /** OJ9 : cuit les réglages de pixels d'une image (PNG pleine résolution) ; absent : bitmap brut. */
+  readonly bake?: BakeImage;
   readonly assets: Pick<AssetStore, "get">;
   /** Faux dès que l'onglet est fermé : plus aucun dessin (il relirait le document libéré). */
   alive(): boolean;
@@ -106,13 +109,24 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
         const blob = a.mime.startsWith("image/") ? deps.assets.get(a.id) : undefined;
         if (blob !== undefined) cited.push({ id: a.id, mime: a.mime, blob });
       }
+      const bakes = deps.bake === undefined ? [] : planBakes(deps.doc, views.flatMap((v) => v.page.elementIds));
+      const baked = await runBakes(bakes, deps.assets, deps.bake);
       const tokens = new Map<string, Token>();
+      // Version cuite : jeton de clé `pixelKey` (jamais un id d'asset), octets = le PNG cuit.
+      for (const [key, png] of baked) {
+        const size = await probeSize(png, "png");
+        tokens.set(key, size === null ? { asset: key, mime: "image/png" } : { asset: key, mime: "image/png", width: size.w, height: size.h });
+      }
       for (const c of cited) {
         const kind = kindOfMime(c.mime);
         const size = kind === null ? null : await probeSize(c.blob, kind);
         tokens.set(c.id, size === null ? { asset: c.id, mime: c.mime } : { asset: c.id, mime: c.mime, width: size.w, height: size.h });
       }
-      const images: ImageSource = { bitmap: (id) => (tokens.get(id) as unknown as CanvasImageSource | undefined) ?? null };
+      const tokenOf = (id: string): CanvasImageSource | null => (tokens.get(id) as unknown as CanvasImageSource | undefined) ?? null;
+      const images: ImageSource = {
+        bitmap: tokenOf,
+        ...(baked.size === 0 ? {} : { bitmapOf: (el) => tokenOf(pixelKey(el.image)) ?? tokenOf(el.image.asset) }),
+      };
       const rec = new RecordingContext2D(deps.measure);
       const ctx = rec as unknown as CanvasRenderingContext2D;
       const painter = deps.painter(ctx, images);
@@ -124,7 +138,7 @@ export function createVectorOverlay(deps: VectorOverlayDeps): OverlayProducer {
       if (list.drawn.every((n) => n === 0)) return requests.map(() => null);
       const bytes: Uint8Array[] = [];
       for (const t of list.images as readonly Token[]) {
-        const blob = deps.assets.get(t.asset);
+        const blob = baked.get(t.asset) ?? deps.assets.get(t.asset);
         if (blob === undefined) throw new Error(`image ${t.asset} absente`);
         bytes.push(t.mime === "image/png" || t.mime === "image/jpeg" ? new Uint8Array(await blob.arrayBuffer()) : await deps.toPng(typed(blob, t.mime), t.mime));
       }
