@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MAX_GRID_DOTS, NO_CHANGE, type Bounds, type CoreDocument, type CoreFactory, type GridLevel, type GridLines } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
-import { createWasmCore } from "../../core/wasm-core";
+import { realCore, realWasm } from "../../test-support/real-core";
 import type { Camera } from "../camera";
 import { visibleGridRect } from "../page";
 import { cacheMargin, cacheRect, EDGE_EPS, GridLinesCache, visibleLines } from "./grid-cache";
@@ -10,24 +9,9 @@ import { MIN_DOT_PX, MIN_GRID_PX } from "./grid-paint";
 /** Cadre de largeur 1920 sans borne vers le bas (page étendue par son fond, DA4). */
 const TALL = { x0: 0, y0: 0, x1: 1920, y1: Number.POSITIVE_INFINITY };
 
-// Vrai module Wasm, patron du contrat (`core/wasm-core.contract.test.ts`) : chargé en Node par `initSync` sur les octets ;
-// sous `ROOMBOARD_WASM_REQUIRED=1`, un `.wasm` absent fait échouer ce fichier au lieu de sauter la parité sur le vrai cœur.
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../../wasm/roomboard_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-type WasmJs = typeof import("../../wasm/roomboard_wasm");
-async function loadWasm(): Promise<CoreFactory> {
-  const href = new URL("../../wasm/roomboard_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as WasmJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return createWasmCore(mod);
-}
-const wasmCore: CoreFactory | null = present ? await loadWasm() : null;
-
-it("le module wasm est présent quand il est exigé (parité du cache sur le vrai cœur)", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+// Vrai module Wasm : vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
+it("le vrai module wasm est chargé (parité du cache sur le vrai cœur)", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
 const V: Bounds = { x0: 0, y0: 1000, x1: 800, y1: 1600 };
@@ -203,8 +187,8 @@ function approx(lines: GridLines | null): unknown {
 const PAGE_FRAME = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
 
 // La fausse liaison ne rend aucune ligne pour ces types : la parité n'a de sens que sur le vrai cœur.
-describe.skipIf(wasmCore === null)("cache contre calcul direct sur le vrai module (E3, relecture T7)", () => {
-  const f = wasmCore ?? fakeCore;
+describe("cache contre calcul direct sur le vrai module (E3, relecture T7)", () => {
+  const f = realCore;
 
   it("marge 0 (vue 3840 × 2160 à z = 2) : la décision « points sautés » de la vue entière n'est pas resservie à une vue plus petite", () => {
     const { d, p, cache } = gridDoc(f, [level("dots", 4.5)]);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument, CoreFactory, GridView, ShapeElement, TextElement } from "../../core/api";
 import { AXES_KIND } from "../../core/api";
 import { fakeCore } from "../../core/fake-core";
-import { createWasmCore } from "../../core/wasm-core";
+import { realCore, realWasm } from "../../test-support/real-core";
 import type { Camera } from "../camera";
 import type { KeyLike } from "../input/keys";
 import type { InputSample } from "../input/sampler";
@@ -11,24 +11,10 @@ import { axesLevel, axesOf } from "../repere";
 import { createPointTool, ORIGIN_HANDLE_PX, POINT_DISC } from "./point";
 import type { ToolContext } from "./tool";
 
-// Vrai module Wasm, patron de `trace.test.ts` : le groupe composé dans un extrait doit survivre à l'insertion sur les
-// deux cœurs.
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../../wasm/roomboard_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-type WasmJs = typeof import("../../wasm/roomboard_wasm");
-async function loadWasm(): Promise<CoreFactory> {
-  const href = new URL("../../wasm/roomboard_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as WasmJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return createWasmCore(mod);
-}
-const wasmCore: CoreFactory | null = present ? await loadWasm() : null;
-
-it("le module wasm est présent quand il est exigé (Point sur le vrai cœur)", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+// Vrai module Wasm (vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier) :
+// le groupe composé dans un extrait doit survivre à l'insertion sur les deux cœurs.
+it("le vrai module wasm est chargé (Point sur le vrai cœur)", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
 const squares = (axes: boolean, snap = true): GridView => ({
@@ -96,13 +82,12 @@ const centre = (e: ShapeElement): readonly [number, number] => {
   return [m[4] + e.shape.w / 2, m[5] + e.shape.h / 2];
 };
 
-const cores: [string, CoreFactory | null][] = [["faux cœur", fakeCore], ["vrai cœur", wasmCore]];
+const cores: [string, CoreFactory][] = [["faux cœur", fakeCore], ["vrai cœur", realCore]];
 
 describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
-  const it2 = core === null ? it.skip : it;
-  const c = core ?? fakeCore;
+  const c = core;
 
-  it2("toucher (482, 278) : disque au nœud (480, 280) et texte « A (2 ; 3) », groupés, une étape", () => {
+  it("toucher (482, 278) : disque au nœud (480, 280) et texte « A (2 ; 3) », groupés, une étape", () => {
     const s = setup(c);
     const v0 = s.doc.version();
     tap(s.tool, 482, 278);
@@ -126,21 +111,21 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(s.texts()).toHaveLength(0);
   });
 
-  it2("second point (360, 400) : « B (−1 ; 0) »", () => {
+  it("second point (360, 400) : « B (−1 ; 0) »", () => {
     const s = setup(c);
     tap(s.tool, 482, 278);
     tap(s.tool, 361, 402);
     expect(s.texts().map((t) => t.text.content).sort()).toEqual(["A (2 ; 3)", "B (−1 ; 0)"]);
   });
 
-  it2("sans repère : « A » seul", () => {
+  it("sans repère : « A » seul", () => {
     const s = setup(c, { grid: squares(false) });
     tap(s.tool, 482, 278);
     expect(s.texts().map((t) => t.text.content)).toEqual(["A"]);
     expect(centre(s.discs()[0]!)).toEqual([480, 280]);
   });
 
-  it2("glisser la poignée d'origine d'une case : un SetGrid, seul le niveau axes change ; les points gardent leur texte", () => {
+  it("glisser la poignée d'origine d'une case : un SetGrid, seul le niveau axes change ; les points gardent leur texte", () => {
     const s = setup(c);
     tap(s.tool, 482, 278);
     const before = s.doc.page(s.page)!.grid!;
@@ -157,7 +142,7 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(s.discs()).toHaveLength(1);
   });
 
-  it2("toucher la poignée sans glisser : rien", () => {
+  it("toucher la poignée sans glisser : rien", () => {
     const s = setup(c, { touch: true });
     const v0 = s.doc.version();
     tap(s.tool, 410, 392);
@@ -167,7 +152,7 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(ORIGIN_HANDLE_PX).toBe(48);
   });
 
-  it2("clavier : → montre le curseur, → → , Entrée pose « A » ; Maj+Entrée pose l'origine ; Échap cache", () => {
+  it("clavier : → montre le curseur, → → , Entrée pose « A » ; Maj+Entrée pose l'origine ; Échap cache", () => {
     const s = setup(c);
     // Caméra à zoom 1 : le curseur naît au nœud de (320, 240).
     expect(s.tool.key(key("ArrowRight"))).toBe(true);
@@ -188,7 +173,7 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(s.tool.key(key("Escape"))).toBe(false);
   });
 
-  it2("cancel, abort : rien", () => {
+  it("cancel, abort : rien", () => {
     const s = setup(c);
     for (const how of ["cancel", "abort"] as const) {
       s.tool.begin(1, [at(482, 278)]);
@@ -202,7 +187,7 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(s.tool.active()).toBe(false);
   });
 
-  it2("OH71 aimant coupé : glisser la poignée ou Maj+Entrée posent l'origine sur un nœud de la grille", () => {
+  it("OH71 aimant coupé : glisser la poignée ou Maj+Entrée posent l'origine sur un nœud de la grille", () => {
     const s = setup(c, { grid: squares(true, false) });
     drag(s.tool, [402, 398], [455, 371]);
     expect(axesOf(s.doc.page(s.page)!.grid)).toMatchObject({ originX: 440, originY: 360 });
@@ -214,7 +199,7 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect([a.originX % 40, a.originY % 40]).toEqual([0, 0]);
   });
 
-  it2("OH71 Entrée tenue : un seul point (la répétition ne pose rien)", () => {
+  it("OH71 Entrée tenue : un seul point (la répétition ne pose rien)", () => {
     const s = setup(c);
     s.tool.key(key("ArrowRight"));
     expect(s.tool.key(key("Enter"))).toBe(true);
@@ -223,14 +208,14 @@ describe.each(cores)("OG73 outil Point (%s)", (_name, core) => {
     expect(s.texts()).toHaveLength(1);
   });
 
-  it2("aimant coupé : point au point brut, coordonnées au centième", () => {
+  it("aimant coupé : point au point brut, coordonnées au centième", () => {
     const s = setup(c, { grid: squares(true, false) });
     tap(s.tool, 482, 278);
     expect(centre(s.discs()[0]!)).toEqual([482, 278]);
     expect(s.texts()[0]!.text.content).toBe("A (2,05 ; 3,05)");
   });
 
-  it2("live : anneau et pastille au doigt ; poignée d'origine peinte", () => {
+  it("live : anneau et pastille au doigt ; poignée d'origine peinte", () => {
     const s = setup(c, { touch: true });
     expect(s.tool.live().overlay?.origin).toMatchObject({ x: 400, y: 400, active: false });
     s.tool.begin(1, [at(482, 278)]);

@@ -38,7 +38,7 @@ import { createAnnotationController } from "./annotation";
 import { createFakeAnnotationWindows } from "../platform/annotation-fake";
 import { INK_LOST_MESSAGE, type AnnotationControl, type CapturedImage } from "../platform/annotation-port";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
-import { createWasmCore, type WasmModule } from "../core/wasm-core";
+import { realCore } from "../test-support/real-core";
 import { createPageCodec, type FormatsBinding } from "../platform/container";
 import { isShipped, type FaceKey } from "../core/fonts";
 import type { FontLoader } from "../platform/font-loader";
@@ -2786,27 +2786,25 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
   });
 });
 
-// Vrai cœur Wasm et vrai module des formats, chargés en Node comme les contrats (`wasm-core.contract.test.ts`).
+// Vrai cœur Wasm : vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
+// Vrai module des formats : chargé ici en Node, seulement s'il est présent (exigé sous ROOMBOARD_WASM_REQUIRED=1).
 interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
 const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
 const nodeProc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
 const wasmEnv = nodeProc?.env ?? {};
 const webRoot = nodeProc?.cwd() ?? "."; // vitest tourne depuis `apps/web` ; `import.meta.url` n'est pas un `file:` sous happy-dom
-const coreWasm = `${webRoot}/src/wasm/roomboard_wasm_bg.wasm`;
 const formatsWasm = `${webRoot}/src/wasm-formats/roomboard_formats_wasm_bg.wasm`;
-const realPresent = nodeFs.existsSync(coreWasm) && nodeFs.existsSync(formatsWasm);
+const formatsPresent = nodeFs.existsSync(formatsWasm);
 interface RealCore { readonly core: CoreFactory; readonly codec: ContainerCodec }
 async function loadReal(): Promise<RealCore> {
-  const coreMod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm/roomboard_wasm.js`)) as WasmModule & { initSync(o: { module: Uint8Array }): unknown };
-  coreMod.initSync({ module: nodeFs.readFileSync(coreWasm) });
   const fmtMod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm-formats/roomboard_formats_wasm.js`)) as FormatsBinding & { initSync(o: { module: Uint8Array }): unknown };
   fmtMod.initSync({ module: nodeFs.readFileSync(formatsWasm) });
-  return { core: createWasmCore(coreMod), codec: createPageCodec(async () => fmtMod) };
+  return { core: realCore, codec: createPageCodec(async () => fmtMod) };
 }
-const real: RealCore | null = realPresent ? await loadReal() : null;
+const real: RealCore | null = formatsPresent ? await loadReal() : null;
 
-it("C11a : le vrai cœur et le vrai module des formats sont présents quand ils sont exigés", () => {
-  if (wasmEnv["ROOMBOARD_WASM_REQUIRED"] === "1") expect(realPresent).toBe(true);
+it("C11a : le vrai module des formats est présent quand il est exigé", () => {
+  if (wasmEnv["ROOMBOARD_WASM_REQUIRED"] === "1") expect(formatsPresent).toBe(true);
 });
 
 describe("C11a — aller-retour bout à bout (S4)", () => {

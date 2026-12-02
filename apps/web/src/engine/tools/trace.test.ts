@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument, CoreFactory, GridView, ShapeElement } from "../../core/api";
 import { fakeCore } from "../../core/fake-core";
-import { createWasmCore } from "../../core/wasm-core";
+import { realCore, realWasm } from "../../test-support/real-core";
 import type { Camera } from "../camera";
 import type { CloseReason } from "../input/gesture";
 import type { KeyLike } from "../input/keys";
@@ -12,24 +12,9 @@ import type { TraceHud, TraceHudState } from "../../ui/trace-hud";
 import type { ToolContext, TraceTool } from "./tool";
 import { createTraceTool, LIMIT_MESSAGE, MAX_TRACE_VERTICES, RING_PX, RING_TOUCH_PX } from "./trace";
 
-// Vrai module Wasm, patron de `render/grid-cache.test.ts` : chargé en Node par `initSync` ; sous
-// `ROOMBOARD_WASM_REQUIRED=1`, un `.wasm` absent fait échouer ce fichier au lieu de sauter le vrai cœur (H-12, S6).
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../../wasm/roomboard_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-type WasmJs = typeof import("../../wasm/roomboard_wasm");
-async function loadWasm(): Promise<CoreFactory> {
-  const href = new URL("../../wasm/roomboard_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as WasmJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return createWasmCore(mod);
-}
-const wasmCore: CoreFactory | null = present ? await loadWasm() : null;
-
-it("le module wasm est présent quand il est exigé (fermeture et isométrique sur le vrai cœur)", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+// Vrai module Wasm (H-12, S6) : vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
+it("le vrai module wasm est chargé (fermeture et isométrique sur le vrai cœur)", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
 const level = (kind: string, s: number) => ({ kind, spacingX: s, spacingY: s, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true });
@@ -146,8 +131,8 @@ describe("Tracé sur grille : gestes et écriture (OG71 T5)", () => {
     expect(s.runs[0]).toMatchObject({ x0: 40, y0: 40, x1: 200, y1: 120, points: [200, 40] });
   });
 
-  for (const [name, core] of [["faux cœur", fakeCore], ["vrai cœur", wasmCore]] as const) {
-    it.skipIf(core === null)(`S2 (${name}, H-12) : escalier revenu au premier sommet : ligne fermée remplie du fond courant, un sommet par coin, une étape (D4, D7, D15)`, () => {
+  for (const [name, core] of [["faux cœur", fakeCore], ["vrai cœur", realCore]] as const) {
+    it(`S2 (${name}, H-12) : escalier revenu au premier sommet : ligne fermée remplie du fond courant, un sommet par coin, une étape (D4, D7, D15)`, () => {
       const s = setup({ core: core!, touch: true, style: { background: "#ff0000" } });
       glide(s.tool, 1, STAIRS_PATH);
       expect(s.runs).toEqual([]);
@@ -334,9 +319,9 @@ describe("Tracé sur grille : gestes et écriture (OG71 T5)", () => {
     expect(s.runs.map((r) => r.type)).toEqual(["AddShape"]);
   });
 
-  describe.skipIf(wasmCore === null)("S6 : isométrique sur le vrai cœur", () => {
+  describe("S6 : isométrique sur le vrai cœur", () => {
     it("losange 2 × 2 le long de b2 et de b1 − b2 : 4 sommets, chacun sur un nœud, forme fermée (D11)", () => {
-      const s = setup({ core: wasmCore!, grid: iso(40), touch: true });
+      const s = setup({ core: realCore, grid: iso(40), touch: true });
       glide(s.tool, 1, RHOMBUS_PATH);
       const [l] = s.lines();
       expect(l?.shape.polygon).toBe(true);
@@ -498,10 +483,10 @@ describe("Tracé sur grille : boutons flottants et étiquette (OG71 T7)", () => 
     expect(h.last()?.label?.text).toBe(LIMIT_MESSAGE);
   });
 
-  describe.skipIf(wasmCore === null)("S6 : étiquette isométrique (vrai cœur)", () => {
+  describe("S6 : étiquette isométrique (vrai cœur)", () => {
     it("« Aire : 8 triangles · Périmètre : 8 cases »", () => {
       const h = fakeHud();
-      const s = setup({ core: wasmCore!, grid: iso(40), touch: true, hud: h.hud });
+      const s = setup({ core: realCore, grid: iso(40), touch: true, hud: h.hud });
       glide(s.tool, 1, RHOMBUS_PATH);
       expect(h.last()?.label?.text).toBe("Aire : 8 triangles · Périmètre : 8 cases");
     });
@@ -577,9 +562,9 @@ describe("Tracé sur grille : défauts de relecture (OG71 T12)", () => {
     expect(verts(n.lines()[0])).toEqual([[320, 240], [520, 240], [520, 280], [320, 280]]);
   });
 
-  describe.skipIf(wasmCore === null)("lignes et portée (vrai cœur)", () => {
+  describe("lignes et portée (vrai cœur)", () => {
     it("n° 3 : un glisser vertical tremblant au doigt (± 2 px) sur quatre lignes : un seul côté vertical, aucune marche", () => {
-      const s = setup({ core: wasmCore!, grid: rowsGrid(), touch: true });
+      const s = setup({ core: realCore, grid: rowsGrid(), touch: true });
       glide(s.tool, 1, [[40, 40], [42, 60], [38, 80], [41, 100], [39, 120], [42, 140], [38, 160], [42, 170]]);
       s.tool.finish();
       expect(s.runs).toHaveLength(1);
@@ -587,14 +572,14 @@ describe("Tracé sur grille : défauts de relecture (OG71 T12)", () => {
     });
 
     it("n° 3 : un vrai pas de côté (au-delà du seuil) entre deux lignes reste une marche", () => {
-      const s = setup({ core: wasmCore!, grid: rowsGrid(), touch: true });
+      const s = setup({ core: realCore, grid: rowsGrid(), touch: true });
       glide(s.tool, 1, [[40, 40], [40, 120], [100, 120], [100, 200]]);
       s.tool.finish();
       expect(verts(s.lines()[0])).toEqual([[40, 40], [40, 120], [100, 120], [100, 200]]);
     });
 
     it("n° 4 : fermeture au pointeur à moins de 12 px du premier sommet (24 px au doigt), halo compris ; le point posé devient exactement le premier", () => {
-      const m = setup({ core: wasmCore!, grid: rowsGrid() });
+      const m = setup({ core: realCore, grid: rowsGrid() });
       glide(m.tool, 1, [[40, 40], [160, 40], [160, 120], [43, 120], [43, 41]], null);
       expect(m.tool.live().overlay?.trace?.halo).toEqual({ x: 40, y: 40 });
       m.tool.close(1, "end");
@@ -602,13 +587,13 @@ describe("Tracé sur grille : défauts de relecture (OG71 T12)", () => {
       const [l] = m.lines();
       expect(l?.shape.polygon).toBe(true);
       expect(verts(l)).toEqual([[40, 40], [160, 40], [160, 120], [40, 120]]);
-      const t = setup({ core: wasmCore!, grid: rowsGrid(), touch: true });
+      const t = setup({ core: realCore, grid: rowsGrid(), touch: true });
       for (const [i, [x, y]] of ([[40, 40], [160, 40], [100, 120], [58, 44]] as const).entries()) tap(t.tool, i + 1, x, y);
       expect(t.tool.drafting()).toBe(false);
       const [c] = t.lines();
       expect(c?.shape.polygon).toBe(true);
       expect(verts(c)).toEqual([[40, 40], [160, 40], [100, 120]]);
-      const far = setup({ core: wasmCore!, grid: rowsGrid() });
+      const far = setup({ core: realCore, grid: rowsGrid() });
       for (const [i, [x, y]] of ([[40, 40], [160, 40], [100, 120], [58, 44]] as const).entries()) tap(far.tool, i + 1, x, y);
       expect(far.tool.drafting()).toBe(true); // souris : 18 px, hors de portée
     });

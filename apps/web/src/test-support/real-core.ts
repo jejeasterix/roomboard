@@ -13,10 +13,13 @@ export const BUILD_COMMAND =
 export type RealWasm = typeof import("../wasm/roomboard_wasm");
 interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
 
-export async function loadRealWasm(dir: URL = new URL("../wasm/", import.meta.url)): Promise<RealWasm> {
+// Sous happy-dom (`workspace.test.ts`), le `URL` global mélange les `file:` : toute résolution passe par le `URL` de Node.
+export async function loadRealWasm(dir?: URL): Promise<RealWasm> {
   const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-  const wasmFile = new URL("roomboard_wasm_bg.wasm", dir);
-  const glue = new URL("roomboard_wasm.js", dir);
+  const { URL: NodeUrl } = (await import(/* @vite-ignore */ `node:${"url"}`)) as { URL: typeof URL };
+  const base = dir ?? new NodeUrl("../wasm/", import.meta.url);
+  const wasmFile = new NodeUrl("roomboard_wasm_bg.wasm", base);
+  const glue = new NodeUrl("roomboard_wasm.js", base);
   for (const f of [wasmFile, glue]) {
     if (!fs.existsSync(f)) throw new Error(`module Wasm absent (${f.pathname}) ; à la racine du dépôt, construis le module : ${BUILD_COMMAND}`);
   }

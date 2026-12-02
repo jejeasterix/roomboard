@@ -1,31 +1,16 @@
 // OH74 : parité de géométrie entre le faux cœur (`fake-core.ts`) et le vrai module Wasm (`geometry.rs`, OG40).
 // Le faux cœur garde ses copies de `bind_box` (`bindBoxOf`), `world_outline` (`worldPolygon`), `edge_hit`, `bounds` et
 // `snap_box` ; ce test joue la même scène sur les deux cœurs et compare chaque requête qui les lit. Le vrai cœur fait foi.
-// Sous `verifier.sh` (ROOMBOARD_WASM_REQUIRED=1), un `.wasm` absent fait échouer ce test au lieu de le sauter.
+// Vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
 import { describe, expect, it } from "vitest";
 import type { AssetRef, Bounds, Command, CoreDocument, CoreFactory, Matrix, ShapeKind } from "./api";
 import { rotationMatrix } from "./arrange";
 import { fakeCore } from "./fake-core";
 import { IDENTITY_MATRIX } from "./shapes";
-import { createWasmCore } from "./wasm-core";
+import { realCore, realWasm } from "../test-support/real-core";
 
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../wasm/roomboard_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-
-type WasmJs = typeof import("../wasm/roomboard_wasm");
-async function loadWasm(): Promise<CoreFactory> {
-  const href = new URL("../wasm/roomboard_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as WasmJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return createWasmCore(mod);
-}
-const real: CoreFactory | null = present ? await loadWasm() : null;
-
-it("le module wasm est présent quand il est exigé", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
+it("le vrai module wasm est chargé", () => {
+  expect(realWasm.version()).not.toBe("");
 });
 
 const style = { color: "#1e40af", width: 6 };
@@ -118,11 +103,9 @@ const sameOn = (points: readonly [number, number][], check: (x: number, y: numbe
   expect(diff.slice(0, 10)).toEqual([]);
 };
 
-// Sans module, le bloc n'est pas déclaré du tout : `describe.skipIf` exécuterait quand même son corps, donc `scene(null)`.
-if (real === null) it.skip("parité de géométrie sautée : module wasm absent (src/wasm/roomboard_wasm_bg.wasm, construit par scripts/verifier.sh)", () => {});
-else describe("parité de géométrie : faux cœur et vrai module", () => {
+describe("parité de géométrie : faux cœur et vrai module", () => {
   const fake = scene(fakeCore);
-  const wasm = scene(real);
+  const wasm = scene(realCore);
   const index = (s: Scene, id: string | null): number | null => (id === null ? null : s.ids.indexOf(id));
 
   it("même scène, même nombre d'éléments", () => {
@@ -180,7 +163,7 @@ else describe("parité de géométrie : faux cœur et vrai module", () => {
   it("trait (écart assumé) : la boîte du faux cœur contient celle du vrai, à une demi-épaisseur au plus", () => {
     for (const m of [IDENTITY_MATRIX, turn(40, 480, 700), [2, 0, 0, 2, 0, 0]] as Matrix[]) {
       const a = strokeBox(fakeCore, m);
-      const b = strokeBox(real, m);
+      const b = strokeBox(realCore, m);
       if (a === null || b === null) throw new Error("trait sans boîte");
       const h = (style.width / 2) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
       for (const [lo, hi] of [[a.x0, b.x0], [a.y0, b.y0], [b.x1, a.x1], [b.y1, a.y1]] as const) {
