@@ -2246,7 +2246,7 @@ describe("Vue éclatée de la séance", () => {
   };
 
   it("deuxième appui sur « Vue éclatée » pendant l'animation d'ouverture : il éteint (la demande, pas l'état écrit)", async () => {
-    const { s, spec } = await setup();
+    const { s, spec, reshapes } = await setup();
     const frames = animated();
     const a = s.explodeToggle();
     expect(s.explodeRequested()).toBe(true);
@@ -2257,6 +2257,8 @@ describe("Vue éclatée de la séance", () => {
     await frames.until(Promise.all([a, b]));
     expect(spec()).not.toHaveProperty("explode");
     expect(s.explodeRequested()).toBeNull();
+    // Relecture : la vue montrée revient au solide écrit (aucun aperçu fantôme d'écartement minuscule).
+    expect(reshapes.at(-1)).not.toHaveProperty("explode");
   });
 
   it("glissé d'une pièce : les aperçus sont fusionnés (un seul rendu pour douze pas tenus d'un trait)", async () => {
