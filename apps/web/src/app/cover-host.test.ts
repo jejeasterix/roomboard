@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoverCommand } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { createCoverHost, type CoverBoard } from "./cover-host";
 
 function board(): CoverBoard & { writes: CoverCommand[] } {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   const writes: CoverCommand[] = [];
   return {

@@ -1,7 +1,7 @@
 import { PDFDict, PDFDocument, PDFName, PDFStream } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { AssetInfo, TableData } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { OP, RecordingContext2D, SEG, type RecordedList } from "../engine/render/record-ctx";
 import { paintTableGrid } from "../engine/render/table-paint";
 import { hasPdfWriter, type FormatsBinding } from "../platform/container";
@@ -203,7 +203,7 @@ describe("superposition vectorielle (C12, PF22)", () => {
 
 describe("vectorPainter (cli-lot3, D37)", () => {
   it("vectorPainter — peint le contenu de la page avec des chemins enregistrés : un rectangle → un dessin, une page krilla demandée", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: { color: "#1e40af", width: 4 }, fill: null });
     const lists: RecordedList[] = [];
@@ -244,7 +244,7 @@ describe("vectorPainter (cli-lot3, D37)", () => {
 
 /** Un trait d'encre peint par `vectorPainter` : son contour passe par `makePath` (`Canvas2DRenderer.pathOf`). */
 async function paintStroke(): Promise<void> {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const page = doc.pageIds()[0]!;
   doc.apply({ type: "CommitStroke", page, points: new Float32Array([100, 700, 0.5, 200, 700, 0.5, 300, 760, 0.5]), style: { color: "#000000", width: 4 } });
   const lists: RecordedList[] = [];
@@ -303,7 +303,7 @@ function strokesOf(l: RecordedList): { alpha: number; dash: number[]; cubics: nu
 
 describe("vectorPainter (OG11, T8)", () => {
   it("export vectoriel : tirets et alpha — rectangle en tirets, transparence 50, angles arrondis : dash [8, 12], alpha 0,5, Bézier", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: { color: "#1e40af", width: 4 }, fill: null });
     const look = { strokeStyle: "dashed", opacity: 50, roundness: "round" } as const;
@@ -341,7 +341,7 @@ describe("vectorPainter (OG11, T8)", () => {
   });
 
   it("export vectoriel : architecte — même rectangle sans aspect : trait plein, opaque, sans Bézier", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: { color: "#1e40af", width: 4 }, fill: null });
     const lists: RecordedList[] = [];
@@ -414,8 +414,8 @@ describe("superposition vectorielle : image de fond de case (personnalisation-3,
     expect(list.ops.indexOf(OP.clip)).toBeGreaterThan(-1);
   });
 
-  it("C1 bout en bout : fakeCore et vectorPainter — fond posé par SetCellImage : une image couvrant la case, octets PNG à l'écrivain", async () => {
-    const doc = fakeCore.blank();
+  it("C1 bout en bout : realCore et vectorPainter — fond posé par SetCellImage : une image couvrant la case, octets PNG à l'écrivain", async () => {
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const table = doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0]!;
     const image = doc.apply({ type: "AddImage", page, asset: info(IMG, "image/png"), w: 20, h: 10, matrix: [1, 0, 0, 1, 1000, 1000] }).ids[0]!;

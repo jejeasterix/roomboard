@@ -2,7 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { Command, CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore, type AssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { frameTemplateFor } from "../engine/frame-template";
 import { addFrame } from "../engine/frames";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
@@ -27,7 +27,7 @@ function fakePdf(o: { pages?: number; encrypted?: boolean; fail?: string } = {})
   };
   return { engine, destroy, pageSize };
 }
-const readDeps = (pdf: PdfEngine) => ({ core: fakeCore, pdf, makeAssets: (): AssetStore => createAssetStore() });
+const readDeps = (pdf: PdfEngine) => ({ core: realCore, pdf, makeAssets: (): AssetStore => createAssetStore() });
 const backdrops = (doc: CoreDocument) => doc.pageIds().map((id) => doc.page(id)?.backdrop ?? null);
 
 const none: OverlayProducer = { pages: async (reqs) => reqs.map(() => null) };
@@ -43,12 +43,12 @@ async function pdfDoc(count = 1): Promise<{ doc: CoreDocument; assets: AssetStor
   const assets = createAssetStore();
   const id = await assets.put(blob);
   const sizes = Array.from({ length: count }, () => ({ w: 612, h: 792 }));
-  const doc = fakeCore.fromPdfPages({ id, name: "a.pdf", mime: "application/pdf", size: blob.size }, sizes);
+  const doc = realCore.fromPdfPages({ id, name: "a.pdf", mime: "application/pdf", size: blob.size }, sizes);
   return { doc, assets, id };
 }
 const rect = (doc: CoreDocument, y0: number) =>
   doc.apply({ type: "AddShape", page: doc.pageIds()[0]!, shape: "rect", x0: 100, y0, x1: 300, y1: y0 + 100, style: { color: "#000000", width: 4 }, fill: null });
-const writeDeps = (o: Partial<PdfWriteDeps> = {}): PdfWriteDeps => ({ core: fakeCore, now: () => NOW, loadPdfLib: realLib, overlay: () => none, alive: () => true, ...o });
+const writeDeps = (o: Partial<PdfWriteDeps> = {}): PdfWriteDeps => ({ core: realCore, now: () => NOW, loadPdfLib: realLib, overlay: () => none, alive: () => true, ...o });
 
 describe("readPdfFile (cli-lot3, D35)", () => {
   it("readPdfFile — 3 pages : fonds pdf-page 0..2, asset application/pdf au nom du fichier, onglet « Cours.roomboard », aucun avis, PdfFile détruit", async () => {
@@ -135,9 +135,9 @@ describe("writePdfFile (cli-lot3, D36)", () => {
     rect(doc, 100);
     const freed = vi.fn();
     const core: CoreFactory = {
-      ...fakeCore,
+      ...realCore,
       loadParts: (m, y) => {
-        const d = fakeCore.loadParts(m, y);
+        const d = realCore.loadParts(m, y);
         const free = d.free.bind(d);
         d.free = () => {
           freed();
@@ -161,9 +161,9 @@ describe("writePdfFile (cli-lot3, D36)", () => {
 describe("writePdfFile et cadres (OI68, D21, D22)", () => {
   /** Page à un cadre A4 portrait (4 unités par mm) et un rectangle dont le centre est `inside` ou dehors. */
   function framed(inside: boolean): CoreDocument {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0] ?? "";
-    addFrame(doc, frameTemplateFor(fakeCore), page, "portrait", { x0: 0, y0: 0, x1: 840, y1: 1188 }, { steps: 0 });
+    addFrame(doc, frameTemplateFor(realCore), page, "portrait", { x0: 0, y0: 0, x1: 840, y1: 1188 }, { steps: 0 });
     const b = inside ? { x0: 100, y0: 100, x1: 200, y1: 200 } : { x0: 2000, y0: 100, x1: 2100, y1: 200 };
     doc.apply({ type: "AddShape", page, shape: "rect", ...b, style: { color: "#000000", width: 2 } } as unknown as Command);
     return doc;

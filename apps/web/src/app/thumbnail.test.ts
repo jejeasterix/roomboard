@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { ExportCanvas } from "./pdf-overlay";
 import { GRID_THUMB_WORLD, PAGE_IMAGE_SCALE, renderPageImage, renderPageThumb, renderThumbnail, THUMB_MAX, thumbSize, type ThumbDeps } from "./thumbnail";
 
@@ -29,7 +29,7 @@ describe("C4 : vignette", () => {
   });
 
   it("C4 : objets : boîte des éléments peinte à l'échelle de la vignette, toile libérée", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     d.apply({ type: "CommitStroke", page: p, points: new Float32Array([0, 0, 0.5, 256, 128, 0.5]), style: { color: "#000000", width: 4 } });
     const { deps, painted, sizes, released } = depsOf();
@@ -42,7 +42,7 @@ describe("C4 : vignette", () => {
   });
 
   it("C4 : grille : fenêtre monde 320 × 320 à 0,4", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     d.apply({ type: "SetGrid", page: d.pageIds()[0]!, grid: { visible: true, snap: false, above: false, levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }] } } as never);
     const { deps, painted, sizes } = depsOf();
     expect(await renderThumbnail(d, createAssetStore(async () => "x"), "grid", deps)).not.toBeNull();
@@ -52,7 +52,7 @@ describe("C4 : vignette", () => {
 
   it("C4 : objets sans élément : null, aucune toile", async () => {
     const { deps, sizes } = depsOf();
-    expect(await renderThumbnail(fakeCore.blank(), createAssetStore(async () => "x"), "fragment", deps)).toBeNull();
+    expect(await renderThumbnail(realCore.blank(), createAssetStore(async () => "x"), "fragment", deps)).toBeNull();
     expect(sizes).toEqual([]);
   });
 });
@@ -81,7 +81,7 @@ describe("personnalisation-1b : renderPageImage (Q20, Q29)", () => {
   }
 
   it("page entière à l'échelle 2 (3840 × 2160) : couleur de la page puis contenu", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     d.apply({ type: "ApplyBackground", pages: [p], color: "#2f3e46", backdrop: null, grid: null });
     const { deps, fills, sizes, painted } = pageDeps();
@@ -93,7 +93,7 @@ describe("personnalisation-1b : renderPageImage (Q20, Q29)", () => {
   });
 
   it("fond image dessiné sur son rect, à l'échelle", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     const assets = createAssetStore(async () => ABC);
     await assets.put(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
@@ -106,7 +106,7 @@ describe("personnalisation-1b : renderPageImage (Q20, Q29)", () => {
 
   it("page inconnue : null, aucune toile", async () => {
     const { deps, sizes } = pageDeps();
-    expect(await renderPageImage(fakeCore.blank(), createAssetStore(async () => "x"), "nulle-part", 2, deps)).toBeNull();
+    expect(await renderPageImage(realCore.blank(), createAssetStore(async () => "x"), "nulle-part", 2, deps)).toBeNull();
     expect(sizes).toEqual([]);
   });
 });
@@ -117,7 +117,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     ({ type: "AddShape", shape: "rect", x0, y0, x1, y1, style: { color: "#000000", width: 4 }, fill: null }) as const;
 
   it("miniature infinie : cadre du contenu ; vide : 16:9", async () => {
-    const d = fakeCore.blank("infinite");
+    const d = realCore.blank("infinite");
     const p = d.pageIds()[0]!;
     d.apply({ ...rectShape(-400, -100, 600, 400), page: p });
     const box = d.bounds(d.elementIds(p))!;
@@ -128,7 +128,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
     expect(a.sizes[0]).toEqual([200, Math.round(((box.y1 - box.y0) * 200) / (box.x1 - box.x0))]);
     expect(a.released).toHaveBeenCalledTimes(1);
 
-    const e = fakeCore.blank("infinite");
+    const e = realCore.blank("infinite");
     const b = depsOf();
     await renderPageThumb(e, assets(), e.pageIds()[0]!, 192, b.deps);
     expect(b.sizes[0]).toEqual([192, 108]);
@@ -136,7 +136,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
   });
 
   it("page : son cadre (1920 × 1080), contenu hors cadre compris dans le cadre seulement ; page inconnue : null", async () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const p = d.pageIds()[0]!;
     d.apply({ ...rectShape(100, 100, 3000, 2500), page: p });
     const a = depsOf();
@@ -147,7 +147,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
   });
 
   it("fond pdf-page sans `pdfPages` : cadre étendu au bas du fond (H16), contenu seul peint", async () => {
-    const d = fakeCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const d = realCore.fromPdfPages({ id: "ab".repeat(32), name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
     const p = d.pageIds()[0]!;
     const order: string[] = [];
     const sizes: [number, number][] = [];
@@ -166,7 +166,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
   });
   it("OI75 : fond pdf-page avec `pdfPages` : la page PDF est rendue en entier (attendue), puis peinte à son rectangle sous le contenu", async () => {
     const asset = "ab".repeat(32);
-    const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const d = realCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
     const p = d.pageIds()[0]!;
     const order: string[] = [];
     const drawn: unknown[][] = [];
@@ -188,7 +188,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
   });
   it("OI86 : contenu posé hors du fond (cadre élargi) : le fond est demandé à la même taille, sa clé de cache ne bouge pas", async () => {
     const asset = "ab".repeat(32);
-    const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const d = realCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
     const p = d.pageIds()[0]!;
     d.apply({ type: "SetPageMode", page: p, mode: "infinite" });
     const page = vi.fn(async (_a: string, _i: number, _s: number, _w: number, _h: number) => ({ width: 1, height: 1 }) as never);
@@ -204,7 +204,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
   });
   it("OI86 : miniature annulée pendant le rendu du fond : null tout de suite, rien n'est peint", async () => {
     const asset = "ab".repeat(32);
-    const d = fakeCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
+    const d = realCore.fromPdfPages({ id: asset, name: "a.pdf", mime: "application/pdf", size: 3 }, [{ w: 612, h: 792 }]);
     const canvas = vi.fn();
     const stop = new AbortController();
     const page = vi.fn((): Promise<never> => new Promise(() => undefined)); // fond jamais rendu
@@ -219,7 +219,7 @@ describe("miniature de page (DA4, DA7, T9)", () => {
 describe("OJ9 : renderPageImage cuit les réglages de pixels, les miniatures non", () => {
   const RAW = "ab".repeat(32);
   const setup = () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const page = d.pageIds()[0]!;
     const id = d.apply({ type: "AddImage", page, asset: { id: RAW, name: "a.png", mime: "image/png", size: 1 }, w: 200, h: 100, matrix: [1, 0, 0, 1, 0, 0] }).ids[0]!;
     d.apply({ type: "SetImageParams", id, params: { brightness: 20, effects: { filter: "sepia" } }, matrix: [1, 0, 0, 1, 0, 0] });

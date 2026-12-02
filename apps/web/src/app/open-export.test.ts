@@ -3,7 +3,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, CoreFactory } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
 import { realCore, realWasm } from "../test-support/real-core";
 import type { PdfEngine, PdfFile, TileBitmap } from "../engine/render/pdf-port";
 import { APP_VERSION, UNREAD_ASSETS_MESSAGE } from "../platform/controller";
@@ -35,7 +34,7 @@ function ports(over: Partial<BoardPorts> = {}): BoardPorts {
   };
 }
 const readDeps = (p: BoardPorts) => ({
-  core: fakeCore,
+  core: realCore,
   ports: p,
   makeAssets: () => createAssetStore(async () => ID),
   decode: async (): Promise<never> => {
@@ -55,7 +54,7 @@ function fakePdf(o: { pages?: number; fail?: string } = {}): PdfEngine {
     },
   };
 }
-const pdfDeps = (pdf: PdfEngine) => ({ core: fakeCore, pdf, makeAssets: () => createAssetStore() });
+const pdfDeps = (pdf: PdfEngine) => ({ core: realCore, pdf, makeAssets: () => createAssetStore() });
 const rect = (doc: CoreDocument): void => {
   doc.apply({ type: "AddShape", page: doc.pageIds()[0]!, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: { color: "#000000", width: 4 }, fill: null });
 };
@@ -64,9 +63,9 @@ function spyCore(): { core: CoreFactory; copies: CoreDocument[]; freed: CoreDocu
   const copies: CoreDocument[] = [];
   const freed: CoreDocument[] = [];
   const core: CoreFactory = {
-    ...fakeCore,
+    ...realCore,
     loadParts: (m, y) => {
-      const d = fakeCore.loadParts(m, y);
+      const d = realCore.loadParts(m, y);
       vi.spyOn(d, "pageIds"); // lu par writeBoardFile : prouve que la copie est écrite
       const free = d.free.bind(d);
       d.free = () => {
@@ -325,7 +324,7 @@ describe("openPdfDocument : document Word converti (OH69, D2, D7, D8, D14 à D17
 
 describe("exportBlocked (cli-partage, R3, D6)", () => {
   it("image citée absente du magasin : UNREAD_ASSETS_MESSAGE ; document sans image : null", () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     expect(exportBlocked(doc, createAssetStore())).toBeNull();
     doc.apply({ type: "AddImage", page: doc.pageIds()[0]!, asset: { id: ID, name: "a.png", mime: "image/png", size: 3 }, w: 10, h: 10, matrix: [1, 0, 0, 1, 0, 0] });
     expect(exportBlocked(doc, createAssetStore())).toBe(UNREAD_ASSETS_MESSAGE);
@@ -335,7 +334,7 @@ describe("exportBlocked (cli-partage, R3, D6)", () => {
 
 describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
   it("sans copy (CLI) : aucun saveParts sur le document d'origine", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     rect(doc);
     const save = vi.spyOn(doc, "saveParts");
     await exportBoardDocument(doc, createAssetStore(), "iwb", { ports: ports() });
@@ -343,7 +342,7 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
     doc.free();
   });
   it("avec copy (page) : saveParts(copy.now(), APP_VERSION) une fois, une copie libérée ; octets et avertissements égaux à ceux sans copie", async () => {
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     rect(doc);
     const { core, copies, freed } = spyCore();
     const save = vi.spyOn(doc, "saveParts");
@@ -369,7 +368,7 @@ describe("exportBoardDocument (cli-partage, R4, D7, D8)", () => {
         throw err;
       },
     });
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     await expect(exportBoardDocument(doc, createAssetStore(), "ubz", { ports: refusing })).rejects.toBe(err);
     const { core, copies, freed } = spyCore();
     await expect(exportBoardDocument(doc, createAssetStore(), "ubz", { ports: refusing, copy: { core, now: () => T1 } })).rejects.toBe(err);

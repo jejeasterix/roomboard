@@ -12,7 +12,7 @@ import {
   type LinkedAsset,
 } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import { CodecUnavailableError, type ContainerCodec } from "../platform/container";
 import {
   CODEC_FALLBACK_MESSAGE,
@@ -146,7 +146,7 @@ describe("conteneurs : médias (C14)", () => {
   const SIZE = 300_000_000;
   const NOW = "2026-11-20T00:00:00Z";
   function mediaDoc(linked: string | null, withImage = false): CoreDocument {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     const page = d.pageIds()[0]!;
     d.apply({
       type: "AddMedia",
@@ -165,11 +165,15 @@ describe("conteneurs : médias (C14)", () => {
   }
   const store = () => createAssetStore(hasher);
   const readCodec = (d: CoreDocument, assets: [string, Blob][] = []): ContainerCodec => ({
-    read: vi.fn(async () => ({ manifest: u8(9), ybin: d.save(NOW, "0.1.0"), assets, warnings: [] })),
+    // Manifeste et `document.ybin` du vrai cœur, comme les rend le codec d'un vrai conteneur.
+    read: vi.fn(async () => {
+      const [manifest, ybin] = d.saveParts(NOW, "0.1.0");
+      return { manifest, ybin, assets, warnings: [] };
+    }),
     write: vi.fn(async () => u8(7)),
   });
   function ioWith(codec: ContainerCodec, said: string[], relink?: ContainerIODeps["relink"]) {
-    return createContainerIO({ core: fakeCore, codec, say: async (m) => void said.push(m), makeAssets: store, ...(relink ? { relink } : {}) });
+    return createContainerIO({ core: realCore, codec, say: async (m) => void said.push(m), makeAssets: store, ...(relink ? { relink } : {}) });
   }
 
   it("asset lié : Enregistrer permis ; image absente : refusé (effet de bord R30)", () => {
@@ -282,14 +286,14 @@ describe("C4 : read à liste de kind", () => {
     levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#000000", line: "solid", lineWidth: 1, snap: false, visible: true }],
   };
   const gridDoc = () => {
-    const d = fakeCore.blank();
+    const d = realCore.blank();
     d.apply({ type: "SetGrid", page: d.pageIds()[0]!, grid });
     return d;
   };
   /** Sans asset, les octets ne sont pas ceux d'un conteneur à images : lecture par le cœur seul (comme `memoryCodec`). */
   const setup = () => {
     const said: string[] = [];
-    const io = createContainerIO({ core: fakeCore, codec: codecDown, say: async (m) => void said.push(m), makeAssets: () => createAssetStore(async () => "x") });
+    const io = createContainerIO({ core: realCore, codec: codecDown, say: async (m) => void said.push(m), makeAssets: () => createAssetStore(async () => "x") });
     return { io, said };
   };
 
@@ -304,19 +308,19 @@ describe("C4 : read à liste de kind", () => {
 
   it("C4 : un objet lu avec la liste rend kind « fragment »", async () => {
     const { io } = setup();
-    const r = await io.read("x.rbitem", fakeCore.blank().saveFragment("n", "a", "x"), ["fragment", "grid"]);
+    const r = await io.read("x.rbitem", realCore.blank().saveFragment("n", "a", "x"), ["fragment", "grid"]);
     expect(r?.kind).toBe("fragment");
   });
 
   it("C4 : un document lu avec la liste objet/grille : message du document", async () => {
     const { io, said } = setup();
-    expect(await io.read("d.rbitem", fakeCore.blank().save("n", "a"), ["fragment", "grid"])).toBeNull();
+    expect(await io.read("d.rbitem", realCore.blank().save("n", "a"), ["fragment", "grid"])).toBeNull();
     expect(said).toEqual([`Ouverture impossible (d.rbitem) : ${NOT_A_FRAGMENT_MESSAGE}`]);
   });
 
   it("C4 : read à kind seul garde les messages d'avant", async () => {
     const { io, said } = setup();
-    expect(await io.read("o.roomboard", fakeCore.blank().saveFragment("n", "a", "x"), "document")).toBeNull();
+    expect(await io.read("o.roomboard", realCore.blank().saveFragment("n", "a", "x"), "document")).toBeNull();
     expect(await io.read("g.rbitem", gridDoc().saveGrid("n", "a", "G"), "fragment")).toBeNull();
     expect(said).toEqual([`Ouverture impossible (o.roomboard) : ${NOT_A_DOCUMENT_MESSAGE}`, `Ouverture impossible (g.rbitem) : ${IS_A_GRID_MESSAGE}`]);
   });
