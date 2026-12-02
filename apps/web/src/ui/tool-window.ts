@@ -59,11 +59,15 @@ export function placeBeside(placed: readonly WindowRect[], size: Box, home: Poin
 /** Décalage de la fenêtre suivante, vers la gauche et vers le bas, quand il n'y a plus de place à côté (une seule règle). */
 export const WINDOW_CASCADE_STEP = 32;
 
-/** `placeBeside`, puis, faute de place, la cascade depuis le dernier rect placé (`x` et `y` + `WINDOW_CASCADE_STEP`).
- *   */
+/** `placeBeside`, puis, faute de place, la cascade depuis `home`, vers la gauche et vers le bas (`home` est le coin haut
+ *  droit) : la n-ième fenêtre à n × `WINDOW_CASCADE_STEP`, recommencée quand elle sortirait de `area` ; chaque place
+ *  reste distincte tant que la case en a (relecture OJ7 : une cascade depuis la dernière, rebornée, empilait les fenêtres). */
 export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point {
   const spot = placeBeside(placed, size, home, area);
   if (spot !== null) return spot;
-  const last = placed.at(-1)!; // `placeBeside` ne rend null qu'avec une fenêtre déjà posée
-  return { x: last.x + WINDOW_CASCADE_STEP, y: last.y + WINDOW_CASCADE_STEP };
+  const free = area.w === 0 && area.h === 0;
+  const room = (span: number, at: number, len: number): number => (free ? Infinity : Math.floor(Math.max(0, span - at - len) / WINDOW_CASCADE_STEP));
+  const turn = 1 + Math.max(0, Math.min(Math.floor(home.x / WINDOW_CASCADE_STEP), room(area.h, home.y, size.h)));
+  const k = placed.length % turn;
+  return { x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP };
 }

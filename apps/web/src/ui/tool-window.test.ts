@@ -70,9 +70,18 @@ describe("OJ7 : place d'une fenêtre neuve à côté de la précédente", () => 
   it("placeBesideOrCascade : la place à côté quand il y en a une", () => {
     expect(placeBesideOrCascade([first], size, home, area)).toEqual({ x: 1100 - 16 - 416, y: 96 });
   });
-  it("placeBesideOrCascade : sans place, cascade depuis la dernière fenêtre", () => {
+  it("placeBesideOrCascade : sans place, cascade depuis la place de départ, vers la gauche et le bas", () => {
     const prev = { x: 20, y: 500, w: 416, h: 400 };
     expect(WINDOW_CASCADE_STEP).toBe(32);
-    expect(placeBesideOrCascade([prev], size, home, area)).toEqual({ x: 52, y: 532 });
+    expect(placeBesideOrCascade([prev], size, home, area)).toEqual({ x: 1100 - 32, y: 96 + 32 });
+  });
+  it("placeBesideOrCascade : petite case (iPad) : chaque fenêtre en cascade a sa propre place, dans la case", () => {
+    const box = { w: 800, h: 760 };
+    const sz = { w: 416, h: 560 };
+    const start = { x: 384, y: 88 };
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    for (let n = 0; n < 5; n++) placed.push({ ...placeBesideOrCascade(placed, sz, start, box), ...sz });
+    expect(placed.map((r) => `${r.x},${r.y}`)).toEqual(["384,88", "352,120", "320,152", "288,184", "384,88"]);
+    for (const r of placed) expect(r.x >= 0 && r.y + r.h <= box.h).toBe(true);
   });
 });
