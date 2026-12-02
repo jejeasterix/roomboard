@@ -96,10 +96,10 @@ Notes (0 inutilisable, 1 utilisable avec retouche, 2 bon), jugées à l'œil sur
 | dessin sur papier (page de carnet) | 1 | 1 | 2 | 1 | les modèles de saillance gardent les oiseaux et perdent le papier et le texte ; SlimSAM découpe la page |
 | tableau blanc écrit | 2 | 0 | 0 | 1 | MODNet, SlimSAM : vide ; IS-Net : seul le texte reste, le tableau devient transparent |
 | bouteille / verre | 1 | 0 | 1 | 1 | verres transparents mal rendus ; SlimSAM : une seule bouteille et une partie seulement |
-| jouet sur fond chargé | 1 | 0 | 0 | 1 | le jouet est perdu, les chaussettes de l'enfant sont gardées |
+| jouet sur fond chargé | 0 | 0 | 0 | 0 | le jouet est perdu, les chaussettes de l'enfant sont gardées (notes de u2netp et IS-Net ramenées de 1 à 0 à la relecture : le sujet visé est perdu) |
 | fruit sur fond texturé | 2 | 0 | 1 | 1 | IS-Net garde les pieds de la table ; SlimSAM : une pomme |
 | main qui tient un objet | 2 | 1 | 2 | 1 | MODNet : trou dans le téléphone ; SlimSAM et IS-Net : téléphone seul, la main est perdue |
-| **Moyenne** | **1,50** | **0,67** | **1,00** | **1,50** | |
+| **Moyenne** | **1,42** | **0,67** | **1,00** | **1,42** | |
 
 MODNet est un modèle de portrait : il est bon sur les personnes (portrait, pied) et inutilisable ailleurs, ce qui est attendu. Les notes de SlimSAM dépendent du point choisi, avec un seul tap.
 

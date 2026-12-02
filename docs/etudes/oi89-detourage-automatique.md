@@ -4,9 +4,9 @@ Date : 2026-12-02. Statut : étude, aucune décision prise, aucun code produit d
 
 ## Verdict
 
-**Oui, c'est faisable sans réseau, avec `u2netp` (4,6 Mo) exécuté par `onnxruntime-web` (MIT) en WASM, chargé à la demande.** Sur la VM, une photo de 1 à 12 Mpx se détoure en 3,6 à 4,2 s sur un fil ; on estime environ 1,2 à 2 s sur iPad et 9 s sur un PC de classe d'entrée de gamme. La qualité est « utilisable » sur la moitié des cas d'école et faible sur les cheveux, le verre et les fonds chargés : le pinceau « Garder / Retirer » est indispensable dès le premier lot.
+**Oui, c'est faisable sans réseau, avec `u2netp` (4,6 Mo) exécuté par `onnxruntime-web` (MIT) en WASM, chargé à la demande, sous une réserve de licence moyenne que Jérôme doit accepter en connaissance de cause.** Sur la VM, une photo de 1 à 12 Mpx se détoure en 3,6 à 4,2 s sur un fil ; on estime 1,3 à 2,4 s sur iPad et 9 à 9,5 s sur un PC de classe d'entrée de gamme. Sur 12 cas d'école : 7 bons, 3 à retoucher, 2 ratés (cheveux longs, jouet sur fond chargé) : le pinceau « Garder / Retirer » est indispensable dès le premier lot.
 
-Ce qu'il fallait savoir : aucun modèle n'est à la fois de bonne qualité et sans réserve de licence. Les meilleurs modèles généraux (IS-Net, BiRefNet, BEN2) sont entraînés sur DIS5K, dont les conditions interdisent l'usage commercial ; je les écarte. `u2netp` garde une réserve faible : code Apache-2.0, poids publiés dans ce dépôt sans licence propre, données DUTS « All rights reserved » sans clause non commerciale.
+Ce qu'il fallait savoir : aucun modèle général n'est à la fois bon et sans réserve de licence. IS-Net, BiRefNet et BEN2 sont entraînés sur DIS5K, dont les conditions interdisent l'usage commercial « even after … processing » : exclus. Pour `u2netp`, aucune clause écrite n'interdit le produit, mais ses poids n'ont pas de licence propre et ses images d'entraînement (DUTS) viennent d'ImageNet, réservé à la recherche non commerciale (critère et choix au § 1).
 
 ---
 
@@ -16,17 +16,23 @@ Licences lues à la source le 2026-12-02 (URL en fin de document). « Poids » =
 
 | Modèle | Code | Poids | Fichier livré | Cas couverts | Verdict |
 |---|---|---|---|---|---|
-| **u2netp** (U²-Net, petit) | Apache-2.0 | Pas de licence propre ; publiés par l'auteur dans le dépôt Apache-2.0. Données DUTS : « All rights reserved by the original authors », sans clause non commerciale | 4 574 861 o (ONNX fp32, release `rembg`, MIT) | Tout objet saillant | **Retenu**, réserve faible |
+| **u2netp** (U²-Net, petit) | Apache-2.0 | Pas de licence propre : l'auteur publie `u2netp.pth` sur Google Drive, hors du dépôt, depuis le README Apache-2.0 ; l'ONNX livré est une conversion de `rembg` (MIT pour son code, pas pour les poids). Données DUTS : annotations « All rights reserved by the original authors » ; images « collected from the ImageNet DET training/val sets », dont les conditions disent « only for non-commercial research and educational purposes » | 4 574 861 o (ONNX fp32) | Tout objet saillant | **Retenu**, réserve moyenne |
 | MODNet | Apache-2.0 | Apache-2.0 écrit : « The code, models, and demos in this repository … are released under the Apache License 2.0 » | 6 632 188 o (`Xenova/modnet`, uint8) | Personnes seulement | Retenable, trop étroit seul |
-| SlimSAM-77 (SAM distillé) | Apache-2.0 | Carte HF `Xenova/slimsam-77-uniform` : apache-2.0 ; SAM : « The model is licensed under the Apache 2.0 license » | 13 785 975 o (encodeur + décodeur, uint8) | L'objet désigné par un toucher | Retenable, trop lourd en mémoire (§ 2) |
+| SlimSAM-77 (SAM distillé) | Apache-2.0 | Carte HF `Xenova/slimsam-77-uniform` : apache-2.0 ; SAM : « The model is licensed under the Apache 2.0 license » | 13 785 975 o (encodeur + décodeur, uint8) | L'objet désigné par un toucher | Retenable sous réserve (distillé sur SA-1B, conditions non lues), trop lourd en mémoire (§ 2) |
 | MediaPipe Selfie | Apache-2.0 | Apache-2.0 (carte de modèle Google) | 249 537 o (tflite) | Personnes seulement | Retenable, non mesuré |
 | IS-Net `isnet-general-use` | Apache-2.0 | Aucune licence propre ; entraîné sur DIS5K, dont les conditions disent : « commercial use of this dataset is prohibited even after copying, editing, processing » | 178 648 008 o | Tout objet | **Exclu** (données non commerciales ; mesuré comme référence seulement) |
 | BiRefNet, BEN2 | MIT | MIT affiché, mais entraînés sur DIS5K | 224 Mo (BiRefNet_lite), 223 Mo (BEN2) | Tout objet | **Exclus** (même raison, et trop lourds) |
-| BRIA RMBG-1.4 / 2.0 | — | Non commerciale (bria-rmbg-1.4 ; CC BY-NC 4.0) | — | — | **Exclus** |
+| BRIA RMBG-1.4 / 2.0 | — | 1.4 : licence `bria-rmbg-1.4`, carte : « for non-commercial use » ; 2.0 : licence `bria-rmbg-2.0` (métadonnée Hugging Face, carte verrouillée), annoncée non commerciale | — | — | **Exclus** |
 
 Moteurs : `onnxruntime-web` 1.31.1 (MIT), `@huggingface/transformers` (Apache-2.0), `@mediapipe/tasks-vision` (Apache-2.0), TensorFlow.js (Apache-2.0). La bibliothèque toute faite `@imgly/background-removal` est sous AGPL-3.0 : **exclue**.
 
-Choix et raison : `u2netp` est le seul modèle général qui tient à la fois la licence (aucune clause non commerciale lue), la taille (4,6 Mo) et la qualité (meilleure note moyenne, à égalité avec IS-Net, § 3). Pour lever la réserve, on peut demander une confirmation écrite à l'auteur (xuebinqin) ; je ne l'ai pas fait.
+**Critère appliqué à tous.** Exclu : un poids sous licence non commerciale, ou entraîné sur des données dont les conditions étendent l'interdiction aux produits dérivés (DIS5K : « prohibited even after copying, editing, processing »). Réserve, sans exclusion : des poids sans licence écrite, ou des données dont les conditions lient seulement le chercheur (ImageNet : « Researcher shall use the Database only for… »). Raison : presque tous les modèles de vision publiés héritent d'ImageNet, au moins par un réseau de base pré-entraîné. Exclure sur ce seul motif ne laisserait aucun candidat ; c'est un choix de risque, pas une certitude juridique.
+
+Choix et raison : `u2netp` est le seul modèle général qui passe ce critère, avec la taille (4,6 Mo) et la meilleure note moyenne (à égalité avec IS-Net, § 3). Sa réserve est moyenne : poids sans licence écrite, images ImageNet. Une confirmation écrite de l'auteur lèverait le premier point, pas le second. Je ne l'ai pas demandée.
+
+Repli sans aucune réserve écrite sur les poids : MODNet (licence des modèles écrite, Apache-2.0) pour les personnes seulement, plus la couleur transparente et le pinceau pour le reste. C'est nettement moins utile (§ 3).
+
+Supposé, non vérifié à la source : MODNet part d'un réseau de base pré-entraîné sur ImageNet ; l'encodeur de SAM est pré-entraîné sur ImageNet-1K ; SlimSAM est distillé sur une partie de SA-1B, dont les conditions n'ont pas pu être lues.
 
 ## 2. Mesures
 
@@ -40,7 +46,7 @@ Essai jetable : `docs/etudes/oi89/essai/`, chiffres bruts dans `docs/etudes/oi89
 | 3 Mpx | 3 739 ms | 1 036 ms |
 | 12 Mpx | 4 157 ms | 1 495 ms |
 
-- L'inférence est fixe (≈ 3 590 ms sur 1 fil) : le modèle travaille toujours en 320 × 320. Seul l'agrandissement du masque croît avec la photo (28 à 478 ms).
+- L'inférence est fixe (≈ 3 590 ms sur 1 fil) : le modèle travaille toujours en 320 × 320. Seules la préparation (16 à 90 ms) et l'agrandissement du masque (28 à 478 ms) croissent avec la photo.
 - Chargement du modèle : ≈ 520 ms, une fois par séance.
 - Vrai navigateur (Chromium sans fenêtre, même moteur) : inférence 3 050 ms sur 1 fil, 790 ms sur 4 fils.
 - **Fils** : sans isolation cross-origin (en-têtes COOP/COEP), le moteur retombe seul sur 1 fil (mesuré dans Chromium). RoomBoard ne pose pas ces en-têtes aujourd'hui (`git grep` sans résultat). Le chiffre à retenir pour l'iPad est donc celui à 1 fil.
@@ -77,12 +83,14 @@ Notes à l'œil : 0 = inutilisable, 1 = utilisable avec retouche, 2 = bon.
 | dessin sur papier | 1 | 1 | 2 | 1 |
 | tableau blanc écrit | 2 | 0 | 0 | 1 |
 | bouteilles et verres | 1 | 0 | 1 | 1 |
-| jouet, fond chargé | 1 | 0 | 0 | 1 |
+| jouet, fond chargé | 0 | 0 | 0 | 0 |
 | fruits, fond texturé | 2 | 0 | 1 | 1 |
 | main qui tient un téléphone | 2 | 1 | 2 | 1 |
-| **Moyenne** | **1,50** | **0,67** | **1,00** | **1,50** |
+| **Moyenne** | **1,42** | **0,67** | **1,00** | **1,42** |
 
-En une phrase : `u2netp` réussit les objets nets, les animaux, les plantes, les personnes en buste et même le tableau blanc, mais il rate les cheveux longs (il ne garde que la chevelure), abîme le verre et se trompe d'objet sur un fond chargé.
+En une phrase : `u2netp` réussit les objets nets, les animaux, les plantes, les personnes en buste et même le tableau blanc (7 bons sur 12), mais il rate les cheveux longs (il ne garde que la chevelure) et le jouet sur fond chargé (il garde les chaussettes), et abîme le verre.
+
+Le cas du jouet a été noté 1 puis ramené à 0 à la relecture, pour `u2netp` et IS-Net : le sujet visé est perdu.
 
 Deux remarques :
 - Le modèle choisit seul ce qui est « le sujet ». Sur le dessin de carnet, il garde les oiseaux et retire la page. L'élève doit pouvoir corriger : c'est le rôle du pinceau.
@@ -106,7 +114,7 @@ Règle de Jérôme : « L'ensemble de nos actions doit toujours prendre en compt
 - Les flèches déplacent le pinceau sur l'image ; `Espace` maintenu peint ; `+` et `-` changent la taille.
 - `Ctrl+Entrée` valide, comme aujourd'hui.
 
-Vérifié : le panneau n'utilise aujourd'hui que `I`, `Escape` et `Control+Enter`. Non vérifié : les conflits de `G` et `R` avec les raccourcis globaux du tableau ; à contrôler au cadrage.
+Vérifié : le panneau gère `I` (pipette), `Control+Enter` (Valider) et les flèches gauche et droite (vignettes de filtre, `filterKeys`). `Échap` n'est pas au panneau : il appartient au moteur (rognage, pipette). Arrêter le calcul par `Échap` passe donc par le moteur ; à trancher au cadrage. Non vérifié : les conflits de `G` et `R` avec les raccourcis globaux du tableau, et des flèches entre les filtres et le pinceau.
 
 ## 5. Coût
 
@@ -115,9 +123,10 @@ Vérifié : le panneau n'utilise aujourd'hui que `I`, `Escape` et `Control+Enter
 | Fichier | Brut | gzip -9 |
 |---|---|---|
 | `ort-wasm-simd-threaded.wasm` (moteur) | 14 848 852 o | 3 799 585 o |
-| `ort.wasm.min.mjs` (colle JS) | 53 725 o | non mesuré |
+| `ort.wasm.min.mjs` (colle JS) | 53 725 o | 17 179 o |
+| `ort-wasm-simd-threaded.mjs` (colle JS, importée par la précédente) | 24 738 o | 9 186 o |
 | `u2netp.onnx` (modèle) | 4 574 861 o | 4 237 634 o |
-| **Total** | ≈ 19,5 Mo | ≈ 8,1 Mo |
+| **Total** | 19 502 176 o (≈ 19,5 Mo) | 8 063 584 o (≈ 8,1 Mo) |
 
 - Ces fichiers sont livrés avec l'application (coque Tauri) ou servis par le site et gardés en cache pour le hors ligne ; aucun appel réseau tiers.
 - Le paquet JS du démarrage ne grossit que d'un `import()` dynamique.
@@ -132,20 +141,20 @@ Vérifié : le panneau n'utilise aujourd'hui que `I`, `Escape` et `Control+Enter
 | 2 | Pinceau « Garder / Retirer », taille, clavier complet, essai navigateur tactile et clavier | moyen : ≈ 400 à 600 lignes |
 | 3 (facultatif) | Accélération : WebGPU si l'iPad le confirme, 4 fils dans la coque (COOP/COEP), moteur réduit | petit à moyen, après mesure sur iPad |
 
-Les lots 1 et 2 vont ensemble : sans pinceau, la moitié des photos reste inutilisable.
+Les lots 1 et 2 vont ensemble : sans pinceau, 5 photos sur 12 restent à retoucher ou ratées.
 
 ## Vérifié / supposé
 
 Vérifié : les licences listées au § 1 (lues à la source) ; les temps, poids et mémoires de la VM (`mesures.md`) ; le repli à 1 fil sans isolation cross-origin (Chromium) ; les notes de qualité, à l'œil, sur les planches.
 
-Supposé : les temps sur iPad et sur PC (rapport de scores) ; la mémoire dans une page ; WebGPU sur iPad ; le coût en octets du champ dans le cœur ; la taille des lots ; la licence implicite des poids de `u2netp`.
+Supposé : les temps sur iPad et sur PC (rapport de scores, scores Geekbench non relus par la relecture) ; la mémoire dans une page ; WebGPU sur iPad ; le coût en octets du champ dans le cœur ; la taille des lots ; la portée juridique, sur les poids, des conditions d'ImageNet et de SA-1B.
 
 Avant de construire, mesurer sur un vrai iPad : une page d'essai suffit (`docs/etudes/oi89/essai/page-navigateur.html`).
 
 ## Sources
 
 - U²-Net : https://github.com/xuebinqin/U-2-Net (LICENSE Apache-2.0) ; poids ONNX : https://github.com/danielgatis/rembg/releases/tag/v0.0.0
-- DUTS : http://saliencydetection.net/duts/
+- DUTS : http://saliencydetection.net/duts/ ; conditions d'ImageNet : https://image-net.org/download.php (lues par la relecture dans une copie archivée de 2025)
 - DIS / IS-Net et conditions DIS5K : https://github.com/xuebinqin/DIS , https://raw.githubusercontent.com/xuebinqin/DIS/main/DIS5K-Dataset-Terms-of-Use.pdf
 - MODNet : https://github.com/ZHKKKe/MODNet , https://huggingface.co/Xenova/modnet
 - SlimSAM : https://github.com/czg1225/SlimSAM , https://huggingface.co/Xenova/slimsam-77-uniform ; SAM : https://github.com/facebookresearch/segment-anything

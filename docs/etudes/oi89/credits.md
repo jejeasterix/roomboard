@@ -19,4 +19,4 @@ Toutes les images viennent de Wikimedia Commons (miniature de 2000 px de large o
 
 Remarques : le cas « personne en pied » est un portrait ancien en carte de visite (domaine public, bordure de carton comprise) ; le cas « dessin sur papier » est la numérisation d'une page de carnet (aquarelle et texte), pas une photo prise au téléphone ; le cas « jouet » montre un enfant en partie cadré (banque libre CC0).
 
-Planches (`planche-*.jpg`, `apercu.jpg`) : œuvres dérivées de ces images (réduites, fond retiré). Elles sont diffusées sous CC BY-SA 4.0, avec les attributions ci-dessus, pour respecter le partage à l'identique des images sous CC BY-SA.
+Planches (`planche-*.jpg`, `apercu.jpg`) : œuvres dérivées de ces images (réduites, fond retiré). Elles sont diffusées sous CC BY-SA 4.0, avec les attributions ci-dessus, pour respecter le partage à l'identique des images sous CC BY-SA (les versions 2.0 et 3.0 permettent de partager une adaptation sous une version ultérieure ; texte des licences non relu ici).
