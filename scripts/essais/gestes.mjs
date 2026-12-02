@@ -10,7 +10,7 @@ export const BIN = join(ROOT, "apps", "cli", "dist", "roomboard.mjs");
 export const OPT = "[data-options]";
 export const VIEWPORT = { width: 1280, height: 900 };
 
-export async function newPage(browser, base, { scale = 1, query = URL_QS, fold = false, size = VIEWPORT } = {}) {
+export async function newPage(browser, base, { scale = 1, query = URL_QS, fold = false, size = VIEWPORT, init } = {}) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: scale, hasTouch: true, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
@@ -26,6 +26,8 @@ export async function newPage(browser, base, { scale = 1, query = URL_QS, fold =
   if (fold) await foldOptions(page);
   // OG23 (accordéon, déc. 7) : sections ouvertes avant le chargement, comme l'amorce de personnalisation-2-navigateur.mjs.
   await openOptionSections(page);
+  // OJ10 : script d'init facultatif (simulation de Safari), posé avant le chargement de la page.
+  if (init) await ctx.addInitScript(init);
   const cdp = await ctx.newCDPSession(page);
   await page.goto(`${base}${query}`);
   await page.waitForSelector('#stage[data-ready="1"]', { timeout: 30000 });

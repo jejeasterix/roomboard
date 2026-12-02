@@ -40,8 +40,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
 let counter = 0;
 
 /** Page neuve à 2x, avec la liste de ses requêtes. */
-async function fresh(size) {
-  const s = await newPage(browser, base, { scale: 2, size });
+async function fresh(size, init) {
+  const s = await newPage(browser, base, { scale: 2, size, init });
   const requests = [];
   s.page.on("request", (r) => requests.push(r.url()));
   return { ...s, requests };
@@ -695,6 +695,90 @@ async function eclateeSept() {
   await shot(page, "eclatee-sept-solides", "bureau");
   await s.ctx.close();
 }
+
+// --- Réalité augmentée (R1, OJ10) : bouton « Voir en réalité augmentée », absent sur Chromium, simulé Safari sur l'iPad ------------
+/** Simule Safari : `relList.supports("ar")` vrai pour un `<a>` (les autres jetons gardent la réponse d'origine) ; le clic d'un lien `rel="ar"` est noté dans `window.__ar` sans navigation, le Blob lu tout de suite. */
+function simulerSafariAr() {
+  const anchorLists = new WeakSet();
+  const relGet = Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, "relList").get;
+  Object.defineProperty(HTMLAnchorElement.prototype, "relList", { configurable: true, get() { const l = relGet.call(this); anchorLists.add(l); return l; } });
+  const supports = DOMTokenList.prototype.supports;
+  DOMTokenList.prototype.supports = function (token) { return token === "ar" && anchorLists.has(this) ? true : supports.call(this, token); };
+  window.__ar = [];
+  window.__arData = [];
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.getAttribute("rel") !== "ar") return click.call(this);
+    const href = this.href;
+    window.__ar.push({ rel: this.getAttribute("rel"), href, download: this.download, enfants: Array.from(this.children).map((c) => c.tagName) });
+    window.__arData.push(fetch(href).then((r) => r.arrayBuffer()));
+  };
+}
+const AR = '[data-solid="ar"]';
+async function untilAr(page, n, msg) {
+  const end = Date.now() + 15000;
+  while ((await page.evaluate(() => window.__ar.length)) < n) { if (Date.now() > end) throw new Echec(`échec — ${msg} (délai)`); await wait(page, 150); }
+  console.log(`ok — ${msg}`);
+}
+async function r1() {
+  const d = await fresh(DESK);
+  await pose(d.page, "cube", atOf(DESK));
+  check((await d.page.locator(AR).count()) === 0, "R1 : bureau (Chromium ne gère pas rel=\"ar\") : aucun bouton « Voir en réalité augmentée »");
+  await shot(d.page, "realite-augmentee-absente", "bureau");
+  await d.ctx.close();
+
+  const s = await fresh(IPAD, simulerSafariAr);
+  const { page } = s;
+  await pose(page, "cube", atOf(IPAD));
+  await tap(page, '[data-solid="colored"]');
+  await untilPressed(page, "colored", true, "R1 : « Couleur des faces » allumée");
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", true, "R1 : « Vue éclatée » allumée");
+  await untilX(page, 50, "R1 : réglette « Écartement » à 50 %");
+  check((await page.locator(AR).count()) === 1, "R1 : iPad simulé : le bouton « Voir en réalité augmentée » est là");
+  const label = ((await page.locator(AR).first().textContent()) ?? "").trim();
+  check(label === "Voir en réalité augmentée", `R1 : libellé exact « ${label} »`);
+  const bx = await page.locator(AR).first().boundingBox();
+  check(bx.height >= 48 - 0.5, `R1 : bouton de ${bx.height.toFixed(1)} px de haut (>= 48)`);
+  // au doigt
+  await tap(page, AR);
+  await untilAr(page, 1, "R1 : au doigt : un lien rel=ar cliqué");
+  const first = await page.evaluate(() => window.__ar[0]);
+  check(first.rel === "ar", `R1 : rel = « ${first.rel} »`);
+  check(first.href.startsWith("blob:"), `R1 : href est un blob (${first.href.slice(0, 40)})`);
+  check(first.download === "solide.usdz", `R1 : download = « ${first.download} »`);
+  check(JSON.stringify(first.enfants) === '["IMG"]', `R1 : un seul enfant ${JSON.stringify(first.enfants)}`);
+  const usdz = await page.evaluate(async () => {
+    const buf = new Uint8Array(await window.__arData[0]);
+    const nameLen = buf[26] | (buf[27] << 8);
+    return {
+      size: buf.length,
+      head: Array.from(buf.slice(0, 4)),
+      name: new TextDecoder().decode(buf.slice(30, 30 + nameLen)),
+      nameLen,
+      text: new TextDecoder("latin1").decode(buf),
+    };
+  });
+  check(JSON.stringify(usdz.head) === "[80,75,3,4]", `R1 : octets 0..3 = PK\\x03\\x04 (${usdz.size} octets)`);
+  check(usdz.name === "solide.usda" && usdz.nameLen === 11, `R1 : premier fichier du zip « ${usdz.name} » (longueur ${usdz.nameLen} lue à l'octet 26)`);
+  check(usdz.text.includes('defaultPrim = "Solide"'), "R1 : la scène contient defaultPrim = \"Solide\"");
+  const materials = (usdz.text.match(/def Material/g) ?? []).length;
+  check(materials > 1, `R1 : ${materials} « def Material » (couleurs allumées)`);
+  // au clavier
+  const btn = page.locator(AR).first();
+  await btn.focus();
+  await page.keyboard.press("Enter");
+  await untilAr(page, 2, "R1 : Entrée sur le bouton : un second lien");
+  // Espace est pris par le panoramique du tableau sur tous les LabelButton du panneau (défaut antérieur, hors OJ10) : Entrée est l'équivalent clavier.
+  await btn.focus();
+  await page.keyboard.press("Enter");
+  await untilAr(page, 3, "R1 : Entrée de nouveau : un troisième lien");
+  const all = await page.evaluate(() => window.__ar);
+  check(all.every((a) => a.rel === "ar" && a.download === "solide.usdz" && a.href.startsWith("blob:")), "R1 : les trois liens sont des rel=ar vers un blob solide.usdz");
+  await btn.scrollIntoViewIfNeeded();
+  await shot(page, "realite-augmentee", "ipad");
+  await s.ctx.close();
+}
 let failed = false;
 const run = async (name, fn) => {
   if (!wanted(name)) return;
@@ -710,6 +794,7 @@ await run("S5", s5);
 await run("S3", s3clavier);
 if (t4) { await run("S2", s2t4); await run("S3T4", s3t4); }
 await run("X1", x1);
+await run("R1", r1);
 await run("P1", p1);
 await run("P2", async () => { await p2(DESK, "bureau"); if (captures) await p2(IPAD, "ipad"); });
 await run("P3", p3);
