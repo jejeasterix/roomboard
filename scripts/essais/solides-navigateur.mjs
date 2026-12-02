@@ -508,6 +508,108 @@ async function shots(size, suffix) {
   await s.ctx.close();
 }
 
+// --- Vue éclatée (X1) : 820 px, doigt, réglette, flèches, pièce prise et glissée, remise en place, Ctrl+Z, réouverture ----------------
+/** Réglages du solide enregistré (`explode`, `pieces`), lus dans le GLB du fichier. */
+function specOf(file) {
+  let found;
+  for (const [, data] of zipEntries(readFileSync(file))) {
+    if (data.length < 20 || data.toString("latin1", 0, 4) !== "glTF") continue;
+    const len = data.readUInt32LE(12);
+    const spec = JSON.parse(data.toString("utf8", 20, 20 + len))?.asset?.extras?.roomboardSolid;
+    if (spec) found = spec;
+  }
+  return found;
+}
+async function untilSpec(page, pred, msg) {
+  const end = Date.now() + 25000;
+  let spec;
+  while (true) {
+    spec = specOf((await saveNow(page, "x")).file);
+    if (spec !== undefined && pred(spec)) break;
+    if (Date.now() > end) throw new Echec(`échec — ${msg} (délai ; fichier : ${JSON.stringify(spec)})`);
+    await wait(page, 300);
+  }
+  console.log(`ok — ${msg}`);
+  return spec;
+}
+const XRANGE = '[data-solid="explode-range"]';
+const xValue = async (page) => Number(await page.locator(XRANGE).first().inputValue());
+async function untilX(page, v, msg) {
+  const end = Date.now() + 20000;
+  while (!((await page.locator(XRANGE).count()) > 0 && Math.abs((await xValue(page)) - v) < 0.5)) {
+    if (Date.now() > end) throw new Echec(`échec — ${msg} (délai)`);
+    await wait(page, 150);
+  }
+  console.log(`ok — ${msg}`);
+}
+async function x1() {
+  const s = await fresh(IPAD);
+  const { page, cdp } = s;
+  const AT = atOf(IPAD);
+  await pose(page, "cube", AT);
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", true, "X1 : « Vue éclatée » au doigt, la bascule est allumée");
+  await untilX(page, 50, "X1 : réglette « Écartement » à 50 %");
+  const bx = await page.locator(XRANGE).first().boundingBox();
+  check(bx.height >= 48 - 0.5, `X1 : réglette de ${Math.round(bx.height)} px de haut (>= 48)`);
+  for (const id of ["explode", "piece-move", "piece-turn", "piece-next", "pieces-reset"]) {
+    const b = await page.locator(`[data-solid="${id}"]`).first().boundingBox();
+    check(b.height >= 48 - 0.5, `X1 : cible « ${id} » ${Math.round(b.height)} px (>= 48)`);
+  }
+  await untilSpec(page, (sp) => sp.explode === 0.5, "X1 : fichier enregistré : explode 0,5");
+  await shot(page, "vue-eclatee", "ipad");
+  // flèches sur la réglette : un pas de 5 %
+  await page.locator(XRANGE).first().focus();
+  await keyKeep(page, "ArrowRight");
+  await untilSpec(page, (sp) => near(sp.explode, 0.55, 1e-6), "X1 : → sur la réglette : explode 0,55 (un pas de 5 %)");
+  // une pièce prise au doigt et glissée
+  const { c } = await centerOf(page);
+  await touchDrag(page, cdp, c, [c[0] + 70, c[1] - 30]);
+  const moved = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : une pièce glissée au doigt : une entrée `pieces`");
+  check(moved.pieces[0].move.some((v) => Math.abs(v) > 0.01), `X1 : la pièce ${moved.pieces[0].i} s'est déplacée (${moved.pieces[0].move.map((v) => v.toFixed(2))})`);
+  check(near(moved.explode, 0.55, 1e-6), "X1 : l'écartement n'a pas bougé pendant le glissé");
+  // le doigt hors de toute pièce fait tourner le solide, pas la pièce
+  await shot(page, "piece-deplacee", "ipad");
+  // « Remettre en place », puis Ctrl+Z la rend
+  await tap(page, '[data-solid="pieces-reset"]');
+  await untilSpec(page, (sp) => sp.pieces === undefined && near(sp.explode, 0.55, 1e-6), "X1 : « Remettre en place » : plus de `pieces`");
+  await undo(page);
+  await reselect(page, c);
+  const back = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : Ctrl+Z rend la pièce déplacée (une étape)");
+  // Tourner une pièce
+  await tap(page, '[data-solid="pieces-reset"]');
+  await untilSpec(page, (sp) => sp.pieces === undefined, "X1 : remise en place avant « Tourner »");
+  await tap(page, '[data-solid="piece-turn"]');
+  await touchDrag(page, cdp, c, [c[0] + 60, c[1]]);
+  const turned = await untilSpec(page, (sp) => (sp.pieces ?? []).length === 1, "X1 : « Tourner » : la pièce pivote au doigt");
+  check(Math.abs(turned.pieces[0].turn[3]) < 0.999 && turned.pieces[0].move.every((v) => Math.abs(v) < 1e-9), "X1 : la pièce a tourné sur elle-même, sans se déplacer");
+  // « Pièce suivante » au clavier et flèche
+  await tap(page, '[data-solid="piece-move"]');
+  await tap(page, '[data-solid="piece-next"]');
+  check(/Pièce choisie/.test((await page.locator('[data-solid="piece-name"]').first().textContent()) ?? ""), "X1 : « Pièce suivante » annonce la pièce choisie");
+  // enregistrement puis réouverture : même état
+  const keep = await saveNow(page, "x1keep");
+  const kept = specOf(keep.file);
+  const b = await fresh(IPAD);
+  await dropFile(b.page, "#stage", "eclate.roomboard", readFileSync(keep.file), "application/x-roomboard");
+  await untilElements(b.page, 1, "X1 : fichier rouvert, 1 élément");
+  await tap(b.page, item("select"));
+  await tapAt(b.page, AT[0], AT[1]);
+  await b.page.waitForSelector("[data-solid-bar]", { timeout: 20000 });
+  await untilPressed(b.page, "explode", true, "X1 : rouvert, « Vue éclatée » est allumée");
+  await untilX(b.page, Math.round(kept.explode * 100), "X1 : rouvert, la réglette rend l'écartement");
+  check(JSON.stringify(specOf((await saveNow(b.page, "x1again")).file)) === JSON.stringify(kept), "X1 : rouvert puis réenregistré, le même état (réglages identiques)");
+  await b.ctx.close();
+  // réglette au doigt jusqu'au bout, puis la bascule éteint
+  const rb = await page.locator(XRANGE).first().boundingBox();
+  await touchDrag(page, cdp, [rb.x + rb.width / 2, rb.y + rb.height / 2], [rb.x + rb.width - 4, rb.y + rb.height / 2]);
+  await untilSpec(page, (sp) => sp.explode >= 0.95, "X1 : réglette glissée à fond : explode ~1");
+  await tap(page, '[data-solid="explode"]');
+  await untilPressed(page, "explode", false, "X1 : « Vue éclatée » éteinte");
+  await untilSpec(page, (sp) => sp.explode === undefined && sp.pieces === undefined, "X1 : éteinte : ni `explode` ni `pieces` dans le fichier");
+  await s.ctx.close();
+}
+
 let failed = false;
 const run = async (name, fn) => {
   if (!wanted(name)) return;
@@ -518,6 +620,7 @@ await run("S4", s4);
 await run("S5", s5);
 await run("S3", s3clavier);
 if (t4) { await run("S2", s2t4); await run("S3T4", s3t4); }
+await run("X1", x1);
 await run("P1", p1);
 await run("P2", async () => { await p2(DESK, "bureau"); if (captures) await p2(IPAD, "ipad"); });
 await run("P3", p3);
