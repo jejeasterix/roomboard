@@ -196,14 +196,10 @@ describe("Vue éclatée : panneau du solide", () => {
   it("flèches sur la réglette d'écartement : un pas d'écartement (jamais de dépliage), la touche est arrêtée ; tenue : un seul pas", () => {
     const a = setup("cube", { explode: 0.5 });
     const r = a.q("explode-range");
-    const seen = vi.fn();
-    a.container.parentElement!.addEventListener("keydown", seen);
-    fireEvent.keyDown(r, { key: "ArrowRight", bubbles: true });
-    fireEvent.keyDown(r, { key: "ArrowLeft", bubbles: true });
-    fireEvent.keyDown(r, { key: "ArrowRight", bubbles: true, repeat: true });
+    const taken = [fireEvent.keyDown(r, { key: "ArrowRight", bubbles: true }), fireEvent.keyDown(r, { key: "ArrowLeft", bubbles: true }), fireEvent.keyDown(r, { key: "ArrowRight", bubbles: true, repeat: true })];
+    expect(taken).toEqual([false, false, false]); // preventDefault : la page ne tourne pas, la réglette native ne bouge pas
     expect(a.controls.stepExplode.mock.calls).toEqual([[1], [-1]]);
     expect(a.controls.stepUnfold).not.toHaveBeenCalled();
-    expect(seen).not.toHaveBeenCalled();
   });
   it("groupe « Déplacer | Tourner » : aria-pressed suit le mode, un clic change de mode", () => {
     const a = setup("cone", { explode: 0.5 }, { mode: "turn" });

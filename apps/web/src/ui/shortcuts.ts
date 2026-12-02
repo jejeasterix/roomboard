@@ -217,6 +217,11 @@ export const MATHS_GESTURES: readonly GridGesture[] = Object.freeze([
   { id: "solid-size", label: "Agrandir", touch: "Deux doigts posés sur le solide choisi : l'écarter ou le rapprocher", keys: "+ et −" },
   { id: "solid-front", label: "Revenir de face", touch: "« Revenir de face » dans le panneau du solide", keys: "0" },
   { id: "solid-options", label: "Arêtes cachées et Couleur des faces", touch: "« Arêtes cachées » et « Couleur des faces » dans le panneau du solide", keys: "Tab jusqu'au bouton, Entrée" },
+  // Vue éclatée des solides, doigt puis clavier.
+  { id: "solid-explode", label: "Vue éclatée", touch: "« Vue éclatée » dans le panneau du solide : les pièces s'écartent ; encore : elles se referment", keys: "E, dans le panneau du solide (Tab jusqu'au panneau)" },
+  { id: "solid-explode-step", label: "Écarter les pièces", touch: "Glisser la réglette « Écartement » du panneau, de 0 à 100 %", keys: "← →, sur la réglette : un pas de 5 %" },
+  { id: "solid-piece-move", label: "Déplacer une pièce", touch: "Vue éclatée : poser un doigt sur une pièce et glisser (« Déplacer » dans le panneau) ; « Remettre en place » les rend toutes", keys: "P choisit la pièce suivante, flèches : 5 % du rayon par appui, Échap la relâche" },
+  { id: "solid-piece-turn", label: "Tourner une pièce", touch: "Vue éclatée : « Tourner » dans le panneau, puis glisser un doigt sur la pièce", keys: "P puis « Tourner », flèches : 15° par appui" },
   // OH49 M14 : patron du cube et du pavé.
   { id: "solid-unfold", label: "Déplier, Replier", touch: "« Déplier » dans le panneau du cube ou du pavé ; « Replier » quand il est déplié", keys: "D, dans le panneau du solide (Tab jusqu'au panneau)" },
   { id: "solid-unfold-step", label: "Déplier pas à pas", touch: "Glisser la réglette « Dépliage » du panneau, de 0 à 100 %", keys: "← →, dans le panneau : un pas de 25 %" },

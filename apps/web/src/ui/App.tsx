@@ -462,6 +462,19 @@ export function App(props: AppProps): JSX.Element {
     commitUnfold: (t) => { const k = unfoldKey(); if (k !== null) void unfoldTarget.track(k, t, ws.active().board.setSolidUnfold(t)); },
     stepUnfold: (d) => { const s = ws.active().board.selectedSolid(); const k = unfoldKey(); if (s && k !== null) void unfoldTarget.step(k, s.spec.unfold ?? 0, d, (t) => ws.active().board.setSolidUnfold(t)); },
     netPage: (tabs) => { ws.active().board.solidNetPage(tabs); },
+    explodeToggle: () => { void ws.active().board.explodeToggle(); },
+    previewExplode: (t) => { void ws.active().board.previewSolidExplode(t); },
+    commitExplode: (t) => { void ws.active().board.setSolidExplode(t); },
+    stepExplode: (d) => { void ws.active().board.stepSolidExplode(d); },
+    nextPiece: () => { void ws.active().board.nextPiece(); },
+    releasePiece: () => { ws.active().board.releasePiece(); },
+    setPieceMode: (m) => { ws.active().board.setPieceMode(m); },
+    resetPieces: () => { void ws.active().board.resetPieces(); },
+  };
+  /** Pièce choisie de la vue éclatée, relue avec le solide (la séance réémet son état quand le choix change). */
+  const pieceChoice = () => {
+    selectedSolid();
+    return ws.active().board.pieceChoice();
   };
   /** M14 : « Languettes » est un réglage de séance (jamais écrit dans le solide), gardé hors du panneau qui se remonte. */
   const [solidTabs, setSolidTabs] = createSignal(true);
@@ -1261,7 +1274,7 @@ export function App(props: AppProps): JSX.Element {
             openImage={openImage}
             media={() => <Show when={selectedMedia()}>{(m) => <MediaBar media={m().media} controls={mediaControls} />}</Show>}
             isSolid={() => selectedSolid() !== null}
-            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} tabs={solidTabs} setTabs={setSolidTabs} />}</Show>}
+            solid={() => <Show when={selectedSolid()}>{(s) => <SolidBar spec={s().spec} controls={solidControls} tabs={solidTabs} setTabs={setSolidTabs} piece={pieceChoice} />}</Show>}
             model3d={() => (
               <Show when={selectedSolid() === null ? selectedModel3d() : null}>
                 {(m) => <Model3dBar name={ws.active().board.doc.asset(m().model3d.asset)?.name ?? "Modèle 3D"} controls={model3dControls} />}
