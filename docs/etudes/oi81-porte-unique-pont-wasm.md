@@ -67,8 +67,8 @@ trois commandes), car le contrat `describe.each` les compare. Une divergence de 
 - Le pont lit `NaN` comme « bord absent » (`roomboard-wasm/src/lib.rs:105-117`). Le cœur, lui, refuse un bord non fini
   (`cover.rs:97`). Seul le pré-contrôle de `wasm-core.ts:801` empêche un `NaN` d'être accepté comme « absent ». La règle
   vit donc dans le TS, et le cœur ne la voit jamais par cette porte.
-- `ImportTable` (`wasm-core.ts:898-899`) et `SetTableLook` (`:883-887`) suivent le même schéma : le pont code « aucun »
-  par `""`, donc le TS doit refuser `""` avant l'appel.
+- `ImportTable` (`wasm-core.ts:898-899`) suit le même schéma : le pont code « aucun » par `""`, donc le TS doit
+  refuser `""` avant l'appel.
 
 Ces pré-contrôles ont trois causes, toutes liées au codage positionnel du pont :
 
@@ -117,8 +117,9 @@ Le transport reste positionnel : c'est le plus économe en octets. Ce qui change
    - projecteur et `SetTableLook` : un contrôle de **type** reste en TS (un texte là où il faut un nombre, une clé
      inconnue). C'est de la forme, pas une règle de domaine : il ne dit rien des bornes et ne recopie aucune règle du cœur.
      L'autre voie, décoder un `JsValue` dans le pont, n'est pas chiffrée ici.
-2. **`wasm-core.ts` ne fait que transmettre.** Quatre des six pré-contrôles disparaissent (rideau, `ImportTable`,
-   rang deux fois). Restent la conversion de forme et les deux contrôles de type ci-dessus. Les messages
+2. **`wasm-core.ts` ne fait que transmettre.** Quatre des six pré-contrôles disparaissent (bords du rideau
+   `:801`, `ImportTable`, rang deux fois). Restent la conversion de forme et les contrôles de type (objet du rideau
+   `:799`, projecteur, `SetTableLook`). Les messages
    viennent déjà du `Display` du cœur (`js_message`, `lib.rs:81`) : `api.ts` ne garde que les constantes dont l'interface
    a besoin (bouton grisé à 20 listes, par exemple).
 3. **Plus de fausse liaison** (point 3). La règle de refus n'est alors écrite qu'une fois, en Rust.
@@ -150,7 +151,8 @@ n'est plus touché.
 
 `docs/plans/socle-cadrage.md:63` (16/11). La fausse liaison y est un échafaudage, borné au merge du lot 2.
 
-Ce qui l'a rendue permanente : `docs/plans/usage-cadrage.md:132` (19/11), « fausse liaison suivie à chaque commande
+Ce qui l'a rendue permanente : le plan du lot 4 (`docs/plans/socle-lot4-PLAN.md:17`, tâche T46), puis
+`docs/plans/usage-cadrage.md:132` (19/11), « fausse liaison suivie à chaque commande
 ajoutée (contrat `describe.each` fake / vrai cœur) ». Depuis, la référence « D36 » est citée dans le code pour tout
 écart du faux (`fake-core.ts:1`, `:2898`, `wasm-core.contract.test.ts:206`).
 
@@ -202,7 +204,7 @@ Ce qu'il faut :
    principal (`git grep -l initSync -- apps/web/src` : 14 fichiers, dont 3 ne chargent que le module `formats`).
 2. Un échec clair si le `.wasm` manque (« construis le module : … »), au lieu d'un saut silencieux. Le build des tests
    n'a pas besoin de `wasm-opt` : `cargo build` et `wasm-bindgen` suffisent (1 min 08 s à froid sur la VM).
-3. Les 7 fichiers ci-dessus corrigés : octets produits par le vrai `save()`, données valides, et une enquête sur
+3. Les 7 fichiers en échec (tableau ci-dessus) corrigés : octets produits par le vrai `save()`, données valides, et une enquête sur
    `free()`.
 
 ## 4. Coût et ordre
