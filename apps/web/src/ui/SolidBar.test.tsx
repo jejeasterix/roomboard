@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 function setup(kind: SolidKind = "cube", over: Partial<SolidSpec> = {}, pieceChoice: { piece?: number | null; name?: string | null; mode?: "move" | "turn" } = {}) {
   const controls = {
-    toggleHidden: vi.fn(), toggleColored: vi.fn(), front: vi.fn(), unfold: vi.fn(), previewUnfold: vi.fn(), commitUnfold: vi.fn(), stepUnfold: vi.fn(), netPage: vi.fn(), requested: vi.fn<() => number | null>(() => null),
+    toggleHidden: vi.fn(), toggleColored: vi.fn(), front: vi.fn(), unfold: vi.fn(), previewUnfold: vi.fn(), commitUnfold: vi.fn(), stepUnfold: vi.fn(), netPage: vi.fn(), requested: vi.fn<() => number | null>(() => null), explodeRequested: vi.fn<() => boolean | null>(() => null),
     explodeToggle: vi.fn(), previewExplode: vi.fn(), commitExplode: vi.fn(), stepExplode: vi.fn(), nextPiece: vi.fn(), releasePiece: vi.fn(), setPieceMode: vi.fn(), resetPieces: vi.fn(),
   };
   const spec: SolidSpec = { ...defaultSolid(kind), ...over };
@@ -244,5 +244,37 @@ describe("Vue éclatée : panneau du solide", () => {
   it("la note « Seuls le cube et le pavé se déplient » reste pour le dépliage", () => {
     const a = setup("sphere", { explode: 0.5 });
     expect(a.container.querySelector('[data-solid="unfold-note"]')!.textContent).toBe("Seuls le cube et le pavé se déplient.");
+  });
+  it("vue éclatée : le groupe du dépliage est masqué, pour les sept solides ; pour déplier, on éteint d'abord", () => {
+    for (const kind of ["cube", "cuboid", "prism", "pyramid", "cylinder", "cone", "sphere"] as const) {
+      const on = setup(kind, { explode: 0.5 });
+      for (const k of ["unfold", "unfold-range", "tabs", "net"]) expect(on.q(k), `${kind} ${k}`).toBeNull();
+      cleanup();
+    }
+    const off = setup("cube");
+    for (const k of ["unfold", "unfold-range", "tabs", "net"]) expect(off.q(k), k).not.toBeNull();
+  });
+  it("vue éclatée : D et ← → du panneau ne dépliant rien, la touche est laissée passer ; la réglette garde ses pas", () => {
+    for (const kind of ["cube", "cuboid", "sphere"] as const) {
+      const a = setup(kind, { explode: 0.5 });
+      const taken = ["d", "D", "ArrowLeft", "ArrowRight"].map((key) => fireEvent.keyDown(a.q("front"), { key, bubbles: true }));
+      expect(taken, kind).toEqual([true, true, true, true]); // rien n'est pris : la page les reçoit (pièce choisie)
+      expect(a.controls.unfold).not.toHaveBeenCalled();
+      expect(a.controls.stepUnfold).not.toHaveBeenCalled();
+      fireEvent.keyDown(a.q("explode-range"), { key: "ArrowRight", bubbles: true });
+      expect(a.controls.stepExplode).toHaveBeenCalledWith(1);
+      cleanup();
+    }
+  });
+  it("« Vue éclatée » : l'état affiché suit la dernière demande, pas l'état écrit", () => {
+    const a = setup("cube");
+    expect(a.q("explode").getAttribute("aria-pressed")).toBe("false");
+    cleanup();
+    const b = setup("cube");
+    b.controls.explodeRequested.mockReturnValue(true);
+    cleanup();
+    const spec = { ...defaultSolid("cube") };
+    const asked = render(() => <SolidBar spec={spec} controls={{ ...b.controls, explodeRequested: () => true }} />);
+    expect(asked.container.querySelector('[data-solid="explode"]')!.getAttribute("aria-pressed")).toBe("true");
   });
 });

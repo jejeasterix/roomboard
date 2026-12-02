@@ -2220,4 +2220,66 @@ describe("Vue éclatée de la séance", () => {
     expect(p.move).toEqual([0, 0, 0]);
     expect(2 * Math.acos(Math.abs(p.turn[3]))).toBeCloseTo((30 * Math.PI) / 180, 6);
   });
+
+  const animated = () => {
+    let queue: Array<(t: number) => void> = [];
+    let now = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => queue.push(cb));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    const tick = async (n = 1): Promise<void> => {
+      for (let i = 0; i < n; i++) {
+        const cur = queue;
+        queue = [];
+        now += 40;
+        for (const cb of cur) cb(now);
+        await flush();
+      }
+    };
+    const until = async (p: Promise<unknown>): Promise<void> => {
+      let over = false;
+      void p.then(() => { over = true; });
+      for (let i = 0; i < 100 && !over; i++) await tick();
+      expect(over).toBe(true);
+    };
+    return { tick, until };
+  };
+
+  it("deuxième appui sur « Vue éclatée » pendant l'animation d'ouverture : il éteint (la demande, pas l'état écrit)", async () => {
+    const { s, spec } = await setup();
+    const frames = animated();
+    const a = s.explodeToggle();
+    expect(s.explodeRequested()).toBe(true);
+    await frames.tick(2);
+    expect(spec()).not.toHaveProperty("explode"); // pas encore écrit
+    const b = s.explodeToggle();
+    expect(s.explodeRequested()).toBe(false);
+    await frames.until(Promise.all([a, b]));
+    expect(spec()).not.toHaveProperty("explode");
+    expect(s.explodeRequested()).toBeNull();
+  });
+
+  it("glissé d'une pièce : les aperçus sont fusionnés (un seul rendu pour douze pas tenus d'un trait)", async () => {
+    const { s, reshapes } = await setup();
+    await s.setSolidExplode(0.5);
+    const drag = s.pieceGrab({ x: 0.5, y: 0.5 })!;
+    expect(drag).not.toBeNull();
+    await s.solidIdle();
+    const before = reshapes.length;
+    for (let n = 0; n < 12; n++) drag.move(0.01, 0, 5, 0);
+    await s.solidIdle();
+    expect(reshapes.length - before).toBeLessThanOrEqual(2);
+    expect(reshapes.at(-1)?.pieces).toHaveLength(1);
+    drag.cancel();
+    await s.solidIdle();
+  });
+
+  it("écartement 0 sans pièce bougée : aucune pièce prise (le doigt fait tourner le solide) ; une pièce déjà bougée la rend prenable", async () => {
+    const { s } = await setup();
+    await s.setSolidExplode(0);
+    expect(s.pieceGrab({ x: 0.5, y: 0.5 })).toBeNull();
+    expect(s.pieceChoice().piece).toBeNull();
+    await s.movePiece(4, [0.2, 0, 0], [0, 0, 0, 1]);
+    await s.solidIdle();
+    expect(s.pieceGrab({ x: 0.5, y: 0.5 })).not.toBeNull();
+  });
 });

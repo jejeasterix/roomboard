@@ -5830,7 +5830,7 @@ describe("OH49 moteur : remplacer un élément, outil Solides (cadrage #10 corri
   type Matrix6 = [number, number, number, number, number, number];
   const M: Matrix6 = [1, 0, 0, 1, 50, 60];
   const asset = (c: string) => ({ id: c.repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 });
-  const addModel = (page: string, c: string, over: Partial<{ w: number; yaw: number; pitch: number }> = {}): Command => ({
+  const addModel = (page: string, c: string, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}): Command => ({
     type: "AddModel3d", page, asset: asset(c), format: "glb", files: [], w: over.w ?? 480, h: 480,
     yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: M,
   });
@@ -5946,10 +5946,10 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
   type Matrix6 = [number, number, number, number, number, number];
   const model = (page: string, over: Partial<{ w: number; yaw: number; pitch: number }> = {}): Command => ({
     type: "AddModel3d", page, asset: { id: "a".repeat(64), name: "Cube.glb", mime: "model/gltf-binary", size: 3 }, format: "glb", files: [],
-    w: over.w ?? 480, h: over.w ?? 480, yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: [1, 0, 0, 1, 50, 60] as Matrix6,
+    w: over.w ?? 480, h: over.w ?? 480, yaw: over.yaw ?? 0.5, pitch: over.pitch ?? 0.3, snapshot: null, matrix: over.matrix ?? ([1, 0, 0, 1, 50, 60] as Matrix6),
   });
   /** Un relief de la page ; `solid` : la session le dit solide (`of` non nul). `view` écrit la vue dans le document. */
-  function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number }> = {}, lazy = false) {
+  function solo(solid = true, over: Partial<{ w: number; yaw: number; pitch: number; matrix: Matrix6 }> = {}, lazy = false) {
     const doc = fakeCore.blank();
     const frames = new Frames();
     const tools: ToolFactories = { pen: (ctx) => fakeTool("pen", [], ctx), eraser: (ctx) => fakeTool("eraser", [], ctx), select: (ctx) => createSelectTool(ctx) };
@@ -6038,6 +6038,29 @@ describe("OH49 moteur : solide choisi seul, au doigt et au clavier (cadrage #5, 
     expect(commits).toHaveLength(1);
     expect(s.box()).toEqual(b0);
     expect(s.orbits).toHaveLength(1);
+  });
+
+  it("glissé d'une pièce : le doigt est ramené dans le repère de l'élément (tourné d'un quart de tour, étiré)", () => {
+    // x local → page +y (×2), y local → page −x (×1) : quart de tour et échelle 2 × 1
+    const s = solo(true, { matrix: [0, 2, -1, 0, 700, 60] });
+    s.pick();
+    const moves: number[][] = [];
+    s.engine.orbitModel(s.m(), {
+      view: { yaw: 0.5, pitch: 0.3 }, onView: () => {}, onCommit: () => {},
+      grab: () => ({ move: (...a: number[]) => { moves.push(a); }, commit: () => {}, cancel: () => {} }),
+    });
+    const c = s.mid();
+    s.engine.sink.begin(1, "select", [c]);
+    s.engine.sink.extend(1, [{ ...c, y: c.y + 30 }], []);
+    s.engine.sink.close(1, "end");
+    expect(moves.length).toBeGreaterThan(0);
+    const [fx, fy, px, py] = moves.reduce((acc, m) => acc.map((v, i) => v + m[i]!), [0, 0, 0, 0]);
+    const zoom = s.engine.camera().zoom;
+    // doigt vers le bas de l'écran = vers +x de l'élément : ex = 30 px, ey = 0 ; hauteur d'image = h·sy px = 480 × 1 × zoom
+    expect(px).toBeCloseTo(30, 4);
+    expect(py).toBeCloseTo(0, 4);
+    expect(fx).toBeCloseTo(30 / (480 * zoom), 6);
+    expect(fy).toBeCloseTo(0, 6);
   });
 
   it("OH49 relâché avant l'ouverture de l'orbite : rien d'écrit, le solide reste choisi", () => {

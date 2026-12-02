@@ -23,6 +23,7 @@ import {
   solidSilhouette,
   UNFOLD_ONLY_NOTE,
   UNFOLD_STEP,
+  viewScale,
   type Seg,
   type SolidKind,
   type SolidSpec,
@@ -120,6 +121,17 @@ describe("OH49 — module pur des solides", () => {
     expect(sph.length).toBe(64 * 6);
     for (let i = 0; i < sph.length; i += 3) expect(Math.hypot(sph[i]!, sph[i + 1]!, sph[i + 2]!)).toBeCloseTo(0.6, 4);
     expect(solidSilhouette(defaultSolid("cube"), { yaw: 0, pitch: 0 }).length).toBe(0);
+  });
+  it("silhouette en vue éclatée : aucun contour dès que l'écartement ou une pièce déplacée sépare les pièces ; à 0 sans pièce, inchangé", () => {
+    const cam = { yaw: 0.4, pitch: 0.3 };
+    for (const kind of ["cylinder", "cone", "sphere"] as const) {
+      const s = defaultSolid(kind);
+      const base = solidSilhouette(s, cam);
+      expect(base.length, kind).toBeGreaterThan(0);
+      expect(Array.from(solidSilhouette({ ...s, explode: 0 }, cam)), kind).toEqual(Array.from(base));
+      expect(solidSilhouette({ ...s, explode: 0.5 }, cam).length, kind).toBe(0);
+      expect(solidSilhouette({ ...s, explode: 0, pieces: [{ i: 0, move: [0.1, 0, 0], turn: [0, 0, 0, 1] }] }, cam).length, kind).toBe(0);
+    }
   });
   it("OH49 vignettes : sept sortes ont une ligne, le cube a des arêtes cachées, tout reste dans le carré 0..1", () => {
     for (const k of SOLID_KINDS) {
@@ -440,6 +452,14 @@ describe("OH-vue-éclatée — pièces, écartement, prise", () => {
         expect(Buffer.from(b.edges.buffer).equals(Buffer.from(a.edges.buffer)), kind).toBe(true);
         expect(Buffer.from(b.faceColors.buffer).equals(Buffer.from(a.faceColors.buffer)), kind).toBe(true);
       }
+      // le GLB : même fichier octet pour octet (seul l'en-tête de réglages porte `explode`, le maillage binaire est le même)
+      const glbA = solidGlb(s), glbB = solidGlb({ ...s, explode: 0 });
+      const binOf = (g: Uint8Array): Buffer => {
+        const dv = new DataView(g.buffer, g.byteOffset, g.byteLength);
+        const jsonLen = dv.getUint32(12, true);
+        return Buffer.from(g.subarray(20 + jsonLen + 8));
+      };
+      expect(binOf(glbB).equals(binOf(glbA)), kind).toBe(true);
     }
   });
 
@@ -593,6 +613,10 @@ describe("OH-vue-éclatée — pièces, écartement, prise", () => {
       const s: SolidSpec = { ...closed("cube"), explode: 1, pieces: [{ i, move: [0, 0, 0], turn: [0, 0, 0, 1] }] };
       const away: SolidSpec = { ...s, pieces: [{ i, move: [0.9, 0, 0], turn: [0, 0, 0, 1] }] };
       expect(pickPiece(away, cam, 1, 20, { x: 0.5, y: 0.5 })).not.toBe(i);
+      // à sa nouvelle place : le point au-dessus du centre déplacé prend la pièce (déplacement en unités du solide, plan de l'écran)
+      const shift = 0.5 + 0.9 / viewScale(away, 1);
+      expect(pickPiece(away, cam, 1, 20, { x: shift, y: 0.5 })).toBe(i);
+      expect(pickPiece(s, cam, 1, 20, { x: shift, y: 0.5 })).not.toBe(i);
     });
     it("sphère éclatée vue de face : une des deux moitiés au centre", () => {
       const s: SolidSpec = { ...closed("sphere"), explode: 0.3 };
