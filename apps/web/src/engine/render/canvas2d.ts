@@ -20,6 +20,7 @@ import { plainSpans } from "../../core/rich-text";
 import { cellOf, cellTextFrame } from "../table-geom";
 import { HANDLE_PX, handlesOf } from "../tools/handles";
 import { FRAME_KIND, frameAt, isFrameView, slideFramesOfViews, type SlideFrame } from "../frames";
+import { imageShape, tracePath } from "./image-shape";
 import type { ImageSource } from "./image-cache";
 import type { MediaFrames } from "./media-frames";
 import type { ModelFrames } from "./model-frames";
@@ -1048,6 +1049,25 @@ export class Canvas2DRenderer implements Renderer {
       return;
     }
     const bmp = (this.images?.bitmapOf?.(el, preview) ?? null) ?? this.images?.bitmap(i.asset) ?? null;
+    // OJ9 : coins, ombre et contour ; sans `effects` (ou avec des effets de pixels seuls) aucune opération de plus.
+    const shape = bmp !== null && i.effects !== undefined ? imageShape(i.effects, bw, bh) : null;
+    if (shape !== null && shape.shadow.length > 0) {
+      ctx.save();
+      ctx.fillStyle = "#000000";
+      for (const layer of shape.shadow) {
+        ctx.globalAlpha = layer.alpha;
+        ctx.beginPath();
+        tracePath(ctx, layer.path);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (shape?.clip != null) {
+      ctx.save();
+      ctx.beginPath();
+      tracePath(ctx, shape.clip);
+      ctx.clip();
+    }
     if (bmp === null) {
       paintPlaceholder(ctx, bw, bh, null);
     } else if (isPlainGeometry(i)) {
@@ -1063,6 +1083,16 @@ export class Canvas2DRenderer implements Renderer {
       ctx.rect(0, 0, cw, ch);
       ctx.clip();
       ctx.drawImage(bmp, -cx, -cy, i.w, i.h);
+      ctx.restore();
+    }
+    if (shape?.clip != null) ctx.restore();
+    if (shape?.outline != null) {
+      ctx.save();
+      ctx.beginPath();
+      tracePath(ctx, shape.outline.path);
+      ctx.strokeStyle = shape.outline.color;
+      ctx.lineWidth = shape.outline.width;
+      ctx.stroke();
       ctx.restore();
     }
     if (p !== null && preview && p.frame !== undefined) this.paintCropFrame(ctx, p.frame, bw, bh, p.matrix);

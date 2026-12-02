@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ElementView, SceneSource } from "../../core/api";
+import type { ElementView } from "../../core/api";
+import type { SceneSource } from "./renderer";
 import { IDENTITY } from "../camera";
 import { Canvas2DRenderer } from "./canvas2d";
 import { asCtx, FakeCtx } from "./fake-ctx";
@@ -90,7 +91,7 @@ describe("forme d'image : dessin (OJ9)", () => {
     expect(log.slice(0, clip).filter((l) => l === "bezierCurveTo")).toHaveLength(4);
     expect(log.slice(draw)).toEqual(["drawImage 0,0,200,100", "restore", "restore"]);
   });
-  it("ombre : 8 remplissages noirs avant l'image, alpha de chaque couche, alpha rendu à 1 pour l'image", () => {
+  it("ombre : 8 remplissages noirs avant l'image, alpha de chaque couche, alpha confiné par save/restore", () => {
     const s = paint({ effects: { shadow: [60, 50] } });
     const draw = s.log.indexOf("drawImage 0,0,200,100");
     const before = s.log.slice(0, draw);
@@ -98,7 +99,8 @@ describe("forme d'image : dessin (OJ9)", () => {
     expect(s.log.slice(draw).some((l) => l.startsWith("fill"))).toBe(false);
     expect(s.alphas).toHaveLength(8);
     for (const a of s.alphas) expect(a).toBeCloseTo((0.6 * 0.5) / 8);
-    expect(s.globalAlpha).toBe(1);
+    // l'alpha des couches est confiné par save/restore : un `restore` sépare le dernier remplissage de l'image
+    expect(s.log.slice(s.log.lastIndexOf("fill #000000"), draw)).toContain("restore");
   });
   it("contour : un trait après l'image, couleur et épaisseur du contour", () => {
     const log = paint({ effects: { outline: [8, "#1971c2"] } }).log;
