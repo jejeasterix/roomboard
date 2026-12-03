@@ -39,7 +39,7 @@ export const inEditable = (t: KeyLike["target"]): boolean => {
 };
 
 const CONTROL_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON"]);
-const CONTROL_ROLES = new Set(["button", "radio", "gridcell", "tab", "menuitem", "menuitemradio", "menuitemcheckbox", "slider", "option"]);
+const CONTROL_ROLES = new Set(["button", "radio", "gridcell", "tab", "menuitem", "menuitemradio", "menuitemcheckbox", "slider", "option", "checkbox", "switch"]);
 /** Contrôle de l'interface qui garde les flèches (bouton, champ de tout type, réglette, case de grille, onglet, menu,
  *  segment, option, zone éditable) ; la scène et le body n'en sont pas (OG23, T17). */
 export const inControl = (t: KeyLike["target"]): boolean => {
@@ -50,9 +50,10 @@ export const inControl = (t: KeyLike["target"]): boolean => {
   return role !== null && role !== undefined && CONTROL_ROLES.has(role);
 };
 
-/** Barre d'espace sans Ctrl, Cmd ni Alt, hors champ de saisie et hors composition IME (D17 : espace + glisser). */
+/** Barre d'espace sans Ctrl, Cmd ni Alt, hors composition IME, hors champ et hors contrôle (bouton, case, réglette,
+ *  rôle) qui l'active lui-même (D17 : espace + glisser ; OJ10 : tactile d'abord, clavier ensuite). */
 export function isPanKey(e: KeyLike): boolean {
-  return e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target);
+  return e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target) && !inControl(e.target);
 }
 
 export type LinkDir = "up" | "down" | "left" | "right";

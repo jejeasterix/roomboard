@@ -417,6 +417,14 @@ describe("createEngine", () => {
     expect(engine.keyUp(key(" ", { target: { tagName: "INPUT" } }))).toBe(false);
   });
 
+  it("OJ10 : espace sur un bouton : le navigateur l'active, le tableau ne passe pas en déplacement ; sur la scène : déplacement", () => {
+    const { engine } = setup();
+    expect(engine.key(key(" ", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(engine.panHeld()).toBe(false);
+    expect(engine.key(key(" ", { target: { tagName: "CANVAS" } }))).toBe(true);
+    expect(engine.panHeld()).toBe(true);
+  });
+
   it("releaseKeys : espace relâché à la perte du focus", () => {
     const { engine } = setup();
     engine.key(key(" "));

@@ -60,7 +60,15 @@ describe("isPanKey (D17 : espace + glisser)", () => {
     expect(isPanKey(k(" ", { target: { tagName: "input" } }))).toBe(false);
     expect(isPanKey(k(" ", { target: { isContentEditable: true } }))).toBe(false);
     expect(isPanKey(k(" ", { isComposing: true }))).toBe(false);
-    expect(isPanKey(k(" ", { target: { tagName: "BUTTON" } }))).toBe(true);
+  });
+  it("OJ10 : espace sur un contrôle (bouton, case, réglette, rôle) : non, il garde son rôle ; scène et body : oui", () => {
+    const role = (r: string) => ({ tagName: "DIV", getAttribute: () => r });
+    expect(isPanKey(k(" ", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(isPanKey(k(" ", { target: { tagName: "INPUT", type: "range" } }))).toBe(false);
+    expect(isPanKey(k(" ", { target: { tagName: "INPUT", type: "checkbox" } }))).toBe(false);
+    for (const r of ["button", "checkbox", "switch", "radio", "tab", "slider"]) expect(isPanKey(k(" ", { target: role(r) }))).toBe(false);
+    expect(isPanKey(k(" ", { target: { tagName: "CANVAS" } }))).toBe(true);
+    expect(isPanKey(k(" ", { target: { tagName: "BODY" } }))).toBe(true);
   });
   it("autre touche : non", () => {
     expect(isPanKey(k("a"))).toBe(false);
