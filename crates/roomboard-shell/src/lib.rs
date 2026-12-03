@@ -647,7 +647,8 @@ mod tests {
             );
         }
 
-        /// `Documents` redirigé par OneDrive, ou jonction : un lien de dossier joue la redirection ; les deux sens.
+        /// Jonction ou lien vers `Documents` : un lien de dossier Unix la joue ; les deux sens. (OneDrive déplace le dossier
+        /// sans lien : la boîte rend déjà le chemin `OneDrive\Documents`.)
         #[cfg(unix)]
         #[test]
         fn redirected_documents_is_granted_both_ways() {

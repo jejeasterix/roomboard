@@ -48,7 +48,8 @@ C'est ce que fait Tauri : `push_pattern` range la forme canonique du motif, `is_
 | Fichier jamais choisi (essai par CDP) | `never_picked_file_is_refused` | refusé, comme sur le PC |
 | Fichier choisi dans la boîte, `.` et `..` compris | `picked_file_is_granted_in_any_form` | accordé |
 | Dossier partagé choisi | `shared_folder_grants_only_files_below_it` | accordé dessous, refusé hors du dossier |
-| `Documents` redirigé par OneDrive, ou jonction | `redirected_documents_is_granted_both_ways` (Unix, lien de dossier) | accordé dans les deux sens |
+| Jonction ou lien vers `Documents` | `redirected_documents_is_granted_both_ways` (Unix, lien de dossier) | accordé dans les deux sens |
+| `Documents` déplacé par OneDrive | aucun test : pas de lien, `$DOCUMENT` et la boîte rendent déjà le même chemin `OneDrive\Documents` | rien à comparer |
 | `\\?\C:\…` face à `C:\…`, casse, `/` et `\` mêlés | `verbatim_case_and_separators_are_granted_on_windows` | Windows seulement, non lancé (aucune CI Windows) |
 | Une seule aide pour les deux commandes | `link_media_and_convert_office_share_one_scope_check` (`tests/coque_c16.rs`) | vrai |
 

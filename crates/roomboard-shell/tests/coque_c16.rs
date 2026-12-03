@@ -312,7 +312,8 @@ fn link_media_and_convert_office_share_one_scope_check() {
         let body = MAIN_RS
             .split(c)
             .nth(1)
-            .and_then(|s| s.split("\n}\n").next())
+            // « \n} » et non « \n}\n » : une copie en CRLF (Git pour Windows) coupe au même endroit.
+            .and_then(|s| s.split("\n}").next())
             .expect(c);
         assert!(
             body.contains(".grant_if_in_scope(") && body.contains(".fs_scope().is_allowed("),
