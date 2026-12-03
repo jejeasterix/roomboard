@@ -122,16 +122,30 @@ describe("OH49 — module pur des solides", () => {
     for (let i = 0; i < sph.length; i += 3) expect(Math.hypot(sph[i]!, sph[i + 1]!, sph[i + 2]!)).toBeCloseTo(0.6, 4);
     expect(solidSilhouette(defaultSolid("cube"), { yaw: 0, pitch: 0 }).length).toBe(0);
   });
-  it("silhouette en vue éclatée : aucun contour dès que l'écartement ou une pièce déplacée sépare les pièces ; à 0 sans pièce, inchangé", () => {
+  it("silhouette en vue éclatée : les pièces rondes écartées ou déplacées gardent un contour fin (bords vifs, pas chaque facette) ; à 0 sans pièce, inchangé", () => {
     const cam = { yaw: 0.4, pitch: 0.3 };
     for (const kind of ["cylinder", "cone", "sphere"] as const) {
       const s = defaultSolid(kind);
       const base = solidSilhouette(s, cam);
       expect(base.length, kind).toBeGreaterThan(0);
       expect(Array.from(solidSilhouette({ ...s, explode: 0 }, cam)), kind).toEqual(Array.from(base));
-      expect(solidSilhouette({ ...s, explode: 0.5 }, cam).length, kind).toBe(0);
-      expect(solidSilhouette({ ...s, explode: 0, pieces: [{ i: 0, move: [0.1, 0, 0], turn: [0, 0, 0, 1] }] }, cam).length, kind).toBe(0);
+      for (const spread of [{ ...s, explode: 0.5 }, { ...s, explode: 0, pieces: [{ i: 0, move: [0.1, 0, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number] }] }]) {
+        const n = solidSilhouette(spread, cam).length / 6;
+        // Cylindre et cône : leurs deux génératrices, ni plus ni moins ; sphère : le bord de chaque demi-sphère, borné.
+        if (kind === "sphere") expect(n, kind).toBeGreaterThan(0);
+        else expect(n, kind).toBe(2);
+        expect(n, kind).toBeLessThanOrEqual(2 * 64);
+        // Même vue, même contour (arêtes gardées d'un appel à l'autre, OJ7-R) ; autre vue, contour recalculé.
+        expect(Array.from(solidSilhouette(spread, cam)), kind).toEqual(Array.from(solidSilhouette(spread, cam)));
+        if (kind !== "sphere") {
+          const other = solidSilhouette(spread, { yaw: 2.2, pitch: 0.1 });
+          expect(other.length / 6, kind).toBe(2);
+          // Le côté est recalculé à chaque vue : les génératrices d'une autre vue ne sont pas celles de la première.
+          expect(Array.from(other), kind).not.toEqual(Array.from(solidSilhouette(spread, cam)));
+        }
+      }
     }
+    expect(solidSilhouette({ ...defaultSolid("cube"), explode: 0.5 }, cam).length).toBe(0);
   });
   it("OH49 vignettes : sept sortes ont une ligne, le cube a des arêtes cachées, tout reste dans le carré 0..1", () => {
     for (const k of SOLID_KINDS) {

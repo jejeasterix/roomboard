@@ -1,7 +1,7 @@
 // OH14 (DA-1, cadrage #8, #11, #32) : cadre de fenêtre d'outil, déplaçable et agrandissable au doigt puis au clavier.
 // Rangée du haut : poignée, zone libre glissable, « Fermer » ; coin bas droit pour agrandir. Glisser aux événements de
 // pointeur (`startPointerGesture`), jamais le glisser HTML5. Sans rien du temps : le lot D s'y branche aussi.
-import type { Accessor, JSX } from "solid-js";
+import { Show, type Accessor, type JSX } from "solid-js";
 import { Icon, IconButton } from "./IconButton";
 import { nudge } from "./island-place";
 import { startPointerGesture } from "./pointer-gesture";
@@ -9,6 +9,8 @@ import { moveWindow, resizeWindow, type WindowLimits, type WindowRect } from "./
 
 export interface ToolWindowProps {
   readonly label: string;
+  /** Repère écrit dans la tête (OJ7 : « Minuteur 2 ») ; absent : tête sans texte. Masqué au lecteur : `label` le dit déjà. */
+  readonly title?: string;
   readonly rect: Accessor<WindowRect>;
   readonly limits: Accessor<WindowLimits>;
   /** Place de départ : Début sur la poignée y ramène la fenêtre. */
@@ -96,7 +98,15 @@ export function ToolWindow(props: ToolWindowProps): JSX.Element {
         <button type="button" class="rb-tool-window-grip" aria-label="Déplacer la fenêtre" data-window-grip onPointerDown={keepFocus} onMouseDown={keepFocus} onKeyDown={onGripKey}>
           <Icon name="grip" />
         </button>
-        <span class="rb-tool-window-drag" data-window-drag />
+        <span class="rb-tool-window-drag" data-window-drag>
+          <Show when={props.title}>
+            {(t) => (
+              <span class="rb-tool-window-title" data-window-title aria-hidden="true">
+                {t()}
+              </span>
+            )}
+          </Show>
+        </span>
         <IconButton icon="close" label="Fermer" keepFocus attrs={{ "data-window-close": "" }} onPress={() => props.close()} />
       </div>
       <div class="rb-tool-window-body">{props.children}</div>

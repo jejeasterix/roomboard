@@ -583,4 +583,26 @@ describe("vue éclatée dans la séance three", () => {
     v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
     expect(mark()).toBeUndefined();
   });
+  it("solides ronds éclatés : un contour fin, mêmes réglages de trait que les arêtes, borné en segments", async () => {
+    for (const kind of ["cylinder", "cone", "sphere"] as const) {
+      let sc: Object3D | null = null;
+      const r: RendererLike = {
+        setSize: () => undefined, setPixelRatio: () => undefined, setClearColor: () => undefined,
+        render: (s) => { sc = s as unknown as Object3D; }, dispose: () => undefined,
+      };
+      const v = createThreeModelView({ createCanvas: () => fakeCanvas().canvas, createRenderer: () => r, urls: fakeUrls().port });
+      const s = defaultSolid(kind);
+      const m = await v.load(src("glb", solidGlb(s)));
+      v.reshape?.(m, { ...s, explode: 0.8 });
+      v.draw(m, DEFAULT_CAMERA, { w: 512, h: 512 });
+      type Line = { visible: boolean; material: { color: { getHexString(): string }; linewidth: number }; geometry: { attributes: { instanceStart: { count: number } } } };
+      const contour = sc!.getObjectByName("solid-contour") as unknown as Line;
+      const edges = sc!.getObjectByName("solid-edges") as unknown as Line;
+      expect(contour.visible, kind).toBe(true);
+      expect(contour.geometry.attributes.instanceStart.count, kind).toBeGreaterThan(0);
+      expect(contour.geometry.attributes.instanceStart.count, kind).toBeLessThanOrEqual(128);
+      expect(contour.material.linewidth, kind).toBe(edges.material.linewidth);
+      expect(contour.material.color.getHexString(), kind).toBe(edges.material.color.getHexString());
+    }
+  });
 });

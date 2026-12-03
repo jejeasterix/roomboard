@@ -1,7 +1,7 @@
 // OH14 (DA-1, cadrage #9) : géométrie d'une fenêtre d'outil, sans DOM, en points entiers de la case de la scène.
 // Réutilisée par la fenêtre du temps (OH14), puis par le lot D (le hasard).
 import { placeWithin } from "../app/table-picker";
-import { EDGE, type Box, type Point } from "./island-place";
+import { crosses, EDGE, type Box, type Point } from "./island-place";
 
 export interface WindowRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** `area` : taille de la case (0 × 0 : pas encore mesurée, rien à borner). */
@@ -63,11 +63,56 @@ export const WINDOW_CASCADE_STEP = 32;
  *  droit) : la n-ième fenêtre à n × `WINDOW_CASCADE_STEP`, recommencée quand elle sortirait de `area` ; chaque place
  *  reste distincte tant que la case en a (relecture OJ7 : une cascade depuis la dernière, rebornée, empilait les fenêtres). */
 export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point {
-  const spot = placeBeside(placed, size, home, area);
-  if (spot !== null) return spot;
+  return placeBeside(placed, size, home, area) ?? cascadeSpot(placed, size, home, area);
+}
+
+/** Cascade seule : la n-ième place (n = nombre de fenêtres ouvertes), ou la suivante du tour si une fenêtre ouverte est déjà
+ *  exactement à cette place (après une fermeture, le compte revient sur une place prise). */
+export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point {
   const free = area.w === 0 && area.h === 0;
   const room = (span: number, at: number, len: number): number => (free ? Infinity : Math.floor(Math.max(0, span - at - len) / WINDOW_CASCADE_STEP));
   const turn = 1 + Math.max(0, Math.min(Math.floor(home.x / WINDOW_CASCADE_STEP), room(area.h, home.y, size.h)));
-  const k = placed.length % turn;
-  return { x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP };
+  const at = (k: number): Point => ({ x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP });
+  for (let t = 0; t < turn; t++) {
+    const p = at((placed.length + t) % turn);
+    if (!placed.some((r) => r.x === p.x && r.y === p.y)) return p;
+  }
+  return at(placed.length % turn);
+}
+
+/** OJ7 : place de la fenêtre neuve (`fresh`), dans cet ordre : la place de départ si elle est libre ; sinon à côté de l'une des
+ *  fenêtres ouvertes (`placeBeside`), sans en recouvrir aucune ;
+ *  sur une case étroite (iPad), à droite de la précédente, rétrécie à la place qui reste, ou bien la précédente et la neuve
+ *  rétrécies à la même largeur, côte à côte (le bord droit de la précédente reste en place ; `prev` est alors sa nouvelle place),
+ *  tant que la largeur reste au minimum et que la hauteur tient ; sinon la cascade. */
+export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point, lim: WindowLimits): { fresh: WindowRect; prev?: WindowRect } {
+  // Taille seule : un rectangle passé ici porterait aussi x et y, qui écraseraient les places calculées.
+  const size: Box = { w: sized.w, h: sized.h };
+  const last = placed.at(-1);
+  const atHome = { x: home.x, y: home.y, w: size.w, h: size.h };
+  // Aucune fenêtre, ou place de départ libre (la fenêtre qui l'occupait est fermée) : la neuve la prend.
+  const free = (r: WindowRect): boolean => placed.every((p) => !crosses(p, r));
+  if (last === undefined || free(atHome)) return { fresh: fitWindow(atHome, lim) };
+  // À côté de l'une des fenêtres ouvertes, la plus récente d'abord, sans en recouvrir aucune (après une fermeture, la dernière
+  // ouverte n'est plus forcément la plus à gauche).
+  for (const anchor of [...placed].reverse()) {
+    const p = placeBeside([anchor], size, home, lim.area);
+    if (p !== null && free({ ...p, ...size })) return { fresh: fitWindow({ ...p, ...size }, lim) };
+  }
+  // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
+  // agrandie reste telle quelle.
+  const narrow = !unmeasured(lim) && lim.area.w < 2 * (size.w + EDGE) + SIDE_GAP && last.y + size.h <= lim.area.h;
+  if (narrow) {
+    // À droite de la précédente, rétrécie à la place qui reste (la première fermée laisse sa place à droite).
+    const rx = last.x + last.w + SIDE_GAP;
+    const rw = Math.min(size.w, lim.area.w - EDGE - rx);
+    const right = { x: rx, y: last.y, w: rw, h: size.h };
+    if (rw >= lim.min.w && free(right)) return { fresh: right };
+    const cw = Math.floor((last.x + last.w - EDGE - SIDE_GAP) / 2);
+    const fresh = { x: EDGE, y: last.y, w: cw, h: size.h };
+    const others = placed.slice(0, -1);
+    if (cw >= lim.min.w && others.every((p) => !crosses(p, fresh))) return { fresh, prev: { ...last, x: last.x + last.w - cw, w: cw } };
+  }
+  // Toutes les places à côté ont été essayées : la cascade seule.
+  return { fresh: fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area) }, lim) };
 }

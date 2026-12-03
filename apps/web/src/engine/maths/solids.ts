@@ -488,16 +488,73 @@ export async function readSolidBlob(blob: Blob): Promise<SolidSpec | null> {
   return readSolid(bytes);
 }
 
-/** Contour vu (segments `[x1 y1 z1 x2 y2 z2]`) : deux génératrices du cylindre et du cône, cercle de la sphère ; rien pour un polyèdre
- *  ni pour un solide éclaté dont les pièces sont écartées ou déplacées.
+/** Arêtes partagées par deux triangles des pièces rondes d'un solide éclaté : par arête, ses deux bouts puis la normale (non
+ *  normée) de chacun des deux triangles, 12 nombres. Ne dépend pas de la caméra : calculé une fois par solide (`EDGE_CACHE`). */
+function roundPieceEdges(s: SolidSpec): Float32Array {
+  const out: number[] = [];
+  const key = (a: Float32Array, i: number): string => `${a[i * 3]!.toFixed(4)},${a[i * 3 + 1]!.toFixed(4)},${a[i * 3 + 2]!.toFixed(4)}`;
+  for (const { mesh: m } of solidPieces(s)) {
+    const p = m.positions;
+    const seen = new Map<string, { n: V3; a: number; b: number } | null>();
+    for (let t = 0; t + 2 < m.indices.length; t += 3) {
+      const [i, j, k] = [m.indices[t]!, m.indices[t + 1]!, m.indices[t + 2]!];
+      const u = [p[j * 3]! - p[i * 3]!, p[j * 3 + 1]! - p[i * 3 + 1]!, p[j * 3 + 2]! - p[i * 3 + 2]!];
+      const w = [p[k * 3]! - p[i * 3]!, p[k * 3 + 1]! - p[i * 3 + 1]!, p[k * 3 + 2]! - p[i * 3 + 2]!];
+      const n: V3 = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!];
+      for (const [a, b] of [[i, j], [j, k], [k, i]] as const) {
+        const ka = key(p, a), kb = key(p, b);
+        if (ka === kb) continue;
+        const e = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+        const prev = seen.get(e);
+        if (prev === undefined) seen.set(e, { n, a, b });
+        else if (prev !== null) {
+          out.push(p[prev.a * 3]!, p[prev.a * 3 + 1]!, p[prev.a * 3 + 2]!, p[prev.b * 3]!, p[prev.b * 3 + 1]!, p[prev.b * 3 + 2]!, ...prev.n, ...n);
+          seen.set(e, null);
+        }
+      }
+    }
+  }
+  return new Float32Array(out);
+}
+
+/** Arêtes des pièces rondes par solide (le même objet tant qu'il ne change pas de forme). Le contour est redemandé à chaque
+ *  image pendant une rotation : sans ce cache, une sphère éclatée coûtait plus d'une image (relecture OJ7-R). */
+const EDGE_CACHE = new WeakMap<SolidSpec, Float32Array>();
+
+/** Contour des pièces rondes d'un solide éclaté (écartées ou déplacées) vu de la direction `c` : les arêtes du maillage de chaque
+ *  pièce dont les deux triangles voisins ne regardent pas du même côté (génératrices du flanc, bord de la demi-sphère), donc un trait
+ *  par bord vif et non une ligne par facette. Rien pour un polyèdre (ses arêtes sont déjà tout son contour). */
+function pieceSilhouette(s: SolidSpec, c: V3): Float32Array {
+  if (s.kind !== "cylinder" && s.kind !== "cone" && s.kind !== "sphere") return new Float32Array(0);
+  let edges = EDGE_CACHE.get(s);
+  if (edges === undefined) {
+    edges = roundPieceEdges(s);
+    EDGE_CACHE.set(s, edges);
+  }
+  const side = (x: number, y: number, z: number): number => {
+    const d = x * c[0] + y * c[1] + z * c[2];
+    return Math.abs(d) < 1e-9 ? 0 : Math.sign(d);
+  };
+  const out: number[] = [];
+  for (let e = 0; e + 11 < edges.length; e += 12) {
+    // Bord vif : l'un des deux triangles regarde la caméra, l'autre non.
+    if (side(edges[e + 6]!, edges[e + 7]!, edges[e + 8]!) * side(edges[e + 9]!, edges[e + 10]!, edges[e + 11]!) < 0) {
+      for (let q = 0; q < 6; q++) out.push(edges[e + q]!);
+    }
+  }
+  return new Float32Array(out);
+}
+
+/** Contour vu (segments `[x1 y1 z1 x2 y2 z2]`) : deux génératrices du cylindre et du cône, cercle de la sphère ; rien pour un polyèdre.
+ *  Solide éclaté dont les pièces sont écartées ou déplacées : le contour de chaque pièce ronde (`pieceSilhouette`).
  *  La caméra regarde l'origine depuis `(sin yaw cos pitch, sin pitch, cos yaw cos pitch)` (convention de `model-frames`). */
 export function solidSilhouette(s: SolidSpec, cam: ModelCamera): Float32Array {
-  // Pièces écartées ou déplacées : le contour du solide entier flotterait entre elles, il n'y en a plus (écartement 0 sans pièce : inchangé).
-  if (isSpread(s)) return new Float32Array(0);
-  const [sx, sy, sz] = s.size;
   const { yaw, pitch } = cam;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const c: V3 = [Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp];
+  // Pièces écartées ou déplacées : le contour du solide entier flotterait entre elles ; chaque pièce ronde garde le sien.
+  if (isSpread(s)) return pieceSilhouette(s, c);
+  const [sx, sy, sz] = s.size;
   if (s.kind === "cylinder") {
     const rx = sx / 2, rz = sz / 2, h = sy / 2;
     const th = Math.atan2(-rz * Math.sin(yaw), rx * Math.cos(yaw));

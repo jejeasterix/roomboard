@@ -133,6 +133,8 @@ export interface TimeWindowProps {
   readonly id: number;
   /** Nom lu au lecteur d'écran ; `TIME_LABEL` quand elle est seule. */
   readonly label?: string;
+  /** OJ7 : rang affiché (1, 2…) quand plusieurs fenêtres sont ouvertes : la tête dit « Minuteur 2 » ; absent : aucun titre. */
+  readonly rank?: number;
   /** « Fermer » : cette fenêtre seule (sa séance s'arrête avec elle). */
   close(): void;
   readonly session: TimeSession;
@@ -311,6 +313,7 @@ export function TimeWindow(props: TimeWindowProps): JSX.Element {
   return (
     <ToolWindow
       label={props.label ?? TIME_LABEL}
+      {...(props.rank === undefined ? {} : { title: `${TAB_LABELS[tab()]} ${props.rank}` })}
       rect={props.rect}
       limits={props.limits}
       home={props.home}

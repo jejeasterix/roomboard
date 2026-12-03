@@ -290,7 +290,7 @@ export const shift = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, 
 export const OBJECT_BAR_GAP = 8;
 export interface ObjectBarPlace { readonly left: number; readonly top: number; readonly side: "above" | "below" | "inside" }
 
-const crosses = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+export const crosses = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** OG41 (D20, DA3) : place de la barre d'objet `bar` dans `area`, centrée sur le cadre `frame` de la sélection, à 8 px
  *  au-dessus de tout ce qui l'entoure (`keepOut` : poignées, « + », « Déplacer », badges, cibles comprises), sinon 8 px en
