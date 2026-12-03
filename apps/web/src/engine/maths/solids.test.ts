@@ -137,7 +137,12 @@ describe("OH49 — module pur des solides", () => {
         expect(n, kind).toBeLessThanOrEqual(2 * 64);
         // Même vue, même contour (arêtes gardées d'un appel à l'autre, OJ7-R) ; autre vue, contour recalculé.
         expect(Array.from(solidSilhouette(spread, cam)), kind).toEqual(Array.from(solidSilhouette(spread, cam)));
-        if (kind !== "sphere") expect(solidSilhouette(spread, { yaw: 2.2, pitch: 0.1 }).length / 6, kind).toBe(2);
+        if (kind !== "sphere") {
+          const other = solidSilhouette(spread, { yaw: 2.2, pitch: 0.1 });
+          expect(other.length / 6, kind).toBe(2);
+          // Le côté est recalculé à chaque vue : les génératrices d'une autre vue ne sont pas celles de la première.
+          expect(Array.from(other), kind).not.toEqual(Array.from(solidSilhouette(spread, cam)));
+        }
       }
     }
     expect(solidSilhouette({ ...defaultSolid("cube"), explode: 0.5 }, cam).length).toBe(0);

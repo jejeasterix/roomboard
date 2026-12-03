@@ -141,6 +141,33 @@ describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la ca
     const big = { x: 16, y: 88, w: 900, h: 560 };
     expect(placeNext([big], size, home, lim).prev).toBeUndefined();
   });
+  it("bureau : A, B, A fermée, puis C et D : aucune fenêtre n'en recouvre une autre", () => {
+    const lim: WindowLimits = { min, area: { w: 1440, h: 900 } };
+    const home = { x: 1440 - 16 - 416, y: 88 };
+    const open = (wins: WindowRect[]): WindowRect[] => [...wins, placeNext(wins, size, home, lim).fresh];
+    const ab = open(open([]));
+    const bcd = open(open(ab.slice(1)));
+    for (let i = 0; i < bcd.length; i++) for (let j = i + 1; j < bcd.length; j++) expect(apart(bcd[i]!, bcd[j]!), `${i}/${j}`).toBe(true);
+  });
+  it("iPad : A, B, A fermée, puis C et D : le partage rétréci ne recouvre pas B", () => {
+    const lim: WindowLimits = { min, area: { w: 820, h: 1000 } };
+    const home = { x: 820 - 16 - 416, y: 88 };
+    let wins: WindowRect[] = [];
+    const open = (): void => {
+      const { fresh, prev } = placeNext(wins, size, home, lim);
+      if (prev !== undefined) wins = [...wins.slice(0, -1), prev];
+      wins = [...wins, fresh];
+    };
+    open();
+    open();
+    wins = wins.slice(1);
+    open();
+    open();
+    const [b, c, d] = wins as [WindowRect, WindowRect, WindowRect];
+    // B et C côte à côte, entières ; D, sans place, en cascade : jamais posée sur B par le partage rétréci.
+    expect(apart(b, c) && inside(b, lim.area) && inside(c, lim.area)).toBe(true);
+    expect(d.x === b.x && d.w < size.w).toBe(false);
+  });
   it("case trop basse : cascade", () => {
     const lim: WindowLimits = { min, area: { w: 820, h: 640 } };
     const home = { x: 388, y: 88 };
