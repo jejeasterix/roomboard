@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitWindow, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -190,5 +190,85 @@ describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la ca
     const lim: WindowLimits = { min, area: { w: 820, h: 640 } };
     const home = { x: 388, y: 88 };
     expect(placeNext([{ ...home, ...size }], size, home, lim).prev).toBeUndefined();
+  });
+});
+
+describe("OJ7-R2 : fenêtres à taille fixe (calculatrice, dés, tirage)", () => {
+  const apart = (a: WindowRect, b: WindowRect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const inside = (r: WindowRect, area: { w: number; h: number }): boolean => r.x >= 0 && r.y >= 0 && r.x + r.w <= area.w && r.y + r.h <= area.h;
+  const calc = { w: 284, h: 596 };
+  it("iPad (820) : deux calculatrices côte à côte, sans rétrécir la première", () => {
+    const area = { w: 820, h: 1000 };
+    const lim: WindowLimits = { min: calc, area };
+    const home = { x: 820 - 16 - 284, y: 88 };
+    const first = { ...home, ...calc };
+    const { fresh, prev } = placeNext([first], calc, home, lim, { rigid: true });
+    expect(prev).toBeUndefined();
+    expect(fresh).toMatchObject({ w: 284, h: 596 });
+    expect(apart(first, fresh) && inside(fresh, area)).toBe(true);
+  });
+  it("le départ pris et rien à gauche : la neuve se pose à droite de la fenêtre ouverte, sans la recouvrir", () => {
+    const area = { w: 820, h: 1000 };
+    const lim: WindowLimits = { min: calc, area };
+    const first = { x: 16, y: 88, ...calc };
+    const { fresh, prev } = placeNext([first], calc, { x: 16, y: 88 }, lim, { rigid: true });
+    expect(prev).toBeUndefined();
+    expect(fresh).toEqual({ x: 16 + 284 + SIDE_GAP, y: 88, ...calc });
+  });
+  it("sans rangée de place : dessous, sans recouvrement, taille intacte", () => {
+    const area = { w: 700, h: 1400 };
+    const lim: WindowLimits = { min: calc, area };
+    const home = { x: 400, y: 88 };
+    const first = { ...home, ...calc };
+    const second = placeNext([first], calc, home, lim, { rigid: true }).fresh;
+    const third = placeNext([first, second], calc, home, lim, { rigid: true }).fresh;
+    for (const [a, b] of [[first, second], [first, third], [second, third]] as const) expect(apart(a, b)).toBe(true);
+    expect(inside(third, area) && inside(second, area)).toBe(true);
+    expect(third).toMatchObject({ w: 284, h: 596 });
+  });
+  it("obstacles : une fenêtre du temps évite une calculatrice au coin, sans la déplacer ni la rétrécir", () => {
+    const area = { w: 1280, h: 800 };
+    const lim: WindowLimits = { min: { w: 384, h: 520 }, area };
+    const size = { w: 416, h: 560 };
+    const home = { x: 848, y: 88 };
+    const obstacle = { x: 980, y: 88, ...calc };
+    const { fresh, prev } = placeNext([], size, home, lim, { obstacles: [obstacle] });
+    expect(prev).toBeUndefined();
+    expect(fresh).toMatchObject({ w: 416, h: 560 });
+    expect(apart(fresh, obstacle) && inside(fresh, area)).toBe(true);
+  });
+  it("obstacles : sur une case étroite, jamais de rétrécissement contre l'obstacle", () => {
+    const area = { w: 820, h: 1180 };
+    const lim: WindowLimits = { min: { w: 384, h: 520 }, area };
+    const size = { w: 416, h: 560 };
+    const home = { x: 388, y: 88 };
+    const obstacle = { x: 520, y: 88, ...calc };
+    const { fresh, prev } = placeNext([], size, home, lim, { obstacles: [obstacle] });
+    expect(prev).toBeUndefined();
+    expect(fresh).toMatchObject({ w: 416, h: 560 });
+    expect(apart(fresh, obstacle) && inside(fresh, area)).toBe(true);
+  });
+  it("tient compte de toutes les fenêtres posées (Dés, Tirage, Dés sur 820)", () => {
+    const area = { w: 820, h: 1100 };
+    const dice = { w: 322, h: 365 };
+    const draw = { w: 413, h: 629 };
+    const home = { x: 820 - 16 - 322, y: 88 };
+    const rects: WindowRect[] = [];
+    for (const size of [dice, draw, dice]) rects.push({ ...placeNext(rects, size, home, { min: size, area }, { rigid: true }).fresh, ...size });
+    rects.forEach((r, i) => {
+      expect(inside(r, area)).toBe(true);
+      rects.slice(i + 1).forEach((o) => expect(apart(r, o)).toBe(true));
+    });
+  });
+  it("freeRank : plus petit rang libre ; fermer le premier ne renumérote pas", () => {
+    expect(freeRank([])).toBe(0);
+    expect(freeRank([0, 1])).toBe(2);
+    expect(freeRank([1])).toBe(0);
+  });
+  it("shownRank : rien pour une fenêtre seule au premier rang, rang + 1 dès que deux sont ouvertes ou que le rang n'est pas le premier", () => {
+    expect(shownRank(0, 1)).toBeUndefined();
+    expect(shownRank(0, 2)).toBe(1);
+    expect(shownRank(1, 2)).toBe(2);
+    expect(shownRank(1, 1)).toBe(2);
   });
 });

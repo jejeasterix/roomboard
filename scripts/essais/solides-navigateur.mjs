@@ -769,10 +769,11 @@ async function r1() {
   await btn.focus();
   await page.keyboard.press("Enter");
   await untilAr(page, 2, "R1 : Entrée sur le bouton : un second lien");
-  // Espace est pris par le panoramique du tableau sur tous les LabelButton du panneau (défaut antérieur, hors OJ10) : Entrée est l'équivalent clavier.
+  // OJ7-R2 : un appui bref sur Espace active le bouton au relâchement, comme un bouton natif.
   await btn.focus();
-  await page.keyboard.press("Enter");
-  await untilAr(page, 3, "R1 : Entrée de nouveau : un troisième lien");
+  await page.keyboard.press("Space");
+  await untilAr(page, 3, "R1 : Espace sur le bouton : un troisième lien");
+  check(await page.evaluate(() => window.__ar.length) === 3, "R1 : exactement trois liens après Espace (pas de double activation)");
   const all = await page.evaluate(() => window.__ar);
   check(all.every((a) => a.rel === "ar" && a.download === "solide.usdz" && a.href.startsWith("blob:")), "R1 : les trois liens sont des rel=ar vers un blob solide.usdz");
   await btn.scrollIntoViewIfNeeded();

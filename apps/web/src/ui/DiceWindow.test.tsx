@@ -77,3 +77,29 @@ describe("DiceWindow (#14, S1, S2)", () => {
     }
   });
 });
+
+describe("OJ7-R2 : repère de rang et place rangée", () => {
+  function withProps(extra: Record<string, unknown>) {
+    const mount = document.createElement("div");
+    document.body.appendChild(mount);
+    Object.defineProperty(mount, "clientWidth", { value: 1000 });
+    Object.defineProperty(mount, "clientHeight", { value: 800 });
+    const session = createChanceSession();
+    render(() => <DiceWindow mount={mount} session={session} random={cycle(0)} reducedMotion={() => true} place={vi.fn(() => "t")} close={vi.fn()} {...extra} />);
+    return { mount, session, root: mount.querySelector<HTMLElement>("[data-class-window='dice']")! };
+  }
+  it("rang 2 : « Dés 2 » dans la tête et pour le lecteur d'écran", () => {
+    const { root } = withProps({ rank: 2 });
+    expect(root.getAttribute("aria-label")).toBe("Dés 2");
+    expect(root.querySelector(".rb-cw-title")!.textContent).toBe("Dés 2");
+  });
+  it("sans place retenue : place donnée par `arrange` et retenue dans la séance ; avec place retenue : inchangée", () => {
+    const arrange = vi.fn((_self: HTMLElement, _box: { w: number; h: number }) => ({ x: 120, y: 60 }));
+    const { root, session } = withProps({ arrange });
+    expect(arrange).toHaveBeenCalledTimes(1);
+    expect(arrange.mock.calls[0]![0]).toBe(root);
+    expect(root.style.left).toBe("120px");
+    expect(session.place("dice")).toEqual({ x: 120, y: 60 });
+  });
+});
+

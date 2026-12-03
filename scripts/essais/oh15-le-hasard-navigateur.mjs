@@ -3,7 +3,7 @@
 // Chromium sans tête, 1 280 × 900, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au clavier ensuite. Le hasard
 // n'est pas fixé : l'essai lit des bornes et des comptes. Fichiers lus par la CLI construite (`gestes.mjs`, `BIN`).
 // `--captures <dossier>` : captures 2x. Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-// Usage : node scripts/essais/oh15-le-hasard-navigateur.mjs [--dist <build>] [--captures <dossier>]
+// Usage : node scripts/essais/oh15-le-hasard-navigateur.mjs [--dist <build>] [--captures <dossier>] [--seul <motif>] [--phase avant|apres]
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,8 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
 const dist = flag("--dist");
 const captures = flag("--captures");
+// `--seul <motif>` : ne joue que les scénarios dont le nom contient le motif (ex. « S7 ipad »).
+const seul = flag("--seul");
 const pw = await loadPlaywright();
 if (!pw) { console.error("Playwright absent (cache npx)"); process.exit(2); }
 if (captures) mkdirSync(captures, { recursive: true });
@@ -74,6 +76,7 @@ async function openTileByKeys(page, id) {
   await frames(page);
 }
 async function scenario(name, run, opts = {}) {
+  if (seul !== undefined && !name.includes(seul)) return;
   const s = await newPage(browser, base, { scale: 2, ...opts });
   const logs = [];
   s.page.on("console", (m) => logs.push(m.text()));
@@ -253,6 +256,77 @@ try {
     const wasm = readdirSync(join(dist ?? DIST, "assets"), { recursive: true }).filter((f) => String(f).endsWith(".wasm")).sort();
     for (const f of wasm) lire(`wasm ${f}`, statSync(join(dist ?? DIST, "assets", String(f))).size);
   });
+  // OJ7-R2 : calculatrices et fenêtres du hasard ouvertes l'une après l'autre : aucune ne recouvre une autre, toutes entières
+  // dans la vue, chacune titrée dès que deux de la même sorte sont ouvertes. Au bureau (1 280 × 800 et 1 440 × 900) et sur
+  // iPad (820 × 1 180). `--phase avant` nomme les captures « avant-… » (build de main), sinon « apres-… ».
+  const WINS = "[data-calculator], [data-class-window]";
+  const phase = flag("--phase") ?? "apres";
+  const rectsOf = (page) => page.$$eval(WINS, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, name: e.getAttribute("aria-label") ?? "" }; }));
+  const overlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+  const shotView = async (page, name) => {
+    if (!captures) return;
+    await page.screenshot({ path: join(captures, `${phase}-${name}.png`), animations: "disabled", caret: "hide" });
+    console.log(`capture : ${join(captures, `${phase}-${name}.png`)}`);
+  };
+  async function openMaths(page, id) {
+    await tap(page, item("class-tools"));
+    await page.waitForSelector("[data-class-tools]");
+    await tap(page, '[data-class-tab="maths"]');
+    await tap(page, `[data-class-tool="${id}"]`);
+  }
+  async function noOverlap(page, where, n, names) {
+    const rs = await rectsOf(page);
+    const vw = await page.evaluate(() => window.innerWidth);
+    const vh = await page.evaluate(() => window.innerHeight);
+    lire(`fenêtres ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+    check(rs.length === n, `${where} : ${n} fenêtres ouvertes (lu : ${rs.length})`);
+    let bad = 0;
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) if (overlap(rs[i], rs[j])) bad++;
+    check(bad === 0, `${where} : aucune paire de fenêtres ne se recouvre (${bad} paire(s) en recouvrement)`);
+    check(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= vw + 0.5 && r.y + r.h <= vh + 0.5), `${where} : toutes tiennent entières dans la vue`);
+    check(rs.map((r) => r.name).join(" / ") === names.join(" / "), `${where} : titres lus « ${names.join(" / ")} » (lu : ${rs.map((r) => r.name).join(" / ")})`);
+  }
+  for (const [where, size, short] of [["bureau", { width: 1280, height: 800 }, "bureau"], ["bureau large", { width: 1440, height: 900 }, null], ["ipad", { width: 820, height: 1180 }, "ipad"]]) {
+    await scenario(`S6 ${where}`, async ({ page }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await openMaths(page, "calculator");
+      await page.waitForFunction(() => document.querySelectorAll("[data-calculator]").length === 2);
+      await frames(page);
+      if (short) await shotView(page, `calc-${short}`);
+      await noOverlap(page, `S6 deux calculatrices, ${where}`, 2, ["Calculatrice 1", "Calculatrice 2"]);
+      const heads = (await page.locator("[data-calculator] [data-calc-grip] span").allTextContents()).map((t) => t.trim());
+      check(heads.join(" / ") === "Calculatrice 1 / Calculatrice 2", `S6 ${where} : chaque calculatrice montre son titre (lu : ${heads.join(" / ")})`);
+    }, { size });
+    await scenario(`S7 ${where}`, async ({ page }) => {
+      await openTile(page, "dice");
+      await page.waitForSelector('[data-class-window="dice"]');
+      await openTile(page, "name-draw");
+      await openTile(page, "dice");
+      await page.waitForFunction(() => document.querySelectorAll("[data-class-window]").length === 3);
+      await frames(page);
+      if (short) await shotView(page, `hasard-${short}`);
+      await noOverlap(page, `S7 Dés, Tirage au sort, Dés, ${where}`, 3, ["Dés 1", "Tirage au sort", "Dés 2"]);
+    }, { size });
+    // OJ7-R2 (relecture) : une fenêtre du temps ouverte après une calculatrice l'évite aussi.
+    await scenario(`S8 ${where}`, async ({ page }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await tap(page, item("class-tools"));
+      await page.waitForSelector("[data-class-tools]");
+      await tap(page, '[data-class-tab="classe"]');
+      await tap(page, '[data-class-tool="timer"]');
+      await page.waitForSelector("[data-time-window]");
+      await frames(page);
+      const rs = await page.$$eval("[data-calculator], [data-time-window]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const vw = await page.evaluate(() => window.innerWidth);
+      const vh = await page.evaluate(() => window.innerHeight);
+      lire(`S8 calculatrice puis minuteur, ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+      check(rs.length === 2, `S8 ${where} : une calculatrice et une fenêtre du temps (lu : ${rs.length})`);
+      check(rs.length === 2 && !overlap(rs[0], rs[1]), `S8 ${where} : la fenêtre du temps ne recouvre pas la calculatrice`);
+      check(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= vw + 0.5 && r.y + r.h <= vh + 0.5), `S8 ${where} : toutes tiennent entières dans la vue`);
+    }, { size });
+  }
 } catch (e) {
   failed = true;
   console.error(e instanceof Echec ? e.message : e);

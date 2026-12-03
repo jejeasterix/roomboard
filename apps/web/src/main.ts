@@ -38,6 +38,7 @@ import { createZipReader, createZipWriter } from "./platform/zip-read";
 import { createWasmCore } from "./core/wasm-core";
 import { createWasmCalculator } from "./core/calculator";
 import { keyOf } from "./key-of";
+import { createSpacePress } from "./engine/input/space-press";
 import { detectSupport } from "./engine/input/support";
 import { createSettingsStore, parseSettings } from "./engine/settings";
 import { measureOrFallback } from "./engine/text-layout";
@@ -498,9 +499,13 @@ async function start(): Promise<void> {
   editBlock = (id) => workspace.requestBlockEdit(id);
   if (ipc !== null) await onQuitRequested(ipc, () => void workspace.quitRequested(() => quitApp(ipc)));
 
-  // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus, donc il n'active plus les
-  // boutons ; sans cela, « espace + glisser » casserait après un clic dans la barre. Puis les raccourcis de fichier de
-  // l'onglet actif (hors composition IME).
+  // Choix assumé (fiche ENI) : l'espace est pris même quand un bouton de la barre a le focus ; sans cela, « espace +
+  // glisser » casserait après un clic dans la barre. OJ7-R2 : un appui bref (sans pointeur) l'active au relâchement,
+  // comme un bouton natif. Puis les raccourcis de fichier de l'onglet actif (hors composition IME).
+  const spacePress = createSpacePress();
+  window.addEventListener("pointerdown", () => spacePress.pointer(), true);
+  // Un glisser commencé avant l'appui d'Espace (bouton du pointeur déjà enfoncé) compte aussi : pas d'activation au relâchement.
+  window.addEventListener("pointermove", (e) => { if (e.buttons !== 0) spacePress.pointer(); }, true);
   const sidebar: { toggle?: (tab: "pages" | "calques") => void } = {};
   window.addEventListener("keydown", (e) => {
     let taken = workspace.active().board.engine.key(keyOf(e));
@@ -510,11 +515,17 @@ async function start(): Promise<void> {
     if (!taken && !e.defaultPrevented && scrollShortcut(keyOf(e), workspace.active().board.engine)) taken = true;
     if (!e.isComposing && workspace.key(e)) taken = true;
     if (taken) e.preventDefault();
+    spacePress.down(keyOf(e), taken && e.key === " " && workspace.active().board.engine.panHeld());
   });
   window.addEventListener("keyup", (e) => {
     if (workspace.active().board.engine.keyUp(keyOf(e))) e.preventDefault();
+    const target = spacePress.up(keyOf(e));
+    if (target !== null && document.activeElement === target) (target as HTMLElement).click();
   });
-  window.addEventListener("blur", () => workspace.active().board.engine.releaseKeys());
+  window.addEventListener("blur", () => {
+    spacePress.cancel();
+    workspace.active().board.engine.releaseKeys();
+  });
   // Copier et couper (C3, Z8) : la sélection de l'onglet actif, hors zone éditable ; sinon la copie native suit.
   for (const [type, cut] of [
     ["copy", false],

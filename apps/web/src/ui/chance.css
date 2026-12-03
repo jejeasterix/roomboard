@@ -4,7 +4,7 @@
 .rb-cw:focus-visible { box-shadow: 0 0 0 3px var(--rf-violet-400), var(--rf-shadow-modal, 0 12px 32px rgb(20 24 60 / 18%)); }
 .rb-cw-bar { display: flex; align-items: center; gap: var(--rf-space-sm, 8px); min-block-size: var(--rb-btn-m); padding-inline-start: var(--rf-space-md, 16px); border-block-end: 1px solid #e0e0e8; cursor: grab; touch-action: none; user-select: none; }
 .rb-cw-bar:focus-visible { outline: 3px solid var(--rf-violet-400); outline-offset: -3px; }
-.rb-cw-title { flex: 1; font-size: 15px; font-weight: 600; }
+.rb-cw-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; color: var(--rf-gray-800); }  /* OJ7-R2 : même titre que les fenêtres du temps */
 .rb-cw-close { display: inline-grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); border: none; border-radius: 12px; background: transparent; color: var(--rf-navy-500); }
 .rb-cw-body > * { min-inline-size: 0; }
 .rb-cw-body { display: grid; gap: var(--rf-space-md, 16px); padding: var(--rf-space-md, 16px); }

@@ -12,6 +12,7 @@ import { MAX_NAME_LISTS, type NameList } from "../core/api";
 import { appendNames, namesText, parseNames } from "../chance/names";
 import { drawIndex, randomInt, type RandomSource } from "../chance/random";
 import type { ChanceSession } from "../chance/session";
+import type { Box, Point } from "./island-place";
 import { ClassWindow, isControl } from "./ClassWindow";
 import { Wheel } from "./Wheel";
 
@@ -26,6 +27,10 @@ const TEXT_KEYS = new Set(["a", "c", "x", "v", "z", "y", "arrowleft", "arrowrigh
 
 export interface DrawWindowProps {
   readonly mount: HTMLElement;
+  /** OJ7-R2 : rang montré dans la tête et lu (« Tirage au sort 2 ») quand plusieurs fenêtres de la sorte sont ouvertes. */
+  readonly rank?: number;
+  /** OJ7-R2 : place rangée à côté des autres fenêtres ouvertes quand la séance n'en retient aucune. */
+  arrange?(self: HTMLElement, box: Box): Point;
   readonly session: ChanceSession;
   readonly random: RandomSource;
   reducedMotion(): boolean;
@@ -151,7 +156,7 @@ export function DrawWindow(props: DrawWindowProps): JSX.Element {
   };
   onCleanup(commit); // démontage (changement d'onglet, annotation) : la saisie en cours n'est pas perdue
   return (
-    <ClassWindow kind="draw" title="Tirage au sort" mount={props.mount} start={s.place("draw")} moved={(p) => s.setPlace("draw", p)}
+    <ClassWindow kind="draw" title={props.rank === undefined ? "Tirage au sort" : `Tirage au sort ${props.rank}`} mount={props.mount} {...(props.arrange === undefined ? {} : { arrange: props.arrange })} start={s.place("draw")} moved={(p) => s.setPlace("draw", p)}
       close={close} key={key} paste={paste} initialFocus={() => (current().names.length === 0 ? area : null)}>
       <Show when={props.lists().length >= 2}>
         <select class="rb-draw-list" data-draw-list aria-label="Liste" value={current().id}

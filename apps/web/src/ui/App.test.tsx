@@ -1986,6 +1986,15 @@ describe("OG41 : barre d'objet montée", () => {
   it("OJ7 : chaque appui sur « Calculatrice » en ouvre une neuve, décalée, avec son propre calcul ; fermer l'une ne ferme qu'elle", () => {
     const { stages } = renderApp({ calculator: { evaluate: () => ({ ok: false, error: "incomplete" }) } });
     stages.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
+    // OJ7-R2 : la case et chaque calculatrice (288 × 640) ont une taille ; happy-dom n'en mesure aucune.
+    Object.defineProperty(stages, "clientWidth", { value: 1000 });
+    Object.defineProperty(stages, "clientHeight", { value: 800 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 288 });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 640 });
+    const rectOf = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const [x, y] = [parseFloat(this.style.left) || 0, parseFloat(this.style.top) || 0];
+      return this === stages ? { left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } : { left: x, top: y, width: 288, height: 640, right: x + 288, bottom: y + 640, x, y, toJSON: () => ({}) };
+    });
     const press = (init: KeyboardEventInit): void => void window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
     press({ key: "n" });
     press({ key: "n" });
@@ -1993,11 +2002,19 @@ describe("OG41 : barre d'objet montée", () => {
     expect(all()).toHaveLength(2);
     const [a, b] = all() as [HTMLElement, HTMLElement];
     expect(`${a.style.left}/${a.style.top}`).not.toBe(`${b.style.left}/${b.style.top}`);
+    // OJ7-R2 : côte à côte (aucun recouvrement), chacune titrée de son rang.
+    expect(Math.abs(parseFloat(a.style.left) - parseFloat(b.style.left))).toBeGreaterThanOrEqual(288);
+    expect([a, b].map((c) => c.getAttribute("aria-label"))).toEqual(["Calculatrice 1", "Calculatrice 2"]);
+    rectOf.mockRestore();
+    delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+    delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
     a.querySelector<HTMLElement>('[data-calc-key="7"]')!.click();
     expect(a.querySelector("[data-calc-expr]")!.textContent).toContain("7");
     expect(b.querySelector("[data-calc-expr]")!.textContent).not.toContain("7");
     a.querySelector<HTMLElement>("[data-calc-close]")!.click();
     expect(all()).toEqual([b]);
+    // OJ7-R2 : fermer la première ne renumérote pas : la seconde reste « Calculatrice 2 ».
+    expect(b.getAttribute("aria-label")).toBe("Calculatrice 2");
   });
 });
 

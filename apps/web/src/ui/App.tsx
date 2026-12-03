@@ -10,7 +10,7 @@ import { specOf, type BoardSession } from "../app/board-session";
 import { PDF_PAGE_KIND, type GridView, type ImageData, type PageLayout } from "../core/api";
 import { stampOf } from "../app/my-backgrounds";
 import { appShortcut, calculatorKey, coverKey, gridKey, instrumentKey, textKey } from "../engine/input/keys";
-import { CALCULATOR_SIZE, CalculatorLayer } from "./CalculatorLayer";
+import { CalculatorLayer } from "./CalculatorLayer";
 import { placeCalculation } from "../calculator/place";
 import type { Calculator } from "../core/calculator";
 import { createInstrumentHost } from "../app/instrument-host";
@@ -26,7 +26,7 @@ import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, placeBesideOrCascade, placeNext, startRect, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, freeRank, placeNext, shownRank, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -61,8 +61,7 @@ import { chargerImageLue } from "../app/image-lue";
 import { decodeImage, kindOfMime } from "../platform/image-import";
 import { MathSymbolsRow } from "./MathSymbolsRow";
 import { OptionsPanel } from "./OptionsPanel";
-import { EDGE, POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
-import { DEFAULT_TOP } from "./ClassWindow";
+import { POPOVER_OBSTACLES, visibleRects, type Box, type Rect } from "./island-place";
 import { layoutFor } from "./layout";
 import { MediaBar, type MediaControls } from "./MediaBar";
 import { MenuBar } from "./MenuBar";
@@ -360,8 +359,9 @@ export function App(props: AppProps): JSX.Element {
   const optionSettings = props.device ?? createDeviceSettings(null);
   // OH45 (DA-6) : instruments d'un onglet, réglages sur le poste ; dernier onglet de la boîte pendant la séance (#25).
   /** OH46 : calculatrice ouverte ; sa place est retenue par onglet (session de tableau) et oubliée à la fermeture (H14). */
-  // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), décalée de la précédente.
-  interface CalcWin { readonly id: number; at: Point | null }
+  // OJ7 : chaque clic sur « Calculatrice » en ouvre une neuve (son état, sa place, sa fermeture), posée à côté des autres fenêtres.
+  // OJ7-R2 : `slot` est son rang (le premier libre) : fermer la première ne renumérote pas les autres.
+  interface CalcWin { readonly id: number; readonly slot: number; at: Point | null }
   const CALC_MAX = 8;
   const [calcs, setCalcs] = createSignal<readonly CalcWin[]>([]);
   let calcId = 0;
@@ -370,21 +370,34 @@ export function App(props: AppProps): JSX.Element {
       showToast({ text: `Il y a déjà ${CALC_MAX} calculatrices. Fermez-en une.` });
       return;
     }
-    // À côté de la précédente (écart de 16 points) ; sans place, rangée suivante, puis cascade. La première reste au centre.
+    setCalcs((l) => [...l, { id: ++calcId, slot: freeRank(l.map((c) => c.slot)), at: null }]);
+  };
+  /** OJ7-R2 : « Calculatrice 2 » dès que deux sont ouvertes (ou que son rang n'est pas le premier) ; sinon rien. */
+  const calcRank = (c: CalcWin): number | undefined => shownRank(c.slot, calcs().length);
+  /** OJ7-R2 : place d'une fenêtre à taille fixe (calculatrice, dés, tirage) : coin haut droit comme le temps, puis à côté de l'une
+   *  des fenêtres ouvertes (du temps, calculatrices, hasard), sans en recouvrir aucune ni rien rétrécir (taille réelle mesurée). */
+  const fixedRects = (self: HTMLElement | null): WindowRect[] => {
+    const origin = props.stages.getBoundingClientRect();
+    const out: WindowRect[] = [];
+    for (const e of props.stages.querySelectorAll<HTMLElement>("[data-calculator], [data-class-window]")) {
+      if (e === self) continue;
+      const r = e.getBoundingClientRect();
+      out.push({ x: Math.round(r.left - origin.left), y: Math.round(r.top - origin.top), w: Math.round(r.width), h: Math.round(r.height) });
+    }
+    return out;
+  };
+  const arrangeFixed = (self: HTMLElement, size: Box): Point => {
     const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
-    const size = CALCULATOR_SIZE;
-    const centre = { x: Math.max(0, Math.round((area.w - size.w) / 2)), y: Math.max(0, Math.round((area.h - size.h) / 2)) };
-    const placed = calcs().map((c) => ({ ...(c.at ?? centre), ...size }));
-    const spot = placed.length === 0 ? null : placeBesideOrCascade(placed, size, centre, area);
-    setCalcs((l) => [...l, { id: ++calcId, at: spot }]);
+    const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
+    const home = startRect(area, popTop(), size);
+    const { fresh } = placeNext(others, size, home, { min: size, area }, { rigid: true });
+    return { x: fresh.x, y: fresh.y };
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
   // OH15 (#9, #19) : fenêtres du hasard ; état de séance par onglet (jamais enregistré), ouverture commune aux onglets.
   // OJ7 : chaque clic sur « Dés » ou « Tirage au sort » ouvre une fenêtre neuve ; chacune a son état (par onglet) et sa fermeture.
-  interface ChanceWin { readonly id: number; readonly kind: ChanceKind; readonly sessions: WeakMap<BoardSession, ChanceSession> }
+  interface ChanceWin { readonly id: number; readonly kind: ChanceKind; readonly slot: number; readonly sessions: WeakMap<BoardSession, ChanceSession> }
   const CHANCE_MAX = 8;
-  /** Taille prise pour ranger une fenêtre du hasard (largeur minimale du style, hauteur courante). */
-  const CHANCE_SIZE = { w: 320, h: 300 };
   let chanceId = 0;
   const chanceOf = (w: ChanceWin, b: BoardSession): ChanceSession => {
     let s = w.sessions.get(b);
@@ -402,21 +415,13 @@ export function App(props: AppProps): JSX.Element {
       showToast({ text: `Il y a déjà ${CHANCE_MAX} fenêtres du hasard. Fermez-en une.` });
       return;
     }
-    const w: ChanceWin = { id: ++chanceId, kind: k, sessions: new WeakMap() };
-    const same = chanceWins().filter((x) => x.kind === k).at(-1);
-    if (same !== undefined) {
-      // Décalée de la précédente de même sorte (sinon elles se superposent exactement).
-      const b = ws.active().board;
-      const prev = same.sessions.get(b)?.place(k) ?? { x: Math.max(EDGE, (props.stages.clientWidth - 320) / 2), y: DEFAULT_TOP };
-      // À côté de la précédente (écart de 16 points) ; sans place, rangée suivante, puis cascade.
-      const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
-      const start = { x: Math.max(EDGE, (area.w - CHANCE_SIZE.w) / 2), y: DEFAULT_TOP };
-      const spot = placeBesideOrCascade([{ ...prev, ...CHANCE_SIZE }], CHANCE_SIZE, start, area);
-      chanceOf(w, b).setPlace(k, spot);
-    }
+    // OJ7-R2 : la place vient de `arrange` (à côté des autres fenêtres, taille mesurée), à l'ouverture et dans chaque onglet.
+    const w: ChanceWin = { id: ++chanceId, kind: k, slot: freeRank(chanceWins().filter((x) => x.kind === k).map((x) => x.slot)), sessions: new WeakMap() };
     setChanceWins((l) => [...l, w]);
     queueMicrotask(() => [...document.querySelectorAll<HTMLElement>(`[data-class-window="${k}"]`)].at(-1)?.focus());
   };
+  /** OJ7-R2 : « Dés 2 », « Tirage au sort 2 » dès que deux de la même sorte sont ouvertes (ou que son rang n'est pas le premier). */
+  const chanceRank = (w: ChanceWin): number | undefined => shownRank(w.slot, chanceWins().filter((x) => x.kind === w.kind).length);
   const closeChance = (w: ChanceWin, refocus: boolean): void => {
     setChanceWins((l) => l.filter((x) => x !== w));
     if (refocus) document.querySelector<HTMLElement>('button[data-item="class-tools"]')?.focus();
@@ -772,7 +777,7 @@ export function App(props: AppProps): JSX.Element {
     const lim = timeLimits();
     const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
     const list = time.list();
-    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim);
+    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null) });
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);
@@ -1347,6 +1352,8 @@ export function App(props: AppProps): JSX.Element {
                   calculator={props.calculator!}
                   mount={props.stages}
                   start={c.at}
+                  {...(calcRank(c) === undefined ? {} : { rank: calcRank(c)! })}
+                  arrange={arrangeFixed}
                   moved={(p) => {
                     c.at = p;
                   }}
@@ -1372,6 +1379,8 @@ export function App(props: AppProps): JSX.Element {
                     w.kind === "dice" ? (
                       <DiceWindow
                         mount={props.stages}
+                        {...(chanceRank(w) === undefined ? {} : { rank: chanceRank(w)! })}
+                        arrange={arrangeFixed}
                         session={chanceOf(w, b)}
                         random={random}
                         reducedMotion={reducedMotion}
@@ -1381,6 +1390,8 @@ export function App(props: AppProps): JSX.Element {
                     ) : (
                       <DrawWindow
                         mount={props.stages}
+                        {...(chanceRank(w) === undefined ? {} : { rank: chanceRank(w)! })}
+                        arrange={arrangeFixed}
                         session={chanceOf(w, b)}
                         random={random}
                         reducedMotion={reducedMotion}
