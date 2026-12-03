@@ -207,7 +207,7 @@ export function toTable(v: unknown): TableData {
 }
 
 /** OG11 : nombre passé au pont en `f64`. Absent ou null : `None` ; autre chose qu'un nombre : NaN, refusé par le pont
- *  (wasm-bindgen appliquerait `ToNumber`, « 45 » deviendrait 45, là où la liaison doit refuser). */
+ *  (wasm-bindgen appliquerait `ToNumber`, « 45 » deviendrait 45, alors qu'un texte n'est pas un nombre). */
 const num = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : typeof v === "number" ? v : Number.NaN);
 /** Les onze arguments d'aspect de `look_of`, dans l'ordre du pont : cinq du lot 1, puis `fillStyle`, pointes, `textAlign`,
  *  `link`, puis `variability` (OG23). */
@@ -884,7 +884,7 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.set_cell_image(cmd.id, cmd.row, cmd.col, cmd.from ?? undefined));
       case "SetTableLook": {
         // DS1 : types primitifs (`set_table_look_inner`). C1 : la forme (clé connue, valeur du type de sa clé) est contrôlée
-        // ici, par le contrôle partagé (`isCellLookShape`) : hors type, le cœur lisait une valeur absente
+        // ici, par `isCellLookShape` : hors type, le cœur lisait une valeur absente
         // (retrait, case ouverte) ou Wasm levait une erreur brute ; les domaines restent au cœur (`check`, BadTable).
         const l: unknown = cmd.look;
         if (!isCellLookShape(l)) throw new Error(TABLE_MESSAGE);

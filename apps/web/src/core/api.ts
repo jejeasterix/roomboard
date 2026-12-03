@@ -714,10 +714,9 @@ export const TABLE_MESSAGE =
 
 /** C4 (D3) : type d'un conteneur RoomBoard ; `kind` absent = document (U8). */
 export type ContainerKind = "document" | "fragment" | "grid";
-/** D26 : un `.rbpack` ouvert comme document ou objet (même texte que le cœur, `FormatError::UnknownKind` de « pack »). */
-const PACK_MESSAGE = "ce fichier est un paquet RoomBoard (.rbpack) : importez-le dans la bibliothèque";
+/** Type de conteneur inconnu (même texte que le cœur, `FormatError::UnknownKind`) ; « pack » a son propre message, au cœur seul (D26). */
 export const unknownKindMessage = (kind: string): string =>
-  kind === "pack" ? PACK_MESSAGE : `type de fichier RoomBoard inconnu (« ${kind} ») : pris en charge dans une prochaine version`;
+  `type de fichier RoomBoard inconnu (« ${kind} ») : pris en charge dans une prochaine version`;
 /** Source d'une insertion venue d'une autre liaison : jamais mêlées (DAZ2). */
 export const MIXED_SOURCE_MESSAGE = "source d'une autre liaison : insertion impossible";
 

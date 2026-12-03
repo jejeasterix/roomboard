@@ -12,7 +12,7 @@ import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { loadNodePdfjs, NO_RASTER_SUFFIX, NO_RENDER_MESSAGE, nodeMeasureContext, nodeOverlay, nodePdfEngine, nodePdfFonts, nodePdfWriter, pdfjsFontsDir } from "./pdf-node";
 import { nodeSession } from "./session";
 import { describeWasm, memoryIO, tmpDir, WEB_SRC, warmModules } from "./testing";
-import { loadFormats } from "./wasm-node";
+import { loadCore, loadFormats } from "./wasm-node";
 
 const LIST: RecordedList = { ops: new Float32Array([0]), texts: [], images: [], drawn: [1] };
 const formatsOf = (mod: object): (() => Promise<FormatsBinding>) => async () => mod as unknown as FormatsBinding;
@@ -215,10 +215,9 @@ function solidPng(w: number, h: number): Uint8Array<ArrayBuffer> {
 
 describeWasm("export PDF de la CLI : image de fond de case (personnalisation-3, C1)", () => {
   beforeAll(warmModules);
-  // Chargé ici, pas en tête : `real-core` lève sans `.wasm`, et les autres blocs du fichier en sont indépendants.
   let realCore: CoreFactory;
   beforeAll(async () => {
-    ({ realCore } = await import("../../web/src/test-support/real-core"));
+    realCore = await loadCore(WEB_SRC);
   });
   it("nodeOverlay — case à fond PNG 20 × 10 : image couvrant la case dans la liste écrite, PDF krilla rendu avec une image", async () => {
     const ID = "ab".repeat(32);

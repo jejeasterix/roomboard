@@ -1,6 +1,6 @@
 // Texte riche par plages côté page (C7, cadrage T4 à T7) : seule copie TS des règles du cœur
-// (`crates/roomboard-core/src/rich_text.rs`), pour la liaison et l'outil Texte ; D33 : le contrat compare les
-// deux. Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
+// (`crates/roomboard-core/src/rich_text.rs`), pour l'outil Texte ; depuis OI81-L4, aucun test ne la compare au cœur.
+// Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
 import type { ImportedCellLook, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 
 /** Clés des attributs d'un segment (`TextAttrs`), partagées avec le style résolu de `text-layout.ts`. */

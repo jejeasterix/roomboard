@@ -66,6 +66,7 @@ const commit = (d: CoreDocument, page: string, y: number): string => {
   if (id === undefined) throw new Error("aucun id");
   return id;
 };
+const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 const messageOf = (f: () => unknown): string => {
   try {
     f();
@@ -818,7 +819,6 @@ describe("contrat C2 : vrai module wasm", () => {
 describe("contrat du vrai module wasm", () => {
   const core = realCore;
 
-  const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
   it("élément de type inconnu : gardé, sans erreur (fixture binaire du cœur)", () => {
     const real = core.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
@@ -1582,7 +1582,6 @@ describe("contrôle de forme C9 (lignes de grille)", () => {
 });
 
 describe("contrat C9 : vrai module seulement", () => {
-  const fixture = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
   // Seuil 2 (et non 4) : à l'épaisseur 2, le seuil CR2 vaut 4 et garde les fines du Seyès (7,56) ; points 40 ≥ 8·4.
   it("gridLinesOf (S3) : Seyès et points rendent les lignes de gridLines après SetGrid, épaisseur comprise", () => {
@@ -1598,7 +1597,7 @@ describe("contrat C9 : vrai module seulement", () => {
   });
 
   it("fichier du socle (S2) : grille nulle sur ses deux pages", () => {
-    const d = realCore.load(fixture("../../../../crates/roomboard-core/tests/fixtures/socle-v1.roomboard"));
+    const d = realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/socle-v1.roomboard"));
     expect(d.pageIds().map((p) => d.page(p)?.grid)).toEqual([null, null]);
     d.free();
   });
@@ -4283,7 +4282,6 @@ describe("contrat C6b : vrai module wasm", () => {
 // l'original » retire un `sourceAsset` illisible en une étape. Mêmes commandes sur `image-c6b-brut.roomboard` ; à chaque
 // temps, les valeurs attendues sont explicites : pouvoir annuler, étape ou non, Change rendu, vues des quatre images.
 describe("parité C6b : champs bruts d'un fichier chargé", () => {
-  const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
   const load = (): CoreDocument => realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/image-c6b-brut.roomboard"));
   const reload = (d: CoreDocument): CoreDocument => {
     const r = realCore.load(d.save(now, "0.1.0"));
@@ -4676,9 +4674,8 @@ describe("contrat elementIdsOfKind : vrai module wasm", () => {
 });
 
 describe("contrat elementIdsOfKind : kind brut, vrai module", () => {
-  const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
   it("OE23 (H4, K8) : un élément de kind inconnu est listé sous son kind brut, jamais sous « unknown »", () => {
-    const d = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
+    const d = realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
     expect(d.elementIdsOfKind("p1", "hologram")).toEqual(["h1", "h2"]);
     expect(d.elementIdsOfKind("p1", "unknown")).toEqual([]);
     expect(d.element("h1")?.kind).toBe("unknown");
@@ -6553,8 +6550,8 @@ describe("contrat OH13 : rideau et projecteur : vrai module wasm", () => {
     expect(d.version()).toBe(v);
     d.free();
   });
-  // Discriminant : ligne brute de la CLI (forme non typée). `Float64Array` de la liaison lirait "100" comme 100 ; le faux
-  // cœur le refuserait : les deux refusent un nombre en texte, et lisent un bord absent comme null.
+  // Discriminant : ligne brute de la CLI (forme non typée). `Float64Array` lirait "100" comme 100 :
+  // un nombre en texte est refusé, un bord absent est lu null.
   it("OH13 ligne brute : bord absent lu null ; nombre en texte refusé sans écriture", () => {
     const d = f.blank();
     const p = first(d);
@@ -6886,10 +6883,9 @@ describe("OI68 cadre : toElementView et le nom d'un inconnu", () => {
 
 // OI68 (T2, S5) : ce que seul le vrai module peut dire (fichier du cœur, gabarit).
 describe("OI68 cadre : fichier du cœur et gabarit", () => {
-  const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
   it("OI68 cadre : SetShapeLabel sur un autre inconnu refuse du message du cœur", () => {
-    const real = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
+    const real = realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
     expect(messageOf(() => real.apply({ type: "SetShapeLabel", id: "h1", label: "x" }))).toBe(
       "forme invalide (rect, ellipse, line ou arrow, coins finis attendus)",
     );

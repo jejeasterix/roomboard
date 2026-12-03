@@ -138,7 +138,7 @@ const canon = (p: ImageParams): string => {
     encodeEffects(p.effects),
   ]);
 };
-/** Même état (neutres compris) : comparaison de la liaison (D38). */
+/** Même état (neutres compris), D38. Plus lu par l'application depuis le retrait de la fausse liaison (OI81-L4). */
 export const sameParams = (a: ImageParams, b: ImageParams): boolean => canon(a) === canon(b);
 
 /** Retourner « tel qu'on le voit » (I11) : avec un nombre impair de quarts de tour, c'est l'autre axe de la source. */
@@ -255,7 +255,7 @@ export function readParams(raw: Readonly<Record<string, unknown>>, w: number, h:
     if (v === undefined || v === null) continue;
     if (key === "effects") {
       // OJ9 : brut, `effects` est l'entier du cœur ; illisible ou neutre, il est lu absent. Un objet
-      // (JSON) est relu de même.
+      // (format JSON de la fausse liaison retirée, OI81-L4) est relu de même.
       const e = typeof v === "number" ? decodeEffects(v) : cleanEffects(v);
       if (e !== undefined) out = { ...out, effects: e };
       continue;
