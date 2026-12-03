@@ -144,7 +144,8 @@ describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la ca
   it("bureau : A, B, A fermée, puis C et D : aucune fenêtre n'en recouvre une autre", () => {
     const lim: WindowLimits = { min, area: { w: 1440, h: 900 } };
     const home = { x: 1440 - 16 - 416, y: 88 };
-    const open = (wins: WindowRect[]): WindowRect[] => [...wins, placeNext(wins, size, home, lim).fresh];
+    // Comme App.tsx : la taille arrive dans un rectangle qui porte aussi x et y (la place de départ).
+    const open = (wins: WindowRect[]): WindowRect[] => [...wins, placeNext(wins, { ...home, ...size }, home, lim).fresh];
     const ab = open(open([]));
     const bcd = open(open(ab.slice(1)));
     for (let i = 0; i < bcd.length; i++) for (let j = i + 1; j < bcd.length; j++) expect(apart(bcd[i]!, bcd[j]!), `${i}/${j}`).toBe(true);
@@ -154,7 +155,7 @@ describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la ca
     const home = { x: 820 - 16 - 416, y: 88 };
     let wins: WindowRect[] = [];
     const open = (): void => {
-      const { fresh, prev } = placeNext(wins, size, home, lim);
+      const { fresh, prev } = placeNext(wins, { ...home, ...size }, home, lim);
       if (prev !== undefined) wins = [...wins.slice(0, -1), prev];
       wins = [...wins, fresh];
     };
@@ -167,6 +168,23 @@ describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la ca
     // B et C côte à côte, entières ; D, sans place, en cascade : jamais posée sur B par le partage rétréci.
     expect(apart(b, c) && inside(b, lim.area) && inside(c, lim.area)).toBe(true);
     expect(d.x === b.x && d.w < size.w).toBe(false);
+  });
+  it("bureau 1280 et 1440, ouvertures et fermetures mêlées : jamais une fenêtre neuve exactement sur une autre", () => {
+    for (const w of [1280, 1440]) {
+      const lim: WindowLimits = { min, area: { w, h: 900 } };
+      const home = { x: w - 16 - 416, y: 88 };
+      for (const plan of ["oofoo", "ooofoo", "oooffoo", "ooooo"]) {
+        let wins: WindowRect[] = [];
+        for (const step of plan) {
+          if (step === "f") wins = wins.slice(1);
+          else {
+            const { fresh } = placeNext(wins, { ...home, ...size }, home, lim);
+            expect(wins.some((r) => r.x === fresh.x && r.y === fresh.y), `${w} ${plan}`).toBe(false);
+            wins = [...wins, fresh];
+          }
+        }
+      }
+    }
   });
   it("case trop basse : cascade", () => {
     const lim: WindowLimits = { min, area: { w: 820, h: 640 } };
