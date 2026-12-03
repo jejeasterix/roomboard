@@ -65,6 +65,8 @@ describe("rich-text : segments côté page (C7)", () => {
   it("validColor et validFont : formes de T15 (font compté en points de code)", () => {
     expect([validColor("#f00"), validColor("#ff00"), validColor("re"), validColor("ABC")]).toEqual([true, false, false, true]);
     expect([validFont("é".repeat(48)), validFont("é".repeat(49)), validFont("a\nb"), validFont('a"b')]).toEqual([true, false, false, false]);
+    expect([validColor("#ff000080"), validColor("rebeccapurple"), validColor("rgb(0,0,0)"), validColor(`#${"f".repeat(64)}`)]).toEqual([true, true, false, false]);
+    expect([validFont(""), validFont("a;b")]).toEqual([false, false]);
   });
 
   it("formatSpans : pose, retire par false et null, taille arrondie en f32 comme le cœur", () => {

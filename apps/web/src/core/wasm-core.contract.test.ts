@@ -3850,7 +3850,7 @@ describe("contrat C5 : vrai module wasm", () => {
     const id = image(d, p);
     const stroke = commit(d, p, 100);
     const white = FULL.transparent!;
-    // Refusés par `normalizeParams` ; sans contrôle de type, l'adaptateur les convertirait (booléen, Float64Array, f64).
+    // Refusés par le cœur (`image.rs`, `normalize`) ; sans contrôle de type, l'adaptateur les convertirait (booléen, Float64Array, f64).
     const typos = [
       { flipX: 1 },
       { flipY: null },

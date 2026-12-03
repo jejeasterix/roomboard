@@ -39,6 +39,9 @@ describe("arrowWings : pointe de flèche (T60)", () => {
     expect(y2).toBeCloseTo(l * Math.sin(a), 9);
     const [, , u, v] = arrowWings(0, 50, 10) ?? [];
     expect(Math.hypot((u ?? 0) - 0, (v ?? 0) - 50)).toBeCloseTo(30, 9);
+    const [p, q, r, s] = arrowWings(-200, -150, 4) ?? [];
+    expect(Math.hypot((p ?? 0) + 200, (q ?? 0) + 150)).toBeCloseTo(12, 9);
+    expect(Math.hypot((r ?? 0) + 200, (s ?? 0) + 150)).toBeCloseTo(12, 9);
     expect(arrowWings(0, 0, 4)).toBeNull();
   });
 });
