@@ -376,15 +376,19 @@ export function App(props: AppProps): JSX.Element {
   const calcRank = (c: CalcWin): number | undefined => shownRank(c.slot, calcs().length);
   /** OJ7-R2 : place d'une fenêtre à taille fixe (calculatrice, dés, tirage) : coin haut droit comme le temps, puis à côté de l'une
    *  des fenêtres ouvertes (du temps, calculatrices, hasard), sans en recouvrir aucune ni rien rétrécir (taille réelle mesurée). */
-  const arrangeFixed = (self: HTMLElement, size: Box): Point => {
-    const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
+  const fixedRects = (self: HTMLElement | null): WindowRect[] => {
     const origin = props.stages.getBoundingClientRect();
-    const others: WindowRect[] = time.list().map((w) => timeShown(w));
+    const out: WindowRect[] = [];
     for (const e of props.stages.querySelectorAll<HTMLElement>("[data-calculator], [data-class-window]")) {
       if (e === self) continue;
       const r = e.getBoundingClientRect();
-      others.push({ x: Math.round(r.left - origin.left), y: Math.round(r.top - origin.top), w: Math.round(r.width), h: Math.round(r.height) });
+      out.push({ x: Math.round(r.left - origin.left), y: Math.round(r.top - origin.top), w: Math.round(r.width), h: Math.round(r.height) });
     }
+    return out;
+  };
+  const arrangeFixed = (self: HTMLElement, size: Box): Point => {
+    const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
+    const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
     const home = startRect(area, popTop(), size);
     const { fresh } = placeNext(others, size, home, { min: size, area }, { rigid: true });
     return { x: fresh.x, y: fresh.y };
@@ -773,7 +777,7 @@ export function App(props: AppProps): JSX.Element {
     const lim = timeLimits();
     const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
     const list = time.list();
-    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim);
+    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null) });
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);

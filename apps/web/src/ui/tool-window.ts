@@ -96,17 +96,19 @@ export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Poin
  *  sur une case étroite (iPad), à droite de la précédente, rétrécie à la place qui reste, ou bien la précédente et la neuve
  *  rétrécies à la même largeur, côte à côte (le bord droit de la précédente reste en place ; `prev` est alors sa nouvelle place),
  *  tant que la largeur reste au minimum et que la hauteur tient ; sinon la cascade. */
-export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point, lim: WindowLimits, opts: { readonly rigid?: boolean } = {}): { fresh: WindowRect; prev?: WindowRect } {
+export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point, lim: WindowLimits, opts: { readonly rigid?: boolean; readonly obstacles?: readonly WindowRect[] } = {}): { fresh: WindowRect; prev?: WindowRect } {
   // Taille seule : un rectangle passé ici porterait aussi x et y, qui écraseraient les places calculées.
   const size: Box = { w: sized.w, h: sized.h };
   const last = placed.at(-1);
   const atHome = { x: home.x, y: home.y, w: size.w, h: size.h };
   // Aucune fenêtre, ou place de départ libre (la fenêtre qui l'occupait est fermée) : la neuve la prend.
-  const free = (r: WindowRect): boolean => placed.every((p) => !crosses(p, r));
-  if (last === undefined || free(atHome)) return { fresh: fitWindow(atHome, lim) };
+  // `obstacles` (fenêtres d'une autre sorte, ex. calculatrices) : à éviter et à longer, jamais rétrécies ni ancre de rétrécissement.
+  const obstacles = opts.obstacles ?? [];
+  const free = (r: WindowRect): boolean => placed.every((p) => !crosses(p, r)) && obstacles.every((p) => !crosses(p, r));
+  if (free(atHome)) return { fresh: fitWindow(atHome, lim) };
   // À côté de l'une des fenêtres ouvertes, la plus récente d'abord, sans en recouvrir aucune (après une fermeture, la dernière
   // ouverte n'est plus forcément la plus à gauche).
-  for (const anchor of [...placed].reverse()) {
+  for (const anchor of [...obstacles, ...placed].reverse()) {
     const p = placeBeside([anchor], size, home, lim.area);
     if (p !== null && free({ ...p, ...size })) return { fresh: fitWindow({ ...p, ...size }, lim) };
   }
@@ -114,7 +116,7 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
   // rétrécissement ni de la neuve ni de la précédente ; faute de place, la cascade.
   if (opts.rigid === true) {
     const fits = (r: WindowRect): boolean => r.x >= 0 && r.y >= 0 && (unmeasured(lim) || (r.x + r.w <= lim.area.w && r.y + r.h <= lim.area.h)) && free(r);
-    for (const a of [...placed].reverse()) {
+    for (const a of [...obstacles, ...placed].reverse()) {
       const spots = [
         { x: a.x - SIDE_GAP - size.w, y: a.y },
         { x: a.x + a.w + SIDE_GAP, y: a.y },
@@ -128,7 +130,7 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
-  const narrow = !unmeasured(lim) && lim.area.w < 2 * (size.w + EDGE) + SIDE_GAP && last.y + size.h <= lim.area.h;
+  const narrow = last !== undefined && !unmeasured(lim) && lim.area.w < 2 * (size.w + EDGE) + SIDE_GAP && last.y + size.h <= lim.area.h;
   if (narrow) {
     // À droite de la précédente, rétrécie à la place qui reste (la première fermée laisse sa place à droite).
     const rx = last.x + last.w + SIDE_GAP;
@@ -138,7 +140,7 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
     const cw = Math.floor((last.x + last.w - EDGE - SIDE_GAP) / 2);
     const fresh = { x: EDGE, y: last.y, w: cw, h: size.h };
     const others = placed.slice(0, -1);
-    if (cw >= lim.min.w && others.every((p) => !crosses(p, fresh))) return { fresh, prev: { ...last, x: last.x + last.w - cw, w: cw } };
+    if (cw >= lim.min.w && others.every((p) => !crosses(p, fresh)) && obstacles.every((p) => !crosses(p, fresh))) return { fresh, prev: { ...last, x: last.x + last.w - cw, w: cw } };
   }
   // Toutes les places à côté ont été essayées : la cascade seule.
   return { fresh: fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area) }, lim) };

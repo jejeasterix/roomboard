@@ -984,7 +984,7 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-calculator button { border: none; border-radius: var(--rf-radius-lg); background: transparent; color: var(--rf-navy-500); }
 .rb-calculator-head { display: flex; gap: 4px; }
 .rb-calculator-grip { flex: 1; min-block-size: var(--rb-btn-m); touch-action: none; cursor: grab; text-align: start; padding: 0 var(--rb-pad); }
-.rb-calculator .rb-calculator-grip { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); font-size: 16px; font-weight: 600; }  /* OJ7-R2 : même titre que les fenêtres du temps */
+.rb-calculator .rb-calculator-grip { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); font: inherit; font-size: 16px; font-weight: 600; }  /* OJ7-R2 : même titre que les fenêtres du temps */
 .rb-calculator-close { min-inline-size: var(--rb-btn-m); min-block-size: var(--rb-btn-m); }
 .rb-calculator-display { min-block-size: var(--rb-btn-m); padding: var(--rb-gap); text-align: end; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rb-calculator-display [data-calc-result] { font-size: 24px; }

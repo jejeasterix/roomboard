@@ -773,6 +773,7 @@ async function r1() {
   await btn.focus();
   await page.keyboard.press("Space");
   await untilAr(page, 3, "R1 : Espace sur le bouton : un troisième lien");
+  check(await page.evaluate(() => window.__ar.length) === 3, "R1 : exactement trois liens après Espace (pas de double activation)");
   const all = await page.evaluate(() => window.__ar);
   check(all.every((a) => a.rel === "ar" && a.download === "solide.usdz" && a.href.startsWith("blob:")), "R1 : les trois liens sont des rel=ar vers un blob solide.usdz");
   await btn.scrollIntoViewIfNeeded();

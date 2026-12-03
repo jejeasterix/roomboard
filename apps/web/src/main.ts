@@ -504,6 +504,8 @@ async function start(): Promise<void> {
   // comme un bouton natif. Puis les raccourcis de fichier de l'onglet actif (hors composition IME).
   const spacePress = createSpacePress();
   window.addEventListener("pointerdown", () => spacePress.pointer(), true);
+  // Un glisser commencé avant l'appui d'Espace (bouton du pointeur déjà enfoncé) compte aussi : pas d'activation au relâchement.
+  window.addEventListener("pointermove", (e) => { if (e.buttons !== 0) spacePress.pointer(); }, true);
   const sidebar: { toggle?: (tab: "pages" | "calques") => void } = {};
   window.addEventListener("keydown", (e) => {
     let taken = workspace.active().board.engine.key(keyOf(e));

@@ -308,6 +308,24 @@ try {
       if (short) await shotView(page, `hasard-${short}`);
       await noOverlap(page, `S7 Dés, Tirage au sort, Dés, ${where}`, 3, ["Dés 1", "Tirage au sort", "Dés 2"]);
     }, { size });
+    // OJ7-R2 (relecture) : une fenêtre du temps ouverte après une calculatrice l'évite aussi.
+    await scenario(`S8 ${where}`, async ({ page }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await tap(page, item("class-tools"));
+      await page.waitForSelector("[data-class-tools]");
+      await tap(page, '[data-class-tab="classe"]');
+      await tap(page, '[data-class-tool="timer"]');
+      await page.waitForSelector("[data-time-window]");
+      await frames(page);
+      const rs = await page.$$eval("[data-calculator], [data-time-window]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const vw = await page.evaluate(() => window.innerWidth);
+      const vh = await page.evaluate(() => window.innerHeight);
+      lire(`S8 calculatrice puis minuteur, ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+      check(rs.length === 2, `S8 ${where} : une calculatrice et une fenêtre du temps (lu : ${rs.length})`);
+      check(rs.length === 2 && !overlap(rs[0], rs[1]), `S8 ${where} : la fenêtre du temps ne recouvre pas la calculatrice`);
+      check(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= vw + 0.5 && r.y + r.h <= vh + 0.5), `S8 ${where} : toutes tiennent entières dans la vue`);
+    }, { size });
   }
 } catch (e) {
   failed = true;

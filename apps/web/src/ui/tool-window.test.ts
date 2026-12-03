@@ -226,6 +226,28 @@ describe("OJ7-R2 : fenêtres à taille fixe (calculatrice, dés, tirage)", () =>
     expect(inside(third, area) && inside(second, area)).toBe(true);
     expect(third).toMatchObject({ w: 284, h: 596 });
   });
+  it("obstacles : une fenêtre du temps évite une calculatrice au coin, sans la déplacer ni la rétrécir", () => {
+    const area = { w: 1280, h: 800 };
+    const lim: WindowLimits = { min: { w: 384, h: 520 }, area };
+    const size = { w: 416, h: 560 };
+    const home = { x: 848, y: 88 };
+    const obstacle = { x: 980, y: 88, ...calc };
+    const { fresh, prev } = placeNext([], size, home, lim, { obstacles: [obstacle] });
+    expect(prev).toBeUndefined();
+    expect(fresh).toMatchObject({ w: 416, h: 560 });
+    expect(apart(fresh, obstacle) && inside(fresh, area)).toBe(true);
+  });
+  it("obstacles : sur une case étroite, jamais de rétrécissement contre l'obstacle", () => {
+    const area = { w: 820, h: 1180 };
+    const lim: WindowLimits = { min: { w: 384, h: 520 }, area };
+    const size = { w: 416, h: 560 };
+    const home = { x: 388, y: 88 };
+    const obstacle = { x: 520, y: 88, ...calc };
+    const { fresh, prev } = placeNext([], size, home, lim, { obstacles: [obstacle] });
+    expect(prev).toBeUndefined();
+    expect(fresh).toMatchObject({ w: 416, h: 560 });
+    expect(apart(fresh, obstacle) && inside(fresh, area)).toBe(true);
+  });
   it("tient compte de toutes les fenêtres posées (Dés, Tirage, Dés sur 820)", () => {
     const area = { w: 820, h: 1100 };
     const dice = { w: 322, h: 365 };
