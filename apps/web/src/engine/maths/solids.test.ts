@@ -131,8 +131,13 @@ describe("OH49 — module pur des solides", () => {
       expect(Array.from(solidSilhouette({ ...s, explode: 0 }, cam)), kind).toEqual(Array.from(base));
       for (const spread of [{ ...s, explode: 0.5 }, { ...s, explode: 0, pieces: [{ i: 0, move: [0.1, 0, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number] }] }]) {
         const n = solidSilhouette(spread, cam).length / 6;
-        expect(n, kind).toBeGreaterThan(0);
+        // Cylindre et cône : leurs deux génératrices, ni plus ni moins ; sphère : le bord de chaque demi-sphère, borné.
+        if (kind === "sphere") expect(n, kind).toBeGreaterThan(0);
+        else expect(n, kind).toBe(2);
         expect(n, kind).toBeLessThanOrEqual(2 * 64);
+        // Même vue, même contour (arêtes gardées d'un appel à l'autre, OJ7-R) ; autre vue, contour recalculé.
+        expect(Array.from(solidSilhouette(spread, cam)), kind).toEqual(Array.from(solidSilhouette(spread, cam)));
+        if (kind !== "sphere") expect(solidSilhouette(spread, { yaw: 2.2, pitch: 0.1 }).length / 6, kind).toBe(2);
       }
     }
     expect(solidSilhouette({ ...defaultSolid("cube"), explode: 0.5 }, cam).length).toBe(0);
