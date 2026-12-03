@@ -38,7 +38,8 @@ import { createFakeAnnotationWindows } from "../platform/annotation-fake";
 import { INK_LOST_MESSAGE, type AnnotationControl, type CapturedImage } from "../platform/annotation-port";
 import { BUILTIN_PROFILES } from "../toolbar-profiles";
 import { realCore } from "../test-support/real-core";
-import { createPageCodec, type FormatsBinding } from "../platform/container";
+import { realFormats } from "../test-support/real-formats";
+import { createPageCodec } from "../platform/container";
 import { isShipped, type FaceKey } from "../core/fonts";
 import type { FontLoader } from "../platform/font-loader";
 import { clearToast, currentToast } from "../ui/toast";
@@ -2791,25 +2792,12 @@ describe("C11a : onglet d'annotation (P3, P4, P13, P17, P25)", () => {
 });
 
 // Vrai cœur Wasm : vrai module chargé par `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier.
-// Vrai module des formats : chargé ici en Node, seulement s'il est présent (exigé sous ROOMBOARD_WASM_REQUIRED=1).
-interface NodeFs { existsSync(p: string): boolean; readFileSync(p: string): Uint8Array }
+// Vrai module des formats : chargé par `test-support/real-formats.ts` ; un `.wasm` absent fait échouer le fichier.
+interface NodeFs { readFileSync(p: string): Uint8Array }
 const nodeFs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const nodeProc = (globalThis as { process?: { env: Record<string, string | undefined>; cwd(): string } }).process;
-const wasmEnv = nodeProc?.env ?? {};
+const nodeProc = (globalThis as { process?: { cwd(): string } }).process;
 const webRoot = nodeProc?.cwd() ?? "."; // vitest tourne depuis `apps/web` ; `import.meta.url` et `new URL(…)` passent par le `URL` global de happy-dom, qui résout en `http://localhost:3000/…` et non en `file:`
-const formatsWasm = `${webRoot}/src/wasm-formats/roomboard_formats_wasm_bg.wasm`;
-const formatsPresent = nodeFs.existsSync(formatsWasm);
-interface RealCore { readonly codec: ContainerCodec }
-async function loadReal(): Promise<RealCore> {
-  const fmtMod = (await import(/* @vite-ignore */ `file://${webRoot}/src/wasm-formats/roomboard_formats_wasm.js`)) as FormatsBinding & { initSync(o: { module: Uint8Array }): unknown };
-  fmtMod.initSync({ module: nodeFs.readFileSync(formatsWasm) });
-  return { codec: createPageCodec(async () => fmtMod) };
-}
-const real: RealCore | null = formatsPresent ? await loadReal() : null;
-
-it("C11a : le vrai module des formats est présent quand il est exigé", () => {
-  if (wasmEnv["ROOMBOARD_WASM_REQUIRED"] === "1") expect(formatsPresent).toBe(true);
-});
+const real = { codec: createPageCodec(async () => realFormats) };
 
 describe("C11a — aller-retour bout à bout (S4)", () => {
   /** Ce que `annotate` trace : un trait sur la première page du document reçu. */
@@ -2827,7 +2815,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     const ws = await setupWorkspace({
       annotation: () => ctl,
       ...(o.quit ? { quit: o.quit } : {}),
-      ...(o.real === true && real ? { codec: real.codec } : {}),
+      ...(o.real === true ? { codec: real.codec } : {}),
       ...(o.relinkMedia ? { kind: "tauri" as const, relinkMedia: o.relinkMedia } : {}),
     });
     const windows = createFakeAnnotationWindows({ ...(o.unchanged ? {} : { draw }), ...(o.mute ? { mute: true } : {}) });
@@ -2849,7 +2837,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     return { ws, ctl: c, windows, annTab };
   }
 
-  it.skipIf(real === null)("S4 aller-retour : le trait est là après réouverture", async () => {
+  it("S4 aller-retour : le trait est là après réouverture", async () => {
     const { ws, ctl, annTab } = await wire({ real: true });
     const origin = ws.active();
     await ctl.enter();
@@ -2871,7 +2859,7 @@ describe("C11a — aller-retour bout à bout (S4)", () => {
     expect(await ws.openDocument({ name: "x.roomboard", bytes: saved.at(-1)!, target: null })).toBe(true);
     expect(strokes(ws.tabs.list().at(-1)!.session)).toBe(1);
   });
-  it.skipIf(real === null)("un .roomboard d'avant C11a (vrai cœur) s'ouvre toujours (GC6)", async () => {
+  it("un .roomboard d'avant C11a (vrai cœur) s'ouvre toujours (GC6)", async () => {
     const { ws } = await wire({ real: true });
     const old = realCore.blank().save("2026-11-20T00:00:00Z", "0.1.0");
     expect(await ws.openDocument({ name: "ancien.roomboard", bytes: old, target: null })).toBe(true);
@@ -3165,8 +3153,8 @@ describe("C11b : envoi au tableau et fond figé (P3, P6 à P14, P17, P31)", () =
     expect(origin.board.doc.page(sent)!.backdrop).toBeNull();
     expect(origin.board.doc.elementIds(sent)).toHaveLength(1);
   });
-  it.skipIf(real === null)("C11b vrai cœur : enregistrer puis rouvrir rend la page envoyée, fond et trait (S1, P31)", async () => {
-    const { ws, origin, originId } = await twoPagesAndInk({ core: realCore, codec: real!.codec, realHash: true });
+  it("C11b vrai cœur : enregistrer puis rouvrir rend la page envoyée, fond et trait (S1, P31)", async () => {
+    const { ws, origin, originId } = await twoPagesAndInk({ core: realCore, codec: real.codec, realHash: true });
     expect(await ws.sendCapture({ to: "origin", origin: originId, image: IMG, view: null })).toEqual({ to: "origin", page: 2 });
     origin.board.doc.undo();
     expect(pages(origin)).toHaveLength(2); // une étape (vrai cœur)
@@ -3180,8 +3168,8 @@ describe("C11b : envoi au tableau et fond figé (P3, P6 à P14, P17, P31)", () =
     expect(back.board.doc.elementIds(p[1]!)).toHaveLength(1);
     expect(missingOf(back.board.doc, back.assets)).toEqual([]);
   });
-  it.skipIf(real === null)("C11b compatibilité : socle-v1.roomboard s'ouvre ; un document C11a sans fond rend une entrée vivante (P31)", async () => {
-    const ws = await setupWorkspace({ core: realCore, codec: real!.codec, realHash: true });
+  it("C11b compatibilité : socle-v1.roomboard s'ouvre ; un document C11a sans fond rend une entrée vivante (P31)", async () => {
+    const ws = await setupWorkspace({ core: realCore, codec: real.codec, realHash: true });
     const socle = nodeFs.readFileSync(`${webRoot}/../../crates/roomboard-core/tests/fixtures/socle-v1.roomboard`);
     expect(await ws.openDocument({ name: "socle-v1.roomboard", bytes: new Uint8Array(socle), target: null })).toBe(true);
     const c11a = realCore.blank();

@@ -2,32 +2,19 @@
 // `makeFlipchart` → `readBamboo` (Worker ZIP) → `flipchartSources` → `FlipchartReader`. Les images restent des `Blob`
 // côté page (DA4) : le Rust n'en reçoit que les noms, jamais les octets ; il rend le `href` (résolu dans `media`) et
 // avertit une TIFF sur l'extension du nom de la table des ressources (la `.tif` n'est jamais décompressée).
-// Sous `verifier.sh` (ROOMBOARD_WASM_REQUIRED=1), un `.wasm` absent fait échouer au lieu de sauter.
+// Un `.wasm` absent fait échouer au lieu de sauter (OI81-R4).
 import { zlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { makeFlipchart } from "../../../../scripts/essais/fabriques/flipchart.mjs";
 import { flipchartSources } from "../app/board-files";
 import { decodeBoardList } from "./board-list";
+import { realFormats } from "../test-support/real-formats";
 import { bambooEntries } from "./zip-worker";
 
-interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
-const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../wasm-formats/roomboard_formats_wasm_bg.wasm", import.meta.url);
-const present = fs.existsSync(wasmFile);
-
 interface Reader { ops(): Float32Array; texts(): string[]; warnings(): string[] }
-interface FlipchartJs {
-  initSync(o: { module: Uint8Array }): unknown;
-  FlipchartReader: { open(names: string[], data: Uint8Array, ends: Uint32Array): Reader };
-}
-async function load(): Promise<FlipchartJs> {
-  const href = new URL("../wasm-formats/roomboard_formats_wasm.js", import.meta.url).href;
-  const mod = (await import(/* @vite-ignore */ href)) as FlipchartJs;
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return mod;
-}
-const formats: FlipchartJs | null = present ? await load() : null;
+interface FlipchartJs { FlipchartReader: { open(names: string[], data: Uint8Array, ends: Uint32Array): Reader } }
+// Vrai module formats : `test-support/real-formats.ts` ; un `.wasm` absent fait échouer le fichier.
+const formats: FlipchartJs = realFormats;
 
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4);
 const TIFF = Uint8Array.of(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 5, 6);
@@ -74,9 +61,8 @@ describe("flipchartSources (T23, DA4)", () => {
   });
 });
 
-describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("chaîne .flipchart à images (T23, S4, N14)", () => {
+describe("chaîne .flipchart à images (T23, S4, N14)", () => {
   it("PNG lue avec son href résolu dans media, TIFF avertie « image TIFF non lue », aucun objet illisible", async () => {
-    if (formats === null) throw new Error("module formats absent");
     const split = flipchartSources(entriesOfS4());
     const r = await open(formats, split.structure);
     expect(r.warnings()).toEqual(["page 1 : 1 image TIFF non lue"]);
@@ -89,9 +75,8 @@ describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("cha
   });
 });
 
-describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("chaîne .flipchart à grille (OG70, G11)", () => {
+describe("chaîne .flipchart à grille (OG70, G11)", () => {
   it("grille gardée : carreaux et points mis à 1 920 de large, aimant, au-dessus ; oblique avertie", async () => {
-    if (formats === null) throw new Error("module formats absent");
     const data = makeFlipchart(
       [
         {
@@ -127,9 +112,8 @@ describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("cha
   });
 });
 
-describe.skipIf(formats === null && env["ROOMBOARD_WASM_REQUIRED"] !== "1")("chaîne .flipchart à rideau (OH13, S5)", () => {
+describe("chaîne .flipchart à rideau (OH13, S5)", () => {
   it("OH13 page 1 (27 = 1, 13 = 300) : rideau au bord du haut ; page 2 (27 = 0) : rien ; aucun avis", async () => {
-    if (formats === null) throw new Error("module formats absent");
     const data = makeFlipchart([{ presentation: { tools: 1, curtain: 300 } }, { presentation: { tools: 0 } }], zlibSync) as Uint8Array;
     const entries = bambooEntries(data).map((e) => ({ path: e.path, blob: new Blob([new Uint8Array(e.bytes)]) }));
     const r = await open(formats, flipchartSources(entries).structure);
