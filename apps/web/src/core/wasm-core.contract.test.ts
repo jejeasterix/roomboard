@@ -11,7 +11,6 @@ import { BAD_COVER_MESSAGE, IMPORT_LOOK_FLAGS as F } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
 import { Canvas2DRenderer } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
-import { fakeCore } from "./fake-core";
 import { applyMatrix, linePath, normalizeShape } from "./shapes";
 import { arrangeUnknown, type ArrangeHow } from "./arrange";
 import type { Bounds } from "./api";
@@ -49,7 +48,7 @@ const messageOf = (f: () => unknown): string => {
   }
   return "aucune erreur";
 };
-// Aucune étape, aucun changement de version ni de pages (D38) ; partagé par les deux blocs `describe.each`.
+// Aucune étape, aucun changement de version ni de pages (D38) ; partagé par les blocs du contrat.
 const unchanged = (d: CoreDocument, run: () => unknown): void => {
   const v = d.version();
   const pages = d.pageIds();
@@ -181,17 +180,11 @@ describe("contrôle de forme des valeurs venues de Wasm", () => {
   });
 });
 
-// Contrat commun (D36) : la fausse liaison, sur laquelle le lot 3 code, et le vrai module jouent les mêmes scénarios
-// et cas limites. Deux exceptions : la gomme partielle (la fausse liaison ne coupe pas) et la zone fermée du pot (C8,
-// Q17 : la fausse liaison traite `Fill { kind: "zone" }` comme le fond) ; leurs scénarios restent dans les blocs du
-// vrai module (écarts documentés dans `fake-core.ts`).
-const factories: { name: string; f: CoreFactory }[] = [
-  { name: "fausse liaison", f: fakeCore },
-  { name: "vrai module wasm", f: realCore },
-];
+// Contrat du cœur, joué par le vrai module seul (étude OI81) : le cœur seul juge les refus.
 const now = "2026-11-16T14:00:00Z";
 
-describe.each(factories)("contrat commun : $name", ({ f }) => {
+describe("contrat commun : vrai module wasm", () => {
+  const f = realCore;
   it("blank : une page, rien à annuler", () => {
     const d = f.blank();
     expect(d.pageIds()).toHaveLength(1);
@@ -336,9 +329,9 @@ describe.each(factories)("contrat commun : $name", ({ f }) => {
   });
 });
 
-// Lot 4 (T54) : les trois commandes jouées par les deux fabriques (CL4-6, CL4-7, CL4-8). Sous `verifier.sh`, le vrai
-// module est exigé : ce bloc ne se réduit jamais à la fausse liaison seule.
-describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
+// Lot 4 (T54) : les trois commandes jouées par le vrai module (CL4-6, CL4-7, CL4-8).
+describe("contrat lot 4 : vrai module wasm", () => {
+  const f = realCore;
   const pen = { color: "#1e40af", width: 4 };
   type Corners = [number, number, number, number];
   const shape = (d: CoreDocument, p: string, kind: ShapeKind, c: Corners, fill: string | null = null): string =>
@@ -441,7 +434,7 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
     d.free();
   });
 
-  // Constat 1 de T60 : la tolérance de hitTest est en unités monde des deux côtés. Discrimine le patron écarté (point
+  // Constat 1 de T60 : la tolérance de hitTest est en unités monde. Discrimine le patron écarté (point
   // ramené en local puis `tol` appliquée en local) : à ×4 il prendrait le clic à 20 du bord (5 en local), à ×0,05 il
   // raterait la ligne à 2,9 (58 en local). Le cas anisotrope sépare la distance mesurée en monde de toute tolérance
   // divisée par un seul facteur d'échelle (plus grande ou plus petite valeur singulière, racine du déterminant).
@@ -469,11 +462,11 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
   });
 
   // T63 : le rayon de la gomme (`hitTestPath`, `Erase` d'objet et partielle) est en unités monde, et l'épaisseur d'un
-  // trait transformé suit sa matrice (la fausse liaison suit le contour transformé du cœur). Trait `hline(0)` : centre
+  // trait transformé suit sa matrice (le cœur borne le contour transformé). Trait `hline(0)` : centre
   // (100..500, 0), un point tous les 10, épaisseur 4. Discrimine le patron écarté (chemin ramené en local, rayon
   // appliqué en local) : à ×4 il mordrait à 20 du trait (5 en local), à ×0,05 il raterait le trait à 4 (80 en local) ;
-  // et l'ancienne fausse liaison (`radius + width / 2`, épaisseur non mise à l'échelle) raterait le trait à 9 à ×4 et
-  // le prendrait à 6 à ×0,05.
+  // et un patron `radius + width / 2` (épaisseur non mise à l'échelle) raterait le trait à 9 à ×4 et le prendrait à 6
+  // à ×0,05.
   it("gomme et hitTestPath : rayon en unités monde, épaisseur mise à l'échelle sur un trait transformé (×4, ×0,05)", () => {
     // [matrice, x monde au-dessus d'un point du trait, distance touchée, distance non touchée], rayon 5.
     const cases: [Matrix, number, number, number][] = [
@@ -507,7 +500,7 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
   });
 
   // T63 : les bornes d'un trait transformé suivent aussi l'épaisseur mise à l'échelle (le cœur borne le contour porté
-  // par la matrice). L'ancienne fausse liaison gardait ±2 (épaisseur 4) à toute échelle.
+  // par la matrice) ; l'épaisseur non mise à l'échelle garderait ±2 (épaisseur 4) à toute échelle.
   it("bounds : épaisseur d'un trait transformé mise à l'échelle (×4, ×0,05)", () => {
     for (const [m, lo, hi] of [
       [[4, 0, 0, 4, 0, 0], 6, 10],
@@ -525,7 +518,7 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
     }
   });
 
-  // T65 : rang 1 à 1e200 partout, déterminant NaN (inf - inf) : refusé par les deux fabriques, avec la même erreur.
+  // T65 : rang 1 à 1e200 partout, déterminant NaN (inf - inf) : refusé.
   it("Transform : matrice de rang 1 à 1e200 (déterminant NaN) refusée", () => {
     const d = f.blank();
     const p = first(d);
@@ -656,7 +649,7 @@ describe.each(factories)("contrat lot 4 : $name", ({ f }) => {
   });
 });
 
-// C2 (cœur) : image, fond, métadonnées. T8 remplace `c2Factories` par `factories` (vrai module compris).
+// C2 (cœur) : image, fond, métadonnées.
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 const EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 const BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
@@ -664,9 +657,9 @@ const BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajus
 const png = { id: ABC, name: "photo.png", mime: "image/png", size: 3 } as const;
 const jpg = { id: EMPTY_HASH, name: "fond.jpg", mime: "image/jpeg", size: 0 } as const;
 const I: Matrix = [1, 0, 0, 1, 0, 0];
-const c2Factories = factories;
 
-describe.each(c2Factories)("contrat C2 : $name", ({ f }) => {
+describe("contrat C2 : vrai module wasm", () => {
+  const f = realCore;
   const image = (d: CoreDocument, p: string, asset: AssetRef = png, matrix: Matrix = I): string =>
     d.apply({ type: "AddImage", page: p, asset, w: 640, h: 480, matrix }).ids[0] ?? "";
 
@@ -801,14 +794,16 @@ describe("contrat du vrai module wasm", () => {
 
   const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
-  it("élément de type inconnu : gardé, sans erreur (fixture binaire du cœur et fixture de la fausse liaison)", () => {
+  it("élément de type inconnu : gardé, sans erreur (fixture binaire du cœur)", () => {
     const real = core.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
-    const fake = fakeCore.load(fixtureOf("./fixtures/element-inconnu.fake.json"));
     expect(real.element("h1")).toEqual({
       id: "h1", kind: "unknown", transform: [1, 0, 0, 1, 100, 50], unknown: { sourceKind: "hologram", w: 300, h: 200 },
     });
-    for (const id of ["h1", "h2"]) expect(real.element(id)).toEqual(fake.element(id));
-    expect(real.citedAssets()).toEqual(fake.citedAssets());
+    expect(real.element("h2")).toEqual({
+      id: "h2", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: { sourceKind: "hologram", w: 100, h: 100 },
+    });
+    const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    expect(real.citedAssets()).toEqual([{ id: hash, name: hash, mime: "application/octet-stream", size: 0 }]);
     expect(real.hitTest("p1", 50, 50, 0)).toBe("h2");
     expect(real.canUndo()).toBe(false);
     real.free();
@@ -857,7 +852,6 @@ describe("contrat du vrai module wasm", () => {
     d.free();
   });
 
-  // Gomme partielle : hors du contrat commun, la fausse liaison ne coupe pas (écart documenté dans `fake-core.ts`).
   it("S2 au niveau du cœur par la liaison", () => {
     const d = core.blank();
     const p = first(d);
@@ -939,27 +933,17 @@ describe("contrat du vrai module wasm", () => {
     expect(() => core.load(new Uint8Array([1, 2, 3]))).toThrow(/n'est pas un document RoomBoard/);
   });
 
-  // Le lot 3 code contre la fausse liaison (D36) : un message qui diffère changerait ce que l'utilisateur lit.
-  it("les messages d'erreur sont ceux de la fausse liaison", () => {
-    const messages = (f: CoreFactory): string[] => {
-      const d = f.blank();
-      const p = first(d);
-      const out = [
-        messageOf(() => f.load(new Uint8Array([1, 2, 3]))),
-        messageOf(() => d.apply({ type: "RemovePage", page: p })),
-        messageOf(() => d.apply({ type: "CommitStroke", page: "p9", points: hline(100), style })),
-        messageOf(() => d.apply({ type: "CommitStroke", page: p, points: new Float32Array([1, 2]), style })),
-      ];
-      d.free();
-      return out;
-    };
-    const [loadW, lastW, unknownW, pointsW] = messages(realCore);
-    const [loadF, lastF, unknownF, pointsF] = messages(fakeCore);
-    expect(loadF).toBe(loadW);
-    expect(lastF).toBe(lastW);
-    expect(unknownF).toBe(unknownW);
-    expect(pointsW).toMatch(/^points invalides/);
-    expect(pointsF).toMatch(/^points invalides/);
+  // Le cœur Rust fixe le texte que l'utilisateur lit : un message qui change change ce qui s'affiche.
+  it("les messages d'erreur sont ceux du cœur", () => {
+    const d = core.blank();
+    const p = first(d);
+    expect(messageOf(() => core.load(new Uint8Array([1, 2, 3])))).toBe("ce fichier n'est pas un document RoomBoard");
+    expect(messageOf(() => d.apply({ type: "RemovePage", page: p }))).toBe("la dernière page ne se supprime pas");
+    expect(messageOf(() => d.apply({ type: "CommitStroke", page: "p9", points: hline(100), style }))).toBe("page inconnue : p9");
+    expect(messageOf(() => d.apply({ type: "CommitStroke", page: p, points: new Float32Array([1, 2]), style }))).toBe(
+      "points invalides (triplets x, y, pression ou paires x, y finis attendus)",
+    );
+    d.free();
   });
 
   it("capabilities expose la table du cœur", () => {
@@ -1003,11 +987,10 @@ describe("contrat du vrai module wasm", () => {
     expect(() => realCore.manifestKind(packManifest)).toThrow(PACK_MESSAGE);
   });
 
-  it("C4 : faux cœur et vrai module disent la même chose pour « pack » et un type inconnu", () => {
-    expect(() => fakeCore.manifestKind(packManifest)).toThrow(PACK_MESSAGE);
+  it("C4 : le vrai module refuse « pack » et un type inconnu avec leur message", () => {
+    expect(() => realCore.manifestKind(packManifest)).toThrow(PACK_MESSAGE);
     const autre = new TextEncoder().encode('{"format":"roomboard","formatVersion":1,"schema":1,"appVersion":"x","created":"c","modified":"m","kind":"autre"}');
     expect(() => realCore.manifestKind(autre)).toThrow(unknownKindMessage("autre"));
-    expect(() => fakeCore.manifestKind(autre)).toThrow(unknownKindMessage("autre"));
   });
 });
 
@@ -1056,7 +1039,8 @@ describe("contrat C7 : contrôle de forme des valeurs venues de Wasm", () => {
   });
 });
 
-describe.each(factories)("contrat C7 : $name", ({ f }) => {
+describe("contrat C7 : vrai module wasm", () => {
+  const f = realCore;
   const text = (d: CoreDocument, p: string, content: string, id: string | null = null) =>
     d.apply({ type: "SetText", page: p, id, x: 100, y: 200, content, color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
   const fmt = (d: CoreDocument, id: string, start: number, len: number, attrs: TextAttrsPatch, boxHeight?: number) =>
@@ -1192,7 +1176,7 @@ describe.each(factories)("contrat C7 : $name", ({ f }) => {
   });
 });
 
-// C9 (grille, U31) : bloc joué sur la fausse liaison (T2), puis sur les deux fabriques quand le module est branché (T6).
+// C9 (grille, U31).
 const BAD_GRID = "grille invalide (pas finis > 0, origine finie, type, couleur et trait non vides, au plus 16 niveaux)";
 const gridLevel = (kind: string, s: number, color = "#000000"): GridLevel => ({
   kind,
@@ -1208,7 +1192,6 @@ const gridLevel = (kind: string, s: number, color = "#000000"): GridLevel => ({
 });
 const gridOf = (levels: readonly GridLevel[], snap = true, above = false): GridInput => ({ visible: true, snap, above, levels });
 const setGrid = (d: CoreDocument, page: string, grid: GridInput | null) => d.apply({ type: "SetGrid", page, grid });
-const c9Factories = factories; // T6 : vrai module branché, contrat C9 commun aux deux fabriques
 
 describe("contrôle de forme C9 (grille)", () => {
   it("toPageView : grille contrôlée, undefined → null, forme fausse → erreur", () => {
@@ -1231,7 +1214,8 @@ describe("contrôle de forme C9 (grille)", () => {
   });
 });
 
-describe.each(c9Factories)("contrat C9 : $name", ({ f }) => {
+describe("contrat C9 : vrai module wasm", () => {
+  const f = realCore;
   it("SetGrid (S1) : une étape, page(p).grid égale à la demande ; annuler la retire, rétablir la remet", () => {
     const d = f.blank();
     const p = first(d);
@@ -1615,8 +1599,7 @@ describe("contrat C9 : vrai module seulement", () => {
   });
 });
 
-// C10a (tableau) : contrat commun ; T6 : vrai module branché, contrat commun aux deux fabriques.
-const c10aFactories = factories;
+// C10a (tableau).
 const TABLE_MESSAGE =
   "tableau invalide (1 à 64 lignes et colonnes, tailles finies > 0, couleur valide, ligne ou colonne existante, au moins une ligne et une colonne attendues)";
 type AddTableCmd = Extract<Command, { type: "AddTable" }>;
@@ -1637,7 +1620,8 @@ const ids2 = (t: TableData): [string, string, string, string] => {
   return [r0.id, r1.id, c0.id, c1.id];
 };
 
-describe.each(c10aFactories)("contrat C10a : $name", ({ f }) => {
+describe("contrat C10a : vrai module wasm", () => {
+  const f = realCore;
   it("AddTable (S1) : 4 × 3, une étape, vue exacte, boîte et collision ; annuler le retire", () => {
     const d = f.blank();
     const p = first(d);
@@ -1879,14 +1863,14 @@ describe("contrat C10a : vrai module seulement", () => {
   });
 });
 
-// C10b (fusion, ombrage, import) : contrat commun ; T7 branche le vrai module (c10bFactories = factories).
-const c10bFactories = factories;
+// C10b (fusion, ombrage, import).
 const SHADE = "#94a3b8";
 const c10bIds = (t: TableData): { readonly r: string[]; readonly c: string[] } => ({ r: t.rows.map((x) => x.id), c: t.cols.map((x) => x.id) });
 const c10bAt = (g: { readonly r: string[]; readonly c: string[] }, i: number, j: number): CellIds => ({ row: g.r[i] ?? "", col: g.c[j] ?? "" });
 const shadedOf = (t: TableData): string[] => t.cells.filter((x) => x.shade !== null).map((x) => `${x.row}:${x.col}`);
 
-describe.each(c10bFactories)("contrat C10b : $name", ({ f }) => {
+describe("contrat C10b : vrai module wasm", () => {
+  const f = realCore;
   // Garde du patron écarté (GC10) : une écriture en bloc de la cellule (`{ text, fill }`) perdrait la zone et l'ombrage.
   it("une commande ne change que ses clés (GC10) : texte, remplissage, ombrage et zone d'une ancre gardés l'un par l'autre", () => {
     const d = f.blank();
@@ -2111,10 +2095,10 @@ describe("contrat C10b : vrai module seulement", () => {
   });
 });
 
-// personnalisation-3 (lot A) : lien de case, PlaceInCell, SetTableLineSizes, suivi (D5), emport (D6), refus (D35, D36).
+// personnalisation-3 (lot A) : lien de case, PlaceInCell, SetTableLineSizes, suivi (D5), emport (D6), refus (D35).
 // Le suivi est joué sur chaque commande de tableau qui change une taille (InsertTableLine, RemoveTableLine,
-// SetTableSizes, SetTableCell qui grandit, SetTableLineSizes) : une fausse liaison qui le coderait commande par commande
-// et en oublierait une diverge du cœur ; la copie libre garde l'invariant « `cell` retiré à la copie ».
+// SetTableSizes, SetTableCell qui grandit, SetTableLineSizes) : un suivi codé commande par commande qui en oublierait
+// une divergerait du cœur ; la copie libre garde l'invariant « `cell` retiré à la copie ».
 type P3Cells = { readonly t: string; readonly o: string; readonly link: (r: number, c: number) => CellLink };
 const p3Placed = (d: CoreDocument): P3Cells => {
   const p = first(d);
@@ -2144,7 +2128,8 @@ const p3Look = (d: CoreDocument, s: P3Cells, a: readonly [number, number], b: re
   return d.apply({ type: "SetTableLook", id: s.t, from: at(a), to: at(b), look });
 };
 
-describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
+describe("contrat personnalisation-3 : vrai module wasm", () => {
+  const f = realCore;
   it("PlaceInCell (S1) : colonne 416, ligne 316, lien posé, une étape ; annuler ramène tout", () => {
     const d = f.blank();
     const s = p3Placed(d);
@@ -2481,7 +2466,7 @@ describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
     d.free();
   });
 
-  // suite OG32 (T3) : le faux cœur suit `differs` et `check` du cœur (`table_look.rs`), pas `setOnTargets` : le défaut
+  // suite OG32 (T3) : le cœur suit `differs` et `check` (`table_look.rs`), pas `setOnTargets` : le défaut
   // s'écrit « absent », une bordure se compare par valeurs, `open` vise une case ombrée, `accept` les colonnes.
   it("SetTableLook ha, va (DS1, S8) : plage, une étape ; défaut retire ; inchangé : aucune étape ; annuler", () => {
     const d = f.blank();
@@ -2581,7 +2566,7 @@ describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
     d.free();
   });
 
-  // C1 (constat 1) : une valeur hors du type (absente, null, autre type) est refusée avant le cœur, par les deux fabriques :
+  // C1 (constat 1) : une valeur hors du type (absente, null, autre type) est refusée avant le cœur :
   // message tableau, aucune étape, rien d'écrit. Sans ce contrôle, le vrai module retirait `ha` ou la bordure, ouvrait la
   // case ombrée, ou levait une erreur Wasm (`memory access out of bounds`, `not iterable`, `wrong type`).
   it("SetTableLook refus de forme : valeur absente, null ou d'un autre type ; message tableau, rien d'écrit", () => {
@@ -2673,12 +2658,12 @@ describe.each(c10aFactories)("contrat personnalisation-3 : $name", ({ f }) => {
   });
 });
 
-// C7b (R7, R16) : `spans` facultatif de SetText et SetTableCell. T12 branche le vrai module (`c7bFactories = factories`).
-const c7bFactories = factories; // T12 : vrai module branché, contrat C7b commun aux deux fabriques
+// C7b (R7, R16) : `spans` facultatif de SetText et SetTableCell.
 const C7B_BOLD: TextAttrs = { bold: true };
 const C7B_ITALIC: TextAttrs = { italic: true };
 const C7B_RED_BOLD: TextAttrs = { bold: true, color: "#dc2626" };
-describe.each(c7bFactories)("contrat C7b : $name", ({ f }) => {
+describe("contrat C7b : vrai module wasm", () => {
+  const f = realCore;
   const setText = (d: CoreDocument, p: string, id: string | null, content: string, spans?: readonly TextSpan[]) =>
     d.apply({ type: "SetText", page: p, id, x: 100, y: 200, content, color: "#000000", size: 36, boxWidth: 600, boxHeight: 45, ...(spans === undefined ? {} : { spans }) });
   const spansOf = (d: CoreDocument, id: string): readonly TextSpan[] => {
@@ -2822,7 +2807,8 @@ describe.each(c7bFactories)("contrat C7b : $name", ({ f }) => {
   });
 
 // Croisement C7b × C10b : les commandes de tableau ne touchent pas aux segments d'une cellule riche.
-describe.each(c7bFactories)("contrat C7b × C10b : $name", ({ f }) => {
+describe("contrat C7b × C10b : vrai module wasm", () => {
+  const f = realCore;
   it("segments d'une cellule riche intacts après SetTableShade, SetTableFill (plage), MergeTableCells (ancre), SplitTableCell", () => {
     const d = f.blank();
     const id = addTable(d, first(d), { cols: 3, rows: 2 });
@@ -2884,8 +2870,7 @@ describe("contrôle de forme C7b (cellules, appels de la liaison)", () => {
   });
 });
 
-// C6a (pot de peinture) : Fill (contour, intérieur, fond de page) et edgeHit ; T5 joue ce bloc sur le vrai module.
-const c6aFactories = factories;
+// C6a (pot de peinture) : Fill (contour, intérieur, fond de page) et edgeHit.
 const BAD_FILL = "remplissage invalide (couleur valide, contour d'une forme ou d'un trait, intérieur d'un rectangle, d'un losange, d'une ellipse ou d'une ligne fermée attendus)";
 const shapeAt = (d: CoreDocument, page: string, shape: ShapeKind = "rect", c: readonly [number, number, number, number] = [100, 100, 300, 200]): string => {
   const id = d.apply({ type: "AddShape", page, shape, x0: c[0], y0: c[1], x1: c[2], y1: c[3], style: { color: "#000000", width: 4 }, fill: null }).ids[0];
@@ -2902,7 +2887,8 @@ const strokeColor = (d: CoreDocument, id: string): string => {
 };
 const bg = (d: CoreDocument, page: string): string => d.page(page)?.background ?? "";
 
-describe.each(c6aFactories)("contrat C6a : $name", ({ f }) => {
+describe("contrat C6a : vrai module wasm", () => {
+  const f = realCore;
   it("Fill intérieur : une étape, annulée puis rétablie (S1)", () => {
     const d = f.blank();
     const p = first(d);
@@ -3108,15 +3094,14 @@ describe("contrat C6a : vrai module seulement", () => {
   });
 });
 
-// C3 (Z1, Z5, Z6) : groupes, extraction, insertion, fragments. T11 branche le vrai module (`c3Factories = factories`).
-// Aucun écart de la fausse liaison n'est exclu de ce bloc : mêmes refus dans le même ordre, mêmes messages, mêmes Change.
-const c3Factories = factories; // T11 : vrai module branché, contrat C3 commun aux deux fabriques
+// C3 (Z1, Z5, Z6) : groupes, extraction, insertion, fragments.
 const C3_ASSET = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
 const C3_GRID: GridInput = {
   visible: true, snap: true, above: false,
   levels: [{ kind: "squares", spacingX: 40, spacingY: 40, originX: 0, originY: 0, color: "#cccccc", line: "solid", lineWidth: 1, snap: true, visible: true }],
 };
-describe.each(c3Factories)("contrat C3 : $name", ({ f }) => {
+describe("contrat C3 : vrai module wasm", () => {
+  const f = realCore;
   const rect = (d: CoreDocument, p: string, x: number): string => {
     const id = d.apply({ type: "AddShape", page: p, shape: "rect", x0: x, y0: 100, x1: x + 50, y1: 150, style, fill: null }).ids[0];
     if (id === undefined) throw new Error("aucun id");
@@ -3415,7 +3400,7 @@ describe("contrat C3 : vrai module seulement", () => {
   });
   it("source d'une autre liaison : erreur, rien d'écrit", () => {
     const d = realCore.blank();
-    const s = fakeCore.blank();
+    const s = {} as unknown as CoreDocument; // un document d'une autre liaison : pas un document du module Wasm
     unchanged(d, () => expect(messageOf(() => d.insertFragment(s, first(d), 0, 0))).toBe(MIXED_SOURCE_MESSAGE));
     unchanged(d, () => expect(messageOf(() => d.insertPages(s, first(d)))).toBe(MIXED_SOURCE_MESSAGE));
   });
@@ -3432,14 +3417,15 @@ describe("contrôle de forme C3", () => {
   });
 });
 
-// C12 (PF5, PF6, PF17, PF18) : document d'un PDF, contrat commun aux deux fabriques ; mêmes refus dans le même ordre.
-// Le premier cas garde D37 : le cœur construit le document hors historique (version 0, rien à annuler) ; une fausse
-// liaison calquée sur SetBackdrop (une étape par page, puis historique vidé) y échouerait sur la version et le genre.
+// C12 (PF5, PF6, PF17, PF18) : document d'un PDF, mêmes refus dans le même ordre.
+// Le premier cas garde D37 : le cœur construit le document hors historique (version 0, rien à annuler) ; un patron
+// calqué sur SetBackdrop (une étape par page, puis historique vidé) y échouerait sur la version et le genre.
 const C12_PDF = { id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 1234 };
 const C12_SIZES = [{ w: 612, h: 792 }, { w: 792, h: 612 }, { w: 595, h: 842 }];
 const C12_BAD_ASSET = "fichier invalide (empreinte SHA-256 en hexadécimal minuscule, type MIME non vide, taille entière ≥ 0 attendus)";
 const C12_BAD_IMAGE = "image invalide (largeur et hauteur finies > 0 attendues, ajustement « width » seul accepté)";
-describe.each(factories)("contrat C12 : $name", ({ f }) => {
+describe("contrat C12 : vrai module wasm", () => {
+  const f = realCore;
   it("fromPdfPages : une page par taille, fond pdf-page d'indice i calé sur 1920, hauteur 1080, rien à annuler (S1)", () => {
     const d = f.fromPdfPages(C12_PDF, C12_SIZES);
     const ids = d.pageIds();
@@ -3503,10 +3489,11 @@ describe("contrôle de forme C12 (fond pdf-page)", () => {
   });
 });
 
-// C16 (O16 à O18) : PDF d'un fichier Office converti, contrat commun aux deux fabriques ; l'original est cité par chaque
+// C16 (O16 à O18) : PDF d'un fichier Office converti ; l'original est cité par chaque
 // fond, construit d'emblée comme C12 (aucune étape), refusé comme l'asset.
 const C16_DOCX = { id: "ef".repeat(32), name: "cours.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 4321 };
-describe.each(factories)("contrat C16 : $name", ({ f }) => {
+describe("contrat C16 : vrai module wasm", () => {
+  const f = realCore;
   const originals = (d: CoreDocument) => d.pageIds().map((id) => d.page(id)?.backdrop?.original);
   it("fromPdfPages avec original : chaque fond porte original, deux assets cités, rien à annuler (S5, O17)", () => {
     const d = f.fromPdfPages(C12_PDF, C12_SIZES, C16_DOCX);
@@ -3554,20 +3541,9 @@ describe("contrôle de forme C16 (original du fond)", () => {
       expect(toPageView({ ...page, backdrop: { ...b, original: bad } })?.backdrop?.original, bad).toBeNull();
     }
   });
-  it("fausse liaison, fond chargé : original « ../x » ou 3 → null, l'asset du fond reste", () => {
-    for (const bad of ["../x", 3]) {
-      const backdrop = { asset: ABC, kind: "pdf-page", page: 0, w: 612, h: 792, fit: "width", original: bad };
-      const bytes = new TextEncoder().encode(JSON.stringify({ now, appVersion: "1.0.0", assets: {}, pages: [{ id: "p1", background: "#ffffff", backdrop, elements: [] }] }));
-      const b = fakeCore.load(bytes).page("p1")?.backdrop;
-      expect(b?.original, String(bad)).toBeNull();
-      expect(b?.asset).toBe(ABC);
-    }
-  });
 });
 
-// C14 (élément média) : contrat commun aux deux fabriques ; le média mal formé (cadre inconnu) n'est fabricable que par
-// la fausse liaison (octets JSON), le vrai module le couvre côté Rust (`media.rs`, `tests/media.rs`).
-const c14Factories = factories;
+// C14 (élément média) : le média mal formé (cadre inconnu) est couvert côté Rust (`media.rs`, `tests/media.rs`).
 const WEBM = { id: ABC, name: "cours.webm", mime: "video/webm", size: 1000 } as const;
 const POSTER = jpg;
 const C14_MATRIX: Matrix = [1, 0, 0, 1, 100, 50];
@@ -3587,7 +3563,8 @@ const c14Media = (d: CoreDocument, id: string) => {
 };
 const NEUTRAL = { trimStart: 0, trimEnd: null, loop: false, volume: 1 } as const;
 
-describe.each(c14Factories)("contrat C14 : $name", ({ f }) => {
+describe("contrat C14 : vrai module wasm", () => {
+  const f = realCore;
   const set = (d: CoreDocument, id: string, over: Partial<Omit<SetMediaCmd, "type" | "id">> = {}) =>
     d.apply({ type: "SetMedia", id, ...NEUTRAL, ...over });
 
@@ -3744,30 +3721,6 @@ describe.each(c14Factories)("contrat C14 : $name", ({ f }) => {
   });
 });
 
-// Un média mal formé suit le repli du tableau (cadre inconnu, jamais invisible), pas celui de l'image (`malformed`,
-// `element()` null). Seule la fausse liaison peut en fabriquer un à partir d'octets (JSON) ; sous le patron de l'image,
-// `element()` rendrait null et `bounds` null : ce test serait rouge.
-describe("contrat C14 : média mal formé = cadre inconnu (fausse liaison)", () => {
-  const doc = (elements: unknown[]): Uint8Array =>
-    new TextEncoder().encode(
-      JSON.stringify({ now, appVersion: "1.0.0", assets: {}, pages: [{ id: "p1", background: "#ffffff", backdrop: null, elements }] }),
-    );
-  it("mediaType inconnu et asset absent : vue unknown, bornes présentes, réenregistré à l'identique", () => {
-    const m1 = { id: "m1", kind: "media", transform: [1, 0, 0, 1, 100, 50], media: { asset: ABC, mediaType: "hologram", w: 320, h: 180 } };
-    const m2 = { id: "m2", kind: "media", transform: [1, 0, 0, 1, 0, 0], media: { mediaType: "video", w: 320, h: 180 } };
-    const d = fakeCore.load(doc([m1, m2]));
-    for (const id of ["m1", "m2"]) {
-      expect(d.element(id)).toMatchObject({ id, kind: "unknown", unknown: { sourceKind: "media", w: 320, h: 180 } });
-      expect(d.bounds([id])).not.toBeNull();
-    }
-    expect(d.bounds(["m1"])).toEqual({ x0: 100, y0: 50, x1: 420, y1: 230 });
-    const once = d.save(now, "1.0.0");
-    const twice = fakeCore.load(once).save(now, "1.0.0");
-    expect(new TextDecoder().decode(twice)).toBe(new TextDecoder().decode(once));
-    expect(fakeCore.load(once).element("m2")).toMatchObject({ kind: "unknown", unknown: { sourceKind: "media" } });
-  });
-});
-
 describe("contrôle de forme C14 (média)", () => {
   const t = [1, 0, 0, 1, 5, 6];
   const media = { asset: ABC, mediaType: "video", w: 320, h: 180, duration: 2.5, poster: undefined, trimStart: 0, trimEnd: undefined, loop: false, volume: 1 };
@@ -3787,7 +3740,7 @@ describe("contrôle de forme C14 (média)", () => {
   });
 });
 
-// C5 (I4-I6, I8, S4) : réglages d'image, joués contre les deux cœurs.
+// C5 (I4-I6, I8, S4) : réglages d'image.
 const FULL: ImageParams = {
   crop: [10, 20, 300, 200],
   flipX: true,
@@ -3801,7 +3754,8 @@ const imageOf = (d: CoreDocument, id: string): ImageElement["image"] | null => {
   return el?.kind === "image" ? el.image : null;
 };
 
-describe.each(factories)("contrat C5 : $name", ({ f }) => {
+describe("contrat C5 : vrai module wasm", () => {
+  const f = realCore;
   const image = (d: CoreDocument, p: string): string =>
     d.apply({ type: "AddImage", page: p, asset: png, w: 640, h: 480, matrix: I }).ids[0] ?? "";
 
@@ -3953,8 +3907,7 @@ describe("toElementView — image (C5)", () => {
   });
 });
 
-// C15 (élément model3d) : contrat commun aux deux fabriques ; l'objet 3D mal formé (cadre inconnu) n'est fabricable que
-// par la fausse liaison (octets JSON), le vrai module le couvre côté Rust (`model3d.rs`, `tests/model3d.rs`).
+// C15 (élément model3d) : l'objet 3D mal formé (cadre inconnu) est couvert côté Rust (`model3d.rs`, `tests/model3d.rs`).
 const GLB = { id: ABC, name: "chaise.glb", mime: "model/gltf-binary", size: 3000 } as const;
 const SNAP = { id: EMPTY_HASH, name: "vue.png", mime: "image/png", size: 0 } as const;
 const SNAP2 = { id: "e".repeat(64), name: "vue-2.png", mime: "image/png", size: 210 } as const;
@@ -3986,7 +3939,8 @@ const c15Camera = (d: CoreDocument, id: string) => {
   return [m.yaw, m.pitch, m.snapshot];
 };
 
-describe.each(factories)("contrat C15 : $name", ({ f }) => {
+describe("contrat C15 : vrai module wasm", () => {
+  const f = realCore;
   it("AddModel3d : une étape, vue aux défauts, principal, liés et instantané cités ; annuler retire tout (S1, X7)", () => {
     const d = f.blank();
     const p = first(d);
@@ -4143,46 +4097,6 @@ describe.each(factories)("contrat C15 : $name", ({ f }) => {
   });
 });
 
-// Un objet 3D mal formé suit le repli du média (cadre inconnu, brut gardé), pas celui de l'image (`malformed`,
-// `element()` null). Seule la fausse liaison peut en fabriquer un à partir d'octets (JSON) ; sous le patron de l'image,
-// `element()` rendrait null, `bounds` et `hitTest` null : ce test serait rouge.
-describe("contrat C15 : model3d mal formé = cadre inconnu (fausse liaison)", () => {
-  const doc = (elements: unknown[]): Uint8Array =>
-    new TextEncoder().encode(
-      JSON.stringify({ now, appVersion: "1.0.0", assets: {}, pages: [{ id: "p1", background: "#ffffff", backdrop: null, elements }] }),
-    );
-  it("model3d mal formé : cadre inconnu, brut gardé (X33)", () => {
-    const files = [{ path: "tex/bois.png", asset: TEX.id }];
-    const m1 = { id: "m1", kind: "model3d", transform: [1, 0, 0, 1, 100, 50], model3d: { asset: ABC, format: "fbx", w: 640, h: 480, files, yaw: 0.5 } };
-    const m2 = { id: "m2", kind: "model3d", transform: [1, 0, 0, 1, 1000, 50], model3d: { format: "glb", w: 640, h: 480, snapshot: EMPTY_HASH } };
-    const d = fakeCore.load(doc([m1, m2]));
-    for (const id of ["m1", "m2"]) {
-      expect(d.element(id)).toMatchObject({ id, kind: "unknown", unknown: { sourceKind: "model3d", w: 640, h: 480 } });
-      expect(d.bounds([id])).not.toBeNull();
-    }
-    expect(d.bounds(["m1"])).toEqual(C15_BOX);
-    expect(d.hitTest("p1", 420, 290, 0)).toBe("m1");
-    expect(d.hitTest("p1", 1320, 290, 0)).toBe("m2");
-    expect(d.citedAssets().map((x) => x.id)).toEqual([ABC, TEX.id, EMPTY_HASH]);
-    const once = d.save(now, "1.0.0");
-    const text = new TextDecoder().decode(once);
-    expect(text).toContain('"format":"fbx"');
-    expect(text).toContain('"path":"tex/bois.png"');
-    const twice = fakeCore.load(once).save(now, "1.0.0");
-    expect(new TextDecoder().decode(twice)).toBe(text);
-    expect(fakeCore.load(once).element("m2")).toMatchObject({ kind: "unknown", unknown: { sourceKind: "model3d" } });
-  });
-  it("model3d lisible relu de JSON : facultatifs illisibles = défauts, entrées de files illisibles ignorées (X8)", () => {
-    const files = [{ path: "tex/bois.png", asset: TEX.id }, { path: "b.bin" }, { path: "tex/bois.png", asset: BIN.id }, 3, { path: "../x", asset: BIN.id }];
-    const m = { id: "m", kind: "model3d", transform: [1, 0, 0, 1, 0, 0], model3d: { asset: ABC, format: "ply", w: 64, h: 48, files, yaw: "x", pitch: 9, snapshot: "x" } };
-    const d = fakeCore.load(doc([m]));
-    expect(d.element("m")).toEqual({
-      id: "m", kind: "model3d", transform: [1, 0, 0, 1, 0, 0],
-      model3d: { asset: ABC, format: "ply", w: 64, h: 48, files: [{ path: "tex/bois.png", asset: TEX.id }], yaw: DEFAULT_MODEL3D_YAW, pitch: DEFAULT_MODEL3D_PITCH, snapshot: null },
-    });
-  });
-});
-
 describe("contrôle de forme C15 (objet 3D)", () => {
   const t = [1, 0, 0, 1, 5, 6];
   const model3d = { asset: ABC, format: "obj", w: 640, h: 480, files: [{ path: "a.mtl", asset: TEX.id }], yaw: 0.5, pitch: 0.25, snapshot: undefined };
@@ -4202,14 +4116,15 @@ describe("contrôle de forme C15 (objet 3D)", () => {
   });
 });
 
-// C6b (B2-B4, B11, B12, S2) : pot sur image et « Rétablir l'original », joués contre les deux cœurs.
+// C6b (B2-B4, B11, B12, S2) : pot sur image et « Rétablir l'original ».
 const NEXT = { id: "cd".repeat(32), name: "photo.png", mime: "image/png", size: 9 } as const;
 const LAST = { id: "ef".repeat(32), name: "photo.png", mime: "image/png", size: 7 } as const;
 /** Géométrie de `FULL` (rognage, retournement, quart de tour) : ce qu'un remplissage garde (B4). */
 const GEOMETRY: ImageParams = { crop: [10, 20, 300, 200], flipX: true, quarterTurns: 1 };
 
-// OJ9 : `effects`, chaîne canonique opaque pour le cœur ; mêmes réponses des deux cœurs.
-describe.each(factories)("contrat OJ9 effects : $name", ({ f }) => {
+// OJ9 : `effects`, chaîne canonique opaque pour le cœur.
+describe("contrat OJ9 effects : vrai module wasm", () => {
+  const f = realCore;
   const FX = { filter: "sepia", amount: 40, blur: 3, outline: [2, "#fa5252"] } as const;
   const setup = (d: CoreDocument): { p: string; id: string } => {
     const p = first(d);
@@ -4251,7 +4166,8 @@ describe.each(factories)("contrat OJ9 effects : $name", ({ f }) => {
   });
 });
 
-describe.each(factories)("contrat C6b : $name", ({ f }) => {
+describe("contrat C6b : vrai module wasm", () => {
+  const f = realCore;
   const retouched = (d: CoreDocument, p: string): string => {
     const id = d.apply({ type: "AddImage", page: p, asset: png, w: 640, h: 480, matrix: I }).ids[0] ?? "";
     d.apply({ type: "SetImageParams", id, params: FULL, matrix: I });
@@ -4336,68 +4252,124 @@ describe.each(factories)("contrat C6b : $name", ({ f }) => {
   });
 });
 
-// Parité C6b (OE43, reste d'OD91) : champs bruts illisibles d'un fichier chargé. Le cœur garde chaque champ brut
+// C6b (OE43, reste d'OD91) : champs bruts illisibles d'un fichier chargé. Le cœur garde chaque champ brut
 // (`image.rs`) : un remplissage retire les seuls champs cuits (`BAKED`) et garde la géométrie brute ; « Rétablir
-// l'original » retire un `sourceAsset` illisible en une étape. Mêmes commandes sur `image-c6b-brut.roomboard` (vrai
-// module) et `image-c6b-brut.fake.json` (fausse liaison) ; vues, étapes et versions comparées à chaque temps.
+// l'original » retire un `sourceAsset` illisible en une étape. Mêmes commandes sur `image-c6b-brut.roomboard` ; à chaque
+// temps, les valeurs attendues sont explicites : pouvoir annuler, étape ou non, Change rendu, vues des quatre images.
 describe("parité C6b : champs bruts d'un fichier chargé", () => {
   const fixtureOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
-  const both = (): { real: CoreDocument; fake: CoreDocument } => ({
-    real: realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/image-c6b-brut.roomboard")),
-    fake: fakeCore.load(fixtureOf("./fixtures/image-c6b-brut.fake.json")),
-  });
-  const reload = (f: CoreFactory, d: CoreDocument): CoreDocument => {
-    const r = f.load(d.save(now, "0.1.0"));
+  const load = (): CoreDocument => realCore.load(fixtureOf("../../../../crates/roomboard-core/tests/fixtures/image-c6b-brut.roomboard"));
+  const reload = (d: CoreDocument): CoreDocument => {
+    const r = realCore.load(d.save(now, "0.1.0"));
     d.free();
     return r;
   };
-  /** Ce qu'un écran voit et ce que l'annulation garde : vues des trois images, pouvoir annuler, version avancée ou non. */
+  /** Change attendu : « - » aucun, « . » vide, « * » redessin complet, sinon l'id de l'image touchée sur p1. */
+  const changeOf = (key: string): unknown =>
+    key === "-" ? null
+    : key === "." ? { pages: [], ids: [], removed: [], full: false }
+    : key === "*" ? { pages: [], ids: [], removed: [], full: true }
+    : { pages: ["p1"], ids: [key], removed: [], full: false };
+  /** Vue attendue d'une image du fichier : brute (asset ABC) ou remplie (asset NEXT, original ABC gardé). */
+  const viewOf = (id: string, filled: boolean) => ({
+    id, kind: "image", transform: I,
+    image: filled ? { asset: NEXT.id, w: 640, h: 480, quarterTurns: 1, sourceAsset: ABC } : { asset: ABC, w: 640, h: 480, quarterTurns: 1 },
+  });
+  /** Ce qu'un écran voit et ce que l'annulation garde : vues des quatre images, pouvoir annuler, étape ou non, Change. */
   const state = (d: CoreDocument, run: () => Change | undefined): unknown => {
     const v = d.version();
     const c = run();
     const change = c === undefined ? null : { pages: c.pages, ids: c.ids, removed: c.removed, full: c.full };
     return { views: ["i1", "i2", "i3", "i4"].map((id) => d.element(id)), undo: d.canUndo(), step: d.version() !== v, change };
   };
+  /** Temps attendu : [annulable, étape, Change (voir `changeOf`), « 0100 » = i2 remplie]. */
+  type Temps = readonly [boolean, boolean, string, string];
+  const expected = ([undo, step, change, filled]: Temps): unknown => ({
+    views: ["i1", "i2", "i3", "i4"].map((id, k) => viewOf(id, filled[k] === "1")), undo, step, change: changeOf(change),
+  });
   const same = (id: string, restore = false): Command => ({ type: "SetImageParams", id, params: { quarterTurns: 1 }, matrix: I, restore });
   const fill = (id: string): Command => ({ type: "Fill", page: "p1", target: { kind: "image", id, asset: NEXT }, color: null });
 
-  /** Une suite de temps (commande, annuler, rétablir, relire) jouée sur les deux cœurs, comparée temps par temps. */
-  const play = (steps: readonly (Command | "undo" | "redo" | "reload")[]): void => {
-    let { real, fake } = both();
-    expect(state(fake, () => undefined)).toEqual(state(real, () => undefined));
+  /** Une suite de temps (commande, annuler, rétablir, relire) jouée sur le vrai module, comparée temps par temps (le premier : l'état chargé). */
+  const play = (steps: readonly (Command | "undo" | "redo" | "reload")[], temps: readonly Temps[]): void => {
+    expect(temps).toHaveLength(steps.length + 1);
+    let d = load();
+    expect(state(d, () => undefined)).toEqual(expected(temps[0]!));
     for (const [k, s] of steps.entries()) {
       if (s === "reload") {
-        real = reload(realCore, real);
-        fake = reload(fakeCore, fake);
-        expect(state(fake, () => undefined), `temps ${k} : ${s}`).toEqual(state(real, () => undefined));
+        d = reload(d);
+        expect(state(d, () => undefined), `temps ${k} : ${s}`).toEqual(expected(temps[k + 1]!));
         continue;
       }
-      const run = (d: CoreDocument) => (): Change => (s === "undo" ? d.undo() : s === "redo" ? d.redo() : d.apply(s));
-      expect(state(fake, run(fake)), `temps ${k} : ${JSON.stringify(s)}`).toEqual(state(real, run(real)));
+      const run = (): Change => (s === "undo" ? d.undo() : s === "redo" ? d.redo() : d.apply(s));
+      expect(state(d, run), `temps ${k} : ${JSON.stringify(s)}`).toEqual(expected(temps[k + 1]!));
     }
-    real.free();
-    fake.free();
+    d.free();
   };
 
-  it("chargé : les champs illisibles ou neutres sont lus absents, les mêmes vues des deux côtés", () => {
-    const { real, fake } = both();
+  it("chargé : les champs illisibles ou neutres sont lus absents", () => {
+    const real = load();
     expect(real.element("i1")).toEqual({ id: "i1", kind: "image", transform: I, image: { asset: ABC, w: 640, h: 480, quarterTurns: 1 } });
-    for (const id of ["i1", "i2", "i3", "i4"]) expect(fake.element(id)).toEqual(real.element(id));
+    for (const id of ["i1", "i2", "i3", "i4"]) expect(real.element(id)).toEqual(viewOf(id, false));
     real.free();
-    fake.free();
   });
 
   it("réglages inchangés sur un fichier chargé : une étape qui retire les champs bruts, puis aucune", () => {
-    play([same("i1"), same("i1"), same("i2"), "undo", "reload", same("i2"), same("i2")]);
+    play([same("i1"), same("i1"), same("i2"), "undo", "reload", same("i2"), same("i2")], [
+      [false, false, "-", "0000"],
+      [true, true, "i1", "0000"],
+      [true, false, ".", "0000"],
+      [true, true, "i2", "0000"],
+      [true, true, "*", "0000"],
+      [false, false, "-", "0000"],
+      [true, true, "i2", "0000"],
+      [true, false, ".", "0000"],
+    ]);
   });
 
   it("remplissage : pixels bruts retirés (aucune étape ensuite), géométrie brute gardée (une étape ensuite), annulé, relu", () => {
-    play([fill("i1"), same("i1"), fill("i2"), "undo", same("i2"), "undo", "redo", "reload", same("i2"), same("i2"), "undo", "reload", same("i2")]);
-    play([fill("i4"), same("i4"), "undo", "undo", same("i4"), same("i4"), "reload", same("i4", true)]);
+    play([fill("i1"), same("i1"), fill("i2"), "undo", same("i2"), "undo", "redo", "reload", same("i2"), same("i2"), "undo", "reload", same("i2")], [
+      [false, false, "-", "0000"],
+      [true, true, "i1", "1000"],
+      [true, false, ".", "1000"],
+      [true, true, "i2", "1100"],
+      [true, true, "*", "1000"],
+      [true, true, "i2", "1000"],
+      [true, true, "*", "1000"],
+      [true, true, "*", "1000"],
+      [false, false, "-", "1000"],
+      [false, false, ".", "1000"],
+      [false, false, ".", "1000"],
+      [false, false, ".", "1000"],
+      [false, false, "-", "1000"],
+      [false, false, ".", "1000"],
+    ]);
+    play([fill("i4"), same("i4"), "undo", "undo", same("i4"), same("i4"), "reload", same("i4", true)], [
+      [false, false, "-", "0000"],
+      [true, true, "i4", "0001"],
+      [true, true, "i4", "0001"],
+      [true, true, "*", "0001"],
+      [false, true, "*", "0000"],
+      [true, true, "i4", "0000"],
+      [true, false, ".", "0000"],
+      [false, false, "-", "0000"],
+      [false, false, ".", "0000"],
+    ]);
   });
 
   it("Rétablir l'original : sourceAsset illisible retiré en une étape, gardé par un fichier relu, remplacé au premier remplissage", () => {
-    play([same("i3", true), same("i3", true), "undo", "reload", same("i3", true), "undo", fill("i3"), "reload", same("i3", true)]);
+    play([same("i3", true), same("i3", true), "undo", "reload", same("i3", true), "undo", fill("i3"), "reload", same("i3", true)], [
+      [false, false, "-", "0000"],
+      [true, true, "i3", "0000"],
+      [true, false, ".", "0000"],
+      [false, true, "*", "0000"],
+      [false, false, "-", "0000"],
+      [true, true, "i3", "0000"],
+      [false, true, "*", "0000"],
+      [true, true, "i3", "0010"],
+      [false, false, "-", "0010"],
+      [true, true, "i3", "0000"],
+    ]);
   });
 });
 
@@ -4442,8 +4414,8 @@ describe("contrôle de forme C8 (fill)", () => {
   });
 });
 
-const c8Factories = factories;
-describe.each(c8Factories)("contrat C8 : $name", ({ f }) => {
+describe("contrat C8 : vrai module wasm", () => {
+  const f = realCore;
   it("C8 : page vide : Fill zone = fond, une étape ; même couleur : aucune étape ; tol ≤ 0 : refus (S2)", () => {
     const d = f.blank();
     const p = first(d);
@@ -4457,8 +4429,7 @@ describe.each(c8Factories)("contrat C8 : $name", ({ f }) => {
   });
 });
 
-// C8 (S1, S2, S3, S5) : zone fermée, jouée par le vrai module seulement (second écart D36 : la fausse liaison traite
-// `Fill { kind: "zone" }` comme le fond).
+// C8 (S1, S2, S3, S5) : zone fermée, jouée par le vrai module.
 const square = (d: CoreDocument, p: string): void => {
   const side = (x0: number, y0: number, x1: number, y1: number): void => {
     const pts: number[] = [];
@@ -4524,8 +4495,7 @@ describe("contrat C8 : vrai module seulement", () => {
   });
 });
 
-// OG73 (D4, D5, D13) : ensemble de cases (`Fill { kind: "cells" }`), joué à l'identique sur les deux cœurs : rien de
-// l'écart Q17 (zone traitée comme le fond) ne s'y applique. Boîte (B1) : celle de tous les anneaux, pas la première case.
+// OG73 (D4, D5, D13) : ensemble de cases (`Fill { kind: "cells" }`), joué par le vrai module. Boîte (B1) : celle de tous les anneaux, pas la première case.
 const sq = (x: number, y: number): number[] => [x, y, x + 40, y, x + 40, y + 40, x, y + 40];
 describe("contrôle de forme OG73 (cells)", () => {
   it("OG73 : Fill cells → fill_cells(page, id ou undefined, anneaux à plat [n, …], couleur) ; vue cells: true gardée", () => {
@@ -4546,7 +4516,8 @@ describe("contrôle de forme OG73 (cells)", () => {
     expect(() => toElementView({ id: "f", kind: "fill", transform: t, fill: { color: "#dc2626", w: 4, h: 4, cells: 1 } })).toThrow("ElementView invalide");
   });
 });
-describe.each(factories)("contrat OG73 : $name", ({ f }) => {
+describe("contrat OG73 : vrai module wasm", () => {
+  const f = realCore;
   it("OG73 cells : neuf au rang 0, cells: true, une étape ; réécriture : même id, même rang ; identique : aucune étape", () => {
     const d = f.blank();
     const p = first(d);
@@ -4600,7 +4571,7 @@ describe.each(factories)("contrat OG73 : $name", ({ f }) => {
     expect(back.element(id2)).toMatchObject({ kind: "fill", fill: { cells: true } });
     expect([...(back.fillRings(id2) ?? [])]).toEqual([...(d.fillRings(id) ?? [])]);
   });
-  // OG73 (L3, D26) : « Cacher » sur la symétrique d'un ensemble de cases ; même vue sur les deux cœurs (`style.rs`
+  // OG73 (L3, D26) : « Cacher » sur la symétrique d'un ensemble de cases (`style.rs`
   // `writes_for`, vue `fill` par `look_view`).
   it("OG73 opacité : SetStyle opacity 0 sur un fill : vue look.opacity 0, une étape ; 100 : look absent ; enregistrer et rouvrir : gardée", () => {
     const d = f.blank();
@@ -4648,7 +4619,8 @@ describe.each(factories)("contrat OG73 : $name", ({ f }) => {
 });
 
 // OE23 (Q7) : ids d'une page filtrés par le champ `kind` brut, dans l'ordre de la page, sans vue ; page inconnue : [].
-describe.each(factories)("contrat elementIdsOfKind : $name", ({ f }) => {
+describe("contrat elementIdsOfKind : vrai module wasm", () => {
+  const f = realCore;
   it("OE23 : ids d'un kind dans l'ordre de la page ; kind absent et page inconnue : [] ; rien d'écrit", () => {
     const d = f.blank();
     const p = first(d);
@@ -4677,71 +4649,21 @@ describe.each(factories)("contrat elementIdsOfKind : $name", ({ f }) => {
   });
 });
 
-describe("contrat elementIdsOfKind : kind brut, vrai module et fausse liaison", () => {
+describe("contrat elementIdsOfKind : kind brut, vrai module", () => {
   const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
   it("OE23 (H4, K8) : un élément de kind inconnu est listé sous son kind brut, jamais sous « unknown »", () => {
-    const real = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
-    const fake = fakeCore.load(bytesOf("./fixtures/element-inconnu.fake.json"));
-    for (const d of [real, fake]) {
-      expect(d.elementIdsOfKind("p1", "hologram")).toEqual(["h1", "h2"]);
-      expect(d.elementIdsOfKind("p1", "unknown")).toEqual([]);
-      expect(d.element("h1")?.kind).toBe("unknown");
-    }
-    real.free();
-    fake.free();
-  });
-});
-
-// Un tableau ou un `fill` mal formé ne se fabrique, côté page, que par la fausse liaison (JSON) ; côté cœur, le test Rust
-// `element_ids_of_kind_reads_raw_kind_in_page_order` couvre le tableau mal formé et l'élément sans id. L'élément sans id
-// (K8) est aussi exercé ici, sur la fausse liaison : il ne figure pas, même quand son kind brut correspond.
-describe("contrat elementIdsOfKind : tableau et fill mal formés, élément sans id (fausse liaison)", () => {
-  const doc = (elements: unknown[]): Uint8Array =>
-    new TextEncoder().encode(
-      JSON.stringify({ now, appVersion: "1.0.0", assets: {}, pages: [{ id: "p1", background: "#ffffff", backdrop: null, elements }] }),
-    );
-  it("OE23 (H4, K8) : un tableau ou un fill mal formé figure sous son kind brut, sa vue est unknown ; un élément sans id n'y figure pas", () => {
-    const d = fakeCore.load(
-      doc([
-        { id: "t1", kind: "table", transform: [1, 0, 0, 1, 0, 0], table: { cols: "x" } },
-        { kind: "table", transform: [1, 0, 0, 1, 0, 0], table: { cols: "x" } },
-        { id: "f1", kind: "fill", transform: [1, 0, 0, 1, 0, 0], fill: { color: 3 } },
-        { kind: "stroke", transform: [1, 0, 0, 1, 0, 0] },
-      ]),
-    );
-    expect(d.elementIdsOfKind("p1", "table")).toEqual(["t1"]);
-    expect(d.elementIdsOfKind("p1", "fill")).toEqual(["f1"]);
-    expect(d.elementIdsOfKind("p1", "stroke")).toEqual([]);
-    expect(d.element("t1")?.kind).toBe("unknown");
-    expect(d.element("f1")?.kind).toBe("unknown");
-    d.free();
-  });
-
-  it("OE23 : un élément valide de chaque kind de vue, même liste qu'elementIds filtrée par la vue (toutes les branches de rawKind)", () => {
-    const d = fakeCore.load(
-      doc([{ id: "f1", kind: "fill", transform: [1, 0, 0, 1, 0, 0], fill: { color: "#ff0000", w: 10, h: 10, contours: [[0, 0, 10, 0, 10, 10, 0, 10]] } }]),
-    );
-    const p = "p1";
-    const pen = { color: "#000000", width: 4 };
-    commit(d, p, 100);
-    d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 50, y1: 50, style: pen, fill: null });
-    d.apply({ type: "SetText", page: p, id: null, x: 10, y: 20, content: "Bonjour", color: "#000000", size: 36, boxWidth: 600, boxHeight: 45 });
-    d.apply({ type: "AddImage", page: p, asset: png, w: 640, h: 480, matrix: I });
-    c14Add(d, p);
-    c15Add(d, p);
-    d.apply({ type: "AddTable", page: p, x: 100, y: 200, cols: 2, rows: 1, colWidth: 100, rowHeight: 64, color: "#000000", size: 36 });
-    for (const kind of ["stroke", "shape", "text", "image", "media", "model3d", "table", "fill"]) {
-      const ids = d.elementIdsOfKind(p, kind);
-      expect(ids, kind).toHaveLength(1);
-      expect(ids, kind).toEqual(d.elementIds(p).filter((id) => d.element(id)?.kind === kind));
-    }
+    const d = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
+    expect(d.elementIdsOfKind("p1", "hologram")).toEqual(["h1", "h2"]);
+    expect(d.elementIdsOfKind("p1", "unknown")).toEqual([]);
+    expect(d.element("h1")?.kind).toBe("unknown");
     d.free();
   });
 });
 
-// OG11 (T4) : `SetStyle` et `look` des créations, joués sur les deux cœurs. Référence : `style.rs` (`validate`,
+// OG11 (T4) : `SetStyle` et `look` des créations. Référence : `style.rs` (`validate`,
 // `writes_for`, `differs`, `plan.is_empty()`) ; le pont vérifie les bornes des nombres (f64), jamais de troncature.
-describe.each(factories)("contrat OG11 : $name", ({ f }) => {
+describe("contrat OG11 : vrai module wasm", () => {
+  const f = realCore;
   const black = { color: "#000000", width: 4 };
   const rect = (d: CoreDocument, p: string, look?: Look): string =>
     d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: black, fill: null, ...(look ? { look } : {}) }).ids[0] ?? "";
@@ -4753,7 +4675,7 @@ describe.each(factories)("contrat OG11 : $name", ({ f }) => {
     d.apply({ type: "SetText", page: p, id: null, x: 10, y: 10, content: "abc", color: "#000000", size: 16, boxWidth: 100, boxHeight: 30, ...(look ? { look } : {}) }).ids[0] ?? "";
   const restyle = (d: CoreDocument, ids: readonly string[], patch: LookPatch): Change => d.apply({ type: "SetStyle", ids, patch });
 
-  it("SetStyle : une étape, sur les deux cœurs", () => {
+  it("SetStyle : une étape", () => {
     const d = f.blank();
     const p = first(d);
     const id = rect(d, p);
@@ -4963,9 +4885,10 @@ describe.each(factories)("contrat OG11 : $name", ({ f }) => {
   });
 });
 
-// OG11 (T12) : champs du lot 2 (`fillStyle`, pointes, `textAlign`, `link`), joués sur les deux cœurs. Référence :
+// OG11 (T12) : champs du lot 2 (`fillStyle`, pointes, `textAlign`, `link`). Référence :
 // `element.rs` (`valid_link`, `Look::sanitized`), `style.rs` (`validate`, `writes_for`) ; un défaut n'est jamais écrit.
-describe.each(factories)("contrat OG11 lot 2 : $name", ({ f }) => {
+describe("contrat OG11 lot 2 : vrai module wasm", () => {
+  const f = realCore;
   const black = { color: "#000000", width: 4 };
   const shape = (d: CoreDocument, p: string, kind: ShapeKind, look?: Look): string =>
     d.apply({ type: "AddShape", page: p, shape: kind, x0: 0, y0: 0, x1: 100, y1: 50, style: black, fill: null, ...(look ? { look } : {}) }).ids[0] ?? "";
@@ -4974,7 +4897,7 @@ describe.each(factories)("contrat OG11 lot 2 : $name", ({ f }) => {
   const restyle = (d: CoreDocument, ids: readonly string[], patch: LookPatch): Change => d.apply({ type: "SetStyle", ids, patch });
   const odd = <T>(v: unknown): T => v as T;
 
-  it("Lien : blancs Unicode et caractères interdits, même réponse sur les deux cœurs", () => {
+  it("Lien : blancs Unicode et caractères interdits, même réponse", () => {
     const d = f.blank();
     const p = first(d);
     const r = shape(d, p, "rect");
@@ -4989,7 +4912,7 @@ describe.each(factories)("contrat OG11 lot 2 : $name", ({ f }) => {
     expect(d.element(r)?.look?.link).toBe("https://a\uFEFFb");
   });
 
-  it("Lien : javascript refusé, sur les deux cœurs", () => {
+  it("Lien : javascript refusé", () => {
     const d = f.blank();
     const p = first(d);
     const r = shape(d, p, "rect");
@@ -5066,11 +4989,12 @@ describe.each(factories)("contrat OG11 lot 2 : $name", ({ f }) => {
   });
 });
 
-// OG91 (T2, D5, D10) : interligne, espaces de paragraphe et justifié, joués sur les deux cœurs. Discrimine les patrons
+// OG91 (T2, D5, D10) : interligne, espaces de paragraphe et justifié. Discrimine les patrons
 // interdits : un contrôle laissé au seul cœur Rust (qui assainit la création en silence) laisserait passer
 // `SetText { look: { lineHeight: 9 } }` sans erreur ; trois valeurs ajoutées à `lookArgs` (qui sert `add_shape` et
 // `commit_stroke`) en poseraient sur une forme ou un trait.
-describe.each(factories)("contrat OG91 : $name", ({ f }) => {
+describe("contrat OG91 : vrai module wasm", () => {
+  const f = realCore;
   const black = { color: "#000000", width: 4 };
   const shape = (d: CoreDocument, p: string, look?: Look): string =>
     d.apply({ type: "AddShape", page: p, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: black, fill: null, ...(look ? { look } : {}) }).ids[0] ?? "";
@@ -5175,7 +5099,6 @@ describe.each(factories)("contrat OG91 : $name", ({ f }) => {
 });
 
 describe("contrat OG11 : vrai module seulement", () => {
-  // Écart documenté de `fake-core.ts` : la fausse liaison ne coupe pas à la gomme partielle (aucun morceau).
   it("gomme partielle : look recopié sur les morceaux", () => {
     const d = realCore.blank();
     const page = first(d);
@@ -5188,17 +5111,18 @@ describe("contrat OG11 : vrai module seulement", () => {
   });
 });
 
-// OG11 (DA-2) : `Restack`, ordre des objets, joué sur les deux cœurs. Discrimine le patron interdit : un bloc déplacé
+// OG11 (DA-2) : `Restack`, ordre des objets. Discrimine le patron interdit : un bloc déplacé
 // élément par élément (une transaction chacun) laisserait, après un seul `undo`, l'ordre à moitié rétabli ; une
 // réécriture à l'identique quand l'ordre ne change pas pousserait une étape.
-describe.each(factories)("contrat Restack : $name", ({ f }) => {
+describe("contrat Restack : vrai module wasm", () => {
+  const f = realCore;
   const rect = (d: CoreDocument, p: string, x: number): string => {
     const id = d.apply({ type: "AddShape", page: p, shape: "rect", x0: x, y0: 100, x1: x + 50, y1: 150, style, fill: null }).ids[0];
     if (id === undefined) throw new Error("aucun id");
     return id;
   };
 
-  it("Restack : une étape, sur les deux cœurs", () => {
+  it("Restack : une étape", () => {
     const d = f.blank();
     const p = first(d);
     const [a, b, c, e] = [rect(d, p, 0), rect(d, p, 100), rect(d, p, 200), rect(d, p, 300)];
@@ -5228,7 +5152,7 @@ describe.each(factories)("contrat Restack : $name", ({ f }) => {
     d.free();
   });
 
-  it("MovePage : rang non entier ou hors u32 refusé comme par le faux cœur, rien d'écrit", () => {
+  it("MovePage : rang non entier ou hors u32 refusé, rien d'écrit", () => {
     const d = f.blank();
     const p = first(d);
     rect(d, p, 0);
@@ -5263,7 +5187,7 @@ describe.each(factories)("contrat Restack : $name", ({ f }) => {
   });
 });
 
-// personnalisation-1b (Q2, Q4, Q5, Q35) : ApplyBackground à parité, fausse liaison et vrai module (D36).
+// personnalisation-1b (Q2, Q4, Q5, Q35) : ApplyBackground.
 const P1B_ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 const P1B_PNG = { id: P1B_ABC, name: "fond.png", mime: "image/png", size: 3 } as const;
 const P1B_PDF = { id: "cd".repeat(32), name: "cours.pdf", mime: "application/pdf", size: 1234 };
@@ -5298,7 +5222,8 @@ describe("contrôle de forme personnalisation-1b (ApplyBackground)", () => {
   });
 });
 
-describe.each(factories)("contrat personnalisation-1b : $name", ({ f }) => {
+describe("contrat personnalisation-1b : vrai module wasm", () => {
+  const f = realCore;
   it("ligne brute sans grille ni fond : traitée comme null, page blanche inchangée, rien d'écrit", () => {
     const d = f.blank();
     const p = first(d);
@@ -5377,7 +5302,8 @@ describe.each(factories)("contrat personnalisation-1b : $name", ({ f }) => {
   });
 });
 
-describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Restack : $name", ({ f }) => {
+describe("contrat T18 : SetPageMode, MovePage, DuplicatePage, Restack : vrai module wasm", () => {
+  const f = realCore;
   const twoPages = () => {
     const d = f.blank();
     const p1 = first(d);
@@ -5450,7 +5376,7 @@ describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Re
     unchanged(d, () => expect(() => d.apply({ type: "Restack", ids: [a, c], to: 0 })).toThrow());
     expect(order()).toEqual([b, a]);
   });
-  it("messages de refus identiques entre les deux cœurs", () => {
+  it("messages de refus : rang de page, id inconnu, pages mêlées, mode inconnu", () => {
     const { d, p1 } = twoPages();
     const a = commit(d, p1, 10);
     const c = commit(d, d.pageIds()[1] ?? "", 30);
@@ -5464,7 +5390,7 @@ describe.each(factories)("contrat T18 : SetPageMode, MovePage, DuplicatePage, Re
   });
 });
 
-// OG23 (DA-2) : `Arrange`, joué sur les deux cœurs. Discrimine le patron interdit, le cas `Transform` du faux cœur qui
+// OG23 (DA-2) : `Arrange`. Discrimine le patron interdit, le cas `Transform` qui
 // ignore les ids inconnus : `Arrange` refuse le premier inconnu comme `Restack` (« élément inconnu : <id> »), rien
 // d'écrit ; filtré, l'inconnu laisserait aligner les deux autres en une étape. Un membre de groupe désigné seul
 // entraîne tout son groupe (unité = groupe extérieur), jamais le groupe cassé.
@@ -5480,7 +5406,8 @@ const nearBox = (got: Bounds, want: Bounds): void => {
   for (const k of ["x0", "y0", "x1", "y1"] as const) expect(Math.abs(got[k] - want[k]), k).toBeLessThan(1e-6);
 };
 
-describe.each(factories)("contrat Arrange : $name", ({ f }) => {
+describe("contrat Arrange : vrai module wasm", () => {
+  const f = realCore;
   const rect = (d: CoreDocument, p: string, x: number, y = 100): string => {
     const id = d.apply({ type: "AddShape", page: p, shape: "rect", x0: x, y0: y, x1: x + 50, y1: y + 50, style, fill: null }).ids[0];
     if (id === undefined) throw new Error("aucun id");
@@ -5495,15 +5422,16 @@ describe.each(factories)("contrat Arrange : $name", ({ f }) => {
     return { d, p, ids, before, after: ids.map((id) => boxOf(d, id)), ch };
   };
 
-  it("Arrange align-left : même boîtes sur les deux cœurs, une étape, undo", () => {
+  it("Arrange align-left : boîtes alignées sur la plus à gauche, une étape, undo", () => {
     const { d, p, ids, before, after, ch } = alignLeft(f);
     const left = Math.min(...before.map((b) => b.x0));
     after.forEach((b, k) => nearBox(b, shifted(before[k]!, left - before[k]!.x0)));
     expect(ch.pages).toEqual([p]);
     expect(ch.removed).toEqual([]);
-    const ref = alignLeft(fakeCore);
-    after.forEach((b, k) => nearBox(b, ref.after[k]!));
-    ref.d.free();
+    // Boîtes (trait de 4 : 2 de marge de chaque côté) avant : x0 = 38, 198, 118 ; après : toutes à 38.
+    expect(before.map((b) => b.x0)).toEqual([38, 198, 118]);
+    const box = (y0: number): Bounds => ({ x0: 38, y0, x1: 92, y1: y0 + 54 });
+    after.forEach((b, k) => nearBox(b, box([98, 218, 338][k]!)));
     d.undo(); // une seule étape : un undo rend les trois boîtes
     ids.forEach((id, k) => nearBox(boxOf(d, id), before[k]!));
     d.redo();
@@ -5556,7 +5484,7 @@ describe.each(factories)("contrat Arrange : $name", ({ f }) => {
     d.free();
   });
 
-  it("Arrange how inconnu : « disposition inconnue : spin » sur les deux cœurs, avant les ids, rien d'écrit", () => {
+  it("Arrange how inconnu : « disposition inconnue : spin », avant les ids, rien d'écrit", () => {
     const d = f.blank();
     const p = first(d);
     const [a, b] = [rect(d, p, 0), rect(d, p, 100, 300)];
@@ -5598,9 +5526,10 @@ describe.each(factories)("contrat Arrange : $name", ({ f }) => {
   });
 });
 
-// OG33 (lot 2b, choix 3) : `Rotate` sur les deux cœurs ; portée d'`Arrange` (texte : place seule). Discrimine le patron
+// OG33 (lot 2b, choix 3) : `Rotate` ; portée d'`Arrange` (texte : place seule). Discrimine le patron
 // écarté (`Arrange` sans suivi) : la flèche liée suit dans la même étape, citée par la `Change`.
-describe.each(factories)("contrat OG33 Rotate : $name", ({ f }) => {
+describe("contrat OG33 Rotate : vrai module wasm", () => {
+  const f = realCore;
   const rect = (d: CoreDocument, p: string, x: number, y = 100): string => {
     const id = d.apply({ type: "AddShape", page: p, shape: "rect", x0: x, y0: y, x1: x + 50, y1: y + 50, style, fill: null }).ids[0];
     if (id === undefined) throw new Error("aucun id");
@@ -5653,7 +5582,7 @@ describe.each(factories)("contrat OG33 Rotate : $name", ({ f }) => {
     expect(d.version()).toBe(v);
     d.free();
   });
-  it("Rotate quasi nul (1e-14, -1e-20) et texte seul tourné sur son centre : aucune étape, sur les deux cœurs (C5)", () => {
+  it("Rotate quasi nul (1e-14, -1e-20) et texte seul tourné sur son centre : aucune étape (C5)", () => {
     const d = f.blank();
     const p = first(d);
     const r = rect(d, p, 0);
@@ -5687,8 +5616,9 @@ describe.each(factories)("contrat OG33 Rotate : $name", ({ f }) => {
   });
 });
 
-// OG23 (T10) : « Glisser une copie » (`dragCopy`) et départ de la baguette (`transparent.x`, `y`), joués sur les deux cœurs.
-describe.each(factories)("contrat OG23 lot B : $name", ({ f }) => {
+// OG23 (T10) : « Glisser une copie » (`dragCopy`) et départ de la baguette (`transparent.x`, `y`).
+describe("contrat OG23 lot B : vrai module wasm", () => {
+  const f = realCore;
   const lookOf = (d: CoreDocument, id: string): unknown => (d.element(id) as { look?: unknown } | null)?.look;
   it("SetStyle dragCopy : true pose (une étape), false retire, même valeur sans étape, non booléen refusé", () => {
     const d = f.blank();
@@ -5768,8 +5698,9 @@ describe.each(factories)("contrat OG23 lot B : $name", ({ f }) => {
   });
 });
 
-// OG12 (T10) : lignes liées, SetLinePoints, AddLinked, bindTarget ; les cas de `fake-lines.test.ts`, joués sur les deux fabriques.
-describe.each(factories)("contrat OG12 : $name", ({ f: fab }) => {
+// OG12 (T10) : lignes liées, SetLinePoints, AddLinked, bindTarget ; 
+describe("contrat OG12 : vrai module wasm", () => {
+  const fab = realCore;
   const PEN = { color: "#000000", width: 4 };
   const rect = (d: CoreDocument, x: number, y: number): string =>
     d.apply({ type: "AddShape", page: d.pageIds()[0]!, shape: "rect", x0: x, y0: y, x1: x + 100, y1: y + 50, style: PEN, fill: null }).ids[0]!;
@@ -6048,8 +5979,9 @@ describe.each(factories)("contrat OG12 : $name", ({ f: fab }) => {
   });
 });
 
-// OG12 lot 2a (L6) : losange, ShapeToPolygon, garde de la ligne fermée ; joués sur les deux fabriques.
-describe.each(factories)("contrat OG12 lot 2a : $name", ({ f: fab }) => {
+// OG12 lot 2a (L6) : losange, ShapeToPolygon, garde de la ligne fermée.
+describe("contrat OG12 lot 2a : vrai module wasm", () => {
+  const fab = realCore;
   const PEN = { color: "#000000", width: 4 };
   const make = (): CoreDocument => fab.blank();
   const shapeAt = (d: CoreDocument, shape: "rect" | "diamond" | "ellipse", fill: string | null = null): string =>
@@ -6122,7 +6054,7 @@ describe.each(factories)("contrat OG12 lot 2a : $name", ({ f: fab }) => {
     d.apply({ type: "ShapeToPolygon", id: dm });
     d.apply({ type: "Transform", ids: [dm], matrix: [1, 0, 0, 1, 10, 0] });
     const e = (d.element(ar) as ShapeElement).shape.end;
-    // Lue pareil dans les deux cœurs : une ligne fermée n'est plus une cible, la liaison est rompue et la pointe ne suit plus.
+    // Une ligne fermée n'est plus une cible, la liaison est rompue et la pointe ne suit plus.
     expect(e).toBeUndefined();
     expect(fin()).toBe(x0 + 40);
   });
@@ -6158,7 +6090,6 @@ describe("contrat OG12 : vrai module seulement", () => {
     expect(worldOf(d, f).length).toBeGreaterThanOrEqual(4);
     d.free();
   });
-  // C1 : la fausse liaison garde les seuls bouts d'une coudée (écart assumé, DA-3) : ces routes ne s'y jouent pas.
   it("C1 : AddShape coudée (200, 200)→(300, 300) : routée à la création, en Z par x = 250", () => {
     const d = realCore.blank();
     const f = d.apply({ type: "AddShape", page: first(d), shape: "arrow", x0: 200, y0: 200, x1: 300, y1: 300, style: PEN, fill: null, look: { elbowed: true } }).ids[0]!;
@@ -6191,7 +6122,8 @@ describe("contrat OG12 : vrai module seulement", () => {
 // Fusion OG12 × personnalisation-3 : les deux suivis tournent dans la même étape, objets logés d'abord, puis les lignes
 // liées relues à leur place neuve. Rouge si la flèche ne suit que le tableau, suit avant la translation de l'objet logé,
 // ou si les deux suivis font deux étapes (un seul retour arrière ne remettrait pas tout).
-describe.each(factories)("composition OG12 × personnalisation-3 : $name", ({ f: fab }) => {
+describe("composition OG12 × personnalisation-3 : vrai module wasm", () => {
+  const fab = realCore;
   const PEN = { color: "#000000", width: 4 };
   function world(d: CoreDocument, id: string): [number, number][] {
     const v = d.element(id);
@@ -6229,7 +6161,7 @@ describe.each(factories)("composition OG12 × personnalisation-3 : $name", ({ f:
   });
 });
 
-// OG72 (G10) : ApplyGrid à parité, fausse liaison et vrai module (D36) ; grille des pages neuves reprise par AddPage.
+// OG72 (G10) : ApplyGrid ; grille des pages neuves reprise par AddPage.
 describe("contrôle de forme OG72 (ApplyGrid)", () => {
   it("ApplyGrid : arguments dans l'ordre de la liaison ; sans grille, tableaux vides et drapeau faux", () => {
     const drift = { pages: ["p1"], ids: [], full: false, version: 1 };
@@ -6246,7 +6178,8 @@ describe("contrôle de forme OG72 (ApplyGrid)", () => {
   });
 });
 
-describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
+describe("contrat OG72 (ApplyGrid) : vrai module wasm", () => {
+  const f = realCore;
   it("trois pages, une étape ; couleur et fond de chacune gardés ; même grille : aucune étape", () => {
     const d = f.blank();
     const p = first(d);
@@ -6324,8 +6257,9 @@ describe.each(factories)("contrat OG72 (ApplyGrid) : $name", ({ f }) => {
 });
 
 // OG33 (lot 2b, choix 8) : texte de forme, clé `label` de la forme même (jamais un élément `text` lié par `containerId`) ;
-// le vide retire la clé (jamais `""` ni `null`, GC8) ; même ordre de refus sur les deux cœurs.
-describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {
+// le vide retire la clé (jamais `""` ni `null`, GC8) ; même ordre de refus.
+describe("contrat OG33 SetShapeLabel : vrai module wasm", () => {
+  const f = realCore;
   const PEN = { color: "#000000", width: 4 };
   const add = (d: CoreDocument, shape: ShapeKind): string =>
     d.apply({ type: "AddShape", page: d.pageIds()[0]!, shape, x0: 0, y0: 0, x1: 100, y1: 60, style: PEN, fill: null }).ids[0]!;
@@ -6378,7 +6312,7 @@ describe.each(factories)("contrat OG33 SetShapeLabel : $name", ({ f }) => {
   });
 });
 
-// OH15 (DA-1, DA-2) : listes de noms du tableau, à parité, fausse liaison et vrai module.
+// OH15 (DA-1, DA-2) : listes de noms du tableau.
 describe("contrôle de forme OH15 (SetNameLists)", () => {
   it("OH15 : SetNameLists : listes à plat dans l'ordre de la liaison (ids, titres, comptes, noms)", () => {
     const drift = { pages: ["p1"], ids: [], full: false, version: 1 };
@@ -6396,7 +6330,8 @@ const OH15_LISTS: readonly NameList[] = [
   { id: "b", title: "CM2 B", names: ["Zoé", "Élodie 🙂"] },
 ];
 
-describe.each(factories)("contrat OH15 (listes de noms) : $name", ({ f }) => {
+describe("contrat OH15 (listes de noms) : vrai module wasm", () => {
+  const f = realCore;
   it("OH15 : SetNameLists : une étape ; mêmes listes : aucune ; annuler les retire ; vide les retire", () => {
     const d = f.blank();
     expect(d.nameLists()).toEqual([]);
@@ -6449,27 +6384,12 @@ describe.each(factories)("contrat OH15 (listes de noms) : $name", ({ f }) => {
   });
 });
 
-// OH15 : `json()` du faux cœur est commun au document, au fragment et à la grille ; les listes vont dans `save()` seul.
-// Le contrat ci-dessus passe aussi sous le mauvais patron (un fragment naît d'`extract`, sans liste) : ce test le
-// distingue, sur les octets mêmes.
-describe("faux cœur OH15 : listes dans save() seul", () => {
-  it("OH15 : saveFragment et saveGrid d'un document à listes n'écrivent ni la clé ni un nom", () => {
-    const d = fakeCore.blank();
-    d.apply({ type: "SetNameLists", lists: OH15_LISTS });
-    const text = (b: Uint8Array): string => new TextDecoder().decode(b);
-    expect(text(d.save("2026-11-29T08:00:00.000Z", "0.0.0"))).toContain("nameLists");
-    for (const b of [d.saveFragment("2026-11-29T08:00:00.000Z", "0.0.0", "x"), d.saveGrid("2026-11-29T08:00:00.000Z", "0.0.0", "x")]) {
-      expect(text(b)).not.toContain("nameLists");
-      expect(text(b)).not.toContain("Alice");
-    }
-  });
-});
-
-// OH13 (T2, C2) : rideau et projecteur, même forme exacte par les deux fabriques. Sans rideau ni projecteur, les clés
+// OH13 (T2, C2) : rideau et projecteur, forme exacte. Sans rideau ni projecteur, les clés
 // sont ABSENTES de la vue de page (jamais `null`) ; bords absents d'un rideau à `null`, clés dans l'ordre du cœur
 // (`cover.rs` : top, bottom, left, right ; shape, x, y, w, h, shade) ; même valeur (par valeur, pas par ordre de clés) :
 // aucune écriture ; mêmes refus que `validate_curtain` / `validate_spotlight`.
-describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) => {
+describe("contrat OH13 : rideau et projecteur : vrai module wasm", () => {
+  const f = realCore;
   const TOP: CurtainView = { top: 540, bottom: null, left: null, right: null };
   const SPOT: SpotlightView = { shape: "round", x: 100, y: 100, w: 400, h: 400, shade: 0.75 };
   it("OH13 SetCurtain : vue relue, version montée, aucune étape ; même valeur : aucune écriture", () => {
@@ -6540,7 +6460,7 @@ describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) 
     expect([v?.curtain ?? null, v?.spotlight ?? null]).toEqual([null, null]);
     d.free();
   });
-  // Discriminant (C2) : `?? null` à la place d'une clé absente rend ce test rouge sur la fabrique fautive.
+  // Discriminant (C2) : `?? null` à la place d'une clé absente rend ce test rouge.
   it("OH13 forme : clés curtain et spotlight absentes quand vides, jamais null ; retirer sans rien : aucune écriture", () => {
     const d = f.blank();
     const p = first(d);
@@ -6558,8 +6478,8 @@ describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) 
     expect(d.page(p)).toEqual({ id: p, width: 1920, height: 1080, background: "#ffffff", backdrop: null, grid: null, mode: "page" });
     d.free();
   });
-  // Discriminant : un faux cœur qui garde l'objet de l'appelant (ordre de ses clés) ou compare par `JSON.stringify` de
-  // cet objet diverge du cœur (champs ordonnés par `cover.rs`, comparaison par valeur).
+  // Discriminant : garder l'objet de l'appelant (ordre de ses clés) ou comparer par `JSON.stringify` de
+  // cet objet divergerait du cœur (champs ordonnés par `cover.rs`, comparaison par valeur).
   it("OH13 forme exacte : clés dans l'ordre du cœur ; même valeur donnée dans un autre ordre : aucune écriture", () => {
     const d = f.blank();
     const p = first(d);
@@ -6630,7 +6550,8 @@ describe.each(factories)("contrat OH13 : rideau et projecteur : $name", ({ f }) 
   });
 });
 
-describe.each(factories)("contrat OH13 : rideau mal formé : $name", ({ f }) => {
+describe("contrat OH13 : rideau mal formé : vrai module wasm", () => {
+  const f = realCore;
   it("OH13 ligne brute : rideau « x », 5, true, tableau, bord non fini : BadCover, sans écriture", () => {
     const d = f.blank();
     const p = first(d);
@@ -6669,7 +6590,8 @@ describe("contrat OH13 : toPageView, rideau et projecteur", () => {
 
 // OH67 (M1) : la marge `inset` suit l'insertion d'une ligne et la défusion, dans la même étape ; seulement `inset`.
 // Patron écarté : la page posant la marge après coup (`SetTableLook`, deux étapes) ou toutes les clés de la voisine.
-describe.each(c10bFactories)("contrat OH67 marge : $name", ({ f }) => {
+describe("contrat OH67 marge : vrai module wasm", () => {
+  const f = realCore;
   const WRITER = { left: 9.35, top: 16.09 };
   const looks = (t: TableData): string[] =>
     t.cells
@@ -6721,10 +6643,11 @@ describe.each(c10bFactories)("contrat OH67 marge : $name", ({ f }) => {
 
 // OH68 (T5, D6 règle unique) : dégradé d'une forme remplissable. Chemin de référence : `style.rs` (`if filled { match
 // (&p.gradient, &p.fill) … }`) et `fill.rs` (`had`) ; `fill` touche deux clés dans la même étape, `gradient` du patch
-// l'emporte. Le faux cœur en est le miroir : un `fill` écrit sans regarder `gradient` laisserait le dégradé et ne
+// l'emporte. Un `fill` écrit sans regarder `gradient` laisserait le dégradé et ne
 // ferait aucune étape quand la couleur est la même (tests 2 et 3).
 const OH68_G = ["linear", 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, "#ff0000", 1, "#0000ff"] as const;
-describe.each(factories)("contrat OH68 dégradé : $name", ({ f }) => {
+describe("contrat OH68 dégradé : vrai module wasm", () => {
+  const f = realCore;
   const pen = { color: "#1e40af", width: 4 };
   const add = (d: CoreDocument, shape: ShapeKind, fill: string | null = null): string =>
     d.apply({ type: "AddShape", page: first(d), shape, x0: 0, y0: 0, x1: 100, y1: 50, style: pen, fill }).ids[0] ?? "";
@@ -6831,33 +6754,8 @@ describe.each(factories)("contrat OH68 dégradé : $name", ({ f }) => {
   });
 });
 
-// OH68 (T5, U3) : miroir de `unreadable_gradient_reads_absent_and_is_kept` (cœur, T4) ; le fichier de la fausse liaison
-// est du JSON, le vrai module le couvre dans `crates/roomboard-core/tests/degrades.rs`.
-describe("contrat OH68 dégradé illisible : fausse liaison", () => {
-  it("OH68 dégradé illisible : lu absent, gardé à l'enregistrement ; fill seul le retire, une étape", () => {
-    const d = fakeCore.blank();
-    const pen = { color: "#1e40af", width: 4 };
-    const r = d.apply({ type: "AddShape", page: first(d), shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: pen, fill: "#800080" }).ids[0] ?? "";
-    d.apply({ type: "SetStyle", ids: [r], patch: { gradient: OH68_G } });
-    const text = new TextDecoder().decode(d.save(now, "0.1.0"));
-    const bad = text.replace(/"gradient":\[[^\]]*\]/, '"gradient":"x"');
-    expect(bad).not.toBe(text);
-    const e = fakeCore.load(new TextEncoder().encode(bad));
-    const gradientOf = (x: CoreDocument): unknown => (x.element(r) as ShapeElement | null)?.shape.gradient;
-    expect(gradientOf(e)).toBeUndefined();
-    expect(new TextDecoder().decode(e.save(now, "0.1.0"))).toContain('"gradient":"x"');
-    unchanged(e, () => expect(e.apply({ type: "SetStyle", ids: [r], patch: { color: "#1e40af", width: 4, opacity: 100 } }).ids).toEqual([]));
-    expect(e.apply({ type: "SetStyle", ids: [r], patch: { fill: "#800080" } }).ids).toEqual([r]);
-    expect(new TextDecoder().decode(e.save(now, "0.1.0"))).not.toContain('"gradient"');
-    e.undo();
-    expect(new TextDecoder().decode(e.save(now, "0.1.0"))).toContain('"gradient":"x"');
-    d.free();
-    e.free();
-  });
-});
-
-// OI68 (T2, D27, D29) : un cadre est un inconnu `frame` sans forme ; les deux cœurs jouent les mêmes scénarios.
-// Discrimine le patron écarté (une sorte connue `frame` dans la fausse liaison, champ `e.frame`) : la vue d'un cadre doit
+// OI68 (T2, D27, D29) : un cadre est un inconnu `frame` sans forme.
+// Discrimine le patron écarté (une sorte connue `frame`, champ `e.frame`) : la vue d'un cadre doit
 // rester `unknown` (`sourceKind: "frame"`), sans boîte ni toucher, et son brut ressort tel quel de `save`.
 const OI68_TOUT: Bounds = { x0: 0, y0: 0, x1: 2000, y1: 2000 };
 const oi68Unknown = (d: CoreDocument, id: string): UnknownData | undefined =>
@@ -6928,7 +6826,6 @@ const oi68Contrat = (make: () => CoreFactory): void => {
     expect(unknownOf(FRAME_TEMPLATE_IDS.landscape)).toEqual({ kind: "unknown", sourceKind: "frame", w: 297, h: 210 });
   });
 };
-describe("OI68 cadre : fausse liaison", () => oi68Contrat(() => fakeCore));
 describe("OI68 cadre : vrai module wasm", () => oi68Contrat(() => realCore));
 
 describe("OI68 cadre : toElementView et le nom d'un inconnu", () => {
@@ -6950,22 +6847,25 @@ describe("OI68 cadre : toElementView et le nom d'un inconnu", () => {
   });
 });
 
-// OI68 (T2, S5) : parité des deux cœurs sur ce que seul le vrai module peut dire (fichiers d'un cœur chacun).
-describe("OI68 cadre : parité des deux cœurs", () => {
+// OI68 (T2, S5) : ce que seul le vrai module peut dire (fichier du cœur, gabarit).
+describe("OI68 cadre : fichier du cœur et gabarit", () => {
   const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 
-  it("OI68 cadre : SetShapeLabel sur un autre inconnu refuse du même message dans les deux cœurs", () => {
+  it("OI68 cadre : SetShapeLabel sur un autre inconnu refuse du message du cœur", () => {
     const real = realCore.load(bytesOf("../../../../crates/roomboard-core/tests/fixtures/element-inconnu.roomboard"));
-    const fake = fakeCore.load(bytesOf("./fixtures/element-inconnu.fake.json"));
-    const refused = (d: CoreDocument): string => messageOf(() => d.apply({ type: "SetShapeLabel", id: "h1", label: "x" }));
-    expect(refused(real)).not.toBe("aucune erreur");
-    expect(refused(fake)).toBe(refused(real));
+    expect(messageOf(() => real.apply({ type: "SetShapeLabel", id: "h1", label: "x" }))).toBe(
+      "forme invalide (rect, ellipse, line ou arrow, coins finis attendus)",
+    );
     real.free();
   });
 
-  it("OI68 cadre : le gabarit des deux cœurs donne les mêmes trois vues", () => {
-    const vues = (f: CoreFactory): unknown[] => Object.values(FRAME_TEMPLATE_IDS).map((id) => frameTemplateFor(f).element(id));
-    expect(vues(realCore)).toEqual(vues(fakeCore));
+  it("OI68 cadre : le gabarit donne exactement ces trois vues", () => {
+    const unknown = (w: number, h: number) => ({ sourceKind: "frame", w, h });
+    expect(Object.values(FRAME_TEMPLATE_IDS).map((id) => frameTemplateFor(realCore).element(id))).toEqual([
+      { id: "cadre", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: unknown(1, 1) },
+      { id: "cadre-a4-portrait", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: unknown(210, 297) },
+      { id: "cadre-a4-paysage", kind: "unknown", transform: [1, 0, 0, 1, 0, 0], unknown: unknown(297, 210) },
+    ]);
   });
 });
 
