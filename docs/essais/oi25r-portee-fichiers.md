@@ -13,7 +13,10 @@ prévu. Aucun code produit ne change.
 - `link_media` et `convert_office` (`apps/desktop/src-tauri/src/main.rs`) appellent la même aide :
   `GrantedPaths::grant_if_in_scope(&path, |p| app.fs_scope().is_allowed(p))` (`crates/roomboard-shell/src/lib.rs`).
 - L'aide canonicalise le chemin une fois. Elle accepte s'il est déjà accordé (dépôt, lancement), sinon si la portée
-  d'exécution le permet. Sinon : `NotGranted`, « fichier non accordé ».
+  d'exécution le permet. Sinon, `link_media` rend « fichier non accordé » (`ReadError::NotGranted`) et
+  `convert_office` rend le code `not-granted` (`ConvertError::NotGranted`).
+- L'aide refuse aussi quand `canonicalize` échoue (fichier absent, accès refusé, OneDrive arrêté). Le message est le
+  même : il ne distingue pas « hors portée » de « chemin illisible ».
 - `GrantedPaths` ne compare que des chemins canoniques, des deux côtés : à l'accord comme à la lecture.
 
 ## Pourquoi la capacité `fs:scope` ne suffit pas
@@ -22,22 +25,31 @@ prévu. Aucun code produit ne change.
   du greffon fs appelées par la page (`readFile`, `writeFile`, …), par `GlobalScope`.
 - `app.fs_scope()` rend une autre portée, celle d'exécution. Le greffon la crée vide :
   `tauri-plugin-fs` 2.7.1, `src/lib.rs`, `tauri::fs::Scope::new(app, &FsScope::Scope { allow: Vec::new(), .. })`.
-- Seule la boîte de choix y ajoute un fichier : `tauri-plugin-dialog` 2.8.4, `src/commands.rs`, `s.allow_file(&path)`
-  pour chaque fichier choisi. « Importer » passe par cette boîte (`host-tauri.ts`, `pick()` → `dialog.openMany`).
-- Ce comportement est voulu : la coque n'accorde que le fichier choisi, jamais un dossier en bloc.
+- Seules les boîtes y ajoutent une entrée (`tauri-plugin-dialog` 2.8.4, `src/commands.rs`) : chaque fichier choisi
+  par « Ouvrir », « Importer » ou « Enregistrer » (`allow_file`), et le dossier choisi pour « Ressources partagées »,
+  en entier (`allow_directory`, récursif, `host-tauri.ts`, `pickFolder`). « Importer » passe par la boîte
+  (`host-tauri.ts`, `pick()` → `dialog.openMany`). Le crochet de dépôt du greffon fs est coupé
+  (`scopeDroppedPaths: false`) : un fichier déposé est accordé par `GrantedPaths`, pas par la portée.
+- La page n'envoie à `link_media` et `convert_office` qu'un chemin venu d'une boîte, d'un dépôt ou du lancement. La
+  Bibliothèque lit ses fichiers par le greffon fs et n'appelle jamais ces commandes avec un chemin.
 
 ## Hypothèses et tests
 
-Tests : `crates/roomboard-shell/tests/portee_oi25.rs`. Ils modélisent la portée d'exécution par l'ensemble des chemins
-canoniques choisis dans la boîte. C'est ce que fait Tauri : `push_pattern` range la forme canonique du motif,
-`is_allowed` canonicalise le chemin testé (`tauri` 2.12.5, `src/scope/fs.rs`).
+La prémisse « portée d'exécution vide au départ » est établie par lecture des sources ci-dessus, pas par un test :
+src-tauri n'est pas construit sur la VM, et aucun test ne fait tourner `tauri::fs::Scope`.
+
+Tests : `crates/roomboard-shell/tests/portee_oi25.rs`. Ils jouent la conséquence de chaque hypothèse avec un modèle
+de la portée d'exécution : les chemins canoniques des fichiers choisis, et ceux sous un dossier choisi. C'est ce que
+fait Tauri : `push_pattern` range la forme canonique du motif, `is_allowed` canonicalise le chemin testé (`tauri`
+2.12.5, `src/scope/fs.rs`).
 
 | Hypothèse | Test | Résultat |
 | --- | --- | --- |
-| Fichier jamais choisi (essai par CDP) | `ressources_file_never_picked_is_refused` | refusé : c'est la cause |
+| Fichier jamais choisi (essai par CDP) | `ressources_file_never_picked_is_refused` | refusé, comme sur le PC |
 | Fichier choisi dans la boîte | `ressources_file_picked_in_dialog_is_granted` | accordé |
-| Un choix n'accorde pas le voisin | `picking_one_file_does_not_grant_its_neighbour` | refusé |
-| `.`, `..`, séparateurs doublés | `mixed_forms_of_the_picked_path_are_granted` | accordé |
+| Un choix de fichier n'accorde pas le voisin | `picking_one_file_does_not_grant_its_neighbour` | refusé |
+| Dossier partagé choisi | `shared_folder_picked_grants_only_files_below_it` | accordé dessous, refusé hors du dossier |
+| `.` et `..` | `mixed_forms_of_the_picked_path_are_granted` | accordé |
 | `Documents` redirigé par OneDrive, ou jonction | `onedrive_redirected_documents_is_granted_both_ways` (Unix, lien de dossier) | accordé dans les deux sens |
 | `\\?\C:\…` face à `C:\…`, casse, `/` et `\` mêlés | `verbatim_case_and_separators_are_granted_on_windows` | Windows seulement, non lancé (aucune CI Windows) |
 | Une seule aide pour les deux commandes | `link_media_and_convert_office_share_one_scope_check` | vrai |

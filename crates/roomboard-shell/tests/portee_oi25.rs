@@ -3,12 +3,15 @@
 //! `link_media` et `convert_office` (main.rs) passent tous deux par `GrantedPaths::grant_if_in_scope`, avec pour
 //! portée `app.fs_scope().is_allowed`. Cette portée d'exécution du greffon fs part vide (tauri-plugin-fs 2.7.1,
 //! lib.rs, `Scope::new(.., allow: Vec::new())`) : la portée `fs:scope` de la capacité (`$DOCUMENT/RoomBoard/Ressources/**`)
-//! n'y entre pas, elle ne vaut que pour les commandes du greffon. Seule la boîte de choix y ajoute un fichier
-//! (tauri-plugin-dialog 2.8.4, commands.rs, `allow_file` sur le chemin choisi), et Tauri y range aussi la forme
-//! canonique du chemin (`push_pattern`) puis canonicalise le chemin testé (`is_allowed`).
+//! n'y entre pas, elle ne vaut que pour les commandes du greffon. Seules les boîtes y ajoutent une entrée
+//! (tauri-plugin-dialog 2.8.4, commands.rs) : le fichier choisi (`allow_file`), ou le dossier partagé choisi, en entier
+//! (`allow_directory`, récursif). Tauri y range aussi la forme canonique (`push_pattern`) et canonicalise le chemin
+//! testé (`is_allowed`).
 //!
-//! Ces tests jouent chaque hypothèse avec un modèle de cette portée : l'ensemble des chemins canoniques choisis dans la
-//! boîte. Les formes propres à Windows (`\\?\`, casse) ne tournent que sous Windows ; aucune CI Windows n'existe.
+//! La prémisse « portée vide au départ » est établie par lecture de ces sources, pas par un test : src-tauri n'est pas
+//! construit sur la VM. Ces tests jouent la conséquence de chaque hypothèse avec un modèle de cette portée : les chemins
+//! canoniques des fichiers choisis, et ceux sous un dossier choisi. Les formes propres à Windows (`\\?\`, casse) ne
+//! tournent que sous Windows ; aucune CI Windows n'existe.
 use roomboard_shell::GrantedPaths;
 use std::collections::HashSet;
 use std::fs;
@@ -27,6 +30,12 @@ fn picked(paths: &[&Path]) -> impl Fn(&Path) -> bool {
     move |p: &Path| set.contains(&p.canonicalize().unwrap())
 }
 
+/// Portée d'exécution après le choix d'un dossier partagé (`allow_directory`, récursif) : tout chemin canonique dessous.
+fn picked_folder(folder: &Path) -> impl Fn(&Path) -> bool {
+    let root = folder.canonicalize().unwrap();
+    move |p: &Path| p.canonicalize().unwrap().starts_with(&root)
+}
+
 /// `Documents/RoomBoard/Ressources/clip.mp4` sous `home`, rendu avec son dossier `Ressources`.
 fn ressources_file(home: &Path) -> PathBuf {
     let r = home.join("Documents").join("RoomBoard").join("Ressources");
@@ -36,13 +45,15 @@ fn ressources_file(home: &Path) -> PathBuf {
     f
 }
 
-/// Cause : l'essai par CDP appelait `link_media` sur un fichier jamais choisi dans la boîte. Portée d'exécution vide,
-/// fichier jamais accordé : refus, quelle que soit la forme du chemin.
+/// Cause : l'essai par CDP appelait `link_media` sur un fichier jamais choisi dans la boîte. La portée d'exécution ne
+/// tient que ce qui a été choisi (ici un autre fichier) ; le fichier n'est pas accordé : refus.
 #[test]
 fn ressources_file_never_picked_is_refused() {
     let f = ressources_file(&dir("never"));
+    let other = f.with_file_name("choisi.mp4");
+    fs::write(&other, b"o").unwrap();
     let g = GrantedPaths::default();
-    assert_eq!(g.grant_if_in_scope(&f, picked(&[])), None);
+    assert_eq!(g.grant_if_in_scope(&f, picked(&[&other])), None);
 }
 
 /// Parcours réel : le même fichier choisi dans la boîte est accordé, sous le chemin canonique.
@@ -57,7 +68,7 @@ fn ressources_file_picked_in_dialog_is_granted() {
     assert!(g.granted_path(&f).is_some());
 }
 
-/// Choisir un fichier n'accorde pas son voisin du même dossier (aucun dossier accordé en bloc).
+/// Choisir un fichier n'accorde pas son voisin du même dossier.
 #[test]
 fn picking_one_file_does_not_grant_its_neighbour() {
     let f = ressources_file(&dir("neighbour"));
@@ -67,7 +78,27 @@ fn picking_one_file_does_not_grant_its_neighbour() {
     assert_eq!(g.grant_if_in_scope(&other, picked(&[&f])), None);
 }
 
-/// Séparateurs doublés, `.` et `..` : les deux côtés comparent la forme canonique.
+/// Dossier partagé choisi par la boîte (« Ressources partagées ») : un fichier dessous est accordé, un fichier de
+/// `Documents/RoomBoard/Ressources` hors de ce dossier ne l'est pas.
+#[test]
+fn shared_folder_picked_grants_only_files_below_it() {
+    let home = dir("shared");
+    let shared = home.join("Partage").join("x");
+    fs::create_dir_all(&shared).unwrap();
+    let inside = shared.join("film.mp4");
+    fs::write(&inside, b"f").unwrap();
+    let outside = ressources_file(&home);
+    let g = GrantedPaths::default();
+    assert!(g
+        .grant_if_in_scope(&inside, picked_folder(&home.join("Partage")))
+        .is_some());
+    assert_eq!(
+        g.grant_if_in_scope(&outside, picked_folder(&home.join("Partage"))),
+        None
+    );
+}
+
+/// `.` et `..` : les deux côtés comparent la forme canonique (séparateurs mêlés : test Windows plus bas).
 #[test]
 fn mixed_forms_of_the_picked_path_are_granted() {
     let home = dir("forms");
@@ -80,10 +111,10 @@ fn mixed_forms_of_the_picked_path_are_granted() {
         .join("..")
         .join("Ressources")
         .join("clip.mp4");
-    let doubled = PathBuf::from(f.to_string_lossy().replace("Ressources/", "Ressources//"));
     let g = GrantedPaths::default();
     assert!(g.grant_if_in_scope(&messy, picked(&[&f])).is_some());
-    assert!(g.grant_if_in_scope(&doubled, picked(&[&messy])).is_some());
+    let g = GrantedPaths::default();
+    assert!(g.grant_if_in_scope(&f, picked(&[&messy])).is_some());
 }
 
 /// `Documents` redirigé par OneDrive, ou joint par une jonction : la boîte rend un chemin, la page en envoie un autre
@@ -145,8 +176,12 @@ fn verbatim_case_and_separators_are_granted_on_windows() {
 fn link_media_and_convert_office_share_one_scope_check() {
     const MAIN_RS: &str = include_str!("../../../apps/desktop/src-tauri/src/main.rs");
     for c in ["fn link_media(", "fn convert_office("] {
-        let body = MAIN_RS.split(c).nth(1).expect(c);
-        let body = &body[..body.find("\n}\n").expect("fin de fonction")];
+        // Corps jusqu'à la première accolade de fin en colonne 0 ; « \n} » vaut aussi pour une copie en CRLF.
+        let body = MAIN_RS
+            .split(c)
+            .nth(1)
+            .and_then(|b| b.split("\n}").next())
+            .expect(c);
         assert!(
             body.contains(".grant_if_in_scope(") && body.contains(".fs_scope().is_allowed("),
             "{c} ne passe pas par grant_if_in_scope et fs_scope"
