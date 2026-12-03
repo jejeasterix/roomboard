@@ -1507,13 +1507,12 @@ async function buildBoardSession(
     if (!(await openOrbit(m))) engine.report(SOLID_NO_WEBGL);
   };
   // Contexte perdu pendant l'orbite (X26) : la séance tombe, l'orbite aussi (sinon elle capterait les gestes).
-  const offModels = models.onChange(() => {
+  undo.push(models.onChange(() => {
     if (orbit !== null && models.current() !== orbit.id) closeOrbit();
     markModel3d();
-  });
-  undo.push(offModels);
-  // Après `offModels` : joué avant lui, comme l'orbite fermée l'était avant le désabonnement des séances.
-  undo.push(closeOrbit);
+  }));
+  undo.push(closeOrbit); // joué avant le désabonnement des séances, comme avant OI81-R2
+
   let markedPage = engine.state().page;
   let markedVersion = engine.state().version;
   const mark = (s: EngineState): void => {
@@ -1774,8 +1773,9 @@ async function buildBoardSession(
     dispose() {
       if (disposed) return;
       disposed = true;
-      // OI81-R2 : la liste de l'échec de la création, à l'envers ; le document après tout ce qui le lit.
-      for (const free of [...undo].reverse()) free();
+      // OI81-R2 : la liste de l'échec de la création, à l'envers, vidée (rien n'est gardé vivant par la session fermée) ;
+      // le document après tout ce qui le lit. Une erreur passe, comme avant : sans `try`, contrairement à l'échec.
+      for (const free of undo.splice(0).reverse()) free();
       doc.free();
     },
   };
