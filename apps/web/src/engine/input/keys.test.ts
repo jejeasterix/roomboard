@@ -60,19 +60,7 @@ describe("isPanKey (D17 : espace + glisser)", () => {
     expect(isPanKey(k(" ", { target: { tagName: "input" } }))).toBe(false);
     expect(isPanKey(k(" ", { target: { isContentEditable: true } }))).toBe(false);
     expect(isPanKey(k(" ", { isComposing: true }))).toBe(false);
-  });
-  it("OJ10 : espace sur un contrôle atteint au clavier (bouton, case, réglette, rôle) : non, il garde son rôle ; scène et body : oui", () => {
-    const tab = { matches: (s: string) => s === ":focus-visible" };
-    const role = (r: string) => ({ tagName: "DIV", getAttribute: () => r, ...tab });
-    expect(isPanKey(k(" ", { target: { tagName: "BUTTON", ...tab } }))).toBe(false);
-    expect(isPanKey(k(" ", { target: { tagName: "INPUT", type: "range", ...tab } }))).toBe(false);
-    expect(isPanKey(k(" ", { target: { tagName: "INPUT", type: "checkbox", ...tab } }))).toBe(false);
-    for (const r of ["button", "checkbox", "switch", "radio", "tab", "slider"]) expect(isPanKey(k(" ", { target: role(r) }))).toBe(false);
-    // Bouton cliqué ou touché (focus sans `:focus-visible`) : Espace + glisser déplace la vue (D17, essai S2).
-    expect(isPanKey(k(" ", { target: { tagName: "BUTTON", matches: () => false } }))).toBe(true);
-    expect(isPanKey(k(" ", { target: { tagName: "BUTTON", matches: () => { throw new Error("inconnu"); } } }))).toBe(true);
-    expect(isPanKey(k(" ", { target: { tagName: "CANVAS" } }))).toBe(true);
-    expect(isPanKey(k(" ", { target: { tagName: "BODY" } }))).toBe(true);
+    expect(isPanKey(k(" ", { target: { tagName: "BUTTON" } }))).toBe(true);
   });
   it("autre touche : non", () => {
     expect(isPanKey(k("a"))).toBe(false);

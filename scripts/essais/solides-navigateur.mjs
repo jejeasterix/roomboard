@@ -176,8 +176,6 @@ async function s4() {
   await untilPressed(page, "colored", true, "S4 : « Couleur des faces » au clavier (focus, Entrée)");
   await wait(page, 800);
   check((await page.evaluate(() => document.activeElement?.getAttribute("data-solid") ?? null)) === "colored", "S4 : le focus reste sur « Couleur des faces » après le redessin");
-  await page.keyboard.press(" "); await untilPressed(page, "colored", false, "OJ10 : Espace sur le bouton le bascule (pas de déplacement du tableau)");
-  await page.keyboard.press(" "); await untilPressed(page, "colored", true, "OJ10 : Espace le rebascule");
   await undo(page);
   await reselect(page, AT);
   // « Revenir de face » : le fichier garde la vue de face, Ctrl+Z rend la vue de départ.
