@@ -120,6 +120,27 @@ describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la ca
     expect(prev).toBeUndefined();
     expect(fresh).toEqual({ x: home.x - WINDOW_CASCADE_STEP, y: 88 + WINDOW_CASCADE_STEP, w: 416, h: 560 });
   });
+  it("iPad : la première fermée, la neuve se pose à droite de celle restée à gauche, sans la recouvrir", () => {
+    const lim: WindowLimits = { min, area: { w: 820, h: 1000 } };
+    const home = { x: 820 - 16 - 416, y: 88 };
+    const left = { x: 16, y: 88, w: 386, h: 560 };
+    const { fresh, prev } = placeNext([left], size, home, lim);
+    expect(prev).toBeUndefined();
+    expect(fresh).toEqual({ x: 16 + 386 + SIDE_GAP, y: 88, w: 820 - 16 - (16 + 386 + SIDE_GAP), h: 560 });
+    expect(apart(left, fresh) && inside(fresh, lim.area)).toBe(true);
+  });
+  it("bureau : la première fermée, la neuve reprend la place de départ libre", () => {
+    const lim: WindowLimits = { min, area: { w: 1440, h: 900 } };
+    const home = { x: 1440 - 16 - 416, y: 88 };
+    const left = { x: home.x - SIDE_GAP - 416, y: 88, w: 416, h: 560 };
+    expect(placeNext([left], size, home, lim)).toEqual({ fresh: { ...home, ...size } });
+  });
+  it("bureau : une première fenêtre agrandie n'est pas rétrécie à l'ouverture de la deuxième", () => {
+    const lim: WindowLimits = { min, area: { w: 1440, h: 900 } };
+    const home = { x: 1440 - 16 - 416, y: 88 };
+    const big = { x: 16, y: 88, w: 900, h: 560 };
+    expect(placeNext([big], size, home, lim).prev).toBeUndefined();
+  });
   it("case trop basse : cascade", () => {
     const lim: WindowLimits = { min, area: { w: 820, h: 640 } };
     const home = { x: 388, y: 88 };

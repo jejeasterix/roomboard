@@ -72,14 +72,26 @@ export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, h
   return { x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP };
 }
 
-/** OJ7 : place de la fenêtre neuve (`fresh`). Quand il n'y a plus de place à côté (case étroite, iPad), la précédente et la
- *  neuve se rétrécissent à la même largeur et se posent côte à côte (le bord droit de la précédente reste en place) :
- *  `prev` est alors sa nouvelle place. Seulement si cette largeur reste au minimum et si la hauteur tient ; sinon la cascade. */
+/** OJ7 : place de la fenêtre neuve (`fresh`), dans cet ordre : la place de départ si elle est libre ; sinon `placeBeside` ;
+ *  sur une case étroite (iPad), à droite de la précédente, rétrécie à la place qui reste, ou bien la précédente et la neuve
+ *  rétrécies à la même largeur, côte à côte (le bord droit de la précédente reste en place ; `prev` est alors sa nouvelle place),
+ *  tant que la largeur reste au minimum et que la hauteur tient ; sinon la cascade. */
 export function placeNext(placed: readonly WindowRect[], size: Box, home: Point, lim: WindowLimits): { fresh: WindowRect; prev?: WindowRect } {
   const last = placed.at(-1);
-  if (last !== undefined && placeBeside(placed, size, home, lim.area) === null) {
+  const apart = (a: WindowRect, b: WindowRect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const atHome = { x: home.x, y: home.y, w: size.w, h: size.h };
+  // Place de départ libre (la fenêtre qui l'occupait est fermée) : la neuve la reprend.
+  if (last !== undefined && placed.every((r) => apart(r, atHome))) return { fresh: fitWindow(atHome, lim) };
+  // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) : au bureau, une fenêtre agrandie reste telle quelle.
+  const narrow = !unmeasured(lim) && lim.area.w < 2 * (size.w + EDGE) + SIDE_GAP;
+  if (last !== undefined && narrow && placeBeside(placed, size, home, lim.area) === null) {
+    // À droite de la précédente, rétrécie à la place qui reste (la première fermée laisse sa place à droite).
+    const rx = last.x + last.w + SIDE_GAP;
+    const rw = Math.min(size.w, lim.area.w - EDGE - rx);
+    const right = { x: rx, y: last.y, w: rw, h: size.h };
+    if (rw >= lim.min.w && last.y + size.h <= lim.area.h && placed.every((r) => apart(r, right))) return { fresh: right };
     const cw = Math.floor((last.x + last.w - EDGE - SIDE_GAP) / 2);
-    if (cw >= lim.min.w && (unmeasured(lim) || last.y + size.h <= lim.area.h)) {
+    if (cw >= lim.min.w && last.y + size.h <= lim.area.h) {
       return { fresh: { x: EDGE, y: last.y, w: cw, h: size.h }, prev: { ...last, x: last.x + last.w - cw, w: cw } };
     }
   }
