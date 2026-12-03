@@ -14,7 +14,7 @@ import { MAX_INNER_POINTS } from "../../core/shapes";
 import { screenToWorld, worldToScreen, type Camera } from "../camera";
 import { DOUBLE_TAP_PX, isDoubleTap, type Tap } from "../input/double-tap";
 import type { CloseReason } from "../input/gesture";
-import { editAction, enterAction, isPanKey, nudgeKey, type KeyLike } from "../input/keys";
+import { editAction, enterAction, inControl, isPanKey, nudgeKey, type KeyLike } from "../input/keys";
 import { DEFAULT_ITEM_STYLE, type ItemStyle } from "../item-style";
 import { EMPTY_OVERLAY, type ShapePreview, type TraceOverlay } from "../render/overlay";
 import { newSeed } from "../render/sketch";
@@ -317,7 +317,7 @@ export function createTraceTool(ctx: ToolContext, style: () => ItemStyle, hud?: 
     }
     if (isPanKey(e)) {
       // D31 : Espace n'est pris que curseur montré ; sinon espace + glisser déplace la vue comme avant.
-      if (nc.at() === null) return false;
+      if (nc.at() === null || inControl(e.target)) return false;
       placeCursor();
       return true;
     }

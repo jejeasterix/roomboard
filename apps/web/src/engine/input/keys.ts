@@ -19,6 +19,7 @@ export interface KeyLike {
     readonly isContentEditable?: boolean;
     readonly getAttribute?: (name: string) => string | null;
     readonly closest?: (selector: string) => unknown;
+    readonly matches?: (selector: string) => boolean;
   } | null;
 }
 
@@ -50,10 +51,21 @@ export const inControl = (t: KeyLike["target"]): boolean => {
   return role !== null && role !== undefined && CONTROL_ROLES.has(role);
 };
 
-/** Barre d'espace sans Ctrl, Cmd ni Alt, hors composition IME, hors contrôle (champ, bouton, case, réglette, rôle :
- *  `inControl` couvre aussi `inEditable`) qui l'active lui-même (D17 : espace + glisser ; OJ10 : tactile d'abord, clavier ensuite). */
+/** Focus venu du clavier (`:focus-visible`) : un bouton atteint par Tab ; pas un bouton cliqué ou touché, qui garde le
+ *  focus sans l'afficher. Un navigateur qui ne connaît pas le sélecteur : non. */
+const keyboardFocused = (t: KeyLike["target"]): boolean => {
+  try {
+    return t?.matches?.(":focus-visible") === true;
+  } catch {
+    return false;
+  }
+};
+
+/** Barre d'espace sans Ctrl, Cmd ni Alt, hors composition IME, hors champ de saisie, et hors contrôle atteint au clavier
+ *  (bouton, case, réglette, rôle) : Espace l'active (OJ10, tactile d'abord, clavier ensuite). Un contrôle cliqué ou touché
+ *  garde le focus sans l'afficher : Espace + glisser y déplace la vue comme avant (D17, essai S2). */
 export function isPanKey(e: KeyLike): boolean {
-  return e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inControl(e.target);
+  return e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target) && !(inControl(e.target) && keyboardFocused(e.target));
 }
 
 export type LinkDir = "up" | "down" | "left" | "right";

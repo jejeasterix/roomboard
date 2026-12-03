@@ -419,8 +419,11 @@ describe("createEngine", () => {
 
   it("OJ10 : espace sur un bouton : le navigateur l'active, le tableau ne passe pas en déplacement ; sur la scène : déplacement", () => {
     const { engine } = setup();
-    expect(engine.key(key(" ", { target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(engine.key(key(" ", { target: { tagName: "BUTTON", matches: (s: string) => s === ":focus-visible" } }))).toBe(false);
     expect(engine.panHeld()).toBe(false);
+    // Bouton cliqué (focus sans `:focus-visible`) : Espace garde son rôle sur le tableau.
+    expect(engine.key(key(" ", { target: { tagName: "BUTTON", matches: () => false } }))).toBe(true);
+    engine.releaseKeys();
     expect(engine.key(key(" ", { target: { tagName: "CANVAS" } }))).toBe(true);
     expect(engine.panHeld()).toBe(true);
   });
