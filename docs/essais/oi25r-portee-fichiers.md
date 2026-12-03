@@ -38,25 +38,23 @@ prévu. Aucun code produit ne change.
 La prémisse « portée d'exécution vide au départ » est établie par lecture des sources ci-dessus, pas par un test :
 src-tauri n'est pas construit sur la VM, et aucun test ne fait tourner `tauri::fs::Scope`.
 
-Tests : `crates/roomboard-shell/tests/portee_oi25.rs`. Ils jouent la conséquence de chaque hypothèse avec un modèle
-de la portée d'exécution : les chemins canoniques des fichiers choisis, et ceux sous un dossier choisi. C'est ce que
-fait Tauri : `push_pattern` range la forme canonique du motif, `is_allowed` canonicalise le chemin testé (`tauri`
-2.12.5, `src/scope/fs.rs`).
+Tests : module `tests::oi25` de `crates/roomboard-shell/src/lib.rs`. Ils jouent la conséquence de chaque hypothèse
+avec un modèle de la portée d'exécution : les chemins canoniques des fichiers choisis, et ceux sous un dossier choisi.
+C'est ce que fait Tauri : `push_pattern` range la forme canonique du motif, `is_allowed` canonicalise le chemin testé
+(`tauri` 2.12.5, `src/scope/fs.rs`).
 
 | Hypothèse | Test | Résultat |
 | --- | --- | --- |
-| Fichier jamais choisi (essai par CDP) | `ressources_file_never_picked_is_refused` | refusé, comme sur le PC |
-| Fichier choisi dans la boîte | `ressources_file_picked_in_dialog_is_granted` | accordé |
-| Un choix de fichier n'accorde pas le voisin | `picking_one_file_does_not_grant_its_neighbour` | refusé |
-| Dossier partagé choisi | `shared_folder_picked_grants_only_files_below_it` | accordé dessous, refusé hors du dossier |
-| `.` et `..` | `mixed_forms_of_the_picked_path_are_granted` | accordé |
-| `Documents` redirigé par OneDrive, ou jonction | `onedrive_redirected_documents_is_granted_both_ways` (Unix, lien de dossier) | accordé dans les deux sens |
+| Fichier jamais choisi (essai par CDP) | `never_picked_file_is_refused` | refusé, comme sur le PC |
+| Fichier choisi dans la boîte, `.` et `..` compris | `picked_file_is_granted_in_any_form` | accordé |
+| Dossier partagé choisi | `shared_folder_grants_only_files_below_it` | accordé dessous, refusé hors du dossier |
+| `Documents` redirigé par OneDrive, ou jonction | `redirected_documents_is_granted_both_ways` (Unix, lien de dossier) | accordé dans les deux sens |
 | `\\?\C:\…` face à `C:\…`, casse, `/` et `\` mêlés | `verbatim_case_and_separators_are_granted_on_windows` | Windows seulement, non lancé (aucune CI Windows) |
-| Une seule aide pour les deux commandes | `link_media_and_convert_office_share_one_scope_check` | vrai |
+| Une seule aide pour les deux commandes | `link_media_and_convert_office_share_one_scope_check` (`tests/coque_c16.rs`) | vrai |
 
-Le test Windows se lance sur le PC par `cargo test -p roomboard-shell --test portee_oi25`. Sous Windows,
-`canonicalize` rend la forme `\\?\C:\…` avec la casse du disque, des deux côtés ; Tauri ajoute aussi la forme sans
-`\\?\` (`push_pattern`, `Prefix::VerbatimDisk`).
+Le test Windows se lance sur le PC par `cargo test -p roomboard-shell oi25`. Sous Windows, `canonicalize` rend la
+forme `\\?\C:\…` avec la casse du disque, des deux côtés ; Tauri ajoute aussi la forme sans `\\?\` (`push_pattern`,
+`Prefix::VerbatimDisk`).
 
 Les fichiers OneDrive « à la demande » ne sont pas des liens pour Rust : leur balise de point d'analyse (cloud) n'est
 pas un substitut de nom, donc `is_symlink()` est faux. Lu dans la source de la bibliothèque standard, non vérifié

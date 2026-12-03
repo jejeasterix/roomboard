@@ -573,4 +573,126 @@ mod tests {
         assert!(!has_media_extension(Path::new("c.txt")));
         assert!(!has_media_extension(Path::new("webm")));
     }
+
+    /// OI25-R : « fichier non accordé » sous `Documents\RoomBoard\Ressources` venait de l'essai par CDP (fichier jamais
+    /// choisi). Prémisse et sources : docs/essais/oi25r-portee-fichiers.md. Portée d'exécution modélisée (pas Tauri) :
+    /// chemins canoniques choisis dans la boîte, comme `tauri::fs::Scope` (`push_pattern`, `is_allowed`).
+    mod oi25 {
+        use super::*;
+
+        fn picked(chosen: &Path) -> impl Fn(&Path) -> bool {
+            let c = chosen.canonicalize().unwrap();
+            move |p: &Path| p.canonicalize().unwrap() == c
+        }
+
+        /// Dossier partagé choisi (`allow_directory`, récursif) : tout chemin canonique dessous.
+        fn picked_folder(folder: &Path) -> impl Fn(&Path) -> bool {
+            let root = folder.canonicalize().unwrap();
+            move |p: &Path| p.canonicalize().unwrap().starts_with(&root)
+        }
+
+        fn clip(d: &Path) -> PathBuf {
+            let f = d.join("clip.mp4");
+            fs::write(&f, b"m").unwrap();
+            f
+        }
+
+        /// La cause : un fichier jamais choisi (ici un autre l'est) est refusé.
+        #[test]
+        fn never_picked_file_is_refused() {
+            let f = clip(&dir("oi25-never"));
+            let other = f.with_file_name("choisi.mp4");
+            fs::write(&other, b"o").unwrap();
+            assert_eq!(
+                GrantedPaths::default().grant_if_in_scope(&f, picked(&other)),
+                None
+            );
+        }
+
+        /// Le parcours réel : le fichier choisi est accordé sous son chemin canonique, `.` et `..` compris.
+        #[test]
+        fn picked_file_is_granted_in_any_form() {
+            let d = dir("oi25-picked");
+            let f = clip(&d);
+            let messy = d
+                .join(".")
+                .join("..")
+                .join(d.file_name().unwrap())
+                .join("clip.mp4");
+            let g = GrantedPaths::default();
+            assert_eq!(
+                g.grant_if_in_scope(&messy, picked(&f)),
+                Some(f.canonicalize().unwrap())
+            );
+            assert!(GrantedPaths::default()
+                .grant_if_in_scope(&f, picked(&messy))
+                .is_some());
+        }
+
+        /// Dossier partagé choisi : un fichier dessous est accordé, un fichier hors du dossier ne l'est pas.
+        #[test]
+        fn shared_folder_grants_only_files_below_it() {
+            let d = dir("oi25-shared");
+            let shared = d.join("Partage").join("x");
+            fs::create_dir_all(&shared).unwrap();
+            let inside = clip(&shared);
+            let outside = clip(&d);
+            let g = GrantedPaths::default();
+            assert!(g
+                .grant_if_in_scope(&inside, picked_folder(&d.join("Partage")))
+                .is_some());
+            assert_eq!(
+                g.grant_if_in_scope(&outside, picked_folder(&d.join("Partage"))),
+                None
+            );
+        }
+
+        /// `Documents` redirigé par OneDrive, ou jonction : un lien de dossier joue la redirection ; les deux sens.
+        #[cfg(unix)]
+        #[test]
+        fn redirected_documents_is_granted_both_ways() {
+            let d = dir("oi25-onedrive");
+            let real_dir = d.join("OneDrive").join("Documents");
+            fs::create_dir_all(&real_dir).unwrap();
+            let real = clip(&real_dir);
+            std::os::unix::fs::symlink(&real_dir, d.join("Documents")).unwrap();
+            let via_link = d.join("Documents").join("clip.mp4");
+            let g = GrantedPaths::default();
+            assert_eq!(
+                g.grant_if_in_scope(&via_link, picked(&real)),
+                Some(real.canonicalize().unwrap())
+            );
+            let g = GrantedPaths::default();
+            assert!(g.grant_if_in_scope(&real, picked(&via_link)).is_some());
+            assert!(g.granted_path(&via_link).is_some());
+        }
+
+        /// Windows seulement, aucune CI Windows : `cargo test -p roomboard-shell oi25` sur le PC. `\\?\C:\…` face à
+        /// `C:\…`, casse, `/` et `\` mêlés : `canonicalize` rend la même forme des deux côtés.
+        #[cfg(windows)]
+        #[test]
+        fn verbatim_case_and_separators_are_granted_on_windows() {
+            let f = clip(&dir("oi25-windows"));
+            let plain = f.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+            let verbatim = PathBuf::from(format!(r"\\?\{plain}"));
+            let upper = PathBuf::from(plain.to_uppercase());
+            let slashes = PathBuf::from(plain.replace('\\', "/"));
+            let plain = PathBuf::from(plain);
+            for (asked, chosen) in [
+                (&verbatim, &plain),
+                (&plain, &verbatim),
+                (&upper, &plain),
+                (&slashes, &verbatim),
+            ] {
+                assert!(
+                    GrantedPaths::default()
+                        .grant_if_in_scope(asked, picked(chosen))
+                        .is_some(),
+                    "{} refusé, choisi {}",
+                    asked.display(),
+                    chosen.display()
+                );
+            }
+        }
+    }
 }
