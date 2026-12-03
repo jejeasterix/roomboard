@@ -2299,3 +2299,95 @@ describe("Vue éclatée de la séance", () => {
     expect(s.pieceGrab({ x: 0.5, y: 0.5 })).not.toBeNull();
   });
 });
+
+describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la création", () => {
+  /** Abonnements vivants de la session aux objets partagés entre onglets : style courant, réglages, et l'écouteur
+   *  `online` de la fenêtre (posé par les cadres web, retiré par `webFrames.dispose`). */
+  const counted = (): { readonly shared: SessionShared; readonly live: () => { style: number; settings: number; online: number } } => {
+    let style = 0;
+    let settings = 0;
+    let online = 0;
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation((type: string, ...rest: [EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?]) => {
+      if (type === "online") online++;
+      add(type, ...rest);
+    });
+    vi.spyOn(window, "removeEventListener").mockImplementation((type: string, ...rest: [EventListenerOrEventListenerObject, (boolean | EventListenerOptions)?]) => {
+      if (type === "online") online--;
+      remove(type, ...rest);
+    });
+    const hub = createSharedItemStyle(() => null, () => undefined);
+    const store = shared.settings;
+    return {
+      shared: {
+        ...shared,
+        ...hub,
+        subscribeItemStyle(cb) {
+          style++;
+          const off = hub.subscribeItemStyle!(cb);
+          return () => {
+            style--;
+            off();
+          };
+        },
+        settings: {
+          ...store,
+          onChange(cb) {
+            settings++;
+            const off = store.onChange(cb);
+            return () => {
+              settings--;
+              off();
+            };
+          },
+        },
+      },
+      live: () => ({ style, settings, online }),
+    };
+  };
+
+  it("onglet fermé après des traits, des changements de style, des annulations et des rétablissements : aucun abonnement partagé ne reste", async () => {
+    const c = counted();
+    const doc = realCore.blank();
+    const page = doc.pageIds()[0]!;
+    const s = await createBoardSession(doc, c.shared);
+    expect(c.live()).toEqual({ style: 1, settings: 1, online: 1 });
+    s.activate();
+    s.engine.setTool("pen");
+    const cam = s.engine.camera();
+    const at = (x: number, y: number, t: number) => ({ x: x * cam.zoom + cam.tx, y: y * cam.zoom + cam.ty, pressure: 0.5, tiltX: 0, tiltY: 0, t });
+    s.engine.sink.begin(1, "pen", [at(100, 100, 0), at(160, 120, 16), at(220, 140, 32)]);
+    s.engine.sink.close(1, "end");
+    expect(doc.elementIds(page)).toHaveLength(1);
+    s.engine.setItemStyle({ opacity: 40 });
+    s.engine.undo();
+    expect(doc.elementIds(page)).toHaveLength(0);
+    s.engine.redo();
+    expect(doc.elementIds(page)).toHaveLength(1);
+    s.engine.setItemStyle({ width: 9 });
+    s.engine.undo();
+    s.dispose();
+    expect(c.live()).toEqual({ style: 0, settings: 0, online: 0 });
+  });
+
+  it("création qui échoue à sa dernière étape : aucun abonnement partagé ne reste, l'erreur est relancée", async () => {
+    const c = counted();
+    const doc = realCore.blank();
+    // Dernière étape de la construction : l'écouteur `webglcontextlost` de la scène (rendu Canvas 2D ici, seul à le poser).
+    // Tout ce que la session pose avant de rendre la session est déjà posé.
+    const add = HTMLCanvasElement.prototype.addEventListener;
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "addEventListener").mockImplementation(function (this: HTMLCanvasElement, type, ...rest) {
+      if (type === "webglcontextlost") throw new Error("boum");
+      return add.call(this, type, ...rest);
+    });
+    try {
+      await expect(createBoardSession(doc, c.shared)).rejects.toThrow("boum");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(c.live()).toEqual({ style: 0, settings: 0, online: 0 });
+    expect(container.children).toHaveLength(0);
+    doc.free();
+  });
+});

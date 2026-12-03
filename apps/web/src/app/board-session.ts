@@ -284,7 +284,8 @@ function cameraTag(c: Camera): string {
 }
 
 /** Si une étape de la création échoue, tout ce qui est déjà posé (scène, écouteurs, contexte…) est libéré, puis l'erreur
- *  est relancée : aucune scène orpheline dans le conteneur. */
+ *  est relancée : aucune scène orpheline dans le conteneur. OI81-R2 : `undo` est la seule liste des retraits ; `dispose`
+ *  la joue aussi (puis libère le document, qui reste à l'appelant si la création échoue). */
 export async function createBoardSession(
   doc: CoreDocument,
   shared: SessionShared,
@@ -538,8 +539,7 @@ async function buildBoardSession(
   // OG11 (déc. 23) : le style courant est gardé sur l'appareil à chaque changement.
   if (shared.onItemStyle) undo.push(engine.onItemStyle(shared.onItemStyle));
   // OI81-L2 : retiré aussi par `dispose`, sans quoi un onglet fermé suit encore le style et relit son document libéré.
-  const offSharedStyle = shared.subscribeItemStyle ? shared.subscribeItemStyle((s) => engine.adoptItemStyle(s)) : () => {};
-  undo.push(offSharedStyle);
+  if (shared.subscribeItemStyle) undo.push(shared.subscribeItemStyle((s) => engine.adoptItemStyle(s)));
 
   activeTool = () => engine.tool();
   undo.push(() => engine.dispose());
@@ -1507,11 +1507,12 @@ async function buildBoardSession(
     if (!(await openOrbit(m))) engine.report(SOLID_NO_WEBGL);
   };
   // Contexte perdu pendant l'orbite (X26) : la séance tombe, l'orbite aussi (sinon elle capterait les gestes).
-  const offModels = models.onChange(() => {
+  undo.push(models.onChange(() => {
     if (orbit !== null && models.current() !== orbit.id) closeOrbit();
     markModel3d();
-  });
-  undo.push(offModels);
+  }));
+  undo.push(closeOrbit); // joué avant le désabonnement des séances, comme avant OI81-R2
+
   let markedPage = engine.state().page;
   let markedVersion = engine.state().version;
   const mark = (s: EngineState): void => {
@@ -1583,13 +1584,14 @@ async function buildBoardSession(
   };
   let scrollShown = "";
   mark(engine.state());
-  const offState = engine.onState(mark);
+  undo.push(engine.onState(mark));
   remark = () => mark(engine.state());
   const markEchelons = (): void => {
     stage.dataset["echelons"] = echelonsTag(effective());
   };
   markEchelons();
-  const offSettings = settings.onChange(markEchelons);
+  // Réglages partagés par les onglets : retiré aussi si la création échoue plus bas (OI81-R2).
+  undo.push(settings.onChange(markEchelons));
   // La zone de texte suit le zoom (T90) ; la caméra est publiée pour les essais (S5b).
   const onCamera = (c: Camera): void => {
     editor.follow(c);
@@ -1597,7 +1599,7 @@ async function buildBoardSession(
     stage.dataset["camera"] = cameraTag(c);
   };
   stage.dataset["camera"] = cameraTag(engine.camera());
-  const offCamera = engine.onCamera(onCamera);
+  undo.push(engine.onCamera(onCamera));
   // OI69 (T5) : cadres vivants des pages web, au-dessus des canvas ; masqués tant que l'onglet n'est pas montré (décision 39).
   const webPlace: WebPlaceDeps = {
     assets,
@@ -1651,12 +1653,13 @@ async function buildBoardSession(
       engine.view.zoomAt(cx, cy, k);
     },
   });
+  undo.push(() => webFrames.dispose());
   webFramesRef = webFrames;
   playRef = (id) => webFrames.play(id);
   webFrames.hide();
-  const offWebState = engine.onState(() => webFrames.sync());
-  const offWebCamera = engine.onCamera(() => webFrames.sync());
-  const offWebIndex = webIndex.onChange(() => webFrames.sync());
+  undo.push(engine.onState(() => webFrames.sync()));
+  undo.push(engine.onCamera(() => webFrames.sync()));
+  undo.push(webIndex.onChange(() => webFrames.sync()));
   // Seul producteur de #stage[data-webgl-perdu] (inventaire de l'ancienne barre).
   choice.interaction.addEventListener(
     "webglcontextlost",
@@ -1770,40 +1773,10 @@ async function buildBoardSession(
     dispose() {
       if (disposed) return;
       disposed = true;
-      stopIslands();
-      resizes.disconnect();
-      stopDpr();
-      offSettings();
-      offState();
-      offCamera();
-      offWebState();
-      offWebCamera();
-      offWebIndex();
-      webFrames.dispose();
-      closeOrbit();
-      offModels();
-      offSharedStyle();
-      listening.abort();
-      trail.dispose();
-      middlePan.dispose();
-      sampler.dispose();
-      eraserRing.dispose();
-      engine.dispose();
-      // Avant le lanceur : un calcul arrêté rend null, la file fermée n'écrit plus ni ne relit le document (RF4).
-      fillQueue.dispose();
-      runner?.dispose();
-      players.dispose();
-      models.dispose();
-      dropProbe();
-      images.dispose();
-      freeTiles();
-      choice.release();
+      // OI81-R2 : la liste de l'échec de la création, à l'envers, vidée (rien n'est gardé vivant par la session fermée) ;
+      // le document après tout ce qui le lit. Une erreur passe, comme avant : sans `try`, contrairement à l'échec.
+      for (const free of undo.splice(0).reverse()) free();
       doc.free();
-      stage.remove();
-      picker.element.remove();
-      cellMenu.destroy();
-      traceHud.destroy();
-      editor.element.remove();
     },
   };
 }
