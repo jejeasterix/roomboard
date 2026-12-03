@@ -1712,7 +1712,7 @@ export function createEngine(deps: EngineDeps): Engine {
     splitCellGuests(members, (id) => doc.element(id)?.cell?.[0] ?? null).members;
 
   /** C1 : la `Transform` matrice bouge les lignes `lines` sans les membres « place » (texte, tableau, média, 3D), qui ont la
-   *  leur : le cœur retire alors toute liaison d'une ligne vers eux (rupture, linear.rs `follow` ; fake-core idem). Pour
+   *  leur : le cœur retire alors toute liaison d'une ligne vers eux (rupture, linear.rs `follow`). Pour
    *  chaque ligne liée à un élément de `moved` hors de `lines`, une `SetLinePoints` (lue sur `src` avant toute écriture)
    *  rend ses points transformés par `full` et ses liaisons vers `moved` ; posée entre la `Transform` matrice et celles des
    *  membres « place », la ligne, alors immobile, garde ses deux liaisons et suit sa cible (même règle) : le résultat

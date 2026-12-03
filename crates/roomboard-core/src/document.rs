@@ -876,7 +876,7 @@ impl Document {
 
     /// Cadre qui borne la grille et l'accroche (T7, décision 9) : `None` si la page est inconnue ; `Some(None)` en
     /// Infini (sans borne) ; en Page, `(0, 0) → (width, max(height, backdrop.rect.y1))`, la règle de `pageFrame`
-    /// (`engine/page.ts`) et du faux cœur.
+    /// (`engine/page.ts`).
     fn page_clip(&self, page: &str) -> Option<Option<Bounds>> {
         let v = self.page(page)?;
         if v.mode == INFINITE_MODE {

@@ -1,8 +1,8 @@
 /**
  * Géométrie d'affichage d'une image retouchée (C5, DAI1, I8-I11) : source → rognage → retournements → quarts de tour
- * (sens horaire). Module pur de la couche `core` (le faux cœur l'importe ; `core` n'importe pas `engine`) ; le cœur Rust
+ * (sens horaire). Module pur de la couche `core` (`core` n'importe pas `engine`) ; le cœur Rust
  * ne garde que `display_size` et reçoit la matrice toute faite (`placeAfter`). Aussi le domaine et les neutres (I4, I5),
- * partagés par le faux cœur et le panneau, et la clé des pixels (I19).
+ * partagés par la liaison et le panneau, et la clé des pixels (I19).
  */
 import type { Bounds, ImageData, ImageEffects, ImageParams, Matrix, TransparentColor } from "./api";
 import { cleanEffects, decodeEffects, encodeEffects, intIn } from "./image-effects";
@@ -138,7 +138,7 @@ const canon = (p: ImageParams): string => {
     encodeEffects(p.effects),
   ]);
 };
-/** Même état (neutres compris) : comparaison du faux cœur (D38). */
+/** Même état (neutres compris) : comparaison de la liaison (D38). */
 export const sameParams = (a: ImageParams, b: ImageParams): boolean => canon(a) === canon(b);
 
 /** Retourner « tel qu'on le voit » (I11) : avec un nombre impair de quarts de tour, c'est l'autre axe de la source. */
@@ -254,8 +254,8 @@ export function readParams(raw: Readonly<Record<string, unknown>>, w: number, h:
     const v = raw[key];
     if (v === undefined || v === null) continue;
     if (key === "effects") {
-      // OJ9 : brut, `effects` est l'entier du cœur ; illisible ou neutre, il est lu absent. Le faux cœur enregistre
-      // l'objet lui-même (JSON) : relu de même.
+      // OJ9 : brut, `effects` est l'entier du cœur ; illisible ou neutre, il est lu absent. Un objet
+      // (JSON) est relu de même.
       const e = typeof v === "number" ? decodeEffects(v) : cleanEffects(v);
       if (e !== undefined) out = { ...out, effects: e };
       continue;

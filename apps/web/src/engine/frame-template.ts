@@ -8,7 +8,7 @@ export const FRAME_TEMPLATE_IDS = { free: "cadre", portrait: "cadre-a4-portrait"
 // vocabulaire : octets du gabarit, jamais montrés
 export const FRAME_RBITEM_BASE64: string = "UEsDBBQAAAAIAAAAIQC9Ced2fAAAAM0AAAANAAAAbWFuaWZlc3QuanNvboWLsQ7CMAxE935F5JlWTpEYsvILiIHNNA5EyHHldkP8O2oi0RHplnv37t05B0lNaIXgwFTlrmQRDvtwZVuyFgjOV7pMTxb6VZrn3QAc/IDtPRnTynGjI46n3vv+iBfEUHNrkmjMKf+zXrlUIxk9hMvaaCHhjZ4pGkP3+QJQSwMEFAAAAAgAAAAhAK7vDx3sAAAAzwEAAA0AAABkb2N1bWVudC55YmlulY+/asMwEIfvQmxVBUGLp84dmiVDIHuH5An6Bldb/kMq20gKpuDBm18gD9pHKHemhGaLBqHTd9zvO3zRsMG1s5HSkNfWEY7vE4DCpKfKBtyAxmRoiljjePwB4DqtbVPVEcfjvHysmgKHVb/j9+Mn5afKd+e2wEG9lnLeQOOD/bLOtjGAAp3yYKWjpzaUnXd4TiV3BPi7/pfcjvUix+/1qeGApPTkrMDhCsUnyanwdtaKowzjw4dgI/hZ8Jb2277z0VMTGd1nZG4tDCseLhPM2nBsdtuQ3ReQierTVZW+A1UySJKWhTJZ7jIB/AJQSwECFAMUAAAACAAAACEAvQnndnwAAADNAAAADQAAAAAAAAAAAAAApIEAAAAAbWFuaWZlc3QuanNvblBLAQIUAxQAAAAIAAAAIQCu7w8d7AAAAM8BAAANAAAAAAAAAAAAAACkgacAAABkb2N1bWVudC55YmluUEsFBgAAAAACAAIAdgAAAL4BAAAAAA==";
 
-/** Les mêmes trois cadres, en JSON de la fausse liaison : un inconnu `frame` dont le brut porte sa boîte. */
+/** Les mêmes trois cadres, en JSON de test : un inconnu `frame` dont le brut porte sa boîte. */
 const FAKE_FRAMES: readonly (readonly [string, number, number])[] = [
   [FRAME_TEMPLATE_IDS.free, 1, 1],
   [FRAME_TEMPLATE_IDS.portrait, 210, 297],

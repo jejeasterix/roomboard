@@ -129,7 +129,7 @@ Le profil n'a pas de ligne « Surfaces d'impact » : rubriques déduites. Chemin
 | `src/toolbar.ts:1-24` (`ToolId` union fermée, `ToolDef`, `validateToolbar`) | oui (lot 5b puis C1) | DA10 étendu par U11-U13 : `ToolId` ouvert, barres en liste, `kind` d'élément, `parseProfile` | V |
 | `lot4: src/core/wasm-core.ts:33-56` (`toElementView` : lève sur `kind` inconnu, `style` exigé) | oui | U3 : `kind` inconnu gardé et dessiné en cadre ; `style` facultatif — C2 (première tâche) | V |
 | `lot4: src/core/api.ts` (`ElementView` en union) | oui | nouveaux types d'éléments, commandes | V |
-| `lot4: src/core/fake-core.ts` | oui | fausse liaison suivie à chaque commande ajoutée (contrat `describe.each` fake / vrai cœur) | V |
+| `lot4: src/core/fake-core.ts` (retiré par OI81-L4, PR #172) | non | le cœur seul juge ; les tests jouent le vrai module (étude `docs/etudes/oi81-porte-unique-pont-wasm.md`, PR #172) | V |
 | `lot4: src/engine/render/canvas2d.ts:157-168` (aiguillage `stroke` / `shape` / `text`) | oui | rendu de `image`, `backdrop`, `grid`, `table`, `media`, `model3d`, `fill`, texte par segments (U27) | V |
 | `src/engine/render/renderer.ts` (`Renderer`, DA2) | oui | `drawScene` reçoit fond et grille ; WebGL2 (échelon 4) reste au canvas d'interaction (CL4-1) | V |
 | `lot4: src/engine/tools/` (`select.ts`, `shape.ts`, `text.ts`) | oui | sélection de groupe (U7), magnétisme (U31), outils pot, recadrage, pipette, tableau | V |

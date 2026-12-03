@@ -108,7 +108,7 @@ impl Document {
             .collect()
     }
 
-    /// Élément le plus haut sous (x, y) monde, à `tol` près, `tol` en unités monde comme dans la fausse liaison
+    /// Élément le plus haut sous (x, y) monde, à `tol` près, `tol` en unités monde
     /// (constat 1 de T60) : le contour est porté en monde et la distance aux arêtes s'y mesure, exacte pour toute
     /// matrice (échelle anisotrope, cisaillement), là où diviser `tol` par un seul facteur d'échelle ne l'est pas. Le
     /// test « dedans » (pair-impair) ne dépend pas du repère.
@@ -747,7 +747,7 @@ mod tests {
         id
     }
 
-    /// Constat 1 de T60 : `tol` est en unités monde, comme dans la fausse liaison. Le patron écarté (point ramené en
+    /// Constat 1 de T60 : `tol` est en unités monde. Le patron écarté (point ramené en
     /// local, `tol` appliquée en local) prendrait le clic à 20 du bord à ×4 et raterait la ligne à 2,9 à ×0,05.
     #[test]
     fn hit_test_tolerance_is_in_world_units_under_scale() {

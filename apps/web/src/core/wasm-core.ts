@@ -207,7 +207,7 @@ export function toTable(v: unknown): TableData {
 }
 
 /** OG11 : nombre passé au pont en `f64`. Absent ou null : `None` ; autre chose qu'un nombre : NaN, refusé par le pont
- *  (wasm-bindgen appliquerait `ToNumber`, « 45 » deviendrait 45, là où la fausse liaison refuse). */
+ *  (wasm-bindgen appliquerait `ToNumber`, « 45 » deviendrait 45, là où la liaison doit refuser). */
 const num = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : typeof v === "number" ? v : Number.NaN);
 /** Les onze arguments d'aspect de `look_of`, dans l'ordre du pont : cinq du lot 1, puis `fillStyle`, pointes, `textAlign`,
  *  `link`, puis `variability` (OG23). */
@@ -544,7 +544,7 @@ export function gridArgs(g: GridView): [boolean, boolean, boolean, string[], str
 /** Grille absente d'`ApplyBackground` : tableaux vides, ignorés par le cœur (drapeau `grid` faux). */
 const NO_GRID: GridView = { visible: false, snap: false, above: false, levels: [] };
 
-/** Types admis par `normalizeParams` du faux cœur (le domaine reste au cœur) : `crop` quatre nombres, booléens, nombres
+/** Types admis par `normalizeParams` (le domaine reste au cœur) : `crop` quatre nombres, booléens, nombres
  *  (null vaut neutre pour ces trois-là), `transparent` aux quatre champs typés. */
 /** Manifeste et `ybin` d'un enregistrement en deux parties du cœur, l'objet Wasm libéré après lecture (C3). */
 function takeParts(p: { manifest(): Uint8Array; ybin(): Uint8Array; free(): void }): readonly [Uint8Array, Uint8Array] {
@@ -576,7 +576,7 @@ function wellTyped(p: ImageParams): boolean {
 }
 
 /** Quarts de tour hors domaine (I5) : un réglage mal typé part ainsi au cœur, qui le refuse par BadImageParams à son rang
- *  (élément, image lisible, réglages, matrice), comme le faux cœur ; lever ici répondrait avant « élément inconnu ». */
+ *  (élément, image lisible, réglages, matrice) ; lever ici répondrait avant « élément inconnu ». */
 const MISTYPED_TURNS = 4;
 
 /** Arguments de `set_image_params` (C5, I6) : rognage vide ou [x, y, w, h], deux booléens, trois nombres, couleur ou
@@ -706,7 +706,7 @@ class WasmCoreDocument implements CoreDocument {
         );
       }
       case "SetText": {
-        // Avec un id, `page`, `x` et `y` ne placent rien (la position passe par Transform), comme la fausse liaison ;
+        // Avec un id, `page`, `x` et `y` ne placent rien (la position passe par Transform) ;
         // `look` est contrôlé, puis ignoré par le cœur sur un texte existant.
         const l = cmd.look;
         return toChange(
@@ -720,7 +720,7 @@ class WasmCoreDocument implements CoreDocument {
         // OG11 : `"x" in p` dit si le champ est touché ; null ou absent dans un champ touché le retire (Option::None).
         const p = cmd.patch;
         // OG23 (T10) : `dragCopy` non booléen part en tracé 3, que le pont refuse par « style invalide » avant toute
-        // lecture, comme `validStyle` du faux cœur.
+        // lecture.
         const drag: unknown = p.dragCopy;
         const badDrag = drag !== undefined && typeof drag !== "boolean";
         // OH68 (D6) : vide retire ; un tableau illisible part en `[NaN]`, que le pont refuse.
@@ -805,8 +805,8 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.set_cover(cmd.page, false, "", new Float64Array(edges.map(asNumber)), present));
       }
       case "SetSpotlight": {
-        // OH13 : `Float64Array` convertirait un texte en nombre : pas un nombre (ligne brute) refusé avant la page, comme
-        // le faux cœur ; forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
+        // OH13 : `Float64Array` convertirait un texte en nombre : pas un nombre (ligne brute) refusé avant la page ;
+        // forme et bornes contrôlées par la liaison et le cœur (`BadCover`).
         const s = cmd.spotlight;
         // Liste vide : retrait, forme ignorée (`spotlight_arg`).
         if (s === null) return toChange(this.d.set_cover(cmd.page, true, "", new Float64Array(0), 0));
@@ -816,7 +816,7 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.set_cover(cmd.page, true, s.shape, new Float64Array(nums as number[]), 0));
       }
       case "ApplyBackground": {
-        // Clé absente (ligne brute) lue comme null, comme dans le faux cœur : « pas de fond », « pas de grille ».
+        // Clé absente (ligne brute) lue comme null : « pas de fond », « pas de grille ».
         const b = cmd.backdrop ?? null;
         const g = cmd.grid ?? null;
         const [visible, snap, above, kinds, colors, lines, nums] = gridArgs(g ?? NO_GRID);
@@ -884,7 +884,7 @@ class WasmCoreDocument implements CoreDocument {
         return toChange(this.d.set_cell_image(cmd.id, cmd.row, cmd.col, cmd.from ?? undefined));
       case "SetTableLook": {
         // DS1 : types primitifs (`set_table_look_inner`). C1 : la forme (clé connue, valeur du type de sa clé) est contrôlée
-        // ici, par le contrôle partagé avec la fausse liaison (`isCellLookShape`) : hors type, le cœur lisait une valeur absente
+        // ici, par le contrôle partagé (`isCellLookShape`) : hors type, le cœur lisait une valeur absente
         // (retrait, case ouverte) ou Wasm levait une erreur brute ; les domaines restent au cœur (`check`, BadTable).
         const l: unknown = cmd.look;
         if (!isCellLookShape(l)) throw new Error(TABLE_MESSAGE);

@@ -1602,7 +1602,7 @@ impl Document {
     /// écriture ; boîte neuve vide ou texte inchangé : aucune transaction (CL4-6, D38) ; texte existant vidé : élément
     /// retiré. Comme `cmd_erase` : plan sous une lecture fermée, puis au plus une écriture.
     fn cmd_set_text(&mut self, t: TextInput<'_>) -> Result<Change, CommandError> {
-        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture ; même ordre que `fake-core.ts`.
+        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture.
         if t.spans
             .is_some_and(|s| !rich_text::valid_spans(t.content, s))
         {
@@ -2322,7 +2322,7 @@ impl Document {
         }))
     }
 
-    /// `FormatText` (C7, T7) : contrôles dans l'ordre du cadrage, le même que `fake-core.ts` (patch, `box_height`,
+    /// `FormatText` (C7, T7) : contrôles dans l'ordre du cadrage (patch, `box_height`,
     /// élément, bornes) ; rien ne change (plage vide, mêmes attributs, même hauteur) : aucune transaction (D38) ; sinon
     /// une seule, format puis hauteur. Comme `cmd_set_text` : plan sous une lecture fermée, puis au plus une écriture.
     fn cmd_format_text(
@@ -3851,7 +3851,7 @@ pub(crate) mod tests {
         assert_eq!(n.since(), 3, "vider : une transaction");
     }
 
-    /// T65 : rang 1 à 1e200 partout, déterminant NaN (inf - inf) ; refusée comme par la fausse liaison.
+    /// T65 : rang 1 à 1e200 partout, déterminant NaN (inf - inf) ; refusée.
     #[test]
     fn rank_one_huge_matrix_is_refused() {
         let mut d = Document::blank();
