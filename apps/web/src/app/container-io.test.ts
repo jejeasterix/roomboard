@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import {
-  IS_A_GRID_MESSAGE,
-  NOT_A_DOCUMENT_MESSAGE,
-  NOT_A_FRAGMENT_MESSAGE,
-  wrongKindMessage,
   type ContainerKind,
   type CoreDocument,
   type CoreFactory,
@@ -24,6 +20,16 @@ import {
   missingOf,
   type ContainerIODeps,
 } from "./container-io";
+
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`)
+const IS_A_GRID_MESSAGE = "ce fichier est une grille RoomBoard : déposez-la sur une page";
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`)
+const NOT_A_DOCUMENT_MESSAGE = "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`)
+const NOT_A_FRAGMENT_MESSAGE = "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages";
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`), choisi sur ce que le fichier est
+const wrongKindMessage = (found: ContainerKind): string =>
+  found === "grid" ? IS_A_GRID_MESSAGE : found === "fragment" ? NOT_A_DOCUMENT_MESSAGE : NOT_A_FRAGMENT_MESSAGE;
 
 const ID = "ab".repeat(32);
 const hasher = async (): Promise<string> => ID;

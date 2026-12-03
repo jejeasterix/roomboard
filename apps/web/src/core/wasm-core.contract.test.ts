@@ -3,9 +3,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AssetRef, LineBinding, CellIds, CellLink, CellLook, Change, Command, CoreDocument, CoreFactory, GridInput, GridLevel, ImageElement, ImageParams, Look, LookPatch, Matrix, ShapeElement, ShapeKind, TableBorder, TableData, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
-import { BAD_NAMES_MESSAGE, type NameList } from "./api";
-import { BAD_GROUP_MESSAGE, BAD_IMAGE_PARAMS_MESSAGE, BAD_MEDIA_MESSAGE, MIXED_SOURCE_MESSAGE, NOT_A_DOCUMENT_MESSAGE, NOT_A_FRAGMENT_MESSAGE, PACK_MESSAGE, unknownKindMessage } from "./api";
-import { BAD_MODEL3D_MESSAGE, DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MAX_MODEL3D_FILES, MAX_MODEL3D_PATH, MODEL3D_PITCH_LIMIT } from "./api";
+import type { NameList } from "./api";
+import { MIXED_SOURCE_MESSAGE, unknownKindMessage } from "./api";
+import { DEFAULT_MODEL3D_PITCH, DEFAULT_MODEL3D_YAW, MODEL3D_PITCH_LIMIT } from "./api";
 import type { CurtainView, SpotlightView } from "./api";
 import { BAD_COVER_MESSAGE, IMPORT_LOOK_FLAGS as F } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
@@ -19,6 +19,32 @@ import { createWasmCore, gridArgs, imageParamsArgs, toAssetInfo, toBounds, toCha
 import { realCore, realWasm } from "../test-support/real-core";
 import { FRAME_TEMPLATE_IDS, frameTemplateFor } from "../engine/frame-template";
 import type { UnknownData } from "./api";
+
+// Messages et bornes du cœur, recopiés mot pour mot (le cœur Rust les fixe seul ; le pont les rend par `Display`).
+// message du cœur (`commands.rs` `CommandError::BadMedia`)
+const BAD_MEDIA_MESSAGE =
+  "média invalide (vidéo ou son, boîte finie > 0, durée finie ≥ 0, début ≥ 0 avant la fin, fin dans la durée, volume de 0 à 1, chemin lié de 1 à 4 096 caractères attendus)";
+// message du cœur (`commands.rs` `CommandError::BadModel3d`)
+const BAD_MODEL3D_MESSAGE =
+  "modèle 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)";
+// message du cœur (`commands.rs` `CommandError::BadGroup`)
+const BAD_GROUP_MESSAGE = "groupe invalide (au moins deux éléments ou groupes d'une même page, ids connus attendus)";
+// message du cœur (`commands.rs` `CommandError::BadImageParams`)
+const BAD_IMAGE_PARAMS_MESSAGE =
+  "réglages d'image invalides (image lisible, rognage entier dans l'image, quarts de tour 0 à 3, luminosité et contraste entiers de -100 à 100, couleur #rrggbb, tolérance et plume entières de 0 à 100 attendus)";
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`)
+const NOT_A_DOCUMENT_MESSAGE = "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`)
+const NOT_A_FRAGMENT_MESSAGE = "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages";
+// message du cœur (`format/mod.rs` `FormatError::UnknownKind`, « pack »)
+const PACK_MESSAGE = "ce fichier est un paquet RoomBoard (.rbpack) : importez-le dans la bibliothèque";
+// message du cœur (`commands.rs` `CommandError::BadNames`)
+const BAD_NAMES_MESSAGE =
+  "listes de noms invalides (au plus 20 listes de 200 noms, noms non vides d'au plus 80 caractères sans saut de ligne, titres d'au plus 60 caractères, ids non vides et distincts)";
+// `MAX_FILES` de `model3d.rs`
+const MAX_MODEL3D_FILES = 256;
+// `MAX_PATH_CHARS` de `model3d.rs`
+const MAX_MODEL3D_PATH = 1024;
 
 it("le vrai module wasm est chargé", () => {
   expect(realWasm.version()).not.toBe("");
