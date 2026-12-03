@@ -2,6 +2,7 @@ import { PDFDict, PDFDocument, PDFName, PDFStream } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import type { AssetInfo, TableData } from "../core/api";
 import { realCore } from "../test-support/real-core";
+import { realFormats } from "../test-support/real-formats";
 import { OP, RecordingContext2D, SEG, type RecordedList } from "../engine/render/record-ctx";
 import { paintTableGrid } from "../engine/render/table-paint";
 import { hasPdfWriter, type FormatsBinding } from "../platform/container";
@@ -11,19 +12,9 @@ import type { OverlayProducer } from "./pdf-export";
 
 interface NodeFs { existsSync(p: URL): boolean; readFileSync(p: URL): Uint8Array }
 const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as NodeFs;
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const wasmFile = new URL("../wasm-formats/roomboard_formats_wasm_bg.wasm", import.meta.url);
 const fontFile = new URL("../../../../crates/roomboard-formats/tests/fixtures/LiberationSans-Regular.ttf", import.meta.url);
-const present = fs.existsSync(wasmFile);
-it("le module formats est présent quand il est exigé", () => {
-  if (env["ROOMBOARD_WASM_REQUIRED"] === "1") expect(present).toBe(true);
-});
-async function loadFormats(): Promise<FormatsBinding> {
-  const mod = (await import(/* @vite-ignore */ new URL("../wasm-formats/roomboard_formats_wasm.js", import.meta.url).href)) as FormatsBinding & { initSync(o: { module: Uint8Array }): unknown };
-  mod.initSync({ module: fs.readFileSync(wasmFile) });
-  return mod;
-}
-const formats = present ? await loadFormats() : null;
+// Vrai module formats : `test-support/real-formats.ts` ; un `.wasm` absent fait échouer le fichier.
+const formats: FormatsBinding = realFormats;
 
 class Real {
   private v = "#000000";
@@ -151,8 +142,8 @@ describe("superposition vectorielle (C12, PF22)", () => {
     warn.mockRestore();
   });
 
-  it.skipIf(formats === null)("vrai module formats : aucune image, texte en police, une page par requête (S5)", async () => {
-    const mod = formats!;
+  it("vrai module formats : aucune image, texte en police, une page par requête (S5)", async () => {
+    const mod = formats;
     expect(hasPdfWriter(mod)).toBe(true);
     if (!hasPdfWriter(mod)) return;
     const write: PdfWriter = async (l, fonts, images) => {

@@ -108,7 +108,18 @@ const barBtn = (label) => `[data-instrument-bar] button[aria-label="${label}"]`;
 const wait = (page, ms) => page.waitForTimeout(ms);
 
 async function openBox(page, tab = "maths") {
-  if ((await page.locator("[data-class-tools]").count()) === 0) await tap(page, item("class-tools"));
+  if ((await page.locator("[data-class-tools]").count()) === 0) {
+    // Chromium laisse parfois un tap sans clic (touchend reçu, ni mousedown ni click : journaux de l'essai) juste après
+    // un glissé aux doigts synthétiques ; le bouton n'a alors rien reçu. On attend l'état observable « le clic est
+    // arrivé » et on retape tant qu'il manque, au lieu d'attendre une boîte que personne n'a demandée.
+    // L'entrée ouvre et ferme la boîte : jamais de retap si elle est déjà ouverte. Chaque retap est écrit au journal.
+    for (let essai = 0; essai < 3; essai++) {
+      if (essai > 0) lire("openBox retap, clic perdu", essai);
+      await page.evaluate(() => { window.__clicBoite = false; document.addEventListener("click", () => { window.__clicBoite = true; }, { capture: true, once: true }); });
+      await tap(page, item("class-tools"));
+      if ((await page.evaluate(() => window.__clicBoite)) || (await page.locator("[data-class-tools]").count()) > 0) break;
+    }
+  }
   await page.waitForSelector("[data-class-tools]", { timeout: 15000 });
   await tap(page, `[data-class-tab="${tab}"]`);
   await frames(page);

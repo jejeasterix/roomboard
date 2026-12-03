@@ -1,18 +1,16 @@
 /**
  * Géométrie d'affichage d'une image retouchée (C5, DAI1, I8-I11) : source → rognage → retournements → quarts de tour
  * (sens horaire). Module pur de la couche `core` (`core` n'importe pas `engine`) ; le cœur Rust
- * ne garde que `display_size` et reçoit la matrice toute faite (`placeAfter`). Aussi le domaine et les neutres (I4, I5),
- * partagés par la liaison et le panneau, et la clé des pixels (I19).
+ * ne garde que `display_size` et reçoit la matrice toute faite (`placeAfter`). Aussi les neutres (I4), lus par le panneau,
+ * et la clé des pixels (I19). Le domaine (I5) reste au cœur (`normalize`, `image.rs`).
  */
-import type { Bounds, ImageData, ImageEffects, ImageParams, Matrix, TransparentColor } from "./api";
-import { cleanEffects, decodeEffects, encodeEffects, intIn } from "./image-effects";
+import type { Bounds, ImageData, ImageEffects, ImageParams, Matrix } from "./api";
+import { cleanEffects } from "./image-effects";
 import { applyMatrix, composeMatrix, invertMatrix } from "./shapes";
 
 /** Rognage `[x, y, w, h]` en pixels source. */
 export type Crop = readonly [number, number, number, number];
 
-const MAX_INT = 4294967295;
-const HEX6 = /^#[0-9a-f]{6}$/;
 const odd = (p: ImageParams): boolean => ((p.quarterTurns ?? 0) & 1) === 1;
 
 /** Rognage effectif : `crop`, sinon l'image entière. */
@@ -125,22 +123,6 @@ export function pixelEffectsOf(e: ImageEffects | undefined): Pick<ImageEffects, 
 export const needsPixels = (p: ImageParams): boolean => p.transparent !== undefined || !!p.brightness || !!p.contrast || pixelEffectsOf(p.effects) !== undefined;
 export const isNeutral = (p: ImageParams): boolean => isPlainGeometry(p) && !needsPixels(p);
 
-const canon = (p: ImageParams): string => {
-  const t = p.transparent;
-  return JSON.stringify([
-    p.crop ?? null,
-    p.flipX === true,
-    p.flipY === true,
-    p.quarterTurns ?? 0,
-    p.brightness ?? 0,
-    p.contrast ?? 0,
-    t === undefined ? null : [t.color, t.tolerance, t.soft, t.contiguous, t.x ?? null, t.y ?? null],
-    encodeEffects(p.effects),
-  ]);
-};
-/** Même état (neutres compris), D38. Plus lu par l'application depuis le retrait de la fausse liaison (OI81-L4). */
-export const sameParams = (a: ImageParams, b: ImageParams): boolean => canon(a) === canon(b);
-
 /** Retourner « tel qu'on le voit » (I11) : avec un nombre impair de quarts de tour, c'est l'autre axe de la source. */
 export function flipShown(p: ImageParams, axis: "h" | "v"): ImageParams {
   const sourceX = (axis === "h") !== odd(p);
@@ -199,71 +181,6 @@ export function cropFromDisplay(i: ImageData, b: Bounds): Crop {
   const [x, w] = span(ax, bx, i.w);
   const [y, h] = span(ay, by, i.h);
   return [x, y, w, h];
-}
-
-/** `transparent_of` du cœur ; départ (OG23, T10) : les deux ou aucun, entiers, `0 ≤ x < w`, `0 ≤ y < h`. */
-function transparentOf(t: unknown, w: number, h: number): TransparentColor | null {
-  if (typeof t !== "object" || t === null) return null;
-  const { color, tolerance, soft, contiguous, x, y } = t as Record<string, unknown>;
-  if (typeof color !== "string" || !HEX6.test(color) || !intIn(tolerance, 0, 100) || !intIn(soft, 0, 100) || typeof contiguous !== "boolean") return null;
-  if (x === undefined && y === undefined) return { color, tolerance, soft, contiguous };
-  if (!intIn(x, 0, w - 1) || !intIn(y, 0, h - 1)) return null;
-  return { color, tolerance, soft, contiguous, x, y };
-}
-
-/** Rognage du domaine (I5) ; "full" = l'image entière (neutre). */
-function cropIn(c: unknown, w: number, h: number): Crop | "full" | null {
-  if (!Array.isArray(c) || c.length !== 4) return null;
-  const [x, y, cw, ch] = c as unknown[];
-  if (!intIn(x, 0, MAX_INT) || !intIn(y, 0, MAX_INT) || !intIn(cw, 1, MAX_INT) || !intIn(ch, 1, MAX_INT)) return null;
-  if (x + cw > w || y + ch > h) return null;
-  return x === 0 && y === 0 && cw === w && ch === h ? "full" : [x, y, cw, ch];
-}
-
-/** Domaine de I5 et neutres retirés (I4) ; null hors domaine. Mêmes règles que `normalize` du cœur (`image.rs`). */
-export function normalizeParams(p: ImageParams, w: number, h: number): ImageParams | null {
-  const raw = p as Readonly<Record<string, unknown>>;
-  let crop: Crop | undefined;
-  if (raw["crop"] !== undefined) {
-    const c = cropIn(raw["crop"], w, h);
-    if (c === null) return null;
-    crop = c === "full" ? undefined : c;
-  }
-  // OJ9 : `effects` n'est qu'un objet (comme `wellTyped` de la liaison Wasm) ; 5, null ou une chaîne sont refusés.
-  if (raw["effects"] !== undefined && (typeof raw["effects"] !== "object" || raw["effects"] === null)) return null;
-  for (const k of ["flipX", "flipY"]) if (raw[k] !== undefined && typeof raw[k] !== "boolean") return null;
-  const q = raw["quarterTurns"] ?? 0;
-  const b = raw["brightness"] ?? 0;
-  const ct = raw["contrast"] ?? 0;
-  if (!intIn(q, 0, 3) || !intIn(b, -100, 100) || !intIn(ct, -100, 100)) return null;
-  let transparent: TransparentColor | undefined;
-  if (raw["transparent"] !== undefined) {
-    const t = transparentOf(raw["transparent"], w, h);
-    if (t === null) return null;
-    transparent = t;
-  }
-  return clean({ crop, flipX: raw["flipX"] === true, flipY: raw["flipY"] === true, quarterTurns: q, brightness: b, contrast: ct, transparent, effects: raw["effects"] as ImageParams["effects"] });
-}
-
-const KEYS = ["crop", "flipX", "flipY", "quarterTurns", "brightness", "contrast", "transparent", "effects"] as const;
-
-/** Lecture tolérante (U3, I5) : chaque champ est contrôlé seul ; illisible ou hors domaine, il est lu comme absent. */
-export function readParams(raw: Readonly<Record<string, unknown>>, w: number, h: number): ImageParams {
-  let out: ImageParams = {};
-  for (const key of KEYS) {
-    const v = raw[key];
-    if (v === undefined || v === null) continue;
-    if (key === "effects") {
-      // OJ9 : brut, `effects` est l'entier du cœur ; illisible ou neutre, il est lu absent. Un objet
-      // (format JSON de la fausse liaison retirée, OI81-L4) est relu de même.
-      const e = typeof v === "number" ? decodeEffects(v) : cleanEffects(v);
-      if (e !== undefined) out = { ...out, effects: e };
-      continue;
-    }
-    const one = normalizeParams({ [key]: v } as ImageParams, w, h);
-    if (one !== null) out = { ...out, ...one };
-  }
-  return out;
 }
 
 /** Clé des pixels d'une image (I19) : asset et réglages calculés par le Worker, rien de la géométrie. */

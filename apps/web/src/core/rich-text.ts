@@ -109,47 +109,6 @@ export function validFont(f: string): boolean {
   const n = Array.from(f).length;
   return n >= 1 && n <= 48 && !/["\\;{}]|\p{Cc}/u.test(f);
 }
-/** Le cœur reçoit `size` en f32 : 1e39 y devient infini. */
-const validSize = (v: number): boolean => {
-  const f = Math.fround(v);
-  return Number.isFinite(f) && f > 0;
-};
-
-/** Même règle que `read_patch` → `wire_attr` (liaison) puis `valid_attrs` (cœur) ; à appeler sur un patch nettoyé. */
-export function validPatch(patch: TextAttrsPatch): boolean {
-  return Object.entries(patch).every(([k, v]) => {
-    if (v === null) return (TEXT_ATTR_KEYS as readonly string[]).includes(k);
-    switch (k) {
-      case "bold":
-      case "italic":
-      case "underline":
-        return typeof v === "boolean";
-      case "color":
-        return typeof v === "string" && validColor(v);
-      case "size":
-        return typeof v === "number" && validSize(v);
-      case "font":
-        return typeof v === "string" && validFont(v);
-      // vocabulaire : identifiant technique ou directive de sécurité, jamais montré
-      case "script":
-        return v === "super" || v === "sub";
-      default:
-        return false;
-    }
-  });
-}
-
-const isHigh = (u: number): boolean => u >= 0xd800 && u <= 0xdbff;
-const isLow = (u: number): boolean => u >= 0xdc00 && u <= 0xdfff;
-const boundary = (s: string, i: number): boolean => i === 0 || i === s.length || !(isHigh(s.charCodeAt(i - 1)) && isLow(s.charCodeAt(i)));
-
-/** Bornes de FormatText (T6) : entiers ≥ 0, dans le texte, jamais au milieu d'une paire de substitution. */
-export function utf16Bounds(content: string, start: number, len: number): boolean {
-  if (!Number.isInteger(start) || !Number.isInteger(len) || start < 0 || len < 0) return false;
-  const end = start + len;
-  return end <= content.length && boundary(content, start) && boundary(content, end);
-}
-
 export function patched(attrs: TextAttrs, patch: TextAttrsPatch): TextAttrs {
   const out: Record<string, unknown> = { ...attrs };
   for (const [k, v] of Object.entries(patch)) {
@@ -192,25 +151,4 @@ export function spliceSpans(spans: readonly TextSpan[], start: number, end: numb
     at += c.ch.length;
   }
   return spansOf([...before, ...Array.from(text, (ch) => ({ ch, attrs })), ...after]);
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** État voulu d'un SetText ou d'un SetTableCell (C7b, R7) : segments bien formés, concaténation égale au contenu,
- *  attributs aux valeurs permises (`validPatch` du patch nettoyé : même règle que la liaison puis le cœur). */
-export function validSpans(content: string, spans: readonly TextSpan[]): boolean {
-  return (
-    spans.every((s: unknown) => isRecord(s) && typeof s["text"] === "string" && isRecord(s["attrs"])) &&
-    spansText(spans) === content &&
-    spans.every((s) => validPatch(cleanPatch(s.attrs)))
-  );
-}
-
-/** Forme que rend la lecture d'un état voulu (`read_spans` du cœur) : false et null retirés, size en f32, voisins
- *  égaux fusionnés, segments vides retirés ; aucun caractère : un segment vide. */
-export function normalSpans(spans: readonly TextSpan[]): TextSpan[] {
-  return spansOf(spans.flatMap((s) => {
-    const attrs = patched({}, cleanPatch(s.attrs));
-    return Array.from(s.text, (ch) => ({ ch, attrs }));
-  }));
 }
