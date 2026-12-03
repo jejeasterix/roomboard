@@ -2828,7 +2828,7 @@ describe("moteur — style courant, Dupliquer, Supprimer (OG11 T9)", () => {
     const page = engine.state().page;
     const a = doc.apply({ type: "AddShape", page, shape: "arrow", x0: 10, y0: 10, x1: 90, y1: 60, style: PEN, fill: null }).ids[0] ?? "";
     sel().setSelection([r, a]);
-    // Le faux cœur n'écrit `roundness`/`elbowed` sur une flèche qu'avec T5 : on lit les commandes envoyées.
+    // On lit les commandes envoyées pour `roundness`/`elbowed` sur une flèche.
     const sent: Command[] = [];
     const apply = doc.apply.bind(doc);
     vi.spyOn(doc, "apply").mockImplementation((c) => { sent.push(c); return apply(c); });

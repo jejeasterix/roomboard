@@ -485,7 +485,7 @@ const gridLevel = (kind: string, s: number, color: string): GridLevel => ({
 });
 const gridOf = (levels: GridLevel[], above = false): GridInput => ({ visible: true, snap: false, above, levels });
 
-/** Scène de la fausse liaison avec une grille, vue 800 × 600 CSS, caméra S5. */
+/** Scène du cœur avec une grille, vue 800 × 600 CSS, caméra S5. */
 /** Page infinie (DA4) : « au loin sur la page » (y ≈ 1e6) n'existe plus qu'en Infini, la page Page s'arrête à son cadre. */
 function gridScene(dpr: number, zoom: number, levels: GridLevel[]) {
   const doc = realCore.blank();
@@ -519,7 +519,7 @@ describe("Canvas2DRenderer — grille (C9)", () => {
     expect(scene.log).toContain("stroke #7b68ee 3");
   });
 
-  it("grille (C9, S5 a) : carreaux de 40 de la fausse liaison, au loin sur la page, calés sur les pixels", () => {
+  it("grille (C9, S5 a) : carreaux de 40 du cœur, au loin sur la page, calés sur les pixels", () => {
     const cases = [
       { dpr: 1, x: 13.5, y: 33.5, step: 40, width: 1 },
       { dpr: 1.25, x: 17.5, y: 41.5, step: 50, width: 1 },

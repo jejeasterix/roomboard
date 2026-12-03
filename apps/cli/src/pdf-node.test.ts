@@ -5,14 +5,14 @@ import { GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { pdfPages } from "../../../scripts/essais/fabriques/pdf.mjs";
 import { PDF_FONT_FILES, PDF_WRITE_FAILED_MESSAGE } from "../../web/src/app/pdf-overlay-vector";
-import { fakeCore } from "../../web/src/core/fake-core";
+import type { CoreFactory } from "../../web/src/core/api";
 import type { RecordedList } from "../../web/src/engine/render/record-ctx";
 import type { FormatsBinding } from "../../web/src/platform/container";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
 import { loadNodePdfjs, NO_RASTER_SUFFIX, NO_RENDER_MESSAGE, nodeMeasureContext, nodeOverlay, nodePdfEngine, nodePdfFonts, nodePdfWriter, pdfjsFontsDir } from "./pdf-node";
 import { nodeSession } from "./session";
 import { describeWasm, memoryIO, tmpDir, WEB_SRC, warmModules } from "./testing";
-import { loadFormats } from "./wasm-node";
+import { loadCore, loadFormats } from "./wasm-node";
 
 const LIST: RecordedList = { ops: new Float32Array([0]), texts: [], images: [], drawn: [1] };
 const formatsOf = (mod: object): (() => Promise<FormatsBinding>) => async () => mod as unknown as FormatsBinding;
@@ -215,10 +215,14 @@ function solidPng(w: number, h: number): Uint8Array<ArrayBuffer> {
 
 describeWasm("export PDF de la CLI : image de fond de case (personnalisation-3, C1)", () => {
   beforeAll(warmModules);
+  let realCore: CoreFactory;
+  beforeAll(async () => {
+    realCore = await loadCore(WEB_SRC);
+  });
   it("nodeOverlay — case à fond PNG 20 × 10 : image couvrant la case dans la liste écrite, PDF krilla rendu avec une image", async () => {
     const ID = "ab".repeat(32);
     const png = solidPng(20, 10);
-    const doc = fakeCore.blank();
+    const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const table = doc.apply({ type: "AddTable", page, x: 0, y: 0, cols: 1, rows: 1, colWidth: 240, rowHeight: 64, color: "#000000", size: 36 }).ids[0]!;
     const image = doc.apply({ type: "AddImage", page, asset: { id: ID, name: "fond.png", mime: "image/png", size: png.length }, w: 20, h: 10, matrix: [1, 0, 0, 1, 1000, 1000] }).ids[0]!;

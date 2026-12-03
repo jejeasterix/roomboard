@@ -966,7 +966,7 @@ impl Document {
         row_height: Option<f64>,
         spans: Option<&[SpanInput]>,
     ) -> Result<Change, CommandError> {
-        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture ; même ordre que `fake-core.ts`.
+        // C7b (R7, PC2) : segments contrôlés en premier, sans écriture.
         if spans.is_some_and(|s| !rich_text::valid_spans(content, s)) {
             return Err(CommandError::BadFormat);
         }
@@ -2120,7 +2120,7 @@ pub(crate) mod tests {
     }
 
     /// F18, constat T13 : taille non positive, translation `NaN`, matrice hors f32 (1e39), boîte hors f32 (largeur ou
-    /// hauteur totale) : `BadTable` avant la page, aucune transaction ; mêmes cas dans `fake-core.test.ts`.
+    /// hauteur totale) : `BadTable` avant la page, aucune transaction.
     #[test]
     fn import_table_refuses_size_nan_and_out_of_f32() {
         let mut d = Document::blank();

@@ -9,8 +9,7 @@ import type { ToolContext } from "./tool";
 const s = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 const PEN: StrokeStyle = { color: "#000000", width: 4 };
 const ASSET = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
-/** `step` : pas des points ; le faux `hitTest` mesure un trait par ses seuls points (portée tol + demi-largeur,
- *  fake-core.ts:918-929) : un trait que la gomme doit voir sous son centre a un pas ≤ 2. */
+/** `step` : pas des points ; trait en points espacés de `step`, pour régler sa densité dans les essais de la gomme. */
 const hline = (y: number, x0 = 100, x1 = 500, step = 10): Float32Array => {
   const a: number[] = [];
   for (let x = x0; x <= x1; x += step) a.push(x, y, 0.5);
@@ -76,7 +75,7 @@ describe("createEraserTool (OG41 : une seule gomme, D2-D8)", () => {
     sweep(tool, [[300, 80], [300, 100], [300, 120]]);
     expect(t.alls).toHaveLength(1);
     expect(t.alls[0]).toEqual([{ type: "Erase", page: t.page, path: new Float32Array([300, 80, 300, 100, 300, 120]), radius: ERASER_RADIUS_PX, mode: "partial" }]);
-    // La coupe en morceaux est celle du vrai cœur (le faux retire le trait entier, fake-core.ts:4-7) : prouvée par
+    // La coupe en morceaux est celle du vrai cœur : prouvée par
     // s2-navigateur.mjs et gomme-objets-navigateur.mjs (VM) ; ici, la commande écrite (Erase partiel, chemin, aucun Delete).
   });
 

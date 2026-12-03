@@ -330,7 +330,7 @@ pub fn apply_transform(t: &Transform, x: f64, y: f64) -> (f64, f64) {
 
 pub fn invert(t: &Transform) -> Option<Transform> {
     let det = t[0] * t[3] - t[1] * t[2];
-    // NaN explicite : un déterminant NaN (rang 1 à 1e200, inf - inf) est refusé, comme par la fausse liaison.
+    // NaN explicite : un déterminant NaN (rang 1 à 1e200, inf - inf) est refusé.
     if det.is_nan() || det.abs() < 1e-12 {
         return None;
     }
@@ -560,7 +560,7 @@ fn space_kept(v: Option<f64>) -> Option<f64> {
 /// Seule valeur lue de `variability` (OG23) ; absent = pression variable, le neutre.
 pub const VARIABILITY_CONSTANT: &str = "constant";
 
-/// Longueur maximale d'un lien, en caractères (même compte que le faux cœur : points de code).
+/// Longueur maximale d'un lien, en caractères (compté en points de code).
 pub const LINK_MAX_CHARS: usize = 2048;
 
 /// Lien admis (H5) : `http://`, `https://` ou `mailto:`, casse exacte, 2 048 caractères au plus, sans blanc, sans
@@ -852,7 +852,7 @@ pub(crate) fn read_backdrop<T: ReadTxn>(txn: &T, page: &MapRef) -> Option<RawBac
     })
 }
 
-/// Indice de page lisible (PF5) : entier ≥ 0 tenant en u32 ; sinon `None`. Même règle que `pageIndexOf` (fausse liaison).
+/// Indice de page lisible (PF5) : entier ≥ 0 tenant en u32 ; sinon `None`.
 pub(crate) fn page_index(v: Option<f64>) -> Option<u32> {
     let v = v?;
     (v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= f64::from(u32::MAX)).then_some(v as u32)

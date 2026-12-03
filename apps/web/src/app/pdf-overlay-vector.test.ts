@@ -307,7 +307,7 @@ describe("vectorPainter (OG11, T8)", () => {
     const page = doc.pageIds()[0]!;
     doc.apply({ type: "AddShape", page, shape: "rect", x0: 100, y0: 100, x1: 300, y1: 200, style: { color: "#1e40af", width: 4 }, fill: null });
     const look = { strokeStyle: "dashed", opacity: 50, roundness: "round" } as const;
-    // Le faux cœur ne pose pas encore `look` (T4) : la vue de l'élément le reçoit ici, le reste est le cœur tel quel.
+    // La vue de l'élément reçoit `look` ici, le reste est le cœur tel quel.
     const withLook = new Proxy(doc, {
       get(t, k) {
         if (k === "element") return (id: string) => {

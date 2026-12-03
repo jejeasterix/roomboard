@@ -141,7 +141,7 @@ describe("contexte enregistreur (C12, DAPF4)", () => {
       .paintContent(ctx(r), { id: p, elementIds: doc.elementIds(p) }, { x0: 0, y0: 0, x1: 1920, y1: 1080 }, 842 / 1920);
     const l = r.encode();
     expect(l.drawn).toHaveLength(1);
-    expect(l.drawn[0]).toBeGreaterThanOrEqual(3); // ellipse remplie puis tracée, rectangle tracé (et le trait si la fausse liaison rend son contour)
+    expect(l.drawn[0]).toBeGreaterThanOrEqual(3); // ellipse remplie puis tracée, rectangle tracé (et le trait si le cœur rend son contour)
   });
 
   it("OG73 T17 axes : paintContent d'une page avec axes et cases : enregistré sans méthode manquante", () => {

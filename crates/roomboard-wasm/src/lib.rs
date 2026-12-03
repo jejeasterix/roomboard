@@ -78,7 +78,7 @@ fn ser_err(e: serde_wasm_bindgen::Error) -> JsError {
     JsError::new(&e.to_string())
 }
 
-/// Message de l'Error JS : le `Display` du cœur (celui que `fake-core.ts` reproduit).
+/// Message de l'Error JS : le `Display` du cœur.
 fn js_message<E: Display>(e: &E) -> String {
     e.to_string()
 }
@@ -148,7 +148,7 @@ fn cmd_err(e: CommandError) -> JsError {
 }
 
 /// Lien de case venu de JS : les trois champs ou aucun ; un triplet incomplet (JSON de la CLI) est refusé
-/// (`BadTable`), comme par le faux cœur, au lieu de retirer le lien sans erreur.
+/// (`BadTable`), au lieu de retirer le lien sans erreur.
 fn cell_of(
     table: Option<String>,
     row: Option<String>,
@@ -257,14 +257,12 @@ fn fmt_err(e: FormatError) -> JsError {
     JsError::new(&js_message(&e))
 }
 
-/// Disposition de page lue d'un nom JS (`PageLayout::parse`) ; illisible : le message de l'Error JS (que `fake-core.ts`
-/// reproduit). Sans JsValue, testée en natif.
+/// Disposition de page lue d'un nom JS (`PageLayout::parse`) ; illisible : le message de l'Error JS. Sans JsValue, testée en natif.
 fn page_layout(mode: &str) -> Result<PageLayout, String> {
     PageLayout::parse(mode).ok_or_else(|| format!("mode de page inconnu : {mode}"))
 }
 
-/// Disposition `Arrange` lue d'un nom JS (`ArrangeHow::parse`) ; illisible : le message de l'Error JS (que
-/// `fake-core.ts` reproduit). Sans JsValue, testée en natif.
+/// Disposition `Arrange` lue d'un nom JS (`ArrangeHow::parse`) ; illisible : le message de l'Error JS. Sans JsValue, testée en natif.
 fn arrange_how(how: &str) -> Result<ArrangeHow, String> {
     ArrangeHow::parse(how).ok_or_else(|| format!("disposition inconnue : {how}"))
 }
@@ -1878,7 +1876,7 @@ impl Document {
     }
 
     /// OG23 (DA-2) : aligner, répartir, retourner, tourner `ids` en une étape (`how` : `align-left` … `rotate-ccw`) ;
-    /// `how` inconnu : Error « disposition inconnue : <how> », levée avant la commande (le faux cœur lève la même).
+    /// `how` inconnu : Error « disposition inconnue : <how> », levée avant la commande.
     pub fn arrange(&mut self, ids: Vec<String>, how: &str) -> Result<JsValue, JsError> {
         let how = arrange_how(how).map_err(|m| JsError::new(&m))?;
         change_js(self.arrange_inner(ids, how))
@@ -2670,7 +2668,7 @@ impl Document {
         })
     }
 
-    /// Clé inconnue : `BadTable` (comme le faux cœur). OH67 (T13) : `inset` posé quand `text` est présent (`width` =
+    /// Clé inconnue : `BadTable`. OH67 (T13) : `inset` posé quand `text` est présent (`width` =
     /// gauche, `top` = haut), retiré sinon.
     #[allow(clippy::too_many_arguments)]
     pub fn set_table_look_inner(
@@ -2820,7 +2818,7 @@ impl Document {
     }
 
     /// Anneaux à plat illisibles : un anneau vide, que le cœur refuse (`BadFill`) à son rang, après la page et la
-    /// couleur, comme la fausse liaison.
+    /// couleur.
     pub fn fill_cells_inner(
         &mut self,
         page: &str,
@@ -3533,7 +3531,7 @@ mod tests {
         assert!(!d.redo_inner().full);
     }
 
-    /// Le message de l'Error JS est le `Display` du cœur, celui que `fake-core.ts` lève aussi.
+    /// Le message de l'Error JS est le `Display` du cœur, celui que la page affiche.
     #[test]
     fn js_message_is_core_display() {
         assert_eq!(

@@ -1943,7 +1943,7 @@ fn add_cells_fill(d: &mut Document) -> String {
 }
 
 /// OG73 (L3, D26) : « Cacher » sur un `fill` : `opacity: 0` s'écrit en une étape et la vue porte `look: { opacity: 0 }`
-/// seul (même vue que la fausse liaison) ; `100` retire la clé brute. Discrimine `writes_for` qui refuse le `fill` et la
+/// seul ; `100` retire la clé brute. Discrimine `writes_for` qui refuse le `fill` et la
 /// vue `fill` sans `look`.
 #[test]
 fn fill_opacity_written_and_removed() {

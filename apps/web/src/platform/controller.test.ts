@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import {
   APP_VERSION,
   createFileController,
@@ -126,7 +126,7 @@ interface SetupOptions {
 }
 
 function setup(o: SetupOptions = {}) {
-  const doc = fakeCore.blank();
+  const doc = realCore.blank();
   const versions = versionsOf(doc);
   const h = memoryHost();
   const s = fakeShell(o.answer ?? true);
@@ -179,7 +179,7 @@ describe("contrôleur des fichiers (D26)", () => {
     if (!p) throw new Error("rien d'ouvert");
     expect(p.target).toEqual({ kind: "download", name: "Sans titre.roomboard" });
     expect(Array.from(p.bytes)).toEqual(Array.from(bytes));
-    const reopened = fakeCore.load(p.bytes);
+    const reopened = realCore.load(p.bytes);
     expect(reopened.elementIds(pageOf(reopened))).toEqual(t.doc.elementIds(pageOf(t.doc)));
     expect(pointsOf(reopened)).toEqual(pointsOf(t.doc));
   });
@@ -259,7 +259,7 @@ describe("contrôleur des fichiers (D26)", () => {
   it("ouvrir un document modifié : aucune question, openInTab appelé, document courant modifié intact", async () => {
     const t = setup({ answer: false });
     stroke(t.doc, t.versions);
-    t.h.onOpen({ name: "a.roomboard", bytes: fakeCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
+    t.h.onOpen({ name: "a.roomboard", bytes: realCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
     expect(await t.ctl.run("open")).toBe(true);
     expect(t.s.log.confirms).toEqual([]);
     expect([t.h.calls.open, t.tabs.opened.map((f) => f.name)]).toEqual([1, ["a.roomboard"]]);
@@ -294,7 +294,7 @@ describe("contrôleur des fichiers (D26)", () => {
     // La garde passe au workspace (une pour la fenêtre, CL5b-6) : N onglets ne posent pas N gardes.
     const t = setup();
     stroke(t.doc, t.versions);
-    t.h.onOpen({ name: "a.roomboard", bytes: fakeCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
+    t.h.onOpen({ name: "a.roomboard", bytes: realCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
     expect(await t.ctl.run("open")).toBe(true);
     expect(await t.ctl.run("new")).toBe(true);
     t.ctl.dispose();
@@ -360,7 +360,7 @@ describe("contrôleur des fichiers (D26)", () => {
       },
     });
     stroke(t.doc, t.versions);
-    t.h.onOpen({ name: "a.roomboard", bytes: fakeCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
+    t.h.onOpen({ name: "a.roomboard", bytes: realCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
     expect(await t.ctl.run("open")).toBe(false);
     expect(t.s.log.notes).toEqual(["Ouverture impossible (a.roomboard) : quota dépassé"]);
     expect(t.ctl.isDirty()).toBe(true);
@@ -464,7 +464,7 @@ describe("contrôleur des fichiers (D26)", () => {
     t.s.shell.notify = async () => {
       throw new Error("boîte indisponible");
     };
-    t.h.onOpen({ name: "a.roomboard", bytes: fakeCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
+    t.h.onOpen({ name: "a.roomboard", bytes: realCore.blank().save("x", "y"), target: { kind: "download", name: "a.roomboard" } });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       expect(t.ctl.key(k("o", { ctrlKey: true }))).toBe(true);

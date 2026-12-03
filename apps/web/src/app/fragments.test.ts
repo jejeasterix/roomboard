@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { NOT_A_FRAGMENT_MESSAGE, type Command, type CoreDocument, type GridInput } from "../core/api";
+import type { Command, CoreDocument, GridInput } from "../core/api";
 import { createAssetStore } from "../core/asset-store";
 import { realCore } from "../test-support/real-core";
 import { CodecUnavailableError, type ContainerCodec, type ContainerContents } from "../platform/container";
@@ -22,6 +22,9 @@ import {
 import type { TabSession } from "./workspace";
 import { frameTemplateFor } from "../engine/frame-template";
 import { addFrame, isFrameView } from "../engine/frames";
+
+// message du cœur (`format/mod.rs` `FormatError::WrongKind`)
+const NOT_A_FRAGMENT_MESSAGE = "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages";
 
 const ID = "ab".repeat(32);
 const NOW = "2026-11-20T00:00:00Z";

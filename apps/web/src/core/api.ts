@@ -8,7 +8,7 @@
 // Texte : boîte locale (0, 0)-(boxWidth, boxHeight) ; style.color = couleur du texte, style.width = 0.
 // C2 : AddImage, SetBackdrop ; éléments image et unknown (style absent) ; page(id), citedAssets, asset, saveParts, loadParts.
 // C7 : FormatText (patch d'attributs sur une plage UTF-16, une étape) ; TextData.spans = segments du texte (U27, DAU9).
-// C9 : SetGrid ; PageView.grid ; snapPoint, snapDelta, gridLines (géométrie dans le cœur, DAG1 ; fausse liaison : carreaux seuls, DAG3).
+// C9 : SetGrid ; PageView.grid ; snapPoint, snapDelta, gridLines (géométrie dans le cœur, DAG1).
 // C9 éditeur : GridLevel.lineWidth et LevelLines.lineWidth (px CSS d'écran, 1 à 8) ; gridLinesOf (grille non enregistrée, aperçu, DAE1).
 // C10a : AddTable, SetTableCell, InsertTableLine, RemoveTableLine, SetTableSizes, SetTableFill (une étape chacune, D38) ;
 // élément table (TableData, cellules non vides dans l'ordre de lecture) ; tableau mal formé : élément unknown, sourceKind "table".
@@ -104,7 +104,7 @@ export interface SpotlightView {
 }
 /** Bornes de l'ombre du projecteur : `MIN_SHADE`, `MAX_SHADE`, `DEFAULT_SHADE` de `cover.rs`. */
 export const SPOT_SHADE = { min: 0.3, max: 1, default: 0.75 } as const;
-/** Display de `CommandError::BadCover` (`commands.rs`), repris mot pour mot par le faux cœur et le pont. */
+/** Display de `CommandError::BadCover` (`commands.rs`), rendu mot pour mot par le pont. */
 export const BAD_COVER_MESSAGE =
   "rideau ou projecteur invalide (bords finis, cadre fini de largeur et hauteur > 0, ombre de 0,3 à 1 attendus)";
 
@@ -307,7 +307,7 @@ export type Command =
    *  d'écrit. `null` retire le champ ; opacité arrondie, 100 la retire ; tracé 0 retire tracé et graine. */
   | { readonly type: "SetStyle"; readonly ids: readonly string[]; readonly patch: LookPatch }
   /** C5 (I6) : état voulu complet des réglages (neutres retirés par le cœur) et nouvelle matrice (placeAfter, I9) ;
-   *  même état et même matrice : aucune étape ; hors domaine : BAD_IMAGE_PARAMS_MESSAGE. C6b (B11) : `restore` : avec un
+   *  même état et même matrice : aucune étape ; hors domaine : refus du cœur. C6b (B11) : `restore` : avec un
    *  `sourceAsset`, l'asset d'origine revient dans la même étape. */
   | { readonly type: "SetImageParams"; readonly id: string; readonly params: ImageParams; readonly matrix: Matrix; readonly restore?: boolean }
   /** C3 (Z1) : deux unités au moins (objet seul ou groupe extérieur entier) d'une même page ; un id d'un groupe vaut tout
@@ -316,7 +316,7 @@ export type Command =
   /** C3 (Z1) : retire le niveau extérieur des ids groupés ; aucun : aucune étape. */
   | { readonly type: "Ungroup"; readonly ids: readonly string[] }
   /** OH15 (DA-2) : listes de noms du tableau (`meta.nameLists`), remplacées en bloc ; une étape ; mêmes listes : aucune
-   *  (D38) ; refus sans écriture : `BAD_NAMES_MESSAGE`. */
+   *  (D38) ; refus sans écriture. */
   | { readonly type: "SetNameLists"; readonly lists: readonly NameList[] };
 export type CoverCommand = Extract<Command, { readonly type: "SetCurtain" | "SetSpotlight" }>;
 
@@ -477,7 +477,7 @@ export type CellLook =
   | { readonly key: "inset"; readonly value: CellInset | null };
 /** C1 (DS1) : forme d'un `CellLook`, types seulement (clé connue, valeur du type de sa clé ; domaines non vérifiés).
  *  Seul contrôle de forme : l'adaptateur Wasm le fait avant l'appel (le cœur lit des types primitifs, les domaines restent
- *  à `check` de `table_look.rs`) ; la fausse liaison y ajoute ces domaines (`checkedLook`). */
+ *  à `check` de `table_look.rs`). */
 export function isCellLookShape(l: unknown): l is CellLook {
   if (typeof l !== "object" || l === null) return false;
   const { key, value: v } = l as { key?: unknown; value?: unknown };
@@ -570,7 +570,7 @@ export interface PageView {
   readonly backdrop: BackdropView | null;
   readonly grid: GridView | null;
   readonly mode: PageMode;
-  /** OH13 (#9, C2) : clé absente quand la page n'a pas de rideau (le vrai et le faux cœur ne rendent jamais null). */
+  /** OH13 (#9, C2) : clé absente quand la page n'a pas de rideau (le cœur ne rend jamais null). */
   readonly curtain?: CurtainView | null;
   /** OH13 (#9, C2) : clé absente quand la page n'a pas de projecteur. */
   readonly spotlight?: SpotlightView | null;
@@ -672,7 +672,7 @@ export interface CoreFactory {
   /** C3 : lit un `.rbitem` sans asset ; un document est refusé (message du cœur). */
   loadFragment(bytes: Uint8Array): CoreDocument;
   loadFragmentParts(manifest: Uint8Array, ybin: Uint8Array): CoreDocument;
-  /** C4 : grille en ressource ; un autre type : `wrongKindMessage`. */
+  /** C4 : grille en ressource ; un autre type : erreur du cœur. */
   loadGrid(bytes: Uint8Array): CoreDocument;
   loadGridParts(manifest: Uint8Array, ybin: Uint8Array): CoreDocument;
   /** C4 : type d'un manifeste ; format, version ou `kind` inconnus : erreur du cœur. */
@@ -681,34 +681,17 @@ export interface CoreFactory {
   containerKind(bytes: Uint8Array): ContainerKind;
 }
 
-/** Message de BadMedia du cœur (C14), repris à l'identique par la fausse liaison. */
-export const BAD_MEDIA_MESSAGE =
-  "média invalide (vidéo ou son, boîte finie > 0, durée finie ≥ 0, début ≥ 0 avant la fin, fin dans la durée, volume de 0 à 1, chemin lié de 1 à 4 096 caractères attendus)";
-/** Longueur maximale d'un chemin lié, en points de code (`MAX_LINK_CHARS` du cœur). */
-export const MAX_LINK_CHARS = 4096;
 /** OG73 (D4) : nombre d'anneaux au plus d'un ensemble de cases (`MAX_CELLS` du cœur, `fill_element.rs`). */
 export const MAX_CELLS = 16_384;
-/** Genre de l'élément média (`MEDIA_KIND` du cœur, C14). */
-export const MEDIA_KIND = "media";
-/** Genre de l'élément objet 3D (`MODEL3D_KIND` du cœur, C15). */
-export const MODEL3D_KIND = "model3d";
 export const MODEL3D_FORMATS: readonly Model3dFormat[] = ["glb", "gltf", "obj", "stl", "ply"];
 /** Caméra par défaut d'un objet 3D (`DEFAULT_YAW`, `DEFAULT_PITCH` du cœur) : 30° et 20°, en radians. */
 export const DEFAULT_MODEL3D_YAW = Math.PI / 6;
 export const DEFAULT_MODEL3D_PITCH = Math.PI / 9;
 /** |pitch| ≤ 85° (`PITCH_LIMIT` du cœur). */
 export const MODEL3D_PITCH_LIMIT = (85 * Math.PI) / 180;
-/** Fichiers liés d'un objet 3D au plus (`MAX_FILES` du cœur). */
-export const MAX_MODEL3D_FILES = 256;
-/** Longueur maximale du chemin d'un fichier lié, en points de code (`MAX_PATH_CHARS` du cœur). */
-export const MAX_MODEL3D_PATH = 1024;
 /** Type de l'instantané d'un objet 3D. */
 export const SNAPSHOT_MIME = "image/png";
-/** Message de BadModel3d du cœur (C15), repris à l'identique par la fausse liaison. */
-export const BAD_MODEL3D_MESSAGE =
-  "modèle 3D invalide (format glb, gltf, obj, stl ou ply, boîte finie > 0, pitch de −85° à 85°, yaw dans ]−180°, 180°], 256 fichiers liés au plus, chemins de 1 à 1 024 caractères normalisés et uniques attendus)";
 export const NO_CHANGE: Change = { pages: [], ids: [], removed: [], full: false, version: 0 };
-export const DEFAULT_ASSET_MIME = "application/octet-stream";
 export const UNKNOWN_BOX = 100;
 export const PAGE_WIDTH = 1920;
 export const PAGE_HEIGHT = 1080;
@@ -725,31 +708,16 @@ export interface PdfPageSize {
 export const DEFAULT_BACKGROUND = "#ffffff";
 /** Plafond des lignes et des colonnes d'un tableau (BadTable). */
 export const TABLE_MAX_LINES = 64;
-/** Défauts d'un tableau lu sans couleur ou sans taille lisible (T2). */
-export const DEFAULT_TABLE_COLOR = "#000000";
-export const DEFAULT_TABLE_SIZE = 36;
-/** Messages C3 du cœur (G10), repris à l'identique par la fausse liaison. */
-export const BAD_GROUP_MESSAGE = "groupe invalide (au moins deux éléments ou groupes d'une même page, ids connus attendus)";
-/** Message de `BadTable` du cœur, repris par la fausse liaison et par l'adaptateur Wasm (forme d'un `CellLook`, C1). */
+/** Message de `BadTable` du cœur, rendu par l'adaptateur Wasm (forme d'un `CellLook`, C1). */
 export const TABLE_MESSAGE =
   "tableau invalide (1 à 64 lignes et colonnes, tailles finies > 0, couleur valide, ligne ou colonne existante, au moins une ligne et une colonne attendues)";
 
-/** C5 (I5) : message de `BadImageParams` du cœur, repris par la fausse liaison. */
-export const BAD_IMAGE_PARAMS_MESSAGE =
-  "réglages d'image invalides (image lisible, rognage entier dans l'image, quarts de tour 0 à 3, luminosité et contraste entiers de -100 à 100, couleur #rrggbb, tolérance et plume entières de 0 à 100 attendus)";
-export const NOT_A_DOCUMENT_MESSAGE = "ce fichier est un élément RoomBoard (.rbitem) : déposez-le ou importez-le sur une page";
-export const NOT_A_FRAGMENT_MESSAGE = "ce fichier est un tableau RoomBoard (.roomboard), pas un élément : ouvrez-le ou insérez ses pages";
 /** C4 (D3) : type d'un conteneur RoomBoard ; `kind` absent = document (U8). */
 export type ContainerKind = "document" | "fragment" | "grid";
-export const IS_A_GRID_MESSAGE = "ce fichier est une grille RoomBoard : déposez-la sur une page";
-/** Message du mauvais type, choisi sur ce que le fichier est (même règle que `FormatError::WrongKind`). */
-export const wrongKindMessage = (found: ContainerKind): string =>
-  found === "grid" ? IS_A_GRID_MESSAGE : found === "fragment" ? NOT_A_DOCUMENT_MESSAGE : NOT_A_FRAGMENT_MESSAGE;
-/** D26 : un `.rbpack` ouvert comme document ou objet (même texte que le cœur, `FormatError::UnknownKind` de « pack »). */
-export const PACK_MESSAGE = "ce fichier est un paquet RoomBoard (.rbpack) : importez-le dans la bibliothèque";
+/** Type de conteneur inconnu (même texte que le cœur, `FormatError::UnknownKind`) ; « pack » a son propre message, au cœur seul (D26). */
 export const unknownKindMessage = (kind: string): string =>
-  kind === "pack" ? PACK_MESSAGE : `type de fichier RoomBoard inconnu (« ${kind} ») : pris en charge dans une prochaine version`;
-/** Source d'une insertion venue de l'autre liaison (fausse ↔ Wasm) : jamais mêlées (DAZ2). */
+  `type de fichier RoomBoard inconnu (« ${kind} ») : pris en charge dans une prochaine version`;
+/** Source d'une insertion venue d'une autre liaison : jamais mêlées (DAZ2). */
 export const MIXED_SOURCE_MESSAGE = "source d'une autre liaison : insertion impossible";
 
 /** Attributs d'un segment (C7, T2-T3) ; absent = défaut : couleur et taille de l'élément, police du socle, faux. */
@@ -835,6 +803,3 @@ export const MAX_NAME_LISTS = 20;
 export const MAX_NAMES = 200;
 /** En points de code (`[...s].length`, comme `chars().count()` du cœur). */
 export const MAX_NAME_CHARS = 80;
-export const MAX_LIST_TITLE_CHARS = 60;
-export const BAD_NAMES_MESSAGE =
-  "listes de noms invalides (au plus 20 listes de 200 noms, noms non vides d'au plus 80 caractères sans saut de ligne, titres d'au plus 60 caractères, ids non vides et distincts)";

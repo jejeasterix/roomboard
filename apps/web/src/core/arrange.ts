@@ -10,7 +10,7 @@ export const ARRANGE_HOWS = [
 ] as const;
 export type ArrangeHow = (typeof ARRANGE_HOWS)[number];
 export const isArrangeHow = (v: unknown): v is ArrangeHow => typeof v === "string" && (ARRANGE_HOWS as readonly string[]).includes(v);
-/** Message du pont et du faux cœur pour une disposition inconnue. */
+/** Message du pont pour une disposition inconnue. */
 export const arrangeUnknown = (how: string): string => `disposition inconnue : ${how}`;
 
 /** `matrix` : trait, forme, image (la matrice entière) ; `place` : texte, tableau, média, objet 3D (translation seule, H5). */

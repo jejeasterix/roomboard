@@ -1,6 +1,6 @@
 // Texte riche par plages côté page (C7, cadrage T4 à T7) : seule copie TS des règles du cœur
-// (`crates/roomboard-core/src/rich_text.rs`), pour la fausse liaison et l'outil Texte ; D33 : le contrat compare les
-// deux. Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
+// (`crates/roomboard-core/src/rich_text.rs`), pour l'outil Texte ; depuis OI81-L4, aucun test ne la compare au cœur.
+// Différence en points de code (`Array.from`), positions de FormatText en unités UTF-16.
 import type { ImportedCellLook, TextAttrs, TextAttrsPatch, TextSpan } from "./api";
 
 /** Clés des attributs d'un segment (`TextAttrs`), partagées avec le style résolu de `text-layout.ts`. */
@@ -94,7 +94,7 @@ const COLOR = /^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[A-Za-z]{3,20})
 /** T15 : `#rgb`, `#rrggbb`, `#rrggbbaa`, ou un nom CSS de 3 à 20 lettres ASCII (`valid_color` du cœur). */
 export const validColor = (c: string): boolean => COLOR.test(c);
 
-/** OG92 : attributs du texte entier d'une case importée (seuls ceux posés), pour le faux cœur et la mesure. */
+/** OG92 : attributs du texte entier d'une case importée (seuls ceux posés), pour la liaison et la mesure. */
 export function lookTextAttrs(l: ImportedCellLook): TextAttrs {
   return {
     ...(l.bold === true ? { bold: true as const } : {}),

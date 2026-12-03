@@ -1,4 +1,4 @@
-// cli-partage (D2 à D8) : module partagé par la page et la CLI. Faux cœur pour messages, avis et copie ; vrai module
+// cli-partage (D2 à D8) : module partagé par la page et la CLI. Messages, avis et copie ; vrai module
 // Wasm (chargé en Node comme desktop-page.test.ts) pour `created` (D7).
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument, CoreFactory } from "../core/api";

@@ -344,7 +344,7 @@ describe("board-io : bornes (C13 lot 2)", () => {
 });
 
 describe("board-io : lignes à plusieurs points (OG12 T6)", () => {
-  /** Document dont l'élément `id` est remplacé par une forme à points (le faux cœur ne les porte pas encore). */
+  /** Document dont l'élément `id` est remplacé par une forme à points (vue substituée au-dessus du brouillon). */
   const withShape = (shape: "line" | "arrow", points: number[], kind: "iwb" | "ubz" = "iwb") => {
     const draft = realCore.blank();
     const pid = draft.pageIds()[0]!;
@@ -661,7 +661,7 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
   };
   const tableIn = (doc: CoreDocument): TableElement | undefined => viewsOf(doc).find((v): v is TableElement => v.kind === "table");
   const cellIn = (t: TableElement["table"], r: number, c: number) => t.cells.find((x) => x.row === t.rows[r]!.id && x.col === t.cols[c]!.id);
-  /** Fausse liaison qui refuse la commande `type` (défaut du cœur, D19). */
+  /** Liaison factice qui refuse la commande `type` (défaut du cœur, D19). */
   const refusing = (type: string): CoreFactory => ({
     ...realCore,
     blank: (mode) => {
@@ -674,9 +674,8 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
       return d;
     },
   });
-  /** Fausse liaison qui note les commandes du document jetable : la copie sans historique passe par `loadParts` du faux
-   *  cœur, qui ne relit ni `ha`, `va` ni la bordure des cases (limite du faux, pas du cœur Rust) ; ces trois-là se
-   *  contrôlent donc sur les commandes posées. */
+  /** Liaison factice qui note les commandes du document jetable : ces trois champs (`ha`, `va`, bordure des cases) se
+   *  contrôlent sur les commandes posées. */
   const recording = (log: Command[]): CoreFactory => ({
     ...realCore,
     blank: (mode) => {
@@ -720,7 +719,7 @@ describe("board-io : tableau posé (OH67, D14, D18, D19)", () => {
     expect(log.filter((c) => c.type === "SetTableLook" && c.look.key === "inset")).toEqual([
       { type: "SetTableLook", id: el.id, from: { row: t.rows[0]!.id, col: t.cols[0]!.id }, to: { row: t.rows[1]!.id, col: t.cols[2]!.id }, look: { key: "inset", value: inset } },
     ]);
-    // Copie sans historique (saveParts puis loadParts du faux cœur) : la marge est relue, cases vides comprises.
+    // Copie sans historique (saveParts puis loadParts du cœur) : la marge est relue, cases vides comprises.
     expect(t.cells.map((c) => c.inset)).toEqual(Array(6).fill(inset));
     expect(t.rows.map((x) => x.height)).toEqual([40, 50]);
     const plainLog: Command[] = [];

@@ -1,8 +1,7 @@
-// C11b (P2, P3, P10, P11, P13) : page envoyée au tableau, sur le faux cœur et sur le vrai module Wasm (vrai module chargé par
+// C11b (P2, P3, P10, P11, P13) : page envoyée au tableau, sur le vrai module Wasm (chargé par
 // `test-support/real-core.ts` ; un `.wasm` absent fait échouer le fichier).
 import { describe, expect, it } from "vitest";
 import type { AssetRef, CoreDocument, CoreFactory, Matrix } from "../core/api";
-import { fakeCore } from "../core/fake-core";
 import { realCore, realWasm } from "../test-support/real-core";
 import { capturePage, IDENTITY_MATRIX, type PageBackdrop } from "./desktop-page";
 
@@ -35,7 +34,6 @@ const near = (got: [number, number], want: [number, number]): void => {
 };
 
 const cores: ReadonlyArray<readonly [string, CoreFactory]> = [
-  ["faux cœur", fakeCore],
   ["vrai cœur", realCore],
 ];
 for (const [name, c] of cores) {

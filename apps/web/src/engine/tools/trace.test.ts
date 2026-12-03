@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument, CoreFactory, GridView, ShapeElement } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
 import { realCore, realWasm } from "../../test-support/real-core";
 import type { Camera } from "../camera";
 import type { CloseReason } from "../input/gesture";
@@ -131,7 +130,7 @@ describe("Tracé sur grille : gestes et écriture (OG71 T5)", () => {
     expect(s.runs[0]).toMatchObject({ x0: 40, y0: 40, x1: 200, y1: 120, points: [200, 40] });
   });
 
-  for (const [name, core] of [["faux cœur", fakeCore], ["vrai cœur", realCore]] as const) {
+  for (const [name, core] of [["vrai cœur", realCore]] as const) {
     it(`S2 (${name}, H-12) : escalier revenu au premier sommet : ligne fermée remplie du fond courant, un sommet par coin, une étape (D4, D7, D15)`, () => {
       const s = setup({ core, touch: true, style: { background: "#ff0000" } });
       glide(s.tool, 1, STAIRS_PATH);

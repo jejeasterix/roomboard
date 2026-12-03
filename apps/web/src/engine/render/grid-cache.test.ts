@@ -186,7 +186,6 @@ function approx(lines: GridLines | null): unknown {
 /** Cadre d'une page paysage neuve (`pageFrame`), celui que le cœur applique à sa grille (T7). */
 const PAGE_FRAME = { x0: 0, y0: 0, x1: 1920, y1: 1080 };
 
-// La fausse liaison ne rend aucune ligne pour ces types : la parité n'a de sens que sur le vrai cœur.
 describe("cache contre calcul direct sur le vrai module (E3, relecture T7)", () => {
   it("marge 0 (vue 3840 × 2160 à z = 2) : la décision « points sautés » de la vue entière n'est pas resservie à une vue plus petite", () => {
     const { d, p, cache } = gridDoc(realCore, [level("dots", 4.5)]);
