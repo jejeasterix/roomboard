@@ -32,3 +32,13 @@ Mineur
 ## Limites
 
 Contraste non calculé, pas de passe tactile réelle (clics Playwright sur écran `hasTouch`), un seul contexte au lieu de deux évaluateurs isolés.
+
+## OJ7-R (03/12) — deux minuteurs sur iPad, contour des solides ronds éclatés
+
+Jugement des captures (skill `impeccable`, verbe `critique`, cible `apps/web`, mode « Operate » ; ni PRODUCT.md ni DESIGN.md dans le dépôt : charte `docs/design/charte.md` seule).
+
+- **iPad 820** (`avant-r-fenetres-ipad.png` → `apres-fenetres-ipad.png`) : avant, la deuxième fenêtre recouvre la première ; on ne voit de celle-ci qu'une bande avec la poignée et « Fermer ». Après, les deux fenêtres tiennent entières, côte à côte, rétrécies à 386 points (minimum 384). « Remettre à zéro » passe sur deux lignes, lisible, sans débordement. Les deux temps se lisent d'un coup d'œil (visibilité de l'état : 1 → 3).
+- **Repère** : « Minuteur 1 » et « Minuteur 2 » en tête, en 16 px, gras moyen, en gris foncé de la charte, entre la poignée et « Fermer ». Mots de tous les jours, et le nom suit l'onglet (« Chronomètre 2 »). La zone de saisie pour déplacer reste entière. Une seule fenêtre : tête sans titre, comme avant.
+- **Bureau** (`avant-r-fenetres-bureau.png` → `apres-fenetres-bureau.png`) : la place ne change pas (côte à côte), le titre s'ajoute ; aucune régression visible.
+- **Solides ronds éclatés** (`oj8/eclatee-sept-solides-avant-r-bureau.png` → `oj8/eclatee-sept-solides-bureau.png`) : avant, le flanc du cylindre et du cône et le bord des demi-sphères se fondaient dans l'ombrage. Après, un trait fin, de la couleur et de l'épaisseur des arêtes des solides plans, dessine le flanc. L'écart est discret (1 229 pixels changés sur la capture), mais net au zoom ; la cohérence avec les pièces planes est atteinte.
+- **Reste à juger plus tard** : sur iPad, la fenêtre de gauche passe au-dessus du panneau d'options ouvert (comme avant ce lot). Pas de priorité P0/P1 dans ce lot.
