@@ -1775,7 +1775,7 @@ async function buildBoardSession(
       if (disposed) return;
       disposed = true;
       // OI81-R2 : la liste de l'échec de la création, à l'envers ; le document après tout ce qui le lit.
-      for (const free of undo.reverse()) free();
+      for (const free of [...undo].reverse()) free();
       doc.free();
     },
   };

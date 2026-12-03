@@ -2301,10 +2301,22 @@ describe("Vue éclatée de la séance", () => {
 });
 
 describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la création", () => {
-  /** Abonnements vivants de la session aux objets partagés entre onglets : style courant et réglages. */
-  const counted = (): { readonly shared: SessionShared; readonly live: () => { style: number; settings: number } } => {
+  /** Abonnements vivants de la session aux objets partagés entre onglets : style courant, réglages, et l'écouteur
+   *  `online` de la fenêtre (posé par les cadres web, retiré par `webFrames.dispose`). */
+  const counted = (): { readonly shared: SessionShared; readonly live: () => { style: number; settings: number; online: number } } => {
     let style = 0;
     let settings = 0;
+    let online = 0;
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation((type: string, ...rest: [EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?]) => {
+      if (type === "online") online++;
+      add(type, ...rest);
+    });
+    vi.spyOn(window, "removeEventListener").mockImplementation((type: string, ...rest: [EventListenerOrEventListenerObject, (boolean | EventListenerOptions)?]) => {
+      if (type === "online") online--;
+      remove(type, ...rest);
+    });
     const hub = createSharedItemStyle(() => null, () => undefined);
     const store = shared.settings;
     return {
@@ -2331,7 +2343,7 @@ describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la c
           },
         },
       },
-      live: () => ({ style, settings }),
+      live: () => ({ style, settings, online }),
     };
   };
 
@@ -2340,7 +2352,7 @@ describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la c
     const doc = realCore.blank();
     const page = doc.pageIds()[0]!;
     const s = await createBoardSession(doc, c.shared);
-    expect(c.live()).toEqual({ style: 1, settings: 1 });
+    expect(c.live()).toEqual({ style: 1, settings: 1, online: 1 });
     s.activate();
     s.engine.setTool("pen");
     const cam = s.engine.camera();
@@ -2356,7 +2368,7 @@ describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la c
     s.engine.setItemStyle({ width: 9 });
     s.engine.undo();
     s.dispose();
-    expect(c.live()).toEqual({ style: 0, settings: 0 });
+    expect(c.live()).toEqual({ style: 0, settings: 0, online: 0 });
   });
 
   it("création qui échoue à sa dernière étape : aucun abonnement partagé ne reste, l'erreur est relancée", async () => {
@@ -2374,7 +2386,7 @@ describe("OI81-R2 : une seule liste de retraits pour dispose et l'échec de la c
     } finally {
       spy.mockRestore();
     }
-    expect(c.live()).toEqual({ style: 0, settings: 0 });
+    expect(c.live()).toEqual({ style: 0, settings: 0, online: 0 });
     expect(container.children).toHaveLength(0);
     doc.free();
   });
