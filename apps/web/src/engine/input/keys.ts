@@ -50,10 +50,10 @@ export const inControl = (t: KeyLike["target"]): boolean => {
   return role !== null && role !== undefined && CONTROL_ROLES.has(role);
 };
 
-/** Barre d'espace sans Ctrl, Cmd ni Alt, hors composition IME, hors champ et hors contrôle (bouton, case, réglette,
- *  rôle) qui l'active lui-même (D17 : espace + glisser ; OJ10 : tactile d'abord, clavier ensuite). */
+/** Barre d'espace sans Ctrl, Cmd ni Alt, hors composition IME, hors contrôle (champ, bouton, case, réglette, rôle :
+ *  `inControl` couvre aussi `inEditable`) qui l'active lui-même (D17 : espace + glisser ; OJ10 : tactile d'abord, clavier ensuite). */
 export function isPanKey(e: KeyLike): boolean {
-  return e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inEditable(e.target) && !inControl(e.target);
+  return e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !inControl(e.target);
 }
 
 export type LinkDir = "up" | "down" | "left" | "right";

@@ -517,21 +517,19 @@ function roundPieceEdges(s: SolidSpec): Float32Array {
   return new Float32Array(out);
 }
 
-/** Arêtes des pièces rondes par solide (clé : le solide écrit en texte) ; vidé au-delà de 32 solides. Le contour est redemandé
- *  à chaque image pendant une rotation : sans ce cache, une sphère éclatée coûtait plus d'une image (relecture OJ7-R). */
-const EDGE_CACHE = new Map<string, Float32Array>();
+/** Arêtes des pièces rondes par solide (le même objet tant qu'il ne change pas de forme). Le contour est redemandé à chaque
+ *  image pendant une rotation : sans ce cache, une sphère éclatée coûtait plus d'une image (relecture OJ7-R). */
+const EDGE_CACHE = new WeakMap<SolidSpec, Float32Array>();
 
 /** Contour des pièces rondes d'un solide éclaté (écartées ou déplacées) vu de la direction `c` : les arêtes du maillage de chaque
  *  pièce dont les deux triangles voisins ne regardent pas du même côté (génératrices du flanc, bord de la demi-sphère), donc un trait
  *  par bord vif et non une ligne par facette. Rien pour un polyèdre (ses arêtes sont déjà tout son contour). */
 function pieceSilhouette(s: SolidSpec, c: V3): Float32Array {
   if (s.kind !== "cylinder" && s.kind !== "cone" && s.kind !== "sphere") return new Float32Array(0);
-  const id = JSON.stringify(s);
-  let edges = EDGE_CACHE.get(id);
+  let edges = EDGE_CACHE.get(s);
   if (edges === undefined) {
-    if (EDGE_CACHE.size >= 32) EDGE_CACHE.clear();
     edges = roundPieceEdges(s);
-    EDGE_CACHE.set(id, edges);
+    EDGE_CACHE.set(s, edges);
   }
   const side = (x: number, y: number, z: number): number => {
     const d = x * c[0] + y * c[1] + z * c[2];

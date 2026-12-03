@@ -14,7 +14,7 @@ import type { Change, Command } from "../../core/api";
 import { planCells, readCellSets, TOO_MANY_CELLS_MESSAGE } from "../cell-sets";
 import { FILL_HIT_TOL_PX, fillCommand, type FillRequest } from "../fill-target";
 import type { CloseReason } from "../input/gesture";
-import { inControl, isPanKey, nudgeKey, editAction, type KeyLike } from "../input/keys";
+import { isPanKey, nudgeKey, editAction, type KeyLike } from "../input/keys";
 import { pageFrame } from "../page";
 import { EMPTY_OVERLAY } from "../render/overlay";
 import type { Measure } from "../text-layout";
@@ -182,7 +182,7 @@ export function createFillTool(ctx: ToolContext, color: () => string | null, mea
       }
       if (isPanKey(e)) {
         // D14 : Espace n'est pris que curseur montré ; sinon espace + glisser déplace la vue comme avant.
-        if (cursor === null || inControl(e.target)) return false;
+        if (cursor === null) return false;
         // T21 : Espace tenu, touche prise sans effet ; sinon la case basculerait à chaque répétition, une étape chacune.
         if (e.repeat === true) return true;
         submitCells(ctx.page(), inPage(ctx.page(), cursor) ? [cursor] : [], "tap");
