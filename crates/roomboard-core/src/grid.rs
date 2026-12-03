@@ -28,7 +28,7 @@ pub const MAX_LINE_WIDTH: f64 = 8.0;
 /// Tolérance d'indice, en pas : une ligne posée sur un bord compte comme dedans.
 const EPS: f64 = 1e-9;
 /// Résidu d'arrondi d'un déplacement aimanté, en unités de page : sous ce seuil, la composante vaut 0 exact (G7) ;
-/// même seuil que côté page (`SNAP_DELTA_EPS`).
+/// seuil propre au cœur.
 const DELTA_EPS: f64 = 1e-9;
 /// Lignes d'une portée (`music`, G3).
 const STAFF_LINES: u8 = 5;

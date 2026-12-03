@@ -5,7 +5,7 @@ import { GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { pdfPages } from "../../../scripts/essais/fabriques/pdf.mjs";
 import { PDF_FONT_FILES, PDF_WRITE_FAILED_MESSAGE } from "../../web/src/app/pdf-overlay-vector";
-import { realCore } from "../../web/src/test-support/real-core";
+import type { CoreFactory } from "../../web/src/core/api";
 import type { RecordedList } from "../../web/src/engine/render/record-ctx";
 import type { FormatsBinding } from "../../web/src/platform/container";
 import { loadPdfLib } from "../../web/src/platform/pdf-load";
@@ -215,6 +215,11 @@ function solidPng(w: number, h: number): Uint8Array<ArrayBuffer> {
 
 describeWasm("export PDF de la CLI : image de fond de case (personnalisation-3, C1)", () => {
   beforeAll(warmModules);
+  // Chargé ici, pas en tête : `real-core` lève sans `.wasm`, et les autres blocs du fichier en sont indépendants.
+  let realCore: CoreFactory;
+  beforeAll(async () => {
+    ({ realCore } = await import("../../web/src/test-support/real-core"));
+  });
   it("nodeOverlay — case à fond PNG 20 × 10 : image couvrant la case dans la liste écrite, PDF krilla rendu avec une image", async () => {
     const ID = "ab".repeat(32);
     const png = solidPng(20, 10);

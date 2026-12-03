@@ -9,7 +9,7 @@ import type { ToolContext } from "./tool";
 const s = (x: number, y: number): InputSample => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 });
 const PEN: StrokeStyle = { color: "#000000", width: 4 };
 const ASSET = { id: "ab".repeat(32), name: "a.png", mime: "image/png", size: 3 };
-/** `step` : pas des points ; le `hitTest` du cœur mesure un trait par ses seuls points (portée tol + demi-largeur) : un trait que la gomme doit voir sous son centre a un pas ≤ 2. */
+/** `step` : pas des points ; trait en points espacés de `step`, pour régler sa densité dans les essais de la gomme. */
 const hline = (y: number, x0 = 100, x1 = 500, step = 10): Float32Array => {
   const a: number[] = [];
   for (let x = x0; x <= x1; x += step) a.push(x, y, 0.5);

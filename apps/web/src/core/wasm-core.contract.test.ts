@@ -11,7 +11,7 @@ import { BAD_COVER_MESSAGE, IMPORT_LOOK_FLAGS as F } from "./api";
 import { IDENTITY as CAMERA_IDENTITY } from "../engine/camera";
 import { Canvas2DRenderer } from "../engine/render/canvas2d";
 import { asCtx, FakeCtx } from "../engine/render/fake-ctx";
-import { applyMatrix, linePath, normalizeShape } from "./shapes";
+import { applyMatrix, lineGeomOf, linePath, normalizeShape, shapePolygon } from "./shapes";
 import { arrangeUnknown, type ArrangeHow } from "./arrange";
 import type { Bounds } from "./api";
 import { chronometrer, DELAI_TEST_MS, dureeSousLimite } from "../test-support/duree-sous-charge";
@@ -5724,7 +5724,7 @@ describe("contrat OG23 lot B : vrai module wasm", () => {
   });
 });
 
-// OG12 (T10) : lignes liées, SetLinePoints, AddLinked, bindTarget ; 
+// OG12 (T10) : lignes liées, SetLinePoints, AddLinked, bindTarget.
 describe("contrat OG12 : vrai module wasm", () => {
   const fab = realCore;
   const PEN = { color: "#000000", width: 4 };
@@ -6013,6 +6013,17 @@ describe("contrat OG12 lot 2a : vrai module wasm", () => {
   const shapeAt = (d: CoreDocument, shape: "rect" | "diamond" | "ellipse", fill: string | null = null): string =>
     d.apply({ type: "AddShape", page: d.pageIds()[0]!, shape, x0: 0, y0: 0, x1: 100, y1: 60, style: PEN, fill }).ids[0]!;
 
+  it("ligne fermée d'un rectangle : lineGeomOf lit le contour fermé, shapePolygon l'élargit de la demi-épaisseur", () => {
+    // Repris de `fake-formes.test.ts` (OI81-L4) : seule assertion directe de `lineGeomOf` (`shapes.ts`, production).
+    const d = make();
+    const id = d.apply({ type: "AddShape", page: d.pageIds()[0]!, shape: "rect", x0: 0, y0: 0, x1: 100, y1: 50, style: PEN, fill: null }).ids[0]!;
+    d.apply({ type: "ShapeToPolygon", id });
+    const s = (d.element(id) as ShapeElement).shape;
+    expect(lineGeomOf(s)).toEqual({ inner: [100, 0, 100, 50], curve: false, closed: true });
+    const xs = shapePolygon(s.shape, s.w, s.h, 4, lineGeomOf(s)).filter((_, i) => i % 2 === 0);
+    expect(Math.min(...xs)).toBeCloseTo(-2, 9);
+    d.free();
+  });
   it("losange, ShapeToPolygon en une étape, garde de la ligne fermée", () => {
     const d = make();
     const page = d.pageIds()[0]!;

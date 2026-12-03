@@ -852,7 +852,7 @@ pub(crate) fn read_backdrop<T: ReadTxn>(txn: &T, page: &MapRef) -> Option<RawBac
     })
 }
 
-/// Indice de page lisible (PF5) : entier ≥ 0 tenant en u32 ; sinon `None`. Même règle que `pageIndexOf`.
+/// Indice de page lisible (PF5) : entier ≥ 0 tenant en u32 ; sinon `None`.
 pub(crate) fn page_index(v: Option<f64>) -> Option<u32> {
     let v = v?;
     (v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= f64::from(u32::MAX)).then_some(v as u32)
