@@ -20,6 +20,9 @@ export interface ClassWindowProps {
   readonly title: string;
   readonly mount: HTMLElement;
   readonly start: Point | null;
+  /** OJ7-R2 : sans place retenue, place rangée à côté des autres fenêtres ouvertes d'après la taille réelle (`self` : à écarter) ;
+   *  retenue par `moved`. Absent : le haut, au milieu. */
+  arrange?(self: HTMLElement, box: Box): Point;
   moved(p: Point): void;
   close(refocus: boolean): void;
   /** Vrai : la touche est prise (arrêtée). */
@@ -128,7 +131,9 @@ export function ClassWindow(props: ClassWindowProps): null {
     root.addEventListener("keydown", onKey);
     root.addEventListener("paste", onPaste);
     window.addEventListener("resize", onResize);
-    put(props.start ?? startPlace(sizes().box, sizes().area), false);
+    if (props.start !== null) put(props.start, false);
+    else if (props.arrange !== undefined) put(props.arrange(root, sizes().box), true);
+    else put(startPlace(sizes().box, sizes().area), false);
     (props.initialFocus?.() ?? root).focus();
   });
   onCleanup(() => {

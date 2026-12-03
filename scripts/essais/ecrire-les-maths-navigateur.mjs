@@ -331,15 +331,16 @@ try {
         const g0 = await rect(page, "[data-calculator]");
         const gc = await centerOf(page, "[data-calc-grip]");
         const gripSel = "[data-calc-grip]";
-        const to = [gc[0] + 100, gc[1] + 60];
+        // OJ7-R2 : la calculatrice seule s'ouvre au bord droit : le glisser va vers la gauche et le haut.
+        const to = [gc[0] - 100, gc[1] - 40];
         void gripSel;
         await touchDrag(page, cdp, await toStage(page, gc), await toStage(page, to));
         const g1 = await rect(page, "[data-calculator]");
         lire(`S4 ${label} déplacement`, `${r2(g1.x - g0.x)},${r2(g1.y - g0.y)}`);
-        check(near(g1.x - g0.x, 100, 2) && near(g1.y - g0.y, 60, 2), `S4 ${label} : glisser la barre de (+100, +60) déplace la calculatrice à ±2 px`);
+        check(near(g1.x - g0.x, -100, 2) && near(g1.y - g0.y, -40, 2), `S4 ${label} : glisser la barre de (-100, -40) déplace la calculatrice à ±2 px`);
         // Glisser le calcul affiché sur la scène
         const n0 = await elementsCount(page);
-        const P = size === DESK ? [1150, 400] : [740, 1000];
+        const P = size === DESK ? [600, 400] : [740, 1000];
         const dc = await centerOf(page, "[data-calc-display]");
         await touchDrag(page, cdp, await toStage(page, dc), P);
         await waitAttr(page, "data-elements", String(n0 + 1));
@@ -408,11 +409,12 @@ try {
       await page.locator("[data-calculator]").focus();
       while (tabs < 10 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-calc-grip")))) { await page.keyboard.press("Tab"); tabs++; }
       check(tabs <= 10 && (await page.evaluate(() => document.activeElement?.hasAttribute("data-calc-grip"))), `S5 : Tab atteint la barre de la calculatrice (${tabs} appuis)`);
+      // OJ7-R2 : la calculatrice s'ouvre au bord droit : les flèches vont vers la gauche.
       const left0 = (await rect(page, "[data-calculator]")).x;
-      for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowRight");
+      for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowLeft");
       await frames(page);
       const left1 = (await rect(page, "[data-calculator]")).x;
-      check(near(left1 - left0, 48, 1), `S5 : trois flèches droite déplacent la calculatrice de 48 px (${r2(left1 - left0)})`);
+      check(near(left0 - left1, 48, 1), `S5 : trois flèches gauche déplacent la calculatrice de 48 px (${r2(left0 - left1)})`);
       await page.keyboard.press("Home");
       await frames(page);
       check(near((await rect(page, "[data-calculator]")).x, left0, 1), "S5 : Début remet la calculatrice à sa place");

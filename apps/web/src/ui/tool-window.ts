@@ -38,6 +38,17 @@ export function startRect(area: Box, top: number, size: Box): WindowRect {
   return { x: Math.max(0, Math.round(area.w - EDGE - size.w)), y: Math.max(0, Math.round(top)), w: Math.round(size.w), h: Math.round(size.h) };
 }
 
+/** OJ7-R2 : plus petit rang libre (0, 1, 2…) parmi ceux des fenêtres ouvertes : fermer la première ne renumérote pas les autres. */
+export function freeRank(used: readonly number[]): number {
+  let r = 0;
+  while (used.includes(r)) r++;
+  return r;
+}
+
+/** OJ7-R2 : rang montré dans la tête (« Dés 2 », rang + 1) dès que deux fenêtres de la sorte sont ouvertes ou que le rang n'est pas
+ *  le premier ; sinon rien (la fenêtre seule garde son nom). */
+export const shownRank = (rank: number, count: number): number | undefined => (count > 1 || rank !== 0 ? rank + 1 : undefined);
+
 /** Écart entre deux fenêtres posées côte à côte. */
 export const SIDE_GAP = 16;
 
@@ -85,7 +96,7 @@ export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Poin
  *  sur une case étroite (iPad), à droite de la précédente, rétrécie à la place qui reste, ou bien la précédente et la neuve
  *  rétrécies à la même largeur, côte à côte (le bord droit de la précédente reste en place ; `prev` est alors sa nouvelle place),
  *  tant que la largeur reste au minimum et que la hauteur tient ; sinon la cascade. */
-export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point, lim: WindowLimits): { fresh: WindowRect; prev?: WindowRect } {
+export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point, lim: WindowLimits, opts: { readonly rigid?: boolean } = {}): { fresh: WindowRect; prev?: WindowRect } {
   // Taille seule : un rectangle passé ici porterait aussi x et y, qui écraseraient les places calculées.
   const size: Box = { w: sized.w, h: sized.h };
   const last = placed.at(-1);
@@ -98,6 +109,22 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
   for (const anchor of [...placed].reverse()) {
     const p = placeBeside([anchor], size, home, lim.area);
     if (p !== null && free({ ...p, ...size })) return { fresh: fitWindow({ ...p, ...size }, lim) };
+  }
+  // OJ7-R2 : fenêtre à taille fixe (calculatrice, dés, tirage) : à droite de l'une des ouvertes, ou sous elle, jamais de
+  // rétrécissement ni de la neuve ni de la précédente ; faute de place, la cascade.
+  if (opts.rigid === true) {
+    const fits = (r: WindowRect): boolean => r.x >= 0 && r.y >= 0 && (unmeasured(lim) || (r.x + r.w <= lim.area.w && r.y + r.h <= lim.area.h)) && free(r);
+    for (const a of [...placed].reverse()) {
+      const spots = [
+        { x: a.x - SIDE_GAP - size.w, y: a.y },
+        { x: a.x + a.w + SIDE_GAP, y: a.y },
+        { x: home.x, y: a.y + a.h + SIDE_GAP },
+        { x: a.x, y: a.y + a.h + SIDE_GAP },
+      ];
+      const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
+      if (hit !== undefined) return { fresh: hit };
+    }
+    return { fresh: fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area) }, lim) };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
