@@ -874,7 +874,8 @@ html[data-cadre="1"] .rb-annot-frame { display: block; }
 .rb-tool-window { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; pointer-events: auto; background: var(--rf-white); border: 1px solid var(--rf-gray-300); border-radius: 12px; box-shadow: var(--rf-shadow-modal); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; outline: none; }
 .rb-tool-window:focus-within { box-shadow: 0 0 0 2px var(--rf-violet-600), var(--rf-shadow-modal); }
 .rb-tool-window-head { display: flex; align-items: center; gap: 4px; padding: 4px; touch-action: none; cursor: grab; }
-.rb-tool-window-drag { flex: 1; align-self: stretch; }
+.rb-tool-window-drag { flex: 1; min-inline-size: 0; align-self: stretch; display: flex; align-items: center; }
+.rb-tool-window-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rf-gray-800); font-size: 16px; font-weight: 600; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .rb-tool-window-grip, .rb-tool-window-corner { display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); cursor: grab; touch-action: none; }
 .rb-tool-window-head [data-window-close] { display: grid; place-items: center; inline-size: var(--rb-btn-m); block-size: var(--rb-btn-m); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--rf-gray-800); cursor: pointer; }
 /* T8 : la hauteur du coin d'agrandissement est réservée au bas du contenu : aucun bouton ne passe dessous. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitWindow, moveWindow, placeBeside, placeBesideOrCascade, resizeWindow, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits } from "./tool-window";
+import { fitWindow, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -83,5 +83,46 @@ describe("OJ7 : place d'une fenêtre neuve à côté de la précédente", () => 
     for (let n = 0; n < 5; n++) placed.push({ ...placeBesideOrCascade(placed, sz, start, box), ...sz });
     expect(placed.map((r) => `${r.x},${r.y}`)).toEqual(["384,88", "352,120", "320,152", "288,184", "384,88"]);
     for (const r of placed) expect(r.x >= 0 && r.y + r.h <= box.h).toBe(true);
+  });
+});
+
+describe("OJ7 : place suivante, fenêtres rétrécies côte à côte quand la case est étroite", () => {
+  const min = { w: 384, h: 520 };
+  const size = { w: 416, h: 560 };
+  const apart = (a: WindowRect, b: WindowRect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const inside = (r: WindowRect, area: { w: number; h: number }): boolean => r.x >= 0 && r.y >= 0 && r.x + r.w <= area.w && r.y + r.h <= area.h;
+  it("iPad (820 de large) : la deuxième tient à côté de la première, sans recouvrement, dans la case", () => {
+    const lim: WindowLimits = { min, area: { w: 820, h: 1000 } };
+    const home = { x: 820 - 16 - 416, y: 88 };
+    const first = { ...home, ...size };
+    const { fresh, prev } = placeNext([first], size, home, lim);
+    expect(prev).toBeDefined();
+    expect(apart(prev!, fresh)).toBe(true);
+    expect(fresh.x - 0).toBe(16);
+    expect(prev!.x - (fresh.x + fresh.w)).toBe(SIDE_GAP);
+    expect(prev!.x + prev!.w).toBe(first.x + first.w);
+    expect(fresh.w).toBe(prev!.w);
+    expect(fresh.w).toBeGreaterThanOrEqual(min.w);
+    expect(inside(fresh, lim.area) && inside(prev!, lim.area)).toBe(true);
+  });
+  it("bureau (1440 de large) : la deuxième à gauche à pleine taille, la première intacte", () => {
+    const lim: WindowLimits = { min, area: { w: 1440, h: 900 } };
+    const home = { x: 1440 - 16 - 416, y: 88 };
+    const first = { ...home, ...size };
+    const { fresh, prev } = placeNext([first], size, home, lim);
+    expect(prev).toBeUndefined();
+    expect(fresh).toEqual({ x: home.x - SIDE_GAP - 416, y: 88, w: 416, h: 560 });
+  });
+  it("case trop étroite pour deux fenêtres au minimum : cascade, première intacte", () => {
+    const lim: WindowLimits = { min, area: { w: 700, h: 1000 } };
+    const home = { x: 700 - 16 - 416, y: 88 };
+    const { fresh, prev } = placeNext([{ ...home, ...size }], size, home, lim);
+    expect(prev).toBeUndefined();
+    expect(fresh).toEqual({ x: home.x - WINDOW_CASCADE_STEP, y: 88 + WINDOW_CASCADE_STEP, w: 416, h: 560 });
+  });
+  it("case trop basse : cascade", () => {
+    const lim: WindowLimits = { min, area: { w: 820, h: 640 } };
+    const home = { x: 388, y: 88 };
+    expect(placeNext([{ ...home, ...size }], size, home, lim).prev).toBeUndefined();
   });
 });

@@ -126,8 +126,8 @@ async function sharp(page, sel, label, rowAt = 0.5) {
   check(r.intermediate === 0, `${label} : bords en pixels pleins (0 pixel intermédiaire, ${r.runs.length} traits)`);
 }
 
-async function scenario(name, run, { fixed = null } = {}) {
-  const s = await newPage(browser, base, { scale: 2 });
+async function scenario(name, run, { fixed = null, size = null } = {}) {
+  const s = await newPage(browser, base, { scale: 2, ...(size === null ? {} : { size }) });
   try {
     await s.page.addInitScript(() => {
       window.__oscillators = 0;
@@ -516,6 +516,26 @@ try {
     check((await nth(0).locator("[data-time-go]").textContent()).includes("Démarrer") || (await nth(0).locator("[data-time-go]").textContent()).includes("Reprendre"), "S6 : au clavier, Espace dans la fenêtre choisie agit sur elle seule");
     check((await nth(1).locator("[data-time-tab=\"clock\"]").getAttribute("aria-selected")) === "true", "S6 : l'autre fenêtre (Horloge) est intacte");
   });
+  // OJ7 : iPad (820 de large) : deux fenêtres du temps côte à côte, sans recouvrement, entières dans la vue, la deuxième titrée.
+  await once("S7", async (s) => {
+    const { page } = s;
+    for (const n of [1, 2]) {
+      await tap(page, item("class-tools"));
+      await tap(page, '[data-class-tool="timer"]');
+      await page.waitForFunction((k) => document.querySelectorAll("[data-time-window]").length === k, n);
+      await frames(page);
+    }
+    const boxes = [await page.locator(WIN).nth(0).boundingBox(), await page.locator(WIN).nth(1).boundingBox()];
+    const [a, b] = boxes;
+    const vw = await page.evaluate(() => window.innerWidth);
+    const vh = await page.evaluate(() => window.innerHeight);
+    lire("fenêtres (x,y,l,h)", boxes.map((r) => [r.x, r.y, r.width, r.height].map(Math.round).join(",")).join(" | "));
+    check(a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5, "S7 : à 820 points, les deux fenêtres ne se recouvrent pas");
+    check(boxes.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= vw && r.y + r.height <= vh), "S7 : les deux fenêtres tiennent entières dans la vue");
+    const titles = await page.locator(`${WIN} [data-window-title]`).allTextContents();
+    check(titles.length === 2 && titles[1].trim() === "Minuteur 2", `S7 : la deuxième fenêtre montre son titre « Minuteur 2 » (lu : ${titles.join(" / ")})`);
+    await shotPage(page, "apres-fenetres-ipad-820");
+  }, { size: { width: 820, height: 1180 } });
 } catch (e) {
   failed = true;
   console.error(e instanceof Echec ? e.message : e);

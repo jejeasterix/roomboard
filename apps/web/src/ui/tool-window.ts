@@ -71,3 +71,17 @@ export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, h
   const k = placed.length % turn;
   return { x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP };
 }
+
+/** OJ7 : place de la fenêtre neuve (`fresh`). Quand il n'y a plus de place à côté (case étroite, iPad), la précédente et la
+ *  neuve se rétrécissent à la même largeur et se posent côte à côte (le bord droit de la précédente reste en place) :
+ *  `prev` est alors sa nouvelle place. Seulement si cette largeur reste au minimum et si la hauteur tient ; sinon la cascade. */
+export function placeNext(placed: readonly WindowRect[], size: Box, home: Point, lim: WindowLimits): { fresh: WindowRect; prev?: WindowRect } {
+  const last = placed.at(-1);
+  if (last !== undefined && placeBeside(placed, size, home, lim.area) === null) {
+    const cw = Math.floor((last.x + last.w - EDGE - SIDE_GAP) / 2);
+    if (cw >= lim.min.w && (unmeasured(lim) || last.y + size.h <= lim.area.h)) {
+      return { fresh: { x: EDGE, y: last.y, w: cw, h: size.h }, prev: { ...last, x: last.x + last.w - cw, w: cw } };
+    }
+  }
+  return { fresh: fitWindow({ ...size, ...placeBesideOrCascade(placed, size, home, lim.area) }, lim) };
+}

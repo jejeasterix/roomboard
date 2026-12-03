@@ -21,7 +21,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function setup(tab: TimeTab = "timer") {
+function setup(tab: TimeTab = "timer", rank?: number) {
   vi.useFakeTimers();
   let t = 0;
   const chime = { unlock: vi.fn(), play: vi.fn() };
@@ -43,7 +43,7 @@ function setup(tab: TimeTab = "timer") {
   const [rect, setRect] = createSignal<WindowRect>({ x: 100, y: 80, w: 416, h: 560 });
   session.open(tab);
   render(() => (
-    <TimeWindow id={1} close={() => session.close()} session={session} stages={stages} rect={rect} limits={() => ({ min: TIME_WINDOW_MIN, area: { w: 1280, h: 800 } })} home={() => ({ x: 848, y: 88, w: 416, h: 560 })} place={setRect} />
+    <TimeWindow id={1} close={() => session.close()} session={session} stages={stages} rect={rect} limits={() => ({ min: TIME_WINDOW_MIN, area: { w: 1280, h: 800 } })} home={() => ({ x: 848, y: 88, w: 416, h: 560 })} place={setRect} {...(rank === undefined ? {} : { rank })} />
   ));
   const root = document.querySelector<HTMLElement>("[data-time-window]")!;
   const q = <T extends Element = HTMLElement>(s: string): T => root.querySelector<T>(s)!;
@@ -67,6 +67,18 @@ function setup(tab: TimeTab = "timer") {
 }
 
 describe("TimeWindow (OH14, DA-6)", () => {
+  it("OJ7 : titre visible « Minuteur 2 » quand le rang est donné (suit l'onglet), aucun titre sans rang", () => {
+    const { root, q, clickOn } = setup("timer", 2);
+    const t = () => root.querySelector("[data-window-title]");
+    expect(t()?.textContent).toBe("Minuteur 2");
+    expect(t()?.getAttribute("aria-hidden")).toBe("true");
+    clickOn('[data-time-tab="stopwatch"]');
+    expect(t()?.textContent).toBe("Chronomètre 2");
+    expect(q("[data-window-drag]")).toBeTruthy();
+    cleanup();
+    const one = setup("timer");
+    expect(one.root.querySelector("[data-window-title]")).toBeNull();
+  });
   it("trois onglets Minuteur, Chronomètre, Horloge (data-time-tabs, jamais data-tab) ; 05:00 ; nommée", () => {
     const { root, q } = setup();
     expect([...root.querySelectorAll("[role='tab']")].map((b) => b.textContent)).toEqual(["Minuteur", "Chronomètre", "Horloge"]);

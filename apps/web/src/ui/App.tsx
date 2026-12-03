@@ -26,7 +26,7 @@ import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, placeBesideOrCascade, startRect, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, placeBesideOrCascade, placeNext, startRect, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -768,11 +768,14 @@ export function App(props: AppProps): JSX.Element {
       showToast({ text: `Il y a déjà ${TIME_WINDOWS_MAX} fenêtres du temps. Fermez-en une.` });
       return;
     }
-    // La fenêtre neuve se pose à côté de la précédente (rangée suivante, puis cascade s'il n'y a plus de place).
+    // La fenêtre neuve se pose à côté de la précédente (rangée suivante, précédente rétrécie sur une case étroite, puis cascade).
     const lim = timeLimits();
     const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
-    const spot = placeBesideOrCascade(time.list().map((x) => timeShown(x)), size, timeHome(), lim.area);
-    const w = time.add(tab, fitWindow({ ...size, x: spot.x, y: spot.y }, lim));
+    const list = time.list();
+    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim);
+    const last = list.at(-1);
+    if (prev !== undefined && last !== undefined) time.place(last.id, prev);
+    const w = time.add(tab, fresh);
     queueMicrotask(() => props.stages.ownerDocument.querySelector<HTMLElement>(`[data-time-window="${w.id}"]`)?.focus({ preventScroll: true }));
   };
   let timeHost: HTMLDivElement | undefined;
@@ -1421,10 +1424,11 @@ export function App(props: AppProps): JSX.Element {
       <div ref={timeHost} class="rb-time-host" data-time-host>
         <Show when={!annotating()}>
           <For each={timeWins()}>
-            {(w, i) => (
+            {(w) => (
               <TimeWindow
                 id={w.id}
-                label={i() === 0 ? TIME_LABEL : `${TIME_LABEL} ${i() + 1}`}
+                label={w.slot === 0 ? TIME_LABEL : `${TIME_LABEL} ${w.slot + 1}`}
+                {...(timeWins().length > 1 || w.slot !== 0 ? { rank: w.slot + 1 } : {})}
                 session={w.session}
                 stages={props.stages}
                 rect={() => timeShown(w)}
