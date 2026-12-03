@@ -117,7 +117,7 @@ export type Command =
   /** Ordre des objets (décision 16) : bloc des `ids` (une même page), bas au rang `to` (0 = arrière-plan), ids gardés. */
   | { readonly type: "Restack"; readonly ids: readonly string[]; readonly to: number }
   /** OG23 (DA-2) : aligner, répartir, retourner, tourner les `ids` (une même page) en une étape ; groupe extérieur
-   *  touché = tous ses membres ; ids vides : aucune étape ; `how` inconnu : `arrangeUnknown(how)`. */
+   *  touché = tous ses membres ; ids vides : aucune étape ; `how` inconnu : « disposition inconnue : <how> ». */
   | { readonly type: "Arrange"; readonly ids: readonly string[]; readonly how: ArrangeHow }
   /** OG33 (lot 2b, choix 3) : tourne les `ids` d'`angle` degrés (sens horaire à l'écran) autour du centre de leurs boîtes
    *  d'accroche, en une étape ; portée et groupes comme `Arrange` (texte, tableau, média, objet 3D : place seule) ;

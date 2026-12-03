@@ -544,8 +544,6 @@ export function gridArgs(g: GridView): [boolean, boolean, boolean, string[], str
 /** Grille absente d'`ApplyBackground` : tableaux vides, ignorés par le cœur (drapeau `grid` faux). */
 const NO_GRID: GridView = { visible: false, snap: false, above: false, levels: [] };
 
-/** Types admis par `normalizeParams` (le domaine reste au cœur) : `crop` quatre nombres, booléens, nombres
- *  (null vaut neutre pour ces trois-là), `transparent` aux quatre champs typés. */
 /** Manifeste et `ybin` d'un enregistrement en deux parties du cœur, l'objet Wasm libéré après lecture (C3). */
 function takeParts(p: { manifest(): Uint8Array; ybin(): Uint8Array; free(): void }): readonly [Uint8Array, Uint8Array] {
   try {
@@ -555,6 +553,8 @@ function takeParts(p: { manifest(): Uint8Array; ybin(): Uint8Array; free(): void
   }
 }
 
+/** Types admis (le domaine reste au cœur, `normalize` de `image.rs`) : `crop` quatre nombres, booléens, nombres
+ *  (null vaut neutre pour ces trois-là), `transparent` aux quatre champs typés. */
 function wellTyped(p: ImageParams): boolean {
   const r = p as Readonly<Record<string, unknown>>;
   const bool = (v: unknown): boolean => v === undefined || typeof v === "boolean";
