@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDocument } from "../core/api";
-import { fakeCore } from "../core/fake-core";
+import { realCore } from "../test-support/real-core";
 import type { PendingOpen, PendingStore } from "./files";
 import { prepareHost, startDocument } from "./mount";
 
@@ -19,7 +19,7 @@ function store(value: PendingOpen | null, failTake = false): PendingStore & { ta
 }
 
 function savedWithStroke(): Uint8Array {
-  const d: CoreDocument = fakeCore.blank();
+  const d: CoreDocument = realCore.blank();
   const page = d.pageIds()[0] ?? "";
   d.apply({ type: "CommitStroke", page, points: new Float32Array([0, 0, 0.5, 10, 10, 0.5]), style: { color: "#000000", width: 4 } });
   return d.save("2026-11-19T00:00:00.000Z", "0.1.0");
@@ -27,7 +27,7 @@ function savedWithStroke(): Uint8Array {
 
 describe("amorce des fichiers", () => {
   it("sans fichier en attente : page vide, aucune erreur", async () => {
-    const r = await startDocument(fakeCore, store(null));
+    const r = await startDocument(realCore, store(null));
     expect(r.doc.pageIds()).toHaveLength(1);
     expect(r.doc.elementIds(r.doc.pageIds()[0] ?? "")).toEqual([]);
     expect([r.opened, r.error]).toEqual([null, null]);
@@ -36,7 +36,7 @@ describe("amorce des fichiers", () => {
   it("fichier en attente : document chargé, nom et cible repris, attente consommée", async () => {
     const pending: PendingOpen = { name: "cours.roomboard", bytes: savedWithStroke(), target: { kind: "download", name: "cours.roomboard" } };
     const s = store(pending);
-    const r = await startDocument(fakeCore, s);
+    const r = await startDocument(realCore, s);
     expect(r.doc.elementIds(r.doc.pageIds()[0] ?? "")).toHaveLength(1);
     expect(r.opened).toEqual(pending);
     expect([r.error, s.taken]).toEqual([null, 1]);
@@ -44,14 +44,14 @@ describe("amorce des fichiers", () => {
 
   it("fichier en attente illisible : page vide et message qui nomme le fichier", async () => {
     const bad: PendingOpen = { name: "faux.roomboard", bytes: new TextEncoder().encode("pas un document"), target: null };
-    const r = await startDocument(fakeCore, store(bad));
+    const r = await startDocument(realCore, store(bad));
     expect(r.doc.elementIds(r.doc.pageIds()[0] ?? "")).toEqual([]);
     expect(r.opened).toBeNull();
     expect(r.error).toBe("Ouverture impossible (faux.roomboard) : ce fichier n'est pas un document RoomBoard");
   });
 
   it("attente inaccessible (IndexedDB refusée) : page vide, sans message (aucun geste de l'utilisateur)", async () => {
-    const r = await startDocument(fakeCore, store(null, true));
+    const r = await startDocument(realCore, store(null, true));
     expect(r.doc.pageIds()).toHaveLength(1);
     expect([r.opened, r.error]).toEqual([null, null]);
   });

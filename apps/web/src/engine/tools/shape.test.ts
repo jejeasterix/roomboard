@@ -11,7 +11,7 @@ const PEN = { color: "#1e40af", width: 4 };
 
 const HIT_A = { id: "A", fixed: [1, 0.3] as const, onOutline: true, anchors: [[50, 0], [100, 25], [50, 50], [0, 25]] as const };
 const HIT_B = { id: "B", fixed: [0, 0.5] as const, onOutline: true, anchors: [[450, 0], [500, 25], [450, 50], [400, 25]] as const };
-/** Ids des vrais rectangles A et B posés par `setup()` : le faux cœur, comme `checked_binding`, refuse une liaison vers un
+/** Ids des vrais rectangles A et B posés par `setup()` : le cœur, par `checked_binding`, refuse une liaison vers un
  *  objet absent. */
 let idA = "";
 let idB = "";

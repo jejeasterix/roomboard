@@ -102,7 +102,7 @@ function sharedWith(parsed: ParsedSettings): SessionShared {
     parsed,
     support: SUPPORT,
     measure: (s, size) => s.length * size * 0.6,
-    coreVersion: "fake-core-1",
+    coreVersion: "core-test-1",
   };
 }
 
@@ -417,7 +417,7 @@ describe("createBoardSession (T93)", () => {
       desynchronized: true,
       inkTrail: s.trail.status === "on",
     });
-    expect(b.coreVersion).toBe("fake-core-1");
+    expect(b.coreVersion).toBe("core-test-1");
     expect(b.echelons()).toBe(echelonsTag(s.effective()));
     expect(b.environment).toEqual({
       userAgent: navigator.userAgent,

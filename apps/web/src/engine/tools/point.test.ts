@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Command, CoreDocument, CoreFactory, GridView, ShapeElement, TextElement } from "../../core/api";
 import { AXES_KIND } from "../../core/api";
-import { fakeCore } from "../../core/fake-core";
 import { realCore, realWasm } from "../../test-support/real-core";
 import type { Camera } from "../camera";
 import type { KeyLike } from "../input/keys";
@@ -82,7 +81,7 @@ const centre = (e: ShapeElement): readonly [number, number] => {
   return [m[4] + e.shape.w / 2, m[5] + e.shape.h / 2];
 };
 
-const cores: [string, CoreFactory][] = [["faux cœur", fakeCore], ["vrai cœur", realCore]];
+const cores: [string, CoreFactory][] = [["vrai cœur", realCore]];
 
 describe.each(cores)("OG73 outil Point (%s)", (_name, c) => {
   it("toucher (482, 278) : disque au nœud (480, 280) et texte « A (2 ; 3) », groupés, une étape", () => {
