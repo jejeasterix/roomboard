@@ -26,17 +26,25 @@ out=$(bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; ROOM
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_SANS_ESSAIS_TEMPS=1)' || ko "essai_mesure ne saute pas sous ROOMBOARD_SANS_ESSAIS_TEMPS=1 (code $rc) : $out"
 out=$(env -u ROOMBOARD_SANS_ESSAIS_TEMPS bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai_mesure saute sans ROOMBOARD_SANS_ESSAIS_TEMPS (code 0) : $out"
-# OJ15 : `essai` rejoue une fois un essai rouge sous ROOMBOARD_E2E_REJOUER=1 (ci.yml), jamais sans elle (VM) ; aucun essai e2e lancé hors d'essai.
-fn=$(sed -n '/^essai() {/,/^}/p' scripts/verifier.sh)
+# OJ15 : `essai` rejoue une fois un rouge sous ROOMBOARD_E2E_REJOUER=1 (ci.yml) ; rouge deux fois, il est noté et la passe continue
+# (ESSAIS_ROUGES, rendu 1 à la fin du bloc) ; sans elle (VM), un seul passage et le rouge rend non nul. ROOMBOARD_E2E_SAUTER saute par nom.
+fn=$(sed -n '/^ESSAIS_ROUGES=/,/^}/p' scripts/verifier.sh)
 t=$(mktemp -d) # hors verrou : plusieurs passes de la VM peuvent jouer ce test en même temps
 printf 'process.exit(require("fs").existsSync(process.argv[2]) ? 0 : (require("fs").writeFileSync(process.argv[2], ""), 1))\n' > "$t/une-fois.cjs"
-rm -f "$t/marque"
-out=$(env -u GITHUB_STEP_SUMMARY ROOMBOARD_E2E_REJOUER=1 bash -c "$fn"'; essai "$1" "$2"' _ "$t/une-fois.cjs" "$t/marque" 2>&1); rc=$?
-[ "$rc" -eq 0 ] && echo "$out" | grep -q 'REJOUÉ' || ko "essai ne rejoue pas un rouge sous ROOMBOARD_E2E_REJOUER=1 (code $rc) : $out"
+printf 'process.exit(1)\n' > "$t/rouge.cjs"
+out=$(env -u GITHUB_STEP_SUMMARY ROOMBOARD_E2E_REJOUER=1 bash -c "$fn"'; essai "$1" "$2"; echo "rc=$? rouges=[$ESSAIS_ROUGES]"' _ "$t/une-fois.cjs" "$t/marque" 2>&1)
+echo "$out" | grep -q 'REJOUÉ' && echo "$out" | grep -q 'rc=0 rouges=\[\]' || ko "essai ne rejoue pas un rouge sous ROOMBOARD_E2E_REJOUER=1 : $out"
+out=$(env -u GITHUB_STEP_SUMMARY ROOMBOARD_E2E_REJOUER=1 bash -c "$fn"'; essai "$1"; echo "rc=$? rouges=[$ESSAIS_ROUGES]"' _ "$t/rouge.cjs" 2>&1)
+echo "$out" | grep -q "rc=0 rouges=\[ $t/rouge.cjs\]" || ko "essai ne note pas un rouge deux fois sous ROOMBOARD_E2E_REJOUER=1 : $out"
 rm -f "$t/marque"
 out=$(env -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1" "$2"' _ "$t/une-fois.cjs" "$t/marque" 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai rejoue sans ROOMBOARD_E2E_REJOUER (code 0) : $out"
+out=$(ROOMBOARD_E2E_SAUTER="autre.mjs rouge.cjs" bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
+[ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_E2E_SAUTER)' || ko "essai ne saute pas un nom de ROOMBOARD_E2E_SAUTER (code $rc) : $out"
+out=$(env -u ROOMBOARD_E2E_SAUTER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
+[ "$rc" -ne 0 ] || ko "essai saute sans ROOMBOARD_E2E_SAUTER : $out"
 rm -rf "$t"
+grep -q 'if \[ -n "\$ESSAIS_ROUGES" \]; then' scripts/verifier.sh || ko "verifier.sh ne rend pas 1 à la fin du bloc e2e quand des essais sont restés rouges"
 if sed -n '/^if \[ "\$E2E" = 1 \]; then/,/^fi/p' scripts/verifier.sh | grep -q '^ *node scripts/essais/'; then ko "un essai e2e est lancé par node, hors de la fonction essai"; fi
 grep -q 'NON CONCLUANT (code 3)' scripts/verifier.sh || ko "verifier.sh ne dit pas « NON CONCLUANT (code 3) » en clair"
 grep -q 'scripts/tests/mesure-charge.test.mjs' scripts/verifier.sh || ko "mesure-charge.test.mjs absent de verifier.sh"
