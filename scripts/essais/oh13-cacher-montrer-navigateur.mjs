@@ -36,7 +36,19 @@ const shotPage = async (page, name) => {
   await page.screenshot({ path: join(captures, `${name}.png`), animations: "disabled", caret: "hide" });
   console.log(`capture : ${join(captures, `${name}.png`)}`);
 };
-const openTool = async (page, id) => { await tap(page, item("class-tools")); await tap(page, `[data-class-tool="${id}"]`); await frames(page); };
+const openTool = async (page, id) => {
+  await tap(page, item("class-tools"));
+  // Diagnostic (OJ15-R) : menu des outils de classe absent après le toucher (vu sur GitHub, pas sur la VM) : ce qui est sous le doigt.
+  await page.locator(`[data-class-tool="${id}"]`).first().waitFor({ state: "visible", timeout: 15000 }).catch(async (e) => {
+    const [x, y] = await center(page, item("class-tools"));
+    const sous = await page.evaluate(([px, py]) => document.elementsFromPoint(px, py).slice(0, 4).map((el) =>
+      `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).join(".") : ""}`).join(" > "), [x, y]);
+    console.log(`lu — diagnostic openTool(${id}) : bouton class-tools au point ${Math.round(x)},${Math.round(y)}, sous le doigt : ${sous}`);
+    throw e;
+  });
+  await tap(page, `[data-class-tool="${id}"]`);
+  await frames(page);
+};
 /** Pages lues par `roomboard state` : rideau, projecteur, éléments. */
 function pagesOf(file) {
   const r = spawnSync("node", [BIN, "run", file, "--ops", "-"], { encoding: "utf8", input: `${JSON.stringify({ op: "state" })}\n` });
