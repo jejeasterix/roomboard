@@ -337,7 +337,10 @@ async function s4(browser, base) {
   check(inside(t2, { width: 800, height: 600 }), `S4 800 × 600 : outils entier (${fmt(t2)})`);
   await page.setViewportSize(VP);
   await frames(page);
-  const t3 = await box(page, ISLAND("outils"));
+  // OJ15-R : sur une machine lente (GitHub), la barre se repose quelques images après le redimensionnement ; on attend
+  // jusqu'à 5 s qu'elle soit revenue, puis on vérifie la place exacte comme avant.
+  let t3 = await box(page, ISLAND("outils"));
+  for (const fin = Date.now() + 5000; fmt(t3) !== fmt(t1) && Date.now() < fin; t3 = await box(page, ISLAND("outils"))) await frames(page);
   check(fmt(t3) === fmt(t1) && (await stored(page, "outils")) === kept, `S4 retour à 1280 × 800 : place gardée ${fmt(t3)} (avant ${fmt(t1)}), clé non réécrite`);
   // Profil simple.
   await chooseProfile(page, "simple");

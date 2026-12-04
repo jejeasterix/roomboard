@@ -21,3 +21,20 @@ Relevé du 04/12/2026 (OJ14). Règle : profil `.claude/chantier.md`, sous le blo
 | 6 | Essais WebKit | nulle part en automatique : « Playwright WebKit non posé sur la VM ; essai sur le Mac » (`scripts/essais/s34-navigateur.mjs:20`) ; essais manuels (`docs/essais/coque-macos.md`) | oui | `ubuntu-latest` ou `macos-latest` ; lanceurs `webkit.launch` à écrire (aucun aujourd'hui) | nul pour la VM : couverture nouvelle, pas un déplacement |
 
 Les durées « estimées » sont des suppositions ; seules les durées citées avec leur source sont relevées.
+
+## e2e de GitHub : essais sautés et runs ciblés (OJ15-R)
+
+Run ciblé : `gh workflow run ci.yml --ref <branche> -f essais="<essai>-navigateur.mjs …"` ; la tâche `suite` est sautée, l'e2e ne joue que les essais nommés (`ROOMBOARD_E2E_SEULS` de `scripts/verifier.sh`). Sur une PR et sur `main`, tous les essais sont joués.
+
+Essais sautés sur GitHub seulement (`ROOMBOARD_E2E_SAUTER` et `ROOMBOARD_SANS_ESSAIS_TEMPS` de `.github/workflows/ci.yml`) ; la VM les joue tous :
+
+| Essai | Raison |
+|---|---|
+| `c8-pot-zones`, `oh29-fluidite`, `og99-pdf-modifiable` | seuils de temps calibrés sur la VM au repos (OJ15) |
+| `oi69-bloc-hote` | 3c « départ annoncé » : sous charge, `depart` arrive après le départ du document, limite écrite dans l'essai (OJ15) |
+| `oh13-cacher-montrer` | panneau d'options du Crayon ouvert, le premier toucher sur « Outils de classe » ne fait que fermer le panneau ; le second ouvre le menu (diagnostic du run 47381952480). Rouge deux fois sur deux sur GitHub, vert sur la VM (OJ15-R) |
+| `geometrie` | même course probable : en S3, une passe sur deux, l'outil Rectangle ne prend pas au toucher et la sélection reste à 0 (OJ15-R) |
+
+Défaut probable de l'app sur machine lente : un toucher sur un bouton de l'îlot, panneau d'options ouvert, peut être perdu. Non corrigé, reste `[moyen]` de la PR OJ15-R.
+
+Rouges corrigés par OJ15-R : `oi82-activites` et `oi69-integration` (« NaN pages », S5) : `poppler-utils` absent (`pdftotext`, `pdfinfo`), installé par la tâche `e2e` ; `oi69-secours` : capture écrite dans un chemin de la VM, désormais dans un dossier temporaire propre à l'essai ; `oi61-barres` (S4) : place lue avant que la barre se repose après le redimensionnement, l'essai attend jusqu'à 5 s puis exige la même place.

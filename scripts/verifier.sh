@@ -131,6 +131,7 @@ echo "verifier.sh : prototype en fichier unique OK"
 # ROOMBOARD_SANS_ESSAIS_TEMPS=1 (posé par .github/workflows/ci.yml, OJ15) : ces essais sont sautés et le disent ; leurs seuils sont
 # calibrés sur la VM au repos, une machine partagée de GitHub les rendrait NON CONCLUANT ou rouges sans défaut. La VM les joue toujours.
 essai_mesure() {
+  essai_choisi "$1" || return 0
   if [ "${ROOMBOARD_SANS_ESSAIS_TEMPS:-}" = 1 ]; then
     echo "verifier.sh : SAUTÉ (ROOMBOARD_SANS_ESSAIS_TEMPS=1) : $1 compare une durée à un seuil calibré sur la VM ; il reste joué par l'e2e de la VM"
     return 0
@@ -148,12 +149,25 @@ essai_mesure() {
 # ROOMBOARD_E2E_SAUTER : noms d'essais (`oi69-bloc-hote-navigateur.mjs …`) sautés et dits, la liste et ses raisons sont dans ci.yml.
 # ROOMBOARD_E2E_REJOUER=1 : un essai rouge est rejoué une fois (« REJOUÉ ») ; rouge encore, il est noté, la passe continue et
 # rend 1 à la fin avec la liste (journal et résumé du run) : une passe de GitHub relève tous les rouges d'un coup.
+# ROOMBOARD_E2E_SEULS (OJ15-R) : noms d'essais (`oi82-activites-navigateur.mjs …`), posé par l'entrée `essais` de ci.yml lancé à
+# la main ; seuls ceux-là sont joués, les autres passent sans un mot. Vide ou absent (VM, PR, main) : tous les essais.
+# DERNIER_ESSAI (vert, rouge, saute) : la ligne « … : OK » qui suit un essai (essai_ok) ne s'affiche qu'après un vert.
 ESSAIS_ROUGES=''
+DERNIER_ESSAI=''
+essai_choisi() {
+  DERNIER_ESSAI=saute
+  [ -z "${ROOMBOARD_E2E_SEULS:-}" ] || [[ " ${ROOMBOARD_E2E_SEULS} " == *" ${1##*/} "* ]]
+}
+essai_ok() {
+  if [ "$DERNIER_ESSAI" = vert ]; then echo "$1 : OK"; fi
+}
 essai() {
+  essai_choisi "$1" || return 0
   if [[ " ${ROOMBOARD_E2E_SAUTER:-} " == *" ${1##*/} "* ]]; then
     echo "verifier.sh : SAUTÉ (ROOMBOARD_E2E_SAUTER) : $1 ; il reste joué par l'e2e de la VM"
     return 0
   fi
+  DERNIER_ESSAI=vert
   local code=0
   node "$@" || code=$?
   if [ "$code" -ne 0 ] && [ "${ROOMBOARD_E2E_REJOUER:-}" = 1 ]; then
@@ -163,6 +177,7 @@ essai() {
     local dit="rouge au premier passage, vert au second"
     if [ "$code" -ne 0 ]; then
       ESSAIS_ROUGES+=" $*"
+      DERNIER_ESSAI=rouge
       dit="rouge deux fois (code $code)"
       echo "verifier.sh : ROUGE après rejeu : $* ; la passe continue et rendra 1 à la fin" >&2
       code=0
@@ -194,27 +209,27 @@ if [ "$E2E" = 1 ]; then
   essai scripts/essais/grille-createur-navigateur.mjs
   essai scripts/essais/grille-ecole-navigateur.mjs
   essai scripts/essais/grille-par-page-navigateur.mjs
-  echo "grille Créateur OG69, OG72, OH62 : OK"
+  essai_ok "grille Créateur OG69, OG72, OH62"
   essai scripts/essais/grille-trace-navigateur.mjs
-  echo "grille Tracé OG71 : OK"
+  essai_ok "grille Tracé OG71"
   essai scripts/essais/grille-classe-navigateur.mjs
-  echo "grille classe OG73 : OK"
+  essai_ok "grille classe OG73"
   essai scripts/essais/c7b-texte-riche-navigateur.mjs
   essai scripts/essais/c3-groupes-navigateur.mjs
   essai scripts/essais/c12-pdf-navigateur.mjs
   essai_mesure scripts/essais/og99-pdf-modifiable-navigateur.mjs
   essai scripts/essais/oh73-texte-pdf-navigateur.mjs
-  echo "OH73 texte PDF : OK"
+  essai_ok "OH73 texte PDF"
   essai scripts/essais/oh67-tableaux-pdf-navigateur.mjs
-  echo "OH67 tableaux PDF : OK"
+  essai_ok "OH67 tableaux PDF"
   essai scripts/essais/oh68-pdf-degrades-navigateur.mjs
-  echo "OH68 PDF dégradés : OK"
+  essai_ok "OH68 PDF dégradés"
   essai scripts/essais/og91-texte-fidele-navigateur.mjs
-  echo "OG91 texte fidèle : OK"
+  essai_ok "OG91 texte fidèle"
   essai scripts/essais/c16-office-navigateur.mjs
-  echo "C16 Office : OK"
+  essai_ok "C16 Office"
   essai scripts/essais/oh69-imports-word-navigateur.mjs
-  echo "OH69 imports Word : OK"
+  essai_ok "OH69 imports Word"
   essai scripts/essais/oi75-retours-navigateur.mjs
   essai scripts/essais/oi69-bloc-hote-navigateur.mjs
   essai scripts/essais/oi69-integration-navigateur.mjs
@@ -224,95 +239,95 @@ if [ "$E2E" = 1 ]; then
   essai scripts/essais/oi82-activites-navigateur.mjs
   essai scripts/essais/oi82-piege-navigateur.mjs
   essai scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
-  echo "OI77 reconnaître le texte : OK"
+  essai_ok "OI77 reconnaître le texte"
   essai scripts/essais/c6a-pot-navigateur.mjs
   essai scripts/essais/c5-image-navigateur.mjs
   essai scripts/essais/oj9-image-navigateur.mjs
   essai scripts/essais/c14-media-navigateur.mjs
-  echo "C14 média : OK"
+  essai_ok "C14 média"
   essai scripts/essais/c6b-pot-image-navigateur.mjs
   essai scripts/essais/c15-3d-navigateur.mjs
-  echo "C15 3D : OK"
+  essai_ok "C15 3D"
   essai_mesure scripts/essais/c8-pot-zones-navigateur.mjs
   essai scripts/essais/c4-bibliotheque-navigateur.mjs
-  echo "C4 bibliothèque : OK"
+  essai_ok "C4 bibliothèque"
   essai scripts/essais/c13-tableaux-navigateur.mjs
-  echo "C13 tableaux : OK"
+  essai_ok "C13 tableaux"
   essai scripts/essais/oh1-polices-navigateur.mjs
-  echo "OH1 polices : OK"
+  essai_ok "OH1 polices"
   essai scripts/essais/og70-flipchart-grille-navigateur.mjs
   essai scripts/essais/c11a-annotation-navigateur.mjs
-  echo "C11a annotation : OK"
+  essai_ok "C11a annotation"
   essai scripts/essais/c11b-capture-navigateur.mjs
-  echo "C11b capture : OK"
+  essai_ok "C11b capture"
   essai scripts/essais/design-l1-navigateur.mjs
-  echo "design L1 : OK"
+  essai_ok "design L1"
   essai scripts/essais/design-l4-navigateur.mjs
-  echo "design L4 : OK"
+  essai_ok "design L4"
   essai scripts/essais/personnalisation-2-navigateur.mjs
-  echo "personnalisation-2 : OK"
+  essai_ok "personnalisation-2"
   essai scripts/essais/personnalisation-2-retours-navigateur.mjs
-  echo "personnalisation-2-retours : OK"
+  essai_ok "personnalisation-2-retours"
   essai scripts/essais/outils-excalidraw-navigateur.mjs
-  echo "outils-excalidraw : OK"
+  essai_ok "outils-excalidraw"
   essai scripts/essais/outils-excalidraw-2b-navigateur.mjs
-  echo "outils-excalidraw-2b : OK"
+  essai_ok "outils-excalidraw-2b"
   essai scripts/essais/design-l3-navigateur.mjs
-  echo "design L3 : OK"
+  essai_ok "design L3"
   essai scripts/essais/personnalisation-1a-navigateur.mjs
-  echo "personnalisation 1a : OK"
+  essai_ok "personnalisation 1a"
   essai scripts/essais/oi60-barre-pages-navigateur.mjs
-  echo "oi60 barre pages : OK"
+  essai_ok "oi60 barre pages"
   essai scripts/essais/portrait-pleine-largeur-navigateur.mjs
-  echo "portrait pleine largeur : OK"
+  essai_ok "portrait pleine largeur"
   essai scripts/essais/design-l2-navigateur.mjs
-  echo "design L2 : OK"
+  essai_ok "design L2"
   essai scripts/essais/fonds-navigateur.mjs
-  echo "personnalisation 1b fonds : OK"
+  essai_ok "personnalisation 1b fonds"
   essai scripts/essais/restes-personnalisation-1-navigateur.mjs
-  echo "restes personnalisation 1 : OK"
+  essai_ok "restes personnalisation 1"
   essai scripts/essais/oi61-barres-navigateur.mjs
-  echo "OI61 barres flottantes : OK"
+  essai_ok "OI61 barres flottantes"
   essai scripts/essais/oi96-poignee-pages-navigateur.mjs
-  echo "OI96 poignée de Pages à droite : OK"
+  essai_ok "OI96 poignée de Pages à droite"
   essai scripts/essais/gomme-trait-epais-navigateur.mjs
   essai scripts/essais/gomme-paume-navigateur.mjs
   essai scripts/essais/gomme-objets-navigateur.mjs
   essai scripts/essais/gomme-h18-navigateur.mjs
   essai scripts/essais/barre-objet-navigateur.mjs
   essai scripts/essais/restes-og19-og14-og24-navigateur.mjs
-  echo "restes OG19 OG14 OG24 : OK"
+  essai_ok "restes OG19 OG14 OG24"
   essai scripts/essais/restes-og27-navigateur.mjs
-  echo "restes OG27 : OK"
+  essai_ok "restes OG27"
   essai scripts/essais/restes-og23-navigateur.mjs
+  essai_ok "restes OG23"
   essai scripts/essais/oh12-outils-classe-navigateur.mjs
-  echo "OH12 outils de classe : OK"
-  echo "restes OG23 : OK"
+  essai_ok "OH12 outils de classe"
   essai scripts/essais/oh13-cacher-montrer-navigateur.mjs
-  echo "OH13 rideau, projecteur, loupe : OK"
+  essai_ok "OH13 rideau, projecteur, loupe"
   essai scripts/essais/instruments-navigateur.mjs
   essai scripts/essais/ecrire-les-maths-navigateur.mjs
-  echo "OH46 écrire les maths : OK"
+  essai_ok "OH46 écrire les maths"
   essai scripts/essais/geometrie-navigateur.mjs
-  echo "OH47 géométrie : OK"
+  essai_ok "OH47 géométrie"
   essai scripts/essais/oi68-cadres-navigateur.mjs
-  echo "OI68 cadres : OK"
+  essai_ok "OI68 cadres"
   essai scripts/essais/nombres-navigateur.mjs
-  echo "OH48 nombres : OK"
+  essai_ok "OH48 nombres"
   essai scripts/essais/solides-navigateur.mjs
   essai scripts/essais/oh14-le-temps-navigateur.mjs
-  echo "OH14 le temps : OK"
+  essai_ok "OH14 le temps"
   essai scripts/essais/clic-fantome-navigateur.mjs
-  echo "clic fantôme : OK"
+  essai_ok "clic fantôme"
   essai scripts/essais/reglages-design-navigateur.mjs
-  echo "reglages design : OK"
+  essai_ok "reglages design"
   essai scripts/essais/imports-lot5-navigateur.mjs
-  echo "imports lot 5 OG90 : OK"
+  essai_ok "imports lot 5 OG90"
   # OH29 : import à images et glisser d'une page dense ; échoue si un pas dépasse 50 ms. Seuil tenu VM au repos : un rouge
   # sous une charge au-dessus de 6 est rejoué une fois, charge revenue sous 6 (mesure-charge.mjs) ; charge qui ne redescend pas : code 3.
   essai_mesure scripts/essais/oh29-fluidite-navigateur.mjs
   essai scripts/essais/oh15-le-hasard-navigateur.mjs
-  echo "OH15 le hasard : OK"
+  essai_ok "OH15 le hasard"
   if [ -n "$ESSAIS_ROUGES" ]; then
     echo "verifier.sh : e2e ROUGE (ROOMBOARD_E2E_REJOUER=1), rouges après rejeu :$ESSAIS_ROUGES" >&2
     exit 1
