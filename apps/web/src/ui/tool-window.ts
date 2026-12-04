@@ -118,28 +118,28 @@ export function clearOfZones(r: WindowRect, zones: readonly WindowRect[], area: 
   const unmeasuredArea = area.w === 0 && area.h === 0;
   const fits = (c: WindowRect): boolean => c.x >= 0 && c.y >= 0 && (unmeasuredArea || (c.x + c.w <= area.w && c.y + c.h <= area.h)) && zones.every((z) => !crosses(c, z));
   // Une place à côté d'une zone peut mordre sur une autre (à droite du panneau, la rangée des couleurs) : on repart d'elle,
-  // trois tours au plus. `dx`, `dy` : sens du premier pas, gardé pour la flèche.
-  type Try = { readonly c: WindowRect; readonly dx: number; readonly dy: number };
-  const tries: Try[] = [];
-  let front: Try[] = [{ c: r, dx: 0, dy: 0 }];
+  // trois tours au plus.
+  const tries: WindowRect[] = [];
+  let front: WindowRect[] = [r];
   for (let round = 0; round < 3 && front.length > 0; round++) {
-    const next: Try[] = [];
-    for (const t of front) {
-      for (const z of zones.filter((z) => crosses(t.c, z))) {
-        const sign = (dx: number, dy: number): { dx: number; dy: number } => (round === 0 ? { dx, dy } : { dx: t.dx, dy: t.dy });
-        next.push({ c: { ...t.c, x: z.x + z.w + GAP }, ...sign(1, 0) });
-        next.push({ c: { ...t.c, x: z.x - GAP - t.c.w }, ...sign(-1, 0) });
-        next.push({ c: { ...t.c, y: z.y + z.h + GAP }, ...sign(0, 1) });
-        next.push({ c: { ...t.c, y: z.y - GAP - t.c.h }, ...sign(0, -1) });
-      }
-    }
+    const next = front.flatMap((t) =>
+      zones
+        .filter((z) => crosses(t, z))
+        .flatMap((z) => [
+          { ...t, x: z.x + z.w + GAP },
+          { ...t, x: z.x - GAP - t.w },
+          { ...t, y: z.y + z.h + GAP },
+          { ...t, y: z.y - GAP - t.h },
+        ]),
+    );
     tries.push(...next);
-    front = next.filter((t) => !fits(t.c));
+    front = next.filter((c) => !fits(c));
   }
-  const ok = tries.filter((t) => fits(t.c));
+  const ok = tries.filter(fits);
   const dist = (c: WindowRect): number => Math.abs(c.x - r.x) + Math.abs(c.y - r.y);
-  const near = (list: typeof ok): WindowRect | undefined => [...list].sort((a, b) => dist(a.c) - dist(b.c))[0]?.c;
-  const along = dir === undefined ? undefined : near(ok.filter((t) => t.dx === Math.sign(dir.dx) && t.dy === Math.sign(dir.dy)));
+  const near = (list: readonly WindowRect[]): WindowRect | undefined => [...list].sort((a, b) => dist(a) - dist(b))[0];
+  // Flèche : seulement une place qui avance dans son sens (déplacement réel, pas le sens d'un tour précédent).
+  const along = dir === undefined ? undefined : near(ok.filter((c) => dir.dx * (c.x - r.x) + dir.dy * (c.y - r.y) > 0));
   return along ?? near(ok) ?? r;
 }
 
@@ -175,7 +175,7 @@ export function placeNext(
   for (const anchor of [...obstacles, ...placed].reverse()) {
     const p = placeBeside([anchor], size, home, lim.area);
     if (p !== null && free({ ...p, ...size })) return { fresh: fitWindow({ ...p, ...size }, lim) };
-    // OJ7-R3 : la place à gauche tient dans la case mais mord sur une zone : la rangée suivante, sous l'ancre, si elle tient.
+    // OJ7-R3 : la place à gauche n'est pas libre (zones présentes) : la rangée suivante, sous l'ancre, si elle tient.
     const below = { x: home.x, y: anchor.y + anchor.h + SIDE_GAP, ...size };
     if (avoid.length > 0 && (unmeasured(lim) || below.y + size.h <= lim.area.h) && free(below)) return { fresh: fitWindow(below, lim) };
   }
@@ -195,7 +195,10 @@ export function placeNext(
       const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
       if (hit !== undefined) return { fresh: hit };
     }
-    return retry() ?? { fresh: cascade(RIGID_CASCADE_STEP) };
+    // Pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    const wide = cascade(RIGID_CASCADE_STEP);
+    const stacked = placed.some((p) => p.x === wide.x && p.y === wide.y);
+    return retry() ?? { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.

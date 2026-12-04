@@ -96,7 +96,8 @@ export function ClassWindow(props: ClassWindowProps): null {
     const from = at;
     startPointerGesture(e, {
       move: (m) => put({ x: from.x + m.clientX - x0, y: from.y + m.clientY - y0 }, false),
-      finish: (u) => (u === null ? put(from, false) : put(clear(at), true)),
+      // Un simple appui (sans glisser) ne la déplace pas : une fenêtre laissée sur une zone y reste.
+      finish: (u, dragged) => (u === null ? put(from, false) : dragged ? put(clear(at), true) : props.moved(at)),
     });
   };
   const onBarKey = (e: KeyboardEvent): void => {

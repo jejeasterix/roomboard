@@ -47,9 +47,9 @@ export function ToolWindow(props: ToolWindowProps): JSX.Element {
         const dy = m.clientY - y0;
         props.place(how === "move" ? moveWindow(from, { x: from.x + dx, y: from.y + dy }, props.limits()) : resizeWindow(from, dx, dy, props.limits()));
       },
-      finish(u) {
+      finish(u, dragged) {
         if (u === null) props.place(from);
-        else if (how === "move") props.place(clear(props.rect()));
+        else if (how === "move" && dragged) props.place(clear(props.rect()));
       },
     });
   };

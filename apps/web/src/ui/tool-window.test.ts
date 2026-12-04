@@ -342,6 +342,12 @@ describe("OJ7-R3 : barre de couleurs et panneau d'options évités", () => {
     const zones = [{ x: 80, y: 80, w: 284, h: 616 }, { x: 640, y: 80, w: 160, h: 56 }];
     expect(clearOfZones({ x: 106, y: 128, ...calc }, zones, { w: 1440, h: 860 })).toEqual({ x: 364 + 8, y: 136 + 8, ...calc });
   });
+  it("flèche gauche depuis la droite de la rangée des couleurs : elle avance (sous la rangée), jamais ramenée en arrière", () => {
+    const pushed = { x: 728 - 16, y: 150, ...calc };
+    const r = clearOfZones(pushed, deskZones, deskArea, { dx: -1, dy: 0 });
+    expect(r.x).toBeLessThan(pushed.x);
+    for (const z of deskZones) expect(apart(r, z)).toBe(true);
+  });
   it("hors de toute zone, ou sans place libre : la fenêtre reste où on la pose", () => {
     const free = { x: 900, y: 300, ...calc };
     expect(clearOfZones(free, deskZones, deskArea)).toEqual(free);
@@ -366,5 +372,14 @@ describe("OJ7-R3 : la place manque (3 calculatrices et plus à 820)", () => {
       }
     });
     expect(RIGID_CASCADE_STEP).toBeGreaterThanOrEqual(48 + 8);
+  });
+  it("moins de 64 px de marge en hauteur : jamais deux fenêtres à la même place (repli sur le pas de 32)", () => {
+    const low = { w: 1280, h: 800 };
+    const draw = { w: 413, h: 629 };
+    const home = { x: 1280 - 16 - 413, y: 136 };
+    const rects: WindowRect[] = [];
+    for (let i = 0; i < 3; i++) rects.push(placeNext(rects, draw, home, { min: draw, area: low }, { rigid: true }).fresh);
+    const keys = rects.map((r) => `${r.x},${r.y}`);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
