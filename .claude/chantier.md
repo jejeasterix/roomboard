@@ -31,11 +31,11 @@ Aucune automatique pour l'instant. Essais manuels : ENI avec Jérôme, Mac, PC (
 toujours :: \bgit\s+push\b.*(--force|-f\b) :: jamais de push forcé
 toujours :: \bgit\s+add\s+(-A|--all|\.)(\s|$) :: ajouter les fichiers un par un
 toujours :: \bgit\s+commit\b.*\s-a\b :: pas de commit -a
-toujours :: \bgh\s+repo\s+edit\b.*--visibility :: le dépôt reste privé
+toujours :: \bgh\s+repo\s+edit\b.*--visibility :: la visibilité du dépôt ne change pas sans Jérôme
 toujours :: \bgit\s+tag\b(?!\s+(-[afs]\s+)*v\d) :: un tag s'écrit git tag v<version> <commit>, avec le go consigné par go-release.cjs
 toujours :: \bgit\s+push\b.*refs/tags/(?!v\d) :: un tag poussé s'appelle v<version>
 ```
-Workflows GitHub Actions : seulement `runs-on: [self-hosted, linux, vm]`, jamais une machine de GitHub.
+Workflows GitHub Actions : machines de GitHub (`ubuntu-latest`, `windows-latest`, `macos-latest`) permises tant que le dépôt est public. Décision de Jérôme, 04/12/2026, canal RoomBoard : « Dorénavant, d'ailleurs, étant donné que le dépôt est public et gratuit, les actions pouvant être faites gratuitement sur github seront systématiquement faites ainsi pour roomboard ». Avant d'ajouter un workflow sur une machine de GitHub, vérifier que le dépôt est public : `gh repo view jejeasterix/roomboard --json visibility` doit rendre `"PUBLIC"`. Seules les machines standard sont gratuites (les « larger runners » sont payants même en public). Si le dépôt redevient privé : retour au seul runner de la VM (`runs-on: [self-hosted, linux, vm]`), et chaque workflow sur une machine de GitHub repasse sur la VM ou s'arrête. Ce qui peut y passer : `docs/ci/github-gratuit.md`.
 
 ## Action finale irréversible
 ```action-finale
