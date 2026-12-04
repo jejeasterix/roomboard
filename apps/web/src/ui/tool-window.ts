@@ -1,7 +1,7 @@
 // OH14 (DA-1, cadrage #9) : géométrie d'une fenêtre d'outil, sans DOM, en points entiers de la case de la scène.
 // Réutilisée par la fenêtre du temps (OH14), puis par le lot D (le hasard).
 import { placeWithin } from "../app/table-picker";
-import { crosses, EDGE, GAP, type Box, type Point } from "./island-place";
+import { crosses, EDGE, GAP, shift, visibleRects, type Box, type Point } from "./island-place";
 
 export interface WindowRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** `area` : taille de la case (0 × 0 : pas encore mesurée, rien à borner). */
@@ -102,12 +102,16 @@ export const BAR_ZONES = "[data-options], [data-island-context]";
 /** OJ7-R3 : rectangles non vides des `BAR_ZONES`, en px de `host` (la case où les fenêtres sont posées), lus à l'appel. */
 export function zonesIn(host: Element): WindowRect[] {
   const o = host.getBoundingClientRect();
-  const out: WindowRect[] = [];
-  for (const el of host.ownerDocument.querySelectorAll(BAR_ZONES)) {
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) out.push({ x: Math.round(r.left - o.left), y: Math.round(r.top - o.top), w: Math.round(r.width), h: Math.round(r.height) });
-  }
-  return out;
+  return visibleRects(host.ownerDocument, BAR_ZONES).map((r) => {
+    const s = shift(r, -o.left, -o.top);
+    return { x: Math.round(s.x), y: Math.round(s.y), w: Math.round(s.w), h: Math.round(s.h) };
+  });
+}
+
+/** OJ7-R3 : `clearOfZones` dans la case `host` (ses zones, sa taille) : seul point d'appel des fenêtres déplacées au doigt
+ *  (lâcher) ou au clavier (flèche, sens `dir`). */
+export function clearInHost(r: WindowRect, host: HTMLElement, dir?: { readonly dx: number; readonly dy: number }): WindowRect {
+  return clearOfZones(r, zonesIn(host), { w: host.clientWidth, h: host.clientHeight }, dir);
 }
 
 /** OJ7-R3 : fenêtre lâchée (au doigt) ou poussée (flèche, sens `dir`) sur une zone : elle glisse juste à côté de la zone

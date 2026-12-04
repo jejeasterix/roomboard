@@ -9,7 +9,7 @@ import type { Point } from "../platform/files";
 import type { Box } from "./island-place";
 import { Icon } from "./IconButton";
 import { nudge } from "./island-place";
-import { clearOfZones, zonesIn } from "./tool-window";
+import { clearInHost } from "./tool-window";
 import { startPointerGesture } from "./pointer-gesture";
 import { startResourceDrag } from "./resource-drag";
 
@@ -61,8 +61,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   /** OJ7-R3 : hors du panneau d'options et de la rangée des couleurs (lâcher au doigt, flèche dans son sens). */
   const clear = (p: Point, dir?: { dx: number; dy: number }): Point => {
     if (el === undefined) return p;
-    const area = { w: props.mount.clientWidth, h: props.mount.clientHeight };
-    const r = clearOfZones({ ...p, w: el.offsetWidth, h: el.offsetHeight }, zonesIn(props.mount), area, dir);
+    const r = clearInHost({ ...p, w: el.offsetWidth, h: el.offsetHeight }, props.mount, dir);
     return { x: r.x, y: r.y };
   };
   const label = (): string => (props.rank === undefined ? CALCULATOR_LABEL : `${CALCULATOR_LABEL} ${props.rank}`);

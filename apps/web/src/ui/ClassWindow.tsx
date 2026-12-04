@@ -10,7 +10,7 @@ import { onCleanup, onMount, type JSX } from "solid-js";
 import { inEditable } from "../engine/input/keys";
 import { Icon } from "./IconButton";
 import { EDGE, nudge, type Box, type Point } from "./island-place";
-import { clearOfZones, zonesIn } from "./tool-window";
+import { clearInHost } from "./tool-window";
 import { startPointerGesture } from "./pointer-gesture";
 import "./chance.css";
 
@@ -86,7 +86,7 @@ export function ClassWindow(props: ClassWindowProps): null {
   /** OJ7-R3 : hors du panneau d'options et de la rangée des couleurs (lâcher au doigt, flèche dans son sens). */
   const clear = (p: Point, dir?: { dx: number; dy: number }): Point => {
     const { box, area } = sizes();
-    const r = clearOfZones({ ...clampPlace(p, box, area), ...box }, zonesIn(props.mount), area, dir);
+    const r = clearInHost({ ...clampPlace(p, box, area), ...box }, props.mount, dir);
     return { x: r.x, y: r.y };
   };
   const onBarDown = (e: PointerEvent): void => {

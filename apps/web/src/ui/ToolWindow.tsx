@@ -5,7 +5,7 @@ import { Show, type Accessor, type JSX } from "solid-js";
 import { Icon, IconButton } from "./IconButton";
 import { nudge } from "./island-place";
 import { startPointerGesture } from "./pointer-gesture";
-import { clearOfZones, moveWindow, resizeWindow, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearInHost, moveWindow, resizeWindow, type WindowLimits, type WindowRect } from "./tool-window";
 
 export interface ToolWindowProps {
   readonly label: string;
@@ -34,7 +34,7 @@ export function ToolWindow(props: ToolWindowProps): JSX.Element {
   /** OJ7-R3 : hors du panneau d'options et de la rangée des couleurs (lâcher au doigt, flèche dans son sens). */
   const clear = (r: WindowRect, dir?: { dx: number; dy: number }): WindowRect => {
     const host = root?.parentElement;
-    return host == null ? r : clearOfZones(r, zonesIn(host), props.limits().area, dir);
+    return host == null ? r : clearInHost(r, host, dir);
   };
   const drag = (e: PointerEvent, how: "move" | "size"): void => {
     if (e.button > 0) return;
