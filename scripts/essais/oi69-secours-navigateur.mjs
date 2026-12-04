@@ -5,7 +5,8 @@
 // headless de Playwright, contexte tactile ; aucun réseau réel (exemple.test est simulé par `page.route`).
 // Usage : node scripts/essais/oi69-ecrire-dessus-navigateur.mjs [--dist <build>]
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIST, Echec, VIEWPORT, blocCsp, coqueCsp, frames, item, loadPlaywright, serve } from "./commun.mjs";
 import { press, tapAt } from "./gestes.mjs";
@@ -134,7 +135,10 @@ async function p4b(browser, base) {
     await showCard.click();
     await until(async () => (await webRows(page))[0]?.state !== "cadre", 8000, "carte affichée");
     await frames(page);
-    await page.screenshot({ path: "/home/adminjd/.cache/tmp/oi69-t13-shot.png" });
+    // Capture de contrôle dans un dossier temporaire propre à l'essai (OJ15-R : plus de chemin de la VM en dur).
+    const shot = join(mkdtempSync(join(tmpdir(), "oi69-secours-")), "oi69-t13-shot.png");
+    await page.screenshot({ path: shot });
+    console.log(`${LABEL} · info — capture de la carte : ${shot}`);
     const withQr = await colorsIn(page, clip);
     check(withQr.black > 200, `P4b : la carte porte des modules noirs, le QR de l'adresse (${withQr.black} pixels noirs)`);
     check(withQr.red === 0, "P4b : pas de rouge avant le choix de l'image");

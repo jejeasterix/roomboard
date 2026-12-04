@@ -22,13 +22,14 @@ for e in c8-pot-zones-navigateur oh29-fluidite-navigateur og99-pdf-modifiable-na
 done
 # OJ15 : ROOMBOARD_SANS_ESSAIS_TEMPS=1 (ci.yml) saute ces trois essais dans essai_mesure, et le dit ; sans elle, ils tournent (VM).
 grep -q '"${ROOMBOARD_SANS_ESSAIS_TEMPS:-}" = 1' scripts/verifier.sh || ko "essai_mesure ne lit pas ROOMBOARD_SANS_ESSAIS_TEMPS"
-out=$(bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; ROOMBOARD_SANS_ESSAIS_TEMPS=1 essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
+# Fonctions des essais : de essai_mesure à l'ouverture du bloc --e2e (essai_choisi, essai_ok, essai compris).
+fn=$(sed -n '/^essai_mesure() {/,/^if \[ "\$E2E" = 1 \]; then/p' scripts/verifier.sh | sed '$d')
+out=$(env -u ROOMBOARD_E2E_SEULS bash -c "$fn"'; ROOMBOARD_SANS_ESSAIS_TEMPS=1 essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_SANS_ESSAIS_TEMPS=1)' || ko "essai_mesure ne saute pas sous ROOMBOARD_SANS_ESSAIS_TEMPS=1 (code $rc) : $out"
-out=$(env -u ROOMBOARD_SANS_ESSAIS_TEMPS bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
+out=$(env -u ROOMBOARD_SANS_ESSAIS_TEMPS -u ROOMBOARD_E2E_SEULS bash -c "$fn"'; essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai_mesure saute sans ROOMBOARD_SANS_ESSAIS_TEMPS (code 0) : $out"
 # OJ15 : `essai` rejoue une fois un rouge sous ROOMBOARD_E2E_REJOUER=1 (ci.yml) ; rouge deux fois, il est noté et la passe continue
 # (ESSAIS_ROUGES, rendu 1 à la fin du bloc) ; sans elle (VM), un seul passage et le rouge rend non nul. ROOMBOARD_E2E_SAUTER saute par nom.
-fn=$(sed -n '/^ESSAIS_ROUGES=/,/^}/p' scripts/verifier.sh)
 t=$(mktemp -d) # hors verrou : plusieurs passes de la VM peuvent jouer ce test en même temps
 printf 'process.exit(require("fs").existsSync(process.argv[2]) ? 0 : (require("fs").writeFileSync(process.argv[2], ""), 1))\n' > "$t/une-fois.cjs"
 printf 'process.exit(1)\n' > "$t/rouge.cjs"
@@ -43,6 +44,20 @@ out=$(ROOMBOARD_E2E_SAUTER="autre.mjs rouge.cjs" env -u ROOMBOARD_E2E_REJOUER ba
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_E2E_SAUTER)' || ko "essai ne saute pas un nom de ROOMBOARD_E2E_SAUTER (code $rc) : $out"
 out=$(env -u ROOMBOARD_E2E_SAUTER -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai saute sans ROOMBOARD_E2E_SAUTER : $out"
+# OJ15-R : ROOMBOARD_E2E_SEULS ne joue que les noms donnés (entrée `essais` de ci.yml) ; vide, tout est joué.
+out=$(ROOMBOARD_E2E_SEULS="autre.mjs" env -u ROOMBOARD_E2E_REJOUER -u ROOMBOARD_E2E_SAUTER bash -c "$fn"'; essai "$1"; echo "rc=$?"; essai_mesure "$1"; echo "rc=$?"' _ "$t/rouge.cjs" 2>&1)
+[ "$(echo "$out" | grep -c '^rc=0$')" -eq 2 ] || ko "essai ou essai_mesure joue un essai hors de ROOMBOARD_E2E_SEULS : $out"
+out=$(ROOMBOARD_E2E_SEULS="autre.mjs rouge.cjs" env -u ROOMBOARD_E2E_REJOUER -u ROOMBOARD_E2E_SAUTER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
+[ "$rc" -ne 0 ] || ko "essai saute un nom de ROOMBOARD_E2E_SEULS : $out"
+out=$(ROOMBOARD_E2E_SEULS="" env -u ROOMBOARD_E2E_REJOUER -u ROOMBOARD_E2E_SAUTER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
+[ "$rc" -ne 0 ] || ko "ROOMBOARD_E2E_SEULS vide saute un essai : $out"
+# OJ15-R : essai_ok n'affiche « … : OK » qu'après un vert (ni après un rouge noté, ni après un essai sauté).
+printf 'process.exit(0)\n' > "$t/vert.cjs"
+out=$(env -u GITHUB_STEP_SUMMARY -u ROOMBOARD_E2E_SEULS -u ROOMBOARD_E2E_SAUTER ROOMBOARD_E2E_REJOUER=1 bash -c "$fn"'; essai "$1"; essai_ok R; essai "$2"; essai_ok V' _ "$t/rouge.cjs" "$t/vert.cjs" 2>&1)
+{ ! echo "$out" | grep -q '^R : OK$' && echo "$out" | grep -q '^V : OK$'; } || ko "essai_ok : « OK » après un rouge noté, ou absent après un vert : $out"
+out=$(ROOMBOARD_E2E_SEULS="autre.mjs" bash -c "$fn"'; essai "$1"; essai_ok S' _ "$t/vert.cjs" 2>&1)
+if echo "$out" | grep -q '^S : OK$'; then ko "essai_ok : « OK » après un essai non joué : $out"; fi
+if sed -n '/^if \[ "\$E2E" = 1 \]; then/,/^fi/p' scripts/verifier.sh | grep -q '^ *echo "[^"]* : OK"$'; then ko "une ligne « … : OK » du bloc e2e passe par echo, hors de essai_ok"; fi
 rm -rf "$t"
 grep -q 'if \[ -n "\$ESSAIS_ROUGES" \]; then' scripts/verifier.sh || ko "verifier.sh ne rend pas 1 à la fin du bloc e2e quand des essais sont restés rouges"
 if sed -n '/^if \[ "\$E2E" = 1 \]; then/,/^fi/p' scripts/verifier.sh | grep -q '^ *node scripts/essais/'; then ko "un essai e2e est lancé par node, hors de la fonction essai"; fi
