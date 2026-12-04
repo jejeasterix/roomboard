@@ -20,6 +20,12 @@ bloc=$(grep -n '^if \[ "\$E2E" = 1 \]; then' scripts/verifier.sh | cut -d: -f1)
 for e in c8-pot-zones-navigateur oh29-fluidite-navigateur og99-pdf-modifiable-navigateur; do
   grep -q "essai_mesure scripts/essais/$e.mjs" scripts/verifier.sh || ko "$e : pas lancé par essai_mesure (mesure de temps sous charge)"
 done
+# OJ15 : ROOMBOARD_SANS_ESSAIS_TEMPS=1 (ci.yml) saute ces trois essais dans essai_mesure, et le dit ; sans elle, ils tournent (VM).
+grep -q '"${ROOMBOARD_SANS_ESSAIS_TEMPS:-}" = 1' scripts/verifier.sh || ko "essai_mesure ne lit pas ROOMBOARD_SANS_ESSAIS_TEMPS"
+out=$(bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; ROOMBOARD_SANS_ESSAIS_TEMPS=1 essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
+[ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_SANS_ESSAIS_TEMPS=1)' || ko "essai_mesure ne saute pas sous ROOMBOARD_SANS_ESSAIS_TEMPS=1 (code $rc) : $out"
+out=$(bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
+[ "$rc" -ne 0 ] || ko "essai_mesure saute sans ROOMBOARD_SANS_ESSAIS_TEMPS (code 0) : $out"
 grep -q 'NON CONCLUANT (code 3)' scripts/verifier.sh || ko "verifier.sh ne dit pas « NON CONCLUANT (code 3) » en clair"
 grep -q 'scripts/tests/mesure-charge.test.mjs' scripts/verifier.sh || ko "mesure-charge.test.mjs absent de verifier.sh"
 # OG70 (grille des .flipchart) : ligne à part, comme C16.

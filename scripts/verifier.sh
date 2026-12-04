@@ -128,12 +128,19 @@ fi
 echo "verifier.sh : prototype en fichier unique OK"
 # Essai qui compare une durée à un seuil (scripts/essais/mesure-charge.mjs) : code 3 = « non concluant » (charge restée au-dessus de 6
 # pendant la mesure, même rejouée). Jamais un vert : verifier.sh sort en code 3 et le dit, pour qu'une PR ne fusionne pas dessus.
+# ROOMBOARD_SANS_ESSAIS_TEMPS=1 (posé par .github/workflows/ci.yml, OJ15) : ces essais sont sautés et le disent ; leurs seuils sont
+# calibrés sur la VM au repos, une machine partagée de GitHub les rendrait NON CONCLUANT ou rouges sans défaut. La VM les joue toujours.
 essai_mesure() {
+  if [ "${ROOMBOARD_SANS_ESSAIS_TEMPS:-}" = 1 ]; then
+    echo "verifier.sh : SAUTÉ (ROOMBOARD_SANS_ESSAIS_TEMPS=1) : $1 compare une durée à un seuil calibré sur la VM ; il reste joué par l'e2e de la VM"
+    return 0
+  fi
   local code=0
   node "$@" || code=$?
   if [ "$code" -eq 3 ]; then
     echo "verifier.sh : NON CONCLUANT (code 3) : $1 n'a pas pu mesurer sous une charge au-dessus de 6 ; ce n'est ni un vert ni un rouge, relancer charge revenue sous 6" >&2
   fi
+  [ "$code" -ne 0 ] || echo "$1 : OK"
   return "$code"
 }
 
@@ -168,7 +175,6 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c3-groupes-navigateur.mjs
   node scripts/essais/c12-pdf-navigateur.mjs
   essai_mesure scripts/essais/og99-pdf-modifiable-navigateur.mjs
-  echo "OG99 PDF modifiable : OK"
   node scripts/essais/oh73-texte-pdf-navigateur.mjs
   echo "OH73 texte PDF : OK"
   node scripts/essais/oh67-tableaux-pdf-navigateur.mjs
@@ -200,7 +206,6 @@ if [ "$E2E" = 1 ]; then
   node scripts/essais/c15-3d-navigateur.mjs
   echo "C15 3D : OK"
   essai_mesure scripts/essais/c8-pot-zones-navigateur.mjs
-  echo "C8 pot zones : OK"
   node scripts/essais/c4-bibliotheque-navigateur.mjs
   echo "C4 bibliothèque : OK"
   node scripts/essais/c13-tableaux-navigateur.mjs

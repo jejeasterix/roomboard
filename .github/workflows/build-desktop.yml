@@ -1,0 +1,86 @@
+# Construction de la coque Tauri sur les machines de GitHub (OJ15, docs/ci/github-gratuit.md, lignes 3 et 5) :
+# Linux sur ubuntu-latest, macOS sur macos-latest (non signée, non notarisée : Gatekeeper la bloque au premier lancement).
+# Lancé seulement à la main : gh workflow run build-desktop.yml --ref <branche>. Il dépose les paquets en artefacts ;
+# il ne crée ni tag ni release (contents: read, aucun secret). Machines standard seulement ; sautées si le dépôt redevient privé.
+# La VM ne lance plus de tauri build (7,5 Go de RAM) : ce workflow le fait à sa place.
+name: build-desktop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: tauri build (${{ matrix.nom }})
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: linux
+            os: ubuntu-latest
+          - nom: macos
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Paquets système de Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf file
+
+      - uses: ./.github/actions/preparer
+        with:
+          cache: desktop-${{ matrix.nom }}
+          composants: rust-std
+
+      # Même préparation que scripts/release/windows.ps1 (étape 3) : modules Wasm, wasm-bindgen, wasm-opt -Oz, puis tauri build
+      # (son beforeBuildCommand construit l'interface web).
+      - name: Modules Wasm et tauri build
+        run: |
+          debut=$SECONDS
+          pnpm install --frozen-lockfile
+          cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release
+          wasm-bindgen --target web --remove-name-section --out-dir apps/web/src/wasm target/wasm32-unknown-unknown/release/roomboard_wasm.wasm
+          cargo build -p roomboard-formats-wasm --target wasm32-unknown-unknown --release
+          wasm-bindgen --target web --remove-name-section --out-dir apps/web/src/wasm-formats target/wasm32-unknown-unknown/release/roomboard_formats_wasm.wasm
+          pnpm exec wasm-opt -Oz apps/web/src/wasm-formats/roomboard_formats_wasm_bg.wasm -o apps/web/src/wasm-formats/roomboard_formats_wasm_bg.wasm
+          pnpm exec wasm-opt -Oz apps/web/src/wasm/roomboard_wasm_bg.wasm -o apps/web/src/wasm/roomboard_wasm_bg.wasm
+          pnpm --filter @roomboard/desktop tauri build
+          echo "construction : $((SECONDS - debut)) s"
+
+      - name: Paquets construits (noms, tailles, SHA-256)
+        run: |
+          cd apps/desktop/src-tauri/target/release/bundle
+          find . -maxdepth 2 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) -print0 |
+            while IFS= read -r -d '' f; do
+              echo "$f $(wc -c < "$f" | tr -d ' ') octets $(shasum -a 256 "$f" | cut -d' ' -f1)"
+            done | tee "$RUNNER_TEMP/paquets.txt"
+          test -s "$RUNNER_TEMP/paquets.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roomboard-${{ matrix.nom }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
+            apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            ${{ runner.temp }}/paquets.txt
+          if-no-files-found: error
+          retention-days: 14
