@@ -96,6 +96,33 @@ export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Poin
  *  visible, prenable et fermable au doigt, sans être rétrécie. */
 export const RIGID_CASCADE_STEP = 64;
 
+/** OJ7-R4 : haut d'une fenêtre à taille fixe gardé lisible par la cascade : barre de titre (48) et afficheur de la
+ *  calculatrice (48), avec leurs marges (8 + 4 + 4). */
+export const READABLE_TOP = 112;
+/** OJ7-R4 : largeur gardée lisible au bout droit de ce haut : le « Fermer » (48) et la fin de l'afficheur, aligné à droite
+ *  (une dizaine de chiffres en 24 px). */
+export const READABLE_END = 160;
+
+/** OJ7-R4 : bande d'une fenêtre ouverte qu'une neuve ne couvre pas (le bout droit de son haut). */
+export const readableBand = (r: WindowRect): WindowRect => ({ x: r.x + r.w - READABLE_END, y: r.y, w: READABLE_END, h: READABLE_TOP });
+
+/** OJ7-R4 : cascade des fenêtres à taille fixe quand la place manque. Places essayées : vers la gauche par pas de
+ *  `RIGID_CASCADE_STEP`, vers le bas par pas de `READABLE_TOP` (la neuve passe sous le haut de la précédente), la plus proche
+ *  du départ d'abord (à égalité, la plus basse : l'escalier) ; la première dans la case qui ne couvre la bande lisible
+ *  (`readableBand`) d'aucune fenêtre ouverte. Case trop basse pour un pas vers le bas : vers la gauche seulement, assez loin
+ *  pour laisser libre le bout droit de la précédente. Aucune : null. `area` 0 × 0 : null (rien à borner, l'appelant décide). */
+export function readableSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point | null {
+  if (area.w === 0 && area.h === 0) return null;
+  const cols = Math.floor(home.x / RIGID_CASCADE_STEP);
+  const rows = Math.floor(Math.max(0, area.h - home.y - size.h) / READABLE_TOP);
+  const spots: { p: Point; i: number; j: number }[] = [];
+  for (let i = 1; i <= cols; i++) for (let j = 0; j <= rows; j++) spots.push({ p: { x: home.x - i * RIGID_CASCADE_STEP, y: home.y + j * READABLE_TOP }, i, j });
+  spots.sort((a, b) => a.i + a.j - (b.i + b.j) || b.j - a.j);
+  const bands = placed.map(readableBand);
+  const hit = spots.find(({ p }) => p.x + size.w <= area.w && bands.every((b) => !crosses(b, { ...p, ...size })));
+  return hit === undefined ? null : hit.p;
+}
+
 /** OJ7-R3 : zones que les fenêtres de classe ne couvrent pas : le panneau d'options et la rangée des couleurs sous l'îlot d'outils. */
 export const BAR_ZONES = "[data-options], [data-island-context]";
 
@@ -199,7 +226,10 @@ export function placeNext(
       const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
       if (hit !== undefined) return { fresh: hit };
     }
-    // Pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    // OJ7-R4 : la cascade qui laisse lisible le haut de chaque fenêtre ouverte (titre, « Fermer », afficheur) ; sinon, comme
+    // avant : pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    const readable = readableSpot([...obstacles, ...placed], size, home, lim.area);
+    if (readable !== null) return retry() ?? { fresh: { ...readable, ...size } };
     const wide = cascade(RIGID_CASCADE_STEP);
     const stacked = placed.some((p) => p.x === wide.x && p.y === wide.y);
     return retry() ?? { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };

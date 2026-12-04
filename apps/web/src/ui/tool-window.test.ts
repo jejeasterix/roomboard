@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -381,5 +381,44 @@ describe("OJ7-R3 : la place manque (3 calculatrices et plus à 820)", () => {
     for (let i = 0; i < 3; i++) rects.push(placeNext(rects, draw, home, { min: draw, area: low }, { rigid: true }).fresh);
     const keys = rects.map((r) => `${r.x},${r.y}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("OJ7-R4 : la cascade garde lisible le haut de chaque fenêtre (titre, « Fermer », afficheur)", () => {
+  const calc = { w: 284, h: 596 };
+  const hidesBand = (later: WindowRect, r: WindowRect): boolean => {
+    const b = readableBand(r);
+    return later.x < b.x + b.w && b.x < later.x + later.w && later.y < b.y + b.h && b.y < later.y + later.h;
+  };
+  const open = (n: number, size: { w: number; h: number }, home: { x: number; y: number }, area: { w: number; h: number }): WindowRect[] => {
+    const rects: WindowRect[] = [];
+    for (let i = 0; i < n; i++) rects.push(placeNext(rects, size, home, { min: size, area }, { rigid: true }).fresh);
+    return rects;
+  };
+  const readable = (rects: readonly WindowRect[]): void =>
+    rects.forEach((r, i) => {
+      for (const later of rects.slice(i + 1)) expect(hidesBand(later, r)).toBe(false);
+    });
+  it("820 : la 3e calculatrice ne cache pas l'afficheur de la 2e (ni de la 1re)", () => {
+    const area = { w: 820, h: 1000 };
+    const rects = open(3, calc, { x: 820 - 16 - 284, y: 88 }, area);
+    for (const r of rects) expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= area.w && r.y + r.h <= area.h).toBe(true);
+    readable(rects);
+    // La 2e se pose à côté de la 1re ; la 3e, faute de place, passe sous le haut de l'une d'elles.
+    expect(rects[2]!.y).toBeGreaterThanOrEqual(rects[0]!.y + READABLE_TOP);
+  });
+  it("le haut gardé couvre la barre de titre, le « Fermer » de 48 px et l'afficheur", () => {
+    expect(READABLE_TOP).toBeGreaterThanOrEqual(8 + 48 + 4 + 48);
+    expect(READABLE_END).toBeGreaterThanOrEqual(RIGID_CASCADE_STEP);
+  });
+  it("moins de 32 px de marge en hauteur : les fenêtres ne s'empilent plus, chacune garde son haut lisible", () => {
+    const area = { w: 1280, h: 800 };
+    const draw = { w: 413, h: 629 };
+    const home = { x: 1280 - 16 - 413, y: 136 + 20 }; // 15 px de marge en hauteur
+    const rects = open(3, draw, home, area);
+    const keys = rects.map((r) => `${r.x},${r.y}`);
+    expect(new Set(keys).size).toBe(3);
+    readable(rects);
+    for (const r of rects) expect(r.x >= 0 && r.y + r.h <= area.h).toBe(true);
   });
 });
