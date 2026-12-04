@@ -58,6 +58,8 @@ jobs:
     env:
       # c8-pot-zones, oh29-fluidite, og99-pdf-modifiable : seuils calibrés sur la VM au repos ; sautés ici, joués par l'e2e de la VM.
       ROOMBOARD_SANS_ESSAIS_TEMPS: "1"
+      # Un essai rouge est rejoué une fois et le dit (journal et résumé du run) : courses perdues sur machine partagée (C3, OI69).
+      ROOMBOARD_E2E_REJOUER: "1"
     steps:
       - uses: actions/checkout@v4
         with:

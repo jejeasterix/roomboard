@@ -144,146 +144,161 @@ essai_mesure() {
   return "$code"
 }
 
+# Essai e2e (OJ15) : ROOMBOARD_E2E_REJOUER=1 (posé par .github/workflows/ci.yml seulement) rejoue une fois un essai rouge et le dit
+# (« REJOUÉ », et dans le résumé du run) : sur une machine partagée de GitHub, des essais tenus sur la VM perdent parfois une course
+# (C3 : Ctrl+O pendant la fin d'un Ctrl+S ; OI69 : départ annoncé en plus de 5 s). Rouge deux fois : rouge. Sans elle (VM) : un passage.
+essai() {
+  local code=0
+  node "$@" || code=$?
+  if [ "$code" -ne 0 ] && [ "${ROOMBOARD_E2E_REJOUER:-}" = 1 ]; then
+    echo "verifier.sh : REJOUÉ (ROOMBOARD_E2E_REJOUER=1) : $1 a rendu $code au premier passage" >&2
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- \`$1\` rouge au premier passage (code $code), rejoué" >> "$GITHUB_STEP_SUMMARY"
+    code=0
+    node "$@" || code=$?
+  fi
+  return "$code"
+}
+
 if [ "$E2E" = 1 ]; then
   # Départ des e2e (ligne 356) : charge sur 5 min sous 6 et au plus un autre `verifier.sh --e2e`, relues toutes les 30 s, 40 min au plus ;
   # refus en code 4 avec la charge et le nombre d'e2e vus. Heure et charge au départ rendues. Réglages : scripts/regle-charge.sh.
   regle_charge_e2e_attendre || exit 4
   # Aucune option de capture : un verifier.sh --e2e ne réécrit jamais une capture commitée.
-  node scripts/essais/s2-navigateur.mjs
-  node scripts/essais/s2-navigateur.mjs --lot3b
-  node scripts/essais/s34-navigateur.mjs
-  node scripts/essais/fichiers-navigateur.mjs
-  node scripts/essais/s5b-navigateur.mjs
-  node scripts/essais/c2-image-navigateur.mjs
-  node scripts/essais/c1-profils-navigateur.mjs
-  node scripts/essais/c10a-tableau-navigateur.mjs
-  node scripts/essais/c10b-tableau-navigateur.mjs
-  node scripts/essais/og92-classeurs-navigateur.mjs
-  node scripts/essais/personnalisation-3-tableau-navigateur.mjs
-  node scripts/essais/personnalisation-3-suite-navigateur.mjs
-  node scripts/essais/oj1-tableau-navigateur.mjs
-  node scripts/essais/c9-grille-navigateur.mjs
-  node scripts/essais/grille-createur-navigateur.mjs
-  node scripts/essais/grille-ecole-navigateur.mjs
-  node scripts/essais/grille-par-page-navigateur.mjs
+  essai scripts/essais/s2-navigateur.mjs
+  essai scripts/essais/s2-navigateur.mjs --lot3b
+  essai scripts/essais/s34-navigateur.mjs
+  essai scripts/essais/fichiers-navigateur.mjs
+  essai scripts/essais/s5b-navigateur.mjs
+  essai scripts/essais/c2-image-navigateur.mjs
+  essai scripts/essais/c1-profils-navigateur.mjs
+  essai scripts/essais/c10a-tableau-navigateur.mjs
+  essai scripts/essais/c10b-tableau-navigateur.mjs
+  essai scripts/essais/og92-classeurs-navigateur.mjs
+  essai scripts/essais/personnalisation-3-tableau-navigateur.mjs
+  essai scripts/essais/personnalisation-3-suite-navigateur.mjs
+  essai scripts/essais/oj1-tableau-navigateur.mjs
+  essai scripts/essais/c9-grille-navigateur.mjs
+  essai scripts/essais/grille-createur-navigateur.mjs
+  essai scripts/essais/grille-ecole-navigateur.mjs
+  essai scripts/essais/grille-par-page-navigateur.mjs
   echo "grille Créateur OG69, OG72, OH62 : OK"
-  node scripts/essais/grille-trace-navigateur.mjs
+  essai scripts/essais/grille-trace-navigateur.mjs
   echo "grille Tracé OG71 : OK"
-  node scripts/essais/grille-classe-navigateur.mjs
+  essai scripts/essais/grille-classe-navigateur.mjs
   echo "grille classe OG73 : OK"
-  node scripts/essais/c7b-texte-riche-navigateur.mjs
-  node scripts/essais/c3-groupes-navigateur.mjs
-  node scripts/essais/c12-pdf-navigateur.mjs
+  essai scripts/essais/c7b-texte-riche-navigateur.mjs
+  essai scripts/essais/c3-groupes-navigateur.mjs
+  essai scripts/essais/c12-pdf-navigateur.mjs
   essai_mesure scripts/essais/og99-pdf-modifiable-navigateur.mjs
-  node scripts/essais/oh73-texte-pdf-navigateur.mjs
+  essai scripts/essais/oh73-texte-pdf-navigateur.mjs
   echo "OH73 texte PDF : OK"
-  node scripts/essais/oh67-tableaux-pdf-navigateur.mjs
+  essai scripts/essais/oh67-tableaux-pdf-navigateur.mjs
   echo "OH67 tableaux PDF : OK"
-  node scripts/essais/oh68-pdf-degrades-navigateur.mjs
+  essai scripts/essais/oh68-pdf-degrades-navigateur.mjs
   echo "OH68 PDF dégradés : OK"
-  node scripts/essais/og91-texte-fidele-navigateur.mjs
+  essai scripts/essais/og91-texte-fidele-navigateur.mjs
   echo "OG91 texte fidèle : OK"
-  node scripts/essais/c16-office-navigateur.mjs
+  essai scripts/essais/c16-office-navigateur.mjs
   echo "C16 Office : OK"
-  node scripts/essais/oh69-imports-word-navigateur.mjs
+  essai scripts/essais/oh69-imports-word-navigateur.mjs
   echo "OH69 imports Word : OK"
-  node scripts/essais/oi75-retours-navigateur.mjs
-  node scripts/essais/oi69-bloc-hote-navigateur.mjs
-  node scripts/essais/oi69-integration-navigateur.mjs
-  node scripts/essais/oi69-ecrire-dessus-navigateur.mjs
-  node scripts/essais/oi69-secours-navigateur.mjs
-  node scripts/essais/oi82-types-navigateur.mjs
-  node scripts/essais/oi82-activites-navigateur.mjs
-  node scripts/essais/oi82-piege-navigateur.mjs
-  node scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
+  essai scripts/essais/oi75-retours-navigateur.mjs
+  essai scripts/essais/oi69-bloc-hote-navigateur.mjs
+  essai scripts/essais/oi69-integration-navigateur.mjs
+  essai scripts/essais/oi69-ecrire-dessus-navigateur.mjs
+  essai scripts/essais/oi69-secours-navigateur.mjs
+  essai scripts/essais/oi82-types-navigateur.mjs
+  essai scripts/essais/oi82-activites-navigateur.mjs
+  essai scripts/essais/oi82-piege-navigateur.mjs
+  essai scripts/essais/oi77-reconnaitre-texte-navigateur.mjs
   echo "OI77 reconnaître le texte : OK"
-  node scripts/essais/c6a-pot-navigateur.mjs
-  node scripts/essais/c5-image-navigateur.mjs
-  node scripts/essais/oj9-image-navigateur.mjs
-  node scripts/essais/c14-media-navigateur.mjs
+  essai scripts/essais/c6a-pot-navigateur.mjs
+  essai scripts/essais/c5-image-navigateur.mjs
+  essai scripts/essais/oj9-image-navigateur.mjs
+  essai scripts/essais/c14-media-navigateur.mjs
   echo "C14 média : OK"
-  node scripts/essais/c6b-pot-image-navigateur.mjs
-  node scripts/essais/c15-3d-navigateur.mjs
+  essai scripts/essais/c6b-pot-image-navigateur.mjs
+  essai scripts/essais/c15-3d-navigateur.mjs
   echo "C15 3D : OK"
   essai_mesure scripts/essais/c8-pot-zones-navigateur.mjs
-  node scripts/essais/c4-bibliotheque-navigateur.mjs
+  essai scripts/essais/c4-bibliotheque-navigateur.mjs
   echo "C4 bibliothèque : OK"
-  node scripts/essais/c13-tableaux-navigateur.mjs
+  essai scripts/essais/c13-tableaux-navigateur.mjs
   echo "C13 tableaux : OK"
-  node scripts/essais/oh1-polices-navigateur.mjs
+  essai scripts/essais/oh1-polices-navigateur.mjs
   echo "OH1 polices : OK"
-  node scripts/essais/og70-flipchart-grille-navigateur.mjs
-  node scripts/essais/c11a-annotation-navigateur.mjs
+  essai scripts/essais/og70-flipchart-grille-navigateur.mjs
+  essai scripts/essais/c11a-annotation-navigateur.mjs
   echo "C11a annotation : OK"
-  node scripts/essais/c11b-capture-navigateur.mjs
+  essai scripts/essais/c11b-capture-navigateur.mjs
   echo "C11b capture : OK"
-  node scripts/essais/design-l1-navigateur.mjs
+  essai scripts/essais/design-l1-navigateur.mjs
   echo "design L1 : OK"
-  node scripts/essais/design-l4-navigateur.mjs
+  essai scripts/essais/design-l4-navigateur.mjs
   echo "design L4 : OK"
-  node scripts/essais/personnalisation-2-navigateur.mjs
+  essai scripts/essais/personnalisation-2-navigateur.mjs
   echo "personnalisation-2 : OK"
-  node scripts/essais/personnalisation-2-retours-navigateur.mjs
+  essai scripts/essais/personnalisation-2-retours-navigateur.mjs
   echo "personnalisation-2-retours : OK"
-  node scripts/essais/outils-excalidraw-navigateur.mjs
+  essai scripts/essais/outils-excalidraw-navigateur.mjs
   echo "outils-excalidraw : OK"
-  node scripts/essais/outils-excalidraw-2b-navigateur.mjs
+  essai scripts/essais/outils-excalidraw-2b-navigateur.mjs
   echo "outils-excalidraw-2b : OK"
-  node scripts/essais/design-l3-navigateur.mjs
+  essai scripts/essais/design-l3-navigateur.mjs
   echo "design L3 : OK"
-  node scripts/essais/personnalisation-1a-navigateur.mjs
+  essai scripts/essais/personnalisation-1a-navigateur.mjs
   echo "personnalisation 1a : OK"
-  node scripts/essais/oi60-barre-pages-navigateur.mjs
+  essai scripts/essais/oi60-barre-pages-navigateur.mjs
   echo "oi60 barre pages : OK"
-  node scripts/essais/portrait-pleine-largeur-navigateur.mjs
+  essai scripts/essais/portrait-pleine-largeur-navigateur.mjs
   echo "portrait pleine largeur : OK"
-  node scripts/essais/design-l2-navigateur.mjs
+  essai scripts/essais/design-l2-navigateur.mjs
   echo "design L2 : OK"
-  node scripts/essais/fonds-navigateur.mjs
+  essai scripts/essais/fonds-navigateur.mjs
   echo "personnalisation 1b fonds : OK"
-  node scripts/essais/restes-personnalisation-1-navigateur.mjs
+  essai scripts/essais/restes-personnalisation-1-navigateur.mjs
   echo "restes personnalisation 1 : OK"
-  node scripts/essais/oi61-barres-navigateur.mjs
+  essai scripts/essais/oi61-barres-navigateur.mjs
   echo "OI61 barres flottantes : OK"
-  node scripts/essais/oi96-poignee-pages-navigateur.mjs
+  essai scripts/essais/oi96-poignee-pages-navigateur.mjs
   echo "OI96 poignée de Pages à droite : OK"
-  node scripts/essais/gomme-trait-epais-navigateur.mjs
-  node scripts/essais/gomme-paume-navigateur.mjs
-  node scripts/essais/gomme-objets-navigateur.mjs
-  node scripts/essais/gomme-h18-navigateur.mjs
-  node scripts/essais/barre-objet-navigateur.mjs
-  node scripts/essais/restes-og19-og14-og24-navigateur.mjs
+  essai scripts/essais/gomme-trait-epais-navigateur.mjs
+  essai scripts/essais/gomme-paume-navigateur.mjs
+  essai scripts/essais/gomme-objets-navigateur.mjs
+  essai scripts/essais/gomme-h18-navigateur.mjs
+  essai scripts/essais/barre-objet-navigateur.mjs
+  essai scripts/essais/restes-og19-og14-og24-navigateur.mjs
   echo "restes OG19 OG14 OG24 : OK"
-  node scripts/essais/restes-og27-navigateur.mjs
+  essai scripts/essais/restes-og27-navigateur.mjs
   echo "restes OG27 : OK"
-  node scripts/essais/restes-og23-navigateur.mjs
-  node scripts/essais/oh12-outils-classe-navigateur.mjs
+  essai scripts/essais/restes-og23-navigateur.mjs
+  essai scripts/essais/oh12-outils-classe-navigateur.mjs
   echo "OH12 outils de classe : OK"
   echo "restes OG23 : OK"
-  node scripts/essais/oh13-cacher-montrer-navigateur.mjs
+  essai scripts/essais/oh13-cacher-montrer-navigateur.mjs
   echo "OH13 rideau, projecteur, loupe : OK"
-  node scripts/essais/instruments-navigateur.mjs
-  node scripts/essais/ecrire-les-maths-navigateur.mjs
+  essai scripts/essais/instruments-navigateur.mjs
+  essai scripts/essais/ecrire-les-maths-navigateur.mjs
   echo "OH46 écrire les maths : OK"
-  node scripts/essais/geometrie-navigateur.mjs
+  essai scripts/essais/geometrie-navigateur.mjs
   echo "OH47 géométrie : OK"
-  node scripts/essais/oi68-cadres-navigateur.mjs
+  essai scripts/essais/oi68-cadres-navigateur.mjs
   echo "OI68 cadres : OK"
-  node scripts/essais/nombres-navigateur.mjs
+  essai scripts/essais/nombres-navigateur.mjs
   echo "OH48 nombres : OK"
-  node scripts/essais/solides-navigateur.mjs
-  node scripts/essais/oh14-le-temps-navigateur.mjs
+  essai scripts/essais/solides-navigateur.mjs
+  essai scripts/essais/oh14-le-temps-navigateur.mjs
   echo "OH14 le temps : OK"
-  node scripts/essais/clic-fantome-navigateur.mjs
+  essai scripts/essais/clic-fantome-navigateur.mjs
   echo "clic fantôme : OK"
-  node scripts/essais/reglages-design-navigateur.mjs
+  essai scripts/essais/reglages-design-navigateur.mjs
   echo "reglages design : OK"
-  node scripts/essais/imports-lot5-navigateur.mjs
+  essai scripts/essais/imports-lot5-navigateur.mjs
   echo "imports lot 5 OG90 : OK"
   # OH29 : import à images et glisser d'une page dense ; échoue si un pas dépasse 50 ms. Seuil tenu VM au repos : un rouge
   # sous une charge au-dessus de 6 est rejoué une fois, charge revenue sous 6 (mesure-charge.mjs) ; charge qui ne redescend pas : code 3.
   essai_mesure scripts/essais/oh29-fluidite-navigateur.mjs
-  node scripts/essais/oh15-le-hasard-navigateur.mjs
+  essai scripts/essais/oh15-le-hasard-navigateur.mjs
   echo "OH15 le hasard : OK"
   echo "verifier.sh : e2e OK"
 fi
