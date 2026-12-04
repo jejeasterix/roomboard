@@ -82,8 +82,9 @@ jobs:
           Say "Désinstallation /S : code $($u.ExitCode) ; exe encore présent : $(Test-Path $app.FullName)"
           if ($u.ExitCode -ne 0) { throw "désinstallation : code $($u.ExitCode)" }
 
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: roomboard-windows
           path: dist-release/
-          if-no-files-found: error
+          if-no-files-found: warn
