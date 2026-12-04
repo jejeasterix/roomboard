@@ -43,13 +43,20 @@ jobs:
           PUBLIER: ${{ inputs.publier }}
           REF: ${{ github.ref }}
         run: |
-          if ($env:PUBLIER -ne 'false') { throw "publier=$env:PUBLIER refusé : la publication se fait par gh release create depuis la VM ; ce workflow ne fait que construire et essayer." }
-          if ($env:REF -ne "refs/tags/v$env:VERSION") { throw "référence $env:REF : le tag attendu est refs/tags/v$env:VERSION" }
+          if ($env:PUBLIER -cne 'false') { throw "publier=$env:PUBLIER refusé : la publication se fait par gh release create depuis la VM ; ce workflow ne fait que construire et essayer." }
+          if ($env:REF -cne "refs/tags/v$env:VERSION") { throw "référence $env:REF : le tag attendu est refs/tags/v$env:VERSION" }
           Write-Host "Tag v$env:VERSION, commit $env:GITHUB_SHA"
 
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Version de la coque égale à l'entrée
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $conf = (Get-Content apps\desktop\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($conf -cne $env:VERSION) { throw "tauri.conf.json porte $conf, l'entrée version vaut $env:VERSION" }
 
       - uses: actions/setup-node@v4
         with:
