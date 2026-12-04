@@ -138,7 +138,10 @@ echo "0.50 11.00 1.50 1/100 1" > "$T/loadavg"
 lacher4=$T/lacher4
 ( exec 8>>"$T/e4.lock"; flock 8; while [ ! -e "$lacher4" ]; do sleep 0.2; done ) 9>&- & pids+=($!)
 tenu_par "$T/e4.lock" || ko "fond : e4.lock non pris"
-ROOMBOARD_ATTENTE_S=5 ROOMBOARD_FILE_TRANCHE_S=5 quatre timeout 60 bash scripts/regle-charge.sh true > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
+# Commande externe directe (pas la fonction `quatre`) : `$!` est alors `timeout` lui-même, et `kill` atteint tout son groupe
+# (le script et son `flock -w`). Lancée par la fonction, `$!` serait un sous-shell : `kill` laissait le reste orphelin.
+ROOMBOARD_ATTENTE_S=5 ROOMBOARD_FILE_TRANCHE_S=5 env ROOMBOARD_VERROUS="$T/e1.lock $T/e2.lock" ROOMBOARD_VERROU_3="$T/e3.lock" ROOMBOARD_VERROU_4="$T/e4.lock" \
+  timeout 60 bash scripts/regle-charge.sh true "attendeur4-$$" > "$T/sortie4" 2>&1 9>&- & pids+=($!); attendeur4=$!
 for _ in $(seq 300); do grep -q "attente de $T/e4.lock" "$T/sortie4" && break; sleep 0.1; done
 grep -q "attente de $T/e4.lock" "$T/sortie4" || ko "charge 11 : pas d'attente sur e4.lock ($(cat "$T/sortie4"))"
 echo "0.50 13.00 1.50 1/100 1" > "$T/loadavg"
@@ -148,6 +151,9 @@ grep -q "$T/e4.lock ouvert, mais charge sur 5 min ≥ 12, rendu" "$T/sortie4" ||
 grep -q "verrou pris ($T/e4.lock)" "$T/sortie4" && ko "charge remontée : entré par e4.lock"
 libre "$T/e4.lock" || ko "charge remontée : e4.lock encore tenu"
 kill "$attendeur4" 2>/dev/null; wait "$attendeur4" 2>/dev/null
+# L'attente arrêtée ne survit pas à `kill` : orpheline, elle reprendrait e4.lock dès la charge redescendue, au hasard du
+# tour, et le cas « 4 hérité » ci-dessous trouverait e4.lock pris (sortie vide).
+pgrep -f "^(timeout 60 )?bash scripts/regle-charge.sh true attendeur4-$$\$" >/dev/null && ko "charge remontée : l'attente arrêtée a survécu ($(pgrep -fa "^(timeout 60 )?bash scripts/regle-charge.sh true attendeur4-$$\$"))"
 echo "0.50 5.00 1.50 1/100 1" > "$T/loadavg"
 out=$(quatre timeout 20 flock -n "$T/e4.lock" bash scripts/regle-charge.sh bash -c 'echo "TENU=$ROOMBOARD_VERROU_TENU"' 2>&1)
 echo "$out" | grep -q "verrou hérité de l'appelant, gardé ($T/e4.lock)" || ko "4 hérité : non reconnu ($out)"
