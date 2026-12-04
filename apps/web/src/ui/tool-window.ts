@@ -135,6 +135,35 @@ export function zonesIn(host: Element): WindowRect[] {
   });
 }
 
+/** OJ7-R4 : le panneau d'options déplié (`[data-options]` sans `data-collapsed`) et la place qu'il prendra replié (sa poignée
+ *  et son bouton « Options de l'outil », l'un sous l'autre, marges de 4 px), en px de `host` ; null : pas de panneau déplié. */
+export function optionsIn(host: Element): { readonly panel: WindowRect; readonly folded: WindowRect } | null {
+  const el = host.ownerDocument.querySelector("[data-options]:not([data-collapsed])");
+  const grip = el?.querySelector("[data-island-grip]")?.getBoundingClientRect();
+  const r = el?.getBoundingClientRect();
+  if (r === undefined || grip === undefined || r.width === 0 || r.height === 0) return null;
+  const o = host.getBoundingClientRect();
+  const panel = { x: Math.round(r.left - o.left), y: Math.round(r.top - o.top), w: Math.round(r.width), h: Math.round(r.height) };
+  return { panel, folded: { x: panel.x, y: panel.y, w: Math.ceil(grip.width) + 2 * FOLD_PAD, h: 2 * Math.ceil(grip.height) + 3 * FOLD_PAD } };
+}
+const FOLD_PAD = 4;
+
+/** OJ7-R4 : règle quand la place manque (petit écran : 1 280 × 800, 820 px). La fenêtre neuve se pose d'abord hors des zones
+ *  (`place(zones)`) ; si elle couvre quand même le panneau d'options déplié, le panneau se replie (`fold` vrai : à l'appelant de
+ *  le replier, comme un appui sur « Replier les options ») et la fenêtre se pose hors du panneau replié. Le panneau se rouvre
+ *  d'un appui (ou au clavier) ; une fenêtre couverte, elle, cacherait son contenu. */
+export function placeOrFold<R extends { readonly fresh: WindowRect }>(
+  place: (avoid: readonly WindowRect[]) => R,
+  zones: readonly WindowRect[],
+  options: { readonly panel: WindowRect; readonly folded: WindowRect } | null,
+): { readonly placed: R; readonly fold: boolean } {
+  const first = place(zones);
+  if (options === null || !crosses(first.fresh, options.panel)) return { placed: first, fold: false };
+  const { panel, folded } = options;
+  const rest = zones.filter((z) => !crosses(z, panel) || Math.abs(z.x - panel.x) + Math.abs(z.y - panel.y) + Math.abs(z.w - panel.w) + Math.abs(z.h - panel.h) > 2);
+  return { placed: place([...rest, folded]), fold: true };
+}
+
 /** OJ7-R3 : `clearOfZones` dans la case `host` (ses zones, sa taille) : seul point d'appel des fenêtres déplacées au doigt
  *  (lâcher) ou au clavier (flèche, sens `dir`). */
 export function clearInHost(r: WindowRect, host: HTMLElement, dir?: { readonly dx: number; readonly dy: number }): WindowRect {
@@ -209,6 +238,11 @@ export function placeNext(
     // OJ7-R3 : la place à gauche n'est pas libre (zones présentes) : la rangée suivante, sous l'ancre, si elle tient.
     const below = { x: home.x, y: anchor.y + anchor.h + SIDE_GAP, ...size };
     if (avoid.length > 0 && (unmeasured(lim) || below.y + size.h <= lim.area.h) && free(below)) return { fresh: fitWindow(below, lim) };
+    // OJ7-R4 : à gauche de l'ancre, mais sous une zone (le panneau replié descend moins bas que les fenêtres), comme `rigid`.
+    for (const z of avoid) {
+      const under = { x: anchor.x - SIDE_GAP - size.w, y: z.y + z.h + SIDE_GAP, ...size };
+      if (under.x >= 0 && (unmeasured(lim) || under.y + size.h <= lim.area.h) && free(under)) return { fresh: fitWindow(under, lim) };
+    }
   }
   // OJ7-R2 : fenêtre à taille fixe (calculatrice, dés, tirage) : à droite de l'une des ouvertes, ou sous elle, jamais de
   // rétrécissement ni de la neuve ni de la précédente ; faute de place, la cascade.
@@ -228,11 +262,13 @@ export function placeNext(
     }
     // OJ7-R4 : la cascade qui laisse lisible le haut de chaque fenêtre ouverte (titre, « Fermer », afficheur) ; sinon, comme
     // avant : pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    const loose = retry();
+    if (loose !== null) return loose;
     const readable = readableSpot([...obstacles, ...placed], size, home, lim.area);
-    if (readable !== null) return retry() ?? { fresh: { ...readable, ...size } };
+    if (readable !== null) return { fresh: { ...readable, ...size } };
     const wide = cascade(RIGID_CASCADE_STEP);
     const stacked = placed.some((p) => p.x === wide.x && p.y === wide.y);
-    return retry() ?? { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };
+    return { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.

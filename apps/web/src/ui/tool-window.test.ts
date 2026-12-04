@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, placeOrFold, readableBand, READABLE_END, READABLE_TOP, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -420,5 +420,37 @@ describe("OJ7-R4 : la cascade garde lisible le haut de chaque fenêtre (titre, �
     expect(new Set(keys).size).toBe(3);
     readable(rects);
     for (const r of rects) expect(r.x >= 0 && r.y + r.h <= area.h).toBe(true);
+  });
+});
+
+describe("OJ7-R4 : la place manque sur petit écran : le panneau d'options se replie, aucune fenêtre ne le couvre", () => {
+  const calc = { w: 284, h: 596 };
+  const time = { w: 416, h: 560 };
+  const apart = (a: WindowRect, b: WindowRect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  // Lu dans le navigateur à 820 × 1 180 : panneau d'options déplié, rangée des couleurs, panneau replié (poignée 48 px).
+  const panel = { x: 80, y: 260, w: 284, h: 616 };
+  const colors = { x: 330, y: 196, w: 160, h: 56 };
+  const folded = { x: 80, y: 260, w: 56, h: 108 };
+  it("820 : la fenêtre du temps qui suit une calculatrice couvrait le panneau : il se replie, elle évite le panneau replié", () => {
+    const area = { w: 820, h: 1180 };
+    const first = { x: 520, y: 204, ...calc };
+    const place = (avoid: readonly WindowRect[]) => placeNext([], time, { x: 820 - 16 - 416, y: 204 }, { min: { w: 384, h: 520 }, area }, { obstacles: [first], avoid });
+    // Sur main : la place retenue couvre le panneau déplié.
+    expect(apart(place([panel, colors]).fresh, panel)).toBe(false);
+    const { placed, fold } = placeOrFold(place, [panel, colors], { panel, folded });
+    expect(fold).toBe(true);
+    expect(apart(placed.fresh, folded)).toBe(true);
+    expect(apart(placed.fresh, first)).toBe(true);
+  });
+  it("place libre hors du panneau : rien ne se replie", () => {
+    const area = { w: 1440, h: 900 };
+    const place = (avoid: readonly WindowRect[]) => placeNext([], calc, { x: 1140, y: 88 }, { min: calc, area }, { rigid: true, avoid });
+    const { placed, fold } = placeOrFold(place, [panel, colors], { panel, folded });
+    expect(fold).toBe(false);
+    expect(placed.fresh).toMatchObject({ x: 1140, y: 88 });
+  });
+  it("panneau déjà replié (aucun panneau déplié lu) : la place ordinaire", () => {
+    const place = (avoid: readonly WindowRect[]) => placeNext([], calc, { x: 0, y: 0 }, { min: calc, area: { w: 820, h: 1180 } }, { rigid: true, avoid });
+    expect(placeOrFold(place, [folded], null).fold).toBe(false);
   });
 });
