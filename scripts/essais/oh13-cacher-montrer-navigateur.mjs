@@ -37,13 +37,24 @@ const shotPage = async (page, name) => {
   console.log(`capture : ${join(captures, `${name}.png`)}`);
 };
 const openTool = async (page, id) => {
+  lire(`bouton class-tools (${id})`, (await center(page, item("class-tools"))).map(Math.round).join(","));
   await tap(page, item("class-tools"));
   // Diagnostic (OJ15-R) : menu des outils de classe absent après le toucher (vu sur GitHub, pas sur la VM) : ce qui est sous le doigt.
   await page.locator(`[data-class-tool="${id}"]`).first().waitFor({ state: "visible", timeout: 15000 }).catch(async (e) => {
     const [x, y] = await center(page, item("class-tools"));
     const sous = await page.evaluate(([px, py]) => document.elementsFromPoint(px, py).slice(0, 4).map((el) =>
       `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).join(".") : ""}`).join(" > "), [x, y]);
-    console.log(`lu — diagnostic openTool(${id}) : bouton class-tools au point ${Math.round(x)},${Math.round(y)}, sous le doigt : ${sous}`);
+    const etat = () => page.evaluate(() => {
+      const btn = document.querySelector('button[data-item="class-tools"]');
+      const outils = [...document.querySelectorAll("[data-class-tool]")];
+      const ouverts = [...document.querySelectorAll("[role=menu], [role=dialog], [popover], [data-options], [data-island-context]")]
+        .filter((el) => el.getBoundingClientRect().width > 0).map((el) => `${el.tagName.toLowerCase()}${el.getAttribute("role") ? "[role=" + el.getAttribute("role") + "]" : ""}${el.hasAttribute("data-options") ? "[data-options]" : ""}${el.hasAttribute("data-island-context") ? "[data-island-context]" : ""}`);
+      return `bouton aria-expanded=${btn?.getAttribute("aria-expanded")} aria-pressed=${btn?.getAttribute("aria-pressed")}, [data-class-tool] : ${outils.length} (${outils.filter((o) => o.getBoundingClientRect().width > 0).length} visibles), ouverts : ${ouverts.join(" ")}, focus : ${document.activeElement?.tagName}, outil ${document.querySelector("#stage")?.getAttribute("data-tool")}`;
+    });
+    console.log(`lu — diagnostic openTool(${id}) : bouton class-tools au point ${Math.round(x)},${Math.round(y)}, sous le doigt : ${sous} ; ${await etat()}`);
+    await tapAt(page, x, y);
+    await page.waitForTimeout(1500);
+    console.log(`lu — diagnostic openTool(${id}) : après un second toucher : ${await etat()}`);
     throw e;
   });
   await tap(page, `[data-class-tool="${id}"]`);

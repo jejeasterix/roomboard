@@ -109,6 +109,15 @@ function verts(e) {
   return pts.map(([x, y]) => [a * x + c * y + tx, b * x + d * y + ty]);
 }
 const closedOf = (els) => els.filter((e) => e.shape?.shape === "line" && e.shape.polygon === true);
+/** OJ15-R : milieu du bord haut de la dernière forme `kind` posée (rectangle, ellipse), lu dans l'état enregistré et
+ *  ramené à l'écran. Toucher le point de départ du glisser ratait le bord quand la forme posée n'y commence pas
+ *  exactement (rouge sur GitHub, une passe sur deux). */
+async function topOf(page, name, kind) {
+  const e = (await snap(page, name)).elements.filter((x) => x.shape?.shape === kind).at(-1);
+  if (!e) throw new Echec(`${name} : aucune forme « ${kind} » dans l'état enregistré`);
+  const [a, b, , , tx, ty] = e.transform ?? [1, 0, 0, 1, 0, 0];
+  return toPage(page, [a * e.shape.w / 2 + tx, b * e.shape.w / 2 + ty]);
+}
 const sidesOf = (v) => v.map((p, k) => Math.hypot(v[(k + 1) % v.length][0] - p[0], v[(k + 1) % v.length][1] - p[1]));
 /** Angles intérieurs (degrés) de l'anneau, au sommet k entre ses deux voisins. */
 const anglesOf = (v) => v.map((p, k) => {
@@ -479,8 +488,10 @@ async function s3() {
     await tap(page, item("rect"));
     const r0 = [free.x0 + 40, free.y0 + 30];
     await drag(page, cdp, r0, [r0[0] + 220, r0[1] + 130]);
+    const rTop = await topOf(page, "s3-rect", "rect");
+    lire("s3-bord-haut-rectangle (touché ; départ du glisser)", `${rTop.map(Math.round)} ; ${[r0[0] + 110, r0[1]].map(Math.round)}`);
     await tap(page, item("select"));
-    await tapPt(page, [r0[0] + 110, r0[1]]);
+    await tapPt(page, rTop);
     await waitAttr(page, "data-selection", "1");
     await tap(page, barBtn("angles"));
     m = await marks(page);
@@ -491,8 +502,9 @@ async function s3() {
     await tap(page, item("ellipse"));
     const e0 = [free.x0 + 300, free.y0 + 30];
     await drag(page, cdp, e0, [e0[0] + 200, e0[1] + 130]);
+    const eTop = await topOf(page, "s3-ellipse", "ellipse");
     await tap(page, item("select"));
-    await tapPt(page, [e0[0] + 100, e0[1]]);
+    await tapPt(page, eTop);
     await waitAttr(page, "data-selection", "1");
     check((await page.locator(barBtn("angles")).count()) === 0, "S3 : une ellipse choisie : pas de bouton « Angles »");
   });
