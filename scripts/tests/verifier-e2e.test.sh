@@ -24,7 +24,7 @@ done
 grep -q '"${ROOMBOARD_SANS_ESSAIS_TEMPS:-}" = 1' scripts/verifier.sh || ko "essai_mesure ne lit pas ROOMBOARD_SANS_ESSAIS_TEMPS"
 out=$(bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; ROOMBOARD_SANS_ESSAIS_TEMPS=1 essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_SANS_ESSAIS_TEMPS=1)' || ko "essai_mesure ne saute pas sous ROOMBOARD_SANS_ESSAIS_TEMPS=1 (code $rc) : $out"
-out=$(bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
+out=$(env -u ROOMBOARD_SANS_ESSAIS_TEMPS bash -c "$(sed -n '/^essai_mesure() {/,/^}/p' scripts/verifier.sh)"'; essai_mesure /nexiste/pas.mjs' 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai_mesure saute sans ROOMBOARD_SANS_ESSAIS_TEMPS (code 0) : $out"
 grep -q 'NON CONCLUANT (code 3)' scripts/verifier.sh || ko "verifier.sh ne dit pas « NON CONCLUANT (code 3) » en clair"
 grep -q 'scripts/tests/mesure-charge.test.mjs' scripts/verifier.sh || ko "mesure-charge.test.mjs absent de verifier.sh"
