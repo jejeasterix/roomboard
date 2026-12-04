@@ -504,6 +504,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
                 aria-current={pages.shown() === id ? "page" : undefined}
                 aria-label={`Page ${n() + 1}`}
                 tabIndex={pages.shown() === id ? 0 : -1}
+                data-tap-own
                 onPointerDown={(e) => onDown(e, id)}
                 onClick={(e) => e.detail === 0 && pages.show(id)}
                 onKeyDown={(e) => onThumbKey(e, id)}
@@ -544,6 +545,7 @@ export function SideBar(props: SideBarProps): JSX.Element {
                       data-layer={row.key}
                       data-kind={row.kind}
                       aria-pressed={row.ids.every((id) => layers!.selected().includes(id)) ? "true" : "false"}
+                      data-tap-own
                       onPointerDown={(e) => onLayerDown(e, row)}
                       onClick={(e) => e.detail === 0 && pickLayer(row, e.ctrlKey || e.metaKey || e.shiftKey)}
                       onKeyDown={onLayerKey}

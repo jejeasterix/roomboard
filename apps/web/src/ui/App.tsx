@@ -26,7 +26,7 @@ import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, freeRank, placeNext, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, freeRank, optionsIn, placeNext, placeOrFold, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -106,6 +106,7 @@ import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
+import { installTouchTap } from "./touch-tap";
 import { clearToast, showNotice, showToast } from "./toast";
 import "./rb.css";
 
@@ -386,11 +387,20 @@ export function App(props: AppProps): JSX.Element {
     }
     return out;
   };
+  /** OJ7-R4 : replie le panneau d'options (posé par lui au montage). */
+  let foldOptions: (() => void) | undefined;
+  /** OJ7-R4 : place d'une fenêtre neuve, hors du panneau d'options et de la rangée des couleurs ; faute de place, le panneau se
+   *  replie et la fenêtre évite le panneau replié (`placeOrFold`). */
+  const placeFolding = <R extends { readonly fresh: WindowRect }>(place: (avoid: readonly WindowRect[]) => R): R => {
+    const { placed, fold } = placeOrFold(place, zonesIn(props.stages), () => (foldOptions === undefined ? null : optionsIn(props.stages)));
+    if (fold) foldOptions?.();
+    return placed;
+  };
   const arrangeFixed = (self: HTMLElement, size: Box): Point => {
     const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
     const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
     const home = startRect(area, popTop(), size);
-    const { fresh } = placeNext(others, size, home, { min: size, area }, { rigid: true, avoid: zonesIn(props.stages) });
+    const { fresh } = placeFolding((avoid) => placeNext(others, size, home, { min: size, area }, { rigid: true, avoid }));
     return { x: fresh.x, y: fresh.y };
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
@@ -777,7 +787,7 @@ export function App(props: AppProps): JSX.Element {
     const lim = timeLimits();
     const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
     const list = time.list();
-    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null), avoid: zonesIn(props.stages) });
+    const { fresh, prev } = placeFolding((avoid) => placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null), avoid }));
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);
@@ -1003,6 +1013,8 @@ export function App(props: AppProps): JSX.Element {
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
   onMount(() => onCleanup(watchStageFocus(props.stages)));
+  // OJ7-R4 : un toucher sur un bouton juste après un trait n'est plus perdu (repli quand le navigateur ne donne pas le clic).
+  onMount(() => onCleanup(installTouchTap(props.stages.ownerDocument)));
   onMount(() => {
     measureTime();
     const win = props.stages.ownerDocument.defaultView;
@@ -1275,6 +1287,7 @@ export function App(props: AppProps): JSX.Element {
         extra={(sideStart, above, islands) => (
           <>
           <OptionsPanel
+            foldRef={(fold) => (foldOptions = fold)}
             engine={() => board().engine}
             state={state}
             element={(id) => ws.active().board.doc.element(id)}

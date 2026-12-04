@@ -336,6 +336,14 @@ try {
       }));
       lire(`S9 « Fermer » touchable, ${where}`, reach.map((r) => `${r.name} ${r.ok ? "oui" : "non"} ${Math.round(r.w)}×${Math.round(r.h)}`).join(" | "));
       check(reach.every((r) => r.ok && r.w >= 48 && r.h >= 48), `S9 ${where} : le « Fermer » de chaque calculatrice est visible et touchable (48 px au moins)`);
+      // OJ7-R4 : la 3e ne cache pas l'afficheur de la 2e : le bout droit de chaque afficheur (les chiffres, alignés à droite) est à elle.
+      const shown = await page.$$eval("[data-calculator]", (els) => els.map((e) => {
+        const d = e.querySelector("[data-calc-display]").getBoundingClientRect();
+        const top = document.elementFromPoint(d.right - 24, d.y + d.height / 2);
+        return { name: e.getAttribute("aria-label"), ok: top !== null && e.contains(top) };
+      }));
+      lire(`S9 fin de l'afficheur visible, ${where}`, shown.map((r) => `${r.name} ${r.ok ? "oui" : "non"}`).join(" | "));
+      check(shown.every((r) => r.ok), `S9 ${where} : la fin de l'afficheur de chaque calculatrice reste visible`);
     }, { size });
     // OJ7-R3 : calculatrice lâchée au doigt sur le panneau d'options : elle glisse à côté ; au clavier (Maj+flèche gauche),
     // elle ne s'y pose pas non plus.
@@ -381,6 +389,50 @@ try {
       check(rs.length === 2, `S8 ${where} : une calculatrice et une fenêtre du temps (lu : ${rs.length})`);
       check(rs.length === 2 && !overlap(rs[0], rs[1]), `S8 ${where} : la fenêtre du temps ne recouvre pas la calculatrice`);
       check(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= vw + 0.5 && r.y + r.h <= vh + 0.5), `S8 ${where} : toutes tiennent entières dans la vue`);
+    }, { size });
+    // OJ7-R4 : la place manque (1 280 × 800, 820) : la fenêtre neuve ne couvre jamais le panneau d'options déplié ; faute de
+    // place hors de lui, il se replie, et ses deux boutons restent libres. Le panneau se rouvre d'un toucher, ou au clavier.
+    if (short) await scenario(`S11 ${where}`, async ({ page }) => {
+      const hits = () => page.evaluate(() => {
+        const o = document.querySelector("[data-options]");
+        const z = o?.getBoundingClientRect();
+        if (!z) return { folded: null, n: 0 };
+        const n = [...document.querySelectorAll("[data-calculator], [data-time-window], [data-class-window]")].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.x < z.right - 0.5 && z.x < r.right - 0.5 && r.y < z.bottom - 0.5 && z.y < r.bottom - 0.5;
+        }).length;
+        return { folded: o.hasAttribute("data-collapsed"), n };
+      });
+      const seq = [["maths", "calculator", "[data-calculator]"], ["classe", "timer", "[data-time-window]"], ["classe", "dice", "[data-class-window]"]];
+      let folds = 0;
+      for (const [tab, id, sel] of seq) {
+        await tap(page, item("class-tools"));
+        await page.waitForSelector("[data-class-tools]");
+        await tap(page, `[data-class-tab="${tab}"]`);
+        await tap(page, `[data-class-tool="${id}"]`);
+        await page.waitForSelector(sel);
+        await frames(page);
+        const h = await hits();
+        lire(`S11 ${where} après ${id}`, `panneau ${h.folded ? "replié" : "déplié"}, fenêtres dessus ${h.n}`);
+        check(h.n === 0, `S11 ${where} : après ${id}, aucune fenêtre ne couvre le panneau d'options (${h.folded ? "replié" : "déplié"})`);
+        if (h.folded) folds++;
+      }
+      await shotView(page, `panneau-${short}`);
+      check(folds > 0, `S11 ${where} : la place manque, le panneau s'est replié`);
+      const free = await page.$$eval("[data-options] [data-island-grip], [data-options-toggle]", (els) => els.every((e) => {
+        const b = e.getBoundingClientRect();
+        const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return top !== null && e.contains(top);
+      }));
+      check(free, `S11 ${where} : la poignée et le bouton « Options de l'outil » du panneau replié sont libres au doigt`);
+      await tap(page, "[data-options-toggle]");
+      await frames(page);
+      check((await page.locator("[data-options]:not([data-collapsed])").count()) === 1, `S11 ${where} : un toucher sur « Options de l'outil » rouvre le panneau`);
+      await tap(page, "[data-options-toggle]");
+      await page.locator("[data-options-toggle]").focus();
+      await page.keyboard.press("Enter");
+      await frames(page);
+      check((await page.locator("[data-options]:not([data-collapsed])").count()) === 1, `S11 ${where} : au clavier (focus, Entrée), le panneau se rouvre aussi`);
     }, { size });
   }
 } catch (e) {

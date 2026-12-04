@@ -540,6 +540,42 @@ try {
       check(titles.join(" / ") === "Minuteur 1 / Minuteur 2", `S7 ${where} : chaque fenêtre montre son titre (lu : ${titles.join(" / ")})`);
     }, size === null ? {} : { size });
   }
+  // OJ7-R4 (mineurs de relecture d'OJ7-R3) : la règle de ToolWindow prouvée au navigateur. S8a : un appui simple sur la
+  // poignée, sans glisser, ne déplace pas la fenêtre. S8b : lâchée au doigt sur la rangée des couleurs, la fenêtre du temps
+  // glisse hors d'elle (et hors du panneau d'options), entière dans la case. S8c : au clavier (Maj+flèche), pareil.
+  await once("S8", async (s) => {
+    const { page } = s;
+    await tap(page, item("class-tools"));
+    await tap(page, '[data-class-tool="timer"]');
+    await page.waitForSelector(WIN);
+    await frames(page);
+    const before = await page.locator(WIN).boundingBox();
+    const grip = await center(page, `${WIN} [data-window-grip]`);
+    await tapAt(page, grip[0], grip[1]);
+    await frames(page);
+    const still = await page.locator(WIN).boundingBox();
+    lire("S8a fenêtre après un appui simple", `${Math.round(before.x)},${Math.round(before.y)} → ${Math.round(still.x)},${Math.round(still.y)}`);
+    check(Math.round(still.x) === Math.round(before.x) && Math.round(still.y) === Math.round(before.y), "S8a : un appui simple sur la poignée, sans glisser, ne déplace pas la fenêtre");
+    const zoneHits = () => page.evaluate((sel) => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return [...document.querySelectorAll("[data-options], [data-island-context]")].map((e) => e.getBoundingClientRect())
+        .filter((z) => z.width > 0 && r.x < z.right - 0.5 && z.x < r.right - 0.5 && r.y < z.bottom - 0.5 && z.y < r.bottom - 0.5).length;
+    }, WIN);
+    const colors = await page.locator("[data-island-context]").first().boundingBox();
+    check(colors !== null, "S8b : la rangée des couleurs est là");
+    // La poignée lâchée au milieu de la rangée des couleurs : la fenêtre la couvrirait.
+    await dragPage(s, grip, [colors.x + colors.width / 2, colors.y + colors.height / 2]);
+    await frames(page);
+    const dropped = await page.locator(WIN).boundingBox();
+    const st = await page.locator(".rb-stages").boundingBox();
+    lire("S8b fenêtre lâchée sur la rangée des couleurs (x,y,l,h)", [dropped.x, dropped.y, dropped.width, dropped.height].map(Math.round).join(","));
+    check((await zoneHits()) === 0, "S8b : lâchée sur la rangée des couleurs, la fenêtre du temps glisse hors d'elle et du panneau d'options");
+    check(dropped.x >= st.x - 0.5 && dropped.y >= st.y - 0.5 && dropped.x + dropped.width <= st.x + st.width + 0.5 && dropped.y + dropped.height <= st.y + st.height + 0.5, "S8b : elle reste entière dans la case");
+    await page.locator(`${WIN} [data-window-grip]`).focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowUp");
+    await frames(page);
+    check((await zoneHits()) === 0, "S8c : au clavier (Maj+flèche haut), elle ne se pose pas non plus sur la rangée des couleurs");
+  }, { size: { width: 1440, height: 900 } });
 } catch (e) {
   failed = true;
   console.error(e instanceof Echec ? e.message : e);

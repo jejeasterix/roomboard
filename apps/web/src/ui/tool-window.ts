@@ -96,6 +96,33 @@ export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Poin
  *  visible, prenable et fermable au doigt, sans être rétrécie. */
 export const RIGID_CASCADE_STEP = 64;
 
+/** OJ7-R4 : haut d'une fenêtre à taille fixe gardé lisible par la cascade : barre de titre (48) et afficheur de la
+ *  calculatrice (48), avec leurs marges (8 + 4 + 4). */
+export const READABLE_TOP = 112;
+/** OJ7-R4 : largeur gardée lisible au bout droit de ce haut : le « Fermer » (48) et la fin de l'afficheur, aligné à droite
+ *  (une dizaine de chiffres en 24 px). */
+export const READABLE_END = 160;
+
+/** OJ7-R4 : bande d'une fenêtre ouverte qu'une neuve ne couvre pas (le bout droit de son haut). */
+export const readableBand = (r: WindowRect): WindowRect => ({ x: r.x + r.w - READABLE_END, y: r.y, w: READABLE_END, h: READABLE_TOP });
+
+/** OJ7-R4 : cascade des fenêtres à taille fixe quand la place manque. Places essayées : vers la gauche par pas de
+ *  `RIGID_CASCADE_STEP`, vers le bas par pas de `READABLE_TOP` (la neuve passe sous le haut de la précédente), la plus proche
+ *  du départ d'abord (à égalité, la plus basse : l'escalier) ; la première dans la case qui ne couvre la bande lisible
+ *  (`readableBand`) d'aucune fenêtre ouverte. Case trop basse pour un pas vers le bas : vers la gauche seulement, assez loin
+ *  pour laisser libre le bout droit de la précédente. Aucune : null. `area` 0 × 0 : null (rien à borner, l'appelant décide). */
+export function readableSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point | null {
+  if (area.w === 0 && area.h === 0) return null;
+  const cols = Math.floor(home.x / RIGID_CASCADE_STEP);
+  const rows = Math.floor(Math.max(0, area.h - home.y - size.h) / READABLE_TOP);
+  const spots: { p: Point; i: number; j: number }[] = [];
+  for (let i = 1; i <= cols; i++) for (let j = 0; j <= rows; j++) spots.push({ p: { x: home.x - i * RIGID_CASCADE_STEP, y: home.y + j * READABLE_TOP }, i, j });
+  spots.sort((a, b) => a.i + a.j - (b.i + b.j) || b.j - a.j);
+  const bands = placed.map(readableBand);
+  const hit = spots.find(({ p }) => p.x + size.w <= area.w && bands.every((b) => !crosses(b, { ...p, ...size })));
+  return hit === undefined ? null : hit.p;
+}
+
 /** OJ7-R3 : zones que les fenêtres de classe ne couvrent pas : le panneau d'options et la rangée des couleurs sous l'îlot d'outils. */
 export const BAR_ZONES = "[data-options], [data-island-context]";
 
@@ -106,6 +133,44 @@ export function zonesIn(host: Element): WindowRect[] {
     const s = shift(r, -o.left, -o.top);
     return { x: Math.round(s.x), y: Math.round(s.y), w: Math.round(s.w), h: Math.round(s.h) };
   });
+}
+
+/** OJ7-R4 : marge intérieure du panneau d'options replié (px). */
+const FOLD_PAD = 4;
+
+/** OJ7-R4 : le panneau d'options déplié (`[data-options]` sans `data-collapsed`) et la place qu'il prendra replié (sa poignée
+ *  et son bouton « Options de l'outil », l'un sous l'autre, marges de 4 px), en px de `host` ; null : pas de panneau déplié. */
+export function optionsIn(host: Element): { readonly panel: WindowRect; readonly folded: WindowRect } | null {
+  const el = host.ownerDocument.querySelector("[data-options]:not([data-collapsed])");
+  const grip = el?.querySelector("[data-island-grip]")?.getBoundingClientRect();
+  const toggle = el?.querySelector("[data-options-toggle]")?.getBoundingClientRect();
+  const r = el?.getBoundingClientRect();
+  if (r === undefined || grip === undefined || toggle === undefined || r.width === 0 || r.height === 0) return null;
+  const o = host.getBoundingClientRect();
+  const panel = { x: Math.round(r.left - o.left), y: Math.round(r.top - o.top), w: Math.round(r.width), h: Math.round(r.height) };
+  const w = Math.ceil(Math.max(grip.width, toggle.width)) + 2 * FOLD_PAD;
+  const h = Math.ceil(grip.height) + Math.ceil(toggle.height) + 3 * FOLD_PAD;
+  return { panel, folded: { x: panel.x, y: panel.y, w, h } };
+}
+/** OJ7-R4 : règle quand la place manque (petit écran : 1 280 × 800, 820 px). La fenêtre neuve se pose d'abord hors des zones
+ *  (`place(zones)`) ; si elle couvre quand même le panneau d'options déplié, le panneau se replie (`fold` vrai : à l'appelant de
+ *  le replier, comme un appui sur « Replier les options ») et la fenêtre se pose hors du panneau replié (s'il y serait encore couvert, rien ne se replie). Le repli vaut pour la séance,
+ *  rien n'est écrit dans les réglages. Le panneau se rouvre
+ *  d'un appui (ou au clavier) ; une fenêtre couverte, elle, cacherait son contenu. */
+export function placeOrFold<R extends { readonly fresh: WindowRect }>(
+  place: (avoid: readonly WindowRect[]) => R,
+  zones: readonly WindowRect[],
+  readOptions: () => { readonly panel: WindowRect; readonly folded: WindowRect } | null,
+): { readonly placed: R; readonly fold: boolean } {
+  const first = place(zones);
+  // Le panneau n'est lu que si la place a des chances de le couvrir (une zone au moins).
+  const options = zones.some((z) => crosses(first.fresh, z)) ? readOptions() : null;
+  if (options === null || !crosses(first.fresh, options.panel)) return { placed: first, fold: false };
+  const { panel, folded } = options;
+  const rest = zones.filter((z) => !crosses(z, panel) || Math.abs(z.x - panel.x) + Math.abs(z.y - panel.y) + Math.abs(z.w - panel.w) + Math.abs(z.h - panel.h) > 2);
+  const second = place([...rest, folded]);
+  // Replié, il serait encore couvert : le replier ne sert à rien, la première place reste.
+  return crosses(second.fresh, folded) ? { placed: first, fold: false } : { placed: second, fold: true };
 }
 
 /** OJ7-R3 : `clearOfZones` dans la case `host` (ses zones, sa taille) : seul point d'appel des fenêtres déplacées au doigt
@@ -182,6 +247,11 @@ export function placeNext(
     // OJ7-R3 : la place à gauche n'est pas libre (zones présentes) : la rangée suivante, sous l'ancre, si elle tient.
     const below = { x: home.x, y: anchor.y + anchor.h + SIDE_GAP, ...size };
     if (avoid.length > 0 && (unmeasured(lim) || below.y + size.h <= lim.area.h) && free(below)) return { fresh: fitWindow(below, lim) };
+    // OJ7-R4 : à gauche de l'ancre, mais sous une zone (le panneau replié descend moins bas que les fenêtres), comme `rigid`.
+    for (const z of avoid) {
+      const under = { x: anchor.x - SIDE_GAP - size.w, y: z.y + z.h + SIDE_GAP, ...size };
+      if (under.x >= 0 && (unmeasured(lim) || under.y + size.h <= lim.area.h) && free(under)) return { fresh: fitWindow(under, lim) };
+    }
   }
   // OJ7-R2 : fenêtre à taille fixe (calculatrice, dés, tirage) : à droite de l'une des ouvertes, ou sous elle, jamais de
   // rétrécissement ni de la neuve ni de la précédente ; faute de place, la cascade.
@@ -199,10 +269,15 @@ export function placeNext(
       const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
       if (hit !== undefined) return { fresh: hit };
     }
-    // Pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    // OJ7-R4 : la cascade qui laisse lisible le haut de chaque fenêtre ouverte (titre, « Fermer », afficheur) ; sinon, comme
+    // avant : pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    const loose = retry();
+    if (loose !== null) return loose;
+    const readable = readableSpot([...obstacles, ...placed], size, home, lim.area);
+    if (readable !== null) return { fresh: { ...readable, ...size } };
     const wide = cascade(RIGID_CASCADE_STEP);
     const stacked = placed.some((p) => p.x === wide.x && p.y === wide.y);
-    return retry() ?? { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };
+    return { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
