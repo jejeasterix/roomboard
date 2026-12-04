@@ -187,8 +187,15 @@ async function pickAt(page, v, k = 0) {
   await tap(page, item("select"));
   await waitAttr(page, "data-tool", "select");
   const a = await toPage(page, v[k]); const b = await toPage(page, v[(k + 1) % v.length]);
-  await tapPt(page, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-  await waitAttr(page, "data-selection", "1");
+  const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  await tapPt(page, m);
+  await waitAttr(page, "data-selection", "1").catch(async (e) => {
+    // Diagnostic (OJ15-R) : ce qui est sous le doigt au point touché, pour un rouge vu seulement ailleurs que sur la VM.
+    const sous = await page.evaluate(([x, y]) => document.elementsFromPoint(x, y).slice(0, 4).map((el) =>
+      `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : ""}`).join(" > "), m);
+    console.log(`géométrie · info — pickAt : point ${m.map(Math.round).join(",")} (côté ${a.map(Math.round)} – ${b.map(Math.round)}), fenêtre ${JSON.stringify(page.viewportSize())}, outil « ${await attr(page, "data-tool")} », sous le doigt : ${sous}`);
+    throw e;
+  });
 }
 const words = [];
 const readWords = async (page, ...sels) => words.push(await page.evaluate((ss) => ss.flatMap((s) => [...document.querySelectorAll(s)]).map((e) => (e.textContent ?? "") + " " + (e.getAttribute("aria-label") ?? "")).join(" | "), sels));
