@@ -437,7 +437,7 @@ describe("OJ7-R4 : la place manque sur petit écran : le panneau d'options se re
     const place = (avoid: readonly WindowRect[]) => placeNext([], time, { x: 820 - 16 - 416, y: 204 }, { min: { w: 384, h: 520 }, area }, { obstacles: [first], avoid });
     // Sur main : la place retenue couvre le panneau déplié.
     expect(apart(place([panel, colors]).fresh, panel)).toBe(false);
-    const { placed, fold } = placeOrFold(place, [panel, colors], { panel, folded });
+    const { placed, fold } = placeOrFold(place, [panel, colors], () => ({ panel, folded }));
     expect(fold).toBe(true);
     expect(apart(placed.fresh, folded)).toBe(true);
     expect(apart(placed.fresh, first)).toBe(true);
@@ -445,18 +445,18 @@ describe("OJ7-R4 : la place manque sur petit écran : le panneau d'options se re
   it("place libre hors du panneau : rien ne se replie", () => {
     const area = { w: 1440, h: 900 };
     const place = (avoid: readonly WindowRect[]) => placeNext([], calc, { x: 1140, y: 88 }, { min: calc, area }, { rigid: true, avoid });
-    const { placed, fold } = placeOrFold(place, [panel, colors], { panel, folded });
+    const { placed, fold } = placeOrFold(place, [panel, colors], () => ({ panel, folded }));
     expect(fold).toBe(false);
     expect(placed.fresh).toMatchObject({ x: 1140, y: 88 });
   });
   it("replié, il serait encore couvert : rien ne se replie, la première place reste", () => {
     const place = () => ({ fresh: { x: 60, y: 250, ...calc } });
-    const { placed, fold } = placeOrFold(place, [panel, colors], { panel, folded });
+    const { placed, fold } = placeOrFold(place, [panel, colors], () => ({ panel, folded }));
     expect(fold).toBe(false);
     expect(placed.fresh).toMatchObject({ x: 60, y: 250 });
   });
   it("panneau déjà replié (aucun panneau déplié lu) : la place ordinaire", () => {
     const place = (avoid: readonly WindowRect[]) => placeNext([], calc, { x: 0, y: 0 }, { min: calc, area: { w: 820, h: 1180 } }, { rigid: true, avoid });
-    expect(placeOrFold(place, [folded], null).fold).toBe(false);
+    expect(placeOrFold(place, [folded], () => null).fold).toBe(false);
   });
 });

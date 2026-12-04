@@ -392,7 +392,7 @@ export function App(props: AppProps): JSX.Element {
   /** OJ7-R4 : place d'une fenêtre neuve, hors du panneau d'options et de la rangée des couleurs ; faute de place, le panneau se
    *  replie et la fenêtre évite le panneau replié (`placeOrFold`). */
   const placeFolding = <R extends { readonly fresh: WindowRect }>(place: (avoid: readonly WindowRect[]) => R): R => {
-    const { placed, fold } = placeOrFold(place, zonesIn(props.stages), foldOptions === undefined ? null : optionsIn(props.stages));
+    const { placed, fold } = placeOrFold(place, zonesIn(props.stages), () => (foldOptions === undefined ? null : optionsIn(props.stages)));
     if (fold) foldOptions?.();
     return placed;
   };

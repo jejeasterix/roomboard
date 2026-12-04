@@ -135,6 +135,9 @@ export function zonesIn(host: Element): WindowRect[] {
   });
 }
 
+/** OJ7-R4 : marge intérieure du panneau d'options replié (px). */
+const FOLD_PAD = 4;
+
 /** OJ7-R4 : le panneau d'options déplié (`[data-options]` sans `data-collapsed`) et la place qu'il prendra replié (sa poignée
  *  et son bouton « Options de l'outil », l'un sous l'autre, marges de 4 px), en px de `host` ; null : pas de panneau déplié. */
 export function optionsIn(host: Element): { readonly panel: WindowRect; readonly folded: WindowRect } | null {
@@ -149,8 +152,6 @@ export function optionsIn(host: Element): { readonly panel: WindowRect; readonly
   const h = Math.ceil(grip.height) + Math.ceil(toggle.height) + 3 * FOLD_PAD;
   return { panel, folded: { x: panel.x, y: panel.y, w, h } };
 }
-const FOLD_PAD = 4;
-
 /** OJ7-R4 : règle quand la place manque (petit écran : 1 280 × 800, 820 px). La fenêtre neuve se pose d'abord hors des zones
  *  (`place(zones)`) ; si elle couvre quand même le panneau d'options déplié, le panneau se replie (`fold` vrai : à l'appelant de
  *  le replier, comme un appui sur « Replier les options ») et la fenêtre se pose hors du panneau replié (s'il y serait encore couvert, rien ne se replie). Le repli vaut pour la séance,
@@ -159,9 +160,11 @@ const FOLD_PAD = 4;
 export function placeOrFold<R extends { readonly fresh: WindowRect }>(
   place: (avoid: readonly WindowRect[]) => R,
   zones: readonly WindowRect[],
-  options: { readonly panel: WindowRect; readonly folded: WindowRect } | null,
+  readOptions: () => { readonly panel: WindowRect; readonly folded: WindowRect } | null,
 ): { readonly placed: R; readonly fold: boolean } {
   const first = place(zones);
+  // Le panneau n'est lu que si la place a des chances de le couvrir (une zone au moins).
+  const options = zones.some((z) => crosses(first.fresh, z)) ? readOptions() : null;
   if (options === null || !crosses(first.fresh, options.panel)) return { placed: first, fold: false };
   const { panel, folded } = options;
   const rest = zones.filter((z) => !crosses(z, panel) || Math.abs(z.x - panel.x) + Math.abs(z.y - panel.y) + Math.abs(z.w - panel.w) + Math.abs(z.h - panel.h) > 2);
