@@ -3,8 +3,8 @@
 // construite servie en local, Chromium sans tête, 1 280 × 900, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au
 // clavier ensuite. État relu par `roomboard state`. `OH13_CAPTURES=<dossier>` (ou `--captures <dossier>`) : captures 2x.
 // Code de sortie : 0 réussi, 1 échec, 2 outil absent.
-// Sauté sur GitHub, joué par la VM (OJ15-R, ROOMBOARD_E2E_SAUTER de .github/workflows/ci.yml) : panneau d'options du Crayon
-// ouvert, le premier toucher sur « Outils de classe » ne fait que fermer le panneau ; raison et runs dans ci.yml.
+// Joué aussi sur GitHub depuis OJ7-R4 : le toucher sur « Outils de classe » qui suit le trait au Crayon y était perdu (Chrome
+// ne donne pas de clic à un toucher trop proche du contact précédent) ; repli dans apps/web/src/ui/touch-tap.ts.
 // Usage : node scripts/essais/oh13-cacher-montrer-navigateur.mjs [--dist <build>] [--captures <dossier>]
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

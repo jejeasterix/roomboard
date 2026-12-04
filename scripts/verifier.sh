@@ -305,6 +305,7 @@ if [ "$E2E" = 1 ]; then
   essai_ok "OH12 outils de classe"
   essai scripts/essais/oh13-cacher-montrer-navigateur.mjs
   essai_ok "OH13 rideau, projecteur, loupe"
+  essai scripts/essais/oj7r4-toucher-apres-trait-navigateur.mjs
   essai scripts/essais/instruments-navigateur.mjs
   essai scripts/essais/ecrire-les-maths-navigateur.mjs
   essai_ok "OH46 écrire les maths"

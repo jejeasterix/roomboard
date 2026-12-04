@@ -3,8 +3,8 @@
 // Chromium sans tête, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au clavier ensuite. Bureau 1 280 × 800 et iPad
 // 820 × 1 180. Polygone (hexagone, triangles, pentagone au clavier), bulle d'angle en tournant, angles aux sommets, centre
 // de rotation et « Garder la figure de départ », Géoplan et élastiques, aller-retour du fichier, export PDF, CLI.
-// Sauté sur GitHub, joué par la VM (OJ15-R, ROOMBOARD_E2E_SAUTER de .github/workflows/ci.yml) : une passe sur deux, en S3,
-// le toucher sur l'outil Rectangle ne prend pas (panneau d'options ouvert, machine lente) ; raison et runs dans ci.yml.
+// Joué aussi sur GitHub depuis OJ7-R4 : en S3, le toucher sur l'outil Rectangle qui suivait un contact y était perdu (Chrome
+// ne donne pas de clic à un toucher trop proche du contact précédent) ; repli dans apps/web/src/ui/touch-tap.ts.
 // Patron : instruments-navigateur.mjs (en-tête, `check`, `lire`, `shot`, doigts CDP) ; gestes et lectures partagés de
 // gestes.mjs et commun.mjs. Lu dans le DOM de la scène (`#stage[data-*]`) et dans le fichier enregistré (`roomboard state`).
 // Usage : node scripts/essais/geometrie-navigateur.mjs [--dist <build>] [--captures <dossier>] [--avant] [--seulement S1,S2]

@@ -106,6 +106,7 @@ import { placeText } from "../chance/place";
 import { DiceWindow } from "./DiceWindow";
 import { DrawWindow } from "./DrawWindow";
 import { Toasts } from "./Toasts";
+import { installTouchTap } from "./touch-tap";
 import { clearToast, showNotice, showToast } from "./toast";
 import "./rb.css";
 
@@ -1003,6 +1004,8 @@ export function App(props: AppProps): JSX.Element {
   // saisie et hors annotation ; OG25 (déc. 27) : Ctrl+Maj+H coupe ou rallume la gomme automatique à la paume, avec un
   // avis. Écoutés ici, jamais par le moteur.
   onMount(() => onCleanup(watchStageFocus(props.stages)));
+  // OJ7-R4 : un toucher sur un bouton juste après un trait n'est plus perdu (repli quand le navigateur ne donne pas le clic).
+  onMount(() => onCleanup(installTouchTap(props.stages.ownerDocument)));
   onMount(() => {
     measureTime();
     const win = props.stages.ownerDocument.defaultView;
