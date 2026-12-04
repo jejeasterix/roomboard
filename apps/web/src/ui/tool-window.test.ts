@@ -449,6 +449,12 @@ describe("OJ7-R4 : la place manque sur petit écran : le panneau d'options se re
     expect(fold).toBe(false);
     expect(placed.fresh).toMatchObject({ x: 1140, y: 88 });
   });
+  it("replié, il serait encore couvert : rien ne se replie, la première place reste", () => {
+    const place = () => ({ fresh: { x: 60, y: 250, ...calc } });
+    const { placed, fold } = placeOrFold(place, [panel, colors], { panel, folded });
+    expect(fold).toBe(false);
+    expect(placed.fresh).toMatchObject({ x: 60, y: 250 });
+  });
   it("panneau déjà replié (aucun panneau déplié lu) : la place ordinaire", () => {
     const place = (avoid: readonly WindowRect[]) => placeNext([], calc, { x: 0, y: 0 }, { min: calc, area: { w: 820, h: 1180 } }, { rigid: true, avoid });
     expect(placeOrFold(place, [folded], null).fold).toBe(false);

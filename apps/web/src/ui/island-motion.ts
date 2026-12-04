@@ -51,6 +51,8 @@ export interface IslandMotion {
   toggle(): void;
   /** Déplie l'îlot replié ; sans effet s'il est déplié. */
   expand(): void;
+  /** OJ7-R4 : replie pour la séance seulement (rien d'écrit dans les réglages) : une fenêtre neuve sans place hors de l'îlot. */
+  fold(): void;
   /** Abandonne un glisser en cours sans écrire (démontage). */
   stop(): void;
   /** OI96 : décale la position gardée de `dx`, sans la borner (l'affichage la borne) ; écrite si `write` ; rien sans
@@ -175,6 +177,9 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
   const expand = (): void => {
     if (collapsed()) toggle();
   };
+  const fold = (): void => {
+    if (!collapsed()) setOwn(true);
+  };
 
   const shift = (dx: number, w: boolean): void => {
     const a = at();
@@ -183,5 +188,5 @@ export function createIslandMotion(o: IslandMotionOptions): IslandMotion {
     if (w) write();
   };
 
-  return { at, drag, collapsed, orient, front, onGripDown, onGripKey, home, toggle, expand, stop, shift, save: write };
+  return { at, drag, collapsed, orient, front, onGripDown, onGripKey, home, toggle, expand, fold, stop, shift, save: write };
 }

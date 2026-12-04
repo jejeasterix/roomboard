@@ -140,17 +140,21 @@ export function zonesIn(host: Element): WindowRect[] {
 export function optionsIn(host: Element): { readonly panel: WindowRect; readonly folded: WindowRect } | null {
   const el = host.ownerDocument.querySelector("[data-options]:not([data-collapsed])");
   const grip = el?.querySelector("[data-island-grip]")?.getBoundingClientRect();
+  const toggle = el?.querySelector("[data-options-toggle]")?.getBoundingClientRect();
   const r = el?.getBoundingClientRect();
-  if (r === undefined || grip === undefined || r.width === 0 || r.height === 0) return null;
+  if (r === undefined || grip === undefined || toggle === undefined || r.width === 0 || r.height === 0) return null;
   const o = host.getBoundingClientRect();
   const panel = { x: Math.round(r.left - o.left), y: Math.round(r.top - o.top), w: Math.round(r.width), h: Math.round(r.height) };
-  return { panel, folded: { x: panel.x, y: panel.y, w: Math.ceil(grip.width) + 2 * FOLD_PAD, h: 2 * Math.ceil(grip.height) + 3 * FOLD_PAD } };
+  const w = Math.ceil(Math.max(grip.width, toggle.width)) + 2 * FOLD_PAD;
+  const h = Math.ceil(grip.height) + Math.ceil(toggle.height) + 3 * FOLD_PAD;
+  return { panel, folded: { x: panel.x, y: panel.y, w, h } };
 }
 const FOLD_PAD = 4;
 
 /** OJ7-R4 : règle quand la place manque (petit écran : 1 280 × 800, 820 px). La fenêtre neuve se pose d'abord hors des zones
  *  (`place(zones)`) ; si elle couvre quand même le panneau d'options déplié, le panneau se replie (`fold` vrai : à l'appelant de
- *  le replier, comme un appui sur « Replier les options ») et la fenêtre se pose hors du panneau replié. Le panneau se rouvre
+ *  le replier, comme un appui sur « Replier les options ») et la fenêtre se pose hors du panneau replié (s'il y serait encore couvert, rien ne se replie). Le repli vaut pour la séance,
+ *  rien n'est écrit dans les réglages. Le panneau se rouvre
  *  d'un appui (ou au clavier) ; une fenêtre couverte, elle, cacherait son contenu. */
 export function placeOrFold<R extends { readonly fresh: WindowRect }>(
   place: (avoid: readonly WindowRect[]) => R,
@@ -161,7 +165,9 @@ export function placeOrFold<R extends { readonly fresh: WindowRect }>(
   if (options === null || !crosses(first.fresh, options.panel)) return { placed: first, fold: false };
   const { panel, folded } = options;
   const rest = zones.filter((z) => !crosses(z, panel) || Math.abs(z.x - panel.x) + Math.abs(z.y - panel.y) + Math.abs(z.w - panel.w) + Math.abs(z.h - panel.h) > 2);
-  return { placed: place([...rest, folded]), fold: true };
+  const second = place([...rest, folded]);
+  // Replié, il serait encore couvert : le replier ne sert à rien, la première place reste.
+  return crosses(second.fresh, folded) ? { placed: first, fold: false } : { placed: second, fold: true };
 }
 
 /** OJ7-R3 : `clearOfZones` dans la case `host` (ses zones, sa taille) : seul point d'appel des fenêtres déplacées au doigt

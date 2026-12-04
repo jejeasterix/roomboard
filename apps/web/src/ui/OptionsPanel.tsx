@@ -43,8 +43,8 @@ import {
 } from "./tool-options";
 
 export interface OptionsPanelProps {
-  /** OJ7-R4 : reçoit de quoi replier le panneau (sans effet s'il l'est déjà) : une fenêtre de classe neuve qui n'a pas de place
-   *  hors de lui le replie. */
+  /** OJ7-R4 : reçoit de quoi replier le panneau pour la séance (rien d'écrit dans les réglages ; sans effet s'il l'est déjà) :
+   *  une fenêtre de classe neuve qui n'a pas de place hors de lui le replie. */
   readonly foldRef?: (fold: () => void) => void;
   /** OI61 DA-3 : compteur de remise des barres ; consommé par T4 (position gardée du panneau). */
   readonly epoch?: Accessor<number>;
@@ -280,9 +280,7 @@ export function OptionsPanel(props: OptionsPanelProps): JSX.Element {
   });
   const collapsed = (): boolean => motion().collapsed();
   const toggle = (): void => motion().toggle();
-  props.foldRef?.(() => {
-    if (!collapsed()) toggle();
-  });
+  props.foldRef?.(() => motion().fold());
   // OG23 : accordéon. Signal local (les réglages d'appareil ne notifient pas), état gardé par section.
   const [openSections, setOpenSections] = createSignal<Readonly<Partial<Record<string, boolean>>>>(props.settings.optionSections());
   const isOpen = (k: OptionKey): boolean => sectionOpen(k, openSections());
