@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -331,5 +331,24 @@ describe("OJ7-R3 : barre de couleurs et panneau d'options évités", () => {
     expect(clearOfZones(free, deskZones, deskArea)).toEqual(free);
     const full = [{ x: 0, y: 0, w: 1280, h: 760 }];
     expect(clearOfZones(free, full, deskArea)).toEqual(free);
+  });
+});
+
+describe("OJ7-R3 : la place manque (3 calculatrices et plus à 820)", () => {
+  const calc = { w: 284, h: 596 };
+  const area = { w: 820, h: 1000 };
+  it("décalage visible : la neuve laisse libre le coin haut droit (64 × 64) de chaque fenêtre ouverte, donc son « Fermer » de 48 px", () => {
+    const home = { x: 820 - 16 - 284, y: 88 };
+    const rects: WindowRect[] = [];
+    for (let i = 0; i < 5; i++) rects.push(placeNext(rects, calc, home, { min: calc, area }, { rigid: true }).fresh);
+    rects.forEach((r, i) => {
+      expect(r).toMatchObject(calc);
+      const corner = { x: r.x + r.w - RIGID_CASCADE_STEP, y: r.y, w: RIGID_CASCADE_STEP, h: RIGID_CASCADE_STEP };
+      for (const later of rects.slice(i + 1)) {
+        const hides = later.x < corner.x + corner.w && corner.x < later.x + later.w && later.y < corner.y + corner.h && corner.y < later.y + later.h;
+        expect(hides).toBe(false);
+      }
+    });
+    expect(RIGID_CASCADE_STEP).toBeGreaterThanOrEqual(48 + 8);
   });
 });

@@ -95,6 +95,11 @@ export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Poin
   return at(placed.length % turn);
 }
 
+/** OJ7-R3 : pas de la cascade des fenêtres à taille fixe (calculatrice, dés, tirage), quand la place manque : la neuve laisse
+ *  libre le coin haut droit de la précédente sur 64 × 64, où se trouve son « Fermer » (cible de 48 px) : chacune reste
+ *  visible, prenable et fermable au doigt, sans être rétrécie. */
+export const RIGID_CASCADE_STEP = 64;
+
 /** OJ7-R3 : zones que les fenêtres de classe ne couvrent pas : le panneau d'options et la rangée des couleurs sous l'îlot d'outils. */
 export const BAR_ZONES = "[data-options], [data-island-context]";
 
@@ -181,7 +186,7 @@ export function placeNext(
       const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
       if (hit !== undefined) return { fresh: hit };
     }
-    return { fresh: cascade(WINDOW_CASCADE_STEP) };
+    return { fresh: cascade(RIGID_CASCADE_STEP) };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
