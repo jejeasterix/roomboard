@@ -26,7 +26,7 @@ import { solidUsdz } from "../engine/maths/usdz";
 import { webChime, type ChimePort } from "../platform/chime";
 import type { TimeTab } from "../time/time-tab";
 import { TimeWindow, TIME_LABEL, TIME_WINDOW_MIN, TIME_WINDOW_SIZE } from "./TimeWindow";
-import { fitWindow, freeRank, placeNext, shownRank, startRect, type WindowLimits, type WindowRect } from "./tool-window";
+import { fitWindow, freeRank, placeNext, shownRank, startRect, zonesIn, type WindowLimits, type WindowRect } from "./tool-window";
 import { ephemeralFade, type ClassTab } from "../class-tools";
 import type { FadeDelay } from "../engine/fading-ink";
 import { webFullscreen, type FullscreenPort } from "../platform/fullscreen";
@@ -390,7 +390,7 @@ export function App(props: AppProps): JSX.Element {
     const area = { w: props.stages.clientWidth, h: props.stages.clientHeight };
     const others: WindowRect[] = [...time.list().map((w) => timeShown(w)), ...fixedRects(self)];
     const home = startRect(area, popTop(), size);
-    const { fresh } = placeNext(others, size, home, { min: size, area }, { rigid: true });
+    const { fresh } = placeNext(others, size, home, { min: size, area }, { rigid: true, avoid: zonesIn(props.stages) });
     return { x: fresh.x, y: fresh.y };
   };
   const instruments = createInstrumentHost({ prefs: () => optionSettings.instruments(), savePrefs: (p) => void optionSettings.setInstruments(p) });
@@ -777,7 +777,7 @@ export function App(props: AppProps): JSX.Element {
     const lim = timeLimits();
     const size = fitWindow({ ...timeHome(), ...TIME_WINDOW_SIZE }, lim);
     const list = time.list();
-    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null) });
+    const { fresh, prev } = placeNext(list.map((x) => timeShown(x)), size, timeHome(), lim, { obstacles: fixedRects(null), avoid: zonesIn(props.stages) });
     const last = list.at(-1);
     if (prev !== undefined && last !== undefined) time.place(last.id, prev);
     const w = time.add(tab, fresh);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearOfZones, fitWindow, freeRank, moveWindow, placeBeside, placeBesideOrCascade, placeNext, resizeWindow, RIGID_CASCADE_STEP, shownRank, SIDE_GAP, startRect, WINDOW_CASCADE_STEP, type WindowLimits, type WindowRect } from "./tool-window";
 
 const LIM: WindowLimits = { min: { w: 384, h: 520 }, area: { w: 1280, h: 800 } };
 const R = { x: 848, y: 88, w: 416, h: 560 };
@@ -270,5 +270,116 @@ describe("OJ7-R2 : fenêtres à taille fixe (calculatrice, dés, tirage)", () =>
     expect(shownRank(0, 2)).toBe(1);
     expect(shownRank(1, 2)).toBe(2);
     expect(shownRank(1, 1)).toBe(2);
+  });
+});
+
+describe("OJ7-R3 : barre de couleurs et panneau d'options évités", () => {
+  const apart = (a: WindowRect, b: WindowRect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const inside = (r: WindowRect, area: { w: number; h: number }): boolean => r.x >= 0 && r.y >= 0 && r.x + r.w <= area.w && r.y + r.h <= area.h;
+  const calc = { w: 284, h: 596 };
+  // Bureau (capture OJ7-R2 `apres-calc-bureau`) : panneau d'options à gauche, rangée des couleurs sous l'îlot d'outils.
+  const deskArea = { w: 1280, h: 800 };
+  const deskZones: WindowRect[] = [
+    { x: 64, y: 128, w: 284, h: 560 },
+    { x: 544, y: 128, w: 176, h: 56 },
+  ];
+  // iPad (820) : panneau d'options à gauche, rangée des couleurs au milieu.
+  const padArea = { w: 820, h: 1500 };
+  const padZones: WindowRect[] = [
+    { x: 40, y: 200, w: 300, h: 640 },
+    { x: 330, y: 200, w: 160, h: 56 },
+  ];
+  it("bureau : la 2e calculatrice ne se pose ni sur la rangée des couleurs ni sur le panneau", () => {
+    const home = { x: deskArea.w - 16 - calc.w, y: 136 };
+    const rects: WindowRect[] = [];
+    for (let i = 0; i < 3; i++) rects.push(placeNext(rects, calc, home, { min: calc, area: deskArea }, { rigid: true, avoid: deskZones }).fresh);
+    for (const r of rects) for (const z of deskZones) expect(apart(r, z)).toBe(true);
+  });
+  it("820 : chaque fenêtre du hasard ou calculatrice évite les deux zones tant qu'une place libre existe", () => {
+    const home = { x: padArea.w - 16 - calc.w, y: 264 };
+    const first = placeNext([], calc, home, { min: calc, area: padArea }, { rigid: true, avoid: padZones }).fresh;
+    const second = placeNext([first], calc, home, { min: calc, area: padArea }, { rigid: true, avoid: padZones }).fresh;
+    for (const r of [first, second]) for (const z of padZones) expect(apart(r, z)).toBe(true);
+  });
+  it("une fenêtre du temps évite aussi les deux zones", () => {
+    const size = { w: 416, h: 560 };
+    const home = { x: deskArea.w - 16 - size.w, y: 136 };
+    const first = { ...home, ...size };
+    // Case haute : la place à gauche de la première mord sur la rangée des couleurs, celle du dessous est libre.
+    const { fresh } = placeNext([first], size, home, { min: { w: 384, h: 520 }, area: { w: 1280, h: 1400 } }, { avoid: deskZones });
+    for (const z of deskZones) expect(apart(fresh, z)).toBe(true);
+    expect(apart(fresh, first)).toBe(true);
+  });
+  it("lâchée sur le panneau, la fenêtre glisse à la place libre la plus proche, dans la case", () => {
+    const dropped = { x: 200, y: 200, ...calc };
+    const r = clearOfZones(dropped, deskZones, deskArea);
+    for (const z of deskZones) expect(apart(r, z)).toBe(true);
+    expect(inside(r, deskArea)).toBe(true);
+    expect(r).toMatchObject(calc);
+    expect(r).toEqual({ x: 64 + 284 + 8, y: 200, ...calc });
+  });
+  it("au clavier, la flèche fait passer la fenêtre de l'autre côté de la zone, dans le sens de la flèche", () => {
+    // Flèche bas depuis le dessus de la rangée des couleurs : elle passe dessous, pas à côté.
+    const down = { x: 560, y: 100, w: 120, h: 40 };
+    expect(clearOfZones(down, deskZones, deskArea, { dx: 0, dy: 1 })).toEqual({ x: 560, y: 128 + 56 + 8, w: 120, h: 40 });
+    // Flèche gauche contre le panneau, sans place à sa gauche : la place libre la plus proche (retour à droite du panneau).
+    const left = { x: 340, y: 200, ...calc };
+    expect(clearOfZones(left, deskZones, deskArea, { dx: -1, dy: 0 })).toEqual({ x: 356, y: 200, ...calc });
+  });
+  it("aucune place libre de tout : une place qui ne couvre aucune fenêtre passe avant la cascade (le panneau se replie)", () => {
+    // 820 (capture OJ7-R2 `apres-hasard-ipad`) : Dés 1 au coin, le Tirage ne tient ni à gauche hors du panneau ni dessous.
+    const area = { w: 820, h: 1100 };
+    const dice = { x: 482, y: 200, w: 322, h: 365 };
+    const draw = { w: 413, h: 629 };
+    const panel = { x: 16, y: 190, w: 340, h: 660 };
+    const home = { x: 820 - 16 - 413, y: 200 };
+    const { fresh } = placeNext([dice], draw, home, { min: draw, area }, { rigid: true, avoid: [panel] });
+    expect(apart(fresh, dice)).toBe(true);
+    expect(inside(fresh, area)).toBe(true);
+  });
+  it("la place à droite du panneau mord sur la rangée des couleurs : la fenêtre passe à droite du panneau et sous la rangée", () => {
+    // Mesures de l'essai S10 à 1 440 × 900.
+    const zones = [{ x: 80, y: 80, w: 284, h: 616 }, { x: 640, y: 80, w: 160, h: 56 }];
+    expect(clearOfZones({ x: 106, y: 128, ...calc }, zones, { w: 1440, h: 860 })).toEqual({ x: 364 + 8, y: 136 + 8, ...calc });
+  });
+  it("flèche gauche depuis la droite de la rangée des couleurs : elle avance (sous la rangée), jamais ramenée en arrière", () => {
+    const pushed = { x: 728 - 16, y: 150, ...calc };
+    const r = clearOfZones(pushed, deskZones, deskArea, { dx: -1, dy: 0 });
+    expect(r.x).toBeLessThan(pushed.x);
+    for (const z of deskZones) expect(apart(r, z)).toBe(true);
+  });
+  it("hors de toute zone, ou sans place libre : la fenêtre reste où on la pose", () => {
+    const free = { x: 900, y: 300, ...calc };
+    expect(clearOfZones(free, deskZones, deskArea)).toEqual(free);
+    const full = [{ x: 0, y: 0, w: 1280, h: 760 }];
+    expect(clearOfZones(free, full, deskArea)).toEqual(free);
+  });
+});
+
+describe("OJ7-R3 : la place manque (3 calculatrices et plus à 820)", () => {
+  const calc = { w: 284, h: 596 };
+  const area = { w: 820, h: 1000 };
+  it("décalage visible : la neuve laisse libre le coin haut droit (64 × 64) de chaque fenêtre ouverte, donc son « Fermer » de 48 px", () => {
+    const home = { x: 820 - 16 - 284, y: 88 };
+    const rects: WindowRect[] = [];
+    for (let i = 0; i < 5; i++) rects.push(placeNext(rects, calc, home, { min: calc, area }, { rigid: true }).fresh);
+    rects.forEach((r, i) => {
+      expect(r).toMatchObject(calc);
+      const corner = { x: r.x + r.w - RIGID_CASCADE_STEP, y: r.y, w: RIGID_CASCADE_STEP, h: RIGID_CASCADE_STEP };
+      for (const later of rects.slice(i + 1)) {
+        const hides = later.x < corner.x + corner.w && corner.x < later.x + later.w && later.y < corner.y + corner.h && corner.y < later.y + later.h;
+        expect(hides).toBe(false);
+      }
+    });
+    expect(RIGID_CASCADE_STEP).toBeGreaterThanOrEqual(48 + 8);
+  });
+  it("moins de 64 px de marge en hauteur : jamais deux fenêtres à la même place (repli sur le pas de 32)", () => {
+    const low = { w: 1280, h: 800 };
+    const draw = { w: 413, h: 629 };
+    const home = { x: 1280 - 16 - 413, y: 136 };
+    const rects: WindowRect[] = [];
+    for (let i = 0; i < 3; i++) rects.push(placeNext(rects, draw, home, { min: draw, area: low }, { rigid: true }).fresh);
+    const keys = rects.map((r) => `${r.x},${r.y}`);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });

@@ -1,7 +1,7 @@
 // OH14 (DA-1, cadrage #9) : géométrie d'une fenêtre d'outil, sans DOM, en points entiers de la case de la scène.
 // Réutilisée par la fenêtre du temps (OH14), puis par le lot D (le hasard).
 import { placeWithin } from "../app/table-picker";
-import { crosses, EDGE, type Box, type Point } from "./island-place";
+import { crosses, EDGE, GAP, shift, visibleRects, type Box, type Point } from "./island-place";
 
 export interface WindowRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** `area` : taille de la case (0 × 0 : pas encore mesurée, rien à borner). */
@@ -79,11 +79,11 @@ export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, h
 
 /** Cascade seule : la n-ième place (n = nombre de fenêtres ouvertes), ou la suivante du tour si une fenêtre ouverte est déjà
  *  exactement à cette place (après une fermeture, le compte revient sur une place prise). */
-export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box): Point {
+export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box, step = WINDOW_CASCADE_STEP): Point {
   const free = area.w === 0 && area.h === 0;
-  const room = (span: number, at: number, len: number): number => (free ? Infinity : Math.floor(Math.max(0, span - at - len) / WINDOW_CASCADE_STEP));
-  const turn = 1 + Math.max(0, Math.min(Math.floor(home.x / WINDOW_CASCADE_STEP), room(area.h, home.y, size.h)));
-  const at = (k: number): Point => ({ x: home.x - k * WINDOW_CASCADE_STEP, y: home.y + k * WINDOW_CASCADE_STEP });
+  const room = (span: number, at: number, len: number): number => (free ? Infinity : Math.floor(Math.max(0, span - at - len) / step));
+  const turn = 1 + Math.max(0, Math.min(Math.floor(home.x / step), room(area.h, home.y, size.h)));
+  const at = (k: number): Point => ({ x: home.x - k * step, y: home.y + k * step });
   for (let t = 0; t < turn; t++) {
     const p = at((placed.length + t) % turn);
     if (!placed.some((r) => r.x === p.x && r.y === p.y)) return p;
@@ -91,12 +91,74 @@ export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Poin
   return at(placed.length % turn);
 }
 
+/** OJ7-R3 : pas de la cascade des fenêtres à taille fixe (calculatrice, dés, tirage), quand la place manque : la neuve laisse
+ *  libre le coin haut droit de la précédente sur 64 × 64, où se trouve son « Fermer » (cible de 48 px) : chacune reste
+ *  visible, prenable et fermable au doigt, sans être rétrécie. */
+export const RIGID_CASCADE_STEP = 64;
+
+/** OJ7-R3 : zones que les fenêtres de classe ne couvrent pas : le panneau d'options et la rangée des couleurs sous l'îlot d'outils. */
+export const BAR_ZONES = "[data-options], [data-island-context]";
+
+/** OJ7-R3 : rectangles non vides des `BAR_ZONES`, en px de `host` (la case où les fenêtres sont posées), lus à l'appel. */
+export function zonesIn(host: Element): WindowRect[] {
+  const o = host.getBoundingClientRect();
+  return visibleRects(host.ownerDocument, BAR_ZONES).map((r) => {
+    const s = shift(r, -o.left, -o.top);
+    return { x: Math.round(s.x), y: Math.round(s.y), w: Math.round(s.w), h: Math.round(s.h) };
+  });
+}
+
+/** OJ7-R3 : `clearOfZones` dans la case `host` (ses zones, sa taille) : seul point d'appel des fenêtres déplacées au doigt
+ *  (lâcher) ou au clavier (flèche, sens `dir`). */
+export function clearInHost(r: WindowRect, host: HTMLElement, dir?: { readonly dx: number; readonly dy: number }): WindowRect {
+  return clearOfZones(r, zonesIn(host), { w: host.clientWidth, h: host.clientHeight }, dir);
+}
+
+/** OJ7-R3 : fenêtre lâchée (au doigt) ou poussée (flèche, sens `dir`) sur une zone : elle glisse juste à côté de la zone
+ *  (écart `GAP`), à la place libre de toute zone et dans la case la plus proche ; avec `dir`, de l'autre côté de la zone dans
+ *  le sens de la flèche si cette place existe. Hors de toute zone, ou sans place libre : inchangée. Taille jamais changée. */
+export function clearOfZones(r: WindowRect, zones: readonly WindowRect[], area: Box, dir?: { readonly dx: number; readonly dy: number }): WindowRect {
+  if (zones.every((z) => !crosses(r, z))) return r;
+  const unmeasuredArea = area.w === 0 && area.h === 0;
+  const fits = (c: WindowRect): boolean => c.x >= 0 && c.y >= 0 && (unmeasuredArea || (c.x + c.w <= area.w && c.y + c.h <= area.h)) && zones.every((z) => !crosses(c, z));
+  // Une place à côté d'une zone peut mordre sur une autre (à droite du panneau, la rangée des couleurs) : on repart d'elle,
+  // trois tours au plus.
+  const tries: WindowRect[] = [];
+  let front: WindowRect[] = [r];
+  for (let round = 0; round < 3 && front.length > 0; round++) {
+    const next = front.flatMap((t) =>
+      zones
+        .filter((z) => crosses(t, z))
+        .flatMap((z) => [
+          { ...t, x: z.x + z.w + GAP },
+          { ...t, x: z.x - GAP - t.w },
+          { ...t, y: z.y + z.h + GAP },
+          { ...t, y: z.y - GAP - t.h },
+        ]),
+    );
+    tries.push(...next);
+    front = next.filter((c) => !fits(c));
+  }
+  const ok = tries.filter(fits);
+  const dist = (c: WindowRect): number => Math.abs(c.x - r.x) + Math.abs(c.y - r.y);
+  const near = (list: readonly WindowRect[]): WindowRect | undefined => [...list].sort((a, b) => dist(a) - dist(b))[0];
+  // Flèche : seulement une place qui avance dans son sens (déplacement réel, pas le sens d'un tour précédent).
+  const along = dir === undefined ? undefined : near(ok.filter((c) => dir.dx * (c.x - r.x) + dir.dy * (c.y - r.y) > 0));
+  return along ?? near(ok) ?? r;
+}
+
 /** OJ7 : place de la fenêtre neuve (`fresh`), dans cet ordre : la place de départ si elle est libre ; sinon à côté de l'une des
  *  fenêtres ouvertes (`placeBeside`), sans en recouvrir aucune ;
  *  sur une case étroite (iPad), à droite de la précédente, rétrécie à la place qui reste, ou bien la précédente et la neuve
  *  rétrécies à la même largeur, côte à côte (le bord droit de la précédente reste en place ; `prev` est alors sa nouvelle place),
  *  tant que la largeur reste au minimum et que la hauteur tient ; sinon la cascade. */
-export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point, lim: WindowLimits, opts: { readonly rigid?: boolean; readonly obstacles?: readonly WindowRect[] } = {}): { fresh: WindowRect; prev?: WindowRect } {
+export function placeNext(
+  placed: readonly WindowRect[],
+  sized: Box,
+  home: Point,
+  lim: WindowLimits,
+  opts: { readonly rigid?: boolean; readonly obstacles?: readonly WindowRect[]; readonly avoid?: readonly WindowRect[] } = {},
+): { fresh: WindowRect; prev?: WindowRect } {
   // Taille seule : un rectangle passé ici porterait aussi x et y, qui écraseraient les places calculées.
   const size: Box = { w: sized.w, h: sized.h };
   const last = placed.at(-1);
@@ -104,13 +166,22 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
   // Aucune fenêtre, ou place de départ libre (la fenêtre qui l'occupait est fermée) : la neuve la prend.
   // `obstacles` (fenêtres d'une autre sorte, ex. calculatrices) : à éviter et à longer, jamais rétrécies ni ancre de rétrécissement.
   const obstacles = opts.obstacles ?? [];
-  const free = (r: WindowRect): boolean => placed.every((p) => !crosses(p, r)) && obstacles.every((p) => !crosses(p, r));
+  // OJ7-R3 : `avoid` (panneau d'options, rangée des couleurs) : ni couvert ni ancre tant qu'une place libre existe. Sinon, la
+  // même règle sans `avoid` (`retry`) : une place qui ne couvre aucune fenêtre passe avant la cascade, car le panneau se replie
+  // d'un appui alors qu'une fenêtre recouverte cache son contenu.
+  const avoid = opts.avoid ?? [];
+  const free = (r: WindowRect): boolean => [...placed, ...obstacles, ...avoid].every((p) => !crosses(p, r));
+  const retry = (): { fresh: WindowRect; prev?: WindowRect } | null => (avoid.length > 0 ? placeNext(placed, sized, home, lim, { ...opts, avoid: [] }) : null);
+  const cascade = (step: number): WindowRect => fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area, step) }, lim);
   if (free(atHome)) return { fresh: fitWindow(atHome, lim) };
   // À côté de l'une des fenêtres ouvertes, la plus récente d'abord, sans en recouvrir aucune (après une fermeture, la dernière
   // ouverte n'est plus forcément la plus à gauche).
   for (const anchor of [...obstacles, ...placed].reverse()) {
     const p = placeBeside([anchor], size, home, lim.area);
     if (p !== null && free({ ...p, ...size })) return { fresh: fitWindow({ ...p, ...size }, lim) };
+    // OJ7-R3 : la place à gauche n'est pas libre (zones présentes) : la rangée suivante, sous l'ancre, si elle tient.
+    const below = { x: home.x, y: anchor.y + anchor.h + SIDE_GAP, ...size };
+    if (avoid.length > 0 && (unmeasured(lim) || below.y + size.h <= lim.area.h) && free(below)) return { fresh: fitWindow(below, lim) };
   }
   // OJ7-R2 : fenêtre à taille fixe (calculatrice, dés, tirage) : à droite de l'une des ouvertes, ou sous elle, jamais de
   // rétrécissement ni de la neuve ni de la précédente ; faute de place, la cascade.
@@ -122,11 +193,16 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
         { x: a.x + a.w + SIDE_GAP, y: a.y },
         { x: home.x, y: a.y + a.h + SIDE_GAP },
         { x: a.x, y: a.y + a.h + SIDE_GAP },
+        // OJ7-R3 : à gauche de l'ancre, mais sous une zone (la rangée des couleurs descend moins bas que les fenêtres).
+        ...avoid.map((z) => ({ x: a.x - SIDE_GAP - size.w, y: z.y + z.h + SIDE_GAP })),
       ];
       const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
       if (hit !== undefined) return { fresh: hit };
     }
-    return { fresh: fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area) }, lim) };
+    // Pas de 64 sans tour possible (moins de 64 px de marge en hauteur) : la neuve tomberait pile sur une ouverte ; le pas de 32.
+    const wide = cascade(RIGID_CASCADE_STEP);
+    const stacked = placed.some((p) => p.x === wide.x && p.y === wide.y);
+    return retry() ?? { fresh: stacked ? cascade(WINDOW_CASCADE_STEP) : wide };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
@@ -140,8 +216,9 @@ export function placeNext(placed: readonly WindowRect[], sized: Box, home: Point
     const cw = Math.floor((last.x + last.w - EDGE - SIDE_GAP) / 2);
     const fresh = { x: EDGE, y: last.y, w: cw, h: size.h };
     const others = placed.slice(0, -1);
-    if (cw >= lim.min.w && others.every((p) => !crosses(p, fresh)) && obstacles.every((p) => !crosses(p, fresh))) return { fresh, prev: { ...last, x: last.x + last.w - cw, w: cw } };
+    const prev = { ...last, x: last.x + last.w - cw, w: cw };
+    if (cw >= lim.min.w && [...others, ...obstacles, ...avoid].every((p) => !crosses(p, fresh)) && avoid.every((z) => !crosses(z, prev))) return { fresh, prev };
   }
   // Toutes les places à côté ont été essayées : la cascade seule.
-  return { fresh: fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area) }, lim) };
+  return retry() ?? { fresh: cascade(WINDOW_CASCADE_STEP) };
 }

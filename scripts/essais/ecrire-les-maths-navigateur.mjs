@@ -331,13 +331,15 @@ try {
         const g0 = await rect(page, "[data-calculator]");
         const gc = await centerOf(page, "[data-calc-grip]");
         const gripSel = "[data-calc-grip]";
-        // OJ7-R2 : la calculatrice seule s'ouvre au bord droit : le glisser va vers la gauche et le haut.
-        const to = [gc[0] - 100, gc[1] - 40];
+        // OJ7-R2 : la calculatrice seule s'ouvre au bord droit : le glisser va vers la gauche. OJ7-R3 : vers le haut au bureau,
+        // vers le bas sur iPad : lâchée sur la rangée des couleurs (vers le haut, à 820 px), elle glisserait à côté de la rangée.
+        const dy = label === "ipad" ? 80 : -40;
+        const to = [gc[0] - 100, gc[1] + dy];
         void gripSel;
         await touchDrag(page, cdp, await toStage(page, gc), await toStage(page, to));
         const g1 = await rect(page, "[data-calculator]");
         lire(`S4 ${label} déplacement`, `${r2(g1.x - g0.x)},${r2(g1.y - g0.y)}`);
-        check(near(g1.x - g0.x, -100, 2) && near(g1.y - g0.y, -40, 2), `S4 ${label} : glisser la barre de (-100, -40) déplace la calculatrice à ±2 px`);
+        check(near(g1.x - g0.x, -100, 2) && near(g1.y - g0.y, dy, 2), `S4 ${label} : glisser la barre de (-100, ${dy}) déplace la calculatrice à ±2 px`);
         // Glisser le calcul affiché sur la scène
         const n0 = await elementsCount(page);
         const P = size === DESK ? [600, 400] : [740, 1000];

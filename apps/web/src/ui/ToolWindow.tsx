@@ -5,7 +5,7 @@ import { Show, type Accessor, type JSX } from "solid-js";
 import { Icon, IconButton } from "./IconButton";
 import { nudge } from "./island-place";
 import { startPointerGesture } from "./pointer-gesture";
-import { moveWindow, resizeWindow, type WindowLimits, type WindowRect } from "./tool-window";
+import { clearInHost, moveWindow, resizeWindow, type WindowLimits, type WindowRect } from "./tool-window";
 
 export interface ToolWindowProps {
   readonly label: string;
@@ -31,6 +31,11 @@ export const keepFocus = (e: Event): void => e.preventDefault();
 
 export function ToolWindow(props: ToolWindowProps): JSX.Element {
   let root: HTMLDivElement | undefined;
+  /** OJ7-R3 : hors du panneau d'options et de la rangée des couleurs (lâcher au doigt, flèche dans son sens). */
+  const clear = (r: WindowRect, dir?: { dx: number; dy: number }): WindowRect => {
+    const host = root?.parentElement;
+    return host == null ? r : clearInHost(r, host, dir);
+  };
   const drag = (e: PointerEvent, how: "move" | "size"): void => {
     if (e.button > 0) return;
     const from = props.rect();
@@ -42,8 +47,9 @@ export function ToolWindow(props: ToolWindowProps): JSX.Element {
         const dy = m.clientY - y0;
         props.place(how === "move" ? moveWindow(from, { x: from.x + dx, y: from.y + dy }, props.limits()) : resizeWindow(from, dx, dy, props.limits()));
       },
-      finish(u) {
+      finish(u, dragged) {
         if (u === null) props.place(from);
+        else if (how === "move" && dragged) props.place(clear(props.rect()));
       },
     });
   };
@@ -63,7 +69,7 @@ export function ToolWindow(props: ToolWindowProps): JSX.Element {
     const p = nudge({ x: r.x, y: r.y }, e.key, e.shiftKey);
     if (p === null) return;
     e.preventDefault();
-    props.place(moveWindow(r, p, props.limits()));
+    props.place(clear(moveWindow(r, p, props.limits()), { dx: p.x - r.x, dy: p.y - r.y }));
   };
   const onCornerKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
