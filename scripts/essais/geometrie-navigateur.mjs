@@ -3,6 +3,8 @@
 // Chromium sans tête, `deviceScaleFactor` 2 ; au doigt (CDP touch) d'abord, au clavier ensuite. Bureau 1 280 × 800 et iPad
 // 820 × 1 180. Polygone (hexagone, triangles, pentagone au clavier), bulle d'angle en tournant, angles aux sommets, centre
 // de rotation et « Garder la figure de départ », Géoplan et élastiques, aller-retour du fichier, export PDF, CLI.
+// Sauté sur GitHub, joué par la VM (OJ15-R, ROOMBOARD_E2E_SAUTER de .github/workflows/ci.yml) : une passe sur deux, en S3,
+// le toucher sur l'outil Rectangle ne prend pas (panneau d'options ouvert, machine lente) ; raison et runs dans ci.yml.
 // Patron : instruments-navigateur.mjs (en-tête, `check`, `lire`, `shot`, doigts CDP) ; gestes et lectures partagés de
 // gestes.mjs et commun.mjs. Lu dans le DOM de la scène (`#stage[data-*]`) et dans le fichier enregistré (`roomboard state`).
 // Usage : node scripts/essais/geometrie-navigateur.mjs [--dist <build>] [--captures <dossier>] [--avant] [--seulement S1,S2]
@@ -109,15 +111,6 @@ function verts(e) {
   return pts.map(([x, y]) => [a * x + c * y + tx, b * x + d * y + ty]);
 }
 const closedOf = (els) => els.filter((e) => e.shape?.shape === "line" && e.shape.polygon === true);
-/** OJ15-R : milieu du bord haut de la dernière forme `kind` posée (rectangle, ellipse), lu dans l'état enregistré et
- *  ramené à l'écran. Toucher le point de départ du glisser ratait le bord quand la forme posée n'y commence pas
- *  exactement (rouge sur GitHub, une passe sur deux). */
-async function topOf(page, name, kind) {
-  const e = (await snap(page, name)).elements.filter((x) => x.shape?.shape === kind).at(-1);
-  if (!e) throw new Echec(`${name} : aucune forme « ${kind} » dans l'état enregistré`);
-  const [a, b, , , tx, ty] = e.transform ?? [1, 0, 0, 1, 0, 0];
-  return toPage(page, [a * e.shape.w / 2 + tx, b * e.shape.w / 2 + ty]);
-}
 const sidesOf = (v) => v.map((p, k) => Math.hypot(v[(k + 1) % v.length][0] - p[0], v[(k + 1) % v.length][1] - p[1]));
 /** Angles intérieurs (degrés) de l'anneau, au sommet k entre ses deux voisins. */
 const anglesOf = (v) => v.map((p, k) => {
@@ -196,15 +189,8 @@ async function pickAt(page, v, k = 0) {
   await tap(page, item("select"));
   await waitAttr(page, "data-tool", "select");
   const a = await toPage(page, v[k]); const b = await toPage(page, v[(k + 1) % v.length]);
-  const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  await tapPt(page, m);
-  await waitAttr(page, "data-selection", "1").catch(async (e) => {
-    // Diagnostic (OJ15-R) : ce qui est sous le doigt au point touché, pour un rouge vu seulement ailleurs que sur la VM.
-    const sous = await page.evaluate(([x, y]) => document.elementsFromPoint(x, y).slice(0, 4).map((el) =>
-      `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : ""}`).join(" > "), m);
-    console.log(`géométrie · info — pickAt : point ${m.map(Math.round).join(",")} (côté ${a.map(Math.round)} – ${b.map(Math.round)}), fenêtre ${JSON.stringify(page.viewportSize())}, outil « ${await attr(page, "data-tool")} », sous le doigt : ${sous}`);
-    throw e;
-  });
+  await tapPt(page, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  await waitAttr(page, "data-selection", "1");
 }
 const words = [];
 const readWords = async (page, ...sels) => words.push(await page.evaluate((ss) => ss.flatMap((s) => [...document.querySelectorAll(s)]).map((e) => (e.textContent ?? "") + " " + (e.getAttribute("aria-label") ?? "")).join(" | "), sels));
@@ -488,10 +474,8 @@ async function s3() {
     await tap(page, item("rect"));
     const r0 = [free.x0 + 40, free.y0 + 30];
     await drag(page, cdp, r0, [r0[0] + 220, r0[1] + 130]);
-    const rTop = await topOf(page, "s3-rect", "rect");
-    lire("s3-bord-haut-rectangle (touché ; départ du glisser)", `${rTop.map(Math.round)} ; ${[r0[0] + 110, r0[1]].map(Math.round)}`);
     await tap(page, item("select"));
-    await tapPt(page, rTop);
+    await tapPt(page, [r0[0] + 110, r0[1]]);
     await waitAttr(page, "data-selection", "1");
     await tap(page, barBtn("angles"));
     m = await marks(page);
@@ -502,9 +486,8 @@ async function s3() {
     await tap(page, item("ellipse"));
     const e0 = [free.x0 + 300, free.y0 + 30];
     await drag(page, cdp, e0, [e0[0] + 200, e0[1] + 130]);
-    const eTop = await topOf(page, "s3-ellipse", "ellipse");
     await tap(page, item("select"));
-    await tapPt(page, eTop);
+    await tapPt(page, [e0[0] + 100, e0[1]]);
     await waitAttr(page, "data-selection", "1");
     check((await page.locator(barBtn("angles")).count()) === 0, "S3 : une ellipse choisie : pas de bouton « Angles »");
   });

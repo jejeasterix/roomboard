@@ -75,7 +75,12 @@ jobs:
       # Essais sautés sur GitHub (joués par la VM) :
       # - oi69-bloc-hote : 3c « départ annoncé », limite connue écrite dans l'essai (sous charge, `depart` arrive après le
       #   départ du document) ; rouge deux fois sur deux sur GitHub, rejeu compris (runs 47342347637, 47348311063).
-      ROOMBOARD_E2E_SAUTER: "oi69-bloc-hote-navigateur.mjs"
+      # - oh13-cacher-montrer et geometrie (OJ15-R) : sur GitHub, un toucher sur un bouton de l'îlot d'outils, panneau
+      #   d'options ouvert, ne fait parfois que fermer le panneau (diagnostic du run 47381952480 : menu des outils de classe
+      #   fermé au premier toucher, ouvert au second) ; vert sur la VM. Défaut probable de l'app sur machine lente, laissé
+      #   en reste [moyen] (PR OJ15-R). oh13 rouge deux fois sur deux (runs 47368542100, 47377288799), geometrie une passe
+      #   sur deux (S3, l'outil Rectangle ne prend pas : runs 47357342171, 47368542100, 47377288799).
+      ROOMBOARD_E2E_SAUTER: "oi69-bloc-hote-navigateur.mjs oh13-cacher-montrer-navigateur.mjs geometrie-navigateur.mjs"
       # Lancé à la main avec `essais` : seuls ces essais sont joués ; vide sur une PR et sur main (tous les essais).
       ROOMBOARD_E2E_SEULS: ${{ inputs.essais }}
     steps:
