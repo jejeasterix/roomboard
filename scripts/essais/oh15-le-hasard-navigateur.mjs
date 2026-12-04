@@ -297,8 +297,9 @@ try {
       await noOverlap(page, `S6 deux calculatrices, ${where}`, 2, ["Calculatrice 1", "Calculatrice 2"]);
       const heads = (await page.locator("[data-calculator] [data-calc-grip] span").allTextContents()).map((t) => t.trim());
       check(heads.join(" / ") === "Calculatrice 1 / Calculatrice 2", `S6 ${where} : chaque calculatrice montre son titre (lu : ${heads.join(" / ")})`);
-      // OJ7-R3 : au bureau, la place existe : aucune calculatrice sur le panneau d'options ni sur la rangée des couleurs.
-      if (size.width >= 1280) {
+      // OJ7-R3 : au bureau large, la place existe : aucune calculatrice sur le panneau d'options ni sur la rangée des couleurs.
+      // À 1 280 × 800, elle n'existe pas (sous la rangée des couleurs, la calculatrice sortirait de la case) : le repli joue.
+      if (size.width >= 1440) {
         const zones = await page.$$eval("[data-options], [data-island-context]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0));
         const rs = await rectsOf(page);
         lire(`S6 zones, ${where} (x,y,l,h)`, zones.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
@@ -335,6 +336,33 @@ try {
       }));
       lire(`S9 « Fermer » touchable, ${where}`, reach.map((r) => `${r.name} ${r.ok ? "oui" : "non"} ${Math.round(r.w)}×${Math.round(r.h)}`).join(" | "));
       check(reach.every((r) => r.ok && r.w >= 48 && r.h >= 48), `S9 ${where} : le « Fermer » de chaque calculatrice est visible et touchable (48 px au moins)`);
+    }, { size });
+    // OJ7-R3 : calculatrice lâchée au doigt sur le panneau d'options : elle glisse à côté ; au clavier (Maj+flèche gauche),
+    // elle ne s'y pose pas non plus.
+    // À 1 280 × 800, aucune place ne l'évite (elle sortirait de la case) : elle reste où on la lâche ; essayé au bureau large.
+    if (short === "ipad" || where === "bureau large") await scenario(`S10 ${where}`, async ({ page, cdp }) => {
+      await openMaths(page, "calculator");
+      await page.waitForSelector("[data-calculator]");
+      await frames(page);
+      const st = await page.locator(".rb-stages").boundingBox();
+      const g = await page.locator("[data-calculator] [data-calc-grip]").boundingBox();
+      const panel = await page.locator("[data-options]").boundingBox();
+      const from = [g.x + g.width / 2 - st.x, g.y + g.height / 2 - st.y];
+      await touchDrag(page, cdp, from, [panel.x + panel.width / 2 - st.x, from[1] + 40]);
+      await frames(page);
+      const zoneHits = () => page.$$eval("[data-calculator]", (els) => {
+        const zs = [...document.querySelectorAll("[data-options], [data-island-context]")].map((e) => e.getBoundingClientRect());
+        return els.flatMap((e) => { const r = e.getBoundingClientRect(); return zs.filter((z) => r.x < z.right - 0.5 && z.x < r.right - 0.5 && r.y < z.bottom - 0.5 && z.y < r.bottom - 0.5).map(() => 1); }).length;
+      });
+      await shotView(page, `lacher-${short ?? "bureau-large"}`);
+      const r = await page.locator("[data-calculator]").boundingBox();
+      lire(`S10 lâchée sur le panneau, ${where} (x,y,l,h)`, [r.x, r.y, r.width, r.height].map(Math.round).join(","));
+      check((await zoneHits()) === 0, `S10 ${where} : lâchée sur le panneau, la calculatrice glisse hors du panneau et de la rangée des couleurs`);
+      check(r.x + r.width <= st.x + st.width + 0.5 && r.y + r.height <= st.y + st.height + 0.5, `S10 ${where} : elle reste entière dans la case`);
+      await page.locator("[data-calculator] [data-calc-grip]").focus();
+      for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowLeft");
+      await frames(page);
+      check((await zoneHits()) === 0, `S10 ${where} : au clavier (Maj+flèche gauche), elle ne se pose pas sur le panneau`);
     }, { size });
     // OJ7-R2 (relecture) : une fenêtre du temps ouverte après une calculatrice l'évite aussi.
     await scenario(`S8 ${where}`, async ({ page }) => {

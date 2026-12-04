@@ -114,16 +114,27 @@ export function zonesIn(host: Element): WindowRect[] {
  *  (écart `GAP`), à la place libre de toute zone et dans la case la plus proche ; avec `dir`, de l'autre côté de la zone dans
  *  le sens de la flèche si cette place existe. Hors de toute zone, ou sans place libre : inchangée. Taille jamais changée. */
 export function clearOfZones(r: WindowRect, zones: readonly WindowRect[], area: Box, dir?: { readonly dx: number; readonly dy: number }): WindowRect {
-  const hit = zones.filter((z) => crosses(r, z));
-  if (hit.length === 0) return r;
+  if (zones.every((z) => !crosses(r, z))) return r;
   const unmeasuredArea = area.w === 0 && area.h === 0;
   const fits = (c: WindowRect): boolean => c.x >= 0 && c.y >= 0 && (unmeasuredArea || (c.x + c.w <= area.w && c.y + c.h <= area.h)) && zones.every((z) => !crosses(c, z));
-  const tries: { readonly c: WindowRect; readonly dx: number; readonly dy: number }[] = [];
-  for (const z of hit) {
-    tries.push({ c: { ...r, x: z.x + z.w + GAP }, dx: 1, dy: 0 });
-    tries.push({ c: { ...r, x: z.x - GAP - r.w }, dx: -1, dy: 0 });
-    tries.push({ c: { ...r, y: z.y + z.h + GAP }, dx: 0, dy: 1 });
-    tries.push({ c: { ...r, y: z.y - GAP - r.h }, dx: 0, dy: -1 });
+  // Une place à côté d'une zone peut mordre sur une autre (à droite du panneau, la rangée des couleurs) : on repart d'elle,
+  // trois tours au plus. `dx`, `dy` : sens du premier pas, gardé pour la flèche.
+  type Try = { readonly c: WindowRect; readonly dx: number; readonly dy: number };
+  const tries: Try[] = [];
+  let front: Try[] = [{ c: r, dx: 0, dy: 0 }];
+  for (let round = 0; round < 3 && front.length > 0; round++) {
+    const next: Try[] = [];
+    for (const t of front) {
+      for (const z of zones.filter((z) => crosses(t.c, z))) {
+        const sign = (dx: number, dy: number): { dx: number; dy: number } => (round === 0 ? { dx, dy } : { dx: t.dx, dy: t.dy });
+        next.push({ c: { ...t.c, x: z.x + z.w + GAP }, ...sign(1, 0) });
+        next.push({ c: { ...t.c, x: z.x - GAP - t.c.w }, ...sign(-1, 0) });
+        next.push({ c: { ...t.c, y: z.y + z.h + GAP }, ...sign(0, 1) });
+        next.push({ c: { ...t.c, y: z.y - GAP - t.c.h }, ...sign(0, -1) });
+      }
+    }
+    tries.push(...next);
+    front = next.filter((t) => !fits(t.c));
   }
   const ok = tries.filter((t) => fits(t.c));
   const dist = (c: WindowRect): number => Math.abs(c.x - r.x) + Math.abs(c.y - r.y);

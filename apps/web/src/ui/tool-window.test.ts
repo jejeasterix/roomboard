@@ -337,6 +337,11 @@ describe("OJ7-R3 : barre de couleurs et panneau d'options évités", () => {
     expect(apart(fresh, dice)).toBe(true);
     expect(inside(fresh, area)).toBe(true);
   });
+  it("la place à droite du panneau mord sur la rangée des couleurs : la fenêtre passe à droite du panneau et sous la rangée", () => {
+    // Mesures de l'essai S10 à 1 440 × 900.
+    const zones = [{ x: 80, y: 80, w: 284, h: 616 }, { x: 640, y: 80, w: 160, h: 56 }];
+    expect(clearOfZones({ x: 106, y: 128, ...calc }, zones, { w: 1440, h: 860 })).toEqual({ x: 364 + 8, y: 136 + 8, ...calc });
+  });
   it("hors de toute zone, ou sans place libre : la fenêtre reste où on la pose", () => {
     const free = { x: 900, y: 300, ...calc };
     expect(clearOfZones(free, deskZones, deskArea)).toEqual(free);
