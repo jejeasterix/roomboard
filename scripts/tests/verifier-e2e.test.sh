@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 fail=0
 ko() { echo "ECHEC : $1" >&2; fail=1; }
+# OJ15-R : un run ciblé de ci.yml pose ROOMBOARD_E2E_SEULS pour toute la tâche ; ce test pose lui-même ce qu'il essaie.
+unset ROOMBOARD_E2E_SEULS
 
 out=$(bash scripts/verifier.sh --inconnu 2>&1); rc=$?
 [ "$rc" -eq 2 ] || ko "verifier.sh --inconnu doit rendre 2 (rendu $rc)"
