@@ -284,7 +284,7 @@ describe("OJ7-R3 : barre de couleurs et panneau d'options évités", () => {
     { x: 544, y: 128, w: 176, h: 56 },
   ];
   // iPad (820) : panneau d'options à gauche, rangée des couleurs au milieu.
-  const padArea = { w: 820, h: 1100 };
+  const padArea = { w: 820, h: 1500 };
   const padZones: WindowRect[] = [
     { x: 40, y: 200, w: 300, h: 640 },
     { x: 330, y: 200, w: 160, h: 56 },
@@ -325,6 +325,17 @@ describe("OJ7-R3 : barre de couleurs et panneau d'options évités", () => {
     // Flèche gauche contre le panneau, sans place à sa gauche : la place libre la plus proche (retour à droite du panneau).
     const left = { x: 340, y: 200, ...calc };
     expect(clearOfZones(left, deskZones, deskArea, { dx: -1, dy: 0 })).toEqual({ x: 356, y: 200, ...calc });
+  });
+  it("aucune place libre de tout : une place qui ne couvre aucune fenêtre passe avant la cascade (le panneau se replie)", () => {
+    // 820 (capture OJ7-R2 `apres-hasard-ipad`) : Dés 1 au coin, le Tirage ne tient ni à gauche hors du panneau ni dessous.
+    const area = { w: 820, h: 1100 };
+    const dice = { x: 482, y: 200, w: 322, h: 365 };
+    const draw = { w: 413, h: 629 };
+    const panel = { x: 16, y: 190, w: 340, h: 660 };
+    const home = { x: 820 - 16 - 413, y: 200 };
+    const { fresh } = placeNext([dice], draw, home, { min: draw, area }, { rigid: true, avoid: [panel] });
+    expect(apart(fresh, dice)).toBe(true);
+    expect(inside(fresh, area)).toBe(true);
   });
   it("hors de toute zone, ou sans place libre : la fenêtre reste où on la pose", () => {
     const free = { x: 900, y: 300, ...calc };

@@ -297,6 +297,15 @@ try {
       await noOverlap(page, `S6 deux calculatrices, ${where}`, 2, ["Calculatrice 1", "Calculatrice 2"]);
       const heads = (await page.locator("[data-calculator] [data-calc-grip] span").allTextContents()).map((t) => t.trim());
       check(heads.join(" / ") === "Calculatrice 1 / Calculatrice 2", `S6 ${where} : chaque calculatrice montre son titre (lu : ${heads.join(" / ")})`);
+      // OJ7-R3 : au bureau, la place existe : aucune calculatrice sur le panneau d'options ni sur la rangée des couleurs.
+      if (size.width >= 1280) {
+        const zones = await page.$$eval("[data-options], [data-island-context]", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0));
+        const rs = await rectsOf(page);
+        lire(`S6 zones, ${where} (x,y,l,h)`, zones.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+        check(zones.length === 2, `S6 ${where} : panneau d'options et rangée des couleurs affichés (lu : ${zones.length})`);
+        const hits = rs.flatMap((r) => zones.filter((z) => overlap(r, z)).map(() => r.name));
+        check(hits.length === 0, `S6 ${where} : aucune calculatrice sur le panneau d'options ni sur la rangée des couleurs (${hits.join(", ") || "aucune"})`);
+      }
     }, { size });
     await scenario(`S7 ${where}`, async ({ page }) => {
       await openTile(page, "dice");
@@ -307,6 +316,25 @@ try {
       await frames(page);
       if (short) await shotView(page, `hasard-${short}`);
       await noOverlap(page, `S7 Dés, Tirage au sort, Dés, ${where}`, 3, ["Dés 1", "Tirage au sort", "Dés 2"]);
+    }, { size });
+    // OJ7-R3 : la place manque (trois calculatrices et plus à 820) : décalage visible, chaque « Fermer » reste touchable.
+    if (short === "ipad") await scenario(`S9 ${where}`, async ({ page }) => {
+      for (let i = 1; i <= 3; i++) {
+        await openMaths(page, "calculator");
+        await page.waitForFunction((n) => document.querySelectorAll("[data-calculator]").length === n, i);
+      }
+      await frames(page);
+      await shotView(page, `trois-calc-${short}`);
+      const rs = await rectsOf(page);
+      lire(`S9 trois calculatrices, ${where} (x,y,l,h)`, rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(" | "));
+      check(rs.every((r) => r.w >= 280), `S9 ${where} : aucune calculatrice rétrécie`);
+      const reach = await page.$$eval("[data-calculator]", (els) => els.map((e) => {
+        const b = e.querySelector("[data-calc-close]").getBoundingClientRect();
+        const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return { name: e.getAttribute("aria-label"), ok: top !== null && e.contains(top), w: b.width, h: b.height };
+      }));
+      lire(`S9 « Fermer » touchable, ${where}`, reach.map((r) => `${r.name} ${r.ok ? "oui" : "non"} ${Math.round(r.w)}×${Math.round(r.h)}`).join(" | "));
+      check(reach.every((r) => r.ok && r.w >= 48 && r.h >= 48), `S9 ${where} : le « Fermer » de chaque calculatrice est visible et touchable (48 px au moins)`);
     }, { size });
     // OJ7-R2 (relecture) : une fenêtre du temps ouverte après une calculatrice l'évite aussi.
     await scenario(`S8 ${where}`, async ({ page }) => {

@@ -79,18 +79,14 @@ export function placeBesideOrCascade(placed: readonly WindowRect[], size: Box, h
 
 /** Cascade seule : la n-ième place (n = nombre de fenêtres ouvertes), ou la suivante du tour si une fenêtre ouverte est déjà
  *  exactement à cette place (après une fermeture, le compte revient sur une place prise). */
-export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box, step = WINDOW_CASCADE_STEP, ok: (p: Point) => boolean = () => true): Point {
+export function cascadeSpot(placed: readonly WindowRect[], size: Box, home: Point, area: Box, step = WINDOW_CASCADE_STEP): Point {
   const free = area.w === 0 && area.h === 0;
   const room = (span: number, at: number, len: number): number => (free ? Infinity : Math.floor(Math.max(0, span - at - len) / step));
   const turn = 1 + Math.max(0, Math.min(Math.floor(home.x / step), room(area.h, home.y, size.h)));
   const at = (k: number): Point => ({ x: home.x - k * step, y: home.y + k * step });
-  const open = (p: Point): boolean => !placed.some((r) => r.x === p.x && r.y === p.y);
-  // OJ7-R3 : une place du tour hors des zones à éviter (`ok`) d'abord ; sinon la règle d'avant, zones comprises.
-  for (const good of [(p: Point): boolean => open(p) && ok(p), open]) {
-    for (let t = 0; t < turn; t++) {
-      const p = at((placed.length + t) % turn);
-      if (good(p)) return p;
-    }
+  for (let t = 0; t < turn; t++) {
+    const p = at((placed.length + t) % turn);
+    if (!placed.some((r) => r.x === p.x && r.y === p.y)) return p;
   }
   return at(placed.length % turn);
 }
@@ -155,13 +151,13 @@ export function placeNext(
   // Aucune fenêtre, ou place de départ libre (la fenêtre qui l'occupait est fermée) : la neuve la prend.
   // `obstacles` (fenêtres d'une autre sorte, ex. calculatrices) : à éviter et à longer, jamais rétrécies ni ancre de rétrécissement.
   const obstacles = opts.obstacles ?? [];
-  // OJ7-R3 : `avoid` (panneau d'options, rangée des couleurs) : jamais couvert ni ancre ; faute de place libre, la cascade.
+  // OJ7-R3 : `avoid` (panneau d'options, rangée des couleurs) : ni couvert ni ancre tant qu'une place libre existe. Sinon, la
+  // même règle sans `avoid` (`retry`) : une place qui ne couvre aucune fenêtre passe avant la cascade, car le panneau se replie
+  // d'un appui alors qu'une fenêtre recouverte cache son contenu.
   const avoid = opts.avoid ?? [];
   const free = (r: WindowRect): boolean => [...placed, ...obstacles, ...avoid].every((p) => !crosses(p, r));
-  const cascade = (step: number): WindowRect => {
-    const ok = (p: Point): boolean => avoid.every((z) => !crosses({ ...p, ...size }, z));
-    return fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area, step, ok) }, lim);
-  };
+  const retry = (): { fresh: WindowRect; prev?: WindowRect } | null => (avoid.length > 0 ? placeNext(placed, sized, home, lim, { ...opts, avoid: [] }) : null);
+  const cascade = (step: number): WindowRect => fitWindow({ ...size, ...cascadeSpot(placed, size, home, lim.area, step) }, lim);
   if (free(atHome)) return { fresh: fitWindow(atHome, lim) };
   // À côté de l'une des fenêtres ouvertes, la plus récente d'abord, sans en recouvrir aucune (après une fermeture, la dernière
   // ouverte n'est plus forcément la plus à gauche).
@@ -182,11 +178,13 @@ export function placeNext(
         { x: a.x + a.w + SIDE_GAP, y: a.y },
         { x: home.x, y: a.y + a.h + SIDE_GAP },
         { x: a.x, y: a.y + a.h + SIDE_GAP },
+        // OJ7-R3 : à gauche de l'ancre, mais sous une zone (la rangée des couleurs descend moins bas que les fenêtres).
+        ...avoid.map((z) => ({ x: a.x - SIDE_GAP - size.w, y: z.y + z.h + SIDE_GAP })),
       ];
       const hit = spots.map((p) => ({ ...p, ...size })).find(fits);
       if (hit !== undefined) return { fresh: hit };
     }
-    return { fresh: cascade(RIGID_CASCADE_STEP) };
+    return retry() ?? { fresh: cascade(RIGID_CASCADE_STEP) };
   }
   // Rétrécir seulement sur une case trop étroite pour deux fenêtres pleines (iPad) et assez haute : au bureau, une fenêtre
   // agrandie reste telle quelle.
@@ -204,5 +202,5 @@ export function placeNext(
     if (cw >= lim.min.w && [...others, ...obstacles, ...avoid].every((p) => !crosses(p, fresh)) && avoid.every((z) => !crosses(z, prev))) return { fresh, prev };
   }
   // Toutes les places à côté ont été essayées : la cascade seule.
-  return { fresh: cascade(WINDOW_CASCADE_STEP) };
+  return retry() ?? { fresh: cascade(WINDOW_CASCADE_STEP) };
 }
