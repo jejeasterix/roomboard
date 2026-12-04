@@ -9,6 +9,7 @@ import type { Point } from "../platform/files";
 import type { Box } from "./island-place";
 import { Icon } from "./IconButton";
 import { nudge } from "./island-place";
+import { clearOfZones, zonesIn } from "./tool-window";
 import { startPointerGesture } from "./pointer-gesture";
 import { startResourceDrag } from "./resource-drag";
 
@@ -56,6 +57,13 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
   const clamp = (p: Point): Point => {
     const b = bounds();
     return { x: Math.min(Math.max(0, p.x), b.w), y: Math.min(Math.max(0, p.y), b.h) };
+  };
+  /** OJ7-R3 : hors du panneau d'options et de la rangée des couleurs (lâcher au doigt, flèche dans son sens). */
+  const clear = (p: Point, dir?: { dx: number; dy: number }): Point => {
+    if (el === undefined) return p;
+    const area = { w: props.mount.clientWidth, h: props.mount.clientHeight };
+    const r = clearOfZones({ ...p, w: el.offsetWidth, h: el.offsetHeight }, zonesIn(props.mount), area, dir);
+    return { x: r.x, y: r.y };
   };
   const label = (): string => (props.rank === undefined ? CALCULATOR_LABEL : `${CALCULATOR_LABEL} ${props.rank}`);
   /** Place retenue à l'ouverture, lue une fois : `placed` la remplace ensuite chez l'appelant. */
@@ -107,7 +115,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
     if (n === null) return;
     e.preventDefault();
     e.stopPropagation();
-    commit(clamp(n));
+    commit(clear(clamp(n), { dx: n.x - pos().x, dy: n.y - pos().y }));
   };
   const onGripDown = (e: PointerEvent): void => {
     const p0 = pos();
@@ -124,7 +132,7 @@ export function CalculatorLayer(props: CalculatorLayerProps): JSX.Element {
           setPos(p0);
           return;
         }
-        commit(last);
+        commit(clear(last));
       },
     });
   };
