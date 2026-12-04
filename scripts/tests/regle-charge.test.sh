@@ -14,7 +14,7 @@ ko() { echo "ECHEC : $1" >&2; fail=1; }
 T=$(mktemp -d)
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/null; rm -rf "$T"' EXIT
-unset ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT # verifier.sh les exporte avant cet essai
+unset ROOMBOARD_HORS_VM ROOMBOARD_VERROU_TENU CARGO_BUILD_JOBS RUSTC_WRAPPER SCCACHE_SERVER_PORT SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT # verifier.sh les exporte avant cet essai ; ROOMBOARD_HORS_VM (ci.yml, OJ15) : les essais 1 à 11 jouent la règle de la VM
 export ROOMBOARD_SANS_SCCACHE=1 # OG48 : les essais ci-dessous n'allument jamais le vrai sccache ; l'essai 10 le rallume avec un faux
 export ROOMBOARD_VERROUS="$T/a.lock $T/b.lock" ROOMBOARD_VERROU_3="$T/c.lock" ROOMBOARD_VERROU_4="" ROOMBOARD_CHARGE_FICHIER="$T/loadavg" ROOMBOARD_ATTENTE_S=1
 export ROOMBOARD_FILE="$T/file" ROOMBOARD_FILE_SONDE_S=0.2 ROOMBOARD_FILE_TRANCHE_S=1
@@ -547,6 +547,19 @@ wait "$ancien" 2>/dev/null
 [ "$(cat "$T/ancien.rc")" = 0 ] || ko "e2e : le plus ancien attend un e2e plus récent ($(cat "$T/ancien.out"))"
 for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
 exec 7>&-
+
+# 12. Hors de la VM (OJ15, ROOMBOARD_HORS_VM=1) : charge haute, verrous 1 à 3 tenus, un e2e plus ancien en cours : ni attente,
+# ni verrou, ni nice, CARGO_BUILD_JOBS laissé à cargo ; le départ des e2e part tout de suite. Sans la variable, la même passe attend (essais 1 à 11).
+echo "40.00 40.00 40.00 1/100 1" > "$T/loadavg"
+tenir "$T/a.lock" 30; tenu_par "$T/a.lock"; tenir "$T/b.lock" 30; tenu_par "$T/b.lock"; tenir "$T/c.lock" 30; tenu_par "$T/c.lock"
+n=$(nice) # joué par verifier.sh sur la VM, déjà en nice 19 : « ni nice » = nice de l'appelant inchangé (prouvé à 0 sur GitHub)
+out=$(ROOMBOARD_HORS_VM=1 timeout 5 bash scripts/regle-charge.sh bash -c 'echo "jobs=${CARGO_BUILD_JOBS:-vide} verrou=${ROOMBOARD_VERROU_TENU:-aucun} nice=$(nice)"'); rc=$?
+[ "$rc" -eq 0 ] || ko "hors VM : la passe attend ou échoue (code $rc) : $out"
+echo "$out" | grep -q 'hors de la VM (ROOMBOARD_HORS_VM=1)' || ko "hors VM : message absent ($out)"
+echo "$out" | grep -q "jobs=vide verrou=aucun nice=$n" || ko "hors VM : CARGO_BUILD_JOBS, verrou ou nice posés ($out)"
+out=$(ROOMBOARD_HORS_VM=1 ROOMBOARD_E2E_AUTRES_MAX=0 timeout 5 bash -c 'source scripts/regle-charge.sh; regle_charge_e2e_attendre' 2>&1); rc=$?
+[ "$rc" -eq 0 ] && echo "$out" | grep -q 'e2e au départ sans attente' || ko "hors VM : le départ des e2e attend (code $rc) : $out"
+for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
 
 [ "$fail" -eq 0 ] && echo "regle-charge.test.sh : OK"
 exit "$fail"

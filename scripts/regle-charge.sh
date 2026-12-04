@@ -28,6 +28,9 @@
 # CARGO_BUILD_JOBS. Un verrou hérité de l'appelant n'est pas rendu : il appartient à l'appelant.
 # macOS (ni /proc ni flock(1) de base) : aucun verrou, même avec le flock de Homebrew ; charge lue par
 # `sysctl -n vm.loadavg` ; cargo à la moitié des cœurs (2 au moins).
+#   5. hors de la VM (OJ15) : ROOMBOARD_HORS_VM=1, posé par les workflows de GitHub (.github/workflows/ci.yml), sur une machine
+#      jetable qui ne fait tourner qu'une passe : ni charge attendue, ni file, ni verrou, ni nice, ni sccache (absent), CARGO_BUILD_JOBS
+#      laissé à cargo s'il n'est pas posé ; le départ des e2e n'attend ni charge ni autre e2e. Sans cette variable, rien ne change.
 # Exécuté directement (`bash scripts/regle-charge.sh <commande>`), il lance la commande sous la règle (essais).
 
 regle_charge_herite() { # affiche le verrou (ROOMBOARD_VERROUS, ROOMBOARD_VERROU_3 ou ROOMBOARD_VERROU_4) que ce processus ou un ancêtre a ouvert ; faux sinon.
@@ -240,7 +243,15 @@ regle_charge_e2e_libre() { # pose AUTRES (autres e2e plus anciens que cette pass
   [ "$AUTRES" -le "$ROOMBOARD_E2E_AUTRES_MAX" ]
 }
 
+regle_charge_hors_vm() { # vrai sur une machine jetable hors de la VM (ROOMBOARD_HORS_VM=1, workflows de GitHub, OJ15)
+  [ "${ROOMBOARD_HORS_VM:-}" = 1 ]
+}
+
 regle_charge_e2e_attendre() { # attend le départ d'un e2e ; rend l'heure et la charge au départ ; rend 1 après la limite
+  if regle_charge_hors_vm; then
+    echo "règle de charge : hors de la VM (ROOMBOARD_HORS_VM=1), e2e au départ sans attente, à $(date +%H:%M:%S)"
+    return 0
+  fi
   : "${ROOMBOARD_E2E_COMMANDE:=bash scripts/verifier.sh --e2e}"
   : "${ROOMBOARD_E2E_CHARGE_MAX:=6}"
   : "${ROOMBOARD_E2E_AUTRES_MAX:=1}"
@@ -275,6 +286,11 @@ regle_charge_e2e_refuser_verrou_herite() {
 }
 
 regle_de_charge() {
+  if regle_charge_hors_vm; then
+    REGLE_VERROU_PRIS='' REGLE_SANS_VERROU=1
+    echo "règle de charge : hors de la VM (ROOMBOARD_HORS_VM=1), ni charge attendue, ni file, ni verrou, ni nice, ni sccache ; CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-défaut de cargo}"
+    return 0
+  fi
   regle_charge_verrous_defaut
   : "${ROOMBOARD_CHARGE_MAX:=16}"
   : "${ROOMBOARD_CHARGE_MAX_3:=10}"

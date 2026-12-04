@@ -1,0 +1,92 @@
+# Suite de RoomBoard sur une machine de GitHub (OJ15, docs/ci/github-gratuit.md, lignes 1 et 2).
+# Décision de Jérôme, 04/12/2026 : « Dorénavant, d'ailleurs, étant donné que le dépôt est public et gratuit, les actions
+# pouvant être faites gratuitement sur github seront systématiquement faites ainsi pour roomboard ».
+# Machines standard seulement (gratuites en dépôt public) ; chaque tâche est sautée si le dépôt redevient privé.
+# La preuve de fusion reste l'e2e de la VM (profil .claude/chantier.md) : ce workflow la double, il ne la remplace pas.
+# Aucun secret, lecture seule ; pull_request (jamais pull_request_target) : une PR d'un fork n'a ni secret ni droit d'écriture.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un groupe par PR (refs/pull/N/merge) ou par branche poussée ; seul un run de PR dépassé est annulé, jamais un run de main.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Règle de charge de la VM écartée sur une machine jetable (scripts/regle-charge.sh, point 5) : ni charge, ni file, ni verrou.
+  ROOMBOARD_HORS_VM: "1"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  suite:
+    name: suite (verifier.sh)
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # LibreOffice : la partie Office de scripts/essais/cli-essai.mjs et des tests de la CLI tourne (pas de ROOMBOARD_SANS_SOFFICE).
+      - name: LibreOffice (Writer, Calc, Impress)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress
+          soffice --version
+
+      - uses: ./.github/actions/preparer
+        with:
+          cache: verifier
+
+      - name: bash scripts/verifier.sh
+        run: bash scripts/verifier.sh
+
+  e2e:
+    name: e2e (verifier.sh --e2e)
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      # c8-pot-zones, oh29-fluidite, og99-pdf-modifiable : seuils calibrés sur la VM au repos ; sautés ici, joués par l'e2e de la VM.
+      ROOMBOARD_SANS_ESSAIS_TEMPS: "1"
+      # Un essai rouge est rejoué une fois ; rouge encore, il est noté et la passe continue, puis rend 1 avec la liste
+      # (journal et résumé du run). Course perdue sur machine partagée, verte au rejeu : C3 groupes.
+      ROOMBOARD_E2E_REJOUER: "1"
+      # Essais sautés sur GitHub (joués par la VM) :
+      # - oi69-bloc-hote : 3c « départ annoncé », limite connue écrite dans l'essai (sous charge, `depart` arrive après le
+      #   départ du document) ; rouge deux fois sur deux sur GitHub, rejeu compris (runs 47342347637, 47348311063).
+      ROOMBOARD_E2E_SAUTER: "oi69-bloc-hote-navigateur.mjs"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: LibreOffice (Writer, Calc, Impress)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress
+          soffice --version
+
+      - uses: ./.github/actions/preparer
+        with:
+          cache: verifier
+
+      # Playwright à la version de la VM (1.65.1), hors du dépôt ; scripts/essais/commun.mjs le lit par PLAYWRIGHT_MODULE.
+      - name: Playwright 1.65.1 et Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright@1.65.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+
+      - name: bash scripts/verifier.sh --e2e
+        run: bash scripts/verifier.sh --e2e
