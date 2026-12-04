@@ -39,9 +39,9 @@ echo "$out" | grep -q "rc=0 rouges=\[ $t/rouge.cjs\]" || ko "essai ne note pas u
 rm -f "$t/marque"
 out=$(env -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1" "$2"' _ "$t/une-fois.cjs" "$t/marque" 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai rejoue sans ROOMBOARD_E2E_REJOUER (code 0) : $out"
-out=$(ROOMBOARD_E2E_SAUTER="autre.mjs rouge.cjs" bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
+out=$(ROOMBOARD_E2E_SAUTER="autre.mjs rouge.cjs" env -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'SAUTÉ (ROOMBOARD_E2E_SAUTER)' || ko "essai ne saute pas un nom de ROOMBOARD_E2E_SAUTER (code $rc) : $out"
-out=$(env -u ROOMBOARD_E2E_SAUTER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
+out=$(env -u ROOMBOARD_E2E_SAUTER -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1"' _ "$t/rouge.cjs" 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai saute sans ROOMBOARD_E2E_SAUTER : $out"
 rm -rf "$t"
 grep -q 'if \[ -n "\$ESSAIS_ROUGES" \]; then' scripts/verifier.sh || ko "verifier.sh ne rend pas 1 à la fin du bloc e2e quand des essais sont restés rouges"
