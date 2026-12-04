@@ -16,9 +16,10 @@ on:
 permissions:
   contents: read
 
+# Un groupe par PR (refs/pull/N/merge) ou par branche poussée ; seul un run de PR dépassé est annulé, jamais un run de main.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Règle de charge de la VM écartée sur une machine jetable (scripts/regle-charge.sh, point 5) : ni charge, ni file, ni verrou.

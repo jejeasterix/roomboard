@@ -28,14 +28,15 @@ out=$(env -u ROOMBOARD_SANS_ESSAIS_TEMPS bash -c "$(sed -n '/^essai_mesure() {/,
 [ "$rc" -ne 0 ] || ko "essai_mesure saute sans ROOMBOARD_SANS_ESSAIS_TEMPS (code 0) : $out"
 # OJ15 : `essai` rejoue une fois un essai rouge sous ROOMBOARD_E2E_REJOUER=1 (ci.yml), jamais sans elle (VM) ; aucun essai e2e lancé hors d'essai.
 fn=$(sed -n '/^essai() {/,/^}/p' scripts/verifier.sh)
-printf 'process.exit(require("fs").existsSync(process.argv[2]) ? 0 : (require("fs").writeFileSync(process.argv[2], ""), 1))\n' > "${TMPDIR:-/tmp}/oj15-une-fois.cjs"
-rm -f "${TMPDIR:-/tmp}/oj15-marque"
-out=$(env -u GITHUB_STEP_SUMMARY ROOMBOARD_E2E_REJOUER=1 bash -c "$fn"'; essai "$1" "$2"' _ "${TMPDIR:-/tmp}/oj15-une-fois.cjs" "${TMPDIR:-/tmp}/oj15-marque" 2>&1); rc=$?
+t=$(mktemp -d) # hors verrou : plusieurs passes de la VM peuvent jouer ce test en même temps
+printf 'process.exit(require("fs").existsSync(process.argv[2]) ? 0 : (require("fs").writeFileSync(process.argv[2], ""), 1))\n' > "$t/une-fois.cjs"
+rm -f "$t/marque"
+out=$(env -u GITHUB_STEP_SUMMARY ROOMBOARD_E2E_REJOUER=1 bash -c "$fn"'; essai "$1" "$2"' _ "$t/une-fois.cjs" "$t/marque" 2>&1); rc=$?
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'REJOUÉ' || ko "essai ne rejoue pas un rouge sous ROOMBOARD_E2E_REJOUER=1 (code $rc) : $out"
-rm -f "${TMPDIR:-/tmp}/oj15-marque"
-out=$(env -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1" "$2"' _ "${TMPDIR:-/tmp}/oj15-une-fois.cjs" "${TMPDIR:-/tmp}/oj15-marque" 2>&1); rc=$?
+rm -f "$t/marque"
+out=$(env -u ROOMBOARD_E2E_REJOUER bash -c "$fn"'; essai "$1" "$2"' _ "$t/une-fois.cjs" "$t/marque" 2>&1); rc=$?
 [ "$rc" -ne 0 ] || ko "essai rejoue sans ROOMBOARD_E2E_REJOUER (code 0) : $out"
-rm -f "${TMPDIR:-/tmp}/oj15-marque" "${TMPDIR:-/tmp}/oj15-une-fois.cjs"
+rm -rf "$t"
 if sed -n '/^if \[ "\$E2E" = 1 \]; then/,/^fi/p' scripts/verifier.sh | grep -q '^ *node scripts/essais/'; then ko "un essai e2e est lancé par node, hors de la fonction essai"; fi
 grep -q 'NON CONCLUANT (code 3)' scripts/verifier.sh || ko "verifier.sh ne dit pas « NON CONCLUANT (code 3) » en clair"
 grep -q 'scripts/tests/mesure-charge.test.mjs' scripts/verifier.sh || ko "mesure-charge.test.mjs absent de verifier.sh"

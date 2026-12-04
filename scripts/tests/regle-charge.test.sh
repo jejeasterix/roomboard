@@ -552,10 +552,11 @@ exec 7>&-
 # ni verrou, ni nice, CARGO_BUILD_JOBS laissé à cargo ; le départ des e2e part tout de suite. Sans la variable, la même passe attend (essais 1 à 11).
 echo "40.00 40.00 40.00 1/100 1" > "$T/loadavg"
 tenir "$T/a.lock" 30; tenu_par "$T/a.lock"; tenir "$T/b.lock" 30; tenu_par "$T/b.lock"; tenir "$T/c.lock" 30; tenu_par "$T/c.lock"
+n=$(nice) # joué par verifier.sh sur la VM, déjà en nice 19 : « ni nice » = nice de l'appelant inchangé (prouvé à 0 sur GitHub)
 out=$(ROOMBOARD_HORS_VM=1 timeout 5 bash scripts/regle-charge.sh bash -c 'echo "jobs=${CARGO_BUILD_JOBS:-vide} verrou=${ROOMBOARD_VERROU_TENU:-aucun} nice=$(nice)"'); rc=$?
 [ "$rc" -eq 0 ] || ko "hors VM : la passe attend ou échoue (code $rc) : $out"
 echo "$out" | grep -q 'hors de la VM (ROOMBOARD_HORS_VM=1)' || ko "hors VM : message absent ($out)"
-echo "$out" | grep -q 'jobs=vide verrou=aucun nice=0' || ko "hors VM : CARGO_BUILD_JOBS, verrou ou nice posés ($out)"
+echo "$out" | grep -q "jobs=vide verrou=aucun nice=$n" || ko "hors VM : CARGO_BUILD_JOBS, verrou ou nice posés ($out)"
 out=$(ROOMBOARD_HORS_VM=1 ROOMBOARD_E2E_AUTRES_MAX=0 timeout 5 bash -c 'source scripts/regle-charge.sh; regle_charge_e2e_attendre' 2>&1); rc=$?
 [ "$rc" -eq 0 ] && echo "$out" | grep -q 'e2e au départ sans attente' || ko "hors VM : le départ des e2e attend (code $rc) : $out"
 for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done

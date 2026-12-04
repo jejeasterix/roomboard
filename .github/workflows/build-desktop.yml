@@ -54,6 +54,8 @@ jobs:
       - name: Modules Wasm et tauri build
         run: |
           debut=$SECONDS
+          # Le cache Cargo restaure src-tauri/target : des paquets d'une construction précédente n'iront pas dans l'artefact.
+          rm -rf apps/desktop/src-tauri/target/release/bundle
           pnpm install --frozen-lockfile
           cargo build -p roomboard-wasm --target wasm32-unknown-unknown --release
           wasm-bindgen --target web --remove-name-section --out-dir apps/web/src/wasm target/wasm32-unknown-unknown/release/roomboard_wasm.wasm
