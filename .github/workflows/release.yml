@@ -2,18 +2,31 @@
 # (« Workflows GitHub Actions : seulement runs-on: [self-hosted, linux, vm] »), décidée par Jérôme le 04/12/2026 :
 #   « Tu peux me préparer une release Windows via github exceptionnellement que je peux télécharger depuis github ce matin, le plus tôt possible ? »
 #   « Le pc n'est pas en ligne, je veux la récupérer se matin sur le salon »
-# Lancé seulement à la main (workflow_dispatch). Il construit par scripts/release/windows.ps1, essaie l'installeur
+# Lancé seulement à la main (workflow_dispatch), sur un tag : gh workflow run release.yml --ref v<version> -f version=<version> -f publier=false.
+# Il ne publie jamais : publier=true échoue ; la publication se fait par gh release create depuis la VM.
+# Il construit par scripts/release/windows.ps1, essaie l'installeur
 # en silencieux puis le désinstalle, et dépose les fichiers en artefact. Il ne crée ni tag ni release (contents: read).
-name: release-windows
+name: release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version sans le v (ex. 0.1.2) ; la référence lancée doit être le tag v<version>"
+        required: true
+        type: string
+      publier:
+        description: "Toujours false : ce workflow construit et essaie, il ne publie pas"
+        required: true
+        type: choice
+        options: ["false", "true"]
+        default: "false"
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-windows
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -24,6 +37,16 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Contrôle des entrées (tag v<version>, aucune publication)
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLIER: ${{ inputs.publier }}
+          REF: ${{ github.ref }}
+        run: |
+          if ($env:PUBLIER -ne 'false') { throw "publier=$env:PUBLIER refusé : la publication se fait par gh release create depuis la VM ; ce workflow ne fait que construire et essayer." }
+          if ($env:REF -ne "refs/tags/v$env:VERSION") { throw "référence $env:REF : le tag attendu est refs/tags/v$env:VERSION" }
+          Write-Host "Tag v$env:VERSION, commit $env:GITHUB_SHA"
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
