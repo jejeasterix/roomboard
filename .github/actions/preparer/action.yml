@@ -57,6 +57,14 @@ runs:
         key: cargo-${{ inputs.cache }}-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock') }}
         restore-keys: cargo-${{ inputs.cache }}-${{ runner.os }}-${{ env.RUSTC_VERSION }}-
 
+    # scripts/controle-licences.mjs lit `cargo metadata --locked --offline` du workspace et de src-tauri : toutes les crates,
+    # de toutes les plateformes, doivent être dans le registre local (la VM les a déjà ; une machine neuve non).
+    - name: Crates du workspace et de la coque (cargo fetch)
+      shell: bash
+      run: |
+        cargo fetch --locked
+        cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
     - name: wasm-bindgen-cli à la version de Cargo.lock
       shell: bash
       run: |
