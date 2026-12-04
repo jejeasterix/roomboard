@@ -71,7 +71,7 @@ describeWasm("main : version au vrai module", () => {
   it("version : cli, core, app et schéma", async () => {
     const io = memoryIO();
     expect(await main(["version"], io)).toBe(0);
-    expect(io.json()).toEqual([{ cli: "0.1.0", core: expect.any(String), app: "0.1.1", schema: "roomboard-cli/1" }]);
+    expect(io.json()).toEqual([{ cli: "0.1.0", core: expect.any(String), app: "0.1.2", schema: "roomboard-cli/1" }]);
   });
 });
 
