@@ -1,9 +1,10 @@
-# Construction Windows de RoomBoard sur une machine de GitHub : EXCEPTION à la règle du profil
-# (« Workflows GitHub Actions : seulement runs-on: [self-hosted, linux, vm] »), décidée par Jérôme le 04/12/2026 :
+# Construction Windows de RoomBoard sur une machine de GitHub, décidée par Jérôme le 04/12/2026 :
 #   « Tu peux me préparer une release Windows via github exceptionnellement que je peux télécharger depuis github ce matin, le plus tôt possible ? »
 #   « Le pc n'est pas en ligne, je veux la récupérer se matin sur le salon »
 # Lancé seulement à la main (workflow_dispatch), sur un tag : gh workflow run release.yml --ref v<version> -f version=<version> -f publier=false.
 # Il ne publie jamais : publier=true échoue ; la publication se fait par gh release create depuis la VM.
+# Machine de GitHub permise tant que le dépôt est public (profil .claude/chantier.md, règle des workflows) ;
+# s'il redevient privé, ne plus le lancer (rien ne l'arrête seul ; la VM ne construit pas Windows : retour au PC, docs/releases/procedure-windows.md).
 # Il construit par scripts/release/windows.ps1, essaie l'installeur
 # en silencieux puis le désinstalle, et dépose les fichiers en artefact. Il ne crée ni tag ni release (contents: read).
 name: release
