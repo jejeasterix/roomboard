@@ -7,6 +7,9 @@ name: build-desktop
 
 on:
   workflow_dispatch:
+  # TEMPORAIRE (OJ15) : workflow_dispatch ne voit pas un workflow absent de main (HTTP 404) ; retiré avant la fusion.
+  push:
+    branches: [ci/oj15-github]
 
 permissions:
   contents: read
