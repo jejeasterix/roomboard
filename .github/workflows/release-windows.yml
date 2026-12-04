@@ -1,0 +1,90 @@
+# Construction Windows de RoomBoard sur une machine de GitHub : EXCEPTION à la règle du profil
+# (« Workflows GitHub Actions : seulement runs-on: [self-hosted, linux, vm] »), décidée par Jérôme le 04/12/2026 :
+#   « Tu peux me préparer une release Windows via github exceptionnellement que je peux télécharger depuis github ce matin, le plus tôt possible ? »
+#   « Le pc n'est pas en ligne, je veux la récupérer se matin sur le salon »
+# Lancé seulement à la main (workflow_dispatch). Il construit par scripts/release/windows.ps1, essaie l'installeur
+# en silencieux puis le désinstalle, et dépose les fichiers en artefact. Il ne crée ni tag ni release (contents: read).
+name: release-windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-windows
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Outils (pnpm, Rust, cible Wasm, wasm-bindgen)
+        run: |
+          npm install -g pnpm@12.18.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $lock = Get-Content Cargo.lock -Raw
+          if ($lock -notmatch 'name = "wasm-bindgen"\r?\nversion = "([^"]+)"') { throw 'wasm-bindgen absent de Cargo.lock' }
+          cargo install wasm-bindgen-cli --version $Matches[1] --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Construction (scripts/release/windows.ps1)
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\release\windows.ps1 -ExpectedSha ${{ github.sha }} *>&1 | Tee-Object -FilePath $env:RUNNER_TEMP\construction.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item $env:RUNNER_TEMP\construction.txt dist-release\construction.txt
+
+      - name: Essai d'installation silencieuse, puis désinstallation
+        run: |
+          $log = 'dist-release\essai-installation.txt'
+          function Say([string]$m) { Write-Host $m; Add-Content -Path $log -Value $m -Encoding utf8 }
+          $setup = @(Get-ChildItem dist-release -Filter '*-setup.exe')
+          if ($setup.Count -ne 1) { throw "$($setup.Count) installeur(s) -setup.exe" }
+          Say "Installeur : $($setup[0].Name), $($setup[0].Length) octets, SHA-256 $((Get-FileHash $setup[0].FullName).Hash.ToLowerInvariant())"
+          $p = Start-Process -FilePath $setup[0].FullName -ArgumentList '/S' -Wait -PassThru
+          Say "Installation /S : code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "installation : code $($p.ExitCode)" }
+          $dirs = @("$env:LOCALAPPDATA\RoomBoard", "$env:ProgramFiles\RoomBoard") | Where-Object { Test-Path $_ }
+          if (-not $dirs) { throw 'dossier d''installation introuvable' }
+          $dir = $dirs[0]
+          Say "Dossier installé : $dir"
+          $exe = @(Get-ChildItem $dir -Filter '*.exe' | Where-Object { $_.Name -notmatch '^uninstall' })
+          if ($exe.Count -lt 1) { throw "aucun exe de l'application dans $dir" }
+          foreach ($e in $exe) { Say "Exe trouvé : $($e.FullName), $($e.Length) octets, version $($e.VersionInfo.ProductVersion)" }
+          $app = $exe | Where-Object { $_.Name -notmatch 'office' } | Select-Object -First 1
+          # La coque n'a pas d'option --check : on la lance 15 s et on regarde si elle tient.
+          $run = Start-Process -FilePath $app.FullName -PassThru
+          Start-Sleep -Seconds 15
+          $alive = -not $run.HasExited
+          Say "Lancement de $($app.Name) : $(if ($alive) { 'toujours ouvert après 15 s' } else { "fermé, code $($run.ExitCode)" })"
+          if ($alive) { Stop-Process -Id $run.Id -Force; Start-Sleep -Seconds 2 }
+          $un = Join-Path $dir 'uninstall.exe'
+          if (-not (Test-Path $un)) { throw "désinstalleur introuvable : $un" }
+          $u = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 10
+          Say "Désinstallation /S : code $($u.ExitCode) ; exe encore présent : $(Test-Path $app.FullName)"
+          if ($u.ExitCode -ne 0) { throw "désinstallation : code $($u.ExitCode)" }
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomboard-windows
+          path: dist-release/
+          if-no-files-found: warn
