@@ -32,13 +32,13 @@ toujours :: \bgit\s+push\b.*(--force|-f\b) :: jamais de push forcé
 toujours :: \bgit\s+add\s+(-A|--all|\.)(\s|$) :: ajouter les fichiers un par un
 toujours :: \bgit\s+commit\b.*\s-a\b :: pas de commit -a
 toujours :: \bgh\s+repo\s+edit\b.*--visibility :: le dépôt reste privé
-toujours :: \bgit\s+tag\b :: aucun tag sans go
 ```
 Workflows GitHub Actions : seulement `runs-on: [self-hosted, linux, vm]`, jamais une machine de GitHub.
 
 ## Action finale irréversible
 ```action-finale
 \bgh\s+release\s+create\b :: publication d'une release
+\bgit\s+tag\b :: tag de release (go nominatif consigné par go-release.cjs)
 ```
 Go requis : oui
 Porte avant merge : non
