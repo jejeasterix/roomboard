@@ -195,10 +195,11 @@ try {
     check(near(t1, "01:59"), "S1 : « Démarrer », 1,5 s plus tard : 01:59");
     const before = await page.locator(WIN).boundingBox();
     const grip = await center(page, `${WIN} [data-window-grip]`);
-    await dragPage(s, grip, [grip[0] - 200, grip[1]]);
+    // OJ7-R3 : 100 et non 200 : à 200, la fenêtre mordait sur la rangée des couleurs et, lâchée, glissait sous elle.
+    await dragPage(s, grip, [grip[0] - 100, grip[1]]);
     const moved = await page.locator(WIN).boundingBox();
     lire("fenêtre", `${before.x},${before.y} → ${moved.x},${moved.y}`);
-    check(Math.round(before.x - moved.x) === 200 && Math.round(moved.y) === Math.round(before.y), "S1 : poignée glissée de 200 vers la gauche : la fenêtre suit");
+    check(Math.round(before.x - moved.x) === 100 && Math.round(moved.y) === Math.round(before.y), "S1 : poignée glissée de 100 vers la gauche : la fenêtre suit");
     await gripFree(page, "S1 : fenêtre glissée vers l'îlot des couleurs");
     const fontOf = () => page.$eval(DIGITS, (e) => parseFloat(getComputedStyle(e).fontSize));
     const font0 = await fontOf();
