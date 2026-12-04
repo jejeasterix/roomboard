@@ -91,7 +91,7 @@ jobs:
           $p = Start-Process -FilePath $setup[0].FullName -ArgumentList '/S' -Wait -PassThru
           Say "Installation /S : code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "installation : code $($p.ExitCode)" }
-          $dirs = @("$env:LOCALAPPDATA\RoomBoard", "$env:ProgramFiles\RoomBoard") | Where-Object { Test-Path $_ }
+          $dirs = @(@("$env:LOCALAPPDATA\RoomBoard", "$env:ProgramFiles\RoomBoard") | Where-Object { Test-Path $_ })
           if (-not $dirs) { throw 'dossier d''installation introuvable' }
           $dir = $dirs[0]
           Say "Dossier installé : $dir"
