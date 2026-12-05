@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { clickItem, DIST, Echec, foldOptions, frames, gitSha, item, keysText, loadPlaywright, openMenuOf, openOptionSections, ROOT, serve, stageBox, VIEWPORT } from "./commun.mjs";
+import { useTool } from "./gestes.mjs";
 import { edgeRow, fringes, hex, pixelsOf } from "./nettete.mjs";
 
 const LABEL = "personnalisation-2";
@@ -151,20 +152,6 @@ async function setOpacity(page, mode, target) {
     await frames(page);
   }
   check(Number(await input.inputValue()) === target, `transparence réglée à ${target} (${mode})`);
-}
-async function useTool(page, mode, id) {
-  await press(page, mode, item(id));
-  // OJ50 : le toucher n'est pas le changement d'outil. Sous charge, le clic du bouton arrive plus de deux images après lui ;
-  // un geste lancé alors part avec l'ancien outil (un cadre à la souris dessinait un rectangle). L'état du bouton vient de
-  // l'outil du moteur : on l'attend avant de continuer.
-  await page.waitForFunction(
-    (sel) => {
-      const b = document.querySelector(sel);
-      return b === null || !b.hasAttribute("aria-pressed") || b.getAttribute("aria-pressed") === "true";
-    },
-    item(id),
-    { timeout: 15000 },
-  );
 }
 /** Empreinte (SHA-256) des pixels d'un rectangle de la scène, en px de la scène : captures de page, tout composé. */
 async function fingerprint(page, [x0, y0, x1, y1]) {

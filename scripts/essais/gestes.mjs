@@ -138,7 +138,9 @@ export async function useTool(page, mode, id) {
     },
     item(id),
     { timeout: 15000 },
-  );
+  ).catch(async () => {
+    throw new Echec(`outil « ${id} » : bouton jamais enfoncé, outil actif « ${await attr(page, "data-tool")} »`);
+  });
 }
 /** Pixel RGBA (px CSS de la scène) : capture de 1 × 1, décodée dans la page. */
 export async function pixelAt(page, x, y) {
